@@ -1,4 +1,5 @@
-import { CARD_BOARD_STATUS_LABELS } from '../../../../packages/soul-ui/src/lib/card-board-status-labels';
+import { cardBoardStatusLabel } from '../../../../packages/soul-ui/src/lib/card-board-status-labels';
+import { translateShared } from '../../i18n/appI18n';
 import type { CardDependency } from '../../../../packages/wire-schema/src/card_dependency_display';
 import { cardDependencyStartMessage, cardDependencyStatus } from '../card-transition';
 
@@ -8,7 +9,7 @@ const dep = (overrides: Partial<CardDependency>): CardDependency => ({
 test('todo 선행은 웹과 같이 드래프트이고 나머지 라벨은 웹 보드 라벨 그대로다', () => {
   expect(cardDependencyStatus(dep({ status: 'todo' }))).toEqual({ label: '드래프트', tone: 'neutral' });
   for (const status of ['queued', 'running', 'review', 'done', 'cancelled'] as const)
-    expect(cardDependencyStatus(dep({ status })).label).toBe(CARD_BOARD_STATUS_LABELS[status]);
+    expect(cardDependencyStatus(dep({ status })).label).toBe(cardBoardStatusLabel(status, translateShared));
   expect(cardDependencyStatus(dep({ status: 'todo', archived: true }))).toEqual({ label: '보관됨', tone: 'error' });
 });
 

@@ -5,16 +5,12 @@ import {
   createApp,
   loadContractFixtures,
   nodeClaudeAuthRouteAuthRequirements,
-  parseOrchServerConfig,
 } from "../src/index.js";
 import { createClaudeAuthHarness } from "./node-claude-auth-test-helpers.js";
 import type { UsageSummarySnapshot } from "../src/usage/usage_summary_service.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("Claude auth route harness", () => {
   it("keeps Claude auth and provider usage routes disabled on the default app", async () => {
@@ -549,7 +545,7 @@ describe("Claude account-pool REST routes", () => {
       enabled: true,
       priority: null,
       auth_state: "ok" as const,
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: null,
       blocked: null,
       active_sessions: 0,
@@ -558,7 +554,7 @@ describe("Claude account-pool REST routes", () => {
       mode: "pool" as const,
       accounts: [account],
       pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 80, best_weekly_resets_at: null, earliest_available_at: null },
-      fable_pool: null,
+      scoped_pools: {},
     };
     const refreshedSummary: UsageSummarySnapshot = {
       generatedAt: "2026-10-12T03:00:00.000Z",
@@ -847,11 +843,7 @@ describe("Claude account-pool REST routes", () => {
     const code = "private-oauth-code#private-state";
     const harness = createClaudeAuthHarness({
       claudeAccountPoolEnabled: true,
-      config: parseOrchServerConfig({
-        environment: "production",
-        databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-        authBearerToken: "test-token",
-      }),
+      config: createTestOrchConfig({ environment: "production" }),
       productionAuth: {
         resolveTokenAccess: async () => ({
           ok: false,

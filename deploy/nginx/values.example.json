@@ -1,0 +1,6 @@
+{
+  "server_name": "soulstream.example.invalid",
+  "dashboard_dist": "/srv/example/unified-dashboard/dist",
+  "upstream_name": "upstream-a",
+  "proxy_snippet": "/srv/example/nginx/example-proxy.conf"
+}

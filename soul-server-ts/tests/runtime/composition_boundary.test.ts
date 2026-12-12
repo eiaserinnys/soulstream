@@ -111,7 +111,7 @@ describe("worker composition boundary", () => {
       env,
       db,
       logger: pino({ level: "silent" }),
-      agentRegistry: { get: vi.fn() } as never,
+      agentRegistry: { get: vi.fn(), hasPortrait: () => false } as never,
       taskManager,
       engineFactory: vi.fn() as never,
       modelCatalog: { resolve: vi.fn() } as never,
@@ -276,7 +276,6 @@ describe("worker composition boundary", () => {
       "task/task_creation_hook.ts",
       "engine/claude_sdk_client.ts",
       "engine/claude_sdk_options.ts",
-      "engine/claude_sdk_legacy_pump.ts",
       "engine/claude_sdk_event_mapper.ts",
       "engine/claude_sdk_background_membership_mapper.ts",
       "engine/claude_sdk_persistent_session.ts",
@@ -294,7 +293,7 @@ describe("worker composition boundary", () => {
 
     for (const file of files) {
       const lineCount = source(file).split("\n").length;
-      expect(lineCount, file).toBeLessThanOrEqual(500);
+      expect(lineCount, `${file} is over 500 lines; split it into modules along a knowledge boundary.`).toBeLessThanOrEqual(500);
     }
   });
 });

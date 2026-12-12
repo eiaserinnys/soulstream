@@ -43,9 +43,6 @@ const audit: FolderDbPort = {
   },
 };
 const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "director@example.com" };
-const entry = (key: string, card_numbers: number[] = []) => ({
-  key, kind: "ask" as const, title: key, card_numbers, context: "맥락", action: "결정", options: ["진행"],
-});
 
 describe("PAS report commit and lock ordering on production schema", () => {
   let sql: ReturnType<typeof postgres>;
@@ -63,16 +60,16 @@ describe("PAS report commit and lock ordering on production schema", () => {
   async function world(id: string, publish: PublishPersistentReports) {
     await sql`INSERT INTO folders(id,name) VALUES(${id},'보고 실행 계약')`;
     await sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,metadata)
-      VALUES(${id},${id},'test-node','roselin','running',${sql.json([{type:"persistent_session",value:{enabled:true}}])})`;
+      VALUES(${id},${id},'test-node','agent-q','running',${sql.json([{type:"persistent_session",value:{enabled:true}}])})`;
     const cards = new CardControlPlaneService(adapted, audit, undefined, undefined, publish);
     const created = await cards.createCard({
       ...human, folderId: id, title: "묶인 카드", request: "",
       assignee: { kind: "session", sessionId: id },
     });
     const cardId = created.operation.target_id;
-    const number = Number((await sql`SELECT number FROM cards WHERE id=${cardId}`)[0]!.number);
+    await sql`UPDATE cards SET created_session_id=${id} WHERE id=${cardId}`;
     const reports = new PersistentReportService(adapted, publish);
-    await reports.put(id, entry("old", [number]));
+    await cards.setCardStatus({ ...human, cardId, status: "review" });
     return { cardId, reports };
   }
 
@@ -105,7 +102,7 @@ describe("PAS report commit and lock ordering on production schema", () => {
     expect(await reports.get(id)).toEqual([]);
   });
 
-  it("publishes the committed prune before snapshot waiting; a later put stays latest in SSE, cache and DB", async () => {
+  it("publishes the committed prune before snapshot waiting; a later question stays latest in SSE, cache and DB", async () => {
     const id = "pas-publish-order";
     const cache = new PerNodeSessionCache();
     cache.upsertFromSessionUpdated({
@@ -124,6 +121,10 @@ describe("PAS report commit and lock ordering on production schema", () => {
       }
     };
     const { cardId, reports } = await world(id, publish);
+    const setup = new CardControlPlaneService(adapted, audit, undefined, undefined, publish);
+    const questionCard = (await setup.createCard({ ...human, folderId:id, title:"새 질문", request:"" })).operation.target_id;
+    await setup.askQuestion({ ...human, cardId:questionCard, text:"진행?", options:["진행"] });
+    const questionId = String((await setup.getCard(questionCard))!.questions[0]!.id);
     boards.length = 0;
     const snapshotWaiting = gate(), releaseSnapshot = gate();
     const cards = new CardControlPlaneService(observe(adapted, async text => {
@@ -135,13 +136,14 @@ describe("PAS report commit and lock ordering on production schema", () => {
     const completion = cards.setCardStatus({ ...human, cardId, status: "done" });
     await snapshotWaiting.promise;
     try {
-      // The pruning transaction has committed before this snapshot starts.
       expect(await reports.get(id)).toEqual([]);
-      await reports.put(id, entry("new"));
+      await sql`UPDATE cards SET created_session_id=${id} WHERE id=${questionCard}`;
+      await reports.putQuestion(id, questionId);
     } finally { releaseSnapshot.resolve(); }
     await completion;
-    expect(boards).toEqual([[], ["new"]]);
-    expect((cache.findSession(id)!.payload.persistent_report as Array<{key:string}>).map(e=>e.key)).toEqual(["new"]);
-    expect((await reports.get(id)).map(e=>e.key)).toEqual(["new"]);
+    const key = `cq_${questionId}`;
+    expect(boards).toEqual([[], [key]]);
+    expect((cache.findSession(id)!.payload.persistent_report as Array<{key:string}>).map(e=>e.key)).toEqual([key]);
+    expect((await reports.get(id)).map(e=>e.key)).toEqual([key]);
   });
 });

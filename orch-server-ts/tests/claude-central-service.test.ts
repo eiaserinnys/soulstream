@@ -20,7 +20,7 @@ import {
 const USAGE_BODY = {
   five_hour: { utilization: 12.5, resets_at: "2026-11-19T05:00:00.000Z" },
   seven_day: { utilization: 47, resets_at: "2026-11-25T03:00:00.000Z" },
-  limits: [{ kind: "weekly_scoped", scope: { model: { display_name: "Fable" } }, percent: 8 }],
+  limits: [{ kind: "weekly_scoped", scope: { model: { display_name: "Mike" } }, percent: 8 }],
 };
 
 function createServiceHarness(options: {
@@ -104,7 +104,7 @@ describe("central Claude service", () => {
       enabled: true,
       priority: 0,
       auth_state: "ok",
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: null,
       blocked: null,
       active_sessions: 0,
@@ -133,7 +133,7 @@ describe("central Claude service", () => {
       usage: {
         five_hour: { used_percent: 12.5, resets_at: "2026-11-19T05:00:00.000Z" },
         seven_day: { used_percent: 47, resets_at: "2026-11-25T03:00:00.000Z" },
-        fable_weekly: { used_percent: 8, resets_at: null },
+        scoped: [{ key: "mike", label: "Mike", used_percent: 8, resets_at: null }],
       },
     });
     expect(list.pool.total_count).toBe(1);

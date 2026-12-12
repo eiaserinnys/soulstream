@@ -13,8 +13,6 @@ import test, { after, before } from "node:test";
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = join(packageRoot, "..");
-/** Repo canonical catalogue the bound portable release reads at startup. */
-const catalogPath = join(repositoryRoot, "packages", "model-catalog", "data", "model-catalog.yaml");
 const hostDist = join(packageRoot, "dist");
 const tsxCli = join(packageRoot, "node_modules", "tsx", "dist", "cli.mjs");
 const execFileAsync = promisify(execFile);
@@ -58,14 +56,11 @@ before(async () => {
   appRoot = join(temporaryRoot, "app");
   await mkdir(join(appRoot, "workspace"), { recursive: true });
   await mkdir(join(appRoot, "runner-state"), { recursive: true });
-  await writeFile(join(appRoot, "agents.yaml"), [
-    "agents:",
-    "  - id: portable-release",
-    "    name: Portable Release",
-    "    backend: codex",
-    `    workspace_dir: ${join(appRoot, "workspace")}`,
-    "",
-  ].join("\n"), "utf8");
+  await writeFile(join(appRoot, "agent-profile-cache.json"), JSON.stringify({
+    schema_version: 1, fetched_at: "2000-01-01T00:00:00Z", profiles: [{ agent_id: "agent-a", name: "Agent A",
+      backend: "codex", node_binding: { workspace_dir: join(appRoot, "workspace") }, atom_contexts: [],
+      default_preset: null, aliases: [], has_portrait: false, version: 1, updated_at: "2000-01-01T00:00:00Z" }],
+  }));
 
   const outRoot = join(temporaryRoot, "out");
   // No --source-commit and no bypass: the pack builds the artifact sets itself
@@ -212,14 +207,13 @@ test("the bound release starts main.js without node_modules and reports starting
     join(releaseDirectory, "bind-release.mjs"),
     "--release-dir", releaseDirectory,
     "--env-file", envFile,
-    "--catalog-path", catalogPath,
   ], { cwd: releaseDirectory, env: CLEAN_AMBIENT, timeoutMs: 60_000 });
   assert.equal(bind.code, 0, bind.output);
   assert.match(bind.output, /^bind-release: bound [0-9a-f]{40} manifest=sha256-[0-9a-f]{64} /m);
 
   const manifest = JSON.parse(await readFile(join(releaseDirectory, "release-manifest.json"), "utf8"));
   assert.equal(manifest.source_commit, sourceCommit);
-  assert.equal(manifest.model_catalog_path, catalogPath);
+  assert.equal(manifest.model_catalog_path, undefined);
   assert.equal(manifest.node.version, process.versions.node);
 
   const port = Number((await readFile(envFile, "utf8"))
@@ -241,6 +235,7 @@ test("the bound release starts main.js without node_modules and reports starting
     assert.equal(health.node_id, "portable-release-e2e");
     assert.equal(health.manifest_id, manifest.manifest_id);
     assert.equal(health.activation_generation, null);
+    assert.deepEqual(JSON.parse(await readFile(join(appRoot, "model-catalog.json"), "utf8")).presets, []);
     assert.doesNotMatch(output, /Cannot find package|ERR_MODULE_NOT_FOUND|Cannot find module/);
   } finally {
     await stopProcess(child);
@@ -280,7 +275,6 @@ test("the bound release answers a bearer-authenticated MCP initialize", async ()
       join(releaseDirectory, "bind-release.mjs"),
       "--release-dir", releaseDirectory,
       "--env-file", envFile,
-      "--catalog-path", catalogPath,
     ], { cwd: releaseDirectory, env: CLEAN_AMBIENT, timeoutMs: 60_000 });
     assert.equal(bind.code, 0, bind.output);
   }
@@ -349,17 +343,9 @@ test("fetch_node_bundle downloads the release, binds it, and the swapped dist st
   const installDirectory = join(serviceDirectory, "soul-server-ts", "dist");
   const cacheDirectory = join(temporaryRoot, "fetch-cache");
   await mkdir(join(serviceDirectory, "runner-state"), { recursive: true });
-  // The worker's bind leaves model_catalog_path out, so startup derives the
-  // repository root from main.js: <repo>/soul-server-ts/dist means
-  // <repo>/packages/model-catalog/data/model-catalog.yaml. Mirror that checkout
-  // layout so the swapped dist finds the catalogue without a bound path.
-  const checkoutCatalog = join(
-    serviceDirectory, "packages", "model-catalog", "data", "model-catalog.yaml",
-  );
-  await mkdir(dirname(checkoutCatalog), { recursive: true });
-  await cp(catalogPath, checkoutCatalog);
   // bind reads this document while the payload still sits at dist.next; startup
   // later reads the same bytes from dist, so a copy is enough for identity.
+  await cp(join(appRoot, "agent-profile-cache.json"), join(serviceDirectory, "agent-profile-cache.json"));
   const fetchEnvFile = join(serviceDirectory, ".env.soul-server-ts");
   const port = await reservePort();
   const envLines = [
@@ -443,6 +429,7 @@ test("fetch_node_bundle downloads the release, binds it, and the swapped dist st
       assert.equal(health.status, "starting");
       assert.equal(health.node_id, "fetch-node-bundle-e2e");
       assert.equal(health.manifest_id, manifest.manifest_id);
+      assert.deepEqual(JSON.parse(await readFile(join(serviceDirectory, "model-catalog.json"), "utf8")).presets, []);
       assert.doesNotMatch(output, /release manifest mismatch|Cannot find module/);
     } finally {
       await stopProcess(child);

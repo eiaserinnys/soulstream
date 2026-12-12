@@ -1,5 +1,6 @@
 import { createApiRequestContext, type ApiRequestContextOptions } from './clientCore';
 import { createAuthEndpoints } from './authEndpoints';
+import { createBootstrapEndpoints } from './bootstrapEndpoints';
 import { createCatalogEndpoints } from './catalogEndpoints';
 import { createSessionEndpoints } from './sessionEndpoints';
 import { createNodeEndpoints } from './nodeEndpoints';
@@ -15,12 +16,23 @@ import { createBoardItemEndpoints } from './boardItemEndpoints';
 import { createPlannerMutationPort } from './plannerMutationPort';
 import { createSearchEndpoints } from './searchEndpoints';
 import { createSettingsEndpoints } from './settingsEndpoints';
+import { createNodeSettingsEndpoints } from './nodeSettingsEndpoints';
+import { createAdminSettingsEndpoints } from './adminSettingsEndpoints';
+import { createNodeGitEndpoints } from './nodeGitEndpoints';
+import { createModelCatalogEndpoints } from './modelCatalogEndpoints';
+import { createSkillGuidesEndpoints } from './skillGuidesEndpoints';
 import { createUiEventsEndpoints } from './uiEventsEndpoints';
 import { createRecurringJobsEndpoints } from './recurringJobsEndpoints';
 import { createCardEndpoints } from './cardEndpoints';
 import { createOwnedAgentsEndpoints } from './ownedAgentsEndpoints';
 import { createPersistentSessionEndpoints } from './persistentSessionEndpoints';
 import { createUsageEndpoints } from './usageEndpoints';
+import { createAgentProfileEndpoints } from './agentProfileEndpoints';
+import { createRecordsSettingsEndpoints } from './recordsSettingsEndpoints';
+import { createAgentContextEndpoints } from './agentContextEndpoints';
+import { createAgentMcpEndpoints } from './agentMcpEndpoints';
+import { createAccessLinksEndpoints } from './accessLinksEndpoints';
+import { createWebhooksEndpoints } from './webhooksEndpoints';
 export type {
   RecurringJobDto,
   RecurringJobRunDto,
@@ -75,6 +87,7 @@ export function createApiClient(baseUrl: string, options?: ApiRequestContextOpti
   const context = createApiRequestContext(baseUrl, options);
   const endpoints = {
     ...createAuthEndpoints(context),
+    ...createBootstrapEndpoints(context),
     ...createCatalogEndpoints(context),
     ...createSessionEndpoints(context),
     ...createNodeEndpoints(context),
@@ -89,12 +102,23 @@ export function createApiClient(baseUrl: string, options?: ApiRequestContextOpti
     ...createBoardItemEndpoints(context),
     ...createSearchEndpoints(context),
     ...createSettingsEndpoints(context),
+    ...createNodeSettingsEndpoints(context),
+    ...createAdminSettingsEndpoints(context),
+    ...createNodeGitEndpoints(context),
+    ...createModelCatalogEndpoints(context),
+    ...createSkillGuidesEndpoints(context),
     ...createUiEventsEndpoints(context),
     ...createRecurringJobsEndpoints(context),
     ...createCardEndpoints(context),
     ...createOwnedAgentsEndpoints(context),
     ...createPersistentSessionEndpoints(context),
     ...createUsageEndpoints(context),
+    ...createAgentProfileEndpoints(context),
+    ...createRecordsSettingsEndpoints(context),
+    ...createAgentMcpEndpoints(context),
+    ...createAgentContextEndpoints(context),
+    ...createAccessLinksEndpoints(context),
+    ...createWebhooksEndpoints(context),
   };
   return {
     ...endpoints,

@@ -34,33 +34,35 @@ import { ClosedRunnerTailDrainer } from "../../src/runner/closed_runner_tail_dra
 import { RunnerAdoptionRejectedError } from
   "../../src/task/runner_adoption_rejected_error.js";
 import { TaskHydrationFailedError } from "../../src/task/task_hydration_errors.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { RunnerProcessEngineProxy } from "../../src/runner/runner_process_engine_proxy.js";
 import { listActiveTaskWorkspaceDirs } from "../../src/runtime/task_active_workspace_dirs.js";
 import type { Task } from "../../src/task/task_models.js";
 import { makeEventPersistenceTestDouble } from
   "../task/event_persistence_test_double.js";
 import { makeDeliveryRepository } from "../task/delivery_repository_test_fake.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { deferred } from "../helpers/claude_runner_test_helpers.js";
 
 const RECOVERY_NOW_MS = Date.parse("2026-08-11T00:00:30.000Z");
 const recoveryStorage = new RunnerRecoveryStorage();
 afterAll(async () => { await recoveryStorage.close(); });
 
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise; });
-  return { promise, resolve };
-}
+const EXECUTE_1 = "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const EXECUTE_2 = "execute:22222222-2222-4222-8222-222222222222:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const EXECUTE_3 = "execute:33333333-3333-4333-8333-333333333333:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const COMMAND_1 = "command:11111111-1111-4111-8111-111111111111";
+const COMMAND_2 = "command:22222222-2222-4222-8222-222222222222";
+const COMMAND_3 = "command:33333333-3333-4333-8333-333333333333";
+const COMMAND_4 = "command:44444444-4444-4444-8444-444444444444";
+const LIVE_PROCESS = { pid: 4123, startIdentity: "start-4123" };
+const NO_SWEEP_WORK = { queried: 0, closed: 0, skippedLive: 0, failed: 0 };
 
 describe("RunnerRecoveryCoordinator exception matrix", () => {
 
   it("reads a retired completed runner's tail and starts a nonblocking drain", async () => {
     const fixture = await releasedTerminalSidecarFixture();
     try {
-      const identity = await readRunnerRegistrationIdentity(fixture.paths.sessionDirectory);
-      await writeRunnerRegistrationIdentity(fixture.paths.sessionDirectory, {
-        ...identity!, retiredAt: "2026-08-11T00:00:30.000Z",
-      });
+      await retireSidecarIdentity(fixture.paths.sessionDirectory, "2026-08-11T00:00:30.000Z");
       const writer = await RunnerSqliteEventOutbox.open(fixture.paths.databasePath);
       await writer.initializeBootstrap({
         session_id: "session-a", created_at: "2026-08-11T00:00:00.000Z",
@@ -84,8 +86,8 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       expect(current.closedTailState).toMatchObject({
         status: "requires_drain", acknowledgedThrough: 1, latestDurableSourceSeq: 2,
       });
-      const pending = deferred<void>();
-      const registered = deferred<void>();
+      const pending = deferred();
+      const registered = deferred();
       const register = vi.fn((pump: import("../../src/upstream/event_outbox_pump.js").EventOutboxPump) => {
         pump.connect(async (batch) => {
           await pending.promise;
@@ -148,22 +150,20 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const current = retiredWithTail("session-a", "failed");
     const drain = vi.fn(async () => {}).mockRejectedValueOnce(new Error("ACK timed out"));
     const subject = makeSubject([current], now, [], { now: () => now, closedTailDrainer: { drain } });
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
     expect(drain).toHaveBeenCalledOnce();
     now += 599_999;
     await subject.coordinator.scanOnce();
     expect(drain).toHaveBeenCalledOnce();
     now += 1;
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
     expect(drain).toHaveBeenCalledTimes(2);
   });
 
   it("starts only one retired tail drain at a time", async () => {
     const first = retiredWithTail("first", "failed");
     const second = retiredWithTail("second", "completed");
-    const pending = deferred<void>();
+    const pending = deferred();
     const drain = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue(undefined);
     const subject = makeSubject([first, second], RECOVERY_NOW_MS, [], { closedTailDrainer: { drain } });
     await subject.coordinator.scanOnce();
@@ -175,18 +175,17 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       status: "fully_acknowledged", streamId: "stream-first", sessionId: "first",
       latestDurableSourceSeq: 3, acknowledgedThrough: 3,
     };
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
     expect(drain).toHaveBeenCalledTimes(2);
     expect(drain.mock.calls[1]![0].config.sessionId).toBe("second");
   });
 
   it("sweeps once after the initial scan with every live and unreadable session protected", async () => {
-    const waiting = { ...registration({ sessionId: "waiting" }), bootstrap: null, lifecycle: null };
+    const waiting = prebootstrapRegistration("waiting");
     const retired = { ...registration({ sessionId: "retired", lifecycleState: "completed" }), retiredAt: "2026-08-11T00:00:00Z" };
     const replay = registration({ sessionId: "replay", lifecycleState: "completed" });
     const dead = registration({ sessionId: "dead", pidAlive: false, lifecycleState: "completed" });
-    const sweep = vi.fn(async () => ({ queried: 0, closed: 0, skippedLive: 0, failed: 0 }));
+    const sweep = vi.fn(async () => NO_SWEEP_WORK);
     let now = RECOVERY_NOW_MS;
     const scan = vi.fn(async () => { now += 5_000; return ({
       registrations: [waiting, retired, replay, dead],
@@ -238,7 +237,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const subject = makeSubject([], RECOVERY_NOW_MS, [], { terminalizeOrphanedClaudeBackgroundTasks: sweep });
     await expect(withinBudget(subject.coordinator.start(), 1_000)).resolves.toBeUndefined();
     expect(sweep).toHaveBeenCalledOnce();
-    pending.resolve({ queried: 0, closed: 0, skippedLive: 0, failed: 0 });
+    pending.resolve(NO_SWEEP_WORK);
     await subject.coordinator.stop();
   });
 
@@ -246,10 +245,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const fixture = await releasedTerminalSidecarFixture();
     try {
       const stateDirectory = join(fixture.root, "runner-state");
-      const identity = await readRunnerRegistrationIdentity(fixture.paths.sessionDirectory);
-      await writeRunnerRegistrationIdentity(fixture.paths.sessionDirectory, {
-        ...identity!, retiredAt: "2026-10-12T00:00:00.000Z",
-      });
+      await retireSidecarIdentity(fixture.paths.sessionDirectory, "2026-10-12T00:00:00.000Z");
       const scan = scanRunnerRegistrations;
       const first = makeSubject([], RECOVERY_NOW_MS, [], { stateDirectory, scan });
       await first.coordinator.scanOnce();
@@ -261,9 +257,8 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
         "runner recovery scan completed",
       );
       expect(second.logger.debug).toHaveBeenCalledWith(
-        expect.objectContaining({ registrationCacheMisses: {
-          uncacheable: 0, fingerprintChanged: 0, fullRecheckExpired: 0, notCached: 0,
-        } }), "runner recovery scan completed",
+        expect.objectContaining({ registrationCacheMisses: cacheMisses(0) }),
+        "runner recovery scan completed",
       );
       expect(second.logger.info).toHaveBeenCalledWith(
         expect.objectContaining({ restored: 1, discarded: 0 }),
@@ -275,17 +270,10 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("keeps auto-resume claimed until the exact old registration is retired", async () => {
-    const terminalRegistration = registration({
-      lifecycleState: "completed",
-      pidAlive: true,
-    });
-    const recovered = task("session-a");
-    recovered.status = "completed";
-    recovered.terminationReason = "completed_ok";
-    recovered.terminationEventRecorded = true;
-    recovered.terminalEventId = 14;
-    const closing = deferred<void>();
-    const retirement = deferred<void>();
+    const terminalRegistration = registration({ lifecycleState: "completed", pidAlive: true });
+    const recovered = completedTask(14);
+    const closing = deferred();
+    const retirement = deferred();
     let retirementFinished = false;
     const oldRunner = {
       engine: {
@@ -306,16 +294,13 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       eventPersistence: "runner",
     } as unknown as NonNullable<Task["runner"]>;
     const newRunner = finishedRunner("registration-new").runner;
-    recovered.runner = oldRunner;
-    recovered.runnerRetainedForDetachedWork = true;
+    retainOn(recovered, oldRunner);
     const finalizer = new TaskExecutorFinalizer({
       lifecycleTransition: { persistExecutorFinalState: vi.fn(), notifyCompletionIfApplied: vi.fn() },
       logger: { warn: vi.fn() } as never,
     });
     const subject = makeSubject([terminalRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => recovered),
-      } as never,
+      taskManager: hydrating(recovered),
       taskExecutor: {
         retainRegisteredDetachedRunner: vi.fn(async () => false),
         releaseExpiredRetainedRunner: async (
@@ -386,18 +371,10 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("keeps a failed-close claim and retries only the exact old registration", async () => {
-    const terminalRegistration = registration({
-      lifecycleState: "completed",
-      pidAlive: true,
-    });
-    const recovered = task("session-a");
-    recovered.status = "completed";
-    recovered.terminationReason = "completed_ok";
-    recovered.terminationEventRecorded = true;
-    recovered.terminalEventId = 14;
+    const terminalRegistration = registration({ lifecycleState: "completed", pidAlive: true });
+    const recovered = completedTask(14);
     const runner = finishedRunner("registration-a").runner;
-    recovered.runner = runner;
-    recovered.runnerRetainedForDetachedWork = true;
+    retainOn(recovered, runner);
     let resolveClaim!: () => void;
     const completion = new Promise<void>((resolve) => { resolveClaim = resolve; });
     recovered.runnerReleaseClaim = {
@@ -414,9 +391,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       return true;
     });
     const subject = makeSubject([terminalRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => recovered),
-      } as never,
+      taskManager: hydrating(recovered),
       taskExecutor: {
         retainRegisteredDetachedRunner: vi.fn(async () => false),
         releaseExpiredRetainedRunner: vi.fn(async () => "retry_required" as const),
@@ -435,7 +410,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     expect(subject.terminate).toHaveBeenNthCalledWith(
       2,
       terminalRegistration.config.paths,
-      { pid: 4123, startIdentity: "start-4123" },
+      LIVE_PROCESS,
     );
     expect(subject.terminate).toHaveBeenNthCalledWith(
       3,
@@ -450,26 +425,14 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("keeps a retained terminal runner across repeated scans while its SDK live set is non-empty", async () => {
-    const terminalRegistration = registration({
-      lifecycleState: "completed",
-      pidAlive: true,
-    });
-    const recovered = task("session-a");
-    recovered.status = "completed";
-    recovered.terminationReason = "completed_ok";
-    recovered.terminationEventRecorded = true;
-    recovered.terminalEventId = 14;
+    const terminalRegistration = registration({ lifecycleState: "completed", pidAlive: true });
+    const recovered = completedTask(14);
     const { runner, detachHost } = finishedRunner("registration-a");
-    recovered.runner = runner;
-    recovered.runnerRetainedForDetachedWork = true;
+    retainOn(recovered, runner);
     const retainRegisteredDetachedRunner = vi.fn(async () => true);
     const subject = makeSubject([terminalRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => recovered),
-      } as never,
-      taskExecutor: {
-        retainRegisteredDetachedRunner,
-      } as never,
+      taskManager: hydrating(recovered),
+      taskExecutor: { retainRegisteredDetachedRunner } as never,
     });
 
     await subject.coordinator.scanOnce();
@@ -495,14 +458,10 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     ["no open query", null],
     ["old runner", { status: "not_supported" }],
   ])("releases and retires a terminal Claude runner with %s", async (_label, activity) => {
-    const terminalRegistration = registration({ lifecycleState: "completed", pidAlive: true });
-    terminalRegistration.config.backend = "claude";
-    terminalRegistration.config.agent.backend = "claude";
-    const recovered = task("session-a");
-    recovered.status = "completed";
-    recovered.terminationReason = "completed_ok";
-    recovered.terminationEventRecorded = true;
-    recovered.terminalEventId = 14;
+    const terminalRegistration = asClaude(
+      registration({ lifecycleState: "completed", pidAlive: true }),
+    );
+    const recovered = completedTask(14);
     const detachHost = vi.fn(async () => {});
     const dispatcher = {
       registrationId: () => "registration-a",
@@ -516,22 +475,13 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       eventPersistence: "runner",
     } as unknown as NonNullable<Task["runner"]>;
     recovered.runnerRetainedForDetachedWork = true;
-    const executor = new TaskExecutor(
-      () => { throw new Error("engine factory is unused"); },
-      {} as never, {} as never, {} as never, { warn: vi.fn() } as never,
-    );
     const subject = makeSubject([terminalRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: { hydrateRunnerRecoveryTask: vi.fn(async () => recovered) } as never,
-      taskExecutor: {
-        retainRegisteredDetachedRunner: (
-          ...args: Parameters<typeof executor.retainRegisteredDetachedRunner>
-        ) => executor.retainRegisteredDetachedRunner(...args),
-      },
+      taskManager: hydrating(recovered),
+      taskExecutor: { retainRegisteredDetachedRunner: detachedRetentionFromExecutor() },
     });
 
     expect(listActiveTaskWorkspaceDirs([recovered], () => undefined)).toEqual(["/workspace/a"]);
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(detachHost).toHaveBeenCalledOnce();
     expect(recovered.runner).toBeUndefined();
@@ -541,36 +491,27 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("replays a terminal registration with the exact old Claude closed error before retirement", async () => {
-    const terminalRegistration = registration({
+    const terminalRegistration = asClaude(registration({
       lifecycleState: "failed",
       terminalError: {
         code: "execution_failed",
         message: "ClaudeEngineAdapter.execute called after close()",
       },
       pidAlive: true,
-    });
-    terminalRegistration.config.backend = "claude";
-    terminalRegistration.config.agent.backend = "claude";
+    }));
     const recovered = task("session-a");
-    recovered.status = "error";
-    recovered.terminationReason = "error_aborted";
-    recovered.terminationDetail = "ClaudeEngineAdapter.execute called after close()";
-    recovered.terminationEventRecorded = true;
-    recovered.terminalEventId = 14;
+    markErrored(recovered, 14, "ClaudeEngineAdapter.execute called after close()");
     const retainRegisteredDetachedRunner = vi.fn(async () => true);
     const recoverRegisteredRunner = vi.fn(async () => undefined);
     const subject = makeSubject([terminalRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => recovered),
-      } as never,
+      taskManager: hydrating(recovered),
       taskExecutor: {
         retainRegisteredDetachedRunner,
         recoverRegisteredRunner,
       } as never,
     });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(retainRegisteredDetachedRunner).not.toHaveBeenCalled();
     expect(recoverRegisteredRunner).toHaveBeenCalledOnce();
@@ -585,21 +526,14 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
           },
         }),
       }),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      EXECUTE_1,
       "offline",
     ]);
   });
 
   it("adopts a live terminal registration before restart recovery can classify its background rows", async () => {
-    const terminalRegistration = registration({
-      lifecycleState: "completed",
-      pidAlive: true,
-    });
-    const recovered = task("session-a");
-    recovered.status = "completed";
-    recovered.terminationReason = "completed_ok";
-    recovered.terminationEventRecorded = true;
-    recovered.terminalEventId = 14;
+    const terminalRegistration = registration({ lifecycleState: "completed", pidAlive: true });
+    const recovered = completedTask(14);
     const { runner } = finishedRunner("registration-a");
     const retainRegisteredDetachedRunner = vi.fn(async (owned: Task) => {
       owned.runner = runner;
@@ -608,12 +542,8 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     });
     const terminalizeClaudeBackgroundTasks = vi.fn(async () => 0);
     const subject = makeSubject([terminalRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => recovered),
-      } as never,
-      taskExecutor: {
-        retainRegisteredDetachedRunner,
-      } as never,
+      taskManager: hydrating(recovered),
+      taskExecutor: { retainRegisteredDetachedRunner } as never,
       terminalizeClaudeBackgroundTasks,
     } as never);
 
@@ -631,12 +561,9 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("releases a retained runner for a running registered task and enters offline replay", async () => {
-    const terminalRegistration = registration({
-      lifecycleState: "completed",
-      pidAlive: true,
-    });
-    terminalRegistration.config.backend = "claude";
-    terminalRegistration.config.agent.backend = "claude";
+    const terminalRegistration = asClaude(
+      registration({ lifecycleState: "completed", pidAlive: true }),
+    );
     const recovered = task("session-a");
     recovered.executionRegistration = {
       registrationId: "registration-a",
@@ -657,35 +584,23 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       } as never,
       eventPersistence: "runner",
     } as NonNullable<Task["runner"]>;
-    const executor = new TaskExecutor(
-      () => { throw new Error("engine factory is unused in this recovery test"); },
-      {} as never,
-      {} as never,
-      {} as never,
-      { warn: vi.fn() } as never,
-    );
     const recoverRegisteredRunner = vi.fn(async () => {});
     const subject = makeSubject([terminalRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => recovered),
-      } as never,
+      taskManager: hydrating(recovered),
       taskExecutor: {
-        retainRegisteredDetachedRunner: (
-          ...args: Parameters<typeof executor.retainRegisteredDetachedRunner>
-        ) => executor.retainRegisteredDetachedRunner(...args),
+        retainRegisteredDetachedRunner: detachedRetentionFromExecutor(),
         recoverRegisteredRunner,
       } as never,
     });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(detachHost).toHaveBeenCalledOnce();
     expect(recovered.runner).toBeUndefined();
     expect(recoverRegisteredRunner).toHaveBeenCalledWith(
       recovered,
       expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      EXECUTE_1,
       "offline",
       expect.any(Function),
       expect.anything(),
@@ -704,26 +619,21 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       terminalizeClaudeBackgroundTasks,
     } as never);
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(terminalizeClaudeBackgroundTasks).toHaveBeenCalledOnce();
     expect(terminalizeClaudeBackgroundTasks).toHaveBeenCalledWith(
       "session-a",
       {
         registrationId: "registration-a",
-        executionCommandId: "command:11111111-1111-4111-8111-111111111111",
+        executionCommandId: COMMAND_1,
       },
     );
   });
 
   it("죽은 러너의 백그라운드 작업은 부른 세션에 멈춤 알림을 정확히 1건 남긴다 (R3)", async () => {
     const deadRegistration = registration({ lifecycleState: "completed", pidAlive: false });
-    const recovered = task("session-a");
-    recovered.status = "completed";
-    recovered.terminationReason = "completed_ok";
-    recovered.terminationEventRecorded = true;
-    recovered.terminalEventId = 22;
+    const recovered = completedTask(22);
     recovered.completedAt = new Date("2026-08-11T00:00:00.000Z");
     recovered.callerSessionId = "session-parent";
     const rows = new Map<string, Record<string, unknown>>();
@@ -735,7 +645,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const notifier = new TaskCompletionNotifier(
       "node-1",
       { addIntervention } as never,
-      { get: () => undefined } as never,
+      { get: () => undefined, hasPortrait: () => false } as never,
       vi.fn(),
       { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as never,
       undefined,
@@ -746,9 +656,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     );
     const terminalizeClaudeBackgroundTasks = vi.fn(async () => 2);
     const subject = makeSubject([deadRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => recovered),
-      } as never,
+      taskManager: hydrating(recovered),
       terminalizeClaudeBackgroundTasks,
       notifyDeadRunnerBackgroundStopped: async (deadTask: Task) =>
         await notifier.notifyBackgroundStopped(
@@ -757,8 +665,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
         ),
     } as never);
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(terminalizeClaudeBackgroundTasks).toHaveBeenCalledOnce();
     expect(addIntervention).toHaveBeenCalledOnce();
@@ -772,7 +679,6 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     );
   });
 
-
   it("턴을 끝낸 러너는 dispatcher가 열려 있어도 자기 replay를 막지 않는다", async () => {
     // The blocking handle is not an abandoned runner -- measured, it reports
     // `closed=false` while a *different* dispatcher is the one whose reconnect
@@ -784,35 +690,13 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     // what it has left is durable in its outbox, which is what the replay
     // reads.
     const finishedRegistration = registration({ lifecycleState: "completed", pidAlive: false });
-    const strandedTask = task("session-a");
-    strandedTask.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "command:11111111-1111-4111-8111-111111111111",
-    };
-    let settleExecution!: () => void;
-    const originalExecution = new Promise<void>((resolve) => {
-      settleExecution = resolve;
-    }).finally(() => {
-      strandedTask.executionPromise = undefined;
-    });
-    const { runner, detachHost, retireTerminalRegistration } = finishedRunner(
-      "registration-a",
+    const strandedTask = ownedTask("session-a");
+    const { detachHost, retireTerminalRegistration } = strandedTurn(
+      strandedTask,
       undefined,
-      async () => {
-        strandedTask.status = "completed";
-        strandedTask.terminationReason = "completed_ok";
-        strandedTask.terminationEventRecorded = true;
-        strandedTask.terminalEventId = 13;
-        settleExecution();
-      },
+      () => markCompleted(strandedTask, 13),
     );
-    strandedTask.runner = runner;
-    strandedTask.executionPromise = originalExecution;
-    const subject = makeSubject([finishedRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => strandedTask),
-      } as never,
-    });
+    const subject = hydratingSubject(finishedRegistration, strandedTask);
 
     await subject.coordinator.scanOnce();
 
@@ -825,17 +709,11 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
 
   it("defers terminal retirement when the pending turn belongs to another execution registration", async () => {
     const finishedRegistration = registration({ lifecycleState: "completed", pidAlive: false });
-    const continuingTask = task("session-a");
-    continuingTask.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "command:22222222-2222-4222-8222-222222222222",
-    };
+    const continuingTask = ownedTask("session-a", "registration-a", COMMAND_2);
     const { runner, retireTerminalRegistration } = finishedRunner();
     continuingTask.runner = runner;
     continuingTask.executionPromise = new Promise<void>(() => {});
-    const subject = makeSubject([finishedRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: { hydrateRunnerRecoveryTask: vi.fn(async () => continuingTask) } as never,
-    });
+    const subject = hydratingSubject(finishedRegistration, continuingTask);
 
     await subject.coordinator.scanOnce();
 
@@ -850,15 +728,8 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     // startExecute read its released outbox and threw on
     // `inspectPendingInterventions`. The sessions-row generation is the owner
     // across both commands; a terminal command is not a terminal execution.
-    const finishedRegistration = registration({
-      lifecycleState: "completed",
-      pidAlive: false,
-    });
-    const continuingTask = task("session-a");
-    continuingTask.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "owner:successor-a",
-    };
+    const finishedRegistration = registration({ lifecycleState: "completed", pidAlive: false });
+    const continuingTask = ownedTask("session-a", "registration-a", "owner:successor-a");
     const { runner, detachHost } = finishedRunner(
       "registration-a",
       "owner:successor-a",
@@ -866,11 +737,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const execution = new Promise<void>(() => {});
     continuingTask.runner = runner;
     continuingTask.executionPromise = execution;
-    const subject = makeSubject([finishedRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => continuingTask),
-      } as never,
-    });
+    const subject = hydratingSubject(finishedRegistration, continuingTask);
 
     await subject.coordinator.scanOnce();
 
@@ -881,34 +748,15 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("retires a still-running registration after its exact session terminal is recorded", async () => {
-    const finishedRegistration = registration({
-      lifecycleState: "running",
-      pidAlive: true,
-    });
+    const finishedRegistration = registration({ lifecycleState: "running", pidAlive: true });
     const strandedTask = task("session-a");
-    strandedTask.status = "error";
-    strandedTask.terminationReason = "error_aborted";
-    strandedTask.terminationDetail = "startup execution admission rejected";
-    strandedTask.terminationEventRecorded = true;
-    strandedTask.terminalEventId = 12;
-    let settleExecution!: () => void;
-    const originalExecution = new Promise<void>((resolve) => {
-      settleExecution = resolve;
-    }).finally(() => {
-      strandedTask.executionPromise = undefined;
-    });
-    const { runner, detachHost, retireTerminalRegistration } = finishedRunner(
-      "registration-a",
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      async () => settleExecution(),
+    markErrored(strandedTask, 12, "startup execution admission rejected");
+    const { detachHost, retireTerminalRegistration } = strandedTurn(
+      strandedTask,
+      EXECUTE_1,
+      () => {},
     );
-    strandedTask.runner = runner;
-    strandedTask.executionPromise = originalExecution;
-    const subject = makeSubject([finishedRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => strandedTask),
-      } as never,
-    });
+    const subject = hydratingSubject(finishedRegistration, strandedTask);
 
     await subject.coordinator.scanOnce();
 
@@ -920,35 +768,14 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("settles the exact recovery admission before reaping a runner that died while lifecycle stayed running", async () => {
-    const deadRegistration = registration({
-      lifecycleState: "running",
-      pidAlive: false,
-    });
+    const deadRegistration = registration({ lifecycleState: "running", pidAlive: false });
     const strandedTask = task("session-a");
-    let settleExecution!: () => void;
-    const originalExecution = new Promise<void>((resolve) => {
-      settleExecution = resolve;
-    }).finally(() => {
-      strandedTask.executionPromise = undefined;
-    });
-    const { runner, retireTerminalRegistration } = finishedRunner(
-      "registration-a",
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      async () => {
-        strandedTask.status = "error";
-        strandedTask.terminationReason = "error_aborted";
-        strandedTask.terminationEventRecorded = true;
-        strandedTask.terminalEventId = 13;
-        settleExecution();
-      },
+    const { retireTerminalRegistration } = strandedTurn(
+      strandedTask,
+      EXECUTE_1,
+      () => markErrored(strandedTask, 13),
     );
-    strandedTask.runner = runner;
-    strandedTask.executionPromise = originalExecution;
-    const subject = makeSubject([deadRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => strandedTask),
-      } as never,
-    });
+    const subject = hydratingSubject(deadRegistration, strandedTask);
 
     await subject.coordinator.scanOnce();
 
@@ -967,11 +794,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const currentExecution = new Promise<void>(() => {});
     currentTask.runner = runner;
     currentTask.executionPromise = currentExecution;
-    const subject = makeSubject([finishedRegistration], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => currentTask),
-      } as never,
-    });
+    const subject = hydratingSubject(finishedRegistration, currentTask);
 
     await subject.coordinator.scanOnce();
 
@@ -992,9 +815,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     strandedTask.runner = abandonedRunner();
     const subject = makeSubject([stranded], RECOVERY_NOW_MS, [], {
       nodeStallMonitor: { beginRunnerOperation: vi.fn(() => vi.fn()) } as never,
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => strandedTask),
-      } as never,
+      taskManager: hydrating(strandedTask),
     });
 
     await subject.coordinator.scanOnce();
@@ -1006,11 +827,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       expect.anything(),
       "offline",
       expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
+      anyPhaseObservation(),
     );
   });
 
@@ -1027,17 +844,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
 
     expect(subject.recoverRegisteredRunner).toHaveBeenCalledOnce();
     expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      expect.objectContaining({ agentSessionId: "session-healthy" }),
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "adopt",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-      expect.any(Function),
+      ...adoptCall(expect.objectContaining({ agentSessionId: "session-healthy" }), EXECUTE_1),
     );
     expect(subject.logger.error).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1049,28 +856,12 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("adopts a live registered runner before its first durable bootstrap event", async () => {
-    const pending = {
-      ...registration(),
-      bootstrap: null,
-      lifecycle: null,
-    };
+    const pending = prebootstrapRegistration();
     const subject = makeSubject([pending]);
 
     await subject.coordinator.scanOnce();
 
-    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      subject.task,
-      expect.anything(),
-      undefined,
-      "adopt",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-      expect.any(Function),
-    );
+    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(...adoptCall(subject.task, undefined));
     expect(subject.terminate).not.toHaveBeenCalled();
   });
 
@@ -1079,127 +870,47 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
 
     await subject.coordinator.scanOnce();
 
-    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      subject.task,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "adopt",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-      expect.any(Function),
-    );
+    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(...adoptCall(subject.task, EXECUTE_1));
     expect(subject.terminate).not.toHaveBeenCalled();
   });
 
   it("recovers a live registered owner-null runner on the first scan", async () => {
-    const recoveredTask = task("session-a");
-    recoveredTask.hydratedFromDb = true;
-    const subject = makeSubject([registration()], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => recoveredTask),
-        projectClosedRunner: vi.fn(async () => true),
-      },
-    });
+    const { recoveredTask, subject } = hydratedFromDbSubject();
 
     await subject.coordinator.scanOnce();
 
     expect(subject.recoverRegisteredRunner).toHaveBeenCalledOnce();
-    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      recoveredTask,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "adopt",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-      expect.any(Function),
-    );
+    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(...adoptCall(recoveredTask, EXECUTE_1));
     expect(subject.terminate).not.toHaveBeenCalled();
   });
 
   it("adopts a hydrated sessions-row owner without owner-null reconciliation", async () => {
-    const recoveredTask = task("session-a");
-    recoveredTask.hydratedFromDb = true;
-    recoveredTask.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "owner:stable-a",
-    };
-    const subject = makeSubject([registration()], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => recoveredTask),
-        projectClosedRunner: vi.fn(async () => true),
-      },
+    const { recoveredTask, subject } = hydratedFromDbSubject((target) => {
+      target.executionRegistration = executionRegistrationOf("registration-a", "owner:stable-a");
     });
 
     await subject.coordinator.scanOnce();
 
     expect(subject.recoverRegisteredRunner).toHaveBeenCalledOnce();
-    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      recoveredTask,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "adopt",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-      expect.any(Function),
-    );
+    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(...adoptCall(recoveredTask, EXECUTE_1));
   });
 
   it("reaps and terminalizes when adoption loses a runner before its socket becomes available", async () => {
-    const socketError = runnerSocketMissingError();
-    const failedRunner = failedRecoveryRunner();
-    const recoverRegisteredRunner = vi.fn((
-      recovered: Task,
-      _config: unknown,
-      _commandId: unknown,
-      mode: string,
-      onAttemptCreated?: (runner: NonNullable<Task["runner"]>) => void,
-    ) => {
-      if (mode === "offline") return Promise.resolve();
-      const failure = Promise.reject(socketError);
-      onAttemptCreated?.(failedRunner.runner);
-      recovered.runner = failedRunner.runner;
-      recovered.executionPromise = failure;
-      return failure;
-    });
     const current = registration({ lifecycleState: "running" });
     const refreshRegistration = vi.fn(async () => ({ ...current, pidAlive: false }));
-    const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      taskExecutor: {
-        recoverRegisteredRunner,
-      },
-      refreshRegistration,
-    });
+    const { subject, failedRunner, recoverRegisteredRunner } =
+      lostSocketSubject(current, refreshRegistration);
 
-    await subject.coordinator.scanOnce();
-    await vi.waitFor(() => expect(refreshRegistration).toHaveBeenCalledOnce());
-    expect(subject.logger.error.mock.calls).toEqual([]);
-    await vi.waitFor(() => expect(subject.markReaped).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(recoverRegisteredRunner).toHaveBeenCalledTimes(2));
-    expect(subject.markRunnerFailure).not.toHaveBeenCalled();
+    await scanUntilOfflineReplay(subject, refreshRegistration, recoverRegisteredRunner);
 
     expect(refreshRegistration).toHaveBeenCalledOnce();
     expect(subject.terminate).not.toHaveBeenCalled();
-    expect(subject.invalidateRegistration).toHaveBeenCalledWith(
-      current.config.paths,
-      "registration-a",
-    );
+    expect(subject.invalidateRegistration).toHaveBeenCalledWith(current.config.paths, "registration-a");
     expect(recoverRegisteredRunner).toHaveBeenNthCalledWith(
       2,
       subject.task,
       expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      EXECUTE_1,
       "offline",
       expect.any(Function),
       undefined,
@@ -1211,42 +922,14 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("identity-fences and terminalizes a live registration whose socket disappeared", async () => {
-    const socketError = runnerSocketMissingError();
-    const failedRunner = failedRecoveryRunner();
-    const recoverRegisteredRunner = vi.fn((
-      recovered: Task,
-      _config: unknown,
-      _commandId: unknown,
-      mode: string,
-      onAttemptCreated?: (runner: NonNullable<Task["runner"]>) => void,
-    ) => {
-      if (mode === "offline") return Promise.resolve();
-      const failure = Promise.reject(socketError);
-      onAttemptCreated?.(failedRunner.runner);
-      recovered.runner = failedRunner.runner;
-      recovered.executionPromise = failure;
-      return failure;
-    });
     const current = registration({ lifecycleState: "running" });
     const refreshRegistration = vi.fn(async () => current);
-    const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      taskExecutor: {
-        recoverRegisteredRunner,
-      },
-      refreshRegistration,
-    });
+    const { subject, recoverRegisteredRunner } =
+      lostSocketSubject(current, refreshRegistration);
 
-    await subject.coordinator.scanOnce();
-    await vi.waitFor(() => expect(refreshRegistration).toHaveBeenCalledOnce());
-    expect(subject.logger.error.mock.calls).toEqual([]);
-    await vi.waitFor(() => expect(subject.markReaped).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(recoverRegisteredRunner).toHaveBeenCalledTimes(2));
-    expect(subject.markRunnerFailure).not.toHaveBeenCalled();
+    await scanUntilOfflineReplay(subject, refreshRegistration, recoverRegisteredRunner);
 
-    expect(subject.terminate).toHaveBeenCalledWith(
-      expect.anything(),
-      { pid: 4123, startIdentity: "start-4123" },
-    );
+    expect(subject.terminate).toHaveBeenCalledWith(expect.anything(), LIVE_PROCESS);
     expect(subject.terminate.mock.invocationCallOrder[0]!).toBeLessThan(
       subject.markReaped.mock.invocationCallOrder[0]!,
     );
@@ -1258,22 +941,12 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   it("does not kill a live prebootstrap runner for a transient missing socket", async () => {
     const socketError = runnerSocketMissingError();
     const failedRunner = failedRecoveryRunner();
-    const recoverRegisteredRunner = vi.fn((recovered: Task) => {
-      const failure = Promise.reject(socketError);
-      recovered.runner = failedRunner.runner;
-      recovered.executionPromise = failure;
-      return failure;
-    });
-    const pending = {
-      ...registration(),
-      bootstrap: null,
-      lifecycle: null,
-    };
+    const recoverRegisteredRunner = vi.fn((recovered: Task) =>
+      holdRejectedExecution(recovered, failedRunner.runner, socketError));
+    const pending = prebootstrapRegistration();
     const refreshRegistration = vi.fn(async () => pending);
     const subject = makeSubject([pending], RECOVERY_NOW_MS, [], {
-      taskExecutor: {
-        recoverRegisteredRunner,
-      },
+      taskExecutor: { recoverRegisteredRunner },
       refreshRegistration,
     });
 
@@ -1287,10 +960,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   it("does not replace a runner after a newer execution takes task ownership", async () => {
     const failedRunner = failedRecoveryRunner();
     const newerRunner = failedRecoveryRunner();
-    let rejectAdoption!: (error: unknown) => void;
-    const adoptionFailure = new Promise<void>((_resolve, reject) => {
-      rejectAdoption = reject;
-    });
+    const adoption = deferred();
     const recoverRegisteredRunner = vi.fn((
       recovered: Task,
       _config: unknown,
@@ -1303,8 +973,8 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       const markReady = onAttemptCreated?.(failedRunner.runner);
       markReady?.();
       recovered.runner = failedRunner.runner;
-      recovered.executionPromise = adoptionFailure;
-      return adoptionFailure;
+      recovered.executionPromise = adoption.promise;
+      return adoption.promise;
     });
     const current = registration({ lifecycleState: "running" });
     const refreshRegistration = vi.fn(async () => current);
@@ -1317,7 +987,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const newerExecution = Promise.resolve();
     subject.task.runner = newerRunner.runner;
     subject.task.executionPromise = newerExecution;
-    rejectAdoption(runnerSocketMissingError());
+    adoption.reject(runnerSocketMissingError());
     await subject.coordinator.waitForSettled();
 
     expect(subject.task.runner).toBe(newerRunner.runner);
@@ -1329,75 +999,41 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("keeps an unowned attempt host channel during generic stand-down without respawning", async () => {
-    let nowMs = RECOVERY_NOW_MS;
-    const current = registration({ lifecycleState: "running" });
-    const failedRunner = failedRecoveryRunner();
-    const recoverRegisteredRunner = vi.fn((
-      _recovered: Task,
-      _config: unknown,
-      _commandId: unknown,
-      mode: string,
-      onAttemptCreated?: (runner: NonNullable<Task["runner"]>) => void,
-    ) => {
-      if (mode === "offline") return Promise.resolve();
-      onAttemptCreated?.(failedRunner.runner);
-      return Promise.reject(new Error("transient adoption failure"));
-    });
-    const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      now: () => nowMs,
-      taskExecutor: { recoverRegisteredRunner },
-      refreshRegistration: vi.fn(async () => current),
-    });
+    const { clock, failedRunner, recoverRegisteredRunner, subject } = standDownSubject(() =>
+      Promise.reject(new Error("transient adoption failure")));
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
     expect(recoverRegisteredRunner).toHaveBeenCalledTimes(1);
     expect(failedRunner.detachHost).not.toHaveBeenCalled();
 
-    nowMs += 15_000;
+    clock.nowMs += 15_000;
     await subject.coordinator.scanOnce();
     expect(recoverRegisteredRunner).toHaveBeenCalledTimes(1);
     expect(failedRunner.detachHost).not.toHaveBeenCalled();
   });
 
   it("keeps an attached attempt during stand-down and detaches it once the runner dies", async () => {
-    let nowMs = RECOVERY_NOW_MS;
-    const current = registration({ lifecycleState: "running" });
-    const failedRunner = failedRecoveryRunner();
-    const recoverRegisteredRunner = vi.fn((
-      recovered: Task,
-      _config: unknown,
-      _commandId: unknown,
-      mode: string,
-      onAttemptCreated?: (runner: NonNullable<Task["runner"]>) => void,
-    ) => {
-      if (mode === "offline") return Promise.resolve();
-      onAttemptCreated?.(failedRunner.runner);
-      recovered.runner = failedRunner.runner;
-      return Promise.reject(new Error("transient adoption failure"));
-    });
-    const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      now: () => nowMs,
-      taskExecutor: { recoverRegisteredRunner },
-      refreshRegistration: vi.fn(async () => current),
-    });
+    const { clock, current, failedRunner, recoverRegisteredRunner, subject } = standDownSubject(
+      (recovered, runner) => {
+        recovered.runner = runner;
+        return Promise.reject(new Error("transient adoption failure"));
+      },
+    );
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
     expect(subject.task.runner).toBe(failedRunner.runner);
     expect(failedRunner.detachHost).not.toHaveBeenCalled();
 
     current.pidAlive = false;
-    nowMs += 15_000;
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    clock.nowMs += 15_000;
+    await settle(subject);
 
     expect(subject.markReaped).toHaveBeenCalledOnce();
     expect(failedRunner.detachHost).toHaveBeenCalledOnce();
     expect(recoverRegisteredRunner).toHaveBeenLastCalledWith(
       subject.task,
       expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      EXECUTE_1,
       "offline",
       expect.any(Function),
       undefined,
@@ -1407,17 +1043,9 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   it("runner death while the server lives drains its terminal fact without replacement", async () => {
     const subject = makeSubject([registration({ pidAlive: false })]);
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
-    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      subject.task,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "offline",
-      expect.any(Function),
-      undefined,
-    );
+    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(...unobservedOfflineCall(subject.task));
     expect(subject.markRunnerFailure).not.toHaveBeenCalled();
   });
 
@@ -1441,25 +1069,8 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     await vi.waitFor(() => expect(subject.recoverRegisteredRunner).toHaveBeenCalledOnce());
     await subject.coordinator.stop();
 
-    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      subject.task,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "offline",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-    );
-    expect(subject.terminate).toHaveBeenCalledWith(
-      expect.anything(),
-      { pid: 4123, startIdentity: "start-4123" },
-    );
-    expect(subject.terminate.mock.invocationCallOrder[0]!).toBeLessThan(
-      subject.recoverRegisteredRunner.mock.invocationCallOrder[0]!,
-    );
+    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(...offlineCall(subject.task));
+    expectLiveProcessTerminatedBeforeReplay(subject);
     expect(subject.markRunnerFailure).not.toHaveBeenCalled();
   });
 
@@ -1469,53 +1080,19 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     await subject.coordinator.scanOnce();
     await vi.waitFor(() => expect(subject.recoverRegisteredRunner).toHaveBeenCalledOnce());
 
-    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      subject.task,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "offline",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-    );
-    expect(subject.terminate).toHaveBeenCalledWith(
-      expect.anything(),
-      { pid: 4123, startIdentity: "start-4123" },
-    );
-    expect(subject.terminate.mock.invocationCallOrder[0]!).toBeLessThan(
-      subject.recoverRegisteredRunner.mock.invocationCallOrder[0]!,
-    );
+    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(...offlineCall(subject.task));
+    expectLiveProcessTerminatedBeforeReplay(subject);
   });
 
   it("does not block later recovery scans while a live completed runner drains offline", async () => {
-    let finishRecovery!: () => void;
-    const recovery = new Promise<void>((resolve) => { finishRecovery = resolve; });
-    const recoverRegisteredRunner = recoveryMockWithReadiness(() => recovery);
+    const { finishRecovery, recoverRegisteredRunner } = gatedRecovery();
     const subject = makeSubject([registration({ lifecycleState: "completed" })], Date.now(), [], {
-      taskExecutor: {
-        recoverRegisteredRunner,
-      },
+      taskExecutor: { recoverRegisteredRunner },
     });
 
-    await expect(Promise.race([
-      subject.coordinator.scanOnce().then(() => "scanned"),
-      new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
-    ])).resolves.toBe("scanned");
-    expect(recoverRegisteredRunner).toHaveBeenCalledWith(
-      subject.task,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "offline",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-    );
+    await expect(orBlocked(subject.coordinator.scanOnce().then(() => "scanned")))
+      .resolves.toBe("scanned");
+    expect(recoverRegisteredRunner).toHaveBeenCalledWith(...offlineCall(subject.task));
     expect(subject.terminate).toHaveBeenCalledOnce();
 
     let laterScanSettled = false;
@@ -1542,48 +1119,24 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("replays a durable terminal state offline when the child exited before host recovery", async () => {
-    const subject = makeSubject([registration({
-      pidAlive: false,
-      lifecycleState: "completed",
-    })]);
+    const subject = makeSubject([registration({ pidAlive: false, lifecycleState: "completed" })]);
 
     await subject.coordinator.scanOnce();
     await vi.waitFor(() => expect(subject.recoverRegisteredRunner).toHaveBeenCalledOnce());
 
-    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      subject.task,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "offline",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-    );
+    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(...offlineCall(subject.task));
     expect(subject.markRunnerFailure).not.toHaveBeenCalled();
-    expect(subject.retireTerminalRegistration).toHaveBeenCalledWith(
-      expect.anything(),
-      "registration-a",
-    );
+    expect(subject.retireTerminalRegistration).toHaveBeenCalledWith(expect.anything(), "registration-a");
   });
 
   it("replays and logs a dead terminal registration only once after retirement", async () => {
     const current = registration({ pidAlive: false, lifecycleState: "completed" });
-    const retireTerminalRegistration = vi.fn(async () => {
-      current.retiredAt = new Date(RECOVERY_NOW_MS).toISOString();
-    });
+    const retireTerminalRegistration = retireMarking(current);
     const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      spawner: {
-        terminate: vi.fn(async () => "registration_invalidated" as const),
-        invalidateRegistration: vi.fn(async () => {}),
-        retireTerminalRegistration,
-      },
+      spawner: retiringSpawner(retireTerminalRegistration),
     });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
     await subject.coordinator.scanOnce();
 
     expect(subject.recoverRegisteredRunner).toHaveBeenCalledOnce();
@@ -1592,34 +1145,33 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       expect.objectContaining({ disposition: "replay_terminal_dead" }),
       "terminal runner with no live process replayed offline and retired",
     );
-    expect(subject.logger.info.mock.calls.filter(
-      ([, message]) => message
-        === "terminal runner with no live process replayed offline and retired",
+    expect(callsLogging(
+      subject.logger.info,
+      "terminal runner with no live process replayed offline and retired",
     )).toHaveLength(1);
   });
 
-  it("retires an already-reaped registration after its terminal replay so the next scan does not replay", async () => {
-    const current = registration({ pidAlive: false, lifecycleState: "reaped" });
+  it.each([
+    [
+      "retires an already-reaped registration after its terminal replay so the next scan does not replay",
+      "reaped",
+    ],
+    [
+      "retires a dead running registration after its terminal replay so the next scan does not repeat the reap",
+      "running",
+    ],
+  ] as const)("%s", async (_name, lifecycleState) => {
+    const current = registration({ pidAlive: false, lifecycleState });
     const replay = vi.fn(async (recovered: Task) => {
-      recovered.status = "completed";
-      recovered.terminationReason = "completed_ok";
-      recovered.terminationEventRecorded = true;
-      recovered.terminalEventId = 3;
+      markCompleted(recovered, 3);
     });
-    const retireTerminalRegistration = vi.fn(async () => {
-      current.retiredAt = new Date(RECOVERY_NOW_MS).toISOString();
-    });
+    const retireTerminalRegistration = retireMarking(current);
     const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
       taskExecutor: { recoverRegisteredRunner: replay },
-      spawner: {
-        terminate: vi.fn(async () => "registration_invalidated" as const),
-        invalidateRegistration: vi.fn(async () => {}),
-        retireTerminalRegistration,
-      } as never,
+      spawner: retiringSpawner(retireTerminalRegistration),
     });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(replay).toHaveBeenCalledOnce();
     expect(retireTerminalRegistration).toHaveBeenCalledOnce();
@@ -1631,90 +1183,33 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     expect(retireTerminalRegistration).toHaveBeenCalledOnce();
   });
 
-  it("retires a dead running registration after its terminal replay so the next scan does not repeat the reap", async () => {
-    const current = registration({ pidAlive: false, lifecycleState: "running" });
-    const replay = vi.fn(async (recovered: Task) => {
-      recovered.status = "completed";
-      recovered.terminationReason = "completed_ok";
-      recovered.terminationEventRecorded = true;
-      recovered.terminalEventId = 3;
-    });
-    const retireTerminalRegistration = vi.fn(async () => {
-      current.retiredAt = new Date(RECOVERY_NOW_MS).toISOString();
-    });
-    const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      taskExecutor: { recoverRegisteredRunner: replay },
-      spawner: {
-        terminate: vi.fn(async () => "registration_invalidated" as const),
-        invalidateRegistration: vi.fn(async () => {}),
-        retireTerminalRegistration,
-      } as never,
-    });
-
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
-
-    expect(replay).toHaveBeenCalledOnce();
-    expect(retireTerminalRegistration).toHaveBeenCalledOnce();
-    expect(current.retiredAt).toBeTruthy();
-
-    await subject.coordinator.scanOnce();
-
-    expect(replay).toHaveBeenCalledOnce();
-    expect(retireTerminalRegistration).toHaveBeenCalledOnce();
-  });
-
-  it("keeps an already-reaped registration when its offline replay records no session terminal", async () => {
+  it.each([
+    [
+      "keeps an already-reaped registration when its offline replay records no session terminal",
+      async () => {},
+    ],
+    [
+      "keeps an already-reaped registration when its offline replay fails",
+      async () => {
+        throw new Error("offline replay failed");
+      },
+    ],
+  ])("%s", async (_name, offlineReplay) => {
     const current = registration({ pidAlive: false, lifecycleState: "reaped" });
-    const replay = vi.fn(async () => {});
-    const retireTerminalRegistration = vi.fn(async () => {
-      current.retiredAt = new Date(RECOVERY_NOW_MS).toISOString();
-    });
+    const retireTerminalRegistration = retireMarking(current);
     const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      taskExecutor: { recoverRegisteredRunner: replay },
-      spawner: {
-        terminate: vi.fn(async () => "registration_invalidated" as const),
-        invalidateRegistration: vi.fn(async () => {}),
-        retireTerminalRegistration,
-      } as never,
+      taskExecutor: { recoverRegisteredRunner: vi.fn(offlineReplay) },
+      spawner: retiringSpawner(retireTerminalRegistration),
     });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
-
-    expect(retireTerminalRegistration).not.toHaveBeenCalled();
-    expect(current.retiredAt).toBeUndefined();
-  });
-
-  it("keeps an already-reaped registration when its offline replay fails", async () => {
-    const current = registration({ pidAlive: false, lifecycleState: "reaped" });
-    const replay = vi.fn(async () => {
-      throw new Error("offline replay failed");
-    });
-    const retireTerminalRegistration = vi.fn(async () => {
-      current.retiredAt = new Date(RECOVERY_NOW_MS).toISOString();
-    });
-    const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      taskExecutor: { recoverRegisteredRunner: replay },
-      spawner: {
-        terminate: vi.fn(async () => "registration_invalidated" as const),
-        invalidateRegistration: vi.fn(async () => {}),
-        retireTerminalRegistration,
-      } as never,
-    });
-
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(retireTerminalRegistration).not.toHaveBeenCalled();
     expect(current.retiredAt).toBeUndefined();
   });
 
   it("retires kernel-free runner evidence whose central session was deleted", async () => {
-    const current = registration({
-      pidAlive: false,
-      lifecycleState: "running",
-    });
+    const current = registration({ pidAlive: false, lifecycleState: "running" });
     current.pid = null;
     current.pidStartIdentity = null;
     const retireReleased = vi.fn(async (
@@ -1728,9 +1223,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       return "registration_absent" as const;
     });
     const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(async () => null),
-      } as never,
+      taskManager: hydrating(null),
       spawner: {
         terminate: retireReleased,
         invalidateRegistration: vi.fn(async () => {}),
@@ -1751,55 +1244,27 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const drain = vi.fn(async () => {});
     const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
       closedTailDrainer: { drain },
-      spawner: {
-        terminate: vi.fn(async () => "registration_invalidated" as const),
-        invalidateRegistration: vi.fn(async () => {}),
-        retireTerminalRegistration,
-      } as never,
+      spawner: retiringSpawner(retireTerminalRegistration),
     });
-    subject.task.status = "error";
-    subject.task.terminationReason = "error_aborted";
-    subject.task.terminationDetail = "event outbox acknowledgement timed out";
-    subject.task.terminationEventRecorded = true;
-    subject.task.terminalEventId = 3;
-    subject.task.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "command:11111111-1111-4111-8111-111111111111",
-    };
+    markErrored(subject.task, 3, "event outbox acknowledgement timed out");
+    subject.task.executionRegistration = executionRegistrationOf("registration-a", COMMAND_1);
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(subject.recoverRegisteredRunner).not.toHaveBeenCalled();
     expect(drain).not.toHaveBeenCalled();
-    expect(retireTerminalRegistration).toHaveBeenCalledWith(
-      current.config.paths,
-      "registration-a",
-    );
+    expect(retireTerminalRegistration).toHaveBeenCalledWith(current.config.paths, "registration-a");
   });
 
   it("drains an unacknowledged runner tail before retiring a recorded terminal registration", async () => {
-    const current = registration({ pidAlive: true, lifecycleState: "closed" });
-    current.closedTailState = {
-      status: "requires_drain",
-      streamId: "stream-session-a",
-      sessionId: "session-a",
-      latestDurableSourceSeq: 3,
-      acknowledgedThrough: 2,
-    };
-    const draining = deferred<void>();
+    const current = closedRegistration(requiresDrain(), true);
+    const draining = deferred();
     const drain = vi.fn(() => draining.promise);
-    const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      closedTailDrainer: { drain },
-    });
-    recordTerminalCompletion(subject.task);
+    const subject = recordedTerminalSubject(current, { drain });
 
     const scan = subject.coordinator.scanOnce();
     await vi.waitFor(() => expect(drain).toHaveBeenCalledOnce());
-    expect(subject.terminate).toHaveBeenCalledWith(
-      current.config.paths,
-      { pid: 4123, startIdentity: "start-4123" },
-    );
+    expect(subject.terminate).toHaveBeenCalledWith(current.config.paths, LIVE_PROCESS);
     expect(subject.terminate.mock.invocationCallOrder[0]!).toBeLessThan(
       drain.mock.invocationCallOrder[0]!,
     );
@@ -1813,70 +1278,37 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     await scan;
     await subject.coordinator.waitForSettled();
     expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce();
-    expect(subject.retireTerminalRegistration).toHaveBeenCalledWith(
-      current.config.paths,
-      "registration-a",
-    );
+    expect(subject.retireTerminalRegistration).toHaveBeenCalledWith(current.config.paths, "registration-a");
   });
 
   it("retires without draining when the same runner stream is already registered", async () => {
-    const current = registration({ pidAlive: false, lifecycleState: "closed" });
-    current.closedTailState = {
-      status: "requires_drain", streamId: "stream-session-a", sessionId: "session-a",
-      latestDurableSourceSeq: 3, acknowledgedThrough: 2,
-    };
+    const current = closedRegistration(requiresDrain());
     const drain = vi.fn(async () => {});
     const hasActivePump = vi.fn((streamId: string) => streamId === "stream-session-a");
-    const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      closedTailDrainer: { drain, hasActivePump },
-    });
-    recordTerminalCompletion(subject.task);
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    const subject = recordedTerminalSubject(current, { drain, hasActivePump });
+    await settle(subject);
     expect(hasActivePump).toHaveBeenCalledWith("stream-session-a");
     expect(drain).not.toHaveBeenCalled();
     expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce();
   });
 
   it("retires a recorded closed registration with a fully acknowledged tail without draining", async () => {
-    const current = registration({ pidAlive: false, lifecycleState: "closed" });
-    current.closedTailState = {
-      status: "fully_acknowledged",
-      streamId: "stream-session-a",
-      sessionId: "session-a",
-      latestDurableSourceSeq: 2,
-      acknowledgedThrough: 2,
-    };
+    const current = closedRegistration(fullyAcknowledged());
     const drain = vi.fn(async () => {});
-    const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      closedTailDrainer: { drain },
-    });
-    recordTerminalCompletion(subject.task);
+    const subject = recordedTerminalSubject(current, { drain });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(drain).not.toHaveBeenCalled();
     expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce();
   });
 
   it("retries a failed closed tail drain before retiring a recorded terminal registration", async () => {
-    const current = registration({ pidAlive: false, lifecycleState: "closed" });
-    current.closedTailState = {
-      status: "requires_drain",
-      streamId: "stream-session-a",
-      sessionId: "session-a",
-      latestDurableSourceSeq: 3,
-      acknowledgedThrough: 2,
-    };
+    const current = closedRegistration(requiresDrain());
     const drain = vi.fn(async () => {}).mockRejectedValueOnce(new Error("ACK timed out"));
-    const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
-      closedTailDrainer: { drain },
-    });
-    recordTerminalCompletion(subject.task);
+    const subject = recordedTerminalSubject(current, { drain });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(drain).toHaveBeenCalledOnce();
     expect(subject.retireTerminalRegistration).not.toHaveBeenCalled();
@@ -1885,8 +1317,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       "runner recovery action failed",
     );
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
     expect(drain).toHaveBeenCalledTimes(2);
     expect(subject.retireTerminalRegistration).toHaveBeenCalledOnce();
   });
@@ -1894,22 +1325,15 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   it("retires the measured released sidecar shape without trusting stale lifecycle pid", async () => {
     const fixture = await releasedTerminalSidecarFixture();
     try {
-      const subject = makeSubject([fixture.registration], RECOVERY_NOW_MS, [], {
-        spawner: fixture.spawner,
-      });
-      recordTerminalCompletion(subject.task);
-
-      await subject.coordinator.scanOnce();
-      await subject.coordinator.waitForSettled();
+      const subject = await scanRecordedTerminalSidecar(fixture);
 
       const retiredIdentity = await readRunnerRegistrationIdentity(
         fixture.paths.sessionDirectory,
       );
-      const recoveryFailures = subject.logger.error.mock.calls.filter(
-        ([, message]) => message === "runner recovery action failed",
-      );
-      const retirementMarkers = subject.logger.info.mock.calls.filter(
-        ([, message]) => message === "recorded terminal runner registration retired without replay",
+      const recoveryFailures = callsLogging(subject.logger.error, "runner recovery action failed");
+      const retirementMarkers = callsLogging(
+        subject.logger.info,
+        "recorded terminal runner registration retired without replay",
       );
       const violations = [
         ...(fixture.registration.pid === fixture.staleLifecyclePid
@@ -1955,15 +1379,8 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
 
     try {
       for (const [label, fixture] of controls) {
-        const subject = makeSubject([fixture.registration], RECOVERY_NOW_MS, [], {
-          spawner: fixture.spawner,
-        });
-        recordTerminalCompletion(subject.task);
-        await subject.coordinator.scanOnce();
-        await subject.coordinator.waitForSettled();
-        const failures = subject.logger.error.mock.calls.filter(
-          ([, message]) => message === "runner recovery action failed",
-        );
+        const subject = await scanRecordedTerminalSidecar(fixture);
+        const failures = callsLogging(subject.logger.error, "runner recovery action failed");
         const identity = await readRunnerRegistrationIdentity(fixture.paths.sessionDirectory);
         if (failures.length !== 0) violations.push(`${label}_recovery_failed`);
         if (subject.terminate.mock.calls.length !== 0) violations.push(`${label}_terminated`);
@@ -1990,13 +1407,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       startIdentity: "start-880001",
     });
     try {
-      const subject = makeSubject([fixture.registration], RECOVERY_NOW_MS, [], {
-        spawner: fixture.spawner,
-      });
-      recordTerminalCompletion(subject.task);
-
-      await subject.coordinator.scanOnce();
-      await subject.coordinator.waitForSettled();
+      const subject = await scanRecordedTerminalSidecar(fixture);
 
       const identity = await readRunnerRegistrationIdentity(fixture.paths.sessionDirectory);
       expect(identity?.retiredAt).toBeUndefined();
@@ -2011,88 +1422,47 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("does not block server startup on a dead terminal runner waiting for upstream ACK", async () => {
-    let finishRecovery!: () => void;
-    const recovery = new Promise<void>((resolve) => { finishRecovery = resolve; });
-    const recoverRegisteredRunner = recoveryMockWithReadiness(() => recovery);
-    const subject = makeSubject([registration({
-      pidAlive: false,
-      lifecycleState: "completed",
-    })], Date.now(), [], {
-      taskExecutor: {
-        recoverRegisteredRunner,
-      },
+    const { finishRecovery, recoverRegisteredRunner } = gatedRecovery();
+    const subject = makeSubject([
+      registration({ pidAlive: false, lifecycleState: "completed" }),
+    ], Date.now(), [], {
+      taskExecutor: { recoverRegisteredRunner },
     });
 
-    await expect(Promise.race([
-      subject.coordinator.scanOnce().then(() => "scanned"),
-      new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
-    ])).resolves.toBe("scanned");
-    expect(recoverRegisteredRunner).toHaveBeenCalledWith(
-      subject.task,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "offline",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-    );
+    await expect(orBlocked(subject.coordinator.scanOnce().then(() => "scanned")))
+      .resolves.toBe("scanned");
+    expect(recoverRegisteredRunner).toHaveBeenCalledWith(...offlineCall(subject.task));
     finishRecovery();
     await subject.coordinator.stop();
   });
 
   it("does not await runner session garbage collection during startup", async () => {
-    let finishCollection!: () => void;
-    const collection = new Promise<{ removed: string[]; retained: [] }>((resolve) => {
-      finishCollection = () => resolve({ removed: [], retained: [] });
+    const collection = deferred<{ removed: string[]; retained: [] }>();
+    const sessionGarbageCollector = { collect: vi.fn(() => collection.promise) };
+    const retired = retiredCompleted("2026-08-11T00:00:25.000Z");
+    const subject = makeSubject([retired], Date.parse("2026-08-11T00:00:30.000Z"), [], {
+      sessionGarbageCollector,
     });
-    const sessionGarbageCollector = { collect: vi.fn(() => collection) };
-    const retired = registration({ pidAlive: false, lifecycleState: "completed" });
-    retired.retiredAt = "2026-08-11T00:00:25.000Z";
-    const subject = makeSubject(
-      [retired],
-      Date.parse("2026-08-11T00:00:30.000Z"),
-      [],
-      { sessionGarbageCollector },
-    );
 
-    await expect(Promise.race([
-      subject.coordinator.start().then(() => "started"),
-      new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
-    ])).resolves.toBe("started");
+    await expect(orBlocked(subject.coordinator.start().then(() => "started")))
+      .resolves.toBe("started");
     expect(sessionGarbageCollector.collect).toHaveBeenCalledOnce();
 
-    finishCollection();
+    collection.resolve({ removed: [], retained: [] });
     await subject.coordinator.stop();
   });
 
   it("scans during central lookup and waits only while a session directory is removed", async () => {
-    const lookupStarted = deferred<void>();
-    const finishLookup = deferred<void>();
-    const removalStarted = deferred<void>();
-    const finishRemoval = deferred<void>();
+    const lookupStarted = deferred();
+    const finishLookup = deferred();
+    const removalStarted = deferred();
+    const finishRemoval = deferred();
     const phases: string[] = [];
-    const retired = registration({ pidAlive: false, lifecycleState: "completed" });
-    retired.retiredAt = "2026-08-01T00:00:00.000Z";
+    const retired = retiredCompleted("2026-08-01T00:00:00.000Z");
     let lookupCount = 0;
-    const sessionGarbageCollector = new RunnerSessionGarbageCollector(
-      "/runner", 1_000, { info: vi.fn(), warn: vi.fn() }, {
-        now: () => RECOVERY_NOW_MS,
-        monotonicNow: () => 0,
-        withMutationLock: async (_path, operation) => await operation(),
-        refresh: async (item) => item,
-        probeRetention: async (item) => ({ registration: item, localRetentionReason: null }),
-        inspect: async (item) => ({
-          registration: item, acknowledgedThrough: 1, latestDurableSourceSeq: 1,
-          incompleteDurableWork: false, durableRecordCount: 1, unacknowledgedIpcFrameCount: 0,
-        }),
-        moveDirectory: async () => { removalStarted.resolve(); await finishRemoval.promise; },
-        listTrash: async () => [],
-        removeDirectory: async () => {},
-      },
-    );
+    const sessionGarbageCollector = removingSessionCollector({
+      moveDirectory: async () => { removalStarted.resolve(); await finishRemoval.promise; },
+    });
     const scan = vi.fn(async () => ({ registrations: [retired], errors: [] }));
     const subject = makeSubject(
       [retired],
@@ -2101,12 +1471,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       {
         sessionGarbageCollector,
         scan,
-        nodeStallMonitor: {
-          beginRunnerOperation: (context) => {
-            if (context.phase) phases.push(context.phase);
-            return () => {};
-          },
-        },
+        nodeStallMonitor: phaseRecordingMonitor(phases),
         taskManager: {
           listExistingSessionIds: async () => {
             lookupCount++;
@@ -2120,10 +1485,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     await subject.coordinator.scanOnce();
     await lookupStarted.promise;
     const duringLookup = subject.coordinator.scanOnce().then(() => "scanned");
-    const lookupResult = await Promise.race([
-      duringLookup,
-      new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
-    ]);
+    const lookupResult = await orBlocked(duringLookup);
     finishLookup.resolve();
     await removalStarted.promise;
     if (lookupResult === "blocked") {
@@ -2137,10 +1499,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const scansBeforeRemoval = scan.mock.calls.length;
     phases.length = 0;
     const laterScan = subject.coordinator.scanOnce().then(() => "scanned");
-    const removalResult = await Promise.race([
-      laterScan,
-      new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
-    ]);
+    const removalResult = await orBlocked(laterScan);
     const scansDuringRemoval = scan.mock.calls.length;
     const phasesDuringRemoval = [...phases];
     finishRemoval.resolve();
@@ -2153,32 +1512,23 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("does not wait for trash removal outside the gate during a recovery scan", async () => {
-    const removalStarted = deferred<void>();
-    const finishRemoval = deferred<void>();
+    const removalStarted = deferred();
+    const finishRemoval = deferred();
     const phases: string[] = [];
-    const retired = registration({ pidAlive: false, lifecycleState: "completed" });
-    retired.retiredAt = "2026-08-01T00:00:00.000Z";
-    const sessionGarbageCollector = new RunnerSessionGarbageCollector(
-      "/runner", 1_000, { info: vi.fn(), warn: vi.fn() }, {
-        now: () => RECOVERY_NOW_MS, monotonicNow: () => 0,
-        withMutationLock: async (_path, operation) => await operation(),
-        refresh: async (item) => item,
-        probeRetention: async (item) => ({ registration: item, localRetentionReason: null }),
-        inspect: async (item) => ({ registration: item, acknowledgedThrough: 1, latestDurableSourceSeq: 1,
-          incompleteDurableWork: false, durableRecordCount: 1, unacknowledgedIpcFrameCount: 0 }),
-        moveDirectory: async () => {}, listTrash: async () => ["old"],
-        removeDirectory: async () => { removalStarted.resolve(); await finishRemoval.promise; },
-      },
-    );
+    const retired = retiredCompleted("2026-08-01T00:00:00.000Z");
+    const sessionGarbageCollector = removingSessionCollector({
+      listTrash: async () => ["old"],
+      removeDirectory: async () => { removalStarted.resolve(); await finishRemoval.promise; },
+    });
     const subject = makeSubject([retired], RECOVERY_NOW_MS, [], {
       sessionGarbageCollector,
-      nodeStallMonitor: { beginRunnerOperation: (context) => { if (context.phase) phases.push(context.phase); return () => {}; } },
+      nodeStallMonitor: phaseRecordingMonitor(phases),
     });
     await subject.coordinator.scanOnce();
     await removalStarted.promise;
     phases.length = 0;
     const scan = subject.coordinator.scanOnce();
-    const outcome = await Promise.race([scan.then(() => "scanned"), new Promise((resolve) => setTimeout(() => resolve("blocked"), 50))]);
+    const outcome = await orBlocked(scan.then(() => "scanned"));
     finishRemoval.resolve();
     await scan;
     await subject.coordinator.stop();
@@ -2189,19 +1539,11 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("keeps terminal replay ahead of session garbage collection", async () => {
-    let finishRecovery!: () => void;
-    const recovery = new Promise<void>((resolve) => { finishRecovery = resolve; });
-    const current = registration({
-      pidAlive: false,
-      lifecycleState: "completed",
-    });
-    const sessionGarbageCollector = {
-      collect: vi.fn<RunnerSessionGarbageCollector["collect"]>(async () => ({ removed: [], retained: [] })),
-    };
+    const { finishRecovery, recoverRegisteredRunner } = gatedRecovery();
+    const current = registration({ pidAlive: false, lifecycleState: "completed" });
+    const sessionGarbageCollector = idleSessionCollector();
     const subject = makeSubject([current], Date.now(), [], {
-      taskExecutor: {
-        recoverRegisteredRunner: recoveryMockWithReadiness(() => recovery),
-      },
+      taskExecutor: { recoverRegisteredRunner },
       sessionGarbageCollector,
     });
 
@@ -2232,14 +1574,10 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
         pidStartIdentity: "start-4123",
         pidAlive: true,
       }),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      EXECUTE_1,
       "adopt",
       expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
+      anyPhaseObservation(),
       expect.any(Function),
     );
     expect(subject.terminate).not.toHaveBeenCalled();
@@ -2250,29 +1588,13 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   it("terminates and drains offline when reap verification discovers a live completed runner", async () => {
     const scanned = registration({ pidAlive: false, lifecycleState: "running" });
     const terminal = registration({ lifecycleState: "completed" });
-    const subject = makeSubject(
-      [scanned],
-      RECOVERY_NOW_MS,
-      [],
-      { hydrate: async () => terminal },
-    );
+    const subject = makeSubject([scanned], RECOVERY_NOW_MS, [], { hydrate: async () => terminal });
 
     await subject.coordinator.scanOnce();
     await vi.waitFor(() => expect(subject.recoverRegisteredRunner).toHaveBeenCalledOnce());
 
     expect(subject.terminate).toHaveBeenCalledOnce();
-    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      subject.task,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "offline",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-    );
+    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(...offlineCall(subject.task));
     expect(subject.markReaped).not.toHaveBeenCalled();
   });
 
@@ -2283,30 +1605,15 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       terminalError: { code: "lease_expired", message: "lease expired before restart" },
     })]);
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
-    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      subject.task,
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "offline",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-    );
+    expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(...offlineCall(subject.task));
     expect(subject.markRunnerFailure).not.toHaveBeenCalled();
     expect(subject.task.runnerTerminalFact).toBe("reaped");
   });
 
   it("conservatively drains a closed registration across restarts when tail state is missing", async () => {
-    const closed = registration({
-      pidAlive: false,
-      lifecycleState: "closed",
-    });
+    const closed = registration({ pidAlive: false, lifecycleState: "closed" });
     const closedTailDrainer = { drain: vi.fn(async () => {}) };
     const sessionEnded = vi.fn();
     const delivery = vi.fn();
@@ -2353,8 +1660,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       eventPersistence: "runner",
     };
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(subject.terminate).not.toHaveBeenCalled();
     expect(subject.projectClosedRunner).not.toHaveBeenCalled();
@@ -2378,8 +1684,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       } as never,
     } as never;
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(subject.terminate).not.toHaveBeenCalled();
     expect(subject.projectClosedRunner).not.toHaveBeenCalled();
@@ -2387,23 +1692,19 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it.each(["running", "completed"] as const)("classifies a missing terminal after retirement while task is %s", async (status) => {
-    const admitted = registration({ pidAlive: false, lifecycleState: "reaped" });
-    const subject = makeSubject([admitted]);
-    const execution = deferred<void>();
-    subject.task.status = "running";
-    subject.task.executionPromise = execution.promise;
+    const { admitted, subject } = reapedAdmission(false);
+    const execution = deferred();
     const retireTerminalRegistration = vi.fn(async (before?: () => Promise<void>) => {
       subject.task.status = status;
       subject.task.executionPromise = undefined;
       execution.resolve();
       await before?.();
     });
-    subject.task.runner = { dispatcher: {
-      registrationId: () => admitted.registrationId, activeExecutionCommandId: () => "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      hasActiveExecution: () => true, retireTerminalRegistration,
-    } } as never;
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    attachHeldRunner(subject.task, admitted, execution.promise, {
+      activeCommandId: EXECUTE_1,
+      retireTerminalRegistration,
+    });
+    await settle(subject);
     expect(retireTerminalRegistration).toHaveBeenCalledOnce();
     expect(subject.task.runner).toBeDefined();
     if (status === "running") {
@@ -2415,12 +1716,9 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("retires an attached reaped admission with the matching command before invalidation", async () => {
-    const admitted = registration({ pidAlive: false, lifecycleState: "reaped" });
-    const subject = makeSubject([admitted]);
-    const execution = deferred<void>();
+    const { admitted, subject } = reapedAdmission(false);
+    const execution = deferred();
     const order: string[] = [];
-    subject.task.status = "running";
-    subject.task.executionPromise = execution.promise;
     const retireTerminalRegistration = vi.fn(async (before?: () => Promise<void>) => {
       order.push("retire");
       subject.task.status = "error";
@@ -2430,14 +1728,10 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       execution.resolve();
       await before?.();
     });
-    subject.task.runner = {
-      dispatcher: {
-        registrationId: () => admitted.registrationId,
-        activeExecutionCommandId: () => "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        hasActiveExecution: () => true,
-        retireTerminalRegistration,
-      } as never,
-    } as never;
+    attachHeldRunner(subject.task, admitted, execution.promise, {
+      activeCommandId: EXECUTE_1,
+      retireTerminalRegistration,
+    });
     subject.invalidateRegistration.mockImplementation(async () => {
       order.push("invalidate");
     });
@@ -2446,8 +1740,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       return "registration_invalidated" as const;
     });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(retireTerminalRegistration).toHaveBeenCalledOnce();
     expect(order).toEqual(["retire"]);
@@ -2485,22 +1778,14 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("leaves a mismatched attached command for offline recovery to report blockedBy runner", async () => {
-    const admitted = registration({ pidAlive: false, lifecycleState: "reaped" });
-    const subject = makeSubject([admitted]);
+    const { admitted, subject } = reapedAdmission(false);
     const retireTerminalRegistration = vi.fn(async () => {});
-    subject.task.status = "running";
-    subject.task.executionPromise = Promise.resolve();
-    subject.task.runner = {
-      dispatcher: {
-        registrationId: () => admitted.registrationId,
-        activeExecutionCommandId: () => "execute:33333333-3333-4333-8333-333333333333:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        hasActiveExecution: () => true,
-        retireTerminalRegistration,
-      } as never,
-    } as never;
+    attachHeldRunner(subject.task, admitted, Promise.resolve(), {
+      activeCommandId: EXECUTE_3,
+      retireTerminalRegistration,
+    });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(retireTerminalRegistration).not.toHaveBeenCalled();
     expect(subject.invalidateRegistration).toHaveBeenCalledOnce();
@@ -2517,22 +1802,14 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("applies the held-execution guard before retiring a pidAlive reaped registration", async () => {
-    const admitted = registration({ pidAlive: true, lifecycleState: "reaped" });
-    const subject = makeSubject([admitted]);
+    const { admitted, subject } = reapedAdmission(true);
     const retireTerminalRegistration = vi.fn(async () => {});
-    subject.task.status = "running";
-    subject.task.executionPromise = Promise.resolve();
-    subject.task.runner = {
-      dispatcher: {
-        registrationId: () => admitted.registrationId,
-        activeExecutionCommandId: () => undefined,
-        hasActiveExecution: () => false,
-        retireTerminalRegistration,
-      } as never,
-    } as never;
+    attachHeldRunner(subject.task, admitted, Promise.resolve(), {
+      activeCommandId: undefined,
+      retireTerminalRegistration,
+    });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(retireTerminalRegistration).not.toHaveBeenCalled();
     expect(subject.terminate).not.toHaveBeenCalled();
@@ -2552,28 +1829,11 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   ] as const)(
     "projects a closed runner for central %s with tail=%s",
     async (centralStatus, tailRequiresDrain) => {
-      const closed = registration({ pidAlive: false, lifecycleState: "closed" });
-      closed.closedTailState = tailRequiresDrain
-        ? {
-            status: "requires_drain",
-            streamId: "stream-session-a",
-            sessionId: "session-a",
-            latestDurableSourceSeq: 3,
-            acknowledgedThrough: 2,
-          }
-        : {
-            status: "fully_acknowledged",
-            streamId: "stream-session-a",
-            sessionId: "session-a",
-            latestDurableSourceSeq: 2,
-            acknowledgedThrough: 2,
-          };
-      const closedTailDrainer = { drain: vi.fn(async () => {}) };
-      const subject = makeSubject([closed], Date.now(), [], { closedTailDrainer });
+      const closed = closedRegistration(tailRequiresDrain ? requiresDrain() : fullyAcknowledged());
+      const { closedTailDrainer, subject } = closedTailSubject(closed);
       subject.task.status = centralStatus;
 
-      await subject.coordinator.scanOnce();
-      await subject.coordinator.waitForSettled();
+      await settle(subject);
 
       expect(closedTailDrainer.drain).toHaveBeenCalledTimes(
         tailRequiresDrain ? 1 : 0,
@@ -2586,16 +1846,8 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   );
 
   it("does not open a fully acknowledged closed registration across repeated scans", async () => {
-    const closed = registration({ pidAlive: false, lifecycleState: "closed" });
-    closed.closedTailState = {
-      status: "fully_acknowledged",
-      streamId: "stream-session-a",
-      sessionId: "session-a",
-      latestDurableSourceSeq: 2,
-      acknowledgedThrough: 2,
-    };
-    const closedTailDrainer = { drain: vi.fn(async () => {}) };
-    const subject = makeSubject([closed], Date.now(), [], { closedTailDrainer });
+    const closed = closedRegistration(fullyAcknowledged());
+    const { closedTailDrainer, subject } = closedTailSubject(closed);
 
     await subject.coordinator.scanOnce();
     await subject.coordinator.scanOnce();
@@ -2603,17 +1855,15 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     expect(closedTailDrainer.drain).not.toHaveBeenCalled();
   });
 
-  it("never skips a closed registration with an unacknowledged durable tail", async () => {
-    const closed = registration({ pidAlive: false, lifecycleState: "closed" });
-    closed.closedTailState = {
-      status: "requires_drain",
-      streamId: "stream-session-a",
-      sessionId: "session-a",
-      latestDurableSourceSeq: 3,
-      acknowledgedThrough: 2,
-    };
-    const closedTailDrainer = { drain: vi.fn(async () => {}) };
-    const subject = makeSubject([closed], Date.now(), [], { closedTailDrainer });
+  it.each([
+    ["never skips a closed registration with an unacknowledged durable tail", requiresDrain()],
+    ["conservatively drains when the closed-tail fingerprint cannot be trusted", {
+      status: "unknown" as const,
+      reason: "runner host checkpoint hash mismatch",
+    }],
+  ])("%s", async (_name, closedTailState) => {
+    const closed = closedRegistration(closedTailState);
+    const { closedTailDrainer, subject } = closedTailSubject(closed);
 
     await subject.coordinator.scanOnce();
 
@@ -2621,53 +1871,18 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("rechecks a closed registration when a new event advances its durable head", async () => {
-    const closed = registration({ pidAlive: false, lifecycleState: "closed" });
-    closed.closedTailState = {
-      status: "fully_acknowledged",
-      streamId: "stream-session-a",
-      sessionId: "session-a",
-      latestDurableSourceSeq: 2,
-      acknowledgedThrough: 2,
-    };
-    const closedTailDrainer = { drain: vi.fn(async () => {}) };
-    const subject = makeSubject([closed], Date.now(), [], { closedTailDrainer });
+    const closed = closedRegistration(fullyAcknowledged());
+    const { closedTailDrainer, subject } = closedTailSubject(closed);
 
     await subject.coordinator.scanOnce();
-    closed.closedTailState = {
-      status: "requires_drain",
-      streamId: "stream-session-a",
-      sessionId: "session-a",
-      latestDurableSourceSeq: 3,
-      acknowledgedThrough: 2,
-    };
-    await subject.coordinator.scanOnce();
-
-    expect(closedTailDrainer.drain).toHaveBeenCalledOnce();
-  });
-
-  it("conservatively drains when the closed-tail fingerprint cannot be trusted", async () => {
-    const closed = registration({ pidAlive: false, lifecycleState: "closed" });
-    closed.closedTailState = {
-      status: "unknown",
-      reason: "runner host checkpoint hash mismatch",
-    };
-    const closedTailDrainer = { drain: vi.fn(async () => {}) };
-    const subject = makeSubject([closed], Date.now(), [], { closedTailDrainer });
-
+    closed.closedTailState = requiresDrain();
     await subject.coordinator.scanOnce();
 
     expect(closedTailDrainer.drain).toHaveBeenCalledOnce();
   });
 
   it("logs recovery scan duration and closed-tail decisions at info", async () => {
-    const closed = registration({ pidAlive: false, lifecycleState: "closed" });
-    closed.closedTailState = {
-      status: "fully_acknowledged",
-      streamId: "stream-session-a",
-      sessionId: "session-a",
-      latestDurableSourceSeq: 2,
-      acknowledgedThrough: 2,
-    };
+    const closed = closedRegistration(fullyAcknowledged());
     let now = 100;
     const monotonicNow = () => now;
     const subject = makeSubject([closed], Date.now(), [], {
@@ -2693,10 +1908,9 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("coalesces overlapping scan requests into one filesystem scan", async () => {
-    let releaseScan!: () => void;
-    const gate = new Promise<void>((resolve) => { releaseScan = resolve; });
+    const gate = deferred();
     const scan = vi.fn(async () => {
-      await gate;
+      await gate.promise;
       return { registrations: [], errors: [] };
     });
     const subject = makeSubject([], Date.now(), [], { scan });
@@ -2705,7 +1919,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     const first = subject.coordinator.scanOnce();
     const second = subject.coordinator.scanOnce();
     expect(scan).toHaveBeenCalledOnce();
-    releaseScan();
+    gate.resolve();
     await Promise.all([first, second]);
   });
 
@@ -2737,12 +1951,8 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       order.push(`recover:${recovered.agentSessionId}`);
     });
     const subject = makeSubject([first, second], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask,
-      },
-      taskExecutor: {
-        recoverRegisteredRunner,
-      },
+      taskManager: { hydrateRunnerRecoveryTask },
+      taskExecutor: { recoverRegisteredRunner },
     });
 
     await subject.coordinator.scanOnce();
@@ -2756,12 +1966,9 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("caps the default hydration phase at ten seconds and defers unresolved work", async () => {
-    let finishHydration!: (value: Task) => void;
-    const hydration = new Promise<Task>((resolve) => { finishHydration = resolve; });
+    const hydration = deferred<Task>();
     const subject = makeSubject([registration()], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask: vi.fn(() => hydration),
-      },
+      taskManager: { hydrateRunnerRecoveryTask: vi.fn(() => hydration.promise) },
     });
     await subject.coordinator.restoreScanCache();
     vi.useFakeTimers();
@@ -2777,7 +1984,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       await vi.advanceTimersByTimeAsync(1);
       atDeadline = scanFinished;
     } finally {
-      finishHydration(task("session-a"));
+      hydration.resolve(task("session-a"));
       await scan;
       vi.useRealTimers();
     }
@@ -2795,9 +2002,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       return task(sessionId);
     });
     const subject = makeSubject(registrations, RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask,
-      },
+      taskManager: { hydrateRunnerRecoveryTask },
     });
     await subject.coordinator.restoreScanCache();
     vi.useFakeTimers();
@@ -2832,13 +2037,10 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("reuses an in-flight hydration result on the next scan instead of duplicating the host call", async () => {
-    let finishHydration!: (value: Task) => void;
-    const hydration = new Promise<Task>((resolve) => { finishHydration = resolve; });
-    const hydrateRunnerRecoveryTask = vi.fn(() => hydration);
+    const hydration = deferred<Task>();
+    const hydrateRunnerRecoveryTask = vi.fn(() => hydration.promise);
     const subject = makeSubject([registration()], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask,
-      },
+      taskManager: { hydrateRunnerRecoveryTask },
     });
     await subject.coordinator.restoreScanCache();
     vi.useFakeTimers();
@@ -2851,7 +2053,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       await Promise.resolve();
       await vi.advanceTimersByTimeAsync(10_000);
       finishedAtDeadline = firstFinished;
-      finishHydration(task("session-a"));
+      hydration.resolve(task("session-a"));
       if (!firstFinished) await firstScan;
       await Promise.resolve();
       recoveredBeforeSecondScan = subject.recoverRegisteredRunner.mock.calls.length;
@@ -2867,14 +2069,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("executes ready recoveries while a retryable host hydration failure stays deferred", async () => {
-    const transient = new TaskHydrationFailedError(
-      "session-a",
-      new SessionDataHostError({
-        operation: "get",
-        retryable: true,
-        message: "session-data host get failed",
-      }),
-    );
+    const transient = transientHydrationFailure();
     const hydrateRunnerRecoveryTask = vi.fn(async (sessionId: string) => {
       if (sessionId === "session-a") throw transient;
       return task(sessionId);
@@ -2883,26 +2078,14 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       registration({ sessionId: "session-a" }),
       registration({ sessionId: "session-b" }),
     ], RECOVERY_NOW_MS, [], {
-      taskManager: {
-        hydrateRunnerRecoveryTask,
-      },
+      taskManager: { hydrateRunnerRecoveryTask },
     });
 
     await expect(subject.coordinator.scanOnce()).resolves.toBeUndefined();
 
     expect(subject.recoverRegisteredRunner).toHaveBeenCalledOnce();
     expect(subject.recoverRegisteredRunner).toHaveBeenCalledWith(
-      expect.objectContaining({ agentSessionId: "session-b" }),
-      expect.anything(),
-      "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "adopt",
-      expect.any(Function),
-      expect.objectContaining({
-        runSync: expect.any(Function),
-        runAsync: expect.any(Function),
-        databaseSummary: expect.any(Function),
-      }),
-      expect.any(Function),
+      ...adoptCall(expect.objectContaining({ agentSessionId: "session-b" }), EXECUTE_1),
     );
     expect(subject.logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2920,21 +2103,12 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
 
   it("periodically re-emits repeated hydration deferral without log flooding", async () => {
     let now = RECOVERY_NOW_MS;
-    const transient = new TaskHydrationFailedError(
-      "session-a",
-      new SessionDataHostError({
-        operation: "get",
-        retryable: true,
-        message: "session-data host get failed",
-      }),
-    );
+    const transient = transientHydrationFailure();
     const hydrateRunnerRecoveryTask = vi.fn(async () => { throw transient; });
     const subject = makeSubject([registration()], now, [], {
       now: () => now,
       leaseTimeoutMs: 2 * 60 * 60 * 1_000,
-      taskManager: {
-        hydrateRunnerRecoveryTask,
-      },
+      taskManager: { hydrateRunnerRecoveryTask },
     });
 
     await subject.coordinator.scanOnce();
@@ -2943,9 +2117,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     now += 14 * 60 * 1_000 + 45_000;
     await subject.coordinator.scanOnce();
 
-    const deferredWarnings = subject.logger.warn.mock.calls.filter(
-      ([, message]) => message === "runner recovery hydration deferred",
-    );
+    const deferredWarnings = callsLogging(subject.logger.warn, "runner recovery hydration deferred");
     expect(deferredWarnings).toHaveLength(2);
     expect(deferredWarnings[1]).toEqual([
       expect.objectContaining({
@@ -3017,20 +2189,16 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       now: () => now,
     });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
     now += 15_000;
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
     now += 14 * 60 * 1_000 + 45_000;
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
     failure = Object.assign(new Error("runner host checkpoint is corrupt"), {
       code: "SQLITE_CORRUPT",
     });
     now += 1;
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(drain).toHaveBeenCalledTimes(4);
     expect(subject.logger.error).toHaveBeenCalledTimes(3);
@@ -3067,9 +2235,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("retires a dead registration without lifecycle after marking failure and skips the next scan", async () => {
-    const dead: RunnerRegistration = {
-      ...registration({ pidAlive: false }), lifecycle: null, pid: null, pidStartIdentity: null,
-    };
+    const dead = deadWithoutLifecycle();
     const registrations = [dead];
     const subject = makeSubject(registrations, Date.now());
     subject.terminate.mockImplementation(async (_paths, _expected, released) => {
@@ -3078,10 +2244,8 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
       return "registration_invalidated" as const;
     });
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
+    await settle(subject);
 
     expect(subject.markRunnerFailure).toHaveBeenCalledOnce();
     expect(subject.terminate).toHaveBeenCalledOnce();
@@ -3090,14 +2254,11 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("does not retire a dead registration without lifecycle when marking failure throws", async () => {
-    const dead: RunnerRegistration = {
-      ...registration({ pidAlive: false }), lifecycle: null, pid: null, pidStartIdentity: null,
-    };
+    const dead = deadWithoutLifecycle();
     const subject = makeSubject([dead], Date.now());
     subject.markRunnerFailure.mockRejectedValue(new Error("mark failure failed"));
 
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+    await settle(subject);
 
     expect(subject.markRunnerFailure).toHaveBeenCalledOnce();
     expect(subject.terminate).not.toHaveBeenCalled();
@@ -3125,15 +2286,11 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("stops scan admission without waiting for an active runner execution", async () => {
-    let finishRecovery!: () => void;
-    const recovery = new Promise<void>((resolve) => { finishRecovery = resolve; });
-    const subject = makeSubject([registration({
-      pidAlive: false,
-      lifecycleState: "completed",
-    })], Date.now(), [], {
-      taskExecutor: {
-        recoverRegisteredRunner: recoveryMockWithReadiness(() => recovery),
-      },
+    const { finishRecovery, recoverRegisteredRunner } = gatedRecovery();
+    const subject = makeSubject([
+      registration({ pidAlive: false, lifecycleState: "completed" }),
+    ], Date.now(), [], {
+      taskExecutor: { recoverRegisteredRunner },
     });
     await subject.coordinator.scanOnce();
 
@@ -3149,15 +2306,11 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
   });
 
   it("exposes a reconciliation barrier without stopping future scans", async () => {
-    let finishRecovery!: () => void;
-    const recovery = new Promise<void>((resolve) => { finishRecovery = resolve; });
-    const subject = makeSubject([registration({
-      pidAlive: false,
-      lifecycleState: "completed",
-    })], Date.now(), [], {
-      taskExecutor: {
-        recoverRegisteredRunner: recoveryMockWithReadiness(() => recovery),
-      },
+    const { finishRecovery, recoverRegisteredRunner } = gatedRecovery();
+    const subject = makeSubject([
+      registration({ pidAlive: false, lifecycleState: "completed" }),
+    ], Date.now(), [], {
+      taskExecutor: { recoverRegisteredRunner },
     });
     await subject.coordinator.scanOnce();
 
@@ -3175,8 +2328,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
 
 describe("RunnerRecoveryCoordinator GC cadence", () => {
   it("collects owner-free registrations without waiting for an active recovery", async () => {
-    let finishRecovery!: () => void;
-    const recovery = new Promise<void>((resolve) => { finishRecovery = resolve; });
+    const recovery = deferred();
     const active = registration({
       sessionId: "session-a",
       pidAlive: false,
@@ -3186,14 +2338,12 @@ describe("RunnerRecoveryCoordinator GC cadence", () => {
     ownerFree.pidAlive = false;
     ownerFree.lifecycle!.execution_state = "completed";
     ownerFree.retiredAt = "2026-08-11T00:00:25.000Z";
-    const sessionGarbageCollector = {
-      collect: vi.fn<RunnerSessionGarbageCollector["collect"]>(async () => ({ removed: [], retained: [] })),
-    };
+    const sessionGarbageCollector = idleSessionCollector();
     const subject = makeSubject([active, ownerFree], Date.now(), [], {
       sessionGarbageCollector,
       taskExecutor: {
         recoverRegisteredRunner: recoveryMockWithReadiness((task) =>
-          task.agentSessionId === "session-a" ? recovery : Promise.resolve()),
+          task.agentSessionId === "session-a" ? recovery.promise : Promise.resolve()),
       },
     });
 
@@ -3203,7 +2353,7 @@ describe("RunnerRecoveryCoordinator GC cadence", () => {
       ([scan]) => scan.registrations.map((item) => item.config.sessionId),
     );
 
-    finishRecovery();
+    recovery.resolve();
     await subject.coordinator.waitForSettled();
 
     expect(collectedBeforeRecoverySettled).toEqual([["session-b"]]);
@@ -3211,11 +2361,8 @@ describe("RunnerRecoveryCoordinator GC cadence", () => {
 
   it("runs session state GC at startup and then at most hourly", async () => {
     let now = Date.parse("2026-08-11T00:00:00.000Z");
-    const current = registration({ pidAlive: false, lifecycleState: "completed" });
-    current.retiredAt = "2026-08-11T00:00:00.000Z";
-    const sessionGarbageCollector = {
-      collect: vi.fn<RunnerSessionGarbageCollector["collect"]>(async () => ({ removed: [], retained: [] })),
-    };
+    const current = retiredCompleted("2026-08-11T00:00:00.000Z");
+    const sessionGarbageCollector = idleSessionCollector();
     const subject = makeSubject([current], now, [], {
       now: () => now,
       leaseTimeoutMs: 2 * 60 * 60 * 1_000,
@@ -3233,16 +2380,9 @@ describe("RunnerRecoveryCoordinator GC cadence", () => {
   });
 
   it("does not repeat durable release inspection when the lightweight candidate fingerprint is unchanged", async () => {
-    const current = registration({ pidAlive: false, lifecycleState: "completed" });
-    current.databaseMtimeMs = 1;
-    const releaseGarbageCollector = { collect: vi.fn(async () => ({ removed: [], retained: [] })) };
-    const subject = makeSubject(
-      [current],
-      Date.now(),
-      [],
-      { releaseGarbageCollector },
-      0,
-    );
+    const current = releaseCandidate();
+    const releaseGarbageCollector = idleReleaseCollector();
+    const subject = makeSubject([current], Date.now(), [], { releaseGarbageCollector }, 0);
 
     await subject.coordinator.scanOnce();
     await subject.coordinator.scanOnce();
@@ -3262,9 +2402,8 @@ describe("RunnerRecoveryCoordinator GC cadence", () => {
 
   it("skips release GC sweeps inside the minimum interval and resumes after it", async () => {
     let now = Date.parse("2026-08-11T00:00:00.000Z");
-    const current = registration({ pidAlive: false, lifecycleState: "completed" });
-    current.databaseMtimeMs = 1;
-    const releaseGarbageCollector = { collect: vi.fn(async () => ({ removed: [], retained: [] })) };
+    const current = releaseCandidate();
+    const releaseGarbageCollector = idleReleaseCollector();
     const subject = makeSubject([current], Date.now(), [], {
       releaseGarbageCollector,
       now: () => now,
@@ -3286,14 +2425,8 @@ describe("RunnerRecoveryCoordinator GC cadence", () => {
   it("does not run durable release inspection for database churn on an active runner", async () => {
     const current = registration({ pidAlive: true, lifecycleState: "running" });
     current.databaseMtimeMs = 1;
-    const releaseGarbageCollector = { collect: vi.fn(async () => ({ removed: [], retained: [] })) };
-    const subject = makeSubject(
-      [current],
-      Date.now(),
-      [],
-      { releaseGarbageCollector },
-      0,
-    );
+    const releaseGarbageCollector = idleReleaseCollector();
+    const subject = makeSubject([current], Date.now(), [], { releaseGarbageCollector }, 0);
 
     await subject.coordinator.scanOnce();
     current.databaseMtimeMs = 2;
@@ -3303,8 +2436,7 @@ describe("RunnerRecoveryCoordinator GC cadence", () => {
   });
 
   it("does not hold the recovery scan open for the release GC sweep", async () => {
-    const current = registration({ pidAlive: false, lifecycleState: "completed" });
-    current.databaseMtimeMs = 1;
+    const current = releaseCandidate();
     const releaseGarbageCollector = {
       collect: vi.fn(() => new Promise<never>(() => {})),
     };
@@ -3316,8 +2448,7 @@ describe("RunnerRecoveryCoordinator GC cadence", () => {
   });
 
   it("does not repeat a failed release GC for the same candidates", async () => {
-    const current = registration({ pidAlive: false, lifecycleState: "completed" });
-    current.databaseMtimeMs = 1;
+    const current = releaseCandidate();
     const releaseGarbageCollector = {
       collect: vi.fn(async () => {
         throw new Error("release GC failed");
@@ -3350,15 +2481,7 @@ describe("RunnerRecoveryCoordinator phase observation", () => {
           return () => { activeOperations -= 1; };
         },
       },
-      scan: async (_stateDirectory, options) => {
-        now += 1_007;
-        options?.phaseObservation?.runSync("dbRead", {
-          sessionId: "session-a",
-          databasePath: "/runner/session-a/runner.sqlite",
-          label: "test scan read",
-        }, () => {});
-        return { registrations: [], errors: [] };
-      },
+      scan: scanReadingDatabase(() => { now += 1_007; }),
     });
 
     await subject.coordinator.scanOnce();
@@ -3385,23 +2508,13 @@ describe("RunnerRecoveryCoordinator phase observation", () => {
     let now = 100;
     const subject = makeSubject([], RECOVERY_NOW_MS, [], {
       monotonicNow: () => now,
-      scan: async (_stateDirectory, options) => {
-        now += 7;
-        options?.phaseObservation?.runSync("dbRead", {
-          sessionId: "session-a",
-          databasePath: "/runner/session-a/runner.sqlite",
-          label: "test scan read",
-        }, () => {});
-        return { registrations: [], errors: [] };
-      },
+      scan: scanReadingDatabase(() => { now += 7; }),
     });
 
     await subject.coordinator.scanOnce();
 
-    const scanLines = (calls: unknown[][]) =>
-      calls.filter(([, message]) => message === "runner recovery scan completed");
-    expect(scanLines(subject.logger.info.mock.calls)).toHaveLength(0);
-    const context = scanLines(subject.logger.debug.mock.calls)[0]![0];
+    expect(callsLogging(subject.logger.info, "runner recovery scan completed")).toHaveLength(0);
+    const context = callsLogging(subject.logger.debug, "runner recovery scan completed")[0]![0];
     expect(context).toMatchObject({
       durationMs: 7,
       phaseDurationsMs: expect.objectContaining({ registration: 7 }),
@@ -3435,21 +2548,11 @@ describe("RunnerRecoveryCoordinator phase observation", () => {
       await subject.coordinator.scanOnce();
       await subject.coordinator.scanOnce();
 
-      const completed = subject.logger.debug.mock.calls.filter(
-        ([, message]) => message === "runner recovery scan completed",
-      );
+      const completed = callsLogging(subject.logger.debug, "runner recovery scan completed");
       expect(completed).toHaveLength(2);
-      expect(completed[0]![0]).toMatchObject({
-        registrationCacheMisses: {
-          uncacheable: 0, fingerprintChanged: 0, fullRecheckExpired: 0, notCached: 1,
-        },
-      });
+      expect(completed[0]![0]).toMatchObject({ registrationCacheMisses: cacheMisses(1) });
       // 두 번째 스캔은 캐시 항목을 그대로 쓴다.
-      expect(completed[1]![0]).toMatchObject({
-        registrationCacheMisses: {
-          uncacheable: 0, fingerprintChanged: 0, fullRecheckExpired: 0, notCached: 0,
-        },
-      });
+      expect(completed[1]![0]).toMatchObject({ registrationCacheMisses: cacheMisses(0) });
     } finally {
       await rm(stateDirectory, { recursive: true, force: true });
     }
@@ -3492,7 +2595,7 @@ describe("RunnerRecoveryCoordinator central check", () => {
   function makeCentralSubject(options: {
     tasks: Task[];
     registrations?: RunnerRegistration[];
-    readCentralSession: (sessionId: string) => Promise<CentralRow | null>;
+    readCentralSession?: (sessionId: string) => Promise<CentralRow | null>;
     adopt?: (
       task: Task,
       commandId?: string,
@@ -3512,7 +2615,7 @@ describe("RunnerRecoveryCoordinator central check", () => {
         ...(options.hasPendingRunnerSettlement
           ? { hasPendingRunnerSettlement: options.hasPendingRunnerSettlement }
           : {}),
-        readCentralSession: options.readCentralSession,
+        readCentralSession: options.readCentralSession ?? inactiveCentralRow,
         taskManager: {
           hydrateRunnerRecoveryTask:
             options.hydrateRunnerRecoveryTask ?? vi.fn(async () => null),
@@ -3532,9 +2635,15 @@ describe("RunnerRecoveryCoordinator central check", () => {
     return { ...subject, forgetRunnerRecoveryTask };
   }
 
-  async function settle(subject: { coordinator: RunnerRecoveryCoordinator }) {
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
+  function startupSubject(
+    target: Task,
+    options: Omit<Parameters<typeof makeCentralSubject>[0], "tasks">,
+  ) {
+    return makeCentralSubject({
+      tasks: [target],
+      hydrateRunnerRecoveryTask: async () => target,
+      ...options,
+    });
   }
 
   function runningTask(sessionId = "session-a"): {
@@ -3542,25 +2651,24 @@ describe("RunnerRecoveryCoordinator central check", () => {
     runner: NonNullable<Task["runner"]>;
     detachHost: ReturnType<typeof vi.fn>;
   } {
-    const target = task(sessionId);
-    const attached = finishedRunner("registration-a", "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    const target = ownedTask(sessionId);
+    const attached = finishedRunner("registration-a", EXECUTE_1);
     target.runner = attached.runner;
-    target.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "command:11111111-1111-4111-8111-111111111111",
-    };
     return { task: target, runner: attached.runner, detachHost: attached.detachHost };
+  }
+
+  function rejectingAdoption(rejectionReason: string) {
+    const { task: target } = runningTask();
+    const adopt = vi.fn(async () => ({ applied: false, rejectionReason }));
+    const subject = makeCentralSubject({ tasks: [target], adopt });
+    return { target, adopt, subject };
   }
 
   function terminalRetainedTask(): {
     task: Task;
     runner: NonNullable<Task["runner"]>;
   } {
-    const target = task("session-a");
-    target.status = "completed";
-    target.terminationReason = "completed_ok";
-    target.terminationEventRecorded = true;
-    target.terminalEventId = 9;
+    const target = completedTask(9);
     target.runner = finishedRunner("registration-a").runner;
     target.runnerRetainedForDetachedWork = true;
     return { task: target, runner: target.runner };
@@ -3568,13 +2676,10 @@ describe("RunnerRecoveryCoordinator central check", () => {
 
   it("reaps a runner whose central session row is gone", async () => {
     const target = task("session-a");
-    const { runner, detachHost } = finishedRunner("registration-a", "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    const { runner, detachHost } = finishedRunner("registration-a", EXECUTE_1);
     target.runner = runner;
     target.callerSessionId = "caller-session";
-    const subject = makeCentralSubject({
-      tasks: [target],
-      readCentralSession: async () => null,
-    });
+    const subject = makeCentralSubject({ tasks: [target], readCentralSession: async () => null });
 
     await settle(subject);
 
@@ -3597,11 +2702,7 @@ describe("RunnerRecoveryCoordinator central check", () => {
   it("does not adopt or reap a terminal-retained runner while the central row is inactive", async () => {
     const { task: target, runner } = terminalRetainedTask();
     const adopt = vi.fn(async () => ({ applied: true }));
-    const subject = makeCentralSubject({
-      tasks: [target],
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
-      adopt,
-    });
+    const subject = makeCentralSubject({ tasks: [target], adopt });
 
     await settle(subject);
 
@@ -3654,32 +2755,19 @@ describe("RunnerRecoveryCoordinator central check", () => {
   it("adopts an inactive session's running turn through the attached runner only", async () => {
     const { task: target, detachHost } = runningTask();
     const adopt = vi.fn(async () => ({ applied: true }));
-    const subject = makeCentralSubject({
-      tasks: [target],
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
-      adopt,
-    });
+    const subject = makeCentralSubject({ tasks: [target], adopt });
 
     await settle(subject);
 
     expect(adopt).toHaveBeenCalledOnce();
-    expect(adopt).toHaveBeenCalledWith(target, "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    expect(adopt).toHaveBeenCalledWith(target, EXECUTE_1);
     expect(subject.retireTerminalRegistration).not.toHaveBeenCalled();
     expect(detachHost).not.toHaveBeenCalled();
     expect(subject.forgetRunnerRecoveryTask).not.toHaveBeenCalled();
   });
 
   it("reaps after an adoption rejection that is not worth retrying", async () => {
-    const { task: target } = runningTask();
-    const adopt = vi.fn(async () => ({
-      applied: false,
-      rejectionReason: "already_terminal",
-    }));
-    const subject = makeCentralSubject({
-      tasks: [target],
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
-      adopt,
-    });
+    const { target, adopt, subject } = rejectingAdoption("already_terminal");
 
     await settle(subject);
     expect(adopt).toHaveBeenCalledOnce();
@@ -3694,16 +2782,7 @@ describe("RunnerRecoveryCoordinator central check", () => {
 
   // 카드 #1266 U5c: 워크트리 점유 거절은 다시 될 까닭이 없는 거절이다(합의 모형 M:406-412).
   it("reaps after an adoption rejected because another session holds the worktree", async () => {
-    const { task: target } = runningTask();
-    const adopt = vi.fn(async () => ({
-      applied: false,
-      rejectionReason: "worktree_busy",
-    }));
-    const subject = makeCentralSubject({
-      tasks: [target],
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
-      adopt,
-    });
+    const { target, adopt, subject } = rejectingAdoption("worktree_busy");
 
     await settle(subject);
     expect(adopt).toHaveBeenCalledOnce();
@@ -3728,7 +2807,6 @@ describe("RunnerRecoveryCoordinator central check", () => {
     const subject = makeCentralSubject({
       tasks: [target],
       now: () => nowMs,
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
       adopt,
     });
 
@@ -3751,7 +2829,6 @@ describe("RunnerRecoveryCoordinator central check", () => {
     const subject = makeCentralSubject({
       tasks: [target],
       now: () => nowMs,
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
       adopt,
     });
 
@@ -3787,39 +2864,12 @@ describe("RunnerRecoveryCoordinator central check", () => {
   });
 
   it("re-adopts after the interval when startup adoption was retryably rejected", async () => {
-    const target = task("session-a");
-    target.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "command:11111111-1111-4111-8111-111111111111",
-    };
-    const runner = finishedRunner("registration-a", "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").runner;
+    const target = ownedTask("session-a");
+    const runner = finishedRunner("registration-a", EXECUTE_1).runner;
     let nowMs = RECOVERY_NOW_MS;
     const adopt = vi.fn(async () => ({ applied: true }));
-    const recoverRegisteredRunner = vi.fn(async (
-      owned: Task,
-      _registration: RunnerRegistration,
-      _commandId: string | undefined,
-      _mode: "adopt" | "replay" | "offline",
-      onAttemptCreated?: (attempt: NonNullable<Task["runner"]>) => (() => void) | undefined,
-      _phaseObservation?: unknown,
-      onAdoptionApplication?: (application: {
-        applied: boolean;
-        rejectionReason?: string;
-      }) => void,
-    ) => {
-      owned.runner = runner;
-      onAttemptCreated?.(runner)?.();
-      onAdoptionApplication?.({ applied: false, rejectionReason: "worktree_not_ready" });
-      throw new RunnerAdoptionRejectedError("session-a", "worktree_not_ready");
-    });
-    const subject = makeCentralSubject({
-      tasks: [target],
-      hydrateRunnerRecoveryTask: async () => target,
-      now: () => nowMs,
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
-      adopt,
-      recoverRegisteredRunner,
-    });
+    const recoverRegisteredRunner = startupRejection(runner, "worktree_not_ready");
+    const subject = startupSubject(target, { now: () => nowMs, adopt, recoverRegisteredRunner });
 
     await settle(subject);
     expect(recoverRegisteredRunner).toHaveBeenCalledOnce();
@@ -3833,7 +2883,7 @@ describe("RunnerRecoveryCoordinator central check", () => {
     nowMs += 1;
     await settle(subject);
     expect(adopt).toHaveBeenCalledOnce();
-    expect(adopt).toHaveBeenCalledWith(target, "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    expect(adopt).toHaveBeenCalledWith(target, EXECUTE_1);
     expect(recoverRegisteredRunner).toHaveBeenCalledOnce();
   });
 
@@ -3845,41 +2895,18 @@ describe("RunnerRecoveryCoordinator central check", () => {
     ["has no execution registration at all", undefined, "worktree_not_ready"],
     ["carries another registration's execution", {
       registrationId: "registration-other",
-      executionCommandId: "command:44444444-4444-4444-8444-444444444444",
+      executionCommandId: COMMAND_4,
     }, undefined],
   ] as const)(
     "re-adopts after the interval when startup adoption was rejected (%s -> reason %s)",
     async (_name, executionRegistration, reason) => {
       const target = task("session-a");
       if (executionRegistration) target.executionRegistration = { ...executionRegistration };
-      const runner = finishedRunner("registration-a", "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").runner;
+      const runner = finishedRunner("registration-a", EXECUTE_1).runner;
       let nowMs = RECOVERY_NOW_MS;
       const adopt = vi.fn(async () => ({ applied: false, rejectionReason: reason }));
-      const recoverRegisteredRunner = vi.fn(async (
-        owned: Task,
-        _registration: RunnerRegistration,
-        _commandId: string | undefined,
-        _mode: "adopt" | "replay" | "offline",
-        onAttemptCreated?: (attempt: NonNullable<Task["runner"]>) => (() => void) | undefined,
-        _phaseObservation?: unknown,
-        onAdoptionApplication?: (application: {
-          applied: boolean;
-          rejectionReason?: string;
-        }) => void,
-      ) => {
-        owned.runner = runner;
-        onAttemptCreated?.(runner)?.();
-        onAdoptionApplication?.({ applied: false, ...(reason === undefined ? {} : { rejectionReason: reason }) });
-        throw new RunnerAdoptionRejectedError("session-a", reason);
-      });
-      const subject = makeCentralSubject({
-        tasks: [target],
-        hydrateRunnerRecoveryTask: async () => target,
-        now: () => nowMs,
-        readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
-        adopt,
-        recoverRegisteredRunner,
-      });
+      const recoverRegisteredRunner = startupRejection(runner, reason);
+      const subject = startupSubject(target, { now: () => nowMs, adopt, recoverRegisteredRunner });
 
       await settle(subject);
       expect(adopt).not.toHaveBeenCalled();
@@ -3902,47 +2929,23 @@ describe("RunnerRecoveryCoordinator central check", () => {
 
   // 낡은 등록의 거절은 같은 러너로 다시 잇는다고 풀리지 않는다. 간격이 몇 번 지나도 잇기를 되풀이하지 않는다.
   it("does not keep re-adopting after a rejection of another registration's transition", async () => {
-    const target = task("session-a");
-    target.executionRegistration = {
-      registrationId: "registration-other",
-      executionCommandId: "command:44444444-4444-4444-8444-444444444444",
-    };
-    const runner = finishedRunner("registration-a", "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").runner;
+    const target = ownedTask("session-a", "registration-other", COMMAND_4);
+    const runner = finishedRunner("registration-a", EXECUTE_1).runner;
     let nowMs = RECOVERY_NOW_MS;
     const adopt = vi.fn(async () => ({ applied: false, rejectionReason: "already_terminal" }));
-    const recoverRegisteredRunner = vi.fn(async (
-      owned: Task,
-      _registration: RunnerRegistration,
-      _commandId: string | undefined,
-      _mode: "adopt" | "replay" | "offline",
-      onAttemptCreated?: (attempt: NonNullable<Task["runner"]>) => (() => void) | undefined,
-      _phaseObservation?: unknown,
-      onAdoptionApplication?: (application: {
-        applied: boolean;
-        rejectionReason?: string;
-        staleRegistration?: boolean;
-      }) => void,
-    ) => {
-      owned.runner = runner;
-      onAttemptCreated?.(runner)?.();
-      // 낡은 등록의 거절은 사유가 종료 거절이어도 거둘 수 없어 다시 될 수 있음으로 분류되어 오고, 낡은
-      // 등록의 것이라는 표시를 싣는다.
-      onAdoptionApplication?.({
+    // 낡은 등록의 거절은 사유가 종료 거절이어도 거둘 수 없어 다시 될 수 있음으로 분류되어 오고, 낡은
+    // 등록의 것이라는 표시를 싣는다.
+    const recoverRegisteredRunner = startupAdoption(
+      runner,
+      {
         applied: false,
         rejectionReason: "already_terminal",
         staleRegistration: true,
         response: "retryable_rejection",
-      } as never);
-      throw new RunnerAdoptionRejectedError("session-a", "already_terminal");
-    });
-    const subject = makeCentralSubject({
-      tasks: [target],
-      hydrateRunnerRecoveryTask: async () => target,
-      now: () => nowMs,
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
-      adopt,
-      recoverRegisteredRunner,
-    });
+      },
+      () => { throw new RunnerAdoptionRejectedError("session-a", "already_terminal"); },
+    );
+    const subject = startupSubject(target, { now: () => nowMs, adopt, recoverRegisteredRunner });
 
     await settle(subject);
     for (const step of [15_000, 30_000, 60_000, 300_000, 300_000]) {
@@ -3957,13 +2960,9 @@ describe("RunnerRecoveryCoordinator central check", () => {
 
   it("does not send adoption for a runner without a rejection record when its registration was never applied", async () => {
     const target = task("session-a");
-    target.runner = finishedRunner("registration-a", "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").runner;
+    target.runner = finishedRunner("registration-a", EXECUTE_1).runner;
     const adopt = vi.fn(async () => ({ applied: true }));
-    const subject = makeCentralSubject({
-      tasks: [target],
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
-      adopt,
-    });
+    const subject = makeCentralSubject({ tasks: [target], adopt });
 
     await settle(subject);
     await settle(subject);
@@ -3973,39 +2972,12 @@ describe("RunnerRecoveryCoordinator central check", () => {
 
   // 카드 #1266 U5c: 시동 복구 잇기의 점유 거절도 다음 훑기의 중앙 확인이 거둔다.
   it("reaps on the next scan when startup adoption was rejected because the worktree is busy", async () => {
-    const target = task("session-a");
-    target.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "command:11111111-1111-4111-8111-111111111111",
-    };
-    const runner = finishedRunner("registration-a", "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").runner;
+    const target = ownedTask("session-a");
+    const runner = finishedRunner("registration-a", EXECUTE_1).runner;
     let nowMs = RECOVERY_NOW_MS;
     const adopt = vi.fn(async () => ({ applied: true }));
-    const recoverRegisteredRunner = vi.fn(async (
-      owned: Task,
-      _registration: RunnerRegistration,
-      _commandId: string | undefined,
-      _mode: "adopt" | "replay" | "offline",
-      onAttemptCreated?: (attempt: NonNullable<Task["runner"]>) => (() => void) | undefined,
-      _phaseObservation?: unknown,
-      onAdoptionApplication?: (application: {
-        applied: boolean;
-        rejectionReason?: string;
-      }) => void,
-    ) => {
-      owned.runner = runner;
-      onAttemptCreated?.(runner)?.();
-      onAdoptionApplication?.({ applied: false, rejectionReason: "worktree_busy" });
-      throw new RunnerAdoptionRejectedError("session-a", "worktree_busy");
-    });
-    const subject = makeCentralSubject({
-      tasks: [target],
-      hydrateRunnerRecoveryTask: async () => target,
-      now: () => nowMs,
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
-      adopt,
-      recoverRegisteredRunner,
-    });
+    const recoverRegisteredRunner = startupRejection(runner, "worktree_busy");
+    const subject = startupSubject(target, { now: () => nowMs, adopt, recoverRegisteredRunner });
 
     await settle(subject);
     expect(recoverRegisteredRunner).toHaveBeenCalledOnce();
@@ -4058,40 +3030,19 @@ describe("RunnerRecoveryCoordinator central check", () => {
   });
 
   it("reaps a startup-adopted session while its turn is still running", async () => {
-    const target = task("session-a");
+    const target = ownedTask("session-a");
     target.callerSessionId = "caller-session";
-    target.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "command:11111111-1111-4111-8111-111111111111",
-    };
-    const attached = finishedRunner("registration-a", "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
-    let rejectTurn!: (error: unknown) => void;
-    const turn = new Promise<void>((_resolve, reject) => { rejectTurn = reject; });
+    const attached = finishedRunner("registration-a", EXECUTE_1);
+    const turn = deferred();
     let recoverySettled = false;
-    const recoverRegisteredRunner = vi.fn(async (
-      owned: Task,
-      _registration: RunnerRegistration,
-      _commandId: string | undefined,
-      _mode: "adopt" | "replay" | "offline",
-      onAttemptCreated?: (attempt: NonNullable<Task["runner"]>) => (() => void) | undefined,
-      _phaseObservation?: unknown,
-      onAdoptionApplication?: (application: {
-        applied: boolean;
-        rejectionReason?: string;
-      }) => void,
-    ) => {
-      owned.runner = attached.runner;
-      onAttemptCreated?.(attached.runner)?.();
-      onAdoptionApplication?.({ applied: true });
+    const recoverRegisteredRunner = startupAdoption(attached.runner, { applied: true }, async () => {
       try {
-        await turn;
+        await turn.promise;
       } finally {
         recoverySettled = true;
       }
     });
-    const subject = makeCentralSubject({
-      tasks: [target],
-      hydrateRunnerRecoveryTask: async () => target,
+    const subject = startupSubject(target, {
       readCentralSession: async () => null,
       recoverRegisteredRunner,
     });
@@ -4119,7 +3070,7 @@ describe("RunnerRecoveryCoordinator central check", () => {
 
     // The turn ends only after the reap. Its failure must neither reach
     // adoption failure recovery nor register a completion delivery.
-    rejectTurn(new Error("runner host detached by reap"));
+    turn.reject(new Error("runner host detached by reap"));
     await subject.coordinator.waitForSettled();
     expect(recoverySettled).toBe(true);
     expect(subject.logger.info).toHaveBeenCalledWith(
@@ -4153,28 +3104,15 @@ describe("RunnerRecoveryCoordinator central check", () => {
 });
 
 describe("RunnerRecoveryCoordinator central check card1400 execution boundary", () => {
-  async function settle(subject: { coordinator: RunnerRecoveryCoordinator }) {
-    await subject.coordinator.scanOnce();
-    await subject.coordinator.waitForSettled();
-  }
-
   it("keeps the caller of a newer execution when an older registration is reaped", async () => {
-    const target = task("session-a");
-    const attached = finishedRunner("registration-new", "execute:33333333-3333-4333-8333-333333333333:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    const target = ownedTask("session-a", "registration-new", COMMAND_3);
+    const attached = finishedRunner("registration-new", EXECUTE_3);
     target.runner = attached.runner;
-    target.executionRegistration = {
-      registrationId: "registration-new",
-      executionCommandId: "command:33333333-3333-4333-8333-333333333333",
-    };
     target.callerSessionId = "caller-session";
     const forgetRunnerRecoveryTask = vi.fn();
     const subject = makeSubject([registration()], RECOVERY_NOW_MS, [], {
       readCentralSession: async () => null,
-      taskManager: {
-        listTasks: () => [target],
-        hydrateRunnerRecoveryTask: async () => null,
-        forgetRunnerRecoveryTask,
-      } as never,
+      taskManager: listingTaskManager(target, forgetRunnerRecoveryTask),
     });
 
     await settle(subject);
@@ -4194,23 +3132,16 @@ describe("RunnerRecoveryCoordinator central check card1400 execution boundary", 
   it("checks a new registration while the previous registration's retry interval is pending", async () => {
     let nowMs = RECOVERY_NOW_MS;
     const scanned: RunnerRegistration[] = [registration()];
-    const target = task("session-a");
-    target.runner = finishedRunner("registration-a", "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").runner;
-    target.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "command:11111111-1111-4111-8111-111111111111",
-    };
+    const target = ownedTask("session-a");
+    target.runner = finishedRunner("registration-a", EXECUTE_1).runner;
     const adopt = vi.fn(async (_task: Task, _commandId?: string) => ({
       applied: false,
       rejectionReason: "worktree_not_ready",
     }));
     const subject = makeSubject(scanned, RECOVERY_NOW_MS, [], {
       now: () => nowMs,
-      readCentralSession: async () => ({ node_id: "node-a", status: "completed" }),
-      taskManager: {
-        listTasks: () => [target],
-        hydrateRunnerRecoveryTask: async () => null,
-      } as never,
+      readCentralSession: inactiveCentralRow,
+      taskManager: listingTaskManager(target),
       taskExecutor: { adoptAttachedRunnerExecution: adopt } as never,
     });
 
@@ -4224,30 +3155,23 @@ describe("RunnerRecoveryCoordinator central check card1400 execution boundary", 
       registrationId: "registration-b",
       lifecycle: previous.lifecycle === null
         ? null
-        : { ...previous.lifecycle, execution_command_id: "execute:22222222-2222-4222-8222-222222222222:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+        : { ...previous.lifecycle, execution_command_id: EXECUTE_2 },
     };
     scanned.length = 0;
     scanned.push(next);
-    target.runner = finishedRunner("registration-b", "execute:22222222-2222-4222-8222-222222222222:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").runner;
-    target.executionRegistration = {
-      registrationId: "registration-b",
-      executionCommandId: "command:22222222-2222-4222-8222-222222222222",
-    };
+    target.runner = finishedRunner("registration-b", EXECUTE_2).runner;
+    target.executionRegistration = executionRegistrationOf("registration-b", COMMAND_2);
     nowMs += 1_000;
     await settle(subject);
 
     expect(adopt).toHaveBeenCalledTimes(2);
-    expect(adopt.mock.calls.map((call) => call[1])).toEqual(["execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "execute:22222222-2222-4222-8222-222222222222:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]);
+    expect(adopt.mock.calls.map((call) => call[1])).toEqual([EXECUTE_1, EXECUTE_2]);
   });
 
   it("forgets a task whose running execution the reap ended itself", async () => {
-    const target = task("session-a");
-    const attached = finishedRunner("registration-a", "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    const target = ownedTask("session-a");
+    const attached = finishedRunner("registration-a", EXECUTE_1);
     target.runner = attached.runner;
-    target.executionRegistration = {
-      registrationId: "registration-a",
-      executionCommandId: "command:11111111-1111-4111-8111-111111111111",
-    };
     target.executionPromise = new Promise<void>(() => undefined);
     target.callerSessionId = "caller-session";
     // 거둠의 interrupt가 그 턴을 끝내 실행 슬롯을 비운다. 그 자리에 새 실행은 시작되지 않는다.
@@ -4260,11 +3184,7 @@ describe("RunnerRecoveryCoordinator central check card1400 execution boundary", 
     const forgetRunnerRecoveryTask = vi.fn();
     const subject = makeSubject([registration()], RECOVERY_NOW_MS, [], {
       readCentralSession: async () => null,
-      taskManager: {
-        listTasks: () => [target],
-        hydrateRunnerRecoveryTask: async () => null,
-        forgetRunnerRecoveryTask,
-      } as never,
+      taskManager: listingTaskManager(target, forgetRunnerRecoveryTask),
     });
 
     await settle(subject);
@@ -4280,9 +3200,8 @@ describe("runner registration whose session no longer exists", () => {
     const subject = makeSubject([live], RECOVERY_NOW_MS, [], {
       taskManager: { hydrateRunnerRecoveryTask: async () => null },
     });
-    const missingWarnings = () => subject.logger.warn.mock.calls.filter(
-      ([, message]) => message === "runner registration has no durable session",
-    );
+    const missingWarnings = () =>
+      callsLogging(subject.logger.warn, "runner registration has no durable session");
 
     await subject.coordinator.scanOnce();
     await subject.coordinator.scanOnce();
@@ -4294,6 +3213,496 @@ describe("runner registration whose session no longer exists", () => {
     expect(subject.retireTerminalRegistration).not.toHaveBeenCalled();
   });
 });
+
+async function inactiveCentralRow() {
+  return { node_id: "node-a", status: "completed" };
+}
+
+async function settle(subject: { coordinator: RunnerRecoveryCoordinator }) {
+  await subject.coordinator.scanOnce();
+  await subject.coordinator.waitForSettled();
+}
+
+function anyPhaseObservation() {
+  return expect.objectContaining({
+    runSync: expect.any(Function),
+    runAsync: expect.any(Function),
+    databaseSummary: expect.any(Function),
+  });
+}
+
+function adoptCall(
+  recovered: unknown,
+  commandId: string | undefined,
+  config: unknown = expect.anything(),
+) {
+  return [
+    recovered,
+    config,
+    commandId,
+    "adopt",
+    expect.any(Function),
+    anyPhaseObservation(),
+    expect.any(Function),
+  ] as const;
+}
+
+function offlineCall(recovered: unknown) {
+  return [
+    recovered,
+    expect.anything(),
+    EXECUTE_1,
+    "offline",
+    expect.any(Function),
+    anyPhaseObservation(),
+  ] as const;
+}
+
+function unobservedOfflineCall(recovered: unknown) {
+  return [
+    recovered,
+    expect.anything(),
+    EXECUTE_1,
+    "offline",
+    expect.any(Function),
+    undefined,
+  ] as const;
+}
+
+function callsLogging(log: { mock: { calls: unknown[][] } }, expected: string) {
+  return log.mock.calls.filter(([, message]) => message === expected);
+}
+
+function cacheMisses(notCached: number) {
+  return { uncacheable: 0, fingerprintChanged: 0, fullRecheckExpired: 0, notCached };
+}
+
+async function orBlocked<T>(promise: Promise<T>) {
+  return await Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
+  ]);
+}
+
+function markCompleted(target: Task, terminalEventId: number): void {
+  target.status = "completed";
+  target.terminationReason = "completed_ok";
+  target.terminationEventRecorded = true;
+  target.terminalEventId = terminalEventId;
+}
+
+function markErrored(target: Task, terminalEventId: number, detail?: string): void {
+  target.status = "error";
+  target.terminationReason = "error_aborted";
+  if (detail !== undefined) target.terminationDetail = detail;
+  target.terminationEventRecorded = true;
+  target.terminalEventId = terminalEventId;
+}
+
+function completedTask(terminalEventId: number): Task {
+  const target = task("session-a");
+  markCompleted(target, terminalEventId);
+  return target;
+}
+
+function executionRegistrationOf(registrationId: string, executionCommandId: string) {
+  return { registrationId, executionCommandId };
+}
+
+function ownedTask(
+  sessionId: string,
+  registrationId = "registration-a",
+  executionCommandId = COMMAND_1,
+): Task {
+  const target = task(sessionId);
+  target.executionRegistration = executionRegistrationOf(registrationId, executionCommandId);
+  return target;
+}
+
+function retainOn(target: Task, runner: NonNullable<Task["runner"]>): void {
+  target.runner = runner;
+  target.runnerRetainedForDetachedWork = true;
+}
+
+function strandedTurn(
+  target: Task,
+  activeExecutionCommandId: string | undefined,
+  recordOutcome: () => void,
+) {
+  const gate = deferred();
+  const execution = gate.promise.finally(() => {
+    target.executionPromise = undefined;
+  });
+  const finished = finishedRunner("registration-a", activeExecutionCommandId, async () => {
+    recordOutcome();
+    gate.resolve();
+  });
+  target.runner = finished.runner;
+  target.executionPromise = execution;
+  return finished;
+}
+
+function attachHeldRunner(
+  target: Task,
+  admitted: RunnerRegistration,
+  execution: Promise<void>,
+  options: {
+    activeCommandId: string | undefined;
+    retireTerminalRegistration: (before?: () => Promise<void>) => Promise<void>;
+  },
+): void {
+  target.status = "running";
+  target.executionPromise = execution;
+  target.runner = {
+    dispatcher: {
+      registrationId: () => admitted.registrationId,
+      activeExecutionCommandId: () => options.activeCommandId,
+      hasActiveExecution: () => options.activeCommandId !== undefined,
+      retireTerminalRegistration: options.retireTerminalRegistration,
+    } as never,
+  } as never;
+}
+
+function hydrating(target: Task | null) {
+  return { hydrateRunnerRecoveryTask: vi.fn(async () => target) } as never;
+}
+
+function hydratingSubject(admitted: RunnerRegistration, target: Task) {
+  return makeSubject([admitted], RECOVERY_NOW_MS, [], { taskManager: hydrating(target) });
+}
+
+function listingTaskManager(target: Task, forgetRunnerRecoveryTask?: () => void) {
+  return {
+    listTasks: () => [target],
+    hydrateRunnerRecoveryTask: async () => null,
+    ...(forgetRunnerRecoveryTask ? { forgetRunnerRecoveryTask } : {}),
+  } as never;
+}
+
+function detachedRetentionFromExecutor() {
+  const executor = makeTaskExecutor({
+    engineFactory: () => { throw new Error("engine factory is unused in this recovery test"); },
+    db: {} as never,
+    persistence: {} as never,
+    broadcaster: {} as never,
+    logger: { warn: vi.fn() } as never,
+  });
+  return (...args: Parameters<typeof executor.retainRegisteredDetachedRunner>) =>
+    executor.retainRegisteredDetachedRunner(...args);
+}
+
+function retireMarking(current: RunnerRegistration) {
+  return vi.fn(async () => {
+    current.retiredAt = new Date(RECOVERY_NOW_MS).toISOString();
+  });
+}
+
+function retiringSpawner(retireTerminalRegistration: () => Promise<void>) {
+  return {
+    terminate: vi.fn(async () => "registration_invalidated" as const),
+    invalidateRegistration: vi.fn(async () => {}),
+    retireTerminalRegistration,
+  } as never;
+}
+
+function failingAdoption(
+  runner: NonNullable<Task["runner"]>,
+  fail: (recovered: Task) => Promise<void>,
+) {
+  return vi.fn((
+    recovered: Task,
+    _config: unknown,
+    _commandId: unknown,
+    mode: string,
+    onAttemptCreated?: (runner: NonNullable<Task["runner"]>) => void,
+  ) => {
+    if (mode === "offline") return Promise.resolve();
+    onAttemptCreated?.(runner);
+    return fail(recovered);
+  });
+}
+
+function holdRejectedExecution(
+  recovered: Task,
+  runner: NonNullable<Task["runner"]>,
+  error: Error,
+): Promise<void> {
+  const failure = Promise.reject(error);
+  recovered.runner = runner;
+  recovered.executionPromise = failure;
+  return failure;
+}
+
+function startupAdoption(
+  runner: NonNullable<Task["runner"]>,
+  application: {
+    applied: boolean;
+    rejectionReason?: string;
+    staleRegistration?: boolean;
+    response?: string;
+  },
+  finish: () => Promise<void> | void,
+) {
+  return vi.fn(async (
+    owned: Task,
+    _registration: RunnerRegistration,
+    _commandId: string | undefined,
+    _mode: "adopt" | "replay" | "offline",
+    onAttemptCreated?: (attempt: NonNullable<Task["runner"]>) => (() => void) | undefined,
+    _phaseObservation?: unknown,
+    onAdoptionApplication?: (adoption: typeof application) => void,
+  ) => {
+    owned.runner = runner;
+    onAttemptCreated?.(runner)?.();
+    onAdoptionApplication?.(application);
+    const pending = finish();
+    if (pending) await pending;
+  });
+}
+
+function startupRejection(runner: NonNullable<Task["runner"]>, reason: string | undefined) {
+  return startupAdoption(
+    runner,
+    { applied: false, ...(reason === undefined ? {} : { rejectionReason: reason }) },
+    () => { throw new RunnerAdoptionRejectedError("session-a", reason); },
+  );
+}
+
+function lostSocketSubject(
+  current: RunnerRegistration,
+  refreshRegistration: () => Promise<RunnerRegistration>,
+) {
+  const socketError = runnerSocketMissingError();
+  const failedRunner = failedRecoveryRunner();
+  const recoverRegisteredRunner = failingAdoption(failedRunner.runner, (recovered) =>
+    holdRejectedExecution(recovered, failedRunner.runner, socketError));
+  const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
+    taskExecutor: { recoverRegisteredRunner },
+    refreshRegistration,
+  });
+  return { subject, failedRunner, recoverRegisteredRunner };
+}
+
+async function scanUntilOfflineReplay(
+  subject: ReturnType<typeof makeSubject>,
+  refreshRegistration: unknown,
+  recoverRegisteredRunner: unknown,
+) {
+  await subject.coordinator.scanOnce();
+  await vi.waitFor(() => expect(refreshRegistration).toHaveBeenCalledOnce());
+  expect(subject.logger.error.mock.calls).toEqual([]);
+  await vi.waitFor(() => expect(subject.markReaped).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(recoverRegisteredRunner).toHaveBeenCalledTimes(2));
+  expect(subject.markRunnerFailure).not.toHaveBeenCalled();
+}
+
+function expectLiveProcessTerminatedBeforeReplay(subject: ReturnType<typeof makeSubject>) {
+  expect(subject.terminate).toHaveBeenCalledWith(expect.anything(), LIVE_PROCESS);
+  expect(subject.terminate.mock.invocationCallOrder[0]!).toBeLessThan(
+    subject.recoverRegisteredRunner.mock.invocationCallOrder[0]!,
+  );
+}
+
+function standDownSubject(
+  fail: (recovered: Task, runner: NonNullable<Task["runner"]>) => Promise<void>,
+) {
+  const clock = { nowMs: RECOVERY_NOW_MS };
+  const current = registration({ lifecycleState: "running" });
+  const failedRunner = failedRecoveryRunner();
+  const recoverRegisteredRunner = failingAdoption(failedRunner.runner, (recovered) =>
+    fail(recovered, failedRunner.runner));
+  const subject = makeSubject([current], RECOVERY_NOW_MS, [], {
+    now: () => clock.nowMs,
+    taskExecutor: { recoverRegisteredRunner },
+    refreshRegistration: vi.fn(async () => current),
+  });
+  return { clock, current, failedRunner, recoverRegisteredRunner, subject };
+}
+
+function recordedTerminalSubject(
+  current: RunnerRegistration,
+  closedTailDrainer: RunnerRecoveryCoordinatorOptions["closedTailDrainer"],
+) {
+  const subject = makeSubject([current], RECOVERY_NOW_MS, [], { closedTailDrainer });
+  recordTerminalCompletion(subject.task);
+  return subject;
+}
+
+function closedTailSubject(closed: RunnerRegistration) {
+  const closedTailDrainer = { drain: vi.fn(async () => {}) };
+  const subject = makeSubject([closed], Date.now(), [], { closedTailDrainer });
+  return { closedTailDrainer, subject };
+}
+
+function reapedAdmission(pidAlive: boolean) {
+  const admitted = registration({ pidAlive, lifecycleState: "reaped" });
+  return { admitted, subject: makeSubject([admitted]) };
+}
+
+function hydratedFromDbSubject(configure: (target: Task) => void = () => {}) {
+  const recoveredTask = task("session-a");
+  recoveredTask.hydratedFromDb = true;
+  configure(recoveredTask);
+  const subject = makeSubject([registration()], RECOVERY_NOW_MS, [], {
+    taskManager: {
+      hydrateRunnerRecoveryTask: vi.fn(async () => recoveredTask),
+      projectClosedRunner: vi.fn(async () => true),
+    },
+  });
+  return { recoveredTask, subject };
+}
+
+function gatedRecovery() {
+  const gate = deferred();
+  return {
+    finishRecovery: () => gate.resolve(),
+    recoverRegisteredRunner: recoveryMockWithReadiness(() => gate.promise),
+  };
+}
+
+function transientHydrationFailure() {
+  return new TaskHydrationFailedError(
+    "session-a",
+    new SessionDataHostError({
+      operation: "get",
+      retryable: true,
+      message: "session-data host get failed",
+    }),
+  );
+}
+
+function scanReadingDatabase(
+  elapse: () => void,
+): NonNullable<RunnerRecoveryCoordinatorOptions["scan"]> {
+  return async (_stateDirectory, options) => {
+    elapse();
+    options?.phaseObservation?.runSync("dbRead", {
+      sessionId: "session-a",
+      databasePath: "/runner/session-a/runner.sqlite",
+      label: "test scan read",
+    }, () => {});
+    return { registrations: [], errors: [] };
+  };
+}
+
+function phaseRecordingMonitor(
+  phases: string[],
+): NonNullable<RunnerRecoveryCoordinatorOptions["nodeStallMonitor"]> {
+  return {
+    beginRunnerOperation: (context) => {
+      if (context.phase) phases.push(context.phase);
+      return () => {};
+    },
+  };
+}
+
+function removingSessionCollector(
+  removal: Partial<NonNullable<ConstructorParameters<typeof RunnerSessionGarbageCollector>[3]>>,
+) {
+  return new RunnerSessionGarbageCollector("/runner", 1_000, { info: vi.fn(), warn: vi.fn() }, {
+    now: () => RECOVERY_NOW_MS,
+    monotonicNow: () => 0,
+    withMutationLock: async (_path, operation) => await operation(),
+    refresh: async (item) => item,
+    probeRetention: async (item) => ({ registration: item, localRetentionReason: null }),
+    inspect: async (item) => ({
+      registration: item, acknowledgedThrough: 1, latestDurableSourceSeq: 1,
+      incompleteDurableWork: false, durableRecordCount: 1, unacknowledgedIpcFrameCount: 0,
+    }),
+    moveDirectory: async () => {},
+    listTrash: async () => [],
+    removeDirectory: async () => {},
+    ...removal,
+  });
+}
+
+function idleSessionCollector() {
+  return {
+    collect: vi.fn<RunnerSessionGarbageCollector["collect"]>(
+      async () => ({ removed: [], retained: [] }),
+    ),
+  };
+}
+
+function idleReleaseCollector() {
+  return { collect: vi.fn(async () => ({ removed: [], retained: [] })) };
+}
+
+function asClaude(target: RunnerRegistration): RunnerRegistration {
+  target.config.backend = "claude";
+  target.config.agent.backend = "claude";
+  return target;
+}
+
+function prebootstrapRegistration(sessionId?: string): RunnerRegistration {
+  return { ...registration({ sessionId }), bootstrap: null, lifecycle: null };
+}
+
+function deadWithoutLifecycle(): RunnerRegistration {
+  return {
+    ...registration({ pidAlive: false }),
+    lifecycle: null,
+    pid: null,
+    pidStartIdentity: null,
+  };
+}
+
+function retiredCompleted(retiredAt: string): RunnerRegistration {
+  const current = registration({ pidAlive: false, lifecycleState: "completed" });
+  current.retiredAt = retiredAt;
+  return current;
+}
+
+function releaseCandidate(): RunnerRegistration {
+  const current = registration({ pidAlive: false, lifecycleState: "completed" });
+  current.databaseMtimeMs = 1;
+  return current;
+}
+
+function requiresDrain(sessionId = "session-a") {
+  return {
+    status: "requires_drain" as const,
+    streamId: `stream-${sessionId}`,
+    sessionId,
+    latestDurableSourceSeq: 3,
+    acknowledgedThrough: 2,
+  };
+}
+
+function fullyAcknowledged() {
+  return {
+    status: "fully_acknowledged" as const,
+    streamId: "stream-session-a",
+    sessionId: "session-a",
+    latestDurableSourceSeq: 2,
+    acknowledgedThrough: 2,
+  };
+}
+
+function closedRegistration(
+  closedTailState: RunnerRegistration["closedTailState"],
+  pidAlive = false,
+): RunnerRegistration {
+  const closed = registration({ pidAlive, lifecycleState: "closed" });
+  closed.closedTailState = closedTailState;
+  return closed;
+}
+
+async function retireSidecarIdentity(sessionDirectory: string, retiredAt: string) {
+  const identity = await readRunnerRegistrationIdentity(sessionDirectory);
+  await writeRunnerRegistrationIdentity(sessionDirectory, { ...identity!, retiredAt });
+}
+
+async function scanRecordedTerminalSidecar(
+  fixture: Awaited<ReturnType<typeof releasedTerminalSidecarFixture>>,
+) {
+  const subject = makeSubject([fixture.registration], RECOVERY_NOW_MS, [], {
+    spawner: fixture.spawner,
+  });
+  recordTerminalCompletion(subject.task);
+  await settle(subject);
+  return subject;
+}
 
 function makeSubject(
   registrations: RunnerRegistration[],
@@ -4547,7 +3956,7 @@ function registration(options: {
     lifecycle: {
       session_id: sessionId,
       runner_pid: 4123,
-      execution_command_id: "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      execution_command_id: EXECUTE_1,
       execution_state: options.lifecycleState ?? "running",
       progress_seq: 3,
       progress_at: options.progressedAt ?? "2026-08-11T00:00:20.000Z",
@@ -4561,10 +3970,7 @@ function registration(options: {
 function retiredWithTail(sessionId: string, lifecycleState: "running" | "completed" | "failed"): RunnerRegistration {
   const current = registration({ sessionId, pidAlive: false, lifecycleState });
   current.retiredAt = "2026-08-11T00:00:00.000Z";
-  current.closedTailState = {
-    status: "requires_drain", streamId: `stream-${sessionId}`, sessionId,
-    latestDurableSourceSeq: 3, acknowledgedThrough: 2,
-  };
+  current.closedTailState = requiresDrain(sessionId);
   return current;
 }
 
@@ -4608,11 +4014,11 @@ async function releasedTerminalSidecarFixture(options: {
   const lifecycle = RunnerSqliteLifecycle.open(paths.databasePath, config.sessionId);
   lifecycle.begin({
     pid: staleLifecyclePid,
-    commandId: "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    commandId: EXECUTE_1,
     progressedAt: "2026-08-11T00:00:20.000Z",
   });
   const completedLifecycle = lifecycle.finish(
-    "execute:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    EXECUTE_1,
     "completed",
     "2026-08-11T00:00:30.000Z",
   );
@@ -4638,10 +4044,7 @@ async function releasedTerminalSidecarFixture(options: {
 }
 
 function recordTerminalCompletion(task: Task): void {
-  task.status = "completed";
-  task.terminationReason = "completed_ok";
-  task.terminationEventRecorded = true;
-  task.terminalEventId = 3;
+  markCompleted(task, 3);
   task.runner = undefined;
   task.executionPromise = undefined;
   task.executionRegistration = undefined;

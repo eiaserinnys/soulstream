@@ -1,11 +1,15 @@
 import { toolResult } from "./typecheck-helpers.js";
 import http from "node:http";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AgentRegistry } from "../../src/agent_registry.js";
+import { AgentProfileSource } from "../../src/agent_profile_source.js";
 import type { CatalogService } from "../../src/catalog/catalog_service.js";
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { McpRuntime, OrchProxyConfig } from "../../src/mcp/runtime.js";
@@ -16,6 +20,7 @@ import {
 } from "../../src/server.js";
 import { assertRunnerJsonValue } from "../../src/runner/frame_protocol.js";
 import type { TaskExecutor } from "../../src/task/task_executor.js";
+import { TaskCreation, type TaskCreationDeps } from "../../src/task/task_creation.js";
 import { TaskOwnedByAnotherNodeError } from "../../src/task/task_hydration_errors.js";
 import {
   createExecutionActivation,
@@ -28,6 +33,7 @@ import type {
   TaskManager,
 } from "../../src/task/task_manager.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
+import { advanceUntilSettled, createSourceWithOutage, createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
 
 const openClients: Client[] = [];
 const openServers: Awaited<ReturnType<typeof buildServer>>[] = [];
@@ -112,7 +118,6 @@ function makeRuntime(
       name: "Codex Default",
       backend: "codex",
       workspace_dir: "/tmp/codex",
-      portrait_path: "portraits/codex.png",
     },
   ]);
   const onResume = vi.fn<StartExecutionCallback>((task, activation) => {
@@ -188,6 +193,10 @@ async function createClient(runtime: McpRuntime, options: { headers?: Record<str
  await client.connect(new StreamableHTTPClientTransport(new URL(url+"/mcp/internal"),options.headers?{requestInit:{headers:options.headers}}:undefined));openClients.push(client);return client;
 }
 
+
+function callTool(client: Client, name: string, args: Record<string, unknown>) {
+  return client.callTool({ name, arguments: args });
+}
 
 interface CapturedRequest {
   method?: string;
@@ -301,25 +310,30 @@ describe("node-local worktree tools", () => {
 describe("agent profile backend boundary", () => {
   const codexAgent: AgentProfile = {
     id: "codex-default",
-    name: "로젤린",
+    name: "라온빈",
     backend: "codex",
     workspace_dir: "/tmp/codex",
   };
   const claudeAgent: AgentProfile = {
-    id: "claude-roselin",
-    name: "로젤린",
+    id: "claude-agent-q",
+    name: "라온빈",
     backend: "claude",
     workspace_dir: "/tmp/claude",
   };
 
+  async function createTwoAgentClient() {
+    const runtime = makeRuntime(queuedIntervention, undefined, [codexAgent, claudeAgent]);
+    return { runtime, client: await createClient(runtime) };
+  }
+
   it("list_local_agents는 registry agent를 backend와 함께 모두 반환", async () => {
     const agentWithPreset: AgentProfile = {
       ...codexAgent,
-      default_preset: "codex-5.6-sol",
+      default_preset: "codex-5.6-quebec",
       aliases: [
         {
           id: "codex-opus-alias",
-          default_preset: "claude-opus",
+          default_preset: "claude-sigma",
         },
       ],
     };
@@ -340,14 +354,14 @@ describe("agent profile backend boundary", () => {
       agents: [
         {
           id: "codex-default",
-          name: "로젤린",
+          name: "라온빈",
           backend: "codex",
           max_turns: null,
-          default_preset: "codex-5.6-sol",
+          default_preset: "codex-5.6-quebec",
         },
         {
-          id: "claude-roselin",
-          name: "로젤린",
+          id: "claude-agent-q",
+          name: "라온빈",
           backend: "claude",
           max_turns: null,
         },
@@ -356,7 +370,7 @@ describe("agent profile backend boundary", () => {
     expect(result.structuredContent).not.toHaveProperty("agents.0.aliases");
   });
 
-  it("list_local_agents는 DB/YAML 출처와 stale 상태를 함께 노출", async () => {
+  it("list_local_agents는 중앙 출처와 stale 상태를 함께 노출", async () => {
     const runtime = makeRuntime(
       queuedIntervention,
       undefined,
@@ -371,11 +385,12 @@ describe("agent profile backend boundary", () => {
         portraitSource: "none" as const,
       }]),
       resolve: vi.fn(),
+      resolveForNewSession: vi.fn(),
       state: vi.fn(() => ({
         stale: true,
         checkedAt: "2026-08-07T00:00:00.000Z",
         lastError: "orch down",
-        counts: { db: 1, yaml: 0 },
+        counts: { db: 1 },
       })),
     };
     const client = await createClient(runtime);
@@ -388,7 +403,7 @@ describe("agent profile backend boundary", () => {
     expect(result.structuredContent).toEqual({
       agents: [{
         id: "codex-default",
-        name: "로젤린",
+        name: "라온빈",
         backend: "codex",
         max_turns: null,
         source: "db",
@@ -397,21 +412,35 @@ describe("agent profile backend boundary", () => {
     });
   });
 
-  it("create_agent_session은 선택한 backend profile을 executor에 그대로 전달", async () => {
-    const runtime = makeRuntime(
-      queuedIntervention,
-      undefined,
-      [codexAgent, claudeAgent],
-    );
-    const client = await createClient(runtime);
+  it("lists only bound executable central profiles even when local YAML conflicts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "profile-list-"));
+    const runtime = makeRuntime(queuedIntervention, undefined, []);
+    runtime.agentsConfigPath = join(dir, "agents.yaml");
+    writeFileSync(join(dir, "agents.yaml"), "agents:\n  - id: agent-a\n    name: Local\n    backend: claude\n    workspace_dir: /virtual/local\n  - id: local-only\n    name: Local Only\n    backend: codex\n    workspace_dir: /virtual/other\n");
+    const row = { agent_id: "agent-a", name: "Central", backend: "codex", node_binding: { workspace_dir: "/virtual/central" },
+      atom_contexts: [], default_preset: null, aliases: [], has_portrait: false, version: 1, updated_at: "2000-01-01T00:00:00Z" };
+    const source = new AgentProfileSource({ cachePath: join(dir, "cache.json"), runtimeUrl: "http://central.invalid/runtime",
+      logger: createSilentLogger(), agentRegistry: runtime.agentRegistry,
+      fetchRuntime: async () => ({ profiles: [row, { ...row, agent_id: "agent-b", node_binding: null }, { ...row, agent_id: "agent-c", backend: null }] }) });
+    try {
+      await source.initialize();
+      runtime.agentProfileSource = source;
+      const client = await createClient(runtime);
+      const result = await client.callTool({ name: "list_local_agents", arguments: {} });
+      expect(result.structuredContent).toEqual({ agents: [{ id: "agent-a", name: "Central", backend: "codex", max_turns: null, source: "db", stale: false }] });
+    } finally {
+      source.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "claude-roselin",
-        prompt: "hi",
-        model_preset: "claude-fable",
-      },
+  it("create_agent_session은 선택한 backend profile을 executor에 그대로 전달", async () => {
+    const { runtime, client } = await createTwoAgentClient();
+
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "claude-agent-q",
+      prompt: "hi",
+      model_preset: "claude-mike",
     });
 
     expect(result.isError).not.toBe(true);
@@ -420,7 +449,7 @@ describe("agent profile backend boundary", () => {
     });
     expect(runtime.createTask).toHaveBeenCalledTimes(1);
     expect(runtime.createTask).toHaveBeenCalledWith(
-      expect.objectContaining({ modelPreset: "claude-fable" }),
+      expect.objectContaining({ modelPreset: "claude-mike" }),
     );
     expect(runtime.startNewExecution).toHaveBeenCalledWith(
       expect.objectContaining({ agentSessionId: expect.any(String) }),
@@ -460,7 +489,7 @@ describe("agent profile backend boundary", () => {
       const result = await client.callTool({
         name: "create_agent_session",
         arguments: {
-          agent_id: "claude-roselin",
+          agent_id: "claude-agent-q",
           prompt: "hi",
           model_preset: "claude-explicit",
         },
@@ -473,7 +502,7 @@ describe("agent profile backend boundary", () => {
       });
       expect(runtime.createTask).not.toHaveBeenCalled();
       expect(runtime.startNewExecution).not.toHaveBeenCalled();
-      expect(capture.requests).toHaveLength(1);
+      expect(capture.requests).toHaveLength(2);
       expect(capture.requests[0]).toMatchObject({
         method: "GET",
         url: "/api/nodes/node-test/model-presets",
@@ -516,7 +545,7 @@ describe("agent profile backend boundary", () => {
       });
       expect(runtime.createTask).not.toHaveBeenCalled();
       expect(runtime.startNewExecution).not.toHaveBeenCalled();
-      expect(capture.requests).toHaveLength(1);
+      expect(capture.requests).toHaveLength(2);
     } finally {
       await capture.close();
     }
@@ -534,7 +563,7 @@ describe("agent profile backend boundary", () => {
             resets_at: "2026-10-12T04:00:00.000Z",
           },
           {
-            id: "claude-opus",
+            id: "claude-sigma",
             available: true,
             reason: null,
             reason_label: null,
@@ -542,7 +571,7 @@ describe("agent profile backend boundary", () => {
             weekly_headroom: { remaining_percent: 70 },
           },
           {
-            id: "codex-6.1-sol",
+            id: "codex-6.1-quebec",
             available: true,
             reason: null,
             reason_label: null,
@@ -563,9 +592,9 @@ describe("agent profile backend boundary", () => {
       const result = await client.callTool({
         name: "create_agent_session",
         arguments: {
-          agent_id: "claude-roselin",
+          agent_id: "claude-agent-q",
           prompt: "hi",
-          model_preset_fallbacks: ["claude-opus", "codex-6.1-sol"],
+          model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
           reasoning_effort: "high",
         },
       });
@@ -574,9 +603,9 @@ describe("agent profile backend boundary", () => {
       expect(runtime.createTask).toHaveBeenCalledTimes(1);
       const createParams = runtime.createTask.mock.calls[0]![0] as Record<string, unknown>;
       expect(createParams).toMatchObject({
-        modelPreset: "claude-opus",
+        modelPreset: "claude-sigma",
         initialModelPreset: "gemini-4-argon",
-        modelPresetFallbacks: ["claude-opus", "codex-6.1-sol"],
+        modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec"],
       });
       expect(createParams).not.toHaveProperty("reasoningEffort");
       expect(runtime.startNewExecution).toHaveBeenCalledTimes(1);
@@ -598,7 +627,7 @@ describe("agent profile backend boundary", () => {
             weekly_headroom: { remaining_percent: 60 },
           },
           {
-            id: "claude-opus",
+            id: "claude-sigma",
             available: true,
             reason: null,
             reason_label: null,
@@ -619,9 +648,9 @@ describe("agent profile backend boundary", () => {
       const result = await client.callTool({
         name: "create_agent_session",
         arguments: {
-          agent_id: "claude-roselin",
+          agent_id: "claude-agent-q",
           prompt: "hi",
-          model_preset_fallbacks: ["claude-opus"],
+          model_preset_fallbacks: ["claude-sigma"],
           reasoning_effort: "high",
         },
       });
@@ -630,9 +659,71 @@ describe("agent profile backend boundary", () => {
       expect(runtime.createTask.mock.calls[0]![0]).toMatchObject({
         modelPreset: "gemini-4-argon",
         initialModelPreset: "gemini-4-argon",
-        modelPresetFallbacks: ["claude-opus"],
+        modelPresetFallbacks: ["claude-sigma"],
         reasoningEffort: "high",
       });
+    } finally {
+      await capture.close();
+    }
+  });
+
+  it("create_agent_session은 재조회 뒤에도 거부된 후보를 건너뛰면 고른 preset과 까닭을 응답한다", async () => {
+    const capture = await createOrchCapture(200, () => ({
+      body: {
+        model_presets: [
+          { id: "claude-first", available: false, reason: "limit_rejected" },
+          { id: "claude-second", available: true, reason: null },
+        ],
+      },
+    }));
+    try {
+      const runtime = makeRuntime(queuedIntervention, capture.orch, [claudeAgent]);
+      const client = await createClient(runtime);
+
+      const result = await callTool(client, "create_agent_session", {
+        agent_id: "claude-agent-q",
+        prompt: "hi",
+        model_preset: "claude-first",
+        model_preset_fallbacks: ["claude-second"],
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        model_preset: "claude-second",
+        model_preset_reason: {
+          kind: "fallback",
+          skipped: [{ preset: "claude-first", reason: "limit_rejected" }],
+          refreshed: true,
+        },
+      });
+      expect(capture.requests.map((request) => request.url)).toEqual([
+        "/api/nodes/node-test/model-presets",
+        "/api/nodes/node-test/model-presets?refresh=1",
+      ]);
+    } finally {
+      await capture.close();
+    }
+  });
+
+  it("create_agent_session은 model_preset을 생략하면 에이전트 기본 preset을 까닭과 함께 응답한다", async () => {
+    const capture = await createOrchCapture(200, () => ({
+      body: { model_presets: [{ id: "codex-default-preset", available: true, reason: null }] },
+    }));
+    try {
+      const runtime = makeRuntime(
+        queuedIntervention,
+        capture.orch,
+        [{ ...codexAgent, default_preset: "codex-default-preset" }],
+      );
+      const client = await createClient(runtime);
+
+      const result = await callTool(client, "create_agent_session", {
+        agent_id: "codex-default",
+        prompt: "hi",
+      });
+
+      expect(result.structuredContent).toMatchObject({ model_preset: "codex-default-preset" });
+      expect((result.structuredContent as Record<string, unknown>).model_preset_reason)
+        .toEqual({ kind: "agent_default" });
     } finally {
       await capture.close();
     }
@@ -686,7 +777,7 @@ describe("agent profile backend boundary", () => {
       [codexAgent],
     );
     const list = vi.fn();
-    const resolve = vi.fn(async () => ({
+    const resolveForNewSession = vi.fn(async () => ({
       profile: codexAgent,
       source: "db" as const,
       stale: false,
@@ -695,28 +786,81 @@ describe("agent profile backend boundary", () => {
     }));
     runtime.agentProfileSource = {
       list,
-      resolve,
+      resolve: vi.fn(),
+      resolveForNewSession,
       state: vi.fn(() => ({
         stale: false,
         checkedAt: "2026-08-07T00:00:00.000Z",
         lastError: null,
-        counts: { db: 1, yaml: 0 },
+        counts: { db: 1 },
       })),
     };
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "hi",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "hi",
     });
 
     expect(result.isError).not.toBe(true);
-    expect(resolve).toHaveBeenCalledTimes(1);
-    expect(resolve).toHaveBeenCalledWith("codex-default");
+    expect(resolveForNewSession).toHaveBeenCalledTimes(1);
+    expect(resolveForNewSession).toHaveBeenCalledWith("codex-default", 30_000);
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it("T5 create_agent_session은 요청이 떠 있는 뒤에 바뀐 값으로 세션을 만든다", async () => {
+    const { source, releasePendingRefresh } = await createSourceWithPendingRefresh();
+    const runtime = makeRuntime(queuedIntervention, undefined, [codexAgent]);
+    runtime.agentProfileSource = source;
+    const client = await createClient(runtime);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const creating = client.callTool({ name: "create_agent_session", arguments: { agent_id: "codex-default", prompt: "hi" } });
+      releasePendingRefresh();
+      const result = await creating;
+      expect(result.isError).not.toBe(true);
+      expect(runtime.createTask.mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools).toEqual(["New"]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each([
+    ["T1 두 번 실패한 뒤 재시도", "recover"],
+    ["T2 30초 동안 실패하면 캐시를 쓰지 않음", "fail"],
+    ["T3 응답 없는 요청을 30초에 중단", "hang"],
+  ] as const)("create_agent_session %s", async (_name, mode) => {
+    const { source, firstAttempt, attempts } = await createSourceWithOutage(mode);
+    const resolveForNewSession = vi.spyOn(source, "resolveForNewSession");
+    const runtime = makeRuntime(queuedIntervention, undefined, [codexAgent]);
+    runtime.agentProfileSource = source;
+    const client = await createClient(runtime);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const started = Date.now();
+      const creating = client.callTool({ name: "create_agent_session", arguments: { agent_id: "codex-default", prompt: "hi" } });
+      // Cleanup can close the pending call if a deadline assertion fails.
+      void creating.catch(() => {});
+      await firstAttempt;
+      if (mode === "hang") {
+        // Check the server deadline before waiting for the real HTTP response.
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(resolveForNewSession.mock.settledResults).toHaveLength(0);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(resolveForNewSession.mock.settledResults).toMatchObject([{ type: "rejected" }]);
+      } else {
+        await advanceUntilSettled(creating, { mode });
+      }
+      const result = await creating;
+      if (mode === "recover") {
+        expect(attempts()).toBe(3);
+        expect(result.isError).not.toBe(true);
+        expect(runtime.createTask.mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools).toEqual(["New"]);
+      } else {
+        expect(result).toMatchObject({ isError: true, structuredContent: { error: { code: "AGENT_PROFILE_UNAVAILABLE" }, details: { retryable: true, waited_ms: 30_000 } } });
+        expect(Date.now() - started).toBeLessThanOrEqual(31_000);
+        expect(runtime.createTask).not.toHaveBeenCalled();
+        expect(runtime.startNewExecution).not.toHaveBeenCalled();
+      }
+    } finally { vi.useRealTimers(); }
   });
 
   it("create_agent_session은 잘못된 preset에 조회 도구와 현재 node 힌트를 제공", async () => {
@@ -730,13 +874,10 @@ describe("agent profile backend boundary", () => {
     );
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "hi",
-        model_preset: "opus",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "hi",
+      model_preset: "opus",
     });
 
     expect(result.isError).toBe(true);
@@ -778,21 +919,13 @@ describe("agent profile backend boundary", () => {
   });
 
   it("create_agent_session은 caller_session_id와 caller_info를 로컬 task에 보존한다", async () => {
-    const runtime = makeRuntime(
-      queuedIntervention,
-      undefined,
-      [codexAgent, claudeAgent],
-    );
-    const client = await createClient(runtime);
+    const { runtime, client } = await createTwoAgentClient();
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "child work",
-        caller_session_id: "caller-sess-1",
-        folder_id: "folder-1",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+      caller_session_id: "caller-sess-1",
+      folder_id: "folder-1",
     });
 
     expect(result.isError).not.toBe(true);
@@ -813,21 +946,13 @@ describe("agent profile backend boundary", () => {
   });
 
   it("create_agent_session은 worktree와 검증할 caller session을 함께 전달한다", async () => {
-    const runtime = makeRuntime(
-      queuedIntervention,
-      undefined,
-      [codexAgent, claudeAgent],
-    );
-    const client = await createClient(runtime);
+    const { runtime, client } = await createTwoAgentClient();
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "child work",
-        caller_session_id: "caller-sess-1",
-        worktree_id: "11111111-1111-4111-8111-111111111111",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+      caller_session_id: "caller-sess-1",
+      worktree_id: "11111111-1111-4111-8111-111111111111",
     });
 
     expect(result.isError).not.toBe(true);
@@ -847,14 +972,11 @@ describe("agent profile backend boundary", () => {
     );
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "child work",
-        caller_session_id: "caller-sess-1",
-        notify_completion: false,
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+      caller_session_id: "caller-sess-1",
+      notify_completion: false,
     });
 
     expect(result.isError).not.toBe(true);
@@ -873,20 +995,12 @@ describe("agent profile backend boundary", () => {
   });
 
   it("create_agent_session은 predecessor_session_id를 로컬 task에 보존한다", async () => {
-    const runtime = makeRuntime(
-      queuedIntervention,
-      undefined,
-      [codexAgent, claudeAgent],
-    );
-    const client = await createClient(runtime);
+    const { runtime, client } = await createTwoAgentClient();
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "continue work",
-        predecessor_session_id: "sess-previous",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "continue work",
+      predecessor_session_id: "sess-previous",
     });
 
     expect(result.isError).not.toBe(true);
@@ -907,12 +1021,9 @@ describe("agent profile backend boundary", () => {
       },
     });
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "child work",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
     });
 
     expect(result.isError).not.toBe(true);
@@ -938,13 +1049,10 @@ describe("agent profile backend boundary", () => {
     );
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "create_agent_session",
-      arguments: {
-        agent_id: "codex-default",
-        prompt: "child work",
-        caller_session_id: "caller-sess-1",
-      },
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+      caller_session_id: "caller-sess-1",
     });
 
     expect(result.isError).not.toBe(true);
@@ -959,12 +1067,7 @@ describe("agent profile backend boundary", () => {
   });
 
   it("reflect_service level=3은 typed runtime snapshot 안에 registry agent 수를 보고", async () => {
-    const runtime = makeRuntime(
-      queuedIntervention,
-      undefined,
-      [codexAgent, claudeAgent],
-    );
-    const client = await createClient(runtime);
+    const { client } = await createTwoAgentClient();
 
     const result = await client.callTool({
       name: "reflect_service",
@@ -1002,13 +1105,13 @@ describe("create_remote_agent_session forwarding attribution", () => {
       const runtime = makeRuntime(queuedIntervention, capture.orch);
       const client = await createClient(runtime, { headers });
       const result = await client.callTool({ name: "create_remote_agent_session", arguments: {
-        node_id: "node-remote", agent_id: "roselin_codex", prompt: "delegate", ...args,
+        node_id: "node-remote", agent_id: "agent-q_codex", prompt: "delegate", ...args,
       } });
       expect(result.isError).not.toBe(true);
       expect(result.structuredContent).toEqual({ agentSessionId: "sess-child", nodeId: "node-remote" });
       expect(capture.requests.map(r => `${r.method} ${r.url}`)).toEqual(["POST /api/mcp/host/create_remote_agent_session"]);
       const body = JSON.parse(capture.requests[0]!.body);
-      expect(body.args).toMatchObject({ node_id: "node-remote", agent_id: "roselin_codex", ...args });
+      expect(body.args).toMatchObject({ node_id: "node-remote", agent_id: "agent-q_codex", ...args });
       expect(body.context.callerInfo).toMatchObject({ source: "agent", agent_node: "node-test", agent_id: "codex-default", email: "owner@example.com" });
     } finally { await capture.close(); }
   });
@@ -1053,7 +1156,7 @@ describe("send_message_to_session", () => {
       expect(result.isError).not.toBe(true);
       expect(result.structuredContent).toEqual({
         ok: true,
-        detail: { autoResumed: true },
+        detail: { autoResumed: true, delivery_id: expect.any(String) },
       });
       expect(runtime.onResume).toHaveBeenCalledOnce();
       expect(runtime.onResume).toHaveBeenCalledWith(task, activation);
@@ -1081,13 +1184,10 @@ describe("send_message_to_session", () => {
     });
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "send_message_to_session",
-      arguments: {
-        target_session_id: "target-sess-1",
-        message: "hello",
-        caller_session_id: "caller-sess-1",
-      },
+    const result = await callTool(client, "send_message_to_session", {
+      target_session_id: "target-sess-1",
+      message: "hello",
+      caller_session_id: "caller-sess-1",
     });
 
     expect(result.isError).not.toBe(true);
@@ -1099,6 +1199,7 @@ describe("send_message_to_session", () => {
         queuePosition: 1,
         consumeWhen: "next_turn",
         reason: "next_turn_required",
+        delivery_id: expect.any(String),
       },
     });
     expect(runtime.addIntervention).toHaveBeenCalledTimes(1);
@@ -1115,19 +1216,16 @@ describe("send_message_to_session", () => {
     const runtime = makeRuntime({ delivered: true });
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "send_message_to_session",
-      arguments: {
-        target_session_id: "target-sess-1",
-        message: "steer now",
-        caller_session_id: "caller-sess-no-email",
-      },
+    const result = await callTool(client, "send_message_to_session", {
+      target_session_id: "target-sess-1",
+      message: "steer now",
+      caller_session_id: "caller-sess-no-email",
     });
 
     expect(result.isError).not.toBe(true);
     expect(result.structuredContent).toEqual({
       ok: true,
-      detail: { delivered: true },
+      detail: { delivered: true, delivery_id: expect.any(String) },
     });
     expect(runtime.addIntervention).toHaveBeenCalledTimes(1);
     const params = runtime.addIntervention.mock.calls[0]![0] as AddInterventionParams;
@@ -1173,6 +1271,7 @@ describe("send_message_to_session", () => {
           reason: "orch returned no intervene verdict",
           consume_when: null,
           queue_position: null,
+          delivery_id: expect.any(String),
         },
       });
       expect(capture.requests).toHaveLength(1);
@@ -1202,12 +1301,9 @@ describe("send_message_to_session", () => {
     confirmRemoteOwnerAfterNotOwner(runtime, "target-sess-3");
     const client = await createClient(runtime);
 
-    const result = await client.callTool({
-      name: "send_message_to_session",
-      arguments: {
-        target_session_id: "target-sess-3",
-        message: "hello",
-      },
+    const result = await callTool(client, "send_message_to_session", {
+      target_session_id: "target-sess-3",
+      message: "hello",
     });
 
     expect(result.isError).not.toBe(true);
@@ -1228,12 +1324,9 @@ describe("send_message_to_session", () => {
       confirmRemoteOwnerAfterNotOwner(runtime, "target-sess-4");
       const client = await createClient(runtime);
 
-      const result = await client.callTool({
-        name: "send_message_to_session",
-        arguments: {
-          target_session_id: "target-sess-4",
-          message: "hello",
-        },
+      const result = await callTool(client, "send_message_to_session", {
+        target_session_id: "target-sess-4",
+        message: "hello",
       });
 
       expect(result.isError).not.toBe(true);
@@ -1291,5 +1384,46 @@ describe("number references reach local tools as full IDs", () => {
     expect(runtime.addIntervention).toHaveBeenCalledTimes(1);
     expect((runtime.addIntervention.mock.calls[0]![0] as AddInterventionParams).agentSessionId).toBe(FULL_SESSION_ID);
     expect(result.content?.[0]).toEqual({ type: "text", text: "번호 참조 #7.s1 → 세션 「세션 이름」" });
+  });
+});
+
+describe("a session created for a card receives the card attachments", () => {
+  const CARD_ID = "9f3e1c2a-0000-4000-8000-000000000009";
+
+  async function createCardSession(getCard: ReturnType<typeof vi.fn>) {
+    const runtime = makeRuntime(queuedIntervention);
+    Object.assign(runtime.db, { getCard });
+    const creation = new TaskCreation({
+      nodeId: "node-test",
+      db: runtime.db,
+      sessionMutations: { registerSession: vi.fn(async () => undefined) } as unknown as TaskCreationDeps["sessionMutations"],
+      persistence: { enqueueMetadataEffect: vi.fn(async () => 1) } as unknown as TaskCreationDeps["persistence"],
+      broadcaster: { emitSessionCreated: vi.fn(), emitCatalogUpdated: vi.fn() } as unknown as TaskCreationDeps["broadcaster"],
+      logger: runtime.logger,
+      hasTask: () => false,
+      rememberTask: () => {},
+    });
+    runtime.createTask.mockImplementation((params) => creation.createTask(params));
+    const client = await createClient(runtime);
+    const result = toolResult(await client.callTool({
+      name: "create_agent_session",
+      arguments: { agent_id: "codex-default", prompt: "child work", caller_session_id: "caller-sess-1", card_id: CARD_ID },
+    }));
+    expect(result.isError).not.toBe(true);
+    return runtime.startNewExecution.mock.calls[0]![0] as Task;
+  }
+
+  it("fills the first-turn attachment ids from the card refs", async () => {
+    const getCard = vi.fn(async () => ({ card: { id: CARD_ID, attachmentRefs: [{ attachment_id: "a" }, { attachment_id: "b" }] } }));
+    const task = await createCardSession(getCard);
+    expect(getCard).toHaveBeenCalledWith(CARD_ID, task.agentSessionId);
+    expect(task.attachmentIds).toEqual(["a", "b"]);
+  });
+
+  it("still creates the session without attachments when the card cannot be read", async () => {
+    const getCard = vi.fn(async () => { throw new Error("card host unavailable"); });
+    const task = await createCardSession(getCard);
+    expect(getCard).toHaveBeenCalledWith(CARD_ID, task.agentSessionId);
+    expect(task.attachmentIds ?? []).toEqual([]);
   });
 });

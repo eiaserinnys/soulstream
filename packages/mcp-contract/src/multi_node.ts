@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpToolDefinition } from "./tool_definitions.js";
-import { AgentProfilePatchSchema } from "@soulstream/agent-profile-contract";
+import { AgentProfileExecutionFields, AgentProfileNodeBindingsSchema, CLAUDE_PERMISSION_MODES } from "@soulstream/agent-profile-contract";
 import { MODEL_REASONING_EFFORTS } from "@soulstream/model-catalog";
 const ReasoningEffortToolSchema = z.enum(MODEL_REASONING_EFFORTS);
 const AgentAliasToolSchema = z.union([
@@ -25,17 +25,17 @@ export const clusterTools = {
       inputSchema: {},
     } },
   list_node_agents: { name: "list_node_agents", audience: "all", config: {
-      description: "특정 노드의 에이전트 목록 조회. source는 이름·별칭·기본 프리셋이 중앙 프로필(db)에서 왔는지 노드 agents.yaml(yaml)에서 왔는지 보인다.",
+      description: "특정 노드의 에이전트 목록 조회. source는 중앙 프로필 행의 존재 여부를 보인다.",
       inputSchema: { node_id: z.string().min(1) },
     } },
   get_central_agent_profile: { name: "get_central_agent_profile", audience: "internal", config: {
       description:
-        "오케스트레이터 DB의 중앙 에이전트 프로필을 조회한다. 행이 있으면 그 값이 노드 agents.yaml의 같은 칸(name, aliases, default_preset, context_bundles, atom_contexts)을 덮는다. agent_id를 빼면 모든 행의 요약을 돌려준다.",
+        "오케스트레이터 DB의 중앙 에이전트 프로필을 조회한다. 실행 설정과 노드별 작업 폴더는 중앙에 저장되며, 각 노드가 30초 안에 받아 가 새 세션부터 적용된다. agent_id를 빼면 모든 행의 요약을 돌려준다.",
       inputSchema: { agent_id: z.string().min(1).optional() },
     } },
   update_central_agent_profile: { name: "update_central_agent_profile", audience: "internal", config: {
       description:
-        "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. expected_version이 null이면 새 행을 만든다(이때 name 필수). 행이 있으면 이 값이 노드 agents.yaml의 같은 칸을 덮는다.",
+        "오케스트레이터 DB의 중앙 에이전트 프로필을 갱신한다. 받은 칸만 덮어쓴다. 저장한 값은 각 노드가 30초 안에 받아 가 새 세션부터 적용되며 별도 적용 단계는 없다. node_bindings는 배열 전체를 교체한다. 항목의 overrides는 그 노드에서만 최상위 값을 덮어쓰며, 키가 있으면 통째로 바꾸고({}는 모두 해제) 키가 없으면 기존 값을 유지한다. expected_version이 null이면 새 행을 만든다(이때 name 필수). allowed_tools, disallowed_tools, always_load_tools, claude_permission_mode는 빼면 유지하고 null이면 비우며 빈 배열은 빈 목록으로 저장한다.",
       inputSchema: {
         agent_id: z.string().min(1),
         expected_version: z.number().int().positive().nullable(),
@@ -44,11 +44,17 @@ export const clusterTools = {
         aliases: z.array(AgentAliasToolSchema).optional(),
         context_bundles: z.array(z.string().min(1)).optional(),
         atom_contexts: z.array(AgentAtomContextToolSchema).optional(),
+        allowed_tools: z.array(z.string()).nullable().optional(),
+        disallowed_tools: z.array(z.string()).nullable().optional(),
+        claude_permission_mode: z.enum(CLAUDE_PERMISSION_MODES).nullable().optional(),
+        ...AgentProfileExecutionFields,
+        agents_sdk: z.record(z.string(), z.unknown()).nullable().optional().describe("형식 검사는 서버가 한다"),
+        node_bindings: AgentProfileNodeBindingsSchema.optional(),
       },
     } },
   delete_central_agent_profile: { name: "delete_central_agent_profile", audience: "internal", config: {
       description:
-        "오케스트레이터 DB의 중앙 에이전트 프로필 행을 지운다. 행이 있으면 그 값이 노드 agents.yaml의 같은 칸을 덮었으므로, 지우면 그 칸은 다시 agents.yaml이 정본이 된다.",
+        "오케스트레이터 DB의 중앙 에이전트 프로필 행을 지운다. 프로필이 삭제되면 해당 에이전트는 노드 목록에서 사라진다.",
       inputSchema: {
         agent_id: z.string().min(1),
         expected_version: z.number().int().positive(),
@@ -90,46 +96,6 @@ export const clusterTools = {
         node_id: z.string().min(1).optional(),
       },
       annotations: { readOnlyHint: true },
-    } },
-  plan_remote_agent_profile_update: { name: "plan_remote_agent_profile_update", audience: "all", timeoutMs: 35000, config: {
-      description:
-        "오케스트레이터를 통해 대상 노드에 agent profile 변경 계획(diff)만 요청한다. 넘긴 최상위 필드만 바꾸고 생략한 필드는 보존하며 null은 삭제한다. 중첩 객체는 통째로 교체한다. 파일 쓰기와 snapshot 생성은 하지 않는다.",
-      inputSchema: {
-        node_id: z.string().min(1),
-        profile: AgentProfilePatchSchema,
-        create_if_missing: z.boolean().default(false),
-        include_text_diff: z.boolean().optional(),
-        includeTextDiff: z.boolean().optional(),
-      },
-    } },
-  apply_remote_agent_profile_update: { name: "apply_remote_agent_profile_update", audience: "internal", timeoutMs: 35000, config: {
-      description:
-        "오케스트레이터를 통해 대상 노드에 agent profile 변경을 적용한다. 넘긴 최상위 필드만 바꾸고 생략한 필드는 보존하며 null은 삭제한다. 중첩 객체는 통째로 교체한다. 파일 write/snapshot/reload는 대상 노드에서 수행한다.",
-      inputSchema: {
-        node_id: z.string().min(1),
-        profile: AgentProfilePatchSchema,
-        create_if_missing: z.boolean().default(false),
-        include_text_diff: z.boolean().optional(),
-        includeTextDiff: z.boolean().optional(),
-        expected_config_checksum: z.string().optional(),
-        expectedConfigChecksum: z.string().optional(),
-      },
-    } },
-  list_remote_agents_config_snapshots: { name: "list_remote_agents_config_snapshots", audience: "all", config: {
-      description:
-        "오케스트레이터를 통해 대상 노드의 agents.yaml snapshot 목록을 조회한다.",
-      inputSchema: { node_id: z.string().min(1) },
-    } },
-  rollback_remote_agents_config: { name: "rollback_remote_agents_config", audience: "internal", timeoutMs: 35000, config: {
-      description:
-        "오케스트레이터를 통해 대상 노드의 agents.yaml을 snapshot path 또는 snapshot id로 rollback한다.",
-      inputSchema: {
-        node_id: z.string().min(1),
-        snapshot_path: z.string().optional(),
-        snapshot_id: z.string().optional(),
-        include_text_diff: z.boolean().optional(),
-        includeTextDiff: z.boolean().optional(),
-      },
     } },
   create_remote_agent_session: { name: "create_remote_agent_session", audience: "all", timeoutMs: 45000, config: {
       description:

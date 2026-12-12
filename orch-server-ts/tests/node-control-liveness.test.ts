@@ -6,14 +6,10 @@ import {
   PerNodeSessionCache,
   createApp,
   loadContractFixtures,
-  parseOrchServerConfig,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const explicitTestConfig = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const explicitTestConfig = createTestOrchConfig();
 
 interface TestWebSocket {
   send: (data: string) => void;

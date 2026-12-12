@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { createDomView } from "./tests/dom_test_helpers";
 vi.mock('./v3/use-persistent-session-startup',()=>({usePersistentSessionStartup:()=>null}));
 // Route tests isolate screen selection; provider behavior is covered separately.
 vi.mock("./v3/DashboardInternalLinks", () => ({
@@ -22,9 +23,7 @@ vi.mock("./v3/IosComponentsReviewPage", () => ({
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(() => {
   flushSync(() => root.unmount());

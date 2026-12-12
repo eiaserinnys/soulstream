@@ -6,7 +6,7 @@ import { collectSessionFileActivity, type FileActivityRow } from "../session/ses
 import { collectSessionFileEdits, countSessionFileEdits } from "../session/session_file_edits.js";
 import { WorkspaceRouteError, type SessionWorkspaceProvider, type WorkspaceFile } from "../session/session_workspace_routes.js";
 import type { LiveDbSqlResolver } from "./live_db_sql.js";
-import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelPresets, type ModelCatalogSource } from "../model/model_catalog_source.js";
 
 type SessionRow = { session_id:string; node_id:string; agent_id:string; worktree_id:string|null; created_at:Date|string; model_preset:string|null };
 type Options = { sqlResolver: LiveDbSqlResolver; registry: NodeCommandRegistryPort; bridge: Pick<SessionCommandTransportBridge,"sendPendingCommand">; modelCatalog: ModelCatalogSource };
@@ -70,7 +70,7 @@ export function createLiveSessionWorkspaceProvider(options: Options): SessionWor
         return {path:file,git_status:change?.status ?? null,orig_path:change?.orig_path ?? null,added:change?.added ?? null,deleted:change?.deleted ?? null,session_added:count?.added ?? null,session_deleted:count?.deleted ?? null,size:change?.size ?? null,wrote:act?.wrote ?? false,read:act?.read ?? false,committed:!!act?.wrote && committed.has(file),last_activity_at:act?.last_activity_at ?? null};
       });
       const read_only=[...activity].filter(([file,act])=>act.read && !act.wrote && !changed.has(file)).map(([file,act])=>({path:file,size:null,last_read_at:act.last_read_at})).sort((a,b)=>a.path.localeCompare(b.path));
-      const listing:SessionWorkspaceResponse={session_id:sessionId,root:snapshot?.root ?? null,node:{id:row.node_id,status},snapshot:snapshot ? {state:snapshot.state,observed_at:snapshot.observed_at,refreshing:snapshot.refreshing,branch:git?.branch ?? null,head:git?.head ?? null,upstream:git?.upstream ?? null,ahead:git?.ahead ?? 0,behind:git?.behind ?? 0,truncated:git?.truncated ?? false} : null,attribution:options.modelCatalog.snapshot().presets.find(p=>p.id===row.model_preset)?.backend === "claude" ? "full" : "partial",files,read_only};
+      const listing:SessionWorkspaceResponse={session_id:sessionId,root:snapshot?.root ?? null,node:{id:row.node_id,status},snapshot:snapshot ? {state:snapshot.state,observed_at:snapshot.observed_at,refreshing:snapshot.refreshing,branch:git?.branch ?? null,head:git?.head ?? null,upstream:git?.upstream ?? null,ahead:git?.ahead ?? 0,behind:git?.behind ?? 0,truncated:git?.truncated ?? false} : null,attribution:knownModelPresets(options.modelCatalog).find(p=>p.id===row.model_preset)?.backend === "claude" ? "full" : "partial",files,read_only};
       return {listing,activityRoot};
   }
   return {

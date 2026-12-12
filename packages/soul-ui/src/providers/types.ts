@@ -77,10 +77,3 @@ export interface SessionDetailProvider {
 export interface SessionStorageProvider
   extends SessionListProvider,
     SessionDetailProvider {}
-
-// === Session Key 유틸리티 ===
-
-/**
- * 세션 키 (agentSessionId).
- */
-export type SessionKey = string;

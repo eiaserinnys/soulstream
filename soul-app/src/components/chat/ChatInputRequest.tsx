@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 /**
  * ChatInputRequest — Claude AskUserQuestion 인라인 카드
  *
@@ -21,7 +22,6 @@ import type {
 } from '../../api/types';
 import { createApiClient } from '../../api/client';
 import {
-  TOOL_APPROVAL_FAILURE_MESSAGES,
   isInputResponseAlreadyHandled,
 } from '../../../../packages/soul-ui/src/lib/action-failure';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -39,8 +39,7 @@ interface Props {
 type AnswerSelections = Record<number, string[]>;
 type SubmissionState = 'idle' | 'submitting' | 'submitted';
 
-const SUBMIT_ERROR_MESSAGE =
-  '응답을 보내지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.';
+const SUBMIT_ERROR_KEY = 'app-chat:inputRequest.submitFailed';
 
 function formatTime(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -81,6 +80,7 @@ export const ChatInputRequest = memo(function ChatInputRequest({
   sessionId,
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeChatInputRequestStyles(t), [t]);
   const payload = event.data as unknown as InputRequestPayload;
   const requestId = payload?.request_id;
@@ -130,10 +130,10 @@ export const ChatInputRequest = memo(function ChatInputRequest({
   const reportSubmissionFailure = (
     reason: string,
     detail?: Record<string, unknown>,
-    message: string = SUBMIT_ERROR_MESSAGE,
+    messageKey: string = SUBMIT_ERROR_KEY,
   ) => {
     try {
-      console.error('[ChatInputRequest] 응답 전송 실패', {
+      console.error('[ChatInputRequest] Failed to send the response', {
         reason,
         requestId,
         sessionId,
@@ -143,7 +143,7 @@ export const ChatInputRequest = memo(function ChatInputRequest({
       // 진단 로그 실패가 사용자의 재시도 경로를 막으면 안 된다.
     }
     setSubmissionState('idle');
-    setSubmitError(message);
+    setSubmitError(messageKey);
   };
 
   const submitSelections = async (nextSelections: AnswerSelections) => {
@@ -174,7 +174,7 @@ export const ChatInputRequest = memo(function ChatInputRequest({
           reportSubmissionFailure(
             'already_resolved',
             { status: response.status },
-            TOOL_APPROVAL_FAILURE_MESSAGES.alreadyResolved,
+            'shared:actionFailure.approvalAlreadyResolved',
           );
           return;
         }
@@ -225,11 +225,11 @@ export const ChatInputRequest = memo(function ChatInputRequest({
             <Text style={styles.titleIconGlyph}>?</Text>
           </View>
           <View style={styles.titleCopy}>
-            <Text style={styles.eyebrow}>CLAUDE의 질문</Text>
+            <Text style={styles.eyebrow}>{translate('app-chat:inputRequest.eyebrow')}</Text>
             <Text style={styles.title}>
               {questions.length > 1
-                ? `${questions.length}개 질문에 답해 주세요`
-                : '선택해 주세요'}
+                ? translate('app-chat:inputRequest.titleMany', { count: questions.length })
+                : translate('app-chat:inputRequest.titleOne')}
             </Text>
           </View>
           {!isDone && !isTimedOut ? (
@@ -253,7 +253,7 @@ export const ChatInputRequest = memo(function ChatInputRequest({
                   </Text>
                 ) : (
                   <Text style={styles.questionHeaderLabel}>
-                    질문 {questionIndex + 1}
+                    {translate('app-chat:inputRequest.questionNumber', { number: questionIndex + 1 })}
                   </Text>
                 )}
                 {questions.length > 1 ? (
@@ -265,7 +265,7 @@ export const ChatInputRequest = memo(function ChatInputRequest({
               <Text style={styles.questionText}>{question.question}</Text>
               {isMultiSelect(question) ? (
                 <Text style={styles.selectionHint}>
-                  여러 항목을 선택할 수 있습니다
+                  {translate('app-chat:inputRequest.multiSelectHint')}
                 </Text>
               ) : null}
             </View>
@@ -279,7 +279,7 @@ export const ChatInputRequest = memo(function ChatInputRequest({
                   const accessibilityLabel = [
                     option.label,
                     option.description,
-                    option.preview ? `미리보기: ${option.preview}` : null,
+                    option.preview ? translate('app-chat:inputRequest.previewLabel', { preview: option.preview }) : null,
                   ]
                     .filter(Boolean)
                     .join('. ');
@@ -361,16 +361,16 @@ export const ChatInputRequest = memo(function ChatInputRequest({
 
         {isTimedOut ? (
           <View style={styles.statusPanel}>
-            <Text style={styles.statusText}>시간 초과</Text>
+            <Text style={styles.statusText}>{translate('ui:attention.timedOut')}</Text>
             <Text style={styles.statusDescription}>
-              이 질문은 더 이상 응답할 수 없습니다.
+              {translate('app-chat:inputRequest.unanswerable')}
             </Text>
           </View>
         ) : isDone ? (
           <View style={styles.statusPanel}>
-            <Text style={styles.doneText}>✓ 응답 완료</Text>
+            <Text style={styles.doneText}>{`✓ ${translate('ui:chat.answered')}`}</Text>
             <Text style={styles.statusDescription}>
-              답변을 전달했습니다. 에이전트가 이어서 진행합니다.
+              {translate('app-chat:inputRequest.delivered')}
             </Text>
           </View>
         ) : (
@@ -381,7 +381,7 @@ export const ChatInputRequest = memo(function ChatInputRequest({
                 accessibilityRole="alert"
                 style={styles.errorText}
               >
-                {submitError}
+                {translate(submitError)}
               </Text>
             ) : null}
             {needsExplicitSubmit ? (
@@ -393,7 +393,7 @@ export const ChatInputRequest = memo(function ChatInputRequest({
                 onPress={() => {
                   void submitSelections(selections);
                 }}
-                accessibilityLabel="선택한 답변 보내기"
+                accessibilityLabel={translate('app-chat:inputRequest.submitSelected')}
                 style={styles.submitButton}
               >
                 {({ contentColor }) => (<>
@@ -401,14 +401,14 @@ export const ChatInputRequest = memo(function ChatInputRequest({
                     <ActivityIndicator color={contentColor} />
                   ) : null}
                   <Text style={[styles.submitButtonText, { color: contentColor }]}>
-                    {isSubmitting ? '보내는 중' : '답변 보내기'}
+                    {isSubmitting ? translate('ui:chat.sending') : translate('app-chat:inputRequest.submit')}
                   </Text>
                 </>)}
               </GlassButton>
             ) : isSubmitting ? (
               <View style={styles.submittingRow}>
                 <ActivityIndicator color={t.colors.accent} />
-                <Text style={styles.submittingText}>답변을 보내는 중</Text>
+                <Text style={styles.submittingText}>{translate('app-chat:inputRequest.submitting')}</Text>
               </View>
             ) : null}
           </View>

@@ -1,7 +1,7 @@
-"""3차 보강 그림과 단언(세라피엘 2차 재검수 반영, 카드 #1787 U17).
+"""3차 보강 그림과 단언(소나기별 2차 재검수 반영, 카드 #1787 U17).
 
 그림 이름에는 r3- 접두어가 붙는다(capture_r3가 settings_toolbar_fakes.PREFIX를 바꾼다). 1, 2차 그림은 지우지 않는다.
-단언은 세라피엘의 재현 스크립트(card1787_r2_extra.py, card1787_r2_nodes.py)를 옮긴 것이다.
+단언은 소나기별의 재현 스크립트(card1787_r2_extra.py, card1787_r2_nodes.py)를 옮긴 것이다.
 고치기 전 코드에서 단언이 실패하는지 볼 때는 환경변수 U17_EXPECT_FAIL=1을 주면 장면마다 실패를 모아 출력한다.
 """
 from __future__ import annotations
@@ -149,7 +149,7 @@ def nodes_open_selected(browser, base, out: Path, width: int):
         open_settings(page)
         if width < 768:
             page.get_by_role("button", name="모든 설정").click()
-        page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+        page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="AI 연결과 사용량", exact=True).click()
         tab = page.get_by_test_id("coding-agents-tab")
         expect(tab).to_be_visible(timeout=15000)
         page.wait_for_timeout(700)
@@ -157,7 +157,7 @@ def nodes_open_selected(browser, base, out: Path, width: int):
         prompt_gone = page.get_by_test_id("coding-agents-pick-node").count() == 0 and "고르세요" not in text and "왼쪽" not in text
         if nodes == "many":
             heading = tab.locator("section > div header h3, header h3").first
-            check(f"코딩 에이전트 탭 {width}px 노드 여럿: 열자마자 연결된 첫 노드의 상세가 차 있음", heading.inner_text() == "eiaserinnys" and page.get_by_test_id("agent-login-button-codex").is_visible(), heading.inner_text())
+            check(f"코딩 에이전트 탭 {width}px 노드 여럿: 열자마자 연결된 첫 노드의 상세가 차 있음", heading.inner_text() == "node-m" and page.get_by_test_id("agent-login-button-codex").is_visible(), heading.inner_text())
             selected = tab.locator("aside [data-settings-list-row]").evaluate_all("els => els.map(e => e.className.includes('bg-accent-blue/15'))")
             check(f"코딩 에이전트 탭 {width}px 노드 여럿: 목록에서도 그 노드가 골라진 모양", selected == [True, False, False], selected)
         else:

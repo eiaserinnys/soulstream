@@ -2,8 +2,11 @@ import { cardFixture } from '../../test-support/cards';
 import type { CardDetail } from '../../api/cardTypes';
 import {useAuthStore} from '../../store/authStore';
 import {ApiHttpError} from '../../api/clientCore';
-import { cardExecutionState, cardTransitionProblem, performCardTransition } from '../card-transition';
+import { useCardStore } from '../../store/cardStore';
+import { applyLanguage } from '../../i18n/appI18n';
+import { cardExecutionProblem, cardExecutionState, cardTransitionProblem, performCardTransition } from '../card-transition';
 
+beforeEach(() => { useCardStore.setState({ rows: {}, seq: 0, rowSeq: {}, listTicket: {}, details: {}, pendingItemConfirmations: {} }); });
 const detail = (overrides: Partial<CardDetail> = {}): CardDetail => ({ card: cardFixture(), reports: [], questions: [], sessions: [], ...overrides });
 
 test('보고 없이 보관·완료 카드도 사유 없이 이동한다', () => {
@@ -25,8 +28,8 @@ test.each(['todo', 'queued', 'running', 'review', 'on_hold', 'done', 'cancelled'
 
 test('명시 조작 때 최신 버전으로 저장하고 중복 호출은 쓰지 않는다', async () => {
   let finish!: (value: any) => void;
-  const api = { getCard: jest.fn().mockResolvedValue(detail({ card: cardFixture({ version: 7 }) })),
-    setCardStatus: jest.fn(() => new Promise((resolve) => { finish = resolve; })) };
+  useCardStore.getState().putCard(cardFixture({ version: 7 }));
+  const api = { setCardStatus: jest.fn(() => new Promise((resolve) => { finish = resolve; })) };
   const first = performCardTransition(api as any, cardFixture(), 'queued', 'operation');
   await Promise.resolve();
   await expect(performCardTransition({ ...api } as any, cardFixture(), 'queued', 'duplicate')).rejects.toThrow('저장 중');
@@ -36,24 +39,30 @@ test('명시 조작 때 최신 버전으로 저장하고 중복 호출은 쓰지
   await first;
 });
 
-test('취소·unmount 뒤 늦게 도착한 상세는 쓰지 않는다', async () => {
-  let resolve!: (value: CardDetail) => void;
-  const api = { getCard: jest.fn(() => new Promise<CardDetail>((finish) => { resolve = finish; })), setCardStatus: jest.fn() };
+test('시작 확인을 기다리는 동안 취소·unmount되면 쓰지 않는다', async () => {
+  let accept!: (value: boolean) => void;
+  const source = cardFixture({ id: 'late-start', assigneeSessionId: 'owner',
+    dependsOn: [{ id: 'dep', number: 1, title: '선행', status: 'running', archived: false, met: false }] });
+  const api = { executeCard: jest.fn() };
   let active = true;
-  const pending = performCardTransition(api as any, cardFixture(), 'queued', 'late', undefined, () => active);
-  active = false; resolve(detail());
+  const pending = performCardTransition(api as any, source, 'running', 'late', undefined, () => active,
+    () => new Promise<boolean>((resolve) => { accept = resolve; }));
+  await Promise.resolve();
+  active = false; accept(true);
   await expect(pending).rejects.toThrow('취소');
-  expect(api.setCardStatus).not.toHaveBeenCalled();
+  expect(api.executeCard).not.toHaveBeenCalled();
 });
 
 test('변경된 출발 상태는 write를 막고 실패 뒤 다시 시도할 수 있다', async () => {
-  const api = { getCard: jest.fn().mockResolvedValue(detail({ card: cardFixture({ status: 'running' }) })), setCardStatus: jest.fn() };
+  useCardStore.getState().putCard(cardFixture({ status: 'running', version: 2 }));
+  const api = { setCardStatus: jest.fn() };
   await expect(performCardTransition(api as any, cardFixture(), 'queued', 'a')).rejects.toThrow('상태가 바뀌');
   expect(api.setCardStatus).not.toHaveBeenCalled();
-  api.getCard.mockResolvedValue(detail());
-  api.setCardStatus.mockRejectedValueOnce(new Error('저장 실패')).mockResolvedValue({ card: cardFixture({ status: 'queued' }) });
-  await expect(performCardTransition(api as any, cardFixture(), 'queued', 'b')).rejects.toThrow('저장 실패');
-  await expect(performCardTransition(api as any, cardFixture(), 'queued', 'c')).resolves.toHaveProperty('card.status', 'queued');
+  const source = cardFixture({ version: 2 });
+  useCardStore.setState({ rows: {}, details: {} });
+  api.setCardStatus.mockRejectedValueOnce(new Error('저장 실패')).mockResolvedValue({ card: cardFixture({ status: 'queued', version: 3 }) });
+  await expect(performCardTransition(api as any, source, 'queued', 'b')).rejects.toThrow('저장 실패');
+  await expect(performCardTransition(api as any, source, 'queued', 'c')).resolves.toHaveProperty('card.status', 'queued');
 });
 
 
@@ -92,4 +101,16 @@ test('a real execution failure stops observation with an everyday reason',async(
  await performCardTransition(api as any,source,'running','first');await jest.advanceTimersByTimeAsync(1000);
  expect(cardExecutionState(source.id)).toMatchObject({phase:'error',message:'카드를 시작하지 못했습니다. 다시 시도해 주세요.'});
  await jest.advanceTimersByTimeAsync(30000);expect(api.getCardExecution).toHaveBeenCalledTimes(1);jest.useRealTimers();
+});
+
+test('영어 앱의 실행 거부 글은 서버 사유 코드로 만든 영어다', () => {
+  applyLanguage('en');
+  const refused = (error: Record<string, unknown>) => cardExecutionProblem(new ApiHttpError('x', 422, JSON.stringify({ detail: { error } })));
+  const settings = refused({ code: 'CARD_EXECUTION_SETTINGS_REQUIRED', message: '폴더·노드·에이전트·모델을 선택한 뒤 실행하세요.', reason: 'settings_missing' });
+  const status = refused({ code: 'CARD_EXECUTION_ERROR', message: '현재 상태: done', reason: 'status_not_runnable', params: { status: 'done' } });
+
+  for (const message of [settings, status]) expect(message).not.toMatch(/[가-힣]/);
+  expect(settings).toMatch(/folder/i);
+  expect(status).toContain('Done');
+  applyLanguage('ko');
 });

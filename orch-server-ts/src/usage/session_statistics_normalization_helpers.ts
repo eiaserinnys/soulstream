@@ -6,12 +6,13 @@ import type {
   UsageSnapshot,
 } from "./session_statistics_fact_types.js";
 import type { UsageStatsProvider } from "@soulstream/wire-schema/session-statistics";
-import { findModelProvider, type ModelCatalogConfig } from "@soulstream/model-catalog";
+import {
+  backendDefaultProvider,
+  findModelProvider,
+  isModelProviderId,
+  type ModelCatalogConfig,
+} from "@soulstream/model-catalog";
 import { hasOwn } from "../http/route_validation.js";
-
-const PROVIDERS = new Set<UsageStatsProvider>([
-  "claude", "codex", "antigravity", "deepseek", "kimi", "unknown",
-]);
 
 export function stringOrNull(value: unknown): string | null {
   return typeof value === "string" ? value : null;
@@ -74,7 +75,7 @@ export function inferProvider(
   const value = model?.toLowerCase() ?? "";
   const match = catalog.provider_model_prefixes.find(({ prefix }) => value.startsWith(prefix));
   if (match) return match.provider;
-  if (isRecord(usage) && isRecord(usage.model_usage)) return "claude";
+  if (isRecord(usage) && isRecord(usage.model_usage)) return backendDefaultProvider("claude")!;
   return "unknown";
 }
 
@@ -131,8 +132,7 @@ export function parseIdentity(
     const valid = isRecord(rawSnapshot)
       && rawSnapshot.schema_version === 1
       && typeof backend === "string"
-      && typeof provider === "string"
-      && PROVIDERS.has(provider as UsageStatsProvider)
+      && isModelProviderId(provider)
       && (rawSnapshot.preset_id === null || typeof rawSnapshot.preset_id === "string")
       && (rawSnapshot.requested_model === null || typeof rawSnapshot.requested_model === "string")
       && (attribution === "configured_alias" || attribution === "unknown");
@@ -140,7 +140,7 @@ export function parseIdentity(
       snapshot = {
         schema_version: 1,
         backend: backend as string,
-        provider: provider as UsageStatsProvider,
+        provider: provider as string,
         preset_id: rawSnapshot.preset_id as string | null,
         requested_model: rawSnapshot.requested_model as string | null,
         provider_attribution: attribution as "configured_alias" | "unknown",

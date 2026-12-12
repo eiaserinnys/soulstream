@@ -63,6 +63,8 @@ export type OrchestratorRuntimeCompositionOptions = {
   registry?: InMemoryNodeRegistry;
   /** Node pairing credentials shared by the node websocket and command routes. */
   nodeCredentials: import("../node_credentials/types.js").NodeCredentialResolver | null;
+  /** SOULSTREAM_INSTALL_LANGUAGE, handed to the session create route. */
+  installLanguage?: string;
   routeOwners?: RouteOwnerManifest;
   exposeLocalHealthRoute?: boolean;
   nowMs?: NodeCommandClock;
@@ -208,6 +210,7 @@ export function createOrchestratorRuntimeServices(
       timeoutMs: options.commandTimeoutMs,
       findSessionOwnerNodeId: options.findSessionOwnerNodeId,
       nodeCredentials: options.nodeCredentials,
+      ...(options.installLanguage === undefined ? {} : { installLanguage: options.installLanguage }),
     },
     ...(options.enableSessionActionCommandRoutes === true
       ? {
@@ -261,7 +264,7 @@ export function createOrchestratorRuntimeServices(
             const limit = queryInteger(request.query, "limit");
             return sessionSnapshotService.loadSessionStreamSnapshot({
               feed_display: feedDisplay,
-              ...(feedDisplay && limit !== undefined ? { limit } : {}),
+              ...(limit !== undefined ? { limit } : {}),
             });
           }),
       },

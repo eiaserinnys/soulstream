@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 
 import { StyleSheet } from 'react-native';
@@ -19,7 +18,7 @@ function account(id: string, priority: number | null, enabled = true): ClaudeAcc
     usage: {
       five_hour: { used_percent: 24, resets_at: '2026-10-28T12:00:00.000Z' },
       seven_day: { used_percent: 13, resets_at: '2026-10-29T12:00:00.000Z' },
-      fable_weekly: { used_percent: 18, resets_at: '2026-10-29T12:00:00.000Z' },
+      scoped: [{ key: 'mike', label: 'Mike', used_percent: 18, resets_at: '2026-10-29T12:00:00.000Z' }],
     },
     observed_at: '2026-10-28T09:10:00.000Z',
     blocked: null,
@@ -31,7 +30,7 @@ const initial: ClaudeAccountList = {
   mode: 'pool',
   accounts: [{ ...account('one', 1), active_sessions: 2 }, account('two', 2), account('three', 3)],
   pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 87, best_weekly_resets_at: null, earliest_available_at: null },
-  fable_pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: null, earliest_available_at: null },
+  scoped_pools: { mike: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: null, earliest_available_at: null } },
 };
 
 const loginFlow: ClaudeAuthLoginFlow = {
@@ -80,7 +79,7 @@ test('shows availability once and renders three quota gauges for each account', 
   expect(view.getByText('세션 2')).toBeTruthy();
   expect(view.getAllByText('5시간')).toHaveLength(3);
   expect(view.getAllByText('7일')).toHaveLength(3);
-  expect(view.getAllByText('Fable')).toHaveLength(3);
+  expect(view.getAllByText('Mike')).toHaveLength(3);
   expect(view.getAllByTestId(/^claude-account-row-/)).toHaveLength(3);
 });
 
@@ -104,15 +103,24 @@ test('rank arrows PATCH priority and optimistically move the row', async () => {
 
 test('repeated adjacent moves preserve one-row movement without priority collisions', async () => {
   const { api } = createMutableApi(initial);
+  const save = api.patchClaudeAuthAccount.getMockImplementation()!;
+  api.patchClaudeAuthAccount.mockImplementation(async (...args) => {
+    await new Promise(resolve => setTimeout(resolve, 25));
+    return save(...args);
+  });
   const { view } = renderPool(api);
   const rowIds = () => view.getAllByTestId(/^claude-account-row-/).map(row => row.props.testID);
+  const saveSettled = () => waitFor(() => expect(view.getByTestId('claude-priority-down-one').props.accessibilityState.busy).toBeFalsy());
 
   fireEvent.press(view.getByTestId('claude-priority-up-three'));
   await waitFor(() => expect(rowIds()).toEqual(['claude-account-row-one', 'claude-account-row-three', 'claude-account-row-two']));
+  await saveSettled();
   fireEvent.press(view.getByTestId('claude-priority-down-one'));
   await waitFor(() => expect(rowIds()).toEqual(['claude-account-row-three', 'claude-account-row-one', 'claude-account-row-two']));
+  await saveSettled();
   fireEvent.press(view.getByTestId('claude-priority-down-three'));
   await waitFor(() => expect(rowIds()).toEqual(['claude-account-row-one', 'claude-account-row-three', 'claude-account-row-two']));
+  await saveSettled();
 
   expect(api.patchClaudeAuthAccount).toHaveBeenCalledTimes(3);
   expect(api.patchClaudeAuthAccount.mock.calls.map(([, id, patch]) => [id, patch.priority])).toEqual([
@@ -176,7 +184,7 @@ test('DELETE reloads the complete account list and uses its latest pool summarie
     ...initial,
     accounts: initial.accounts.filter(entry => entry.id !== 'two'),
     pool: { ...initial.pool!, available_count: 1, total_count: 2, best_weekly_remaining_percent: 74 },
-    fable_pool: { ...initial.fable_pool!, available_count: 0, total_count: 2, best_weekly_remaining_percent: 12 },
+    scoped_pools: { mike: { ...initial.scoped_pools!.mike!, available_count: 0, total_count: 2, best_weekly_remaining_percent: 12 } },
   };
   api.deleteClaudeAuthAccount.mockResolvedValueOnce({
     deferred: false,
@@ -198,10 +206,11 @@ test('DELETE reloads the complete account list and uses its latest pool summarie
 });
 
 test.each([
-  ['account_exists', '이미 등록된 계정입니다.', 409],
-  ['account_identity_mismatch', '기존 계정과 인증 계정이 일치하지 않습니다.', 409],
-  ['invalid_login_code', '인증 코드가 만료되었거나 이미 사용되었습니다.', 400],
-] as const)('login opens the returned auth link, prevents duplicate submission, and maps %s', async (code, message, status) => {
+  ['account_exists', '이미 등록된 계정입니다.', 409, true],
+  ['account_identity_mismatch', '인증한 계정이 기존 계정과 다릅니다. 기존 계정을 유지했습니다.', 409, true],
+  ['invalid_login_code', '올바르지 않은 Claude 인증 코드입니다.', 400, true],
+  ['future_error', 'server raw message', 400, false],
+] as const)('login opens the returned auth link, prevents duplicate submission, and maps %s', async (code, message, status, hidesRaw) => {
   const api = createApi();
   api.submitClaudeAuthLoginCode.mockRejectedValueOnce(Object.assign(new Error('request failed'), {
     status,
@@ -221,7 +230,19 @@ test.each([
   });
   await waitFor(() => expect(api.submitClaudeAuthLoginCode).toHaveBeenCalledTimes(1));
   expect(await view.findByText(message)).toBeTruthy();
-  expect(view.queryByText('server raw message')).toBeNull();
+  if (hidesRaw) expect(view.queryByText('server raw message')).toBeNull();
+  else expect(view.getByText('server raw message')).toBeTruthy();
+});
+
+test('login shows its fallback when a proxy returns an HTML error page', async () => {
+  const api = createApi();
+  const body = '  <!doctype html><h1>Bad Gateway</h1>';
+  api.startClaudeAuthLogin.mockRejectedValueOnce(Object.assign(new Error('request failed'), { status: 502, body }));
+  const { view } = renderPool(api);
+
+  fireEvent.press(view.getByLabelText('Claude 계정 추가'));
+  expect(await view.findByText('인증에 실패했습니다. 다시 시도해 주세요.')).toBeTruthy();
+  expect(view.queryByText(/Bad Gateway/)).toBeNull();
 });
 
 test('requested login can be cancelled and the cancelled state closes the panel', async () => {
@@ -271,7 +292,7 @@ test('polling exposes a failed flow and stops at the terminal state', async () =
   fireEvent.press(view.getByLabelText('Claude 계정 추가'));
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   await act(async () => { jest.advanceTimersByTime(1_000); await Promise.resolve(); });
-  expect(view.getByText('인증 코드가 만료되었거나 이미 사용되었습니다.')).toBeTruthy();
+  expect(view.getByText('올바르지 않은 Claude 인증 코드입니다.')).toBeTruthy();
   expect(view.queryByText('private response text')).toBeNull();
   expect(api.getClaudeAuthLogin).toHaveBeenCalledTimes(1);
   view.unmount();
@@ -288,18 +309,18 @@ test('cancel closes a failed login and clears its code and error even when serve
   const { view } = renderPool(api);
 
   fireEvent.press(view.getByLabelText('Claude 계정 추가'));
-  expect(await view.findByText('인증 코드가 만료되었거나 이미 사용되었습니다.')).toBeTruthy();
+  expect(await view.findByText('올바르지 않은 Claude 인증 코드입니다.')).toBeTruthy();
   fireEvent.changeText(view.getByLabelText('인증 코드'), 'stale-code#state');
   fireEvent.press(view.getByLabelText('인증 취소'));
 
   await waitFor(() => expect(api.cancelClaudeAuthLogin).toHaveBeenCalledWith('node-a', failedFlow.login_id));
   await waitFor(() => expect(view.queryByTestId('claude-login-flow')).toBeNull());
-  expect(view.queryByText('인증 코드가 만료되었거나 이미 사용되었습니다.')).toBeNull();
+  expect(view.queryByText('올바르지 않은 Claude 인증 코드입니다.')).toBeNull();
 
   fireEvent.press(view.getByLabelText('Claude 계정 추가'));
   const input = await view.findByLabelText('인증 코드');
   expect(input.props.value).toBe('');
-  expect(view.queryByText('인증 코드가 만료되었거나 이미 사용되었습니다.')).toBeNull();
+  expect(view.queryByText('올바르지 않은 Claude 인증 코드입니다.')).toBeNull();
 });
 
 test('cancel request failure keeps an active login open for retry', async () => {
@@ -408,8 +429,8 @@ test('reset weekdays are Korean, blocked five-hour quota shows its reset clock, 
         ...account('blocked', 1).usage,
         five_hour: { used_percent: 100, resets_at: resetAt },
       } },
-      { ...account('idle-today', 2), auth_state: 'idle', usage: { five_hour: null, seven_day: null, fable_weekly: null }, observed_at: sameDayObserved },
-      { ...account('idle-yesterday', 3), auth_state: 'idle', usage: { five_hour: null, seven_day: null, fable_weekly: null }, observed_at: previousDayObserved },
+      { ...account('idle-today', 2), auth_state: 'idle', usage: { five_hour: null, seven_day: null, scoped: [] }, observed_at: sameDayObserved },
+      { ...account('idle-yesterday', 3), auth_state: 'idle', usage: { five_hour: null, seven_day: null, scoped: [] }, observed_at: previousDayObserved },
     ],
   };
   const { view } = renderPool(createApi(), list);

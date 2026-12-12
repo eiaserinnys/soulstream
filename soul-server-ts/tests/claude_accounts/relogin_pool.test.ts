@@ -170,14 +170,14 @@ describe("ClaudeAccountService needs_relogin pool exclusion", () => {
 
 describe("selectBestCandidate auth ordering", () => {
   it("prefers a measured ok account over an idle account with a smaller priority number", () => {
-    const base = { enabled: true, active_sessions: 0, usage: { five_hour: null, seven_day: null, fable_weekly: null } };
+    const base = { enabled: true, active_sessions: 0, usage: { five_hour: null, seven_day: null, scoped: [] } };
     const idle: SelectableAccountCandidate = { ...base, id: "idle", priority: 1, auth_state: "idle" };
     const ok: SelectableAccountCandidate = {
       ...base,
       id: "ok",
       priority: 5,
       auth_state: "ok",
-      usage: { five_hour: { used_percent: 10, resets_at: null }, seven_day: null, fable_weekly: null },
+      usage: { five_hour: { used_percent: 10, resets_at: null }, seven_day: null, scoped: [] },
     };
     const chosen = selectBestCandidate({
       candidates: [idle, ok],

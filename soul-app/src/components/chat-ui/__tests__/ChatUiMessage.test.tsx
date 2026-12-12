@@ -15,7 +15,6 @@ jest.mock('react-native-enriched-markdown', () => {
   const React = require('react'); const { Text } = require('react-native');
   return { EnrichedMarkdownText: (props: any) => React.createElement(Text, { ...props, testID: 'assistant-markdown' }, props.markdown) };
 });
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('@soulstream/chat-ui', () => {
   const actual = jest.requireActual('@soulstream/chat-ui');
   return { ...actual, renderParts: jest.fn(actual.renderParts) };

@@ -11,7 +11,7 @@ function reviewItem(id: number, result: string): CardCheckItem {
 }
 
 function reviewCard(status: CardStatus, id: string, number: number | null, title: string, request: string): CardDto {
-  return { ...makeCard(status), id, number, title, request, assigneeKind: 'agent', assigneeAgentId: '로젤린',
+  return { ...makeCard(status), id, number, title, request, assigneeKind: 'agent', assigneeAgentId: '라온빈',
     assigneeSessionId: null, nodeId: null, items: [], now: null };
 }
 
@@ -34,7 +34,7 @@ const summaryCard = { ...taskCards[0], title: '모바일 흐름 확인', now: {
   reviewItem(1, '작은 화면에서 입력창이 늘어나는 동작을 확인했습니다'),
   reviewItem(2, '첨부를 열고 닫아도 읽던 자리가 유지됩니다'),
   reviewItem(3, '가로 화면 확인이 남았습니다'),
-], attachments: [{ nodeId: 'eiaserinnys', path: 'cards/public-persistent-412/screen-notes.pdf',
+], attachments: [{ nodeId: 'node-m', path: 'cards/public-persistent-412/screen-notes.pdf',
   name: '화면 설계.pdf', mimeType: 'application/pdf' }] };
 const longCard = { ...summaryCard, id: 'public-persistent-long', number: 415,
   title: '첫 진입 화면에서도 이어 쓰는 흐름이 끊기지 않도록 입력창과 대화 위치, 첨부 복귀까지 확인하는 아주 긴 카드 제목입니다',
@@ -56,8 +56,8 @@ const realisticCard = { ...summaryCard, id: 'public-persistent-realistic', numbe
 const twoImageCard = { ...realisticCard, id: 'public-persistent-two-images', number: 131, title: '이미지 둘이 있는 카드',
   request: '첨부한 화면 둘을 확인하고 결과를 정리해 주세요.',
   attachments: [
-    { nodeId: 'eiaserinnys', path: 'cards/public-persistent-realistic/screen-one.png', name: '첫 화면', mimeType: 'image/png' },
-    { nodeId: 'eiaserinnys', path: 'cards/public-persistent-realistic/screen-two.png', name: '둘째 화면', mimeType: 'image/png' },
+    { nodeId: 'node-m', path: 'cards/public-persistent-realistic/screen-one.png', name: '첫 화면', mimeType: 'image/png' },
+    { nodeId: 'node-m', path: 'cards/public-persistent-realistic/screen-two.png', name: '둘째 화면', mimeType: 'image/png' },
   ] };
 const blankParagraphCard = { ...realisticCard, id: 'public-persistent-blank-paragraphs', number: 132, title: '문단이 나뉜 긴 요청',
   request: `${'첫 문단에서 화면 흐름과 작은 화면의 상태를 확인해 주세요. '.repeat(5)}\n\n${'둘째 문단에서 첨부 복귀와 작성 위치가 보존되는지도 확인해 주세요. '.repeat(5)}` };
@@ -67,8 +67,8 @@ const sessionNullLabel = { agentSessionId: 'public-session-null-label', displayN
   updatedAt: reviewTime, agentName: null, agentId: null, agentPortraitUrl: null };
 const sessionNamedCard = { ...summaryCard, id: 'public-persistent-session-named', number: 133,
   assigneeKind: 'session' as const, assigneeSessionId: 'public-session-named', assigneeAgentId: null };
-const sessionNamed = { agentSessionId: 'public-session-named', displayName: '로젤린', status: 'idle', createdAt: reviewTime,
-  updatedAt: reviewTime, agentName: '로젤린', agentId: 'roselin', agentPortraitUrl: null };
+const sessionNamed = { agentSessionId: 'public-session-named', displayName: '라온빈', status: 'idle', createdAt: reviewTime,
+  updatedAt: reviewTime, agentName: '라온빈', agentId: 'agent-q', agentPortraitUrl: null };
 
 const detailCards = [summaryCard, longCard, noProgressCard, sparseCard, realisticCard, twoImageCard, blankParagraphCard,
   sessionNullLabelCard, sessionNamedCard];

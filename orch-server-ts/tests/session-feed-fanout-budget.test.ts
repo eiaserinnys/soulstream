@@ -6,6 +6,7 @@ import {
   type NodeRegistryEvent,
   type SessionStreamEvent,
 } from "../src/index.js";
+import { createNodeSessionEventBroadcasterSink } from "../src/runtime/node_session_event_dispatcher.js";
 
 describe("session feed fanout budget", () => {
   it("does not fan out a multi-session raw-event storm and keeps updates compact", () => {
@@ -51,13 +52,20 @@ describe("session feed fanout budget", () => {
     });
 
     const result = dispatchNodeRegistryEventsToSessionBroadcaster(events, broadcaster);
+    const sink = createNodeSessionEventBroadcasterSink(broadcaster);
+    sink(Array.from({ length: 3 }, (_, index) => ({
+      type: "node_session_event" as const,
+      nodeId: "node-a",
+      data: { agentSessionId: `session-${index}`, event: { type: "thinking", thinking: "working" } },
+    })));
     const frames = broadcaster.bufferedEvents.map(({ payload }) => payload);
     const afterBytes = frames.reduce((sum, frame) => sum + jsonBytes(frame), 0);
 
     expect(result).toEqual({ appended: 3, skipped: 120, failed: 0 });
-    expect(frames).toHaveLength(3);
+    // Each session may add one immediate throttled activity frame.
+    expect(frames).toHaveLength(6);
     expect(frames.every((frame) => frame.type === "session_updated")).toBe(true);
-    expect(frames.map((frame) => frame.last_message)).toEqual([
+    expect(frames.slice(0, 3).map((frame) => frame.last_message)).toEqual([
       expect.objectContaining({ preview: "final 0" }),
       expect.objectContaining({ preview: "final 1" }),
       expect.objectContaining({ preview: "final 2" }),
@@ -65,7 +73,7 @@ describe("session feed fanout budget", () => {
     expect(frames.every((frame) => !Object.hasOwn(frame, "metadata"))).toBe(true);
     // This is an absolute payload budget. It intentionally makes no claim about
     // a historical baseline, which must be measured by running the same trace.
-    expect(afterBytes).toBeLessThan(1_024);
+    expect(afterBytes).toBeLessThan(1_024 + frames.slice(3).reduce((sum, frame) => sum + jsonBytes(frame), 0));
   });
 });
 

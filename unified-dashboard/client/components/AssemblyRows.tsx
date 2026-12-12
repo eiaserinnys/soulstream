@@ -4,9 +4,9 @@ import { useLayoutEffect, useState, type MutableRefObject, type ReactNode } from
 import { ChevronRight, ExternalLink, FileText } from "lucide-react";
 import { Badge, DashboardIconCap } from "@seosoyoung/soul-ui";
 
-import { conditionSummary } from "./AgentAtomContextFields";
-import { formatChars, loadedHow, type LoadedHow, type SkillGuide } from "../lib/skill-guides";
-import { rowMeta, rowTitle, type Row, type RowStatus } from "./agent-context-assembly-model";
+import { conditionSummary, rowMeta, rowTitle, type Row, type RowStatus } from "../../../packages/wire-schema/src/agent_profile_context";
+import { loadedHow, type LoadedHow, type SkillGuide } from "../../../packages/wire-schema/src/skill_guides";
+import { formatChars } from "../lib/skill-guides";
 import { howLabel } from "./guides/GuideParts";
 import "../v3/v3-run-history.css";
 
@@ -40,7 +40,7 @@ export function useCompact(): [(element: HTMLElement | null) => void, boolean] {
 function StatusBadge({ status }: { status: RowStatus }) {
   const { t } = useTranslation();
   if (status === "error") return <Badge variant="error">{t("agents.assembly.failed")}</Badge>;
-  if (status === "filtered") return <Badge variant="secondary">{t("agents.assembly.excluded")}</Badge>;
+  if (status === "filtered") return <Badge variant="outline">{t("agents.assembly.excluded")}</Badge>;
   if (status === "empty") return <Badge variant="outline">{t("agents.assembly.empty")}</Badge>;
   if (status === "duplicate") return <Badge variant="outline">{t("agents.assembly.duplicate")}</Badge>;
   return null;
@@ -65,7 +65,6 @@ export function AssemblyRow({ rowKey, refs, title, titlePrefix = null, meta, sta
   expanded?: boolean;
   onClick(): void;
 }) {
-  const left = status === "filtered" || status === "duplicate";
   const full = title === null ? undefined : titlePrefix ? `${titlePrefix} / ${title}` : title;
   return (
     <button
@@ -78,19 +77,19 @@ export function AssemblyRow({ rowKey, refs, title, titlePrefix = null, meta, sta
       onClick={onClick}
     >
       {expanded !== undefined && !inactive && <ChevronRight className={`size-4 shrink-0 text-muted-foreground ${expanded ? "rotate-90" : ""}`} aria-hidden="true" />}
-      <span className={`min-w-0 flex-1 ${left ? "opacity-60" : ""}`}>
+      <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
           {loading && !title ? <span className="flex h-5 flex-1 items-center"><span className="v3-run-skeleton v3-run-skeleton--title" /></span> : (
             // 두 줄까지 감싸고 넘치면 말줄임한다. 전체 이름은 툴팁으로 본다.
             <span className={`break-keep line-clamp-2 min-w-0 ${strong ? "font-semibold" : "font-medium"}`} style={{ overflowWrap: "anywhere" }} title={full} data-assembly-title="true">
-              {titlePrefix && <span className="font-normal text-muted-foreground">{titlePrefix} / </span>}{title}
+              {titlePrefix && <span className="font-normal text-foreground">{titlePrefix} / </span>}{title}
             </span>
           )}
           {!loading && status && <span className="shrink-0"><StatusBadge status={status} /></span>}
         </span>
-        {(meta || (compact && size)) && <span className="block truncate text-xs text-muted-foreground">{compact && size && <span className="tabular-nums">{size}{meta ? " · " : ""}</span>}{meta}</span>}
+        {(meta || (compact && size)) && <span className="block truncate text-xs text-foreground">{compact && size && <span className="tabular-nums">{size}{meta ? " · " : ""}</span>}{meta}</span>}
       </span>
-      {loading ? <span className="v3-run-skeleton v3-run-skeleton--badge" /> : !compact && size && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{size}</span>}
+      {loading ? <span className="v3-run-skeleton v3-run-skeleton--badge" /> : !compact && size && <span className="shrink-0 text-xs tabular-nums text-foreground">{size}</span>}
       {!inactive && expanded === undefined && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
     </button>
   );
@@ -161,7 +160,7 @@ function DocumentTree({ row, skillsByEntryCard, actions }: { row: Row; skillsByE
     return (
       <div className={TREE_BOX}>
         {actions && <div className="flex justify-end gap-2 pb-1">{actions}</div>}
-        <p className="text-xs text-muted-foreground">{row.status === "filtered" ? t("agents.assembly.filteredDetail", { condition: conditionSummary(row.context.applies_when) })
+        <p className={`text-xs ${row.status === "filtered" ? "text-foreground" : "text-muted-foreground"}`}>{row.status === "filtered" ? t("agents.assembly.filteredDetail", { condition: conditionSummary(row.context.applies_when) })
           : row.status === "duplicate" ? t("agents.assembly.duplicateDetail")
             : row.status === "error" ? t("agents.assembly.atomError") : t("agents.assembly.noDocuments")}</p>
       </div>

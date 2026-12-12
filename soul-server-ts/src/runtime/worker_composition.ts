@@ -1,7 +1,6 @@
 import path from "node:path";
 import { antigravityEnvironment } from "../engine/antigravity_env.js";
 import { composeAgentLoginService } from "../agent_login/index.js";
-import { AgentConfigService } from "../agent_config_service.js";
 import { FileAttachmentStore } from "../attachments/file_manager.js";
 import { codexHomeDir, ProviderUsageService } from "../auth/provider_usage.js";
 import { CatalogService } from "../catalog/catalog_service.js";
@@ -17,7 +16,6 @@ import { AncestorPageContextResolver } from "../context/page_context_resolver.js
 import { SessionMutationHostClient } from "../control_plane/persistence_host_clients.js";
 import { EventPersistence } from "../db/event_persistence.js";
 import { SessionDB } from "../db/session_db.js";
-import { PersistentReportHostClient } from "../control_plane/persistent_report_host_client.js";
 import { composeLlmRoute } from "../llm/compose.js";
 import { buildOrchProxyConfig } from "../mcp/orch_proxy.js";
 import type { McpRuntime } from "../mcp/runtime.js";
@@ -42,13 +40,13 @@ import { EventOutboxPumpMux } from "../upstream/event_outbox_pump_mux.js";
 import { RunnerRegistrationScanCache } from "../runner/runner_registration_scan_cache.js";
 import { composeTaskRuntime, createWorkerAttachmentRuntime, type TaskRuntimeComposition } from "./task_runtime_composition.js";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
-import { composeClaudeRuntime, composeClaudeAccountServices, composeQueuedDeliveryStartupRecovery, createClaudeAccountPoolRegistry } from "./claude_runtime_composition.js";
+import { composeClaudeRuntime, composeClaudeAccountServices, composeQueuedDeliveryStartupRecovery, createClaudeForegroundRegistry } from "./claude_runtime_composition.js";
 import { composeClaudeLoginService, seedLegacyClaudeAccount } from "./claude_login_runtime_composition.js";
 import { createDetachedClaudeEventBridge } from "./detached_claude_event_bridge.js";
 import { createEngineFactory } from "./engine_factory.js";
 import { backgroundLifecycleObserver, composeRunnerOrphanReaper, composeRunnerProcessRuntime, composeRunnerRecoveryCoordinator } from "./runner_process_composition.js";
 import { invalidateEnvMaskScanRoot } from "../runner/session_filesystem_masks.js";
-import { composeSessionIsolation } from "./session_isolation_composition.js"; import { composeCompletionSettlement } from "./completion_settlement_composition.js";
+import { composeCentralSessionIsolation } from "./session_isolation_central_composition.js"; import { composeCompletionSettlement } from "./completion_settlement_composition.js";
 import { configureWorkerPersistenceHosts } from "./persistence_host_composition.js";
 import { resolveNodeServicesObservation } from "../mcp/node_services_observation_config.js";
 import type { WorkerComposition, WorkerCompositionParams } from "./worker_composition_types.js";
@@ -62,23 +60,10 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const { env, logger, agentRegistry, mcpConfigService, codexCliPath, antigravityCliPath, agentProfileSource } = params;
   const modelCatalog = params.modelCatalog;
   let upstreamAdapter: UpstreamAdapter | null = null;
+  subscribeModelCatalogReannounce({ store: modelCatalog.presetSecrets, logger, currentAdapter: () => upstreamAdapter });
   if (params.modelCatalogStore) {
     subscribeModelCatalogReannounce({ store: params.modelCatalogStore, logger, currentAdapter: () => upstreamAdapter });
   }
-  const agentConfigService = new AgentConfigService({
-    configPath: env.AGENTS_CONFIG_PATH,
-    agentRegistry,
-    profileSource: agentProfileSource,
-    profileResolver: (profiles) => mcpConfigService.resolveProfilesIsolated(profiles, logger),
-    isDbIdentityOwnedProfile: agentProfileSource?.isDbIdentityOwnedProfile?.bind(agentProfileSource),
-    onAfterRegistryReplace: async () => {
-      if (!upstreamAdapter) {
-        logger.warn({ nodeId: env.SOULSTREAM_NODE_ID }, "Agent catalog reannounce skipped — UpstreamAdapter not ready");
-        return;
-      }
-      await upstreamAdapter.reannounceAgentCatalog();
-    },
-  });
   const { claudeAuth, claudeAccounts } = composeClaudeAccountServices(env, logger);
   if (claudeAccounts) await seedLegacyClaudeAccount({ env, accounts: claudeAccounts, claudeAuth, logger });
   const claudeLoginService = claudeAccounts ? composeClaudeLoginService({ accounts: claudeAccounts, claudeAuth, logger }) : undefined;
@@ -216,17 +201,13 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
         },
       })
     : {};
-  const claudeSessionClientRegistry = claudeRuntime.registry ?? (
-    claudeAccounts
-      ? createClaudeAccountPoolRegistry({
-          claudeAccountTurnPort: claudeAccounts,
-          idleTtlMs: env.CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS,
-          maxEntries: env.CLAUDE_SESSION_RUNTIME_MAX_ENTRIES,
-          logger,
-          getModelCatalog: () => modelCatalog.snapshot(),
-        })
-      : undefined
-  );
+  const claudeSessionClientRegistry = claudeRuntime.registry ?? createClaudeForegroundRegistry({
+    ...(claudeAccounts ? { claudeAccountTurnPort: claudeAccounts } : {}),
+    idleTtlMs: env.CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS,
+    maxEntries: env.CLAUDE_SESSION_RUNTIME_MAX_ENTRIES,
+    logger,
+    getModelCatalog: () => modelCatalog.snapshot(),
+  });
   taskManager = new TaskManager(
     env.SOULSTREAM_NODE_ID,
     db,
@@ -246,8 +227,9 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   worktreeService = composeWorktreeService(env, orchHostClientDeps,
     () => listActiveTaskWorkspaceDirs(taskManager.listTasks(), (profileId) => agentRegistry.get(profileId)?.workspace_dir),
     () => { const projectsRoot = env.WORKTREE_PROJECTS_ROOT; if (projectsRoot) invalidateEnvMaskScanRoot(projectsRoot); });
-  const worktreeSweeper = composeWorktreeSweeper(worktreeService, logger);
-  const sessionIsolation = composeSessionIsolation({ env, worktreeService, mcpConfigService, codexCliPath, agentRegistry });
+  const worktreeSweeper = composeWorktreeSweeper(worktreeService, logger, env.WORKTREE_PROJECTS_ROOT,
+    () => agentRegistry.list().map(profile => profile.workspace_dir), orchHostClientDeps);
+  const sessionIsolation = await composeCentralSessionIsolation({ env, logger, worktreeService, mcpConfigService, codexCliPath, agentRegistry });
   const nodeServicesObservation = resolveNodeServicesObservation(env);
   db.configureScheduleHost(new ScheduleHostClient(orchHostClientDeps));
   const scheduleService = new SoulstreamScheduleService(db.schedules(), broadcaster, persistence, logger);
@@ -262,7 +244,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     ...(claudeAccounts ? { claudeAccountTurnPort: claudeAccounts } : {}),
     mcpConfigService,
     getModelCatalog: () => modelCatalog.snapshot(),
-    ...(claudeSessionClientRegistry ? { claudeSessionClientRegistry } : {}),
+    claudeSessionClientRegistry,
   });
   const runnerProcess = await composeRunnerProcessRuntime(env.SOUL_RUNNER_PROCESS_ENABLED, {
     env, logger, mcpConfigService, codexCliPath, antigravityCliPath,
@@ -342,7 +324,6 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   const llm = composeLlmRoute({ env, db, taskManager, persistence, broadcaster, logger });
   const mcpRuntime: McpRuntime = {
     ...attachmentRuntime.mcpRuntime,
-    persistentReports: new PersistentReportHostClient(orchHostClientDeps),
     nodeId: env.SOULSTREAM_NODE_ID,
     agentsConfigPath: path.resolve(env.AGENTS_CONFIG_PATH),
     db,
@@ -354,12 +335,12 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
       : {}),
     agentRegistry,
     ...(agentProfileSource ? { agentProfileSource } : {}),
-    agentConfigService,
     mcpConfigService,
     catalogService,
     modelCatalog,
     logger,
     orch: orchProxyConfig,
+    messageOutbox: eventOutbox,
     chatUiPublisher: {
       publish: async (sessionId, event, registrationId) => {
         const { eventId } = await persistence.enqueueEventAndWaitForSessionAck(
@@ -388,17 +369,6 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     llm,
     boardItem: { service: catalogService, auth: boardYjsAuth },
     markdownDocument: { service: catalogService, auth: boardYjsAuth },
-    contextPreview: {
-      nodeId: env.SOULSTREAM_NODE_ID,
-      agentRegistry, agentProfileSource,
-      atom: {
-        enabled: Boolean(env.ATOM_ENABLED),
-        serverUrl: env.ATOM_SERVER_URL ?? "",
-        apiKey: env.ATOM_API_KEY ?? "",
-      },
-      auth: boardYjsAuth,
-      logger,
-    },
   });
   const createUpstreamAdapter = (): UpstreamAdapter => {
     if (upstreamAdapter) throw new Error("UpstreamAdapter already composed");
@@ -415,7 +385,6 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
       agentLoginService,
       sessionDb: db,
       realtimeBroker,
-      agentConfigService,
       reflectionRuntime: mcpRuntime,
       scheduleCommands: scheduleService,
       modelCatalog,
@@ -435,6 +404,11 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
           timeoutMs: env.CARD_DECISION_TIMEOUT_MS },
       }),
     });
+    agentProfileSource?.subscribe?.(() => {
+      void upstreamAdapter?.reannounceAgentCatalog().catch((err: unknown) => {
+        logger.warn({ err }, "Agent profile catalog reannounce failed");
+      });
+    });
     // First poll waits for the adapter so reloads reannounce against a live registration.
     params.modelCatalogStore?.start();
     return upstreamAdapter;
@@ -452,12 +426,11 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     ...(claudeLoginService ? { claudeLoginService } : {}),
     agentLoginService, providerUsage,
     realtimeBroker,
-    agentConfigService,
     mcpRuntime,
     scheduleService,
     sessionPageBindingService,
     ...(worktreeSweeper ? { worktreeSweeper } : {}),
-    ...(claudeSessionClientRegistry ? { claudeSessionClientRegistry } : {}),
+    claudeSessionClientRegistry,
     claudeRuntimeStartupRecovery: claudeRuntime.startupRecovery ?? composeQueuedDeliveryStartupRecovery(queuedRecoveryParams),
     eventOutbox,
     eventOutboxPump,

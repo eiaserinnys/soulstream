@@ -2,14 +2,14 @@
   "name": "@soulstream/soul-server-ts",
   "version": "0.0.1",
   "private": true,
-  "description": "Soulstream TypeScript execution worker for Claude, Codex, Antigravity, OpenCode, MCP, and realtime services.",
+  "description": "Soulstream TypeScript execution worker for Claude, Codex, Antigravity, MCP, and realtime services.",
   "type": "module",
   "engines": {
-    "node": ">=22.5"
+    "node": ">=24"
   },
   "main": "dist/main.js",
   "scripts": {
-    "build": "node scripts/build_dist.mjs --target node22",
+    "build": "node scripts/build_dist.mjs --target node24",
     "build:portable": "tsup --config tsup.portable.config.ts",
     "pack:portable": "tsx scripts/pack_portable_release.ts",
     "verify:portable": "node --test scripts/verify_portable_release.test.mjs",
@@ -23,12 +23,9 @@
     "typecheck:contracts": "tsc --noEmit -p tsconfig.contracts.json",
     "verify:bundle": "node scripts/verify_bundle.mjs",
     "verify:startup": "node --test scripts/verify_main_bundle_runner_startup.test.mjs",
-    "contract:claude-sdk": "tsx scripts/claude_sdk_contract_harness.ts",
     "runner-outbox:inspect": "tsx scripts/inspect_runner_outbox.ts",
     "notification-outbox:list-dlq": "tsx scripts/list_notification_dlq.ts",
     "notification-outbox:requeue": "tsx scripts/requeue_notification_dlq.ts",
-    "soak:runner": "tsx scripts/staging-soak/cli.ts",
-    "agent-profiles:import": "tsx scripts/import-agent-profiles.ts",
     "claude-accounts:adopt": "tsx scripts/adopt_claude_account.ts"
   },
   "dependencies": {

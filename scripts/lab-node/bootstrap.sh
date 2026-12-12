@@ -17,6 +17,8 @@ require_command pnpm
 [[ -n "${LAB_CLAUDE_AUTH_SOURCE:-}" ]] \
   || fail "set LAB_CLAUDE_AUTH_SOURCE to a readable Claude auth token file"
 [[ -r "$LAB_CLAUDE_AUTH_SOURCE" ]] || fail "Claude auth source is not readable"
+[[ -n "${LAB_MODEL_PRESET:-}" || -f "$LAB_ENV_FILE" ]] \
+  || fail "set LAB_MODEL_PRESET to a Claude model preset id from the lab catalog"
 
 umask 077
 mkdir -p "$LAB_ROOT"
@@ -37,11 +39,13 @@ if [[ ! -f "$LAB_ENV_FILE" ]]; then
     printf 'LAB_AUTH_BEARER_TOKEN=%s\n' "$bearer_token"
     printf 'LAB_JWT_SECRET=%s\n' "$jwt_secret"
     printf 'LAB_CLAUDE_AUTH_FILE=%q\n' "$LAB_ROOT/state/claude-auth.json"
+    printf 'LAB_MODEL_PRESET=%q\n' "$LAB_MODEL_PRESET"
   } >"$LAB_ENV_FILE"
   chmod 600 "$LAB_ENV_FILE"
 fi
 
 load_lab_env
+require_value LAB_MODEL_PRESET
 ensure_main_fetch_refspec "$LAB_REPO"
 mkdir -p \
   "$LAB_ROOT/state" \
@@ -59,17 +63,8 @@ if [[ ! -f "$LAB_CLAUDE_AUTH_FILE" ]]; then
   install -m 600 "$LAB_CLAUDE_AUTH_SOURCE" "$LAB_CLAUDE_AUTH_FILE"
 fi
 
-cat >"$LAB_ROOT/state/config/agents.yaml" <<EOF
-agents:
-  - id: lab-claude
-    name: Lab Claude
-    backend: claude
-    workspace_dir: $LAB_ROOT/workspace
-    default_preset: claude-sonnet
-EOF
-
 cat >"$LAB_REPO/.env.soul-server-ts" <<EOF
-SOULSTREAM_NODE_ID=eias-lab
+SOULSTREAM_NODE_ID=soulstream-lab
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:$LAB_ORCH_PORT/ws/node
 AUTH_BEARER_TOKEN=$LAB_AUTH_BEARER_TOKEN
 HOST=127.0.0.1

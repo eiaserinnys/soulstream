@@ -47,9 +47,9 @@ describePostgres("session delivery atomicity PostgreSQL integration", () => {
     await harness.sql`
       INSERT INTO sessions (session_id, session_type, status, agent_id)
       VALUES
-        ('caller-old', 'claude', 'completed', 'ariella'),
-        ('caller-mid', 'claude', 'completed', 'ariella'),
-        ('caller-new', 'claude', 'completed', 'ariella'),
+        ('caller-old', 'claude', 'completed', 'agent-k'),
+        ('caller-mid', 'claude', 'completed', 'agent-k'),
+        ('caller-new', 'claude', 'completed', 'agent-k'),
         ('child-session', 'claude', 'completed', 'worker')
     `;
     await harness.sql`
@@ -1788,31 +1788,10 @@ describePostgres("session delivery atomicity PostgreSQL integration", () => {
          'published', NULL, NULL)
     `;
 
-    await harness.sql.unsafe(`
-      DROP TRIGGER IF EXISTS trg_session_discard_notification_projection
-        ON session_deliveries;
-      DROP FUNCTION IF EXISTS session_discard_notification_projection_on_consumed();
-      ALTER TABLE session_deliveries
-        RENAME COLUMN attempt_token TO lease_owner;
-      ALTER TABLE session_deliveries
-        RENAME COLUMN attempt_expires_at TO lease_expires_at;
-      ALTER TABLE session_delivery_notification_outbox
-        RENAME COLUMN attempt_token TO lease_owner;
-      ALTER TABLE session_delivery_notification_outbox
-        RENAME COLUMN attempt_expires_at TO lease_expires_at;
-      ALTER TABLE session_delivery_attempts
-        RENAME COLUMN attempt_token TO lease_owner;
-    `);
-    const migration = readFileSync(new URL(
-      "../../../packages/db-schema/sql/migrations/067_execution_ownership_delivery_convergence.sql",
+    await harness.sql.unsafe(readFileSync(new URL(
+      "../../../packages/db-schema/sql/schema.sql",
       import.meta.url,
-    ), "utf8");
-    await harness.sql.unsafe(migration);
-    const terminologyMigration = readFileSync(new URL(
-      "../../../packages/db-schema/sql/migrations/086_delivery_attempt_terminology.sql",
-      import.meta.url,
-    ), "utf8");
-    await harness.sql.unsafe(terminologyMigration);
+    ), "utf8"));
 
     await expect(harness.sql<Array<{
       delivery_id: string;

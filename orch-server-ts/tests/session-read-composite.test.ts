@@ -103,8 +103,8 @@ describe("SessionReadCompositeRepository", () => {
     const sessions = {
       listActiveChildSessionsSummary: vi.fn().mockResolvedValue({
         sessions: [
-          { session_id: "child-1", display_name: "작업", agent_id: "worker", model_preset: "codex-6-luna", status: "running", card_id: "card-1", reference: "#412.s2", created_at: new Date("2026-10-01T00:00:00Z") },
-          { session_id: "child-2", display_name: "번호 없는 카드의 작업", agent_id: "worker", model_preset: "codex-6-luna", status: "running", card_id: "card-2", reference: null, created_at: new Date("2026-10-01T00:00:01Z") },
+          { session_id: "child-1", display_name: "작업", agent_id: "worker", model_preset: "codex-6-oscar", status: "running", card_id: "card-1", reference: "#412.s2", created_at: new Date("2026-10-01T00:00:00Z") },
+          { session_id: "child-2", display_name: "번호 없는 카드의 작업", agent_id: "worker", model_preset: "codex-6-oscar", status: "running", card_id: "card-2", reference: null, created_at: new Date("2026-10-01T00:00:01Z") },
         ],
         total: 2,
       }),

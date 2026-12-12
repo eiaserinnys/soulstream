@@ -48,6 +48,7 @@ describe("SessionDataHostClient", () => {
       "story",
       "turn_excerpt",
       "resume_context",
+      "session_start_bundle",
       "generation_checkpoint_material",
       "caller_chain",
       "owner_node",
@@ -89,6 +90,7 @@ describe("SessionDataHostClient", () => {
           runningSessions: { sessions: [], total: 0 },
           predecessor: null,
         },
+        session_start_bundle: { assignedCardContext: { cards: [] } },
         generation_checkpoint_material: {
           story: {
             highlight: null,
@@ -142,6 +144,7 @@ describe("SessionDataHostClient", () => {
       () => client.getSessionStory("s1"),
       () => client.getTurnExcerpt("s1"),
       () => client.getResumeContext("s1", 15),
+      () => client.getSessionStartBundle("s1", 15),
       () => client.getGenerationCheckpointMaterial("s1", { recentEventLimit: 20, unsummarizedEventLimit: 200 }),
       () => client.getSessionCallerChain("s1"),
       () => client.getSessionOwnerNode("s1"),
@@ -460,6 +463,33 @@ describe("SessionDataHostClient", () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+  it("keeps event payload timestamps as strings while reviving the row's own date", async () => {
+    const payload = {
+      metadata_type: "persistent_generation",
+      value: {
+        bootstrap: {
+          started_at: "2026-10-05T12:00:00.000Z",
+          completed_at: "2026-10-05T12:02:00.000Z",
+        },
+        first_call: { measured_at: "2026-10-05T12:01:00.000Z" },
+      },
+    };
+    const event = {
+      id: 1, session_id: "session-a", event_type: "metadata", payload,
+      searchable_text: "", created_at: "2026-10-05T12:03:00.000Z",
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([event]), { status: 200 })));
+    const client = new SessionDataHostClient({
+      orch: { baseUrl: "http://orchestrator.test", headers: {} }, logger,
+    });
+
+    const [row] = await client.readEvents("session-a", 0, 10);
+
+    expect(row?.payload).toEqual(payload);
+    expect(row?.created_at).toEqual(new Date(event.created_at));
+    expect(row?.created_at).toBeInstanceOf(Date);
+  });
+
   describe("persisted session metadata", () => {
     // `sessions.metadata` is persisted JSON. Task hydration and the metadata
     // extractors read its timestamps as the strings they were written as, so the
@@ -541,16 +571,16 @@ describe("SessionDataHostClient", () => {
       root: {
         session_id: "session-a",
         caller_session_id: "session-b",
-        model_preset: "deepseek-flash-4.1",
+        model_preset: "deepseek-uniform-4.1",
         model: null,
-        agent_id: "roselin",
+        agent_id: "agent-q",
       },
       ancestors: [{
         session_id: "session-b",
         caller_session_id: null,
         model_preset: null,
         model: null,
-        agent_id: "seosoyoung",
+        agent_id: "agent-s",
       }],
     }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
@@ -561,7 +591,7 @@ describe("SessionDataHostClient", () => {
 
     const chain = await client.getSessionCallerChain("session-a");
 
-    expect(chain.root?.model_preset).toBe("deepseek-flash-4.1");
+    expect(chain.root?.model_preset).toBe("deepseek-uniform-4.1");
     expect(chain.ancestors).toHaveLength(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]![0])).toContain("/caller_chain");

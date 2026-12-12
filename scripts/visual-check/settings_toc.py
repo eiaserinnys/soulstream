@@ -19,14 +19,15 @@ DIALOG_ROWS: list[str] = []
 
 ADMIN_TOC = [
     ("개인 환경", ["화면과 읽기", "외부 에이전트", "접속 링크", "웹훅"]),
-    ("세션과 작업", ["영구 에이전트 세션", "영구 세션 기본 모델", "카드 실행", "반복 작업"]),
-    ("에이전트와 노드", ["에이전트 프로필", "MCP", "스킬과 카탈로그", "코딩 에이전트 연결", "Git과 저장소", "노드"]),
+    ("세션과 작업", ["영구 에이전트 세션", "영구 세션 기본 모델", "요약", "카드 실행", "반복 작업"]),
+    ("에이전트", ["에이전트", "컨텍스트 번들", "MCP", "스킬과 카탈로그", "모델 카탈로그"]),
+    ("노드와 연결", ["노드", "노드 배치와 격리", "AI 연결과 사용량", "Git과 저장소", "설치 환경"]),
     ("기록과 관리", ["세션 통계", "사용 로그", "요청 검수", "사용자", "파일 저장소", "런타임"]),
 ]
 MEMBER_TOC = [
     ("개인 환경", ["화면과 읽기", "외부 에이전트", "접속 링크", "웹훅"]),
     ("세션과 작업", ["영구 에이전트 세션", "반복 작업"]),
-    ("에이전트와 노드", ["노드"]),
+    ("노드와 연결", ["노드"]),
     ("기록과 관리", ["세션 통계", "사용 로그", "런타임"]),
 ]
 # 서버가 주는 설정 카테고리의 자리를 보이려는 가짜 값이다(운영 카테고리 이름이 아니다).
@@ -196,7 +197,7 @@ def measure_direct_open(browser, base, out: Path):
         expect(page.get_by_test_id("coding-agents-tab")).to_be_visible(timeout=15000)
         page.wait_for_timeout(700)
         row = page.evaluate(CURRENT_ROW)
-        check(f"바로 열기 {width}x{height}: 현재 칸(코딩 에이전트 연결)의 위아래 끝이 목차 영역 안에 다 들어옴", row["fully"] and row["label"] == "코딩 에이전트 연결", row)
+        check(f"바로 열기 {width}x{height}: 현재 칸(AI 연결과 사용량)의 위아래 끝이 목차 영역 안에 다 들어옴", row["fully"] and row["label"] == "AI 연결과 사용량", row)
         check(f"바로 열기 {width}x{height}: 창과 페이지는 스크롤되지 않음", row["outerScroll"] == 0, row)
         if (width, height) in ((1280, 800), (1366, 768)):
             page.locator(DIALOG).screenshot(path=str(out / f"settings-toc-direct-coding-{width}x{height}.png"), animations="disabled")
@@ -226,7 +227,7 @@ def measure_direct_open(browser, base, out: Path):
     page.get_by_role("button", name="모든 설정").click()
     expect(page.locator(NAV)).to_be_visible()
     row = page.evaluate(CURRENT_ROW)
-    check("360px: 본문이 바로 열리고 「모든 설정」으로 돌아오면 현재 칸 표시가 유지되며 가로 넘침이 없음", row["label"] == "코딩 에이전트 연결" and page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), row)
+    check("360px: 본문이 바로 열리고 「모든 설정」으로 돌아오면 현재 칸 표시가 유지되며 가로 넘침이 없음", row["label"] == "AI 연결과 사용량" and page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), row)
     context.close()
 
 

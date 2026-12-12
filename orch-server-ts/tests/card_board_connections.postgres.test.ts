@@ -28,7 +28,6 @@ describe("card board connections", () => {
 
   beforeAll(async () => {
     h = await createPagePostgresHarness();
-    await h.sql`ALTER TABLE sessions ADD COLUMN metadata JSONB`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('board-folder','실험')`;
     await h.sql`
       INSERT INTO sessions(session_id,session_type,metadata) VALUES

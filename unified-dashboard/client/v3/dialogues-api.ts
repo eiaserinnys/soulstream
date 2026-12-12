@@ -1,251 +1,36 @@
+import { createInstallationSettingsFixture } from "./installation-settings-fixture";
 import type { ConfigModalApi } from "../components/ConfigModal";
 import { sampleCogitoBriefs } from "../components/CogitoNodeHealthSample";
 import { accessLinkSessions, createAccessLinksFixture } from "./access-links-fixture";
 import { createWebhooksFixture } from "./webhooks-fixture";
 import { createOwnedAgentsFixture } from "./owned-agents-fixture";
+import { createModelCatalogFixture } from "./model-catalog-fixture";
+import { createNodePlacementFixture } from "./node-placement-fixture";
 import { useOrchestratorStore } from "../store/orchestrator-store";
-import { assemblyAgents, assemblyBundles, assemblyContexts, assemblyPreview } from "./agent-profile-assembly-fixture";
+import { assemblyAgents, assemblyPreview } from "./agent-profile-assembly-fixture";
+import { agentSampleBundles, agentSampleModelPresets, createAgentProfilesSample } from "./dialogues-api-agents";
+import {
+  dialoguesAssignment,
+  dialoguesFolders,
+  persistentSettingsEmptyStory,
+  persistentSettingsModelPresets,
+  persistentSettingsStory,
+  persistentSettingsSummariesOnly,
+  persistentSettingsTimeline,
+  usageFixtureAccountLists,
+  usageSummaryFixture,
+} from "./dialogues-api-fixtures";
+
 import { assemblyPreviewDocuments, guidesSampleRoute } from "./guides-api";
 import { createPersistentSessionsFixture } from "./persistent-sessions-fixture";
-import type { ClaudeAccount, ClaudeAccountList } from "../../../packages/wire-schema/generated/typescript/index";
-import type { SessionStory, UsageSummaryProvider, UsageSummaryQuota, UsageSummarySnapshot } from "@seosoyoung/soul-ui";
 import type { RecurringJob, RecurringJobRun } from "../lib/recurring-jobs";
-import type { AssignmentData } from "./AgentNodeAssignmentFields";
-import { reviewFolder, reviewFolders } from "./components-review-fixtures";
+import { reviewFolder } from "./components-review-fixtures";
+
+export { dialoguesAssignment, dialoguesFolders, persistentSettingsModelPresets, persistentSettingsStory, persistentSettingsTimeline };
+export { usageFixtureProvider, usageFixtureQuota } from "./dialogues-api-fixtures";
+
 const now = "2026-10-03T00:00:00Z";
 
-const usageFixtureNowSeconds = Math.floor(Date.now() / 1000);
-const usageFixtureHour = 60 * 60;
-const usageFixtureDay = 24 * usageFixtureHour;
-const usageFixtureResetSoon = usageFixtureNowSeconds + 3 * usageFixtureHour;
-const usageFixtureResetWeek = usageFixtureNowSeconds + 5 * usageFixtureDay;
-const usageFixtureResetMonth = usageFixtureNowSeconds + 11 * usageFixtureDay;
-
-function usageFixtureIso(epochSeconds: number): string {
-  return new Date(epochSeconds * 1000).toISOString();
-}
-
-export function usageFixtureQuota(
-  id: string,
-  label: string,
-  window: string | null,
-  remainingPercent: number,
-  resetAt: number | null,
-): UsageSummaryQuota {
-  return { id, label, window, model: null, remainingPercent, resetAt };
-}
-
-export function usageFixtureProvider(
-  quotas: UsageSummaryQuota[],
-  overrides: Partial<UsageSummaryProvider> = {},
-): UsageSummaryProvider {
-  return {
-    status: "auto",
-    weeklyRemainingPercent: null,
-    weeklyResetAt: null,
-    shortRemainingPercent: null,
-    shortResetAt: null,
-    quotas,
-    ...overrides,
-  };
-}
-
-const usageFixtureClaudeQuotas = (): UsageSummaryQuota[] => [
-  usageFixtureQuota("claude:5h", "5시간", "5h", 76, usageFixtureResetSoon),
-  usageFixtureQuota("claude:weekly", "7일", "7d", 87, usageFixtureResetWeek),
-  usageFixtureQuota("claude:weekly_scoped:fable", "Fable", "7d", 82, usageFixtureResetWeek),
-];
-
-const usageFixtureOpencodeQuotas = (): UsageSummaryQuota[] => [
-  usageFixtureQuota("opencode:short", "5시간", "5h", 70, usageFixtureResetSoon),
-  usageFixtureQuota("opencode:weekly", "7일", "168h", 55, usageFixtureResetWeek),
-  usageFixtureQuota("opencode:monthly", "월간", "monthly", 30, usageFixtureResetMonth),
-];
-
-// 168시간 한도 하나만 있는 공급자. 둘째 칸에만 값이 차고 1·3열은 빈 채로 남는다.
-const usageFixtureCodexQuotas = (): UsageSummaryQuota[] => [
-  usageFixtureQuota("codex:weekly", "7일", "168h", 48, usageFixtureResetWeek),
-];
-
-const usageFixtureAntigravityQuotas = (): UsageSummaryQuota[] => [
-  usageFixtureQuota("antigravity:short", "5시간", "5h", 81, usageFixtureResetSoon),
-  usageFixtureQuota("antigravity:weekly", "7일", "7d", 56, usageFixtureResetWeek),
-];
-
-const usageFixturePoolAccounts: ClaudeAccount[] = [
-  {
-    id: "sample-main",
-    email: "director@example.com",
-    plan: "Max 20x",
-    enabled: true,
-    priority: 1,
-    auth_state: "ok",
-    source: "local",
-    usage: {
-      five_hour: { used_percent: 24, resets_at: usageFixtureIso(usageFixtureResetSoon) },
-      seven_day: { used_percent: 13, resets_at: usageFixtureIso(usageFixtureResetWeek) },
-      fable_weekly: { used_percent: 18, resets_at: usageFixtureIso(usageFixtureResetWeek) },
-    },
-    observed_at: usageFixtureIso(usageFixtureNowSeconds - 6 * usageFixtureHour),
-    blocked: null,
-    active_sessions: 2,
-  },
-  {
-    id: "sample-secondary",
-    email: "director.sub@example.com",
-    plan: "Max 5x",
-    enabled: true,
-    priority: 2,
-    auth_state: "ok",
-    source: "local",
-    usage: {
-      five_hour: { used_percent: 100, resets_at: usageFixtureIso(usageFixtureResetSoon) },
-      seven_day: { used_percent: 68, resets_at: usageFixtureIso(usageFixtureResetWeek) },
-      fable_weekly: { used_percent: 82, resets_at: usageFixtureIso(usageFixtureResetWeek) },
-    },
-    observed_at: usageFixtureIso(usageFixtureNowSeconds - 8 * usageFixtureHour),
-    blocked: { until: usageFixtureIso(usageFixtureResetSoon), scope: "all" },
-    active_sessions: 0,
-  },
-];
-
-function usageSummaryFixture(refreshed: boolean): UsageSummarySnapshot {
-  const fetchedAt = refreshed ? new Date().toISOString() : usageFixtureIso(usageFixtureNowSeconds - 4 * 60);
-  const poolList = { accounts: usageFixturePoolAccounts, pool: {
-    available_count: 1,
-    total_count: 2,
-    best_weekly_remaining_percent: 87,
-    best_weekly_resets_at: usageFixtureIso(usageFixtureResetWeek),
-    earliest_available_at: usageFixtureIso(usageFixtureResetSoon),
-  }, fable_pool: null };
-  return {
-    generatedAt: new Date().toISOString(),
-    collectedAt: usageFixtureIso(usageFixtureNowSeconds - 4 * 60),
-    nodes: [
-      {
-        nodeId: "sample-node",
-        fetchedAt,
-        stale: false,
-        staleSince: null,
-        providers: {
-          claude: usageFixtureProvider(usageFixtureClaudeQuotas(), {
-            mode: "pool",
-            ...poolList,
-            weeklyRemainingPercent: 87,
-            weeklyResetAt: usageFixtureResetWeek,
-            shortRemainingPercent: 76,
-            shortResetAt: usageFixtureResetSoon,
-          }),
-          opencode_go: usageFixtureProvider(usageFixtureOpencodeQuotas()),
-          codex: usageFixtureProvider(usageFixtureCodexQuotas()),
-          antigravity: usageFixtureProvider(usageFixtureAntigravityQuotas()),
-        },
-      },
-      {
-        nodeId: "sample-usage-node",
-        fetchedAt: usageFixtureIso(usageFixtureNowSeconds - 25 * 60),
-        stale: true,
-        staleSince: usageFixtureIso(usageFixtureNowSeconds - 25 * 60),
-        providers: {
-          claude: usageFixtureProvider(usageFixtureClaudeQuotas(), { mode: "legacy" }),
-          opencode_go: usageFixtureProvider([], { status: "not_configured" }),
-          codex: null,
-          antigravity: usageFixtureProvider([], { status: "error" }),
-        },
-      },
-    ],
-  };
-}
-
-const usageFixtureAccountLists: Record<string, ClaudeAccountList> = {
-  "sample-node": { mode: "pool", accounts: usageFixturePoolAccounts, pool: usageSummaryFixture(false).nodes[0]!.providers.claude?.pool ?? null, fable_pool: null },
-  "sample-usage-node": { mode: "legacy", accounts: [], pool: null, fable_pool: null },
-};
-export const persistentSettingsTimeline = [
-  { id: 106, event_type: "complete", payload: { usage: { input_tokens: 14320, output_tokens: 2840 }, turn_cost_usd: 0.62 }, created_at: "2026-10-06T03:40:12.418Z" },
-  { id: 105, event_type: "user_message", payload: { text: "요약해 주세요." }, created_at: "2026-10-06T03:39:00.000Z" },
-  { id: 104, event_type: "context_usage", payload: { used_tokens: 326000, max_tokens: 1000000, percent: 32.6, estimated: false }, created_at: "2026-10-06T03:38:00.000Z" },
-  { id: 103, event_type: "generation_started", payload: { generation: 7, reason: "weekly_headroom", current: { model: "gpt-6.1-sol-preview-2026-09-30-long" } }, created_at: "2026-10-06T03:18:12.418Z" },
-  { id: 102, event_type: "complete", payload: { usage: { input_tokens: 8900, output_tokens: 1200 }, turn_cost_usd: 0.31 }, created_at: "2026-10-06T02:30:00.000Z" },
-  { id: 101, event_type: "context_usage", payload: { used_tokens: 124000, max_tokens: 1000000, percent: 12.4, estimated: false }, created_at: "2026-10-06T02:29:00.000Z" },
-  { id: 100, event_type: "generation_started", payload: { generation: 6, reason: "weekly_headroom", current: { model: "gpt-6.1-sol-preview-2026-09-30-long" } }, created_at: "2026-10-06T02:00:00.000Z" },
-];
-export const persistentSettingsModelPresets = [
-  { id: "sample-a", label: "Sample A", backend: "claude", available: true, reason: null, reason_label: null, resets_at: "2026-10-08T00:00:00.000Z", usage_warning: false,
-    weekly_headroom: { status: "ok", headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60, resets_at: "2026-10-08T00:00:00.000Z", observed_at: "2026-10-06T02:00:00.000Z", quota_label: "7일" } },
-  { id: "sample-sol", label: "Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
-    weekly_headroom: { status: "ok", headroom: -56.6, remaining_percent: 21, window_remaining_percent: 77.6, resets_at: null, observed_at: "2026-10-06T02:01:00.000Z", quota_label: "7일" } },
-];
-export const persistentSettingsStory: SessionStory = {
-  highlight: "설정 탭에서 확인하는 세션의 주요 결정입니다.",
-  narrative: Array.from({ length: 36 }, (_, index) =>
-    `스토리 구간 ${index + 1}: 대화의 전개와 결정된 내용을 설정 탭에서 확인합니다.`,
-  ).join("\n\n"),
-  unfolded_turn_summaries: [],
-  narrative_through_event_id: 180,
-  fold_count: 3,
-  updated_at: "2026-10-08T00:00:00.000Z",
-};
-const persistentSettingsSummariesOnly: SessionStory = {
-  highlight: null,
-  narrative: null,
-  unfolded_turn_summaries: [
-    { event_id: 82, turn_number: 4, content: "첫 번째 요약에는 사용자가 정한 방향이 남아 있습니다.", turn_start_event_id: 77, final_response_event_id: 82, created_at: "2026-10-07T10:00:00.000Z" },
-    { event_id: 91, turn_number: 5, content: "다음 요약에는 확인된 후속 결정이 남아 있습니다.", turn_start_event_id: 83, final_response_event_id: 91, created_at: "2026-10-07T11:00:00.000Z" },
-  ],
-  narrative_through_event_id: null,
-  fold_count: 0,
-  updated_at: "2026-10-07T11:00:00.000Z",
-};
-const persistentSettingsEmptyStory: SessionStory = {
-  highlight: null,
-  narrative: null,
-  unfolded_turn_summaries: [],
-  narrative_through_event_id: null,
-  fold_count: 0,
-  updated_at: null,
-};
-export const dialoguesFolders = reviewFolders.map((folder) => ({ ...folder, projectPageId: folder.id }));
-export const dialoguesAssignment: AssignmentData = {
-  nodes: [{ nodeId: "sample-node", status: "connected" }],
-  agents: [
-    {
-      id: "roselin",
-      name: "로젤린",
-      backend: "codex",
-      default_preset: "sample-sol",
-      portraitUrl: "/system-portrait.png",
-    },
-  ],
-  modelPresetCatalog: {
-    status: "ready",
-    nodeId: "sample-node",
-    presets: [
-      {
-        id: "sample-sol",
-        label: "Sol",
-        backend: "codex",
-        available: true,
-        default_effort: "high",
-        supported_efforts: ["low", "medium", "high"],
-        reason: null,
-        reason_label: null,
-        resets_at: null,
-        usage_warning: false,
-      },
-      {
-        id: "sample-a",
-        label: "Sample A",
-        backend: "claude",
-        available: true,
-        reason: null,
-        reason_label: null,
-        resets_at: null,
-        usage_warning: false,
-      },
-    ],
-  },
-};
 /** A per-gallery in-memory API. Unknown routes fail instead of falling through to fetch. */
 export function createDialoguesApi() {
   const local = {
@@ -261,7 +46,7 @@ export function createDialoguesApi() {
   let blocks: Array<Record<string, unknown>> = [
     contextBlock("sample-guidance", "guidance", "결정은 실제 근거와 함께 기록하고, 구현 뒤 다크와 라이트 화면을 모두 검증한다.", { enabled: true, scope: "project" }),
     contextBlock("sample-atom-block", "atom_ref", "", { instance: "atom", nodeId: "sample-atom", nodeTitle: "검수 지식", depth: 2, titlesOnly: true, limit: 10, mode: "index" }),
-    contextBlock("sample-defaults", "session_defaults", "", { nodeId: "sample-node", agentId: "roselin", modelPreset: "sample-sol", scope: "session" }),
+    contextBlock("sample-defaults", "session_defaults", "", { nodeId: "sample-node", agentId: "agent-q", modelPreset: "sample-sol", scope: "session" }),
   ];
   let users = [
     {
@@ -273,21 +58,8 @@ export function createDialoguesApi() {
       createdBy: "sample",
     },
   ];
-  let profile = {
-    agent_id: "roselin",
-    name: "검수 프로필",
-    context_bundles: assemblyBundles.map((bundle) => bundle.bundle_id),
-    atom_contexts: assemblyContexts,
-    effective_atom_contexts: [...assemblyBundles.flatMap((bundle) => bundle.atom_contexts), ...assemblyContexts],
-    default_preset: "sample-sol",
-    aliases: [],
-    has_portrait: false,
-    portrait: null,
-    version: 1,
-    created_at: now,
-    updated_at: now,
-  };
-  let bundles: Record<string, unknown>[] = structuredClone(assemblyBundles);
+  let bundles: Record<string, unknown>[] = agentSampleBundles();
+  const agentProfiles = createAgentProfilesSample(now, () => bundles);
   let document = {
     id: "sample-document",
     title: "검수 문서",
@@ -305,6 +77,7 @@ export function createDialoguesApi() {
     secretAccessKeyConfigured: true,
     version: 1,
   };
+  let archiveStorage: { value: { activeBackendId: string | null; backends: Record<string, unknown>[] }; version: number } = { value: { activeBackendId: null, backends: [] }, version: 0 };
   let policy = { key: "session_review", sourceAllowlist: ["agent"], version: 1, updatedAt: now, updatedBy: "sample" };
   let dispatch = { version: 1, nodeConcurrency: { default: 2, "sample-node": 1 } };
   let orchestration: import("../components/CardOrchestrationSettingsForm").CardOrchestrationSettingsPayload = {
@@ -314,7 +87,7 @@ export function createDialoguesApi() {
       policy: {
         enabled: false,
         candidates: [
-          { agentId: "roselin", nodeId: "sample-node", modelPreset: "sample-sol", minimumRemainingPercent: 15 },
+          { agentId: "agent-q", nodeId: "sample-node", modelPreset: "sample-sol", minimumRemainingPercent: 15 },
         ],
         usageMaxAgeMs: 300000,
         sessionFolderId: null,
@@ -335,7 +108,7 @@ export function createDialoguesApi() {
       run_at: null,
       schedule_expressions: ["0 9 * * *"],
       node_id: "sample-node",
-      agent_id: "roselin",
+      agent_id: "agent-q",
       model_preset: "sample-sol",
       folderId: dialoguesFolders[0]!.id,
       enabled: true,
@@ -400,6 +173,9 @@ export function createDialoguesApi() {
   const accessLinks = createAccessLinksFixture();
   const webhooks = createWebhooksFixture();
   const ownedAgents = createOwnedAgentsFixture(new URLSearchParams(window.location.search).get('ownedState') ?? 'normal');
+  const modelCatalog = createModelCatalogFixture(window.location.search);
+  const nodePlacement = createNodePlacementFixture(window.location.search);
+  const installation = createInstallationSettingsFixture(window.location.search);
   const sample = new URLSearchParams(window.location.search).get("sample");
   const persistentState = new URLSearchParams(window.location.search).get("persistentState") ?? (
     sample === "persistent-settings-window-saving" ? "display-save-delayed"
@@ -441,6 +217,9 @@ export function createDialoguesApi() {
       return accessLinks(input, init);
     }
     if (path.startsWith('/api/owned-agents')) return ownedAgents(input, init);
+    if (path === "/api/admin/settings/model-catalog" || path === "/api/admin/settings/model-catalog/discovered") return modelCatalog(input, init);
+    if (/^\/api\/admin\/settings\/(default-execution-node|session-isolation)$/.test(path)) return nodePlacement(input, init);
+    if (/^\/api\/admin\/settings\/(publish-origins|skill-catalogs|system-timezone)$/.test(path)) return installation(input, init);
     if (path.startsWith("/api/persistent-sessions")) return persistentSessions(input, init);
     if (method === "GET" && /^\/api\/sessions\/[^/]+\/story$/.test(path) && sample?.startsWith("persistent-settings-window")) {
       persistentStoryRequestCount += 1;
@@ -491,7 +270,7 @@ export function createDialoguesApi() {
       ])), { headers: { "content-type": "application/json" } });
     }
     let value: unknown;
-    if (path.startsWith("/api/nodes/") && path.endsWith("/model-presets")) value = { model_presets: persistentSettingsModelPresets };
+    if (path.startsWith("/api/nodes/") && path.endsWith("/model-presets")) return agentSampleModelPresets(decodeURIComponent(path.split("/")[3]!), persistentSettingsModelPresets);
     else if (path.startsWith("/api/sessions/") && path.endsWith("/timeline")) {
       const messages = sample?.startsWith("persistent-settings-window") ? persistentSettingsTimeline : [];
       const eventTypes = url.searchParams.get("event_types")?.split(",");
@@ -545,6 +324,21 @@ export function createDialoguesApi() {
           };
         value = storage;
       }
+    } else if (path === "/api/admin/settings/archive-storage" || path === "/api/admin/settings/archive-storage/check") {
+      const scene = new URLSearchParams(window.location.search).get("archiveState");
+      if (method === "GET" && scene === "loading") await new Promise(resolve => setTimeout(resolve, 5000));
+      if (method === "GET" && scene === "failure") return Response.json({ detail: { error: { code: "archive_storage_unavailable" } } }, { status: 503 });
+      if (method === "PUT" && (scene === "conflict" || scene === "in-use")) return Response.json({ detail: { error: { code: scene === "conflict" ? "archive_storage_conflict" : "archive_storage_in_use" } } }, { status: 409 });
+      if (path.endsWith("/check")) {
+        if (scene === "checking") await new Promise(resolve => setTimeout(resolve, 5000));
+        value = { ok: scene !== "check-failure", steps: ["put", "head", "get", "delete"].map((step, index) => ({ step, ok: scene !== "check-failure" || index < 2, error: scene === "check-failure" && index === 2 ? { code: "hash_mismatch", message: "sample" } : null, durationMs: 1 })), sameDeviceAsDatabase: body.value?.kind === "local_fs" };
+      } else {
+        if (method === "PUT") {
+          const entry = body.value.kind === "none" ? null : { ...body.value, id: "sample-archive", secretAccessKey: undefined, secretAccessKeyConfigured: true };
+          archiveStorage = { value: { activeBackendId: entry?.id ?? null, backends: entry ? [entry] : archiveStorage.value.backends }, version: archiveStorage.version + 1 };
+        }
+        value = archiveStorage;
+      }
     } else if (path === "/api/admin/settings/session-review-policy") {
       if (method === "PUT") policy = { ...policy, sourceAllowlist: body.sourceAllowlist, version: policy.version + 1 };
       value = {
@@ -563,20 +357,14 @@ export function createDialoguesApi() {
           settings: { ...orchestration.settings, policy: body.policy, version: orchestration.settings.version + 1 },
         };
       value = orchestration;
-    } else if (path === "/api/agent-profiles") value = { profiles: [profile, { ...profile, agent_id: "empty-sample", name: "소스 없는 프로필", context_bundles: [], atom_contexts: [], effective_atom_contexts: [] }] };
-    else if (path.startsWith("/api/agent-profiles/")) {
-      if (method !== "GET") {
-        const contextBundles: string[] = body.context_bundles ?? profile.context_bundles;
-        const atomContexts = body.atom_contexts ?? profile.atom_contexts;
-        const effective = contextBundles.flatMap(id => {
-          const bundle = bundles.find(item => item.bundle_id === id);
-          return Array.isArray(bundle?.atom_contexts) ? bundle.atom_contexts : [];
-        });
-        profile = { ...profile, ...body, effective_atom_contexts: [...effective, ...atomContexts], version: profile.version + 1 };
-      }
-      value = profile;
-    } else if (path === "/api/context-bundles") value = { bundles };
-    else if (path.startsWith("/api/context-bundles/")) {
+    } else if (path === "/api/agent-profiles" || path.startsWith("/api/agent-profiles/") || path.startsWith("/api/mcp/")) {
+      return agentProfiles(path, method, body, url.searchParams);
+    } else if (path === "/api/context-bundles") {
+      const bundleState = new URLSearchParams(window.location.search).get("bundleState");
+      if (bundleState === "loading") await new Promise((resolve) => setTimeout(resolve, 5000));
+      if (bundleState === "failure") return Response.json({ detail: "번들을 불러오지 못했습니다." }, { status: 503 });
+      value = { bundles: bundleState === "empty" ? [] : bundles };
+    } else if (path.startsWith("/api/context-bundles/")) {
       const id = decodeURIComponent(path.split("/").pop()!);
       const existing = bundles.find((b) => b.bundle_id === id);
       if (method === "DELETE") bundles = bundles.filter((b) => b.bundle_id !== id);
@@ -608,7 +396,7 @@ export function createDialoguesApi() {
     else if (path.includes("/claude-auth/")) {
       const authNodeId = path.match(/^\/api\/nodes\/([^/]+)\/claude-auth\//)?.[1] ?? "";
       value = path.endsWith("/accounts")
-        ? usageFixtureAccountLists[authNodeId] ?? { mode: "legacy", accounts: [], pool: null, fable_pool: null }
+        ? usageFixtureAccountLists[authNodeId] ?? { mode: "legacy", accounts: [], pool: null, scoped_pools: {} }
         : path.endsWith("/headless/start")
           ? { authUrl: "/dialogues#sample-auth" }
           : path.endsWith("/profile")
@@ -717,6 +505,9 @@ export function createDialoguesApi() {
     assignment: dialoguesAssignment,
   };
   if (sample === "settings") {
+    if (new URLSearchParams(window.location.search).has("longNode")) {
+      config.nodes.set("sample-remote-node", { ...config.nodes.get("sample-node")!, nodeId: "sample-remote-node" });
+    }
     useOrchestratorStore.setState({ nodes: assemblyState === "no-nodes" ? new Map() : config.nodes });
   }
   return { request, config, record, requests, mutations, local };

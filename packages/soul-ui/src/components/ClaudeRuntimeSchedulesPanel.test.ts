@@ -40,8 +40,9 @@ describe("ClaudeRuntimeSchedulesPanel presentation", () => {
     const shortDate = new Date(nextRunAt).toLocaleString("ko", {
       month: "numeric",
       day: "numeric",
-      hour: "numeric",
+      hour: "2-digit",
       minute: "2-digit",
+      hourCycle: "h23",
     });
     expect(caption).toContain(`다음 ${shortDate}`);
     expect(caption).toContain('data-slot="dashboard-icon-cap"');
@@ -49,7 +50,16 @@ describe("ClaudeRuntimeSchedulesPanel presentation", () => {
     expect(caption).toContain('aria-label="새로고침"');
 
     const defaultMarkup = render("default");
-    expect(defaultMarkup).toContain(`다음 ${new Date(nextRunAt).toLocaleString("ko")}`);
+    const fullDate = new Date(nextRunAt).toLocaleString("ko", {
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+    expect(defaultMarkup).toContain(`다음 ${fullDate}`);
     expect(defaultMarkup).toContain("예약");
     expect(defaultMarkup).not.toContain("dashboard-icon-cap--small");
   });

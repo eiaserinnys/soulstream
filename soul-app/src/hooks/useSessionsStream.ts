@@ -1,3 +1,4 @@
+import { useLiveSignalStore } from '../store/liveSignalStore';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { createApiClient } from '../api/client';
 import { applySessionUpdated, toSession } from '../api/mappers';
@@ -8,12 +9,14 @@ import {
   createPendingAttentionVersionState,
 } from '../lib/session-attention';
 import { useSettingsStore } from '../store/settingsStore';
-import { useSessionStore, type PersistentReportBaseline } from '../store/sessionStore';
+import { useSessionStore, type PersistentMachineClosedBaseline, type PersistentReportBaseline } from '../store/sessionStore';
 import { useChatStore } from '../store/chatStore';
 import { useSSEStream, CATALOG_STREAM_EVENTS } from './useSSEStream';
 import { plannerSourceForStreamEvent } from '../lib/planner-invalidation';
 import { usePlannerStore } from '../store/plannerStore';
-import { refreshCard, useCardStore } from '../store/cardStore';
+import { applyCardDelta, refreshCard, useCardStore, updateCardSession, refreshCardForNewSession, type CardUpdate } from '../store/cardStore';
+import { hydrateFromCache, loadBootstrap, persistFeedSessions } from '../lib/optimistic/bootstrap';
+import { chatOutbox } from '../lib/optimistic/chat-outbox';
 import {
   captureAuthScope,
   isAuthScopeCurrent,
@@ -43,6 +46,7 @@ type InFlightSession = {
   pendingUpdates: Partial<Session>;
   pendingAttention: PendingAttentionDelta[];
   persistentReportBaseline: PersistentReportBaseline;
+  persistentMachineClosedBaseline: PersistentMachineClosedBaseline;
 };
 
 const FEED_CATALOG_STREAM_SCOPE = {
@@ -180,6 +184,14 @@ export function useSessionsStream() {
 
   useEffect(() => abortAllHydrations, [abortAllHydrations, scopeGeneration]);
 
+  useEffect(() => {
+    if (!api) return;
+    const stopPersisting = persistFeedSessions();
+    void hydrateFromCache();
+    void loadBootstrap(api);
+    return stopPersisting;
+  }, [api]);
+
   const isCurrentScope = useCallback(
     () => isAuthScopeCurrent(scope),
     [scope],
@@ -210,6 +222,10 @@ export function useSessionsStream() {
         snapshot: storeAtStart.persistentReportsBySession[sessionId],
         generation: storeAtStart.scopeGeneration,
       },
+      persistentMachineClosedBaseline: {
+        cards: storeAtStart.persistentMachineClosedBySession[sessionId],
+        generation: storeAtStart.scopeGeneration,
+      },
     };
     inFlightSessionsRef.current.set(sessionId, pending);
     void api.getSessionsByIds([sessionId], pending.controller.signal)
@@ -227,6 +243,9 @@ export function useSessionsStream() {
             row.persistentReport,
             pending.persistentReportBaseline,
           );
+        }
+        if (row.persistentReportMachineClosed !== undefined) {
+          useSessionStore.getState().applyPersistentMachineClosed(sessionId, row.persistentReportMachineClosed, pending.persistentMachineClosedBaseline);
         }
         const store = useSessionStore.getState();
         store.upsertSession(row, pending.feedEvent ? { feedEvent: true } : undefined);
@@ -258,10 +277,12 @@ export function useSessionsStream() {
     const sessionId = (data.agentSessionId ?? data.agent_session_id) as string | undefined;
     if (typeof sessionId !== 'string' || !sessionId) return;
     const updates = applySessionUpdatedPayload(data);
+    updateCardSession(sessionId, updates);
     const attention = attentionDeltaFrom(data);
     const store = useSessionStore.getState();
     const membership = store.feedMembership[sessionId];
     if (updates.persistentReport !== undefined) store.applyPersistentReport(sessionId, updates.persistentReport);
+    if (updates.persistentReportMachineClosed !== undefined) store.applyPersistentMachineClosed(sessionId, updates.persistentReportMachineClosed);
 
     if (store.sessions[sessionId]) {
       store.updateSession(sessionId, updates);
@@ -292,13 +313,18 @@ export function useSessionsStream() {
 
   const applyCatalogEvent = useCallback((type: string, data: any) => {
     if (!isCurrentScope()) return;
+    const changedSession = type === 'session_created' ? data?.session?.agent_session_id ?? data?.session?.agentSessionId
+      : type === 'session_deleted' || (type === 'session_updated' && data?.status !== undefined) ? data?.agentSessionId ?? data?.agent_session_id : undefined;
+    if (typeof changedSession === 'string') useLiveSignalStore.getState().sessionChanged(changedSession);
     switch (type) {
       case 'session_created': {
         const raw = data?.session as Record<string, unknown> | undefined;
         if (raw) {
           const row = toSession(raw);
           if (row.agentSessionId) {
+            if (api) refreshCardForNewSession(api, row);
             if (row.persistentReport !== undefined) useSessionStore.getState().applyPersistentReport(row.agentSessionId, row.persistentReport);
+            if (row.persistentReportMachineClosed !== undefined) useSessionStore.getState().applyPersistentMachineClosed(row.agentSessionId, row.persistentReportMachineClosed);
             useSessionStore.getState().upsertSession(row, { feedEvent: true });
           }
         }
@@ -337,6 +363,7 @@ export function useSessionsStream() {
         const snapshot = readSessionList(data);
         for (const row of snapshot.sessions) {
           if (row.persistentReport !== undefined) useSessionStore.getState().applyPersistentReport(row.agentSessionId, row.persistentReport);
+          if (row.persistentReportMachineClosed !== undefined) useSessionStore.getState().applyPersistentMachineClosed(row.agentSessionId, row.persistentReportMachineClosed);
         }
         const snapshotSessionIds = new Set(snapshot.sessions.map((session) => session.agentSessionId));
         abortAllHydrations();
@@ -359,10 +386,12 @@ export function useSessionsStream() {
         break;
       }
       case 'card_updated':
+        if (typeof data?.cardId === 'string') useLiveSignalStore.getState().cardUpdated(typeof data.folderId === 'string' ? data.folderId : null, data.cardId);
         if (api && typeof data?.cardId === 'string') {
-          // 화면이 이미 아는 카드만 상세를 다시 읽는다. 새 카드는 목록 무효화가 목록 조회로 데려온다.
+          const delta = data.card || data.removedFromScope || data.changeScopes?.includes('deleted')
+            ? applyCardDelta(data as CardUpdate) : null;
           const cards = useCardStore.getState();
-          if (cards.rows[data.cardId] || cards.details[data.cardId]) {
+          if (delta ? delta.refreshDetail : cards.rows[data.cardId] || cards.details[data.cardId]) {
             void refreshCard(api, data.cardId).catch((error) => {
               console.warn('[cards] card refresh failed', error);
             });
@@ -370,8 +399,10 @@ export function useSessionsStream() {
         }
         break;
       case 'session_delivery_failed': {
-        // 열려 있는 채팅만 자기 세션 몫을 다시 읽는다. 닫힌 세션은 열 때 첫 조회가 덮는다.
         const sessionId = data?.agent_session_id as string | undefined;
+        if (sessionId && typeof data.delivery_id === 'string') {
+          chatOutbox.handleDeliveryFailed(sessionId, data.delivery_id, typeof data.reason === 'string' ? data.reason : '');
+        }
         if (sessionId) useChatStore.getState().requestDeliveryFailureRefresh(sessionId);
         break;
       }
@@ -406,8 +437,12 @@ export function useSessionsStream() {
       if (meta) instanceIdRef.current = meta.instanceId;
       if (type !== 'session_list' && eventId) lastEventIdRef.current = eventId;
     },
+    onOpen: () => {
+      if (isCurrentScope()) useLiveSignalStore.getState().connected();
+    },
     onError: (error) => {
       if (!isCurrentScope()) return;
+      useLiveSignalStore.getState().disconnected();
       if (!useSessionStore.getState().catalogReady) {
         useSessionStore.getState().markCatalogLoadFailed();
       }

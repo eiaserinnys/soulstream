@@ -1,7 +1,6 @@
 import { Alert, StyleSheet } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-web-browser', () => ({
   openBrowserAsync: jest.fn(),
 }));
@@ -27,7 +26,7 @@ const claudeSummaryProvider: AppUsageSummaryProvider = {
   quotas: [
     quota('claude:5h', '5시간', '5h', 76),
     quota('claude:7d', '7일', '7d', 87),
-    quota('claude:weekly_scoped:fable', 'Fable', '7d', 82, 'Fable'),
+    quota('claude:weekly_scoped:mike', 'Mike', '7d', 82, 'Mike'),
   ],
 };
 
@@ -35,7 +34,7 @@ const legacyList: ClaudeAccountList = {
   mode: 'legacy',
   accounts: [],
   pool: null,
-  fable_pool: null,
+  scoped_pools: {},
 };
 
 const poolList: ClaudeAccountList = {
@@ -46,7 +45,7 @@ const poolList: ClaudeAccountList = {
       auth_state: 'ok', source: 'local', usage: {
         five_hour: { used_percent: 24, resets_at: '2026-10-28T12:00:00.000Z' },
         seven_day: { used_percent: 13, resets_at: '2026-10-29T12:00:00.000Z' },
-        fable_weekly: { used_percent: 18, resets_at: '2026-10-29T12:00:00.000Z' },
+        scoped: [{ key: 'mike', label: 'Mike', used_percent: 18, resets_at: '2026-10-29T12:00:00.000Z' }],
       }, observed_at: '2026-10-28T09:10:00.000Z', blocked: null, active_sessions: 2,
     },
     {
@@ -54,18 +53,18 @@ const poolList: ClaudeAccountList = {
       auth_state: 'ok', source: 'local', usage: {
         five_hour: { used_percent: 100, resets_at: '2026-10-28T14:30:00.000Z' },
         seven_day: { used_percent: 68, resets_at: '2026-10-30T12:00:00.000Z' },
-        fable_weekly: { used_percent: 82, resets_at: '2026-10-30T12:00:00.000Z' },
+        scoped: [{ key: 'mike', label: 'Mike', used_percent: 82, resets_at: '2026-10-30T12:00:00.000Z' }],
       }, observed_at: '2026-10-28T09:08:00.000Z',
       blocked: { until: '2026-10-28T14:30:00.000Z', scope: 'all' }, active_sessions: 0,
     },
     {
       id: 'review-three', email: 'reserve@example.invalid', plan: 'Pro', enabled: true, priority: 3,
-      auth_state: 'idle', source: 'local', usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      auth_state: 'idle', source: 'local', usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: '2026-10-27T23:10:00.000Z', blocked: null, active_sessions: 0,
     },
   ],
   pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 87, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' },
-  fable_pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' },
+  scoped_pools: { mike: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' } },
 };
 
 function createApi(): jest.Mocked<ClaudeProviderApi> {
@@ -233,6 +232,18 @@ test('pool mode starts collapsed, shows the summary gauge, and expands into the 
   fireEvent.press(screen.getByTestId('claude-provider-header'));
   await waitFor(() => expect(screen.queryByTestId('claude-account-pool-section')).toBeNull());
   expect(screen.getByTestId('provider-quota-claude-0')).toBeTruthy();
+});
+
+test('collapsed pool row counts received central accounts with the local ones', async () => {
+  const api = createApi();
+  const [one, two] = poolList.accounts;
+  api.getClaudeAuthAccounts.mockResolvedValue({
+    ...poolList,
+    accounts: [one, two, { ...poolList.accounts[2], id: 'received-one', email: 'received@example.invalid', source: 'central' }],
+  });
+  const screen = renderProvider(api);
+
+  expect(await screen.findByText('계정 3')).toBeTruthy();
 });
 
 test('a node level refresh reloads the Claude account list', async () => {

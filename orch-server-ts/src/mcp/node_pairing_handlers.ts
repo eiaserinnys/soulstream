@@ -47,5 +47,5 @@ function pairingErrorResult(error: unknown): CallToolResult {
         : { details: { reason: error.conflictReason } }),
     });
   }
-  return errorResult(error instanceof Error ? error.message : String(error));
+  throw error;
 }

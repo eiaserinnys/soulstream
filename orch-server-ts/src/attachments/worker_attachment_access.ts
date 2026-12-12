@@ -77,7 +77,7 @@ export function createWorkerAttachmentAccess(options: CreateWorkerAttachmentAcce
 
       throw new AttachmentReadError(
         "ATTACHMENT_REF_REQUIRED",
-        "Attachment access denied",
+        "Attachment access denied. 카드 담당이 이 세션이 속하거나 담당하는 카드에 첨부를 연결하거나, 첨부가 이 세션이 받은 메시지나 이 세션의 출력(attach_session_output)에 실리면 읽을 수 있습니다.",
         403,
       );
     },
@@ -93,5 +93,9 @@ function invalidContextError(): AttachmentReadError {
 }
 
 function accessDeniedError(): AttachmentReadError {
-  return new AttachmentReadError("ATTACHMENT_ACCESS_DENIED", "Attachment access denied", 403);
+  return new AttachmentReadError(
+    "ATTACHMENT_ACCESS_DENIED",
+    "Attachment access denied. 이 전달은 다른 세션 앞으로 온 것이므로, 첨부가 이 세션이 받은 메시지에 실리거나 이 세션이 속하거나 담당하는 카드에 연결돼야 읽을 수 있습니다.",
+    403,
+  );
 }

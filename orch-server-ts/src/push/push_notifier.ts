@@ -1,7 +1,6 @@
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import type { NodeRegistryEvent } from "../node/registry.js";
 import type { CardNotification } from "../cards/card_dispatcher.js";
-import type { PersistentReportEntry } from "@soulstream/wire-schema/persistent-report";
 import type { PushNotificationData } from "@soulstream/wire-schema/push-notification";
 import { clip } from "../session/persistent_report_service.js";
 import type { NormalizedUserPreferences } from "../user/user_preferences_routes.js";
@@ -93,11 +92,11 @@ export type PushNotificationLogEvent = {
 export const PUSH_EVENT_MAX_AGE_MS = 10 * 60_000;
 const PUSH_BODY_MAX = 100;
 const PUSH_TITLE_PREFIXES = {
-  ko: { question: "확인 요청: ", request: "부탁: ", report: "지금의 보고: ", review: "검수 요청: " },
-  en: { question: "Question: ", request: "Request: ", report: "Current reports: ", review: "Review requested: " },
-  ja: { question: "質問：", request: "依頼：", report: "現在の報告：", review: "レビュー依頼：" },
-  "zh-Hans": { question: "问题：", request: "请求：", report: "当前报告：", review: "审核请求：" },
-} satisfies Record<NonNullable<NormalizedUserPreferences["language"]>, Record<"question" | "request" | "report" | "review", string>>;
+  ko: { question: "확인 요청: ", request: "부탁: ", review: "검수 요청: " },
+  en: { question: "Question: ", request: "Request: ", review: "Review requested: " },
+  ja: { question: "質問：", request: "依頼：", review: "レビュー依頼：" },
+  "zh-Hans": { question: "问题：", request: "请求：", review: "审核请求：" },
+} satisfies Record<NonNullable<NormalizedUserPreferences["language"]>, Record<"question" | "request" | "review", string>>;
 type PushLanguage = keyof typeof PUSH_TITLE_PREFIXES;
 
 const RELOGIN_COPY = {
@@ -169,61 +168,6 @@ export class PushNotifier {
       cardId: input.cardId,
       folderId: input.folderId,
       kind: "card_review",
-    });
-  }
-
-  async notifyPersistentReport(input: {
-    ownerEmail: string;
-    sessionId: string;
-    entry: PersistentReportEntry;
-    cardId?: string;
-    questionId?: string;
-    folderId?: string;
-  }): Promise<boolean> {
-    if (this.closed || !input.ownerEmail.trim() || input.entry.state !== "open") {
-      return false;
-    }
-    return this.trackSend(this.notifyPersistentReportOwner(input));
-  }
-
-  private async notifyPersistentReportOwner(input: {
-    ownerEmail: string;
-    sessionId: string;
-    entry: PersistentReportEntry;
-    cardId?: string;
-    questionId?: string;
-    folderId?: string;
-  }): Promise<boolean> {
-    let folderId = input.folderId;
-    try {
-      if (input.cardId !== undefined) {
-        if (input.folderId === undefined || await this.folderExcludes(input.folderId)) {
-          return false;
-        }
-      } else {
-        folderId ??= (await this.options.catalog.findSessionFolderId(input.sessionId)) ?? undefined;
-        if (folderId !== undefined && await this.folderExcludes(folderId)) return false;
-      }
-    } catch (error) {
-      this.warn(`Push folder settings lookup failed for ${input.sessionId}`, error);
-    }
-
-    const email = input.ownerEmail.trim();
-    const prefixes = PUSH_TITLE_PREFIXES[await this.recipientLanguage(email)];
-    const title = (input.entry.kind === "ask" ? prefixes.question : prefixes.report) + input.entry.title;
-    const body = truncate(firstMeaningful(
-      input.entry.context,
-      input.entry.action,
-      input.entry.title,
-    ), PUSH_BODY_MAX);
-    return this.sendToEmail(email, title, body, {
-      kind: "persistent_report",
-      persistentSessionId: input.sessionId,
-      entryKey: input.entry.key,
-      reportKind: input.entry.kind,
-      ...(input.cardId ? { cardId: input.cardId } : {}),
-      ...(input.questionId ? { questionId: input.questionId } : {}),
-      ...(input.folderId ? { folderId: input.folderId } : {}),
     });
   }
 
@@ -401,20 +345,6 @@ export class PushNotifier {
     void pending.then(() => this.pending.delete(pending));
     return tracked;
   }
-}
-
-function firstMeaningful(...values: unknown[]): string {
-  for (const value of values) {
-    const text = meaningful(value);
-    if (text) return text;
-  }
-  return "";
-}
-
-function meaningful(value: unknown): string {
-  const text = typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim();
-  if (!text || ["{}", "[]", "null", "undefined"].includes(text)) return "";
-  return /[\p{L}\p{N}]/u.test(text) ? text : "";
 }
 
 function truncate(value: string, maxLength: number): string {

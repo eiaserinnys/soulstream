@@ -2,20 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   createApp,
-  parseOrchServerConfig,
   type NodeAgentProfileProvider,
   type NodePortraitRequestOptions,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("node agent profile route proxy headers", () => {
-  it("passes request auth headers to portrait provider fallback paths", async () => {
+  it("passes request auth headers to the portrait provider but not to context previews", async () => {
     const calls: NodePortraitRequestOptions[] = [];
+    const previewExtraArgs: unknown[][] = [];
     const provider: NodeAgentProfileProvider = {
       async listAgentProfiles() {
         return {};
@@ -24,20 +21,8 @@ describe("node agent profile route proxy headers", () => {
         calls.push(options ?? {});
         return { status: "missing" };
       },
-      async planAgentProfileUpdate() {
-        return {};
-      },
-      async applyAgentProfileUpdate() {
-        return {};
-      },
-      async listAgentsConfigSnapshots() {
-        return {};
-      },
-      async rollbackAgentsConfig() {
-        return {};
-      },
-      async previewAgentContext(_nodeId, _input, options) {
-        calls.push(options ?? {});
+      async previewAgentContext(_nodeId, _input, ...extra) {
+        previewExtraArgs.push(extra);
         return { manifest: { sources: [] } };
       },
     };
@@ -66,15 +51,14 @@ describe("node agent profile route proxy headers", () => {
       },
     });
 
-    expect(calls).toHaveLength(2);
-    for (const call of calls) {
-      expect(call.headers).toEqual(
-        expect.objectContaining({
-          authorization: "Bearer caller-token",
-          cookie: "session=abc",
-        }),
-      );
-    }
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.headers).toEqual(
+      expect.objectContaining({
+        authorization: "Bearer caller-token",
+        cookie: "session=abc",
+      }),
+    );
+    expect(previewExtraArgs).toEqual([[]]);
     await app.close();
   });
 });

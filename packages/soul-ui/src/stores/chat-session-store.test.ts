@@ -83,7 +83,7 @@ describe("createChatSessionStore", () => {
     } as unknown as SoulSSEEvent, 10);
 
     expect(useDashboardStore.getState().pendingChatSends["assigned-session"]).toBeUndefined();
-    expect(useDashboardStore.getState().pendingChatSends["pas-session"]?.id).toBe("pending-pas");
+    expect(useDashboardStore.getState().pendingChatSends["pas-session"]?.map((send) => send.id)).toEqual(["pending-pas"]);
     expect(scope.store.getState().tree?.children[0]).toMatchObject({
       type: "user_message",
       content: "담당 세션 메시지",

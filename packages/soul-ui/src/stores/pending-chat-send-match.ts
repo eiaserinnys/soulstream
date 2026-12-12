@@ -14,6 +14,21 @@ function removeAttachmentPathNotes(text: string, notes: ReadonlySet<string>): st
   return lines.join("\n");
 }
 
+const DELIVERY_INPUT_KEY_PREFIX = "delivery_input:";
+
+function eventDeliveryId(event: SoulSSEEvent): string | undefined {
+  const { delivery_id, _dedupe_key, dedupe_key } = event as SoulSSEEvent & {
+    delivery_id?: unknown;
+    _dedupe_key?: unknown;
+    dedupe_key?: unknown;
+  };
+  if (typeof delivery_id === "string" && delivery_id) return delivery_id;
+  const key = _dedupe_key ?? dedupe_key;
+  return typeof key === "string" && key.startsWith(DELIVERY_INPUT_KEY_PREFIX)
+    ? key.slice(DELIVERY_INPUT_KEY_PREFIX.length)
+    : undefined;
+}
+
 export function pendingChatSendMatchesEvent(
   pending: PendingChatSend,
   event: SoulSSEEvent,
@@ -21,6 +36,8 @@ export function pendingChatSendMatchesEvent(
   if (event.type !== "user_message" && event.type !== "intervention_sent") return false;
 
   const candidate = event as SoulSSEEvent & { text?: unknown; attachments?: unknown };
+  const deliveryId = eventDeliveryId(event);
+  if (deliveryId !== undefined) return deliveryId === pending.id;
   if (typeof candidate.text !== "string") return false;
   if (candidate.text === pending.messageText) return true;
   if (pending.attachmentPaths.length === 0) return false;

@@ -33,7 +33,6 @@ export {
 } from "./session-snapshot-helpers";
 export { normalizeSessionStatus } from "../shared/session-status";
 export {
-  applyCatalogDisplayNames,
   mergeCatalogBoardItemsDelta,
   mergeCatalogSessionsDelta,
   mergeSessionAssignmentsFromSummaries,
@@ -324,6 +323,7 @@ export type SessionUpdatesPatch = Partial<
     | "lastReadEventId"
     | "reviewRequired"
     | "reviewState"
+    | "historyArchived"
     // F-10C fix(2026-05-08): SSE session_updated wire가 운반하는 user 프로필.
     // catalog API와 정합 — userName/userPortraitUrl이 SessionSummary(UserProfile extend)
     // 멤버이므로 Pick 범위 확장만으로 타입 정합.
@@ -378,6 +378,10 @@ export function buildSessionUpdates(
   }
   if (event.userPortraitUrl !== undefined && event.userPortraitUrl !== null) {
     updates.userPortraitUrl = event.userPortraitUrl;
+  }
+  const historyArchived = event.history_archived ?? event.historyArchived;
+  if (historyArchived !== undefined) {
+    updates.historyArchived = historyArchived === true;
   }
   return updates;
 }

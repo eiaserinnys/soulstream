@@ -12,10 +12,10 @@ export type LayoutContinuity = {
   getMemoryDraft(generation: string | number, role: string, target: string): string | undefined;
   setMemoryDraft(generation: string | number, role: string, target: string, value: string): void;
   clearMemoryDraftIfMatches(generation: string | number, role: string, target: string, expected: string): void;
-  getComposerReplyTarget<T>(key: string): T | undefined;
-  setComposerReplyTarget<T>(key: string, value: T | null): void;
   getViewState<T>(key: string): T | undefined;
   setViewState<T>(key: string, value: T): void;
+  getCardVisitKey(cardId: string): string;
+  endCardVisit(cardId: string): void;
   getPhoneStateSnapshot(): InitialState | null;
   setPhoneStateSnapshot(state: InitialState | null): void;
   getTabletStateSnapshot(): InitialState | null;
@@ -33,11 +33,12 @@ function memoryDraftKey(generation: string | number, role: string, target: strin
 export function LayoutContinuityProvider({ children }: { children: React.ReactNode }) {
   const scrollRef = useRef(new Map<string, ScrollPosition>());
   const draftRef = useRef(new Map<string, string>());
-  const replyTargetRef = useRef(new Map<string, unknown>());
   const viewStateRef = useRef(new Map<string, unknown>());
   const phoneStateRef = useRef<InitialState | null>(null);
   const tabletStateRef = useRef<InitialState | null>(null);
   const lastLocationRef = useRef<NormalizedNavigationLocation | null>(null);
+  const cardVisitRef = useRef<{ cardId: string; key: string } | null>(null);
+  const visitSequenceRef = useRef(0);
 
   const value = useMemo<LayoutContinuity>(() => {
     const getScrollPosition = (key: string) => scrollRef.current.get(key);
@@ -57,14 +58,16 @@ export function LayoutContinuityProvider({ children }: { children: React.ReactNo
         const key = memoryDraftKey(generation, role, target);
         if (draftRef.current.get(key) === expected) draftRef.current.delete(key);
       },
-      getComposerReplyTarget: <T,>(key: string) => replyTargetRef.current.get(key) as T | undefined,
-      setComposerReplyTarget: <T,>(key: string, replyTarget: T | null) => {
-        if (replyTarget === null) replyTargetRef.current.delete(key);
-        else replyTargetRef.current.set(key, replyTarget);
-      },
       getViewState: <T,>(key: string) => viewStateRef.current.get(key) as T | undefined,
       setViewState: <T,>(key: string, state: T) => {
         viewStateRef.current.set(key, state);
+      },
+      getCardVisitKey: cardId => {
+        if (cardVisitRef.current?.cardId !== cardId) cardVisitRef.current = { cardId, key: String(++visitSequenceRef.current) };
+        return cardVisitRef.current.key;
+      },
+      endCardVisit: cardId => {
+        if (cardVisitRef.current?.cardId === cardId) cardVisitRef.current = null;
       },
       getPhoneStateSnapshot: () => phoneStateRef.current,
       setPhoneStateSnapshot: state => {
@@ -77,6 +80,8 @@ export function LayoutContinuityProvider({ children }: { children: React.ReactNo
       getLastLocation: () => lastLocationRef.current,
       setLastLocation: location => {
         lastLocationRef.current = location;
+        const cardId = location && 'cardId' in location ? location.cardId : undefined;
+        if (cardVisitRef.current && cardVisitRef.current.cardId !== cardId) cardVisitRef.current = null;
       },
     };
   }, []);

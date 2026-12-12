@@ -30,10 +30,10 @@ function provider(
 
 function quota(overrides: Partial<UsageSummaryQuota> = {}): UsageSummaryQuota {
   return {
-    id: "claude:weekly:fable",
-    label: "Fable",
+    id: "claude:weekly:mike",
+    label: "Mike",
     window: "7d",
-    model: "Fable",
+    model: "Mike",
     remainingPercent: 30,
     resetAt: now.getTime() / 1_000 + WEEK_SECONDS,
     ...overrides,
@@ -59,6 +59,22 @@ describe("computeWeeklyHeadroom", () => {
 });
 
 describe("resolveWeeklyHeadroom", () => {
+  it("ignores a window whose reset time has already passed", () => {
+    const passed = now.getTime() / 1_000 - 1;
+    expect(resolveWeeklyHeadroom(
+      provider({ weeklyRemainingPercent: 0, weeklyResetAt: passed }),
+      [quota({ remainingPercent: 30 })],
+      false,
+      now,
+    )).toMatchObject({ remaining_percent: 30 });
+    expect(resolveWeeklyHeadroom(
+      provider(),
+      [quota({ remainingPercent: 0, resetAt: passed })],
+      false,
+      now,
+    )).toMatchObject({ status: "unavailable", remaining_percent: null });
+  });
+
   it("chooses the lowest headroom among the provider window and applicable quota candidates", () => {
     const resetAt = now.getTime() / 1_000 + WEEK_SECONDS;
     expect(resolveWeeklyHeadroom(
@@ -77,7 +93,7 @@ describe("resolveWeeklyHeadroom", () => {
       window_remaining_percent: 100,
       resets_at: new Date(resetAt * 1_000).toISOString(),
       observed_at: now.toISOString(),
-      quota_label: "Fable",
+      quota_label: "Mike",
       blocking_quota: null,
     });
   });

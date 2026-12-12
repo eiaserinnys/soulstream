@@ -43,6 +43,8 @@ export interface McpCallContext {
 }
 
 export interface McpHostOptions {
+  systemTimezone?: () => string;
+  app?: import("fastify").FastifyInstance;
   resolveSessionOwner?: import("../session/session_owner.js").SessionOwnerResolver;
   ownedAgents?: import("../owned-agents/service.js").OwnedAgentService;
   sessionMessages?: SessionActionCommandRouteOptions;

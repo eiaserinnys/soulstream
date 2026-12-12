@@ -34,3 +34,25 @@ export function cardWorkspaceLayoutForKey(workspaceWidth:number,current:CardWork
  if(key!=="ArrowLeft"&&key!=="ArrowRight")return undefined;
  return resizeCardWorkspace(workspaceWidth,current,(key==="ArrowLeft"?-1:1)*workspaceWidth*WORKSPACE_SPLIT_STEP/100,edge);
 }
+
+export const CARD_RAIL_DEFAULT_WIDTH = 384;
+export const CARD_RAIL_MIN_WIDTH = 256;
+export const CARD_RAIL_MAX_WIDTH = 600;
+export const CARD_DETAIL_MIN_WIDTH = 448;
+export const CARD_LIST_KEY_STEP = 24;
+export function cardRailWidth(requested:number|null, sheetWidth:number):number {
+ const maximum=Math.max(CARD_RAIL_MIN_WIDTH,Math.min(CARD_RAIL_MAX_WIDTH,sheetWidth-V3_PANEL_GAP_PX-CARD_DETAIL_MIN_WIDTH));
+ return Math.max(CARD_RAIL_MIN_WIDTH,Math.min(requested??CARD_RAIL_DEFAULT_WIDTH,maximum));
+}
+
+export function cardSheetBounds(clientWidth:number, railPreference:number|null) {
+ const maximum=Math.max(0,clientWidth-2*V3_PANEL_GAP_PX);
+ const rail=Math.max(CARD_RAIL_MIN_WIDTH,Math.min(railPreference??CARD_RAIL_DEFAULT_WIDTH,CARD_RAIL_MAX_WIDTH));
+ return {minimum:Math.min(maximum,rail+V3_PANEL_GAP_PX+CARD_DETAIL_MIN_WIDTH),maximum};
+}
+
+export function cardSheetWidth(requested:number|null, clientWidth:number, workspaceWidth:number, railPreference:number|null):number {
+ const {minimum,maximum}=cardSheetBounds(clientWidth,railPreference);
+ const besideNavigation=CARD_RAIL_DEFAULT_WIDTH+V3_PANEL_GAP_PX+Math.max(cardWorkspaceLayout(workspaceWidth).cardWidth,CARD_DETAIL_MIN_WIDTH);
+ return Math.max(minimum,Math.min(requested??(besideNavigation>workspaceWidth?maximum:besideNavigation),maximum));
+}

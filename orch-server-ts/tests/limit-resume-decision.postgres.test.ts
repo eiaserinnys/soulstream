@@ -120,7 +120,6 @@ describePostgres("ResumeAfterLimit wake decision for a card-less session", () =>
       ALTER TABLE sessions ADD COLUMN IF NOT EXISTS card_id TEXT;
       ALTER TABLE sessions ADD COLUMN IF NOT EXISTS termination_reason TEXT;
       ALTER TABLE sessions ADD COLUMN IF NOT EXISTS termination_event_id INTEGER;
-      CREATE TABLE system_settings (setting_key TEXT PRIMARY KEY, value JSONB NOT NULL);
       CREATE TABLE soulstream_schedules (
         schedule_id TEXT PRIMARY KEY,
         session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,

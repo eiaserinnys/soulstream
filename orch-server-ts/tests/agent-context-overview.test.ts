@@ -11,7 +11,7 @@ const source = (n: number, extra: Record<string, unknown> = {}) => ({
 
 const dbProfile = {
   agentId: "central", name: "Central", contextBundles: ["common"], atomContexts: [ctx(2)],
-  defaultPreset: null, aliases: [], hasPortrait: false, portrait: null, version: 1, createdAt: "", updatedAt: "",
+  defaultPreset: null, aliases: [], allowedTools: null, disallowedTools: null, claudePermissionMode: null, hasPortrait: false, portrait: null, version: 1, createdAt: "", updatedAt: "",
 };
 
 type PreviewCall = { agent_id?: string; ignore_conditions?: boolean; summary_only?: boolean; session?: Record<string, unknown> };
@@ -100,5 +100,35 @@ describe("agent context overview", () => {
     const response = await app.inject({ url: "/api/nodes/node-z/agents/context-overview" });
     expect(response.statusCode).toBe(503);
     expect(response.json().error.code).toBe("NODE_AGENT_CONTEXT_PREVIEW_UNAVAILABLE");
+  });
+});
+
+describe("agent context previews across nodes", () => {
+  it("previews every bound node and reports a disconnected node as unavailable", async () => {
+    const preview = { manifest: { sources: [source(1)] }, assembled: "body", sections: [], atom_base_url: null };
+    const calls: Array<{ nodeId: string; input: PreviewCall }> = [];
+    const app = Fastify();
+    registerAgentContextOverviewRoutes(app, {
+      provider: {
+        listAgentProfiles: async (nodeId) => nodeId === "node-a" ? { central: { name: "Central", source: "db", backend: "codex" } } : undefined,
+        previewAgentContext: async (nodeId, input) => { calls.push({ nodeId, input: input as PreviewCall }); return preview; },
+      },
+      profileRepository: { list: async () => [{ ...dbProfile, node_bindings: [
+        { node_id: "node-a", workspace_dir: "/workspace/a" },
+        { node_id: "node-b", workspace_dir: "/workspace/b" },
+      ] }] },
+      bundleRepository: { list: async () => [] },
+    });
+    open = app;
+    const response = await app.inject({ url: "/api/agent-profiles/central/context-previews" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ agent_id: "central" });
+    expect(response.json().nodes).toEqual([
+      { node_id: "node-a", status: "ok", preview, error: null },
+      { node_id: "node-b", status: "unavailable", preview: null, error: "Node node-b is not connected" },
+    ]);
+    expect(calls).toEqual([{ nodeId: "node-a", input: { agent_id: "central", session: { source: "browser", backend: "codex", agent: "central" } } }]);
+    expect((await app.inject({ url: "/api/agent-profiles/missing/context-previews" })).statusCode).toBe(404);
   });
 });

@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, View, type ViewProps } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import type { ApiClient } from '../../api/client';
@@ -13,6 +14,7 @@ export function BoardDragCard(props: {
   onStart(event: BoardDragEvent): void; onMove(event: BoardDragEvent): void;
   onDrop(event: BoardDragEvent): void; onFinish(): void;
 }) {
+  const { t: translate } = useTranslation();
   const latest = useRef(props); latest.current = props;
   const suppressUntil = useRef(0);
   const secondaryDown = useRef(false);
@@ -78,7 +80,7 @@ export function BoardDragCard(props: {
     },
   } : {};
   return <GestureDetector gesture={gesture} touchAction="auto"><View testID={`board-card-gesture-${props.card.id}`} collapsable={false} {...secondary} {...webContext}
-    accessibilityActions={[{ name: 'showMenu', label: '카드 메뉴' }]}
+    accessibilityActions={[{ name: 'showMenu', label: translate('app-cards:board.cardMenu') }]}
     onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'showMenu') menu(); }} style={{ opacity: props.dragging ? 0.35 : 1 }}>
     <PostItCard ref={cardRef} api={props.api} card={props.card} variant="compact" boardManaged alignPaper={props.alignPaper}
       canPress={canPress} canOpenContextMenu={canOpenContextMenu} onOpen={open} />

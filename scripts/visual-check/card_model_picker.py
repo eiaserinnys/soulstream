@@ -2,7 +2,7 @@
 """모델 고르기 화면과 한도 안내 시각 검수 (카드 #1901 단위 3A).
 
 가짜 응답(Fake를 이은 ModelFake)으로 모델 목록과 카드를 내려 아래 장면을 넓은 폭(1440)과 좁은 폭(360)으로 찍는다.
-프리셋 id와 이름은 model-catalog.yaml의 실제 값이고, 한도를 다 쓴 모델(resets_at 포함)과 여러 backend를 섞었다.
+가상 프리셋과 한도를 다 쓴 모델(resets_at 포함), 여러 backend를 섞었다.
 바꾸기 전 빌드는 --prefix before-, 바뀐 빌드는 --prefix after-로 찍는다. 운영 사이트에는 접속하지 않는다.
 
   a-quota-rows         홈 실행 조합 선택기: 한도를 다 쓴 모델에 사유와 해제 시각
@@ -27,8 +27,6 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import yaml
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from playwright.sync_api import expect, sync_playwright  # noqa: E402
@@ -41,9 +39,8 @@ HOME_PREFERENCES = {"openOnStart": False, "lastSessionId": None, "showWeeklyUsag
 OVERFLOW = "() => document.documentElement.scrollWidth <= window.innerWidth"
 RESETS_AT = "2026-11-28T03:20:00.000Z"
 MONTH_RESETS_AT = "2026-12-20T00:00:00.000Z"
-NO_MODELS = "쓸 수 있는 모델이 없습니다. 설정의 「코딩 에이전트 연결」에서 이 노드의 로그인을 확인하세요."
-MAIN_NODE, BARE_NODE = "eiaserinnys", "eias-linegames"
-CATALOG = Path(__file__).resolve().parents[2] / "packages" / "model-catalog" / "data" / "model-catalog.yaml"
+NO_MODELS = "쓸 수 있는 모델이 없습니다. 설정의 「AI 연결과 사용량」에서 이 노드의 로그인을 확인하세요."
+MAIN_NODE, BARE_NODE = "node-m", "node-k"
 
 
 def preset(source, **extra):
@@ -55,15 +52,9 @@ def exhausted(source, reason_label, resets_at):
     return preset(source, reason="quota_exhausted", reason_label=reason_label, resets_at=resets_at)
 
 
-def by_backend(catalog, backend, count):
-    return [item for item in catalog if item["backend"] == backend and "(" not in item["label"]][:count]
-
-
-# 이름은 코드에 적지 않고 카탈로그(정본)에서 읽는다. 앞쪽 프리셋을 backend별로 골라 쓴다.
-_CATALOG = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))["presets"]
-CLAUDE = by_backend(_CATALOG, "claude", 4)
-CODEX = by_backend(_CATALOG, "codex", 3)
-ANTIGRAVITY = by_backend(_CATALOG, "antigravity", 1)
+CLAUDE = [{"id": f"preset-a-{i}", "label": f"Label A {i}", "backend": "claude"} for i in range(4)]
+CODEX = [{"id": f"preset-b-{i}", "label": f"Label B {i}", "backend": "codex"} for i in range(3)]
+ANTIGRAVITY = [{"id": "preset-c", "label": "Label C", "backend": "antigravity"}]
 MAIN_PRESETS = [
     *(preset(item) for item in CLAUDE[:3]),
     exhausted(CODEX[0], "7일 사용량 제한", RESETS_AT),
@@ -81,7 +72,7 @@ CODEX_FIRST = [item["label"] for item in MAIN_PRESETS if item["backend"] == "cod
 CLAUDE_FIRST = [item["label"] for item in MAIN_PRESETS if item["backend"] == "claude"]
 CODEX_ORDER = CODEX_FIRST + [label for label in LABELS if label not in CODEX_FIRST]
 AGENTS = [
-    {"id": "roselin", "name": "로젤린", "backend": "codex", "default_preset": CODEX[0]["id"]},
+    {"id": "agent-q", "name": "라온빈", "backend": "codex", "default_preset": CODEX[0]["id"]},
     {"id": "claude-default", "name": "Claude Default", "backend": "claude", "default_preset": ""},
     {"id": "codex-default", "name": "Codex Default", "backend": "codex", "default_preset": ""},
 ]
@@ -107,7 +98,7 @@ class ModelFake(Fake):
         self.execute_calls = 0
 
     def node_list(self):
-        return [NODE, {**NODE, "nodeId": BARE_NODE, "port": 3106}]
+        return [{**NODE, "nodeId": MAIN_NODE}, {**NODE, "nodeId": BARE_NODE, "port": 3106}]
 
     def handle(self, route):
         request = route.request
@@ -181,7 +172,7 @@ def shot(popup_or_page, out: Path, prefix: str, name: str, width: int):
 def scene_picker(browser, base, out: Path, prefix: str, width: int, current: bool):
     fake = ModelFake()
     context, page, popup = open_picker(browser, base, fake, width)
-    pick(popup, "에이전트", "로젤린")
+    pick(popup, "에이전트", "라온빈")
     if current:
         sol = popup.locator('section[aria-label="모델"] button', has_text=CODEX[0]["label"])
         reason = sol.locator(".v3-card-execution-reason").inner_text()

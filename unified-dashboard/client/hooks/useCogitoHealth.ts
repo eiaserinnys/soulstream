@@ -9,7 +9,6 @@ import {
 export interface UseCogitoHealthResult {
   summary: CogitoHealthSummary | null;
   loading: boolean;
-  refreshing: boolean;
   error: string | null;
   refresh: () => void;
 }
@@ -20,6 +19,7 @@ export function useCogitoHealth(request?: typeof fetch): UseCogitoHealthResult {
     queryFn: () => fetchCogitoBriefs(request),
     staleTime: 30_000,
     refetchInterval: false,
+    notifyOnChangeProps: ["data", "error", "isLoading"],
   });
 
   const summary = useMemo(
@@ -30,7 +30,6 @@ export function useCogitoHealth(request?: typeof fetch): UseCogitoHealthResult {
   return {
     summary,
     loading: query.isLoading,
-    refreshing: query.isFetching && Boolean(query.data),
     error: query.error instanceof Error ? query.error.message : null,
     refresh: () => {
       void query.refetch();

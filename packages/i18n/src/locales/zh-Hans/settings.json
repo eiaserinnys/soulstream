@@ -41,9 +41,13 @@
       "description": "管理重复任务及其下次执行时间。"
     },
     "agents": {
-      "label": "智能体配置",
-      "shortLabel": "智能体配置",
+      "label": "智能体",
+      "shortLabel": "智能体",
       "description": "管理智能体配置和默认执行环境。"
+    },
+    "context_bundles": {
+      "label": "上下文包",
+      "description": "管理多个配置共享的 Atom 上下文包。"
     },
     "mcp": {
       "label": "MCP",
@@ -53,9 +57,13 @@
       "label": "技能与目录",
       "description": "查看技能与目录的关联、使用位置和验证结果。"
     },
+    "model_catalog": {
+      "label": "模型目录",
+      "description": "管理模型预设、单价和默认值。"
+    },
     "coding_agents": {
-      "label": "连接编程智能体",
-      "shortLabel": "连接编程智能体",
+      "label": "AI 连接与用量",
+      "shortLabel": "AI 连接与用量",
       "description": "管理各节点的编程智能体登录。"
     },
     "git_repos": {
@@ -65,6 +73,11 @@
     "nodes": {
       "label": "节点",
       "description": "查看运行任务的设备及连接状态。"
+    },
+    "node_placement": {
+      "label": "节点部署与隔离",
+      "shortLabel": "节点部署与隔离",
+      "description": "管理默认执行节点和受限会话隔离文档。"
     },
     "usage_stats": {
       "label": "会话统计",
@@ -76,7 +89,7 @@
     },
     "session_review": {
       "label": "请求审核",
-      "description": "指定哪些请求需要在执行前审核。"
+      "description": "指定哪些请求在执行结束后进入审核列表。"
     },
     "users": {
       "label": "用户",
@@ -84,13 +97,18 @@
     },
     "file_storage": {
       "label": "文件存储",
-      "description": "连接用于保存附件的存储服务。"
+      "description": "连接用于保存附件和会话记录的存储服务。"
+    },
+    "installation": {
+      "label": "安装环境",
+      "description": "设置发布来源、目录和系统时区。"
     }
   },
   "groups": {
     "personal": "个人设置",
     "sessions": "会话与任务",
-    "agents": "智能体与节点",
+    "agents": "智能体",
+    "nodes": "节点与连接",
     "records": "记录与管理"
   },
   "title": "设置",

@@ -60,7 +60,41 @@ export function createSessionStreamEventFilter(
       return filterSessionDeletedEvent(event, access, feedOnly, options.repository);
     }
 
+    if (access.restricted && (event.type === "card_updated" || event.type === "folder_updated")) {
+      const folders = await options.repository.listFoldersForAccess();
+      return filterFolderDeltaEvent(event, visibleBoardFolderIds(access, folders));
+    }
+
     return event;
+  };
+}
+
+function filterFolderDeltaEvent(
+  event: SessionStreamEvent,
+  visibleFolderIds: ReadonlySet<string>,
+): SessionStreamEvent | null {
+  const isVisible = (value: unknown) => typeof value === "string" && visibleFolderIds.has(value);
+  if (!isVisible(event.folderId)) return null;
+  if (event.type === "folder_updated") return event;
+
+  const card = isRecord(event.card) ? event.card : null;
+  if (event.removedFromScope === true || (card !== null && !isVisible(card.folderId))) {
+    return {
+      type: "card_updated",
+      cardId: event.cardId,
+      folderId: event.folderId,
+      ...(event.version !== undefined ? { version: event.version } : {}),
+      changeScopes: ["deleted"],
+      removedFromScope: true,
+      ...(event.lastEventId !== undefined ? { lastEventId: event.lastEventId } : {}),
+    };
+  }
+  const { sourceFolderId, card: _card, ...visible } = event;
+  const { dependsOn: _crossFolderDependencies, ...visibleCard } = card ?? {};
+  return {
+    ...visible,
+    ...(isVisible(sourceFolderId) ? { sourceFolderId } : {}),
+    ...(card === null ? {} : { card: visibleCard }),
   };
 }
 

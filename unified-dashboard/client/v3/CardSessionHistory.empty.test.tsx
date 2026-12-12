@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import {Component, act, type ReactNode} from "react";
-import {createRoot,type Root} from "react-dom/client";
+import { type Root } from "react-dom/client";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {afterEach,beforeEach,expect,it,vi,type MockInstance} from "vitest";
 import {useDashboardStore} from "@seosoyoung/soul-ui";
 import {orchestratorSessionProvider} from "../providers";
 import {CardSessionHistory} from "./CardSessionHistory";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui",async original=>({...await original<typeof import("@seosoyoung/soul-ui")>(),useSessionMenu:()=>vi.fn()}));
 vi.mock("./SessionRunList",()=>({SessionRunList:()=>null}));
@@ -21,11 +22,11 @@ let root:Root,container:HTMLDivElement,client:QueryClient,renderError:Error|null
 let fetchSessions:MockInstance<typeof orchestratorSessionProvider.fetchSessions>;
 
 beforeEach(()=>{
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+ enableReactAct();
  vi.stubGlobal("ResizeObserver",class {observe(){} unobserve(){} disconnect(){}});
  useDashboardStore.setState({catalog:null});
  renderError=null;
- container=document.createElement("div");document.body.append(container);root=createRoot(container);
+ ({ container, root } = createDomView());
  client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
  fetchSessions=vi.spyOn(orchestratorSessionProvider,"fetchSessions").mockImplementation(async()=>({sessions:[],total:0,hasMore:false}));
 });

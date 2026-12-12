@@ -1,6 +1,8 @@
 import { useLayoutEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { resolveLanguage } from "@soulstream/i18n";
 import type { PersistentTurnUsageMode } from "../../../packages/wire-schema/src/persistent_session_settings";
-import { ChatAttachmentLoaderProvider, ChatView, useDashboardStore, type ChatAttachmentItem, type ChatAttachmentLoader } from "@seosoyoung/soul-ui";
+import { ChatAttachmentLoaderProvider, ChatView, NoticeInputLinesProvider, ReportTimelineRowProvider, useDashboardStore, type ChatAttachmentItem, type ChatAttachmentLoader } from "@seosoyoung/soul-ui";
 import { ChatMessageItem } from "@seosoyoung/soul-ui/components/chat/ChatMessageItem";
 import { useChatTypography } from "@seosoyoung/soul-ui/components/chat/useChatTypography";
 import { ClaudeRuntimeSchedulesPanel } from "@seosoyoung/soul-ui/components/ClaudeRuntimeSchedulesPanel";
@@ -8,6 +10,8 @@ import type { ClaudeRuntimeView } from "@seosoyoung/soul-ui/lib/claude-runtime-p
 import { getSessionResetState } from "@seosoyoung/soul-ui/stores/slices/_session-reset";
 import { flattenTree, type ChatMessage } from "@seosoyoung/soul-ui/lib/flatten-tree";
 import type { SoulSSEEvent } from "@seosoyoung/soul-ui/shared/types";
+import { NOTICE_INPUT_REVIEW_EVENTS } from "./NoticeInputReviewSample";
+import { ReportTimelineRow } from "./ReportTimelineRow";
 
 const REVIEW_SESSION = "components-review-manuscript";
 const PAS_8309_IMAGE_URLS = [
@@ -171,7 +175,7 @@ function ManuscriptColumn() {
     store.setActiveSession(REVIEW_SESSION);
     store.setActiveSessionSummary({
       agentSessionId: REVIEW_SESSION, status: "completed", sessionType: "claude", backend: "claude", eventCount: 10,
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       createdAt: "2026-10-06T00:00:00Z", updatedAt: "2026-10-06T00:00:00Z",
     });
     useDashboardStore.setState({ claudeRuntime: REVIEW_RUNTIME });
@@ -207,7 +211,7 @@ function ManuscriptColumn() {
         user: "User",
         text: "구조화 이미지 첨부입니다.\n\n${PAS_8309_ATTACHMENT_PATHS[0]}\n${PAS_251_LANDSCAPE_ATTACHMENT_PATHS[0]}\n${PAS_251_LANDSCAPE_ATTACHMENT_PATHS[1]}\n/notes/review.txt",
         attachments: [PAS_8309_ATTACHMENT_PATHS[0], ...PAS_251_LANDSCAPE_ATTACHMENT_PATHS, "/notes/review.txt"],
-        node_id: "eiaserinnys",
+        node_id: "node-m",
       },
       { type: "user_message", user: "User", text: "첨부 이미지와 파일 링크입니다.\n\n- 첫째 메모\n- 둘째 메모\n\n```ts\nconst manuscript = true;\n```\n\n| 항목 | 값 |\n| --- | --- |\n| 모양 | 원고형 |\n\n![샘플 이미지](/icon-192.png)\n\n[검수 메모.pdf](https://example.com/review-note.pdf)", context: [{ key: "review-context", label: "검수 컨텍스트", content: "카드 #526 작업 세부 표시 확인" }] },
       { type: "assistant_message", content: "마지막 문장 아래에도 여유가 있습니다." },
@@ -246,14 +250,14 @@ function ManuscriptColumn() {
           },
         },
       },
-      { type: "user_message", text: "다른 세션의 첫 위임 보고입니다.", caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
-      { type: "intervention_sent", user: "roselin", text: "다른 세션이 보낸 개입입니다.", caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
-      { type: "user_message", text: "다른 세션의 세 번째 메시지입니다.", caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
-      { type: "user_message", text: "사람이 보낸 발언은 그대로 보입니다.", caller_info: { source: "browser", display_name: "디렉터님" } },
-      { type: "assistant_message", content: "서소영 응답도 지금처럼 보입니다." },
-      { type: "intervention_sent", user: "Soulstream", text: "시스템 개입은 지금처럼 보입니다.", caller_info: { source: "system", display_name: "Soulstream" } },
-      { type: "intervention_sent", user: "roselin", text: "마지막 agent 묶음의 첫 메시지입니다.", caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
-      { type: "user_message", text: "마지막 agent 묶음의 두 번째 메시지입니다.", caller_info: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" } },
+      { type: "user_message", text: "다른 세션의 첫 위임 보고입니다.", caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
+      { type: "intervention_sent", user: "agent-q", text: "다른 세션이 보낸 개입입니다.", caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
+      { type: "user_message", text: "다른 세션의 세 번째 메시지입니다.", caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
+      { type: "user_message", text: "사람이 보낸 발언은 그대로 보입니다.", caller_info: { source: "browser", user_id: "director@example.com", display_name: "디렉터님" } },
+      { type: "assistant_message", content: "새마음 응답도 지금처럼 보입니다." },
+      { type: "intervention_sent", user: "Soulstream", text: "백그라운드 작업이 끝났습니다.", caller_info: { source: "system", display_name: "Soulstream" } },
+      { type: "intervention_sent", user: "agent-q", text: "마지막 agent 묶음의 첫 메시지입니다.", caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
+      { type: "user_message", text: "마지막 agent 묶음의 두 번째 메시지입니다.", caller_info: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" } },
       {
         type: "session_notification",
         delivery_id: PAS_REVIEW_COMPLETION_DELIVERY_ID,
@@ -279,7 +283,7 @@ function ManuscriptColumn() {
         text: "위임 에이전트 검수 보고입니다.",
         caller_info: {
           source: "agent",
-          agent_node: "eiaserinnys",
+          agent_node: "node-m",
           agent_id: "review-agent",
           agent_name: "검수 에이전트",
         },
@@ -290,8 +294,8 @@ function ManuscriptColumn() {
         user: "User",
         text: "첨부 이미지를 확인해주세요.",
         attachments: [PAS_8309_ATTACHMENT_PATHS[0]],
-        node_id: "eiaserinnys",
-        caller_info: { source: "browser", display_name: "디렉터님" },
+        node_id: "node-m",
+        caller_info: { source: "browser", user_id: "director@example.com", display_name: "디렉터님" },
       },
       { type: "assistant_message", content: PAS_REVIEW_ASSISTANT_RESPONSE },
       { type: "user_message", user: "User", text: "진행 안내와 완료 답변을 확인해줘.", input_id: NARRATION_REVIEW_INPUT_ID },
@@ -323,6 +327,7 @@ function ManuscriptColumn() {
           },
         },
       },
+      ...NOTICE_INPUT_REVIEW_EVENTS,
     ] as SoulSSEEvent[];
     store.processEvents(events.map((event, index) => ({ event, eventId: index + 1 })));
     const argonLiveEvents: SoulSSEEvent[] = [
@@ -406,11 +411,16 @@ function ManuscriptColumn() {
   }, []);
 
   const showPending = (status: "sending" | "failed" | null) => {
-    useDashboardStore.getState().setPendingChatSend(REVIEW_SESSION, status ? {
+    const store = useDashboardStore.getState();
+    if (!status) {
+      store.removePendingChatSend(REVIEW_SESSION, "review-pending");
+      return;
+    }
+    store.setPendingChatSend(REVIEW_SESSION, {
       id: "review-pending", status, text: "대기 발언 첫째 줄\n둘째 줄",
       messageText: "대기 발언 첫째 줄\n둘째 줄", attachmentPaths: [], attachments: [],
       mode: "resume", reason: "전달을 확인하지 못했습니다",
-    } : null);
+    });
   };
   return <div className={MANUSCRIPT_CHAT_REVIEW_COLUMN_CLASS_NAME}>
     <div className="flex flex-wrap gap-2 pb-3 text-xs text-muted-foreground">
@@ -444,7 +454,9 @@ function ManuscriptColumn() {
       }}>작업 세부 표시</button>
     </div>
     <div className="h-screen min-h-0" data-testid="manuscript-review-column">
-      {ready && <ChatView presentation="manuscript" historyEnabled={false} showRuntimeStrips={showWorkDetails} fileUploadUrl="/api/attachments/sessions" />}
+      {ready && <NoticeInputLinesProvider><ReportTimelineRowProvider render={(line, alignmentInset) => <ReportTimelineRow line={line} alignmentInset={alignmentInset} />}>
+        <ChatView presentation="manuscript" historyEnabled={false} showRuntimeStrips={showWorkDetails} fileUploadUrl="/api/attachments/sessions" />
+      </ReportTimelineRowProvider></NoticeInputLinesProvider>}
     </div>
   </div>;
 }
@@ -452,8 +464,10 @@ function ManuscriptColumn() {
 export function PersistentManuscriptChatReviewSample() {
   const { chatTypographyStyle } = useChatTypography();
   const tree = useDashboardStore(state => state.tree);
+  const { t, i18n } = useTranslation();
+  const language = resolveLanguage(i18n.resolvedLanguage, []);
   const rawReviewMessages = useMemo(
-    () => flattenTree(tree).filter(message =>
+    () => flattenTree(tree, { text: { t, language } }).filter(message =>
       message.deliveryId === PAS_REVIEW_COMPLETION_DELIVERY_ID
       || message.deliveryId === PAS_REVIEW_FOLLOWUP_DELIVERY_ID
       || message.inputId === PAS_REVIEW_AGENT_INPUT_ID
@@ -462,7 +476,7 @@ export function PersistentManuscriptChatReviewSample() {
       || ARGON_REVIEW_EMPTY_TEXT_NODE_IDS.includes(message.treeNodeId ?? "")
       || message.treeNodeId === "text-" + ARGON_REVIEW_RESPONSE_STREAM_ID
       || (message.treeNodeType === "complete" && message.totalCostUsd === ARGON_REVIEW_COMPLETE_TOTAL_COST)),
-    [tree],
+    [language, t, tree],
   );
   return <ChatAttachmentLoaderProvider loader={reviewAttachmentLoader}>
     <div className="flex w-full flex-col items-center gap-4 overflow-x-hidden lg:flex-row lg:items-start lg:justify-center" data-testid="persistent-manuscript-chat-review">

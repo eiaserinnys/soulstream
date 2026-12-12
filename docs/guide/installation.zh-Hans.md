@@ -28,7 +28,7 @@
 bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
 ```
 
-`--backends` 接受用逗号分隔的 `claude`、`codex`、`antigravity` 列表，默认值为 `claude,codex`。第一项用作默认配置 `seosoyoung` 和 `seosoyoung-pas` 的后端。省略 `--ref` 和 `--atom-ref` 时，Soulstream 和 atom 都从经过验证的 `origin/beta` 分支安装。要使用最新的开发提交，请用 `main` 上的 `install.sh` 替换 `beta` 的安装脚本，并同时传入 `--ref main --atom-ref main`。也可以用 `--ref <ref>` 固定 Soulstream 的版本，用 `--atom-ref <ref>` 固定 atom 的版本，参数接受分支、标签或提交。
+`--backends` 接受用逗号分隔的 `claude`、`codex`、`antigravity` 列表，默认值为 `claude,codex`。默认常驻会话的智能体是默认智能体组中的 PAS 智能体 Seo Soyoung (PAS) (`seosoyoung-pas`)。省略 `--ref` 和 `--atom-ref` 时，Soulstream 和 atom 都从经过验证的 `origin/beta` 分支安装。要使用最新的开发提交，请用 `main` 上的 `install.sh` 替换 `beta` 的安装脚本，并同时传入 `--ref main --atom-ref main`。也可以用 `--ref <ref>` 固定 Soulstream 的版本，用 `--atom-ref <ref>` 固定 atom 的版本，参数接受分支、标签或提交。
 
 `--worker-port <port>`（范围 1024 至 65534，默认 `4205`）用于更改工作进程的环回端口。MCP 端口是紧接着的下一个端口（默认为 `4206`）。如果同一台计算机上的其他 Soulstream 工作进程已占用 `4205`，例如在 WSL 中运行的工作进程，请使用此选项。重新运行安装程序时省略此选项会沿用上次的端口。
 
@@ -47,8 +47,7 @@ Soulstream 仪表盘和 atom 共用管理员密码。
 - Soulstream 的仪表盘、编排服务器和工作进程。
 - 存放指令和技能的知识树 atom（`/home/soulstream/atom`，环回端口 `4200`），以及它专用的 PostgreSQL 数据库和 API 密钥。
 - atom 中的初始指令和技能。
-- 默认智能体配置 `seosoyoung` 和 `seosoyoung-pas`。
-- 为每个所选后端创建默认配置 (`claude-default`、`codex-default`、`antigravity-default`)。选用 `claude` 时还会创建 `card-orchestrator`。
+- 为每个所选后端创建默认智能体 (`claude-default`、`codex-default`、`antigravity-default`)。它们是可在仪表盘设置中编辑的中央智能体配置。重新运行时保留已有配置，无论是否存在旧的本地配置文件。此外，还会创建与默认指令配套的默认智能体组。列表和条件请参阅 [Default agents created by the installers](configuration.md#default-agents-created-by-the-installers)。
 - 启用并启动三个 systemd 服务 `soulstream-atom.service`、`soulstream-orch.service` 和 `soulstream-worker.service`。
 
 安装程序会安装所需软件包、创建 `soulstream` 用户，配置 Node.js、所选的 CLI 和 PostgreSQL，并克隆 Soulstream 和 atom 仓库。它会构建并启动 atom，签发 API 密钥并加载初始指令。随后配置和构建 Soulstream，初始化数据库架构，并用 systemd 启动服务。最后创建本地工作区文件夹，检查服务连接和认证。安装日志位于 `/var/log/soulstream-install.log`。
@@ -62,7 +61,7 @@ Soulstream 仪表盘和 atom 共用管理员密码。
 
 安装结束前，安装程序会刷新模型预设状态，最多尝试 6 次。每次请求最多用时 60 秒，重试间隔为 10 秒。刷新失败时，安装仍会继续。
 
-安装后，在仪表盘中打开**设置 → 连接编程智能体**，即可连接 Claude、Codex 和 Antigravity，无需在服务器上运行命令。该节点的模型预设会立即刷新。
+安装后，在仪表盘中打开**设置 → AI 连接与用量**，即可连接 Claude、Codex 和 Antigravity，无需在服务器上运行命令。该节点的模型预设会立即刷新。
 
 - **Claude** 使用安装程序启用的账号池。账号数可以为 0。展开 Claude 所在的行，选择**添加账号**。账号池存储尚未建立时，工作进程每次启动都会尝试导入现有的 `~/.claude/.credentials.json`。如果账号身份验证失败，就跳过导入。
 - **Codex** 使用设备代码认证。打开仪表盘显示的网址，输入一次性代码。如果仪表盘提示设备代码认证已关闭，请在 ChatGPT 设置的安全部分开启后重试。
@@ -80,7 +79,7 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 在 `http://127.0.0.1:5200` 打开 Soulstream，在 `http://127.0.0.1:4200` 打开 atom，两处都使用同一管理员密码。使用安装时输入的密码，或者在终端上显示过一次的生成密码。如果是非交互式安装，或之后需要查看密码，请在服务器上运行 `sudo cat /home/soulstream/soulstream/.admin-password`。选择仪表盘工具栏中的**打开 atom**，可在新标签页打开 atom (`ATOM_PUBLIC_URL`)。
 
-在新的浏览器中，仪表盘默认打开常驻助手会话页面 (`/persistent`)。可在**设置 → 外观与阅读**中更改此行为。安装程序设置了 `PERSISTENT_SESSION_BOOTSTRAP=true`，因此连接第一个编程智能体时，仪表盘会创建并打开一个默认的常驻会话 (`seosoyoung-pas`)。
+在新的浏览器中，仪表盘默认打开常驻助手会话页面 (`/persistent`)。可在**设置 → 外观与阅读**中更改此行为。安装程序设置了 `PERSISTENT_SESSION_BOOTSTRAP=true`，因此连接第一个编程智能体时，仪表盘会用默认智能体组中的 PAS 智能体 Seo Soyoung (PAS) (`seosoyoung-pas`) 创建并打开一个默认的常驻会话。
 
 <a id="updating"></a>
 ### 更新
@@ -184,8 +183,8 @@ Linux 安装程序会配置个人自动化环境，编程智能体可以直接�
 
 安装程序会在 `/home/soulstream/soulstream/.env.soul-server-ts` 中设置 `SESSION_ISOLATION_MODE=off`，因此会话在没有隔离的情况下运行。各后端使用以下设置，无需审批即可执行。
 
-- **Claude** 的默认权限模式为 `bypassPermissions`，并启用 SDK 选项 `allowDangerouslySkipPermissions`。可以在智能体配置中用 `claude_permission_mode` 更改，安装后的配置使用默认模式。
-- 选择 `codex` 时，安装程序设置 `CODEX_ADAPTER_MODE=app-server`。线程以 `approvalPolicy: "never"` 和 `sandbox: "danger-full-access"` 启动，每轮使用 `sandboxPolicy: { type: "dangerFullAccess" }`。SDK 传输使用 `approvalPolicy: "never"` 和 `sandboxMode: "danger-full-access"`。
+- **Claude** 的默认权限模式为 `bypassPermissions`，并启用 SDK 选项 `allowDangerouslySkipPermissions`。可以在智能体配置中用 `claude_permission_mode` 更改，安装程序不设置该值。
+- 选择 `codex` 时，安装程序设置 `CODEX_ADAPTER_MODE=app-server`。线程以 `approvalPolicy: "never"` 和 `sandbox: "danger-full-access"` 启动，每轮使用 `sandboxPolicy: { type: "dangerFullAccess" }`。
 - **Antigravity** 的 `agy` 以 `--dangerously-skip-permissions` 启动。
 
 智能体可以 `soulstream` 用户身份，在该账号有权限的范围内编辑文件和运行命令。安装程序为服务创建的文件归 `soulstream` 用户所有，因此智能体可以读取。`0600` 权限会限制其他用户访问。
@@ -201,7 +200,7 @@ Linux 安装程序会配置个人自动化环境，编程智能体可以直接�
 <a id="requirements"></a>
 ## 运行要求
 
-- **Node.js** 22.5 或更高版本 (`>=22.5`)。
+- **Node.js** 24 或更高版本 (`>=24`)。
 - **pnpm** `10.32.1`（通过 `corepack enable` 管理）。
 - **PostgreSQL** 用于 `orch-server-ts` 的权威数据存储。执行工作进程 (`soul-server-ts`) 不连接 PostgreSQL。
 - **Python** 3.11 或更高版本（Windows 工作进程安装程序会检查）。
@@ -212,16 +211,16 @@ Linux 安装程序会配置个人自动化环境，编程智能体可以直接�
 PowerShell 安装程序 ([`install/install-windows.ps1`](../../install/install-windows.ps1)) 会在一台 Windows 计算机上直接安装编排服务器、本地工作进程、atom 和仪表盘，无需 Docker 或 WSL。需要 x64 版 Windows 10 或 11，并以管理员身份启动 PowerShell。Windows PowerShell 5.1 和 PowerShell 7 都能运行，执行策略不限。请预留约 4 GB 内存和 10 GB 磁盘空间。
 
 ```powershell
-irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex
+irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex
 ```
 
 要传入选项，请将脚本作为脚本块运行。
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1'))) -WorkerPort 4305
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1'))) -WorkerPort 4305
 ```
 
-安装程序使用 Soulstream 和 atom 的 `main` 渠道。
+省略 `-Ref` 和 `-AtomRef` 时，Soulstream 和 atom 都从经过验证的 `origin/beta` 分支安装。要使用最新的开发提交，请同时传入 `-Ref main -AtomRef main`。
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -229,24 +228,24 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 | `-WorkerPort` | `4205` | 工作进程端口。内部 MCP 端口是紧接着的下一个端口 |
 | `-Backends` | `claude,codex` | 要配置的编程智能体。Windows 不支持 Antigravity |
 | `-PublicUrl`、`-AtomPublicUrl` | `http://127.0.0.1:5200`、`http://127.0.0.1:4200` | 浏览器打开仪表盘和 atom 的地址，适用于反向代理等地址与默认值不同的情况。每个值都是没有路径的 `http://` 或 `https://` 源。服务器仍在 `5200` 和 `4200` 上监听 |
-| `-Ref`、`-AtomRef` | `main` | Soulstream 和 atom 的分支、标签或提交 |
-| `-PostgresPassword` | 无 | 已有 PostgreSQL 17 的超级用户密码 |
+| `-Ref`、`-AtomRef` | `beta` | Soulstream 和 atom 的分支、标签或提交 |
+| `-PostgresPassword` | 无 | PostgreSQL 17 的超级用户密码。已有服务时，安装程序用它登录。由安装程序自己安装 PostgreSQL 时，会把它设为该密码（只能是单行的可打印 ASCII 字符，否则在开始安装前就会停止）。省略时随机生成密码 |
 | `-AdminPasswordFile` | 无 | 存放管理员密码的单行文件。省略时生成新密码 |
 | `-Lang` | 保存或检测到的语言 | 完整安装使用的[安装语言](#installer-language) |
 | `-NonInteractive` | 关闭 | 跳过所有输入提示 |
 
 安装程序会配置以下内容。
 
-- 通过 `winget` 安装缺少的工具：Node.js 22.5 或更高版本、Git、Python 3.11 或更高版本，以及 pnpm `10.32.1`。
-- PostgreSQL 17。如果已有 `postgresql-x64-17` 服务，就使用该服务并将其设为自动启动。否则安装只在 `localhost` 上监听的服务，并将超级用户密码存到 `<InstallRoot>\.postgres-superuser-password`。
+- 通过 `winget` 安装缺少的工具：Node.js 24 及以上但低于 26（缺少时安装 Node.js 24）、Git、Python 3.11 或更高版本，以及 pnpm `10.32.1`。
+- PostgreSQL 17。如果已有 `postgresql-x64-17` 服务，就使用该服务并将其设为自动启动。否则安装只在 `localhost` 上监听的服务，并将超级用户密码存到 `<InstallRoot>\.postgres-superuser-password`。密码通过临时文件而不是 `winget` 命令行传给 PostgreSQL 安装程序，`<InstallRoot>\logs` 中的安装程序日志副本会将其遮蔽。在已有安装上不带 `-PostgresPassword` 重新安装时，会依次从该文件和 `%USERPROFILE%\.soulstream-postgres-superuser-password`（见下文卸载）读取密码。
 - `soulstream` 和 `atom` 数据库，以及 `soulstream` 角色。
 - 从源码构建的 Soulstream 和 atom，分别位于 `<InstallRoot>\soulstream` 和 `<InstallRoot>\atom`。智能体工作区为 `<InstallRoot>\workspace`。
 - 所选且尚未安装的 Claude Code CLI（官方 Windows 安装程序）和 Codex CLI (`npm install -g @openai/codex`)。已有的 CLI 和用户文件夹中的设置会保留。Claude 安装程序把 `claude.exe` 放在 `%USERPROFILE%\.local\bin`，不添加到 `PATH`。工作进程在该路径查找 CLI，用户的 `PATH` 保持原样。若仍找不到所选 CLI，安装会停止，并提示如何安装该 CLI 或将其从 `-Backends` 中移除。
 - `<InstallRoot>\venv` 中的 [Haniel](https://github.com/eiaserinnys/haniel)，它会运行 atom (`4200`)、编排服务器 (`5200`) 和工作进程三个服务。所有服务只监听 `127.0.0.1`。如果端口已被占用，安装程序会显示占用端口的程序并中止。
 
-安装完成后，打开 `http://127.0.0.1:5200`，用管理员密码登录。安装程序会在结束时显示密码，并将其保存在 `<InstallRoot>\soulstream\.admin-password`。atom 在 `http://127.0.0.1:4200`，使用同一密码登录。如果 atom 仪表盘构建失败，atom API 仍可使用，Soulstream 仪表盘会隐藏 atom 链接，安装程序会在 Notes 中说明这一情况。
+安装完成后，打开 `http://127.0.0.1:5200`，用管理员密码登录。安装程序不会显示密码，只告知保存密码的文件路径 `<InstallRoot>\soulstream\.admin-password`。atom 在 `http://127.0.0.1:4200`，使用同一密码登录。如果 atom 仪表盘构建失败，atom API 仍可使用，Soulstream 仪表盘会隐藏 atom 链接，安装程序会在 Notes 中说明这一情况。
 
-Soulstream 把自己的 Claude 和 Codex 登录凭据保存在 `<InstallRoot>\agent-home`。你原有的 Claude Code 和 Codex CLI 登录仍可继续使用。安装后，请在仪表盘中登录一次。要连接编程智能体，打开**设置 → 连接编程智能体**。连接 Claude 时，展开对应行并选择**添加账号**。连接 Codex 时，打开仪表盘显示的网址并输入一次性代码。
+Soulstream 把自己的 Claude 和 Codex 登录凭据保存在 `<InstallRoot>\agent-home`。你原有的 Claude Code 和 Codex CLI 登录仍可继续使用。安装后，请在仪表盘中登录一次。要连接编程智能体，打开**设置 → AI 连接与用量**。连接 Claude 时，展开对应行并选择**添加账号**。连接 Codex 时，打开仪表盘显示的网址并输入一次性代码。
 
 你登录 Windows 时，Soulstream 通过名为 `SoulstreamServer` 的计划任务启动。任务不保存 Windows 密码，因此只在你登录期间运行。安装程序会立即启动任务。如果在当前会话中任务未启动，安装程序会说明这一情况并直接启动 Soulstream。下一次登录时由计划任务接管。
 
@@ -257,10 +256,10 @@ Windows 默认关闭会话隔离，会话直接在工作进程内运行。Antigr
 要卸载，请在以管理员身份启动的 PowerShell 中运行以下命令。如果安装到其他目录，请加上 `-InstallRoot <folder>`。如果 PostgreSQL 由你自行安装，请加上 `-PostgresPassword <password>`，省略时程序会提示输入。
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/uninstall-windows.ps1')))
 ```
 
-卸载程序会停止并删除计划任务及其进程，删除 `soulstream` 和 `atom` 数据库、`soulstream` 角色以及安装目录。PostgreSQL 和编程智能体 CLI 会保留。卸载程序只处理带有 `.soulstream-windows-install` 标记文件的目录，因此 `%LOCALAPPDATA%\Soulstream` 中的 Soulstream 桌面应用不会被移除。
+卸载程序会停止并删除计划任务及其进程，删除 `soulstream` 和 `atom` 数据库、`soulstream` 角色以及安装目录。PostgreSQL 和编程智能体 CLI 会保留。删除安装目录前，卸载程序会把 PostgreSQL 超级用户密码文件移到 `%USERPROFILE%\.soulstream-postgres-superuser-password`（仅当前用户可读），并且只显示这个路径而不是密码；下次安装会从这里读取。卸载程序只处理带有 `.soulstream-windows-install` 标记文件的目录，因此 `%LOCALAPPDATA%\Soulstream` 中的 Soulstream 桌面应用不会被移除。
 
 日志位于 `<InstallRoot>\logs`，包含 `haniel.log`、`haniel.out.log`、`haniel.err.log`，以及每个服务的日志 (`atom.log`、`orch.log`、`worker.log`)。如果某一步失败，安装程序会显示相关日志的末尾内容。
 
@@ -269,7 +268,7 @@ Windows 默认关闭会话隔离，会话直接在工作进程内运行。Antigr
 
 PowerShell 安装程序 ([`install/install.ps1`](../../install/install.ps1)) 将 Windows 上的 `soul-server-ts` 工作进程注册到已有的远程 `orch-server-ts` 控制平面。此脚本只注册工作进程。编排服务器的安装和数据库迁移由远程端负责。
 
-脚本在安装前检查 Python 是否为 3.11 或更高版本，以及 Node.js 是否为 22.5 或更高版本。如果缺少 Claude Code CLI、[Haniel](https://github.com/eiaserinnys/haniel) 或 pnpm `10.32.1`，脚本会安装它们。随后生成 `haniel.yaml` 和 `.env.soul-server-ts`、构建 `soul-server-ts` 并启动工作进程服务。
+脚本在安装前检查 Python 是否为 3.11 或更高版本，以及 Node.js 是否为 24 或更高版本。如果缺少 Claude Code CLI、[Haniel](https://github.com/eiaserinnys/haniel) 或 pnpm `10.32.1`，脚本会安装它们。随后生成 `haniel.yaml` 和 `.env.soul-server-ts`、构建 `soul-server-ts` 并启动工作进程服务。
 
 交互式安装使用以下命令。
 
@@ -306,11 +305,7 @@ corepack enable
 pnpm install --frozen-lockfile
 ```
 
-2. 为本地工作进程复制示例智能体注册表。
-
-```bash
-cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
-```
+2. 启动服务后，在仪表盘设置中配置智能体。
 
 3. 在仓库根目录为工作进程创建 `.env.soul-server-ts`。请在构建前准备好该文件。构建过程会在发布清单中记录文件的指纹。如果文件不再匹配，工作进程会报告 `release manifest mismatch: deployment_env_identity` 并中止启动。
 
@@ -318,7 +313,7 @@ cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=soul-server-ts/config/agents.yaml
+AGENTS_CONFIG_PATH=config/agents.yaml
 MCP_ENABLED=true
 MCP_PATH=/mcp
 MCP_INTERNAL_PORT=4206

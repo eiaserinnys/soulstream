@@ -1,7 +1,5 @@
 import type { ClaudeRuntimeTaskStatus } from "@soulstream/wire-schema";
 import type { ClaudeClientEvent } from "./claude_client_event.js";
-import { attachClaudeBackgroundProvenance } from
-  "./claude_background_provenance.js";
 
 export type ClaudeRuntimeSessionState = "idle" | "running" | "requires_action";
 
@@ -79,67 +77,12 @@ export class ClaudeRuntimeState {
     return false;
   }
 
-  makeTimeoutEvents(runtimeDrainMaxMs: number): ClaudeClientEvent[] {
-    const message = `Claude runtime drain timed out after ${runtimeDrainMaxMs}ms; closing query.`;
-    const events: ClaudeClientEvent[] = [
-      {
-        type: "debug",
-        message,
-      },
-    ];
-
-    for (const [taskId, runtimeTask] of this.runtimeTasksById.entries()) {
-      if (TERMINAL_CLAUDE_RUNTIME_TASK_STATUSES.has(runtimeTask.status)) continue;
-      this.runtimeTasksById.set(taskId, { status: "failed" });
-      const event: ClaudeClientEvent = {
-        type: "claude_runtime_task_notification",
-        taskId,
-        status: "failed",
-        summary: message,
-      };
-      if (this.hasBackgroundProvenance(taskId)) {
-        attachClaudeBackgroundProvenance(event, "sdk_membership");
-      }
-      events.push(event);
-    }
-
-    if (this.runtimeSessionState && this.runtimeSessionState !== "idle") {
-      this.runtimeSessionState = "idle";
-      events.push({
-        type: "claude_runtime_session_state",
-        state: "idle",
-      });
-    }
-
-    events.push({
-      type: "error",
-      fatal: true,
-      errorCode: "claude_runtime_timeout",
-      message,
-    });
-    return events;
-  }
-
   clear(): void {
     this.runtimeTasksById.clear();
     this.activeBackgroundTaskIds.clear();
     this.provenBackgroundTaskIds.clear();
     this.runtimeSessionState = undefined;
   }
-}
-
-export function isRuntimeSystemMessage(message: Record<string, unknown> | undefined): boolean {
-  if (message?.type !== "system") return false;
-  return (
-    message.subtype === "session_state_changed" ||
-    message.subtype === "background_tasks_changed" ||
-    message.subtype === "task_started" ||
-    message.subtype === "task_updated" ||
-    message.subtype === "task_progress" ||
-    message.subtype === "task_notification" ||
-    message.subtype === "notification" ||
-    message.subtype === "mirror_error"
-  );
 }
 
 export function isRuntimeClientEvent(event: ClaudeClientEvent): boolean {

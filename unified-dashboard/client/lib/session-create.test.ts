@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import type { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 
 import { createDashboardSession } from "./session-create";
 
-const queryClient = {} as QueryClient;
+const queryClient = new QueryClient();
 
 function okJson(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -33,8 +33,8 @@ describe("createDashboardSession", () => {
     vi.stubGlobal("fetch", fetchMock);
     const addOptimisticSession = vi.fn();
     const agent = {
-      id: "roselin_codex",
-      name: "Roselin",
+      id: "agent-q_codex",
+      name: "Rowan",
       hasPortrait: true,
       portraitUrl: "/portrait",
       backend: "codex",
@@ -46,7 +46,7 @@ describe("createDashboardSession", () => {
       prompt: "세션 session-a의 기록을 조회해 맥락을 파악한 뒤, 사용자의 지시를 대기해주세요.",
       folderId: "folder-a",
       nodeId: "node-a",
-      agentId: "roselin_codex",
+      agentId: "agent-q_codex",
       agent,
     });
 
@@ -58,7 +58,7 @@ describe("createDashboardSession", () => {
         prompt: "세션 session-a의 기록을 조회해 맥락을 파악한 뒤, 사용자의 지시를 대기해주세요.",
         nodeId: "node-a",
         folderId: "folder-a",
-        profile: "roselin_codex",
+        profile: "agent-q_codex",
       }),
     });
     expect(addOptimisticSession).toHaveBeenCalledWith(
@@ -67,8 +67,8 @@ describe("createDashboardSession", () => {
       "세션 session-a의 기록을 조회해 맥락을 파악한 뒤, 사용자의 지시를 대기해주세요.",
       "folder-a",
       "node-a",
-      "roselin_codex",
-      "Roselin",
+      "agent-q_codex",
+      "Rowan",
       "/portrait",
       "codex",
       null,
@@ -96,7 +96,7 @@ describe("createDashboardSession", () => {
       initialInstruction: "  결과를 표로 정리해줘.  ",
       folderId: "folder-a",
       nodeId: "node-a",
-      agentId: "roselin_codex",
+      agentId: "agent-q_codex",
     });
 
     const requestBody = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
@@ -104,7 +104,7 @@ describe("createDashboardSession", () => {
       initial_instruction: "  결과를 표로 정리해줘.  ",
       nodeId: "node-a",
       folderId: "folder-a",
-      profile: "roselin_codex",
+      profile: "agent-q_codex",
     });
     expect(requestBody).not.toHaveProperty("prompt");
     expect(addOptimisticSession).toHaveBeenCalledWith(
@@ -113,7 +113,7 @@ describe("createDashboardSession", () => {
       assembledPrompt,
       "folder-a",
       "node-a",
-      "roselin_codex",
+      "agent-q_codex",
       null,
       null,
       null,
@@ -133,7 +133,7 @@ describe("createDashboardSession", () => {
       prompt: "hello",
       folderId: "folder-a",
       nodeId: "node-a",
-      agentId: "roselin_codex",
+      agentId: "agent-q_codex",
     })).rejects.toThrow("target node unavailable");
 
     expect(addOptimisticSession).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe("createDashboardSession", () => {
       prompt: "hello",
       folderId: "folder-a",
       nodeId: "node-a",
-      agentId: "roselin_codex",
+      agentId: "agent-q_codex",
     })).rejects.toMatchObject({
       message: "Dashboard user is required",
       status: 401,
@@ -171,14 +171,14 @@ describe("createDashboardSession", () => {
       prompt: "hello",
       folderId: null,
       nodeId: "node-a",
-      agentId: "roselin_codex",
+      agentId: "agent-q_codex",
     });
 
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toMatchObject({
       prompt: "hello",
       folderId: null,
       nodeId: "node-a",
-      profile: "roselin_codex",
+      profile: "agent-q_codex",
     });
   });
 
@@ -196,7 +196,7 @@ describe("createDashboardSession", () => {
       prompt: "hello",
       folderId: "folder-a",
       nodeId: "node-a",
-      agentId: "roselin_codex",
+      agentId: "agent-q_codex",
       sourceSessionId: "source-session",
     });
 
@@ -204,7 +204,7 @@ describe("createDashboardSession", () => {
       prompt: "hello",
       folderId: "folder-a",
       nodeId: "node-a",
-      profile: "roselin_codex",
+      profile: "agent-q_codex",
       sourceSessionId: "source-session",
     });
   });
@@ -224,7 +224,7 @@ describe("createDashboardSession", () => {
       agentSessionId: "8c55c4d8-625b-4b1f-92ec-81dcb52ae453",
       prompt: "first prompt",
       nodeId: "node-a",
-      agentId: "roselin_codex",
+      agentId: "agent-q_codex",
       pageAnchor: { pageId: "page-a", blockId: "block-a", expectedVersion: 7 },
     });
 
@@ -250,7 +250,7 @@ describe("createDashboardSession", () => {
       addOptimisticSession: vi.fn(),
       prompt: "새 run을 시작합니다",
       nodeId: "node-a",
-      agentId: "roselin_codex",
+      agentId: "agent-q_codex",
       predecessorSessionId: "session-predecessor",
     });
 
@@ -294,7 +294,7 @@ describe("createDashboardSession", () => {
       addOptimisticSession: vi.fn(),
       prompt: "새 폴더 run을 시작합니다",
       nodeId: "node-a",
-      agentId: "roselin_codex",
+      agentId: "agent-q_codex",
       contextItems: [{
         key: "page_context_sources",
         content: { pages: [{ page_id: "task-page" }, { page_id: "doc-a" }] },

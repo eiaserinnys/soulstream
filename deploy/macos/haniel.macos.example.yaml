@@ -11,9 +11,8 @@
 #   service directory is `./services/soulstream`.
 # - Python 3.11 or newer is installed because the Darwin build hook
 #   (`deploy/haniel/build-core.sh` -> `build_core_darwin.py`) is Python.
-# - `node` on the service PATH is 22.13 or newer so `node:sqlite` loads without
-#   flags. Node 22.12 works only with `--experimental-sqlite` and is not the
-#   supported configuration for this node.
+# - `node` on the service PATH is 24 or newer so `node:sqlite` loads without
+#   flags.
 # - Homebrew prefix is `/opt/homebrew` on Apple silicon and `/usr/local` on
 #   Intel. Keep both on PATH; the unused one is harmless.
 

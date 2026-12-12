@@ -67,7 +67,7 @@ AUTH_STATUS = {
 # 연결 경계(ConnectionBoundary)가 덮개를 띄우지 않도록 건강 상태와 노드 하나를 알린다.
 HEALTH = {"healthy": True, "ready": True, "draining": False, "build_id": "dev"}
 NODES = [{
-    "nodeId": "eiaserinnys",
+    "nodeId": "node-m",
     "host": "localhost",
     "port": 3105,
     "status": "connected",
@@ -76,6 +76,26 @@ NODES = [{
     "sessionCount": 1,
 }]
 NODES_STREAM = "event: snapshot\ndata: " + json.dumps(NODES) + "\n\n"
+PERSISTENT_SESSIONS = {
+    "sessions": [],
+    "total": 0,
+    "create_defaults": {
+        "node_id": "node-m",
+        "preferred_agent_id": None,
+        "settings": {
+            "default_model": {"model_preset": None, "reasoning_effort": None},
+            "fallback_models": [],
+            "show_generation_separator": True,
+            "show_character": True,
+            "show_jev_candidates": False,
+            "animate_character": True,
+            "turn_usage_mode": "collapsed",
+            "show_turn_usage": True,
+        },
+        "initial_instruction": "",
+        "unavailable_reason": None,
+    },
+}
 
 INIT_SCRIPT = """
 localStorage.setItem('soul-dashboard-theme', '__THEME__');
@@ -176,7 +196,11 @@ def install_page(context, theme: str) -> None:
         lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps({"agents": []})),
     )
     context.route(
-        "**/api/folders",
+        "**/api/persistent-sessions",
+        lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(PERSISTENT_SESSIONS)),
+    )
+    context.route(
+        "**/api/folders*",
         lambda route: route.fulfill(
             status=200,
             content_type="application/json",
@@ -415,6 +439,7 @@ def main() -> int:
                         viewport={"width": width, "height": 1000 if width >= 1280 else 1400},
                         color_scheme=theme,
                         reduced_motion="reduce",
+                        locale="ko-KR",
                     )
                     install_page(context, theme)
                     page = context.new_page()

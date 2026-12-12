@@ -1,3 +1,4 @@
+import { inferProvider } from "../../orch-server-ts/src/usage/session_statistics_normalization_helpers.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -6,14 +7,11 @@ import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
 import {
   findModelProvider,
-  parseModelCatalogYaml,
   resolvePresetProvider,
   type ModelCatalogConfig,
 } from "@soulstream/model-catalog";
 import {
-  modelCatalogPathForRepository,
   openModelCatalogFile,
-  repositoryRootFromEntryUrl,
 } from "@soulstream/model-catalog/file-loader";
 
 import { ClaudeSdkEventMapper } from "../src/engine/claude_sdk_event_mapper.js";
@@ -25,21 +23,17 @@ import {
   type ReleaseManifestBuildInput,
 } from "../src/release/release_manifest.js";
 import {
-  modelCatalogPathForStartup,
   parseReleaseManifest,
 } from "../src/release/release_runtime.js";
 import { runnerChildModelCatalogGetter } from
   "../src/runner/runner_child_engine_factory.js";
 import { parseRunnerChildConfig } from "../src/runner/runner_child_config.js";
 
+import { sampleModelCatalog } from "./helpers/model_catalog.js";
+
 import { makeTempDirSync } from "./helpers/temp_dir.js";
 
-const REPOSITORY_CATALOG_PATH = modelCatalogPathForRepository(
-  repositoryRootFromEntryUrl(import.meta.url),
-);
-const REPOSITORY_CATALOG = parseModelCatalogYaml(
-  fs.readFileSync(REPOSITORY_CATALOG_PATH, "utf-8"),
-);
+const SAMPLE_CATALOG = sampleModelCatalog();
 const silentLogger = pino({ level: "silent" });
 
 async function withTempCatalog<T>(
@@ -47,7 +41,7 @@ async function withTempCatalog<T>(
   fn: (catalogPath: string) => Promise<T> | T,
 ): Promise<T> {
   const directory = makeTempDirSync("model-catalog-runtime-");
-  const catalogPath = path.join(directory, "model-catalog.yaml");
+  const catalogPath = path.join(directory, "catalog.fixture");
   fs.writeFileSync(catalogPath, content, "utf-8");
   try {
     return await fn(catalogPath);
@@ -66,7 +60,7 @@ function writeCatalog(catalogPath: string, catalog: ModelCatalogConfig): void {
 const PRICED_ASSISTANT = {
   type: "assistant",
   message: {
-    model: "claude-opus-5-5",
+    model: "claude-model-a",
     content: [{ type: "text", text: "done" }],
   },
   parent_tool_use_id: null,
@@ -145,38 +139,21 @@ const MANIFEST_INPUT: ReleaseManifestBuildInput = {
 };
 
 describe("model catalog node view", () => {
-  it("filters presets before env resolution: 22 without a group, 27 with china", async () => {
-    await withTempCatalog(JSON.stringify(REPOSITORY_CATALOG), (catalogPath) => {
-      const commonOnly = new ModelCatalog(openModelCatalogFile({ path: catalogPath }), {
-        enabledGroups: [],
-      });
-      const commonAdvertised = commonOnly.advertise({});
-      expect(commonAdvertised).toHaveLength(22);
-      expect(commonAdvertised.map((entry) => entry.id)).not.toContain("kimi-3");
-      expect(commonAdvertised.map((entry) => entry.id)).not.toContain("deepseek-flash-4.1");
-      expect(commonOnly.snapshot().presets).toHaveLength(27);
-
-      const withChina = new ModelCatalog(openModelCatalogFile({ path: catalogPath }), {
-        enabledGroups: ["china"],
-      });
-      const chinaAdvertised = withChina.advertise({});
-      expect(chinaAdvertised).toHaveLength(27);
-      expect(chinaAdvertised.map((entry) => entry.id)).toEqual(expect.arrayContaining([
-        "kimi-2",
-        "kimi-3",
-        "kimi-3.1-pro",
-        "deepseek-flash-4.1",
-        "opencode-deepseek-v4.1-flash-free",
-      ]));
-      expect(chinaAdvertised.find((entry) => entry.id === "kimi-3")).toMatchObject({
-        available: false,
-        reason: "env_unresolved",
+  it("filters a group before resolving its environment", async () => {
+    await withTempCatalog(JSON.stringify(SAMPLE_CATALOG), (catalogPath) => {
+      const store = openModelCatalogFile({ path: catalogPath });
+      const commonOnly = new ModelCatalog(store, { enabledGroups: [] });
+      expect(commonOnly.advertise({}).map((entry) => entry.id)).toEqual(["preset-a", "preset-b", "preset-c", "preset-d"]);
+      expect(commonOnly.snapshot().presets.map((entry) => entry.id)).toContain("preset-e");
+      const grouped = new ModelCatalog(store, { enabledGroups: ["group-a"] });
+      expect(grouped.advertise({}).find((entry) => entry.id === "preset-e")).toMatchObject({
+        available: false, reason: "env_unresolved",
       });
     });
   });
 
   it("reannounces once a valid replacement loads, and warns without throwing when the adapter is not ready", async () => {
-    await withTempCatalog(JSON.stringify(REPOSITORY_CATALOG), async (catalogPath) => {
+    await withTempCatalog(JSON.stringify(SAMPLE_CATALOG), async (catalogPath) => {
       const store = openModelCatalogFile({ path: catalogPath });
       const adapter = { reannounceAgentCatalog: vi.fn(async () => {}) };
       const logger = { error: vi.fn(), warn: vi.fn() };
@@ -189,7 +166,7 @@ describe("model catalog node view", () => {
       store.snapshot();
       expect(adapter.reannounceAgentCatalog).not.toHaveBeenCalled();
 
-      const edited = structuredClone(REPOSITORY_CATALOG);
+      const edited = structuredClone(SAMPLE_CATALOG);
       edited.presets[0]!.label = `${edited.presets[0]!.label} (edited)`;
       writeCatalog(catalogPath, edited);
 
@@ -199,7 +176,7 @@ describe("model catalog node view", () => {
       unsubscribe();
     });
 
-    await withTempCatalog(JSON.stringify(REPOSITORY_CATALOG), (catalogPath) => {
+    await withTempCatalog(JSON.stringify(SAMPLE_CATALOG), (catalogPath) => {
       const store = openModelCatalogFile({ path: catalogPath });
       const logger = { error: vi.fn(), warn: vi.fn() };
       subscribeModelCatalogReannounce({
@@ -208,7 +185,7 @@ describe("model catalog node view", () => {
         logger,
       });
 
-      const edited = structuredClone(REPOSITORY_CATALOG);
+      const edited = structuredClone(SAMPLE_CATALOG);
       edited.price_snapshot.price_version = "test-v2";
       writeCatalog(catalogPath, edited);
 
@@ -220,46 +197,29 @@ describe("model catalog node view", () => {
     });
   });
 
-  it("attributes every Kimi and DeepSeek preset from catalogue data and keeps the Go usage overlay", async () => {
-    const byId = new Map(REPOSITORY_CATALOG.presets.map((preset) => [preset.id, preset]));
-    for (const id of ["kimi-2", "kimi-3", "kimi-3.1-pro"]) {
-      expect(resolvePresetProvider(byId.get(id)!), id).toBe("kimi");
-    }
-    expect(resolvePresetProvider(byId.get("deepseek-flash-4.1")!)).toBe("deepseek");
-    expect(resolvePresetProvider(
-      byId.get("opencode-deepseek-v4.1-flash-free")!,
-    )).toBe("deepseek");
-
-    expect(findModelProvider(REPOSITORY_CATALOG, "kimi-for-coding")).toBe("kimi");
-    expect(findModelProvider(REPOSITORY_CATALOG, "k3")).toBe("kimi");
-    expect(findModelProvider(REPOSITORY_CATALOG, "k3.1-pro")).toBe("kimi");
-    expect(findModelProvider(REPOSITORY_CATALOG, "deepseek-v4.1-flash")).toBe("deepseek");
-    expect(findModelProvider(
-      REPOSITORY_CATALOG,
-      "opencode/deepseek-v4.1-flash-free",
-    )).toBe("deepseek");
-
-    await withTempCatalog(JSON.stringify(REPOSITORY_CATALOG), (catalogPath) => {
-      const view = new ModelCatalog(openModelCatalogFile({ path: catalogPath }), {
-        enabledGroups: ["china"],
+  it("attributes presets and aliases and keeps the usage overlay", async () => {
+    const preset = SAMPLE_CATALOG.presets.find((entry) => entry.id === "preset-e")!;
+    expect(resolvePresetProvider(preset, SAMPLE_CATALOG)).toBe("deepseek");
+    expect(findModelProvider(SAMPLE_CATALOG, "deepseek-model-e")).toBe("deepseek");
+    expect(findModelProvider(SAMPLE_CATALOG, "deepseek-alias-e")).toBe("deepseek");
+    expect(inferProvider(SAMPLE_CATALOG, "deepseek-unlisted", null)).toBe("deepseek");
+    await withTempCatalog(JSON.stringify(SAMPLE_CATALOG), (catalogPath) => {
+      const view = new ModelCatalog(openModelCatalogFile({ path: catalogPath }), { enabledGroups: ["group-a"] });
+      expect(view.advertise({}).find((entry) => entry.id === "preset-f")?.usage_provider).toBeNull();
+      expect(view.advertise({}).find((entry) => entry.id === "preset-e")).toMatchObject({
+        usage_provider: "opencode_go", usage_model_id: "deepseek-model-e",
       });
-      const advertised = view.advertise({});
-      expect(advertised.find((entry) => entry.id === "deepseek-flash-4.1")).toMatchObject({
-        usage_provider: "opencode_go",
-        usage_model_id: "deepseek-v4.1-flash",
-      });
-      expect(advertised.find((entry) => entry.id === "kimi-3")?.usage_provider).toBeNull();
     });
   });
 
   it("prices the next terminal turn with the latest file rates on the host and runner paths", async () => {
-    await withTempCatalog(JSON.stringify(REPOSITORY_CATALOG), (catalogPath) => {
+    await withTempCatalog(JSON.stringify(SAMPLE_CATALOG), (catalogPath) => {
       const store = openModelCatalogFile({ path: catalogPath });
-      expect(priceNextTurn(() => store.snapshot())).toBe(1.548342);
+      expect(priceNextTurn(() => store.snapshot())).toBe(2.468238);
 
-      const doubled = structuredClone(REPOSITORY_CATALOG);
+      const doubled = structuredClone(SAMPLE_CATALOG);
       doubled.price_snapshot.price_version = "test-double-v2";
-      const row = doubled.models.find((model) => model.model === "claude-opus-5-5");
+      const row = doubled.models.find((model) => model.model === "claude-model-a");
       expect(row?.rates).toBeDefined();
       for (const key of ["input", "cache_read", "cache_write_5m", "cache_write_1h", "output"] as const) {
         const rate = row!.rates![key];
@@ -267,7 +227,7 @@ describe("model catalog node view", () => {
       }
       writeCatalog(catalogPath, doubled);
 
-      expect(priceNextTurn(() => store.snapshot())).toBe(3.096684);
+      expect(priceNextTurn(() => store.snapshot())).toBe(4.936476);
       expect(store.snapshot().price_snapshot.price_version).toBe("test-double-v2");
 
       const runnerConfig = parseRunnerChildConfig({
@@ -276,7 +236,7 @@ describe("model catalog node view", () => {
       });
       const runnerGetter = runnerChildModelCatalogGetter(runnerConfig, silentLogger);
       expect(runnerGetter).toBeDefined();
-      expect(priceNextTurn(runnerGetter!)).toBe(3.096684);
+      expect(priceNextTurn(runnerGetter!)).toBe(4.936476);
 
       const withoutPath = parseRunnerChildConfig(RUNNER_CONFIG);
       expect(runnerChildModelCatalogGetter(withoutPath, silentLogger)).toBeUndefined();
@@ -285,20 +245,17 @@ describe("model catalog node view", () => {
 });
 
 describe("portable release catalogue path", () => {
-  const catalogPath = "/srv/soulstream/model-catalog.yaml";
+  const catalogPath = "/srv/sample/catalog.fixture";
 
-  it("records the bound catalogue path and makes it the startup source", () => {
+  it("records the legacy bound catalogue path", () => {
     const manifest = buildReleaseManifest({ ...MANIFEST_INPUT, modelCatalogPath: catalogPath });
     expect(manifest.model_catalog_path).toBe(catalogPath);
 
     const parsed = parseReleaseManifest(JSON.parse(JSON.stringify(manifest)));
     expect(parsed.model_catalog_path).toBe(catalogPath);
-    expect(modelCatalogPathForStartup(parsed, "file:///release/dist/main.js")).toBe(catalogPath);
 
     const repositoryBound = buildReleaseManifest(MANIFEST_INPUT);
     expect(repositoryBound).not.toHaveProperty("model_catalog_path");
-    expect(modelCatalogPathForStartup(repositoryBound, "file:///checkout/soul-server-ts/dist/main.js"))
-      .toBe("/checkout/packages/model-catalog/data/model-catalog.yaml");
   });
 
   it("rejects a startup bind whose catalogue path differs from the manifest", () => {
@@ -308,7 +265,7 @@ describe("portable release catalogue path", () => {
     // the manifest identity axis before the dedicated path comparison.
     expect(() => verifyReleaseManifest(manifest, {
       ...MANIFEST_INPUT,
-      modelCatalogPath: "/srv/other/model-catalog.yaml",
+      modelCatalogPath: "/srv/other/catalog.fixture",
     })).toThrow(/release manifest mismatch/);
     expect(() => verifyReleaseManifest(manifest, MANIFEST_INPUT))
       .toThrow(/release manifest mismatch/);

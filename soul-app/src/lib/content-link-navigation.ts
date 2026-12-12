@@ -2,15 +2,18 @@ import { StackActions } from '@react-navigation/native';
 import type { ImageURISource } from 'react-native';
 import {
   classifyInternalLink,
+  workspaceFileLinkPath,
   type InternalLinkTarget,
 } from '../../../packages/soul-ui/src/lib/internal-link';
 import type { ApiClient } from '../api/client';
 import type { AttachmentReadContext } from '../../../packages/wire-schema/src/attachments';
 import { plannerFolderDetailToSummary } from '../api/plannerTypes';
+import { translate } from '../i18n/appI18n';
 import { cardAttachmentUrl } from './card-attachments';
 import { cardImageSource } from './card-image-source';
 import { isLegacyAttachmentImage, type AttachmentView } from './attachment-view';
 import { attachmentIdView, attachmentLinkView, parseExactAttachmentLink, type AttachmentLink } from './attachment-link-view';
+import { sessionWorkspaceAttachment, type SessionWorkspaceReadApi } from './session-workspace-attachment';
 import {
   openPlannerFolderWorkspace,
   openPlannerSessionWorkspace,
@@ -22,7 +25,7 @@ import { useUIStore } from '../store/uiStore';
 import type { DeviceType } from '../theme/useDeviceType';
 
 type ContentLinkApi = Pick<ApiClient,
-  'getPlannerFolder' | 'getPage' | 'getAttachmentMetadata' | 'readLegacyAttachmentText'>;
+  'getPlannerFolder' | 'getPage' | 'getAttachmentMetadata' | 'readLegacyAttachmentText'> & SessionWorkspaceReadApi;
 
 export interface ContentLinkNavigation {
   push?: (name: string, params?: Record<string, unknown>) => void;
@@ -50,19 +53,21 @@ export interface OpenContentLinkNavigationArgs {
   attachmentLinks?: readonly AttachmentLink[];
   attachmentLabel?: string;
   readContext?: AttachmentReadContext;
+  linkSessionId?: string;
   openExternal: (href: string) => Promise<unknown> | void;
   alert: (message: string) => void;
 }
 
 function failureMessage(target: InternalLinkTarget): string | null {
   switch (target.kind) {
-    case 'session': return '세션을 열지 못했습니다.';
-    case 'card': return '카드를 열지 못했습니다.';
+    case 'session': return translate('app-planner:link.sessionFailed');
+    case 'card': return translate('app-planner:link.cardFailed');
     case 'document': return null;
-    case 'folder': return '폴더를 열지 못했습니다.';
-    case 'page': return '페이지를 열지 못했습니다.';
-    case 'attachment_asset': return '첨부를 열지 못했습니다.';
-    case 'attachment': return '이미지를 열지 못했습니다.';
+    case 'folder': return translate('folders:errors.openFolder');
+    case 'page': return translate('app-planner:link.pageFailed');
+    case 'attachment_asset': return translate('app-planner:link.attachmentFailed');
+    case 'attachment': return translate('app-planner:link.imageFailed');
+    case 'workspace_file': return null;
   }
 }
 
@@ -153,18 +158,28 @@ export async function openContentLinkNavigation({
   openPersistentCard,
   openAttachment,
   readContext,
+  linkSessionId,
   attachmentLinks,
   attachmentLabel,
   openExternal,
   alert,
 }: OpenContentLinkNavigationArgs): Promise<void> {
   if (href.startsWith('#')) return;
+  const openWorkspaceFile = (sessionId: string, path: string) => {
+    if (api && openAttachment) openAttachment(sessionWorkspaceAttachment(api, sessionId, path));
+    else alert(translate('app-planner:link.attachmentUnavailable'));
+  };
+  const linkedPath = linkSessionId ? workspaceFileLinkPath(href) : null;
+  if (linkSessionId && linkedPath !== null) {
+    openWorkspaceFile(linkSessionId, linkedPath);
+    return;
+  }
   const normalizedHref = href.startsWith('?') ? `/${href}` : href;
   const absoluteHref = serverUrl ? new URL(normalizedHref, serverUrl).href : normalizedHref;
   const attachmentLink = serverUrl ? parseExactAttachmentLink(href, serverUrl) : null;
 
   if (attachmentLink?.kind === 'invalid') {
-    alert('첨부를 열 수 없습니다.');
+    alert(translate('app-planner:link.attachmentUnavailable'));
     return;
   }
   if (attachmentLink?.kind === 'id' || attachmentLink?.kind === 'legacy') {
@@ -186,10 +201,10 @@ export async function openContentLinkNavigation({
     }
     // Preserve standalone legacy opening when no read context was supplied.
     if (attachmentLink.kind === 'legacy' && !readContext && !attachmentLink.context.context && !attachmentLink.context.invalid) {
-      if (!isLegacyAttachmentImage(attachmentLink.path)) alert('첨부를 열 수 없습니다.');
+      if (!isLegacyAttachmentImage(attachmentLink.path)) alert(translate('app-planner:link.attachmentUnavailable'));
       else if (openImage) openImage(cardImageSource(cardAttachmentUrl(serverUrl, attachmentLink.nodeId, attachmentLink.path), serverUrl, jwt));
-      else alert('이미지를 열지 못했습니다.');
-    } else alert('첨부를 열 수 없습니다.');
+      else alert(translate('app-planner:link.imageFailed'));
+    } else alert(translate('app-planner:link.attachmentUnavailable'));
     return;
   }
 
@@ -200,7 +215,12 @@ export async function openContentLinkNavigation({
   if (target?.kind === 'attachment_asset') {
     const context = target.context ?? readContext;
     if (context && api && openAttachment) openAttachment(attachmentIdView(target.attachmentId, context, api, attachmentLabel));
-    else alert('첨부를 열 수 없습니다.');
+    else alert(translate('app-planner:link.attachmentUnavailable'));
+    return;
+  }
+
+  if (target?.kind === 'workspace_file') {
+    openWorkspaceFile(target.sessionId, target.path);
     return;
   }
 

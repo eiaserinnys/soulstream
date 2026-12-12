@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 
 const LABEL_KEY = "soulstream-test-harness";
 const POSTGRES_IMAGE = "postgres:16-alpine";
-const POSTGRES_PORT = "5432/tcp";
 const POSTGRES_READY_TIMEOUT_MS = 60_000;
 
 export const SOULSTREAM_TEST_HARNESS_LABEL = `${LABEL_KEY}=1`;
@@ -17,34 +16,53 @@ export function startPostgresTestContainer({
   database,
   staleAfterMs = DEFAULT_STALE_CONTAINER_AGE_MS,
 }) {
+  const lease = startTestContainer({
+    image: POSTGRES_IMAGE,
+    containerPort: 5432,
+    env: { POSTGRES_USER: user, POSTGRES_PASSWORD: password, POSTGRES_DB: database },
+    staleAfterMs,
+  });
+  try {
+    waitUntilAcceptingTcp(lease.containerId, { user, database });
+    return lease;
+  } catch (error) {
+    lease.stop();
+    throw error;
+  }
+}
+
+export function startTestContainer({ image, containerPort, env = {}, command = [], staleAfterMs = DEFAULT_STALE_CONTAINER_AGE_MS }) {
   try {
     execFileSync("docker", ["info"], { stdio: "ignore", timeout: 5_000 });
   } catch (error) {
     throw new Error("PostgreSQL tests require TEST_DATABASE_URL or a running Docker daemon; set TEST_DATABASE_URL or start Docker.", { cause: error });
   }
   const reapedContainerIds = reapStalePostgresTestContainers({ staleAfterMs });
-  const containerId = execFileSync("docker", [
+  const args = [
     "run",
     "--rm",
     "-d",
     "--label",
     SOULSTREAM_TEST_HARNESS_LABEL,
-    "-e",
-    `POSTGRES_USER=${user}`,
-    "-e",
-    `POSTGRES_PASSWORD=${password}`,
-    "-e",
-    `POSTGRES_DB=${database}`,
+    ...Object.entries(env).flatMap(([key, value]) => ["-e", `${key}=${value}`]),
     "-p",
-    "127.0.0.1::5432",
-    POSTGRES_IMAGE,
-  ], { encoding: "utf8" }).trim();
+    `127.0.0.1::${containerPort}`,
+    image,
+    ...command,
+  ];
+  let containerId;
+  for (let attempt = 0; ; attempt += 1) {
+    try { containerId = execFileSync("docker", args, { encoding: "utf8" }).trim(); break; }
+    catch (error) {
+      if (attempt === 2) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5_000);
+    }
+  }
 
   activeContainerIds.add(containerId);
   installProcessHooks();
   try {
-    const port = dockerMappedPort(containerId);
-    waitUntilAcceptingTcp(containerId, { user, database });
+    const port = dockerMappedPort(containerId, containerPort);
     let stopped = false;
     return {
       containerId,
@@ -116,9 +134,9 @@ export function stopPostgresTestContainer(containerId) {
   }
 }
 
-function dockerMappedPort(containerId) {
+function dockerMappedPort(containerId, containerPort) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    const output = execFileSync("docker", ["port", containerId, POSTGRES_PORT], {
+    const output = execFileSync("docker", ["port", containerId, `${containerPort}/tcp`], {
       encoding: "utf8",
     }).trim();
     const match = output.match(/:(\d+)$/);

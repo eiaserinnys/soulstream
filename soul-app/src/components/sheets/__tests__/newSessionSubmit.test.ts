@@ -100,7 +100,7 @@ describe('newSessionSubmit', () => {
         submitNodeId: 'submit-node',
         agentId: 'agent-1',
         agents: [
-          { id: 'agent-1', name: '로젤린', portraitUrl: '/portrait.png' },
+          { id: 'agent-1', name: '라온빈', portraitUrl: '/portrait.png' },
         ],
         now: '2026-05-24T05:00:00.000Z',
         ...deps,
@@ -115,7 +115,7 @@ describe('newSessionSubmit', () => {
           nodeId: 'server-node',
           prompt: '첫 메시지',
           agentId: 'agent-1',
-          agentName: '로젤린',
+          agentName: '라온빈',
           agentPortraitUrl: '/portrait.png',
           lastMessage: {
             type: 'user_message',

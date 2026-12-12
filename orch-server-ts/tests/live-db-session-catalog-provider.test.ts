@@ -3,20 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createApp,
   createLiveDbCatalogRepository,
-  parseOrchServerConfig,
-  type LivePostgresSql,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
+import { createSqlHarness } from "./sql_test_helpers.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
-
-type SqlCall = {
-  text: string;
-  values: unknown[];
-};
+const config = createTestOrchConfig();
 
 describe("live DB session catalog provider", () => {
   it("uses Python catalog DB functions and preserves caller_info as route input only", async () => {
@@ -64,9 +55,9 @@ describe("live DB session catalog provider", () => {
     expect(deleteSession).toHaveBeenCalledWith("sess-4");
   });
 
-  it("normalizes event_read rows for session cards through the route", async () => {
+  it("normalizes the newest bounded event rows for session cards through the route", async () => {
     const harness = createSqlHarness((text) =>
-      text.includes("event_read")
+      text.includes("FROM events")
         ? [
             {
               id: 1,
@@ -97,29 +88,12 @@ describe("live DB session catalog provider", () => {
         createdAt: "2026-07-09T00:00:00.000Z",
       },
     ]);
-    expect(harness.normalizedCalls()).toEqual([
-      "SELECT * FROM event_read(?, ?, ?, ?)",
-    ]);
-    expect(harness.calls[0]?.values).toEqual(["sess-1", 0, null, null]);
+    expect(harness.normalizedCalls()).toHaveLength(1);
+    expect(harness.normalizedCalls()[0]).toContain("ORDER BY id DESC LIMIT ?");
+    expect(harness.normalizedCalls()[0]).toMatch(/ORDER BY id$/);
+    expect(harness.calls[0]?.values).toEqual(["sess-1", 500]);
 
     await app.close();
   });
 });
 
-function createSqlHarness(
-  rowsFor: (text: string, values: unknown[]) => readonly Record<string, unknown>[] = () => [],
-) {
-  const calls: SqlCall[] = [];
-  const sql = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const text = strings.join("?");
-    calls.push({ text, values });
-    return rowsFor(text, values);
-  }) as unknown as LivePostgresSql;
-
-  return {
-    sql,
-    calls,
-    normalizedCalls: () =>
-      calls.map((call) => call.text.replace(/\s+/g, " ").trim()),
-  };
-}

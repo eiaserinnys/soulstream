@@ -41,8 +41,8 @@ describe("public board notification integrity", () => {
   it("publishes descendants once through move_sessions_to_folder", async () => {
     await h.seed();
     await h.h.sql`INSERT INTO sessions(session_id,node_id,status,agent_id,display_name,folder_id,caller_session_id)
-      VALUES('child','test-node','running','roselin','자식',${source},'header-session'),
-      ('grandchild','test-node','running','roselin','손자',${source},'child')`;
+      VALUES('child','test-node','running','agent-q','자식',${source},'header-session'),
+      ('grandchild','test-node','running','agent-q','손자',${source},'child')`;
     await call("move_sessions_to_folder", { session_ids: ["header-session"], folder_id: target });
     expect(deltas()).toHaveLength(1);
     await assertFolders(deltas()[0]!);
@@ -70,7 +70,7 @@ describe("public board notification integrity", () => {
     await h.seed();
     const root = state === "child-only" ? "generated" : "header-session";
     await h.h.sql`INSERT INTO sessions(session_id,node_id,status,agent_id,folder_id,caller_session_id)
-      VALUES('child','test-node','running','roselin',${source},${root})`;
+      VALUES('child','test-node','running','agent-q',${source},${root})`;
     if (state !== "tree") await h.h.sql`UPDATE sessions SET folder_id=NULL WHERE session_id=${root}`;
     h.sessionMoveCommit.mockClear();
     const args = { session_ids: [root] };
@@ -95,7 +95,7 @@ describe("public board notification integrity", () => {
   it.each(["batch", "single"])("skips repeated null detach writes and notifications through the real REST %s route", async path => {
     await h.seed();
     await h.h.sql`INSERT INTO sessions(session_id,node_id,status,agent_id,folder_id,caller_session_id)
-      VALUES('child','test-node','running','roselin',${source},'header-session')`;
+      VALUES('child','test-node','running','agent-q',${source},'header-session')`;
     const url = path === "batch" ? "/api/sessions/folder" : "/api/sessions/header-session";
     const payload = path === "batch" ? { sessionIds: ["header-session"], folderId: null } : { folderId: null };
     h.sessionMoveCommit.mockClear();

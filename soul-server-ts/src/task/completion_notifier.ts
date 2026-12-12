@@ -30,6 +30,7 @@ import type { SessionDB } from "../db/session_db.js";
 import type { OrchProxyConfig } from "../mcp/runtime.js";
 
 import { CompletionDeliveryCoordinator } from "./completion_delivery_coordinator.js";
+import { buildCompletionSealSection } from "./completion_seal_summary.js";
 import { decideCompletionSkip, type CompletionSkipReason } from "./completion_skip_policy.js";
 import {
   buildBackgroundStoppedNotice,
@@ -107,7 +108,7 @@ export class TaskCompletionNotifier implements CompletionNotifier {
     fetchImpl?: typeof fetch,
     private readonly sessionLookup?: Pick<
       SessionDB,
-      "getSession" | "getSessionOwnerNode"
+      "getSession" | "getSessionOwnerNode" | "readEvents"
     >,
     private readonly deliveryV2Enabled = false,
     deliveryRepository?: SessionDeliveryHostClient,
@@ -208,7 +209,7 @@ export class TaskCompletionNotifier implements CompletionNotifier {
       prepared: {
         callerSessionId: decision.callerSessionId,
         callerInfo: this._buildCallerInfo(task),
-        text: text ?? this._buildNotifyText(task),
+        text: text ?? await this._buildNotifyText(task),
       },
     };
   }
@@ -379,34 +380,23 @@ export class TaskCompletionNotifier implements CompletionNotifier {
       agentNode: this.nodeId,
       agentId: profile?.id ?? task.profileId ?? null,
       agentName: profile?.name ?? null,
-      portraitPath: task.agentProfileHasDbPortrait
-        ? `/api/agents/${profile?.id ?? task.profileId}/portrait`
-        : profile?.portrait_path ?? null,
+      hasPortrait: this.agentRegistry.hasPortrait(profile?.id ?? task.profileId ?? ""),
       email: typeof sourceEmail === "string" ? sourceEmail : undefined,
     });
   }
 
-  /**
-   * 완료(성공)/오류/중단 분기 + 빈 응답 fallback. Python L479-482를 TS lifecycle에 맞춰 확장.
-   *
-   * 분기 우선순위 (TS lifecycle 비대칭 차단 — code-reviewer P1):
-   *   1. `interrupted` (cancelTask 경로) — Python은 finalize_task가 interrupted를 만들지 않지만
-   *      TS는 `_finalize`가 모든 종료 status에 호출되므로 별도 분기 의무.
-   *   2. `error` 또는 task.error 박힘 — engine throw / executionPromise 안전망.
-   *   3. 그 외 (completed) — `lastAssistantText` 정본 + `(빈 응답)` fallback.
-   *
-   * `lastAssistantText`는 event_persistence.handleSideEffects가 최종 assistant_message로
-   * 덮어쓰므로 finalize 시점에 마지막 turn 응답이 박혀 있음. 부재 시
-   * `(빈 응답)` fallback으로 parent에 빈 메시지가 그대로 가는 것을 차단.
-   */
-  private _buildNotifyText(task: Task): string {
-    const body = this._buildCompletionBody(task);
+  private async _buildNotifyText(task: Task): Promise<string> {
+    let body = this._buildCompletionBody(task);
     const remaining = task.backgroundRuntimeAtTurnEnd ?? 0;
-    if (remaining <= 0) return body;
-    const line = task.runnerRetainedForDetachedWork === true
-      ? buildRetainedBackgroundNotice(remaining, this.backgroundRetentionCapMs)
-      : buildStoppedBackgroundNotice();
-    return `${body}\n\n${line}`;
+    if (remaining > 0) {
+      const line = task.runnerRetainedForDetachedWork === true
+        ? buildRetainedBackgroundNotice(remaining, this.backgroundRetentionCapMs)
+        : buildStoppedBackgroundNotice();
+      body += `\n\n${line}`;
+    }
+    if (!this.sessionLookup?.readEvents) return body;
+    const section = await buildCompletionSealSection(task.agentSessionId, this.sessionLookup);
+    return section ? `${body}\n\n${section}` : body;
   }
 
   private _buildCompletionBody(task: Task): string {

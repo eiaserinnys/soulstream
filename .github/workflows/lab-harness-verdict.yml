@@ -57,10 +57,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       # 정본 스키마를 그대로 붓는다. migrate.mjs는 dotenv·postgres 의존성이
       # 있어 설치가 필요하고, 이 잡이 검증하는 것은 마이그레이션 절차가 아니라

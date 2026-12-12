@@ -7,7 +7,6 @@ import type { AgentLoginCommandHandler } from "../upstream/agent_login_commands.
 import { NodeGitService } from "../node_git/node_git_service.js";
 import { runBoundedProcess } from "../worktree/worktree_process.js";
 import type { AuthorizeOrchestrationWorker } from "../upstream/task_runtime_commands.js";
-import type { AgentConfigService } from "../agent_config_service.js";
 import type { FileAttachmentStore } from "../attachments/file_manager.js";
 import type { ClaudeAuthService } from "../auth/claude_auth.js";
 import type { ProviderUsageCommandHandler } from "../auth/provider_usage.js";
@@ -36,6 +35,17 @@ import type { WorkerCompositionParams } from "./worker_composition_types.js";
 import type { PurposeDecisionRunner } from "../card-orchestration/purpose_runner.js";
 import type { SessionIsolationComposition } from "./session_isolation_composition.js";
 import { loadBundledIsolationPolicy } from "../security/session_isolation_policy.js";
+import { ISOLATION_POLICY_UNAVAILABLE } from "../security/session_execution_policy.js";
+
+/** 중앙 문서가 없는 enforce 노드에서도 미리보기는 번들 일반 규칙으로 답한다. */
+function previewLocalMcpPolicy(sessionIsolation: SessionIsolationComposition | undefined) {
+  try {
+    if (sessionIsolation) return sessionIsolation.runtime.policySource.get().policy.localMcp;
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== ISOLATION_POLICY_UNAVAILABLE) throw error;
+  }
+  return loadBundledIsolationPolicy().policy.localMcp;
+}
 
 /**
  * Broadcast gate shared by the session broadcaster and outbox pipeline: sends
@@ -72,7 +82,6 @@ interface WorkerUpstreamCompositionParams {
   providerUsage: ProviderUsageCommandHandler;
   sessionDb: SessionDB;
   realtimeBroker: RealtimeBroker;
-  agentConfigService: AgentConfigService;
   reflectionRuntime: McpRuntime;
   scheduleCommands: SoulstreamScheduleService;
   modelCatalog: ModelCatalog;
@@ -97,7 +106,6 @@ export function composeWorkerUpstreamAdapter({
   providerUsage,
   sessionDb,
   realtimeBroker,
-  agentConfigService,
   reflectionRuntime,
   scheduleCommands,
   modelCatalog,
@@ -150,11 +158,11 @@ export function composeWorkerUpstreamAdapter({
       providerUsage,
       sessionDb,
       realtimeBroker,
-      agentConfigService,
       reflectionRuntime,
-      mcpPreviewContext: { nodeId: env.SOULSTREAM_NODE_ID, codexMode: env.CODEX_ADAPTER_MODE,
+      mcpPreviewContext: { nodeId: env.SOULSTREAM_NODE_ID,
         isolationEnabled: sessionIsolation !== undefined,
-        localMcpPolicy: () => (sessionIsolation?.runtime.policySource.get() ?? loadBundledIsolationPolicy()).policy.localMcp },
+        localMcpPolicy: () => previewLocalMcpPolicy(sessionIsolation) },
+      contextPreviewAtom: { enabled: Boolean(env.ATOM_ENABLED), serverUrl: env.ATOM_SERVER_URL ?? "", apiKey: env.ATOM_API_KEY ?? "" },
       scheduleCommands,
       modelCatalog,
       eventOutboxPump,

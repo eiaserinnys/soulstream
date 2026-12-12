@@ -1,11 +1,14 @@
 import { isPortableMcpNode, resolveMcpCentralModePath } from "./mcp_central/state.js";
 import dotenv from "dotenv";
 import { ZodError } from "zod";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { loadAgentRegistry } from "./agent_registry.js";
+import { AgentRegistry } from "./agent_registry.js";
 import { AgentProfileSource } from "./agent_profile_source.js";
+import { startNodeModelDiscovery } from "./model_discovery/node_discovery.js";
+import { DiscoveredModelStore } from "./model_discovery/store.js";
+import { ModelCatalogCentralSource } from "./model_catalog_central_source.js";
 import { parseEnv } from "./config.js";
 import { resolveAntigravityCliPath, resolveCodexCliPath } from "@soulstream/executable-path";
 import { createLogger } from "./logger.js";
@@ -30,7 +33,6 @@ import { buildOrchProxyConfig } from "./mcp/orch_proxy.js";
 import { ReleaseActivationState } from "./release/release_activation_state.js";
 import {
   loadAndVerifyReleaseManifest,
-  modelCatalogPathForStartup,
 } from "./release/release_runtime.js";
 
 // Haniel cwd는 ./services/soulstream — install.configs.soul-server-ts-env path와 정합.
@@ -84,13 +86,23 @@ async function main(): Promise<void> {
   const releaseActivationState = new ReleaseActivationState(releaseManifest);
   const isPortableNode = isPortableMcpNode(process.env, releaseManifest);
 
-  // Portable bind records the catalogue absolute path it was bound with; a
-  // repository checkout derives it from the entry module location.
-  const modelCatalogPath = modelCatalogPathForStartup(releaseManifest, import.meta.url);
-  const effortCapabilities = nodeEffortCapabilities(env.CODEX_ADAPTER_MODE);
+  const nodeDataDirectory = dirname(resolve(env.AGENT_PROFILE_CACHE_PATH));
+  const modelCatalogPath = join(nodeDataDirectory, "model-catalog.json");
+  const discoveredModels = new DiscoveredModelStore(join(nodeDataDirectory, "discovered-models.json"), logger);
+  const orchProxyConfig = buildOrchProxyConfig(env);
+  const effortCapabilities = nodeEffortCapabilities();
+  const modelCatalogSource = new ModelCatalogCentralSource({
+    effectivePath: modelCatalogPath,
+    runtimeUrl: `${orchProxyConfig.baseUrl}/api/model-catalog/runtime`, headers: orchProxyConfig.headers,
+    enabledGroups: env.MODEL_CATALOG_GROUPS, effortCapabilities, logger,
+    discovered: () => discoveredModels.models(),
+  });
+  discoveredModels.subscribe(() => modelCatalogSource.applyDiscovered());
   let modelCatalogStore: ModelCatalogFileStore;
   let modelCatalog: ModelCatalog;
   try {
+    await discoveredModels.load();
+    await modelCatalogSource.initialize();
     modelCatalogStore = openModelCatalogFile({
       path: modelCatalogPath,
       logger,
@@ -118,36 +130,8 @@ async function main(): Promise<void> {
     processEnv: process.env,
     modePath: resolveMcpCentralModePath(env),
   });
-  let agentRegistry;
-  try {
-    agentRegistry = loadAgentRegistry(env.AGENTS_CONFIG_PATH, {
-      profileResolver: (profiles) => mcpConfigService.resolveProfilesIsolated(profiles, logger),
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`Failed to load agent registry from "${env.AGENTS_CONFIG_PATH}": ${message}`);
-    console.error(
-      "Hint: AGENTS_CONFIG_PATH env or Haniel install.configs.soul-server-ts-env may be missing.",
-    );
-    process.exit(1);
-  }
-  for (const profile of agentRegistry.list()) {
-    if (profile.model) {
-      logger.warn(
-        { agentId: profile.id },
-        "agent.model is deprecated; move the model to model-catalog.yaml and use default_preset",
-      );
-    }
-    if (!profile.default_preset) {
-      logger.warn(
-        { agentId: profile.id, backend: profile.backend },
-        "agent.backend still selects the default model path; configure default_preset",
-      );
-    }
-  }
-  const orchProxyConfig = buildOrchProxyConfig(env);
+  const agentRegistry = new AgentRegistry([]);
   const agentProfileSource = new AgentProfileSource({
-    agentsConfigPath: env.AGENTS_CONFIG_PATH,
     cachePath: env.AGENT_PROFILE_CACHE_PATH,
     runtimeUrl: `${orchProxyConfig.baseUrl}/api/agent-profiles/runtime`,
     headers: orchProxyConfig.headers,
@@ -157,7 +141,20 @@ async function main(): Promise<void> {
     agentRegistry,
   });
   await agentProfileSource.initialize();
-
+  for (const profile of agentRegistry.list()) {
+    if (profile.model) {
+      logger.warn(
+        { agentId: profile.id },
+        "agent.model is deprecated; configure the model in central settings and use default_preset",
+      );
+    }
+    if (!profile.default_preset) {
+      logger.warn(
+        { agentId: profile.id, backend: profile.backend },
+        "agent.backend still selects the default model path; configure default_preset",
+      );
+    }
+  }
   logger.info(
     {
       nodeId: env.SOULSTREAM_NODE_ID,
@@ -178,23 +175,13 @@ async function main(): Promise<void> {
   const configuredBackends = new Set(env.SOULSTREAM_BACKENDS);
   const hasClaudeBackend = configuredBackends.has("claude");
   const hasCodexBackend = configuredBackends.has("codex");
-  if (configuredBackends.has("opencode") && (
-    agentRegistry.supportedBackends().includes("opencode")
-    || modelCatalog.list().some((preset) => preset.backend === "opencode")
-  )) {
-    if (env.OPENCODE_CLI_PATH) {
-      logger.info("OpenCode CLI path configured");
-    } else {
-      logger.warn("OPENCODE_CLI_PATH is unset; OpenCode turns will fail explicitly");
-    }
-  }
   if (
     agentRegistry.supportedBackends().includes("claude") &&
     !env.CLAUDE_ACCOUNT_POOL_ENABLED &&
     !env.CLAUDE_AUTH_TOKEN_PATH
   ) {
     console.error(
-      "CLAUDE_AUTH_TOKEN_PATH is required when agents.yaml contains a Claude backend agent.",
+      "CLAUDE_AUTH_TOKEN_PATH is required when a central profile uses the Claude backend.",
     );
     console.error(
       "TS Claude auth storage must be explicit; Python .env and ~/.claude are not shared.",
@@ -217,7 +204,7 @@ async function main(): Promise<void> {
       );
     } else {
       logger.warn(
-        "Codex CLI path not resolved from CODEX_CLI_PATH, PATH, or HOME. SDK mode will use the bundled binary; app-server mode will fall back to spawning \"codex\" from PATH.",
+        "Codex CLI path not resolved from CODEX_CLI_PATH, PATH, or HOME. app-server will fall back to spawning \"codex\" from PATH.",
       );
     }
   }
@@ -284,8 +271,25 @@ async function main(): Promise<void> {
     },
   });
 
+  const modelDiscovery = startNodeModelDiscovery({
+    store: discoveredModels,
+    logger,
+    backends: env.SOULSTREAM_BACKENDS,
+    workDirectory: nodeDataDirectory,
+    claudeExecutablePath,
+    claudeAuth: runtime.claudeAuth,
+    claudeAccounts: runtime.claudeAccounts,
+    codexCliPath: codexCliPath?.path,
+    codexApiKey: env.CODEX_API_KEY,
+    antigravityCliPath: antigravityCliPath?.path,
+    agentLogin: runtime.agentLoginService,
+  });
+
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "Shutdown signal received");
+    agentProfileSource.close();
+    modelCatalogSource.close();
+    modelDiscovery.close();
     if (runtime.claudeRuntimeStartupRecovery) {
       const startupRecoveryDrain =
         await runtime.claudeRuntimeStartupRecovery.stop(5_000);

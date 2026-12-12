@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CardCheckItem, CardItemEvidence } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardCheckItems } from "./CardCheckItems";
@@ -10,6 +10,7 @@ import { cardAttachmentSelectionFromEvidence } from "./card-attachment-selection
 import { CardNotes } from "./CardNotes";
 import { CardCheckItemRow } from "./CardCheckItemRow";
 import { summarizeCardItems } from "./card-item-summary";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const item=(id:number,display:CardCheckItem["display"],extra:Partial<CardCheckItem>={}):CardCheckItem=>({
  id,title:`항목 ${id}`,state:display==="confirmed"?"done":display==="dropped"?"dropped":display==="doing"?"doing":"todo",
@@ -27,15 +28,15 @@ it.each(["todo","doing","reported","changed","fix","confirmed","dropped"] as con
  expect(html.includes("캡처 없음")).toBe(display==="reported"||display==="changed");
 });
 it("keeps the notes heading without repeating its tab count",()=>{
- const html=renderToStaticMarkup(<CardNotes brief="요약" notes={[{id:"n",cardId:"c",authorKind:"agent",authorId:"roselin",sessionId:null,kind:"note",body:"노트",createdAt:"2026-10-05"}]}/>);
+ const html=renderToStaticMarkup(<CardNotes brief="요약" notes={[{id:"n",cardId:"c",authorKind:"agent",authorId:"agent-q",sessionId:null,kind:"note",body:"노트",createdAt:"2026-10-05"}]}/>);
  const node=document.createElement("div");node.innerHTML=html;
  expect(node.querySelector(".v3-detail-section-head")?.textContent).toBe("노트");
 });
 let container:HTMLDivElement,root:Root;
 beforeEach(()=>{
  vi.stubGlobal("PointerEvent",MouseEvent);
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
- container=document.createElement("div");document.body.append(container);root=createRoot(container);
+ enableReactAct();
+ ({ container, root } = createDomView());
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();vi.restoreAllMocks();});
 
@@ -110,7 +111,7 @@ it("puts the image description below the opened image",async()=>{
  expect(document.querySelector('[role="dialog"] figcaption')?.textContent).toBe("확인 캡션");
 });
 it("frames the handoff and each note separately from the section titles",()=>{
- const html=renderToStaticMarkup(<CardNotes brief="인계 본문" notes={[{id:"n",cardId:"c",authorKind:"agent",authorId:"roselin",sessionId:null,kind:"note",body:"노트 본문",createdAt:"2026-10-05"}]}/>);
+ const html=renderToStaticMarkup(<CardNotes brief="인계 본문" notes={[{id:"n",cardId:"c",authorKind:"agent",authorId:"agent-q",sessionId:null,kind:"note",body:"노트 본문",createdAt:"2026-10-05"}]}/>);
  expect(html).toContain('class="v3-card-note-frame"');
  expect(html).toContain('class="v3-card-note-row v3-card-note-frame"');
 });
@@ -312,4 +313,16 @@ it("R3 navigates mixed evidence in the row's image-then-link display order",asyn
 it.each(["missing","unavailable"] as const)("R5 preserves the evidence label without a descriptor (%s)",availability=>{
  const evidence:CardItemEvidence={type:"link",url:"",label:"지워진 자료.txt",attachment_id:"gone",read_context:{type:"card",id:"card-1"},availability,previewUrl:null,originalUrl:""};
  expect(cardAttachmentSelectionFromEvidence(evidence)).toMatchObject({name:"지워진 자료.txt",availability,previewUrl:null,originalUrl:null});
+});
+
+it("shows the verdict chip only on machine items with a verdict", async () => {
+ const verdict=(exit_code:0|1):NonNullable<CardCheckItem["verdict"]>=>({schema:1,mode:"review",exit_code,commit:"a1b2c3d4e5",spec_sha256_match:true,ci:{state:exit_code?"failure":"success",url:"https://example.test/ci"},marks:[],sealed_at:"2026-12-01T00:00:00Z"});
+ const items=[item(1,"confirmed",{check:"machine",verdict:verdict(0),machinePassed:true}),item(2,"reported",{check:"machine",verdict:verdict(1),machinePassed:false}),item(3,"reported")];
+ await act(()=>root.render(<CardCheckItems items={items} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>));
+ const row=(id:number)=>container.querySelector<HTMLElement>(`[data-item-id="${id}"]`)!;
+ expect(row(1).querySelector('[data-slot="status-chip"]')?.textContent).toBe("통과");
+ expect(row(2).querySelector('[data-slot="status-chip"]')?.textContent).toBe("미통과");
+ expect(row(3).querySelector('[data-slot="status-chip"]')).toBeNull();
+ expect(row(3).querySelector(".v3-card-check-item-grade")).toBeNull();
+ expect(row(1).querySelector(".v3-card-check-item-grade")).not.toBeNull();
 });

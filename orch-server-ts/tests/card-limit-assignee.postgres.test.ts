@@ -1,8 +1,7 @@
-import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
-import { prepareCardReminderSchema } from "./card-reminder-postgres-fixture.js";
-import { appendCardEventTx, prepareCardWorkSchema, recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
+import { appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
@@ -23,19 +22,15 @@ describe("only the current assignee's quota termination blocks a card", () => {
   const sendMessage = vi.fn(async () => {}), launch = vi.fn(async () => {}), warn = vi.fn();
   const target = () => ({ nodeId: "node", agentId: "worker", modelPreset: "model", available, reason: available ? null : "quota" });
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await prepareCardWorkSchema(h);
-    await prepareCardReminderSchema(h);
+    h = await createPagePostgresHarness({ currentSchema: true });
     await h.sql`INSERT INTO folders(id,name) VALUES('limit-folder','한도')`;
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES('card_dispatch','{"nodeConcurrency":{"default":2}}','test')`;
-    await h.sql.unsafe(await readFile(new URL('../../packages/db-schema/sql/migrations/113_card_orchestration.sql', import.meta.url), 'utf8'));
+    await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 2 } });
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx },
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      { defaultExecutionNodeId: "node" });
+      { defaultExecutionNodeId: ()=>"node" });
     repo = new CardDispatchRepository(async () => sql);
-    dispatcher = new CardDispatcher({ defaultNodeId:"eiaserinnys", repository: repo, cards: async () => cards, resolveTarget: target,
+    dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", repository: repo, cards: async () => cards, resolveTarget: target,
       launch, sendMessage, notify: async () => {}, deliveryExists: async () => false, abandonDelivery: async () => {}, warn });
   }, 60000);
   beforeEach(async () => {
@@ -121,7 +116,7 @@ describe("only the current assignee's quota termination blocks a card", () => {
         return {nodeId:chosen.node.nodeId,agentId:chosen.profileId,modelPreset:chosen.modelPresetId??null,available,reason:null};
       }catch(error){return {nodeId:card.node_id!,agentId:card.assignee_agent_id!,modelPreset:preset??null,available:false,reason:String(error)};}
     });
-    const realSelectorDispatcher=new CardDispatcher({ defaultNodeId:"eiaserinnys",repository:repo,cards:async()=>cards,resolveTarget:select,
+    const realSelectorDispatcher=new CardDispatcher({ defaultNodeId:()=>"node-a",repository:repo,cards:async()=>cards,resolveTarget:select,
       launch,sendMessage,notify:async()=>{},deliveryExists:async()=>false,abandonDelivery:async()=>{},warn});
     available=false;
     await realSelectorDispatcher.checkLimits();await realSelectorDispatcher.drain();

@@ -33,10 +33,11 @@ export interface ProviderLimits {
   planType: string | null;
   quotas: ProviderQuota[];
   error?: string;
+  unavailable?: true;
   mode?: "pool" | "legacy";
   accounts?: ClaudeAccountView[];
   pool?: ClaudeAccountPool;
-  fable_pool?: ClaudeAccountPool | null;
+  scoped_pools?: Record<string, ClaudeAccountPool> | undefined;
 }
 
 export function emptyLimits(

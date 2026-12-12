@@ -12,18 +12,15 @@ import { TaskDeliveryConsumption } from
 import { TaskDeliveryTurnReceipt } from
   "../../src/task/task_delivery_turn_receipt.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
+import { makeTaskFixture, makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "session-1",
     prompt: "turn",
-    status: "running",
     codexThreadId: "sdk-session-1",
-    createdAt: new Date(),
     lastEventId: 41,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function runtimeFollowup(): InterventionMessage {
@@ -42,14 +39,9 @@ function makeHarness(
   interventions: InterventionMessage[] = [],
   onExplicitProofConsumed = vi.fn(),
 ) {
-  const recorder = {
-    recordConsumed: vi.fn().mockResolvedValue(undefined),
-    recordTurnStarted: vi.fn().mockResolvedValue(undefined),
-    discardIfConsumed: vi.fn().mockResolvedValue(false),
-    recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-    recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
+  const recorder = makeDeliveryRecorder({
     recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(true),
-  };
+  });
   const consumption = new TaskDeliveryConsumption(
     recorder,
     { warn: vi.fn() } as unknown as Logger,
@@ -89,7 +81,7 @@ async function observeTaskOutput(
 
 describe("runtime_followup consumption proof", () => {
   it.each([
-    "opencode_rate_limit_exceeded",
+    "codex_usage_limit_exceeded",
     "claude_rate_limit_stop_failure",
   ])("usage-limit fatal error %s consumes an ordinary delivery", async (errorCode) => {
     const intervention: InterventionMessage = {
@@ -139,7 +131,7 @@ describe("runtime_followup consumption proof", () => {
     await receipt.observe(makeTask(), {
       type: "error",
       fatal: true,
-      error_code: "opencode_rate_limit_exceeded",
+      error_code: "codex_usage_limit_exceeded",
       message: "usage limit reached",
     } as SSEEventPayload);
 

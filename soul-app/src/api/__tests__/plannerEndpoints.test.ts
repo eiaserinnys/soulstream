@@ -19,7 +19,7 @@ const detail = {
   folder: folder('folder-1'), page: page('folder-1-page'), blocks: [], cards: [],
   subfolders: slice([folder('child')], 'next-child'),
   sessions: slice([{ agentSessionId: 'session-1', folderId: 'folder-1', displayName: '실행 세션',
-    nodeId: 'node-1', sessionType: 'agent', status: 'running', agentId: 'roselin',
+    nodeId: 'node-1', sessionType: 'agent', status: 'running', agentId: 'agent-q',
     modelPreset: 'sol', reasoningEffort: 'high', callerSessionId: 'caller-1',
     predecessorSessionId: null, reviewState: 'not_required', eventCount: 4,
     createdAt: '', updatedAt: '' }]),

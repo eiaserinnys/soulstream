@@ -16,7 +16,7 @@ import type { CardCommand } from '../src/cards/state/card_decision_facts.js';
 import type { DecisionObservation } from './card-decision-observation.js';
 import { resolveCardQuestionAnswer } from '../src/cards/card_question_rules.js';
 // 녹화된 표본은 이 설치 기본값으로 판정됐다. 운영 조립도 같은 값을 판정 입력으로 넘긴다.
-const DEFAULT_EXECUTION_NODE_ID='eiaserinnys';
+const DEFAULT_EXECUTION_NODE_ID='node-m';
 const METHODS:Record<string,CardCommand['type']>={createCardTx:'CREATE',addCommentTx:'ADD_COMMENT',createCard:'CREATE',setCardStatus:'SET_STATUS',requestCardReview:'REQUEST_REVIEW',resumeBlockedCardOnHumanInput:'HUMAN_INPUT',askQuestion:'ASK_QUESTION',answerQuestion:'ANSWER_QUESTION',withdrawQuestion:'WITHDRAW_QUESTION',addComment:'ADD_COMMENT',startCardWork:'START_WORK',recordExecution:'CONFIRM_EXECUTION',recordDispatch:'DISPATCH',blockCardForLimit:'BLOCK_FOR_LIMIT',resumeLimitedCard:'RESUME_SHORT_LIMIT',resumeDispatchedCard:'RESUME_LONG_LIMIT',resumeVerificationCard:'RESUME_VERIFICATION',noteMissingAssignee:'NOTE_MISSING',bulkSetCardStatus:'BULK_SET_STATUS',mergeCards:'MERGE_SOURCE',patchCard:'PATCH_CARD_CONTROL',updateUnstartedCard:'UPDATE_UNSTARTED',saveExecutionSettings:'SAVE_EXECUTION_SETTINGS'};
 /** Reconstruct SQL boundary results from their recorded rows. This adapter never
  * reads observed after or result to select an outcome or any write. */
@@ -64,7 +64,9 @@ export function predictObservation(r:DecisionObservation) {
  },lazy:{
  'queue.new':()=>generateKeyBetween(reads.cards.filter((card:any)=>card.status==='queued'&&!card.archived&&card.id!==row?.id).sort((a:any,b:any)=>a.queue_position_key<b.queue_position_key?-1:a.queue_position_key>b.queue_position_key?1:a.id.localeCompare(b.id)).at(-1)?.queue_position_key??null,null),
  'formatted.question':()=>questionCardNow(row.now??null,c.text??'',stamp,actor.sessionId),
- 'formatted.review':()=>reviewCardNowFromCheckedAsk(row.now??null,checkedAsk,stamp,actor.sessionId),
+ 'formatted.review':()=>{const now=reviewCardNowFromCheckedAsk(row.now??null,checkedAsk,stamp,actor.sessionId);return now&&c.reviewer==='supervisor'?{...now,turn:'outside'}:now;},
+ 'formatted.promotion':()=>reviewCardNowFromCheckedAsk(row.now??null,row.now?.ask??undefined,stamp,actor.sessionId),
+ 'formatted.supervisorReview':()=>row.now?{...row.now,turn:'outside'}:null,
  'formatted.verification':()=>verificationWaitNow(c.waitingFor.trim(),new Date(c.wakeAt),at,actor.sessionId),
  'formatted.limitDetail':()=>evidence.resumeAt?`사용량 한도, ${formatLimitResumeClock(new Date(String(evidence.resumeAt)))} 자동 재개`:'세션 사용량 한도',
  'formatted.limit':()=>{

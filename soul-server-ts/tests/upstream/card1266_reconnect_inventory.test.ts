@@ -183,7 +183,7 @@ function createAdapter(
   return new UpstreamAdapter(
     {
       url: orch.url,
-      nodeId: "eias-shopping-ts",
+      nodeId: "node-l-ts",
       host: "127.0.0.1",
       port: 4205,
       authBearerToken: "",

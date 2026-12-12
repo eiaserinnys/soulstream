@@ -35,7 +35,7 @@ export function NodePanel({ request, sampleNodes }: { request?: typeof fetch; sa
 
   const summaryQuery = useQuery({
     queryKey: ["usage-summary"],
-    queryFn: () => fetchUsageSummary(request ?? fetch),
+    queryFn: () => fetchUsageSummary(request ?? fetch, t),
     enabled: expandedNodeId !== null,
   });
   const summary = summaryQuery.data ?? null;
@@ -52,7 +52,7 @@ export function NodePanel({ request, sampleNodes }: { request?: typeof fetch; sa
     setRefreshFailedNodeId(null);
     cogito.refresh();
     try {
-      const snapshot = await refreshUsageSummary(request ?? fetch);
+      const snapshot = await refreshUsageSummary(request ?? fetch, t);
       queryClient.setQueryData(["usage-summary"], snapshot);
       await queryClient.refetchQueries(
         { queryKey: ["claude-auth-accounts", nodeId] },

@@ -6,6 +6,7 @@ import type { RunningSessionSummaryRow } from "../db/session_db_types.js";
 import {
   isSessionDataHostError,
   type SessionResumeContext,
+  type SessionStartBundle,
 } from "../control_plane/session_data_host_client.js";
 
 import {
@@ -19,11 +20,12 @@ export async function fetchBoardWorkspaceContextItem(
   logger: Logger,
   folderId?: string,
   preloaded?: SessionResumeContext["folderSessions"],
+  bundle?: Pick<SessionStartBundle, "folders" | "folderSessionCounts">,
 ): Promise<ContextItem | null> {
   if (!folderId) return null;
   try {
     const [folders, folderSessions] = await Promise.all([
-      db.getAllFolders(),
+      bundle ? bundle.folders.filter((folder) => !folder.archived) : db.getAllFolders(),
       preloaded
         ? {
             sessions: preloaded.sessions.map((session) => ({
@@ -42,7 +44,7 @@ export async function fetchBoardWorkspaceContextItem(
           name: child.name,
           directChildCount:
             folders.filter((folder) => folder.parent_folder_id === child.id).length +
-            (await countFolderSessions(db, child.id)),
+            (bundle ? bundle.folderSessionCounts[child.id] ?? 0 : await countFolderSessions(db, child.id)),
         })),
     );
     return buildBoardWorkspaceContextItem(folderId, childFolders, folderSessions);
@@ -258,8 +260,9 @@ export async function resolveFullRunningSessionsContext(
   logger: Logger,
   currentSessionId: string,
   fallback?: SessionResumeContext["runningSessions"],
+  preloadedSnapshot?: RunningSessionsSnapshot,
 ): Promise<RunningSessionsContext> {
-  const snapshot = await fetchRunningSessionsSnapshot(db, logger, currentSessionId);
+  const snapshot = preloadedSnapshot ?? await fetchRunningSessionsSnapshot(db, logger, currentSessionId);
   if (snapshot) {
     return fullRunningSessionsFromSnapshot(db, logger, currentSessionId, snapshot);
   }

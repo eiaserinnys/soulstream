@@ -8,6 +8,7 @@ import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js
 import { CardDispatcher } from "../src/cards/card_dispatcher.js";
 import { registerCardRoutes } from "../src/cards/card_routes.js";
 import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 
 describe("card comments HTTP, storage, and delivery", () => {
   let h: PagePostgresHarness;
@@ -22,9 +23,9 @@ describe("card comments HTTP, storage, and delivery", () => {
   const key = () => `comment-test:${++sequence}`;
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN metadata JSONB,
-      ADD COLUMN termination_reason TEXT, ADD COLUMN termination_event_id INTEGER`;
+    h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
+    await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT,
+      ADD COLUMN termination_reason TEXT, ADD COLUMN termination_detail TEXT, ADD COLUMN termination_event_id INTEGER`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('comment-folder','커멘트')`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, {
@@ -33,10 +34,10 @@ describe("card comments HTTP, storage, and delivery", () => {
         return rows[0]!.id;
       },
     }, { emitCardUpdated: cardUpdated, emitFolderUpdated: async () => {} }, change => dispatcher.acceptMutation(change));
-    dispatcher = new CardDispatcher({ defaultNodeId:"eiaserinnys", deliveryExists: async () => false, abandonDelivery: async () => {},
+    dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", deliveryExists: async () => false, abandonDelivery: async () => {},
       repository: new CardDispatchRepository(async () => sql),
       cards: async () => cards,
-      resolveTarget: () => ({ nodeId: "eiaserinnys", agentId: "roselin", modelPreset: null, available: true, reason: null }),
+      resolveTarget: () => ({ nodeId: "node-m", agentId: "agent-q", modelPreset: null, available: true, reason: null }),
       launch: async () => {},
       sendMessage: messages,
       notify,

@@ -10,22 +10,9 @@ import type { IsolationPolicy } from "./session_isolation_contract.js";
  * full config를 파일에 쓴 뒤 지우지 않는다. 이 helper는 resolved profile의
  * 서버 목록에서 (1) Soulstream upstream을 노드 내부 MCP URL + ssr1로 강제하고,
  * (2) 정책이 이 노드에 승인한 loopback MCP만 canonical 127.0.0.1 포트로 남기며,
- * (3) 관리·미승인 local·사설 endpoint를 제거한다. 외부 공개 MCP는 URL과 기존
+ * (3) 정책이 이름으로 뺀 서버·미승인 local·사설 endpoint를 제거한다. 외부 공개 MCP는 URL과 기존
  * 인증을 그대로 유지한다. 반환값은 sanitizedServers와 approvedLocalMcp뿐이다.
  */
-
-/** 정제 config와 pasta 전달에서 항상 제거하는 관리용 upstream. */
-const MANAGEMENT_UPSTREAM_NAMES = new Set([
-  "haniel",
-  "chrome-devtools",
-  "slack",
-  "trello",
-  "seosoyoung-mcp",
-  "cloistermont",
-]);
-
-/** Soulstream upstream의 registry 포트. 인증은 어떤 이름으로도 자식에게 넘기지 않는다. */
-const SOULSTREAM_REGISTRY_PORT = 3105;
 
 export interface ApprovedLocalMcp {
   serverId: string;
@@ -52,11 +39,12 @@ export function sanitizeRestrictedMcpServers(
 ): SanitizedRestrictedMcp {
   const approved = new Map<string, ApprovedLocalMcp>();
   const sanitizedServers: ResolvedMcpServer[] = [soulstreamUpstream(input)];
+  const excluded = new Set(input.localMcpPolicy.excludedServerNames);
 
   for (const server of input.resolvedServers) {
     const name = serverName(server);
-    if (isSoulstreamUpstream(server)) continue;
-    if (name !== undefined && MANAGEMENT_UPSTREAM_NAMES.has(name)) continue;
+    if (isSoulstreamInternalMcpServer(server)) continue;
+    if (name !== undefined && excluded.has(name)) continue;
 
     if (server.type === "stdio") {
       sanitizedServers.push(sanitizeStdioServer(server));
@@ -97,7 +85,7 @@ function soulstreamUpstream(input: SanitizeRestrictedMcpInput): ResolvedMcpServe
   };
 }
 
-function sanitizeStdioServer(
+export function sanitizeStdioServer(
   server: Extract<ResolvedMcpServer, { type: "stdio" }>,
 ): ResolvedMcpServer {
   const { env: _env, headers: _headers, ...rest } = server;
@@ -124,15 +112,6 @@ function findApproval(
     entry.serverId === serverId
     && entry.port === port
     && entry.nodeId === input.nodeId);
-}
-
-function isSoulstreamUpstream(server: ResolvedMcpServer): boolean {
-  if (isSoulstreamInternalMcpServer(server)) return true;
-  if (server.type === "stdio") return false;
-  const endpoint = parseEndpoint(server.url);
-  return endpoint !== undefined
-    && endpoint.port === SOULSTREAM_REGISTRY_PORT
-    && isPrivateOrSelfHost(endpoint.hostname);
 }
 
 function serverName(server: ResolvedMcpServer): string | undefined {

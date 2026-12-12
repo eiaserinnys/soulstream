@@ -16,38 +16,31 @@ import {
   type ClaudeRuntimeTaskFollowupPort,
 } from "../../src/task/claude_runtime_task_followup.js";
 import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { TaskDeliveryLedgerGate } from "../../src/task/task_delivery_ledger_gate.js";
 import { TaskInterventionRoute } from "../../src/task/task_intervention_route.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
-
-const unsupportedEngineIntervention = async () => ({
-  status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
-} as const);
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import {
+  makeClaudeEngine,
+  makeDeliveryRecorder,
+  makeTaskFixture,
+  runExecution,
+} from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 function makeTask(): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
-    profileId: claudeAgent.id,
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  return makeTaskFixture({ profileId: claudeAgent.id });
 }
 
 function exactResult(inputUuid: string | undefined): SSEEventPayload {
@@ -93,6 +86,31 @@ function makeMocks() {
     db,
     broadcaster,
   };
+}
+
+function makeFollowupPort(): ClaudeRuntimeTaskFollowupPort {
+  return {
+    collect: vi.fn(),
+    collectDetached: vi.fn(),
+    flush: vi.fn(),
+    reconcileTranscriptAppend: vi.fn(async () => undefined),
+  };
+}
+
+async function runFollowupExecution(
+  mocks: ReturnType<typeof makeMocks>,
+  task: Task,
+  engine: EnginePort,
+  claudeRuntimeTaskFollowup: unknown,
+  deliveryConsumptionRecorder?: unknown,
+): Promise<void> {
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
+    ...mocks,
+    claudeRuntimeTaskFollowup,
+    deliveryConsumptionRecorder,
+  } as never);
+  await runExecution(executor, task, claudeAgent);
 }
 
 describe("TaskExecutor Claude runtime task follow-up", () => {
@@ -146,49 +164,46 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       });
       const collect = vi.spyOn(controller, "collect");
       let turns = 0;
-      const engine: EnginePort = {
-        backendId: "claude", workspaceDir: "/tmp/claude-roselin",
-        async *execute(params) {
-          turns++;
-          if (turns === 1) {
-            yield { type: "tool_start", tool_name: "SendMessage", tool_use_id: "send-1", tool_input: {}, timestamp: 1 } as SSEEventPayload;
-            const result = { type: "tool_result", tool_name: "SendMessage", tool_use_id: "send-1", is_error: scenario === "error", result: "report", timestamp: 2 } as SSEEventPayload;
-            if (scenario === "result-before-terminal") yield result;
-            task.claudeRuntime!.tasks.child!.status = "completed";
-            const terminal = { type: "claude_runtime_task_updated", task_id: "child", session_id: "sdk-session-1", patch: { status: "completed", ...(scenario === "sdk-membership" ? {} : { is_backgrounded: true }), tool_use_id: "send-1" } } as unknown as SSEEventPayload;
-            if (scenario === "sdk-membership") {
-              const identity = buildClaudeBackgroundGenerationIdentity({
-                sourceNode: "node-1", agentSessionId: task.agentSessionId,
-                sdkSessionId: "sdk-session-1", sdkTaskId: "child", initiatingToolUseId: "send-1",
-              });
-              attachClaudeBackgroundProvenance(terminal, "sdk_membership");
-              attachClaudeBackgroundDeliveryMetadata(terminal, {
-                initiatingToolUseId: "send-1", deliveryId: identity.deliveryId,
-                completionId: identity.completionId, relationKey: identity.relationKey,
-                producerTerminalRevision: "1", deliveryCreatedAt: "2026-11-18T00:00:00.000Z",
-                source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-                storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-              });
-            }
-            yield terminal;
-            if (scenario !== "result-before-terminal") yield result;
-          } else {
-            yield exactResult(params.inputUuid);
+      const engine: EnginePort = makeClaudeEngine(async function* (params) {
+        turns++;
+        if (turns === 1) {
+          yield { type: "tool_start", tool_name: "SendMessage", tool_use_id: "send-1", tool_input: {}, timestamp: 1 } as SSEEventPayload;
+          const result = { type: "tool_result", tool_name: "SendMessage", tool_use_id: "send-1", is_error: scenario === "error", result: "report", timestamp: 2 } as SSEEventPayload;
+          if (scenario === "result-before-terminal") yield result;
+          task.claudeRuntime!.tasks.child!.status = "completed";
+          const terminal = { type: "claude_runtime_task_updated", task_id: "child", session_id: "sdk-session-1", patch: { status: "completed", ...(scenario === "sdk-membership" ? {} : { is_backgrounded: true }), tool_use_id: "send-1" } } as unknown as SSEEventPayload;
+          if (scenario === "sdk-membership") {
+            const identity = buildClaudeBackgroundGenerationIdentity({
+              sourceNode: "node-1", agentSessionId: task.agentSessionId,
+              sdkSessionId: "sdk-session-1", sdkTaskId: "child", initiatingToolUseId: "send-1",
+            });
+            attachClaudeBackgroundProvenance(terminal, "sdk_membership");
+            attachClaudeBackgroundDeliveryMetadata(terminal, {
+              initiatingToolUseId: "send-1", deliveryId: identity.deliveryId,
+              completionId: identity.completionId, relationKey: identity.relationKey,
+              producerTerminalRevision: "1", deliveryCreatedAt: "2026-11-18T00:00:00.000Z",
+              source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
+              storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
+            });
           }
-          yield { type: "complete", result: "done", timestamp: 3 } as SSEEventPayload;
-        },
+          yield terminal;
+          if (scenario !== "result-before-terminal") yield result;
+        } else {
+          yield exactResult(params.inputUuid);
+        }
+        yield { type: "complete", result: "done", timestamp: 3 } as SSEEventPayload;
+      }, {
         async intervene() { return { status: "not_delivered", mechanism: "interrupt_then_next_turn", reason: "next_turn_required" }; },
-        async interrupt() { return true; }, async close() {},
-      };
-      const executor = new TaskExecutor(() => engine, mocks.db, mocks.persistence, mocks.broadcaster, silentLogger,
-        undefined, undefined, undefined, controller, {
-          recordTurnStarted: vi.fn(async () => {}), recordConsumed: vi.fn(async () => {}),
-          discardIfConsumed: vi.fn(async () => false),
-          recordConsumptionFailure: vi.fn(async () => {}), recordAdmissionFailure: vi.fn(async () => {}),
+      });
+      const executor = makeTaskExecutor({
+        engineFactory: () => engine,
+        ...mocks,
+        claudeRuntimeTaskFollowup: controller,
+        deliveryConsumptionRecorder: makeDeliveryRecorder({
           recordRuntimeFollowupRelationConsumed: gate.recordRuntimeFollowupRelationConsumed.bind(gate),
-        });
-      executor.startNewExecution(task, claudeAgent);
-      await task.executionPromise;
+        }),
+      });
+      await runExecution(executor, task, claudeAgent);
       const consumed = scenario === "foreground" || scenario === "sdk-membership";
       expect(turns).toBe(consumed ? 1 : 2);
       expect(repository.recordRelationConsumed).toHaveBeenCalledTimes(consumed ? 1 : 0);
@@ -221,48 +236,28 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     const capturedPrompts: string[] = [];
     const capturedOrigins: Array<unknown> = [];
     let turnCount = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        capturedPrompts.push(params.prompt);
-        capturedOrigins.push(params.turnOrigin);
-        if (turnCount === 0) {
-          turnCount += 1;
-          yield {
-            type: "claude_runtime_task_notification",
-            task_id: "task-1",
-            status: "completed",
-          } as SSEEventPayload;
-          yield { type: "complete", result: "first", timestamp: 1 } as SSEEventPayload;
-          return;
-        }
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      capturedPrompts.push(params.prompt);
+      capturedOrigins.push(params.turnOrigin);
+      if (turnCount === 0) {
         turnCount += 1;
         yield {
-          type: "assistant_message",
-          content: "continued after runtime task",
-          timestamp: 2,
+          type: "claude_runtime_task_notification",
+          task_id: "task-1",
+          status: "completed",
         } as SSEEventPayload;
-        yield { type: "complete", result: "second", timestamp: 2 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+        yield { type: "complete", result: "first", timestamp: 1 } as SSEEventPayload;
+        return;
+      }
+      turnCount += 1;
+      yield {
+        type: "assistant_message",
+        content: "continued after runtime task",
+        timestamp: 2,
+      } as SSEEventPayload;
+      yield { type: "complete", result: "second", timestamp: 2 } as SSEEventPayload;
+    });
+    await runFollowupExecution(mocks, task, engine, followup);
 
     expect(turnCount).toBe(2);
     expect(capturedPrompts).toEqual(["hi", "runtime follow-up prompt"]);
@@ -306,63 +301,35 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryV2Enabled: true,
       sourceNode: "node-1",
     });
-    const deliveryRecorder = {
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const deliveryRecorder = makeDeliveryRecorder();
     const prompts: string[] = [];
     let turnCount = 0;
     const interrupt = vi.fn(async () => true);
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        prompts.push(params.prompt);
-        turnCount += 1;
-        if (turnCount === 1) {
-          task.claudeRuntime!.tasks.watcher!.status = "killed";
-          yield {
-            timestamp: 0,
-            type: "claude_runtime_task_updated",
-            task_id: "watcher",
-            patch: { status: "killed" },
-            _event_id: 77,
-            session_id: "sdk-session-1",
-            tool_use_id: "toolu-watcher",
-          } as SSEEventPayload;
-          yield {
-            type: "complete",
-            result: "foreground complete",
-            timestamp: 1,
-          } as SSEEventPayload;
-          return;
-        }
-        yield exactResult(params.inputUuid);
-        yield { type: "complete", result: "", timestamp: 2 } as SSEEventPayload;
-      },
-      interrupt,
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      controller,
-      deliveryRecorder,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      prompts.push(params.prompt);
+      turnCount += 1;
+      if (turnCount === 1) {
+        task.claudeRuntime!.tasks.watcher!.status = "killed";
+        yield {
+          timestamp: 0,
+          type: "claude_runtime_task_updated",
+          task_id: "watcher",
+          patch: { status: "killed" },
+          _event_id: 77,
+          session_id: "sdk-session-1",
+          tool_use_id: "toolu-watcher",
+        } as SSEEventPayload;
+        yield {
+          type: "complete",
+          result: "foreground complete",
+          timestamp: 1,
+        } as SSEEventPayload;
+        return;
+      }
+      yield exactResult(params.inputUuid);
+      yield { type: "complete", result: "", timestamp: 2 } as SSEEventPayload;
+    }, { interrupt });
+    await runFollowupExecution(mocks, task, engine, controller, deliveryRecorder);
 
     expect(prompts).toHaveLength(2);
     expect(prompts[1]).toContain("task_id=watcher");
@@ -399,58 +366,30 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       }),
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
-    const deliveryRecorder = {
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const deliveryRecorder = makeDeliveryRecorder();
     const prompts: string[] = [];
     let turnCount = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        prompts.push(params.prompt);
-        turnCount += 1;
-        if (turnCount === 1) {
-          yield { type: "complete", result: "initial", timestamp: 1 } as SSEEventPayload;
-          return;
-        }
-        if (turnCount === 2) {
-          task.interventionQueue.push({ text: "?", user: "alice" });
-          yield exactResult(params.inputUuid);
-          yield { type: "complete", result: "", timestamp: 2 } as SSEEventPayload;
-          return;
-        }
-        yield {
-          type: "assistant_message",
-          content: "answered user turn",
-          timestamp: 3,
-        } as SSEEventPayload;
-        yield { type: "complete", result: "answered", timestamp: 3 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      prompts.push(params.prompt);
+      turnCount += 1;
+      if (turnCount === 1) {
+        yield { type: "complete", result: "initial", timestamp: 1 } as SSEEventPayload;
+        return;
+      }
+      if (turnCount === 2) {
+        task.interventionQueue.push({ text: "?", user: "alice" });
+        yield exactResult(params.inputUuid);
+        yield { type: "complete", result: "", timestamp: 2 } as SSEEventPayload;
+        return;
+      }
+      yield {
+        type: "assistant_message",
+        content: "answered user turn",
+        timestamp: 3,
+      } as SSEEventPayload;
+      yield { type: "complete", result: "answered", timestamp: 3 } as SSEEventPayload;
+    });
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(prompts).toEqual(["hi", "runtime follow-up prompt", "?"]);
     expect(task.lastAssistantText).toBe("answered user turn");
@@ -475,51 +414,18 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryIntent: "runtime_followup" as const,
     };
     task.interventionQueue.push(parent);
-    const followup: ClaudeRuntimeTaskFollowupPort = {
-      collect: vi.fn(),
-      collectDetached: vi.fn(),
-      flush: vi.fn(),
-      reconcileTranscriptAppend: vi.fn(async () => undefined),
-    };
-    const deliveryRecorder = {
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const followup = makeFollowupPort();
+    const deliveryRecorder = makeDeliveryRecorder();
     const deliveredInputUuids: Array<string | undefined> = [];
     let turnCount = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        deliveredInputUuids.push(params.inputUuid);
-        turnCount += 1;
-        if (turnCount === 1) return;
-        yield exactResult(params.inputUuid);
-        yield { type: "complete", result: "", timestamp: 2 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      deliveredInputUuids.push(params.inputUuid);
+      turnCount += 1;
+      if (turnCount === 1) return;
+      yield exactResult(params.inputUuid);
+      yield { type: "complete", result: "", timestamp: 2 } as SSEEventPayload;
+    });
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(turnCount).toBe(2);
     expect(deliveredInputUuids[0]).toBe(
@@ -543,47 +449,14 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryIntent: "runtime_followup",
       followupKey: "sess-1:task-still-lost",
     });
-    const followup: ClaudeRuntimeTaskFollowupPort = {
-      collect: vi.fn(),
-      collectDetached: vi.fn(),
-      flush: vi.fn(),
-      reconcileTranscriptAppend: vi.fn(async () => undefined),
-    };
-    const deliveryRecorder = {
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const followup = makeFollowupPort();
+    const deliveryRecorder = makeDeliveryRecorder();
     let turnCount = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        turnCount += 1;
-        return;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      turnCount += 1;
+      return;
+    });
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(turnCount).toBe(2);
     expect(deliveryRecorder.recordTurnStarted).not.toHaveBeenCalled();
@@ -603,62 +476,29 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       deliveryIntent: "runtime_followup",
       followupKey: "sess-1:task-lost-with-user",
     });
-    const followup: ClaudeRuntimeTaskFollowupPort = {
-      collect: vi.fn(),
-      collectDetached: vi.fn(),
-      flush: vi.fn(),
-      reconcileTranscriptAppend: vi.fn(async () => undefined),
-    };
-    const deliveryRecorder = {
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const followup = makeFollowupPort();
+    const deliveryRecorder = makeDeliveryRecorder();
     const prompts: string[] = [];
     const deliveredInputUuids: Array<string | undefined> = [];
     let turnCount = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        prompts.push(params.prompt);
-        deliveredInputUuids.push(params.inputUuid);
-        turnCount += 1;
-        if (turnCount === 1) {
-          task.interventionQueue.push({
-            text: "?",
-            user: "alice",
-            deliveryId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
-          });
-          return;
-        }
-        if (params.prompt === "runtime follow-up prompt" && turnCount > 1) {
-          yield exactResult(params.inputUuid);
-        }
-        yield { type: "complete", result: "", timestamp: turnCount } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      prompts.push(params.prompt);
+      deliveredInputUuids.push(params.inputUuid);
+      turnCount += 1;
+      if (turnCount === 1) {
+        task.interventionQueue.push({
+          text: "?",
+          user: "alice",
+          deliveryId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        });
+        return;
+      }
+      if (params.prompt === "runtime follow-up prompt" && turnCount > 1) {
+        yield exactResult(params.inputUuid);
+      }
+      yield { type: "complete", result: "", timestamp: turnCount } as SSEEventPayload;
+    });
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(turnCount).toBe(3);
     expect(prompts).toEqual([
@@ -676,65 +516,32 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
   it("runtime exact proof가 없으면 user turn과 분리해 한 번만 replay한다", async () => {
     const mocks = makeMocks();
     const task = makeTask();
-    const followup: ClaudeRuntimeTaskFollowupPort = {
-      collect: vi.fn(),
-      collectDetached: vi.fn(),
-      flush: vi.fn(),
-      reconcileTranscriptAppend: vi.fn(async () => undefined),
-    };
-    const deliveryRecorder = {
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const followup = makeFollowupPort();
+    const deliveryRecorder = makeDeliveryRecorder();
     const prompts: string[] = [];
     let turnCount = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        prompts.push(params.prompt);
-        turnCount += 1;
-        if (turnCount === 1) {
-          task.interventionQueue.push(
-            {
-              text: "runtime follow-up prompt",
-              user: "system",
-              source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-              deliveryId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-              deliveryIntent: "runtime_followup",
-            },
-            {
-              text: "?",
-              user: "alice",
-              deliveryId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
-            },
-          );
-        }
-        yield { type: "complete", result: "", timestamp: turnCount } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      prompts.push(params.prompt);
+      turnCount += 1;
+      if (turnCount === 1) {
+        task.interventionQueue.push(
+          {
+            text: "runtime follow-up prompt",
+            user: "system",
+            source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
+            deliveryId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+            deliveryIntent: "runtime_followup",
+          },
+          {
+            text: "?",
+            user: "alice",
+            deliveryId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          },
+        );
+      }
+      yield { type: "complete", result: "", timestamp: turnCount } as SSEEventPayload;
+    });
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(turnCount).toBe(4);
     expect(prompts).toEqual([
@@ -759,36 +566,16 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       logger: silentLogger,
       sourceNode: "node-1",
     });
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield {
-          type: "claude_runtime_task_notification",
-          task_id: "task-interrupted",
-          status: "completed",
-          summary: "completed before interrupt finalization",
-        } as SSEEventPayload;
-        task.status = "interrupted";
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      controller,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield {
+        type: "claude_runtime_task_notification",
+        task_id: "task-interrupted",
+        status: "completed",
+        summary: "completed before interrupt finalization",
+      } as SSEEventPayload;
+      task.status = "interrupted";
+    });
+    await runFollowupExecution(mocks, task, engine, controller);
 
     expect(addIntervention).not.toHaveBeenCalled();
     expect(task.status).toBe("interrupted");
@@ -829,67 +616,47 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
     });
     const prompts: string[] = [];
     let turnCount = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        prompts.push(params.prompt);
-        if (turnCount === 0) {
-          turnCount += 1;
-          yield {
-            type: "claude_runtime_task_updated",
-            task_id: "task-a",
-            patch: {
-              status: "completed",
-              is_backgrounded: true,
-              output_file: "/tmp/a.output",
-              tool_use_id: "toolu-task-a",
-            },
-            session_id: "sdk-session-1",
-          } as unknown as SSEEventPayload;
-          yield {
-            type: "claude_runtime_task_updated",
-            task_id: "task-b",
-            patch: {
-              status: "running",
-              is_backgrounded: true,
-              tool_use_id: "toolu-task-b",
-            },
-            session_id: "sdk-session-1",
-          } as unknown as SSEEventPayload;
-          yield {
-            type: "claude_runtime_task_notification",
-            task_id: "task-b",
-            status: "completed",
-            summary: "second task done",
-            session_id: "sdk-session-1",
-            tool_use_id: "toolu-task-b",
-          } as SSEEventPayload;
-          yield { type: "complete", result: "first", timestamp: 1 } as SSEEventPayload;
-          return;
-        }
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      prompts.push(params.prompt);
+      if (turnCount === 0) {
         turnCount += 1;
-        yield { type: "assistant_message", content: "continued", timestamp: 2 } as SSEEventPayload;
-        yield { type: "complete", result: "second", timestamp: 2 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      controller,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+        yield {
+          type: "claude_runtime_task_updated",
+          task_id: "task-a",
+          patch: {
+            status: "completed",
+            is_backgrounded: true,
+            output_file: "/tmp/a.output",
+            tool_use_id: "toolu-task-a",
+          },
+          session_id: "sdk-session-1",
+        } as unknown as SSEEventPayload;
+        yield {
+          type: "claude_runtime_task_updated",
+          task_id: "task-b",
+          patch: {
+            status: "running",
+            is_backgrounded: true,
+            tool_use_id: "toolu-task-b",
+          },
+          session_id: "sdk-session-1",
+        } as unknown as SSEEventPayload;
+        yield {
+          type: "claude_runtime_task_notification",
+          task_id: "task-b",
+          status: "completed",
+          summary: "second task done",
+          session_id: "sdk-session-1",
+          tool_use_id: "toolu-task-b",
+        } as SSEEventPayload;
+        yield { type: "complete", result: "first", timestamp: 1 } as SSEEventPayload;
+        return;
+      }
+      turnCount += 1;
+      yield { type: "assistant_message", content: "continued", timestamp: 2 } as SSEEventPayload;
+      yield { type: "complete", result: "second", timestamp: 2 } as SSEEventPayload;
+    });
+    await runFollowupExecution(mocks, task, engine, controller);
 
     expect(addInterventionCalls).toBe(2);
     expect(turnCount).toBe(3);
@@ -939,58 +706,38 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
         result: "foreground done",
         timestamp: 1,
       } as SSEEventPayload;
-      const engine: EnginePort = {
-        backendId: "claude",
-        intervene: unsupportedEngineIntervention,
-        workspaceDir: "/tmp/claude-roselin",
-        async *execute(params): AsyncIterable<SSEEventPayload> {
-          prompts.push(params.prompt);
-          if (turnCount === 0) {
-            turnCount += 1;
-            yield {
-              type: "claude_runtime_task_started",
-              task_id: "agent-task",
-              task_type: "local_agent",
-              description: "PR diff review",
-            } as SSEEventPayload;
-            if (order === "after") {
-              yield foregroundResult;
-              yield notification;
-            } else if (order === "same_tick") {
-              yield notification;
-              await Promise.resolve();
-              yield foregroundResult;
-            } else {
-              yield notification;
-              yield foregroundResult;
-            }
-            return;
-          }
+      const engine: EnginePort = makeClaudeEngine(async function* (params) {
+        prompts.push(params.prompt);
+        if (turnCount === 0) {
           turnCount += 1;
           yield {
-            type: "assistant_message",
-            content: "review resumed from terminal notification",
-            timestamp: 2,
+            type: "claude_runtime_task_started",
+            task_id: "agent-task",
+            task_type: "local_agent",
+            description: "PR diff review",
           } as SSEEventPayload;
-          yield { type: "complete", result: "continued", timestamp: 2 } as SSEEventPayload;
-        },
-        async interrupt() { return true; },
-        async close() {},
-      };
-      const executor = new TaskExecutor(
-        () => engine,
-        mocks.db,
-        mocks.persistence,
-        mocks.broadcaster,
-        silentLogger,
-        undefined,
-        undefined,
-        undefined,
-        controller,
-      );
-
-      executor.startNewExecution(task, claudeAgent);
-      await task.executionPromise;
+          if (order === "after") {
+            yield foregroundResult;
+            yield notification;
+          } else if (order === "same_tick") {
+            yield notification;
+            await Promise.resolve();
+            yield foregroundResult;
+          } else {
+            yield notification;
+            yield foregroundResult;
+          }
+          return;
+        }
+        turnCount += 1;
+        yield {
+          type: "assistant_message",
+          content: "review resumed from terminal notification",
+          timestamp: 2,
+        } as SSEEventPayload;
+        yield { type: "complete", result: "continued", timestamp: 2 } as SSEEventPayload;
+      });
+      await runFollowupExecution(mocks, task, engine, controller);
 
       expect(addInterventionCalls).toBe(0);
       expect(turnCount).toBe(1);
@@ -1020,49 +767,21 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       }),
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
-    const deliveryRecorder = {
-      recordTurnStarted: vi.fn(async () => undefined),
-      recordConsumed: vi.fn(async () => undefined),
-      discardIfConsumed: vi.fn(async () => false),
-      recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-      recordConsumptionFailure: vi.fn(async () => undefined),
-      recordAdmissionFailure: vi.fn(async () => undefined),
-    };
+    const deliveryRecorder = makeDeliveryRecorder();
     let turnCount = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        if (turnCount === 0) {
-          turnCount += 1;
-          yield { type: "assistant_message", content: "previous response", timestamp: 1 } as SSEEventPayload;
-          yield { type: "complete", result: "first", timestamp: 1 } as SSEEventPayload;
-          return;
-        }
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      if (turnCount === 0) {
         turnCount += 1;
-        yield exactResult(params.inputUuid);
-        yield { type: "assistant_message", content: "previous response", timestamp: 2 } as SSEEventPayload;
-        yield { type: "complete", result: "repeated", timestamp: 2 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-      deliveryRecorder,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+        yield { type: "assistant_message", content: "previous response", timestamp: 1 } as SSEEventPayload;
+        yield { type: "complete", result: "first", timestamp: 1 } as SSEEventPayload;
+        return;
+      }
+      turnCount += 1;
+      yield exactResult(params.inputUuid);
+      yield { type: "assistant_message", content: "previous response", timestamp: 2 } as SSEEventPayload;
+      yield { type: "complete", result: "repeated", timestamp: 2 } as SSEEventPayload;
+    });
+    await runFollowupExecution(mocks, task, engine, followup, deliveryRecorder);
 
     expect(deliveryRecorder.recordTurnStarted).toHaveBeenCalledTimes(1);
     expect(deliveryRecorder.recordConsumed).toHaveBeenCalledTimes(1);
@@ -1134,30 +853,10 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       },
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield { type: "text_delta", text: "foreground done" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield { type: "text_delta", text: "foreground done" } as SSEEventPayload;
+    });
+    await runFollowupExecution(mocks, task, engine, followup);
 
     expect(addIntervention).toHaveBeenCalledOnce();
     const falseError = mocks.enqueueEvent.mock.calls.find(
@@ -1180,30 +879,10 @@ describe("TaskExecutor Claude runtime task follow-up", () => {
       }),
       reconcileTranscriptAppend: vi.fn(async () => undefined),
     };
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield { type: "complete", result: "first", timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      followup,
-    );
-
-    executor.startNewExecution(task, claudeAgent);
-    await task.executionPromise;
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield { type: "complete", result: "first", timestamp: 1 } as SSEEventPayload;
+    });
+    await runFollowupExecution(mocks, task, engine, followup);
 
     const errorPersist = mocks.enqueueEvent.mock.calls.find(
       (call) =>

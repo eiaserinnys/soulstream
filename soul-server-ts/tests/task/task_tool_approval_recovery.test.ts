@@ -6,18 +6,15 @@ import {
   ToolApprovalRecovery,
 } from "../../src/task/task_tool_approval_recovery.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-approval",
     prompt: "approve this",
-    status: "running",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeSubject(initialTasks: Task[] = []) {

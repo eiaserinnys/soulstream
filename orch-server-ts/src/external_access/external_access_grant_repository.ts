@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { asPostgresJsonValue } from "../control_plane/repository_helpers.js";
 import {
   createHash,
   randomBytes,
@@ -39,7 +41,26 @@ interface ExternalAccessGrantRow extends ExternalAccessGrant {
   target_session_exists: boolean;
 }
 
+export const MAX_WEBHOOK_REACTION_ROWS = 100;
+
+export interface WebhookReactionRow {
+  values: unknown[];
+  enabled: boolean;
+  last_seen_at: string | null;
+}
+
+export interface WebhookReactionRules {
+  keys: string[];
+  new_rows_enabled: boolean;
+  rows: WebhookReactionRow[];
+}
+
+export type WebhookReactionChange =
+  | { keys: string[]; new_rows_enabled: boolean; previous_keys?: string[] }
+  | { keys: string[]; values: unknown[]; enabled: boolean; create_only?: boolean };
+
 export interface ExternalAccessGrant {
+  reaction_rules?: WebhookReactionRules | null;
   id: string;
   kind: ExternalAccessKind;
   owner_email: string;
@@ -223,7 +244,7 @@ export class ExternalAccessGrantRepository {
     const kindFilter = kind ?? null;
     return await this.options.sql<ExternalAccessGrantSummary[]>`
       SELECT id, kind, owner_email, label, target_session_id, permissions,
-             auth_mode, preamble, expires_at, revoked_at, created_at, last_used_at
+             auth_mode, preamble, expires_at, revoked_at, created_at, last_used_at, reaction_rules
       FROM external_access_grants
       WHERE owner_email = ${ownerEmail}
         AND (${kindFilter}::TEXT IS NULL OR kind = ${kindFilter})
@@ -246,7 +267,7 @@ export class ExternalAccessGrantRepository {
         AND (${kindFilter}::TEXT IS NULL OR kind = ${kindFilter})
         AND revoked_at IS NULL
       RETURNING id, kind, owner_email, label, target_session_id, permissions,
-                auth_mode, preamble, expires_at, revoked_at, created_at, last_used_at
+                auth_mode, preamble, expires_at, revoked_at, created_at, last_used_at, reaction_rules
     `;
     return rows[0] ?? null;
   }
@@ -263,13 +284,51 @@ export class ExternalAccessGrantRepository {
   ): Promise<ExternalAccessGrantSummary | null> {
     const rows = await this.options.sql<ExternalAccessGrantSummary[]>`
       SELECT id, kind, owner_email, label, target_session_id, permissions,
-             auth_mode, preamble, expires_at, revoked_at, created_at, last_used_at
+             auth_mode, preamble, expires_at, revoked_at, created_at, last_used_at, reaction_rules
       FROM external_access_grants
       WHERE id = ${grantId}
         AND owner_email = ${ownerEmail}
         AND kind = ${kind}
     `;
     return rows[0] ?? null;
+  }
+
+  async changeWebhookReactions(
+    ownerEmail: string,
+    grantId: string,
+    change: WebhookReactionChange,
+  ): Promise<WebhookReactionRules | "stale" | "row_limit" | null> {
+    return await this.options.sql.begin(async (tx) => {
+      const [grant] = await tx<{ reaction_rules: WebhookReactionRules | null }[]>`
+        SELECT reaction_rules FROM external_access_grants
+        WHERE id = ${grantId} AND owner_email = ${ownerEmail} AND kind = 'inbound_webhook'
+          AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())
+        FOR NO KEY UPDATE
+      `;
+      if (!grant) return null;
+      const rules = grant.reaction_rules ?? { keys: [], new_rows_enabled: true, rows: [] };
+      const sameKeys = isDeepStrictEqual(rules.keys, change.keys);
+      if ("values" in change) {
+        if (!sameKeys) return "stale";
+        const row = rules.rows.find((item) => isDeepStrictEqual(item.values, change.values));
+        if (row) {
+          if (!change.create_only) row.enabled = change.enabled;
+        } else {
+          if (rules.rows.length >= MAX_WEBHOOK_REACTION_ROWS) return "row_limit";
+          rules.rows.push({ values: change.values, enabled: change.enabled, last_seen_at: null });
+        }
+      } else {
+        if (!isDeepStrictEqual(rules.keys, change.previous_keys ?? change.keys)) return "stale";
+        if (!sameKeys) rules.rows = [];
+        rules.keys = change.keys;
+        rules.new_rows_enabled = change.new_rows_enabled;
+      }
+      await tx`
+        UPDATE external_access_grants SET reaction_rules = ${tx.json(asPostgresJsonValue(rules))}
+        WHERE id = ${grantId}
+      `;
+      return rules;
+    });
   }
 
   async touchLastUsedAt(grantId: string): Promise<void> {

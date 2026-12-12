@@ -19,7 +19,7 @@ let pendingIssue: ((response: Response) => void) | null = null;
 let root: Root;
 const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = String(input);
-  if (path === '/api/persistent-sessions') return sessionFail ? Response.json({}, { status: 503 }) : Response.json({ sessions: [{ session_id: sessionId, display_name: '✨ 영구 세션', agent_name: '로젤린' }] });
+  if (path === '/api/persistent-sessions') return sessionFail ? Response.json({}, { status: 503 }) : Response.json({ sessions: [{ session_id: sessionId, display_name: '✨ 영구 세션', agent_name: '라온빈' }] });
   if (init?.method === 'POST') {
     if (pendingIssue) return new Promise<Response>(resolve => { pendingIssue = resolve; });
     return issueStatus === 201 ? Response.json({ ...makeLink(), url: 'https://example.test/x/fake-key' }, { status: 201 }) : Response.json({ detail: 'raw server detail' }, { status: issueStatus });

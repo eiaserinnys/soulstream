@@ -1,5 +1,6 @@
 import {CardTransitionSettings} from './CardTransitionSettings';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, FlatList, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import type { CardDto } from '../../api/cardTypes';
@@ -16,7 +17,7 @@ import { boardVisibleColumns, boardDropStatus, boardLaneGeometry, boardLaneOffse
 import { sortCardsInStatus } from '../../../../packages/soul-ui/src/cards/card-order';
 import { HomeComposerSpacer } from './HomeComposerSpacer';
 import { FrameLoading } from '../FrameLoading';
-export { BOARD_COLUMNS } from '../../lib/card-board-layout';
+export { boardColumns } from '../../lib/card-board-layout';
 
 /** Compact paper owns size; lanes own peek and snap. Detail reads only follow explicit actions. */
 export function CardBoard({ api, cards, onOpen, includeCompleted = true,
@@ -33,6 +34,7 @@ export function CardBoard({ api, cards, onOpen, includeCompleted = true,
   /** 활성 목록이 아직 오지 않았다. 빈 칸 문구를 로딩 동안 내지 않는다. */
   activePending?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const devicePhone = useDeviceType() === 'phone';
   const phone = controlledPhone ?? devicePhone;
@@ -81,7 +83,8 @@ export function CardBoard({ api, cards, onOpen, includeCompleted = true,
   const completedList=useRef<FlatList<CardDto>>(null);
   const completedResetKey = useRef(completed?.resetKey);
   const completedFirstLoading = !!completed && completed.loading && completed.cards.length === 0 && !firstLoading;
-  const laneScrolls = useRef<Partial<Record<CardDto['status'], ScrollView | null>>>({});
+  const laneScrolls = useRef<Partial<Record<CardDto['status'], FlatList<CardDto> | null>>>({});
+  const restoredLanes = useRef({ ...position.current.lanes });
   const savePosition = () => onPositionChange?.({ ...position.current, lanes: { ...position.current.lanes } });
   // 빈 칸을 숨기는 보드는 활성 목록이 오기 전에는 칸 목록이 정해지지 않았다(완료 칸만 있을 수 있다).
   // 그때 처음 위치를 고르면 완료 칸에 머무르므로, 활성 목록이 온 뒤에 고른다.
@@ -115,9 +118,8 @@ export function CardBoard({ api, cards, onOpen, includeCompleted = true,
     position.current.lane = lane >= 0 ? columns[lane][0] : undefined;
     position.current.x = lane >= 0 ? offsets[lane] ?? 0 : 0;
     scroll.current?.scrollTo({ x: position.current.x, animated: false });
-    for (const [status, scrollView] of Object.entries(laneScrolls.current) as [CardDto['status'], ScrollView | null][]) {
-      const y = position.current.lanes[status] ?? 0;
-      scrollView?.scrollTo({ y, animated: false });
+    for (const [status, list] of Object.entries(laneScrolls.current) as [CardDto['status'], FlatList<CardDto> | null][]) {
+      list?.scrollToOffset({ offset: position.current.lanes[status] ?? 0, animated: false });
     }
     completedList.current?.scrollToOffset({ offset: position.current.lanes.done ?? 0, animated: false });
     savePosition();
@@ -170,7 +172,7 @@ export function CardBoard({ api, cards, onOpen, includeCompleted = true,
     const boardFrame = frameLatest.current;
     const next = boardDropStatus(event.absoluteX, event.absoluteY,
       { ...boardFrame, width: boardFrame.width - railOverlayWidth }, geometryRef.current, position.current.x, card.status, columnsRef.current);
-    if (!next) { Alert.alert('카드 이동 취소', '다른 단계의 레인 위에서 놓아 주세요.'); return; }
+    if (!next) { Alert.alert(translate('app-cards:board.moveCancelled'), translate('app-cards:board.moveCancelledHint')); return; }
     void action.transition(card, next);
   };
   return <View ref={frameRef} {...pan.handlers} testID="card-board-frame" style={{ flex: 1, marginHorizontal: expandedTablet ? -t.uiSpacing.sm : 0 }} onLayout={(event) => {
@@ -187,11 +189,12 @@ export function CardBoard({ api, cards, onOpen, includeCompleted = true,
         position.current.lane = lane >= 0 ? columns[lane]?.[0] : undefined; savePosition(); }}
       contentContainerStyle={{ gap: geometry.gap, paddingHorizontal: geometry.inset, paddingRight: geometry.inset + geometry.trailingSpace + railOverlayWidth, alignItems: 'stretch' }}>
       {hideEmptyLanes && columns.length === 0 && !firstLoading && !activePending ? <View testID="card-board-empty" style={{ paddingHorizontal: t.uiSpacing.sm, paddingTop: t.uiSpacing.xs }}>
-        <Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>카드가 없습니다.</Text>
+        <Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('persistent:tasks.empty')}</Text>
       </View> : null}
       {columns.map(([status, label],laneIndex) => {
         const lane = active.filter((card) => card.status === status);
         const items = status === 'done' ? lane : sortCardsInStatus(lane);
+        const count = (firstLoading || (status === 'done' ? completedFirstLoading : activePending)) ? undefined : items.length;
         const renderItem=(card:CardDto)=><BoardDragCard api={api} card={card} alignPaper={alignTablet}
           dragging={drag?.card.id === card.id} onOpen={(target)=>{if(pan.canPress()){if(target===undefined)onOpen(card.id);else onOpen(card.id,target);}}}
           canPress={pan.canPress} onStart={event=>start(card,event)}
@@ -199,7 +202,7 @@ export function CardBoard({ api, cards, onOpen, includeCompleted = true,
           onDrop={event=>drop(card,event)} onFinish={finish}/>;
         return <View key={status} testID={`card-board-column-${status}`} style={{ width: geometry.lanes[laneIndex].width, flexShrink: 0, gap: t.uiSpacing.sm }}>
           <View style={{ paddingHorizontal: t.uiSpacing.sm, minHeight: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs }}>
-            <PlannerSectionHeader variant={status === 'todo' || phone ? 'lane' : 'board'} title={label} count={(firstLoading || (status === 'done' ? completedFirstLoading : activePending)) ? undefined : items.length} countSuffix={status==='done'?'개 표시':undefined}
+            <PlannerSectionHeader variant={status === 'todo' || phone ? 'lane' : 'board'} title={label} count={count} countText={status === 'done' && count !== undefined ? translate('cards:shownCount', { count }) : undefined}
               testID={`card-board-lane-heading-${status}`} countTestID={`card-board-count-${status}`} />
           </View>
           {status==='done'?<>
@@ -216,29 +219,25 @@ export function CardBoard({ api, cards, onOpen, includeCompleted = true,
               onEndReached={items.length ? completed?.loadMore : undefined} onEndReachedThreshold={0.5} showsVerticalScrollIndicator={false} scrollEnabled={!drag}
               onScroll={event=>{position.current.lanes.done=event.nativeEvent.contentOffset.y;savePosition();}}
               ListEmptyComponent={firstLoading || completedFirstLoading || completed?.error ? null : <Text lineBreakStrategyIOS="hangul-word" style={{...t.foundation.typography.body,color:t.colors.textSecondary,
-                ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {})}}>{'선택한 기간에 완료 카드가 없습니다'}</Text>}
+                ...(Platform.OS === 'web' ? { wordBreak: 'keep-all' as const } : {})}}>{translate('cards:noCompletedCards')}</Text>}
               ListFooterComponent={<HomeComposerSpacer enabled={reserveHomeComposerSpace} precedingGap={0} testID="home-composer-spacer-done"/>}/>
-            {completedFirstLoading?<View pointerEvents="none" style={StyleSheet.absoluteFill}><FrameLoading testID="card-board-done-loading"/></View>:null}
+            {completedFirstLoading?<View pointerEvents="none" style={StyleSheet.absoluteFill}><FrameLoading testID="card-board-done-loading" accessibilityLabel={translate('ui:common.loading')}/></View>:null}
             </View>
-          </>:<ScrollView ref={value => { laneScrolls.current[status] = value; }} testID={`card-board-scroll-${status}`} scrollEnabled={!drag} style={{ flex: 1 }} showsVerticalScrollIndicator={false}
+          </>:<FlatList ref={value => { laneScrolls.current[status] = value; }} testID={`card-board-scroll-${status}`} scrollEnabled={!drag} style={{ flex: 1 }} showsVerticalScrollIndicator={false}
             contentOffset={{ x: 0, y: position.current.lanes[status] ?? 0 }} scrollEventThrottle={16}
             onScroll={(event) => { position.current.lanes[status] = event.nativeEvent.contentOffset.y; savePosition(); }}
-            contentContainerStyle={{ gap: t.cardLayout.gap, paddingHorizontal: t.uiSpacing.sm, paddingTop: t.uiSpacing.xs, paddingBottom: t.cardLayout.padding }}>
-            {items.length ? items.map((card) => <BoardDragCard key={card.id} api={api} card={card} alignPaper={alignTablet}
-              dragging={drag?.card.id === card.id} onOpen={(target) => {
-                if (!pan.canPress()) return;
-                if (target === undefined) onOpen(card.id);
-                else onOpen(card.id, target);
-              }} canPress={pan.canPress}
-              onStart={(event) => start(card, event)} onMove={(event) => { if (dragRef.current) { const value = { ...dragRef.current, event }; dragRef.current = value; setDrag(value); } }}
-              onDrop={(event) => drop(card, event)} onFinish={finish} />)
-              : firstLoading || activePending ? null : <Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>카드가 없습니다.</Text>}
-            <HomeComposerSpacer enabled={reserveHomeComposerSpace} precedingGap={t.cardLayout.gap} testID={`home-composer-spacer-${status}`} />
-          </ScrollView>}
+            contentContainerStyle={{ paddingHorizontal: t.uiSpacing.sm, paddingTop: t.uiSpacing.xs, paddingBottom: t.cardLayout.padding }}
+            data={items} keyExtractor={card => card.id}
+            renderItem={({ item, index }) => <View style={index ? { marginTop: t.cardLayout.gap } : undefined}>{renderItem(item)}</View>}
+            getItemLayout={(_, index) => ({ index, length: paper.height + (index ? t.cardLayout.gap : 0), offset: index ? index * (paper.height + t.cardLayout.gap) - t.cardLayout.gap : 0 })}
+            windowSize={5} initialNumToRender={Math.ceil(((restoredLanes.current[status] ?? 0) + window.height) / paper.height)}
+            ListEmptyComponent={firstLoading || activePending ? null : <Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('persistent:tasks.empty')}</Text>}
+            ListFooterComponent={reserveHomeComposerSpace ? <HomeComposerSpacer enabled precedingGap={t.cardLayout.gap} testID={`home-composer-spacer-${status}`} /> : null}
+            ListFooterComponentStyle={{ marginTop: t.cardLayout.gap }} />}
         </View>;
       })}
     </ScrollView>
-    {firstLoading ? <View testID="card-board-loading-frame" pointerEvents="none" style={StyleSheet.absoluteFill}><FrameLoading testID="card-board-loading" /></View> : null}
+    {firstLoading ? <View testID="card-board-loading-frame" pointerEvents="none" style={StyleSheet.absoluteFill}><FrameLoading testID="card-board-loading" accessibilityLabel={translate('ui:common.loading')} /></View> : null}
     {drag ? <View testID="card-board-drag-preview" pointerEvents="none" style={{ position: 'absolute', zIndex: 1,
       left: drag.event.absoluteX - drag.grabX - frame.x, top: drag.event.absoluteY - drag.grabY - frame.y }}>
       <PostItCard api={null} card={drag.card} variant="compact" onOpen={() => {}} />

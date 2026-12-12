@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { rmSync, writeFileSync } from "node:fs";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +9,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { provisionTestDatabase, type TestDatabaseLease } from "./database_test_harness.js";
 import { makeTempDirSync } from "../helpers/temp_dir.js";
+import { seedLegacyV1Ledger } from "../../../packages/db-schema/tests/fixtures/legacy_v1_ledger.mjs";
+import { loadMigrationManifest } from "../../../packages/db-schema/scripts/migration-contract.mjs";
 import { runDatabaseReleaseCli } from
   "../../../packages/db-schema/scripts/database-release-cli.mjs";
 import {
@@ -38,10 +40,9 @@ const INSTALLER_CONTRACT = fileURLToPath(new URL(
   import.meta.url,
 ));
 const INSTALLER_UNITS = ["soulstream-orch.service", "soulstream-worker.service"];
-const DROP_MIGRATION = "172_drop_claude_transcript_store.sql";
-const ADD_MIGRATION = "173_mcp_central_config.sql";
 let databaseUrl = "";
 let databaseLease: TestDatabaseLease | undefined;
+let isSuperuser = false;
 
 describeWithTestDatabase.sequential("database release canonical PostgreSQL inventory", () => {
   beforeAll(async () => {
@@ -53,7 +54,7 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
     });
     databaseUrl = safeTestDatabaseUrl(databaseLease.url);
     try {
-      await waitForPostgres(databaseUrl);
+      isSuperuser = await waitForPostgres(databaseUrl);
     } catch (error) {
       await databaseLease.cleanup();
       databaseLease = undefined;
@@ -83,7 +84,11 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
     }
   });
 
-  it("enumerates extension, operator, collation, conversion, text search, FDW, publication and event trigger objects", async () => {
+  it("enumerates extension, operator, collation, conversion, text search, FDW, publication and event trigger objects", async ({ skip }) => {
+    if (!isSuperuser && !process.env.CI) {
+      console.warn("Skipping: PostgreSQL superuser privileges are required.");
+      skip();
+    }
     const sql = postgres(databaseUrl, { max: 1, idle_timeout: 1 });
     try {
       await sql.unsafe(`
@@ -187,7 +192,11 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
     }
   });
 
-  it("reads the inventory as the unprivileged role that runs releases", async () => {
+  it("reads the inventory as the unprivileged role that runs releases", async ({ skip }) => {
+    if (!isSuperuser && !process.env.CI) {
+      console.warn("Skipping: PostgreSQL superuser privileges are required.");
+      skip();
+    }
     const admin = postgres(databaseUrlFor(databaseUrl, "postgres"), {
       max: 1,
       idle_timeout: 1,
@@ -276,7 +285,7 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
     }
   });
 
-  it("upgrades a 171 database with user rows through the installer pair", async () => {
+  it("rebases a pinned v1 database with user rows through the installer pair", async () => {
     const admin = postgres(databaseUrlFor(databaseUrl, "postgres"), {
       max: 1,
       idle_timeout: 1,
@@ -310,39 +319,16 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
       await expect(firstInstall.phase("verify")).resolves.toMatchObject({ status: "verified" });
       expect(firstInstall.units).toEqual([]);
 
-      // Back to the 171 schema: 173 objects gone, the 172 store present, user rows kept.
-      await sql.unsafe(`
-        ALTER TABLE pages ADD COLUMN daily_date DATE;
-        CREATE UNIQUE INDEX uq_pages_daily_date ON pages(daily_date) WHERE daily_date IS NOT NULL;
-        ALTER TABLE session_page_bindings ADD COLUMN daily_date DATE NOT NULL;
-        DELETE FROM schema_migrations
-         WHERE ordinal >= (
-           SELECT ordinal FROM schema_migrations WHERE migration_id = '${DROP_MIGRATION}'
-         );
-        DROP TABLE mcp_agent_bindings, mcp_server_icons, mcp_config_revisions, mcp_profiles,
-          mcp_servers, mcp_secrets, mcp_managed_nodes, mcp_config_state;
-        CREATE TABLE claude_transcript_entries (
-            id          BIGSERIAL PRIMARY KEY,
-            project_key TEXT NOT NULL,
-            session_id  TEXT NOT NULL,
-            subpath     TEXT NOT NULL DEFAULT '',
-            entry_uuid  TEXT,
-            entry       JSONB NOT NULL,
-            created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        );
-        INSERT INTO claude_transcript_entries (project_key, session_id, entry)
-        VALUES ('installer', 'session-1', '{}'::jsonb);
-        INSERT INTO users (email, display_name, is_admin)
-        VALUES ('owner@local', 'Owner', TRUE);
-      `);
+      const migrations = await loadMigrationManifest();
+      await seedLegacyV1Ledger(sql);
+      await sql`INSERT INTO users (email, display_name, is_admin) VALUES ('owner@local', 'Owner', TRUE)`;
 
       const upgrade = installerRun(sql, root, "2b".repeat(20), async () => (
         "LoadState=loaded\nActiveState=inactive\nSubState=dead\nMainPID=0\n"
       ));
       await expect(upgrade.phase("preflight")).resolves.toMatchObject({
         operation: "upgrade",
-        pending_count: 6,
+        pending_count: migrations.length,
         pending_additive_only: false,
         status: "preflight_complete",
       });
@@ -350,20 +336,13 @@ describeWithTestDatabase.sequential("database release canonical PostgreSQL inven
       await expect(upgrade.phase("verify")).resolves.toMatchObject({ status: "verified" });
       expect(upgrade.units).toEqual([...INSTALLER_UNITS, ...INSTALLER_UNITS]);
 
-      const [objects] = await sql`
-        SELECT to_regclass('claude_transcript_entries')::text AS transcript,
-               to_regclass('mcp_servers')::text AS mcp_servers
-      `;
-      expect(objects).toEqual({ transcript: null, mcp_servers: "mcp_servers" });
-      const ledger = await sql`
-        SELECT migration_id, release_id FROM schema_migrations
-         WHERE migration_id IN (${DROP_MIGRATION}, ${ADD_MIGRATION})
-         ORDER BY ordinal
-      `;
+      const ledger = await sql`SELECT migration_id, release_id FROM schema_migrations ORDER BY ordinal`;
       expect(ledger.map((row) => ({ ...row }))).toEqual([
-        { migration_id: DROP_MIGRATION, release_id: upgrade.releaseId },
-        { migration_id: ADD_MIGRATION, release_id: upgrade.releaseId },
+        { migration_id: "001_baseline.sql", release_id: upgrade.releaseId },
+        ...migrations.slice(1).map(({ id }) => ({ migration_id: id, release_id: upgrade.releaseId })),
       ]);
+      expect(readdirSync(upgrade.env.HANIEL_BACKUP_DIR!)
+        .filter((name) => name.startsWith("schema-migrations-v1-backup-"))).toHaveLength(1);
       expect(await sql`SELECT email FROM users WHERE email = 'owner@local'`).toHaveLength(1);
       const journal = await readDatabaseReleaseJournal(databaseReleaseJournalPath(upgrade.env));
       expect(journal).toMatchObject({ status: "verified", haniel_journal_path: null });
@@ -417,10 +396,9 @@ function installerRun(
     units,
     async phase(command: string) {
       const lines: string[] = [];
-      const code = await runDatabaseReleaseCli(async (cliCommand, { subphase, ...options }) => (
+      const code = await runDatabaseReleaseCli(async (cliCommand, options) => (
         await runDatabaseRelease(cliCommand, {
           ...options,
-          subphase: subphase ?? undefined,
           sql,
           systemctlShow: recordedSystemctl,
         })
@@ -469,8 +447,10 @@ async function waitForPostgres(url: string) {
       await sql`SELECT 1`;
       const inventory = await inspectUserObjectInventory(sql);
       if (inventory.object_count !== 0) throw new Error("test database is not empty");
+      const [role] = await sql`SELECT rolsuper FROM pg_roles WHERE rolname = current_user`;
+      if (!role) throw new Error("current PostgreSQL role was not found");
       await sql.end({ timeout: 5 });
-      return;
+      return role.rolsuper as boolean;
     } catch (error) {
       lastError = error;
       await new Promise((resolve) => setTimeout(resolve, 100));

@@ -1,8 +1,14 @@
+import { useTranslation } from 'react-i18next';
+import { getAppLanguage, saveAccountLanguage, translate } from '../../i18n/appI18n';
+import { supportedLanguages, type Language } from '../../../../packages/i18n/src/app';
+import { createApiClient } from '../../api/client';
+import { captureAuthScope, isAuthScopeCurrent } from '../../lib/auth-scope';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Alert,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -23,20 +29,21 @@ import { SettingsToggleRow } from './SettingsFormParts';
 import { useSettingsWorkspace } from './SettingsWorkspaceContext';
 
 const APPEARANCE_OPTIONS = [
-  { value: 'system', label: '시스템' },
-  { value: 'light', label: '라이트' },
-  { value: 'dark', label: '다크' },
+  { value: 'system', get label() { return translate('app-settings:display.system'); } },
+  { value: 'light', get label() { return translate('app-settings:display.light'); } },
+  { value: 'dark', get label() { return translate('app-settings:display.dark'); } },
 ] as const;
+const LANGUAGE_OPTIONS = supportedLanguages.map(({ code, name }) => ({ value: code, label: name }));
 
 const WALLPAPER_OPTIONS: readonly {
   value: WallpaperMode;
   label: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
 }[] = [
-  { value: 'bokeh', label: '보케', icon: 'sparkles-outline' },
-  { value: 'metal', label: '메탈', icon: 'layers-outline' },
-  { value: 'photo', label: '사진', icon: 'image-outline' },
-  { value: 'plain', label: '단색', icon: 'color-fill-outline' },
+  { value: 'bokeh', get label() { return translate('settings:bokeh'); }, icon: 'sparkles-outline' },
+  { value: 'metal', get label() { return translate('settings:metal'); }, icon: 'layers-outline' },
+  { value: 'photo', get label() { return translate('app-settings:display.photo'); }, icon: 'image-outline' },
+  { value: 'plain', get label() { return translate('settings:plain'); }, icon: 'color-fill-outline' },
 ];
 
 export function DisplaySettingsSection({
@@ -50,6 +57,7 @@ export function DisplaySettingsSection({
   onWallpaperModeChange,
   onPickBackground,
   onResetBackground,
+  onPreviewLanguageChange,
 }: {
   flattened: boolean;
   appearance: Appearance;
@@ -61,13 +69,15 @@ export function DisplaySettingsSection({
   onWallpaperModeChange(value: WallpaperMode): void;
   onPickBackground(): void;
   onResetBackground(): void;
+  onPreviewLanguageChange?(language: Language): void;
 }) {
+  const { t: text } = useTranslation();
   const t = useTokens();
   const sourceIdentity = JSON.stringify(wallpaperPreviewSource);
   const [failedSource, setFailedSource] = useState<string | null>(null);
   useEffect(() => setFailedSource(null), [sourceIdentity]);
   const photoFailed = failedSource === sourceIdentity;
-  useEffect(() => { if (photoFailed) AccessibilityInfo.announceForAccessibility('사진을 불러오지 못해 예시 이미지를 표시합니다.'); }, [photoFailed]);
+  useEffect(() => { if (photoFailed) AccessibilityInfo.announceForAccessibility(text('app-settings:display.couldntLoadYourPhotoShowingASample')); }, [photoFailed, text]);
   const onPhotoFailure = useCallback((failed: boolean) => { if (failed) setFailedSource(sourceIdentity); }, [sourceIdentity]);
   const deviceWide = useDeviceType() !== 'phone';
   const workspace = useSettingsWorkspace();
@@ -78,11 +88,32 @@ export function DisplaySettingsSection({
   const email = decodeAuthJwt(jwt)?.email;
   const openOnStart = useSettingsStore((state) => state.getPersistentSessionDevicePreference(serverUrl, email).openOnStart);
   const setOpenOnStart = useSettingsStore((state) => state.setPersistentSessionOpenOnStart);
+  const savingLanguage = useRef(false);
+
+  async function selectLanguage(language: Language) {
+    if (language === getAppLanguage() || savingLanguage.current) return;
+    if (onPreviewLanguageChange) {
+      onPreviewLanguageChange(language);
+      return;
+    }
+    const scope = captureAuthScope();
+    if (!scope.serverUrl) return;
+    savingLanguage.current = true;
+    try {
+      await saveAccountLanguage(language, async () => {
+        await createApiClient(scope.serverUrl, { authScope: scope }).putUserLanguage(language);
+      }, () => isAuthScopeCurrent(scope));
+    } catch {
+      Alert.alert(translate('app-settings:display.languageSaveFailed'));
+    } finally {
+      savingLanguage.current = false;
+    }
+  }
 
   return (
-    <SettingsSection id="display" title="화면과 배경" flattened={flattened}>
+    <SettingsSection id="display" title={text('settings:tabs.appearance.label')} flattened={flattened}>
       <View style={styles.block}>
-        <Text style={styles.rowLabel}>외양</Text>
+        <Text style={styles.rowLabel}>{translate('app-settings:display.appearance')}</Text>
         <SettingsSegmentedControl
           id="appearance"
           value={appearance}
@@ -91,8 +122,19 @@ export function DisplaySettingsSection({
         />
       </View>
       <SettingsDivider />
+      <View style={styles.block} testID="settings-language-row">
+        <Text style={styles.rowLabel}>{text('app-settings:display.language')}</Text>
+        <SettingsSegmentedControl
+          id="language"
+          value={getAppLanguage()}
+          options={LANGUAGE_OPTIONS}
+          evenRows
+          onChange={(language) => void selectLanguage(language)}
+        />
+      </View>
+      <SettingsDivider />
       <View style={styles.block}>
-        <Text style={styles.rowLabel}>배경</Text>
+        <Text style={styles.rowLabel}>{translate('settings:background')}</Text>
         <View testID="settings-wallpaper-grid" style={[styles.wallpaperGrid]}>
           {WALLPAPER_OPTIONS.map((option) => {
             const selected = wallpaper.mode === option.value;
@@ -131,13 +173,13 @@ export function DisplaySettingsSection({
       </View>
         {wallpaper.mode === 'photo' ? (
           <View style={[styles.block, styles.photoControls]}>
-            <Text style={styles.rowLabel}>내 사진</Text>
+            <Text style={styles.rowLabel}>{translate('settings:myPhoto')}</Text>
             <SettingsPhoto
                 expandable testID="settings-wallpaper-preview"
                 source={wallpaperPreviewSource} onFailureChange={onPhotoFailure}
                 style={styles.wallpaperPreview}
               />
-            <Text accessibilityLiveRegion="polite" style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{photoFailed ? '사진을 불러오지 못해 예시 이미지를 표시합니다.' : status ?? (wallpaper.customImage ? '내 사진이 설정돼 있습니다.' : '사진을 선택하면 바로 적용합니다.')}</Text>
+            <Text accessibilityLiveRegion="polite" style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{photoFailed ? translate('app-settings:display.couldntLoadYourPhotoShowingASample') : status ?? (wallpaper.customImage ? translate('app-settings:display.yourPhotoIsSet') : translate('app-settings:display.chooseAPhotoToApplyItImmediately'))}</Text>
             <View style={styles.actionRow}>
               <GlassButton
                 testID="settings-upload-background"
@@ -151,7 +193,7 @@ export function DisplaySettingsSection({
                 {({ contentColor }) => (savingBackground ? (
                   <ActivityIndicator size="small" color={contentColor} />
                 ) : (
-                  <Text style={[styles.secondaryText, { color: contentColor }]}>이미지 업로드</Text>
+                  <Text style={[styles.secondaryText, { color: contentColor }]}>{translate('app-settings:display.uploadImage')}</Text>
                 ))}
               </GlassButton>
               {wallpaper.customImage ? (
@@ -165,7 +207,7 @@ export function DisplaySettingsSection({
                   onPress={onResetBackground}
                 >
                   {({ contentColor }) => (
-                    <Text style={[styles.secondaryText, { color: contentColor }]}>기본값 복원</Text>
+                    <Text style={[styles.secondaryText, { color: contentColor }]}>{translate('app-settings:display.restoreDefault')}</Text>
                   )}
                 </GlassButton>
               ) : null}
@@ -175,10 +217,10 @@ export function DisplaySettingsSection({
       <SettingsDivider />
       <View style={styles.block}>
         <SettingsToggleRow
-          label="시작할 때 영구 세션으로 열기"
+          label={translate('settings:openPersistent')}
           value={openOnStart}
           disabled={!email || !serverUrl}
-          help={!serverUrl ? '서버 연결 후 사용할 수 있습니다.' : !email ? '로그인하면 사용할 수 있습니다.' : undefined}
+          help={!serverUrl ? translate('app-settings:display.connectToAServerToUseThis') : !email ? translate('app-settings:display.signInToUseThis') : undefined}
           testID="settings-persistent-session-open-on-start"
           divider={false}
           onValueChange={(value) => setOpenOnStart(serverUrl, email, value)}

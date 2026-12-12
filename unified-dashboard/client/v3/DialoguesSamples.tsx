@@ -171,7 +171,7 @@ export function DialoguesSamples({
   if (id === "continue-error")
     return (
       <SessionContinueErrorDialog
-        error="샘플 세션을 이어서 시작하지 못했습니다. 입력과 취소 동작을 확인합니다."
+        error={{ detail: "샘플 세션을 이어서 시작하지 못했습니다. 입력과 취소 동작을 확인합니다." }}
         onClose={onClose}
       />
     );
@@ -191,7 +191,7 @@ export function DialoguesSamples({
         }
         pageDefaults={{
           nodeId: "sample-node",
-          agentId: "roselin",
+          agentId: "agent-q",
           modelPreset: "sample-sol",
           sourcePageId: folder.id,
           sourceBlockId: "sample-defaults",

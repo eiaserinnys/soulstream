@@ -58,6 +58,7 @@ export class WorktreeRepository {
     nodeId: string;
     repoId?: string;
     worktreeId?: string;
+    excludeRemoved?: boolean;
   }): Promise<Array<Record<string, unknown>>> {
     const rows = await this.sql<WorktreeListRow[]>`
       SELECT w.*,
@@ -70,6 +71,7 @@ export class WorktreeRepository {
       WHERE w.node_id = ${input.nodeId}
         AND (${input.repoId ?? null}::TEXT IS NULL OR w.repo_id = ${input.repoId ?? null})
         AND (${input.worktreeId ?? null}::TEXT IS NULL OR w.id = ${input.worktreeId ?? null})
+        AND (${input.excludeRemoved ?? null}::BOOLEAN IS DISTINCT FROM TRUE OR w.state <> 'removed')
       ORDER BY w.created_at, w.id
     `;
     const ownership = await ownershipForWorktrees(this.sql, input.actorSessionId, rows);
@@ -118,6 +120,14 @@ export class WorktreeRepository {
       lastSessionActivityAt: row.last_session_activity_at.toISOString(),
       linkedCardsClosed: row.linked_cards_closed,
     }));
+  }
+
+  async cardStatusesByNumber(numbers: number[]): Promise<Array<{ number: number; status: string; status_changed_at: string }>> {
+    if (!numbers.length) return [];
+    const rows = await this.sql<Array<{ number: number; status: string; status_changed_at: Date }>>`
+      SELECT number, status, status_changed_at FROM cards WHERE number = ANY(${this.sql.array(numbers)}::int[])
+    `;
+    return rows.map(row => ({ number: row.number, status: row.status, status_changed_at: row.status_changed_at.toISOString() }));
   }
 
   async register(input: {

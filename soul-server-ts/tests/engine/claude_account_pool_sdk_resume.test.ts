@@ -50,7 +50,8 @@ describe("Claude account pool SDK resume", () => {
     const resumeSessionId = "550e8400-e29b-41d4-a716-446655440000";
     const client = new ClaudeSdkClient({ postResultDrainMs: 10 }, pino({ level: "silent" }));
     try {
-      const events = client.run({
+      const events = client.runPersistent({
+        agentSessionId: "agent-session",
         prompt: "resume this session",
         workspaceDir: root,
         resumeSessionId,

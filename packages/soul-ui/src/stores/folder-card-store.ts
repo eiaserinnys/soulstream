@@ -1,7 +1,9 @@
+import { retainEqualValue } from "../lib/structural-sharing";
 import { useCardStore } from "../cards/card-store";
 import { create } from "zustand";
 import { cardRequest } from "../cards/card-api";
 import type { CardRow } from "../cards/card-types";
+import { ServerHttpError } from "../lib/server-http-error";
 export type FolderStatus = "open" | "completed";
 export type FolderCompletionKind = "agent" | "user" | "llm";
 
@@ -38,7 +40,7 @@ interface SetFolderStatusInput { folderId: string; status: FolderStatus; expecte
 export async function fetchFolderSnapshot(folderId: string, signal?: AbortSignal): Promise<FolderSnapshot | null> {
   const response=await fetch(`/api/folders/${encodeURIComponent(folderId)}`, {credentials:"same-origin",signal,headers:{Accept:"application/json"}});
   if(response.status===404)return null;
-  if(!response.ok)throw new Error(`폴더 요청 실패 (${response.status})`);
+  if(!response.ok)throw new ServerHttpError(response.status,{});
   return response.json();
 }
 interface FolderState { byId: Record<string, Projection>; loadFolder(id:string, options?:{force?:boolean;signal?:AbortSignal}): Promise<FolderSnapshot|null>; setFolderStatus(input:SetFolderStatusInput):Promise<FolderSnapshot|null>; handleFolderUpdated(event:{folderId:string}):Promise<unknown>|undefined; reset():void }
@@ -47,14 +49,15 @@ export const useFolderCardStore=create<FolderState>((set,get)=>({
  async loadFolder(id,options={}) {
   const previous=get().byId[id];
   if(!options.force&&previous?.status==="ready")return previous.snapshot;
-  set(s=>({byId:{...s.byId,[id]:{snapshot:previous?.snapshot??null,status:previous?.snapshot?"ready":"loading",error:null,isRefreshing:Boolean(previous?.snapshot)}}}));
+  if (!previous?.snapshot || previous.status !== "ready") set(s=>({byId:{...s.byId,[id]:{snapshot:previous?.snapshot??null,status:previous?.snapshot?"ready":"loading",error:null,isRefreshing:false}}}));
   try {
    const store = useCardStore.getState();
    const startedAt = store.nextRequestSequence();
    const snapshot = await fetchFolderSnapshot(id, options.signal);
    if (snapshot) store.putCards(snapshot.cards, startedAt);
-   set(s=>({byId:{...s.byId,[id]:{snapshot,status:"ready",error:null,isRefreshing:false}}}));
-   return snapshot;
+   const retained = retainEqualValue(get().byId[id]?.snapshot, snapshot);
+   set(s=>{const projection=retainEqualValue(s.byId[id],{snapshot:retained,status:"ready" as const,error:null,isRefreshing:false});return projection===s.byId[id]?s:{byId:{...s.byId,[id]:projection}};});
+   return retained;
   }
   catch(error){if(error instanceof Error&&error.name==="AbortError")return get().byId[id]?.snapshot??null;set(s=>({byId:{...s.byId,[id]:{...s.byId[id],status:"error",error:String(error),isRefreshing:false}}}));throw error;}
  },

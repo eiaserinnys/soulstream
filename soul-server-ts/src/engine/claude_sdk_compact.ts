@@ -1,3 +1,4 @@
+import { CLAUDE_COMPACT_INSTRUCTIONS } from "./claude_compact_instructions.js";
 import type { Query as ClaudeSdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import type { Logger } from "pino";
 import { asRecord } from "@soulstream/wire-schema/json-record";
@@ -49,7 +50,7 @@ export function buildClaudeCompactRunOptions(
   } = previous;
   return {
     ...preservedOptions,
-    prompt: "/compact",
+    prompt: `/compact ${CLAUDE_COMPACT_INSTRUCTIONS}`,
     workspaceDir,
     resumeSessionId: sessionId,
     ...(env !== undefined ? { env } : {}),

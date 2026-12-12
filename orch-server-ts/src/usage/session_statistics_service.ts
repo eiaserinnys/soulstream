@@ -8,7 +8,7 @@ import type {
   UsageStatsProviderRow,
   UsageStatsSeriesPoint,
 } from "@soulstream/wire-schema/session-statistics";
-import type { ModelCatalogConfig } from "@soulstream/model-catalog";
+import { statisticsModelKey, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import type {
   SessionStatisticsReadRequest,
@@ -23,6 +23,9 @@ import {
 import { buildSessionStatisticsMaterial } from "./session_statistics_material.js";
 import { buildSessionStatisticsOptions } from "./session_statistics_options.js";
 import { withSessionStatisticsSubagentRows } from "./session_statistics_subagent_rows.js";
+
+const RESPONSE_CACHE_TTL_MS = 15_000;
+const RESPONSE_CACHE_MAX_ENTRIES = 32;
 
 type Read = SessionStatisticsReadResult;
 type ModelTarget = {
@@ -103,7 +106,7 @@ function backendFor(
   return backends.size > 1 ? "mixed" : "unknown";
 }
 
-function modelTargets(read: Read, options: UsageStatsOverview["options"]): ModelTarget[] {
+function modelTargets(read: Read, options: UsageStatsOverview["options"], catalog: ModelCatalogConfig): ModelTarget[] {
   const hasModelFilter = read.query.provider != null || read.query.model != null;
   if (!hasModelFilter) {
     const providers = [...new Set(options.models.map((model) => model.provider))];
@@ -119,7 +122,7 @@ function modelTargets(read: Read, options: UsageStatsOverview["options"]): Model
 
   return options.models
     .filter((option) => (read.query.provider == null || option.provider === read.query.provider)
-      && (read.query.model == null || option.model === read.query.model))
+      && (read.query.model == null || option.model === statisticsModelKey(catalog, option.provider, read.query.model)))
     .map((option): ModelTarget => ({
       provider: option.provider,
       model: option.model,
@@ -284,7 +287,7 @@ export function buildOverview(
   view = directView(read, catalog),
 ): UsageStatsOverview {
   const options = view.options;
-  const models = modelTargets(read, options);
+  const models = modelTargets(read, options, catalog);
   const projects = projectTargets(read, options, view);
   return {
     schema_version: 1,
@@ -319,7 +322,7 @@ export function buildDay(
     generated_at: read.asOf,
     as_of: read.asOf,
     totals: view.aggregate({ date }),
-    by_model: providerRows(read, view, modelTargets(read, options), date),
+    by_model: providerRows(read, view, modelTargets(read, options, catalog), date),
     by_project: projectRows(read, view, projectTargets(read, options, view), date),
     ...view.material(date),
   };
@@ -338,41 +341,73 @@ function directView(read: Read, catalog: ModelCatalogConfig): SessionStatisticsV
   read = withSessionStatisticsSubagentRows(read, catalog);
   const index = createSessionStatisticsCoverageIndex(read);
   const rowsFor = (scope: SessionStatisticsScope) => {
-    if (scope.date?.length !== 7) return selectOwnedSessionStatisticsRows(read, scope);
-    return selectOwnedSessionStatisticsRows(read, { ...scope, date: undefined }).filter(row =>
-      sessionStatisticsDate(row.owner_recorded_at ?? row.fact?.recorded_at ?? null)?.startsWith(scope.date!) === true);
+    if (scope.date?.length !== 7) return selectOwnedSessionStatisticsRows(read, scope, catalog);
+    return selectOwnedSessionStatisticsRows(read, { ...scope, date: undefined }, catalog).filter(row =>
+      sessionStatisticsDate(row.owner_recorded_at ?? row.fact?.recorded_at ?? null, read.range.timezone)?.startsWith(scope.date!) === true);
   };
   const projects = new Map(read.sessions.map(session => [session.sessionId, session.projectId]));
   return {
-    options: buildSessionStatisticsOptions(read, index),
+    options: buildSessionStatisticsOptions(read, index, catalog),
     hasUsage: read.rows.some(row => row.row_kind === "usage"),
     hasUnclassifiedUsage: read.rows.some(row => row.row_kind === "usage" && projects.get(row.session_id) === null),
     aggregate(scope) {
       const selected = rowsFor(scope);
       return finalizeSessionStatisticsAggregate(read, aggregateSessionStatisticsMetrics(read, selected, catalog),
-        sessionStatisticsCoverage(read, index, scope, selected));
+        sessionStatisticsCoverage(read, index, scope, selected, catalog));
     },
     rowCount: scope => rowsFor(scope).length,
-    material: date => buildSessionStatisticsMaterial(read, date),
+    material: date => buildSessionStatisticsMaterial(read, date, {}, catalog),
   };
 }
 
 export class SessionStatisticsService {
+  private readonly responses = new Map<string, { asOf: number; value: Promise<unknown> }>();
+
   constructor(
     private readonly repositoryProvider: () => Promise<SessionStatisticsRepositoryPort>,
     protected readonly modelCatalog: ModelCatalogSource,
   ) {}
 
-  async getOverview(input: SessionStatisticsReadRequest): Promise<UsageStatsOverview> {
+  getOverview(input: SessionStatisticsReadRequest): Promise<UsageStatsOverview> {
+    return this.cachedResponse("overview", input, () => this.loadOverview(input));
+  }
+
+  getDay(input: SessionStatisticsReadRequest & { day: string }): Promise<UsageStatsDayDetail> {
+    return this.cachedResponse("day", input, () => this.loadDay(input));
+  }
+
+  clearCache(): void {
+    this.responses.clear();
+  }
+
+  protected async loadOverview(input: SessionStatisticsReadRequest): Promise<UsageStatsOverview> {
     const repository = await this.repositoryProvider();
     const read = await repository.read(input);
     // One snapshot per response keeps labels and the policy version consistent within it.
     return buildOverview(read, this.modelCatalog.snapshot());
   }
 
-  async getDay(input: SessionStatisticsReadRequest & { day: string }): Promise<UsageStatsDayDetail> {
+  protected async loadDay(input: SessionStatisticsReadRequest & { day: string }): Promise<UsageStatsDayDetail> {
     const repository = await this.repositoryProvider();
     const read = await repository.read(input);
     return buildDay(read, input.day, this.modelCatalog.snapshot());
+  }
+
+  private cachedResponse<T>(kind: "overview" | "day", input: SessionStatisticsReadRequest, load: () => Promise<T>): Promise<T> {
+    const { asOf, ...scope } = input;
+    const key = JSON.stringify([kind, scope]);
+    const requestedAt = Date.parse(asOf);
+    const cached = this.responses.get(key);
+    if (cached !== undefined && Math.abs(requestedAt - cached.asOf) < RESPONSE_CACHE_TTL_MS) {
+      return cached.value as Promise<T>;
+    }
+    const entry = { asOf: requestedAt, value: load() };
+    this.responses.delete(key);
+    this.responses.set(key, entry);
+    if (this.responses.size > RESPONSE_CACHE_MAX_ENTRIES) this.responses.delete(this.responses.keys().next().value!);
+    entry.value.catch(() => {
+      if (this.responses.get(key) === entry) this.responses.delete(key);
+    });
+    return entry.value;
   }
 }

@@ -7,10 +7,7 @@ import {
   renderCustomViewFragment,
   renderCustomViewSrcDoc,
 } from "./CustomViewRenderer";
-import {
-  CUSTOM_VIEW_CSP,
-  CUSTOM_VIEW_FRAME_ORIGINS,
-} from "../lib/custom-view-binding";
+import { customViewCsp } from "../lib/custom-view-binding";
 
 describe("CustomViewRenderer", () => {
   it("renders a sandboxed iframe without same-origin access", () => {
@@ -27,20 +24,18 @@ describe("CustomViewRenderer", () => {
     const srcDoc = renderCustomViewSrcDoc("<h1>Demo</h1>");
 
     expect(srcDoc).toContain("http-equiv=\"Content-Security-Policy\"");
-    expect(srcDoc).toContain(CUSTOM_VIEW_CSP);
-    expect(CUSTOM_VIEW_FRAME_ORIGINS).toEqual(["https://pages.eiaserinnys.me"]);
-    expect(CUSTOM_VIEW_CSP).toContain("frame-src https://pages.eiaserinnys.me;");
-    expect(CUSTOM_VIEW_CSP).not.toMatch(/(?:^|; )frame-src https:(?:;|$)/);
+    expect(srcDoc).toContain(customViewCsp());
+    expect(customViewCsp()).toContain("frame-src 'none';");
   });
 
   it("emits exactly one frame-src directive containing only the origin allowlist", () => {
-    const frameDirectives = CUSTOM_VIEW_CSP
+    const frameDirectives = customViewCsp(["https://pages.example.test"])
       .split(";")
       .map((directive) => directive.trim())
       .filter((directive) => directive.startsWith("frame-src "));
 
     expect(frameDirectives).toEqual([
-      `frame-src ${CUSTOM_VIEW_FRAME_ORIGINS.join(" ")}`,
+      "frame-src https://pages.example.test",
     ]);
   });
 
@@ -79,4 +74,9 @@ describe("CustomViewRenderer", () => {
 
     expect(html).toBe("");
   });
+});
+
+it("uses only configured frame origins and blocks frames when unset", () => {
+  expect(renderCustomViewSrcDoc("<p>test</p>", undefined, ["https://pages.example.test"])).toContain("frame-src https://pages.example.test;");
+  expect(renderCustomViewSrcDoc("<p>test</p>", undefined, [])).toContain("frame-src 'none';");
 });

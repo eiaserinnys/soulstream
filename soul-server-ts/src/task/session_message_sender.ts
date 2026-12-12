@@ -1,4 +1,7 @@
 import type { Logger } from "pino";
+import { MESSAGE_RECIPIENT_DENIED, readOrchErrorEnvelopeText } from "@soulstream/mcp-contract";
+import type { EventOutbox } from "../upstream/event_outbox.js";
+import { isConnectionRefused, PersistenceHostRequestError, RESTART_WINDOW_STATUSES } from "../control_plane/persistence_host_transport.js";
 
 import {
   ensureHumanDeliveryIdentity,
@@ -29,6 +32,7 @@ export interface SendMessageToSessionDeps {
   logger: Logger;
   orch?: SessionMessageOrchConfig;
   fetchImpl?: typeof fetch;
+  outbox?: Pick<EventOutbox, "append">;
 }
 
 export interface SendMessageToSessionParams {
@@ -64,15 +68,18 @@ export type RelayedInterventionVerdict = {
   queue_position: number | null;
 };
 
+type DeliveryNumber = { delivery_id?: string };
+
 export type SendMessageToSessionResult =
-  | { ok: true; detail: AddInterventionResult }
+  | { ok: true; detail: AddInterventionResult & DeliveryNumber }
+  | { ok: true; detail: { delivery_id: string; waiting_for_server: true; delivered: false } }
   | {
       ok: true;
       detail: {
         relayed: true;
         target_session_id: string;
         local_error: string | null;
-      } & RelayedInterventionVerdict;
+      } & RelayedInterventionVerdict & DeliveryNumber;
     }
   | {
       ok: false;
@@ -80,6 +87,7 @@ export type SendMessageToSessionResult =
       fallback_error: string;
       /** Next step for the caller when the failure is a missing target session. */
       hint?: string;
+      code?: "MCP_POLICY_DENIED";
     };
 
 export async function sendMessageToSession(
@@ -127,8 +135,11 @@ export async function sendMessageToSession(
       request,
       deps.onResume,
     );
-    return { ok: true, detail };
+    return { ok: true, detail: { ...detail, ...deliveryNumber(request) } };
   } catch (err) {
+    if (err instanceof PersistenceHostRequestError && err.code === "MCP_POLICY_DENIED") {
+      return { ok: false, code: err.code, error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
+    }
     localError = err instanceof Error ? err.message : String(err);
     deps.logger.warn(
       { err, targetSessionId },
@@ -207,9 +218,8 @@ async function relayThroughOrch(
     };
   }
 
-  let fallbackError = "orch relay failed";
   const client = new OrchInterveneClient(orch, deps.fetchImpl);
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
+  for (let attempt = 0; ; attempt += 1) {
     try {
       const ack = await client.send(request);
       if (ack.verdict.kind === "unknown") {
@@ -229,30 +239,52 @@ async function relayThroughOrch(
           reason: ack.reason,
           consume_when: ack.consumeWhen,
           queue_position: ack.queuePosition,
+          ...deliveryNumber(request),
         },
       };
     } catch (err) {
-      fallbackError = errorMessage(err);
-      if (attempt === 2 || !isRetryableRelayError(err)) break;
-      deps.logger.warn(
-        {
-          err,
-          targetSessionId: request.agentSessionId,
-          deliveryId: request.deliveryId,
-        },
-        "send_message_to_session relay failed — retrying same delivery identity",
-      );
+      if (err instanceof OrchInterveneRequestError
+        && readOrchErrorEnvelopeText({ status: err.status, statusText: "" }, err.responseBody).code === "MCP_POLICY_DENIED") {
+        return { ok: false, code: "MCP_POLICY_DENIED", error: MESSAGE_RECIPIENT_DENIED, fallback_error: MESSAGE_RECIPIENT_DENIED };
+      }
+      const status = err instanceof OrchInterveneRequestError ? err.status : undefined;
+      const retryable = status === undefined || status >= 500;
+      if (attempt === 0 && retryable) continue;
+      const restartFailure = status === undefined ? isConnectionRefused(err) : RESTART_WINDOW_STATUSES.has(status);
+      if (restartFailure && deps.outbox && request.deliveryId
+        && request.deliveryIntent === "human_live_steer" && request.source === "user_message"
+        && request.callerInfo && Object.values(request.callerInfo).some(value => value !== undefined)) {
+        try {
+          await deps.outbox.append({
+            session_id: request.agentSessionId,
+            event_type: "deferred_agent_message",
+            payload: {
+              delivery_id: request.deliveryId,
+              text: request.text,
+              caller_info: request.callerInfo,
+              completion_id: request.completionId,
+              relation_key: request.relationKey,
+            },
+            created_at: request.deliveryCreatedAt ?? new Date().toISOString(),
+            searchable_text: null,
+            semantic_dedupe_key: null,
+            session_effect: null,
+          });
+          return {
+            ok: true,
+            detail: { delivery_id: request.deliveryId, waiting_for_server: true, delivered: false },
+          };
+        } catch (appendError) {
+          return { ok: false, error: localError, fallback_error: errorMessage(appendError) };
+        }
+      }
+      return { ok: false, error: localError, fallback_error: errorMessage(err) };
     }
   }
-  return {
-    ok: false,
-    error: localError,
-    fallback_error: fallbackError,
-  };
 }
 
-function isRetryableRelayError(error: unknown): boolean {
-  return !(error instanceof OrchInterveneRequestError) || error.status >= 500;
+function deliveryNumber(request: AddInterventionParams): DeliveryNumber {
+  return request.deliveryId ? { delivery_id: request.deliveryId } : {};
 }
 
 function errorMessage(error: unknown): string {

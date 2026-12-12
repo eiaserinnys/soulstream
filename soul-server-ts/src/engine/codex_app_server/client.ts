@@ -6,6 +6,8 @@ import type {
   InitializeParams,
   InitializeResponse,
   GetAccountRateLimitsResponse,
+  HooksListParams,
+  HooksListResponse,
   ThreadResumeParams,
   ThreadResumeResponse,
   ThreadStartParams,
@@ -17,6 +19,12 @@ import type {
   TurnSteerParams,
   TurnSteerResponse,
 } from "./protocol.js";
+import type {
+  GetAccountParams,
+  GetAccountResponse,
+  ModelListParams,
+  ModelListResponse,
+} from "./account_model_protocol.js";
 import {
   AppServerRpcError,
   JsonRpcAppServerClient,
@@ -66,6 +74,18 @@ export class CodexAppServerClient {
 
   readAccountRateLimits(): Promise<GetAccountRateLimitsResponse> {
     return this.rpc.request("account/rateLimits/read", {});
+  }
+
+  readAccount(params: GetAccountParams): Promise<GetAccountResponse> {
+    return this.rpc.request("account/read", params);
+  }
+
+  listModels(params: ModelListParams): Promise<ModelListResponse> {
+    return this.rpc.request("model/list", params);
+  }
+
+  listHooks(params: HooksListParams): Promise<HooksListResponse> {
+    return this.rpc.request("hooks/list", params);
   }
 
   onNotification(handler: (notification: AppServerNotification) => void): () => void {

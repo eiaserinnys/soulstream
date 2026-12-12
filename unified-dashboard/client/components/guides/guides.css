@@ -18,8 +18,8 @@
  * 틀 높이를 상세 칸의 보이는 높이(안쪽 여백을 뺀 높이) 이하로 묶어 틀이 세로 스크롤을 맡게 한다. 값은 상세 칸 높이를 따른다.
  */
 @media (max-width: 40rem) {
-  .config-dialog .config-detail:has(> [data-testid="agent-profile-settings"] > .guides-matrix-frame) { container-type: size; }
-  .config-dialog .config-detail > [data-testid="agent-profile-settings"] > .guides-matrix-frame { max-block-size: 100cqb; }
+  .config-dialog .config-detail:has(> [data-testid="context-bundle-settings"] > .guides-matrix-frame) { container-type: size; }
+  .config-dialog .config-detail > [data-testid="context-bundle-settings"] > .guides-matrix-frame { max-block-size: 100cqb; }
 }
 .guides-matrix {
   --guides-head-height: calc(var(--v3-space-8) * 4);

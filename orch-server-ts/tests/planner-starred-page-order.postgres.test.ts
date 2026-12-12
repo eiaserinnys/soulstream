@@ -29,6 +29,13 @@ describe("folder planner PostgreSQL", () => {
     expect((await repo.getSessions("b", { limit: 20 })).items.map(x=>x.agentSessionId)).toEqual(["session"]);
     expect(await repo.getFolder("b", { limit: 20 })).toMatchObject({ folder: { id: "b" }, cards: [{ id: "i" }] });
   });
+  it("keeps supervisor review out of the owner today view", async () => {
+    await h.sql`INSERT INTO cards(id,folder_id,position_key,title,status) VALUES ('supervisor','a','s','Supervisor','supervisor_review'),('review','a','r','Review','review')`;
+    const today=await repo.getToday();
+    expect(today.attention.map(card=>card.id)).toContain('review');
+    expect([...today.attention,...today.running,...today.queued].map(card=>card.id)).not.toContain('supervisor');
+    await h.sql`DELETE FROM cards WHERE id IN ('supervisor','review')`;
+  });
   it("reorders by page ID and detects stale star membership", async () => {
     expect(await repo.moveStarredFolder({ pageId: "p-b", beforePageId: "p-a" })).toMatchObject({ changed: true });
     expect((await repo.getStarredFolders({ limit: 20 })).items.map(x=>x.folder.id)).toEqual(["b","a"]);

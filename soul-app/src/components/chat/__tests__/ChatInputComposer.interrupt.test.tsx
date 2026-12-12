@@ -6,8 +6,6 @@ import { useTokens } from '../../../theme';
 import { ChatInputComposer } from '../ChatInputComposer';
 import { getChatRowHorizontalInset } from '../ChatBody.styles';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 const mockInterruptSession = jest.fn();
 const mockSetDraft = jest.fn();
 const mockClearDraft = jest.fn();
@@ -43,13 +41,13 @@ jest.mock('../../../store/nodeConnectivityStore', () => ({
 }));
 
 jest.mock('../useChatSendFlow', () => ({
-  CHAT_SEND_ERROR_MESSAGES: { disabled: '메시지를 보낼 수 없습니다.' },
   useChatSendFlow: (deps: any) => {
     mockSendFlowDeps = deps;
     return {
       sending: false,
       hasPendingOptimistic: false,
       sendError: null,
+      sendErrorCode: null,
       handleSend: mockHandleSend,
       retryPendingOptimistic: mockRetryPendingOptimistic,
       restorePendingOptimistic: mockRestorePendingOptimistic,

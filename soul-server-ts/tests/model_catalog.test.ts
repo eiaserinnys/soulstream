@@ -5,9 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 
 import {
-  modelCatalogPathForRepository,
   openModelCatalogFile,
-  repositoryRootFromEntryUrl,
 } from "@soulstream/model-catalog/file-loader";
 
 import {
@@ -16,47 +14,14 @@ import {
 } from "../src/model_catalog.js";
 import { ModelCatalogSchema, parseModelCatalogYaml } from "@soulstream/model-catalog";
 
+import { parseEnv } from "../src/config.js";
+
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
+
 import { makeTempDirSync } from "./helpers/temp_dir.js";
 
-const REPOSITORY_CATALOG_PATH = modelCatalogPathForRepository(
-  repositoryRootFromEntryUrl(import.meta.url),
-);
-
-const COMMON_PRESET_IDS = [
-  "claude-haiku",
-  "claude-sonnet",
-  "claude-sonnet-trusted",
-  "claude-opus",
-  "claude-opus-lean",
-  "claude-fable",
-  "claude-fable-5.2",
-  "codex-6.2-astra",
-  "codex-6.2-sol",
-  "codex-6-astra",
-  "codex-6.1-sol",
-  "codex-6.1-terra",
-  "codex-6-sol",
-  "codex-6-luna",
-  "codex-5.6-sol",
-  "codex-5.6-luna",
-  "codex-5.6-terra",
-  "gemini-3.8-flash",
-  "gemini-4-argon",
-  "gemini-4-carbon",
-  "gemini-4-hydrogen",
-  "gemini-4-neon",
-];
-
-const CHINA_PRESET_IDS = [
-  "kimi-2",
-  "kimi-3",
-  "kimi-3.1-pro",
-  "deepseek-flash-4.1",
-  "opencode-deepseek-v4.1-flash-free",
-];
-
-function openRepositoryCatalog(options: ModelCatalogOptions = {}): ModelCatalog {
-  return new ModelCatalog(openModelCatalogFile({ path: REPOSITORY_CATALOG_PATH }), options);
+function openSampleCatalog(options: ModelCatalogOptions = {}): ModelCatalog {
+  return new ModelCatalog(sampleModelCatalogStore(), options);
 }
 
 function openTempCatalog(catalogPath: string, options: ModelCatalogOptions = {}): ModelCatalog {
@@ -71,7 +36,7 @@ function openTempCatalog(catalogPath: string, options: ModelCatalogOptions = {})
 
 function withTempCatalog<T>(content: string, fn: (catalogPath: string) => T): T {
   const directory = makeTempDirSync("model-catalog-");
-  const catalogPath = path.join(directory, "model-catalog.yaml");
+  const catalogPath = path.join(directory, "catalog.fixture");
   fs.writeFileSync(catalogPath, content, "utf-8");
   try {
     return fn(catalogPath);
@@ -115,116 +80,46 @@ persistent_defaults:
 
 describe("ModelCatalog", () => {
   it.each(["claude", "codex", "antigravity"] as const)("exposes only the selected %s backend", (backend) => {
-    const catalog = openRepositoryCatalog({ enabledBackends: [backend] });
+    const catalog = openSampleCatalog({ enabledBackends: [backend] });
     const presets = catalog.list();
     expect(presets.length).toBeGreaterThan(0);
     expect(presets.every((preset) => preset.backend === backend)).toBe(true);
     expect(catalog.advertise().map((preset) => preset.id)).toEqual(presets.map((preset) => preset.id));
-    const excluded = openRepositoryCatalog().list().find((preset) => preset.backend !== backend)!;
+    const excluded = openSampleCatalog().list().find((preset) => preset.backend !== backend)!;
     expect(() => catalog.resolve(excluded.id)).toThrow(`Unknown model preset: ${excluded.id}`);
   });
 
-  it("preserves the existing advertised preset inventory with no backend setting", () => {
-    expect(openRepositoryCatalog().advertise().map((preset) => preset.id)).toEqual(COMMON_PRESET_IDS);
-    expect(openRepositoryCatalog({ enabledGroups: ["china"] }).advertise()).toHaveLength(27);
-  });
-  it("lists only presets whose group this node enabled and keeps the full snapshot", () => {
-    const defaultView = openRepositoryCatalog();
-    expect(defaultView.list().map((preset) => preset.id)).toEqual(COMMON_PRESET_IDS);
-    expect(defaultView.snapshot().presets.map((preset) => preset.id)).toHaveLength(27);
-
-    const chinaView = openRepositoryCatalog({ enabledGroups: ["china"] });
-    expect(chinaView.list()).toHaveLength(27);
-    expect(chinaView.list().map((preset) => preset.id)).toEqual(expect.arrayContaining([
-      ...COMMON_PRESET_IDS,
-      ...CHINA_PRESET_IDS,
-    ]));
-    expect(defaultView.snapshot().presets.map((preset) => preset.id)).toEqual(
-      chinaView.snapshot().presets.map((preset) => preset.id),
-    );
-  });
-
-  it("resolves a group preset only when the node enabled that group", () => {
-    expect(() => openRepositoryCatalog().resolve("deepseek-flash-4.1")).toThrow(
-      "Unknown model preset: deepseek-flash-4.1",
-    );
-  });
-
-  it("loads the DeepSeek Go preset from the repository catalog", () => {
-    const catalog = openRepositoryCatalog({ enabledGroups: ["china"] });
-    expect(catalog.resolve("deepseek-flash-4.1")).toMatchObject({
-      label: "DeepSeek - Flash 4.1",
-      backend: "claude",
-      model: "deepseek-v4.1-flash",
-      supported_efforts: ["xhigh", "max"],
-      default_effort: "max",
-      env: {
-        ANTHROPIC_BASE_URL: "https://opencode.ai/inference/go/anthropic",
-        ANTHROPIC_API_KEY: "${OPENCODE_GO_API_KEY}",
-        ENABLE_TOOL_SEARCH: "true",
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-        ANTHROPIC_DEFAULT_HAIKU_MODEL: "deepseek-v4.1-flash",
-        ANTHROPIC_DEFAULT_SONNET_MODEL: "deepseek-v4.1-flash",
-        ANTHROPIC_DEFAULT_OPUS_MODEL: "deepseek-v4.1-flash",
-        CLAUDE_CODE_AUTO_COMPACT_WINDOW: "262144",
-      },
+  it("keeps retired backend presets out of the default backend selection", () => {
+    const { SOULSTREAM_BACKENDS } = parseEnv({
+      SOULSTREAM_NODE_ID: "node-a",
+      SOULSTREAM_UPSTREAM_URL: "ws://localhost:5200/ws/node",
+      EVENT_OUTBOX_DIR: "/tmp/soulstream-event-outbox-test",
     });
+    const catalog = openSampleCatalog({ enabledBackends: SOULSTREAM_BACKENDS, enabledGroups: ["group-a"] });
+    expect(catalog.snapshot().presets.find((preset) => preset.id === "preset-f")?.backend).toBe("opencode");
+    expect(catalog.list().map((preset) => preset.id)).not.toContain("preset-f");
+    expect(catalog.advertise().map((preset) => preset.id)).not.toContain("preset-f");
+    expect(() => catalog.resolve("preset-f")).toThrow("Unknown model preset: preset-f");
+    expect(catalog.resolve("preset-e")).toMatchObject({ backend: "claude", usage_provider: "opencode_go" });
+    expect(catalog.advertise().find((preset) => preset.id === "preset-e")).toMatchObject({ backend: "claude", usage_provider: "opencode_go" });
   });
 
-  it("advertises the OpenCode Go subscription usage provider only for the Go preset", () => {
-    const catalog = openRepositoryCatalog({ enabledGroups: ["china"] });
-    const byId = new Map(catalog.advertise().map((entry) => [entry.id, entry]));
-
-    expect(byId.get("deepseek-flash-4.1")).toMatchObject({
-      usage_provider: "opencode_go",
-      usage_model_id: "deepseek-v4.1-flash",
-    });
-    expect(byId.get("kimi-2")?.usage_provider).toBeNull();
-  });
-
-  it("advertises the OpenCode DeepSeek preset without a usage provider or effort control", () => {
-    const catalog = openRepositoryCatalog({ enabledGroups: ["china"] });
-    const preset = catalog.advertise().find((entry) => entry.id === "opencode-deepseek-v4.1-flash-free");
-    expect(preset).toMatchObject({
-      backend: "opencode",
-      usage_provider: null,
-    });
-    expect(preset?.supported_efforts).toBeUndefined();
-    expect(preset).not.toHaveProperty("mcp_tool_allowlist");
-    expect(catalog.resolve("opencode-deepseek-v4.1-flash-free")).toMatchObject({
-      model: "opencode/deepseek-v4.1-flash-free",
-      mcp_tool_allowlist: {
-        roselin: {
-          soulstream: expect.any(Array),
-          serendipity: [],
-        },
-      },
-    });
-    expect((catalog.resolve("opencode-deepseek-v4.1-flash-free").mcp_tool_allowlist?.roselin?.soulstream)).toHaveLength(55);
-  });
-
-  it("encodes the effort policy, leaving Kimi on the backend default", () => {
-    const catalog = openRepositoryCatalog({ enabledGroups: ["china"] });
-    const byId = new Map(catalog.list().map((preset) => [preset.id, preset]));
-
-    expect(byId.get("claude-fable")?.default_effort).toBe("high");
-    expect(byId.get("claude-opus")?.default_effort).toBe("xhigh");
-    expect(byId.get("claude-sonnet")?.default_effort).toBe("xhigh");
-    expect(byId.get("codex-6-astra")?.default_effort).toBe("medium");
-    expect(byId.get("codex-6.1-sol")?.default_effort).toBe("high");
-    for (const id of [
-      "codex-6-sol",
-      "codex-6-luna",
-      "codex-5.6-sol",
-      "codex-5.6-luna",
-      "codex-5.6-terra",
-    ]) {
-      expect(byId.get(id)?.default_effort, id).toBe("xhigh");
-    }
-    // The vendor does not validate output_config.effort, so declaring one here
-    // would be display-only.
-    expect(byId.get("kimi-2")?.supported_efforts).toBeUndefined();
-    expect(byId.get("kimi-3")?.default_effort).toBeUndefined();
+  it("filters groups while preserving the complete snapshot", () => {
+    const base = openSampleCatalog();
+    const enabled = openSampleCatalog({ enabledGroups: ["group-a"] });
+    expect(base.list().map((preset) => preset.id)).toEqual(["preset-a", "preset-b", "preset-c", "preset-d"]);
+    expect(enabled.list().map((preset) => preset.id)).toEqual(["preset-a", "preset-b", "preset-c", "preset-d", "preset-f", "preset-e"]);
+    expect(base.snapshot()).toEqual(enabled.snapshot());
+    expect(() => base.resolve("preset-e")).toThrow("Unknown model preset: preset-e");
+    expect(enabled.resolve("preset-e")).toMatchObject({ model: "deepseek-model-e", env: { SAMPLE_TOKEN: "${SAMPLE_TOKEN}" } });
+    const advertised = enabled.advertise();
+    expect(advertised.find((entry) => entry.id === "preset-e")).toMatchObject({ usage_provider: "opencode_go", usage_model_id: "deepseek-model-e" });
+    const unoverlaid = advertised.find((entry) => entry.id === "preset-f");
+    expect(unoverlaid?.usage_provider).toBeNull();
+    expect(unoverlaid?.supported_efforts).toBeUndefined();
+    expect(unoverlaid).not.toHaveProperty("mcp_tool_allowlist");
+    expect(enabled.resolve("preset-f").mcp_tool_allowlist).toEqual({ "agent-q": { soulstream: ["get_session_name"], serendipity: [] } });
+    expect(enabled.resolve("preset-a")).toMatchObject({ supported_efforts: ["low", "high"], default_effort: "high" });
   });
 
   it("loads preset definitions and resolves by stable id", () => {
@@ -279,7 +174,7 @@ describe("ModelCatalog", () => {
   it("fails the initial load when the catalog file is missing", () => {
     const directory = makeTempDirSync("model-catalog-missing-");
     try {
-      const catalogPath = path.join(directory, "model-catalog.yaml");
+      const catalogPath = path.join(directory, "catalog.fixture");
       expect(() => openModelCatalogFile({ path: catalogPath })).toThrow(/ENOENT/);
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
@@ -319,28 +214,28 @@ describe("ModelCatalog", () => {
     withTempCatalog(
       `${MINIMAL_CATALOG_YAML.replace(
         "  - id: p1\n    label: P1\n    backend: claude\n    model: m1\n",
-        "  - id: claude-fable\n    label: Claude - Fable\n    backend: claude\n"
-        + "    model: \"claude-fable-5[1m]\"\n    usage_model_id: fable\n"
-        + "  - id: kimi-2\n    label: Kimi - 2\n    backend: claude\n    model: kimi-for-coding\n"
+        "  - id: claude-mike\n    label: Claude - Mike\n    backend: claude\n"
+        + "    model: \"claude-mike-5[1m]\"\n    usage_model_id: mike\n"
+        + "  - id: kimi-victor\n    label: Kimi - 2\n    backend: claude\n    model: kimi-for-coding\n"
         + "    env:\n      ANTHROPIC_BASE_URL: https://api.kimi.com/coding/\n"
         + "      ANTHROPIC_API_KEY: \${KIMI_API_KEY}\n",
-      ).replaceAll("model_preset: p1", "model_preset: claude-fable")
+      ).replaceAll("model_preset: p1", "model_preset: claude-mike")
         .replace("  - id: p2\n    label: P2\n    backend: claude\n    model: m2\n    group: china\n", "")}`,
       (catalogPath) => {
         const catalog = openTempCatalog(catalogPath);
 
         expect(catalog.advertise({})).toEqual([
           {
-            id: "claude-fable",
-            label: "Claude - Fable",
+            id: "claude-mike",
+            label: "Claude - Mike",
             backend: "claude",
-            model: "claude-fable-5[1m]",
+            model: "claude-mike-5[1m]",
             available: true,
             usage_provider: "claude",
-            usage_model_id: "fable",
+            usage_model_id: "mike",
           },
           {
-            id: "kimi-2",
+            id: "kimi-victor",
             label: "Kimi - 2",
             backend: "claude",
             model: "kimi-for-coding",
@@ -362,8 +257,8 @@ describe("ModelCatalog", () => {
         schema_version: 1,
         groups: [],
         presets: [
-          { id: "claude-opus", label: "One", backend: "claude", model: "opus" },
-          { id: "claude-opus", label: "Two", backend: "claude", model: "opus-2" },
+          { id: "claude-sigma", label: "One", backend: "claude", model: "opus" },
+          { id: "claude-sigma", label: "Two", backend: "claude", model: "opus-2" },
         ],
         models: [],
         price_snapshot: {
@@ -377,11 +272,11 @@ describe("ModelCatalog", () => {
           sources: {},
           assumptions: [],
         },
-        persistent_defaults: { model_preset: "claude-opus", fallback_models: [] },
+        persistent_defaults: { model_preset: "claude-sigma", fallback_models: [] },
         task_defaults: {
-          turn_summary: { model_preset: "claude-opus" },
-          turn_story: { model_preset: "claude-opus" },
-          instruction_extraction: { model_preset: "claude-opus" },
+          turn_summary: { model_preset: "claude-sigma" },
+          turn_story: { model_preset: "claude-sigma" },
+          instruction_extraction: { model_preset: "claude-sigma" },
         },
         provider_model_prefixes: [],
       }),
@@ -398,54 +293,11 @@ describe("ModelCatalog", () => {
   });
 });
 
-it("advertises the Antigravity usage provider for all five account presets", () => {
-  const catalog = openRepositoryCatalog();
-  expect(catalog.advertise({}).filter(p => p.backend === "antigravity")).toMatchObject([
-    { id: "gemini-3.8-flash", usage_provider: "antigravity" },
-    { id: "gemini-4-argon", usage_provider: "antigravity" },
-    { id: "gemini-4-carbon", usage_provider: "antigravity" },
-    { id: "gemini-4-hydrogen", usage_provider: "antigravity" },
-    { id: "gemini-4-neon", usage_provider: "antigravity" },
-  ]);
+it("advertises the Antigravity usage provider", () => {
+  expect(openSampleCatalog().advertise().find((preset) => preset.id === "preset-d")?.usage_provider).toBe("antigravity");
 });
 
 describe("model preset trusted execution", () => {
-  const trustedPresetIds = [
-    "claude-opus",
-    "claude-opus-lean",
-    "claude-fable",
-    "claude-fable-5.2",
-    "codex-6.2-astra",
-    "codex-6.2-sol",
-    "codex-6-astra",
-    "codex-6.1-sol",
-    "codex-6-sol",
-    "gemini-4-argon",
-    "gemini-4-carbon",
-    "gemini-4-hydrogen",
-    "gemini-4-neon",
-  ];
-
-  it("marks exactly the thirteen trusted presets in the repository catalog", () => {
-    const catalog = openRepositoryCatalog();
-    expect(
-      catalog.list()
-        .filter((preset) => preset.trusted_execution === true)
-        .map((preset) => preset.id)
-        .sort(),
-    ).toEqual([...trustedPresetIds].sort());
-  });
-
-  it("ships Fable 5.2 with a medium default effort in the repository catalog", () => {
-    const preset = openRepositoryCatalog()
-      .snapshot()
-      .presets.find((entry) => entry.id === "claude-fable-5.2");
-    expect(preset).toMatchObject({
-      default_effort: "medium",
-      trusted_execution: true,
-    });
-  });
-
   it("rejects a string trusted_execution at the schema boundary", () => {
     expect(() => parseModelCatalogYaml(MINIMAL_CATALOG_YAML.replace(
       "  - id: p1\n    label: P1\n    backend: claude\n    model: m1\n",

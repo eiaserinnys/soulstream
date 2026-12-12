@@ -1,4 +1,6 @@
+import { usePublishOrigins } from '../../store/publishOriginsStore';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { webViewContentLinks } from '../../lib/webview-content-links';
@@ -40,6 +42,7 @@ export function FolderBoardContent({
   folderId: string;
   active?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const openContentLink = useOpenContentLink();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -86,7 +89,7 @@ export function FolderBoardContent({
 
   return (
     <View testID="task-board-content" style={styles.group}>
-      <PlannerSectionHeader title="보드" testID="task-board-disclosure"
+      <PlannerSectionHeader title={translate('cards:board')} testID="task-board-disclosure"
         expanded={sectionExpanded} disclosureFrameTestID="task-board-disclosure-frame"
         onToggle={() => {
           setSectionExpanded((current) => {
@@ -96,16 +99,16 @@ export function FolderBoardContent({
         }} />
       {sectionExpanded ? <GroupedGlassSheet>
         {visibleStatus === 'loading' ? (
-          <FrameLoading testID="task-board-loading" inline />
+          <FrameLoading testID="task-board-loading" inline accessibilityLabel={translate('ui:common.loading')} />
         ) : null}
         {visibleStatus === 'error' ? (
           <View style={styles.stateRow}>
-            <Text style={styles.error}>보드 항목을 불러오지 못했습니다.</Text>
+            <Text style={styles.error}>{translate('folders:board.loadError')}</Text>
           </View>
         ) : null}
         {visibleStatus === 'ready' && visibleItems.length === 0 ? (
           <View style={styles.stateRow}>
-            <Text style={styles.empty}>보드에 표시할 문서가 없습니다.</Text>
+            <Text style={styles.empty}>{translate('folders:board.empty')}</Text>
           </View>
         ) : null}
         {visibleItems.map((item) => (
@@ -145,8 +148,10 @@ function FolderBoardItemCard({
   styles: ReturnType<typeof makeStyles>;
   t: DesignTokens;
 }) {
+  const { t: translate } = useTranslation();
+  const toggleLabel = translate(expanded ? 'cards:collapse' : 'cards:expand');
   if (item.itemType === 'asset') {
-    const title = metadataText(item, 'originalName') || metadataText(item, 'title') || '첨부 파일';
+    const title = metadataText(item, 'originalName') || metadataText(item, 'title') || translate('folders:board.attachment');
     const url = metadataText(item, 'signedUrl') || metadataText(item, 'sourceUrl');
     const mimeType = metadataText(item, 'mimeType') || 'application/octet-stream';
     const byteSize = metadataNumber(item, 'byteSize');
@@ -155,7 +160,7 @@ function FolderBoardItemCard({
       <View testID={`task-board-asset-${item.id}`} style={styles.item}>
         <TouchableOpacity
           testID={`task-board-disclosure-${item.id}`}
-          accessibilityLabel={`${title} ${expanded ? '접기' : '펼치기'}`}
+          accessibilityLabel={`${title} ${toggleLabel}`}
           accessibilityState={{ expanded }}
           style={styles.cardHeader}
           onPress={onToggle}
@@ -194,20 +199,20 @@ function FolderBoardItemCard({
             style={styles.assetOpenAction}
             onPress={() => { void openContentLink(url); }}
           >
-            <Text style={styles.openLabel}>열기</Text>
+            <Text style={styles.openLabel}>{translate('folders:common.open')}</Text>
           </TouchableOpacity>
         ) : null}
-        {expanded && !url ? <Text style={styles.error}>파일 주소를 불러오지 못했습니다.</Text> : null}
+        {expanded && !url ? <Text style={styles.error}>{translate('app-cards:folder.fileUrlError')}</Text> : null}
       </View>
     );
   }
-  const fallback = item.itemType === 'markdown' ? '제목 없는 문서' : 'Flux 카드';
+  const fallback = translate(item.itemType === 'markdown' ? 'folders:board.untitled' : 'app-cards:folder.fluxCard');
   const title = metadataText(item, 'title') || fallback;
   return (
     <View testID={`task-board-${item.itemType}-${item.id}`} style={styles.item}>
       <TouchableOpacity
         testID={`task-board-disclosure-${item.id}`}
-        accessibilityLabel={`${title} ${expanded ? '접기' : '펼치기'}`}
+        accessibilityLabel={`${title} ${toggleLabel}`}
         accessibilityState={{ expanded }}
         style={styles.cardHeader}
         onPress={onToggle}
@@ -250,6 +255,7 @@ function InlineMarkdown({
   styles: ReturnType<typeof makeStyles>;
   t: DesignTokens;
 }) {
+  const { t: translate } = useTranslation();
   const [document, setDocument] = useState<MarkdownDocument | null>(null);
   const [error, setError] = useState(false);
   const scopeGeneration = useAuthScopeGeneration();
@@ -270,8 +276,8 @@ function InlineMarkdown({
     return () => { current = false; };
   }, [api, documentId, scopeGeneration]);
   const ownsDocument = ownerGeneration === scopeGeneration;
-  if (ownsDocument && error) return <Text style={styles.error}>문서 본문을 불러오지 못했습니다.</Text>;
-  if (!ownsDocument || !document) return <FrameLoading testID="task-board-markdown-loading" inline />;
+  if (ownsDocument && error) return <Text style={styles.error}>{translate('folders:board.bodyError')}</Text>;
+  if (!ownsDocument || !document) return <FrameLoading testID="task-board-markdown-loading" inline accessibilityLabel={translate('ui:common.loading')} />;
   return (
     <View testID="task-board-markdown-body" style={styles.body}>
       <PlannerMarkdownText markdown={document.body} />
@@ -290,6 +296,8 @@ function InlineCustomView({
   bindings: ReturnType<typeof buildCustomViewBindings>;
   styles: ReturnType<typeof makeStyles>;
 }) {
+  const { t: translate } = useTranslation();
+  const origins = usePublishOrigins();
   const serverUrl = useSettingsStore(state => state.serverUrl);
   const openContentLink = useOpenContentLink();
   const [document, setDocument] = useState<CustomViewDocument | null>(null);
@@ -312,13 +320,13 @@ function InlineCustomView({
     return () => { current = false; };
   }, [api, customViewId, scopeGeneration]);
   const ownsDocument = ownerGeneration === scopeGeneration;
-  if (ownsDocument && error) return <Text style={styles.error}>Flux 카드를 불러오지 못했습니다.</Text>;
-  if (!ownsDocument || !document) return <FrameLoading testID="task-board-custom-view-loading" inline />;
+  if (ownsDocument && error) return <Text style={styles.error}>{translate('app-cards:folder.fluxCardError')}</Text>;
+  if (!ownsDocument || !document) return <FrameLoading testID="task-board-custom-view-loading" inline accessibilityLabel={translate('ui:common.loading')} />;
   return (
     <WebView
       testID="task-board-custom-view"
-      source={{ html: renderCustomViewHtml(document.html, bindings) }}
-      {...webViewContentLinks(serverUrl, openContentLink)}
+      source={{ html: renderCustomViewHtml(document.html, bindings, origins) }}
+      {...webViewContentLinks(serverUrl, openContentLink, origins)}
       javaScriptEnabled
       allowFileAccess={false}
       scrollEnabled

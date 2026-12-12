@@ -12,23 +12,18 @@ import { TransientEventLogAggregator } from
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import type { EventOutboxSessionEffect } from
   "../../src/upstream/event_outbox_session_effect.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
+  return makeTaskFixture({
     profileId: "agent-1",
-    createdAt: new Date(),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     executionRegistration: {
       registrationId: "registration:sess-1",
       executionCommandId: "command:sess-1",
     },
     ...overrides,
-  };
+  });
 }
 
 function makePublisherDeps() {
@@ -86,14 +81,15 @@ describe("TaskEngineEventPublisher", () => {
     });
   });
 
-  it("records a limit termination hint from a usage-limit error without a credential alert", async () => {
+  it.each(["claude_rate_limit_stop_failure", "claude_gateway_usage_limit"])(
+    "records a limit termination hint from %s without a credential alert", async (errorCode) => {
     const deps = makePublisherDeps();
     const publisher = new TaskEngineEventPublisher(deps);
     const task = makeTask();
 
     await publisher.publishEngineEvent(task, {
       type: "error",
-      error_code: "claude_rate_limit_stop_failure",
+      error_code: errorCode,
       message: "Claude account pool exhausted",
       fatal: true,
     } as SSEEventPayload);
@@ -432,7 +428,7 @@ describe("TaskEngineEventPublisher", () => {
       schema_version: 1,
       backend: "opencode",
       provider: "deepseek",
-      preset_id: "opencode-deepseek-v4.1-flash-free",
+      preset_id: "opencode-uniform-free",
       requested_model: "opencode/deepseek-v4.1-flash-free",
       provider_attribution: "configured_alias",
     };

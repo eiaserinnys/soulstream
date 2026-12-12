@@ -1,4 +1,5 @@
 import type { Logger } from "pino";
+import { recordContextInjection, shouldInjectContextItem } from "./context_injection_fingerprints.js";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import {
@@ -176,13 +177,23 @@ export class TaskTurnInputBuilder {
     const inputUuid = task.executionRegistration
       ? buildDeliveryInputUuid(task.executionRegistration.executionCommandId)
       : undefined;
+    const buildStartedAt = performance.now();
     const ctx = await this.buildContext(task, agent, inputUuid);
+    const publishStartedAt = performance.now();
     this.observeInitialContextSources(task, ctx);
     if (inputUuid) {
       await this.deps.initialMessagePublisher.publishInitialMessages(task, ctx, inputUuid);
     } else {
       await this.deps.initialMessagePublisher.publishInitialMessages(task, ctx);
     }
+    this.deps.logger.info(
+      {
+        sessionId: task.agentSessionId,
+        buildContextMs: Math.round(publishStartedAt - buildStartedAt),
+        publishInitialMessagesMs: Math.round(performance.now() - publishStartedAt),
+      },
+      "initial turn input stage timing",
+    );
     this.recordInitialContextInjection(task, ctx);
 
     const attachmentSource = createTaskAttachmentSource(task);
@@ -233,18 +244,20 @@ export class TaskTurnInputBuilder {
       inputId: inputUuid ?? null,
     });
     if (includeFullContext) task.needsFullContextReinjection = false;
-    if (ctx) this.recordFollowupContextInjection(task, currentCallerInfo, ctx);
     const preparedInterventions = await this.prepareInterventionCopies(task, interventions);
+    const interventionItems = preparedInterventions.flatMap((message) => message.context ?? []);
     const composed = composeInterventionTurnPrompt(preparedInterventions.map((message) => ({
       ...message,
-      context: message.context?.filter((item) => item.key !== "assigned_cards"),
+      context: message.context?.filter((item) => item.key !== "assigned_cards"
+        && shouldInjectContextItem(task, item, includeFullContext)),
     })));
     const contextItems = ctx?.contextItems ?? [];
     const selectedContext = selectAlignedInputMaterialItems(
       contextItems,
       ctx?.inputMaterialBreakdown?.contextParts,
-      (item) => !isCacheKeepaliveInput(firstIntervention)
-        || (item.key !== "assigned_cards" && item.key !== "node_resources"),
+      (item) => (!isCacheKeepaliveInput(firstIntervention)
+        || (item.key !== "assigned_cards" && item.key !== "node_resources"))
+        && shouldInjectContextItem(task, item, includeFullContext),
     );
     const formattedContext = formatContextItemsWithMaterial(
       selectedContext.items,
@@ -256,14 +269,31 @@ export class TaskTurnInputBuilder {
       "followup",
     );
     const backend = effectiveTaskBackend(task, agent);
-    const includesSeparateSystemPrompt =
-      ["claude", "antigravity", "opencode"].includes(backend) && includeFullContext;
-    const systemPrompt = includesSeparateSystemPrompt ? ctx?.effectiveSystemPrompt : undefined;
+    const systemContext = backend === "claude" && !includeFullContext
+      ? await this.deps.contextBuilder?.buildSystemPrompt(
+          currentCallerInfo ? { ...task, callerInfo: currentCallerInfo } : task,
+          agent,
+        )
+      : ctx;
+    const includesSeparateSystemPrompt = backend === "claude"
+      || (backend === "antigravity" && includeFullContext);
+    const systemPrompt = includesSeparateSystemPrompt ? systemContext?.effectiveSystemPrompt : undefined;
     const claudeSystemPromptBlocks =
-      includesSeparateSystemPrompt && backend === "claude" ? ctx?.claudeSystemPromptBlocks : undefined;
-    const systemParts = systemPrompt
+      backend === "claude" ? systemContext?.claudeSystemPromptBlocks : undefined;
+    const systemParts = includeFullContext && systemPrompt
       ? systemPromptMaterialParts(ctx?.inputMaterialBreakdown?.systemParts, systemPrompt)
       : [];
+    if (ctx) {
+      this.recordFollowupContextInjection(task, currentCallerInfo, ctx);
+      recordContextInjection(task, [...contextItems, ...interventionItems.filter((item) => item.key !== "assigned_cards")], {
+        full: includeFullContext,
+        ...(isCacheKeepaliveInput(firstIntervention) ? { preserve: ["assigned_cards", "node_resources"] as const } : {}),
+      });
+    } else {
+      recordContextInjection(task, interventionItems.filter((item) => item.key !== "assigned_cards"), {
+        preserve: ["assigned_cards", "node_resources", "card_assignee_replacement"],
+      });
+    }
     const runnerInterventionIds = interventions
       .map(instructionNumberOf)
       .filter((id): id is string => id !== undefined);
@@ -335,6 +365,14 @@ export class TaskTurnInputBuilder {
           "system prompt",
         )
       : undefined;
+    const rolloverItems = [
+      ...ctx.contextItems,
+      ...(failedInput.interventions ?? []).flatMap((message) => message.context ?? []).filter((item) => item.key !== "assigned_cards"),
+    ];
+    recordContextInjection(task, rolloverItems.filter((item) => {
+      const block = formatContextItemsWithMaterial([item]).text;
+      return block.length > 0 && prompt.includes(block.slice("<context>\n".length, -"\n</context>".length));
+    }), { full: true });
     const inputMaterialParts = backendRolloverInputMaterialParts(prompt, systemPrompt);
     return {
       prompt,
@@ -486,19 +524,19 @@ export class TaskTurnInputBuilder {
         inputMaterialParts: [createInputMaterialPart("user_prompt", "initial/user", promptText)],
         ...replayFields,
         imageAttachmentPaths,
-        ...(backend === "antigravity" || backend === "opencode" ? { systemPrompt: "" } : {}),
+        ...(backend === "antigravity" ? { systemPrompt: "" } : {}),
         ...(inputUuid ? { inputUuid } : {}),
         turnOrigin: { kind: "initial_prompt" },
       };
     }
 
-    if (["claude", "antigravity", "opencode"].includes(backend)) {
+    if (["claude", "antigravity"].includes(backend)) {
       const promptAssembly = composeFirstTurnPromptWithMaterial({
         ...ctx,
         effectiveSystemPrompt: undefined,
         assembledPrompt: promptText,
       }, [createInputMaterialPart("user_prompt", "initial/user", promptText)]);
-      const systemPrompt = backend === "antigravity" || backend === "opencode"
+      const systemPrompt = backend === "antigravity"
         ? ctx.effectiveSystemPrompt ?? ""
         : ctx.effectiveSystemPrompt;
       const claudeSystemPromptBlocks = backend === "claude" ? ctx.claudeSystemPromptBlocks : undefined;
@@ -510,7 +548,7 @@ export class TaskTurnInputBuilder {
         imageAttachmentPaths,
         ...(claudeSystemPromptBlocks ? { claudeSystemPromptBlocks } : {}),
         ...(inputUuid ? { inputUuid } : {}),
-        ...(backend === "antigravity" || backend === "opencode"
+        ...(backend === "antigravity"
           ? { systemPrompt }
           : systemPrompt !== undefined
           ? { systemPrompt }
@@ -562,9 +600,8 @@ export class TaskTurnInputBuilder {
     task: Task,
     ctx: PreparedContext | undefined,
   ): void {
-    if (task.codexThreadId) {
-      task.lastInjectedClaudeSessionId = task.codexThreadId;
-    }
+    recordContextInjection(task, ctx?.combinedContextItems ?? [], { full: true });
+    task.lastInjectedClaudeSessionId = task.codexThreadId;
     if (task.callerInfo) {
       task.lastInjectedCallerInfo = task.callerInfo;
     }
@@ -578,9 +615,7 @@ export class TaskTurnInputBuilder {
     currentCallerInfo: Task["callerInfo"],
     ctx: FollowupContext,
   ): void {
-    if (task.codexThreadId) {
-      task.lastInjectedClaudeSessionId = task.codexThreadId;
-    }
+    task.lastInjectedClaudeSessionId = task.codexThreadId;
     if (currentCallerInfo) {
       task.lastInjectedCallerInfo = currentCallerInfo;
     }

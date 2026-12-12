@@ -1,7 +1,6 @@
 // Size exception: one Zustand store keeps its atomic state/action transitions together.
 // splitting the remaining single-use transitions would create shallow pass-through modules.
 import { create } from 'zustand';
-import type { ReportSendContext } from '../lib/persistent-report';
 import type { SessionEvent } from '../api/types';
 import type {
   ClaudeRuntimeSchedulesResponse,
@@ -19,7 +18,13 @@ import {
   invalidateClaudeRuntimeLists,
   noteClaudeRuntimeListEvent,
 } from './claudeRuntimeListLifecycleStore';
-import { matchesAttachmentPending } from '../lib/attachment-message-match';
+import {
+  matchesAttachmentPending,
+  removeGeneratedAttachmentPathNotes,
+} from '../lib/attachment-message-match';
+import { chatOutbox, getChatDraft, subscribeChatOutbox } from '../lib/optimistic/chat-outbox';
+import type { ChatOutboxItem } from '../../../packages/soul-ui/src/shared/optimistic';
+import { translate } from '../i18n/appI18n';
 
 // optimistic 사용자 메시지의 id prefix. 진짜 서버 이벤트 id는 숫자(또는 SSE의 fallback
 // `{type}-{ts}` — sseGate.ts L51 참조)이므로 충돌 없다.
@@ -31,7 +36,7 @@ export interface PendingOptimisticAttachment {
   path: string;
   name?: string;
 }
-export interface PendingOptimisticEvent extends SessionEvent, ReportSendContext {
+export interface PendingOptimisticEvent extends SessionEvent {
   /** 일반 초기 프롬프트 낙관 이벤트는 이 값이 없다. */
   pendingStatus?: PendingOptimisticStatus;
   originalText?: string;
@@ -39,8 +44,6 @@ export interface PendingOptimisticEvent extends SessionEvent, ReportSendContext 
   failureReason?: string;
   /** 입력창을 비운 뒤에도 해당 전송의 사용 로그 결과를 연결한다. */
   usageFlowId?: string | null;
-  /** Local cancellation identity survives the ordinary failed-message retry path. */
-  reportCancellation?: { key: string; updated_at: string };
 }
 
 export type StreamingSlotKind = 'assistant' | 'thinking';
@@ -79,16 +82,6 @@ function extractText(e: SessionEvent): string | undefined {
   return typeof d?.text === 'string' ? d.text : undefined;
 }
 
-/**
- * 사용자가 보낸 메시지를 즉시 채팅 뷰에 표시하기 위한 optimistic SessionEvent를 만든다.
- * 이 이벤트는 events 배열이 아니라 chatStore.pendingOptimisticBySession 슬롯에 보관되며,
- * 전송 당시 마지막 서버 이벤트 뒤에 가상 항목으로 표시된다.
- * 서버에서 진짜 user_message/intervention_sent SSE가 도착하면 mergeEvents가 슬롯을
- * 비운다 (시나리오 A). events 배열에 들어가지 않으므로 RN ScrollView의
- * maintainVisibleContentPosition Caveat 1(reordering jank)을 회피한다.
- *
- * id 충돌 회피는 Date.now() + Math.random() 7자리로 충분 (세션 내 동시성 낮음).
- */
 export function createOptimisticUserEvent(
   text: string,
   variant: 'user_message' | 'intervention_sent',
@@ -106,20 +99,6 @@ export function getOptimisticAfterEventId(event: SessionEvent): string | null {
   return typeof id === 'string' ? id : null;
 }
 
-/**
- * handleSend 시점에 옵티미스틱 SessionEvent의 type을 결정하는 시그널 함수.
- *
- * 서버 task_manager.add_intervention(soul-server)의 분기를 거울처럼 따른다:
- * - RUNNING 세션: intervention_queue에 push → callback이 'intervention_sent'(주황) emit
- * - 그 외(완료/오류/중단/idle): create_task로 auto-resume → _persist_initial_messages가
- *   'user_message'(파랑) emit
- *
- * 이 함수는 옵티미스틱 표시 색을 진짜 이벤트와 정합시키는 용도이며,
- * race(클릭 직후 status 전환 등)에서 잘못 추측해도 mergeEvents의 type-agnostic dedup이
- * 받쳐주므로 두 말풍선이 동시에 보이지 않는다 (정본은 dedup, 본 함수는 표시 정합).
- *
- * §10(인터페이스가 테스트 표면): ChatBody 풀 mount 비용 회피 + 분기 의미 명시화.
- */
 export function pickOptimisticVariant(
   status: string | undefined,
 ): 'user_message' | 'intervention_sent' {
@@ -160,6 +139,8 @@ interface ChatStore {
    * user_message/intervention_sent가 도착하면 mergeEvents가 슬롯을 비운다.
    */
   pendingOptimisticBySession: Record<string, PendingOptimisticEvent>;
+  outboxBySession: Record<string, PendingOptimisticEvent[]>;
+  removeOutboxMessage: (sessionId: string, eventId: string) => void;
   /**
    * 전달 장부에서 dead_letter로 닫힌 사람 발신 메시지의 input_id -> 실패 사유.
    * 서버 조회로만 채우며, 말풍선 실패 표시의 정본이다 (카드 #1524).
@@ -248,12 +229,6 @@ interface ChatStore {
    * 서버 이벤트가 도착하는 경로에서는 mergeEvents가 자동 비운다.
    */
   clearPendingOptimistic: (sessionId: string, expectedId?: string) => void;
-  updatePendingOptimisticStatus: (
-    sessionId: string,
-    expectedId: string,
-    status: PendingOptimisticStatus,
-    failureReason?: string,
-  ) => void;
   setLastEventId: (sessionId: string, id: string) => void;
   setPendingFirstMessage: (sessionId: string, text: string) => void;
   consumePendingFirstMessage: (sessionId: string) => string | undefined;
@@ -350,28 +325,31 @@ function sameSnapshotStreams(
     && rightKeys.every((identity) => left?.[identity] === true);
 }
 
+function numericEventKey(event: SessionEvent): number | null {
+  const key = Number(event.id);
+  return /^\d+$/.test(event.id) && Number.isSafeInteger(key) ? key : null;
+}
+
+/**
+ * existing이 ASC라 마지막 id가 숫자면 그 앞도 모두 그보다 작은 숫자다. 뒤따르는 묶음이
+ * 엄격히 증가하는 숫자 id면 중복, 정렬, live 임시 항목 정리가 모두 해당 없다.
+ */
+function appendsToTail(existing: SessionEvent[], fresh: SessionEvent[]): boolean {
+  if (existing.length === 0 || fresh.length === 0) return false;
+  let previous = numericEventKey(existing[existing.length - 1]);
+  for (const event of fresh) {
+    const key = numericEventKey(event);
+    if (previous === null || key === null || key <= previous) return false;
+    previous = key;
+  }
+  return true;
+}
+
 function mergeSorted(
   existing: SessionEvent[],
   fresh: SessionEvent[],
-  liveDurableEvent = false,
 ): SessionEvent[] {
-  if (liveDurableEvent && fresh.length === 1 && existing.length > 0) {
-    const event = fresh[0];
-    const last = existing[existing.length - 1];
-    const eventKey = Number(event.id);
-    const lastKey = Number(last.id);
-    if (
-      event.data?._live_only !== true
-      && !isSyntheticLiveTextCleanupTrigger(event)
-      && /^\d+$/.test(event.id)
-      && /^\d+$/.test(last.id)
-      && Number.isSafeInteger(eventKey)
-      && Number.isSafeInteger(lastKey)
-      && eventKey > lastKey
-    ) {
-      return existing.concat(event);
-    }
-  }
+  if (appendsToTail(existing, fresh)) return existing.concat(fresh);
   const minExistingNumericKey = existing
     .map(sortKey)
     .filter((key) => Number.isFinite(key) && key < Number.MAX_SAFE_INTEGER)
@@ -465,6 +443,60 @@ function isAssistantLivePreview(event: SessionEvent): boolean {
   return !(typeof eventId === 'number' && Number.isSafeInteger(eventId) && eventId > 0);
 }
 
+export function anchorPendingEvent(
+  event: PendingOptimisticEvent,
+  existing: SessionEvent[],
+): PendingOptimisticEvent {
+  return {
+    ...event,
+    data: { ...event.data, [OPTIMISTIC_AFTER_EVENT_ID_KEY]: latestNumericEventId(existing) },
+  };
+}
+
+function projectOutboxItem(item: ChatOutboxItem): PendingOptimisticEvent {
+  const draft = getChatDraft(item.deliveryId);
+  const paths = [...(item.attachments ?? [])];
+  const event: PendingOptimisticEvent = draft?.event ?? {
+    id: `${OPTIMISTIC_USER_ID_PREFIX}${item.deliveryId}`,
+    type: 'user_message',
+    data: { text: item.text, user: 'soul-app', ...(paths.length > 0 ? { attachments: paths } : {}) },
+    originalText: removeGeneratedAttachmentPathNotes(item.text, paths),
+    attachmentItems: paths.map((path) => ({ path })),
+  };
+  if (item.status !== 'failed') return { ...event, pendingStatus: 'sending' };
+  return {
+    ...event,
+    pendingStatus: 'failed',
+    failureReason: draft?.failureText ?? translate('app-chat:message.deliveryUnconfirmed'),
+  };
+}
+
+function followsAnchor(pending: PendingOptimisticEvent, event: SessionEvent): boolean {
+  const anchor = pending.data?.[OPTIMISTIC_AFTER_EVENT_ID_KEY];
+  if (anchor === undefined) return false;
+  return anchor === null || !(Number(event.id) <= Number(anchor));
+}
+
+function reconcileOutboxEchoes(
+  sessionId: string,
+  incoming: SessionEvent[],
+  existing: SessionEvent[],
+): void {
+  if (chatOutbox.getItems(sessionId).length === 0) return;
+  const seen = new Set(existing.map((event) => event.id));
+  for (const event of incoming) {
+    if (!isRealUserMessage(event) || seen.has(event.id)) continue;
+    seen.add(event.id);
+    const deliveryId = event.data?.delivery_id;
+    const match = chatOutbox.getItems(sessionId).find((item) => {
+      if (typeof deliveryId === 'string') return item.deliveryId === deliveryId;
+      const pending = projectOutboxItem(item);
+      return followsAnchor(pending, event) && matchesAttachmentPending(pending, event);
+    });
+    if (match) chatOutbox.remove(sessionId, match.deliveryId);
+  }
+}
+
 export const useChatStore = create<ChatStore>((set, get) => ({
   persistentDisplaySettingsBySession: {},
   persistentDisplaySettingsRequestId: 0,
@@ -526,21 +558,19 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   lastEventIdBySession: {},
   pendingFirstMessageBySession: {},
   pendingOptimisticBySession: {},
+  outboxBySession: {},
+  removeOutboxMessage: (sessionId, eventId) =>
+    chatOutbox.remove(sessionId, eventId.slice(OPTIMISTIC_USER_ID_PREFIX.length)),
   deliveryFailuresBySession: {},
   deliveryFailureRefreshBySession: {},
   streamingSlotsBySession: {},
   claudeRuntimeBySession: {},
-  mergeEvents: (sessionId, events, lastEventId) =>
+  mergeEvents: (sessionId, events, lastEventId) => {
+    reconcileOutboxEchoes(sessionId, events, get().eventsBySession[sessionId] ?? []);
     set((state) => {
       const existing = state.eventsBySession[sessionId] ?? [];
       const slot = state.pendingOptimisticBySession[sessionId];
 
-      // 시나리오 A — 진짜가 늦게 도착: incoming에 user-class real(user_message OR
-      // intervention_sent)이 있고 같은 발화·첨부면 슬롯 비움 (type-agnostic).
-      // type을 비교하지 않는 이유: 옵티미스틱은 "사용자가 이 텍스트를 보냈다"의 placeholder.
-      // 서버가 RUNNING 여부에 따라 intervention_sent / user_message 중 어느 쪽을 emit하든
-      // 첨부가 없는 발화는 기존 텍스트 동치를 유지하고, 첨부 발화는 본문과 path 목록을
-      // 대조해 ID 확정 이벤트의 관리 path note 제거에도 대응한다.
       let nextSlot: PendingOptimisticEvent | undefined = slot;
       if (slot) {
         for (const e of events) {
@@ -554,7 +584,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         }
       }
 
-      const merged = mergeSorted(existing, events, Boolean(lastEventId));
+      const merged = mergeSorted(existing, events);
       const eventsChanged = merged !== existing;
       // 길이가 늘었다면 단건이 추가됐다. 정리 울타리가 기존 항목을 지운 경우에는
       // 새 객체가 결과에 들어갔는지 확인해 중복 사건으로 커서가 전진하지 않게 한다.
@@ -649,7 +679,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         patch.streamingSlotsBySession = nextStreamingSlotsBySession;
       }
       return patch;
-    }),
+    });
+  },
   setStreamingEvent: (sessionId, kind, event) =>
     set((state) => {
       const slots = state.streamingSlotsBySession[sessionId] ?? {};
@@ -935,18 +966,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           }
         }
       }
-      const anchorId = latestNumericEventId(existing);
-      const anchoredEvent: PendingOptimisticEvent = {
-        ...event,
-        data: {
-          ...event.data,
-          [OPTIMISTIC_AFTER_EVENT_ID_KEY]: anchorId,
-        },
-      };
       return {
         pendingOptimisticBySession: {
           ...state.pendingOptimisticBySession,
-          [sessionId]: anchoredEvent,
+          [sessionId]: anchorPendingEvent(event, existing),
         },
       };
     }),
@@ -980,20 +1003,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       if (!current || (expectedId !== undefined && current.id !== expectedId)) return state;
       const { [sessionId]: _omit, ...rest } = state.pendingOptimisticBySession;
       return { pendingOptimisticBySession: rest };
-    }),
-  updatePendingOptimisticStatus: (sessionId, expectedId, status, failureReason) =>
-    set((state) => {
-      const current = state.pendingOptimisticBySession[sessionId];
-      if (!current || current.id !== expectedId) return state;
-      const next: PendingOptimisticEvent = { ...current, pendingStatus: status };
-      if (status === 'failed') next.failureReason = failureReason;
-      else delete next.failureReason;
-      return {
-        pendingOptimisticBySession: {
-          ...state.pendingOptimisticBySession,
-          [sessionId]: next,
-        },
-      };
     }),
   setLastEventId: (sessionId, id) =>
     set((state) => {
@@ -1047,6 +1056,15 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   },
 }));
 
+subscribeChatOutbox((sessionId) => {
+  const items = chatOutbox.getItems(sessionId).map(projectOutboxItem);
+  useChatStore.setState((state) => {
+    const { [sessionId]: previous, ...rest } = state.outboxBySession;
+    if (items.length === 0) return previous ? { outboxBySession: rest } : state;
+    return { outboxBySession: { ...rest, [sessionId]: items } };
+  });
+});
+
 subscribeAuthScope(() => {
   useChatStore.setState({
     persistentDisplaySettingsBySession: {},
@@ -1055,6 +1073,7 @@ subscribeAuthScope(() => {
     lastEventIdBySession: {},
     pendingFirstMessageBySession: {},
     pendingOptimisticBySession: {},
+    outboxBySession: {},
     deliveryFailuresBySession: {},
     deliveryFailureRefreshBySession: {},
     streamingSlotsBySession: {},

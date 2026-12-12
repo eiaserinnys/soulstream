@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { SettingsSegmentedControl } from '../SettingsSegmentedControl';

@@ -117,7 +117,10 @@ export async function observeClaudeSdkPersistentAuthenticationFailureSwitch(
 ): Promise<boolean> {
   if (!context.authFailureSwitchEnabled || context.bypassSwitchGate) return false;
   const { active, event, runtime } = context;
-  if (event.type !== "assistant_error" || event.errorType !== "authentication_failed") {
+  const authenticationFailed = event.type === "assistant_error"
+    && event.errorType === "authentication_failed";
+  const apiRetryUnauthorized = event.type === "progress" && event.apiRetryStatus === 401;
+  if (!authenticationFailed && !apiRetryUnauthorized) {
     return false;
   }
   const snapshot = runtime.snapshot();

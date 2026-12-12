@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CardBoard } from "./CardBoard";
 import { CardBoardWorkspace } from "./CardBoardWorkspace";
 import { reviewCard } from "./components-review-fixtures";
 import type { CompletedBrowser } from "./use-completed-cards";
-(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
+enableReactAct();
 let element:HTMLDivElement,root:Root;
-beforeEach(()=>{vi.stubGlobal("ResizeObserver",class {observe(){} disconnect(){}});element=document.createElement("div");document.body.append(element);root=createRoot(element);});
+beforeEach(()=>{vi.stubGlobal("ResizeObserver",class {observe(){} disconnect(){}});({ container: element, root } = createDomView());});
 afterEach(async()=>{await act(()=>root.unmount());element.remove();vi.unstubAllGlobals();});
 function makeCompletedBrowser(overrides:Partial<CompletedBrowser>={}):CompletedBrowser {
  return {cards:[],loading:false,loaded:true,invalidRange:false,error:"완료 카드 검색 실패",resetKey:"completed-search",period:"7",setPeriod:vi.fn(),start:"",setStart:vi.fn(),end:"",setEnd:vi.fn(),search:"",setSearch:vi.fn(),loadMore:vi.fn(),retry:vi.fn(),hasMore:false,...overrides};

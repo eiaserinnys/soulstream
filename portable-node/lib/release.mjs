@@ -584,11 +584,11 @@ export async function installRelease({ stateRoot, upstream, token, release, log 
   return { dir: target, key: releaseKey(release), downloaded: true, release };
 }
 
-export async function runBind({ releaseDir: dir, nodePath, envFile, env, catalogPath, timeoutMs = 300000 }) {
+export async function runBind({ releaseDir: dir, nodePath, envFile, env, timeoutMs = 300000 }) {
   const bindPath = join(dir, "bind-release.mjs");
   const result = await run(
     nodePath,
-    [bindPath, "--release-dir", dir, "--env-file", envFile, "--catalog-path", catalogPath],
+    [bindPath, "--release-dir", dir, "--env-file", envFile],
     {
       cwd: dir,
       env,

@@ -41,7 +41,7 @@ describe("sessionDeliveryInterventionPayload", () => {
       payload_hash: "hash",
       payload: {
         text: "계속 진행해 주세요",
-        user: "서소영",
+        user: "새마음",
         caller_info: { source: "browser", session_id: "caller-1" },
         attachment_paths: ["/workspace/file.txt"],
         context: [{ type: "text", text: "요청 맥락" }],
@@ -77,7 +77,7 @@ describe("sessionDeliveryInterventionPayload", () => {
         type: "intervene",
         agentSessionId: "session-1",
         text: "계속 진행해 주세요",
-        user: "서소영",
+        user: "새마음",
         caller_info: { source: "browser", session_id: "caller-1" },
         attachment_paths: ["/workspace/file.txt"],
         extra_context_items: [{ type: "text", text: "요청 맥락" }],

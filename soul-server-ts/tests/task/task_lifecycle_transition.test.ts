@@ -10,20 +10,16 @@ import { TaskExecutorFinalizer } from
 import { TaskLifecycleTransition } from "../../src/task/task_lifecycle_transition.js";
 import { TaskRunnerRecovery } from "../../src/task/task_runner_recovery.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
+  return makeTaskFixture({
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeMocks(completionNotifier?: { notify(task: Task): Promise<void> }) {

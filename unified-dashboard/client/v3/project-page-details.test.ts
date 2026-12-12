@@ -10,7 +10,7 @@ describe("project page details", () => {
       block("atom_ref", "", {
         instance: "atom",
         nodeId: "node-soulstream",
-        nodeTitle: "소울스트림",
+        nodeTitle: "가상 프로젝트",
         depth: 3,
         titlesOnly: false,
         mode: "index",
@@ -18,8 +18,8 @@ describe("project page details", () => {
       }),
       block("session_defaults", "", {
         scope: "project",
-        agentId: "roselin_codex",
-        nodeId: "eiaserinnys",
+        agentId: "agent-q_codex",
+        nodeId: "node-m",
         modelPreset: "preset-a",
       }),
     ])).toEqual({
@@ -28,7 +28,7 @@ describe("project page details", () => {
         blockId: "atom_ref-block",
         instance: "atom",
         nodeId: "node-soulstream",
-        nodeTitle: "소울스트림",
+        nodeTitle: "가상 프로젝트",
         depth: 3,
         titlesOnly: false,
         mode: "index",
@@ -37,8 +37,8 @@ describe("project page details", () => {
       sessionDefaults: [{
         blockId: "session_defaults-block",
         scope: "project",
-        agentId: "roselin_codex",
-        nodeId: "eiaserinnys",
+        agentId: "agent-q_codex",
+        nodeId: "node-m",
         modelPreset: "preset-a",
       }],
     });

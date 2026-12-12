@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { STATUS_CODES } from "node:http";
-import { START_CARD_WORK_EXECUTION_REQUIRED, callWithReferenceTranslation, errorResultFromError, jsonResult, readOrchErrorEnvelopeText, type CallToolResult, type cardTools } from "@soulstream/mcp-contract";
+import { CARD_ALWAYS_INCLUDED_SECTIONS, START_CARD_WORK_EXECUTION_REQUIRED, callWithReferenceTranslation, errorResultFromError, jsonResult, readOrchErrorEnvelopeText, type CallToolResult, type cardTools } from "@soulstream/mcp-contract";
 import { allowed, readCardRouteBody, mutateCardRouteBody, cardRouteErrorResponse } from "../cards/card_route_body.js";
 import type { DispatchWorkInput } from "../cards/card_work_dispatch_service.js";
 import type { CardMcpGetInput, CardMcpListInput, CardMcpSearchInput } from "../cards/card_mcp_read.js";
@@ -28,7 +29,7 @@ export const cardHandlers = {
       sessionId: (a.assignee as Args).session_id, userId: (a.assignee as Args).user_id,
     } };
     const created = await mutation(o.cards, "create_card", undefined, { folderId: a.folder_id, title: a.title, request: a.request, brief: a.brief,
-      attachments: a.attachments, ...assignee, nodeId: a.node_id, modelPreset: a.model_preset, queue: a.queue, dependsOn: a.depends_on,
+      attachments: a.attachments, ...assignee, nodeId: a.node_id, modelPreset: a.model_preset, queue: a.queue, dependsOn: a.depends_on, closeWhen: a.close_when,
       idempotencyKey: a.idempotency_key ?? randomUUID() }, actor);
     if (a.run !== true) return compactMutation(created);
     const card = created.card as { id: string; status: string } | null;
@@ -72,7 +73,7 @@ export const cardHandlers = {
     const result = await service.mcpRead.getCard(cardId, getReadInput({ ...a, include }), allowedFolderIds);
     return withEvidence ? result : summarizeItemsEvidence(result);
   })),
-  update_card_brief: (o, a, c) => append(o.cards, "update_card_brief", a, c, { brief: a.brief }, true),
+  update_card_brief: (o, a, c) => append(o.cards, "update_card_brief", a, c, { brief: a.brief, expectedVersion: a.expected_version }, true),
   add_card_report: (o, a, c) => append(o.cards, "add_card_report", a, c, { title: a.title, format: a.format, body: a.body }),
   add_card_comment: (o, a, c) => run(async () => {
     if (a.mode === "reply") matchingHeader(a, c);
@@ -83,6 +84,7 @@ export const cardHandlers = {
     matchingHeader(a, c);
     const hasCard = typeof a.card_id === "string";
     const hasTitle = typeof a.title === "string";
+    if (hasCard && a.close_when !== undefined) return run(async () => { throw Object.assign(new Error("close_when은 새 카드 생성에만 지정할 수 있습니다."), {statusCode:400}); });
     if (a.replace_assignee === true && !hasCard) return run(async () => { throw Object.assign(new Error("replace_assignee=true에는 card_id가 필요합니다."), {statusCode:400}); });
     if (a.replace_assignee === true && a.folder_id !== undefined) return run(async () => { throw Object.assign(new Error("담당 교체에는 folder_id를 지정할 수 없습니다."), {statusCode:400}); });
     if (hasCard === hasTitle) return run(async () => { throw new Error("card_id 또는 title 중 하나만 지정해야 합니다."); });
@@ -99,12 +101,14 @@ export const cardHandlers = {
         if (hasCard && a.replace_assignee !== true && ["folder_id", "agent_id", "model_preset", "node_id"].some(key => translated[key] !== undefined))
           throw new Error("folder_id, agent_id, model_preset, node_id는 새 카드 생성에만 지정할 수 있습니다.");
         const service = await o.cards.workDispatchServiceProvider(authorizeFolder);
+        const attachments = Array.isArray(translated.attachments) ? { attachments: translated.attachments as CardAttachment[] } : {};
         const input: DispatchWorkInput = hasCard
           ? { kind: a.replace_assignee === true ? "replace" : "followup", cardId: String(translated.card_id), request: String(translated.request),
               ...(typeof translated.brief === "string" ? { brief: translated.brief } : {}),
               ...(a.replace_assignee === true && typeof translated.agent_id === "string" ? { agentId: translated.agent_id } : {}),
               ...(a.replace_assignee === true && typeof translated.model_preset === "string" ? { modelPreset: translated.model_preset } : {}),
               ...(a.replace_assignee === true && typeof translated.node_id === "string" ? { nodeId: translated.node_id } : {}),
+              ...attachments,
               idempotencyKey: String(translated.idempotency_key) }
           : { kind: "create", title: String(translated.title), request: String(translated.request),
               ...(typeof translated.brief === "string" ? { brief: translated.brief } : {}),
@@ -112,6 +116,8 @@ export const cardHandlers = {
               ...(typeof translated.agent_id === "string" ? { agentId: translated.agent_id } : {}),
               ...(typeof translated.model_preset === "string" ? { modelPreset: translated.model_preset } : {}),
               ...(typeof translated.node_id === "string" ? { nodeId: translated.node_id } : {}),
+              ...(translated.close_when === "review" || translated.close_when === "machine" ? { closeWhen: translated.close_when } : {}),
+              ...attachments,
               idempotencyKey: String(translated.idempotency_key) };
         const receipt = await service.accept(input, actor);
         void service.kick(receipt);
@@ -127,7 +133,7 @@ export const cardHandlers = {
     matchingHeader(a, c);
     return compactMutation(await mutation(o.cards, "set_card_status", String(a.card_id), {
       status: a.status, expectedVersion: a.expected_version, idempotencyKey: a.idempotency_key, reason: a.reason,
-      wakeAt: a.wake_at, waitingFor: a.waiting_for, report: a.report,
+      wakeAt: a.wake_at, waitingFor: a.waiting_for, verificationCondition: a.verification_condition, report: a.report, outcome: a.outcome,
     }, agent(a, c, true)));
   }),
   transfer_card_assignee: (o, a, c) => run(async () => {
@@ -151,7 +157,7 @@ export const cardHandlers = {
       expectedVersion: a.expected_version, idempotencyKey: a.idempotency_key, reason: a.reason, execution: c.execution,
     }, actor));
   }),
-  request_card_review: (o, a, c) => append(o.cards, "request_card_review", a, c, { ask:a.ask, report:a.report }),
+  request_card_review: (o, a, c) => append(o.cards, "request_card_review", a, c, { ask:a.ask, reviewer:a.reviewer, report:a.report, outcome:a.outcome, expectedVersion:a.expected_version }),
   ask_card_question: (o, a, c) => append(o.cards, "ask_card_question", a, c, {
     text: a.text,
     ...(a.title !== undefined ? { title: a.title } : {}),
@@ -168,13 +174,14 @@ export const cardHandlers = {
   }, true, result => ({ ...compactMutation(result), folderId: result.folderId })),
   set_card_items: (o,a,c) => internalAppend(o.cards,"set_card_items",a,c,{items:a.items},
     result => ({ ...compactMutation(result), items: compactItems(result) })),
-  add_card_item: (o,a,c) => internalAppend(o.cards,"add_card_item",a,c,{title:a.title,fromCommentId:a.from_comment_id},
+  add_card_item: (o,a,c) => internalAppend(o.cards,"add_card_item",a,c,{title:a.title,fromCommentId:a.from_comment_id,check:a.check},
     result => ({ ...compactMutation(result), ...compactItemResult(result) })),
-  report_card_item: (o,a,c) => internalAppend(o.cards,"report_card_item",a,c,{itemId:a.item_id,state:a.state,result:a.result,evidence:a.evidence,caveat:a.caveat,reopenReason:a.reopen_reason},
+  report_card_item: (o,a,c) => internalAppend(o.cards,"report_card_item",a,c,{itemId:a.item_id,state:a.state,result:a.result,evidence:a.evidence,caveat:a.caveat,reopenReason:a.reopen_reason,check:a.check,verdict:a.verdict,expectedVersion:a.expected_version},
     result => ({ ...compactMutation(result), ...compactItemResult(result, a.item_id) })),
-  update_card_now: (o,a,c) => internalAppend(o.cards,"update_card_now",a,c,{now:a.now,turn:a.turn,ask:a.ask}),
+  update_card_now: (o,a,c) => internalAppend(o.cards,"update_card_now",a,c,{now:a.now,turn:a.turn,ask:a.ask,expectedVersion:a.expected_version}),
+  set_card_links: (o,a,c) => internalAppend(o.cards,"set_card_links",a,c,{links:a.links}),
   set_card_depends_on: (o,a,c) => internalAppend(o.cards,"set_card_depends_on",a,c,{dependsOn:a.depends_on}),
-  add_card_note: (o,a,c) => internalAppend(o.cards,"add_card_note",a,c,{text:a.text},compactNote),
+  add_card_note: (o,a,c) => internalAppend(o.cards,"add_card_note",a,c,{text:a.text,expectedVersion:a.expected_version},compactNote),
   list_card_notes: (o,a,c) => run(async () => {
     requireInternal(c);
     matchingHeader(a,c);
@@ -216,10 +223,10 @@ function searchReadInput(args: Args): CardMcpSearchInput {
   if (typeof args.limit === "number") input.limit = args.limit;
   return input;
 }
-/** include의 items_evidence는 이 층이 처리하는 값이라 읽기 서비스에는 넘기지 않는다. */
 function splitItemsEvidence(include: unknown): { include: unknown; withEvidence: boolean } {
   if (!Array.isArray(include)) return { include, withEvidence: false };
-  return { include: include.filter(kind => kind !== "items_evidence"), withEvidence: include.includes("items_evidence") };
+  const handledHere: readonly unknown[] = ["items_evidence", ...CARD_ALWAYS_INCLUDED_SECTIONS];
+  return { include: include.filter(kind => !handledHere.includes(kind)), withEvidence: include.includes("items_evidence") };
 }
 /** 기본 get_card 응답의 항목 증거는 type, label, attachment_id만 남긴다. */
 function summarizeItemsEvidence<T extends Args>(result: T): T {
@@ -261,7 +268,7 @@ function requireInternal(context:McpCallContext) {
   if(context.principal==="external") throw Object.assign(new Error("card mutation requires an agent session"),{statusCode:403});
 }
 async function appendMutation(options: Options, operation: CardOperation, args: Args, actor: ReturnType<typeof agent>, body: Args, cas = false) {
-  const expected = cas ? { expectedVersion: ((await read(options, String(args.card_id))) as { card: { version: number } }).card.version } : {};
+  const expected = cas && body.expectedVersion === undefined ? { expectedVersion: ((await read(options, String(args.card_id))) as { card: { version: number } }).card.version } : {};
   return mutation(options, operation, String(args.card_id), { ...body, ...expected, idempotencyKey: randomUUID() }, actor);
 }
 async function mutation(options: Options, operation: CardOperation, cardId: string | undefined, body: Args, actor: ReturnType<typeof agent>) {

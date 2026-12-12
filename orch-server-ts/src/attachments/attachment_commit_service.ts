@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { notifyCommitted } from "./attachment_commit_notification.js";
 import { type LiveBoardAssetMultipartUpload, R2ObjectIntegrityError, R2StorageRequestError } from "../runtime/live_board_asset_storage.js";
 import type { R2StorageLocation } from "../runtime/r2_storage_resolver.js";
 import { R2SettingsError } from "../system/r2_settings.js";
@@ -79,7 +80,9 @@ export function createOwnedAttachmentCommitService(
         throw objectAlreadyPresent ? conflict(prepared.spec.attachmentId) : checksumMismatch(prepared.spec.attachmentId);
       }
       await assertBindingUnchanged(options, binding, prepared.spec.attachmentId);
-      return commitVerified(options.repository, existing, prepared.spec.owner, verified);
+      const result = await commitVerified(options.repository, existing, prepared.spec.owner, verified);
+      notifyCommitted(options, existing);
+      return result;
     },
 
     async initMultipart(input) {
@@ -218,7 +221,9 @@ export function createOwnedAttachmentCommitService(
       }
       assertOptionalChecksum(ticket.checksumSha256, verified.checksumSha256, ticket.importId);
       await assertBindingUnchanged(options, binding, ticket.importId);
-      return commitVerified(options.repository, existing, input.owner, verified);
+      const result = await commitVerified(options.repository, existing, input.owner, verified);
+      notifyCommitted(options, existing);
+      return result;
     },
 
     async abortMultipart(input) {

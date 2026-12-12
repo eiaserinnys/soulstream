@@ -8,7 +8,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { InfiniteData } from "@tanstack/react-query";
 import type { CatalogState, SessionSummary } from "../shared/types";
-import { applyCatalogDisplayNames, applySessionCreated, applySessionUpdated, applySessionDeleted, buildSessionUpdates, countLoadedSessionsForQuery, dedupeSessionSnapshots, filterFeedSessions, mergeCatalogBoardItemsDelta, mergeCatalogSessionsDelta, mergeSessionAssignmentsFromSummaries, mergeSessionCreatedSummary, normalizeSessionStatus, preserveCatalogSessionList, reconcileSessionPagesForCatalog, removeSessionFromCatalogSessionList, shouldApplySessionCreatedToCache, updateSessionInCatalogSessionList, upsertSessionAssignmentInCatalog, upsertSessionInCatalogSessionList, type SessionPage } from "./session-stream-helpers";
+import { applySessionCreated, applySessionUpdated, applySessionDeleted, buildSessionUpdates, countLoadedSessionsForQuery, dedupeSessionSnapshots, filterFeedSessions, mergeCatalogBoardItemsDelta, mergeCatalogSessionsDelta, mergeSessionAssignmentsFromSummaries, mergeSessionCreatedSummary, normalizeSessionStatus, preserveCatalogSessionList, reconcileSessionPagesForCatalog, removeSessionFromCatalogSessionList, shouldApplySessionCreatedToCache, updateSessionInCatalogSessionList, upsertSessionAssignmentInCatalog, upsertSessionInCatalogSessionList, type SessionPage } from "./session-stream-helpers";
 import { normalizeSessionStatus as normalizeSharedSessionStatus } from "../shared/session-status";
 import type { SessionUpdatedStreamEvent } from "../shared/stream-events";
 import { toSessionSummary } from "../shared/mappers";
@@ -221,8 +221,8 @@ describe("catalog sessionList helpers", () => {
     const summary = makeSession("folder-session", {
       folderId: "folder-a",
       displayName: "Pinned title",
-      agentName: "Roselin",
-      agentPortraitUrl: "/api/nodes/eias/agents/roselin_codex/portrait",
+      agentName: "Rowan",
+      agentPortraitUrl: "/api/nodes/node-j/agents/agent-q_codex/portrait",
       backend: "codex",
     });
 
@@ -234,8 +234,8 @@ describe("catalog sessionList helpers", () => {
     });
     expect(result.sessionList?.[0]).toMatchObject({
       agentSessionId: "folder-session",
-      agentName: "Roselin",
-      agentPortraitUrl: "/api/nodes/eias/agents/roselin_codex/portrait",
+      agentName: "Rowan",
+      agentPortraitUrl: "/api/nodes/node-j/agents/agent-q_codex/portrait",
       backend: "codex",
     });
   });
@@ -297,7 +297,7 @@ describe("applySessionCreated", () => {
     } as Partial<SessionSummary>);
     const created = makeSession("s1", {
       status: "running",
-      userName: "Jubok Kim",
+      userName: "Jane Doe",
       userPortraitUrl: "https://example.com/avatar.png",
       lastEventId: 7,
     } as Partial<SessionSummary>);
@@ -309,7 +309,7 @@ describe("applySessionCreated", () => {
     expect(result.pages[0].total).toBe(1);
     const merged = result.pages[0].sessions[0] as unknown as Record<string, unknown>;
     expect(merged.prompt).toBe("hello");
-    expect(merged.userName).toBe("Jubok Kim");
+    expect(merged.userName).toBe("Jane Doe");
     expect(merged.userPortraitUrl).toBe("https://example.com/avatar.png");
     expect(merged.lastEventId).toBe(7);
   });
@@ -371,12 +371,12 @@ describe("mergeSessionCreatedSummary", () => {
     } as Partial<SessionSummary>);
     const incoming = makeSession("s1", {
       prompt: undefined,
-      userName: "Jubok Kim",
+      userName: "Jane Doe",
       agentPortraitUrl: undefined,
     } as Partial<SessionSummary>);
     const result = mergeSessionCreatedSummary(current, incoming);
     expect(result.prompt).toBe("hello");
-    expect(result.userName).toBe("Jubok Kim");
+    expect(result.userName).toBe("Jane Doe");
     expect(result.agentPortraitUrl).toBe("/agent.png");
   });
 });
@@ -630,39 +630,6 @@ describe("normalizeSessionStatus", () => {
   it("알 수 없는 값은 unknown으로 정규화한다", () => {
     expect(normalizeSessionStatus("paused")).toBe("unknown");
     expect(normalizeSessionStatus(null)).toBe("unknown");
-  });
-});
-
-describe("applyCatalogDisplayNames", () => {
-  it("catalog assignment이 없어도 provider가 넘긴 세션을 탈락시키지 않는다", () => {
-    const sessions = [makeSession("s1", { prompt: "hello" })];
-    const result = applyCatalogDisplayNames(sessions, {
-      folders: [{ status: "open", version: 1, archived: false, id: "folder-1", name: "Folder", sortOrder: 0 }],
-      sessions: {},
-    });
-
-    expect(result).toHaveLength(1);
-    expect(result[0].agentSessionId).toBe("s1");
-  });
-
-  it("displayName override만 적용한다", () => {
-    const sessions = [makeSession("s1", { prompt: "hello" })];
-    const result = applyCatalogDisplayNames(sessions, {
-      folders: [{ status: "open", version: 1, archived: false, id: "folder-1", name: "Folder", sortOrder: 0 }],
-      sessions: { s1: { folderId: "folder-1", displayName: "Pinned" } },
-    });
-
-    expect(result[0].displayName).toBe("Pinned");
-  });
-
-  it("catalog의 null displayName은 세션 요약에서 이전 이름을 지운다", () => {
-    const sessions = [makeSession("s1", { displayName: "Old name" })];
-    const result = applyCatalogDisplayNames(sessions, {
-      folders: [],
-      sessions: { s1: { folderId: null, displayName: null } },
-    });
-
-    expect(result[0]?.displayName).toBeNull();
   });
 });
 

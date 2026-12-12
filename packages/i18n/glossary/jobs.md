@@ -14,6 +14,6 @@
 | 검수할 출처 | Sources to review |
 | 지속 지시 | Standing instructions |
 | 대체 모델 | Fallback model |
-| 노력 | Reasoning effort |
+| 추론 강도 | Reasoning effort |
 | 계정 여유 | Account headroom |
 | 세대 교체 | Generation changed |

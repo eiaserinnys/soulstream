@@ -1,4 +1,5 @@
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import { zonedIso } from "../usage/system_timezone.js";
 import type { NodeRegistryEvent } from "../node/registry_types.js";
 import type {
   ChildSessionCheckEvent,
@@ -22,16 +23,14 @@ export const CHILD_SESSION_CHECK_THRESHOLD_MS = 300_000;
 export const CHILD_SESSION_CHECK_SECOND_THRESHOLD_MS = 900_000;
 /** 세 번째부터 같은 하위 세션의 확인 간격. */
 export const CHILD_SESSION_CHECK_REPEAT_THRESHOLD_MS = 1_200_000;
-/** 봉인이나 무거운 검증 명령이 도는 첫 확인은 이만큼 기다린다. */
+/** 도구 결과를 기다리는 중이면 첫 확인은 이만큼 기다린다. */
 export const CHILD_SESSION_LONG_COMMAND_THRESHOLD_MS = 900_000;
 export const CHILD_SESSION_CHECK_MAX_PER_CHECK = 10;
 export const CHILD_SESSION_CHECK_SOURCE = "child_session_check";
 
 const LIVE_TEXT_EVENT_TYPES = new Set(["text_start", "text_delta", "text_end"]);
-const LONG_RUNNING_COMMAND_PATTERN = /(?:^|[\s/"'])seal\.py\b|(?:^|[\s/"'])heavy_verify\.py\b/;
 const COMMAND_PREVIEW_CHARS = 120;
 const ERROR_SUMMARY_CHARS = 120;
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 export type ChildSessionCheckNodeState = {
   readonly connected: boolean;
@@ -51,6 +50,7 @@ export type ChildSessionCheckServiceOptions = {
   readonly nodeState?: (nodeId: string) => ChildSessionCheckNodeState | undefined;
   readonly warn?: (message: string) => void;
   readonly nowMs?: () => number;
+  readonly systemTimezone?: () => string;
 };
 
 type LiveRecord = {
@@ -69,7 +69,7 @@ type Candidate = {
 /**
  * 진행 중인 하위 세션이 유효 응답 없이 기준 시간을 넘겼는지 60초 주기로 확인하고,
  * 담당 세션에 알린다. 같은 하위 세션의 확인 간격은 5분, 15분, 이후 20분으로 늘리고,
- * 봉인이나 무거운 검증 명령이 도는 첫 확인은 15분까지 기다린다. 실시간 text 이벤트는 DB에
+ * 도구 결과를 기다리는 중이면 첫 확인은 15분까지 기다린다. 실시간 text 이벤트는 DB에
  * 없으므로 노드 이벤트 sink에서 세션별 마지막 수신 시각과 종류만 메모리에 모아 판정에 쓴다.
  */
 export class ChildSessionCheckService {
@@ -192,6 +192,7 @@ export class ChildSessionCheckService {
       toolStarts,
       lastError,
       thresholdMs,
+      timezone: this.options.systemTimezone?.() ?? "UTC",
       nodeState: candidate.target.nodeId === null
         ? undefined
         : this.options.nodeState?.(candidate.target.nodeId),
@@ -199,26 +200,14 @@ export class ChildSessionCheckService {
   }
 }
 
-/**
- * 하위 세션에서 이미 보낸 확인 수에 따른 필요 무응답 시간.
- * 첫 확인만 5분이고, 봉인이나 무거운 검증 명령이 도는 중이면 15분으로 늦춘다.
- */
 function thresholdForSilence(
   priorCount: number,
   toolStarts: readonly ChildSessionCheckToolStart[],
 ): number {
   if (priorCount === 1) return CHILD_SESSION_CHECK_SECOND_THRESHOLD_MS;
   if (priorCount >= 2) return CHILD_SESSION_CHECK_REPEAT_THRESHOLD_MS;
-  const primary = toolStarts.filter((tool) => !tool.answered)[0];
-  if (
-    primary !== undefined
-    && primary.toolUseId !== null
-    && primary.command !== null
-    && LONG_RUNNING_COMMAND_PATTERN.test(primary.command)
-  ) {
-    return CHILD_SESSION_LONG_COMMAND_THRESHOLD_MS;
-  }
-  return CHILD_SESSION_CHECK_THRESHOLD_MS;
+  const awaitingToolResult = toolStarts.some((tool) => !tool.answered && tool.toolUseId !== null);
+  return awaitingToolResult ? CHILD_SESSION_LONG_COMMAND_THRESHOLD_MS : CHILD_SESSION_CHECK_THRESHOLD_MS;
 }
 
 function deliveryIdFor(candidate: Candidate): string {
@@ -238,17 +227,18 @@ type RenderInput = {
   readonly lastError: ChildSessionCheckEvent | null;
   readonly thresholdMs: number;
   readonly nodeState: ChildSessionCheckNodeState | undefined;
+  readonly timezone: string;
 };
 
 function renderMessage(input: RenderInput): string {
-  const { candidate, nowMs } = input;
+  const { candidate, nowMs, timezone } = input;
   const target = candidate.target;
   const elapsedMinutes = ((nowMs - candidate.lastValidAtMs) / 60_000).toFixed(1);
   const validLine = candidate.lastValidEventId === null && candidate.live === undefined
     ? "마지막 유효 응답: 없음"
-    : `마지막 유효 응답: ${formatKst(candidate.lastValidAtMs)} (${candidate.lastValidEventType ?? "미확인"})`;
-  const { line: lastReceived, verdict } = lastReceivedLines(input.latestEvent, candidate);
-  const tool = toolStateLines(input.toolStarts);
+    : `마지막 유효 응답: ${formatLocal(candidate.lastValidAtMs, timezone)} (${candidate.lastValidEventType ?? "미확인"})`;
+  const { line: lastReceived, verdict } = lastReceivedLines(input.latestEvent, candidate, timezone);
+  const tool = toolStateLines(input.toolStarts, timezone);
   return [
     "[하위 세션 확인]",
     `하위 세션에서 ${Math.round(input.thresholdMs / 60_000)}분 이상 유효한 응답이 없습니다. 오래 걸리는 작업을 진행 중인지 확인하세요.`,
@@ -267,8 +257,8 @@ function renderMessage(input: RenderInput): string {
     ...tool,
     "",
     nodeLine(target, input.nodeState),
-    input.lastError === null ? "마지막 오류: 없음" : errorLine(input.lastError),
-    `확인 시각: ${formatKst(nowMs)}`,
+    input.lastError === null ? "마지막 오류: 없음" : errorLine(input.lastError, timezone),
+    `확인 시각: ${formatLocal(nowMs, timezone)}`,
     "",
     "긴 명령이 도는 중이면 그대로 두고, 멈춘 것으로 보이면 규칙에 따라 같은 세션에 이어서 지시하거나 다른 모델로 넘기세요.",
   ].join("\n");
@@ -278,17 +268,18 @@ function renderMessage(input: RenderInput): string {
 function lastReceivedLines(
   latestEvent: ChildSessionCheckEvent | null,
   candidate: Candidate,
+  timezone: string,
 ): { line: string; verdict: string } {
   const live = candidate.live;
   if (live !== undefined && (latestEvent === null || live.atMs > latestEvent.createdAtMs)) {
     return {
-      line: `마지막 수신 이벤트: ${formatKst(live.atMs)} (${live.kind})`,
+      line: `마지막 수신 이벤트: ${formatLocal(live.atMs, timezone)} (${live.kind})`,
       verdict: "유효 응답(실시간 text 출력)",
     };
   }
   if (latestEvent !== null) {
     return {
-      line: `마지막 수신 이벤트: ${formatKst(latestEvent.createdAtMs)} (${latestEvent.eventType})`,
+      line: `마지막 수신 이벤트: ${formatLocal(latestEvent.createdAtMs, timezone)} (${latestEvent.eventType})`,
       verdict: latestEvent.id === candidate.lastValidEventId
         ? "유효 응답"
         : "시간을 갱신하지 않는 이벤트(일반 progress, hook 등)",
@@ -297,7 +288,7 @@ function lastReceivedLines(
   return { line: "마지막 수신 이벤트: 없음", verdict: "수신 이벤트 없음" };
 }
 
-function toolStateLines(toolStarts: readonly ChildSessionCheckToolStart[]): string[] {
+function toolStateLines(toolStarts: readonly ChildSessionCheckToolStart[], timezone: string): string[] {
   const pending = toolStarts.filter((tool) => !tool.answered);
   const primary = pending[0];
   if (primary === undefined) {
@@ -317,7 +308,7 @@ function toolStateLines(toolStarts: readonly ChildSessionCheckToolStart[]): stri
     `도구 상태: ${state}`,
     `도구 이름: ${primary.toolName ?? "미확인"}`,
     `명령 앞부분: ${primary.command === null ? "해당 없음" : truncate(collapse(primary.command), COMMAND_PREVIEW_CHARS)}`,
-    `시작 시각: ${formatKst(primary.startedAtMs)}`,
+    `시작 시각: ${formatLocal(primary.startedAtMs, timezone)}`,
   ];
   if (pending.length > 1) lines.push(`그 밖에 결과를 기다리는 도구 ${pending.length - 1}개`);
   return lines;
@@ -340,7 +331,7 @@ function nodeLine(
   return `노드: ${nodeId} ${connection}, ${membership}`;
 }
 
-function errorLine(event: ChildSessionCheckEvent): string {
+function errorLine(event: ChildSessionCheckEvent, timezone: string): string {
   const payload = event.payload ?? {};
   const code = stringOrNull(payload.code);
   const summary = truncate(
@@ -353,7 +344,7 @@ function errorLine(event: ChildSessionCheckEvent): string {
     ERROR_SUMMARY_CHARS,
   );
   const meta = code === null ? event.eventType : `${event.eventType}, ${code}`;
-  return `마지막 오류: ${formatKst(event.createdAtMs)} (${meta}) ${summary}`;
+  return `마지막 오류: ${formatLocal(event.createdAtMs, timezone)} (${meta}) ${summary}`;
 }
 
 function sessionIdFromEnvelope(
@@ -370,10 +361,9 @@ function sessionIdFromEnvelope(
   return null;
 }
 
-/** Asia/Seoul 고정 표기. 서버 시간대에 의존하지 않는다. */
-function formatKst(atMs: number): string {
-  const shifted = new Date(atMs + KST_OFFSET_MS).toISOString();
-  return `${shifted.slice(0, 10)} ${shifted.slice(11, 19)} +09:00`;
+function formatLocal(atMs: number, timezone: string): string {
+  const value = zonedIso(new Date(atMs), timezone);
+  return `${value.slice(0, 10)} ${value.slice(11, 19)} ${value.slice(-6)}`;
 }
 
 function collapse(text: string): string {

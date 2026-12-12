@@ -1,4 +1,6 @@
 import React, { type ErrorInfo, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { translate } from '../../i18n/appI18n';
 import { Button, StyleSheet, Text, View } from 'react-native';
 import {
   createSessionSuccessionFailureRecord,
@@ -61,7 +63,6 @@ export class SessionSuccessionErrorBoundary extends React.Component<BoundaryProp
     if (!this.state.record) {
       return (
         <SessionSuccessionEmergencyFallback
-          message="오류 정보를 준비하지 못했습니다."
           onClose={this.props.onEmergencyClose}
         />
       );
@@ -132,17 +133,18 @@ function SessionSuccessionEmergencyFallback({
   message,
   onClose,
 }: {
-  message: string;
+  message?: string;
   onClose(): void;
 }) {
+  const { t: translate } = useTranslation();
   return (
     <View testID="succession-emergency-fallback" style={styles.emergency}>
-      <Text style={styles.title}>새 세션 화면을 안전하게 닫았습니다.</Text>
-      <Text selectable style={styles.message}>{message}</Text>
-      <Text style={styles.hint}>오류 정보는 설정의 앱 진단 기록에 저장했습니다.</Text>
+      <Text style={styles.title}>{translate('app-planner:diagnostic.safelyClosed')}</Text>
+      <Text selectable style={styles.message}>{message ?? translate('app-planner:diagnostic.prepareFailed')}</Text>
+      <Text style={styles.hint}>{translate('app-planner:diagnostic.savedToLog')}</Text>
       <Button
         testID="succession-emergency-close"
-        title="닫기"
+        title={translate('ui:common.close')}
         onPress={onClose}
       />
     </View>
@@ -188,10 +190,10 @@ function safeWarn(message: string, error: unknown) {
 
 function safeErrorText(error: unknown): string {
   try {
-    if (error instanceof Error) return error.message || '알 수 없는 fallback 오류';
+    if (error instanceof Error) return error.message || translate('app-planner:diagnostic.unknownFallbackError');
     return String(error);
   } catch {
-    return 'fallback 오류 세부 정보를 읽지 못했습니다.';
+    return translate('app-planner:diagnostic.fallbackDetailUnreadable');
   }
 }
 

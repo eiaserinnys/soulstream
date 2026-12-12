@@ -1,7 +1,5 @@
 {
   "schema_version": 1,
-  "upstream": "https://soulstream.eiaserinnys.me",
-  "node_ws_url": "wss://soulstream.eiaserinnys.me/ws/node",
   "check_interval_secs": 60,
   "json_timeout_ms": 15000,
   "stream_timeout_ms": 3600000,

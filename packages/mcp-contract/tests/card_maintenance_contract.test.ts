@@ -26,7 +26,7 @@ test("update_unstarted_card requires a card and an idempotency key and accepts e
   assert.equal(update.safeParse({ card_id: "card-1", idempotency_key: "k", depends_on: ["#12"] }).success, true);
   assert.equal(update.safeParse({ card_id: "card-1", idempotency_key: "k", depends_on: Array(11).fill("#12") }).success, false);
   assert.equal(update.safeParse({ card_id: "card-1", idempotency_key: "k", title: "제목", request: "원문", brief: "인계",
-    agent_id: "roselin", model_preset: "sol", node_id: "node-1", expected_version: 3,
+    agent_id: "agent-q", model_preset: "sol", node_id: "node-1", expected_version: 3,
     caller_session_id: "session-1" }).success, true);
   assert.equal(update.safeParse({ idempotency_key: "k" }).success, false);
   assert.equal(update.safeParse({ card_id: "card-1" }).success, false);

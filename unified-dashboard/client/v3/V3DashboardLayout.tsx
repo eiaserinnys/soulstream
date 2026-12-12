@@ -4,17 +4,18 @@ import {useQueryClient} from "@tanstack/react-query";
 import {useCardStore} from "@seosoyoung/soul-ui/cards/card-store";
 import { registerConnectionRecovery } from "@seosoyoung/soul-ui/lib/orchestrator-connection";
 import { SessionMenuProvider } from "./SessionMenuProvider";
-import { CardWorkspace } from "./CardWorkspace";
+import { DashboardCardDesk } from "./DashboardCardDesk";
 import type { CardSessionSelection } from "./CardSessionHistory";
 import { useCardNavigation } from "./card-navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useShallow } from "zustand/react/shallow";
+import type { CatalogState } from "@shared/types";
 import { AskQuestionBanner, DragHandle, FrameLoading, FrameNotice, LiquidGlassCanvas, LiquidGlassProvider, WallpaperLayer, fetchFolderSnapshot, initTheme, useAuth, useDashboardStore, useInitialCatalogLoad, useNotification, useReadPositionSync, useSessionProvider, useAgentPortraitSync, useGlassSurface, useUserPreferencesSync, type CatalogFolder, type InternalLinkTarget, type SessionSummary } from "@seosoyoung/soul-ui";
 import { V3ErrorNotice } from "./V3ErrorNotice";
 import { createPageApiClient } from "@seosoyoung/soul-ui/page";
 import { V3_CARD_GAP_PX, V3_CONTENT_MAX_WIDTH_PX, V3_OUTER_INSET_PX, V3_PANEL_GAP_PX } from "./v3-layout-metrics";
 import { V3_MAIN_COLUMNS_OUTER_MARGIN_PX } from "./v3-main-columns";
 import { useNodes } from "../hooks/useNodes";
-import { ConfigModal } from "../components/ConfigModal";
 import { V3SearchModal } from "./V3SearchModal";
 import { orchestratorSessionProvider } from "../providers";
 import { CardHome } from "./CardHome";
@@ -65,6 +66,12 @@ import {
   type DashboardLinkIntent,
 } from "./dashboard-link-intent";
 import "./v3-dashboard-styles";
+const ConfigModal = lazy(() => import("../components/ConfigModal").then((module) => ({ default: module.ConfigModal })));
+/** 화면이 읽는 카탈로그 필드만 구독한다. */
+export function useDashboardCatalog(): CatalogState | null {
+  return useDashboardStore(useShallow(({ catalog }) => catalog
+    && { folders: catalog.folders, sessions: catalog.sessions, sessionList: catalog.sessionList }));
+}
 export function V3DashboardLayout() {
   return <LiquidGlassProvider renderDefaultCanvas={false}><V3DashboardContent /></LiquidGlassProvider>;
 }
@@ -85,10 +92,28 @@ function V3DashboardContent() {
   const [childArchiveTarget, setChildArchiveTarget] = useState<CatalogFolder | null>(null);
   const [acknowledgedReviewIds, setAcknowledgedReviewIds] = useState<ReadonlySet<string>>(() => new Set());
   const [configOpen, setConfigOpen] = useState(false);
+  const configRequested = useRef(false);
+  configRequested.current ||= configOpen;
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobilePlannerTab>("today");
   const [selectedFolderSnapshot, setSelectedFolderSnapshot] = useState<PlannerFolder | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [focusExpandedChat, setFocusExpandedChat] = useState(false);
+  useEffect(() => {
+    if (!focusExpandedChat || cardNavigation.cardId) return;
+    const focusInput = () => {
+      const input = document.querySelector<HTMLTextAreaElement>(".v3-workspace .v3-chat-pane textarea:not(:disabled)");
+      if (!input) return false;
+      input.focus({ preventScroll: true });
+      if (document.activeElement !== input) return false;
+      setFocusExpandedChat(false);
+      return true;
+    };
+    if (focusInput()) return;
+    const observer = new MutationObserver(() => { if (focusInput()) observer.disconnect(); });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    return () => observer.disconnect();
+  }, [focusExpandedChat, cardNavigation.cardId]);
   const closeCardWorkspace = useCallback(() => {
     cardNavigation.close();
     setChatOpen(false);
@@ -120,7 +145,7 @@ function V3DashboardContent() {
   useNotification(true);
   useNodes(handleStreamConnectionError);
   const mobileMode = useMobilePlannerMode();
-  const catalog = useDashboardStore((state) => state.catalog);
+  const catalog = useDashboardCatalog();
   const catalogSessions = catalog?.sessionList ?? [];
   useEffect(() => {
     setAcknowledgedReviewIds((current) => {
@@ -373,6 +398,7 @@ function V3DashboardContent() {
     moveSessionInPlanner,
     moveFolderParentInPlanner,
     refreshFolder,
+    hideSessions: folderSessions.hideSessions,
   });
   const folderParentMove = useFolderParentMoveController({
     api,
@@ -696,7 +722,7 @@ function V3DashboardContent() {
         <DragHandle onDrag={resizeSessionPanel} widthPx={V3_PANEL_GAP_PX} />
       </div>
       <V3SessionPanel ref={sessionPanel.panelRef} sessions={panelSessions} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} activeSessionId={activeSessionKey} acknowledgedReviewIds={acknowledgedReviewIds} onOpenSession={sessionPanel.openFeedSession} onAcknowledged={acknowledgeReview} />
-      {cardNavigation.cardId ? <CardWorkspace cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession}
+      {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession} onExpandSession={session=>{cardNavigation.close();openSession(session);setFocusExpandedChat(true);}}
         mobileMode={mobileMode} mobileTab={mobileTab} activeSession={chatOpen?activeSession:undefined}
         chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled}
         sessionStreamActive={detailActive} sessionConnectionStatus={sessionConnectionStatus} reconnectSession={reconnectSession} onAcknowledgedReview={acknowledgeReview}/> : null}
@@ -779,7 +805,7 @@ function V3DashboardContent() {
         }}
       />
       <MobilePlannerTabs activeTab={mobileTab} onSelect={switchMobileTab} />
-      <ConfigModal open={configOpen} onOpenChange={setConfigOpen} />
+      {configRequested.current ? <Suspense fallback={null}><ConfigModal open={configOpen} onOpenChange={setConfigOpen} /></Suspense> : null}
       <V3SearchModal open={searchOpen} onOpenChange={setSearchOpen} sessions={sessions} onOpenSession={sessionPanel.openSessionById} onOpenFolder={(folderId) => { const folder = catalog?.folders.find((candidate) => candidate.id === folderId); if (folder) void selectFolder(folder); }} />
       <V3Toast message={toast} />
       <InternalLinkViewers />

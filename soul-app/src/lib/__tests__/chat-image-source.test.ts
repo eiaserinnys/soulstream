@@ -7,12 +7,12 @@ import { getAttachmentImageSize as getWebAttachmentImageSize } from '../attachme
 afterEach(() => jest.restoreAllMocks());
 beforeEach(() => (ExpoImage.loadAsync as jest.Mock).mockClear());
 
-const serverUrl = 'https://soulstream.eiaserinnys.me';
+const serverUrl = 'https://soulstream.op.example';
 const jwt = 'test-jwt';
 
 test('native same-origin chat images reuse the existing Bearer source', () => {
   expect(chatImageSource('/api/attachments/files?path=%2Fimage.png', serverUrl, jwt, 'ios')).toEqual({
-    uri: 'https://soulstream.eiaserinnys.me/api/attachments/files?path=%2Fimage.png',
+    uri: 'https://soulstream.op.example/api/attachments/files?path=%2Fimage.png',
     headers: { Authorization: 'Bearer test-jwt' },
   });
 });
@@ -25,12 +25,12 @@ test('external chat images never receive the Bearer header', () => {
 
 test('web chat images keep the original URL and use browser authentication', () => {
   expect(chatImageSource('/api/attachments/files?path=%2Fimage.png', serverUrl, jwt, 'web')).toEqual({
-    uri: 'https://soulstream.eiaserinnys.me/api/attachments/files?path=%2Fimage.png',
+    uri: 'https://soulstream.op.example/api/attachments/files?path=%2Fimage.png',
   });
 });
 
-const diskUri = 'https://soulstream.eiaserinnys.me/api/attachments/att-1/content';
-const memoryUri = 'https://soulstream.eiaserinnys.me/api/attachments/files?path=%2Fimage.png';
+const diskUri = 'https://soulstream.op.example/api/attachments/att-1/content';
+const memoryUri = 'https://soulstream.op.example/api/attachments/files?path=%2Fimage.png';
 
 test('native size lookup uses expo-image loadAsync for disk-cached addresses with the same URI and headers', async () => {
   const source = { uri: diskUri, headers: { Authorization: 'Bearer test-jwt' } };

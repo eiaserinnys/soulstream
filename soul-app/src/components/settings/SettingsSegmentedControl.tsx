@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type Ref } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { createPrimitiveRoles, useTokens, type DesignTokens } from '../../theme';
 import { STATUS_DOT_SIZE } from '../chat/StatusDot';
@@ -11,6 +11,7 @@ export interface SettingsSegmentOption<T extends string> {
   count?: number;
   countBadge?: boolean;
   dot?: boolean;
+  disabled?: boolean;
 }
 
 /**
@@ -32,7 +33,9 @@ export function SettingsSegmentedControl<T extends string>({
   disabled = false,
   wrap = false,
   evenRows = false,
+  intrinsicOptions = false,
   variant = 'settings',
+  selectedRef,
 }: {
   id: string;
   value: T;
@@ -42,7 +45,9 @@ export function SettingsSegmentedControl<T extends string>({
   wrap?: boolean;
   /** 칩을 같은 너비로 두고, 한 줄에 다 들어가지 않으면 절반씩 두 줄로 놓는다. */
   evenRows?: boolean;
+  intrinsicOptions?: boolean;
   variant?: 'settings' | 'detail';
+  selectedRef?: Ref<View>;
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -52,28 +57,35 @@ export function SettingsSegmentedControl<T extends string>({
   const measureLabel = useCallback((key: T, width: number) => {
     setLabelWidths(previous => previous[key] === width ? previous : { ...previous, [key]: width });
   }, []);
-  // 칩 하나가 글자 밖에 쓰는 가로 폭은 visual의 좌우 안쪽 여백과 고른 칩의 테두리다.
   const columns = evenRows ? evenRowColumns(options.length, trackWidth - 2 * t.spacing.xxs,
-    options.map(option => labelWidths[option.value]), 2 * (t.spacing.xs + StyleSheet.hairlineWidth)) : 0;
+    options.map(option => labelWidths[option.value]), t.foundation.minHeight.segment) : 0;
   const evenHitTarget = evenRows ? { flex: 0, flexGrow: 0, flexShrink: 0, flexBasis: `${100 / columns}%` as const } : null;
   const flowWrap = wrap && !evenRows;
 
   return (
     <View testID={`settings-segment-${id}-track`}
       onLayout={evenRows ? event => setTrackWidth(event.nativeEvent.layout.width) : undefined}
-      style={[variant === 'detail' ? styles.detailTrack : styles.track, (wrap || evenRows) && styles.wrapTrack]}>
+      style={[variant === 'detail' ? styles.detailTrack : styles.track, intrinsicOptions && variant === 'settings' && styles.intrinsicTrack, (wrap || evenRows) && styles.wrapTrack]}>
       {options.map((option) => {
         const selected = option.value === value;
+        const locked = disabled || !!option.disabled;
+        const label = (
+          <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows || intrinsicOptions ? 1 : undefined}
+            style={[styles.label, selected && styles.selectedLabel]}>
+            {option.label}
+          </Text>
+        );
         return (
           <TouchableOpacity
             key={option.value}
+            ref={selected ? selectedRef : undefined}
             testID={`settings-segment-${id}-${option.value}`}
             accessibilityRole="button"
             accessibilityLabel={option.accessibilityLabel ?? option.label}
-            accessibilityState={{ selected, disabled }}
-            disabled={disabled}
+            accessibilityState={{ selected, disabled: locked }}
+            disabled={locked}
             {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : {})}
-            style={[variant === 'detail' ? styles.detailHitTarget : styles.hitTarget, flowWrap && styles.wrapHitTarget, evenHitTarget, disabled && styles.disabled]}
+            style={[variant === 'detail' ? styles.detailHitTarget : styles.hitTarget, flowWrap && styles.wrapHitTarget, intrinsicOptions && styles.intrinsicHitTarget, evenHitTarget, locked && styles.disabled]}
             onFocus={() => setFocusedValue(option.value)}
             onBlur={() => setFocusedValue(null)}
             onPress={() => onChange(option.value)}
@@ -81,7 +93,7 @@ export function SettingsSegmentedControl<T extends string>({
             <View
               testID={`settings-segment-${id}-${option.value}-visual`}
               pointerEvents="none"
-              style={[variant === 'detail' ? styles.detailVisual : styles.visual, flowWrap && styles.wrapVisual,
+              style={[variant === 'detail' ? styles.detailVisual : styles.visual, (flowWrap || intrinsicOptions) && styles.wrapVisual,
                 selected && (variant === 'detail' ? styles.detailSelected : styles.selected)]}
             >
               {variant === 'detail' ? (
@@ -92,12 +104,12 @@ export function SettingsSegmentedControl<T extends string>({
                   {option.count !== undefined ? <Text testID={`settings-segment-${id}-${option.value}-count`} style={[styles.detailCount, option.countBadge && styles.detailCountBadge]}>{option.count}</Text> : null}
                   {option.dot ? <View testID={`settings-segment-${id}-${option.value}-dot`} style={styles.detailDot} /> : null}
                 </View>
-              ) : (
-                <Text testID={`settings-segment-${id}-${option.value}-label`} numberOfLines={wrap || evenRows ? 1 : undefined}
-                  style={[styles.label, selected && styles.selectedLabel]}>
-                  {option.label}
-                </Text>
-              )}
+              ) : option.dot ? (
+                <View style={styles.labelContent}>
+                  {label}
+                  <View testID={`settings-segment-${id}-${option.value}-dot`} style={styles.detailDot} />
+                </View>
+              ) : label}
               <View
                 testID={`settings-segment-${id}-${option.value}-focus`}
                 pointerEvents="none"
@@ -133,6 +145,12 @@ function makeStyles(t: DesignTokens) {
       backgroundColor: t.colors.surfaceMuted,
     },
     detailTrack: { flexDirection: 'row', alignItems: 'stretch', gap: t.uiSpacing.xs },
+    intrinsicTrack: {
+      backgroundColor: t.colors.surface,
+      borderColor: t.colors.border,
+      borderWidth: StyleSheet.hairlineWidth,
+      padding: t.spacing.xxs - StyleSheet.hairlineWidth,
+    },
     hitTarget: {
       flex: 1,
       minHeight: t.hitTarget.min,
@@ -148,6 +166,7 @@ function makeStyles(t: DesignTokens) {
     },
     wrapTrack: { flexWrap: 'wrap' },
     wrapHitTarget: { flex: 0, flexShrink: 0, flexBasis: 'auto' },
+    intrinsicHitTarget: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto' },
     wrapVisual: { width: 'auto' },
     visual: {
       width: '100%',

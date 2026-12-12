@@ -1,0 +1,98 @@
+{
+  "sessionCard": {
+    "needsReply": "待回复",
+    "needsReview": "待审核",
+    "reviewButton": "待审核",
+    "acknowledgeResult": "确认审核结果",
+    "acknowledgeHint": "将此会话的结果标记为已确认",
+    "historyArchived": "记录已归档",
+    "historyArchivedHint": "首次打开时可能需要稍等片刻"
+  },
+  "reviewAcknowledge": {
+    "networkError": "网络错误",
+    "checkConnection": "请检查连接后重试。",
+    "failed": "审核确认失败",
+    "acknowledged": "已确认。",
+    "alreadyAcknowledged": "此结果已确认过。",
+    "invalidResponse": "服务器返回的审核确认响应格式不正确。",
+    "requestFailed": "审核确认失败（{{status}}）。"
+  },
+  "api": {
+    "notJson": "[{{operation}}] 服务器响应不是 JSON（Content-Type: {{contentType}}）",
+    "missingSessionId": "服务器响应中没有会话 ID。"
+  },
+  "refresh": {
+    "automatic": "自动刷新中"
+  },
+  "report": {
+    "expandHint": "点按即可展开",
+    "cardLinkMissing": "找不到关联的卡片。",
+    "reloadCard": "重新加载卡片",
+    "receivedAnswer": "收到的回复",
+    "cancelSent": "已发送取消请求。",
+    "done": "完成",
+    "hold": "暂缓"
+  },
+  "taskList": {
+    "reload": "重新加载任务列表"
+  },
+  "search": {
+    "includeScope": "包含范围",
+    "retentionNotice": "仅搜索最近 {{days}} 天的思考",
+    "include": "包含{{label}}",
+    "clearFilter": "清除筛选：{{label}}",
+    "backend": "后端",
+    "period": "时间范围",
+    "utterance": "发言类型",
+    "utteranceTypes": "发言类型",
+    "today": "今天",
+    "thirtyDays": "30 天",
+    "response": "回复",
+    "thinking": "思考",
+    "toolResult": "工具结果",
+    "turnSummaryBadge": "摘要",
+    "responseBadge": "回复",
+    "turnSummaryToggle": "轮次摘要",
+    "resultLabel": "对话搜索结果，{{title}}，{{label}}，{{preview}}",
+    "sessionsScope": "会话",
+    "messagesScope": "对话内容",
+    "scope": "搜索范围",
+    "searchIn": "搜索{{label}}",
+    "closeFilters": "关闭搜索筛选",
+    "resetFilters": "重置搜索筛选",
+    "reset": "重置",
+    "applyFilters": "应用搜索筛选",
+    "apply": "应用",
+    "selected": "{{label}}，已选中",
+    "untitled": "无题"
+  },
+  "selection": {
+    "noFolder": "不选择文件夹",
+    "auto": "自动",
+    "autoNamed": "自动（{{name}}）",
+    "autoSelect": "自动选择",
+    "autoBackendDefault": "自动（后端默认值）",
+    "unknownNode": "（未知节点）",
+    "unnamedAgent": "（未命名智能体）",
+    "unknown": "（未知）",
+    "reselectModel": "请重新选择模型"
+  },
+  "usage": {
+    "released": "恢复",
+    "compactDays_one": "{{count}}天",
+    "compactDays_other": "{{count}}天",
+    "compactHours_one": "{{count}}小时",
+    "compactHours_other": "{{count}}小时",
+    "compactMinutes_one": "{{count}}分钟",
+    "compactMinutes_other": "{{count}}分钟"
+  },
+  "appError": {
+    "title": "已从应用错误中恢复。",
+    "message": "可在设置的“应用诊断记录”中查看错误详情。"
+  },
+  "widgetBridge": {
+    "moduleMissing": "找不到 ExtensionStorage 原生模块。",
+    "writeUnverified": "无法回读确认 App Group 写入。",
+    "writeFailed": "写入 App Group 失败。"
+  }
+}

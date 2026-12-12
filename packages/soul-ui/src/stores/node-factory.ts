@@ -10,33 +10,16 @@
 
 import type {
   EventTreeNode,
+  EventTreeNodeType,
   SoulSSEEvent,
-  ThinkingEvent,
-  ToolStartEvent,
-  ResultEvent,
-  CompleteEvent,
-  ErrorEvent,
   UserMessageEvent,
-  SystemMessageEvent,
-  ReportTimelineEvent,
-  ReportTimelineQuestionClosedEvent,
-  SessionNotificationEvent,
   InterventionSentEvent,
-  CompactEvent,
-  InputRequestEvent,
-  ToolApprovalRequestedEvent,
   AssistantMessageEvent,
-  AssistantErrorEvent,
-  AwaySummaryEvent,
-  ContextUsageEvent,
-  TurnSummaryEvent,
   TextNode,
 } from "@shared/types";
-import { formatRetryingErrorHistory } from "@shared/sse-events";
 import { isAssignedCardContextSnapshotEvent } from "@soulstream/wire-schema/assigned-card-context-snapshot";
 import { isCardNoticeInput, isPersistentInitialInstructionInput } from "@soulstream/wire-schema/conversation-visibility";
 import { mapAttachmentEventSignals } from "../lib/attachment-event-signals";
-import { formatAssignedCardContextSnapshot } from "../lib/assigned-card-context-content";
 import { isCacheKeepaliveInput } from "../lib/persistent-cache-keepalive";
 import { isPersistentJevCandidatesDebugEvent } from "../lib/persistent-jev-candidates";
 import { isPersistentInstructionRecordedDebugEvent } from "../lib/persistent-instruction-recorded";
@@ -45,7 +28,6 @@ import { TRUNCATE_THRESHOLD } from "./event-update";
 
 export { applyPendingResolution, applyUpdate } from "./event-update";
 
-/** 이 길이를 초과하는 콘텐츠는 truncate하여 메모리를 절약한다 */
 const PLACEHOLDER_TEXT = new Set(["{}", "[]", "null", "undefined"]);
 
 function eventInputPayload(event: SoulSSEEvent): Record<string, unknown> {
@@ -56,12 +38,33 @@ function eventInputPayload(event: SoulSSEEvent): Record<string, unknown> {
     : record;
 }
 
-function isCardNoticeEvent(event: SoulSSEEvent): boolean {
-  return isCardNoticeInput(event.type, eventInputPayload(event));
+function inputMessageFields(event: UserMessageEvent | InterventionSentEvent) {
+  const callerInfo = event.caller_info;
+  const payload = eventInputPayload(event);
+  return {
+    ...mapAttachmentEventSignals(event),
+    context: event.context,
+    agentInfo: callerInfo?.source === "agent" ? {
+      source: "agent" as const,
+      agent_node: callerInfo.agent_node ?? "",
+      agent_id: callerInfo.agent_id ?? null,
+      agent_name: callerInfo.agent_name ?? null,
+    } : undefined,
+    callerInfo,
+    inputId: event.input_id,
+    cacheKeepalive: isCacheKeepaliveInput(event),
+    cardNotice: isCardNoticeInput(event.type, payload),
+    initialInstruction: isPersistentInitialInstructionInput(event.type, payload),
+  };
 }
 
-function isInitialInstructionEvent(event: SoulSSEEvent): boolean {
-  return isPersistentInitialInstructionInput(event.type, eventInputPayload(event));
+function settledNode(
+  id: string,
+  type: EventTreeNodeType,
+  content: string,
+  fields?: Record<string, unknown>,
+): EventTreeNode {
+  return makeNode(id, type, content, { completed: true, ...fields });
 }
 
 function meaningfulDisplayText(value: string): string {
@@ -121,134 +124,70 @@ export function createNodeFromEvent(
   eventId: number,
 ): EventTreeNode | null {
   switch (event.type) {
-    case "user_message": {
-      const e = event as UserMessageEvent;
-      const content = e.text ?? extractLastUserContent(e.messages);
-
-      const ci = e.caller_info;
-      const agentInfo = ci && ci.source === "agent" ? {
-        source: "agent" as const,
-        agent_node: ci.agent_node ?? "",
-        agent_id: ci.agent_id ?? null,
-        agent_name: ci.agent_name ?? null,
-      } : undefined;
-
-      return makeNode(`user-msg-${eventId}`, "user_message", content, {
-        completed: true,
-        user: e.user ?? e.client_id ?? "llm-proxy",
-        ...mapAttachmentEventSignals(e),
-        context: e.context,
-        agentInfo,
-        callerInfo: ci,
-        inputId: e.input_id,
-        cacheKeepalive: isCacheKeepaliveInput(e),
-        cardNotice: isCardNoticeEvent(e),
-        initialInstruction: isInitialInstructionEvent(e),
+    case "user_message":
+      return settledNode(`user-msg-${eventId}`, "user_message", event.text ?? extractLastUserContent(event.messages), {
+        user: event.user ?? event.client_id ?? "llm-proxy",
+        ...inputMessageFields(event),
       });
-    }
 
-    case "system_message": {
-      const e = event as SystemMessageEvent;
-      return makeNode(`system-msg-${eventId}`, "system_message", e.text, {
-        completed: true,
-      });
-    }
+    case "system_message":
+      return settledNode(`system-msg-${eventId}`, "system_message", event.text);
 
-    case "report_timeline": {
-      const e = event as ReportTimelineEvent;
-      return makeNode(`report-timeline-${eventId}`, "report_timeline", e.title, {
-        completed: true,
+    case "report_timeline":
+      return settledNode(`report-timeline-${eventId}`, "report_timeline", event.title, {
         line: {
-          line_key: e.line_key,
-          status: e.status,
-          title: e.title,
-          detail: e.detail,
-          card_id: e.card_id,
-          card_number: e.card_number,
-          ...(e.question_id === undefined ? {} : { question_id: e.question_id }),
+          line_key: event.line_key,
+          status: event.status,
+          title: event.title,
+          detail: event.detail,
+          card_id: event.card_id,
+          card_number: event.card_number,
+          ...(event.question_id === undefined ? {} : { question_id: event.question_id }),
         },
       });
-    }
 
-    case "report_timeline_question_closed": {
-      const e = event as ReportTimelineQuestionClosedEvent;
-      return makeNode(`report-timeline-question-closed-${eventId}`, "report_timeline_question_closed", "", {
-        completed: true,
-        closures: e.closures,
+    case "report_timeline_question_closed":
+      return settledNode(`report-timeline-question-closed-${eventId}`, "report_timeline_question_closed", "", {
+        closures: event.closures,
       });
-    }
 
-    case "generation_started": {
-      return makeNode(`generation-started-${eventId}`, "generation_started", "새 세대", {
-        completed: true,
+    case "generation_started":
+      return settledNode(`generation-started-${eventId}`, "generation_started", "", {
         timestamp: event.timestamp,
         contextReset: event.context_reset,
       });
-    }
 
-    case "session_notification": {
-      const e = event as SessionNotificationEvent;
-      return makeNode(
-        `session-notification-${e.delivery_id}`,
-        "session_notification",
-        e.text,
-        {
-          completed: true,
-          eventId,
-          deliveryId: e.delivery_id,
-          deliveryIntent: e.delivery_intent,
-          source: e.source,
-          disposition: e.disposition,
-          completionId: e.completion_id,
-          relationKey: e.relation_key,
-          rateLimitType: e.rate_limit_type,
-          resetsAt: e.resets_at,
-          timestamp: e.timestamp,
-        },
-      );
-    }
-
-    case "intervention_sent": {
-      const e = event as InterventionSentEvent;
-      // F-9 fix(2026-05-08): caller_info를 노드에 박아 InterventionMessage가 발신자
-      // 단위 아바타·이름을 표시하게 한다. user_message 분기와 동일 패턴(agentInfo 도출).
-      const ci = e.caller_info;
-      const agentInfo = ci && ci.source === "agent" ? {
-        source: "agent" as const,
-        agent_node: ci.agent_node ?? "",
-        agent_id: ci.agent_id ?? null,
-        agent_name: ci.agent_name ?? null,
-      } : undefined;
-      return makeNode(`intervention-${eventId}`, "intervention", e.text, {
-        completed: true,
-        user: e.user,
-        ...mapAttachmentEventSignals(e),
-        // Phase A context 정본 (Y-7, atom d7a1ad86 차단): user_message 분기(L100)와 대칭.
-        // wire의 e.context를 노드에 박아 flatten-tree → ChatMessage.contextItems → InterventionMessage
-        // ContextBlock으로 forward.
-        context: e.context,
-        agentInfo,
-        callerInfo: ci,
-        inputId: e.input_id,
-        cacheKeepalive: isCacheKeepaliveInput(e),
-        cardNotice: isCardNoticeEvent(e),
-        initialInstruction: isInitialInstructionEvent(e),
+    case "session_notification":
+      return settledNode(`session-notification-${event.delivery_id}`, "session_notification", event.text, {
+        eventId,
+        deliveryId: event.delivery_id,
+        deliveryIntent: event.delivery_intent,
+        source: event.source,
+        disposition: event.disposition,
+        completionId: event.completion_id,
+        relationKey: event.relation_key,
+        rateLimitType: event.rate_limit_type,
+        resetsAt: event.resets_at,
+        timestamp: event.timestamp,
       });
-    }
+
+    case "intervention_sent":
+      return settledNode(`intervention-${eventId}`, "intervention", event.text, {
+        user: event.user,
+        ...inputMessageFields(event),
+      });
 
     case "thinking": {
-      const e = event as ThinkingEvent;
-      const thinking = meaningfulDisplayText(e.thinking ?? e.text ?? "");
+      const thinking = meaningfulDisplayText(event.thinking ?? event.text ?? "");
       if (!thinking) return null;
-      const truncated = thinking && thinking.length > TRUNCATE_THRESHOLD;
-      return makeNode(
+      const truncated = thinking.length > TRUNCATE_THRESHOLD;
+      return settledNode(
         `thinking-${eventId}`,
         "thinking",
         truncated ? thinking.slice(0, TRUNCATE_THRESHOLD) : thinking,
         {
-          completed: true,
-          truncation: e.truncation,
-          ...(truncated && !e.truncation && { isTruncated: true, fullContentEventId: eventId }),
+          truncation: event.truncation,
+          ...(truncated && !event.truncation && { isTruncated: true, fullContentEventId: eventId }),
         },
       );
     }
@@ -271,142 +210,98 @@ export function createNodeFromEvent(
     case "claude_runtime_schedule_deleted":
       return null;
 
-    case "tool_start": {
-      const e = event as ToolStartEvent;
+    case "tool_start":
       return makeNode(`tool-${eventId}`, "tool", "", {
-        toolName: e.tool_name,
-        toolInput: e.tool_input,
-        inputTruncation: e.truncation,
-        toolUseId: e.tool_use_id,
-        toolTraceId: e.timeline_id,
-        timestamp: e.timestamp,
+        toolName: event.tool_name,
+        toolInput: event.tool_input,
+        inputTruncation: event.truncation,
+        toolUseId: event.tool_use_id,
+        toolTraceId: event.timeline_id,
+        timestamp: event.timestamp,
       });
-    }
 
-    case "complete": {
-      const e = event as CompleteEvent;
-      return makeNode(
-        `complete-${eventId}`,
-        "complete",
-        e.result ?? "세션이 끝났습니다",
-        {
-          completed: true,
-          usage: e.usage,
-          totalCostUsd: e.total_cost_usd,
-          turnCostUsd: e.turn_cost_usd,
-          sessionCostUsd: e.session_cost_usd,
-          sessionCostPartial: e.session_cost_partial,
-          ...mapAttachmentEventSignals(e),
-        },
-      );
-    }
+    case "complete":
+      return settledNode(`complete-${eventId}`, "complete", event.result ?? "", {
+        usage: event.usage,
+        totalCostUsd: event.total_cost_usd,
+        turnCostUsd: event.turn_cost_usd,
+        sessionCostUsd: event.session_cost_usd,
+        sessionCostPartial: event.session_cost_partial,
+        ...mapAttachmentEventSignals(event),
+      });
 
-    case "context_usage": {
-      const e = event as ContextUsageEvent;
-      return makeNode(`context-usage-${eventId}`, "context_usage", "", {
-        completed: true,
+    case "context_usage":
+      return settledNode(`context-usage-${eventId}`, "context_usage", "", {
         contextUsageData: {
-          usedTokens: e.used_tokens,
-          maxTokens: e.max_tokens,
-          percent: e.percent,
-          estimated: e.estimated,
+          usedTokens: event.used_tokens,
+          maxTokens: event.max_tokens,
+          percent: event.percent,
+          estimated: event.estimated,
         },
       });
-    }
 
     case "error": {
-      const e = event as ErrorEvent;
-      const isRetrying = e.will_retry === true;
-      const content = isRetrying
-        ? formatRetryingErrorHistory(e.message)
-        : e.message;
-      return makeNode(`error-${eventId}`, "error", content, {
-        completed: true,
+      const isRetrying = event.will_retry === true;
+      return settledNode(`error-${eventId}`, "error", event.message, {
         isError: !isRetrying,
-        errorCode: e.error_code,
-        rateLimitType: e.rate_limit_type,
-        resetsAt: e.resets_at,
+        errorCode: event.error_code,
+        rateLimitType: event.rate_limit_type,
+        resetsAt: event.resets_at,
         ...(isRetrying ? { isRetrying: true } : {}),
       });
     }
 
-    case "result": {
-      const e = event as ResultEvent;
-      return makeNode(
-        `result-${eventId}`,
-        "result",
-        e.output ?? "세션이 끝났습니다",
-        {
-          completed: true,
-          timestamp: e.timestamp,
-          usage: e.usage,
-          totalCostUsd: e.total_cost_usd,
-          stopReason: e.stop_reason,
-          errors: e.errors,
-          modelUsage: e.model_usage,
-          permissionDenials: e.permission_denials,
-        },
-      );
-    }
-
-    case "compact": {
-      const e = event as CompactEvent;
-      return makeNode(
-        `compact-${eventId}`,
-        "compact",
-        e.message ?? "맥락을 압축했습니다",
-        { completed: true },
-      );
-    }
-
-    case "input_request": {
-      const e = event as InputRequestEvent;
-      const firstQuestion = e.questions[0]?.question ?? "입력 요청";
-      return makeNode(`input-request-${eventId}`, "input_request", firstQuestion, {
-        requestId: e.request_id,
-        toolUseId: e.tool_use_id,
-        questions: e.questions,
-        timestamp: e.timestamp,
-        responded: false,
-        receivedAt: e.started_at * 1000,
-        timeoutSec: e.timeout_sec,
+    case "result":
+      return settledNode(`result-${eventId}`, "result", event.output ?? "", {
+        timestamp: event.timestamp,
+        usage: event.usage,
+        totalCostUsd: event.total_cost_usd,
+        stopReason: event.stop_reason,
+        errors: event.errors,
+        modelUsage: event.model_usage,
+        permissionDenials: event.permission_denials,
       });
-    }
 
-    case "tool_approval_requested": {
-      const e = event as ToolApprovalRequestedEvent;
-      return makeNode(`tool-approval-${eventId}`, "tool_approval", e.tool_name, {
-        approvalId: e.approval_id,
-        toolUseId: e.tool_use_id,
-        toolName: e.tool_name,
-        toolInput: e.tool_input,
-        agentName: e.agent_name,
-        timestamp: e.timestamp,
+    case "compact":
+      return settledNode(`compact-${eventId}`, "compact", event.message ?? "");
+
+    case "input_request":
+      return makeNode(`input-request-${eventId}`, "input_request", event.questions[0]?.question ?? "", {
+        requestId: event.request_id,
+        toolUseId: event.tool_use_id,
+        questions: event.questions,
+        timestamp: event.timestamp,
+        responded: false,
+        receivedAt: event.started_at * 1000,
+        timeoutSec: event.timeout_sec,
+      });
+
+    case "tool_approval_requested":
+      return makeNode(`tool-approval-${eventId}`, "tool_approval", event.tool_name, {
+        approvalId: event.approval_id,
+        toolUseId: event.tool_use_id,
+        toolName: event.tool_name,
+        toolInput: event.tool_input,
+        agentName: event.agent_name,
+        timestamp: event.timestamp,
         resolved: false,
       });
-    }
 
-    case "assistant_message": {
-      const e = event as AssistantMessageEvent;
-      return makeNode(`asst-msg-${eventId}`, "assistant_message", e.content, {
-        completed: true,
-        ui: e.ui,
-        model: e.model,
-        provider: e.provider,
-        usage: e.usage,
-        truncation: e.truncation,
-        timestamp: e.timestamp,
-        ...mapAttachmentEventSignals(e),
+    case "assistant_message":
+      return settledNode(`asst-msg-${eventId}`, "assistant_message", event.content, {
+        ui: event.ui,
+        model: event.model,
+        provider: event.provider,
+        usage: event.usage,
+        truncation: event.truncation,
+        timestamp: event.timestamp,
+        ...mapAttachmentEventSignals(event),
       });
-    }
 
-    case "away_summary": {
-      const e = event as AwaySummaryEvent;
-      return makeNode(`away-summary-${eventId}`, "away_summary", e.content, {
-        completed: true,
-        timestamp: e.timestamp,
+    case "away_summary":
+      return settledNode(`away-summary-${eventId}`, "away_summary", event.content, {
+        timestamp: event.timestamp,
       });
-    }
 
     case "debug": {
       if (isAssignedCardContextSnapshotEvent(event)) {
@@ -417,81 +312,47 @@ export function createNodeFromEvent(
           || !capture.executionCommandId
           || !capture.inputId
         ) return null;
-        return makeNode(
-          `assigned-card-context-${eventId}`,
-          "assigned_card_context",
-          formatAssignedCardContextSnapshot(capture.snapshot),
-          {
-            completed: true,
-            preparedInputId: capture.inputId,
-            capture,
-            timestamp: event.timestamp,
-          },
-        );
+        return settledNode(`assigned-card-context-${eventId}`, "assigned_card_context", "", {
+          preparedInputId: capture.inputId,
+          capture,
+          timestamp: event.timestamp,
+        });
       }
       if (isPersistentJevCandidatesDebugEvent(event)) {
-        return makeNode(
-          `persistent-jev-candidates-${eventId}`,
-          "persistent_jev_candidates",
-          "",
-          {
-            completed: true,
-            preparedInputId: event.observation.input_id,
-            candidates: event.observation.selected,
-            timestamp: event.timestamp,
-          },
-        );
+        return settledNode(`persistent-jev-candidates-${eventId}`, "persistent_jev_candidates", "", {
+          preparedInputId: event.observation.input_id,
+          candidates: event.observation.selected,
+          timestamp: event.timestamp,
+        });
       }
       if (isPersistentInstructionRecordedDebugEvent(event)) {
-        return makeNode(
-          `persistent-instruction-recorded-${eventId}`,
-          "persistent_instruction_recorded",
-          "",
-          {
-            completed: true,
-            preparedInputId: event.input_id,
-            instructions: event.instructions,
-            capReached: event.cap_reached,
-            timestamp: event.timestamp,
-          },
-        );
+        return settledNode(`persistent-instruction-recorded-${eventId}`, "persistent_instruction_recorded", "", {
+          preparedInputId: event.input_id,
+          instructions: event.instructions,
+          capReached: event.cap_reached,
+          timestamp: event.timestamp,
+        });
       }
       return null;
     }
 
-    case "turn_summary": {
-      const e = event as TurnSummaryEvent;
-      if (
-        typeof e.content !== "string" ||
-        e.content.trim().length === 0
-      ) {
-        return null;
-      }
-      return makeNode(`turn-summary-${eventId}`, "turn_summary", e.content.trim(), {
-        completed: true,
-        turnStartEventId: positiveSafeInteger(e.turn_start_event_id),
-        finalResponseEventId: positiveSafeInteger(e.final_response_event_id),
-        summaryParentEventId: positiveSafeInteger(e.parent_event_id),
-        timestamp: e.timestamp,
+    case "turn_summary":
+      if (typeof event.content !== "string" || event.content.trim().length === 0) return null;
+      return settledNode(`turn-summary-${eventId}`, "turn_summary", event.content.trim(), {
+        turnStartEventId: positiveSafeInteger(event.turn_start_event_id),
+        finalResponseEventId: positiveSafeInteger(event.final_response_event_id),
+        summaryParentEventId: positiveSafeInteger(event.parent_event_id),
+        timestamp: event.timestamp,
       });
-    }
 
-    case "assistant_error": {
-      const e = event as AssistantErrorEvent;
-      return makeNode(
-        `asst-error-${eventId}`,
-        "assistant_error",
-        `API Error: ${e.error_type}`,
-        {
-          completed: true,
-          isError: true,
-          errorType: e.error_type,
-          model: e.model,
-          messageId: e.message_id,
-          timestamp: e.timestamp,
-        },
-      );
-    }
+    case "assistant_error":
+      return settledNode(`asst-error-${eventId}`, "assistant_error", `API Error: ${event.error_type}`, {
+        isError: true,
+        errorType: event.error_type,
+        model: event.model,
+        messageId: event.message_id,
+        timestamp: event.timestamp,
+      });
 
     default:
       return null;

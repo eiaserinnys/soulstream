@@ -1,13 +1,26 @@
 {
-  "profiles": {
-    "seosoyoung": "ソ・ソヨン",
-    "seosoyoung-pas": "ソ・ソヨン(PAS)",
-    "card-orchestrator": "カードオーケストレーター"
-  },
   "dailyReview": {
     "name": "日次まとめ",
     "prompt": "daily-reviewスキルを実行し、この1日の作業をまとめる。"
   },
   "workspaceFolder": "ワークスペース",
-  "codingAgentsPath": "設定 → コーディングエージェントの接続"
+  "codingAgentsPath": "設定 → AI接続と使用量",
+  "finish": {
+    "installed": "インストールが完了しました {head}。バックエンド: {backends}",
+    "soulstream": "Soulstream: {url}",
+    "atom": "Atom: {url}",
+    "atomApiOnly": "(APIのみ。atomダッシュボードはビルドされませんでした)",
+    "password": "管理者パスワード(両方共通)は {path} に保存されています。",
+    "pas": "PAS: コーディングエージェントを接続すると、ダッシュボードが既定の常駐セッション {name} を作成します。",
+    "notes": "注記:",
+    "login": "ログイン: ダッシュボードの {path} でClaudeとCodexを接続してください。",
+    "presetsConfirmed": "モデルプリセットを確認しました。",
+    "presetsPending": "モデルプリセットの状態はまだ確認できていません。5分以内に更新されます。",
+    "presetAttempt": "プリセット更新 {attempt}回目: {state}",
+    "presetStateConfirmed": "確認済み",
+    "presetStatePending": "保留中",
+    "defaultAgentFailed": "既定のエージェント {agent} を作成できませんでした(HTTP {status})。設定画面で作成してください。",
+    "dailyReviewFailed": "日次まとめの定期ジョブを登録できませんでした(HTTP {status})。後で定期ジョブの設定タブから作成してください。",
+    "remove": "削除するには、管理者権限のPowerShellで次を実行してください:"
+  }
 }

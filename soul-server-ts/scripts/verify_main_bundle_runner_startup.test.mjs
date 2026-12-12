@@ -11,8 +11,6 @@ import test from "node:test";
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sourceDist = join(packageRoot, "dist");
-/** Repo canonical catalogue the copied bundle is bound to. */
-const catalogPath = join(packageRoot, "..", "packages", "model-catalog", "data", "model-catalog.yaml");
 const execFileAsync = promisify(execFile);
 
 test("every Haniel build hook uses the cross-platform release env entrypoint", async () => {
@@ -46,18 +44,11 @@ test(
 
     try {
       await mkdir(workspaceDirectory);
-      await writeFile(
-        agentsConfigPath,
-        [
-          "agents:",
-          "  - id: bundle-contract",
-          "    name: Bundle Contract",
-          "    backend: codex",
-          `    workspace_dir: ${workspaceDirectory}`,
-          "",
-        ].join("\n"),
-        "utf8",
-      );
+      await writeFile(join(temporaryRoot, "agent-profile-cache.json"), JSON.stringify({
+        schema_version: 1, fetched_at: "2000-01-01T00:00:00Z", profiles: [{ agent_id: "agent-a", name: "Agent A",
+          backend: "codex", node_binding: { workspace_dir: workspaceDirectory }, atom_contexts: [],
+          default_preset: null, aliases: [], has_portrait: false, version: 1, updated_at: "2000-01-01T00:00:00Z" }],
+      }));
       await cp(sourceDist, distRoot, { recursive: true });
       // The release is built in a clean environment and started by a service process
       // whose PATH carries per-boot shims and whose HOME differs. Neither may move the
@@ -97,8 +88,6 @@ test(
         distRoot,
         "--env-file",
         serviceEnvPath,
-        "--catalog-path",
-        catalogPath,
       ], { cwd: packageRoot, env: buildEnv });
 
       child = spawn(process.execPath, [distMain], {
@@ -123,6 +112,7 @@ test(
       assert.equal(health.ready, false);
       assert.equal(typeof health.manifest_id, "string");
       assert.equal(health.activation_generation, null);
+      assert.deepEqual(JSON.parse(await readFile(join(temporaryRoot, "model-catalog.json"), "utf8")).presets, []);
       assert.doesNotMatch(output, /Cannot find package ['"]sqlite['"]/);
     } finally {
       if (child && child.exitCode === null) {

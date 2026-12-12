@@ -50,7 +50,7 @@ import {
   readStoredPersistentSettings,
 } from "@soulstream/wire-schema/persistent-session-settings";
 import { isRecord } from "@soulstream/wire-schema/json-record";
-import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelPresets, type ModelCatalogSource } from "../model/model_catalog_source.js";
 
 const EXECUTE_PROXY_KEEPALIVE_MS = 30_000;
 
@@ -226,7 +226,7 @@ export function createLiveExecuteProxyRouteProvider(
           : undefined;
         const antigravityOff = !!row && options.registry.isAntigravityEnabled?.() === false
           && isTerminalSessionStatus(row.status)
-          && options.modelCatalog.snapshot().presets.some(
+          && knownModelPresets(options.modelCatalog).some(
             (preset) => preset.id === row.model_preset && preset.backend === "antigravity");
         const attempted = new Set<string>();
         const fallbackCandidates = stored?.default_model
@@ -367,8 +367,35 @@ function streamResult(params: {
   };
 }
 
+/** What choosing and committing a persistent handoff needs; the chat path shares it with /api/execute. */
+export type PersistentHandoffOptions = Pick<
+  LiveExecuteProxyRouteProviderOptions,
+  "registry" | "modelCatalog" | "modelPresetAvailability" | "persistentResume"
+>;
+
+/**
+ * Moves a resting PAS to the node its saved default model names before a message resumes it, as /api/execute does.
+ * Only that move: a model change on the session's own node is that node's own pending change, and a target node that
+ * is offline, lacks the session's profile or cannot run the model leaves the session where it is.
+ */
+export async function movePersistentSessionToRunNode(options: PersistentHandoffOptions, sessionId: string): Promise<void> {
+  const row = await options.persistentResume?.getSession(sessionId);
+  if (!row || !readPersistentEnabled(row.metadata) || !isTerminalSessionStatus(row.status)) return;
+  const target = readStoredPersistentSettings(row.metadata,
+    options.modelCatalog.snapshot().persistent_defaults.fallback_models)?.default_model;
+  if (target?.node_id === undefined || target.node_id === row.node_id) return;
+  const chosen = await choosePersistentCandidate(options, row, [target], new Set());
+  if (!chosen) return;
+  await commitPersistentHandoff(options, row, chosen.candidate, chosen.nodeId, chosen.preset);
+  options.registry.sessionCache.moveSessionOwner(
+    sessionId,
+    chosen.nodeId,
+    options.registry.getConnectedNode(chosen.nodeId)!.connectionId,
+  );
+}
+
 async function choosePersistentCandidate(
-  options: LiveExecuteProxyRouteProviderOptions,
+  options: PersistentHandoffOptions,
   row: Record<string, unknown>,
   candidates: readonly { model_preset: string; reasoning_effort: string | null; node_id?: string }[],
   excluded: Set<string>,
@@ -383,17 +410,23 @@ async function choosePersistentCandidate(
   if (row.termination_reason === "limit_hit" && typeof row.node_id === "string" && typeof row.model_preset === "string") {
     excluded.add(`${row.node_id}:${row.model_preset}`);
   }
+  // A worktree lives on one node: a session working in one stays on its node.
+  const worktreeBound = typeof row.worktree_id === "string" && row.worktree_id !== "";
   for (const candidate of candidates) {
     const nodeId = candidate.node_id ?? (typeof row.node_id === "string" ? row.node_id : "");
-    const key = `${nodeId}:${candidate.model_preset}`;
-    if (!nodeId || excluded.has(key) || !options.registry.getConnectedNode(nodeId)) continue;
+    if (!nodeId || !options.registry.getConnectedNode(nodeId)) continue;
+    if (worktreeBound && nodeId !== row.node_id) continue;
     const profiles = await fallback.listAgentProfiles(nodeId);
     const agentId = typeof row.agent_id === "string" ? row.agent_id : "";
     if (!profiles || !agentId || !(agentId in profiles)) continue;
     try {
-      const preset = availability.resolveStaticForNode(nodeId, candidate.model_preset, { requireAvailable: true });
-      availability.requireAvailable(nodeId, candidate.model_preset);
-      return { candidate, nodeId, preset };
+      const advertised = availability.resolveStaticForNode(nodeId, candidate.model_preset, { requireAvailable: true });
+      // A saved family name becomes its numbered preset here, so session rows are compared and written by one id.
+      const presetId = advertised.alias_of ?? candidate.model_preset;
+      if (excluded.has(`${nodeId}:${presetId}`)) continue;
+      availability.requireAvailable(nodeId, presetId);
+      const preset = advertised.alias_of === undefined ? advertised : { ...advertised, id: presetId };
+      return { candidate: { ...candidate, model_preset: presetId }, nodeId, preset };
     } catch (error) {
       if (error instanceof ModelPresetAvailabilityError) continue;
       throw error;
@@ -403,7 +436,7 @@ async function choosePersistentCandidate(
 }
 
 async function commitPersistentHandoff(
-  options: LiveExecuteProxyRouteProviderOptions,
+  options: PersistentHandoffOptions,
   row: Record<string, unknown>,
   candidate: { model_preset: string; reasoning_effort: string | null; node_id?: string },
   nodeId: string,

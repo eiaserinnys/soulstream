@@ -1,6 +1,5 @@
 import type { PlannerFolder } from '../../../api/plannerTypes';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../hooks/useChatAttachments', () => ({
   useChatAttachments: () => ({
     attachments: [],

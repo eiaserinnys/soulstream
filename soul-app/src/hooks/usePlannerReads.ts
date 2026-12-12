@@ -130,7 +130,7 @@ export function usePlannerFolderDetail(
     try {
       const data = await api.getPlannerFolder(folderId,{includeCompleted:false});
       if (isCurrentRequest(requestGeneration, generation, scopeGeneration)) {
-        setLocal({ ownerKey, data, loading: false, error: null });
+        setLocal((previous) => ({ ownerKey, data: replaceEqualDeep(previous.ownerKey === ownerKey ? previous.data : undefined, data), loading: false, error: null }));
       }
     } catch (cause) {
       if (isCurrentRequest(requestGeneration, generation, scopeGeneration)) {

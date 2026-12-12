@@ -1,5 +1,7 @@
 import { createEvaluationContext } from "./evaluate.js";
 import { initialState } from "./controller.js";
+import { describeLiveBinding } from "./live.js";
+import { chatUiTranslate, type Translate } from "./translation.js";
 import type {
   Cell,
   DisplayValue,
@@ -68,9 +70,10 @@ function formatValue(
   ref: ValueRef,
   value: Value,
   part: Exclude<TextPart, string>,
+  t: Translate,
 ): { text: string; symbol?: string } {
-  if (value.type === "error") return { text: `계산할 수 없음(${value.message})` };
-  if (value.type === "boolean") return { text: value.value ? "예" : "아니오" };
+  if (value.type === "error") return { text: t("shared.chatUi.calculationError", { message: t(value.code === "DIV_BY_ZERO" ? "shared.chatUi.divisionByZero" : "shared.chatUi.outOfRange") }) };
+  if (value.type === "boolean") return { text: t(value.value ? "shared.chatUi.yes" : "shared.chatUi.no") };
   if (value.type === "string") {
     if ("field" in ref) {
       const field = doc.fields[ref.field]!;
@@ -83,7 +86,7 @@ function formatValue(
       const field = doc.fields[ref.field]!;
       if (field.type === "selection") {
         const labels = value.value.map((id) => field.options.find((option) => option.id === id)?.label ?? id);
-        return { text: labels.length ? labels.join(", ") : "선택 없음" };
+        return { text: labels.length ? labels.join(", ") : t("shared.chatUi.noSelection") };
       }
     }
     return { text: value.value.join(", ") };
@@ -101,11 +104,12 @@ function renderPartsWithContext(
   doc: NormalizedChatUiDocumentV1,
   parts: TextPart[],
   evaluateExpression: (expr: Expr) => Value,
+  t: Translate,
 ): string {
   return parts.map((part) => {
     if (typeof part === "string") return part;
     const value = evaluateExpression({ op: "ref", ref: part.value });
-    const { text, symbol } = formatValue(doc, part.value, value, part);
+    const { text, symbol } = formatValue(doc, part.value, value, part, t);
     return joinUnit(text, symbol);
   }).join("");
 }
@@ -114,20 +118,21 @@ export function renderParts(
   doc: NormalizedChatUiDocumentV1,
   state: ChatUiState,
   parts: TextPart[],
+  t: Translate = chatUiTranslate,
 ): string {
   const context = createEvaluationContext(doc, state);
-  return renderPartsWithContext(doc, parts, context.evaluateExpression);
+  return renderPartsWithContext(doc, parts, context.evaluateExpression, t);
 }
 
-function renderFieldValue(doc: NormalizedChatUiDocumentV1, state: ChatUiState, key: string): string {
+function renderFieldValue(doc: NormalizedChatUiDocumentV1, state: ChatUiState, key: string, t: Translate): string {
   const field = doc.fields[key]!;
   const value = state.values[key] as FieldValue;
   if (field.type === "number") return joinUnit(formatNumber(value as number), doc.units[field.unit]?.symbol);
   if (field.type === "text") return value as string;
-  if (field.type === "boolean") return value ? "예" : "아니오";
+  if (field.type === "boolean") return t(value ? "shared.chatUi.yes" : "shared.chatUi.no");
   if (field.type === "choice") return field.options.find((option) => option.id === value)?.label ?? String(value);
   const labels = (value as string[]).map((id) => field.options.find((option) => option.id === id)?.label ?? id);
-  return labels.length ? labels.join(", ") : "선택 없음";
+  return labels.length ? labels.join(", ") : t("shared.chatUi.noSelection");
 }
 
 function labelledLine(label: string, value: string): string {
@@ -154,30 +159,31 @@ function renderNode(
   state: ChatUiState,
   node: Node,
   evaluateExpression: (expr: Expr) => Value,
+  t: Translate,
 ): string {
-  if (node.kind === "heading") return `**${renderPartsWithContext(doc, node.parts, evaluateExpression)}**`;
+  if (node.kind === "heading") return `**${renderPartsWithContext(doc, node.parts, evaluateExpression, t)}**`;
   if (node.kind === "text") {
-    const text = renderPartsWithContext(doc, node.parts, evaluateExpression);
+    const text = renderPartsWithContext(doc, node.parts, evaluateExpression, t);
     return node.emphasis === "strong" ? `**${text}**` : text;
   }
-  if (node.kind === "caption") return renderPartsWithContext(doc, node.parts, evaluateExpression);
-  if (node.kind === "group") return renderChildren(doc, state, node.children, evaluateExpression);
-  if (node.kind === "slider") return labelledLine(node.label, renderFieldValue(doc, state, node.field));
-  if (node.kind === "checkbox") return labelledLine(node.label, renderFieldValue(doc, state, node.field));
+  if (node.kind === "caption") return renderPartsWithContext(doc, node.parts, evaluateExpression, t);
+  if (node.kind === "group") return renderChildren(doc, state, node.children, evaluateExpression, t);
+  if (node.kind === "slider") return labelledLine(node.label, renderFieldValue(doc, state, node.field, t));
+  if (node.kind === "checkbox") return labelledLine(node.label, renderFieldValue(doc, state, node.field, t));
   if (node.kind === "form") {
-    return node.items.map((item) => labelledLine(item.label, renderFieldValue(doc, state, item.field))).join("\n\n");
+    return node.items.map((item) => labelledLine(item.label, renderFieldValue(doc, state, item.field, t))).join("\n\n");
   }
   if (node.kind === "button") return `[${node.label}]`;
   if (node.kind === "entity") {
     return node.details.length
-      ? labelledLine(node.label, renderPartsWithContext(doc, node.details, evaluateExpression))
+      ? labelledLine(node.label, renderPartsWithContext(doc, node.details, evaluateExpression, t))
       : node.label;
   }
-  if (node.kind !== "citation") return renderDisplayNode(doc, state, node);
+  if (node.kind !== "citation") return renderDisplayNode(doc, state, node, t);
   const source = doc.sources[node.source]!;
   return source.type === "assumption"
-    ? `출처: ${source.label}`
-    : `출처: [${source.label}](${source.url})`;
+    ? `${t("shared.chatUi.source")}: ${source.label}`
+    : `${t("shared.chatUi.source")}: [${source.label}](${source.url})`;
 }
 
 function renderChildren(
@@ -185,6 +191,7 @@ function renderChildren(
   state: ChatUiState,
   nodes: Node[],
   evaluateExpression: (expr: Expr) => Value,
+  t: Translate,
 ): string {
   const blocks: string[] = [];
   let index = 0;
@@ -198,7 +205,7 @@ function renderChildren(
       continue;
     }
     if (node.kind !== "button") {
-      const rendered = renderNode(doc, state, node, evaluateExpression);
+      const rendered = renderNode(doc, state, node, evaluateExpression, t);
       if (rendered !== "") blocks.push(rendered);
       index += 1;
       continue;
@@ -239,7 +246,7 @@ export function unreferencedSourceKeys(doc: NormalizedChatUiDocumentV1): string[
     .filter((key) => !citedSources.has(key));
 }
 
-function renderUnreferencedSources(doc: NormalizedChatUiDocumentV1): string {
+function renderUnreferencedSources(doc: NormalizedChatUiDocumentV1, t: Translate): string {
   const entries = unreferencedSourceKeys(doc)
     .map((key) => {
       const source = doc.sources[key]!;
@@ -247,21 +254,22 @@ function renderUnreferencedSources(doc: NormalizedChatUiDocumentV1): string {
         ? source.label
         : `[${source.label}](${source.url})`;
     });
-  return entries.length ? `출처: ${entries.join("; ")}` : "";
+  return entries.length ? `${t("shared.chatUi.source")}: ${entries.join("; ")}` : "";
 }
 
 export function renderText(
   doc: NormalizedChatUiDocumentV1,
   state?: ChatUiState,
+  t: Translate = chatUiTranslate,
 ): string {
   const currentState = state ?? initialState(doc);
   const context = createEvaluationContext(doc, currentState);
   const blocks: string[] = [];
   if (doc.title !== undefined) blocks.push(`**${doc.title}**`);
-  const body = renderChildren(doc, currentState, doc.body, context.evaluateExpression);
+  const body = renderChildren(doc, currentState, doc.body, context.evaluateExpression, t);
   if (body) blocks.push(body);
-  if (doc.assumptions.length) blocks.push(`가정: ${doc.assumptions.join("; ")}`);
-  const unreferencedSources = renderUnreferencedSources(doc);
+  if (doc.assumptions.length) blocks.push(`${t("shared.chatUi.assumptions")}: ${doc.assumptions.join("; ")}`);
+  const unreferencedSources = renderUnreferencedSources(doc, t);
   if (unreferencedSources) blocks.push(unreferencedSources);
   return blocks.join("\n\n");
 }
@@ -281,55 +289,58 @@ export function composeText(
   doc: NormalizedChatUiDocumentV1,
   state: ChatUiState,
   nodeId: string,
+  t: Translate = chatUiTranslate,
 ): string {
   const node = findNode(doc.body, nodeId);
   if (!node) return "";
   if (node.kind !== "form" && node.kind !== "button") return "";
   if (node.action.type === "compose" && node.action.parts !== undefined) {
-    return renderParts(doc, state, node.action.parts);
+    return renderParts(doc, state, node.action.parts, t);
   }
   if (node.kind === "form") {
     return node.items
       .filter((item) => doc.fields[item.field]!.type !== "text" || state.values[item.field] !== "")
-      .map((item) => labelledLine(item.label, renderFieldValue(doc, state, item.field)))
+      .map((item) => labelledLine(item.label, renderFieldValue(doc, state, item.field, t)))
       .join("\n");
   }
-  return renderText(doc, state);
+  return renderText(doc, state, t);
 }
 
-export function renderDisplayValueParts(doc: NormalizedChatUiDocumentV1, state: ChatUiState, value: DisplayValue, unit?: string): { text: string; symbol?: string } {
+export function renderDisplayValueParts(doc: NormalizedChatUiDocumentV1, state: ChatUiState, value: DisplayValue, unit?: string, t: Translate = chatUiTranslate): { text: string; symbol?: string } {
   if (typeof value === 'string') return { text: value };
   if (typeof value === 'number') return { text: value.toLocaleString('en-US'), symbol: unit ? doc.units[unit]?.symbol : undefined };
   const part = unit ? { ...value, unit } : value;
   const evaluated = createEvaluationContext(doc, state).evaluateExpression({ op: "ref", ref: part.value });
-  return formatValue(doc, part.value, evaluated, part);
+  return formatValue(doc, part.value, evaluated, part, t);
 }
 
-export function renderDisplayValue(doc: NormalizedChatUiDocumentV1, state: ChatUiState, value: DisplayValue, unit?: string): string {
-  const { text, symbol } = renderDisplayValueParts(doc, state, value, unit);
+export function renderDisplayValue(doc: NormalizedChatUiDocumentV1, state: ChatUiState, value: DisplayValue, unit?: string, t: Translate = chatUiTranslate): string {
+  const { text, symbol } = renderDisplayValueParts(doc, state, value, unit, t);
   return typeof value === 'number' ? text + (symbol ?? '') : joinUnit(text, symbol);
 }
 
-function cellText(doc: NormalizedChatUiDocumentV1, state: ChatUiState, cell: Cell | undefined, unit?: string): string {
+function cellText(doc: NormalizedChatUiDocumentV1, state: ChatUiState, cell: Cell | undefined, unit: string | undefined, t: Translate): string {
   if (cell == null) return '';
   if (typeof cell === 'object' && 'label' in cell) return 'url' in cell ? `[${cell.label}](${cell.url})` : cell.label;
-  return renderDisplayValue(doc, state, cell, unit);
+  return renderDisplayValue(doc, state, cell, unit, t);
 }
 
-function renderDisplayNode(doc: NormalizedChatUiDocumentV1, state: ChatUiState, node: Node): string {
+function renderDisplayNode(doc: NormalizedChatUiDocumentV1, state: ChatUiState, node: Node, t: Translate): string {
   switch (node.kind) {
-    case 'stats': return [node.label, ...node.tiles.map(tile => [tile.label, renderDisplayValue(doc, state, tile.value, tile.unit), tile.note].filter(Boolean).join(' '))].filter(Boolean).join('\n');
+    case 'stats': if (node.live) return [node.label, describeLiveBinding(node.live, t)].filter(Boolean).join('\n');
+      return [node.label, ...node.tiles.map(tile => [tile.label, renderDisplayValue(doc, state, tile.value, tile.unit, t), tile.note].filter(Boolean).join(' '))].filter(Boolean).join('\n');
     case 'badge': return node.label;
     case 'table': {
       const escape = (value: string) => value.replace(/\|/g, '\\|').replace(/\n/g, ' ');
       const row = (values: string[]) => `| ${values.map(escape).join(' | ')} |`;
-      return [node.label, row(node.columns.map(c => c.label)), row(node.columns.map(() => '---')), ...node.rows.map(r => row(node.columns.map(c => cellText(doc, state, r[c.key], c.unit))))].filter(Boolean).join('\n');
+      return [node.label, row(node.columns.map(c => c.label)), row(node.columns.map(() => '---')), ...node.rows.map(r => row(node.columns.map(c => cellText(doc, state, r[c.key], c.unit, t))))].filter(Boolean).join('\n');
     }
-    case 'list': return [node.label, ...node.items.map((item, i) => `${node.numbered ? `${i + 1}.` : '-'} ${[item.url ? `[${item.title}](${item.url})` : item.title, item.note, item.badge?.label, item.value === undefined ? undefined : renderDisplayValue(doc, state, item.value)].filter(Boolean).join(' ')}`)].filter(Boolean).join('\n');
+    case 'list': if (node.live) return [node.label, describeLiveBinding(node.live, t)].filter(Boolean).join('\n');
+      return [node.label, ...node.items.map((item, i) => `${node.numbered ? `${i + 1}.` : '-'} ${[item.url ? `[${item.title}](${item.url})` : item.title, item.note, item.badge?.label, item.value === undefined ? undefined : renderDisplayValue(doc, state, item.value, undefined, t)].filter(Boolean).join(' ')}`)].filter(Boolean).join('\n');
     case 'bars': return [node.label, ...node.items.map(item => `${item.label} ${Array.isArray(item.value) ? item.value.join(', ') : item.value}${node.unit ? doc.units[node.unit]?.symbol ?? '' : ''}`)].filter(Boolean).join('\n');
     case 'line': return [node.label, ...node.series.map(series => { const first = series.points[0]!, last = series.points[series.points.length - 1]!; return `${series.label} ${first.x}: ${first.y} → ${last.x}: ${last.y}${node.unit ? doc.units[node.unit]?.symbol ?? '' : ''}`; })].filter(Boolean).join('\n');
     case 'steps': return node.items.map(item => `[${item.state}] ${[item.title, item.note, item.time].filter(Boolean).join(' ')}`).join('\n');
-    case 'compare': return node.columns.map(column => `${column.title}\n${column.items.map(item => `- ${renderDisplayValue(doc, state, item.text)}`).join('\n')}`).join('\n\n');
+    case 'compare': return node.columns.map(column => `${column.title}\n${column.items.map(item => `- ${renderDisplayValue(doc, state, item.text, undefined, t)}`).join('\n')}`).join('\n\n');
     case 'flow': return node.edges.map(edge => `${node.nodes.find(n => n.id === edge.from)!.title} ${edge.both ? '↔' : '→'} ${node.nodes.find(n => n.id === edge.to)!.title}`).concat(node.nodes.filter(n => !node.edges.some(e => e.from === n.id || e.to === n.id)).map(n => n.title)).join('\n');
     case 'image': return [node.alt, node.caption].filter(Boolean).join(' — ');
     case 'html': return node.alt;

@@ -8,8 +8,6 @@ import { useDraftStore } from '../../../store/draftStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { ChatInputComposer, type ChatInputComposerHandle } from '../ChatInputComposer';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 const mockClearAttachments = jest.fn();
 const mockRestoreAttachments = jest.fn();
 const mockRemoveAttachment = jest.fn();
@@ -20,6 +18,7 @@ let mockSendState = {
   sending: false,
   hasPendingOptimistic: false,
   sendError: null as string | null,
+  sendErrorCode: null as string | null,
   handleSend: jest.fn(),
   retryPendingOptimistic: jest.fn(),
   restorePendingOptimistic: jest.fn(),
@@ -42,7 +41,6 @@ jest.mock('../../../store/nodeConnectivityStore', () => ({
 }));
 
 jest.mock('../useChatSendFlow', () => ({
-  CHAT_SEND_ERROR_MESSAGES: { disabled: '메시지를 보낼 수 없습니다.' },
   useChatSendFlow: () => mockSendState,
 }));
 
@@ -93,6 +91,7 @@ describe('ChatInputComposer generated text handle', () => {
       sending: false,
       hasPendingOptimistic: false,
       sendError: null,
+      sendErrorCode: null,
       handleSend: jest.fn(),
       retryPendingOptimistic: jest.fn(),
       restorePendingOptimistic: jest.fn(),

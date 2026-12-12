@@ -12,18 +12,6 @@ from typing import Iterable, TextIO
 
 SQL_ROOT = Path("packages/db-schema/sql")
 
-EXEMPT_SQL_PATHS = frozenset(
-    {
-        # Immutable migration already applied in production; changing it would
-        # rewrite migration history. Incident and canonical-store rationale:
-        # atom nodes 7d002930-863d-46c7-8a06-2b3ecf87097d and
-        # d3eb3f92-30fb-45e0-ba0f-00569eb50151.
-        "packages/db-schema/sql/migrations/042_runbook_to_task.sql",
-        # The migration deletes the corresponding Y.Doc before its projection.
-        "packages/db-schema/sql/migrations/177_retire_daily_pages.sql",
-    }
-)
-
 CANONICAL_RATIONALE = (
     "`blocks`/`pages`는 투영이다. SQL로 고치면 페이지를 여는 순간 "
     "Y.Doc 정본이 덮어쓴다."
@@ -31,10 +19,6 @@ CANONICAL_RATIONALE = (
 CANONICAL_REMEDY = (
     "데이터 정리는 `POST /api/page-yjs/host/batch-page-operations`를 호출하는 "
     "스크립트로 수행하고, 검증은 `get-page`로 라이브 문서를 재조회한다."
-)
-ATOM_NODES = (
-    "7d002930-863d-46c7-8a06-2b3ecf87097d",
-    "d3eb3f92-30fb-45e0-ba0f-00569eb50151",
 )
 
 _IDENTIFIER = r'(?:"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_$]*)'
@@ -238,8 +222,6 @@ def scan_sql_tree(repo_root: Path) -> list[ProjectionDmlViolation]:
 
     for sql_path in sorted(sql_root.rglob("*.sql")):
         relative_path = sql_path.relative_to(repo_root).as_posix()
-        if relative_path in EXEMPT_SQL_PATHS:
-            continue
         violations.extend(
             find_projection_dml(
                 sql_path.read_text(encoding="utf-8"),
@@ -262,7 +244,6 @@ def format_failure(violations: Iterable[ProjectionDmlViolation]) -> str:
         [
             CANONICAL_RATIONALE,
             f"올바른 방법: {CANONICAL_REMEDY}",
-            f"atom nodes: {', '.join(ATOM_NODES)}",
         ]
     )
     return "\n".join(lines)

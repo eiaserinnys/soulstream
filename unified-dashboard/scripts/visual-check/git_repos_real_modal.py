@@ -28,12 +28,12 @@ from settings_toolbar_fakes import NODE, Fake, new_page, open_settings, serve  #
 Check = Callable[[str, bool, object], None]
 Record = Callable[[str, int, str, str], None]
 
-PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK3vQ9wZr2m0lXb7s8dYhT4nUe1PqRcJf6aGoWkVxMiN soulstream@eiaserinnys"
+PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK3vQ9wZr2m0lXb7s8dYhT4nUe1PqRcJf6aGoWkVxMiN soulstream@node-m"
 SSH_OUTPUT = "Hi example! You've successfully authenticated, but GitHub does not provide shell access."
 SNAPSHOT = {
-    "identity": {"name": "서소영", "email": "soyoung@example.invalid"},
-    "ssh": {"state": "ready", "key_path": "/home/eias/.ssh/id_ed25519", "public_key": PUBLIC_KEY},
-    "projects": {"state": "ready", "root": "/home/eias/workspace/.projects", "repos": [
+    "identity": {"name": "새마음", "email": "sam@example.invalid"},
+    "ssh": {"state": "ready", "key_path": "/home/user/.ssh/id_ed25519", "public_key": PUBLIC_KEY},
+    "projects": {"state": "ready", "root": "/home/user/workspace/.projects", "repos": [
         {"name": "soulstream", "origin_url": "git@github.com:example/soulstream.git", "branch": "main", "dirty": True},
         {"name": "atom", "origin_url": "https://github.com/example/atom.git", "branch": "feat/card-1909-git-setup", "dirty": False},
     ]},
@@ -43,7 +43,7 @@ CLONE_URL = "git@github.com:example/atom-next.git"
 USERS = {"users": [{"email": "qa@example.test", "displayName": "QA", "isAdmin": True, "allowedFolderIds": [], "createdAt": "2026-10-01T00:00:00Z", "createdBy": None}], "folders": []}
 DISPATCH = {"settings": {"version": 1, "nodeConcurrency": {"default": 2}, "reviewMeetsDependency": False, "startReleasedDependents": False}}
 ORCHESTRATION = {"settings": {"key": "card_orchestration", "version": 1, "updatedAt": "2026-10-01T00:00:00Z", "updatedBy": "admin", "policy": {
-    "enabled": False, "candidates": [{"agentId": "ariella-orchestrator", "nodeId": "eiaserinnys", "modelPreset": "sample-sol", "minimumRemainingPercent": 15}],
+    "enabled": False, "candidates": [{"agentId": "agent-k-orchestrator", "nodeId": "node-m", "modelPreset": "sample-sol", "minimumRemainingPercent": 15}],
     "usageMaxAgeMs": 300000, "sessionFolderId": None, "systemFolderParentId": None}}, "status": {"state": "blocked", "reason": "usage_stale"}}
 PREFERENCES = {"openOnStart": False, "lastSessionId": None, "showWeeklyUsage": False, "weeklyUsageNodeSelection": None}
 
@@ -59,8 +59,8 @@ class RealFake(Fake):
 
     def node_list(self):
         git = {"node_git_setup_v1": True}
-        return [{**NODE, "capabilities": git}, {**NODE, "nodeId": "eias-linegames", "port": 3106, "capabilities": {}},
-                {**NODE, "nodeId": "silent-manari-ts", "port": 3107, "status": "disconnected", "capabilities": git}]
+        return [{**NODE, "capabilities": git}, {**NODE, "nodeId": "node-k", "port": 3106, "capabilities": {}},
+                {**NODE, "nodeId": "node-n-ts", "port": 3107, "status": "disconnected", "capabilities": git}]
 
     def fail(self, key: str, route, status: int, body: dict) -> bool:
         """스위치가 켜져 있으면 실패 응답을 내고 True를 돌려준다."""

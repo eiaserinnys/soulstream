@@ -1,4 +1,5 @@
 import type { StateCreator } from "zustand";
+import { retainEqualValue } from "../../lib/structural-sharing";
 import {
   fileToWallpaperDataUrl,
   normalizeWallpaperSettings,
@@ -26,7 +27,7 @@ export const createWallpaperSlice: StateCreator<
   setWallpaper: (wallpaper: WallpaperSettings) => {
     const next = normalizeWallpaperSettings(wallpaper);
     writeWallpaperSettings(next);
-    set({ wallpaper: next });
+    set((state) => { const wallpaper = retainEqualValue(state.wallpaper, next); return wallpaper === state.wallpaper ? state : { wallpaper }; });
   },
 
   setWallpaperMode: (mode: WallpaperMode) => {
@@ -35,13 +36,13 @@ export const createWallpaperSlice: StateCreator<
       mode === "photo" ? { ...current, mode } : { mode },
     );
     writeWallpaperSettings(next);
-    set({ wallpaper: next });
+    set((state) => { const wallpaper = retainEqualValue(state.wallpaper, next); return wallpaper === state.wallpaper ? state : { wallpaper }; });
   },
 
   setWallpaperCustomImage: async (file: File) => {
     const customImage = await fileToWallpaperDataUrl(file);
     const next = normalizeWallpaperSettings({ mode: "photo", customImage });
     writeWallpaperSettings(next);
-    set({ wallpaper: next });
+    set((state) => { const wallpaper = retainEqualValue(state.wallpaper, next); return wallpaper === state.wallpaper ? state : { wallpaper }; });
   },
 });

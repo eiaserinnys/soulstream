@@ -4,7 +4,7 @@
 
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useDashboardStore,
@@ -52,6 +52,7 @@ vi.mock("../hooks/useSessionSearch", () => ({
 }));
 
 import { SearchModal } from "./SearchModal";
+import { createDomView } from "../tests/dom_test_helpers";
 
 function makeSession(
   agentSessionId: string,
@@ -94,9 +95,7 @@ function renderSearchModal(options: {
   ) => boolean | void | Promise<boolean | void>;
   onOpenFolder?: (result: SearchNavigationResult) => void;
 } = {}) {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
+  const { container, root } = createDomView();
   const onOpenChange = options.onOpenChange ?? vi.fn();
   const onOpenSession = options.onOpenSession ?? vi.fn(() => true);
   const onOpenFolder = options.onOpenFolder ?? vi.fn();

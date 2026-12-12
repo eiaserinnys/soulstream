@@ -174,15 +174,15 @@ describe("ControlInboxStore", () => {
     const store = await makeStore();
     store.initialize();
     const command = {
-      type: "apply_agent_profile_update",
+      type: "upload_attachment",
       requestId: "req-3",
-      profile: { id: "agent-a" },
+      sessionId: "session-1",
     };
-    store.admit("agent-config", command);
+    store.admit("attachment", command);
     const [claimed] = store.claimPending({ leaseMs: 30_000, limit: 1 });
     expect(claimed).toBeDefined();
     const result = store.complete(claimed!, {
-      type: "apply_agent_profile_update_ack",
+      type: "upload_attachment_ack",
       requestId: "req-3",
       status: "ok",
     });
@@ -196,7 +196,7 @@ describe("ControlInboxStore", () => {
     ]);
     expect(store.acknowledgeResult(result.resultId)).toBe(true);
     expect(store.listReplayableResults()).toEqual([]);
-    expect(store.admit("agent-config", command)).toMatchObject({
+    expect(store.admit("attachment", command)).toMatchObject({
       status: "duplicate",
       state: "completed",
     });

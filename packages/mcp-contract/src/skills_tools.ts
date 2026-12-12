@@ -29,7 +29,7 @@ export const skillTools = {
     timeoutMs: 170000,
     config: {
       description:
-        "스킬 본문을 읽고 link 블록의 call, include, pick을 해석해 펼친 본문과 출처, 선택 기록을 돌려준다.",
+        "스킬 본문을 읽고 link 블록의 call, include, pick을 해석해 펼친 본문과 출처, 선택 기록을 돌려준다. 스킬 이름이 없고 같은 이름이나 별칭의 도메인 카탈로그가 있으면 그 카탈로그 본문을 kind: catalog로 돌려준다.",
       inputSchema: {
         name: z.string().min(1),
         intent: z.string().min(1).optional(),

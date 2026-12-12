@@ -1,3 +1,4 @@
+import { translate } from '../i18n/appI18n';
 import { railCapsuleLength, RAIL_CAPSULE_WIDTH } from '../components/navigation/RailCapsule';
 import { showAppContextMenu } from '../components/menus/AppContextMenu';
 import type { PhoneRailAction } from './phoneRailActions';
@@ -46,7 +47,7 @@ export function duoRailLayout({ exit, screen, nav, rare, menu, length, statusRes
   }
   folded.sort((a, b) => original.indexOf(a) - original.indexOf(b));
   const overflow: PhoneRailAction | null = menu || rare.length || folded.length ? {
-    ...(menu ?? { id: 'more', label: '더 보기', icon: 'ellipsis-horizontal' as const, onPress: () => {} }),
+    ...(menu ?? { id: 'more', label: translate('admin:config.expand'), icon: 'ellipsis-horizontal' as const, onPress: () => {} }),
     dot: Boolean(menu?.dot || folded.some(item => item.dot || item.badgeCount)),
     onPress: () => {
       if (menu && !menu.menuItems && !folded.length && !rare.length) return menu.onPress();

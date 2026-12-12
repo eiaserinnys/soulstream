@@ -8,6 +8,7 @@ import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { CardRowView } from "./CardRow";
 import { PersistentSessionTaskList, groupPersistentSessionTasks, isQuestionTooltipCard, latestUnansweredTooltipQuestion, persistentTaskTooltipContent } from "./PersistentSessionTaskList";
 import { reviewSession } from "./components-review-fixtures";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const { t } = createI18n("ko");
 const membershipMock = vi.hoisted(() => vi.fn());
@@ -15,8 +16,8 @@ vi.mock("./use-card-membership", () => ({ useCardMembership: membershipMock }));
 
 const baseCard = (id: string, status: CardRow["status"], positionKey = id, queuePositionKey: string | null = null): CardRow => ({
   id, folderId: "folder", title: `카드 ${id}`, request: "", brief: "", attachments: [], status, blockedKind: null,
-  blockedDetail: null, positionKey, queuePositionKey, assigneeKind: "session", assigneeAgentId: "roselin",
-  assigneeUserId: null, assigneeSessionId: "session", nodeId: "eiaserinnys", modelPreset: "codex-6-luna",
+  blockedDetail: null, positionKey, queuePositionKey, assigneeKind: "session", assigneeAgentId: "agent-q",
+  assigneeUserId: null, assigneeSessionId: "session", nodeId: "node-m", modelPreset: "codex-6-oscar",
   version: 1, archived: false, createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z",
 });
 const originalStoreActions = { loadCard: useCardStore.getState().loadCard, mutate: useCardStore.getState().mutate };
@@ -40,7 +41,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  enableReactAct();
   window.matchMedia = vi.fn().mockImplementation((media: string) => ({
     matches: false,
     media,
@@ -51,9 +52,7 @@ beforeEach(() => {
     removeListener: vi.fn(),
     dispatchEvent: vi.fn(),
   }));
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
   membershipMock.mockReset();
 });
 

@@ -7,14 +7,16 @@ export function SettingsSurface({
   flattened,
   role,
   style,
+  testID,
   children,
 }: {
   flattened: boolean;
   role: SurfaceRoleName;
   style: StyleProp<ViewStyle>;
+  testID?: string;
   children: React.ReactNode;
 }) {
   return flattened
-    ? <View style={style}>{children}</View>
-    : <AppGlassCard role={role} style={style}>{children}</AppGlassCard>;
+    ? <View testID={testID} style={style}>{children}</View>
+    : <AppGlassCard testID={testID} role={role} style={style}>{children}</AppGlassCard>;
 }

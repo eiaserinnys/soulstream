@@ -87,7 +87,7 @@ export async function loadPersistentCheckpointContext(
 
 /** 일반 세션 자신의 담당 카드 스냅샷을 감독 스냅샷 모양으로 옮긴다. */
 export function assignedCardSnapshot(source: AssignedCardContext): SupervisedCardSnapshot {
-  const counts = { running: 0, blocked: 0, review: 0, queued: 0, todo: 0 };
+  const counts = { running: 0, blocked: 0, supervisor_review: 0, review: 0, queued: 0, todo: 0 };
   const cards: SupervisedCardSnapshot["cards"][number][] = [];
   for (const card of source.cards) {
     if (card.status === "todo") {
@@ -97,6 +97,7 @@ export function assignedCardSnapshot(source: AssignedCardContext): SupervisedCar
     if (
       card.status !== "running"
       && card.status !== "blocked"
+      && card.status !== "supervisor_review"
       && card.status !== "review"
       && card.status !== "queued"
     ) {

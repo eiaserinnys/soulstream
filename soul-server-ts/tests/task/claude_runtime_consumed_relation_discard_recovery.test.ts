@@ -1,4 +1,3 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
@@ -11,14 +10,13 @@ import { RunnerProcessEngineProxy } from
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
 import { TaskDeliveryLedgerGate } from
   "../../src/task/task_delivery_ledger_gate.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
-const silentLogger = pino({ level: "silent" });
 const SESSION_ID = "7977b1fe-4bb5-4491-bd66-b43946b19d6c";
 const DELIVERY_ID = "415fc3ff-8525-5e0c-a584-fae655a545e1";
 const RELATION_KEY = `claude_runtime:${SESSION_ID}:bqqgtqzwh`;
@@ -26,10 +24,10 @@ const COMPLETION_ID =
   "completion:6d9ee252b5d7127e22fa24a53e44dead5d456d9fb7c7384378bf755e6bc469de";
 
 const agent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 class DeliveryRepositoryDouble {
@@ -118,24 +116,19 @@ describe("queued Claude runtime delivery consumption", () => {
       lastReadEventId: 698,
       interventionQueue: [message()],
     };
-    const executor = new TaskExecutor(
-      () => runner.engine,
-      {
+    const executor = makeTaskExecutor({
+      engineFactory: () => runner.engine,
+      db: {
         updateSession: vi.fn(async () => undefined),
         setClaudeSessionId: vi.fn(async () => undefined),
       } as unknown as SessionDB,
-      persistence.persistence,
-      {
+      persistence: persistence.persistence,
+      broadcaster: {
         emitEventEnvelope: vi.fn(async () => undefined),
         emitSessionUpdated: vi.fn(async () => undefined),
       } as unknown as SessionBroadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      ledgerGate,
-    );
+      deliveryConsumptionRecorder: ledgerGate,
+    });
 
     expect(repository.row.state).toBe("queued");
     expect(runner.eventPersistence).toBe("runner");

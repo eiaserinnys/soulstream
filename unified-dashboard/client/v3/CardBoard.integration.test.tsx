@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CardInbox } from "./CardInbox";
 import { FolderCardSection } from "./FolderCardSection";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { reviewCard } from "./components-review-fixtures";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+enableReactAct();
 let element:HTMLDivElement,root:Root;
 const original={...useCardStore.getState()};
-beforeEach(()=>{vi.stubGlobal("PointerEvent",MouseEvent);vi.stubGlobal("ResizeObserver",class {observe(){} unobserve(){} disconnect(){}});vi.stubGlobal("matchMedia",(query:string)=>({matches:false,media:query,onchange:null,addListener:vi.fn(),removeListener:vi.fn(),addEventListener:vi.fn(),removeEventListener:vi.fn(),dispatchEvent:vi.fn()}));useCardStore.getState().reset();element=document.createElement("div");document.body.append(element);root=createRoot(element);});
+beforeEach(()=>{vi.stubGlobal("PointerEvent",MouseEvent);vi.stubGlobal("ResizeObserver",class {observe(){} unobserve(){} disconnect(){}});vi.stubGlobal("matchMedia",(query:string)=>({matches:false,media:query,onchange:null,addListener:vi.fn(),removeListener:vi.fn(),addEventListener:vi.fn(),removeEventListener:vi.fn(),dispatchEvent:vi.fn()}));useCardStore.getState().reset();({ container: element, root } = createDomView());});
 afterEach(async()=>{await act(()=>root.unmount());element.remove();useCardStore.setState(original);vi.unstubAllGlobals();});
 const button=(name:string)=>element.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
 const rows=[{...reviewCard,id:"draft",status:"todo" as const},{...reviewCard,id:"complete",status:"done" as const},
@@ -21,7 +22,7 @@ it("opens the global board with its own permission-filtered list including draft
   useCardStore.getState().putCards([{...reviewCard,id:"stale-unlisted"}]);
   await act(()=>root.render(<CardInbox folders={[]}/>));expect(fetch).not.toHaveBeenCalled();
   await act(async()=>{button("보드").click();await Promise.resolve();});
-  expect(fetch.mock.calls[0][0]).toBe("/api/cards?includeCompleted=false");
+  expect(fetch.mock.calls[0][0]).toBe("/api/cards?includeCompleted=false&view=summary");
   expect(element.querySelectorAll('[data-board-column]')).toHaveLength(1);
   expect(element.querySelector('[data-card-id="draft"]')).not.toBeNull();expect(element.querySelector('[data-board-column="done"]')).toBeNull();
   expect(element.querySelector('[data-card-id="stale-unlisted"]')).toBeNull();
@@ -32,7 +33,7 @@ it("opens the global board with its own permission-filtered list including draft
 it("shares the folder completion option between grid and board without mutating a card",async()=>{
   const fetch=vi.fn(async(url:string)=>new Response(JSON.stringify(url.includes("status=done")?{cards:rows.filter(c=>c.status==="done"),nextCursor:null}:{cards:rows.filter(c=>c.status!=="done")}),{status:200}));vi.stubGlobal("fetch",fetch);
   await act(async()=>{root.render(<FolderCardSection folderId={reviewCard.folderId}/>);await Promise.resolve();});
-  expect(fetch.mock.calls[0][0]).toBe(`/api/cards?includeCompleted=false&folderId=${reviewCard.folderId}`);
+  expect(fetch.mock.calls[0][0]).toBe(`/api/cards?includeCompleted=false&view=summary&folderId=${reviewCard.folderId}`);
   expect(element.querySelector('[data-card-id="complete"]')).toBeNull();
   expect(element.querySelectorAll('[data-board-column]')).toHaveLength(1);
   const show=element.querySelector<HTMLButtonElement>('[role="switch"]')!;
@@ -50,7 +51,8 @@ it("starts the card home with only populated lanes and keeps creation in the wor
  expect(element.querySelector('.v3-card-actions button[aria-label="새 카드"]')).not.toBeNull();
  expect(element.querySelector('[data-board-column="todo"] button[aria-label="새 카드"]')).toBeNull();
  await act(()=>button("보드 확대").click());
- expect(element.querySelectorAll('[data-board-column]')).toHaveLength(7);
+ expect(element.querySelectorAll('[data-board-column]')).toHaveLength(8);
+ expect(element.querySelector('[data-board-column="supervisor_review"]')).not.toBeNull();
  expect(element.querySelector('[data-board-column="awaiting_verification"]')).not.toBeNull();
  expect(element.querySelector('[data-board-column="on_hold"]')).not.toBeNull();
  expect(element.querySelector('.v3-card-actions button[aria-label="새 카드"]')).not.toBeNull();

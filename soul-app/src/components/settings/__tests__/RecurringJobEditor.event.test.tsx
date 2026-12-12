@@ -10,7 +10,7 @@ const eventJob = {
   schedule_kind: 'event' as const, run_at: null,
   event_trigger: {
     type: 'node_connected' as const,
-    node_id: 'silent-manari-ts',
+    node_id: 'node-n-ts',
     settle_seconds: 180,
     cooldown_seconds: 3600,
     repeat: false,
@@ -33,7 +33,7 @@ test('event 작업 목록 행은 트리거 노드 조건을 보인다', async ()
     <RecurringJobsList serverUrl="https://soul.test" onCreate={jest.fn()} onEdit={jest.fn()} />,
   );
 
-  expect(await screen.findByText('silent-manari-ts가 붙으면 · 1회')).toBeTruthy();
+  expect(await screen.findByText('node-n-ts가 붙으면 · 1회')).toBeTruthy();
 });
 
 test('event 작업 편집은 시간 선택기를 숨기고 PATCH에 schedule_expressions를 보내지 않는다', async () => {
@@ -52,7 +52,7 @@ test('event 작업 편집은 시간 선택기를 숨기고 PATCH에 schedule_exp
   );
 
   await waitFor(() => expect(screen.getByLabelText('작업 이름').props.value).toBe(eventJob.name));
-  expect(screen.getByText('silent-manari-ts가 붙으면 · 1회')).toBeTruthy();
+  expect(screen.getByText('node-n-ts가 붙으면 · 1회')).toBeTruthy();
   expect(screen.queryByTestId('recurring-schedule-picker')).toBeNull();
   expect(screen.queryByText('다음 5회')).toBeNull();
 

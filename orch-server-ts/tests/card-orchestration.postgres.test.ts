@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   createPagePostgresHarness,
@@ -14,7 +13,8 @@ import {
 import type { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
 import {hasContinuousLimitWindow} from "../src/schedule/resume_after_limit_continuity.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
-import { appendCardEventTx, prepareCardWorkSchema, recordWorkReceipt, consumeCardDelivery } from "./card-work-postgres-fixture.js";
+import { appendCardEventTx, recordWorkReceipt, consumeCardDelivery } from "./card-work-postgres-fixture.js";
+import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
 // Existing disposable harness; no DATABASE_URL or production schema is used.
 describe("durable card orchestration admissions", () => {
   let h: PagePostgresHarness,
@@ -22,9 +22,9 @@ describe("durable card orchestration admissions", () => {
     cards: CardControlPlaneService,
     settingsSql: ReturnType<typeof createFolderContentSqlAdapter>;
   const target = {
-    agentId: "ariella-orchestrator",
-    nodeId: "eiaserinnys",
-    modelPreset: "claude-opus",
+    agentId: "agent-k-orchestrator",
+    nodeId: "node-m",
+    modelPreset: "claude-sigma",
     minimumRemainingPercent: 15,
   };
   const actor = {
@@ -33,27 +33,15 @@ describe("durable card orchestration admissions", () => {
     actorUserId: "director@example.com",
   };
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await prepareCardWorkSchema(h);
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version BIGINT NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql`INSERT INTO system_settings VALUES('card_dispatch','{"nodeConcurrency":{"default":1}}',1,NOW(),'migration')`;
-    await h.sql.unsafe(
-      await readFile(
-        new URL(
-          "../../packages/db-schema/sql/migrations/113_card_orchestration.sql",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-    );
+    h = await createPagePostgresHarness({ currentSchema: true });
+    await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 1 } });
     await h.sql`INSERT INTO folders(id,name) VALUES('orchestration-folder','실험')`;
-    await h.sql`CREATE TABLE soulstream_schedules(schedule_id TEXT PRIMARY KEY,session_id TEXT,source_tool TEXT,tool_use_id TEXT,status TEXT)`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
     settingsSql = sql;
     repo = new CardOrchestrationRepository(async () => sql);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx },
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      { defaultExecutionNodeId: "eiaserinnys" });
+      { defaultExecutionNodeId: () => target.nodeId });
   }, 60000);
   afterAll(async () => h?.cleanup());
   beforeEach(async () => {
@@ -74,7 +62,7 @@ describe("durable card orchestration admissions", () => {
         title: "작업",
         request: "실행",
         queue: true,
-        assignee: { kind: "agent", agentId: "roselin" },
+        assignee: { kind: "agent", agentId: "agent-q" },
       })
     ).operation.target_id;
   }
@@ -111,12 +99,12 @@ describe("durable card orchestration admissions", () => {
       runId: r.id,
       leaseToken: r.lease_token,
       workerInput: {
-        agentId: "roselin",
+        agentId: "agent-q",
         modelPreset: "worker-model",
         configuredModelPreset: null,
         folderId: "orchestration-folder",
         cardId: id,
-        nodeId: "eiaserinnys",
+        nodeId: "node-m",
       },
     };
   }
@@ -334,11 +322,11 @@ describe("durable card orchestration admissions", () => {
         cardId: id,
       }),
     ).toBe(true);
-    await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,model_preset,status) VALUES(${sid},${id},${target.nodeId},'roselin','worker-model','running')`;
+    await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,model_preset,status) VALUES(${sid},${id},${target.nodeId},'agent-q','worker-model','running')`;
     const execution={registrationId:"first",executionCommandId:"first-command"};
     await recordWorkReceipt(h,sid,"running",execution);
     // A different live worker with the same profile/preset has no right to consume this admission.
-    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status) VALUES('wrong-worker',${target.nodeId},'roselin','worker-model','running')`;
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status) VALUES('wrong-worker',${target.nodeId},'agent-q','worker-model','running')`;
     const wrong={registrationId:"wrong",executionCommandId:"wrong-command"};
     await recordWorkReceipt(h,"wrong-worker","running",wrong);
     await expect(cards.startCardWork({actorKind:"agent",actorSessionId:"wrong-worker",cardId:id,expectedVersion:2,idempotencyKey:"wrong-start",execution:wrong})).rejects.toThrow("assignee");
@@ -438,7 +426,7 @@ describe("durable card orchestration admissions", () => {
       expired: true,
       launch_accepted: false,
     });
-    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status) VALUES(${sid},${target.nodeId},'roselin','worker-model','running')`;
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status) VALUES(${sid},${target.nodeId},'agent-q','worker-model','running')`;
     const execution={registrationId:"expired-worker",executionCommandId:"expired-command"};
     await recordWorkReceipt(h,sid,"running",execution);
     await expect(cards.startCardWork({actorKind:"agent",actorSessionId:sid,cardId:id,expectedVersion:2,idempotencyKey:"expired-start",execution})).rejects.toThrow("배정 승인");
@@ -449,7 +437,7 @@ describe("durable card orchestration admissions", () => {
     await h.sql`INSERT INTO sessions(session_id,card_id,status,termination_event_id,termination_reason) VALUES(${sid},${id},'error',1,'limit_hit')`;
     await h.sql`INSERT INTO events(session_id,id,event_type,payload) VALUES(${sid},1,'session_ended','{"termination_reason":"limit_hit"}')`;
     const identity={scheduleId:`resume-after-limit:${sid}:1:0`,sessionId:sid,sourceTool:'ResumeAfterLimit',toolUseId:'ResumeAfterLimit:1'};
-    await h.sql`INSERT INTO soulstream_schedules VALUES(${identity.scheduleId},${sid},${identity.sourceTool},${identity.toolUseId},'firing')`;
+    await h.sql`INSERT INTO soulstream_schedules(schedule_id,session_id,kind,status,prompt,source_tool,tool_use_id) VALUES(${identity.scheduleId},${sid},'wakeup','firing','resume',${identity.sourceTool},${identity.toolUseId})`;
     const sql=createFolderContentSqlAdapter(h.liveSql);
     expect(await hasContinuousLimitWindow(sql,identity,1)).toBe(false);
     await h.sql`UPDATE system_settings SET value=jsonb_set(value,'{enabled}','false') WHERE setting_key='card_orchestration'`;

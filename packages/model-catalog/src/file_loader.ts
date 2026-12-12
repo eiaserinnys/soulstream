@@ -1,11 +1,6 @@
 import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { parseModelCatalogYaml, type ModelCatalogConfig } from "./index.js";
-
-/** Canonical catalogue location inside a repository checkout. */
-export const MODEL_CATALOG_RELATIVE_PATH = "packages/model-catalog/data/model-catalog.yaml";
 
 /** Sentinel signature for a path that cannot be stated (deleted file). */
 const MISSING_SIGNATURE = "missing";
@@ -152,13 +147,4 @@ export function openModelCatalogFile(
   const store = new ModelCatalogFileStoreImpl(options);
   store.open();
   return store;
-}
-
-/** Repository root for an entry module living directly under `<app>/src` or `<app>/dist`. */
-export function repositoryRootFromEntryUrl(entryUrl: string): string {
-  return path.resolve(path.dirname(fileURLToPath(entryUrl)), "..", "..");
-}
-
-export function modelCatalogPathForRepository(repositoryRoot: string): string {
-  return path.join(repositoryRoot, MODEL_CATALOG_RELATIVE_PATH);
 }

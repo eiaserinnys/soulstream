@@ -2,6 +2,7 @@ import { captureAuthScope, isAuthScopeCurrent } from '../../lib/auth-scope';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { SelectedModelPresetName } from '../sheets/SelectedModelPresetName';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -27,7 +28,6 @@ import {
   resolveNodeActionSheetSelection,
 } from '../sheets/newSessionSelection';
 import type { PlannerDefaultAssignment } from '../../lib/planner-context-presentation';
-import { buildSessionInitiationPrompt } from '../../lib/session-initiation-prompt';
 import { getSessionDisplayName } from '../../lib/session-display-name';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -111,6 +111,7 @@ function SessionSuccessionSheetContent({
   onClose,
   onCreated,
 }: SessionSuccessionSheetProps) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const chatStyles = useMemo(() => makeChatStyles(t), [t]);
@@ -126,7 +127,7 @@ function SessionSuccessionSheetContent({
   const assignmentDefaults = resolveSessionAssignmentDefaults(pageDefaults.data?.defaults ?? null, predecessor);
   const folderContextFailed = Boolean(folderContext.error ?? pageDefaults.error);
   const folderContextDetail = folderContextFailed
-    ? '맥락을 불러오지 못했습니다.'
+    ? translate('folders:context.loadError')
     : describeFolderContext(folderContext.data, Boolean(pageDefaults.data));
   const [references, setReferences] = useState<PickedAtomReference[]>([]);
   const [referencePickerOpen, setReferencePickerOpen] = useState(false);
@@ -309,7 +310,7 @@ function SessionSuccessionSheetContent({
     try {
       const response = await actions.createFolderSession({
         folder: folder,
-        prompt: buildSessionInitiationPrompt(initialInstruction),
+        initialInstruction,
         nodeId: selection.effectiveNodeId,
         agentId: selection.agentId,
         ...(selection.selectedModelPresetId
@@ -328,7 +329,7 @@ function SessionSuccessionSheetContent({
           : {}),
       });
       if (!isAuthScopeCurrent(scope)) return;
-      if (!response.agentSessionId) throw new Error('세션 생성 응답에 ID가 없습니다.');
+      if (!response.agentSessionId) throw new Error(translate('app-planner:error.sessionIdMissing'));
       submissionCompleted.current = true;
       instructionDraft.clearIfMatches(initialInstruction);
       onCreated(response.agentSessionId);
@@ -376,12 +377,12 @@ function SessionSuccessionSheetContent({
         pointerEvents={referencePickerOpen ? 'none' : 'auto'} accessibilityElementsHidden={referencePickerOpen}
         importantForAccessibility={referencePickerOpen ? 'no-hide-descendants' : 'auto'}>
       <View testID="succession-header" style={styles.header}>
-            <TouchableOpacity accessibilityLabel="세션 작성 취소" style={styles.headerButton} onPress={requestClose} disabled={submitting}><Text style={[styles.headerAction, submitting && styles.disabled]}>취소</Text></TouchableOpacity>
-            <Text testID="succession-header-title" style={styles.title}>새 세션</Text>
-            <TouchableOpacity testID="succession-submit" accessibilityLabel="세션 시작" style={[styles.headerButton, styles.headerButtonEnd]} onPress={submit} disabled={!canSubmit}>
+            <TouchableOpacity accessibilityLabel={translate('app-planner:succession.cancel')} style={styles.headerButton} onPress={requestClose} disabled={submitting}><Text style={[styles.headerAction, submitting && styles.disabled]}>{translate('folders:common.cancel')}</Text></TouchableOpacity>
+            <Text testID="succession-header-title" style={styles.title}>{translate('folders:session.new')}</Text>
+            <TouchableOpacity testID="succession-submit" accessibilityLabel={translate('cards:startSession')} style={[styles.headerButton, styles.headerButtonEnd]} onPress={submit} disabled={!canSubmit}>
               {submitting
                 ? <ActivityIndicator color={t.colors.accent} />
-                : <Text style={[styles.headerAction, !canSubmit && styles.disabled]}>세션 시작</Text>}
+                : <Text style={[styles.headerAction, !canSubmit && styles.disabled]}>{translate('cards:startSession')}</Text>}
             </TouchableOpacity>
       </View>
       <AppKeyboardAvoidingView testID="succession-keyboard" behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.keyboard}>
@@ -394,13 +395,13 @@ function SessionSuccessionSheetContent({
           automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         >
           <View style={styles.section} testID="succession-folder-scope">
-            <Text style={styles.meta}>시작할 폴더</Text>
+            <Text style={styles.meta}>{translate('sessions:targetFolder')}</Text>
             <Text style={styles.folderTitle}>{folder.page.title}</Text>
-            {submissionError ? <SheetErrorNotice summary="세션을 시작하지 못했습니다. 초기 지시는 유지했습니다. 응답을 받지 못한 경우 세션 목록에서 결과를 확인해 주세요." detail={submissionError} /> : null}
+            {submissionError ? <SheetErrorNotice summary={translate('app-planner:succession.startFailed')} detail={submissionError} /> : null}
           </View>
 
           <View style={styles.section} testID="succession-request-section">
-            <HeadingRow title="무엇을 시작할까요?" />
+            <HeadingRow title={translate('sessions:startPrompt')} />
             <GroupedGlassSheet testID="succession-initial-instruction-group">
               <View style={styles.formField}>
                 <AttachmentChips
@@ -427,7 +428,7 @@ function SessionSuccessionSheetContent({
                     minHeight={t.foundation.minHeight.memo}
                     maxHeight={t.foundation.minHeight.memo * 2}
                     verticalPadding={t.spacing.sm}
-                    placeholder="세션을 시작하자마자 수행할 지시…"
+                    placeholder={translate('sessions:initialInstructionPlaceholder')}
                     placeholderTextColor={t.colors.textPlaceholder}
                     style={[styles.initialInput, styles.initialComposerInput]}
                   />
@@ -437,10 +438,10 @@ function SessionSuccessionSheetContent({
           </View>
 
           <View style={styles.section} testID="succession-execution-section">
-          <HeadingRow title="실행 환경" />
+          <HeadingRow title={translate('sessions:environment')} />
           <GroupedGlassSheet testID="succession-selection-group">
             <TouchableOpacity testID="succession-execution-disclosure" style={styles.disclosure}
-              accessibilityRole="button" accessibilityLabel="실행 환경"
+              accessibilityRole="button" accessibilityLabel={translate('sessions:environment')}
               accessibilityState={{ expanded: showExecution }} disabled={submitting || executionNeedsAttention}
               onPress={() => setExecutionExpanded(current => !current)}>
               <View style={styles.disclosureBody}>
@@ -449,18 +450,18 @@ function SessionSuccessionSheetContent({
                   {presetSupportsEffort(effortPreset) ? ` · ${effortRowValue(effortPreset, selectedEffort)}` : ''}
                 </Text>
               </View>
-              <Text style={styles.disclosureAction}>{executionNeedsAttention ? '확인 필요' : showExecution ? '접기 ⌃' : '변경 ⌄'}</Text>
+              <Text style={styles.disclosureAction}>{executionNeedsAttention ? translate('ui:attention.required') : showExecution ? `${translate('cards:collapse')} ⌃` : translate('app-planner:succession.change')}</Text>
             </TouchableOpacity>
             {showExecution ? <View testID="succession-execution-details" style={styles.disclosureDetails}>
-            {!selection.effectiveNodeId || !selection.agentId ? <Text style={styles.selectionError}>노드와 에이전트를 선택해 주세요.</Text> : null}
-            <SelectionRow disabled={submitting} testID="succession-selection-node" label="노드" value={selection.selectedNodeName} onPress={pickNode} styles={styles} />
-            <SelectionRow disabled={submitting} testID="succession-selection-agent" label="에이전트" value={selection.selectedAgentName} onPress={pickAgent} styles={styles} />
-            <SelectionRow disabled={submitting} testID="succession-selection-model" label="모델" value={<SelectedModelPresetName selection={selection} />} valueLines={2} onPress={pickModel} styles={styles} />
+            {!selection.effectiveNodeId || !selection.agentId ? <Text style={styles.selectionError}>{translate('app-planner:succession.chooseNodeAndAgent')}</Text> : null}
+            <SelectionRow disabled={submitting} testID="succession-selection-node" label={translate('folders:settings.node')} value={selection.selectedNodeName} onPress={pickNode} styles={styles} />
+            <SelectionRow disabled={submitting} testID="succession-selection-agent" label={translate('cards:agent')} value={selection.selectedAgentName} onPress={pickAgent} styles={styles} />
+            <SelectionRow disabled={submitting} testID="succession-selection-model" label={translate('cards:model')} value={<SelectedModelPresetName selection={selection} />} valueLines={2} onPress={pickModel} styles={styles} />
             {presetSupportsEffort(effortPreset) ? (
               <SelectionRow
                 testID="succession-selection-effort"
                 disabled={submitting}
-                label="추론 강도"
+                label={translate('sessions:reasoningEffort')}
                 value={effortRowValue(effortPreset, selectedEffort)}
                 onPress={pickEffort}
                 styles={styles}
@@ -469,26 +470,26 @@ function SessionSuccessionSheetContent({
             {effortUnsupported && effortPreset !== null ? (
               <>
                 <Text style={styles.selectionError} accessibilityRole="alert">
-                  {presetSupportsEffort(effortPreset)
-                    ? '이어받은 추론 강도를 이 모델에서는 쓸 수 없습니다. 다른 강도를 고르거나 기본값으로 시작하세요.'
-                    : '이 모델이 광고한 추론 강도 목록이 없어 이어받은 값을 그대로 쓸 수 없습니다. 기본값으로 시작하세요.'}
+                  {translate(presetSupportsEffort(effortPreset)
+                    ? 'app-planner:succession.effortUnsupported'
+                    : 'app-planner:succession.effortUnlisted')}
                 </Text>
                 <SelectionRow
                   testID="succession-effort-use-default"
                   disabled={submitting}
-                  label="이어받은 추론 강도"
-                  value="기본값 사용"
+                  label={translate('app-planner:succession.inheritedEffort')}
+                  value={translate('sessions:useDefault')}
                   onPress={() => { if (!submissionPending.current) setSelectedEffort(null); }}
                   styles={styles}
                 />
               </>
             ) : null}
             {selection.selectedModelPresetUsageWarning ? (
-              <Text style={styles.warningBadge}>사용량 확인 지연</Text>
+              <Text style={styles.warningBadge}>{translate('accounts:quota.delayed')}</Text>
             ) : null}
             {selection.modelPresetSelectionInvalid ? (
               <Text style={styles.selectionError} accessibilityRole="alert">
-                선택한 모델을 이 노드에서 사용할 수 없습니다. 모델을 다시 선택해 주세요.
+                {translate('accounts:models.unavailable')}
               </Text>
             ) : null}
             </View> : null}
@@ -496,7 +497,7 @@ function SessionSuccessionSheetContent({
           </View>
 
           <View style={styles.section} testID="succession-context-section">
-          <HeadingRow title="함께 전달할 자료" />
+          <HeadingRow title={translate('sessions:sharedMaterials')} />
           <GroupedGlassSheet testID="succession-context-group">
             {[
               <SuccessionSwitchRow
@@ -504,7 +505,7 @@ function SessionSuccessionSheetContent({
                 disabled={submitting}
                 value={includeFolderContext}
                 testID="succession-check-task-context"
-                label="폴더 맥락"
+                label={translate('sessions:folderContext')}
                 detail={folderContextDetail}
                 onRetry={folderContextFailed ? () => { folderContext.retry(); pageDefaults.retry(); } : undefined}
                 onChange={(value) => { if (!submissionPending.current) setIncludeFolderContext(value); }}
@@ -515,8 +516,8 @@ function SessionSuccessionSheetContent({
                 testID="succession-check-predecessor"
                 disabled={submitting || !predecessor}
                 value={Boolean(predecessor) && inheritPredecessor}
-                label="이전 세션"
-                detail={predecessor ? getSessionDisplayName(predecessorSession, predecessor.agentSessionId) : '이전 세션 없음'}
+                label={translate('sessions:previousSession')}
+                detail={predecessor ? getSessionDisplayName(predecessorSession, predecessor.agentSessionId) : translate('sessions:noPreviousSession')}
                 onChange={(value) => { if (!submissionPending.current) setInheritPredecessor(value); }}
                 styles={styles}
               />,
@@ -525,7 +526,7 @@ function SessionSuccessionSheetContent({
                   item={reference} disabled={submitting}
                   onRemove={() => setReferences((current) => current.filter((item) => item !== reference))} />
               )),
-              <AddRow key="add" testID="succession-reference-add" label="참고 자료 추가" disabled={submitting}
+              <AddRow key="add" testID="succession-reference-add" label={translate('folders:settings.addReference')} disabled={submitting}
                 onPress={() => setReferencePickerOpen(true)} />,
             ]}
           </GroupedGlassSheet>

@@ -6,7 +6,8 @@
     "research": "조사 요약",
     "largeTable": "긴 표",
     "flow": "흐름",
-    "media": "그림과 HTML"
+    "media": "그림과 HTML",
+    "live": "실시간 묶음"
   },
   "shortLabelWithFull": "{{short}}({{full}})",
   "chat": {
@@ -15,7 +16,10 @@
     "tokens": "토큰 {{total}}",
     "awaySummary": "※ 요약:",
     "historyLoading": "이전 대화를 불러오는 중",
-    "historyRetry": "이전 대화를 불러오지 못했습니다. 다시 시도",
+    "historyFailed": "이전 대화를 불러오지 못했습니다.",
+    "historyRetry": "다시 시도",
+    "archiveThawing": "보관된 기록을 불러오는 중",
+    "archiveUnavailable": "보관된 도구 기록을 불러오지 못했습니다. 대화는 그대로 보입니다.",
     "question": "질문",
     "timedOut": "⏱️ 시간 초과",
     "answered": "응답 완료",
@@ -64,6 +68,7 @@
     "messagePlaceholder": "메시지를 입력하세요",
     "send": "보내기",
     "continue": "대화 이어가기",
+    "notice": "알림",
     "externalConnection": "외부 연동",
     "webhook": "웹훅",
     "accessLink": "접속 링크",
@@ -159,7 +164,45 @@
     "defaultTextOnError": "화면을 표시하지 못했어. 기본값 글로 보여줄게.",
     "savedTextOnError": "화면을 표시하지 못했어. 저장된 글로 보여줄게.",
     "defaultTextOnVersion": "이 버전에서는 기본값 글로 보여줄게.",
-    "assumptions": "가정:"
+    "assumptions": "가정:",
+    "live": {
+      "indicator": "실시간",
+      "asOf": "{{time}} 기준",
+      "retry": "다시 불러오기",
+      "deleted": "지워짐",
+      "deletedCard": "지워진 카드",
+      "connected": "연결됨",
+      "disconnected": "끊김",
+      "sessionCount_one": "세션 {{count, number}}",
+      "sessionCount_other": "세션 {{count, number}}",
+      "cpu": "CPU",
+      "cpuValue": "CPU {{value}}%",
+      "cores_one": "코어 {{count, number}}",
+      "cores_other": "코어 {{count, number}}",
+      "memory": "메모리",
+      "memoryOf": "{{total}} GiB 중",
+      "diskFree": "디스크 여유",
+      "diskThreshold": "기준 {{value}} GiB",
+      "forbidden": {
+        "card_list": "이 폴더를 볼 권한이 없습니다",
+        "card": "이 카드를 볼 권한이 없습니다",
+        "session": "이 세션을 볼 권한이 없습니다",
+        "node": "노드를 볼 권한이 없습니다"
+      },
+      "failed": {
+        "card_list": "카드 목록을 불러오지 못했습니다",
+        "card": "카드를 불러오지 못했습니다",
+        "session": "세션을 불러오지 못했습니다",
+        "node": "노드 정보를 불러오지 못했습니다"
+      },
+      "empty": {
+        "card_list": "열린 카드 없음",
+        "cards": "카드 없음",
+        "session": "세션 없음",
+        "node": "노드 없음",
+        "resources": "자원 정보 없음"
+      }
+    }
   },
   "folder": {
     "new": "새 폴더",

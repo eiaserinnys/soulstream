@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostSessionRow } from "../src/control_plane/repositories/session_read_repository.js";
 import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
 import { registerPersistentSessionSettingsRoutes } from "../src/session/persistent_session_settings_routes.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 type Instruction = {
   id: string;
@@ -288,7 +288,7 @@ async function createHarness() {
       results,
     };
   });
-  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:"eiaserinnys", connectedNodeIds: () => ["eiaserinnys"],
+  const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["node-m"],
     modelCatalog: catalog,
     reads: async () => ({
       getSession: async (sessionId) => rows.get(sessionId) ?? null,

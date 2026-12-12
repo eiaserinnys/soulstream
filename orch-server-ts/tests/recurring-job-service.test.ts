@@ -18,7 +18,7 @@ import type {
 const actor: RecurringJobActor = {
   ownerEmail: "owner@example.com",
   actorId: "agent-session-1",
-  callerInfo: { source: "agent", email: "owner@example.com", agent_id: "roselin" },
+  callerInfo: { source: "agent", email: "owner@example.com", agent_id: "agent-q" },
   source: "agent",
 };
 
@@ -26,7 +26,7 @@ describe("RecurringJobService", () => {
   it("dispatches with an available fallback and reports all candidates unavailable", async () => {
     const repository = memoryRepository();
     const registry = new InMemoryNodeRegistry();
-    registry.registerNode({ type: "node_register", node_id: "node-a", agents: [{ id: "roselin", backend: "codex" }],
+    registry.registerNode({ type: "node_register", node_id: "node-a", agents: [{ id: "agent-q", backend: "codex" }],
       model_presets: ["first", "second"].map(id => ({ id, label: id, backend: "codex", available: true })), supported_backends: ["codex"] });
     let allLimited = false;
     const chooseUsablePreset = vi.fn(() => allLimited ? "first" : "second");
@@ -458,7 +458,7 @@ describe("RecurringJobService", () => {
     const registered = registry.registerNode({
       type: "node_register",
       node_id: "node-a",
-      agents: [{ id: "roselin", backend: "codex" }],
+      agents: [{ id: "agent-q", backend: "codex" }],
       supported_backends: ["codex"],
     });
     let current = new Date("2026-09-21T00:00:00.000Z");
@@ -691,7 +691,7 @@ describe("RecurringJobService", () => {
     registry.registerNode({
       type: "node_register",
       node_id: "node-a",
-      agents: [{ id: "roselin", backend: "codex" }],
+      agents: [{ id: "agent-q", backend: "codex" }],
       supported_backends: ["codex"],
     });
     let folderArchived = false;
@@ -1071,7 +1071,7 @@ function createInput() {
     timezone: "Asia/Seoul",
     scheduleExpressions: ["* * * * *"],
     nodeId: "node-a",
-    agentId: "roselin",
+    agentId: "agent-q",
     modelPreset: null,
     container: { kind: "folder" as const, id: "folder-a" },
     folderId: "folder-a",

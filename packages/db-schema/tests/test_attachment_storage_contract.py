@@ -1,91 +1,21 @@
-"""P1 attachment storage migration contracts."""
+"""Attachment storage contracts on the canonical schema."""
 
 from __future__ import annotations
 
-import asyncio
 import json
-import os
-import subprocess
-from pathlib import Path
 
 import pytest
 
 
-MIGRATION_ID = "122_attachment_storage_contract.sql"
-
-
-def _schema_name() -> str:
-    import secrets
-
-    return f"attachment_test_{secrets.token_hex(6)}"
-
-
-async def _connect_test_database(url: str):
-    import asyncpg
-
-    deadline = asyncio.get_running_loop().time() + 30
-    last_error: Exception | None = None
-    while asyncio.get_running_loop().time() < deadline:
-        try:
-            return await asyncpg.connect(url)
-        except Exception as exc:
-            last_error = exc
-            await asyncio.sleep(0.5)
-    assert last_error is not None
-    raise last_error
-
-
 @pytest.mark.asyncio
-async def test_attachment_migration_preserves_legacy_data_and_enforces_refs(
-    test_database_url: str,
+async def test_attachment_storage_contract_enforces_purposes_owners_aliases_and_refs(
+    test_db,
 ) -> None:
     import asyncpg
 
-    schema_name = _schema_name()
-    admin = await _connect_test_database(test_database_url)
-    try:
-        await admin.execute(f'CREATE SCHEMA "{schema_name}"')
-    finally:
-        await admin.close()
-
-    conn = await asyncpg.connect(
-        test_database_url,
-        server_settings={"search_path": schema_name},
-    )
-    try:
+    async with test_db.acquire() as conn:
         await conn.execute(
             """
-            CREATE TABLE file_assets (
-                id TEXT PRIMARY KEY,
-                storage_key TEXT NOT NULL UNIQUE,
-                original_name TEXT NOT NULL,
-                mime_type TEXT NOT NULL,
-                byte_size BIGINT NOT NULL CHECK (byte_size >= 0),
-                width INTEGER,
-                height INTEGER,
-                duration_seconds DOUBLE PRECISION,
-                checksum_sha256 TEXT,
-                upload_status TEXT NOT NULL DEFAULT 'pending'
-                    CHECK (upload_status IN ('pending', 'committed')),
-                multipart_upload_id TEXT,
-                garbage_collected_at TIMESTAMPTZ,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            );
-            CREATE TABLE sessions (session_id TEXT PRIMARY KEY);
-            CREATE TABLE cards (
-                id TEXT PRIMARY KEY,
-                request TEXT NOT NULL,
-                attachments JSONB NOT NULL DEFAULT '[]'::jsonb
-            );
-            CREATE TABLE card_reports (
-                id TEXT PRIMARY KEY,
-                body TEXT NOT NULL
-            );
-            CREATE TABLE card_comments (
-                id TEXT PRIMARY KEY,
-                body TEXT NOT NULL
-            );
             INSERT INTO file_assets (
                 id, storage_key, original_name, mime_type, byte_size,
                 width, height, checksum_sha256, upload_status
@@ -94,15 +24,15 @@ async def test_attachment_migration_preserves_legacy_data_and_enforces_refs(
                 16, 16, 'old-checksum', 'committed'
             );
             INSERT INTO sessions (session_id) VALUES ('source-session');
-            INSERT INTO cards (id, request, attachments)
-            VALUES ('card-1', 'old request', '[{"path":"legacy/file"}]'::jsonb);
-            INSERT INTO card_reports (id, body) VALUES ('report-1', 'old report');
-            INSERT INTO card_comments (id, body) VALUES ('comment-1', 'old comment');
+            INSERT INTO folders (id, name) VALUES ('folder-1', 'Folder');
+            INSERT INTO cards (id, folder_id, position_key, title, request, attachments)
+            VALUES ('card-1', 'folder-1', 'a', 'Card', 'old request', '[{"path":"legacy/file"}]'::jsonb);
+            INSERT INTO card_reports (id, card_id, title, format, body)
+            VALUES ('report-1', 'card-1', 'Report', 'markdown', 'old report');
+            INSERT INTO card_comments (id, card_id, author_kind, body)
+            VALUES ('comment-1', 'card-1', 'user', 'old comment');
             """
         )
-
-        migration_path = Path(__file__).resolve().parents[1] / "sql" / "migrations" / MIGRATION_ID
-        await conn.execute(migration_path.read_text(encoding="utf-8"))
 
         board_asset = await conn.fetchrow(
             """
@@ -220,41 +150,6 @@ async def test_attachment_migration_preserves_legacy_data_and_enforces_refs(
                     f"UPDATE {table} SET attachment_refs = '{{}}'::jsonb WHERE id = $1",
                     row_id,
                 )
-    finally:
-        await conn.close()
-        admin = await _connect_test_database(test_database_url)
-        try:
-            await admin.execute(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE')
-        finally:
-            await admin.close()
-
-
-def test_migration_preflight_loads_manifest_with_new_migration(test_database_url: str) -> None:
-    async def wait_for_database() -> None:
-        conn = await _connect_test_database(test_database_url)
-        await conn.close()
-
-    asyncio.run(wait_for_database())
-    repo_root = Path(__file__).resolve().parents[3]
-    env = {
-        **os.environ,
-        "DATABASE_URL": test_database_url,
-        "SOULSTREAM_RELEASE_ID": "test-attachment-storage-contract",
-        "HANIEL_SERVICE_ENV_FILE": "/dev/null",
-    }
-    result = subprocess.run(
-        ["node", str(repo_root / "packages/db-schema/scripts/migrate.mjs"), "preflight"],
-        cwd=repo_root,
-        env=env,
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, result.stderr
-    report = json.loads(result.stdout)
-    assert report["status"] == "ok"
-    assert MIGRATION_ID in report["bootstrap"] + report["pending"]
 
 
 @pytest.mark.asyncio

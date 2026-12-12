@@ -8,6 +8,7 @@ import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import { NodeResponseRejectedError } from "../../src/task/state/node_response_handling.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 /**
  * 카드 #1266 U5a 다: 노드가 러너에 넘기는 모든 지시는 어느 길로 들어왔든 번호를 갖는다.
@@ -17,7 +18,7 @@ import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.
 const silentLogger = pino({ level: "silent" });
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "s-u5a",
     prompt: "original prompt",
     status: "completed",
@@ -29,10 +30,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     lastReadEventId: 3,
     terminationReason: "completed_ok",
     terminationEventRecorded: true,
-    interventionQueue: [],
     metadata: [],
     ...overrides,
-  };
+  });
 }
 
 const canonicalSession = (status: string) => ({

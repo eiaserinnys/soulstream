@@ -7,7 +7,6 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: () => mockDimensions,
 }));
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../api/client', () => ({ createApiClient: jest.fn() }));
 jest.mock('expo-image-picker', () => ({
   MediaTypeOptions: { Images: 'Images' },

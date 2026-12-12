@@ -23,7 +23,7 @@ source "$INSTALL_SH"
 RECEIPT_FILE=$R_FILE
 USR_LOCAL=$R_LOCAL
 STAFF_MARKER=$STAFF_MARKER_FILE
-NODE_VERSION=\${R_NODE_VERSION:-v22.23.5}
+NODE_VERSION=\${R_NODE_VERSION:-v24.23.0}
 curl() {
   local url= out=
   while (($#)); do case "$1" in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done
@@ -44,6 +44,9 @@ tar() {
   mkdir -p "$dest/bin"
   printf '#!/usr/bin/env bash\\nprintf "%%s\\\\n" "%s"\\n' "$NODE_VERSION" > "$dest/bin/node"
   chmod 755 "$dest/bin/node"
+  mkdir -p "$dest/lib/node_modules/npm" "$dest/lib/node_modules/corepack"
+  printf 'new npm' > "$dest/lib/node_modules/npm/new-file"
+  printf 'new corepack' > "$dest/lib/node_modules/corepack/new-file"
 }
 corepack() {
   printf 'corepack %s\\n' "$*" >> "$FAKE_ARGV_LOG"
@@ -67,12 +70,43 @@ function setup() {
 const modeOf = (path) => lstatSync(path).mode & 0o777;
 const RECEIPT_KEYS = ['codex_npm_global_installed', 'corepack_shims_created', 'node_tarball_installed', 'node_version', 'schema'];
 
+test('upgrading Node.js replaces old npm and corepack files while preserving other global packages', async () => {
+  const t = setup();
+  try {
+    writeFile(join(t.local, 'bin', 'node'), '#!/usr/bin/env bash\nprintf "%s\\n" v22.0.0\n', 0o755);
+    const oldNpm = join(t.local, 'lib/node_modules/npm/node_modules/minipass-flush/node_modules/minipass/package.json');
+    const oldCorepack = join(t.local, 'lib/node_modules/corepack/old-file');
+    const codex = join(t.local, 'lib/node_modules/@openai/codex/package.json');
+    for (const path of [oldNpm, oldCorepack, codex]) writeFile(path, 'old');
+    const result = await t.run('install_node');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(existsSync(oldNpm), false);
+    assert.equal(existsSync(oldCorepack), false);
+    assert.equal(readFileSync(join(t.local, 'lib/node_modules/npm/new-file'), 'utf8'), 'new npm');
+    assert.equal(readFileSync(join(t.local, 'lib/node_modules/corepack/new-file'), 'utf8'), 'new corepack');
+    assert.equal(readFileSync(codex, 'utf8'), 'old');
+  } finally { t.sandbox.cleanup(); }
+});
+
+test('a matching Node.js version leaves existing npm files in place', async () => {
+  const t = setup();
+  try {
+    writeFile(join(t.local, 'bin', 'node'), '#!/usr/bin/env bash\nprintf "%s\\n" v24.23.0\n', 0o755);
+    const npmFile = join(t.local, 'lib/node_modules/npm/existing-file');
+    writeFile(npmFile, 'existing');
+    const result = await t.run('install_node');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(npmFile, 'utf8'), 'existing');
+    assert.equal(t.sandbox.called('tar '), false);
+  } finally { t.sandbox.cleanup(); }
+});
+
 test('a first install on an empty /usr/local records Node.js, its version and the four shims, with strict permissions', async () => {
   const t = setup();
   try {
     const result = await t.run('install_node');
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(t.read(), { schema: 1, node_tarball_installed: true, node_version: 'v22.23.5', corepack_shims_created: ['pnpm', 'pnpx', 'yarn', 'yarnpkg'], codex_npm_global_installed: false });
+    assert.deepEqual(t.read(), { schema: 1, node_tarball_installed: true, node_version: 'v24.23.0', corepack_shims_created: ['pnpm', 'pnpx', 'yarn', 'yarnpkg'], codex_npm_global_installed: false });
     assert.equal(modeOf(t.receipt), 0o600);
     assert.equal(modeOf(join(t.receipt, '..')), 0o700);
     assert.deepEqual(Object.keys(t.read()).sort(), RECEIPT_KEYS);
@@ -110,15 +144,15 @@ test('a rerun keeps what the first run recorded, and a later Node.js version rep
     assert.deepEqual(t.read(), first);
     assert.equal(t.sandbox.calls().filter((line) => line.startsWith('tar ')).length, 1);
     // A newer Node.js that this installer unpacks over its own.
-    result = await t.run('install_node', { R_NODE_VERSION: 'v22.30.0' });
+    result = await t.run('install_node', { R_NODE_VERSION: 'v24.30.0' });
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(t.read(), { ...first, node_version: 'v22.30.0' });
+    assert.deepEqual(t.read(), { ...first, node_version: 'v24.30.0' });
     assert.equal(t.sandbox.calls().filter((line) => line.startsWith('tar ')).length, 2);
   } finally { t.sandbox.cleanup(); }
 });
 
 test('a Node.js that was already there stays out of the receipt, whichever version is unpacked over it', async () => {
-  for (const existing of ['v20.0.0', 'v22.23.5']) {
+  for (const existing of ['v22.23.5', 'v24.23.0']) {
     const t = setup();
     try {
       writeFile(join(t.local, 'bin', 'node'), `#!/usr/bin/env bash\nprintf '%s\\n' '${existing}'\n`, 0o755);

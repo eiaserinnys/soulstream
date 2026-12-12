@@ -24,7 +24,6 @@ import { ChatInputEditor } from "./chat/ChatInputEditor";
 import { useChatInputSend } from "./chat/useChatInputSend";
 import { createComposeFlowRecorder } from "./chat/composeFlowRecorder";
 import { useUiEventTracker } from "../lib/ui-events";
-import { actionFailureMessage } from "../lib/action-failure";
 import { useTextareaAutoHeight } from "./chat/useTextareaAutoHeight";
 import { useChatTypography } from "./chat/useChatTypography";
 import { SuggestionChip } from "./SuggestionChip";
@@ -39,13 +38,10 @@ import { usePersistentReport } from './persistent-report/PersistentReportProvide
 import type { RegisterGeneratedTextActions } from "./chat-ui/chat-ui-composer";
 import { mergePendingTextIntoComposer, type PendingChatSendActions } from "./chat/pending-chat-send";
 import type { PendingChatSend } from "../stores/dashboard-store-types";
+import { useSessionInterrupt } from "./chat/useSessionInterrupt";
 
-/** 멈춤 요청이 실패 응답을 받았을 때 상태와 본문을 보존한다. */
-class InterruptHttpError extends Error {
-  constructor(readonly status: number, readonly body: string) {
-    super(`interrupt failed: HTTP ${status}`);
-    this.name = "InterruptHttpError";
-  }
+function findPendingChatSend(sessionId: string, id: string): PendingChatSend | undefined {
+  return useDashboardStore.getState().pendingChatSends[sessionId]?.find((pending) => pending.id === id);
 }
 
 interface ChatInputProps {
@@ -84,9 +80,7 @@ export function ChatInput({
   const setDraft = useDashboardStore((s) => s.setDraft);
   const clearDraft = useDashboardStore((s) => s.clearDraft);
   const setPendingChatSend = useDashboardStore((s) => s.setPendingChatSend);
-  const pendingChatSend = useDashboardStore((s) => (
-    activeSessionKey ? s.pendingChatSends[activeSessionKey] : undefined
-  ));
+  const removePendingChatSend = useDashboardStore((s) => s.removePendingChatSend);
   // store-only selector — closure 외부 의존 0 (정본 하나).
   // primitive 반환이라 reference equality 안전.
   const lastSuggestion = useDashboardStore((s) =>
@@ -116,8 +110,12 @@ export function ChatInput({
   textRef.current = text;
   const previousSessionKeyRef = useRef<string | null>(null);
   const composeMode = isFinished ? "resume" : "intervention";
-  const [interrupting, setInterrupting] = useState(false);
-  const [interruptError, setInterruptError] = useState<string | null>(null);
+  const {
+    stopping: interrupting,
+    error: interruptError,
+    clearError: clearInterruptError,
+    interrupt: interruptSession,
+  } = useSessionInterrupt(activeSessionKey, status === "running", trackUiEvent);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -143,8 +141,7 @@ export function ChatInput({
   })), [files]);
   const canSendAttachmentOnly = Boolean(effectiveFileUploadUrl && isReady && uploadedPaths.length > 0);
 
-  // submit 디스패처 훅 — sending / error / abort 관리 + 전략 호출
-  const { sending, error, reset, send, retry, retryDelivery } = useChatInputSend({
+  const { error, reset, send, retry, retryDelivery } = useChatInputSend({
     activeSessionKey,
     isFinished,
     fileUploadUrl: effectiveFileUploadUrl,
@@ -154,8 +151,9 @@ export function ChatInput({
         ? [{ id: file.id, file: file.file, path: file.path }]
         : []
     )),
-    getPendingChatSend: (sessionId) => useDashboardStore.getState().pendingChatSends[sessionId],
+    getPendingChatSend: findPendingChatSend,
     setPendingChatSend,
+    removePendingChatSend,
     clearDraft,
     getMessageContext: report?.getMessageContext,
     setActiveSession: (sessionId) => {
@@ -182,15 +180,9 @@ export function ChatInput({
   });
 
   const restorePendingSend = useCallback((sessionId: string, pending: PendingChatSend) => {
-    const current = useDashboardStore.getState().pendingChatSends[sessionId];
-    if (
-      sessionId !== activeSessionKey ||
-      !current ||
-      current.id !== pending.id ||
-      current.status !== "failed"
-    ) return;
+    if (sessionId !== activeSessionKey || findPendingChatSend(sessionId, pending.id)?.status !== "failed") return;
 
-    setPendingChatSend(sessionId, null);
+    removePendingChatSend(sessionId, pending.id);
     const restoredText = mergePendingTextIntoComposer(pending.text, textRef.current);
     clearGeneratedUndo();
     textRef.current = restoredText;
@@ -202,7 +194,7 @@ export function ChatInput({
       path,
       status: "done" as const,
     })));
-  }, [activeSessionKey, restoreUploadedFiles, setDraft, setPendingChatSend]);
+  }, [activeSessionKey, restoreUploadedFiles, setDraft, removePendingChatSend]);
 
   /** 전달 실패 말풍선의 글을 입력창으로 옮긴다. 입력창의 첨부는 건드리지 않는다. */
   const restoreDeliveryText = useCallback((sessionId: string, failedText: string) => {
@@ -230,11 +222,9 @@ export function ChatInput({
     return () => registerPendingSendActions?.(null);
   }, [registerPendingSendActions, restorePendingSend, retry, retryDelivery, restoreDeliveryText]);
 
-  // 세션 변경 시 상태 초기화 & in-flight 요청 취소
   useEffect(() => {
     reset();
-    setInterruptError(null);
-    setInterrupting(false);
+    clearInterruptError();
     // 세션 전환 시 저장된 draft 복원 (getState()로 직접 읽어 의존성에 drafts 불필요)
     const saved = activeSessionKey
       ? (useDashboardStore.getState().drafts[activeSessionKey] ?? "")
@@ -274,57 +264,6 @@ export function ChatInput({
     void send(text);
   }, [send, text, effectiveFileUploadUrl, isReady, canSendAttachmentOnly]);
 
-  const interruptSession = useCallback(async () => {
-    if (!activeSessionKey || interrupting) return;
-    setInterruptError(null);
-    setInterrupting(true);
-    // 사용 로그: 사용자가 눌러서 시작된 비동기 조작이고, 결과가 올 때까지 기다린다.
-    // start/end 의 간격이 곧 그 기다림이다. end 가 없으면 종결을 못 본 것일 뿐이다.
-    const actionFlowId = globalThis.crypto.randomUUID();
-    const startedAt = Date.now();
-    const target = { kind: "session", id: activeSessionKey } as const;
-    trackUiEvent("action_start", {
-      flowId: actionFlowId,
-      target,
-      attrs: { action: "session_interrupt" },
-    });
-    try {
-      const res = await fetch(
-        `/api/sessions/${encodeURIComponent(activeSessionKey)}/interrupt`,
-        { method: "POST", credentials: "include" },
-      );
-      if (!res.ok) {
-        const body = await res.text().catch(() => "");
-        throw new InterruptHttpError(res.status, body);
-      }
-      trackUiEvent("action_end", {
-        flowId: actionFlowId,
-        target,
-        attrs: {
-          action: "session_interrupt",
-          status: "ok",
-          durationMs: Date.now() - startedAt,
-        },
-      });
-    } catch (err) {
-      trackUiEvent("action_end", {
-        flowId: actionFlowId,
-        target,
-        attrs: {
-          action: "session_interrupt",
-          status: "error",
-          durationMs: Date.now() - startedAt,
-        },
-      });
-      setInterruptError(actionFailureMessage(
-        "interrupt",
-        err instanceof InterruptHttpError ? { status: err.status, body: err.body } : {},
-      ));
-    } finally {
-      setInterrupting(false);
-    }
-  }, [activeSessionKey, interrupting, trackUiEvent]);
-
   const handleChangeText = useCallback(
     (value: string) => {
       // 빈 초안에 첫 글자가 들어온 순간만 입력 시작으로 본다. 타건 자체는 남기지 않는다.
@@ -338,7 +277,7 @@ export function ChatInput({
   );
 
   const { changeText, canUndo, undo, clearUndo: clearGeneratedUndo } = useGeneratedTextActions({
-    sessionId: activeSessionKey, text, textRef, textareaRef, sending,
+    sessionId: activeSessionKey, text, textRef, textareaRef,
     onChangeText: handleChangeText, register: registerGeneratedTextActions,
   });
 
@@ -346,7 +285,7 @@ export function ChatInput({
 
   const uploadError = files.find(file => file.status === "error")?.errorMessage;
   const fileUploadDisabled = effectiveFileUploadUrl ? isUploading || !isReady : false;
-  const isDisabled = sending || pendingChatSend !== undefined || (!text.trim() && !canSendAttachmentOnly) || additionalDisabled || fileUploadDisabled;
+  const isDisabled = (!text.trim() && !canSendAttachmentOnly) || additionalDisabled || fileUploadDisabled;
   const textareaDisabled = additionalDisabled;
   const showInterrupt = status === "running";
   const interruptDisabled = interrupting || additionalDisabled || !activeSessionKey;
@@ -354,10 +293,7 @@ export function ChatInput({
     ? files.findIndex(file => file.id === attachmentViewer.fileId)
     : -1;
 
-  const mode = resolveChatInputMode({
-    isFinished,
-    sending,
-  }, t);
+  const mode = resolveChatInputMode({ isFinished }, t);
   const pendingAttachments = effectiveFileUploadUrl && files.length > 0 ? (
     <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {files.map((f) => (
@@ -431,12 +367,12 @@ export function ChatInput({
         textareaDisabled={textareaDisabled}
         presentation={presentation}
         onPaste={event => {
-          if (effectiveFileUploadUrl && !textareaDisabled && !sending) handleClipboardFiles(event, addFiles);
+          if (effectiveFileUploadUrl && !textareaDisabled) handleClipboardFiles(event, addFiles);
         }}
       />
     </ChatInputComposer>
   );
-  const suggestion = lastSuggestion && !sending ? (
+  const suggestion = lastSuggestion ? (
     <SuggestionChip
       text={lastSuggestion}
       onShortTap={(t) => {
@@ -454,11 +390,6 @@ export function ChatInput({
       data-testid="chat-input"
       className={presentation === "manuscript" ? "shrink-0" : "shrink-0 pt-2"}
     >
-      {/* prompt_suggestion chip — turn 직후 SDK가 제안한 다음 prompt 후보.
-          가드: !sending(전송 중 새 turn 시작 불가).
-          isDisabled는 의도적으로 사용하지 않는다 — chip의 본질은 "비어있는 입력창에 채우기"이므로
-          !text.trim() 가드가 들어가면 chip이 사라진다.
-          짧은 탭 → setText, 1초 롱프레스 → 즉시 send. clear는 응답 시작(text_start) 시 자동. */}
       {presentation === "manuscript" ? (
         <>
           {suggestion}

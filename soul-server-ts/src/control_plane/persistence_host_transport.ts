@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
 
 import type { OrchProxyConfig } from "../mcp/runtime.js";
+import { keepAliveFetch } from "./keep_alive_fetch.js";
 
 export type HostClientConfig = { orch: OrchProxyConfig; logger: Logger };
 
@@ -26,7 +27,7 @@ export async function fetchOrchResponse(
   const timeoutSignal = AbortSignal.timeout(
     options.timeoutMs ?? ORCH_HOST_REQUEST_TIMEOUT_MS,
   );
-  return await (options.fetchImpl ?? fetch)(`${orch.baseUrl}${path}`, {
+  return await (options.fetchImpl ?? keepAliveFetch)(`${orch.baseUrl}${path}`, {
     method,
     headers: {
       ...orch.headers,
@@ -49,7 +50,7 @@ const HOST_RECEIVED_AT_HEADER = "x-soulstream-host-received-at-ms";
 const HOST_RESPONDED_AT_HEADER = "x-soulstream-host-responded-at-ms";
 const OPAQUE_ARGUMENT_KEYS = new Set(["payload", "caller_info"]);
 /** Response keys whose subtree is persisted JSON and is returned exactly as stored. */
-const OPAQUE_RESPONSE_KEYS = new Set(["metadata", "persistent_report"]);
+const OPAQUE_RESPONSE_KEYS = new Set(["metadata", "persistent_report", "payload"]);
 
 export class PersistenceHostRequestError extends Error {
   readonly retryable: boolean;
@@ -72,7 +73,7 @@ export class PersistenceHostRequestError extends Error {
 export type HostFailureKind = "restart-window" | "transient" | "fatal";
 
 /** HTTP answers that mean the peer has not finished (re)starting yet. */
-const RESTART_WINDOW_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
+export const RESTART_WINDOW_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
 
 const CONNECTION_LOST_CODES: ReadonlySet<string> = new Set([
   "ECONNREFUSED",
@@ -105,6 +106,12 @@ function failureCauses(error: unknown): FailureCause[] {
   return causes;
 }
 
+export function isConnectionRefused(error: unknown): boolean {
+  const causes = [error as FailureCause | undefined, ...failureCauses(error)];
+  return causes.some(cause => cause?.code === "ECONNREFUSED")
+    && !causes.some(cause => cause && isTimeoutCause(cause));
+}
+
 function isTimeoutCause(cause: FailureCause): boolean {
   if (cause.name === "TimeoutError") return true;
   if (typeof cause.code === "string" && TIMEOUT_CODES.has(cause.code)) return true;
@@ -119,8 +126,8 @@ function isConnectionLostCause(cause: FailureCause): boolean {
 
 /**
  * A failure where the peer answered (or refused) but is not up yet: connection
- * refused/lost, 502, 503, 504. Timeouts, 408 and 429 read as a busy host and
- * keep the plain attempt budget; 4xx and non-host errors are fatal.
+ * refused/lost, 502, 503, 504. Timeouts, 408 and 429 are transient;
+ * other 4xx and non-host errors are fatal.
  */
 export function classifyHostFailure(error: unknown): HostFailureKind {
   if (!(error instanceof PersistenceHostRequestError) || !error.retryable) return "fatal";
@@ -163,8 +170,8 @@ export interface RestartWindowRecoveryEvent {
 
 /**
  * Widening retry policy for a read that must outlast an orchestrator restart.
- * Only restart-window failures draw on `totalBudgetMs`; timeouts and other
- * transient failures keep the plain attempt×timeout schedule. The last attempt
+ * Restart-window failures and opted-in timeouts draw on `totalBudgetMs`.
+ * Other transient failures keep the plain schedule. The last attempt
  * starts inside the budget with its timeout reduced to the time that remains.
  */
 export interface RestartWindowRetryPolicy {
@@ -177,6 +184,7 @@ export interface RestartWindowRetryPolicy {
    * attempt.
    */
   attemptTimeoutMs?: number;
+  retryTimeouts?: boolean;
   /** Delays before restart-window retries; the last value repeats. */
   retryDelaysMs: readonly number[];
   onRetry?: (event: RestartWindowRetryEvent) => void;
@@ -252,7 +260,11 @@ export async function requestHostOperationWithRetry<T>(
       lastError = error;
       const kind = classifyHostFailure(error);
       if (options.signal?.aborted || kind === "fatal") break;
-      if (kind === "restart-window" && restartWindow !== undefined) {
+      if (restartWindow !== undefined && (kind === "restart-window" || (
+        restartWindow.retryTimeouts === true && kind === "transient"
+        && error instanceof PersistenceHostRequestError && error.status === undefined
+        && failureCauses(error).some(isTimeoutCause)
+      ))) {
         restartFailures += 1;
         const remainingMs = restartDeadlineMs - Date.now();
         if (remainingMs <= 1) break;
@@ -314,12 +326,10 @@ export class PersistenceHostTransport {
     options: {
       timeoutMs?: number;
       signal?: AbortSignal;
-      opaqueArgumentIndexes?: readonly number[];
       opaqueArgumentKeys?: readonly string[];
     } = {},
   ): Promise<T> {
-    const { opaqueArgumentIndexes = [], opaqueArgumentKeys = [], ...requestOptions } = options;
-    const opaqueIndexes = new Set(opaqueArgumentIndexes);
+    const { opaqueArgumentKeys = [], ...requestOptions } = options;
     const opaqueKeys = opaqueArgumentKeys.length === 0
       ? OPAQUE_ARGUMENT_KEYS
       : new Set([...OPAQUE_ARGUMENT_KEYS, ...opaqueArgumentKeys]);
@@ -330,9 +340,7 @@ export class PersistenceHostTransport {
     let requestBody = "";
     try {
       const body = {
-        args: args.map((argument, index) => opaqueIndexes.has(index)
-          ? argument
-          : snakeCase(argument, opaqueKeys)),
+        args: args.map(argument => snakeCase(argument, opaqueKeys)),
       };
       requestBody = JSON.stringify(body);
       response = await this.send(

@@ -23,7 +23,6 @@ import type { SessionMutationHost } from
 import { EventPersistence } from "../../src/db/event_persistence.js";
 import { type SqlClient, SessionDB as SessionDBClass } from "../../src/db/session_db.js";
 import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { TaskManager } from "../../src/task/task_manager.js";
 import { CommandDispatcher } from "../../src/upstream/dispatcher.js";
 import type { EventOutboxRecord } from "../../src/upstream/event_outbox.js";
@@ -31,6 +30,7 @@ import type { EventAppendAcknowledgement } from
   "../../src/upstream/event_outbox_pump.js";
 import { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { resolveProfileRuntimeSettings } from "../../src/context/context_builder_helpers.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -196,7 +196,7 @@ describe("Phase B-3 E2E: create_session → engine drain → ingress effects", (
       } as SSEEventPayload,
     ];
 
-    const broadcaster = new SessionBroadcaster(send, registry, "eias-shopping-ts");
+    const broadcaster = new SessionBroadcaster(send, registry, "node-l-ts");
     const outbox = makeEventOutboxHarness();
     const persistence = new EventPersistence(
       silentLogger,
@@ -217,7 +217,7 @@ describe("Phase B-3 E2E: create_session → engine drain → ingress effects", (
       setModelSelection: vi.fn(async () => undefined),
     } satisfies SessionMutationHost;
     const taskManager = new TaskManager(
-      "eias-shopping-ts",
+      "node-l-ts",
       db,
       broadcaster,
       silentLogger,
@@ -233,18 +233,12 @@ describe("Phase B-3 E2E: create_session → engine drain → ingress effects", (
     );
 
     const factory = vi.fn(() => makeFakeEngine(codexEvents));
-    const taskExecutor = new TaskExecutor(
-      factory,
-      db,
-      persistence,
-      broadcaster,
-      silentLogger,
-    );
+    const taskExecutor = makeTaskExecutor({ engineFactory: factory, db, persistence, broadcaster });
 
     const dispatcher = new CommandDispatcher({
       send,
       logger: silentLogger,
-      nodeId: "eias-shopping-ts",
+      nodeId: "node-l-ts",
       agentRegistry: registry,
       taskManager,
       taskExecutor,
@@ -391,13 +385,7 @@ describe("Phase B-3 E2E: create_session → engine drain → ingress effects", (
       sessionMutations,
     );
     const factory = vi.fn(() => makeFakeEngine([]));
-    const taskExecutor = new TaskExecutor(
-      factory,
-      db,
-      persistence,
-      broadcaster,
-      silentLogger,
-    );
+    const taskExecutor = makeTaskExecutor({ engineFactory: factory, db, persistence, broadcaster });
     const dispatcher = new CommandDispatcher({
       send,
       logger: silentLogger,
@@ -490,23 +478,13 @@ describe("Phase B-3 E2E: create_session → engine drain → ingress effects", (
     const resolver = {
       resolveExecutionWorkspace: vi.fn(async () => "/tmp/managed-worktree"),
     };
-    const executor = new TaskExecutor(
-      factory,
+    const executor = makeTaskExecutor({
+      engineFactory: factory,
       db,
       persistence,
       broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      resolver,
-    );
+      worktreeResolver: resolver,
+    });
     const task = await taskManager.createTask({
       agentSessionId: "sess-worktree-cwd",
       prompt: "pwd",
@@ -524,23 +502,13 @@ describe("Phase B-3 E2E: create_session → engine drain → ingress effects", (
       .toBe("/tmp/managed-worktree");
 
     const unavailableFactory = vi.fn(() => makeFakeEngine([]));
-    const unavailable = new TaskExecutor(
-      unavailableFactory,
+    const unavailable = makeTaskExecutor({
+      engineFactory: unavailableFactory,
       db,
       persistence,
       broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { resolveExecutionWorkspace: async () => { throw new Error("missing marker"); } },
-    );
+      worktreeResolver: { resolveExecutionWorkspace: async () => { throw new Error("missing marker"); } },
+    });
     const unavailableTask = {
       ...task,
       agentSessionId: "sess-worktree-unavailable",
@@ -576,7 +544,7 @@ describe("Phase B-3 E2E: create_session → engine drain → ingress effects", (
     );
     const taskManager = new TaskManager("n", db, broadcaster, silentLogger, persistence);
     const factory = vi.fn();
-    const taskExecutor = new TaskExecutor(factory, db, persistence, broadcaster, silentLogger);
+    const taskExecutor = makeTaskExecutor({ engineFactory: factory, db, persistence, broadcaster });
     const dispatcher = new CommandDispatcher({
       send,
       logger: silentLogger,

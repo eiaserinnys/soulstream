@@ -1,11 +1,9 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import {
@@ -14,6 +12,7 @@ import {
 } from "../../src/upstream/event_outbox_pump_protocol.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 /**
  * 카드 #1266 U2a 고침 B. 첫 메시지 호출과 잇기 호출(시동 복구 잇기, 붙은 러너 잇기)이
@@ -58,18 +57,17 @@ function makeExecutor(
     async interrupt() { return true; },
     async close() {},
   } as unknown as EnginePort;
-  const executor = new TaskExecutor(
-    () => engine,
-    {
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
+    db: {
       updateSession: vi.fn(),
       setClaudeSessionId: vi.fn(),
       // 중앙 세션 한 줄이 있다.
       getSession: vi.fn(async () => ({ session_id: "sess-1" })),
     } as unknown as SessionDB,
-    double.persistence,
-    { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
-    pino({ level: "silent" }),
-  );
+    persistence: double.persistence,
+    broadcaster: { emitEventEnvelope: vi.fn(), emitSessionUpdated: vi.fn() } as unknown as SessionBroadcaster,
+  });
   const releaseLocalOwnership = vi.fn(async (_task: Task) => {});
   executor.setTerminationCleanupPorts({ releaseLocalOwnership });
   return { executor, double, execute, releaseLocalOwnership };

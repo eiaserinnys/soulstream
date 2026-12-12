@@ -41,9 +41,13 @@
       "description": "Manage recurring jobs and their next run."
     },
     "agents": {
-      "label": "Agent profiles",
-      "shortLabel": "Agent profiles",
+      "label": "Agents",
+      "shortLabel": "Agents",
       "description": "Manage agent profiles and default environments."
+    },
+    "context_bundles": {
+      "label": "Context bundles",
+      "description": "Manage the Atom context bundles that profiles share."
     },
     "mcp": {
       "label": "MCP",
@@ -53,9 +57,13 @@
       "label": "Skills and catalogs",
       "description": "View connections, usage, and validation for skills and catalogs."
     },
+    "model_catalog": {
+      "label": "Model catalog",
+      "description": "Manage model presets, prices, and defaults."
+    },
     "coding_agents": {
-      "label": "Coding agent logins",
-      "shortLabel": "Coding agent logins",
+      "label": "AI connections and usage",
+      "shortLabel": "AI connections",
       "description": "Connect coding agent logins on each node."
     },
     "git_repos": {
@@ -65,6 +73,11 @@
     "nodes": {
       "label": "Nodes",
       "description": "Check devices and their connection status."
+    },
+    "node_placement": {
+      "label": "Node placement and isolation",
+      "shortLabel": "Node placement",
+      "description": "Manage the default execution node and the restricted session isolation document."
     },
     "usage_stats": {
       "label": "Session statistics",
@@ -76,7 +89,7 @@
     },
     "session_review": {
       "label": "Request review",
-      "description": "Choose requests that need review before execution."
+      "description": "Choose which requests appear in the review list after they finish."
     },
     "users": {
       "label": "Users",
@@ -84,13 +97,18 @@
     },
     "file_storage": {
       "label": "File storage",
-      "description": "Connect storage for attachments."
+      "description": "Connect storage for attachments and session history."
+    },
+    "installation": {
+      "label": "Installation",
+      "description": "Set publish origins, catalogs, and the system timezone."
     }
   },
   "groups": {
     "personal": "Personal",
     "sessions": "Sessions and jobs",
-    "agents": "Agents and nodes",
+    "agents": "Agents",
+    "nodes": "Nodes and connections",
     "records": "Records and administration"
   },
   "title": "Settings",

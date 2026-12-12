@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   View,
@@ -23,7 +24,10 @@ import { StatusPulseShimmer, useStatusPulseDecoration, withAlphaColor } from './
 import { makeSessionCardStyles } from './sessionCardFrame';
 import { AppGlassCard } from './AppGlassCard';
 import { CompactTouchTarget } from './CompactTouchTarget';
-import { formatRelativeTime } from '../lib/relative-time';
+import { StatusChip } from './StatusChip';
+import { translate as appTranslate } from '../i18n/appI18n';
+import { SESSION_STATUS_KEYS } from '../lib/session-status-keys';
+import { formatRelativeTime, formatShortRelativeTime } from '../lib/relative-time';
 import { sessionNeedsReview } from '../lib/session-review';
 import { getSessionFeedActivityTimestamp } from '../lib/session-feed-activity';
 
@@ -45,12 +49,13 @@ export interface SessionCardProps {
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-const STATUS_LABELS: Record<string, string> = {
-  running: '실행 중',
-  idle: '대기',
-  completed: '완료',
-  error: '오류',
-};
+/** Session status chip label and color, shared with the live session rows in chat answers. */
+export function sessionStatusChip(status: string, t: ReturnType<typeof useTokens>): { label: string; color: string } {
+  const color = status === 'running' ? t.colors.statusRunning : status === 'completed' ? t.colors.statusCompleted
+    : status === 'error' ? t.colors.statusError : t.colors.statusIdle;
+  const labelKey = SESSION_STATUS_KEYS[status];
+  return { label: labelKey ? appTranslate(labelKey) : status, color };
+}
 
 export function SessionCardView({
   session,
@@ -70,6 +75,7 @@ export function SessionCardView({
   folderName: string | null; serverUrl: string; jwt: string | null;
   review: { acknowledge(): Promise<void>; inFlight: boolean };
 }) {
+  const { t: translate, i18n } = useTranslation();
   const t = useTokens();
   const styles = useMemo(
     () => makeSessionCardStyles(t, embedded, small),
@@ -78,19 +84,7 @@ export function SessionCardView({
 
   // 표시명 폴백 정본은 lib/session-display-name.ts (카드·채팅 헤더 공용).
   const displayName = getSessionDisplayName(session, session.agentSessionId);
-  const statusColor = (() => {
-    switch (session.status) {
-      case 'running':
-        return t.colors.statusRunning;
-      case 'completed':
-        return t.colors.statusCompleted;
-      case 'error':
-        return t.colors.statusError;
-      default:
-        return t.colors.statusIdle;
-    }
-  })();
-  const statusLabel = STATUS_LABELS[session.status] ?? session.status;
+  const { label: statusLabel, color: statusColor } = sessionStatusChip(session.status, t);
   const agentLabel = resolveSessionAgentLabel(session);
 
   const portraits = useAgentPortraitResolver();
@@ -101,17 +95,18 @@ export function SessionCardView({
 
   const caller = useMemo(
     () => resolveSessionCardCaller(session, serverUrl),
-    [session.callerSessionId, session.userName, session.userPortraitUrl, serverUrl],
+    [session.callerSessionId, session.userName, session.userPortraitUrl, serverUrl, i18n.language],
   );
 
   const isRunning = session.status === 'running';
   const needsReview = sessionNeedsReview(session);
   const firstPendingAttention = session.pendingAttentions?.[0];
   const pendingAttentionCount = session.pendingAttentions?.length ?? 0;
+  const attentionCount = pendingAttentionCount > 1
+    ? ` ${pendingAttentionCount > 99 ? '99+' : pendingAttentionCount}`
+    : '';
   const pendingAttentionLabel = pendingAttentionCount > 0
-    ? `응답 필요${pendingAttentionCount > 1
-      ? ` ${pendingAttentionCount > 99 ? '99+' : pendingAttentionCount}`
-      : ''}`
+    ? `${translate('app-sessions:sessionCard.needsReply')}${attentionCount}`
     : null;
   const { acknowledge: acknowledgeSessionReview, inFlight: acknowledgingReview } =
     review;
@@ -143,13 +138,16 @@ export function SessionCardView({
   const accessibilityLabel = [
     accessibilityLabelPrefix,
     displayName,
-    pendingAttentionLabel ?? (needsReview ? '검수 필요' : statusLabel),
+    pendingAttentionCount > 0
+      ? `${translate('app-shell:sessionFeedScreen.needsAReply')}${attentionCount}`
+      : needsReview ? translate('app-sessions:sessionCard.needsReview') : statusLabel,
     firstPendingAttention?.title,
-    firstPendingAttention?.requiresDetail ? '상세에서 확인' : null,
+    firstPendingAttention?.requiresDetail ? translate('ui:attention.openDetails') : null,
     agentLabel,
     caller.accessibilityLabel,
     contextText,
     modelLabel,
+    session.historyArchived ? translate('app-sessions:sessionCard.historyArchived') : null,
     formatRelativeTime(activityTimestamp),
   ].filter(Boolean).join(', ');
 
@@ -209,7 +207,7 @@ export function SessionCardView({
             </Text>
             {narrow ? (
               <Text testID={timeTestID} style={styles.time} numberOfLines={1}>
-                {formatRelativeTime(activityTimestamp)}
+                {formatShortRelativeTime(activityTimestamp)}
               </Text>
             ) : null}
           </View>
@@ -223,6 +221,19 @@ export function SessionCardView({
               {contextText}
             </Text>
           </View>}
+          {session.historyArchived ? (
+            <View testID="session-card-archive-row" style={{ alignSelf: 'flex-start', marginTop: t.uiSpacing.xxs }}>
+              <StatusChip
+                testID="session-card-archived-chip"
+                label={translate('app-sessions:sessionCard.historyArchived')}
+                color={t.colors.textSecondary}
+                tint={t.colors.textSecondary}
+                accessibilityHint={translate('app-sessions:sessionCard.historyArchivedHint')}
+                size="small"
+                flush
+              />
+            </View>
+          ) : null}
         </View>
         {!narrow || needsReview ? (
         <View testID="session-card-right-rail" style={styles.rightRail}>
@@ -239,8 +250,8 @@ export function SessionCardView({
             <CompactTouchTarget
               testID="session-card-review-ack"
               accessibilityRole="button"
-              accessibilityLabel="검수 결과 확인"
-              accessibilityHint="이 세션의 결과를 확인한 것으로 표시합니다"
+              accessibilityLabel={translate('app-sessions:sessionCard.acknowledgeResult')}
+              accessibilityHint={translate('app-sessions:sessionCard.acknowledgeHint')}
               disabled={acknowledgingReview}
               onPress={acknowledgeReview}
               frameStyle={styles.reviewTouchFrame}
@@ -250,7 +261,7 @@ export function SessionCardView({
               {acknowledgingReview ? (
                 <ActivityIndicator size="small" color={t.colors.warningText} />
               ) : (
-                <Text style={styles.reviewButtonText}>검수 필요</Text>
+                <Text style={styles.reviewButtonText}>{translate('app-sessions:sessionCard.reviewButton')}</Text>
               )}
             </CompactTouchTarget>
           ) : (
@@ -268,7 +279,7 @@ export function SessionCardView({
           )}
           {!narrow ? (
             <Text testID={timeTestID} style={styles.time} numberOfLines={1}>
-              {formatRelativeTime(activityTimestamp)}
+              {formatShortRelativeTime(activityTimestamp)}
             </Text>
           ) : null}
         </View>

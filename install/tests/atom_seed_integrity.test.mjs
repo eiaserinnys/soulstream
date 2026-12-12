@@ -1,6 +1,6 @@
 // Integrity checks for the public atom seed.
 //
-// The seed and the two portraits are published byte-for-byte as reviewed; the
+// The seed and the portraits are published byte-for-byte as reviewed; the
 // sha256 comparison in the unit's verify step owns the byte-identity check.
 // This file checks the seed's internal contract:
 // shape, ordering, placeholders, link blocks, forbidden patterns, profile
@@ -23,12 +23,11 @@ import { completeLanguages } from '../seed/locales/languages.mjs';
 import { readLocalizedSeed } from '../seed/locales/seed.mjs';
 import { forbiddenSeedText } from '../seed/locales/text.mjs';
 import { compareLinkBlocks, extractLinkBlocks, parseLinkBlockBody } from './support/seed_link_blocks.mjs';
+import { DEFINITION, DEFINITION_SEED_NAMES, LEAD, REVIEWER } from './support/default_agents.mjs';
 
 const SEED_PATH = fileURLToPath(new URL('../seed/atom-seed.json', import.meta.url));
-const PORTRAIT_PATHS = {
-  seosoyoung: fileURLToPath(new URL('../assets/portraits/seosoyoung.png', import.meta.url)),
-  'seosoyoung-pas': fileURLToPath(new URL('../assets/portraits/seosoyoung-pas.png', import.meta.url)),
-};
+const PORTRAIT_PATHS = Object.fromEntries(DEFINITION.agents.filter((agent) => agent.portrait)
+  .map((agent) => [agent.agent_id, fileURLToPath(new URL(`../${agent.portrait}`, import.meta.url))]));
 
 const SEED = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
 const CARDS = SEED.entries.filter((entry) => entry.entry_kind === 'card');
@@ -47,14 +46,24 @@ function seedTexts(seed) {
   return rows;
 }
 
-test('seed shape: schema, entry counts, exported keys, roots', () => {
+test('seed shape: schema and roots', () => {
   assert.equal(SEED.schema_version, 1);
-  assert.equal(SEED.entries.length, 210);
-  assert.equal(CARDS.length, 172);
+  assert.equal(SEED.entries.length, 229);
+  assert.equal(CARDS.length, 191);
   assert.equal(SYMLINKS.length, 38);
-  assert.equal(Object.keys(SEED.exported_keys).length, 20);
+  assert.equal(Object.keys(SEED.exported_keys).length, 25);
   const roots = SEED.entries.filter((entry) => (entry.parent ?? null) === null).map((entry) => entry.title);
   assert.deepEqual(roots, ['에이전트', '프로젝트', '실수 사례']);
+});
+
+test('the seed exports every name the default agent definition and the installer call', () => {
+  assert.ok(DEFINITION_SEED_NAMES.length > 0);
+  const installerPath = new URL('../install.sh', import.meta.url);
+  const installer = fs.readFileSync(installerPath, 'utf8');
+  const [, names] = /^ATOM_SEED_NAMES='([^']+)'$/m.exec(installer);
+  for (const name of new Set([...DEFINITION_SEED_NAMES, ...names.split(/\s+/)])) {
+    assert.ok(Object.hasOwn(SEED.exported_keys, name), `missing seed export: ${name}`);
+  }
 });
 
 test('validateSeed accepts the approved seed and rejects contract violations', () => {
@@ -86,10 +95,10 @@ test('validateSeed accepts the approved seed and rejects contract violations', (
   assert.throws(() => validateSeed(badExport), /does not exist/);
 });
 
-test('buildCreatePayload: 172 creates, seed order, positions, body under the Fastify limit', () => {
+test('buildCreatePayload: 191 creates, seed order, positions, body under the Fastify limit', () => {
   const installId = '00000000-0000-4000-8000-000000000000';
   const payload = buildCreatePayload(SEED, installId);
-  assert.equal(payload.creates.length, 172);
+  assert.equal(payload.creates.length, 191);
   assert.deepEqual(payload.creates.map((item) => item.temp_id), CARDS.map((entry) => entry.key));
   const size = Buffer.byteLength(JSON.stringify(payload));
   assert.ok(size < 1_048_576, `batch body is ${size} bytes`);
@@ -153,9 +162,10 @@ function seedStringFields(seed) {
 // --- install profile arguments ---------------------------------------------
 
 test('agent_id / profile / mcp_profile arguments match the install profile set', () => {
+  const agentIds = new Set([...DEFINITION.agents.map((agent) => agent.agent_id), 'claude-default', 'codex-default', 'antigravity-default']);
   const allowed = {
-    agent_id: new Set(['seosoyoung', 'seosoyoung-pas', 'card-orchestrator', 'claude-default', 'codex-default', 'antigravity-default']),
-    agentId: new Set(['seosoyoung', 'seosoyoung-pas', 'card-orchestrator', 'claude-default', 'codex-default', 'antigravity-default']),
+    agent_id: agentIds,
+    agentId: agentIds,
     profile: new Set(['default', 'pas']),
     mcp_profile: new Set(['default', 'pas']),
   };
@@ -179,11 +189,14 @@ test('agent_id / profile / mcp_profile arguments match the install profile set',
 
 // --- first request path -----------------------------------------------------
 
-test('first request path: the PAS role runs cards under the default agent and card-work links documents by relative url', () => {
+test('first request path: the PAS prefers the card lead for code cards and card-work links documents by relative url', () => {
   const content = (key) => SEED.entries.find((entry) => entry.key === key)?.content ?? '';
   const pasRole = content('seosoyoung.rules_pas.pas_role');
   assert.ok(pasRole.includes('run=true'), 'pas_role must tell the PAS to run the card it creates');
-  assert.ok(pasRole.includes('agent_id: "seosoyoung"'), 'pas_role must name the default card assignee agent');
+  const lead = LEAD.agent_id;
+  assert.match(pasRole, new RegExp(`코드를 고치는 카드[^\\n]*\`list_local_agents\`[^\\n]*\`${lead}\`[^\\n]*agent_id: "${lead}"`));
+  assert.match(pasRole, new RegExp(`코드 카드[^\\n]*\`${lead}\`[^\\n]*없거나[^\\n]*코드를 고치지 않는 카드[^\\n]*agent_id: "${REVIEWER.agent_id}"`));
+  assert.match(pasRole, new RegExp(`\`available: true\`[^\\n]*\`${lead}\`의 \`model_preset\`은 Claude의 가용 프리셋`));
   const cardWork = content('skill.card_work.body');
   assert.ok(cardWork.includes('/?document='), 'card-work must show the relative document link form');
   assert.ok(cardWork.includes('document.id'), 'card-work must name the document id to use');
@@ -286,10 +299,9 @@ test('new skill bodies only link to skills and catalogs that the seed carries', 
 
 test('guidance cards carry the first-conversation, daily-review, repository and project-memory rules', () => {
   const pasRole = contentOf('seosoyoung.rules_pas.pas_role');
-  for (const text of ['첫 대화 안내', '카드가 0장', '일간 정리', '`put_report_entry`', '"ask"', 'Asia/Seoul', '저장소 연결 확인', '`git-setup`', '`list_worktrees`']) {
+  for (const text of ['첫 대화 안내', '카드가 0장', '일간 정리', '`publish_chat_ui`', '「켜기」', 'Asia/Seoul', '저장소 연결 확인', '`git-setup`', '`list_worktrees`']) {
     assert.ok(pasRole.includes(text), `pas_role is missing: ${text}`);
   }
-  assert.ok(pasRole.includes('run=true') && pasRole.includes('agent_id: "seosoyoung"'));
   const projects = contentOf('projects.root');
   for (const text of ['개요와 경로', '아키텍처와 결정', '개발 주의사항', '4,000자', '1,500자', '`initial_context`', '`atomReferences`', '`batch_page_operations`', '`expected_version`']) {
     assert.ok(projects.includes(text), `projects.root is missing: ${text}`);
@@ -299,8 +311,8 @@ test('guidance cards carry the first-conversation, daily-review, repository and 
   assert.ok(contentOf('skill.worktree_manager.body').includes('`git-setup`'));
   assert.ok(contentOf('common.rules.skill_dispatch').includes('스크립트와 자산은 `$AGENT_COMMON_FILES_DIR/skills/<스킬명>/`에서 읽는다.'));
   const settings = contentOf('common.soulstream_guide.settings');
-  for (const heading of ['## 개인 환경', '## 세션과 작업', '## 에이전트와 노드', '## 기록과 관리']) assert.ok(settings.includes(heading), `settings is missing ${heading}`);
-  for (const tab of ['Git과 저장소', '스킬과 카탈로그', '코딩 에이전트 연결', '파일 저장소']) assert.ok(settings.includes(tab), `settings is missing ${tab}`);
+  for (const heading of ['## 개인 환경', '## 세션과 작업', '## 에이전트', '## 노드와 연결', '## 기록과 관리']) assert.ok(settings.includes(heading), `settings is missing ${heading}`);
+  for (const tab of ['Git과 저장소', '스킬과 카탈로그', 'AI 연결과 사용량', '파일 저장소']) assert.ok(settings.includes(tab), `settings is missing ${tab}`);
   assert.ok(contentOf('common.soulstream_guide.config_files').includes('`AGENT_COMMON_FILES_DIR`'));
 });
 
@@ -314,14 +326,15 @@ test('seed guidance names the settings tabs the way the dashboard does', () => {
   const unified = SEED.entries.filter((entry) => /작업과 실행/.test(`${entry.title ?? ''}\n${entry.content ?? ''}`)).map((entry) => entry.key);
   assert.deepEqual(unified, [], 'the dashboard has no 작업과 실행 group');
   const codingLogin = contentOf('common.soulstream_guide.coding_login');
-  assert.ok(codingLogin.includes('코딩 에이전트 연결') && codingLogin.includes('에이전트와 노드'));
-  assert.ok(contentOf('common.soulstream_guide.first_window').includes('코딩 에이전트 연결'));
-  const staleTab = /설정 → 코딩 에이전트(?! 연결)|설정 → 에이전트(?!와 노드| 프로필)/;
+  assert.ok(codingLogin.includes('AI 연결과 사용량') && codingLogin.includes('노드와 연결'));
+  assert.ok(contentOf('common.soulstream_guide.first_window').includes('AI 연결과 사용량'));
+  const staleTab = /설정 → 코딩 에이전트|설정 → 에이전트 프로필|에이전트와 노드/;
   const stale = SEED.entries.filter((entry) => staleTab.test(entry.content ?? '')).map((entry) => entry.key);
   assert.deepEqual(stale, [], 'settings tabs must use the dashboard labels');
 });
 
 const adminMark = { ko: '(관리자)', en: ' (Admin)', ja: '（管理者）', 'zh-Hans': '（管理员）' };
+const buttonQuotes = { ko: ['「', '」'], en: ['“', '”'], ja: ['「', '」'], 'zh-Hans': ['“', '”'] };
 
 for (const lang of completeLanguages) {
   const { seed } = readLocalizedSeed(SEED_PATH, lang);
@@ -337,7 +350,7 @@ for (const lang of completeLanguages) {
     }
   });
 
-  test(`${lang} placeholders: 47 cards, 79 references, 70 distinct card keys, no card_id form`, () => {
+  test(`${lang} placeholders: 52 cards, 85 references, 73 distinct card keys, no card_id form`, () => {
     const replacements = cards.filter((entry) => placeholderKeys(entry.content ?? '').length > 0);
     const symlinks = seed.entries.filter((entry) => entry.entry_kind === 'symlink');
     const cardKeys = new Set(cards.map((entry) => entry.key));
@@ -350,9 +363,9 @@ for (const lang of completeLanguages) {
         assert.ok(cardKeys.has(key), `placeholder points at a non-card key: ${key}`);
       }
     }
-    assert.equal(replacements.length, 47);
-    assert.equal(references, 79);
-    assert.equal(distinct.size, 70);
+    assert.equal(replacements.length, 52);
+    assert.equal(references, 85);
+    assert.equal(distinct.size, 73);
     for (const [, text] of seedTexts(seed)) {
       assert.equal(text.includes('{{card_id:'), false, 'seed must not use the {{card_id: placeholder form');
     }
@@ -403,13 +416,24 @@ for (const lang of completeLanguages) {
     assert.equal(readInstallerText(lang).codingAgentsPath, expected);
   });
 
+  test(`${lang} card question guidance names the ask-back button the way the dashboard does`, () => {
+    const cardsFile = new URL(`../../packages/i18n/src/locales/${lang}/cards.json`, import.meta.url);
+    const [open, close] = buttonQuotes[lang];
+    const button = `${open}${JSON.parse(fs.readFileSync(cardsFile, 'utf8')).askBack}${close}`;
+    for (const key of ['seosoyoung.rules_pas.persistent_report', 'skill.card_work.body']) {
+      const content = seed.entries.find((entry) => entry.key === key).content;
+      assert.ok(content.includes(button), `${key} does not name the ask-back button ${button}`);
+      assert.ok(!content.includes('質問を返す'), `${key} still uses an old ask-back button name`);
+    }
+  });
+
   test(`${lang} settings card lists every dashboard group and tab with the same admin marks`, () => {
     const source = fs.readFileSync(new URL('../../unified-dashboard/client/components/config/configTabs.ts', import.meta.url), 'utf8');
     const tabs = [...source.matchAll(/\{ id: "(\w+)", label: "([^"]+)",[^\n]*?group: "(\w+)", adminOnly: (true|false)/g)]
       .map(([, id, , group, admin]) => ({ label: dictionary.tabs[id].label, group, adminOnly: admin === 'true' }));
     const groups = [...source.matchAll(/\{ id: "(\w+)", label: "([^"]+)" \}/g)].map(([, id]) => dictionary.groups[id]);
-    assert.equal(tabs.length, 20, 'expected 20 CONFIG_TABS labels');
-    assert.equal(groups.length, 4, 'expected 4 CONFIG_TAB_GROUPS labels');
+    assert.equal(tabs.length, 24, 'expected 24 CONFIG_TABS labels');
+    assert.equal(groups.length, 5, 'expected 5 CONFIG_TAB_GROUPS labels');
     const settings = seed.entries.find((entry) => entry.key === 'common.soulstream_guide.settings').content;
     for (const group of groups) assert.ok(settings.includes(`## ${group}\n`), `settings is missing the group heading ${group}`);
     for (const tab of tabs) {

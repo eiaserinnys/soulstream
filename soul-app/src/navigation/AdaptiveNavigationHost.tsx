@@ -39,7 +39,7 @@ export function AdaptiveNavigationHost({ device, containerRef = navigationRef }:
     const workspace = continuity.getViewState<SettingsWorkspaceContinuityState>(SETTINGS_WORKSPACE_CONTINUITY_KEY);
     const previousLocation = continuity.getLastLocation();
     if (source === 'phone') {
-      return readPhoneLocation(state, { previousLocation, settingsCategory: workspace?.category });
+      return readPhoneLocation(state, { previousLocation, settingsCategory: workspace?.category, searchQuery: useSearchStore.getState().query });
     }
     const ui = useUIStore.getState();
     const overlayKey = ui.selectedFolderPageId ?? ui.selectedCardId;

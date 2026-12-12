@@ -2,6 +2,7 @@ import type {
   UsageStatsDayDetail,
   UsageStatsInputPart,
 } from "@soulstream/wire-schema/session-statistics";
+import type { ModelCatalogConfig } from "@soulstream/model-catalog";
 import type { SessionStatisticsReadResult } from "./session_statistics_types.js";
 import { sessionStatisticsInPeriod } from "./session_statistics_scope.js";
 import { sessionStatisticsCompareText, sessionStatisticsDate, sessionStatisticsSourceKey, type SessionStatisticsScope } from "./session_statistics_aggregate.js";
@@ -18,8 +19,8 @@ const NON_COMPARABLE_REASONS = new Set([
   "material_breakdown_unavailable",
 ]);
 
-function rowDate(row: Row): string | null {
-  return sessionStatisticsDate(row.owner_recorded_at ?? row.fact?.recorded_at ?? null);
+function rowDate(row: Row, timezone: string): string | null {
+  return sessionStatisticsDate(row.owner_recorded_at ?? row.fact?.recorded_at ?? null, timezone);
 }
 
 function sampleId(row: Row): string {
@@ -41,7 +42,7 @@ function hasMaterialForSample(
   return inputId !== null && materialInputs.has(JSON.stringify([sample.session_id, inputId]));
 }
 
-function materialSampleCoverage(materialRows: readonly Row[], readRows: readonly Row[], date: string) {
+function materialSampleCoverage(materialRows: readonly Row[], readRows: readonly Row[], date: string, timezone: string) {
   const sampleTypes = new Map<string, Set<string>>();
   const materialSamples = new Set<string>();
   const materialInputs = new Set<string>();
@@ -59,7 +60,7 @@ function materialSampleCoverage(materialRows: readonly Row[], readRows: readonly
   const usageByInput = new Set<string>();
   const inputRows: Row[] = [];
   for (const row of readRows) {
-    if (rowDate(row) !== date) continue;
+    if (rowDate(row, timezone) !== date) continue;
     if (row.row_kind === "usage") {
       usageSamples.set(sampleId(row), row);
       const inputId = row.input_id ?? row.fact?.input_id ?? null;
@@ -91,8 +92,9 @@ export function buildSessionStatisticsMaterial(
   read: SessionStatisticsReadResult,
   date: string,
   scope: SessionStatisticsScope = {},
+  catalog?: ModelCatalogConfig,
 ): MaterialResult {
-  const filteredRows = sessionStatisticsRowsForQuery(read, scope);
+  const filteredRows = sessionStatisticsRowsForQuery(read, scope, catalog);
   const ownerDates = new Map<string, string>();
   for (const row of filteredRows) {
     if (row.row_kind !== "usage" || row.state !== "owned" || row.fact?.fact_kind !== "usage"
@@ -109,7 +111,7 @@ export function buildSessionStatisticsMaterial(
   const sourceKeys = new Set<string>();
   for (const row of queryRows) {
     const fact = row.fact;
-    if (!fact || row.state !== "owned" || rowDate(row) !== date) continue;
+    if (!fact || row.state !== "owned" || rowDate(row, read.range.timezone) !== date) continue;
     if (row.row_kind === "input_material" && fact.fact_kind === "input_material") {
       const sourceKey = sessionStatisticsSourceKey(row.session_id, fact.event_id, fact.part_key);
       if (sourceKeys.has(sourceKey) || fact.category === "harness_internal") continue;
@@ -124,6 +126,7 @@ export function buildSessionStatisticsMaterial(
     category: string;
     sourceKey: string | null;
     measurement: UsageStatsInputPart["measurement"];
+    chars: number | null;
     tokens: number;
     hasTokens: boolean;
   }>();
@@ -136,12 +139,16 @@ export function buildSessionStatisticsMaterial(
       category,
       sourceKey: fact.source_key,
       measurement,
+      chars: null,
       tokens: 0,
       hasTokens: false,
     };
     if (fact.approximate_tokens !== null) {
       group.tokens += fact.approximate_tokens;
       group.hasTokens = true;
+    }
+    if (fact.raw_chars_utf16 !== null) {
+      group.chars = (group.chars ?? 0) + fact.raw_chars_utf16;
     }
     grouped.set(key, group);
   }
@@ -155,6 +162,7 @@ export function buildSessionStatisticsMaterial(
     .map((group) => ({
       category: group.category,
       source_key: group.sourceKey,
+      raw_chars_utf16: group.chars,
       approximate_tokens: group.hasTokens ? group.tokens : null,
       share: hasKnownTotal && knownTotal > 0 && group.hasTokens ? group.tokens / knownTotal : null,
       measurement: group.measurement,
@@ -162,6 +170,7 @@ export function buildSessionStatisticsMaterial(
   parts.push({
     category: "harness_internal",
     source_key: null,
+    raw_chars_utf16: null,
     approximate_tokens: null,
     share: null,
     measurement: "unobserved",
@@ -169,18 +178,20 @@ export function buildSessionStatisticsMaterial(
 
   const calibrationReasons = new Set<string>(["missing_source_token_breakdown"]);
   for (const row of queryRows) {
-    if (rowDate(row) !== date || !row.fact) continue;
+    if (rowDate(row, read.range.timezone) !== date || !row.fact) continue;
     for (const quality of row.fact.quality) {
       if (NON_COMPARABLE_REASONS.has(quality)) calibrationReasons.add(quality);
     }
   }
-  const counts = materialSampleCoverage(materialRows, queryRows, date);
+  const counts = materialSampleCoverage(materialRows, queryRows, date, read.range.timezone);
   return {
     input_material: {
       basis: "observed_input_material",
       unit: "approximate_tokens",
       estimate_method: "utf16_chars_div4_ceil_v1",
       method: "combined_visible",
+      observed_chars_utf16: parts.reduce<number | null>((sum, part) =>
+        part.raw_chars_utf16 == null ? sum : (sum ?? 0) + part.raw_chars_utf16, null),
       observed_approximate_tokens: hasKnownTotal ? knownTotal : null,
       parts,
       calibration: {

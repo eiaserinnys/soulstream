@@ -12,6 +12,7 @@
 | 에이전트 | Agent | エージェント |
 | 검수 | Review | レビュー |
 | 대기열 | Queue | キュー |
+| 배포 | Deploy | デプロイ |
 | 개입 | Intervention | 介入 |
 | 지침 | Instructions | 指示 |
 
@@ -114,6 +115,7 @@
 | 취소 | Canceled (status), Cancel (action) | キャンセル済み (状態)、キャンセル (操作) |
 | 확인 항목 | Check items | 確認項目 |
 | 커멘트 | Comment | コメント |
+| 작업 이력 | Work history | 作業履歴 |
 | 선행 카드 | Prerequisite cards | 先行カード |
 | 인계 요약 | Handoff summary | 引き継ぎ要約 |
 | 지금 | Now | 現在 |
@@ -156,7 +158,7 @@
 | 검수할 출처 | Sources to review | レビュー対象の送信元 |
 | 지속 지시 | Standing instructions | 継続指示 |
 | 대체 모델 | Fallback model | 代替モデル |
-| 노력 | Reasoning effort | 推論強度 |
+| 추론 강도 | Reasoning effort | 推論強度 |
 | 계정 여유 | Account headroom | アカウントの残り使用枠 |
 | 세대 교체 | Generation changed | 世代交代 |
 | 동시 실행 상한 | Concurrency limit | 同時実行上限 |

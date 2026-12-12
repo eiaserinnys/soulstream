@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { describe, expect, it, vi } from "vitest";
 
@@ -5,15 +7,19 @@ import type { ServiceCaller } from "../src/auth/service_caller.js";
 import { ModelPresetAvailabilityError } from "../src/model/model_preset_availability.js";
 import type { SessionCreateRouteResponse } from "../src/session/session_create_route_response.js";
 import { SessionResourceAccessError } from "../src/session/session_resource_access.js";
-import { PERSISTENT_INITIAL_INSTRUCTION } from "@soulstream/wire-schema/conversation-visibility";
+import {
+  EXECUTE_INSTRUCTION_PROMPT,
+  isPersistentInitialInstructionText,
+  PERSISTENT_INITIAL_INSTRUCTION,
+} from "@soulstream/wire-schema/conversation-visibility";
 import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
 import { registerPersistentSessionSettingsRoutes } from "../src/session/persistent_session_settings_routes.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 // POST /api/persistent-sessions/bootstrap makes the default PAS through the ordinary create path.
 // Fastify and fake deps only; no database.
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const PAS_AGENT = "install-pas";
 const NODE = "worker-node";
 
@@ -31,6 +37,7 @@ type Options = {
   /** When set, createSession waits for this promise so a second request can overlap. */
   createGate?: Promise<void>;
   createStatus?: number;
+  installLanguage?: string;
 };
 
 function persistentRow(sessionId: string, folderId: string | null = null): Json {
@@ -40,7 +47,7 @@ function persistentRow(sessionId: string, folderId: string | null = null): Json 
     node_id: NODE,
     folder_id: folderId,
     agent_id: PAS_AGENT,
-    model_preset: "claude-opus",
+    model_preset: "claude-sigma",
     model: "claude-opus-model",
     reasoning_effort: "high",
     metadata: [{ type: "persistent_session", value: { enabled: true } }],
@@ -64,10 +71,11 @@ function buildApp(options: Options = {}): {
   let created = 0;
   let callerIdCalls = 0;
   const service = new PersistentSessionSettingsService({
-    defaultExecutionNodeId: NODE,
+    defaultExecutionNodeId: () => NODE,
     connectedNodeIds: () => [NODE],
     defaultPasAgentId: PAS_AGENT,
     ...(options.enabled === undefined ? {} : { bootstrapEnabled: options.enabled }),
+    ...(options.installLanguage === undefined ? {} : { installLanguage: options.installLanguage }),
     resolveCallerId: async () => {
       callerIdCalls += 1;
       return options.callerId === undefined ? "person@example.com" : options.callerId;
@@ -139,7 +147,7 @@ function buildApp(options: Options = {}): {
       requireAvailable: () => undefined as never,
     },
     profiles: { listAgentProfiles: async () =>
-      options.profiles === null ? undefined : options.profiles ?? { [PAS_AGENT]: { name: "서소영 (PAS)" } } },
+      options.profiles === null ? undefined : options.profiles ?? { [PAS_AGENT]: { name: "새마음 (PAS)" } } },
     modelCatalog: catalog,
   } as never);
   const app = Fastify();
@@ -210,7 +218,7 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
   });
 
   it("answers 409 bootstrap_unavailable when the node advertises none of the catalog models", async () => {
-    const { app, createBodies } = buildApp({ enabled: true, advertisedPresets: ["gemini-4-carbon"] });
+    const { app, createBodies } = buildApp({ enabled: true, advertisedPresets: ["gemini-4-lima"] });
     const defaults = catalog.snapshot().persistent_defaults;
     const missingModels = [defaults.model_preset, ...defaults.fallback_models.map(model => model.model_preset)];
     const response = await post(app);
@@ -252,7 +260,7 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
   it("creates through the ordinary create path and answers 201", async () => {
     const { app, createBodies, sentSettings, renames } = buildApp({
       enabled: true,
-      advertisedPresets: ["claude-opus", "codex-6.2-sol"],
+      advertisedPresets: ["claude-sigma", "codex-6.2-quebec"],
     });
     const response = await post(app);
     expect(response.statusCode).toBe(201);
@@ -261,21 +269,42 @@ describe("POST /api/persistent-sessions/bootstrap", () => {
     expect(createBodies[0]).toMatchObject({
       profile: PAS_AGENT,
       nodeId: NODE,
-      model_preset: "claude-opus",
+      model_preset: "claude-sigma",
       reasoningEffort: "high",
       initial_instruction: PERSISTENT_INITIAL_INSTRUCTION,
     });
     expect(createBodies[0]).not.toHaveProperty("folderId");
-    expect(renames).toEqual([{ sessionId: "pas-bootstrap-1", name: "서소영" }]);
+    expect(renames).toEqual([{ sessionId: "pas-bootstrap-1", name: "새마음" }]);
     expect(sentSettings.at(-1)).toMatchObject({
       type: "set_persistent_session_settings",
       agentSessionId: "pas-bootstrap-1",
       enabled: true,
       settings: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
-        fallback_models: [{ model_preset: "codex-6.2-sol", reasoning_effort: "high" }],
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
+        fallback_models: [{ model_preset: "codex-6.2-quebec", reasoning_effort: "high" }],
       },
     });
+    await app.close();
+  });
+
+  it.each(["en", "ja", "zh-Hans"])("writes the first instruction in the %s installation language", async (language) => {
+    const { app, createBodies, service } = buildApp({ enabled: true, installLanguage: language });
+    expect((await post(app)).statusCode).toBe(201);
+    const instruction = String(createBodies[0]!.initial_instruction);
+    const { workspaceFolder } = JSON.parse(readFileSync(
+      new URL(`../../install/seed/locales/${language}/installer.json`, import.meta.url), "utf8",
+    )) as { workspaceFolder: string };
+    expect(instruction).not.toBe(PERSISTENT_INITIAL_INSTRUCTION);
+    expect(instruction).toContain(workspaceFolder);
+    expect((await service.createDefaults()).initial_instruction).toBe(instruction);
+    await app.close();
+  });
+
+  it.each([undefined, "fr"])("keeps the Korean first instruction when the installation language is %s", async (language) => {
+    const { app, createBodies } = buildApp({ enabled: true, ...(language === undefined ? {} : { installLanguage: language }) });
+    expect((await post(app)).statusCode).toBe(201);
+    expect(createBodies[0]!.initial_instruction).toBe(PERSISTENT_INITIAL_INSTRUCTION);
+    expect(isPersistentInitialInstructionText(`${EXECUTE_INSTRUCTION_PROMPT}\n${PERSISTENT_INITIAL_INSTRUCTION}`)).toBe(true);
     await app.close();
   });
 

@@ -33,7 +33,9 @@ import {
   Mail,
   Lock,
 } from "lucide-react";
-import type { McpIcon, McpServer } from "../../lib/mcp-api";
+import { MCP_ICON_COLORS as COLORS, MCP_ICON_SYMBOLS, brandColors, suggestBrands, searchBrands, type Brand } from "../../../../packages/wire-schema/src/agent_profile_mcp_icons";
+import type { McpServer } from "../../../../packages/wire-schema/src/agent_profile_mcp";
+import type { McpIcon } from "../../lib/mcp-api";
 import { SettingsAlert } from "../config/SettingsListDetail";
 import "./mcp.css";
 
@@ -63,59 +65,6 @@ export const SYMBOLS = {
   mail: Mail,
   lock: Lock,
 };
-export const COLORS = [
-  "node-user",
-  "node-response",
-  "node-thinking",
-  "node-plan",
-  "node-tool",
-  "node-intervention",
-  "node-input-request",
-  "node-system",
-];
-type Brand = { slug: string; title: string; hex: string };
-
-function luminance(rgb: number[]) {
-  return rgb
-    .map((c) => {
-      const n = c / 255;
-      return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
-    })
-    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-}
-export function brandColors(hex: string) {
-  const rgb = (hex.replace("#", "").match(/.{2}/g) ?? ["80", "80", "80"]).map(
-    (c) => parseInt(c, 16),
-  );
-  const l = luminance(rgb);
-  if (l < 0.08)
-    return {
-      bg: "#18181b",
-      fg: "#ffffff",
-      darkBg: "#f4f4f5",
-      darkFg: "#18181b",
-    };
-  if (l > 0.72)
-    return {
-      bg: "#18181b",
-      fg: `#${hex.replace("#", "")}`,
-      darkBg: "#18181b",
-      darkFg: `#${hex.replace("#", "")}`,
-    };
-  const background = rgb.map((c) => c * 0.14 + 24 * 0.86);
-  let corrected = rgb;
-  for (let step = 0; step <= 100; step += 1) {
-    corrected = rgb.map((c) => Math.round(c + ((255 - c) * step) / 100));
-    if ((luminance(corrected) + 0.05) / (luminance(background) + 0.05) >= 4.5)
-      break;
-  }
-  return {
-    bg: `color-mix(in srgb, #${hex.replace("#", "")} 14%, transparent)`,
-    fg: `#${hex.replace("#", "")}`,
-    darkBg: `color-mix(in srgb, #${hex.replace("#", "")} 14%, transparent)`,
-    darkFg: `rgb(${corrected.join(" ")})`,
-  };
-}
 
 export function McpIconTile({
   id,
@@ -281,27 +230,8 @@ export function McpIconPicker({
       active = false;
     };
   }, [mode, brands.length]);
-  const suggestions = useMemo(() => {
-    let host = "";
-    try {
-      host = new URL(url).hostname.split(".")[0];
-    } catch {
-      /* 입력 중인 주소 */
-    }
-    const terms = [id, name, host]
-      .map((s) => s.toLowerCase().replace(/[^a-z0-9]/g, ""))
-      .filter(Boolean);
-    return brands.filter((item) => terms.includes(item.slug)).slice(0, 3);
-  }, [brands, id, name, url]);
-  const found = search.trim()
-    ? brands
-        .filter((item) =>
-          `${item.title} ${item.slug}`
-            .toLowerCase()
-            .includes(search.toLowerCase()),
-        )
-        .slice(0, 18)
-    : suggestions;
+  const suggestions = useMemo(() => suggestBrands(brands, id, name, url), [brands, id, name, url]);
+  const found = search.trim() ? searchBrands(brands, search) : suggestions;
   return (
     <div className="space-y-3 rounded-floor bg-muted/30 p-3">
       <div>
@@ -374,7 +304,7 @@ export function McpIconPicker({
       {mode === "symbol" ? (
         <div className="space-y-2">
           <div className="grid grid-cols-6 gap-1 lg:grid-cols-12">
-            {Object.entries(SYMBOLS).map(([key, Icon]) => (
+            {MCP_ICON_SYMBOLS.map((key) => { const Icon = SYMBOLS[key]; return (
               <Button
                 key={key}
                 type="button"
@@ -392,7 +322,7 @@ export function McpIconPicker({
               >
                 <Icon size={16} />
               </Button>
-            ))}
+            ); })}
           </div>
           <div className="flex flex-wrap gap-2">
             {COLORS.map((color) => (

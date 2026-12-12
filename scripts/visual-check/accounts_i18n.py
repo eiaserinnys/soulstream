@@ -18,7 +18,7 @@ from settings_toolbar_fakes import flow, open_settings, provider, quota, soon
 DETAIL = ".config-detail"
 DICT = ROOT / "packages/i18n/src/locales"
 EMAIL = "engineering-team-account@example.test"
-GIT_PATH = "/api/nodes/eiaserinnys/git"
+GIT_PATH = "/api/nodes/node-m/git"
 IDENTITY = {"name": "Example Engineering", "email": "engineering@example.test"}
 REPO = "internal-dashboard-and-release-automation"
 GIT = {
@@ -52,14 +52,14 @@ def account(account_id, email, priority):
         "usage": {
             "five_hour": {"used_percent": 100 if priority == 1 else 19.4, "resets_at": timestamp(minutes=37)},
             "seven_day": {"used_percent": 56.7, "resets_at": timestamp(days=3)},
-            "fable_weekly": None,
+            "scoped": [],
         },
     }
 
 
 def pool(accounts):
     return {
-        "mode": "pool", "accounts": accounts, "fable_pool": None,
+        "mode": "pool", "accounts": accounts, "scoped_pools": {},
         "pool": {"available_count": len(accounts), "total_count": len(accounts),
                  "best_weekly_remaining_percent": 43.3, "best_weekly_resets_at": timestamp(days=3),
                  "earliest_available_at": None},

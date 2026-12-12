@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OAuthConsentPage } from "./OAuthConsentPage";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 function jsonResponse(value: unknown): Response {
   return Response.json(value);
@@ -16,9 +17,7 @@ describe("OAuthConsentPage", () => {
   let root: Root;
 
   beforeEach(() => {
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
+    ({ container: host, root } = createDomView());
     window.history.replaceState(null, "", "/oauth/consent?interaction=interaction-1");
   });
 

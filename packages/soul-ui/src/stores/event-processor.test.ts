@@ -9,136 +9,63 @@
 import { describe, it, expect } from "vitest";
 import { processEventsBatch } from "./event-processor";
 import { createProcessingContext } from "./processing-context";
-import type { SoulSSEEvent } from "@shared/types";
+import type { EventTreeNode, SoulSSEEvent } from "@shared/types";
 import { flattenTree } from "../lib/flatten-tree";
 import { groupManuscriptMessages, groupMessages } from "../lib/grouping";
 import { buildChatTimelineItems } from "../components/chat/ChatView.thinking-indicator";
+import { createI18n } from "@soulstream/i18n";
+import { at, jevCandidatesEvent, publishedUi, reportTimelineEvent, wire } from "./event-fixtures.test-fixture";
 
-function makeUserMessageEvent(eventId: number): { event: SoulSSEEvent; eventId: number } {
-  return {
-    event: {
-      type: "user_message",
-      text: `msg-${eventId}`,
-      timestamp: 0,
-    } as unknown as SoulSSEEvent,
-    eventId,
-  };
+const koText = { t: createI18n("ko").t, language: "ko" as const };
+
+const project = (root: EventTreeNode | null) => flattenTree(root, { text: koText });
+const rowTypes = (root: EventTreeNode | null) => project(root).map((message) => message.treeNodeType);
+const textRows = (root: EventTreeNode | null) => project(root).filter((message) => message.treeNodeType === "text");
+const textContents = (root: EventTreeNode | null) => textRows(root).map((message) => message.content);
+
+function runBatch(
+  events: Parameters<typeof processEventsBatch>[0],
+  ctx = createProcessingContext(),
+  root: EventTreeNode | null = null,
+  lastEventId = 0,
+  ...skipDedup: [boolean?]
+) {
+  return processEventsBatch(events, ctx, root, "sess-1", null, lastEventId, ...skipDedup);
 }
 
-function makePromptSuggestionEvent(
-  eventId: number,
-  text: string,
-): { event: SoulSSEEvent; eventId: number } {
-  return {
-    event: {
-      type: "prompt_suggestion",
-      timestamp: 0,
-      text,
-    } as unknown as SoulSSEEvent,
-    eventId,
-  };
-}
-
-function makeTextStartEvent(eventId: number): { event: SoulSSEEvent; eventId: number } {
-  return {
-    event: {
-      type: "text_start",
-      timestamp: 0,
-    } as unknown as SoulSSEEvent,
-    eventId,
-  };
-}
-
-function makeAssistantMessageEvent(
-  eventId: number,
-  content: string,
-): { event: SoulSSEEvent; eventId: number } {
-  return {
-    event: {
-      type: "assistant_message",
-      content,
-      timestamp: eventId,
-    } as unknown as SoulSSEEvent,
-    eventId,
-  };
-}
-
-function makeCompleteEvent(eventId: number): { event: SoulSSEEvent; eventId: number } {
-  return {
-    event: {
-      type: "complete",
-      result: "Turn completed",
-      attachments: [],
-    } as unknown as SoulSSEEvent,
-    eventId,
-  };
-}
-
-function makeToolStartEvent(eventId: number, toolUseId: string): { event: SoulSSEEvent; eventId: number } {
-  return {
-    event: {
-      type: "tool_start",
-      timestamp: eventId,
-      tool_use_id: toolUseId,
-      tool_name: "Read",
-      tool_input: { file_path: toolUseId + ".ts" },
-    } as unknown as SoulSSEEvent,
-    eventId,
-  };
-}
-
-function makeTurnSummaryEvent(
-  eventId: number,
-  finalResponseEventId: number,
-  content = "턴에서 결정한 내용을 요약했다.",
-): { event: SoulSSEEvent; eventId: number } {
-  return {
-    event: {
-      type: "turn_summary",
-      content,
-      turn_start_event_id: 101,
-      final_response_event_id: finalResponseEventId,
-      parent_event_id: finalResponseEventId,
-      model: "gpt-5.6-terra",
-      latency_ms: 800,
-      attempts: 1,
-      timestamp: eventId,
-      unexpected_future_field: { safe: true },
-    } as unknown as SoulSSEEvent,
-    eventId,
-  };
-}
+const makeUserMessageEvent = (eventId: number) =>
+  at(eventId, wire("user_message", { text: `msg-${eventId}`, timestamp: 0 }));
+const makePromptSuggestionEvent = (eventId: number, text: string) =>
+  at(eventId, wire("prompt_suggestion", { timestamp: 0, text }));
+const makeTextStartEvent = (eventId: number) => at(eventId, wire("text_start", { timestamp: 0 }));
+const makeAssistantMessageEvent = (eventId: number, content: string) =>
+  at(eventId, wire("assistant_message", { content, timestamp: eventId }));
+const makeCompleteEvent = (eventId: number) =>
+  at(eventId, wire("complete", { result: "Turn completed", attachments: [] }));
+const makeToolStartEvent = (eventId: number, toolUseId: string) =>
+  at(eventId, wire("tool_start", {
+    timestamp: eventId, tool_use_id: toolUseId, tool_name: "Read", tool_input: { file_path: toolUseId + ".ts" },
+  }));
+const makeTurnSummaryEvent = (eventId: number, finalResponseEventId: number, content = "턴에서 결정한 내용을 요약했다.") =>
+  at(eventId, wire("turn_summary", {
+    content,
+    turn_start_event_id: 101,
+    final_response_event_id: finalResponseEventId,
+    parent_event_id: finalResponseEventId,
+    model: "gpt-5.6-terra",
+    latency_ms: 800,
+    attempts: 1,
+    timestamp: eventId,
+    unexpected_future_field: { safe: true },
+  }));
 
 describe("processEventsBatch — dedup", () => {
   it("accepts liveSeq=0 as the first exact live text event", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [{
-        event: {
-          type: "text_start",
-          timestamp: 0,
-          streamIdentity: "stream-zero",
-          liveSeq: 0,
-          liveTextMode: "replace",
-        } as SoulSSEEvent,
-        eventId: 0,
-      }, {
-        event: {
-          type: "text_delta",
-          timestamp: 1,
-          text: "first chunk",
-          streamIdentity: "stream-zero",
-          liveSeq: 1,
-          liveTextMode: "append",
-        } as SoulSSEEvent,
-        eventId: 0,
-      }],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([
+      at(0, wire("text_start", { timestamp: 0, streamIdentity: "stream-zero", liveSeq: 0, liveTextMode: "replace" })),
+      at(0, wire("text_delta", { timestamp: 1, text: "first chunk", streamIdentity: "stream-zero", liveSeq: 1, liveTextMode: "append" })),
+    ], ctx);
 
     expect(result.root?.children).toEqual([
       expect.objectContaining({ type: "text", content: "first chunk" }),
@@ -158,14 +85,7 @@ describe("processEventsBatch — dedup", () => {
       sources: [],
     };
 
-    const result = processEventsBatch(
-      [{ event, eventId: 12 }],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([at(12, event)], ctx);
 
     expect(result.updated).toBe(false);
     expect(result.root).toBeNull();
@@ -175,23 +95,8 @@ describe("processEventsBatch — dedup", () => {
 
   it("context_usage가 빈 트리에서도 context_usage node를 만든다", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [{
-        event: {
-          type: "context_usage",
-          used_tokens: 6_300,
-          max_tokens: 10_000,
-          percent: 63,
-          estimated: true,
-        } as SoulSSEEvent,
-        eventId: 14,
-      }],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const usage = wire("context_usage", { used_tokens: 6_300, max_tokens: 10_000, percent: 63, estimated: true });
+    const result = runBatch([at(14, usage)], ctx);
 
     expect(result.root?.children).toEqual([
       expect.objectContaining({
@@ -209,23 +114,12 @@ describe("processEventsBatch — dedup", () => {
 
   it("generation_started 행을 보존하고 커서가 전진한다", () => {
     const ctx = createProcessingContext();
-    const event = {
-      type: "generation_started",
-      generation: 2,
-      timestamp: 1731700000,
-    } as unknown as SoulSSEEvent;
+    const event = wire("generation_started", { generation: 2, timestamp: 1731700000 });
 
-    const result = processEventsBatch(
-      [{ event, eventId: 13 }],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([at(13, event)], ctx);
 
     expect(result.updated).toBe(true);
-    expect(flattenTree(result.root).map((message) => message.treeNodeType)).toEqual(["generation_started"]);
+    expect(rowTypes(result.root)).toEqual(["generation_started"]);
     expect(result.maxEventId).toBe(13);
     expect(ctx.nodeMap.has("generation-started-13")).toBe(true);
     expect(result.notifications).toEqual([]);
@@ -233,19 +127,11 @@ describe("processEventsBatch — dedup", () => {
 
   it("report_timeline 이벤트를 실제 store 경로에서 채팅 시스템 행으로 만든다", () => {
     const ctx = createProcessingContext();
-    const event = {
-      type: "report_timeline",
-      line_key: "card-1",
-      status: "review",
-      title: "검수 요청",
-      detail: "구현이 끝났습니다.",
-      card_id: "card-1",
-      card_number: 812,
-    } as SoulSSEEvent;
+    const event = reportTimelineEvent("card-1");
 
-    const result = processEventsBatch([{ event, eventId: 14 }], ctx, null, "sess-1", null, 0);
+    const result = runBatch([at(14, event)], ctx);
 
-    expect(flattenTree(result.root)).toEqual([
+    expect(project(result.root)).toEqual([
       expect.objectContaining({
         role: "system",
         content: "",
@@ -258,24 +144,12 @@ describe("processEventsBatch — dedup", () => {
 
   it("raw Jev 기록을 입력 아래에 투영하고 늦게 온 입력에 재배치한다", () => {
     const ctx = createProcessingContext();
-    const jevEvent = {
-      type: "debug", kind: "persistent_jev_candidates", timestamp: 15,
-      observation: {
-        input_id: "input-late",
-        selected: [{ kind: "card", card_id: "card-412", label: "#412", line: "카드 한 줄", score: 2, raw_score: 2.3 }],
-        candidate_counts: { turn_summaries: 0, cards: 1, search_sessions: 0, recent_completed_sessions: 0 },
-        model: "jev-latest",
-        latency_ms: 1,
-        top_raw_score: 2.3,
-      },
-    } as unknown as SoulSSEEvent;
-    const first = processEventsBatch([{ event: jevEvent, eventId: 15 }], ctx, null, "sess-1", null, 0, true);
-    expect(flattenTree(first.root)).toEqual([]);
-    const laterInput = {
-      type: "user_message", text: "내 입력", timestamp: 16, input_id: "input-late",
-    } as unknown as SoulSSEEvent;
-    const second = processEventsBatch([{ event: laterInput, eventId: 16 }], ctx, first.root, "sess-1", null, 0, true);
-    expect(flattenTree(second.root).map((message) => [message.treeNodeType, message.inputId ?? message.preparedInputId])).toEqual([
+    const jevEvent = jevCandidatesEvent("input-late");
+    const first = runBatch([at(15, jevEvent)], ctx, null, 0, true);
+    expect(project(first.root)).toEqual([]);
+    const laterInput = wire("user_message", { text: "내 입력", timestamp: 16, input_id: "input-late" });
+    const second = runBatch([at(16, laterInput)], ctx, first.root, 0, true);
+    expect(project(second.root).map((message) => [message.treeNodeType, message.inputId ?? message.preparedInputId])).toEqual([
       ["user_message", "input-late"], ["persistent_jev_candidates", "input-late"],
     ]);
   });
@@ -288,7 +162,7 @@ describe("processEventsBatch — dedup", () => {
       makeUserMessageEvent(11), // > lastEventId(10) → 처리
     ];
 
-    const result = processEventsBatch(events, ctx, null, "sess-1", null, 10);
+    const result = runBatch(events, ctx, null, 10);
 
     // 11만 트리에 추가됨, 5는 dedup으로 차단
     expect(result.updated).toBe(true);
@@ -305,7 +179,7 @@ describe("processEventsBatch — dedup", () => {
       makeUserMessageEvent(5), // 같은 id 중복 — skip 가드가 두 번째 차단
     ];
 
-    const result = processEventsBatch(events, ctx, null, "sess-1", null, 0);
+    const result = runBatch(events, ctx);
 
     expect(result.updated).toBe(true);
     // 첫 번째만 등록, 두 번째는 placeInTree에서 skip
@@ -322,22 +196,8 @@ describe("processEventsBatch — dedup", () => {
   it("eventId 없는 live-only 이벤트는 lastEventId 커서를 되돌리지 않는다", () => {
     const ctx = createProcessingContext();
 
-    const result = processEventsBatch(
-      [{
-        event: {
-          type: "text_start",
-          timestamp: 0,
-          tool_use_id: "item-live",
-          _live_only: true,
-        } as unknown as SoulSSEEvent,
-        eventId: 0,
-      }],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      42,
-    );
+    const liveOnlyStart = wire("text_start", { timestamp: 0, tool_use_id: "item-live", _live_only: true });
+    const result = runBatch([at(0, liveOnlyStart)], ctx, null, 42);
 
     expect(result.updated).toBe(true);
     expect(result.maxEventId).toBe(42);
@@ -347,14 +207,7 @@ describe("processEventsBatch — dedup", () => {
 describe("processEventsBatch — prompt_suggestion", () => {
   it("배치에 prompt_suggestion 1건: BatchResult.promptSuggestion에 sessionId+text", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [makePromptSuggestionEvent(11, "first")],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([makePromptSuggestionEvent(11, "first")], ctx);
 
     expect(result.promptSuggestion).toEqual({ sessionId: "sess-1", text: "first" });
     expect(result.clearPromptSuggestionFor).toBeNull();
@@ -362,49 +215,28 @@ describe("processEventsBatch — prompt_suggestion", () => {
 
   it("배치에 prompt_suggestion 여러 건: later wins (마지막 값이 정본)", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [
-        makePromptSuggestionEvent(11, "first"),
-        makePromptSuggestionEvent(12, "second"),
-        makePromptSuggestionEvent(13, "third"),
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([
+      makePromptSuggestionEvent(11, "first"),
+      makePromptSuggestionEvent(12, "second"),
+      makePromptSuggestionEvent(13, "third"),
+    ], ctx);
 
     expect(result.promptSuggestion).toEqual({ sessionId: "sess-1", text: "third" });
   });
 
   it("배치에 text_start가 포함되면 clearPromptSuggestionFor에 sessionId", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [makeTextStartEvent(11)],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([makeTextStartEvent(11)], ctx);
 
     expect(result.clearPromptSuggestionFor).toBe("sess-1");
   });
 
   it("배치에 text_start와 prompt_suggestion이 모두 있으면 둘 다 BatchResult에 담긴다 (dispatcher가 clear→set 순서로 적용)", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [
-        makeTextStartEvent(10),               // clear 신호
-        makePromptSuggestionEvent(20, "new"), // set 신호 (새 turn 직후)
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([
+      makeTextStartEvent(10),               // clear 신호
+      makePromptSuggestionEvent(20, "new"), // set 신호 (새 turn 직후)
+    ], ctx);
 
     expect(result.clearPromptSuggestionFor).toBe("sess-1");
     expect(result.promptSuggestion).toEqual({ sessionId: "sess-1", text: "new" });
@@ -432,93 +264,23 @@ describe("processEventsBatch — prompt_suggestion", () => {
 describe("processEventsBatch — app-server final assistant message", () => {
   it("live final assistant_message replaces the streaming text node instead of creating a duplicate bubble", () => {
     const ctx = createProcessingContext();
-    const ui = {
-      schema_version: 1,
-      revision: 1,
-      ui_id: "ui_dfee7bbffdfbdc6da160cea6005ebfdd",
-      hash: "a9a314dbbfd5e9a70a851cbb25a79a7767fbdf204f3d513c6e66ca6252c92ed2",
-      document: {
-        schema_version: 1,
-        title: "Hello final",
-        body: [],
-        fields: {},
-        computed: {},
-        data: {},
-        sources: {},
-        assumptions: [],
-        units: {},
-      },
-    };
-    const result = processEventsBatch(
-      [
-        {
-          event: {
-            type: "text_start",
-            timestamp: 1,
-            tool_use_id: "item-1",
-            _live_only: true,
-          } as unknown as SoulSSEEvent,
-          eventId: 0,
-        },
-        {
-          event: {
-            type: "text_delta",
-            timestamp: 2,
-            text: "Hel",
-            tool_use_id: "item-1",
-            _live_only: true,
-          } as unknown as SoulSSEEvent,
-          eventId: 0,
-        },
-        {
-          event: {
-            type: "assistant_message",
-            timestamp: 3,
-            content: "Hello final",
-            tool_use_id: "item-1",
-            ui,
-          } as unknown as SoulSSEEvent,
-          eventId: 9,
-        },
-        {
-          event: {
-            type: "text_delta",
-            timestamp: 4,
-            text: "lo",
-            tool_use_id: "item-1",
-            _live_only: true,
-          } as unknown as SoulSSEEvent,
-          eventId: 0,
-        },
-        {
-          event: {
-            type: "assistant_message",
-            timestamp: 5,
-            content: "Hello final",
-            tool_use_id: "item-1",
-            _final_for_live_stream: true,
-            truncation: { original_bytes: 700_000, attachment: null },
-          } as unknown as SoulSSEEvent,
-          eventId: 10,
-        },
-        {
-          event: {
-            type: "text_end",
-            timestamp: 5,
-            tool_use_id: "item-1",
-            _live_only: true,
-          } as unknown as SoulSSEEvent,
-          eventId: 0,
-        },
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const ui = publishedUi("Hello final");
+    const result = runBatch([
+      at(0, wire("text_start", { timestamp: 1, tool_use_id: "item-1", _live_only: true })),
+      at(0, wire("text_delta", { timestamp: 2, text: "Hel", tool_use_id: "item-1", _live_only: true })),
+      at(9, wire("assistant_message", { timestamp: 3, content: "Hello final", tool_use_id: "item-1", ui })),
+      at(0, wire("text_delta", { timestamp: 4, text: "lo", tool_use_id: "item-1", _live_only: true })),
+      at(10, wire("assistant_message", {
+        timestamp: 5,
+        content: "Hello final",
+        tool_use_id: "item-1",
+        _final_for_live_stream: true,
+        truncation: { original_bytes: 700_000, attachment: null },
+      })),
+      at(0, wire("text_end", { timestamp: 5, tool_use_id: "item-1", _live_only: true })),
+    ], ctx);
 
-    const messages = flattenTree(result.root);
+    const messages = project(result.root);
     expect(messages).toHaveLength(2);
     const uiMessage = messages.find((message) => message.treeNodeType === "assistant_message");
     const finalText = messages.find((message) => message.treeNodeType === "text");
@@ -539,32 +301,14 @@ describe("processEventsBatch — app-server final assistant message", () => {
   });
 
   it("keeps same-content UI and ordinary assistant messages as separate nodes", () => {
-    const ui = {
-      schema_version: 1,
-      revision: 1,
-      ui_id: "ui_same-content",
-      hash: "same-content-hash",
-      document: { schema_version: 1, title: "Answer" },
-    };
-    const result = processEventsBatch(
-      [
-        {
-          event: { type: "assistant_message", content: "Answer", ui } as unknown as SoulSSEEvent,
-          eventId: 20,
-        },
-        {
-          event: { type: "assistant_message", content: "Answer" } as unknown as SoulSSEEvent,
-          eventId: 21,
-        },
-      ],
-      createProcessingContext(),
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const document = { schema_version: 1, title: "Answer" };
+    const ui = { schema_version: 1, revision: 1, ui_id: "ui_same-content", hash: "same-content-hash", document };
+    const result = runBatch([
+      at(20, wire("assistant_message", { content: "Answer", ui })),
+      at(21, wire("assistant_message", { content: "Answer" })),
+    ]);
 
-    const messages = flattenTree(result.root);
+    const messages = project(result.root);
     expect(messages).toHaveLength(2);
     expect(messages.map((message) => message.content)).toEqual(["Answer", "Answer"]);
     expect(messages[0].id).not.toBe(messages[1].id);
@@ -574,53 +318,15 @@ describe("processEventsBatch — app-server final assistant message", () => {
 
   it("id 없는 live-only text_start는 과거 이벤트보다 뒤에 붙는다", () => {
     const ctx = createProcessingContext();
-    const base = processEventsBatch(
-      [
-        makeUserMessageEvent(10),
-        {
-          event: {
-            type: "assistant_message",
-            timestamp: 1,
-            content: "Stored answer",
-          } as unknown as SoulSSEEvent,
-          eventId: 11,
-        },
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const base = runBatch([
+      makeUserMessageEvent(10),
+      at(11, wire("assistant_message", { timestamp: 1, content: "Stored answer" })),
+    ], ctx);
 
-    const live = processEventsBatch(
-      [
-        {
-          event: {
-            type: "text_start",
-            timestamp: 2,
-            tool_use_id: "item-live",
-            _live_only: true,
-          } as unknown as SoulSSEEvent,
-          eventId: 0,
-        },
-        {
-          event: {
-            type: "text_delta",
-            timestamp: 3,
-            text: "Streaming",
-            tool_use_id: "item-live",
-            _live_only: true,
-          } as unknown as SoulSSEEvent,
-          eventId: 0,
-        },
-      ],
-      ctx,
-      base.root,
-      "sess-1",
-      null,
-      11,
-    );
+    const live = runBatch([
+      at(0, wire("text_start", { timestamp: 2, tool_use_id: "item-live", _live_only: true })),
+      at(0, wire("text_delta", { timestamp: 3, text: "Streaming", tool_use_id: "item-live", _live_only: true })),
+    ], ctx, base.root, 11);
 
     const children = live.root?.children ?? [];
     expect(children.map((child) => child.type)).toEqual([
@@ -637,29 +343,18 @@ describe("processEventsBatch — app-server final assistant message", () => {
 
   it("history final assistant_message without a live stream creates one assistant message", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [
-        {
-          event: {
-            type: "assistant_message",
-            timestamp: 4,
-            content: "Hello final",
-            tool_use_id: "item-1",
-            _final_for_live_stream: true,
-            truncation: { original_bytes: 900_000, attachment: null },
-            attachment_ids: ["history-final-output"],
-          } as unknown as SoulSSEEvent,
-          eventId: 10,
-        },
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([
+      at(10, wire("assistant_message", {
+        timestamp: 4,
+        content: "Hello final",
+        tool_use_id: "item-1",
+        _final_for_live_stream: true,
+        truncation: { original_bytes: 900_000, attachment: null },
+        attachment_ids: ["history-final-output"],
+      })),
+    ], ctx);
 
-    const messages = flattenTree(result.root);
+    const messages = project(result.root);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
       role: "assistant",
@@ -672,67 +367,22 @@ describe("processEventsBatch — app-server final assistant message", () => {
 
   it("history stream fragments loaded after the final assistant_message do not create a duplicate bubble", () => {
     const ctx = createProcessingContext();
-    const first = processEventsBatch(
-      [
-        {
-          event: {
-            type: "assistant_message",
-            timestamp: 4,
-            content: "Hello final",
-            tool_use_id: "item-1",
-            _final_for_live_stream: true,
-          } as unknown as SoulSSEEvent,
-          eventId: 10,
-        },
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-      true,
-    );
+    const first = runBatch([
+      at(10, wire("assistant_message", {
+        timestamp: 4,
+        content: "Hello final",
+        tool_use_id: "item-1",
+        _final_for_live_stream: true,
+      })),
+    ], ctx, null, 0, true);
 
-    const second = processEventsBatch(
-      [
-        {
-          event: {
-            type: "text_start",
-            timestamp: 1,
-            tool_use_id: "item-1",
-            _live_only: true,
-          } as unknown as SoulSSEEvent,
-          eventId: 1,
-        },
-        {
-          event: {
-            type: "text_delta",
-            timestamp: 2,
-            text: "Hello",
-            tool_use_id: "item-1",
-            _live_only: true,
-          } as unknown as SoulSSEEvent,
-          eventId: 2,
-        },
-        {
-          event: {
-            type: "text_end",
-            timestamp: 3,
-            tool_use_id: "item-1",
-            _live_only: true,
-          } as unknown as SoulSSEEvent,
-          eventId: 3,
-        },
-      ],
-      ctx,
-      first.root,
-      "sess-1",
-      null,
-      10,
-      true,
-    );
+    const second = runBatch([
+      at(1, wire("text_start", { timestamp: 1, tool_use_id: "item-1", _live_only: true })),
+      at(2, wire("text_delta", { timestamp: 2, text: "Hello", tool_use_id: "item-1", _live_only: true })),
+      at(3, wire("text_end", { timestamp: 3, tool_use_id: "item-1", _live_only: true })),
+    ], ctx, first.root, 10, true);
 
-    const messages = flattenTree(second.root);
+    const messages = project(second.root);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
       role: "assistant",
@@ -747,51 +397,21 @@ describe("processEventsBatch — 빈 live text 투영", () => {
     const ctx = createProcessingContext();
     const emptyStreamStarts = Array.from({ length: 5 }, (_, index) => {
       const streamIdentity = "argon-empty-" + (index + 1);
-      return {
-        event: {
-          type: "text_start",
-          timestamp: index * 2,
-          streamIdentity,
-          liveSeq: 0,
-          liveTextMode: "replace",
-        } as SoulSSEEvent,
-        eventId: 0,
-      };
+      return at(0, wire("text_start", { timestamp: index * 2, streamIdentity, liveSeq: 0, liveTextMode: "replace" }));
     });
-    const emptyStreamEnds = Array.from({ length: 5 }, (_, index) => ({
-      event: {
-        type: "text_end",
-        timestamp: index * 2 + 1,
-        streamIdentity: "argon-empty-" + (index + 1),
-        liveSeq: 1,
-        liveTextMode: "append",
-      } as SoulSSEEvent,
-      eventId: 0,
-    }));
+    const emptyStreamEnds = Array.from({ length: 5 }, (_, index) => at(0, wire("text_end", {
+      timestamp: index * 2 + 1, streamIdentity: "argon-empty-" + (index + 1), liveSeq: 1, liveTextMode: "append",
+    })));
 
-    const startPhase = processEventsBatch(
-      [makeToolStartEvent(1, "tool-before"), ...emptyStreamStarts],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
-    const startMessages = flattenTree(startPhase.root);
+    const startPhase = runBatch([makeToolStartEvent(1, "tool-before"), ...emptyStreamStarts], ctx);
+    const startMessages = project(startPhase.root);
     expect(startMessages.filter((message) => message.treeNodeType === "text")).toHaveLength(0);
     expect(buildChatTimelineItems(groupMessages(startMessages), startMessages, "running").at(-1)).toEqual({
       type: "thinking-indicator",
     });
 
-    const emptyPhase = processEventsBatch(
-      [...emptyStreamEnds, makeToolStartEvent(2, "tool-after")],
-      ctx,
-      startPhase.root,
-      "sess-1",
-      null,
-      startPhase.maxEventId,
-    );
-    const emptyMessages = flattenTree(emptyPhase.root);
+    const emptyPhase = runBatch([...emptyStreamEnds, makeToolStartEvent(2, "tool-after")], ctx, startPhase.root, startPhase.maxEventId);
+    const emptyMessages = project(emptyPhase.root);
     const defaultGrouped = groupMessages(emptyMessages);
     const manuscriptGrouped = groupManuscriptMessages(emptyMessages);
 
@@ -804,27 +424,13 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       type: "activity-group",
       messages: [{ toolName: "Read" }, { toolName: "Read" }],
     });
-    const orderedHistory = processEventsBatch(
-      [
-        makeToolStartEvent(10, "history-tool-before"),
-        {
-          event: { type: "text_start", timestamp: 11 } as SoulSSEEvent,
-          eventId: 11,
-        },
-        {
-          event: { type: "text_end", timestamp: 12 } as SoulSSEEvent,
-          eventId: 12,
-        },
-        makeToolStartEvent(13, "history-tool-after"),
-      ],
-      createProcessingContext(),
-      null,
-      "sess-1",
-      null,
-      0,
-      true,
-    );
-    const orderedHistoryMessages = flattenTree(orderedHistory.root);
+    const orderedHistory = runBatch([
+      makeToolStartEvent(10, "history-tool-before"),
+      at(11, wire("text_start", { timestamp: 11 })),
+      at(12, wire("text_end", { timestamp: 12 })),
+      makeToolStartEvent(13, "history-tool-after"),
+    ], createProcessingContext(), null, 0, true);
+    const orderedHistoryMessages = project(orderedHistory.root);
     expect(groupMessages(orderedHistoryMessages).find((item) => item.type === "tool-group")).toMatchObject({
       type: "tool-group",
       messages: [{ toolName: "Read" }, { toolName: "Read" }],
@@ -837,61 +443,31 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       type: "thinking-indicator",
     });
 
-    const normalText = processEventsBatch(
-      [
-        {
-          event: {
-            type: "text_start",
-            timestamp: 20,
-            streamIdentity: "argon-normal",
-            liveSeq: 0,
-            liveTextMode: "replace",
-          } as SoulSSEEvent,
-          eventId: 0,
-        },
-        {
-          event: {
-            type: "text_delta",
-            timestamp: 21,
-            streamIdentity: "argon-normal",
-            liveSeq: 1,
-            liveTextMode: "append",
-            text: "  Argon response ✨  ",
-          } as SoulSSEEvent,
-          eventId: 0,
-        },
-      ],
-      ctx,
-      emptyPhase.root,
-      "sess-1",
-      null,
-      emptyPhase.maxEventId,
-    );
-    const streamingMessages = flattenTree(normalText.root);
+    const normalText = runBatch([
+      at(0, wire("text_start", {
+        timestamp: 20,
+        streamIdentity: "argon-normal",
+        liveSeq: 0,
+        liveTextMode: "replace",
+      })),
+      at(0, wire("text_delta", {
+        timestamp: 21,
+        streamIdentity: "argon-normal",
+        liveSeq: 1,
+        liveTextMode: "append",
+        text: "  Argon response ✨  ",
+      })),
+    ], ctx, emptyPhase.root, emptyPhase.maxEventId);
+    const streamingMessages = project(normalText.root);
     expect(streamingMessages.filter((message) => message.treeNodeType === "text")).toMatchObject([
       { content: "  Argon response ✨  ", isStreaming: true },
     ]);
     expect(buildChatTimelineItems(groupMessages(streamingMessages), streamingMessages, "running")
       .some((item) => item.type === "thinking-indicator")).toBe(false);
 
-    const endedText = processEventsBatch(
-      [{
-        event: {
-          type: "text_end",
-          timestamp: 22,
-          streamIdentity: "argon-normal",
-          liveSeq: 2,
-          liveTextMode: "append",
-        } as SoulSSEEvent,
-        eventId: 0,
-      }],
-      ctx,
-      normalText.root,
-      "sess-1",
-      null,
-      normalText.maxEventId,
-    );
-    const endedMessages = flattenTree(endedText.root);
+    const normalEnd = wire("text_end", { timestamp: 22, streamIdentity: "argon-normal", liveSeq: 2, liveTextMode: "append" });
+    const endedText = runBatch([at(0, normalEnd)], ctx, normalText.root, normalText.maxEventId);
+    const endedMessages = project(endedText.root);
     expect(endedMessages.filter((message) => message.treeNodeType === "text")).toMatchObject([
       { content: "  Argon response ✨  ", isStreaming: false },
     ]);
@@ -899,27 +475,16 @@ describe("processEventsBatch — 빈 live text 투영", () => {
       type: "thinking-indicator",
     });
 
-    const complete = processEventsBatch(
-      [
-        {
-          event: {
-            type: "assistant_message",
-            content: "  Argon response ✨  ",
-            timestamp: 23,
-            streamIdentity: "argon-normal",
-            _final_for_live_stream: true,
-          } as SoulSSEEvent,
-          eventId: 3,
-        },
-        makeCompleteEvent(4),
-      ],
-      ctx,
-      endedText.root,
-      "sess-1",
-      null,
-      endedText.maxEventId,
-    );
-    const completedMessages = flattenTree(complete.root);
+    const complete = runBatch([
+      at(3, wire("assistant_message", {
+        content: "  Argon response ✨  ",
+        timestamp: 23,
+        streamIdentity: "argon-normal",
+        _final_for_live_stream: true,
+      })),
+      makeCompleteEvent(4),
+    ], ctx, endedText.root, endedText.maxEventId);
+    const completedMessages = project(complete.root);
     expect(completedMessages.filter((message) => message.treeNodeType === "text")).toMatchObject([
       { content: "  Argon response ✨  ", isStreaming: false },
     ]);
@@ -929,39 +494,21 @@ describe("processEventsBatch — 빈 live text 투영", () => {
   });
 
   it("빈 snapshot은 투영하지 않고, 비공백 snapshot과 durable history의 완료를 보존한다", () => {
-    const snapshot = processEventsBatch(
-      [{
-        event: {
-          type: "text_snapshot",
-          throughLiveSeq: 5,
-          streams: [
-            { streamIdentity: "snapshot-empty", text: "  \n", updatedAt: "2026-10-15T00:00:00Z" },
-            { streamIdentity: "snapshot-visible", text: " Snapshot response ✨ ", updatedAt: "2026-10-15T00:00:01Z" },
-          ],
-        } as unknown as SoulSSEEvent,
-        eventId: 0,
-      }],
-      createProcessingContext(),
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const snapshot = runBatch([at(0, wire("text_snapshot", {
+      throughLiveSeq: 5,
+      streams: [
+        { streamIdentity: "snapshot-empty", text: "  \n", updatedAt: "2026-10-15T00:00:00Z" },
+        { streamIdentity: "snapshot-visible", text: " Snapshot response ✨ ", updatedAt: "2026-10-15T00:00:01Z" },
+      ],
+    }))]);
 
-    expect(flattenTree(snapshot.root).filter((message) => message.treeNodeType === "text").map((message) => message.content)).toEqual([
+    expect(textContents(snapshot.root)).toEqual([
       " Snapshot response ✨ ",
     ]);
 
-    const history = processEventsBatch(
-      [makeAssistantMessageEvent(10, "Stored response"), makeCompleteEvent(11)],
-      createProcessingContext(),
-      null,
-      "sess-1",
-      null,
-      0,
-      true,
-    );
-    expect(flattenTree(history.root).map((message) => [message.treeNodeType, message.content])).toEqual([
+    const stored = [makeAssistantMessageEvent(10, "Stored response"), makeCompleteEvent(11)];
+    const history = runBatch(stored, createProcessingContext(), null, 0, true);
+    expect(project(history.root).map((message) => [message.treeNodeType, message.content])).toEqual([
       ["assistant_message", "Stored response"],
       ["complete", "턴 완료"],
     ]);
@@ -977,7 +524,7 @@ describe("processEventsBatch — skipDedup (history prepend 경로)", () => {
       makeUserMessageEvent(7),  // <= lastEventId(10), 차단되어선 안 됨
     ];
 
-    const result = processEventsBatch(events, ctx, null, "sess-1", null, 10, true);
+    const result = runBatch(events, ctx, null, 10, true);
 
     expect(result.updated).toBe(true);
     // 두 이벤트 모두 nodeMap에 등록됨 (dedup 우회)
@@ -995,7 +542,7 @@ describe("processEventsBatch — skipDedup (history prepend 경로)", () => {
       makeUserMessageEvent(5),
     ];
 
-    const result = processEventsBatch(events, ctx, null, "sess-1", null, 0, true);
+    const result = runBatch(events, ctx, null, 0, true);
 
     expect(result.updated).toBe(true);
     expect(ctx.nodeMap.has("5")).toBe(true);
@@ -1016,7 +563,7 @@ describe("processEventsBatch — skipDedup (history prepend 경로)", () => {
     ];
 
     // skipDedup 인자 미전달 — 기본값 false
-    const result = processEventsBatch(events, ctx, null, "sess-1", null, 10);
+    const result = runBatch(events, ctx, null, 10);
 
     expect(result.updated).toBe(true);
     expect(ctx.nodeMap.has("11")).toBe(true);
@@ -1025,139 +572,103 @@ describe("processEventsBatch — skipDedup (history prepend 경로)", () => {
 });
 
 describe("live text lifecycle fences", () => {
-  const liveText = (type: "text_start" | "text_delta" | "text_end", streamIdentity: string, text?: string): SoulSSEEvent => ({
-    type,
-    streamIdentity,
-    liveSeq: type === "text_start" ? 1 : type === "text_delta" ? 2 : 3,
-    liveTextMode: "append",
-    ...(text === undefined ? {} : { text }),
-  } as unknown as SoulSSEEvent);
+  const liveText = (type: "text_start" | "text_delta" | "text_end", streamIdentity: string, text?: string) =>
+    wire(type, {
+      streamIdentity,
+      liveSeq: type === "text_start" ? 1 : type === "text_delta" ? 2 : 3,
+      liveTextMode: "append",
+      ...(text === undefined ? {} : { text }),
+    });
 
   it.each(["intervention_sent", "user_message", "complete", "session_ended"] as const)(
     "단건 %s는 미완료 transient만 지우고 완료 텍스트는 보존한다",
     (type) => {
       const ctx = createProcessingContext();
-      const started = processEventsBatch([
-        { event: liveText("text_start", "stream-a"), eventId: 0 },
-        { event: liveText("text_delta", "stream-a", "stale A"), eventId: 0 },
-        { event: liveText("text_start", "stream-complete"), eventId: 0 },
-        { event: liveText("text_delta", "stream-complete", "finished"), eventId: 0 },
-        { event: liveText("text_end", "stream-complete"), eventId: 0 },
-      ], ctx, null, "sess-1", null, 0);
-      const result = processEventsBatch(
-        [{ event: { type, liveSeq: 2 } as unknown as SoulSSEEvent, eventId: 2 }],
-        ctx,
-        started.root,
-        "sess-1",
-        null,
-        started.maxEventId,
-      );
+      const started = runBatch([
+        at(0, liveText("text_start", "stream-a")),
+        at(0, liveText("text_delta", "stream-a", "stale A")),
+        at(0, liveText("text_start", "stream-complete")),
+        at(0, liveText("text_delta", "stream-complete", "finished")),
+        at(0, liveText("text_end", "stream-complete")),
+      ], ctx);
+      const result = runBatch([at(2, wire(type, { liveSeq: 2 }))], ctx, started.root, started.maxEventId);
 
       expect(result.updated).toBe(true);
-      expect(flattenTree(result.root).filter((message) => message.treeNodeType === "text").map((message) => message.content))
-        .toEqual(["finished"]);
+      expect(textContents(result.root)).toEqual(["finished"]);
     },
   );
 
   it("배치 경계는 transient A를 제거하고 다음 assistant B를 새 preview로 받는다", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch([
-      { event: liveText("text_start", "stream-a"), eventId: 0 },
-      { event: liveText("text_delta", "stream-a", "stale A"), eventId: 0 },
-      { event: { type: "complete", result: "done" } as unknown as SoulSSEEvent, eventId: 2 },
-      { event: liveText("text_start", "stream-b"), eventId: 0 },
-      { event: liveText("text_delta", "stream-b", "fresh B"), eventId: 0 },
-    ], ctx, null, "sess-1", null, 0);
+    const result = runBatch([
+      at(0, liveText("text_start", "stream-a")),
+      at(0, liveText("text_delta", "stream-a", "stale A")),
+      at(2, wire("complete", { result: "done" })),
+      at(0, liveText("text_start", "stream-b")),
+      at(0, liveText("text_delta", "stream-b", "fresh B")),
+    ], ctx);
 
-    expect(flattenTree(result.root).filter((message) => message.treeNodeType === "text").map((message) => message.content))
-      .toEqual(["fresh B"]);
+    expect(textContents(result.root)).toEqual(["fresh B"]);
     expect(ctx.activeTextTarget?.content).toBe("fresh B");
   });
 
   it("경계 뒤 늦은 A text_end는 새 B를 완료시키지 않는다", () => {
     const ctx = createProcessingContext();
-    const started = processEventsBatch([
-      { event: liveText("text_start", "stream-a"), eventId: 0 },
-      { event: liveText("text_delta", "stream-a", "stale A"), eventId: 0 },
-      { event: { type: "intervention_sent", text: "next" } as unknown as SoulSSEEvent, eventId: 2 },
-      { event: liveText("text_start", "stream-b"), eventId: 0 },
-      { event: liveText("text_delta", "stream-b", "fresh B"), eventId: 0 },
-    ], ctx, null, "sess-1", null, 0);
+    const started = runBatch([
+      at(0, liveText("text_start", "stream-a")),
+      at(0, liveText("text_delta", "stream-a", "stale A")),
+      at(2, wire("intervention_sent", { text: "next" })),
+      at(0, liveText("text_start", "stream-b")),
+      at(0, liveText("text_delta", "stream-b", "fresh B")),
+    ], ctx);
 
-    const ended = processEventsBatch([
-      { event: liveText("text_end", "stream-a"), eventId: 0 },
-    ], ctx, started.root, "sess-1", null, started.maxEventId);
+    const ended = runBatch([at(0, liveText("text_end", "stream-a"))], ctx, started.root, started.maxEventId);
 
     expect(ctx.activeTextTarget?.content).toBe("fresh B");
     expect(ctx.activeTextTarget?.textCompleted).not.toBe(true);
-    expect(flattenTree(ended.root).filter((message) => message.treeNodeType === "text").map((message) => message.content))
-      .toEqual(["fresh B"]);
+    expect(textContents(ended.root)).toEqual(["fresh B"]);
   });
 
   it("snapshot 이후 재주장된 durable 경계는 cursor 이하라도 transient를 지우고 DB 노드는 중복하지 않는다", () => {
     const ctx = createProcessingContext();
-    const snapshot = processEventsBatch([{
-      event: {
-        type: "text_snapshot",
-        throughLiveSeq: 10,
-        streams: [{ streamIdentity: "stream-a", text: "stale A", updatedAt: "2026-10-31T00:00:00Z" }],
-      } as unknown as SoulSSEEvent,
-      eventId: 0,
-    }], ctx, null, "sess-1", null, 0);
+    const snapshot = runBatch([at(0, wire("text_snapshot", {
+      throughLiveSeq: 10,
+      streams: [{ streamIdentity: "stream-a", text: "stale A", updatedAt: "2026-10-31T00:00:00Z" }],
+    }))], ctx);
 
-    const replayed = processEventsBatch([{
-      event: { type: "intervention_sent", text: "next", liveSeq: 11 } as unknown as SoulSSEEvent,
-      eventId: 7,
-    }], ctx, snapshot.root, "sess-1", null, 20);
+    const replayed = runBatch([at(7, wire("intervention_sent", { text: "next", liveSeq: 11 }))], ctx, snapshot.root, 20);
 
     expect(replayed.updated).toBe(true);
     expect(ctx.liveTextThroughSeq).toBe(11);
-    expect(flattenTree(replayed.root).filter((message) => message.treeNodeType === "text")).toHaveLength(0);
-    expect(flattenTree(replayed.root).filter((message) => message.treeNodeType === "intervention")).toHaveLength(0);
+    expect(textRows(replayed.root)).toHaveLength(0);
+    expect(project(replayed.root).filter((message) => message.treeNodeType === "intervention")).toHaveLength(0);
   });
 
   it("history prepend의 과거 user_message는 현재 transient preview를 지우지 않는다", () => {
     const ctx = createProcessingContext();
-    const live = processEventsBatch([
-      { event: liveText("text_start", "stream-b"), eventId: 0 },
-      { event: liveText("text_delta", "stream-b", "current B"), eventId: 0 },
-    ], ctx, null, "sess-1", null, 0);
+    const live = runBatch([
+      at(0, liveText("text_start", "stream-b")),
+      at(0, liveText("text_delta", "stream-b", "current B")),
+    ], ctx);
 
-    const history = processEventsBatch([
-      { event: { type: "user_message", text: "old turn" } as unknown as SoulSSEEvent, eventId: 1 },
-    ], ctx, live.root, "sess-1", null, 0, true);
+    const history = runBatch([at(1, wire("user_message", { text: "old turn" }))], ctx, live.root, 0, true);
 
-    expect(flattenTree(history.root).filter((message) => message.treeNodeType === "text").map((message) => message.content))
-      .toEqual(["current B"]);
+    expect(textContents(history.root)).toEqual(["current B"]);
   });
 });
 
 describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
   it("뒤 이벤트가 표시된 후 늦게 도착해도 final response 바로 뒤에 삽입한다", () => {
     const ctx = createProcessingContext();
-    const initial = processEventsBatch(
-      [
-        makeAssistantMessageEvent(119, "최종 응답"),
-        makeCompleteEvent(120),
-        makeUserMessageEvent(130),
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
-    const before = flattenTree(initial.root);
+    const initial = runBatch([
+      makeAssistantMessageEvent(119, "최종 응답"),
+      makeCompleteEvent(120),
+      makeUserMessageEvent(130),
+    ], ctx);
+    const before = project(initial.root);
 
-    const late = processEventsBatch(
-      [{ event: makeTurnSummaryEvent(140, 119).event, eventId: 140 }],
-      ctx,
-      initial.root,
-      "sess-1",
-      null,
-      130,
-    );
-    const after = flattenTree(late.root);
+    const late = runBatch([at(140, makeTurnSummaryEvent(140, 119).event)], ctx, initial.root, 130);
+    const after = project(late.root);
 
     expect(after.map((message) => message.treeNodeType)).toEqual([
       "assistant_message",
@@ -1177,36 +688,18 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
 
   it("summary가 먼저 로드되면 숨고 anchor가 pagination으로 오면 같은 stable key로 결합한다", () => {
     const ctx = createProcessingContext();
-    const latestPage = processEventsBatch(
-      [
-        makeUserMessageEvent(130),
-        makeTurnSummaryEvent(140, 119),
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const latestPage = runBatch([makeUserMessageEvent(130), makeTurnSummaryEvent(140, 119)], ctx);
 
-    expect(flattenTree(latestPage.root).map((message) => message.treeNodeType)).toEqual([
+    expect(rowTypes(latestPage.root)).toEqual([
       "user_message",
     ]);
 
-    const olderPage = processEventsBatch(
-      [
-        makeAssistantMessageEvent(119, "최종 응답"),
-        makeCompleteEvent(120),
-      ],
-      ctx,
-      latestPage.root,
-      "sess-1",
-      null,
-      140,
-      true,
-    );
+    const olderPage = runBatch([
+      makeAssistantMessageEvent(119, "최종 응답"),
+      makeCompleteEvent(120),
+    ], ctx, latestPage.root, 140, true);
 
-    expect(flattenTree(olderPage.root).map((message) => message.treeNodeType)).toEqual([
+    expect(rowTypes(olderPage.root)).toEqual([
       "assistant_message",
       "turn_summary",
       "complete",
@@ -1238,21 +731,14 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
     },
   ])("$label이 뒤에 있어도 summary는 final response 바로 뒤다", ({ event, expectedType }) => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [
-        makeAssistantMessageEvent(119, "최종 응답"),
-        makeCompleteEvent(120),
-        { event: event as unknown as SoulSSEEvent, eventId: 130 },
-        makeTurnSummaryEvent(140, 119),
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([
+      makeAssistantMessageEvent(119, "최종 응답"),
+      makeCompleteEvent(120),
+      at(130, event as unknown as SoulSSEEvent),
+      makeTurnSummaryEvent(140, 119),
+    ], ctx);
 
-    expect(flattenTree(result.root).map((message) => message.treeNodeType)).toEqual([
+    expect(rowTypes(result.root)).toEqual([
       "assistant_message",
       "turn_summary",
       "complete",
@@ -1262,27 +748,16 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
 
   it("final이 미로딩이고 parent가 로딩됐으면 parent 바로 뒤에 렌더한다", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [
-        makeAssistantMessageEvent(118, "parent 응답"),
-        {
-          event: {
-            type: "turn_summary",
-            content: "parent fallback 요약",
-            final_response_event_id: 119,
-            parent_event_id: 118,
-          } as unknown as SoulSSEEvent,
-          eventId: 140,
-        },
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([
+      makeAssistantMessageEvent(118, "parent 응답"),
+      at(140, wire("turn_summary", {
+        content: "parent fallback 요약",
+        final_response_event_id: 119,
+        parent_event_id: 118,
+      })),
+    ], ctx);
 
-    expect(flattenTree(result.root)).toEqual([
+    expect(project(result.root)).toEqual([
       expect.objectContaining({
         treeNodeType: "assistant_message",
         eventId: 118,
@@ -1296,26 +771,13 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
 
   it("유효 anchor 후보가 없는 legacy만 자기 event ID 위치로 fail-open한다", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [
-        makeUserMessageEvent(100),
-        {
-          event: {
-            type: "turn_summary",
-            content: "legacy 요약",
-          } as unknown as SoulSSEEvent,
-          eventId: 110,
-        },
-        makeAssistantMessageEvent(120, "후속 응답"),
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([
+      makeUserMessageEvent(100),
+      at(110, wire("turn_summary", { content: "legacy 요약" })),
+      makeAssistantMessageEvent(120, "후속 응답"),
+    ], ctx);
 
-    expect(flattenTree(result.root).map((message) => message.treeNodeType)).toEqual([
+    expect(rowTypes(result.root)).toEqual([
       "user_message",
       "turn_summary",
       "assistant_message",
@@ -1324,29 +786,18 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
 
   it("숫자 문자열 anchor는 유효한 safe integer가 아니므로 legacy 위치로 fail-open한다", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [
-        makeAssistantMessageEvent(100, "앞 응답"),
-        {
-          event: {
-            type: "turn_summary",
-            content: "문자열 anchor 요약",
-            final_response_event_id: "130",
-            parent_event_id: "130",
-          } as unknown as SoulSSEEvent,
-          eventId: 110,
-        },
-        makeCompleteEvent(120),
-        makeAssistantMessageEvent(130, "문자열이 가리킨 응답"),
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([
+      makeAssistantMessageEvent(100, "앞 응답"),
+      at(110, wire("turn_summary", {
+        content: "문자열 anchor 요약",
+        final_response_event_id: "130",
+        parent_event_id: "130",
+      })),
+      makeCompleteEvent(120),
+      makeAssistantMessageEvent(130, "문자열이 가리킨 응답"),
+    ], ctx);
 
-    expect(flattenTree(result.root).map((message) => message.treeNodeType)).toEqual([
+    expect(rowTypes(result.root)).toEqual([
       "assistant_message",
       "turn_summary",
       "complete",
@@ -1356,26 +807,10 @@ describe("turn_summary — 응답 anchor 직접 캡션 투영", () => {
 
   it("필수 필드가 없는 payload는 건너뛰고 같은 배치의 다음 이벤트를 처리한다", () => {
     const ctx = createProcessingContext();
-    const result = processEventsBatch(
-      [
-        {
-          event: {
-            type: "turn_summary",
-            model: "gpt-5.6-terra",
-          } as unknown as SoulSSEEvent,
-          eventId: 140,
-        },
-        makeUserMessageEvent(141),
-      ],
-      ctx,
-      null,
-      "sess-1",
-      null,
-      0,
-    );
+    const result = runBatch([at(140, wire("turn_summary", { model: "gpt-5.6-terra" })), makeUserMessageEvent(141)], ctx);
 
     expect(ctx.nodeMap.has("140")).toBe(false);
-    expect(flattenTree(result.root).map((message) => message.treeNodeType)).toEqual([
+    expect(rowTypes(result.root)).toEqual([
       "user_message",
     ]);
     expect(result.maxEventId).toBe(141);

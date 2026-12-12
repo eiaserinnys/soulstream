@@ -3,6 +3,9 @@ import { NodeGitCommands, type NodeGitCommandHandler } from "./node_git_commands
 import { createNodeGitCommandFamily } from "./node_git_command_family.js";
 import { McpConfigCommands, type PreviewContext } from "./mcp_config_commands.js";
 import { createMcpConfigCommandFamily } from "./mcp_config_command_family.js";
+import { ContextPreviewCommands } from "./context_preview_commands.js";
+import { createContextPreviewCommandFamily } from "./context_preview_command_family.js";
+import type { AtomFetchConfig } from "../context/atom_context.js";
 import { CentralMcpNotSyncedError } from "../mcp_central/state.js";
 import { type AuthorizeOrchestrationWorker, TaskRuntimeCommands } from "./task_runtime_commands.js";
 import type { Logger } from "pino";
@@ -25,11 +28,6 @@ import type { McpRuntime } from "../mcp/runtime.js";
 import type { ModelCatalog } from "../model_catalog.js";
 import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
 import type { RealtimeBroker } from "../realtime/realtime_broker.js";
-import {
-  AgentConfigCommands,
-  type AgentConfigCommandHandler,
-} from "./agent_config_commands.js";
-import { createAgentConfigCommandFamily } from "./agent_config_command_family.js";
 import { AttachmentCommands } from "./attachment_commands.js";
 import { workspaceServiceFor } from "../workspace/workspace_service.js";
 import { createWorkspaceCommandFamily } from "./workspace_command_family.js";
@@ -40,6 +38,7 @@ import {
   type ClaudeLoginCommandHandler,
 } from "./claude_auth_commands.js";
 import { createAuthCommandFamily } from "./auth_command_family.js";
+import { createModelPresetSecretCommandFamily } from "./model_preset_secret_command_family.js";
 import {
   ClaudeRuntimeCommands,
   type ClaudeRuntimeScheduleCommands,
@@ -76,6 +75,7 @@ export type { SendFn } from "./command_family.js";
 
 export interface CommandDispatcherOptions {
   mcpPreviewContext?: PreviewContext;
+  contextPreviewAtom?: AtomFetchConfig;
   send: SendFn;
   logger: Logger;
   nodeId: string;
@@ -93,10 +93,9 @@ export interface CommandDispatcherOptions {
   sessionDb?: SessionDB;
   realtimeBroker?: RealtimeBroker;
   providerUsage?: ProviderUsageCommandHandler;
-  agentConfigService?: AgentConfigCommandHandler;
   reflectionRuntime?: McpRuntime;
   scheduleCommands?: ClaudeRuntimeScheduleCommands;
-  modelCatalog?: Pick<ModelCatalog, "resolve" | "list">;
+  modelCatalog?: Pick<ModelCatalog, "resolve" | "list"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   agentProfileSource?: NewSessionAgentProfileSource;
   listRunningSessionIds?: () => Promise<string[]>;
   decisionRunner?: Pick<PurposeDecisionRunner, "create" | "cancel" | "prepare">;
@@ -140,12 +139,12 @@ export class CommandDispatcher {
       sessionDb,
       realtimeBroker,
       providerUsage,
-      agentConfigService,
       reflectionRuntime,
       scheduleCommands,
       modelCatalog,
       agentProfileSource,
       mcpPreviewContext,
+      contextPreviewAtom,
       listRunningSessionIds,
       decisionRunner,
       authorizeOrchestrationWorker,
@@ -193,10 +192,6 @@ export class CommandDispatcher {
       scheduleCommands,
     );
     const realtimeCommands = new RealtimeCommands(realtimeBroker);
-    const agentConfigCommands = new AgentConfigCommands(
-      agentConfigService,
-      agentRegistry,
-    );
     const reflectionCommands = new ReflectionCommands(reflectionRuntime);
 
     this.handlers = {
@@ -224,6 +219,7 @@ export class CommandDispatcher {
         agentLoginCommands: new AgentLoginCommands({ agentLoginService }),
         providerUsageCommands,
       }),
+      ...createModelPresetSecretCommandFamily({ send, store: modelCatalog?.presetSecrets }),
       ...createNodeGitCommandFamily({ send, nodeGitCommands: new NodeGitCommands({ nodeGitService }) }),
       ...createMcpConfigCommandFamily({ send, commands: new McpConfigCommands(
         reflectionRuntime?.mcpConfigService,
@@ -231,8 +227,12 @@ export class CommandDispatcher {
         reflectionRuntime?.mcpConfigService?.isPortableNode(),
         mcpPreviewContext ? { tasks: taskRuntimeCommands, catalog: modelCatalog, context: mcpPreviewContext } : undefined,
       ) }),
+      ...createContextPreviewCommandFamily({ send, commands: new ContextPreviewCommands(
+        contextPreviewAtom
+          ? { nodeId, atom: contextPreviewAtom, logger, agentRegistry, ...(agentProfileSource ? { agentProfileSource } : {}) }
+          : undefined,
+      ) }),
       ...createReflectionCommandFamily({ send, reflectionCommands }),
-      ...createAgentConfigCommandFamily({ send, agentConfigCommands }),
     };
   }
 

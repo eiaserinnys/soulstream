@@ -7,8 +7,10 @@ import { createPersistentReviewApi, persistentReviewCards } from './persistent-r
 import { ReviewSection } from './ReviewSection';
 import { useTokens } from '../theme';
 import { ReviewPersistentFullscreen } from './ReviewPersistentFullscreen';
+import { ReviewPasCardDesk } from './ReviewPasCardDesk';
 import { ReviewPersistentButtons } from './ReviewPersistentButtons';
 import { PersistentSessionWeeklyUsageReviewSample } from './PersistentSessionWeeklyUsageReviewSample';
+import { CardDeskList } from '../components/cardDesk/CardDeskList';
 
 const { summaryCard } = persistentReviewCards;
 
@@ -19,7 +21,7 @@ function CharacterSample({ label, width, height, motionEnabled, shown = true }: 
   return <View style={{ alignItems: 'center', gap: t.spacing.sm }}>
     <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{label}</Text>
     <View style={{ alignSelf: 'center' }}>
-      <SwayCharacter width={width} height={height} shown={shown} motionEnabled={motionEnabled} active />
+      <SwayCharacter source={{ uri: 'https://public-fixture.invalid/api/agents/fixture/portrait' }} width={width} height={height} shown={shown} motionEnabled={motionEnabled} active />
     </View>
   </View>;
 }
@@ -30,9 +32,11 @@ function recordReviewOpen(cardId: string) {
 
 export function ReviewPersistent() {
   const sample = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('sample');
-  return sample === 'buttons' ? <ReviewPersistentButtons />
+  return sample === 'desk' ? <ReviewPasCardDesk />
+    : sample === 'desk-error' ? <CardDeskList cards={[]} unreadIds={new Set()} selectedCardId={null} onSelect={() => {}} onMarkAllSeen={() => {}} error="공개 예시 실패" onRetry={() => {}} />
+    : sample === 'buttons' ? <ReviewPersistentButtons />
     : sample === 'usage-parts' ? <PersistentSessionWeeklyUsageReviewSample />
-    : sample === 'screen' || sample === 'report' || sample === 'entry' || sample === 'startup' || sample === 'usage' ? <ReviewPersistentFullscreen /> : <PersistentParts />;
+    : sample === 'screen' || sample === 'entry' || sample === 'startup' || sample === 'usage' ? <ReviewPersistentFullscreen /> : <PersistentParts />;
 }
 
 function PersistentParts() {

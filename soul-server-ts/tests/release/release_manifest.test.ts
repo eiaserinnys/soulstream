@@ -83,15 +83,15 @@ describe("ReleaseManifest v1", () => {
 
   it("keeps AgentProfile secret values out of runtime_env_identity", () => {
     const first = agentRuntimeEnvIdentity({
-      id: "roselin",
+      id: "agent-q",
       env: { CUSTOM_API_KEY: "first-secret", FEATURE_LEVEL: "strict" },
     });
     const rotated = agentRuntimeEnvIdentity({
-      id: "roselin",
+      id: "agent-q",
       env: { CUSTOM_API_KEY: "rotated-secret", FEATURE_LEVEL: "strict" },
     });
     const absent = agentRuntimeEnvIdentity({
-      id: "roselin",
+      id: "agent-q",
       env: { CUSTOM_API_KEY: "", FEATURE_LEVEL: "strict" },
     });
 

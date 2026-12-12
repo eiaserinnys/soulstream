@@ -18,7 +18,7 @@ const scheduleSchema = {
 const createScheduleSchema = {
   timezone: z.string().min(1),
   schedule_expressions: z.array(z.string().min(1)).min(1).optional(),
-  run_at: z.string().min(1).describe("오프셋이 명시된 ISO 8601 시각. 예: 2026-09-29T09:00:00+09:00").optional(),
+  run_at: z.string().min(1).describe("오프셋이 명시된 ISO 8601 시각. 예: 2026-09-29T09:00:00Z").optional(),
 };
 const eventTriggerSchema = z.object({
   type: z.literal("node_connected"),
@@ -43,7 +43,7 @@ export const recurringJobTools = {
       inputSchema: { ...scheduleSchema, ...callerSchema },
     } },
   create_recurring_job: { name: "create_recurring_job", audience: "internal", config: {
-      description: "반복 또는 1회 에이전트 작업을 생성한다. 반복은 schedule_expressions(cron 배열), 1회는 run_at(오프셋 포함 ISO 8601, 예: 2026-09-29T09:00:00+09:00), event_trigger(트리거 노드가 붙으면 실행) 가운데 정확히 하나를 준다. 1회 작업과 repeat=false event 작업은 실행으로 세션이 만들어진 것이 확인되면 작업과 이력이 삭제된다. idempotency_key는 재시도에도 같은 값을 쓴다.",
+      description: "반복 또는 1회 에이전트 작업을 생성한다. 반복은 schedule_expressions(cron 배열), 1회는 run_at(오프셋 포함 ISO 8601, 예: 2026-09-29T09:00:00Z), event_trigger(트리거 노드가 붙으면 실행) 가운데 정확히 하나를 준다. 1회 작업과 repeat=false event 작업은 실행으로 세션이 만들어진 것이 확인되면 작업과 이력이 삭제된다. idempotency_key는 재시도에도 같은 값을 쓴다.",
       inputSchema: {
         name: z.string().min(1),
         prompt: z.string().min(1),
@@ -65,7 +65,7 @@ export const recurringJobTools = {
         prompt: z.string().min(1).optional(),
         timezone: z.string().min(1).optional(),
         schedule_expressions: z.array(z.string().min(1)).min(1).optional(),
-        run_at: z.string().min(1).describe("오프셋이 명시된 ISO 8601 시각. 예: 2026-09-29T09:00:00+09:00").optional(),
+        run_at: z.string().min(1).describe("오프셋이 명시된 ISO 8601 시각. 예: 2026-09-29T09:00:00Z").optional(),
         event_trigger: eventTriggerSchema.optional(),
         node_id: z.string().min(1).optional(),
         agent_id: z.string().min(1).optional(),

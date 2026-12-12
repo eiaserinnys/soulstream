@@ -14,7 +14,6 @@ SCRIPTS_DIR = PACKAGE_DIR / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from check_projection_dml import (  # noqa: E402
-    EXEMPT_SQL_PATHS,
     find_projection_dml,
     format_failure,
     run_guard,
@@ -185,8 +184,6 @@ class ProjectionDmlGuardTest(unittest.TestCase):
             message,
         )
         self.assertIn("get-page", message)
-        self.assertIn("7d002930-863d-46c7-8a06-2b3ecf87097d", message)
-        self.assertIn("d3eb3f92-30fb-45e0-ba0f-00569eb50151", message)
 
     def test_forbidden_sql_makes_the_guard_fail(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -225,17 +222,6 @@ class ProjectionDmlGuardTest(unittest.TestCase):
         self.assertEqual(
             [(violation.verb, violation.table) for violation in violations],
             [("UPDATE", "blocks")],
-        )
-
-    def test_exception_inventory_includes_retired_daily_pages(self) -> None:
-        self.assertEqual(
-            EXEMPT_SQL_PATHS,
-            frozenset(
-                {
-                    "packages/db-schema/sql/migrations/042_runbook_to_task.sql",
-                    "packages/db-schema/sql/migrations/177_retire_daily_pages.sql",
-                }
-            ),
         )
 
     def test_repository_sql_has_no_unapproved_projection_dml(self) -> None:

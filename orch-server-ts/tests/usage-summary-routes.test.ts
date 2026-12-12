@@ -2,17 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createApp,
-  parseOrchServerConfig,
   resolveProductionRouteAuthRequirement,
   usageSummaryRouteAuthRequirements,
 } from "../src/index.js";
 import type { UsageSummarySnapshot } from "../src/usage/usage_summary_service.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("usage summary route", () => {
   it("is additive and disabled until explicitly registered", async () => {
@@ -27,7 +23,7 @@ describe("usage summary route", () => {
       generatedAt: "2026-07-20T10:00:01.000Z",
       collectedAt: "2026-07-20T10:00:00.000Z",
       nodes: [{
-        nodeId: "eiaserinnys",
+        nodeId: "node-m",
         fetchedAt: "2026-07-20T10:00:00.000Z",
         stale: false,
         staleSince: null,
@@ -102,7 +98,7 @@ describe("usage summary route", () => {
             mode: "pool",
             accounts: [],
             pool: null,
-            fable_pool: null,
+            scoped_pools: {},
           },
           codex: null,
           antigravity: null,
@@ -123,7 +119,7 @@ describe("usage summary route", () => {
     expect(response.headers["content-type"]).toContain("text/event-stream");
     expect(response.body).toContain("event: usage_summary");
     expect(response.body).toContain('"type":"usage_summary"');
-    expect(response.body).toContain('"fable_pool":null');
+    expect(response.body).toContain('"scoped_pools":{}');
     expect(service.getSummary).toHaveBeenCalledOnce();
     expect(usageSummaryRouteAuthRequirements).toEqual({
       "GET /api/usage/summary": true,

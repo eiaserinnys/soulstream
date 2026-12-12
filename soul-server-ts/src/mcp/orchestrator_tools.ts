@@ -1,6 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResult, errorResultFromError, type CallToolResult, type McpToolDefinition } from "@soulstream/mcp-contract";
-import { fetchOrchResponse, readOrchErrorEnvelope } from "../control_plane/persistence_host_transport.js";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  fetchOrchResponse,
+  isConnectionRefused,
+  ORCH_HOST_REQUEST_TIMEOUT_MS,
+  readOrchErrorEnvelope,
+  SESSION_START_RESTART_WINDOW,
+} from "../control_plane/persistence_host_transport.js";
 import { getCurrentMcpCallerSessionId } from "./request_context.js";
 import type { McpRuntime } from "./runtime.js";
 import { z } from "zod";
@@ -20,7 +27,7 @@ export function registerOrchestratorTools(
       try {
         const extra = await preprocessors[definition.name]?.(args);
         if (extra && "content" in extra) return extra;
-        return await forwardOrchestratorTool(runtime, definition, args, extra, request.signal);
+        return await forwardOrchestratorTool(runtime, definition, args, extra, request.signal, SESSION_START_RESTART_WINDOW);
       } catch (error) {
         return preprocessors[definition.name] ? errorResultFromError(error)
           : errorResult(error instanceof Error ? error.message : String(error));
@@ -44,9 +51,10 @@ export async function forwardOrchestratorTool(
   args: Record<string, unknown>,
   extra?: McpForwardContext,
   signal?: AbortSignal,
+  restartWindow?: Pick<typeof SESSION_START_RESTART_WINDOW, "totalBudgetMs" | "retryDelaysMs">,
 ): Promise<CallToolResult> {
   if (!runtime.orch) return errorResult("orchestrator is not configured");
-  const response = await fetchOrchResponse(runtime.orch, "POST", `/api/mcp/host/${definition.name}`, {
+  const body = {
     args,
     context: {
       principal: "internal",
@@ -54,7 +62,29 @@ export async function forwardOrchestratorTool(
       node_id: runtime.nodeId,
       ...extra,
     },
-  }, { timeoutMs: definition.timeoutMs, signal });
+  };
+  const deadline = Date.now() + (restartWindow?.totalBudgetMs ?? 0);
+  let retries = 0;
+  let response: Response;
+  for (;;) {
+    try {
+      response = await fetchOrchResponse(runtime.orch, "POST", `/api/mcp/host/${definition.name}`, body, {
+        timeoutMs: retries === 0
+          ? definition.timeoutMs
+          : Math.max(1, Math.min(definition.timeoutMs ?? ORCH_HOST_REQUEST_TIMEOUT_MS, deadline - Date.now())),
+        signal,
+      });
+      break;
+    } catch (error) {
+      if (!restartWindow || signal?.aborted || !isConnectionRefused(error)) throw error;
+      const { retryDelaysMs } = restartWindow;
+      const wait = retryDelaysMs[Math.min(retries, retryDelaysMs.length - 1)]!;
+      if (Date.now() + wait >= deadline) throw error;
+      await delay(wait, undefined, { signal });
+      if (Date.now() >= deadline) throw error;
+      retries += 1;
+    }
+  }
   if (response.status !== 200) {
     const detail = await readOrchErrorEnvelope(response);
     return errorResult(detail.message);

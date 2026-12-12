@@ -4,7 +4,6 @@
 
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@seosoyoung/soul-ui", async () => {
@@ -16,16 +15,11 @@ vi.mock("@seosoyoung/soul-ui", async () => {
     Button: ({ children, variant: _variant, size: _size, ...props }: any) => React.createElement("button", props, children),
     Input: ({ nativeInput: _native, ...props }: any) => React.createElement("input", props),
     FrameLoading: ({ label }: any) => React.createElement("p", { role: "status" }, label),
-    NewSessionFolderSelector: ({ folders, selectedFolderId, onFolderChange, label }: any) => React.createElement(
-      "label",
-      null,
-      label,
-      React.createElement("select", {
-        "aria-label": label,
-        value: selectedFolderId ?? "",
-        onChange: (event: any) => onFolderChange(event.target.value || null),
-      }, [React.createElement("option", { key: "empty", value: "" }, "폴더를 선택하세요"), ...folders.map((folder: any) => React.createElement("option", { key: folder.id, value: folder.id }, folder.name))]),
-    ),
+    NewSessionFolderSelector: ({ folders, selectedFolderId, onFolderChange, triggerId }: any) => React.createElement("select", {
+      id: triggerId,
+      value: selectedFolderId ?? "",
+      onChange: (event: any) => onFolderChange(event.target.value || null),
+    }, [React.createElement("option", { key: "empty", value: "" }, "폴더를 선택하세요"), ...folders.map((folder: any) => React.createElement("option", { key: folder.id, value: folder.id }, folder.name))]),
     useDashboardStore: (selector: any) => selector({ catalog: { folders: [{ id: "folder-a", name: "음악" }] }, setPersistentSessionDisplaySettings: () => undefined }),
   };
 });
@@ -41,120 +35,223 @@ vi.mock("../v3/AgentSelectionField", async () => {
 
 vi.mock("./NodeModelPresetSelect", async () => {
   const React = await import("react");
+  const presets: Record<string, unknown> = {
+    "preset-a": { id: "preset-a", supported_efforts: ["low", "high"], default_effort: "high" },
+    "preset-b": { id: "preset-b", supported_efforts: ["medium", "max"], default_effort: "medium" },
+  };
   return {
-    NodeModelPresetSelect: ({ value, disabled, onValueChange }: any) => React.createElement("select", {
-      "aria-label": "기본 모델", value, disabled, onChange: (event: any) => onValueChange(event.target.value),
-    }, ["", "preset-a", "preset-b"].map((id) => React.createElement("option", { key: id, value: id }, id || "미지정"))),
+    NodeModelPresetSelect: ({ nodeId, value, disabled, onValueChange, onPresetChange }: any) => {
+      React.useEffect(() => { onPresetChange?.(presets[value] ?? null); }, [nodeId, value, onPresetChange]);
+      return React.createElement("select", {
+        "aria-label": "기본 모델", "data-node": nodeId, value, disabled, onChange: (event: any) => onValueChange(event.target.value),
+      }, ["", "preset-a", "preset-b"].map((id) => React.createElement("option", { key: id, value: id }, id || "미지정")));
+    },
+  };
+});
+
+vi.mock("./CatalogSelectionField", async () => {
+  const React = await import("react");
+  return {
+    CatalogSelectionField: ({ ariaLabel, value, options, disabled, onValueChange }: any) => React.createElement("select", {
+      "aria-label": ariaLabel, value, disabled, onChange: (event: any) => onValueChange(event.target.value),
+    }, options.map((option: any) => React.createElement("option", { key: option.value, value: option.value }, option.label))),
   };
 });
 
 import { PersistentSessionsTab } from "./PersistentSessionsTab";
+import { useOrchestratorStore } from "../store/orchestrator-store";
+import { clickButtonSync, createDomView, findButton, findButtonContaining, jsonResponse, macrotasks, selectOptionSync, typeIntoSync, waitFor, type DomView } from "../tests/dom_test_helpers";
 
 const BLANK_MESSAGE = "서버가 정한 빈 첫 메시지 문장";
 
 describe("PersistentSessionsTab", () => {
-  let root: Root | undefined;
-  let container: HTMLDivElement | undefined;
+  let view: DomView | undefined;
 
   afterEach(() => {
-    if (root) flushSync(() => root?.unmount());
-    container?.remove();
+    view?.disposeSync();
     document.body.innerHTML = "";
-    root = undefined;
-    container = undefined;
+    view = undefined;
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    useOrchestratorStore.getState().setNodes([]);
     vi.restoreAllMocks();
   });
 
   it("shows a load failure with a retry instead of an empty list", async () => {
     let attempts = 0;
-    const { request } = server({ onList: () => (attempts += 1) === 1 ? failure(503, "NODE_UNAVAILABLE", "목록을 읽지 못했습니다.") : undefined });
+    const { request } = server({ onList: () => (attempts += 1) <= 2 ? failure(503, "NODE_UNAVAILABLE", "목록을 읽지 못했습니다.") : undefined });
     await renderTab(request);
     await waitFor(() => expect(document.body.textContent).toContain("목록을 읽지 못했습니다."));
     expect(document.body.textContent).not.toContain("등록된 영구 에이전트 세션이 없습니다.");
-    expect(button("세션 추가")).toBeUndefined();
+    expect(findButton("세션 추가")).toBeUndefined();
     expect(document.body.textContent).not.toContain("새 영구 에이전트 세션");
-    clickButton("다시 시도");
-    await waitFor(() => expect(document.body.textContent).toContain("서소영 관제"));
+    const retry = findButton("다시 시도")!;
+    retry.focus();
+    clickButtonSync("다시 시도");
+    await waitFor(() => {
+      expect(attempts).toBe(2);
+      expect(retry.getAttribute("aria-disabled")).not.toBe("true");
+    });
+    expect(document.activeElement).toBe(retry);
+    clickButtonSync("다시 시도");
+    await waitFor(() => expect(document.body.textContent).toContain("새마음 관제"));
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement?.textContent).toContain("새마음 관제");
     expect(document.body.textContent).not.toContain("목록을 읽지 못했습니다.");
+  });
+
+  it("keeps focus on refresh after a failed retry and a later successful read", async () => {
+    let attempts = 0;
+    const { request } = server({ onList: () => ++attempts <= 2 ? failure(503, "NODE_UNAVAILABLE", "목록을 읽지 못했습니다.") : undefined });
+    await renderTab(request);
+    await waitFor(() => expect(findButton("다시 시도")).toBeDefined());
+    const retry = findButton("다시 시도")!;
+    retry.focus();
+    clickButtonSync("다시 시도");
+    await waitFor(() => {
+      expect(attempts).toBe(2);
+      expect(retry.getAttribute("aria-disabled")).not.toBe("true");
+    });
+    const refresh = document.querySelector<HTMLButtonElement>('[data-testid="persistent-sessions-refresh"]')!;
+    refresh.focus();
+    refresh.click();
+    await waitFor(() => expect(document.body.textContent).toContain("새마음 관제"));
+    expect(document.activeElement).toBe(refresh);
   });
 
   it("saves only the name and default model, keeps the recorded effort, and shows the saved values after re-reading", async () => {
     const { request, calls } = server();
-    await renderTab(request);
-    await waitFor(() => expect(buttonContaining("리뷰 관제")).toBeDefined());
-    flushSync(() => buttonContaining("리뷰 관제")?.click());
+    await openSession(request, "리뷰 관제");
     await waitFor(() => expect(nameInput().value).toBe("리뷰 관제"));
     expect(document.body.textContent).toContain("대기 변경 없음");
 
-    setInput(nameInput(), "리뷰 관제 수정");
-    clickButton("변경 저장");
-    await waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
+    typeIntoSync(nameInput(), "리뷰 관제 수정");
+    clickButtonSync("변경 저장");
+    await waitFor(() => expect(puts(calls).length).toBeGreaterThan(0));
     // 기본 모델을 그대로 둔 저장은 기록된 추론 수준을 보존하고 숨은 설정은 보내지 않는다.
-    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
+    expect(puts(calls)[0]?.body).toEqual({
       display_name: "리뷰 관제 수정",
       settings: { default_model: { model_preset: "preset-a", reasoning_effort: "high" }, show_work_details: false },
     });
     await waitFor(() => expect(document.body.textContent).toContain("리뷰 관제 수정"));
 
     setSelect("기본 모델", "preset-b");
-    clickButton("변경 저장");
-    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2));
-    expect(calls.filter((call) => call.method === "PUT")[1]?.body).toEqual({
+    clickButtonSync("변경 저장");
+    await waitForPuts(calls, 2);
+    expect(puts(calls)[1]?.body).toEqual({
       display_name: "리뷰 관제 수정",
       settings: { default_model: { model_preset: "preset-b", reasoning_effort: null }, show_work_details: false },
     });
     await waitFor(() => expect(document.body.textContent).toContain("다음 실행부터 preset-b"));
 
-    clickButton("새로고침");
+    clickButtonSync("새로고침");
     await waitFor(() => expect(calls.filter((call) => call.method === "GET").length).toBeGreaterThan(1));
     expect(nameInput().value).toBe("리뷰 관제 수정");
     expect((document.body.querySelector('[aria-label="기본 모델"]') as HTMLSelectElement).value).toBe("preset-b");
   });
 
+  it("saves the chosen effort of the default model and starts another model on that model's default", async () => {
+    const { request, calls } = server();
+    await openSession(request, "리뷰 관제");
+    await waitFor(() => expect(effortSelect()?.value).toBe("high"));
+    expect([...effortSelect()!.options].map((option) => option.value)).toEqual(["low", "high"]);
+    // One node leaves nothing to choose, so the run node stays off the screen.
+    expect(nodeSelect()).toBeNull();
+
+    setSelect("추론 강도", "low");
+    clickButtonSync("변경 저장");
+    await waitFor(() => expect(puts(calls).length).toBeGreaterThan(0));
+    expect(puts(calls)[0]?.body?.settings.default_model).toEqual({ model_preset: "preset-a", reasoning_effort: "low" });
+    await waitFor(() => expect(findButton("변경 저장")?.disabled).toBe(false));
+    expect(effortSelect()?.value).toBe("low");
+
+    setSelect("기본 모델", "preset-b");
+    await waitFor(() => expect(effortSelect()?.value).toBe("medium"));
+    setSelect("기본 모델", "preset-a");
+    await waitFor(() => expect(effortSelect()?.value).toBe("low"));
+    setSelect("기본 모델", "preset-b");
+    await waitFor(() => expect(effortSelect()?.value).toBe("medium"));
+    clickButtonSync("변경 저장");
+    await waitForPuts(calls, 2);
+    expect(puts(calls)[1]?.body?.settings.default_model).toEqual({ model_preset: "preset-b", reasoning_effort: null });
+  });
+
+  it("lists the default model from the chosen run node and saves that node with it", async () => {
+    useOrchestratorStore.getState().setNodes(["node-a", "node-b", "node-c"].map((nodeId) => ({
+      nodeId, host: "127.0.0.1", port: 4105, status: "connected" as const, capabilities: {}, connectedAt: 0, sessionCount: 0,
+    })));
+    const { request, calls } = server();
+    await openSession(request, "리뷰 관제");
+    await waitFor(() => expect(nodeSelect()?.value).toBe("node-a"));
+    // node-c lacks the session's profile, so the default model could not run there.
+    await waitFor(() => expect([...nodeSelect()!.options].map((option) => option.value)).toEqual(["node-a", "node-b"]));
+    expect(modelSelect()?.dataset.node).toBe("node-a");
+    await waitFor(() => expect(effortSelect()?.value).toBe("high"));
+    setSelect("추론 강도", "low");
+
+    setSelect("실행 노드", "node-b");
+    await waitFor(() => expect(modelSelect()?.dataset.node).toBe("node-b"));
+    // The saved effort belongs to the saved model on the saved node.
+    expect(effortSelect()?.value).toBe("high");
+    clickButtonSync("변경 저장");
+    await waitFor(() => expect(puts(calls).length).toBeGreaterThan(0));
+    expect(puts(calls)[0]?.body?.settings.default_model)
+      .toEqual({ model_preset: "preset-a", reasoning_effort: null, node_id: "node-b" });
+    await waitFor(() => expect(findButton("변경 저장")?.disabled).toBe(false));
+    expect(nodeSelect()?.value).toBe("node-b");
+
+    // Back on the session's own node, the choice is sent explicitly to replace the stored node.
+    setSelect("실행 노드", "node-a");
+    await waitFor(() => expect(modelSelect()?.dataset.node).toBe("node-a"));
+    clickButtonSync("변경 저장");
+    await waitForPuts(calls, 2);
+    expect(puts(calls)[1]?.body?.settings.default_model)
+      .toEqual({ model_preset: "preset-a", reasoning_effort: null, node_id: "node-a" });
+  });
+
+  it("adds a session on the effort chosen beside the default model", async () => {
+    const { request, calls } = emptyServer();
+    await renderTab(request);
+    await waitFor(() => expect(effortSelect()?.value).toBe("high"));
+    submitNewSession("low");
+    await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
+    expect(calls.find((call) => call.method === "POST")?.body?.settings).toEqual({ default_model: { model_preset: "preset-a", reasoning_effort: "low" } });
+  });
+
   it("resets the draft when the already selected session row is selected again", async () => {
     const { request } = server();
-    await renderTab(request);
-    await waitFor(() => expect(buttonContaining("리뷰 관제")).toBeDefined());
-    flushSync(() => buttonContaining("리뷰 관제")?.click());
+    await openSession(request, "리뷰 관제");
     await waitFor(() => expect(nameInput().value).toBe("리뷰 관제"));
 
-    setInput(nameInput(), "버릴 이름 초안");
-    flushSync(() => buttonContaining("리뷰 관제")?.click());
+    typeIntoSync(nameInput(), "버릴 이름 초안");
+    flushSync(() => findButtonContaining("리뷰 관제")?.click());
 
     expect(nameInput().value).toBe("리뷰 관제");
   });
 
   it("saves each chat display flag at once and preserves a draft name through the account save", async () => {
     const { request, calls } = server();
-    await renderTab(request);
-    await waitFor(() => expect(buttonContaining("리뷰 관제")).toBeDefined());
-    flushSync(() => buttonContaining("리뷰 관제")?.click());
+    await openSession(request, "리뷰 관제");
     await waitFor(() => expect(document.body.textContent).toContain("세대 구분선 표시"));
-    const row = Array.from(document.querySelectorAll<HTMLElement>("[data-testid=config-field-row]"))
-      .find((element) => element.textContent?.includes("세대 구분선 표시"));
-    const toggle = row?.querySelector<HTMLButtonElement>("[role=switch]");
+    const toggle = toggleFor("세대 구분선 표시");
     if (!toggle) throw new Error("세대 구분선 토글을 찾지 못했습니다.");
-    const candidateRow = Array.from(document.querySelectorAll<HTMLElement>("[data-testid=config-field-row]"))
-      .find((element) => element.textContent?.includes("Jev 후보 표시"));
-    const candidateToggle = candidateRow?.querySelector<HTMLButtonElement>("[role=switch]");
+    const candidateToggle = toggleFor("Jev 후보 표시");
     if (!candidateToggle) throw new Error("Jev 후보 토글을 찾지 못했습니다.");
-    setInput(nameInput(), "토글 중에도 남는 이름");
+    typeIntoSync(nameInput(), "토글 중에도 남는 이름");
     // 표시 항목은 누르는 즉시 그 항목만 저장하고, 이름 초안은 그대로 남는다.
     flushSync(() => toggle.click());
-    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1));
+    await waitForPuts(calls, 1);
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"));
     flushSync(() => candidateToggle.click());
-    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2));
-    expect(calls.filter((call) => call.method === "PUT").map((call) => call.body)).toEqual([
+    await waitForPuts(calls, 2);
+    expect(puts(calls).map((call) => call.body)).toEqual([
       { settings: { show_generation_separator: false } },
       { settings: { show_jev_candidates: false } },
     ]);
     expect(nameInput().value).toBe("토글 중에도 남는 이름");
     await waitFor(() => expect(candidateToggle.getAttribute("aria-checked")).toBe("false"));
-    clickButton("변경 저장");
-    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(3));
-    expect(calls.filter((call) => call.method === "PUT")[2]?.body).toEqual({
+    clickButtonSync("변경 저장");
+    await waitForPuts(calls, 3);
+    expect(puts(calls)[2]?.body).toEqual({
       display_name: "토글 중에도 남는 이름",
       settings: {
         default_model: { model_preset: "preset-a", reasoning_effort: "high" },
@@ -169,36 +266,27 @@ describe("PersistentSessionsTab", () => {
 
   it("saves the usage mode and the other display flags at once while the name draft stays", async () => {
     const { request, calls } = server();
-    await renderTab(request);
-    await waitFor(() => expect(buttonContaining("리뷰 관제")).toBeDefined());
-    flushSync(() => buttonContaining("리뷰 관제")?.click());
+    await openSession(request, "리뷰 관제");
     await waitFor(() => expect(document.body.textContent).toContain("턴 끝 사용량"));
 
-    const toggleFor = (label: string) => {
-      const row = Array.from(document.querySelectorAll<HTMLElement>("[data-testid=config-field-row]"))
-        .find((element) => element.textContent?.includes(label));
-      return row?.querySelector<HTMLButtonElement>("[role=switch]");
-    };
     const character = toggleFor("캐릭터 표시");
     const motion = toggleFor("캐릭터 움직임");
     expect(character?.getAttribute("aria-checked")).toBe("true");
     expect(motion?.getAttribute("aria-checked")).toBe("true");
-    const usageRow = Array.from(document.querySelectorAll<HTMLElement>("[data-testid=config-field-row]"))
-      .find((element) => element.textContent?.includes("턴 끝 사용량"));
-    const modeButtons = [...(usageRow?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    const modeButtons = [...(fieldRow("턴 끝 사용량")?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
     expect(modeButtons.map((button) => button.textContent)).toEqual(["접어서", "펼쳐서", "숨김"]);
     expect(modeButtons.map((button) => button.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
 
-    setInput(nameInput(), "토글 중에도 남는 이름");
+    typeIntoSync(nameInput(), "토글 중에도 남는 이름");
     flushSync(() => character?.click());
-    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1));
+    await waitForPuts(calls, 1);
     await waitFor(() => expect(character?.getAttribute("aria-checked")).toBe("false"));
     flushSync(() => motion?.click());
-    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2));
+    await waitForPuts(calls, 2);
     await waitFor(() => expect(motion?.getAttribute("aria-checked")).toBe("false"));
     flushSync(() => modeButtons[2]?.click());
-    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(3));
-    expect(calls.filter((call) => call.method === "PUT").map((call) => call.body)).toEqual([
+    await waitForPuts(calls, 3);
+    expect(puts(calls).map((call) => call.body)).toEqual([
       { settings: { show_character: false } },
       { settings: { animate_character: false } },
       { settings: { turn_usage_mode: "hidden" } },
@@ -217,41 +305,35 @@ describe("PersistentSessionsTab", () => {
         return undefined;
       },
     });
-    await renderTab(request);
-    await waitFor(() => expect(buttonContaining("리뷰 관제")).toBeDefined());
-    flushSync(() => buttonContaining("리뷰 관제")?.click());
+    await openSession(request, "리뷰 관제");
     await waitFor(() => expect(nameInput().value).toBe("리뷰 관제"));
-    setInput(nameInput(), "초안 이름");
-    clickButton("변경 저장");
-    await waitFor(() => expect(button("저장 중...")).toBeDefined());
-    expect(button("저장 중...")?.disabled).toBe(true);
-    expect(button("영구 세션 해제")?.disabled).toBe(true);
+    typeIntoSync(nameInput(), "초안 이름");
+    clickButtonSync("변경 저장");
+    await waitFor(() => expect(findButton("저장 중...")).toBeDefined());
+    expect(findButton("저장 중...")?.disabled).toBe(true);
+    expect(findButton("영구 세션 해제")?.disabled).toBe(true);
     release();
     await waitFor(() => expect(document.body.textContent).toContain("노드가 응답하지 않습니다. 일부 변경이 저장됐을 수 있습니다. 다시 읽거나 저장해 주세요."));
     expect(nameInput().value).toBe("초안 이름");
-    expect(button("변경 저장")?.disabled).toBe(false);
-    clickButton("변경 저장");
+    expect(findButton("변경 저장")?.disabled).toBe(false);
+    clickButtonSync("변경 저장");
     await waitFor(() => expect(document.body.textContent).not.toContain("노드가 응답하지 않습니다."));
-    expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2);
+    expect(puts(calls)).toHaveLength(2);
   });
 
   it("offers a re-save when the default model differs from the running model and no change is pending", async () => {
-    const { request } = server({ sessions: [session({ session_id: "s-1", display_name: "서소영 관제", defaultModel: "preset-b", currentModel: "preset-a" })] });
-    await renderTab(request);
-    await waitFor(() => expect(buttonContaining("서소영 관제")).toBeDefined());
-    flushSync(() => buttonContaining("서소영 관제")?.click());
+    const { request } = server({ sessions: [session({ session_id: "s-1", display_name: "새마음 관제", defaultModel: "preset-b", currentModel: "preset-a" })] });
+    await openSession(request, "새마음 관제");
     await waitFor(() => expect(document.body.textContent).toContain("기본 모델 변경 요청이 없습니다. 다시 저장해 주세요."));
-    expect(button("변경 저장")?.disabled).toBe(false);
+    expect(findButton("변경 저장")?.disabled).toBe(false);
   });
 
   it("adds a session with the server's blank-message sentence only as a placeholder", async () => {
-    const { request, calls } = server({ sessions: [], defaults: { preferred_agent_id: "agent-a" } });
+    const { request, calls } = emptyServer();
     await renderTab(request);
     await waitFor(() => expect(document.body.textContent).toContain("등록된 영구 에이전트 세션이 없습니다."));
     expect((document.body.querySelector('[aria-label="첫 메시지 (선택)"]') as HTMLTextAreaElement).placeholder).toBe(BLANK_MESSAGE);
-    setInput(nameInput(), "새 세션 이름");
-    setSelect("생성 폴더", "folder-a");
-    clickButton("세션 추가");
+    submitNewSession();
     await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
       display_name: "새 세션 이름",
@@ -260,90 +342,78 @@ describe("PersistentSessionsTab", () => {
       initial_instruction: "",
       settings: { default_model: { model_preset: "preset-a", reasoning_effort: null } },
     });
-    await waitFor(() => expect(button("영구 세션 해제")).toBeDefined());
+    await waitFor(() => expect(findButton("영구 세션 해제")).toBeDefined());
     expect(document.body.textContent).toContain("새 세션 이름");
   });
 
   it("keeps add disabled until a real default model is chosen", async () => {
     const { request } = server({ sessions: [], defaults: { model_preset: null } });
     await renderTab(request);
-    await waitFor(() => expect(button("세션 추가")).toBeDefined());
-    expect(button("세션 추가")?.disabled).toBe(true);
+    await waitFor(() => expect(findButton("세션 추가")).toBeDefined());
+    expect(findButton("세션 추가")?.disabled).toBe(true);
     setSelect("기본 모델", "preset-b");
-    expect(button("세션 추가")?.disabled).toBe(false);
+    expect(findButton("세션 추가")?.disabled).toBe(false);
   });
 
   it("retries only the registration for a created session after a registration failure", async () => {
     let posts = 0;
-    const { request, calls } = server({
-      sessions: [],
-      defaults: { preferred_agent_id: "agent-a" },
+    const { request, calls } = emptyServer({
       onCreate: () => {
         posts += 1;
         return failure(503, "PERSISTENT_REGISTRATION_FAILED", "등록 실패", { created_session: { session_id: "made-1", display_name: "새 세션 이름" } });
       },
     });
     await renderTab(request);
-    await waitFor(() => expect(button("세션 추가")).toBeDefined());
-    setInput(nameInput(), "새 세션 이름");
-    setSelect("생성 폴더", "folder-a");
-    clickButton("세션 추가");
+    await waitFor(() => expect(findButton("세션 추가")).toBeDefined());
+    submitNewSession();
     await waitFor(() => expect(document.body.textContent).toContain("세션은 만들어졌으나 등록하지 못했습니다."));
     expect(document.body.textContent).toContain("“새 세션 이름”");
-    expect(button("세션 추가")).toBeUndefined();
+    expect(findButton("세션 추가")).toBeUndefined();
     expect(nameInput().value).toBe("새 세션 이름");
 
-    clickButton("등록 다시 시도");
+    clickButtonSync("등록 다시 시도");
     await waitFor(() => expect(calls.some((call) => call.method === "PUT" && call.path === "/api/persistent-sessions/made-1")).toBe(true));
-    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
+    expect(puts(calls)[0]?.body).toEqual({
       display_name: "새 세션 이름",
       enabled: true,
       settings: { default_model: { model_preset: "preset-a", reasoning_effort: null } },
     });
     expect(posts).toBe(1);
-    await waitFor(() => expect(button("영구 세션 해제")).toBeDefined());
+    await waitFor(() => expect(findButton("영구 세션 해제")).toBeDefined());
     expect(document.body.textContent).not.toContain("세션은 만들어졌으나 등록하지 못했습니다.");
   });
 
   it("blocks creating again when the create response was lost, even after pressing New session", async () => {
     let posts = 0;
-    const { request } = server({
-      sessions: [],
-      defaults: { preferred_agent_id: "agent-a" },
+    const { request } = emptyServer({
       onCreate: () => { posts += 1; throw new TypeError("Failed to fetch"); },
     });
     await renderTab(request);
-    await waitFor(() => expect(button("세션 추가")).toBeDefined());
-    setInput(nameInput(), "새 세션 이름");
-    setSelect("생성 폴더", "folder-a");
-    clickButton("세션 추가");
+    await waitFor(() => expect(findButton("세션 추가")).toBeDefined());
+    submitNewSession();
     await waitFor(() => expect(document.body.textContent).toContain("세션이 만들어졌는지 알 수 없습니다."));
-    expect(button("세션 추가")).toBeUndefined();
-    expect(button("목록 다시 읽기")).toBeDefined();
+    expect(findButton("세션 추가")).toBeUndefined();
+    expect(findButton("목록 다시 읽기")).toBeDefined();
     // 「새 세션」으로 입력을 되돌려도 제한은 풀리지 않는다.
-    clickButton("새 세션");
-    expect(button("세션 추가")).toBeUndefined();
-    expect(button("목록 다시 읽기")).toBeDefined();
-    clickButton("목록 다시 읽기");
-    await settle();
-    expect(button("세션 추가")).toBeUndefined();
+    clickButtonSync("새 세션");
+    expect(findButton("세션 추가")).toBeUndefined();
+    expect(findButton("목록 다시 읽기")).toBeDefined();
+    clickButtonSync("목록 다시 읽기");
+    await macrotasks(1);
+    expect(findButton("세션 추가")).toBeUndefined();
     expect(posts).toBe(1);
   });
 
   it("keeps add available after a clear rejection of the create request", async () => {
-    const { request } = server({
-      sessions: [],
-      defaults: { preferred_agent_id: "agent-a" },
+    const { request } = emptyServer({
       onCreate: () => failure(422, "INVALID_REQUEST", "이름이 올바르지 않습니다."),
     });
     await renderTab(request);
-    await waitFor(() => expect(button("세션 추가")).toBeDefined());
-    setInput(nameInput(), "새 세션 이름");
-    setSelect("생성 폴더", "folder-a");
-    clickButton("세션 추가");
+    await waitFor(() => expect(findButton("세션 추가")).toBeDefined());
+    submitNewSession();
     await waitFor(() => expect(document.body.textContent).toContain("이름이 올바르지 않습니다."));
-    expect(button("세션 추가")?.disabled).toBe(false);
-    expect(button("목록 다시 읽기")).toBeUndefined();
+    expect(findButton("세션 추가")?.disabled).toBe(false);
+    expect(findButton("목록 다시 읽기")).toBeUndefined();
   });
 
   it("does not edit a session whose node is unknown and labels a missing agent", async () => {
@@ -351,81 +421,86 @@ describe("PersistentSessionsTab", () => {
       sessions: [session({ session_id: "legacy", display_name: "옛 세션", node_id: null, agent_id: null, agent_name: null })],
     });
     await renderTab(request);
-    await waitFor(() => expect(buttonContaining("옛 세션")).toBeDefined());
-    expect(buttonContaining("옛 세션")?.textContent).toContain("에이전트 정보 없음");
-    expect(buttonContaining("옛 세션")?.textContent).not.toContain("null");
-    flushSync(() => buttonContaining("옛 세션")?.click());
+    await waitFor(() => expect(findButtonContaining("옛 세션")).toBeDefined());
+    expect(findButtonContaining("옛 세션")?.textContent).toContain("에이전트 정보 없음");
+    expect(findButtonContaining("옛 세션")?.textContent).not.toContain("null");
+    flushSync(() => findButtonContaining("옛 세션")?.click());
     await waitFor(() => expect(document.body.textContent).toContain("이 세션의 노드를 알 수 없어 편집할 수 없습니다."));
     expect(document.body.textContent).toContain("에이전트 정보 없음");
-    expect(button("변경 저장")?.disabled).toBe(true);
-    expect(button("영구 세션 해제")?.disabled).toBe(true);
+    expect(findButton("변경 저장")?.disabled).toBe(true);
+    expect(findButton("영구 세션 해제")?.disabled).toBe(true);
     expect((document.body.querySelector('[aria-label="기본 모델"]') as HTMLSelectElement).disabled).toBe(true);
     expect(nameInput().disabled).toBe(true);
-    clickButton("변경 저장");
-    expect(calls.some((call) => call.method === "PUT")).toBe(false);
+    clickButtonSync("변경 저장");
+    expect(puts(calls).length > 0).toBe(false);
   });
 
   it("compares preset and reasoning effort for the re-save hint", async () => {
     const hint = "기본 모델 변경 요청이 없습니다. 다시 저장해 주세요.";
     const open = async (patch: Parameters<typeof session>[0]) => {
       const { request } = server({ sessions: [session(patch)] });
-      await renderTab(request);
-      await waitFor(() => expect(buttonContaining(patch.display_name)).toBeDefined());
-      flushSync(() => buttonContaining(patch.display_name)?.click());
-      await waitFor(() => expect(button("영구 세션 해제")).toBeDefined());
+      await openSession(request, patch.display_name);
+      await waitFor(() => expect(findButton("영구 세션 해제")).toBeDefined());
     };
     // 같은 프리셋이어도 저장값 high와 현재 medium은 다르고, 대기도 없다.
     await open({ session_id: "s-1", display_name: "수준만 다름", defaultModel: "preset-a", currentModel: "preset-a", defaultEffort: "high", currentEffort: "medium" });
     expect(document.body.textContent).toContain(hint);
-    flushSync(() => root?.unmount()); document.body.innerHTML = "";
+    view?.disposeSync(); document.body.innerHTML = "";
     // 현재와 다르고, 대기 중인 대상도 저장값과 수준이 달라서 요청이 없는 것과 같다.
     await open({ session_id: "s-2", display_name: "대기 수준 다름", defaultModel: "preset-a", currentModel: "preset-b", defaultEffort: "high", currentEffort: "high", pending: { target_model_preset: "preset-a", target_reasoning_effort: "medium" } });
     expect(document.body.textContent).toContain(hint);
-    flushSync(() => root?.unmount()); document.body.innerHTML = "";
+    view?.disposeSync(); document.body.innerHTML = "";
     // 대기 대상이 (프리셋, 수준)까지 같으면 안내하지 않는다.
     await open({ session_id: "s-3", display_name: "대기 일치", defaultModel: "preset-a", currentModel: "preset-b", defaultEffort: "high", currentEffort: "high", pending: { target_model_preset: "preset-a", target_reasoning_effort: "high" } });
     expect(document.body.textContent).not.toContain(hint);
+    view?.disposeSync(); document.body.innerHTML = "";
+    // 다른 노드에 저장한 모델은 이 노드에 대기를 남기지 않는다. 쉬고 있을 때 받는 다음 채팅에서 그 노드로 옮긴다고 알린다.
+    await open({ session_id: "s-4", display_name: "다른 노드 저장", defaultModel: "preset-b", currentModel: "preset-a", defaultNode: "node-b" });
+    expect(document.body.textContent).not.toContain(hint);
+    expect(document.body.textContent).toContain("쉬고 있을 때 받는 다음 채팅부터 node-b 노드로 옮겨 이 모델을 씁니다.");
   });
 
   it("scrolls the error box into view when a press fails validation", async () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
-    const { request } = server({ sessions: [], defaults: { preferred_agent_id: "agent-a" } });
+    const { request } = emptyServer();
     await renderTab(request);
-    await waitFor(() => expect(button("세션 추가")).toBeDefined());
-    clickButton("세션 추가");
+    await waitFor(() => expect(findButton("세션 추가")).toBeDefined());
+    clickButtonSync("세션 추가");
     await waitFor(() => expect(document.body.textContent).toContain("생성 폴더를 선택하세요."));
     await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
     expect(scroll.mock.contexts[0]).toBe(document.body.querySelector('[role="alert"]'));
-    clickButton("세션 추가");
+    clickButtonSync("세션 추가");
     await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
   });
 
   it("releases a session only after the confirm dialog and removes it from the list", async () => {
     const { request, calls } = server();
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
-    await renderTab(request);
-    await waitFor(() => expect(buttonContaining("리뷰 관제")).toBeDefined());
-    flushSync(() => buttonContaining("리뷰 관제")?.click());
-    await waitFor(() => expect(button("영구 세션 해제")).toBeDefined());
+    await openSession(request, "리뷰 관제");
+    await waitFor(() => expect(findButton("영구 세션 해제")).toBeDefined());
 
-    clickButton("영구 세션 해제");
+    clickButtonSync("영구 세션 해제");
     expect(confirm.mock.calls[0]?.[0]).toContain("세션과 대화 기록은 남습니다.");
-    expect(calls.some((call) => call.method === "PUT")).toBe(false);
+    expect(puts(calls).length > 0).toBe(false);
 
-    clickButton("영구 세션 해제");
-    await waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
-    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ enabled: false });
+    clickButtonSync("영구 세션 해제");
+    await waitFor(() => expect(puts(calls).length).toBeGreaterThan(0));
+    expect(puts(calls)[0]?.body).toEqual({ enabled: false });
     await waitFor(() => expect(document.body.textContent).not.toContain("리뷰 관제"));
-    expect(document.body.textContent).toContain("서소영 관제");
+    expect(document.body.textContent).toContain("새마음 관제");
   });
 
   async function renderTab(request: typeof fetch) {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    flushSync(() => root?.render(createElement(PersistentSessionsTab, { request })));
-    await settle();
+    view = createDomView();
+    view.renderSync(createElement(PersistentSessionsTab, { request }));
+    await macrotasks(1);
+  }
+
+  async function openSession(request: typeof fetch, name: string) {
+    await renderTab(request);
+    await waitFor(() => expect(findButtonContaining(name)).toBeDefined());
+    flushSync(() => findButtonContaining(name)?.click());
   }
 });
 
@@ -437,15 +512,15 @@ type ServerOptions = {
   onCreate?: () => Response | undefined;
 };
 
-function session({ session_id, display_name, defaultModel = "preset-a", currentModel = "preset-a", defaultEffort = "high", currentEffort = "high", pending = null, node_id = "node-a", agent_id = "agent-a", agent_name = "에이전트 A" }: {
+function session({ session_id, display_name, defaultModel = "preset-a", currentModel = "preset-a", defaultEffort = "high", currentEffort = "high", defaultNode, pending = null, node_id = "node-a", agent_id = "agent-a", agent_name = "에이전트 A" }: {
   session_id: string; display_name: string; defaultModel?: string; currentModel?: string;
-  defaultEffort?: string | null; currentEffort?: string | null;
+  defaultEffort?: string | null; currentEffort?: string | null; defaultNode?: string;
   pending?: { target_model_preset: string; target_reasoning_effort: string | null } | null;
   node_id?: string | null; agent_id?: string | null; agent_name?: string | null;
 }) {
   return {
     session_id, display_name, node_id, folder_id: "folder-a", agent_id, agent_name, persistent: true,
-    settings: { default_model: { model_preset: defaultModel, reasoning_effort: defaultEffort }, fallback_models: [], show_generation_separator: true, show_character: true, show_jev_candidates: true, animate_character: true, turn_usage_mode: "collapsed", show_turn_usage: true },
+    settings: { default_model: { model_preset: defaultModel, reasoning_effort: defaultEffort, ...(defaultNode ? { node_id: defaultNode } : {}) }, fallback_models: [], show_generation_separator: true, show_character: true, show_jev_candidates: true, animate_character: true, turn_usage_mode: "collapsed", show_turn_usage: true },
     runtime: { current_model: { model_preset: currentModel, reasoning_effort: currentEffort, model: `${currentModel}-model` }, pending },
   };
 }
@@ -453,7 +528,7 @@ function session({ session_id, display_name, defaultModel = "preset-a", currentM
 /** 저장 뒤 목록이 저장값을 돌려주는 정도의 전송 모의. 실제 서버 저장의 증거가 아니다. */
 function server(options: ServerOptions = {}) {
   const sessions = options.sessions ?? [
-    session({ session_id: "s-1", display_name: "서소영 관제" }),
+    session({ session_id: "s-1", display_name: "새마음 관제" }),
     session({ session_id: "s-2", display_name: "리뷰 관제" }),
   ];
   const calls: Array<{ path: string; method: string; body?: Record<string, any> }> = [];
@@ -461,18 +536,19 @@ function server(options: ServerOptions = {}) {
     const path = String(input);
     const method = init?.method ?? "GET";
     const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, any> : undefined;
-    if (path === "/api/nodes/node-a/agents") return json({ agents: [{ id: "agent-a", name: "에이전트 A" }] });
+    if (path === "/api/nodes/node-a/agents" || path === "/api/nodes/node-b/agents") return jsonResponse({ agents: [{ id: "agent-a", name: "에이전트 A" }] });
+    if (path === "/api/nodes/node-c/agents") return jsonResponse({ agents: [{ id: "agent-other", name: "다른 에이전트" }] });
     // 선택한 세션의 상세가 함께 읽는 지속 지시, 기록, 줄거리, 모델 목록. 이 시험들의 관심사가 아니라 빈 응답으로 둔다.
-    if (method === "GET" && /^\/api\/persistent-sessions\/[^/]+\/instructions$/.test(path)) return json({ instructions: [] });
-    if (method === "GET" && /^\/api\/sessions\/[^/]+\/timeline/.test(path)) return json({ messages: [], next_cursor: null });
-    if (method === "GET" && /^\/api\/sessions\/[^/]+\/story$/.test(path)) return json({ highlight: null, narrative: null, unfolded_turn_summaries: [], narrative_through_event_id: null, fold_count: 0, updated_at: null });
-    if (method === "GET" && path === "/api/nodes/node-a/model-presets") return json({ model_presets: [] });
+    if (method === "GET" && /^\/api\/persistent-sessions\/[^/]+\/instructions$/.test(path)) return jsonResponse({ instructions: [] });
+    if (method === "GET" && /^\/api\/sessions\/[^/]+\/timeline/.test(path)) return jsonResponse({ messages: [], next_cursor: null });
+    if (method === "GET" && /^\/api\/sessions\/[^/]+\/story$/.test(path)) return jsonResponse({ highlight: null, narrative: null, unfolded_turn_summaries: [], narrative_through_event_id: null, fold_count: 0, updated_at: null });
+    if (method === "GET" && path === "/api/nodes/node-a/model-presets") return jsonResponse({ model_presets: [] });
     calls.push({ path, method, body });
     if (path === "/api/persistent-sessions" && method === "GET") {
       const early = options.onList?.();
       if (early) return early;
       const active = sessions.filter((item) => item.persistent);
-      return json({
+      return jsonResponse({
         sessions: active, total: active.length,
         create_defaults: {
           node_id: "node-a",
@@ -491,24 +567,22 @@ function server(options: ServerOptions = {}) {
       if (early) return early;
       const created = session({ session_id: "made-1", display_name: body?.display_name, defaultModel: body?.settings.default_model.model_preset, currentModel: body?.settings.default_model.model_preset });
       sessions.push(created);
-      return json({ session: created, creation: "started", warnings: [] }, 201);
+      return jsonResponse({ session: created, creation: "started", warnings: [] }, 201);
     }
     const target = sessions.find((item) => path === `/api/persistent-sessions/${item.session_id}`);
-    if (method === "GET" && target) return json({ session: target });
+    if (method === "GET" && target) return jsonResponse({ session: target });
     if (method === "PUT") {
       const early = await options.onUpdate?.();
       if (early) return early;
       const saved = target ?? session({ session_id: path.split("/").pop()!, display_name: body?.display_name ?? "" });
       if (!target) sessions.push(saved);
-      if (body?.enabled === false) { saved.persistent = false; return json({ session: saved, model_change: "none" }); }
+      if (body?.enabled === false) { saved.persistent = false; return jsonResponse({ session: saved, model_change: "none" }); }
       if (body?.enabled === true) saved.persistent = true;
       if (body?.display_name) saved.display_name = body.display_name;
       const requested = body?.settings?.default_model;
-      if (typeof body?.settings?.show_generation_separator === "boolean") saved.settings.show_generation_separator = body.settings.show_generation_separator;
-      if (typeof body?.settings?.show_character === "boolean") saved.settings.show_character = body.settings.show_character;
-      if (typeof body?.settings?.animate_character === "boolean") saved.settings.animate_character = body.settings.animate_character;
-      if (typeof body?.settings?.show_jev_candidates === "boolean") saved.settings.show_jev_candidates = body.settings.show_jev_candidates;
-      if (typeof body?.settings?.show_turn_usage === "boolean") saved.settings.show_turn_usage = body.settings.show_turn_usage;
+      for (const flag of ["show_generation_separator", "show_character", "animate_character", "show_jev_candidates", "show_turn_usage"] as const) {
+        if (typeof body?.settings?.[flag] === "boolean") saved.settings[flag] = body.settings[flag];
+      }
       const requestedTurnUsageMode = body?.settings?.turn_usage_mode;
       if (requestedTurnUsageMode === "collapsed" || requestedTurnUsageMode === "expanded" || requestedTurnUsageMode === "hidden") {
         saved.settings.turn_usage_mode = requestedTurnUsageMode;
@@ -516,25 +590,36 @@ function server(options: ServerOptions = {}) {
       }
       let change = "none";
       if (requested) {
-        saved.settings.default_model = { model_preset: requested.model_preset, reasoning_effort: requested.reasoning_effort ?? "high" };
+        saved.settings.default_model = {
+          model_preset: requested.model_preset, reasoning_effort: requested.reasoning_effort ?? "high",
+          ...(requested.node_id ? { node_id: requested.node_id } : {}),
+        } as typeof saved.settings.default_model;
         if (requested.model_preset !== saved.runtime.current_model.model_preset) {
           saved.runtime.pending = { target_model_preset: requested.model_preset, target_reasoning_effort: null };
           change = "next_execution_start";
         }
       }
-      return json({ session: saved, model_change: change });
+      return jsonResponse({ session: saved, model_change: change });
     }
     throw new Error(`unexpected request ${method} ${path}`);
   }) as typeof fetch;
   return { request, calls };
 }
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+function failure(status: number, code: string, message: string, extra: Record<string, unknown> = {}): Response {
+  return jsonResponse({ error: { code, message }, ...extra }, status);
 }
 
-function failure(status: number, code: string, message: string, extra: Record<string, unknown> = {}): Response {
-  return json({ error: { code, message }, ...extra }, status);
+function nodeSelect(): HTMLSelectElement | null {
+  return document.body.querySelector<HTMLSelectElement>('select[aria-label="실행 노드"]');
+}
+
+function modelSelect(): HTMLSelectElement | null {
+  return document.body.querySelector<HTMLSelectElement>('select[aria-label="기본 모델"]');
+}
+
+function effortSelect(): HTMLSelectElement | null {
+  return document.body.querySelector<HTMLSelectElement>('select[aria-label="추론 강도"]');
 }
 
 function nameInput(): HTMLInputElement {
@@ -543,53 +628,37 @@ function nameInput(): HTMLInputElement {
   return input!;
 }
 
-function setInput(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
-  flushSync(() => {
-    const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
-
 function setSelect(label: string, value: string) {
-  const select = document.body.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
-  expect(select).not.toBeNull();
-  flushSync(() => {
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, value);
-    select?.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  const labelled = [...document.body.querySelectorAll("label")].find((item) => item.textContent === label)?.control;
+  const select = document.body.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`) ?? labelled as HTMLSelectElement | undefined;
+  expect(select).toBeInstanceOf(HTMLSelectElement);
+  selectOptionSync(select!, value);
 }
 
-function clickButton(label: string) {
-  const target = button(label);
-  expect(target).not.toBeUndefined();
-  flushSync(() => target?.click());
+function puts<T extends { method: string }>(calls: T[]): T[] {
+  return calls.filter((call) => call.method === "PUT");
 }
 
-function button(label: string): HTMLButtonElement | undefined {
-  return Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find((candidate) => candidate.textContent === label);
+async function waitForPuts(calls: Array<{ method: string }>, count: number) {
+  await waitFor(() => expect(puts(calls)).toHaveLength(count));
 }
 
-function buttonContaining(label: string): HTMLButtonElement | undefined {
-  return Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find((candidate) => candidate.textContent?.includes(label));
+function emptyServer(options: ServerOptions = {}) {
+  return server({ sessions: [], defaults: { preferred_agent_id: "agent-a" }, ...options });
 }
 
-async function waitFor(assertion: () => void) {
-  let lastError: unknown;
-  for (let index = 0; index < 40; index += 1) {
-    try {
-      assertion();
-      return;
-    } catch (error) {
-      lastError = error;
-      await settle();
-    }
-  }
-  throw lastError;
+function submitNewSession(effort?: string) {
+  typeIntoSync(nameInput(), "새 세션 이름");
+  setSelect("생성 폴더", "folder-a");
+  if (effort) setSelect("추론 강도", effort);
+  clickButtonSync("세션 추가");
 }
 
-async function settle() {
-  await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await Promise.resolve();
+function fieldRow(label: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>("[data-testid=config-field-row]"))
+    .find((element) => element.textContent?.includes(label));
+}
+
+function toggleFor(label: string) {
+  return fieldRow(label)?.querySelector<HTMLButtonElement>("[role=switch]");
 }

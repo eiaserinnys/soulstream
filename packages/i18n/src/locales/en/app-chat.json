@@ -1,0 +1,206 @@
+{
+  "attachment": {
+    "add": "Add attachment",
+    "openNamed": "Open {{name}}",
+    "previewNamed": "Preview {{name}}",
+    "removeNamed": "Remove attachment {{name}}",
+    "enlargeNamed": "Enlarge {{name}}",
+    "imageCount_one": "{{count}} image",
+    "imageCount_other": "{{count}} images",
+    "imageNumber": "Image {{index}}",
+    "imageAttachmentNumber": "Attached image {{index}}",
+    "fileWithExtension": "{{extension}} file",
+    "unavailable": "Unavailable",
+    "unverified": "Attachment details unavailable",
+    "truncated": "Showing only the beginning",
+    "previewUnopenable": "Couldn’t open the preview.",
+    "signInRequired": "You need to sign in.",
+    "accessDenied": "You don’t have access.",
+    "requestUnverified": "Couldn’t verify the request.",
+    "saveFailed": "Couldn’t save the original.",
+    "closePreviewBackdrop": "Close preview backdrop",
+    "closePreview": "Close attachment preview",
+    "closeImage": "Close image",
+    "retry": "Retry attachment",
+    "read": {
+      "loadFailed": "Couldn’t load the attachment",
+      "signInRequired": "You need to sign in",
+      "accessDenied": "You don’t have access"
+    }
+  },
+  "upload": {
+    "failedTitle": "Couldn’t attach",
+    "nodeUnknown": "Can’t upload the file because the session’s node is unknown.",
+    "folderRequired": "Uploading a large file requires the card’s folder.",
+    "missingPath": "The server response has no path.",
+    "fileMissing": "Couldn’t find the attachment file",
+    "sizeUnknown": "Couldn’t read the attachment file size",
+    "largeSizeInvalid": "Invalid large attachment size (must be 64 MiB to 5 GiB)",
+    "ticketMissing": "The large upload has no ticket",
+    "sizeMismatch": "The attachment size doesn’t match what was read",
+    "partFailed": "Attachment part {{part}} upload failed (HTTP {{status}})",
+    "partMissingEtag": "Attachment part {{part}} response has no ETag",
+    "partSettingsInvalid": "Invalid large upload part settings",
+    "partCountInvalid": "Invalid large upload part count",
+    "partInfoInvalid": "Invalid large upload part details",
+    "responseInvalid": "Invalid large upload response",
+    "pathInvalid": "Invalid large upload path response",
+    "cancelled": "Attachment upload canceled"
+  },
+  "picker": {
+    "media": "Choose photo or video",
+    "file": "Choose file"
+  },
+  "save": {
+    "originalUnavailable": "The original attachment is unavailable.",
+    "originalUrlInvalid": "The original attachment URL is invalid.",
+    "unsupportedDevice": "This device can’t save attachments.",
+    "tempFailed": "Couldn’t temporarily save the attachment.",
+    "downloadFailedStatus": "Couldn’t download the attachment ({{status}}).",
+    "downloadFailed": "Couldn’t download the attachment.",
+    "verifyFailed": "Couldn’t verify the downloaded attachment.",
+    "shareFailed": "Couldn’t open sharing for the attachment.",
+    "saveFailed": "Couldn’t save the attachment."
+  },
+  "modal": {
+    "close": "Close dialog"
+  },
+  "composer": {
+    "placeholder": "Message...",
+    "send": "Send message"
+  },
+  "empty": {
+    "noChat": "No chat",
+    "pickSession": "Select a session\non the left"
+  },
+  "send": {
+    "apiUnavailable": "Server settings are still loading. Try again shortly.",
+    "sessionUnavailable": "Can’t send the message because the current session is unknown.",
+    "nodeWaiting": "You can’t send messages or attachments while waiting for the node."
+  },
+  "history": {
+    "fetchFailed": "Couldn’t load messages",
+    "archiveThawing": "Loading archived history",
+    "archiveUnavailable": "Couldn’t load the archived tool history. The conversation is still shown."
+  },
+  "inputRequest": {
+    "eyebrow": "CLAUDE’S QUESTION",
+    "titleMany_one": "Answer {{count}} question",
+    "titleMany_other": "Answer {{count}} questions",
+    "titleOne": "Choose an option",
+    "questionNumber": "Question {{number}}",
+    "multiSelectHint": "You can select more than one",
+    "previewLabel": "Preview: {{preview}}",
+    "unanswerable": "This question can no longer be answered.",
+    "delivered": "Answer sent. The agent will continue.",
+    "submitSelected": "Send selected answers",
+    "submit": "Send answer",
+    "submitting": "Sending your answer",
+    "submitFailed": "Couldn’t send your answer. Check your connection and try again."
+  },
+  "toolApproval": {
+    "voiceTitle": "Voice tool approval",
+    "handled": "Handled"
+  },
+  "schedules": {
+    "delete": "Delete schedule",
+    "deleteFailed": "Couldn’t delete the schedule",
+    "refresh": "Refresh schedules",
+    "loadFailed": "Couldn’t load schedules"
+  },
+  "runtime": {
+    "tasksTitle": "Tasks",
+    "backgroundBash": "Bash",
+    "backgroundAgent": "Agent",
+    "listUnverified": "List unverified",
+    "runningCount": "{{count}} active",
+    "errorCount_one": "{{count}} err",
+    "errorCount_other": "{{count}} err",
+    "refreshTasks": "Refresh background tasks",
+    "outputFailed": "Couldn’t load output",
+    "stopFailed": "Couldn’t stop the task",
+    "stopTask": "Stop task"
+  },
+  "voice": {
+    "start": "Start voice session",
+    "end": "End voice session",
+    "unsupported": "Voice sessions not supported",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "interrupt": "Stop response",
+    "startFailed": "Couldn’t start voice session",
+    "startFailedDetail": "Couldn’t start voice session ({{source}}): {{detail}}",
+    "sdpFailed": "Couldn’t extract SDP: {{detail}}",
+    "status": {
+      "permission": "Permission",
+      "connecting": "Connecting",
+      "connected": "Voice",
+      "muted": "Muted"
+    }
+  },
+  "story": {
+    "retry": "Retry story",
+    "expand": "Expand session story",
+    "collapse": "Collapse session story"
+  },
+  "truncation": {
+    "prefix": "Truncated · {{size}} · ",
+    "size": "Truncated · {{size}}",
+    "openFull": "Full text",
+    "archiveFailed": "Not saved"
+  },
+  "thinking": {
+    "inProgress": "Thinking..."
+  },
+  "tool": {
+    "unnamed": "Tool",
+    "input": "Input",
+    "result": "Result",
+    "resultPending": "Result (pending)",
+    "resultError": "Result (error)",
+    "notArrived": "Not received yet",
+    "detailsLoading": "Loading details...",
+    "reloadDetails": "Reload tool details",
+    "detailsFailedRetry": "Couldn’t load details. Retry",
+    "progressLog": "Progress log"
+  },
+  "message": {
+    "externalSource": "External integration: {{title}}",
+    "selfInitial": "M",
+    "deliveryUnconfirmed": "Couldn’t confirm delivery"
+  },
+  "eventMenu": {
+    "copyContent": "Copy content",
+    "select": "Select text",
+    "copyLink": "Copy event link",
+    "copyFailed": "Couldn’t copy"
+  },
+  "selection": {
+    "done": "Finish selecting text"
+  },
+  "event": {
+    "sessionStart": "Session started",
+    "contextUsage": "Context",
+    "compact": "Compaction",
+    "historySync": "History sync",
+    "completionNotice": "Completion notice",
+    "system": "System",
+    "voice": "Voice",
+    "errorWithMessage": "Error: {{message}}"
+  },
+  "chatUi": {
+    "composerFull": "Couldn’t add it because the input is full.",
+    "sliderLabel": "{{label}} slider",
+    "decrease": "Decrease {{label}}",
+    "increase": "Increase {{label}}"
+  },
+  "relativeTime": {
+    "justNow": "now",
+    "minutesAgo_one": "{{count, number}} min",
+    "minutesAgo_other": "{{count, number}} min",
+    "hoursAgo_one": "{{count, number}} h",
+    "hoursAgo_other": "{{count, number}} h",
+    "daysAgo_one": "{{count, number}} d",
+    "daysAgo_other": "{{count, number}} d"
+  }
+}

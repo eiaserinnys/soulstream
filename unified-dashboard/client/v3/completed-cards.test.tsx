@@ -6,7 +6,8 @@ import {completedBounds,completedGridLayout} from '@seosoyoung/soul-ui/cards/com
 import {useCompletedCards,mergeCompletedRefresh,type CompletedBrowser,type CompletedPageLoader} from './use-completed-cards';
 import {reviewCard} from './components-review-fixtures';
 import {invalidateV3} from './v3-live-invalidation-plane';
-(globalThis as typeof globalThis&{IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+import { enableReactAct } from "../tests/dom_test_helpers";
+enableReactAct();
 it('keeps 7-day instants, local date exclusive end and existing paper widths',()=>{
  const now=Date.parse('2026-10-02T03:00:00Z');
  expect(completedBounds('7','','',now)).toEqual({completedFrom:'2026-09-25T03:00:00.000Z',completedBefore:'2026-10-02T03:00:00.000Z'});

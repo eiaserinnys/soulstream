@@ -4,8 +4,8 @@
 
 import { act, createElement, useRef } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createRoot } from "react-dom/client";
+import type { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSessionProvider } from "./useSessionProvider";
 import { useDashboardStore } from "../stores/dashboard-store";
@@ -19,6 +19,17 @@ import type {
 } from "../providers/types";
 import { DetailCursorStore } from "../providers/detail-cursor-store";
 import { useMessageHistoryBuffer } from "../components/chat/useMessageHistoryBuffer";
+import {
+  cachedSessions,
+  createTestQueryClient,
+  mountTestRoot,
+  reactTestEnvironment,
+  seedFeedCache,
+  withQueryClient,
+  type TestMount,
+} from "./tests/render-session.test-fixture";
+
+const CURSOR_SCOPE = "https://dashboard.test|alice";
 
 class FakeSessionProvider implements SessionStorageProvider {
   readonly detailCursorStore = new DetailCursorStore();
@@ -54,6 +65,46 @@ class FakeSessionProvider implements SessionStorageProvider {
   emit(event: SoulSSEEvent, eventId: number): void {
     this.onEvent?.(event, eventId);
   }
+
+  emitUser(text: string, eventId: number): void {
+    this.emit({ type: "user_message", text } as SoulSSEEvent, eventId);
+  }
+
+  emitHistorySync(lastEventId: number, extra: Record<string, unknown> = {}): void {
+    this.emit({ type: "history_sync", last_event_id: lastEventId, is_live: true, ...extra } as SoulSSEEvent, 0);
+  }
+
+  emitHistoryReset(lastEventId: number): void {
+    this.emitHistorySync(lastEventId, { reset_required: true, reset_reason: "history_gap" });
+  }
+
+  emitTextSnapshot(basedOnEventId: number, streamIdentity: string): void {
+    this.emit({
+      type: "text_snapshot",
+      basedOnEventId,
+      throughLiveSeq: 41,
+      streams: [{
+        streamIdentity,
+        text: "partial ",
+        updatedAt: "2026-09-07T00:00:00.000Z",
+        truncated: false,
+        resetRequired: false,
+        recovery: "none",
+      }],
+    }, 0);
+  }
+
+  emitTextDelta(text: string, streamIdentity: string, liveSeq: number): void {
+    this.emit({ type: "text_delta", text, streamIdentity, liveSeq, liveTextMode: "append" } as SoulSSEEvent, 0);
+  }
+
+  cursor(sessionKey = "sess-1"): number {
+    return this.detailCursorStore.get(CURSOR_SCOPE, sessionKey);
+  }
+
+  commitCursor(sessionKey: string, eventId: number): void {
+    this.detailCursorStore.commit(CURSOR_SCOPE, sessionKey, eventId);
+  }
 }
 
 function SessionProviderProbe({
@@ -71,7 +122,7 @@ function SessionProviderProbe({
     sessionKey,
     getSessionProvider: () => provider,
     active,
-    cursorScope: "https://dashboard.test|alice",
+    cursorScope: CURSOR_SCOPE,
   });
   onValue?.(value);
   return null;
@@ -88,7 +139,7 @@ function SessionProviderWithHistoryProbe({
   const detail = useSessionProvider({
     sessionKey,
     getSessionProvider: () => provider,
-    cursorScope: "https://dashboard.test|alice",
+    cursorScope: CURSOR_SCOPE,
   });
   useMessageHistoryBuffer(
     sessionKey,
@@ -115,34 +166,76 @@ function timelinePage(eventId: number, text: string): Response {
 }
 
 const defaultProcessEvents = useDashboardStore.getState().processEvents;
-const reactTestEnvironment = globalThis as typeof globalThis & {
-  IS_REACT_ACT_ENVIRONMENT?: boolean;
-};
+
+function treeContents() {
+  return useDashboardStore.getState().tree?.children.map((node) => node.content);
+}
+
+function setSummaryStatus(status: "completed" | "running"): void {
+  flushSync(() => {
+    useDashboardStore.getState().setActiveSessionSummary({
+      agentSessionId: "sess-1",
+      status,
+      sessionType: "claude",
+      eventCount: 0,
+      createdAt: "2026-05-23T00:00:00.000Z",
+    });
+  });
+}
+
+async function advanceInAct(ms: number): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
 
 describe("useSessionProvider", () => {
-  let container: HTMLDivElement;
-  let root: Root;
+  let view: TestMount;
   let queryClient: QueryClient;
+
+  function renderProbe(
+    provider: SessionStorageProvider,
+    props: Omit<Parameters<typeof SessionProviderProbe>[0], "provider"> = {},
+  ): void {
+    view.render(withQueryClient(queryClient, createElement(SessionProviderProbe, { provider, ...props })));
+  }
+
+  async function mountProbe(provider: SessionStorageProvider) {
+    let latest: ReturnType<typeof useSessionProvider> | undefined;
+    renderProbe(provider, { onValue: (value) => { latest = value; } });
+    await Promise.resolve();
+    return () => latest;
+  }
+
+  async function renderHistoryProbe(provider: SessionStorageProvider, sessionKey: string): Promise<void> {
+    await act(async () => {
+      useDashboardStore.getState().setActiveSession(sessionKey);
+      view.root.render(createElement(SessionProviderWithHistoryProbe, { provider, sessionKey }));
+      await Promise.resolve();
+    });
+  }
+
+  async function synchronize(provider: FakeSessionProvider, lastEventId: number): Promise<void> {
+    await act(async () => {
+      provider.emitHistorySync(lastEventId);
+      await vi.advanceTimersByTimeAsync(50);
+      await Promise.resolve();
+    });
+  }
 
   beforeEach(() => {
     useDashboardStore.getState().reset();
     useDashboardStore.getState().setActiveSession("sess-1");
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
+    view = mountTestRoot();
+    queryClient = createTestQueryClient();
   });
 
   afterEach(() => {
     vi.useRealTimers();
     reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
-    flushSync(() => {
-      root.unmount();
-    });
+    view.unmount();
     queryClient.clear();
-    container.remove();
+    view.container.remove();
     useDashboardStore.setState({ processEvents: defaultProcessEvents });
     vi.restoreAllMocks();
   });
@@ -150,40 +243,16 @@ describe("useSessionProvider", () => {
   it("does not resubscribe when the active session status changes from completed to running", async () => {
     const provider = new FakeSessionProvider();
 
-    flushSync(() => {
-      root.render(
-        createElement(
-          QueryClientProvider,
-          { client: queryClient },
-          createElement(SessionProviderProbe, { provider }),
-        ),
-      );
-    });
+    renderProbe(provider);
     await Promise.resolve();
 
     expect(provider.subscribeCalls).toHaveLength(1);
     expect(provider.unsubscribeCount).toBe(0);
 
-    flushSync(() => {
-      useDashboardStore.getState().setActiveSessionSummary({
-        agentSessionId: "sess-1",
-        status: "completed",
-        sessionType: "claude",
-        eventCount: 0,
-        createdAt: "2026-05-23T00:00:00.000Z",
-      });
-    });
+    setSummaryStatus("completed");
     await Promise.resolve();
 
-    flushSync(() => {
-      useDashboardStore.getState().setActiveSessionSummary({
-        agentSessionId: "sess-1",
-        status: "running",
-        sessionType: "claude",
-        eventCount: 0,
-        createdAt: "2026-05-23T00:00:00.000Z",
-      });
-    });
+    setSummaryStatus("running");
     await Promise.resolve();
 
     expect(provider.subscribeCalls).toHaveLength(1);
@@ -200,30 +269,13 @@ describe("useSessionProvider", () => {
       createdAt: "2026-05-23T00:00:00.000Z",
       reviewState: "needs_review" as const,
     };
-    const queryKey = ["sessions", "feed", null] as const;
-    queryClient.setQueryData(queryKey, {
-      pages: [{ sessions: [completed], total: 1 }],
-      pageParams: [0],
-    });
+    seedFeedCache(queryClient, [completed]);
     useDashboardStore.getState().setActiveSessionSummary(completed);
 
-    flushSync(() => {
-      root.render(
-        createElement(
-          QueryClientProvider,
-          { client: queryClient },
-          createElement(SessionProviderProbe, { provider }),
-        ),
-      );
-    });
+    renderProbe(provider);
     await Promise.resolve();
 
-    provider.emit({
-      type: "history_sync",
-      last_event_id: 41,
-      is_live: true,
-      status: "completed",
-    } as SoulSSEEvent, 0);
+    provider.emitHistorySync(41, { status: "completed" });
     provider.emit({
       type: "user_message",
       user: "director",
@@ -232,10 +284,7 @@ describe("useSessionProvider", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 50));
 
-    const cached = queryClient.getQueryData<{
-      pages: Array<{ sessions: Array<typeof completed> }>;
-    }>(queryKey);
-    expect(cached?.pages[0].sessions[0]).toMatchObject({
+    expect(cachedSessions<typeof completed>(queryClient)?.[0]).toMatchObject({
       status: "completed",
       reviewState: "needs_review",
     });
@@ -248,22 +297,15 @@ describe("useSessionProvider", () => {
   it("commits a durable cursor only after its queued chunk is processed", async () => {
     vi.useFakeTimers();
     const provider = new FakeSessionProvider();
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, { provider }),
-      ));
-    });
+    renderProbe(provider);
     await Promise.resolve();
 
-    provider.emit({ type: "user_message", text: "hello" } as SoulSSEEvent, 12);
-    expect(provider.detailCursorStore.get("https://dashboard.test|alice", "sess-1")).toBe(0);
+    provider.emitUser("hello", 12);
+    expect(provider.cursor()).toBe(0);
 
     await vi.advanceTimersByTimeAsync(50);
-    expect(provider.detailCursorStore.get("https://dashboard.test|alice", "sess-1")).toBe(12);
+    expect(provider.cursor()).toBe(12);
     expect(provider.subscribeCalls[0].options?.getLastEventId?.()).toBe(12);
-    vi.useRealTimers();
   });
 
   it("abandons a failed connection generation and replays from the committed cursor", async () => {
@@ -282,17 +324,11 @@ describe("useSessionProvider", () => {
     });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, { provider }),
-      ));
-    });
+    renderProbe(provider);
     await Promise.resolve();
     const failedConnection = provider.onEvent;
 
-    provider.emit({ type: "user_message", text: "must replay" } as SoulSSEEvent, 12);
+    provider.emitUser("must replay", 12);
     await vi.advanceTimersByTimeAsync(50);
 
     // A live event racing behind the failed batch belongs to the abandoned
@@ -304,25 +340,22 @@ describe("useSessionProvider", () => {
     // processing backoff, not the connector, owns the next connection.
     expect(provider.unsubscribeCount).toBe(1);
     expect(provider.subscribeCalls).toHaveLength(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_100);
-    });
+    await advanceInAct(1_100);
 
     expect(provider.unsubscribeCount).toBe(1);
     expect(provider.subscribeCalls).toHaveLength(2);
     expect(provider.subscribeCalls[1].options?.lastEventId).toBe(0);
-    expect(provider.detailCursorStore.get("https://dashboard.test|alice", "sess-1")).toBe(0);
+    expect(provider.cursor()).toBe(0);
 
-    provider.emit({ type: "user_message", text: "must replay" } as SoulSSEEvent, 12);
-    provider.emit({ type: "user_message", text: "raced live" } as SoulSSEEvent, 13);
+    provider.emitUser("must replay", 12);
+    provider.emitUser("raced live", 13);
     await vi.advanceTimersByTimeAsync(50);
 
-    expect(provider.detailCursorStore.get("https://dashboard.test|alice", "sess-1")).toBe(13);
-    expect(useDashboardStore.getState().tree?.children.map((node) => node.content)).toEqual([
+    expect(provider.cursor()).toBe(13);
+    expect(treeContents()).toEqual([
       "must replay",
       "raced live",
     ]);
-    vi.useRealTimers();
   });
 
   it("keeps exponential backoff across successful control chunks before a persistent poison replay", async () => {
@@ -341,25 +374,17 @@ describe("useSessionProvider", () => {
     });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, { provider }),
-      ));
-    });
+    renderProbe(provider);
     await Promise.resolve();
 
-    provider.emit({ type: "user_message", text: "committed prefix" } as SoulSSEEvent, 11);
+    provider.emitUser("committed prefix", 11);
     await vi.advanceTimersByTimeAsync(50);
-    provider.emit({ type: "user_message", text: "persistent poison" } as SoulSSEEvent, 12);
+    provider.emitUser("persistent poison", 12);
     await vi.advanceTimersByTimeAsync(50);
 
     expect(provider.unsubscribeCount).toBe(1);
     expect(provider.subscribeCalls).toHaveLength(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_100);
-    });
+    await advanceInAct(1_100);
     expect(provider.subscribeCalls).toHaveLength(2);
     expect(provider.subscribeCalls[1].options?.lastEventId).toBe(11);
 
@@ -372,177 +397,106 @@ describe("useSessionProvider", () => {
       streams: [],
     }, 0);
     await vi.advanceTimersByTimeAsync(50);
-    provider.emit({ type: "user_message", text: "persistent poison" } as SoulSSEEvent, 12);
+    provider.emitUser("persistent poison", 12);
     await vi.advanceTimersByTimeAsync(50);
 
     expect(provider.unsubscribeCount).toBe(2);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_100);
-    });
+    await advanceInAct(1_100);
     expect(provider.subscribeCalls).toHaveLength(2);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
+    await advanceInAct(1_000);
     expect(provider.subscribeCalls).toHaveLength(3);
     expect(provider.subscribeCalls[2].options?.lastEventId).toBe(11);
-    vi.useRealTimers();
   });
 
   it("suspends and resumes the same session without discarding its committed cursor", async () => {
     const provider = new FakeSessionProvider();
-    provider.detailCursorStore.commit("https://dashboard.test|alice", "sess-1", 21);
+    provider.commitCursor("sess-1", 21);
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, { provider, active: true }),
-      ));
-    });
+    renderProbe(provider, { active: true });
     await Promise.resolve();
     expect(provider.subscribeCalls[0].options?.lastEventId).toBe(21);
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, { provider, active: false }),
-      ));
-    });
+    renderProbe(provider, { active: false });
     expect(provider.unsubscribeCount).toBe(1);
 
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, { provider, active: true }),
-      ));
-    });
+    renderProbe(provider, { active: true });
     expect(provider.subscribeCalls).toHaveLength(2);
     expect(provider.subscribeCalls[1].options?.lastEventId).toBe(21);
   });
 
-  it("hydrates A, B, then A from REST even when each detail stream resumes a cached cursor", async () => {
+  it("restores A after B from the tree cache and resumes its detail stream without another REST read", async () => {
     reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
     vi.useFakeTimers();
     const provider = new FakeSessionProvider();
-    provider.detailCursorStore.commit("https://dashboard.test|alice", "sess-a", 10);
-    provider.detailCursorStore.commit("https://dashboard.test|alice", "sess-b", 20);
+    provider.commitCursor("sess-a", 10);
+    provider.commitCursor("sess-b", 20);
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(timelinePage(101, "A first hydration"))
-      .mockResolvedValueOnce(timelinePage(201, "B hydration"))
-      .mockResolvedValueOnce(timelinePage(102, "A return hydration"));
+      .mockResolvedValueOnce(timelinePage(201, "B hydration"));
     vi.stubGlobal("fetch", fetchMock);
 
-    const renderSession = async (sessionKey: string) => {
-      await act(async () => {
-        useDashboardStore.getState().setActiveSession(sessionKey);
-        root.render(createElement(SessionProviderWithHistoryProbe, { provider, sessionKey }));
-        await Promise.resolve();
-      });
-    };
-    const synchronize = async (lastEventId: number) => {
-      await act(async () => {
-        provider.emit({
-          type: "history_sync",
-          last_event_id: lastEventId,
-          is_live: true,
-        } as SoulSSEEvent, 0);
-        await vi.advanceTimersByTimeAsync(50);
-        await Promise.resolve();
-      });
-    };
-
-    await renderSession("sess-a");
-    await synchronize(10);
-    expect(useDashboardStore.getState().tree?.children.map((node) => node.content)).toEqual([
+    await renderHistoryProbe(provider, "sess-a");
+    await synchronize(provider, 10);
+    expect(treeContents()).toEqual([
       "A first hydration",
     ]);
 
-    await renderSession("sess-b");
-    await synchronize(20);
-    expect(useDashboardStore.getState().tree?.children.map((node) => node.content)).toEqual([
+    await renderHistoryProbe(provider, "sess-b");
+    await synchronize(provider, 20);
+    expect(treeContents()).toEqual([
       "B hydration",
     ]);
 
-    await renderSession("sess-a");
-    await synchronize(10);
+    await renderHistoryProbe(provider, "sess-a");
+    await synchronize(provider, 10);
     expect(provider.subscribeCalls.map((call) => call.options?.lastEventId)).toEqual([10, 20, 10]);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(useDashboardStore.getState().tree?.children.map((node) => node.content)).toEqual([
-      "A return hydration",
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(treeContents()).toEqual([
+      "A first hydration",
     ]);
-    vi.useRealTimers();
   });
 
   it("rehydrates the REST timeline after the detail owner unmounts and reopens with a cached cursor", async () => {
     reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
     vi.useFakeTimers();
     const provider = new FakeSessionProvider();
-    provider.detailCursorStore.commit("https://dashboard.test|alice", "sess-a", 30);
+    provider.commitCursor("sess-a", 30);
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(timelinePage(301, "first mount"))
       .mockResolvedValueOnce(timelinePage(302, "reopened mount"));
     vi.stubGlobal("fetch", fetchMock);
 
     const renderAndSynchronize = async () => {
-      await act(async () => {
-        useDashboardStore.getState().setActiveSession("sess-a");
-        root.render(createElement(SessionProviderWithHistoryProbe, {
-          provider,
-          sessionKey: "sess-a",
-        }));
-        await Promise.resolve();
-      });
-      await act(async () => {
-        provider.emit({
-          type: "history_sync",
-          last_event_id: 30,
-          is_live: true,
-        } as SoulSSEEvent, 0);
-        await vi.advanceTimersByTimeAsync(50);
-        await Promise.resolve();
-      });
+      await renderHistoryProbe(provider, "sess-a");
+      await synchronize(provider, 30);
     };
 
     await renderAndSynchronize();
-    expect(useDashboardStore.getState().tree?.children.map((node) => node.content)).toEqual([
+    expect(treeContents()).toEqual([
       "first mount",
     ]);
 
-    await act(async () => root.unmount());
-    root = createRoot(container);
+    await act(async () => view.root.unmount());
+    view.root = createRoot(view.container);
     await renderAndSynchronize();
 
     expect(provider.subscribeCalls.map((call) => call.options?.lastEventId)).toEqual([30, 30]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(useDashboardStore.getState().tree?.children.map((node) => node.content)).toEqual([
+    expect(treeContents()).toEqual([
       "reopened mount",
     ]);
-    vi.useRealTimers();
   });
 
   it("reconnects from the committed cursor without clearing the rendered tree", async () => {
     vi.useFakeTimers();
     const provider = new FakeSessionProvider();
-    let latest: ReturnType<typeof useSessionProvider> | undefined;
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, {
-          provider,
-          onValue: (value) => { latest = value; },
-        }),
-      ));
-    });
-    await Promise.resolve();
-    provider.emit({ type: "user_message", text: "keep me" } as SoulSSEEvent, 24);
+    const latest = await mountProbe(provider);
+    provider.emitUser("keep me", 24);
     await vi.advanceTimersByTimeAsync(50);
     const treeBeforeReconnect = useDashboardStore.getState().tree;
     expect(treeBeforeReconnect).not.toBeNull();
 
-    flushSync(() => latest?.reconnect());
+    flushSync(() => latest()?.reconnect());
 
     expect(provider.unsubscribeCount).toBe(1);
     expect(provider.subscribeCalls).toHaveLength(2);
@@ -553,183 +507,71 @@ describe("useSessionProvider", () => {
   it("unblocks history after the committed history_sync marker is processed", async () => {
     vi.useFakeTimers();
     const provider = new FakeSessionProvider();
-    let latest: ReturnType<typeof useSessionProvider> | undefined;
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, {
-          provider,
-          onValue: (value) => { latest = value; },
-        }),
-      ));
-    });
-    await Promise.resolve();
-    expect(latest?.synchronizedSessionKey).toBeNull();
+    const latest = await mountProbe(provider);
+    expect(latest()?.synchronizedSessionKey).toBeNull();
 
-    provider.emit({
-      type: "history_sync",
-      last_event_id: 31,
-      is_live: true,
-    } as SoulSSEEvent, 0);
+    provider.emitHistorySync(31);
     await vi.advanceTimersByTimeAsync(50);
 
-    expect(latest?.synchronizedSessionKey).toBe("sess-1");
-    expect(provider.detailCursorStore.get("https://dashboard.test|alice", "sess-1")).toBe(31);
-    vi.useRealTimers();
+    expect(latest()?.synchronizedSessionKey).toBe("sess-1");
+    expect(provider.cursor()).toBe(31);
   });
 
   it("discards partial replay and requests a durable refetch on history reset", async () => {
     vi.useFakeTimers();
     const provider = new FakeSessionProvider();
-    let latest: ReturnType<typeof useSessionProvider> | undefined;
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, {
-          provider,
-          onValue: (value) => { latest = value; },
-        }),
-      ));
-    });
-    await Promise.resolve();
+    const latest = await mountProbe(provider);
 
-    provider.emit({ type: "user_message", text: "stale replay" } as SoulSSEEvent, 32);
-    provider.emit({
-      type: "history_sync",
-      last_event_id: 40,
-      is_live: true,
-      reset_required: true,
-      reset_reason: "history_gap",
-    }, 0);
-    provider.emit({ type: "user_message", text: "fresh live" } as SoulSSEEvent, 41);
+    provider.emitUser("stale replay", 32);
+    provider.emitHistoryReset(40);
+    provider.emitUser("fresh live", 41);
     await vi.advanceTimersByTimeAsync(50);
 
     expect(useDashboardStore.getState().tree?.children).toHaveLength(1);
     expect(useDashboardStore.getState().tree?.children[0]?.content).toBe("fresh live");
     expect(useDashboardStore.getState().historyResetVersion).toBe(1);
-    expect(latest?.synchronizedSessionKey).toBe("sess-1");
-    expect(provider.detailCursorStore.get("https://dashboard.test|alice", "sess-1")).toBe(41);
-    vi.useRealTimers();
+    expect(latest()?.synchronizedSessionKey).toBe("sess-1");
+    expect(provider.cursor()).toBe(41);
   });
 
   it("preserves the reconnect text snapshot immediately before a reset marker", async () => {
     vi.useFakeTimers();
     const provider = new FakeSessionProvider();
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, { provider }),
-      ));
-    });
+    renderProbe(provider);
     await Promise.resolve();
 
-    provider.emit({ type: "user_message", text: "discard this replay" } as SoulSSEEvent, 32);
-    provider.emit({
-      type: "text_snapshot",
-      basedOnEventId: 40,
-      throughLiveSeq: 41,
-      streams: [{
-        streamIdentity: "stream-reset",
-        text: "partial ",
-        updatedAt: "2026-09-07T00:00:00.000Z",
-        truncated: false,
-        resetRequired: false,
-        recovery: "none",
-      }],
-    }, 0);
-    provider.emit({
-      type: "history_sync",
-      last_event_id: 40,
-      is_live: true,
-      reset_required: true,
-      reset_reason: "history_gap",
-    }, 0);
-    provider.emit({
-      type: "text_delta",
-      text: "duplicate",
-      streamIdentity: "stream-reset",
-      liveSeq: 41,
-      liveTextMode: "append",
-    } as SoulSSEEvent, 0);
-    provider.emit({
-      type: "text_delta",
-      text: "continued",
-      streamIdentity: "stream-reset",
-      liveSeq: 42,
-      liveTextMode: "append",
-    } as SoulSSEEvent, 0);
+    provider.emitUser("discard this replay", 32);
+    provider.emitTextSnapshot(40, "stream-reset");
+    provider.emitHistoryReset(40);
+    provider.emitTextDelta("duplicate", "stream-reset", 41);
+    provider.emitTextDelta("continued", "stream-reset", 42);
     await vi.advanceTimersByTimeAsync(50);
 
     expect(useDashboardStore.getState().tree?.children).toEqual([
       expect.objectContaining({ type: "text", content: "partial continued" }),
     ]);
-    expect(provider.detailCursorStore.get("https://dashboard.test|alice", "sess-1")).toBe(40);
-    vi.useRealTimers();
+    expect(provider.cursor()).toBe(40);
   });
 
   it("preserves a pre-sync text snapshot when the reset marker crosses the batch boundary", async () => {
     vi.useFakeTimers();
     const provider = new FakeSessionProvider();
-    flushSync(() => {
-      root.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(SessionProviderProbe, { provider }),
-      ));
-    });
+    renderProbe(provider);
     await Promise.resolve();
 
     for (let eventId = 1; eventId <= 63; eventId += 1) {
-      provider.emit({
-        type: "user_message",
-        text: `discard replay ${eventId}`,
-      } as SoulSSEEvent, eventId);
+      provider.emitUser(`discard replay ${eventId}`, eventId);
     }
     // Event 64 drains immediately, leaving the marker in the next chunk.
-    provider.emit({
-      type: "text_snapshot",
-      basedOnEventId: 63,
-      throughLiveSeq: 41,
-      streams: [{
-        streamIdentity: "stream-boundary",
-        text: "partial ",
-        updatedAt: "2026-09-07T00:00:00.000Z",
-        truncated: false,
-        resetRequired: false,
-        recovery: "none",
-      }],
-    }, 0);
-    provider.emit({
-      type: "history_sync",
-      last_event_id: 63,
-      is_live: true,
-      reset_required: true,
-      reset_reason: "history_gap",
-    }, 0);
-    provider.emit({
-      type: "text_delta",
-      text: "duplicate",
-      streamIdentity: "stream-boundary",
-      liveSeq: 41,
-      liveTextMode: "append",
-    } as SoulSSEEvent, 0);
-    provider.emit({
-      type: "text_delta",
-      text: "continued",
-      streamIdentity: "stream-boundary",
-      liveSeq: 42,
-      liveTextMode: "append",
-    } as SoulSSEEvent, 0);
+    provider.emitTextSnapshot(63, "stream-boundary");
+    provider.emitHistoryReset(63);
+    provider.emitTextDelta("duplicate", "stream-boundary", 41);
+    provider.emitTextDelta("continued", "stream-boundary", 42);
     await vi.advanceTimersByTimeAsync(50);
 
     expect(useDashboardStore.getState().tree?.children).toEqual([
       expect.objectContaining({ type: "text", content: "partial continued" }),
     ]);
-    expect(provider.detailCursorStore.get("https://dashboard.test|alice", "sess-1")).toBe(63);
-    vi.useRealTimers();
+    expect(provider.cursor()).toBe(63);
   });
-
 });

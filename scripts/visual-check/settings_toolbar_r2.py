@@ -1,4 +1,4 @@
-"""2차 보강 그림과 단언(세라피엘 1차 검수 반영, 카드 #1787 U17).
+"""2차 보강 그림과 단언(소나기별 1차 검수 반영, 카드 #1787 U17).
 
 그림 이름에는 settings_toolbar_fakes.PREFIX(r2-)가 붙는다. 1차 그림은 지우지 않는다.
 조작 결과(ui-design 14~18번과 대화상자 표)는 측정한 값으로 operations.md에 적는다.
@@ -66,7 +66,7 @@ def open_coding_tab(page, narrow: bool = False):
     open_settings(page)
     if narrow:
         page.get_by_role("button", name="모든 설정").click()
-    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="AI 연결과 사용량", exact=True).click()
     expect(page.get_by_test_id("coding-agents-tab")).to_be_visible(timeout=15000)
     expect(page.get_by_test_id("agent-login-button-codex")).to_be_visible(timeout=15000)
 
@@ -322,10 +322,10 @@ def frames_and_states(browser, base, out: Path):
         page.goto(base + f"/persistent/{SESSION_ID}", wait_until="domcontentloaded")
         expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=20000)
         open_settings(page)
-        page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+        page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="AI 연결과 사용량", exact=True).click()
         expect(page.get_by_test_id("coding-agents-tab")).to_be_visible(timeout=15000)
         if nodes == "many":
-            page.get_by_role("button", name="eias-linegames").first.click()
+            page.get_by_role("button", name="node-k").first.click()
         page.wait_for_timeout(700)
         shot(page, out, f"settings-coding-agents-{nodes}-1280.png" if not hold else "settings-coding-agents-loading-1280.png", 1280, f"코딩 에이전트 탭: {label}", page.locator(DIALOG))
         if nodes == "one" and hold:
@@ -391,7 +391,7 @@ def operations(browser, base, out: Path):
     first_focus = active(page)
     inside = page.evaluate("() => !!document.activeElement && !!document.activeElement.closest('[data-slot=\"dialog-popup\"]')")
     check("설정창을 열면 초점이 창 안에 있음", inside, first_focus)
-    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="코딩 에이전트 연결", exact=True).click()
+    page.locator('[data-testid="config-category-nav"]').get_by_role("button", name="AI 연결과 사용량", exact=True).click()
     expect(page.get_by_test_id("agent-login-button-codex")).to_be_visible(timeout=15000)
 
     codex = page.get_by_test_id("agent-login-button-codex")

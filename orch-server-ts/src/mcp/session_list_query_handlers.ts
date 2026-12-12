@@ -9,6 +9,7 @@ import { applyToolContentPolicy } from "./session_content_policy.js";
 import { SessionConsumptionBoundary } from "./session_consumption_boundary.js";
 import { readSessionFolders, sessionReadAdapter } from "./session_read_adapter.js";
 import { parseSessionReadPeriod, serializeDate } from "./session_query_values.js";
+import { knownModelPresets } from "../model/model_catalog_source.js";
 import type { McpToolHandler } from "./types.js";
 
 type SessionArgs<N extends keyof typeof sessionTools> = z.infer<
@@ -55,7 +56,8 @@ export const sessionListQueryHandlers = {
           ...(parsedPeriod.period === undefined ? {} : { period: parsedPeriod.period }),
         });
         const hasMore = c + l < total;
-        const presets = options.cluster?.centralAgentProfiles?.modelCatalog?.snapshot().presets ?? [];
+        const modelCatalog = options.cluster?.centralAgentProfiles?.modelCatalog;
+        const presets = modelCatalog ? knownModelPresets(modelCatalog) : [];
         return jsonResult({
           total,
           sessions: sessions.map((s) => ({
@@ -106,6 +108,7 @@ export const sessionListQueryHandlers = {
         if (parsedPeriod.error) return errorResult(parsedPeriod.error);
         const session = await runtime.db.getSession(session_id);
         if (!session) return errorResult(`세션을 찾을 수 없습니다: ${session_id}`);
+        if (context.principal === "internal") await options.sessions?.archiveThaw?.ensureThawed(session_id, { userKey: "mcp-internal", waitMs: 120_000 });
         const lim = limit ?? 20;
         const cur = cursor ?? 0;
         const fetched = parsedPeriod.period === undefined

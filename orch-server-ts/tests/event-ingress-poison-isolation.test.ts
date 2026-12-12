@@ -14,9 +14,10 @@ import {
 } from "../src/node/event_ingress_repository.js";
 import { EventIngressRetryPolicy } from "../src/node/event_ingress_retry_policy.js";
 import type { EventAppendBatch } from "../src/node/event_ingress_types.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
+import { createEventIngressFakeSql } from "./sql_test_helpers.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const STREAM_ID = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10";
 const FIXED_NOW = new Date("2026-08-13T00:00:00.000Z");
@@ -27,7 +28,7 @@ describe("event ingress poison isolation", () => {
     try {
       let nextEventId = 100;
       const appendedPayloads: string[] = [];
-      const sql = fakeSql(async (text, values) => {
+      const sql = createEventIngressFakeSql(async (text, values) => {
         if (text.includes("FROM event_ingress_receipts")) return [];
         if (text.includes("FROM sessions") && text.includes("FOR NO KEY UPDATE")) {
           return [{ execution_registration_id: null }];
@@ -114,6 +115,95 @@ describe("event ingress poison isolation", () => {
           error_code: "TOXIC_UNKNOWN",
         }),
       ]));
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps other sessions in the shared commit and retries only the poison envelope after it", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "event-ingress-savepoint-"));
+    try {
+      const log: string[] = [];
+      let transactionOpen = false;
+      let nextEventId = 100;
+      let working: string[] = [];
+      const query = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        const text = strings.join("?");
+        if (text.includes("FROM sessions") && text.includes("FOR NO KEY UPDATE")) {
+          return [{ execution_registration_id: null }];
+        }
+        if (text.includes("SELECT event_append")) {
+          const { content } = JSON.parse(String(values[2])) as { content: string };
+          working.push(content);
+          if (content === "poison") throw new Error("deferred trigger failure");
+          return [{ event_id: ++nextEventId }];
+        }
+        return [];
+      }) as EventIngressQuerySql;
+      const transaction = Object.assign(query.bind(null), {
+        json: (value: unknown) => value,
+        unsafe: async () => [],
+        savepoint: async <T>(callback: (sql: EventIngressQuerySql) => Promise<T>) => {
+          const mark = working.length;
+          try {
+            return await callback(transaction as unknown as EventIngressQuerySql);
+          } catch (error) {
+            working.length = mark;
+            log.push("rollback to savepoint");
+            throw error;
+          }
+        },
+      });
+      const sql = Object.assign(query.bind(null), {
+        json: (value: unknown) => value,
+        begin: async <T>(callback: (sql: EventIngressQuerySql) => Promise<T>) => {
+          transactionOpen = true;
+          working = [];
+          try {
+            const result = await callback(transaction as unknown as EventIngressQuerySql);
+            log.push(`commit ${working.join(",")}`);
+            return result;
+          } catch (error) {
+            log.push("rollback");
+            throw error;
+          } finally {
+            transactionOpen = false;
+          }
+        },
+      }) as unknown as EventIngressSql;
+      const repository = new EventIngressRepository(
+        { resolveSql: async () => sql },
+        undefined,
+        new FileEventIngressDeadLetterStore(directory, () => FIXED_NOW),
+        {
+          ...testRetryPolicy(),
+          sleep: async () => {
+            log.push(transactionOpen ? "sleep inside transaction" : "sleep");
+          },
+        },
+      );
+      const template = batch().events[0]!;
+      const events = ["first", "poison", "after-poison", "third"].map((content, index) => ({
+        ...template,
+        source_seq: index + 1,
+        session_id: content.includes("poison") ? "session-b" : `session-${content}`,
+        payload: { content },
+      }));
+
+      const results = await repository.commitBatch("node-a", { ...batch(), events });
+
+      expect(results.map((result) => result.outcome))
+        .toEqual(["committed", "dead_lettered", "committed", "committed"]);
+      expect(log).toEqual([
+        "rollback to savepoint",
+        "commit first,third",
+        "sleep",
+        "rollback",
+        "sleep",
+        "rollback",
+        "sleep",
+        "commit after-poison",
+      ]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -219,7 +309,7 @@ describe("event ingress poison isolation", () => {
     const unavailable = Object.assign(new Error("database unavailable"), {
       code: "57P01",
     });
-    const sql = fakeSql(async () => {
+    const sql = createEventIngressFakeSql(async () => {
       throw unavailable;
     });
     const recordFailure = vi.fn();
@@ -304,18 +394,3 @@ function testRetryPolicy() {
   };
 }
 
-function fakeSql(
-  execute: (
-    text: string,
-    values: unknown[],
-  ) => Promise<readonly Record<string, unknown>[]>,
-): EventIngressSql {
-  const json = vi.fn((value: unknown) => ({ __jsonParameter: value }));
-  const query = (async (strings: TemplateStringsArray, ...values: unknown[]) =>
-    await execute(strings.join("?"), values)) as EventIngressQuerySql;
-  const begin = vi.fn(
-    async <T>(callback: (sql: EventIngressQuerySql) => Promise<T>) =>
-      await callback(Object.assign(query, { json }) as EventIngressQuerySql),
-  );
-  return Object.assign(query, { begin, json }) as EventIngressSql;
-}

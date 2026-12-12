@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionFilesPanel, useSessionFiles } from './SessionFilesPanel';
 import { reviewSessionFiles } from './components-review-fixtures';
+import { advance, createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock('@seosoyoung/soul-ui', () => ({
   Button: ({ children, ...props }: any) => <button {...props}>{children}</button>,
@@ -15,9 +16,9 @@ vi.mock('@seosoyoung/soul-ui', () => ({
 vi.mock('@seosoyoung/soul-ui/components/AttachmentViewer', () => ({
   AttachmentViewer: ({ items, index }: any) => index === null ? null : <div data-testid="viewer">{items[index].previewUrl}|{items[index].originalUrl}|{String(items[index].byteSize)}</div>,
 }));
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 let host: HTMLDivElement, root: Root;
-beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { ({ container: host, root } = createDomView()); });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 const click = (button: Element) => act(() => (button as HTMLElement).click());
 const render = async (data: typeof reviewSessionFiles | null, error = false, loading = false) => act(async () => root.render(<SessionFilesPanel sessionId="a/b" data={data} loading={loading} error={error} onRefresh={() => {}} onClose={() => {}}/>));
@@ -201,13 +202,13 @@ describe('session files panel', () => {
     vi.stubGlobal('fetch', request);
     function Harness() { useSessionFiles('components-session'); return null; }
     await act(async () => { root.render(<Harness/>); });
-    for (let i = 0; i < 12; i++) await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    for (let i = 0; i < 12; i++) await advance(3000);
     expect(request).toHaveBeenCalledTimes(11);
     await act(async () => root.unmount()); root = createRoot(host);
     await act(async () => { root.render(<Harness/>); });
     expect(request).toHaveBeenCalledTimes(12);
     act(() => root.unmount()); root = createRoot(host);
-    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    await advance(6000);
     expect(request).toHaveBeenCalledTimes(12);
   });
   it('reloads when the session changes or a turn completes', async () => {

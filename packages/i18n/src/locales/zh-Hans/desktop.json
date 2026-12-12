@@ -1,0 +1,44 @@
+{
+  "app": {
+    "connecting": "正在连接服务器…",
+    "saveFailed": "无法保存设置。"
+  },
+  "invalidUrl": "URL 格式不正确。",
+  "setup": {
+    "prompt": "请输入服务器 URL 以开始使用。",
+    "serverUrl": "服务器 URL",
+    "schemeHint": "请以 http:// 或 https:// 开头填写。省略时将使用 https:// 连接。",
+    "connecting": "正在连接…"
+  },
+  "settings": {
+    "back": "返回",
+    "connection": "连接",
+    "saveAndConnect": "保存并连接",
+    "version": "版本"
+  },
+  "error": {
+    "title": "连接失败",
+    "changeUrl": "更改 URL"
+  },
+  "update": {
+    "available": "有新版本 <version>{{version}}</version> 可用。",
+    "installNow": "立即更新",
+    "downloading": "正在下载更新…",
+    "ready": "更新已安装，重启后生效。",
+    "restart": "重启",
+    "failed": "更新失败：{{message}}",
+    "retryNextLaunch": "下次启动时将重试。",
+    "unknownError": "发生未知错误。",
+    "relaunchFailed": "无法重启应用，请手动重启。"
+  },
+  "server": {
+    "unreachable": "无法连接到 {{url}}。请检查地址和网络。",
+    "httpStatus": "{{url}} 返回了 {{status}}。请确认这是 Soulstream 服务器地址。",
+    "notSoulstream": "{{url}} 不是 Soulstream 服务器。请检查地址。",
+    "checkFailed": "无法检查服务器。（{{error}}）",
+    "prepareFailed": "无法准备连接。（{{error}}）"
+  },
+  "menu": {
+    "serverAddressSettings": "服务器地址设置…"
+  }
+}

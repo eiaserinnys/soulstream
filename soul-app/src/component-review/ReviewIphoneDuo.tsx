@@ -32,7 +32,6 @@ import { TabletMarkdownDocument, type TabletStackParamList } from '../navigation
 import { EntryShellAlertHarness, ReviewEntryShell } from './ReviewEntryShell';
 import { ReviewPersistentCardOverlay } from './ReviewPersistentCardOverlay';
 import { useChatStore } from '../store/chatStore';
-import { useSessionStore } from '../store/sessionStore';
 import { useUIStore } from '../store/uiStore';
 import { CardDetailContent } from '../components/planner/CardDetailSheet';
 import { createReviewCardApi } from './ReviewPasCardExpand';
@@ -102,7 +101,7 @@ function DuoMainLayoutReview({ frameId }: { frameId: keyof typeof PAS_LAYOUT_FRA
     <DuoTopBandContext.Provider value={frameId.startsWith('inner-portrait')}>
     <SafeAreaFrameContext.Provider value={{ x: 0, y: 0, width: frame.width, height: frame.height }}>
       <SafeAreaInsetsContext.Provider value={frame.insets}>
-        <DuoSideBandContext.Provider value={duo}>
+        <PhoneRailModeContext.Provider value={phone}><DuoSideBandContext.Provider value={duo}>
           <PersistentSessionProvider>
           <NavigationContainer ref={navigationRef}
             theme={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: t.colors.background } }}
@@ -143,16 +142,14 @@ function DuoMainLayoutReview({ frameId }: { frameId: keyof typeof PAS_LAYOUT_FRA
             <EntryShellAlertHarness />
           </NavigationContainer>
           </PersistentSessionProvider>
-        </DuoSideBandContext.Provider>
+        </DuoSideBandContext.Provider></PhoneRailModeContext.Provider>
       </SafeAreaInsetsContext.Provider>
     </SafeAreaFrameContext.Provider>
     </DuoTopBandContext.Provider>
   </ContentLinkProvider>;
 }
 
-function DuoPasCardOverlayStage({ reportsEmpty = false, initialReportsScene = false, onOpenPhoneCard }: {
-  reportsEmpty?: boolean;
-  initialReportsScene?: boolean;
+function DuoPasCardOverlayStage({ onOpenPhoneCard }: {
   onOpenPhoneCard?: (cardId: string) => void;
 }) {
   const host = usePersistentSessionHost();
@@ -164,26 +161,16 @@ function DuoPasCardOverlayStage({ reportsEmpty = false, initialReportsScene = fa
     const params = new URLSearchParams(window.location.search);
     if (params.get('count') === '2' || params.get('multiPas') === '1') {
       host.store.getState().setSessions([
-        { session_id: 'review-pas-1', display_name: '로젤린', node_id: 'public-node', agent_id: 'roselin', agent_name: '로젤린', persistent: true },
-        { session_id: 'review-pas-2', display_name: '서소영', node_id: 'public-node', agent_id: 'seosoyoung', agent_name: '서소영', persistent: true },
+        { session_id: 'review-pas-1', display_name: '라온빈', node_id: 'public-node', agent_id: 'agent-q', agent_name: '라온빈', persistent: true },
+        { session_id: 'review-pas-2', display_name: '새마음', node_id: 'public-node', agent_id: 'agent-s', agent_name: '새마음', persistent: true },
       ] as any);
     }
-    const entries = reportsEmpty ? [] : [{ key: 'card_804', kind: 'see', title: '지금의 보고 · #804', card_numbers: [804],
-      card_id: 'preview-pas-card', card_status: 'review', context: '검수용 카드 장입니다.', action: '',
-      options: [], state: 'open', answer: '', updated_at: '2026-10-29T00:00:00Z' },
-    { key: 'report_805', kind: 'see', title: '두 번째 보고', card_numbers: [805], context: '두 번째 보고입니다.',
-      action: '', options: [], state: 'open', answer: '', updated_at: '2026-10-29T00:00:00Z' },
-    { key: 'ask_806', kind: 'ask', title: '세 번째 보고 · 배포 확인', card_numbers: [806],
-      context: '세로 스크롤에서 여러 보고 카드를 한눈에 확인합니다.', action: '배포 시점을 골라 주세요.',
-      options: ['지금 배포', '내일 오전'], state: 'open', answer: '', updated_at: '2026-10-29T00:00:00Z' }] as any;
     host.store.getState().open({
       session_id: sessionId, display_name: '영구 관제 세션', node_id: 'public-node',
-      folder_id: null, agent_id: 'public-agent', agent_name: '로젤린', persistent: true,
-      persistent_report: entries, settings: {},
+      folder_id: null, agent_id: 'public-agent', agent_name: '라온빈', persistent: true,
+      settings: {},
       runtime: { current_model: { model_preset: null, reasoning_effort: null, model: null }, pending: null },
     } as any);
-    useSessionStore.getState().applyPersistentReport(sessionId, entries);
-    if (initialReportsScene && !reportsEmpty) host.store.getState().toggleReports();
     if (new URLSearchParams(window.location.search).get('view') === 'card-detail') {
       host.store.getState().selectCard('preview-pas-card');
     }
@@ -192,7 +179,7 @@ function DuoPasCardOverlayStage({ reportsEmpty = false, initialReportsScene = fa
       show_character: true, animate_character: false, show_generation_separator: true,
       show_jev_candidates: true, turn_usage_mode: 'collapsed',
     });
-  }, [host.store, reportsEmpty, initialReportsScene]);
+  }, [host.store]);
   return visible ? <PersistentSessionScreen active onHome={() => host.store.getState().leave()} onOpenPhoneCard={onOpenPhoneCard} />
     : session ? <View testID="review-pas-home" style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
       <LiquidGlassButton accessibilityLabel="PAS 다시 열기" onPress={() => host.store.getState().open(session)}>
@@ -201,7 +188,7 @@ function DuoPasCardOverlayStage({ reportsEmpty = false, initialReportsScene = fa
     </View> : null;
 }
 
-function DuoPasLayoutReview({ frameId, reportsEmpty, initialReportsScene }: { frameId: keyof typeof PAS_LAYOUT_FRAMES; reportsEmpty: boolean; initialReportsScene: boolean }) {
+function DuoPasLayoutReview({ frameId }: { frameId: keyof typeof PAS_LAYOUT_FRAMES }) {
   const t = useTokens();
   const [openedCardId, setOpenedCardId] = useState<string | null>(null);
   const reviewCardApi = useMemo(() => createReviewCardApi(), []);
@@ -223,8 +210,7 @@ function DuoPasLayoutReview({ frameId, reportsEmpty, initialReportsScene }: { fr
               <View style={{ width: frame.rail ? frame.width - frame.insets.right : frame.width, height: frame.height }}>
                 {frame.rail && openedCardId ? <View style={{ flex: 1, paddingTop: frame.insets.top + t.uiSpacing.md, paddingBottom: frame.insets.bottom }}>
                   <CardDetailContent visible api={reviewCardApi} cardId={openedCardId} onClose={() => setOpenedCardId(null)} />
-                </View> : <DuoPasCardOverlayStage reportsEmpty={reportsEmpty} initialReportsScene={initialReportsScene}
-                  onOpenPhoneCard={frame.rail ? setOpenedCardId : undefined} />}
+                </View> : <DuoPasCardOverlayStage onOpenPhoneCard={frame.rail ? setOpenedCardId : undefined} />}
               </View>
             </SafeAreaInsetsContext.Provider>
             {frame.rail && frame.insets.right > 0 ? <View style={{ width: frame.insets.right, height: frame.height,
@@ -299,8 +285,7 @@ export function ReviewIphoneDuo() {
   if (sample === 'pas-layout') {
     const frameId = new URLSearchParams(window.location.search).get('frame') as keyof typeof PAS_LAYOUT_FRAMES | null;
     if (!frameId || !PAS_LAYOUT_FRAMES[frameId]) return null;
-    return <DuoPasLayoutReview frameId={frameId} reportsEmpty={new URLSearchParams(window.location.search).get('reports') === '0'}
-      initialReportsScene={new URLSearchParams(window.location.search).get('scene') === 'reports'} />;
+    return <DuoPasLayoutReview frameId={frameId} />;
   }
   if (sample === 'settings-layout') {
     const frameId = new URLSearchParams(window.location.search).get('frame') as keyof typeof PAS_LAYOUT_FRAMES | null;

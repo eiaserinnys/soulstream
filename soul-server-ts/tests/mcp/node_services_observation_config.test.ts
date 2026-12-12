@@ -29,23 +29,48 @@ describe("resolveNodeServicesObservation", () => {
   it("builds the orch endpoint from the vault env file source", () => {
     expect(resolveNodeServicesObservation({
       HANIEL_ORCH_URL: "http://127.0.0.1:9400",
-      HANIEL_ORCH_VAULT_ENV_FILE: "/home/eias/.local/share/haniel/vault.env",
+      HANIEL_ORCH_VAULT_ENV_FILE: "/home/user/.local/share/haniel/vault.env",
     })).toEqual({
       orch: {
         baseUrl: "http://127.0.0.1:9400",
-        vaultEnvFile: "/home/eias/.local/share/haniel/vault.env",
+        vaultEnvFile: "/home/user/.local/share/haniel/vault.env",
       },
+    });
+  });
+
+  it("carries the Vault KV location only with the vault env file source", () => {
+    const location = {
+      HANIEL_ORCH_URL: "http://127.0.0.1:9400",
+      HANIEL_ORCH_VAULT_SECRET_PATH: "kv/node-a",
+      HANIEL_ORCH_VAULT_SECRET_KEY: "node-key",
+    };
+    expect(resolveNodeServicesObservation({
+      ...location,
+      HANIEL_ORCH_VAULT_ENV_FILE: "/run/secrets/vault.env",
+    })).toEqual({
+      orch: {
+        baseUrl: "http://127.0.0.1:9400",
+        vaultEnvFile: "/run/secrets/vault.env",
+        vaultSecretPath: "kv/node-a",
+        vaultSecretKey: "node-key",
+      },
+    });
+    expect(resolveNodeServicesObservation({
+      ...location,
+      HANIEL_ORCH_TOKEN_FILE: "/run/secrets/orch",
+    })).toEqual({
+      orch: { baseUrl: "http://127.0.0.1:9400", tokenFile: "/run/secrets/orch" },
     });
   });
 
   it("does not build the orch endpoint without exactly one token source", () => {
     expect(resolveNodeServicesObservation({
-      HANIEL_ORCH_VAULT_ENV_FILE: "/home/eias/.local/share/haniel/vault.env",
+      HANIEL_ORCH_VAULT_ENV_FILE: "/home/user/.local/share/haniel/vault.env",
     })).toBeUndefined();
     expect(resolveNodeServicesObservation({
       HANIEL_ORCH_URL: "http://127.0.0.1:9400",
       HANIEL_ORCH_TOKEN_FILE: "/run/secrets/orch",
-      HANIEL_ORCH_VAULT_ENV_FILE: "/home/eias/.local/share/haniel/vault.env",
+      HANIEL_ORCH_VAULT_ENV_FILE: "/home/user/.local/share/haniel/vault.env",
     })).toBeUndefined();
   });
 

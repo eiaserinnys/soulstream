@@ -6,6 +6,7 @@ import {
   useState,
   useRef,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { SessionAgentOption } from './optimisticSession';
 import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
 import {
@@ -84,6 +85,7 @@ export function useNewSessionSelection({
   settingsNodeId,
   onLoadError,
 }: UseNewSessionSelectionArgs): UseNewSessionSelectionResult {
+  const { i18n } = useTranslation();
   const scopeGeneration = useAuthScopeGeneration();
   const ownerGeneration = useRef(scopeGeneration);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(
@@ -147,17 +149,17 @@ export function useNewSessionSelection({
 
   const selectedFolderName = useMemo(
     () => resolveSelectedFolderName(visibleSelectedFolderId, sortedFolders),
-    [visibleSelectedFolderId, sortedFolders],
+    [visibleSelectedFolderId, sortedFolders, i18n.language],
   );
 
   const selectedAgentName = useMemo(
     () => resolveSelectedAgentName(visibleAgentId, ownsSelection ? agents : []),
-    [agents, ownsSelection, visibleAgentId],
+    [agents, ownsSelection, visibleAgentId, i18n.language],
   );
 
   const selectedNodeName = useMemo(
     () => resolveSelectedNodeName(visibleSelectedNodeId, settingsNodeId),
-    [visibleSelectedNodeId, settingsNodeId],
+    [visibleSelectedNodeId, settingsNodeId, i18n.language],
   );
   const visibleAgents = ownsSelection ? agents : [];
   const visibleModelPresets = ownsSelection ? modelPresets : [];

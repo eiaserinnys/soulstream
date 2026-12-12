@@ -18,6 +18,7 @@ const contentSelectors = [
 const buttonSelectors = [
   '[data-v3-selectable-content="true"] button', '[data-v3-selectable-content="true"] button *',
   '[data-slot="attachment-preview-body"] button', '[data-slot="attachment-preview-body"] button *',
+  '.chat-ui-live-indicator', '.chat-ui-live-indicator *',
 ];
 
 describe("v3 text selection policy", () => {

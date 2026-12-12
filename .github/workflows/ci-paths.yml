@@ -16,13 +16,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Check workflow paths filters
         run: node .github/scripts/check-ci-paths.mjs
 
       - name: Test workflow paths checker
         run: node --test .github/scripts/check-ci-paths.test.mjs
+
+      - name: Check document references
+        run: node scripts/check-doc-refs.mjs
+
+      - name: Test document reference checker
+        run: node --test scripts/check-doc-refs.test.mjs

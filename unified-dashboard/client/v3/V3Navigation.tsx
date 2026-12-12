@@ -163,7 +163,7 @@ export function V3Navigation({
       starred: false,
     });
     try {
-      await setFolderStarred(api, page.id, false);
+      publishFolderStarChange({ page: await setFolderStarred(api, page, false), starred: false });
     } catch (cause) {
       clearFolderStarChange(page.id, mutationId);
       setError(t("sessions.starFolderError", { detail: errorText(cause) }));
@@ -173,16 +173,20 @@ export function V3Navigation({
   };
   const toggleFolderStar = async (folder: CatalogFolder) => {
     if (!folder.projectPageId || isSystemFolderId(folder.id) || pendingFolderId) return;
-    const starred = starredFolderIds.includes(folder.projectPageId);
-    setPendingFolderId(folder.projectPageId);
+    const pageId = folder.projectPageId;
+    const starred = starredFolderIds.includes(pageId);
+    const version = (folder as CatalogFolder & { projectPageVersion?: number | null }).projectPageVersion;
+    setPendingFolderId(pageId);
     setError(null);
+    const mutationId = publishFolderStarChange({
+      page: { id: pageId, title: folder.name, daily_date: null, version: version ?? 0, archived: false,
+        metadata: { starred: !starred }, created_at: "", updated_at: "" },
+      starred: !starred,
+    });
     try {
-      const page = (await api.getPage(folder.projectPageId)).page;
-      const mutationId = publishFolderStarChange({ page: { ...page,
-        metadata: { ...page.metadata, starred: !starred } }, starred: !starred });
-      try { await setFolderStarred(api, page.id, !starred); }
-      catch (cause) { clearFolderStarChange(page.id, mutationId); throw cause; }
+      publishFolderStarChange({ page: await setFolderStarred(api, { id: pageId, version }, !starred), starred: !starred });
     } catch (cause) {
+      clearFolderStarChange(pageId, mutationId);
       setError(t("sessions.starFolderError", { detail: errorText(cause) }));
     } finally {
       setPendingFolderId(null);

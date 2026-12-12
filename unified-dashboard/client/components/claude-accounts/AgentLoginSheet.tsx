@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import { Button, Input } from "@seosoyoung/soul-ui";
 import { AlertCircle, Check, Copy, ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import {
@@ -21,6 +22,7 @@ type Props = {
   provider: AgentLoginProvider;
   request: typeof fetch;
   onClose: () => void;
+  scrollOnStepChange?: boolean;
   /** 로그인이 끝나(done) 사용량 요약을 다시 읽을 때가 되었다. 한 번만 부른다. */
   onDone: () => void;
 };
@@ -32,11 +34,15 @@ const POLL_INTERVAL_MS = 1000;
  * 열면 로그인을 시작하고, 끝나기 전에는 1초마다 상태를 읽으며, 닫거나 사라지면 진행 중인 로그인을 취소한다.
  * 일회용 코드, 인증 주소, 붙여 넣은 코드는 화면 밖(콘솔, 로그, 오류 보고)에 내보내지 않는다.
  */
-export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: Props) {
+export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone, scrollOnStepChange = true }: Props) {
   const { t } = useTranslation();
   const label = AGENT_LOGIN_PROVIDER_LABEL[provider];
   const [flow, setFlow] = useState<AgentLoginFlow | null>(null);
   const [requestError, setRequestError] = useState<{ cause: unknown } | null>(null);
+  const flowRef = useRef(flow);
+  const requestErrorRef = useRef(requestError);
+  flowRef.current = flow;
+  requestErrorRef.current = requestError;
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -52,7 +58,11 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: 
 
   const accept = useCallback((next: AgentLoginFlow) => {
     activeLogin.current = { loginId: next.login_id, shouldCancel: !isTerminalAgentLoginState(next.state) };
-    setFlow(next);
+    const retained = retainEqualValue(flowRef.current, next);
+    if (retained !== flowRef.current) {
+      flowRef.current = retained;
+      setFlow(retained);
+    }
     if (next.state === "done" && !doneNotified.current) {
       doneNotified.current = true;
       context.current.onDone();
@@ -66,6 +76,7 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: 
     setRequestError(null);
     setCode("");
     setFlow(null);
+    flowRef.current = null;
     doneNotified.current = false;
     try {
       const next = await startAgentLogin(context.current.request, context.current.nodeId, provider);
@@ -109,20 +120,20 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: 
   useEffect(() => {
     if (!polling || !loginId) return;
     let active = true;
-    const timer = globalThis.setTimeout(() => {
-      void getAgentLogin(context.current.request, context.current.nodeId, loginId)
-        .then((next) => {
-          if (!active) return;
-          setRequestError(null);
-          accept(next);
-        })
-        .catch((caught: unknown) => {
-          if (!active) return;
-          setRequestError({ cause: caught });
-          // 같은 상태로 다시 그려 다음 읽기를 예약한다.
-          setFlow((current) => current ? { ...current } : current);
-        });
-    }, POLL_INTERVAL_MS);
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const next = await getAgentLogin(context.current.request, context.current.nodeId, loginId);
+        if (!active) return;
+        if (requestErrorRef.current !== null) setRequestError(null);
+        accept(next);
+      } catch (caught) {
+        if (active) setRequestError({ cause: caught });
+      } finally {
+        if (active) timer = globalThis.setTimeout(() => void poll(), POLL_INTERVAL_MS);
+      }
+    };
+    timer = globalThis.setTimeout(() => void poll(), POLL_INTERVAL_MS);
     return () => {
       active = false;
       globalThis.clearTimeout(timer);
@@ -176,10 +187,11 @@ export function AgentLoginSheet({ nodeId, provider, request, onClose, onDone }: 
       : focusKey.startsWith("url_ready") ? root.querySelector<HTMLElement>("a[href]")
         : focusKey === "error" || focusKey.startsWith("failed") || focusKey.startsWith("cancelled") ? root.querySelector<HTMLElement>("[data-retry]")
           : null;
-    // 단계가 바뀌면 시트의 키가 달라진다(주소와 코드가 오면 커진다). 초점만으로는 첫 동작만 보이므로 시트 전체를 스크롤 영역 안으로 가져온다.
     (target ?? root).focus({ preventScroll: true });
-    root.scrollIntoView?.({ block: "nearest" });
-  }, [focusKey]);
+    // 단계가 바뀌면 시트의 키가 달라진다(주소와 코드가 오면 커진다). 초점만으로는 첫 동작만 보이므로 시트 전체를 스크롤 영역 안으로 가져온다.
+    // 견본처럼 시트를 여러 개 늘어놓는 곳은 scrollOnStepChange=false로 끈다.
+    if (scrollOnStepChange) root.scrollIntoView?.({ block: "nearest" });
+  }, [focusKey, scrollOnStepChange]);
 
   const authUrl = safeAuthUrl(flow?.auth_url ?? null);
   const terminal = flow !== null && isTerminalAgentLoginState(flow.state);

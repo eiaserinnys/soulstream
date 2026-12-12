@@ -1,28 +1,27 @@
 import type { SessionEvent } from '../../api/types';
+import { getAppLocale, translate, translateShared } from '../../i18n/appI18n';
 import {
   formatContextUsageText,
   formatTurnCompleteStats,
-  TURN_COMPLETE_LABEL,
+  turnCompleteLabel,
   TURN_USAGE_SEPARATOR,
 } from '../../../../packages/soul-ui/src/lib/turn-usage-format';
 import { formatRateLimitNotice } from '../../../../packages/soul-ui/src/lib/rate-limit-notice';
+import { usePublishOriginsStore } from '../../store/publishOriginsStore';
 import { asRecord } from '../../../../packages/wire-schema/src/json_record';
 
 type UnknownRecord = Record<string, unknown>;
 
-const RETRYING_ERROR_HISTORY =
-  '응답 연결이 끊겨 같은 작업에 자동 재연결이 발생했습니다.';
-
-const EVENT_LABELS: Partial<Record<string, string>> = {
-  session_start: '세션 시작',
-  context_usage: '컨텍스트',
-  compact: '컴팩션',
-  error: '오류',
-  history_sync: '히스토리 동기화',
-  intervention_sent: '개입',
-  session_notification: '완료 알림',
-  system: '시스템',
-  realtime_status: '음성',
+const EVENT_LABEL_KEYS: Partial<Record<string, string>> = {
+  session_start: 'app-chat:event.sessionStart',
+  context_usage: 'app-chat:event.contextUsage',
+  compact: 'app-chat:event.compact',
+  error: 'ui:common.error',
+  history_sync: 'app-chat:event.historySync',
+  intervention_sent: 'ui:chat.intervention',
+  session_notification: 'app-chat:event.completionNotice',
+  system: 'app-chat:event.system',
+  realtime_status: 'app-chat:event.voice',
 };
 
 function asNumber(value: unknown): number | null {
@@ -127,10 +126,10 @@ export function buildSystemEventText(event: SessionEvent): string {
       turnCostUsd: d.turn_cost_usd,
       sessionCostUsd: d.session_cost_usd,
       sessionCostPartial: d.session_cost_partial,
-    });
+    }, getAppLocale(), translateShared);
     return stats
-      ? `${TURN_COMPLETE_LABEL}${TURN_USAGE_SEPARATOR}${stats}`
-      : TURN_COMPLETE_LABEL;
+      ? `${turnCompleteLabel(translateShared)}${TURN_USAGE_SEPARATOR}${stats}`
+      : turnCompleteLabel(translateShared);
   }
 
   if (event.type === 'context_usage') {
@@ -139,31 +138,39 @@ export function buildSystemEventText(event: SessionEvent): string {
       maxTokens: d.max_tokens,
       percent: d.percent,
       estimated: d.estimated,
-    }) ?? '컨텍스트';
+    }, getAppLocale(), translateShared) ?? translate('app-chat:event.contextUsage');
   }
 
   if (event.type === 'error' && d.will_retry === true) {
     const message = stringField(d, 'message');
-    return message
-      ? `${RETRYING_ERROR_HISTORY} ${message}`
-      : RETRYING_ERROR_HISTORY;
+    const history = translate('shared:chat.reconnected');
+    return message ? `${history} ${message}` : history;
   }
 
   if (event.type === 'error' && (d.rate_limit_type !== undefined || d.resets_at !== undefined)) {
-    return `오류: ${formatRateLimitNotice(
+    return translate('app-chat:event.errorWithMessage', { message: formatRateLimitNotice(
       stringField(d, 'message') || 'An error occurred',
       stringField(d, 'rate_limit_type') || undefined,
       stringField(d, 'resets_at') || undefined,
-    )}`;
+      Date.now(),
+      getAppLocale(),
+      translateShared,
+      usePublishOriginsStore.getState().systemTimezone,
+    ) });
   }
 
-  const label = EVENT_LABELS[event.type] ?? event.type;
+  const labelKey = EVENT_LABEL_KEYS[event.type];
+  const label = labelKey ? translate(labelKey) : event.type;
   const msg = stringField(d, 'message', 'status', 'content', 'text', 'output', 'result');
   if (event.type === 'session_notification' && msg) {
     return `${label}: ${formatRateLimitNotice(
       msg,
       stringField(d, 'rate_limit_type') || undefined,
       stringField(d, 'resets_at') || undefined,
+      Date.now(),
+      getAppLocale(),
+      translateShared,
+      usePublishOriginsStore.getState().systemTimezone,
     )}`;
   }
   return msg ? `${label}: ${msg}` : label;

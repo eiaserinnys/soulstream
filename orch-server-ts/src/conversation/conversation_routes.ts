@@ -1,5 +1,6 @@
 import { ConversationMessageService, MESSAGE_BODY_LIMIT } from "./conversation_messages.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { sendCodedError } from "../http/route_validation.js";
 import { ConversationError, type EnsureRequest, type PatchRequest } from "./conversation_types.js";
 import type { ConversationService } from "./conversation_service.js";
 import { ConversationHistory } from "./conversation_history.js";
@@ -127,13 +128,13 @@ function sendConversationError(request: FastifyRequest, reply: FastifyReply, err
   if (error instanceof ConversationError) return reply.code(error.status).send({ error: { code: error.code, message: error.message },
     ...(error.threadId ? { thread_id: error.threadId } : {}) });
   const status = typeof error === "object" && error !== null && "statusCode" in error ? error.statusCode : undefined;
-  if (status === 403 || status === 404) return reply.code(status).send({ error: { code: status === 403 ? "forbidden" : "not_found", message: status === 403 ? "Folder access denied" : "Thread not found" } });
+  if (status === 403 || status === 404) return sendCodedError(reply, status, status === 403 ? "forbidden" : "not_found", status === 403 ? "Folder access denied" : "Thread not found");
   if (status === 422) {
     const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
-    return reply.code(422).send({ error: { code: code === "INVALID_MODEL_PRESET" ? "model_unavailable" : "invalid_request", message: error instanceof Error ? error.message : "Invalid request" } });
+    return sendCodedError(reply, 422, code === "INVALID_MODEL_PRESET" ? "model_unavailable" : "invalid_request", error instanceof Error ? error.message : "Invalid request");
   }
   request.log.warn({ err: error }, "conversation request failed");
-  return reply.code(503).send({ error: { code: "unavailable", message: "Conversation service unavailable" } });
+  return sendCodedError(reply, 503, "unavailable", "Conversation service unavailable");
 }
 function object(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid("Body must be an object");

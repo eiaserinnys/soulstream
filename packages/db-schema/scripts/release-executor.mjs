@@ -22,10 +22,6 @@ import {
   withDatabaseReleaseLease,
 } from "./database-release-lock.mjs";
 import { readHanielReleaseEvidence } from "./database-release-evidence.mjs";
-import {
-  assertDatabaseReleaseSubphaseGate,
-  executeDatabaseReleaseSubphase,
-} from "./database-release-subphase.mjs";
 import { prepareLegacyInitializeEnvironment } from "./database-release-legacy.mjs";
 import {
   INSTALLER_DATABASE_AUTHORITY,
@@ -47,13 +43,13 @@ import {
 export {
   DATABASE_RELEASE_SCHEMA_VERSION, databaseReleaseJournalPath, inspectUserObjectInventory,
   readDatabaseReleaseJournal, databaseReleaseErrorCode, formatDatabaseReleaseError,
-  assertDatabaseReleaseSubphaseGate, classifyDatabaseOperation, databaseReleaseFailure,
+  classifyDatabaseOperation, databaseReleaseFailure,
   sanitizeDatabaseReleaseResult, serializeDatabaseReleaseResult,
 };
 
 const COMMANDS = new Set([
   "probe", "preflight", "apply", "verify", "recover",
-  "initialize", "run-subphase",
+  "initialize",
 ]);
 function required(env, name) {
   const value = env[name]?.trim();
@@ -96,7 +92,6 @@ async function dispatch(command, context, options) {
   if (command === "preflight") return await preflight(context, options);
   if (command === "apply") return await apply(context, options);
   if (command === "verify") return await verify(context);
-  if (command === "run-subphase") return await runSubphase(context, options);
   return await recover(context, options);
 }
 
@@ -166,11 +161,10 @@ async function preflight(context, options) {
     const reconciliation = classifyLedgerReconciliation(journal, plan, inventory);
     if (reconciliation === "ambiguous") throw new Error("AMBIGUOUS_COMMIT_STATE");
     if (reconciliation === "full") {
-      const status = journal.required_subphases.length > 0 ? "sql_applied" : "applied_reconciled";
       journal = await transitionFrom(
         databaseReleaseJournalPath(context.env),
         journal,
-        status,
+        "applied_reconciled",
         { phase: "apply", details: { applied_ledger: journal.planned_migrations } },
       );
     }
@@ -231,23 +225,17 @@ async function apply(context, options) {
   if (["applied", "applied_reconciled", "verified"].includes(journal.status)) {
     return result(context, journal.operation, path, journal.status, "apply");
   }
-  if (["sql_applied", "subphase_started", "subphase_complete"].includes(journal.status)) {
-    return result(context, journal.operation, path, journal.status, "apply");
-  }
   const plan = await context.planRead();
   const inventory = await context.inventoryRead();
   let retryableNone = false;
   if (journal.status === "apply_started" || journal.status === "apply_failed") {
     const state = classifyLedgerReconciliation(journal, plan, inventory);
     if (state === "full") {
-      const reconciledStatus = journal.required_subphases.length > 0
-        ? "sql_applied"
-        : "applied_reconciled";
-      journal = await transitionFrom(path, journal, reconciledStatus, {
+      journal = await transitionFrom(path, journal, "applied_reconciled", {
         phase: "apply",
         details: { applied_ledger: journal.planned_migrations },
       });
-      return result(context, journal.operation, path, reconciledStatus, "apply");
+      return result(context, journal.operation, path, "applied_reconciled", "apply");
     }
     if (state === "ambiguous") throw new Error("AMBIGUOUS_COMMIT_STATE");
     retryableNone = true;
@@ -263,7 +251,10 @@ async function apply(context, options) {
     await assertInstallerQuiescence({
       operation: journal.operation,
       services: journal.affected_services,
+      env: context.env,
+      platform: options.platform,
       systemctlShow: options.systemctlShow,
+      portOpen: options.portOpen,
     });
   } else if (requiresQuiescence(journal)) {
     evidence = await readHanielReleaseEvidence({
@@ -292,6 +283,8 @@ async function apply(context, options) {
         journalPath: path,
         authority: context.authority,
         systemctlShow: options.systemctlShow,
+        platform: options.platform,
+        portOpen: options.portOpen,
       });
     }
   } catch (error) {
@@ -311,14 +304,11 @@ async function apply(context, options) {
     journal = await readDatabaseReleaseJournal(path);
     const reconciliation = classifyLedgerReconciliation(journal, failedPlan, failedInventory);
     if (reconciliation === "full") {
-      const reconciledStatus = journal.required_subphases.length > 0
-        ? "sql_applied"
-        : "applied_reconciled";
-      journal = await transitionFrom(path, journal, reconciledStatus, {
+      journal = await transitionFrom(path, journal, "applied_reconciled", {
         phase: "apply",
         details: { applied_ledger: journal.planned_migrations },
       });
-      return result(context, journal.operation, path, reconciledStatus, "apply");
+      return result(context, journal.operation, path, "applied_reconciled", "apply");
     }
     await transitionFrom(path, journal, "apply_failed", {
       phase: "apply",
@@ -334,15 +324,14 @@ async function apply(context, options) {
   if (classifyLedgerReconciliation(journal, finalPlan, finalInventory) !== "full") {
     throw new Error("AMBIGUOUS_COMMIT_STATE");
   }
-  const committedStatus = journal.required_subphases.length > 0 ? "sql_applied" : "applied";
-  journal = await transitionFrom(path, journal, committedStatus, {
+  journal = await transitionFrom(path, journal, "applied", {
     phase: "apply",
     details: {
       apply_committed_at: new Date().toISOString(),
       applied_ledger: journal.planned_migrations,
     },
   });
-  return result(context, journal.operation, path, committedStatus, "apply");
+  return result(context, journal.operation, path, "applied", "apply");
 }
 
 async function verify(context) {
@@ -393,22 +382,6 @@ async function recover(context) {
     failed_operation: "upgrade",
     recovered: true,
   });
-}
-
-async function runSubphase(context, options) {
-  const subphase = options.subphase?.trim();
-  if (!subphase) throw new Error("SUBPHASE_FAILED: --subphase is required");
-  const journal = await executeDatabaseReleaseSubphase({
-    env: context.env,
-    subphase,
-    command: options.childCommand,
-    timeoutMs: options.timeoutMs,
-    runner: options.subphaseRun,
-  });
-  return result(context, journal.operation, databaseReleaseJournalPath(context.env),
-    journal.status, `subphase:${subphase}`, {
-      completed_subphases: journal.completed_subphases,
-    });
 }
 
 function result(context, operation, journalPath, status, phase, extra = {}) {

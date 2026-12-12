@@ -1,8 +1,8 @@
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Alert, Platform, Pressable, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppKeyboardAvoidingView } from '../AppKeyboardAvoidingView';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { createApiClient, type ApiClient } from '../../api/client';
 import { type PlannerFolder, plannerFolderDetailToSummary } from '../../api/plannerTypes';
 import { usePlannerActions } from '../../hooks/usePlannerActions';
@@ -14,7 +14,7 @@ import { useDeviceType, useTokens } from '../../theme';
 import { plannerDescriptionText } from '../../lib/planner-description-blocks';
 import { useSessionStore } from '../../store/sessionStore';
 import { SessionSuccessionHost } from './SessionSuccessionHost';
-import { TabletPaneHeader } from '../split/TabletPaneHeader';
+import { PanelHeaderButton, TabletPaneHeader } from '../split/TabletPaneHeader';
 import { TabletHeaderSlotFill, useTabletHeaderSlot } from '../split/tabletHeaderSlot';
 import { FolderSessionHistory } from './FolderSessionHistory';
 import { FolderCards, type FolderCardsHandle } from './FolderCards';
@@ -67,12 +67,12 @@ export function FolderWorkspace({
   onOpenFolder?: (folderId: string, pageId: string, name: string) => void;
   cardDisplay?: FolderCardDisplay;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const tablet = useDeviceType() !== 'phone';
   const duo = useDuoBandOwnsPanelActions();
   const headerSlot = useTabletHeaderSlot();
   const styles = useMemo(() => makeFolderWorkspaceStyles(t), [t]);
-  // 카드 패널 머리와 같은 관례: 한 줄이 머리 버튼(48) 가운데에 서고 세 줄까지 자란다.
   const tabletTitleLayout = useMemo(() => {
     const lineHeight = t.foundation.typography.navigation.lineHeight;
     return {
@@ -116,7 +116,7 @@ export function FolderWorkspace({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const menus = usePlannerContextMenus(api);
   const renameWorkspace = useCallback((_current: PlannerFolder, nextTitle: string) => {
-    if (!folder) throw new Error('폴더를 불러오는 중입니다.');
+    if (!folder) throw new Error(translate('app-planner:folder.loading'));
     return actions.renameFolder(folder.id, nextTitle);
   }, [actions.renameFolder, folder]);
   const [title, setTitle] = useState(folderSummary?.page.title ?? '');
@@ -146,21 +146,21 @@ export function FolderWorkspace({
     try {
       await actions.setFolderStarred(folderSummary, folderSummary.page.metadata.starred !== true);
     } catch (error) {
-      Alert.alert('중요 폴더를 변경하지 못했습니다.', errorText(error));
+      Alert.alert(translate('app-planner:folder.starFailed'), errorText(error));
     } finally { togglePending.current = false; }
   };
   const railActions: PhoneRailAction[] = [
-    ...(onClose ? [{ id: 'back', label: tablet ? '폴더 패널 닫기' : '뒤로', icon: (tablet ? 'close' : 'chevron-back') as PhoneRailAction['icon'],
+    ...(onClose ? [{ id: 'back', label: translate(tablet ? 'app-planner:folder.closePanel' : 'app-shell:chatScreen.back'), icon: (tablet ? 'close' : 'chevron-back') as PhoneRailAction['icon'],
       onPress: () => coordinateFolderWorkspaceClose(folderSummary?.page.id ?? folderPageId, onClose) }] : []),
     ...(folderSummary && folder?.id !== 'claude' && folder?.id !== 'llm' ? [
-      { id: 'starred', label: '중요 폴더', menuLabel: folderSummary.page.metadata.starred === true ? '중요 폴더 해제' : '중요 폴더로 지정', icon: (folderSummary.page.metadata.starred ? 'star' : 'star-outline') as PhoneRailAction['icon'], selected: folderSummary.page.metadata.starred === true, disabled: !scopedApi, onPress: () => { void runRailToggle(); } },
+      { id: 'starred', label: translate('app-planner:folder.important'), menuLabel: translate(folderSummary.page.metadata.starred === true ? 'app-planner:folder.removeImportant' : 'app-planner:folder.markImportant'), icon: (folderSummary.page.metadata.starred ? 'star' : 'star-outline') as PhoneRailAction['icon'], selected: folderSummary.page.metadata.starred === true, disabled: !scopedApi, onPress: () => { void runRailToggle(); } },
     ] : []),
-    ...(folder?.projectPageId ? [{ id: 'menu', kind: 'menu' as const, label: '폴더 메뉴', icon: 'ellipsis-horizontal' as const,
+    ...(folder?.projectPageId ? [{ id: 'menu', kind: 'menu' as const, label: translate('folders:workspace.menu'), icon: 'ellipsis-horizontal' as const,
       menuTitle: folder.name,
       menuItems: () => menus.projectMenuItems({ folder, projectPageId: folder.projectPageId!, onOpen: () => undefined, onCreateFolder: () => setNewFolderDraft({ parentPageId: folder.projectPageId! }) }),
       onPress: () => menus.openProjectMenu({ folder, projectPageId: folder.projectPageId!, onOpen: () => undefined, onCreateFolder: () => setNewFolderDraft({ parentPageId: folder.projectPageId! }) }) }] : []),
-    { id: 'create', label: '드래프트 카드 추가', icon: 'add-outline', disabled: !folderSummary, onPress: () => folderCardsRef.current?.toggleCreate() },
-    { id: 'completed', label: '완료·취소 숨김', menuLabel: folderCardDisplay.includeCompleted ? '완료 카드 숨기기' : '완료 카드 보이기', icon: folderCardDisplay.includeCompleted ? 'eye-outline' : 'eye-off-outline', selected: !folderCardDisplay.includeCompleted,
+    { id: 'create', label: translate('app-shell:phoneCardHome.addDraftCard'), icon: 'add-outline', disabled: !folderSummary, onPress: () => folderCardsRef.current?.toggleCreate() },
+    { id: 'completed', label: translate('cards:hideCompletedAndCancelled'), menuLabel: translate(folderCardDisplay.includeCompleted ? 'app-shell:phoneCardHome.hideCompletedCards' : 'app-shell:phoneCardHome.showCompletedCards'), icon: folderCardDisplay.includeCompleted ? 'eye-outline' : 'eye-off-outline', selected: !folderCardDisplay.includeCompleted,
       disabled: !folderSummary, onPress: () => folderCardDisplay.onChange(!folderCardDisplay.includeCompleted) },
   ];
   useRegisterDuoRailOverride(`folder-${folderPageId}`, duo && active, railActions, onClose ? 'replace' : 'prepend');
@@ -263,7 +263,7 @@ export function FolderWorkspace({
       },
       onError: (error) => {
         if (mounted.current && folderSummary.page.id === draftFolderPageId.current) {
-          Alert.alert('폴더 제목을 저장하지 못했습니다.', errorText(error));
+          Alert.alert(translate('app-planner:folder.titleSaveFailed'), errorText(error));
         }
       },
     });
@@ -278,7 +278,7 @@ export function FolderWorkspace({
   }, [folderSummary?.page.id]);
 
   if (!folderSummary) {
-    return <View style={styles.empty}><Text style={styles.emptyText}>폴더를 불러오는 중입니다.</Text></View>;
+    return <View style={styles.empty}><Text style={styles.emptyText}>{translate('app-planner:folder.loading')}</Text></View>;
   }
 
   const ownsDraft = draftOwner.current === draftOwnerKey;
@@ -308,7 +308,7 @@ export function FolderWorkspace({
     const submittedDescription = descriptionDraft.current;
     setSaving(true);
     try {
-      if (!submittedTitle) Alert.alert('폴더 제목을 입력해 주세요.');
+      if (!submittedTitle) Alert.alert(translate('app-planner:folder.titleRequired'));
       else if (titleDraft.current !== titleServer.current) {
         if (submittedTitle !== titleServer.current.trim()) await renameWorkspace(folderSummary, submittedTitle);
         applyCanonicalTitle(submittedOwner, submittedTitle);
@@ -322,7 +322,7 @@ export function FolderWorkspace({
       }
     } catch (error) {
       if (draftOwner.current === submittedOwner) {
-        Alert.alert('폴더를 저장하지 못했습니다.', errorText(error));
+        Alert.alert(translate('app-planner:folder.saveFailed'), errorText(error));
       }
     } finally {
       if (draftOwner.current === submittedOwner) setSaving(false);
@@ -334,14 +334,14 @@ export function FolderWorkspace({
     setSaving(true);
     try {
       if (!submittedTitle) {
-        Alert.alert('폴더 제목을 입력해 주세요.');
+        Alert.alert(translate('app-planner:folder.titleRequired'));
         return;
       }
       if (submittedTitle !== titleServer.current.trim()) await renameWorkspace(folderSummary, submittedTitle);
       applyCanonicalTitle(submittedOwner, submittedTitle);
     } catch (error) {
       if (draftOwner.current === submittedOwner) {
-        Alert.alert('폴더 제목을 저장하지 못했습니다.', errorText(error));
+        Alert.alert(translate('app-planner:folder.titleSaveFailed'), errorText(error));
       }
     } finally {
       if (draftOwner.current === submittedOwner) setSaving(false);
@@ -361,7 +361,6 @@ export function FolderWorkspace({
   const toggleActions = (
     <FolderWorkspaceToggleActions
       key={folderSummary.page.id}
-      appearance={headerSlot ? 'paneHeader' : 'inline'}
       starred={folderSummary.page.metadata.starred === true}
       showToggles={folder?.id !== 'claude' && folder?.id !== 'llm'}
       starredDisabled={!scopedApi}
@@ -370,7 +369,7 @@ export function FolderWorkspace({
         folderSummary.page.metadata.starred !== true,
       )}
       onError={(_action, error) => Alert.alert(
-        '중요 폴더를 변경하지 못했습니다.',
+        translate('app-planner:folder.starFailed'),
         errorText(error),
       )}
       onOpenMenu={folder?.projectPageId ? () => menus.openProjectMenu({
@@ -396,8 +395,8 @@ export function FolderWorkspace({
         queueTabletTitleSave();
         setEditingTabletTitle(false);
       }}
-      accessibilityLabel="폴더 제목"
-      style={styles.tabletTitle}
+      accessibilityLabel={translate('app-planner:folder.title')}
+      style={[styles.tabletTitle, { marginTop: -tabletTitleLayout.verticalPadding }]}
       minHeight={tabletTitleLayout.minHeight}
       maxHeight={Number.POSITIVE_INFINITY}
       verticalPadding={tabletTitleLayout.verticalPadding}
@@ -406,18 +405,19 @@ export function FolderWorkspace({
     <Pressable
       testID="task-workspace-tablet-title-read"
       accessibilityRole="button"
-      accessibilityLabel={visibleTitle ? `폴더 제목 ${visibleTitle}` : '폴더 제목'}
-      accessibilityHint="이름을 편집합니다"
+      accessibilityLabel={visibleTitle ? translate('app-planner:folder.titleNamed', { title: visibleTitle }) : translate('app-planner:folder.title')}
+      accessibilityHint={translate('app-planner:folder.editNameHint')}
       style={[styles.tabletTitleRead, {
         minHeight: t.hitTarget.min,
         paddingVertical: tabletTitleLayout.verticalPadding,
+        marginTop: -tabletTitleLayout.verticalPadding,
       }]}
       onPress={() => setEditingTabletTitle(true)}
     >
-      {/* 위아래 여백은 바깥 Pressable이 갖는다. Text가 여백을 가지면 말줄임 아래 여백에 다음 줄이 그려진다. */}
       <Text
         testID="task-workspace-tablet-title-text"
         numberOfLines={3}
+        lineBreakStrategyIOS="hangul-word"
         ellipsizeMode="tail"
         style={styles.tabletTitle}
       >
@@ -449,7 +449,7 @@ export function FolderWorkspace({
       if (ownsAttempt()) applyCanonicalDescription(submittedDescription);
     } catch (error) {
       if (ownsAttempt()) {
-        Alert.alert('폴더 설명을 저장하지 못했습니다.', errorText(error));
+        Alert.alert(translate('app-planner:folder.descriptionSaveFailed'), errorText(error));
       }
       throw error;
     }
@@ -461,35 +461,27 @@ export function FolderWorkspace({
       {tablet && headerSlot ? (
         <TabletHeaderSlotFill slot={headerSlot} title={tabletTitle} actions={toggleActions} />
       ) : tablet ? (
-        <TabletPaneHeader testID="task-workspace-tablet-header" style={styles.tabletHeader}>
-          {tabletTitle}
-          {!duo ? toggleActions : null}
-          {!duo && onClose ? (
-            <TouchableOpacity
-              testID="task-workspace-close"
-              accessibilityLabel="폴더 패널 닫기"
-              style={styles.closeButton}
-              onPress={requestClose}
-            >
-              <Ionicons name="close" size={t.iconSize.navigation} color={t.colors.textMuted} />
-            </TouchableOpacity>
-          ) : null}
-        </TabletPaneHeader>
-      ) : null}
+        <TabletPaneHeader testID="task-workspace-tablet-header" style={styles.tabletHeader} twoLine={{
+          title: tabletTitle,
+          leading: !duo && onClose ? <PanelHeaderButton testID="task-workspace-close" icon="close"
+            color={t.colors.textMuted} accessibilityLabel={translate('app-planner:folder.closePanel')} onPress={requestClose} /> : null,
+          actions: !duo ? toggleActions : null,
+        }} />
+      ) : <TabletPaneHeader testID="task-workspace-phone-header" style={styles.tabletHeader} twoLine={{
+        leading: !duo && onClose ? <PanelHeaderButton icon="chevron-back" accessibilityLabel={translate('app-shell:tabNavigation.back')} onPress={requestClose} /> : null,
+        actions: !duo ? toggleActions : null,
+        title: <Text testID="task-workspace-phone-title" style={styles.tabletTitle} numberOfLines={3} lineBreakStrategyIOS="hangul-word" ellipsizeMode="tail">{visibleTitle}</Text>,
+      }} />}
       <FolderWorkspaceList scrollMemoryKey={JSON.stringify(['folder', folderPageId, 'sessions'])} api={api} folderId={folderSummary.folderId} active={active} cardDisplay={folderCardDisplay} onOpenSession={onOpenSession} onNearEnd={notifySessionNearEnd}
         contentContainerStyle={styles.content}
         header={<>
         {pageDetail.error ? <Text style={styles.error}>{pageDetail.error}</Text> : null}
-        {duo && !tablet ? <Text testID="task-workspace-phone-title" style={styles.title} numberOfLines={3}>{visibleTitle}</Text> : null}
         <FolderWorkspaceDetails
           folderSummary={folderSummary}
           onEditTitle={!tablet && !editingPhoneTitle
             ? () => setEditingPhoneTitle(true)
             : undefined}
         />
-        {!tablet && !duo ? (
-          <View style={styles.topActions}>{toggleActions}</View>
-        ) : null}
         {!tablet && editingPhoneTitle ? (
           <AppGlassCard testID="task-workspace-title-editor" style={styles.titleEditor}>
             <TextInput
@@ -500,7 +492,7 @@ export function FolderWorkspace({
                 setTitle(value);
               }}
               style={styles.title}
-              accessibilityLabel="폴더 제목"
+              accessibilityLabel={translate('app-planner:folder.title')}
             />
             <View style={styles.titleActions}>
               <TouchableOpacity
@@ -509,7 +501,7 @@ export function FolderWorkspace({
                 disabled={saving}
                 onPress={cancelPhoneTitleEdit}
               >
-                <Text style={styles.secondaryAction}>취소</Text>
+                <Text style={styles.secondaryAction}>{translate('folders:common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="task-workspace-title-save-action"
@@ -517,13 +509,13 @@ export function FolderWorkspace({
                 disabled={saving}
                 onPress={() => { void savePhoneTitle(); }}
               >
-                <Text style={styles.link}>{saving ? '저장 중…' : '저장'}</Text>
+                <Text style={styles.link}>{translate(saving ? 'folders:common.saving' : 'folders:common.save')}</Text>
               </TouchableOpacity>
             </View>
           </AppGlassCard>
         ) : null}
         <View style={styles.sectionGroup}>
-          <PlannerSectionHeader title="설명" testID="planner-section-header-description" />
+          <PlannerSectionHeader title={translate('folders:settings.description')} testID="planner-section-header-description" />
           {tablet ? (
             <TabletMarkdownEditor ready={persistentDescription.ready}
               testID="task-description"
@@ -541,7 +533,7 @@ export function FolderWorkspace({
                 persistentDescription.clear();
               }}
               onSave={saveTabletDescription}
-              emptyText="폴더 설명이 없습니다."
+              emptyText={translate('app-planner:folder.noDescription')}
             />
           ) : (
             <>
@@ -557,13 +549,13 @@ export function FolderWorkspace({
                     persistentDescription.setValue(value);
                   }}
                   multiline
-                  placeholder="폴더 설명"
+                  placeholder={translate('folders:description.label')}
                   placeholderTextColor={t.colors.textPlaceholder}
                   style={styles.description}
                 />
               </PlannerForegroundCard>
               <TouchableOpacity testID="task-workspace-save-action" style={styles.action} onPress={save} disabled={saving || !persistentDescription.ready}>
-                <Text style={styles.primaryAction}>{saving ? '저장 중…' : '변경사항 저장'}</Text>
+                <Text style={styles.primaryAction}>{translate(saving ? 'folders:common.saving' : 'app-planner:folder.saveChanges')}</Text>
               </TouchableOpacity>
             </>
           )}
@@ -590,8 +582,8 @@ export function FolderWorkspace({
         ) : null}
         <FolderBoardContent api={api} folderId={folderSummary.folderId} active={active} />
         <View style={styles.sectionGroup}>
-          <PlannerSectionHeader title="세션" testID="planner-section-header-sessions"
-            actionLabel="새 세션" onAction={() => setSuccessionId(null)} />
+          <PlannerSectionHeader title={translate('folders:sections.sessions')} testID="planner-section-header-sessions"
+            actionLabel={translate('folders:session.new')} onAction={() => setSuccessionId(null)} />
           <FolderSessionHistory
             api={api}
             folderId={folderSummary.folderId}

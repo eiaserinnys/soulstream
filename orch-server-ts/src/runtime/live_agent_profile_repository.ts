@@ -1,8 +1,7 @@
 import { type AgentProfileRecord, type AgentProfileRepository, type AgentProfileWrite, AgentProfileVersionConflictError } from "../node/agent_profile_routes.js";
 import type { AgentPortraitRepository } from "../node/agent_portrait_model.js";
-import { optionalRead, type LiveDbSqlResolver } from "./live_db_sql.js";
+import { optionalRead, type LiveDbSqlResolver, type LivePostgresSql } from "./live_db_sql.js";
 
-/** 프로필 행의 portrait_* 칸은 읽지 않는다. 초상 유무와 메타는 중앙 초상 저장소의 메모리 목록에서 붙인다. */
 export function createLiveAgentProfileRepository(
   sqlResolver: LiveDbSqlResolver,
   portraits: Pick<AgentPortraitRepository, "ready" | "summary">,
@@ -10,13 +9,8 @@ export function createLiveAgentProfileRepository(
   const profiles = new Map<string, AgentProfileRecord>();
   const withPortrait = (profile: AgentProfileRecord): AgentProfileRecord => {
     const summary = portraits.summary(profile.agentId);
-    return {
-      ...profile,
-      hasPortrait: summary !== null,
-      portrait: summary === null
-        ? null
-        : { mime: summary.mime, size: summary.byteSize, sha256: summary.sha256 },
-    };
+    return { ...profile, hasPortrait: summary !== null, portrait: summary === null
+      ? null : { mime: summary.mime, size: summary.byteSize, sha256: summary.sha256 } };
   };
   const remember = (profile: AgentProfileRecord): AgentProfileRecord => {
     profiles.set(profile.agentId, profile);
@@ -24,19 +18,18 @@ export function createLiveAgentProfileRepository(
   };
   const repository: AgentProfileRepository = {
     snapshot() {
-      return [...profiles.values()]
-        .sort((left, right) => left.agentId.localeCompare(right.agentId))
-        .map(withPortrait);
+      return [...profiles.values()].sort((a, b) => a.agentId.localeCompare(b.agentId)).map(withPortrait);
     },
     async list() {
       await portraits.ready();
-      const rows = await optionalRead(async () =>
-        (await sqlResolver.resolveSql())`
-          SELECT agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
-                 version, created_at, updated_at
-          FROM agent_profiles
-          ORDER BY agent_id ASC
-        `);
+      const rows = await optionalRead(async () => (await sqlResolver.resolveSql())`
+        SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.aliases,
+          p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope, p.dedicated_purpose,
+          p.claude_auto_memory_enabled, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
+          p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
+          FROM agent_profile_node_bindings b WHERE b.agent_id = p.agent_id), '[]'::jsonb) AS node_bindings
+        FROM agent_profiles p ORDER BY p.agent_id ASC
+      `);
       const mapped = rows.map(mapProfile);
       profiles.clear();
       for (const profile of mapped) remember(profile);
@@ -44,36 +37,42 @@ export function createLiveAgentProfileRepository(
     },
     async get(agentId) {
       await portraits.ready();
-      const rows = await optionalRead(async () =>
-        (await sqlResolver.resolveSql())`
-          SELECT agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
-                 version, created_at, updated_at
-          FROM agent_profiles WHERE agent_id = ${agentId} LIMIT 1
-        `);
-      if (!rows[0]) {
-        profiles.delete(agentId);
-        return null;
-      }
+      const rows = await optionalRead(async () => (await sqlResolver.resolveSql())`
+        SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.aliases,
+          p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope, p.dedicated_purpose,
+          p.claude_auto_memory_enabled, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
+          p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
+          FROM agent_profile_node_bindings b WHERE b.agent_id = p.agent_id), '[]'::jsonb) AS node_bindings
+        FROM agent_profiles p WHERE p.agent_id = ${agentId} LIMIT 1
+      `);
+      if (!rows[0]) { profiles.delete(agentId); return null; }
       return withPortrait(remember(mapProfile(rows[0])));
     },
     async put(input) {
-      const rows = input.expectedVersion === null
-        ? await insertProfile(sqlResolver, input)
-        : await updateProfile(sqlResolver, input);
-      if (!rows[0]) throw new AgentProfileVersionConflictError(input.agentId);
+      const sql = await sqlResolver.resolveSql();
+      if (!sql.begin) throw new Error("profile writes require transactions");
+      const row = await sql.begin(async (tx) => {
+        const rows = input.expectedVersion === null ? await insertProfile(tx, input) : await updateProfile(tx, input);
+        if (!rows[0]) throw new AgentProfileVersionConflictError(input.agentId);
+        await tx`DELETE FROM agent_profile_node_bindings WHERE agent_id = ${input.agentId}
+          AND node_id NOT IN (SELECT jsonb_array_elements_text(${tx.json(input.node_bindings.map((binding) => binding.node_id))}::jsonb))`;
+        for (const binding of input.node_bindings) {
+          await tx`INSERT INTO agent_profile_node_bindings (agent_id, node_id, workspace_dir, overrides)
+            VALUES (${input.agentId}, ${binding.node_id}, ${binding.workspace_dir}, ${tx.json(binding.overrides ?? {})})
+            ON CONFLICT (agent_id, node_id) DO UPDATE SET workspace_dir = EXCLUDED.workspace_dir, overrides = EXCLUDED.overrides, updated_at = NOW()
+            WHERE (agent_profile_node_bindings.workspace_dir, agent_profile_node_bindings.overrides)
+              IS DISTINCT FROM (EXCLUDED.workspace_dir, EXCLUDED.overrides)`;
+        }
+        return { ...rows[0], node_bindings: input.node_bindings };
+      });
       await portraits.ready();
-      return withPortrait(remember(mapProfile(rows[0])));
+      return withPortrait(remember(mapProfile(row)));
     },
     async delete(agentId, expectedVersion) {
       const rows = await (await sqlResolver.resolveSql())`
-        DELETE FROM agent_profiles
-        WHERE agent_id = ${agentId} AND version = ${expectedVersion}
-        RETURNING agent_id
+        DELETE FROM agent_profiles WHERE agent_id = ${agentId} AND version = ${expectedVersion} RETURNING agent_id
       `;
-      if (rows[0]) {
-        profiles.delete(agentId);
-        return true;
-      }
+      if (rows[0]) { profiles.delete(agentId); return true; }
       const existing = await this.get(agentId);
       if (existing !== null) throw new AgentProfileVersionConflictError(agentId);
       return false;
@@ -82,54 +81,78 @@ export function createLiveAgentProfileRepository(
   return repository;
 }
 
-async function insertProfile(sqlResolver: LiveDbSqlResolver, input: AgentProfileWrite) {
-  const sql = await sqlResolver.resolveSql();
+async function insertProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
   return sql`
-    INSERT INTO agent_profiles (agent_id, name, context_bundles, atom_contexts, default_preset, aliases)
+    INSERT INTO agent_profiles (agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
+      allowed_tools, disallowed_tools, claude_permission_mode, backend, model, max_turns, context_scope, dedicated_purpose,
+      claude_auto_memory_enabled, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools)
     VALUES (${input.agentId}, ${input.name}, ${sql.json(input.contextBundles)}, ${sql.json(input.atomContexts)},
-            ${input.defaultPreset}, ${sql.json(input.aliases)})
-    ON CONFLICT (agent_id) DO NOTHING
-    RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
-              version, created_at, updated_at
+      ${input.defaultPreset}, ${sql.json(input.aliases)}, ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
+      ${input.disallowedTools === null ? null : sql.json(input.disallowedTools)}, ${input.claudePermissionMode},
+      ${input.backend}, ${input.model}, ${input.max_turns}, ${input.context_scope}, ${input.dedicated_purpose}, ${input.claude_auto_memory_enabled},
+      ${input.requires_trusted_execution}, ${input.env === null ? null : sql.json(input.env)}, ${input.mcp_profile},
+      ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)}, ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)})
+    ON CONFLICT (agent_id) DO NOTHING RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, aliases, allowed_tools, disallowed_tools,
+      claude_permission_mode, backend, model, max_turns, context_scope, dedicated_purpose, claude_auto_memory_enabled,
+      requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, version, created_at, updated_at
   `;
 }
 
-async function updateProfile(sqlResolver: LiveDbSqlResolver, input: AgentProfileWrite) {
-  const sql = await sqlResolver.resolveSql();
+async function updateProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
   return sql`
-    UPDATE agent_profiles
-    SET name = ${input.name}, context_bundles = ${sql.json(input.contextBundles)},
-        atom_contexts = ${sql.json(input.atomContexts)},
-        default_preset = ${input.defaultPreset}, aliases = ${sql.json(input.aliases)},
-        version = version + 1, updated_at = NOW()
-    WHERE agent_id = ${input.agentId} AND version = ${input.expectedVersion}
-    RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
-              version, created_at, updated_at
+    UPDATE agent_profiles SET name = ${input.name}, context_bundles = ${sql.json(input.contextBundles)},
+      atom_contexts = ${sql.json(input.atomContexts)}, default_preset = ${input.defaultPreset}, aliases = ${sql.json(input.aliases)},
+      allowed_tools = ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
+      disallowed_tools = ${input.disallowedTools === null ? null : sql.json(input.disallowedTools)},
+      claude_permission_mode = ${input.claudePermissionMode}, backend = ${input.backend}, model = ${input.model},
+      max_turns = ${input.max_turns}, context_scope = ${input.context_scope}, dedicated_purpose = ${input.dedicated_purpose}, claude_auto_memory_enabled = ${input.claude_auto_memory_enabled},
+      requires_trusted_execution = ${input.requires_trusted_execution}, env = ${input.env === null ? null : sql.json(input.env)},
+      mcp_profile = ${input.mcp_profile}, agents_sdk = ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)},
+      always_load_tools = ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)},
+      version = version + 1, updated_at = NOW()
+    WHERE agent_id = ${input.agentId} AND version = ${input.expectedVersion} RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, aliases, allowed_tools, disallowed_tools,
+      claude_permission_mode, backend, model, max_turns, context_scope, dedicated_purpose, claude_auto_memory_enabled,
+      requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, version, created_at, updated_at
   `;
 }
 
 function mapProfile(row: Record<string, unknown>): AgentProfileRecord {
   return {
-    agentId: String(row.agent_id),
-    name: String(row.name),
+    agentId: String(row.agent_id), name: String(row.name),
     contextBundles: arrayValue(row.context_bundles) as AgentProfileRecord["contextBundles"],
     atomContexts: arrayValue(row.atom_contexts) as AgentProfileRecord["atomContexts"],
     defaultPreset: typeof row.default_preset === "string" ? row.default_preset : null,
     aliases: arrayValue(row.aliases) as AgentProfileRecord["aliases"],
-    hasPortrait: false,
-    portrait: null,
-    version: Number(row.version),
-    createdAt: timestamp(row.created_at),
-    updatedAt: timestamp(row.updated_at),
+    allowedTools: nullableArrayValue(row.allowed_tools) as AgentProfileRecord["allowedTools"],
+    disallowedTools: nullableArrayValue(row.disallowed_tools) as AgentProfileRecord["disallowedTools"],
+    claudePermissionMode: (row.claude_permission_mode ?? null) as AgentProfileRecord["claudePermissionMode"],
+    backend: (row.backend ?? null) as AgentProfileRecord["backend"],
+    model: (row.model ?? null) as AgentProfileRecord["model"],
+    max_turns: (row.max_turns ?? null) as AgentProfileRecord["max_turns"],
+    context_scope: (row.context_scope ?? null) as AgentProfileRecord["context_scope"],
+    dedicated_purpose: (row.dedicated_purpose ?? null) as AgentProfileRecord["dedicated_purpose"],
+    claude_auto_memory_enabled: (row.claude_auto_memory_enabled ?? null) as AgentProfileRecord["claude_auto_memory_enabled"],
+    requires_trusted_execution: (row.requires_trusted_execution ?? null) as AgentProfileRecord["requires_trusted_execution"],
+    env: jsonValue(row.env) as AgentProfileRecord["env"],
+    mcp_profile: (row.mcp_profile ?? null) as AgentProfileRecord["mcp_profile"],
+    agents_sdk: jsonValue(row.agents_sdk) as AgentProfileRecord["agents_sdk"],
+    always_load_tools: nullableArrayValue(row.always_load_tools) as AgentProfileRecord["always_load_tools"],
+    node_bindings: arrayValue(row.node_bindings) as AgentProfileRecord["node_bindings"],
+    hasPortrait: false, portrait: null, version: Number(row.version),
+    createdAt: timestamp(row.created_at), updatedAt: timestamp(row.updated_at),
   };
 }
 
-function arrayValue(value: unknown): unknown[] {
-  if (Array.isArray(value)) return value;
-  if (typeof value === "string") return JSON.parse(value) as unknown[];
-  return [];
+function jsonValue(value: unknown): unknown {
+  return typeof value === "string" ? JSON.parse(value) : value ?? null;
 }
-
+function arrayValue(value: unknown): unknown[] {
+  const parsed = jsonValue(value);
+  return Array.isArray(parsed) ? parsed : [];
+}
+function nullableArrayValue(value: unknown): unknown[] | null {
+  return value === null || value === undefined ? null : arrayValue(value);
+}
 function timestamp(value: unknown): string {
   return value instanceof Date ? value.toISOString() : String(value);
 }

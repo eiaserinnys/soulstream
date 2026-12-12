@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentRegistry } from "../../src/agent_registry.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
+import {
+  SESSION_MODEL_FALLBACK_REASON,
+  buildModelPresetFallbackMetadataEntry,
+} from "@soulstream/wire-schema/model-preset-fallbacks";
 import { SessionDataHostClient } from "../../src/control_plane/session_data_host_client.js";
 import type { SessionDB, SessionRow } from "../../src/db/session_db.js";
 import type { EngineExecuteParams, EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
@@ -10,13 +14,14 @@ import type { ModelCatalog } from "../../src/model_catalog.js";
 import type { ModelCatalogConfig } from "@soulstream/model-catalog";
 import { engineEventFrame, RunnerExecuteParamsSchema } from "../../src/runner/frame_protocol.js";
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
-import { TaskExecutor, type RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
+import type { RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
 import { TaskManager } from "../../src/task/task_manager.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
 import { MemoryDeliveryRepository } from "./terminal_fence_intervention_dedupe_harness.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -28,8 +33,8 @@ const SESSION_ID = "892c0435-7e36-453a-98e3-6adf54c26535";
 const OLD_NATIVE_ID = "8583c0ee-cf1c-483c-a06b-9840d790d484";
 
 const AGENT: AgentProfile = {
-  id: "seosoyoung-lite",
-  name: "Seosoyoung Lite",
+  id: "agent-s-lite",
+  name: "Sam Lite",
   backend: "claude",
   workspace_dir: "/tmp/persistent-generation-flow",
 };
@@ -61,7 +66,7 @@ function productionSessionRow(): SessionRow {
             reason: "manual",
             requested_at: "2026-10-05T13:51:56.916Z",
             applying_from: null,
-            target_model_preset: "claude-opus",
+            target_model_preset: "claude-sigma",
             target_reasoning_effort: "xhigh",
           },
           first_call: null,
@@ -74,7 +79,7 @@ function productionSessionRow(): SessionRow {
     was_running_at_shutdown: false,
     last_event_id: 65,
     last_read_event_id: 0,
-    node_id: "eiaserinnys",
+    node_id: "node-m",
     created_at: new Date("2026-10-05T12:18:01.309Z"),
     updated_at: new Date("2026-10-05T12:21:09.517Z"),
     agent_id: AGENT.id,
@@ -86,7 +91,7 @@ function productionSessionRow(): SessionRow {
     review_required: false,
     review_state: "acknowledged",
     predecessor_session_id: null,
-    model_preset: "claude-opus",
+    model_preset: "claude-sigma",
     model: "opus",
     termination_event_id: 64,
     last_assistant_text: "done",
@@ -204,6 +209,7 @@ function makeFixture(
       },
     })),
     buildFollowupContext: vi.fn(async () => undefined),
+    buildSystemPrompt: vi.fn(async () => ({})),
     buildAssignedCardContext: vi.fn(async () => ({ key: "assigned_cards", label: "cards", content: "none" })),
     build: vi.fn(async () => undefined),
   };
@@ -261,7 +267,7 @@ function makeFixture(
   const runnerProcessFactory = runnerProcessFactorySpy as unknown as RunnerProcessRuntimeFactory;
 
   const taskManager = new TaskManager(
-    "eiaserinnys",
+    "node-m",
     db,
     broadcaster,
     logger,
@@ -275,24 +281,18 @@ function makeFixture(
     modelCatalog,
     sessionMutations as never,
   );
-  const executor = new TaskExecutor(
-    () => engine,
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
     db,
-    persistenceDouble.persistence,
+    persistence: persistenceDouble.persistence,
     broadcaster,
     logger,
-    contextBuilder as never,
-    undefined,
-    undefined,
-    undefined,
-    taskManager.getDeliveryConsumptionRecorder(),
+    contextBuilder: contextBuilder as never,
+    deliveryConsumptionRecorder: taskManager.getDeliveryConsumptionRecorder(),
     modelCatalog,
     runnerProcessFactory,
-    undefined,
-    undefined,
-    undefined,
     sessionMutations,
-  );
+  });
   const onResume = (task: Task, activation?: Task["executionActivation"]) =>
     activation
       ? executor.startNewExecution(task, AGENT, activation)
@@ -405,13 +405,13 @@ describe("persistent generation rollover through the production resume path", ()
       {
         agentSessionId: SESSION_ID,
         text: "continue",
-        user: "seosoyoung",
+        user: "agent-s",
         source: "user_message",
         deliveryId,
         deliveryIntent: "human_live_steer",
         completionId: `message:${deliveryId}`,
         relationKey: `user_message:${SESSION_ID}:${deliveryId}`,
-        callerInfo: { source: "agent", agent_id: "seosoyoung" },
+        callerInfo: { source: "agent", agent_id: "agent-s" },
       },
       fixture.onResume,
     );
@@ -489,7 +489,7 @@ describe("persistent generation rollover through the production resume path", ()
     expect(task.persistentGeneration?.bootstrap).toMatchObject({ status: "complete", sourceCompleteEventId: 1001 });
     expect(task.metadata).toContainEqual({
       type: "persistent_generation_growth",
-      value: { presets: { "claude-opus": { model: "opus", tokens: 90000, samples: 32, last_event_id: 1001 } } },
+      value: { presets: { "claude-sigma": { model: "opus", tokens: 90000, samples: 32, last_event_id: 1001 } } },
     });
   });
 });
@@ -502,10 +502,10 @@ async function resume(
 ) {
   const deliveryId = crypto.randomUUID();
   await fixture.taskManager.addIntervention({
-    agentSessionId: SESSION_ID, text, user: "seosoyoung", source: "user_message",
+    agentSessionId: SESSION_ID, text, user: "agent-s", source: "user_message",
     deliveryId, deliveryIntent: "human_live_steer", completionId: `message:${deliveryId}`,
     relationKey: `user_message:${SESSION_ID}:${deliveryId}`,
-    callerInfo: { source: "agent", agent_id: "seosoyoung" },
+    callerInfo: { source: "agent", agent_id: "agent-s" },
   }, onResume);
   const task = fixture.taskManager.getTask(SESSION_ID)!;
   if (waitForExecution) await task.executionPromise;
@@ -535,7 +535,7 @@ function retainRunnerForPreset(
     pending: {
       ...generation.pending!,
       applyingFrom: options.applyingFrom,
-      previousModelPreset: "claude-opus",
+      previousModelPreset: "claude-sigma",
       previousBackend: "claude",
       targetModelPreset: options.modelPreset,
       targetReasoningEffort: options.reasoningEffort,
@@ -592,6 +592,51 @@ function useReplacementRunnerFactory(
 
 describe("retained runner backend selection after persistent rollover", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("replaces a retained Codex runner when a session fallback targets the same backend", async () => {
+    const row = productionSessionRow();
+    row.model_preset = "codex-old";
+    row.model = "gpt-old";
+    row.metadata = [
+      buildModelPresetFallbackMetadataEntry("codex-old", ["codex-new"]),
+      {
+        type: "persistent_generation",
+        value: {
+          number: 1,
+          backend_session_id: OLD_NATIVE_ID,
+          pending: {
+            number: 2,
+            reason: SESSION_MODEL_FALLBACK_REASON,
+            requested_at: "2026-10-05T13:51:56.916Z",
+            target_model_preset: "codex-new",
+            target_reasoning_effort: "high",
+          },
+        },
+      },
+    ];
+    const fixture = makeFixture(row);
+    Object.assign(fixture.engine, { backendId: "codex" });
+    const order: string[] = [];
+    fixture.dispatcher.close.mockImplementation(async () => { order.push("old-close"); });
+    fixture.runnerProcessFactorySpy.mockImplementation((task, _agent, backend) => {
+      order.push(`factory:${task.modelPreset}:${backend}`);
+      return makeReplacementRunner(fixture, backend, order);
+    });
+    const start = (task: Task, activation?: Task["executionActivation"]) => {
+      task.runner = fixture.runner;
+      task.runnerRetainedForDetachedWork = true;
+      return activation
+        ? fixture.executor.startNewExecution(task, AGENT, activation)
+        : fixture.executor.startNewExecution(task, AGENT);
+    };
+
+    const task = await resume(fixture, "continue", start);
+
+    expect(task.status, task.error).toBe("completed");
+    expect(task.modelPreset).toBe("codex-new");
+    expect(fixture.dispatcher.executeFrames).not.toHaveBeenCalled();
+    expect(order.slice(0, 3)).toEqual(["old-close", "factory:codex-new:codex", "execute"]);
+  });
 
   it.each([
     { path: "execution registration", profile: "execution_registration" as const },
@@ -699,7 +744,7 @@ describe("retained runner backend selection after persistent rollover", () => {
     const start = startWithRetainedRunner(fixture, {
       nativeSessionId: OLD_NATIVE_ID,
       applyingFrom: OLD_NATIVE_ID,
-      modelPreset: "claude-opus",
+      modelPreset: "claude-sigma",
       backend: "claude",
       reasoningEffort: "xhigh",
     });
@@ -791,11 +836,11 @@ describe("persistent generation recovery after a rejected first turn", () => {
     // Stored shape of bad1b464: the backend rotated before the failed turn,
     // but generation completion was missed and a later setting request merged.
     task.codexThreadId = "native-new";
-    task.modelPreset = "claude-sonnet";
+    task.modelPreset = "claude-tango";
     task.reasoningEffort = "medium";
     task.persistentGeneration!.pending = {
       ...task.persistentGeneration!.pending!, reason: "model change",
-      targetModelPreset: "codex-6.1-sol", targetReasoningEffort: "high",
+      targetModelPreset: "codex-6.1-quebec", targetReasoningEffort: "high",
       resetContext: true, keepInstructions: false,
     };
     fixture.runnerFailure.error = undefined;
@@ -808,7 +853,7 @@ describe("persistent generation recovery after a rejected first turn", () => {
         && (call[1].value as { pending?: { number: number } }).pending?.number === 3);
     expect(reconciled?.[1]).toMatchObject({ value: {
       number: 2, backend_session_id: "native-new", pending: {
-        number: 3, reason: "model change", target_model_preset: "codex-6.1-sol",
+        number: 3, reason: "model change", target_model_preset: "codex-6.1-quebec",
         target_reasoning_effort: "high", applying_from: null,
         reset_context: true, keep_instructions: false,
       },
@@ -819,7 +864,7 @@ describe("persistent generation recovery after a rejected first turn", () => {
     expect(reconciled?.[2]).toMatchObject({ replaceExistingType: "persistent_generation", waitForAck: true });
     expect(fixture.executed[1]).toMatchObject({ backendSessionRolloverFrom: "native-new", reasoningEffort: "high" });
     expect(fixture.sessionMutations.setModelSelection).toHaveBeenLastCalledWith(
-      SESSION_ID, expect.objectContaining({ modelPreset: "codex-6.1-sol", reasoningEffort: "high" }), expect.any(String));
+      SESSION_ID, expect.objectContaining({ modelPreset: "codex-6.1-quebec", reasoningEffort: "high" }), expect.any(String));
     expect(task.persistentGeneration?.number).toBe(3);
   });
 });

@@ -1,25 +1,22 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 import pino from "pino";
 import { describe, expect, it } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
+import { CodexAppServerEngineAdapter } from "../../src/engine/codex_app_server/index.js";
 import { McpConfigService } from "../../src/mcp_config_service.js";
 import { createEngineFactory } from "../../src/runtime/engine_factory.js";
 
+import { fakeCodex } from "../helpers/fake_codex_argv.js";
 import { makeTempDirSync } from "../helpers/temp_dir.js";
 
 const logger = pino({ level: "silent" });
-const MODEL_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf-8",
-));
+const MODEL_CATALOG = sampleModelCatalog();
 const getModelCatalog = () => MODEL_CATALOG;
 const factoryEnv = {
-  CODEX_ADAPTER_MODE: "sdk" as const,
   CODEX_APP_SERVER_REQUEST_TIMEOUT_MS: 30_000,
   CODEX_APP_SERVER_STARTUP_TIMEOUT_MS: 120_000,
   CODEX_DETACHED_RESULT_RETENTION_MS: 1_800_000,
@@ -48,15 +45,15 @@ describe("createEngineFactory", () => {
     });
     const profiles: AgentProfile[] = [
       {
-        id: "roselin_codex",
-        name: "로젤린 (Codex)",
+        id: "agent-q_codex",
+        name: "라온빈 (Codex)",
         backend: "codex",
         model: "gpt-5.6-sol",
         workspace_dir: workspaceDir,
       },
       {
-        id: "roselin_kimi",
-        name: "로젤린 (Kimi)",
+        id: "agent-q_kimi",
+        name: "라온빈 (Kimi)",
         backend: "claude",
         model: "kimi-for-coding",
         workspace_dir: workspaceDir,
@@ -74,6 +71,22 @@ describe("createEngineFactory", () => {
     }
   });
 
+  it("rejects the retired OpenCode backend explicitly", () => {
+    const factory = createEngineFactory({
+      env: factoryEnv,
+      logger,
+      getModelCatalog,
+      codexProcessEnv: {},
+      antigravityProcessEnv: {},
+      buildClaudeProcessEnv: () => ({}),
+      mcpConfigService: new McpConfigService({ agentsConfigPath: "/workspace/agents.yaml" }),
+    });
+    const profile: AgentProfile = { id: "agent-q", name: "라온빈", backend: "claude", workspace_dir: "/workspace/agent-q" };
+
+    expect(() => factory(profile, "opencode"))
+      .toThrow('Agent agent-q: the OpenCode backend ("opencode") is no longer supported');
+  });
+
   it("uses a preset backend override without mutating the agent profile", () => {
     const workspaceDir = makeTempDirSync("preset-backend-workspace-");
     const factory = createEngineFactory({
@@ -88,8 +101,8 @@ describe("createEngineFactory", () => {
       }),
     });
     const profile: AgentProfile = {
-      id: "roselin",
-      name: "로젤린",
+      id: "agent-q",
+      name: "라온빈",
       backend: "codex",
       workspace_dir: workspaceDir,
     };
@@ -143,7 +156,41 @@ describe("createEngineFactory", () => {
     expect(engine.trackChildExit).toBe(true);
   });
 
-  it("fails explicitly when a Codex MCP profile is used with the legacy SDK adapter", () => {
+  it("attaches the shell hook to a Claude profile that a preset runs on Codex app-server", async () => {
+    const workspaceDir = makeTempDirSync("codex-hook-factory-");
+    const codex = fakeCodex();
+    const factory = createEngineFactory({
+      env: {
+        ...factoryEnv,
+        SOUL_RUNNER_STATE_DIR: makeTempDirSync("codex-hook-state-"),
+      },
+      logger,
+      getModelCatalog,
+      codexCliPath: { path: codex.path, source: "CODEX_CLI_PATH" },
+      codexProcessEnv: { PATH: process.env.PATH },
+      antigravityProcessEnv: {},
+      buildClaudeProcessEnv: () => ({}),
+      mcpConfigService: new McpConfigService({
+        agentsConfigPath: join(workspaceDir, "agents.yaml"),
+      }),
+    });
+    const engine = factory({
+      id: "agent-s-lite",
+      name: "Lite",
+      backend: "claude",
+      workspace_dir: workspaceDir,
+      disallowed_tools: ["Bash(gh pr merge:*)"],
+    }, "codex", "session-hook");
+
+    try {
+      expect(await codex.runHook("gh pr merge 1")).toContain('"permissionDecision":"deny"');
+      expect(await codex.runHook("gh pr view 1")).toBe("");
+    } finally {
+      await engine.close?.();
+    }
+  });
+
+  it("always runs Codex on the app-server adapter, including MCP profile agents", () => {
     const workspaceDir = makeTempDirSync("codex-mcp-profile-");
     writeFileSync(
       join(workspaceDir, "mcp-profiles.yaml"),
@@ -162,8 +209,8 @@ describe("createEngineFactory", () => {
       }),
     });
     const profile: AgentProfile = {
-      id: "roselin_codex",
-      name: "로젤린 (Codex)",
+      id: "agent-q_codex",
+      name: "라온빈 (Codex)",
       backend: "codex",
       model: "gpt-5.6-sol",
       workspace_dir: workspaceDir,
@@ -171,9 +218,9 @@ describe("createEngineFactory", () => {
     };
 
     try {
-      expect(() => factory(profile)).toThrow(
-        /mcp_profile requires CODEX_ADAPTER_MODE=app-server/,
-      );
+      expect(factory(profile)).toBeInstanceOf(CodexAppServerEngineAdapter);
+      expect(factory({ ...profile, mcp_profile: undefined }))
+        .toBeInstanceOf(CodexAppServerEngineAdapter);
     } finally {
       rmSync(workspaceDir, { recursive: true, force: true });
     }

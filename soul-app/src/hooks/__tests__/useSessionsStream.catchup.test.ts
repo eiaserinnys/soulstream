@@ -3,6 +3,11 @@ import type { PersistentReportEntry } from '../../../../packages/wire-schema/src
 import type { Session } from '../../api/types';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSessionsStream } from '../useSessionsStream';
+import { emptyFeedState, jsonResponse } from '../../test-support/sessions-stream';
+
+jest.mock('../../lib/optimistic/bootstrap', () => ({
+  hydrateFromCache: async () => {}, loadBootstrap: async () => null, persistFeedSessions: () => () => {},
+}));
 
 const mockUseSSEStream = jest.fn();
 const originalFetch = global.fetch;
@@ -14,19 +19,9 @@ jest.mock('../useSSEStream', () => ({
   useSSEStream: (options: unknown) => mockUseSSEStream(options),
 }));
 
-jest.mock('../../store/settingsStore', () => ({
-  useSettingsStore: Object.assign(
-    (selector: (state: { serverUrl: string }) => unknown) => selector({ serverUrl: 'https://feed.test' }),
-    { getState: () => ({ serverUrl: 'https://feed.test' }), subscribe: () => () => undefined },
-  ),
-}));
+jest.mock('../../store/settingsStore', () => require('../../test-support/sessions-stream').feedSettingsStoreMock());
 
-jest.mock('../../store/authStore', () => ({
-  useAuthStore: Object.assign(jest.fn(), {
-    getState: () => ({ jwt: null, rejectAuth: jest.fn() }),
-    subscribe: () => () => undefined,
-  }),
-}));
+jest.mock('../../store/authStore', () => require('../../test-support/sessions-stream').signedOutAuthStoreMock());
 
 function session(id: string, index: number): Session {
   const review = index >= 7;
@@ -55,17 +50,6 @@ function reportEntry(key: string): PersistentReportEntry {
     answer: '',
     updated_at: '2026-10-02T00:00:00Z',
   };
-}
-
-function jsonResponse(body: unknown): Response {
-  return {
-    ok: true,
-    status: 200,
-    statusText: 'OK',
-    json: async () => body,
-    text: async () => JSON.stringify(body),
-    headers: new Headers({ 'Content-Type': 'application/json' }),
-  } as Response;
 }
 
 function pageRows(start: number): Session[] {
@@ -108,18 +92,7 @@ function addSecondPage(rows: Session[]) {
 beforeEach(() => {
   mockUseSSEStream.mockReset();
   global.fetch = jest.fn();
-  useSessionStore.setState({
-    sessions: {},
-    catalog: { folders: [], sessions: {} },
-    persistentReportsBySession: {},
-    feedMembership: {},
-    feedSessionIds: [],
-    feedPage: { hasMore: false, nextCursor: null, status: 'idle' },
-    catalogReady: false,
-    catalogLoadState: 'loading',
-    catalogRetryRequest: 0,
-    pendingAttentionVersionsBySession: {},
-  });
+  useSessionStore.setState({ ...emptyFeedState(), persistentReportsBySession: {} });
 });
 
 test('보고 store에만 있는 PAS는 session_list 누락 뒤 빈 보고를 REST에서 반영한다', async () => {

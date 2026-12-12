@@ -436,6 +436,36 @@ describe("ProviderUsageService", () => {
     }
   });
 
+  it.each([false, true])("classifies rejected Codex credentials (refresh HTTP 400: %s)", async (rejectRefresh) => {
+    resetProviderUsageObservationMemo();
+    const home = await mkdtemp(join(tmpdir(), "provider-usage-auth-reject-"));
+    try {
+      await mkdir(join(home, ".codex"), { recursive: true });
+      await writeFile(join(home, ".codex", "auth.json"), JSON.stringify({
+        tokens: {
+          access_token: "expired-access",
+          ...(rejectRefresh ? { refresh_token: "refresh-fixture" } : {}),
+        },
+      }));
+      const service = new ProviderUsageService({
+        homeDir: home,
+        fetchImpl: vi.fn(async (url) => new Response(null, {
+          status: String(url) === "https://auth.openai.com/oauth/token" ? 400 : 401,
+        })),
+      });
+
+      const limits = await service.fetchProvider("codex");
+      expect(limits).toMatchObject({
+        status: "error",
+        error: rejectRefresh ? "HTTP 400" : "HTTP 401",
+      });
+      expect(limits.unavailable).toBe(rejectRefresh ? undefined : true);
+      expect(readProviderUsageObservation("codex")?.result.unavailable).toBe(rejectRefresh ? undefined : true);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("does not start an orphaned Codex rollout scan after the provider signal aborts", async () => {
     const home = await mkdtemp(join(tmpdir(), "provider-usage-aborted-fallback-"));
     try {
@@ -658,7 +688,7 @@ describe("ProviderUsageService", () => {
           scope: {
             model: {
               id: null,
-              display_name: "Fable",
+              display_name: "Model A",
             },
             surface: null,
           },
@@ -676,13 +706,13 @@ describe("ProviderUsageService", () => {
     expect(limits.quotas).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          id: "claude:weekly_scoped:fable",
-          label: "Fable",
+          id: "claude:weekly_scoped:model%20a",
+          label: "Model A",
           window: "7d",
           usedPercent: 16,
           remainingPercent: 84,
           resetAt: Math.floor(Date.parse("2026-07-26T22:00:00.248331+00:00") / 1000),
-          model: "Fable",
+          model: "Model A",
         }),
       ]),
     );
@@ -695,7 +725,7 @@ describe("ProviderUsageService", () => {
         seven_day: { utilization: 20, resets_at: 1784952000 },
         seven_day_sonnet: { utilization: 21, resets_at: 1784952100 },
         seven_day_opus: { utilization: 22, resets_at: 1784952200 },
-        seven_day_fable: {
+        seven_day_mike: {
           utilization: 30,
           resets_at: 1784953000,
         },
@@ -712,11 +742,11 @@ describe("ProviderUsageService", () => {
       "test",
       [
         {
-          id: "claude-fable",
-          label: "Claude - Fable",
+          id: "claude-mike",
+          label: "Claude - Mike",
           backend: "claude",
-          model: "claude-fable-5[1m]",
-          usage_model_id: "fable",
+          model: "claude-mike-5[1m]",
+          usage_model_id: "mike",
         },
       ],
     );
@@ -724,7 +754,7 @@ describe("ProviderUsageService", () => {
     expect(limits.quotas.map(({ id, label }) => ({ id, label }))).toEqual([
       { id: "claude:five_hour", label: "5시간" },
       { id: "claude:seven_day", label: "7일" },
-      { id: "claude:seven_day_fable", label: "7일 (Fable)" },
+      { id: "claude:seven_day_mike", label: "7일 (Mike)" },
       { id: "claude:seven_day_nova", label: "7일 (Nova)" },
       { id: "claude:seven_day_opus", label: "7일 (Opus)" },
       { id: "claude:seven_day_sonnet", label: "7일 (Sonnet)" },
@@ -941,7 +971,7 @@ describe("ProviderUsageService", () => {
     }
   });
 
-  it("projects Claude account pool limits, fable_pool, per-scope best quotas, and partial deadline results using real ClaudeAccountService", async () => {
+  it("projects Claude account pool limits, scoped_pools, per-scope best quotas, and partial deadline results using real ClaudeAccountService", async () => {
     resetProviderUsageObservationMemo();
     const root = await mkdtemp(join(tmpdir(), "provider-claude-pool-"));
     const accountsDir = join(root, "claude-accounts");
@@ -949,8 +979,8 @@ describe("ProviderUsageService", () => {
     await mkdir(homeDir, { recursive: true });
 
     const accGeneral = "11111111-1111-4111-8111-111111111111";
-    const accFable = "22222222-2222-4222-8222-222222222222";
-    let hangFable = false;
+    const accScoped = "22222222-2222-4222-8222-222222222222";
+    let hangScoped = false;
     let generalFiveHour = 25;
     let nowMs = Date.parse("2026-10-28T01:00:00.000Z");
 
@@ -962,12 +992,17 @@ describe("ProviderUsageService", () => {
           JSON.stringify({
             five_hour: { utilization: generalFiveHour, resets_at: "2026-10-28T06:00:00.000Z" },
             seven_day: { utilization: 40, resets_at: "2026-11-04T00:00:00.000Z" },
-            seven_day_fable: { utilization: 85, resets_at: "2026-11-04T00:00:00.000Z" },
+            limits: [{
+              kind: "weekly_scoped",
+              percent: 85,
+              resets_at: "2026-11-04T00:00:00.000Z",
+              scope: { model: { id: null, display_name: "Model A" } },
+            }],
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }
-      if (hangFable) {
+      if (hangScoped) {
         return await new Promise<Response>(() => {
           // Exceeds provider deadline
         });
@@ -982,7 +1017,7 @@ describe("ProviderUsageService", () => {
               group: "weekly",
               percent: 15,
               resets_at: "2026-11-03T00:00:00.000Z",
-              scope: { model: { id: null, display_name: "Fable" }, surface: null },
+              scope: { model: { id: null, display_name: "Model A" }, surface: null },
               is_active: false,
             },
           ],
@@ -1022,7 +1057,7 @@ describe("ProviderUsageService", () => {
         join(p2, ".credentials.json"),
         JSON.stringify({
           claudeAiOauth: {
-            accessToken: "tok-fable",
+            accessToken: "tok-scoped",
             refreshToken: "ref-2",
             expiresAt: nowMs + 7200_000,
           },
@@ -1030,8 +1065,8 @@ describe("ProviderUsageService", () => {
       );
       await claudeAccounts.registerFromPending({
         loginId: "login-2",
-        id: accFable,
-        email: "fable@example.com",
+        id: accScoped,
+        email: "scoped@example.com",
         plan: "max",
       });
 
@@ -1057,13 +1092,13 @@ describe("ProviderUsageService", () => {
           best_weekly_resets_at: "2026-11-04T00:00:00.000Z",
           earliest_available_at: null,
         },
-        fable_pool: {
+        scoped_pools: { "model%20a": {
           total_count: 2,
           available_count: 2,
           best_weekly_remaining_percent: 55,
           best_weekly_resets_at: "2026-11-04T00:00:00.000Z",
           earliest_available_at: null,
-        },
+        } },
         quotas: [
           expect.objectContaining({
             id: "claude:five_hour",
@@ -1078,7 +1113,7 @@ describe("ProviderUsageService", () => {
             resetAt: Math.floor(Date.parse("2026-11-04T00:00:00.000Z") / 1000),
           }),
           expect.objectContaining({
-            id: "claude:weekly_scoped:fable",
+            id: "claude:weekly_scoped:model%20a",
             usedPercent: 15,
             remainingPercent: 85,
             resetAt: Math.floor(Date.parse("2026-11-03T00:00:00.000Z") / 1000),
@@ -1086,11 +1121,11 @@ describe("ProviderUsageService", () => {
         ],
       });
 
-      // Deadline partial result: advance past 5-minute TTL; accGeneral finishes immediately (with updated 10%), while accFable hangs past requestTimeoutMs (40ms).
-      // ProviderUsageService must NOT fail into emptyLimits("error"), and must return both accounts (accGeneral fresh, accFable stale with previous values).
+      // Deadline partial result: advance past 5-minute TTL; accGeneral finishes immediately (with updated 10%), while accScoped hangs past requestTimeoutMs (40ms).
+      // ProviderUsageService must NOT fail into emptyLimits("error"), and must return both accounts (accGeneral fresh, accScoped stale with previous values).
       nowMs += 6 * 60_000;
       generalFiveHour = 10;
-      hangFable = true;
+      hangScoped = true;
       const partialRes = await service.fetchUsage(
         "req-pool-deadline",
         "provider_usage_refresh",
@@ -1102,11 +1137,11 @@ describe("ProviderUsageService", () => {
       expect(partialData?.mode).toBe("pool");
       expect(partialData?.accounts).toHaveLength(2);
       const generalAfter = partialData?.accounts?.find((a) => a.id === accGeneral);
-      const fableAfter = partialData?.accounts?.find((a) => a.id === accFable);
+      const scopedAfter = partialData?.accounts?.find((a) => a.id === accScoped);
       expect(generalAfter?.stale).toBe(false);
       expect(generalAfter?.usage.five_hour?.used_percent).toBe(10);
-      expect(fableAfter?.stale).toBe(true);
-      expect(fableAfter?.usage.fable_weekly?.used_percent).toBe(15);
+      expect(scopedAfter?.stale).toBe(true);
+      expect(scopedAfter?.usage.scoped?.[0]?.used_percent).toBe(15);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

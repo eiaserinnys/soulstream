@@ -84,8 +84,8 @@ def home_picker(browser, base, out: Path, prefix: str, width: int, current: bool
 
 
 def pas_create(browser, base, out: Path, prefix: str, width: int, current: bool):
-    # 바꾸기 전 서버는 노드가 없어도 설정된 기본 노드(eiaserinnys)를 준다.
-    fake = Fake(atom=True, nodes="none", sessions="manual", defaults_node="" if current else "eiaserinnys")
+    # 바꾸기 전 서버는 노드가 없어도 설정된 기본 노드(node-m)를 준다.
+    fake = Fake(atom=True, nodes="none", sessions="manual", defaults_node="" if current else "node-m")
     context, page = open_page(browser, base, fake, width, path="/persistent")
     expect(page.get_by_test_id("persistent-empty-manual")).to_be_visible(timeout=20000)
     page.get_by_test_id("persistent-empty-manual").get_by_role("button", name="영구 세션 만들기").click()

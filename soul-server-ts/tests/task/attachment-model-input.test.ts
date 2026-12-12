@@ -17,7 +17,6 @@ import {
   createInProcessTaskRunnerRuntime,
   type TaskRunnerRuntime,
 } from "../../src/runner/task_runner_runtime.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { TaskEngineTurnRunner } from "../../src/task/task_engine_turn_runner.js";
 import { createAttachmentInputPreparer } from "../../src/task/prepare_attachment_input.js";
 import { RunningInterventionTransition } from "../../src/task/task_running_intervention_transition.js";
@@ -25,6 +24,8 @@ import { TaskTurnInputBuilder } from "../../src/task/task_turn_input_builder.js"
 import type { Task } from "../../src/task/task_models.js";
 import type { ExecutionContextBuilder } from "../../src/context/context_builder.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const CACHE_ROOT = join(tmpdir(), "soulstream-attachment-model-input-boundary-245");
 const SESSION_ID = "session-1";
@@ -45,8 +46,8 @@ const claudeAgent: AgentProfile = {
 const attachmentIds = [IMAGE_ID, TEXT_ID];
 const attachmentPaths = [LEGACY_IMAGE_PATH, LEGACY_TEXT_PATH];
 const attachmentBindings = [
-  { attachment_id: IMAGE_ID, node_id: "eiaserinnys", path: LEGACY_IMAGE_PATH },
-  { attachment_id: TEXT_ID, node_id: "eiaserinnys", path: LEGACY_TEXT_PATH },
+  { attachment_id: IMAGE_ID, node_id: "node-m", path: LEGACY_IMAGE_PATH },
+  { attachment_id: TEXT_ID, node_id: "node-m", path: LEGACY_TEXT_PATH },
 ];
 const imageBytes = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jz1sAAAAASUVORK5CYII=",
@@ -100,7 +101,7 @@ function makeAttachmentFixture() {
   });
   const materializer = createAttachmentMaterializer({
     incomingDir: CACHE_ROOT,
-    nodeId: "eiaserinnys",
+    nodeId: "node-m",
     orch: { baseUrl: "http://orch.test", headers: {} },
     fetch,
   });
@@ -108,23 +109,20 @@ function makeAttachmentFixture() {
 }
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: SESSION_ID,
     prompt: "Inspect the supplied files",
-    status: "running",
     profileId: claudeAgent.id,
     createdAt: new Date("2026-10-16T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeBuilder(materializer: ReturnType<typeof createAttachmentMaterializer>) {
   const contextBuilder = {
     build: vi.fn().mockResolvedValue(undefined),
     buildFollowupContext: vi.fn().mockResolvedValue(undefined),
+    buildSystemPrompt: vi.fn().mockResolvedValue({}),
     buildBackendRolloverContext: vi.fn().mockResolvedValue({ contextItems: [] }),
     buildGenerationContext: vi.fn().mockResolvedValue({
       effectiveSystemPrompt: "system instructions",
@@ -300,7 +298,7 @@ describe("attachment model input boundary", () => {
   it("does not call the engine when attachment preparation fails", async () => {
     const materializer = createAttachmentMaterializer({
       incomingDir: CACHE_ROOT,
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       orch: { baseUrl: "http://orch.test", headers: {} },
       fetch: vi.fn<typeof globalThis.fetch>(async () => {
         throw new Error("central attachment unavailable");
@@ -315,30 +313,16 @@ describe("attachment model input boundary", () => {
       close: vi.fn(async () => {}),
     };
     const persistence = makeEventPersistenceTestDouble();
-    const executor = new TaskExecutor(
-      () => engine,
-      {} as SessionDB,
-      persistence.persistence,
-      {
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      db: {} as SessionDB,
+      persistence: persistence.persistence,
+      broadcaster: {
         emitEventEnvelope: vi.fn().mockResolvedValue(undefined),
         emitSessionUpdated: vi.fn().mockResolvedValue(undefined),
       } as unknown as SessionBroadcaster,
-      pino({ level: "silent" }),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      createAttachmentInputPreparer(materializer),
-    );
+      prepareAttachmentInput: createAttachmentInputPreparer(materializer),
+    });
     const task = makeTask({ attachmentIds, attachmentPaths, attachmentBindings });
 
     await executor.startExecutionWithRunner(

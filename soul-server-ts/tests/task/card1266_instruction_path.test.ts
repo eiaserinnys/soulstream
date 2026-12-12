@@ -201,7 +201,7 @@ describe("card1266 instruction path: one number for every handoff", () => {
   });
 });
 
-/** A row a node has begun handing to a runner carries `dispatching_at`; `handed = false` is one it never did. */
+/** A row whose content a node handed to the engine carries `dispatching_at`; `handed = false` is one it never did. */
 function row(
   id: string,
   state = "claimed",

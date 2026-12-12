@@ -1,5 +1,7 @@
 import { filenameFromContentDisposition } from '../lib/attachment-link-view';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { translate } from '../i18n/appI18n';
 import type {
   AttachmentDescriptor,
   AttachmentReadContext,
@@ -42,7 +44,7 @@ interface AttachmentState {
   key: string;
   items: AttachmentView[];
   phase: 'loading' | 'ready' | 'failed';
-  failure: MessageAttachmentFailure | null;
+  failure: { messageKey: string; status: number | null; retryable: boolean } | null;
 }
 
 export interface MessageAttachmentFailure {
@@ -57,6 +59,7 @@ export function useMessageAttachments({
   event,
   readContext,
 }: UseMessageAttachmentsArgs): { items: AttachmentView[]; phase: 'idle' | AttachmentState['phase']; failure: MessageAttachmentFailure | null; retry(): void } {
+  useTranslation();
   const loader = useMessageAttachmentLoader();
   const authGeneration = useAuthScopeGeneration();
   const [retryVersion, setRetryVersion] = useState(0);
@@ -97,7 +100,7 @@ export function useMessageAttachments({
         setState(previous => ({
           key: requestKey,
           items: previous.key === requestKey ? previous.items : [],
-          phase: 'failed', failure: { message: '첨부를 불러오지 못했습니다', status: null, retryable: false },
+          phase: 'failed', failure: { messageKey: 'app-chat:attachment.read.loadFailed', status: null, retryable: false },
         }));
       });
       return () => {
@@ -123,12 +126,12 @@ export function useMessageAttachments({
       if (!active || controller.signal.aborted || !isAuthScopeCurrent(scope)) return;
       const status = error instanceof ApiHttpError ? error.status : null;
       const retryable = status !== null ? status >= 500 : error instanceof AttachmentReadError && error.kind === 'retryable';
-      const message = status === 401 ? '로그인이 필요합니다' : status === 403 ? '접근 권한이 없습니다'
-        : status === 404 ? '찾을 수 없음' : '첨부를 불러오지 못했습니다';
+      const messageKey = status === 401 ? 'app-chat:attachment.read.signInRequired' : status === 403 ? 'app-chat:attachment.read.accessDenied'
+        : status === 404 ? 'ui:attachment.missing' : 'app-chat:attachment.read.loadFailed';
       setState(previous => ({
         key: requestKey,
         items: previous.key === requestKey ? previous.items : [],
-        phase: 'failed', failure: { message, status, retryable },
+        phase: 'failed', failure: { messageKey, status, retryable },
       }));
     });
 
@@ -140,8 +143,9 @@ export function useMessageAttachments({
 
   const retry = useCallback(() => setRetryVersion((version) => version + 1), []);
   if (!canReadProjection) return { items: [], phase: 'idle', failure: null, retry };
+  const failed = state.key === requestKey ? state.failure : null;
   return { items: state.key === requestKey ? state.items : [], phase: state.key === requestKey ? state.phase : 'loading',
-    failure: state.key === requestKey ? state.failure : null, retry };
+    failure: failed && { message: translate(failed.messageKey), status: failed.status, retryable: failed.retryable }, retry };
 }
 
 export function getMessageAttachmentSignals(event: SessionEvent): MessageAttachmentSignals {
@@ -325,7 +329,7 @@ export function openTruncatedAttachmentPreview(
 function unavailableAttachment(
   key: string,
   context: AttachmentReadContext,
-  name = '첨부 파일',
+  name = translate('ui:attachment.file'),
   availability: 'unresolved' | 'missing' | 'unavailable' = 'unavailable',
 ): AttachmentView {
   return {

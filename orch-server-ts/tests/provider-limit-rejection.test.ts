@@ -220,11 +220,11 @@ describe("Claude account-pool rejection memory", () => {
     const memory = new Map<string, ProviderLimitRejection>();
     observePool(memory, poolError("account-a", "all", "five_hour", "2026-10-12T04:00:00.000Z"));
     observePool(memory, poolError("account-a", "all", "seven_day", "2026-10-12T05:00:00.000Z"));
-    observePool(memory, poolError("account-b", "fable", "weekly_scoped", null));
+    observePool(memory, poolError("account-b", "mike", "weekly_scoped", null));
 
     expect(getPool(memory, "node-a", "account-a", "all")?.rejectedUntil)
       .toBe("2026-10-12T05:00:00.000Z");
-    expect(getPool(memory, "node-a", "account-b", "fable")).toMatchObject({ rejectedUntil: null });
+    expect(getPool(memory, "node-a", "account-b", "mike")).toMatchObject({ rejectedUntil: null });
     expect(getPool(memory, "node-a", "account-b", "all")).toBeNull();
   });
 });
@@ -272,7 +272,7 @@ function getPool(
   memory: ReadonlyMap<string, ProviderLimitRejection>,
   nodeId: string,
   accountId: string,
-  scope: "all" | "fable",
+  scope: "all" | "mike",
 ) {
   return getProviderLimitRejection({
     memory,
@@ -288,7 +288,7 @@ function getPool(
 
 function poolError(
   accountId: string,
-  scope: "all" | "fable",
+  scope: "all" | "mike",
   rateLimitType: string,
   resetsAt: string | null,
 ): ProviderExecutionEvent {

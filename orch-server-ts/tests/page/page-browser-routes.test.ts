@@ -134,7 +134,7 @@ describe("browser page routes", () => {
   it("returns effective session defaults without opening the page Y.Doc", async () => {
     const service = serviceDouble();
     vi.mocked(service.resolvePageSessionDefaults).mockResolvedValueOnce({
-      agentId: "roselin",
+      agentId: "agent-q",
       nodeId: "node-a",
       sourcePageId: "project-page",
       sourceBlockId: "defaults-1",
@@ -153,7 +153,7 @@ describe("browser page routes", () => {
       });
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({
-        agentId: "roselin",
+        agentId: "agent-q",
         nodeId: "node-a",
         sourcePageId: "project-page",
         sourceBlockId: "defaults-1",
@@ -168,7 +168,7 @@ describe("browser page routes", () => {
   it("returns canonical agent id for a stored legacy session default", async () => {
     const service = serviceDouble();
     vi.mocked(service.resolvePageSessionDefaults).mockResolvedValueOnce({
-      agentId: "seosoyoung-opus",
+      agentId: "agent-s-opus",
       nodeId: "node-a",
       modelPreset: null,
       sourcePageId: "project-page",
@@ -180,8 +180,8 @@ describe("browser page routes", () => {
       reads: service,
       resolveUser: cookieUserResolver(),
       resolveAgentId: (nodeId, agentId) =>
-        nodeId === "node-a" && agentId === "seosoyoung-opus"
-          ? "seosoyoung"
+        nodeId === "node-a" && agentId === "agent-s-opus"
+          ? "agent-s"
           : agentId,
     });
     try {
@@ -193,7 +193,7 @@ describe("browser page routes", () => {
 
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({
-        agentId: "seosoyoung",
+        agentId: "agent-s",
         nodeId: "node-a",
       });
     } finally {
@@ -209,7 +209,7 @@ describe("browser page routes", () => {
       reads: service,
       resolveUser: cookieUserResolver(),
       resolveAgentId: (_nodeId, agentId) =>
-        agentId === "seosoyoung-opus" ? "seosoyoung" : agentId,
+        agentId === "agent-s-opus" ? "agent-s" : agentId,
     });
     try {
       const response = await app.inject({
@@ -229,7 +229,7 @@ describe("browser page routes", () => {
             text: "",
             properties: {
               scope: "session",
-              agentId: "seosoyoung-opus",
+              agentId: "agent-s-opus",
               nodeId: "node-a",
             },
           }],
@@ -243,7 +243,7 @@ describe("browser page routes", () => {
           operations: [expect.objectContaining({
             blockType: "session_defaults",
             properties: expect.objectContaining({
-              agentId: "seosoyoung",
+              agentId: "agent-s",
               nodeId: "node-a",
             }),
           })],

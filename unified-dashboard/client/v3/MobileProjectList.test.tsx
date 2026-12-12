@@ -3,27 +3,25 @@
  */
 
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 import { MobileProjectList } from "./MobileProjectList";
+import { createDomView } from "../tests/dom_test_helpers";
 
 describe("MobileProjectList", () => {
   it("shows the recursive project order and enters through the selected folder", () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
+    const { container, root } = createDomView();
     const onSelect = vi.fn();
     const folders = [
       folder("child", "대시보드", "root"),
       folder("ops", "운영", null),
-      folder("root", "소울스트림", null),
+      folder("root", "가상 프로젝트", null),
     ];
 
     flushSync(() => root.render(<MobileProjectList folders={folders} onSelect={onSelect} />));
     const buttons = [...container.querySelectorAll<HTMLButtonElement>("button")];
     expect(buttons.map((button) => button.textContent?.trim())).toEqual([
-      "📂소울스트림",
+      "📂가상 프로젝트",
       "↳대시보드",
       "📂운영",
     ]);

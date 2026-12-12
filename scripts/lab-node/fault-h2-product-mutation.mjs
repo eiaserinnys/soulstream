@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { readFile, unlink, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const LAB_REPO = "/home/eias/services/soulstream-lab/repo";
-const LAB_STATE = "/home/eias/services/soulstream-lab/state";
+const LAB_ROOT = join(homedir(), "services", "soulstream-lab");
+const LAB_REPO = join(LAB_ROOT, "repo");
+const LAB_STATE = join(LAB_ROOT, "state");
 const TASK_EXECUTOR = "soul-server-ts/src/task/task_executor.ts";
 const CLEANUP_BLOCK = `      if (runner && task.executionOwnership === undefined) {
         try {

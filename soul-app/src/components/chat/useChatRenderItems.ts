@@ -1,9 +1,10 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { SessionEvent } from '../../api/types';
 import type { PersistentTurnUsageMode } from '../../../../packages/wire-schema/src/persistent_session_settings';
 import type { StreamingSlots } from '../../store/chatStore';
 import {
-  groupChatEvents,
+  createChatEventGrouper,
   projectManuscriptMessages,
   hasActiveStreamingAssistantText,
   placePendingOptimistic,
@@ -32,6 +33,8 @@ interface Args {
   sessionStatus: string | undefined;
   persistentDisplaySettings?: PersistentDisplayProjectionSettings;
   presentation?: 'default' | 'manuscript';
+  hideCardStatusTimelineRows?: boolean;
+  showWorkDetails?: boolean;
   turnUsageMode?: PersistentTurnUsageMode;
 }
 
@@ -42,20 +45,24 @@ export function useChatRenderItems({
   sessionStatus,
   persistentDisplaySettings,
   presentation = 'default',
+  hideCardStatusTimelineRows = false,
+  showWorkDetails,
   turnUsageMode = 'collapsed',
 }: Args): {
   reversedItems: ChatRenderItem[];
   bottomFollowItemKey: string | null;
 } {
+  const { i18n } = useTranslation();
   const hiddenProjection = useMemo(
     () => projectHiddenConversationTurns(events, pendingOptimistic),
     [events, pendingOptimistic],
   );
   const { displayEvents, suppressStreaming } = hiddenProjection;
+  const [groupEvents] = useState(createChatEventGrouper);
   const snapshotStreams = suppressStreaming ? undefined : streamingSlots?.assistantSnapshotStreams;
   const placedRenderItems = useMemo<ChatRenderItem[]>(
     () => {
-      const grouped = groupChatEvents(displayEvents, snapshotStreams, persistentDisplaySettings);
+      const grouped = groupEvents(displayEvents, snapshotStreams, persistentDisplaySettings);
       const withOutputAttachments = projectOutputAttachments(grouped, displayEvents);
       const presented = presentation === 'manuscript'
         ? projectPersistentTurnUsage(withOutputAttachments, displayEvents, turnUsageMode)
@@ -63,7 +70,7 @@ export function useChatRenderItems({
       return placePendingOptimistic(presented, pendingOptimistic && !isHiddenConversationInput(pendingOptimistic)
         ? pendingOptimistic : undefined);
     },
-    [displayEvents, pendingOptimistic, persistentDisplaySettings, presentation, snapshotStreams, turnUsageMode],
+    [displayEvents, i18n.language, pendingOptimistic, persistentDisplaySettings, presentation, snapshotStreams, turnUsageMode],
   );
   const baseRenderItems = useMemo<ChatRenderItem[]>(
     () => presentation === 'manuscript'
@@ -143,14 +150,18 @@ export function useChatRenderItems({
     [collapsedBaseRenderItems, bottomRenderItems],
   );
   const hideWorkDetails = presentation === 'manuscript'
-    && persistentDisplaySettings !== undefined
-    && persistentDisplaySettings.showWorkDetails !== true;
+    && (showWorkDetails ?? persistentDisplaySettings?.showWorkDetails ?? true) !== true;
   const presentedItems = useMemo(
     () => {
-      const presented = projectManuscriptActivity(chronologicalItems, presentation === 'manuscript');
+      const visible = hideCardStatusTimelineRows ? chronologicalItems.filter(item => {
+        if (item.kind !== 'event' || item.event.type !== 'report_timeline') return true;
+        const line = item.event.data;
+        return line.card_id == null || line.status === 'question' || line.status === 'report';
+      }) : chronologicalItems;
+      const presented = projectManuscriptActivity(visible, presentation === 'manuscript');
       return hideWorkDetails ? projectPersistentWorkDetails(presented) : presented;
     },
-    [chronologicalItems, hideWorkDetails, presentation],
+    [chronologicalItems, hideWorkDetails, presentation, hideCardStatusTimelineRows],
   );
   const incomingReversedItems = useMemo(
     () => [...presentedItems].reverse(),

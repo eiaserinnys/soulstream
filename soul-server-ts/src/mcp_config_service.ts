@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { Logger } from "pino";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
@@ -11,6 +10,7 @@ import {
   type AgentsSdkMcpServer,
   type AgentProfile,
 } from "@soulstream/agent-profile-contract";
+import { alwaysLoadExternalTools } from "./mcp/session_profile_tools.js";
 import { CentralMcpState, type CentralSync } from "./mcp_central/state.js";
 import { sanitizeServer, sanitizeHostedTool } from "./mcp_central/display.js";
 import { resolveCentralTemplate, resolveHostedTool } from "./mcp_central/templates.js";
@@ -19,6 +19,7 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 
 export const DEFAULT_MCP_REGISTRY_BASENAME = "mcp-registry.yaml";
 export const DEFAULT_MCP_PROFILES_BASENAME = "mcp-profiles.yaml";
+const ALWAYS_LOAD_HEADER = "x-mcp-always-load";
 
 const SecretRefSchema = z.object({ env: z.string().min(1) });
 const SecretValueSchema = z.union([z.string(), SecretRefSchema]);
@@ -95,7 +96,6 @@ const McpProfilesConfigSchema = z.object({
 
 export type McpRegistryServer = z.infer<typeof McpRegistryServerSchema>;
 export type McpRegistryConfig = z.infer<typeof McpRegistryConfigSchema>;
-export type McpProfile = z.infer<typeof McpProfileSchema>;
 export type McpProfilesConfig = z.infer<typeof McpProfilesConfigSchema>;
 export type ResolvedMcpServer = AgentsSdkMcpServer;
 
@@ -200,30 +200,6 @@ export class McpConfigService {
     };
   }
 
-  resolveProfiles(profiles: AgentProfile[]): AgentProfile[] {
-    return profiles.map((profile) => this.resolveAgentProfile(profile));
-  }
-
-  resolveProfilesIsolated(
-    profiles: AgentProfile[],
-    logger: Pick<Logger, "warn">,
-  ): AgentProfile[] {
-    return profiles.map((profile) => {
-      try {
-        return this.resolveAgentProfile(profile);
-      } catch (error) {
-        logger.warn(
-          {
-            agentId: profile.id,
-            err: error instanceof Error ? error : new Error(String(error)),
-          },
-          "Agent MCP profile resolution failed; other profiles remain available",
-        );
-        return profile;
-      }
-    });
-  }
-
   resolveMcpProfile(profile: AgentProfile): ResolvedMcpProfile | undefined {
     const profileId = this.effectiveAgentMcpProfileId(profile);
     if (!profileId) return undefined;
@@ -234,9 +210,10 @@ export class McpConfigService {
     if (!mcpProfile) {
       throw new Error(`MCP profile not found: ${profileId}`);
     }
+    const alwaysLoadTools = alwaysLoadExternalTools(profile);
     return {
       mcp_servers: mcpProfile.mcp_servers.map((serverId) =>
-        this.resolveRegistryServer(serverId, registry)
+        withAlwaysLoadHeader(this.resolveRegistryServer(serverId, registry), alwaysLoadTools)
       ),
       hosted_tools: this.central.status().mode === "central"
         ? mcpProfile.hosted_tools.map((tool) => resolveHostedTool(tool, this.processEnv))
@@ -315,6 +292,19 @@ export class McpConfigService {
       }
     }
   }
+}
+
+function withAlwaysLoadHeader(
+  server: AgentsSdkMcpServer,
+  toolsByServer: ReadonlyMap<string, ReadonlySet<string>>,
+): AgentsSdkMcpServer {
+  if (server.type === "stdio" || !server.name) return server;
+  const tools = toolsByServer.get(server.name);
+  if (!tools) return server;
+  return {
+    ...server,
+    headers: { ...server.headers, [ALWAYS_LOAD_HEADER]: [...tools].join(",") },
+  };
 }
 
 function readOptionalYaml<T>(

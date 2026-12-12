@@ -1,3 +1,4 @@
+import { projectProfileExecution } from "../node/agent_profile_execution.js";
 import { withVerifiedSessionOwner } from "../session/session_owner.js";
 import { STATUS_CODES } from "node:http";
 import { clusterTools, errorResult, jsonResult, readOrchErrorEnvelopeText, type CallToolResult } from "@soulstream/mcp-contract";
@@ -17,7 +18,7 @@ import {
 import { executeCogitoBriefRoute } from "../cogito/cogito_routes.js";
 import { executeCreateSessionRoute } from "../session/session_command_routes.js";
 import { projectModelPresets } from "./model_preset_projection.js";
-import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelPresetsAndAliases, type ModelCatalogSource } from "../model/model_catalog_source.js";
 import type {
   EventIngressDeadLetterListInput,
   EventIngressDeadLetterListState,
@@ -62,24 +63,19 @@ function createOutcomeSuffix(detail: Record<string, unknown> | undefined): strin
   return "";
 }
 async function run(fn: () => Promise<unknown>) {
-  try { return jsonResult(await fn()); }
-  catch (error) { return errorResult(error instanceof Error ? error.message : String(error)); }
+  return jsonResult(await fn());
 }
-type NodeOperation = "agents" | "model-presets" | "plan" | "apply" | "snapshots" | "rollback";
-async function nodeRequest(o: McpHostOptions, a: Args, operation: NodeOperation, suffix: string, method: "GET" | "POST", body: (a: Args) => Args = () => ({})): Promise<unknown> {
+async function nodeRequest(o: McpHostOptions, a: Args, operation: "agents" | "model-presets"): Promise<unknown> {
   const nodeId = String(a.node_id);
   await o.cluster.sessions.router.waitForNode(nodeId);
-  return request(method,
-    `/api/nodes/${encodeURIComponent(nodeId)}/${suffix}`,
+  return request("GET",
+    `/api/nodes/${encodeURIComponent(nodeId)}/${operation}`,
     async () => {
-      const response = await executeNodeAgentProfileRoute(o.cluster.nodeAgentProfiles, operation, nodeId, JSON.parse(JSON.stringify(body(a))));
+      const response = await executeNodeAgentProfileRoute(o.cluster.nodeAgentProfiles, operation, nodeId);
       if (response.status === 404) throw new Error(`노드 '${nodeId}'를 찾을 수 없거나 연결되어 있지 않습니다. list_nodes로 노드 이름을 확인하고 연결된 노드 이름으로 다시 부르세요.`);
       return response;
     });
 }
-const node = (operation: NodeOperation, suffix: string, method: "GET" | "POST", body?: (a: Args) => Args): Handler =>
-  (o, a) => run(() => nodeRequest(o, a, operation, suffix, method, body));
-const profileBody = (a: Args) => ({ profile: a.profile, create_if_missing: a.create_if_missing ?? false, include_text_diff: a.include_text_diff ?? a.includeTextDiff ?? false });
 
 function projectCentralAgentProfile(profile: AgentProfileRecord): Record<string, unknown> {
   return {
@@ -90,6 +86,10 @@ function projectCentralAgentProfile(profile: AgentProfileRecord): Record<string,
     aliases: profile.aliases,
     context_bundles: profile.contextBundles,
     atom_contexts: profile.atomContexts,
+    allowed_tools: profile.allowedTools,
+    disallowed_tools: profile.disallowedTools,
+    claude_permission_mode: profile.claudePermissionMode,
+    ...projectProfileExecution(profile),
     has_portrait: profile.hasPortrait,
     version: profile.version,
     created_at: profile.createdAt,
@@ -111,11 +111,13 @@ function centralProfileConflict(agentId: string, current: AgentProfileRecord | n
 
 /** 호출자가 이번에 보낸 default_preset id만 카탈로그와 견준다. 기존 행의 낡은 값은 건드리지 않는다. */
 function unknownPresetIds(patch: AgentProfilePatch, modelCatalog: ModelCatalogSource): string[] {
-  const known = new Set(modelCatalog.snapshot().presets.map((preset) => preset.id));
+  const known = new Set(knownModelPresetsAndAliases(modelCatalog).map((preset) => preset.id));
   const supplied = [
     ...(typeof patch.defaultPreset === "string" ? [patch.defaultPreset] : []),
     ...(patch.aliases ?? []).flatMap((alias) =>
       typeof alias === "string" || alias.default_preset === undefined ? [] : [alias.default_preset]),
+    ...(patch.node_bindings ?? []).flatMap((binding) =>
+      binding.overrides?.default_preset === undefined ? [] : [binding.overrides.default_preset]),
   ];
   return supplied.filter((id) => !known.has(id));
 }
@@ -145,9 +147,9 @@ export const clusterHandlers = {
       ...(typeof a.node_id === "string" ? { node_id: a.node_id } : {}),
     });
   }),
-  list_node_agents: node("agents", "agents", "GET"),
+  list_node_agents: (o, a) => run(() => nodeRequest(o, a, "agents")),
   list_node_model_presets: (o, a) => run(async () => projectModelPresets(
-    await nodeRequest(o, a, "model-presets", "model-presets", "GET"),
+    await nodeRequest(o, a, "model-presets"),
     { ...(Array.isArray(a.preset_ids) ? { presetIds: a.preset_ids.map(String) } : {}), detail: a.detail === true },
   )),
   get_central_agent_profile: (o, a) => run(async () => {
@@ -208,13 +210,6 @@ export const clusterHandlers = {
       }
       return errorResult(error instanceof Error ? error.message : String(error));
     }
-  },
-  plan_remote_agent_profile_update: node("plan", "agents/config/plan-profile-update", "POST", profileBody),
-  apply_remote_agent_profile_update: node("apply", "agents/config/apply-profile-update", "POST", a => ({ ...profileBody(a), expected_config_checksum: a.expected_config_checksum ?? a.expectedConfigChecksum })),
-  list_remote_agents_config_snapshots: node("snapshots", "agents/config/snapshots", "GET"),
-  rollback_remote_agents_config: (o, a, c) => {
-    if (!a.snapshot_path && !a.snapshot_id) return Promise.resolve(errorResult("snapshot_path or snapshot_id is required"));
-    return node("rollback", "agents/config/rollback", "POST", a => ({ snapshot_path: a.snapshot_path, snapshot_id: a.snapshot_id, include_text_diff: a.include_text_diff ?? a.includeTextDiff ?? false }))(o, a, c);
   },
   create_remote_agent_session: async (o, a, c) => {
     const explicit = typeof a.caller_session_id === "string" ? a.caller_session_id.trim() : "";

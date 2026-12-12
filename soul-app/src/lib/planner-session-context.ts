@@ -33,6 +33,6 @@ export function buildAtomContextItem(references: ReadonlyArray<{
     }] : [];
   });
   return nodes.length > 0
-    ? { key: 'atom_context_sources', label: '선택한 atom 노드', content: { nodes } }
+    ? { key: 'atom_context_sources', label: '선택한 atom 노드', content: { nodes } } // i18n-ignore: 세션에 보내는 컨텍스트 항목 이름
     : null;
 }

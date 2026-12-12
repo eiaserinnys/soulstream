@@ -1,3 +1,4 @@
+import { translate } from '../i18n/appI18n';
 import { plannerContextCount } from '../lib/planner-context-chips';
 import type { CatalogFolder } from './types';
 import type { CardDto } from './cardTypes';
@@ -134,7 +135,8 @@ export interface PlannerFolder {
   folderId: string;
   folderSummary: PlannerFolderSummary | null;
   status: PlannerFolderStatus;
-  assignee: string;
+  /** null when the server reports no assignee. */
+  assignee: string | null;
   contextCount: number;
   progress: number | null;
   projectPageId: string | null;
@@ -230,7 +232,7 @@ export function parsePlannerFolder(raw: PlannerFolderWire): PlannerFolder {
     folderId,
     folderSummary: folder,
     status: plannerFolderStatus(folder),
-    assignee: folder.assignee ?? '담당 미지정',
+    assignee: folder.assignee,
     contextCount: 0,
     progress: folder.itemTotal > 0
       ? Math.round((folder.completedItemCount / folder.itemTotal) * 100)
@@ -290,7 +292,7 @@ export function plannerFolderDetailToSummary(detail: PlannerFolderDetail): Plann
     folderId: detail.folder.id,
     folderSummary: summary,
     status: plannerFolderStatus(summary),
-    assignee: '담당 미지정',
+    assignee: null,
     contextCount: plannerContextCount(detail.blocks),
     progress: itemTotal ? Math.round(completedItemCount / itemTotal * 100) : null,
     projectPageId: null,
@@ -319,7 +321,7 @@ function plannerFolderStatus(
 
 function requiredFolderId(value: unknown): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new Error('폴더 응답에 folderId가 없습니다.');
+    throw new Error(translate('app-planner:error.folderResponseWithoutId'));
   }
   return value.trim();
 }

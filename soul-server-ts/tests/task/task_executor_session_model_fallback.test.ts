@@ -26,10 +26,11 @@ import {
   SESSION_MODEL_FALLBACK_RESUME_PROMPT,
   chooseSessionModelFallbackTarget,
 } from "../../src/task/session_model_fallback.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeCodexEngine } from "../helpers/task_fixture.js";
 
 const logger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -59,7 +60,7 @@ function makeTask(modelPreset = "gemini-4-argon"): Task {
     modelPresetBackend: backend,
     modelPresetEnv: {},
     metadata: [
-      buildModelPresetFallbackMetadataEntry("gemini-4-argon", ["claude-opus", "codex-6.1-sol"]),
+      buildModelPresetFallbackMetadataEntry("gemini-4-argon", ["claude-sigma", "codex-6.1-quebec"]),
     ],
     createdAt: new Date(),
     lastEventId: 0,
@@ -93,8 +94,8 @@ function stubAdvertisedPresets(): void {
     JSON.stringify({
       model_presets: [
         { id: "gemini-4-argon", available: false, weekly_headroom: null },
-        { id: "claude-opus", available: true, weekly_headroom: { remaining_percent: 60 } },
-        { id: "codex-6.1-sol", available: true, weekly_headroom: { remaining_percent: 80 } },
+        { id: "claude-sigma", available: true, weekly_headroom: { remaining_percent: 60 } },
+        { id: "codex-6.1-quebec", available: true, weekly_headroom: { remaining_percent: 80 } },
       ],
     }),
     { status: 200, headers: { "content-type": "application/json" } },
@@ -102,7 +103,15 @@ function stubAdvertisedPresets(): void {
 }
 
 function limitEngine(backendId: EnginePort["backendId"]): EnginePort {
-  return {
+  return makeCodexEngine(async function* () {
+    const mapper = new AntigravityEventMapper("quota-turn");
+    mapper.accept({ event: "result", result: {
+      status: "ERROR",
+      error: "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 54h42m58s.",
+    } });
+    for (const event of mapper.terminal({ code: 1, signal: null }, false)) yield event;
+    throw new Error("quota exhausted");
+  }, {
     backendId,
     intervene: async () => ({
       status: "not_delivered",
@@ -110,22 +119,19 @@ function limitEngine(backendId: EnginePort["backendId"]): EnginePort {
       reason: "not_supported",
     } as const),
     workspaceDir: "/tmp/antigravity",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      const mapper = new AntigravityEventMapper("quota-turn");
-      mapper.accept({ event: "result", result: {
-        status: "ERROR",
-        error: "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 54h42m58s.",
-      } });
-      for (const event of mapper.terminal({ code: 1, signal: null }, false)) yield event;
-      throw new Error("quota exhausted");
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  });
 }
 
 function completingEngine(backendId: EnginePort["backendId"], nativeSessionId: string): EnginePort {
-  return {
+  return makeCodexEngine(async function* () {
+    yield { type: "session", session_id: nativeSessionId } as SSEEventPayload;
+    yield {
+      type: "complete",
+      result: "다이제스트 완료",
+      usage: {},
+      timestamp: Date.now() / 1_000,
+    } as unknown as SSEEventPayload;
+  }, {
     backendId,
     intervene: async () => ({
       status: "not_delivered",
@@ -133,18 +139,7 @@ function completingEngine(backendId: EnginePort["backendId"], nativeSessionId: s
       reason: "not_supported",
     } as const),
     workspaceDir: "/tmp/workspace",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      yield { type: "session", session_id: nativeSessionId } as SSEEventPayload;
-      yield {
-        type: "complete",
-        result: "다이제스트 완료",
-        usage: {},
-        timestamp: Date.now() / 1_000,
-      } as unknown as SSEEventPayload;
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  });
 }
 
 function makeContextBuilder() {
@@ -264,37 +259,24 @@ function makeHarness(task: Task) {
   const contextBuilder = makeContextBuilder();
   const requestedBackends: Array<string | undefined> = [];
   // 첫 실행은 한도로 끝나고, 이어 받은 세대는 결과를 낸다.
-  const executor = new TaskExecutor(
-    (_profile, backend) => {
+  const executor = makeTaskExecutor({
+    engineFactory: (_profile, backend) => {
       requestedBackends.push(backend);
       return requestedBackends.length === 1
         ? limitEngine(backend ?? "antigravity")
         : completingEngine(backend ?? "claude", "native-next");
     },
     db,
-    persistenceDouble.persistence,
+    persistence: persistenceDouble.persistence,
     broadcaster,
     logger,
-    contextBuilder as never,
-    { notify } as unknown as CompletionNotifier,
-    undefined,
-    undefined,
-    undefined,
+    contextBuilder: contextBuilder as never,
+    completionNotifier: { notify } as unknown as CompletionNotifier,
     modelCatalog,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { setModelSelection: vi.fn(async () => undefined) },
-    undefined,
-    undefined,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    {
+    sessionMutations: { setModelSelection: vi.fn(async () => undefined) },
+    sessionModelFallbackRuntime: {
       chooseTarget: (current) => chooseSessionModelFallbackTarget(current, {
-        nodeId: "eiaserinnys",
+        nodeId: "node-m",
         orch,
         modelCatalog,
         logger,
@@ -302,7 +284,7 @@ function makeHarness(task: Task) {
       persistentSessions,
       scheduleService: { scheduleResumeAfterLimit },
     },
-  );
+  });
   return {
     executor,
     persistenceDouble,
@@ -330,6 +312,30 @@ afterEach(() => {
 });
 
 describe("TaskExecutor session model fallback flow", () => {
+  it("cancels an unapplied fallback and reports a limit stop without scheduling another resume", async () => {
+    const task = makeTask("codex-6.1-quebec");
+    task.codexThreadId = "native-old";
+    task.persistentGeneration = {
+      number: 1,
+      backendSessionId: "native-old",
+      pending: {
+        number: 2,
+        reason: SESSION_MODEL_FALLBACK_REASON,
+        requestedAt: "2026-10-05T13:51:56.916Z",
+        targetModelPreset: "claude-sigma",
+        targetReasoningEffort: "high",
+      },
+    };
+    const harness = makeHarness(task);
+
+    await run(harness, task);
+
+    expect(task.terminationReason).toBe("limit_hit");
+    expect(harness.scheduleResumeAfterLimit).not.toHaveBeenCalled();
+    expect(task.persistentGeneration?.pending).toBeUndefined();
+    expect(harness.notify).toHaveBeenCalledOnce();
+  });
+
   it("continues an Argon limit stop on Opus in the same session and reports once", async () => {
     stubAdvertisedPresets();
     const task = makeTask();
@@ -341,7 +347,7 @@ describe("TaskExecutor session model fallback flow", () => {
     expect(task.terminationReason).toBe("limit_hit");
     expect(task.persistentGeneration?.pending).toMatchObject({
       reason: SESSION_MODEL_FALLBACK_REASON,
-      targetModelPreset: "claude-opus",
+      targetModelPreset: "claude-sigma",
     });
     const metadataCalls = harness.persistenceDouble.enqueueMetadataEffect.mock;
     const pendingCallIndex = metadataCalls.calls.findIndex((call) =>
@@ -364,7 +370,7 @@ describe("TaskExecutor session model fallback flow", () => {
     // 재개 예약이 바로 깨어나 같은 세션에 이어가기 입력을 넣는다.
     const addIntervention = vi.fn(async () => ({ autoResumed: true }));
     const dispatcher = new ScheduleDispatcher(
-      { nodeId: "eiaserinnys", startedAt: new Date(0) },
+      { nodeId: "node-m", startedAt: new Date(0) },
       harness.resumeSchedule.service,
       {
         getTask: vi.fn(() => undefined),
@@ -386,7 +392,7 @@ describe("TaskExecutor session model fallback flow", () => {
     await run(harness, task);
 
     expect(harness.requestedBackends).toEqual(["antigravity", "claude"]);
-    expect(task.modelPreset).toBe("claude-opus");
+    expect(task.modelPreset).toBe("claude-sigma");
     expect(task.persistentGeneration?.pending).toBeUndefined();
     expect(harness.contextBuilder.buildGenerationContext).toHaveBeenCalledOnce();
     expect(enqueuedEvents(harness)).toContainEqual(
@@ -398,8 +404,8 @@ describe("TaskExecutor session model fallback flow", () => {
 
   it("ends normally when no fallback candidate remains after the current preset", async () => {
     stubAdvertisedPresets();
-    // 마지막 후보(Sol)에서 한도가 나면 이어 갈 모델이 없다.
-    const task = makeTask("codex-6.1-sol");
+    // 마지막 후보(Quebec)에서 한도가 나면 이어 갈 모델이 없다.
+    const task = makeTask("codex-6.1-quebec");
     const harness = makeHarness(task);
 
     await run(harness, task);

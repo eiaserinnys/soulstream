@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Folder } from '../../api/types';
@@ -12,23 +13,19 @@ import { useTokens, type DesignTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
 import { AppGlassPressable } from '../AppGlassCard';
 import { GlassButton } from '../GlassSurface';
+import { SESSION_STATUS_KEYS } from '../../lib/session-status-keys';
 
-const STATUS_OPTIONS = [
-  ['running', '실행 중'],
-  ['idle', '대기'],
-  ['completed', '완료'],
-  ['error', '오류'],
-] as const;
-const PERIOD_OPTIONS: Array<[SearchPeriod, string]> = [
-  ['today', '오늘'],
-  ['7d', '7일'],
-  ['30d', '30일'],
-  ['all', '전체'],
+const STATUS_VALUES = ['running', 'idle', 'completed', 'error'] as const;
+export const PERIOD_KEYS: Array<[SearchPeriod, string]> = [
+  ['today', 'app-sessions:search.today'],
+  ['7d', 'accounts:quota.weekly'],
+  ['30d', 'app-sessions:search.thirtyDays'],
+  ['all', 'cards:period.all'],
 ];
-const EVENT_OPTIONS: Array<[HumanSearchEventCategory, string]> = [
-  ['messages', '메시지'],
-  ['responses', '응답'],
-  ['thinking', '생각'],
+const EVENT_KEYS: Array<[HumanSearchEventCategory, string]> = [
+  ['messages', 'ui:chat.message'],
+  ['responses', 'app-sessions:search.response'],
+  ['thinking', 'app-sessions:search.thinking'],
 ];
 
 export function SearchFilterModal({
@@ -50,6 +47,7 @@ export function SearchFilterModal({
   onChange(filters: Partial<SearchFilters>): void;
   onClose(): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   return (
@@ -61,9 +59,9 @@ export function SearchFilterModal({
       onRequestClose={onClose}
     >
       <View style={styles.header}>
-        <Text style={styles.title}>검색 필터</Text>
+        <Text style={styles.title}>{translate('app-shell:searchScreen.searchFilters')}</Text>
         <GlassButton
-          accessibilityLabel="검색 필터 닫기"
+          accessibilityLabel={translate('app-sessions:search.closeFilters')}
           onPress={onClose}
           style={styles.close}
         >
@@ -79,45 +77,45 @@ export function SearchFilterModal({
         contentContainerStyle={styles.content}
       >
         <SingleChoice
-          title="폴더"
+          title={translate('cards:folder')}
           value={filters.folderId}
           options={folders.map((folder) => [folder.id, folder.name])}
           onChange={(folderId) => onChange({ folderId })}
           styles={styles}
         />
         <SingleChoice
-          title="노드"
+          title={translate('cards:node')}
           value={filters.nodeId}
           options={nodeIds.map((nodeId) => [nodeId, nodeId])}
           onChange={(nodeId) => onChange({ nodeId })}
           styles={styles}
         />
         <MultiChoice
-          title="상태"
+          title={translate('cards:statusLabel')}
           values={filters.statuses}
-          options={STATUS_OPTIONS}
+          options={STATUS_VALUES.map((status) => [status, translate(SESSION_STATUS_KEYS[status]!)] as const)}
           onChange={(statuses) => onChange({ statuses })}
           styles={styles}
         />
         <MultiChoice
-          title="백엔드"
+          title={translate('app-sessions:search.backend')}
           values={filters.backends}
           options={backends.map((backend) => [backend, backend])}
           onChange={(next) => onChange({ backends: next })}
           styles={styles}
         />
         <SingleChoice
-          title="기간"
+          title={translate('app-sessions:search.period')}
           value={filters.period}
           allowAll={false}
-          options={PERIOD_OPTIONS}
+          options={PERIOD_KEYS.map(([period, key]) => [period, translate(key)] as const)}
           onChange={(period) => onChange({ period: period as SearchPeriod })}
           styles={styles}
         />
         <MultiChoice
-          title="발화 종류"
+          title={translate('app-sessions:search.utteranceTypes')}
           values={filters.eventCategories}
-          options={EVENT_OPTIONS}
+          options={EVENT_KEYS.map(([category, key]) => [category, translate(key)] as const)}
           onChange={(eventCategories) => onChange({
             eventCategories: eventCategories as HumanSearchEventCategory[],
           })}
@@ -126,18 +124,18 @@ export function SearchFilterModal({
       </ScrollView>
       <View style={styles.footer}>
         <GlassButton
-          accessibilityLabel="검색 필터 초기화"
+          accessibilityLabel={translate('app-sessions:search.resetFilters')}
           onPress={() => onChange({ ...DEFAULT_SEARCH_FILTERS })}
           style={styles.reset}
         >
-          <Text style={styles.resetText}>초기화</Text>
+          <Text style={styles.resetText}>{translate('app-sessions:search.reset')}</Text>
         </GlassButton>
         <GlassButton
-          accessibilityLabel="검색 필터 적용"
+          accessibilityLabel={translate('app-sessions:search.applyFilters')}
           onPress={onClose}
           style={styles.apply}
         >
-          <Text style={styles.applyText}>적용</Text>
+          <Text style={styles.applyText}>{translate('app-sessions:search.apply')}</Text>
         </GlassButton>
       </View>
     </AppModalSurface>
@@ -159,11 +157,12 @@ function SingleChoice<T extends string>({
   onChange(value: T | null): void;
   styles: ReturnType<typeof makeStyles>;
 }) {
+  const { t: translate } = useTranslation();
   return (
     <FilterSection title={title} styles={styles}>
       {allowAll ? (
         <FilterChip
-          label="전체"
+          label={translate('cards:all')}
           active={value === null}
           onPress={() => onChange(null)}
           styles={styles}
@@ -239,11 +238,12 @@ function FilterChip({
   onPress(): void;
   styles: ReturnType<typeof makeStyles>;
 }) {
+  const { t: translate } = useTranslation();
   return (
     <AppGlassPressable
       style={[styles.chip, active && styles.chipActive]}
       contentStyle={styles.chipContent}
-      accessibilityLabel={`${label}${active ? ', 선택됨' : ''}`}
+      accessibilityLabel={active ? translate('app-sessions:search.selected', { label }) : label}
       onPress={onPress}
     >
       <Text style={[styles.chipText, active && styles.chipTextActive]}>

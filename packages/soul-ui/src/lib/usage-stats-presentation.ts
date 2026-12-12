@@ -3,6 +3,7 @@ import type {
   UsageStatsOptions,
   UsageStatsProvider,
 } from "../../../wire-schema/src/session_statistics";
+import type { Translate } from "../../../i18n/src/languages";
 import { formatUsageStatsInputCategoryLabel } from "./usage-stats-format";
 
 export type UsageStatsLoadState = "loading" | "ready" | "error" | "forbidden";
@@ -22,6 +23,7 @@ export interface UsageStatsInputMaterialRow {
   category: string;
   label: string;
   approximate_tokens: number | null;
+  raw_chars_utf16?: number | null;
   share: number | null;
   measurement: UsageStatsInputMeasurement;
   partial: boolean;
@@ -29,7 +31,7 @@ export interface UsageStatsInputMaterialRow {
 
 interface CategoryTotal {
   category: string;
-  approximate_tokens: number;
+  count: number;
   has_known: boolean;
   has_missing: boolean;
   has_reported: boolean;
@@ -54,10 +56,10 @@ export function usageStatsFilterKey(kind: UsageStatsFilterKind, provider: string
   return JSON.stringify([kind, provider, model]);
 }
 
-export function buildUsageStatsModelOptions(options: UsageStatsOptions): UsageStatsModelOption[] {
+export function buildUsageStatsModelOptions(options: UsageStatsOptions, t: Translate): UsageStatsModelOption[] {
   const result: UsageStatsModelOption[] = [{
     id: usageStatsFilterKey("all", null, null),
-    label: "전체",
+    label: t("admin.stats.all"),
     provider: null,
     model: null,
   }];
@@ -93,7 +95,9 @@ export function usageStatsSeriesKey(provider: string, model: string | null, mode
 }
 
 // This creates display rows only; source parts, their keys, and the DTO denominator stay untouched.
-export function groupUsageStatsInputMaterial(material: UsageStatsInputMaterial): UsageStatsInputMaterialRow[] {
+export function groupUsageStatsInputMaterial(material: UsageStatsInputMaterial, t: Translate): UsageStatsInputMaterialRow[] {
+  const usesCharacterCounts = material.observed_chars_utf16 !== undefined;
+  const denominator = usesCharacterCounts ? material.observed_chars_utf16 : material.observed_approximate_tokens;
   const totals: CategoryTotal[] = [];
   let hasHarness = false;
   for (const part of material.parts) {
@@ -110,7 +114,7 @@ export function groupUsageStatsInputMaterial(material: UsageStatsInputMaterial):
     if (!total) {
       total = {
         category,
-        approximate_tokens: 0,
+        count: 0,
         has_known: false,
         has_missing: false,
         has_reported: false,
@@ -119,11 +123,12 @@ export function groupUsageStatsInputMaterial(material: UsageStatsInputMaterial):
       };
       totals.push(total);
     }
-    if (part.approximate_tokens === null) {
+    const count = usesCharacterCounts ? part.raw_chars_utf16 : part.approximate_tokens;
+    if (count == null) {
       total.has_missing = true;
       continue;
     }
-    total.approximate_tokens += part.approximate_tokens;
+    total.count += count;
     total.has_known = true;
     if (part.measurement === "reported") total.has_reported = true;
     else if (part.measurement === "calibrated_estimate") total.has_calibrated = true;
@@ -136,21 +141,22 @@ export function groupUsageStatsInputMaterial(material: UsageStatsInputMaterial):
     for (const candidate of totals) if (candidate.category === category) total = candidate;
     if (!total) continue;
     let measurement: UsageStatsInputMeasurement = "unobserved";
-    if (total.has_known) {
+    if (total.has_known && !usesCharacterCounts) {
       if (total.has_estimate) measurement = "estimate";
       else if (total.has_calibrated) measurement = "calibrated_estimate";
       else if (total.has_reported) measurement = "reported";
       else measurement = "mixed";
     }
     const partial = total.has_known && total.has_missing;
-    const share = total.has_known && !(total.approximate_tokens === 0 && total.has_missing) &&
-      material.observed_approximate_tokens !== null && material.observed_approximate_tokens > 0
-      ? total.approximate_tokens / material.observed_approximate_tokens
+    const share = total.has_known && !(total.count === 0 && total.has_missing) &&
+      denominator != null && denominator > 0
+      ? total.count / denominator
       : null;
     rows.push({
       category,
-      label: formatUsageStatsInputCategoryLabel(category),
-      approximate_tokens: total.has_known ? total.approximate_tokens : null,
+      label: formatUsageStatsInputCategoryLabel(category, t),
+      approximate_tokens: !usesCharacterCounts && total.has_known ? total.count : null,
+      raw_chars_utf16: usesCharacterCounts ? (total.has_known ? total.count : null) : undefined,
       share,
       measurement,
       partial,
@@ -159,8 +165,9 @@ export function groupUsageStatsInputMaterial(material: UsageStatsInputMaterial):
   if (hasHarness) {
     rows.push({
       category: "harness_internal",
-      label: formatUsageStatsInputCategoryLabel("harness_internal"),
+      label: formatUsageStatsInputCategoryLabel("harness_internal", t),
       approximate_tokens: null,
+      raw_chars_utf16: usesCharacterCounts ? null : undefined,
       share: null,
       measurement: "unobserved",
       partial: false,

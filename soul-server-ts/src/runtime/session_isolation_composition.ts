@@ -30,6 +30,7 @@ import {
   sessionIsolationSettingsFromEnv,
   type SessionIsolationRuntime,
 } from "../security/session_isolation_runtime.js";
+import type { SessionIsolationCentralDocument } from "../security/session_isolation_central_source.js";
 import type { WorktreeService } from "../worktree/worktree_service.js";
 
 export interface SessionIsolationCompositionDeps {
@@ -39,6 +40,7 @@ export interface SessionIsolationCompositionDeps {
     "listSessionAttachments" | "listRepositoryIds"
   > | undefined;
   mcpConfigService: Pick<McpConfigService, "resolveMcpProfile">;
+  centralDocument: () => SessionIsolationCentralDocument | null;
   codexCliPath?: CodexCliPathResolution | undefined;
   /** 프로필 workspace_dir을 `.env` 가림 탐색 뿌리로 싣는다. */
   agentRegistry?: Pick<AgentRegistry, "list"> | undefined;
@@ -71,6 +73,7 @@ export function composeSessionIsolation(
   const runtime = createSessionIsolationRuntime({
     nodeId: env.SOULSTREAM_NODE_ID,
     settings: sessionIsolationSettingsFromEnv(env),
+    centralDocument: deps.centralDocument,
   });
   return {
     runtime,
@@ -314,13 +317,11 @@ async function collectSessionWorktrees(args: {
   actorSessionId: string;
   taskWorktreeId: string | undefined;
 }): Promise<SessionWorktrees> {
+  if (!args.taskWorktreeId) return { owned: [], attached: [], worktreeIds: [] };
   if (!args.worktreeService) {
-    if (args.taskWorktreeId) {
-      throw new SessionIsolationUnavailableError(
-        "SESSION_ISOLATION_UNAVAILABLE: this turn runs in a worktree but the worktree service is unavailable",
-      );
-    }
-    return { owned: [], attached: [], worktreeIds: [] };
+    throw new SessionIsolationUnavailableError(
+      "SESSION_ISOLATION_UNAVAILABLE: this turn runs in a worktree but the worktree service is unavailable",
+    );
   }
   let rows: Array<Record<string, unknown>>;
   try {

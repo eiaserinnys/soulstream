@@ -31,7 +31,7 @@ test('Metro alias 대상 client도 인증 요청을 보내고 실패·재시도�
   for (const [url, init] of calls) {
     expect(new URL(url).searchParams.get('model')).toBe('gpt-6-luna');
     expect(new URL(url).searchParams.get('project_ids')).toBe('project-experiments');
-    expect(new URL(url).searchParams.get('timezone')).toBe('Asia/Seoul');
+    expect(new URL(url).searchParams.has('timezone')).toBe(false);
     expect((init.headers as Headers).get('Authorization')).toBe('Bearer public-fixture-token');
   }
 });

@@ -98,6 +98,10 @@ function makeRuntime(params: {
   };
 }
 
+function callTool(client: Client, name: string, args: Record<string, unknown>) {
+  return client.callTool({ name, arguments: args });
+}
+
 async function createClient(
   runtime: McpRuntime,
   headers?: Record<string, string>,
@@ -151,12 +155,9 @@ describe("list_sessions", () => {
     const listSessionsSummary = vi.fn(async () => ({ sessions: [], total: 0 }));
     const client = await createClient(makeRuntime({ db: { listSessionsSummary } }));
 
-    const result = toolResult(await client.callTool({
-      name: "list_sessions",
-      arguments: {
-        since: "2026-10-05T09:00:00+09:00",
-        until: "2026-10-06T09:00:00+09:00",
-      },
+    const result = toolResult(await callTool(client, "list_sessions", {
+      since: "2026-10-05T09:00:00+09:00",
+      until: "2026-10-06T09:00:00+09:00",
     }));
 
     expect(listSessionsSummary).toHaveBeenCalledWith(expect.objectContaining({
@@ -201,8 +202,8 @@ describe("list_sessions", () => {
           event_count: 1,
           caller_session_id: null,
           away_summary: null,
-          agent_id: "roselin",
-          node_id: "eiaserinnys",
+          agent_id: "agent-q",
+          node_id: "node-m",
         },
         {
           session_id: "s2",
@@ -215,7 +216,7 @@ describe("list_sessions", () => {
           caller_session_id: null,
           away_summary: null,
           agent_id: null,
-          node_id: "eias-linegames",
+          node_id: "node-k",
         },
       ],
       total: 2,
@@ -231,8 +232,8 @@ describe("list_sessions", () => {
 
     expect(result.structuredContent).toMatchObject({
       sessions: [
-        { session_id: "s1", agent_id: "roselin", node_id: "eiaserinnys" },
-        { session_id: "s2", agent_id: null, node_id: "eias-linegames" },
+        { session_id: "s1", agent_id: "agent-q", node_id: "node-m" },
+        { session_id: "s2", agent_id: null, node_id: "node-k" },
       ],
     });
     expect(result.structuredContent).not.toHaveProperty("since");
@@ -265,14 +266,11 @@ describe("list_session_events", () => {
       },
     }));
 
-    const result = await client.callTool({
-      name: "list_session_events",
-      arguments: {
-        session_id: "sess-1",
-        limit: 1,
-        since: "2026-10-06T00:00:00Z",
-        until: "2026-10-07T00:00:00Z",
-      },
+    const result = await callTool(client, "list_session_events", {
+      session_id: "sess-1",
+      limit: 1,
+      since: "2026-10-06T00:00:00Z",
+      until: "2026-10-07T00:00:00Z",
     });
 
     expect(readEvents).toHaveBeenCalledWith("sess-1", 0, 2, undefined, {
@@ -337,8 +335,8 @@ describe("list_user_messages", () => {
     user_id: "u1",
     display_name: "사용자",
     session_title: "세션 1",
-    node_id: "eiaserinnys",
-    agent_id: "roselin",
+    node_id: "node-m",
+    agent_id: "agent-q",
     text,
     text_chars: textChars,
   });
@@ -350,15 +348,12 @@ describe("list_user_messages", () => {
     }));
     const client = await createClient(makeRuntime({ db: { listUserMessages } }));
 
-    const result = await client.callTool({
-      name: "list_user_messages",
-      arguments: {
-        since: "2026-10-05T10:00:00+09:00",
-        until: "2026-10-05T02:00:00Z",
-        cursor: 2,
-        limit: 2,
-        max_text_chars: 100,
-      },
+    const result = await callTool(client, "list_user_messages", {
+      since: "2026-10-05T10:00:00+09:00",
+      until: "2026-10-05T02:00:00Z",
+      cursor: 2,
+      limit: 2,
+      max_text_chars: 100,
     });
 
     expect(listUserMessages).toHaveBeenCalledWith({
@@ -387,8 +382,8 @@ describe("list_user_messages", () => {
           user_id: "u1",
           display_name: "사용자",
           session_title: "세션 1",
-          node_id: "eiaserinnys",
-          agent_id: "roselin",
+          node_id: "node-m",
+          agent_id: "agent-q",
           text: "가".repeat(100),
           text_chars: 150,
           truncated: true,
@@ -777,24 +772,18 @@ describe("get_session_turn_summaries", () => {
       },
     }));
 
-    const count = await client.callTool({
-      name: "get_session_turn_summaries",
-      arguments: {
-        session_id: "sess-1",
-        mode: "count",
-        since: "2026-10-06T00:00:00Z",
-        until: "2026-10-07T00:00:00Z",
-      },
+    const count = await callTool(client, "get_session_turn_summaries", {
+      session_id: "sess-1",
+      mode: "count",
+      since: "2026-10-06T00:00:00Z",
+      until: "2026-10-07T00:00:00Z",
     });
-    const index = await client.callTool({
-      name: "get_session_turn_summaries",
-      arguments: {
-        session_id: "sess-1",
-        mode: "index",
-        turn_number: 1,
-        since: "2026-10-06T00:00:00Z",
-        until: "2026-10-07T00:00:00Z",
-      },
+    const index = await callTool(client, "get_session_turn_summaries", {
+      session_id: "sess-1",
+      mode: "index",
+      turn_number: 1,
+      since: "2026-10-06T00:00:00Z",
+      until: "2026-10-07T00:00:00Z",
     });
 
     expect(count.isError).toBe(true);
@@ -812,16 +801,13 @@ describe("get_session_turn_summaries", () => {
       },
     }));
 
-    const result = await client.callTool({
-      name: "get_session_turn_summaries",
-      arguments: {
-        session_id: "sess-1",
-        mode: "range",
-        from_turn_number: 1,
-        limit: 1,
-        since: "2026-10-06T09:00:00+09:00",
-        until: "2026-10-07T09:00:00+09:00",
-      },
+    const result = await callTool(client, "get_session_turn_summaries", {
+      session_id: "sess-1",
+      mode: "range",
+      from_turn_number: 1,
+      limit: 1,
+      since: "2026-10-06T09:00:00+09:00",
+      until: "2026-10-07T09:00:00+09:00",
     });
 
     expect(loadTurnSummaryRange).toHaveBeenCalledWith("sess-1", 1, null, 2, {
@@ -881,22 +867,16 @@ describe("get_session_turn_summaries", () => {
       name: "get_session_turn_summaries",
       arguments: { session_id: "sess-1", mode: "count" },
     });
-    const missing = await client.callTool({
-      name: "get_session_turn_summaries",
-      arguments: {
-        session_id: "sess-1",
-        mode: "index",
-        turn_number: 9,
-      },
+    const missing = await callTool(client, "get_session_turn_summaries", {
+      session_id: "sess-1",
+      mode: "index",
+      turn_number: 9,
     });
-    const range = await client.callTool({
-      name: "get_session_turn_summaries",
-      arguments: {
-        session_id: "sess-1",
-        mode: "range",
-        from_turn_number: 2,
-        limit: 1,
-      },
+    const range = await callTool(client, "get_session_turn_summaries", {
+      session_id: "sess-1",
+      mode: "range",
+      from_turn_number: 2,
+      limit: 1,
     });
 
     expect(count.structuredContent).toEqual({
@@ -985,24 +965,18 @@ describe("get_session_turn_summaries", () => {
     expect(count.isError).not.toBe(true);
     expect(recordObservedBatch).not.toHaveBeenCalled();
 
-    const partialIndex = await client.callTool({
-      name: "get_session_turn_summaries",
-      arguments: {
-        session_id: "child-1",
-        mode: "index",
-        turn_number: 1,
-      },
+    const partialIndex = await callTool(client, "get_session_turn_summaries", {
+      session_id: "child-1",
+      mode: "index",
+      turn_number: 1,
     });
     expect(partialIndex.isError).not.toBe(true);
     expect(recordObservedBatch).not.toHaveBeenCalled();
 
-    const terminalRange = await client.callTool({
-      name: "get_session_turn_summaries",
-      arguments: {
-        session_id: "child-1",
-        mode: "range",
-        from_turn_number: 2,
-      },
+    const terminalRange = await callTool(client, "get_session_turn_summaries", {
+      session_id: "child-1",
+      mode: "range",
+      from_turn_number: 2,
     });
     expect(terminalRange.isError).not.toBe(true);
     expect(recordObservedBatch).toHaveBeenCalledWith([{
@@ -1192,13 +1166,10 @@ describe("search_session_history", () => {
       { "x-soulstream-agent-session-id": "caller-session" },
     );
 
-    const result = toolResult(await client.callTool({
-      name: "search_session_history",
-      arguments: {
-        query: "needle",
-        session_ids: ["caller-session"],
-        top_k: 1,
-      },
+    const result = toolResult(await callTool(client, "search_session_history", {
+      query: "needle",
+      session_ids: ["caller-session"],
+      top_k: 1,
     }));
 
     expect(result.isError).not.toBe(true);
@@ -1286,12 +1257,9 @@ describe("search_session_history", () => {
     const runtime = makeRuntime({ searchEvents });
     const client = await createClient(runtime);
 
-    await client.callTool({
-      name: "search_session_history",
-      arguments: {
-        query: "search_cards",
-        event_types: ["tool_start", "tool_result"],
-      },
+    await callTool(client, "search_session_history", {
+      query: "search_cards",
+      event_types: ["tool_start", "tool_result"],
     });
 
     expect(searchEvents).toHaveBeenCalledWith(
@@ -1372,14 +1340,11 @@ describe("search_session_history", () => {
       searchSessionDigests,
     }));
 
-    await client.callTool({
-      name: "search_session_history",
-      arguments: {
-        query: "needle",
-        include_turn_summaries: true,
-        include_highlight: true,
-        include_story: true,
-      },
+    await callTool(client, "search_session_history", {
+      query: "needle",
+      include_turn_summaries: true,
+      include_highlight: true,
+      include_story: true,
     });
 
     expect(searchEvents.mock.calls[0]?.[3]).toContain("turn_summary");

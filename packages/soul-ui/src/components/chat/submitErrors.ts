@@ -5,11 +5,9 @@
  * 서버가 detail을 객체로 반환하는 경우(예: node_mismatch)를 처리한다.
  */
 
-export function extractErrorMessage(
-  body: Record<string, unknown>,
-  status: number,
-): string {
-  const detail = body.detail;
+export function extractErrorDetail(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const { detail, error } = body as Record<string, unknown>;
   if (typeof detail === "string") return detail;
   if (detail && typeof detail === "object") {
     const d = detail as Record<string, unknown>;
@@ -22,11 +20,9 @@ export function extractErrorMessage(
     }
     return JSON.stringify(detail);
   }
-  const errMsg = body.error;
-  if (errMsg && typeof errMsg === "object") {
-    return ((errMsg as Record<string, unknown>).message ??
-      JSON.stringify(errMsg)) as string;
+  if (error && typeof error === "object") {
+    const message = (error as Record<string, unknown>).message;
+    return typeof message === "string" ? message : JSON.stringify(error);
   }
-  if (typeof errMsg === "string") return errMsg;
-  return `HTTP ${status}`;
+  return typeof error === "string" ? error : null;
 }

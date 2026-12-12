@@ -1,5 +1,4 @@
 import { act, fireEvent, render, waitFor, renderHook } from '@testing-library/react-native';
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import type { CardCheckItem } from '../../../api/cardTypes';
 import { summarizeCardItems } from '../../../lib/card-check-item-summary';
 import { CardCheckItems as CardCheckItemsComponent } from '../CardCheckItems';
@@ -37,6 +36,14 @@ function item(id: number, display: CardCheckItem['display'], overrides: Partial<
     fixOpen: display === 'fix' ? 2 : 0, reopened: display === 'changed' ? '다시 확인한 이유' : null,
     from: null, createdAt: '', reportedAt: null, display, ...overrides };
 }
+
+test('결과와 바뀐 이유는 한국어 낱말 단위로 줄을 바꾼다', () => {
+  const screen = render(<CardCheckItems items={[item(1, 'changed')]}
+    pendingConfirmations={{}} initiallyConfirmedIds={[]} newlyConfirmedIds={[]}
+    onConfirm={jest.fn()} onSetTarget={jest.fn()} onRecentConfirmation={jest.fn()} paneWidth={375} />);
+  expect(screen.getByText('확인할 결과').props.lineBreakStrategyIOS).toBe('hangul-word');
+  expect(screen.getByText('다시 확인한 이유').props.lineBreakStrategyIOS).toBe('hangul-word');
+});
 
 test('서버 display 일곱 값을 그대로 표시하고 확인·고칠 점 조작을 항목에 연결한다', async () => {
   const onConfirm = jest.fn().mockResolvedValue(true);
@@ -258,7 +265,7 @@ test('URL-only legacy HTML evidence resolves metadata then reads the document bo
   expect(fetch).toHaveBeenCalledWith(
     'https://chat.test/api/attachments/files?nodeId=node-1&path=%2Fincoming%2Freport.html',
     expect.objectContaining({ method: 'HEAD' }));
-  const bodyCall = fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method !== 'HEAD')!;
+  const bodyCall = fetch.mock.calls.find(([url, init]) => String(url).includes('/api/attachments/files') && (init as RequestInit | undefined)?.method !== 'HEAD')!;
   expect(bodyCall[0]).toContain('/api/attachments/files?');
   expect(new Headers((bodyCall[1] as RequestInit).headers).get('range')).toBe('bytes=0-1048575');
 });

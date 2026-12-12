@@ -5,17 +5,19 @@ from __future__ import annotations
 import argparse
 import json
 from copy import deepcopy
+from datetime import datetime, timezone
 from pathlib import Path
 import re
 import sys
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect, sync_playwright
+from admin_i18n import AdminFake, choose, usage_fixtures
 from cards_i18n import CardsFake, DETAIL, DETAIL_ID, select_tab
-from persistent_i18n import FIXTURE_MODULE, PersistentFake
-from sessions_i18n import copy_for
-from settings_i18n import capture, page_for, start_vite
-from settings_toolbar_fakes import SESSION_ID, open_settings
+from sessions_i18n import DashboardFixture, FOLDER, PROJECT, RUN, copy_for
+from settings_i18n import LocaleFake, capture, page_for, start_vite
+from settings_toolbar_fakes import open_settings
 
 NAMES = ("한국어", "English", "日本語", "简体中文")
 PHONE_WIDTHS = (360, 375, 390, 414)
@@ -159,10 +161,12 @@ def dashboard(browser, base, out, notes, operations, language, width):
         detail = page.get_by_test_id("card-detail")
         expect(detail.locator(".v3-card-title-button")).to_have_text(SAMPLES[language][0])
         opened_focus = focus_label(page)
+        select_tab(detail, copy["checkItems"])
         expect(detail.get_by_test_id("card-check-items").get_by_text("Confirm the release window")).to_be_visible()
+        select_tab(detail, copy["commentTab"])
         record(page, out, notes, language, "detail", width, detail)
         if language == "ko":
-            keep = detail.locator(".v3-card-title-editor h1")
+            keep = detail.locator(".v3-card-title-button")
             expect(keep).to_have_css("word-break", "keep-all")
             operations.append(f"- ko 1440px 카드 제목 글꼴 {keep.evaluate('e => getComputedStyle(e).fontFamily')}.")
             return
@@ -191,24 +195,6 @@ def dashboard(browser, base, out, notes, operations, language, width):
         print(f"{language} {width}px, html lang={page.locator('html').get_attribute('lang')}", flush=True)
         print(page.locator("body").inner_text()[:1800], flush=True)
         raise
-    finally:
-        context.close()
-
-
-def pas(browser, base, out, notes, language):
-    fake = PersistentFake(language)
-    context, page, _ = page_for(browser, base, 1440, language, fake)
-    try:
-        fake.fixture = page.evaluate(
-            "(url) => import(url).then(module => module.buildPasThreadFixture())", FIXTURE_MODULE,
-        )
-        title, sentence = SAMPLES[language]
-        fake.fixture["entries"][0].update(title=title, context=sentence)
-        page.goto(f"{base}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
-        expect(page.locator("html")).to_have_attribute("lang", language)
-        deck = page.get_by_test_id("report-deck")
-        expect(deck).to_have_accessible_name(copy_for(language, "persistent")["report"]["current"])
-        record(page, out, notes, language, "pas-board", 1440, deck)
     finally:
         context.close()
 
@@ -315,23 +301,28 @@ def layout_review(browser, base, out, language):
         if language == "ja":
             for width in (1280, 1440, 1920):
                 page.set_viewport_size({"width": width, "height": 900})
-                status = panel.locator(".v3-run-row:has(.v3-status-label)")
-                boxes = status.evaluate_all("""rows => rows.flatMap(row => {
+                rows = panel.locator(".v3-run-row")
+                expect(rows.first).to_be_visible()
+                long_statuses = ["キャンセル済み", "レビュー待ち"]
+                previews = panel.locator(".v3-run-row[data-session-id]").filter(has=page.locator(".v3-run-copy small"))
+                expected_boxes = rows.count() * (1 + len(long_statuses)) + previews.count()
+                status = rows.filter(has=page.locator(".v3-status-label"))
+                boxes = status.evaluate_all("""(rows, labels) => rows.flatMap(row => {
                   const chip = row.querySelector('.v3-status-label');
                   const preview = row.matches('[data-session-id]') ? row.querySelector('.v3-run-copy small') : null;
                   const measure = el => ({text: el.textContent.trim(), scroll: el.scrollWidth, client: el.clientWidth});
                   const label = measure(chip);
                   const emptyPreview = preview ? measure(preview) : null;
                   const original = chip.textContent;
-                  const longest = ['キャンセル済み', 'レビュー待ち'].map(text => {
+                  const longest = labels.map(text => {
                     chip.textContent = text;
                     return measure(chip);
                   });
                   chip.textContent = original;
                   return [label, ...(emptyPreview ? [emptyPreview] : []), ...longest];
-                })""")
+                })""", long_statuses)
                 results[f"session-panel-{width}"] = boxes
-                if len(boxes) != 7 or any(box["scroll"] > box["client"] for box in boxes):
+                if len(boxes) != expected_boxes or any(box["scroll"] > box["client"] for box in boxes):
                     failures.append(f"session-panel-{width}: {boxes}")
                 capture(page, out, f"{language}-sessions-{width}.png")
 
@@ -341,7 +332,12 @@ def layout_review(browser, base, out, language):
               const rect = el => el.getBoundingClientRect();
               const controls = [...head.querySelectorAll('.v3-card-actions button')].map(rect);
               const toggle = rect(head.querySelector('[role="switch"]'));
+              const board = head.parentElement.querySelector('.v3-card-board');
+              const pixels = (value) => parseFloat(value) || 0;
               return {
+                expectedColumnTop: rect(head).bottom + pixels(getComputedStyle(head).marginBottom)
+                  + pixels(getComputedStyle(head.parentElement).rowGap) + pixels(getComputedStyle(board).marginTop)
+                  + pixels(getComputedStyle(board).paddingTop) + board.clientTop,
                 actionTops: controls.map(box => Math.round(box.top)),
                 oneRow: controls.every(box => box.top < toggle.bottom && toggle.top < box.bottom),
                 toggleTop: Math.round(toggle.top),
@@ -351,7 +347,7 @@ def layout_review(browser, base, out, language):
             results["board-header-1440"] = positions
             if (len(positions["actionTops"]) != 3 or len(set(positions["actionTops"])) != 1
                     or not positions["oneRow"]
-                    or abs(positions["columnTop"] - 141) > 1):
+                    or abs(positions["columnTop"] - positions["expectedColumnTop"]) > 1):
                 failures.append(f"board-header-1440: {positions}")
             capture(page, out, f"{language}-board-1440.png")
 
@@ -451,13 +447,346 @@ def mobile_tabs_sample(browser, base, out, detail_font):
         context.close()
 
 
+class SweepFolder(DashboardFixture, LocaleFake):
+    def __init__(self, status="open"):
+        super().__init__()
+        self.status = status
+
+    def handle(self, route):
+        if self.status != "open" and urlsplit(route.request.url).path == "/api/planner/folders/demo-folder":
+            folder = {**FOLDER, "status": "completed"} if self.status == "completed" else FOLDER
+            card_status = {"in_progress": "running", "review": "review"}.get(self.status)
+            cards = [{**DETAIL["card"], "folderId": FOLDER["id"], "status": card_status}] if card_status else []
+            return route.fulfill(json={"folder": folder, "page": PROJECT, "blocks": [], "sections": [], "cards": cards,
+                                       "subfolders": {"items": [], "nextCursor": None},
+                                       "sessions": {"items": [RUN], "nextCursor": None}})
+        return super().handle(route)
+
+
+FOLDER_HEADER_BOUNDARIES = {383: 319, 384: 320, 447: 383, 448: 384, 463: 399, 464: 400, 1367: 399, 1368: 400}
+FOLDER_HEADER_WIDTHS = sorted({360, 375, 390, 402, 414, 430, 440, 834, 1024, 1180, 1280, 1364, 1366, 1440,
+                               *FOLDER_HEADER_BOUNDARIES})
+FOLDER_HEADER_STATES = {"open": "statusOpen", "completed": "completed", "in_progress": "inProgress", "review": "review"}
+FOLDER_HEADER_SHOTS = {
+    ("open", "ja", 360), ("open", "ko", 390), ("open", "en", 414), ("open", "en", 1024),
+    ("open", "en", 1280), ("open", "en", 1366), ("open", "zh-Hans", 1440),
+    ("in_progress", "en", 430), ("review", "en", 430),
+}
+
+
+def check_folder_header(header, *, sample=False, status="open", expected_label=None):
+    metrics = header.evaluate("""header => {
+      const chip = header.querySelector('.v3-status-chip');
+      const label = chip.querySelector('.v3-folder-status-label');
+      const title = header.querySelector('.v3-panel-header-title');
+      const row = header.querySelector('.v3-panel-header-controls');
+      const controls = [...header.querySelectorAll('.v3-folder-header-actions button')];
+      const h=header.getBoundingClientRect(), t=title.getBoundingClientRect(), r=row.getBoundingClientRect();
+      const style=getComputedStyle(header), left=h.left+parseFloat(style.paddingLeft), right=h.right-parseFloat(style.paddingRight);
+      return {statusTitle:chip.title,statusText:label.textContent,statusClass:chip.className,
+        title:[t.left,t.right,t.top],inner:[left,right],rowBottom:r.bottom,
+        headerWidth:header.clientWidth,headerScrollWidth:header.scrollWidth,
+        controls:controls.map(button=>{const box=button.getBoundingClientRect();return [box.left,box.right,box.width,box.height];})};
+    }""")
+    assert metrics["headerScrollWidth"] <= metrics["headerWidth"], metrics
+    assert abs(metrics["title"][0] - metrics["inner"][0]) <= 1 and abs(metrics["title"][1] - metrics["inner"][1]) <= 1, metrics
+    assert metrics["title"][2] > metrics["rowBottom"], metrics
+    assert len(metrics["controls"]) == (3 if sample else 2), metrics
+    assert all(abs(box[2] - 44) <= 1 and abs(box[3] - 44) <= 1 and box[0] >= metrics["inner"][0] - 1 and box[1] <= metrics["inner"][1] + 1 for box in metrics["controls"]), metrics
+    assert metrics["statusTitle"] == metrics["statusText"], metrics
+    if expected_label is not None:
+        assert metrics["statusTitle"] == expected_label and f"v3-status-chip--{status}" in metrics["statusClass"].split(), metrics
+    assert metrics["statusText"] in header.locator(".v3-status-chip").aria_snapshot(), metrics
+    return metrics
+
+
+def sweep_folder_header(page, header, out, notes, operations, language, *, sample=False, status="open"):
+    header.wait_for()
+    page.evaluate("() => document.fonts.ready")
+    label = None if sample else copy_for(language, "folders")["planner"][FOLDER_HEADER_STATES[status]]
+    if not sample:
+        expect(header.locator(f".v3-status-chip--{status}")).to_have_attribute("title", label)
+    for width in (360, 390) if sample else FOLDER_HEADER_WIDTHS:
+        page.set_viewport_size({"width": width, "height": 900 if width > 760 else 800})
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        header.scroll_into_view_if_needed()
+        head = check_folder_header(header, sample=sample, status=status, expected_label=label)
+        screen = "components-folder-head" if sample else f"{status}-folder-head"
+        operations.append(f"- {language} {screen} {width}px · {head}.")
+        if (sample and width == 360) or (not sample and (status, language, width) in FOLDER_HEADER_SHOTS):
+            record(page, out, notes, language, screen, width, header)
+
+
+def folder_header_review(browser, base, out, notes, operations, language, *, sample=False, status="open"):
+    fake = SweepFolder(status)
+    fake.preferences["language"] = language
+    context, page, _ = page_for(browser, base, 360, language, fake)
+    try:
+        if sample:
+            page.goto(base + "/components", wait_until="domcontentloaded")
+            panel = page.get_by_test_id("components-panel-headers")
+        else:
+            page.get_by_test_id("v3-mobile-tab-projects").click()
+            page.get_by_role("button", name=FOLDER["name"], exact=False).first.click()
+            panel = page.locator(".v3-main")
+        sweep_folder_header(page, panel.locator(".v3-folder-panel-header"), out, notes, operations, language, sample=sample, status=status)
+    finally:
+        context.close()
+
+
+def sweep(browser, base, out, notes, operations, language):
+    fake = CjkCards(language)
+    fake.preferences["language"] = language
+    context, page, _ = page_for(browser, base, 360, language, fake)
+    try:
+        page.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open').click()
+        detail = page.get_by_test_id("card-detail")
+        cards = copy_for(language, "cards")
+        expect(detail.get_by_test_id("card-now-panel")).to_have_count(0)
+        operations.append(f"- {language} 360px 카드 상세에 현재 상황 패널 없음.")
+        short, full = cards["answerPlaceholder"], cards["answerFreely"]
+        label = full if short in full else copy_for(language, "ui")["shortLabelWithFull"].replace("{{short}}", short).replace("{{full}}", full)
+        composer = detail.get_by_role("textbox", name=label, exact=True)
+        expect(composer).to_be_visible()
+        for width in (360, 375):
+            page.set_viewport_size({"width": width, "height": 800})
+            expect(composer).to_have_attribute("placeholder", short)
+            expect(composer).to_have_accessible_name(label)
+            metrics = composer.evaluate("""el => {
+              const style = getComputedStyle(el, '::placeholder');
+              const canvas = document.createElement('canvas').getContext('2d');
+              canvas.font = style.font;
+              return {placeholder: el.placeholder, textWidth: canvas.measureText(el.placeholder).width,
+                width: el.clientWidth, overflow: style.textOverflow};
+            }""")
+            assert metrics["textWidth"] <= metrics["width"], metrics
+            operations.append(f"- {language} {width}px 카드 입력 {metrics}, 접근성 이름 `{label}`.")
+            if width == 360:
+                record(page, out, notes, language, "card-input", width, detail)
+        if language == "ja":
+            page.keyboard.press("Escape")
+            page.set_viewport_size({"width": 1440, "height": 900})
+            open_settings(page)
+            review = copy_for(language, "settings")["tabs"]["session_review"]
+            page.get_by_role("button", name=review["label"], exact=True).click()
+            heading = page.locator(".config-detail-heading")
+            expect(heading).to_contain_text(review["description"])
+            record(page, out, notes, language, "session-review", 1440, page.get_by_role("dialog"))
+            operations.append(f'- ja 1440px 요청 검수 설명 `{review["description"]}` 표시.')
+        if language == "en":
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.clock.set_fixed_time(datetime(2026, 11, 24, 7, 54, tzinfo=timezone.utc))
+            page.goto(base + "/components?sample=claude-accounts&state=pool")
+            page.get_by_test_id("node-card-list").get_by_role("button", name=copy_for("en", "accounts")["nodes"]["expand"]).click()
+            pool = page.get_by_test_id("claude-pool-row-header")
+            if pool.get_attribute("aria-expanded") == "false":
+                pool.click()
+            quota = page.get_by_test_id("claude-accounts-review")
+            expect(quota.get_by_text(re.compile(r"19:54")).first).to_be_visible()
+            record(page, out, notes, language, "quota", 1440, quota)
+            operations.append("- en 1440px 계정 풀의 소진된 5시간 한도 해제 시각 19:54 표시.")
+    finally:
+        context.close()
+
+    fake = SweepFolder()
+    fake.preferences["language"] = language
+    context, page, _ = page_for(browser, base, 360, language, fake)
+    try:
+        page.get_by_test_id("v3-mobile-tab-projects").click()
+        page.get_by_role("button", name=FOLDER["name"], exact=False).first.click()
+        history = page.locator(".v3-runs")
+        row = history.locator(f'[data-session-id="{RUN["agentSessionId"]}"]')
+        expect(row).to_be_visible()
+        for width in (360, 375, 390, 430, 481, 760, 761, 768, 834, 900, 901, 940, 945, 1023, 1024, 1280, 1440):
+            page.set_viewport_size({"width": width, "height": 900 if width > 760 else 800})
+            row.scroll_into_view_if_needed()
+            metrics = check_run_row(row, language)
+            if width <= 430:
+                assert metrics["status"] == copy_for(language, "ui")["session"]["status"]["running"], metrics
+            operations.append(f"- {language} 폴더 {width}px · {metrics}.")
+            if width == 360 or (width == 390 and language in ("en", "zh-Hans")):
+                record(page, out, notes, language, "run-history", width, history)
+            if (language in ("en", "ko") and width in (768, 834)) or (language == "en" and width in (1024, 1280, 1440)):
+                record(page, out, notes, language, "folder", width, page.locator(".v3-main"))
+            if language == "ja" and width == 834:
+                record(page, out, notes, language, "run-history", width, history)
+            if language == "en" and width == 940:
+                record(page, out, notes, language, "folder", width, page.locator(".v3-main"))
+        minimum = None
+        for width in range(761, 1024):
+            page.set_viewport_size({"width": width, "height": 900})
+            band = measure_run_row(row)
+            assert band["title"] >= 96 and not band["overlap"] and band["statusFits"], (width, band)
+            minimum = min(minimum, band["title"]) if minimum is not None else band["title"]
+        operations.append(f"- {language} 폴더 761~1023px 전 폭 · 최소 제목 {minimum}px, 칩 잘림 및 겹침 없음.")
+        sweep_folder_header(page, page.locator(".v3-main .v3-folder-panel-header"), out, notes, operations, language)
+        if language == "en":
+            page.set_viewport_size({"width": 1440, "height": 900})
+            folder_menu = page.get_by_role("button", name="Folder menu", exact=True).first
+            folder_menu.scroll_into_view_if_needed()
+            folder_menu.focus()
+            folder_menu.press("Enter")
+            page.get_by_role("menuitem", name="Archive folder", exact=True).press("Enter")
+            dialog = page.get_by_role("dialog")
+            expect(dialog).to_be_visible()
+            opened = focus_label(page)
+            page.keyboard.press("Escape")
+            expect(dialog).to_have_count(0)
+            expect(folder_menu).to_be_focused()
+            operations.append(("폴더 보관", "폴더 메뉴 → 보관", opened, "보관 항목을 열었음", "닫힘", "Folder menu"))
+    finally:
+        context.close()
+
+    fake = SweepCardRun(language)
+    fake.preferences["language"] = language
+    context, page, _ = page_for(browser, base, 1024, language, fake)
+    try:
+        card = page.locator(f'[data-card-id="{DETAIL_ID}"] .v3-postit-open')
+        expect(card).to_be_visible()
+        for width in (768, 834, 940):
+            page.set_viewport_size({"width": width, "height": 900})
+            card.scroll_into_view_if_needed()
+            home = card.evaluate("""card => {
+              const main = card.closest('.v3-main');
+              const surface = card.closest('.v3-planner').getBoundingClientRect();
+              const board = card.closest('.v3-card-board').getBoundingClientRect();
+              const postit = card.getBoundingClientRect();
+              const margin = parseFloat(getComputedStyle(main).getPropertyValue('--v3-main-columns-outer-margin'));
+              return {left: surface.left, right: surface.right, margin,
+                postitWidth: Math.round(postit.width), visible: postit.left >= board.left && postit.right <= board.right};
+            }""")
+            assert abs(width - home["right"] - home["margin"]) <= 1 and home["visible"], (width, home)
+            operations.append(f"- {language} 홈 {width}px · {home}.")
+            if width == 834 and language in ("en", "ja"):
+                record(page, out, notes, language, "home", width, page.get_by_test_id("card-home"))
+        page.set_viewport_size({"width": 1024, "height": 900})
+        card.click()
+        detail = page.get_by_test_id("card-detail")
+        tab_label = copy_for(language, "cards")["sessionTab"]
+        detail.get_by_role("tab", name=re.compile(re.escape(tab_label))).click()
+        row = detail.locator(".v3-run-row").first
+        expect(row).to_be_visible()
+        metrics = check_run_row(row, language)
+        operations.append(f"- {language} 카드 Runs 1024px · {metrics}.")
+        if language == "en":
+            record(page, out, notes, language, "card-runs", 1024, detail)
+        for width in (768, 834, 940):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.wait_for_function("""() => {
+              const panel = document.querySelector('[data-testid="v3-card-workspace"]');
+              return panel.closest('.v3-workspace-scrim').clientWidth === innerWidth
+                && Number(panel.dataset.pairWidthPx) === Math.round(panel.clientWidth);
+            }""")
+            metrics = check_run_row(row, language)
+            metadata = detail.locator(".v3-task-default-values").evaluate("""values => {
+              const items = [...values.children];
+              const singleLines = items.every(item => item.getBoundingClientRect().height <=
+                parseFloat(getComputedStyle(item).lineHeight) + .5);
+              return {singleLines, detailWidth: values.closest('[data-testid="card-detail"]').clientWidth};
+            }""")
+            assert metadata["singleLines"], (language, width, metadata)
+            operations.append(f"- {language} 카드 Runs {width}px · {metrics}, {metadata}.")
+            if (language, width) in (("en", 834), ("ja", 834), ("ko", 768)):
+                record(page, out, notes, language, "card-runs", width, detail)
+        if language == "en":
+            page.set_viewport_size({"width": 834, "height": 900})
+            row.get_by_role("button").first.click()
+            chat = page.get_by_test_id("v3-card-session-chat").locator("textarea")
+            expect(chat).to_be_editable()
+            chat.fill("Tablet chat draft")
+            expect(chat).to_have_value("Tablet chat draft")
+            operations.append("- en 834px 카드 Runs에서 세션을 열고 채팅 입력에 초안을 작성했다.")
+    finally:
+        context.close()
+
+    if language == "en":
+        sweep_usage_retry(browser, base, out, notes, operations)
+
+
+class SweepCardRun(CjkCards):
+    def __init__(self, language):
+        super().__init__(language)
+        self.detail["sessions"] = [{
+            "sessionId": RUN["agentSessionId"], "cardId": DETAIL_ID, "displayName": RUN["displayName"],
+            "nodeId": RUN["nodeId"], "agentId": RUN["agentId"], "status": "running",
+            "createdAt": "2026-10-01T00:00:00Z", "callerSessionId": None, "updatedAt": "2026-10-01T00:00:00Z",
+            "agentName": RUN["agentName"], "backend": "codex"}]
+
+    def handle(self, route):
+        path = route.request.url.split("?", 1)[0]
+        if path.endswith("/api/sessions") and route.request.method == "GET":
+            return route.fulfill(json={"sessions": [RUN], "total": 1})
+        if path.endswith("/api/sessions/stream"):
+            payload = json.dumps({"type": "session_list", "sessions": [RUN], "total": 1})
+            return route.fulfill(content_type="text/event-stream", body=f"event: session_list\ndata: {payload}\n\n")
+        return super().handle(route)
+
+
+def measure_run_row(row):
+    return row.evaluate("""row => {
+      const title = row.querySelector('.v3-run-title-line strong');
+      const badge = row.querySelector('.v3-run-number');
+      const full = badge.querySelector('.v3-run-number-full');
+      const short = badge.querySelector('.v3-run-number-short [aria-hidden]');
+      const status = row.querySelector('.v3-status-label');
+      const hidden = getComputedStyle(badge).clipPath !== 'none';
+      const displayed = el => getComputedStyle(el).display !== 'none';
+      const box = el => el.getBoundingClientRect();
+      const overlaps = (first, second) => first.left < second.right - .5 && second.left < first.right - .5
+        && first.top < second.bottom - .5 && second.top < first.bottom - .5;
+      const trail = box(row.querySelector('.v3-run-trailing'));
+      return {row: row.clientWidth, title: title.clientWidth, titleText: title.scrollWidth,
+        number: hidden ? null : (displayed(full) ? full : short).textContent,
+        badgeInTree: displayed(badge), status: status.textContent.trim(),
+        statusWidth: status.clientWidth, statusTextWidth: status.scrollWidth,
+        statusFits: status.scrollWidth <= status.clientWidth,
+        overlap: overlaps(box(title), trail) || (!hidden && (overlaps(box(badge), trail) || overlaps(box(badge), box(title)))),
+        page: document.documentElement.scrollWidth, viewport: innerWidth};
+    }""")
+
+
+def check_run_row(row, language):
+    metrics = measure_run_row(row)
+    full = copy_for(language, "sessions")["sessionNumber"].replace("{{number}}", "1")
+    number = None if metrics["row"] <= 320 else "#1" if metrics["row"] <= 400 else full
+    assert metrics["title"] >= min(96, metrics["titleText"]) and metrics["title"] > 0, metrics
+    assert metrics["number"] == number and metrics["badgeInTree"] and not metrics["overlap"], metrics
+    assert metrics["page"] <= metrics["viewport"], metrics
+    assert metrics["statusFits"], metrics
+    expect(row.get_by_role("button").first).to_have_accessible_name(re.compile(re.escape(full)))
+    if number:
+        expect(row.get_by_role("button").first).to_have_accessible_name(re.compile(re.escape(number)))
+    return metrics
+
+
+def sweep_usage_retry(browser, base, out, notes, operations):
+    fake = AdminFake("en", usage_fixtures())
+    fake.stats = "error"
+    context, page, _ = page_for(browser, base, 1440, "en", fake)
+    try:
+        open_settings(page)
+        choose(page, copy_for("en", "settings"), "usage_stats")
+        detail = page.locator(".config-detail")
+        stats = copy_for("en", "admin")["stats"]
+        retry = detail.get_by_role("button", name=stats["retry"], exact=True)
+        retry.focus()
+        fake.stats = "ready"
+        retry.press("Enter")
+        summary = detail.locator(".usage-stats-summary")
+        expect(summary).to_be_focused()
+        outline = summary.evaluate("el => getComputedStyle(el).outlineStyle")
+        assert outline != "auto", outline
+        record(page, out, notes, "en", "usage-retry-success", 1440, page.get_by_role("dialog"))
+        operations.append(f"- en 1440px 사용량 재시도 성공 · 요약에 초점, outline-style `{outline}`.")
+    finally:
+        context.close()
+
+
 def capture_dashboard(browser, base, out, notes, operations, languages):
     for language in languages:
         widths = (1440,) if language == "ko" else (1440, 360)
         for width in widths:
             dashboard(browser, base, out, notes, operations, language, width)
-        if language != "ko":
-            pas(browser, base, out, notes, language)
     if "ja" in languages:
         card_recovery(browser, base, out, notes, operations)
 
@@ -466,10 +795,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path, help="Directory for screenshots and operations.md")
     parser.add_argument("--language", choices=tuple(SAMPLES), help="Run one language and write a separate operations file")
-    parser.add_argument("--layout-only", action="store_true", help="Measure the CJK layout and accessible-name contracts")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--layout-only", action="store_true", help="Measure the CJK layout and accessible-name contracts")
+    mode.add_argument("--sweep", action="store_true", help="Capture card #1961 web cleanup screens")
+    mode.add_argument("--folder-head", action="store_true", help="Check only the folder headers from card #1961")
     args = parser.parse_args()
-    if args.language == "en" and not args.layout_only:
-        parser.error("--language en requires --layout-only")
+    if args.language == "en" and not (args.layout_only or args.sweep or args.folder_head):
+        parser.error("--language en requires --layout-only, --sweep, or --folder-head")
     args.output.mkdir(parents=True, exist_ok=True)
     notes, operations, layout_failures = [], [], []
     proc, base = start_vite()
@@ -478,7 +810,14 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             languages = (args.language,) if args.language else tuple(SAMPLES)
-            if args.layout_only:
+            if args.sweep:
+                for language in languages:
+                    sweep(browser, base, args.output, notes, operations, language)
+            elif args.folder_head:
+                for language in languages:
+                    for status in FOLDER_HEADER_STATES:
+                        folder_header_review(browser, base, args.output, notes, operations, language, status=status)
+            elif args.layout_only:
                 for language in languages:
                     failures, detail_font = layout_review(browser, base, args.output, language)
                     layout_failures.extend(failures)
@@ -486,6 +825,8 @@ def main():
                         mobile_tabs_sample(browser, base, args.output, detail_font)
             else:
                 capture_dashboard(browser, base, args.output, notes, operations, [lang for lang in languages if lang != "en"])
+            if (args.sweep or args.folder_head) and "en" in languages:
+                folder_header_review(browser, base, args.output, notes, operations, "en", sample=True)
 
     finally:
         if proc.poll() is None:
@@ -496,8 +837,13 @@ def main():
             raise SystemExit("\n".join(layout_failures))
         print("CJK layout and accessible names passed", flush=True)
         return
-    report = f"operations-{args.language}.md" if args.language else "operations.md"
+    report_key = "-folder-head" if args.folder_head else ""
+    report = f"operations{report_key}{'-' + args.language if args.language else ''}.md"
     command = f"python3 -P scripts/visual-check/lang_cjk.py --output {args.output}"
+    if args.sweep:
+        command += " --sweep"
+    if args.folder_head:
+        command += " --folder-head"
     if args.language:
         command += f" --language {args.language}"
     (args.output / report).write_text("\n".join([

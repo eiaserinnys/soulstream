@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeAccountList } from "../../../../packages/wire-schema/generated/typescript/index";
@@ -15,8 +14,9 @@ vi.mock("@seosoyoung/soul-ui", () => ({
 }));
 
 import { ClaudeCentralReceiveRow } from "./ClaudeCentralReceiveRow";
+import { buttonByText, click, createDomView, enableReactAct, settleTicks, type DomView } from "../../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 function data(value: unknown): Response {
   return Response.json(value);
@@ -30,67 +30,56 @@ function settings(receive: boolean, defaultReceive = false): ClaudeCentralSettin
   };
 }
 
+let view: DomView;
 let host: HTMLDivElement;
-let root: Root;
 let client: QueryClient;
 
 beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  view = createDomView();
+  host = view.container;
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 });
 
 afterEach(async () => {
-  await act(async () => root.unmount());
+  await view.dispose();
   client.clear();
-  host.remove();
 });
 
-async function settle() {
-  await act(async () => {
-    for (let index = 0; index < 10; index += 1) {
-      await Promise.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-  });
+const settle = () => settleTicks(10);
+
+async function press(element: HTMLElement) {
+  await click(element);
+  await settle();
 }
 
 async function mount(request: typeof fetch) {
-  await act(async () => root.render(
+  await view.render(
     <QueryClientProvider client={client}>
       <ClaudeCentralReceiveRow nodeId="node-a" request={request} />
     </QueryClientProvider>,
-  ));
+  );
   await settle();
 }
 
 const row = () => host.querySelector<HTMLElement>('[data-testid="claude-central-receive"]')!;
 const switchEl = () => host.querySelector<HTMLButtonElement>('[data-testid="claude-central-receive-switch"]')!;
 
-function button(label: string): HTMLButtonElement {
-  const found = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((item) => item.textContent?.trim() === label);
-  if (!found) throw new Error(`Missing button: ${label}`);
-  return found;
-}
-
 describe("ClaudeCentralReceiveRow", () => {
   it("draws the node's saved receive value and writes only that node through the central settings PUT", async () => {
     const initial = settings(true);
     const next = settings(false);
-    const accountList: ClaudeAccountList = { mode: "pool", accounts: [], pool: null, fable_pool: null };
+    const accountList: ClaudeAccountList = { mode: "pool", accounts: [], pool: null, scoped_pools: {} };
     const request = vi.fn<typeof fetch>(async (_input, init) => {
       if (init?.method === "PUT") return data(next);
       return data(initial);
     });
     client.setQueryData(["claude-auth-accounts", "node-a"], accountList);
 
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
     expect(row().dataset.receive).toBe("on");
     expect(switchEl().getAttribute("aria-checked")).toBe("true");
 
-    await act(async () => switchEl().click());
-    await settle();
+    await press(switchEl());
 
     expect(request).toHaveBeenCalledWith("/api/claude-auth/central/settings", expect.objectContaining({
       method: "PUT",
@@ -110,10 +99,9 @@ describe("ClaudeCentralReceiveRow", () => {
       if (init?.method === "PUT") return new Promise<Response>((resolve) => { resolvePut = resolve; });
       return data(initial);
     });
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
 
-    await act(async () => switchEl().click());
-    await settle();
+    await press(switchEl());
     expect(row().dataset.receive).toBe("off");
     expect(switchEl().disabled).toBe(true);
 
@@ -135,10 +123,9 @@ describe("ClaudeCentralReceiveRow", () => {
       }
       return data(initial);
     });
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
 
-    await act(async () => switchEl().click());
-    await settle();
+    await press(switchEl());
     expect(row().dataset.receive).toBe("on");
     expect(switchEl().getAttribute("aria-checked")).toBe("true");
     expect(switchEl().disabled).toBe(false);
@@ -151,8 +138,7 @@ describe("ClaudeCentralReceiveRow", () => {
     expect(Array.from(host.querySelectorAll("button")).some((item) => item.textContent?.trim() === "다시 시도")).toBe(false);
 
     // 다시 시도는 스위치를 다시 누르는 것이다.
-    await act(async () => switchEl().click());
-    await settle();
+    await press(switchEl());
     expect(puts).toBe(2);
     expect(request).toHaveBeenLastCalledWith("/api/claude-auth/central/settings", expect.objectContaining({
       method: "PUT",
@@ -168,7 +154,7 @@ describe("ClaudeCentralReceiveRow", () => {
       if (fail) throw new Error("설정을 읽지 못했습니다");
       return data(settings(true));
     });
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
 
     // 이름은 남고 스위치 자리만 다시 시도로 바뀐다.
     expect(row().textContent).toContain("중앙 풀 받기");
@@ -176,8 +162,7 @@ describe("ClaudeCentralReceiveRow", () => {
     expect(host.querySelector('[data-testid="claude-central-receive-switch"]')).toBeNull();
 
     fail = false;
-    await act(async () => button("다시 시도").click());
-    await settle();
+    await press(buttonByText("다시 시도", host));
     expect(request).toHaveBeenCalledTimes(2);
     expect(switchEl().getAttribute("aria-checked")).toBe("true");
   });

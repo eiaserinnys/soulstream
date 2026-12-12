@@ -5,6 +5,7 @@ import { Check, ChevronRight, Copy, RotateCw } from 'lucide-react';
 import type { PersistentSession } from '../lib/persistent-sessions';
 import { formatClock, formatStamp, inboundRequestStatusLabel, lastReceivedLabel, sessionName, sessionShortName, WebhooksError, type WebhookTranslate, type InboundRequest, type InboundWebhook, type IssuedInboundWebhook, type WebhookAuthMode, type WebhooksApi } from '../lib/webhooks-api';
 import { CatalogSelectionField } from './CatalogSelectionField';
+import { InboundReactionRules } from './InboundReactionRules';
 import { busyButtonClassName } from './config/busy-button';
 import { SettingsAlert, SettingsField, SettingsMultilineField } from './config/SettingsListDetail';
 import './config/owned-agents.css';
@@ -280,6 +281,7 @@ export function InboundWebhooksSection({ api, items, error, reload, names, sessi
             {selected.state === 'active' && <div className="webhooks-values">
               {valueRow('detail-url', t('webhooks.common.address'), t('webhooks.common.copyAddress'), selected.url, addressCopy)}
             </div>}
+            {selected.state === 'active' && <InboundReactionRules key={selected.id} id={selected.id} api={api}/>}
             <div className="webhooks-records">
               <div className="owned-agents-row">
                 <p className="webhooks-records-head">{t('webhooks.inbound.recentRequests')}</p>

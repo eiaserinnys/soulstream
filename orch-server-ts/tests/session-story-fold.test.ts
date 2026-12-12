@@ -53,6 +53,17 @@ const CONFIG: TurnSummaryConfig = {
 };
 
 describe("SessionStoryFoldService", () => {
+  it("uses a supplied enabled config when stored session summaries are disabled", async () => {
+    const repository = fakeRepository({ count: 10 });
+    const generator = fakeGenerator({ narrative: "[T1] 완료.", highlight: "완료." });
+    const service = new SessionStoryFoldService({ repository, generator,
+      configService: { read: () => ({ ...CONFIG, sessionEnabled: false }) },
+      logger: { info: vi.fn(), warn: vi.fn() } });
+    await service.foldIfNeeded("session-a");
+    expect(generator.generate).not.toHaveBeenCalled();
+    await service.foldIfNeeded("session-a", { ...CONFIG, sessionEnabled: true });
+    expect(generator.generate).toHaveBeenCalledTimes(1);
+  });
   it.each(["batch", "completed_chunk", "completed"] as const)(
     "uses the story timeout, length instruction, and context in %s logs",
     async (kind) => {

@@ -114,7 +114,6 @@ function makeRuntime(worktreeService: WorktreeService): McpRuntime {
     onResume: () => undefined,
     agentRegistry: new AgentRegistry([]),
     agentProfileSource: {},
-    agentConfigService: {},
     mcpConfigService: {},
     catalogService: {},
     worktreeService,

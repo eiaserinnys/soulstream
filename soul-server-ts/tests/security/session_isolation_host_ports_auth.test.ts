@@ -192,6 +192,18 @@ describe("session isolation host ports — auth preparation", () => {
     await expect(ports.verifyAuthPreparation(codexPreparation(fixture))).resolves.toBeUndefined();
   });
 
+  it("codex-grant는 codex-cli 0.177.3 실행 파일을 허용한다", async () => {
+    const fixture = await createCodexFixture();
+    mkdirSync(join(fixture.root, "bin"));
+    writeFileSync(fixture.codexExecutable, "#!/bin/sh\nprintf 'codex-cli 0.177.3\\n'\n", { mode: 0o755 });
+    const ports = createIsolationHostPorts({
+      ...createDeps(fixture.root, { codexExecutable: fixture.codexExecutable }),
+      runCommand: undefined,
+    });
+
+    await expect(ports.verifyAuthPreparation(codexPreparation(fixture))).resolves.toBeUndefined();
+  });
+
   it("codex-grant는 auth.json mode 0644를 거절한다", async () => {
     const fixture = await createCodexFixture();
     const { ports } = createCodexPorts(fixture);
@@ -290,14 +302,14 @@ describe("session isolation host ports — host queries", () => {
     const root = await makeTempDir("host-ports-git-");
     const recording = createRecordingRunCommand(() => ({
       exitCode: 0,
-      stdout: "/home/eias/workspace/.projects/soulstream/.git\n",
+      stdout: "/home/user/workspace/.projects/soulstream/.git\n",
       stderr: "",
     }));
     const deps = createDeps(root, { runCommand: recording.runCommand });
 
     await expect(
       createIsolationHostPorts(deps).resolveGitCommonDir("/repo"),
-    ).resolves.toBe("/home/eias/workspace/.projects/soulstream/.git");
+    ).resolves.toBe("/home/user/workspace/.projects/soulstream/.git");
     expect(recording.calls[0]?.command).toBe("git");
     expect(recording.calls[0]?.args).toEqual([
       "-C",
@@ -342,17 +354,17 @@ describe("session isolation host ports — host queries", () => {
     const root = await makeTempDir("host-ports-pnpm-");
     const recording = createRecordingRunCommand(() => ({
       exitCode: 0,
-      stdout: "  /home/eias/.local/share/pnpm/store/v10\n",
+      stdout: "  /home/user/.local/share/pnpm/store/v10\n",
       stderr: "",
     }));
     const deps = createDeps(root, { runCommand: recording.runCommand });
     const ports = createIsolationHostPorts(deps);
 
     await expect(ports.resolveMainPackageStorePath()).resolves.toBe(
-      "/home/eias/.local/share/pnpm/store/v10",
+      "/home/user/.local/share/pnpm/store/v10",
     );
     await expect(ports.resolveMainPackageStorePath()).resolves.toBe(
-      "/home/eias/.local/share/pnpm/store/v10",
+      "/home/user/.local/share/pnpm/store/v10",
     );
     expect(recording.calls).toHaveLength(1);
     expect(recording.calls[0]?.command).toBe("pnpm");

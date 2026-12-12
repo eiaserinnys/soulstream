@@ -7,13 +7,13 @@ import type { CardDispatchRepository, DispatchCard } from "../src/cards/card_dis
 import { ModelPresetAvailabilityService } from "../src/model/model_preset_availability.js";
 import { strictOrchestrationUsage } from "../src/cards/orchestration_usage.js";
 import type { NodeConnectionSnapshot } from "../src/node/registry_types.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 function queuedCard(): DispatchCard {
   const now = new Date("2026-10-01T12:00:00Z");
-  return { id: "queued-1", number: 1, color: "yellow", folder_id: "original-folder", folder_name: "작업 폴더", position_key: "a", queue_position_key: "a", title: "작업", request: "요청", attachments:[], items:[], now:null, brief: "", blocked_kind: null, blocked_detail: null, wake_at: null, waiting_for: null, limit_resume_session_id:null,limit_resume_at:null, snoozed_until: null, node_id: "node", model_preset: null, status: "queued", archived: false, version: 1, assignee_kind: "agent", assignee_agent_id: "worker", assignee_session_id: null, assignee_user_id: null, created_session_id: null, created_event_id: null, updated_session_id: null, updated_event_id: null, completed_kind: null, completed_session_id: null, completed_event_id: null, completed_user_id: null, completed_at: null, created_at: now, updated_at: now };
+  return { id: "queued-1", number: 1, color: "yellow", folder_id: "original-folder", folder_name: "작업 폴더", position_key: "a", queue_position_key: "a", title: "작업", request: "요청", attachments:[], items:[], close_when:"review", now:null, brief: "", blocked_kind: null, blocked_detail: null, wake_at: null, waiting_for: null, limit_resume_session_id:null,limit_resume_at:null, snoozed_until: null, node_id: "node", model_preset: null, status: "queued", archived: false, version: 1, assignee_kind: "agent", assignee_agent_id: "worker", assignee_session_id: null, assignee_user_id: null, created_session_id: null, created_event_id: null, updated_session_id: null, updated_event_id: null, completed_kind: null, completed_session_id: null, completed_event_id: null, completed_user_id: null, completed_at: null, created_at: now, updated_at: now };
 }
 function runningCard(id: string, patch: Partial<DispatchCard> = {}): DispatchCard {
   return { ...queuedCard(), id, title: id, status: "running", request: "running request", brief: "running brief", ...patch };
@@ -21,7 +21,7 @@ function runningCard(id: string, patch: Partial<DispatchCard> = {}): DispatchCar
 const settings: OrchestrationSettings = {
   key: "card_orchestration", version: 1, updatedAt: "2026-10-01T12:00:00Z", updatedBy: "admin",
   policy: { enabled: true, usageMaxAgeMs: 300000, sessionFolderId: null, systemFolderParentId: null,
-    candidates: [{ agentId: "ariella-orchestrator", nodeId: "node", modelPreset: "claude-opus", minimumRemainingPercent: 15 }] },
+    candidates: [{ agentId: "agent-k-orchestrator", nodeId: "node", modelPreset: "claude-sigma", minimumRemainingPercent: 15 }] },
 };
 type DecisionSession = { status: string; last_assistant_text: string; termination_event_id: number; metadata: unknown };
 /** Shared durable state survives constructing another coordinator. Claims mirror SQL CAS/lease semantics. */
@@ -123,7 +123,7 @@ function harness(state = durableState(), options: {
       const provider = { status: "auto" as const, source: "claude-api", sourceKind: "remote" as const, observedAt: state.quotaObservedAt, weeklyRemainingPercent: state.quotaRemaining, weeklyResetAt: null, shortRemainingPercent: state.quotaRemaining, shortResetAt: null, quotas: [{ id: "claude:5h", label: "5시간", window: "5h", model: null, remainingPercent: state.quotaRemaining, resetAt: null, purpose: "execution" as const }], stale: false, fetchedAt: state.quotaObservedAt };
       const snapshot = { generatedAt: state.quotaObservedAt, collectedAt: state.quotaObservedAt, nodes: [{ nodeId: "node", fetchedAt: state.quotaObservedAt, stale: false, staleSince: null, providers: { claude: provider, codex: null, antigravity: null, opencode_go: null } }] };
       for (const candidate of candidates) {
-        const usage = strictOrchestrationUsage(candidate.nodeId, { usage_provider: "claude", usage_model_id: "opus" }, snapshot, new Date(Date.parse("2026-10-01T12:00:00Z") + state.now), candidate.minimumRemainingPercent);
+        const usage = strictOrchestrationUsage(candidate.nodeId, { usage_provider: "claude", usage_model_id: "model-sigma" }, snapshot, new Date(Date.parse("2026-10-01T12:00:00Z") + state.now), candidate.minimumRemainingPercent);
         if (usage.available) return { candidate, reason: null, instructionsRevision: state.instructionsRevision };
       }
       return { candidate: null, reason: "quota_below_threshold" };
@@ -396,15 +396,15 @@ describe("card orchestration logical-input cost and durable replay", () => {
 
 describe("validated advertised preset accessor", () => {
   it("exposes provider scope without ordinary permissive availability and rejects missing/offline nodes", () => {
-    const preset = { id: "claude-opus", label: "Opus", backend: "claude", available: true, usage_provider: "claude", usage_model_id: "opus" };
+    const preset = { id: "claude-sigma", label: "Opus", backend: "claude", available: true, usage_provider: "claude", usage_model_id: "model-sigma" };
     const service = new ModelPresetAvailabilityService({ getConnectedNode: id => id === "node" ? { nodeId: "node", modelPresets: [preset] } as NodeConnectionSnapshot : undefined }, {
       getSummary: () => ({ generatedAt: "", collectedAt: null, nodes: [] }),
       getLimitRejection: () => null,
       getClaudePoolAccountsForAvailability: (_nodeId, accounts) => accounts,
     }, catalog);
-    expect(service.resolveStaticForNode("node", "claude-opus")).toEqual(preset);
+    expect(service.resolveStaticForNode("node", "claude-sigma")).toEqual(preset);
     expect(() => service.resolveStaticForNode("node", "missing")).toThrow("not advertised");
-    expect(() => service.resolveStaticForNode("offline", "claude-opus")).toThrow("not advertised");
+    expect(() => service.resolveStaticForNode("offline", "claude-sigma")).toThrow("not advertised");
   });
 });
 
@@ -429,7 +429,7 @@ it("keeps the admission declaration and adds check-item guidance to an automatic
  }]>)[0]![0];
  expect(persisted.admission.workerInput.prompt).toContain("커멘트 ID: user-comment");
  expect(persisted.admission.workerInput.prompt).not.toMatch(/## (같은 폴더에서 실행 중인 다른 카드|지금 실행 중인 다른 카드 세션)/);
- expect(persisted.admission.workerInput.prompt).toMatch(/\n\n자동 배정 실행이다\. 일을 시작할 때 get_card로 version을 읽어 start_card_work를 부른다\.$/);
+ expect(persisted.admission.workerInput.prompt).toMatch(/\n\n자동 배정 실행이다\. 일을 시작할 때 위 판 번호로 start_card_work를 부른다\.$/);
  expect(persisted.admission.workerInput.prompt).not.toContain("## 카드 규칙");
  expect(persisted.admission.workerInput.prompt).not.toContain("## 대기열");
 });
@@ -445,7 +445,7 @@ it("filters running cards in an automatic worker prompt and keeps its final guid
  ];
  await h.coordinator.decisionEnded([...h.state.runs.values()].at(-1)!.session_id);
  const persisted=(h.recordDispatch.mock.calls as unknown as Array<[{admission:{workerInput:{prompt:string}}}]>)[0]![0];
- expect(persisted.admission.workerInput.prompt).toMatch(/## 같은 폴더에서 실행 중인 다른 카드\n#2 같은 폴더 작업\n\n자동 배정 실행이다\. 일을 시작할 때 get_card로 version을 읽어 start_card_work를 부른다\.$/);
+ expect(persisted.admission.workerInput.prompt).toMatch(/## 같은 폴더에서 실행 중인 다른 카드\n#2 같은 폴더 작업\n\n자동 배정 실행이다\. 일을 시작할 때 위 판 번호로 start_card_work를 부른다\.$/);
  expect(persisted.admission.workerInput.prompt).not.toContain("다른 폴더 작업");
  expect(persisted.admission.workerInput.prompt).not.toContain("#1 queued-1");
 });

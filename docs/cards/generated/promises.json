@@ -1,6 +1,6 @@
 {
-  "configurationCount": 3834,
-  "definitionCount": 269,
+  "configurationCount": 3604,
+  "definitionCount": 281,
   "promises": [
     {
       "id": 1,
@@ -64,14 +64,9 @@
     {
       "id": 6,
       "name": "기다리는 카드는 판의 장이나 시각으로 나가는 길이 있다",
-      "kept": false,
-      "violations": 195,
-      "example": [
-        "PAS_APPEARS",
-        "{\"type\":\"CREATE\",\"actor\":\"human\",\"facts\":{\"queued\":false,\"assigneeInput\":\"none\"}}",
-        "{\"type\":\"SET_STATUS\",\"actor\":\"human\",\"facts\":{\"target\":\"question\",\"claim\":false,\"supervises\":false,\"wait\":\"missing\"}}",
-        "ACK_CARD"
-      ],
+      "kept": true,
+      "violations": 0,
+      "example": [],
       "discrepancies": []
     },
     {
@@ -123,12 +118,7 @@
     }
   ],
   "marks": {
-    "states": [
-      "s_question",
-      "s_noReport",
-      "s_other",
-      "s_limit"
-    ],
+    "states": [],
     "transitions": []
   }
 }

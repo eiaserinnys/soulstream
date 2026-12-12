@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../SidebarPane', () => ({ SidebarPane: () => null }));
 jest.mock('../MainListPane', () => ({ MainListPane: () => null }));
 jest.mock('../TabletSessionFeedPane', () => ({ TabletSessionFeedPane: () => null }));

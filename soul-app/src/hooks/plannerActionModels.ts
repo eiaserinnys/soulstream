@@ -1,17 +1,10 @@
 import * as Crypto from 'expo-crypto';
+import { translate } from '../i18n/appI18n';
 import type {
   PlannerBlock,
-  PlannerPage,
   PlannerSessionSummary,
 } from '../api/plannerTypes';
 import { isPlannerDescriptionRoot } from '../lib/planner-description-blocks';
-
-export function pendingPage(id: string, title: string): PlannerPage {
-  return {
-    id, title: title.trim(), version: 0, archived: false,
-    metadata: { pending: true }, createdAt: '', updatedAt: '',
-  };
-}
 
 export function projectDescriptionBlocks(
   blocks: PlannerBlock[],
@@ -43,7 +36,7 @@ export function pendingPlannerSession(
 }
 
 export function pendingId(prefix: string): string {
-  if (typeof Crypto.randomUUID !== 'function') throw new Error('UUID 생성 기능을 사용할 수 없습니다.');
+  if (typeof Crypto.randomUUID !== 'function') throw new Error(translate('app-planner:error.uuidUnavailable'));
   return `soul-app-v3-pending-${prefix}-${Crypto.randomUUID()}`;
 }
 

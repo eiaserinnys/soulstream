@@ -22,6 +22,7 @@ import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
 import { TaskInitialMessagePublisher } from "../../src/task/task_initial_message_publisher.js";
 import type { Task } from "../../src/task/task_models.js";
 import { createInputMaterialPart } from "../../src/context/input_material_parts.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const claudeAgent: AgentProfile = {
   id: "claude-default",
@@ -38,16 +39,12 @@ const codexAgent: AgentProfile = {
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-turn-input",
     prompt: "사용자 요청",
-    status: "running",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeContext(overrides: Partial<PreparedContext> = {}): PreparedContext {
@@ -120,7 +117,10 @@ function makeSubject(options: {
 } = {}) {
   const contextBuilder = {
     build: vi.fn().mockResolvedValue(makeContext()),
-    buildSystemPrompt: vi.fn().mockResolvedValue("resume system instructions"),
+    buildSystemPrompt: vi.fn().mockResolvedValue({
+      effectiveSystemPrompt: "resume system instructions",
+      claudeSystemPromptBlocks: ["resume system instructions", SYSTEM_PROMPT_DYNAMIC_BOUNDARY],
+    }),
     buildFollowupContext: vi.fn().mockResolvedValue({
       contextItems: [
         {
@@ -153,7 +153,7 @@ function makeSubject(options: {
     publishContextManifestBestEffort: vi.fn().mockResolvedValue(undefined),
     ...options.initialMessagePublisher,
   };
-  const logger = { warn: vi.fn() } as unknown as Logger;
+  const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
   const builder = new TaskTurnInputBuilder({
     contextBuilder: contextBuilder as unknown as ExecutionContextBuilderPort,
     initialMessagePublisher: initialMessagePublisher as unknown as TaskInitialMessagePublisherPort,
@@ -296,7 +296,7 @@ describe("TaskTurnInputBuilder", () => {
     expect(contextBuilder.build).toHaveBeenCalledWith(task, claudeAgent);
   });
 
-  it.each(["claude", "antigravity", "opencode"] as const)("prepares a new %s turn by splitting systemPrompt from prompt text", async (backend) => {
+  it.each(["claude", "antigravity"] as const)("prepares a new %s turn by splitting systemPrompt from prompt text", async (backend) => {
     const agent = { ...claudeAgent, backend };
     const ctx = makeContext();
     const task = makeTask({
@@ -361,10 +361,10 @@ describe("TaskTurnInputBuilder", () => {
     expect(input.systemPrompt).toBe("system instructions");
   });
 
-  it.each(["antigravity", "claude", "opencode"] as const)("preserves the approved empty-instruction first turn for %s", async backend => {
+  it.each(["antigravity", "claude"] as const)("preserves the approved empty-instruction first turn for %s", async backend => {
     const { builder } = makeSubject({ contextBuilder: { build: vi.fn().mockResolvedValue({ ...makeContext(), effectiveSystemPrompt: undefined }) } });
     const input = await builder.prepareInitialTurnInput(makeTask(), { ...claudeAgent, backend });
-    expect(input.systemPrompt).toBe(backend === "antigravity" || backend === "opencode" ? "" : undefined);
+    expect(input.systemPrompt).toBe(backend === "antigravity" ? "" : undefined);
   });
 
   it("binds the initial public message, prepared context, and engine input to one registered input UUID", async () => {
@@ -419,7 +419,7 @@ describe("TaskTurnInputBuilder", () => {
         user: "u",
         deliveryId: "delivery-generation-1",
         runnerInterventionId: "runner-intervention-1",
-        callerInfo: { source: "browser", display_name: "서소영" },
+        callerInfo: { source: "browser", display_name: "새마음" },
         context: [
           { key: "assigned_cards", label: "stale", content: "stale assigned cards" },
           { key: "delivery_context", label: "Delivery", content: "delivery facts" },
@@ -435,7 +435,7 @@ describe("TaskTurnInputBuilder", () => {
     const manifestPublisher = new TaskInitialMessagePublisher({
       persistence: { enqueueEvent } as never,
       broadcaster: {} as never,
-      logger: { warn: vi.fn() } as unknown as Logger,
+      logger: { info: vi.fn(), warn: vi.fn() } as unknown as Logger,
     });
     const prepareAttachmentInput = vi.fn().mockResolvedValue({
       text: "이번 요청", attachmentPaths: ["/cache/generation.png"],
@@ -647,7 +647,7 @@ describe("TaskTurnInputBuilder", () => {
         cards: [],
       }),
     } as unknown as SessionDB;
-    const logger = { warn: vi.fn() } as unknown as Logger;
+    const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
     const contextBuilder = new ExecutionContextBuilder(
       db,
       new AgentRegistry([scopedAgent]),
@@ -810,6 +810,77 @@ describe("TaskTurnInputBuilder", () => {
     expect(initialMessagePublisher.publishInitialMessages).not.toHaveBeenCalled();
   });
 
+  it("records the elapsed milliseconds of context build and initial message publication", async () => {
+    const { builder, logger } = makeSubject();
+
+    await builder.prepareInitialTurnInput(makeTask(), claudeAgent);
+
+    expect(logger.info).toHaveBeenCalledWith(
+      {
+        sessionId: "sess-turn-input",
+        buildContextMs: expect.any(Number),
+        publishInitialMessagesMs: expect.any(Number),
+      },
+      "initial turn input stage timing",
+    );
+  });
+
+  it("carries the first-turn system prompt on a Claude follow-up without re-injecting context", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({ markdown: "# agent rules" }), { status: 200 })) as typeof fetch;
+    try {
+      const agent: AgentProfile = {
+        ...claudeAgent,
+        atom_contexts: [{ node_id: "22222222-3333-4444-5555-666666666666", depth: 3, titles_only: false }],
+      };
+      const db = {
+        getResumeContext: vi.fn().mockResolvedValue({
+          session: { folder_id: "f-1" },
+          folderSessions: { sessions: [], total: 0 },
+          runningSessions: { sessions: [], total: 0 },
+          predecessor: null,
+        }),
+        getSession: vi.fn().mockResolvedValue({ folder_id: "f-1" }),
+        getFolderById: vi.fn().mockResolvedValue({
+          id: "f-1", name: "folder", sort_order: 0, settings: { folderPrompt: "folder prompt" },
+        }),
+      } as unknown as SessionDB;
+      const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
+      const builder = new TaskTurnInputBuilder({
+        contextBuilder: new ExecutionContextBuilder(
+          db,
+          new AgentRegistry([agent]),
+          { nodeId: "test-node", atom: { enabled: true, serverUrl: "https://atom.test", apiKey: "k" } },
+          logger,
+        ),
+        initialMessagePublisher: {
+          publishInitialMessages: vi.fn().mockResolvedValue(undefined),
+          publishContextManifestBestEffort: vi.fn().mockResolvedValue(undefined),
+        },
+        logger,
+      });
+      const task = makeTask({ systemPrompt: "task prompt" });
+
+      const first = await builder.prepareInitialTurnInput(task, agent);
+      task.codexThreadId = "claude-session-1";
+      const followup = await builder.prepareFollowupTurnInput(task, agent, [{ text: "계속", user: "u" }]);
+
+      expect(first.claudeSystemPromptBlocks).toEqual([
+        expect.stringContaining("# agent rules"),
+        SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
+        "folder prompt",
+        "task prompt",
+      ]);
+      expect(followup.systemPrompt).toBe(first.systemPrompt);
+      expect(followup.claudeSystemPromptBlocks).toEqual(first.claudeSystemPromptBlocks);
+      expect(first.prompt).toContain("<soulstream_session>");
+      expect(followup.prompt).not.toContain("<soulstream_session>");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("prepares an auto-resume Claude turn without rebuilding first-turn context", async () => {
     const task = makeTask({
       codexThreadId: "claude-session-1",
@@ -830,7 +901,6 @@ describe("TaskTurnInputBuilder", () => {
     const input = await builder.prepareInitialTurnInput(task, claudeAgent);
 
     expect(contextBuilder.build).not.toHaveBeenCalled();
-    expect(contextBuilder.buildSystemPrompt).not.toHaveBeenCalled();
     expect(contextBuilder.buildFollowupContext).toHaveBeenCalledWith(
       task,
       claudeAgent,
@@ -841,7 +911,8 @@ describe("TaskTurnInputBuilder", () => {
       }),
     );
     expect(initialMessagePublisher.publishInitialMessages).not.toHaveBeenCalled();
-    expect(input.systemPrompt).toBeUndefined();
+    expect(input.systemPrompt).toBe("resume system instructions");
+    expect(input.claudeSystemPromptBlocks).toEqual(["resume system instructions", SYSTEM_PROMPT_DYNAMIC_BOUNDARY]);
     expect(input.imageAttachmentPaths).toEqual(["/tmp/incoming/sess/a.png"]);
     expect(input.prompt).toContain("<prior>");
     expect(input.prompt).toContain("remember this");
@@ -881,13 +952,13 @@ describe("TaskTurnInputBuilder", () => {
   it("does not duplicate the user_message already persisted when auto-resume was accepted", async () => {
     const callerInfo = {
       source: "agent",
-      display_name: "서소영",
-      agent_id: "seosoyoung",
+      display_name: "새마음",
+      agent_id: "agent-s",
     };
     const context = [{ key: "handover", label: "Handover", content: "done" }];
     const intervention = {
       text: "후속 확인",
-      user: "seosoyoung",
+      user: "agent-s",
       callerInfo,
       attachmentPaths: ["/tmp/incoming/sess/screen.png"],
       context,
@@ -905,7 +976,7 @@ describe("TaskTurnInputBuilder", () => {
     const persistEvent = vi.fn().mockResolvedValue(88);
     const handleSideEffects = vi.fn().mockResolvedValue(undefined);
     const emitEventEnvelope = vi.fn().mockResolvedValue(undefined);
-    const logger = { warn: vi.fn() } as unknown as Logger;
+    const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
     const initialMessagePublisher = new TaskInitialMessagePublisher({
       broadcaster: { emitEventEnvelope } as never,
       logger,
@@ -913,7 +984,10 @@ describe("TaskTurnInputBuilder", () => {
     });
     const contextBuilder = {
       build: vi.fn().mockResolvedValue(makeContext()),
-      buildSystemPrompt: vi.fn().mockResolvedValue("resume system instructions"),
+      buildSystemPrompt: vi.fn().mockResolvedValue({
+        effectiveSystemPrompt: "resume system instructions",
+        claudeSystemPromptBlocks: ["resume system instructions", SYSTEM_PROMPT_DYNAMIC_BOUNDARY],
+      }),
       buildFollowupContext: vi.fn().mockResolvedValue({
         contextItems: [],
       }),
@@ -927,7 +1001,6 @@ describe("TaskTurnInputBuilder", () => {
     const input = await builder.prepareInitialTurnInput(task, claudeAgent);
 
     expect(contextBuilder.build).not.toHaveBeenCalled();
-    expect(contextBuilder.buildSystemPrompt).not.toHaveBeenCalled();
     expect(contextBuilder.buildFollowupContext).toHaveBeenCalledWith(
       task,
       claudeAgent,
@@ -937,7 +1010,8 @@ describe("TaskTurnInputBuilder", () => {
         currentCallerInfo: callerInfo,
       }),
     );
-    expect(input.systemPrompt).toBeUndefined();
+    expect(input.systemPrompt).toBe("resume system instructions");
+    expect(input.claudeSystemPromptBlocks).toEqual(["resume system instructions", SYSTEM_PROMPT_DYNAMIC_BOUNDARY]);
     expect(input.prompt).toContain("후속 확인");
     expect(persistEvent).not.toHaveBeenCalled();
     expect(emitEventEnvelope).not.toHaveBeenCalled();
@@ -1082,7 +1156,7 @@ describe("TaskTurnInputBuilder", () => {
         cards: [],
       }),
     } as unknown as SessionDB;
-    const logger = { warn: vi.fn() } as unknown as Logger;
+    const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
     const contextBuilder = new ExecutionContextBuilder(
       db,
       new AgentRegistry([codexAgent]),
@@ -1179,7 +1253,7 @@ describe("TaskTurnInputBuilder", () => {
         cards: [],
       }),
     } as unknown as SessionDB;
-    const logger = { warn: vi.fn() } as unknown as Logger;
+    const logger = { info: vi.fn(), warn: vi.fn() } as unknown as Logger;
     const contextBuilder = new ExecutionContextBuilder(
       db,
       new AgentRegistry([codexAgent]),
@@ -1346,8 +1420,8 @@ describe("TaskTurnInputBuilder", () => {
   it("passes caller_info delta to follow-up context and records the injected caller", async () => {
     const nextCaller = {
       source: "agent",
-      display_name: "서소영",
-      agent_id: "seosoyoung",
+      display_name: "새마음",
+      agent_id: "agent-s",
     };
     const task = makeTask({
       lastInjectedCallerInfo: { source: "browser", display_name: "Alice" },
@@ -1499,7 +1573,7 @@ describe("TaskTurnInputBuilder", () => {
     expect(logger.warn).toHaveBeenCalled();
   });
 
-  it.each(["claude", "opencode"] as const)("compact 후 %s 첫 후속 턴은 full context를 한 번만 재주입한다", async backend => {
+  it.each(["claude", "antigravity"] as const)("compact 후 %s 첫 후속 턴은 full context를 한 번만 재주입한다", async backend => {
     const task = makeTask({
       needsFullContextReinjection: true,
       interventionQueue: [{ text: "after compact", user: "u" }],

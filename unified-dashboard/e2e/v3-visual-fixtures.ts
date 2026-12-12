@@ -29,6 +29,7 @@ export interface V3VisualQaRouteOptions {
   contextMenuParity?: boolean;
   taskDefaultAssignment?: boolean;
   taskAssignmentModelPreset?: string;
+  alphaInheritsSessionDefaults?: boolean;
   outsideTaskSession?: boolean;
   sessionModelPresets?: Readonly<Record<string, string | null>>;
   sessionReasoningEfforts?: Readonly<Record<string, string | null>>;
@@ -82,7 +83,7 @@ function block(
 }
 
 const pages = {
-  project: page("project-amber", "소울스트림", null, { folderId: "folder-amber" }),
+  project: page("project-amber", "가상 프로젝트", null, { folderId: "folder-amber" }),
   projectOps: page("project-ops", "Soulstream 운영", null, { folderId: "folder-ops" }),
   projectDashboard: page("project-dashboard", "대시보드", null, { folderId: "folder-dashboard" }),
   today: page("daily-2026-07-14", "2026-07-14", "2026-07-14"),
@@ -124,8 +125,8 @@ const pageReads: Record<string, { page: typeof pages.today; blocks: ReturnType<t
         titlesOnly: false,
       }),
       block("project-defaults", pages.project.id, "session_defaults", "", {
-        agentId: "roselin_codex",
-        nodeId: "eiaserinnys",
+        agentId: "agent-q_codex",
+        nodeId: "node-m",
         scope: "project",
       }),
       block("project-done", pages.project.id, "paragraph", `[[${pages.taskDone.title}]]`),
@@ -153,7 +154,7 @@ const pageReads: Record<string, { page: typeof pages.today; blocks: ReturnType<t
       block("alpha-task", pages.taskAlpha.id, "task_ref", "", { taskId: "rb-alpha", primary: true }),
       block("alpha-atom", pages.taskAlpha.id, "atom_ref", "", { instance: "atom", nodeId: "planner-design", title: "플래너 UX 원칙" }),
       block("alpha-guidance", pages.taskAlpha.id, "guidance", "대비와 잘림을 실제 픽셀로 확인", { enabled: true, scope: "session" }),
-      block("alpha-defaults", pages.taskAlpha.id, "session_defaults", "", { agentId: "roselin_codex", nodeId: "eiaserinnys", scope: "session" }),
+      block("alpha-defaults", pages.taskAlpha.id, "session_defaults", "", { agentId: "agent-q_codex", nodeId: "node-m", scope: "session" }),
     ],
   },
   [pages.taskCreated.id]: {
@@ -217,7 +218,7 @@ function task(id: string, title: string, statuses: string[], status = "open") {
       how_to: "",
       status: itemStatus,
       assignee_kind: "agent",
-      assignee_agent_id: "roselin_codex",
+      assignee_agent_id: "agent-q_codex",
       assignee_session_id: null,
       assignee_user_id: null,
       archived: false,
@@ -262,9 +263,9 @@ const sessions = [
       preview: "카드 계층과 간격 토큰을 목업에 맞춰 정리했습니다.",
       timestamp: "2026-07-13T11:20:00.000Z",
     },
-    nodeId: "eiaserinnys",
-    agentId: "roselin_codex",
-    agentName: "로젤린",
+    nodeId: "node-m",
+    agentId: "agent-q_codex",
+    agentName: "라온빈",
   },
   {
     agentSessionId: "run-alpha-2",
@@ -280,9 +281,9 @@ const sessions = [
       preview: "다크·라이트 실제 픽셀 순회를 진행하고 있습니다.",
       timestamp: NOW,
     },
-    nodeId: "eiaserinnys",
-    agentId: "roselin_codex",
-    agentName: "로젤린",
+    nodeId: "node-m",
+    agentId: "agent-q_codex",
+    agentName: "라온빈",
   },
   {
     agentSessionId: "run-alpha-3",
@@ -297,9 +298,9 @@ const sessions = [
       preview: "🧭 다음 검증은 이전 실행을 골라 이어서 진행해 주세요.",
       timestamp: "2026-07-14T01:25:00.000Z",
     },
-    nodeId: "eiaserinnys",
-    agentId: "roselin_codex",
-    agentName: "로젤린",
+    nodeId: "node-m",
+    agentId: "agent-q_codex",
+    agentName: "라온빈",
   },
   {
     agentSessionId: "run-alpha-child",
@@ -317,9 +318,9 @@ const sessions = [
       timestamp: "2026-07-14T01:10:00.000Z",
     },
     callerSessionId: "run-alpha-2",
-    nodeId: "eiaserinnys",
-    agentId: "roselin_codex",
-    agentName: "로젤린",
+    nodeId: "node-m",
+    agentId: "agent-q_codex",
+    agentName: "라온빈",
   },
   {
     agentSessionId: "run-beta-1",
@@ -336,9 +337,9 @@ const sessions = [
       preview: "모바일 세 탭의 선택 상태 유지 로직을 구현했습니다.",
       timestamp: "2026-07-13T13:15:00.000Z",
     },
-    nodeId: "eiaserinnys",
-    agentId: "roselin_codex",
-    agentName: "로젤린",
+    nodeId: "node-m",
+    agentId: "agent-q_codex",
+    agentName: "라온빈",
   },
   {
     agentSessionId: "review-session",
@@ -351,9 +352,9 @@ const sessions = [
     completedAt: "2026-07-13T20:00:00.000Z",
     prompt: LONG_RITUAL_PROMPT,
     awaySummary: "리다이렉트와 v1 diff 0을 확인했습니다. ".repeat(30),
-    nodeId: "eiaserinnys",
-    agentId: "roselin_codex",
-    agentName: "로젤린",
+    nodeId: "node-m",
+    agentId: "agent-q_codex",
+    agentName: "라온빈",
   },
   ...Array.from({ length: 5 }, (_, index) => ({
     agentSessionId: `review-session-${index + 2}`,
@@ -366,9 +367,9 @@ const sessions = [
     completedAt: `2026-07-13T${String(13 + index).padStart(2, "0")}:00:00.000Z`,
     displayName: `추가 검수 세션 ${index + 2}`,
     awaySummary: `검수 패널 전체 목록 ${index + 2}번 항목입니다.`,
-    nodeId: "eiaserinnys",
-    agentId: "roselin_codex",
-    agentName: "로젤린",
+    nodeId: "node-m",
+    agentId: "agent-q_codex",
+    agentName: "라온빈",
   })),
 ];
 
@@ -386,9 +387,9 @@ const outsideTaskSession = {
     preview: "완료 폴더의 소속을 canonical membership으로 찾습니다.",
     timestamp: NOW,
   },
-  nodeId: "eiaserinnys",
-  agentId: "roselin_codex",
-  agentName: "로젤린",
+  nodeId: "node-m",
+  agentId: "agent-q_codex",
+  agentName: "라온빈",
 };
 
 const runSessions: Record<string, string[]> = {
@@ -584,7 +585,7 @@ export async function installV3VisualQaRoutes(
       return fulfillJson(route, {
         sessions: [], total: 0,
         create_defaults: {
-          node_id: "eiaserinnys", preferred_agent_id: "seosoyoung",
+          node_id: "node-m", preferred_agent_id: "agent-s",
           settings: {
             default_model: { model_preset: null, reasoning_effort: null },
             fallback_models: [], show_generation_separator: true,
@@ -711,8 +712,10 @@ export async function installV3VisualQaRoutes(
         if (unifiedPlannerMatch[2] === "subfolders") return fulfillJson(route, subfolders);
         if (unifiedPlannerMatch[2] === "sessions") return fulfillJson(route, sessionSlice);
         const snapshot = tasks[folderId] as ReturnType<typeof task> | undefined;
+        const blocks = pageReads[folderPage.id]?.blocks ?? [];
         return fulfillJson(route, { cards: options.postitCards?.filter(card=>card.folderId===folderId)??[], folder, page: folderPage,
-          blocks: pageReads[folderPage.id]?.blocks ?? [],
+          blocks: folderId === "rb-alpha" && options.alphaInheritsSessionDefaults
+            ? blocks.filter(block => block.block_type !== "session_defaults") : blocks,
           sections: snapshot ? [{ ...unifiedSection, folderId }] : [unifiedSection],
           items: snapshot ? snapshot.items.map((item) => ({ ...unifiedItem, id: item.id,
             sectionId: "section-amber", title: item.title, status: item.status })) : [unifiedItem],
@@ -720,7 +723,7 @@ export async function installV3VisualQaRoutes(
       }
     }
     const qaNodes = [{
-        nodeId: "eiaserinnys",
+        nodeId: "node-m",
         host: "localhost",
         port: 3105,
         status: "connected",
@@ -805,7 +808,7 @@ export async function installV3VisualQaRoutes(
       ].filter(Boolean).join("\n");
       return fulfillJson(route, {
         agentSessionId: "run-alpha-successor",
-        nodeId: payload.nodeId ?? "eiaserinnys",
+        nodeId: payload.nodeId ?? "node-m",
         prompt,
       });
     }
@@ -846,11 +849,11 @@ export async function installV3VisualQaRoutes(
           default_preset: "qa-standard",
           portraitUrl: null,
         }] : [{
-          id: "roselin_codex",
-          name: "로젤린",
+          id: "agent-q_codex",
+          name: "라온빈",
           backend: "codex",
           default_preset: "qa-standard",
-          portraitUrl: "/api/nodes/eiaserinnys/agents/roselin_codex/portrait",
+          portraitUrl: "/api/nodes/node-m/agents/agent-q_codex/portrait",
         }],
       });
     }
@@ -1066,8 +1069,8 @@ export async function installV3VisualQaRoutes(
     }
     if (/^\/api\/pages\/[^/]+\/session-defaults$/.test(path)) {
       return fulfillJson(route, {
-        agentId: "roselin_codex",
-        nodeId: "eiaserinnys",
+        agentId: "agent-q_codex",
+        nodeId: "node-m",
         modelPreset: options.taskAssignmentModelPreset ?? null,
         sourcePageId: pages.project.id,
         sourceBlockId: "project-guidance",

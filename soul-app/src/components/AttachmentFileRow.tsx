@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -13,11 +14,12 @@ export function AttachmentFileRow({ item, onPress, testID, presentation = 'defau
   presentation?: 'default' | 'manuscript';
 }) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const triggerRef = useRef<any>(null);
   const attachment = createSessionVisualRoles(t).chat.attachment;
   const status = item.source.kind === 'unavailable'
-    ? item.source.availability === 'missing' ? '찾을 수 없음'
-      : item.source.availability === 'unavailable' ? '사용할 수 없음' : undefined
+    ? item.source.availability === 'missing' ? translate('ui:attachment.missing')
+      : item.source.availability === 'unavailable' ? translate('app-chat:attachment.unavailable') : undefined
     : undefined;
   const size = status ?? formatAttachmentByteSize(item.byteSize);
 
@@ -27,7 +29,7 @@ export function AttachmentFileRow({ item, onPress, testID, presentation = 'defau
     onPress={() => onPress(() => restoreAttachmentFocus(triggerRef.current))}
     activeOpacity={0.82}
     accessibilityRole="button"
-    accessibilityLabel={`${item.name} 열기`}
+    accessibilityLabel={translate('app-chat:attachment.openNamed', { name: item.name })}
     frameStyle={{ width: '100%', alignSelf: 'stretch' }}
     surfaceStyle={{
       width: '100%',

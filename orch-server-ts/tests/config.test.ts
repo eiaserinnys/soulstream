@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DOMAIN_CATALOG_NODE_ID, DEFAULT_SKILL_CATALOG_NODE_ID } from "../src/skills/skill_catalog.js";
 
 import {
   ORCH_SERVER_ENVIRONMENT_VARIABLES,
@@ -58,7 +57,7 @@ describe("orch-server-ts config scaffold", () => {
   it("maps the supported environment surface and tracks the ignored folder setting", async () => {
     const config = loadOrchServerEnvironment({
       NODE_NAME: "orch-primary",
-      DEFAULT_EXECUTION_NODE_ID: "eias-linegames",
+      DEFAULT_EXECUTION_NODE_ID: "node-k",
       SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
       HOST: "127.0.0.1",
       PORT: "5300",
@@ -90,7 +89,7 @@ describe("orch-server-ts config scaffold", () => {
       CLAUDE_OAUTH_CALLBACK_URL: "https://example.com/claude/callback",
       TURN_SUMMARY_OPENAI_KEY: "turn-summary-key",
       USAGE_SUMMARY_SHARED_ACCOUNTS:
-        "claude:eias-linegames-wsl,eiaserinnys;codex:eias-linegames,eias-linegames-wsl,eiaserinnys",
+        "claude:node-k-wsl,node-m;codex:node-k,node-k-wsl,node-m",
       SOUL_RUNNER_PROCESS_ENABLED: "true",
       SOUL_RUNNER_LEASE_TIMEOUT_MS: "120000",
     });
@@ -101,21 +100,22 @@ describe("orch-server-ts config scaffold", () => {
       mcp_external_ingress_bearer_token: undefined, mcp_external_events_state_file: undefined,
       mcp_allowed_hosts: ["localhost", "127.0.0.1"],
       node_name: "orch-primary",
-      default_execution_node_id: "eias-linegames",
+      default_execution_node_id: "node-k",
       default_pas_agent_id: "claude-default", persistent_session_bootstrap: false,
       host: "127.0.0.1",
       port: 5300,
       trusted_proxy: "loopback",
       database_url: "postgres://orch@localhost/orch",
       dashboard_dir: "/srv/dashboard",
+      agent_characters_dir: null,
       soulstream_public_url: "https://dashboard.example.test",
       dashboard_user_folder_access_configured: true,
       atom_enabled: true,
       atom_server_url: "https://atom.example.com",
       atom_api_key: "atom-key",
       atom_root_node_id: "root-node",
-      skill_catalog_node_id: DEFAULT_SKILL_CATALOG_NODE_ID,
-      domain_catalog_node_id: DEFAULT_DOMAIN_CATALOG_NODE_ID,
+      skill_catalog_node_id: "",
+      domain_catalog_node_id: "",
       auth_bearer_token: "bearer-token",
       cors_allowed_origins: ["https://one.example", "https://two.example"],
       google_client_id: "google-client",
@@ -137,11 +137,11 @@ describe("orch-server-ts config scaffold", () => {
       usage_summary_shared_accounts: [
         {
           provider: "claude",
-          nodeIds: ["eias-linegames-wsl", "eiaserinnys"],
+          nodeIds: ["node-k-wsl", "node-m"],
         },
         {
           provider: "codex",
-          nodeIds: ["eias-linegames", "eias-linegames-wsl", "eiaserinnys"],
+          nodeIds: ["node-k", "node-k-wsl", "node-m"],
         },
       ],
       soul_runner_process_enabled: true,
@@ -174,7 +174,7 @@ describe("orch-server-ts config scaffold", () => {
   it("preserves Python defaults while giving the TS listener port 5200", () => {
     expect(loadOrchServerEnvironment(minimalEnvironment())).toMatchObject({
       node_name: null,
-      default_execution_node_id: "eiaserinnys",
+      default_execution_node_id: null,
       default_pas_agent_id: null, persistent_session_bootstrap: false,
       port: 5200,
       trusted_proxy: "loopback",
@@ -182,7 +182,7 @@ describe("orch-server-ts config scaffold", () => {
       dashboard_user_folder_access_configured: false,
       atom_enabled: false,
       atom_root_node_id: null,
-      domain_catalog_node_id: DEFAULT_DOMAIN_CATALOG_NODE_ID,
+      domain_catalog_node_id: "",
       auth_bearer_token: "",
       cors_allowed_origins: [],
       google_client_id: "",
@@ -239,7 +239,7 @@ describe("orch-server-ts config scaffold", () => {
   });
 
   it("separates the default execution node from the external ingress node label", () => {
-    expect(loadOrchServerEnvironment(minimalEnvironment()).default_execution_node_id).toBe("eiaserinnys");
+    expect(loadOrchServerEnvironment(minimalEnvironment()).default_execution_node_id).toBeNull();
     expect(loadOrchServerEnvironment({
       ...minimalEnvironment(),
       DEFAULT_EXECUTION_NODE_ID: " worker-node ",
@@ -247,7 +247,7 @@ describe("orch-server-ts config scaffold", () => {
     expect(loadOrchServerEnvironment({
       ...minimalEnvironment(),
       DEFAULT_EXECUTION_NODE_ID: "  ",
-    }).default_execution_node_id).toBe("eiaserinnys");
+    }).default_execution_node_id).toBeNull();
     const config = loadOrchServerEnvironment({
       ...minimalEnvironment(),
       NODE_NAME: "central-mcp",

@@ -19,8 +19,19 @@ import {
   takeLiveSessionNotices,
   type NoticeBaseline,
 } from "./session-feed-projection";
+import { createI18n } from "@soulstream/i18n";
+import { buildSessionUpdates } from "./session-stream-helpers";
+
+const ko = createI18n("ko").t;
 
 describe("server-owned session feed v2 fixture", () => {
+  it("carries last activity into a catalog session", () => {
+    const current = toSessionSummary({ agentSessionId: "session-a", status: "running" });
+    const activity = { kind: "thinking" as const, text: "생각 중", at: "2026-09-06T12:00:00.000Z" };
+    const event = { type: "session_updated", agent_session_id: "session-a", last_activity: activity } as SessionUpdatedStreamEvent;
+    expect({ ...current, ...buildSessionUpdates(event), ...applySessionFeedDelta(current, event) }).toMatchObject({ lastActivity: activity });
+    expect(toSessionSummary({ agentSessionId: "session-a", lastActivity: activity })).toMatchObject({ lastActivity: activity });
+  });
   it("hydrates attention/notices as state and applies monotonic attention deltas", () => {
     const raw = wire.sessionListHydration.sessions[0];
     const hydrated = toSessionSummary(raw);
@@ -116,7 +127,7 @@ describe("server-owned session feed v2 fixture", () => {
       disposition: "auto_resume",
       text: "Background work finished",
       timestamp: 42,
-    }, 42, "session-a");
+    }, 42, "session-a", { t: ko, language: "ko" });
     expect(raw).toMatchObject({
       id: "session-a:42",
       sourceEventId: 42,
@@ -153,7 +164,7 @@ describe("server-owned session feed v2 fixture", () => {
       rate_limit_type: "seven_day",
       resets_at: "2999-09-26T03:12:00.000Z",
       timestamp: 42,
-    }, 43, "session-a");
+    }, 43, "session-a", { t: ko, language: "ko" });
 
     expect(notice?.body).toContain("주간 한도");
     expect(notice?.body).toContain("해제 시각");
@@ -174,7 +185,7 @@ describe("server-owned session feed v2 fixture", () => {
       timestamp: 1790042511.846,
     };
 
-    const notice = detailEventToSessionNotice(event, 45, "session-a");
+    const notice = detailEventToSessionNotice(event, 45, "session-a", { t: ko, language: "ko" });
     expect(notice?.body).toContain("주간 한도");
     expect(notice?.body).toContain("해제 시각");
     expect(notice?.body).toContain("이미 해제됨");
@@ -182,7 +193,7 @@ describe("server-owned session feed v2 fixture", () => {
     const withoutRateLimitFields = { ...event };
     delete withoutRateLimitFields.rate_limit_type;
     delete withoutRateLimitFields.resets_at;
-    const plainNotice = detailEventToSessionNotice(withoutRateLimitFields, 46, "session-a");
+    const plainNotice = detailEventToSessionNotice(withoutRateLimitFields, 46, "session-a", { t: ko, language: "ko" });
     expect(plainNotice?.body).toBe(event.message.slice(0, 97) + "...");
   });
 
@@ -197,7 +208,7 @@ describe("server-owned session feed v2 fixture", () => {
       rate_limit_type: "seven_day",
       resets_at: "2999-09-26T03:12:00.000Z",
       timestamp: 42,
-    }, 44, "session-a");
+    }, 44, "session-a", { t: ko, language: "ko" });
 
     expect(notice?.body).toContain("주간 한도");
     expect(notice?.body).toContain("해제 시각");

@@ -99,7 +99,7 @@ describe("card item evidence attachment ids", () => {
         checksum_sha256: null, width: null, height: null, preview_kind: "image", preview_mime_type: "image/png",
       },
       read_context: { type: "card", id: cardId }, previewUrl: contentUrl,
-      originalUrl: contentUrl + "&download=true",
+      originalUrl: contentUrl + "&download=true", posterUrl: null, durationMs: null,
     });
     expect(detail!.card.attachment_refs).toStrictEqual([{ attachment_id: "img-b" }]);
   });
@@ -136,7 +136,7 @@ describe("card item evidence attachment ids", () => {
     expect(await operations()).toBe(0);
   });
 
-  it("keeps an id that another item still uses, and removes it from the refs once nothing uses it", async () => {
+  it("keeps an id while current or recent item revisions use it, then removes its ref", async () => {
     const cardId = await makeCard();
     await cardScopedAsset("img-1", cardId, { owner: "session-a" });
     await cardScopedAsset("img-2", cardId, { owner: "session-a" });
@@ -149,6 +149,11 @@ describe("card item evidence attachment ids", () => {
     expect(await refIds(cardId)).toEqual(["img-1", "img-2"]);
 
     await report(cardId, 2, []);
+    expect(await refIds(cardId)).toEqual(["img-1", "img-2"]);
+    for (let index = 0; index < 5; index++) {
+      await report(cardId, 1, [proof("img-2")]);
+      await report(cardId, 2, []);
+    }
     expect(await refIds(cardId)).toEqual(["img-2"]);
     expect(await h.sql`SELECT id FROM file_assets WHERE id='img-1'`).toHaveLength(1);
   });

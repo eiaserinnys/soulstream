@@ -19,7 +19,7 @@ describe("initialFolderOperations context blocks", () => {
       mode: "index",
       limit: 15,
     }],
-    sessionDefaults: { agentId: "roselin", nodeId: "eiaserinnys", modelPreset: "sol" },
+    sessionDefaults: { agentId: "agent-q", nodeId: "node-m", modelPreset: "sol" },
   });
   const byType = (type: string) => operations.filter((operation) => operation.blockType === type);
 
@@ -53,7 +53,7 @@ describe("initialFolderOperations context blocks", () => {
 
   it("writes session defaults with the session scope", () => {
     expect(byType("session_defaults")[0]?.properties).toEqual({
-      agentId: "roselin", nodeId: "eiaserinnys", modelPreset: "sol", scope: "session",
+      agentId: "agent-q", nodeId: "node-m", modelPreset: "sol", scope: "session",
     });
   });
 });

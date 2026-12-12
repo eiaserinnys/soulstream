@@ -25,4 +25,4 @@
 - `skill.skill_link_blocks.body` 的 `section: "담당과 소속"` 在外层代码围栏中，是说明用示例，译为 `section: "负责人和所属会话"`。原韩文是 `common.rules.workflow_md` 的标题，本例的 `card-work` 目标中没有同名小节。实际展开的 `include` 仍须逐字匹配目标标题 (`orch-server-ts/src/skills/link_blocks.ts:216`)。
 - 面向读者的 `card-work` 小节引用使用 skills-a 中 `skill.card_work.body` 的实际标题。`skill.work_plan.body` 引用“卡片问答与发言者”“创建卡片”“显式开工”“负责会话的规则”。`skill.work_plan_execute.body` 引用“将范围外发现发给 PAS”“一句结果和证据要能直接查看”“没有检查项的旧卡片”“卡片问答与发言者”。`skill.recurring_jobs.body` 引用“状态”。`skill.daily_review.body` 引用“创建卡片”“由负责会话完成定期任务卡片”。
 - `skill.card_work.body` 引用本组 `skill.soulstream_session.body` 的“查找常驻会话 (PAS)”。两处均使用配置名 Seo Soyoung (PAS) 定位主 PAS。
-- `skill.node_model_selection.body`、`skill.lite_delegation.body` 的模型预设 ID 和可用性条件按原文保留。
+- `skill.node_model_selection.body`、`skill.lite_delegation.body` 按用途说明模型预设，可用性条件按原文保留。

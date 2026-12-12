@@ -5,23 +5,23 @@ import { Button, DisclosureActionIcon, FrameLoading } from "@seosoyoung/soul-ui"
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { sortCardsInStatus } from "@seosoyoung/soul-ui/cards/card-order";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { useEffect, useState, type CSSProperties, type ReactElement, type RefObject } from "react";
+import { useCallback, useEffect, useId, useState, type CSSProperties, type ReactElement, type RefObject } from "react";
 import { CardRow as CardRowComponent } from "./CardRow";
 import { PersistentTaskTooltipPanel } from "./PersistentTaskTooltipPanel";
 import { useCardMembership } from "./use-card-membership";
 import { V3_CARD_GAP_PX } from "./v3-layout-metrics";
 import "./v3-persistent-task-list.css";
 import { cardDependencyDisplay } from "../../../packages/wire-schema/src/card_dependency_display";
+import { VirtualRows } from "./SessionRunList";
 
-const TASK_STATUSES = ["running", "blocked", "awaiting_verification", "review", "queued", "todo"] as const;
-type TaskStatus = typeof TASK_STATUSES[number];
+import { TASK_STATUSES, type TaskStatus } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 const TASK_GROUPS_STORAGE_KEY = "soulstream:pas-task-groups:v1";
 export interface PersistentSessionTaskGroup { status: TaskStatus; label: string; cards: CardRow[] }
 export interface PersistentTaskTooltipContent { title?: string; now?: string; ask?: string; dependency?: string }
 
 export function persistentTaskTooltipContent(card: CardRow, titleTruncated: boolean, t: ReturnType<typeof useTranslation>["t"], question?: CardQuestion | null): PersistentTaskTooltipContent | null {
   const content: PersistentTaskTooltipContent = {};
-  const dependency=cardDependencyDisplay(card.status,card.dependsOn);
+  const dependency=cardDependencyDisplay(card.status,card.dependsOn,t);
   if(dependency) content.dependency=dependency.text;
   if (titleTruncated) content.title = card.title;
   const nowText = card.now && cardNowText(card.now, t);
@@ -56,24 +56,40 @@ function usePersistentTaskTooltips() {
   return enabled;
 }
 
-function PersistentTaskTooltip({ card, row, titleRef }: {
+function PersistentTaskTooltip({ card, row, titleRef, openQuestionCardId, updateOpenQuestionCard }: {
   card: CardRow; row: ReactElement; titleRef: RefObject<HTMLSpanElement | null>;
+  openQuestionCardId: string | null;
+  updateOpenQuestionCard(cardId: string | null, closingCardId?: string): void;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [titleTruncated, setTitleTruncated] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
+  const questionCard = isQuestionTooltipCard(card);
+  const open = questionCard ? openQuestionCardId === card.id : infoOpen;
   const detail = useCardStore(state => state.details[card.id]);
   const currentDetail = detail?.card.version === card.version ? detail : undefined;
-  const question = isQuestionTooltipCard(card)
-    ? latestUnansweredTooltipQuestion(currentDetail)
-    : null;
+  const question = questionCard ? latestUnansweredTooltipQuestion(currentDetail) : null;
   const options = question?.options?.length ? question.options : [];
   const content = persistentTaskTooltipContent(card, titleTruncated, t, question);
 
+  useEffect(() => {
+    if (questionCard) return () => updateOpenQuestionCard(null, card.id);
+  }, [card.id, questionCard, updateOpenQuestionCard]);
+
+  const setOpen = (nextOpen: boolean) => {
+    if (questionCard) {
+      if (nextOpen) updateOpenQuestionCard(card.id);
+      else updateOpenQuestionCard(null, card.id);
+    } else {
+      if (nextOpen) updateOpenQuestionCard(null);
+      setInfoOpen(nextOpen);
+    }
+  };
+
   const loadQuestionDetail = () => {
-    if (!isQuestionTooltipCard(card)) return;
+    if (!questionCard) return;
     const current = useCardStore.getState().details[card.id];
     if (!current || current.card.version !== card.version) {
       void useCardStore.getState().loadCard(card.id).catch(() => undefined);
@@ -103,15 +119,15 @@ function PersistentTaskTooltip({ card, row, titleRef }: {
     }
     const title = titleRef.current;
     const nextTitleTruncated = Boolean(title && title.scrollWidth > title.clientWidth);
-    const hasQuestionContent = card.status === "blocked" && card.blockedKind === "question";
-    if (!persistentTaskTooltipContent(card, nextTitleTruncated, t, question) && !hasQuestionContent) {
+    if (!persistentTaskTooltipContent(card, nextTitleTruncated, t, question) && !questionCard) {
       setOpen(false);
       return;
     }
     setTitleTruncated(nextTitleTruncated);
     setOpen(true);
   }}>
-    <Tooltip.Trigger render={row} onPointerEnter={loadQuestionDetail} onFocus={loadQuestionDetail}/>
+    <Tooltip.Trigger render={row} closeDelay={!sending && options.length > 0 ? 500 : undefined}
+      onPointerEnter={loadQuestionDetail} onFocus={loadQuestionDetail}/>
     {content || options.length > 0 ? <Tooltip.Portal>
       <Tooltip.Positioner side="left" align="start" sideOffset={8} alignOffset={-1}
         collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
@@ -123,7 +139,7 @@ function PersistentTaskTooltip({ card, row, titleRef }: {
       </Tooltip.Positioner>
     </Tooltip.Portal> : null}
   </Tooltip.Root>;
-  return isQuestionTooltipCard(card) ? <Tooltip.Provider delay={300}>{root}</Tooltip.Provider> : root;
+  return questionCard ? <Tooltip.Provider delay={300}>{root}</Tooltip.Provider> : root;
 }
 
 function readCollapsedTaskGroups(): TaskStatus[] {
@@ -150,10 +166,11 @@ export function groupPersistentSessionTasks(cards: readonly CardRow[], t: Return
   });
 }
 
-export function PersistentSessionTaskList({cards,onOpenCard}: {
-  cards?: readonly CardRow[]; onOpenCard(cardId: string): void;
+export function PersistentSessionTaskList({cards,membership,unreadIds,onOpenCard}: {
+  cards?: readonly CardRow[]; membership?: ReturnType<typeof useCardMembership>; unreadIds?: ReadonlySet<string>; onOpenCard(cardId: string): void;
 }) {
-  if (cards !== undefined) return <TaskListContent cards={cards} onOpenCard={onOpenCard}/>;
+  if (membership) return <TaskListContent {...membership} unreadIds={unreadIds} onOpenCard={onOpenCard}/>;
+  if (cards !== undefined) return <TaskListContent cards={cards} unreadIds={unreadIds} onOpenCard={onOpenCard}/>;
   return <ConnectedTaskList onOpenCard={onOpenCard}/>;
 }
 
@@ -162,11 +179,16 @@ function ConnectedTaskList({onOpenCard}:{onOpenCard(cardId:string):void}) {
   return <TaskListContent cards={membership.cards} loading={membership.loading} error={membership.error} retry={membership.retry} onOpenCard={onOpenCard}/>;
 }
 
-function TaskListContent({cards,loading,error,retry,onOpenCard}: {
-  cards: readonly CardRow[]; loading?: boolean; error?: string | null; retry?:()=>void; onOpenCard(cardId:string):void;
+function TaskListContent({cards,loading,error,retry,unreadIds,onOpenCard}: {
+  cards: readonly CardRow[]; loading?: boolean; error?: string | null; retry?:()=>void; unreadIds?: ReadonlySet<string>; onOpenCard(cardId:string):void;
 }) {
   const { t, i18n } = useTranslation();
   const [collapsedGroups,setCollapsedGroups]=useState(readCollapsedTaskGroups);
+  const [openQuestionCardId, setOpenQuestionCardId] = useState<string | null>(null);
+  const updateOpenQuestionCard = useCallback((cardId: string | null, closingCardId?: string) => {
+    setOpenQuestionCardId(current => closingCardId === undefined || current === closingCardId ? cardId : current);
+  }, []);
+  const unreadId=useId();
   const tooltipsEnabled = usePersistentTaskTooltips();
   useEffect(()=>{
     try { window.localStorage.setItem(TASK_GROUPS_STORAGE_KEY,JSON.stringify({collapsed:collapsedGroups})); }
@@ -186,14 +208,16 @@ function TaskListContent({cards,loading,error,retry,onOpenCard}: {
       return <section key={group.status} data-task-status-group={group.status} aria-label={group.label}>
         <div className="v3-detail-section-head v3-persistent-task-group-label"><h3>
           <button type="button" className="v3-persistent-task-group-toggle outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-expanded={expanded} onClick={()=>setCollapsedGroups(current=>expanded?[...current,group.status]:current.filter(status=>status!==group.status))}>
+            aria-expanded={expanded} aria-describedby={!expanded && group.cards.some(card=>unreadIds?.has(card.id))?`${unreadId}-${group.status}`:undefined} onClick={()=>setCollapsedGroups(current=>expanded?[...current,group.status]:current.filter(status=>status!==group.status))}>
             <span className="v3-persistent-task-group-name">{group.label}</span>
             <span className="v3-persistent-task-group-count">{t("persistent.tasks.count", { count: group.cards.length, number: numbers.format(group.cards.length) })}</span>
+            {!expanded && group.cards.some(card=>unreadIds?.has(card.id))?<span id={`${unreadId}-${group.status}`} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")}/>:null}
             <DisclosureActionIcon expanded={expanded} className="h-4 w-4"/>
           </button>
         </h3></div>
-        {expanded?<div className="v3-run-list">{group.cards.map(card=><CardRowComponent key={card.id} card={card} variant="summary" summaryNumberTemplate={summaryNumberTemplate} onOpenCard={onOpenCard}
-          summaryRowWrapper={tooltipsEnabled ? (row,titleRef)=><PersistentTaskTooltip card={card} row={row} titleRef={titleRef}/> : undefined}/>)}</div>:null}
+        {expanded?<VirtualRows items={group.cards} itemKey={card=>card.id} className="v3-run-list">{card=><CardRowComponent card={card} variant="summary" summaryNumberTemplate={summaryNumberTemplate} unread={unreadIds?.has(card.id)} onOpenCard={onOpenCard}
+          summaryRowWrapper={tooltipsEnabled ? (row,titleRef)=><PersistentTaskTooltip card={card} row={row} titleRef={titleRef}
+            openQuestionCardId={openQuestionCardId} updateOpenQuestionCard={updateOpenQuestionCard}/> : undefined}/>}</VirtualRows>:null}
       </section>;
     }):null}
   </div></Tooltip.Provider>;

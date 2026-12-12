@@ -1,3 +1,4 @@
+import type { ModelCatalogSource } from "../../model/model_catalog_source.js";
 import type { SqlClient } from "../control_plane_types.js";
 import { readSubagentUsage, subagentRollupFields } from "./turn_usage_subagent_reader.js";
 import { asNumber, normalizedInputTokens, numberField } from "./turn_usage_sql_fields.js";
@@ -146,6 +147,7 @@ type TurnUsageSummarySqlRow = Omit<TurnUsageSessionRow,
 export async function listTurnUsage(
   sql: SqlClient,
   query: TurnUsageQuery,
+  catalog?: ModelCatalogSource,
 ): Promise<{ rows: TurnUsageRow[]; total: number }> {
   const ctes = createTurnUsageCtes(sql, query);
   const rawRows = await sql<TurnUsageListSqlRow[]>`
@@ -206,7 +208,13 @@ export async function listTurnUsage(
         ORDER BY ended.id DESC
         LIMIT 1
       ) END AS ended,
-      CASE WHEN t.kind = 'no_usage' THEN (
+      CASE WHEN t.kind = 'no_usage' AND NOT EXISTS (
+        SELECT 1 FROM session_event_archives archived
+        WHERE archived.session_id = t.session_id
+          AND archived.state = 'committed'
+          AND archived.last_event_id > t.event_id
+          AND (t.turn_next_user_id IS NULL OR archived.first_event_id < t.turn_next_user_id)
+      ) THEN (
         SELECT count(*)::integer
         FROM events tool
         WHERE tool.session_id = t.session_id
@@ -254,7 +262,7 @@ export async function listTurnUsage(
   const subagentUsage = await readSubagentUsage(sql, rows.map((row) => row.session_id), {
     since: query.since,
     until: query.until,
-  }, "list");
+  }, "list", catalog);
   return {
     total,
     rows: rows.map((row) => {
@@ -274,20 +282,22 @@ type TurnUsageTransactionClient = {
 export async function summarizeTurnUsage(
   sql: SqlClient,
   query: TurnUsageSummaryQuery,
+  catalog?: ModelCatalogSource,
 ): Promise<TurnUsageSessionRow[]> {
   // postgres.js의 TransactionSql은 연결 관리 메서드가 없어 SqlClient와 타입이
   // 겹치지 않지만, 질의 클라이언트로는 그대로 쓸 수 있다.
   const begin = (sql as unknown as TurnUsageTransactionClient).begin;
-  if (begin === undefined) return await runTurnUsageSummary(sql, query);
+  if (begin === undefined) return await runTurnUsageSummary(sql, query, catalog);
   return await begin.call(sql, async (transaction) => {
     await transaction`SELECT set_config('statement_timeout', ${SUMMARY_STATEMENT_TIMEOUT}, true)`;
-    return await runTurnUsageSummary(transaction, query);
+    return await runTurnUsageSummary(transaction, query, catalog);
   });
 }
 
 async function runTurnUsageSummary(
   sql: SqlClient,
   query: TurnUsageSummaryQuery,
+  catalog?: ModelCatalogSource,
 ): Promise<TurnUsageSessionRow[]> {
   const ctes = createTurnUsageCtes(sql, query);
   const rows = await sql<TurnUsageSummarySqlRow[]>`
@@ -368,7 +378,7 @@ async function runTurnUsageSummary(
   const subagentUsage = await readSubagentUsage(sql, mapped.map((row) => row.session_id), {
     since: query.since,
     until: query.until,
-  }, "summary");
+  }, "summary", catalog);
   return mapped.map((row) => {
     const sessionUsage = subagentUsage.get(row.session_id);
     if (!sessionUsage) return row;

@@ -24,26 +24,21 @@ export function registerWorktreeTools(server: McpServer, runtime: McpRuntime): v
       },
     },
     async ({ repo_id, worktree_id, include_removed, limit, cursor, caller_session_id }) => {
-      try {
-        const actor = requireAgentActor(caller_session_id, "list_worktrees");
-        return jsonResult(await route(runtime, "list", {
-          actorSessionId: actor,
-          ...(repo_id ? { repoId: repo_id } : {}),
-          ...(worktree_id ? { worktreeId: worktree_id } : {}),
-          ...(include_removed !== undefined ? { includeRemoved: include_removed } : {}),
-          ...(limit !== undefined ? { limit } : {}),
-          ...(cursor !== undefined ? { cursor } : {}),
-        }));
-      } catch (error) {
-        return worktreeError(error);
-      }
+      return callWorktree(runtime, "list", "list_worktrees", caller_session_id, (actorSessionId) => ({
+        actorSessionId,
+        ...(repo_id ? { repoId: repo_id } : {}),
+        ...(worktree_id ? { worktreeId: worktree_id } : {}),
+        ...(include_removed !== undefined ? { includeRemoved: include_removed } : {}),
+        ...(limit !== undefined ? { limit } : {}),
+        ...(cursor !== undefined ? { cursor } : {}),
+      }));
     },
   );
 
   server.registerTool(
     "create_worktree",
     {
-      description: "새/기존 branch worktree를 만들거나 발견된 unmanaged worktree를 명시적으로 인계한다. pnpm 저장소는 setup 생략 시 shared_dependencies와 필수 준비를 사용한다. 필수 shared 준비가 실패하면 WORKTREE_SETUP_REQUIRED로 보존된 worktree ID와 경로를 반환한다. 복구 시 그 경로의 필요한 변경을 보존하고 점유 세션을 종료한 뒤 remove_worktree로 제거하고, 같은 브랜치를 mode=existing, setup=none으로 새 worktree에 만든 다음 반환 경로 안에서 독립 설치한다. 보존된 같은 ID/브랜치에 setup=none으로 재호출하면 WORKTREE_SETUP_CONTRACT_MISMATCH이며, 실패한 worktree에서 독립 설치만 해도 shared 계약과 실행 차단은 유지된다. shared ready는 연결된 의존성과 직접 선언된 package-local Vitest/Jest 실행 파일의 존재와 실행 가능 여부만 확인한다. soul-app Jest는 별도 npm 준비가 필요하고 workspace import 및 의존성 버전 호환은 별도로 검증한다. 오래된 base나 의존성 변경이 있는 작업은 처음부터 setup=none으로 만들고 반환 경로 안에서 독립 설치한다. setup=none은 의존성 링크를 만들지 않는다. 격리 세션(예: 구현원 roselin)에 붙일 워크트리는 setup=\"none\"으로 만들고 그 안에서 독립 설치한다. shared_dependencies 워크트리를 붙이면 세션이 시작하자마자 ISOLATION_SHARED_DEPENDENCY_INODE로 끝난다. 독립 pnpm 설치는 반환된 경로 안에서 `corepack pnpm@10.32.1 install --frozen-lockfile`을 사용한다. soul-app은 별도 npm 프로젝트이므로 setup=none으로 만들고 `NODE_ENV=development npm --prefix soul-app ci --include=dev`를 실행한다.",
+      description: "새/기존 branch worktree를 만들거나 발견된 unmanaged worktree를 명시적으로 인계한다. pnpm 저장소는 setup 생략 시 shared_dependencies와 필수 준비를 사용한다. 필수 shared 준비가 실패하면 WORKTREE_SETUP_REQUIRED로 보존된 worktree ID와 경로를 반환한다. 복구 시 그 경로의 필요한 변경을 보존하고 점유 세션을 종료한 뒤 remove_worktree로 제거하고, 같은 브랜치를 mode=existing, setup=none으로 새 worktree에 만든 다음 반환 경로 안에서 독립 설치한다. 보존된 같은 ID/브랜치에 setup=none으로 재호출하면 WORKTREE_SETUP_CONTRACT_MISMATCH이며, 실패한 worktree에서 독립 설치만 해도 shared 계약과 실행 차단은 유지된다. shared ready는 연결된 의존성과 직접 선언된 package-local Vitest/Jest 실행 파일의 존재와 실행 가능 여부만 확인한다. soul-app Jest는 별도 npm 준비가 필요하고 workspace import 및 의존성 버전 호환은 별도로 검증한다. 오래된 base나 의존성 변경이 있는 작업은 처음부터 setup=none으로 만들고 반환 경로 안에서 독립 설치한다. setup=none은 의존성 링크를 만들지 않는다. 격리 세션에 붙일 워크트리는 setup=\"none\"으로 만들고 그 안에서 독립 설치한다. shared_dependencies 워크트리를 붙이면 세션이 시작하자마자 ISOLATION_SHARED_DEPENDENCY_INODE로 끝난다. 독립 pnpm 설치는 반환된 경로 안에서 `corepack pnpm@10.32.1 install --frozen-lockfile`을 사용한다. soul-app은 별도 npm 프로젝트이므로 setup=none으로 만들고 `NODE_ENV=development npm --prefix soul-app ci --include=dev`를 실행한다.",
       annotations: { destructiveHint: true },
       inputSchema: {
         repo_id: z.string().min(1),
@@ -58,23 +53,18 @@ export function registerWorktreeTools(server: McpServer, runtime: McpRuntime): v
       },
     },
     async ({ repo_id, branch, mode, start_point, adopt_path, expected_head, setup, require_setup, caller_session_id }) => {
-      try {
-        const actorSessionId = requireAgentActor(caller_session_id, "create_worktree");
-        return jsonResult(await route(runtime, "create", {
-          actorSessionId,
-          repoId: repo_id,
-          branch,
-          mode,
-          restricted: getCurrentMcpPrincipal().tier === "restricted",
-          ...(start_point ? { startPoint: start_point } : {}),
-          ...(adopt_path ? { adoptPath: adopt_path } : {}),
-          ...(expected_head ? { expectedHead: expected_head } : {}),
-          ...(setup !== undefined ? { setup } : {}),
-          ...(require_setup !== undefined ? { requireSetup: require_setup } : {}),
-        }));
-      } catch (error) {
-        return worktreeError(error);
-      }
+      return callWorktree(runtime, "create", "create_worktree", caller_session_id, (actorSessionId) => ({
+        actorSessionId,
+        repoId: repo_id,
+        branch,
+        mode,
+        restricted: getCurrentMcpPrincipal().tier === "restricted",
+        ...(start_point ? { startPoint: start_point } : {}),
+        ...(adopt_path ? { adoptPath: adopt_path } : {}),
+        ...(expected_head ? { expectedHead: expected_head } : {}),
+        ...(setup !== undefined ? { setup } : {}),
+        ...(require_setup !== undefined ? { requireSetup: require_setup } : {}),
+      }));
     },
   );
 
@@ -89,15 +79,10 @@ export function registerWorktreeTools(server: McpServer, runtime: McpRuntime): v
       },
     },
     async ({ worktree_id, caller_session_id }) => {
-      try {
-        const actorSessionId = requireAgentActor(caller_session_id, "remove_worktree");
-        return jsonResult(await route(runtime, "remove", {
-          actorSessionId,
-          worktreeId: worktree_id,
-        }));
-      } catch (error) {
-        return worktreeError(error);
-      }
+      return callWorktree(runtime, "remove", "remove_worktree", caller_session_id, (actorSessionId) => ({
+        actorSessionId,
+        worktreeId: worktree_id,
+      }));
     },
   );
 
@@ -112,15 +97,10 @@ export function registerWorktreeTools(server: McpServer, runtime: McpRuntime): v
       },
     },
     async ({ worktree_id, caller_session_id }) => {
-      try {
-        const actorSessionId = requireAgentActor(caller_session_id, "delete_worktree_branch");
-        return jsonResult(await route(runtime, "delete-branch", {
-          actorSessionId,
-          worktreeId: worktree_id,
-        }));
-      } catch (error) {
-        return worktreeError(error);
-      }
+      return callWorktree(runtime, "delete-branch", "delete_worktree_branch", caller_session_id, (actorSessionId) => ({
+        actorSessionId,
+        worktreeId: worktree_id,
+      }));
     },
   );
 }
@@ -131,6 +111,21 @@ function requireAgentActor(callerSessionId: string | undefined, operation: strin
     throw new WorktreeServiceError("AGENT_SESSION_REQUIRED", `${operation} requires an agent session`);
   }
   return actor.actorSessionId;
+}
+
+async function callWorktree(
+  runtime: McpRuntime,
+  operation: WorktreeOperation,
+  toolName: string,
+  callerSessionId: string | undefined,
+  buildBody: (actorSessionId: string) => Record<string, unknown>,
+) {
+  try {
+    const actorSessionId = requireAgentActor(callerSessionId, toolName);
+    return jsonResult(await route(runtime, operation, buildBody(actorSessionId)));
+  } catch (error) {
+    return worktreeError(error);
+  }
 }
 
 async function route(

@@ -25,6 +25,19 @@ afterEach(async () => {
 });
 
 describe("control-plane host routes", () => {
+  it("authenticates and returns card statuses for the node sweep", async () => {
+    const rows = [{ number: 100, status: "done", status_changed_at: "2026-11-01T00:00:00.000Z" }];
+    const cardStatusesByNumber = vi.fn(async () => rows);
+    const app = Fastify(); apps.push(app);
+    registerPersistenceHostRoutes(app, { nodeCredentials: null, authBearerToken: token, environment: "production", repositoryProvider: async () => ({ worktrees: { cardStatusesByNumber } }) as unknown as PersistenceHostRepositories });
+    const request = { method: "POST" as const, url: "/api/worktrees/host/card_statuses_by_number", payload: { args: [[100, 999]] } };
+    expect((await app.inject(request)).statusCode).toBe(401);
+    const response = await app.inject({ ...request, headers: { authorization: `Bearer ${token}` } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(rows);
+    expect(cardStatusesByNumber).toHaveBeenCalledWith([100, 999]);
+  });
+
   it("authenticates sweep candidates and carries the node sweeper actor on removal operations", async () => {
     const methods = { sweepCandidates: vi.fn(async () => []), beginRemove: vi.fn(async () => ({})), restoreReady: vi.fn(async () => ({})), finishRemove: vi.fn(async () => ({})) };
     const app = Fastify(); apps.push(app);
@@ -728,7 +741,7 @@ describe("control-plane host routes", () => {
       user: "agent",
       caller_info: {
         source: "agent",
-        display_name: "로젤린",
+        display_name: "라온빈",
         mixedCaseProof: "preserved",
       },
       source: "session-a",
@@ -750,7 +763,7 @@ describe("control-plane host routes", () => {
     expect(storedPayload).toEqual(payload);
   });
 
-  it("preserves session transition fields, idempotency, and timestamps across the host boundary", async () => {
+  it("preserves the running transition, idempotency, and timestamps across the host boundary", async () => {
     const transitionSession = vi.fn(async (input: unknown) => ({ input }));
     const app = Fastify();
     apps.push(app);
@@ -769,11 +782,7 @@ describe("control-plane host routes", () => {
       payload: {
         args: [{
           session_id: "session-1",
-          fields: {
-            status: "interrupted",
-            last_read_event_id: 12,
-            termination_reason: "killed",
-          },
+          fields: { status: "running" },
           idempotency_key: "transition-session-1",
           updated_at: "2026-08-06T10:00:00.000Z",
         }],
@@ -783,22 +792,50 @@ describe("control-plane host routes", () => {
     expect(response.statusCode).toBe(200);
     expect(transitionSession).toHaveBeenCalledWith({
       sessionId: "session-1",
-      fields: {
-        status: "interrupted",
-        lastReadEventId: 12,
-        terminationReason: "killed",
-      },
+      fields: { status: "running" },
       idempotencyKey: "transition-session-1",
       updatedAt: new Date("2026-08-06T10:00:00.000Z"),
     });
   });
 
+  it.each([
+    ["a status other than running", { status: "completed" }],
+    ["a missing status", {}],
+    ["an unknown field next to running", { status: "running", was_running_at_shutdown: true }],
+    ["a termination field", { status: "running", termination_reason: "killed" }],
+    ["fields that are not an object", "running"],
+  ])("rejects transition_session with %s before the repository is called", async (_label, fields) => {
+    const transitionSession = vi.fn(async (input: unknown) => ({ input }));
+    const app = Fastify();
+    apps.push(app);
+    registerPersistenceHostRoutes(app, {
+      nodeCredentials: null,
+      authBearerToken: token,
+      repositoryProvider: async () => ({
+        sessionMutations: { transitionSession },
+      }) as unknown as PersistenceHostRepositories,
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/session-data/host/transition_session",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        args: [{
+          session_id: "session-1",
+          fields,
+          idempotency_key: "transition-session-2",
+          updated_at: "2026-08-06T10:00:00.000Z",
+        }],
+      },
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(transitionSession).not.toHaveBeenCalled();
+  });
+
   it("dispatches every session-data operation in the exported whitelist", async () => {
-    // 쓰기 9개와 읽기 22개를 여기에 그대로 적는다. 화이트리스트에서 op를 빼거나 더하면
-    // 아래 정확 일치 단언이 실패한다.
     const expectedOperations = {
-      put_report_entry: ["persistentReports", null, "put"],
-      remove_report_entry: ["persistentReports", null, "remove"],
       register_session: ["sessionMutations", null, "registerSession"],
       register_session_with_worktree: ["sessionMutations", null, "registerSessionWithWorktree"],
       transition_session: ["sessionMutations", null, "transitionSession"],
@@ -824,12 +861,13 @@ describe("control-plane host routes", () => {
       story: ["storyReads", null, "getSessionStory"],
       turn_excerpt: ["sessionReadComposites", null, "getTurnExcerpt"],
       resume_context: ["sessionReadComposites", null, "getResumeContext"],
+      session_start_bundle: ["sessionReadComposites", null, "getSessionStartBundle"],
       generation_checkpoint_material: ["sessionReadComposites", null, "getGenerationCheckpointMaterial"],
       caller_chain: ["sessionReads", null, "getSessionCallerChain"],
       owner_node: ["sessionReads", null, "getSessionOwnerNode"],
       existing_session_ids: ["sessionReads", null, "listExistingSessionIds"],
     } as const;
-    expect(Object.keys(expectedOperations)).toHaveLength(31);
+    expect(Object.keys(expectedOperations)).toHaveLength(30);
     expect(sessionDataOperations).toEqual(expectedOperations);
 
     const repositories: Record<string, Record<string, ReturnType<typeof vi.fn>>> = {};
@@ -849,7 +887,11 @@ describe("control-plane host routes", () => {
         method: "POST",
         url: `/api/session-data/host/${operation}`,
         headers: { authorization: `Bearer ${token}` },
-        payload: { args: operation === "existing_session_ids" ? [["s1"]] : [] },
+        payload: {
+          args: operation === "existing_session_ids"
+            ? [["s1"]]
+            : operation === "transition_session" ? [{ fields: { status: "running" } }] : [],
+        },
       });
       expect(response.statusCode, operation).toBe(200);
       expect(repositories[repositoryKey]![method], operation).toHaveBeenCalledTimes(1);

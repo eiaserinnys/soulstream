@@ -12,13 +12,27 @@ on:
       - 'soul-server-ts/package.json'
       - 'soul-server-ts/tsconfig*.json'
       - 'soul-server-ts/vitest.config.ts'
-      # soul-server-ts/tests/model_catalog_code_tables.test.ts scans soul-app/src and soul-app/targets.
       - 'soul-app/src/**'
       - 'soul-app/targets/**'
+      - 'orch-server-ts/config/**'
+      - 'unified-dashboard/client/**'
+      - 'portable-node/**'
+      - 'deploy/**'
+      - 'scripts/**'
+      - 'soul-desktop/src/**'
+      - 'chrome-extension/src/**'
+      - 'packages/*/src/**'
+      - 'packages/*/generated/**'
+      # Node and runner chart tests compare these generated documents.
+      - 'docs/nodes/node-state.md'
+      - 'docs/nodes/generated/**'
+      - 'docs/runners/runner-state.md'
+      - 'docs/runners/generated/**'
       # soul-server-ts/tests/mcp/cluster-roundtrip-fixture.ts imports orch-server-ts/src.
       - 'orch-server-ts/src/**'
       - 'orch-server-ts/tests/**'
       - 'packages/mcp-contract/**'
+      - 'packages/model-catalog/**'
       - 'packages/db-schema/scripts/**'
       - 'packages/statechart/**'
       - 'packages/atomic-file-rename/**'
@@ -35,12 +49,26 @@ on:
       - 'soul-server-ts/package.json'
       - 'soul-server-ts/tsconfig*.json'
       - 'soul-server-ts/vitest.config.ts'
-      # soul-server-ts/tests/model_catalog_code_tables.test.ts scans soul-app/src and soul-app/targets.
       - 'soul-app/src/**'
       - 'soul-app/targets/**'
+      - 'orch-server-ts/config/**'
+      - 'unified-dashboard/client/**'
+      - 'portable-node/**'
+      - 'deploy/**'
+      - 'scripts/**'
+      - 'soul-desktop/src/**'
+      - 'chrome-extension/src/**'
+      - 'packages/*/src/**'
+      - 'packages/*/generated/**'
+      # Node and runner chart tests compare these generated documents.
+      - 'docs/nodes/node-state.md'
+      - 'docs/nodes/generated/**'
+      - 'docs/runners/runner-state.md'
+      - 'docs/runners/generated/**'
       - 'orch-server-ts/src/**'
       - 'orch-server-ts/tests/**'
       - 'packages/mcp-contract/**'
+      - 'packages/model-catalog/**'
       - 'packages/db-schema/scripts/**'
       - 'packages/statechart/**'
       - 'packages/atomic-file-rename/**'
@@ -75,10 +103,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install repository dependencies
         shell: bash
@@ -170,10 +198,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install repository dependencies
         shell: bash

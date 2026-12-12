@@ -51,11 +51,11 @@ describe("SourceLink", () => {
     const onParentClick = vi.fn();
     await act(async () => root!.render(
       <InternalLinkProvider
-        internalOrigins={["https://soulstream.eiaserinnys.me"]}
+        internalOrigins={["https://soulstream.op.example"]}
         openTarget={openTarget}
       >
         <div onClick={onParentClick}>
-          <SourceLink href="https://soulstream.eiaserinnys.me/?card=card-1">카드</SourceLink>
+          <SourceLink href="https://soulstream.op.example/?card=card-1">카드</SourceLink>
         </div>
       </InternalLinkProvider>,
     ));

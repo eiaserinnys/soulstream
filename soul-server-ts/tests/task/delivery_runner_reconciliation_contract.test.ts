@@ -22,7 +22,6 @@ import type {
   DeliveryLedgerAdmission,
   TaskDeliveryLedgerGate,
 } from "../../src/task/task_delivery_ledger_gate.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { TaskInterventionRoute } from "../../src/task/task_intervention_route.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import { RunningInterventionTransition } from
@@ -30,6 +29,8 @@ import { RunningInterventionTransition } from
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -42,7 +43,7 @@ const agent: AgentProfile = {
 type TerminalDeliveryState = "consumed" | "delivered" | "dead_letter";
 
 function makeTerminalTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "session-d-reconciliation",
     prompt: "previous prompt",
     status: "completed",
@@ -52,9 +53,8 @@ function makeTerminalTask(overrides: Partial<Task> = {}): Task {
     lastEventId: 10,
     terminalEventId: 10,
     lastReadEventId: 10,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeLedgerGate(terminalStates: Map<string, TerminalDeliveryState>) {
@@ -141,6 +141,7 @@ function makeLedgerGate(terminalStates: Map<string, TerminalDeliveryState>) {
     recordRuntimeFollowupRelationConsumed,
     recordConsumed,
     recordTurnStarted,
+    recordRunnerHandoff: vi.fn(async () => undefined),
     discardIfConsumed,
   } satisfies Pick<
     TaskDeliveryLedgerGate,
@@ -148,7 +149,7 @@ function makeLedgerGate(terminalStates: Map<string, TerminalDeliveryState>) {
       | "recordNotificationPublished" | "recordNotificationFailure"
       | "recordConsumptionFailure" | "recordAdmissionFailure"
       | "recordRuntimeFollowupRelationConsumed"
-      | "recordConsumed" | "recordTurnStarted" | "discardIfConsumed"
+      | "recordConsumed" | "recordTurnStarted" | "recordRunnerHandoff" | "discardIfConsumed"
   >;
 }
 
@@ -276,20 +277,14 @@ function makeHarness(input: {
     emitEventEnvelope: vi.fn(async () => undefined),
     emitSessionUpdated: vi.fn(async () => undefined),
   } as unknown as SessionBroadcaster;
-  const executor = new TaskExecutor(
-    () => runner.engine,
+  const executor = makeTaskExecutor({
+    engineFactory: () => runner.engine,
     db,
-    persistenceDouble.persistence,
+    persistence: persistenceDouble.persistence,
     broadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    ledgerGate,
-    undefined,
+    deliveryConsumptionRecorder: ledgerGate,
     runnerProcessFactory,
-  );
+  });
   const autoResumeTransition = new AutoResumeTransition({
     logger: silentLogger,
     persistence: persistenceDouble.persistence,

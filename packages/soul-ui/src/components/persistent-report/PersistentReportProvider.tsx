@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useState, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { useDashboardStore } from '../../stores/dashboard-store';
 import type { PersistentReportEntry } from '@soulstream/wire-schema/persistent-report';
 import { matchesReportReply, reportMessageContext, selectReportKey, type ReportContextItem, type ReportReplyReceipt, type ReportSendContext, type ReportSendOperation } from '../../shared/persistent-report';
+import { newestUnseenQuestion } from './newQuestionFocus';
 
 type Controller = {
   entries: PersistentReportEntry[];
@@ -50,10 +51,12 @@ const mergeHeld = (entries: PersistentReportEntry[], held: HeldPanel | null): Pe
   return [...entries.slice(0, at), { ...held.entry, state: 'answered', answer: held.answer }, ...entries.slice(at)];
 };
 const Context = createContext<Controller | null>(null);
+const seenBoards = new Map<string, string[]>();
 
 /** Owns only report selection, a reply receipt and the answered question sheet this screen sent. */
 export function PersistentReportProvider({ sessionId, entries, children }: PropsWithChildren<{ sessionId: string; entries: PersistentReportEntry[] }>) {
-  const pending = useDashboardStore(state => state.pendingChatSends[sessionId]);
+  const sends = useDashboardStore(state => state.pendingChatSends[sessionId]);
+  const pending = [...(sends ?? [])].reverse().find(send => send.persistentReportOperation || send.persistentReportSource) ?? sends?.at(-1);
   const [scope, setScope] = useState(() => ({ sessionId, entries, key: (entries[0]?.key ?? null) as string | null, receipt: null as ReportReplyReceipt | null,
     pending: undefined as typeof pending | undefined, operations: [] as OperationReceipt[], optimistic: [] as { source: PersistentReportEntry; id: string; option: string }[],
     held: null as HeldPanel | null }));
@@ -74,8 +77,9 @@ export function PersistentReportProvider({ sessionId, entries, children }: Props
     // drops the answered question, until the board publishes another sheet for the same card
     // or the reader moves to another sheet.
     const previous = scope.pending;
+    const previousNow = sends?.find(send => send.id === previous?.id);
     const acknowledged = Boolean(previous?.status === 'sending' && previous.persistentReportOperation?.kind === 'reply'
-      && (pending?.id !== previous.id || pending?.persistentReportOperation?.acknowledged === true));
+      && (!previousNow || previousNow.persistentReportOperation?.acknowledged === true));
     if (acknowledged && held?.provisional && previous!.persistentReportOperation!.key === held.entry.key && replyOption(previous!) === held.answer) {
       held = { ...held, provisional: false };
     }
@@ -85,17 +89,62 @@ export function PersistentReportProvider({ sessionId, entries, children }: Props
     }
     // Operation receipts follow the pending slot, including the chat's ordinary retry.
     // Keep acknowledged publications after the echoed chat event clears the slot.
-    let operations = scope.sessionId === sessionId ? scope.operations.filter(receipt => entries.some(entry => samePublication(entry, receipt.operation)) && (receipt.status !== 'failed' || receipt.id === pending?.id)) : [];
+    let operations = scope.sessionId === sessionId ? scope.operations.filter(receipt => entries.some(entry => samePublication(entry, receipt.operation)) && (receipt.status !== 'failed' || sends?.some(send => send.id === receipt.id))) : [];
     const remember = (operation: ReportSendOperation, id: string, status: OperationReceipt['status']) => {
       if (!entries.some(entry => samePublication(entry, operation))) return;
       operations = [...operations.filter(receipt => receipt.operation.kind !== operation.kind || receipt.operation.key !== operation.key), { operation, id, status }];
     };
-    if (scope.sessionId === sessionId && scope.pending?.status === 'sending' && scope.pending.persistentReportOperation && !pending) remember(scope.pending.persistentReportOperation, scope.pending.id, 'acknowledged');
+    if (scope.sessionId === sessionId && scope.pending?.status === 'sending' && scope.pending.persistentReportOperation && !previousNow) remember(scope.pending.persistentReportOperation, scope.pending.id, 'acknowledged');
     if (pending?.persistentReportOperation) remember(pending.persistentReportOperation, pending.id, pending.status === 'failed' ? 'failed' : pending.persistentReportOperation.acknowledged ? 'acknowledged' : 'sending');
     setScope({ sessionId, entries, operations, held, key: sameSession ? selectReportKey(mergeHeld(scope.entries, scope.held), mergeHeld(entries, held), scope.key) : mergeHeld(entries, held)[0]?.key ?? null,
       receipt: sameSession ? scope.receipt : null, pending, optimistic });
   }
   const mergedEntries = useMemo(() => mergeHeld(scope.entries, scope.held), [scope.entries, scope.held]);
+  const latest = useRef({ sessionId, entries });
+  latest.current = { sessionId, entries };
+  const boards = useRef(new Map<string, PersistentReportEntry[]>());
+  boards.current.set(sessionId, entries);
+  const windowRef = useRef<{ seen: Set<string>; deadline: number } | null>(null);
+  const focusNewQuestion = useCallback((seen: Set<string>) => {
+    const target = newestUnseenQuestion(latest.current.entries, seen);
+    if (!target) return false;
+    setScope(current => ({ ...current, key: target.key, held: current.held?.entry.key === target.key ? current.held : null }));
+    return true;
+  }, []);
+  useEffect(() => {
+    const remember = () => {
+      seenBoards.set(sessionId, (boards.current.get(sessionId) ?? []).map(entry => entry.key));
+    };
+    const resume = () => {
+      const seen = new Set(seenBoards.get(sessionId) ?? []);
+      windowRef.current = { seen, deadline: Date.now() + 30_000 };
+      if (focusNewQuestion(seen)) windowRef.current = null;
+    };
+    let hidden = document.visibilityState === 'hidden';
+    if (!hidden) resume();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden' && !hidden) {
+        remember();
+        windowRef.current = null;
+        hidden = true;
+      } else if (document.visibilityState === 'visible' && hidden) {
+        hidden = false;
+        resume();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      if (!hidden) remember();
+      windowRef.current = null;
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [sessionId, focusNewQuestion]);
+  useEffect(() => {
+    const window = windowRef.current;
+    if (!window) return;
+    if (Date.now() > window.deadline) windowRef.current = null;
+    else if (focusNewQuestion(window.seen)) windowRef.current = null;
+  }, [entries, focusNewQuestion]);
   const clearReply = useCallback(() => setScope(current => current.receipt ? { ...current, receipt: null } : current), []);
   // 놓은 뒤에는 앱처럼 같은 자리의 옆 장을 본다(판 첫 장으로 튀지 않게).
   const expire = useCallback((key: string) => setScope(current => current.held && !current.held.provisional && current.held.entry.key === key
@@ -103,11 +152,11 @@ export function PersistentReportProvider({ sessionId, entries, children }: Props
   const controller: Controller = {
     entries: mergedEntries,
     visibleKey: scope.key,
-    view: key => setScope(current => {
+    view: key => { windowRef.current = null; setScope(current => {
       const merged = mergeHeld(current.entries, current.held);
       if (current.key === key || !merged.some(entry => entry.key === key)) return current;
       return { ...current, key, held: current.held && current.held.entry.key !== key ? null : current.held };
-    }),
+    }); },
     bindReply: (entry, option) => setScope(current => ({ ...current, receipt: { key: entry.key, option, line: `${entry.title}: ${option}` } })),
     clearReply,
     draftChanged: text => {

@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-gesture-handler', () => ({ ...jest.requireActual('react-native-gesture-handler'), GestureHandlerRootView: require('react-native').View }));
 jest.mock('../../planner/FolderWorkspace', () => ({ FolderWorkspace: (props: any) => {
   const React = require('react'); const { Text, Pressable } = require('react-native');
@@ -59,7 +58,7 @@ test('카드 홈은 저장된 데일리 선택을 무시하고 전체 보드와 
   expect(screen.queryByText('기존 데일리')).toBeNull();
   await waitFor(() => expect(screen.getByTestId('postit-card-draft')).toBeTruthy());
   expect(screen.queryByTestId('postit-card-card-1')).toBeNull();
-  expect(mockList).toHaveBeenCalledWith(undefined,{includeCompleted:false});
+  expect(mockList).toHaveBeenCalledWith(undefined,{includeCompleted:false,view:'summary'});
   expect(screen.getByTestId('postit-card-draft')).toBeTruthy();
   expect(screen.getByLabelText('완료·취소 숨김').props.accessibilityState.selected).toBe(true);
   await act(async () => fireEvent.press(screen.getByLabelText('완료·취소 숨김')));
@@ -97,14 +96,14 @@ test('폴더 기존보기·보드는 완료 옵션을 공유하고 전체로 옮
   const screen = render(<MainListPane />);
   expect(screen.getByText('false')).toBeTruthy();
   await act(async () => fireEvent.press(screen.getByLabelText('카드 보드')));
-  await waitFor(() => expect(mockList).toHaveBeenCalledWith('folder-1',{includeCompleted:false}));
+  await waitFor(() => expect(mockList).toHaveBeenCalledWith('folder-1',{includeCompleted:false,view:'summary'}));
   expect(screen.queryByTestId('postit-card-card-1')).toBeNull();
   await act(async () => fireEvent.press(screen.getByLabelText('완료·취소 숨김')));
   await waitFor(()=>expect(screen.getByTestId('postit-card-card-1')).toBeTruthy());
   await act(async () => fireEvent.press(screen.getByLabelText('기존 보기')));
   expect(screen.getByText('true')).toBeTruthy();
   await act(async () => useUIStore.setState({ activeSection: { kind: 'daily', date: '2026-10-01' } }));
-  await waitFor(() => expect(mockList).toHaveBeenCalledWith(undefined,{includeCompleted:false}));
+  await waitFor(() => expect(mockList).toHaveBeenCalledWith(undefined,{includeCompleted:false,view:'summary'}));
   expect(screen.queryByTestId('postit-card-card-1')).toBeNull();
   await act(async () => useUIStore.setState({ activeSection: { kind: 'project', folderId: 'folder-1', projectPageId: 'page-1' } }));
   await act(async () => fireEvent.press(screen.getByLabelText('카드 보드')));

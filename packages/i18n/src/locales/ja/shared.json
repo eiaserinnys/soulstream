@@ -1,0 +1,149 @@
+{
+  "actionFailure": {
+    "interruptNotRunning": "停止する作業がありません。セッションはすでに終了した可能性があります。",
+    "interruptSessionMissing": "セッションが見つからず、停止できませんでした。",
+    "interruptUnreachable": "ノードに接続できず、停止できませんでした。もう一度お試しください。",
+    "interruptUnauthorized": "ログインの有効期限が切れたため、停止できませんでした。",
+    "interruptOther": "停止できませんでした。もう一度お試しください。",
+    "approvalUnreachable": "接続できず、送信できませんでした。もう一度お試しください。",
+    "approvalAlreadyResolved": "リクエストはすでに終了しているため、送信できませんでした。",
+    "approvalOther": "送信できませんでした。もう一度お試しください。"
+  },
+  "chatUi": {
+    "yes": "はい",
+    "no": "いいえ",
+    "noSelection": "選択なし",
+    "source": "出典",
+    "assumptions": "前提",
+    "calculationError": "計算できません（{{message}}）",
+    "liveCards": "リアルタイムカード {{count}}件: {{ids}}",
+    "liveFolder": "フォルダー {{id}}",
+    "liveAllFolders": "表示できるすべてのフォルダー",
+    "liveStatuses": "状態 {{statuses}}",
+    "liveIncludingCompleted": "完了カードを含む",
+    "liveOpenCards": "未完了カード",
+    "liveCardList": "リアルタイムカード一覧: {{scope}}、{{states}}、最大{{limit}}件",
+    "liveSessions": "リアルタイムセッション {{count}}件: {{ids}}",
+    "liveNodeResources": "リアルタイムノード資源: {{id}}のCPU、メモリ、ディスク空き容量",
+    "liveNodes": "リアルタイムノード一覧: {{ids}}",
+    "liveAllNodes": "すべてのノード",
+    "divisionByZero": "ゼロで割ることはできません",
+    "outOfRange": "値が表現できる範囲を超えています"
+  },
+  "duration": {
+    "day": "{{count}}日",
+    "hour": "{{count}}時間",
+    "minute": "{{count}}分",
+    "day_one": "{{count}}日",
+    "day_other": "{{count}}日",
+    "hour_one": "{{count}}時間",
+    "hour_other": "{{count}}時間",
+    "minute_one": "{{count}}分",
+    "minute_other": "{{count}}分"
+  },
+  "rateLimit": {
+    "fiveHour": "5時間の上限",
+    "weekly": "週間上限",
+    "resetAt": "解除時刻 {{time}}",
+    "alreadyReset": "解除済み",
+    "remaining": "残り{{duration}}"
+  },
+  "turnUsage": {
+    "input": "入力 {{tokens}}",
+    "inputWithCache": "入力 {{tokens}}（キャッシュ {{cache}}）",
+    "output": "出力 {{tokens}}",
+    "listPrice": "定価 {{price}}",
+    "listPriceWithSession": "定価 {{price}}（セッション {{session}}）",
+    "context": "コンテキスト {{used}} / {{max}}",
+    "contextEstimated": "コンテキスト 約{{used}} / {{max}}",
+    "contextPercent": "コンテキスト {{percent}}%",
+    "contextPercentEstimated": "コンテキスト 約{{percent}}%"
+  },
+  "usage": {
+    "waitingForUpdate": "更新待ち",
+    "updated": "{{time}} 更新",
+    "updatedStale": "最終更新 {{time}}"
+  },
+  "chat": {
+    "inputRequest": "入力リクエスト",
+    "compacted": "コンテキストを圧縮しました",
+    "reconnected": "応答の接続が切れたため、同じ作業に自動で再接続しました。",
+    "reconnectedNotice": "⚠️ 自動で再接続しました",
+    "inputSendFailed": "応答を送信できませんでした。もう一度お試しください。"
+  },
+  "persistent": {
+    "noJevCandidates": "2点以上の候補はありません。",
+    "instructionRecorded": "📌 継続指示として記録しました",
+    "instructionCapReached": "📌 継続指示の上限に達しました",
+    "instructionCapLine": "上限（{{limit}}）に達したため、これ以上記録できませんでした"
+  },
+  "assignedCards": {
+    "none": "担当カードなし",
+    "commentAfterReport": "最新のコメント以降に報告なし",
+    "reportTimeUnknown": "最終報告時刻を確認できません",
+    "noReport": "報告なし",
+    "lastReport": "最終報告 {{time}}"
+  },
+  "cardDependency": {
+    "cancelled": "先行カード {{card}} はキャンセル済み",
+    "archived": "先行カード {{card}} はアーカイブ済み",
+    "waiting": "先行カード待ち {{cards}}",
+    "andMore_one": "{{card}} ほか{{count}}件",
+    "andMore_other": "{{card}} ほか{{count}}件"
+  },
+  "reportTimeline": {
+    "withdrawn": "取り下げ"
+  },
+  "attachments": {
+    "loadFailed": "添付ファイルの情報を読み込めませんでした。もう一度お試しください。",
+    "invalid": "添付ファイルの情報を確認できません。",
+    "signInRequired": "ログインすると添付ファイルを確認できます。",
+    "forbidden": "この添付ファイルを読む権限がありません。",
+    "notFound": "添付ファイルが見つからないか、読み込めません。",
+    "invalidResponse": "添付ファイルサーバーの応答が正しくありません",
+    "missingPath": "添付ファイルサーバーの応答にファイルパスがありません",
+    "invalidMultipart": "添付ファイルサーバーの分割アップロードの応答が正しくありません",
+    "missingEtag": "添付ファイルのアップロードで ETag を読み取れません。R2 の CORS 設定を確認してください。"
+  },
+  "markdown": {
+    "loadFailed": "Markdownドキュメントを読み込めませんでした（{{status}}）",
+    "deleteFailed": "Markdownドキュメントを削除できませんでした（{{status}}）",
+    "saveFailed": "Markdownドキュメントを保存できませんでした（{{status}}）",
+    "conflict": "ドキュメントが別の場所で変更されました。再読み込みしてからやり直してください。",
+    "saveUnconfirmed": "サーバーから再取得しても、Markdownドキュメントの保存を確認できませんでした。"
+  },
+  "modelPresets": {
+    "loadFailed": "モデル一覧を読み込めませんでした（{{status}}）"
+  },
+  "modelReason": {
+    "envUnresolved": "キー未設定",
+    "unavailable": "利用不可",
+    "limitRejected": "使用量の上限により拒否中",
+    "limitRejectedFiveHour": "5時間の上限により拒否中",
+    "limitRejectedSevenDay": "7日間の上限により拒否中",
+    "quotaExhausted": "使用上限に到達",
+    "quotaExhaustedNamed": "{{name}}の上限に到達",
+    "quotaExhaustedFiveHour": "5時間の上限に到達",
+    "quotaExhaustedFiveHourNamed": "5時間{{name}}上限到達",
+    "quotaExhaustedSevenDay": "7日間の上限に到達",
+    "quotaExhaustedSevenDayNamed": "7日{{name}}上限到達"
+  },
+  "recurringSchedule": {
+    "timeRequired": "実行時刻を 1 つ以上選択してください。",
+    "monthDaysRequired": "毎月の日付を 1 つ以上選択してください。",
+    "weekdaysRequired": "曜日を 1 つ以上選択してください。",
+    "timeFormat": "実行時刻は HH:MM 形式で入力してください。",
+    "timeInvalid": "正しい実行時刻を入力してください。",
+    "cronRequired": "高度な cron 式を 1 つ以上入力してください。"
+  },
+  "folderCompletion": {
+    "completed": "完了済み",
+    "open": "進行中",
+    "reopen": "再び開く",
+    "confirmComplete": "フォルダーを完了にしますか？",
+    "confirmReopen": "フォルダーを再び開きますか？",
+    "completeDescription": "{{title}}の残りの作業を完了にします。",
+    "reopenDescription": "{{title}}を進行中に戻します。"
+  },
+  "dateRange": "{{start}}～{{end}}"
+}

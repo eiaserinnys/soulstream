@@ -137,7 +137,7 @@ function selectRequestedNode(
     throw modelPresetNotFound(nodeId, request.modelPresetId ?? profile.defaultPreset);
   }
   assertBackendCompatibility(node, profile, backend);
-  const modelPresetId = selectedPresetId(profile, request);
+  const modelPresetId = selectedPresetId(node, profile, request);
   return {
     node,
     profileId: profile.id,
@@ -167,7 +167,7 @@ function selectAutomaticNode(
     }
     const resolved = eligible.flatMap(({ node, profile }) => {
       const backend = backendForProfile(node, profile, request);
-      const modelPresetId = selectedPresetId(profile, request);
+      const modelPresetId = selectedPresetId(node, profile, request);
       return backend
         ? [{
             node,
@@ -269,7 +269,7 @@ function compatibleProfiles(
 ): NodeProfileCandidate[] {
   return profiles(node, agentProfiles).flatMap((profile) => {
     const backend = backendForProfile(node, profile, request);
-    const modelPresetId = selectedPresetId(profile, request);
+    const modelPresetId = selectedPresetId(node, profile, request);
     return backend && node.supportedBackends.includes(backend)
       ? [{
           node,
@@ -316,22 +316,26 @@ function backendForProfile(
   profile: AgentProfile,
   request: SessionCreateNodeSelectionRequest,
 ): string | undefined {
-  const presetId = selectedPresetId(profile, request);
+  const presetId = selectedPresetId(node, profile, request);
   if (!presetId) return profile.backend;
   return modelPresets(node).find((preset) => preset.id === presetId)?.backend;
 }
 
+/** The preset a session is created with: a family name the node advertises becomes the numbered preset it points at. */
 function selectedPresetId(
+  node: NodeConnectionSnapshot,
   profile: AgentProfile,
   request: SessionCreateNodeSelectionRequest,
 ): string | undefined {
-  return request.modelPresetId
+  const requested = request.modelPresetId
     ?? (request.legacyModelSpecified ? undefined : profile.defaultPreset);
+  if (requested === undefined) return undefined;
+  return modelPresets(node).find((preset) => preset.id === requested)?.aliasOf ?? requested;
 }
 
 function modelPresets(
   node: NodeConnectionSnapshot,
-): Array<{ id: string; backend: string }> {
+): Array<{ id: string; backend: string; aliasOf?: string }> {
   return (node.modelPresets ?? []).flatMap((candidate) => {
     if (
       !isRecord(candidate)
@@ -340,7 +344,11 @@ function modelPresets(
     ) {
       return [];
     }
-    return [{ id: candidate.id, backend: candidate.backend }];
+    return [{
+      id: candidate.id,
+      backend: candidate.backend,
+      ...(typeof candidate.alias_of === "string" ? { aliasOf: candidate.alias_of } : {}),
+    }];
   });
 }
 

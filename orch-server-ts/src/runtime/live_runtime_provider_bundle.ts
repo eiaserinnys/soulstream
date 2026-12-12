@@ -11,8 +11,28 @@ import type { SessionStreamEventFilter } from "../session/session_stream_event_f
 import type { SessionStreamSnapshot } from "../sse/sse_replay_routes.js";
 import type { OrchestratorRuntimeServices } from "./composition.js";
 import type { LiveCallerInfoResolver } from "./live_authenticated_user_resolver.js";
-import { LiveProviderFactoryError } from "./live_provider_factory_inventory.js";
 import type { LiveAttachmentInputAdmission } from "../attachments/live_attachment_input_admission.js";
+
+export type LiveProviderFactoryFailure = {
+  readonly owner: string;
+  readonly path: string;
+  readonly status: "implemented" | "factory_missing";
+  readonly source: string;
+  readonly notes: string;
+};
+
+export class LiveProviderFactoryError extends Error {
+  readonly failures: readonly LiveProviderFactoryFailure[];
+
+  constructor(failures: readonly LiveProviderFactoryFailure[]) {
+    const details = failures
+      .map((failure) => `${failure.owner}: ${failure.path} (${failure.status}) source=${failure.source}`)
+      .join("; ");
+    super(`Live provider factory cannot build provider bundle: ${details}`);
+    this.name = "LiveProviderFactoryError";
+    this.failures = failures;
+  }
+}
 
 export type LiveRuntimeProviderBundle = {
   readonly flatFolderContentRoutes:
@@ -48,6 +68,7 @@ export function buildLiveRuntimeProviderBundle(
     OrchestratorRuntimeServices["routeOptions"]["sessionSnapshotRoutes"],
   loadSessionSnapshot: (request: FastifyRequest) => Promise<SessionStreamSnapshot>,
   admitAttachmentInput?: LiveAttachmentInputAdmission["forRequest"],
+  moveToPersistentRunNode?: (sessionId: string) => Promise<void>,
 ): LiveRuntimeProviderBundle {
   const sessionHistoryRoutes = requireRuntimeRouteOption(
     services.routeOptions.sessionHistoryRoutes,
@@ -75,6 +96,7 @@ export function buildLiveRuntimeProviderBundle(
           services.registry.findSessionOwner(targetSessionId)?.nodeId ?? "",
         ),
       ...(admitAttachmentInput === undefined ? {} : { admitAttachmentInput }),
+      ...(moveToPersistentRunNode === undefined ? {} : { moveToPersistentRunNode }),
     },
     sessionBackgroundScheduleRoutes: requireRuntimeRouteOption(
       services.routeOptions.sessionBackgroundScheduleRoutes,

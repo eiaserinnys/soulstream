@@ -18,7 +18,7 @@ const blocks: PlannerBlock[] = [
   block('body', 'paragraph', '설명', {}),
   block('g2', 'guidance', '둘째 지침', { enabled: true, scope: 'project' }),
   block('a1', 'atom_ref', '', { instance: 'atom', nodeId: 'n1', nodeTitle: '프론트엔드', depth: 2, titlesOnly: true, limit: 9, mode: 'index' }),
-  block('d1', 'session_defaults', '', { scope: 'project', agentId: 'roselin', nodeId: 'eiaserinnys', modelPreset: 'sol' }),
+  block('d1', 'session_defaults', '', { scope: 'project', agentId: 'agent-q', nodeId: 'node-m', modelPreset: 'sol' }),
   block('d2', 'session_defaults', '', { scope: 'session', agentId: 'old', nodeId: 'old-node' }),
 ];
 
@@ -27,7 +27,7 @@ test('지침 블록이 여럿이면 순서대로 빈 줄로 이어 글 상자 �
   expect(draft.guidanceSource).toBe('own');
   expect(draft.guidance).toBe('첫 지침\n\n둘째 지침');
   expect(draft.defaultsSource).toBe('own');
-  expect(draft.defaults).toEqual({ nodeId: 'eiaserinnys', agentId: 'roselin', modelPreset: 'sol' });
+  expect(draft.defaults).toEqual({ nodeId: 'node-m', agentId: 'agent-q', modelPreset: 'sol' });
   expect(draft.atomReferences).toEqual([expect.objectContaining({ blockId: 'a1', limit: 9, mode: 'index' })]);
   expect(folderSettingsDraftFromBlocks({ title: '', description: '', blocks: [] })).toEqual(expect.objectContaining({
     guidanceSource: 'inherit', guidance: '', defaultsSource: 'inherit', atomReferences: [],
@@ -69,12 +69,12 @@ test('물려받기로 저장하면 그 폴더의 지침 블록과 기본 실행 
 test('기본 실행 환경 저장은 scope session 블록 하나로 바꾼다', () => {
   const draft: FolderSettingsDraft = {
     ...folderSettingsDraftFromBlocks({ title: '', description: '', blocks }),
-    defaults: { nodeId: 'eiaserinnys', agentId: 'utonium', modelPreset: null },
+    defaults: { nodeId: 'node-m', agentId: 'agent-u', modelPreset: null },
   };
   const operations = folderContextOperations(blocks, draft, ids());
   expect(operations.filter((operation) => 'block_id' in operation && ['d1', 'd2'].includes(operation.block_id))).toEqual([
     { op: 'update_block_type_and_properties', block_id: 'd1', block_type: 'session_defaults',
-      properties: { agentId: 'utonium', nodeId: 'eiaserinnys', scope: 'session' } },
+      properties: { agentId: 'agent-u', nodeId: 'node-m', scope: 'session' } },
     { op: 'delete_block_subtree', block_id: 'd2' },
   ]);
   const fresh = folderContextOperations([], {
@@ -82,9 +82,9 @@ test('기본 실행 환경 저장은 scope session 블록 하나로 바꾼다', 
   }, ids());
   expect(fresh).toEqual([expect.objectContaining({
     op: 'create_block', block_type: 'session_defaults',
-    properties: { agentId: 'utonium', nodeId: 'eiaserinnys', scope: 'session' },
+    properties: { agentId: 'agent-u', nodeId: 'node-m', scope: 'session' },
   })]);
-  expect(() => folderContextOperations([], { ...draft, defaults: { nodeId: 'eiaserinnys', agentId: null, modelPreset: null } }, ids()))
+  expect(() => folderContextOperations([], { ...draft, defaults: { nodeId: 'node-m', agentId: null, modelPreset: null } }, ids()))
     .toThrow('노드와 에이전트');
 });
 
@@ -116,12 +116,12 @@ test('새 폴더 initialContext도 지침 한 칸과 직접 정한 기본 실행
     title: '새 폴더', description: '',
     guidanceSource: 'own', guidance: ' 지침 ',
     atomReferences: [{ blockId: null, instance: 'atom', nodeId: 'n1', nodeTitle: '노드', depth: 2, titlesOnly: true }],
-    defaultsSource: 'own', defaults: { nodeId: 'eiaserinnys', agentId: 'roselin', modelPreset: null },
+    defaultsSource: 'own', defaults: { nodeId: 'node-m', agentId: 'agent-q', modelPreset: null },
   };
   expect(initialContextFromDraft(draft)).toEqual({
     guidance: '지침',
     atomReferences: [{ instance: 'atom', nodeId: 'n1', nodeTitle: '노드', depth: 2, titlesOnly: true }],
-    sessionDefaults: { nodeId: 'eiaserinnys', agentId: 'roselin' },
+    sessionDefaults: { nodeId: 'node-m', agentId: 'agent-q' },
   });
   expect(initialContextFromDraft({ ...draft, guidanceSource: 'inherit', defaultsSource: 'inherit' })).toEqual({
     guidance: '',
@@ -130,10 +130,10 @@ test('새 폴더 initialContext도 지침 한 칸과 직접 정한 기본 실행
 });
 
 test('기본 실행 환경 요약 줄은 표시 이름을 에이전트, 노드, 모델 순서로 잇는다', () => {
-  expect(formatExecutionDefaultsSummary({ agentName: '로젤린', nodeName: 'eiaserinnys', modelName: 'Sol' }))
-    .toBe('로젤린 · eiaserinnys · Sol');
-  expect(formatExecutionDefaultsSummary({ agentName: '로젤린', nodeName: 'eiaserinnys', modelName: null }))
-    .toBe('로젤린 · eiaserinnys');
+  expect(formatExecutionDefaultsSummary({ agentName: '라온빈', nodeName: 'node-m', modelName: 'Quebec' }))
+    .toBe('라온빈 · node-m · Quebec');
+  expect(formatExecutionDefaultsSummary({ agentName: '라온빈', nodeName: 'node-m', modelName: null }))
+    .toBe('라온빈 · node-m');
 });
 
 function block(id: string, blockType: string, text: string, properties: Record<string, unknown>): PlannerBlock {

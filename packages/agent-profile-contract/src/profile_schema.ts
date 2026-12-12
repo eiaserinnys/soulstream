@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentBackendSchema } from "@soulstream/model-catalog";
+export { AgentBackendSchema } from "@soulstream/model-catalog";
 export const CLAUDE_PERMISSION_MODES = [
   "default",
   "acceptEdits",
@@ -218,8 +219,12 @@ const AgentAliasSchema = z.union([
 ]);
 
 /**
- * yaml의 단일 agent 엔트리 schema. Python `AgentProfile` dataclass와 키 호환.
+ * 실행 가능한 에이전트 프로필 스키마.
  */
+export const ORCHESTRATION_PURPOSE_TYPE = "card_orchestration_decision" as const;
+export const DedicatedPurposeSchema = z.enum([ORCHESTRATION_PURPOSE_TYPE]);
+export const ContextScopeSchema = z.enum(["full", "focused", "minimal"]);
+
 export const AgentProfileSchema = z.object({
   id: z.string().min(1, "agent.id required"),
   name: z.string().min(1, "agent.name required"),
@@ -235,6 +240,7 @@ export const AgentProfileSchema = z.object({
   max_turns: z.number().int().positive().optional(),
   allowed_tools: z.array(z.string()).optional(),
   disallowed_tools: z.array(z.string()).optional(),
+  always_load_tools: z.array(z.string()).optional(),
   claude_permission_mode: z.enum(CLAUDE_PERMISSION_MODES).optional(),
   /**
    * 문맥 주입 범위. 없거나 "full"이면 지금까지와 같다.
@@ -245,16 +251,16 @@ export const AgentProfileSchema = z.object({
    * predecessor 요약, 위임자가 직접 준 자료(task.contextItems와 session_atom_context),
    * 폴더 프롬프트는 그대로 남는다.
    */
-  context_scope: z.enum(["full", "minimal"]).optional(),
+  context_scope: ContextScopeSchema.optional(),
+  dedicated_purpose: DedicatedPurposeSchema.nullable().optional(),
   /** Claude 전용. false면 자동 기억(MEMORY.md)을 읽지도 쓰지도 않는다. 없으면 SDK 기본. */
   claude_auto_memory_enabled: z.boolean().optional(),
   /** true면 Linux에서 상자 밖(trusted_execution) 프리셋으로만 세션을 만든다. 하니엘과 볼트 토큰을 읽어야 하는 프로필(배달원)용. */
   requires_trusted_execution: z.boolean().optional(),
   env: z.record(z.string(), z.string()).optional(),
   mcp_profile: z.string().min(1).optional(),
-  portrait_path: z.string().optional(),
   /**
-   * agents.yaml 정본 atom 주입.
+   * 에이전트 프로필의 atom 주입.
    *
    * 각 항목은 atom compile_subtree REST API의
    * node/depth/titles_only/include_ids/mode에 대응한다.
@@ -280,3 +286,48 @@ export const AgentProfilePatchSchema = z.object({
   ...patchFields,
 }).strict();
 export type AgentProfilePatch = z.infer<typeof AgentProfilePatchSchema>;
+
+export const AgentProfileExecutionFields = {
+  backend: AgentProfileSchema.shape.backend.nullable().optional(),
+  model: AgentProfileSchema.shape.model.unwrap().nullable().optional(),
+  max_turns: AgentProfileSchema.shape.max_turns.unwrap().nullable().optional(),
+  context_scope: AgentProfileSchema.shape.context_scope.unwrap().nullable().optional(),
+  always_load_tools: AgentProfileSchema.shape.always_load_tools.unwrap().nullable().optional(),
+  dedicated_purpose: DedicatedPurposeSchema.nullable().optional(),
+  claude_auto_memory_enabled: AgentProfileSchema.shape.claude_auto_memory_enabled.unwrap().nullable().optional(),
+  requires_trusted_execution: AgentProfileSchema.shape.requires_trusted_execution.unwrap().nullable().optional(),
+  env: AgentProfileSchema.shape.env.unwrap().nullable().optional(),
+  mcp_profile: AgentProfileSchema.shape.mcp_profile.unwrap().nullable().optional(),
+  agents_sdk: AgentProfileSchema.shape.agents_sdk.unwrap().nullable().optional(),
+};
+
+/** 노드 바인딩이 최상위 값을 덮어쓰는 실행 칸과 도구 칸. 칸을 빼면 최상위 값을 따른다. */
+export const AgentProfileNodeOverridesSchema = z.object({
+  default_preset: AgentProfileSchema.shape.default_preset,
+  backend: AgentProfileSchema.shape.backend.optional(),
+  max_turns: AgentProfileSchema.shape.max_turns,
+  context_scope: AgentProfileSchema.shape.context_scope,
+  dedicated_purpose: DedicatedPurposeSchema.optional(),
+  claude_auto_memory_enabled: AgentProfileSchema.shape.claude_auto_memory_enabled,
+  requires_trusted_execution: AgentProfileSchema.shape.requires_trusted_execution,
+  claude_permission_mode: AgentProfileSchema.shape.claude_permission_mode,
+  allowed_tools: AgentProfileSchema.shape.allowed_tools,
+  disallowed_tools: AgentProfileSchema.shape.disallowed_tools,
+  always_load_tools: AgentProfileSchema.shape.always_load_tools,
+}).strict();
+export type AgentProfileNodeOverrides = z.infer<typeof AgentProfileNodeOverridesSchema>;
+
+export const AgentProfileNodeBindingsSchema = z.array(z.object({
+  node_id: z.string().min(1),
+  workspace_dir: z.string().min(1),
+  overrides: AgentProfileNodeOverridesSchema.optional(),
+})).refine((bindings) => new Set(bindings.map((binding) => binding.node_id)).size === bindings.length, {
+  message: "node_bindings must have unique node_id values",
+});
+
+export const AgentProfileExecutionPatchSchema = z.object({
+  ...AgentProfileExecutionFields,
+  node_bindings: AgentProfileNodeBindingsSchema.optional(),
+});
+export type AgentProfileExecutionPatch = z.infer<typeof AgentProfileExecutionPatchSchema>;
+export type AgentProfileExecution = { [K in keyof AgentProfileExecutionPatch]-?: Exclude<AgentProfileExecutionPatch[K], undefined> };

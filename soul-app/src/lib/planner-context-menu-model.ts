@@ -1,3 +1,5 @@
+import { translate } from '../i18n/appI18n';
+
 export interface MenuCapability {
   enabled: boolean;
   reason?: string;
@@ -30,18 +32,18 @@ export function buildFolderContextMenuActions(input: {
   };
 }): PlannerContextMenuAction[] {
   const complete = input.state.completed
-    ? { enabled: false, reason: '이미 완료된 카드입니다.' }
+    ? { enabled: false, reason: translate('app-planner:menu.alreadyCompleted') }
     : input.capability?.complete ?? ENABLED;
   return [
-    action('open', '카드 열기', input.actions.open),
-    action('copy-id', '카드 페이지 ID 복사', input.actions.copyId),
-    ...(!input.state.system ? [action('toggle-star', input.state.starred ? '별표 해제' : '별표 추가', input.actions.toggleStar, {
+    action('open', translate('cards:openCard'), input.actions.open),
+    action('copy-id', translate('app-planner:menu.copyCardPageId'), input.actions.copyId),
+    ...(!input.state.system ? [action('toggle-star', translate(input.state.starred ? 'folders:common.removeStar' : 'folders:common.addStar'), input.actions.toggleStar, {
       separatorBefore: true,
     })] : []),
-    action('move-project', '다른 프로젝트로 이동', input.actions.moveToProject, {
+    action('move-project', translate('app-planner:menu.moveToProject'), input.actions.moveToProject, {
       capability: input.capability?.moveToProject,
     }),
-    ...(!input.state.system ? [action('complete', '완료 처리', input.actions.complete, {
+    ...(!input.state.system ? [action('complete', translate('sessions:markComplete'), input.actions.complete, {
       capability: complete,
       destructive: true,
     })] : []),
@@ -55,8 +57,8 @@ export function buildProjectManagementMenuActions(input: {
   };
 }): PlannerContextMenuAction[] {
   return [
-    action('rename', '이름 변경', input.actions.rename),
-    action('archive', '보관', input.actions.archive, { destructive: true }),
+    action('rename', translate('sessions:rename'), input.actions.rename),
+    action('archive', translate('ui:folder.archive'), input.actions.archive, { destructive: true }),
   ];
 }
 
@@ -71,15 +73,15 @@ export function buildProjectContextMenuActions(input: {
   };
 }): PlannerContextMenuAction[] {
   return [
-    action('open', '폴더 열기', input.actions.open),
-    action('copy-id', '폴더 ID 복사', input.actions.copyId),
-    action('create-task', '새 폴더', input.actions.createFolder, {
+    action('open', translate('sessions:openFolder'), input.actions.open),
+    action('copy-id', translate('sessions:copyFolderId'), input.actions.copyId),
+    action('create-task', translate('folders:common.newFolder'), input.actions.createFolder, {
       separatorBefore: true,
       capability: input.capability?.createFolder,
     }),
     ...(input.actions.setStatus ? [action(
       'set-folder-status',
-      input.completed ? '다시 열기' : '완료 처리',
+      translate(input.completed ? 'shared:folderCompletion.reopen' : 'sessions:markComplete'),
       input.actions.setStatus,
     )] : []),
   ];
@@ -101,22 +103,22 @@ export function buildSessionContextMenuActions(input: {
   };
 }): PlannerContextMenuAction[] {
   return [
-    action('copy-id', '세션 ID 복사', input.actions.copyId),
-    action('continue', '이 세션을 이어서 시작하기', input.actions.continueSession, {
+    action('copy-id', translate('ui:session.copyId'), input.actions.copyId),
+    action('continue', translate('ui:session.continue'), input.actions.continueSession, {
       separatorBefore: true,
       capability: input.capability?.continueSession,
     }),
     action(
       'resume-after-limit',
-      '리밋이 풀릴 때 재개',
+      translate('ui:session.resumeAfterLimit'),
       input.actions.resumeAfterLimit,
       { capability: input.capability?.resumeAfterLimit },
     ),
-    action('rename', '이름 변경', input.actions.rename),
-    action('move-task', '다른 폴더로 이동', input.actions.moveToFolder, {
+    action('rename', translate('sessions:rename'), input.actions.rename),
+    action('move-task', translate('folders:move.toOther'), input.actions.moveToFolder, {
       capability: input.capability?.moveToFolder,
     }),
-    action('delete', '삭제', input.actions.delete, {
+    action('delete', translate('ui:common.delete'), input.actions.delete, {
       destructive: true,
       separatorBefore: true,
     }),
@@ -140,7 +142,7 @@ function action(
     onSelect,
     ...(capability.enabled
       ? {}
-      : { disabled: true, disabledReason: capability.reason ?? '현재 실행할 수 없습니다.' }),
+      : { disabled: true, disabledReason: capability.reason ?? translate('app-shell:appContextMenu.thisActionIsUnavailable') }),
     ...(options.destructive ? { destructive: true } : {}),
     ...(options.separatorBefore ? { separatorBefore: true } : {}),
   };

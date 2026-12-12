@@ -26,6 +26,7 @@ export interface FolderMutateParams {
   payload: Record<string, unknown>;
   preflight?: (sql: RepositorySql) => Promise<void>;
   apply: (sql: RepositorySql, eventId: number | null) => Promise<void>;
+  inTx?: (sql: RepositorySql, operation: FolderOperationRow) => Promise<void>;
   afterCommit?: () => Promise<void>;
   reason?: string | null;
   idempotencyKey?: string | null;
@@ -47,7 +48,7 @@ export interface SessionlessFolderMutateParams {
   idempotencyKey?: string | null;
 }
 
-type FolderEventParams = Omit<FolderMutateParams, "preflight" | "apply"> & {
+type FolderEventParams = Omit<FolderMutateParams, "preflight" | "apply" | "inTx"> & {
   operationId: string;
 };
 
@@ -78,6 +79,7 @@ export class CardMutationCore {
     sql: RepositorySql,
     params: FolderMutateParams,
   ): Promise<{ operation: FolderOperationRow; eventId: number | null }> {
+    await this.lockActorSessionTx(sql, params.actor.actorSessionId);
     await params.preflight?.(sql);
     const operationId = randomUUID();
     const eventId = await this.appendFolderEventIfPresent(
@@ -99,6 +101,7 @@ export class CardMutationCore {
       payload: params.payload,
       reason: params.reason,
     });
+    await params.inTx?.(sql, operation);
     return { operation, eventId };
   }
 
@@ -147,6 +150,7 @@ export class CardMutationCore {
     let operation!: FolderOperationRow;
     let eventId: number | null = null;
     await this.repo.transaction(async (sql) => {
+      await this.lockActorSessionTx(sql, params.actorSessionId);
       const folder = await this.repo.getFolderForUpdateTx(sql, params.folderId);
       const actualVersion = Number(folder.version);
       if (actualVersion !== params.expectedVersion) {
@@ -201,6 +205,11 @@ export class CardMutationCore {
     };
     await this.broadcastMutation(params.actorSessionId, result);
     return result;
+  }
+
+  private async lockActorSessionTx(sql: RepositorySql, actorSessionId: string | null): Promise<void> {
+    if (actorSessionId === null) return;
+    await sql`SELECT session_id FROM sessions WHERE session_id = ${actorSessionId} FOR NO KEY UPDATE`;
   }
 
   private async resolveIdempotent(

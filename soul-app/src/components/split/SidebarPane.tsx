@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import {
   useCallback,
   useEffect,
@@ -63,6 +64,7 @@ export function SidebarPane({
   active = true,
   showSearch = false,
 }: Props) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const insets = useSafeAreaInsets();
@@ -125,9 +127,9 @@ export function SidebarPane({
     try {
       await starred.moveFolderOrder(sourcePageId, beforePageId);
     } catch (cause) {
-      reportPlannerError('작업을 완료하지 못했습니다.')(cause);
+      reportPlannerError(translate('app-shell:starredFoldersScreen.couldntCompleteTheAction'))(cause);
     }
-  }, [starred.moveFolderOrder]);
+  }, [starred.moveFolderOrder, translate]);
 
   return (
     <>
@@ -199,7 +201,7 @@ export function SidebarPane({
           ListHeaderComponent={
             <View style={styles.headerContent}>
               <View testID="sidebar-daily-row" style={styles.dailyRow}>
-                <SidebarRow label="카드" icon="grid-outline" active={activeSection.kind === 'daily'}
+                <SidebarRow label={translate('folders:sections.cards')} icon="grid-outline" active={activeSection.kind === 'daily'}
                   onPress={() => select({ kind: 'daily', date: today })} styles={styles} t={t} />
               </View>
               <View testID="sidebar-starred-section" style={styles.starred}>
@@ -244,7 +246,7 @@ export function SidebarPane({
                 />
                 <TouchableOpacity
                   testID="sidebar-new-root-folder"
-                  accessibilityLabel="새 프로젝트"
+                  accessibilityLabel={translate('app-shell:tabNavigation.newProject')}
                   style={styles.iconAction}
                   onPress={() => setNewFolderParent(null)}
                 >

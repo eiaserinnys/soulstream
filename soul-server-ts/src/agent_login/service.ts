@@ -49,6 +49,7 @@ export class AgentLoginService {
   private readonly now: () => number;
   private readonly flows = new Map<string, InternalAgentLoginFlow>();
   private activeFlowId: string | null = null;
+  private readonly succeededListeners = new Set<() => void>();
   private readonly host: FlowHost;
 
   constructor(config: AgentLoginServiceConfig) {
@@ -68,6 +69,10 @@ export class AgentLoginService {
       verify: (flow) => this.verify(flow),
       write: (flow, data) => this.write(flow, data),
     };
+  }
+
+  onSucceeded(listener: () => void): void {
+    this.succeededListeners.add(listener);
   }
 
   async start(input: { provider: string }): Promise<AgentLoginFlow> {
@@ -330,6 +335,7 @@ export class AgentLoginService {
     flow.buffer = "";
     this.setState(flow, state);
     if (this.activeFlowId === flow.loginId) this.activeFlowId = null;
+    if (state === "done") for (const listener of this.succeededListeners) listener();
     const retention = setTimeout(() => this.flows.delete(flow.loginId), this.timings.retentionMs);
     retention.unref();
   }

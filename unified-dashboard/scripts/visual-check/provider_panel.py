@@ -63,7 +63,7 @@ AUTH_STATUS = {
 # 연결 경계(ConnectionBoundary)가 덮개를 띄우지 않도록 건강 상태와 노드 하나를 알린다.
 HEALTH = {"healthy": True, "ready": True, "draining": False, "build_id": "dev"}
 NODES = [{
-    "nodeId": "eiaserinnys",
+    "nodeId": "node-m",
     "host": "localhost",
     "port": 3105,
     "status": "connected",
@@ -308,7 +308,7 @@ def capture_weekly_usage(base: str, out: Path) -> int:
                     settle(page)
                     open_expanded_node(page, STATE_NODE["pool"])
                     page.get_by_role("button", name="계정 펼치기").first.click()
-                    row = page.locator(".c724-pool-account-item").filter(has_text="eiaserinnys.sub@gmail.com")
+                    row = page.locator(".c724-pool-account-item").filter(has_text="operator.sub@gmail.com")
                     row.wait_for(state="visible")
                     row.scroll_into_view_if_needed()
                     page.screenshot(path=str(out / "web-accounts-360.png"), animations="disabled")

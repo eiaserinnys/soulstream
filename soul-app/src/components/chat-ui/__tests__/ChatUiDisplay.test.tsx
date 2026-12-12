@@ -12,7 +12,6 @@ jest.mock('react-native-enriched-markdown', () => {
   const React = require('react'); const { Text } = require('react-native');
   return { EnrichedMarkdownText: (props: any) => React.createElement(Text, { ...props, testID: 'assistant-markdown' }, props.markdown) };
 });
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve()) }));
 jest.mock('react-native-svg', () => {
   const React = require('react'); const { View } = require('react-native');
@@ -55,7 +54,7 @@ test('보여 주기 부품과 조작 부품이 섞인 문서를 부품으로 그
   </ChatUiControllerProvider>);
   expect(screen.queryByText('저장된 대체 글')).toBeNull();
   expect(screen.getByText('38')).toBeTruthy();
-  expect(screen.getByText('eiaserinnys')).toBeTruthy();
+  expect(screen.getByText('node-m')).toBeTruthy();
   expect(screen.getByText('검수 대기')).toBeTruthy();
   await act(async () => fireEvent.press(screen.getByLabelText('값 복사')));
   expect(screen.getByText('현재 값 복사됨')).toBeTruthy();

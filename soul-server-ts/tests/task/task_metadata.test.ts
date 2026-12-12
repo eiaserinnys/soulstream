@@ -74,13 +74,13 @@ describe("task metadata helpers", () => {
 
   it("treats identity-bearing sources as identity even without display fields", () => {
     const metadata = [
-      { type: "caller_info", value: { source: "agent", agent_id: "roselin" } },
+      { type: "caller_info", value: { source: "agent", agent_id: "agent-q" } },
       { type: "caller_info", value: { source: "browser" } },
     ];
 
     expect(extractCallerInfo(metadata)).toEqual({
       source: "agent",
-      agent_id: "roselin",
+      agent_id: "agent-q",
     });
   });
 

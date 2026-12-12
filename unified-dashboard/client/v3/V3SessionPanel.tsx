@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
   type MouseEvent,
-  type ReactNode,
+  type ReactElement,
 } from "react";
 import {
   useSessionMenu,
@@ -30,6 +30,7 @@ import {
 import { RichSessionRow } from "./RichSessionRow";
 import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
 import { reviewErrorMessage } from "./V3SessionReviewBanner";
+import { VirtualRows } from "./SessionRunList";
 
 interface V3SessionPanelProps {
   sessions: readonly SessionSummary[];
@@ -137,8 +138,7 @@ export const V3SessionPanel = forwardRef<HTMLElement, V3SessionPanelProps>(funct
           onContextMenu={openContextMenu}
           onAcknowledge={acknowledge}
           review
-          extraCount={reviewCardIds.length}
-          children={reviewCardIds.map(id=><ReviewCardRow key={id} id={id} folders={folders}/>)}
+          extraRows={reviewCardIds.map(id=><ReviewCardRow key={id} id={id} folders={folders}/>)}
         />
         {error ? <p className="v3-session-panel-error" role="alert">{error}</p> : null}
       </div>
@@ -165,7 +165,7 @@ function SessionGroup({
   onAcknowledge,
   review = false,
   nodeOffline = false,
-  children, extraCount = 0,
+  extraRows = [],
 }: {
   title: string;
   testId: string;
@@ -179,31 +179,33 @@ function SessionGroup({
   onAcknowledge(session: SessionSummary): Promise<void>;
   review?: boolean;
   nodeOffline?: boolean;
-  children?: ReactNode; extraCount?: number;
+  extraRows?: ReactElement[];
 }) {
   const { i18n } = useTranslation();
-  const count = new Intl.NumberFormat(i18n.resolvedLanguage ?? i18n.language).format(sessions.length + extraCount);
+  const count = new Intl.NumberFormat(i18n.resolvedLanguage ?? i18n.language).format(sessions.length + extraRows.length);
+  const rows = [
+    ...sessions.map((session) => (
+      <SessionPanelRow
+        key={session.agentSessionId}
+        session={session}
+        affiliation={affiliations.get(session.agentSessionId) ?? null}
+        active={activeSessionId === session.agentSessionId}
+        pending={pendingId === session.agentSessionId}
+        review={review}
+        nodeOffline={nodeOffline}
+        onOpenSession={onOpenSession}
+        onContextMenu={onContextMenu}
+        onAcknowledge={onAcknowledge}
+      />
+    )),
+    ...extraRows,
+  ];
   return (
     <section className="v3-session-group" data-testid={testId}>
       <header><h2>{title}</h2><span>{count}</span></header>
-      <div className="v3-session-list">
-        {sessions.map((session) => (
-          <SessionPanelRow
-            key={session.agentSessionId}
-            session={session}
-            affiliation={affiliations.get(session.agentSessionId) ?? null}
-            active={activeSessionId === session.agentSessionId}
-            pending={pendingId === session.agentSessionId}
-            review={review}
-            nodeOffline={nodeOffline}
-            onOpenSession={onOpenSession}
-            onContextMenu={onContextMenu}
-            onAcknowledge={onAcknowledge}
-          />
-        ))}
-        {children}
-        {sessions.length === 0 && extraCount === 0 ? <p>{emptyText}</p> : null}
-      </div>
+      <VirtualRows items={rows.length ? rows : [<p key="empty">{emptyText}</p>]} itemKey={(row) => String(row.key)} className="v3-session-list">
+        {(row) => row}
+      </VirtualRows>
     </section>
   );
 }

@@ -27,13 +27,15 @@ type SessionSummarySourceRow = SessionSummaryEvent & { readonly session_id: stri
 const DOCUMENT_INDEX_INITIALIZATION_TIMEOUT_MS = 60_000;
 
 export class LiveSessionDocumentSearch {
-  readonly index = new SessionDocumentSearchIndex();
+  readonly index: SessionDocumentSearchIndex;
   private initialized = false;
   private watermarkMs = 0;
   private refreshPromise: Promise<number> | undefined;
   private initializationPromise: Promise<void> | undefined;
 
-  constructor(private readonly connectionFactory: LiveSearchDbConnectionFactory) {}
+  constructor(private readonly connectionFactory: LiveSearchDbConnectionFactory, systemTimezone?: () => string) {
+    this.index = new SessionDocumentSearchIndex(systemTimezone);
+  }
 
   get isInitialized(): boolean {
     return this.initialized;

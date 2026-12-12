@@ -1,3 +1,4 @@
+import { clockOptions, dateTimeWithSecondsOptions } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useId, useMemo, useState } from "react";
 import { CalendarClock, Loader2, RefreshCw, Trash2 } from "lucide-react";
@@ -239,7 +240,7 @@ export function ClaudeRuntimeSchedulesPanel({
           ) : null}
           {errorCount > 0 ? (
             <span className={`ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-medium ${
-              tone === "calm" ? "chat-tone-danger" : "bg-destructive/10 text-destructive"
+              tone === "calm" ? "chat-tone-danger" : "bg-destructive/10 text-destructive-foreground"
             }`}>
               {t("ui.common.error")} {errorCount}
             </span>
@@ -270,7 +271,7 @@ function firstNextRunAt(schedules: ClaudeRuntimeScheduleView[]): string | null {
 function formatDateTime(value: string, language: string | undefined): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(language);
+  return date.toLocaleString(language, dateTimeWithSecondsOptions());
 }
 
 function formatCaptionDateTime(value: string, language: string | undefined): string {
@@ -279,8 +280,7 @@ function formatCaptionDateTime(value: string, language: string | undefined): str
   return date.toLocaleString(language, {
     month: "numeric",
     day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
+    ...clockOptions(),
   });
 }
 
@@ -296,7 +296,7 @@ function statusClassName(status: ClaudeRuntimeScheduleStatus, tone: "default" | 
   }
   if (status === "failed" || status === "orphaned") {
     if (tone === "calm") return `${base} chat-tone-danger`;
-    return `${base} bg-destructive/12 text-destructive`;
+    return `${base} bg-destructive/12 text-destructive-foreground`;
   }
   return `${base} bg-muted text-muted-foreground`;
 }

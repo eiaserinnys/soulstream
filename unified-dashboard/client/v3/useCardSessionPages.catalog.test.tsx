@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import {act} from "react";
-import {createRoot,type Root} from "react-dom/client";
+import { type Root } from "react-dom/client";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {useDashboardStore,type CatalogState,type SessionSummary} from "@seosoyoung/soul-ui";
 import {orchestratorSessionProvider} from "../providers";
 import {useCardSessionPages} from "./useCardSessionPages";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 let root:Root,container:HTMLDivElement,client:QueryClient;
 let finish:(value:any)=>void,receivedSignal:AbortSignal|undefined;
 const fresh:SessionSummary={agentSessionId:"known",displayName:"스트림의 새 이름",status:"running",eventCount:1,createdAt:"2026-10-01"};
@@ -14,9 +15,9 @@ const unknown:SessionSummary={...fresh,agentSessionId:"unknown",displayName:"새
 const catalog=(values:SessionSummary[]=[])=>({folders:[],sessions:Object.fromEntries(values.map(s=>[s.agentSessionId,{displayName:s.displayName,folderId:null}])),sessionList:values}) as CatalogState;
 function Harness({ids}:{ids:string[]}){useCardSessionPages(ids);return null;}
 beforeEach(()=>{
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;receivedSignal=undefined;finish=undefined!;
+ enableReactAct();receivedSignal=undefined;finish=undefined!;
  useDashboardStore.setState({catalog:catalog()});
- container=document.createElement("div");document.body.append(container);root=createRoot(container);
+ ({ container, root } = createDomView());
  client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
  vi.spyOn(orchestratorSessionProvider,"fetchSessions").mockImplementation(options=>{
   receivedSignal=(options as any)?.signal;return new Promise(resolve=>{finish=resolve;});

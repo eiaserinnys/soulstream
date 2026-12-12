@@ -1,4 +1,5 @@
 import type { Session } from '../api/types';
+import { translate } from '../i18n/appI18n';
 
 /**
  * 세션의 표시명을 결정하는 폴백 로직 정본.
@@ -28,5 +29,5 @@ export function getSessionDisplayName(
   if (session?.displayName) return session.displayName;
   const previewLine = session?.lastMessage?.preview?.split('\n')[0]?.trim();
   if (previewLine && previewLine.length > 0) return previewLine;
-  return '제목 없는 세션';
+  return translate('sessions:untitledSession');
 }

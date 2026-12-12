@@ -1,4 +1,3 @@
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
@@ -7,24 +6,22 @@ import type {
   EnginePort,
   SSEEventPayload,
 } from "../../src/engine/protocol.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
 } as const);
 
-const silentLogger = pino({ level: "silent" });
-
 const agent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 type DeliveryState = "queued" | "delivered" | "consumed";
@@ -51,6 +48,8 @@ class HumanLiveSteerEvidenceLedger {
     this.row.state = "delivered";
     this.row.targetReceiptId = receiptId;
   });
+
+  readonly recordRunnerHandoff = vi.fn(async () => undefined);
 
   readonly recordConsumed = vi.fn(async () => {
     if (process.env.SOULSTREAM_C_ORACLE_MUTATION === "drop_consumed_write") return;
@@ -145,18 +144,13 @@ async function executeHumanLiveSteer(options: HarnessOptions): Promise<HumanLive
     emitSessionUpdated: vi.fn().mockResolvedValue(undefined),
   } as unknown as SessionBroadcaster;
   const engine = makeEngine(options.failure);
-  const executor = new TaskExecutor(
-    () => engine,
+  const executor = makeTaskExecutor({
+    engineFactory: () => engine,
     db,
-    persistenceDouble.persistence,
+    persistence: persistenceDouble.persistence,
     broadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    ledger,
-  );
+    deliveryConsumptionRecorder: ledger,
+  });
   const intervention: InterventionMessage = {
     text,
     user: "agent",
@@ -188,7 +182,7 @@ function makeEngine(failure?: Error): EnginePort {
   return {
     backendId: "claude",
     intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/claude-roselin",
+    workspaceDir: "/tmp/claude-agent-q",
     async *execute(): AsyncIterable<SSEEventPayload> {
       if (failure) throw failure;
       yield {

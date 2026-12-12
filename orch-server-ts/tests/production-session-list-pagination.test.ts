@@ -7,9 +7,9 @@ import {
   type LiveDbSqlResolver,
   type LivePostgresSql,
 } from "../src/index.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 type SqlCall = {
   text: string;
@@ -21,244 +21,184 @@ type SseFrame = {
   data: Record<string, unknown>;
 };
 
+type Harness = Awaited<ReturnType<typeof createProductionHarness>>;
+
+const FEED_ONLY_SNAPSHOT_CALLS = [{ filters: { feed_only: true }, limit: 200, offset: null }];
+
+async function withHarness(
+  run: (harness: Harness) => Promise<void>,
+  options: { listen?: boolean } = {},
+): Promise<void> {
+  const harness = await createProductionHarness();
+  try {
+    if (options.listen === true) await harness.application.app.listen({ host: "127.0.0.1", port: 0 });
+    await run(harness);
+  } finally {
+    await closeHarness(harness);
+  }
+}
+
+async function getSessions(harness: Harness, query: string) {
+  const response = await harness.application.app.inject({
+    method: "GET",
+    url: `/api/sessions${query}`,
+    headers: harness.authHeaders,
+  });
+  return { statusCode: response.statusCode, body: response.json() };
+}
+
+async function streamSessionList(harness: Harness, query: string): Promise<Record<string, unknown>> {
+  const controller = new AbortController();
+  try {
+    const stream = await connectSse(
+      `${harness.application.app.listeningOrigin}/api/sessions/stream?${query}`,
+      harness.authHeaders,
+      controller.signal,
+    );
+    return (await stream.next("session_list")).data;
+  } finally {
+    controller.abort();
+  }
+}
+
+function usedFeedDisplaySql(harness: Harness): boolean {
+  return harness.calls.some((call) =>
+    call.text.includes("s.review_state") && call.text.includes("session_feed_try_timestamptz")
+  );
+}
+
 describe("production session list pagination parity", () => {
-  it("clamps feed_only limit=0 to the 200-row snapshot bound", async () => {
-    const harness = await createProductionHarness();
-    try {
-      const response = await harness.application.app.inject({
-        method: "GET",
-        url: "/api/sessions?feed_only=true&limit=0",
-        headers: harness.authHeaders,
-      });
+  it("clamps feed_only limit=0 to the 200-row snapshot bound", () => withHarness(async (harness) => {
+    const { statusCode, body } = await getSessions(harness, "?feed_only=true&limit=0");
 
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toMatchObject({
-        sessions: [
-          expect.objectContaining({ agentSessionId: "normal-session" }),
-        ],
-        total: 1,
-        cursor: null,
-        nextCursor: null,
-        hasMore: false,
-      });
-      expect(sessionListCalls(harness.calls)).toEqual([
-        {
-          filters: { feed_only: true },
-          limit: 200,
-          offset: null,
-        },
-      ]);
-    } finally {
-      await closeHarness(harness);
+    expect(statusCode).toBe(200);
+    expect(body).toMatchObject({
+      sessions: [
+        expect.objectContaining({ agentSessionId: "normal-session" }),
+      ],
+      total: 1,
+      cursor: null,
+      nextCursor: null,
+      hasMore: false,
+    });
+    expect(sessionListCalls(harness.calls)).toEqual(FEED_ONLY_SNAPSHOT_CALLS);
+  }));
+
+  it("keeps Python-compatible positive-limit cursor pagination", () => withHarness(async (harness) => {
+    expect((await getSessions(harness, "?limit=2")).body).toMatchObject({
+      sessions: [
+        expect.objectContaining({ agentSessionId: "normal-session" }),
+        expect.objectContaining({ agentSessionId: "llm-session" }),
+      ],
+      total: 3,
+      cursor: "2",
+      nextCursor: "2",
+      hasMore: true,
+    });
+    expect((await getSessions(harness, "?cursor=2&limit=2")).body).toMatchObject({
+      sessions: [
+        expect.objectContaining({ agentSessionId: "excluded-folder-session" }),
+      ],
+      total: 3,
+      cursor: null,
+      nextCursor: null,
+      hasMore: false,
+    });
+    expect(sessionListCalls(harness.calls)).toEqual([
+      { filters: {}, limit: 2, offset: null },
+      { filters: {}, limit: 2, offset: 2 },
+    ]);
+  }));
+
+  it("loads only explicitly requested session summaries without scanning the catalog", () => withHarness(async (harness) => {
+    const { statusCode, body } = await getSessions(
+      harness,
+      "?session_id=excluded-folder-session&session_id=normal-session&limit=0",
+    );
+
+    expect(statusCode).toBe(200);
+    expect(body).toMatchObject({
+      sessions: [
+        expect.objectContaining({ agentSessionId: "normal-session" }),
+        expect.objectContaining({ agentSessionId: "excluded-folder-session" }),
+      ],
+      total: 2,
+      hasMore: false,
+    });
+    expect(sessionListCalls(harness.calls)).toEqual([]);
+    expect(targetedSessionListCalls(harness.calls)).toEqual([
+      ["excluded-folder-session", "normal-session"],
+    ]);
+  }));
+
+  it("routes feed_display REST requests through their bounded SQL page", () => withHarness(async (harness) => {
+    const { statusCode, body } = await getSessions(harness, "?feed_display=true&limit=30");
+
+    expect(statusCode).toBe(200);
+    expect(body.sessions).toHaveLength(30);
+    expect(body.sessions[0]).toMatchObject({ agentSessionId: "display-running" });
+    expect(body).toMatchObject({
+      total: 411,
+      cursor: "30",
+      nextCursor: "30",
+      hasMore: true,
+    });
+    expect(body).not.toHaveProperty("sessionList");
+
+    const oversized = await getSessions(harness, "?feed_display=true&limit=10000");
+    expect(oversized.statusCode).toBe(200);
+    expect(oversized.body.sessions).toHaveLength(200);
+    expect(oversized.body).toMatchObject({
+      total: 411,
+      nextCursor: "200",
+      hasMore: true,
+    });
+    expect(oversized.body).not.toHaveProperty("sessionList");
+    expect(sessionListCalls(harness.calls)).toEqual([]);
+    expect(usedFeedDisplaySql(harness)).toBe(true);
+  }));
+
+  it("keeps SSE feed_only on the DB path with Python's 200-row snapshot cap", () => withHarness(async (harness) => {
+    expect(await streamSessionList(harness, "feed_only=true&limit=0")).toMatchObject({
+      type: "session_list",
+      sessions: [
+        expect.objectContaining({ agentSessionId: "normal-session" }),
+      ],
+      total: 1,
+    });
+    expect(sessionListCalls(harness.calls)).toEqual(FEED_ONLY_SNAPSHOT_CALLS);
+  }, { listen: true }));
+
+  it("loads the feed_display stream snapshot page and folder list from the DB path", () => withHarness(async (harness) => {
+    const data = await streamSessionList(harness, "feed_display=true&limit=30");
+    const sessions = data.sessions as Record<string, unknown>[];
+    expect(sessions).toHaveLength(30);
+    expect(sessions[0]).toMatchObject({ agentSessionId: "display-running" });
+    expect(data).toMatchObject({
+      type: "session_list",
+      total: 411,
+      hasMore: true,
+      nextCursor: "30",
+      folders: [],
+    });
+    expect(sessionListCalls(harness.calls)).toEqual([]);
+    expect(usedFeedDisplaySql(harness)).toBe(true);
+  }, { listen: true }));
+
+  it("normalizes feed_display SSE limits with the REST snapshot rule", () => withHarness(async (harness) => {
+    for (const [limit, expectedCount] of [
+      ["10000", 200],
+      ["0", 200],
+      ["-1", 50],
+      ["1.5", 50],
+    ] as const) {
+      const data = await streamSessionList(harness, `feed_display=true&limit=${limit}`);
+      expect(data.sessions as unknown[]).toHaveLength(expectedCount);
+      expect(data.total).toBe(411);
+      expect(data.nextCursor).toBe(String(expectedCount));
     }
-  });
-
-  it("keeps Python-compatible positive-limit cursor pagination", async () => {
-    const harness = await createProductionHarness();
-    try {
-      const first = await harness.application.app.inject({
-        method: "GET",
-        url: "/api/sessions?limit=2",
-        headers: harness.authHeaders,
-      });
-      expect(first.json()).toMatchObject({
-        sessions: [
-          expect.objectContaining({ agentSessionId: "normal-session" }),
-          expect.objectContaining({ agentSessionId: "llm-session" }),
-        ],
-        total: 3,
-        cursor: "2",
-        nextCursor: "2",
-        hasMore: true,
-      });
-
-      const second = await harness.application.app.inject({
-        method: "GET",
-        url: "/api/sessions?cursor=2&limit=2",
-        headers: harness.authHeaders,
-      });
-      expect(second.json()).toMatchObject({
-        sessions: [
-          expect.objectContaining({ agentSessionId: "excluded-folder-session" }),
-        ],
-        total: 3,
-        cursor: null,
-        nextCursor: null,
-        hasMore: false,
-      });
-      expect(sessionListCalls(harness.calls)).toEqual([
-        { filters: {}, limit: 2, offset: null },
-        { filters: {}, limit: 2, offset: 2 },
-      ]);
-    } finally {
-      await closeHarness(harness);
-    }
-  });
-
-  it("loads only explicitly requested session summaries without scanning the catalog", async () => {
-    const harness = await createProductionHarness();
-    try {
-      const response = await harness.application.app.inject({
-        method: "GET",
-        url: "/api/sessions?session_id=excluded-folder-session&session_id=normal-session&limit=0",
-        headers: harness.authHeaders,
-      });
-
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toMatchObject({
-        sessions: [
-          expect.objectContaining({ agentSessionId: "normal-session" }),
-          expect.objectContaining({ agentSessionId: "excluded-folder-session" }),
-        ],
-        total: 2,
-        hasMore: false,
-      });
-      expect(sessionListCalls(harness.calls)).toEqual([]);
-      expect(targetedSessionListCalls(harness.calls)).toEqual([
-        ["excluded-folder-session", "normal-session"],
-      ]);
-    } finally {
-      await closeHarness(harness);
-    }
-  });
-
-  it("routes feed_display REST requests through their bounded SQL page", async () => {
-    const harness = await createProductionHarness();
-    try {
-      const response = await harness.application.app.inject({
-        method: "GET",
-        url: "/api/sessions?feed_display=true&limit=30",
-        headers: harness.authHeaders,
-      });
-
-      expect(response.statusCode).toBe(200);
-      const body = response.json();
-      expect(body.sessions).toHaveLength(30);
-      expect(body.sessions[0]).toMatchObject({ agentSessionId: "display-running" });
-      expect(body).toMatchObject({
-        total: 411,
-        cursor: "30",
-        nextCursor: "30",
-        hasMore: true,
-      });
-      expect(body).not.toHaveProperty("sessionList");
-
-      const oversizedResponse = await harness.application.app.inject({
-        method: "GET",
-        url: "/api/sessions?feed_display=true&limit=10000",
-        headers: harness.authHeaders,
-      });
-      const oversizedBody = oversizedResponse.json();
-      expect(oversizedResponse.statusCode).toBe(200);
-      expect(oversizedBody.sessions).toHaveLength(200);
-      expect(oversizedBody).toMatchObject({
-        total: 411,
-        nextCursor: "200",
-        hasMore: true,
-      });
-      expect(oversizedBody).not.toHaveProperty("sessionList");
-      expect(sessionListCalls(harness.calls)).toEqual([]);
-      expect(harness.calls.some((call) =>
-        call.text.includes("s.review_state") && call.text.includes("session_feed_try_timestamptz")
-      )).toBe(true);
-    } finally {
-      await closeHarness(harness);
-    }
-  });
-
-  it("keeps SSE feed_only on the DB path with Python's 200-row snapshot cap", async () => {
-    const harness = await createProductionHarness();
-    const controller = new AbortController();
-    try {
-      await harness.application.app.listen({ host: "127.0.0.1", port: 0 });
-      const stream = await connectSse(
-        `${harness.application.app.listeningOrigin}/api/sessions/stream?feed_only=true&limit=0`,
-        harness.authHeaders,
-        controller.signal,
-      );
-
-      expect((await stream.next("session_list")).data).toMatchObject({
-        type: "session_list",
-        sessions: [
-          expect.objectContaining({ agentSessionId: "normal-session" }),
-        ],
-        total: 1,
-      });
-      expect(sessionListCalls(harness.calls)).toEqual([
-        {
-          filters: { feed_only: true },
-          limit: 200,
-          offset: null,
-        },
-      ]);
-    } finally {
-      controller.abort();
-      await closeHarness(harness);
-    }
-  });
-
-  it("loads the feed_display stream snapshot page and folder list from the DB path", async () => {
-    const harness = await createProductionHarness();
-    const controller = new AbortController();
-    try {
-      await harness.application.app.listen({ host: "127.0.0.1", port: 0 });
-      const stream = await connectSse(
-        `${harness.application.app.listeningOrigin}/api/sessions/stream?feed_display=true&limit=30`,
-        harness.authHeaders,
-        controller.signal,
-      );
-
-      const data = (await stream.next("session_list")).data;
-      const sessions = data.sessions as Record<string, unknown>[];
-      expect(sessions).toHaveLength(30);
-      expect(sessions[0]).toMatchObject({ agentSessionId: "display-running" });
-      expect(data).toMatchObject({
-        type: "session_list",
-        total: 411,
-        hasMore: true,
-        nextCursor: "30",
-        folders: [],
-      });
-      expect(sessionListCalls(harness.calls)).toEqual([]);
-      expect(harness.calls.some((call) =>
-        call.text.includes("s.review_state") && call.text.includes("session_feed_try_timestamptz")
-      )).toBe(true);
-    } finally {
-      controller.abort();
-      await closeHarness(harness);
-    }
-  });
-
-  it("normalizes feed_display SSE limits with the REST snapshot rule", async () => {
-    const harness = await createProductionHarness();
-    try {
-      await harness.application.app.listen({ host: "127.0.0.1", port: 0 });
-      for (const [limit, expectedCount] of [
-        ["10000", 200],
-        ["0", 200],
-        ["-1", 50],
-        ["1.5", 50],
-      ] as const) {
-        const controller = new AbortController();
-        try {
-          const stream = await connectSse(
-            `${harness.application.app.listeningOrigin}/api/sessions/stream?feed_display=true&limit=${limit}`,
-            harness.authHeaders,
-            controller.signal,
-          );
-          const data = (await stream.next("session_list")).data;
-          expect(data.sessions as unknown[]).toHaveLength(expectedCount);
-          expect(data.total).toBe(411);
-          expect(data.nextCursor).toBe(String(expectedCount));
-        } finally {
-          controller.abort();
-        }
-      }
-      expect(sessionListCalls(harness.calls)).toEqual([]);
-    } finally {
-      await closeHarness(harness);
-    }
-  });
+    expect(sessionListCalls(harness.calls)).toEqual([]);
+  }, { listen: true }));
 });
 
 async function createProductionHarness() {
@@ -283,6 +223,7 @@ async function createProductionHarness() {
   }));
   const query = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join("?").replace(/\s+/g, " ").trim();
+    if (text.includes("FROM system_settings") && text.includes("model_catalog")) return [{ value: catalog.snapshot(), version: 1 }];
     calls.push({ text, values });
     if (text.includes("s.review_state")) {
       if (text.includes("COUNT(*)")) return [{ count: displayRows.length }];
@@ -325,7 +266,7 @@ async function createProductionHarness() {
   const application = await createLiveProductionApplication(
     loadOrchServerEnvironment(minimalEnvironment()),
     { warn: vi.fn() },
-    { modelCatalog: catalog,
+    {
     sqlResolver },
   );
   await application.app.ready();
@@ -363,7 +304,7 @@ function sessionRow(
     folder_id: folderId,
     last_event_id: 1,
     last_read_event_id: 0,
-    agent_id: "seosoyoung",
+    agent_id: "agent-s",
   };
 }
 

@@ -1,5 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 import React from 'react';
 import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
 import { Pressable, StyleSheet } from 'react-native';
@@ -11,7 +9,12 @@ import { usePlannerStore } from '../../../store/plannerStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { useTokens } from '../../../theme';
 import { PersistentSessionTaskList } from '../PersistentSessionTaskList';
+import { applyMinCacheSchemaVersion, resetSwrCacheForTest } from '../../../lib/optimistic/async-storage-adapter';
 
+afterEach(async () => {
+  await applyMinCacheSchemaVersion(Number.MAX_SAFE_INTEGER);
+  resetSwrCacheForTest();
+});
 beforeEach(() => {
   const payload = Buffer.from(JSON.stringify({ email: 'task-list@example.com', sub: 'task-list@example.com', exp: 2_000_000_000 })).toString('base64url');
   useAuthStore.setState({ jwt: `header.${payload}.signature` });
@@ -28,7 +31,7 @@ test('전체 목록은 global useCardList 결과의 활성 카드를 묶고 행 
   const screen = render(<PersistentSessionTaskList api={{ listCards } as any} onOpenCard={onOpenCard} />);
 
   await waitFor(() => expect(screen.getByTestId('persistent-task-group-running')).toBeTruthy());
-  expect(listCards).toHaveBeenCalledWith(undefined, { includeCompleted: false });
+  expect(listCards).toHaveBeenCalledWith(undefined, { includeCompleted: false, view: 'summary' });
   expect(screen.getAllByTestId(/^persistent-task-group-(running|blocked|review|queued|todo)$/).map((group) => group.props.testID)).toEqual([
     'persistent-task-group-running', 'persistent-task-group-blocked', 'persistent-task-group-review',
     'persistent-task-group-queued', 'persistent-task-group-todo',
@@ -69,7 +72,7 @@ test('전체 목록 조회 실패에서 기존 새로고침 동작으로 다시 
   const listCards = jest.fn().mockRejectedValueOnce(new Error('일시적인 조회 실패')).mockResolvedValue({ cards: [running] });
   const screen = render(<PersistentSessionTaskList api={{ listCards } as any} onOpenCard={jest.fn()} />);
 
-  await waitFor(() => expect(screen.getByText('일시적인 조회 실패')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('작업 목록을 불러오지 못했습니다.')).toBeTruthy());
   const tokens = renderHook(() => useTokens()).result.current;
   expect(StyleSheet.flatten(screen.getByTestId('persistent-task-list-error-state').props.style)).toMatchObject({
     paddingVertical: tokens.foundation.pageInset,

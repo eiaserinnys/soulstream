@@ -2,9 +2,10 @@ import type {
   UsageStatsCoverage,
   UsageStatsProvider,
 } from "@soulstream/wire-schema/session-statistics";
+import { isModelProviderId, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import type { SessionStatisticsReadResult } from "./session_statistics_types.js";
 import { sessionStatisticsInPeriod } from "./session_statistics_scope.js";
-import { sessionStatisticsDateMatches, sessionStatisticsEventOrder, sessionStatisticsProjectIdForSession, sessionStatisticsProjectMatches, sessionStatisticsRowProjectMatches, sessionStatisticsSourceKey, type SessionStatisticsScope } from "./session_statistics_aggregate.js";
+import { sessionStatisticsDateMatches, sessionStatisticsEventOrder, sessionStatisticsModelMatches, sessionStatisticsProjectIdForSession, sessionStatisticsProjectMatches, sessionStatisticsRowProjectMatches, sessionStatisticsSourceKey, type SessionStatisticsScope } from "./session_statistics_aggregate.js";
 import { foldTokenPartials } from "./session_statistics_field_coverage.js";
 import { sourceTokenMetrics, type SourceTokenInput } from "./session_statistics_token_metrics.js";
 
@@ -46,10 +47,6 @@ export type SessionStatisticsCoverageIndex = {
   pending: readonly Evidence[];
   allMissingIdentityKeys: ReadonlySet<string>;
 };
-
-const PROVIDERS = new Set<UsageStatsProvider>([
-  "claude", "codex", "antigravity", "deepseek", "kimi", "unknown",
-]);
 
 function identityKey(sessionId: string, identity: string): string {
   return JSON.stringify([sessionId, identity]);
@@ -157,10 +154,10 @@ function identityForRow(
 
 function snapshotAttribution(fact: Fact | null): Attribution | null {
   const snapshot = fact?.usage_snapshot;
-  if (!snapshot || !PROVIDERS.has(snapshot.provider as UsageStatsProvider)
+  if (!snapshot || !isModelProviderId(snapshot.provider)
     || (snapshot.requested_model !== null && typeof snapshot.requested_model !== "string")
     || typeof snapshot.backend !== "string") return null;
-  return { provider: snapshot.provider as UsageStatsProvider, model: snapshot.requested_model as string | null };
+  return { provider: snapshot.provider, model: snapshot.requested_model as string | null };
 }
 
 function rowAttribution(
@@ -406,17 +403,20 @@ function scopeAttributionMatches(
   read: SessionStatisticsReadResult,
   attribution: Attribution | null,
   scope: SessionStatisticsScope,
+  catalog?: ModelCatalogConfig,
 ): boolean {
   if (scope.respectQueryFilters !== false && read.query.provider != null
     && attribution?.provider !== read.query.provider) return false;
   if (scope.provider !== undefined && attribution?.provider !== scope.provider) return false;
   if (scope.respectQueryFilters !== false && read.query.model != null
-    && attribution?.model !== read.query.model) return false;
-  if (scope.model !== undefined && attribution?.model !== scope.model.value) return false;
+    && (attribution === null || !sessionStatisticsModelMatches(catalog, attribution.provider, attribution.model, read.query.model))) return false;
+  if (scope.model !== undefined && (attribution === null
+    || !sessionStatisticsModelMatches(catalog, attribution.provider, attribution.model, scope.model.value))) return false;
   return true;
 }
 
-export function sessionStatisticsRowsForQuery(read: SessionStatisticsReadResult, scope: SessionStatisticsScope = {}): Row[] {
+export function sessionStatisticsRowsForQuery(read: SessionStatisticsReadResult, scope: SessionStatisticsScope = {},
+  catalog?: ModelCatalogConfig): Row[] {
   const commandStarts = commandStartAttributions(boundaryRows(read));
   const ownerMatches = new Map<string, boolean>();
   for (const row of read.rows) {
@@ -424,12 +424,12 @@ export function sessionStatisticsRowsForQuery(read: SessionStatisticsReadResult,
       || row.accounting_key === null) continue;
     const key = identityKey(row.session_id, row.accounting_key);
     ownerMatches.set(key, ownerMatches.get(key) === true
-      || scopeAttributionMatches(read, rowAttribution(row, commandStarts), scope));
+      || scopeAttributionMatches(read, rowAttribution(row, commandStarts), scope, catalog));
   }
   return read.rows.filter((row) => sessionStatisticsRowProjectMatches(read, row, scope)
     && (((row.row_kind === "input_material" || row.row_kind === "tool_call") && row.accounting_key !== null
       ? ownerMatches.get(identityKey(row.session_id, row.accounting_key)) : undefined)
-      ?? scopeAttributionMatches(read, rowAttribution(row, commandStarts), scope)));
+      ?? scopeAttributionMatches(read, rowAttribution(row, commandStarts), scope, catalog)));
 }
 
 function evidenceMatchesScope(
@@ -440,7 +440,7 @@ function evidenceMatchesScope(
   if (scope.respectQueryFilters !== false && read.query.project_ids !== undefined
     && !sessionStatisticsProjectMatches(evidence.projectId, read.query.project_ids)) return false;
   if (scope.projectIds !== undefined && !scope.projectIds.includes(evidence.projectId)) return false;
-  return sessionStatisticsDateMatches(evidence.timestamp, scope.date);
+  return sessionStatisticsDateMatches(evidence.timestamp, scope.date, read.range.timezone);
 }
 
 function ownerPartsForScope(
@@ -449,12 +449,13 @@ function ownerPartsForScope(
   scope: SessionStatisticsScope,
   selectedSourceKeys: ReadonlySet<string>,
   commandStarts: ReadonlyMap<string, Attribution>,
+  catalog?: ModelCatalogConfig,
 ): { parts: Owner["parts"]; factless: Row[] } {
   const parts = owner.parts.filter((part) => selectedSourceKeys.has(part.sourceKey));
   const factless = owner.factlessRows.filter((row) => {
     if (!sessionStatisticsRowProjectMatches(read, row, scope)) return false;
-    if (!sessionStatisticsDateMatches(rowTimestamp(row), scope.date)) return false;
-    return scopeAttributionMatches(read, rowAttribution(row, commandStarts), scope);
+    if (!sessionStatisticsDateMatches(rowTimestamp(row), scope.date, read.range.timezone)) return false;
+    return scopeAttributionMatches(read, rowAttribution(row, commandStarts), scope, catalog);
   });
   return { parts, factless };
 }
@@ -464,6 +465,7 @@ export function sessionStatisticsCoverage(
   index: SessionStatisticsCoverageIndex,
   scope: SessionStatisticsScope,
   selectedRows: readonly Row[],
+  catalog?: ModelCatalogConfig,
 ): UsageStatsCoverage {
   const selectedSourceKeys = new Set(selectedRows.map((row) => {
     const fact = row.fact!;
@@ -485,8 +487,8 @@ export function sessionStatisticsCoverage(
   for (const owner of index.owners) {
     if (!sessionStatisticsRowProjectMatches(read, owner.parts[0]?.row ?? owner.factlessRows[0]!, scope)) continue;
     const timestamp = owner.timestamp;
-    if (!sessionStatisticsDateMatches(timestamp, scope.date)) continue;
-    const { parts, factless } = ownerPartsForScope(read, owner, scope, selectedSourceKeys, commandStarts);
+    if (!sessionStatisticsDateMatches(timestamp, scope.date, read.range.timezone)) continue;
+    const { parts, factless } = ownerPartsForScope(read, owner, scope, selectedSourceKeys, commandStarts, catalog);
     if (parts.length === 0 && factless.length === 0) continue;
     const complete = factless.length === 0
       && parts.length > 0
@@ -515,13 +517,13 @@ export function sessionStatisticsCoverage(
   }
 
   const relatedMissing = index.missing.filter((record) => evidenceMatchesScope(read, record, scope));
-  const missing = relatedMissing.filter((record) => scopeAttributionMatches(read, null, scope)
-    || (record.attribution !== null && scopeAttributionMatches(read, record.attribution, scope)));
+  const missing = relatedMissing.filter((record) => scopeAttributionMatches(read, null, scope, catalog)
+    || (record.attribution !== null && scopeAttributionMatches(read, record.attribution, scope, catalog)));
   const pending = index.pending.filter((record) => evidenceMatchesScope(read, record, scope)
-    && scopeAttributionMatches(read, record.attribution, scope)
+    && scopeAttributionMatches(read, record.attribution, scope, catalog)
     && !index.allMissingIdentityKeys.has(record.identityKey));
   const unattributedMissingUsage = relatedMissing.some((record) => record.attribution === null);
-  const countableMissing = !scopeAttributionMatches(read, null, scope)
+  const countableMissing = !scopeAttributionMatches(read, null, scope, catalog)
     ? missing.filter((record) => record.attribution !== null)
     : missing;
   const countableTerminalKeys = new Set(countableMissing.filter((record) => record.kind === "terminal").map((record) => record.identityKey));
@@ -529,7 +531,7 @@ export function sessionStatisticsCoverage(
   const countableMissingTurnKeys = new Set(countableMissing.map((record) => record.identityKey));
   const pendingKeys = new Set(pending.map((record) => record.identityKey));
   const missingAllFields = relatedMissing.some((record) => record.unknownAllUsageFields
-    && (record.attribution === null || scopeAttributionMatches(read, record.attribution, scope)));
+    && (record.attribution === null || scopeAttributionMatches(read, record.attribution, scope, catalog)));
 
   return {
     usage_complete_events: usageCompleteEvents,

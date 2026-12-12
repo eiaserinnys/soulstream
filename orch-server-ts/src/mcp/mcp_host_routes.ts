@@ -14,7 +14,7 @@ const requestSchema = z.object({
 });
 
 export function resolveMcpExecutionOptions(_app: FastifyInstance, options: McpHostOptions): McpHostOptions {
-  return options;
+  return { ...options, app: _app };
 }
 
 export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOptions): void {

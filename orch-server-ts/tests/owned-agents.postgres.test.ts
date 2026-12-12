@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import Fastify from "fastify";
 import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
@@ -24,17 +23,15 @@ describe("central owned agents through REST and real MCP HTTP", () => {
   const users = async (email: string) => [owner, other].includes(email) ? { email, isAdmin: email === owner, allowedFolderIds: [] } : null;
   beforeAll(async () => {
     // Existing harness always creates a fresh, isolated schema in its test-only container.
-    h = await createPagePostgresHarness();
-    await h.sql`CREATE TABLE users(email TEXT PRIMARY KEY)`;
+    h = await createPagePostgresHarness({ currentSchema: true });
     expect(Number((await h.sql`SELECT COUNT(*) FROM users`)[0]!.count)).toBe(0);
     await h.sql`INSERT INTO users(email) VALUES(${owner}),(${other})`;
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/117_owned_external_agents.sql", import.meta.url), "utf8"));
     repository = new SqlOwnedAgentRepository({ resolveSql: async () => h.liveSql, close: async () => {} });
     service = new OwnedAgentService(repository, users, "configured-test-credential");
   }, 60000);
   afterAll(async () => h?.cleanup());
 
-  it("applies migration, stores only a verifier, authorizes owner/admin and never resurrects revoked env credentials", async () => {
+  it("stores only a verifier, authorizes owner/admin and never resurrects revoked env credentials", async () => {
     const app = Fastify();
     registerOwnedAgentRoutes(app, { service, currentEmail: req => req.headers["test-user"] as string | undefined });
     const request = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, email = owner, payload?: Record<string, unknown>) =>
@@ -99,9 +96,9 @@ describe("central owned agents through REST and real MCP HTTP", () => {
     }
     try {
       const legacy = await connect("unregistered-legacy"), owned = await connect(issued.token), peer = await connect(secondKey.token);
-      expect((await legacy.listTools()).tools).toHaveLength(64);
+      expect((await legacy.listTools()).tools).toHaveLength(62);
       const tools = (await owned.listTools()).tools;
-      expect(tools).toHaveLength(72);
+      expect(tools).toHaveLength(70);
       expect(tools.filter(t => t.name in recurringJobTools).map(t => t.name).sort()).toEqual(Object.keys(recurringJobTools).sort());
       expect(tools.some(t => t.name === "send_to_external_llm" || t.name === "register_existing_mcp_agent")).toBe(false);
       expect(tools.find(t => t.name === "list_recurring_jobs")!.inputSchema.properties).not.toHaveProperty("caller_session_id");
@@ -138,13 +135,10 @@ describe("central owned agents through REST and real MCP HTTP", () => {
     } finally { await app.close(); }
   });
   it("creates and updates a real SQL reservation over HTTP MCP with existing target and owner ACL", async () => {
-    for (const migration of ["094_recurring_jobs.sql", "106_recurring_jobs_once.sql", "161_recurring_jobs_event_trigger.sql", "170_recurring_job_model_preset_fallbacks.sql"])
-      await h.sql.unsafe(await readFile(new URL(`../../packages/db-schema/sql/migrations/${migration}`, import.meta.url), "utf8"));
-    await h.sql`ALTER TABLE recurring_jobs DROP COLUMN container_kind, DROP COLUMN container_id`;
     const resolver = { resolveSql: async () => h.liveSql, close: async () => {} };
     const jobs = new SqlRecurringJobRepository(resolver);
     const registry = new InMemoryNodeRegistry();
-    registry.registerNode({ type: "node_register", node_id: "node", agents: [{ id: "roselin", backend: "codex" }],
+    registry.registerNode({ type: "node_register", node_id: "node", agents: [{ id: "agent-q", backend: "codex" }],
       model_presets: [{ id: "model", label: "Model", backend: "codex", available: true, usage_provider: null }], supported_backends: ["codex"] });
     const modelCheck = vi.fn();
     const recurring = new RecurringJobService({ repository: jobs, validateTarget: createRecurringJobTargetValidator({ registry,
@@ -166,7 +160,7 @@ describe("central owned agents through REST and real MCP HTTP", () => {
     try {
       const own = await connect(issued.token), peer = await connect(foreign.token);
       const input = { name: "Reservation", prompt: "Work", idempotency_key: "owned-create", enabled: false,
-        timezone: "UTC", schedule_expressions: ["0 9 * * *"], node_id: "node", agent_id: "roselin", model_preset: "model", folder_id: "allowed" };
+        timezone: "UTC", schedule_expressions: ["0 9 * * *"], node_id: "node", agent_id: "agent-q", model_preset: "model", folder_id: "allowed" };
       const created = await own.callTool({ name: "create_recurring_job", arguments: { ...input, owner_email: other, caller_session_id: "fake" } }) as any;
       expect(created.isError).not.toBe(true); const id = created.structuredContent.job.job_id;
       expect(created.structuredContent.job.owner_email).toBe(owner); expect(modelCheck).toHaveBeenCalledWith("node", "model", { allowLimitRejected: true });

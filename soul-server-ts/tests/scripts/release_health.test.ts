@@ -38,7 +38,7 @@ const env = {
   MCP_PATH: "/mcp",
   AUTH_BEARER_TOKEN: "token",
   SOULSTREAM_UPSTREAM_URL: "wss://soulstream.example/ws/node?old=1",
-  SOULSTREAM_NODE_ID: "eiaserinnys",
+  SOULSTREAM_NODE_ID: "node-m",
 };
 
 function healthyFetch(url: URL) {
@@ -47,7 +47,7 @@ function healthyFetch(url: URL) {
       ok: true,
       status: 200,
       json: async () => ({
-        nodes: [{ nodeId: "eiaserinnys", connected: true, status: "connected" }],
+        nodes: [{ nodeId: "node-m", connected: true, status: "connected" }],
       }),
     });
   }
@@ -216,7 +216,7 @@ describe("release health contract", () => {
         intervalMs: 0,
       }),
       mcpRead: async () => ({ ping: "ok" }),
-    })).rejects.toThrow("eiaserinnys is not connected");
+    })).rejects.toThrow("node-m is not connected");
   });
 
   it("waits for registration after HTTP readiness instead of racing startup", async () => {
@@ -237,7 +237,7 @@ describe("release health contract", () => {
     await expect(readNodeRegistration({
       url: new URL("https://soulstream.example/api/nodes"),
       token: "token",
-      nodeId: "eiaserinnys",
+      nodeId: "node-m",
       fetchImpl,
       attempts: 3,
       intervalMs: 0,

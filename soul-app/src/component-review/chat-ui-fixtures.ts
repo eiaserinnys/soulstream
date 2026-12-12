@@ -13,7 +13,7 @@ const gallery:ChatUiDocumentV1={...normal,body:[{id:'heading',kind:'heading',lev
 export const chatUiDocuments = { pas, normal, gallery };
 export type ChatUiExample = keyof typeof chatUiDocuments;
 
-// The publication envelope matches the saved Sonnet/Sol event shape. These
+// The publication envelope matches the saved Sonnet/Quebec event shape. These
 // public documents are the approved v3 examples, not production user payloads.
 export function chatUiFixtureEvent(example: ChatUiExample, overrides: Record<string, unknown> = {}): SessionEvent {
   const validation = validateChatUiDocument(chatUiDocuments[example]);

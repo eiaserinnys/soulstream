@@ -47,3 +47,34 @@ it("fits both panels and the gap even when the workspace is smaller than its nor
   expect(value.cardWidth+value.chatWidth+value.gap).toBeLessThanOrEqual(value.totalWidth);
  }
 });
+
+it("clamps the card rail width and restores its saved preference", async()=>{
+ const {cardRailWidth, CARD_RAIL_DEFAULT_WIDTH, CARD_RAIL_MIN_WIDTH, CARD_RAIL_MAX_WIDTH}=await import("./card-workspace-layout");
+ const {readV3CardRailWidth,writeV3CardRailWidth,V3_CARD_RAIL_STORAGE_KEY}=await import("./v3-session-panel-width");
+ expect(CARD_RAIL_DEFAULT_WIDTH).toBe(384);
+ expect(cardRailWidth(null,1200)).toBe(384);
+ expect(cardRailWidth(10,1200)).toBe(CARD_RAIL_MIN_WIDTH);
+ expect(cardRailWidth(1000,1200)).toBe(CARD_RAIL_MAX_WIDTH);
+ expect(cardRailWidth(600,800)).toBe(336);
+ writeV3CardRailWidth(460);
+ expect(readV3CardRailWidth()).toBe(460);
+ writeV3CardRailWidth(null);
+ expect(localStorage.getItem(V3_CARD_RAIL_STORAGE_KEY)).toBeNull();
+ expect(cardRailWidth(readV3CardRailWidth(),1200)).toBe(384);
+});
+
+it("keeps the listed desk width on its own and fills the screen when the default cannot sit beside the navigation", async()=>{
+ const {cardSheetBounds,cardSheetWidth}=await import("./card-workspace-layout");
+ const {readV3CardSheetWidth,writeV3CardSheetWidth,V3_CARD_SHEET_STORAGE_KEY}=await import("./v3-session-panel-width");
+ expect(cardSheetWidth(null,1440,1144,null)).toBe(913);
+ expect(cardSheetWidth(1113,1440,1144,null)).toBe(1113);
+ expect(cardSheetBounds(1440,null)).toEqual({minimum:848,maximum:1408});
+ expect(cardSheetWidth(2000,1440,1144,null)).toBe(1408);
+ expect(cardSheetWidth(100,1440,1144,null)).toBe(848);
+ expect(cardSheetWidth(null,1440,1144,600)).toBe(1064);
+ expect(cardSheetWidth(null,900,604,null)).toBe(868);
+ writeV3CardSheetWidth(1113.4);
+ expect(readV3CardSheetWidth()).toBe(1113);
+ writeV3CardSheetWidth(null);
+ expect(localStorage.getItem(V3_CARD_SHEET_STORAGE_KEY)).toBeNull();
+});

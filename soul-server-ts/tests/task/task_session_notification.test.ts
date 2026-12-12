@@ -3,21 +3,20 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SessionNotificationPublisher } from "../../src/task/task_session_notification.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "caller-1",
     prompt: "original",
-    status: "running",
     createdAt: new Date("2026-07-26T00:00:00Z"),
     lastEventId: 40,
     lastReadEventId: 10,
-    interventionQueue: [],
     executionRegistration: {
       registrationId: "registration:caller-1",
       executionCommandId: "command:caller-1",
     },
-  };
+  });
 }
 
 function makeMessage(): InterventionMessage {

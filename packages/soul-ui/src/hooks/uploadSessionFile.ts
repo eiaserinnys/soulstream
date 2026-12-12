@@ -15,15 +15,20 @@ function multipartUrl(uploadUrl: string, action: string) {
   const [path, query] = uploadUrl.split("?");
   return `${path}/multipart/${action}${query ? `?${query}` : ""}`;
 }
+class AttachmentUploadResponseError extends Error {
+  constructor(readonly key: string) {
+    super(key);
+  }
+}
 async function jsonResponse(response: Response) {
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new ServerHttpError(response.status, readServerError(data));
-  if (!data) throw new Error("첨부 서버 응답이 올바르지 않습니다");
+  if (!data) throw new AttachmentUploadResponseError("shared.attachments.invalidResponse");
   return data;
 }
 function attachmentPath(data: { path?: unknown; file_path?: unknown }): string {
   const path = data.path ?? data.file_path;
-  if (typeof path !== "string" || !path) throw new Error("첨부 서버 응답에 파일 경로가 없습니다");
+  if (typeof path !== "string" || !path) throw new AttachmentUploadResponseError("shared.attachments.missingPath");
   return path;
 }
 export async function uploadSessionFile(input: UploadInput): Promise<string> {
@@ -49,7 +54,7 @@ export async function uploadSessionFile(input: UploadInput): Promise<string> {
       size: file.size, content_type: file.type || "application/octet-stream",
       ...(folderId ? { folder_id: folderId } : {}) }, signal)) as MultipartInit;
     if (init.partSize !== PART_SIZE || init.parts.length !== Math.ceil(file.size / PART_SIZE)) {
-      throw new Error("첨부 서버의 분할 업로드 응답이 올바르지 않습니다");
+      throw new AttachmentUploadResponseError("shared.attachments.invalidMultipart");
     }
     const completed: { partNumber: number; etag: string }[] = new Array(init.parts.length);
     let next = 0;
@@ -63,7 +68,7 @@ export async function uploadSessionFile(input: UploadInput): Promise<string> {
           body: file.slice(start, Math.min(start + PART_SIZE, file.size)), signal: partSignal });
         if (!response.ok) throw new ServerHttpError(response.status, { code: "part_upload_failed" });
         const etag = response.headers.get("ETag");
-        if (!etag) throw new Error("첨부 업로드 ETag를 읽을 수 없습니다. R2 CORS 설정을 확인해 주세요");
+        if (!etag) throw new AttachmentUploadResponseError("shared.attachments.missingEtag");
         completed[index] = { partNumber: part.partNumber, etag };
       }
     }
@@ -93,6 +98,7 @@ const uploadErrorKeys = new Map([
 ]);
 
 export function uploadErrorMessage(error: unknown, t: ReturnType<typeof useTranslation>["t"]): string {
+  if (error instanceof AttachmentUploadResponseError) return t(error.key);
   if (!(error instanceof ServerHttpError)) return error instanceof Error ? error.message : t("ui.chat.uploadFailed");
   const { code, reason, message, params } = error.failure;
   if (code === "file_too_large" && typeof params?.limit === "number") {

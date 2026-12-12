@@ -23,8 +23,6 @@ describe("card dispatch occupancy", () => {
 
   beforeAll(async () => {
     h = await createPagePostgresHarness();
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('occupancy-folder','실험')`;
     repo = new CardDispatchRepository(async () => createFolderContentSqlAdapter(h.liveSql));
     const t0 = "2026-11-17T00:00:00Z";

@@ -7,9 +7,9 @@ import {
   type LiveDbSqlResolver,
   type LivePostgresSql,
 } from "../src/index.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 type TestWebSocket = {
   send: (data: string) => void;
@@ -36,7 +36,7 @@ describe("production live event fanout", () => {
     const application = await createLiveProductionApplication(
       loadOrchServerEnvironment(minimalEnvironment()),
       { warn: vi.fn() },
-      { modelCatalog: catalog,
+      {
       sqlResolver, turnSummaryPipeline: { start, accept, drain } },
     );
     await application.app.listen({ host: "127.0.0.1", port: 0 });
@@ -87,7 +87,7 @@ describe("production live event fanout", () => {
     const application = await createLiveProductionApplication(
       loadOrchServerEnvironment(minimalEnvironment()),
       { warn: vi.fn() },
-      { modelCatalog: catalog,
+      {
       sqlResolver },
     );
     await application.app.listen({ host: "127.0.0.1", port: 0 });
@@ -163,7 +163,7 @@ describe("production live event fanout", () => {
     const application = await createLiveProductionApplication(
       loadOrchServerEnvironment(minimalEnvironment()),
       { warn: vi.fn() },
-      { modelCatalog: catalog,
+      {
       sqlResolver },
     );
     await application.app.listen({ host: "127.0.0.1", port: 0 });
@@ -256,6 +256,9 @@ describe("production live event fanout", () => {
         content: "live realtime message",
       });
       observedConsumers.add("per-session-realtime");
+      expect((await catalog.next("session_updated", 1_000)).data).toMatchObject({
+        agent_session_id: "session-a", last_activity: { kind: "text", text: "live realtime message" },
+      });
       const catalogUpdated = await catalog.next("session_updated", 1_000);
       expect(catalogUpdated.raw).toContain("event: session_updated\n");
       expect(catalogUpdated.raw).toContain("\ndata: {\"type\":\"session_updated\"");
@@ -321,7 +324,7 @@ describe("production live event fanout", () => {
     const application = await createLiveProductionApplication(
       loadOrchServerEnvironment(minimalEnvironment()),
       { warn: vi.fn() },
-      { modelCatalog: catalog,
+      {
       sqlResolver },
     );
     await application.app.listen({ host: "127.0.0.1", port: 0 });
@@ -393,7 +396,7 @@ describe("production live event fanout", () => {
         SOUL_RUNNER_LEASE_TIMEOUT_MS: "10",
       }),
       { warn: vi.fn() },
-      { modelCatalog: catalog,
+      {
       sqlResolver },
     );
     await application.app.listen({ host: "127.0.0.1", port: 0 });
@@ -441,6 +444,7 @@ function createFakeSql(options: {
   const queries: string[] = [];
   const query = vi.fn(async (strings: TemplateStringsArray) => {
     const text = strings.join("?");
+    if (text.includes("FROM system_settings") && text.includes("model_catalog")) return [{ value: catalog.snapshot(), version: 1 }];
     queries.push(text.replace(/\s+/g, " ").trim());
     if (text.includes("SELECT session_type, review_required")) {
       return [{ session_type: "codex", review_required: true }];

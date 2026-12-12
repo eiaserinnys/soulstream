@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 
@@ -31,22 +29,28 @@ async def test_legacy_membership_write_orders_and_folder_cascade(test_db):
     assert await test_db.fetchval("SELECT folder_id FROM markdown_documents WHERE id = 'doc-document-first'") is None
 
 
-async def test_migration_backfills_existing_documents_and_removes_session_assertion(test_db):
-    await test_db.execute("""
-        DROP TRIGGER flat_markdown_sync_legacy_membership_trigger ON board_items;
-        DROP TRIGGER flat_markdown_fill_folder_on_insert_trigger ON markdown_documents;
-        ALTER TABLE markdown_documents DROP COLUMN folder_id;
-        CREATE FUNCTION board_assert_session_ydoc_refs_removed() RETURNS trigger LANGUAGE plpgsql
-        AS $$ BEGIN RETURN NEW; END $$;
-        CREATE TRIGGER board_assert_session_ydoc_refs_removed_trigger
-        BEFORE DELETE ON sessions FOR EACH ROW EXECUTE FUNCTION board_assert_session_ydoc_refs_removed();
-        INSERT INTO folders (id, name) VALUES ('old-primary', 'Primary'), ('old-reference', 'Reference');
-        INSERT INTO markdown_documents (id, title) VALUES ('existing-doc', 'Existing');
-        INSERT INTO board_items (id, folder_id, membership_kind, item_type, item_id, updated_at)
-        VALUES ('old-primary-item', 'old-primary', 'primary', 'markdown', 'existing-doc', '2025-01-01'),
-               ('old-reference-item', 'old-reference', 'reference', 'markdown', 'existing-doc', '2026-01-01');
-    """)
-    migration = Path(__file__).parents[1] / "sql/migrations/146_flat_folder_markdown_documents.sql"
-    await test_db.execute(migration.read_text(encoding="utf-8"))
-    assert await test_db.fetchval("SELECT folder_id FROM markdown_documents WHERE id = 'existing-doc'") == 'old-primary'
-    assert await test_db.fetchval("SELECT count(*) FROM pg_trigger WHERE tgname = 'board_assert_session_ydoc_refs_removed_trigger' AND NOT tgisinternal") == 0
+async def test_current_schema_keeps_flat_folder_column_index_and_no_session_assertion(test_db):
+    assert await test_db.fetchval("""
+        SELECT count(*) FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'markdown_documents' AND column_name = 'folder_id'
+    """) == 1
+    assert await test_db.fetchval("""
+        SELECT count(*) FROM pg_indexes
+        WHERE schemaname = current_schema()
+          AND indexname = 'idx_markdown_documents_folder_id'
+    """) == 1
+    assert await test_db.fetchval("""
+        SELECT count(*) FROM pg_trigger
+        WHERE tgrelid IN ('board_items'::regclass, 'markdown_documents'::regclass)
+          AND tgname IN (
+            'flat_markdown_sync_legacy_membership_trigger',
+            'flat_markdown_fill_folder_on_insert_trigger'
+          ) AND NOT tgisinternal
+    """) == 2
+    assert await test_db.fetchval(
+        "SELECT count(*) FROM pg_trigger WHERE tgrelid = 'sessions'::regclass AND tgname = 'board_assert_session_ydoc_refs_removed_trigger' AND NOT tgisinternal"
+    ) == 0
+    assert await test_db.fetchval(
+        "SELECT count(*) FROM pg_proc WHERE proname = 'board_assert_session_ydoc_refs_removed' AND pronamespace = current_schema()::regnamespace"
+    ) == 0

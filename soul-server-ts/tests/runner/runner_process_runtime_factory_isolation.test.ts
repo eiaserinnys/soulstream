@@ -68,7 +68,6 @@ function runnerEnv() {
     SOUL_RUNNER_LEASE_TIMEOUT_MS: 90_000,
     INCOMING_FILE_DIR: "/incoming",
     SOULSTREAM_NODE_ID: "node-test",
-    CODEX_ADAPTER_MODE: "sdk" as const,
     CLAUDE_SESSION_RUNTIME_V2_ENABLED: true,
     CLAUDE_SESSION_RUNTIME_IDLE_TTL_MS: 300_000,
     CLAUDE_SESSION_RUNTIME_MAX_ENTRIES: 16,
@@ -79,7 +78,6 @@ function runnerEnv() {
     MCP_INTERNAL_PORT: 4308,
     MCP_PATH: "/mcp",
     AUTH_BEARER_TOKEN: HOST_BEARER,
-    OPENCODE_CLI_PATH: undefined,
   };
 }
 
@@ -143,7 +141,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
       tier: "restricted",
       policyVersion: 1,
       reason: "untrusted-preset",
-      presetId: "deepseek-flash-4.1",
+      presetId: "deepseek-uniform-4.1",
     },
     ...overrides,
   } as Task;
@@ -154,7 +152,7 @@ function makeFactory(options: {
   isolationHost?: RunnerIsolationHost;
   childProcessEnv?: NodeJS.ProcessEnv;
   resolvedMcpServers?: readonly unknown[];
-  backend?: "claude" | "codex" | "opencode" | "antigravity";
+  backend?: "claude" | "codex" | "antigravity";
   turnAgent?: AgentProfile;
 }) {
   const spawn = vi.fn(async (_input: SpawnRunnerProcessInput) => {
@@ -342,7 +340,7 @@ describe("runner process factory restricted wiring", () => {
             tier: "full",
             policyVersion: 1,
             reason: "trusted",
-            presetId: "claude-opus",
+            presetId: "claude-sigma",
           },
         }),
         isolationHost: { prepare },
@@ -420,21 +418,6 @@ describe("runner process factory restricted wiring", () => {
     await expect(runtime.dispatcher.prepareSession("session-restricted")).rejects.toThrow(
       "SESSION_ISOLATION_UNAVAILABLE: prepared isolation plan is missing its restricted credential",
     );
-    expect(spawn).not.toHaveBeenCalled();
-  });
-
-  it("rejects a restricted Codex sdk turn before preparation", async () => {
-    const prepare = vi.fn(async () => makePrepared());
-    const { runtime, spawn } = makeFactory({
-      task: makeTask(),
-      isolationHost: { prepare },
-      backend: "codex",
-    });
-
-    await expect(runtime.dispatcher.prepareSession("session-restricted")).rejects.toThrow(
-      "SESSION_ISOLATION_UNAVAILABLE: backend codex has no isolated runner path",
-    );
-    expect(prepare).not.toHaveBeenCalled();
     expect(spawn).not.toHaveBeenCalled();
   });
 
@@ -559,6 +542,12 @@ describe("runner process factory full session recovery", () => {
   });
 });
 
+const emptyCentralDocument = {
+  additionalSensitiveRoots: [], writableSensitiveRoots: [], readOnlyReexposedPaths: [],
+  node: { additionalSensitiveRoots: [], writableSensitiveRoots: [], readOnlyReexposedPaths: [] },
+  localMcp: [], excludedMcpServerNames: [],
+};
+
 describe("session isolation composition switch", () => {
   it("returns nothing for off without parsing isolation settings", () => {
     // off 분기는 설정 파서를 부르지 않으므로 불완전한 env로도 예외가 없다.
@@ -566,6 +555,7 @@ describe("session isolation composition switch", () => {
     expect(composeSessionIsolation({
       env: offEnv,
       mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      centralDocument: () => emptyCentralDocument,
     })).toBeUndefined();
   });
 
@@ -578,6 +568,7 @@ describe("session isolation composition switch", () => {
     const composition = composeSessionIsolation({
       env: enforceEnv,
       mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      centralDocument: () => emptyCentralDocument,
     });
     expect(composition?.runtime.mode).toBe("enforce");
     expect(composition?.host.prepare).toBeTypeOf("function");
@@ -595,6 +586,7 @@ describe("session isolation composition switch", () => {
       env: enforceEnv,
       worktreeService: worktreeService as never,
       mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      centralDocument: () => emptyCentralDocument,
     });
     await expect(composition!.host.prepare({
       task: makeTask({
@@ -603,7 +595,7 @@ describe("session isolation composition switch", () => {
           tier: "full",
           policyVersion: 1,
           reason: "trusted",
-          presetId: "claude-opus",
+          presetId: "claude-sigma",
         },
       }),
       agent,
@@ -648,6 +640,7 @@ describe("session isolation host preparation", () => {
         ? { worktreeService: options.worktreeService as never }
         : {}),
       mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+      centralDocument: () => emptyCentralDocument,
     });
     expect(composition).toBeDefined();
     return composition!;
@@ -660,8 +653,8 @@ describe("session isolation host preparation", () => {
   ) {
     const prepared = await composition.host.prepare({
       task,
-      agent: turnAgent,
-      backend: "opencode",
+      agent: { ...turnAgent, env: { ANTHROPIC_API_KEY: "agent-api-key" } },
+      backend: "claude",
     });
     const captured = isolationModuleMocks.prepareIsolationPlan.mock.calls[0]?.[0] as unknown as
       Record<string, unknown>;
@@ -759,6 +752,7 @@ describe("session isolation host preparation", () => {
     };
     const composition = makeComposition({ worktreeService });
 
+    await expect(composition.worktreeAttachmentIds("session-restricted", undefined)).resolves.toEqual([]);
     const { captured, prepared } = await prepareAndCapture(composition, makeTask());
 
     expect(captured.registeredRepositories).toEqual([
@@ -768,5 +762,6 @@ describe("session isolation host preparation", () => {
     expect(captured.ownedWorktrees).toEqual([]);
     expect(captured.attachedWorktrees).toEqual([]);
     expect(prepared.attachedWorktreeIds).toEqual([]);
+    expect(worktreeService.listSessionAttachments).not.toHaveBeenCalled();
   });
 });

@@ -6,9 +6,9 @@ import { SessionStatisticsDailyService } from "../src/usage/session_statistics_d
 import { createSessionStatisticsDailyState, type SessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
 import type { SessionStatisticsReadRequest, SessionStatisticsReadResult } from "../src/usage/session_statistics_types.js";
 import { read, usageRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 const services: SessionStatisticsDailyService[] = [];
@@ -70,13 +70,13 @@ describe("daily statistics probe", () => {
     });
     const repository = new SessionStatisticsDailyRepository(sql as unknown as FolderContentSql);
 
-    expect(await repository.factsChangedSince("2026-10-13", "2026-10-20", null)).toEqual({ changed: true, probedAt });
+    expect(await repository.factsChangedSince("2026-10-13", "2026-10-20", null, "Asia/Tokyo")).toEqual({ changed: true, probedAt });
     expect(statements).toHaveLength(1);
     expect(statements[0]).not.toMatch(/event_ingress_receipts|events/);
 
     const f = fixture();
     f.daily.factsChangedSince.mockImplementation(async (since, before, receiptsSince) =>
-      repository.factsChangedSince(since, before, receiptsSince));
+      repository.factsChangedSince(since, before, receiptsSince, "Asia/Tokyo"));
     await calculateSessionStatisticsDay(f.repository, f.input, CATALOG);
     expect(f.daily.sourceMax).toHaveBeenCalledTimes(1);
     expect(statements.every(text => !/event_ingress_receipts/.test(text))).toBe(true);

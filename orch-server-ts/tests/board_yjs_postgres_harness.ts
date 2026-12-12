@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { startPostgresTestContainer } from "../../packages/db-schema/scripts/postgres-test-container.mjs";
-export interface FullSchemaPostgresHarness { sql: ReturnType<typeof postgres>; cleanup(): Promise<void>; }
+export interface FullSchemaPostgresHarness {
+  sql: ReturnType<typeof postgres>;
+  connect(): ReturnType<typeof postgres>;
+  cleanup(): Promise<void>;
+}
 
 export async function createFullSchemaPostgresHarness(): Promise<FullSchemaPostgresHarness> {
   const externalUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -49,12 +53,12 @@ async function connect(
     await bootstrap.end({ timeout: 2 });
   }
 
-  const sql = postgres(url, {
+  const connectionOptions = {
     max: 1,
-    idle_timeout: 1,
     onnotice: () => {},
     connection: { search_path: schema },
-  });
+  };
+  const sql = postgres(url, { ...connectionOptions, idle_timeout: 1 });
   try {
     await waitForPostgres(sql);
   } catch (error) {
@@ -64,6 +68,7 @@ async function connect(
   }
   return {
     sql,
+    connect: () => postgres(url, connectionOptions),
     async cleanup() {
       try {
         await sql.end({ timeout: 2 });

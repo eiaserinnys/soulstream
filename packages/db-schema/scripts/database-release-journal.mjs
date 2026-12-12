@@ -52,24 +52,6 @@ function required(env, name) {
   return value;
 }
 
-function optionalList(env, name) {
-  const raw = env[name]?.trim();
-  if (!raw) return [];
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    parsed = raw.split(",").map((value) => value.trim()).filter(Boolean);
-  }
-  if (!Array.isArray(parsed)
-    || !parsed.every((value) => typeof value === "string" && value.trim())) {
-    throw new Error(`${name} must be a string array`);
-  }
-  const normalized = [...new Set(parsed.map((value) => value.trim()))].sort();
-  if (normalized.length !== parsed.length) throw new Error(`${name} contains duplicates`);
-  return normalized;
-}
-
 export function databaseReleaseJournalPath(env = process.env) {
   return resolve(required(env, "HANIEL_BACKUP_DIR"), "database-release.json");
 }
@@ -105,7 +87,7 @@ export function journalIdentity(env, operation, authority) {
     database_contract_checksum: required(env, "HANIEL_DATABASE_CONTRACT_DIGEST"),
     haniel_journal_path: installer ? null : required(env, "HANIEL_DEPLOYMENT_JOURNAL"),
     affected_services: readStringList(env, "HANIEL_DATABASE_AFFECTED_SERVICES"),
-    required_subphases: optionalList(env, "HANIEL_DATABASE_REQUIRED_SUBPHASES"),
+    required_subphases: [],
   };
 }
 
@@ -322,7 +304,6 @@ export async function createDatabaseReleaseJournal({
       pending_migrations: pending,
       planned_migrations: [...bootstrap, ...pending],
       additive_only: pending.length > 0 && bootstrap.length === 0
-        && identity.required_subphases.length === 0
         && plan.pending.every((item) => classifyMigrationSql(item.sql).additive),
       pre_migration_plan: planIdentity(plan),
       applied_ledger: [],
@@ -346,11 +327,8 @@ export async function createDatabaseReleaseJournal({
 const TERMINAL = new Set(["verified", "recovered"]);
 const ALLOWED_TRANSITIONS = new Map([
   ["preflight_complete", new Set(["apply_started", "applied_reconciled", "recovered"])],
-  ["apply_started", new Set(["apply_failed", "sql_applied", "applied", "applied_reconciled", "recovered"])],
+  ["apply_started", new Set(["apply_failed", "applied", "applied_reconciled", "recovered"])],
   ["apply_failed", new Set(["apply_started", "applied_reconciled", "recovered"])],
-  ["sql_applied", new Set(["subphase_started", "applied", "recovered"])],
-  ["subphase_started", new Set(["subphase_started", "subphase_complete", "recovered"])],
-  ["subphase_complete", new Set(["subphase_started", "applied", "recovered"])],
   ["applied", new Set(["verified", "recovered"])],
   ["applied_reconciled", new Set(["verified", "recovered"])],
 ]);
@@ -437,6 +415,8 @@ export async function assertDatabaseReleaseApplyGate({
   inventory,
   authority,
   systemctlShow,
+  platform,
+  portOpen,
 }) {
   const path = databaseReleaseJournalPath(env);
   const journal = await readDatabaseReleaseJournal(path);
@@ -458,7 +438,10 @@ export async function assertDatabaseReleaseApplyGate({
     await assertInstallerQuiescence({
       operation: journal.operation,
       services: journal.affected_services,
+      env,
+      platform,
       systemctlShow,
+      portOpen,
     });
   } else if (requiresQuiescence(journal)) {
     const evidence = await readHanielReleaseEvidence({ env, journal, phase: "apply" });
@@ -483,8 +466,4 @@ export async function assertDatabaseReleaseApplyGate({
     throw new Error("JOURNAL_GATE_FAILED: migration plan differs");
   }
   return journal;
-}
-
-export function releaseJournalDirectory(env = process.env) {
-  return dirname(databaseReleaseJournalPath(env));
 }

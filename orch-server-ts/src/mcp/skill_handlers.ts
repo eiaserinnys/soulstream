@@ -3,7 +3,6 @@ import { rankByRelevance } from "../relevance/typesafe_client.js";
 import {
   CatalogFetchError,
   catalogEvaluationText,
-  DEFAULT_DOMAIN_CATALOG_NODE_ID,
   loadAtomNodeBody,
   loadAtomNodeMetadata,
   loadDomainCatalog,
@@ -23,10 +22,48 @@ function catalogLoadError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+const SCRIPT_FOLDER_GUIDE =
+  "스크립트만 든 공통 파일 폴더는 load_skill 대상이 아니며 $AGENT_COMMON_FILES_DIR/skills/<이름>/scripts/ 아래 파일을 경로로 직접 실행합니다.";
+
+function editDistance(left: string, right: string): number {
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= left.length; row += 1) {
+    const current = [row];
+    for (let column = 1; column <= right.length; column += 1) {
+      const substitution = previous[column - 1]! + (left[row - 1] === right[column - 1] ? 0 : 1);
+      current.push(Math.min(previous[column]! + 1, current[column - 1]! + 1, substitution));
+    }
+    previous = current;
+  }
+  return previous[right.length]!;
+}
+
+function similarNames(requested: string, names: readonly string[]): string[] {
+  const target = requested.trim().toLowerCase();
+  const maxDistance = Math.min(3, Math.floor(target.length / 3));
+  return names
+    .map((name) => ({ name, lower: name.toLowerCase() }))
+    .map(({ name, lower }) => ({ name, lower, distance: editDistance(target, lower) }))
+    .filter(({ lower, distance }) => lower.includes(target) || target.includes(lower) || distance <= maxDistance)
+    .sort((left, right) => left.distance - right.distance || left.name.localeCompare(right.name))
+    .slice(0, 3)
+    .map(({ name }) => name);
+}
+
+function skillNotFound(name: string, visibleNames: readonly string[]) {
+  const similar = similarNames(name, visibleNames);
+  return errorResult([
+    `Skill not found: ${name}`,
+    ...(similar.length > 0 ? [`비슷한 이름: ${similar.join(", ")}`] : []),
+    SCRIPT_FOLDER_GUIDE,
+  ].join("\n"));
+}
+
 export const skillHandlers = {
   search_skills: async (options, { query, limit }) => {
       const skills = options.skills;
       if (!skills || !skills.logger) return errorResult("skill search is not configured");
+      if (!skills.nodeId || !skills.catalogsNodeId) return errorResult("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
       const nodeId = skills.nodeId;
       let catalog;
       try {
@@ -60,8 +97,7 @@ export const skillHandlers = {
         });
       }
 
-      const apiKey = skills.typesafeApiKey;
-      if (!apiKey) return jsonResult({
+      const lexicalResult = () => jsonResult({
         mode: "lexical",
         query,
         matches: rankSkillsLexically(String(query), catalog, (limit as number | undefined) ?? 5).map(({ entry, score }) => ({
@@ -71,6 +107,8 @@ export const skillHandlers = {
           score,
         })),
       });
+      const apiKey = skills.typesafeApiKey;
+      if (!apiKey) return lexicalResult();
 
       try {
         const ranked = await rankByRelevance({
@@ -95,18 +133,23 @@ export const skillHandlers = {
             }] : [];
           }),
         });
-      } catch {
-        return errorResult("Skill search failed");
+      } catch (error) {
+        skills.logger.warn(
+          { err: error, query, candidates: catalog.length },
+          "[skills] search_skills ranking failed; falling back to lexical",
+        );
+        return lexicalResult();
       }
   },
   match_skill_catalogs: async (options, { intent, skill_name, limit }) => {
     const skills = options.skills;
     if (!skills || !skills.logger) return errorResult("skill catalog matching is not configured");
 
+    if (!skills.catalogsNodeId || !skills.nodeId) return errorResult("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
     let catalogs;
     try {
       catalogs = await loadDomainCatalog({
-        nodeId: skills.catalogsNodeId ?? DEFAULT_DOMAIN_CATALOG_NODE_ID,
+        nodeId: skills.catalogsNodeId ?? "",
         atom: {
           enabled: skills.enabled,
           serverUrl: skills.serverUrl,
@@ -157,7 +200,11 @@ export const skillHandlers = {
         jevScores,
         limit: (limit as number | undefined) ?? 5,
       }));
-    } catch {
+    } catch (error) {
+      skills.logger.warn(
+        { err: error, intent, candidates: catalogs.length },
+        "[skills] match_skill_catalogs ranking failed",
+      );
       return errorResult("Skill catalog matching failed");
     }
   },
@@ -189,6 +236,7 @@ export const skillHandlers = {
     const skills = options.skills;
     if (!skills?.logger) return errorResult("skill loading is not configured");
 
+    if (!skills.nodeId || !skills.catalogsNodeId) return errorResult("설정 창 설치 환경 탭에서 카탈로그를 정하세요.");
     const deadlineAt = Date.now() + 170_000;
     let catalog;
     try {
@@ -205,10 +253,42 @@ export const skillHandlers = {
     const skill = catalog.find((entry) =>
       entry.name.trim().toLowerCase() === String(name).trim().toLowerCase(),
     );
-    if (!skill) return errorResult(`Skill not found: ${String(name)}`);
+    const atom = { enabled: skills.enabled, serverUrl: skills.serverUrl, apiKey: skills.apiKey };
+    if (!skill) {
+      const visibleNames = catalog.map((item) => item.name);
+      try {
+        const catalogs = await loadDomainCatalog({
+          nodeId: skills.catalogsNodeId ?? "",
+          atom,
+          logger: skills.logger,
+          httpClient: skills.httpClient,
+        });
+        visibleNames.push(...catalogs.map((item) => item.name));
+        const requestedName = String(name).trim().toLowerCase();
+        const entry = catalogs.find((item) =>
+          [item.name, ...(item.aliases ?? [])].some((candidate) => candidate.trim().toLowerCase() === requestedName),
+        );
+        if (entry) {
+          const body = await loadAtomNodeBody({
+            bodyNodeId: entry.bodyNodeId, nodeId: skills.nodeId, atom, logger: skills.logger, httpClient: skills.httpClient,
+          });
+          return jsonResult({
+            kind: "catalog",
+            name: entry.name,
+            description: entry.description,
+            body_node_id: entry.bodyNodeId,
+            compiled_markdown: body.markdown,
+            shards: (entry.shards ?? []).map((shard) => ({ name: shard.name, node_id: shard.nodeId })),
+            note: `${entry.name}은 스킬이 아니라 도메인 카탈로그입니다. 본문을 참고하고, 샤드가 필요하면 node_id를 compile_subtree로 읽으세요.`,
+          });
+        }
+      } catch {
+        return skillNotFound(String(name), visibleNames);
+      }
+      return skillNotFound(String(name), visibleNames);
+    }
     if (!skill.nodeId) return errorResult(`Skill catalog entry has no source node id: ${skill.name}`);
 
-    const atom = { enabled: skills.enabled, serverUrl: skills.serverUrl, apiKey: skills.apiKey };
     try {
       const [entryMetadata, body] = await Promise.all([
         loadAtomNodeMetadata({ bodyNodeId: skill.nodeId, nodeId: skills.nodeId, atom, logger: skills.logger, httpClient: skills.httpClient }),
@@ -228,7 +308,7 @@ export const skillHandlers = {
           ...(readOptions?.depth !== undefined ? { depth: readOptions.depth } : {}),
         }),
         loadCatalogs: () => loadDomainCatalog({
-          nodeId: skills.catalogsNodeId ?? DEFAULT_DOMAIN_CATALOG_NODE_ID,
+          nodeId: skills.catalogsNodeId ?? "",
           atom,
           logger: skills.logger!,
           httpClient: skills.httpClient,

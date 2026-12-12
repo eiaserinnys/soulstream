@@ -14,10 +14,12 @@ state "실행 시작, 지시 넘기기, 멈춤 장벽의 직렬화" as nodeBarri
     nodeBarrier_none --> nodeBarrier_stop: 곧바로 멈춘다
     nodeBarrier_execution_start --> nodeBarrier_none: 시작 장벽이 풀린다
     nodeBarrier_execution_start --> nodeBarrier_stop: 시작 장벽을 기다리지 않고 곧바로 멈춘다
+    nodeBarrier_execution_start --> nodeBarrier_none: 멈춤이 끝나면 서 있던 장벽을 지운다
     nodeBarrier_intervention_handoff --> nodeBarrier_none: 넘기기가 끝난다
     nodeBarrier_intervention_handoff --> nodeBarrier_stop_waiting_handoff: 넘기기가 끝난 뒤 보통 멈춤 길로 간다
+    nodeBarrier_intervention_handoff --> nodeBarrier_none: 이미 수렴한 멈춤이 서 있던 넘기기 장벽을 지운다
     nodeBarrier_stop_waiting_handoff --> nodeBarrier_stop: 넘기기가 끝나면 멈춤 장벽을 올려 보통 멈춤 길을 탄다
     nodeBarrier_stop_waiting_handoff --> nodeBarrier_stop_waiting_handoff: 이미 멈추는 중이다
-    nodeBarrier_stop --> nodeBarrier_none: 멈춤이 끝난다
     nodeBarrier_stop --> nodeBarrier_stop: 이미 멈추는 중이다
+    nodeBarrier_stop --> nodeBarrier_none: 멈춤이 끝난다
 }

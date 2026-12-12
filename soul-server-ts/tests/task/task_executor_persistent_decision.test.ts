@@ -18,17 +18,12 @@ import type { ScheduleCreateInput, SoulstreamSchedule } from "@soulstream/wire-s
 import { PersistentSessionControl } from "../../src/task/persistent_session_control.js";
 import { buildInterventionSentEvent } from "../../src/task/task_intervention_events.js";
 import { buildUserMessageEvent } from "../../src/task/task_user_message_events.js";
-import {
-  TaskExecutor,
-  type EngineFactory,
-} from "../../src/task/task_executor.js";
-import type { Task } from "../../src/task/task_models.js";
+import type { EngineFactory } from "../../src/task/task_executor.js";
+import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
-
-const unsupportedEngineIntervention = async () => ({
-  status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
-} as const);
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeClaudeEngine, makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const logger = pino({ level: "silent" });
 const agent: AgentProfile = {
@@ -39,13 +34,12 @@ const agent: AgentProfile = {
 };
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "persistent-1",
     prompt: "hello",
-    status: "running",
     profileId: agent.id,
     persistent: true,
-    modelPreset: "claude-opus",
+    modelPreset: "claude-sigma",
     model: "claude-model",
     modelPresetBackend: "claude",
     modelPresetEnv: {},
@@ -58,7 +52,7 @@ function makeTask(): Task {
         generation: 1,
         inputTokens: 33_000,
         cachedInputTokens: 0,
-        modelPreset: "claude-opus",
+        modelPreset: "claude-sigma",
         model: "claude-model",
         measuredAt: new Date().toISOString(),
       },
@@ -66,16 +60,13 @@ function makeTask(): Task {
     metadata: [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
-        fallback_models: [{ model_preset: "claude-opus", reasoning_effort: "high" }],
+        default_model: { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
+        fallback_models: [{ model_preset: "claude-sigma", reasoning_effort: "high" }],
       },
     }],
     claudeContextUsage: { usedTokens: 1_000, maxTokens: 200_000 },
-    createdAt: new Date(),
     lastEventId: 2,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function makeModelCatalog(): Pick<ModelCatalog, "resolve" | "snapshot"> {
@@ -131,15 +122,48 @@ function makeUsage(weeklyWindow = "7d"): ProviderLimits {
 }
 
 function makeEngine(events: SSEEventPayload[]): EnginePort {
+  return makeCodexEngine(async function* () {
+    for (const event of events) yield event;
+  });
+}
+
+async function runTurn(executor: ReturnType<typeof taskExecutor>, task: Task): Promise<void> {
+  await executor.startNewExecution(task, agent);
+  await task.executionPromise;
+}
+
+function decisionEvents(runtime: ReturnType<typeof makeRuntime>) {
+  return runtime.persistenceDouble.enqueueEvent.mock.calls
+    .map((call) => call[1] as Record<string, unknown>)
+    .filter((event) => event.kind === "persistent_decision");
+}
+
+function firstCallComplete(inputTokens: number, cachedInputTokens: number): SSEEventPayload {
   return {
-    backendId: "codex",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/codex-default",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      for (const event of events) yield event;
-    },
-    async interrupt() { return true; },
-    async close() {},
+    type: "complete",
+    usage: {},
+    timestamp: Date.now() / 1_000,
+    first_call: { input_tokens: inputTokens, cached_input_tokens: cachedInputTokens },
+  } as unknown as SSEEventPayload;
+}
+
+function keepaliveMessage(): InterventionMessage {
+  return {
+    text: "cache keepalive",
+    user: "Soulstream Scheduler",
+    callerInfo: { source: "system", display_name: "Soulstream Scheduler" },
+    purpose: "cache_keepalive",
+  };
+}
+
+function completedRow(task: Task, createdAt: number) {
+  return {
+    id: 1,
+    session_id: task.agentSessionId,
+    event_type: "complete",
+    payload: {},
+    searchable_text: "",
+    created_at: new Date(createdAt),
   };
 }
 
@@ -222,29 +246,21 @@ function taskExecutor(
   contextBuilder?: ReturnType<typeof makeContextBuilder>,
   sessionMutations?: { setModelSelection: ReturnType<typeof vi.fn> },
 ) {
-  return new TaskExecutor(
+  return makeTaskExecutor({
     engineFactory,
-    runtime.db,
-    runtime.persistenceDouble.persistence,
-    runtime.broadcaster,
+    db: runtime.db,
+    persistence: runtime.persistenceDouble.persistence,
+    broadcaster: runtime.broadcaster,
     logger,
-    contextBuilder as never,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    runtime.modelCatalog,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
+    contextBuilder: contextBuilder as never,
+    modelCatalog: runtime.modelCatalog,
     sessionMutations,
-    {
+    persistentDecisionRuntime: {
       persistentSessions: runtime.persistentSessions,
       providerUsage: runtime.providerUsage,
       scheduleService: runtime.scheduleService,
     },
-  );
+  });
 }
 
 describe("TaskExecutor persistent decision wiring", () => {
@@ -261,12 +277,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       runtime,
       () => makeEngine([
         { type: "session", session_id: "native-current" } as SSEEventPayload,
-        {
-          type: "complete",
-          usage: {},
-          timestamp: Date.now() / 1_000,
-          first_call: { input_tokens: 1_000, cached_input_tokens: 0 },
-        } as unknown as SSEEventPayload,
+        firstCallComplete(1_000, 0),
       ]),
       makeContextBuilder(),
       { setModelSelection: vi.fn(async () => undefined) },
@@ -336,12 +347,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     let backendAtEngineStart: string | undefined;
     const engine = makeEngine([
       { type: "session", session_id: "native-new" } as SSEEventPayload,
-      {
-        type: "complete",
-        usage: {},
-        timestamp: Date.now() / 1_000,
-        first_call: { input_tokens: 40_000, cached_input_tokens: 0 },
-      } as unknown as SSEEventPayload,
+      firstCallComplete(40_000, 0),
     ]);
     const executor = taskExecutor(
       task,
@@ -354,12 +360,10 @@ describe("TaskExecutor persistent decision wiring", () => {
       sessionMutations,
     );
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(persistentSessions).toHaveBeenCalledWith(task.agentSessionId, {
-      modelPreset: "codex-6.1-sol",
+      modelPreset: "codex-6.1-quebec",
       reasoningEffort: "high",
       reason: "auto:arrival.warm.over_budget",
     });
@@ -370,19 +374,17 @@ describe("TaskExecutor persistent decision wiring", () => {
     expect(backendAtEngineStart).toBe("codex");
     expect(contextBuilder.buildGenerationContext).toHaveBeenCalledOnce();
     expect(sessionMutations.setModelSelection).toHaveBeenCalledOnce();
-    const decisions = runtime.persistenceDouble.enqueueEvent.mock.calls
-      .map((call) => call[1] as Record<string, unknown>)
-      .filter((event) => event.kind === "persistent_decision");
+    const decisions = decisionEvents(runtime);
     expect(decisions[0]).toMatchObject({
       type: "debug",
       trigger: "arrival",
       action: "new_generation",
-      target_preset: "codex-6.1-sol",
+      target_preset: "codex-6.1-quebec",
       rule: "arrival.warm.over_budget",
       inputs_snapshot: expect.objectContaining({
         trigger: "arrival",
         context_tokens: 130_001,
-        current_preset: "claude-opus",
+        current_preset: "claude-sigma",
       }),
     });
     expect(runtime.scheduleService.deleteCacheKeepaliveSchedules).toHaveBeenCalledOnce();
@@ -402,21 +404,47 @@ describe("TaskExecutor persistent decision wiring", () => {
       idleMs: 3_600_000,
       expectedRule: "arrival.current_exhausted",
     },
-  ])("runs the PAS $scenario arrival on Codex when Sonnet weekly quota is exhausted", async ({
+    {
+      scenario: "system review request with an empty Claude pool",
+      contextTokens: 1_000,
+      idleMs: 60_000,
+      expectedRule: "arrival.current_exhausted",
+      emptyPool: true,
+    },
+    {
+      scenario: "first turn with an empty Claude pool",
+      contextTokens: 1_000,
+      idleMs: 60_000,
+      expectedRule: "arrival.current_exhausted",
+      emptyPool: true,
+      noThread: true,
+    },
+  ])("runs the PAS $scenario arrival on Codex when Claude is unavailable", async ({
     contextTokens,
     idleMs,
     expectedRule,
+    emptyPool,
+    noThread,
   }) => {
     const task = makeTask();
+    if (noThread) {
+      task.codexThreadId = undefined;
+      task.persistentGeneration = undefined;
+    }
     task.claudeContextUsage = { usedTokens: contextTokens, maxTokens: 200_000 };
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
-        fallback_models: [{ model_preset: "claude-sonnet", reasoning_effort: "high" }],
+        default_model: { model_preset: emptyPool ? "claude-sigma" : "codex-6.1-quebec", reasoning_effort: "high" },
+        fallback_models: [{
+          model_preset: emptyPool ? "codex-6.1-quebec" : "claude-tango",
+          reasoning_effort: "high",
+        }],
       },
     }];
-    task.interventionQueue.push({ text: "continue", user: "Alice" });
+    task.interventionQueue.push(emptyPool
+      ? { text: "Create the review card for the pending review request", user: "Soulstream", callerInfo: { source: "system" } }
+      : { text: "continue", user: "Alice" });
     const now = Date.now();
     const runtime = makeRuntime(task, [
       {
@@ -447,28 +475,30 @@ describe("TaskExecutor persistent decision wiring", () => {
     codexUsage.shortWindowMinutes = null;
     codexUsage.shortResetAt = null;
     codexUsage.weeklyResetAt = now / 1_000 + ((14 + 65.7858) / 100) * 7 * 24 * 60 * 60;
-    rememberProviderUsageObservation("claude", claudeUsage);
+    rememberProviderUsageObservation("claude", emptyPool ? {
+      ...claudeUsage,
+      weeklyUsedPercent: null,
+      shortUsedPercent: null,
+      mode: "pool",
+      pool: {
+        total_count: 0,
+        available_count: 0,
+        best_weekly_remaining_percent: null,
+        best_weekly_resets_at: null,
+        earliest_available_at: null,
+      },
+    } : claudeUsage);
     rememberProviderUsageObservation("codex", codexUsage);
 
     const codexEngine = {
       ...makeEngine([
         { type: "session", session_id: "native-codex" } as SSEEventPayload,
-        {
-          type: "complete",
-          usage: {},
-          timestamp: Date.now() / 1_000,
-          first_call: { input_tokens: 40_000, cached_input_tokens: 0 },
-        } as unknown as SSEEventPayload,
+        firstCallComplete(40_000, 0),
       ]),
       backendId: "codex",
     } satisfies EnginePort;
     const claudeEngine = {
-      ...makeEngine([{
-        type: "complete",
-        usage: {},
-        timestamp: Date.now() / 1_000,
-        first_call: { input_tokens: 40_000, cached_input_tokens: 0 },
-      } as unknown as SSEEventPayload]),
+      ...makeEngine([firstCallComplete(40_000, 0)]),
       backendId: "claude",
     } satisfies EnginePort;
     const codexExecute = vi.spyOn(codexEngine, "execute");
@@ -488,21 +518,26 @@ describe("TaskExecutor persistent decision wiring", () => {
       sessionMutations,
     );
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(persistentSessions).toHaveBeenCalledWith(task.agentSessionId, {
-      modelPreset: "codex-6.1-sol",
+      modelPreset: "codex-6.1-quebec",
       reasoningEffort: "high",
       reason: `auto:${expectedRule}`,
     });
-    expect(task.modelPreset).toBe("codex-6.1-sol");
+    expect(task.modelPreset).toBe("codex-6.1-quebec");
     expect(task.modelPresetBackend).toBe("codex");
-    expect(task.model).toBe("codex-6.1-sol-model");
+    expect(task.model).toBe("codex-6.1-quebec-model");
     expect(requestedBackends).toContain("codex");
     expect(requestedBackends).not.toContain("claude");
-    expect(codexExecute).toHaveBeenCalledWith(expect.objectContaining({ model: "codex-6.1-sol-model" }));
+    expect(codexExecute).toHaveBeenCalledWith(expect.objectContaining({ model: "codex-6.1-quebec-model" }));
+    expect(codexExecute).toHaveBeenCalledOnce();
+    if (emptyPool) {
+      expect(codexExecute).toHaveBeenCalledWith(expect.objectContaining({
+        agentSessionId: task.agentSessionId,
+        prompt: expect.stringContaining("Create the review card for the pending review request"),
+      }));
+    }
     expect(claudeExecute).not.toHaveBeenCalled();
     expect(runtime.scheduleService.scheduleResumeAfterLimit).not.toHaveBeenCalled();
     expect(runtime.persistenceDouble.enqueueEvent.mock.calls
@@ -512,11 +547,55 @@ describe("TaskExecutor persistent decision wiring", () => {
           trigger: "arrival",
           action: "new_generation",
           rule: expectedRule,
-          target_preset: "codex-6.1-sol",
+          target_preset: "codex-6.1-quebec",
         }),
       );
     expect(contextBuilder.buildGenerationContext).toHaveBeenCalledOnce();
     expect(sessionMutations.setModelSelection).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { provider: "kimi" },
+    { env: { ANTHROPIC_BASE_URL: "https://example.test", ANTHROPIC_API_KEY: "fixture" } },
+  ])("keeps non-pool Claude presets on an empty pool (%j)", async (override) => {
+    const task = makeTask();
+    task.interventionQueue.push({ text: "continue", user: "Alice" });
+    const runtime = makeRuntime(task, []);
+    const claudePreset = { ...runtime.modelCatalog.resolve(task.modelPreset!), ...override };
+    const codexPreset = runtime.modelCatalog.resolve("codex-6.1-quebec");
+    vi.mocked(runtime.modelCatalog.resolve).mockImplementation((id) =>
+      id === claudePreset.id ? claudePreset : codexPreset);
+    rememberProviderUsageObservation("claude", {
+      ...makeUsage(),
+      mode: "pool",
+      pool: {
+        total_count: 0,
+        available_count: 0,
+        best_weekly_remaining_percent: null,
+        best_weekly_resets_at: null,
+        earliest_available_at: null,
+      },
+    });
+    rememberProviderUsageObservation("codex", makeUsage("168h"));
+    const rollOver = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
+    const engineFactory = vi.fn(() => makeEngine([
+      { type: "session", session_id: "native-old" } as SSEEventPayload,
+      firstCallComplete(1_000, 0),
+    ]));
+    const executor = taskExecutor(task, runtime, engineFactory, makeContextBuilder(), {
+      setModelSelection: vi.fn(async () => undefined),
+    });
+
+    await runTurn(executor, task);
+
+    expect(rollOver).not.toHaveBeenCalled();
+    expect(engineFactory).toHaveBeenCalledWith(expect.anything(), "claude", task.agentSessionId);
+    expect(task.modelPreset).toBe(claudePreset.id);
+    expect(decisionEvents(runtime)).toContainEqual(expect.objectContaining({
+      trigger: "arrival",
+      action: "continue",
+      rule: "arrival.warm.within_budget",
+    }));
   });
 
   it("records continue at arrival without creating a pending generation", async () => {
@@ -524,27 +603,13 @@ describe("TaskExecutor persistent decision wiring", () => {
     task.claudeContextUsage = { usedTokens: 1_000, maxTokens: 200_000 };
     task.interventionQueue.push({ text: "continue", user: "Alice" });
     const now = Date.now();
-    const runtime = makeRuntime(task, [{
-      id: 1,
-      session_id: task.agentSessionId,
-      event_type: "complete",
-      payload: {},
-      searchable_text: "",
-      created_at: new Date(now - 60_000),
-    }]);
+    const runtime = makeRuntime(task, [completedRow(task, now - 60_000)]);
     rememberProviderUsageObservation("claude", makeUsage());
     rememberProviderUsageObservation("codex", makeUsage("168h"));
     const requestRollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
-    const executor = taskExecutor(task, runtime, () => makeEngine([{
-      type: "complete",
-      usage: {},
-      timestamp: Date.now() / 1_000,
-      first_call: { input_tokens: 1_000, cached_input_tokens: 900 },
-    } as unknown as SSEEventPayload]));
+    const executor = taskExecutor(task, runtime, () => makeEngine([firstCallComplete(1_000, 900)]));
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).not.toHaveBeenCalled();
     expect(task.persistentGeneration?.pending).toBeUndefined();
@@ -557,34 +622,15 @@ describe("TaskExecutor persistent decision wiring", () => {
   it("skips the arrival decision when the first queued input is a cache keepalive", async () => {
     const task = makeTask();
     task.claudeContextUsage = { usedTokens: 130_001, maxTokens: 200_000 };
-    task.interventionQueue.push({
-      text: "cache keepalive",
-      user: "Soulstream Scheduler",
-      callerInfo: { source: "system", display_name: "Soulstream Scheduler" },
-      purpose: "cache_keepalive",
-    });
+    task.interventionQueue.push(keepaliveMessage());
     const now = Date.now();
-    const runtime = makeRuntime(task, [{
-      id: 1,
-      session_id: task.agentSessionId,
-      event_type: "complete",
-      payload: {},
-      searchable_text: "",
-      created_at: new Date(now - 60_000),
-    }]);
+    const runtime = makeRuntime(task, [completedRow(task, now - 60_000)]);
     rememberProviderUsageObservation("claude", makeUsage());
     rememberProviderUsageObservation("codex", makeUsage("168h"));
     const requestRollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
-    const executor = taskExecutor(task, runtime, () => makeEngine([{
-      type: "complete",
-      usage: {},
-      timestamp: Date.now() / 1_000,
-      first_call: { input_tokens: 1_000, cached_input_tokens: 900 },
-    } as unknown as SSEEventPayload]));
+    const executor = taskExecutor(task, runtime, () => makeEngine([firstCallComplete(1_000, 900)]));
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).not.toHaveBeenCalled();
     const arrival = runtime.persistenceDouble.enqueueEvent.mock.calls
@@ -597,14 +643,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     const task = makeTask();
     task.interventionQueue.push({ text: "continue", user: "Alice" });
     const now = Date.now();
-    const runtime = makeRuntime(task, [{
-      id: 1,
-      session_id: task.agentSessionId,
-      event_type: "complete",
-      payload: {},
-      searchable_text: "",
-      created_at: new Date(now - 60_000),
-    }]);
+    const runtime = makeRuntime(task, [completedRow(task, now - 60_000)]);
     let releaseRefresh!: () => void;
     const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
     const fetchUsage = vi.fn(async () => {
@@ -616,12 +655,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       return { success: true } as never;
     });
     (runtime.providerUsage as unknown as { fetchUsage: typeof fetchUsage }).fetchUsage = fetchUsage;
-    const executor = taskExecutor(task, runtime, () => makeEngine([{
-      type: "complete",
-      usage: {},
-      timestamp: Date.now() / 1_000,
-      first_call: { input_tokens: 1_000, cached_input_tokens: 900 },
-    } as unknown as SSEEventPayload]));
+    const executor = taskExecutor(task, runtime, () => makeEngine([firstCallComplete(1_000, 900)]));
 
     const firstExecution = executor.startNewExecution(task, agent);
     expect(() => executor.startNewExecution(task, agent)).toThrow(
@@ -641,7 +675,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       number: 2,
       reason: "manual",
       requestedAt: "2026-10-06T00:00:00.000Z",
-      targetModelPreset: "codex-6.1-sol",
+      targetModelPreset: "codex-6.1-quebec",
       targetReasoningEffort: "high",
     };
     task.claudeContextUsage = { usedTokens: 130_001, maxTokens: 200_000 };
@@ -665,38 +699,24 @@ describe("TaskExecutor persistent decision wiring", () => {
       runtime,
       () => makeEngine([
         { type: "session", session_id: "native-new" } as SSEEventPayload,
-        {
-          type: "complete",
-          usage: {},
-          timestamp: Date.now() / 1_000,
-          first_call: { input_tokens: 40_000, cached_input_tokens: 0 },
-        } as unknown as SSEEventPayload,
+        firstCallComplete(40_000, 0),
       ]),
       contextBuilder,
       sessionMutations,
     );
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).not.toHaveBeenCalled();
     expect(contextBuilder.buildGenerationContext).toHaveBeenCalledOnce();
-    const triggers = runtime.persistenceDouble.enqueueEvent.mock.calls
-      .map((call) => call[1] as Record<string, unknown>)
-      .filter((event) => event.kind === "persistent_decision")
+    const triggers = decisionEvents(runtime)
       .map((event) => event.trigger);
     expect(triggers).toEqual(["turn_end"]);
   });
 
   it("records keepalive usage and schedules one wake after a successful marked turn", async () => {
     const task = makeTask();
-    task.interventionQueue.push({
-      text: "cache keepalive",
-      user: "Soulstream Scheduler",
-      callerInfo: { source: "system", display_name: "Soulstream Scheduler" },
-      purpose: "cache_keepalive",
-    });
+    task.interventionQueue.push(keepaliveMessage());
     const completeTimestamp = Date.now() / 1_000;
     const events = [{
       id: 1,
@@ -720,9 +740,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     } as unknown as SSEEventPayload]);
     const executor = taskExecutor(task, runtime, () => engine);
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(runtime.scheduleService.deleteCacheKeepaliveSchedules).toHaveBeenCalledOnce();
     expect(runtime.scheduleService.scheduleCacheKeepalive).toHaveBeenCalledOnce();
@@ -734,9 +752,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       new Date((completeTimestamp + 3_000) * 1_000).toISOString(),
       expect.any(Date),
     );
-    const decisions = runtime.persistenceDouble.enqueueEvent.mock.calls
-      .map((call) => call[1] as Record<string, unknown>)
-      .filter((event) => event.kind === "persistent_decision");
+    const decisions = decisionEvents(runtime);
     expect(decisions).toHaveLength(1);
     expect(decisions[0]).toMatchObject({
       trigger: "turn_end",
@@ -751,26 +767,14 @@ describe("TaskExecutor persistent decision wiring", () => {
 
   it("keeps the existing keepalive reservation when the turn-end decision input read fails", async () => {
     const task = makeTask();
-    task.interventionQueue.push({
-      text: "cache keepalive",
-      user: "Soulstream Scheduler",
-      callerInfo: { source: "system", display_name: "Soulstream Scheduler" },
-      purpose: "cache_keepalive",
-    });
+    task.interventionQueue.push(keepaliveMessage());
     const runtime = makeRuntime(task, []);
     vi.mocked(runtime.db.readEvents).mockRejectedValueOnce(new Error("decision events unavailable"));
     const warn = vi.spyOn(logger, "warn");
-    const engine = makeEngine([{
-      type: "complete",
-      usage: {},
-      timestamp: Date.now() / 1_000,
-      first_call: { input_tokens: 1_000, cached_input_tokens: 900 },
-    } as unknown as SSEEventPayload]);
+    const engine = makeEngine([firstCallComplete(1_000, 900)]);
     const executor = taskExecutor(task, runtime, () => engine);
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: task.agentSessionId, trigger: "turn_end" }),
@@ -799,9 +803,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     };
     const executor = taskExecutor(task, runtime, () => engine);
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(task.status).toBe("error");
     expect(runtime.scheduleService.deleteCacheKeepaliveSchedules).not.toHaveBeenCalled();
@@ -818,9 +820,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     rememberProviderUsageObservation("codex", makeUsage("168h"));
     const executor = taskExecutor(task, runtime, () => antigravityQuotaEngine());
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(task.terminationReason).toBe("limit_hit");
   });
@@ -830,10 +830,10 @@ describe("TaskExecutor persistent decision wiring", () => {
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [
           { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-          { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+          { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
         ],
       },
     }];
@@ -856,28 +856,19 @@ describe("TaskExecutor persistent decision wiring", () => {
     rememberProviderUsageObservation("antigravity", makeUsage());
     rememberProviderUsageObservation("codex", makeUsage("168h"));
     const requestRollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-default",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        yield {
-          type: "error",
-          error_code: "claude_rate_limit_stop_failure",
-          message: "Claude account pool exhausted",
-          fatal: true,
-          timestamp: Date.now() / 1_000,
-        } as SSEEventPayload;
-        throw new Error("Claude account pool exhausted");
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      yield {
+        type: "error",
+        error_code: "claude_rate_limit_stop_failure",
+        message: "Claude account pool exhausted",
+        fatal: true,
+        timestamp: Date.now() / 1_000,
+      } as SSEEventPayload;
+      throw new Error("Claude account pool exhausted");
+    }, { workspaceDir: "/tmp/claude-default" });
     const executor = taskExecutor(task, runtime, () => engine);
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(task.terminationReason).toBe("limit_hit");
     expect(requestRollover).toHaveBeenCalledWith(task.agentSessionId, {
@@ -893,10 +884,10 @@ describe("TaskExecutor persistent decision wiring", () => {
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [
           { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-          { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+          { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
         ],
       },
     }];
@@ -906,10 +897,10 @@ describe("TaskExecutor persistent decision wiring", () => {
         number: 2,
         reason: "auto:arrival.cold.over_ratio",
         requestedAt: new Date(Date.now() - 60_000).toISOString(),
-        targetModelPreset: "claude-opus",
+        targetModelPreset: "claude-sigma",
         targetReasoningEffort: "high",
         applyingFrom: "native-old",
-        previousModelPreset: "claude-opus",
+        previousModelPreset: "claude-sigma",
         previousBackend: "claude",
       },
     };
@@ -938,20 +929,13 @@ describe("TaskExecutor persistent decision wiring", () => {
       runtime,
       () => makeEngine([
         { type: "session", session_id: "native-old" } as SSEEventPayload,
-        {
-          type: "complete",
-          usage: {},
-          timestamp: Date.now() / 1_000,
-          first_call: { input_tokens: 1_000, cached_input_tokens: 0 },
-        } as unknown as SSEEventPayload,
+        firstCallComplete(1_000, 0),
       ]),
       makeContextBuilder(),
       { setModelSelection: vi.fn(async () => undefined) },
     );
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).toHaveBeenCalledWith(task.agentSessionId, {
       modelPreset: "gemini-4-argon",
@@ -974,20 +958,18 @@ describe("TaskExecutor persistent decision wiring", () => {
     const executor = taskExecutor(task, runtime, () => limitHitEngine(resetAt));
     const startedAt = Date.now();
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     const decision = runtime.persistenceDouble.enqueueEvent.mock.calls
       .map((call) => call[1] as Record<string, unknown>)
       .find((event) => event.kind === "persistent_decision" && event.trigger === "limit_hit");
     expect(task.terminationReason).toBe("limit_hit");
     expect(requestRollover).toHaveBeenCalledWith(task.agentSessionId, {
-      modelPreset: "codex-6.1-sol",
+      modelPreset: "codex-6.1-quebec",
       reasoningEffort: "high",
       reason: "auto:limit_hit.switch",
     });
-    expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("codex-6.1-sol");
+    expect(task.persistentGeneration?.pending?.targetModelPreset).toBe("codex-6.1-quebec");
     expect(runtime.scheduleService.scheduleResumeAfterLimit).toHaveBeenCalledWith(
       task.agentSessionId,
       task.terminalEventId,
@@ -1001,7 +983,7 @@ describe("TaskExecutor persistent decision wiring", () => {
       type: "debug",
       trigger: "limit_hit",
       action: "new_generation",
-      target_preset: "codex-6.1-sol",
+      target_preset: "codex-6.1-quebec",
       rule: "limit_hit.switch",
       inputs_snapshot: expect.objectContaining({ limit_reset_at: resetAt }),
     });
@@ -1071,9 +1053,7 @@ describe("TaskExecutor persistent decision wiring", () => {
     const requestRollover = vi.spyOn(runtime.persistentSessions, "requestGenerationRollover");
     const executor = taskExecutor(task, runtime, () => limitHitEngine(resetAt));
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).not.toHaveBeenCalled();
     expect(runtime.scheduleService.scheduleResumeAfterLimit).toHaveBeenCalledWith(
@@ -1116,45 +1096,31 @@ describe("TaskExecutor persistent decision wiring", () => {
 });
 
 function antigravityQuotaEngine(): EnginePort {
-  return {
-    backendId: "antigravity",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/antigravity",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      const mapper = new AntigravityEventMapper("quota-turn");
-      mapper.accept({ event: "result", result: {
-        status: "ERROR",
-        error: "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 54h42m58s.",
-      } });
-      for (const event of mapper.terminal({ code: 1, signal: null }, false)) yield event;
-      throw new Error("quota exhausted");
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  return makeCodexEngine(async function* () {
+    const mapper = new AntigravityEventMapper("quota-turn");
+    mapper.accept({ event: "result", result: {
+      status: "ERROR",
+      error: "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 54h42m58s.",
+    } });
+    for (const event of mapper.terminal({ code: 1, signal: null }, false)) yield event;
+    throw new Error("quota exhausted");
+  }, { backendId: "antigravity", workspaceDir: "/tmp/antigravity" });
 }
 
 function limitHitEngine(resetAt: string): EnginePort {
-  return {
-    backendId: "codex",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/codex-default",
-    async *execute(): AsyncIterable<SSEEventPayload> {
-      yield { type: "credential_alert", status: "rejected", timestamp: Date.now() / 1_000 } as SSEEventPayload;
-      yield {
-        type: "error",
-        message: "quota exhausted",
-        error_code: "codex_usage_limit_exceeded",
-        rate_limit_type: "five_hour",
-        resets_at: resetAt,
-        fatal: true,
-        timestamp: Date.now() / 1_000,
-      } as SSEEventPayload;
-      throw new Error("quota exhausted");
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  return makeCodexEngine(async function* () {
+    yield { type: "credential_alert", status: "rejected", timestamp: Date.now() / 1_000 } as SSEEventPayload;
+    yield {
+      type: "error",
+      message: "quota exhausted",
+      error_code: "codex_usage_limit_exceeded",
+      rate_limit_type: "five_hour",
+      resets_at: resetAt,
+      fatal: true,
+      timestamp: Date.now() / 1_000,
+    } as SSEEventPayload;
+    throw new Error("quota exhausted");
+  });
 }
 
 function makeResumeScheduleRuntime(persistence: ReturnType<typeof makeEventPersistenceTestDouble>["persistence"]) {
@@ -1232,23 +1198,16 @@ describe("TaskExecutor ranked persistent fallback target", () => {
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [
           { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-          { model_preset: "codex-6.1-sol", reasoning_effort: "medium" },
+          { model_preset: "codex-6.1-quebec", reasoning_effort: "medium" },
         ],
       },
     }];
     task.interventionQueue.push({ text: "continue", user: "Alice" });
     const now = Date.now();
-    const runtime = makeRuntime(task, [{
-      id: 1,
-      session_id: task.agentSessionId,
-      event_type: "complete",
-      payload: {},
-      searchable_text: "",
-      created_at: new Date(now - 60_000),
-    }]);
+    const runtime = makeRuntime(task, [completedRow(task, now - 60_000)]);
     const claudeUsage = makeUsage();
     claudeUsage.shortUsedPercent = 95;
     const antigravityUsage = makeUsage();
@@ -1262,23 +1221,16 @@ describe("TaskExecutor ranked persistent fallback target", () => {
       runtime,
       () => makeEngine([
         { type: "session", session_id: "native-codex" } as SSEEventPayload,
-        {
-          type: "complete",
-          usage: {},
-          timestamp: Date.now() / 1_000,
-          first_call: { input_tokens: 1_000, cached_input_tokens: 0 },
-        } as unknown as SSEEventPayload,
+        firstCallComplete(1_000, 0),
       ]),
       makeContextBuilder(),
       { setModelSelection: vi.fn(async () => undefined) },
     );
 
-    const execution = executor.startNewExecution(task, agent);
-    await execution;
-    await task.executionPromise;
+    await runTurn(executor, task);
 
     expect(requestRollover).toHaveBeenCalledWith(task.agentSessionId, {
-      modelPreset: "codex-6.1-sol",
+      modelPreset: "codex-6.1-quebec",
       reasoningEffort: "medium",
       reason: "auto:arrival.current_exhausted",
     });

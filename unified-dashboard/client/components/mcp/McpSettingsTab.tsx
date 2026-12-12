@@ -2,12 +2,8 @@ import { useTranslation } from "react-i18next";
 // 기존 설정 탭의 목록·상세와 이동 상태를 함께 유지해 500줄을 넘는다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, FrameLoading } from "@seosoyoung/soul-ui";
-import {
-  createMcpApi,
-  type McpConfig,
-  type McpIcon,
-  type McpSecret,
-} from "../../lib/mcp-api";
+import { createMcpApi, type McpIcon } from "../../lib/mcp-api";
+import type { McpConfig, McpSecret } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import { DetailTabs } from "../../v3/DetailTabs";
 import {
   SettingsAlert,

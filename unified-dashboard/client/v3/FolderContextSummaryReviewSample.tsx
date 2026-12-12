@@ -9,10 +9,10 @@ const own: ProjectPageDetails = {
     { blockId: "a1", instance: "atom", nodeId: "front", nodeTitle: "프론트엔드 아키텍처", depth: 2, titlesOnly: true },
     { blockId: "a2", instance: "atom", nodeId: "ui", nodeTitle: "UI 디자인 기준", depth: 1, titlesOnly: false },
   ],
-  sessionDefaults: [{ blockId: "d", scope: "session", agentId: "roselin", nodeId: "sample-node", modelPreset: "sample-sol" }],
+  sessionDefaults: [{ blockId: "d", scope: "session", agentId: "agent-q", nodeId: "sample-node", modelPreset: "sample-sol" }],
 };
 const empty: ProjectPageDetails = { guidance: [], atomReferences: [], sessionDefaults: [] };
-const inherited = mergeProjectContextPages([{ source: { folderId: "parent", folderName: "소울스트림", pageId: "parent-page" }, details: own }]);
+const inherited = mergeProjectContextPages([{ source: { folderId: "parent", folderName: "가상 프로젝트", pageId: "parent-page" }, details: own }]);
 
 export function FolderContextSummaryReviewSample({ onOpenSettings }: { onOpenSettings(): void }) {
   return <div className="v3-components-panel-pair">

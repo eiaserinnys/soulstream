@@ -2,13 +2,14 @@
  * @vitest-environment jsdom
  */
 
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useOrchestratorStore, type OrchestratorNode } from "../store/orchestrator-store";
 import { AgentNodeAssignmentFields } from "./AgentNodeAssignmentFields";
+import { createDomView, jsonResponse, waitFor } from "../tests/dom_test_helpers";
 
 function node(nodeId: string): OrchestratorNode {
   return {
@@ -22,42 +23,31 @@ function node(nodeId: string): OrchestratorNode {
   };
 }
 
-function response(agents: Array<{ id: string; name: string }>) {
-  return Promise.resolve({
-    ok: true,
-    json: async () => ({ agents }),
-  } as Response);
+const response = (agents: Array<{ id: string; name: string }>) => Promise.resolve(jsonResponse({ agents }));
+const presetResponse = (modelPresets: object[]) => Promise.resolve(jsonResponse({ model_presets: modelPresets }));
+const agentA = [{ id: "agent-a", name: "에이전트 A" }];
+
+function preset(id: string, label: string, overrides: Record<string, unknown> = {}) {
+  return { id, label, backend: "backend-a", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, ...overrides };
 }
 
-function presetResponse(modelPresets: Array<Record<string, unknown>>) {
-  return Promise.resolve({
-    ok: true,
-    json: async () => ({ model_presets: modelPresets }),
-  } as Response);
+function stubApi(presets: (url: string) => Promise<Response> = () => presetResponse([]), agents: Array<{ id: string; name: string }> = agentA) {
+  const fetchMock = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    return url.includes("model-presets") ? presets(url) : response(agents);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
-async function waitFor(assertion: () => void) {
-  let lastError: unknown;
-  for (let index = 0; index < 40; index += 1) {
-    try {
-      assertion();
-      return;
-    } catch (error) {
-      lastError = error;
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-  }
-  throw lastError;
-}
+const selectItems = () => [...document.body.querySelectorAll<HTMLElement>('[data-slot="select-item"]')];
 
 describe("AgentNodeAssignmentFields", () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ container, root } = createDomView());
     useOrchestratorStore.setState({
       nodes: new Map([
         ["node-a", node("node-a")],
@@ -66,6 +56,18 @@ describe("AgentNodeAssignmentFields", () => {
       connectionStatus: "connected",
     });
   });
+
+  function renderFields(props: Partial<ComponentProps<typeof AgentNodeAssignmentFields>> = {}) {
+    flushSync(() => root.render(createElement(AgentNodeAssignmentFields, {
+      nodeId: "node-a",
+      agentId: "agent-a",
+      modelPreset: "",
+      onNodeIdChange: vi.fn(),
+      onAgentIdChange: vi.fn(),
+      onModelPresetChange: vi.fn(),
+      ...props,
+    })));
+  }
 
   afterEach(() => {
     flushSync(() => root.unmount());
@@ -86,21 +88,8 @@ describe("AgentNodeAssignmentFields", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const render = (nodeId: string, agentId: string) => {
-      flushSync(() => {
-        root.render(createElement(AgentNodeAssignmentFields, {
-          nodeId,
-          agentId,
-          modelPreset: "",
-          fallbackToAvailable: true,
-          onNodeIdChange: vi.fn(),
-          onAgentIdChange: vi.fn(),
-          onModelPresetChange: vi.fn(),
-          onAgentInfoChange: vi.fn(),
-          onError: vi.fn(),
-        }));
-      });
-    };
+    const render = (nodeId: string, agentId: string) =>
+      renderFields({ nodeId, agentId, fallbackToAvailable: true, onAgentInfoChange: vi.fn(), onError: vi.fn() });
 
     render("node-a", "agent-a");
     await waitFor(() => expect(container.textContent).toContain("에이전트 A"));
@@ -115,30 +104,15 @@ describe("AgentNodeAssignmentFields", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
     expect(container.textContent).toContain("에이전트 A");
 
-    resolveNodeB({
-      ok: true,
-      json: async () => ({ agents: [{ id: "agent-b", name: "에이전트 B" }] }),
-    } as Response);
+    resolveNodeB(jsonResponse({ agents: [{ id: "agent-b", name: "에이전트 B" }] }));
     render("node-b", "agent-b");
     await waitFor(() => expect(container.textContent).toContain("에이전트 B"));
     expect(container.textContent).not.toContain("에이전트 A");
   });
 
   it("renders node, agent and model in that order in every window", () => {
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) =>
-      String(input).includes("model-presets") ? presetResponse([]) : response([])
-    ));
-
-    flushSync(() => {
-      root.render(createElement(AgentNodeAssignmentFields, {
-        nodeId: "node-a",
-        agentId: "",
-        modelPreset: "",
-        onNodeIdChange: vi.fn(),
-        onAgentIdChange: vi.fn(),
-        onModelPresetChange: vi.fn(),
-      }));
-    });
+    stubApi(undefined, []);
+    renderFields({ agentId: "" });
 
     const labels = [...container.querySelectorAll("label")].map((label) =>
       label.firstChild?.textContent?.trim(),
@@ -149,17 +123,13 @@ describe("AgentNodeAssignmentFields", () => {
 
   it("uses the catalog trigger for nodes and preserves an unavailable current selection", async () => {
     const onNodeIdChange = vi.fn();
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) =>
-      String(input).includes("model-presets") ? presetResponse([]) : response([])));
-    flushSync(() => root.render(createElement(AgentNodeAssignmentFields, {
-      nodeId: "offline-node", agentId: "", modelPreset: "",
-      onNodeIdChange, onAgentIdChange: vi.fn(), onModelPresetChange: vi.fn(),
-    })));
+    stubApi(undefined, []);
+    renderFields({ nodeId: "offline-node", agentId: "", onNodeIdChange });
     const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="노드 선택"]');
     expect(trigger?.textContent).toContain("offline-node");
     trigger!.click();
     const items = await waitForSelectItem("node-b");
-    expect([...document.body.querySelectorAll('[data-slot="select-item"]')].map(item => item.textContent?.trim()))
+    expect(selectItems().map(item => item.textContent?.trim()))
       .toEqual(["미지정", "offline-node", "node-a", "node-b"]);
     flushSync(() => items.dispatchEvent(new MouseEvent("mousemove", { bubbles: true })));
     flushSync(() => items.click());
@@ -168,105 +138,31 @@ describe("AgentNodeAssignmentFields", () => {
 
   it("does not write an empty node over a caller-managed persisted selection", async () => {
     const onNodeIdChange = vi.fn();
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) =>
-      String(input).includes("model-presets") ? presetResponse([]) : response([]),
-    ));
-
-    flushSync(() => {
-      root.render(createElement(AgentNodeAssignmentFields, {
-        nodeId: "",
-        agentId: "",
-        modelPreset: "",
-        onNodeIdChange,
-        onAgentIdChange: vi.fn(),
-        onModelPresetChange: vi.fn(),
-      }));
-    });
+    stubApi(undefined, []);
+    renderFields({ nodeId: "", agentId: "", onNodeIdChange });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(onNodeIdChange).not.toHaveBeenCalled();
   });
 
   it("reuses a provided node preset catalog without fetching the same API again", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      if (String(input).includes("model-presets")) {
-        throw new Error("model preset API must not be fetched twice");
-      }
-      return response([{ id: "agent-a", name: "에이전트 A" }]);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    flushSync(() => {
-      root.render(createElement(AgentNodeAssignmentFields, {
-        nodeId: "node-a",
-        agentId: "agent-a",
-        modelPreset: "preset-sol",
-        modelPresetCatalog: {
-          status: "ready",
-          nodeId: "node-a",
-          presets: [{
-            id: "preset-sol",
-            label: "Codex - 5.6 Sol",
-            backend: "codex",
-            available: true,
-            reason: null,
-            reason_label: null,
-            resets_at: null,
-            usage_warning: false,
-          }],
-        },
-        onNodeIdChange: vi.fn(),
-        onAgentIdChange: vi.fn(),
-        onModelPresetChange: vi.fn(),
-      }));
+    const fetchMock = stubApi(() => { throw new Error("model preset API must not be fetched twice"); });
+    renderFields({
+      modelPreset: "preset-sol",
+      modelPresetCatalog: { status: "ready", nodeId: "node-a", presets: [preset("preset-sol", "Codex - 5.6 Quebec", { backend: "codex" })] },
     });
 
-    await waitFor(() => expect(modelTrigger().textContent).toContain("Codex - 5.6 Sol"));
+    await waitFor(() => expect(modelTrigger().textContent).toContain("Codex - 5.6 Quebec"));
     expect(fetchMock.mock.calls.every(([input]) => !String(input).includes("model-presets"))).toBe(true);
   });
 
   it("shows unavailable presets as disabled and keeps usage warnings selectable", async () => {
     const onValidityChange = vi.fn();
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) =>
-      String(input).includes("model-presets")
-        ? presetResponse([
-            {
-              id: "preset-limited",
-              label: "프리셋 제한",
-              backend: "backend-a",
-              available: false,
-              reason: "quota_exhausted",
-              reason_label: "주간 사용량 제한",
-              resets_at: null,
-              usage_warning: false,
-            },
-            {
-              id: "preset-warning",
-              label: "프리셋 경고",
-              backend: "backend-a",
-              available: true,
-              reason: null,
-              reason_label: null,
-              resets_at: null,
-              usage_warning: true,
-            },
-          ])
-        : response([{ id: "agent-a", name: "에이전트 A" }])
-    ));
-
-    const render = (modelPreset: string) => {
-      flushSync(() => {
-        root.render(createElement(AgentNodeAssignmentFields, {
-          nodeId: "node-a",
-          agentId: "agent-a",
-          modelPreset,
-          onNodeIdChange: vi.fn(),
-          onAgentIdChange: vi.fn(),
-          onModelPresetChange: vi.fn(),
-          onModelPresetValidityChange: onValidityChange,
-        }));
-      });
-    };
+    stubApi(() => presetResponse([
+      preset("preset-limited", "프리셋 제한", { available: false, reason: "quota_exhausted", reason_label: "주간 사용량 제한" }),
+      preset("preset-warning", "프리셋 경고", { usage_warning: true }),
+    ]));
+    const render = (modelPreset: string) => renderFields({ modelPreset, onModelPresetValidityChange: onValidityChange });
 
     render("preset-limited");
     await waitFor(() => expect(modelTrigger().textContent).toContain("프리셋 제한"));
@@ -288,22 +184,8 @@ describe("AgentNodeAssignmentFields", () => {
   });
 
   it("keeps the model picker usable while availability is still loading", async () => {
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) =>
-      String(input).includes("model-presets")
-        ? new Promise<Response>(() => undefined)
-        : response([{ id: "agent-a", name: "에이전트 A" }])
-    ));
-
-    flushSync(() => {
-      root.render(createElement(AgentNodeAssignmentFields, {
-        nodeId: "node-a",
-        agentId: "agent-a",
-        modelPreset: "preset-inherited",
-        onNodeIdChange: vi.fn(),
-        onAgentIdChange: vi.fn(),
-        onModelPresetChange: vi.fn(),
-      }));
-    });
+    stubApi(() => new Promise<Response>(() => undefined));
+    renderFields({ modelPreset: "preset-inherited" });
 
     await waitFor(() => expect(modelTrigger().textContent).toContain("선택한 모델 확인 중"));
     expect(modelTrigger().disabled).toBe(false);
@@ -312,36 +194,10 @@ describe("AgentNodeAssignmentFields", () => {
   });
 
   it("removes the previous node presets as soon as the node changes", async () => {
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("model-presets") && url.includes("node-a")) {
-        return presetResponse([{
-          id: "old-preset",
-          label: "이전 노드 모델",
-          backend: "backend-a",
-          available: true,
-          reason: null,
-          reason_label: null,
-          resets_at: null,
-          usage_warning: false,
-        }]);
-      }
-      if (url.includes("model-presets")) return new Promise<Response>(() => undefined);
-      return response([{ id: "agent-a", name: "에이전트 A" }]);
-    }));
-
-    const render = (nodeId: string) => {
-      flushSync(() => {
-        root.render(createElement(AgentNodeAssignmentFields, {
-          nodeId,
-          agentId: "agent-a",
-          modelPreset: "",
-          onNodeIdChange: vi.fn(),
-          onAgentIdChange: vi.fn(),
-          onModelPresetChange: vi.fn(),
-        }));
-      });
-    };
+    stubApi((url) => url.includes("node-a")
+      ? presetResponse([preset("old-preset", "이전 노드 모델")])
+      : new Promise<Response>(() => undefined));
+    const render = (nodeId: string) => renderFields({ nodeId });
 
     render("node-a");
     await waitFor(() => expect(modelTrigger().textContent).toContain("미지정"));
@@ -350,8 +206,7 @@ describe("AgentNodeAssignmentFields", () => {
 
     render("node-b");
     await waitFor(() => {
-      const itemText = [...document.body.querySelectorAll<HTMLElement>('[data-slot="select-item"]')]
-        .map((item) => item.textContent);
+      const itemText = selectItems().map((item) => item.textContent);
       expect(itemText).not.toContain("이전 노드 모델");
       expect(itemText).toContain("미지정");
     });
@@ -360,24 +215,8 @@ describe("AgentNodeAssignmentFields", () => {
   it("keeps submission valid when preset availability cannot be loaded", async () => {
     const onValidityChange = vi.fn();
     const onError = vi.fn();
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) =>
-      String(input).includes("model-presets")
-        ? Promise.reject(new Error("catalog unavailable"))
-        : response([{ id: "agent-a", name: "에이전트 A" }])
-    ));
-
-    flushSync(() => {
-      root.render(createElement(AgentNodeAssignmentFields, {
-        nodeId: "node-a",
-        agentId: "agent-a",
-        modelPreset: "preset-inherited",
-        onNodeIdChange: vi.fn(),
-        onAgentIdChange: vi.fn(),
-        onModelPresetChange: vi.fn(),
-        onModelPresetValidityChange: onValidityChange,
-        onError,
-      }));
-    });
+    stubApi(() => Promise.reject(new Error("catalog unavailable")));
+    renderFields({ modelPreset: "preset-inherited", onModelPresetValidityChange: onValidityChange, onError });
 
     await waitFor(() => expect(onError).toHaveBeenCalledWith("모델 목록을 불러오지 못했습니다"));
     await waitFor(() => expect(onValidityChange).toHaveBeenLastCalledWith(true));
@@ -394,7 +233,7 @@ describe("AgentNodeAssignmentFields", () => {
   async function waitForSelectItem(text: string): Promise<HTMLElement> {
     let matched: HTMLElement | null = null;
     await waitFor(() => {
-      matched = [...document.body.querySelectorAll<HTMLElement>('[data-slot="select-item"]')]
+      matched = selectItems()
         .find((item) => item.textContent?.includes(text)) ?? null;
       expect(matched).not.toBeNull();
     });

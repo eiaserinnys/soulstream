@@ -1,3 +1,4 @@
+import { useCardStore } from "../cards/card-store";
 /**
  * useSessionStreamCacheSync
  *
@@ -14,9 +15,11 @@ import {
   type InfiniteData,
   type QueryKey,
 } from "@tanstack/react-query";
+import { retainEqualValue } from "../lib/structural-sharing";
 import { useDashboardStore } from "../stores/dashboard-store";
+import { failChatDelivery } from "../stores/chat-outbox";
 import { toSessionSummary } from "../shared/mappers";
-import type { PersistentReportEntry } from "@soulstream/wire-schema/persistent-report";
+import type { PersistentReportEntry, PersistentReportMachineClosed } from "@soulstream/wire-schema/persistent-report";
 import type {
   CatalogState,
   SessionSummary,
@@ -119,6 +122,7 @@ export type HydrateSessionSnapshots = (
    * 응답의 판으로 덮지 않도록 비교 쓰기의 기준으로 쓴다.
    */
   reportBaselines: Readonly<Record<string, PersistentReportEntry[] | undefined>>,
+  machineClosedBaselines: Readonly<Record<string, PersistentReportMachineClosed[] | undefined>>,
 ) => void;
 
 export function useSessionStreamCacheSync(
@@ -162,6 +166,7 @@ export function useSessionStreamCacheSync(
   const hydrateSessionSnapshots = useCallback((
     sessions: readonly SessionSummary[],
     reportBaselines: Readonly<Record<string, PersistentReportEntry[] | undefined>>,
+    machineClosedBaselines: Readonly<Record<string, PersistentReportMachineClosed[] | undefined>>,
   ) => {
     const snapshots = new Map(
       sessions.map((session) => [session.agentSessionId, session] as const),
@@ -172,6 +177,11 @@ export function useSessionStreamCacheSync(
       if (session.persistentReport !== undefined) {
         state.setPersistentReport(session.agentSessionId, session.persistentReport, {
           current: reportBaselines[session.agentSessionId],
+        });
+      }
+      if (session.persistentReportMachineClosed !== undefined) {
+        state.setPersistentReportMachineClosed(session.agentSessionId, session.persistentReportMachineClosed, {
+          current: machineClosedBaselines[session.agentSessionId],
         });
       }
     }
@@ -374,9 +384,11 @@ export function useSessionStreamCacheSync(
             : undefined
         );
       if (!incoming) return;
-      const catalog = transformCatalogUpdate?.(incoming, store.catalog)
-        ?? preserveCatalogSessionList(incoming, store.catalog);
+      const catalog = retainEqualValue(store.catalog ?? undefined, transformCatalogUpdate?.(incoming, store.catalog)
+        ?? preserveCatalogSessionList(incoming, store.catalog));
+      if (catalog === store.catalog) return;
       store.setCatalog(catalog);
+      if (catalog.folders === store.catalog?.folders && catalog.sessions === store.catalog?.sessions) return;
       for (const [cacheQueryKey, data] of queryClient.getQueriesData<
         InfiniteData<SessionPage>
       >({ queryKey: ["sessions"], exact: false })) {
@@ -413,6 +425,9 @@ export function useSessionStreamCacheSync(
       if (event.lastEventId) onEventIdAdvance?.(event.lastEventId);
       // 열려 있는 채팅이 스스로 자기 세션 몫만 다시 읽는다. 다른 세션의 신호는
       // 그 채팅을 열 때 첫 조회가 덮으므로 여기서는 횟수만 올린다.
+      if (event.delivery_id) {
+        failChatDelivery(event.agent_session_id, event.delivery_id, event.reason ?? "");
+      }
       useDashboardStore.getState().requestDeliveryFailureRefresh(event.agent_session_id);
     },
     [onEventIdAdvance],
@@ -491,9 +506,11 @@ export function useSessionStreamCacheSync(
         onSessionList(event);
         break;
       case "session_created":
+        useCardStore.getState().handleSessionCreated(event);
         onSessionCreated(event);
         break;
       case "session_updated":
+        useCardStore.getState().handleSessionUpdated(event);
         onSessionUpdated(event);
         break;
       case "session_deleted":
@@ -646,13 +663,15 @@ export function useSessionStreamCacheSync(
     // Report ownership is independent of the session-query hydration barrier.
     // Capture the SSE identity now so a slower PAS REST read cannot replace it.
     const state = useDashboardStore.getState();
-    if (event.type === 'session_updated' && event.persistent_report !== undefined) {
-      state.setPersistentReport(event.agent_session_id, event.persistent_report);
+    if (event.type === 'session_updated') {
+      if (event.persistent_report !== undefined) state.setPersistentReport(event.agent_session_id, event.persistent_report);
+      if (event.persistent_report_machine_closed !== undefined) state.setPersistentReportMachineClosed(event.agent_session_id, event.persistent_report_machine_closed);
     } else if (event.type === 'session_created' || event.type === 'session_list') {
       const sessions = event.type === 'session_list' ? event.sessions : [event.session];
       for (const raw of sessions) {
         const session = toSessionSummary(raw as unknown as Record<string, unknown>);
         if (session.persistentReport !== undefined) state.setPersistentReport(session.agentSessionId, session.persistentReport);
+        if (session.persistentReportMachineClosed !== undefined) state.setPersistentReportMachineClosed(session.agentSessionId, session.persistentReportMachineClosed);
       }
     }
     let recovery = recoveryRef.current;

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { DisplayText } from './DisplayText';
@@ -19,6 +20,8 @@ export function ChatUiTable(props: DisplayProps<'table'>) {
 }
 
 function TableBody({ node, doc, state, presentation, answerWidth }: DisplayProps<'table'> & { answerWidth: number | null }) {
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
   const t = useTokens();
   const text = useChatUiText(presentation);
   const { frame, panel, line } = useDisplayFrame(presentation);
@@ -37,7 +40,7 @@ function TableBody({ node, doc, state, presentation, answerWidth }: DisplayProps
       return <DisplayText accessibilityRole="link" onPress={() => { void openLink(value.url); }}
         style={[text.body, { color: t.colors.link, textDecorationLine: 'underline' }]}>{value.label}</DisplayText>;
     }
-    return renderDisplayValue(doc, state, value, unit);
+    return renderDisplayValue(doc, state, value, unit, translate);
   };
   const cellPadding = t.uiSpacing.md;
   const measureWidth = (column: number) => (event: LayoutChangeEvent) => setWidths(grow(String(column), boxWidthFor(event.nativeEvent.layout.width)));

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { OwnedAgentsTab } from './OwnedAgentsTab';
 import type { OwnedAgent, OwnedAgentKey } from '@seosoyoung/soul-ui';
+import { typeInto } from "../tests/dom_test_helpers";
 
 let root: Root;
 const key: OwnedAgentKey = { id: 'k1', createdAt: '2026-10-04T00:00:00Z', lastUsedAt: null, revokedAt: null, isExistingConnection: true };
@@ -32,7 +33,7 @@ afterEach(async () => { await act(async () => root.unmount()); document.body.inn
 async function render(node: ReactNode = <OwnedAgentsTab request={request} />) { await act(async () => root.render(node)); }
 function button(label: string) { const el = [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => !b.closest('[data-ending-style]') && (b.textContent?.trim() === label || b.getAttribute('aria-label') === label)); expect(el).toBeTruthy(); return el!; }
 async function click(label: string) { await act(async () => button(label).click()); }
-async function input(value: string) { const el = document.querySelector<HTMLInputElement>('[role="dialog"][data-open] input')!; await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); }); }
+async function input(value: string) { const el = document.querySelector<HTMLInputElement>('[role="dialog"][data-open] input')!; await typeInto(el, value); }
 
 it('registers the existing connection, copies a one-time key, clears it on close and revokes', async () => {
   await render(); expect(document.body.textContent).toContain('아직 등록한 에이전트가 없습니다');
@@ -40,7 +41,11 @@ it('registers the existing connection, copies a one-time key, clears it on close
   expect(document.body.textContent).not.toContain(agent.ownerEmail);
   await click('새 키 발급'); expect(document.body.textContent).toContain('fake-once-token');
   await click('복사'); expect(navigator.clipboard.writeText).toHaveBeenCalledWith('fake-once-token');
-  await click('닫기'); expect(document.body.textContent).not.toContain('fake-once-token');
+  await act(async () => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  expect(document.body.textContent).not.toContain('fake-once-token');
+  await vi.waitFor(() => expect(document.activeElement).toBe(button('이름 변경')));
   await click('키 폐기'); await click('폐기'); expect(document.body.textContent).toContain('폐기됨');
   for (const [, init] of request.mock.calls) expect(init?.body ?? '').not.toMatch(/owner|caller|token/);
 });

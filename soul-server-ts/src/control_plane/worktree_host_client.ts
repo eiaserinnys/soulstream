@@ -35,16 +35,17 @@ export class WorktreeHostClient implements WorktreeHost {
       options.restartWindow === true
         ? {
             ...SESSION_START_RESTART_WINDOW,
+            retryTimeouts: true,
             onRetry: (event) => {
               this.logger.warn(
                 { read: "isolation_worktree_list", operation: "list", ...event },
-                "session-start worktree list retrying while the host restarts",
+                "session-start worktree list failed; retrying within the start window",
               );
             },
             onRecovered: (event) => {
               this.logger.info(
                 { read: "isolation_worktree_list", operation: "list", ...event },
-                "session-start worktree list recovered after a host restart",
+                "session-start worktree list recovered after a retry",
               );
             },
           }
@@ -54,45 +55,19 @@ export class WorktreeHostClient implements WorktreeHost {
       "worktrees",
       "list",
       [input],
-      { timeoutMs: 5_000, attempts: 3, retryDelaysMs: [250, 1_000], restartWindow },
+      { timeoutMs: 8_000, attempts: 3, retryDelaysMs: [250, 1_000], restartWindow },
     );
   }
 
-  sweepCandidates(input: Parameters<WorktreeHost["sweepCandidates"]>[0]): Promise<WorktreeSweepCandidate[]> {
-    return this.request("sweep_candidates", input);
-  }
-
-  register(input: Parameters<WorktreeHost["register"]>[0]): Promise<WorktreeRecord> {
-    return this.request("register", input);
-  }
-
-  updateSetup(input: Parameters<WorktreeHost["updateSetup"]>[0]): Promise<WorktreeRecord> {
-    return this.request("update_setup", input);
-  }
-
-  beginRemove(input: Parameters<WorktreeHost["beginRemove"]>[0]): Promise<WorktreeRecord> {
-    return this.request("begin_remove", input);
-  }
-
-  restoreReady(input: Parameters<WorktreeHost["restoreReady"]>[0]): Promise<WorktreeRecord> {
-    return this.request("restore_ready", input);
-  }
-
-  finishRemove(input: Parameters<WorktreeHost["finishRemove"]>[0]): Promise<WorktreeRecord> {
-    return this.request("finish_remove", input);
-  }
-
-  beginBranchDelete(input: Parameters<WorktreeHost["beginBranchDelete"]>[0]): Promise<WorktreeRecord> {
-    return this.request("begin_branch_delete", input);
-  }
-
-  finishBranchDelete(input: Parameters<WorktreeHost["finishBranchDelete"]>[0]): Promise<WorktreeRecord> {
-    return this.request("finish_branch_delete", input);
-  }
-
-  resolveExecution(input: Parameters<WorktreeHost["resolveExecution"]>[0]): Promise<WorktreeRecord> {
-    return this.request("resolve_execution", input);
-  }
+  sweepCandidates(input: Parameters<WorktreeHost["sweepCandidates"]>[0]): Promise<WorktreeSweepCandidate[]> { return this.request("sweep_candidates", input); }
+  register(input: Parameters<WorktreeHost["register"]>[0]): Promise<WorktreeRecord> { return this.request("register", input); }
+  updateSetup(input: Parameters<WorktreeHost["updateSetup"]>[0]): Promise<WorktreeRecord> { return this.request("update_setup", input); }
+  beginRemove(input: Parameters<WorktreeHost["beginRemove"]>[0]): Promise<WorktreeRecord> { return this.request("begin_remove", input); }
+  restoreReady(input: Parameters<WorktreeHost["restoreReady"]>[0]): Promise<WorktreeRecord> { return this.request("restore_ready", input); }
+  finishRemove(input: Parameters<WorktreeHost["finishRemove"]>[0]): Promise<WorktreeRecord> { return this.request("finish_remove", input); }
+  beginBranchDelete(input: Parameters<WorktreeHost["beginBranchDelete"]>[0]): Promise<WorktreeRecord> { return this.request("begin_branch_delete", input); }
+  finishBranchDelete(input: Parameters<WorktreeHost["finishBranchDelete"]>[0]): Promise<WorktreeRecord> { return this.request("finish_branch_delete", input); }
+  resolveExecution(input: Parameters<WorktreeHost["resolveExecution"]>[0]): Promise<WorktreeRecord> { return this.request("resolve_execution", input); }
 
   private request<T>(operation: string, input: object): Promise<T> {
     return this.transport.request("worktrees", operation, [input]);

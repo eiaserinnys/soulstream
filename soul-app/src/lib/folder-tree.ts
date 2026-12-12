@@ -1,4 +1,5 @@
 import type { Folder } from '../api/types';
+import { translate } from '../i18n/appI18n';
 
 export interface FolderTreeRow<T extends Folder = Folder> {
   folder: T;
@@ -20,7 +21,7 @@ export interface FolderReorderItem {
   parentFolderId: string | null;
 }
 
-export type ReorderDirection = 'up' | 'down';
+type ReorderDirection = 'up' | 'down';
 
 interface TreeProjectionOptions {
   expandedFolderIds?: ReadonlySet<string>;
@@ -181,7 +182,7 @@ export function buildFolderMoveTargets(
   return [
     {
       folderId: null,
-      label: '최상위 폴더',
+      label: translate('app-planner:menu.rootFolder'),
       disabled: currentParentId === null,
     },
     ...rows.map((row) => {
@@ -197,25 +198,6 @@ export function buildFolderMoveTargets(
         disabled: invalidTarget || currentParentId === targetFolderId,
       };
     }),
-  ];
-}
-
-export function buildSessionFolderTargets(
-  folders: readonly Folder[],
-  currentFolderId: string | null,
-): FolderMoveTarget[] {
-  const rows = buildFolderTreeRows(folders, { expandAll: true });
-  return [
-    {
-      folderId: null,
-      label: '미분류',
-      disabled: currentFolderId === null,
-    },
-    ...rows.map((row) => ({
-      folderId: row.folder.id,
-      label: formatFolderDepthLabel(row.folder.name, row.depth),
-      disabled: currentFolderId === row.folder.id,
-    })),
   ];
 }
 

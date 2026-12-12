@@ -2,7 +2,7 @@
 """Darwin build runner for the Haniel build hook.
 
 `build-core.sh` execs this script on macOS because the Linux hook depends on GNU
-`realpath`, `flock`, `free`, GNU `timeout` and a fixed `/home/eias` account.
+`realpath`, `flock`, `free`, GNU `timeout` and a Linux account layout.
 This runner keeps the same six build commands, the same 2000 MiB memory gate,
 the same deploy build lock and the same artifact checks using only the
 Python standard library.

@@ -9,7 +9,6 @@ import type { ClaudeRunOptions } from "../../src/engine/claude_adapter.js";
 import { buildClaudeSdkOptions } from "../../src/engine/claude_sdk_options.js";
 import { createStdioAppServerTransport } from
   "../../src/engine/codex_app_server/stdio_transport.js";
-import { launchOpenCodeProcess } from "../../src/engine/opencode/process.js";
 import type { RunnerIsolationChildConfig } from
   "../../src/runner/runner_isolation_config.js";
 import type { SessionIsolationSpec } from
@@ -239,64 +238,6 @@ describe("claude adapter isolated launch", () => {
       undefined,
     );
     expect(mocks.launchIsolatedSession).not.toHaveBeenCalled();
-  });
-});
-
-describe("opencode adapter isolated launch", () => {
-  it("launches once through the isolation path and never spawns directly", () => {
-    const child = new FakeChild();
-    mocks.launchIsolatedSession.mockReturnValue(fakeLaunch(child));
-    const env = hostEnv();
-
-    launchOpenCodeProcess({
-      executablePath: "/opt/opencode",
-      args: ["run", "--print"],
-      cwd: "/workspace/agent",
-      env,
-      input: "{}",
-      logger,
-      isolation: isolationConfig(),
-    });
-
-    expect(mocks.spawnNode).not.toHaveBeenCalled();
-    expect(mocks.launchIsolatedSession).toHaveBeenCalledTimes(1);
-    const input = mocks.launchIsolatedSession.mock.calls[0]![0] as {
-      original: { command: string; args: string[] };
-      env: Record<string, string>;
-      stdio: unknown;
-    };
-    expect(input.original).toEqual({
-      command: "/opt/opencode",
-      args: ["run", "--print"],
-    });
-    expect(input.stdio).toEqual(["pipe", "pipe", "pipe"]);
-    expect(input.env.AUTH_BEARER_TOKEN).toBe(RESTRICTED_CREDENTIAL);
-    expect(input.env.GH_TOKEN).toBe(RESTRICTED_GH_TOKEN);
-    expect(input.env.DATABASE_URL).toBeUndefined();
-  });
-
-  it("keeps the off baseline spawn unchanged", () => {
-    const child = new FakeChild();
-    mocks.spawnNode.mockReturnValue(child);
-    const env = hostEnv();
-
-    launchOpenCodeProcess({
-      executablePath: "/opt/opencode",
-      args: ["run", "--print"],
-      cwd: "/workspace/agent",
-      env,
-      input: "{}",
-      logger,
-    });
-
-    expect(mocks.launchIsolatedSession).not.toHaveBeenCalled();
-    expect(mocks.spawnNode).toHaveBeenCalledWith("/opt/opencode", ["run", "--print"], {
-      cwd: "/workspace/agent",
-      env,
-      shell: false,
-      detached: true,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
   });
 });
 

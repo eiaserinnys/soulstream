@@ -5,12 +5,12 @@ describe('buildSoulAppCallerInfo', () => {
     expect(
       buildSoulAppCallerInfo({
         email: 'a@b.com',
-        name: '서소영',
+        name: '새마음',
         picture: 'https://lh3.googleusercontent.com/a/abc',
       }),
     ).toEqual({
       source: 'soul-app',
-      display_name: '서소영',
+      display_name: '새마음',
       user_id: 'a@b.com', // 통합 스키마 v1: email = user_id (Google 진짜 sub 미보유)
       avatar_url: 'https://lh3.googleusercontent.com/a/abc',
       email: 'a@b.com',

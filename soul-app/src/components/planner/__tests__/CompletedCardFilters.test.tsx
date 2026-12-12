@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import { Text } from 'react-native';
 import { fireEvent, render, within } from '@testing-library/react-native';
 import { CompletedCardFilters } from '../CompletedCardFilters';

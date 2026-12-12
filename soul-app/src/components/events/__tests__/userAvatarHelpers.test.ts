@@ -10,8 +10,8 @@ import type { SessionEvent } from '../../../api/types';
 const SERVER = 'https://soul.example.com';
 
 const PROFILE: GoogleProfile = {
-  email: 'eiaserinnys@gmail.com',
-  name: 'Jubok Kim',
+  email: 'operator@example.com',
+  name: 'Jane Doe',
   picture: 'https://lh3.googleusercontent.com/a/ABC123',
 };
 
@@ -41,20 +41,20 @@ describe('extractMessageCaller', () => {
       text: 'hi',
       caller_info: {
         source: 'agent',
-        agent_node: 'eias-shopping',
-        agent_id: 'roselin',
-        agent_name: '로젤린',
-        avatar_url: '/api/nodes/eias-shopping/agents/roselin/portrait',
-        display_name: '로젤린',
+        agent_node: 'node-l',
+        agent_id: 'agent-q',
+        agent_name: '라온빈',
+        avatar_url: '/api/nodes/node-l/agents/agent-q/portrait',
+        display_name: '라온빈',
       },
     });
     expect(extractMessageCaller(ev)).toEqual({
       source: 'agent',
-      agent_node: 'eias-shopping',
-      agent_id: 'roselin',
-      agent_name: '로젤린',
-      avatar_url: '/api/nodes/eias-shopping/agents/roselin/portrait',
-      display_name: '로젤린',
+      agent_node: 'node-l',
+      agent_id: 'agent-q',
+      agent_name: '라온빈',
+      avatar_url: '/api/nodes/node-l/agents/agent-q/portrait',
+      display_name: '라온빈',
     });
   });
 
@@ -62,14 +62,14 @@ describe('extractMessageCaller', () => {
     const ev = makeEvent({
       caller_info: {
         source: 'slack',
-        display_name: '서소영',
+        display_name: '새마음',
         avatar_url: 'https://avatars.slack-edge.com/abc.png',
         slack: { channel_id: 'C01', user_id: 'U02', thread_ts: '123.456' },
       },
     });
     const result = extractMessageCaller(ev);
     expect(result?.source).toBe('slack');
-    expect(result?.display_name).toBe('서소영');
+    expect(result?.display_name).toBe('새마음');
     expect(result?.avatar_url).toBe('https://avatars.slack-edge.com/abc.png');
     expect(result?.slack).toEqual({
       channel_id: 'C01',
@@ -94,7 +94,7 @@ describe('extractMessageCaller', () => {
     const ev = makeEvent({
       caller_info: {
         source: 'system',
-        agent_node: 'eias-shopping',
+        agent_node: 'node-l',
         display_name: 'Soulstream',
         user_id: null,
         avatar_url: null,
@@ -117,13 +117,13 @@ describe('pickUserAvatarUri (caller present — 본인 아닌 발신자)', () =>
   it('source=agent + avatar_url relative → server prepend with Bearer', () => {
     const caller: MessageCaller = {
       source: 'agent',
-      agent_node: 'eias-shopping',
-      agent_id: 'roselin',
-      avatar_url: '/api/nodes/eias-shopping/agents/roselin/portrait',
+      agent_node: 'node-l',
+      agent_id: 'agent-q',
+      avatar_url: '/api/nodes/node-l/agents/agent-q/portrait',
     };
     const result = pickUserAvatarUri(caller, PROFILE, '/api/users/me/portrait', SERVER);
     expect(result).toEqual({
-      uri: 'https://soul.example.com/api/nodes/eias-shopping/agents/roselin/portrait',
+      uri: 'https://soul.example.com/api/nodes/node-l/agents/agent-q/portrait',
       useBearer: true,
     });
   });
@@ -283,23 +283,23 @@ describe('pickUserAvatarUri (caller=null — 본인 발신, PR #7 흐름)', () =
 
 describe('pickFallbackChar (caller present)', () => {
   it('caller.display_name first char wins over profile.name', () => {
-    const caller: MessageCaller = { source: 'slack', display_name: '서소영' };
-    expect(pickFallbackChar(caller, PROFILE, 'Jubok Kim', '나')).toBe('서');
+    const caller: MessageCaller = { source: 'slack', display_name: '새마음' };
+    expect(pickFallbackChar(caller, PROFILE, 'Jane Doe', '나')).toBe('새');
   });
 
   it('caller.agent_name used when display_name absent', () => {
-    const caller: MessageCaller = { source: 'agent', agent_name: '로젤린' };
-    expect(pickFallbackChar(caller, PROFILE, 'Jubok Kim', '나')).toBe('로');
+    const caller: MessageCaller = { source: 'agent', agent_name: '라온빈' };
+    expect(pickFallbackChar(caller, PROFILE, 'Jane Doe', '나')).toBe('라');
   });
 
   it('falls through to profile.name when caller fields empty', () => {
     const caller: MessageCaller = { source: 'agent' };
-    expect(pickFallbackChar(caller, PROFILE, 'Jubok Kim', '나')).toBe('J');
+    expect(pickFallbackChar(caller, PROFILE, 'Jane Doe', '나')).toBe('J');
   });
 
   it('falls through to fallbackName when caller and profile null/empty', () => {
     const caller: MessageCaller = { source: 'agent' };
-    expect(pickFallbackChar(caller, null, 'Soyoung', '·')).toBe('S');
+    expect(pickFallbackChar(caller, null, 'Sam', '·')).toBe('S');
   });
 
   it('returns defaultChar when all sources empty', () => {
@@ -314,7 +314,7 @@ describe('pickFallbackChar (caller=null — PR #7 보존)', () => {
   });
 
   it('falls back to fallbackName first character when profile is null', () => {
-    expect(pickFallbackChar(null, null, 'Soyoung', '나')).toBe('S');
+    expect(pickFallbackChar(null, null, 'Sam', '나')).toBe('S');
   });
 
   it('returns defaultChar when profile null and fallbackName null', () => {
@@ -327,7 +327,7 @@ describe('pickFallbackChar (caller=null — PR #7 보존)', () => {
 
   it('uses fallbackName when profile.name is empty string', () => {
     const profileNoName: GoogleProfile = { ...PROFILE, name: '' };
-    expect(pickFallbackChar(null, profileNoName, 'Soyoung', '나')).toBe('S');
+    expect(pickFallbackChar(null, profileNoName, 'Sam', '나')).toBe('S');
   });
 
   it('returns defaultChar when profile.name and fallbackName are both empty', () => {
@@ -341,12 +341,12 @@ describe('pickFallbackChar (caller=null — PR #7 보존)', () => {
 });
 
 describe('pickUserAvatarUri — 초상 주소 정규화', () => {
-  const normalize = (url: string | null | undefined) => (url?.includes('/api/nodes/') ? '/api/agent-portraits/roselin?v=abc' : url ?? '');
+  const normalize = (url: string | null | undefined) => (url?.includes('/api/nodes/') ? '/api/agent-portraits/agent-q?v=abc' : url ?? '');
 
   it('caller.avatar_url의 옛 노드 주소를 정규화한 주소에 서버 출처를 붙인다', () => {
-    const caller: MessageCaller = { source: 'agent', avatar_url: '/api/nodes/n1/agents/roselin/portrait' };
+    const caller: MessageCaller = { source: 'agent', avatar_url: '/api/nodes/n1/agents/agent-q/portrait' };
     expect(pickUserAvatarUri(caller, null, null, SERVER, normalize)).toEqual({
-      uri: `${SERVER}/api/agent-portraits/roselin?v=abc`,
+      uri: `${SERVER}/api/agent-portraits/agent-q?v=abc`,
       useBearer: true,
     });
   });
@@ -357,16 +357,16 @@ describe('pickUserAvatarUri — 초상 주소 정규화', () => {
   });
 
   it('caller가 없으면 fallback 주소도 정규화한다', () => {
-    expect(pickUserAvatarUri(null, null, '/api/nodes/n1/agents/roselin/portrait', SERVER, normalize)).toEqual({
-      uri: `${SERVER}/api/agent-portraits/roselin?v=abc`,
+    expect(pickUserAvatarUri(null, null, '/api/nodes/n1/agents/agent-q/portrait', SERVER, normalize)).toEqual({
+      uri: `${SERVER}/api/agent-portraits/agent-q?v=abc`,
       useBearer: true,
     });
   });
 
   it('정규화 함수를 주지 않으면 지금 동작 그대로다', () => {
-    const caller: MessageCaller = { source: 'agent', avatar_url: '/api/nodes/n1/agents/roselin/portrait' };
+    const caller: MessageCaller = { source: 'agent', avatar_url: '/api/nodes/n1/agents/agent-q/portrait' };
     expect(pickUserAvatarUri(caller, null, null, SERVER)).toEqual({
-      uri: `${SERVER}/api/nodes/n1/agents/roselin/portrait`,
+      uri: `${SERVER}/api/nodes/n1/agents/agent-q/portrait`,
       useBearer: true,
     });
   });

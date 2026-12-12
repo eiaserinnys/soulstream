@@ -1,8 +1,10 @@
 import { ActivityIndicator, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useTokens } from '../theme';
 
 /** The daily screen's small progress glyph. The containing frame owns its corner. */
 export function AutomaticRefreshIndicator({ style, testID }: { style?: StyleProp<ViewStyle>; testID?: string }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   return <ActivityIndicator
     testID={testID}
@@ -10,7 +12,7 @@ export function AutomaticRefreshIndicator({ style, testID }: { style?: StyleProp
     color={t.colors.accent}
     pointerEvents="none"
     accessibilityRole="progressbar"
-    accessibilityLabel="자동 갱신 중"
+    accessibilityLabel={translate('app-sessions:refresh.automatic')}
     accessibilityState={{ busy: true }}
     style={[{ position: 'absolute', overflow: 'hidden' }, style]}
   />;

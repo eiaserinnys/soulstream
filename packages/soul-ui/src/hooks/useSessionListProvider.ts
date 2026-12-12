@@ -12,6 +12,7 @@
  * - SSE delta 이벤트 → 캐시/store 동기화는 useSessionStreamCacheSync 훅이 전담한다.
  */
 
+import { liveSignals } from "../components/chat-ui/live/live-signals";
 import { useCallback, useRef, useState, useMemo } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { retainEqualValue } from "../lib/structural-sharing";
@@ -166,11 +167,11 @@ export function useSessionListProvider(
       // put feed data into a folder cache, or folder data into a feed cache.
       // 판도 같은 규칙을 따른다. 요청 전 값을 기준으로 잡아 두고, 응답 사이
       // SSE가 새 판을 썼으면 그 판을 응답으로 덮지 않는다.
-      const reportBaselines = useDashboardStore.getState().persistentReports;
+      const { persistentReports: reportBaselines, persistentReportMachineClosed: machineClosedBaselines } = useDashboardStore.getState();
       const result = await provider.fetchSessions(
         fetchOptions,
       );
-      hydrateSessionSnapshotsRef.current(result.sessions, reportBaselines);
+      hydrateSessionSnapshotsRef.current(result.sessions, reportBaselines, machineClosedBaselines);
 
       const store = useDashboardStore.getState();
       if (store.catalog) {
@@ -247,6 +248,18 @@ export function useSessionListProvider(
   const instanceIdRef = useRef<string | undefined>(undefined);
 
   // --- SSE 구독: 연결 + 캐시/store 동기화 ---
+  // Live chat parts listen to the same stream; stable callbacks keep the cache sync's recovery handlers stable.
+  const streamCallbacks = useRef({ onConnectionError, onStreamEvent });
+  streamCallbacks.current = { onConnectionError, onStreamEvent };
+  const noteConnectionError = useCallback(() => {
+    liveSignals.getState().disconnected();
+    streamCallbacks.current.onConnectionError?.();
+  }, []);
+  const observeStreamEvent = useCallback((event: SessionStreamEvent) => {
+    if (event.type === "session_created") liveSignals.getState().sessionChanged(event.session.agentSessionId);
+    if (event.type === "session_deleted" || (event.type === "session_updated" && event.status !== undefined)) liveSignals.getState().sessionChanged(event.agent_session_id);
+    streamCallbacks.current.onStreamEvent?.(event);
+  }, []);
   const hydrateSessionSnapshots = useSessionStreamCacheSync({
     enabled: enabled && streamEnabled && !externalProvider,
     urlBuilder: () =>
@@ -260,8 +273,9 @@ export function useSessionListProvider(
     onSessionDeleted: (event) => {
       getSessionProvider().detailCursorStore?.deleteSession(event.agent_session_id);
     },
-    onConnectionError,
+    onConnectionError: noteConnectionError,
     onStreamMeta: (e) => {
+      liveSignals.getState().connected();
       const update = reconcileStreamMeta(e, {
         instanceId: instanceIdRef.current,
         lastEventId: lastEventIdRef.current,
@@ -270,6 +284,7 @@ export function useSessionListProvider(
       instanceIdRef.current = update.nextInstanceId;
       lastEventIdRef.current = update.nextLastEventId;
       if (update.shouldRefetch) {
+        liveSignals.getState().replayed();
         onStreamReset?.();
         return true;
       }
@@ -279,15 +294,19 @@ export function useSessionListProvider(
       const update = reconcileReplayGap(e);
       lastEventIdRef.current = update.nextLastEventId;
       if (update.shouldRefetch) {
+        liveSignals.getState().replayed();
         onStreamReset?.();
         return true;
       }
       return false;
     },
-    onCardUpdated: (event) => { void useCardStore.getState().handleCardUpdated(event).catch(() => undefined); },
+    onCardUpdated: (event) => {
+      liveSignals.getState().cardUpdated(event.folderId, event.cardId);
+      void useCardStore.getState().handleCardUpdated(event).catch(() => undefined);
+    },
     onFolderUpdated: handleFolderUpdated,
     onCustomViewUpdated: handleCustomViewUpdated,
-    onStreamEvent,
+    onStreamEvent: observeStreamEvent,
     transformCatalogUpdate,
   });
   hydrateSessionSnapshotsRef.current = hydrateSessionSnapshots ?? (() => undefined);

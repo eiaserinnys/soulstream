@@ -11,7 +11,7 @@ import { usePhoneConversationKeyboard } from './usePhoneConversationKeyboard';
 export function PhonePersistentSession({ navigation }: { navigation: any }) {
   const host = usePersistentSessionHost();
   const focused = useIsFocused();
-  const [cardDetailOpen, setCardDetailOpen] = useState(() => navigation.getState?.().routes?.some((route: { name: string }) => route.name === 'CardDetail' || route.name === 'PasReportWindow') ?? false);
+  const [cardDetailOpen, setCardDetailOpen] = useState(() => navigation.getState?.().routes?.some((route: { name: string }) => route.name === 'CardDetail') ?? false);
   usePhoneConversationKeyboard(navigation);
   const home = useCallback(() => {
     host.store.getState().leave();
@@ -20,7 +20,7 @@ export function PhonePersistentSession({ navigation }: { navigation: any }) {
   useFocusEffect(useCallback(() => navigation.addListener('beforeRemove', (event: any) => {
     const state = host.store.getState();
     event.preventDefault();
-    if (state.scene === 'cards' || state.scene === 'reports') state.swipe('right');
+    if (state.scene === 'cards') state.swipe('right');
     else home();
   }), [host.store, home, navigation]));
   useFocusEffect(useCallback(() => {
@@ -30,12 +30,8 @@ export function PhonePersistentSession({ navigation }: { navigation: any }) {
     setCardDetailOpen(true);
     navigation.navigate('CardDetail', { cardId });
   }, [navigation]);
-  const openReportWindow = useCallback((startCardId: string | null) => {
-    setCardDetailOpen(true);
-    navigation.navigate('PasReportWindow', { startCardId });
-  }, [navigation]);
   return <PersistentSessionScreen active={focused} chatActive={focused || cardDetailOpen}
-    onOpenPhoneCard={openCard} onOpenPhoneReportWindow={openReportWindow} onHome={home} />;
+    onOpenPhoneCard={openCard} onHome={home} />;
 }
 
 export function PersistentPhoneTabIcon({ color, size, active }: { color: ColorValue; size: number; active: boolean }) {

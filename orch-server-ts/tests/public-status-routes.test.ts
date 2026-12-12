@@ -4,16 +4,12 @@ import type { BoardAccess } from "../src/board/board_access.js";
 import {
   createApp,
   loadContractFixtures,
-  parseOrchServerConfig,
   publicStatusRouteAuthRequirements,
   type PublicStatusRouteOptions,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 describe("public/status/folder-count route harness", () => {
   const fixtures = loadContractFixtures();
@@ -82,9 +78,18 @@ describe("public/status/folder-count route harness", () => {
       healthy: true,
       atom_enabled: true,
       atom_public_url: "https://atom.example.test",
+      publish_origins: [],
+      system_timezone: "UTC",
     });
     expect(options.configProvider.getConfig).toHaveBeenCalledTimes(2);
 
+    await app.close();
+  });
+
+  it("exposes the configured system timezone", async () => {
+    const { app, options } = createHarness();
+    options.systemTimezone = () => "Pacific/Auckland";
+    expect((await app.inject({ method: "GET", url: "/api/status" })).json().system_timezone).toBe("Pacific/Auckland");
     await app.close();
   });
 

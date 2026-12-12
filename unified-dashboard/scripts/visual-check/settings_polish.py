@@ -67,8 +67,8 @@ CONTRAST_MIN = snl.CONTRAST_MIN
 SETTINGS_QUERY = "?sample=settings&accessLinksVisual=1"
 
 SESSIONS = [
-    {"session_id": f"00000000-0000-4000-8000-{index + 1:012}", "display_name": name, "agent_name": "로젤린"}
-    for index, name in enumerate(["✨ 서소영 관제", "🌿 로젤린 작업", "🔍 조사 세션", "📝 글쓰기"])
+    {"session_id": f"00000000-0000-4000-8000-{index + 1:012}", "display_name": name, "agent_name": "라온빈"}
+    for index, name in enumerate(["✨ 새마음 관제", "🌿 라온빈 작업", "🔍 조사 세션", "📝 글쓰기"])
 ]
 LINKS = [
     {"id": "link-active", "label": "외부 조사 도우미", "target_session_id": SESSIONS[0]["session_id"], "permissions": ["send", "read_own"], "created_at": "2026-11-01T00:00:00Z", "expires_at": "2030-12-01T00:00:00Z", "revoked_at": None, "last_used_at": None},
@@ -446,7 +446,7 @@ def run(browser, base: str, out: Path, captures: list[str], measurements: dict, 
 
 
 def run_outside_settings(browser, base: str, out: Path, captures: list[str], measurements: dict, problems: list[str]) -> None:
-    """설정 창 밖 카탈로그 선택 상자: 컴포넌트 검수 창의 실행 모델(처음 값 Sol, 첫 항목 아님)."""
+    """설정 창 밖 카탈로그 선택 상자: 컴포넌트 검수 창의 실행 모델(처음 값 Quebec, 첫 항목 아님)."""
     context = browser.new_context(viewport={"width": WIDE, "height": 1000}, color_scheme="light", reduced_motion="reduce")
     sn.install_page(context, "light")
     page = context.new_page()

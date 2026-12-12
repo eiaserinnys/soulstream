@@ -82,9 +82,9 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 
 这条命令也会把服务器更新到 `beta` 渠道最新的已验证版本，并立即将新密码用于仪表盘和 atom。没有终端时，用 `--admin-password-file <path>` 代替 `--set-admin-password`。详情见[更改管理员密码](docs/guide/installation.zh-Hans.md#changing-the-administrator-password)。
 
-#### 连接编程智能体
+#### AI 连接与用量
 
-以管理员身份登录后，打开**设置 → 连接编程智能体**，在浏览器中连接 Claude、Codex 和 Antigravity。
+以管理员身份登录后，打开**设置 → AI 连接与用量**，在浏览器中连接 Claude、Codex 和 Antigravity。
 
 - **Claude** 使用安装程序启用的账号池。展开 Claude 所在的行，选择**添加账号**。
 - **Codex** 使用设备代码认证。打开仪表盘显示的网址，输入一次性代码。如果仪表盘提示设备代码认证已关闭，请在 ChatGPT 设置的安全部分开启后重试。
@@ -118,7 +118,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 <a id="other-options"></a>
 ### 其他安装方式
 
-要在 Windows 上无需 Docker 运行整套服务，请在以管理员身份启动的 PowerShell 中运行 `irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex`。详情见 [Windows 完整安装程序](docs/guide/installation.zh-Hans.md#windows-full-installer)。要在 Windows 上添加工作进程，请参阅 [Windows 工作进程安装程序](docs/guide/installation.zh-Hans.md#windows-worker-installer)。要用 Node.js 22.5 或更高版本、pnpm 10.32.1 和 PostgreSQL 从源码运行，请参阅[从源码运行](docs/guide/installation.zh-Hans.md#running-from-source)。
+要在 Windows 上无需 Docker 运行整套服务，请在以管理员身份启动的 PowerShell 中运行 `irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex`。详情见 [Windows 完整安装程序](docs/guide/installation.zh-Hans.md#windows-full-installer)。要在 Windows 上添加工作进程，请参阅 [Windows 工作进程安装程序](docs/guide/installation.zh-Hans.md#windows-worker-installer)。要用 Node.js 24 或更高版本、pnpm 10.32.1 和 PostgreSQL 从源码运行，请参阅[从源码运行](docs/guide/installation.zh-Hans.md#running-from-source)。
 
 <a id="documentation"></a>
 ## 文档
@@ -126,7 +126,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 - [基本概念](docs/guide/concepts.md)介绍文件夹、卡片、会话、常驻助手会话、智能体、模型预设和节点。先阅读[功能概览](docs/guide/concepts.md#feature-overview)。
 - [架构](docs/guide/architecture.md)包括系统图、控制平面与工作进程的职责、多节点路由、后端和仓库结构。
 - [安装指南](docs/guide/installation.zh-Hans.md)说明 Linux 单行安装、更新、Tailscale Serve、卸载、Windows 完整安装与工作进程安装、源码构建、数据库初始化和本地开发服务器。
-- [配置](docs/guide/configuration.md)介绍编排服务器和工作进程的环境变量、`agents.yaml`、安装程序管理的文件、atom 设置、模型目录数据文件和密钥处理。
+- [配置](docs/guide/configuration.md)介绍编排服务器和工作进程的环境变量、中央智能体配置、安装程序管理的文件、atom 设置、中央模型目录设置和密钥处理。
 - [智能体与工具](docs/guide/agents-and-tools.md)介绍技能目录 (`load_skill`)、MCP 工具组、工作树、页面、定期任务、自定义视图、附件和用量统计。
 - [开发](docs/guide/development.md)包含软件包类型检查和测试脚本、Playwright 测试套件、截图重新生成方法和内部架构资料。
 - [部署](docs/guide/deployment.md)介绍 Haniel 发布清单、数据库迁移的中央管理和工作进程的发布。

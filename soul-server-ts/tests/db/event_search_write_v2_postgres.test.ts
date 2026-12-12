@@ -1,12 +1,6 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createFullSchemaPostgresHarness, hasFullSchemaPostgresBackend, type FullSchemaPostgresHarness } from "./full_schema_postgres_harness.js";
-
-import { runBackfill } from "./event_search_postings_mirror_postgres_helpers.js";
-import { eventSearchMigration as migration, installLegacyEventSearch } from "./event_search_legacy_fixture.js";
 const describePostgres = hasFullSchemaPostgresBackend ? describe.sequential : describe.skip;
 
 describePostgres("event search direct writer migration", () => {
@@ -14,68 +8,34 @@ describePostgres("event search direct writer migration", () => {
   beforeAll(async () => { harness = await createFullSchemaPostgresHarness(); }, 120_000);
   afterAll(async () => { await harness?.cleanup(); });
 
-  it("preserves legacy lifecycle results, rejects dependent objects, and replays", async () => {
+  it("keeps search results and corpus statistics consistent across event insert, update and delete", async () => {
     const sql = harness.sql;
-    const freshWriters = await sql`SELECT p.proname, pg_get_functiondef(p.oid) AS definition
-      FROM pg_proc p WHERE p.pronamespace = current_schema()::regnamespace
-        AND p.proname IN ('refresh_event_search_terms', 'decrement_event_search_corpus_stats')
-      ORDER BY p.proname`;
-    expect(freshWriters).toHaveLength(2);
     expect((await sql`SELECT to_regclass('event_search_terms') AS relation`)[0]?.relation).toBeNull();
-    const legacyFunctions = await sql`SELECT proname FROM pg_proc
-      WHERE pronamespace = current_schema()::regnamespace
-        AND proname IN ('mirror_event_search_postings', 'update_event_search_term_document_frequency')`;
-    expect(legacyFunctions).toEqual([]);
-    await installLegacyEventSearch(harness);
-    const legacy = await runLifecycle(harness);
-    await sql`INSERT INTO sessions (session_id, status) VALUES ('rollback-guard', 'idle')`;
-    await sql`INSERT INTO events (session_id, id, event_type, searchable_text)
-      VALUES ('rollback-guard', 1, 'user_message', 'rollback alpha')`;
-    const savedTerms = await sql`SELECT term, term_freq FROM event_search_terms
-      WHERE session_id = 'rollback-guard' ORDER BY term`;
-    expect(savedTerms).toHaveLength(2);
-    await sql.unsafe(`CREATE VIEW unexpected_legacy_dependency AS SELECT * FROM event_search_terms`);
-    const before = await sql`SELECT pg_get_functiondef('refresh_event_search_terms()'::regprocedure) AS definition`;
-    const upgrade = migration("136_event_search_write_v2_drop_legacy");
-    await expect(sql.begin((tx) => tx.unsafe(upgrade))).rejects.toMatchObject({ code: "2BP01" });
-    expect(await sql`SELECT pg_get_functiondef('refresh_event_search_terms()'::regprocedure) AS definition`).toEqual(before);
-    expect((await sql`SELECT count(*)::int AS n FROM pg_trigger
-      WHERE tgrelid = 'event_search_terms'::regclass AND NOT tgisinternal`)[0]?.n).toBe(6);
-    expect(await sql`SELECT term, term_freq FROM event_search_terms
-      WHERE session_id = 'rollback-guard' ORDER BY term`).toEqual(savedTerms);
-    await sql`DROP VIEW unexpected_legacy_dependency`;
-    const beforeSwitch = await snapshot(harness);
-    await sql.begin((tx) => tx.unsafe(upgrade));
-    await sql.begin((tx) => tx.unsafe(upgrade));
-    expect(await snapshot(harness)).toEqual(beforeSwitch);
-    // 160 turns the writer triggers into deferred constraint triggers (card #1332).
-    const deferredStats = migration("160_event_search_deferred_stats_and_session_lock_levels");
-    await sql.begin((tx) => tx.unsafe(deferredStats));
-    await sql.begin((tx) => tx.unsafe(deferredStats));
-    expect(await snapshot(harness)).toEqual(beforeSwitch);
-    await sql`DELETE FROM sessions WHERE session_id = 'rollback-guard'`;
-    await resetFixture(harness);
-    expect((await sql`SELECT to_regclass('event_search_terms') AS relation`)[0]?.relation).toBeNull();
-    expect(await sql`SELECT p.proname, pg_get_functiondef(p.oid) AS definition
-      FROM pg_proc p WHERE p.pronamespace = current_schema()::regnamespace
-        AND p.proname IN ('refresh_event_search_terms', 'decrement_event_search_corpus_stats')
-      ORDER BY p.proname`).toEqual(freshWriters);
-    const direct = await runLifecycle(harness);
-    expect(direct).toEqual(legacy);
-    const directory = mkdtempSync(join(tmpdir(), "event-search-retired-"));
-    try {
-      for (const command of ["backfill", "verify"]) {
-        const result = runBackfill(command, join(directory, `${command}.json`), harness.databaseUrl);
-        expect(result.status).toBe(1);
-        expect(result.stderr).toContain("retired after the v2 write switch");
+    const writers = await sql`SELECT proname FROM pg_proc WHERE pronamespace = current_schema()::regnamespace
+      AND proname IN ('refresh_event_search_terms', 'decrement_event_search_corpus_stats') ORDER BY proname`;
+    expect(writers.map((row) => row.proname)).toEqual(["decrement_event_search_corpus_stats", "refresh_event_search_terms"]);
+    const steps = await runLifecycle(harness);
+    expect(steps).toHaveLength(7);
+    const [inserted, updated, cleared, added, removed, sessionADeleted, sessionBDeleted] = steps;
+    expect(inserted!.search.map((r) => r.session_id)).toEqual(["write-a"]);
+    expect(updated!.search.map((r) => r.session_id)).toEqual(["write-a"]);
+    expect(updated!.df.map((r) => r.term)).toContain("gamma");
+    expect(cleared!.search).toEqual([]);
+    expect(cleared!.documents.map((r) => `${r.session_id}:${r.event_id}`)).toEqual(["write-b:1"]);
+    expect(added!.search.map((r) => `${r.session_id}:${r.id}`)).toEqual(["write-a:3"]);
+    expect(removed!.search).toEqual([]);
+    expect(sessionADeleted!.documents.map((r) => r.session_id)).toEqual(["write-b"]);
+    expect([sessionBDeleted!.postings.length, sessionBDeleted!.documents.length]).toEqual([0, 0]);
+    expect(sessionBDeleted!.df.every((r) => Number(r.document_count) === 0)).toBe(true);
+    expect(Number(sessionBDeleted!.corpus[0]?.total_docs)).toBe(0);
+    for (const step of steps) {
+      expect(Number(step.corpus[0]?.total_docs)).toBe(step.documents.length);
+      expect(Number(step.corpus[0]?.total_doc_len)).toBe(step.documents.reduce((sum, r) => sum + Number(r.doc_len), 0));
+      for (const row of step.df) {
+        expect(Number(row.document_count)).toBe(step.postings.filter((p) => p.term === row.term).length);
       }
-      const status = runBackfill("status", join(directory, "status.json"), harness.databaseUrl);
-      expect(status.status, status.stderr).toBe(0);
-      expect(status.stdout).toContain("event_search_postings");
-      expect(status.stdout).not.toContain("event_search_terms");
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
     }
+    await resetFixture(harness);
   }, 60_000);
 });
 
@@ -89,8 +49,11 @@ async function resetFixture(harness: FullSchemaPostgresHarness) {
 
 async function runLifecycle(harness: FullSchemaPostgresHarness) {
   const sql = harness.sql;
-  const results: unknown[] = [];
-  const record = async () => { results.push(await snapshot(harness)); };
+  const results: Awaited<ReturnType<typeof snapshot>>[] = [];
+  const record = async () => {
+    await drainOutbox(harness);
+    results.push(await snapshot(harness));
+  };
   const longRandom = Array.from({ length: 30 }, (_, i) => createHash("sha256").update(String(i)).digest("hex")).join("");
   await sql`INSERT INTO sessions (session_id, status) VALUES ('write-a', 'idle'), ('write-b', 'idle')`;
   await sql`INSERT INTO events (session_id, id, event_type, searchable_text, created_at) VALUES
@@ -112,6 +75,14 @@ async function runLifecycle(harness: FullSchemaPostgresHarness) {
   await sql`DELETE FROM sessions WHERE session_id = 'write-b'`;
   await record();
   return results;
+}
+
+async function drainOutbox(harness: FullSchemaPostgresHarness) {
+  let processed = 1;
+  while (processed > 0) {
+    const rows = await harness.sql`SELECT process_event_search_outbox_batch(500) AS processed`;
+    processed = Number(rows[0]?.processed);
+  }
 }
 
 async function snapshot(harness: FullSchemaPostgresHarness) {

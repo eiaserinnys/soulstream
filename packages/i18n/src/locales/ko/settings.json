@@ -41,9 +41,13 @@
       "description": "반복할 작업과 다음 실행 시점을 관리합니다."
     },
     "agents": {
-      "label": "에이전트 프로필",
-      "shortLabel": "에이전트 프로필",
+      "label": "에이전트",
+      "shortLabel": "에이전트",
       "description": "에이전트 프로필과 기본 실행 환경을 관리합니다."
+    },
+    "context_bundles": {
+      "label": "컨텍스트 번들",
+      "description": "여러 프로필이 함께 쓰는 atom 컨텍스트 묶음을 관리합니다."
     },
     "mcp": {
       "label": "MCP",
@@ -53,9 +57,13 @@
       "label": "스킬과 카탈로그",
       "description": "스킬과 카탈로그의 연결, 쓰이는 곳, 검증 결과를 봅니다."
     },
+    "model_catalog": {
+      "label": "모델 카탈로그",
+      "description": "모델 프리셋, 단가, 기본값을 관리합니다."
+    },
     "coding_agents": {
-      "label": "코딩 에이전트 연결",
-      "shortLabel": "코딩 에이전트 연결",
+      "label": "AI 연결과 사용량",
+      "shortLabel": "AI 연결과 사용량",
       "description": "노드마다 코딩 에이전트 로그인을 연결합니다."
     },
     "git_repos": {
@@ -65,6 +73,11 @@
     "nodes": {
       "label": "노드",
       "description": "작업을 실행할 기기와 연결 상태를 확인합니다."
+    },
+    "node_placement": {
+      "label": "노드 배치와 격리",
+      "shortLabel": "노드 배치와 격리",
+      "description": "기본 실행 노드와 제한 세션 격리 문서를 관리합니다."
     },
     "usage_stats": {
       "label": "세션 통계",
@@ -76,7 +89,7 @@
     },
     "session_review": {
       "label": "요청 검수",
-      "description": "실행 전 검수가 필요한 요청을 정합니다."
+      "description": "실행이 끝난 뒤 검수 목록에 표시할 요청을 정합니다."
     },
     "users": {
       "label": "사용자",
@@ -84,13 +97,18 @@
     },
     "file_storage": {
       "label": "파일 저장소",
-      "description": "첨부 파일을 보관할 저장소를 연결합니다."
+      "description": "첨부 파일과 세션 기록을 보관할 저장소를 연결합니다."
+    },
+    "installation": {
+      "label": "설치 환경",
+      "description": "발행 출처, 카탈로그, 시스템 시간대를 정합니다."
     }
   },
   "groups": {
     "personal": "개인 환경",
     "sessions": "세션과 작업",
-    "agents": "에이전트와 노드",
+    "agents": "에이전트",
+    "nodes": "노드와 연결",
     "records": "기록과 관리"
   },
   "title": "설정",

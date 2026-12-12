@@ -1,5 +1,6 @@
 import { useOptionalLayoutContinuity } from '../../navigation/LayoutContinuityContext';
 import { FrameLoading } from '../FrameLoading';
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -13,7 +14,6 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createApiClient } from '../../api/client';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -23,10 +23,9 @@ import { useSessionStore } from '../../store/sessionStore';
 import { useCardStore } from '../../store/cardStore';
 import { createPlannerVisualRoles, useDeviceType, useTokens, type DesignTokens } from '../../theme';
 import { ChatPane, ChatPaneMinimumBottomPaddingContext } from '../split/ChatPane';
-import { TabletPaneHeader } from '../split/TabletPaneHeader';
+import { PanelHeaderButton, TabletPaneHeader } from '../split/TabletPaneHeader';
 import { AppGlassCard } from '../AppGlassCard';
 import { CardDetailContent } from './CardDetailSheet';
-import { GlassButton } from '../GlassSurface';
 import { FolderWorkspace } from './FolderWorkspace';
 import { retryPlannerSessionWorkspace } from '../../lib/planner-folder-workspace';
 import { coordinateFolderWorkspaceClose } from '../../lib/planner-folder-title-save';
@@ -60,23 +59,23 @@ export function DuoTopBandRailScope({ enabled, children }: { enabled: boolean; c
     : <>{children}</>;
 }
 
-export function CardDetailPane({ api, cardId, detailWidth, hideRightBorder = false, active = true, onClose, onOpenSession }: {
+export function CardDetailPane({ api, cardId, detailWidth, hideRightBorder = false, active = true, onClose, onOpenSession, headerLeading }: {
   api: ReturnType<typeof createApiClient> | null;
   cardId: string;
   detailWidth?: number;
   hideRightBorder?: boolean;
   active?: boolean;
   onClose(): void;
-  onOpenSession?(id: string): void;
+  onOpenSession?(id: string): void; headerLeading?: React.ReactNode;
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   return <View testID="task-workspace-task-pane" style={[styles.folderPane, detailWidth === undefined ? { flex: 1, borderRightWidth: 0 } : { width: detailWidth }, hideRightBorder ? { borderRightWidth: 0 } : null]}>
-    <CardDetailContent key={cardId} api={api} cardId={cardId} inline visible={active} onClose={onClose} onOpenSession={onOpenSession} />
+    <CardDetailContent key={cardId} api={api} cardId={cardId} inline visible={active} onClose={onClose} onOpenSession={onOpenSession} headerLeading={headerLeading} timelineSurface={createSurfaceRoles(t).glassCard.fallbackColor} />
   </View>;
 }
 
-export function CardConversationPane({ active, sessionId, onClose, hideChat = false, ownsSessionConnection = true, chatHeaderLeading, back }: {
+export function CardConversationPane({ active, sessionId, onClose, hideChat = false, ownsSessionConnection = true, chatHeaderLeading, back, cardChat = false, cardId }: {
   active: boolean;
   sessionId?: string | null;
   onClose?: () => void;
@@ -84,17 +83,21 @@ export function CardConversationPane({ active, sessionId, onClose, hideChat = fa
   ownsSessionConnection?: boolean;
   chatHeaderLeading?: React.ReactNode;
   back?: React.ReactNode;
+  cardChat?: boolean;
+  cardId?: string | null;
 }) {
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
+  const detail = useCardStore(state => cardId ? state.details[cardId] : undefined);
+  const cardSessionCount = detail ? new Set([detail.card.assigneeSessionId, ...detail.sessions.map(session => session.agentSessionId)].filter(Boolean)).size : undefined;
   return <View testID="task-workspace-chat-pane" style={styles.chatPane}>
     {hideChat ? null : <ChatPane active={active} sessionId={sessionId} onClose={onClose}
-      ownsSessionConnection={ownsSessionConnection} headerLeading={back ?? chatHeaderLeading} />}
+      ownsSessionConnection={ownsSessionConnection} headerLeading={back ?? chatHeaderLeading} presentation={cardChat ? 'manuscript' : 'default'} cardSessionCount={cardSessionCount} />}
   </View>;
 }
 
 /** 카드/폴더 상세 열. 2열에서는 폭을 받고, 단일 열에서는 남는 폭을 다 쓴다. */
-export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, active, width, hideRightBorder = false, onClose, onOpenSession, onOpenFolder }: {
+export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, active, width, hideRightBorder = false, onClose, onOpenSession, onOpenFolder, headerLeading }: {
   api: ReturnType<typeof createApiClient> | null;
   cardId: string | null;
   pageId: string | null;
@@ -104,8 +107,9 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
   hideRightBorder?: boolean;
   onClose(): void;
   onOpenSession?(id: string): void;
-  onOpenFolder?(folderId: string, projectPageId: string): void;
+  onOpenFolder?(folderId: string, projectPageId: string): void; headerLeading?: React.ReactNode;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -118,7 +122,7 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
 
   if (cardId) {
     return <CardDetailPane api={api} cardId={cardId} detailWidth={width} hideRightBorder={hideRightBorder} active={active}
-      onClose={onClose} onOpenSession={onOpenSession} />;
+      onClose={onClose} onOpenSession={onOpenSession} headerLeading={headerLeading} />;
   }
 
   return (
@@ -134,34 +138,30 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
         />
       ) : (
         <>
-          <TabletPaneHeader style={styles.headerRow}>
-            <Text style={styles.title} numberOfLines={3}>
+          <TabletPaneHeader testID="workspace-read-header" style={styles.headerRow} twoLine={{
+            title: <Text testID="workspace-read-title" style={styles.title} numberOfLines={3} lineBreakStrategyIOS="hangul-word">
               {sessionId
                 ? getSessionDisplayName(session, sessionId)
-                : '세션을 선택하세요'}
-            </Text>
-            {!duo ? <TouchableOpacity
+                : translate('ui:chat.selectSession')}
+            </Text>,
+            actions: !duo ? <PanelHeaderButton icon="close" color={t.colors.textMuted}
               onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="세션 패널 닫기"
-              style={styles.closeButton}
-            >
-              <Ionicons name="close" size={t.iconSize.navigation} color={t.colors.textMuted} />
-            </TouchableOpacity> : null}
-          </TabletPaneHeader>
+              accessibilityLabel={translate('app-cards:folder.closeSessionPanel')}
+            /> : null,
+          }} />
           <ScrollView contentContainerStyle={styles.folderContent}>
             {resolution?.status === 'loading' ? (
-              <FrameLoading testID="session-task-loading" text="폴더 연결을 확인하는 중입니다." inline />
+              <FrameLoading testID="session-task-loading" text={translate('app-cards:folder.linkChecking')} inline />
             ) : resolution?.status === 'error' ? (
               <View testID="session-task-error" style={styles.errorState}>
                 <Text style={styles.sessionOnlyHint}>
-                  {resolution.message ?? '폴더 연결을 확인하지 못했습니다.'}
+                  {resolution.message ?? translate('app-cards:folder.linkError')}
                 </Text>
                 {sessionId && resolution.retryable ? (
                   <TouchableOpacity
                     testID="session-task-retry"
                     accessibilityRole="button"
-                    accessibilityLabel="폴더 연결 다시 시도"
+                    accessibilityLabel={translate('app-cards:folder.retryLink')}
                     style={styles.retryButton}
                     onPress={() => retryPlannerSessionWorkspace(
                       sessionId,
@@ -169,13 +169,13 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
                       storyOpenRequestId,
                     )}
                   >
-                    <Text style={styles.retryText}>다시 시도</Text>
+                    <Text style={styles.retryText}>{translate('cards:retry')}</Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
             ) : (
               <Text testID="session-task-unlinked" style={styles.sessionOnlyHint}>
-                이 세션은 폴더에 연결되어 있지 않아 세션 채팅만 표시합니다.
+                {translate('app-cards:folder.unlinked')}
               </Text>
             )}
           </ScrollView>
@@ -189,7 +189,7 @@ export function FolderWorkspaceDetailPane({ api, cardId, pageId, sessionId, acti
  * 좁은 오버레이용 단일 열. 상세를 먼저 보여 주고 세션을 열면 대화로 넘어간다.
  * 헤더의 뒤로 버튼으로 상세에 돌아오며, 카드/폴더가 바뀌면 상세로 리셋한다.
  */
-export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, active, initialStep = !cardId && !pageId && sessionId ? 'chat' : 'detail', overlayWidth, ownsSessionConnection = true, onClose, onOpenSession, onOpenFolder }: {
+export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, active, initialStep = !cardId && !pageId && sessionId ? 'chat' : 'detail', overlayWidth, ownsSessionConnection = true, onClose, onOpenSession, onOpenFolder, headerLeading, onBackToDetail, restoreStep = true }: {
   api: ReturnType<typeof createApiClient> | null;
   cardId: string | null;
   pageId: string | null;
@@ -200,16 +200,17 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
   ownsSessionConnection?: boolean;
   onClose(): void;
   onOpenSession?(id: string): void;
-  onOpenFolder?(folderId: string, projectPageId: string): void;
+  onOpenFolder?(folderId: string, projectPageId: string): void; headerLeading?: React.ReactNode; onBackToDetail?(): void; restoreStep?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const styles = useMemo(() => makeStyles(t), [t]);
   const resolution = useUIStore((state) => state.sessionFolderResolution);
   const continuity = useOptionalLayoutContinuity();
   const memoryKey = JSON.stringify(['folder-overlay', pageId ?? cardId ?? sessionId]);
-  const [step, setStep] = useState<'detail' | 'chat'>(() => initialStep === 'chat' ? 'chat' : (continuity?.getViewState<'detail' | 'chat'>(memoryKey) ?? 'detail'));
-  useEffect(() => { continuity?.setViewState(memoryKey, step); }, [continuity, memoryKey, step]);
+  const [step, setStep] = useState<'detail' | 'chat'>(() => initialStep === 'chat' ? 'chat' : (restoreStep ? (continuity?.getViewState<'detail' | 'chat'>(memoryKey) ?? 'detail') : 'detail'));
+  useEffect(() => { if (restoreStep) continuity?.setViewState(memoryKey, step); }, [continuity, memoryKey, step, restoreStep]);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(sessionId);
   const stepKey = cardId || pageId
     ? `${cardId ?? ''}:${pageId ?? ''}:${initialStep}`
@@ -219,42 +220,34 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
     setSelectedSessionId(sessionId);
     if (lastStepKey.current !== stepKey) {
       lastStepKey.current = stepKey;
-      const nextStep = initialStep === 'chat' ? 'chat' : (continuity?.getViewState<'detail' | 'chat'>(memoryKey) ?? 'detail');
-      continuity?.setViewState(memoryKey, nextStep);
+      const nextStep = initialStep === 'chat' ? 'chat' : (restoreStep ? (continuity?.getViewState<'detail' | 'chat'>(memoryKey) ?? 'detail') : 'detail');
+      if (restoreStep) continuity?.setViewState(memoryKey, nextStep);
       setStep(nextStep);
     }
-  }, [continuity, initialStep, memoryKey, sessionId, stepKey]);
+  }, [continuity, initialStep, memoryKey, sessionId, stepKey, restoreStep]);
   const openSession = (id: string) => {
-    continuity?.setViewState(memoryKey, 'chat');
+    if (restoreStep) continuity?.setViewState(memoryKey, 'chat');
     setSelectedSessionId(id);
     onOpenSession?.(id);
     setStep('chat');
   };
   const canReturnToDetail = Boolean(cardId || pageId);
   const returnToDetail = () => {
-    setStep('detail');
-    continuity?.setViewState(memoryKey, 'detail');
+    setStep('detail'); onBackToDetail?.();
+    if (restoreStep) continuity?.setViewState(memoryKey, 'detail');
     useUIStore.setState({ overlaySessionExplicit: false, initialCardSessionId: null });
   };
   const chatActions: PhoneRailAction[] = canReturnToDetail
-    ? [{ id: 'back', label: '상세로 돌아가기', icon: 'chevron-back', onPress: returnToDetail }]
-    : [{ id: 'close', label: '챗 닫기', icon: 'close', onPress: onClose }];
+    ? [{ id: 'back', label: translate('app-cards:folder.backToDetail'), icon: 'chevron-back', onPress: returnToDetail }]
+    : [{ id: 'close', label: translate('app-cards:folder.closeChat'), icon: 'close', onPress: onClose }];
   useRegisterDuoRailOverride('folder-chat', duo && active && (step === 'chat' || (!cardId && !pageId && !!sessionId)), chatActions);
   const backButton = (
-    <GlassButton
+    <PanelHeaderButton
       testID="folder-workspace-step-back"
-      iconOnly
-      size="compact"
-      borderRadius={t.foundation.radius.capsule}
-      accessibilityLabel="상세로 돌아가기"
+      icon="chevron-back"
+      accessibilityLabel={translate('app-cards:folder.backToDetail')}
       onPress={returnToDetail}
-    >
-      <Ionicons
-        name="chevron-back"
-        size={t.foundation.typography.body.fontSize}
-        color={t.colors.textPrimary}
-      />
-    </GlassButton>
+    />
   );
   // 폴더·카드에 연결되지 않은 단독 세션은 상세 안내 화면 없이 대화를 바로 보여 준다.
   const unlinkedSession = !resolution || resolution.status === 'unlinked';
@@ -277,7 +270,7 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
           hideRightBorder
           onClose={onClose}
           onOpenSession={openSession}
-          onOpenFolder={onOpenFolder}
+          onOpenFolder={onOpenFolder} headerLeading={headerLeading}
         />
       </View> : step === 'detail' ? <FolderWorkspaceDetailPane
         api={api}
@@ -292,6 +285,8 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
       /> : null}
       {step === 'chat' ? <CardConversationPane
         active={active}
+        cardChat={!!cardId}
+        cardId={cardId}
         sessionId={selectedSessionId}
         onClose={onClose}
         ownsSessionConnection={ownsSessionConnection}
@@ -301,7 +296,7 @@ export function FolderWorkspaceSinglePanel({ api, cardId, pageId, sessionId, act
   );
 }
 
-export function CardDetailChatPanes({ api, cardId, active, detailWidth, onClose, onOpenSession, sessionId, onCloseChat, hideChat = false, ownsSessionConnection = true }: {
+export function CardDetailChatPanes({ api, cardId, active, detailWidth, onClose, onOpenSession, sessionId, onCloseChat, hideChat = false, ownsSessionConnection = true, headerLeading, showChat = true }: {
   api: ReturnType<typeof createApiClient> | null;
   cardId: string;
   active: boolean;
@@ -311,19 +306,20 @@ export function CardDetailChatPanes({ api, cardId, active, detailWidth, onClose,
   sessionId?: string | null;
   onCloseChat?: () => void;
   hideChat?: boolean;
-  ownsSessionConnection?: boolean;
+  ownsSessionConnection?: boolean; headerLeading?: React.ReactNode; showChat?: boolean;
 }) {
   return <>
-    <CardDetailPane api={api} cardId={cardId} detailWidth={detailWidth} active={active} onClose={onClose} onOpenSession={onOpenSession} />
-    <CardConversationPane active={active} sessionId={sessionId} onClose={onCloseChat} hideChat={hideChat} ownsSessionConnection={ownsSessionConnection} />
+    <CardDetailPane api={api} cardId={cardId} detailWidth={detailWidth} active={active} onClose={onClose} onOpenSession={onOpenSession} headerLeading={headerLeading} />
+    {showChat ? <CardConversationPane active={active} cardChat cardId={cardId} sessionId={sessionId} onClose={onCloseChat} hideChat={hideChat} ownsSessionConnection={ownsSessionConnection} /> : null}
   </>;
 }
 
-export function CardPanelOverlayFrame({ visible, width, onClose, onHidden, testID = 'task-workspace', direction = 'row', chatPaneMinimumBottomPadding, sheetTop = 0, sheetRight = 0, children }: {
+export function CardPanelOverlayFrame({ visible, width, onClose, onHidden, returnFocus, testID = 'task-workspace', direction = 'row', chatPaneMinimumBottomPadding, sheetTop = 0, sheetRight = 0, children }: {
   visible: boolean;
   width: number;
   onClose(): void;
   onHidden?: () => void;
+  returnFocus?: React.RefObject<HTMLElement | null>;
   testID?: string;
   direction?: 'row' | 'column';
   chatPaneMinimumBottomPadding?: number;
@@ -334,6 +330,26 @@ export function CardPanelOverlayFrame({ visible, width, onClose, onHidden, testI
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const progress = useRef(new Animated.Value(0)).current;
+  const sheet = useRef<View>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'web') return;
+    const opener = returnFocus?.current ?? document.activeElement as HTMLElement | null;
+    const element = sheet.current as unknown as HTMLElement | null;
+    const frame = requestAnimationFrame(() => element?.querySelector<HTMLElement>('button, [role="button"]')?.focus());
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || element?.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      closeRef.current();
+    };
+    document.addEventListener('keydown', key);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', key);
+      requestAnimationFrame(() => opener?.focus({ preventScroll: true }));
+    };
+  }, [visible]);
   useEffect(() => {
     Animated.timing(progress, {
       toValue: visible ? 1 : 0,
@@ -355,7 +371,7 @@ export function CardPanelOverlayFrame({ visible, width, onClose, onHidden, testI
         <View testID={`${testID}-backdrop-close`} style={StyleSheet.absoluteFill} />
       </TouchableWithoutFeedback>
     </Animated.View>
-    <Animated.View testID={`${testID}-sheet`} style={[styles.sheet, { width, right: sheetRight, top: sheetTop, transform: [{ translateX }] },
+    <Animated.View ref={sheet} testID={`${testID}-sheet`} role={visible ? 'dialog' : undefined} aria-modal={visible} accessibilityViewIsModal={visible} onAccessibilityEscape={onClose} style={[styles.sheet, { width, right: sheetRight, top: sheetTop, transform: [{ translateX }] },
       visible ? null : styles.sheetHidden]}>
       <AppGlassCard role="glassSoft" testID={`${testID}-sheet-surface`}
         style={[styles.sheetSurface, direction === 'column' ? styles.sheetSurfaceColumn : null]}>
@@ -368,6 +384,7 @@ export function CardPanelOverlayFrame({ visible, width, onClose, onHidden, testI
 }
 
 function FolderWorkspaceOverlayContent({ host, parentWidth }: { host: 'root' | 'board'; parentWidth?: number }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const duoTopBand = useDuoTopBand();
@@ -397,7 +414,7 @@ function FolderWorkspaceOverlayContent({ host, parentWidth }: { host: 'root' | '
   const singlePanel = shouldUseSinglePanel(overlayWidth, device === 'phone');
   const railBand = duoTopBand && host === 'root' && device !== 'phone';
   useRegisterDuoRailOverride('unlinked-chat', duo && visible && !singlePanel && !cardId && !pageId && !!sessionId,
-    [{ id: 'close', label: '챗 닫기', icon: 'close', onPress: close }]);
+    [{ id: 'close', label: translate('app-cards:folder.closeChat'), icon: 'close', onPress: close }]);
   const sheetRight = railBand ? DUO_SIDE_BAND_WIDTH - t.tabletShell.outerInset : 0;
   const sheetWidth = railBand
     ? safeParentWidth - 2 * t.tabletShell.outerInset - sheetRight
@@ -415,13 +432,9 @@ function FolderWorkspaceOverlayContent({ host, parentWidth }: { host: 'root' | '
     useUIStore.getState().openFolderOverlay(projectPageId);
   };
 
-  // Feed-selected sessions win once; normal card opens keep assignee-first behavior.
   useEffect(() => {
     if (!visible || !cardId || !detail || cardSessionSelectionHandled) return;
-    const assigneeSessionId = detail.card.assigneeKind === 'session'
-      ? detail.card.assigneeSessionId
-      : null;
-    initializeCardSessionSelection(cardId, initialCardSessionId || assigneeSessionId || null);
+    initializeCardSessionSelection(cardId, initialCardSessionId || null);
   }, [
     visible,
     cardId,
@@ -465,7 +478,7 @@ function FolderWorkspaceOverlayContent({ host, parentWidth }: { host: 'root' | '
             onOpenSession={setActiveSessionId}
             onOpenFolder={openFolder}
           />
-          <CardConversationPane active={visible} />
+          <CardConversationPane active={visible} cardChat={!!cardId} cardId={cardId} />
         </>
       )}</DuoTopBandRailScope>
     </CardPanelOverlayFrame>
@@ -517,12 +530,6 @@ function makeStyles(t: DesignTokens) {
       flex: 1,
       color: t.colors.textPrimary,
       ...planner.typography.navigation,
-    },
-    closeButton: {
-      width: planner.actionColumn,
-      height: planner.actionColumn,
-      alignItems: 'center',
-      justifyContent: 'center',
     },
     folderContent: { padding: planner.pageInset, gap: t.spacing.lg },
     sessionOnlyHint: { color: t.colors.textTertiary, ...planner.typography.meta },

@@ -18,10 +18,10 @@ import type {
   LiveDbSqlResolver,
   LivePostgresSql,
 } from "../src/runtime/live_db_sql.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { HandoverGate } from "../src/runtime/handover_gate.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const temporaryDirectories: string[] = [];
 
@@ -45,7 +45,7 @@ describe("production orchestrator entrypoint", () => {
     const unexpectedSqlStatements: string[] = [];
     const nodeCredentialQueries: string[] = [];
     const sqlTransactions: Promise<unknown>[] = [];
-    const schemaQuery = vi.fn(async (strings: TemplateStringsArray) => {
+    const schemaQuery = vi.fn(async (strings: TemplateStringsArray, ...args: unknown[]) => {
       const statement = strings.join(" ");
       if (statement.includes("FROM schema_migrations")) return [databaseSchema];
       if (statement.includes("FROM node_credentials")) {
@@ -60,7 +60,8 @@ describe("production orchestrator entrypoint", () => {
           created_at: new Date("2026-07-10T00:00:00.000Z"),
         }];
       }
-      if (statement.includes("FROM system_settings") && statement.includes("persistent_defaults")) return [];
+      if (statement.includes("FROM system_settings") && args[0] === "model_catalog") return [{ value: catalog.snapshot(), version: 1 }];
+      if (statement.includes("FROM system_settings") && args[0] === "persistent_defaults") return [];
       if (statement.includes("FROM system_settings")) {
         return [{
           value: {
@@ -101,7 +102,7 @@ describe("production orchestrator entrypoint", () => {
     const application = await createLiveProductionApplication(
       config,
       { warn: vi.fn(), onShutdownStage: (step) => shutdownStages.push(step) },
-      { modelCatalog: catalog,
+      {
       sqlResolver },
     );
     const jwt = createLiveAuthJwtHelper({
@@ -123,10 +124,10 @@ describe("production orchestrator entrypoint", () => {
     // composition, through the shared resolver.
     expect(nodeCredentialQueries).toHaveLength(1);
     expect(nodeCredentialQueries[0]).toContain("WHERE revoked_at IS NULL");
-    // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache and the node credential store load during composition.
-    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(11);
-    expect(schemaQuery).toHaveBeenCalledTimes(6);
-    expect(schemaQuery.mock.calls.some(([strings]) => strings.join("?").includes("persistent_defaults"))).toBe(true);
+    // The defaults cache, the Antigravity switch (seed and cache), the summary settings cache, the session isolation settings cache, the default execution node and installation settings caches and the node credential store load during composition.
+    expect(sqlResolver.resolveSql).toHaveBeenCalledTimes(15);
+    expect(schemaQuery).toHaveBeenCalledTimes(10);
+    expect(schemaQuery.mock.calls.some(([, ...args]) => args[0] === "persistent_defaults")).toBe(true);
     expect(application.app.hasRoute({
       method: "GET",
       url: "/api/session-statistics",
@@ -235,10 +236,15 @@ describe("production orchestrator entrypoint", () => {
   });
 
   it("marks readiness after the gated background startup finishes", async () => {
-    const sql = Object.assign(async (strings: TemplateStringsArray) =>
-      strings.join(" ").includes("FROM schema_migrations")
-        ? [{ migration_id: "088_test_schema", checksum: "test-schema-checksum", ordinal: 88 }]
-        : [], {
+    const receiptDeletes = vi.fn(() => Object.assign([], { count: 2 }));
+    const sql = Object.assign(async (strings: TemplateStringsArray) => {
+      const statement = strings.join(" ");
+      if (statement.includes("DELETE FROM event_ingress_receipts")) return receiptDeletes();
+      return statement.includes("FROM system_settings") && statement.includes("model_catalog")
+        ? [{ value: catalog.snapshot(), version: 1 }]
+        : statement.includes("FROM schema_migrations")
+          ? [{ migration_id: "088_test_schema", checksum: "test-schema-checksum", ordinal: 88 }] : [];
+    }, {
       json: (value: unknown) => value,
       array: (values: readonly unknown[]) => values,
       begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) => callback(sql),
@@ -247,14 +253,17 @@ describe("production orchestrator entrypoint", () => {
     const application = await createLiveProductionApplication(
       loadOrchServerEnvironment(minimalEnvironment()),
       { warn: vi.fn() },
-      { modelCatalog: catalog, sqlResolver: { resolveSql: async () => sql, close: async () => undefined }, pageGate },
+      { sqlResolver: { resolveSql: async () => sql, close: async () => undefined }, pageGate },
     );
     try {
+      const logInfo = vi.spyOn(application.app.log, "info");
       await application.startBackground();
       expect((await application.app.inject({ method: "GET", url: "/api/health" })).json().ready).toBe(false);
       pageGate.open();
       await vi.waitFor(async () => {
         expect((await application.app.inject({ method: "GET", url: "/api/health" })).json().ready).toBe(true);
+        expect(receiptDeletes).toHaveBeenCalledOnce();
+        expect(logInfo).toHaveBeenCalledWith({ deleted: 2 }, "Expired event ingress receipts deleted");
       });
     } finally {
       pageGate.open();
@@ -263,12 +272,10 @@ describe("production orchestrator entrypoint", () => {
       await application.closeResources();
     }
   });
-
   it("uses the handover resource shutdown separately from the normal shutdown", async () => {
     const closeResources = vi.fn(async () => undefined);
     const closeHandoverResources = vi.fn(async () => undefined);
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({ ...minimalEnvironment(), PORT: "0" }),
       applicationFactory: async () => ({
         app: Fastify({ forceCloseConnections: true }),
@@ -288,7 +295,6 @@ describe("production orchestrator entrypoint", () => {
     const dashboardDir = await createDashboardDirectory();
     const events: string[] = [];
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({
         ...minimalEnvironment(),
         PORT: "0",
@@ -336,7 +342,9 @@ describe("production orchestrator entrypoint", () => {
     const dashboardDir = await createDashboardDirectory();
     await mkdir(join(dashboardDir, "assets"));
     await writeFile(join(dashboardDir, "assets", "app.js"), "window.dashboardReady = true;");
-    const sql = Object.assign(async () => [], {
+    const sql = Object.assign(async (strings: TemplateStringsArray) =>
+      strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
+        ? [{ value: catalog.snapshot(), version: 1 }] : [], {
       json: (value: unknown) => value,
       array: (values: readonly unknown[]) => values,
       begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) => callback(sql),
@@ -346,7 +354,6 @@ describe("production orchestrator entrypoint", () => {
       close: vi.fn(async () => undefined),
     };
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({
         ...minimalEnvironment(),
         PORT: "0",
@@ -356,7 +363,7 @@ describe("production orchestrator entrypoint", () => {
         const application = await createLiveProductionApplication(
           config,
           context,
-          { modelCatalog: catalog,
+          {
           sqlResolver },
         );
         return { ...application, startBackground: async () => undefined };
@@ -383,7 +390,9 @@ describe("production orchestrator entrypoint", () => {
 
   it("reuses the running background stop instead of starting another one", async () => {
     const dashboardDir = await createDashboardDirectory();
-    const sql = Object.assign(async () => [], {
+    const sql = Object.assign(async (strings: TemplateStringsArray) =>
+      strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
+        ? [{ value: catalog.snapshot(), version: 1 }] : [], {
       json: (value: unknown) => value,
       array: (values: readonly unknown[]) => values,
       begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) => callback(sql),
@@ -402,7 +411,7 @@ describe("production orchestrator entrypoint", () => {
         DASHBOARD_DIR: dashboardDir,
       }),
       { warn: () => {} },
-      { modelCatalog: catalog, sqlResolver, turnSummaryPipeline: { accept: () => {}, drain } },
+      { sqlResolver, turnSummaryPipeline: { accept: () => {}, drain } },
     );
     try {
       const first = application.stopBackground!();
@@ -421,7 +430,6 @@ describe("production orchestrator entrypoint", () => {
   it("cleans resources without listening when background startup fails", async () => {
     const closeResources = vi.fn(async () => undefined);
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({ ...minimalEnvironment(), PORT: "0" }),
       warn: vi.fn(),
       applicationFactory: async () => ({
@@ -440,7 +448,6 @@ describe("production orchestrator entrypoint", () => {
   it("warns when the ignored dashboard folder access setting is configured", async () => {
     const logWarn = vi.fn();
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({
         ...minimalEnvironment(),
         DASHBOARD_USER_FOLDER_ACCESS: JSON.stringify({

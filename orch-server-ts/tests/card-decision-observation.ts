@@ -86,7 +86,9 @@ export function normalizeDecisionObservation(r: DecisionObservation) {
   add(r.before?.assignee_session_id, 'previous.session');
   for (const row of [r.before, r.after]) add(row?.id, `card${[...ids.values()].filter(v => v.startsWith('card')).length + 1}`);
   for (const [i, q] of [...r.beforeQuestions, ...r.afterQuestions].entries()) add(q.id, `question${i + 1}`);
-  const command = r.command;
+  const command = r.method === 'resumeVerificationCard'
+    ? { expectedVersion: r.before?.version, generation: null, ...r.command }
+    : r.command;
   const stamp = (value: unknown) => value == null ? null : String(value);
   // Relations are taken only against the same row before the call (card row, or the same question row).
   // Timestamps of other rows are generated independently, so equality with them is timing, not behavior.
@@ -99,8 +101,14 @@ export function normalizeDecisionObservation(r: DecisionObservation) {
     const previous = base ?? {};
     if (v == null) return v;
     if (key === 'now' && typeof v === 'number') return 'command.clock';
-    if (Array.isArray(v)) return v.map(x => walk(x, key, base));
-    if (typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, value]) => [k, walk(value, k, base)]));
+    if (Array.isArray(v)) return v.map(x => walk(x, key === 'cards' ? 'card' : key, base));
+    if (typeof v === 'object') {
+      // The baseline predates cards.outcome. Migration gives these rows a null outcome.
+      const fields = key === 'card' ? { outcome: null, verification_condition: null, verification_generation: null, ...v } : v;
+      return Object.fromEntries(Object.entries(fields)
+        .filter(([k, value]) => k !== 'termination_detail' || value !== null)
+        .map(([k, value]) => [k, walk(value, k, base)]));
+    }
     if (/session_?id$/i.test(key) || key === 'sessionId') return session(v);
     if (/event_?id$/i.test(key) || key === 'eventId' || key === 'baseline_event_id') return v === previous[key] ? 'previous.event' : 'event';
     if (key === 'number' || key === 'card_numbers') return 'card.number';
@@ -120,8 +128,8 @@ export function normalizeDecisionObservation(r: DecisionObservation) {
   const columns = ['status', 'blocked_kind', 'blocked_detail', 'archived', 'assignee_kind', 'assignee_session_id',
     'assignee_agent_id', 'assignee_user_id', 'limit_resume_session_id', 'limit_resume_at', 'wake_at', 'waiting_for',
     'completed_kind', 'completed_session_id', 'completed_user_id', 'completed_event_id', 'completed_at',
-    'queue_position_key', 'status_changed_at', 'version', 'now'];
-  const pick = (row: Record<string, unknown>) => Object.fromEntries(columns.map(k => [k, row[k]]));
+    'queue_position_key', 'status_changed_at', 'version', 'now', 'outcome'];
+  const pick = (row: Record<string, unknown>) => Object.fromEntries(columns.map(k => [k, k === 'outcome' ? (row[k] ?? null) : row[k]]));
   const row = (value: Record<string, unknown> | null) => value === null ? null : walk(pick(value), '', r.before ? pick(r.before) : null);
   const questionKeys = ['id', 'session_id', 'text', 'options', 'answer', 'answered_at', 'answered_by', 'withdrawn_at', 'withdrawn_by_session_id', 'withdrawal_reason'];
   const qs = (value: Record<string, unknown>[]) => value.map(q => walk(Object.fromEntries(questionKeys.map(k => [k, q[k]])), '',

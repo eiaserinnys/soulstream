@@ -2,7 +2,7 @@ import AppIntents
 import WidgetKit
 
 struct UsageNodeEntity: AppEntity, Identifiable {
-    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "노드")
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Node")
     static var defaultQuery = UsageNodeQuery()
 
     let id: String
@@ -34,17 +34,17 @@ struct UsageNodeQuery: EntityQuery {
 }
 
 struct UsageWidgetConfigurationIntent: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "주간 사용량"
-    static var description = IntentDescription("위젯에서 처음 표시할 노드를 선택합니다.")
+    static var title: LocalizedStringResource = "Weekly usage"
+    static var description = IntentDescription("Choose the node the widget shows first.")
 
-    @Parameter(title: "기본 노드")
+    @Parameter(title: "Default node")
     var node: UsageNodeEntity?
 }
 
 struct PreviousUsageNodeIntent: AppIntent {
-    static var title: LocalizedStringResource = "이전 노드"
+    static var title: LocalizedStringResource = "Previous node"
 
-    @Parameter(title: "현재 노드")
+    @Parameter(title: "Current node")
     var currentNodeID: String
 
     init() {
@@ -63,9 +63,9 @@ struct PreviousUsageNodeIntent: AppIntent {
 }
 
 struct NextUsageNodeIntent: AppIntent {
-    static var title: LocalizedStringResource = "다음 노드"
+    static var title: LocalizedStringResource = "Next node"
 
-    @Parameter(title: "현재 노드")
+    @Parameter(title: "Current node")
     var currentNodeID: String
 
     init() {

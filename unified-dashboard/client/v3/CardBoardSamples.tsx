@@ -1,7 +1,8 @@
 import {dialoguesAssignment} from "./dialogues-api";
 import {createPortal} from "react-dom";
 import { useCallback,useMemo,useState } from "react";
-import { dictionaries } from "@soulstream/i18n";
+import { createI18n, dictionaries } from "@soulstream/i18n";
+import { cardBoardStatusLabel } from "@seosoyoung/soul-ui/lib/card-board-status-labels";
 import { Button, DashboardIconCap, FrameLoading, useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { List, Plus } from "lucide-react";
@@ -56,13 +57,14 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
   const [sampleDetails,setSampleDetails]=useState<Record<string,CardDetail>>({});
   const assignmentCard=assignmentScenario==='assigned'||assignmentScenario==='live'
     ?{assigneeKind:'session' as const,assigneeSessionId:reviewSession.agentSessionId,nodeId:'sample-node',assigneeAgentId:null,modelPreset:'sample-sol'}
-    :{assigneeKind:assignmentScenario==='agent'?'agent' as const:null,assigneeSessionId:null,nodeId:assignmentScenario==='partial'?'sample-node':null,assigneeAgentId:assignmentScenario==='agent'?'roselin':null,modelPreset:null};
+    :{assigneeKind:assignmentScenario==='agent'?'agent' as const:null,assigneeSessionId:null,nodeId:assignmentScenario==='partial'?'sample-node':null,assigneeAgentId:assignmentScenario==='agent'?'agent-q':null,modelPreset:null};
   const [includeCompleted,onChange]=useState(false);
   const [statuses,setStatuses]=useState<Record<string,CardStatus>>({});
   const [startExample,setStartExample]=useState<'normal'|'todo'|'queued'|'pending'>('normal');
   const [conversation,setConversation]=useState<"short"|"long">("short");
   const [selected,setSelected]=useState<string|null>(null);
   const [selectedSession,setSelectedSession]=useState<SessionSummary>();
+  const [chatColumnSample,setChatColumnSample]=useState(false);
   const [mobileTab,setMobileTab]=useState<MobilePlannerTab>("projects");
   const [adding,setAdding]=useState(false);
   const mobileMode=useMobilePlannerMode();
@@ -71,7 +73,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
     if(scenario==="empty")return [];
     const seeds=boardColumns.flatMap(({status},index)=>Array.from({length:index===0?4:status==='done'?1000:1},(_,copy)=>({
       ...reviewCard,...assignmentCard,...settings[`board-${index}-${copy}`],id:`board-${index}-${copy}`,status:assignmentScenario==='live'?'running':scenario==="done"?"done":status,
-      title:index===0?reviewTitle:`${boardColumns[index].label} 카드`,blockedKind:status==="blocked"?"question" as const:null,
+      title:index===0?reviewTitle:`${cardBoardStatusLabel(status,createI18n("ko").t)} 카드`,blockedKind:status==="blocked"?"question" as const:null,
       completedAt:new Date(Date.now()-copy*10*60*1000).toISOString(),
       latestActivity:{kind:index===0?"instruction" as const:"report" as const,format:"markdown" as const,
         body:"긴 본문이 있어도 카드와 열의 폭을 줄이지 않습니다. 최신 원문은 네 줄까지 읽고 상세에서 이어 봅니다. ".repeat(5),createdAt:reviewCard.createdAt},
@@ -79,7 +81,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
       ...(status==="awaiting_verification"?{now:{...reviewNow,text:"배포 뒤 실제 사용 확인, 14:30에 다시 확인",turn:"agent" as const,ask:null}}:{}),
     }))).map(seed=>({...seed,...sampleDetails[seed.id]?.card,completedAt:seed.completedAt}));
     return seeds.filter(card=>(scenario!=="none"||card.status!=="done")
-      &&(scenario!=="mixed"||card.status==="todo"||card.status==="running"||card.status==="awaiting_verification"||card.status==="review"||card.status==="on_hold"||card.status==="done"))
+      &&(scenario!=="mixed"||card.status==="todo"||card.status==="running"||card.status==="awaiting_verification"||card.status==="supervisor_review"||card.status==="review"||card.status==="on_hold"||card.status==="done"))
       .map(card=>({...card,status:statuses[card.id]??card.status}));
   },[scenario,statuses,assignmentScenario,settings,sampleDetails,checkScenario,systemNow]);
   const loader=useCallback<CompletedPageLoader>(async params=>{
@@ -94,7 +96,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
       queryClient.setQueryData(["sessions","ids",null,[reviewSession.agentSessionId],"card-history"],{
         pages:[{sessions:[assignmentSession],total:1}],pageParams:[0],
       });
-      setSelectedSession(undefined);setMobileTab("projects");setSelected(card.id);
+      setChatColumnSample(false);setSelectedSession(undefined);setMobileTab("projects");setSelected(card.id);
     }}
     statusControl={{pending:false,folders:reviewFolders,assignment:dialoguesAssignment,
       saveSettings:async(value)=>{const saved={...card,folderId:value.folderId,nodeId:value.nodeId,assigneeAgentId:value.agentId,modelPreset:value.modelPreset,version:card.version+1};setSettings(previous=>({...previous,[card.id]:saved}));return saved;},load:async()=>({card,reports:card.status==="todo"?[]:[{id:"sample-report",title:"보고",body:"보고",format:"markdown",createdAt:card.createdAt,sessionId:null}],
@@ -104,6 +106,10 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
   const selectedCard=selected===comparison.id?comparison:cards.find(card=>card.id===selected);
   const selectedCardDetail=selectedCard?sampleDetails[selectedCard.id]??{
     ...(selectedCard.items?{...reviewDetail,notes:reviewNotes,nowHistory:reviewNowHistory}:legacyReviewDetail),
+    progress: {cardId:selectedCard.id,sessionIds:[reviewSession.agentSessionId],bundles:[{milestone:{...reviewNowHistory[0],text:reviewNowHistory[0].text??null},entries:[
+      {sessionId:reviewSession.agentSessionId,eventId:1,startedAt:reviewNowHistory[0].at,at:reviewNowHistory[0].at,text:"짧은 경과입니다.",truncated:false}, // i18n-ignore: 견본 데이터
+      {sessionId:reviewSession.agentSessionId,eventId:2,startedAt:reviewNowHistory[0].at,at:reviewNowHistory[0].at,text:"긴 경과 첫째 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄",truncated:false}, // i18n-ignore: 견본 데이터
+    ]}]},
     card:{...selectedCard,...(startExample==='todo'||startExample==='queued'?{status:startExample}:startExample==='pending'?{status:'running' as const}:{}),brief:conversation==="short"?"내부 요약을 접지 않고 표시합니다.":"내부 요약을 접지 않고 표시합니다.\n\n".repeat(30)},
     sessions:checkScenario==="many-sessions"?Array.from({length:75},(_,i)=>({sessionId:i===0?reviewSession.agentSessionId:`trim-session-${String(i).padStart(3,"0")}`,cardId:selectedCard.id,displayName:`검수 세션 ${i+1}`,nodeId:reviewCard.nodeId!,agentId:reviewCard.assigneeAgentId!,status:"completed",createdAt:new Date(Date.parse(reviewCard.createdAt)+i*60000).toISOString(),updatedAt:reviewCard.updatedAt,callerSessionId:null})):
      [{sessionId:reviewSession.agentSessionId,cardId:selectedCard.id,displayName:reviewSession.displayName??null,nodeId:reviewCard.nodeId!,agentId:reviewCard.assigneeAgentId!,status:assignmentSession.status,createdAt:reviewCard.createdAt,updatedAt:reviewCard.updatedAt,callerSessionId:null}],
@@ -118,8 +124,8 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
     {adding?<CardCreateDialog assignment={dialoguesAssignment} onSave={async()=>({id:"sample-created"})} folders={reviewFolders} initialFolderId={scope==="folder"?reviewFolders[0].id:undefined} onClose={()=>setAdding(false)}/>:null}
     {systemNow?<PostItGrid data-testid="system-now-cards">{cards.map(card=>renderCard(card,"default"))}</PostItGrid>:<>
     <div className="v3-postit-size-comparison" data-testid="postit-size-comparison">
-      <div><p className="v3-components-label">기본 · 같은 제목과 원문</p>{renderCard(comparison,"default")}</div>
-      <div><p className="v3-components-label">보드 compact · 같은 제목과 원문</p>{renderCard(comparison,"compact")}</div>
+      <div><p className="v3-components-label">기본 · 같은 제목과 원문</p><PostItGrid>{renderCard(comparison,"default")}</PostItGrid></div>
+      <div><p className="v3-components-label">보드 compact · 같은 제목과 원문</p><PostItGrid variant="compact">{renderCard(comparison,"compact")}</PostItGrid></div>
     </div>
     <div className="v3-detail-section-head"><h3>{scope==="folder"?"현재 폴더 카드":"전체 카드"}</h3>
       <span className="v3-spacer"/><CardCompletionFilter includeCompleted={includeCompleted} onChange={onChange}/>
@@ -131,6 +137,7 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
     </div>
     <div className="v3-detail-section-head">{(['unassigned','partial','agent','assigned','live'] as const).map(value=><Button key={value} size="sm" variant="ghost" aria-pressed={assignmentScenario===value} onClick={()=>{setSelected(null);setSettings({});setSampleDetails({});setAssignmentScenario(value);}}>{{unassigned:'담당 없음',partial:'부분 설정',agent:'에이전트 지정',assigned:'담당 연결',live:'실행 중'}[value]}</Button>)}</div>
     <div className="v3-detail-section-head">{(['normal','todo','queued','pending'] as const).map(value=><Button key={value} size="sm" variant="ghost" aria-pressed={startExample===value} onClick={()=>{setStartExample(value);setSelected(comparison.id);}}>{{normal:'기본 상세',todo:'드래프트 상세',queued:'대기 상세',pending:'시작 확인 중'}[value]}</Button>)}</div>
+    <div className="v3-detail-section-head"><Button size="sm" variant="ghost" onClick={()=>{queryClient.setQueryData(["sessions","ids",null,[reviewSession.agentSessionId],"card-history"],{pages:[{sessions:[assignmentSession],total:1}],pageParams:[0]});setAssignmentScenario('assigned');setStartExample('normal');setChatColumnSample(true);setSelectedSession(assignmentSession);setSelected(comparison.id);}}>3열 채팅</Button></div>
     <div className="v3-detail-section-head" data-testid="card-check-scenarios">{(["full","agent","outside","no-now-complete","two-confirmed","question-only","many-sessions","long-caption","no-evidence"] as const).map(value=><Button key={value} size="sm" variant="ghost" aria-pressed={checkScenario===value} onClick={()=>{setSelected(null);setSampleDetails({});setCheckScenario(value);}}>{{full:"일곱 상태",agent:"에이전트 차례 띠",outside:"바깥 대기 띠","no-now-complete":"상황판 없이 모두 확인","two-confirmed":"확인함 두 개","question-only":"질문만 있는 카드","many-sessions":"많은 세션","long-caption":"긴 이미지 설명","no-evidence":"캡처 없는 보고"}[value]}</Button>)}</div>
     <div className="v3-detail-section-head">{(["short","long"] as const).map(value=><Button key={value} size="sm" variant="ghost" aria-pressed={conversation===value} onClick={()=>setConversation(value)}>{value==="short"?"짧은 커멘트":"긴 커멘트"}</Button>)}</div>
     <div className="v3-detail-section-head">{(["normal","loading","error"] as const).map(value=><Button key={value} size="sm" variant="ghost" aria-pressed={folderState===value} onClick={()=>setFolderState(value)}>{{normal:"일반 상태",loading:"폴더 로딩",error:"폴더 조회 실패"}[value]}</Button>)}</div>
@@ -144,9 +151,9 @@ export function CardBoardSamples({ systemNow = false }: { systemNow?: boolean })
         actions={<DashboardIconCap size="small" label="일반 보기" onClick={()=>setMode("grid")}><List className="h-4 w-4"/></DashboardIconCap>}/>
     </div>}
     </>}
-    {selectedCard?<CardWorkspace cardId={selectedCard.id} sampleExecution={startExample==='pending'?{phase:'pending',message:'시작 중…'}:undefined} sampleDetail={selectedCardDetail}
+    {selectedCard?<CardWorkspace cardId={selectedCard.id} initialSessionId={chatColumnSample?reviewSession.agentSessionId:undefined} cardList={{cards:[...cards.filter(card=>card.id!==selectedCard.id),selectedCard],unreadIds:new Set(),selectedCardId:selectedCard.id,onOpenCard:setSelected,onMarkSeen:()=>{},onMarkAllSeen:()=>{}}} sampleExecution={startExample==='pending'?{phase:'pending',message:'시작 중…'}:undefined} sampleDetail={selectedCardDetail}
       onSampleChange={update=>setSampleDetails(previous=>({...previous,[selectedCard.id]:update(previous[selectedCard.id]??selectedCardDetail!)}))}
-      folders={reviewFolders} onClose={()=>setSelected(null)} onCloseChat={()=>setMobileTab("today")} onOpenSession={(session,selection)=>{
+      folders={reviewFolders} onClose={()=>setSelected(null)} onCloseChat={()=>setMobileTab("today")} onExpandSession={session=>{setSelected(null);setSelectedSession(session);}} onOpenSession={(session,selection)=>{
         activateRunSession(session,useDashboardStore.getState());setSelectedSession(session);if(selection?.source!=='automatic')setMobileTab("chat");
       }}
       mobileMode={mobileMode} mobileTab={mobileTab} activeSession={selectedSession} chatInputDisabled={!filesReview} historyEnabled={filesReview} sessionStreamActive={false}

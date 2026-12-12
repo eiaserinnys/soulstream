@@ -3,7 +3,7 @@ import { strictOrchestrationUsage } from "../src/cards/orchestration_usage.js";
 import type { UsageSummaryProvider, UsageSummarySnapshot, UsageSummaryQuota } from "../src/usage/usage_summary_service.js";
 
 const now = new Date("2026-10-01T12:00:00Z");
-const preset = { usage_provider: "codex" as const, usage_model_id: "gpt-6-astra" };
+const preset = { usage_provider: "codex" as const, usage_model_id: "gpt-6-kilo" };
 function quota(remainingPercent: number | null, fields: Partial<UsageSummaryQuota> = {}): UsageSummaryQuota {
   return { id: "codex:5h", label: "5시간", window: "5h", model: null, remainingPercent, resetAt: 1, source: "codex-usage-api", purpose: "execution", ...fields };
 }
@@ -12,9 +12,9 @@ function snapshot(fields: Partial<UsageSummaryProvider> = {}, stale = false): Us
 }
 describe("strict orchestration quota admission", () => {
   it("admits exactly 15% fresh global and matching model execution windows and preserves evidence", () => {
-    const result = strictOrchestrationUsage("node", preset, snapshot({ quotas: [quota(80), quota(15, { id: "astra:7d", model: "GPT-6-Astra" }), quota(0, { id: "codex:code_review", purpose: "code_review" }), quota(0, { model: "unrelated" })] }), now, 15);
+    const result = strictOrchestrationUsage("node", preset, snapshot({ quotas: [quota(80), quota(15, { id: "kilo:7d", model: "GPT-6-Kilo" }), quota(0, { id: "codex:code_review", purpose: "code_review" }), quota(0, { model: "unrelated" })] }), now, 15);
     expect(result).toMatchObject({ available: true, reason: null, minimumRemainingPercent: 15, observedAt: now.toISOString(), sourceKind: "remote" });
-    expect(result.quotas.map(q => q.id)).toEqual(["codex:5h", "astra:7d"]);
+    expect(result.quotas.map(q => q.id)).toEqual(["codex:5h", "kilo:7d"]);
   });
   it("denies low quota after reset passes until genuinely refreshed data arrives", () => {
     expect(strictOrchestrationUsage("node", preset, snapshot({ quotas: [quota(0)] }), now, 15).reason).toBe("quota_below_threshold");

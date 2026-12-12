@@ -1,12 +1,17 @@
-import { intlLocale, resolveLanguage } from "@soulstream/i18n";
+import { clockOptions, intlLocale, resolveLanguage } from "@soulstream/i18n";
 import { adminTranslation, dashboardLanguage } from "./config/admin-translation";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, FrameLoading } from "@seosoyoung/soul-ui";
-import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
+import { providerQuotaName, type ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
 import { pairTurnUsage } from "@seosoyoung/soul-ui/lib/persistent-turn-usage";
 import { formatTurnUsageCaptionTitle } from "@seosoyoung/soul-ui/lib/turn-usage-format";
-import { HISTORY_PAGE_SIZE } from "@seosoyoung/soul-ui/components/chat/useMessageHistoryBuffer";
+import {
+  ARCHIVE_THAW_TIMEOUT_MS,
+  HISTORY_PAGE_SIZE,
+  archiveRetryDelayMs,
+  waitForArchiveRetry,
+} from "@seosoyoung/soul-ui/components/chat/useMessageHistoryBuffer";
 import { asRecord } from "../../../packages/wire-schema/src/json_record";
 import type { PersistentSession } from "../lib/persistent-sessions";
 import { fetchNodeModelPresets } from "@seosoyoung/soul-ui/shared/model-presets";
@@ -44,7 +49,7 @@ export function usePersistentSessionMonitoring({
   nodeId: string;
   request?: typeof fetch;
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [generationState, setGenerationState] = useState<ReadState>("loading");
   const [generation, setGeneration] = useState<TimelineEvent | null>(null);
   const [generationError, setGenerationError] = useState<string | null>(null);
@@ -116,11 +121,11 @@ export function usePersistentSessionMonitoring({
       setModelPresets([]);
       return () => { active = false; };
     }
-    void fetchNodeModelPresets(nodeId, request)
+    void fetchNodeModelPresets(nodeId, t, request)
       .then((presets) => { if (active) setModelPresets(presets); })
       .catch(() => { if (active) setModelPresets([]); });
     return () => { active = false; };
-  }, [nodeId, request]);
+  }, [nodeId, request, t]);
 
   const retry = useCallback(() => setReload((value) => value + 1), []);
   const loadMore = useCallback(async () => {
@@ -285,10 +290,11 @@ export function persistentSessionQuotaRows(resource: PersistentSession, presets:
       group.resetsAt ? t("jobs.monitoring.resets", { time: displayTime(group.resetsAt, locale) }) : null,
       group.observedAt ? t("jobs.monitoring.observed", { time: displayTime(group.observedAt, locale) }) : null,
     ].filter(Boolean).join(" · ");
+    const quotaName = language === "ko" ? group.quotaLabel : providerQuotaName(group.quotaLabel);
     return {
       key,
       label: `${provider} · ${group.roles.join("·")}`,
-      value: t("jobs.monitoring.quotaHeadroom", { window: group.quotaLabel ?? t("jobs.monitoring.sevenDays"), percent: percentFormat.format(group.headroom) }),
+      value: t("jobs.monitoring.quotaHeadroom", { window: quotaName ?? t("jobs.monitoring.sevenDays"), percent: percentFormat.format(group.headroom) }),
       description: metadata,
     };
   });
@@ -296,12 +302,29 @@ export function persistentSessionQuotaRows(resource: PersistentSession, presets:
 
 async function readTimeline(t: Translate, request: typeof fetch, sessionId: string, parameters: Record<string, string>): Promise<TimelinePage> {
   const query = new URLSearchParams(parameters);
-  const response = await request(`/api/sessions/${encodeURIComponent(sessionId)}/timeline?${query.toString()}`, {
-    credentials: "same-origin",
-    headers: { Accept: "application/json" },
-  });
-  if (!response.ok) throw new Error(t("jobs.monitoring.requestError", { status: response.status }));
-  return await response.json() as TimelinePage;
+  let thawStartedAt: number | null = null;
+  for (;;) {
+    const response = await request(`/api/sessions/${encodeURIComponent(sessionId)}/timeline?${query.toString()}`, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+    if (response.status === 202) {
+      const body = await response.json().catch(() => null) as {
+        code?: unknown;
+        retryAfterMs?: unknown;
+      } | null;
+      if (body?.code === "SESSION_ARCHIVE_THAWING") {
+        thawStartedAt ??= Date.now();
+        if (Date.now() - thawStartedAt >= ARCHIVE_THAW_TIMEOUT_MS) {
+          throw new Error(t("jobs.monitoring.requestError", { status: response.status }));
+        }
+        await waitForArchiveRetry(archiveRetryDelayMs(body.retryAfterMs));
+        continue;
+      }
+    }
+    if (!response.ok) throw new Error(t("jobs.monitoring.requestError", { status: response.status }));
+    return await response.json() as TimelinePage;
+  }
 }
 
 function normalizeTimelineEvents(events: readonly TimelineEvent[]): TimelineEvent[] {
@@ -346,7 +369,7 @@ function turnUsageByTerminalId(events: readonly TimelineEvent[], t: Translate, l
       estimated: context?.estimated,
       usage: terminal.usage,
       turnCostUsd: terminal.turn_cost_usd,
-    }, locale);
+    }, locale, t);
     return [[String(pair.terminalId), detail ?? t("jobs.monitoring.turnComplete")]];
   }));
 }
@@ -388,7 +411,7 @@ function readField(key: string, label: string, value: string, description = ""):
 function displayTime(value: string, locale: string | undefined): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return value;
-  return date.toLocaleString(locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString(locale, { month: "numeric", day: "numeric", ...clockOptions() });
 }
 
 function asString(value: unknown): string | null {

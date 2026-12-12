@@ -7,6 +7,8 @@
 export interface SessionSqlWriter {
   name: string;
   writesStatus: boolean;
+  /** 본문이 EXECUTE로 SQL을 만들어 sessions를 쓴다. */
+  dynamicWrite?: boolean;
   definition: string;
   callSites: Array<{ file: string; count: number }>;
   note: string;
@@ -39,6 +41,7 @@ export const SESSION_SQL_WRITERS: SessionSqlWriter[] = [
   {
     name: "session_update",
     writesStatus: true,
+    dynamicWrite: true,
     definition: "packages/db-schema/sql/schema.sql",
     callSites: [
       { file: "src/control_plane/repositories/session_mutation_repository.ts", count: 1 },
@@ -81,6 +84,101 @@ export const SESSION_SQL_WRITERS: SessionSqlWriter[] = [
       { file: "src/node/event_session_effect_applier.ts", count: 1 },
     ],
     note: "종료 상태, 사유, 검수 칸, 종료 리비전을 쓴다.",
+  },
+  {
+    name: "session_set_claude_id",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/node/event_session_effect_applier.ts", count: 1 },
+    ],
+    note: "claude_session_id만 쓴다.",
+  },
+  {
+    name: "session_rotate_claude_id",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/node/event_session_effect_applier.ts", count: 1 },
+    ],
+    note: "claude_session_id를 바꾼다.",
+  },
+  {
+    name: "session_append_metadata",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [],
+    note: "metadata와 last_event_id만 쓴다.",
+  },
+  {
+    name: "session_apply_metadata_entry",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/node/event_session_effect_applier.ts", count: 1 },
+      { file: "src/session/persistent_report_service.ts", count: 2 },
+    ],
+    note: "metadata만 쓴다.",
+  },
+  {
+    name: "session_apply_last_chat_message",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/node/event_session_effect_applier.ts", count: 1 },
+    ],
+    note: "last_message만 쓴다.",
+  },
+  {
+    name: "session_update_last_message",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [],
+    note: "last_message만 쓴다.",
+  },
+  {
+    name: "session_update_read_position",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/runtime/live_db_catalog_repository.ts", count: 1 },
+    ],
+    note: "last_read_event_id만 쓴다.",
+  },
+  {
+    name: "session_rename",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/control_plane/repositories/session_mutation_repository.ts", count: 1 },
+      { file: "src/runtime/live_db_catalog_repository.ts", count: 2 },
+    ],
+    note: "display_name만 쓴다.",
+  },
+  {
+    name: "session_assign_folder",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/folders/folder_control_plane_service.ts", count: 1 },
+      { file: "src/session/session_folder_move_repository.ts", count: 1 },
+    ],
+    note: "folder_id만 쓴다.",
+  },
+  {
+    name: "event_append",
+    writesStatus: false,
+    definition: "packages/db-schema/sql/schema.sql",
+    callSites: [
+      { file: "src/board/custom_view_repository.ts", count: 1 },
+      { file: "src/cards/card_control_plane_runtime.ts", count: 1 },
+      { file: "src/conversation/conversation_execution.ts", count: 2 },
+      { file: "src/node/event_ingress_repository.ts", count: 1 },
+      { file: "src/page/page_repository.ts", count: 1 },
+      { file: "src/session/report_timeline_publisher.ts", count: 1 },
+      { file: "src/turn-summary/turn_summary_repository.ts", count: 1 },
+    ],
+    note: "last_event_id만 쓴다.",
   },
 ];
 
@@ -169,14 +267,20 @@ export interface SessionStatusLiteralFile {
 
 /** 새 줄이 생기면 시험이 깨진다. 다른 뜻이면 note에 적는다. */
 export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
-  { file: "src/cards/card_assignee_error.ts", comparisons: 1, lists: 0, sql: 0, note: "담당 세션의 오류 종료를 카드 막힘 대상으로 판정한다." },
+  { file: "src/archive/archive_run.ts", comparisons: 0, lists: 0, sql: 1, note: "archive_runs 실행 기록 상태이며 세션 상태가 아니다" },
+  { file: "src/archive/run_schedule.ts", comparisons: 1, lists: 0, sql: 0, note: "보관 스케줄 판정이 archive_runs 행의 interrupted 상태를 본다. 세션 상태가 아니다." },
+  { file: "src/archive/run_service.ts", comparisons: 1, lists: 0, sql: 0, note: "보관 실행 서비스가 archive_runs 최신 행의 running 상태를 읽는다. 세션 상태가 아니다." },
+  { file: "src/attachments/attachment_poster_ffmpeg.ts", comparisons: 0, lists: 1, sql: 0, note: "ffprobe 명령의 error 로그 수준이며 세션 상태가 아니다." },
+  { file: "src/cards/card_assignee_error.ts", comparisons: 3, lists: 0, sql: 0, note: "담당 세션의 종료 상태와 사유로 자동 재개와 카드 막힘 대상을 판정한다." },
   { file: "src/cards/card_capacity.ts", comparisons: 0, lists: 0, sql: 5, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_change_delivery.ts", comparisons: 1, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_change_notification.ts", comparisons: 2, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
-  { file: "src/cards/card_dispatch_repository.ts", comparisons: 0, lists: 0, sql: 5, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
+  { file: "src/cards/card_control_plane_service.ts", comparisons: 1, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
+  { file: "src/cards/card_dispatch_repository.ts", comparisons: 0, lists: 0, sql: 8, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_dispatch_runtime.ts", comparisons: 4, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
-  { file: "src/cards/card_dispatcher.ts", comparisons: 7, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
+  { file: "src/cards/card_dispatcher.ts", comparisons: 9, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_execution_service.ts", comparisons: 4, lists: 2, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
+  { file: "src/cards/card_interruption_recovery.ts", comparisons: 1, lists: 0, sql: 0, note: "자동 재개 직전에 카드가 여전히 진행 중인지 확인한다." },
   { file: "src/cards/card_orchestration_coordinator.ts", comparisons: 1, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_orchestration_repository.ts", comparisons: 1, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_orchestration_workers.ts", comparisons: 0, lists: 1, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
@@ -233,6 +337,7 @@ export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
   { file: "src/schedule/resume_dispatch_decision.ts", comparisons: 2, lists: 0, sql: 0, note: "한도 재개 판정." },
   { file: "src/schedule/schedule_repository.ts", comparisons: 1, lists: 0, sql: 1, note: "정기 작업 상태." },
   { file: "src/session/child_session_check_repository.ts", comparisons: 0, lists: 0, sql: 1, note: "세션 상태 읽기." },
+  { file: "src/session/session_start_abort_repository.ts", comparisons: 0, lists: 0, sql: 2, note: "세션 상태 읽기." },
   { file: "src/session/recurring_session_creation.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },
   { file: "src/session/session_action_command_errors.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },
   { file: "src/session/session_background_schedule_errors.ts", comparisons: 1, lists: 0, sql: 0, note: "노드 응답 상태." },
@@ -252,5 +357,5 @@ export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
   { file: "src/usage/provider_usage_wire.ts", comparisons: 1, lists: 0, sql: 0, note: "공급자 오류·사용 상태." },
   { file: "src/usage/session_statistics_normalizer.ts", comparisons: 0, lists: 1, sql: 0, note: "공급자 오류·사용 상태." },
   { file: "src/usage/session_statistics_usage_candidates.ts", comparisons: 2, lists: 0, sql: 0, note: "공급자 오류·사용 상태." },
-  { file: "src/usage/usage_summary_service.ts", comparisons: 4, lists: 0, sql: 0, note: "공급자 오류·사용 상태." },
+  { file: "src/usage/usage_summary_service.ts", comparisons: 5, lists: 0, sql: 0, note: "공급자 오류·사용 상태." },
 ];

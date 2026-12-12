@@ -1,7 +1,9 @@
-import { formatDate, formatUsageStatsProviderLabel, usageStatsBucketStarts, usageStatsRange } from "./usage-stats-format";
-import { USAGE_STATS_PROVIDERS, type UsageStatsDayDetail, type UsageStatsInputMaterial, type UsageStatsInputPart, type UsageStatsOverview, type UsageStatsOptions, type UsageStatsPeriod, type UsageStatsProvider, type UsageStatsProviderRow, type UsageStatsProjectRow, type UsageStatsQuery, type UsageStatsRange, type UsageStatsSeriesPoint } from "../../../wire-schema/src/session_statistics";
+import { formatDate, usageStatsBucketStarts, usageStatsRange } from "./usage-stats-format";
+import { USAGE_STATS_UNKNOWN_PROVIDER_LABEL, type UsageStatsDayDetail, type UsageStatsInputMaterial, type UsageStatsInputPart, type UsageStatsOverview, type UsageStatsOptions, type UsageStatsPeriod, type UsageStatsProvider, type UsageStatsProviderRow, type UsageStatsProjectRow, type UsageStatsQuery, type UsageStatsRange, type UsageStatsSeriesPoint } from "../../../wire-schema/src/session_statistics";
 import {
   FIXTURE_MODEL_LABELS,
+  FIXTURE_PROVIDERS,
+  FIXTURE_PROVIDER_LABELS,
   MISSING_TURNS,
   PENDING_TURNS,
   PROJECT_LABELS,
@@ -107,7 +109,7 @@ export function buildUsageStatsDayDetail(
 }
 
 function buildRange(period: UsageStatsPeriod, anchor: string): UsageStatsRange {
-  return usageStatsRange(period, anchor, USAGE_STATS_FIXTURE_AS_OF, "2026-09-01");
+  return usageStatsRange(period, anchor, USAGE_STATS_FIXTURE_AS_OF, "2026-09-01", "Asia/Seoul");
 }
 
 function buildOptions(range: UsageStatsRange): UsageStatsOptions {
@@ -116,8 +118,8 @@ function buildOptions(range: UsageStatsRange): UsageStatsOptions {
   const providers: UsageStatsOptions["providers"] = [];
   const models: UsageStatsOptions["models"] = [];
   const modelRosters: UsageStatsOptions["model_rosters"] = [];
-  for (const provider of USAGE_STATS_PROVIDERS) {
-    providers.push({ provider, label: formatUsageStatsProviderLabel(provider) });
+  for (const provider of FIXTURE_PROVIDERS) {
+    providers.push({ provider, label: serverProviderLabel(provider) });
     const providerModels: UsageStatsOptions["models"] = [];
     for (const record of records) {
       if (record.provider !== provider) continue;
@@ -200,7 +202,7 @@ function buildProviderRows(
 ): UsageStatsProviderRow[] {
   const rows: UsageStatsProviderRow[] = [];
   if (!query.provider && !query.model) {
-    for (const provider of USAGE_STATS_PROVIDERS) {
+    for (const provider of FIXTURE_PROVIDERS) {
       const matching: RawUsageRecord[] = [];
       for (const record of records) if (record.provider === provider) matching.push(record);
       const value = aggregateFixtureUsage(matching, [], [], false, { provider, project_ids: query.project_ids }, since, until);
@@ -347,7 +349,7 @@ function buildSeries(
       const point: UsageStatsSeriesPoint = {
         bucket_start: bucket,
         provider: row.provider,
-        label: row.model ? `${formatUsageStatsProviderLabel(row.provider)} (${row.model})` : formatUsageStatsProviderLabel(row.provider),
+        label: row.model ? `${serverProviderLabel(row.provider)} (${row.model})` : serverProviderLabel(row.provider),
         metrics: row.metrics,
       };
       if (row.model) point.model = row.model;
@@ -462,3 +464,6 @@ function parseDate(value: string): { year: number; month: number; day: number } 
   return { year: Number(parts[0]), month: Number(parts[1]), day: Number(parts[2]) };
 }
 
+function serverProviderLabel(provider: string): string {
+  return provider === "unknown" ? USAGE_STATS_UNKNOWN_PROVIDER_LABEL : FIXTURE_PROVIDER_LABELS[provider] ?? provider;
+}

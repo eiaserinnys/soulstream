@@ -4,12 +4,14 @@ import type {
   SessionFeedState,
 } from "@soulstream/wire-schema/session-feed-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import { coercedNonNegativeIntegerOrZero, nonEmptyStringOrNull } from "../http/input_helpers.js";
 
 export const SESSION_FEED_PROMPT_LIMIT = 200;
 
 const FEED_SUMMARY_KEYS = [
   "agentSessionId",
   "persistentReport",
+  "persistentReportMachineClosed",
   "status",
   "reviewRequired",
   "reviewState",
@@ -18,6 +20,7 @@ const FEED_SUMMARY_KEYS = [
   "sessionType",
   "prompt",
   "lastMessage",
+  "lastActivity",
   "clientId",
   "displayName",
   "nodeId",
@@ -50,10 +53,12 @@ const FEED_SUMMARY_KEYS = [
 
 const FEED_UPDATE_FIELDS = [
   ["persistent_report", "persistent_report", "persistentReport"],
+  ["persistent_report_machine_closed", "persistent_report_machine_closed", "persistentReportMachineClosed"],
   ["card_id", "card_id", "cardId"],
   ["status", "status"],
   ["updated_at", "updated_at", "updatedAt"],
   ["last_message", "last_message", "lastMessage"],
+  ["last_activity", "last_activity", "lastActivity"],
   ["last_event_id", "last_event_id", "lastEventId"],
   ["feed_last_event_id", "feed_last_event_id", "feedLastEventId"],
   ["last_read_event_id", "last_read_event_id", "lastReadEventId"],
@@ -108,11 +113,11 @@ export function projectSessionFeedSummary(
   summary.pendingAttentions = Array.isArray(summary.pendingAttentions)
     ? summary.pendingAttentions
     : [];
-  summary.attentionRevision = nonNegativeInteger(summary.attentionRevision);
+  summary.attentionRevision = coercedNonNegativeIntegerOrZero(summary.attentionRevision);
   summary.recentNotices = Array.isArray(summary.recentNotices)
     ? summary.recentNotices
     : [];
-  summary.notificationWatermark = nonNegativeInteger(summary.notificationWatermark);
+  summary.notificationWatermark = coercedNonNegativeIntegerOrZero(summary.notificationWatermark);
   summary.noticesTruncated = summary.noticesTruncated === true;
   return summary;
 }
@@ -129,7 +134,7 @@ export function projectSessionFeedUpdate(
   agent_session_id: string;
   [key: string]: unknown;
 }) | null {
-  const sessionId = stringValue(update.agent_session_id ?? update.agentSessionId);
+  const sessionId = nonEmptyStringOrNull(update.agent_session_id ?? update.agentSessionId);
   if (sessionId === null) return null;
   const projected: {
     type: "session_updated";
@@ -187,15 +192,6 @@ function timestampMs(value: unknown): number | undefined {
 function positiveInteger(value: unknown): number | undefined {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
-
-function nonNegativeInteger(value: unknown): number {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
 }
 
 function truncateCodepoints(value: string, limit: number): string {

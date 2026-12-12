@@ -6,8 +6,9 @@ import "./globals.css";
 import "./v3/v3-visual-system.css";
 
 import { StrictMode } from "react";
-import { I18nextProvider } from "react-i18next";
-import { createI18n, resolveLanguage } from "@soulstream/i18n";
+import { I18nextProvider, setI18n } from "react-i18next";
+import { resolveLanguage } from "@soulstream/i18n";
+import { dashboardI18n as i18n } from "./components/config/admin-translation";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
@@ -21,7 +22,8 @@ import {ConnectionBoundary} from "./connection/ConnectionBoundary";
 
 void registerDashboardServiceWorker();
 
-const i18n = createI18n(resolveLanguage(localStorage.getItem("soul-language"), navigator.languages));
+setI18n(i18n);
+void i18n.changeLanguage(resolveLanguage(localStorage.getItem("soul-language"), navigator.languages));
 function applyLanguage(language: string) {
   document.documentElement.lang = language;
   localStorage.setItem("soul-language", language);

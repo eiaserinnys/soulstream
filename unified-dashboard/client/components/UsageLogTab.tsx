@@ -1,3 +1,4 @@
+import { clockOptions } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 /**
  * 사용 로그 열람 탭.
@@ -6,7 +7,7 @@ import { useTranslation } from "react-i18next";
  * 연결된 대상으로 건너뛴다. 점수·집계·해석은 두지 않는다 —
  * 이탈을 취소로, 체류를 집중으로 읽는 판단은 사람이 한다.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, useDashboardStore } from "@seosoyoung/soul-ui";
 
 type UiEventRef = { kind: string; id: string } | null;
@@ -45,18 +46,29 @@ export function UsageLogTab({ request = fetch }: { request?: typeof fetch } = {}
   const [installs, setInstalls] = useState<InstallRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const revision = useRef(0);
 
   const setActiveSession = useDashboardStore((s) => s.setActiveSession);
   const selectFolder = useDashboardStore((s) => s.selectFolder);
 
   const range = useMemo(() => dayRange(date), [date]);
 
+  const eventParams = useCallback(() => {
+    const params = new URLSearchParams({ from: range.from, to: range.to, limit: "500" });
+    if (installId) params.set("installId", installId);
+    return params;
+  }, [range.from, range.to, installId]);
+
   const load = useCallback(async () => {
+    revision.current += 1;
     setLoading(true);
     setError(null);
+    setNextCursor(null);
+    setLoadingMore(false);
     try {
-      const params = new URLSearchParams({ from: range.from, to: range.to, limit: "500" });
-      if (installId) params.set("installId", installId);
+      const params = eventParams();
       const [eventsResponse, installsResponse] = await Promise.all([
         request(`/api/ui-events?${params}`, { credentials: "same-origin" }),
         request(
@@ -67,6 +79,7 @@ export function UsageLogTab({ request = fetch }: { request?: typeof fetch } = {}
       if (!eventsResponse.ok) throw new Error(t("admin.log.requestError", { status: eventsResponse.status }));
       const body = await eventsResponse.json();
       setEvents(body.events ?? []);
+      setNextCursor(body.nextCursor ?? null);
       if (installsResponse.ok) {
         setInstalls((await installsResponse.json()).installs ?? []);
       }
@@ -75,9 +88,29 @@ export function UsageLogTab({ request = fetch }: { request?: typeof fetch } = {}
     } finally {
       setLoading(false);
     }
-  }, [range.from, range.to, installId, request, t]);
+  }, [range.from, range.to, eventParams, request, t]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const loadMore = async (cursor: string) => {
+    const current = revision.current;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const params = eventParams();
+      params.set("cursor", cursor);
+      const response = await request(`/api/ui-events?${params}`, { credentials: "same-origin" });
+      if (!response.ok) throw new Error(t("admin.log.requestError", { status: response.status }));
+      const body = await response.json();
+      if (current !== revision.current) return;
+      setEvents((shown) => [...shown, ...(body.events ?? [])]);
+      setNextCursor(body.nextCursor ?? null);
+    } catch (cause) {
+      if (current === revision.current) setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      if (current === revision.current) setLoadingMore(false);
+    }
+  };
 
   /** 연결된 대상으로 이동한다. 이동할 수 없는 대상이면 아무 일도 하지 않는다. */
   const openTarget = (target: UiEventRef): void => {
@@ -173,6 +206,12 @@ export function UsageLogTab({ request = fetch }: { request?: typeof fetch } = {}
         </div>
       )}
 
+      {nextCursor && (
+        <Button variant="outline" size="sm" onClick={() => void loadMore(nextCursor)} disabled={loadingMore}>
+          {t("admin.log.loadMore")}
+        </Button>
+      )}
+
       <p className="text-xs text-muted-foreground">
         {t("admin.log.retention")}
       </p>
@@ -188,7 +227,7 @@ function summarize(attrs: Record<string, unknown>): string {
 
 function clockTime(iso: string, locale: string | undefined): string {
   const parsed = new Date(iso);
-  return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleTimeString(locale);
+  return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleTimeString(locale, { ...clockOptions(), second: "2-digit" });
 }
 
 function todayInputValue(): string {

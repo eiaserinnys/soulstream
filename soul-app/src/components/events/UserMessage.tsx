@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { View, Text, Image, Pressable, StyleSheet } from 'react-native';
@@ -119,6 +120,7 @@ export function UserMessage({
   readContext,
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t), [t]);
   const chatStyles = useMemo(() => makeChatBodyStyles(t), [t]);
   const serverUrl = useSettingsStore((s) => s.serverUrl);
@@ -188,7 +190,7 @@ export function UserMessage({
   const isSystem = caller?.source === 'system';
   const external = caller?.source === 'external';
   const webhook = caller?.transport === 'webhook';
-  const externalTitle = webhook ? '웹훅' : '접속 링크';
+  const externalTitle = translate(webhook ? 'ui:chat.webhook' : 'ui:chat.accessLink');
   const senderColor = presentation === 'manuscript' ? t.colors.textMuted
     : variant === 'intervention' ? t.colors.interventionText : t.colors.accentText;
 
@@ -199,7 +201,7 @@ export function UserMessage({
     serverUrl,
     portraits.normalize,
   );
-  const fallbackChar = pickFallbackChar(caller, profile, session?.userName, '나');
+  const fallbackChar = pickFallbackChar(caller, profile, session?.userName, translate('app-chat:message.selfInitial'));
 
   return (
     <View onLayout={attachmentSignals.hasSignal ? ({ nativeEvent: { layout } }) => setRowWidth(layout.width) : undefined}
@@ -217,11 +219,11 @@ export function UserMessage({
           pendingStatus === 'sending' && styles.pendingSendingBubble]}
       >
         {external && <View style={[styles.senderLine, presentation === 'manuscript' && styles.senderLineManuscript]}>
-          {presentation === 'manuscript' && <View accessible accessibilityLabel={`외부 연동 ${externalTitle}`}>
+          {presentation === 'manuscript' && <View accessible accessibilityLabel={translate('app-chat:message.externalSource', { title: externalTitle })}>
             {webhook ? <MaterialCommunityIcons name="webhook" size={t.iconSize.compact} color={senderColor} />
               : <Ionicons name="link-outline" size={t.iconSize.compact} color={senderColor} />}
           </View>}
-          <Text testID="external-sender-prefix" numberOfLines={1} style={[presentation === 'manuscript' ? styles.senderMeta : styles.senderLabel, styles.senderPrefix, { color: senderColor, opacity: presentation === 'manuscript' ? 1 : 0.6 }]}>외부 연동</Text>
+          <Text testID="external-sender-prefix" numberOfLines={1} style={[presentation === 'manuscript' ? styles.senderMeta : styles.senderLabel, styles.senderPrefix, { color: senderColor, opacity: presentation === 'manuscript' ? 1 : 0.6 }]}>{translate('ui:chat.externalConnection')}</Text>
           {!!caller?.display_name && <Text numberOfLines={1} style={[presentation === 'manuscript' ? styles.senderMeta : styles.senderLabel, styles.senderName, { color: senderColor, opacity: presentation === 'manuscript' ? 1 : 0.85 }]}>{caller.display_name}</Text>}
         </View>}
         {messageKind}
@@ -262,7 +264,7 @@ export function UserMessage({
                 const idx = imageIndex++;
                 return <AttachmentImage key={`${idx}-${uri}`}
                   source={imageAttachmentSources[idx]!} sources={imageAttachmentSources} index={idx}
-                  accessibilityLabel={`첨부 이미지 ${idx + 1}`} />;
+                  accessibilityLabel={translate('app-chat:attachment.imageAttachmentNumber', { index: idx + 1 })} />;
               }
               return <AttachmentChips
                 key={`${attachmentIndex}-${path}`}
@@ -286,7 +288,7 @@ export function UserMessage({
         /> : null}
         {pendingStatus === 'sending' ? (
           <Text testID="pending-message-status" style={[styles.pendingMeta, textStyle]}>
-            보내는 중
+            {translate('ui:chat.sending')}
           </Text>
         ) : null}
         {pendingStatus === 'failed' ? (
@@ -298,21 +300,21 @@ export function UserMessage({
                 ? [styles.pendingReason, textStyle, { color: t.colors.errorText }]
                 : [styles.pendingReason, textStyle]}
             >
-              {failureReason ?? '전달을 확인하지 못했습니다'}
+              {failureReason ?? translate('app-chat:message.deliveryUnconfirmed')}
             </Text>
             <View style={styles.pendingActions}>
               {onRetry ? (
                 <Pressable
                   testID="pending-message-retry"
                   accessibilityRole="button"
-                  accessibilityLabel="다시 보내기"
+                  accessibilityLabel={translate('ui:chat.resend')}
                   style={styles.pendingAction}
                   onPress={onRetry}
                 >
                   <Text style={[styles.pendingActionText, { color: presentation === 'manuscript'
                     ? t.colors.textPrimary
                     : variant === 'intervention' ? t.colors.interventionText : t.colors.accentText }]}>
-                    다시 보내기
+                    {translate('ui:chat.resend')}
                   </Text>
                 </Pressable>
               ) : null}
@@ -320,14 +322,14 @@ export function UserMessage({
                 <Pressable
                   testID="pending-message-restore"
                   accessibilityRole="button"
-                  accessibilityLabel="입력창으로"
+                  accessibilityLabel={translate('ui:chat.restoreInput')}
                   style={styles.pendingAction}
                   onPress={onRestore}
                 >
                   <Text style={[styles.pendingActionText, { color: presentation === 'manuscript'
                     ? t.colors.textPrimary
                     : variant === 'intervention' ? t.colors.interventionText : t.colors.accentText }]}>
-                    입력창으로
+                    {translate('ui:chat.restoreInput')}
                   </Text>
                 </Pressable>
               ) : null}
@@ -341,7 +343,7 @@ export function UserMessage({
           style={styles.avatar}
         />
       ) : external ? (
-        <View style={[styles.avatar, styles.avatarFallback]} accessible accessibilityLabel={`외부 연동 ${externalTitle}`}>
+        <View style={[styles.avatar, styles.avatarFallback]} accessible accessibilityLabel={translate('app-chat:message.externalSource', { title: externalTitle })}>
           {webhook ? <MaterialCommunityIcons name="webhook" size={t.iconSize.messageSender} color={t.colors.textMuted} />
             : <Ionicons name="link-outline" size={t.iconSize.messageSender} color={t.colors.textMuted} />}
         </View>

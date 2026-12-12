@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CardInboxBoard } from "./CardInboxBoard";
 import { FolderCardSection } from "./FolderCardSection";
@@ -11,9 +11,10 @@ import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { reviewCard, reviewDetail } from "./components-review-fixtures";
 import { useCardMembership } from "./use-card-membership";
-(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
+enableReactAct();
 let element:HTMLDivElement,root:Root;
-beforeEach(()=>{vi.useFakeTimers();vi.stubGlobal('ResizeObserver',class {observe(){}disconnect(){}});vi.stubGlobal("matchMedia",(query:string)=>({matches:false,media:query,onchange:null,addListener:vi.fn(),removeListener:vi.fn(),addEventListener:vi.fn(),removeEventListener:vi.fn(),dispatchEvent:vi.fn()}));resetV3InvalidationForTest();useCardStore.getState().reset();element=document.createElement("div");document.body.append(element);root=createRoot(element);});
+beforeEach(()=>{vi.useFakeTimers();vi.stubGlobal('ResizeObserver',class {observe(){}disconnect(){}});vi.stubGlobal("matchMedia",(query:string)=>({matches:false,media:query,onchange:null,addListener:vi.fn(),removeListener:vi.fn(),addEventListener:vi.fn(),removeEventListener:vi.fn(),dispatchEvent:vi.fn()}));resetV3InvalidationForTest();useCardStore.getState().reset();({ container: element, root } = createDomView());});
 afterEach(async()=>{await act(()=>root.unmount());element.remove();vi.unstubAllGlobals();vi.useRealTimers();});
 const row=(id:string)=>({...reviewCard,id,status:"todo" as const});
 const response=(cards:typeof reviewCard[])=>new Response(JSON.stringify({cards}),{status:200});
@@ -235,4 +236,42 @@ it("preserves newer same-version activity and attachments when an older global l
  expect(byId.known).toEqual(fresh);
  expect(details.known.card).toEqual(fresh);
  expect(byId["higher-version"]).toEqual(higherVersion);
+});
+
+it("adds the last day's done cards only when the caller asks for them", async () => {
+ vi.setSystemTime(new Date("2026-12-03T12:00:00.000Z"));
+ const requests: URLSearchParams[] = [];
+ vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+  const query = new URL(String(input), "http://soulstream.test").searchParams;
+  requests.push(query);
+  return response(query.get("status") === "done" ? [{ ...row("closed"), status: "done" }] : [row("open"), { ...row("stray"), status: "done" }]);
+ }));
+ function Probe({ recent }: { recent: boolean }) {
+  const membership = useCardMembership(undefined, [], true, recent || undefined);
+  return <output>{membership.cards.map(item => item.id).join(",")}</output>;
+ }
+ await act(async () => root.render(<Probe recent={false}/>));
+ expect(requests.map(query => query.get("status"))).toEqual([null]);
+ expect(element.textContent).toBe("open");
+ requests.length = 0;
+ await act(async () => root.render(<Probe recent/>));
+ const done = requests.find(query => query.get("status") === "done");
+ expect(Object.fromEntries(done ?? [])).toEqual({ status: "done", view: "summary", completedFrom: "2026-12-02T12:00:00.000Z", limit: "100" });
+ expect(element.textContent).toBe("open,stray,closed");
+});
+
+it("asks for summary rows and keeps the detail fields a card already has in the store",async()=>{
+ const items=reviewCard.items??[{id:1,title:"확인 항목",state:"done" as const,result:"결과",evidence:[],caveat:null,rev:1,confirmed:null,fixOpen:0,reopened:null,from:null,createdAt:reviewCard.createdAt,reportedAt:reviewCard.createdAt,display:"reported" as const}];
+ const full={...row("loaded"),request:"요".repeat(260),brief:"인계",items};
+ const listedItems=items.map(({id,title,display,state,confirmed})=>({id,title,display,state,confirmed}));
+ const summary=(card:CardRow)=>{const {brief:_brief,...rest}=card;return {...rest,request:rest.request.slice(0,200),items:listedItems};};
+ const fetch=vi.fn(async(_url:string)=>new Response(JSON.stringify({cards:[summary(full),summary({...full,id:"unopened"})]}),{status:200}));
+ vi.stubGlobal("fetch",fetch);
+ useCardStore.getState().putCards([full]);
+ const Probe=()=>{useCardMembership(undefined,[],true,true);return null;};
+ await act(async()=>root.render(<Probe/>));
+ expect(fetch.mock.calls.map(([url])=>new URL(url,"http://test").searchParams.get("view"))).toEqual(["summary","summary"]);
+ expect(useCardStore.getState().byId.loaded).toMatchObject({request:full.request,brief:"인계",items});
+ expect(useCardStore.getState().byId.unopened).toMatchObject({request:full.request.slice(0,200),brief:""});
+ expect(useCardStore.getState().byId.unopened.items?.map(item=>item.evidence)).toEqual(listedItems.map(()=>[]));
 });

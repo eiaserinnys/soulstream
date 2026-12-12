@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createApp,
@@ -82,9 +82,7 @@ describe("session history/read-only route harness", () => {
     await withProvider.app.close();
   });
 
-  it("registers the Python auth contract and preserves viewport before events order", async () => {
-    const { app } = createHarness();
-
+  it("registers the Python auth contract and preserves viewport before events order", () => {
     expect(sessionHistoryRouteAuthRequirements).toEqual({
       "GET /api/sessions/:session_id/events/viewport": true,
       "GET /api/sessions/:session_id/events/:event_id": true,
@@ -116,48 +114,28 @@ describe("session history/read-only route harness", () => {
       [11, "GET", "/api/sessions/{session_id}/timeline/{timeline_id}/trace", true],
       [12, "GET", "/api/sessions/{session_id}/events", true],
     ]);
-
-    await app.close();
   });
 
   it("routes events viewport to readViewport instead of the generic events SSE route", async () => {
-    const provider = createProvider({
-      readViewport: vi.fn(async () => [
-        {
-          id: 1,
-          parent_event_id: null,
-          event_type: "user_message",
-          depth: 0,
-          y_start: 1,
-          y_end: 5,
-          payload: {},
-        },
-      ]),
-    });
+    const viewportRow = {
+      id: 1,
+      parent_event_id: null,
+      event_type: "user_message",
+      depth: 0,
+      y_start: 1,
+      y_end: 5,
+      payload: {},
+    };
+    const provider = createProvider({ readViewport: vi.fn(async () => [viewportRow]) });
     const { app } = createHarness(provider);
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events/viewport?y_min=1&y_max=50",
-    });
+    const response = await get(app, "/api/sessions/sess-1/events/viewport?y_min=1&y_max=50");
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual([
-      {
-        id: 1,
-        parent_event_id: null,
-        event_type: "user_message",
-        depth: 0,
-        y_start: 1,
-        y_end: 5,
-        payload: {},
-      },
-    ]);
+    expect(response.json()).toEqual([viewportRow]);
     expect(provider.readViewport).toHaveBeenCalledWith("sess-1", 1, 50);
     expect(provider.readLastEventId).not.toHaveBeenCalled();
     expect(provider.streamEventsRaw).not.toHaveBeenCalled();
-
-    await app.close();
   });
 
   it("returns the stored single event payload for the full-content view", async () => {
@@ -170,10 +148,7 @@ describe("session history/read-only route harness", () => {
     const readEvent = vi.fn(async () => ({ id: 42, event }));
     const { app } = createHarness(createProvider({ readEvent }));
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events/42",
-    });
+    const response = await get(app, "/api/sessions/sess-1/events/42");
 
     expect(response.statusCode).toBe(200);
     expect(response.headers["cache-control"]).toContain("private");
@@ -181,48 +156,27 @@ describe("session history/read-only route harness", () => {
     expect(response.json()).toEqual({ id: 42, event });
     expect(readEvent).toHaveBeenCalledWith("sess-1", 42);
 
-    const defaultApp = createApp({ config });
-    expect(
-      await defaultApp.inject({ method: "GET", url: "/api/sessions/sess-1/events/42" }),
-    ).toMatchObject({ statusCode: 404 });
-    await defaultApp.close();
-
-    await app.close();
+    const defaultApp = track(createApp({ config }));
+    expect(await get(defaultApp, "/api/sessions/sess-1/events/42")).toMatchObject({ statusCode: 404 });
   });
 
   it("validates the single event id before access and reports a missing event", async () => {
     const readEvent = vi.fn(async () => null);
-    const accessProvider: SessionResourceAccessProvider = {
-      requireSessionAccess: vi.fn(async () => undefined),
-      requireFolderAccess: vi.fn(async () => undefined),
-      resolveAccess: vi.fn(async () => ({ restricted: false, allowedFolderIds: [] })),
-    };
-    const { app } = createHarness(createProvider({ readEvent }), accessProvider);
+    const accessProvider = allowAccess();
+    const { app } = createHarness(createProvider({ readEvent }), { accessProvider });
 
     for (const rawEventId of ["abc", "0", "1.5", "9007199254740992"]) {
-      const response = await app.inject({
-        method: "GET",
-        url: `/api/sessions/sess-1/events/${rawEventId}`,
-      });
+      const response = await get(app, `/api/sessions/sess-1/events/${rawEventId}`);
       expect(response.statusCode).toBe(400);
-      expect(response.json()).toMatchObject({
-        error: { code: "SESSION_EVENT_INVALID_ID" },
-      });
+      expect(response.json()).toMatchObject({ error: { code: "SESSION_EVENT_INVALID_ID" } });
     }
     expect(accessProvider.requireSessionAccess).not.toHaveBeenCalled();
     expect(readEvent).not.toHaveBeenCalled();
 
-    const missing = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events/43",
-    });
+    const missing = await get(app, "/api/sessions/sess-1/events/43");
     expect(missing.statusCode).toBe(404);
-    expect(missing.json()).toMatchObject({
-      error: { code: "SESSION_EVENT_NOT_FOUND" },
-    });
+    expect(missing.json()).toMatchObject({ error: { code: "SESSION_EVENT_NOT_FOUND" } });
     expect(readEvent).toHaveBeenCalledWith("sess-1", 43);
-
-    await app.close();
   });
 
   it("keeps the static viewport route ahead of the single event route", async () => {
@@ -230,45 +184,22 @@ describe("session history/read-only route harness", () => {
     const readEvent = vi.fn(async () => ({ id: 5, event: {} }));
     const { app } = createHarness(createProvider({ readViewport, readEvent }));
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events/viewport?y_min=1&y_max=5",
-    });
+    const response = await get(app, "/api/sessions/sess-1/events/viewport?y_min=1&y_max=5");
 
     expect(response.statusCode).toBe(200);
     expect(readViewport).toHaveBeenCalledWith("sess-1", 1, 5);
     expect(readEvent).not.toHaveBeenCalled();
-
-    await app.close();
   });
 
   it("stops the single event read when session access denies the request", async () => {
     const readEvent = vi.fn(async () => ({ id: 42, event: {} }));
-    const accessProvider: SessionResourceAccessProvider = {
-      requireSessionAccess: vi.fn(async () => {
-        throw new SessionResourceAccessError(
-          "SESSION_ACCESS_DENIED",
-          "Folder access denied",
-          403,
-        );
-      }),
-      requireFolderAccess: vi.fn(async () => undefined),
-      resolveAccess: vi.fn(async () => ({ restricted: true, allowedFolderIds: [] })),
-    };
-    const { app } = createHarness(createProvider({ readEvent }), accessProvider);
+    const { app } = createHarness(createProvider({ readEvent }), { accessProvider: denyAccess() });
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events/42",
-    });
+    const response = await get(app, "/api/sessions/sess-1/events/42");
 
     expect(response.statusCode).toBe(403);
-    expect(response.json()).toMatchObject({
-      error: { code: "SESSION_ACCESS_DENIED" },
-    });
+    expect(response.json()).toMatchObject({ error: { code: "SESSION_ACCESS_DENIED" } });
     expect(readEvent).not.toHaveBeenCalled();
-
-    await app.close();
   });
 
   it("returns the exact get_session_story response contract", async () => {
@@ -287,15 +218,10 @@ describe("session history/read-only route harness", () => {
       fold_count: 2,
       updated_at: "2026-07-30T16:59:00.000Z",
     };
-    const provider = createProvider({
-      readStory: vi.fn(async () => story),
-    });
+    const provider = createProvider({ readStory: vi.fn(async () => story) });
     const { app } = createHarness(provider);
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess%2F1/story",
-    });
+    const response = await get(app, "/api/sessions/sess%2F1/story");
 
     expect(response.statusCode).toBe(200);
     expect(Object.keys(response.json())).toEqual([
@@ -308,8 +234,6 @@ describe("session history/read-only route harness", () => {
     ]);
     expect(response.json()).toEqual(story);
     expect(provider.readStory).toHaveBeenCalledWith("sess/1");
-
-    await app.close();
   });
 
   it("mirrors the turn summary count, index, and range contract", async () => {
@@ -346,23 +270,12 @@ describe("session history/read-only route harness", () => {
       };
     });
     const { app } = createHarness(createProvider({ readTurnSummaries }));
+    const turnSummaries = "/api/sessions/sess-1/turn-summaries";
 
-    const count = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/turn-summaries?mode=count",
-    });
-    const index = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/turn-summaries?mode=index&turn_number=9",
-    });
-    const range = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/turn-summaries?mode=range&from_turn_number=2&limit=100",
-    });
-    const invalid = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/turn-summaries?mode=range&from_turn_number=4&to_turn_number=3",
-    });
+    const count = await get(app, `${turnSummaries}?mode=count`);
+    const index = await get(app, `${turnSummaries}?mode=index&turn_number=9`);
+    const range = await get(app, `${turnSummaries}?mode=range&from_turn_number=2&limit=100`);
+    const invalid = await get(app, `${turnSummaries}?mode=range&from_turn_number=4&to_turn_number=3`);
 
     expect(count.json()).toEqual({
       session_id: "sess-1",
@@ -389,30 +302,34 @@ describe("session history/read-only route harness", () => {
     });
     expect(invalid.statusCode).toBe(400);
     expect(readTurnSummaries).toHaveBeenCalledTimes(3);
-
-    await app.close();
   });
 
   it("validates required positive viewport bounds before calling the provider", async () => {
     const provider = createProvider();
     const { app } = createHarness(provider);
 
-    const missing = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events/viewport?y_min=1",
-    });
-    const zero = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events/viewport?y_min=0&y_max=50",
-    });
-
-    expect(missing.statusCode).toBe(400);
-    expect(missing.json()).toMatchObject({ error: { code: "INVALID_QUERY" } });
-    expect(zero.statusCode).toBe(400);
-    expect(zero.json()).toMatchObject({ error: { code: "INVALID_QUERY" } });
+    for (const query of ["y_min=1", "y_min=0&y_max=50"]) {
+      const response = await get(app, `/api/sessions/sess-1/events/viewport?${query}`);
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ error: { code: "INVALID_QUERY" } });
+    }
     expect(provider.readViewport).not.toHaveBeenCalled();
+  });
 
-    await app.close();
+  it("rejects a viewport wider than 500 rows before calling the provider", async () => {
+    const provider = createProvider();
+    const { app } = createHarness(provider);
+
+    const widest = await get(app, "/api/sessions/sess-1/events/viewport?y_min=2&y_max=501");
+    const tooWide = await get(app, "/api/sessions/sess-1/events/viewport?y_min=1&y_max=501");
+
+    expect(widest.statusCode).toBe(200);
+    expect(tooWide.statusCode).toBe(400);
+    expect(tooWide.json()).toMatchObject({
+      error: { code: "INVALID_QUERY", message: expect.stringContaining("Invalid viewport range") },
+    });
+    expect(provider.readViewport).toHaveBeenCalledTimes(1);
+    expect(provider.readViewport).toHaveBeenCalledWith("sess-1", 2, 501);
   });
 
   it("maps messages and timeline pages to Python-compatible next_cursor responses", async () => {
@@ -428,14 +345,8 @@ describe("session history/read-only route harness", () => {
     });
     const { app } = createHarness(provider);
 
-    const messages = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/messages?before=cursor-1",
-    });
-    const timeline = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/timeline?limit=25&before=cursor-2",
-    });
+    const messages = await get(app, "/api/sessions/sess-1/messages?before=cursor-1");
+    const timeline = await get(app, "/api/sessions/sess-1/timeline?limit=25&before=cursor-2");
 
     expect(messages.statusCode).toBe(200);
     expect(messages.json()).toEqual({
@@ -450,8 +361,6 @@ describe("session history/read-only route harness", () => {
       next_cursor: "2026-05-02T11:00:00+00:00,9",
     });
     expect(provider.readTimeline).toHaveBeenCalledWith("sess-1", "cursor-2", 25);
-
-    await app.close();
   });
 
   it("returns the matched conversation turn with bounded adjacent turns", async () => {
@@ -486,10 +395,10 @@ describe("session history/read-only route harness", () => {
     const readConversationContext = vi.fn(async () => context);
     const { app } = createHarness(createProvider({ readConversationContext }));
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/conversation-context?event_id=42&before_turns=2&after_turns=1",
-    });
+    const response = await get(
+      app,
+      "/api/sessions/sess-1/conversation-context?event_id=42&before_turns=2&after_turns=1",
+    );
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual(context);
@@ -498,28 +407,14 @@ describe("session history/read-only route harness", () => {
       beforeTurns: 2,
       afterTurns: 1,
     });
-
-    await app.close();
   });
 
   it("supports explicit latest-conversation context and rejects invalid turn windows", async () => {
-    const readConversationContext = vi.fn(async () => ({
-      session_id: "sess-1",
-      anchor: "latest_conversation" as const,
-      match_event_id: null,
-      match_turn_number: null,
-      turns: [],
-    }));
+    const readConversationContext = vi.fn(async () => emptyContext("sess-1"));
     const { app } = createHarness(createProvider({ readConversationContext }));
 
-    const latest = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/conversation-context?before_turns=1&after_turns=0",
-    });
-    const invalid = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/conversation-context?event_id=0&before_turns=3",
-    });
+    const latest = await get(app, "/api/sessions/sess-1/conversation-context?before_turns=1&after_turns=0");
+    const invalid = await get(app, "/api/sessions/sess-1/conversation-context?event_id=0&before_turns=3");
 
     expect(latest.statusCode).toBe(200);
     expect(readConversationContext).toHaveBeenCalledWith("sess-1", {
@@ -529,18 +424,13 @@ describe("session history/read-only route harness", () => {
     });
     expect(invalid.statusCode).toBe(400);
     expect(readConversationContext).toHaveBeenCalledTimes(1);
-
-    await app.close();
   });
 
   it("returns EVENT_NOT_FOUND without leaking an event from another session", async () => {
     const readConversationContext = vi.fn(async () => null);
     const { app } = createHarness(createProvider({ readConversationContext }));
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/conversation-context?event_id=91",
-    });
+    const response = await get(app, "/api/sessions/sess-1/conversation-context?event_id=91");
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual({
@@ -550,41 +440,26 @@ describe("session history/read-only route harness", () => {
         details: {},
       },
     });
-
-    await app.close();
   });
 
   it("rejects messages and timeline limits outside the 1..200 range", async () => {
     const provider = createProvider();
     const { app } = createHarness(provider);
 
-    const tooSmall = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/messages?limit=0",
-    });
-    const tooLarge = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/timeline?limit=201",
-    });
+    const tooSmall = await get(app, "/api/sessions/sess-1/messages?limit=0");
+    const tooLarge = await get(app, "/api/sessions/sess-1/timeline?limit=201");
 
     expect(tooSmall.statusCode).toBe(400);
     expect(tooLarge.statusCode).toBe(400);
     expect(provider.readMessages).not.toHaveBeenCalled();
     expect(provider.readTimeline).not.toHaveBeenCalled();
-
-    await app.close();
   });
 
   it("returns the Python TRACE_NOT_FOUND envelope when timeline trace is missing", async () => {
-    const provider = createProvider({
-      readTimelineTrace: vi.fn(async () => null),
-    });
+    const provider = createProvider({ readTimelineTrace: vi.fn(async () => null) });
     const { app } = createHarness(provider);
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/timeline/tool%3Amissing/trace",
-    });
+    const response = await get(app, "/api/sessions/sess-1/timeline/tool%3Amissing/trace");
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual({
@@ -595,42 +470,34 @@ describe("session history/read-only route harness", () => {
       },
     });
     expect(provider.readTimelineTrace).toHaveBeenCalledWith("sess-1", "tool:missing");
-
-    await app.close();
   });
 
   it("checks session access before every history read route", async () => {
     const provider = createProvider({
       readViewport: vi.fn(async () => []),
       readMessages: vi.fn(async () => page([], null)),
-      readConversationContext: vi.fn(async () => ({
-        session_id: "sess-1",
-        anchor: "latest_conversation" as const,
-        match_event_id: null,
-        match_turn_number: null,
-        turns: [],
-      })),
+      readConversationContext: vi.fn(async () => emptyContext("sess-1")),
       readTimeline: vi.fn(async () => page([], null)),
       readTimelineTrace: vi.fn(async () => ({ trace: [] })),
       readStory: vi.fn(async () => emptyStory()),
       readLastEventId: vi.fn(async () => 9),
     });
-    const accessProvider: SessionResourceAccessProvider = {
-      requireSessionAccess: vi.fn(async () => undefined),
-      requireFolderAccess: vi.fn(async () => undefined),
-      resolveAccess: vi.fn(async () => ({ restricted: false, allowedFolderIds: [] })),
-    };
-    const { app } = createHarness(provider, accessProvider);
+    const accessProvider = allowAccess();
+    const { app } = createHarness(provider, { accessProvider });
 
-    await app.inject({ method: "GET", url: "/api/sessions/sess-1/events/viewport?y_min=1&y_max=5" });
-    await app.inject({ method: "GET", url: "/api/sessions/sess-1/events/42" });
-    await app.inject({ method: "GET", url: "/api/sessions/sess-1/messages" });
-    await app.inject({ method: "GET", url: "/api/sessions/sess-1/conversation-context" });
-    await app.inject({ method: "GET", url: "/api/sessions/sess-1/timeline" });
-    await app.inject({ method: "GET", url: "/api/sessions/sess-1/timeline/tool%3A1/trace" });
-    await app.inject({ method: "GET", url: "/api/sessions/sess-1/story" });
-    await app.inject({ method: "GET", url: "/api/sessions/sess-1/turn-summaries?mode=count" });
-    await app.inject({ method: "GET", url: "/api/sessions/sess-1/events" });
+    for (const url of [
+      "/api/sessions/sess-1/events/viewport?y_min=1&y_max=5",
+      "/api/sessions/sess-1/events/42",
+      "/api/sessions/sess-1/messages",
+      "/api/sessions/sess-1/conversation-context",
+      "/api/sessions/sess-1/timeline",
+      "/api/sessions/sess-1/timeline/tool%3A1/trace",
+      "/api/sessions/sess-1/story",
+      "/api/sessions/sess-1/turn-summaries?mode=count",
+      "/api/sessions/sess-1/events",
+    ]) {
+      await get(app, url);
+    }
 
     expect(accessProvider.requireSessionAccess).toHaveBeenCalledTimes(9);
     expect(accessProvider.requireSessionAccess).toHaveBeenCalledWith(
@@ -645,76 +512,37 @@ describe("session history/read-only route harness", () => {
     expect(provider.readStory).toHaveBeenCalled();
     expect(provider.readTurnSummaries).toHaveBeenCalled();
     expect(provider.readLastEventId).toHaveBeenCalled();
-
-    await app.close();
   });
 
   it("stops history providers when session access denies the request", async () => {
     const provider = createProvider();
-    const accessProvider: SessionResourceAccessProvider = {
-      requireSessionAccess: vi.fn(async () => {
-        throw new SessionResourceAccessError(
-          "SESSION_ACCESS_DENIED",
-          "Folder access denied",
-          403,
-        );
-      }),
-      requireFolderAccess: vi.fn(async () => undefined),
-      resolveAccess: vi.fn(async () => ({ restricted: true, allowedFolderIds: [] })),
-    };
-    const { app } = createHarness(provider, accessProvider);
+    const { app } = createHarness(provider, { accessProvider: denyAccess() });
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-denied/messages",
-    });
+    const response = await get(app, "/api/sessions/sess-denied/messages");
 
     expect(response.statusCode).toBe(403);
-    expect(response.json()).toMatchObject({
-      error: { code: "SESSION_ACCESS_DENIED" },
-    });
+    expect(response.json()).toMatchObject({ error: { code: "SESSION_ACCESS_DENIED" } });
     expect(provider.readMessages).not.toHaveBeenCalled();
-
-    await app.close();
   });
 
   it("sends init then history_sync and skips history replay when after_id is zero", async () => {
-    const provider = createProvider({
-      readLastEventId: vi.fn(async () => 42),
-    });
+    const provider = createProvider({ readLastEventId: vi.fn(async () => 42) });
     const { app } = createHarness(provider);
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events",
-    });
+    const response = await get(app, "/api/sessions/sess-1/events");
 
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toContain("text/event-stream");
-    expect(response.body).toBe(
-      'event: init\n' +
-        'data: {"agentSessionId":"sess-1"}\n\n' +
-        'event: history_sync\n' +
-        'data: {"type":"history_sync","last_event_id":42,"is_live":false,"reset_required":false}\n\n',
-    );
+    expect(response.body).toBe(INIT_FRAME + syncFrame(42, false));
     expect(provider.readLastEventId).toHaveBeenCalledWith("sess-1");
     expect(provider.streamEventsRaw).not.toHaveBeenCalled();
-
-    await app.close();
   });
 
   it("subscribes before the baseline read and flushes pending live events after history_sync", async () => {
-    let liveListener: ((event: Record<string, unknown>) => void) | undefined;
-    const unsubscribe = vi.fn();
-    const liveEvents: SessionHistoryLiveEventSource = {
-      subscribe: vi.fn((_sessionId, listener) => {
-        liveListener = listener;
-        return unsubscribe;
-      }),
-    };
+    const live = createLiveSource();
     const provider = createProvider({
       readLastEventId: vi.fn(async () => {
-        liveListener?.({
+        live.emit({
           type: "event",
           agentSessionId: "sess-1",
           event: {
@@ -726,110 +554,51 @@ describe("session history/read-only route harness", () => {
         return 42;
       }),
     });
-    const app = createApp({
-      config,
-      sessionHistoryRoutes: {
-        provider,
-        liveEvents,
-        closeAfterHistorySync: true,
-      },
-    });
+    const { app } = createHarness(provider, { liveEvents: live.liveEvents });
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events",
-    });
+    const response = await get(app, "/api/sessions/sess-1/events");
 
     expect(response.statusCode).toBe(200);
     expect(response.body).toBe(
-        'event: init\n' +
-        'data: {"agentSessionId":"sess-1"}\n\n' +
-        'event: history_sync\n' +
-        'data: {"type":"history_sync","last_event_id":42,"is_live":true,"reset_required":false}\n\n' +
+      INIT_FRAME + syncFrame(42, true) +
         'event: assistant_message\n' +
         'id: 43\n' +
         'data: {"_event_id":43,"type":"assistant_message","content":"arrived during baseline"}\n\n',
     );
-    expect(liveEvents.subscribe).toHaveBeenCalledWith("sess-1", expect.any(Function));
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
-    await app.close();
+    expect(live.liveEvents.subscribe).toHaveBeenCalledWith("sess-1", expect.any(Function));
+    expect(live.unsubscribe).toHaveBeenCalledTimes(1);
   });
 
   it("discards the queued live prefix included in the text snapshot boundary", async () => {
-    let liveListener: ((event: Record<string, unknown>) => void) | undefined;
-    const liveEvents: SessionHistoryLiveEventSource = {
-      subscribe: vi.fn((_sessionId, listener) => {
-        liveListener = listener;
-        return vi.fn();
-      }),
-      snapshotLiveText: vi.fn(() => ({
-        throughLiveSeq: 2,
-        streams: [{
-          streamIdentity: "stream-1",
-          text: "snap",
-          updatedAt: "2026-09-06T12:00:00.000Z",
-          truncated: false,
-          resetRequired: false,
-          recovery: "none" as const,
-        }],
-      })),
-    };
+    const live = createLiveSource(textSnapshot("stream-1", "snap", 2));
+    const textDelta = (text: string, liveSeq: number) => ({
+      agent_session_id: "sess-1",
+      event: { type: "text_delta", text, streamIdentity: "stream-1", liveSeq, liveTextMode: "replace" },
+    });
     const provider = createProvider({
       readLastEventId: vi.fn(async () => {
-        liveListener?.({
-          agent_session_id: "sess-1",
-          event: {
-            type: "text_delta",
-            text: "snap",
-            streamIdentity: "stream-1",
-            liveSeq: 2,
-            liveTextMode: "replace",
-          },
-        });
-        liveListener?.({
-          agent_session_id: "sess-1",
-          event: {
-            type: "text_delta",
-            text: "shot",
-            streamIdentity: "stream-1",
-            liveSeq: 3,
-            liveTextMode: "replace",
-          },
-        });
+        live.emit(textDelta("snap", 2));
+        live.emit(textDelta("shot", 3));
         return 41;
       }),
     });
-    const app = createApp({
-      config,
-      sessionHistoryRoutes: {
-        provider,
-        liveEvents,
-        closeAfterHistorySync: true,
-      },
-    });
+    const { app } = createHarness(provider, { liveEvents: live.liveEvents });
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events",
-    });
+    const response = await get(app, "/api/sessions/sess-1/events");
 
     expect(response.statusCode).toBe(200);
     expect(response.body).toBe(
-      'event: init\n' +
-        'data: {"agentSessionId":"sess-1"}\n\n' +
+      INIT_FRAME +
         'event: text_snapshot\n' +
         'data: {"type":"text_snapshot","basedOnEventId":41,"throughLiveSeq":2,"streams":[{"streamIdentity":"stream-1","text":"snap","updatedAt":"2026-09-06T12:00:00.000Z","truncated":false,"resetRequired":false,"recovery":"none"}]}\n\n' +
-        'event: history_sync\n' +
-        'data: {"type":"history_sync","last_event_id":41,"is_live":true,"reset_required":false}\n\n' +
+        syncFrame(41, true) +
         'event: text_delta\n' +
         'data: {"type":"text_delta","text":"shot","streamIdentity":"stream-1","liveSeq":3,"liveTextMode":"replace"}\n\n',
     );
     expect(response.body).not.toContain('"liveSeq":2');
-    await app.close();
   });
 
-  it("reasserts a post-snapshot final after stale text when durable replay already emitted its event id", async () => {
-    let liveListener: ((event: Record<string, unknown>) => void) | undefined;
+  describe("post-snapshot final reassertion", () => {
     const finalPayload = {
       _event_id: 43,
       type: "assistant_message",
@@ -840,162 +609,68 @@ describe("session history/read-only route harness", () => {
       liveSeq: 3,
       liveTextMode: "replace",
     };
-    const liveEvents: SessionHistoryLiveEventSource = {
-      subscribe: vi.fn((_sessionId, listener) => {
-        liveListener = listener;
-        return vi.fn();
-      }),
-      snapshotLiveText: vi.fn(() => ({
-        throughLiveSeq: 2,
-        streams: [{
-          streamIdentity: "codex_sdk:aXRlbS0x",
-          text: "partial",
-          updatedAt: "2026-09-06T12:00:00.000Z",
-          truncated: false,
-          resetRequired: false,
-          recovery: "none" as const,
-        }],
-      })),
-    };
-    const provider = createProvider({
-      readLastEventId: vi.fn(async () => 43),
-      streamEventsRaw: vi.fn(async function* () {
-        liveListener?.({
-          agent_session_id: "sess-1",
-          event: finalPayload,
-        });
-        yield {
-          eventId: 43,
-          eventType: "assistant_message",
-          payloadText: JSON.stringify(finalPayload),
-        };
-      }),
-    });
-    const app = createApp({
-      config,
-      sessionHistoryRoutes: {
-        provider,
-        liveEvents,
-        closeAfterHistorySync: true,
-      },
+    const finalFrame = `event: assistant_message\nid: 43\ndata: ${JSON.stringify(finalPayload)}\n\n`;
+    const emitFinal = (live: ReturnType<typeof createLiveSource>) =>
+      live.emit({ agent_session_id: "sess-1", event: finalPayload });
+
+    it("reasserts a post-snapshot final after stale text when durable replay already emitted its event id", async () => {
+      const live = createLiveSource(textSnapshot("codex_sdk:aXRlbS0x", "partial", 2));
+      const provider = createProvider({
+        readLastEventId: vi.fn(async () => 43),
+        streamEventsRaw: vi.fn(async function* () {
+          emitFinal(live);
+          yield {
+            eventId: 43,
+            eventType: "assistant_message",
+            payloadText: JSON.stringify(finalPayload),
+          };
+        }),
+      });
+      const { app } = createHarness(provider, { liveEvents: live.liveEvents });
+
+      const response = await get(app, "/api/sessions/sess-1/events?lastEventId=42");
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toBe(
+        INIT_FRAME +
+          finalFrame +
+          'event: text_snapshot\n' +
+          'data: {"type":"text_snapshot","basedOnEventId":43,"throughLiveSeq":2,"streams":[{"streamIdentity":"codex_sdk:aXRlbS0x","text":"partial","updatedAt":"2026-09-06T12:00:00.000Z","truncated":false,"resetRequired":false,"recovery":"none"}]}\n\n' +
+          syncFrame(43, true) +
+          finalFrame,
+      );
     });
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events?lastEventId=42",
-    });
+    it("reasserts a post-snapshot final when a zero cursor watermark already includes it", async () => {
+      const live = createLiveSource(textSnapshot("codex_sdk:aXRlbS0x", "partial", 2));
+      const provider = createProvider({
+        readLastEventId: vi.fn(async () => {
+          emitFinal(live);
+          return 43;
+        }),
+      });
+      const { app } = createHarness(provider, { liveEvents: live.liveEvents });
 
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toBe(
-      'event: init\n' +
-        'data: {"agentSessionId":"sess-1"}\n\n' +
-        'event: assistant_message\n' +
-        'id: 43\n' +
-        `data: ${JSON.stringify(finalPayload)}\n\n` +
-        'event: text_snapshot\n' +
-        'data: {"type":"text_snapshot","basedOnEventId":43,"throughLiveSeq":2,"streams":[{"streamIdentity":"codex_sdk:aXRlbS0x","text":"partial","updatedAt":"2026-09-06T12:00:00.000Z","truncated":false,"resetRequired":false,"recovery":"none"}]}\n\n' +
-        'event: history_sync\n' +
-        'data: {"type":"history_sync","last_event_id":43,"is_live":true,"reset_required":false}\n\n' +
-        'event: assistant_message\n' +
-        'id: 43\n' +
-        `data: ${JSON.stringify(finalPayload)}\n\n`,
-    );
-    await app.close();
-  });
+      const response = await get(app, "/api/sessions/sess-1/events");
 
-  it("reasserts a post-snapshot final when a zero cursor watermark already includes it", async () => {
-    let liveListener: ((event: Record<string, unknown>) => void) | undefined;
-    const finalPayload = {
-      _event_id: 43,
-      type: "assistant_message",
-      content: "complete",
-      item_id: "item-1",
-      _final_for_live_stream: true,
-      streamIdentity: "codex_sdk:aXRlbS0x",
-      liveSeq: 3,
-      liveTextMode: "replace",
-    };
-    const liveEvents: SessionHistoryLiveEventSource = {
-      subscribe: vi.fn((_sessionId, listener) => {
-        liveListener = listener;
-        return vi.fn();
-      }),
-      snapshotLiveText: vi.fn(() => ({
-        throughLiveSeq: 2,
-        streams: [{
-          streamIdentity: "codex_sdk:aXRlbS0x",
-          text: "partial",
-          updatedAt: "2026-09-06T12:00:00.000Z",
-          truncated: false,
-          resetRequired: false,
-          recovery: "none" as const,
-        }],
-      })),
-    };
-    const provider = createProvider({
-      readLastEventId: vi.fn(async () => {
-        liveListener?.({
-          agent_session_id: "sess-1",
-          event: finalPayload,
-        });
-        return 43;
-      }),
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain(syncFrame(43, true) + finalFrame);
     });
-    const app = createApp({
-      config,
-      sessionHistoryRoutes: {
-        provider,
-        liveEvents,
-        closeAfterHistorySync: true,
-      },
-    });
-
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events",
-    });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toContain(
-      'event: history_sync\n' +
-        'data: {"type":"history_sync","last_event_id":43,"is_live":true,"reset_required":false}\n\n' +
-        'event: assistant_message\n' +
-        'id: 43\n' +
-        `data: ${JSON.stringify(finalPayload)}\n\n`,
-    );
-    await app.close();
   });
 
   it.each(["intervention_sent", "session_ended"] as const)(
     "replays a persisted %s boundary after a snapshot that predates it",
     async (type) => {
-      let liveListener: ((event: Record<string, unknown>) => void) | undefined;
+      const live = createLiveSource(textSnapshot("stream-a", "stale preview", 10));
       const boundary = {
         _event_id: 42,
         type,
         text: "next turn",
         liveSeq: 11,
       };
-      const liveEvents: SessionHistoryLiveEventSource = {
-        subscribe: vi.fn((_sessionId, listener) => {
-          liveListener = listener;
-          return vi.fn();
-        }),
-        snapshotLiveText: vi.fn(() => ({
-          throughLiveSeq: 10,
-          streams: [{
-            streamIdentity: "stream-a",
-            text: "stale preview",
-            updatedAt: "2026-09-06T12:00:00.000Z",
-            truncated: false,
-            resetRequired: false,
-            recovery: "none" as const,
-          }],
-        })),
-      };
       const provider = createProvider({
         readLastEventId: vi.fn(async () => {
-          liveListener?.({ agent_session_id: "sess-1", event: boundary });
+          live.emit({ agent_session_id: "sess-1", event: boundary });
           return 42;
         }),
         streamEventsRaw: vi.fn(async function* () {
@@ -1006,19 +681,9 @@ describe("session history/read-only route harness", () => {
           };
         }),
       });
-      const app = createApp({
-        config,
-        sessionHistoryRoutes: {
-          provider,
-          liveEvents,
-          closeAfterHistorySync: true,
-        },
-      });
+      const { app } = createHarness(provider, { liveEvents: live.liveEvents });
 
-      const response = await app.inject({
-        method: "GET",
-        url: "/api/sessions/sess-1/events?lastEventId=41",
-      });
+      const response = await get(app, "/api/sessions/sess-1/events?lastEventId=41");
 
       expect(response.statusCode).toBe(200);
       const historySyncIndex = response.body.indexOf("event: history_sync");
@@ -1026,21 +691,14 @@ describe("session history/read-only route harness", () => {
       expect(historySyncIndex).toBeGreaterThanOrEqual(0);
       expect(replayIndex).toBeGreaterThan(historySyncIndex);
       expect(response.body.match(new RegExp(`event: ${type}`, "g"))).toHaveLength(2);
-      await app.close();
     },
   );
 
   it("preserves retryable error payload and event id in the live session SSE frame", async () => {
-    let liveListener: ((event: Record<string, unknown>) => void) | undefined;
-    const liveEvents: SessionHistoryLiveEventSource = {
-      subscribe: vi.fn((_sessionId, listener) => {
-        liveListener = listener;
-        return vi.fn();
-      }),
-    };
+    const live = createLiveSource();
     const provider = createProvider({
       readLastEventId: vi.fn(async () => {
-        liveListener?.({
+        live.emit({
           type: "event",
           agentSessionId: "sess-1",
           event: {
@@ -1054,19 +712,9 @@ describe("session history/read-only route harness", () => {
         return 42;
       }),
     });
-    const app = createApp({
-      config,
-      sessionHistoryRoutes: {
-        provider,
-        liveEvents,
-        closeAfterHistorySync: true,
-      },
-    });
+    const { app } = createHarness(provider, { liveEvents: live.liveEvents });
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events",
-    });
+    const response = await get(app, "/api/sessions/sess-1/events");
 
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain(
@@ -1074,7 +722,6 @@ describe("session history/read-only route harness", () => {
         'id: 43\n' +
         'data: {"_event_id":43,"type":"error","message":"Reconnecting... 2/2","fatal":false,"will_retry":true}\n\n',
     );
-    await app.close();
   });
 
   it("prefers Last-Event-ID header over query and replays only raw events after that id", async () => {
@@ -1091,74 +738,67 @@ describe("session history/read-only route harness", () => {
     });
     const { app } = createHarness(provider);
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events?lastEventId=0",
-      headers: { "Last-Event-ID": "5" },
-    });
+    const response = await get(app, "/api/sessions/sess-1/events?lastEventId=0", { "Last-Event-ID": "5" });
 
     expect(response.statusCode).toBe(200);
     expect(response.body).toBe(
-      'event: init\n' +
-        'data: {"agentSessionId":"sess-1"}\n\n' +
+      INIT_FRAME +
         'event: text_delta\n' +
         'id: 6\n' +
         'data: {"type":"text_delta","text":"hi"}\n\n' +
         'event: text_end\n' +
         'id: 7\n' +
         'data: {"type":"text_end"}\n\n' +
-        'event: history_sync\n' +
-        'data: {"type":"history_sync","last_event_id":7,"is_live":false,"reset_required":false}\n\n',
+        syncFrame(7, false),
     );
     expect(provider.streamEventsRaw).toHaveBeenCalledWith("sess-1", 5);
     expect(provider.readLastEventId).toHaveBeenCalledWith("sess-1");
-
-    await app.close();
   });
 
-  it("never regresses an ahead reconnect cursor and requires a durable reset", async () => {
-    const provider = createProvider();
-    const { app } = createHarness(provider);
-
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events?lastEventId=5",
-    });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toContain(
-      'event: history_sync\n' +
-        'data: {"type":"history_sync","last_event_id":5,"is_live":false,"reset_required":true,"reset_reason":"cursor_ahead"}\n\n',
-    );
-    expect(provider.streamEventsRaw).toHaveBeenCalledWith("sess-1", 5);
-
-    await app.close();
-  });
-
-  it("marks a durable history gap while keeping the current DB watermark", async () => {
-    const provider = createProvider({
-      readLastEventId: vi.fn(async () => 10),
-      streamEventsRaw: vi.fn(async function* () {
-        yield {
-          eventId: 8,
-          eventType: "assistant_message",
-          payloadText: '{"type":"assistant_message","content":"after gap"}',
-        };
+  it.each(named([
+    {
+      name: "never regresses an ahead reconnect cursor and requires a durable reset",
+      overrides: () => ({}),
+      headers: undefined,
+      frame: syncFrame(5, false, true, "cursor_ahead"),
+      check: (provider: SessionHistoryProvider) =>
+        expect(provider.streamEventsRaw).toHaveBeenCalledWith("sess-1", 5),
+    },
+    {
+      name: "marks a durable history gap while keeping the current DB watermark",
+      overrides: () => ({
+        readLastEventId: vi.fn(async () => 10),
+        streamEventsRaw: vi.fn(async function* () {
+          yield {
+            eventId: 8,
+            eventType: "assistant_message",
+            payloadText: '{"type":"assistant_message","content":"after gap"}',
+          };
+        }),
       }),
-    });
+      headers: undefined,
+      frame: syncFrame(10, false, true, "history_gap"),
+      check: () => undefined,
+    },
+    {
+      name: "treats an invalid cursor as after_id zero even when the query has a valid cursor",
+      overrides: () => ({ readLastEventId: vi.fn(async () => 9) }),
+      headers: { "Last-Event-ID": "not-an-int" },
+      frame: syncFrame(9, false),
+      check: (provider: SessionHistoryProvider) => {
+        expect(provider.readLastEventId).toHaveBeenCalledWith("sess-1");
+        expect(provider.streamEventsRaw).not.toHaveBeenCalled();
+      },
+    },
+  ]))("%s", async (_name, { overrides, headers, frame, check }) => {
+    const provider = createProvider(overrides());
     const { app } = createHarness(provider);
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events?lastEventId=5",
-    });
+    const response = await get(app, "/api/sessions/sess-1/events?lastEventId=5", headers);
 
     expect(response.statusCode).toBe(200);
-    expect(response.body).toContain(
-      'event: history_sync\n' +
-        'data: {"type":"history_sync","last_event_id":10,"is_live":false,"reset_required":true,"reset_reason":"history_gap"}\n\n',
-    );
-    await app.close();
+    expect(response.body).toContain(frame);
+    check(provider);
   });
 
   it("uses one monotonic cursor to suppress replay and reconnect duplicates while allowing id-less events", () => {
@@ -1176,69 +816,17 @@ describe("session history/read-only route harness", () => {
     expect(Object.keys(cursor)).toEqual(["lastSeenEventId"]);
   });
 
-  it("treats an invalid cursor as after_id zero even when the query has a valid cursor", async () => {
-    const provider = createProvider({
-      readLastEventId: vi.fn(async () => 9),
-    });
-    const { app } = createHarness(provider);
-
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-1/events?lastEventId=5",
-      headers: { "Last-Event-ID": "not-an-int" },
-    });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toContain(
-      'event: history_sync\n' +
-        'data: {"type":"history_sync","last_event_id":9,"is_live":false,"reset_required":false}\n\n',
-    );
-    expect(provider.readLastEventId).toHaveBeenCalledWith("sess-1");
-    expect(provider.streamEventsRaw).not.toHaveBeenCalled();
-
-    await app.close();
-  });
-
   it("filters app-server live-only text fragments when the same replay window has the final message", () => {
-    const events: SessionHistoryRawEvent[] = [
-      {
-        eventId: 6,
-        eventType: "text_start",
-        payloadText: JSON.stringify({
-          type: "text_start",
-          tool_use_id: "item-1",
-          _live_only: true,
-        }),
-      },
-      {
-        eventId: 7,
-        eventType: "text_delta",
-        payloadText: JSON.stringify({
-          type: "text_delta",
-          tool_use_id: "item-2",
-          text: "kept",
-          _live_only: true,
-        }),
-      },
-      {
-        eventId: 8,
-        eventType: "assistant_message",
-        payloadText: JSON.stringify({
-          type: "assistant_message",
-          tool_use_id: "item-1",
-          content: "final",
-          _final_for_live_stream: true,
-        }),
-      },
-      {
-        eventId: 9,
-        eventType: "text_end",
-        payloadText: JSON.stringify({
-          type: "text_end",
-          tool_use_id: "item-1",
-          _live_only: true,
-        }),
-      },
+    const rawEvent = (eventId: number, type: string, fields: Record<string, unknown>): SessionHistoryRawEvent => ({
+      eventId,
+      eventType: type,
+      payloadText: JSON.stringify({ type, ...fields }),
+    });
+    const events = [
+      rawEvent(6, "text_start", { tool_use_id: "item-1", _live_only: true }),
+      rawEvent(7, "text_delta", { tool_use_id: "item-2", text: "kept", _live_only: true }),
+      rawEvent(8, "assistant_message", { tool_use_id: "item-1", content: "final", _final_for_live_stream: true }),
+      rawEvent(9, "text_end", { tool_use_id: "item-1", _live_only: true }),
     ];
 
     expect(filterFinalizedAppServerReplayEvents(events)).toEqual([events[1], events[2]]);
@@ -1247,40 +835,115 @@ describe("session history/read-only route harness", () => {
   it("tracks a session history stream as a foreground observer and releases it", async () => {
     const release = vi.fn();
     const foregroundObservers = { observe: vi.fn(() => release) };
-    const app = createApp({
-      config,
-      sessionHistoryRoutes: {
-        provider: createProvider(),
-        closeAfterHistorySync: true,
-        foregroundObservers,
-      },
-    });
+    const { app } = createHarness(createProvider(), { foregroundObservers });
 
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/sessions/sess-observed/events",
-    });
+    const response = await get(app, "/api/sessions/sess-observed/events");
 
     expect(response.statusCode).toBe(200);
     expect(foregroundObservers.observe).toHaveBeenCalledWith("sess-observed");
     expect(release).toHaveBeenCalledTimes(1);
-    await app.close();
   });
 });
 
+type HistoryApp = ReturnType<typeof createApp>;
+type HistoryRoutes = NonNullable<Parameters<typeof createApp>[0]["sessionHistoryRoutes"]>;
+type LiveListener = Parameters<SessionHistoryLiveEventSource["subscribe"]>[1];
+
+const INIT_FRAME = 'event: init\ndata: {"agentSessionId":"sess-1"}\n\n';
+const openApps: HistoryApp[] = [];
+
+afterEach(async () => {
+  await Promise.all(openApps.splice(0).map((app) => app.close()));
+});
+
+function named<T extends { name: string }>(rows: T[]) {
+  return rows.map((row) => [row.name, row] as const);
+}
+
+function track(app: HistoryApp): HistoryApp {
+  openApps.push(app);
+  return app;
+}
+
+function get(app: HistoryApp, url: string, headers?: Record<string, string>) {
+  return app.inject({ method: "GET", url, ...(headers === undefined ? {} : { headers }) });
+}
+
+function syncFrame(lastEventId: number, isLive: boolean, resetRequired = false, resetReason?: string): string {
+  const frame = {
+    type: "history_sync",
+    last_event_id: lastEventId,
+    is_live: isLive,
+    reset_required: resetRequired,
+    ...(resetReason === undefined ? {} : { reset_reason: resetReason }),
+  };
+  return `event: history_sync\ndata: ${JSON.stringify(frame)}\n\n`;
+}
+
+function allowAccess(): SessionResourceAccessProvider {
+  return {
+    requireSessionAccess: vi.fn(async () => undefined),
+    requireFolderAccess: vi.fn(async () => undefined),
+    resolveAccess: vi.fn(async () => ({ restricted: false, allowedFolderIds: [] })),
+  };
+}
+
+function denyAccess(): SessionResourceAccessProvider {
+  return {
+    requireSessionAccess: vi.fn(async () => {
+      throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Folder access denied", 403);
+    }),
+    requireFolderAccess: vi.fn(async () => undefined),
+    resolveAccess: vi.fn(async () => ({ restricted: true, allowedFolderIds: [] })),
+  };
+}
+
+function createLiveSource(snapshotLiveText?: SessionHistoryLiveEventSource["snapshotLiveText"]) {
+  let listener: LiveListener | undefined;
+  const unsubscribe = vi.fn();
+  const liveEvents: SessionHistoryLiveEventSource = {
+    subscribe: vi.fn((_sessionId, next) => {
+      listener = next;
+      return unsubscribe;
+    }),
+    ...(snapshotLiveText === undefined ? {} : { snapshotLiveText }),
+  };
+  return { liveEvents, unsubscribe, emit: (event: Record<string, unknown>) => listener?.(event) };
+}
+
+function textSnapshot(streamIdentity: string, text: string, throughLiveSeq: number) {
+  return vi.fn(() => ({
+    throughLiveSeq,
+    streams: [{
+      streamIdentity,
+      text,
+      updatedAt: "2026-09-06T12:00:00.000Z",
+      truncated: false,
+      resetRequired: false,
+      recovery: "none" as const,
+    }],
+  }));
+}
+
 function createHarness(
   provider: SessionHistoryProvider = createProvider(),
-  accessProvider?: SessionResourceAccessProvider,
+  routes: Partial<HistoryRoutes> = {},
 ) {
-  const app = createApp({
+  const app = track(createApp({
     config,
-    sessionHistoryRoutes: {
-      provider,
-      accessProvider,
-      closeAfterHistorySync: true,
-    },
-  });
+    sessionHistoryRoutes: { provider, closeAfterHistorySync: true, ...routes },
+  }));
   return { app, provider };
+}
+
+function emptyContext(sessionId: string) {
+  return {
+    session_id: sessionId,
+    anchor: "latest_conversation" as const,
+    match_event_id: null,
+    match_turn_number: null,
+    turns: [],
+  };
 }
 
 function createProvider(
@@ -1289,13 +952,7 @@ function createProvider(
   return {
     readViewport: vi.fn(async () => []),
     readMessages: vi.fn(async () => page([], null)),
-    readConversationContext: vi.fn(async (sessionId: string) => ({
-      session_id: sessionId,
-      anchor: "latest_conversation" as const,
-      match_event_id: null,
-      match_turn_number: null,
-      turns: [],
-    })),
+    readConversationContext: vi.fn(async (sessionId: string) => emptyContext(sessionId)),
     readTimeline: vi.fn(async () => page([], null)),
     readTimelineTrace: vi.fn(async () => null),
     readStory: vi.fn(async () => emptyStory()),

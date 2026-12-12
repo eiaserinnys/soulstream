@@ -1,4 +1,5 @@
-const PROMPT_BOILERPLATE = "업무 현황을 파악한 후, 사용자의 다음 지시를 이행해주세요.";
+import { EXECUTE_INSTRUCTION_LEADS } from "@soulstream/wire-schema/conversation-visibility";
+
 const BM25_K1 = 1.5;
 const BM25_B = 0.75;
 const CODE_POINT_RADIX = 0x110000;
@@ -90,7 +91,7 @@ export function chooseSessionSummary(
   return content.length ? content.join(" / ") : null;
 }
 
-export function assembleSessionDocument(row: SessionDocumentRecord): SessionDocument {
+export function assembleSessionDocument(row: SessionDocumentRecord, timezone: string = "UTC"): SessionDocument {
   const title = cleanTitle(row.display_name);
   const request = cleanRequest(row.prompt);
   const answerPreview = cleanAnswerPreview(row.last_assistant_text);
@@ -102,13 +103,14 @@ export function assembleSessionDocument(row: SessionDocumentRecord): SessionDocu
     title: title ?? undefined,
     request: requestCard,
     summary: summaryCard,
-    date: sessionDate(row.created_at),
+    date: sessionDate(row.created_at, timezone),
     agent: row.agent_id ?? undefined,
   });
   return { title, answerPreview, codePoints, bigramLength: Math.max(0, codePoints.length - 1), card };
 }
 
 export class SessionDocumentSearchIndex {
+  constructor(private readonly systemTimezone: () => string = () => "UTC") {}
   private documents = new Map<string, SessionDocument>();
   private totalBigramLength = 0;
 
@@ -128,7 +130,7 @@ export class SessionDocumentSearchIndex {
         totalBigramLength -= previous.bigramLength;
         documents.delete(record.session_id);
       }
-      const document = assembleSessionDocument(record);
+      const document = assembleSessionDocument(record, this.systemTimezone());
       documents.set(record.session_id, document);
       totalBigramLength += document.bigramLength;
       if ((i + 1) % 100 === 0) await yieldToEventLoop();
@@ -254,7 +256,7 @@ export class SessionDocumentSearchIndex {
 
   private replace(record: SessionDocumentRecord): void {
     this.remove(record.session_id);
-    const document = assembleSessionDocument(record);
+    const document = assembleSessionDocument(record, this.systemTimezone());
     this.documents.set(record.session_id, document);
     this.totalBigramLength += document.bigramLength;
   }
@@ -377,7 +379,8 @@ function cleanTitle(value: string | null): string | null {
 
 function cleanRequest(value: string | null): string | null {
   if (value === null) return null;
-  const cleaned = stripPythonWhitespace(value.replaceAll(PROMPT_BOILERPLATE, "").replace(PYTHON_WHITESPACE_RUN, " "));
+  const request = EXECUTE_INSTRUCTION_LEADS.reduce((rest, lead) => rest.replaceAll(lead, ""), value);
+  const cleaned = stripPythonWhitespace(request.replace(PYTHON_WHITESPACE_RUN, " "));
   return cleaned || null;
 }
 
@@ -411,9 +414,8 @@ function compactCard(value: Record<string, string | undefined>): SessionDocument
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as SessionDocumentCard;
 }
 
-function sessionDate(value: string): string {
-  const date = new Date(new Date(value).getTime() + 9 * 60 * 60 * 1_000);
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  return `${date.getUTCFullYear()}-${month}-${day}`;
+function sessionDate(value: string, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(value));
+  const fields = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${fields.year}-${fields.month}-${fields.day}`;
 }

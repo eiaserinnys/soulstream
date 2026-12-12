@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, TextInput, View, Text } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import type { ApiClient } from '../../api/client';
 import { usePlannerStarred } from '../../hooks/usePlannerStarred';
 import { buildPlannerProjectTreeRows } from '../../lib/planner-project-tree';
@@ -15,6 +16,7 @@ import { cardStyles } from './Card.styles';
 export function FolderSelectionSheet({ api, onSelect, onClose }: {
   api: ApiClient | null; onSelect(folderId: string): void; onClose(): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => cardStyles(t), [t]);
   const folders = useSessionStore((state) => state.catalog.folders);
@@ -29,15 +31,15 @@ export function FolderSelectionSheet({ api, onSelect, onClose }: {
   const choose = (id: string) => { onSelect(id); onClose(); };
   return <AppModalSurface visible modalId="modal_card_assignment" variant="expanded" presentationStyle="pageSheet" onRequestClose={onClose}>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.heading}>폴더 선택</Text>
-      <TextInput accessibilityLabel="폴더 검색" placeholder="폴더 검색" value={query} onChangeText={setQuery} style={styles.input} placeholderTextColor={t.colors.textPlaceholder} />
-      <SettingsSegmentedControl<'starred' | 'all'> id="folder-selection" value={tab} onChange={setTab} options={[{ value: 'starred', label: '별표' }, { value: 'all', label: '전체' }]} />
+      <Text style={styles.heading}>{translate('cards:selectFolder')}</Text>
+      <TextInput accessibilityLabel={translate('app-cards:folder.search')} placeholder={translate('app-cards:folder.search')} value={query} onChangeText={setQuery} style={styles.input} placeholderTextColor={t.colors.textPlaceholder} />
+      <SettingsSegmentedControl<'starred' | 'all'> id="folder-selection" value={tab} onChange={setTab} options={[{ value: 'starred', label: translate('folders:picker.starred') }, { value: 'all', label: translate('folders:picker.all') }]} />
       {tab === 'starred' ? <StarredFolderList folders={starred.data.items.filter((folder) => folder.page.title.toLocaleLowerCase().includes(needle))}
         loading={starred.loading} error={starred.error} hasMore={!!starred.data.nextCursor} onLoadMore={starred.loadMore}
         onSelect={(folder) => choose(folder.folderId)} />
         : <ProjectTreeSheet rows={rows} onToggle={(id) => setExpanded((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; })}
           onSelectFolder={(folder) => choose(folder.id)} onOpen={(folder) => choose(folder.id)} onLongPress={() => undefined} />}
-      <View style={styles.actions}><GlassButton onPress={onClose}><Text style={styles.body}>닫기</Text></GlassButton></View>
+      <View style={styles.actions}><GlassButton onPress={onClose}><Text style={styles.body}>{translate('persistent:close')}</Text></GlassButton></View>
     </ScrollView>
   </AppModalSurface>;
 }

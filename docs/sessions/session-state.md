@@ -800,7 +800,7 @@ state "한도 재개 예약" as sessionReservation {
 
 알려진 구멍.
 
-- 실행 등록과 잇기 아닌 실행 중 전환의 종료 재개 칸은 기대 종료 번호가 NULL과 같을 때 SQL이 되살린다. 일반 재개는 expected_terminal_event_id=null을 보내므로(soul-server-ts task_auto_resume_transition), 종료 번호가 NULL인 끊김 중단은 사용자 후속 글의 일반 재개로도 종료 재개 칸을 타고 되살아난다. 이것은 기존 동작이고 이번 물결은 adopt=거짓 판정을 바꾸지 않는다. 시작 정리 되살림은 이전 물결이 정한 되살림 길이며 아직 배선되지 않았다. 위반 5줄.
+- 실행 등록과 잇기 아닌 실행 중 전환의 종료 재개 칸은 기대 종료 번호가 NULL과 같을 때 SQL이 되살린다. 일반 재개는 expected_terminal_event_id=null을 보내므로(soul-server-ts task_auto_resume_transition), 종료 번호가 NULL인 끊김 중단은 사용자 후속 글의 일반 재개로도 종료 재개 칸을 타고 되살아난다. 이것은 기존 동작이고 이번 물결은 adopt=거짓 판정을 바꾸지 않는다. 시작 정리 되살림은 node_startup_reconciliation.ts가 판정기 없이 UPDATE로 직접 하며 node/session_reconciliation_sink.ts가 부른다. 이 길은 위반 5건에 그대로 들어 있다. 위반 5줄.
 
 ## 읽기 분류
 
@@ -830,6 +830,16 @@ state "한도 재개 예약" as sessionReservation {
 | session_record_execution_registration | 예 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | 워크트리 게이트 뒤 실행 등록과 상태를 쓴다. |
 | session_apply_running_transition | 예 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | 워크트리 게이트 뒤 상태와 검수 칸을 쓴다. |
 | session_apply_terminal_transition | 예 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | 종료 상태, 사유, 검수 칸, 종료 리비전을 쓴다. |
+| session_set_claude_id | 아니오 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | claude_session_id만 쓴다. |
+| session_rotate_claude_id | 아니오 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | claude_session_id를 바꾼다. |
+| session_append_metadata | 아니오 | packages/db-schema/sql/schema.sql | 없음 | metadata와 last_event_id만 쓴다. |
+| session_apply_metadata_entry | 아니오 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳)<br>src/session/persistent_report_service.ts (2곳) | metadata만 쓴다. |
+| session_apply_last_chat_message | 아니오 | packages/db-schema/sql/schema.sql | src/node/event_session_effect_applier.ts (1곳) | last_message만 쓴다. |
+| session_update_last_message | 아니오 | packages/db-schema/sql/schema.sql | 없음 | last_message만 쓴다. |
+| session_update_read_position | 아니오 | packages/db-schema/sql/schema.sql | src/runtime/live_db_catalog_repository.ts (1곳) | last_read_event_id만 쓴다. |
+| session_rename | 아니오 | packages/db-schema/sql/schema.sql | src/control_plane/repositories/session_mutation_repository.ts (1곳)<br>src/runtime/live_db_catalog_repository.ts (2곳) | display_name만 쓴다. |
+| session_assign_folder | 아니오 | packages/db-schema/sql/schema.sql | src/folders/folder_control_plane_service.ts (1곳)<br>src/session/session_folder_move_repository.ts (1곳) | folder_id만 쓴다. |
+| event_append | 아니오 | packages/db-schema/sql/schema.sql | src/board/custom_view_repository.ts (1곳)<br>src/cards/card_control_plane_runtime.ts (1곳)<br>src/conversation/conversation_execution.ts (2곳)<br>src/node/event_ingress_repository.ts (1곳)<br>src/page/page_repository.ts (1곳)<br>src/session/report_timeline_publisher.ts (1곳)<br>src/turn-summary/turn_summary_repository.ts (1곳) | last_event_id만 쓴다. |
 
 ### 직접 UPDATE
 
@@ -857,14 +867,20 @@ state "한도 재개 예약" as sessionReservation {
 
 | 파일 | 비교 | 목록 | SQL | 뜻 |
 | :-- | --: | --: | --: | :-- |
-| src/cards/card_assignee_error.ts | 1 | 0 | 0 | 담당 세션의 오류 종료를 카드 막힘 대상으로 판정한다. |
+| src/archive/archive_run.ts | 0 | 0 | 1 | archive_runs 실행 기록 상태이며 세션 상태가 아니다 |
+| src/archive/run_schedule.ts | 1 | 0 | 0 | 보관 스케줄 판정이 archive_runs 행의 interrupted 상태를 본다. 세션 상태가 아니다. |
+| src/archive/run_service.ts | 1 | 0 | 0 | 보관 실행 서비스가 archive_runs 최신 행의 running 상태를 읽는다. 세션 상태가 아니다. |
+| src/attachments/attachment_poster_ffmpeg.ts | 0 | 1 | 0 | ffprobe 명령의 error 로그 수준이며 세션 상태가 아니다. |
+| src/cards/card_assignee_error.ts | 3 | 0 | 0 | 담당 세션의 종료 상태와 사유로 자동 재개와 카드 막힘 대상을 판정한다. |
 | src/cards/card_capacity.ts | 0 | 0 | 5 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_change_delivery.ts | 1 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_change_notification.ts | 2 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
-| src/cards/card_dispatch_repository.ts | 0 | 0 | 5 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
+| src/cards/card_control_plane_service.ts | 1 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
+| src/cards/card_dispatch_repository.ts | 0 | 0 | 8 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_dispatch_runtime.ts | 4 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
-| src/cards/card_dispatcher.ts | 7 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
+| src/cards/card_dispatcher.ts | 9 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_execution_service.ts | 4 | 2 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
+| src/cards/card_interruption_recovery.ts | 1 | 0 | 0 | 자동 재개 직전에 카드가 여전히 진행 중인지 확인한다. |
 | src/cards/card_orchestration_coordinator.ts | 1 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_orchestration_repository.ts | 1 | 0 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
 | src/cards/card_orchestration_workers.ts | 0 | 1 | 0 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
@@ -921,6 +937,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/schedule/resume_dispatch_decision.ts | 2 | 0 | 0 | 한도 재개 판정. |
 | src/schedule/schedule_repository.ts | 1 | 0 | 1 | 정기 작업 상태. |
 | src/session/child_session_check_repository.ts | 0 | 0 | 1 | 세션 상태 읽기. |
+| src/session/session_start_abort_repository.ts | 0 | 0 | 2 | 세션 상태 읽기. |
 | src/session/recurring_session_creation.ts | 1 | 0 | 0 | 노드 응답 상태. |
 | src/session/session_action_command_errors.ts | 1 | 0 | 0 | 노드 응답 상태. |
 | src/session/session_background_schedule_errors.ts | 1 | 0 | 0 | 노드 응답 상태. |
@@ -940,9 +957,9 @@ state "한도 재개 예약" as sessionReservation {
 | src/usage/provider_usage_wire.ts | 1 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/session_statistics_normalizer.ts | 0 | 1 | 0 | 공급자 오류·사용 상태. |
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
-| src/usage/usage_summary_service.ts | 4 | 0 | 0 | 공급자 오류·사용 상태. |
+| src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 84개, 비교 88줄, 목록 27줄, SQL 61줄이다.
+파일 91개, 비교 97줄, 목록 28줄, SQL 67줄이다.
 
 ## 다시 만들기
 

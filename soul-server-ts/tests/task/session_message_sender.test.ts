@@ -258,6 +258,34 @@ describe("sendMessageToSession relay verdict", () => {
     expect(result).toMatchObject({ detail: { relayed: true, delivered: null } });
   });
 
+  it.each([502, 503, 504])("queues a message after two HTTP %i responses", async status => {
+    const callerInfo = { source: "agent", caller_session_id: "sender" };
+    const fetchImpl = vi.fn(async (_url: unknown, _init?: RequestInit) => new Response("restart", { status }));
+    const append = vi.fn();
+    const result = await sendMessageToSession(
+      { ...relayingDeps(() => new Response()), fetchImpl, outbox: { append } },
+      { targetSessionId: "session-1", message: "steer", callerInfo },
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const body = fetchImpl.mock.calls[0]![1]?.body as string;
+    expect(fetchImpl.mock.calls[1]![1]?.body).toBe(body);
+    const { delivery_id, completion_id, relation_key } = JSON.parse(body);
+    expect(result).toEqual({ ok: true, detail: { delivered: false, delivery_id, waiting_for_server: true } });
+    expect(append).toHaveBeenCalledWith(expect.objectContaining({
+      payload: { delivery_id, completion_id, relation_key, text: "steer", caller_info: callerInfo },
+    }));
+  });
+
+  it.each([undefined, {}])("does not queue a proxy failure without caller attribution (%j)", async callerInfo => {
+    const append = vi.fn();
+    const result = await sendMessageToSession(
+      { ...relayingDeps(() => new Response("restart", { status: 502 })), outbox: { append } },
+      { targetSessionId: "session-1", message: "steer", callerInfo },
+    );
+    expect(result.ok).toBe(false);
+    expect(append).not.toHaveBeenCalled();
+  });
+
   it("still fails loudly when orch rejects the relay", async () => {
     const deps = relayingDeps(() => new Response("nope", { status: 502 }));
 
@@ -288,7 +316,7 @@ describe("sendMessageToSession relay verdict", () => {
       message: "steer",
     });
 
-    expect(result).toEqual({ ok: true, detail: { delivered: true } });
+    expect(result).toEqual({ ok: true, detail: { delivered: true, delivery_id: expect.any(String) } });
   });
 
   it("reports an execution admission race as an accepted queue entry", async () => {
@@ -349,8 +377,34 @@ describe("sendMessageToSession relay verdict", () => {
         queuePosition: 1,
         consumeWhen: "next_turn",
         reason: "execution_admission_in_flight",
+        delivery_id: task.interventionQueue[0]?.deliveryId,
       },
     });
     expect(task.interventionQueue).toHaveLength(1);
+  });
+
+  it("returns the delivery number of the message from the local and relay paths", async () => {
+    const { logger } = silentLogger();
+    const addIntervention = vi.fn(async () => ({ delivered: true as const, reason: "live" }));
+    const local = await sendMessageToSession({
+      logger,
+      onResume: () => {},
+      nodeId: "self",
+      ownerLookup: { getSessionOwnerNode: async () => ({ node_id: "self" }) },
+      taskManager: { addIntervention },
+    }, { targetSessionId: "session-1", message: "steer" });
+    const localDeliveryId = (addIntervention.mock.calls[0] as unknown[])[0] as { deliveryId?: string };
+    expect(localDeliveryId.deliveryId).toEqual(expect.any(String));
+    expect(local).toMatchObject({ ok: true, detail: { delivery_id: localDeliveryId.deliveryId } });
+
+    let relayedBody: Record<string, unknown> | undefined;
+    const deps = relayingDeps(() => jsonResponse({ delivered: true }));
+    deps.fetchImpl = async (_url, init) => {
+      relayedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return jsonResponse({ type: "intervene_ack", status: "ok", outcome: "delivered", delivered: true });
+    };
+    const relayed = await sendMessageToSession(deps, { targetSessionId: "session-1", message: "steer" });
+    expect(relayedBody?.delivery_id).toEqual(expect.any(String));
+    expect(relayed).toMatchObject({ ok: true, detail: { relayed: true, delivery_id: relayedBody?.delivery_id } });
   });
 });

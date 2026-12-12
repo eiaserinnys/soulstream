@@ -1,8 +1,12 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 
 import { isRecord } from "@soulstream/wire-schema/json-record";
-import { expectedVersion, positiveInteger, type AgentProfileRepository } from "./agent_profile_routes.js";
-import { parseAtomContexts, type AgentAtomContext, type AtomContextsParse } from "./atom_contexts.js";
+import {
+  expectedVersion,
+  nullableExpectedVersion,
+  type AgentProfileRepository,
+} from "./agent_profile_routes.js";
+import { invalid, parseAtomContexts, type AgentAtomContext, type AtomContextsParse } from "./atom_contexts.js";
 
 export type ContextBundleRecord = {
   readonly bundleId: string;
@@ -139,15 +143,6 @@ function projectBundle(bundle: ContextBundleRecord): Record<string, unknown> {
     created_at: bundle.createdAt,
     updated_at: bundle.updatedAt,
   };
-}
-
-function nullableExpectedVersion(value: unknown): AtomContextsParse<number | null> {
-  if (value === null) return { ok: true, value: null };
-  return positiveInteger(value, "expected_version");
-}
-
-function invalid<T>(error: string): AtomContextsParse<T> {
-  return { ok: false, error };
 }
 
 function sendRepositoryError(reply: FastifyReply, error: unknown): FastifyReply {

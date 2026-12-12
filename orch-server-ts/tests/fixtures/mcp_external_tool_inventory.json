@@ -725,6 +725,15 @@
         "caller_session_id": {
           "type": "string"
         },
+        "close_when": {
+          "default": "review",
+          "description": "review(기본)는 사용자가 보고 닫는다. machine은 확인 항목이 모두 기계 등급이고 봉인 판정이 깨끗하면 담당이 검수 없이 닫는다. 사용자가 시험 통과하면 닫으라고 하면 machine을 준다.",
+          "enum": [
+            "review",
+            "machine"
+          ],
+          "type": "string"
+        },
         "folder_id": {
           "minLength": 1,
           "type": "string"
@@ -1171,7 +1180,10 @@
               "sessions",
               "now_history",
               "questions_history",
-              "items_evidence"
+              "items_evidence",
+              "items",
+              "questions",
+              "now"
             ],
             "type": "string"
           },
@@ -1570,6 +1582,7 @@
             "blocked",
             "running",
             "awaiting_verification",
+            "supervisor_review",
             "review",
             "on_hold",
             "done",
@@ -1813,6 +1826,7 @@
                   "blocked",
                   "running",
                   "awaiting_verification",
+                  "supervisor_review",
                   "review",
                   "on_hold",
                   "done",
@@ -1911,7 +1925,7 @@
     "title": "Soulstream 카드 새로고침"
   },
   {
-    "description": "특정 노드의 에이전트 목록 조회. source는 이름·별칭·기본 프리셋이 중앙 프로필(db)에서 왔는지 노드 agents.yaml(yaml)에서 왔는지 보인다.",
+    "description": "특정 노드의 에이전트 목록 조회. source는 중앙 프로필 행의 존재 여부를 보인다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -1974,27 +1988,7 @@
     "name": "list_nodes"
   },
   {
-    "description": "오케스트레이터를 통해 대상 노드의 agents.yaml snapshot 목록을 조회한다.",
-    "execution": {
-      "taskSupport": "forbidden"
-    },
-    "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "properties": {
-        "node_id": {
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "node_id"
-      ],
-      "type": "object"
-    },
-    "name": "list_remote_agents_config_snapshots"
-  },
-  {
-    "description": "세션 이벤트 목록을 페이지네이션한다. 기간을 제한할 때 since와 until을 함께 지정하며, 둘 다 생략하면 기간 제한 없이 조회한다. 진행 중 세션은 확인 시각을 until로 고정한다(예: since=2026-10-23T00:00:00+09:00, until=2026-10-23T03:00:00+09:00). tool_content로 tool_use/tool_result 길이 제어 (Python 정합).",
+    "description": "세션 이벤트 목록을 페이지네이션한다. 기간을 제한할 때 since와 until을 함께 지정하며, 둘 다 생략하면 기간 제한 없이 조회한다. 진행 중 세션은 확인 시각을 until로 고정한다(예: since=2026-10-23T00:00:00Z, until=2026-10-23T03:00:00Z). tool_content로 tool_use/tool_result 길이 제어 (Python 정합).",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -2056,7 +2050,7 @@
     "name": "list_session_events"
   },
   {
-    "description": "세션 목록을 페이지네이션하여 조회한다. 기간을 제한할 때 since와 until을 함께 지정하며, 둘 다 생략하면 기간 제한 없이 조회한다. 기간을 지정하면 그 기간에 이벤트가 있는 세션만 반환한다. 진행 중 세션은 확인 시각을 until로 고정한다(예: since=2026-10-23T00:00:00+09:00, until=2026-10-23T03:00:00+09:00). 경량 필드만 반환 (Python list_sessions 정합). 영구 세션(PAS)을 찾을 때는 list_persistent_sessions를 쓴다. 결과는 since/until 유무와 상관없이 최근 갱신 순(updated_at 내림차순)이다.",
+    "description": "세션 목록을 페이지네이션하여 조회한다. 기간을 제한할 때 since와 until을 함께 지정하며, 둘 다 생략하면 기간 제한 없이 조회한다. 기간을 지정하면 그 기간에 이벤트가 있는 세션만 반환한다. 진행 중 세션은 확인 시각을 until로 고정한다(예: since=2026-10-23T00:00:00Z, until=2026-10-23T03:00:00Z). 경량 필드만 반환 (Python list_sessions 정합). 영구 세션(PAS)을 찾을 때는 list_persistent_sessions를 쓴다. 결과는 since/until 유무와 상관없이 최근 갱신 순(updated_at 내림차순)이다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -2106,7 +2100,7 @@
     "name": "list_sessions"
   },
   {
-    "description": "스킬 본문을 읽고 link 블록의 call, include, pick을 해석해 펼친 본문과 출처, 선택 기록을 돌려준다.",
+    "description": "스킬 본문을 읽고 link 블록의 call, include, pick을 해석해 펼친 본문과 출처, 선택 기록을 돌려준다. 스킬 이름이 없고 같은 이름이나 별칭의 도메인 카탈로그가 있으면 그 카탈로그 본문을 kind: catalog로 돌려준다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -2279,997 +2273,6 @@
     "name": "patch_custom_view"
   },
   {
-    "description": "오케스트레이터를 통해 대상 노드에 agent profile 변경 계획(diff)만 요청한다. 넘긴 최상위 필드만 바꾸고 생략한 필드는 보존하며 null은 삭제한다. 중첩 객체는 통째로 교체한다. 파일 쓰기와 snapshot 생성은 하지 않는다.",
-    "execution": {
-      "taskSupport": "forbidden"
-    },
-    "inputSchema": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "properties": {
-        "create_if_missing": {
-          "default": false,
-          "type": "boolean"
-        },
-        "includeTextDiff": {
-          "type": "boolean"
-        },
-        "include_text_diff": {
-          "type": "boolean"
-        },
-        "node_id": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "profile": {
-          "additionalProperties": false,
-          "properties": {
-            "agents_sdk": {
-              "anyOf": [
-                {
-                  "properties": {
-                    "agents": {
-                      "items": {
-                        "properties": {
-                          "handoff_description": {
-                            "type": "string"
-                          },
-                          "handoffs": {
-                            "default": [],
-                            "items": {
-                              "type": "string"
-                            },
-                            "type": "array"
-                          },
-                          "hosted_tools": {
-                            "default": [],
-                            "items": {
-                              "anyOf": [
-                                {
-                                  "properties": {
-                                    "allowed_domains": {
-                                      "items": {
-                                        "minLength": 1,
-                                        "type": "string"
-                                      },
-                                      "type": "array"
-                                    },
-                                    "external_web_access": {
-                                      "type": "boolean"
-                                    },
-                                    "name": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "search_context_size": {
-                                      "enum": [
-                                        "low",
-                                        "medium",
-                                        "high"
-                                      ],
-                                      "type": "string"
-                                    },
-                                    "type": {
-                                      "const": "web_search",
-                                      "type": "string"
-                                    },
-                                    "user_location": {
-                                      "additionalProperties": {},
-                                      "propertyNames": {
-                                        "type": "string"
-                                      },
-                                      "type": "object"
-                                    }
-                                  },
-                                  "required": [
-                                    "type"
-                                  ],
-                                  "type": "object"
-                                },
-                                {
-                                  "properties": {
-                                    "filters": {
-                                      "additionalProperties": {},
-                                      "propertyNames": {
-                                        "type": "string"
-                                      },
-                                      "type": "object"
-                                    },
-                                    "include_search_results": {
-                                      "type": "boolean"
-                                    },
-                                    "max_num_results": {
-                                      "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991,
-                                      "type": "integer"
-                                    },
-                                    "name": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "ranking_options": {
-                                      "additionalProperties": {},
-                                      "propertyNames": {
-                                        "type": "string"
-                                      },
-                                      "type": "object"
-                                    },
-                                    "type": {
-                                      "const": "file_search",
-                                      "type": "string"
-                                    },
-                                    "vector_store_ids": {
-                                      "items": {
-                                        "minLength": 1,
-                                        "type": "string"
-                                      },
-                                      "minItems": 1,
-                                      "type": "array"
-                                    }
-                                  },
-                                  "required": [
-                                    "type",
-                                    "vector_store_ids"
-                                  ],
-                                  "type": "object"
-                                },
-                                {
-                                  "properties": {
-                                    "container": {
-                                      "anyOf": [
-                                        {
-                                          "minLength": 1,
-                                          "type": "string"
-                                        },
-                                        {
-                                          "additionalProperties": {},
-                                          "propertyNames": {
-                                            "type": "string"
-                                          },
-                                          "type": "object"
-                                        }
-                                      ]
-                                    },
-                                    "include_outputs": {
-                                      "type": "boolean"
-                                    },
-                                    "name": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "type": {
-                                      "const": "code_interpreter",
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "type"
-                                  ],
-                                  "type": "object"
-                                },
-                                {
-                                  "properties": {
-                                    "description": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "name": {
-                                      "const": "tool_search",
-                                      "type": "string"
-                                    },
-                                    "parameters": {
-                                      "anyOf": [
-                                        {},
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "type": {
-                                      "const": "tool_search",
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "type"
-                                  ],
-                                  "type": "object"
-                                },
-                                {
-                                  "properties": {
-                                    "background": {
-                                      "type": "string"
-                                    },
-                                    "input_fidelity": {
-                                      "anyOf": [
-                                        {
-                                          "enum": [
-                                            "high",
-                                            "low"
-                                          ],
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "input_image_mask": {
-                                      "additionalProperties": {},
-                                      "propertyNames": {
-                                        "type": "string"
-                                      },
-                                      "type": "object"
-                                    },
-                                    "model": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "moderation": {
-                                      "type": "string"
-                                    },
-                                    "name": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "output_compression": {
-                                      "maximum": 100,
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    },
-                                    "output_format": {
-                                      "type": "string"
-                                    },
-                                    "partial_images": {
-                                      "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991,
-                                      "type": "integer"
-                                    },
-                                    "quality": {
-                                      "type": "string"
-                                    },
-                                    "size": {
-                                      "type": "string"
-                                    },
-                                    "type": {
-                                      "const": "image_generation",
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "type"
-                                  ],
-                                  "type": "object"
-                                },
-                                {
-                                  "properties": {
-                                    "allowed_tools": {
-                                      "items": {
-                                        "minLength": 1,
-                                        "type": "string"
-                                      },
-                                      "type": "array"
-                                    },
-                                    "authorization": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "connector_id": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "defer_loading": {
-                                      "type": "boolean"
-                                    },
-                                    "headers": {
-                                      "additionalProperties": {
-                                        "type": "string"
-                                      },
-                                      "propertyNames": {
-                                        "type": "string"
-                                      },
-                                      "type": "object"
-                                    },
-                                    "require_approval": {
-                                      "anyOf": [
-                                        {
-                                          "const": "never",
-                                          "type": "string"
-                                        },
-                                        {
-                                          "const": "always",
-                                          "type": "string"
-                                        },
-                                        {
-                                          "properties": {
-                                            "always": {
-                                              "properties": {
-                                                "read_only": {
-                                                  "type": "boolean"
-                                                },
-                                                "tool_names": {
-                                                  "items": {
-                                                    "minLength": 1,
-                                                    "type": "string"
-                                                  },
-                                                  "type": "array"
-                                                }
-                                              },
-                                              "type": "object"
-                                            },
-                                            "never": {
-                                              "properties": {
-                                                "read_only": {
-                                                  "type": "boolean"
-                                                },
-                                                "tool_names": {
-                                                  "items": {
-                                                    "minLength": 1,
-                                                    "type": "string"
-                                                  },
-                                                  "type": "array"
-                                                }
-                                              },
-                                              "type": "object"
-                                            }
-                                          },
-                                          "type": "object"
-                                        }
-                                      ]
-                                    },
-                                    "server_description": {
-                                      "type": "string"
-                                    },
-                                    "server_label": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "server_url": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "type": {
-                                      "const": "hosted_mcp",
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "type",
-                                    "server_label"
-                                  ],
-                                  "type": "object"
-                                }
-                              ]
-                            },
-                            "type": "array"
-                          },
-                          "id": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "instructions": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "mcp_config": {
-                            "properties": {
-                              "convert_schemas_to_strict": {
-                                "type": "boolean"
-                              },
-                              "include_server_in_tool_names": {
-                                "type": "boolean"
-                              }
-                            },
-                            "type": "object"
-                          },
-                          "mcp_servers": {
-                            "default": [],
-                            "items": {
-                              "anyOf": [
-                                {
-                                  "properties": {
-                                    "args": {
-                                      "items": {
-                                        "type": "string"
-                                      },
-                                      "type": "array"
-                                    },
-                                    "cache_tools_list": {
-                                      "type": "boolean"
-                                    },
-                                    "command": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "cwd": {
-                                      "type": "string"
-                                    },
-                                    "env": {
-                                      "additionalProperties": {
-                                        "type": "string"
-                                      },
-                                      "propertyNames": {
-                                        "type": "string"
-                                      },
-                                      "type": "object"
-                                    },
-                                    "full_command": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "headers": {
-                                      "additionalProperties": {
-                                        "type": "string"
-                                      },
-                                      "propertyNames": {
-                                        "type": "string"
-                                      },
-                                      "type": "object"
-                                    },
-                                    "name": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "timeout": {
-                                      "exclusiveMinimum": 0,
-                                      "type": "number"
-                                    },
-                                    "type": {
-                                      "const": "stdio",
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "type"
-                                  ],
-                                  "type": "object"
-                                },
-                                {
-                                  "properties": {
-                                    "cache_tools_list": {
-                                      "type": "boolean"
-                                    },
-                                    "headers": {
-                                      "additionalProperties": {
-                                        "type": "string"
-                                      },
-                                      "propertyNames": {
-                                        "type": "string"
-                                      },
-                                      "type": "object"
-                                    },
-                                    "name": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "session_id": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "timeout": {
-                                      "exclusiveMinimum": 0,
-                                      "type": "number"
-                                    },
-                                    "type": {
-                                      "const": "streamable_http",
-                                      "type": "string"
-                                    },
-                                    "url": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "type",
-                                    "url"
-                                  ],
-                                  "type": "object"
-                                },
-                                {
-                                  "properties": {
-                                    "cache_tools_list": {
-                                      "type": "boolean"
-                                    },
-                                    "headers": {
-                                      "additionalProperties": {
-                                        "type": "string"
-                                      },
-                                      "propertyNames": {
-                                        "type": "string"
-                                      },
-                                      "type": "object"
-                                    },
-                                    "name": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    },
-                                    "timeout": {
-                                      "exclusiveMinimum": 0,
-                                      "type": "number"
-                                    },
-                                    "type": {
-                                      "const": "sse",
-                                      "type": "string"
-                                    },
-                                    "url": {
-                                      "minLength": 1,
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "type",
-                                    "url"
-                                  ],
-                                  "type": "object"
-                                }
-                              ]
-                            },
-                            "type": "array"
-                          },
-                          "model": {
-                            "type": "string"
-                          },
-                          "name": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "tools": {
-                            "default": [],
-                            "items": {
-                              "properties": {
-                                "description": {
-                                  "default": "",
-                                  "type": "string"
-                                },
-                                "name": {
-                                  "minLength": 1,
-                                  "type": "string"
-                                },
-                                "needs_approval": {
-                                  "default": false,
-                                  "type": "boolean"
-                                },
-                                "output": {
-                                  "type": "string"
-                                },
-                                "parameters": {
-                                  "additionalProperties": {},
-                                  "propertyNames": {
-                                    "type": "string"
-                                  },
-                                  "type": "object"
-                                }
-                              },
-                              "required": [
-                                "name"
-                              ],
-                              "type": "object"
-                            },
-                            "type": "array"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "instructions"
-                        ],
-                        "type": "object"
-                      },
-                      "minItems": 1,
-                      "type": "array"
-                    },
-                    "entry_agent": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "guardrails": {
-                      "default": {
-                        "input_blocklist": [],
-                        "output_blocklist": []
-                      },
-                      "properties": {
-                        "input_blocklist": {
-                          "default": [],
-                          "items": {
-                            "properties": {
-                              "message": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "minLength": 1,
-                                "type": "string"
-                              },
-                              "pattern": {
-                                "minLength": 1,
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "name",
-                              "pattern"
-                            ],
-                            "type": "object"
-                          },
-                          "type": "array"
-                        },
-                        "output_blocklist": {
-                          "default": [],
-                          "items": {
-                            "properties": {
-                              "message": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "minLength": 1,
-                                "type": "string"
-                              },
-                              "pattern": {
-                                "minLength": 1,
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "name",
-                              "pattern"
-                            ],
-                            "type": "object"
-                          },
-                          "type": "array"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "max_turns": {
-                      "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991,
-                      "type": "integer"
-                    },
-                    "provider": {
-                      "properties": {
-                        "api_key_env": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "base_url": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "cache_responses_websocket_models": {
-                          "type": "boolean"
-                        },
-                        "organization": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "project": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "strict_feature_validation": {
-                          "type": "boolean"
-                        },
-                        "type": {
-                          "const": "openai",
-                          "default": "openai",
-                          "type": "string"
-                        },
-                        "use_responses": {
-                          "type": "boolean"
-                        },
-                        "use_responses_websocket": {
-                          "type": "boolean"
-                        },
-                        "websocket_base_url": {
-                          "minLength": 1,
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "entry_agent",
-                    "agents"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "aliases": {
-              "anyOf": [
-                {
-                  "items": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      {
-                        "properties": {
-                          "default_preset": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "id": {
-                            "minLength": 1,
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "id"
-                        ],
-                        "type": "object"
-                      }
-                    ]
-                  },
-                  "type": "array"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "allowed_tools": {
-              "anyOf": [
-                {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "atom_contexts": {
-              "anyOf": [
-                {
-                  "items": {
-                    "properties": {
-                      "applies_when": {
-                        "additionalProperties": {},
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "type": "object"
-                      },
-                      "depth": {
-                        "default": 3,
-                        "maximum": 9007199254740991,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "include_ids": {
-                        "type": "boolean"
-                      },
-                      "mode": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "node_id": {
-                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-                        "type": "string"
-                      },
-                      "titles_only": {
-                        "default": false,
-                        "type": "boolean"
-                      }
-                    },
-                    "required": [
-                      "node_id"
-                    ],
-                    "type": "object"
-                  },
-                  "type": "array"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "backend": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "claude",
-                    "codex",
-                    "antigravity",
-                    "opencode"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "claude_auto_memory_enabled": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "claude_permission_mode": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "default",
-                    "acceptEdits",
-                    "bypassPermissions",
-                    "plan",
-                    "dontAsk",
-                    "auto"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "context_scope": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "full",
-                    "minimal"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "default_preset": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "disallowed_tools": {
-              "anyOf": [
-                {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "env": {
-              "anyOf": [
-                {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "propertyNames": {
-                    "type": "string"
-                  },
-                  "type": "object"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "id": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "max_turns": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "mcp_profile": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "model": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "name": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "portrait_path": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "requires_trusted_execution": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "workspace_dir": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "id"
-          ],
-          "type": "object"
-        }
-      },
-      "required": [
-        "node_id",
-        "profile"
-      ],
-      "type": "object"
-    },
-    "name": "plan_remote_agent_profile_update"
-  },
-  {
     "description": "오케스트레이터를 통해 연결된 TS 노드들의 reflect_brief를 집계한다. 로컬 reflect_brief(self-only)와 별도 도구다.",
     "execution": {
       "taskSupport": "forbidden"
@@ -3340,6 +2343,7 @@
       "properties": {
         "ask": {
           "description": "사용자가 볼 것 한 줄. 60자까지, 식별자 없이",
+          "maxLength": 60,
           "type": "string"
         },
         "caller_session_id": {
@@ -3349,8 +2353,25 @@
           "minLength": 1,
           "type": "string"
         },
+        "expected_version": {
+          "description": "알면 넣는다. 지금 판과 다르면 CARD_VERSION_CONFLICT",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer"
+        },
+        "outcome": {
+          "description": "결과 한 줄. 24자까지",
+          "type": "string"
+        },
         "report": {
           "description": "일을 마친 결과 보고. 카드 커멘트로 남는다. 2000자까지",
+          "type": "string"
+        },
+        "reviewer": {
+          "enum": [
+            "user",
+            "supervisor"
+          ],
           "type": "string"
         }
       },
@@ -3417,6 +2438,7 @@
             "blocked",
             "running",
             "awaiting_verification",
+            "supervisor_review",
             "review",
             "on_hold",
             "done",
@@ -3578,7 +2600,7 @@
     "name": "search_skills"
   },
   {
-    "description": "대상 세션에 메시지 전달. running이면 현재 턴 개입을 먼저 시도하고, 지금 전달할 수 없을 때만 next_turn 큐로 보낸다. 결과의 delivered·reason·consumeWhen을 확인한다. 종료된 세션은 auto-resume. local 실패 시 orch /intervene fallback. 영구 세션(PAS)에 보낼 때는 list_persistent_sessions로 고른 session_id 전체를 쓰고, ID를 짐작해 적지 않는다.",
+    "description": "대상 세션에 메시지 전달. running이면 현재 턴 개입을 먼저 시도하고, 지금 전달할 수 없을 때만 next_turn 큐로 보낸다. 결과의 delivered·reason·consumeWhen을 확인한다. 종료된 세션은 auto-resume. local 실패 시 orch /intervene fallback. 영구 세션(PAS)에 보낼 때는 list_persistent_sessions로 고른 session_id 전체를 쓰고, ID를 짐작해 적지 않는다. 결과의 delivery_id로 get_delivery를 불러 전달 상태를 본다. waiting_for_server가 true이면 서버 복구를 기다리는 중이므로 다시 보내지 않는다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -3604,7 +2626,7 @@
     "name": "send_message_to_session"
   },
   {
-    "description": "담당 카드의 상태를 직접 변경한다. 보고·질문·사유·보관·이전 상태와 관계없이 완료·취소·재열기를 포함한 모든 상태를 선택할 수 있다. running 기록은 프로세스 실행 승인이 아니다. 보류(on_hold)는 완료도 취소도 아닌 채 검수 대기와 PAS 판에서 내려 두는 상태다. 담당 세션이 없는 카드(드래프트, 대기)는 담당이 아닌 에이전트 세션도 할 일, 대기, 보류, 취소로 옮길 수 있다. 검수 대기 카드는 그 카드를 감독하는 퍼시스턴트 세션도 완료로 옮길 수 있다. 검증 대기(awaiting_verification)는 담당이 작업을 끝내기 전에 스스로 기다리는 상태다. 배포 뒤 실제 사용 확인이나 정한 시각의 재측정처럼 담당이 그 시각에 다시 확인할 때 쓴다. 이 상태에는 wake_at과 waiting_for가 모두 필수이고 다른 상태에는 둘 다 주지 않는다. 서버는 wake_at이 지나면 담당을 깨워 실행 중으로 되돌리고, 담당이 없거나 깨우지 못하면 막힘으로 옮긴다. 검증 대기는 PAS 판에 장을 만들지 않고 실행 중으로 세지 않는다. 남이 풀어 줄 일은 막힘, 사용자 판단은 ask_card_question이다. status=done으로 스스로 완료할 때 report에 결과 보고를 적으면 카드 커멘트로 남습니다(담당 세션만, 2000자까지). done이 아니면 report를 주지 않습니다. expected_version에는 get_card 응답의 card.version 값을 넣는다. 다른 세션이 먼저 카드를 바꿔 판이 달라졌다는 거절이 나면 get_card로 다시 읽고 새 값으로 한 번 더 부른다. idempotency_key에는 임의 문자열을 넣고, 같은 요청을 다시 보낼 때는 같은 값을 쓴다.",
+    "description": "담당 카드의 상태를 직접 변경한다. 보고·질문·사유·보관·이전 상태와 관계없이 완료·취소·재열기를 포함한 모든 상태를 선택할 수 있다. running 기록은 프로세스 실행 승인이 아니다. 보류(on_hold)는 완료도 취소도 아닌 채 검수 대기와 PAS 판에서 내려 두는 상태다. 담당 세션이 없는 카드(드래프트, 대기)는 담당이 아닌 에이전트 세션도 할 일, 대기, 보류, 취소로 옮길 수 있다. 검수 대기 카드는 그 카드를 감독하는 퍼시스턴트 세션도 완료로 옮길 수 있다. 검증 대기(awaiting_verification)는 담당이 작업을 끝내기 전에 스스로 기다리는 상태다. 배포 뒤 실제 사용 확인이나 정한 시각의 재측정처럼 담당이 그 시각에 다시 확인할 때 쓴다. 이 상태에는 wake_at과 waiting_for가 모두 필수이고 다른 상태에는 둘 다 주지 않는다. verification_condition으로 선행 카드 전체 완료를 기다릴 수 있습니다. wake_at은 다시 확인할 시각입니다. 서버는 wake_at이 지나면 담당을 깨워 실행 중으로 되돌리고, 담당이 없거나 깨우지 못하면 막힘으로 옮긴다. 검증 대기는 PAS 판에 장을 만들지 않고 실행 중으로 세지 않는다. 남이 풀어 줄 일은 막힘, 사용자 판단은 ask_card_question이다. status=done으로 스스로 완료할 때 report에 결과 보고를 적으면 카드 커멘트로 남습니다(담당 세션만, 2000자까지). done이 아니면 report를 주지 않습니다. expected_version에는 get_card 응답의 card.version 값을 넣는다. 다른 세션이 먼저 카드를 바꿔 판이 달라졌다는 거절이 나면 get_card로 다시 읽고 새 값으로 한 번 더 부른다. idempotency_key에는 임의 문자열을 넣고, 같은 요청을 다시 보낼 때는 같은 값을 쓴다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -3627,6 +2649,10 @@
           "minLength": 1,
           "type": "string"
         },
+        "outcome": {
+          "description": "결과 한 줄. 24자까지",
+          "type": "string"
+        },
         "reason": {
           "type": "string"
         },
@@ -3640,12 +2666,26 @@
             "blocked",
             "running",
             "awaiting_verification",
+            "supervisor_review",
             "review",
             "on_hold",
             "done",
             "cancelled"
           ],
           "type": "string"
+        },
+        "verification_condition": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "dependencies",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
         },
         "waiting_for": {
           "description": "무엇을 기다리는지 한 줄. 공백을 뺀 36자까지.",
@@ -3863,6 +2903,7 @@
                   "blocked",
                   "running",
                   "awaiting_verification",
+                  "supervisor_review",
                   "review",
                   "on_hold",
                   "done",
@@ -4021,6 +3062,12 @@
         "card_id": {
           "minLength": 1,
           "type": "string"
+        },
+        "expected_version": {
+          "description": "알면 넣는다. 지금 판과 다르면 CARD_VERSION_CONFLICT",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer"
         }
       },
       "required": [

@@ -8,8 +8,6 @@ import {
   useContentLinkImageHost,
 } from '../ContentLinkContexts';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 const view: AttachmentView = {
   key: 'asset-1',
   name: 'notes.bin',

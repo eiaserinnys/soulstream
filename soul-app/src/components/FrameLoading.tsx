@@ -1,4 +1,5 @@
 import { ActivityIndicator, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useTokens } from '../theme';
 
 type Props = {
@@ -13,13 +14,14 @@ type Props = {
 
 /** 프레임 로딩: 스피너(왼쪽)와 짧은 글자(오른쪽)를 한 줄로 묶어 부모 프레임 가운데에 세운다. */
 export function FrameLoading({ text, testID, accessibilityLabel, inline = false, style }: Props) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   return (
     <View
       testID={testID}
       pointerEvents="none"
       accessibilityRole="progressbar"
-      accessibilityLabel={accessibilityLabel ?? text ?? '불러오는 중'}
+      accessibilityLabel={accessibilityLabel ?? text ?? translate('ui:common.loading')}
       accessibilityState={{ busy: true }}
       style={[
         inline

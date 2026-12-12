@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const mockSearchProps = jest.fn();
 jest.mock('../../../screens/SessionFeedScreen', () => ({ SessionFeedScreen: () => null }));
 jest.mock('../../../screens/SearchScreen', () => ({

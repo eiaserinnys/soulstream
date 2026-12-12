@@ -6,6 +6,7 @@ import { useDashboardStore } from "@seosoyoung/soul-ui/stores/dashboard-store";
 import { flattenTree } from "@seosoyoung/soul-ui/lib/flatten-tree";
 import { projectManuscriptMessages } from "@seosoyoung/soul-ui/lib/manuscript-agent-message-projection";
 import { PersistentManuscriptChatReviewSample } from "./PersistentManuscriptChatReviewSample";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui", async () => {
   const { createElement } = await import("react");
@@ -14,10 +15,12 @@ vi.mock("@seosoyoung/soul-ui", async () => {
   return {
     useDashboardStore,
     ChatAttachmentLoaderProvider,
+    NoticeInputLinesProvider: ({ children }: { children: unknown }) => children,
+    ReportTimelineRowProvider: ({ children }: { children: unknown }) => children,
     ChatView: (props: { presentation: string }) => createElement("div", { "data-presentation": props.presentation }),
   };
 });
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 describe("manuscript review isolation", () => {
   it("mounts ChatView and restores the previous session without reverting preference changes", () => {
@@ -40,7 +43,7 @@ describe("manuscript review isolation", () => {
         useDashboardStore.getState().setDraft("unrelated", "keep this");
         (Array.from(host.querySelectorAll("button")).find(button => button.textContent === "전송 실패")!).click();
       });
-      expect(useDashboardStore.getState().pendingChatSends["components-review-manuscript"]?.status).toBe("failed");
+      expect(useDashboardStore.getState().pendingChatSends["components-review-manuscript"]?.[0]?.status).toBe("failed");
       act(() => (Array.from(host.querySelectorAll("button")).find(button => button.textContent === "숨김")!).click());
       expect(useDashboardStore.getState().persistentSessionDisplaySettings?.turnUsageMode).toBe("hidden");
       expect(useDashboardStore.getState().persistentSessionDisplaySettings?.showJevCandidates).toBe(true);
@@ -98,7 +101,7 @@ describe("manuscript review isolation", () => {
         role: "user",
         callerInfo: { source: "browser" },
         attachmentPaths: ["/srv/soulstream/incoming/review-sample/pas-settings-1.png"],
-        attachmentNodeId: "eiaserinnys",
+        attachmentNodeId: "node-m",
       });
       expect(defaultColumn?.textContent).toContain("PAS 완료 알림입니다.");
       expect(defaultColumn?.textContent).toContain("PAS 런타임 후속 알림입니다.");

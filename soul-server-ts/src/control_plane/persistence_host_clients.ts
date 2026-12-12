@@ -14,16 +14,17 @@ import type {
   AcknowledgeReviewOutcome,
   RegisterSessionParams,
   RegisterSessionWithWorktreeParams,
-  SessionUpdateFields,
 } from "../db/session_db_types.js";
 import type { ReasoningEffort } from "../engine/protocol.js";
 import {
   PersistenceHostTransport,
+  readOrchErrorEnvelope,
   type HostClientConfig,
 } from "./persistence_host_transport.js";
 import { ClaudeBackgroundGenerationHostClient } from
   "./claude_background_generation_host_client.js";
 import type {
+  OrchErrorEnvelope,
   ClaudeBackgroundTaskGenerationRow,
   ClaudeBackgroundTaskKey,
   ClaudeBackgroundTaskRow,
@@ -39,22 +40,32 @@ import type {
   TerminalizeClaudeBackgroundTaskResult,
 } from "@soulstream/mcp-contract";
 
+/** POSTs one operation to an orchestrator host route; a failed response is logged and rethrown as the caller's error type. */
+export async function postOrchHostOperation<T>(
+  transport: PersistenceHostTransport,
+  logger: HostClientConfig["logger"],
+  route: { path: string; label: string; operation: string; body: unknown },
+  toError: (detail: OrchErrorEnvelope, status: number, message: string) => Error,
+): Promise<T> {
+  const response = await transport.send("POST", route.path, route.body);
+  if (!response.ok) {
+    const detail = await readOrchErrorEnvelope(response);
+    logger.warn(
+      { operation: route.operation, status: response.status, message: detail.message, code: detail.code },
+      `${route.label} host request failed`,
+    );
+    throw toError(detail, response.status, `${route.label} host ${route.operation} failed: ${detail.message}`);
+  }
+  return await response.json() as T;
+}
+
 export {
   PersistenceHostRequestError,
   PersistenceHostTransport,
   type HostClientConfig,
 } from "./persistence_host_transport.js";
-export type SessionTransitionFields = Pick<
-  SessionUpdateFields,
-  | "status"
-  | "prompt"
-  | "client_id"
-  | "was_running_at_shutdown"
-  | "last_read_event_id"
-  | "termination_reason"
-  | "termination_detail"
-  | "review_state"
->;
+/** 운영 호출은 오케스트레이션 판정 세션의 running 표시 하나뿐이다. */
+export type SessionTransitionFields = { status: "running" };
 
 export interface SessionMutationHost {
   registerSession(
@@ -104,6 +115,10 @@ export function createMissingSessionMutationHost(): SessionMutationHost {
   };
 }
 
+type SessionMutationOperation =
+  | "register_session" | "register_session_with_worktree" | "transition_session"
+  | "rename_session" | "delete_session" | "acknowledge_review" | "set_model_selection";
+
 export class SessionMutationHostClient implements SessionMutationHost {
   private readonly transport: PersistenceHostTransport;
 
@@ -111,27 +126,15 @@ export class SessionMutationHostClient implements SessionMutationHost {
     this.transport = new PersistenceHostTransport(config);
   }
 
-  async registerSession(
-    input: RegisterSessionParams,
-    idempotencyKey: string,
-  ): Promise<RegisterSessionReviewResult | undefined> {
-    const result = await this.transport.request<unknown>("session-data", "register_session", [{
-      ...input,
-      idempotencyKey,
-    }]);
-    return parseRegisterSessionReviewResult(result);
+  async registerSession(input: RegisterSessionParams, idempotencyKey: string): Promise<RegisterSessionReviewResult | undefined> {
+    return parseRegisterSessionReviewResult(await this.call("register_session", { ...input, idempotencyKey }));
   }
 
   async registerSessionWithWorktree(
     input: RegisterSessionWithWorktreeParams,
     idempotencyKey: string,
   ): Promise<RegisterSessionReviewResult | undefined> {
-    const result = await this.transport.request<unknown>(
-      "session-data",
-      "register_session_with_worktree",
-      [{ ...input, idempotencyKey }],
-    );
-    return parseRegisterSessionReviewResult(result);
+    return parseRegisterSessionReviewResult(await this.call("register_session_with_worktree", { ...input, idempotencyKey }));
   }
 
   async transitionSession(
@@ -140,36 +143,17 @@ export class SessionMutationHostClient implements SessionMutationHost {
     idempotencyKey: string,
     updatedAt = new Date(),
   ): Promise<void> {
-    await this.transport.request("session-data", "transition_session", [{
-      sessionId,
-      fields: snakeTransitionFields(fields),
-      idempotencyKey,
-      updatedAt,
-    }]);
+    await this.call("transition_session", { sessionId, fields: { status: fields.status }, idempotencyKey, updatedAt });
   }
 
   async renameSession(sessionId: string, displayName: string | null, idempotencyKey: string): Promise<void> {
-    await this.transport.request("session-data", "rename_session", [{
-      sessionId,
-      displayName,
-      idempotencyKey,
-    }]);
+    await this.call("rename_session", { sessionId, displayName, idempotencyKey });
   }
 
-  async deleteSession(sessionId: string, idempotencyKey: string): Promise<void> {
-    await this.transport.request("session-data", "delete_session", [{ sessionId, idempotencyKey }]);
-  }
+  async deleteSession(sessionId: string, idempotencyKey: string): Promise<void> { await this.call("delete_session", { sessionId, idempotencyKey }); }
 
-  acknowledgeReview(
-    sessionId: string,
-    idempotencyKey: string,
-    updatedAt = new Date(),
-  ): Promise<AcknowledgeReviewOutcome> {
-    return this.transport.request("session-data", "acknowledge_review", [{
-      sessionId,
-      idempotencyKey,
-      updatedAt,
-    }]);
+  acknowledgeReview(sessionId: string, idempotencyKey: string, updatedAt = new Date()): Promise<AcknowledgeReviewOutcome> {
+    return this.call("acknowledge_review", { sessionId, idempotencyKey, updatedAt });
   }
 
   async setModelSelection(
@@ -181,11 +165,12 @@ export class SessionMutationHostClient implements SessionMutationHost {
     },
     idempotencyKey: string,
   ): Promise<void> {
-    await this.transport.request("session-data", "set_model_selection", [{
-      sessionId,
-      ...fields,
-      idempotencyKey,
-    }]);
+    await this.call("set_model_selection", { sessionId, ...fields, idempotencyKey });
+  }
+
+  /** Every session-data mutation takes one object argument: the host route receives `[{ ..., idempotencyKey }]`. */
+  private call<T = unknown>(operation: SessionMutationOperation, input: object): Promise<T> {
+    return this.transport.request<T>("session-data", operation, [input]);
   }
 }
 
@@ -216,33 +201,33 @@ function parseRegisterSessionReviewResult(
   };
 }
 
-function snakeTransitionFields(fields: SessionTransitionFields): Record<string, unknown> {
-  return {
-    ...(fields.status === undefined ? {} : { status: fields.status }),
-    ...(fields.prompt === undefined ? {} : { prompt: fields.prompt }),
-    ...(fields.client_id === undefined ? {} : { clientId: fields.client_id }),
-    ...(fields.was_running_at_shutdown === undefined
-      ? {}
-      : { wasRunningAtShutdown: fields.was_running_at_shutdown }),
-    ...(fields.last_read_event_id === undefined
-      ? {}
-      : { lastReadEventId: fields.last_read_event_id }),
-    ...(fields.termination_reason === undefined
-      ? {}
-      : { terminationReason: fields.termination_reason }),
-    ...(fields.termination_detail === undefined
-      ? {}
-      : { terminationDetail: fields.termination_detail }),
-    ...(fields.review_state === undefined ? {} : { reviewState: fields.review_state }),
-  };
+type SessionDeliveryOperation =
+  | "register" | "get" | "get_by_relation" | "get_relation_consumption" | "record_relation_consumed"
+  | "record_observed_child_completion" | "record_observed_child_completions" | "claim"
+  | "claim_attempt_for_target" | "begin_dispatch" | "claim_recoverable_completion_deliveries"
+  | "defer_pending" | "retry_delivery_attempt" | "mark_pending_superseded"
+  | "expire_stale_delivery_attempts" | "mark_queued" | "mark_runner_handoff" | "mark_delivered"
+  | "mark_consumed" | "mark_consumed_by_relation" | "mark_uncertain"
+  | "get_notification" | "stage_notification_with_queued_delivery" | "claim_due_notifications"
+  | "mark_notification_published" | "retry_notification" | "dead_letter_notification"
+  | "list_dead_letter_notifications" | "requeue_dead_letter_notification"
+  | "expire_stale_notification_attempts" | "claim_queued_after_node_restart"
+  | "claim_recoverable_queued" | "mark_delivered_from_transcript" | "defer_queued_transcript_check";
+
+/** The positional argument arrays below are the shapes the orchestrator host route whitelists. */
+function callSessionDeliveries<T>(
+  transport: PersistenceHostTransport,
+  operation: SessionDeliveryOperation,
+  args: unknown[],
+): Promise<T> {
+  return transport.request<T>("session-deliveries", operation, args);
 }
+
+type NotificationRow = SessionDeliveryNotificationOutboxRow;
 
 export class SessionDeliveryNotificationHostClient {
   constructor(private readonly transport: PersistenceHostTransport) {}
-
-  get(deliveryId: string): Promise<SessionDeliveryNotificationOutboxRow | null> {
-    return this.transport.request("session-deliveries", "get_notification", [deliveryId]);
-  }
+  get(deliveryId: string): Promise<NotificationRow | null> { return callSessionDeliveries(this.transport, "get_notification", [deliveryId]); }
 
   stageWithQueuedDelivery(params: {
     deliveryId: string;
@@ -251,24 +236,15 @@ export class SessionDeliveryNotificationHostClient {
     disposition: "queued" | "auto_resume";
     payload: Record<string, unknown>;
   }): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "stage_notification_with_queued_delivery", [params]);
+    return callSessionDeliveries(this.transport, "stage_notification_with_queued_delivery", [params]);
   }
 
-  claimDue(
-    targetNodeId: string,
-    attemptToken: string,
-    limit = 100,
-    attemptTtlMs = 15_000,
-  ): Promise<SessionDeliveryNotificationOutboxRow[]> {
-    return this.transport.request(
-      "session-deliveries",
-      "claim_due_notifications",
-      [targetNodeId, attemptToken, limit, attemptTtlMs],
-    );
+  claimDue(targetNodeId: string, attemptToken: string, limit = 100, attemptTtlMs = 15_000): Promise<NotificationRow[]> {
+    return callSessionDeliveries(this.transport, "claim_due_notifications", [targetNodeId, attemptToken, limit, attemptTtlMs]);
   }
 
-  markPublished(deliveryId: string, attemptToken: string, targetReceiptId: string): Promise<SessionDeliveryNotificationOutboxRow | null> {
-    return this.transport.request("session-deliveries", "mark_notification_published", [deliveryId, attemptToken, targetReceiptId]);
+  markPublished(deliveryId: string, attemptToken: string, targetReceiptId: string): Promise<NotificationRow | null> {
+    return callSessionDeliveries(this.transport, "mark_notification_published", [deliveryId, attemptToken, targetReceiptId]);
   }
 
   retry(
@@ -278,51 +254,26 @@ export class SessionDeliveryNotificationHostClient {
     nextAttemptAt: Date,
     maxAttempts: number,
     oldestAllowedCreatedAt: Date,
-  ): Promise<SessionDeliveryNotificationOutboxRow | null> {
-    return this.transport.request(
-      "session-deliveries",
-      "retry_notification",
-      [
-        deliveryId,
-        attemptToken,
-        error,
-        nextAttemptAt,
-        maxAttempts,
-        oldestAllowedCreatedAt,
-      ],
-    );
+  ): Promise<NotificationRow | null> {
+    return callSessionDeliveries(this.transport, "retry_notification", [
+      deliveryId, attemptToken, error, nextAttemptAt, maxAttempts, oldestAllowedCreatedAt,
+    ]);
   }
 
-  deadLetter(deliveryId: string, attemptToken: string, error: string): Promise<SessionDeliveryNotificationOutboxRow | null> {
-    return this.transport.request(
-      "session-deliveries",
-      "dead_letter_notification",
-      [deliveryId, attemptToken, error],
-    );
+  deadLetter(deliveryId: string, attemptToken: string, error: string): Promise<NotificationRow | null> {
+    return callSessionDeliveries(this.transport, "dead_letter_notification", [deliveryId, attemptToken, error]);
   }
 
-  listDeadLetters(limit = 100): Promise<SessionDeliveryNotificationOutboxRow[]> {
-    return this.transport.request(
-      "session-deliveries",
-      "list_dead_letter_notifications",
-      [limit],
-    );
+  listDeadLetters(limit = 100): Promise<NotificationRow[]> {
+    return callSessionDeliveries(this.transport, "list_dead_letter_notifications", [limit]);
   }
 
-  requeueDeadLetter(deliveryId: string): Promise<SessionDeliveryNotificationOutboxRow | null> {
-    return this.transport.request(
-      "session-deliveries",
-      "requeue_dead_letter_notification",
-      [deliveryId],
-    );
+  requeueDeadLetter(deliveryId: string): Promise<NotificationRow | null> {
+    return callSessionDeliveries(this.transport, "requeue_dead_letter_notification", [deliveryId]);
   }
 
   expireStaleNotificationAttempts(maxAttempts: number, oldestAllowedCreatedAt: Date): Promise<number> {
-    return this.transport.request(
-      "session-deliveries",
-      "expire_stale_notification_attempts",
-      [maxAttempts, oldestAllowedCreatedAt],
-    );
+    return callSessionDeliveries(this.transport, "expire_stale_notification_attempts", [maxAttempts, oldestAllowedCreatedAt]);
   }
 }
 
@@ -332,23 +283,25 @@ export interface QueuedDeliveryRecoveryScan {
   queuedAfterMs: number;
 }
 
+type DeliveryRow = SessionDeliveryRow;
+
 export class SessionDeliveryRecoveryHostClient {
   constructor(private readonly transport: PersistenceHostTransport) {}
 
-  claimQueuedAfterNodeRestart(nodeId: string, attemptToken: string, limit = 100, attemptTtlMs = 15_000, includeDelivered = false): Promise<SessionDeliveryRow[]> {
-    return this.transport.request("session-deliveries", "claim_queued_after_node_restart", [nodeId, attemptToken, limit, attemptTtlMs, includeDelivered]);
+  claimQueuedAfterNodeRestart(nodeId: string, attemptToken: string, limit = 100, attemptTtlMs = 15_000, includeDelivered = false): Promise<DeliveryRow[]> {
+    return callSessionDeliveries(this.transport, "claim_queued_after_node_restart", [nodeId, attemptToken, limit, attemptTtlMs, includeDelivered]);
   }
 
-  claimRecoverableQueued(scan: QueuedDeliveryRecoveryScan, attemptToken: string, limit = 100, attemptTtlMs = 15_000): Promise<SessionDeliveryRow[]> {
-    return this.transport.request("session-deliveries", "claim_recoverable_queued", [scan, attemptToken, limit, attemptTtlMs]);
+  claimRecoverableQueued(scan: QueuedDeliveryRecoveryScan, attemptToken: string, limit = 100, attemptTtlMs = 15_000): Promise<DeliveryRow[]> {
+    return callSessionDeliveries(this.transport, "claim_recoverable_queued", [scan, attemptToken, limit, attemptTtlMs]);
   }
 
-  markDeliveredFromTranscript(deliveryId: string, attemptToken: string, assistantMessageUuid: string): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "mark_delivered_from_transcript", [deliveryId, attemptToken, assistantMessageUuid]);
+  markDeliveredFromTranscript(deliveryId: string, attemptToken: string, assistantMessageUuid: string): Promise<DeliveryRow | null> {
+    return callSessionDeliveries(this.transport, "mark_delivered_from_transcript", [deliveryId, attemptToken, assistantMessageUuid]);
   }
 
-  deferQueuedTranscriptCheck(deliveryId: string, attemptToken: string, error: string, retryDelayMs: number): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "defer_queued_transcript_check", [deliveryId, attemptToken, error, retryDelayMs]);
+  deferQueuedTranscriptCheck(deliveryId: string, attemptToken: string, error: string, retryDelayMs: number): Promise<DeliveryRow | null> {
+    return callSessionDeliveries(this.transport, "defer_queued_transcript_check", [deliveryId, attemptToken, error, retryDelayMs]);
   }
 }
 
@@ -363,75 +316,69 @@ export class SessionDeliveryHostClient {
     this.recovery = new SessionDeliveryRecoveryHostClient(this.transport);
   }
 
-  register(params: RegisterSessionDeliveryRequest): Promise<RegisterSessionDeliveryResult> {
-    return this.transport.request("session-deliveries", "register", [params]);
-  }
-  get(deliveryId: string): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "get", [deliveryId]);
-  }
-  getByRelation(relationKey: string): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "get_by_relation", [relationKey]);
-  }
+  register(params: RegisterSessionDeliveryRequest): Promise<RegisterSessionDeliveryResult> { return this.call("register", [params]); }
+  get(deliveryId: string): Promise<DeliveryRow | null> { return this.call("get", [deliveryId]); }
+  getByRelation(relationKey: string): Promise<DeliveryRow | null> { return this.call("get_by_relation", [relationKey]); }
   getRelationConsumption(relationKey: string): Promise<SessionDeliveryRelationConsumptionRow | null> {
-    return this.transport.request("session-deliveries", "get_relation_consumption", [relationKey]);
+    return this.call("get_relation_consumption", [relationKey]);
   }
   recordRelationConsumed(params: RecordSessionDeliveryRelationConsumptionParams): Promise<RecordSessionDeliveryRelationConsumptionResult> {
-    return this.transport.request("session-deliveries", "record_relation_consumed", [params]);
+    return this.call("record_relation_consumed", [params]);
   }
   recordObservedChildCompletion(params: RecordObservedChildCompletionParams): Promise<RecordObservedChildCompletionResult> {
-    return this.transport.request("session-deliveries", "record_observed_child_completion", [params]);
+    return this.call("record_observed_child_completion", [params]);
   }
   recordObservedChildCompletions(params: RecordObservedChildCompletionParams[]): Promise<RecordObservedChildCompletionBatchResult> {
-    return this.transport.request("session-deliveries", "record_observed_child_completions", [params]);
+    return this.call("record_observed_child_completions", [params]);
   }
-  claim(deliveryId: string, attemptToken = "legacy", attemptTtlMs = 15_000): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "claim", [deliveryId, attemptToken, attemptTtlMs]);
+  claim(deliveryId: string, attemptToken = "legacy", attemptTtlMs = 15_000): Promise<DeliveryRow | null> {
+    return this.call("claim", [deliveryId, attemptToken, attemptTtlMs]);
   }
-  claimAttemptForTarget(deliveryId: string, targetSessionId: string, attemptToken = "legacy", attemptTtlMs = 15_000): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "claim_attempt_for_target", [deliveryId, targetSessionId, attemptToken, attemptTtlMs]);
+  claimAttemptForTarget(deliveryId: string, targetSessionId: string, attemptToken = "legacy", attemptTtlMs = 15_000): Promise<DeliveryRow | null> {
+    return this.call("claim_attempt_for_target", [deliveryId, targetSessionId, attemptToken, attemptTtlMs]);
   }
-  beginDispatch(deliveryId: string, attemptToken?: string): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "begin_dispatch", [deliveryId, attemptToken]);
+  beginDispatch(deliveryId: string, attemptToken?: string): Promise<DeliveryRow | null> {
+    return this.call("begin_dispatch", [deliveryId, attemptToken]);
   }
-  claimRecoverableCompletionDeliveries(attemptToken: string, limit = 100, attemptTtlMs = 15_000): Promise<SessionDeliveryRow[]> {
-    return this.transport.request("session-deliveries", "claim_recoverable_completion_deliveries", [attemptToken, limit, attemptTtlMs]);
+  claimRecoverableCompletionDeliveries(attemptToken: string, limit = 100, attemptTtlMs = 15_000): Promise<DeliveryRow[]> {
+    return this.call("claim_recoverable_completion_deliveries", [attemptToken, limit, attemptTtlMs]);
   }
-  deferPending(deliveryId: string, error: string, retryDelayMs: number): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "defer_pending", [deliveryId, error, retryDelayMs]);
+  deferPending(deliveryId: string, error: string, retryDelayMs: number): Promise<DeliveryRow | null> {
+    return this.call("defer_pending", [deliveryId, error, retryDelayMs]);
   }
-  retryDeliveryAttempt(deliveryId: string, attemptToken: string, error: string, retryDelayMs: number): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "retry_delivery_attempt", [deliveryId, attemptToken, error, retryDelayMs]);
+  retryDeliveryAttempt(deliveryId: string, attemptToken: string, error: string, retryDelayMs: number): Promise<DeliveryRow | null> {
+    return this.call("retry_delivery_attempt", [deliveryId, attemptToken, error, retryDelayMs]);
   }
-  markPendingSuperseded(deliveryId: string, supersededTerminalRevision: string): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "mark_pending_superseded", [deliveryId, supersededTerminalRevision]);
+  markPendingSuperseded(deliveryId: string, supersededTerminalRevision: string): Promise<DeliveryRow | null> {
+    return this.call("mark_pending_superseded", [deliveryId, supersededTerminalRevision]);
   }
-  expireStaleDeliveryAttempts(): Promise<number> {
-    return this.transport.request("session-deliveries", "expire_stale_delivery_attempts", []);
+  expireStaleDeliveryAttempts(): Promise<number> { return this.call("expire_stale_delivery_attempts", []); }
+  markQueued(deliveryId: string, attemptToken?: string): Promise<DeliveryRow | null> { return this.call("mark_queued", [deliveryId, attemptToken]); }
+  markRunnerHandoff(deliveryIds: string[]): Promise<number> { return this.call("mark_runner_handoff", [deliveryIds]); }
+  markDelivered(deliveryId: string, callerTurnId: string): Promise<DeliveryRow | null> {
+    return this.call("mark_delivered", [deliveryId, callerTurnId]);
   }
-  markQueued(deliveryId: string, attemptToken?: string): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "mark_queued", [deliveryId, attemptToken]);
+  markConsumed(deliveryId: string, consumedTurnId: string): Promise<DeliveryRow | null> {
+    return this.call("mark_consumed", [deliveryId, consumedTurnId]);
   }
-  markDelivered(deliveryId: string, callerTurnId: string): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "mark_delivered", [deliveryId, callerTurnId]);
+  markConsumedByRelation(relationKey: string, completionId: string, callerTurnId: string): Promise<DeliveryRow | null> {
+    return this.call("mark_consumed_by_relation", [relationKey, completionId, callerTurnId]);
   }
-  markConsumed(deliveryId: string, consumedTurnId: string): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "mark_consumed", [deliveryId, consumedTurnId]);
+  markUncertain(deliveryId: string, attemptToken?: string, error?: string): Promise<DeliveryRow | null> {
+    return this.call("mark_uncertain", [deliveryId, attemptToken, error]);
   }
-  markConsumedByRelation(relationKey: string, completionId: string, callerTurnId: string): Promise<SessionDeliveryRow | null> {
-    return this.transport.request("session-deliveries", "mark_consumed_by_relation", [relationKey, completionId, callerTurnId]);
-  }
-  markUncertain(
-    deliveryId: string,
-    attemptToken?: string,
-    error?: string,
-  ): Promise<SessionDeliveryRow | null> {
-    return this.transport.request(
-      "session-deliveries",
-      "mark_uncertain",
-      [deliveryId, attemptToken, error],
-    );
+
+  private call<T>(operation: SessionDeliveryOperation, args: unknown[]): Promise<T> {
+    return callSessionDeliveries(this.transport, operation, args);
   }
 }
+
+type ClaudeRuntimeOperation =
+  | "observe_background_task" | "terminalize_background_task" | "get_background_task"
+  | "active_background_tasks_for_node" | "active_background_tasks_for_session"
+  | "terminal_background_tasks_for_node" | "mark_background_tasks_startup_reconciled";
+
+type GenerationRow = ClaudeBackgroundTaskGenerationRow;
 
 export class ClaudeRuntimeHostClient {
   private readonly transport: PersistenceHostTransport;
@@ -440,62 +387,33 @@ export class ClaudeRuntimeHostClient {
     this.transport = new PersistenceHostTransport(config);
     this.generations = new ClaudeBackgroundGenerationHostClient(this.transport);
   }
-  observe(params: ObserveClaudeBackgroundTaskParams): Promise<ClaudeBackgroundTaskRow> {
-    return this.transport.request("claude-runtime", "observe_background_task", [params]);
-  }
+  observe(params: ObserveClaudeBackgroundTaskParams): Promise<ClaudeBackgroundTaskRow> { return this.call("observe_background_task", [params]); }
   terminalize(params: TerminalizeClaudeBackgroundTaskParams): Promise<TerminalizeClaudeBackgroundTaskResult> {
-    return this.transport.request("claude-runtime", "terminalize_background_task", [params]);
+    return this.call("terminalize_background_task", [params]);
   }
   get(sourceNode: string, sessionId: string, taskId: string): Promise<ClaudeBackgroundTaskRow | null> {
-    return this.transport.request("claude-runtime", "get_background_task", [sourceNode, sessionId, taskId]);
+    return this.call("get_background_task", [sourceNode, sessionId, taskId]);
   }
   activeForNode(sourceNode: string, limit = 1_000): Promise<ClaudeBackgroundTaskRow[]> {
-    return this.transport.request("claude-runtime", "active_background_tasks_for_node", [sourceNode, limit]);
+    return this.call("active_background_tasks_for_node", [sourceNode, limit]);
   }
   activeForSession(sourceNode: string, sessionId: string, limit = 1_000): Promise<ClaudeBackgroundTaskRow[]> {
-    return this.transport.request(
-      "claude-runtime",
-      "active_background_tasks_for_session",
-      [sourceNode, sessionId, limit],
-    );
+    return this.call("active_background_tasks_for_session", [sourceNode, sessionId, limit]);
   }
   terminalForNode(sourceNode: string, limit = 1_000): Promise<ClaudeBackgroundTaskRow[]> {
-    return this.transport.request(
-      "claude-runtime", "terminal_background_tasks_for_node", [sourceNode, limit],
-    );
+    return this.call("terminal_background_tasks_for_node", [sourceNode, limit]);
   }
-  markStartupReconciled(
-    sourceNode: string,
-    keys: readonly ClaudeBackgroundTaskKey[],
-  ): Promise<number> {
-    return this.transport.request(
-      "claude-runtime", "mark_background_tasks_startup_reconciled", [sourceNode, keys],
-    );
+  markStartupReconciled(sourceNode: string, keys: readonly ClaudeBackgroundTaskKey[]): Promise<number> {
+    return this.call("mark_background_tasks_startup_reconciled", [sourceNode, keys]);
   }
-  observeGeneration(
-    params: ObserveClaudeBackgroundTaskGenerationParams,
-  ): Promise<ClaudeBackgroundTaskGenerationRow> {
-    return this.generations.observe(params);
-  }
-  terminalizeGeneration(
-    params: TerminalizeClaudeBackgroundTaskGenerationParams,
-  ): Promise<TerminalizeClaudeBackgroundTaskGenerationResult> {
+  observeGeneration(params: ObserveClaudeBackgroundTaskGenerationParams): Promise<GenerationRow> { return this.generations.observe(params); }
+  terminalizeGeneration(params: TerminalizeClaudeBackgroundTaskGenerationParams): Promise<TerminalizeClaudeBackgroundTaskGenerationResult> {
     return this.generations.terminalize(params);
   }
-  getGeneration(
-    sourceNode: string,
-    sessionId: string,
-    sdkSessionId: string,
-    taskId: string,
-    initiatingToolUseId: string,
-  ): Promise<ClaudeBackgroundTaskGenerationRow | null> {
-    return this.generations.get(
-      sourceNode, sessionId, sdkSessionId, taskId, initiatingToolUseId,
-    );
+  getGeneration(sourceNode: string, sessionId: string, sdkSessionId: string, taskId: string, initiatingToolUseId: string): Promise<GenerationRow | null> {
+    return this.generations.get(sourceNode, sessionId, sdkSessionId, taskId, initiatingToolUseId);
   }
-  activeGenerationsForNode(params: {
-    sourceNode: string; updatedBefore: Date; limit: number;
-  }): Promise<ClaudeBackgroundTaskGenerationRow[]> {
+  activeGenerationsForNode(params: { sourceNode: string; updatedBefore: Date; limit: number }): Promise<GenerationRow[]> {
     return this.generations.activeForNode(params);
   }
   activeGenerationsForExecution(
@@ -504,47 +422,35 @@ export class ClaudeRuntimeHostClient {
     runnerRegistrationId: string,
     executionCommandId: string,
     limit = 1_000,
-  ): Promise<ClaudeBackgroundTaskGenerationRow[]> {
-    return this.generations.activeForExecution(
-      sourceNode,
-      sessionId,
-      runnerRegistrationId,
-      executionCommandId,
-      limit,
-    );
+  ): Promise<GenerationRow[]> {
+    return this.generations.activeForExecution(sourceNode, sessionId, runnerRegistrationId, executionCommandId, limit);
   }
-  resolveGeneration(
-    sourceNode: string,
-    sessionId: string,
-    sdkSessionId: string,
-    taskId: string,
-  ): Promise<ResolveClaudeBackgroundTaskGenerationResult> {
+  resolveGeneration(sourceNode: string, sessionId: string, sdkSessionId: string, taskId: string): Promise<ResolveClaudeBackgroundTaskGenerationResult> {
     return this.generations.resolve(sourceNode, sessionId, sdkSessionId, taskId);
   }
+
+  private call<T>(operation: ClaudeRuntimeOperation, args: unknown[]): Promise<T> {
+    return this.transport.request<T>("claude-runtime", operation, args);
+  }
 }
+
+type SessionPageBindingOperation =
+  | "enqueue" | "get" | "list_for_sessions" | "list_due" | "mark_page_bound" | "mark_legacy_completed" | "mark_failure";
 
 export class SessionPageBindingHostClient {
   private readonly transport: PersistenceHostTransport;
   constructor(config: HostClientConfig) { this.transport = new PersistenceHostTransport(config); }
-  enqueue(input: EnqueueSessionPageBinding): Promise<SessionPageBindingRow> {
-    return this.transport.request("session-page-bindings", "enqueue", [input]);
-  }
-  get(sessionId: string): Promise<SessionPageBindingRow | null> {
-    return this.transport.request("session-page-bindings", "get", [sessionId]);
-  }
-  listForSessions(sessionIds: string[]): Promise<SessionPageBindingRow[]> {
-    return this.transport.request("session-page-bindings", "list_for_sessions", [sessionIds]);
-  }
-  listDue(nodeId: string, limit = 50): Promise<SessionPageBindingRow[]> {
-    return this.transport.request("session-page-bindings", "list_due", [nodeId, limit]);
-  }
-  async markPageBound(sessionId: string): Promise<void> {
-    await this.transport.request("session-page-bindings", "mark_page_bound", [sessionId]);
-  }
-  async markLegacyCompleted(sessionId: string): Promise<void> {
-    await this.transport.request("session-page-bindings", "mark_legacy_completed", [sessionId]);
-  }
+  enqueue(input: EnqueueSessionPageBinding): Promise<SessionPageBindingRow> { return this.call("enqueue", [input]); }
+  get(sessionId: string): Promise<SessionPageBindingRow | null> { return this.call("get", [sessionId]); }
+  listForSessions(sessionIds: string[]): Promise<SessionPageBindingRow[]> { return this.call("list_for_sessions", [sessionIds]); }
+  listDue(nodeId: string, limit = 50): Promise<SessionPageBindingRow[]> { return this.call("list_due", [nodeId, limit]); }
+  async markPageBound(sessionId: string): Promise<void> { await this.call("mark_page_bound", [sessionId]); }
+  async markLegacyCompleted(sessionId: string): Promise<void> { await this.call("mark_legacy_completed", [sessionId]); }
   async markFailure(sessionId: string, step: "page" | "legacy", error: string, manualRepair: boolean): Promise<void> {
-    await this.transport.request("session-page-bindings", "mark_failure", [sessionId, step, error, manualRepair]);
+    await this.call("mark_failure", [sessionId, step, error, manualRepair]);
+  }
+
+  private call<T>(operation: SessionPageBindingOperation, args: unknown[]): Promise<T> {
+    return this.transport.request<T>("session-page-bindings", operation, args);
   }
 }

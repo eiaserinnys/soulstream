@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://soulstream.eiaserinnys.me/schemas/upstream.json",
+  "$id": "urn:soulstream:schema:upstream",
   "title": "Soulstream Upstream Protocol",
-  "description": "노드 ↔ 오케스트레이터 WebSocket 메시지 정본. 226개 $defs (top-level wire 114 + supporting/SSE 112). 출처: soul-server-ts/src/upstream/* · packages/wire-schema generated SSE types.",
+  "description": "노드 ↔ 오케스트레이터 WebSocket 메시지 정본. 출처: soul-server-ts/src/upstream/* · packages/wire-schema generated SSE types.",
   "x-soulstream-control-command-types": [
     "health_check",
     "create_session",
@@ -56,15 +56,13 @@
     "agent_login_submit_code",
     "agent_login_cancel",
     "claude_central_pool_sync",
+    "model_preset_secrets_sync",
     "mcp_central_sync",
     "test_mcp_server",
     "preview_agent_mcp",
+    "preview_agent_context",
     "provider_usage_get",
     "reflect_brief",
-    "plan_agent_profile_update",
-    "apply_agent_profile_update",
-    "list_agents_config_snapshots",
-    "rollback_agents_config",
     "node_git_status",
     "node_git_identity_set",
     "node_git_ssh_key_create",
@@ -131,7 +129,7 @@
     "system",
     "trello_watcher"
   ],
-  "x-soulstream-card-statuses": ["todo", "queued", "blocked", "running", "awaiting_verification", "review", "on_hold", "done", "cancelled"],
+  "x-soulstream-card-statuses": ["todo", "queued", "blocked", "running", "awaiting_verification", "supervisor_review", "review", "on_hold", "done", "cancelled"],
   "x-soulstream-board-item-types": [
     "session",
     "markdown",
@@ -717,6 +715,7 @@
             "agent_login_v1": { "type": "boolean", "description": "Codex와 Antigravity 로그인 명령(agent_login_*)을 처리할 수 있다." },
             "node_git_setup_v1": { "type": "boolean", "description": "노드 Git 설정과 저장소 명령(node_git_*)을 처리할 수 있다." },
             "central_mcp_config_v1": { "type": "boolean" },
+            "model_preset_secrets_v1": { "type": "boolean", "description": "모델 프리셋이 참조하는 중앙 비밀 명령(model_preset_secrets_sync)을 처리할 수 있다." },
             "control_channel_v1": { "type": "boolean" }
           }
         },
@@ -736,6 +735,10 @@
             "properties": {
               "id": { "type": "string" },
               "label": { "type": "string" },
+              "alias_of": {
+                "type": "string",
+                "description": "패밀리 이름 항목일 때 가리키는 넘버링 preset id. 세션에는 이 id가 저장된다."
+              },
               "backend": {
                 "type": "string",
                 "enum": ["claude", "codex", "antigravity", "opencode"]
@@ -1363,6 +1366,15 @@
             "oneOf": [
               {
                 "type": "object",
+                "required": ["source_seq", "message_registration"],
+                "additionalProperties": false,
+                "properties": {
+                  "source_seq": { "type": "integer", "minimum": 1 },
+                  "message_registration": { "enum": ["registered", "rejected"] }
+                }
+              },
+              {
+                "type": "object",
                 "required": ["source_seq", "event_id"],
                 "additionalProperties": false,
                 "properties": {
@@ -1548,7 +1560,11 @@
           "enum": ["engine_available", "terminal_state"]
         },
         "deliveryId": { "type": "string" },
-        "reason": { "type": "string" }
+        "reason": { "type": "string" },
+        "deliveryLedgerDeferred": {
+          "type": "boolean",
+          "description": "The node skipped its delivery ledger calls for a pre-dispatched intervene; the orchestrator records the result."
+        }
       }
     },
     "InterruptSessionAck": {
@@ -2007,6 +2023,19 @@
           "type": "string",
           "description": "Opaque attempt token fencing one delivery attempt."
         },
+        "delivery_pre_dispatched": {
+          "type": "boolean",
+          "description": "The orchestrator already registered and claimed this delivery; the node may skip its ledger calls and answer with deliveryLedgerDeferred."
+        },
+        "delivery_payload_hash": {
+          "type": "string",
+          "description": "Canonical payload hash the orchestrator registered."
+        },
+        "delivery_attempt_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Attempt count of the claimed delivery row."
+        },
         "rate_limit_type": { "type": "string" },
         "resets_at": { "type": "string" }
       }
@@ -2089,7 +2118,8 @@
             "turn_usage_mode": { "type": "string", "enum": ["collapsed", "expanded", "hidden"] },
             "show_turn_usage": { "type": "boolean" },
             "animate_character": { "type": "boolean" },
-            "show_work_details": { "type": "boolean" }
+            "show_work_details": { "type": "boolean" },
+            "notify_node_connected": { "type": "boolean" }
           }
         },
         "requestId": { "type": "string" },
@@ -2381,314 +2411,6 @@
         "path": { "type": "string" }
       }
     },
-    "PlanAgentProfileUpdate": {
-      "type": "object",
-      "description": "orch→노드: agents.yaml 단일 agent profile 교체 계획(semantic object diff) read-only 조회. text diff는 include_text_diff=true일 때만 응답 diff에 포함한다.",
-      "required": ["type", "profile"],
-      "additionalProperties": true,
-      "properties": {
-        "type": { "const": "plan_agent_profile_update" },
-        "request_id": { "type": "string" },
-        "requestId": { "type": "string" },
-        "profile": {
-          "type": "object",
-          "additionalProperties": true
-        },
-        "create_if_missing": { "type": "boolean", "default": false },
-        "createIfMissing": { "type": "boolean", "default": false },
-        "include_text_diff": { "type": "boolean", "default": false },
-        "includeTextDiff": { "type": "boolean", "default": false },
-        "ok": {
-          "type": "boolean",
-          "description": "응답에만 존재."
-        },
-        "config_path": {
-          "type": "string",
-          "description": "응답에만 존재."
-        },
-        "config_checksum": {
-          "type": "string",
-          "description": "응답에만 존재. plan 시점 현재 config raw bytes의 sha256."
-        },
-        "base_config_checksum": {
-          "type": "string",
-          "description": "응답에만 존재. expected_config_checksum에 넘길 수 있는 base checksum."
-        },
-        "changed": {
-          "type": "boolean",
-          "description": "응답에만 존재."
-        },
-        "semantic_changes": {
-          "type": "array",
-          "description": "응답에만 존재. agent profile plan의 의미 변화 목록.",
-          "items": {
-            "type": "object",
-            "required": ["op", "agent_id", "before", "after"],
-            "additionalProperties": true,
-            "properties": {
-              "op": {
-                "type": "string",
-                "enum": [
-                  "add_agent",
-                  "replace_agent",
-                  "update_agent_atom_contexts",
-                  "no_change"
-                ]
-              },
-              "agent_id": { "type": "string" },
-              "before": {},
-              "after": {}
-            }
-          }
-        },
-        "text_diff_included": {
-          "type": "boolean",
-          "description": "응답에만 존재. diff가 실제 text diff를 포함하는지 여부."
-        },
-        "diff": {
-          "type": "string",
-          "description": "응답에만 존재. include_text_diff=false이면 빈 문자열."
-        },
-        "snapshot_root": {
-          "type": "string",
-          "description": "응답에만 존재. read-only plan은 snapshot 파일을 만들지 않는다."
-        },
-        "comment_preservation": {
-          "type": "string",
-          "enum": ["not_preserved"],
-          "description": "응답에만 존재."
-        }
-      }
-    },
-    "ApplyAgentProfileUpdate": {
-      "type": "object",
-      "description": "orch→노드: agents.yaml 단일 agent profile 교체를 대상 노드에서 실제 적용. expected_config_checksum이 있으면 현재 raw config sha256과 일치해야 한다.",
-      "required": ["type", "profile"],
-      "additionalProperties": true,
-      "properties": {
-        "type": { "const": "apply_agent_profile_update" },
-        "request_id": { "type": "string" },
-        "requestId": { "type": "string" },
-        "profile": {
-          "type": "object",
-          "additionalProperties": true
-        },
-        "create_if_missing": { "type": "boolean", "default": false },
-        "createIfMissing": { "type": "boolean", "default": false },
-        "include_text_diff": { "type": "boolean", "default": false },
-        "includeTextDiff": { "type": "boolean", "default": false },
-        "expected_config_checksum": {
-          "type": ["string", "null"],
-          "description": "선택. plan 응답의 config_checksum/base_config_checksum과 비교하여 stale apply를 거부."
-        },
-        "expectedConfigChecksum": { "type": ["string", "null"] },
-        "ok": { "type": "boolean", "description": "응답에만 존재." },
-        "config_path": { "type": "string", "description": "응답에만 존재." },
-        "config_checksum": {
-          "type": "string",
-          "description": "응답에만 존재. 적용 후 config raw bytes의 sha256."
-        },
-        "base_config_checksum": {
-          "type": "string",
-          "description": "응답에만 존재. 적용 직전 config raw bytes의 sha256."
-        },
-        "changed": { "type": "boolean", "description": "응답에만 존재." },
-        "semantic_changes": {
-          "type": "array",
-          "description": "응답에만 존재. agent profile apply의 의미 변화 목록.",
-          "items": {
-            "type": "object",
-            "required": ["op", "agent_id"],
-            "additionalProperties": true,
-            "properties": {
-              "op": {
-                "type": "string",
-                "enum": [
-                  "add_agent",
-                  "replace_agent",
-                  "update_agent_atom_contexts",
-                  "no_change"
-                ]
-              },
-              "agent_id": { "type": "string" },
-              "before": {},
-              "after": {}
-            }
-          }
-        },
-        "text_diff_included": {
-          "type": "boolean",
-          "description": "응답에만 존재. diff가 실제 text diff를 포함하는지 여부."
-        },
-        "diff": {
-          "type": "string",
-          "description": "응답에만 존재. include_text_diff=false이면 빈 문자열."
-        },
-        "snapshot_path": {
-          "type": ["string", "null"],
-          "description": "응답에만 존재. 변경 전 raw config snapshot path."
-        },
-        "applied_at": { "type": ["string", "null"], "description": "응답에만 존재." },
-        "reload_ok": { "type": "boolean", "description": "응답에만 존재." },
-        "snapshot_root": { "type": "string", "description": "응답에만 존재." },
-        "comment_preservation": {
-          "type": "string",
-          "enum": ["not_preserved"],
-          "description": "응답에만 존재."
-        },
-        "agent_count": { "type": "integer", "description": "응답에만 존재." },
-        "agents": {
-          "type": "array",
-          "description": "응답에만 존재. apply 후 target node registry가 광고하는 최신 agent summary.",
-          "items": {
-            "type": "object",
-            "additionalProperties": true,
-            "properties": {
-              "id": { "type": "string" },
-              "name": { "type": "string" },
-              "backend": { "type": "string" },
-              "portrait_url": { "type": "string" },
-              "max_turns": { "type": ["integer", "null"] },
-              "portrait_b64": { "type": "string" }
-            }
-          }
-        },
-        "supported_backends": {
-          "type": "array",
-          "description": "응답에만 존재. apply 후 target node registry의 backend 목록.",
-          "items": { "type": "string" }
-        },
-        "capabilities": {
-          "type": "object",
-          "description": "응답에만 존재. apply 후 target node agent catalog 기반 capability.",
-          "additionalProperties": true
-        }
-      }
-    },
-    "ListAgentsConfigSnapshots": {
-      "type": "object",
-      "description": "orch→노드: 대상 노드의 managed agents.yaml snapshot inventory 조회.",
-      "required": ["type"],
-      "additionalProperties": true,
-      "properties": {
-        "type": { "const": "list_agents_config_snapshots" },
-        "request_id": { "type": "string" },
-        "requestId": { "type": "string" },
-        "ok": { "type": "boolean", "description": "응답에만 존재." },
-        "snapshots": {
-          "type": "array",
-          "description": "응답에만 존재. 최신순 snapshot 목록.",
-          "items": {
-            "type": "object",
-            "additionalProperties": true,
-            "properties": {
-              "snapshot_id": { "type": "string" },
-              "snapshot_path": { "type": "string" },
-              "created_at": { "type": "string" },
-              "mtime": { "type": "string" },
-              "size_bytes": { "type": "integer" },
-              "config_path": { "type": "string" },
-              "config_name": { "type": "string" },
-              "config_hash": { "type": "string" }
-            }
-          }
-        }
-      }
-    },
-    "RollbackAgentsConfig": {
-      "type": "object",
-      "description": "orch→노드: managed snapshot path 또는 snapshot id로 agents.yaml rollback.",
-      "required": ["type"],
-      "additionalProperties": true,
-      "properties": {
-        "type": { "const": "rollback_agents_config" },
-        "request_id": { "type": "string" },
-        "requestId": { "type": "string" },
-        "snapshot_path": {
-          "type": ["string", "null"],
-          "description": "요청에서는 restore 대상 snapshot path. 응답에서는 rollback 직전 raw config snapshot path."
-        },
-        "snapshotPath": { "type": "string" },
-        "snapshot_id": { "type": "string" },
-        "snapshotId": { "type": "string" },
-        "include_text_diff": { "type": "boolean", "default": false },
-        "includeTextDiff": { "type": "boolean", "default": false },
-        "ok": { "type": "boolean", "description": "응답에만 존재." },
-        "config_path": { "type": "string", "description": "응답에만 존재." },
-        "config_checksum": {
-          "type": "string",
-          "description": "응답에만 존재. rollback 후 config raw bytes의 sha256."
-        },
-        "base_config_checksum": {
-          "type": "string",
-          "description": "응답에만 존재. rollback 직전 config raw bytes의 sha256."
-        },
-        "changed": { "type": "boolean", "description": "응답에만 존재." },
-        "semantic_changes": {
-          "type": "array",
-          "description": "응답에만 존재. rollback은 보통 빈 배열.",
-          "items": {
-            "type": "object",
-            "additionalProperties": true
-          }
-        },
-        "text_diff_included": {
-          "type": "boolean",
-          "description": "응답에만 존재. diff가 실제 text diff를 포함하는지 여부."
-        },
-        "diff": {
-          "type": "string",
-          "description": "응답에만 존재. include_text_diff=false이면 빈 문자열."
-        },
-        "rollback_snapshot_path": {
-          "type": ["string", "null"],
-          "description": "응답에만 존재. rollback 직전 raw config snapshot path alias."
-        },
-        "restored_snapshot_path": {
-          "type": ["string", "null"],
-          "description": "응답에만 존재. 요청에서 지정한 restore 대상 path."
-        },
-        "restored_snapshot_id": {
-          "type": ["string", "null"],
-          "description": "응답에만 존재. 요청에서 지정한 restore 대상 id."
-        },
-        "applied_at": { "type": ["string", "null"], "description": "응답에만 존재." },
-        "reload_ok": { "type": "boolean", "description": "응답에만 존재." },
-        "snapshot_root": { "type": "string", "description": "응답에만 존재." },
-        "comment_preservation": {
-          "type": "string",
-          "enum": ["not_preserved"],
-          "description": "응답에만 존재."
-        },
-        "agent_count": { "type": "integer", "description": "응답에만 존재." },
-        "agents": {
-          "type": "array",
-          "description": "응답에만 존재. rollback 후 target node registry가 광고하는 최신 agent summary.",
-          "items": {
-            "type": "object",
-            "additionalProperties": true,
-            "properties": {
-              "id": { "type": "string" },
-              "name": { "type": "string" },
-              "backend": { "type": "string" },
-              "portrait_url": { "type": "string" },
-              "max_turns": { "type": ["integer", "null"] },
-              "portrait_b64": { "type": "string" }
-            }
-          }
-        },
-        "supported_backends": {
-          "type": "array",
-          "description": "응답에만 존재. rollback 후 target node registry의 backend 목록.",
-          "items": { "type": "string" }
-        },
-        "capabilities": {
-          "type": "object",
-          "description": "응답에만 존재. rollback 후 target node agent catalog 기반 capability.",
-          "additionalProperties": true
-        }
-      }
-    },
     "HealthCheck": {
       "type": "object",
       "description": "orch→노드: 헬스체크 명령.",
@@ -2808,9 +2530,21 @@
         }
       }
     },
+    "ClaudeAccountScopedWindow": {
+      "type": "object",
+      "description": "모델 범위 주간 창. key는 공급사 model id(없으면 display_name)를 소문자로 URI 인코딩한 값, label은 공급사 표시값.",
+      "required": ["key", "label", "used_percent", "resets_at"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "used_percent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "resets_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
     "ClaudeAccountUsage": {
       "type": "object",
-      "required": ["five_hour", "seven_day", "fable_weekly"],
+      "required": ["five_hour", "seven_day"],
       "additionalProperties": false,
       "properties": {
         "five_hour": {
@@ -2825,11 +2559,9 @@
             { "type": "null" }
           ]
         },
-        "fable_weekly": {
-          "anyOf": [
-            { "$ref": "#/$defs/ClaudeAccountUsageWindow" },
-            { "type": "null" }
-          ]
+        "scoped": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClaudeAccountScopedWindow" }
         }
       }
     },
@@ -2839,7 +2571,7 @@
       "additionalProperties": false,
       "properties": {
         "until": { "type": ["string", "null"], "format": "date-time" },
-        "scope": { "type": "string", "enum": ["all", "fable"] }
+        "scope": { "type": "string", "minLength": 1, "description": "all 또는 모델 범위 창 key." }
       }
     },
     "ClaudeAccount": {
@@ -2906,7 +2638,7 @@
     },
     "ClaudeAccountList": {
       "type": "object",
-      "required": ["mode", "accounts", "pool", "fable_pool"],
+      "required": ["mode", "accounts", "pool"],
       "additionalProperties": false,
       "properties": {
         "mode": { "type": "string", "enum": ["legacy", "pool"] },
@@ -2917,11 +2649,10 @@
             { "type": "null" }
           ]
         },
-        "fable_pool": {
-          "anyOf": [
-            { "$ref": "#/$defs/ClaudeAccountPool" },
-            { "type": "null" }
-          ]
+        "scoped_pools": {
+          "type": "object",
+          "description": "모델 범위 창 key별 풀 요약.",
+          "additionalProperties": { "$ref": "#/$defs/ClaudeAccountPool" }
         }
       }
     },
@@ -3393,6 +3124,18 @@
         "revision": { "type": "number", "description": "노드가 실제로 적용한 revision." }
       }
     },
+    "ModelPresetSecretsSync": {
+      "type": "object",
+      "description": "orch→노드: 노드가 광고한 모델 프리셋이 참조하는 중앙 비밀 묶음. 노드는 받은 묶음으로 통째로 바꾸고 메모리에만 둔다.",
+      "required": ["type", "requestId"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "model_preset_secrets_sync" },
+        "requestId": { "type": "string" },
+        "secrets": { "type": "object", "additionalProperties": { "type": "string" }, "description": "요청에만 존재. 비밀 이름에서 값으로 가는 묶음." },
+        "success": { "type": "boolean", "description": "응답에만 존재." }
+      }
+    },
     "McpCentralSnapshot": {
       "type": "object", "required": ["registry", "profiles", "agent_bindings"], "additionalProperties": false,
       "properties": {
@@ -3420,6 +3163,21 @@
           "properties": { "server_id": { "type": "string" }, "name": { "type": "string" }, "type": { "enum": ["stdio", "sse", "streamable_http"] } } } },
         "success": { "type": "boolean" }, "data": { "$ref": "#/$defs/McpPreviewResult" }, "error": { "$ref": "#/$defs/ClaudeAuthError" }
       }
+    },
+    "ContextPreviewAgent": {
+      "type": "object", "required": ["type", "requestId"], "additionalProperties": false,
+      "properties": {
+        "type": { "const": "preview_agent_context" }, "requestId": { "type": "string" },
+        "agent_id": { "type": "string" }, "atom_contexts": { "type": "array", "items": {} },
+        "session": { "type": "object" },
+        "ignore_conditions": { "type": "boolean" }, "summary_only": { "type": "boolean" },
+        "success": { "type": "boolean" }, "data": { "$ref": "#/$defs/ContextPreviewResult" }, "error": { "$ref": "#/$defs/ClaudeAuthError" }
+      }
+    },
+    "ContextPreviewResult": {
+      "type": "object", "required": ["manifest", "assembled", "sections", "atom_base_url"], "additionalProperties": false,
+      "properties": { "manifest": { "type": "object" }, "assembled": { "type": ["string", "null"] },
+        "sections": { "type": "array", "items": { "type": "object" } }, "atom_base_url": { "type": ["string", "null"] } }
     },
     "McpTestResult": {
       "type": "object", "required": ["ok", "latency_ms"], "additionalProperties": false,
@@ -3597,6 +3355,7 @@
         "attachments": { "type": "array", "items": { "type": "string" } },
         "purpose": {},
         "input_id": { "type": "string" },
+        "delivery_id": { "type": "string" },
         "caller_info": { "$ref": "#/$defs/CallerInfo" },
         "context": { "type": "array", "items": { "$ref": "#/$defs/ContextItem" } }
       }
@@ -3648,6 +3407,7 @@
         "text": { "type": "string" },
         "purpose": { "enum": ["cache_keepalive", "card_orchestration"] },
         "input_id": { "type": "string" },
+        "delivery_id": { "type": "string" },
         "caller_info": { "$ref": "#/$defs/CallerInfo" },
         "attachments": { "type": "array", "items": { "type": "string" } },
         "context": { "type": "array", "items": { "$ref": "#/$defs/ContextItem" } },
@@ -4140,7 +3900,7 @@
         },
         "provider": {
           "type": "string",
-          "enum": ["claude", "codex", "antigravity", "deepseek", "kimi", "unknown"]
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
         },
         "preset_id": { "type": ["string", "null"] },
         "requested_model": { "type": ["string", "null"] },
@@ -4965,7 +4725,7 @@
     },
     "SSEEventContextManifest": {
       "type": "object",
-      "description": "SSE: 신규 세션의 컨텍스트 컴파일 명세와 관측 실적. token_estimate는 자수 기반 근사값이다.",
+      "description": "SSE: 신규 세션의 컨텍스트 컴파일 명세와 UTF-16 길이. 이전 이벤트의 토큰 추정 필드는 자수 기반 근사값이다.",
       "required": [
         "type",
         "compiler_version",
@@ -4983,9 +4743,9 @@
         "source_count": { "type": "integer", "minimum": 0 },
         "total_chars": { "type": "integer", "minimum": 0 },
         "total_token_estimate": {
-          "type": "integer",
+          "type": ["integer", "null"],
           "minimum": 0,
-          "description": "주입된 총 자수를 4로 나눈 올림 근사값."
+          "description": "이전 이벤트의 총 자수 기반 추정값. 새 이벤트는 null."
         },
         "sources": {
           "type": "array",
@@ -5012,7 +4772,7 @@
             "properties": {
               "id": { "type": "string" },
               "label": { "type": "string" },
-              "instance": { "type": "string", "enum": ["atom", "atom-nl"] },
+              "instance": { "type": "string", "enum": ["atom"] },
               "node_id": { "type": "string" },
               "mode": { "type": "string", "enum": ["full", "index", "titles"] },
               "depth": { "type": "integer", "minimum": 0 },
@@ -5028,9 +4788,9 @@
               },
               "chars": { "type": "integer", "minimum": 0 },
               "token_estimate": {
-                "type": "integer",
+                "type": ["integer", "null"],
                 "minimum": 0,
-                "description": "소스 렌더 자수를 4로 나눈 올림 근사값."
+                "description": "이전 이벤트의 소스 자수 기반 추정값. 새 이벤트는 null."
               },
               "status": { "type": "string", "enum": ["ok", "empty", "error", "filtered"] },
               "truncated": { "type": "boolean" },
@@ -5371,10 +5131,6 @@
     { "$ref": "#/$defs/DeleteSessionAttachments" },
     { "$ref": "#/$defs/DownloadAttachment" },
     { "$ref": "#/$defs/ReadAttachmentSource" },
-    { "$ref": "#/$defs/PlanAgentProfileUpdate" },
-    { "$ref": "#/$defs/ApplyAgentProfileUpdate" },
-    { "$ref": "#/$defs/ListAgentsConfigSnapshots" },
-    { "$ref": "#/$defs/RollbackAgentsConfig" },
     { "$ref": "#/$defs/HealthCheck" },
     { "$ref": "#/$defs/SubscribeEvents" },
     { "$ref": "#/$defs/ClaudeAuthStatus" },
@@ -5400,9 +5156,11 @@
     { "$ref": "#/$defs/NodeGitCloneStart" },
     { "$ref": "#/$defs/NodeGitCloneStatus" },
     { "$ref": "#/$defs/ClaudeCentralPoolSync" },
+    { "$ref": "#/$defs/ModelPresetSecretsSync" },
     { "$ref": "#/$defs/McpCentralSync" },
     { "$ref": "#/$defs/McpTestServer" },
     { "$ref": "#/$defs/McpPreviewAgent" },
+    { "$ref": "#/$defs/ContextPreviewAgent" },
     { "$ref": "#/$defs/ClaudeRuntimeListTasks" },
     { "$ref": "#/$defs/ClaudeRuntimeTaskOutput" },
     { "$ref": "#/$defs/ClaudeRuntimeStopTask" },

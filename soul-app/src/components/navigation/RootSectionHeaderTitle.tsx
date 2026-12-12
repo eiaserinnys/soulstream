@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,6 +17,7 @@ export function RootSectionHeaderTitle({
   section: RootSectionKey;
   title?: string;
 }) {
+  useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const config = ROOT_SECTION_CONFIG[section];

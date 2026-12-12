@@ -1,5 +1,4 @@
 jest.mock('expo-document-picker', () => ({}));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-image-picker', () => ({ MediaTypeOptions: { Images: 'Images' } }));
 jest.mock('../../theme/useDeviceType', () => ({
   TABLET_BREAKPOINT: 600,

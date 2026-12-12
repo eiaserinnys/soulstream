@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
 import { UserManagementTab } from "./UserManagementTab";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const USERS = { users: [{ email: "qa@example.test", displayName: "QA", isAdmin: true, allowedFolderIds: [], createdAt: "2026-10-01T00:00:00Z", createdBy: null }], folders: [] };
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 10)); });
@@ -12,9 +12,7 @@ const settle = () => act(async () => { await new Promise((done) => setTimeout(do
 it("목록 조회가 실패하면 빈 목록 문구 대신 오류 안내를 보이고, 다시 불러오면 목록이 선다", async () => {
   let failing = true;
   const request = (async () => failing ? Response.json({}, { status: 500 }) : Response.json(USERS)) as typeof fetch;
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     await act(async () => root.render(<UserManagementTab request={request} />));
     await settle();
@@ -38,9 +36,7 @@ it("목록 조회가 실패하면 빈 목록 문구 대신 오류 안내를 보�
 
 it("조회가 성공했고 사용자가 없으면 빈 목록 문구를 보인다", async () => {
   const request = (async () => Response.json({ users: [], folders: [] })) as typeof fetch;
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   try {
     await act(async () => root.render(<UserManagementTab request={request} />));
     await settle();

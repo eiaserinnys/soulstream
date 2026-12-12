@@ -1,3 +1,4 @@
+import type { Translate } from "@soulstream/i18n";
 import {
   defaultRecurringSchedule as defaultSharedRecurringSchedule,
   recurringScheduleExpressions as sharedRecurringScheduleExpressions,
@@ -23,9 +24,9 @@ export function recurringScheduleFromExpressions(
   return { ...sharedRecurringScheduleFromExpressions(expressions), runAtLocal: nextRunAtLocal() };
 }
 
-export function recurringScheduleExpressions(schedule: RecurringScheduleDraft): string[] {
+export function recurringScheduleExpressions(schedule: RecurringScheduleDraft, t: Translate): string[] {
   if (schedule.mode === "once") return [];
-  return sharedRecurringScheduleExpressions({ ...schedule, mode: schedule.mode });
+  return sharedRecurringScheduleExpressions({ ...schedule, mode: schedule.mode }, t);
 }
 
 function nextRunAtLocal(): string {

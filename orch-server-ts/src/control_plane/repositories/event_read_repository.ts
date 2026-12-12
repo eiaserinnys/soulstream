@@ -1,3 +1,4 @@
+import type { ModelCatalogSource } from "../../model/model_catalog_source.js";
 import type { SqlClient } from "../control_plane_types.js";
 import type {
   SessionEventDetailRow,
@@ -5,6 +6,9 @@ import type {
   SessionEventSearchRow,
   SessionReadPeriod,
 } from "@soulstream/mcp-contract";
+import type { ArchiveObjectStorage } from "../../archive/archive_read.js";
+import { readEventStreamRaw, type RawEventStreamRow } from "../../archive/event_stream_read.js";
+import { createArchiveStorageSettings } from "../../archive/settings.js";
 import { projectInputAttachments } from "../../session/attachment_history_projection.js";
 import {
   isPostgresStatementTimeout,
@@ -85,6 +89,38 @@ type UserMessageSqlRow = Omit<
   stored_attachment_count: unknown;
 };
 
+type EventSqlRow = Omit<SessionEventRow, "payload"> & { payload: unknown };
+
+interface SqlPiece {
+  readonly strings: readonly string[];
+  readonly values: readonly unknown[];
+}
+
+const sqlPiece = (strings: TemplateStringsArray, ...values: unknown[]): SqlPiece => ({ strings, values });
+
+const isSqlPiece = (value: unknown): value is SqlPiece =>
+  typeof value === "object" && value !== null && "strings" in value && "values" in value;
+
+/** 조각을 바깥 템플릿 하나로 펼친다. 리터럴이 모두 바깥 strings에 남고 바인딩 값만 values로 간다. */
+function flattenSqlPiece(piece: SqlPiece): { strings: TemplateStringsArray; values: unknown[] } {
+  const strings = [piece.strings[0]!];
+  const values: unknown[] = [];
+  piece.values.forEach((value, index) => {
+    const next = piece.strings[index + 1]!;
+    if (isSqlPiece(value)) {
+      const inner = flattenSqlPiece(value);
+      strings[strings.length - 1] += inner.strings[0]!;
+      strings.push(...inner.strings.slice(1));
+      values.push(...inner.values);
+      strings[strings.length - 1] += next;
+    } else {
+      values.push(value);
+      strings.push(next);
+    }
+  });
+  return { strings: Object.assign(strings, { raw: strings }), values };
+}
+
 export class EventSearchDeadlineError extends Error {
   readonly statusCode = 504;
 
@@ -95,11 +131,17 @@ export class EventSearchDeadlineError extends Error {
 }
 
 export class EventReadRepository {
+  private readonly archiveStorage: ArchiveObjectStorage;
+
   constructor(
     private readonly sql: SqlClient,
     private readonly searchConnectionFactory?: LiveSearchDbConnectionFactory,
     private readonly onSearchCancelError?: (error: unknown) => void,
-  ) {}
+    private readonly modelCatalog?: ModelCatalogSource,
+    archiveStorage?: ArchiveObjectStorage,
+  ) {
+    this.archiveStorage = archiveStorage ?? createArchiveStorageSettings(async () => this.sql);
+  }
 
   async countEvents(sessionId: string, signal?: AbortSignal): Promise<number> {
     const rows = await this.runPoolQuery(signal, () =>
@@ -127,93 +169,50 @@ export class EventReadRepository {
   ): Promise<SessionEventRow[]> {
     const types = eventTypes && eventTypes.length > 0 ? eventTypes : null;
     const metadata = metadataTypes && metadataTypes.length > 0 ? metadataTypes : null;
-    if (metadata !== null && order === "desc") {
-      const rows = period
-        ? await this.runPoolQuery(signal, () =>
-            this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
-              SELECT id, session_id, event_type, payload, searchable_text, created_at
-              FROM events
-              WHERE session_id = ${sessionId}
-                AND id > ${afterId}
-                AND created_at >= ${period.since}::timestamptz
-                AND created_at < ${period.until}::timestamptz
-                AND event_type = 'metadata'
-                AND CASE WHEN payload->>'metadata_type' = ANY(${metadata}::text[]) THEN true ELSE false END
-              ORDER BY id DESC
-              LIMIT ${limit}
-            `)
-        : await this.runPoolQuery(signal, () =>
-            this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
-              SELECT id, session_id, event_type, payload, searchable_text, created_at
-              FROM events
-              WHERE session_id = ${sessionId}
-                AND id > ${afterId}
-                AND event_type = 'metadata'
-                AND CASE WHEN payload->>'metadata_type' = ANY(${metadata}::text[]) THEN true ELSE false END
-              ORDER BY id DESC
-              LIMIT ${limit}
-            `);
+    if (metadata === null && order !== "desc" && !period) {
+      const rows = await this.runPoolQuery(signal, () =>
+        this.sql<EventSqlRow[]>`
+          SELECT * FROM event_read(
+            ${sessionId},
+            ${afterId},
+            ${limit},
+            ${types as unknown as string[] | null}
+          )
+        `);
       return rows.map(normalizeEvent);
     }
-    if (metadata !== null) {
-      const rows = period
-        ? await this.runPoolQuery(signal, () =>
-            this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
-              SELECT id, session_id, event_type, payload, searchable_text, created_at
-              FROM events
-              WHERE session_id = ${sessionId}
-                AND id > ${afterId}
-                AND created_at >= ${period.since}::timestamptz
-                AND created_at < ${period.until}::timestamptz
-                AND (
-                  ${types as unknown as string[] | null}::text[] IS NULL
-                  OR event_type = ANY(${types as unknown as string[] | null}::text[])
-                )
-                AND payload->>'metadata_type' = ANY(${metadata}::text[])
-              ORDER BY id ASC
-              LIMIT ${limit}
-            `)
-        : await this.runPoolQuery(signal, () =>
-            this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
-              SELECT id, session_id, event_type, payload, searchable_text, created_at
-              FROM events
-              WHERE session_id = ${sessionId}
-                AND id > ${afterId}
-                AND (
-                  ${types as unknown as string[] | null}::text[] IS NULL
-                  OR event_type = ANY(${types as unknown as string[] | null}::text[])
-                )
-                AND payload->>'metadata_type' = ANY(${metadata}::text[])
-              ORDER BY id ASC
-              LIMIT ${limit}
-            `);
-      return rows.map(normalizeEvent);
-    }
-    const rows = period
-      ? await this.runPoolQuery(signal, () =>
-          this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
-            SELECT id, session_id, event_type, payload, searchable_text, created_at
-            FROM events
-            WHERE session_id = ${sessionId}
-              AND id > ${afterId}
-              AND created_at >= ${period.since}::timestamptz
-              AND created_at < ${period.until}::timestamptz
-              AND (
-                ${types as unknown as string[] | null}::text[] IS NULL
-                OR event_type = ANY(${types as unknown as string[] | null}::text[])
-              )
-            ORDER BY id ASC
-            LIMIT ${limit}
-          `)
-      : await this.runPoolQuery(signal, () =>
-          this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
-            SELECT * FROM event_read(
-              ${sessionId},
-              ${afterId},
-              ${limit},
-              ${types as unknown as string[] | null}
-            )
-          `);
+    const periodFilter = period
+      ? sqlPiece`AND created_at >= ${period.since}::timestamptz AND created_at < ${period.until}::timestamptz`
+      : sqlPiece``;
+    const typeFilter = () => sqlPiece`
+      AND (
+        ${types as unknown as string[] | null}::text[] IS NULL
+        OR event_type = ANY(${types as unknown as string[] | null}::text[])
+      )
+    `;
+    // metadata+desc는 types를 무시하고 event_type = 'metadata'와 CASE boolean(선택도 0.5)으로 감싼 조건을 쓴다.
+    // 플래너가 JSON 추출 비교의 기본 선택도(0.005)로 Bitmap Heap Scan + Sort를 고르지 않게 하는 형태다.
+    const kindFilter = metadata === null
+      ? typeFilter()
+      : order === "desc"
+        ? sqlPiece`
+            AND event_type = 'metadata'
+            AND CASE WHEN payload->>'metadata_type' = ANY(${metadata}::text[]) THEN true ELSE false END
+          `
+        : sqlPiece`${typeFilter()} AND payload->>'metadata_type' = ANY(${metadata}::text[])`;
+    const direction = order === "desc" ? sqlPiece`DESC` : sqlPiece`ASC`;
+    const { strings, values } = flattenSqlPiece(sqlPiece`
+      SELECT id, session_id, event_type, payload, searchable_text, created_at
+      FROM events
+      WHERE session_id = ${sessionId}
+        AND id > ${afterId}
+        ${periodFilter}
+        ${kindFilter}
+      ORDER BY id ${direction}
+      LIMIT ${limit}
+    `);
+    const rows = await this.runPoolQuery(signal, () =>
+      this.sql<EventSqlRow[]>(strings, ...values));
     return rows.map(normalizeEvent);
   }
 
@@ -310,11 +309,11 @@ export class EventReadRepository {
   }
 
   listTurnUsage(query: TurnUsageQuery) {
-    return readTurnUsagePage(this.sql, query);
+    return readTurnUsagePage(this.sql, query, this.modelCatalog);
   }
 
   summarizeTurnUsage(query: TurnUsageSummaryQuery) {
-    return readTurnUsageSummary(this.sql, query);
+    return readTurnUsageSummary(this.sql, query, this.modelCatalog);
   }
 
   async readRecentEvents(
@@ -324,7 +323,7 @@ export class EventReadRepository {
   ): Promise<SessionEventRow[]> {
     const types = eventTypes && eventTypes.length > 0 ? eventTypes : null;
     const rows = types === null
-      ? await this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
+      ? await this.sql<EventSqlRow[]>`
           SELECT id, session_id, event_type, payload, searchable_text, created_at
           FROM events
           WHERE session_id = ${sessionId}
@@ -335,7 +334,7 @@ export class EventReadRepository {
           ORDER BY id DESC
           LIMIT ${limit}
         `
-      : await this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
+      : await this.sql<EventSqlRow[]>`
           WITH picked AS (
             SELECT recent.id
             FROM (SELECT DISTINCT unnest(${types}::text[]) AS event_type) requested
@@ -366,7 +365,7 @@ export class EventReadRepository {
   ): Promise<SessionEventRow[]> {
     const types = eventTypes && eventTypes.length > 0 ? eventTypes : null;
     const rows = types === null
-      ? await this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
+      ? await this.sql<EventSqlRow[]>`
           SELECT id, session_id, event_type, payload, searchable_text, created_at
           FROM events
           WHERE session_id = ${sessionId}
@@ -378,7 +377,7 @@ export class EventReadRepository {
           ORDER BY id DESC
           LIMIT ${limit}
         `
-      : await this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
+      : await this.sql<EventSqlRow[]>`
           WITH picked AS (
             SELECT recent.id
             FROM (SELECT DISTINCT unnest(${types}::text[]) AS event_type) requested
@@ -410,7 +409,7 @@ export class EventReadRepository {
   ): Promise<{ events: SessionEventRow[]; total: number }> {
     const types = eventTypes && eventTypes.length > 0 ? eventTypes : null;
     const readRows = types === null
-      ? this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
+      ? this.sql<EventSqlRow[]>`
           SELECT id, session_id, event_type, payload, searchable_text, created_at
           FROM events
           WHERE session_id = ${sessionId}
@@ -422,7 +421,7 @@ export class EventReadRepository {
           ORDER BY id DESC
           LIMIT ${limit}
         `
-      : this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
+      : this.sql<EventSqlRow[]>`
           WITH picked AS (
             SELECT recent.id
             FROM (SELECT DISTINCT unnest(${types}::text[]) AS event_type) requested
@@ -469,7 +468,7 @@ export class EventReadRepository {
     beforeId: number,
     eventTypes: string[],
   ): Promise<SessionEventRow[]> {
-    const rows = await this.sql<Array<Omit<SessionEventRow, "payload"> & { payload: unknown }>>`
+    const rows = await this.sql<EventSqlRow[]>`
       SELECT id, session_id, event_type, payload, searchable_text, created_at
       FROM events
       WHERE session_id = ${sessionId}
@@ -498,10 +497,8 @@ export class EventReadRepository {
   async streamEventsRaw(
     sessionId: string,
     afterId = 0,
-  ): Promise<Array<{ id: number; event_type: string; payload_text: string }>> {
-    return await this.sql<Array<{ id: number; event_type: string; payload_text: string }>>`
-      SELECT * FROM event_stream_raw(${sessionId}, ${afterId})
-    `;
+  ): Promise<RawEventStreamRow[]> {
+    return await readEventStreamRaw(this.sql, this.archiveStorage, sessionId, afterId);
   }
 
   async searchEvents(

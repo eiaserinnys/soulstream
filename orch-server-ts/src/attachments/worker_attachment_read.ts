@@ -12,8 +12,10 @@ import {
   type WorkerAttachmentReadInput,
   createWorkerAttachmentAccess,
 } from "./worker_attachment_access.js";
+import type { AttachmentStorageLogger } from "./attachment_storage_retry.js";
 
 export type WorkerAttachmentRead = {
+  readonly setLogger?: (logger: AttachmentStorageLogger) => void;
   readonly metadata: (input: WorkerAttachmentReadInput) => Promise<{
     readonly descriptor: import("@soulstream/wire-schema/attachments").AttachmentDescriptor;
     readonly upload_status: "pending" | "committed";
@@ -30,13 +32,15 @@ export type CreateWorkerAttachmentReadOptions = {
 export function createWorkerAttachmentRead(
   options: CreateWorkerAttachmentReadOptions,
 ): WorkerAttachmentRead {
+  let logger: AttachmentStorageLogger | undefined;
   return {
+    setLogger(value) { logger = value; },
     async metadata(input) {
-      const { service, actor, scope, id } = await prepareRead(options, input);
+      const { service, actor, scope, id } = await prepareRead(options, input, logger);
       return service.metadata(actor, id, scope);
     },
     async content(input, signal) {
-      const { service, actor, scope, id } = await prepareRead(options, input);
+      const { service, actor, scope, id } = await prepareRead(options, input, logger);
       return service.content(actor, id, scope, {
         method: "GET",
         ...(signal === undefined ? {} : { signal }),
@@ -48,6 +52,7 @@ export function createWorkerAttachmentRead(
 async function prepareRead(
   options: CreateWorkerAttachmentReadOptions,
   input: WorkerAttachmentReadInput,
+  logger: AttachmentStorageLogger | undefined,
 ): Promise<{
   readonly service: AttachmentReadService;
   readonly actor: AttachmentReadActor;
@@ -91,6 +96,7 @@ async function prepareRead(
       },
     },
     resolveReadStorage: options.resolveReadStorage,
+    logger,
     readPageAttachmentEvidence: async () => null,
   });
   return { service, actor, scope, id: asset.id };

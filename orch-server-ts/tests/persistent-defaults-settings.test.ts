@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
-import { ModelCatalogSchema } from "@soulstream/model-catalog";
+import { modelCatalogReferenceIssues } from "@soulstream/model-catalog";
 import { PERSISTENT_FALLBACK_MODELS_MAX } from "@soulstream/wire-schema/persistent-session-settings";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { PersistentDefaultsSettings } from "../src/settings/persistent_defaults_settings.js";
 import { registerPersistentDefaultsRoutes } from "../src/admin/persistent_defaults_routes.js";
 
-const original = repositoryModelCatalog().snapshot();
+const original = sampleModelCatalogStore().snapshot();
 const ids = original.presets.map(p => p.id);
-const value = { model_preset: ids[0]!, fallback_models: [{ model_preset: ids[1]!, reasoning_effort: null }] };
+const value = { model_preset: ids[0]!, reasoning_effort: null, fallback_models: [{ model_preset: ids[1]!, reasoning_effort: null }] };
 
 function harness() {
   let row: { value: unknown; version: number | string } | undefined;
@@ -19,11 +19,11 @@ function harness() {
     if (query.includes("SELECT")) return row ? [{ ...row }] : [];
     if (query.includes("INSERT")) {
       if (row) return [];
-      row = { value: args[0], version: 1 };
+      row = { value: args[1], version: 1 };
       return [row];
     }
     if (query.includes("UPDATE")) {
-      if (!row || Number(row.version) !== args[2]) return [];
+      if (!row || Number(row.version) !== args[3]) return [];
       row = { value: args[0], version: String(Number(row.version) + 1) };
       return [row];
     }
@@ -88,7 +88,7 @@ describe("persistent global defaults", () => {
     const h = harness();
     await h.service.start();
     await h.service.put({ value, expectedVersion: 0, updatedBy: "admin" });
-    const other = { model_preset: ids[1]!, fallback_models: [] };
+    const other = { model_preset: ids[1]!, reasoning_effort: null, fallback_models: [] };
     h.setRow({ value: other, version: 2 });
     await expect(h.service.put({ value, expectedVersion: 1, updatedBy: "admin" })).rejects.toMatchObject({ statusCode: 409 });
     expect(await h.service.get()).toEqual({ value: other, version: 2, source: "settings" });
@@ -156,6 +156,21 @@ describe("persistent global defaults", () => {
       .rejects.toMatchObject({ message: expect.stringMatching(/expectedVersion/i) });
   });
 
+  it("stores the first-choice effort, rejects an unsupported one, and reads older values as the preset default", async () => {
+    const h = harness();
+    const base = { expectedVersion: 0, updatedBy: "admin" };
+    const withEffort = original.presets.find(p => (p.supported_efforts?.length ?? 0) > 1)!;
+    const effort = withEffort.supported_efforts!.find(e => e !== withEffort.default_effort)!;
+    const chosen = { model_preset: withEffort.id, reasoning_effort: effort, fallback_models: [] };
+    await expect(h.service.put({ ...base, value: { ...chosen, reasoning_effort: "unsupported" } }))
+      .rejects.toMatchObject({ statusCode: 422, message: expect.stringMatching(/^reasoning_effort: Unsupported reasoning effort/) });
+    expect(await h.service.put({ ...base, value: chosen })).toEqual({ value: chosen, version: 1, source: "settings" });
+    expect(h.service.snapshot().persistent_defaults).toMatchObject(chosen);
+    h.setRow({ value: { model_preset: withEffort.id, fallback_models: [] }, version: 2 });
+    await h.service.refresh();
+    expect((await h.service.get()).value).toEqual({ model_preset: withEffort.id, reasoning_effort: null, fallback_models: [] });
+  });
+
   it("validates stored and catalogue values by the same rules and falls back when a preset disappears", async () => {
     const h = harness();
     await h.service.start();
@@ -166,7 +181,7 @@ describe("persistent global defaults", () => {
       { model_preset: ids[0], fallback_models: Array.from({ length: 9 }, () => ({ model_preset: ids[1], reasoning_effort: null })) },
     ]) {
       await expect(h.service.put({ value: invalid, expectedVersion: 0, updatedBy: "admin" })).rejects.toMatchObject({ statusCode: 422 });
-      expect(ModelCatalogSchema.safeParse({ ...original, persistent_defaults: invalid }).success).toBe(false);
+      expect(modelCatalogReferenceIssues({ ...original, persistent_defaults: invalid } as typeof original, original.presets)).not.toEqual([]);
     }
     await h.service.put({ value, expectedVersion: 0, updatedBy: "admin" });
     h.setCatalog({ ...original, presets: original.presets.filter(p => p.id !== ids[0]) });

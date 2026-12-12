@@ -59,12 +59,9 @@ afterEach(() => {
 });
 
 describe("multi-node common forwarding deadlines", () => {
-  it("allows command tools 35 seconds, remote create 45, while query tools retain the 10-second default", async () => {
+  it("allows session query tools 35 seconds, remote create 45, while query tools retain the 10-second default", async () => {
     expect(sessionTools.list_sessions.timeoutMs).toBe(35_000);
     expect(sessionTools.list_user_messages.timeoutMs).toBe(35_000);
-    for (const name of ["plan_remote_agent_profile_update", "apply_remote_agent_profile_update", "rollback_remote_agents_config"] as const) {
-      expect(clusterTools[name].timeoutMs).toBe(35_000);
-    }
     // Remote create waits for the node command, the reconcile window and the
     // durable outcome lookup before the caller gives up (card #1326).
     expect(clusterTools.create_remote_agent_session.timeoutMs).toBe(45_000);
@@ -75,18 +72,6 @@ describe("multi-node common forwarding deadlines", () => {
     );
     const handlers = captureTools();
 
-    await invoke(handlers, "plan_remote_agent_profile_update", {
-      node_id: "node-remote",
-      profile: { id: "agent-a" },
-    });
-    await invoke(handlers, "apply_remote_agent_profile_update", {
-      node_id: "node-remote",
-      profile: { id: "agent-a" },
-    });
-    await invoke(handlers, "rollback_remote_agents_config", {
-      node_id: "node-remote",
-      snapshot_id: "snapshot-a",
-    });
     await invoke(handlers, "create_remote_agent_session", {
       node_id: "node-remote",
       prompt: "hello",
@@ -108,9 +93,6 @@ describe("multi-node common forwarding deadlines", () => {
     await invoke(handlers, "list_nodes");
 
     expect(timeout.mock.calls.map(([timeoutMs]) => timeoutMs)).toEqual([
-      35_000,
-      35_000,
-      35_000,
       45_000,
       35_000,
       35_000,

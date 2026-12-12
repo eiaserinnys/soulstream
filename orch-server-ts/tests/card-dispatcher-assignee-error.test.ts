@@ -5,17 +5,20 @@ const SESSION_ID = "session-1";
 const CARD_ID = "card-1";
 const pendingFallback = [{ type: "persistent_generation", value: { number: 1, pending: {
   number: 2, reason: "session_model_fallback", requested_at: "2026-11-10T00:00:00.000Z",
-  target_model_preset: "codex-6.1-sol", reset_context: false, keep_instructions: true,
+  target_model_preset: "codex-6.1-quebec", reset_context: false, keep_instructions: true,
 } } }];
 
 type Options = {
   work?: boolean;
+  recovery?: boolean;
+  openQuestion?: boolean;
   status?: string;
   reason?: string | null;
   detail?: string | null;
   metadata?: unknown;
   assignee?: string;
   unlinked?: boolean;
+  attachments?: boolean;
   terminationEventId?: number | null;
 };
 function makeDispatcher(options: Options = {}) {
@@ -27,14 +30,24 @@ function makeDispatcher(options: Options = {}) {
     metadata: options.metadata ?? [],
   };
   const card = { id: CARD_ID, node_id: "node", folder_id: "folder", title: "카드", status: "running",
-    assignee_session_id: options.assignee ?? SESSION_ID, version: 3 };
+    assignee_session_id: options.assignee ?? SESSION_ID, version: 3, items: [],
+    attachments: options.attachments ? [{}] : [] };
   const events: string[] = [];
   const setCardStatus = vi.fn(async (input: { status: string }) => { events.push("block"); card.status = input.status; });
   const updateCardNow = vi.fn(async () => { events.push("now"); });
   const blockCardForLimit = vi.fn(async () => { events.push("limit"); card.status = "blocked"; });
-  const getCard = vi.fn(async () => ({ card, comments: [], questions: [] }));
+  const getCard = vi.fn(async () => ({ card, comments: [], questions: options.openQuestion ? [{ answer: null, withdrawn_at: null }] : [] }));
   const sendMessage = vi.fn(async (_id: string, text: string) => { events.push(text); });
+  const deliveryExists = vi.fn(async (_id: string) => false);
+  const recoveryDeliveryState = vi.fn(async (_sessionId: string, _deliveryId: string) => "missing");
+  const isInventoryPending = vi.fn(() => false);
+  const resolveTarget = vi.fn(() => ({ available: false }));
   const repository = {
+    recoveryCandidates: vi.fn(async () => options.recovery ? [card] : []),
+    recoveryDeliveryState,
+    hasPendingExecution: vi.fn(async () => false),
+    limited: vi.fn(async () => []),
+    awaitingVerification: vi.fn(async () => []),
     ownerSession: vi.fn(async () => terminal),
     endedWork: vi.fn(async () => options.work ? [{ card_id: CARD_ID, registration_id: "registration-1",
       terminal_event_id: 17, terminal_session: terminal, metadata: terminal.metadata }] : []),
@@ -44,21 +57,21 @@ function makeDispatcher(options: Options = {}) {
     reminderFacts: vi.fn(async () => { events.push("reminder_check"); return [{
       cardId: CARD_ID, cardNumber: 1, cardTitle: "카드", cardVersion: card.version, cardStatus: card.status,
       statusEpochUs: "1", rootSessionId: SESSION_ID, rootStatus: terminal.status,
-      rootTerminationReason: terminal.termination_reason, rootTerminationEventId: terminal.termination_event_id,
+      rootTerminationReason: terminal.termination_reason, rootTerminationDetail: terminal.termination_detail, rootTerminationEventId: terminal.termination_event_id,
       activeDescendants: false, activeTree: false, pendingDeliveries: false, unhandledCommentId: null,
       unregisteredCompletions: false, rootEndedAfterStatus: true, pendingExecution: false,
-      unclaimed: false, lastRootTurnEndedAt: new Date(), latestRootDeliveryId: null,
+      unclaimed: false, lastRootTurnEndedAt: new Date(), latestRootDeliveryId: null, latestRootDeliveryConsumed: null,
     }]; }),
     settings: vi.fn(async () => ({ nodeConcurrency: { default: 1 } })),
     queued: vi.fn(async () => []),
   };
-  const dispatcher = new CardDispatcher({ defaultNodeId: "node", repository: repository as never,
+  const dispatcher = new CardDispatcher({ defaultNodeId: ()=>"node", repository: repository as never,
     cards: async () => ({ getCard, setCardStatus, updateCardNow, blockCardForLimit }) as never,
-    resolveTarget: vi.fn() as never, launch: vi.fn(async () => {}), sendMessage,
-    deliveryExists: vi.fn(async () => false), abandonDelivery: vi.fn(async () => {}),
+    resolveTarget: resolveTarget as never, launch: vi.fn(async () => {}), sendMessage,
+    deliveryExists, isInventoryPending, abandonDelivery: vi.fn(async () => {}),
     notify: vi.fn(async () => {}), warn: vi.fn(),
   });
-  return { dispatcher, setCardStatus, updateCardNow, blockCardForLimit, sendMessage, events };
+  return { card, terminal, dispatcher, setCardStatus, updateCardNow, blockCardForLimit, sendMessage, events, resolveTarget, deliveryExists, recoveryDeliveryState, isInventoryPending };
 }
 
 describe.each([false, true])("담당 오류 종료 (작업 맡기기: %s)", work => {
@@ -136,5 +149,88 @@ describe.each([false, true])("담당 오류 종료 (작업 맡기기: %s)", work
     expect(setCardStatus).toHaveBeenCalledWith(expect.objectContaining({
       blockedDetail: `담당 세션이 오류로 끝났습니다(${reason})`,
     }));
+  });
+});
+
+
+describe("interrupted card recovery", () => {
+  it.each([
+    { status: "error", reason: "error_aborted", detail: "Cannot call write after a stream was destroyed" },
+    { status: "error", reason: "error_aborted", detail: "runner process exited before execution completed" },
+    { status: "error", reason: "killed", detail: "node_disconnect_timeout" },
+    { status: "interrupted", reason: "killed", detail: "startup_reconciliation" },
+    { status: "interrupted", reason: "killed", detail: "node_disconnect_timeout" },
+  ])("waits for availability and sends one recovery delivery for $detail", async (terminal) => {
+    const { dispatcher, resolveTarget, recoveryDeliveryState, sendMessage, setCardStatus } =
+      makeDispatcher({ ...terminal, recovery: true });
+    await dispatcher.sessionEnded(SESSION_ID);
+    expect(setCardStatus).not.toHaveBeenCalled();
+    await dispatcher.tick();
+    expect(sendMessage).not.toHaveBeenCalled();
+    resolveTarget.mockReturnValue({ available: true });
+    await dispatcher.tick();
+    recoveryDeliveryState.mockResolvedValue("waiting");
+    await dispatcher.tick();
+    expect(sendMessage).toHaveBeenCalledOnce();
+    expect(setCardStatus).not.toHaveBeenCalled();
+    expect(sendMessage).toHaveBeenCalledWith(SESSION_ID, expect.stringContaining("Continue the assigned card"),
+      undefined, expect.objectContaining({ deliveryId: "card-interruption-recovery:card-1:session-1" }));
+  });
+
+  it("blocks a failed recovery even after the recovered turn updates the card", async () => {
+    const { card, terminal, dispatcher, resolveTarget, recoveryDeliveryState, sendMessage, setCardStatus } =
+      makeDispatcher({ recovery: true, detail: "Cannot call write after a stream was destroyed" });
+    resolveTarget.mockReturnValue({ available: true });
+    await dispatcher.sessionEnded(SESSION_ID);
+    await dispatcher.tick();
+    expect(sendMessage).toHaveBeenCalledOnce();
+    card.version++;
+    terminal.termination_event_id = 18;
+    recoveryDeliveryState.mockResolvedValue("exhausted");
+    await dispatcher.sessionEnded(SESSION_ID);
+    expect(setCardStatus).toHaveBeenCalledWith(expect.objectContaining({
+      status: "blocked", blockedKind: "no_report", expectedVersion: 4,
+    }));
+    await dispatcher.tick();
+    expect(sendMessage).toHaveBeenCalledOnce();
+  });
+
+  it("waits for reconnect inventory before recovering a provisional termination", async () => {
+    const { dispatcher, isInventoryPending, resolveTarget, sendMessage } = makeDispatcher({
+      recovery: true, status: "interrupted", reason: "killed", detail: "node_disconnect", terminationEventId: null,
+    });
+    resolveTarget.mockReturnValue({ available: true });
+    isInventoryPending.mockReturnValue(true);
+    await dispatcher.tick();
+    expect(sendMessage).not.toHaveBeenCalled();
+    isInventoryPending.mockReturnValue(false);
+    await dispatcher.tick();
+    expect(sendMessage).toHaveBeenCalledOnce();
+  });
+
+  it("blocks once when the assignee cannot receive the card's attachments", async () => {
+    const { dispatcher, resolveTarget, sendMessage, setCardStatus } = makeDispatcher({
+      recovery: true, unlinked: true, attachments: true, status: "interrupted", reason: "killed", detail: "shutdown",
+    });
+    resolveTarget.mockReturnValue({ available: true });
+    await dispatcher.tick();
+    await dispatcher.tick();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(setCardStatus).toHaveBeenCalledOnce();
+    expect(setCardStatus).toHaveBeenCalledWith(expect.objectContaining({
+      status: "blocked", blockedDetail: expect.stringContaining("첨부 파일"),
+    }));
+  });
+
+  it.each([
+    { openQuestion: true, detail: "node_disconnect" },
+    { openQuestion: false, detail: "user_stop" },
+  ])("leaves intentional stops alone ($detail)", async (options) => {
+    const { dispatcher, resolveTarget, sendMessage } = makeDispatcher({
+      ...options, status: "interrupted", reason: "killed", recovery: true,
+    });
+    resolveTarget.mockReturnValue({ available: true });
+    await dispatcher.tick();
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 });

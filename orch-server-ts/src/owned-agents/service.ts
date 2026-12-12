@@ -42,8 +42,8 @@ export class OwnedAgentService {
     await this.requireOwned(email, id);
     if (!await this.repository.revoke(id, keyId)) throw new OwnedAgentError(404, "Credential not found");
   }
-  async registerExisting(email: string, name = "Existing MCP connection") {
-    if (!(await this.user(email)).isAdmin) throw new OwnedAgentError(403, "Admin access required");
+  async registerExisting(email: string, name = "Existing MCP connection", agentCall = false) {
+    if (!(await this.user(email)).isAdmin && !agentCall) throw new OwnedAgentError(403, "Admin access required");
     if (!this.existingToken) throw new OwnedAgentError(409, "Existing connection is not configured");
     const record = await this.repository.registerExisting(email, name, agentTokenHash(this.existingToken));
     return { agent: record.agent, credential: this.publicKey(record, record.id) };

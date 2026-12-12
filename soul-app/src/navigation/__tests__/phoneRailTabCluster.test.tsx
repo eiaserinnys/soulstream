@@ -1,5 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 let mockNativeGlass = true;
 jest.mock('expo-glass-effect', () => {
   const React = require('react');
@@ -29,7 +27,7 @@ jest.mock('../PersistentSessionContext', () => ({
     session: null, sessions: mockSessionData.sessions, leave: jest.fn(), swipe: jest.fn(), selectCard: jest.fn(), toggleReports: jest.fn(),
   }) } }),
   useOptionalPersistentSessionHost: () => ({ requestEntry: mockRequestEntry }),
-  usePersistentSessionScene: (select: (state: any) => unknown) => select({ scene: 'conversation', session: { agent_name: '서소영' }, selectedCardId: null,
+  usePersistentSessionScene: (select: (state: any) => unknown) => select({ scene: 'conversation', session: { agent_name: '새마음' }, selectedCardId: null,
     sessions: mockSessionData.sessions, reportCount: 0, hasReports: false, setSettingsOpen: mockSetSettingsOpen }),
 }));
 
@@ -507,13 +505,13 @@ test('PAS 메뉴는 듀오 띠에서 PAS 탭이 활성일 때만 보인다', () 
     <PhoneRailTabCluster active="PersistentTab" onSelect={onSelect} duoSideBand />
   </NavigationContainer>);
   expect(screen.getByTestId('phone-rail-pas-menu')).toBeTruthy();
-  expect(screen.getByTestId('phone-rail-pas-reports')).toBeTruthy();
+  expect(screen.queryByTestId('phone-rail-pas-reports')).toBeNull();
   expect(screen.getByLabelText('PAS 메뉴')).toBeTruthy();
   fireEvent.press(screen.getByLabelText('PAS 메뉴'));
   expect(mockShowMenu).toHaveBeenCalledWith(expect.arrayContaining([
     expect.objectContaining({ label: '밝기 전환' }),
     expect.objectContaining({ label: '영구 세션 설정' }),
-  ]), '서소영');
+  ]), '새마음');
   expect(mockShowMenu.mock.calls.at(-1)?.[0].some((action: any) => action.label === '영구 세션 선택')).toBe(false);
   mockShowMenu.mock.calls.at(-1)?.[0].find((action: any) => action.label === '영구 세션 설정').onSelect();
   expect(mockSetSettingsOpen).toHaveBeenCalledWith(true);

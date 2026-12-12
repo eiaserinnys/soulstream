@@ -5,7 +5,6 @@ import {
   createApp,
   isNodeCredentialRouteAllowed,
   nodeCredentialRouteAllowlist,
-  parseOrchServerConfig,
   registerProductionAuthGuard,
   type CreateAppOptions,
 } from "../src/index.js";
@@ -13,6 +12,7 @@ import type {
   NodeCredentialResolver,
   NodePrincipal,
 } from "../src/node_credentials/types.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 const PRINCIPAL: NodePrincipal = {
   credential_id: "credential-1",
@@ -20,11 +20,7 @@ const PRINCIPAL: NodePrincipal = {
   company_pc: false,
 };
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 function createNodeCredentials() {
   let active = true;
@@ -63,6 +59,8 @@ function createGuardedApp() {
   });
   app.get("/api/health", async () => ({ ok: true }));
   app.get("/api/agent-profiles", async () => ({ profiles: [] }));
+  app.get("/api/agent-profiles/runtime", async () => ({ profiles: [] }));
+  app.put("/api/agent-profiles/:agent_id", async () => ({ ok: true }));
   app.post("/api/execute", async () => ({ ok: true }));
   app.post("/api/card-orchestration/host/:operation", async () => ({ ok: true }));
   app.post("/api/sessions/:session_id/intervene", async () => ({
@@ -83,6 +81,12 @@ describe("node credential route allowlist", () => {
         method: "GET",
         url: "/api/agent-profiles",
         headers: { authorization: "Bearer node-token" },
+      }),
+      app.inject({
+        method: "PUT",
+        url: "/api/agent-profiles/runtime",
+        headers: { authorization: "Bearer node-token" },
+        payload: {},
       }),
       app.inject({
         method: "POST",
@@ -127,10 +131,16 @@ describe("node credential route allowlist", () => {
       url: "/api/nodes/node-1/model-presets",
       headers: { authorization: "Bearer node-token" },
     });
+    const runtimeProfiles = await app.inject({
+      method: "GET",
+      url: "/api/agent-profiles/runtime",
+      headers: { authorization: "Bearer node-token" },
+    });
 
     expect(intervene.statusCode).toBe(200);
     expect(mcpHost.statusCode).toBe(200);
     expect(modelPresets.statusCode).toBe(200);
+    expect(runtimeProfiles.statusCode).toBe(200);
 
     await app.close();
   });
@@ -152,20 +162,30 @@ describe("node credential route allowlist", () => {
     });
     expect(health.statusCode).toBe(200);
 
-    const invalid = await app.inject({
+    const missing = await app.inject({
       method: "GET",
-      url: "/api/agent-profiles",
-      headers: { authorization: "Bearer unknown-token" },
+      url: "/api/agent-profiles/runtime",
     });
-    expect(invalid.statusCode).toBe(401);
+    expect(missing.statusCode).toBe(401);
+
+    for (const url of ["/api/agent-profiles", "/api/agent-profiles/runtime"]) {
+      const invalid = await app.inject({
+        method: "GET",
+        url,
+        headers: { authorization: "Bearer unknown-token" },
+      });
+      expect(invalid.statusCode).toBe(401);
+    }
 
     credentials.revoke();
-    const revoked = await app.inject({
-      method: "GET",
-      url: "/api/agent-profiles",
-      headers: { authorization: "Bearer node-token" },
-    });
-    expect(revoked.statusCode).toBe(401);
+    for (const url of ["/api/agent-profiles", "/api/agent-profiles/runtime"]) {
+      const revoked = await app.inject({
+        method: "GET",
+        url,
+        headers: { authorization: "Bearer node-token" },
+      });
+      expect(revoked.statusCode).toBe(401);
+    }
 
     await app.close();
   });
@@ -226,6 +246,8 @@ function createRouteInventoryApp() {
     config,
     oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never },
     agentProfileRoutes: inert,
+    modelCatalogRoutes: inert as never,
+    sessionIsolationRoutes: inert as never,
     ownedAgentRoutes: inert,
     accessLinkRoutes: inert,
     persistentSessionRoutes: { service: inert, reports: inert, requireSessionAccess: async () => undefined },
@@ -257,6 +279,7 @@ function createRouteInventoryApp() {
       authBearerToken: "test-token",
       folders: { serviceProvider: async () => inert as never, authBearerToken: "test-token" },
     },
+    coordinatorSettingsRoutes: inert,
     cardDispatchSettingsRoutes: inert,
     cardOrchestrationRoutes: inert,
     cardOrchestrationDecisionRoutes: inert,

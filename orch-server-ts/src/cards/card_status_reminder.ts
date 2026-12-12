@@ -1,7 +1,8 @@
 import { CARD_STATUS_LABELS } from "@soulstream/wire-schema/card-status-labels";
-import { formatSeoulWakeTime } from "./card_verification_wait.js";
+import { formatWakeTime } from "./card_verification_wait.js";
 import type { CardChangeDelivery } from "./card_change_notification.js";
 import type { CardStatus } from "@soulstream/wire-schema";
+import type { CardRow } from "./control_plane/card_types.js";
 
 // Failure ceilings, not a delay on the normal completion path.
 export const PENDING_DELIVERY_FAILURE_CEILING_MS = 30 * 60 * 1000;
@@ -19,11 +20,13 @@ export type CardReminderFacts = {
   cardTitle: string;
   cardVersion: number;
   cardStatus: CardStatus;
+  blockedKind: CardRow["blocked_kind"];
   unclaimed: boolean;
   statusEpochUs: string;
   rootSessionId: string;
   rootStatus: string;
   rootTerminationReason: string | null;
+  rootTerminationDetail?: string | null;
   rootTerminationEventId: number | null;
   activeDescendants: boolean;
   activeTree: boolean;
@@ -35,6 +38,7 @@ export type CardReminderFacts = {
   pendingExecution: boolean;
   lastRootTurnEndedAt: Date | null;
   latestRootDeliveryId: string | null;
+  latestRootDeliveryConsumed: boolean | null;
 };
 /** 루트 세션이 정상 종료했고 한도 중단이 아닐 때만 상태 확인 대상이다. */
 function isTerminalRoot(facts: CardReminderFacts): boolean {
@@ -51,7 +55,8 @@ export function buildCardStatusReminder(facts: CardReminderFacts, rootEnded: boo
     kind = "comment_unhandled";
     text = `[카드 상태 확인] 카드 ${facts.cardId}는 '${CARD_STATUS_LABELS[facts.cardStatus]}'인데, 사용자 커멘트(ID ${facts.unhandledCommentId})가 전달된 뒤 카드 상태, 항목, 커멘트에 바뀐 것이 없습니다. 수정 지시였으면 항목을 하는 중으로 알리고 카드를 진행 중으로 옮긴 뒤 진행하고, 질문이었으면 답 커멘트를 남기세요.`;
   } else if (!isRunningStatus(facts.cardStatus)) {
-    if (!rootEnded || !facts.activeDescendants) return null;
+    const awaitingAnswer = facts.cardStatus === "blocked" && facts.blockedKind === "question";
+    if (!rootEnded || !facts.activeDescendants || awaitingAnswer) return null;
     kind = "not_running";
     text = `[카드 상태 확인] 카드 ${facts.cardId}는 '${CARD_STATUS_LABELS[facts.cardStatus]}'인데, 담당 세션이 턴을 마친 뒤에도 맡긴 작업 세션이 돌고 있습니다.`;
   } else {
@@ -96,11 +101,11 @@ function ownerSilentTarget(facts: CardReminderFacts, now: number): boolean {
  * 1단계는 담당을 한 번 깨우고, 그 깨움에 대한 응답 턴마저 30분 조용하면 2단계로 막힘을 남긴다.
  * 기존 stalled가 상태 세대마다 한 번뿐이라 그 뒤로 아무 깨움도 없던 자리를 메운다.
  */
-export function buildOwnerSilentAction(facts: CardReminderFacts, now: number): CardOwnerSilentAction | null {
+export function buildOwnerSilentAction(facts: CardReminderFacts, now: number, timezone: string = "UTC"): CardOwnerSilentAction | null {
   if (!isTerminalRoot(facts)) return null;
   if (!ownerSilentTarget(facts, now)) return null;
   if (isOwnerSilentResponseTurn(facts)) return { kind: "block", blockedDetail: OWNER_SILENT_BLOCKED_DETAIL };
-  const lastTurnEnd = formatSeoulWakeTime(facts.lastRootTurnEndedAt!, new Date(now));
+  const lastTurnEnd = formatWakeTime(facts.lastRootTurnEndedAt!, new Date(now), timezone);
   return { kind: "wake", reminder: { sessionId: facts.rootSessionId, actorKind: "system", actorSessionId: null,
     deliveryId: ownerSilentDeliveryId(facts),
     text: `[카드 상태 확인] 카드 #${facts.cardNumber} 「${facts.cardTitle}」(${facts.cardId})는 진행 중인데 담당 세션이 30분 넘게 턴을 마친 채이고, 돌고 있는 하위 세션도 예약된 깨움도 없습니다. 마지막 턴 종료: ${lastTurnEnd}. 기다리는 것이 있으면 무엇인지와 그것이 실제로 올 수 있는지 확인하세요. 끝난 하위 세션은 스스로 다시 보고하지 않습니다(완료 알림에 「이어서 다시 보고합니다」가 있던 경우만 예외). 올 수 없으면 결과를 직접 확인해 이어 가고, 정한 시각에 다시 볼 일이면 검증 대기(깨울 시각과 기다리는 것)로, 남이 풀어 줄 일이면 막힘으로 옮기세요. 이대로 30분이 더 지나면 카드를 막힘으로 옮깁니다.` } };

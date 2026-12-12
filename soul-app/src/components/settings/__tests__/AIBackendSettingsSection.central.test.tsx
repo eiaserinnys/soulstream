@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
@@ -22,7 +21,7 @@ function account(id: string, priority: number | null, overrides: Partial<ClaudeA
     usage: {
       five_hour: { used_percent: 24, resets_at: reset },
       seven_day: { used_percent: 13, resets_at: reset },
-      fable_weekly: { used_percent: 18, resets_at: reset },
+      scoped: [{ key: 'mike', label: 'Mike', used_percent: 18, resets_at: reset }],
     },
     observed_at: '2026-10-28T09:10:00.000Z',
     blocked: null,
@@ -42,7 +41,7 @@ function centralList(accounts: ClaudeAccount[]): ClaudeAccountList {
       best_weekly_resets_at: null,
       earliest_available_at: null,
     },
-    fable_pool: null,
+    scoped_pools: {},
   };
 }
 

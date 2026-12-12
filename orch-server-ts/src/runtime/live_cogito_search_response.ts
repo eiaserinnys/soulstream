@@ -10,6 +10,7 @@ import {
   projectSessionSearchResults,
   type SessionSearchCandidateRow,
 } from "../search/session_search_projection.js";
+import { anyStringOrNull } from "../http/input_helpers.js";
 
 type SearchStatus = NonNullable<CogitoSearchResponse["search_status"]>;
 type SessionSources = NonNullable<SearchStatus["session_sources"]>;
@@ -136,20 +137,20 @@ function serializeEventRows(
 ): CogitoSearchResult[] {
   const unique = new Map<string, CogitoSearchResult>();
   for (const row of rows) {
-    const sessionId = stringValue(row.session_id);
+    const sessionId = anyStringOrNull(row.session_id);
     const eventId = numberValue(row.id);
     if (sessionId === null || eventId === null) continue;
     const matchSource = searchMatchSource(row);
     const key = `${sessionId}:${eventId}:${matchSource}`;
     if (unique.has(key)) continue;
-    const searchableText = stringValue(row.searchable_text) ?? "";
+    const searchableText = anyStringOrNull(row.searchable_text) ?? "";
     unique.set(key, {
       session_id: sessionId,
-      folder_id: stringValue(row.folder_id),
+      folder_id: anyStringOrNull(row.folder_id),
       event_id: eventId,
       score: numberValue(row.score) ?? 0,
       preview: buildSearchPreview(searchableText, query),
-      event_type: stringValue(row.event_type) ?? "",
+      event_type: anyStringOrNull(row.event_type) ?? "",
       match_source: matchSource,
     });
   }
@@ -161,9 +162,9 @@ function serializeEventRows(
 function searchMatchSource(
   row: Record<string, unknown>,
 ): "message" | "turn_summary" | "highlight" | "story" {
-  const explicit = stringValue(row.match_source);
+  const explicit = anyStringOrNull(row.match_source);
   if (explicit === "highlight" || explicit === "story") return explicit;
-  return stringValue(row.event_type) === "turn_summary"
+  return anyStringOrNull(row.event_type) === "turn_summary"
     ? "turn_summary"
     : "message";
 }
@@ -172,21 +173,17 @@ function serializeNavigationRow(
   row: Record<string, unknown>,
 ): CogitoNavigationSearchResult {
   const common = {
-    kind: stringValue(row.kind) ?? "",
-    id: stringValue(row.id) ?? "",
-    title: stringValue(row.title) ?? "",
-    folder_id: stringValue(row.folder_id) ?? "",
-    project_page_id: stringValue(row.project_page_id) ?? "",
+    kind: anyStringOrNull(row.kind) ?? "",
+    id: anyStringOrNull(row.id) ?? "",
+    title: anyStringOrNull(row.title) ?? "",
+    folder_id: anyStringOrNull(row.folder_id) ?? "",
+    project_page_id: anyStringOrNull(row.project_page_id) ?? "",
   };
   return common;
 }
 
 function scoreValue(result: CogitoSearchResult): number {
   return typeof result.score === "number" ? result.score : 0;
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
 }
 
 function numberValue(value: unknown): number | null {

@@ -13,19 +13,15 @@ import {
 import { buildDeliveryInputUuid } from "@soulstream/wire-schema/delivery";
 import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
+  return makeTaskFixture({
     prompt: "initial",
-    status: "running",
     profileId: "claude-default",
     createdAt: new Date("2026-06-10T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 describe("publishInterventionSent", () => {

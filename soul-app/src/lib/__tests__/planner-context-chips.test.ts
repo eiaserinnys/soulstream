@@ -26,7 +26,7 @@ test('웹 v3와 같이 paragraph·folder_ref 외 블록을 컨텍스트 수로 �
     block('folder', 'folder_ref', '', { folderId: 'folder-1' }),
     block('guidance', 'guidance', '검수 원칙'),
     block('atom', 'atom_ref', '', { nodeId: 'node-a', nodeTitle: '전투 설계' }),
-    block('defaults', 'session_defaults', '', { agentId: 'roselin', nodeId: 'eiaserinnys' }),
+    block('defaults', 'session_defaults', '', { agentId: 'agent-q', nodeId: 'node-m' }),
   ])).toBe(3);
 });
 
@@ -36,7 +36,7 @@ test('사용자가 이해할 수 있는 직접 컨텍스트만 중복 없이 짧
     block('guidance-duplicate', 'guidance', '  검수 원칙  ', { enabled: true }),
     block('atom', 'atom_ref', '', { nodeId: 'node-a', nodeTitle: '전투 설계' }),
     block('atom-duplicate', 'atom_ref', '', { nodeId: 'node-a', nodeTitle: '전투 설계' }),
-    block('defaults', 'session_defaults', '', { agentId: 'roselin', nodeId: 'eiaserinnys' }),
+    block('defaults', 'session_defaults', '', { agentId: 'agent-q', nodeId: 'node-m' }),
     block('document', 'paragraph', '[[밸런스 문서]]'),
     block('runbook', 'runbook_ref', '', { runbookId: 'runbook-1' }),
     block('session', 'session_ref', '', { sessionId: 'session-1' }),

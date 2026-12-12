@@ -1,6 +1,9 @@
 const TYPESAFE_URL = "https://api.typesafe.ai/v1/systemone";
 const MODEL = "jev-latest";
 const DEFAULT_TIMEOUT_MS = 180_000;
+const MAX_REQUEST_BODY_CHARS = 40_000;
+const MAX_CONCURRENT_REQUESTS = 3;
+const ERROR_BODY_PREVIEW_CHARS = 500;
 
 const SCORE_LEVELS = [
   "무관 — 이 요청과 관계없다",
@@ -128,28 +131,61 @@ export async function classifyPersistentInstruction({
   }
 }
 
-export async function rankByRelevance({
-  query,
-  items,
-  apiKey,
-  context,
-  fetchImpl = fetch,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
-  strictScores = false,
-}: RankByRelevanceInput): Promise<RelevanceScore[]> {
+function scoreQuestion(text: string) {
+  return {
+    type: "score",
+    instructions: `request 처리에 대한 아래 후보의 유관도.\n후보: ${text}`,
+    criteria: SCORE_LEVELS,
+  };
+}
+
+function splitIntoBatches(
+  items: RelevanceItem[],
+  baseBodyLength: number,
+): RelevanceItem[][] {
+  const batches: RelevanceItem[][] = [];
+  let current: RelevanceItem[] = [];
+  let currentLength = baseBodyLength;
+  for (const item of items) {
+    const itemLength =
+      JSON.stringify(item).length +
+      JSON.stringify(item.key).length +
+      JSON.stringify(scoreQuestion(item.text)).length +
+      3;
+    if (current.length > 0 && currentLength + itemLength > MAX_REQUEST_BODY_CHARS) {
+      batches.push(current);
+      current = [];
+      currentLength = baseBodyLength;
+    }
+    current.push(item);
+    currentLength += itemLength;
+  }
+  if (current.length > 0) batches.push(current);
+  return batches;
+}
+
+async function failureMessage(response: Response): Promise<string> {
+  const prefix = `Typesafe API request failed (${response.status})`;
+  try {
+    const text = (await response.text()).slice(0, ERROR_BODY_PREVIEW_CHARS);
+    return text ? `${prefix}: ${text}` : prefix;
+  } catch {
+    return prefix;
+  }
+}
+
+async function scoreBatch(
+  items: RelevanceItem[],
+  { query, apiKey, context, fetchImpl, timeoutMs, strictScores }: Required<
+    Pick<RankByRelevanceInput, "query" | "apiKey" | "fetchImpl" | "timeoutMs" | "strictScores">
+  > & Pick<RankByRelevanceInput, "context">,
+): Promise<RelevanceScore[]> {
   const state = {
     ...context,
     request: query,
     candidates: items,
   };
-  const questions = Object.fromEntries(items.map(({ key, text }) => [
-    key,
-    {
-      type: "score",
-      instructions: `request 처리에 대한 아래 후보의 유관도.\n후보: ${text}`,
-      criteria: SCORE_LEVELS,
-    },
-  ]));
+  const questions = Object.fromEntries(items.map(({ key, text }) => [key, scoreQuestion(text)]));
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -170,7 +206,7 @@ export async function rankByRelevance({
     }
 
     if (!response.ok) {
-      throw new Error(`Typesafe API request failed (${response.status})`);
+      throw new Error(await failureMessage(response));
     }
 
     let data: unknown;
@@ -183,25 +219,51 @@ export async function rankByRelevance({
       ? (data as TypesafeResponse).answers
       : undefined;
 
-    if (strictScores) {
-      return items.map(({ key }) => {
-        const score = answers?.[key]?.score;
+    return items.map(({ key }) => {
+      const score = answers?.[key]?.score;
+      if (strictScores) {
         if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 3) {
           throw new Error(`Typesafe API returned an invalid score for candidate ${key}`);
         }
         return { key, score: score / (SCORE_LEVELS.length - 1) };
-      }).sort((left, right) => right.score - left.score);
-    }
-
-    return items
-      .map(({ key }) => {
-        const score = answers?.[key]?.score;
-        return { key, score: typeof score === "number" ? score / (SCORE_LEVELS.length - 1) : 0 };
-      })
-      .sort((left, right) => right.score - left.score);
+      }
+      return { key, score: typeof score === "number" ? score / (SCORE_LEVELS.length - 1) : 0 };
+    });
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function rankByRelevance({
+  query,
+  items,
+  apiKey,
+  context,
+  fetchImpl = fetch,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  strictScores = false,
+}: RankByRelevanceInput): Promise<RelevanceScore[]> {
+  const baseBodyLength = JSON.stringify({
+    model: MODEL,
+    state: { ...context, request: query, candidates: [] },
+    questions: {},
+  }).length;
+  const batches = splitIntoBatches(items, baseBodyLength);
+  const options = { query, apiKey, context, fetchImpl, timeoutMs, strictScores };
+
+  const results: RelevanceScore[][] = new Array(batches.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < batches.length) {
+      const index = next++;
+      results[index] = await scoreBatch(batches[index]!, options);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_CONCURRENT_REQUESTS, batches.length) }, worker),
+  );
+
+  return results.flat().sort((left, right) => right.score - left.score);
 }
 
 /** A single strict Jev score request for the short-lived PAS observation path. */

@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
 
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 
 import {
   ClaudeEngineAdapter,
@@ -25,10 +23,7 @@ import {
 } from "./claude_sdk_persistent_test_harness.js";
 
 const silentLogger = pino({ level: "silent" });
-const MODEL_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf-8",
-));
+const MODEL_CATALOG = sampleModelCatalog();
 
 describe("R17 Claude intervention interrupt contract", () => {
   it.each([
@@ -92,7 +87,7 @@ describe("R17 Claude intervention interrupt contract", () => {
         }
         harness.push({
           ...sdkAssistantText("first-call", "working"),
-          message: { model: "claude-opus-5-5", role: "assistant", content: [],
+          message: { model: "claude-model-a", role: "assistant", content: [],
             usage: { input_tokens: 100, cache_read_input_tokens: 30 } },
         } as unknown as SDKMessage);
 
@@ -108,7 +103,7 @@ describe("R17 Claude intervention interrupt contract", () => {
           const tool = sdkToolStart("tool-after-intervention", "tool-must-not-start");
           harness.push({ ...tool, message: {
             ...(tool as unknown as { message: Record<string, unknown> }).message,
-            model: "claude-opus-5-5",
+            model: "claude-model-a",
           } } as unknown as SDKMessage);
         }
         await new Promise<void>((resolve) => setImmediate(resolve));
@@ -138,7 +133,7 @@ describe("R17 Claude intervention interrupt contract", () => {
         if (duplicate) harness.push(interruptedResult);
         harness.push({
           ...sdkAssistantText("next-call", "answering"),
-          message: { model: "claude-opus-5-5", role: "assistant", content: [],
+          message: { model: "claude-model-a", role: "assistant", content: [],
             usage: { input_tokens: 200, cache_read_input_tokens: 60 } },
         } as unknown as SDKMessage);
         harness.push({
@@ -151,7 +146,7 @@ describe("R17 Claude intervention interrupt contract", () => {
         expect((await nextTurn).find(event => event.type === "complete")).toMatchObject({
           usage: { input_tokens: 300, output_tokens: 30, cache_read_input_tokens: 90 },
           first_call: { input_tokens: 130, cached_input_tokens: 30 },
-          turn_cost_usd: 0.001818,
+          turn_cost_usd: 0.00084,
         });
         expect(oldEvents).not.toContainEqual(expect.objectContaining({ type: "result", success: false }));
         expect(oldEvents).not.toContainEqual(expect.objectContaining({ type: "error" }));

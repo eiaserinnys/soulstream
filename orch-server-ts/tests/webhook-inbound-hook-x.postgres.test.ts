@@ -5,20 +5,21 @@
  * dispatch is fake. The management routes and both receive routes share one
  * app, so the issued `key_url` is followed to a real admission.
  */
-import { readFile } from "node:fs/promises";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createApp } from "../src/app.js";
-import { parseOrchServerConfig } from "../src/config.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import {
   ExternalAccessGrantRepository,
+  MAX_WEBHOOK_REACTION_ROWS,
 } from "../src/external_access/external_access_grant_repository.js";
 import { ExternalInputService } from "../src/external_access/external_input_service.js";
 import { SessionResourceAccessError } from "../src/session/session_resource_access.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from
   "./page/page_postgres_harness.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
+import { EXTERNAL_DELIVERY_SCHEMA_BLOCKS, applyUsersAndSchemaBlocks } from "./sql_test_helpers.js";
 
 const OWNER_EMAIL = "owner@example.com";
 const PUBLIC_URL = "https://soulstream.example.test/";
@@ -26,21 +27,11 @@ const PUBLIC_ORIGIN = PUBLIC_URL.replace(/\/+$/, "");
 const TARGET_SESSION = "0f6d8c2a-4b31-4d7e-9a15-9c8b7a6d5e4f";
 const PREAMBLE = "빌드 결과 자료입니다";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 const UNAUTHORIZED_BODY = {
   error: { code: "unauthorized", message: "Unauthorized" },
 };
-
-function extractSchemaBlock(schemaSql: string, pattern: RegExp): string {
-  const match = schemaSql.match(pattern);
-  if (match === null) throw new Error(`schema block not found: ${pattern}`);
-  return match[0];
-}
 
 interface Dispatched {
   targetSessionId: string;
@@ -53,56 +44,7 @@ describe("header-less inbound webhook receive", () => {
 
   beforeAll(async () => {
     harness = await createPagePostgresHarness();
-    const schemaSql = await readFile(
-      new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(`
-      CREATE TABLE IF NOT EXISTS users (
-        email TEXT PRIMARY KEY,
-        display_name TEXT,
-        is_admin BOOLEAN NOT NULL DEFAULT FALSE,
-        allowed_folder_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        created_by TEXT
-      );
-    `);
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_access_grants \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_input_receipts \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_replies \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE UNIQUE INDEX IF NOT EXISTS uq_external_replies_final[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_deliveries \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /ALTER TABLE session_deliveries\n    ADD COLUMN IF NOT EXISTS aggregate_state[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /ALTER TABLE session_deliveries\n    ADD CONSTRAINT session_deliveries_aggregate_state_check[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_delivery_attempts \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_delivery_relation_consumptions \([\s\S]*?\n\);/,
-    ));
+    await applyUsersAndSchemaBlocks(harness.sql, EXTERNAL_DELIVERY_SCHEMA_BLOCKS);
     await harness.sql.unsafe(
       `ALTER TABLE sessions ADD COLUMN IF NOT EXISTS termination_event_id INTEGER`,
     );
@@ -148,10 +90,11 @@ describe("header-less inbound webhook receive", () => {
 
   function createWebhookApp(
     repository: ExternalAccessGrantRepository = grantRepository(),
+    grants: Pick<ExternalAccessGrantRepository, "touchLastUsedAt"> = repository,
   ) {
     const service = new ExternalInputService({
       sql: harness.sql as unknown as SqlClient,
-      grants: repository,
+      grants,
       dispatch: async (targetSessionId, body) => {
         dispatched.push({ targetSessionId, body });
       },
@@ -238,6 +181,114 @@ describe("header-less inbound webhook receive", () => {
       request_hash: string;
     }>>`SELECT grant_id, request_id, payload, request_hash FROM external_input_receipts`;
   }
+
+  it("records reaction rows and filters without admitting a session input", async () => {
+    const { app, service } = createWebhookApp();
+    try {
+      const hook = await issueKey(app);
+      const url = `/api/webhooks/inbound/${hook.id}/rules`;
+      const headers = { "x-user-email": OWNER_EMAIL };
+      const keys = ["repo", "kind"];
+      const change = (payload: object, email = OWNER_EMAIL) => app.inject({
+        method: "PATCH", url, headers: { "x-user-email": email }, payload,
+      });
+      const send = async (request_id: string, fields: object, status: string) => {
+        const response = await postHook(app, hook.secret, JSON.stringify({ request_id, ...fields }));
+        expect(response.statusCode).toBe(202);
+        expect(response.json()).toEqual({ request_id, status });
+      };
+      const repo = "team/repository";
+      const build = { repo, kind: "build" };
+      await send("legacy", build, "accepted");
+      expect((await change({ keys, previous_keys: [], new_rows_enabled: false }, "other@example.test")).statusCode).toBe(404);
+      expect((await change({ keys, previous_keys: [], new_rows_enabled: false })).statusCode).toBe(200);
+      await send("build", build, "filtered");
+      await send("missing", { repo }, "filtered");
+      expect((await change({ keys, values: [repo, "deploy"], enabled: true })).statusCode).toBe(200);
+      await send("deploy", { repo, kind: "deploy" }, "accepted");
+      expect((await change({ keys, values: [repo, "build"], enabled: true })).statusCode).toBe(200);
+      await send("build", build, "filtered");
+      await send("build-new", build, "accepted");
+      expect((await change({ keys, new_rows_enabled: true })).statusCode).toBe(200);
+      await send("missing-on", { repo }, "accepted");
+      await service.settleDispatches();
+
+      const rules = await app.inject({ method: "GET", url, headers });
+      expect(rules.json().rows).toEqual([
+        { values: [repo, "build"], enabled: true, last_seen_at: expect.any(String) },
+        { values: [repo, "deploy"], enabled: true, last_seen_at: expect.any(String) },
+      ]);
+      const recent = await app.inject({ method: "GET", url: url.replace(/rules$/, "requests"), headers });
+      expect(recent.json().items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ request_id: "build", status: "filtered" }),
+        expect.objectContaining({ request_id: "missing", status: "filtered" }),
+      ]));
+      expect(dispatched).toHaveLength(4);
+      const [ledger] = await harness.sql`SELECT count(*)::int AS count FROM session_deliveries`;
+      expect(ledger?.count).toBe(4);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("caps automatic and manual reaction rows and still applies the default", async () => {
+    const { app, service } = createWebhookApp();
+    try {
+      const hook = await issueKey(app);
+      const url = `/api/webhooks/inbound/${hook.id}/rules`;
+      const headers = { "x-user-email": OWNER_EMAIL };
+      const keys = ["repo"];
+      const rows = Array.from({ length: MAX_WEBHOOK_REACTION_ROWS - 1 }, (_, i) => ({
+        values: [`repo-${i}`], enabled: true, last_seen_at: null,
+      }));
+      const rules = { keys, new_rows_enabled: false, rows };
+      await harness.sql`UPDATE external_access_grants
+        SET reaction_rules = ${harness.sql.json(rules)} WHERE id = ${hook.id}`;
+
+      const changes = await Promise.all(["last-a", "last-b"].map((repo) =>
+        postHook(app, hook.secret, JSON.stringify({ repo }))
+      ));
+      for (const response of changes) {
+        expect(response.statusCode).toBe(202);
+        expect(response.json().status).toBe("filtered");
+      }
+      const manual = await app.inject({
+        method: "PATCH", url, headers, payload: { keys, values: ["manual"], enabled: true },
+      });
+      expect(manual.statusCode).toBe(409);
+      expect(manual.json()).toEqual({ error: "reaction_rule_limit" });
+      const listed = await app.inject({ method: "GET", url, headers });
+      expect(listed.json().rows).toHaveLength(MAX_WEBHOOK_REACTION_ROWS);
+      expect(listed.json().rows.filter((row: { last_seen_at: string | null }) => row.last_seen_at)).toHaveLength(1);
+
+      const existing = await postHook(app, hook.secret, JSON.stringify({ repo: "repo-0" }));
+      expect(existing.statusCode).toBe(202);
+      expect(existing.json().status).toBe("accepted");
+      await service.settleDispatches();
+      expect(dispatched).toHaveLength(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("does not lock the rule configuration for a webhook with no keys", async () => {
+    const { app, service } = createWebhookApp(grantRepository(), { touchLastUsedAt: async () => {} });
+    try {
+      const hook = await issueKey(app);
+      const response = await harness.lockSql.begin(async (tx) => {
+        await tx`SELECT id FROM external_access_grants WHERE id = ${hook.id} FOR NO KEY UPDATE`;
+        return await Promise.race([
+          postHook(app, hook.secret, "plain body"),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000)),
+        ]);
+      });
+      expect(response?.statusCode).toBe(202);
+      expect(response?.json().status).toBe("accepted");
+      await service.settleDispatches();
+    } finally {
+      await app.close();
+    }
+  });
 
   it("issues key_url only for key webhooks and never lists key material", async () => {
     const { app } = createWebhookApp();

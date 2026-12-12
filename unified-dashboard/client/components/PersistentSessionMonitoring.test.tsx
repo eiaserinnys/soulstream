@@ -1,17 +1,16 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { PersistentSessionMonitoring } from "./PersistentSessionMonitoring";
+import { createDomView, settle } from "../tests/dom_test_helpers";
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -119,7 +118,6 @@ it("retries the history read from its inline error action", async () => {
   expect(container.textContent).toContain("세대 3");
 });
 
-
 it.each([
   ["weekly_headroom", "주간 사용 여유"],
   ["settings", "설정 변경"],
@@ -201,7 +199,7 @@ it("requests the latest persistent decision separately and renders it below the 
   const generationIndex = rows.findIndex((row) => rowLabel(row) === "현재 세대");
   const decisionIndex = rows.findIndex((row) => rowLabel(row) === "마지막 판단");
   expect(decisionIndex).toBe(generationIndex + 1);
-  expect(rows[decisionIndex]?.textContent).toContain(new Date("2026-10-06T03:00:00.000Z").toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }));
+  expect(rows[decisionIndex]?.textContent).toContain(new Date("2026-10-06T03:00:00.000Z").toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
   expect(rows[decisionIndex]?.textContent).toContain("wait_until");
   expect(rows[decisionIndex]?.textContent).toContain("다음 확인 시각까지 기다립니다.");
   expect(rows[decisionIndex]?.textContent).not.toContain("사용 여유를 확인합니다.");
@@ -250,10 +248,6 @@ it("hides only the last-decision row when its dedicated request fails", async ()
   expect(decisionError?.parentElement?.previousElementSibling).toBe(generationRow);
   expect([...container.querySelectorAll("[data-testid=config-field-row] span")].map((span) => span.textContent)).not.toContain("마지막 판단");
 });
-
-async function settle() {
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-}
 
 function historyRowIds() {
   return [...container.querySelectorAll<HTMLElement>("[data-testid=persistent-session-history-row]")]

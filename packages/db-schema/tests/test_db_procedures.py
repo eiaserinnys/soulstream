@@ -29,20 +29,38 @@ def _schema_sql() -> str:
     return schema_path.read_text(encoding="utf-8")
 
 
-def _migration_sql(name: str) -> str:
-    migration_path = Path(__file__).resolve().parents[1] / "sql" / "migrations" / name
-    return migration_path.read_text(encoding="utf-8")
-
-
-def _rollback_sql(name: str) -> str:
-    rollback_path = Path(__file__).resolve().parents[1] / "sql" / "rollback" / name
-    return rollback_path.read_text(encoding="utf-8")
-
-
 def _function_sql(sql: str, signature: str) -> str:
     start = sql.index(signature)
     end = sql.index("$$;", start) + len("$$;")
     return sql[start:end].strip()
+
+
+async def _function_definitions(db, name: str) -> list[str]:
+    rows = await db.fetch(
+        """
+        SELECT pg_get_functiondef(p.oid) AS definition
+        FROM pg_proc p
+        WHERE p.pronamespace = current_schema()::regnamespace
+          AND p.proname = $1
+        ORDER BY p.oid
+        """,
+        name,
+    )
+    return [row["definition"] for row in rows]
+
+
+async def _column_names(db, table: str) -> dict:
+    return {
+        row["column_name"]: row
+        for row in await db.fetch(
+            """
+            SELECT column_name, data_type, is_nullable, column_default
+            FROM information_schema.columns
+            WHERE table_schema = current_schema() AND table_name = $1
+            """,
+            table,
+        )
+    }
 
 
 # === Helper ===
@@ -108,6 +126,11 @@ async def _seed_session(db, session_id, columns, values, created_at, updated_at)
     )
 
 
+async def _drain_event_search_outbox(db):
+    while await db.fetchval("SELECT process_event_search_outbox_batch(500)"):
+        pass
+
+
 DASHBOARD_SEARCH_EVENT_TYPES = [
     "user_message",
     "assistant_message",
@@ -126,33 +149,47 @@ DASHBOARD_SEARCH_EVENT_TYPES = [
 # === schema.sql 적용 계약 ===
 
 
-async def test_event_search_prefix_helpers_are_retained_after_write_switch():
-    migration_sql = _migration_sql("031_event_search_prefix_fallback.sql").strip()
-    schema_sql = _schema_sql()
-
-    for required in [
-        "CREATE TABLE IF NOT EXISTS event_search_corpus_stats",
-        "CREATE OR REPLACE FUNCTION event_search_adjust_corpus_stats",
-        "CREATE OR REPLACE FUNCTION refresh_event_search_terms",
-        "CREATE OR REPLACE FUNCTION decrement_event_search_corpus_stats",
+async def test_event_search_prefix_helpers_are_retained_after_write_switch(test_db):
+    assert await test_db.fetchval(
+        "SELECT to_regclass('event_search_corpus_stats') IS NOT NULL"
+    ) is True
+    for function_name in [
+        "event_search_adjust_corpus_stats",
+        "refresh_event_search_terms",
+        "decrement_event_search_corpus_stats",
+        "process_event_search_outbox_batch",
     ]:
-        assert required in migration_sql
-        assert required in schema_sql
+        assert len(await _function_definitions(test_db, function_name)) == 1, function_name
 
-    # 031 created the delete trigger as a plain BEFORE trigger; migration 160 made it a
-    # deferred AFTER constraint trigger, and schema.sql carries the latest form.
-    assert "CREATE TRIGGER trg_event_search_corpus_stats_delete" in migration_sql
-    assert "CREATE CONSTRAINT TRIGGER trg_event_search_corpus_stats_delete" in schema_sql
-    assert "CREATE CONSTRAINT TRIGGER trg_event_search_terms" in schema_sql
+    triggers = {
+        row["tgname"]: row
+        for row in await test_db.fetch(
+            """
+            SELECT tgname, tgconstraint <> 0 AS is_constraint_trigger
+            FROM pg_trigger
+            WHERE tgrelid = 'events'::regclass
+              AND NOT tgisinternal
+              AND tgname = ANY($1::text[])
+            """,
+            ["trg_event_search_corpus_stats_delete", "trg_event_search_terms"],
+        )
+    }
+    assert set(triggers) == {
+        "trg_event_search_corpus_stats_delete",
+        "trg_event_search_terms",
+    }
+    assert all(row["is_constraint_trigger"] for row in triggers.values())
 
 
-async def test_event_search_scoped_read_migration_is_mirrored_in_schema_sql():
-    migration_sql = _migration_sql("147_event_search_global_posting_budget.sql").strip()
-    schema_sql = _schema_sql()
+async def test_event_search_scoped_read_keeps_the_bounded_global_posting_budget(test_db):
+    definitions = await _function_definitions(test_db, "event_search")
+    assert len(definitions) == 1
+    definition = definitions[0]
 
-    assert _function_sql(
-        migration_sql, "CREATE OR REPLACE FUNCTION event_search("
-    ) in schema_sql
+    assert "global_budget AS (" in definition
+    assert "global_bounded_postings AS MATERIALIZED" in definition
+    assert "LEAST(4000::bigint, b.budget/t.n)" in definition
+    assert "scoped_prefix_scored AS (" in definition
 
 
 async def test_event_search_skips_scoped_prefix_without_korean_terms():
@@ -163,147 +200,129 @@ async def test_event_search_skips_scoped_prefix_without_korean_terms():
     assert "AND EXISTS (SELECT 1 FROM korean_prefix_terms)" in scoped_prefix
 
 
-async def test_event_type_covering_index_migration_is_mirrored_in_schema_sql():
-    migration_sql = _migration_sql("104_events_event_type_covering_index.sql")
-    schema_sql = _schema_sql()
-
-    assert "CREATE INDEX IF NOT EXISTS idx_events_event_type_cover" in migration_sql
-    assert "ON public.events USING btree (event_type)" in migration_sql
-    assert "INCLUDE (session_id, id, created_at)" in migration_sql
-    assert "CREATE INDEX IF NOT EXISTS idx_events_event_type_cover" in schema_sql
-    assert "ON events USING btree (event_type)" in schema_sql
-    assert "INCLUDE (session_id, id, created_at)" in schema_sql
-
-
-async def test_notify_completion_migration_contract_is_mirrored_in_schema_sql():
-    migration_sql = _migration_sql("035_notify_completion.sql")
-    schema_sql = _schema_sql()
-
-    for required in [
-        "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS notify_completion BOOLEAN NOT NULL DEFAULT TRUE",
-        "DROP FUNCTION IF EXISTS session_register(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TEXT)",
-        "p_notify_completion BOOLEAN DEFAULT TRUE",
-        "COALESCE(p_notify_completion, TRUE)",
-    ]:
-        assert required in migration_sql
-        assert required in schema_sql
-
-
-async def test_session_review_migration_contract_is_mirrored_in_schema_sql():
-    migration_sql = _migration_sql("036_session_review_state.sql")
-    schema_sql = _schema_sql()
-
-    for required in [
-        "review_required BOOLEAN NOT NULL DEFAULT FALSE",
-        "review_state TEXT NOT NULL DEFAULT 'not_required'",
-        "CREATE OR REPLACE FUNCTION session_acknowledge_review(",
-        "'termination_reason', 'termination_detail', 'review_state'",
-    ]:
-        assert required in migration_sql
-        assert required in schema_sql
-
-
-async def test_terminal_receipt_migration_contract_is_mirrored_in_schema_sql():
-    migration_sql = _migration_sql("061_session_terminal_receipt.sql").strip()
-    schema_sql = _schema_sql()
-
-    for required in [
-        "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS termination_event_id INTEGER",
-        "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_assistant_text TEXT",
-        "CREATE OR REPLACE FUNCTION session_apply_terminal_transition(",
-        "CREATE OR REPLACE FUNCTION session_apply_running_transition(",
-    ]:
-        assert required in migration_sql
-        assert required in schema_sql
-
-
-async def test_runtime_ownership_removal_intermediate_migration_contract():
-    migration_sql = _migration_sql("084_runtime_ownership_machine_removal.sql")
-    schema_sql = _schema_sql()
-
-    assert (
-        "CREATE OR REPLACE FUNCTION session_apply_terminal_transition(" in migration_sql
+async def test_event_type_covering_index_is_defined_in_the_current_schema(test_db):
+    definition = await test_db.fetchval(
+        """
+        SELECT indexdef
+        FROM pg_indexes
+        WHERE schemaname = current_schema()
+          AND indexname = 'idx_events_event_type_cover'
+        """
     )
-    assert (
-        "CREATE OR REPLACE FUNCTION session_acquire_execution_ownership("
-        in migration_sql
-    )
-    assert (
-        "CREATE OR REPLACE FUNCTION session_acquire_execution_ownership("
-        not in schema_sql
-    )
+    assert definition is not None
+    assert "USING btree (event_type) INCLUDE (session_id, id, created_at)" in definition
 
-    terminal_update = _function_sql(
-        migration_sql,
-        "CREATE OR REPLACE FUNCTION session_apply_terminal_transition(",
-    ).split("UPDATE sessions AS session", 1)[1]
-    for owner_column in [
+
+async def test_notify_completion_contract_is_defined_in_the_current_schema(test_db):
+    columns = await _column_names(test_db, "sessions")
+    assert columns["notify_completion"]["data_type"] == "boolean"
+    assert columns["notify_completion"]["is_nullable"] == "NO"
+    assert columns["notify_completion"]["column_default"] == "true"
+
+    definitions = await _function_definitions(test_db, "session_register")
+    assert len(definitions) == 1
+    assert "p_notify_completion boolean DEFAULT true" in definitions[0]
+    assert "COALESCE(p_notify_completion, TRUE)" in definitions[0]
+
+
+async def test_session_review_contract_is_defined_in_the_current_schema(test_db):
+    columns = await _column_names(test_db, "sessions")
+    assert columns["review_required"]["is_nullable"] == "NO"
+    assert columns["review_required"]["column_default"] == "false"
+    assert columns["review_state"]["is_nullable"] == "NO"
+    assert columns["review_state"]["column_default"] == "'not_required'::text"
+
+    assert len(await _function_definitions(test_db, "session_acknowledge_review")) == 1
+
+    update_definitions = await _function_definitions(test_db, "session_update")
+    assert len(update_definitions) == 1
+    assert "'termination_reason', 'termination_detail', 'review_state'" in update_definitions[0]
+
+
+async def test_terminal_receipt_contract_is_defined_in_the_current_schema(test_db):
+    columns = await _column_names(test_db, "sessions")
+    assert columns["termination_event_id"]["data_type"] == "integer"
+    assert columns["last_assistant_text"]["data_type"] == "text"
+
+    for function_name in [
+        "session_apply_terminal_transition",
+        "session_apply_running_transition",
+    ]:
+        assert len(await _function_definitions(test_db, function_name)) == 1, function_name
+
+
+async def test_runtime_ownership_machine_is_absent_and_terminal_transition_clears_registration(test_db):
+    assert await test_db.fetchval(
+        """
+        SELECT COUNT(*)::int
+        FROM pg_proc
+        WHERE pronamespace = current_schema()::regnamespace
+          AND proname = 'session_acquire_execution_ownership'
+        """
+    ) == 0
+
+    definitions = await _function_definitions(test_db, "session_apply_terminal_transition")
+    assert len(definitions) == 1
+    terminal_update = definitions[0].split("UPDATE sessions AS session", 1)[1]
+    for cleared_column in ["execution_registration_id", "execution_command_id"]:
+        assert f"{cleared_column} = NULL" in terminal_update
+    for retired_column in [
         "execution_manifest_id",
         "execution_runtime_env_identity",
-        "execution_registration_id",
         "execution_pid",
         "execution_start_identity",
-        "execution_command_id",
         "execution_lease_expires_at",
     ]:
-        assert f"{owner_column} = NULL" in terminal_update
-        assert f"session.{owner_column} IS NULL" not in terminal_update
+        assert retired_column not in definitions[0]
 
-    acquire = _function_sql(
-        migration_sql,
-        "CREATE OR REPLACE FUNCTION session_acquire_execution_ownership(",
+
+async def test_notification_outbox_hardening_is_defined_in_the_current_schema(test_db):
+    columns = await _column_names(test_db, "session_delivery_notification_outbox")
+    assert columns["dead_lettered_at"]["data_type"] == "timestamp with time zone"
+
+    definition = await test_db.fetchval(
+        """
+        SELECT pg_get_constraintdef(oid)
+        FROM pg_constraint
+        WHERE conrelid = 'session_delivery_notification_outbox'::regclass
+          AND conname = 'session_delivery_notification_state_check'
+        """
     )
-    assert "future execution lease required" not in acquire
-    assert "v_exact_identity" not in acquire
-    assert "FROM session_execution_ownerships" not in acquire
-    assert "execution_lease_expires_at = p_acquired_at" in acquire
+    assert "'dead_letter'" in definition
 
 
-async def test_notification_outbox_hardening_is_mirrored_in_schema_sql():
-    migration_sql = _migration_sql("062_notification_outbox_hardening.sql")
-    schema_sql = _schema_sql()
+async def test_session_predecessor_contract_is_defined_in_the_current_schema(test_db):
+    columns = await _column_names(test_db, "sessions")
+    assert columns["predecessor_session_id"]["data_type"] == "text"
 
-    for required in [
-        "ADD COLUMN IF NOT EXISTS dead_lettered_at TIMESTAMPTZ",
-        "CHECK (state IN ('pending', 'claimed', 'published', 'dead_letter'))",
-    ]:
-        assert required in migration_sql
-        assert required in schema_sql
-
-    assert "payload ? 'deliveryIntent'" in migration_sql
-    assert "legacy camelCase deliveryIntent quarantined by migration 062" in migration_sql
-    assert "target.node_id IS NOT NULL" in migration_sql
-
-
-async def test_session_predecessor_migration_contract_is_mirrored_in_schema_sql():
-    migration_sql = _migration_sql("040_session_predecessor.sql")
-    schema_sql = _schema_sql()
-
-    for required in [
-        "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS predecessor_session_id TEXT",
-        "FOREIGN KEY (predecessor_session_id) REFERENCES sessions(session_id) ON DELETE SET NULL",
-    ]:
-        assert required in migration_sql
-        assert required in schema_sql
-
-
-async def test_session_model_preset_migration_contract_is_mirrored_in_schema_sql():
-    migration_sql = _migration_sql("048_session_model_preset.sql")
-    schema_sql = _schema_sql()
-
-    for required in [
-        "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS model_preset TEXT",
-        "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS model TEXT",
-        "CREATE OR REPLACE FUNCTION session_register_with_model_preset(",
-        "p_model_preset           TEXT",
-    ]:
-        assert required in migration_sql
-        assert required in schema_sql
-
-    session_get_all_sql = _function_sql(
-        schema_sql, "CREATE OR REPLACE FUNCTION session_get_all("
+    foreign_key = await test_db.fetchrow(
+        """
+        SELECT confrelid::regclass::text AS referenced_table,
+               confdeltype::text AS delete_action,
+               pg_get_constraintdef(oid) AS definition
+        FROM pg_constraint
+        WHERE conrelid = 'sessions'::regclass
+          AND contype = 'f'
+          AND pg_get_constraintdef(oid) LIKE 'FOREIGN KEY (predecessor_session_id)%'
+        """
     )
-    assert "SELECT s.* FROM sessions s" in session_get_all_sql
+    assert foreign_key is not None
+    assert foreign_key["referenced_table"].endswith("sessions")
+    assert foreign_key["delete_action"] == "n"
+
+
+async def test_session_model_preset_contract_is_defined_in_the_current_schema(test_db):
+    columns = await _column_names(test_db, "sessions")
+    assert columns["model_preset"]["data_type"] == "text"
+    assert columns["model"]["data_type"] == "text"
+
+    definitions = await _function_definitions(test_db, "session_register_with_model_preset")
+    assert len(definitions) == 1
+    assert "p_model_preset text" in definitions[0]
+
+    session_get_all = await _function_definitions(test_db, "session_get_all")
+    assert len(session_get_all) == 1
+    assert "SELECT s.* FROM sessions s" in session_get_all[0]
 
 
 async def test_session_model_preset_registration_and_summary_round_trip(test_db):
@@ -316,7 +335,7 @@ async def test_session_model_preset_registration_and_summary_round_trip(test_db)
         """,
         "sess-model-preset",
         "node-1",
-        "roselin",
+        "agent-q",
         None,
         "claude",
         "prompt",
@@ -329,7 +348,7 @@ async def test_session_model_preset_registration_and_summary_round_trip(test_db)
         False,
         "not_required",
         None,
-        "codex-5.6-sol",
+        "codex-5.6-quebec",
         "gpt-5.6-sol",
     )
 
@@ -341,7 +360,7 @@ async def test_session_model_preset_registration_and_summary_round_trip(test_db)
         """
     )
     assert dict(row) == {
-        "model_preset": "codex-5.6-sol",
+        "model_preset": "codex-5.6-quebec",
         "model": "gpt-5.6-sol",
     }
 
@@ -386,69 +405,28 @@ async def test_session_predecessor_registration_and_delete_semantics(test_db):
     ) is None
 
 
-async def test_page_prefix_search_index_history_and_final_schema():
-    migration_sql = _migration_sql("038_page_prefix_search_indexes.sql")
-    drop_sql = _migration_sql("153_drop_blocks_text_prefix_index.sql")
-    schema_sql = _schema_sql()
-
-    for historical in [
-        "CREATE INDEX IF NOT EXISTS idx_pages_title_prefix",
-        "ON pages (title_key text_pattern_ops, id)",
-        "CREATE INDEX IF NOT EXISTS idx_blocks_text_prefix",
-        "ON blocks ((lower(text_plain)) text_pattern_ops, id)",
-    ]:
-        assert historical in migration_sql
-
-    assert "CREATE INDEX IF NOT EXISTS idx_pages_title_prefix" in schema_sql
-    assert "ON pages (title_key text_pattern_ops, id)" in schema_sql
-    assert "idx_blocks_text_prefix" not in schema_sql
-    assert "DROP INDEX IF EXISTS idx_blocks_text_prefix" in drop_sql
-
-
-async def test_page_prefix_search_indexes_apply_to_fresh_and_upgraded_schema(test_db):
+async def test_page_prefix_search_indexes_in_the_current_schema(test_db):
     title_fragments = [
         "title_key text_pattern_ops",
         "id",
         "WHERE (archived = false)",
     ]
-    blocks_fragments = [
-        "lower(text_plain) text_pattern_ops",
-        "id",
-    ]
 
-    async def read_indexes():
-        return {
-            row["indexname"]: row["indexdef"]
-            for row in await test_db.fetch(
-                """
-                SELECT indexname, indexdef
-                FROM pg_indexes
-                WHERE schemaname = current_schema()
-                  AND indexname = ANY($1::text[])
-                """,
-                ["idx_pages_title_prefix", "idx_blocks_text_prefix"],
-            )
-        }
-
-    fresh_indexes = await read_indexes()
-    assert set(fresh_indexes) == {"idx_pages_title_prefix"}
+    indexes = {
+        row["indexname"]: row["indexdef"]
+        for row in await test_db.fetch(
+            """
+            SELECT indexname, indexdef
+            FROM pg_indexes
+            WHERE schemaname = current_schema()
+              AND indexname = ANY($1::text[])
+            """,
+            ["idx_pages_title_prefix", "idx_blocks_text_prefix"],
+        )
+    }
+    assert set(indexes) == {"idx_pages_title_prefix"}
     for fragment in title_fragments:
-        assert fragment in fresh_indexes["idx_pages_title_prefix"]
-
-    await test_db.execute(_migration_sql("038_page_prefix_search_indexes.sql"))
-    before_drop = await read_indexes()
-    assert set(before_drop) == {"idx_pages_title_prefix", "idx_blocks_text_prefix"}
-    for fragment in blocks_fragments:
-        assert fragment in before_drop["idx_blocks_text_prefix"]
-
-    drop_sql = _migration_sql("153_drop_blocks_text_prefix_index.sql")
-    await test_db.execute(drop_sql)
-    await test_db.execute(drop_sql)
-
-    migrated_indexes = await read_indexes()
-    assert set(migrated_indexes) == {"idx_pages_title_prefix"}
-    for fragment in title_fragments:
-        assert fragment in migrated_indexes["idx_pages_title_prefix"]
+        assert fragment in indexes["idx_pages_title_prefix"]
 
 
 async def test_session_review_schema_and_atomic_transitions(test_db):
@@ -1452,6 +1430,7 @@ async def test_event_search(test_db):
         "other content", now,
     )
 
+    await _drain_event_search_outbox(test_db)
     # 전체 검색
     rows = await test_db.fetch(
         "SELECT * FROM event_search($1)", "unique_keyword_xyz"
@@ -1487,6 +1466,7 @@ async def test_event_search_uses_bm25_terms(test_db):
         "alpha beta gamma delta epsilon", now,
     )
 
+    await _drain_event_search_outbox(test_db)
     terms = await test_db.fetch(
         """
         SELECT p.event_id, d.term, p.term_freq, m.doc_len
@@ -1547,6 +1527,7 @@ async def test_global_event_search_applies_type_and_folder_filters_before_rankin
         now,
     )
 
+    await _drain_event_search_outbox(test_db)
     rows = await test_db.fetch(
         "SELECT * FROM event_search($1, NULL, 1, $2, $3, 1)",
         "needle",
@@ -1576,6 +1557,7 @@ async def test_event_search_matches_korean_prefix_inflections(test_db):
         "무관한 문장", now,
     )
 
+    await _drain_event_search_outbox(test_db)
     rows = await test_db.fetch(
         "SELECT * FROM event_search($1, $2, $3, $4)",
         "가라앉은", ["ev-ko-prefix"], 10, ["text_delta"],
@@ -1602,6 +1584,7 @@ async def test_event_search_corpus_stats_track_event_lifecycle(test_db):
         "ev-search-stats", "text_delta", '{"text":"alpha beta beta"}',
         "alpha beta beta", now,
     )
+    await _drain_event_search_outbox(test_db)
     stats = await test_db.fetchrow(
         "SELECT total_docs, total_doc_len FROM event_search_corpus_stats WHERE id = TRUE"
     )
@@ -1615,6 +1598,7 @@ async def test_event_search_corpus_stats_track_event_lifecycle(test_db):
         """,
         "alpha beta gamma delta", "ev-search-stats", event_id,
     )
+    await _drain_event_search_outbox(test_db)
     stats = await test_db.fetchrow(
         "SELECT total_docs, total_doc_len FROM event_search_corpus_stats WHERE id = TRUE"
     )
@@ -1624,6 +1608,7 @@ async def test_event_search_corpus_stats_track_event_lifecycle(test_db):
         "DELETE FROM events WHERE session_id = $1 AND id = $2",
         "ev-search-stats", event_id,
     )
+    await _drain_event_search_outbox(test_db)
     stats = await test_db.fetchrow(
         "SELECT total_docs, total_doc_len FROM event_search_corpus_stats WHERE id = TRUE"
     )
@@ -1690,6 +1675,7 @@ async def test_event_search_dashboard_path_uses_cached_corpus_with_large_term_ta
         "SELECT event_append($1, $2, $3, $4, $5)",
         "ev-ko-prefix-perf", "text_delta", '{"text":"가라앉은다"}', target_text, now,
     )
+    await _drain_event_search_outbox(test_db)
     await test_db.execute("ANALYZE events")
     await test_db.execute("ANALYZE event_search_postings")
     await test_db.execute("ANALYZE event_search_dictionary")
@@ -1721,6 +1707,7 @@ async def test_event_search_handles_short_and_symbol_queries(test_db):
         "x 100% 완료", now,
     )
 
+    await _drain_event_search_outbox(test_db)
     short_rows = await test_db.fetch(
         "SELECT * FROM event_search($1, $2, $3, $4)",
         "x", ["ev-short-symbol"], 10, ["user_message"],
@@ -1904,8 +1891,7 @@ async def test_session_get_all_feed_order_precedes_pagination(test_db):
     assert [row["session_id"] for row in page] == ["feed-b", "feed-a"]
 
 
-async def test_session_feed_migration_is_reapplicable_on_canonical_schema(test_db):
-    await test_db.execute(_migration_sql("090_session_feed_projection.sql"))
+async def test_session_feed_projection_objects_exist_in_the_current_schema(test_db):
     assert await test_db.fetchval(
         "SELECT to_regclass('session_pending_attentions') IS NOT NULL"
     ) is True

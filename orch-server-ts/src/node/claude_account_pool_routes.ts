@@ -302,20 +302,19 @@ function accountListFromSummary(
   readonly mode: "legacy" | "pool";
   readonly accounts: readonly unknown[];
   readonly pool: unknown;
-  readonly fable_pool: unknown;
+  readonly scoped_pools: unknown;
 } | null {
   const provider = summary.nodes.find((node) => node.nodeId === nodeId)?.providers.claude;
   if (
     provider?.mode !== "pool"
     || provider.accounts === undefined
     || provider.pool === undefined
-    || provider.fable_pool === undefined
   ) return null;
   return {
     mode: provider.mode,
     accounts: provider.accounts,
     pool: provider.pool,
-    fable_pool: provider.fable_pool,
+    scoped_pools: provider.scoped_pools ?? {},
   };
 }
 

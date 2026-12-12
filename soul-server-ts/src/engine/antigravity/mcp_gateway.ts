@@ -14,7 +14,7 @@ import { sanitizeAntigravityInputSchema } from "./mcp_schema_sanitizer.js";
 /** Accepts raw tool entries so one non-conforming tool cannot fail the whole upstream listing. */
 const LooseListToolsResultSchema = PaginatedResultSchema.extend({ tools: z.array(z.unknown()) });
 
-export type AntigravityMcpGatewayUpstream = { name: string; upstream: AntigravityMcpProxyConfig };
+export type AntigravityMcpGatewayUpstream = { name: string; upstream: AntigravityMcpProxyConfig; disabled_tools?: string[] };
 
 /** Gateway tool names and the tool-policy gate both split on this separator. */
 export const ANTIGRAVITY_GATEWAY_TOOL_SEPARATOR = "__";
@@ -38,6 +38,13 @@ export function antigravityGatewayServerName(agentId: string): string {
   return `p-${prefix}-${hash}`;
 }
 
+export function antigravityInternalServerName(agentId: string): string {
+  const slug = agentId.toLowerCase().replace(/[^a-z0-9-]/g, "-");
+  const prefix = slug.slice(0, 7).replace(/-+$/, "");
+  const hash = createHash("sha256").update(slug).digest("hex").slice(0, 6);
+  return `s-${prefix}-${hash}`;
+}
+
 export function parseAntigravityMcpGatewayConfig(raw: string): AntigravityMcpGatewayUpstream[] {
   let parsed: unknown;
   try { parsed = JSON.parse(raw) as unknown; } catch { throw new Error("Invalid Antigravity MCP gateway configuration"); }
@@ -49,8 +56,13 @@ export function parseAntigravityMcpGatewayConfig(raw: string): AntigravityMcpGat
     if (!isRecord(server) || typeof server.name !== "string" || !server.name || server.name.includes("__") || names.has(server.name)) {
       throw new Error("Invalid Antigravity MCP gateway configuration");
     }
+    if (server.disabled_tools !== undefined && (!Array.isArray(server.disabled_tools)
+      || !server.disabled_tools.every((tool: unknown) => typeof tool === "string"))) {
+      throw new Error("Invalid Antigravity MCP gateway configuration");
+    }
     names.add(server.name);
-    return { name: server.name, upstream: parseAntigravityMcpUpstream(server.upstream) };
+    return { name: server.name, upstream: parseAntigravityMcpUpstream(server.upstream),
+      ...(server.disabled_tools !== undefined ? { disabled_tools: server.disabled_tools as string[] } : {}) };
   });
 }
 
@@ -67,6 +79,7 @@ export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayU
   const transport = new StdioServerTransport(io.stdin, io.stdout);
   const clients = new Map<string, Client>();
   const connected = new Map<string, Client>();
+  const disabledTools = new Map(upstreams.map(({ name, disabled_tools }) => [name, new Set(disabled_tools)]));
   const tools: Tool[] = [];
 
   const ready = Promise.allSettled(upstreams.map(async ({ name, upstream }) => {
@@ -83,6 +96,7 @@ export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayU
         );
         for (const rawTool of page.tools) {
           const toolName = isRecord(rawTool) && typeof rawTool.name === "string" ? rawTool.name : undefined;
+          if (toolName !== undefined && disabledTools.get(name)?.has(toolName)) continue;
           const tool = isRecord(rawTool)
             ? { ...rawTool, inputSchema: sanitizeAntigravityInputSchema(rawTool.inputSchema) }
             : rawTool;
@@ -113,7 +127,9 @@ export async function runAntigravityMcpGateway(upstreams: AntigravityMcpGatewayU
     await ready;
     const name = splitAntigravityGatewayToolName(params.name);
     const client = name && connected.get(name.server);
-    if (!name || !client) throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${params.name}`);
+    if (!name || !client || disabledTools.get(name.server)?.has(name.tool)) {
+      throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${params.name}`);
+    }
     return await client.callTool({ name: name.tool, arguments: params.arguments }, undefined, { timeout: 2_147_483_647 });
   });
 

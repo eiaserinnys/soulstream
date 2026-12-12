@@ -14,7 +14,7 @@
  *   fault-harness-rejudge.mjs --json               # machine-readable
  */
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 import {
@@ -28,7 +28,7 @@ import {
 } from "./fault-harness-boundary.mjs";
 
 const EVIDENCE_ROOT = join(
-  process.env.LAB_ROOT ?? "/home/eias/services/soulstream-lab",
+  process.env.LAB_ROOT ?? join(homedir(), "services", "soulstream-lab"),
   "state",
   "fault-harness",
 );

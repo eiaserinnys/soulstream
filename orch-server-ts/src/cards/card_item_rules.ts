@@ -1,11 +1,14 @@
 import type { CardNowSystem } from "@soulstream/wire-schema/card-now";
 import type { CardItemDisplay } from "@soulstream/wire-schema/card-item-display";
+import { CARD_SHORT_TEXT_MAX, type CardCheck, type CardVerdict } from "@soulstream/mcp-contract";
+import { normalizeCardVisibleText } from "./card_visible_text.js";
 export type CardItemState = "todo" | "doing" | "done" | "dropped";
 export type CardItemEvidence = { type: "image" | "link"; label: string } & (
   | { attachment_id: string; url?: never }
   | { url: string; attachment_id?: never }
 );
 export type CardItemSource = { commentId: string; kind: "comment" | "spoken"; at: string };
+export type CardItemRevision = Pick<CardItem, "rev" | "result" | "evidence" | "verdict" | "caveat" | "reportedAt">;
 export type CardItem = {
   id: number;
   title: string;
@@ -20,6 +23,9 @@ export type CardItem = {
   from: CardItemSource | null;
   createdAt: string;
   reportedAt: string | null;
+  check?: CardCheck;
+  verdict?: CardVerdict;
+  revisions?: CardItemRevision[];
 };
 export type CardNowTurn = "agent" | "user" | "outside";
 export type CardNow = {
@@ -52,7 +58,8 @@ function rejectIdentifier(text: string): void {
     invalidCardRequest(IDENTIFIER_MESSAGE);
 }
 
-function checkOptionalShortText(field: string, text: string, max: number): string {
+function checkOptionalShortText(field: string, input: string, max: number): string {
+  const text = normalizeCardVisibleText(input);
   const length = codePointLength(text);
   if (length > max) invalidCardRequest(`${field}은 ${max}자까지입니다. 지금 ${length}자입니다`);
   if (text.length > 0) rejectIdentifier(text);
@@ -61,7 +68,7 @@ function checkOptionalShortText(field: string, text: string, max: number): strin
 
 function requireResult(text: string | undefined): string {
   if (text === undefined || text.trim().length === 0) invalidCardRequest(RESULT_REQUIRED_MESSAGE);
-  return assertShortCardText("result", text, 80);
+  return assertShortCardText("result", text, CARD_SHORT_TEXT_MAX.result);
 }
 
 function itemIndex(items: readonly CardItem[], itemId: number): number {
@@ -78,7 +85,8 @@ export function codePointLength(text: string): number {
   return [...text].length;
 }
 
-export function assertShortCardText(field: string, text: string, max: number): string {
+export function assertShortCardText(field: string, input: string, max: number): string {
+  const text = normalizeCardVisibleText(input);
   if (text.trim().length === 0) invalidCardRequest(`${field}은 비워 둘 수 없습니다`);
   const length = codePointLength(text);
   if (length > max) invalidCardRequest(`${field}은 ${max}자까지입니다. 지금 ${length}자입니다`);
@@ -90,22 +98,42 @@ export function getCardItemDisplay(item: CardItem): CardItemDisplay {
   if (item.state === "dropped") return "dropped";
   if (item.confirmed !== null) return "confirmed";
   if (item.fixOpen > 0) return "fix";
+  if (machinePassed(item)) return "confirmed";
   if (item.state === "doing") return "doing";
   if (item.state === "done" && item.reopened !== null) return "changed";
   if (item.state === "done") return "reported";
   return "todo";
 }
 
-export function setCardItems(current: readonly CardItem[], titles: readonly string[], at: string): CardItem[] {
+export function machinePassed(item: CardItem): boolean {
+  const verdict = item.verdict;
+  return item.check === "machine" && item.state === "done" && verdict !== undefined
+    && verdict.exit_code === 0 && verdict.spec_sha256_match && verdict.marks.length === 0 && verdict.marks_truncated !== true;
+}
+
+export function effectiveCheck(item: CardItem): CardCheck | null {
+  return item.check === "machine" && item.verdict !== undefined && !machinePassed(item) ? "eye" : item.check ?? null;
+}
+
+export function isMachineClosedCard(card: {status: string; close_when?: unknown; completed_kind?: unknown;
+  completed_session_id?: unknown; assignee_session_id?: unknown; items?: CardItem[]}): boolean {
+  const items = (card.items ?? []).filter(item => item.state !== "dropped");
+  return card.status === "done" && card.close_when === "machine" && card.completed_kind === "agent"
+    && typeof card.assignee_session_id === "string" && card.completed_session_id === card.assignee_session_id
+    && items.length > 0 && items.every(machinePassed);
+}
+
+export function setCardItems(current: readonly CardItem[], titles: readonly (string | {title:string; check?:CardCheck})[], at: string): CardItem[] {
   if (titles.length < 1 || titles.length > 6)
     invalidCardRequest("확인 항목은 하나에서 여섯까지입니다");
   if (current.some((item) => item.result !== null || item.confirmed !== null || item.fixOpen > 0 || item.state === "done" || item.state === "dropped"))
     invalidCardRequest("이미 결과나 확인이 달린 항목이 있습니다. 새 항목은 add_card_item으로 더하세요");
 
   const firstId = current.length === 0 ? 1 : Math.max(...current.map(({ id }) => id)) + 1;
-  return titles.map((title, index) => ({
+  return titles.map((entry, index) => ({
     id: firstId + index,
-    title: assertShortCardText("title", title, 40),
+    title: assertShortCardText("title", typeof entry === "string" ? entry : entry.title, 40),
+    ...(typeof entry !== "string" && entry.check !== undefined ? { check: entry.check } : {}),
     state: "todo",
     result: null,
     evidence: [],
@@ -120,7 +148,7 @@ export function setCardItems(current: readonly CardItem[], titles: readonly stri
   }));
 }
 
-export function addCardItem(current: readonly CardItem[], title: string, source: CardItemSource | null, at: string): CardItem[] {
+export function addCardItem(current: readonly CardItem[], title: string, source: CardItemSource | null, at: string, check?: CardCheck): CardItem[] {
   if (!source || !source.commentId || (source.kind !== "comment" && source.kind !== "spoken"))
     invalidCardRequest("항목은 사용자의 글에서만 더할 수 있습니다. from_comment_id에 사용자 커멘트를 지정하세요");
   const unconfirmedCount = current.filter((item) => {
@@ -133,6 +161,7 @@ export function addCardItem(current: readonly CardItem[], title: string, source:
   return [...current, {
     id,
     title: assertShortCardText("title", title, 40),
+    ...(check === undefined ? {} : { check }),
     state: "todo",
     result: null,
     evidence: [],
@@ -153,6 +182,8 @@ export type ReportCardItemInput = {
   evidence?: CardItemEvidence[];
   caveat?: string;
   reopenReason?: string;
+  check?: CardCheck;
+  verdict?: CardVerdict;
 };
 
 export function reportCardItem(current: readonly CardItem[], itemId: number, input: ReportCardItemInput, at: string): CardItem[] {
@@ -164,11 +195,11 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
 
   const result = input.result === undefined
     ? existing.result
-    : checkOptionalShortText("result", input.result, 80);
+    : checkOptionalShortText("result", input.result, CARD_SHORT_TEXT_MAX.result);
   if ((input.state === "done" || input.state === "dropped") && (input.result === undefined || input.result.trim().length === 0))
     requireResult(input.result);
 
-  const caveat = input.caveat === undefined ? existing.caveat : checkOptionalShortText("caveat", input.caveat, 60);
+  const caveat = input.caveat === undefined ? existing.caveat : checkOptionalShortText("caveat", input.caveat, CARD_SHORT_TEXT_MAX.caveat);
   let evidence = existing.evidence;
   if (input.evidence !== undefined) {
     if (input.evidence.length > 4) invalidCardRequest("증거는 넷까지입니다");
@@ -189,9 +220,17 @@ export function reportCardItem(current: readonly CardItem[], itemId: number, inp
     caveat,
     confirmed: existing.confirmed !== null ? null : existing.confirmed,
     reopened: reopenReason,
-    ...(input.state === "done" ? { rev: existing.rev + 1, reportedAt: at, fixOpen: 0 } : {}),
+    ...(input.check === undefined ? {} : { check: input.check }),
+    ...(input.state === "done" && input.verdict !== undefined ? { verdict: input.verdict } : {}),
+    ...(input.state === "done" ? { rev: existing.rev + 1, reportedAt: at, fixOpen: 0,
+      ...(existing.reportedAt ? { revisions: [...(existing.revisions ?? []), {
+        rev: existing.rev, result: existing.result, evidence: existing.evidence, caveat: existing.caveat,
+        reportedAt: existing.reportedAt, ...(existing.verdict === undefined ? {} : { verdict: existing.verdict }),
+      }].slice(-5) } : {}),
+    } : {}),
     ...(input.state === "dropped" ? { reportedAt: at } : {}),
   };
+  if (input.state !== "done" || input.verdict === undefined) delete updated.verdict;
   return replaceItem(current, index, updated);
 }
 
@@ -214,10 +253,10 @@ export function openCardItemFix(current: readonly CardItem[], itemId: number): C
 export type MakeCardNowInput = { text: string; turn: CardNowTurn; ask?: string };
 
 export function makeCardNow(input: MakeCardNowInput, at: string, sessionId: string | null, system?: CardNowSystem): CardNow {
-  const text = assertShortCardText("now", input.text, 60);
+  const text = assertShortCardText("now", input.text, CARD_SHORT_TEXT_MAX.now);
   if (input.turn === "user" && (input.ask === undefined || input.ask.trim().length === 0))
     invalidCardRequest(ASK_REQUIRED_MESSAGE);
-  const ask = input.ask === undefined ? null : assertShortCardText("ask", input.ask, 60);
+  const ask = input.ask === undefined ? null : assertShortCardText("ask", input.ask, CARD_SHORT_TEXT_MAX.ask);
   return { text, turn: input.turn, ask, updatedAt: at, sessionId, ...(system && { system }) };
 }
 
@@ -231,7 +270,7 @@ export function reviewCardNow(current: CardNow | null, ask: string | undefined, 
 
 /** Input-only validation; the review service runs this after its version fence, before the decision. */
 export function checkCardReviewAsk(ask:string|undefined):string|undefined {
-  return ask===undefined?undefined:assertShortCardText("ask",ask,60);
+  return ask===undefined?undefined:assertShortCardText("ask",ask,CARD_SHORT_TEXT_MAX.ask);
 }
 
 /** Formatting accepts the checked value and never repeats the input validation. */

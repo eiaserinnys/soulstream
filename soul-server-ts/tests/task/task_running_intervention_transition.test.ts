@@ -79,8 +79,8 @@ describe("RunningInterventionTransition", () => {
       label: "an agent report whose delivery metadata still looks human",
       message: {
         text: "delegated report",
-        user: "roselin",
-        callerInfo: { source: "agent", agent_id: "roselin" },
+        user: "agent-q",
+        callerInfo: { source: "agent", agent_id: "agent-q" },
         deliveryId: "delivery-agent-report",
         deliveryIntent: "human_live_steer" as const,
       },
@@ -146,6 +146,7 @@ describe("RunningInterventionTransition", () => {
     };
     const recorder = {
       recordConsumed: vi.fn().mockResolvedValue(undefined),
+      recordRunnerHandoff: vi.fn(async () => undefined),
       recordTurnStarted: vi.fn().mockResolvedValue(undefined),
       discardIfConsumed: vi.fn().mockResolvedValue(false),
       recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
@@ -441,7 +442,7 @@ describe("RunningInterventionTransition", () => {
   );
 
   it.each([
-    { label: "agent", user: "roselin", source: "agent", text: "agent report to Codex" },
+    { label: "agent", user: "agent-q", source: "agent", text: "agent report to Codex" },
     { label: "browser", user: "alice", source: "browser", text: "browser input to Codex" },
   ])("keeps the Codex turn/steer path unchanged for $label input", async ({ user, source, text }) => {
     const intervene = vi.fn().mockResolvedValue({

@@ -184,11 +184,9 @@ export class SessionBroadcaster {
       const agent = task.agentProfileSnapshot ?? this.agentRegistry.get(task.profileId);
       info.agentId = agent?.id ?? task.profileId;
       info.agentName = agent?.name ?? null;
-      info.agentPortraitUrl = task.agentProfileHasDbPortrait
-        ? `/api/nodes/${this.nodeId}/agents/${agent?.id ?? task.profileId}/portrait`
-        : agent?.portrait_path
-          ? `/api/agents/${agent.id}/portrait`
-          : null;
+      info.agentPortraitUrl = this.agentRegistry.hasPortrait(agent?.id ?? task.profileId)
+        ? `/api/agents/${agent?.id ?? task.profileId}/portrait`
+        : null;
       info.backend = agent ? effectiveTaskBackend(task, agent) : "claude";
     } else if (sessionType === "claude") {
       info.agentId = null;

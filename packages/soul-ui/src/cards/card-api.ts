@@ -1,13 +1,14 @@
-import { createI18n, resolveLanguage } from "@soulstream/i18n";
+import { createI18n, resolveLanguage, type Translate } from "@soulstream/i18n";
 import { getI18n } from "react-i18next";
 import { readServerError, ServerHttpError } from "../lib/server-http-error";
 import {orchestratorFetch} from "../lib/orchestrator-connection";
 import type { CardAssignment, CardRow } from "./card-types";
 import { sortByStatusChange, sortCardsInStatus } from "./card-order";
-export type CardTranslate = (key: string, options?: { defaultValue?: string; [key: string]: unknown }) => string;
+export type CardTranslate = Translate;
 
 export class CardApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?:string, readonly serverDetail?:string, readonly hasServerMessage = true, readonly issues?: unknown[]) {
+  constructor(message: string, readonly status: number, readonly code?:string, readonly serverDetail?:string, readonly hasServerMessage = true, readonly issues?: unknown[],
+    readonly reason?: string, readonly params?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -85,7 +86,7 @@ export function cardRequest<T>(path: string, method = "GET", body?: object, sign
     const { status, failure: body } = error;
     const key = cardErrorTranslationKey(body.code, body.reason);
     const message = key ? translate(key) : body.message ?? translate("cards.requestError", { status });
-    throw new CardApiError(message, status, body.code, body.nestedMessage, body.message !== undefined, body.issues);
+    throw new CardApiError(message, status, body.code, body.nestedMessage, body.message !== undefined, body.issues, body.reason, body.params);
   });
 }
 export function createCardInput(request: string, selection: CardAssignment, idempotencyKey: string) {
@@ -104,12 +105,10 @@ export const cardPath = (id: string) => `/api/cards/${encodeURIComponent(id)}`;
 export const cardMutationKey = () => `card-web:${crypto.randomUUID()}`;
 /** 카드 #1197 화면 계약 2절: 질문 답은 선택과 글 두 꼴이고 idempotencyKey는 보내는 쪽이 더한다. */
 export type CardQuestionAnswerRequest = { mode: "choice"; option: string } | { mode: "text"; answer: string };
-/** 카드 #1197 화면 계약 2절: 되묻기와 덧붙이기는 질문에 묶인 커멘트다. */
-export type CardQuestionCommentRequest = { questionId: string; body: string };
 export const cardQuestionChoiceAnswer = (option: string): CardQuestionAnswerRequest => ({ mode: "choice", option });
 export const cardQuestionTextAnswer = (answer: string): CardQuestionAnswerRequest => ({ mode: "text", answer });
-export function confirmCardItem(cardId: string, itemId: number, confirmed: boolean, t?:CardTranslate): Promise<{card:CardRow}> {
-  return cardRequest<{card:CardRow}>(`${cardPath(cardId)}/items/${encodeURIComponent(String(itemId))}/confirm`, "POST", {confirmed}, undefined, t);
+export function confirmCardItem(cardId: string, itemId: number, confirmed: boolean, t?:CardTranslate, idempotencyKey?: string): Promise<{card:CardRow}> {
+  return cardRequest<{card:CardRow}>(`${cardPath(cardId)}/items/${encodeURIComponent(String(itemId))}/confirm`, "POST", {confirmed, ...(idempotencyKey === undefined ? {} : {idempotencyKey})}, undefined, t);
 }
 export async function fetchCards(folderId: string, t?:CardTranslate): Promise<CardRow[]> {
   return (await cardRequest<{cards: CardRow[]}>(`/api/cards?${new URLSearchParams({folderId})}`, "GET", undefined, undefined, t)).cards;

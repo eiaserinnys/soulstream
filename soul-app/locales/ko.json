@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "녹음 기능을 사용하려면 마이크 접근 권한이 필요합니다.",
+    "NSCameraUsageDescription": "Allow Soulstream to access your camera",
+    "NSPhotoLibraryUsageDescription": "Allow Soulstream to access your photos",
+    "NSFaceIDUsageDescription": "Allow Soulstream to access your Face ID biometric data."
+  }
+}

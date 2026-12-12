@@ -14,6 +14,16 @@ export type ProviderExecutionEvent = {
   readonly createdAt: string;
 };
 
+const WINDOW_ROLLOVER_TOLERANCE_MS = 10 * 60 * 1_000;
+
+type ProviderLimitSnapshot = {
+  readonly quotas: readonly {
+    readonly remainingPercent: number | null;
+    readonly resetAt: number | null;
+  }[];
+  readonly observedAt: string;
+};
+
 type ProviderLimitAccountGroup = {
   readonly provider: string;
   readonly nodeIds: readonly string[];
@@ -79,7 +89,7 @@ export function getProviderLimitRejection(input: {
   readonly nodeId: string;
   readonly provider: ProviderLimitProvider;
   readonly accountId?: string;
-  readonly scope?: "all" | "fable";
+  readonly scope?: string;
   readonly poolNode?: boolean;
   readonly now: Date;
 }): ProviderLimitRejection | null {
@@ -95,6 +105,29 @@ export function getProviderLimitRejection(input: {
   if (value === undefined || value.rejectedUntil === null) return null;
   const rejectedUntilMs = parseTimestamp(value.rejectedUntil);
   return rejectedUntilMs !== null && rejectedUntilMs > input.now.getTime() ? value : null;
+}
+
+export function reconcileProviderLimitRejection(input: {
+  readonly memory: Map<string, ProviderLimitRejection>;
+  readonly sharedAccountGroups: readonly ProviderLimitAccountGroup[];
+  readonly nodeId: string;
+  readonly provider: ProviderLimitProvider;
+  readonly snapshot: ProviderLimitSnapshot;
+  readonly now: Date;
+}): void {
+  const rejection = getProviderLimitRejection(input);
+  if (rejection === null) return;
+  const observedMs = parseTimestamp(input.snapshot.observedAt);
+  const rejectedAt = parseTimestamp(rejection.observedAt);
+  const rejectedUntilMs = parseTimestamp(rejection.rejectedUntil);
+  if (observedMs === null || rejectedAt === null || rejectedUntilMs === null) return;
+  if (observedMs <= rejectedAt) return;
+  const resetTimes = input.snapshot.quotas.flatMap((quota) =>
+    quota.remainingPercent === null || quota.resetAt === null ? [] : [quota.resetAt * 1_000]);
+  if (Math.max(...resetTimes) <= rejectedUntilMs + WINDOW_ROLLOVER_TOLERANCE_MS) return;
+  if (input.snapshot.quotas.some((quota) =>
+    quota.remainingPercent !== null && quota.remainingPercent <= 0)) return;
+  input.memory.delete(accountKey(input.nodeId, input.provider, input.sharedAccountGroups));
 }
 
 function observePoolClaudeExecution(
@@ -151,7 +184,7 @@ function observePoolClaudeExecution(
 function getPoolAccountRejection(
   memory: ReadonlyMap<string, ProviderLimitRejection>,
   accountId: string,
-  scope: "all" | "fable",
+  scope: string,
   now: Date,
 ): ProviderLimitRejection | null {
   const prefix = poolRejectionPrefix(accountId, scope);
@@ -214,18 +247,18 @@ function accountKey(
 
 function poolRejectionKey(
   accountId: string,
-  scope: "all" | "fable",
+  scope: string,
   rateLimitType: string | null,
 ): string {
   return `${poolRejectionPrefix(accountId, scope)}${rateLimitType ?? "unknown"}`;
 }
 
-function poolRejectionPrefix(accountId: string, scope: "all" | "fable"): string {
+function poolRejectionPrefix(accountId: string, scope: string): string {
   return `claude\u0000pool\u0000${accountId}\u0000${scope}\u0000`;
 }
 
-function poolScope(value: unknown): "all" | "fable" | null {
-  return value === "all" || value === "fable" ? value : null;
+function poolScope(value: unknown): string | null {
+  return stringValue(value);
 }
 
 function stringValue(value: unknown): string | null {

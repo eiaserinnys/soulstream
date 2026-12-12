@@ -1,11 +1,12 @@
+import { useTranslation } from "react-i18next";
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { composeText, initialState, reduce, renderText, type Action, type ChatUiState, type FieldValue } from '@soulstream/chat-ui';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
+import { translate as translateText } from '../../i18n/appI18n';
 import { type ChatUiRichPublication, readChatUiPublication } from './chatUiPublication';
-import type { ReportReplyDraft } from '../../lib/persistent-report';
 
-export type AppendGeneratedText = (sessionId: string, text: string, reportReply?: ReportReplyDraft) =>
+export type AppendGeneratedText = (sessionId: string, text: string) =>
   | { ok: true }
   | { ok: false; reason: 'wrong_session' | 'not_ready' | 'sending' | 'disabled' | 'too_long' };
 type Entry = { state: ChatUiState; expanded: Record<string, boolean>; resetEpoch: number };
@@ -45,11 +46,10 @@ function SessionController({ sessionId, appendGeneratedText, children }: Props) 
     setState(current => current.entries === entries
       ? { ...current, notice: '', noticeLineOpen: false } : current);
   }, [entries]);
-  const appendWithNotice = useCallback<AppendGeneratedText>((targetSessionId, text, reportReply) => {
-    const result = reportReply === undefined ? appendGeneratedText(targetSessionId, text)
-      : appendGeneratedText(targetSessionId, text, reportReply);
+  const appendWithNotice = useCallback<AppendGeneratedText>((targetSessionId, text) => {
+    const result = appendGeneratedText(targetSessionId, text);
     setNotice(result.ok ? '' : result.reason === 'too_long'
-      ? '입력창이 가득 차서 더하지 못했어.' : '지금은 입력창에 더할 수 없어.');
+      ? translateText('app-chat:chatUi.composerFull') : translateText('ui:chatUi.appendUnavailable'));
     return result;
   }, [appendGeneratedText, setNotice]);
   const openLink = useOpenContentLink();
@@ -71,30 +71,30 @@ function SessionController({ sessionId, appendGeneratedText, children }: Props) 
 }
 function useControllerContext() {
   const context = useContext(Context);
-  if (!context) throw Error('ChatUiControllerProvider가 필요합니다.');
+  if (!context) throw Error('ChatUiControllerProvider is required.');
   return context;
 }
 function publicationKey(sessionId: string, publication: ChatUiRichPublication) {
   return JSON.stringify([sessionId, publication.uiId, publication.hash]);
 }
 export function useChatUiNotice() { return useControllerContext().notice; }
-export function useChatUiActions() {
-  const { sessionId, appendGeneratedText, setNotice } = useControllerContext();
-  return { sessionId, appendGeneratedText, setNotice };
-}
 export function useChatUiNoticeLine() {
   const { noticeLineOpen, closeNoticeLine } = useControllerContext();
   return { noticeLineOpen, closeNoticeLine };
 }
 /** Explicit menu bridge: read the publication's current state when invoked. */
 export function useChatUiMessageText(data: unknown): (() => string) | undefined {
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
   const context = useContext(Context);
   const publication = useMemo(() => readChatUiPublication(data), [data]);
-  if (publication.kind === 'rich') return () => renderText(publication.document, context?.read(publication).state);
-  if (publication.kind === 'unsupported') return () => renderText(publication.document);
+  if (publication.kind === 'rich') return () => renderText(publication.document, context?.read(publication).state, translate);
+  if (publication.kind === 'unsupported') return () => renderText(publication.document, undefined, translate);
   return undefined;
 }
 export function useChatUiController(publication: ChatUiRichPublication) {
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
   const context = useControllerContext();
   const doc = publication.document;
   const key = publicationKey(context.sessionId, publication);
@@ -125,7 +125,7 @@ export function useChatUiController(publication: ChatUiRichPublication) {
       if (action.type === 'set') { set(action.field, action.value); return; }
       if (action.type === 'reset') {
         context.update(publication, current => ({ ...current, state: reduce(doc, current.state, action), resetEpoch: current.resetEpoch + 1 }));
-        context.setNotice('기본값으로 돌아갔어'); return;
+        context.setNotice(translateText('ui:chatUi.defaultsRestored')); return;
       }
       if (action.type === 'open_source') {
         const source = doc.sources[action.source];
@@ -134,15 +134,15 @@ export function useChatUiController(publication: ChatUiRichPublication) {
       }
       if (action.type === 'copy') {
         try {
-          await Clipboard.setStringAsync(renderText(doc, context.read(publication).state));
-          context.setNotice('현재 값 복사됨');
-        } catch { context.setNotice('복사하지 못했어.'); }
+          await Clipboard.setStringAsync(renderText(doc, context.read(publication).state, translate));
+          context.setNotice(translateText('ui:chatUi.valuesCopied'));
+        } catch { context.setNotice(translateText('ui:chatUi.copyFailed')); }
         return;
       }
       for (const editor of context.numberEditors.values()) {
         if (editor.publicationKey === key) editor.commit();
       }
-      context.appendGeneratedText(context.sessionId, composeText(doc, context.read(publication).state, nodeId));
+      context.appendGeneratedText(context.sessionId, composeText(doc, context.read(publication).state, nodeId, translate));
     },
   };
 }

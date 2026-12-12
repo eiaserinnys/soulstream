@@ -8,7 +8,6 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { ReviewCardImages } from '../ReviewCardImages';
 import { createApiClient, createAttachmentReviewApi } from '../fixture-client';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
 jest.mock('../../lib/attachment-image-size', () => ({ getAttachmentImageSize: jest.fn(() => new Promise(() => {})) }));
 jest.mock('../../lib/attachment-focus', () => ({ restoreAttachmentFocus: jest.fn() }));

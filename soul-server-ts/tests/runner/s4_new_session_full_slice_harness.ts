@@ -16,8 +16,9 @@ import {
   loadOrchServerEnvironment,
   type ProductionOrchestrator,
 } from "../../../orch-server-ts/src/index.js";
-import { repositoryModelCatalog } from "../../../orch-server-ts/tests/helpers/model_catalog.js";
-import { loadAgentRegistry } from "../../src/agent_registry.js";
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
+import { AgentRegistry } from "../../src/agent_registry.js";
+import { AgentProfileSource } from "../../src/agent_profile_source.js";
 import { parseEnv } from "../../src/config.js";
 import { McpConfigService } from "../../src/mcp_config_service.js";
 import {
@@ -129,17 +130,6 @@ export class ProductionFullSliceHarness {
       join(artifactDirectory, "session_netns_network.py"),
       "#!/usr/bin/env python3\n",
     );
-    await writeFile(
-      agentsConfigPath,
-      [
-        "agents:",
-        `  - id: ${AGENT_ID}`,
-        "    name: Full Slice Agent",
-        `    backend: ${backend}`,
-        `    workspace_dir: ${controlDirectory}`,
-        "",
-      ].join("\n"),
-    );
     const harness = new ProductionFullSliceHarness(
       postgres,
       scenario,
@@ -157,6 +147,9 @@ export class ProductionFullSliceHarness {
   }
 
   async run(beforeActiveIntervention?: (sessionId: string) => Promise<void>): Promise<FullSliceObservation> {
+    await this.postgres.sql`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
+      VALUES ('model_catalog', ${this.postgres.sql.json(sampleModelCatalog())}, 1, NOW(), 'test')
+      ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value`;
     this.orch = await createProductionOrchestrator({
       config: loadOrchServerEnvironment({
         HOST: "127.0.0.1",
@@ -175,7 +168,6 @@ export class ProductionFullSliceHarness {
         CLAUDE_OAUTH_CLIENT_ID: "full-slice-claude-client",
         CLAUDE_OAUTH_CALLBACK_URL: "http://127.0.0.1/claude/callback",
       }),
-      modelCatalog: repositoryModelCatalog(),
       warn: () => undefined,
     });
     this.orchAddress = await this.orch.listen();
@@ -679,38 +671,26 @@ export class ProductionFullSliceHarness {
 
   private async waitForConsumedDelivery(deliveryId: string): Promise<DeliveryObservation> {
     return await this.poll(`delivery ${deliveryId} consumed`, async () => {
-      const rows = await this.postgres.sql<Array<{
-        delivery_id: string;
-        target_session_id: string;
-        state: string;
-        aggregate_state: string;
-        consumed_at: string | null;
-      }>>`
-        SELECT delivery_id, target_session_id, state, aggregate_state,
-          consumed_at::text AS consumed_at
-        FROM session_deliveries
-        WHERE delivery_id = ${deliveryId}
-      `;
-      const row = rows[0];
+      const delivery = await this.findDelivery(deliveryId);
       if (
-        rows.length !== 1
-        || !row
-        || row.state !== "consumed"
-        || row.aggregate_state !== "consumed"
-        || row.consumed_at === null
+        !delivery
+        || delivery.state !== "consumed"
+        || delivery.aggregateState !== "consumed"
+        || delivery.consumedAt === null
       ) return null;
-      return {
-        rowCount: rows.length,
-        deliveryId: row.delivery_id,
-        targetSessionId: row.target_session_id,
-        state: row.state,
-        aggregateState: row.aggregate_state,
-        consumedAt: row.consumed_at,
-      };
+      return delivery;
     });
   }
 
   private async readDeliveryObservation(deliveryId: string): Promise<DeliveryObservation> {
+    const delivery = await this.findDelivery(deliveryId);
+    if (!delivery) {
+      throw new Error(`Delivery ${deliveryId} disappeared from the full-slice database`);
+    }
+    return delivery;
+  }
+
+  private async findDelivery(deliveryId: string): Promise<DeliveryObservation | null> {
     const rows = await this.postgres.sql<Array<{
       delivery_id: string;
       target_session_id: string;
@@ -724,9 +704,7 @@ export class ProductionFullSliceHarness {
       WHERE delivery_id = ${deliveryId}
     `;
     const row = rows[0];
-    if (rows.length !== 1 || !row) {
-      throw new Error(`Delivery ${deliveryId} disappeared from the full-slice database`);
-    }
+    if (rows.length !== 1 || !row) return null;
     return {
       rowCount: rows.length,
       deliveryId: row.delivery_id,
@@ -1093,9 +1071,17 @@ async function runWorkerChild(): Promise<void> {
     agentsConfigPath: env.AGENTS_CONFIG_PATH,
     processEnv: process.env,
   });
-  const agentRegistry = loadAgentRegistry(env.AGENTS_CONFIG_PATH, {
-    profileResolver: (profiles) => mcpConfigService.resolveProfiles(profiles),
+  const agentRegistry = new AgentRegistry([]);
+  const agentProfileSource = new AgentProfileSource({
+    cachePath: env.AGENT_PROFILE_CACHE_PATH, runtimeUrl: "", logger: workerLogger, agentRegistry,
+    profileResolver: (profiles) => profiles.map((profile) => mcpConfigService.resolveAgentProfile(profile)),
+    fetchRuntime: async () => ({ profiles: [{ agent_id: AGENT_ID, name: "Full Slice Agent",
+      backend: requireString(process.env.RUNNER_E2E_FULL_SLICE_BACKEND, "RUNNER_E2E_FULL_SLICE_BACKEND"),
+      node_binding: { workspace_dir: requireString(process.env.RUNNER_E2E_CONTROL_DIR, "RUNNER_E2E_CONTROL_DIR") },
+      atom_contexts: [], default_preset: null, aliases: [], has_portrait: false,
+      version: 1, updated_at: "2000-01-01T00:00:00Z" }] }),
   });
+  await agentProfileSource.initialize();
   const runnerArtifactHash = await hashArtifactSet(env.SOUL_RUNNER_ARTIFACT_DIR!);
   const sourceCommit = createHash("sha1").update(runnerArtifactHash).digest("hex");
   const releaseActivationState = new ReleaseActivationState(buildReleaseManifest({
@@ -1116,10 +1102,9 @@ async function runWorkerChild(): Promise<void> {
     requireString(process.env.RUNNER_E2E_CONTROL_DIR, "RUNNER_E2E_CONTROL_DIR"),
     `worker-recovery-ready-${process.pid}`,
   );
-  const effortCapabilities = nodeEffortCapabilities(env.CODEX_ADAPTER_MODE);
-  const modelCatalogPath = fileURLToPath(
-    new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url),
-  );
+  const effortCapabilities = nodeEffortCapabilities();
+  const modelCatalogPath = join(requireString(process.env.RUNNER_E2E_CONTROL_DIR, "RUNNER_E2E_CONTROL_DIR"), `catalog-${process.pid}.json`);
+  await writeFile(modelCatalogPath, JSON.stringify(sampleModelCatalog()));
   const modelCatalogStore = openModelCatalogFile({
     path: modelCatalogPath,
     logger: workerLogger,
@@ -1138,6 +1123,7 @@ async function runWorkerChild(): Promise<void> {
       env,
       logger: workerLogger,
       agentRegistry,
+      agentProfileSource,
       mcpConfigService,
       releaseActivationState,
       modelCatalog,

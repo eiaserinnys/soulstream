@@ -29,7 +29,7 @@ import {
  stateValueToColumns,
  type SessionStateValue,
 } from '../src/session/state/session_state_value.js';
-import { repositoryModelCatalog } from './helpers/model_catalog.js';
+import { sampleModelCatalogStore } from './helpers/model_catalog.js';
 import {
  createFullSchemaPostgresHarness,
  type FullSchemaPostgresHarness,
@@ -411,7 +411,7 @@ it('matches the event ingress stale registration rejection and current acceptanc
  {resolveSql:async()=>h.sql as unknown as EventIngressSql},
  undefined,
  undefined,
- {modelCatalog:repositoryModelCatalog()},
+ {modelCatalog:sampleModelCatalogStore()},
  );
  function envelope(sessionId:string,registrationId:string|null,sourceSeq:number,hash:string):EventIngressEnvelope{
  return {

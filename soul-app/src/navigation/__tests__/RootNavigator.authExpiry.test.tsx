@@ -4,7 +4,7 @@ import { Alert, Linking } from 'react-native';
 
 const mockAuthenticatedProps = jest.fn();
 const mockLeavePersistent = jest.fn();
-const mockOpenPersistentReport = jest.fn((_sessionId: string, _entryKey: string, onOpen: () => void) => onOpen());
+const mockOpenPersistentReport = jest.fn((_sessionId: string, onOpen: () => void) => onOpen());
 jest.mock('expo-notifications', () => ({
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   getLastNotificationResponseAsync: jest.fn(async () => null),
@@ -84,6 +84,7 @@ import { resetAuthScopeForTest } from '../../lib/auth-scope';
 import { useAuthStore } from '../../store/authStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useUIStore } from '../../store/uiStore';
+import { flushInAct } from '../../test-support/act';
 
 const BASE = 'https://soul.test';
 const isFolderRequest = (input: RequestInfo | URL) =>
@@ -176,7 +177,7 @@ test.each(notificationCases.flatMap(([kind, data, target]) =>
   expect(mockAuthenticatedProps.mock.calls.some(([props]) => props.sessionIntent === true)).toBe(true);
   expect(recordUiUsageEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'notification_open', target }));
   if (kind === 'report') {
-    expect(mockOpenPersistentReport).toHaveBeenCalledWith('pas-report', 'entry', expect.any(Function));
+    expect(mockOpenPersistentReport).toHaveBeenCalledWith('pas-report', expect.any(Function));
     expect(navigationRef.navigate).toHaveBeenCalledWith(...(device === 'phone'
       ? ['PersistentTab', { screen: 'PersistentSession', pop: true }]
       : ['PersistentSession']));
@@ -230,10 +231,7 @@ test('session deep link waits for auth readiness and then opens the exact sessio
     42,
     expect.any(Function),
   );
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await flushInAct(2);
 });
 
 test('phone session intent can retry after linked-task resolution fails', async () => {

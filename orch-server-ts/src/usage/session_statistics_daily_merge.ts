@@ -1,7 +1,7 @@
 // Known difference: missing-input counts can add across dates for the same cross-midnight input.
 // Known difference: the resulting ended-only evidence can also mark field partials true.
 import type { UsageStatsCoverage, UsageStatsMetrics, UsageStatsOptions } from "@soulstream/wire-schema/session-statistics";
-import type { ModelCatalogConfig } from "@soulstream/model-catalog";
+import { statisticsModelKey, type ModelCatalogConfig } from "@soulstream/model-catalog";
 import { emptySessionStatisticsMetricState, finalizeSessionStatisticsMetrics, sessionStatisticsProjectMatches,
   type SessionStatisticsMetricState, type SessionStatisticsScope } from "./session_statistics_aggregate.js";
 import { addDecimal, decimalString, parseDecimal } from "./session_statistics_decimal.js";
@@ -84,7 +84,12 @@ function mergeMaterial(read: SessionStatisticsReadResult, date: string, values: 
       if (part.category === "harness_internal") continue;
       const key = JSON.stringify([part.category, part.source_key, part.measurement]);
       const prior = parts.get(key);
-      parts.set(key, { ...part, approximate_tokens: knownSum(prior?.approximate_tokens ?? null, part.approximate_tokens), share: null });
+      parts.set(key, {
+        ...part,
+        raw_chars_utf16: knownSum(prior?.raw_chars_utf16 ?? null, part.raw_chars_utf16 ?? null),
+        approximate_tokens: knownSum(prior?.approximate_tokens ?? null, part.approximate_tokens),
+        share: null,
+      });
     }
   }
   const total = [...parts.values()].reduce<number | null>((sum, part) => knownSum(sum, part.approximate_tokens), null);
@@ -95,13 +100,15 @@ function mergeMaterial(read: SessionStatisticsReadResult, date: string, values: 
     return 0;
   }).map(part => ({ ...part, share: total !== null && total > 0 && part.approximate_tokens !== null ? part.approximate_tokens / total : null }));
   return { tool_calls: toolCalls, input_material: { ...empty.input_material,
+    observed_chars_utf16: values.reduce<number | null>((sum, value) => knownSum(sum, value.input_material.observed_chars_utf16 ?? null), null),
     observed_approximate_tokens: total,
     parts: [...sorted, ...empty.input_material.parts], coverage,
     calibration: { ...empty.input_material.calibration, reasons: [...new Set([...empty.input_material.calibration.reasons, ...reasons])].sort() },
   } };
 }
 
-function dailyView(read: SessionStatisticsReadResult, days: readonly SessionStatisticsDailyState[]): SessionStatisticsView {
+function dailyView(read: SessionStatisticsReadResult, days: readonly SessionStatisticsDailyState[],
+  catalog: ModelCatalogConfig): SessionStatisticsView {
   const authorized = new Map(read.sessions.map(session => [session.sessionId, session]));
   const pairs = new Map(read.sessions.map(session => [JSON.stringify([session.folderId, session.cardFolderId]), session]));
   type Cell = { day: string; cell: DailySessionState | DailyGroupState; projectId: string | null; projectLabel: string };
@@ -154,20 +161,36 @@ function dailyView(read: SessionStatisticsReadResult, days: readonly SessionStat
   const select = (scope: SessionStatisticsScope) => {
     const respects = scope.respectQueryFilters !== false;
     const query = respects ? read.query : { provider: null, model: null, project_ids: undefined };
+    const provider = scope.provider ?? query.provider ?? undefined;
+    const queryModel = query.model == null ? undefined : provider === undefined ? query.model
+      : statisticsModelKey(catalog, provider, query.model);
+    const scopeModel = scope.model === undefined ? undefined : provider === undefined ? scope.model.value
+      : statisticsModelKey(catalog, provider, scope.model.value);
     const conflict = (scope.provider !== undefined && query.provider != null && scope.provider !== query.provider)
-      || (scope.model !== undefined && query.model != null && scope.model.value !== query.model);
-    const key = dailySelectorKey({ provider: scope.provider ?? query.provider ?? undefined,
-      model: scope.model ?? (query.model == null ? undefined : { value: query.model }) });
+      || (scopeModel !== undefined && queryModel !== undefined && scopeModel !== queryModel);
+    let keys: string[];
+    if (provider === undefined && scope.model === undefined && query.model != null) {
+      const matches = [...new Map(models.filter(option => option.model === statisticsModelKey(catalog, option.provider, query.model!))
+        .map(option => [JSON.stringify([option.provider, option.model]), option])).values()];
+      const modelKeys = new Set(matches.map(option => option.model));
+      keys = modelKeys.size > 1
+        ? matches.map(option => dailySelectorKey({ provider: option.provider, model: { value: option.model } }))
+        : [dailySelectorKey({ model: { value: matches[0]?.model ?? query.model } })];
+    } else {
+      const model = scope.model !== undefined ? { value: scopeModel! }
+        : queryModel === undefined ? undefined : { value: queryModel };
+      keys = [dailySelectorKey({ provider, model })];
+    }
     const scopedCells = scope.date === undefined ? cells
       : scope.date.length === 7 ? cellsByMonth.get(scope.date) ?? [] : cellsByDay.get(scope.date) ?? [];
     return scopedCells.filter(({ projectId: project }) => {
       return (query.project_ids === undefined || sessionStatisticsProjectMatches(project, query.project_ids))
         && (scope.projectIds === undefined || scope.projectIds.includes(project));
-    }).map(({ cell }) => conflict ? fallback(cell) : cell.selectors[key] ?? fallback(cell));
+    }).flatMap(({ cell }) => conflict ? [fallback(cell)] : keys.map(key => cell.selectors[key] ?? fallback(cell)));
   };
   const aggregateCache = new Map<string, ReturnType<SessionStatisticsView["aggregate"]>>();
   return {
-    options: finalizeSessionStatisticsOptions(models, projects, weights),
+    options: finalizeSessionStatisticsOptions(models, projects, weights, catalog),
     hasUsage: cells.some(({ cell }) => cell.hasUsage),
     hasUnclassifiedUsage: cells.some(({ cell, projectId }) => cell.hasUsage && projectId === null),
     aggregate(scope) {
@@ -189,10 +212,10 @@ function dailyView(read: SessionStatisticsReadResult, days: readonly SessionStat
 
 export function buildDailyOverview(read: SessionStatisticsReadResult,
   days: readonly SessionStatisticsDailyState[], catalog: ModelCatalogConfig) {
-  return buildOverview(read, catalog, dailyView(read, days));
+  return buildOverview(read, catalog, dailyView(read, days, catalog));
 }
 
 export function buildDailyDay(read: SessionStatisticsReadResult,
   days: readonly SessionStatisticsDailyState[], date: string, catalog: ModelCatalogConfig) {
-  return buildDay(read, date, catalog, dailyView(read, days));
+  return buildDay(read, date, catalog, dailyView(read, days, catalog));
 }

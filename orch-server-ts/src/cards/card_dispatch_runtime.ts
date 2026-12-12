@@ -1,4 +1,6 @@
+import { VerificationWakeChanged } from "./card_verification_wait.js";
 import { CardExecutionService, confirmedCommandFailure, type ExecutionInput } from "./card_execution_service.js";
+import { cardExecutionSettingsRequired, cardSettingsRefusal } from "./card_execution_refusal.js";
 import { PendingNodeCommandRejectedError } from "../node/pending_commands.js";
 import { buildCardPrompt } from "./card_prompt.js";
 import { prepareCardAttachmentInput } from "./card_attachment_paths.js";
@@ -16,7 +18,9 @@ import {
 import { AttachmentReadError, normalizeAttachmentLegacyPath } from "../attachments/attachment_read_service.js";
 import { createLiveAttachmentReadRepository } from "../runtime/live_attachment_read_repository.js";
 import { resolveCardSessionTarget } from "./card_session_target.js";
-import { sendCardChangeOnce } from "./card_change_delivery.js";
+import { resolveCardTarget } from "./card_target_resolution.js";
+import { cardChangeDeliveryRegistration, cardChangeIntervenePayload, sendCardChangeOnce } from "./card_change_delivery.js";
+import { registerSessionDelivery } from "../control_plane/repositories/session_delivery_relation_repository.js";
 import { SessionDeliveryRepository } from "../control_plane/repositories/session_delivery_repository.js";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
 import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
@@ -38,7 +42,7 @@ import type {
 } from "../sse/replay_broadcaster.js";
 import { CardDispatcher } from "./card_dispatcher.js";
 import { CardDispatchRepository } from "./card_dispatch_repository.js";
-import { createCardControlPlaneServiceProvider } from "./card_control_plane_runtime.js";
+import { appendCardUpdated, createCardControlPlaneServiceProvider } from "./card_control_plane_runtime.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
 import { resolveCardOwnerEmail } from "./card_question_board.js";
 import {
@@ -58,6 +62,7 @@ import type { OrchestrationCandidate } from "@soulstream/wire-schema/card-orches
 import { CardWorkDispatchService, type DispatchWorkActor } from "./card_work_dispatch_service.js";
 import { canonicalWorkErrorDeliveryId, recordConfirmedErrorTx } from "./card_work_error_delivery.js";
 import type { RepositorySql } from "./control_plane/card_types.js";
+import type { DefaultExecutionNodeLookup } from "../settings/default_execution_node_settings.js";
 import type { PublishPersistentReports } from "../session/persistent_report_service.js";
 
 function systemCallerInfo(ownerEmail:string|null) {
@@ -72,8 +77,9 @@ export async function createCardDispatchRuntime(options: {
   notifier: PushNotifier;
   admin: AdminAccessProvider;
   broadcaster: InMemorySseReplayBroadcaster<SessionStreamEvent>;
-  /** Node for cards that name none; the orchestrator injects its configured value. */
-  defaultExecutionNodeId: string;
+  defaultExecutionNodeId: DefaultExecutionNodeLookup;
+  systemTimezone?: () => string;
+  isInventoryPending?: (nodeId: string) => boolean;
   warn: (message: string) => void;
   onReportsChanged?: PublishPersistentReports;
   appendTimeline?: AppendReportTimeline;
@@ -192,6 +198,7 @@ export async function createCardDispatchRuntime(options: {
     sqlResolver: options.sqlResolver,
     broadcaster: options.broadcaster,
     defaultExecutionNodeId: options.defaultExecutionNodeId,
+    systemTimezone: options.systemTimezone,
     warn: options.warn,
     onFolderHeaderUpdated: options.onFolderHeaderUpdated,
     onMutation: (change) => dispatcher.acceptMutation(change),
@@ -204,42 +211,17 @@ export async function createCardDispatchRuntime(options: {
   const legacyOptions: import("./card_dispatcher.js").CardDispatcherOptions = {
     repository: cardDispatchRepository,
     defaultNodeId: options.defaultExecutionNodeId,
+    systemTimezone: options.systemTimezone,
     isNodeConnected: nodeId => options.router.isNodeConnected(nodeId),
+    isInventoryPending: options.isInventoryPending,
     cards: serviceProvider,
-    deliveryExists: async id => !!await new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient).get(id),
+    deliveryExists: async (id, acceptedOnly) => {
+      const row = await new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient).get(id);
+      return acceptedOnly ? isAcceptedDelivery(row) : !!row;
+    },
     abandonDelivery: async (deliveryId, reason) => { await new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient).markUncertain(deliveryId, undefined, reason); },
     warn: options.warn,
-    resolveTarget: (card, modelPreset) => {
-      // Central agent identities have no default-node field; the configured card node wins, then the install default.
-      const nodeId = card.node_id ?? options.defaultExecutionNodeId;
-      const agentId = card.assignee_agent_id!;
-      const preset = modelPreset ?? card.model_preset;
-      try {
-        const selection = options.router.selectNodeForCreate({
-          nodeId,
-          profileId: agentId,
-          ...(preset ? { modelPresetId: preset } : {}),
-        });
-        const availability = selection.modelPresetId
-          ? options.availability.resolveForNode(nodeId, selection.modelPresetId)
-          : null;
-        return {
-          nodeId,
-          agentId: selection.profileId,
-          modelPreset: selection.modelPresetId ?? null,
-          available: availability?.available ?? true,
-          reason: availability?.reason_label ?? availability?.reason ?? null,
-        };
-      } catch (error) {
-        return {
-          nodeId,
-          agentId,
-          modelPreset: preset ?? null,
-          available: false,
-          reason: String(error),
-        };
-      }
-    },
+    resolveTarget: (card, modelPreset) => resolveCardTarget(options, card, modelPreset),
     prepareAttachments: async (card, targetNodeId) => {
       await prepareCardInput(card.id, card.attachments ?? [], targetNodeId, card.assignee_session_id ?? undefined);
     },
@@ -264,13 +246,10 @@ export async function createCardDispatchRuntime(options: {
       );
     },
     sendMessage: async (sessionId, text, admission?:{runId:string;executionToken:string;cardId:string;deliveryId?:string}, changeDelivery?:import("./card_change_notification.js").CardChangeDelivery, attachments?:readonly CardAttachment[]) => {
-      const parsed = intervenePayload(sessionId, {
+      const parsed = changeDelivery ? cardChangeIntervenePayload(sessionId, text, changeDelivery) : intervenePayload(sessionId, {
         text,
         ...(admission?.deliveryId ? {delivery_id:admission.deliveryId,delivery_intent:"durable_next_turn",source:"card_orchestration",relation_key:admission.deliveryId,completion_id:admission.deliveryId} : {}),
-        ...(changeDelivery ? {delivery_id:changeDelivery.deliveryId,delivery_intent:"durable_next_turn",source:"card_change",
-          relation_key:changeDelivery.deliveryId,completion_id:changeDelivery.deliveryId} : {}),
-        caller_info: changeDelivery ? { source:changeDelivery.actorKind === "user" ? "browser" : changeDelivery.actorKind === "agent" ? "agent" : "system",
-          ...(changeDelivery.actorSessionId ? {session_id:changeDelivery.actorSessionId} : {}) } : { source: "system" },
+        caller_info: { source: "system" },
       });
       if (!parsed.ok) throw new Error(parsed.message);
       let admittedAttachments: AdmittedAttachmentInput | undefined;
@@ -290,8 +269,24 @@ export async function createCardDispatchRuntime(options: {
         return options.bridge.sendPendingCommand(routed);
       };
       if (changeDelivery) {
-        const repository = new SessionDeliveryRepository(await resolveSql() as unknown as DeliverySqlClient);
-        return sendCardChangeOnce(repository, payload, send);
+        const sql = await resolveSql();
+        const repository = new SessionDeliveryRepository(sql as unknown as DeliverySqlClient);
+        let registered = changeDelivery.registeredRow;
+        const verification = changeDelivery.verification;
+        if (verification) {
+          registered = await sql.begin(async tx => {
+            const [current] = await tx`SELECT id FROM cards WHERE id=${verification.cardId}
+              AND status='awaiting_verification' AND NOT archived AND assignee_session_id=${sessionId}
+              AND version=${verification.version} AND wake_at=${verification.wakeAt}
+              AND verification_generation IS NOT DISTINCT FROM ${verification.generation}::text FOR UPDATE`;
+            if (!current) return;
+            const { row, conflict } = await registerSessionDelivery(tx as unknown as DeliverySqlClient, cardChangeDeliveryRegistration(payload));
+            if (conflict) throw new Error("Verification delivery identity conflict");
+            return row;
+          });
+          if (!registered) throw new VerificationWakeChanged();
+        }
+        return sendCardChangeOnce(repository, payload, send, registered);
       }
       const response = await send(payload);
       if (response.status === "error" || response.type === "error")
@@ -511,12 +506,13 @@ export async function createCardDispatchRuntime(options: {
     }
   };
   const validateTarget = async (target: import("./card_execution_service.js").ExecutionTarget) => {
+      if(!target.nodeId || !target.agentId || !target.modelPreset)
+        throw cardExecutionSettingsRequired("폴더·노드·에이전트·모델을 선택한 뒤 실행하세요.",{reason:"settings_missing"});
       try{
-      if(!target.nodeId || !target.agentId || !target.modelPreset) throw Object.assign(new Error("폴더·노드·에이전트·모델을 선택한 뒤 실행하세요."),{statusCode:422});
       const selection=options.router.selectNodeForCreate({nodeId:target.nodeId,profileId:target.agentId,modelPresetId:target.modelPreset});
       options.availability.requireAvailable(target.nodeId,selection.modelPresetId!);
       return {nodeId:target.nodeId,agentId:selection.profileId,modelPreset:selection.modelPresetId!};
-      }catch(error){throw Object.assign(new Error(error instanceof Error?error.message:String(error)),{statusCode:422,code:"CARD_EXECUTION_SETTINGS_REQUIRED"});}
+      }catch(error){throw cardExecutionSettingsRequired(error instanceof Error?error.message:String(error),cardSettingsRefusal(error,target));}
   };
   const executionService=new CardExecutionService({sql:await resolveSql(),cards:await serviceProvider(),
     validate: card => validateTarget({nodeId:card.node_id ?? "",agentId:card.assignee_agent_id ?? "",modelPreset:card.model_preset}),
@@ -525,8 +521,8 @@ export async function createCardDispatchRuntime(options: {
       const folder=(await legacyOptions.repository.queued()).find(c=>c.id===input.cardId)?.folder_name
         ?? (await (await serviceProvider()).getFolder(detail.card.folder_id))!.folder.name;
       const answers=detail.questions.filter(q=>q.answer!==null).map(q=>`${String(q.text)} → ${String(q.answer)}`).join("\n");
-      let prompt=buildCardPrompt({cardId:input.cardId,folderId:detail.card.folder_id,title:detail.card.title,folderName:folder,request:detail.card.request,
-        brief:[detail.card.brief,answers].filter(Boolean).join("\n"),comments:detail.comments.filter(c=>c.author_kind==='user').map(c=>({id:String(c.id),createdAt:c.created_at as Date,body:String(c.body)})),
+      let prompt=buildCardPrompt({cardId:input.cardId,folderId:detail.card.folder_id,title:detail.card.title,detail,folderName:folder,request:detail.card.request,
+        brief:[detail.card.brief,answers].filter(Boolean).join("\n"),comments:detail.comments.filter(c=>c.author_kind==='user'||c.author_id==='card-link').map(c=>({id:String(c.id),createdAt:c.created_at as Date,body:String(c.body)})),
         dependsOn:detail.card.dependsOn,running:await legacyOptions.repository.running()});
       const sql=await resolveSql();
       const replacement=(await sql<Array<{payload_json:Record<string,any>}>>`SELECT op.payload_json FROM card_execution_requests r
@@ -611,7 +607,7 @@ export async function createCardDispatchRuntime(options: {
       authorizeFolder,
       sendDelivery: sendWorkDelivery,
       emitCardUpdated: async (cardId, folderId) => {
-        options.broadcaster.append({ type: "card_updated", cardId, folderId });
+        await appendCardUpdated(options, await serviceProvider(), cardId, folderId, { actorKind: "agent" });
       },
       warn: options.warn,
     });

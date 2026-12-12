@@ -1,24 +1,26 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Logger } from "pino";
 
 import type { Env } from "../config.js";
 import { AntigravityEngineAdapter } from "../engine/antigravity/adapter.js";
-import { OpenCodeEngineAdapter } from "../engine/opencode/adapter.js";
 import { ClaudeEngineAdapter } from "../engine/claude_adapter.js";
 import type { ClaudeSessionClientRegistry } from
   "../engine/claude_session_client_registry.js";
 import type { ClaudeAccountTurnPort } from "../engine/claude_account_pool.js";
-import { CodexEngineAdapter } from "../engine/codex_adapter.js";
 import { CodexAppServerEngineAdapter } from "../engine/codex_app_server/index.js";
+import { codexShellPolicy } from "../engine/shell_rules/codex_shell_policy.js";
 import type { AntigravityCliPathResolution, CodexCliPathResolution } from "@soulstream/executable-path";
 import type { McpConfigService, ResolvedMcpServer } from "../mcp_config_service.js";
 import { localInternalMcpUrl } from "../mcp/endpoint_paths.js";
 import { withFullSessionCredential } from "../runner/full_session_credential.js";
+import { runnerProcessPaths } from "../runner/runner_process_paths.js";
 import type { EngineFactory } from "../task/task_executor.js";
 import type { ModelCatalogConfig } from "@soulstream/model-catalog";
 
 type EngineFactoryEnv = Pick<
   Env,
-  | "CODEX_ADAPTER_MODE"
   | "CODEX_API_KEY"
   | "CODEX_APP_SERVER_REQUEST_TIMEOUT_MS"
   | "CODEX_APP_SERVER_STARTUP_TIMEOUT_MS"
@@ -30,7 +32,7 @@ type EngineFactoryEnv = Pick<
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
   | "SOUL_RUNNER_STATE_DIR"
-> & Partial<Pick<Env, "OPENCODE_CLI_PATH">>;
+>;
 
 export interface CreateEngineFactoryParams {
   env: EngineFactoryEnv;
@@ -70,6 +72,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
 
   return (agent, backendOverride, agentSessionId) => {
     const backend = backendOverride ?? agent.backend;
+    const mcpServers = mcpConfigService.resolveMcpProfile(agent)?.mcp_servers;
     /**
      * in-process 경로는 restricted 판정에서 내려오지 않으므로 여기서 만드는
      * 엔진은 모두 full 세션이다. 러너 경로와 같은 변환 함수로 엔진에 넘기는
@@ -97,7 +100,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
     if (backend === "antigravity") {
       const input = credentialedInput(
         antigravityProcessEnv,
-        mcpConfigService.resolveMcpProfile(agent)?.mcp_servers,
+        mcpServers,
       );
       return new AntigravityEngineAdapter({
         workspaceDir: agent.workspace_dir,
@@ -115,61 +118,41 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
       }, logger);
     }
     if (backend === "opencode") {
-      const input = credentialedInput(
-        process.env,
-        mcpConfigService.resolveMcpProfile(agent)?.mcp_servers,
-      );
-      return new OpenCodeEngineAdapter({
-        workspaceDir: agent.workspace_dir,
-        agentId: agent.id,
-        stateDirectory: env.SOUL_RUNNER_STATE_DIR,
-        executablePath: env.OPENCODE_CLI_PATH,
-        processEnv: input.processEnv,
-        resolvedMcpServers: input.servers,
-        internalMcpUrl: localInternalMcpUrl(env.MCP_INTERNAL_PORT, env.MCP_PATH),
-      }, logger);
+      throw new Error(`Agent ${agent.id}: the OpenCode backend ("opencode") is no longer supported`);
     }
     if (backend === "codex") {
       const input = credentialedInput(
         codexProcessEnv,
-        mcpConfigService.resolveMcpProfile(agent)?.mcp_servers,
+        mcpServers,
       );
       const resolvedMcpServers = input.servers;
-      if (env.CODEX_ADAPTER_MODE === "app-server") {
-        return new CodexAppServerEngineAdapter(
-          {
-            workspaceDir: agent.workspace_dir,
-            agentId: agent.id,
-            apiKey: env.CODEX_API_KEY,
-            codexPathOverride: codexCliPath?.path,
-            processEnv: input.processEnv,
-            requestTimeoutMs: env.CODEX_APP_SERVER_REQUEST_TIMEOUT_MS,
-            startupRequestTimeoutMs: env.CODEX_APP_SERVER_STARTUP_TIMEOUT_MS,
-            codexDetachedResultRetentionMs: env.CODEX_DETACHED_RESULT_RETENTION_MS,
-            internalMcpUrl: localInternalMcpUrl(
-              env.MCP_INTERNAL_PORT,
-              env.MCP_PATH,
-            ),
-            getModelCatalog,
-            ...(resolvedMcpServers !== undefined
-              ? { resolvedMcpServers }
-              : {}),
-          },
-          logger,
-        );
-      }
-      if (resolvedMcpServers !== undefined) {
-        throw new Error(
-          `Codex agent ${agent.id} with mcp_profile requires CODEX_ADAPTER_MODE=app-server`,
-        );
-      }
-      return new CodexEngineAdapter(
+      const shellPolicy = codexShellPolicy(agent);
+      return new CodexAppServerEngineAdapter(
         {
           workspaceDir: agent.workspace_dir,
           agentId: agent.id,
           apiKey: env.CODEX_API_KEY,
-          processEnv: input.processEnv,
           codexPathOverride: codexCliPath?.path,
+          processEnv: input.processEnv,
+          requestTimeoutMs: env.CODEX_APP_SERVER_REQUEST_TIMEOUT_MS,
+          startupRequestTimeoutMs: env.CODEX_APP_SERVER_STARTUP_TIMEOUT_MS,
+          codexDetachedResultRetentionMs: env.CODEX_DETACHED_RESULT_RETENTION_MS,
+          internalMcpUrl: localInternalMcpUrl(
+            env.MCP_INTERNAL_PORT,
+            env.MCP_PATH,
+          ),
+          getModelCatalog,
+          ...(resolvedMcpServers !== undefined
+            ? { resolvedMcpServers }
+            : {}),
+          ...(shellPolicy
+            ? {
+                shellHook: {
+                  policy: shellPolicy,
+                  directory: shellHookDirectory(env.SOUL_RUNNER_STATE_DIR, agentSessionId),
+                },
+              }
+            : {}),
         },
         logger,
       );
@@ -177,7 +160,7 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
     if (backend === "claude") {
       const input = credentialedInput(
         buildClaudeProcessEnv(),
-        mcpConfigService.resolveMcpProfile(agent)?.mcp_servers,
+        mcpServers,
       );
       const resolvedMcpServers = input.servers;
       return new ClaudeEngineAdapter(
@@ -207,4 +190,13 @@ export function createEngineFactory(params: CreateEngineFactoryParams): EngineFa
       `Unsupported backend "${backend}" in soul-server-ts (agent=${agent.id})`,
     );
   };
+}
+
+function shellHookDirectory(
+  stateDirectory: string | undefined,
+  agentSessionId: string | undefined,
+): string {
+  return stateDirectory && agentSessionId
+    ? join(runnerProcessPaths(stateDirectory, agentSessionId).sessionDirectory, "codex-shell-hook")
+    : mkdtempSync(join(tmpdir(), "soulstream-codex-shell-hook-"));
 }

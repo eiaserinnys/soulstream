@@ -25,7 +25,6 @@ jest.mock('@react-navigation/bottom-tabs', () => ({
 }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true,
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]) }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../hooks/useSessionsStream', () => ({ useSessionsStream: jest.fn() }));
 jest.mock('../../screens/StarredFoldersScreen', () => ({ StarredFoldersScreen: () => null }));
 jest.mock('../../screens/ProjectListScreen', () => ({
@@ -179,7 +178,7 @@ test('Feed phone root는 native title을 보존하되 large title과 toolbar 검
   expect(style.height).toBe(style.width);
 });
 
-test('긴 한국어 동적 project/task/chat title은 native options.title에 그대로 남는다', () => {
+test('긴 한국어 폴더 제목은 route에 남고 폴더와 채팅은 자체 머리를 쓴다', () => {
   renderStackNavigators();
   const longProject = '아주 긴 한국어 프로젝트 이름이 말줄임되어야 하는 경우';
   const longFolder = '아주 긴 한국어 업무 이름이 말줄임되어야 하는 경우';
@@ -191,14 +190,14 @@ test('긴 한국어 동적 project/task/chat title은 native options.title에 �
   expect(projectScreens[2].options.title).toBe('카드');
   expect(projectScreens[1].options({ route: { params: { folderTitle: longProject } } }).title).toBe(longProject);
   expect(projectScreens[1].options({ route: { params: { folderTitle: longFolder } } }).title).toBe(longFolder);
+  expect(projectScreens[1].options({ route: { params: { folderTitle: longFolder } } }).headerShown).toBe(false);
 
   const chatSource = read('../../screens/ChatScreen.tsx');
-  expect(chatSource).toContain('title: name');
-  expect(chatSource).toContain('headerTitle: () => <RootSectionHeaderTitle section="ChatTab" />');
-  expect(chatSource).toContain('headerTitle: undefined');
+  expect(chatSource).toContain('testID="phone-chat-title"');
+  expect(chatSource).toContain('numberOfLines={3}');
 });
 
-test('phone 업무 저장은 body 제목을 복제하지 않고 native route title을 갱신한다', () => {
+test('phone 업무 저장은 route 제목을 갱신한다', () => {
   renderStackNavigators();
   const folderScreen = getNativeStackCaptures()[1].screens[1];
   const navigation = { setParams: jest.fn(), getParent: jest.fn() };

@@ -9,12 +9,15 @@ import {
   EventIngressRepository,
   type EventIngressQuerySql,
   type EventIngressSql,
+  LiveEventIngressSqlProvider,
 } from "../src/node/event_ingress_repository.js";
+import type { LivePostgresSql } from "../src/runtime/live_db_sql.js";
+import { resolverFor } from "./sql_test_helpers.js";
 import { FileEventIngressDeadLetterStore } from "../src/node/event_ingress_dead_letter_store.js";
 import type { EventAppendBatch } from "../src/node/event_ingress_types.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const STREAM_ID = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10";
 
@@ -74,6 +77,62 @@ const STALE_IDENTITIES = [
 ] as const;
 
 describe("EventIngressRepository", () => {
+  it("commits a full 64-event batch in one transaction with immediate constraints and a savepoint each", async () => {
+    const log: string[] = [];
+    let nextEventId = 0;
+    const query = async (strings: TemplateStringsArray) => {
+      const text = strings.join("?");
+      if (text.includes("FROM sessions") && text.includes("FOR NO KEY UPDATE")) {
+        return [{ execution_registration_id: null }];
+      }
+      if (text.includes("SELECT event_append")) return [{ event_id: ++nextEventId }];
+      return [];
+    };
+    const transaction = Object.assign(query.bind(null), {
+      json: (value: unknown) => value,
+      unsafe: async (text: string) => {
+        log.push(text);
+        return [];
+      },
+      savepoint: async <T>(callback: (sql: unknown) => Promise<T>): Promise<T> => {
+        log.push("savepoint");
+        return await callback(transaction);
+      },
+    });
+    const root = Object.assign(query.bind(null), {
+      json: (value: unknown) => value,
+      begin: async <T>(callback: (sql: unknown) => Promise<T>): Promise<T> => {
+        log.push("begin");
+        const result = await callback(transaction);
+        log.push("commit");
+        return result;
+      },
+    }) as unknown as LivePostgresSql;
+    const repository = new EventIngressRepository(
+      new LiveEventIngressSqlProvider(resolverFor(root)),
+      undefined,
+      undefined,
+      { modelCatalog: catalog },
+    );
+    const events = Array.from({ length: 64 }, (_, index) => ({
+      ...batch().events[0]!,
+      source_seq: index + 1,
+      session_id: `session-${index % 3}`,
+      event_type: "assistant_message",
+      session_effect: null,
+    }));
+
+    const results = await repository.commitBatch("node-a", { ...batch(), events });
+
+    expect(results.map((result) => result.outcome)).toEqual(events.map(() => "committed"));
+    expect(log).toEqual([
+      "begin",
+      "SET CONSTRAINTS ALL IMMEDIATE",
+      ...events.map(() => "savepoint"),
+      "commit",
+    ]);
+  });
+
   it("commits event append, typed effect, and receipt in one transaction", async () => {
     const order: string[] = [];
     const sql = fakeSql(async (text, values) => {
@@ -145,6 +204,7 @@ describe("EventIngressRepository", () => {
 
     expect(sql.begin).toHaveBeenCalledTimes(1);
     expect(order).toEqual([
+      "session-lock",
       "receipt-read",
       "session-lock",
       "semantic-lock",
@@ -212,7 +272,7 @@ describe("EventIngressRepository", () => {
           backend: "codex",
           provider: "codex",
           preset_id: null,
-          requested_model: "gpt-6-luna",
+          requested_model: "gpt-model-o2",
           provider_attribution: "configured_alias",
         },
         usage: {
@@ -278,7 +338,7 @@ describe("EventIngressRepository", () => {
           backend: "codex",
           provider: "codex",
           preset_id: null,
-          requested_model: "gpt-6-luna",
+          requested_model: "gpt-model-o2",
           provider_attribution: "configured_alias",
         },
         usage: { input_tokens: 10, output_tokens: 2 },
@@ -435,7 +495,7 @@ describe("EventIngressRepository", () => {
     }));
 
     expect(order).toEqual([
-      "generation-lock", "session-lock", "generation-handoff", "receipt-insert",
+      "session-lock", "generation-lock", "session-lock", "generation-handoff", "receipt-insert",
     ]);
   });
 
@@ -444,6 +504,7 @@ describe("EventIngressRepository", () => {
       if (text.includes("FROM event_ingress_receipts")) {
         return [{ session_id: "session-a", payload_hash: "a".repeat(64), event_id: 17 }];
       }
+      if (text.includes("ORDER BY session_id COLLATE")) return [];
       throw new Error("duplicate receipt must not execute another statement");
     });
     const repository = new EventIngressRepository(
@@ -639,6 +700,7 @@ describe("EventIngressRepository", () => {
           },
         }];
       }
+      if (text.includes("ORDER BY session_id COLLATE")) return [];
       throw new Error("durable receipt replay must not execute another statement");
     });
     const effect = vi.fn();

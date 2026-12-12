@@ -1,12 +1,13 @@
 import { useTranslation } from "react-i18next";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, DashboardIconCap, DisclosureActionIcon, FrameLoading, type ChatSessionStoreScope } from "@seosoyoung/soul-ui";
 import { AttachmentViewer } from "@seosoyoung/soul-ui/components/AttachmentViewer";
-import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
 import type { SessionWorkspaceResponse } from "../../../packages/wire-schema/src/session_workspace";
 import { Eye, File, GitBranch, GitCommitHorizontal, PencilLine, RefreshCw, SquareTerminal, WifiOff, X } from "lucide-react";
 import { useSessionFilesTurn } from "./use-session-files-turn";
 import { formatWorkspaceTime } from "./v3-dashboard-utils";
+import { isWorkspaceImage, workspaceFileAttachment } from "./session-workspace-attachment";
 import { SessionFileDiff } from "./SessionFileDiff";
 import "./session-files.css";
 import "./v3-persistent-task-list.css";
@@ -17,6 +18,8 @@ type ViewState = { data: SessionWorkspaceResponse | null; loading: boolean; erro
 
 export function useSessionFiles(sessionId: string, turnKey?: string | number | null) {
   const [state, setState] = useState<ViewState>({ data: null, loading: true, error: false });
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const [revision, setRevision] = useState(0);
   const previousTurn = useRef(turnKey);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
@@ -27,14 +30,18 @@ export function useSessionFiles(sessionId: string, turnKey?: string | number | n
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
-    setState(previous => ({ data: previous.data?.session_id === sessionId ? previous.data : null, loading: true, error: false }));
+    setState(previous => {
+      const data = previous.data?.session_id === sessionId ? previous.data : null;
+      return retainEqualValue(previous, { data, loading: data === null, error: false });
+    });
     const load = async () => {
       try {
         const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/workspace`, { credentials: "same-origin", signal: controller.signal });
         if (!response.ok) throw new Error("workspace request failed");
         const data = await response.json() as SessionWorkspaceResponse;
         if (controller.signal.aborted) return;
-        setState({ data, loading: false, error: false });
+        const next = retainEqualValue(stateRef.current, { data, loading: false, error: false });
+        if (next !== stateRef.current) setState(next);
         if ((data.snapshot?.state === "pending" || data.snapshot?.refreshing) && retries < 10) {
           retries += 1;
           timer = setTimeout(() => void load(), 3000);
@@ -50,8 +57,6 @@ export function useSessionFiles(sessionId: string, turnKey?: string | number | n
     ? { data: null, loading: true, error: false, refresh }
     : { ...state, refresh };
 }
-const IMAGE = /\.(png|jpe?g|gif|webp|avif)$/i;
-
 function activity(file: Entry): "read" | "write" | "commit" | "none" {
   if (!("wrote" in file)) return "read";
   return file.committed ? "commit" : file.wrote ? "write" : file.read ? "read" : "none";
@@ -65,15 +70,9 @@ function grouped(files: Entry[]) {
   return [...groups];
 }
 function ordered(files: Entry[]) { return grouped(files).flatMap(([, group]) => group); }
-function asAttachment(sessionId: string, file: Entry): ChatAttachmentItem {
-  const url = `/api/sessions/${encodeURIComponent(sessionId)}/workspace/file?path=${encodeURIComponent(file.path)}`;
-  const name = file.path.split("/").at(-1) ?? file.path;
-  const image = IMAGE.test(name);
-  return { key: file.path, name, mimeType: null, byteSize: image ? file.size : null, previewKind: image ? "image" : "text", availability: "ready", previewUrl: url, originalUrl: `${url}&download=true`, legacySources: [], source: { kind: "unavailable", path: file.path, context: { type: "session", id: sessionId } } };
-}
 /** git 변경이 있는 행만 그 자리에서 diff를 편다. 그림 파일과 Git이 아닌 폴더는 바로 전체 보기다. */
 function diffable(file: Entry, notGit: boolean, noWorkspace: boolean): file is ChangedFile {
-  return "git_status" in file && !IMAGE.test(file.path) && (file.wrote || (!noWorkspace && !notGit && file.git_status !== null));
+  return "git_status" in file && !isWorkspaceImage(file.path) && (file.wrote || (!noWorkspace && !notGit && file.git_status !== null));
 }
 
 /** PAS 작업 목록의 접는 묶음 머리(v3-persistent-task-group-toggle)를 그대로 쓴다. */
@@ -120,7 +119,7 @@ export function SessionFilesPanel({ sessionId, data, loading, error, onRefresh, 
   const reads = useMemo<Entry[]>(() => [...files.filter(file => !file.wrote && file.read), ...(data?.read_only ?? [])], [data]);
   const others = useMemo(() => files.filter(file => !file.wrote && !file.read && file.git_status !== null), [data]);
   const visible = useMemo(() => noWorkspace ? [] : [...(showSession ? [...ordered(wrote), ...(showRead ? ordered(reads) : [])] : []), ...(showOther ? ordered(others) : [])], [wrote, reads, others, showSession, showRead, showOther, noWorkspace]);
-  const items = visible.map(file => asAttachment(sessionId, file));
+  const items = visible.map(file => workspaceFileAttachment(sessionId, file.path, file.size));
   const index = viewing === null ? null : visible.findIndex(file => file.path === viewing);
   const initial = !data || (data.node.status === "ok" && data.snapshot?.state === "pending");
   const busy = loading || Boolean(data?.snapshot?.refreshing);
@@ -132,8 +131,8 @@ export function SessionFilesPanel({ sessionId, data, loading, error, onRefresh, 
     const git = "git_status" in file ? file : null;
     const label = { read: t("sessions.fileRead"), write: t("sessions.fileWritten"), commit: t("sessions.fileCommitted"), none: t("sessions.fileExternal") }[kind];
     const canDiff = diffable(file, notGit, noWorkspace);
-    const live = !!git && !noWorkspace && !notGit && git.git_status !== null && !IMAGE.test(file.path);
-    const history = !!git?.wrote && !IMAGE.test(file.path);
+    const live = !!git && !noWorkspace && !notGit && git.git_status !== null && !isWorkspaceImage(file.path);
+    const history = !!git?.wrote && !isWorkspaceImage(file.path);
     const open = canDiff && openDiff === file.path;
     const rowDiffId = `${diffId}-${encodeURIComponent(file.path)}`;
     return <div className={`v3-session-files-entry${open ? " is-open" : ""}`} key={file.path}>

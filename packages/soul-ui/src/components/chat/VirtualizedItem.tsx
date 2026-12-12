@@ -29,6 +29,8 @@ export type VirtualizedItemProps = {
   onToolGroupExpandedChange?: (key: string, expanded: boolean) => void;
   onRetryPending?: (pending: PendingChatSend) => void;
   onRestorePending?: (pending: PendingChatSend) => void;
+  onDismissPending?: (pending: PendingChatSend) => void;
+  onDismissDelivery?: (inputId: string) => void;
   deliveryFailures?: Readonly<Record<string, string>>;
   onRetryDelivery?: (message: { text: string; attachmentPaths: readonly string[] }) => void;
   onRestoreDelivery?: (text: string) => void;
@@ -45,6 +47,8 @@ function VirtualizedItemImpl({
   onToolGroupExpandedChange,
   onRetryPending,
   onRestorePending,
+  onDismissPending,
+  onDismissDelivery,
   deliveryFailures,
   onRetryDelivery,
   onRestoreDelivery,
@@ -61,6 +65,7 @@ function VirtualizedItemImpl({
         presentation={presentation}
         onRetry={(_sessionId, pending) => onRetryPending?.(pending)}
         onRestore={(_sessionId, pending) => onRestorePending?.(pending)}
+        onDismiss={onDismissPending && ((_sessionId, pending) => onDismissPending(pending))}
       />
     );
   }
@@ -78,6 +83,8 @@ function VirtualizedItemImpl({
           onToolGroupExpandedChange={onToolGroupExpandedChange}
           onRetryPending={onRetryPending}
           onRestorePending={onRestorePending}
+          onDismissPending={onDismissPending}
+          onDismissDelivery={onDismissDelivery}
           deliveryFailures={deliveryFailures}
           onRetryDelivery={onRetryDelivery}
           onRestoreDelivery={onRestoreDelivery}
@@ -93,6 +100,7 @@ function VirtualizedItemImpl({
             deliveryFailures={deliveryFailures}
             onRetryDelivery={onRetryDelivery}
             onRestoreDelivery={onRestoreDelivery}
+            onDismissDelivery={onDismissDelivery}
           />
         ))}
       </>
@@ -133,6 +141,7 @@ function VirtualizedItemImpl({
       deliveryFailures={deliveryFailures}
       onRetryDelivery={onRetryDelivery}
       onRestoreDelivery={onRestoreDelivery}
+      onDismissDelivery={onDismissDelivery}
     />
   );
 }
@@ -157,6 +166,8 @@ export function arePropsEqual(prev: VirtualizedItemProps, next: VirtualizedItemP
   if (prev.onToolGroupExpandedChange !== next.onToolGroupExpandedChange) return false;
   if (prev.onRetryPending !== next.onRetryPending) return false;
   if (prev.onRestorePending !== next.onRestorePending) return false;
+  if (prev.onDismissPending !== next.onDismissPending) return false;
+  if (prev.onDismissDelivery !== next.onDismissDelivery) return false;
   if (prev.deliveryFailures !== next.deliveryFailures) return false;
   if (prev.onRetryDelivery !== next.onRetryDelivery) return false;
   if (prev.onRestoreDelivery !== next.onRestoreDelivery) return false;

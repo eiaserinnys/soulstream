@@ -363,7 +363,7 @@ describe("Claude delivery transcript receipt", () => {
         node_id: "node-a",
         agent_id: "codex-profile",
         claude_session_id: "claude-session",
-        model_preset: "kimi-2",
+        model_preset: "kimi-victor",
       } as SessionRow),
       getAgent: () => ({
         id: "codex-profile",
@@ -395,7 +395,7 @@ describe("Claude delivery transcript receipt", () => {
         node_id: "node-a",
         agent_id: "claude-profile",
         claude_session_id: "codex-thread",
-        model_preset: "codex-5.6-sol",
+        model_preset: "codex-5.6-quebec",
       } as SessionRow),
       getAgent: () => ({
         id: "claude-profile",

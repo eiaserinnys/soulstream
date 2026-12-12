@@ -1,4 +1,4 @@
-import { intlLocale, resolveLanguage } from "@soulstream/i18n";
+import { dateTimeWithSecondsOptions, intlLocale, resolveLanguage } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef } from "react";
 import {
@@ -11,7 +11,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@seosoyoung/soul-ui";
-import type { McpErrorAction } from "./McpErrors";
+import type { McpErrorAction } from "../../../../packages/wire-schema/src/agent_profile_mcp_errors";
 import type { McpRevision } from "../../lib/mcp-api";
 import { SettingsAlert } from "../config/SettingsListDetail";
 
@@ -156,7 +156,7 @@ export function McpDialogs({
                 >
                   <span>
                     {t("mcp.revision", { revision: revision.id })} ·{" "}
-                    {new Date(revision.created_at).toLocaleString(intlLocale(resolveLanguage(i18n.resolvedLanguage, [])))}
+                    {new Date(revision.created_at).toLocaleString(intlLocale(resolveLanguage(i18n.resolvedLanguage, [])), dateTimeWithSecondsOptions())}
                   </span>
                   <Button
                     type="button"

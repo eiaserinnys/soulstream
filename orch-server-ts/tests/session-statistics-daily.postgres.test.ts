@@ -6,9 +6,9 @@ import type { FolderContentSql } from "../src/board/folder_content_sql.js";
 import type { SessionStatisticsReadRequest } from "../src/usage/session_statistics_types.js";
 import { createSessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
 import { read, usageRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const CATALOG = catalog.snapshot();
 
 
@@ -62,7 +62,7 @@ describe("daily statistics PostgreSQL storage", () => {
       ('node-a', '00000000-0000-4000-8000-000000000001', 1, 'probe-session', ${hash}, 2, '2026-10-21T00:00:00Z')`;
     const repository = new SessionStatisticsDailyRepository(sql as unknown as FolderContentSql);
     const probe = (receiptsSince: string | null) =>
-      repository.factsChangedSince("2026-10-13", "2026-10-20", receiptsSince === null ? null : new Date(receiptsSince));
+      repository.factsChangedSince("2026-10-13", "2026-10-20", receiptsSince === null ? null : new Date(receiptsSince), "Asia/Tokyo");
 
     expect(await probe(null)).toMatchObject({ changed: true, probedAt: expect.any(Date) });
     expect((await probe("2026-10-20T00:00:00Z")).changed).toBe(false);

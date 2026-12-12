@@ -84,7 +84,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 
 #### コーディングエージェントを接続する
 
-管理者でログインし、**設定 → コーディングエージェントの接続**を開いて、ブラウザーからClaude、Codex、Antigravityを接続してください。
+管理者でログインし、**設定 → AI接続と使用量**を開いて、ブラウザーからClaude、Codex、Antigravityを接続してください。
 
 - **Claude**はインストーラーが有効にしたアカウントプールを使います。Claudeの行を展開し、**アカウント追加**を選んでください。
 - **Codex**はデバイスコード認証を使います。ダッシュボードに表示されたURLを開き、ワンタイムコードを入力してください。デバイスコード認証が無効だと表示された場合は、ChatGPTの設定のセキュリティ項目から有効にし、もう一度試してください。
@@ -118,7 +118,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 <a id="other-options"></a>
 ### その他のインストール方法
 
-WindowsでDockerを使わず一式を実行するには、管理者権限のPowerShellで`irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex`を実行してください。詳しくは[Windowsのフルインストーラー](docs/guide/installation.ja.md#windows-full-installer)を参照してください。Windowsにワーカーを追加する場合は[Windowsのワーカーインストーラー](docs/guide/installation.ja.md#windows-worker-installer)、Node.js 22.5以上、pnpm 10.32.1、PostgreSQLで実行する場合は[ソースから実行する](docs/guide/installation.ja.md#running-from-source)を参照してください。
+WindowsでDockerを使わず一式を実行するには、管理者権限のPowerShellで`irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex`を実行してください。詳しくは[Windowsのフルインストーラー](docs/guide/installation.ja.md#windows-full-installer)を参照してください。Windowsにワーカーを追加する場合は[Windowsのワーカーインストーラー](docs/guide/installation.ja.md#windows-worker-installer)、Node.js 24以上、pnpm 10.32.1、PostgreSQLで実行する場合は[ソースから実行する](docs/guide/installation.ja.md#running-from-source)を参照してください。
 
 <a id="documentation"></a>
 ## ドキュメント
@@ -126,7 +126,7 @@ WindowsでDockerを使わず一式を実行するには、管理者権限のPowe
 - [基本概念](docs/guide/concepts.md)はフォルダー、カード、セッション、アシスタント用の常駐セッション、エージェント、モデルプリセット、ノードを説明します。まず[機能の概要](docs/guide/concepts.md#feature-overview)をお読みください。
 - [アーキテクチャ](docs/guide/architecture.md)にはシステム構成図、制御プレーンとワーカーの役割、複数ノード間のルーティング、バックエンド、リポジトリの構成があります。
 - [インストールガイド](docs/guide/installation.ja.md)にはLinuxの1行インストーラー、更新、Tailscale Serve、アンインストール、Windowsのフルインストーラーとワーカーインストーラー、ソースビルド、データベースの初期化、ローカル開発サーバーの手順があります。
-- [設定](docs/guide/configuration.md)はオーケストレーターとワーカーの環境変数、`agents.yaml`、インストーラーが管理するファイル、atomの設定、モデルカタログのデータファイル、シークレットの扱いを説明します。
+- [設定](docs/guide/configuration.md)はオーケストレーターとワーカーの環境変数、中央エージェントプロファイル、インストーラーが管理するファイル、atomの設定、中央のモデルカタログ設定、シークレットの扱いを説明します。
 - [エージェントとツール](docs/guide/agents-and-tools.md)はスキルカタログ（`load_skill`）、MCPツールグループ、作業ツリー、ページ、定期ジョブ、カスタムビュー、添付ファイル、利用統計を説明します。
 - [開発](docs/guide/development.md)にはパッケージの型チェックとテストのスクリプト、Playwrightのテストスイート、スクリーンショットの再生成手順、内部アーキテクチャの資料があります。
 - [デプロイ](docs/guide/deployment.md)はHanielのリリースマニフェスト、データベース移行の一元管理、ワーカーのロールアウトを説明します。

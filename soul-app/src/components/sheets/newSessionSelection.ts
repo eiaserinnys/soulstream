@@ -1,5 +1,7 @@
 import type { SessionAgentOption } from './optimisticSession';
-import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
+import { modelPresetReasonLabel, type ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
+import { getAppLanguage, getAppLocale, translate, translateShared } from '../../i18n/appI18n';
+import { clock24Options } from '../../../../packages/i18n/src/app';
 import {
   buildFolderTreeRows,
   formatFolderDepthLabel,
@@ -43,14 +45,14 @@ export function buildFolderActionSheet(
 ): NewSessionActionSheet {
   const rows = buildFolderTreeRows(sortedFolders, { expandAll: true });
   const options = [
-    '폴더 선택 안 함',
+    translate('app-sessions:selection.noFolder'),
     ...rows.map((row) => formatFolderDepthLabel(row.folder.name, row.depth)),
-    '취소',
+    translate('ui:common.cancel'),
   ];
   return {
     options,
     cancelButtonIndex: options.length - 1,
-    title: '폴더 선택',
+    title: translate('cards:selectFolder'),
   };
 }
 
@@ -69,16 +71,17 @@ export function resolveFolderActionSheetSelection(
 
 export function buildNodeActionSheet(
   nodes: readonly NewSessionNode[],
+  { auto = true }: { auto?: boolean } = {},
 ): NewSessionActionSheet {
   const options = [
-    '자동',
-    ...nodes.map((node) => actionSheetLabel(node.nodeId, '(알 수 없는 노드)')),
-    '취소',
+    ...(auto ? [translate('app-sessions:selection.auto')] : []),
+    ...nodes.map((node) => actionSheetLabel(node.nodeId, translate('app-sessions:selection.unknownNode'))),
+    translate('ui:common.cancel'),
   ];
   return {
     options,
     cancelButtonIndex: options.length - 1,
-    title: '노드 선택',
+    title: translate('cards:selectNode'),
   };
 }
 
@@ -86,12 +89,13 @@ export function resolveNodeActionSheetSelection(
   index: number,
   nodes: readonly NewSessionNode[],
   cancelButtonIndex: number,
+  { auto = true }: { auto?: boolean } = {},
 ): CancelledSelection | SelectedNode {
   if (index === cancelButtonIndex) return { cancelled: true };
-  if (index === 0) return { cancelled: false, nodeId: null };
+  if (auto && index === 0) return { cancelled: false, nodeId: null };
   return {
     cancelled: false,
-    nodeId: nodes[index - 1]?.nodeId ?? null,
+    nodeId: nodes[index - (auto ? 1 : 0)]?.nodeId ?? null,
   };
 }
 
@@ -99,14 +103,14 @@ export function buildAgentActionSheet(
   agents: readonly NewSessionAgent[],
 ): NewSessionActionSheet {
   const options = [
-    '자동 선택',
-    ...agents.map((agent) => actionSheetLabel(agent.name, '(이름 없는 에이전트)')),
-    '취소',
+    translate('app-sessions:selection.autoSelect'),
+    ...agents.map((agent) => actionSheetLabel(agent.name, translate('app-sessions:selection.unnamedAgent'))),
+    translate('ui:common.cancel'),
   ];
   return {
     options,
     cancelButtonIndex: options.length - 1,
-    title: '에이전트 선택',
+    title: translate('cards:selectAgent'),
   };
 }
 
@@ -123,22 +127,25 @@ export function resolveAgentActionSheetSelection(
   };
 }
 
+/** `automatic: false` is for a required model choice, which offers no automatic row. */
 export function buildModelPresetActionSheet(
   presets: readonly ModelPresetAvailability[],
+  { automatic = true }: { automatic?: boolean } = {},
 ): NewSessionActionSheet {
+  const first = automatic ? 1 : 0;
   const options = [
-    '자동 선택',
+    ...(automatic ? [translate('app-sessions:selection.autoSelect')] : []),
     ...presets.map((preset) => formatModelPresetLabel(preset)),
-    '취소',
+    translate('ui:common.cancel'),
   ];
   return {
     options,
     cancelButtonIndex: options.length - 1,
     disabledButtonIndices: presets.flatMap((preset, index) =>
-      preset.available ? [] : [index + 1]),
+      preset.available ? [] : [index + first]),
     destructiveButtonIndex: presets.flatMap((preset, index) =>
-      preset.reason === 'quota_exhausted' ? [index + 1] : []),
-    title: '모델 선택',
+      preset.reason === 'quota_exhausted' ? [index + first] : []),
+    title: translate('cards:selectModel'),
   };
 }
 
@@ -146,10 +153,11 @@ export function resolveModelPresetActionSheetSelection(
   index: number,
   presets: readonly ModelPresetAvailability[],
   cancelButtonIndex: number,
+  { automatic = true }: { automatic?: boolean } = {},
 ): CancelledSelection | SelectedModelPreset {
   if (index === cancelButtonIndex) return { cancelled: true };
-  if (index === 0) return { cancelled: false, modelPresetId: null };
-  const preset = presets[index - 1];
+  if (automatic && index === 0) return { cancelled: false, modelPresetId: null };
+  const preset = presets[index - (automatic ? 1 : 0)];
   if (!preset?.available) return { cancelled: true };
   return { cancelled: false, modelPresetId: preset.id };
 }
@@ -158,11 +166,11 @@ export function resolveSelectedFolderName(
   selectedFolderId: string | null,
   sortedFolders: readonly NewSessionFolder[],
 ): string {
-  if (!selectedFolderId) return '폴더 선택 안 함';
+  if (!selectedFolderId) return translate('app-sessions:selection.noFolder');
   const row = buildFolderTreeRows(sortedFolders, { expandAll: true }).find(
     (item) => item.folder.id === selectedFolderId,
   );
-  if (!row) return '(알 수 없음)';
+  if (!row) return translate('app-sessions:selection.unknown');
   return formatFolderDepthLabel(row.folder.name, row.depth);
 }
 
@@ -170,10 +178,10 @@ export function resolveSelectedAgentName(
   agentId: string | null,
   agents: readonly NewSessionAgent[],
 ): string {
-  if (!agentId) return '자동 선택';
+  if (!agentId) return translate('app-sessions:selection.autoSelect');
   const agent = agents.find((candidate) => candidate.id === agentId);
-  if (!agent) return '(알 수 없음)';
-  return actionSheetLabel(agent.name, '(이름 없는 에이전트)');
+  if (!agent) return translate('app-sessions:selection.unknown');
+  return actionSheetLabel(agent.name, translate('app-sessions:selection.unnamedAgent'));
 }
 
 export function resolveSelectedNodeName(
@@ -181,7 +189,9 @@ export function resolveSelectedNodeName(
   settingsNodeId: string | null | undefined,
 ): string {
   if (!selectedNodeId) {
-    return settingsNodeId ? `자동 (${settingsNodeId})` : '자동';
+    return settingsNodeId
+      ? translate('app-sessions:selection.autoNamed', { name: settingsNodeId })
+      : translate('app-sessions:selection.auto');
   }
   return selectedNodeId;
 }
@@ -193,13 +203,13 @@ export function resolveSelectedModelPresetName(
   presetsFailed: boolean,
   automatic = false,
 ): string {
-  if (!modelPresetId) return '자동 선택';
+  if (!modelPresetId) return translate('app-sessions:selection.autoSelect');
   const preset = presets.find((candidate) => candidate.id === modelPresetId);
   if (!preset) {
-    if (presetsFailed) return '모델 목록을 불러오지 못했습니다';
-    return presetsLoaded ? '모델을 다시 선택해 주세요' : '불러오는 중…';
+    if (presetsFailed) return translate('accounts:models.loadError');
+    return translate(presetsLoaded ? 'app-sessions:selection.reselectModel' : 'cards:loading');
   }
-  if (automatic) return `자동 (${preset.label})${formatModelPresetDetail(preset, false, true)}`;
+  if (automatic) return `${translate('app-sessions:selection.autoNamed', { name: preset.label })}${formatModelPresetDetail(preset, false, true)}`;
   return formatModelPresetLabel(preset, false);
 }
 
@@ -216,59 +226,54 @@ export function formatModelPresetDetail(
   automatic = false,
 ): string {
   const exhausted = preset.reason === 'quota_exhausted';
-  const reason = (!preset.available || exhausted) && preset.reason_label
-    ? preset.reason_label
-    : null;
+  const reason = !preset.available || exhausted ? modelPresetReason(preset) : null;
   const resetTime = preset.resets_at
     ? formatLocalResetTime(preset.resets_at)
     : null;
-  const reset = resetTime ? `${resetTime} 해제` : null;
+  const reset = resetTime ? translate('accounts:quota.resets', { value: resetTime }) : null;
   if (automatic) return [reason, reset].map((part) => (part ? ` · ${part}` : '')).join('');
   const reasonNote = reason ? ` (${reason})` : '';
   if (reset) return `${reasonNote} · ${reset}`;
   if (includeUsageWarning && preset.available && !exhausted && preset.usage_warning) {
-    return `${reasonNote} (사용량 확인 지연)`;
+    return `${reasonNote} (${translate('accounts:quota.delayed')})`;
   }
   return reasonNote;
+}
+
+export function modelPresetReason(
+  preset: ModelPresetAvailability,
+  formatResetTime?: (value: string) => string | null,
+): string | null {
+  if (!preset.reason_label) return null;
+  if (!preset.reason) return preset.reason_label;
+  return modelPresetReasonLabel(preset, translateShared, getAppLanguage(), formatResetTime);
 }
 
 export function formatModelPresetUnavailableReason(
   preset: ModelPresetAvailability,
 ): string | null {
-  if (!preset.reason_label) return null;
-  if (preset.reason !== 'limit_rejected') return preset.reason_label;
-  return reasonWithResetTime(preset);
+  return modelPresetReason(preset, preset.reason === 'limit_rejected' ? formatLocalResetTime : undefined);
 }
 
 export function formatModelPresetMeta(
   preset: ModelPresetAvailability,
 ): string | null {
-  if (!preset.reason_label) return null;
-  if (preset.reason === 'quota_exhausted') return reasonWithResetTime(preset);
+  if (preset.reason === 'quota_exhausted') return modelPresetReason(preset, formatLocalResetTime);
   return preset.available ? null : formatModelPresetUnavailableReason(preset);
-}
-
-function reasonWithResetTime(preset: ModelPresetAvailability): string | null {
-  const resetTime = preset.resets_at
-    ? formatLocalResetTime(preset.resets_at)
-    : null;
-  return resetTime
-    ? `${preset.reason_label} · ${resetTime} 해제`
-    : preset.reason_label;
 }
 
 function formatLocalResetTime(value: string, now: Date = new Date()): string | null {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  const time = `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+  const time = date.toLocaleTimeString(getAppLocale(), clock24Options);
   const isToday = date.getFullYear() === now.getFullYear()
     && date.getMonth() === now.getMonth()
     && date.getDate() === now.getDate();
-  return isToday ? time : `${date.getMonth() + 1}/${date.getDate()} ${time}`;
-}
-
-function twoDigits(value: number): string {
-  return String(value).padStart(2, '0');
+  if (isToday) return time;
+  const day = getAppLanguage() === 'ko'
+    ? `${date.getMonth() + 1}/${date.getDate()}`
+    : date.toLocaleDateString(getAppLocale(), { month: 'numeric', day: 'numeric' });
+  return `${day} ${time}`;
 }
 
 function actionSheetLabel(value: unknown, fallback: string): string {

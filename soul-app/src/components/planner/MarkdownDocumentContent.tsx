@@ -1,5 +1,6 @@
 import { useContinuityScroll } from '../../hooks/useContinuityScroll';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ApiClient } from '../../api/client';
@@ -20,8 +21,9 @@ export function MarkdownDocumentContent({ api, documentId, onClose, visible = tr
   onClose(): void;
   visible?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const duo = useDuoSideBand();
-  useRegisterDuoRailOverride(`document-${documentId}`, duo && visible, [{ id: 'back', label: '뒤로', icon: 'chevron-back', onPress: onClose }]);
+  useRegisterDuoRailOverride(`document-${documentId}`, duo && visible, [{ id: 'back', label: translate('app-shell:chatScreen.back'), icon: 'chevron-back', onPress: onClose }]);
   const t = useTokens();
   const styles = useMemo(() => cardDetailStyles(t), [t]);
   const phone = useDeviceType() === 'phone';
@@ -53,7 +55,7 @@ export function MarkdownDocumentContent({ api, documentId, onClose, visible = tr
     <View style={styles.header}>
       <View style={styles.headerRow}>
         {!duo ? <GlassButton iconOnly size="compact" borderRadius={t.foundation.radius.capsule}
-          accessibilityLabel="뒤로" onPress={onClose}>
+          accessibilityLabel={translate('app-shell:chatScreen.back')} onPress={onClose}>
           <Ionicons name="chevron-back" size={t.foundation.typography.body.fontSize} color={t.colors.textPrimary} />
         </GlassButton> : null}
         {document ? <Text testID="markdown-document-title" style={styles.heading} numberOfLines={3}>
@@ -68,7 +70,7 @@ export function MarkdownDocumentContent({ api, documentId, onClose, visible = tr
         ? [styles.content, { paddingBottom: insets.bottom + t.uiSpacing.xxl }]
         : [styles.content, { paddingBottom: t.uiSpacing.xxl }]}
         keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        {failed ? <Text testID="markdown-document-error" style={styles.error}>문서를 불러오지 못했습니다.</Text> : null}
+        {failed ? <Text testID="markdown-document-error" style={styles.error}>{translate('app-planner:document.loadFailed')}</Text> : null}
         {document ? <PlannerMarkdownText testID="markdown-document-body"
           markdown={removeOverlappingDocumentHeading(document.body, document.title)} /> : null}
       </ScrollView>

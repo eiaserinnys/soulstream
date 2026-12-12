@@ -1,26 +1,29 @@
 /** @vitest-environment jsdom */
 import {act} from "react";
-import {createRoot,type Root} from "react-dom/client";
+import { type Root } from "react-dom/client";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {CardApiError} from "@seosoyoung/soul-ui/cards/card-api";
 import {CardInbox} from "./CardInbox";
 import {useCardStore} from "@seosoyoung/soul-ui/cards/card-store";
 import {useOrchestratorStore} from "../store/orchestrator-store";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 let root:Root,container:HTMLDivElement;
 beforeEach(()=>{
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
- container=document.createElement("div");document.body.append(container);root=createRoot(container);
+ enableReactAct();
+ ({ container, root } = createDomView());
  useCardStore.getState().reset();
  useOrchestratorStore.setState({nodes:new Map([["node",{nodeId:"node",status:"connected"} as any]])});
- vi.stubGlobal("fetch",vi.fn(async(input:unknown)=>({ok:true,json:async()=>String(input).startsWith("/api/cards")?{cards:[]}:String(input).includes("model-presets")?{model_presets:[{id:"sol",label:"Sol",backend:"codex",available:true}]}:{agents:[{id:"roselin",name:"로젤린",default_preset:"sol"}]}})));
+ vi.stubGlobal("fetch",vi.fn(async(input:unknown)=>({ok:true,json:async()=>String(input).startsWith("/api/cards")?{cards:[]}:String(input).includes("model-presets")?{model_presets:[{id:"sol",label:"Quebec",backend:"codex",available:true}]}:{agents:[{id:"agent-q",name:"라온빈",default_preset:"sol"}]}})));
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();vi.unstubAllGlobals();});
 it("opens the complete card dialog from the general list",async()=>{
  const initialBoard=false;
  await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><CardInbox folders={[{id:"f",name:"폴더"} as any]} initialBoard={initialBoard}/></QueryClientProvider>));
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25));});
- await act(()=>{(container.querySelector(`[aria-label="${initialBoard?'새 카드':'카드 추가'}"]`) as HTMLButtonElement).click();});
+ const opener=container.querySelector<HTMLButtonElement>('[aria-label="카드 추가"]')!;
+ opener.focus();
+ await act(()=>opener.click());
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25));});
  const dialog=document.querySelector('[role="dialog"]')!;
  expect(dialog).not.toBeNull();
@@ -36,6 +39,8 @@ it("opens the complete card dialog from the general list",async()=>{
  const request=dialog.querySelector('[aria-label="요청 원문"]')!, execution=dialog.querySelector('details')!;
  expect(request.compareDocumentPosition(execution) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(dialog.querySelector('input[type="file"]')!.compareDocumentPosition(execution) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ await act(()=>dialog.querySelector<HTMLButtonElement>('[aria-label="새 카드 닫기"]')!.click());
+ await vi.waitFor(()=>expect(document.activeElement).toBe(opener));
 });
 
 it("locks an uncertain submission and replays the same snapshot after a lost response or 409", async () => {
@@ -103,7 +108,7 @@ it('keeps completed execution settings on save failure and starts only after ato
  const {CardExecutionSettingsDialog}=await import('./CardExecutionSettings');
  const {dialoguesAssignment}=await import('./dialogues-api');
  const {reviewCard}=await import('./components-review-fixtures');
- const card={...reviewCard,assigneeSessionId:null,folderId:'f',nodeId:'sample-node',assigneeAgentId:'roselin',modelPreset:null};
+ const card={...reviewCard,assigneeSessionId:null,folderId:'f',nodeId:'sample-node',assigneeAgentId:'agent-q',modelPreset:null};
  const saved={...card,modelPreset:'sample-sol',version:card.version+1};
  const save=vi.fn().mockRejectedValueOnce(new CardApiError('저장 실패',422)).mockResolvedValue(saved),start=vi.fn(),close=vi.fn();
  await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><CardExecutionSettingsDialog card={card} folders={[{id:'f',name:'폴더'} as any]} assignment={dialoguesAssignment} startAfterSave onSave={save} onStart={start} onClose={close}/></QueryClientProvider>));
@@ -123,7 +128,7 @@ it('refreshes the destination list immediately when execution settings move a ca
  const {useCardMembership}=await import('./use-card-membership');
  const {dialoguesAssignment}=await import('./dialogues-api');
  const {reviewCard}=await import('./components-review-fixtures');
- const card={...reviewCard,assigneeSessionId:null,folderId:'old',nodeId:'sample-node',assigneeAgentId:'roselin',modelPreset:null};
+ const card={...reviewCard,assigneeSessionId:null,folderId:'old',nodeId:'sample-node',assigneeAgentId:'agent-q',modelPreset:null};
  const saved={...card,folderId:'destination',version:card.version+1};
  let moved=false,listReads=0;
  vi.stubGlobal('fetch',vi.fn(async(input:unknown)=>({ok:true,json:async()=>{
@@ -139,7 +144,6 @@ it('refreshes the destination list immediately when execution settings move a ca
  expect(container.querySelector('[data-destination]')?.textContent).toContain(saved.id);
 });
 
-
 it.each([true,false])('saves title and folder without execution settings (available nodes: %s)', async available=>{
  const {CardCreateDialog}=await import('./CardCreateDialog');
  const onSave=vi.fn().mockResolvedValue({id:'draft'}),onClose=vi.fn();
@@ -154,12 +158,11 @@ it.each([true,false])('saves title and folder without execution settings (availa
  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-
 it('keeps execution settings save inside its modal when rendered by a clickable card',async()=>{
  const {CardExecutionSettingsDialog}=await import('./CardExecutionSettings');
  const {dialoguesAssignment}=await import('./dialogues-api');
  const {reviewCard}=await import('./components-review-fixtures');
- const card={...reviewCard,folderId:'f',assigneeSessionId:null,nodeId:'sample-node',assigneeAgentId:'roselin',modelPreset:'sample-sol'};
+ const card={...reviewCard,folderId:'f',assigneeSessionId:null,nodeId:'sample-node',assigneeAgentId:'agent-q',modelPreset:'sample-sol'};
  const outside=vi.fn();
  await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><div onClick={outside}><CardExecutionSettingsDialog card={card} folders={[{id:'f',name:'폴더'} as any]} assignment={dialoguesAssignment} startAfterSave onSave={async()=>card} onStart={async()=>{}} onClose={()=>{}}/></div></QueryClientProvider>));
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
@@ -167,7 +170,7 @@ it('keeps execution settings save inside its modal when rendered by a clickable 
  expect(outside).not.toHaveBeenCalled();
 });
 
-const executionAssignment=(presets:unknown[]=[{id:'sol',label:'Sol',backend:'codex',available:true,reason:null,reason_label:null,resets_at:null,usage_warning:false}])=>({
+const executionAssignment=(presets:unknown[]=[{id:'sol',label:'Quebec',backend:'codex',available:true,reason:null,reason_label:null,resets_at:null,usage_warning:false}])=>({
  nodes:[{nodeId:'n',status:'connected'}],agents:[{id:'a',name:'에이전트',backend:'codex',default_preset:''}],
  modelPresetCatalog:{status:'ready' as const,nodeId:'n',presets:presets as any},
 });
@@ -256,6 +259,18 @@ it('shows a save failure as a save failure, not a refused start',async()=>{
 });
 
 it('tells the user there is no usable model when the node has none',async()=>{
- await renderExecutionSettings({assignment:executionAssignment([{id:'sol',label:'Sol',backend:'codex',available:false,reason:'not_authenticated',reason_label:'미인증',resets_at:null,usage_warning:false}])});
- expect(document.body.textContent).toContain('쓸 수 있는 모델이 없습니다. 설정의 「코딩 에이전트 연결」에서 이 노드의 로그인을 확인하세요.');
+ await renderExecutionSettings({assignment:executionAssignment([{id:'sol',label:'Quebec',backend:'codex',available:false,reason:'not_authenticated',reason_label:'미인증',resets_at:null,usage_warning:false}])});
+ expect(document.body.textContent).toContain('쓸 수 있는 모델이 없습니다. 설정의 「AI 연결과 사용량」에서 이 노드의 로그인을 확인하세요.');
+});
+
+it('sends closeWhen machine only when the close-when switch is on', async () => {
+ vi.stubGlobal('PointerEvent',MouseEvent);
+ const onSave=vi.fn().mockRejectedValueOnce(new CardApiError('요청을 수정하세요',422)).mockResolvedValue({id:'created'});
+ const {save,setTitle}=await mountCard(onSave);
+ await setTitle('기계 확인 카드');await act(async()=>{save.click();await Promise.resolve();});
+ expect(onSave.mock.calls[0][0].closeWhen).not.toBe('machine');
+ const toggle=document.querySelector<HTMLElement>('[aria-label="기계 확인이 다 맞으면 바로 닫기"]')!;
+ await act(()=>toggle.click());
+ await act(async()=>{save.click();await Promise.resolve();});
+ expect(onSave.mock.calls[1][0].closeWhen).toBe('machine');
 });

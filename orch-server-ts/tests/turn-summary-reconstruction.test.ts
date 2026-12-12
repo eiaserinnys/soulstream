@@ -6,6 +6,37 @@ import {
 } from "../src/turn-summary/turn_summary_repository.js";
 
 describe("turn reconstruction", () => {
+  it("앞 턴 중에 큐에 쌓였던 입력의 턴도 재구성한다", () => {
+    const rows: TurnSummaryEventRow[] = [
+      event(1, "user_message", { text: "첫 요청", input_id: "a" }),
+      event(2, "intervention_sent", { text: "대기 중인 요청", input_id: "b" }),
+      event(3, "assistant_message", { content: "첫 응답" }),
+      event(4, "complete", { input_id: "a" }),
+      event(5, "assistant_message", { content: "대기 중인 요청의 응답" }),
+      event(6, "complete", { input_id: "b" }),
+    ];
+
+    expect(reconstructTurnFromEvents(rows, 6)).toEqual({
+      turnStartEventId: 2,
+      inputId: "b",
+      finalResponseEventId: 5,
+      userText: "대기 중인 요청",
+      assistantText: "대기 중인 요청의 응답",
+    });
+  });
+
+  it("이미 답한 입력은 다음 턴 시작으로 다시 쓰지 않는다", () => {
+    const rows: TurnSummaryEventRow[] = [
+      event(1, "user_message", { text: "요청", input_id: "a" }),
+      event(2, "assistant_message", { content: "첫 응답" }),
+      event(3, "complete", { input_id: "a" }),
+      event(4, "assistant_message", { content: "두 번째 응답" }),
+      event(5, "complete", { input_id: "a" }),
+    ];
+
+    expect(reconstructTurnFromEvents(rows, 5)).toBeNull();
+  });
+
   it("pairs each complete with the last start after the previous complete", () => {
     const rows: TurnSummaryEventRow[] = [
       event(1, "user_message", { text: "첫 요청" }),
@@ -85,25 +116,25 @@ describe("turn reconstruction", () => {
     [
       {
         source: "browser",
-        display_name: "Jubok Kim",
-        user_id: "eiaserinnys@gmail.com",
+        display_name: "Jane Doe",
+        user_id: "operator@example.com",
       },
       {
         kind: "user",
-        displayName: "Jubok Kim",
+        displayName: "Jane Doe",
         source: "browser",
-        userId: "eiaserinnys@gmail.com",
+        userId: "operator@example.com",
       },
     ],
     [
       {
         source: "agent",
-        agent_name: "로젤린",
-        agent_id: "roselin",
+        agent_name: "라온빈",
+        agent_id: "agent-q",
       },
       {
         kind: "agent",
-        agentName: "로젤린",
+        agentName: "라온빈",
       },
     ],
     [
@@ -134,17 +165,17 @@ describe("turn reconstruction", () => {
         text: "개입 요청",
         caller_info: {
           source: "browser",
-          display_name: "Jubok Kim",
-          user_id: "eiaserinnys@gmail.com",
+          display_name: "Jane Doe",
+          user_id: "operator@example.com",
         },
       }),
       event(11, "assistant_message", { content: "응답" }),
       event(12, "complete", {}),
     ], 12)?.speaker).toEqual({
       kind: "user",
-      displayName: "Jubok Kim",
+      displayName: "Jane Doe",
       source: "browser",
-      userId: "eiaserinnys@gmail.com",
+      userId: "operator@example.com",
     });
   });
 

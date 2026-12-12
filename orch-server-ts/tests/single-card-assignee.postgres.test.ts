@@ -1,7 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { beforeAll, beforeEach, afterAll, describe, it, expect } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
-import { prepareCardWorkSchema, appendCardEventTx } from "./card-work-postgres-fixture.js";
+import { appendCardEventTx } from "./card-work-postgres-fixture.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { cardHandlers } from "../src/mcp/card_handlers.js";
@@ -9,27 +8,20 @@ import { cardTools } from "@soulstream/mcp-contract";
 import { z } from "zod";
 import type { McpHostOptions, McpCallContext } from "../src/mcp/types.js";
 
-const migrationUrl = new URL("../../packages/db-schema/sql/migrations/115_single_card_assignee.sql", import.meta.url);
 const human = { actorKind: "user" as const, actorSessionId: null };
 describe("single card ownership", () => {
   let h: PagePostgresHarness, cards: CardControlPlaneService;
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await prepareCardWorkSchema(h);
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
-    // RED runs the old schema; GREEN also exercises the official migration.
-    try { await h.sql.unsafe(await readFile(migrationUrl, "utf8")); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    h = await createPagePostgresHarness({ currentSchema: true });
     await h.sql`INSERT INTO folders(id,name) VALUES ('f','폴더'),('g','다른 폴더')`;
     await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status,execution_registration_id,execution_command_id)
-      VALUES ('owner','node','roselin','sol','running','reg','cmd'),('peer','node','roselin','sol','running','reg2','cmd2'),('wrong','node','other','luna','running','reg3','cmd3')`;
+      VALUES ('owner','node','agent-q','sol','running','reg','cmd'),('peer','node','agent-q','sol','running','reg2','cmd2'),('wrong','node','other','luna','running','reg3','cmd3')`;
     cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx });
   }, 60000);
   beforeEach(async () => { await h.sql`DELETE FROM folder_operations`; await h.sql`DELETE FROM cards`; await h.sql`DELETE FROM events`; await h.sql`UPDATE sessions SET card_id=NULL,caller_session_id=NULL`; });
   afterAll(async () => h?.cleanup());
   const actor = (id = "owner") => ({ actorKind: "agent" as const, actorSessionId: id });
-  async function make(assignee: Parameters<typeof cards.createCard>[0]["assignee"] = { kind: "agent", agentId: "roselin" }) {
+  async function make(assignee: Parameters<typeof cards.createCard>[0]["assignee"] = { kind: "agent", agentId: "agent-q" }) {
     return (await cards.createCard({ ...human, folderId: "f", title: "요청", request: "원문", assignee })).operation.target_id;
   }
   it.each(["status", "work", "reply"])("claims an agent-owned card atomically during %s", async method => {
@@ -83,7 +75,7 @@ describe("single card ownership", () => {
     for (let i = 0; i < 2; i++) expect((await cardHandlers.create_card(options, parsed, context)).isError).not.toBe(true);
     const rows = await h.sql`SELECT * FROM cards`;
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ assignee_kind: "agent", assignee_agent_id: "roselin", assignee_session_id: null, node_id: "node", model_preset: "sol", brief: "인계 내용", status: "queued" });
+    expect(rows[0]).toMatchObject({ assignee_kind: "agent", assignee_agent_id: "agent-q", assignee_session_id: null, node_id: "node", model_preset: "sol", brief: "인계 내용", status: "queued" });
     const explicit = await cards.createCard({ ...actor(), folderId: "f", title: "명시", request: "", assignee: null });
     expect((await cards.getCard(explicit.operation.target_id))!.card).toMatchObject({ assignee_kind: null, node_id: null, model_preset: null });
   });
@@ -98,61 +90,25 @@ describe("single card ownership", () => {
   });
 });
 
-it("migration releases all but the newest card, preserves content and records reversible provenance", async () => {
-  const h = await createPagePostgresHarness();
+it("the schema keeps one active card per assignee session and releases the slot on archive", async () => {
+  const h = await createPagePostgresHarness({ currentSchema: true });
   try {
-    const migration = await readFile(migrationUrl, "utf8");
-    await h.sql`ALTER TABLE cards DROP COLUMN status_changed_at`;
+    const [index] = await h.sql<{ indexdef: string }[]>`
+      SELECT indexdef FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = 'cards' AND indexname = 'uq_cards_assignee_session'`;
+    expect(index?.indexdef).toContain("UNIQUE INDEX");
+    expect(index?.indexdef).toContain("(assignee_session_id)");
+    expect(index?.indexdef).toMatch(/assignee_session_id IS NOT NULL\) AND \(?NOT archived/);
     await h.sql`INSERT INTO folders(id,name) VALUES ('f','폴더')`;
     await h.sql`INSERT INTO sessions(session_id) VALUES ('owner')`;
-    await h.sql`INSERT INTO cards(id,folder_id,position_key,title,request,brief,status,assignee_kind,assignee_session_id,created_at,updated_at,archived)
-      VALUES ('a','f','a','이전','원문','경과','running','session','owner','2026-01-01','2026-02-01',FALSE),
-      ('b','f','b','동률','원문2','경과2','done','session','owner','2026-01-02','2026-02-02',FALSE),
-      ('c','f','c','유지','원문3','경과3','review','session','owner','2026-01-02','2026-02-03',FALSE),
-      ('z','f','z','보관','','','todo','session','owner','2026-01-03','2026-02-04',TRUE)`;
-    await h.sql`INSERT INTO card_reports(id,card_id,title,format,body) VALUES ('r','a','보고','markdown','증거')`;
-    await h.sql`INSERT INTO card_comments(id,card_id,author_kind,body) VALUES ('m','a','user','추가')`;
-    await h.sql`INSERT INTO card_questions(id,card_id,text) VALUES ('q','a','결정?')`;
-    await h.sql`UPDATE cards SET completed_kind='user',completed_user_id='director',completed_at='2026-02-02' WHERE id='b'`;
-    const before = await h.sql`SELECT * FROM cards ORDER BY id`;
-    await h.sql.unsafe(migration);
-    const once = await h.sql`SELECT * FROM cards ORDER BY id`;
-    const audit = await h.sql`SELECT * FROM folder_operations ORDER BY target_id`;
-    expect(audit).toHaveLength(2);
-    for (const id of ["a", "b"]) {
-      const old = before.find(c => c.id === id)!, card = once.find(c => c.id === id)!;
-      expect(card).toEqual({ ...old, assignee_kind: null, assignee_session_id: null, version: old.version + 1, status_changed_at: old.updated_at });
-      expect(audit.find(o => o.target_id === id)).toMatchObject({ operation_type: "release_card_assignee", actor_kind: "system", idempotency_key: `migration-115:release:${id}`, payload_json: { previous_assignee_kind: "session", previous_assignee_session_id: "owner", kept_card_id: "c", rule: "latest_created_card" } });
-    }
-    expect(once.filter(c => c.assignee_session_id).map(c => c.id)).toEqual(["c", "z"]);
-    await h.sql`UPDATE cards SET status_changed_at='2026-03-01' WHERE id='c'`;
-    const updated = await h.sql`SELECT * FROM cards ORDER BY id`;
-    await h.sql.unsafe(migration);
-    expect(await h.sql`SELECT * FROM cards ORDER BY id`).toEqual(updated);
-    expect(await h.sql`SELECT * FROM folder_operations ORDER BY target_id`).toEqual(audit);
-    expect(await h.sql`SELECT body FROM card_reports`).toEqual([{ body: "증거" }]);
-    expect(await h.sql`SELECT body FROM card_comments`).toEqual([{ body: "추가" }]);
-    expect(await h.sql`SELECT text,answer FROM card_questions`).toEqual([{ text: "결정?", answer: null }]);
-    await expect(h.sql`UPDATE cards SET assignee_session_id='owner' WHERE id='a'`).rejects.toMatchObject({ code: "23505", constraint_name: "uq_cards_assignee_session" });
+    await h.sql`INSERT INTO cards(id,folder_id,position_key,title,status,assignee_kind,assignee_session_id,archived)
+      VALUES ('a','f','a','이전','running','session','owner',FALSE),
+      ('z','f','z','보관','todo','session','owner',TRUE)`;
+    await expect(h.sql`INSERT INTO cards(id,folder_id,position_key,title,assignee_kind,assignee_session_id)
+      VALUES ('b','f','b','중복','session','owner')`).rejects.toMatchObject({ code: "23505", constraint_name: "uq_cards_assignee_session" });
+    await expect(h.sql`UPDATE cards SET archived=FALSE WHERE id='z'`).rejects.toMatchObject({ code: "23505", constraint_name: "uq_cards_assignee_session" });
+    await h.sql`UPDATE cards SET archived=TRUE WHERE id='a'`;
+    await h.sql`UPDATE cards SET archived=FALSE WHERE id='z'`;
+    expect(await h.sql`SELECT id FROM cards WHERE assignee_session_id='owner' AND NOT archived`).toEqual([{ id: "z" }]);
   } finally { await h.cleanup(); }
 }, 60000);
-
-it.each(["eligible","archived","foreign"])("migration respects the explicit user exception, %s", async mode => {
-  const h=await createPagePostgresHarness();
-  const owner="41ecc1b4-7476-4866-a220-ab582a8244c5", keep="dcf30b19-f05b-4054-88fa-cc99f05bd03d";
-  try {
-    const migration=await readFile(migrationUrl,"utf8");
-    await h.sql`INSERT INTO folders(id,name) VALUES ('f','폴더')`;
-    await h.sql`INSERT INTO sessions(session_id) VALUES (${owner}),('other')`;
-    await h.sql`INSERT INTO cards(id,folder_id,position_key,title,status,assignee_kind,assignee_session_id,created_at,archived)
-      VALUES (${keep},'f','a','진행 중','running','session',${mode === "foreign" ? "other" : owner},'2026-01-01',${mode === "archived"}),
-      ('a4912668-9320-4435-8407-4dd85e9f755c','f','b','완료1','done','session',${owner},'2026-01-02',FALSE),
-      ('c08dde0f-7c6d-49c9-8a80-5e2626a8399a','f','c','완료2','done','session',${owner},'2026-01-03',FALSE)`;
-    await h.sql.unsafe(migration);
-    const kept=await h.sql`SELECT id,status FROM cards WHERE assignee_session_id=${owner} AND NOT archived`;
-    expect(kept).toEqual([{id:mode === "eligible" ? keep : "c08dde0f-7c6d-49c9-8a80-5e2626a8399a",status:mode === "eligible" ? "running" : "done"}]);
-    const audit=await h.sql`SELECT payload_json FROM folder_operations`;
-    expect(audit).toHaveLength(mode === "eligible" ? 2 : 1);
-    for(const op of audit) expect(op.payload_json.rule).toBe(mode === "eligible" ? "user_override_keep_card" : "latest_created_card");
-  } finally { await h.cleanup(); }
-},60000);

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WebhooksTab } from './WebhooksTab';
 import type { InboundRequest, InboundWebhook, OutboundSubscription, RedeliverOutcome, WebhookDelivery } from '../lib/webhooks-api';
+import { typeInto } from "../tests/dom_test_helpers";
 
 vi.mock('./CatalogSelectionField', () => ({ CatalogSelectionField: ({ label, ariaLabel, value, options, disabled, invalid, message, onValueChange }: any) => <label>{label}<select aria-label={ariaLabel} aria-invalid={invalid || undefined} value={value} disabled={disabled} onChange={event => onValueChange(event.target.value)}><option value="">고르기</option>{options.map((option: any) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>{message}</label> }));
 
@@ -50,7 +51,7 @@ const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Prom
   const url = new URL(String(input), 'https://sample.invalid');
   const path = url.pathname;
   const method = init?.method ?? 'GET';
-  if (path === '/api/persistent-sessions') return sessionFail ? Response.json({}, { status: 503 }) : Response.json({ sessions: [{ session_id: sessionId, display_name: '✨ 영구 세션', agent_name: '로젤린' }] });
+  if (path === '/api/persistent-sessions') return sessionFail ? Response.json({}, { status: 503 }) : Response.json({ sessions: [{ session_id: sessionId, display_name: '✨ 영구 세션', agent_name: '라온빈' }] });
   if (path === '/api/webhooks/inbound') {
     if (method === 'POST') {
       if (pendingIssue) return new Promise<Response>(resolve => { pendingIssue = resolve; });
@@ -131,7 +132,7 @@ async function input(label: string, value: string, blur = false) {
 }
 async function textarea(label: string, value: string) {
   const el = document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!;
-  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await typeInto(el, value);
 }
 async function choose(value: string, label = '대상 세션') {
   const select = document.querySelector<HTMLSelectElement>(`[aria-label="${label}"]`)!;

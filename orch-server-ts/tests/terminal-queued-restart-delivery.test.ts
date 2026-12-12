@@ -81,8 +81,11 @@ const createSessionCacheSeedSinkWithNodeReady = createSessionCacheSeedSink as (
 ) => ReturnType<typeof createSessionCacheSeedSink>;
 
 describe("terminal queued delivery across node restart", () => {
-  it("redelivers seq5046 content when its transcript identity is absent", async () => {
-    const ledger = new RestartDeliveryLedger();
+  it.each([
+    { source: "user_message", intent: "human_live_steer" },
+    { source: "coordinator_request", intent: "durable_next_turn" },
+  ] as const)("redelivers $source content when its transcript identity is absent", async ({ source, intent }) => {
+    const ledger = new RestartDeliveryLedger(source, intent);
     const persistedEventTypes: string[] = [];
     const persistence = makeEventPersistenceTestDouble(async (_sessionId, event) => {
       persistedEventTypes.push(event.type);
@@ -92,8 +95,8 @@ describe("terminal queued delivery across node restart", () => {
       emitSessionUpdated: vi.fn(async () => undefined),
     } as unknown as SessionBroadcaster;
     const agent: AgentProfile = {
-      id: "seosoyoung",
-      name: "서소영",
+      id: "agent-s",
+      name: "새마음",
       backend: "codex",
       workspace_dir: "/workspace/terminal-queued-restart",
     };
@@ -127,18 +130,20 @@ describe("terminal queued delivery across node restart", () => {
       setClaudeSessionId: vi.fn(async () => undefined),
     } as unknown as SessionDB;
     const gate = new TaskDeliveryLedgerGate(true, ledger as never);
-    const executor = new TaskExecutor(
-      () => engine,
+    const executor = new TaskExecutor({
+      engineFactory: () => engine,
       db,
-      persistence.persistence,
+      persistence: persistence.persistence,
       broadcaster,
       logger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      gate,
-    );
+      contextBuilder: {
+        build: async () => undefined,
+        buildFollowupContext: async () => undefined,
+        buildSystemPrompt: async () => undefined,
+      } as never,
+      completionNotifier: { notify: async () => undefined },
+      deliveryConsumptionRecorder: gate,
+    });
     const autoResume = new AutoResumeTransition({
       logger,
       persistence: persistence.persistence,
@@ -334,6 +339,12 @@ describe("terminal queued delivery across node restart", () => {
       );
     expect(modelInputs).toHaveLength(1);
     expect(modelInputs[0]?.prompt).toContain(interventionBody(DELIVERY_ID).text);
+    if (source === "coordinator_request") {
+      expect(modelInputs[0]?.prompt).toContain("<coordinator_request>");
+      expect(modelInputs[0]?.prompt).toContain(JSON.stringify(DELIVERY_ID));
+      expect(modelInputs[0]?.prompt).toContain('"card_id": "example-card"');
+      expect(modelInputs[0]?.prompt).toContain('"sender": "request-sender"');
+    }
     expect(persistedEventTypes.filter((type) => type === "assistant_message"))
       .toHaveLength(1);
     expect(persistedEventTypes.filter((type) => type === "complete")).toHaveLength(1);
@@ -360,15 +371,19 @@ class RestartDeliveryLedger {
     retry: vi.fn(),
   };
 
-  constructor() {
+  constructor(source: string, intent: SessionDeliveryRow["intent"]) {
     const body = interventionBody(DELIVERY_ID);
     const recoverableCreatedAt = new Date(Date.now() - 1_000);
     const canonical = buildCanonicalDeliveryPayload({
       text: String(body.text),
       user: String(body.user),
-      source: String(body.source),
+      source,
       completionId: String(body.completion_id),
       relationKey: String(body.relation_key),
+      context: source === "coordinator_request" ? [{
+        key: source,
+        content: { delivery_id: DELIVERY_ID, card_id: "example-card", sender: "request-sender" },
+      }] : undefined,
     });
     this.row = {
       ...makeDeliveryRow({
@@ -376,8 +391,8 @@ class RestartDeliveryLedger {
         targetSessionId: SESSION_ID,
         relationKey: String(body.relation_key),
         completionId: String(body.completion_id),
-        intent: "human_live_steer",
-        source: "user_message",
+        intent,
+        source,
         payloadHash: canonical.payloadHash,
         payload: canonical.payload,
         createdAt: recoverableCreatedAt,
@@ -483,9 +498,17 @@ class RestartDeliveryLedger {
       || this.row.attempt_token !== attemptToken
     ) return null;
     this.row.state = "dispatching";
-    this.row.dispatching_at = new Date();
     this.trace.push("dispatching");
     return structuredClone(this.row);
+  });
+
+  readonly markRunnerHandoff = vi.fn(async (deliveryIds: string[]) => {
+    if (
+      !deliveryIds.includes(DELIVERY_ID)
+      || (this.row.state !== "dispatching" && this.row.state !== "queued")
+    ) return 0;
+    this.row.dispatching_at ??= new Date();
+    return 1;
   });
 
   readonly markQueued = vi.fn(async (

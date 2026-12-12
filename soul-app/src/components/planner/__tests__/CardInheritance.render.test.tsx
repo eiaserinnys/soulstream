@@ -1,13 +1,12 @@
 jest.mock('../../../theme/useDeviceType', () => ({ ...jest.requireActual('../../../theme/useDeviceType'), useDeviceType: jest.fn(() => 'phone') }));
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
 jest.mock('../../events/CopyableAssistantMarkdown', () => ({ CopyableAssistantMarkdown: () => null }));
 jest.mock('../PlannerMarkdownText', () => ({ PlannerMarkdownText: ({ markdown }: any) => require('react').createElement(require('react-native').Text, null, markdown) }));
 jest.mock('../CardAssignmentSheet', () => ({ CardAssignmentSheet: () => null }));
 jest.mock('../../../hooks/usePlannerReads', () => ({ usePlannerFolderSessions: () => ({ data: null, loading: false, error: null }) }));
-jest.mock('../../sheets/useNewSessionSelection', () => ({ useNewSessionSelection: () => ({ selectedAgentName: '로젤린', selectedNodeName: '', selectedModelPresetName: '자동 선택', agents: [] }) }));
+jest.mock('../../sheets/useNewSessionSelection', () => ({ useNewSessionSelection: () => ({ selectedAgentName: '라온빈', selectedNodeName: '', selectedModelPresetName: '자동 선택', agents: [] }) }));
 jest.mock('../../useSessionCardAnimation', () => ({ useSessionCardAnimation: () => {
   const { Animated } = require('react-native');
   return { pulse: new Animated.Value(0), shimmer: new Animated.Value(0), reducedMotion: true, appActive: true, animationEnabled: false };
@@ -33,12 +32,12 @@ import { useNodeConnectivityStore } from '../../../store/nodeConnectivityStore';
 // promises) must settle inside act before RNTL's cleanup yields to the event loop.
 const settleTimers = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
 const card = cardFixture({ status: 'review', assigneeSessionId: 'root', nodeId: 'node-1' });
-const root = { agentSessionId: 'root', displayName: '담당 세션', agentId: 'roselin', nodeId: 'node-1', modelPreset: 'sol', status: 'idle', createdAt: '', updatedAt: '' };
+const root = { agentSessionId: 'root', displayName: '담당 세션', agentId: 'agent-q', nodeId: 'node-1', modelPreset: 'sol', status: 'idle', createdAt: '', updatedAt: '' };
 const child = { ...root, agentSessionId: 'child', displayName: '작업 세션', callerSessionId: 'root' };
 const detail = { card, sessions: [root, child], questions: [], comments: [], reports: [{ id: 'r', cardId: card.id, title: '보고', body: '결론\n![사진](https://test/one.png)\n![사진2](https://test/two.png)', format: 'markdown', createdAt: '' }] };
 beforeEach(() => {
   jest.mocked(useDeviceType).mockReturnValue('phone');
-  useSettingsStore.setState({ serverUrl: 'https://cards.test', nodeId: 'node-1', cardAssignments: { 'https://cards.test': { folderId: card.folderId, nodeId: null, agentId: 'roselin', modelPreset: null } } });
+  useSettingsStore.setState({ serverUrl: 'https://cards.test', nodeId: 'node-1', cardAssignments: { 'https://cards.test': { folderId: card.folderId, nodeId: null, agentId: 'agent-q', modelPreset: null } } });
   useNodeConnectivityStore.getState().reset();
   useCardStore.setState({ rows: {}, details: {} });
   useSessionStore.setState({ sessions: { root, child }, catalog: { sessions: {}, folders: [{ id: card.folderId, name: '폴더' }] as any } });
@@ -101,6 +100,7 @@ test('커멘트 입력은 ChatComposer이고 업로드 URL을 본문으로 전�
   jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValue({ canceled: false, assets: [{ uri: 'file://one.png', name: '사진.png', mimeType: 'image/png' }] } as any);
   const api = { getCard: jest.fn().mockResolvedValue(detail), uploadAttachment: jest.fn().mockResolvedValue({ path: '/tmp/사진.png' }), addCardComment: jest.fn().mockResolvedValue({ id: 'saved', body: '본문', authorKind: 'user', createdAt: '' }) };
   const screen = await content(api);
+  fireEvent.press(screen.getByLabelText('지시 적기'));
   expect(screen.UNSAFE_getByType(ChatComposer).props.placeholder).toBe('커멘트');
   const contentRow = screen.getByTestId('chat-composer-content-row');
   expect(StyleSheet.flatten(contentRow.props.style)).toMatchObject({ flexDirection: 'row', flexWrap: 'nowrap' });
@@ -118,6 +118,7 @@ test('커멘트 입력은 ChatComposer이고 업로드 URL을 본문으로 전�
 test('담당 세션이 없으면 첨부 캡은 곧 지원 안내를 연다', async () => {
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const screen = await content({ getCard: jest.fn().mockResolvedValue({ ...detail, card: { ...card, assigneeSessionId: null } }) });
+  fireEvent.press(screen.getByLabelText('지시 적기'));
   fireEvent.press(screen.getByTestId('chat-composer-attach-button'));
   expect(Alert.alert).toHaveBeenCalledWith('곧 지원', expect.any(String));
 });
@@ -141,11 +142,13 @@ test('오늘 입력은 ChatComposer의 한 줄 시작·폰트·버튼을 상속�
   expect(flat(input.props.style).minHeight).toBe(Math.max(composer.contentMinHeight, lineHeight + composer.inputPaddingVertical * 2));
   expect(flat(input.props.style).height).toBe(flat(input.props.style).minHeight);
   expect(input.props.textAlignVertical).toBe('center');
-  expect(screen.getByText(/로젤린 · node-1 · 자동 선택/)).toBeTruthy();
+  expect(screen.getByText(/라온빈 · node-1 · 자동 선택/)).toBeTruthy();
   expect(screen.getAllByTestId('chat-composer-send-button')).toHaveLength(1);
 });
 test('말풍선 전체 탭으로 접고 펼치며 별도 더 보기 터치 프레임이 없다', async () => {
-  const screen = await content();
+  const request = '첫째 줄\n둘째 줄\n셋째 줄\n넷째 줄';
+  const screen = await content({ getCard: jest.fn().mockResolvedValue({ ...detail, card: { ...card, request } }) });
+  fireEvent(screen.getByTestId('card-text-measure', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{}, {}, {}, {}] } });
   expect(flat(screen.getByTestId('card-fold-request').props.style)?.minHeight).toBeUndefined();
   const fold = screen.getByLabelText('report-r 자세히');
   fireEvent.press(fold);

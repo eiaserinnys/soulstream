@@ -5,11 +5,11 @@ import {
   AUTH_COOKIE_NAME,
   DashboardAccessError,
   createApp,
-  parseOrchServerConfig,
   type SessionStatisticsRouteOptions,
 } from "../src/index.js";
 import { sessionStatisticsSourceKey } from "../src/usage/session_statistics_aggregate.js";
 import { SessionStatisticsService } from "../src/usage/session_statistics_service.js";
+import { SessionStatisticsDailyService } from "../src/usage/session_statistics_daily_service.js";
 import type {
   SessionStatisticsReadRequest,
   SessionStatisticsReadResult,
@@ -21,15 +21,12 @@ import {
   read as createStatisticsRead,
   usageRow as statisticsUsageRow,
 } from "./fixtures/session_statistics_aggregation.fixtures.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
-const config = parseOrchServerConfig({
-  environment: "production",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "statistics-service-token",
-});
+const config = createTestOrchConfig({ environment: "production", authBearerToken: "statistics-service-token" });
 
 const folders = [
   { id: "hidden-root", name: "Hidden root", parentFolderId: null },
@@ -40,6 +37,46 @@ const folders = [
 ];
 
 describe("session statistics routes", () => {
+  it("ignores legacy timezone queries and uses the configured timezone", async () => {
+    const service = {
+      getOverview: async (input: SessionStatisticsReadRequest) => ({
+        range: { timezone: input.timezone }, by_model: [], options: { models: [] }, series: [],
+      }),
+      getDay: async () => ({}),
+    } as unknown as SessionStatisticsRouteOptions["service"];
+    const harness = createHarness(service);
+    try {
+      const response = await harness.app.inject({ method: "GET", url: "/api/session-statistics?timezone=Pacific%2FAuckland",
+        headers: { authorization: "Bearer statistics-service-token" } });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().range.timezone).toBe("Asia/Tokyo");
+    } finally { await harness.app.close(); }
+  });
+  it("returns the available daily statistics when more than seven days are not ready", async () => {
+    const source = createStatisticsRead([statisticsUsageRow()]) as SessionStatisticsReadResult;
+    const metadata = { ...source, rows: [], range: { ...source.range, period: "all" as const,
+      since: "2026-10-01", effective_until: "2026-10-20", until: "2026-10-20", bucket: "month" as const } };
+    const repository = {
+      read: vi.fn(async () => { throw new Error("full scan timed out"); }),
+      readMetadata: vi.fn(async () => metadata),
+      readSlice: vi.fn(async () => source),
+      daily: { load: vi.fn(async () => []), sourceMax: vi.fn(async () => new Map<string, string>()),
+        factsChangedSince: vi.fn(async () => ({ changed: false, probedAt: new Date() })),
+        save: vi.fn(async () => {}), withLock: vi.fn(async () => true) },
+    };
+    const service = new SessionStatisticsDailyService(async () => repository, catalog);
+    service.close();
+    const harness = createHarness(service);
+    try {
+      const response = await harness.app.inject({ method: "GET", url: "/api/session-statistics?period=all",
+        headers: { authorization: "Bearer statistics-service-token" } });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().unprepared_days).toEqual({ count: 19, from: "2026-10-01", to: "2026-10-19" });
+      expect(repository.read).not.toHaveBeenCalled();
+    } finally {
+      await harness.app.close();
+    }
+  });
   it("serves overview through cookie and Bearer auth with one fixed KST clock value", async () => {
     const harness = createHarness();
     try {
@@ -62,7 +99,7 @@ describe("session statistics routes", () => {
       expect(harness.now).toHaveBeenCalledTimes(2);
       expect(harness.read.mock.calls[0]?.[0]).toMatchObject({
         query: { period: "week", anchor: "2026-10-20" },
-        timezone: "Asia/Seoul",
+        timezone: "Asia/Tokyo",
         asOf: "2026-10-20T01:02:03.000Z",
       });
       expect(harness.getOverview).toHaveBeenCalledTimes(2);
@@ -162,7 +199,7 @@ describe("session statistics routes", () => {
       expect(result.range).toMatchObject({
         period: "all",
         since: "2018-01-01",
-        timezone: "Asia/Seoul",
+        timezone: "Asia/Tokyo",
       });
       expect(result.totals.metrics).toMatchObject({
         total_tokens: 125,
@@ -195,6 +232,34 @@ describe("session statistics routes", () => {
     }
   });
 
+  it("answers an identical query from a 15 second cache with one repository read", async () => {
+    const repository = createScopedStatisticsRepository();
+    const harness = createHarness(new SessionStatisticsService(async () => repository, catalog));
+    const url = "/api/session-statistics?period=all&anchor=2026-10-20";
+    const headers = { cookie: `${AUTH_COOKIE_NAME}=restricted` };
+    const at = (time: string) => harness.now.mockReturnValue(new Date(time));
+    try {
+      const [first, concurrent] = await Promise.all([
+        harness.app.inject({ method: "GET", url, headers }),
+        harness.app.inject({ method: "GET", url, headers }),
+      ]);
+      at("2026-10-20T01:02:17.000Z");
+      const cached = await harness.app.inject({ method: "GET", url, headers });
+      expect([first.statusCode, concurrent.statusCode, cached.statusCode]).toEqual([200, 200, 200]);
+      expect(cached.json()).toEqual(first.json());
+      expect(repository.read).toHaveBeenCalledTimes(1);
+
+      await harness.app.inject({ method: "GET", url, headers: { cookie: `${AUTH_COOKIE_NAME}=dashboard-token` } });
+      expect(repository.read).toHaveBeenCalledTimes(2);
+
+      at("2026-10-20T01:02:19.000Z");
+      await harness.app.inject({ method: "GET", url, headers });
+      expect(repository.read).toHaveBeenCalledTimes(3);
+    } finally {
+      await harness.app.close();
+    }
+  });
+
   it("rejects restricted access with no visible folders before validating query or reading", async () => {
     const harness = createHarness();
     harness.listFolders.mockRejectedValueOnce(new Error("folder list should not be read"));
@@ -222,8 +287,7 @@ describe("session statistics routes", () => {
     "/api/session-statistics?period%5Bvalue%5D=week",
     "/api/session-statistics?period=week&period=month",
     "/api/session-statistics?period=year",
-    "/api/session-statistics?provider=not-supported",
-    "/api/session-statistics?timezone=UTC",
+    "/api/session-statistics?provider=Not%20Valid",
     "/api/session-statistics?anchor=2026-02-30",
     "/api/session-statistics?model=%20%20",
     "/api/session-statistics?project_ids=one,,two",
@@ -363,6 +427,7 @@ function createHarness(serviceOverride?: SessionStatisticsRouteOptions["service"
     folderProvider: { listFolders },
     now,
     modelCatalog: catalog,
+    systemTimezone: () => "Asia/Tokyo",
   } as unknown as SessionStatisticsRouteOptions;
   const app = createApp({
     config,
@@ -436,7 +501,7 @@ function createScopedStatisticsRepository() {
           since,
           until: "2026-10-21",
           effective_until: "2026-10-21",
-          timezone: "Asia/Seoul",
+          timezone: input.timezone,
           bucket: "month",
         },
       };

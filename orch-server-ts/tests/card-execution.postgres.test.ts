@@ -1,7 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
-import { prepareCardWorkSchema, appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
@@ -16,13 +15,10 @@ import { NodeCommandTransportError } from "../src/session/session_command_transp
 describe("user card execution transport",()=>{
   let h:PagePostgresHarness,cards:CardControlPlaneService;
   beforeAll(async()=>{
-    h=await createPagePostgresHarness(); await prepareCardWorkSchema(h);
-    await h.sql.unsafe(await readFile(new URL('../../packages/db-schema/sql/migrations/116_card_execution_requests.sql',import.meta.url),'utf8'));
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql.unsafe(await readFile(new URL('../../packages/db-schema/sql/migrations/113_card_orchestration.sql',import.meta.url),'utf8'));
+    h=await createPagePostgresHarness({ currentSchema: true });
     await h.sql`INSERT INTO folders(id,name) VALUES('work','작업'),('target','대상')`;
     cards=new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql),{appendEventTx:appendCardEventTx},
-      undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,{defaultExecutionNodeId:"eiaserinnys"});
+      undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,{defaultExecutionNodeId:()=>"node-a"});
   },60000);
   afterAll(async()=>h?.cleanup());
   type FailureHooks=Pick<CardExecutionOptions,"onConfirmedFailureTx"|"onConfirmedFailureCommitted">;
@@ -126,7 +122,7 @@ describe("user card execution transport",()=>{
       }
       return {type:"ack",status:"ok"};
     }};
-    const runtime=await createCardDispatchRuntime({ defaultExecutionNodeId:"eiaserinnys",
+    const runtime=await createCardDispatchRuntime({ defaultExecutionNodeId:()=>"node-a",
       sqlResolver:{resolveSql:async()=>h.liveSql,close:async()=>undefined},
       router:{selectNodeForCreate:({nodeId,profileId,modelPresetId}:{nodeId:string;profileId:string;modelPresetId?:string})=>({nodeId,profileId,modelPresetId:modelPresetId??"model"}),
         createSession,routeExistingSessionPendingCommand:routeExisting,waitForCreatedSession:async()=>true} as any,

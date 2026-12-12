@@ -4,7 +4,7 @@
  * 한 transport(=session)마다 본 함수로 새 McpServer 인스턴스를 생성하여 connect한다.
  * SDK 예제(`simpleStreamableHttp.ts`) 패턴과 동일.
  */
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import type { McpRuntime } from "./runtime.js";
 import { createInventoryMcpServer, type McpToolAccess } from "./tool_access.js";
@@ -18,7 +18,6 @@ import { registerPageTools } from "./tools/page.js";
 import { registerCardOrchestrationTools } from "./tools/card_orchestration.js";
 import { registerRecurringJobTools } from "./tools/recurring_jobs.js";
 import { registerReflectTools } from "./tools/reflect.js";
-import { registerLiveCardView } from "./tools/live_card_view.js";
 import { registerFolderTools } from "./tools/folder.js";
 import { registerSessionMgmtTools } from "./tools/session_mgmt.js";
 import { registerPersistentSessionTools } from "./tools/persistent_session.js";
@@ -30,20 +29,24 @@ import { ownedAgentTools } from "@soulstream/mcp-contract";
 import { registerOrchestratorTools } from "./orchestrator_tools.js";
 import { registerExternalLlmTools } from "./tools/external_llm.js";
 import { registerChatUiTools } from "./tools/chat_ui.js";
-import { registerPersistentReportTools } from "./tools/persistent_report.js";
 import { registerAttachmentTools } from "./tools/attachments.js";
 import { registerNodePairingTools } from "./tools/node_pairing.js";
+import { registerSettingsApiTools } from "./tools/settings_api.js";
 import { registerWebhookTools } from "./tools/webhooks.js";
+import { registerDeliveryTools } from "./tools/deliveries.js";
+import { registerToolSequenceTool } from "./tools/tool_sequence.js";
 
 export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): McpServer {
   const server = new McpServer({
     name: "soul-server-ts",
     version: "0.0.1",
   });
-  const inventoryServer = createInventoryMcpServer(server, runtime, access);
+  const registeredTools = new Map<string, RegisteredTool>();
+  const inventoryServer = createInventoryMcpServer(server, runtime, access, registeredTools);
   registerReflectTools(inventoryServer, runtime);
   registerSessionQueryTools(inventoryServer, runtime);
   registerSessionMgmtTools(inventoryServer, runtime);
+  registerDeliveryTools(inventoryServer, runtime);
   registerPersistentSessionTools(inventoryServer, runtime);
   registerPersistentSessionSettingsTools(inventoryServer, runtime);
   registerClaudeRuntimeTools(inventoryServer, runtime);
@@ -52,7 +55,6 @@ export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): Mcp
   registerAgentConfigTools(inventoryServer, runtime);
   registerMultiNodeTools(inventoryServer, runtime);
   registerFolderTools(inventoryServer, runtime);
-  registerLiveCardView(inventoryServer, runtime);
   registerCustomViewTools(inventoryServer, runtime);
   registerPageTools(inventoryServer, runtime);
   registerWorktreeTools(inventoryServer, runtime);
@@ -61,10 +63,11 @@ export function buildMcpServer(runtime: McpRuntime, access?: McpToolAccess): Mcp
   registerCardOrchestrationTools(inventoryServer, runtime);
   registerExternalLlmTools(inventoryServer, runtime);
   registerChatUiTools(inventoryServer, runtime);
-  registerPersistentReportTools(inventoryServer, runtime);
   registerAttachmentTools(inventoryServer, runtime);
   registerNodePairingTools(inventoryServer, runtime);
   registerWebhookTools(inventoryServer, runtime);
+  registerSettingsApiTools(inventoryServer, runtime);
   registerNodeServicesObservationTool(inventoryServer, runtime);
+  registerToolSequenceTool(inventoryServer, runtime, registeredTools);
   return server;
 }

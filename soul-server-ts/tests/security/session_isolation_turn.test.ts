@@ -13,7 +13,7 @@ function decision(tier: "full" | "restricted"): ExecutionSecurityDecision {
     tier,
     policyVersion: 1,
     reason: tier === "restricted" ? "untrusted-preset" : "trusted",
-    presetId: tier === "restricted" ? "deepseek-flash-4.1" : "claude-opus",
+    presetId: tier === "restricted" ? "deepseek-uniform-4.1" : "claude-sigma",
   };
 }
 

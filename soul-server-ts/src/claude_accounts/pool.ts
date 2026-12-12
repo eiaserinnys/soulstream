@@ -1,9 +1,10 @@
-import type { ClaudeAccountPool } from "@soulstream/wire-schema";
+import type { ClaudeAccountPool, ClaudeAccountScopedWindow } from "@soulstream/wire-schema";
 import { ANTHROPIC_USAGE_URL } from "@soulstream/wire-schema/claude-oauth";
 import type { ProviderLimits, ProviderQuota } from "../auth/provider_limits.js";
 import {
   effectiveWindowUsedPercent,
   isUsageExhaustedForScope,
+  scopedWindowsOf,
   usageExhaustionResetMs,
 } from "@soulstream/wire-schema/claude-account-usage";
 import { isBlockedForScope, isScopeBlockActive } from "./selector.js";
@@ -47,7 +48,7 @@ function computeWeeklyRemainingForScope(
   }
 
   const sevenDay = account.usage.seven_day;
-  const fableWeekly = account.usage.fable_weekly;
+  const scoped = scopedWindowsOf(account.usage).find((window) => window.key === scope);
 
   if (scope === "all") {
     const used = effectiveWindowUsedPercent(sevenDay, nowMs);
@@ -60,7 +61,7 @@ function computeWeeklyRemainingForScope(
     };
   }
 
-  // scope === "fable": must pass both seven_day and fable_weekly when present
+  // 모델 범위 scope: seven_day와 전용 창이 있으면 둘 다 통과해야 한다
   const candidates: Array<{ remaining: number; resetsAt: string | null }> = [];
   const sevenUsed = effectiveWindowUsedPercent(sevenDay, nowMs);
   if (sevenUsed !== null && sevenDay) {
@@ -69,11 +70,11 @@ function computeWeeklyRemainingForScope(
       resetsAt: sevenDay.resets_at,
     });
   }
-  const fableUsed = effectiveWindowUsedPercent(fableWeekly, nowMs);
-  if (fableUsed !== null && fableWeekly) {
+  const scopedUsed = effectiveWindowUsedPercent(scoped, nowMs);
+  if (scopedUsed !== null && scoped) {
     candidates.push({
-      remaining: clampPercent(100 - fableUsed),
-      resetsAt: fableWeekly.resets_at,
+      remaining: clampPercent(100 - scopedUsed),
+      resetsAt: scoped.resets_at,
     });
   }
 
@@ -93,14 +94,14 @@ function computeWeeklyRemainingForScope(
 
   return {
     remainingPercent: bottleneck.remaining,
-    resetsAt: bottleneck.resetsAt ?? fableWeekly?.resets_at ?? sevenDay?.resets_at ?? null,
+    resetsAt: bottleneck.resetsAt ?? scoped?.resets_at ?? sevenDay?.resets_at ?? null,
   };
 }
 
 export function computeEarliestAvailableAt(
   accounts: Array<Pick<ClaudeAccountView, "id" | "enabled" | "auth_state" | "usage">>,
   blocksByAccount: Record<string, ClaudeAccountBlocksRecord | undefined>,
-  scope: ClaudeAccountScope,
+  scope: ClaudeAccountScope | readonly string[],
   nowMs: number,
 ): string | null {
   let earliestMs = Number.POSITIVE_INFINITY;
@@ -121,11 +122,11 @@ export function computeEarliestAvailableAt(
     }
 
     const activeEntries: ClaudeScopeBlockEntry[] = [];
-    if (isScopeBlockActive(blocks?.all, nowMs) && blocks?.all) {
-      activeEntries.push(blocks.all);
-    }
-    if (scope === "fable" && isScopeBlockActive(blocks?.fable, nowMs) && blocks?.fable) {
-      activeEntries.push(blocks.fable);
+    for (const key of new Set(["all", ...(typeof scope === "string" ? [scope] : scope)])) {
+      const entry = blocks?.[key];
+      if (entry && isScopeBlockActive(entry, nowMs)) {
+        activeEntries.push(entry);
+      }
     }
 
     // If any applicable active block has resets_at === null (indefinite), this account's unblock time is unknown
@@ -228,6 +229,38 @@ export function computePoolSummary(
   };
 }
 
+function scopedKeys(
+  accounts: readonly ClaudeAccountView[],
+  blocksByAccount: Record<string, ClaudeAccountBlocksRecord | undefined>,
+): string[] {
+  const keys = accounts.flatMap((account) => [
+    ...scopedWindowsOf(account.usage).map((window) => window.key),
+    ...Object.keys(blocksByAccount[account.id] ?? {}),
+  ]);
+  return [...new Set(keys)].filter((key) => key !== "all");
+}
+
+export function computeScopedPools(
+  accounts: ClaudeAccountView[],
+  blocksByAccount: Record<string, ClaudeAccountBlocksRecord | undefined>,
+  nowMs: number,
+): Record<string, ClaudeAccountPool> {
+  return Object.fromEntries(scopedKeys(accounts, blocksByAccount).map((key) =>
+    [key, computePoolSummary(accounts, blocksByAccount, key, nowMs)]));
+}
+
+/** 창 key마다 가장 여유 있는 계정의 모델 범위 창. */
+export function pickBestScopedWindows(
+  accounts: ClaudeAccountView[],
+  blocksByAccount: Record<string, ClaudeAccountBlocksRecord | undefined>,
+  nowMs: number,
+): ClaudeAccountScopedWindow[] {
+  return scopedKeys(accounts, blocksByAccount).flatMap((key) => {
+    const best = pickBestAccountForScope(accounts, blocksByAccount, key, nowMs);
+    return scopedWindowsOf(best?.account.usage).find((window) => window.key === key) ?? [];
+  });
+}
+
 function isoToEpochSeconds(iso: string | null | undefined): number | null {
   if (!iso) {
     return null;
@@ -242,10 +275,10 @@ function isoToEpochSeconds(iso: string | null | undefined): number | null {
 export function claudeLimitsFromAccountPool(params: {
   accountList: ClaudeAccountList;
   bestGeneralAccount: ClaudeAccountView | null;
-  bestFableAccount: ClaudeAccountView | null;
+  bestScopedWindows: readonly ClaudeAccountScopedWindow[];
   source?: string;
 }): ProviderLimits {
-  const { accountList, bestGeneralAccount, bestFableAccount } = params;
+  const { accountList, bestGeneralAccount, bestScopedWindows } = params;
   const source = params.source ?? ANTHROPIC_USAGE_URL;
   const quotas: ProviderQuota[] = [];
 
@@ -300,13 +333,11 @@ export function claudeLimitsFromAccountPool(params: {
     });
   }
 
-  if (bestFableAccount?.usage.fable_weekly) {
-    const fableWeekly = bestFableAccount.usage.fable_weekly;
-    const usedPct = clampPercent(fableWeekly.used_percent);
-    const resetEpoch = isoToEpochSeconds(fableWeekly.resets_at);
+  for (const scoped of bestScopedWindows) {
+    const usedPct = clampPercent(scoped.used_percent);
     quotas.push({
-      id: "claude:weekly_scoped:fable",
-      label: "Fable",
+      id: `claude:weekly_scoped:${scoped.key}`,
+      label: scoped.label,
       window: "7d",
       unit: null,
       used: null,
@@ -314,21 +345,19 @@ export function claudeLimitsFromAccountPool(params: {
       limit: null,
       usedPercent: usedPct,
       remainingPercent: clampPercent(100 - usedPct),
-      resetAt: resetEpoch,
-      model: "fable",
+      resetAt: isoToEpochSeconds(scoped.resets_at),
+      model: scoped.label,
       source,
     });
   }
 
   const observedAt =
     bestGeneralAccount?.observed_at ??
-    bestFableAccount?.observed_at ??
     accountList.accounts.find((acc) => acc.observed_at !== null)?.observed_at ??
     null;
 
   const planType =
     bestGeneralAccount?.plan ??
-    bestFableAccount?.plan ??
     accountList.accounts[0]?.plan ??
     null;
 
@@ -350,6 +379,6 @@ export function claudeLimitsFromAccountPool(params: {
     mode: "pool",
     accounts: accountList.accounts,
     pool: accountList.pool,
-    fable_pool: accountList.fable_pool,
+    scoped_pools: accountList.scoped_pools,
   };
 }

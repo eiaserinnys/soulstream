@@ -1,3 +1,4 @@
+import { cardNowHistoryPage } from "./card_now_history.js";
 import { readRemainingCardDecision } from './card_remaining_evidence_reader.js';
 import type { CardCommand } from './state/card_decision_facts.js';
 import { cardServerEvidenceReader } from './card_server_evidence_reader.js';
@@ -8,7 +9,10 @@ import { CARD_FAILURES, formatCardDecisionFailure } from './state/card_decision_
 import { humanCardEvidence } from './state/card_human_evidence.js';
 import { assertCardCommandEntrance } from './state/card_command_entrance.js';
 import type { CardBindingValues } from './state/card_write_intent.js';
-import { patchCardTx } from "./control_plane/card_patch.js";
+import { patchCardContentTx, patchDecidedCardTx, type CardContentWrite } from "./control_plane/card_patch.js";
+import { isConnectedMessaging } from "../settings/messaging_policy.js";
+import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
+import { SessionDeliveryLookupRepository } from "../control_plane/repositories/session_delivery_lookup_repository.js";
 import { PersistentReportService, type PublishPersistentReports } from "../session/persistent_report_service.js";
 import { readCardBoardSessions } from "../session/card_board_connections.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
@@ -28,9 +32,14 @@ import { readSupervisedCardContext } from "./supervised_card_context.js";
 import {
   parseCardReference,
   cardQuestionInputIssues,
+  cardQuestionTitleSchema,
   type CardReferenceLookupResult,
+  type CardCheck,
+  type CardCloseWhen,
+  type CardVerdict,
   type FolderStatus,
   type SupervisedCardSnapshot,
+  type CardVerificationCondition,
 } from "@soulstream/mcp-contract";
 import { cardQuestionOptionLabels, type CardQuestionAttachmentInput, type CardQuestionKind, type CardQuestionOption } from "@soulstream/wire-schema/card-questions";
 import { resolveCardQuestionAnswer, type CardQuestionAnswerInput } from "./card_question_rules.js";
@@ -40,10 +49,12 @@ import { CardMcpReadService } from "./card_mcp_read.js";
 import { readCardSessionMessages, type CardSessionMessagesQuery } from "./card_session_messages.js";
 import { readCardProgress } from "./card_progress_repository.js";
 import { randomUUID } from "node:crypto";
-import { generateKeyBetween } from "@soulstream/fractional-position";
+import { cardPositionTx } from "./card_position.js";
 import { CardRepository } from "./control_plane/card_repository.js";
+import { readCardLinks, replaceCardLinks, type CardLinkInput, type CardLinkQueueTarget } from "./card_links.js";
+import { registerCardCreatedNoticeTx, registerCardNoticesTx, type RegisteredCardNotice } from "./card_notice_registration.js";
 import { CardMaintenanceService, type BulkSetCardStatusInput, type CardMaintenanceChange, type MergeCardsInput, type MergeCardsResult, type UpdateUnstartedFields, type UpdateUnstartedResult, type AuthorizeFolder } from "./card_maintenance_service.js";
-import { dependentCards, replaceCardDependencies } from "./card_dependencies.js";
+import { dependentCards, readCardDependencies, replaceCardDependencies } from "./card_dependencies.js";
 import type {
   CardRow,
   CardMutationResult,
@@ -56,7 +67,9 @@ import type {
 } from "./control_plane/card_types.js";
 import type { CardStatus } from "@soulstream/wire-schema";
 import { CardMutationCore, type FolderMutateParams } from "./control_plane/card_mutation_core.js";
-import { CardVersionConflict, assigneeToFields, type CardAssigneeInput } from "./control_plane/card_models.js";
+import { CardVersionConflict, assigneeToFields, runCardMutation, type CardActorParams, type CardAssigneeInput } from "./control_plane/card_models.js";
+import { projectCardSummaryRow } from "./card_summary_projection.js";
+import { serializeCardRow } from "../folders/folder_contracts.js";
 import {
   addCardItem as addItemRule,
   codePointLength,
@@ -75,25 +88,27 @@ import {
   type CardNowTurn,
   type ReportCardItemInput,
 } from "./card_item_rules.js";
+import { normalizeCardQuestionText, normalizeCardVisibleText } from "./card_visible_text.js";
 import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyTx, readCardItemSourceTx } from "./control_plane/card_item_store.js";
 import { parseVerificationWakeAt, verificationWaitNow } from "./card_verification_wait.js";
 import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConflict, invalidCard } from "./card_assignee.js";
 
 export type PolicyAdmission = {runId:string;leaseToken:string;workerInput:Record<string,unknown>};
-export type CardMutationParams = FolderActorParams & { cardId: string; expectedVersion?: number; idempotencyKey?: string | null; reason?: string | null };
+export type CardMutationParams = CardActorParams & { cardId: string; expectedVersion?: number; idempotencyKey?: string | null; reason?: string | null };
 class CardNowUnchanged extends Error {
   constructor(readonly folderId:string) { super(); }
 }
-export type CardMutationChange = {result:CardMutationResult;previousStatus?:CardStatus;previousAssigneeSessionId?:string | null;committedCard?:CardRow};
-type CreateCardParams = FolderActorParams & {
+export type CardMutationChange = {result:CardMutationResult;previousStatus?:CardStatus;previousAssigneeSessionId?:string | null;committedCard?:CardRow;deliveries?:readonly RegisteredCardNotice[]};
+type CreateCardParams = CardActorParams & {
   folderId: string; title: string; request: string; attachments?: CardAttachment[]; queue?: boolean; assignee?: CardAssigneeInput | null;
   nodeId?: string | null; modelPreset?: string | null; idempotencyKey?: string | null; brief?: string;
   dependsOn?: string[];
+  closeWhen?: CardCloseWhen;
   allowedFolderIds?: readonly string[] | null;
 };
 type AddCommentParams = CardMutationParams & { body:string; kind?:"comment" | "spoken"; mode?:"spoken" | "reply"; itemId?:number; questionId?:string; alreadyDelivered?:boolean };
-/** Path attachments already turned into R2 assets before the create transaction ran. */
-type PreparedCardAttachments = { refs: AttachmentRef[]; skip: CardLegacyLocation[] };
+/** Path attachments already turned into R2 assets before the card transaction ran. */
+export type PreparedCardAttachments = { refs: AttachmentRef[]; skip: CardLegacyLocation[] };
 type CardCommentRow = NonNullable<Awaited<ReturnType<CardRepository["getComment"]>>>;
 export type CardReportSyncParams = {
   previousStatus: CardStatus | null | undefined;
@@ -117,14 +132,14 @@ export class CardControlPlaneService {
     private readonly onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>,
     appendTimeline?: AppendReportTimeline,
     private readonly attachmentPreparation?: CardAttachmentSourceStoreDeps,
-    private readonly control?: { defaultExecutionNodeId: string }) {
+    private readonly control?: { defaultExecutionNodeId: import('../settings/default_execution_node_settings.js').DefaultExecutionNodeLookup; systemTimezone?: () => string }) {
     this.repo=new CardRepository(repoSql, corsAllowedOrigins);
     this.core=new CardMutationCore(db,this.repo,broadcaster);
-    this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,undefined,appendTimeline) : undefined;
+    this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,appendTimeline) : undefined;
     this.mcpRead=new CardMcpReadService(repoSql, corsAllowedOrigins);
     this.maintenance=new CardMaintenanceService({
       sql:repoSql,repo:this.repo,core:this.core,
-      patchTx:(sql,card,fields,actor,eventId)=>this.patch(sql,card,fields,actor,eventId),
+      patchDecisionTx:(sql,card,writes,actor,eventId)=>this.patchDecisionWrites(sql,card,writes,actor,eventId),
       statusTx:(sql,card,eventId,params,payload)=>this.applyStatusTx(sql,card,eventId,params,payload),
       afterCommit:(changes,dependencyCards)=>this.afterCommitMaintenance(changes,dependencyCards),
     });
@@ -164,22 +179,29 @@ export class CardControlPlaneService {
   async getCard(cardId: string, allowedFolderIds: readonly string[] | null = null) {
     const card=await this.repo.getCard(cardId);
     if (!card) return null;
-    const [reports,questions,comments,sessions,notes,nowHistory,statusHistory]=await Promise.all([
+    const [reports,questions,comments,sessions,descendantSessions,notes,nowHistory,statusHistory]=await Promise.all([
       this.repo.listReports(cardId),this.repo.listQuestions(cardId),this.repo.listComments(cardId),this.repo.listSessions(cardId),
+      this.repo.listDescendantSessions(cardId),
       this.repo.listAllCardNotes(cardId),this.repo.listCardNowHistory(cardId),
       this.repo.listCardStatusHistory(cardId),
     ]);
-    return { card:(await this.repo.projectCards([card],allowedFolderIds))[0]!,reports,questions,comments,sessions,notes,nowHistory,statusHistory };
+    return { card:Object.assign((await this.repo.projectCards([card],allowedFolderIds))[0]!,{
+      links:await readCardLinks(this.repoSql,cardId,allowedFolderIds) }),reports,questions,comments,sessions,descendantSessions,notes,nowHistory:nowHistory.items,statusHistory,nowHistoryTotal:nowHistory.total,nowHistoryCursor:nowHistory.cursor };
   }
+  getCardNowHistoryPage(cardId: string, cursor: string, limit: number) { return cardNowHistoryPage(this.repoSql,cardId,cursor,limit); }
+  getCardAccessMeta(cardId: string) { return this.repo.getCardAccessMeta(cardId); }
+  async getCardSummary(cardId: string, allowedFolderIds: readonly string[] | null = null) {
+    const card=await this.repo.getCard(cardId);
+    if (!card || (allowedFolderIds !== null && !allowedFolderIds.includes(card.folder_id))) return null;
+    return projectCardSummaryRow(serializeCardRow((await this.repo.projectCards([card],allowedFolderIds))[0]!));
+  }
+  getCardPrimarySession(cardId: string) { return this.repo.getCardPrimarySession(cardId); }
   async getCardSessionMessages(cardId: string, query?: CardSessionMessagesQuery) {
     const detail=await this.getCard(cardId);
     return detail ? await readCardSessionMessages(this.repoSql, detail, query) : null;
   }
   getCardProgress(cardId: string) { return readCardProgress(this.repoSql, cardId); }
   listReports(cardId: string) { return this.repo.listReports(cardId); }
-  listConfirmedItemsSinceLastCommentDelivery(cardId:string,throughAt:Date) {
-    return this.repo.listConfirmedItemsSinceLastCommentDelivery(cardId,throughAt);
-  }
   async listCardNotes(params:CardMutationParams & {limit?:number;before?:string}) {
     const card=await this.repo.getCard(params.cardId);
     if (!card) throw Object.assign(new Error("Card not found"),{statusCode:404});
@@ -195,7 +217,7 @@ export class CardControlPlaneService {
     const id=randomUUID();
     const prepared=await this.prepareCardAttachments(id,params);
     const a=assigneeToFields(params.assignee);
-    const result=await this.core.mutate(this.createCardMutation(params,id,prepared))
+    const result=await runCardMutation(id,params,()=>this.core.mutate(this.createCardMutation(params,id,prepared)))
       .catch(error=>translateAssigneeConflict(this.repoSql,error,a.assignee_session_id));
     if (!result.idempotent) {
       this.onMutation?.({result});
@@ -206,12 +228,12 @@ export class CardControlPlaneService {
     return result;
   }
   /**
-   * Path attachments become R2 assets before the card row exists. An agent's
-   * prepared assets enter attachment_refs directly (the create-time card has no
+   * Path attachments become R2 assets before the card transaction. An agent's
+   * prepared assets enter attachment_refs directly (a create-time card has no
    * assignee session for the link policy to accept); a user's preparation only
    * leaves aliases for resolveCardLegacySourceRefsTx to link as before.
    */
-  private async prepareCardAttachments(cardId:string,params:CreateCardParams):Promise<PreparedCardAttachments | null> {
+  async prepareCardAttachments(cardId:string,params:FolderActorParams & {attachments?:CardAttachment[]}):Promise<PreparedCardAttachments | null> {
     const deps=this.attachmentPreparation;
     const attachments=params.attachments ?? [];
     if (deps===undefined || attachments.length===0) return null;
@@ -247,9 +269,10 @@ export class CardControlPlaneService {
   async createCardTx(
     sql: RepositorySql,
     params: CreateCardParams & {cardId:string},
+    preparedAttachments: PreparedCardAttachments | null = null,
   ): Promise<{operation:FolderOperationRow;eventId:number | null;card:CardRow}> {
     const prepared=await this.prepareCreateCardParams(sql,params);
-    const result=await this.core.mutateTx(sql,this.createCardMutation(prepared,params.cardId,null));
+    const result=await this.core.mutateTx(sql,this.createCardMutation(prepared,params.cardId,preparedAttachments));
     const card=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${params.cardId}`)[0];
     if (!card) throw new Error("Card was not stored");
     return {...result,card};
@@ -265,10 +288,10 @@ export class CardControlPlaneService {
   private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null):FolderMutateParams {
     const assignee=assigneeToFields(params.assignee);
     return { folderId:params.folderId,targetKind:"card",targetId:id,operationType:"create_card",actor:params,
-      idempotencyKey:params.idempotencyKey,payload:{ title:params.title,request:params.request,brief:params.brief ?? "",attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
+      idempotencyKey:params.idempotencyKey,payload:{ title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
       apply:async (sql,eventId) => {
         await this.lockFolder(sql,params.folderId);
-        const position=await this.position(sql,params.folderId,null);
+        const position=await cardPositionTx(sql,params.folderId,null);
         const {writes}=await this.humanDecision(sql,null,{...params,type:'CREATE'},params,eventId,[],{},
           {values:{'command.assignment':assignee}});
         const initial=Object.fromEntries(writes.flatMap(write=>Object.entries(write.fields)));
@@ -281,13 +304,14 @@ export class CardControlPlaneService {
           [...collectCardAttachmentRefs({request:params.request,attachments:params.attachments ?? [],items:[],previousRefs:[],previousItems:[]}),
             ...(prepared?.refs ?? [])],
           legacyRefs);
-        await sql`INSERT INTO cards(id,folder_id,position_key,queue_position_key,title,request,brief,attachments,attachment_refs,status,
+        const [card]=await sql<Pick<CardRow, "id" | "number" | "title">[]>`INSERT INTO cards(id,folder_id,position_key,queue_position_key,title,request,brief,attachments,attachment_refs,status,
           assignee_kind,assignee_agent_id,assignee_session_id,assignee_user_id,node_id,model_preset,
-          created_session_id,created_event_id,updated_session_id,updated_event_id)
+          created_session_id,created_event_id,updated_session_id,updated_event_id,close_when)
           VALUES(${id},${params.folderId},${position},${queuePosition},${params.title},${params.request},${params.brief ?? ""},${sql.json(params.attachments ?? [])},${sql.json(refs)},${initial.status},
           ${initial.assignee_kind},${initial.assignee_agent_id},${initial.assignee_session_id},${initial.assignee_user_id},${params.nodeId ?? null},${params.modelPreset ?? null},
-          ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId})`;
+          ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"}) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
+        await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
       } };
   }
   updateUnstartedCard(params:CardMutationParams & UpdateUnstartedFields & {idempotencyKey:string;allowedFolderIds?:readonly string[] | null}, authorizeFolder:AuthorizeFolder):Promise<UpdateUnstartedResult> {
@@ -324,7 +348,7 @@ export class CardControlPlaneService {
         else await this.patchDecisionWrites(sql,card,[write],params,eventId);
       }
     });
-    if(result.snapshot.folder.id!==params.folderId) await this.broadcaster?.emitCardUpdated?.(params.cardId,params.folderId);
+    if(result.snapshot.folder.id!==params.folderId) await this.emitCardFrom(params,params.cardId,params.folderId,result.snapshot.folder.id);
     return {...result,snapshot:(await this.repo.getMutationSnapshot(params.folderId,"card",params.cardId))!};
   }
   /** Records the requesting side's execution evidence; it is not an assignee session's declaration. */
@@ -333,27 +357,41 @@ export class CardControlPlaneService {
       await this.serverDecision(sql,card,{...params,type:'CONFIRM_EXECUTION'},params,eventId);
     });
   }
-  async setCardStatus(params: CardMutationParams & { status: CardStatus; blockedKind?: CardRow["blocked_kind"]; blockedDetail?: string | null; wakeAt?: string; waitingFor?: string; report?: string }) {
+  async setCardStatus(params: CardMutationParams & { status: CardStatus; blockedKind?: CardRow["blocked_kind"]; blockedDetail?: string | null; wakeAt?: string; waitingFor?: string; verificationCondition?: CardVerificationCondition; report?: string; outcome?: string }) {
     // 재시도 비교가 시간대 표기 차이로 깨지지 않도록 페이로드에 넣기 전에 정규화한다.
     // 지금보다 뒤인지와 7일 이내인지는 상태를 확정하는 트랜잭션 안에서 따진다.
     const wakeAt = params.wakeAt === undefined ? null : parseVerificationWakeAt(params.wakeAt);
     if (params.wakeAt !== undefined && !wakeAt) throw invalid("wake_at은 오프셋이 있는 ISO 8601 시각이어야 합니다");
     const waitingFor = params.waitingFor === undefined ? null : params.waitingFor.trim();
+    const condition = params.verificationCondition;
+    if (condition && params.status !== "awaiting_verification") throw invalid("검증 대기 상태에서만 조건을 줄 수 있습니다");
     const report=reportCommentText(params.report);
     const reportCommentId=report===null?null:await this.reportCommentId(params);
     return this.mutateCard(params,"set_card_status",{
       status:params.status,blocked_kind:params.blockedKind ?? null,blocked_detail:params.blockedDetail ?? null,
-      wake_at:wakeAt?.toISOString() ?? null,waiting_for:waitingFor,
+      wake_at:wakeAt?.toISOString() ?? null,waiting_for:waitingFor,outcome:params.outcome,
+      ...(condition ? { verification_condition: condition } : {}),
       ...(reportCommentId===null?{}:{report_comment_id:reportCommentId}),
     },async (sql,card,eventId,payload) => {
       const candidates=params.actorKind==='agent'&&params.actorSessionId?await claimableCardSessions(sql,card.id,params.actorSessionId):[];
-      // 감독 판정은 카드가 검수 대기이고 목표가 완료이며 agent 세션이 부를 때만 읽는다.
-      const supervises=card.status==='review'&&params.status==='done'&&params.actorKind==='agent'&&params.actorSessionId
-        ?(await readCardBoardSessions(sql,card.id)).has(params.actorSessionId):false;
-      const {writes}=await this.humanDecision(sql,card,{...params,type:'SET_STATUS',wakeAt:wakeAt?.toISOString(),waitingFor:waitingFor??undefined},params,eventId,[],
-        {...humanCardEvidence(candidates,params.actorSessionId,false),supervises},{lazy:{'formatted.verification':()=>verificationWaitNow(waitingFor!,wakeAt!,new Date(),params.actorSessionId)}});
+      const needsBoardSessions=params.status==='supervisor_review' || (card.status==='review' && params.status==='done')
+        || (card.status==='supervisor_review' && (params.status==='review' || params.status==='done'));
+      const boardSessions=needsBoardSessions?await readCardBoardSessions(sql,card.id):new Set<string>();
+      if (params.status==='supervisor_review' && card.status!=='supervisor_review'
+        && ![...boardSessions].some(id=>id!==card.assignee_session_id && id!==params.actorSessionId))
+        throw invalid("카드에 감독하는 퍼시스턴트 세션이 없습니다");
+      const supervises=((card.status==='review' && params.status==='done') || (card.status==='supervisor_review' && (params.status==='review' || params.status==='done')))
+        && params.actorKind==='agent' && params.actorSessionId!==null && params.actorSessionId!==card.assignee_session_id
+        && boardSessions.has(params.actorSessionId);
+      if (condition && !(await readCardDependencies(sql, [card.id])).get(card.id)?.length)
+        throw invalid("선행 카드가 하나 이상 필요합니다");
+      const verificationGeneration = condition ? randomUUID() : null;
+      const {writes}=await this.humanDecision(sql,card,{...params,verificationGeneration,type:'SET_STATUS',wakeAt:wakeAt?.toISOString(),waitingFor:waitingFor??undefined},params,eventId,[],
+        {...humanCardEvidence(candidates,params.actorSessionId,false),supervises},{lazy:{'formatted.verification':()=>verificationWaitNow(waitingFor!,wakeAt!,new Date(),params.actorSessionId,this.control?.systemTimezone?.() ?? 'UTC'),
+          'formatted.promotion':()=>reviewCardNowFromCheckedAsk(card.now??null,card.now?.ask ?? undefined,new Date().toISOString(),params.actorSessionId),
+          'formatted.supervisorReview':()=>card.now?{...card.now,turn:'outside'}:null}});
       if(writes.some(write=>write.fields.assignee_session_id===params.actorSessionId))payload.claimed_assignee=true;
-      await this.patchDecisionWrites(sql,card,writes,params,eventId);
+      await this.patchDecisionWrites(sql,card,writes,params,eventId,params.outcome);
       if(report!==null) await this.insertReportCommentTx(sql,card,params,writes,reportCommentId!,report);
     });
   }
@@ -366,47 +404,52 @@ export class CardControlPlaneService {
       return this.closeOpenQuestionsTx(sql,card.id,String(writes.find(write=>write.kind==='closeQuestions')!.fields.withdrawal_reason));
     },false);
   }
-  async requestCardReview(params: CardMutationParams & { ask?: string; report?: string }) {
+  async requestCardReview(params: CardMutationParams & { ask?: string; reviewer?: "user" | "supervisor"; report?: string; outcome?: string }) {
     const report=reportCommentText(params.report);
     const reportCommentId=report===null?null:await this.reportCommentId(params);
-    return this.mutateCard(params,"set_card_status",{status:"review",blocked_kind:null,blocked_detail:null,ask:params.ask,
+    return this.mutateCard(params,"set_card_status",{status:params.reviewer==="supervisor"?"supervisor_review":"review",blocked_kind:null,blocked_detail:null,ask:params.ask,outcome:params.outcome,
       ...(reportCommentId===null?{}:{report_comment_id:reportCommentId})},async(sql,card,eventId,payload)=>{
       const checkedAsk=checkCardReviewAsk(params.ask);
+      if (params.reviewer==="supervisor") {
+        const sessions=await readCardBoardSessions(sql,card.id);
+        if (![...sessions].some(id=>id!==card.assignee_session_id && id!==params.actorSessionId))
+          throw invalid("카드에 감독하는 퍼시스턴트 세션이 없습니다");
+      }
       const candidates=params.actorKind==='agent'&&params.actorSessionId?await claimableCardSessions(sql,card.id,params.actorSessionId):[];
       const {writes}=await this.humanDecision(sql,card,{...params,type:'REQUEST_REVIEW'},params,eventId,[],humanCardEvidence(candidates,params.actorSessionId,false),
-        {lazy:{'formatted.review':()=>reviewCardNowFromCheckedAsk(card.now??null,checkedAsk,new Date().toISOString(),params.actorSessionId)}});
+        {lazy:{'formatted.review':()=>{const now=reviewCardNowFromCheckedAsk(card.now??null,checkedAsk,new Date().toISOString(),params.actorSessionId); return now && params.reviewer==="supervisor"?{...now,turn:"outside"}:now;}}});
       if(writes.some(write=>write.fields.assignee_session_id===params.actorSessionId))payload.claimed_assignee=true;
-      await this.patchDecisionWrites(sql,card,writes,params,eventId);
+      await this.patchDecisionWrites(sql,card,writes,params,eventId,params.outcome);
       if(report!==null) await this.insertReportCommentTx(sql,card,params,writes,reportCommentId!,report);
     });
   }
-  async setCardItems(params: CardMutationParams & { items: string[] }) {
+  async setCardItems(params: CardMutationParams & { items: (string | {title:string;check?:CardCheck})[] }) {
     const at=new Date().toISOString();
-    return this.mutateCard(params,"set_card_items",{items:params.items.map(title=>({title}))},async(sql,card,eventId)=>{
+    return this.mutateCard(params,"set_card_items",{items:params.items.map(item=>typeof item === "string" ? {title:item} : item)},async(sql,card,eventId)=>{
       assertAssignedCardSession(card,params);
       const items=setItemsRule(card.items ?? [],params.items,at);
       await this.patch(sql,card,{items:sql.json(items)},params,eventId);
     });
   }
-  async addCardItem(params: CardMutationParams & { title: string; fromCommentId?: string }) {
+  async addCardItem(params: CardMutationParams & { title: string; fromCommentId?: string; check?:CardCheck }) {
     const at=new Date().toISOString();
-    return this.mutateCard(params,"add_card_item",{title:params.title,from_comment_id:params.fromCommentId},async(sql,card,eventId)=>{
+    return this.mutateCard(params,"add_card_item",{title:params.title,from_comment_id:params.fromCommentId,check:params.check},async(sql,card,eventId)=>{
       assertAssignedCardSession(card,params);
       const source=params.fromCommentId ? await readCardItemSourceTx(sql,card.id,params.fromCommentId) : null;
-      const items=addItemRule(card.items ?? [],params.title,source,at);
+      const items=addItemRule(card.items ?? [],params.title,source,at,params.check);
       await this.patch(sql,card,{items:sql.json(items)},params,eventId);
     });
   }
   async reportCardItem(params: CardMutationParams & {
     itemId: number; state: Exclude<CardItemState,"todo">; result?: string;
-    evidence?: CardItemEvidence[]; caveat?: string; reopenReason?: string;
+    evidence?: CardItemEvidence[]; caveat?: string; reopenReason?: string; check?:CardCheck; verdict?:CardVerdict;
   }) {
     const at=new Date().toISOString();
     const input:ReportCardItemInput={state:params.state,...(params.result===undefined?{}:{result:params.result}),
       ...(params.evidence===undefined?{}:{evidence:params.evidence}),...(params.caveat===undefined?{}:{caveat:params.caveat}),
-      ...(params.reopenReason===undefined?{}:{reopenReason:params.reopenReason})};
+      ...(params.reopenReason===undefined?{}:{reopenReason:params.reopenReason}),...(params.check===undefined?{}:{check:params.check}),...(params.verdict===undefined?{}:{verdict:params.verdict})};
     return this.mutateCard(params,"report_card_item",{item_id:params.itemId,state:params.state,result:params.result,
-      evidence:params.evidence,caveat:params.caveat,reopen_reason:params.reopenReason},async(sql,card,eventId)=>{
+      evidence:params.evidence,caveat:params.caveat,reopen_reason:params.reopenReason,check:params.check,verdict:params.verdict},async(sql,card,eventId)=>{
       assertAssignedCardSession(card,params);
       const items=reportItemRule(card.items ?? [],params.itemId,input,at);
       await linkItemEvidenceTx(sql,card,params.itemId,params.actorSessionId!,input.evidence);
@@ -457,6 +500,22 @@ export class CardControlPlaneService {
       return {snapshot,operation:null,eventId:0,idempotent:true} as const;
     }
   }
+  async setCardLinks(params: CardMutationParams & { links: CardLinkInput[]; allowedFolderIds?: readonly string[] | null }) {
+    return this.mutateCard(params,"set_card_links",{links:params.links},async(sql,card,eventId)=>{
+      const settingsSql = sql as unknown as DeliverySqlClient;
+      if (await isConnectedMessaging(settingsSql)) {
+        const coordinator = params.actorKind === "agent" && params.actorSessionId
+          ? await new SessionDeliveryLookupRepository(settingsSql).coordinatorSessionId() : undefined;
+        if (params.actorKind !== "user" && (!coordinator || coordinator !== params.actorSessionId)) {
+          throw Object.assign(new Error("Only the coordinator or a person may edit connected card links"), { statusCode: 403 });
+        }
+      } else {
+        assertAssignedCardSession(card,params);
+      }
+      await replaceCardLinks(sql,card.id,params.links,params.actorSessionId,params.allowedFolderIds);
+      await this.patch(sql,card,{brief:card.brief},params,eventId);
+    });
+  }
   async setCardDependencies(params: CardMutationParams & { dependsOn: string[]; allowedFolderIds?: readonly string[] | null }) {
     return this.mutateCard(params,"set_card_depends_on",{depends_on:params.dependsOn},async(sql,card,eventId)=>{
       assertAssignedCardSession(card,params);
@@ -495,14 +554,14 @@ export class CardControlPlaneService {
     const result=await this.mutateCard(params,"move_card",{ folder_id:params.folderId,after_card_id:params.afterCardId ?? null },async (sql,card,eventId) => {
       await applyCardMoveTx(sql,card,params.folderId,params.afterCardId ?? null,params,eventId);
     });
-    if (!result.idempotent && result.snapshot.folder.id !== params.folderId) await this.broadcaster?.emitCardUpdated?.(params.cardId,params.folderId);
+    if (!result.idempotent && result.snapshot.folder.id !== params.folderId) await this.emitCardFrom(params,params.cardId,params.folderId,result.snapshot.folder.id);
     return { ...result,snapshot:(await this.repo.getMutationSnapshot(params.folderId,"card",params.cardId))! };
   }
   async reorderQueue(params: CardMutationParams & { afterCardId?:string | null }) {
     if (params.actorKind !== "user") throw invalid("Only a human may reorder the queue");
     return this.mutateCard(params,"reorder_card_queue",{ after_card_id:params.afterCardId ?? null },async (sql,card,eventId) => {
       if (card.status !== "queued") throw invalid("Card is not queued");
-      await this.patch(sql,card,{ queue_position_key:await this.position(sql,null,params.afterCardId ?? null,card.id,params.afterCardId === undefined) },params,eventId);
+      await this.patch(sql,card,{ queue_position_key:await cardPositionTx(sql,null,params.afterCardId ?? null,card.id,params.afterCardId === undefined) },params,eventId);
     });
   }
   async addReport(params: CardMutationParams & { title:string; format:"markdown" | "html"; body:string }) {
@@ -528,7 +587,7 @@ export class CardControlPlaneService {
     const commentId=existingCommentId ?? randomUUID();
     const prepared=this.prepareAddComment(params,commentId);
     const result=await this.mutateCard(params,"add_card_comment",prepared.payload,async (sql,card,eventId,payload) => {
-      return this.applyAddCommentTx(sql,card,eventId,payload,params,commentId,prepared.kind,prepared.external,prepared.reply);
+      return this.applyAddCommentTx(sql,card,eventId,payload,prepared.params,commentId,prepared.kind,prepared.external,prepared.reply);
     });
     const storedId=String(result.operation.payload_json.comment_id ?? commentId);
     const comment=await this.repo.getComment(params.cardId,storedId);
@@ -555,7 +614,7 @@ export class CardControlPlaneService {
         if (params.expectedVersion!==undefined && locked.version!==params.expectedVersion)
           throw new CardVersionConflict("card",card.id,params.expectedVersion,locked.version,locked.number);
         previousStatus=locked.status;
-        questionChanged=await this.applyAddCommentTx(tx,locked,eventId,payload,params,params.commentId,prepared.kind,prepared.external,prepared.reply,entrance);
+        questionChanged=await this.applyAddCommentTx(tx,locked,eventId,payload,prepared.params,params.commentId,prepared.kind,prepared.external,prepared.reply,entrance);
       },
     });
     const savedCard=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${params.cardId}`)[0];
@@ -566,8 +625,11 @@ export class CardControlPlaneService {
     return {...result,card:savedCard,comment,previousStatus,questionChanged};
   }
   markCommentDelivered(cardId:string,commentId:string) { return this.repo.markCommentDelivered(cardId,commentId); }
-  async askQuestion(params: CardMutationParams & { text:string; title?:string; kind?:CardQuestionKind;
+  async askQuestion(input: CardMutationParams & { text:string; title?:string; kind?:CardQuestionKind;
     options?:(string | CardQuestionOption)[]; attachments?:CardQuestionAttachmentInput[]; questionId?:string }) {
+    const params=input.actorKind === "agent" ? normalizeCardQuestionText(input) : input;
+    const titleIssue=cardQuestionTitleSchema.optional().safeParse(params.title).error?.issues[0];
+    if (titleIssue) throw invalid(`title: ${titleIssue.message}`);
     const issues=cardQuestionInputIssues(params);
     if (issues.length) { const first=issues[0]!; throw invalid(`${first.path.join(".")}: ${first.message}`); }
     const editing=params.questionId !== undefined;
@@ -676,9 +738,9 @@ export class CardControlPlaneService {
     });
   }
   /** 검증 대기 시각이 되어 담당을 깨운 뒤 실행 중으로 되돌린다. 새 실행이나 배정 판단이 아니다. */
-  resumeVerificationCard(params:{cardId:string;sessionId:string;wakeAt:string}) {
+  resumeVerificationCard(params:{cardId:string;sessionId:string;wakeAt:string;generation?:string|null;reason?:string|null;expectedVersion?:number}) {
     const actor={actorKind:"system" as const,actorSessionId:null};
-    return this.mutateCard({...actor,cardId:params.cardId,reason:"검증 대기 시각이 되어 담당을 깨웠습니다"},"resume_card",
+    return this.mutateCard({...actor,cardId:params.cardId,expectedVersion:params.expectedVersion,reason:params.reason ?? "검증 대기 시각이 되어 담당을 깨웠습니다"},"resume_card",
       {session_id:params.sessionId,wake_at:params.wakeAt},async(sql,card,eventId)=>{
       await this.serverDecision(sql,card,{...params,type:'RESUME_VERIFICATION'},actor,eventId);
     });
@@ -687,12 +749,14 @@ export class CardControlPlaneService {
     assertCardCommandEntrance('ADD_COMMENT',{hasMode:Boolean(params.mode),requestedSpoken:params.kind==='spoken'}, {kind:params.actorKind,sessionId:params.actorSessionId});
     const external=params.actorKind === "llm";
     const reply=params.mode === "reply";
+    const body=reply ? normalizeCardVisibleText(params.body) : params.body;
     const kind=external ? "comment" : params.actorKind === "agent" ? reply ? "comment" : "spoken" : params.kind ?? "comment";
     return {
       external,
       reply,
       kind,
-      payload:{ comment_id:commentId,body:params.body,kind,
+      params:{...params,body},
+      payload:{ comment_id:commentId,body,kind,
         ...(params.itemId===undefined?{}:{item_id:params.itemId}),...(params.questionId===undefined?{}:{question_id:params.questionId}),...(reply ? {author_kind:"agent",session_id:params.actorSessionId} : {}) },
     };
   }
@@ -761,7 +825,7 @@ export class CardControlPlaneService {
     });
   }
   private async applyStatusTx(sql:RepositorySql,card:CardRow,eventId:number|null,
-    params:CardMutationParams & {status:CardStatus},payload:Record<string,unknown>):Promise<Record<string,unknown>> {
+    params:CardMutationParams & {status:CardStatus},payload:Record<string,unknown>):Promise<DecodedCardWrite[]> {
     const command={...params,type:'BULK_SET_STATUS'} as const;
     const decision=await readRemainingCardDecision(sql,card,command,params);
     const {writes}=await this.humanDecision(sql,card,command,params,eventId,[],{}, {},decision);
@@ -770,23 +834,28 @@ export class CardControlPlaneService {
       Object.assign(card,{assignee_kind:fields.assignee_kind,assignee_session_id:fields.assignee_session_id,assignee_agent_id:null});
       payload.claimed_assignee=true;
     }
-    return fields;
+    return writes;
   }
   private async mutateCard(params:CardMutationParams,operationType:string,payload:Record<string,unknown>,apply:(sql:RepositorySql,card:CardRow,eventId:number | null,payload:Record<string,unknown>)=>Promise<void | boolean>,notifyMutation=true,beforeApply?:(card:CardRow,payload:Record<string,unknown>)=>void) {
     const card=await this.repo.getCard(params.cardId);
     if (!card) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
     const clean=Object.fromEntries(Object.entries(payload).filter(([,v])=>v !== undefined));
     let previousStatus:CardStatus | undefined,previousAssigneeSessionId:string | null | undefined,committedCard:CardRow | undefined;
+    let deliveries:RegisteredCardNotice[]=[];
+    let queueTargets: CardLinkQueueTarget[] = [];
     let previousCard:Pick<CardRow,"now"|"title"|"archived"|"number"> | undefined;
     let applyQuestionChanged=false;
     let preflightCard:CardRow | undefined;
     const lockCard=async(sql:RepositorySql)=>{
       const locked=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id} FOR UPDATE`)[0];
       if (!locked) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
-      if (params.expectedVersion !== undefined && locked.version !== params.expectedVersion) throw new CardVersionConflict("card",card.id,params.expectedVersion,locked.version,locked.number);
+      const ownStart=operationType === "start_card_work" && (locked.status === "running" || locked.status === "queued" || locked.status === "todo") && locked.assignee_kind === "session"
+        && !!locked.assignee_session_id && locked.assignee_session_id === params.actorSessionId;
+      if (params.expectedVersion !== undefined && locked.version !== params.expectedVersion && !ownStart)
+        throw new CardVersionConflict("card",card.id,params.expectedVersion,locked.version,locked.number);
       return locked;
     };
-    const result=await this.core.mutate({ folderId:card.folder_id,targetKind:"card",targetId:card.id,operationType,actor:params,
+    const result=await runCardMutation(card.id,params,()=>this.core.mutate({ folderId:card.folder_id,targetKind:"card",targetId:card.id,operationType,actor:params,
       idempotencyKey:params.idempotencyKey,reason:params.reason,payload:clean,
       ...(beforeApply && {preflight:async(sql:RepositorySql)=>{
         preflightCard=await lockCard(sql);
@@ -800,6 +869,9 @@ export class CardControlPlaneService {
         applyQuestionChanged=await apply(sql,locked,eventId,clean)===true;
         committedCard=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id}`)[0];
       },
+      ...(notifyMutation && {inTx:async(sql:RepositorySql,operation:FolderOperationRow)=>{
+        ({ deliveries, queueTargets } = await registerCardNoticesTx(sql,{operation,previousStatus,previousAssigneeSessionId,committedCard}));
+      }}),
       afterCommit: async () => {
         const questionChanged = applyQuestionChanged || operationType === "ask_card_question" || operationType === "answer_card_question"
           || operationType === "withdraw_card_question";
@@ -808,10 +880,20 @@ export class CardControlPlaneService {
         await this.syncReportsAfterCommit(card.id,{previousStatus,previousCard,committedCard,questionChanged,cardChanged});
         if (previousCard?.archived !== committedCard?.archived)
           await this.broadcastDependents(card.id);
-      } }).catch(error=>translateAssigneeConflict(this.repoSql,error,
+      } })).catch(error=>translateAssigneeConflict(this.repoSql,error,
         typeof clean.assignee_session_id === "string" ? clean.assignee_session_id : params.actorSessionId ?? card.assignee_session_id));
-    if (!result.idempotent && notifyMutation) this.onMutation?.({result,previousStatus,previousAssigneeSessionId,committedCard});
+    if (!result.idempotent && notifyMutation) this.onMutation?.({result,previousStatus,previousAssigneeSessionId,committedCard,deliveries});
+    await this.queueCardLinkTargets(queueTargets);
     return result;
+  }
+  private async queueCardLinkTargets(targets: CardLinkQueueTarget[]) {
+    for (const { id, version } of targets) {
+      try {
+        await this.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: id, status: "queued", expectedVersion: version });
+      } catch (error) {
+        this.warn(`연결 대상 카드 ${id} 대기열 전환 실패: ${String(error)}`);
+      }
+    }
   }
   private async afterCommitMaintenance(changes:CardMaintenanceChange[],dependencyCards: string[] = []):Promise<void> {
     for (const change of changes) {
@@ -820,19 +902,24 @@ export class CardControlPlaneService {
       try {
         await this.syncReportsAfterCommit(cardId,{previousStatus:change.previousStatus,committedCard:change.committedCard,
           questionChanged:false,cardChanged:change.cardChanged});
-        if (folderId) await this.broadcaster?.emitCardUpdated?.(cardId,folderId);
+        const {actor_kind:actorKind,actor_session_id:actorSessionId}=change.result.operation;
+        if (folderId) await this.emitCardFrom({actorKind,actorSessionId},cardId,folderId);
         if (folderId) {
           const snapshot=await this.repo.getMutationSnapshot(folderId,"card",cardId);
           if (snapshot) this.onMutation?.({result:{...change.result,eventId:change.result.eventId ?? 0,snapshot},previousStatus:change.previousStatus,
-            previousAssigneeSessionId:change.previousAssigneeSessionId,committedCard:change.committedCard});
+            previousAssigneeSessionId:change.previousAssigneeSessionId,committedCard:change.committedCard,deliveries:change.deliveries});
         }
       } catch (error) { this.warn(`카드 ${cardId} 정비 후처리 실패: ${String(error)}`); }
     }
+    for (const { queueTargets } of changes) await this.queueCardLinkTargets(queueTargets ?? []);
     for (const id of dependencyCards) {
       if (changes.some(change => change.committedCard.id === id)) continue;
       const card = await this.repo.getCard(id);
       if (card) await this.broadcaster?.emitCardUpdated?.(card.id,card.folder_id);
     }
+  }
+  private emitCardFrom(actor:CardActorParams,cardId:string,folderId:string,sourceFolderId?:string):Promise<void> {
+    return runCardMutation(cardId,actor,async()=>this.broadcaster?.emitCardUpdated?.(cardId,folderId),sourceFolderId);
   }
   private async broadcastDependents(cardId:string):Promise<void> {
     if (!this.broadcaster?.emitCardUpdated) return;
@@ -854,11 +941,14 @@ export class CardControlPlaneService {
       WHERE card_id=${cardId} AND answer IS NULL AND withdrawn_at IS NULL RETURNING id`;
     return closed.length>0;
   }
-  private async patch(sql:RepositorySql,card:CardRow,fields:Record<string,unknown>,actor:FolderActorParams,eventId:number | null) {
-    await patchCardTx(sql,card,fields,actor,eventId);
+  private async patch(sql:RepositorySql,card:CardRow,fields:CardContentWrite,actor:FolderActorParams,eventId:number | null) {
+    await patchCardContentTx(sql,card,fields,actor,eventId);
+  }
+  private async patchDecided(sql:RepositorySql,card:CardRow,write:DecodedCardWrite,actor:FolderActorParams,eventId:number | null,outcome?:string) {
+    await patchDecidedCardTx(sql,card,write,actor,eventId,outcome);
   }
   private async serverDecision(sql:RepositorySql,card:CardRow,command:ServerCardCommand,params:FolderActorParams,eventId:number|null,payload?:Record<string,unknown>) {
-    const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.defaultExecutionNodeId);
+    const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.defaultExecutionNodeId,this.control?.systemTimezone);
     const actor={kind:params.actorKind,sessionId:params.actorSessionId,userId:params.actorUserId};
     for(let count=0;count<reader.maxDecisions;count++) {
       const decision=decideCardTransition(card,[],reader.evidence(),command,actor,Date.now());
@@ -885,33 +975,18 @@ export class CardControlPlaneService {
     }
     const needsQueue=decision.actions.some(action=>Object.values(action.params?.fields??{}).some(value=>(value as {bind?:string}).bind==='queue.new'));
     const writes=decodeCardDecision(decision,{card:card??{},command,actor:{...actor,kind:params.actorKind??'agent'},now:at,eventId,
-      queuePosition:needsQueue?await this.position(sql,null,null,card?.id??null):undefined,
+      queuePosition:needsQueue?await cardPositionTx(sql,null,null,card?.id??null):undefined,
       lazy:{'formatted.replacement':()=>assignmentChangedCardNow(at.toISOString(),params.actorSessionId),...bindings.lazy},values:bindings.values});
     return {decision,writes};
   }
-  private async patchDecisionWrites(sql:RepositorySql,card:CardRow,writes:DecodedCardWrite[],params:FolderActorParams,eventId:number|null) {
-    for(const write of writes.filter(write=>write.kind==='card')) {
-      const fields={...write.fields};
-      for(const key of ['now','items'])if(fields[key]!==undefined&&fields[key]!==null)fields[key]=sql.json(fields[key] as never);
-      await this.patch(sql,card,fields,params,eventId);
-    }
+  private async patchDecisionWrites(sql:RepositorySql,card:CardRow,writes:DecodedCardWrite[],params:FolderActorParams,eventId:number|null,outcome?:string) {
+    for(const write of writes.filter(write=>write.kind==='card'))await this.patchDecided(sql,card,write,params,eventId,outcome);
   }
   private async lockFolder(sql:RepositorySql,folderId:string) {
     const rows=await sql`SELECT id FROM folders WHERE id=${folderId} FOR UPDATE`;
     if (!rows.length) throw Object.assign(new Error("Folder not found"),{ statusCode:404 });
   }
-  private async position(sql:RepositorySql,folderId:string | null,afterId:string | null,excludeId:string | null=null,append=true) {
-    if (folderId === null) await sql`SELECT pg_advisory_xact_lock(hashtext('card_queue'))`;
-    const rows=await sql<{ id:string; key:string }[]>`SELECT id,CASE WHEN ${folderId}::text IS NULL THEN queue_position_key ELSE position_key END AS key FROM cards
-      WHERE (${folderId}::text IS NULL AND status='queued' AND archived=FALSE OR folder_id=${folderId}) AND id IS DISTINCT FROM ${excludeId}
-      ORDER BY (CASE WHEN ${folderId}::text IS NULL THEN queue_position_key ELSE position_key END) COLLATE "C",id`;
-    if (afterId) {
-      const index=rows.findIndex(r=>r.id === afterId);
-      if (index<0) throw invalid("Position anchor not found in target list");
-      return generateKeyBetween(rows[index]!.key,rows[index+1]?.key ?? null);
-    }
-    return append ? generateKeyBetween(rows.at(-1)?.key ?? null,null) : generateKeyBetween(null,rows[0]?.key ?? null);
-  }
+
 }
 function assertCardNowAllowed(card:CardRow,params:CardMutationParams & {turn:CardNowTurn}):void {
   assertAssignedCardSession(card,params);
@@ -985,7 +1060,7 @@ function invalid(message:string) { return Object.assign(new Error(message),{ sta
 /** 결과 보고는 앞뒤 공백을 걷어 본문으로 쓰고, 비었거나 2000자를 넘으면 트랜잭션 전에 거절한다. */
 function reportCommentText(value:string | undefined):string | null {
   if (value === undefined) return null;
-  const report=value.trim(),length=codePointLength(report);
+  const report=normalizeCardVisibleText(value.trim()),length=codePointLength(report);
   if (length === 0) throw invalid("report를 비워 둘 수 없습니다");
   if (length > 2000) throw invalid(`report는 2000자까지입니다. 지금 ${length}자로 ${length-2000}자 넘습니다. 결과 보고는 300~800자가 보통이니 파일, 커밋, 시험 수 같은 세부는 add_card_note로 옮기고 800자 안팎으로 다시 쓰세요`);
   return report;

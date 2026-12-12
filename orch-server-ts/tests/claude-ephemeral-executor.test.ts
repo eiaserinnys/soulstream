@@ -1,10 +1,15 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterAll, describe, expect, it } from "vitest";
 
 import { ClaudeEphemeralExecutor } from "../src/llm/claude_ephemeral_executor.js";
+import { TurnSummaryConfigService } from "../src/turn-summary/turn_summary_config.js";
+import { ModelChainTurnSummarizer } from "../src/turn-summary/turn_summary_model_chain.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
+import { summarySettingsReader } from "./helpers/summary_settings.js";
 
 const root = mkdtempSync(join(tmpdir(), "claude-ephemeral-test-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -34,7 +39,7 @@ function executor(claudePath: string, token: string | null = "oauth-token-1") {
 
 const request = {
   prompt: "요약해 줘",
-  model: "sonnet",
+  model: "model-tango",
   reasoningEffort: "high" as const,
   timeoutMs: 10_000,
   maxAttempts: 1,
@@ -42,6 +47,30 @@ const request = {
 };
 
 describe("Claude ephemeral executor", () => {
+  it("passes effort to the CLI only for catalog stages that support it", async () => {
+    const { path, record } = fakeClaude("chain-effort", `echo '{"type":"result","is_error":false,"result":"요약"}'`);
+    const settings = summarySettingsReader({
+      turn: { enabled: true, model_presets: ["claude-nova"] }, session: { enabled: false, model_presets: [] },
+    });
+    const config = new TurnSummaryConfigService(
+      fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)),
+      { warn: () => {} }, sampleModelCatalogStore(), settings,
+    );
+    const chain = new ModelChainTurnSummarizer({ purpose: "turn", claude: executor(path), codex: { generate: async () => { throw new Error("unexpected codex call"); } } });
+    await chain.generate("요약해 줘", config.read());
+    expect((JSON.parse(readFileSync(record, "utf8")) as Record<string, string>).args).not.toContain("--effort");
+    settings.set({ turn: { enabled: true, model_presets: ["claude-tango"] }, session: { enabled: false, model_presets: [] } });
+    await chain.generate("요약해 줘", config.read());
+    expect((JSON.parse(readFileSync(record, "utf8")) as Record<string, string>).args).toContain("--effort high");
+  });
+
+  it("omits --effort when no reasoning effort was requested", async () => {
+    const { path, record } = fakeClaude("no-effort", `echo '{"type":"result","is_error":false,"result":"요약"}'`);
+    await executor(path).generate({ ...request, reasoningEffort: undefined });
+    const seen = JSON.parse(readFileSync(record, "utf8")) as Record<string, string>;
+    expect(seen.args).not.toContain("--effort");
+  });
+
   it("runs claude with the central token in an isolated home and no API key", async () => {
     const { path, record } = fakeClaude("ok", `echo '{"type":"result","is_error":false,"result":"요약","modelUsage":{"claude-sonnet-5-5":{}},"usage":{"input_tokens":3,"output_tokens":4}}'`);
     const result = await executor(path).generate(request);
@@ -57,7 +86,7 @@ describe("Claude ephemeral executor", () => {
     expect(seen.apiKey).toBe("");
     expect(seen.autoUpdater).toBe("1");
     expect(seen.args).toContain("-p");
-    expect(seen.args).toContain("--model sonnet");
+    expect(seen.args).toContain("--model model-tango");
     expect(seen.args).toContain("--effort high");
     expect(seen.args).toContain("--no-session-persistence");
     expect(seen.args).not.toContain("--bare");
@@ -73,7 +102,7 @@ describe("Claude ephemeral executor", () => {
       outputSchema: { type: "object", properties: { a: { type: "string" } } },
     });
     expect(JSON.parse(result.content)).toEqual({ a: "b" });
-    expect(result.model).toBe("sonnet");
+    expect(result.model).toBe("model-tango");
     expect(readFileSync(record, "utf8")).toContain("--json-schema");
   });
 

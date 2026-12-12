@@ -6,14 +6,14 @@ import type { SessionStatisticsReadRequest } from "./session_statistics_types.js
 export type DailyBatch = SessionStatisticsDailyState & { sourceMaxEventId: string };
 export interface SessionStatisticsDailyRepositoryPort {
   load(since: string, before: string, version: number, sessionIds?: readonly string[]): Promise<DailyBatch[]>;
-  sourceMax(since: string, before: string): Promise<ReadonlyMap<string, string>>;
+  sourceMax(since: string, before: string, timezone: string): Promise<ReadonlyMap<string, string>>;
   /**
    * Cheap stand-in for `sourceMax` between two ticks. Facts are only inserted with the ingress
    * receipt of their event in the same transaction, so a receipt created after `receiptsSince`
    * whose event falls in the window is the only way the window's facts can have changed.
    * `receiptsSince === null` reads no receipts: it answers `changed` and returns the database clock.
    */
-  factsChangedSince(since: string, before: string, receiptsSince: Date | null): Promise<{ changed: boolean; probedAt: Date }>;
+  factsChangedSince(since: string, before: string, receiptsSince: Date | null, timezone: string): Promise<{ changed: boolean; probedAt: Date }>;
   save(state: SessionStatisticsDailyState, sourceMaxEventId: string): Promise<void>;
   withLock(work: () => Promise<void>): Promise<boolean>;
   loadOverview?(since: string, before: string, version: number, input: SessionStatisticsReadRequest, sessionIds: readonly string[]): Promise<DailyBatch[]>;
@@ -53,19 +53,19 @@ export class SessionStatisticsDailyRepository implements SessionStatisticsDailyR
     }));
   }
 
-  async sourceMax(since: string, before: string): Promise<ReadonlyMap<string, string>> {
+  async sourceMax(since: string, before: string, timezone: string): Promise<ReadonlyMap<string, string>> {
     const rows = await this.sql<readonly { day: string; max_event_id: string }[]>`
-      SELECT (recorded_at AT TIME ZONE 'Asia/Seoul')::date::text AS day,
+      SELECT (recorded_at AT TIME ZONE ${timezone})::date::text AS day,
         max(event_id)::text AS max_event_id
       FROM session_statistics_facts
-      WHERE recorded_at >= (${since}::date::timestamp AT TIME ZONE 'Asia/Seoul')
-        AND recorded_at < (${before}::date::timestamp AT TIME ZONE 'Asia/Seoul')
-      GROUP BY (recorded_at AT TIME ZONE 'Asia/Seoul')::date
+      WHERE recorded_at >= (${since}::date::timestamp AT TIME ZONE ${timezone})
+        AND recorded_at < (${before}::date::timestamp AT TIME ZONE ${timezone})
+      GROUP BY 1
     `;
     return new Map(rows.map(row => [row.day, row.max_event_id]));
   }
 
-  async factsChangedSince(since: string, before: string, receiptsSince: Date | null): Promise<{ changed: boolean; probedAt: Date }> {
+  async factsChangedSince(since: string, before: string, receiptsSince: Date | null, timezone: string): Promise<{ changed: boolean; probedAt: Date }> {
     if (receiptsSince === null) {
       const [clock] = await this.sql<readonly { probed_at: Date }[]>`SELECT now() AS probed_at`;
       return { changed: true, probedAt: clock!.probed_at };
@@ -83,8 +83,8 @@ export class SessionStatisticsDailyRepository implements SessionStatisticsDailyR
           SELECT 1
           FROM recent
           JOIN events AS event ON event.session_id = recent.session_id AND event.id = recent.event_id
-          WHERE event.created_at >= (${since}::date::timestamp AT TIME ZONE 'Asia/Seoul')
-            AND event.created_at < (${before}::date::timestamp AT TIME ZONE 'Asia/Seoul')
+          WHERE event.created_at >= (${since}::date::timestamp AT TIME ZONE ${timezone})
+            AND event.created_at < (${before}::date::timestamp AT TIME ZONE ${timezone})
         ) AS changed
     `;
     return { changed: row!.changed, probedAt: row!.probed_at };

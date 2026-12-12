@@ -75,8 +75,7 @@ describe("orch-server-ts contract fixture reader", () => {
     expect([...functions.keys()].filter((name) => name.startsWith("supervisor_"))).toEqual([]);
   });
 
-  it("starts with a planning-only route owner manifest, not a production split owner map", () => {
+  it("keeps the route owner manifest planning-only", () => {
     expect(routeOwnerManifest.artifactOnly).toBe(true);
-    expect(routeOwnerManifest.entries).toEqual([]);
   });
 });

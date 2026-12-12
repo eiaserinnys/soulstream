@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  buildRuntimeRouteRegistry,
-  getRouteByKey,
-  loadContractFixtures,
-} from "../../src/index.js";
+import { classifyRouteFamily, resolveProductionRouteAuthRequirement } from "../../src/index.js";
 
 const CLIENT_PAGE_API_INVENTORY = {
   "soul-ui/v3": [
@@ -31,28 +27,29 @@ const PAGE_YDOC_INFRASTRUCTURE = [
 ] as const;
 
 describe("active Page API client inventory", () => {
-  const registry = buildRuntimeRouteRegistry(loadContractFixtures().routeInventory);
+  const toFastifyPath = (path: string) => path.replace(/\{([^}/]+)\}/g, ":$1");
+  const requirement = (method: string, path: string) =>
+    resolveProductionRouteAuthRequirement({ method, routeUrl: toFastifyPath(path) });
 
   it.each(Object.entries(CLIENT_PAGE_API_INVENTORY))(
-    "keeps every %s Page API registered and authenticated",
+    "keeps every %s Page API declared as authenticated",
     (_client, routes) => {
       for (const [method, path] of routes) {
-        expect(getRouteByKey(registry, method, path)).toMatchObject({
-          family: "page_yjs",
-          authRequired: true,
-        });
+        expect(classifyRouteFamily(path)).toBe("page_yjs");
+        expect(requirement(method, path)).toBe(true);
       }
     },
   );
 
   it("keeps the canonical Page Y.Doc host mutation route", () => {
     for (const [method, path] of PAGE_YDOC_INFRASTRUCTURE) {
-      expect(getRouteByKey(registry, method, path)).toMatchObject({ family: "page_yjs" });
+      expect(classifyRouteFamily(path)).toBe("page_yjs");
+      expect(requirement(method, path)).toBeDefined();
     }
   });
 
   it("does not restore the retired generic block browser routes", () => {
-    expect(getRouteByKey(registry, "GET", "/api/blocks/search")).toBeUndefined();
-    expect(getRouteByKey(registry, "GET", "/api/blocks/{blockId}")).toBeUndefined();
+    expect(requirement("GET", "/api/blocks/search")).toBeUndefined();
+    expect(requirement("GET", "/api/blocks/{blockId}")).toBeUndefined();
   });
 });

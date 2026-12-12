@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import { Button, Input } from "@seosoyoung/soul-ui";
 import { AlertCircle, ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import type { ClaudeAccount, ClaudeAuthLoginFlow } from "../../../../packages/wire-schema/generated/typescript/index";
@@ -66,7 +67,7 @@ export function ClaudeAuthLoginSheet({
 
   const updateFlow = useCallback((next: ClaudeAuthLoginFlow) => {
     activeLogin.current = { loginId: next.login_id, shouldCancel: !isTerminalLoginState(next.state) };
-    setFlow(next);
+    setFlow(current => retainEqualValue(current, next));
   }, []);
 
   useEffect(() => {
@@ -90,22 +91,22 @@ export function ClaudeAuthLoginSheet({
   useEffect(() => {
     if (!isPolling(flow)) return;
     let active = true;
-    const timer = globalThis.setTimeout(() => {
-      void requestClaudeAuthData<ClaudeAuthLoginFlow>(request, loginPath(target, flow.login_id))
-        .then(async (next) => {
-          if (!active) return;
-          updateFlow(next);
-          setActionError(null);
-          if (next.error?.existing_account_id) onExistingAccount(next.error.existing_account_id);
-          if (next.state === "done") await onComplete();
-        })
-        .catch((error: unknown) => {
-          if (active) {
-            setActionError(requestErrorMessage(error, t));
-            setFlow((current) => ({ ...current }));
-          }
-        });
-    }, 1000);
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const next = await requestClaudeAuthData<ClaudeAuthLoginFlow>(request, loginPath(target, flow.login_id));
+        if (!active) return;
+        updateFlow(next);
+        setActionError(null);
+        if (next.error?.existing_account_id) onExistingAccount(next.error.existing_account_id);
+        if (next.state === "done") await onComplete();
+      } catch (error) {
+        if (active) setActionError(requestErrorMessage(error, t));
+      } finally {
+        if (active) timer = globalThis.setTimeout(() => void poll(), 1000);
+      }
+    };
+    timer = globalThis.setTimeout(() => void poll(), 1000);
     return () => {
       active = false;
       globalThis.clearTimeout(timer);

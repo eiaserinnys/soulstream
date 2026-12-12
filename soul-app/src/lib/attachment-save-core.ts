@@ -1,5 +1,6 @@
 import type { AttachmentView } from './attachment-view';
 import type { AuthScopeSnapshot } from './auth-scope';
+import { translate } from '../i18n/appI18n';
 
 export type AttachmentSaveResult = 'shared' | 'cancelled';
 
@@ -28,7 +29,7 @@ export class AttachmentSaveError extends Error {
 
 export function resolveAttachmentOriginalUrl(view: AttachmentView, scope: AuthScopeSnapshot): string {
   if (view.source.kind !== 'ready' || !view.source.originalUrl) {
-    throw new AttachmentSaveError('INVALID_ATTACHMENT_URL', '첨부 원본을 사용할 수 없습니다.');
+    throw new AttachmentSaveError('INVALID_ATTACHMENT_URL', translate('app-chat:save.originalUnavailable'));
   }
 
   try {
@@ -37,7 +38,7 @@ export function resolveAttachmentOriginalUrl(view: AttachmentView, scope: AuthSc
     if (url.origin !== server.origin || url.username || url.password) throw new Error('origin mismatch');
     return url.toString();
   } catch (error) {
-    throw new AttachmentSaveError('INVALID_ATTACHMENT_URL', '첨부 원본 주소가 올바르지 않습니다.');
+    throw new AttachmentSaveError('INVALID_ATTACHMENT_URL', translate('app-chat:save.originalUrlInvalid'));
   }
 }
 

@@ -6,7 +6,6 @@ import { useDeviceType } from '../../../theme';
 jest.mock('../../../theme/useDeviceType', () => ({ ...jest.requireActual('../../../theme/useDeviceType'), useDeviceType: jest.fn(() => 'phone') }));
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../events/CopyableAssistantMarkdown', () => ({ CopyableAssistantMarkdown: () => null }));
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
 test('아이폰 카드 상세는 폴더와 같은 stack 화면으로 열고 시트를 렌더하지 않는다', () => {

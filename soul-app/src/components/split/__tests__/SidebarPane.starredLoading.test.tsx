@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const mockRefresh = jest.fn(async () => 'refreshed');
 let mockStarred: { items: { page: { id: string; title: string } }[]; loading: boolean } = { items: [], loading: true };
 jest.mock('../../../hooks/usePlannerStarred', () => ({

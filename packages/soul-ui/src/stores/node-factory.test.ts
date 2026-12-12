@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { EXECUTE_INSTRUCTION_PROMPT, PERSISTENT_INITIAL_INSTRUCTION } from "@soulstream/wire-schema/conversation-visibility";
 import { createNodeFromEvent, applyFinalAssistantMessageToLiveText, applyUpdate } from "./node-factory";
+import { createFlattenTreeCache } from "../lib/flatten-tree";
 import { createProcessingContext, makeNode, registerNode, type ProcessingContext } from "./processing-context";
 import type {
   AssistantMessageEvent,
@@ -15,7 +16,6 @@ import type {
   ErrorEvent,
   ResultEvent,
   SessionEvent,
-  TextStartEvent,
   TextDeltaEvent,
   TextEndEvent,
   ToolResultEvent,
@@ -37,6 +37,9 @@ import type {
   SessionNotificationEvent,
   SessionNotificationNode,
 } from "../shared/types";
+import {
+  persistentInstruction, publishedUi, reportTimelineEvent, textAttachment, wire,
+} from "./event-fixtures.test-fixture";
 
 // === Helpers ===
 
@@ -47,6 +50,21 @@ function makeCtxWithRoot(): { ctx: ProcessingContext; root: EventTreeNode } {
   return { ctx, root };
 }
 
+function registerToolNode(ctx: ProcessingContext, id: string, toolUseId: string, fields: object = {}): EventTreeNode {
+  const node = makeNode(id, "tool", "", { toolUseId, ...fields });
+  ctx.nodeMap.set(toolUseId, node);
+  return node;
+}
+
+const toolResultEvent = (fields: Partial<ToolResultEvent>): ToolResultEvent => ({
+  type: "tool_result",
+  timestamp: 0,
+  tool_name: "Bash",
+  result: "ok",
+  is_error: false,
+  ...fields,
+});
+
 // === createNodeFromEvent ===
 
 describe("createNodeFromEvent", () => {
@@ -55,7 +73,7 @@ describe("createNodeFromEvent", () => {
       const event = {
         type: "debug",
         kind: "persistent_instruction_recorded",
-        instructions: [{ id: "instruction-1", text: "간결하게 답합니다.", source_turns: ["T195", "T210"], action: "added" }],
+        instructions: [persistentInstruction("instruction-1", "간결하게 답합니다.", ["T195", "T210"])],
         cap_reached: true,
         input_id: "input-195",
         timestamp: 1700000123,
@@ -92,23 +110,7 @@ describe("createNodeFromEvent", () => {
     });
 
     it("preserves the published UI object on an assistant_message node", () => {
-      const ui = {
-        schema_version: 1,
-        revision: 1,
-        ui_id: "ui_dfee7bbffdfbdc6da160cea6005ebfdd",
-        hash: "a9a314dbbfd5e9a70a851cbb25a79a7767fbdf204f3d513c6e66ca6252c92ed2",
-        document: {
-          schema_version: 1,
-          title: "Stored answer",
-          body: [],
-          fields: {},
-          computed: {},
-          data: {},
-          sources: {},
-          assumptions: [],
-          units: {},
-        },
-      } as const;
+      const ui = publishedUi("Stored answer");
       const event: AssistantMessageEvent = {
         type: "assistant_message",
         content: "Stored answer",
@@ -128,40 +130,52 @@ describe("createNodeFromEvent", () => {
     });
 
     it("preserves truncation metadata on assistant, thinking, and tool input nodes", () => {
-      const attachment = {
-        attachment_id: "asset-full-content",
-        name: "full-content.txt",
-        mime_type: "text/plain",
-        byte_size: 900_000,
-        checksum_sha256: null,
-        width: null,
-        height: null,
-        preview_kind: "text",
-        preview_mime_type: "text/plain",
-      } as const;
+      const attachment = textAttachment("asset-full-content", "full-content.txt", 900_000, null);
       const truncation = { original_bytes: 900_000, attachment };
-      const assistant = createNodeFromEvent({
-        type: "assistant_message",
+      const assistant = createNodeFromEvent(wire("assistant_message", {
         content: "answer\n[잘림]",
         truncation,
         attachment_ids: ["asset-full-content"],
-      } as unknown as SoulSSEEvent, 271);
-      const thinking = createNodeFromEvent({
-        type: "thinking",
-        thinking: "reasoning\n[잘림]",
-        truncation,
-      } as unknown as SoulSSEEvent, 272);
-      const tool = createNodeFromEvent({
-        type: "tool_start",
+      }), 271);
+      const thinking = createNodeFromEvent(wire("thinking", { thinking: "reasoning\n[잘림]", truncation }), 272);
+      const tool = createNodeFromEvent(wire("tool_start", {
         timestamp: 1,
         tool_name: "Read",
         tool_input: "{\"large\": true}\n[잘림]",
         truncation,
-      } as unknown as SoulSSEEvent, 273);
+      }), 273);
 
       expect(assistant).toMatchObject({ truncation, attachmentIds: ["asset-full-content"] });
       expect(thinking).toMatchObject({ truncation });
       expect(tool).toMatchObject({ inputTruncation: truncation });
+    });
+
+    it("keeps projected rows referentially stable across two projections of factory nodes", () => {
+      const events = [
+        { type: "user_message", user: "dashboard", text: "질문", input_id: "input-1" },
+        { type: "assistant_message", content: "답", timestamp: 1, truncation: { original_bytes: 900_000, attachment: null } },
+        { type: "complete", result: "done", turn_cost_usd: 1.4, attachment_ids: ["asset-1"] },
+        {
+          type: "debug",
+          kind: "persistent_instruction_recorded",
+          instructions: [persistentInstruction("instruction-1", "간결하게 답합니다.", ["T1"])],
+          cap_reached: false,
+          input_id: "input-1",
+          timestamp: 1,
+        },
+      ] as unknown as SoulSSEEvent[];
+      const root = makeNode("root-session", "session", "");
+      root.children = events.map((event, index) => createNodeFromEvent(event, index + 1)!);
+      const cache = createFlattenTreeCache();
+
+      const first = cache.flattenTree(root);
+      const second = cache.flattenTree(root);
+
+      expect(first.map(message => message.treeNodeType)).toEqual([
+        "user_message", "assistant_message", "complete", "persistent_instruction_recorded",
+      ]);
+      expect(first[2]).not.toHaveProperty("turnCostUsd");
+      second.forEach((message, index) => expect(message).toBe(first[index]));
     });
 
     it("preserves assistant truncation and attachment signals when the final event promotes live text", () => {
@@ -170,14 +184,13 @@ describe("createNodeFromEvent", () => {
       ctx.nodeMap.set("app-server-agent-message:item-1", target);
       const truncation = { original_bytes: 700_000, attachment: null };
 
-      const result = applyFinalAssistantMessageToLiveText({
-        type: "assistant_message",
+      const result = applyFinalAssistantMessageToLiveText(wire("assistant_message", {
         content: "answer\n[잘림]",
         tool_use_id: "item-1",
         _final_for_live_stream: true,
         truncation,
         attachment_ids: ["asset-final-output"],
-      } as unknown as SoulSSEEvent, 274, ctx);
+      }), 274, ctx);
 
       expect(result).toBe(target);
       expect(target).toMatchObject({
@@ -193,13 +206,13 @@ describe("createNodeFromEvent", () => {
         user: "alice",
         text: "첨부 이미지",
         attachments: ["/incoming/first.png", "/incoming/readme.txt"],
-        node_id: "eiaserinnys",
+        node_id: "node-m",
       } as unknown as UserMessageEvent;
 
       const node = createNodeFromEvent(event, 201) as UserMessageNode;
 
       expect(node.attachmentPaths).toEqual(["/incoming/first.png", "/incoming/readme.txt"]);
-      expect(node.attachmentNodeId).toBe("eiaserinnys");
+      expect(node.attachmentNodeId).toBe("node-m");
     });
 
     it("preserves attachment event signals for user, intervention, assistant, and complete", () => {
@@ -209,7 +222,7 @@ describe("createNodeFromEvent", () => {
         attachment_ids: attachmentIds,
         attachment_count: 2,
         attachments,
-        node_id: "eiaserinnys",
+        node_id: "node-m",
       };
       const events = [
         { type: "user_message", text: "", ...signals },
@@ -225,7 +238,7 @@ describe("createNodeFromEvent", () => {
           attachmentIds,
           attachmentCount: 2,
           attachmentPaths: attachments,
-          attachmentNodeId: "eiaserinnys",
+          attachmentNodeId: "node-m",
         });
         expect((node as unknown as { attachmentIds: string[] }).attachmentIds).toBe(attachmentIds);
         expect((node as unknown as { attachmentPaths: string[] }).attachmentPaths).toBe(attachments);
@@ -301,25 +314,13 @@ describe("createNodeFromEvent", () => {
       [{ context_reset: false }, false],
       [{}, undefined],
     ])("preserves the generation context reset flag: %j", (eventFields, expected) => {
-      const node = createNodeFromEvent({
-        type: "generation_started",
-        timestamp: 1700000000,
-        ...eventFields,
-      } as SoulSSEEvent, 201);
+      const node = createNodeFromEvent(wire("generation_started", { timestamp: 1700000000, ...eventFields }), 201);
 
       expect(node).toMatchObject({ type: "generation_started", contextReset: expected });
     });
 
     it("creates a report timeline node from the generated wire event", () => {
-      const node = createNodeFromEvent({
-        type: "report_timeline",
-        line_key: "card-812",
-        status: "review",
-        title: "검수 요청",
-        detail: "구현이 끝났습니다.",
-        card_id: "card-812",
-        card_number: 812,
-      }, 812);
+      const node = createNodeFromEvent(reportTimelineEvent("card-812"), 812);
 
       expect(node).toMatchObject({
         id: "report-timeline-812",
@@ -382,7 +383,7 @@ describe("createNodeFromEvent", () => {
           display_name: "shay",
           user_id: "shay",
           avatar_url: "/api/agents/shay/portrait",
-          agent_node: "eiaserinnys",
+          agent_node: "node-m",
           agent_id: "shay",
           agent_name: "Shay",
         },
@@ -394,7 +395,7 @@ describe("createNodeFromEvent", () => {
       const u = node as UserMessageNode;
       expect(u.agentInfo).toEqual({
         source: "agent",
-        agent_node: "eiaserinnys",
+        agent_node: "node-m",
         agent_id: "shay",
         agent_name: "Shay",
       });
@@ -409,7 +410,7 @@ describe("createNodeFromEvent", () => {
         text: "google user prompt",
         caller_info: {
           source: "browser",
-          display_name: "Jubok",
+          display_name: "Jane",
           avatar_url: "https://lh3.googleusercontent.com/a/X",
         },
       } as unknown as UserMessageEvent;
@@ -546,8 +547,8 @@ describe("createNodeFromEvent", () => {
           source: "agent",
           agent_node: "node-a",
           agent_id: "agent-x",
-          agent_name: "Roselin",
-          display_name: "Roselin",
+          agent_name: "Rowan",
+          display_name: "Rowan",
           avatar_url: "/api/nodes/node-a/agents/agent-x/portrait",
         },
       };
@@ -559,7 +560,7 @@ describe("createNodeFromEvent", () => {
         source: "agent",
         agent_node: "node-a",
         agent_id: "agent-x",
-        agent_name: "Roselin",
+        agent_name: "Rowan",
       });
     });
 
@@ -716,7 +717,7 @@ describe("createNodeFromEvent", () => {
           reasoning_output_tokens: 10,
         },
         total_cost_usd: 0.0042,
-        model: "claude-fable-5-1",
+        model: "claude-mike-5-1",
         turn_cost_usd: 0.004951,
         session_cost_usd: 0.12,
         session_cost_partial: true,
@@ -799,9 +800,7 @@ describe("createNodeFromEvent", () => {
       expect(node.completed).toBe(true);
       expect(node.isError).toBe(false);
       expect(node.isRetrying).toBe(true);
-      expect(node.content).toBe(
-        "응답 연결이 끊겨 같은 작업에 자동 재연결이 발생했습니다. Reconnecting... 2/2",
-      );
+      expect(node.content).toBe("Reconnecting... 2/2");
     });
 
     it("should create node for result", () => {
@@ -887,7 +886,7 @@ describe("createNodeFromEvent", () => {
       const node = createNodeFromEvent(event, 71);
 
       expect(node).not.toBeNull();
-      expect(node!.content).toBe("입력 요청");
+      expect(node!.content).toBe("");
     });
 
     it("should create node for tool_approval_requested", () => {
@@ -915,49 +914,16 @@ describe("createNodeFromEvent", () => {
   });
 
   describe("update events (returns null)", () => {
-    it("should return null for session", () => {
-      const event: SessionEvent = { type: "session", session_id: "sess-1" };
-      expect(createNodeFromEvent(event, 1)).toBeNull();
-    });
-
-    it("should return null for text_start", () => {
-      const event: TextStartEvent = { type: "text_start", timestamp: 0 };
-      expect(createNodeFromEvent(event, 2)).toBeNull();
-    });
-
-    it("should return null for text_delta", () => {
-      const event: TextDeltaEvent = { type: "text_delta", timestamp: 0, text: "hi" };
-      expect(createNodeFromEvent(event, 3)).toBeNull();
-    });
-
-    it("should return null for text_end", () => {
-      const event: TextEndEvent = { type: "text_end", timestamp: 0 };
-      expect(createNodeFromEvent(event, 4)).toBeNull();
-    });
-
-    it("should return null for tool_result", () => {
-      const event: ToolResultEvent = {
-        type: "tool_result",
-        timestamp: 0,
-        tool_name: "Bash",
-        result: "ok",
-        is_error: false,
-      };
-      expect(createNodeFromEvent(event, 5)).toBeNull();
-    });
-
-    it("should return null for subagent_stop", () => {
-      const event: SubagentStopEvent = {
-        type: "subagent_stop",
-        timestamp: 0,
-        agent_id: "agent-1",
-      };
-      expect(createNodeFromEvent(event, 6)).toBeNull();
-    });
-
-    it("should return null for progress", () => {
-      const event: ProgressEvent = { type: "progress", text: "loading" };
-      expect(createNodeFromEvent(event, 7)).toBeNull();
+    it.each<[string, SoulSSEEvent, number]>([
+      ["session", wire("session", { session_id: "sess-1" }), 1],
+      ["text_start", wire("text_start", { timestamp: 0 }), 2],
+      ["text_delta", wire("text_delta", { timestamp: 0, text: "hi" }), 3],
+      ["text_end", wire("text_end", { timestamp: 0 }), 4],
+      ["tool_result", wire("tool_result", { timestamp: 0, tool_name: "Bash", result: "ok", is_error: false }), 5],
+      ["subagent_stop", wire("subagent_stop", { timestamp: 0, agent_id: "agent-1" }), 6],
+      ["progress", wire("progress", { text: "loading" }), 7],
+    ])("should return null for %s", (_type, event, eventId) => {
+      expect(createNodeFromEvent(event, eventId)).toBeNull();
     });
   });
 });
@@ -1068,21 +1034,10 @@ describe("applyUpdate", () => {
   describe("tool_result", () => {
     it("should update matching tool node with result, isError, completed", () => {
       const { ctx, root } = makeCtxWithRoot();
-      const toolNode = makeNode("tool-1", "tool", "", {
-        toolUseId: "toolu_abc",
-        timestamp: 1700000000,
-      });
+      const toolNode = registerToolNode(ctx, "tool-1", "toolu_abc", { timestamp: 1700000000 });
       registerNode(ctx, toolNode);
-      ctx.nodeMap.set("toolu_abc", toolNode);
 
-      const event: ToolResultEvent = {
-        type: "tool_result",
-        timestamp: 1700000002,
-        tool_name: "Bash",
-        result: "success output",
-        is_error: false,
-        tool_use_id: "toolu_abc",
-      };
+      const event = toolResultEvent({ timestamp: 1700000002, result: "success output", tool_use_id: "toolu_abc" });
 
       const changed = applyUpdate(event, 40, ctx, root);
 
@@ -1095,20 +1050,9 @@ describe("applyUpdate", () => {
 
     it("should set isError=true for error results", () => {
       const { ctx, root } = makeCtxWithRoot();
-      const toolNode = makeNode("tool-2", "tool", "", {
-        toolUseId: "toolu_err",
-        timestamp: 1700000000,
-      });
-      ctx.nodeMap.set("toolu_err", toolNode);
+      const toolNode = registerToolNode(ctx, "tool-2", "toolu_err", { timestamp: 1700000000 });
 
-      const event: ToolResultEvent = {
-        type: "tool_result",
-        timestamp: 1700000001,
-        tool_name: "Bash",
-        result: "command failed",
-        is_error: true,
-        tool_use_id: "toolu_err",
-      };
+      const event = toolResultEvent({ timestamp: 1700000001, result: "command failed", is_error: true, tool_use_id: "toolu_err" });
 
       applyUpdate(event, 41, ctx, root);
 
@@ -1118,14 +1062,7 @@ describe("applyUpdate", () => {
     it("should return false when tool_use_id has no match", () => {
       const { ctx, root } = makeCtxWithRoot();
 
-      const event: ToolResultEvent = {
-        type: "tool_result",
-        timestamp: 0,
-        tool_name: "Read",
-        result: "orphan",
-        is_error: false,
-        tool_use_id: "toolu_nonexistent",
-      };
+      const event = toolResultEvent({ tool_name: "Read", result: "orphan", tool_use_id: "toolu_nonexistent" });
 
       const changed = applyUpdate(event, 42, ctx, root);
 
@@ -1135,13 +1072,7 @@ describe("applyUpdate", () => {
     it("should return false when tool_use_id is undefined", () => {
       const { ctx, root } = makeCtxWithRoot();
 
-      const event: ToolResultEvent = {
-        type: "tool_result",
-        timestamp: 0,
-        tool_name: "Read",
-        result: "no id",
-        is_error: false,
-      };
+      const event = toolResultEvent({ tool_name: "Read", result: "no id" });
 
       const changed = applyUpdate(event, 43, ctx, root);
 
@@ -1150,19 +1081,9 @@ describe("applyUpdate", () => {
 
     it("should not compute durationMs when timestamps are missing", () => {
       const { ctx, root } = makeCtxWithRoot();
-      const toolNode = makeNode("tool-3", "tool", "", {
-        toolUseId: "toolu_notime",
-      });
-      ctx.nodeMap.set("toolu_notime", toolNode);
+      const toolNode = registerToolNode(ctx, "tool-3", "toolu_notime");
 
-      const event: ToolResultEvent = {
-        type: "tool_result",
-        timestamp: 1700000005,
-        tool_name: "Bash",
-        result: "ok",
-        is_error: false,
-        tool_use_id: "toolu_notime",
-      };
+      const event = toolResultEvent({ timestamp: 1700000005, tool_use_id: "toolu_notime" });
 
       applyUpdate(event, 44, ctx, root);
 

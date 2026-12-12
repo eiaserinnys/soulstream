@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ChatAttachmentRequestError,
   loadChatAttachments,
@@ -21,10 +22,11 @@ export function useChatAttachments(input: {
   enabled: boolean;
 }): UseChatAttachmentsResult {
   const { sessionId, eventId, enabled } = input;
+  const { t } = useTranslation();
   const loader = useChatAttachmentLoader();
   const [items, setItems] = useState<ChatAttachmentItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
   const [retryable, setRetryable] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
   const reload = useCallback(() => setReloadVersion((version) => version + 1), []);
@@ -33,7 +35,7 @@ export function useChatAttachments(input: {
     if (!enabled) {
       setItems([]);
       setLoading(false);
-      setError(null);
+      setErrorKey(null);
       setRetryable(false);
       return;
     }
@@ -42,7 +44,7 @@ export function useChatAttachments(input: {
     let active = true;
     setItems([]);
     setLoading(true);
-    setError(null);
+    setErrorKey(null);
     setRetryable(false);
 
     const loaded: Promise<ChatAttachmentItem[]> = loader === null
@@ -57,7 +59,7 @@ export function useChatAttachments(input: {
       .catch((requestError: unknown) => {
         if (active && !controller.signal.aborted) {
           setItems([]);
-          setError(errorMessage(requestError));
+          setErrorKey(errorMessageKey(requestError));
           setRetryable(requestError instanceof ChatAttachmentRequestError
             ? requestError.networkError || requestError.status >= 500 && requestError.status < 600
             : requestError instanceof TypeError);
@@ -73,28 +75,26 @@ export function useChatAttachments(input: {
     };
   }, [enabled, eventId, loader, reloadVersion, sessionId]);
 
-  return { items, loading, error, retryable, reload };
+  return { items, loading, error: errorKey === null ? null : t(errorKey), retryable, reload };
 }
 
-function errorMessage(error: unknown): string {
-  if (!(error instanceof ChatAttachmentRequestError)) {
-    return "첨부 정보를 불러오지 못했습니다. 다시 시도해 주세요.";
-  }
+function errorMessageKey(error: unknown): string {
+  if (!(error instanceof ChatAttachmentRequestError)) return "shared.attachments.loadFailed";
   switch (error.status) {
     case 400:
     case 422:
-      return "첨부 정보를 확인할 수 없습니다.";
+      return "shared.attachments.invalid";
     case 401:
-      return "로그인 후 첨부를 확인할 수 있습니다.";
+      return "shared.attachments.signInRequired";
     case 403:
-      return "첨부를 읽을 권한이 없습니다.";
+      return "shared.attachments.forbidden";
     case 404:
-      return "첨부를 찾을 수 없거나 읽을 수 없습니다.";
+      return "shared.attachments.notFound";
     case 503:
-      return "첨부 정보를 불러오지 못했습니다. 다시 시도해 주세요.";
+      return "shared.attachments.loadFailed";
     default:
       return error.status >= 500 && error.status < 600
-        ? "첨부 정보를 불러오지 못했습니다. 다시 시도해 주세요."
-        : "첨부 정보를 확인할 수 없습니다.";
+        ? "shared.attachments.loadFailed"
+        : "shared.attachments.invalid";
   }
 }

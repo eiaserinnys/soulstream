@@ -134,7 +134,7 @@ function toWireClaudeAccountList(
     mode: list.mode,
     accounts: list.accounts.map(toWireClaudeAccount),
     pool: list.pool,
-    fable_pool: list.fable_pool,
+    ...(list.scoped_pools ? { scoped_pools: list.scoped_pools } : {}),
   };
 }
 

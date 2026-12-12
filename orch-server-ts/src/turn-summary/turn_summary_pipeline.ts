@@ -1,3 +1,5 @@
+import { knownModelCatalog, type ModelCatalogSource } from "../model/model_catalog_source.js";
+import { makePersistentSummaryConfig } from "./persistent_summary_config.js";
 import type { NodeRegistryEvent } from "../node/registry.js";
 import {
   readPersistentInstructions,
@@ -71,6 +73,7 @@ export class TurnSummaryPipeline {
 
   constructor(private readonly deps: {
     readonly repository: TurnSummaryRepositoryPort;
+    readonly modelCatalog: ModelCatalogSource;
     readonly configService: Pick<TurnSummaryConfigService, "read">;
     readonly summarizer: TurnSummarizer;
     readonly persistentInstructionExtractor?: PersistentInstructionExtractor;
@@ -133,15 +136,20 @@ export class TurnSummaryPipeline {
   private async process(
     job: TurnSummaryCompleteJob,
   ): Promise<TurnSummaryJobOutcome> {
-    const config = this.deps.configService.read();
-    if (!config.turnEnabled) return { status: "skipped", reason: "disabled" };
+    const settings = this.deps.configService.read();
     const turn = await this.deps.repository.loadTurn(
       job.sessionId,
       job.completeEventId,
     );
     if (turn === null) {
-      return this.debugSkip(job, "turn_not_reconstructable");
+      return settings.turnEnabled ? this.debugSkip(job, "turn_not_reconstructable") : { status: "skipped", reason: "disabled" };
     }
+    const persistentSession = readPersistentEnabled(turn.metadata);
+    if (!settings.turnEnabled && !persistentSession) return { status: "skipped", reason: "disabled" };
+    const handoffConfig = persistentSession && (!settings.turnEnabled || !settings.sessionEnabled)
+      ? makePersistentSummaryConfig(settings, turn.modelPreset, knownModelCatalog(this.deps.modelCatalog))
+      : settings;
+    const config = settings.turnEnabled ? settings : handoffConfig;
     if (isCacheKeepaliveTurn(turn)) {
       return this.debugSkip(job, "cache_keepalive", {
         turnStartEventId: turn.turnStartEventId,
@@ -184,9 +192,8 @@ export class TurnSummaryPipeline {
         job.sessionId,
         config.historyLimit,
       );
-    const persistentSession = readPersistentEnabled(turn.metadata);
     const shouldExtractInstructions =
-      persistentSession && turn.speaker?.kind === "user";
+      persistentSession && turn.speaker?.kind === "user" && !config.instructionExtractionSkipped;
     const summaryInput = {
       userText: turn.userText,
       assistantText: turn.assistantText,
@@ -257,7 +264,11 @@ export class TurnSummaryPipeline {
       },
       "Turn summary stored",
     );
-    await this.deps.storyFolder?.foldIfNeeded(job.sessionId);
+    if (persistentSession && (!settings.turnEnabled || !settings.sessionEnabled)) {
+      await this.deps.storyFolder?.foldIfNeeded(job.sessionId, handoffConfig);
+    } else {
+      await this.deps.storyFolder?.foldIfNeeded(job.sessionId);
+    }
     if (shouldExtractInstructions) {
       await this.extractPersistentInstructions(
         job.sessionId,

@@ -6,7 +6,6 @@ import {
   within,
 } from '@testing-library/react-native';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../api/client', () => ({ createApiClient: jest.fn() }));
 jest.mock('expo-image-picker', () => ({
   MediaTypeOptions: { Images: 'Images' },
@@ -66,7 +65,7 @@ beforeEach(() => {
     mode: 'legacy',
     accounts: [],
     pool: null,
-    fable_pool: null,
+    scoped_pools: {},
   });
   mockApi.getClaudeAuthStatus.mockResolvedValue({ has_token: false });
   mockApi.getClaudeProfile.mockResolvedValue(null);

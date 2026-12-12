@@ -1,9 +1,11 @@
 // 카드 #1197: 질문 장 「결정 한 장」의 앱 부품. PAS 판 장과 카드 상세 커멘트 탭이 같이 쓴다.
 // 선택지는 앱의 AskUserQuestion(ChatInputRequest) 선택지 묶음(옅은 선으로 나눈 행)을 그대로 쓰되,
 // 누르면 바로 가므로 동그라미 표시는 두지 않는다.
-import React, { useMemo, useSyncExternalStore } from 'react';
+import React, { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { translate as appTranslate } from '../../i18n/appI18n';
 import { useAuthStore } from '../../store/authStore';
 import { resolveRemoteImageSource } from '../../lib/remote-image';
 import { RemoteImage } from '../RemoteImage';
@@ -12,9 +14,11 @@ import { useTokens, type DesignTokens } from '../../theme';
 import { capsuleRadius } from '../../theme/tokens';
 import { cardImageSource } from '../../lib/card-image-source';
 import { scopedAttachmentUrl } from '../../lib/attachment-link-view';
+import { toCardAttachmentView, type AttachmentView } from '../../lib/attachment-view';
 import { useOpenContentLink } from '../../hooks/useOpenContentLink';
 import { makeChatInputRequestStyles as makeRequestStyles } from '../chat/ChatInputRequest.styles';
 import { AttachmentImage } from '../AttachmentImage';
+import { AttachmentPreviewModal } from '../AttachmentPreviewModal';
 import { CompactTouchTarget } from '../CompactTouchTarget';
 import { GlassButton } from '../GlassSurface';
 import { PlannerMarkdownText } from './PlannerMarkdownText';
@@ -70,20 +74,22 @@ export function useCardQuestionTarget(cardId: string) {
     () => targets.get(cardId) ?? EMPTY, () => EMPTY);
 }
 export function cardQuestionTargetText(target: CardQuestionTarget) {
-  return target.kind === 'ask' ? '되묻기' : `덧붙이기: ${target.label}`;
+  return target.kind === 'ask' ? appTranslate('cards:askBack') : appTranslate('cards:appendTo', { answer: target.label });
 }
 export function cardQuestionPlaceholder(target: CardQuestionTarget | null, open: boolean) {
-  return target?.kind === 'ask' ? '물어볼 것' : target?.kind === 'append' ? '덧붙일 말' : open ? '다르게 답하기' : '커멘트';
+  return appTranslate(target?.kind === 'ask' ? 'cards:followUpPlaceholder' : target?.kind === 'append' ? 'cards:appendPlaceholder'
+    : open ? 'cards:answerPlaceholder' : 'cards:comment');
 }
 
 /** 받은 답은 답한 뒤 남은 선택지 행을 흐리게 하는 데 쓴다(기존 흐림 값). */
 const DIMMED_OPACITY = 0.45;
 
-export function CardQuestionBody({ view, cardId, portraitUri, userInitial = '나', onChoose, busy = false, surface = 'card' }: {
-  view: CardQuestionView; cardId: string; portraitUri: string | null; userInitial?: string; onChoose(label: string): void; busy?: boolean;
+export function CardQuestionBody({ view, cardId, portraitUri, userInitial, onChoose, busy = false, readOnly = false, surface = 'card' }: {
+  view: CardQuestionView; cardId: string; portraitUri: string | null; userInitial?: string; onChoose(label: string): void; busy?: boolean; readOnly?: boolean;
   /** 그리는 표면. PAS 장 위에서는 장의 선 색을 쓴다(화면 계약 3절 5번). */
   surface?: 'card' | 'pas';
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const requestStyles = useMemo(() => makeRequestStyles(t), [t]);
@@ -92,17 +98,50 @@ export function CardQuestionBody({ view, cardId, portraitUri, userInitial = '나
   const openContentLink = useOpenContentLink({ type: 'card', id: cardId });
   const images = view.attachments.filter(item => item.type === 'image');
   const links = view.attachments.filter(item => item.type === 'link');
+  const ordered = [...images, ...links];
+  const entries = ordered.map(item => {
+    if (!item.attachment_id) return null;
+    const readContext = { type: 'card' as const, id: cardId };
+    let attachment: AttachmentView;
+    if (item.availability && item.read_context) {
+      attachment = toCardAttachmentView({ type: item.type, label: item.label, url: '', attachment_id: item.attachment_id,
+        read_context: item.read_context, availability: item.availability, previewUrl: null, originalUrl: '' });
+    } else if (item.descriptor && item.read_context) {
+      attachment = toCardAttachmentView({ type: item.type, label: item.label, url: item.url, attachment_id: item.attachment_id,
+        read_context: item.read_context, descriptor: item.descriptor, previewUrl: item.previewUrl ?? null, originalUrl: item.originalUrl ?? '' });
+    } else {
+      attachment = { key: item.attachment_id, name: item.label, mimeType: null, byteSize: null,
+        previewKind: item.type === 'image' ? 'image' : 'info', readContext,
+        source: { kind: 'unavailable', availability: 'unresolved' } };
+    }
+    return item.read_context?.id === cardId ? attachment : {
+      ...attachment, readContext, source: { kind: 'unavailable' as const, availability: 'unavailable' as const },
+    };
+  });
+  const attachmentItems = entries.filter((entry): entry is AttachmentView => entry !== null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const restoreFocus = useRef<(() => void) | undefined>(undefined);
+  const openAttachment = (item: typeof ordered[number], restore?: () => void) => {
+    const attachment = entries[ordered.indexOf(item)];
+    if (attachment) {
+      restoreFocus.current = restore;
+      setSelected(attachmentItems.indexOf(attachment));
+    } else void openContentLink(item.url, item.label);
+  };
   const imageSources = images.map(item => cardImageSource(
     scopedAttachmentUrl(item.previewUrl ?? item.originalUrl ?? item.url, serverUrl, { type: 'card', id: cardId }),
     serverUrl, jwt));
   const avatar = (author: 'user' | 'agent') => author === 'agent' && portraitUri
     ? <RemoteImage source={resolveRemoteImageSource(portraitUri, serverUrl, jwt)} style={styles.avatar} accessibilityIgnoresInvertColors />
-    : <View style={[styles.avatar, styles.avatarFallback]}><Text style={styles.avatarFallbackText}>{author === 'user' ? userInitial : '담'}</Text></View>;
+    : <View style={[styles.avatar, styles.avatarFallback]}><Text style={styles.avatarFallbackText}>
+      {author === 'user' ? userInitial ?? translate('app-cards:question.myInitial') : translate('app-cards:question.assigneeInitial')}</Text></View>;
   return <View testID={`card-question-${view.id}`} style={styles.body}>
     <PlannerMarkdownText markdown={view.background} readContext={{ type: 'card', id: cardId }} />
     {images.length ? <View style={styles.evidence}>{images.map((item, index) => <View key={`${item.attachment_id ?? item.url}-${index}`} style={styles.imageEvidence}>
-      <AttachmentImage accessibilityLabel={item.label || `볼 것 ${index + 1}`} onOpen={undefined}
-        unavailableMessage={item.availability === 'missing' ? '찾을 수 없음' : item.availability ? '불러오지 못함' : undefined}
+      <AttachmentImage accessibilityLabel={item.label || translate('app-cards:question.attachment', { index: index + 1 })}
+        onOpen={item.attachment_id ? restore => openAttachment(item, restore) : undefined}
+        unavailableMessage={entries[index]?.source.kind === 'unavailable'
+          ? translate(entries[index]?.source.availability === 'missing' ? 'ui:attachment.missing' : 'ui:attachment.loadFailed') : undefined}
         source={imageSources[index]} sources={imageSources} captions={images.map(image => image.label)}
         mimeType={item.descriptor?.mime_type} filename={item.descriptor?.name ?? item.label}
         mimeTypes={images.map(image => image.descriptor?.mime_type)}
@@ -110,18 +149,20 @@ export function CardQuestionBody({ view, cardId, portraitUri, userInitial = '나
     </View>)}</View> : null}
     {links.length ? <View style={styles.evidenceLinks}>{links.map((item, index) => <CompactTouchTarget
       key={`${item.attachment_id ?? item.url}-${index}`} accessibilityRole="link" accessibilityLabel={item.label || item.url}
-      frameStyle={styles.linkFrame} surfaceStyle={styles.linkSurface} onPress={() => void openContentLink(item.url, item.label)}>
+      frameStyle={styles.linkFrame} surfaceStyle={styles.linkSurface} onPress={() => openAttachment(item)}>
       <View style={styles.linkContent}>
         <Ionicons name="open-outline" size={t.foundation.typography.meta.fontSize} color={t.colors.link} />
         <Text numberOfLines={1} style={styles.linkText}>{item.label || item.url}</Text>
       </View>
     </CompactTouchTarget>)}</View> : null}
+    {selected !== null ? <AttachmentPreviewModal item={attachmentItems[selected]} items={attachmentItems} initialIndex={selected}
+      onClose={() => { setSelected(null); restoreFocus.current?.(); }} /> : null}
     {view.thread.length ? <View testID={`card-question-thread-${view.id}`} style={styles.thread}>
       {view.thread.map(turn => <View key={turn.id} style={styles.turn}>{avatar(turn.author)}
         <View style={styles.turnText}><PlannerMarkdownText markdown={turn.body} readContext={{ type: 'card', id: cardId }} /></View></View>)}
-      {view.awaitingAgent ? <View testID={`card-question-waiting-${view.id}`} style={styles.turn} accessibilityLabel="담당의 답을 기다리는 중">
+      {view.awaitingAgent ? <View testID={`card-question-waiting-${view.id}`} style={styles.turn} accessibilityLabel={translate('cards:waitingForAssignee')}>
         {avatar('agent')}
-        <View style={styles.waiting}><ActivityIndicator size="small" color={t.colors.textMuted} /><Text style={styles.meta}>답을 기다리는 중</Text></View>
+        <View style={styles.waiting}><ActivityIndicator size="small" color={t.colors.textMuted} /><Text style={styles.meta}>{translate('cards:waitingForAnswer')}</Text></View>
       </View> : null}
     </View> : null}
     {view.kind === 'choice' && view.options.length ? <View accessibilityRole="radiogroup"
@@ -130,14 +171,14 @@ export function CardQuestionBody({ view, cardId, portraitUri, userInitial = '나
         const chosen = !view.open && view.selectedOption === option.label;
         return <React.Fragment key={option.label}>
           {index > 0 ? <View style={requestStyles.optionDividerBare} /> : null}
-          <Pressable testID={`card-question-choice-${index}`} accessibilityRole="button" disabled={!view.open || busy}
-            accessibilityLabel={[option.label, option.recommended ? '권함' : null, option.description].filter(Boolean).join('. ')}
-            accessibilityState={{ selected: chosen, disabled: !view.open || busy }} onPress={() => onChoose(option.label)}
+          <Pressable testID={`card-question-choice-${index}`} accessibilityRole="button" disabled={!view.open || busy || readOnly}
+            accessibilityLabel={[option.label, option.recommended ? translate('cards:recommended') : null, option.description].filter(Boolean).join('. ')}
+            accessibilityState={{ selected: chosen, disabled: !view.open || busy || readOnly }} onPress={() => onChoose(option.label)}
             style={({ pressed }) => [requestStyles.optionRow, styles.choiceRow, !option.description && styles.choiceRowCentered,
               (chosen || pressed) && requestStyles.optionRowActive, !view.open && !chosen && styles.dimmed]}>
             <View style={requestStyles.optionCopy}>
               <View style={styles.labelRow}><Text style={styles.choiceLabel}>{option.label}</Text>
-                {option.recommended ? <Text style={styles.recommended}>권함</Text> : null}</View>
+                {option.recommended ? <Text style={styles.recommended}>{translate('cards:recommended')}</Text> : null}</View>
               {option.description ? <Text style={styles.effect}>{option.description}</Text> : null}
             </View>
           </Pressable>
@@ -148,9 +189,10 @@ export function CardQuestionBody({ view, cardId, portraitUri, userInitial = '나
 }
 
 /** 늘 있는 동작. 아래 입력창이 보이는 자리에서는 입력창이 「다르게 답하기」라 단추를 두지 않는다. */
-export function CardQuestionActions({ view, composerVisible = false, busy = false, onAnswerFreely, onAskBack, onDone }: {
-  view: CardQuestionView; composerVisible?: boolean; busy?: boolean; onAnswerFreely(): void; onAskBack(): void; onDone?(): void;
+export function CardQuestionActions({ view, composerVisible = false, busy = false, bar = false, onAnswerFreely, onAskBack, onDone, onChoose }: {
+  view: CardQuestionView; composerVisible?: boolean; busy?: boolean; bar?: boolean; onAnswerFreely(): void; onAskBack(): void; onDone?(): void; onChoose?(label: string): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   if (!view.open) return null;
@@ -158,21 +200,26 @@ export function CardQuestionActions({ view, composerVisible = false, busy = fals
     busy={busy} accessibilityLabel={label} onPress={onPress} style={styles.button}>
     <Text style={[styles.buttonLabel, primary && { color: t.colors.accentText }]}>{label}</Text>
   </GlassButton>;
-  return <View testID="card-question-actions" style={styles.actions}>
-    {composerVisible ? null : button('다르게 답하기', onAnswerFreely)}
-    {button('되묻기', onAskBack)}
-    {view.kind === 'request' ? button('했어', () => onDone?.(), true) : null}
-  </View>;
+  const actions = <>
+    {bar && view.kind === 'choice' ? view.options.map(option => button(`${option.label}${option.recommended ? ` · ${translate('cards:recommended')}` : ''}`, () => onChoose?.(option.label), option.recommended)) : null}
+    {bar && view.kind === 'request' ? button(translate('cards:doneResponse'), () => onDone?.(), true) : null}
+    {!bar && !composerVisible ? button(translate('cards:answerFreely'), onAnswerFreely) : null}
+    {button(translate('cards:askBack'), onAskBack)}
+    {bar && !composerVisible ? button(translate('cards:answerFreely'), onAnswerFreely) : null}
+    {!bar && view.kind === 'request' ? button(translate('cards:doneResponse'), () => onDone?.(), true) : null}
+  </>;
+  return bar ? actions : <View testID="card-question-actions" style={styles.actions}>{actions}</View>;
 }
 
 /** 답을 보낸 뒤: 받은 답과 「덧붙이기」. 덧붙인 말은 같은 질문에 이어진 커멘트로 간다. */
 export function CardQuestionAnswered({ view, onAppend }: { view: CardQuestionView; onAppend(): void }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   if (view.open || !view.answer) return null;
   return <View testID="card-question-answered" style={styles.answered}>
-    <Text selectable style={styles.answerText}><Text style={styles.meta}>받은 답  </Text>{view.answer}</Text>
-    <GlassButton variant="plain" size="compact" accessibilityLabel="덧붙이기" onPress={onAppend}><Text style={styles.metaLink}>덧붙이기</Text></GlassButton>
+    <Text selectable style={styles.answerText}><Text style={styles.meta}>{`${translate('cards:receivedAnswer')}  `}</Text>{view.answer}</Text>
+    <GlassButton variant="plain" size="compact" accessibilityLabel={translate('cards:appendAnswer')} onPress={onAppend}><Text style={styles.metaLink}>{translate('cards:appendAnswer')}</Text></GlassButton>
   </View>;
 }
 

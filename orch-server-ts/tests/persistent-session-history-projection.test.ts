@@ -18,6 +18,10 @@ function row(event_type: string, payload: Record<string, unknown>, overrides: Pa
 }
 
 describe("projectPersistentSessionHistoryEntry", () => {
+  it("projects the timestamp in the configured timezone with its offset", () => {
+    const entry = projectPersistentSessionHistoryEntry(row("user_message", { text: "hello" }), 2000, "America/New_York");
+    expect(entry.created_at_local).toBe("2026-10-05T10:00:00.123-04:00");
+  });
   it.each([
     ["slack", "human"],
     ["browser", "human"],
@@ -178,15 +182,15 @@ describe("projectPersistentSessionHistoryEntry", () => {
     const generation = projectPersistentSessionHistoryEntry(row("generation_started", {
       generation: 2,
       reason: "model_change",
-      previous: { model_preset: "claude-opus", backend: "claude", model: "opus-4", backend_session_id: "private" },
-      current: { model_preset: "codex-6.1-sol", backend: "codex", model: "gpt-6-sol", backend_session_id: "private" },
+      previous: { model_preset: "claude-sigma", backend: "claude", model: "opus-4", backend_session_id: "private" },
+      current: { model_preset: "codex-6.1-quebec", backend: "codex", model: "gpt-6-sol", backend_session_id: "private" },
       context_reset: true,
       checkpoint: { private: true },
     }), 2000);
     expect(generation).toMatchObject({
       kind: "generation", generation: 2, text: "세대 2 시작", reason: "model_change",
-      previous: { model_preset: "claude-opus", backend: "claude", model: "opus-4" },
-      current: { model_preset: "codex-6.1-sol", backend: "codex", model: "gpt-6-sol" },
+      previous: { model_preset: "claude-sigma", backend: "claude", model: "opus-4" },
+      current: { model_preset: "codex-6.1-quebec", backend: "codex", model: "gpt-6-sol" },
       context_reset: true,
     });
     expect(JSON.stringify(generation)).not.toContain("backend_session_id");
@@ -201,7 +205,7 @@ describe("projectPersistentSessionHistoryEntry", () => {
     expect(entry).toMatchObject({
       event_id: 7,
       created_at: "2026-10-05T14:00:00.123Z",
-      created_at_kst: "2026-10-05T23:00:00.123+09:00",
+      created_at_local: "2026-10-05T14:00:00.123+00:00",
       generation: null,
     });
   });

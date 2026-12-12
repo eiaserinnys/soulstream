@@ -19,7 +19,7 @@ const fallbackPendingMetadata = [{
       number: 2,
       reason: "session_model_fallback",
       requested_at: "2026-11-10T00:00:00.000Z",
-      target_model_preset: "codex-6.1-sol",
+      target_model_preset: "codex-6.1-quebec",
       reset_context: false,
       keep_instructions: true,
     },
@@ -69,7 +69,7 @@ function makeDispatcher(metadata: unknown) {
     settings: vi.fn(async () => ({ nodeConcurrency: { default: 1 } })),
     queued: vi.fn(async () => []),
   };
-  const dispatcher = new CardDispatcher({ defaultNodeId:"eiaserinnys",
+  const dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a",
     repository: repository as never,
     cards: async () => ({ getCard, setCardStatus, updateCardNow, blockCardForLimit }) as never,
     resolveTarget: () => ({

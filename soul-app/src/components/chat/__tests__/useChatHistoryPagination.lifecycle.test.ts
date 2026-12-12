@@ -15,6 +15,7 @@ import {
   SID_B,
   useFakeTimersForTest,
 } from '../test-helpers/useChatHistoryPagination';
+import { advanceTimersInAct, flushInAct } from '../../../test-support/act';
 
 describe('useChatHistoryPagination lifecycle', () => {
   beforeEach(resetChatHistoryTestScope);
@@ -39,10 +40,7 @@ describe('useChatHistoryPagination lifecycle', () => {
     );
 
     // 세션 A: 첫 fetch 실패 → retry 예약 (1초 후)
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
     const callsAfterA = api.getTimeline.mock.calls.length;
     expect(callsAfterA).toBe(1);
 
@@ -57,10 +55,7 @@ describe('useChatHistoryPagination lifecycle', () => {
     const callsAfterB = api.getTimeline.mock.calls.length;
 
     // 1초 advance — A의 retry timeout이 cleared되었으면 A 호출 추가 0
-    await act(async () => {
-      jest.advanceTimersByTime(2000);
-      await Promise.resolve();
-    });
+    await advanceTimersInAct(2000, 1);
     // 추가 호출은 *없어야* 함 (B의 first fetch는 위에서 이미 카운트됨, 그 외 호출 X)
     const callsAfterAdvance = api.getTimeline.mock.calls.length;
     expect(callsAfterAdvance).toBe(callsAfterB);
@@ -81,28 +76,21 @@ describe('useChatHistoryPagination lifecycle', () => {
     const deps = makeDeps({ api, sessionId: SID_A });
     const { unmount } = renderHook(() => useChatHistoryPagination(deps));
 
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
     expect(api.getTimeline).toHaveBeenCalledTimes(1);
     expect(jest.getTimerCount()).toBeGreaterThan(0);
 
     act(() => {
       unmount();
     });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
 
     // 1초를 지나도 unmount된 owner의 retry가 발화하지 않는 것으로 cleanup 계약을
     // 관찰한다. RN의 requestAnimationFrame timer는 sync act 안에서 안전하게 소진한다.
     act(() => {
       jest.advanceTimersByTime(1000);
     });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     expect(api.getTimeline).toHaveBeenCalledTimes(1);
     jest.clearAllTimers();
     expect(jest.getTimerCount()).toBe(0);
@@ -135,10 +123,7 @@ describe('useChatHistoryPagination lifecycle', () => {
     const deps = makeDeps({ api, sessionId: SID_A });
     const { unmount } = renderHook(() => useChatHistoryPagination(deps));
 
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
     expect(requestFrameSpy).toHaveBeenCalledTimes(1);
     const frameId = requestFrameSpy.mock.results[0].value as number;
     expect(scheduledFrames.has(frameId)).toBe(true);
@@ -167,7 +152,7 @@ describe('useChatHistoryPagination lifecycle', () => {
         mergeEvents,
         setLastEventId,
       })));
-      await act(async () => { await Promise.resolve(); });
+      await flushInAct();
 
       unmount();
       await act(async () => {
@@ -205,7 +190,7 @@ describe('useChatHistoryPagination lifecycle', () => {
       setLastEventId,
       onAsyncCommitError,
     })));
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     await act(async () => {
       pending.resolve({ messages: [], next_cursor: null });
@@ -239,10 +224,7 @@ describe('useChatHistoryPagination lifecycle', () => {
         ),
       { initialProps: { sessionId: SID_A } as any },
     );
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
 
     // 세션 A에서 onScroll 갱신 → lastScrollOffset=500
     act(() => {
@@ -308,9 +290,7 @@ describe('useChatHistoryPagination lifecycle', () => {
       { initialProps: { sessionId: SID_A } as any },
     );
 
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     expect(api.getTimeline).toHaveBeenCalledWith(
       SID_A,
       expect.objectContaining({ limit: 100, before: undefined }),
@@ -397,11 +377,11 @@ describe('useChatHistoryPagination lifecycle', () => {
       })),
       { initialProps: { sessionId: SID_A } },
     );
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
     rerender({ sessionId: SID_B });
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
     rerender({ sessionId: SID_A });
-    await act(async () => { await Promise.resolve(); });
+    await flushInAct();
 
     await act(async () => {
       firstA.resolve({ messages: [makeHistoricalMessage(1)], next_cursor: null });
@@ -441,10 +421,7 @@ describe('useChatHistoryPagination lifecycle', () => {
       { initialProps: { snapshotGeneration: 0 } },
     );
 
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flushInAct(2);
     expect(api.getTimeline).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -473,9 +450,7 @@ describe('useChatHistoryPagination lifecycle', () => {
       { initialProps: { active: false } },
     );
 
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     expect(api.getTimeline).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -516,9 +491,7 @@ describe('useChatHistoryPagination lifecycle', () => {
       { initialProps: { active: true } },
     );
 
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     const firstSignal = api.getTimeline.mock.calls[0][1].signal as AbortSignal;
 
     act(() => {
@@ -570,9 +543,7 @@ describe('useChatHistoryPagination lifecycle', () => {
       { initialProps: { api: oldApi } },
     );
 
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushInAct();
     await act(async () => {
       rerender({ api: newApi });
       await Promise.resolve();

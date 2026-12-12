@@ -20,8 +20,6 @@ import { ClaudeSessionClientRegistry } from
   "../engine/claude_session_client_registry.js";
 import { ClaudeBackgroundTaskLifecycle } from
   "../task/claude_background_task_lifecycle.js";
-import { ClaudeBackgroundGenerationStartupRecovery } from
-  "../task/claude_background_generation_startup_recovery.js";
 import { ChildCompletionConsumptionRecorder } from
   "../task/child_completion_consumption.js";
 import { QueuedDeliveryTranscriptRecovery } from
@@ -32,14 +30,14 @@ import { ClaudeRuntimeStartupRecovery } from
   "./claude_runtime_startup_recovery.js";
 
 export function composeClaudeAccountServices(
-  env: Pick<Env, "CLAUDE_AUTH_TOKEN_PATH" | "CLAUDE_ACCOUNT_POOL_ENABLED" | "CLAUDE_ACCOUNTS_DIR" | "CLAUDE_SHARED_HOME_DIR">,
+  env: Pick<Env, "CLAUDE_AUTH_TOKEN_PATH" | "CLAUDE_ACCOUNT_POOL_ENABLED" | "CLAUDE_ACCOUNTS_DIR" | "CLAUDE_SHARED_HOME_DIR" | "SOUL_RUNNER_STATE_DIR">,
   logger: Logger,
 ): {
   claudeAuth: ClaudeAuthService;
   claudeAccounts: ClaudeAccountService | undefined;
 } {
   const claudeAccounts = env.CLAUDE_ACCOUNT_POOL_ENABLED && env.CLAUDE_ACCOUNTS_DIR
-    ? new ClaudeAccountService({ accountsDir: env.CLAUDE_ACCOUNTS_DIR, homeDir: env.CLAUDE_SHARED_HOME_DIR, credentialRenewer: new ClaudeCliCredentialRenewer({ logger }), logger })
+    ? new ClaudeAccountService({ accountsDir: env.CLAUDE_ACCOUNTS_DIR, ...(env.SOUL_RUNNER_STATE_DIR ? { runnerStateDir: env.SOUL_RUNNER_STATE_DIR } : {}), homeDir: env.CLAUDE_SHARED_HOME_DIR, credentialRenewer: new ClaudeCliCredentialRenewer({ logger }), logger })
     : undefined;
   // 카드 #1734: 재시작 직후 로컬 계정이 사용량 관측 없이 idle로 보여 중앙이 이기지 않게
   // 조성 직후 로컬 사용량을 한 번 잰다(기다리지 않는다).
@@ -168,29 +166,7 @@ export async function composeClaudeRuntime(
     sourceNode: params.sourceNode,
     logger: params.logger,
   });
-  const backgroundGenerationRecovery = new ClaudeBackgroundGenerationStartupRecovery({
-    repository: params.db.claudeBackgroundTasks(),
-    lifecycle: backgroundLifecycle,
-    recordRelationConsumed: (input) =>
-      deliveryRepository.recordRelationConsumed(input),
-    sourceNode: params.sourceNode,
-    logger: params.logger,
-    getSession: (sessionId) => params.db.getSession(sessionId),
-    getAgent: (agentId) => params.agentRegistry.get(agentId),
-    ...(params.resolveWorktreeWorkspace
-      ? { resolveWorktreeWorkspace: params.resolveWorktreeWorkspace }
-      : {}),
-    getModelPresetBackend: (presetId) => {
-      try {
-        return params.modelCatalog.resolve(presetId).backend;
-      } catch {
-        return undefined;
-      }
-    },
-  });
   const startupRecovery = new ClaudeRuntimeStartupRecovery({
-    recoverBackgroundGenerations: () =>
-      backgroundGenerationRecovery.recoverAfterNodeRestart(),
     recoverQueuedDeliveries: () =>
       queuedDeliveryRecovery.recoverAfterNodeRestart(params.sourceNode),
     logger: params.logger,
@@ -238,8 +214,8 @@ export async function composeClaudeRuntime(
   };
 }
 
-export function createClaudeAccountPoolRegistry(params: {
-  claudeAccountTurnPort: ClaudeAccountTurnPort;
+export function createClaudeForegroundRegistry(params: {
+  claudeAccountTurnPort?: ClaudeAccountTurnPort;
   idleTtlMs: number;
   maxEntries: number;
   logger: Logger;
@@ -257,12 +233,16 @@ export function createClaudeAccountPoolRegistry(params: {
       idleTtlMs: params.idleTtlMs,
       maxEntries: params.maxEntries,
       logger: params.logger,
-      onClientClosed: async (sessionId) => {
-        await params.claudeAccountTurnPort.release({
-          session_id: sessionId,
-          clear_all: true,
-        });
-      },
+      ...(params.claudeAccountTurnPort
+        ? {
+            onClientClosed: async (sessionId: string) => {
+              await params.claudeAccountTurnPort!.release({
+                session_id: sessionId,
+                clear_all: true,
+              });
+            },
+          }
+        : {}),
     },
   );
 }

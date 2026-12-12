@@ -19,6 +19,8 @@ import { intlLocale, resolveLanguage } from "@soulstream/i18n";
  */
 
 import { useTranslation } from "react-i18next";
+import { retainEqualValue } from "../../lib/structural-sharing";
+import type { ChatMessage } from "../../lib/flatten-tree";
 import { useMemo, useRef, useEffect, useState, useCallback, useLayoutEffect, type ReactNode, type RefObject } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { ArrowDown, ArrowDownToLine } from "lucide-react";
@@ -63,6 +65,8 @@ import {
   shouldScrollToBottomOnTreeChange,
 } from "./ChatView.follow-helpers";
 import { ChatRuntimeCompactStrips } from "./ChatRuntimeCompactStrips";
+import { ChatScrollAnchorContext, type HoldChatRowPosition } from "./ChatScrollAnchor";
+import { useNoticeInputLines } from "./NoticeInputRow";
 import { useChatTypography } from "./useChatTypography";
 import { buildChatTimelineItems, type ChatTimelineItem } from "./ChatView.thinking-indicator";
 import { ChatHistoryStatus } from "./ChatHistoryStatus";
@@ -82,7 +86,9 @@ export interface ChatViewProps {
   /** Status text shares the list gutter; boxed content aligns with the composer. */
   transcriptFallbackLayout?: "status" | "content" | "fill";
   showRuntimeStrips?: boolean;
+  hideCardStatusTimelineRows?: boolean;
   presentation?: "default" | "manuscript";
+  showWorkDetails?: boolean;
   composerAnchorRef?: RefObject<HTMLDivElement | null>;
   /** Optional in-memory session scope for a second, independent transcript. */
   storeScope?: ChatSessionStoreScope;
@@ -155,24 +161,34 @@ function ChatViewContent({
   transcriptFallback,
   transcriptFallbackLayout = "status",
   showRuntimeStrips = true,
+  hideCardStatusTimelineRows = false,
   presentation = "default",
+  showWorkDetails: showWorkDetailsOverride,
   composerAnchorRef,
   onSessionChange,
   registerGeneratedTextActions: registerExternalGeneratedActions,
   registerChatUiOperations,
 }: Omit<ChatViewProps, "storeScope"> = {}) {
   const { t, i18n } = useTranslation();
-  const locale = intlLocale(resolveLanguage(i18n.resolvedLanguage, []));
+  const language = resolveLanguage(i18n.resolvedLanguage, []);
+  const locale = intlLocale(language);
   const tree = useChatStore((s) => s.tree);
   const treeVersion = useChatStore((s) => s.treeVersion);
   const activeSessionKey = useChatStore((s) => s.activeSessionKey);
   const persistentSessionDisplaySettings = useChatStore((s) => s.persistentSessionDisplaySettings);
-  const pendingChatSend = useDashboardStore((s) => (
+  const pendingChatSends = useDashboardStore((s) => (
     activeSessionKey ? s.pendingChatSends[activeSessionKey] : undefined
   ));
-  const deliveryFailures = useDashboardStore((s) => (
+  const reportedDeliveryFailures = useDashboardStore((s) => (
     activeSessionKey ? s.deliveryFailuresBySession[activeSessionKey] : undefined
   ));
+  const [dismissedFailures, setDismissedFailures] = useState<ReadonlySet<string>>(() => new Set());
+  const deliveryFailures = useMemo(() => reportedDeliveryFailures && dismissedFailures.size > 0
+    ? Object.fromEntries(Object.entries(reportedDeliveryFailures).filter(([inputId]) => !dismissedFailures.has(inputId)))
+    : reportedDeliveryFailures, [dismissedFailures, reportedDeliveryFailures]);
+  const handleDismissDelivery = useCallback((inputId: string) => {
+    setDismissedFailures((current) => new Set(current).add(inputId));
+  }, []);
   const deliveryFailureRefresh = useDashboardStore((s) => (
     activeSessionKey ? s.deliveryFailureRefreshBySession[activeSessionKey] ?? 0 : 0
   ));
@@ -201,21 +217,31 @@ function ChatViewContent({
   const handlePendingRetry = useCallback((pending: PendingChatSend) => {
     if (activeSessionKey) {
       pendingSendActionsRef.current?.retry(activeSessionKey, pending);
+      generatedTextActionsRef.current?.focusInput?.();
     }
   }, [activeSessionKey]);
   const handlePendingRestore = useCallback((pending: PendingChatSend) => {
     if (activeSessionKey) {
       pendingSendActionsRef.current?.restore(activeSessionKey, pending);
+      generatedTextActionsRef.current?.focusInput?.();
+    }
+  }, [activeSessionKey]);
+  const handlePendingDismiss = useCallback((pending: PendingChatSend) => {
+    if (activeSessionKey) {
+      useDashboardStore.getState().removePendingChatSend(activeSessionKey, pending.id);
+      generatedTextActionsRef.current?.focusInput?.();
     }
   }, [activeSessionKey]);
   const handleRetryDelivery = useCallback((message: { text: string; attachmentPaths: readonly string[] }) => {
     if (activeSessionKey) {
       pendingSendActionsRef.current?.retryDelivery(activeSessionKey, message);
+      generatedTextActionsRef.current?.focusInput?.();
     }
   }, [activeSessionKey]);
   const handleRestoreDelivery = useCallback((text: string) => {
     if (activeSessionKey) {
       pendingSendActionsRef.current?.restoreDelivery(activeSessionKey, text);
+      generatedTextActionsRef.current?.focusInput?.();
     }
   }, [activeSessionKey]);
   const setFocusEventId = useChatStore((s) => s.setFocusEventId);
@@ -235,12 +261,12 @@ function ChatViewContent({
   const turnUsageMode = persistentSessionDisplaySettings?.sessionId === activeSessionKey
     ? persistentSessionDisplaySettings.turnUsageMode ?? "collapsed"
     : "collapsed";
-  const showWorkDetails = persistentSessionDisplaySettings?.sessionId === activeSessionKey
+  const showWorkDetails = showWorkDetailsOverride ?? (persistentSessionDisplaySettings?.sessionId === activeSessionKey
     ? persistentSessionDisplaySettings.showWorkDetails
-    : true;
+    : true);
   const flattenedMessages = useMemo(
-    () => flattenMessages(tree, { includePersistentTurnUsage: isManuscript, locale }),
-    [flattenMessages, isManuscript, locale, tree, treeVersion],
+    () => flattenMessages(tree, { includePersistentTurnUsage: isManuscript, hideCardStatusTimelineRows, text: { t, language } }),
+    [flattenMessages, hideCardStatusTimelineRows, isManuscript, language, t, tree, treeVersion],
   );
   const messages = useMemo(
     () => projectChatOutputAttachments(flattenedMessages),
@@ -260,10 +286,12 @@ function ChatViewContent({
         projectPersistentWorkDetails(silentResponsesFiltered, showWorkDetails),
         turnUsageMode,
         locale,
+        t,
       );
     },
-    [isManuscript, hiddenInputProjection, locale, showWorkDetails, turnUsageMode],
+    [isManuscript, hiddenInputProjection, locale, showWorkDetails, t, turnUsageMode],
   );
+  const previousVisibleMessages = useRef<ChatMessage[] | undefined>(undefined);
   const visibleMessages = useMemo(
     () => {
       const visible = projectPersistentChatDisplayMessages(
@@ -276,7 +304,7 @@ function ChatViewContent({
           : null,
       );
       const projected = isManuscript ? projectManuscriptMessages(visible) : visible;
-      return collapseReportTimeline(projected, {
+      const collapsed = collapseReportTimeline(projected, {
         lineOf: (message) => message.reportTimeline ?? null,
         closuresOf: (message) => message.reportTimelineClosures ?? null,
         isConversation: (message) => message.role === "user"
@@ -285,6 +313,9 @@ function ChatViewContent({
         withStatus: (message, status) => ({ ...message, reportTimeline: { ...message.reportTimeline!, status } }),
         withLine: (message, reportTimeline) => ({ ...message, reportTimeline }),
       });
+      const retained = retainEqualValue(previousVisibleMessages.current, collapsed);
+      previousVisibleMessages.current = retained;
+      return retained;
     },
     [isManuscript, transcriptMessages, persistentSessionDisplaySettings, activeSessionKey],
   );
@@ -307,8 +338,8 @@ function ChatViewContent({
   );
   const chatStatus = activeSessionSummary?.status ?? "unknown";
   const timelineItems = useMemo(
-    () => buildChatTimelineItems(grouped, visibleMessages, chatStatus, pendingChatSend, hiddenInputProjection.suppressStreaming),
-    [grouped, visibleMessages, chatStatus, pendingChatSend, hiddenInputProjection.suppressStreaming],
+    () => buildChatTimelineItems(grouped, visibleMessages, chatStatus, pendingChatSends, hiddenInputProjection.suppressStreaming),
+    [grouped, visibleMessages, chatStatus, pendingChatSends, hiddenInputProjection.suppressStreaming],
   );
   const focusEventId = resolveFocusEventId(
     timelineItems,
@@ -353,6 +384,7 @@ function ChatViewContent({
   const prevVisibleItemsRef = useRef(timelineItems);
   // ref로 effect 내부에서 최신 상태를 참조 (effect deps에서 제거하여 불필요한 재실행 방지)
   const isFollowingRef = useRef(true);
+  const noticeInputLines = useNoticeInputLines();
   const isAtBottomRef = useRef(false);
   const handledFocusRef = useRef<number | null>(null);
   const focusedScrollRequestRef = useRef<number | null>(null);
@@ -760,6 +792,17 @@ function ChatViewContent({
     ) return;
     scrollToBottomWithBehavior("auto");
   }, [isManuscript, scrollToBottomWithBehavior, scrollerRef]);
+  const holdRowPosition = useCallback<HoldChatRowPosition>((row) => {
+    const top = row.getBoundingClientRect().top;
+    initialBottomFocusPendingSessionRef.current = null;
+    bottomFocusedSessionRef.current = activeSessionKey;
+    isFollowingRef.current = false;
+    setIsFollowing(false);
+    return () => {
+      const scroller = scrollerRef.current;
+      if (scroller !== null) scroller.scrollTop += row.getBoundingClientRect().top - top;
+    };
+  }, [activeSessionKey, scrollerRef]);
   const handleTotalListHeightChanged = useCallback(() => {
     notifyHistoryViewportGeometry();
     // 행의 실제 높이는 Markdown/접힌 도구 렌더 뒤에도 바뀔 수 있다. Follow는
@@ -899,20 +942,27 @@ function ChatViewContent({
       const status = transcriptFallback ?? <ChatHistoryStatus
         loading={history.loading}
         blockedReason={history.blockedReason}
-        onRetry={requestOlderManually}
+        thawing={history.thawing}
+        archiveUnavailable={history.archiveUnavailable}
+        onRetry={history.archiveUnavailable ? history.retryFromStart : requestOlderManually}
       />;
       return presentation === "manuscript" ? <div data-slot="chat-manuscript-list-header" className="flow-root pt-6">{status}</div> : status;
     },
     [
       presentation,
       transcriptFallback,
+      history.archiveUnavailable,
       history.blockedReason,
       history.canLoadOlder,
       history.loading,
+      history.retryFromStart,
+      history.thawing,
       requestOlderManually,
     ],
   );
-  const VirtuosoHeader = useCallback(() => renderHistoryHeader(), [renderHistoryHeader]);
+  const renderHistoryHeaderRef = useRef(renderHistoryHeader);
+  renderHistoryHeaderRef.current = renderHistoryHeader;
+  const VirtuosoHeader = useMemo(() => () => renderHistoryHeaderRef.current(), []);
   const virtuosoComponents = useMemo(
     () => ({ Header: VirtuosoHeader, ...(presentation === "manuscript" ? { List: ChatManuscriptList, Footer: ChatManuscriptFooter } : {}) }),
     [VirtuosoHeader, presentation],
@@ -959,26 +1009,29 @@ function ChatViewContent({
               : t("ui.chat.searchMore", { pages: MAX_SEARCH_FOCUS_HISTORY_PAGES })}
           </div>
         )}
-      {timelineItems.length === 0 && (history.loading ? (
+      {timelineItems.length === 0 && (history.loading && history.blockedReason === null && !history.archiveUnavailable ? (
         // 보이는 행이 0개인 첫 로딩은 머리 자리 한 줄이 아니라 대화 목록 영역을 채우는 부품으로 기다린다.
         <div data-slot="chat-transcript-fill" className="flex min-h-0 flex-1 flex-col">
-          <FrameLoading label={t("ui.chat.loading")} />
+          <FrameLoading label={t(history.thawing ? "ui.chat.archiveThawing" : "ui.chat.loading")} />
         </div>
       ) : (
-        <>
+        <div className={transcriptFallbackLayout === "fill" ? "flex min-h-0 flex-1 flex-col" : "contents"}>
           <ChatHistoryStatus
-            loading={false}
+            loading={history.loading}
             blockedReason={history.blockedReason}
-            onRetry={requestOlderManually}
+            thawing={history.thawing}
+            archiveUnavailable={history.archiveUnavailable}
+            onRetry={history.archiveUnavailable ? history.retryFromStart : requestOlderManually}
           />
           {history.blockedReason === null && (
             <div className="p-5 text-center text-muted-foreground text-sm">
               {chatStatus === "error" ? t("ui.chat.emptyAfterError") : t("ui.chat.waiting")}
             </div>
           )}
-        </>
+        </div>
       ))}
       {timelineItems.length > 0 && (
+        <ChatScrollAnchorContext.Provider value={holdRowPosition}>
         <Virtuoso
         key={activeSessionKey}
         ref={virtuosoRef}
@@ -990,10 +1043,11 @@ function ChatViewContent({
         atBottomThreshold={48}
         increaseViewportBy={{ top: 800, bottom: 400 }}
         components={virtuosoComponents}
+        context={renderHistoryHeader}
         // Follow 버튼 상태가 사용자 의도 정본이다. scalar "auto"는 Virtuoso 내부
         // at-bottom 판정이 false로 흔들리면 버튼이 켜져 있어도 따라가지 않으므로,
         // callback 형태로 명시적 follow 의도를 반환한다.
-        followOutput={isFollowing ? resolveVirtuosoFollowOutput : false}
+        followOutput={isFollowing && !noticeInputLines ? resolveVirtuosoFollowOutput : false}
         atBottomStateChange={(atBottom) => {
           isAtBottomRef.current = atBottom;
           const isInitialBottomFocusPending =
@@ -1066,6 +1120,8 @@ function ChatViewContent({
                 onToolGroupExpandedChange={handleToolGroupExpansionChange}
                 onRetryPending={handlePendingRetry}
                 onRestorePending={handlePendingRestore}
+                onDismissPending={handlePendingDismiss}
+                onDismissDelivery={handleDismissDelivery}
                 deliveryFailures={deliveryFailures}
                 onRetryDelivery={handleRetryDelivery}
                 onRestoreDelivery={handleRestoreDelivery}
@@ -1086,6 +1142,7 @@ function ChatViewContent({
         }}
           className={presentation === "manuscript" ? "-mx-1 flex-1 min-h-0 overflow-x-hidden overscroll-none [mask-image:linear-gradient(to_bottom,transparent,black_calc(var(--spacing)*6))] [mask-repeat:no-repeat]" : "flex-1 min-h-0 overflow-x-hidden py-2 overscroll-none"}
         />
+        </ChatScrollAnchorContext.Provider>
       )}
       </>}
 

@@ -28,6 +28,7 @@ it("reads persisted owner identity and denies purpose sessions independently of 
     },
   };
   const access = createCardOrchestrationAccess({
+    resolveSessionOwner: async sessionId => sessionId === "unknown" ? null : { ownerEmail: "admin@example.com", callerInfo: {} },
     getSession: async (sessionId) =>
       (rows[sessionId] as Record<string, unknown> | null) ?? null,
     listFolders: async () => [],
@@ -41,7 +42,7 @@ it("reads persisted owner identity and denies purpose sessions independently of 
     ownerEmail: "admin@example.com",
     purpose: "card_orchestration_decision",
   });
-  expect(await access.resolveCaller("unknown")).toBeNull();
+  expect(await access.resolveCaller("unknown")).toEqual({ ownerEmail: null, purpose: null });
 });
 it("requires known active folder and canonical inherited access even for an administrator", async () => {
   const folders = [
@@ -56,6 +57,7 @@ it("requires known active folder and canonical inherited access even for an admi
     allowedFolderIds: ["parent"],
   }));
   const access = createCardOrchestrationAccess({
+    resolveSessionOwner: async () => null,
     getSession: async () => null,
     listFolders: async () => folders,
     findUserByEmail,
@@ -86,7 +88,7 @@ it("requires service bearer and exact run identity before one-shot server author
     sessionId: id,
     runId: id,
     executionToken: id,
-    nodeId: "eiaserinnys",
+    nodeId: "node-m",
   };
   expect(
     (
@@ -148,7 +150,7 @@ it("authorizes a worker only with service bearer and exact admitted card identit
     sessionId: id,
     runId: id,
     executionToken: id,
-    nodeId: "eiaserinnys",
+    nodeId: "node-m",
     cardId: id,
   };
   const request = {

@@ -1,5 +1,5 @@
+import { translate } from '../../i18n/appI18n';
 import type { SessionEvent } from '../../api/types';
-import type { CardStatus } from '../../../../packages/wire-schema/generated/typescript/index';
 import type {
   ChatRenderItem,
   TurnSummaryRenderItem,
@@ -8,7 +8,6 @@ import { formatRelativeTime } from '../../lib/relative-time';
 import {
   isPersistentJevCandidatesDebugEvent,
 } from '../../../../packages/wire-schema/src/persistent_jev_candidates';
-import { CARD_STATUS_LABELS } from '../../../../packages/wire-schema/src/card_status_labels';
 
 function assignedCardPreparedInputId(event: SessionEvent): string | null {
   if (event.type !== 'debug' || event.data?.kind !== 'assigned_card_context_snapshot') return null;
@@ -27,13 +26,13 @@ function assignedCardPreparedInputId(event: SessionEvent): string | null {
 
 export function formatAssignedCardContextSnapshot(snapshot: Record<string,unknown>): string {
   const cards=Array.isArray(snapshot.cards) ? snapshot.cards.filter((card):card is Record<string,unknown>=>!!card&&typeof card==='object') : [];
-  if (!cards.length) return '담당 카드 없음';
+  if (!cards.length) return translate('shared:assignedCards.none');
   const capturedAt=typeof snapshot.capturedAt==='string' ? Date.parse(snapshot.capturedAt) : Number.NaN;
   return cards.map(card=>[
     typeof card.title==='string'?card.title.replace(/\s+/g,' ').trim():'',
     statusLabel(typeof card.status==='string'?card.status:''),
     reportLabel(card,capturedAt),
-    hasLaterComment(card)?'최근 커멘트 이후 보고 없음':null,
+    hasLaterComment(card)?translate('shared:assignedCards.commentAfterReport'):null,
   ].filter(Boolean).join(' · ')).join('\n');
 }
 
@@ -52,10 +51,10 @@ export function isEmptyAssignedCardContextSnapshot(
 }
 
 function reportLabel(card: Record<string,unknown>, capturedAt: number): string {
-  if (!Object.prototype.hasOwnProperty.call(card,'latestReportAt')) return '마지막 보고 시각 확인 불가';
-  if (card.latestReportAt===null) return '보고 없음';
-  if (typeof card.latestReportAt!=='string' || !Number.isFinite(Date.parse(card.latestReportAt)) || !Number.isFinite(capturedAt)) return '마지막 보고 시각 확인 불가';
-  return `마지막 보고 ${formatRelativeTime(card.latestReportAt,capturedAt)}`;
+  if (!Object.prototype.hasOwnProperty.call(card,'latestReportAt')) return translate('shared:assignedCards.reportTimeUnknown');
+  if (card.latestReportAt===null) return translate('shared:assignedCards.noReport');
+  if (typeof card.latestReportAt!=='string' || !Number.isFinite(Date.parse(card.latestReportAt)) || !Number.isFinite(capturedAt)) return translate('shared:assignedCards.reportTimeUnknown');
+  return translate('shared:assignedCards.lastReport', { time: formatRelativeTime(card.latestReportAt,capturedAt) });
 }
 
 function hasLaterComment(card: Record<string,unknown>): boolean {
@@ -64,7 +63,7 @@ function hasLaterComment(card: Record<string,unknown>): boolean {
 }
 
 function statusLabel(status:string):string {
-  return CARD_STATUS_LABELS[status as CardStatus]??status;
+  return translate(`cards:status.${status}`, { defaultValue: status });
 }
 
 function positiveEventId(value: unknown): number | null {
@@ -325,13 +324,13 @@ export function placeJevCandidateCaptions(
 
     const observation = debugEvent.observation;
     const lines = observation.selected.length === 0
-      ? ['2점 이상인 후보가 없습니다.']
+      ? [translate('shared:persistent.noJevCandidates')]
       : observation.selected.slice(0, 5).map((candidate) =>
         `${candidate.label} · ${candidate.line} · ${candidate.score}/3`,
       );
     const item: ChatRenderItem = {
       kind: 'jev-candidates',
-      title: `Jev 후보 ${observation.selected.length}`,
+      title: translate('ui:chat.jevCandidates', { total: observation.selected.length }),
       lines,
       anchorEventId,
       key: `jev-candidates-${event.id}`,

@@ -1,12 +1,13 @@
 {
   "chatUiReview": {
     "cards": "カード状況",
-    "resources": "ノード資源",
-    "deploy": "配備",
+    "resources": "ノードリソース",
+    "deploy": "デプロイ",
     "research": "調査要約",
     "largeTable": "長い表",
-    "flow": "流れ",
-    "media": "画像とHTML"
+    "flow": "フロー",
+    "media": "画像とHTML",
+    "live": "ライブデータ"
   },
   "shortLabelWithFull": "{{short}}（{{full}}）",
   "chat": {
@@ -15,7 +16,10 @@
     "tokens": "{{total}}トークン",
     "awaySummary": "※要約：",
     "historyLoading": "前の会話を読み込み中",
-    "historyRetry": "前の会話の読み込み失敗・再試行",
+    "historyFailed": "前の会話を読み込めませんでした。",
+    "historyRetry": "再試行",
+    "archiveThawing": "保管された履歴を読み込み中",
+    "archiveUnavailable": "保管されたツール履歴を読み込めませんでした。会話はそのまま表示されます。",
     "question": "質問",
     "timedOut": "⏱️タイムアウト",
     "answered": "回答済み",
@@ -64,6 +68,7 @@
     "messagePlaceholder": "メッセージを入力",
     "send": "送信",
     "continue": "会話を続ける",
+    "notice": "通知",
     "externalConnection": "外部連携",
     "webhook": "Webhook",
     "accessLink": "接続リンク",
@@ -159,7 +164,45 @@
     "defaultTextOnError": "画面を表示できませんでした。既定のテキストを表示します。",
     "savedTextOnError": "画面を表示できませんでした。保存済みのテキストを表示します。",
     "defaultTextOnVersion": "このバージョンでは既定のテキストを表示します。",
-    "assumptions": "前提："
+    "assumptions": "前提：",
+    "live": {
+      "indicator": "リアルタイム",
+      "asOf": "{{time}} 時点",
+      "retry": "再読み込み",
+      "deleted": "削除済み",
+      "deletedCard": "削除されたカード",
+      "connected": "接続中",
+      "disconnected": "切断",
+      "sessionCount_one": "セッション {{count, number}}",
+      "sessionCount_other": "セッション {{count, number}}",
+      "cpu": "CPU",
+      "cpuValue": "CPU {{value}}%",
+      "cores_one": "{{count, number}} コア",
+      "cores_other": "{{count, number}} コア",
+      "memory": "メモリ",
+      "memoryOf": "{{total}} GiB 中",
+      "diskFree": "ディスク空き",
+      "diskThreshold": "基準 {{value}} GiB",
+      "forbidden": {
+        "card_list": "このフォルダーを表示する権限がありません",
+        "card": "このカードを表示する権限がありません",
+        "session": "このセッションを表示する権限がありません",
+        "node": "ノードを表示する権限がありません"
+      },
+      "failed": {
+        "card_list": "カード一覧を読み込めませんでした",
+        "card": "カードを読み込めませんでした",
+        "session": "セッションを読み込めませんでした",
+        "node": "ノード情報を読み込めませんでした"
+      },
+      "empty": {
+        "card_list": "開いているカードはありません",
+        "cards": "カードはありません",
+        "session": "セッションはありません",
+        "node": "ノードはありません",
+        "resources": "リソース情報はありません"
+      }
+    }
   },
   "folder": {
     "new": "新規フォルダー",

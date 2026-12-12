@@ -1,6 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
-
 import { StyleSheet } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { FolderWorkspaceToggleActions } from '../FolderWorkspaceToggleActions';
@@ -31,13 +28,14 @@ test('중요·오늘 상태를 label·icon·selected와 원형 hit target으로 
     const style = StyleSheet.flatten(button.props.style);
     expect(style.minWidth).toBeGreaterThanOrEqual(44);
     expect(style.minHeight).toBeGreaterThanOrEqual(44);
-    expect(style.borderRadius).toBe(style.minWidth / 2);
   }
-  const frames = buttons.map((button) => {
-    const style = StyleSheet.flatten(button.props.style);
-    return [style.width, style.height, style.borderRadius, style.borderWidth];
+  const surfaces = ['task-workspace-starred-visual', 'folder-workspace-menu-visual'].map((id) => {
+    const style = StyleSheet.flatten(screen.getByTestId(id).props.style);
+    return [style.width, style.height, style.borderRadius];
   });
-  expect(frames[1]).toEqual(frames[0]);
+  expect(surfaces[1]).toEqual(surfaces[0]);
+  expect(surfaces[0][0]).toBeGreaterThan(0);
+  expect(surfaces[0][0]).toBe(surfaces[0][1]);
   fireEvent.press(menu);
   expect(onOpenMenu).toHaveBeenCalledTimes(1);
 });

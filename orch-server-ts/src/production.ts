@@ -1,17 +1,23 @@
+import { InstallationSettings } from "./settings/installation_settings.js";
+import { ModelCatalogSettings } from "./settings/model_catalog_settings.js";
 import { isDirectHumanSessionInput, recordDirectHumanSessionInput } from "./cards/card_human_session_input.js";
 import { warnWhenProductionHasNoLogin } from "./auth/first_login_access.js";
 import { SkillLintReportStore } from "./skills/skill_lint_report_store.js";
 import { PersistentDefaultsSettings } from "./settings/persistent_defaults_settings.js";
 import { AntigravityBackendSettings, seedAntigravityBackend } from "./settings/antigravity_backend_settings.js";
+import { SessionIsolationSettings } from "./settings/session_isolation_settings.js";
+import { DefaultExecutionNodeSettings, type DefaultExecutionNodeLookup } from "./settings/default_execution_node_settings.js";
 import { SummarySettings, seedSummarySettings } from "./settings/summary_settings.js";
 import { readSummarySettingsSeed } from "./turn-summary/turn_summary_config.js";
 import { McpCentralSyncService } from "./mcp_central/sync_service.js";
 import { createMcpTestPreviewService } from "./mcp_central/test_preview_service.js";
 import { createMcpCentralRepository } from "./mcp_central/repository.js";
 import { buildNodeSnapshot } from "./mcp_central/node_snapshot.js";
-import { createMcpCentralAccessProvider } from "./mcp_central/agent_identity.js";
+import { createAgentAccessProvider } from "./admin/agent_access.js";
 import { createMcpCentralService, type McpCentralService } from "./mcp_central/service.js";
+import { ModelPresetSecretSyncService } from "./model/model_preset_secret_sync_service.js";
 import { ConversationMessageService } from "./conversation/conversation_messages.js";
+import { EventSearchOutboxWorker } from "./search/event_search_outbox_worker.js";
 import { HandoverGate, guardMethods } from "./runtime/handover_gate.js";
 import { closeNodeSocketsForHandover } from "./websocket_plugin.js";
 import { createConversationMessagePorts } from "./conversation/conversation_message_ports.js";
@@ -19,7 +25,7 @@ import { ConversationService } from "./conversation/conversation_service.js";
 import { ConversationCatalog } from "./conversation/conversation_catalog.js";
 import { verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
 import { SqlOwnedAgentRepository } from "./owned-agents/repository.js";
-import type { OnPersistentReportPosted, PublishPersistentReports } from "./session/persistent_report_service.js";
+import type { PublishPersistentReports } from "./session/persistent_report_service.js";
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
 import { OwnedAgentService } from "./owned-agents/service.js";
 import { createSessionOwnerResolver, type SessionOwnerResolver } from "./session/session_owner.js";
@@ -75,6 +81,8 @@ import {
   type EventSessionEffectApplier,
 } from "./node/event_ingress_repository.js";
 import { FileEventIngressDeadLetterStore } from "./node/event_ingress_dead_letter_store.js";
+import { pruneEventSearchIndex } from "./runtime/event_search_index_pruning.js";
+import { deleteExpiredEventIngressReceipts } from "./node/event_ingress_receipt_retention.js";
 import {
   queryEventIngressDeliveryLatency,
   type DeliveryLatencySql,
@@ -117,6 +125,10 @@ import {
   createOrchestratorRuntimeServices,
   type OrchestratorRuntimeServices,
 } from "./runtime/composition.js";
+import { purgeArchiveDeletions } from "./archive/index.js";
+import { createArchiveRunService } from "./archive/run_service.js";
+import { createArchiveStorageSettings } from "./archive/settings.js";
+import { createArchiveThawService, type ThawService } from "./archive/thaw_service.js";
 import { createR2StorageResolver } from "./runtime/r2_storage_resolver.js";
 import { readR2Settings, updateR2Settings } from "./system/r2_settings.js";
 import { OrchestratorMaintenanceService } from "./runtime/orchestrator_maintenance_service.js";
@@ -133,7 +145,6 @@ import {
   type LiveDbSqlResolver,
 } from "./runtime/live_db_sql.js";
 import type { LiveProviderDependencies } from "./runtime/live_provider_dependencies.js";
-import type { ModelCatalogSource } from "./model/model_catalog_source.js";
 import {
   createLiveOrchestratorProviderBundle,
   type LiveOrchestratorProviderBundle,
@@ -156,7 +167,10 @@ import type { CardDispatcher } from "./cards/card_dispatcher.js";
 import { createScheduleRepositoryProvider } from "./schedule/schedule_host_runtime.js";
 import { createFolderControlPlaneServiceProvider } from "./folders/folder_control_plane_runtime.js";
 import { createPersistenceHostRepositoryProvider } from "./control_plane/persistence_host_runtime.js";
+import type { SessionDeliveryFailure } from "./control_plane/persistence_host_routes.js";
+import { resetSessionStatisticsTimezone } from "./usage/session_statistics_daily_service.js";
 import { SessionStoryReadRepository } from "./control_plane/repositories/session_story_read_repository.js";
+import { SessionDeliveryLookupRepository } from "./control_plane/repositories/session_delivery_lookup_repository.js";
 import { createPersistentContextCandidateRepositories } from "./persistent-context/persistent_context_candidates.js";
 import { createPersistentContextService } from "./persistent-context/persistent_context_service.js";
 import { SqlRecurringJobRepository } from "./recurring-jobs/repository.js";
@@ -181,14 +195,21 @@ import { ClaudeCentralService } from "./claude_central/service.js";
 import { SessionDeletionRepository } from "./session/session_deletion_repository.js";
 import { SessionDeletionService } from "./session/session_deletion_service.js";
 import { ChildSessionCheckRepository } from "./session/child_session_check_repository.js";
+import { SessionStartAbortRepository } from "./session/session_start_abort_repository.js";
+import { SESSION_START_ABORT_SOURCE, SessionStartAbortCheckService } from "./session/session_start_abort_check.js";
 import {
   CHILD_SESSION_CHECK_SOURCE,
   ChildSessionCheckService,
 } from "./session/child_session_check_service.js";
+import {
+  PERSISTENT_NODE_CONNECT_SOURCE,
+  PersistentNodeConnectNotifier,
+} from "./session/persistent_node_connect_notifier.js";
 import { sessionDeliveryInterventionPayload } from
   "./session/session_delivery_intervention_payload.js";
 import { PersistentSessionSettingsService } from "./session/persistent_session_settings_service.js";
 import { executeCreateSessionRoute } from "./session/session_command_routes.js";
+import { registerDeferredAgentMessage } from "./session/deferred_agent_message.js";
 import {
   executeSessionIntervention,
   type SessionActionInlineAttachmentUpload,
@@ -199,6 +220,7 @@ import {
   type LiveTurnSummaryProductionOverrides,
 } from "./turn-summary/live_turn_summary_pipeline.js";
 import { resolveAntigravityCliPath, resolveCodexCliPath } from "@soulstream/executable-path";
+import { anyStringOrEmpty } from "./http/input_helpers.js";
 
 export type ProductionApplication = {
   readonly app: FastifyInstance;
@@ -227,14 +249,11 @@ export type ProductionApplicationFactory = (
 
 export type LiveProductionApplicationOverrides = {
   readonly sqlResolver?: LiveDbSqlResolver;
-  /** Opened once by the entrypoint; every consumer reads the same file-backed store. */
-  readonly modelCatalog: ModelCatalogSource;
   readonly pageGate?: HandoverGate;
 } & LiveTurnSummaryProductionOverrides;
 
 export type CreateProductionOrchestratorOptions = {
   readonly config: OrchServerEnvironmentConfig;
-  readonly modelCatalog: ModelCatalogSource;
   readonly applicationFactory?: ProductionApplicationFactory;
   readonly warn?: (message: string) => void;
   readonly onShutdownStage?: ShutdownStageReporter;
@@ -297,7 +316,7 @@ export async function createProductionOrchestrator(
       ? (config: OrchServerEnvironmentConfig, context: {
           readonly warn: (message: string) => void;
           readonly onShutdownStage?: ShutdownStageReporter;
-        }) => createLiveProductionApplication(config, context, { modelCatalog: options.modelCatalog, ...(options.handover ? { pageGate } : {}) })
+        }) => createLiveProductionApplication(config, context, { ...(options.handover ? { pageGate } : {}) })
       : options.applicationFactory
   )(options.config, { warn, onShutdownStage: options.onShutdownStage });
   if (options.warn === undefined) {
@@ -373,27 +392,44 @@ export async function createLiveProductionApplication(
   const configProvider = createEnvironmentConfigProvider(config);
   const sqlResolver = overrides.sqlResolver ??
     createLiveDbSqlResolver({ databaseUrl: config.database_url });
-  const antigravityBackend = new AntigravityBackendSettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, context.warn,
+  const resolveSqlClient = async () => await sqlResolver.resolveSql() as unknown as SqlClient;
+  const registry = new InMemoryNodeRegistry({ antigravityEnabled: () => antigravityBackend.enabled() });
+  const modelCatalog = new ModelCatalogSettings(
+    resolveSqlClient, context.warn,
+    () => registry.listAdvertisedModelPresets(),
   );
+  await modelCatalog.start();
+  const antigravityBackend = new AntigravityBackendSettings(resolveSqlClient, context.warn);
   try {
-    await seedAntigravityBackend(
-      await sqlResolver.resolveSql() as unknown as SqlClient,
-      overrides.modelCatalog.snapshot().presets.filter(preset => preset.backend === "antigravity").map(preset => preset.id),
+    const { presets } = modelCatalog.snapshot();
+    if (presets.length > 0) await seedAntigravityBackend(
+      await resolveSqlClient(),
+      presets.filter(preset => preset.backend === "antigravity").map(preset => preset.id),
       message => context.warn(message),
     );
   } catch (error) {
     context.warn(`Failed to seed Antigravity backend setting: ${String(error)}`);
   }
   await antigravityBackend.start();
+  const sessionIsolationSettings = new SessionIsolationSettings(resolveSqlClient, context.warn);
+  await sessionIsolationSettings.start();
+  const defaultExecutionNode = new DefaultExecutionNodeSettings(resolveSqlClient, context.warn, config.default_execution_node_id);
+  await defaultExecutionNode.start();
+  const deleteStatisticsBatches = async () => {
+    const sql = await resolveSqlClient();
+    await sql`DELETE FROM session_statistics_daily_batches`;
+  };
+  let resetStatistics = () => resetSessionStatisticsTimezone(undefined, deleteStatisticsBatches);
+  const installationSettings = new InstallationSettings(resolveSqlClient, context.warn, {
+    skillCatalogNodeId: config.skill_catalog_node_id || null, domainCatalogNodeId: config.domain_catalog_node_id || null,
+  }, config.system_timezone, () => resetStatistics());
+  await installationSettings.start();
   const persistentDefaults = new PersistentDefaultsSettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, overrides.modelCatalog, context.warn,
+    resolveSqlClient, modelCatalog, context.warn,
     () => antigravityBackend.enabled(),
   );
   await persistentDefaults.start();
-  const summarySettings = new SummarySettings(
-    async () => await sqlResolver.resolveSql() as unknown as SqlClient, persistentDefaults, context.warn,
-  );
+  const summarySettings = new SummarySettings(resolveSqlClient, persistentDefaults, context.warn);
   const searchDbConnectionFactory = createLiveSearchDbConnectionFactory({
     databaseUrl: config.database_url,
   });
@@ -407,8 +443,10 @@ export async function createLiveProductionApplication(
     },
     onCardsMoveCommitted: async (cards) => {
       for (const card of cards) {
-        runtimeServices.sessionBroadcaster.append({ type: "card_updated", cardId: card.cardId, folderId: card.sourceFolderId });
-        runtimeServices.sessionBroadcaster.append({ type: "card_updated", cardId: card.cardId, folderId: card.folderId });
+        runtimeServices.sessionBroadcaster.append({ type: "card_updated", cardId: card.cardId, folderId: card.sourceFolderId,
+          actorKind: "system", changeScopes: ["deleted"], removedFromScope: true });
+        runtimeServices.sessionBroadcaster.append({ type: "card_updated", cardId: card.cardId, folderId: card.folderId,
+          actorKind: "system", sourceFolderId: card.sourceFolderId, changeScopes: ["summary", "detail"] });
       }
     },
   });
@@ -420,7 +458,6 @@ export async function createLiveProductionApplication(
     }),
   });
   let publishPersistentReports: PublishPersistentReports = () => undefined;
-  let notifyPersistentReportPosted: OnPersistentReportPosted = () => undefined;
   let appendReportTimeline: AppendReportTimeline = async () => undefined;
   const persistenceRepositoryProvider = createPersistenceHostRepositoryProvider(
     sqlResolver,
@@ -428,11 +465,10 @@ export async function createLiveProductionApplication(
     searchDbConnectionFactory,
     reportSearchCancelError,
     updates => publishPersistentReports(updates),
-    input => notifyPersistentReportPosted(input),
     (sessionId, event) => appendReportTimeline(sessionId, event),
+    persistentDefaults,
   );
   const recurringJobRepository = new SqlRecurringJobRepository(sqlResolver);
-  const registry = new InMemoryNodeRegistry({ antigravityEnabled: () => antigravityBackend.enabled() });
   let backgroundActive = false;
   const nodeRecoveryTasks = new Set<Promise<void>>();
   let cardDispatchRuntime: Awaited<ReturnType<typeof createCardDispatchRuntime>> | undefined;
@@ -447,6 +483,10 @@ export async function createLiveProductionApplication(
   const sessionStatisticsUpdates = new SessionStatisticsUpdateNotifier({
     onError: (error) => context.warn(warningMessage("Session statistics update listener failed", error)),
   });
+  const eventSearchOutboxWorker = new EventSearchOutboxWorker({
+    resolveSql: () => sqlResolver.resolveSql(),
+    warn: context.warn,
+  });
   const eventIngressRepository = new EventIngressRepository(
     new LiveEventIngressSqlProvider(sqlResolver),
     applyCardWorkErrorEffect,
@@ -455,6 +495,7 @@ export async function createLiveProductionApplication(
       modelCatalog: persistentDefaults,
       warn: eventIngressWarn,
       onSessionStatisticsFactsInserted: () => sessionStatisticsUpdates.notify(),
+      onEventsCommitted: () => eventSearchOutboxWorker.poke(),
     },
     applyEventFeedProjection,
   );
@@ -471,6 +512,7 @@ export async function createLiveProductionApplication(
     context.warn("TYPESAFE_API_KEY is not configured; expanded session search will return partial results.");
   }
   const dbCatalogRepository = createLiveDbCatalogRepository({
+    systemTimezone: installationSettings.systemTimezone,
     sqlResolver,
     searchDbConnectionFactory,
     configProvider,
@@ -502,6 +544,7 @@ export async function createLiveProductionApplication(
           deliveries: (await persistenceRepositoryProvider()).deliveries,
           sessionRouter: runtimeServices.sessionRouter,
           sessionBridge: runtimeServices.sessionBridge,
+          moveToPersistentRunNode: providers.runtime.sessionActionCommandRoutes.moveToPersistentRunNode,
           warn: context.warn,
         });
       } finally {
@@ -522,7 +565,7 @@ export async function createLiveProductionApplication(
     repository: pushRepository,
     catalog: dbCatalogRepository.folderRouteProvider,
     resolveNodeEmail: (nodeId) =>
-      stringValue(registry.getUserInfo(nodeId).email) || config.allowed_email || undefined,
+      anyStringOrEmpty(registry.getUserInfo(nodeId).email) || config.allowed_email || undefined,
     loadRecipientLanguage: async (email) => {
       const preferences = await dbCatalogRepository.userPreferencesRepository.get(email.toLowerCase());
       return normalizeUserPreferences(preferences?.prefs).language;
@@ -535,6 +578,7 @@ export async function createLiveProductionApplication(
   // 노드 등록 이벤트 싱크가 런타임 서비스 생성 전에 조립되므로 먼저 선언하고 뒤에서 채운다.
   let claudeCentralService: ClaudeCentralService | undefined;
   let mcpCentralSync: McpCentralSyncService | undefined;
+  let modelPresetSecretSync: ModelPresetSecretSyncService | undefined;
   let publishReconciledSessionUpdate:
     NonNullable<Parameters<typeof createSessionReconciliationSink>[0]["publishSessionUpdate"]>
       = () => undefined;
@@ -596,6 +640,7 @@ export async function createLiveProductionApplication(
   let recurringJobScheduler: RecurringJobScheduler | undefined;
   let cardDispatcher: CardDispatcher | undefined;
   let childSessionCheckService: ChildSessionCheckService | undefined;
+  let persistentNodeConnectNotifier: PersistentNodeConnectNotifier | undefined;
   let usageSummaryService: UsageSummaryService | undefined;
   let outboundWebhookService: OutboundWebhookService | undefined;
   const nodeCredentialRepository = new SqlNodeCredentialRepository(
@@ -613,7 +658,14 @@ export async function createLiveProductionApplication(
     config: appConfig,
     registry,
     nodeCredentials: nodeCredentialStore,
-    eventIngress: eventIngressCommitter,
+    ...(config.install_language === undefined ? {} : { installLanguage: config.install_language }),
+    eventIngress: {
+      ...eventIngressCommitter,
+      registerDeferredMessage: async (event) => {
+        const repositories = await persistenceRepositoryProvider();
+        return await registerDeferredAgentMessage(event, repositories.deliveries, repositories.sessionReads, eventIngressWarn);
+      },
+    },
     onCommittedProviderEvent: (input) => usageSummaryService!.observeProviderExecution(input),
     releaseActivationReceipts: new ReleaseActivationReceiptRepository(sqlResolver),
     findSessionOwnerNodeId: dbCatalogRepository.findSessionOwnerNodeId,
@@ -639,9 +691,11 @@ export async function createLiveProductionApplication(
       (events) => { if (backgroundActive) cardDispatcher?.accept(events); },
       async (events) => (await persistenceRepositoryProvider()).persistentReports!.acceptNodeEvents(events),
       (events) => childSessionCheckService?.acceptNodeEvents(events),
+      (events) => { if (backgroundActive) persistentNodeConnectNotifier?.acceptNodeEvents(events); },
       (events) => { if (backgroundActive) outboundWebhookService?.accept(events); },
       (events) => { if (backgroundActive) claudeCentralService?.acceptNodeEvents(events); },
       (events) => { if (backgroundActive) mcpCentralSync?.acceptNodeEvents(events); },
+      (events) => { if (backgroundActive) modelPresetSecretSync?.acceptNodeEvents(events); },
       createAgentPortraitSeedSink({
         portraits: dbCatalogRepository.agentPortraitRepository,
         registry,
@@ -689,7 +743,8 @@ export async function createLiveProductionApplication(
   publishPersistentReports = updates => {
     for (const update of updates) {
       registry.sessionCache.patchPersistentReport(update.agent_session_id, update.persistent_report);
-      runtimeServices.sessionBroadcaster.append({ type: "session_updated", agent_session_id: update.agent_session_id, persistent_report: update.persistent_report });
+      registry.sessionCache.patchPersistentReportMachineClosed(update.agent_session_id, update.persistent_report_machine_closed);
+      runtimeServices.sessionBroadcaster.append({ type: "session_updated", agent_session_id: update.agent_session_id, persistent_report: update.persistent_report, persistent_report_machine_closed: update.persistent_report_machine_closed });
     }
   };
   publishReconciledSessionUpdate = (update) => {
@@ -715,7 +770,12 @@ export async function createLiveProductionApplication(
     }];
     runtimeServices.routeOptions.nodeWsRoute.eventSink?.(events);
   };
-  const mcpCentralService = createMcpCentralService({ resolveSql: () => sqlResolver.resolveSql() });
+  const mcpCentralService = createMcpCentralService({ resolveSql: () => sqlResolver.resolveSql(), modelCatalog });
+  modelPresetSecretSync = new ModelPresetSecretSyncService({
+    registry, bridge: runtimeServices.sessionBridge, modelCatalog,
+    resolveSql: () => sqlResolver.resolveSql(),
+    onWarning: message => context.warn(message),
+  });
   const mcpRepository = createMcpCentralRepository({ resolveSql: () => sqlResolver.resolveSql() });
   mcpCentralSync = new McpCentralSyncService({
     registry, bridge: runtimeServices.sessionBridge,
@@ -784,7 +844,7 @@ export async function createLiveProductionApplication(
   runtimeServices.routeOptions.nodeWsRoute.onRegistered = (nodeId) => usageSummaryService!.refreshNode(nodeId);
   try {
     const attachmentStorageResolver = createR2StorageResolver(
-      async () => await sqlResolver.resolveSql() as unknown as SqlClient,
+      resolveSqlClient,
     );
     const resolveAttachmentBinding = () =>
       attachmentStorageResolver.resolveBinding("attachment");
@@ -800,6 +860,7 @@ export async function createLiveProductionApplication(
       },
       sessionStatisticsRepositoryProvider: async () =>
         (await persistenceRepositoryProvider()).sessionStatistics,
+      systemTimezone: installationSettings.systemTimezone,
       findSessionNode: dbCatalogRepository.findSessionOwnerNodeId,
       dbSqlResolver: sqlResolver,
       agentAttachmentRegistration: {
@@ -840,13 +901,14 @@ export async function createLiveProductionApplication(
     await dbCatalogRepository.close();
     throw error;
   }
+  resetStatistics = () => providers.sessionStatisticsRoutes.resetTimezone(deleteStatisticsBatches, backgroundActive);
   const outboundSessionAccess = providers.sessionCatalogRoutes.accessProvider;
   const outboundAuthorizeUser = providers.authRoutes.authorizeUser;
   if (outboundSessionAccess === undefined || outboundAuthorizeUser === undefined) {
     throw new Error("session access provider and user authorizer are required for outbound webhooks");
   }
   outboundWebhookService = createProductionOutboundWebhook({
-    resolveSql: async () => await sqlResolver.resolveSql() as unknown as SqlClient,
+    resolveSql: resolveSqlClient,
     authorizeUser: outboundAuthorizeUser,
     sessionAccess: outboundSessionAccess,
     warn: context.warn,
@@ -906,26 +968,19 @@ export async function createLiveProductionApplication(
     findExternalAgent: ownedAgentService.findAgent,
     findCardExecutionUser: id => cardExecutionOwnerRepository.cardExecutionActorUser(id),
   });
-  notifyPersistentReportPosted = async ({ sessionId, entry }) => {
-    try {
-      const owner = await resolveSessionOwner(sessionId);
-      if (!owner?.ownerEmail) {
-        context.warn(`지금의 보고 알림 생략(${sessionId}/${entry.key}): 소유자를 찾지 못했습니다`);
-        return;
-      }
-      await pushNotifier.notifyPersistentReport({ ownerEmail: owner.ownerEmail, sessionId, entry });
-    } catch (error) {
-      context.warn(warningMessage(`지금의 보고 알림 발송 실패(${sessionId}/${entry.key})`, error));
-    }
-  };
+  const adminAccess = createAgentAccessProvider({ provider: providers.adminUsersRoutes.provider,
+    auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore }, resolveSessionOwner });
   const orchestrationAccess = createCardOrchestrationAccess({
+    resolveSessionOwner,
     getSession: async id => (await persistenceRepositoryProvider()).sessionReads.getSession(id),
     listFolders: async () => providers.folderRoutes.provider.listFolders(),
     findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
   });
   cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
+    isInventoryPending: sessionReconciliation.isInventoryPending,
     availability:providers.modelPresetAvailability,notifier:pushNotifier,admin:providers.adminUsersRoutes.provider,
-    broadcaster:runtimeServices.sessionBroadcaster,defaultExecutionNodeId:config.default_execution_node_id,warn:context.warn,
+    broadcaster:runtimeServices.sessionBroadcaster,defaultExecutionNodeId:defaultExecutionNode.current,warn:context.warn,
+    systemTimezone:installationSettings.systemTimezone,
     corsAllowedOrigins: config.cors_allowed_origins,
     onReportsChanged: updates => publishPersistentReports(updates),
     appendTimeline: (sessionId, event) => appendReportTimeline(sessionId, event),
@@ -1028,7 +1083,7 @@ export async function createLiveProductionApplication(
     },
   }) : undefined;
   const lifecycle=new OrchestratorLifecycle(buildInfo,runtimeServices.sessionBroadcaster);
-  const productionSql = await sqlResolver.resolveSql() as unknown as SqlClient;
+  const productionSql = await resolveSqlClient();
   // Shared with the future /x surface: one grant repository for the production pool.
   // Fail closed: without the user authorizer, the session access provider, or the
   // public origin, neither the store nor the management routes are created.
@@ -1090,8 +1145,17 @@ export async function createLiveProductionApplication(
     sessionAccess: outboundSessionAccess,
   };
   const mcpSkills = { enabled: config.atom_enabled, serverUrl: config.atom_server_url, apiKey: config.atom_api_key,
-    nodeId: config.skill_catalog_node_id, catalogsNodeId: config.domain_catalog_node_id,
+    get nodeId() { return installationSettings.skillCatalogs().skillCatalogNodeId ?? ""; },
+    get catalogsNodeId() { return installationSettings.skillCatalogs().domainCatalogNodeId ?? ""; },
     typesafeApiKey: config.typesafe_api_key, httpClient: createLiveAtomHttpClient({ timeoutMs: 30_000 }) };
+  const archiveStorageSettings = createArchiveStorageSettings(resolveSqlClient);
+  const archiveThaw = createArchiveThawService({ sql: productionSql, settings: archiveStorageSettings });
+  const archiveRuns = createArchiveRunService({
+    sql: productionSql,
+    storage: archiveStorageSettings,
+    systemTimezone: () => installationSettings.systemTimezone(),
+    onRunError: (error) => { context.warn(warningMessage("archive run failed", error)); },
+  });
   const app = createApp({
     oauthRoutes: {
       issuer: config.soulstream_public_url,
@@ -1159,43 +1223,47 @@ export async function createLiveProductionApplication(
       displayName: config.mcp_external_ingress_display_name!, ownedAgents: ownedAgentService,
       auth: { requireAuth: true, bearerToken: config.mcp_external_ingress_bearer_token!, allowedHosts: config.mcp_allowed_hosts! },
     } } : {}),
-    ...buildProductionRouteOptions(
-      appConfig,
-      runtimeServices,
+    ...buildProductionRouteOptions({
+      config: appConfig,
+      runtime: runtimeServices,
       providers,
       persistenceRepositoryProvider,
-      usageSummaryService!,
-      nodeCredentialStore,
-      config.cors_allowed_origins,
+      usageSummary: usageSummaryService!,
+      nodeCredentials: nodeCredentialStore,
+      corsAllowedOrigins: config.cors_allowed_origins,
       folderProjectIdentityService,
       memoryStats,
       ephemeralLlmRoutes,
-      cardDispatchRuntime.serviceProvider,
-      createScheduleRepositoryProvider(sqlResolver),
-      createFolderControlPlaneServiceProvider(sqlResolver),
-      new LiveDatabaseSchemaProvider(sqlResolver),
+      cardServiceProvider: cardDispatchRuntime.serviceProvider,
+      scheduleRepositoryProvider: createScheduleRepositoryProvider(sqlResolver),
+      folderControlPlaneServiceProvider: createFolderControlPlaneServiceProvider(sqlResolver),
+      databaseSchemaProvider: new LiveDatabaseSchemaProvider(sqlResolver),
       mcpSkills,
-      cardDispatchRuntime.executionServiceProvider,
+      cardExecutionServiceProvider: cardDispatchRuntime.executionServiceProvider,
       lifecycle,
-      cardDispatchRuntime.workDispatchServiceProvider,
-      nodePairingService,
-      productionSql,
+      workDispatchServiceProvider: cardDispatchRuntime.workDispatchServiceProvider,
+      nodePairing: nodePairingService,
+      conversationSql: productionSql,
+      archiveThaw,
       deadLetterStore,
       externalAccessReplySignal,
-      config.default_execution_node_id,
-      {
+      defaultExecutionNodeId: defaultExecutionNode.current,
+      webhooks: {
         ...(inboundWebhookManagement === undefined ? {} : { inbound: inboundWebhookManagement }),
         outbound: outboundWebhookManagement,
       },
-      claudeCentralService,
-      config.default_pas_agent_id,
-      mcpCentralService,
+      claudeCentral: claudeCentralService,
+      defaultPasAgentId: config.default_pas_agent_id,
+      mcpCentral: mcpCentralService,
       mcpCentralSync,
-      resolveSessionOwner,
-      config.persistent_session_bootstrap,
+      resolveMcpSessionOwner: resolveSessionOwner,
+      persistentSessionBootstrap: config.persistent_session_bootstrap,
       mcpCentralActions,
-    ),
-    nodeReleaseRoutes: {
+      modelPresetSecretSync,
+      publishOrigins: installationSettings.publishOrigins,
+      systemTimezone: installationSettings.systemTimezone,
+    }),
+    agentCharacterRoutes: { directory: config.agent_characters_dir }, nodeReleaseRoutes: {
       authBearerToken: config.auth_bearer_token,
       environment: config.environment,
       nodeCredentials: nodeCredentialStore,
@@ -1212,7 +1280,7 @@ export async function createLiveProductionApplication(
         candidates: createPersistentContextCandidateRepositories({
           searchDbConnectionFactory,
           storyReads: new SessionStoryReadRepository(
-            await sqlResolver.resolveSql() as unknown as SqlClient,
+            await resolveSqlClient(),
             searchDbConnectionFactory,
             reportSearchCancelError,
           ),
@@ -1231,17 +1299,18 @@ export async function createLiveProductionApplication(
         ),
       }),
     },
+    archiveStorageRoutes: { ...adminAccess, ...archiveStorageSettings },
+    archiveRunRoutes: { ...adminAccess, ...archiveRuns },
     r2SettingsRoutes: {
-      currentEmail: providers.adminUsersRoutes.provider.currentEmail,
-      isAdminEmail: providers.adminUsersRoutes.provider.isAdminEmail,
-      getSettings: async purpose => readR2Settings(await sqlResolver.resolveSql() as unknown as SqlClient, purpose),
-      updateSettings: async (purpose, input) => updateR2Settings(await sqlResolver.resolveSql() as unknown as SqlClient, purpose, input),
-      check: createR2StorageResolver(async () => await sqlResolver.resolveSql() as unknown as SqlClient).check,
+      ...adminAccess,
+      getSettings: async purpose => readR2Settings(await resolveSqlClient(), purpose),
+      updateSettings: async (purpose, input) => updateR2Settings(await resolveSqlClient(), purpose, input),
+      check: createR2StorageResolver(resolveSqlClient).check,
     },
     recurringJobRoutes: recurringJobWiring.routes,
     recurringJobHostRoutes: recurringJobWiring.hostRoutes,
     skillGuidesRoutes: {
-      store: new SkillLintReportStore(async () => await sqlResolver.resolveSql() as unknown as SqlClient),
+      store: new SkillLintReportStore(resolveSqlClient),
       skills: mcpSkills,
       recurringJobs: recurringJobService,
       resolveActor: recurringJobWiring.routes.resolveActor,
@@ -1251,13 +1320,18 @@ export async function createLiveProductionApplication(
       profileRepository: providers.agentProfileRoutes.repository,
       bundleRepository: providers.agentProfileRoutes.bundleRepository,
     },
-    persistentDefaultsRoutes: { ...providers.adminUsersRoutes.provider, ...orchestrationAccess, service: persistentDefaults },
-    antigravityBackendRoutes: { ...providers.adminUsersRoutes.provider, service: antigravityBackend },
-    summarySettingsRoutes: { ...providers.adminUsersRoutes.provider, service: summarySettings },
-    cardDispatchSettingsRoutes:cardDispatchRuntime.settingsRoutes,
+    persistentDefaultsRoutes: { ...adminAccess, ...orchestrationAccess, service: persistentDefaults },
+    modelCatalogRoutes: { ...adminAccess, service: modelCatalog, nodes: () => registry.listConnectedNodesAdvertised(), onSaved: () => { void modelPresetSecretSync?.sendAll(); } },
+    antigravityBackendRoutes: { ...adminAccess, service: antigravityBackend },
+    sessionIsolationRoutes: { ...adminAccess, service: sessionIsolationSettings },
+    defaultExecutionNodeRoutes: { ...adminAccess, service: defaultExecutionNode },
+    installationSettingsRoutes: { ...adminAccess, service: installationSettings },
+    summarySettingsRoutes: { ...adminAccess, service: summarySettings },
+    coordinatorSettingsRoutes: { ...adminAccess, resolveSql: resolveSqlClient },
+    cardDispatchSettingsRoutes: { ...cardDispatchRuntime.settingsRoutes, ...adminAccess },
     cardOrchestrationRoutes: {
-      ...providers.adminUsersRoutes.provider,
       ...cardDispatchRuntime.orchestrationSettingsRoutes,
+      ...adminAccess,
       ...orchestrationAccess,
       authBearerToken: config.auth_bearer_token,environment:config.environment,nodeCredentials: nodeCredentialStore,
     },
@@ -1278,7 +1352,7 @@ export async function createLiveProductionApplication(
     const seed = readSummarySettingsSeed(turnSummaryConfigPath, persistentDefaults);
     if (seed !== undefined) {
       await seedSummarySettings(
-        await sqlResolver.resolveSql() as unknown as SqlClient,
+        await resolveSqlClient(),
         persistentDefaults,
         seed,
         (value) => app.log.info({ value }, "Turn summary settings seeded from config file"),
@@ -1310,35 +1384,51 @@ export async function createLiveProductionApplication(
     }),
     overrides,
   });
-  const childSessionCheck = new ChildSessionCheckService({
-    store: new ChildSessionCheckRepository(
-      async () => (await sqlResolver.resolveSql()) as unknown as SqlClient,
-    ),
-    deliver: async (delivery) => {
-      const response = await executeSessionIntervention(
-        {
-          ...providers.runtime.sessionActionCommandRoutes,
-          deliveryRepositoryProvider: async () =>
-            (await persistenceRepositoryProvider()).deliveries,
-        },
-        SERVICE_CALLER,
-        delivery.callerSessionId,
-        {
-          text: delivery.text,
-          delivery_id: delivery.deliveryId,
-          delivery_intent: "human_live_steer",
-          relation_key: delivery.deliveryId,
-          completion_id: delivery.deliveryId,
-          source: CHILD_SESSION_CHECK_SOURCE,
-          caller_info: { source: "system" },
-        },
+  const deliverToCaller = async (
+    delivery: { callerSessionId: string; deliveryId: string; text: string },
+    source: string,
+  ): Promise<void> => {
+    const response = await executeSessionIntervention(
+      {
+        ...providers.runtime.sessionActionCommandRoutes,
+        deliveryRepositoryProvider: async () =>
+          (await persistenceRepositoryProvider()).deliveries,
+        onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtimeServices.sessionBroadcaster),
+      },
+      SERVICE_CALLER,
+      delivery.callerSessionId,
+      {
+        text: delivery.text,
+        delivery_id: delivery.deliveryId,
+        delivery_intent: "human_live_steer",
+        relation_key: delivery.deliveryId,
+        completion_id: delivery.deliveryId,
+        source,
+        caller_info: { source: "system" },
+      },
+    );
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(
+        `session delivery to ${delivery.callerSessionId} failed with status ${response.status}: ${JSON.stringify(response.body)}`,
       );
-      if (response.status < 200 || response.status >= 300) {
-        throw new Error(
-          `child session check delivery failed with status ${response.status}: ${JSON.stringify(response.body)}`,
-        );
-      }
-    },
+    }
+  };
+  const sessionStartAbortCheck = new SessionStartAbortCheckService({
+    store: new SessionStartAbortRepository(
+      resolveSqlClient,
+    ),
+    getConnectedNode: (nodeId) => registry.getConnectedNode(nodeId),
+    reconcileCandidates: (nodeId, connectionId, candidates) =>
+      sessionReconciliation.reconcileCandidates(nodeId, connectionId, candidates),
+    deliver: (delivery) => deliverToCaller(delivery, SESSION_START_ABORT_SOURCE),
+    warn: (message) => context.warn(message),
+  });
+  const childSessionCheck = new ChildSessionCheckService({
+    systemTimezone: installationSettings.systemTimezone,
+    store: new ChildSessionCheckRepository(
+      resolveSqlClient,
+    ),
+    deliver: (delivery) => deliverToCaller(delivery, CHILD_SESSION_CHECK_SOURCE),
     nodeState: (nodeId) => {
       if (registry.getConnectedNode(nodeId) === undefined) return { connected: false };
       return {
@@ -1349,6 +1439,14 @@ export async function createLiveProductionApplication(
     warn: (message) => context.warn(message),
   });
   childSessionCheckService = childSessionCheck;
+  persistentNodeConnectNotifier = new PersistentNodeConnectNotifier({
+    listPersistentSessions: async () =>
+      (await persistenceRepositoryProvider()).sessionReads.listPersistentSessions(),
+    defaultPasAgentId: () => config.default_pas_agent_id ?? persistentDefaults.snapshot().persistent_defaults.agent_id,
+    getConnectedNode: (nodeId) => registry.getConnectedNode(nodeId),
+    deliver: (delivery) => deliverToCaller(delivery, PERSISTENT_NODE_CONNECT_SOURCE),
+    warn: (message) => context.warn(message),
+  });
   const maintenanceService = new OrchestratorMaintenanceService({
     sessionCache: registry.sessionCache,
     pushNotifier,
@@ -1364,6 +1462,7 @@ export async function createLiveProductionApplication(
             sessionRouter: runtimeServices.sessionRouter,
             sessionBridge: runtimeServices.sessionBridge,
             warn: context.warn,
+            moveToPersistentRunNode: providers.runtime.sessionActionCommandRoutes.moveToPersistentRunNode,
             attemptTokenPrefix: "maintenance",
           });
         } catch (error) {
@@ -1385,6 +1484,39 @@ export async function createLiveProductionApplication(
     runChildSessionCheck: async () => await childSessionCheck.checkOnce(),
     onChildSessionCheckError: (error) => {
       context.warn(warningMessage("child session check failed", error));
+    },
+    runSessionStartAbortCheck: async () => await sessionStartAbortCheck.checkOnce(),
+    onSessionStartAbortCheckError: (error) => {
+      context.warn(warningMessage("session start abort check failed", error));
+    },
+    runEventIngressReceiptRetention: async () => {
+      const deleted = await deleteExpiredEventIngressReceipts(await resolveSqlClient());
+      if (deleted > 0) app.log.info({ deleted }, "Expired event ingress receipts deleted");
+    },
+    onEventIngressReceiptRetentionError: (error) => {
+      context.warn(warningMessage("event ingress receipt retention failed", error));
+    },
+    runEventSearchIndexPruning: async () => {
+      const enqueued = await pruneEventSearchIndex(await resolveSqlClient(), installationSettings);
+      if (enqueued > 0) app.log.info({ enqueued }, "Event search index pruning queued");
+    },
+    onEventSearchIndexPruningError: (error) => {
+      context.warn(warningMessage("event search index pruning failed", error));
+    },
+    runArchiveDeletionPurge: async () => {
+      const purged = await purgeArchiveDeletions(await resolveSqlClient(), archiveStorageSettings, { now: new Date(), batchSize: 100 });
+      if (purged.failed > 0) app.log.warn(purged, "Archive deletion purge left failed rows");
+      else if (purged.deleted + purged.queueOnlyDeleted > 0) app.log.info(purged, "Archive deletion purge finished");
+    },
+    onArchiveDeletionPurgeError: (error) => {
+      context.warn(warningMessage("archive deletion purge failed", error));
+    },
+    runArchiveSchedule: async () => {
+      const result = await archiveRuns.runScheduled();
+      if (result) app.log.info({ runId: result.runId, status: result.status }, "Archive schedule run finished");
+    },
+    onArchiveScheduleError: (error) => {
+      context.warn(warningMessage("archive schedule run failed", error));
     },
     onInfo: (event) => {
       app.log.info({ runtimeMemory: event }, "Orchestrator runtime memory");
@@ -1439,6 +1571,7 @@ export async function createLiveProductionApplication(
       await cardDispatchRuntime.dispatcher.dispatch();
       if (!backgroundActive) return;
       usageSummaryService.start(); maintenanceService.start(); turnSummaryPipeline?.start?.();
+      eventSearchOutboxWorker.start();
       claudeCentralService?.start();
       mcpCentralSync?.start();
       lifecycle.markReady();
@@ -1477,6 +1610,10 @@ export async function createLiveProductionApplication(
       });
       await runStopStep("dispatcher.pause", () => cardDispatchRuntime.dispatcher.pause());
       await runStopStep("turnSummary.drain", () => turnSummaryPipeline?.drain());
+      await runStopStep("eventSearchOutbox.drain", async () => {
+        eventSearchOutboxWorker.stop();
+        await eventSearchOutboxWorker.drain();
+      });
       await runStopStep("externalEvents.pauseWrites", () => externalEventsTarget?.pauseWrites());
       await runStopStep("deadLetter.pauseWrites", () => deadLetterStore.pauseWrites());
     })();
@@ -1546,10 +1683,16 @@ export async function createLiveProductionApplication(
       });
       await runShutdownStep("card_dispatch_drain", () => cardDispatchRuntime.dispatcher.drain());
       await runShutdownStep("turn_summary_drain", () => turnSummaryPipeline?.drain());
+      eventSearchOutboxWorker.stop();
+      await eventSearchOutboxWorker.drain();
     }
     summarySettings.close();
     persistentDefaults.close();
+    modelCatalog.close();
     antigravityBackend.close();
+    sessionIsolationSettings.close();
+    defaultExecutionNode.close();
+    installationSettings.close();
     await runShutdownStep("push_notifier_close", () => pushNotifier.close());
     await runShutdownStep("db_catalog_close", () => dbCatalogRepository.close());
   };
@@ -1584,6 +1727,7 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
   sessionRouter: OrchestratorRuntimeServices["sessionRouter"];
   sessionBridge: OrchestratorRuntimeServices["sessionBridge"];
   warn(message: string): void;
+  moveToPersistentRunNode?(sessionId: string): Promise<void>;
   attemptTokenPrefix?: "node-ready" | "maintenance";
 }): Promise<void> {
   const attemptTokenPrefix = input.attemptTokenPrefix ?? "node-ready";
@@ -1615,6 +1759,9 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
     try {
       const parsed = sessionDeliveryInterventionPayload(row, attemptToken);
       if (!parsed.ok) throw new Error(parsed.message);
+      if (row.source === "card_created" || row.source === "card_link_unbound" || row.source === "coordinator_request") {
+        await input.moveToPersistentRunNode?.(parsed.value.agentSessionId);
+      }
       const routed = await input.sessionRouter
         .routeExistingSessionPendingCommand(parsed.value);
       const response = await input.sessionBridge.sendPendingCommand(routed);
@@ -1728,53 +1875,106 @@ export function createCardWorkErrorIngressCommitter(
   };
 }
 
+function sessionDeliveryFailedBroadcaster(
+  broadcaster: OrchestratorRuntimeServices["sessionBroadcaster"],
+): (failure: SessionDeliveryFailure) => void {
+  return ({ agentSessionId, deliveryId, reason }) => {
+    broadcaster.append({
+      type: "session_delivery_failed",
+      agent_session_id: agentSessionId,
+      ...(deliveryId ? { delivery_id: deliveryId } : {}),
+      ...(reason != null ? { reason } : {}),
+    });
+  };
+}
+
 function warningMessage(message: string, error: unknown): string {
   if (error instanceof Error && error.message) return `${message}: ${error.message}`;
   return error === undefined ? message : `${message}: ${String(error)}`;
 }
 
-function stringValue(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-export function buildProductionRouteOptions(
-  config: CreateAppOptions["config"],
-  runtime: OrchestratorRuntimeServices,
-  providers: LiveOrchestratorProviderBundle,
-  persistenceRepositoryProvider: NonNullable<
+type ProductionRouteOptionDeps = {
+  readonly config: CreateAppOptions["config"];
+  readonly runtime: OrchestratorRuntimeServices;
+  readonly providers: LiveOrchestratorProviderBundle;
+  readonly persistenceRepositoryProvider: NonNullable<
     CreateAppOptions["persistenceHostRoutes"]
-  >["repositoryProvider"],
-  usageSummary: UsageSummaryService,
-  nodeCredentials: NodeCredentialResolver | null,
-  corsAllowedOrigins: readonly string[] = [],
-  folderProjectIdentityService?: FolderProjectIdentityService,
-  memoryStats?: ReturnType<typeof createOrchestratorMemoryStatsCollector>,
-  ephemeralLlmRoutes?: EphemeralLlmRouteOptions,
-  cardServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardServiceProvider"],
-  scheduleRepositoryProvider?: NonNullable<CreateAppOptions["scheduleHostRoutes"]>["repositoryProvider"],
-  folderControlPlaneServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["controlPlaneServiceProvider"],
-  databaseSchemaProvider?: PublicDatabaseSchemaProvider,
-  mcpSkills?: McpHostOptions["skills"],
-  cardExecutionServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardExecutionServiceProvider"],
-  lifecycle?: OrchestratorLifecycle,
-  workDispatchServiceProvider?: NonNullable<McpHostOptions["cards"]["workDispatchServiceProvider"]>,
-  nodePairing?: NodePairingService,
-  conversationSql?: SqlClient,
-  deadLetterStore?: Pick<FileEventIngressDeadLetterStore, "list">,
-  externalAccessReplySignal?: ExternalReplySignal,
-  defaultExecutionNodeId?: string,
-  webhooks?: McpHostOptions["webhooks"],
-  claudeCentral?: ClaudeCentralService,
-  defaultPasAgentId?: string | null,
-  mcpCentral?: McpCentralService,
-  mcpCentralSync?: McpCentralSyncService,
-  resolveMcpSessionOwner?: SessionOwnerResolver,
-  persistentSessionBootstrap?: boolean,
-  mcpCentralActions?: ReturnType<typeof createMcpTestPreviewService>,
-): CreateAppOptions {
-  if (defaultExecutionNodeId === undefined) {
-    throw new Error("default execution node is required to build production routes");
-  }
+  >["repositoryProvider"];
+  readonly usageSummary: UsageSummaryService;
+  readonly nodeCredentials: NodeCredentialResolver | null;
+  readonly corsAllowedOrigins?: readonly string[];
+  readonly folderProjectIdentityService?: FolderProjectIdentityService;
+  readonly memoryStats?: ReturnType<typeof createOrchestratorMemoryStatsCollector>;
+  readonly ephemeralLlmRoutes?: EphemeralLlmRouteOptions;
+  readonly cardServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardServiceProvider"];
+  readonly scheduleRepositoryProvider?: NonNullable<CreateAppOptions["scheduleHostRoutes"]>["repositoryProvider"];
+  readonly folderControlPlaneServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["controlPlaneServiceProvider"];
+  readonly databaseSchemaProvider?: PublicDatabaseSchemaProvider;
+  readonly mcpSkills?: McpHostOptions["skills"];
+  readonly cardExecutionServiceProvider?: NonNullable<CreateAppOptions["folderRoutes"]>["cardExecutionServiceProvider"];
+  readonly lifecycle?: OrchestratorLifecycle;
+  readonly workDispatchServiceProvider?: NonNullable<McpHostOptions["cards"]["workDispatchServiceProvider"]>;
+  readonly nodePairing?: NodePairingService;
+  readonly conversationSql?: SqlClient;
+  readonly archiveThaw?: ThawService;
+  readonly deadLetterStore?: Pick<FileEventIngressDeadLetterStore, "list">;
+  readonly externalAccessReplySignal?: ExternalReplySignal;
+  readonly defaultExecutionNodeId?: DefaultExecutionNodeLookup;
+  readonly webhooks?: McpHostOptions["webhooks"];
+  readonly claudeCentral?: ClaudeCentralService;
+  readonly defaultPasAgentId?: string | null;
+  readonly mcpCentral?: McpCentralService;
+  readonly mcpCentralSync?: McpCentralSyncService;
+  readonly resolveMcpSessionOwner?: SessionOwnerResolver;
+  readonly persistentSessionBootstrap?: boolean;
+  readonly mcpCentralActions?: ReturnType<typeof createMcpTestPreviewService>;
+  readonly modelPresetSecretSync?: ModelPresetSecretSyncService;
+  readonly publishOrigins?: () => string[];
+  readonly systemTimezone?: () => string;
+};
+
+export function buildProductionRouteOptions({
+  config,
+  runtime,
+  providers,
+  persistenceRepositoryProvider,
+  usageSummary,
+  nodeCredentials,
+  corsAllowedOrigins = [],
+  folderProjectIdentityService,
+  memoryStats,
+  ephemeralLlmRoutes,
+  cardServiceProvider,
+  scheduleRepositoryProvider,
+  folderControlPlaneServiceProvider,
+  databaseSchemaProvider,
+  mcpSkills,
+  cardExecutionServiceProvider,
+  lifecycle,
+  workDispatchServiceProvider,
+  nodePairing,
+  conversationSql,
+  archiveThaw,
+  deadLetterStore,
+  externalAccessReplySignal,
+  defaultExecutionNodeId = () => null,
+  webhooks,
+  claudeCentral,
+  defaultPasAgentId,
+  mcpCentral,
+  mcpCentralSync,
+  resolveMcpSessionOwner,
+  persistentSessionBootstrap,
+  mcpCentralActions,
+  modelPresetSecretSync,
+  publishOrigins,
+  systemTimezone,
+}: ProductionRouteOptionDeps): CreateAppOptions {
+  const adminAccess = resolveMcpSessionOwner === undefined ? providers.adminUsersRoutes.provider : createAgentAccessProvider({
+    provider: providers.adminUsersRoutes.provider,
+    auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
+    resolveSessionOwner: resolveMcpSessionOwner,
+  });
   const sessionAccessProvider = providers.sessionCatalogRoutes.accessProvider;
   if (scheduleRepositoryProvider !== undefined && sessionAccessProvider === undefined) {
     throw new Error("session access provider is required for resume-after-limit routes");
@@ -1815,6 +2015,9 @@ export function buildProductionRouteOptions(
     connectedNodeIds: () => runtime.registry.listConnectedNodes().map(node => node.nodeId),
     ...(defaultPasAgentId === undefined ? {} : { defaultPasAgentId }),
     ...(persistentSessionBootstrap === undefined ? {} : { bootstrapEnabled: persistentSessionBootstrap }),
+    ...(providers.runtime.sessionCommandRoutes.installLanguage === undefined
+      ? {}
+      : { installLanguage: providers.runtime.sessionCommandRoutes.installLanguage }),
     ...(providers.folderRoutes.resolveDashboardUserId === undefined
       ? {}
       : { resolveCallerId: providers.folderRoutes.resolveDashboardUserId }),
@@ -1823,7 +2026,7 @@ export function buildProductionRouteOptions(
     sql: conversationSql, access: sessionAccessProvider, persistent: persistentSessionSettingsService,
     reads: async () => (await persistenceRepositoryProvider()).sessionReads,
     catalog: new ConversationCatalog({
-      defaultNodeId: defaultExecutionNodeId,
+      get defaultNodeId() { return defaultExecutionNodeId() ?? ""; },
       modelCatalog: providers.modelCatalog,
       listNodes: () => runtime.registry.listAllNodes().map(node => ({ nodeId: node.nodeId, connected: node.connected })),
       listKnownForNode: nodeId => providers.modelPresetAvailability.listKnownForNode(nodeId),
@@ -1838,6 +2041,7 @@ export function buildProductionRouteOptions(
   const conversationPorts = conversationSql ? createConversationMessagePorts(conversationSql, providers.attachmentRoutes, {
     ...providers.runtime.sessionActionCommandRoutes,
     deliveryRepositoryProvider: async () => (await persistenceRepositoryProvider()).deliveries,
+    onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtime.sessionBroadcaster),
   }) : undefined;
   const uploadInlineAttachment: SessionActionInlineAttachmentUpload | undefined = conversationPorts === undefined
     ? undefined
@@ -1870,7 +2074,7 @@ export function buildProductionRouteOptions(
       resolveOAuthAccess: providers.authenticatedUserResolvers.resolveOAuthAccess,
       nodeCredentials,
     },
-    adminUsersRoutes: providers.adminUsersRoutes,
+    adminUsersRoutes: { ...providers.adminUsersRoutes, provider: { ...providers.adminUsersRoutes.provider, ...adminAccess } },
     atomRoutes: providers.atomRoutes,
     authRoutes: providers.authRoutes,
     attachmentRoutes: providers.attachmentRoutes,
@@ -1888,6 +2092,7 @@ export function buildProductionRouteOptions(
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
+        systemTimezone,
         ...(conversationSql === undefined ? {} : {
           externalAccess: {
             sql: conversationSql,
@@ -1932,6 +2137,7 @@ export function buildProductionRouteOptions(
         },
         sessions: {
           repositoryProvider: persistenceRepositoryProvider,
+          archiveThaw,
           cogito: providers.cogitoRoutes,
           catalogProvider: providers.sessionCatalogRoutes.provider,
           resolveAccess: serviceTokenAccessWithoutEmail,
@@ -1989,18 +2195,20 @@ export function buildProductionRouteOptions(
       registry: runtime.registry,
       bridge: runtime.sessionBridge,
       usageSummary,
-      adminAccess: providers.adminUsersRoutes.provider,
+      adminAccess,
     },
     nodeGitSetupRoutes: {
       registry: runtime.registry,
       bridge: runtime.sessionBridge,
-      adminAccess: providers.adminUsersRoutes.provider,
+      adminAccess,
     },
     nodeSnapshotRoutes: providers.runtime.nodeSnapshotRoutes,
     ...(nodePairing ? { nodePairRoutes: { service: nodePairing } } : {}),
     nodeWsRoute: providers.runtime.nodeWsRoute,
     publicStatusRoutes: {
       ...providers.publicStatusRoutes,
+      publishOrigins,
+      systemTimezone,
       lifecycle,
       configProvider: providers.configProviders.publicStatusRoutes.configProvider,
       ...(databaseSchemaProvider ? { databaseSchemaProvider } : {}),
@@ -2021,12 +2229,7 @@ export function buildProductionRouteOptions(
       nodeCredentials,
       nodeConnectedAtMs: (nodeId) =>
         runtime.registry.getConnectedNode(nodeId)?.connectedAtMs,
-      onSessionDeliveryFailed: (sessionId) => {
-        runtime.sessionBroadcaster.append({
-          type: "session_delivery_failed",
-          agent_session_id: sessionId,
-        });
-      },
+      onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtime.sessionBroadcaster),
     },
     sessionActionCommandRoutes: {
       ...providers.runtime.sessionActionCommandRoutes,
@@ -2077,6 +2280,7 @@ export function buildProductionRouteOptions(
       },
       deliveryRepositoryProvider: async () =>
         (await persistenceRepositoryProvider()).deliveries,
+      onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtime.sessionBroadcaster),
     },
     sessionBackgroundScheduleRoutes: {
       ...providers.runtime.sessionBackgroundScheduleRoutes,
@@ -2101,7 +2305,13 @@ export function buildProductionRouteOptions(
       ...providers.runtime.sessionCommandRoutes,
       accessProvider: sessionRequestAccess,
     },
-    sessionHistoryRoutes: providers.runtime.sessionHistoryRoutes,
+    sessionHistoryRoutes: {
+      ...providers.runtime.sessionHistoryRoutes,
+      ...(archiveThaw === undefined ? {} : { archiveThaw: { service: archiveThaw, userKey: async request => (await providers.adminUsersRoutes.provider.currentEmail(request)) ?? "service" } }),
+    },
+    ...(conversationSql === undefined ? {} : {
+      deliveryRoutes: { lookup: new SessionDeliveryLookupRepository(conversationSql), accessProvider: sessionRequestAccess },
+    }),
     ...(providers.sessionWorkspaceRoutes ? { sessionWorkspaceRoutes: providers.sessionWorkspaceRoutes } : {}),
     sessionSnapshotRoutes: providers.runtime.sessionSnapshotRoutes,
     sseReplayRoutes: providers.runtime.sseReplayRoutes,
@@ -2110,25 +2320,25 @@ export function buildProductionRouteOptions(
       ? {}
       : {
           runtimeMemoryRoutes: {
-            accessProvider: providers.adminUsersRoutes.provider,
+            accessProvider: adminAccess,
             stats: memoryStats,
           },
         }),
     userBackgroundRoutes: providers.userBackgroundRoutes,
     userPreferencesRoutes: providers.userPreferencesRoutes,
+    bootstrapRoutes: true,
     usageSummaryRoutes: providers.usageSummaryRoutes,
     sessionStatisticsRoutes: providers.sessionStatisticsRoutes,
     uiEventRoutes: providers.uiEventRoutes,
     ...(mcpCentral === undefined ? {} : { mcpCentralRoutes: {
       service: mcpCentral,
       ...(mcpCentralActions ? { actions: mcpCentralActions } : {}),
-      provider: resolveMcpSessionOwner === undefined ? providers.adminUsersRoutes.provider : createMcpCentralAccessProvider({
-        provider: providers.adminUsersRoutes.provider,
-        auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
-        resolveSessionOwner: resolveMcpSessionOwner,
-      }),
+      provider: adminAccess,
       ...(mcpCentralSync === undefined ? {} : {
-        onConfigWritten: () => mcpCentralSync.notifyConfigChanged(),
+        onConfigWritten: () => {
+          mcpCentralSync.notifyConfigChanged();
+          void modelPresetSecretSync?.sendAll();
+        },
         nodeStatus: (nodeId: string) => mcpCentralSync.nodeStatus(nodeId),
       }),
     } }),

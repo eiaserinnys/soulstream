@@ -18,6 +18,7 @@ export interface UserMessageEventInput {
   text: string;
   conversationText?: string;
   inputId?: string;
+  deliveryId?: string;
   dedupeKey?: string;
   user?: string;
   callerInfo?: CallerInfo;
@@ -48,6 +49,9 @@ export function buildUserMessageEvent(input: UserMessageEventInput): Record<stri
   }
   if (input.inputId) {
     event.input_id = input.inputId;
+  }
+  if (input.deliveryId) {
+    event.delivery_id = input.deliveryId;
   }
   if (input.dedupeKey) {
     event._dedupe_key = input.dedupeKey;

@@ -5,15 +5,11 @@ import {
   NodePairingService,
   createApp,
   nodePairingRouteAuthRequirements,
-  parseOrchServerConfig,
 } from "../src/index.js";
 import { InMemoryNodeCredentialRepository } from "./node-credentials-test-support.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 async function createHarness() {
   const repository = new InMemoryNodeCredentialRepository();

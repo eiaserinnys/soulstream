@@ -7,7 +7,6 @@ import {
   attachmentRouteAuthRequirements,
   createApp,
   loadContractFixtures,
-  parseOrchServerConfig,
   type AttachmentAccessProvider,
   type AttachmentDownloadResult,
   type AttachmentLegacyUploadInput,
@@ -16,12 +15,9 @@ import {
   type AttachmentTransport,
   type AttachmentUploadInput,
 } from "../src/index.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 const node: AttachmentNode = { id: "node-1", host: "127.0.0.1", port: 4105 };
 
@@ -179,6 +175,7 @@ describe("attachment route harness", () => {
       "POST /api/attachments/sessions/multipart/complete": true,
       "POST /api/attachments/sessions/multipart/abort": true,
       "GET /api/attachments/:attachment_id": true,
+      "GET /api/attachments/:attachment_id/playback": true,
       "GET /api/attachments/:attachment_id/content": true,
       "HEAD /api/attachments/:attachment_id/content": true,
       "POST /api/attachments/sessions": true,
@@ -432,6 +429,36 @@ describe("attachment route harness", () => {
       ["check", { sessionId: "session-abc", accessEmail: null }],
       ["download", { node, path: "/incoming/session-abc/photo.png" }],
     ]);
+
+    await app.close();
+  });
+
+  it.each([
+    ["0123456789", "bytes=0-0", 206, "bytes 0-0/10", "0"],
+    ["0123456789", "bytes=0-9", 206, "bytes 0-9/10", "0123456789"],
+    ["", "bytes=0-0", 416, "bytes */0", null],
+    ["0123456789", undefined, 200, undefined, "0123456789"],
+  ])("serves a node-read file %j with Range %s as %i", async (content, range, statusCode, contentRange, body) => {
+    const { app } = createHarness({
+      downloadAttachment: vi.fn(async (): Promise<AttachmentDownloadResult> => ({
+        content_b64: Buffer.from(content).toString("base64"),
+        filename: "notes.md",
+        content_type: "text/markdown",
+      })),
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/attachments/files?nodeId=node-1&path=/incoming/session-abc/notes.md",
+      headers: range === undefined ? {} : { range },
+    });
+
+    expect(response.statusCode).toBe(statusCode);
+    expect(response.headers["content-range"]).toBe(contentRange);
+    if (body !== null) {
+      expect(response.headers["content-length"]).toBe(String(body.length));
+      expect(response.payload).toBe(body);
+    }
 
     await app.close();
   });

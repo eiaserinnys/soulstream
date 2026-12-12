@@ -16,6 +16,7 @@
       "blocked": "Blocked",
       "running": "Running",
       "awaiting_verification": "Awaiting verification",
+      "supervisor_review": "Supervisor review",
       "review": "Awaiting review",
       "on_hold": "On hold",
       "done": "Done",
@@ -23,7 +24,6 @@
     },
     "timeline": "Agenda timeline",
     "agendaTimeline": "Agenda #{{number}} timeline",
-    "notes": "Technical notes ({{count}})",
     "cardError": "Could not load the card.",
     "cardLoading": "Loading card…",
     "checkItems": "Checklist",
@@ -36,7 +36,8 @@
       "review": "Review",
       "blocked": "Blocked",
       "running": "Running",
-      "verifying": "Verifying"
+      "verifying": "Verifying",
+      "done": "Completed"
     },
     "numberedAgenda": "#{{number}} {{title}}",
     "pending": "Needs a decision",
@@ -91,7 +92,8 @@
     "retainedFailure": "An unsent message is still in the chat. Retry it or move it to the input box.",
     "unknownDelivery": "Could not confirm delivery",
     "sendFailed": "Could not send. {{detail}}",
-    "sendFailedWithoutDetail": "Could not send the message."
+    "sendFailedWithoutDetail": "Could not send the message.",
+    "marks": "To look at: {{list}}"
   },
   "close": "Close",
   "retry": "Retry",
@@ -178,5 +180,23 @@
     "waiting": "Waiting for data",
     "title": "Weekly usage",
     "retry": "Retry weekly usage"
+  },
+  "machineClosed": {
+    "title": "Closed by machine checks",
+    "toggle": "{{action}} {{count, number}} closed by machine checks"
+  },
+  "rail": {
+    "markAllRead": "Mark all read",
+    "unread": "Unread"
+  },
+  "notice": {
+    "count_one": "{{number}} new change",
+    "count_other": "{{number}} new changes",
+    "none": "No new changes",
+    "allSeen": "All seen",
+    "changed": "Status changed to “{{status}}”.",
+    "hint": "Open the card desk, where changed cards have a red dot",
+    "noneDetail": "No new card status changes. Press to open the card desk.",
+    "empty": "There are no cards on the desk."
   }
 }

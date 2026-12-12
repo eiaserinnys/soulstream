@@ -1,8 +1,10 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Animated,
   FlatList,
+  Text,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -74,7 +76,10 @@ interface Props {
   historyLoading: boolean;
   reachedTop: boolean;
   hasFetchError: boolean;
+  archiveThawing: boolean;
+  archiveUnavailable: boolean;
   retryFromError: () => void;
+  retryArchiveFromStart: () => void;
   mvcpEnabled: boolean;
   highlightedItemKey?: string | null;
   onContentSizeChange: (height: number) => void;
@@ -108,7 +113,10 @@ export const ChatEventList = memo(function ChatEventList({
   historyLoading,
   reachedTop,
   hasFetchError,
+  archiveThawing,
+  archiveUnavailable,
   retryFromError,
+  retryArchiveFromStart,
   mvcpEnabled,
   highlightedItemKey = null,
   onContentSizeChange,
@@ -120,6 +128,7 @@ export const ChatEventList = memo(function ChatEventList({
   onOpenReportCard,
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const [activeSelection, setActiveSelection] = useState<{
     eventKey: string;
     model: MessageSelectionModel;
@@ -170,11 +179,9 @@ export const ChatEventList = memo(function ChatEventList({
       onScroll={onScroll}
       onScrollBeginDrag={onScrollBeginDrag}
       scrollEventThrottle={16}
-      // F-D: 빠른 위로 스크롤 시 prepend된 cell이 가상화 윈도우 밖이라 mount + measure
-      // 사이클 첫 프레임 동안 빈 박스로 노출되는 회귀를 완화한다.
-      initialNumToRender={40}
+      initialNumToRender={15}
       maxToRenderPerBatch={20}
-      windowSize={31}
+      windowSize={11}
       removeClippedSubviews={false}
       // F-A: over-bounce 영역 진입 시 native MVCP `_firstVisibleView` 측정 race가
       // contentOffset jump을 일으키는 회귀를 양쪽 끝 항상 차단으로 구조적으로 제거한다.
@@ -192,9 +199,19 @@ export const ChatEventList = memo(function ChatEventList({
         historyLoading && !reachedTop ? (
           <View style={styles.footerLoader}>
             <ActivityIndicator color={accentColor} />
+            {archiveThawing ? (
+              <Text style={styles.footerLoaderText}>
+                {translate('app-chat:history.archiveThawing')}
+              </Text>
+            ) : null}
           </View>
         ) : hasFetchError && !reachedTop ? (
           <HistoryFetchError onRetry={retryFromError} />
+        ) : archiveUnavailable ? (
+          <HistoryFetchError
+            message={translate('app-chat:history.archiveUnavailable')}
+            onRetry={retryArchiveFromStart}
+          />
         ) : null
       }
     />
@@ -244,6 +261,7 @@ const ChatEventRow = memo(function ChatEventRow({
   selection, activeSelection, highlighted, highlightedItemKey, selectText, closeSelection, presentation, narration,
 }: RowProps) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   if (item.kind === 'typing') return <TypingIndicator session={session}
     {...(presentation === 'manuscript' ? { presentation } : {})} />;
   if (item.kind === 'agent-message-group') {
@@ -336,7 +354,7 @@ const ChatEventRow = memo(function ChatEventRow({
     );
   }
   if (item.kind === 'event' && item.event.type === 'generation_started') {
-    const label = item.event.data.context_reset === true ? '새 세대 · 문맥 초기화' : '새 세대';
+    const label = translate(item.event.data.context_reset === true ? 'ui:chat.newGenerationReset' : 'ui:chat.newGeneration');
     return <SearchFocusHighlight active={highlighted}><LabeledDivider label={label} alignmentInset={presentation === 'manuscript' ? 'content' : 'avatar'}
       {...(presentation === 'manuscript' ? { lineColor: t.persistentSession.line } : {})} /></SearchFocusHighlight>;
   }

@@ -20,19 +20,19 @@
   "max_session_events_per_second": 546,
   "node_distribution": [
     {
-      "node_id": "eiaserinnys",
+      "node_id": "node-m",
       "event_count": 39360,
       "session_count": 29,
       "payload_bytes": 69133025
     },
     {
-      "node_id": "eias-linegames-wsl",
+      "node_id": "node-k-wsl",
       "event_count": 5898,
       "session_count": 31,
       "payload_bytes": 12002414
     },
     {
-      "node_id": "eias-linegames",
+      "node_id": "node-k",
       "event_count": 2283,
       "session_count": 5,
       "payload_bytes": 3524369

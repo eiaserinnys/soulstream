@@ -4,11 +4,12 @@
 
 import { createElement, useState } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useReasoningEffortSelection } from "./useReasoningEffortSelection";
 import type { EffortPreset } from "@seosoyoung/soul-ui/lib/reasoning-effort";
+import { createDomView, macrotasks } from "../tests/dom_test_helpers";
 
 const OPUS: EffortPreset = {
   supported_efforts: ["low", "medium", "high", "xhigh", "max"],
@@ -28,9 +29,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 
 afterEach(() => {
@@ -40,7 +39,7 @@ afterEach(() => {
 
 /** Renders the hook inside a real component so effects actually run. */
 function Harness({ initialEffort }: { initialEffort?: string | null }) {
-  const [presetKey, setPresetKey] = useState<string | null>("nodeA::claude-opus");
+  const [presetKey, setPresetKey] = useState<string | null>("nodeA::claude-sigma");
   const [preset, setPreset] = useState<EffortPreset | null>(null);
   const effort = useReasoningEffortSelection({
     presetKey,
@@ -65,14 +64,14 @@ function Harness({ initialEffort }: { initialEffort?: string | null }) {
     createElement("button", {
       "data-testid": "to-astra",
       onClick: () => {
-        setPresetKey("nodeA::codex-6-astra");
+        setPresetKey("nodeA::codex-6-kilo");
         setPreset(ASTRA);
       },
     }),
     createElement("button", {
       "data-testid": "same-preset-other-node",
       onClick: () => {
-        setPresetKey("nodeB::claude-opus");
+        setPresetKey("nodeB::claude-sigma");
         setPreset(OPUS_ON_OTHER_NODE);
       },
     }),
@@ -96,9 +95,7 @@ function click(testId: string): void {
 }
 
 /** Passive effects (the refill) run after the sync flush, so let them settle. */
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-}
+const settle = () => macrotasks(1);
 
 function mount(initialEffort?: string | null): void {
   flushSync(() => {
@@ -140,7 +137,7 @@ describe("useReasoningEffortSelection", () => {
 
     click("to-astra");
     await settle();
-    // Astra also advertises `low`, so "still supported" is not the trigger —
+    // Kilo also advertises `low`, so "still supported" is not the trigger —
     // a different preset simply owns a different default.
     expect(text("effective")).toBe("medium");
     expect(text("submit")).toBe("");

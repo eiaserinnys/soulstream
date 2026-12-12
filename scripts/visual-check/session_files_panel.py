@@ -26,7 +26,7 @@ LONG_TEXT = ("// session file preview\n" + "".join(f"export const eventType{i:02
 LONG_BRANCH = "feature/" + "very-long-session-files-branch-" * 5
 FILE = dict(orig_path=None, added=None, deleted=None, session_added=None, session_deleted=None, size=len(SHORT_TEXT), wrote=False, read=False, committed=False, last_activity_at=None)
 DATA = {
-    "session_id": "components-session", "root": "/workspace/card1789", "node": {"id": "eiaserinnys", "status": "ok"},
+    "session_id": "components-session", "root": "/workspace/card1789", "node": {"id": "node-m", "status": "ok"},
     "snapshot": {"state": "ready", "observed_at": "2026-11-22T15:12:00Z", "refreshing": False, "branch": "card1789-files-dashboard", "head": "abc", "upstream": "origin/main", "ahead": 1, "behind": 0, "truncated": False},
     "attribution": "partial", "files": [
         {**FILE, "path": "soul-server-ts/src/config.ts", "git_status": "modified", "added": _diff_fixture.CONFIG_ADD, "deleted": _diff_fixture.CONFIG_DEL},
@@ -66,15 +66,15 @@ def wait_stable(page, locator, kind):
 def install_routes(page, scene="ready", requests=None):
     requests = requests if requests is not None else {"workspace": 0}
     settings = {"default_model": {"model_preset": None, "reasoning_effort": None}, "fallback_models": [], "show_generation_separator": True, "show_character": False, "animate_character": False, "show_jev_candidates": True, "show_turn_usage": True, "turn_usage_mode": "collapsed"}
-    session = {"session_id": "components-session", "display_name": "검수 PAS", "node_id": "eiaserinnys", "folder_id": None, "agent_id": "roselin", "agent_name": "로젤린", "persistent": True, "settings": settings, "runtime": {"current_model": {"model_preset": None, "reasoning_effort": None, "model": None}, "pending": None}}
-    summary = {"agentSessionId": "components-session", "displayName": "검수 PAS", "status": "running", "eventCount": 80, "agentId": "roselin", "agentName": "로젤린", "nodeId": "eiaserinnys", "backend": "codex", "createdAt": "2026-10-01T00:00:00Z", "updatedAt": "2026-10-01T00:00:00Z"}
-    node = {"nodeId": "eiaserinnys", "host": "localhost", "port": 3105, "status": "connected", "capabilities": {}, "connectedAt": 0, "sessionCount": 1}
+    session = {"session_id": "components-session", "display_name": "검수 PAS", "node_id": "node-m", "folder_id": None, "agent_id": "agent-q", "agent_name": "라온빈", "persistent": True, "settings": settings, "runtime": {"current_model": {"model_preset": None, "reasoning_effort": None, "model": None}, "pending": None}}
+    summary = {"agentSessionId": "components-session", "displayName": "검수 PAS", "status": "running", "eventCount": 80, "agentId": "agent-q", "agentName": "라온빈", "nodeId": "node-m", "backend": "codex", "createdAt": "2026-10-01T00:00:00Z", "updatedAt": "2026-10-01T00:00:00Z"}
+    node = {"nodeId": "node-m", "host": "localhost", "port": 3105, "status": "connected", "capabilities": {}, "connectedAt": 0, "sessionCount": 1}
     def route_handler(route):
         path = urlsplit(route.request.url).path
         if path == "/api/health": return route.fulfill(json={"healthy": True, "ready": True, "draining": False, "build_id": "dev"})
         if path == "/api/auth/status": return route.fulfill(json={"authenticated": True, "user": {"email": "qa@example.test", "name": "QA", "isAdmin": True}})
         if path == "/api/auth/config": return route.fulfill(json={"authEnabled": True, "devModeEnabled": False})
-        if path == "/api/persistent-sessions": return route.fulfill(json={"sessions": [session], "total": 1, "create_defaults": {"node_id": "eiaserinnys", "preferred_agent_id": "roselin", "settings": settings, "initial_instruction": "", "unavailable_reason": None}})
+        if path == "/api/persistent-sessions": return route.fulfill(json={"sessions": [session], "total": 1, "create_defaults": {"node_id": "node-m", "preferred_agent_id": "agent-q", "settings": settings, "initial_instruction": "", "unavailable_reason": None}})
         if path == "/api/persistent-sessions/components-session": return route.fulfill(json={"session": session})
         if path == "/api/sessions": return route.fulfill(json={"sessions": [summary], "total": 1})
         if path == "/api/nodes": return route.fulfill(json={"nodes": [node]})
@@ -129,9 +129,9 @@ def install_routes(page, scene="ready", requests=None):
             if scene == "long": data["files"][0]["path"] = "매우-긴-폴더-이름/아주-긴-파일-이름을-좁은-화면에서-읽기-위한-이름-123456789.ts"
             if scene == "matrix": data["snapshot"].update(branch=LONG_BRANCH, ahead=12)
             if scene in ("unsupported", "no_workspace"):
-                data.update(node={"id": "eiaserinnys", "status": scene}, snapshot=None, files=[], read_only=[])
+                data.update(node={"id": "node-m", "status": scene}, snapshot=None, files=[], read_only=[])
             if scene == "session-no-workspace":
-                data.update(root=None, node={"id":"eiaserinnys", "status":"no_workspace"}, snapshot=None)
+                data.update(root=None, node={"id":"node-m", "status":"no_workspace"}, snapshot=None)
                 data["files"] = [data["files"][1]]
             if scene == "empty":
                 data.update(files=[], read_only=[], attribution="full")

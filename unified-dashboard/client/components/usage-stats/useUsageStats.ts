@@ -20,6 +20,7 @@ export const ALL_USAGE_STATS_FILTER: UsageStatsFilter = {
 
 interface ResourceState<T> {
   key: string;
+  retryCount: number;
   state: UsageStatsLoadState | "idle";
   data: T | null;
 }
@@ -30,7 +31,7 @@ function makeQuery(
   filter: UsageStatsFilter,
   projectId: string | null,
 ): string {
-  const params = new URLSearchParams({ period, anchor, timezone: "Asia/Seoul" });
+  const params = new URLSearchParams({ period, anchor });
   if (filter.provider) params.set("provider", filter.provider);
   if (filter.kind === "model") params.set("model", filter.model);
   if (projectId) params.set("project_ids", projectId);
@@ -71,11 +72,13 @@ export function useUsageStats({
   const query = makeQuery(period, anchor, filter, projectId);
   const [overviewResult, setOverviewResult] = useState<ResourceState<UsageStatsOverview>>({
     key: "",
+    retryCount: 0,
     state: "loading",
     data: null,
   });
   const [detailResult, setDetailResult] = useState<ResourceState<UsageStatsDayDetail> & { date: string | null }>({
     key: "",
+    retryCount: 0,
     date: null,
     state: "idle",
     data: null,
@@ -86,6 +89,7 @@ export function useUsageStats({
     let active = true;
     setOverviewResult(current => ({
       key: queryKey,
+      retryCount,
       state: "loading",
       data: current.key === queryKey ? current.data : null,
     }));
@@ -93,19 +97,19 @@ export function useUsageStats({
       .then(data => {
         if (!active) return;
         currentRange.current = { key: queryKey, since: data.range.since, effectiveUntil: data.range.effective_until };
-        setOverviewResult({ key: queryKey, state: "ready", data });
+        setOverviewResult({ key: queryKey, retryCount, state: "ready", data });
       })
       .catch((error: unknown) => {
         if (!active) return;
         const state = errorState(error);
         if (state === "forbidden" && currentRange.current?.key === queryKey) currentRange.current = null;
-        setOverviewResult({ key: queryKey, state, data: null });
+        setOverviewResult({ key: queryKey, retryCount, state, data: null });
       });
     return () => { active = false; };
   }, [request, query, queryKey, retryCount]);
 
   const overviewMatches = overviewResult.key === queryKey;
-  const overviewState: UsageStatsLoadState = overviewMatches ? overviewResult.state as UsageStatsLoadState : "loading";
+  const overviewState: UsageStatsLoadState = overviewMatches && overviewResult.retryCount === retryCount ? overviewResult.state as UsageStatsLoadState : "loading";
   const overview = overviewMatches && overviewState !== "error" && overviewState !== "forbidden"
     ? overviewResult.data
     : null;
@@ -115,35 +119,35 @@ export function useUsageStats({
       ? { since: currentRange.current.since, effective_until: currentRange.current.effectiveUntil }
       : null;
     if (!selectedDate || period === "all" || !range) {
-      setDetailResult({ key: queryKey, date: selectedDate, state: "idle", data: null });
+      setDetailResult({ key: queryKey, retryCount, date: selectedDate, state: "idle", data: null });
       return;
     }
     if (selectedDate < range.since || selectedDate >= range.effective_until) {
-      setDetailResult({ key: queryKey, date: selectedDate, state: "idle", data: null });
+      setDetailResult({ key: queryKey, retryCount, date: selectedDate, state: "idle", data: null });
       return;
     }
 
     let active = true;
-    setDetailResult({ key: queryKey, date: selectedDate, state: "loading", data: null });
+    setDetailResult({ key: queryKey, retryCount, date: selectedDate, state: "loading", data: null });
     void readJson<UsageStatsDayDetail>(request, `/api/session-statistics/days/${selectedDate}?${query}`)
       .then(data => {
         if (!active) return;
-        setDetailResult({ key: queryKey, date: selectedDate, state: "ready", data });
+        setDetailResult({ key: queryKey, retryCount, date: selectedDate, state: "ready", data });
       })
       .catch((error: unknown) => {
         if (!active) return;
         const state = errorState(error);
         if (state === "forbidden") {
           setOverviewResult(current => current.key === queryKey
-            ? { key: queryKey, state: "forbidden", data: null }
+            ? { key: queryKey, retryCount, state: "forbidden", data: null }
             : current);
         }
-        setDetailResult({ key: queryKey, date: selectedDate, state, data: null });
+        setDetailResult({ key: queryKey, retryCount, date: selectedDate, state, data: null });
       });
     return () => { active = false; };
   }, [request, query, queryKey, selectedDate, period, retryCount]);
 
-  const detailMatches = detailResult.key === queryKey && detailResult.date === selectedDate;
+  const detailMatches = detailResult.key === queryKey && detailResult.retryCount === retryCount && detailResult.date === selectedDate;
   const detailState = detailMatches ? detailResult.state : selectedDate ? "loading" : "idle";
   const detail = detailMatches && detailState === "ready" ? detailResult.data : null;
   const detailLoading = Boolean(selectedDate) && overviewState === "ready" && detailState === "loading";

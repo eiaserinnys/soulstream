@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAgentPortraitStore } from "./agent-portrait-store";
 
 const sha = "a".repeat(64);
-const body = { portraits: [{ agent_id: "roselin", sha256: sha, mime: "image/png", byte_size: 1, updated_at: "x", url: `/api/agent-portraits/roselin?v=${sha}` }] };
+const body = { portraits: [{ agent_id: "agent-q", sha256: sha, mime: "image/png", byte_size: 1, updated_at: "x", url: `/api/agent-portraits/agent-q?v=${sha}` }] };
 
 describe("agent portrait store", () => {
   beforeEach(() => {
@@ -19,7 +19,7 @@ describe("agent portrait store", () => {
 
     await useAgentPortraitStore.getState().refresh();
     expect(useAgentPortraitStore.getState().loaded).toBe(true);
-    expect(useAgentPortraitStore.getState().dictionary.get("roselin")?.sha256).toBe(sha);
+    expect(useAgentPortraitStore.getState().dictionary.get("agent-q")?.sha256).toBe(sha);
 
     const before = useAgentPortraitStore.getState().dictionary;
     await useAgentPortraitStore.getState().refresh();

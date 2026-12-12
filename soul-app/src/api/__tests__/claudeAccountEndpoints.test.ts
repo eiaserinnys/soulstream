@@ -69,7 +69,7 @@ test('account DELETE keeps its P6 response and GET keeps both pool summaries', a
     mode: 'pool',
     accounts: [],
     pool,
-    fable_pool: { ...pool, available_count: 0, best_weekly_remaining_percent: 12 },
+    scoped_pools: { mike: { ...pool, available_count: 0, best_weekly_remaining_percent: 12 } },
   };
   (global.fetch as jest.Mock)
     .mockResolvedValueOnce(jsonResponse(deleted))

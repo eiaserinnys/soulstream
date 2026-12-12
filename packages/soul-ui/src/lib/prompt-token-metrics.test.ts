@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildContextPromptTokenMetrics,
   estimatePromptTokens,
-  formatPromptTokenCount,
   systemPromptTokenScope,
 } from "./prompt-token-metrics";
 
@@ -32,10 +31,6 @@ describe("prompt-token-metrics", () => {
     expect(metrics.items[0].tokens).toBeGreaterThan(0);
     expect(metrics.items[1].tokens).toBe(0);
     expect(metrics.totalTokens).toBeGreaterThan(metrics.items[0].tokens);
-  });
-
-  it("formats approximate token labels", () => {
-    expect(formatPromptTokenCount(1234)).toBe("토큰 ~1,234");
   });
 
   it("codex system prompt is displayed as prompt tokens", () => {

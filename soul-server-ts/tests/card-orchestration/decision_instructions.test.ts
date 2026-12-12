@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { compileDecisionInstructions } from '../../src/card-orchestration/decision_instructions.js';
 
-const profile = { id: 'ariella-orchestrator', atom_contexts: [
+const profile = { id: 'decider-a', atom_contexts: [
   { node_id: 'trusted-node-1', depth: 5, titles_only: false },
   { node_id: 'trusted-node-2', depth: 1, titles_only: true },
 ] };

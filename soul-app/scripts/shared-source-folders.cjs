@@ -6,4 +6,5 @@ module.exports = [
   'packages/soul-ui/src/shared',
   'packages/wire-schema/src',
   'packages/chat-ui',
+  'packages/i18n/src',
 ].map((dir) => path.join(repoRoot, dir));

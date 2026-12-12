@@ -285,7 +285,7 @@ describe("TaskCreation", () => {
       profileId: "codex-default",
       folderId: "folder-1",
       initialModelPreset: "gemini-4-argon",
-      modelPresetFallbacks: ["claude-opus", "codex-6.1-sol", "claude-opus"],
+      modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec", "claude-sigma"],
     });
     await h.creation.waitForDeferredEffects(task.agentSessionId);
 
@@ -293,7 +293,7 @@ describe("TaskCreation", () => {
       type: "model_preset_fallbacks",
       value: {
         initial_model_preset: "gemini-4-argon",
-        model_preset_fallbacks: ["claude-opus", "codex-6.1-sol"],
+        model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
       },
     };
     expect(task.metadata).toContainEqual(entry);
@@ -327,7 +327,7 @@ describe("TaskCreation", () => {
     const task = await h.creation.createTask({
       agentSessionId: "sess-fire-and-forget",
       prompt: "independent task work",
-      profileId: "roselin_codex",
+      profileId: "agent-q_codex",
       callerSessionId: "sess-coordinator",
       callerInfo: {
         source: "agent",
@@ -461,7 +461,7 @@ describe("TaskCreation", () => {
     const task = await h.creation.createTask({
       agentSessionId: "sess-task",
       prompt: "task workflow",
-      profileId: "roselin_codex",
+      profileId: "agent-q_codex",
       sessionType: "llm",
       folderId: "rb-1",
       cardId: "card-1",
@@ -498,7 +498,7 @@ describe("TaskCreation", () => {
     const task = await h.creation.createTask({
       agentSessionId: "sess-task",
       prompt: "task workflow",
-      profileId: "roselin_codex",
+      profileId: "agent-q_codex",
       sessionType: "llm",
       folderId: "rb-1",
       cardId: "card-1",
@@ -519,7 +519,7 @@ describe("TaskCreation", () => {
     const task = await h.creation.createTask({
       agentSessionId: "sess-task-fallback",
       prompt: "task workflow",
-      profileId: "roselin_codex",
+      profileId: "agent-q_codex",
       sessionType: "llm",
       folderId: "rb-1",
       cardId: "card-1",

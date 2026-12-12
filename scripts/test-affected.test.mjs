@@ -34,6 +34,7 @@ function repository() {
     git('commit', '-m', message);
   };
   const list = (...args) => spawnSync(process.execPath, [script, '--list', ...args], { cwd: root, encoding: 'utf8' });
+  const files = (...args) => spawnSync(process.execPath, [script, '--files', ...args], { cwd: root, encoding: 'utf8' });
 
   git('init', '-b', 'main');
   write('pnpm-workspace.yaml', "packages:\n  - 'pkg-a'\n  - 'libs/*'\n");
@@ -56,7 +57,7 @@ function repository() {
   write('pkg-a/src/main-only.ts');
   commit('main moved on');
   git('checkout', 'feature');
-  return { root, write, git, commit, list };
+  return { root, write, git, commit, list, files };
 }
 
 function readsOf(stdout) {
@@ -116,4 +117,40 @@ test('없는 base는 입력 오류로 2로 끝난다', () => {
   const repo = repository();
   const result = repo.list('--base', 'no-such-ref');
   assert.equal(result.status, 2, result.stdout + result.stderr);
+});
+
+test('파일 목록은 직접 import만 찾고 전이 import는 제외한다', () => {
+  const repo = repository();
+  repo.write('pkg-a/src/bridge.ts', "import './a.js';\n");
+  repo.write('pkg-a/tests/direct.test.ts', "import { a } from '../src/a.js';\n");
+  repo.write('pkg-a/tests/transitive.test.ts', "import '../src/bridge.js';\n");
+  repo.git('add', '-A');
+  const result = repo.files('pkg-a/src/a.ts');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /^affected\tpkg-a\/tests\/direct\.test\.ts\timport\tpkg-a\/src\/a\.ts$/m);
+  assert.doesNotMatch(result.stdout, /transitive\.test\.ts/);
+});
+
+test('workspace 패키지의 하위 export를 직접 import한 시험을 찾는다', () => {
+  const repo = repository();
+  repo.write('libs/plain/package.json', JSON.stringify({ name: '@x/pkg', exports: { './sub': './src/sub.ts' } }));
+  repo.write('libs/plain/src/sub.ts');
+  repo.write('pkg-a/tests/workspace.test.ts', "import { sub } from '@x/pkg/sub';\n");
+  repo.git('add', '-A');
+  const result = repo.files('libs/plain/src/sub.ts');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /^affected\tpkg-a\/tests\/workspace\.test\.ts\timport\tlibs\/plain\/src\/sub\.ts$/m);
+});
+
+test('끝 쉼표가 있는 여러 줄 URL을 파일 목록과 기존 목록에서 찾는다', () => {
+  const repo = repository();
+  repo.write('pkg-a/tests/multiline.test.ts', 'readFileSync(new URL(\n  "../src/a.ts",\n  import.meta.url,\n));\n');
+  repo.git('add', '-A');
+  repo.write('pkg-a/src/a.ts', '// edited\n');
+  const files = repo.files('pkg-a/src/a.ts');
+  assert.equal(files.status, 0, files.stdout + files.stderr);
+  assert.match(files.stdout, /^affected\tpkg-a\/tests\/multiline\.test\.ts\treads\tpkg-a\/src\/a\.ts$/m);
+  const list = repo.list('--base', 'main');
+  assert.equal(list.status, 0, list.stdout + list.stderr);
+  assert.ok(readsOf(list.stdout).includes('pkg-a/tests/multiline.test.ts <- pkg-a/src/a.ts'));
 });

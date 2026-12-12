@@ -14,7 +14,7 @@ import { appendCardEventTx } from "./card-work-postgres-fixture.js";
 const FOLDER_ID = "attachment-projection";
 const ASSIGNEE = "projection-assignee";
 const MEMBER = "projection-member";
-const OWN_ORIGIN = "https://soulstream.eiaserinnys.me";
+const OWN_ORIGIN = "https://soulstream.op.example";
 const CARD_CONTENT = (cardId: string, id: string) =>
   "/api/attachments/" + encodeURIComponent(id) + "/content?context_type=card&context_id=" + encodeURIComponent(cardId);
 

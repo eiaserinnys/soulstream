@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createApp, parseOrchServerConfig } from "../src/index.js";
+import { createApp } from "../src/index.js";
 import { RecurringJobService } from "../src/recurring-jobs/service.js";
 import type {
   RecurringJob,
@@ -8,12 +8,9 @@ import type {
   RecurringJobRepository,
   RecurringNodePresence,
 } from "../src/recurring-jobs/types.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "service-token",
-});
+const config = createTestOrchConfig({ authBearerToken: "service-token" });
 
 const browserActor: RecurringJobActor = {
   ownerEmail: "owner@example.com",
@@ -65,6 +62,43 @@ describe("recurring job routes", () => {
         "job-1",
         expect.objectContaining({ expectedVersion: 1, enabled: false }),
       );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("keeps an explicit camelCase modelPreset null, as the installer sends for the daily review job", async () => {
+    const service = fakeService();
+    const app = createApp({ config, recurringJobRoutes: { service, resolveActor: async () => browserActor } });
+    try {
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/recurring-jobs",
+        payload: {
+          idempotencyKey: "clean-install-daily-review",
+          name: "일간 정리",
+          prompt: "daily review",
+          timezone: "UTC",
+          scheduleExpressions: ["0 9 * * *"],
+          nodeId: "local",
+          agentId: "seosoyoung",
+          modelPreset: null,
+          folderId: "folder-a",
+          enabled: false,
+        },
+      });
+      const updated = await app.inject({
+        method: "PATCH",
+        url: "/api/recurring-jobs/job-1",
+        payload: { expectedVersion: 1, modelPreset: null },
+      });
+      expect(created.statusCode).toBe(201);
+      expect(service.create).toHaveBeenCalledWith(
+        browserActor,
+        expect.objectContaining({ idempotencyKey: "clean-install-daily-review", modelPreset: null, enabled: false }),
+      );
+      expect(updated.statusCode).toBe(200);
+      expect(service.update).toHaveBeenCalledWith(browserActor, "job-1", expect.objectContaining({ modelPreset: null }));
     } finally {
       await app.close();
     }
@@ -244,7 +278,7 @@ describe("recurring job routes", () => {
         job: {
           owner_email: agentActor.ownerEmail,
           node_id: "node-a",
-          agent_id: "roselin",
+          agent_id: "agent-q",
           model_preset_fallbacks: ["fallback"],
           version: 1,
         },
@@ -421,7 +455,7 @@ function createBody(idempotencyKey: string) {
     timezone: "Asia/Seoul",
     schedule_expressions: ["0 9,12 * * 1-5"],
     node_id: "node-a",
-    agent_id: "roselin",
+    agent_id: "agent-q",
     model_preset: null,
 
     folder_id: "folder-a",
@@ -434,7 +468,7 @@ function job(): RecurringJob {
     jobId: "job-1", ownerEmail: "owner@example.com", executionCaller: {},
     name: "music recommendation", prompt: "recommend music", timezone: "Asia/Seoul",
     scheduleKind: "recurring", runAt: null, eventTrigger: null, eventLastFiredAt: null,
-    scheduleExpressions: ["0 9,12 * * 1-5"], nodeId: "node-a", agentId: "roselin",
+    scheduleExpressions: ["0 9,12 * * 1-5"], nodeId: "node-a", agentId: "agent-q",
     modelPreset: null, modelPresetFallbacks: [], folderId: "folder-a",
     enabled: true, archivedAt: null, lateRunWindowSeconds: 1800, nextRunAt: "2026-09-22T00:00:00.000Z",
     version: 1, createdIdempotencyKey: "create", createdBy: "owner", updatedBy: "owner",

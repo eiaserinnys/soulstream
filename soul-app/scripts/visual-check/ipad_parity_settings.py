@@ -45,12 +45,12 @@ from ipad_parity_round3_settings import FIXTURE, SETTINGS_FIXTURE, SUBSTITUTIONS
 from parity_harness import FRAMES, NARROW, BundleServer, Run, compose_tiles, ensure_sidebar, visible
 
 PAS_SETTINGS_FIXTURE = SETTINGS_FIXTURE.replace(
-    b"getPersistentSession:Z.getPersistentSession};",
-    b"getPersistentSession:async e=>{try{return await x.getPersistentSession(e)}catch(r){return Z.getPersistentSession(e)}}};")
+    b"getPersistentSession:q.getPersistentSession};",
+    b"getPersistentSession:async e=>{try{return await E.getPersistentSession(e)}catch(r){return q.getPersistentSession(e)}}};")
 assert PAS_SETTINGS_FIXTURE.endswith(b"}};"), PAS_SETTINGS_FIXTURE[-40:]
 PAS_SLOW_MODELS_FIXTURE = PAS_SETTINGS_FIXTURE[:-2] + (
     b",listModelPresets:async e=>{if(window.__slowModels)await new Promise(r=>setTimeout(r,window.__slowModels));"
-    b"return x.listModelPresets(e)}};")
+    b"return E.listModelPresets(e)}};")
 PAS_SUBSTITUTIONS = {**SUBSTITUTIONS, FIXTURE: PAS_SLOW_MODELS_FIXTURE}
 FRAMES_ALL = (*FRAMES, NARROW, W704)
 EDITOR_FRAMES = ("phone", "ipad-portrait")

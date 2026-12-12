@@ -2,11 +2,10 @@ jest.mock('../navigationRef', () => ({ navigationRef: { isReady: () => false } }
 import React from 'react';
 import { act, render, renderHook } from '@testing-library/react-native';
 import { PersistentSessionProvider, usePersistentSessionHost } from '../PersistentSessionContext';
-import { PhoneCardDetail } from '../PhoneContentScreens';
+import { PhonePersistentCardDetail } from '../PhoneContentScreens';
 import { TabNavigator } from '../TabNavigator';
 import { getBottomTabCaptures, getNativeStackCaptures, resetNavigationCapture } from './navigationCaptureMock';
 const mockList = jest.fn();
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../components/planner/FolderWorkspace', () => ({ FolderWorkspace: () => null }));
 jest.mock('../../screens/ChatScreen', () => ({ ChatScreen: () => null }));
 jest.mock('../../api/client', () => ({ createApiClient: () => ({ listPersistentSessions: mockList }) }));
@@ -22,8 +21,13 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { PersistentSessionScreen } from '../../screens/PersistentSessionScreen';
 import { CardDetailContent } from '../../components/planner/CardDetailSheet';
 import { createSurfaceRoles, useTokens } from '../../theme';
+import { applyMinCacheSchemaVersion, resetSwrCacheForTest } from '../../lib/optimistic/async-storage-adapter';
 let host: ReturnType<typeof usePersistentSessionHost>;
 function Probe() { host = usePersistentSessionHost(); return null; }
+afterEach(async () => {
+  await applyMinCacheSchemaVersion(Number.MAX_SAFE_INTEGER);
+  resetSwrCacheForTest();
+});
 test('정확한 가운데 슬롯만 기본 이동을 막고 같은 id로 scene을 전환하며 다른 탭 입구는 대화로 연다', async () => {
   resetNavigationCapture();
   useSettingsStore.setState({ serverUrl: 'https://public.invalid' });
@@ -80,8 +84,8 @@ test('iPhone PAS 카드는 기존 PhoneCardDetail stack 경로를 사용하고 P
   expect(feed.screens.map(s => s.name)).toEqual(['Feed', 'Search', 'CardDetail', 'MarkdownDocument', 'Chat', 'SessionFiles']);
   expect(feed.screens.find(s => s.name === 'Chat')?.options.gestureEnabled).toBe(false);
   const pas = getNativeStackCaptures().find(stack => stack.screens[0]?.name === 'PersistentSession')!;
-  expect(pas.screens.map(s => s.name)).toEqual(['PersistentSession', 'CardDetail', 'MarkdownDocument', 'PasReportWindow']);
-  expect(pas.screens[1].component).toBe(PhoneCardDetail);
+  expect(pas.screens.map(s => s.name)).toEqual(['PersistentSession', 'CardDetail', 'MarkdownDocument']);
+  expect(pas.screens[1].component).toBe(PhonePersistentCardDetail);
   expect((pas.navigatorProps?.screenOptions as any).contentStyle).toEqual(createSurfaceRoles(renderHook(() => useTokens()).result.current).canvas.tokenStyle);
   const navigation = { addListener: jest.fn(() => () => {}), getParent: jest.fn(), goBack: jest.fn(), navigate: jest.fn() };
   render(<PersistentSessionProvider><Probe />{React.createElement(pas.screens[0].component, { navigation })}</PersistentSessionProvider>);

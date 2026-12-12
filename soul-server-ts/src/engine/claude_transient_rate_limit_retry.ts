@@ -11,10 +11,14 @@ export const TRANSIENT_429_CONTINUATION_PROMPT =
   "일시적 API 429(용량 제한) 오류로 직전 응답이 중단되었습니다. 이미 끝낸 도구 작업은 반복하지 말고 직전 요청에 이어서 계속 진행하세요.";
 
 const QUOTA_EXHAUSTION_PATTERN =
-  /hit your usage limit|out of (extra )?usage|five_hour|seven_day|out_of_credits|spend_limit|billing_error|insufficient_quota/i;
+  /hit your usage limit|usage limit reached|out of (extra )?usage|five_hour|seven_day|out_of_credits|spend_limit|billing_error|insufficient_quota/i;
 
 const TRANSIENT_429_PATTERN =
   /\b429\b|prefill_cap_refused|cell is at capacity|rate_limit_error|Request rejected \(429\)/i;
+
+export function isQuotaExhaustionMessage(message: string): boolean {
+  return QUOTA_EXHAUSTION_PATTERN.test(message);
+}
 
 export function isTransientClaude429ErrorMessage(
   message: string | null | undefined,
@@ -24,7 +28,7 @@ export function isTransientClaude429ErrorMessage(
     return false;
   }
   if (!message) return false;
-  if (QUOTA_EXHAUSTION_PATTERN.test(message)) return false;
+  if (isQuotaExhaustionMessage(message)) return false;
   return TRANSIENT_429_PATTERN.test(message);
 }
 

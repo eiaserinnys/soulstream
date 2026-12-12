@@ -1,12 +1,8 @@
-import { query as defaultQuery, type Query as ClaudeSdkQuery, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { query as defaultQuery, type Query as ClaudeSdkQuery } from "@anthropic-ai/claude-agent-sdk";
 import type { Logger } from "pino";
 
 import type { RunnerControlFrame } from "../runner/frame_protocol.js";
-import type {
-  ClaudeAccountTurnSwitchRequest,
-  ClaudeClient,
-  ClaudeRunOptions,
-} from "./claude_adapter.js";
+import type { ClaudeClient, ClaudeRunOptions } from "./claude_adapter.js";
 import { AsyncMutex } from "./async_mutex.js";
 import { ClaudeAccountQuerySettlement } from "./claude_account_query_settlement.js";
 import { ClaudeSdkAccountTurnDriver } from "./claude_sdk_account_turn_driver.js";
@@ -17,11 +13,7 @@ import {
 import { resolveClaudeExecutableFromPath } from "./claude_executable_path.js";
 import { isMissingSpawnExecutableError } from "./claude_spawn_errors.js";
 import type { ClaudeClientEvent } from "./claude_client_event.js";
-import { ClaudePostResultDrain } from "./claude_sdk_drain.js";
-import {
-  createEventQueue,
-  type EventQueue,
-} from "./claude_sdk_event_queue.js";
+import { createEventQueue } from "./claude_sdk_event_queue.js";
 import { ClaudeSdkEventMapper } from "./claude_sdk_event_mapper.js";
 import type { ClaudeSdkClientConfig, ClaudeSdkQueryFn } from "./claude_sdk_client_config.js";
 import { buildClaudeSdkOptions, claudeIsolationWiring } from "./claude_sdk_options.js";
@@ -38,13 +30,17 @@ import {
 import { ClaudeRuntimeState } from "./claude_sdk_runtime_state.js";
 import { ClaudeSdkToolPermissionController } from "./claude_sdk_tool_permissions.js";
 import { ClaudeSdkRuntimeControls } from "./claude_sdk_runtime_controls.js";
-import { internalSoulstreamMcpUrl, waitForInternalMcpListener } from "./internal_mcp_readiness.js";
 import {
-  DEFAULT_CLAUDE_RUNTIME_DRAIN_MAX_MS,
+  ensureInternalMcpConnected,
+  internalSoulstreamMcpTarget,
+  waitForInternalMcpListener,
+  type InternalMcpTarget,
+  type InternalMcpWaitOptions,
+} from "./internal_mcp_readiness.js";
+import {
   DEFAULT_INPUT_REQUEST_TIMEOUT_MS,
   DEFAULT_POST_RESULT_DRAIN_MS,
 } from "./claude_sdk_client_defaults.js";
-import { runClaudeSdkOneShotAttempt, type ClaudeSdkOneShotAttemptContext } from "./claude_sdk_one_shot_attempt.js";
 import { ClaudeSdkUsageCarry } from "./claude_sdk_usage_carry.js";
 import type { ClaudePersistentRuntimeActivity } from "./claude_session_runtime.js";
 import type {
@@ -63,28 +59,25 @@ export class ClaudeSdkClient implements ClaudeClient {
   private readonly queryFn: ClaudeSdkQueryFn;
   private readonly logger: Logger;
   private readonly postResultDrainMs: number;
-  private readonly runtimeDrainMaxMs: number;
   private readonly resolveClaudeExecutablePath: () => string | undefined;
   private readonly runtimeState: ClaudeRuntimeState;
   private readonly eventMapper: ClaudeSdkEventMapper;
   private readonly toolPermissionController: ClaudeSdkToolPermissionController;
-  private readonly postResultDrainer: ClaudePostResultDrain;
   private readonly runtimeControls: ClaudeSdkRuntimeControls;
   private readonly compactContext: ClaudeSdkClientCompactOptions;
   private readonly detachedEventSink: ClaudeDetachedEventSink;
   private readonly runtimeEventSink?: ClaudeRuntimeEventSink;
   private readonly persistentTurnInactivityTimeoutMs: number;
   private readonly runtimeFollowupNoOutputTimeoutMs: number;
-  private readonly internalMcpReadyTimeoutMs?: number;
-  private readonly internalMcpReadyIntervalMs?: number;
+  private readonly internalMcpWaitOptions: InternalMcpWaitOptions;
   private activeQuery: ClaudeSdkQuery | null = null;
-  private activeQueryPump: Promise<void> | null = null;
-  private activeInput: EventQueue<SDKUserMessage> | null = null;
   private lastWorkspaceDir: string | null = null;
   private lastEnv: Record<string, string> | undefined;
   private lastRunOptions: ClaudeRunOptions | null = null;
   private persistentSession: ClaudeSdkPersistentSession | null = null;
   private persistentIdentity: ClaudePersistentQueryIdentity | null = null;
+  private persistentExecutablePath: string | undefined;
+  private persistentInternalMcpTarget: InternalMcpTarget | undefined;
   private readonly accountQuerySettlement: ClaudeAccountQuerySettlement;
   private readonly accountTurnDriver = new ClaudeSdkAccountTurnDriver();
   private readonly childExitPromises = new Set<Promise<void>>();
@@ -97,7 +90,6 @@ export class ClaudeSdkClient implements ClaudeClient {
     this.accountQuerySettlement = new ClaudeAccountQuerySettlement(() => this.waitForChildExit(), logger);
     const inputRequestTimeoutMs = config.inputRequestTimeoutMs ?? DEFAULT_INPUT_REQUEST_TIMEOUT_MS;
     this.postResultDrainMs = config.postResultDrainMs ?? DEFAULT_POST_RESULT_DRAIN_MS;
-    this.runtimeDrainMaxMs = config.runtimeDrainMaxMs ?? DEFAULT_CLAUDE_RUNTIME_DRAIN_MAX_MS;
     this.resolveClaudeExecutablePath = config.resolveClaudeExecutablePath
       ?? resolveClaudeExecutableFromPath;
     this.runtimeState = new ClaudeRuntimeState(config.runtimeEventSink !== undefined);
@@ -137,69 +129,14 @@ export class ClaudeSdkClient implements ClaudeClient {
       normalizeExecutionError: (error, executablePath) =>
         this.normalizeExecutionError(error, executablePath),
     };
-    this.postResultDrainer = new ClaudePostResultDrain({
-      logger: this.logger,
-      postResultDrainMs: this.postResultDrainMs,
-      runtimeDrainMaxMs: this.runtimeDrainMaxMs,
-      eventMapper: this.eventMapper,
-      runtimeState: this.runtimeState,
-    });
     this.detachedEventSink = config.detachedEventSink ?? (async () => undefined);
     this.runtimeEventSink = config.runtimeEventSink;
     this.persistentTurnInactivityTimeoutMs =
       config.persistentTurnInactivityTimeoutMs ?? 1_200_000;
     this.runtimeFollowupNoOutputTimeoutMs = config.runtimeFollowupNoOutputTimeoutMs ?? 30_000;
-    this.internalMcpReadyTimeoutMs = config.internalMcpReadyTimeoutMs;
-    this.internalMcpReadyIntervalMs = config.internalMcpReadyIntervalMs;
-  }
-
-  async *run(options: ClaudeRunOptions, signal: AbortSignal): AsyncIterable<ClaudeClientEvent> {
-    if (this.isClosed) return;
-    yield* this.accountTurnDriver.run(
-      options,
-      signal,
-      (attemptOptions, attemptSignal, usageCarry) =>
-        this.runOneShotAttempt(attemptOptions, attemptSignal, usageCarry),
-      () => this.isClosed,
-    );
-  }
-
-  private async *runOneShotAttempt(
-    options: ClaudeRunOptions,
-    signal: AbortSignal,
-    usageCarry?: ClaudeSdkUsageCarry,
-  ): AsyncGenerator<ClaudeClientEvent, ClaudeAccountTurnSwitchRequest | null, void> {
-    this.lastWorkspaceDir = options.workspaceDir;
-    this.lastEnv = options.env;
-    this.lastRunOptions = options;
-    this.clearPerRunState();
-    return yield* runClaudeSdkOneShotAttempt(this.oneShotAttemptContext(), options, signal, usageCarry);
-  }
-
-  private oneShotAttemptContext(): ClaudeSdkOneShotAttemptContext {
-    return {
-      queryFn: this.queryFn,
-      logger: this.logger,
-      resolveClaudeExecutablePath: this.resolveClaudeExecutablePath,
-      eventMapper: this.eventMapper,
-      runtimeState: this.runtimeState,
-      toolPermissionController: this.toolPermissionController,
-      postResultDrainer: this.postResultDrainer,
-      setActiveInput: (input) => { this.activeInput = input; },
-      setActiveQuery: (query) => { this.activeQuery = query; },
-      clearActiveQuery: (query) => {
-        if (this.activeQuery === query) this.activeQuery = null;
-      },
-      setActiveQueryPump: (pump) => { this.activeQueryPump = pump; },
-      clearActiveQueryPump: (pump) => {
-        if (this.activeQueryPump === pump) this.activeQueryPump = null;
-      },
-      isQueryActive: (query) => this.isQueryActive(query),
-      closeActiveInput: (input) => this.closeActiveInput(input),
-      trackChildExit: (closed) => this.trackChildExit(closed),
-      waitForChildExit: () => this.waitForChildExit(),
-      normalizeExecutionError: (error, executablePath) =>
-        this.normalizeExecutionError(error, executablePath),
+    this.internalMcpWaitOptions = {
+      timeoutMs: config.internalMcpReadyTimeoutMs,
+      intervalMs: config.internalMcpReadyIntervalMs,
     };
   }
 
@@ -257,7 +194,7 @@ export class ClaudeSdkClient implements ClaudeClient {
     let persistentSession = this.persistentSession;
     // 설정 경로가 같아도 계정 자격이 바뀌면 이전 토큰을 실은 CLI를 계속 쓰게
     // 된다. 경로와 자격이 모두 같을 때만 지속 Query를 다시 쓴다.
-    const nextIdentity = claudePersistentQueryIdentity(options.env);
+    const nextIdentity = claudePersistentQueryIdentity(options.env, options.account);
     if (
       options.trackChildExit
       &&
@@ -287,7 +224,7 @@ export class ClaudeSdkClient implements ClaudeClient {
     if (maxTurns !== undefined) {
       this.logger.warn(
         { maxTurns },
-        "Claude SDK persistent runtime ignores maxTurns; the limit only applies to one-shot queries",
+        "Claude SDK persistent runtime ignores maxTurns",
       );
     }
     if (!persistentSession) {
@@ -303,6 +240,8 @@ export class ClaudeSdkClient implements ClaudeClient {
         eventMapper: this.eventMapper,
         runtimeState: this.runtimeState,
         toolPermissionController: this.toolPermissionController,
+        getQuery: () => this.activeQuery,
+        getInternalMcpTarget: () => this.persistentInternalMcpTarget ?? null,
         ...(options.trackChildExit
           ? { onChildProcessClosed: (closed) => this.trackChildExit(closed) }
           : {}),
@@ -311,15 +250,17 @@ export class ClaudeSdkClient implements ClaudeClient {
       // 배포로 노드 내부 MCP 리스너가 닫힌 창에 턴이 시작되면 CLI가 soulstream
       // 서버 없이 그 턴을 끝낸다. Query를 만들기 전에 리스너가 연결을 받을
       // 때까지 기다린다(열려 있으면 첫 시도에서 바로 통과).
-      const internalMcpTarget = internalSoulstreamMcpUrl(
+      const internalMcpTarget = internalSoulstreamMcpTarget(
         queryOptions.mcpServers,
         persistentOptions.internalMcpUrl,
       );
       if (internalMcpTarget !== undefined) {
-        await waitForInternalMcpListener(internalMcpTarget, this.logger, {
-          timeoutMs: this.internalMcpReadyTimeoutMs,
-          intervalMs: this.internalMcpReadyIntervalMs,
-        }, signal);
+        await waitForInternalMcpListener(
+          internalMcpTarget.url,
+          this.logger,
+          this.internalMcpWaitOptions,
+          signal,
+        );
         // 대기 중에 닫히면 아래에서 만든 세션과 CLI를 아무도 닫지 않는다.
         if (this.isClosed || (options.trackChildExit && signal.aborted)) return;
       }
@@ -358,6 +299,8 @@ export class ClaudeSdkClient implements ClaudeClient {
       this.persistentSession = createdSession;
       persistentSession = createdSession;
       this.persistentIdentity = nextIdentity;
+      this.persistentExecutablePath = queryOptions.pathToClaudeCodeExecutable;
+      this.persistentInternalMcpTarget = internalMcpTarget;
     }
     if (usageCarry) persistentSession.setUsageCarry(usageCarry);
     onSession?.(persistentSession);
@@ -365,11 +308,26 @@ export class ClaudeSdkClient implements ClaudeClient {
     options.onAccountQueryStarted?.();
 
     try {
+      if (this.persistentInternalMcpTarget !== undefined) {
+        const statusError = await ensureInternalMcpConnected(
+          persistentSession.query(),
+          this.persistentInternalMcpTarget,
+          this.logger,
+          this.internalMcpWaitOptions,
+          signal,
+        );
+        if (this.isClosed || (options.trackChildExit && signal.aborted)) return;
+        // CLI는 재개 실패 같은 시작 오류를 첫 입력 전에 내고 끝난다. 그 원인을 턴 오류로 올린다.
+        if (statusError !== undefined && persistentSession.snapshot().queryLifecycle !== "open") {
+          throw statusError;
+        }
+      }
       for await (const event of persistentSession.runTurn(options, signal)) {
         yield event;
       }
     } catch (err) {
-      throw isolationWiring.failure() ?? this.normalizeExecutionError(err);
+      throw isolationWiring.failure()
+        ?? this.normalizeExecutionError(err, this.persistentExecutablePath);
     }
   }
 
@@ -430,12 +388,8 @@ export class ClaudeSdkClient implements ClaudeClient {
       this.toolPermissionController.abortPendingInputRequests();
       this.persistentSession = null;
     }
-    this.closeActiveInput();
     this.activeQuery?.close();
     this.toolPermissionController.abortPendingInputRequests();
-    if (this.lastRunOptions?.trackChildExit) {
-      await this.activeQueryPump?.catch(() => undefined);
-    }
     await this.waitForChildExitAndSettleAccountQueries();
   }
 
@@ -467,10 +421,6 @@ export class ClaudeSdkClient implements ClaudeClient {
     await this.accountQuerySettlement.settle();
   }
 
-  private isQueryActive(query: ClaudeSdkQuery): boolean {
-    return this.activeQuery === query;
-  }
-
   private normalizeExecutionError(err: unknown, executablePath?: string): Error {
     const rawMessage = err instanceof Error ? err.message : String(err);
     if (!isMissingSpawnExecutableError(err)) {
@@ -484,11 +434,5 @@ export class ClaudeSdkClient implements ClaudeClient {
     this.toolPermissionController.clearPerRunState();
     this.eventMapper.clearPerRunState();
     this.runtimeState.clear();
-  }
-
-  private closeActiveInput(input: EventQueue<SDKUserMessage> | null = this.activeInput): void {
-    if (!input) return;
-    input.close();
-    if (this.activeInput === input) this.activeInput = null;
   }
 }

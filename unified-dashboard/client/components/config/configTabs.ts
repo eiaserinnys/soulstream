@@ -1,12 +1,14 @@
 import {
   Activity,
   Bot,
+  Boxes,
   CalendarClock,
   ChartNoAxesColumnIncreasing,
   GitBranch,
   HardDrive,
   Infinity as InfinityIcon,
   KeyRound,
+  Layers,
   Library,
   Link,
   Monitor,
@@ -17,12 +19,14 @@ import {
   Sparkles,
   TerminalSquare,
   Users,
+  Waypoints,
+  Wrench,
   Webhook,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
 
-export type ConfigTabGroupId = "personal" | "sessions" | "agents" | "records";
+export type ConfigTabGroupId = "personal" | "sessions" | "agents" | "nodes" | "records";
 
 export interface ConfigTabDefinition {
   id: string;
@@ -39,6 +43,7 @@ export const CONFIG_TAB_GROUPS: ReadonlyArray<{ id: ConfigTabGroupId; label: str
   { id: "personal", label: "settings.groups.personal" },
   { id: "sessions", label: "settings.groups.sessions" },
   { id: "agents", label: "settings.groups.agents" },
+  { id: "nodes", label: "settings.groups.nodes" },
   { id: "records", label: "settings.groups.records" },
 ];
 
@@ -56,11 +61,16 @@ export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "recurring_jobs", label: "settings.tabs.recurring_jobs.label", description: "settings.tabs.recurring_jobs.description", group: "sessions", adminOnly: false, icon: CalendarClock },
 
   { id: "agents", label: "settings.tabs.agents.label", shortLabel: "settings.tabs.agents.shortLabel", description: "settings.tabs.agents.description", group: "agents", adminOnly: true, icon: Bot },
+  { id: "context_bundles", label: "settings.tabs.context_bundles.label", description: "settings.tabs.context_bundles.description", group: "agents", adminOnly: true, icon: Layers },
   { id: "mcp", label: "settings.tabs.mcp.label", description: "settings.tabs.mcp.description", group: "agents", adminOnly: true, icon: Plug },
   { id: "skills", label: "settings.tabs.skills.label", description: "settings.tabs.skills.description", group: "agents", adminOnly: true, icon: Library },
-  { id: "coding_agents", label: "settings.tabs.coding_agents.label", shortLabel: "settings.tabs.coding_agents.shortLabel", description: "settings.tabs.coding_agents.description", group: "agents", adminOnly: true, icon: TerminalSquare },
-  { id: "git_repos", label: "settings.tabs.git_repos.label", description: "settings.tabs.git_repos.description", group: "agents", adminOnly: true, icon: GitBranch },
-  { id: "nodes", label: "settings.tabs.nodes.label", description: "settings.tabs.nodes.description", group: "agents", adminOnly: false, icon: Server },
+  { id: "model_catalog", label: "settings.tabs.model_catalog.label", description: "settings.tabs.model_catalog.description", group: "agents", adminOnly: true, icon: Boxes },
+
+  { id: "nodes", label: "settings.tabs.nodes.label", description: "settings.tabs.nodes.description", group: "nodes", adminOnly: false, icon: Server },
+  { id: "node_placement", label: "settings.tabs.node_placement.label", shortLabel: "settings.tabs.node_placement.shortLabel", description: "settings.tabs.node_placement.description", group: "nodes", adminOnly: true, icon: Waypoints },
+  { id: "coding_agents", label: "settings.tabs.coding_agents.label", shortLabel: "settings.tabs.coding_agents.shortLabel", description: "settings.tabs.coding_agents.description", group: "nodes", adminOnly: true, icon: TerminalSquare },
+  { id: "git_repos", label: "settings.tabs.git_repos.label", description: "settings.tabs.git_repos.description", group: "nodes", adminOnly: true, icon: GitBranch },
+  { id: "installation", label: "settings.tabs.installation.label", description: "settings.tabs.installation.description", group: "nodes", adminOnly: true, icon: Wrench },
 
   { id: "usage_stats", label: "settings.tabs.usage_stats.label", description: "settings.tabs.usage_stats.description", group: "records", adminOnly: false, icon: ChartNoAxesColumnIncreasing },
   { id: "usage_log", label: "settings.tabs.usage_log.label", description: "settings.tabs.usage_log.description", group: "records", adminOnly: false, icon: Activity },

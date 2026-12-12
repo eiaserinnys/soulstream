@@ -2,7 +2,6 @@ const mockOpenSessionMenu = jest.fn();
 const mockChatBody = jest.fn((_props: unknown) => null);
 let mockIsFocused = true;
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('@react-navigation/elements', () => ({ useHeaderHeight: () => 44 }));
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: jest.fn(),
@@ -25,12 +24,12 @@ jest.mock('../../components/chat/StatusDot', () => {
   const ReactModule = require('react');
   const { View } = require('react-native');
   return {
+    STATUS_DOT_SIZE: 8,
     StatusDot: () => ReactModule.createElement(View, { testID: 'mock-chat-status-dot' }),
   };
 });
 jest.mock('../../components/planner/SessionSuccessionHost', () => ({ SessionSuccessionHost: () => null }));
 
-import React from 'react';
 import { Keyboard, Platform, StyleSheet } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { act, fireEvent, render } from '@testing-library/react-native';
@@ -76,7 +75,7 @@ test('session이 있는 phone Chat header menu는 44×44 touch target과 기존 
     setParams: jest.fn(),
   };
 
-  render(
+  const screen = render(
     <PhonePanelHistoryProvider>
       <CaptureHistory />
       <ChatScreen
@@ -86,12 +85,8 @@ test('session이 있는 phone Chat header menu는 44×44 touch target과 기존 
     </PhonePanelHistoryProvider>,
   );
 
-  const options = navigation.setOptions.mock.calls.at(-1)?.[0];
-  expect(options).toEqual(expect.objectContaining({ title: '검수할 채팅', headerTitle: undefined }));
-  expect(options.headerLeft).toEqual(expect.any(Function));
-  expect(options.headerRight).toEqual(expect.any(Function));
-
-  const header = render(React.createElement(options.headerRight));
+  expect(screen.getByTestId('phone-chat-title').props.children).toBe('검수할 채팅');
+  const header = screen;
   const files = header.getByLabelText('세션 파일');
   const menu = header.getByLabelText('세션 메뉴');
   fireEvent.press(files);
@@ -104,6 +99,16 @@ test('session이 있는 phone Chat header menu는 44×44 touch target과 기존 
 
   fireEvent.press(menu);
   expect(mockOpenSessionMenu).toHaveBeenCalledWith({ sessionId: 'session-1' });
+});
+
+test('카드 채팅의 긴 제목은 머리 단추를 위한 공간을 남기고 말줄임한다', () => {
+  useSessionStore.setState({ sessions: { 'session-long': { agentSessionId: 'session-long', displayName: '아주 긴 카드 세션 이름 '.repeat(8), status: 'running', createdAt: '', updatedAt: '' } as Session } });
+  const navigation = { getParent: jest.fn(), navigate: jest.fn(), setOptions: jest.fn(), setParams: jest.fn() };
+  const screen = render(<PhonePanelHistoryProvider><ChatScreen route={{ key: 'chat-long', name: 'Chat', params: { sessionId: 'session-long', cardChat: true } } as any} navigation={navigation as any} /></PhonePanelHistoryProvider>);
+  const title = screen.getByText('아주 긴 카드 세션 이름 '.repeat(8));
+  expect(title.props.numberOfLines).toBe(3);
+  expect(title.props.ellipsizeMode).toBe('tail');
+  expect(title.props.lineBreakStrategyIOS).toBe('hangul-word');
 });
 
 test('header 선렌더 뒤 focus history가 바뀌어도 press 순간 최신 FolderTab으로 돌아간다', () => {
@@ -126,7 +131,7 @@ test('header 선렌더 뒤 focus history가 바뀌어도 press 순간 최신 Fol
     setParams: jest.fn(),
   };
 
-  render(
+  const screen = render(
     <PhonePanelHistoryProvider>
       <CaptureHistory />
       <ChatScreen
@@ -135,8 +140,7 @@ test('header 선렌더 뒤 focus history가 바뀌어도 press 순간 최신 Fol
       />
     </PhonePanelHistoryProvider>,
   );
-  const options = navigation.setOptions.mock.calls.at(-1)?.[0];
-  const headerLeft = render(React.createElement(options.headerLeft));
+  const headerLeft = screen;
   expect(headerLeft.getByTestId('mock-chat-status-dot')).toBeTruthy();
 
   capturedHistory!.recordFocus('FolderTab');
@@ -144,9 +148,9 @@ test('header 선렌더 뒤 focus history가 바뀌어도 press 순간 최신 Fol
   const back = headerLeft.getByLabelText('이전 패널로 돌아가기');
   const style = StyleSheet.flatten(back.props.style);
   expect(back.props.accessibilityHint).toBe('채팅을 열기 전에 보던 화면으로 돌아갑니다');
-  expect(style.width).toBeGreaterThanOrEqual(44);
-  expect(style.height).toBeGreaterThanOrEqual(44);
-  expect(headerLeft.UNSAFE_getAllByType('Ionicons' as any)[0].props.name).toBe('arrow-back');
+  expect(style.minWidth).toBeGreaterThanOrEqual(44);
+  expect(style.minHeight).toBeGreaterThanOrEqual(44);
+  expect(headerLeft.UNSAFE_getAllByType('Ionicons' as any)[0].props.name).toBe('chevron-back');
 
   fireEvent.press(back);
 
@@ -173,6 +177,18 @@ test('Chat route returnTab은 덮어쓴 panel history보다 우선해 header와 
     setParams: jest.fn(),
   };
 
+  const phone = render(<PhonePanelHistoryProvider>
+    <CaptureHistory />
+    <ChatScreen route={{ key: 'chat-phone', name: 'Chat', params: { sessionId: 'session-1', returnTab: 'DailyTab' } } as any}
+      navigation={navigation as any} />
+  </PhonePanelHistoryProvider>);
+  capturedHistory!.recordFocus('FolderTab');
+  capturedHistory!.recordChatOpen();
+  fireEvent.press(phone.getByTestId('chat-back-button'));
+  expect(navigate).toHaveBeenLastCalledWith('DailyTab');
+  phone.unmount();
+  navigate.mockClear();
+
   render(<DuoSideBandContext.Provider value>
     <PhonePanelHistoryProvider>
       <CaptureHistory />
@@ -185,15 +201,24 @@ test('Chat route returnTab은 덮어쓴 panel history보다 우선해 header와 
 
   capturedHistory!.recordFocus('FolderTab');
   capturedHistory!.recordChatOpen();
-  const options = navigation.setOptions.mock.calls.at(-1)?.[0];
-  const headerLeft = render(React.createElement(options.headerLeft));
-  fireEvent.press(headerLeft.getByLabelText('이전 패널로 돌아가기'));
-  expect(navigate).toHaveBeenLastCalledWith('DailyTab');
-
-  navigate.mockClear();
   const back = usePhoneRailActions.getState().overrides.at(-1)?.actions.find(action => action.id === 'back');
   act(() => back?.onPress());
   expect(navigate).toHaveBeenLastCalledWith('DailyTab');
+});
+
+test('세션이 없어지면 이전 세션의 머리 동작과 상태 점이 사라진다', () => {
+  useSessionStore.setState({ sessions: { 'session-1': { agentSessionId: 'session-1', displayName: '대화', status: 'running', createdAt: '', updatedAt: '' } as Session } });
+  const navigation = { getParent: jest.fn(), navigate: jest.fn(), setOptions: jest.fn(), setParams: jest.fn() };
+  const route = { key: 'chat', name: 'Chat', params: { sessionId: 'session-1' } } as any;
+  const screen = render(<PhonePanelHistoryProvider><ChatScreen route={route} navigation={navigation as any} /></PhonePanelHistoryProvider>);
+  expect(screen.getByTestId('chat-back-button')).toBeTruthy();
+  expect(screen.getByLabelText('세션 메뉴')).toBeTruthy();
+  screen.rerender(<PhonePanelHistoryProvider><ChatScreen route={{ ...route, params: {} }} navigation={navigation as any} /></PhonePanelHistoryProvider>);
+  expect(screen.queryByTestId('chat-back-button')).toBeNull();
+  expect(screen.queryByTestId('mock-chat-status-dot')).toBeNull();
+  expect(screen.queryByLabelText('세션 파일')).toBeNull();
+  expect(screen.queryByLabelText('세션 메뉴')).toBeNull();
+  expect(screen.getByText('피드에서 세션을 선택하세요')).toBeTruthy();
 });
 
 test.each([

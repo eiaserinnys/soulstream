@@ -82,9 +82,9 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 
 이 명령은 서버를 `beta` 채널의 최신 검증 버전으로 업데이트하고, 두 서비스에 새 비밀번호를 바로 적용합니다. 터미널 없이 바꾸려면 `--set-admin-password` 대신 `--admin-password-file <path>`를 넘기세요. 자세한 내용은 [관리자 비밀번호 변경](docs/guide/installation.ko.md#changing-the-administrator-password)을 참고하세요.
 
-#### 코딩 에이전트 연결
+#### AI 연결과 사용량
 
-관리자로 로그인한 뒤 **설정 → 코딩 에이전트 연결**을 열어 브라우저에서 Claude, Codex, Antigravity를 연결하세요.
+관리자로 로그인한 뒤 **설정 → AI 연결과 사용량**을 열어 브라우저에서 Claude, Codex, Antigravity를 연결하세요.
 
 - **Claude**는 설치기가 켜 둔 계정 풀을 사용합니다. Claude 행을 펼치고 **계정 추가**를 누르세요.
 - **Codex**는 기기 코드 인증을 사용합니다. 대시보드에 표시된 URL을 열고 일회용 코드를 입력하세요. 대시보드에서 기기 코드 인증이 꺼져 있다고 알리면 ChatGPT 설정의 보안에서 켜고 다시 시도하세요.
@@ -118,7 +118,7 @@ bash -c 'set -euo pipefail; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsS
 <a id="other-options"></a>
 ### 다른 설치 방법
 
-Docker 없이 Windows에 전체 구성을 설치하려면 관리자 권한으로 연 PowerShell에서 `irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex`를 실행하세요. [Windows 전체 설치](docs/guide/installation.ko.md#windows-full-installer)에 자세한 설명이 있습니다. Windows에 워커를 추가하려면 [Windows 워커 설치](docs/guide/installation.ko.md#windows-worker-installer)를, Node.js 22.5 이상, pnpm 10.32.1, PostgreSQL로 실행하려면 [소스에서 실행](docs/guide/installation.ko.md#running-from-source)을 참고하세요.
+Docker 없이 Windows에 전체 구성을 설치하려면 관리자 권한으로 연 PowerShell에서 `irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex`를 실행하세요. [Windows 전체 설치](docs/guide/installation.ko.md#windows-full-installer)에 자세한 설명이 있습니다. Windows에 워커를 추가하려면 [Windows 워커 설치](docs/guide/installation.ko.md#windows-worker-installer)를, Node.js 24 이상, pnpm 10.32.1, PostgreSQL로 실행하려면 [소스에서 실행](docs/guide/installation.ko.md#running-from-source)을 참고하세요.
 
 <a id="documentation"></a>
 ## 문서
@@ -126,7 +126,7 @@ Docker 없이 Windows에 전체 구성을 설치하려면 관리자 권한으로
 - [개념](docs/guide/concepts.md)은 폴더, 카드, 세션, 영구 비서 세션, 에이전트, 모델 프리셋, 노드를 설명합니다. [기능 개요](docs/guide/concepts.md#feature-overview)부터 읽으세요.
 - [아키텍처](docs/guide/architecture.md)에는 시스템 구성도, 제어 서버와 워커의 역할, 여러 노드 간 라우팅, 백엔드, 저장소 구조가 있습니다.
 - [설치 안내](docs/guide/installation.ko.md)에는 Linux 한 줄 설치, 업데이트, Tailscale Serve, 제거, Windows 전체 설치와 워커 설치, 소스 빌드, 데이터베이스 초기화, 로컬 개발 서버 실행 방법이 있습니다.
-- [설정](docs/guide/configuration.md)은 오케스트레이터와 워커 환경 변수, `agents.yaml`, 설치기가 관리하는 파일, atom 설정, 모델 카탈로그 데이터 파일, 비밀값 관리를 다룹니다.
+- [설정](docs/guide/configuration.md)은 오케스트레이터와 워커 환경 변수, 중앙 에이전트 프로필, 설치기가 관리하는 파일, atom 설정, 중앙 모델 카탈로그 설정, 비밀값 관리를 다룹니다.
 - [에이전트와 도구](docs/guide/agents-and-tools.md)는 스킬 카탈로그 (`load_skill`), MCP 도구 그룹, 워크트리, 페이지, 반복 작업, 사용자 지정 보기, 첨부 파일, 사용 통계를 설명합니다.
 - [개발](docs/guide/development.md)에는 패키지 타입 검사와 시험 스크립트, Playwright 시험 모음, 스크린샷 갱신, 내부 아키텍처 참고 자료가 있습니다.
 - [배포](docs/guide/deployment.md)는 Haniel 릴리스 매니페스트, 중앙 데이터베이스 마이그레이션 권한, 워커 배포를 설명합니다.

@@ -4,10 +4,10 @@
 
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const dirtyState = vi.hoisted(() => ({ value: false }));
+const dirtyState = vi.hoisted(() => ({ value: false, isAdmin: true }));
 
 const settingsPayload = vi.hoisted(() => ({
   categories: [
@@ -22,6 +22,17 @@ const settingsPayload = vi.hoisted(() => ({
           description: "Long descriptions must not compress the input control into an unusable column.",
           value: false,
           value_type: "bool",
+          sensitive: false,
+          hot_reloadable: true,
+          read_only: false,
+        },
+        {
+          key: "general.site_name",
+          field_name: "site_name",
+          label: "Site name",
+          description: "Shown above the dashboard.",
+          value: "Soulstream",
+          value_type: "str",
           sensitive: false,
           hot_reloadable: true,
           read_only: false,
@@ -48,7 +59,7 @@ vi.mock("@seosoyoung/soul-ui", async (importOriginal) => {
       user: {
         email: "admin@example.com",
         name: "Admin",
-        isAdmin: true,
+        isAdmin: dirtyState.isAdmin,
       },
       refreshAuthStatus: vi.fn(),
       logout: vi.fn(),
@@ -73,12 +84,12 @@ vi.mock("../hooks/useConfigSettings", () => ({
 }));
 
 import { ConfigModal } from "./ConfigModal";
+import { CONFIG_TABS } from "./config/configTabs";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
+import { createDomView } from "../tests/dom_test_helpers";
 
 function renderModal() {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
+  const { container, root } = createDomView();
   const onOpenChange = vi.fn();
 
   flushSync(() => {
@@ -111,12 +122,21 @@ describe("ConfigModal layout", () => {
   let root: Root | undefined;
   let container: HTMLDivElement | undefined;
 
-  it("places the administrator MCP tab immediately after agent profiles", async () => {
+  it("places the context bundle tab between the agent tab and MCP", async () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
     const names = [...document.querySelectorAll('[data-testid="config-category-nav"] button')].map(button => button.textContent);
+    expect(CONFIG_TABS).toHaveLength(24);
     expect(names.indexOf('MCP')).toBeGreaterThanOrEqual(0);
-    expect(names.indexOf('에이전트 프로필')).toBe(names.indexOf('MCP') - 1);
+    expect(names.slice(names.indexOf('에이전트'), names.indexOf('MCP') + 1)).toEqual(['에이전트', '컨텍스트 번들', 'MCP']);
+  });
+
+  it("hides installation settings from non-administrators", async () => {
+    dirtyState.isAdmin = false;
+    ({ container, root } = renderModal());
+    await settleConfigModal();
+    const names = [...document.querySelectorAll('[data-testid="config-category-nav"] button')].map(button => button.textContent);
+    expect(names).not.toContain("설치 환경");
   });
 
   it("keeps the outer panel from scrolling the settings columns together", async () => {
@@ -129,6 +149,7 @@ describe("ConfigModal layout", () => {
 
   beforeEach(() => {
     dirtyState.value = false;
+    dirtyState.isAdmin = true;
     vi.stubGlobal("CSS", { supports: vi.fn(() => false) });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -186,18 +207,19 @@ describe("ConfigModal layout", () => {
     expect(popup?.className).toContain("max-w-5xl");
   });
 
-  it("groups the settings into four sections in the administrator order without a hidden horizontal rail", async () => {
+  it("groups the settings into five sections in the administrator order without a hidden horizontal rail", async () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
 
     const nav = document.body.querySelector<HTMLElement>('[data-testid="config-category-nav"]');
     expect(nav).not.toBeNull();
-    expect(nav?.querySelectorAll("section")).toHaveLength(4);
-    expect([...nav!.querySelectorAll("h3")].map(el => el.textContent)).toEqual(["개인 환경", "세션과 작업", "에이전트와 노드", "기록과 관리"]);
+    expect(nav?.querySelectorAll("section")).toHaveLength(5);
+    expect([...nav!.querySelectorAll("h3")].map(el => el.textContent)).toEqual(["개인 환경", "세션과 작업", "에이전트", "노드와 연결", "기록과 관리"]);
     expect([...nav!.querySelectorAll("section")].map(section => [...section.querySelectorAll("button")].map(button => button.textContent))).toEqual([
       ["화면과 읽기", "외부 에이전트", "접속 링크", "웹훅"],
       ["영구 에이전트 세션", "영구 세션 기본 모델", "요약", "카드 실행", "반복 작업"],
-      ["에이전트 프로필", "MCP", "스킬과 카탈로그", "코딩 에이전트 연결", "Git과 저장소", "노드"],
+      ["에이전트", "컨텍스트 번들", "MCP", "스킬과 카탈로그", "모델 카탈로그"],
+      ["노드", "노드 배치와 격리", "AI 연결과 사용량", "Git과 저장소", "설치 환경"],
       ["세션 통계", "사용 로그", "요청 검수", "사용자", "파일 저장소", "General Settings", "Runtime"],
     ]);
     expect(document.body.querySelector('[data-slot="dialog-description"]')).toBeNull();
@@ -236,10 +258,14 @@ describe("ConfigModal layout", () => {
 
     clickConfigTab("General Settings");
     await settleConfigModal();
-    const fieldRow = document.body.querySelector<HTMLElement>('[data-testid="config-field-row"]');
-    expect(fieldRow).not.toBeNull();
+    const rows = [...document.body.querySelectorAll<HTMLElement>('[data-testid="config-field-row"]')];
+    const fieldRow = rows.find(row => !row.querySelector('[role="switch"]'));
+    expect(fieldRow).not.toBeUndefined();
     expect(fieldRow?.className).toContain("grid-cols-1");
     expect(fieldRow?.className).toContain("sm:grid-cols-[minmax(0,1fr)_minmax(16rem,1.2fr)]");
+    const switchRow = rows.find(row => row.querySelector('[role="switch"]'));
+    expect(switchRow?.className).toContain("grid-cols-[minmax(0,1fr)_auto]");
+    expect(switchRow?.className).not.toContain("sm:grid-cols-");
   });
 
   it("progressively reveals advanced glass controls inside appearance", async () => {
@@ -327,13 +353,31 @@ describe("ConfigModal layout", () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
 
-    clickConfigTab("에이전트 프로필");
+    clickConfigTab("에이전트");
     await settleConfigModal();
 
     expect(document.body.querySelector('[data-testid="agent-profile-editor"]')).not.toBeNull();
     expect(document.body.textContent).toContain("편집할 프로필을 선택하거나 새로 만드세요.");
     const saveButton = document.body.querySelector<HTMLButtonElement>('[data-testid="config-save-button"]');
     expect(saveButton).toBeNull();
+  });
+
+  it("opens the bundle editor from its own tab and leaves no bundle switch in the agent tab", async () => {
+    ({ container, root } = renderModal());
+    await settleConfigModal();
+    const buttonNames = () => [...document.querySelectorAll(".config-detail button")].map(button => button.textContent);
+
+    clickConfigTab("컨텍스트 번들");
+    await settleConfigModal();
+    expect(document.body.querySelector('[data-testid="context-bundle-editor"]')).not.toBeNull();
+    expect(buttonNames()).toContain("한눈에");
+
+    clickConfigTab("에이전트");
+    await settleConfigModal();
+    expect(document.body.querySelector('[data-testid="agent-profile-editor"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="context-bundle-editor"]')).toBeNull();
+    expect(buttonNames()).not.toContain("컨텍스트 번들 편집");
+    expect(buttonNames()).not.toContain("한눈에");
   });
 
   it("explains the identified-browser invariant separately from the editable source policy", async () => {

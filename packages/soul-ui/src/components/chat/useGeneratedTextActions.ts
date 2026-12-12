@@ -2,12 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import type { ChatUiComposerHandle, RegisterGeneratedTextActions } from "../chat-ui/chat-ui-composer";
 
 /** One exact append receipt; the existing composer remains the draft owner. */
-export function useGeneratedTextActions({ sessionId, text, textRef, textareaRef, sending, onChangeText, register }: {
+export function useGeneratedTextActions({ sessionId, text, textRef, textareaRef, onChangeText, register }: {
   sessionId: string | null;
   text: string;
   textRef: RefObject<string>;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
-  sending: boolean;
   onChangeText: (value: string) => void;
   register?: RegisterGeneratedTextActions;
 }) {
@@ -24,7 +23,6 @@ export function useGeneratedTextActions({ sessionId, text, textRef, textareaRef,
   const appendGeneratedText = useCallback<ChatUiComposerHandle["appendGeneratedText"]>((target, generated) => {
     const editor = textareaRef.current;
     if (target !== sessionId || !editor || editor.disabled || !editor.isConnected) return { ok: false, reason: "unavailable" };
-    if (sending) return { ok: false, reason: "sending" };
     if (!generated) return { ok: true };
     const before = textRef.current;
     const after = before ? before + "\n\n" + generated : generated;
@@ -32,7 +30,7 @@ export function useGeneratedTextActions({ sessionId, text, textRef, textareaRef,
     setReceipt({ sessionId: target, before, after });
     focusEnd.current = after.length;
     return { ok: true };
-  }, [onChangeText, sending, sessionId, textareaRef, textRef]);
+  }, [onChangeText, sessionId, textareaRef, textRef]);
   useEffect(() => {
     register?.({ appendGeneratedText, focusInput: () => textareaRef.current?.focus({ preventScroll: true }) });
     return () => register?.(null);

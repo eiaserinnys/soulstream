@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createCardDispatchRuntime } from "../src/cards/card_dispatch_runtime.js";
 import { canonicalWorkErrorDeliveryId } from "../src/cards/card_work_error_delivery.js";
@@ -12,9 +11,10 @@ import {
   createCardWorkErrorIngressCommitter,
   createCardWorkErrorSessionEffectApplier,
 } from "../src/production.js";
-import { prepareCardWorkSchema, recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 const CALLER_ID = "dispatch-runtime-caller";
 const ACTOR: DispatchWorkActor = { actorKind: "agent", actorSessionId: CALLER_ID };
@@ -51,29 +51,9 @@ describe("card work runtime and internal MCP integration", () => {
   const warn = vi.fn();
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await prepareCardWorkSchema(h);
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/088_claude_background_task_generations.sql", import.meta.url), "utf8"));
-    await h.sql`ALTER TABLE sessions ADD COLUMN termination_detail TEXT,
-      ADD COLUMN last_assistant_text TEXT, ADD COLUMN worktree_id TEXT`;
-    const canonicalSchema = await readFile(new URL("../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8");
-    // card #1653 — a node's explicit rejection now records the attempt in the
-    // ledger instead of waiting for expiry, so this fixture needs the attempt
-    // table that prepareCardWorkSchema does not create.
-    await h.sql.unsafe(canonicalSchema.match(/CREATE TABLE IF NOT EXISTS session_delivery_attempts \([\s\S]*?\n\);/)![0]);
-    for (const functionName of ["session_record_execution_registration", "session_apply_terminal_transition"]) {
-      const startMarker = `CREATE OR REPLACE FUNCTION ${functionName}(`;
-      const start = canonicalSchema.indexOf(startMarker);
-      const endMarker = "\n$$;";
-      const end = canonicalSchema.indexOf(endMarker, start);
-      if (start < 0 || end < 0) throw new Error(`Canonical schema is missing ${functionName}`);
-      await h.sql.unsafe(canonicalSchema.slice(start, end + endMarker.length));
-    }
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/116_card_execution_requests.sql", import.meta.url), "utf8"));
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
+    h = await createPagePostgresHarness({ currentSchema: true });
     await h.sql`INSERT INTO folders(id,name) VALUES ('work','작업')`;
-    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('card_dispatch','{"nodeConcurrency":{"default":2}}','test')`;
+    await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 2 } });
     await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,folder_id,model_preset)
       VALUES (${CALLER_ID},'node-a','agent-a','running','work','model-a')`;
 
@@ -137,7 +117,7 @@ describe("card work runtime and internal MCP integration", () => {
         return { type: "ack", status: "ok" };
       },
     };
-    runtime = await createCardDispatchRuntime({ defaultExecutionNodeId:"eiaserinnys",
+    runtime = await createCardDispatchRuntime({ defaultExecutionNodeId:()=>"node-a",
       sqlResolver: { resolveSql: async () => h.liveSql, close: async () => undefined },
       router: router as never,
       bridge: bridge as never,
@@ -312,7 +292,7 @@ describe("card work runtime and internal MCP integration", () => {
       new LiveEventIngressSqlProvider({ resolveSql: async () => h.liveSql, close: async () => undefined }),
       createCardWorkErrorSessionEffectApplier(),
       undefined,
-      { modelCatalog: repositoryModelCatalog() },
+      { modelCatalog: sampleModelCatalogStore() },
     );
     const relationlessId = "runtime-unrelated-fatal";
     await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,folder_id)

@@ -48,7 +48,7 @@ describePostgres("persistent decision metadata reads in PostgreSQL", () => {
             'number', g,
             'first_call', jsonb_build_object(
               'generation', g,
-              'model_preset', 'claude-opus',
+              'model_preset', 'claude-sigma',
               'input_tokens', g * 1000
             )
           )
@@ -113,7 +113,7 @@ describePostgres("persistent decision metadata reads in PostgreSQL", () => {
             'number', g,
             'first_call', jsonb_build_object(
               'generation', g,
-              'model_preset', 'claude-opus',
+              'model_preset', 'claude-sigma',
               'input_tokens', g * 1000
             )
           )
@@ -180,7 +180,7 @@ describePostgres("persistent decision metadata reads in PostgreSQL", () => {
             'number', g,
             'first_call', jsonb_build_object(
               'generation', g,
-              'model_preset', 'claude-opus',
+              'model_preset', 'claude-sigma',
               'input_tokens', g * 1000
             )
           )

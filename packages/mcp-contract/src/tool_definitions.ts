@@ -14,7 +14,9 @@ import { liveCardTools } from "./live_card_view_tools.js";
 import { skillTools } from "./skills_tools.js";
 import { persistentSessionSettingsTools } from "./persistent_session_settings_tools.js";
 import { nodePairingTools } from "./node_pairing_tools.js";
+import { settingsApiTools } from "./settings_api_tools.js";
 import { webhookTools } from "./webhook_tools.js";
+import { deliveryTools } from "./delivery_tools.js";
 
 /** Mirrors the MCP SDK tool annotations without importing the SDK. */
 export interface McpToolAnnotations {
@@ -52,6 +54,7 @@ export interface McpToolDefinition {
 
 export const mcpTools = {
   ...sessionMessageTools,
+  ...deliveryTools,
   ...externalLlmTools,
   ...clusterTools,
   ...cardOrchestrationTools,
@@ -67,6 +70,7 @@ export const mcpTools = {
   ...persistentSessionSettingsTools,
   ...nodePairingTools,
   ...webhookTools,
+  ...settingsApiTools,
 } as const satisfies Record<string, McpToolDefinition>;
 
 export const mcpToolDefinitions = Object.values(mcpTools);

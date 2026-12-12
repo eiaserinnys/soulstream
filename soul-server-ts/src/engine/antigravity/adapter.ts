@@ -29,7 +29,8 @@ import {
   type AntigravityGenerationUsage,
 } from "./events.js";
 import { resolveAntigravityMcpGatewayLaunch } from "./mcp_schema_proxy_launch.js";
-import { antigravityGatewayServerName } from "./mcp_gateway.js";
+import { antigravityGatewayServerName, antigravityInternalServerName } from "./mcp_gateway.js";
+import { isSoulstreamInternalMcpServer } from "../soulstream_internal_mcp.js";
 import { antigravityArguments, antigravityUserMessage } from "./params.js";
 import { launchAntigravityProcess } from "./process.js";
 import { antigravityWorkspacePaths, prepareAntigravityWorkspaceLink, writeAntigravityDefaultWorkspace } from "./default_workspace.js";
@@ -109,12 +110,17 @@ export class AntigravityEngineAdapter implements EnginePort {
     if (this.executing) throw new Error("Antigravity engine already has an active turn");
     this.executing = true;
     const resumeStructure = Boolean(params.resumeSessionId) && params.systemPrompt === undefined;
+    const internalServerName = this.options.resolvedMcpServers?.find(
+      server => isSoulstreamInternalMcpServer({ name: server.name, type: server.type }),
+    )?.name;
     const mapper = new AntigravityEventMapper(
       randomUUID(),
       Boolean(params.resumeSessionId),
       antigravityGatewayServerName(this.options.agentId),
       this.options.getModelCatalog,
       params.resumeSessionId,
+      internalServerName === undefined ? undefined
+        : { alias: antigravityInternalServerName(this.options.agentId), name: internalServerName },
     );
     let process: ReturnType<typeof launchAntigravityProcess> | undefined;
     try {
@@ -127,6 +133,7 @@ export class AntigravityEngineAdapter implements EnginePort {
       if (params.useMcp !== false) {
         await writeAntigravityMcpGatewayConfig(gatewayConfigPath, antigravityMcpGatewayUpstreams({
           resolvedMcpServers: this.options.resolvedMcpServers, useMcp: params.useMcp, logger: this.logger,
+          disallowedTools: params.disallowedTools ?? this.options.disallowedTools,
         }));
       }
       const effectiveAllowedTools = params.allowedTools ?? this.options.allowedTools;

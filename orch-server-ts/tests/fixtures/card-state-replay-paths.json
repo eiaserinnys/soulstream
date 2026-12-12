@@ -470,8 +470,7 @@
       "events": [
         "CREATE_TODO",
         "HUMAN_MOVE_question",
-        "PAS_APPEARS",
-        "ACK_CARD"
+        "PAS_APPEARS"
       ]
     },
     {

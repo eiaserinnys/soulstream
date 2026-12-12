@@ -1,7 +1,3 @@
-
-const unsupportedEngineIntervention = async () => ({
-  status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
-} as const);
 /**
  * Reproduction evidence from the unfixed code (main, bc9958d25e), run on
  * 2026-11-18 with:
@@ -31,19 +27,22 @@ const unsupportedEngineIntervention = async () => ({
  * admission failure even though E's turn completes: the false dead_letter this
  * test reproduces.
  */
-import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { SessionDB } from "../../src/db/session_db.js";
 import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import type { InterventionMessage, Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
-
-const silentLogger = pino({ level: "silent" });
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import {
+  makeCodexEngine,
+  makeDeliveryRecorder,
+  makeTaskFixture,
+  runExecution,
+} from "../helpers/task_fixture.js";
 
 const agent: AgentProfile = {
   id: "codex-default",
@@ -53,16 +52,13 @@ const agent: AgentProfile = {
 };
 
 function makeTask(queue: InterventionMessage[] = []): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "session-carry",
     prompt: "original prompt",
-    status: "running",
     profileId: agent.id,
     createdAt: new Date("2026-11-18T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
     interventionQueue: queue,
-  };
+  });
 }
 
 function makeMocks() {
@@ -80,14 +76,9 @@ function makeMocks() {
 }
 
 function makeRecorder() {
-  return {
-    recordConsumed: vi.fn().mockResolvedValue(undefined),
-    recordTurnStarted: vi.fn().mockResolvedValue(undefined),
-    discardIfConsumed: vi.fn().mockResolvedValue(false),
-    recordConsumptionFailure: vi.fn().mockResolvedValue(undefined),
-    recordAdmissionFailure: vi.fn().mockResolvedValue(undefined),
+  return makeDeliveryRecorder({
     recordRuntimeFollowupRelationConsumed: vi.fn().mockResolvedValue(true),
-  };
+  });
 }
 
 function makeExecutor(
@@ -95,18 +86,11 @@ function makeExecutor(
   recorder: ReturnType<typeof makeRecorder>,
 ) {
   const mocks = makeMocks();
-  const executor = new TaskExecutor(
+  const executor = makeTaskExecutor({
     engineFactory,
-    mocks.db,
-    mocks.persistence,
-    mocks.broadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    recorder,
-  );
+    ...mocks,
+    deliveryConsumptionRecorder: recorder,
+  });
   return executor;
 }
 
@@ -163,19 +147,12 @@ function makeTurnEngine(
   prompts: string[],
 ): () => EnginePort {
   let turn = 0;
-  const engine: EnginePort = {
-    backendId: "codex",
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/codex-default",
-    async *execute(params): AsyncIterable<SSEEventPayload> {
-      const build = turns[Math.min(turn, turns.length - 1)];
-      turn += 1;
-      prompts.push(params.prompt);
-      yield* build!(task);
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  const engine: EnginePort = makeCodexEngine(async function* (params) {
+    const build = turns[Math.min(turn, turns.length - 1)];
+    turn += 1;
+    prompts.push(params.prompt);
+    yield* build!(task);
+  });
   return () => engine;
 }
 
@@ -202,8 +179,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     // The regression this test guards: D was re-sent nowhere and settled as an
     // admission failure even though the next turn consumed E.
@@ -253,8 +229,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(prompts).toHaveLength(3);
     expect(prompts[2]).toContain("body D");
@@ -291,8 +266,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(prompts[1]).not.toContain("body D");
     expect(prompts[1]).toContain("body E");
@@ -332,8 +306,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(prompts[1]).not.toContain("runtime body D");
     expect(prompts[1]).toContain("body E");
@@ -365,8 +338,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(prompts[1]).not.toContain("body D");
     expect(recorder.recordAdmissionFailure).toHaveBeenCalledWith(
@@ -393,8 +365,7 @@ describe("carrying unconfirmed deliveries into the next turn", () => {
     ];
     const executor = makeExecutor(makeTurnEngine(task, turns, prompts), recorder);
 
-    executor.startNewExecution(task, agent);
-    await task.executionPromise;
+    await runExecution(executor, task, agent);
 
     expect(recorder.recordAdmissionFailure).toHaveBeenCalledWith(
       deliveryD,

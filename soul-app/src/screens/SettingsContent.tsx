@@ -1,18 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { createApiClient } from '../api/client';
-import { AIBackendSettingsSection } from '../components/settings/AIBackendSettingsSection';
-import { ConnectionSettingsSection } from '../components/settings/ConnectionSettingsSection';
-import { DiagnosticsSettingsSection } from '../components/settings/DiagnosticsSettingsSection';
-import { DisplaySettingsSection } from '../components/settings/DisplaySettingsSection';
-import { OwnedAgentsSettingsSection } from '../components/settings/OwnedAgentsSettingsSection';
-import { SessionReviewPolicySettingsSection } from '../components/settings/SessionReviewPolicySettingsSection';
-import { RecurringJobsSettingsSection } from '../components/settings/RecurringJobsSettingsSection';
-import { PersistentSessionsSettingsSection } from '../components/settings/PersistentSessionsSettingsSection';
-import { UsageStatsSettingsSection } from '../components/settings/usage-stats/UsageStatsSettingsSection';
-import type { SettingsCategory } from '../components/settings/settingsCategories';
-import { useDashboardAdminStatus } from '../components/settings/useDashboardAdminStatus';
+import { SETTINGS_CATEGORIES, type SettingsCategory, type SettingsScreenHost } from '../components/settings/settingsCategories';
 import { resolveBackgroundImageSource } from '../lib/wallpaper-source';
 import { useAuthStore } from '../store/authStore';
 import { useSettingsStore, type ServerType } from '../store/settingsStore';
@@ -20,6 +11,7 @@ import type { WallpaperMode } from '../../../packages/soul-ui/src/lib/wallpaper-
 import { useTokens } from '../theme';
 import { useSettingsWorkspace, useSettingsSaveScope } from '../components/settings/SettingsWorkspaceContext';
 import { makeSettingsStyles } from './SettingsScreen.styles';
+import { SettingsPageScroll } from '../components/settings/SettingsPageScroll';
 import { useDisplayPreferenceActions } from '../components/settings/useDisplayPreferenceActions';
 
 type NodeInfo = Awaited<
@@ -30,7 +22,7 @@ interface Props {
   extraBottomPadding?: number;
   flattened?: boolean;
   category?: SettingsCategory;
-  showAdmin?: boolean;
+  isAdmin: boolean | null;
   connectionOnly?: boolean;
 }
 
@@ -38,9 +30,10 @@ export function SettingsContent({
   extraBottomPadding = 0,
   flattened = false,
   category,
-  showAdmin,
+  isAdmin,
   connectionOnly = false,
-}: Props = {}) {
+}: Props) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeSettingsStyles(t), [t]);
   const {
@@ -56,8 +49,6 @@ export function SettingsContent({
     applyUserPreferences,
   } = useSettingsStore();
   const jwt = useAuthStore((state) => state.jwt);
-  const detectedAdmin = useDashboardAdminStatus(showAdmin === undefined);
-  const canManageReviewPolicy = showAdmin ?? detectedAdmin;
   const [urlInput, setUrlInput] = useState(serverUrl);
   const [typeInput, setTypeInput] = useState<ServerType>(serverType);
   const [testing, setTesting] = useState(false);
@@ -93,7 +84,7 @@ export function SettingsContent({
         setMode(config.mode);
         if (config.nodeId) setNodeId(config.nodeId);
         setNodes(result.nodes);
-      } catch { if (active) setBackendError('노드를 불러오지 못했습니다. 다시 시도해 주세요.'); }
+      } catch { if (active) setBackendError(translate('app-settings:settingsContent.couldntLoadNodesTryAgain')); }
       finally { if (active) setLoadingNodes(false); }
     })();
     return () => { active = false; };
@@ -113,13 +104,13 @@ export function SettingsContent({
       // 설정 중 입력한 URL은 현재 서버와 다를 수 있으므로 공개 연결 확인은 익명으로 한다.
       const config = await createApiClient(url, { authToken: null }).getConfig();
       if (revision !== testRevision.current) return;
-      setTestResult({ ok: true, msg: `연결됨: ${config.mode} 모드` });
+      setTestResult({ ok: true, msg: translate('app-settings:settingsContent.connectedInValue1Mode', { value1: config.mode }) });
     } catch (error: any) {
       if (revision !== testRevision.current) return;
       const raw = error?.message ?? String(error);
       setTestResult({
         ok: false,
-        msg: `연결 실패: ${raw.trim() ? raw : '알 수 없는 오류'}`,
+        msg: translate('app-settings:settingsContent.connectionFailedValue1', { value1: raw.trim() ? raw : translate('ui:chat.unknownError') }),
       });
     } finally {
       if (revision === testRevision.current) setTesting(false);
@@ -158,7 +149,7 @@ export function SettingsContent({
       const permission =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('권한 필요', '사진 라이브러리 접근 권한을 허용해주세요.');
+        Alert.alert(translate('app-settings:settingsContent.permissionRequired'), translate('app-settings:settingsContent.allowAccessToYourPhotoLibrary'));
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -173,7 +164,7 @@ export function SettingsContent({
       };
       if (revision !== preferencesRevision.current || identity.current.serverUrl !== scope.serverUrl || identity.current.jwt !== scope.jwt) return;
       setWallpaper(nextWallpaper);
-      setBackgroundStatus('이 기기에 사진을 적용했습니다.');
+      setBackgroundStatus(translate('app-settings:settingsContent.photoAppliedOnThisDevice'));
       if (!serverUrl || !useAuthStore.getState().jwt) return;
 
       const api = createApiClient(serverUrl);
@@ -189,10 +180,10 @@ export function SettingsContent({
       });
       if (revision !== preferencesRevision.current || identity.current.serverUrl !== scope.serverUrl || identity.current.jwt !== scope.jwt) return;
       applyUserPreferences(saved.preferences);
-      setBackgroundStatus('이 기기와 서버에 사진을 적용했습니다.');
+      setBackgroundStatus(translate('app-settings:settingsContent.photoAppliedOnThisDeviceAndThe'));
     } catch (error: any) {
       const raw = error?.message ?? String(error);
-      if (revision === preferencesRevision.current && identity.current.serverUrl === scope.serverUrl && identity.current.jwt === scope.jwt) Alert.alert('배경 저장 실패', raw.trim() ? raw : '알 수 없는 오류');
+      if (revision === preferencesRevision.current && identity.current.serverUrl === scope.serverUrl && identity.current.jwt === scope.jwt) Alert.alert(translate('app-settings:settingsContent.couldntSaveBackground'), raw.trim() ? raw : translate('ui:chat.unknownError'));
     } finally {
       if (pickerRequest === backgroundRequest.current) { backgroundPending.current = false; setSavingBackground(false); }
     }
@@ -215,7 +206,7 @@ export function SettingsContent({
 
   useSettingsSaveScope('connection', {
     dirty: urlInput.trim() !== serverUrl || typeInput !== serverType,
-    canSave: Boolean(urlInput.trim()), saveLabel: '연결 저장', saveTestID: 'settings-save',
+    canSave: Boolean(urlInput.trim()), saveLabel: translate('app-settings:settingsContent.saveConnection'), saveTestID: 'settings-save',
     save: handleSave,
     discard: () => { setUrlInput(serverUrl); setTypeInput(serverType); setTestResult(null); setConnectionSaved(false); ++testRevision.current; setTesting(false); },
   });
@@ -228,104 +219,55 @@ export function SettingsContent({
     keyboardShouldPersistTaps: 'handled' as const,
     contentContainerStyle: [styles.container, { paddingBottom: t.spacing.xl + extraBottomPadding }],
   });
+  const host: SettingsScreenHost = {
+    display: {
+      appearance,
+      wallpaper,
+      wallpaperPreviewSource,
+      savingBackground,
+      status: backgroundStatus,
+      onAppearanceChange: (value) => void handleAppearanceChange(value),
+      onWallpaperModeChange: (value) => void handleWallpaperModeChange(value),
+      onPickBackground: () => void handlePickBackground(),
+      onResetBackground: () => void handleResetBackground(),
+    },
+    connection: {
+      url: urlInput,
+      serverType: typeInput,
+      testing,
+      result: testResult,
+      savedUrl: serverUrl,
+      savedType: serverType,
+      runtimeMode: mode,
+      saved: connectionSaved,
+      hideSave: Boolean(workspace),
+      onUrlChange: (value) => {
+        ++testRevision.current; setTesting(false); setConnectionSaved(false);
+        setUrlInput(value);
+        setTestResult(null);
+      },
+      onServerTypeChange: value => { setTypeInput(value); setConnectionSaved(false); ++testRevision.current; setTesting(false); setTestResult(null); },
+      onTest: () => void handleTest(),
+      onSave: handleSave,
+    },
+    backends: {
+      mode,
+      currentNodeId: nodeId,
+      nodes,
+      loadingNodes,
+      error: backendError,
+      onRetry: () => setBackendReload(value => value + 1),
+    },
+  };
   return <View style={{ flex: 1, minHeight: 0 }}>
-          {renderCategory('display') ? (
-            <ScrollView {...pageProps('display')}>
-            <DisplaySettingsSection
-              flattened={flattened}
-              appearance={appearance}
-              wallpaper={wallpaper}
-              wallpaperPreviewSource={wallpaperPreviewSource}
-              savingBackground={savingBackground}
-              status={backgroundStatus}
-              onAppearanceChange={(value) =>
-                void handleAppearanceChange(value)
-              }
-              onWallpaperModeChange={(value) =>
-                void handleWallpaperModeChange(value)
-              }
-              onPickBackground={() => void handlePickBackground()}
-              onResetBackground={() => void handleResetBackground()}
-            />
-            </ScrollView>
-          ) : null}
-          {renderCategory('owned-agents') ? (
-            <ScrollView {...pageProps('owned-agents')}>
-              <OwnedAgentsSettingsSection
-                flattened={flattened}
-                serverUrl={serverUrl}
-                active={includes('owned-agents')}
-              />
-            </ScrollView>
-          ) : null}
-          {renderCategory('connection') ? (
-            <ScrollView {...pageProps('connection')}>
-            <ConnectionSettingsSection
-              flattened={flattened}
-              url={urlInput}
-              serverType={typeInput}
-              testing={testing}
-              result={testResult}
-              savedUrl={serverUrl}
-              savedType={serverType}
-              runtimeMode={mode}
-              saved={connectionSaved}
-              hideSave={Boolean(workspace)}
-              onUrlChange={(value) => {
-                ++testRevision.current; setTesting(false); setConnectionSaved(false);
-                setUrlInput(value);
-                setTestResult(null);
-              }}
-              onServerTypeChange={value => { setTypeInput(value); setConnectionSaved(false); ++testRevision.current; setTesting(false); setTestResult(null); }}
-              onTest={() => void handleTest()}
-              onSave={handleSave}
-            />
-            </ScrollView>
-          ) : null}
-          {renderCategory('backends') ? (
-            <ScrollView {...pageProps('backends')}>
-            <AIBackendSettingsSection
-              flattened={flattened}
-              serverUrl={serverUrl}
-              mode={mode}
-              currentNodeId={nodeId}
-              nodes={nodes}
-              loadingNodes={loadingNodes}
-              error={backendError}
-              onRetry={() => setBackendReload(value => value + 1)}
-            />
-            </ScrollView>
-          ) : null}
-          {renderCategory('usage-stats') ? (
-            <ScrollView {...pageProps('usage-stats')}>
-              <UsageStatsSettingsSection flattened={flattened} />
-            </ScrollView>
-          ) : null}
-          {renderCategory('recurring-jobs') ? (
-            <View style={{ flex: 1, minHeight: 0, display: includes('recurring-jobs') ? 'flex' : 'none' }} accessibilityElementsHidden={!includes('recurring-jobs')} importantForAccessibility={!includes('recurring-jobs') ? 'no-hide-descendants' : 'auto'}>
-            <RecurringJobsSettingsSection
-              flattened={flattened}
-              serverUrl={serverUrl}
-            />
-            </View>
-          ) : null}
-          {renderCategory('persistent') ? (
-            <View style={{ flex: 1, minHeight: 0, display: includes('persistent') ? 'flex' : 'none' }} accessibilityElementsHidden={!includes('persistent')} importantForAccessibility={!includes('persistent') ? 'no-hide-descendants' : 'auto'}>
-            <PersistentSessionsSettingsSection serverUrl={serverUrl} />
-            </View>
-          ) : null}
-          {renderCategory('review-policy') && canManageReviewPolicy ? (
-            <ScrollView {...pageProps('review-policy')}>
-            <SessionReviewPolicySettingsSection
-              flattened={flattened}
-              serverUrl={serverUrl}
-            />
-            </ScrollView>
-          ) : null}
-          {renderCategory('diagnostics') ? (
-            <ScrollView {...pageProps('diagnostics')}>
-            <DiagnosticsSettingsSection flattened={flattened} />
-            </ScrollView>
-          ) : null}
+    {SETTINGS_CATEGORIES.map(({ id, adminOnly, nested, screen: CategoryScreen }) => {
+      if (!renderCategory(id) || (adminOnly && isAdmin === false)) return null;
+      const screen = <CategoryScreen flattened={flattened} serverUrl={serverUrl} active={includes(id)} host={host}/>;
+      return nested ? (
+        <View key={id} style={{ flex: 1, minHeight: 0, display: includes(id) ? 'flex' : 'none' }} accessibilityElementsHidden={!includes(id)} importantForAccessibility={!includes(id) ? 'no-hide-descendants' : 'auto'}>
+          {screen}
+        </View>
+      ) : <SettingsPageScroll key={id} {...pageProps(id)}>{screen}</SettingsPageScroll>;
+    })}
   </View>;
 }

@@ -61,6 +61,7 @@ export const InterventionMessage = memo(function InterventionMessage({ msg, pres
             manuscript={manuscript}
             onRetry={deliveryFailure.onRetry}
             onRestore={deliveryFailure.onRestore}
+            onDismiss={deliveryFailure.onDismiss}
           />
         )}
       </div>

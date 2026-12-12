@@ -8,6 +8,7 @@ import { FolderSelectionSheet } from '../components/planner/FolderSelectionSheet
 import { ExecutionSelectionSheet } from '../components/planner/ExecutionSelectionSheet';
 import { DisplaySettingsSection } from '../components/settings/DisplaySettingsSection';
 import { ConnectionSettingsSection } from '../components/settings/ConnectionSettingsSection';
+import { SettingsNumberRow, SettingsToggleRow } from '../components/settings/SettingsFormParts';
 import { SettingsSegmentedControl } from '../components/settings/SettingsSegmentedControl';
 import { createReviewApi, fixtureOptions, type FixtureState } from './fixtures';
 import { ReviewSection } from './ReviewSection';
@@ -25,6 +26,8 @@ export function ReviewSettings() {
   const [serverType, setServerType] = useState<ServerType>('soul-server');
   const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [testing, setTesting] = useState(false);
+  const [limit, setLimit] = useState('2');
+  const [counted, setCounted] = useState(false);
   const labelStyle = { ...t.foundation.typography.body, color: t.colors.textPrimary };
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('panel') === 'owned-agents') return <ReviewOwnedAgents />;
   return <>
@@ -44,6 +47,13 @@ export function ReviewSettings() {
       {modal === 'agent' ? <ExecutionSelectionSheet api={api}
         value={{ folderId: 'public-project', nodeId: 'public-node', agentId: 'public-agent', modelPreset: 'public-model' }}
         onClose={() => setModal(null)} onSave={(value) => setSelected([value.agentId, value.nodeId, value.modelPreset].join(' · '))} /> : null}
+    </ReviewSection>
+    <ReviewSection title="설정 줄의 숫자 칸">
+      <View testID="review-number-rows">
+        <SettingsNumberRow label="public-node" accessibilityLabel="public-node 동시 실행 상한" value={limit} onChangeText={setLimit} />
+        <SettingsNumberRow label="public-node-with-a-very-long-identifier-that-must-truncate-in-one-line" accessibilityLabel="긴 이름 노드 동시 실행 상한" value="" placeholder={limit} editable={false} />
+        <SettingsToggleRow label="검수 대기도 끝난 것으로 친다" divider={false} value={counted} onValueChange={setCounted} />
+      </View>
     </ReviewSection>
     <ConnectionSettingsSection flattened={false} url={url} serverType={serverType}
       testing={testing} result={result} onUrlChange={setUrl} onServerTypeChange={setServerType}

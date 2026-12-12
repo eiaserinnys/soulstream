@@ -33,9 +33,7 @@ jest.mock('react-native-safe-area-context', () => {
   return { ...mock, useSafeAreaInsets: () => mockInsets };
 });
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-gesture-handler', () => ({ ...jest.requireActual('react-native-gesture-handler'), GestureHandlerRootView: require('react-native').View }));
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-image-picker', () => ({
   MediaTypeOptions: { Images: 'Images' },
@@ -300,7 +298,8 @@ test('업무 오버레이 배경 닫기도 동일 close coordinator를 거친다
   useUIStore.getState().openFolderOverlay('task-1');
   const screen = render(<FolderWorkspaceReadOverlay />);
 
-  await act(async () => { fireEvent.press(screen.getByTestId('task-workspace-backdrop-close')); });
+  expect(screen.queryByTestId('task-workspace-backdrop-close')).toBeNull();
+  await act(async () => { fireEvent.press(screen.getByTestId('task-workspace-backdrop-close', { includeHiddenElements: true })); });
 
   expect(coordinateFolderWorkspaceClose).toHaveBeenCalledWith('task-1', expect.any(Function));
   expect(useUIStore.getState().folderOverlayVisible).toBe(false);
@@ -360,7 +359,7 @@ test('피드 초기 세션을 소비한 뒤 수동 선택은 overlay 재마운�
   afterRotation.unmount();
   await act(async () => useUIStore.getState().openCardOverlay('card-owner'));
   const normalOpen = render(<FolderWorkspaceReadOverlay />);
-  expect(useUIStore.getState().activeSessionId).toBe('owner');
+  expect(useUIStore.getState().activeSessionId).toBeNull();
 
   await act(async () => useUIStore.getState().setActiveSessionId('child'));
   normalOpen.unmount();
@@ -369,14 +368,14 @@ test('피드 초기 세션을 소비한 뒤 수동 선택은 overlay 재마운�
   expect(useUIStore.getState().activeSessionId).toBe('child');
 });
 
-test('일반 카드 열기는 기존처럼 카드 담당 세션을 자동 선택한다', () => {
+test('일반 카드 열기는 담당 세션을 자동 선택하지 않는다', () => {
   useCardStore.getState().putDetail(cardDetail('card-owner', 'owner'));
   useUIStore.getState().openCardOverlay('card-owner');
 
   render(<FolderWorkspaceReadOverlay />);
 
   expect(useUIStore.getState()).toMatchObject({
-    activeSessionId: 'owner',
+    activeSessionId: null,
     initialCardSessionId: null,
   });
 });
@@ -490,7 +489,7 @@ test('카드 첫 열기는 소속 작업이 아닌 담당 대화를 기존 오�
   const screen = render(<FolderWorkspaceReadOverlay />);
   expect(screen.getByTestId('overlay-card-detail')).toBeTruthy();
   expect(screen.getByTestId('overlay-chat').props.active).toBe(true);
-  expect(useUIStore.getState().activeSessionId).toBe('owner');
+  expect(useUIStore.getState().activeSessionId).toBeNull();
 });
 
 test('카드 상세로 바꿔도 기존 오른쪽 ChatPane을 다시 마운트하지 않는다', async () => {
@@ -520,20 +519,20 @@ test('카드 담당 없으면 이전 대화를 비우고 이후 갱신은 자동
   expect(useUIStore.getState().activeSessionId).toBeNull();
 });
 
-test('다른 카드 담당을 열되 수동 선택은 상세 갱신으로 덮지 않는다', async () => {
+test('다른 카드는 자동으로 세션을 열지 않고 수동 선택은 상세 갱신으로 덮지 않는다', async () => {
   useCardStore.getState().putDetail(cardDetail('first', 'first-owner'));
   useCardStore.getState().putDetail(cardDetail('second', 'second-owner'));
   useUIStore.getState().openCardOverlay('first');
   render(<FolderWorkspaceReadOverlay />);
-  expect(useUIStore.getState().activeSessionId).toBe('first-owner');
+  expect(useUIStore.getState().activeSessionId).toBeNull();
   await act(async () => useUIStore.getState().openCardOverlay('second'));
-  expect(useUIStore.getState().activeSessionId).toBe('second-owner');
+  expect(useUIStore.getState().activeSessionId).toBeNull();
   await act(async () => useUIStore.getState().setActiveSessionId('manual'));
   await act(async () => useCardStore.getState().putDetail(cardDetail('second', 'second-owner')));
   expect(useUIStore.getState().activeSessionId).toBe('manual');
   await act(async () => useUIStore.getState().closeFolderOverlay());
   await act(async () => useUIStore.getState().openCardOverlay('second'));
-  expect(useUIStore.getState().activeSessionId).toBe('second-owner');
+  expect(useUIStore.getState().activeSessionId).toBeNull();
 });
 
 test('세션 담당이 아닌 카드의 소속 세션이나 불일치 ID를 자동 선택하지 않는다', () => {

@@ -18,6 +18,7 @@ import remarkBreaks from "remark-breaks";
 import { MarkdownContent } from "./MarkdownContent";
 import { MarkdownImage } from "./MarkdownImage";
 import { SourceLink } from "./SourceLink";
+import { LinkSessionProvider } from "./link-session";
 
 const render = (markdown: string): string =>
   renderToStaticMarkup(
@@ -118,6 +119,21 @@ describe("MarkdownContent — remark-breaks plugin", () => {
     expect(injected).toContain('href="https://example.com/reference"');
     expect(injected).toContain("inline-block w-fit");
     expect(injected).toContain("focus-visible:ring-2");
+  });
+
+  test("file: and drive links keep their href and become workspace file addresses in a known session", () => {
+    const markdown = "[대본](file:///home/a/b.md) [창](C:\\x\\y.md)";
+    expect(renderMarkdownContent(markdown)).toContain('href="file:///home/a/b.md"');
+    const inSession = renderToStaticMarkup(createElement(LinkSessionProvider, {
+      sessionId: "S",
+      children: createElement(MarkdownContent, { content: markdown }),
+    }));
+    expect(inSession).toContain('href="/api/sessions/S/workspace/file?path=%2Fhome%2Fa%2Fb.md"');
+    expect(inSession).toContain('href="/api/sessions/S/workspace/file?path=C%3A%5Cx%5Cy.md"');
+  });
+
+  test("javascript: links keep an empty href", () => {
+    expect(renderMarkdownContent("[x](javascript:alert(1))")).toContain('href=""');
   });
 
   test("case 7: document fenced code expands vertically with separate horizontal overflow", () => {

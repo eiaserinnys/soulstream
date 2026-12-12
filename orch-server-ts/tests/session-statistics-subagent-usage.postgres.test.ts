@@ -14,12 +14,12 @@ import { SessionStatisticsRepository } from "../src/usage/session_statistics_rep
 import { SessionStatisticsService } from "../src/usage/session_statistics_service.js";
 import type { SessionStatisticsReadRequest } from "../src/usage/session_statistics_types.js";
 import { createFullSchemaPostgresHarness, type FullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 const available = Boolean(process.env.TEST_DATABASE_URL?.trim()) || spawnSync("docker", ["--version"], { stdio: "ignore" }).status === 0;
 const describePostgres = available ? describe : describe.skip;
-const catalog = repositoryModelCatalog();
-const mainModel = "claude-opus-5-5";
+const catalog = sampleModelCatalogStore();
+const mainModel = "claude-model-a";
 const subModel = "claude-sonnet-5-5";
 const sessionId = "subagent-statistics-session";
 const firstDay = "2026-10-19";
@@ -96,6 +96,42 @@ describePostgres("session statistics subagent usage", () => {
   }, 180_000);
 
   afterAll(async () => { await service?.stopBackground(); await h?.cleanup(); });
+
+  it("extends the statement timeout only for an explicitly configured slice", async () => {
+    const sql = h.connect();
+    const dedicatedRepository = new SessionStatisticsRepository(createFolderContentSqlAdapter(sql as unknown as LivePostgresSql));
+    try {
+      const [backend] = await sql<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      await sql`SELECT set_config('statement_timeout', '300ms', false)`;
+      const { read } = await h.sql.begin(async transaction => {
+        await transaction`LOCK TABLE sessions IN ACCESS EXCLUSIVE MODE`;
+        await expect(dedicatedRepository.readSlice(input, firstDay)).rejects.toMatchObject({ code: "57014" });
+        const read = dedicatedRepository.readSlice(input, firstDay, { statementTimeoutMs: 180_000 })
+          .then(result => ({ result }), error => ({ error }));
+        const deadline = Date.now() + 5_000;
+        for (;;) {
+          await transaction`SELECT pg_stat_clear_snapshot()`;
+          const [activity] = await transaction<{ waiting: boolean }[]>`
+            SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = ${backend!.pid} AND wait_event_type = 'Lock') AS waiting
+          `;
+          if (activity?.waiting) break;
+          if (Date.now() >= deadline) throw new Error("Timed out waiting for the statistics read to block on the lock");
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        await new Promise(resolve => setTimeout(resolve, 700));
+        return { read };
+      });
+      const outcome = await read;
+      if ("error" in outcome) throw outcome.error;
+      const result = outcome.result;
+      expect(result.rows.length).toBeGreaterThan(0);
+      expect(result.subagentUsage?.get(sessionId)).toBeDefined();
+      const [after] = await sql<{ statement_timeout: string }[]>`SHOW statement_timeout`;
+      expect(after?.statement_timeout).toBe("300ms");
+    } finally {
+      await sql.end({ timeout: 2 });
+    }
+  });
 
   it("adds each subagent once in the period, daily series, detail and saved session cell, matching MCP", async () => {
     const summary = await eventRepository.summarizeTurnUsage({ since: new Date("2026-10-18T15:00:00Z"), until: new Date(input.asOf) });

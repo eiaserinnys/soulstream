@@ -1,5 +1,5 @@
 import { readRemainingCardDecision } from './card_remaining_evidence_reader.js';
-import { decodeCardDecision } from './state/card_decision_decoder.js';
+import { decodeCardDecision, type DecodedCardWrite } from './state/card_decision_decoder.js';
 import { formatCardDecisionFailure } from './state/card_decision_errors.js';
 import type { CardDecision } from './state/card_decision.js';
 import type { CardCommand } from './state/card_decision_facts.js';
@@ -14,6 +14,8 @@ import {
   readOperationTx, requireMaintenanceSession, unionAttachments, updateAttachmentRefsTx,
   type BulkStatus, type CardCommentRow,
 } from "./card_maintenance_tx.js";
+import type { CardLinkQueueTarget } from "./card_links.js";
+import { registerCardNoticesTx, type RegisteredCardNotice } from "./card_notice_registration.js";
 import { CardMutationCore } from "./control_plane/card_mutation_core.js";
 import { CardRepository } from "./control_plane/card_repository.js";
 import { CardVersionConflict, assigneeToFields } from "./control_plane/card_models.js";
@@ -37,6 +39,7 @@ export type UpdateUnstartedFields = {
   modelPreset?: string;
   nodeId?: string;
   dependsOn?: string[];
+  closeWhen?: "review" | "machine";
 };
 
 export type UpdateUnstartedInput = FolderActorParams & UpdateUnstartedFields & {
@@ -74,20 +77,22 @@ export type BulkStatusItem =
 
 /** One committed card, ready for report sync, board broadcast and dispatcher notification. */
 export type CardMaintenanceChange = {
+  queueTargets?: CardLinkQueueTarget[];
   result: { operation: FolderOperationRow; eventId: number | null };
   previousStatus: CardStatus;
   previousAssigneeSessionId: string | null;
   committedCard: CardRow;
   cardChanged: boolean;
+  deliveries?: readonly RegisteredCardNotice[];
 };
 
 export type CardMaintenancePorts = {
   sql: SqlClient;
   repo: CardRepository;
   core: CardMutationCore;
-  patchTx: (sql: RepositorySql, card: CardRow, fields: Record<string, unknown>, actor: FolderActorParams, eventId: number | null) => Promise<void>;
+  patchDecisionTx: (sql: RepositorySql, card: CardRow, writes: DecodedCardWrite[], actor: FolderActorParams, eventId: number | null) => Promise<void>;
   statusTx: (sql: RepositorySql, card: CardRow, eventId: number | null,
-    params: FolderActorParams & { cardId: string; status: CardStatus; expectedVersion?: number; reason?: string | null }, payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
+    params: FolderActorParams & { cardId: string; status: CardStatus; expectedVersion?: number; reason?: string | null }, payload: Record<string, unknown>) => Promise<DecodedCardWrite[]>;
   afterCommit: (changes: CardMaintenanceChange[], dependencyCards?: string[]) => Promise<void>;
 };
 
@@ -119,6 +124,7 @@ function updateChangedFields(params: UpdateUnstartedFields): string[] {
     params.modelPreset !== undefined ? "model_preset" : null,
     params.nodeId !== undefined ? "node_id" : null,
     params.dependsOn !== undefined ? "depends_on" : null,
+    params.closeWhen !== undefined ? "close_when" : null,
   ].filter((field): field is string => field !== null);
   if (fields.length === 0) throw invalidMaintenance("변경할 필드를 하나 이상 지정하세요.");
   return fields;
@@ -134,14 +140,14 @@ async function readCardOrFail(sql: RepositorySql, cardId: string): Promise<CardR
 export class CardMaintenanceService {
   private readonly sql: SqlClient;
   private readonly core: CardMutationCore;
-  private readonly patchTx: CardMaintenancePorts["patchTx"];
+  private readonly patchDecisionTx: CardMaintenancePorts["patchDecisionTx"];
   private readonly statusTx: CardMaintenancePorts["statusTx"];
   private readonly afterCommitCards: CardMaintenancePorts["afterCommit"];
 
   constructor(ports: CardMaintenancePorts) {
     this.sql = ports.sql;
     this.core = ports.core;
-    this.patchTx = ports.patchTx;
+    this.patchDecisionTx = ports.patchDecisionTx;
     this.statusTx = ports.statusTx;
     this.afterCommitCards = ports.afterCommit;
   }
@@ -154,7 +160,7 @@ export class CardMaintenanceService {
     const input: Record<string, unknown> = { card_id: params.cardId };
     for (const [key, value] of [["title", params.title], ["request", params.request], ["brief", params.brief],
       ["agent_id", params.agentId], ["model_preset", params.modelPreset], ["node_id", params.nodeId],
-      ["expected_version", params.expectedVersion], ["depends_on", params.dependsOn]] as const)
+      ["expected_version", params.expectedVersion], ["depends_on", params.dependsOn], ["close_when", params.closeWhen]] as const)
       if (value !== undefined) input[key] = value;
 
     const current = await readCardOrFail(this.sql, params.cardId);
@@ -187,7 +193,7 @@ export class CardMaintenanceService {
         apply: async (tx, eventId) => {
           if (params.dependsOn !== undefined) await replaceCardDependencies(tx,locked.id,params.dependsOn,params.allowedFolderIds);
           const fields = await this.updateFieldsTx(tx, locked, params);
-          await this.patchTx(tx, locked, this.fields(decision,locked,command,params,eventId,fields), params, eventId);
+          await this.patchDecisionTx(tx, locked, this.decodeWrites(decision,locked,command,params,eventId,fields), params, eventId);
           committed = await readCardOrFail(tx, locked.id);
           result = { card: compactCard(committed), changed_fields: changedFields, idempotent: false };
           payload.result = { card: result.card, changed_fields: result.changed_fields };
@@ -209,6 +215,7 @@ export class CardMaintenanceService {
     if (params.agentId !== undefined) Object.assign(fields, assigneeToFields({ kind: "agent", agentId: params.agentId }));
     if (params.modelPreset !== undefined) fields.model_preset = params.modelPreset;
     if (params.nodeId !== undefined) fields.node_id = params.nodeId;
+    if (params.closeWhen !== undefined) fields.close_when = params.closeWhen;
     if (params.request !== undefined) {
       const refs = await updateAttachmentRefsTx(sql, card, params.request, params);
       fields.request = params.request;
@@ -289,6 +296,8 @@ export class CardMaintenanceService {
           status: "cancelled", merge_target_card_id: target.id, merge_key: storageKey, result: null,
         };
         let sourceCommitted!: CardRow;
+        let sourceDeliveries: RegisteredCardNotice[] = [];
+        let queueTargets: CardLinkQueueTarget[] = [];
         const sourceApplied = await this.core.mutateTx(sql, {
           folderId: source.folder_id, targetKind: "card", targetId: source.id,
           operationType: "set_card_status", actor: params,
@@ -296,15 +305,20 @@ export class CardMaintenanceService {
           apply: async (tx, eventId) => {
             await tx`INSERT INTO card_comments(id,card_id,author_kind,author_id,session_id,kind,body,attachment_refs)
               VALUES(${randomUUID()},${source.id},'agent',NULL,${actorSessionId},'note',${sourceNote},${tx.json([])})`;
-            await this.patchTx(tx, source, this.fields(sourceDecisions.get(source.id)!,source,{type:'MERGE_SOURCE'},params,eventId,{},
-              {'formatted.merge':()=>tx.json(mergedCloseNow(target,new Date().toISOString(),actorSessionId))}), params, eventId);
+            await this.patchDecisionTx(tx, source, this.decodeWrites(sourceDecisions.get(source.id)!,source,{type:'MERGE_SOURCE'},params,eventId,{},
+              {'formatted.merge':()=>mergedCloseNow(target,new Date().toISOString(),actorSessionId)}), params, eventId);
             sourceCommitted = await readCardOrFail(tx, source.id);
             sourcePayload.result = { card_id: source.id, number: source.number, status: sourceCommitted.status, version: sourceCommitted.version };
+          },
+          inTx: async (tx, operation) => {
+            ({ deliveries: sourceDeliveries, queueTargets } = await registerCardNoticesTx(tx, { operation, previousStatus: source.status,
+              previousAssigneeSessionId: source.assignee_session_id, committedCard: sourceCommitted }));
           },
         });
         changes.push({
           result: sourceApplied, previousStatus: source.status,
           previousAssigneeSessionId: source.assignee_session_id, committedCard: sourceCommitted, cardChanged: true,
+          deliveries: sourceDeliveries, queueTargets,
         });
       }
 
@@ -327,10 +341,10 @@ export class CardMaintenanceService {
             request, brief,
             attachments: tx.json(attachmentUnion.attachments),
             attachment_refs: tx.json(refs),
-            items: tx.json(itemMerge.items),
+            items: itemMerge.items,
           };
           if (params.title !== undefined) fields.title = params.title;
-          await this.patchTx(tx, target, this.fields(targetDecision,target,targetCommand,params,eventId,fields), params, eventId);
+          await this.patchDecisionTx(tx, target, this.decodeWrites(targetDecision,target,targetCommand,params,eventId,fields), params, eventId);
           targetCommitted = await readCardOrFail(tx, target.id);
           merged = {
             card: compactCard(targetCommitted),
@@ -365,12 +379,10 @@ export class CardMaintenanceService {
     }
     return decision;
   }
-  private fields(decision:CardDecision,card:CardRow,command:CardCommand,params:FolderActorParams,eventId:number|null,
+  private decodeWrites(decision:CardDecision,card:CardRow,command:CardCommand,params:FolderActorParams,eventId:number|null,
     control:Record<string,unknown>,lazy:Record<string,()=>unknown>={}) {
-    const writes=decodeCardDecision(decision,{card,command,actor:{kind:params.actorKind??'agent',sessionId:params.actorSessionId,userId:params.actorUserId},
+    return decodeCardDecision(decision,{card,command,actor:{kind:params.actorKind??'agent',sessionId:params.actorSessionId,userId:params.actorUserId},
       now:new Date(),eventId,values:{'command.control':control},lazy});
-    const fields=Object.assign({},...writes.filter(write=>write.kind==='card').map(write=>write.fields));
-    return fields;
   }
 
   async bulkSetCardStatus(params: BulkSetCardStatusInput, authorizeFolder: AuthorizeFolder): Promise<{ results: BulkStatusItem[] }> {
@@ -411,23 +423,28 @@ export class CardMaintenanceService {
       const payload: Record<string, unknown> = { status: params.status, blocked_kind: null, blocked_detail: null, input, result: null };
       let committed!: CardRow;
       let result!: BulkStatusItem;
+      let deliveries: RegisteredCardNotice[] = [];
+      let queueTargets: CardLinkQueueTarget[] = [];
       const applied = await this.core.mutateTx(sql, {
         folderId: locked.folder_id, targetKind: "card", targetId: locked.id,
         operationType: "set_card_status", actor: params, idempotencyKey: storageKey, payload, reason: params.reason,
         apply: async (tx, eventId) => {
-          const fields = await this.statusTx(tx, locked, eventId, { ...params, status: params.status }, payload);
+          const writes = await this.statusTx(tx, locked, eventId, { ...params, status: params.status }, payload);
           if (params.reason !== undefined)
             await tx`INSERT INTO card_comments(id,card_id,author_kind,author_id,session_id,kind,body,attachment_refs)
               VALUES(${randomUUID()},${locked.id},'agent',NULL,${actorSessionId},'note',${params.reason},${tx.json([])})`;
-          await this.patchTx(tx, locked, fields, params, eventId);
+          await this.patchDecisionTx(tx, locked, writes, params, eventId);
           committed = await readCardOrFail(tx, locked.id);
           result = { card_id: committed.id, number: committed.number, ok: true, status: committed.status, version: committed.version };
           payload.result = result;
         },
+        inTx: async (tx, operation) => {
+          ({ deliveries, queueTargets } = await registerCardNoticesTx(tx, { operation, previousStatus, previousAssigneeSessionId, committedCard: committed }));
+        },
       });
       return {
         result,
-        change: { result: applied, previousStatus, previousAssigneeSessionId, committedCard: committed, cardChanged: true },
+        change: { result: applied, previousStatus, previousAssigneeSessionId, committedCard: committed, cardChanged: true, deliveries, queueTargets },
       };
     });
     if (outcome.change) await this.afterCommitCards([outcome.change]);

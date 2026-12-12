@@ -33,9 +33,9 @@ describe("AutoResumeTransition caller metadata", () => {
       persistence: persistenceDouble.persistence,
     });
     const equivalentCallers = [
-      { source: "agent", agent_id: "seosoyoung", display_name: "서소영" },
-      { display_name: "서소영", source: "agent", agent_id: "seosoyoung" },
-      { agent_id: "seosoyoung", display_name: "서소영", source: "agent" },
+      { source: "agent", agent_id: "agent-s", display_name: "새마음" },
+      { display_name: "새마음", source: "agent", agent_id: "agent-s" },
+      { agent_id: "agent-s", display_name: "새마음", source: "agent" },
     ];
 
     for (const callerInfo of equivalentCallers) {
@@ -51,7 +51,7 @@ describe("AutoResumeTransition caller metadata", () => {
       {
         text: "resume from another caller",
         user: "u",
-        callerInfo: { source: "agent", agent_id: "roselin", display_name: "로젤린" },
+        callerInfo: { source: "agent", agent_id: "agent-q", display_name: "라온빈" },
       },
       vi.fn(),
       { publishUserMessage: false },
@@ -61,7 +61,7 @@ describe("AutoResumeTransition caller metadata", () => {
       { type: "caller_info", value: equivalentCallers[0] },
       {
         type: "caller_info",
-        value: { source: "agent", agent_id: "roselin", display_name: "로젤린" },
+        value: { source: "agent", agent_id: "agent-q", display_name: "라온빈" },
       },
     ]);
     expect(persistenceDouble.enqueueMetadataEffect).toHaveBeenCalledTimes(2);

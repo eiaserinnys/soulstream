@@ -4,7 +4,8 @@
  * 트리 → flat ChatMessage 리스트 변환의 정확성을 검증합니다.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import * as publicStatus from "../hooks/useAtomPublicUrl";
 import { flattenTree, clearFlattenTreeCache, extractEventId } from "./flatten-tree";
 import type {
   AssistantMessageNode,
@@ -23,6 +24,10 @@ import type {
   TurnSummaryNode,
   UserMessageNode,
 } from "@shared/types";
+import { createI18n } from "@soulstream/i18n";
+import { emptyUiDocument, persistentInstruction, textAttachment, treeNode } from "../stores/event-fixtures.test-fixture";
+
+const koText = { t: createI18n("ko").t, language: "ko" as const };
 
 const CHAT_MESSAGE_EVENT_ID_INVENTORY = {
   session: "synthetic",
@@ -57,156 +62,68 @@ const CHAT_MESSAGE_EVENT_ID_INVENTORY = {
 >;
 
 function makeSession(children: EventTreeNode[] = []): SessionNode {
-  return { type: "session", id: "session-root", content: "", completed: false, children };
+  return treeNode<SessionNode>("session", "session-root", "", { completed: false, children });
 }
 
-function makeUserMessage(id: string, text: string, children: EventTreeNode[] = []): UserMessageNode {
-  return { type: "user_message", id, content: text, completed: true, user: "dashboard", children };
-}
-
-function makeThinking(id: string, thinking: string): ThinkingNode {
-  return {
-    type: "thinking", id, content: thinking, completed: true, children: [],
-  };
-}
-
-function makeText(id: string, text: string, opts?: { textCompleted?: boolean }): TextNode {
-  return {
-    type: "text", id, content: text, completed: opts?.textCompleted ?? true, children: [],
-    textCompleted: opts?.textCompleted ?? true,
-  };
-}
-
-function makeTool(id: string, name: string, opts?: { completed?: boolean; isError?: boolean; durationMs?: number }): ToolNode {
-  return {
-    type: "tool", id, content: "", completed: opts?.completed ?? true, children: [],
-    toolName: name, toolInput: {}, isError: opts?.isError, durationMs: opts?.durationMs,
-  };
-}
-
-function makeResult(id: string, opts?: { usage?: TokenUsage; totalCostUsd?: number }): ResultNode {
-  return {
-    type: "result", id, content: "done", completed: true, children: [],
-    usage: opts?.usage, totalCostUsd: opts?.totalCostUsd,
-  };
-}
-
-function makeError(id: string, message: string): ErrorNode {
-  return { type: "error", id, content: message, completed: true, children: [], isError: true };
-}
-
-function makeCompact(id: string, message: string): CompactNode {
-  return { type: "compact", id, content: message, completed: true, children: [] };
-}
-
-function makeComplete(
+const makeUserMessage = (id: string, text: string, children: EventTreeNode[] = []) =>
+  treeNode<UserMessageNode>("user_message", id, text, { user: "dashboard", children });
+const makeThinking = (id: string, thinking: string) => treeNode<ThinkingNode>("thinking", id, thinking);
+const makeText = (id: string, text: string, { textCompleted = true }: { textCompleted?: boolean } = {}) =>
+  treeNode<TextNode>("text", id, text, { completed: textCompleted, textCompleted });
+const makeTool = (id: string, name: string, opts: { completed?: boolean; isError?: boolean; durationMs?: number } = {}) =>
+  treeNode<ToolNode>("tool", id, "", { toolName: name, toolInput: {}, ...opts });
+const makeResult = (id: string, opts: { usage?: TokenUsage; totalCostUsd?: number } = {}) =>
+  treeNode<ResultNode>("result", id, "done", opts);
+const makeError = (id: string, message: string) => treeNode<ErrorNode>("error", id, message, { isError: true });
+const makeCompact = (id: string, message: string) => treeNode<CompactNode>("compact", id, message);
+const makeComplete = (
   id: string,
   message: string,
-  opts?: {
-    usage?: TokenUsage;
-    totalCostUsd?: number;
-    turnCostUsd?: number;
-    sessionCostUsd?: number;
-    sessionCostPartial?: boolean;
-  },
-): CompleteNode {
-  return {
-    type: "complete",
-    id,
-    content: message,
-    completed: true,
-    children: [],
-    usage: opts?.usage,
-    totalCostUsd: opts?.totalCostUsd,
-    turnCostUsd: opts?.turnCostUsd,
-    sessionCostUsd: opts?.sessionCostUsd,
-    sessionCostPartial: opts?.sessionCostPartial,
-  };
-}
-
-function makeSystemMessage(id: string, text: string): SystemMessageNode {
-  return { type: "system_message", id, content: text, completed: true, children: [] };
-}
-
-function makeSessionNotification(id: string, text: string): SessionNotificationNode {
-  return {
-    type: "session_notification",
-    id,
-    content: text,
-    completed: true,
-    children: [],
+  opts: Partial<Pick<CompleteNode, "usage" | "totalCostUsd" | "turnCostUsd" | "sessionCostUsd" | "sessionCostPartial">> = {},
+) => treeNode<CompleteNode>("complete", id, message, opts);
+const makeSystemMessage = (id: string, text: string) => treeNode<SystemMessageNode>("system_message", id, text);
+const makeIntervention = (id: string, content: string, fields: Record<string, unknown> = {}) =>
+  treeNode("intervention", id, content, fields);
+const makeSessionNotification = (id: string, text: string) =>
+  treeNode<SessionNotificationNode>("session_notification", id, text, {
     deliveryId: "22222222-2222-4222-8222-222222222222",
     deliveryIntent: "completion_notification",
     source: "completion_notifier",
     disposition: "auto_resume",
-  };
-}
-
-function makeAssistantMessage(eventId: number): AssistantMessageNode {
-  return {
-    type: "assistant_message",
-    id: `asst-msg-${eventId}`,
-    content: `assistant-${eventId}`,
-    completed: true,
-    children: [],
-  };
-}
-
-function makeLegacyTurnSummary(eventId: number): TurnSummaryNode {
-  return {
-    type: "turn_summary",
-    id: `turn-summary-${eventId}`,
-    content: `summary-${eventId}`,
-    completed: true,
-    children: [],
-  };
-}
-
-function makeRawEventNode(
-  type: EventTreeNode["type"],
-  eventId: number,
-  fields: Record<string, unknown> = {},
-): EventTreeNode {
-  return {
-    type,
-    id: `${type.replaceAll("_", "-")}-${eventId}`,
-    content: type,
-    completed: true,
-    children: [],
-    ...fields,
-  } as EventTreeNode;
-}
-
-function makeAgentUserMessage(
+  });
+const makeAssistantMessage = (eventId: number) =>
+  treeNode<AssistantMessageNode>("assistant_message", `asst-msg-${eventId}`, `assistant-${eventId}`);
+const makeLegacyTurnSummary = (eventId: number) =>
+  treeNode<TurnSummaryNode>("turn_summary", `turn-summary-${eventId}`, `summary-${eventId}`);
+const makeRawEventNode = (type: EventTreeNode["type"], eventId: number, fields: Record<string, unknown> = {}) =>
+  treeNode(type, `${type.replaceAll("_", "-")}-${eventId}`, type, fields);
+const makeAgentUserMessage = (
   id: string,
   text: string,
   agentInfo: { agent_node: string; agent_id: string | null; agent_name: string | null },
-): UserMessageNode {
-  return {
-    type: "user_message",
-    id,
-    content: text,
-    completed: true,
-    user: "agent",
-    children: [],
-    agentInfo: { source: "agent", ...agentInfo },
-  };
-}
+) => treeNode<UserMessageNode>("user_message", id, text, { user: "agent", agentInfo: { source: "agent", ...agentInfo } });
+
+const cachedTurnUsage = () => ({
+  input_tokens: 6,
+  output_tokens: 6_139,
+  cache_read_input_tokens: 637_594,
+  cache_creation_input_tokens: 7_767,
+});
 
 // === Tests ===
 
 describe("flattenTree", () => {
   it("null 트리 → 빈 배열", () => {
-    expect(flattenTree(null)).toEqual([]);
+    expect(flattenTree(null, { text: koText })).toEqual([]);
   });
 
   it("session 루트만 있으면 빈 배열", () => {
-    expect(flattenTree(makeSession())).toEqual([]);
+    expect(flattenTree(makeSession(), { text: koText })).toEqual([]);
   });
 
   it("session_notification을 exactly-once 식별자와 함께 표시한다", () => {
     const [message] = flattenTree(
-      makeSession([makeSessionNotification("session-notification-1", "완료 결과")]),
+      makeSession([makeSessionNotification("session-notification-1", "완료 결과")]), { text: koText }
     );
 
     expect(message.role).toBe("notification");
@@ -218,48 +135,40 @@ describe("flattenTree", () => {
   });
 
   it("session_notification의 rate-limit 정보는 채팅 투영 시 계산한다", () => {
+    const timezone = vi.spyOn(publicStatus, "getSystemTimezone").mockReturnValue("America/New_York");
     const notification = makeSessionNotification("rate-limited-completion", "Child task stopped.");
     notification.rateLimitType = "five_hour";
     notification.resetsAt = "2999-09-26T03:12:00.000Z";
 
-    const [message] = flattenTree(makeSession([notification]));
+    const [message] = flattenTree(makeSession([notification]), { text: koText });
 
     expect(message.content).toContain("5시간 한도");
     expect(message.content).toContain("해제 시각");
-    expect(message.content).toContain("KST");
+    expect(message.content).toContain("GMT-4");
     expect(message.content).toContain("남음");
+    timezone.mockRestore();
   });
 
   it("rate-limit 종료 오류는 구조화 필드가 있을 때만 채팅에 해제 정보를 표시한다", () => {
-    const error: ErrorNode = {
-      type: "error",
-      id: "rate-limit-error",
-      content: "Session stopped.",
-      completed: true,
-      children: [],
+    const error = treeNode<ErrorNode>("error", "rate-limit-error", "Session stopped.", {
       errorCode: "claude_rate_limit_stop_failure",
       rateLimitType: "seven_day",
-    };
+    });
 
-    const [message] = flattenTree(makeSession([error]));
+    const [message] = flattenTree(makeSession([error]), { text: koText });
 
     expect(message.content).toBe("Session stopped.\n\n주간 한도");
   });
 
   it("Codex rate-limit error nodes show metadata while plain error nodes keep their message", () => {
-    const error: ErrorNode = {
-      type: "error",
-      id: "codex-rate-limit-error",
-      content: "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at Sep 26th, 2026 5:23 PM.",
-      completed: true,
-      children: [],
-      isError: true,
-      errorCode: "codex_usage_limit_exceeded",
-      rateLimitType: "seven_day",
-      resetsAt: "2026-09-26T08:23:50.000Z",
-    };
+    const error = treeNode<ErrorNode>(
+      "error",
+      "codex-rate-limit-error",
+      "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at Sep 26th, 2026 5:23 PM.",
+      { isError: true, errorCode: "codex_usage_limit_exceeded", rateLimitType: "seven_day", resetsAt: "2026-09-26T08:23:50.000Z" },
+    );
 
-    const [message] = flattenTree(makeSession([error]));
+    const [message] = flattenTree(makeSession([error]), { text: koText });
     expect(message.content).toContain("주간 한도");
     expect(message.content).toContain("해제 시각");
     expect(message.content).toContain("이미 해제됨");
@@ -267,7 +176,7 @@ describe("flattenTree", () => {
     const withoutRateLimitFields = { ...error };
     delete withoutRateLimitFields.rateLimitType;
     delete withoutRateLimitFields.resetsAt;
-    const [plainMessage] = flattenTree(makeSession([withoutRateLimitFields]));
+    const [plainMessage] = flattenTree(makeSession([withoutRateLimitFields]), { text: koText });
     expect(plainMessage.content).toBe(error.content);
   });
 
@@ -347,7 +256,7 @@ describe("flattenTree", () => {
     expect(fixtures.map((fixture) => fixture.type).sort()).toEqual(inventoryRenderTypes);
 
     const byType = new Map(
-      flattenTree(makeSession(fixtures.map(({ node }) => node)))
+      flattenTree(makeSession(fixtures.map(({ node }) => node)), { text: koText })
         .map((message) => [message.treeNodeType, message.eventId]),
     );
     for (const fixture of fixtures) {
@@ -359,7 +268,7 @@ describe("flattenTree", () => {
     const messages = flattenTree(makeSession([
       makeResult("result-170", { totalCostUsd: 1 }),
       makeRawEventNode("assistant_error", 180, { errorType: "billing_error" }),
-    ]));
+    ]), { text: koText });
 
     expect(messages).toEqual([]);
     expect(CHAT_MESSAGE_EVENT_ID_INVENTORY.result).toBe("hidden");
@@ -373,16 +282,16 @@ describe("flattenTree", () => {
     const complete = makeComplete("complete-30", "complete");
     const record = makeRawEventNode("persistent_instruction_recorded" as EventTreeNode["type"], 40, {
       preparedInputId: "input-10",
-      instructions: [{ id: "instruction-1", text: "간결하게 답합니다.", source_turns: ["T195"], action: "added" }],
+      instructions: [persistentInstruction("instruction-1")],
       capReached: false,
     });
     const unrelated = makeRawEventNode("persistent_instruction_recorded" as EventTreeNode["type"], 50, {
       preparedInputId: "missing-input",
-      instructions: [{ id: "instruction-2", text: "근거를 밝힙니다.", source_turns: ["T210"], action: "updated" }],
+      instructions: [persistentInstruction("instruction-2", "근거를 밝힙니다.", ["T210"], "updated")],
       capReached: false,
     });
 
-    const messages = flattenTree(makeSession([anchor, record, answer, complete, unrelated]));
+    const messages = flattenTree(makeSession([anchor, record, answer, complete, unrelated]), { text: koText });
 
     expect(messages.map(message => message.treeNodeType)).toEqual([
       "user_message", "assistant_message", "complete", "persistent_instruction_recorded",
@@ -397,19 +306,9 @@ describe("flattenTree", () => {
   });
 
   it("keeps context usage out of default rows and exposes it with complete details for manuscript projection", () => {
-    const contextUsage = {
-      type: "context_usage",
-      id: "context-usage-1",
-      content: "",
-      completed: true,
-      children: [],
-      contextUsageData: {
-        usedTokens: 6_300,
-        maxTokens: 10_000,
-        percent: 63,
-        estimated: true,
-      },
-    } as unknown as EventTreeNode;
+    const contextUsage = treeNode("context_usage", "context-usage-1", "", {
+      contextUsageData: { usedTokens: 6_300, maxTokens: 10_000, percent: 63, estimated: true },
+    });
     const complete = makeComplete("complete-2", "done", {
       usage: { input_tokens: 1_200, output_tokens: 340 },
       turnCostUsd: 1.4,
@@ -418,11 +317,13 @@ describe("flattenTree", () => {
     });
     const tree = makeSession([contextUsage, complete]);
 
-    const defaultMessages = flattenTree(tree);
-    const manuscriptMessages = flattenTree(tree, { includePersistentTurnUsage: true });
+    const defaultMessages = flattenTree(tree, { text: koText });
+    const manuscriptMessages = flattenTree(tree, { includePersistentTurnUsage: true, text: koText });
 
     expect(defaultMessages.map((message) => message.treeNodeType)).toEqual(["complete"]);
     expect(defaultMessages[0]).not.toHaveProperty("turnCostUsd");
+    expect(defaultMessages[0]).not.toHaveProperty("sessionCostUsd");
+    expect(defaultMessages[0]).not.toHaveProperty("sessionCostPartial");
     expect(manuscriptMessages.map((message) => message.treeNodeType)).toEqual([
       "context_usage",
       "complete",
@@ -445,7 +346,7 @@ describe("flattenTree", () => {
       makeLegacyTurnSummary(110),
       makeComplete("complete-120", "complete"),
       makeUserMessage("user-msg-130", "next"),
-    ]));
+    ]), { text: koText });
 
     expect(messages.map((message) => message.treeNodeType)).toEqual([
       "assistant_message",
@@ -466,7 +367,7 @@ describe("flattenTree", () => {
         makeLegacyTurnSummary(110),
         boundary,
         makeUserMessage("user-msg-130", "next"),
-      ]));
+      ]), { text: koText });
 
       expect(messages.map((message) => message.treeNodeId)).toEqual([
         "asst-msg-100",
@@ -486,7 +387,7 @@ describe("flattenTree", () => {
       ]),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs).toHaveLength(4);
 
     // user
@@ -516,7 +417,7 @@ describe("flattenTree", () => {
       ]),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[1].content).toBe("사고 내용만");
     expect(msgs[1].thinkingContent).toBe("사고 내용만");
   });
@@ -528,7 +429,7 @@ describe("flattenTree", () => {
       ]),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[1].role).toBe("assistant");
     expect(msgs[1].content).toBe("독립 응답");
     expect(msgs[1].isStreaming).toBe(false);
@@ -540,36 +441,24 @@ describe("flattenTree", () => {
     const visible = makeText("txt-visible", "  응답 ✨!  ", { textCompleted: true });
     const tree = makeSession([pendingEmpty, completedEmpty, visible]);
 
-    expect(flattenTree(tree).map((message) => message.content)).toEqual(["  응답 ✨!  "]);
+    expect(flattenTree(tree, { text: koText }).map((message) => message.content)).toEqual(["  응답 ✨!  "]);
 
     expect(tree.children).toEqual([pendingEmpty, completedEmpty, visible]);
     pendingEmpty.content = "  늦게 도착한 응답 ✨  ";
-    expect(flattenTree(tree).map((message) => message.content)).toEqual([
+    expect(flattenTree(tree, { text: koText }).map((message) => message.content)).toEqual([
       "  늦게 도착한 응답 ✨  ",
       "  응답 ✨!  ",
     ]);
   });
 
   it("빈 text만 숨기며 구조화 assistant_message는 유지한다", () => {
-    const ui = {
-      schema_version: 1,
-      revision: 1,
-      ui_id: "ui-empty-content",
-      hash: "empty-content-hash",
-      document: { schema_version: 1, title: "Structured response", body: [], fields: {}, computed: {}, data: {}, sources: {}, assumptions: [], units: {} },
-    };
-    const assistantMessage: AssistantMessageNode = {
-      type: "assistant_message",
-      id: "assistant-ui-empty",
-      content: "",
-      completed: true,
-      children: [],
-      ui,
-    };
+    const document = emptyUiDocument("Structured response");
+    const ui = { schema_version: 1 as const, revision: 1, ui_id: "ui-empty-content", hash: "empty-content-hash", document };
+    const assistantMessage = treeNode<AssistantMessageNode>("assistant_message", "assistant-ui-empty", "", { ui });
     const [message] = flattenTree(makeSession([
       makeText("txt-empty", " \n"),
       assistantMessage,
-    ]));
+    ]), { text: koText });
 
     expect(message).toMatchObject({
       id: "assistant-ui-empty",
@@ -586,7 +475,7 @@ describe("flattenTree", () => {
       ]),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[1].isStreaming).toBe(true);
   });
 
@@ -599,7 +488,7 @@ describe("flattenTree", () => {
       makeUserMessage("u1", "hi", [parentTool]),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     // user + Task + Bash = 3
     expect(msgs).toHaveLength(3);
     expect(msgs[1].toolName).toBe("Task");
@@ -614,7 +503,7 @@ describe("flattenTree", () => {
       }),
     ]);
 
-    expect(flattenTree(tree)).toEqual([]);
+    expect(flattenTree(tree, { text: koText })).toEqual([]);
   });
 
   it("complete만 턴 완료로 투영하고 result 비용을 사용하지 않는다", () => {
@@ -624,19 +513,14 @@ describe("flattenTree", () => {
       makeUserMessage("user-12", "second"),
       makeResult("result-20", { totalCostUsd: 3.31 }),
       makeComplete("complete-21", "Turn done", {
-        usage: {
-          input_tokens: 6,
-          output_tokens: 6_139,
-          cache_read_input_tokens: 637_594,
-          cache_creation_input_tokens: 7_767,
-        },
+        usage: cachedTurnUsage(),
         totalCostUsd: 3.31,
         turnCostUsd: 0.621749,
         sessionCostUsd: 17.91,
       }),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     const completionCaptions = msgs.filter((message) =>
       message.treeNodeType === "complete" || message.treeNodeType === "result"
     );
@@ -662,7 +546,7 @@ describe("flattenTree", () => {
       }),
     ]);
 
-    expect(flattenTree(tree)[0]).toMatchObject({
+    expect(flattenTree(tree, { text: koText })[0]).toMatchObject({
       content: "턴 완료",
       captionStats: "입력 2,846,290 (캐시 2,846,282) · 출력 5,300",
     });
@@ -671,19 +555,14 @@ describe("flattenTree", () => {
   it("V5 complete 필드를 구조화된 완료 캡션으로 보존한다", () => {
     const tree = makeSession([
       makeComplete("cmp1", "Turn done", {
-        usage: {
-          input_tokens: 6,
-          output_tokens: 6_139,
-          cache_read_input_tokens: 637_594,
-          cache_creation_input_tokens: 7_767,
-        },
+        usage: cachedTurnUsage(),
         totalCostUsd: 17.91,
         turnCostUsd: 0.621749,
         sessionCostUsd: 17.91,
       }),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[0].role).toBe("system");
     expect(msgs[0]).toMatchObject({
       content: "턴 완료",
@@ -706,7 +585,7 @@ describe("flattenTree", () => {
       }),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[0].role).toBe("system");
     expect(msgs[0]).toMatchObject({
       content: "턴 완료",
@@ -727,7 +606,7 @@ describe("flattenTree", () => {
       }),
     ]);
 
-    expect(flattenTree(tree)[0].captionStats).not.toMatch(
+    expect(flattenTree(tree, { text: koText })[0].captionStats).not.toMatch(
       /\bin\b|\bout\b|tokens|cache/i,
     );
   });
@@ -739,7 +618,7 @@ describe("flattenTree", () => {
       ]),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     const err = msgs.find((m) => m.treeNodeType === "error")!;
     expect(err.role).toBe("system");
     expect(err.isError).toBe(true);
@@ -748,24 +627,25 @@ describe("flattenTree", () => {
 
   it("retryable error 노드의 재연결 이력을 warning 표시 정보로 보존한다", () => {
     const retryingError = {
-      ...makeError("e1", "응답 연결이 끊겨 같은 작업에 자동 재연결이 발생했습니다."),
+      ...makeError("e1", "Reconnecting... 2/2"),
       isError: false,
       isRetrying: true,
     } as ErrorNode;
-    const msgs = flattenTree(makeSession([retryingError]));
+    const msgs = flattenTree(makeSession([retryingError]), { text: koText });
     const retry = msgs.find((message) => message.treeNodeType === "error")!;
 
     expect(retry.isError).toBe(false);
     expect(retry.isRetrying).toBe(true);
+    expect(retry.content).toBe("응답 연결이 끊겨 같은 작업에 자동 재연결이 발생했습니다. Reconnecting... 2/2");
   });
 
   it("intervention 노드", () => {
     const tree = makeSession([
       makeUserMessage("u1", "hi", []),
-      { type: "intervention" as const, id: "int1", content: "잠깐만", completed: true, children: [] },
+      makeIntervention("int1", "잠깐만"),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     const intervention = msgs.find((m) => m.role === "intervention")!;
     expect(intervention.content).toBe("잠깐만");
   });
@@ -784,29 +664,14 @@ describe("flattenTree", () => {
       source: "agent" as const,
       agent_node: "node-a",
       agent_id: "agent-x",
-      agent_name: "Roselin",
+      agent_name: "Rowan",
     };
     const tree = makeSession([
-      {
-        type: "intervention" as const,
-        id: "int-slack",
-        content: "슬랙 2차 메시지",
-        completed: true,
-        children: [],
-        callerInfo: slackCaller,
-      },
-      {
-        type: "intervention" as const,
-        id: "int-agent",
-        content: "위임 메시지",
-        completed: true,
-        children: [],
-        callerInfo: agentCaller,
-        agentInfo: agentCaller,
-      },
+      makeIntervention("int-slack", "슬랙 2차 메시지", { callerInfo: slackCaller }),
+      makeIntervention("int-agent", "위임 메시지", { callerInfo: agentCaller, agentInfo: agentCaller }),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     const slack = msgs.find((m) => m.id === "int-slack")!;
     const agent = msgs.find((m) => m.id === "int-agent")!;
 
@@ -825,24 +690,11 @@ describe("flattenTree", () => {
       { key: "soulstream_session", label: "Soulstream", content: { folder: "X" } },
     ];
     const tree = makeSession([
-      {
-        type: "intervention" as const,
-        id: "int-with-ctx",
-        content: "context 운반 케이스",
-        completed: true,
-        children: [],
-        context: ctxItems,
-      },
-      {
-        type: "intervention" as const,
-        id: "int-without-ctx",
-        content: "context 없는 케이스",
-        completed: true,
-        children: [],
-      },
+      makeIntervention("int-with-ctx", "context 운반 케이스", { context: ctxItems }),
+      makeIntervention("int-without-ctx", "context 없는 케이스"),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     const withCtx = msgs.find((m) => m.id === "int-with-ctx")!;
     const withoutCtx = msgs.find((m) => m.id === "int-without-ctx")!;
 
@@ -855,7 +707,7 @@ describe("flattenTree", () => {
       makeCompact("c1", "Context compacted"),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[0].role).toBe("system");
     expect(msgs[0].content).toBe("Context compacted");
   });
@@ -868,7 +720,7 @@ describe("flattenTree", () => {
       ]),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[1].content).toContain("error");
     expect(msgs[1].isError).toBe(true);
   });
@@ -880,7 +732,7 @@ describe("flattenTree", () => {
       ]),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[1].content).toContain("running");
   });
 
@@ -889,7 +741,7 @@ describe("flattenTree", () => {
       makeSystemMessage("sm1", "당신은 유용한 AI 어시스턴트입니다."),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs).toHaveLength(1);
     expect(msgs[0].role).toBe("system_message");
     expect(msgs[0].content).toBe("당신은 유용한 AI 어시스턴트입니다.");
@@ -905,7 +757,7 @@ describe("flattenTree", () => {
       }),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs).toHaveLength(1);
     expect(msgs[0].role).toBe("user");
     expect(msgs[0].agentInfo).toEqual({
@@ -921,7 +773,7 @@ describe("flattenTree", () => {
       makeUserMessage("u1", "일반 사용자 메시지"),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[0].agentInfo).toBeUndefined();
   });
 
@@ -930,22 +782,14 @@ describe("flattenTree", () => {
   it("user_message callerInfo 전파 (browser source)", () => {
     const callerInfo = {
       source: "browser" as const,
-      display_name: "Jubok Kim",
+      display_name: "Jane Doe",
       avatar_url: "https://lh3.googleusercontent.com/a/X",
-      email: "eias@example.com",
+      email: "node-j@example.com",
     };
-    const node: UserMessageNode = {
-      type: "user_message",
-      id: "u1",
-      content: "hello from browser",
-      completed: true,
-      user: "dashboard",
-      children: [],
-      callerInfo,
-    };
+    const node: UserMessageNode = { ...makeUserMessage("u1", "hello from browser"), callerInfo };
     const tree = makeSession([node]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[0].callerInfo).toBe(callerInfo);
     expect(msgs[0].callerInfo?.avatar_url).toBe("https://lh3.googleusercontent.com/a/X");
   });
@@ -955,23 +799,17 @@ describe("flattenTree", () => {
       source: "agent" as const,
       display_name: "shay",
       avatar_url: "/api/agents/shay/portrait",
-      agent_node: "eias",
+      agent_node: "node-j",
       agent_id: "shay",
       agent_name: "Shay",
     };
     const node: UserMessageNode = {
-      type: "user_message",
-      id: "u1",
-      content: "delegated",
-      completed: true,
-      user: "agent",
-      children: [],
-      agentInfo: { source: "agent", agent_node: "eias", agent_id: "shay", agent_name: "Shay" },
+      ...makeAgentUserMessage("u1", "delegated", { agent_node: "node-j", agent_id: "shay", agent_name: "Shay" }),
       callerInfo,
     };
     const tree = makeSession([node]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[0].agentInfo?.agent_id).toBe("shay");
     expect(msgs[0].callerInfo).toBe(callerInfo);
   });
@@ -981,7 +819,7 @@ describe("flattenTree", () => {
       makeUserMessage("u1", "plain"),
     ]);
 
-    const msgs = flattenTree(tree);
+    const msgs = flattenTree(tree, { text: koText });
     expect(msgs[0].callerInfo).toBeUndefined();
   });
 
@@ -989,16 +827,16 @@ describe("flattenTree", () => {
     const node = {
       ...makeUserMessage("u2", "첨부 이미지"),
       attachmentPaths: ["/incoming/first.png", "/incoming/readme.txt"],
-      attachmentNodeId: "eiaserinnys",
+      attachmentNodeId: "node-m",
     } as UserMessageNode;
     const tree = makeSession([node]);
 
-    const [message] = flattenTree(tree);
+    const [message] = flattenTree(tree, { text: koText });
 
     expect((message as unknown as { attachmentPaths?: string[] }).attachmentPaths)
       .toEqual(["/incoming/first.png", "/incoming/readme.txt"]);
     expect((message as unknown as { attachmentNodeId?: string }).attachmentNodeId)
-      .toBe("eiaserinnys");
+      .toBe("node-m");
   });
 
   it("forwards attachment signals for all message event nodes and derives complete display IDs", () => {
@@ -1008,21 +846,14 @@ describe("flattenTree", () => {
       attachmentIds,
       attachmentCount: 2,
       attachmentPaths,
-      attachmentNodeId: "eiaserinnys",
+      attachmentNodeId: "node-m",
     };
     const messages = flattenTree(makeSession([
       { ...makeUserMessage("u-empty", ""), ...signalFields },
-      {
-        type: "intervention",
-        id: "intervention-1",
-        content: "continue",
-        completed: true,
-        children: [],
-        ...signalFields,
-      },
+      makeIntervention("intervention-1", "continue", signalFields),
       { ...makeComplete("complete-1", "done"), ...signalFields },
       { ...makeAssistantMessage(1), ...signalFields },
-    ] as EventTreeNode[]));
+    ] as EventTreeNode[]), { text: koText });
 
     expect(messages).toHaveLength(4);
     for (const message of messages) {
@@ -1030,7 +861,7 @@ describe("flattenTree", () => {
         attachmentIds,
         attachmentCount: 2,
         attachmentPaths,
-        attachmentNodeId: "eiaserinnys",
+        attachmentNodeId: "node-m",
       });
       expect(message.attachmentIds).toBe(attachmentIds);
       expect(message.attachmentPaths).toBe(attachmentPaths);
@@ -1057,8 +888,8 @@ describe("flattenTree identity 보존", () => {
       ]),
     ]);
 
-    const first = flattenTree(tree);
-    const second = flattenTree(tree);
+    const first = flattenTree(tree, { text: koText });
+    const second = flattenTree(tree, { text: koText });
     expect(first).toHaveLength(second.length);
     for (let i = 0; i < first.length; i++) {
       expect(first[i]).toBe(second[i]);
@@ -1073,15 +904,15 @@ describe("flattenTree identity 보존", () => {
     };
     const tree = makeSession([node]);
 
-    const first = flattenTree(tree);
-    const same = flattenTree(tree);
+    const first = flattenTree(tree, { text: koText });
+    const same = flattenTree(tree, { text: koText });
     expect(first[0]).toBe(same[0]);
     expect(first[0].ui).toBe(firstUi);
 
     const nextUi = { schema_version: 1, revision: 1, ui_id: "ui-2", hash: "hash-2", document: {} };
     node.ui = nextUi;
 
-    const changed = flattenTree(tree);
+    const changed = flattenTree(tree, { text: koText });
     expect(changed[0]).not.toBe(same[0]);
     expect(changed[0].ui).toBe(nextUi);
   });
@@ -1094,12 +925,12 @@ describe("flattenTree identity 보존", () => {
     } as UserMessageNode & { attachmentIds: string[]; attachmentCount: number };
     const tree = makeSession([node]);
 
-    const before = flattenTree(tree);
-    const same = flattenTree(tree);
+    const before = flattenTree(tree, { text: koText });
+    const same = flattenTree(tree, { text: koText });
     expect(same[0]).toBe(before[0]);
 
     node.attachmentIds = ["asset-new"];
-    const changed = flattenTree(tree);
+    const changed = flattenTree(tree, { text: koText });
 
     expect(changed[0]).not.toBe(same[0]);
     expect(changed[0]?.attachmentIds).toEqual(["asset-new"]);
@@ -1127,7 +958,7 @@ describe("flattenTree identity 보존", () => {
       resultTruncation: typeof resultTruncation;
     };
 
-    const messages = flattenTree(makeSession([assistant, thinking, tool]));
+    const messages = flattenTree(makeSession([assistant, thinking, tool]), { text: koText });
 
     expect(messages[0]?.truncation).toBe(assistantTruncation);
     expect(messages[1]?.truncation).toBe(thinkingTruncation);
@@ -1143,15 +974,43 @@ describe("flattenTree identity 보존", () => {
     } as AssistantMessageNode & { truncation: typeof firstTruncation };
     const tree = makeSession([assistant]);
 
-    const before = flattenTree(tree);
-    const same = flattenTree(tree);
+    const before = flattenTree(tree, { text: koText });
+    const same = flattenTree(tree, { text: koText });
     expect(same[0]).toBe(before[0]);
 
     assistant.truncation = { ...firstTruncation, original_bytes: 900_000 };
-    const changed = flattenTree(tree);
+    const changed = flattenTree(tree, { text: koText });
 
     expect(changed[0]).not.toBe(same[0]);
     expect(changed[0]?.truncation?.original_bytes).toBe(900_000);
+  });
+
+  it("값이 같은 새 truncation과 persistentInstructionRecorded 객체는 이전 reference를 유지한다", () => {
+    const truncation: NonNullable<AssistantMessageNode["truncation"]> = {
+      original_bytes: 800_000,
+      attachment: textAttachment("asset-1", "full.txt", 800_000, "checksum"),
+    };
+    const anchor = { ...makeUserMessage("user-message-10", "질문"), inputId: "input-10" };
+    const assistant = { ...makeAssistantMessage(20), truncation };
+    const thinking = { ...makeThinking("thinking-21", "reasoning"), truncation };
+    const tool = { ...makeTool("tool-22", "Read"), inputTruncation: truncation, resultTruncation: truncation };
+    const record = makeRawEventNode("persistent_instruction_recorded", 40, {
+      preparedInputId: "input-10",
+      instructions: [persistentInstruction("instruction-1")],
+      capReached: false,
+    });
+    const tree = makeSession([anchor, assistant, thinking, tool, record]);
+
+    const before = flattenTree(tree, { text: koText });
+    assistant.truncation = structuredClone(truncation);
+    thinking.truncation = structuredClone(truncation);
+    tool.inputTruncation = structuredClone(truncation);
+    tool.resultTruncation = structuredClone(truncation);
+    const after = flattenTree(tree, { text: koText });
+
+    expect(before.at(-1)?.persistentInstructionRecorded).toBeDefined();
+    expect(after).toHaveLength(before.length);
+    after.forEach((message, index) => expect(message).toBe(before[index]));
   });
 
   it("자식 push로 트리를 mutate한 후 — 변경되지 않은 노드는 동일 reference, 새 노드만 새 reference", () => {
@@ -1161,12 +1020,12 @@ describe("flattenTree identity 보존", () => {
     ]);
     const tree = makeSession([userNode]);
 
-    const before = flattenTree(tree);
+    const before = flattenTree(tree, { text: koText });
 
     // 자식 push (in-place mutation)
     userNode.children.push(makeTool("tool1", "Read", { completed: true }));
 
-    const after = flattenTree(tree);
+    const after = flattenTree(tree, { text: koText });
     expect(after).toHaveLength(before.length + 1);
     // 기존 노드들 reference 보존
     expect(after[0]).toBe(before[0]); // user
@@ -1181,12 +1040,12 @@ describe("flattenTree identity 보존", () => {
     const userNode = makeUserMessage("u1", "hello", [textNode]);
     const tree = makeSession([userNode]);
 
-    const before = flattenTree(tree);
+    const before = flattenTree(tree, { text: koText });
 
     // text_delta 적용 시뮬레이션 (content 변경)
     textNode.content = "updated content";
 
-    const after = flattenTree(tree);
+    const after = flattenTree(tree, { text: koText });
     expect(after[0]).toBe(before[0]); // user 노드 보존
     expect(after[1]).not.toBe(before[1]); // text 노드는 새 reference
     expect(after[1].content).toBe("updated content");
@@ -1199,9 +1058,9 @@ describe("flattenTree identity 보존", () => {
       ]),
     ]);
 
-    const before = flattenTree(tree);
+    const before = flattenTree(tree, { text: koText });
     clearFlattenTreeCache();
-    const after = flattenTree(tree);
+    const after = flattenTree(tree, { text: koText });
 
     expect(after).toHaveLength(before.length);
     for (let i = 0; i < before.length; i++) {
@@ -1220,19 +1079,11 @@ describe("flattenTree identity 보존", () => {
       source: "browser" as const,
       avatar_url: "/x.png",
     };
-    const userNode: UserMessageNode = {
-      type: "user_message",
-      id: "u1",
-      content: "hello",
-      completed: true,
-      user: "dashboard",
-      children: [],
-      callerInfo,
-    };
+    const userNode: UserMessageNode = { ...makeUserMessage("u1", "hello"), callerInfo };
     const tree = makeSession([userNode]);
 
-    const before = flattenTree(tree);
-    const after = flattenTree(tree);
+    const before = flattenTree(tree, { text: koText });
+    const after = flattenTree(tree, { text: koText });
 
     expect(after[0]).toBe(before[0]);
     expect(after[0].callerInfo).toBe(callerInfo);
@@ -1240,21 +1091,13 @@ describe("flattenTree identity 보존", () => {
 
   it("callerInfo가 다른 reference로 바뀌면 ChatMessage 새 reference (shallowEqual miss)", () => {
     const ci1 = { source: "browser" as const, avatar_url: "/old.png" };
-    const userNode: UserMessageNode = {
-      type: "user_message",
-      id: "u1",
-      content: "hello",
-      completed: true,
-      user: "dashboard",
-      children: [],
-      callerInfo: ci1,
-    };
+    const userNode: UserMessageNode = { ...makeUserMessage("u1", "hello"), callerInfo: ci1 };
     const tree = makeSession([userNode]);
 
-    const before = flattenTree(tree);
+    const before = flattenTree(tree, { text: koText });
     // caller_info를 새 reference로 교체 (서버에서 새 update 도착 시뮬)
     userNode.callerInfo = { source: "browser", avatar_url: "/new.png" };
-    const after = flattenTree(tree);
+    const after = flattenTree(tree, { text: koText });
 
     expect(after[0]).not.toBe(before[0]); // shallowEqual이 callerInfo reference 비교 → miss
     expect(after[0].callerInfo?.avatar_url).toBe("/new.png");
@@ -1286,4 +1129,13 @@ describe("extractEventId — node ID 끝자리 숫자 추출 (H-1 정본)", () =
     // 0 은 dedup 가드(eventId > 0)에서 차단되지만 추출 자체는 0 반환.
     expect(extractEventId("user-msg-0")).toBe(0);
   });
+});
+
+it("hides only card status timeline rows when requested", () => {
+  const line = (status: string, cardId: string | null, id: number) => makeRawEventNode("report_timeline", id, {
+    line: { line_key: cardId ? `card:${cardId}` : `report:${id}`, status, title: `줄 ${id}`, detail: "내용", card_id: cardId, card_number: cardId ? 42 : null },
+  });
+  const tree = makeSession([line("running", "c1", 1), line("question", "c1", 2), line("report", "c1", 3), line("report", null, 4)]);
+  expect(flattenTree(tree, { text: koText }).map(m => m.reportTimeline?.title)).toEqual(["줄 1", "줄 2", "줄 3", "줄 4"]);
+  expect(flattenTree(tree, { text: koText, hideCardStatusTimelineRows: true }).map(m => m.reportTimeline?.title)).toEqual(["줄 2", "줄 3", "줄 4"]);
 });

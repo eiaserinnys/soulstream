@@ -29,6 +29,9 @@ on:
       - 'scripts/check-source-guards.mjs'
       - 'scripts/check-source-guards.test.mjs'
       - 'scripts/source-guards.config.json'
+      - 'scripts/check-state-machines.mjs'
+      - 'scripts/check-state-machines.test.mjs'
+      - 'scripts/state-machines.registry.json'
       - 'scripts/check-ts-guards.mjs'
       - 'scripts/check-ts-guards.test.mjs'
       - 'scripts/test-affected.mjs'
@@ -40,6 +43,11 @@ on:
       - 'deploy/haniel/test_build_core_darwin.py'
       - 'pnpm-workspace.yaml'
       - 'pnpm-lock.yaml'
+      # orch-server-ts chart tests compare these generated documents.
+      - 'docs/sessions/session-state.md'
+      - 'docs/sessions/generated/**'
+      - 'docs/cards/card-state.md'
+      - 'docs/cards/generated/**'
       - '.github/workflows/**'
   pull_request:
     paths:
@@ -65,6 +73,9 @@ on:
       - 'scripts/check-source-guards.mjs'
       - 'scripts/check-source-guards.test.mjs'
       - 'scripts/source-guards.config.json'
+      - 'scripts/check-state-machines.mjs'
+      - 'scripts/check-state-machines.test.mjs'
+      - 'scripts/state-machines.registry.json'
       - 'scripts/check-ts-guards.mjs'
       - 'scripts/check-ts-guards.test.mjs'
       - 'scripts/test-affected.mjs'
@@ -76,6 +87,11 @@ on:
       - 'deploy/haniel/test_build_core_darwin.py'
       - 'pnpm-workspace.yaml'
       - 'pnpm-lock.yaml'
+      # orch-server-ts chart tests compare these generated documents.
+      - 'docs/sessions/session-state.md'
+      - 'docs/sessions/generated/**'
+      - 'docs/cards/card-state.md'
+      - 'docs/cards/generated/**'
       - '.github/workflows/**'
   workflow_dispatch:
 
@@ -83,6 +99,51 @@ permissions:
   contents: read
 
 jobs:
+  dashboard-review-e2e:
+    name: Dashboard ${{ matrix.suite }} e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: components-review
+            config: playwright.components.config.ts
+          - suite: card-view-qa
+            config: playwright.card-view-qa.config.ts
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install workspace dependencies
+        run: |
+          corepack enable
+          corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
+          corepack pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: corepack pnpm --dir unified-dashboard exec playwright install --with-deps chromium
+
+      - name: Run dashboard review e2e
+        run: corepack pnpm --dir unified-dashboard exec playwright test --config ${{ matrix.config }} --workers=1
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dashboard-${{ matrix.suite }}-failure-artifacts
+          path: |
+            .local/artifacts
+            .local/card1714
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
   workspace-tests:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -118,6 +179,9 @@ jobs:
           - name: chat-ui contract tests
             package: packages/chat-ui
             kind: unit
+          - name: i18n tests
+            package: packages/i18n
+            kind: unit
           - name: chrome-extension tests
             package: chrome-extension
             kind: unit
@@ -137,10 +201,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install workspace dependencies
         shell: bash
@@ -192,8 +256,10 @@ jobs:
             corepack pnpm --dir "${{ matrix.package }}" exec vitest run --minWorkers=1 --maxWorkers=2 --testTimeout=60000
           elif [[ "${{ matrix.package }}" == "packages/search-contract" ]]; then
             corepack pnpm --dir packages/search-contract test
+          elif [[ "${{ matrix.package }}" == "packages/i18n" ]]; then
+            corepack pnpm --dir packages/i18n test
           elif [[ "${{ matrix.package }}" == "scripts" ]]; then
-            node --test scripts/tests/verify_bundle_load.test.mjs scripts/verify-workspace-bundle.test.mjs scripts/check-ui-css.test.mjs scripts/check-i18n-literals.test.mjs scripts/check-source-guards.test.mjs scripts/check-ts-guards.test.mjs scripts/test-affected.test.mjs
+            node --test scripts/tests/verify_bundle_load.test.mjs scripts/verify-workspace-bundle.test.mjs scripts/check-ui-css.test.mjs scripts/check-i18n-literals.test.mjs scripts/check-source-guards.test.mjs scripts/check-state-machines.test.mjs scripts/check-ts-guards.test.mjs scripts/test-affected.test.mjs
           elif [[ "${{ matrix.kind }}" == "python" ]]; then
             python -m pytest deploy/haniel/test_build_core_darwin.py -q --timeout=60
           elif [[ "${{ matrix.package }}" == "packages/chat-ui" ]]; then
@@ -211,10 +277,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install workspace dependencies
         shell: bash
@@ -234,6 +300,9 @@ jobs:
 
       - name: Check source guards
         run: node scripts/check-source-guards.mjs
+
+      - name: Check state machine registry
+        run: node scripts/check-state-machines.mjs
 
       - name: Check TypeScript guards
         run: >-

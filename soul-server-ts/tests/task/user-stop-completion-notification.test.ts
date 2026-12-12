@@ -1,7 +1,7 @@
 /**
  * card #1261 A — 사람이 멈춘 세션도 부른 세션에 알린다.
  *
- * 디렉터 결정(261112): "멈춤 버튼을 누르면 항상 상위 세션에 알림이 가게 하자."
+ * 설계 결정(261112): "멈춤 버튼을 누르면 항상 상위 세션에 알림이 가게 하자."
  * 멈춤 통지는 충돌(⚠️)과 구분되는 첫 줄(`⏹️ 에이전트 세션을 사람이 멈춤`)을 쓰고
  * 마지막 답변을 덧붙인다. notifyCompletion=false는 예외 없이 등록하지 않는다.
  */
@@ -17,22 +17,19 @@ import { TaskLifecycleTransition } from
   "../../src/task/task_lifecycle_transition.js";
 import type { Task } from "../../src/task/task_models.js";
 import type { TaskManager } from "../../src/task/task_manager.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "child-sess-1",
-    prompt: "hi",
-    status: "running",
     callerSessionId: "parent-sess-1",
     createdAt: new Date("2026-11-12T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
     lastAssistantText: "작업 중 남긴 마지막 답변",
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makePersistence() {
@@ -93,7 +90,7 @@ function makeNotifier(
   const taskManager = {
     addIntervention: vi.fn(async () => ({ queued: true, queuePosition: 1 })),
   } as unknown as TaskManager;
-  const agentRegistry = { get: vi.fn(() => undefined) } as unknown as AgentRegistry;
+  const agentRegistry = { get: vi.fn(() => undefined), hasPortrait: () => false } as unknown as AgentRegistry;
   return new TaskCompletionNotifier(
     "node-test",
     taskManager,

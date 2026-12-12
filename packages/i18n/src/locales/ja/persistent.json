@@ -16,6 +16,7 @@
       "blocked": "ブロック中",
       "running": "実行中",
       "awaiting_verification": "検証待ち",
+      "supervisor_review": "Supervisor review",
       "review": "レビュー待ち",
       "on_hold": "保留",
       "done": "完了",
@@ -23,7 +24,6 @@
     },
     "timeline": "案件の履歴",
     "agendaTimeline": "案件{{number}}番の履歴",
-    "notes": "技術記録{{count}}件",
     "cardError": "カードを読み込めませんでした。",
     "cardLoading": "カードを読み込み中",
     "checkItems": "確認項目",
@@ -36,7 +36,8 @@
       "review": "レビュー",
       "blocked": "ブロック中",
       "running": "進行中",
-      "verifying": "検証待ち"
+      "verifying": "検証待ち",
+      "done": "完了"
     },
     "numberedAgenda": "{{number}}番・{{title}}",
     "pending": "承認待ち",
@@ -53,7 +54,7 @@
       "tomorrow": "明日の朝",
       "three-days": "3日後"
     },
-    "askBack": "質問を返す",
+    "askBack": "聞き返す",
     "answerFreely": "別の回答",
     "comment": "コメント",
     "askPlaceholder": "質問を入力",
@@ -91,7 +92,8 @@
     "retainedFailure": "送信できなかった内容が会話に残っています。再送するか、入力欄に戻してください。",
     "unknownDelivery": "送信結果を確認できませんでした。",
     "sendFailed": "送信できませんでした（{{detail}}）。",
-    "sendFailedWithoutDetail": "送信できませんでした。"
+    "sendFailedWithoutDetail": "送信できませんでした。",
+    "marks": "見るもの: {{list}}"
   },
   "close": "閉じる",
   "retry": "再試行",
@@ -178,5 +180,23 @@
     "waiting": "取得待ち",
     "title": "週間使用量",
     "retry": "週間使用量を再取得"
+  },
+  "machineClosed": {
+    "title": "機械確認で完了",
+    "toggle": "機械確認で完了 {{count, number}}件を{{action}}"
+  },
+  "rail": {
+    "markAllRead": "すべて既読",
+    "unread": "未確認"
+  },
+  "notice": {
+    "count_one": "新しい変更 {{number}}件",
+    "count_other": "新しい変更 {{number}}件",
+    "none": "新しい変更はありません",
+    "allSeen": "すべて確認済み",
+    "changed": "状態が「{{status}}」に変わりました。",
+    "hint": "押すと作業台に移り、変更されたカードに赤い点を表示します",
+    "noneDetail": "カードの状態に新しい変更はありません。押すとカード作業台を開けます。",
+    "empty": "作業台にカードがありません。"
   }
 }

@@ -18,12 +18,12 @@ function entry(initial: string, fallbacks: unknown) {
 describe("model preset fallback policy metadata", () => {
   it("reads the last matching entry and ignores other metadata types", () => {
     expect(readModelPresetFallbackPolicy([
-      entry("gemini-4-argon", ["claude-opus"]),
+      entry("gemini-4-argon", ["claude-sigma"]),
       { type: "caller_info", value: { source: "browser" } },
-      entry("codex-6-luna", ["codex-6.1-sol"]),
+      entry("codex-6-oscar", ["codex-6.1-quebec"]),
     ])).toEqual({
-      initialModelPreset: "codex-6-luna",
-      modelPresetFallbacks: ["codex-6.1-sol"],
+      initialModelPreset: "codex-6-oscar",
+      modelPresetFallbacks: ["codex-6.1-quebec"],
     });
   });
 
@@ -34,16 +34,16 @@ describe("model preset fallback policy metadata", () => {
     ["value is null", [{ type: "model_preset_fallbacks", value: null }]],
     ["initial preset is missing", [{
       type: "model_preset_fallbacks",
-      value: { model_preset_fallbacks: ["claude-opus"] },
+      value: { model_preset_fallbacks: ["claude-sigma"] },
     }]],
-    ["initial preset is blank", [entry(" ", ["claude-opus"])]],
+    ["initial preset is blank", [entry(" ", ["claude-sigma"])]],
     ["fallbacks are missing", [{
       type: "model_preset_fallbacks",
       value: { initial_model_preset: "gemini-4-argon" },
     }]],
-    ["fallbacks are not an array", [entry("gemini-4-argon", "claude-opus")]],
-    ["a fallback is blank", [entry("gemini-4-argon", ["claude-opus", " "])]],
-    ["a fallback is not a string", [entry("gemini-4-argon", ["claude-opus", 7])]],
+    ["fallbacks are not an array", [entry("gemini-4-argon", "claude-sigma")]],
+    ["a fallback is blank", [entry("gemini-4-argon", ["claude-sigma", " "])]],
+    ["a fallback is not a string", [entry("gemini-4-argon", ["claude-sigma", 7])]],
   ])("returns null when %s", (_label, metadata) => {
     expect(readModelPresetFallbackPolicy(metadata)).toBeNull();
   });
@@ -51,21 +51,21 @@ describe("model preset fallback policy metadata", () => {
   it("builds the order-preserving dedupe of the initial preset and fallbacks", () => {
     expect(modelPresetFallbackOrder({
       initialModelPreset: "gemini-4-argon",
-      modelPresetFallbacks: ["claude-opus", "codex-6.1-sol", "claude-opus", "gemini-4-argon"],
-    })).toEqual(["gemini-4-argon", "claude-opus", "codex-6.1-sol"]);
+      modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec", "claude-sigma", "gemini-4-argon"],
+    })).toEqual(["gemini-4-argon", "claude-sigma", "codex-6.1-quebec"]);
   });
 
   it("returns the suffix after the current preset", () => {
     const policy = {
       initialModelPreset: "gemini-4-argon",
-      modelPresetFallbacks: ["claude-opus", "codex-6.1-sol"],
+      modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec"],
     };
     expect(remainingModelPresetFallbacks(policy, "gemini-4-argon"))
-      .toEqual(["claude-opus", "codex-6.1-sol"]);
-    expect(remainingModelPresetFallbacks(policy, "claude-opus"))
-      .toEqual(["codex-6.1-sol"]);
-    expect(remainingModelPresetFallbacks(policy, "codex-6.1-sol")).toEqual([]);
-    expect(remainingModelPresetFallbacks(policy, "kimi-2")).toEqual([]);
+      .toEqual(["claude-sigma", "codex-6.1-quebec"]);
+    expect(remainingModelPresetFallbacks(policy, "claude-sigma"))
+      .toEqual(["codex-6.1-quebec"]);
+    expect(remainingModelPresetFallbacks(policy, "codex-6.1-quebec")).toEqual([]);
+    expect(remainingModelPresetFallbacks(policy, "kimi-victor")).toEqual([]);
     expect(remainingModelPresetFallbacks(policy, null)).toEqual([]);
     expect(remainingModelPresetFallbacks(policy, undefined)).toEqual([]);
   });
@@ -78,7 +78,7 @@ describe("model preset fallback policy metadata", () => {
     expect(hasPendingSessionModelFallback(generation({
       number: 2,
       reason: "session_model_fallback",
-      target_model_preset: "codex-6.1-sol",
+      target_model_preset: "codex-6.1-quebec",
     }))).toBe(true);
     expect(hasPendingSessionModelFallback(generation({
       number: 2,
@@ -102,12 +102,12 @@ describe("model preset fallback policy metadata", () => {
   it("builds a deduped metadata entry", () => {
     expect(buildModelPresetFallbackMetadataEntry(
       "gemini-4-argon",
-      ["claude-opus", "claude-opus", "codex-6.1-sol"],
+      ["claude-sigma", "claude-sigma", "codex-6.1-quebec"],
     )).toEqual({
       type: "model_preset_fallbacks",
       value: {
         initial_model_preset: "gemini-4-argon",
-        model_preset_fallbacks: ["claude-opus", "codex-6.1-sol"],
+        model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
       },
     });
   });

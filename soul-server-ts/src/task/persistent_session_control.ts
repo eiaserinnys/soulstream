@@ -4,7 +4,7 @@ import {
   buildPersistentSettingsMetadataEntry,
   readStoredPersistentSettings,
   type PersistentModelSelection,
-  type PersistentSessionSettings,
+  type PersistentSettingsToStore,
   type PersistentSettingsPatch,
   type StoredPersistentSettings,
 } from "@soulstream/wire-schema/persistent-session-settings";
@@ -113,7 +113,9 @@ export class PersistentSessionControl {
    * persistent marker; otherwise the merged `persistent_settings` entry is saved
    * (acknowledged), the marker is set when registering, and a generation rollover
    * is requested when the default model differs from the running one and no
-   * rollover to that target is pending. Later saves win; nothing is serialized.
+   * rollover to that target is pending. Saving the running model, or a model on
+   * another node, withdraws a model change an earlier save queued. Later saves win;
+   * nothing is serialized.
    */
   async applySettings(
     sessionId: string,
@@ -161,10 +163,15 @@ export class PersistentSessionControl {
       && pending.targetModelPreset === target.model_preset
       && (pending.targetReasoningEffort ?? null) === target.reasoning_effort
       && (pending.targetNodeId ?? undefined) === target.node_id;
-    if (alreadyRunning || alreadyPending) {
+    if (alreadyPending) {
+      return { sessionId, persistent: true, modelChange: "none" };
+    }
+    if (alreadyRunning) {
+      await this.withdrawQueuedSettingsChange(sessionId, pending, current);
       return { sessionId, persistent: true, modelChange: "none" };
     }
     if (target.node_id !== undefined && target.node_id !== this.deps.nodeId) {
+      await this.withdrawQueuedSettingsChange(sessionId, pending, current);
       return { sessionId, persistent: true, modelChange: "next_execution_start" };
     }
     await this.requestGenerationRollover(sessionId, {
@@ -178,12 +185,33 @@ export class PersistentSessionControl {
     return { sessionId, persistent: true, modelChange: "next_execution_start" };
   }
 
+  /**
+   * Withdraws a model change an earlier save queued but has not started. A queued reset stays and moves
+   * to the running model; automatic and manual changes are left alone.
+   */
+  private async withdrawQueuedSettingsChange(
+    sessionId: string,
+    pending: NonNullable<Task["persistentGeneration"]>["pending"],
+    running: PersistentModelSelection | null,
+  ): Promise<void> {
+    if (pending?.reason !== "settings" || pending.applyingFrom !== undefined) return;
+    if (pending.resetContext !== true) {
+      await this.cancelPendingGenerationRollover(sessionId);
+    } else if (running) {
+      await this.requestGenerationRollover(sessionId, {
+        modelPreset: running.model_preset,
+        ...(running.reasoning_effort === null ? {} : { reasoningEffort: running.reasoning_effort as ReasoningEffort }),
+        reason: "settings",
+      });
+    }
+  }
+
   /** Fallback defaults live in catalogue data; old metadata reads them too. */
   private catalogFallbackDefaults(): readonly PersistentModelSelection[] {
     return this.deps.modelCatalog?.snapshot().persistent_defaults.fallback_models ?? [];
   }
 
-  private mergeSettings(task: Task, input: ApplyPersistentSettingsInput): PersistentSessionSettings {
+  private mergeSettings(task: Task, input: ApplyPersistentSettingsInput): PersistentSettingsToStore {
     const patch = input.settings ?? {};
     const fallbackDefaults = this.catalogFallbackDefaults();
     const stored = readStoredPersistentSettings(task.metadata, fallbackDefaults);
@@ -210,6 +238,7 @@ export class PersistentSessionControl {
       ?? (patch.show_turn_usage === undefined
         ? base.turn_usage_mode
         : patch.show_turn_usage ? "collapsed" : "hidden");
+    const notifyNodeConnected = patch.notify_node_connected ?? base.notify_node_connected;
     return {
       default_model: defaultModel,
       fallback_models: patch.fallback_models !== undefined
@@ -222,6 +251,7 @@ export class PersistentSessionControl {
       show_turn_usage: turnUsageMode !== "hidden",
       animate_character: patch.animate_character ?? base.animate_character,
       show_work_details: patch.show_work_details ?? base.show_work_details,
+      ...(notifyNodeConnected === undefined ? {} : { notify_node_connected: notifyNodeConnected }),
     };
   }
 

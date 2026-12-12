@@ -1,7 +1,10 @@
 import {
   ANTIGRAVITY_GATEWAY_TOOL_SEPARATOR,
   antigravityGatewayServerName,
+  antigravityInternalServerName,
 } from "./mcp_gateway.js";
+import { SHELL_COMMAND_ALLOW_SOURCE } from "../shell_rules/command_allow_source.js";
+import { PROCESS_KILL_DENIAL_SOURCE } from "../shell_rules/process_kill_denial.js";
 
 /**
  * dontAsk 프로필의 Claude 도구 정책을 agy 정의 `tools`와 PreToolUse 게이트로 옮긴다.
@@ -64,6 +67,7 @@ export interface AntigravityGateMcpPolicy {
   allow: string[];
   deny: string[];
   gatewayServer: string;
+  internalServers: Record<string, string>;
   toolSeparator: string;
 }
 
@@ -85,6 +89,7 @@ export interface AntigravityToolPolicyInput {
   allowedTools: readonly string[];
   disallowedTools?: readonly string[];
   agentId: string;
+  internalServerName?: string;
 }
 
 export function computeAntigravityToolPolicy(input: AntigravityToolPolicyInput): AntigravityToolPolicy {
@@ -96,6 +101,8 @@ export function computeAntigravityToolPolicy(input: AntigravityToolPolicyInput):
     allow: [],
     deny: [],
     gatewayServer: antigravityGatewayServerName(input.agentId),
+    internalServers: input.internalServerName === undefined
+      ? {} : { [antigravityInternalServerName(input.agentId)]: input.internalServerName },
     toolSeparator: ANTIGRAVITY_GATEWAY_TOOL_SEPARATOR,
   };
 
@@ -165,7 +172,7 @@ function addDefinitionTools(target: Set<string>, claudeName: string): void {
   for (const name of DEFINITION_TOOLS_BY_CLAUDE_NAME[claudeName] ?? []) target.add(name);
 }
 
-function parseClaudeToolItem(item: string): { name: string; parameter?: string } | undefined {
+export function parseClaudeToolItem(item: string): { name: string; parameter?: string } | undefined {
   const open = item.indexOf("(");
   if (open < 0) return { name: item.trim() };
   if (!item.endsWith(")")) return undefined;
@@ -280,13 +287,9 @@ function protectedPath(value) {
   });
 }
 
-function unsafeShell(command) {
-  const characters = [";", "&", "|", "\\u0060", ">", "<", "\\n", "\\r"];
-  for (const character of characters) {
-    if (command.indexOf(character) >= 0) return true;
-  }
-  return command.indexOf("$(") >= 0;
-}
+${SHELL_COMMAND_ALLOW_SOURCE}
+
+${PROCESS_KILL_DENIAL_SOURCE}
 
 function wildcard(pattern, value) {
   const parts = pattern.split("*");
@@ -314,16 +317,14 @@ if (WRITE_TOOLS.indexOf(name) >= 0 || EDIT_TOOLS.indexOf(name) >= 0) {
 }
 
 if (name === "run_command") {
-  if (isSubagent) allow();
   const command = typeof args.CommandLine === "string" ? args.CommandLine.trim() : "";
+  const processKill = processKillDenial(command);
+  if (processKill) deny(processKill);
+  if (isSubagent) allow();
   if (command === "") deny("missing command");
-  if (policy.command.all) allow();
-  if (unsafeShell(command)) deny("shell metacharacters are not allowed");
-  if (policy.command.exact.indexOf(command) >= 0) allow();
-  for (const prefix of policy.command.prefixes) {
-    if (command === prefix || command.startsWith(prefix + " ")) allow();
-  }
-  deny("command not allowed");
+  const reason = commandDenial(policy.command, command);
+  if (reason) deny(reason);
+  allow();
 }
 
 if (name === "call_mcp_tool") {
@@ -335,6 +336,8 @@ if (name === "call_mcp_tool") {
     server = tool.slice(0, index);
     tool = tool.slice(index + separator.length);
   }
+  const internalServers = policy.mcp.internalServers || {};
+  if (Object.prototype.hasOwnProperty.call(internalServers, server)) server = internalServers[server];
   const target = "mcp__" + server + separator + tool;
   for (const pattern of policy.mcp.deny) {
     if (wildcard(pattern, target)) deny("mcp tool denied");

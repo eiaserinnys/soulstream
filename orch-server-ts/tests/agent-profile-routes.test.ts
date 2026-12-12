@@ -7,6 +7,7 @@ import {
   AgentProfileVersionConflictError,
   agentProfileRouteAuthRequirements,
   registerAgentProfileRoutes,
+  registerProductionAuthGuard,
   resolveProductionRouteAuthRequirement,
   type ContextBundleRecord,
   type ContextBundleRepository,
@@ -17,7 +18,7 @@ import type { AgentPortraitRepository } from "../src/node/agent_portrait_model.j
 import { createFakeAgentPortraits } from "./fake_agent_portraits.js";
 
 const EXPECTED_PORTRAIT_MAX_BYTES = 5 * 1024 * 1024;
-const ROSELIN_PORTRAIT_BYTES = 2_186_900;
+const AGENT_Q_PORTRAIT_BYTES = 2_186_900;
 
 function syntheticPng(size: number): Buffer {
   const body = Buffer.alloc(size);
@@ -35,12 +36,15 @@ function portraitPayload(body: Buffer) {
 }
 
 const profile: AgentProfileRecord = {
-  agentId: "roselin",
-  name: "로젤린",
+  agentId: "agent-q",
+  name: "라온빈",
   contextBundles: [],
   atomContexts: [{ node_id: "11111111-2222-3333-4444-555555555555", mode: "titles" }],
   defaultPreset: "codex-sol",
-  aliases: [{ id: "roselin_codex" }],
+  aliases: [{ id: "agent-q_codex" }],
+  allowedTools: null,
+  disallowedTools: null,
+  claudePermissionMode: null,
   hasPortrait: false,
   portrait: null,
   version: 1,
@@ -103,10 +107,10 @@ describe("agent profile DB routes", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ profiles: [expect.objectContaining({
-      agent_id: "roselin",
-      name: "로젤린",
+      agent_id: "agent-q",
+      name: "라온빈",
       atom_contexts: profile.atomContexts,
-      aliases: [{ id: "roselin_codex" }],
+      aliases: [{ id: "agent-q_codex" }],
       has_portrait: false,
       version: 1,
     })] });
@@ -117,12 +121,58 @@ describe("agent profile DB routes", () => {
     await app.close();
   });
 
+  it("keeps portrait metadata out of paired-node runtime responses", async () => {
+    const app = Fastify();
+    const portrait = { mime: "image/png", size: 8, sha256: "a".repeat(64) } as const;
+    registerProductionAuthGuard(app, {
+      resolveTokenAccess: async () => ({ ok: true }),
+      nodeCredentials: {
+        resolve: (token) => token === "paired-node" ? {
+          credential_id: "test-credential",
+          node_id: "portable",
+          company_pc: false,
+        } : null,
+        onRevoked: () => () => {},
+      },
+    });
+    registerRoutes(app, repository({
+      list: async () => [{ ...profile, hasPortrait: true, portrait }],
+    }));
+
+    try {
+      const url = "/api/agent-profiles/runtime";
+      const node = await app.inject({ url, headers: { authorization: "Bearer paired-node" } });
+      const service = await app.inject({ url, headers: { authorization: "Bearer service-token" } });
+      expect(node.statusCode).toBe(200);
+      expect(service.statusCode).toBe(200);
+      expect(node.json().profiles[0]).toEqual({
+        agent_id: profile.agentId,
+        name: profile.name,
+        atom_contexts: profile.atomContexts,
+        default_preset: profile.defaultPreset,
+        aliases: profile.aliases,
+        allowed_tools: null,
+        disallowed_tools: null,
+        claude_permission_mode: null,
+        backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null,
+        claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null,
+        mcp_profile: null, agents_sdk: null, always_load_tools: null, node_binding: null,
+        has_portrait: true,
+        version: profile.version,
+        updated_at: profile.updatedAt,
+      });
+      expect(service.json().profiles[0].portrait).toEqual(portrait);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("returns raw and effective contexts on profile reads", async () => {
     const app = Fastify();
     registerRoutes(app);
 
     const response = await app.inject({ method: "GET", url: "/api/agent-profiles" });
-    const detail = await app.inject({ method: "GET", url: "/api/agent-profiles/roselin" });
+    const detail = await app.inject({ method: "GET", url: "/api/agent-profiles/agent-q" });
 
     expect(response.statusCode).toBe(200);
     expect(response.json().profiles[0]).toMatchObject({
@@ -187,9 +237,9 @@ describe("agent profile DB routes", () => {
 
     const unknown = await app.inject({
       method: "PUT",
-      url: "/api/agent-profiles/roselin",
+      url: "/api/agent-profiles/agent-q",
       payload: {
-        name: "로젤린",
+        name: "라온빈",
         atom_contexts: [],
         context_bundles: ["missing", "other"],
         default_preset: null,
@@ -199,9 +249,9 @@ describe("agent profile DB routes", () => {
     });
     const duplicate = await app.inject({
       method: "PUT",
-      url: "/api/agent-profiles/roselin",
+      url: "/api/agent-profiles/agent-q",
       payload: {
-        name: "로젤린",
+        name: "라온빈",
         atom_contexts: [],
         context_bundles: ["missing", "missing"],
         default_preset: null,
@@ -218,18 +268,21 @@ describe("agent profile DB routes", () => {
   });
 
   it("validates optimistic create and maps conflicts to 409", async () => {
-    const put = vi.fn(async () => { throw new AgentProfileVersionConflictError("roselin"); });
+    const put = vi.fn(async () => { throw new AgentProfileVersionConflictError("agent-q"); });
     const app = Fastify();
     registerRoutes(app, repository({ put }));
 
     const response = await app.inject({
       method: "PUT",
-      url: "/api/agent-profiles/roselin",
+      url: "/api/agent-profiles/agent-q",
       payload: {
-        name: "로젤린",
+        name: "라온빈",
         atom_contexts: [],
         default_preset: null,
-        aliases: ["roselin_codex"],
+        aliases: ["agent-q_codex"],
+        allowedTools: null,
+        disallowedTools: null,
+        claudePermissionMode: null,
         expected_version: null,
       },
     });
@@ -237,7 +290,7 @@ describe("agent profile DB routes", () => {
     expect(response.statusCode).toBe(409);
     expect(response.json()).toMatchObject({ code: "agent_profile_version_conflict" });
     expect(put).toHaveBeenCalledWith(expect.objectContaining({
-      agentId: "roselin",
+      agentId: "agent-q",
       contextBundles: [],
       expectedVersion: null,
     }));
@@ -251,7 +304,7 @@ describe("agent profile DB routes", () => {
 
     const response = await app.inject({
       method: "PUT",
-      url: "/api/agent-profiles/roselin/portrait",
+      url: "/api/agent-profiles/agent-q/portrait",
       payload: {
         data_base64: pngHeader.toString("base64"),
         mime: "image/jpeg",
@@ -269,18 +322,18 @@ describe("agent profile DB routes", () => {
     const putPortrait = vi.spyOn(portraits, "put");
     const app = Fastify();
     registerRoutes(app, repository(), bundles(), portraits);
-    const payload = portraitPayload(syntheticPng(ROSELIN_PORTRAIT_BYTES));
+    const payload = portraitPayload(syntheticPng(AGENT_Q_PORTRAIT_BYTES));
 
     expect(Buffer.byteLength(JSON.stringify(payload), "utf8")).toBe(2_916_002);
     const response = await app.inject({
       method: "PUT",
-      url: "/api/agent-profiles/roselin/portrait",
+      url: "/api/agent-profiles/agent-q/portrait",
       payload,
     });
 
     expect(response.statusCode).toBe(200);
     expect(putPortrait).toHaveBeenCalledWith(expect.objectContaining({
-      body: expect.objectContaining({ length: ROSELIN_PORTRAIT_BYTES }),
+      body: expect.objectContaining({ length: AGENT_Q_PORTRAIT_BYTES }),
     }));
     await app.close();
   });
@@ -291,12 +344,12 @@ describe("agent profile DB routes", () => {
 
     const atLimit = await app.inject({
       method: "PUT",
-      url: "/api/agent-profiles/roselin/portrait",
+      url: "/api/agent-profiles/agent-q/portrait",
       payload: portraitPayload(syntheticPng(EXPECTED_PORTRAIT_MAX_BYTES)),
     });
     const overLimit = await app.inject({
       method: "PUT",
-      url: "/api/agent-profiles/roselin/portrait",
+      url: "/api/agent-profiles/agent-q/portrait",
       payload: portraitPayload(syntheticPng(EXPECTED_PORTRAIT_MAX_BYTES + 1)),
     });
 
@@ -312,7 +365,7 @@ describe("agent profile DB routes", () => {
 
     const response = await app.inject({
       method: "PUT",
-      url: "/api/agent-profiles/roselin",
+      url: "/api/agent-profiles/agent-q",
       payload: {
         name: "x".repeat(1024 * 1024),
         atom_contexts: [],
@@ -332,9 +385,9 @@ describe("agent profile DB routes", () => {
 
     const response = await app.inject({
       method: "PUT",
-      url: "/api/agent-profiles/roselin",
+      url: "/api/agent-profiles/agent-q",
       payload: {
-        name: "로젤린",
+        name: "라온빈",
         atom_contexts: [{ node_id: "not-a-uuid" }],
         default_preset: null,
         aliases: [],
@@ -354,9 +407,9 @@ describe("agent profile DB routes", () => {
 
     const response = await app.inject({
       method: "PUT",
-      url: "/api/agent-profiles/roselin",
+      url: "/api/agent-profiles/agent-q",
       payload: {
-        name: "로젤린",
+        name: "라온빈",
         atom_contexts: [{
           node_id: "11111111-2222-3333-4444-555555555555",
           mode: "titles",
@@ -382,6 +435,122 @@ describe("agent profile DB routes", () => {
         },
       }],
     }));
+    await app.close();
+  });
+});
+
+function storingRepository(): AgentProfileRepository {
+  let stored: AgentProfileRecord = { ...profile, contextBundles: ["people"] };
+  return repository({
+    list: async () => [stored],
+    get: async () => stored,
+    put: async (input) => {
+      const { expectedVersion: _expectedVersion, ...written } = input;
+      stored = { ...stored, ...written, version: stored.version + 1 };
+      return stored;
+    },
+  });
+}
+
+describe("agent profile tool restriction fields", () => {
+  const base = { name: "라온빈", atom_contexts: [], aliases: [], expected_version: 1 };
+  const peopleBundles = () => bundles({
+    list: async () => [{
+      bundleId: "people", description: "", atomContexts: [], version: 1,
+      createdAt: "2026-08-07T00:00:00.000Z", updatedAt: "2026-08-07T00:00:00.000Z",
+    }],
+  });
+
+  async function readBack(app: ReturnType<typeof Fastify>) {
+    const one = (await app.inject({ method: "GET", url: "/api/agent-profiles/agent-q" })).json();
+    const runtime = (await app.inject({ method: "GET", url: "/api/agent-profiles/runtime" })).json();
+    return [one, runtime.profiles[0]];
+  }
+
+  it.each([
+    { allowed_tools: ["Read"], disallowed_tools: ["Bash(git push:*)"], claude_permission_mode: "dontAsk" },
+    { allowed_tools: [], disallowed_tools: [], claude_permission_mode: "plan" },
+    { allowed_tools: null, disallowed_tools: null, claude_permission_mode: null },
+  ])("returns %o from the single and runtime reads exactly as written", async (fields) => {
+    const app = Fastify();
+    registerRoutes(app, storingRepository(), peopleBundles());
+
+    const put = await app.inject({ method: "PUT", url: "/api/agent-profiles/agent-q", payload: { ...base, ...fields } });
+
+    expect(put.statusCode).toBe(200);
+    for (const body of await readBack(app)) expect(body).toMatchObject(fields);
+    await app.close();
+  });
+
+  it.each([
+    ["mcp__soulstream__get_session_name"],
+    [],
+    null,
+  ])("returns always_load_tools %j from the single and runtime reads exactly as written", async (always_load_tools) => {
+    const app = Fastify();
+    registerRoutes(app, storingRepository(), peopleBundles());
+
+    const put = await app.inject({ method: "PUT", url: "/api/agent-profiles/agent-q", payload: { ...base, always_load_tools } });
+
+    expect(put.statusCode).toBe(200);
+    for (const body of await readBack(app)) expect(body).toMatchObject({ always_load_tools });
+    await app.close();
+  });
+
+  it("answers 422 to a non-array always_load_tools without writing", async () => {
+    const put = vi.fn(async () => profile);
+    const app = Fastify();
+    registerRoutes(app, repository({ put }));
+
+    const response = await app.inject({
+      method: "PUT", url: "/api/agent-profiles/agent-q",
+      payload: { ...base, always_load_tools: "mcp__soulstream__load_skill" },
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(put).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("keeps always_load_tools when the PUT body omits it", async () => {
+    const app = Fastify();
+    registerRoutes(app, storingRepository(), peopleBundles());
+    const always_load_tools = ["mcp__soulstream__load_skill"];
+    await app.inject({ method: "PUT", url: "/api/agent-profiles/agent-q", payload: { ...base, always_load_tools } });
+
+    const put = await app.inject({ method: "PUT", url: "/api/agent-profiles/agent-q", payload: { ...base, expected_version: 2 } });
+
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ always_load_tools });
+    await app.close();
+  });
+
+  it("keeps the current values of fields the PUT body omits", async () => {
+    const app = Fastify();
+    registerRoutes(app, storingRepository(), peopleBundles());
+    const fields = { allowed_tools: [], disallowed_tools: ["Bash"], claude_permission_mode: "plan" };
+    await app.inject({ method: "PUT", url: "/api/agent-profiles/agent-q", payload: { ...base, ...fields } });
+
+    const put = await app.inject({ method: "PUT", url: "/api/agent-profiles/agent-q", payload: { ...base, expected_version: 2 } });
+
+    expect(put.statusCode).toBe(200);
+    expect(put.json()).toMatchObject({ ...fields, context_bundles: ["people"], default_preset: "codex-sol" });
+    await app.close();
+  });
+
+  it.each([
+    { claude_permission_mode: "yolo" },
+    { allowed_tools: "Read" },
+    { disallowed_tools: [1] },
+  ])("answers 400 to %o without writing", async (fields) => {
+    const put = vi.fn(async () => profile);
+    const app = Fastify();
+    registerRoutes(app, repository({ put }));
+
+    const response = await app.inject({ method: "PUT", url: "/api/agent-profiles/agent-q", payload: { ...base, ...fields } });
+
+    expect(response.statusCode).toBe(400);
+    expect(put).not.toHaveBeenCalled();
     await app.close();
   });
 });

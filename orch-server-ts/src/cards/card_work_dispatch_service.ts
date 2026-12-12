@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
+import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { registerSessionDelivery } from "../control_plane/repositories/session_delivery_relation_repository.js";
-import type { CardControlPlaneService } from "./card_control_plane_service.js";
+import type { CardControlPlaneService, PreparedCardAttachments } from "./card_control_plane_service.js";
+import { appendCardAttachmentsTx } from "./card_maintenance_tx.js";
 import { buildCardChangeNotification } from "./card_change_notification.js";
 import { CARD_EXECUTION_START_TIMEOUT_MS, type CardExecutionService, type CardExecutionRequest, type ExecutionTarget } from "./card_execution_service.js";
 import type { CardRow, FolderOperationRow, RepositorySql, SqlClient } from "./control_plane/card_types.js";
@@ -11,9 +13,10 @@ import { appendFolderOperation } from "../folders/folder_operation_store.js";
 export type DispatchWorkInput = {
   request: string;
   brief?: string;
+  attachments?: CardAttachment[];
   idempotencyKey: string;
 } & (
-  | { kind: "create"; title: string; folderId?: string; agentId?: string; modelPreset?: string; nodeId?: string }
+  | { kind: "create"; title: string; folderId?: string; agentId?: string; modelPreset?: string; nodeId?: string; closeWhen?: "review" | "machine" }
   | { kind: "followup"; cardId: string }
   | { kind: "replace"; cardId: string; agentId?: string; modelPreset?: string; nodeId?: string }
 );
@@ -35,7 +38,7 @@ export type AcceptedWork = {
 
 export interface CardWorkDispatchServiceOptions {
   sql: SqlClient;
-  cards: Pick<CardControlPlaneService, "createCardTx" | "addCommentTx" | "markCommentDelivered" | "mcpRead" | "syncReportsAfterCommit">;
+  cards: Pick<CardControlPlaneService, "prepareCardAttachments" | "createCardTx" | "addCommentTx" | "markCommentDelivered" | "mcpRead" | "syncReportsAfterCommit">;
   execution: Pick<CardExecutionService, "reserveTx" | "startReserved">;
   authorizeFolder(folderId: string, actor: DispatchWorkActor): Promise<void>;
   sendDelivery(row: SessionDeliveryRow): Promise<void>;
@@ -97,6 +100,9 @@ export class CardWorkDispatchService {
       }
     }
 
+    const cardId = input.kind === "create" ? randomUUID() : input.cardId;
+    const prepared = await this.options.cards.prepareCardAttachments(cardId, { ...actor, attachments: input.attachments });
+
     const result = await this.options.sql.begin(async (sql) => {
       await sql`SELECT pg_advisory_xact_lock(hashtextextended(${idempotencyKey}, 0))`;
       const prior = (await sql<StoredOperation[]>`
@@ -114,7 +120,7 @@ export class CardWorkDispatchService {
       }
 
       if (input.kind === "create") {
-        const created = await this.create(sql, input, actor, idempotencyKey);
+        const created = await this.create(sql, input, actor, idempotencyKey, cardId, prepared);
         return { ...created, changed: true };
       }
 
@@ -125,7 +131,7 @@ export class CardWorkDispatchService {
       if (input.kind === "replace") {
         if (!previous || card.assignee_kind !== "session" || card.assignee_session_id !== previous.session_id)
           throw failure("예약 이후 카드 담당이 바뀌었습니다. 현재 담당을 확인하세요.",409);
-        return {...await this.replace(sql,input,actor,idempotencyKey,card,previous),changed:true};
+        return {...await this.replace(sql,input,actor,idempotencyKey,card,previous,prepared),changed:true};
       }
       const ownerSessionId = card.assignee_kind === "session" ? card.assignee_session_id : null;
       if (!ownerSessionId) throw failure("Card has no assigned session", 409);
@@ -147,6 +153,8 @@ export class CardWorkDispatchService {
         body,
         mode: "spoken",
       },"followup");
+      if (input.attachments?.length)
+        await appendCardAttachmentsTx(sql, mutation.card, input.attachments, prepared?.refs ?? [], actor, mutation.eventId);
       const notification = buildCardChangeNotification({
         result: { operation: mutation.operation, idempotent: false },
         previousStatus: card.status,
@@ -161,6 +169,7 @@ export class CardWorkDispatchService {
         source: "card_change",
         relationKey: notification.deliveryId,
         completionId: notification.deliveryId,
+        attachmentIds: prepared?.refs.map(ref => ref.attachment_id),
         callerInfo: { source: "agent", session_id: actor.actorSessionId },
       });
       const registered = await registerSessionDelivery(sql as unknown as DeliverySqlClient, {
@@ -280,7 +289,7 @@ export class CardWorkDispatchService {
   }
 
   private async replace(sql:RepositorySql,input:Extract<DispatchWorkInput,{kind:"replace"}>,actor:DispatchWorkActor,
-    idempotencyKey:string,card:CardRow,previous:PreviousAssignee):Promise<NewlyAcceptedWork> {
+    idempotencyKey:string,card:CardRow,previous:PreviousAssignee,prepared:PreparedCardAttachments | null):Promise<NewlyAcceptedWork> {
     const targetInput = {nodeId:input.nodeId ?? previous.node_id,agentId:input.agentId ?? previous.agent_id,
       modelPreset:input.modelPreset ?? previous.model_preset,folderId:card.folder_id};
     const target = {...await this.options.validateTarget!(targetInput),folderId:card.folder_id};
@@ -290,6 +299,7 @@ export class CardWorkDispatchService {
       if(pending.mode==="observe") throw failure("자동 배정 실행이 진행 중입니다. 끝난 뒤 교체하세요.",409);
       await sql`UPDATE card_execution_requests SET state='failed',error='담당 교체 요청으로 이전 실행 예약을 종료했습니다.',updated_at=NOW() WHERE id=${pending.id}`;
     }
+    if(input.attachments?.length) await appendCardAttachmentsTx(sql,card,input.attachments,prepared?.refs ?? [],actor,null);
     const operationId=randomUUID(),sessionId=randomUUID(),requestId=randomUUID();
     const payload={dispatch_kind:"replace_assignee",request:input.request,brief:input.brief ?? "",
       previous_assignee:previous,new_session_id:sessionId,
@@ -320,7 +330,7 @@ export class CardWorkDispatchService {
   }
 
   private async create(sql: RepositorySql, input: Extract<DispatchWorkInput, { kind: "create" }>,
-    actor: DispatchWorkActor, idempotencyKey: string): Promise<NewlyAcceptedWork> {
+    actor: DispatchWorkActor, idempotencyKey: string, cardId: string, prepared: PreparedCardAttachments | null): Promise<NewlyAcceptedWork> {
     const defaults = (await sql<CallerSessionDefaults[]>`
       SELECT folder_id,agent_id,node_id,model_preset FROM sessions WHERE session_id=${actor.actorSessionId} FOR UPDATE
     `)[0];
@@ -330,7 +340,6 @@ export class CardWorkDispatchService {
     assertCardFolder(folderId);
     await this.options.authorizeFolder(folderId, actor);
     const assigneeAgentId = input.agentId ?? defaults.agent_id;
-    const cardId = randomUUID();
     const created = await this.options.cards.createCardTx(sql, {
       actorKind: actor.actorKind,
       actorSessionId: actor.actorSessionId,
@@ -340,12 +349,14 @@ export class CardWorkDispatchService {
       title: input.title,
       request: input.request,
       brief: input.brief ?? "",
+      attachments: input.attachments,
+      closeWhen: input.closeWhen,
       assignee: { kind: "agent", agentId: assigneeAgentId },
       nodeId: input.nodeId ?? defaults.node_id,
       modelPreset: input.modelPreset ?? defaults.model_preset,
       queue: false,
       idempotencyKey,
-    });
+    }, prepared);
     const request = await this.options.execution.reserveTx(sql, {
       actorKind: actor.actorKind,
       actorSessionId: actor.actorSessionId,
@@ -373,6 +384,7 @@ export class CardWorkDispatchService {
     const payload = operation.payload_json;
     if (operation.target_kind !== "card" || !sameString(payload.request, input.request)
       || !sameString(payload.title, input.title) || !sameString(payload.brief, input.brief ?? "")
+      || (payload.closeWhen ?? "review") !== (input.closeWhen ?? "review")
       || input.folderId !== undefined && operation.folder_id !== input.folderId
       || input.agentId !== undefined && assigneeAgent(payload.assignee) !== input.agentId
       || input.nodeId !== undefined && payload.nodeId !== input.nodeId

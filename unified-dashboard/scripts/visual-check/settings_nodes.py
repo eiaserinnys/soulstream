@@ -89,7 +89,7 @@ AUTH_STATUS = {
 }
 HEALTH = {"healthy": True, "ready": True, "draining": False, "build_id": "dev"}
 NODES = [{
-    "nodeId": "eiaserinnys",
+    "nodeId": "node-m",
     "host": "localhost",
     "port": 3105,
     "status": "connected",

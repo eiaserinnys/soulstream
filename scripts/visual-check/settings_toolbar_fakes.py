@@ -13,7 +13,7 @@ import re
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
 
@@ -50,14 +50,14 @@ SETTINGS = {
     "show_work_details": False, "show_turn_usage": True, "turn_usage_mode": "collapsed",
 }
 PAS = {
-    "session_id": SESSION_ID, "display_name": "검수 PAS", "node_id": "eiaserinnys", "folder_id": None, "agent_id": "roselin",
-    "agent_name": "로젤린", "persistent": True, "settings": SETTINGS,
+    "session_id": SESSION_ID, "display_name": "검수 PAS", "node_id": "node-m", "folder_id": None, "agent_id": "agent-q",
+    "agent_name": "라온빈", "persistent": True, "settings": SETTINGS,
     "runtime": {"current_model": {"model_preset": "sample-sol", "reasoning_effort": None, "model": "sample-sol-model"}, "pending": None},
 }
-SUMMARY = {"agentSessionId": SESSION_ID, "displayName": "검수 PAS", "status": "running", "eventCount": 3, "agentId": "roselin", "agentName": "로젤린", "nodeId": "eiaserinnys", "backend": "codex", "createdAt": "2026-10-01T00:00:00Z", "updatedAt": "2026-10-01T00:00:00Z"}
-NODE = {"nodeId": "eiaserinnys", "host": "localhost", "port": 3105, "status": "connected", "capabilities": {}, "connectedAt": 0, "sessionCount": 1}
-MODEL_PRESETS = [{"id": "sample-sol", "label": "Sol", "backend": "codex", "available": True, "reason": None, "reason_label": None, "resets_at": None, "usage_warning": False}]
-CREATE_DEFAULTS = {"node_id": "eiaserinnys", "preferred_agent_id": "roselin", "settings": SETTINGS, "initial_instruction": "새 영구 에이전트 세션입니다."}
+SUMMARY = {"agentSessionId": SESSION_ID, "displayName": "검수 PAS", "status": "running", "eventCount": 3, "agentId": "agent-q", "agentName": "라온빈", "nodeId": "node-m", "backend": "codex", "createdAt": "2026-10-01T00:00:00Z", "updatedAt": "2026-10-01T00:00:00Z"}
+NODE = {"nodeId": "node-m", "host": "localhost", "port": 3105, "status": "connected", "capabilities": {}, "connectedAt": 0, "sessionCount": 1}
+MODEL_PRESETS = [{"id": "sample-sol", "label": "Quebec", "backend": "codex", "available": True, "reason": None, "reason_label": None, "resets_at": None, "usage_warning": False}]
+CREATE_DEFAULTS = {"node_id": "node-m", "preferred_agent_id": "agent-q", "settings": SETTINGS, "initial_instruction": "새 영구 에이전트 세션입니다."}
 UNAVAILABLE = "기본 모델 sample-neon이(가) 노드 local에 없습니다. 기본 모델 sample-opus을(를) 지금 쓸 수 없습니다. 기본 모델 sample-sol을(를) 지금 쓸 수 없습니다."
 
 
@@ -94,7 +94,7 @@ def usage_summary(login_supported: bool):
     extra = {"login_supported": True} if login_supported else {"login_supported": False}
     return {
         "generatedAt": "2026-11-24T00:00:00Z", "collectedAt": None,
-        "nodes": [{"nodeId": "eiaserinnys", "fetchedAt": "2026-11-24T00:00:00Z", "stale": False, "staleSince": None, "providers": {
+        "nodes": [{"nodeId": "node-m", "fetchedAt": "2026-11-24T00:00:00Z", "stale": False, "staleSince": None, "providers": {
             "claude": provider("auto", [quota("claude:weekly", "7일", "7d", 66)], mode="legacy"),
             "opencode_go": None,
             "codex": provider("not_configured", **extra),
@@ -116,7 +116,7 @@ def flow(provider_id, state, **patch):
 class Fake:
     """한 페이지가 부르는 API의 가짜 응답. 장면별 값은 속성으로 바꾼다."""
 
-    def __init__(self, atom=True, sessions="one", login_supported=True, admin=True, nodes="one", hold_usage=False, bootstrap="hold", hold_login_post=False, login_post_error=None, agent_name="로젤린", defaults_node="eiaserinnys", user_prefs=None):
+    def __init__(self, atom=True, sessions="one", login_supported=True, admin=True, nodes="one", hold_usage=False, bootstrap="hold", hold_login_post=False, login_post_error=None, agent_name="라온빈", defaults_node="node-m", user_prefs=None):
         self.atom = atom
         self.sessions = sessions  # one | two | manual | unavailable | bootstrap
         self.login_supported = login_supported
@@ -134,6 +134,7 @@ class Fake:
         self.user_prefs = user_prefs
         self.flows: dict[str, dict] = {}
         self.calls: list[tuple[str, str]] = []
+        self.discovery_reads = 0
         self.held_bootstrap = None
         self.login_posts = 0
         # Antigravity 설치 스위치(GET/PUT /api/admin/settings/antigravity-backend). 읽기는 ok | fail | hold, 저장은 ok | fail.
@@ -148,6 +149,19 @@ class Fake:
         path = urlsplit(request.url).path
         method = request.method
         self.calls.append((method, path))
+        if path == "/api/admin/settings/model-catalog/discovered":
+            state = parse_qs(urlsplit(request.frame.url).query).get("discovered", [""])[0]
+            self.discovery_reads += 1
+            if state == "failure" or (state == "failure-once" and self.discovery_reads == 1):
+                return route.fulfill(status=503, json={"error": "unavailable"})
+            if state == "long":
+                return route.fulfill(json={"models": [{"id": "auto-long", "label": "긴 모델 이름 " + "가상 모델 " * 10,
+                    "backend": "codex", "model": "model-b-" * 20 + "end", "nodes": ["node-a-long-identifier", "node-b-long-identifier", "node-c", "node-d-long-identifier"]}]})
+            models = [] if state == "empty" else [
+                {"id": "auto-b", "label": "Auto B", "backend": "codex", "model": "model-b", "supported_efforts": ["low", "high"], "default_effort": "high", "nodes": ["node-a", "node-b"]},
+                {"id": "auto-c", "label": "Auto C", "backend": "claude", "model": "model-c", "nodes": ["node-a"]},
+            ]
+            return route.fulfill(json={"models": models})
         if path == "/api/health":
             return route.fulfill(json={"healthy": True, "ready": True, "draining": False, "build_id": "dev"})
         if path == "/api/status":
@@ -183,7 +197,7 @@ class Fake:
         if path == "/api/nodes/stream":
             return route.fulfill(content_type="text/event-stream", body=f"event: snapshot\ndata: {json.dumps(self.node_list())}\n\n")
         if path.endswith("/agents") and path.startswith("/api/nodes/"):
-            return route.fulfill(json={"agents": [{"id": "roselin", "name": "로젤린", "backend": "codex", "default_preset": "sample-sol"}]})
+            return route.fulfill(json={"agents": [{"id": "agent-q", "name": "라온빈", "backend": "codex", "default_preset": "sample-sol"}]})
         if path == "/api/sessions/stream":
             return route.fulfill(content_type="text/event-stream", body=f"event: session_list\ndata: {json.dumps({'type': 'session_list', 'sessions': [SUMMARY], 'total': 1})}\n\n")
         if path.endswith("/events"):
@@ -204,13 +218,13 @@ class Fake:
         if path == "/api/config/settings":
             return route.fulfill(json={"categories": []})
         if path.endswith("/claude-auth/accounts"):
-            return route.fulfill(json={"mode": "legacy", "accounts": [], "pool": None, "fable_pool": None})
+            return route.fulfill(json={"mode": "legacy", "accounts": [], "pool": None, "scoped_pools": {}})
         if path.endswith("/claude-auth/status"):
             return route.fulfill(json={"has_token": True})
         if path.endswith("/claude-auth/profile"):
             return route.fulfill(json={"account": {"email": "qa@example.test", "display_name": "QA", "has_claude_max": True}})
         if path.startswith("/api/claude-auth/central"):
-            return route.fulfill(json={"mode": "pool", "accounts": [], "pool": None, "fable_pool": None, "default_receive": True, "nodes": {}, "effective": []})
+            return route.fulfill(json={"mode": "pool", "accounts": [], "pool": None, "scoped_pools": {}, "default_receive": True, "nodes": {}, "effective": []})
         if path == "/api/admin/settings/antigravity-backend":
             return self.antigravity_backend(route, method, request)
         if path == "/cogito/briefs":
@@ -287,7 +301,7 @@ class Fake:
         if self.nodes == "down":
             return [{**NODE, "status": "disconnected"}]
         if self.nodes == "many":
-            return [NODE, {**NODE, "nodeId": "eias-linegames", "port": 3106}, {**NODE, "nodeId": "silent-manari-ts", "port": 3107, "status": "disconnected"}]
+            return [NODE, {**NODE, "nodeId": "node-k", "port": 3106}, {**NODE, "nodeId": "node-n-ts", "port": 3107, "status": "disconnected"}]
         return [NODE]
 
 

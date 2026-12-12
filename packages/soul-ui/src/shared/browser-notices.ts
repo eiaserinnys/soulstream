@@ -1,7 +1,10 @@
 import type { SessionNotice } from "@soulstream/wire-schema/session-feed-contract";
 import type { SoulSSEEvent } from "./types";
+import { intlLocale } from "@soulstream/i18n";
 import { formatRetryingErrorHistory } from "./sse-events";
 import { formatRateLimitNotice } from "../lib/rate-limit-notice";
+import { getSystemTimezone } from "../hooks/useAtomPublicUrl";
+import type { FlattenTreeText } from "../lib/flatten-tree";
 
 const MAX_PENDING_BROWSER_NOTICES = 100;
 
@@ -11,10 +14,11 @@ function truncate(value: string, length = 100): string {
 
 function rateLimitNoticeBody(
   message: string,
-  rateLimitType?: string,
-  resetsAt?: string,
+  rateLimitType: string | undefined,
+  resetsAt: string | undefined,
+  { t, language }: FlattenTreeText,
 ): string {
-  const formatted = formatRateLimitNotice(message, rateLimitType, resetsAt);
+  const formatted = formatRateLimitNotice(message, rateLimitType, resetsAt, Date.now(), intlLocale(language), t, getSystemTimezone());
   if (formatted === message) return truncate(message);
   const details = formatted.slice(message.length);
   return `${truncate(message)}${details}`;
@@ -24,6 +28,7 @@ export function detailEventToSessionNotice(
   event: SoulSSEEvent,
   eventId: number,
   sessionId: string | null,
+  text: FlattenTreeText,
 ): SessionNotice | null {
   if (!sessionId || !Number.isFinite(eventId) || eventId <= 0) return null;
   const common = {
@@ -40,8 +45,8 @@ export function detailEventToSessionNotice(
         return {
           ...common,
           kind: "error",
-          title: "⚠️ 자동 재연결 발생",
-          body: truncate(formatRetryingErrorHistory(event.message)),
+          title: text.t("shared.chat.reconnectedNotice"),
+          body: truncate(formatRetryingErrorHistory(event.message, text.t)),
         };
       }
       const message = event.message || "An error occurred";
@@ -53,6 +58,7 @@ export function detailEventToSessionNotice(
           message,
           event.rate_limit_type,
           event.resets_at,
+          text,
         ),
       };
     }
@@ -63,7 +69,7 @@ export function detailEventToSessionNotice(
         ...common,
         kind: "response_wait",
         title: "Soul Dashboard",
-        body: rateLimitNoticeBody(event.text, event.rate_limit_type, event.resets_at),
+        body: rateLimitNoticeBody(event.text, event.rate_limit_type, event.resets_at, text),
       };
     case "claude_runtime_notification":
       return {

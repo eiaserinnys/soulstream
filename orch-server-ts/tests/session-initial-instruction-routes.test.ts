@@ -1,4 +1,8 @@
+import { isPersistentInitialInstructionText } from "@soulstream/wire-schema/conversation-visibility";
 import { describe, expect, it } from "vitest";
+
+import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
 import {
   InMemoryNodeRegistry,
@@ -25,6 +29,7 @@ const config = {
 
 async function createSession(
   requestPayload: Record<string, unknown>,
+  installLanguage?: string,
 ): Promise<{
   response: Awaited<ReturnType<ReturnType<typeof createApp>["inject"]>>;
   command: Record<string, unknown> | undefined;
@@ -59,11 +64,14 @@ async function createSession(
       },
     },
   });
-  const app = createApp({ config, sessionCommandRoutes: { nodeCredentials: null, router, bridge } });
+  const app = createApp({ config, sessionCommandRoutes: {
+    nodeCredentials: null, router, bridge,
+    ...(installLanguage === undefined ? {} : { installLanguage }),
+  } });
   const response = await app.inject({
     method: "POST",
     url: "/api/sessions",
-    payload: { profile: "claude-roselin", ...requestPayload },
+    payload: { profile: "claude-agent-q", ...requestPayload },
   });
   return { response, command };
 }
@@ -103,6 +111,57 @@ describe("POST /api/sessions initial_instruction contract", () => {
       prompt: expectedPrompt,
     });
     expect(command).not.toHaveProperty("initial_instruction");
+  });
+
+  it.each([
+    {
+      language: "en",
+      wait: "Review the current state of work, then wait for the user’s next instruction.",
+      lead: "Review the current state of work, then carry out the user’s next instruction.",
+    },
+    {
+      language: "ja",
+      wait: "業務の状況を把握してから、ユーザーの次の指示を待ってください。",
+      lead: "業務の状況を把握してから、ユーザーの次の指示を実行してください。",
+    },
+    {
+      language: "zh-Hans",
+      wait: "请先了解当前工作情况，再等待用户的下一条指示。",
+      lead: "请先了解当前工作情况，再执行用户的下一条指示。",
+    },
+    { language: undefined, wait: WAIT_FOR_INSTRUCTION_PROMPT, lead: EXECUTE_INSTRUCTION_PROMPT },
+    { language: "ko", wait: WAIT_FOR_INSTRUCTION_PROMPT, lead: EXECUTE_INSTRUCTION_PROMPT },
+    { language: "fr", wait: WAIT_FOR_INSTRUCTION_PROMPT, lead: EXECUTE_INSTRUCTION_PROMPT },
+  ])("uses the $language install language for the wait sentence and the lead", async ({ language, wait, lead }) => {
+    const empty = await createSession({ initial_instruction: " " }, language);
+    expect(empty.response.statusCode).toBe(201);
+    expect(empty.command).toMatchObject({ type: "create_session", prompt: wait });
+
+    const instructed = await createSession({ initial_instruction: "  show the summary  " }, language);
+    expect(instructed.response.statusCode).toBe(201);
+    expect(instructed.command).toMatchObject({ type: "create_session", prompt: `${lead}\nshow the summary` });
+
+    const legacy = await createSession({ prompt: "legacy prompt" }, language);
+    expect(legacy.command).toMatchObject({ type: "create_session", prompt: "legacy prompt" });
+  });
+
+  it.each(["en", "ja", "zh-Hans"])("hides the %s first message of a new persistent session", async (language) => {
+    const catalog = sampleModelCatalogStore();
+    const service = new PersistentSessionSettingsService({
+      installLanguage: language,
+      defaultExecutionNodeId: ()=>"fake-node",
+      connectedNodeIds: () => ["fake-node"],
+      modelCatalog: catalog,
+      profiles: { listAgentProfiles: async () => undefined },
+      presets: { resolveStaticForNode: () => ({}), requireAvailable: () => undefined },
+    } as unknown as ConstructorParameters<typeof PersistentSessionSettingsService>[0]);
+    const { initial_instruction: instruction } = await service.createDefaults();
+    const { command } = await createSession({ initial_instruction: instruction }, language);
+    const prompt = String(command?.prompt);
+
+    expect(prompt.startsWith(EXECUTE_INSTRUCTION_PROMPT)).toBe(false);
+    expect(prompt.endsWith(`\n${instruction}`)).toBe(true);
+    expect(isPersistentInitialInstructionText(prompt)).toBe(true);
   });
 
   it("rejects a non-string initial_instruction even when legacy prompt is present", async () => {

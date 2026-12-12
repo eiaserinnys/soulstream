@@ -11,6 +11,7 @@
   "generatedIndex": "packages/wire-schema/generated/typescript/index.ts",
   "sseTypesFile": "packages/soul-ui/src/shared/sse-events.ts",
   "sseSourcePackages": ["orch", "worker", "wire"],
+  "contractScanRoots": ["soul-app/src"],
   "canonicalModules": {
     "orch-server-ts/src/http/route_validation.ts": ["orch"],
     "orch-server-ts/src/board/board_access.ts": ["orch"],

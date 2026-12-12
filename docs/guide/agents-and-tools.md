@@ -4,15 +4,26 @@ Soulstream equips running agent sessions with structured profiles, on-demand ski
 
 ## Agent profiles and model presets
 
-Each worker node loads its agent profiles from `agents.yaml` (`AGENTS_CONFIG_PATH`) and model presets from the repository file `packages/model-catalog/data/model-catalog.yaml`. Presets in the `china` group are advertised only on nodes that set `MODEL_CATALOG_GROUPS=china`.
+Each worker loads bound agent profiles and model presets from central settings, cached in the node data directory. Presets in the `china` group are advertised only on nodes that set `MODEL_CATALOG_GROUPS=china`.
 
-- **Which value wins**: the identity fields (`name`, `aliases`, `default_preset`, `context_bundles`, `atom_contexts`) come from the orchestrator's central profile row (`agent_profiles`) when that row exists, and from the node's `agents.yaml` otherwise. `list_node_agents` reports `source: "db"` or `"yaml"` for each agent. While a central row exists, deleting one of those fields from `agents.yaml` is allowed; changing its value is rejected.
-- **Profile management**: operators can inspect and update the central row from the web dashboard (`AgentProfileEditorTab`) or with the orchestrator MCP tools `get_central_agent_profile`, `update_central_agent_profile`, and `delete_central_agent_profile`. Node-local `agents.yaml` edits go through `get_agents_config`, `plan_agent_profile_update`, `update_agent_profile`, and `rollback_agents_config`; remote node edits can be planned and applied through the orchestrator (`plan_remote_agent_profile_update`, `apply_remote_agent_profile_update`, `rollback_remote_agents_config`).
+- **Agent profiles**: the central database is the source for all profile fields. A worker uses only profiles bound to that node with a backend configured.
+- **Profile management**: operators can inspect and update the central row from the web dashboard (`AgentProfileEditorTab`) or with the orchestrator MCP tools `get_central_agent_profile`, `update_central_agent_profile`, and `delete_central_agent_profile`. Agents can also reach the same central HTTP API through `call_settings_api` with paths at or under `/api/agent-profiles` (including `/api/agent-profiles/:agent_id` and its `/portrait`).
 - **Preset availability**: `list_node_model_presets` combines node configuration, provider usage snapshots, and rate-limit events to report preset status. Presets surface explicit availability reasons such as `env_unresolved` (missing environment variables), `not_authenticated` (missing provider credentials), `limit_rejected` (active provider rate-limit or usage rejection until `resets_at`), `quota_exhausted`, or `usage_warning`. `quota_exhausted` means the included quota is used up: `available` stays `true` because paid credits may still run, but extra charges or failures can occur, so use the preset after `resets_at` or pick another one. The dashboard shows the reason and the reset time next to the preset name without blocking the choice. `weekly_headroom.window_remaining_percent` is the share of the 7-day window's time that is left, not a usage ratio, and `weekly_headroom.blocking_quota` is `{ label, resets_at }` when an applicable non-7-day quota (such as a monthly limit) is exhausted, otherwise `null`.
 
 ### Antigravity restricted tool policy
 
-An agent profile with `claude_permission_mode: dontAsk` and an explicit `allowed_tools` array keeps that policy on the `antigravity` backend as well. The engine maps the profile's Claude tool names onto agy definition tools (deny list wins), attaches a `PreToolUse` hook to the main definition that rejects writes outside allowed paths, shell commands outside allowed prefixes, and MCP tools outside `allowed_tools`, and converts the profile workspace's `.claude/agents/*.md` into agy subagent definitions reachable through `invoke_subagent`. The generated bundle lives in the session state directory and is written into `~/.gemini/config/agents` on every turn, including resumed turns, then removed when the turn ends. Profiles without `dontAsk` or without an `allowed_tools` list keep the previous antigravity behavior.
+An agent profile with `claude_permission_mode: dontAsk` and an explicit `allowed_tools` array keeps that policy on the `antigravity` backend as well. The engine maps the profile's Claude tool names onto agy definition tools (deny list wins), attaches a `PreToolUse` hook to the main definition that rejects writes outside allowed paths, shell commands outside allowed prefixes, and MCP tools outside `allowed_tools`, and converts the profile workspace's `.claude/agents/*.md` into agy subagent definitions reachable through `invoke_subagent`. The generated bundle lives in the session state directory and is written into `~/.gemini/config/agents` on every turn, including resumed turns, then removed when the turn ends. Profiles without `dontAsk` or without an `allowed_tools` list keep the previous antigravity behavior. These tool fields come from the central agent profile; an unset field supplies no profile-specific restriction.
+
+### Codex shell rules
+
+On Codex the profile's `Bash` entries are enforced with a Codex `PreToolUse` hook, including when a model preset makes a non-Codex profile run on Codex. Per-request tool overrides are not read.
+
+- `disallowed_tools`: a bare `Bash` blocks every shell command. `Bash(x)` blocks the exact command, and `Bash(x:*)` also blocks `x` followed by arguments. Each part of a compound or multi-line command is checked after dropping heredoc bodies and leading `sudo`, `env`, `VAR=value`, `command`, `exec`, `nohup`, `time` and `!`, and the quoted text of `bash -c`, `sh -c` and `zsh -c` is checked again. Text inside quotes is split as well, so a quoted command can be blocked.
+- `always_load_tools`: `mcp__<server>__<tool>` entries for Soulstream MCP tools that the server marks `_meta["anthropic/alwaysLoad"]: true` in `tools/list`, so Claude Code loads them at session start without a `ToolSearch` round trip. A tool also listed in `disallowed_tools` stays hidden. Central profile only (`null` or omitted means none).
+- `allowed_tools`: read only with `claude_permission_mode: dontAsk`, with the same matching as the Antigravity gate. Without any `Bash` entry every shell command is blocked.
+- Other tools (`Read`, `Edit`, ...) are not restricted by this hook.
+
+Known gaps: Codex lets the command run when the hook times out (10 seconds) or fails to start; input written to an already running process (`write_stdin`) has no hook; commands run through `eval`, a script file or stdin, a variable, a shell keyword such as `then` or `do`, or an option value such as `sudo -u user` are not detected. A Windows install that launches `codex.cmd` through the command shell cannot pass the hook arguments, so a session with shell rules fails to start there.
 
 ## Skill catalog and `load_skill` link blocks
 
@@ -30,7 +41,7 @@ After running `skill_lint.py --json-out <file>`, an agent uploads the report wit
 
 ## MCP tool groups
 
-Running agent sessions connect to the worker's stateless loopback MCP listener at `http://127.0.0.1:MCP_INTERNAL_PORT/mcp/internal`. See [`docs/mcp.md`](../mcp.md) for the complete tool reference and response schemas.
+Running agent sessions connect to the worker's stateless loopback MCP listener at `http://127.0.0.1:MCP_INTERNAL_PORT/mcp/internal`. See [`docs/mcp.md`](../mcp.md) for the tool list source and response schemas.
 
 Major MCP tool groups include:
 
@@ -38,12 +49,18 @@ Major MCP tool groups include:
 - **Session history and search**: `list_sessions`, `search_sessions` (hybrid lexical, bigram BM25, RRF, and optional Jev reranking), `search_session_history` (event-level BM25 search), `list_session_events`, `get_session_event`, `get_session_summary`, `get_session_story`, `get_session_highlight`, and `get_session_turn_summaries`.
 - **Session lifecycle and delegation**: `create_agent_session`, `create_remote_agent_session`, `send_message_to_session`, `get_session_name`, `set_session_name`, and `delete_session`.
   `list_persistent_sessions` returns persistent agent sessions (PAS) with display name, agent, node, status, last activity time, and the full session id to pass to `send_message_to_session`; use it instead of `list_sessions` or `search_sessions` when a request names a PAS.
+  `send_message_to_session` returns the message's `delivery_id`; `get_delivery(delivery_id)` reads its delivery status (`pending`, `queued`, `consumed`, `failed`, `superseded`, `closed`) with the raw ledger state, reason and times, and `list_deliveries` lists one session's deliveries by `target_session_id` or `source_session_id` (HTTP: `GET /api/deliveries/{delivery_id}`, `GET /api/sessions/{session_id}/deliveries?status=`).
+  When a coordinator is configured, it receives card creation notices.
+  Use `send_message_to_coordinator(text, card_id?)` to send a durable request. The coordinator can recover open requests with `list_deliveries(open_requests=true)` and close them with `close_request(delivery_id)`.
+  As an admin, read `GET /api/settings/coordinator`, then use `PUT /api/settings/coordinator` with `session_id` and the returned version as `expectedVersion`. The session must have persistent mode enabled. Send `session_id: null` to clear it.
 - **Folder and card orchestration**: `list_folders`, `list_child_folders`, `browse_folder`, `create_folder`, `rename_folder`, `delete_folder`, `create_card`, `run_card`, `dispatch_work`, `get_card`, `list_cards`, `search_cards`, `update_card_brief`, `set_card_items`, `add_card_item`, `report_card_item`, `update_card_now`, `start_card_work`, `request_card_review`, `set_card_status`, `ask_card_question`, `withdraw_card_question`, `add_card_note`, `list_card_notes`, `add_card_comment`, and `transfer_card_assignee`.
 
-  `dispatch_work` creates work with `title`, sends follow-up instructions to an existing assignee with `card_id`, or replaces that assignee with a new session using `card_id` and `replace_assignee=true`. Replacement inherits omitted node, agent and model settings from the previous session. Its receipt confirms acceptance; inspect the card for execution progress.
+  `dispatch_work` creates work with `title`, sends follow-up instructions to an existing assignee with `card_id`, or replaces that assignee with a new session using `card_id` and `replace_assignee=true`. Replacement inherits omitted node, agent and model settings from the previous session. `attachments` takes the same node file paths as `create_card`: they are stored on the card, a follow-up delivers them to the assignee, and the work is not accepted when a file cannot be read. A session created with `create_agent_session` and a `card_id` receives the card's attachments in its first turn. Its receipt confirms acceptance; inspect the card for execution progress.
 
-  Three internal-only maintenance tools edit cards before their first start. `update_unstarted_card` changes title, request, brief, agent, model preset, node or prerequisite cards (`depends_on`, replaced as a whole; an empty array clears them) of a card that is not archived, has no human or session assignee, is in `todo`/`queued`/`on_hold`, and has no pending execution result; status and queue position stay unchanged. `merge_cards` folds 1 to 9 such source cards into an unstarted target in one transaction, appending request sections, user comments, handoff text, attachments, notes and checklist items while cancelling the sources; if any card is ineligible, nothing changes. `bulk_set_card_status` moves 1 to 20 cards to `todo`/`queued`/`on_hold`/`cancelled` per card and reports one result per card; a connected assignee may only be held or cancelled while its card and session are idle, and the connection and worktree stay. The assigned session of a started card replaces its own prerequisites with the internal-only `set_card_depends_on` (an empty array clears them); when the last prerequisite finishes, the server sends it a `[선행 카드 완료]` message. All three are absent from external ingress, and follow-up instructions to a started or running card still go through `dispatch_work`. `create_card` also takes `depends_on` (up to 10 prerequisite cards by `#N` or UUID) for a queued card, which the queue does not start until its prerequisites are done; `run_card` starts a card without checking them.
-- **Chat UI publication**: `publish_chat_ui(publication_key, document)` publishes validated interactive UI payloads alongside readable fallback markdown in chat.
+  Three internal-only maintenance tools edit cards before their first start. `update_unstarted_card` changes title, request, brief, agent, model preset, node or prerequisite cards (`depends_on`, replaced as a whole; an empty array clears them) of a card that is not archived, has no human or session assignee, is in `todo`/`queued`/`on_hold`, and has no pending execution result; status and queue position stay unchanged. `merge_cards` folds 1 to 9 such source cards into an unstarted target in one transaction, appending request sections, user comments, handoff text, attachments, notes and checklist items while cancelling the sources; if any card is ineligible, nothing changes. `bulk_set_card_status` moves 1 to 20 cards to `todo`/`queued`/`on_hold`/`cancelled` per card and reports one result per card; a connected assignee may only be held or cancelled while its card and session are idle, and the connection and worktree stay. The assigned session of a started card replaces its own prerequisites with the internal-only `set_card_depends_on` (an empty array clears them); when the last prerequisite finishes, the server sends it a `[선행 카드 완료]` message. A verification wait registered with `verification_condition: {"kind":"dependencies"}` resumes the same assignee through the verification wake instead, including when all prerequisites are already met at registration. All three are absent from external ingress, and follow-up instructions to a started or running card still go through `dispatch_work`. `create_card` also takes `depends_on` (up to 10 prerequisite cards by `#N` or UUID) for a queued card, which the queue does not start until its prerequisites are done; `run_card` starts a card without checking them.
+- **Chat UI publication**: `publish_chat_ui(publication_key, document)` assembles an answer in chat from display parts (stats, tables, lists, bars, lines, steps, comparisons, flows, images, small html reports), binds current card, session and node values with `live`, can add interactive fields and controls, and publishes the validated UI payload alongside readable fallback markdown.
+
+- **Tool sequences**: `run_tool_sequence` sends up to 10 steps in one call: card writes (`report_card_item`, `add_card_note`, `update_card_brief`, `request_card_review`, `update_card_now`, `set_card_status`), dispatch (`create_worktree`, `create_agent_session`, `send_message_to_session`) and the scripts `seal_spec` and `haniel_approve`. Later steps read earlier results with `{{steps.<id>.<path>}}`. Card steps are chained on the `card_version` you pass, and the run stops at the first step that fails or whose effect is unknown; `retry_steps` is returned only for a confirmed failure. Restricted sessions cannot use it. Allowing this tool amounts to allowing every tool in its step list, because client allow lists are not checked per step.
 
 ## Worktrees
 
@@ -60,7 +77,7 @@ The control plane tracks active worktree leases so two concurrent sessions canno
 
 Soulstream provides two document surfaces inside folders:
 
-- **Collaborative pages**: backed by Y.Doc snapshots in PostgreSQL (`packages/page-model`) and projected to structured blocks. Agents read and update pages with `get_page`, `find_page`, `get_page_markdown`, `get_backlinks`, `create_page`, `upsert_page_markdown`, `batch_page_operations`. See [`docs/task-page-invariants.md`](../task-page-invariants.md).
+- **Collaborative pages**: backed by Y.Doc snapshots in PostgreSQL (`packages/page-model`) and projected to structured blocks. Agents read and update pages with `get_page`, `find_page`, `get_page_markdown`, `get_backlinks`, `create_page`, `upsert_page_markdown`, `batch_page_operations`.
 - **Folder markdown documents**: lightweight board documents managed via `create_markdown_document`, `get_markdown_document`, `update_markdown_document`, and `delete_markdown_document`.
 
 ## Recurring jobs
@@ -69,21 +86,21 @@ Trusted sessions with a verified owner email, as well as the web dashboard (`Rec
 
 - Tools: `list_recurring_jobs`, `get_recurring_job`, `preview_recurring_schedule`, `create_recurring_job`, `update_recurring_job`, `run_recurring_job`, `archive_recurring_job`, and `list_recurring_job_runs`.
 - Supports recurring cron expressions (`schedule_expressions` with timezone), one-time scheduled runs (`run_at` in ISO 8601 format with offset), and node-connected event runs (`event_trigger` with `type: "node_connected"`, optional `node_id`, `settle_seconds`, `cooldown_seconds`, `repeat`).
-- Updates use compare-and-swap (`expected_version`) validation. See [`docs/recurring-jobs-deployment.md`](../recurring-jobs-deployment.md).
+- Updates use compare-and-swap (`expected_version`) validation.
 
 ## Custom views
 
 Agents can create sandboxed HTML widgets on folder boards using `create_custom_view`, `patch_custom_view`, `get_custom_view`, and `list_custom_views`.
 
 - Custom views run inside an `allow-scripts` sandbox without `allow-same-origin`.
-- External pages published to allowlisted origins (`CUSTOM_VIEW_FRAME_ORIGINS`) can be embedded via `<iframe>`, and live session or task fields can be bound declaratively using `<soul-bind>`. See [`docs/custom-views.md`](../custom-views.md).
+- External pages published to origins configured in Settings > Installation can be embedded via `<iframe>`, and live session or task fields can be bound declaratively using `<soul-bind>`.
 
 ## External LLM ingress
 
 `orch-server-ts` hosts authenticated routes for bots and external LLM connectors:
 
 - **Bot and ephemeral LLM API**: REST and SSE endpoints for creating, observing, and continuing sessions, plus `list_external_llm_recipients` and `send_to_external_llm`. See [`docs/bot-client-api.md`](../bot-client-api.md).
-- **Credential-bound external MCP ingress**: when `MCP_EXTERNAL_INGRESS_ENABLED=true`, external connectors connect to the orchestrator's dedicated MCP ingress route, which owns tool filtering, event subscriptions, and outbound webhook delivery. See [`docs/external-llm-ingress-rollout.md`](../external-llm-ingress-rollout.md) and [`docs/dot-mcp-events.md`](../dot-mcp-events.md).
+- **Credential-bound external MCP ingress**: when `MCP_EXTERNAL_INGRESS_ENABLED=true`, external connectors connect to the orchestrator's dedicated MCP ingress route, which owns tool filtering, event subscriptions, and outbound webhook delivery.
 
 ## Attachments
 

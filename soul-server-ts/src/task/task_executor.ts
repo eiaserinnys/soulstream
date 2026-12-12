@@ -157,6 +157,11 @@ import {
 } from "./persistent_decision.js";
 import { isCacheKeepaliveInput } from "./persistent_keepalive_marker.js";
 import {
+  isTurnResponseEvent,
+  SILENT_TURN_MESSAGE,
+  wouldCompleteWithoutResponse,
+} from "./task_silent_turn_guard.js";
+import {
   buildPersistentDecisionInput,
   completeEventEndedAt,
 } from "./persistent_decision_input.js";
@@ -272,23 +277,23 @@ function recoveredRunnerTerminalObservation(
  * 실패 경로는 `error.message`만 저장하므로 코드를 메시지 앞에 붙여 남긴다.
  */
 function isolateGateFailure(error: unknown): Error {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = isolationPreparationFailureDetail(error) ?? (error instanceof Error ? error.message : String(error));
   switch ((error as { code?: unknown } | null)?.code) {
     case ISOLATION_AUTH_UNAVAILABLE:
-      return new IsolationAuthUnavailableError(`${ISOLATION_AUTH_UNAVAILABLE}: ${message}`, error);
+      return new IsolationAuthUnavailableError(message, error);
     case ISOLATION_POLICY_UNAVAILABLE:
       return new IsolationPreparationPolicyError(
-        `${ISOLATION_POLICY_UNAVAILABLE}: ${message}`,
+        message,
         error,
       );
     case ISOLATION_SHARED_DEPENDENCY_INODE:
       return new IsolationSharedDependencyInodeError(
-        `${ISOLATION_SHARED_DEPENDENCY_INODE}: ${message}`,
+        message,
         error,
       );
     case SESSION_ISOLATION_UNAVAILABLE:
       return new SessionIsolationUnavailableError(
-        `${SESSION_ISOLATION_UNAVAILABLE}: ${message}`,
+        message,
         error,
       );
     default:
@@ -333,6 +338,49 @@ interface PersistentDecisionRuntime {
   >;
 }
 
+export interface TaskExecutorOptions {
+  engineFactory: EngineFactory;
+  db: SessionDB;
+  persistence: EventPersistence;
+  broadcaster: SessionBroadcaster;
+  logger: Logger;
+  contextBuilder: ExecutionContextBuilder;
+  completionNotifier: CompletionNotifier;
+  scheduleToolHandler?: ScheduleToolUseHandler;
+  claudeRuntimeTaskFollowup?: ClaudeRuntimeTaskFollowupPort;
+  deliveryConsumptionRecorder?: Pick<
+    TaskDeliveryLedgerGate,
+    | "recordConsumed"
+    | "recordTurnStarted"
+    | "recordRunnerHandoff"
+    | "discardIfConsumed"
+    | "recordConsumptionFailure"
+    | "recordAdmissionFailure"
+    | "recordRuntimeFollowupRelationConsumed"
+  >;
+  modelCatalog?: Pick<ModelCatalog, "resolve" | "snapshot">;
+  runnerProcessFactory?: RunnerProcessRuntimeFactory;
+  transientEventLogAggregator?: TransientEventLogAggregator;
+  queuedTerminalResume?: (task: Task) => void | Promise<void>;
+  worktreeResolver?: WorktreeExecutionResolver;
+  sessionMutations?: Pick<SessionMutationHost, "setModelSelection">;
+  persistentDecisionRuntime?: PersistentDecisionRuntime;
+  waitForAttachmentRefs?: (sessionId: string) => Promise<unknown>;
+  prepareAttachmentInput?: PrepareAttachmentInput;
+  claudeAccountPoolEnabled?: boolean;
+  /**
+   * 약한 모델 세션 격리 판정 포트. `SESSION_ISOLATION_MODE=off`면 undefined로
+   * 주입되어 판정 호출이 0회다. enforce일 때만 CLI 세션 턴마다 정확히 한 번
+   * `resolveDecision`을 부른다.
+   */
+  sessionIsolation?: SessionIsolationTurnGate;
+  profileWorkspaceResolver?: ProfileWorkspaceResolver;
+  /** 일반 세션 실행 중 한도 전환. 미주입이면 동작하지 않는다. */
+  sessionModelFallbackRuntime?: SessionModelFallbackRuntime;
+  /** 클로드 백그라운드 보유 상한. 넘기면 보유를 풀고 부른 세션에 알린다. */
+  backgroundRetentionCapMs?: number;
+}
+
 /** 거절된 전이가 이 러너가 아닌 낡은 등록의 것이면 그 표시를 잇기 응답에 싣는다. */
 function staleRegistrationMark(verdict: NodeResponseVerdict): { staleRegistration?: true } {
   return verdict.facts.registration === "different" ? { staleRegistration: true } : {};
@@ -367,106 +415,56 @@ export class TaskExecutor {
   private readonly engineTurnRunner: TaskEngineTurnRunner;
   private readonly turnInputBuilder: TaskTurnInputBuilder;
   private readonly deliveryConsumption?: TaskDeliveryConsumption;
+  private readonly queuedTerminalResume: TaskExecutorOptions["queuedTerminalResume"];
   private readonly suspendedRecoveredExecutions =
     new WeakMap<Task, SuspendedRecoveredExecution>();
-  constructor(
-    private readonly engineFactory: EngineFactory,
-    private readonly db: SessionDB,
-    private readonly persistence: EventPersistence,
-    broadcaster: SessionBroadcaster,
-    private readonly logger: Logger,
-    /**
-     * B-6 context_builder DI. undefined일 때 본 PR 이전 동작(task.prompt 직접 사용) 유지 —
-     * legacy 호출자·테스트 환경 호환. 운영 흐름(main.ts)에서는 항상 주입.
-     */
-    contextBuilder?: ExecutionContextBuilder,
-    /**
-     * B-7 피위임 완료 회송. undefined일 때 통지 skip — legacy 호출자·테스트 환경 호환.
-     * 운영 흐름(main.ts)에서는 항상 주입하여 child finalize 후 parent에게 결과 텍스트 송신.
-     *
-     * Legacy caller completion notification 정본의 codex 적응판 (분석 캐시
-     * `roselin/.local/artifacts/analysis/20260518-2125-ts-delegation-return.md` §3-2).
-     */
-    completionNotifier?: CompletionNotifier,
-    scheduleToolHandler?: ScheduleToolUseHandler,
-    private readonly claudeRuntimeTaskFollowup?: ClaudeRuntimeTaskFollowupPort,
-    deliveryConsumptionRecorder?: Pick<
-      TaskDeliveryLedgerGate,
-      | "recordConsumed"
-      | "recordTurnStarted"
-      | "discardIfConsumed"
-      | "recordConsumptionFailure"
-      | "recordAdmissionFailure"
-      | "recordRuntimeFollowupRelationConsumed"
-    >,
-    private readonly modelCatalog?: Pick<ModelCatalog, "resolve" | "snapshot">,
-    private readonly runnerProcessFactory?: RunnerProcessRuntimeFactory,
-    transientEventLogAggregator?: TransientEventLogAggregator,
-    private readonly queuedTerminalResume?: (task: Task) => void | Promise<void>,
-    private readonly worktreeResolver?: WorktreeExecutionResolver,
-    private readonly sessionMutations?: Pick<SessionMutationHost, "setModelSelection">,
-    private readonly persistentDecisionRuntime?: PersistentDecisionRuntime,
-    private readonly waitForAttachmentRefs?: (sessionId: string) => Promise<unknown>,
-    private readonly prepareAttachmentInput?: PrepareAttachmentInput,
-    private readonly claudeAccountPoolEnabled = false,
-    /**
-     * 약한 모델 세션 격리 판정 포트. `SESSION_ISOLATION_MODE=off`면 undefined로
-     * 주입되어 판정 호출이 0회다. enforce일 때만 CLI 세션 턴마다 정확히 한 번
-     * `resolveDecision`을 부른다.
-     */
-    private readonly sessionIsolation?: SessionIsolationTurnGate,
-    private readonly profileWorkspaceResolver?: ProfileWorkspaceResolver,
-    /** 일반 세션 실행 중 한도 전환. 미주입이면 동작하지 않는다. */
-    private readonly sessionModelFallbackRuntime?: SessionModelFallbackRuntime,
-    /** 클로드 백그라운드 보유 상한. 넘기면 보유를 풀고 부른 세션에 알린다. */
-    backgroundRetentionCapMs?: number,
-  ) {
+  constructor(private readonly options: TaskExecutorOptions) {
+    const { db, persistence, broadcaster, logger, completionNotifier } = options;
+    this.queuedTerminalResume = options.queuedTerminalResume;
     this.lifecycleTransition = new TaskLifecycleTransition({
-      logger: this.logger,
+      logger,
       persistence,
       completionNotifier,
       readCentralSession: (sessionId) => db.getSession(sessionId),
     });
     this.executorFinalizer = new TaskExecutorFinalizer({
       lifecycleTransition: this.lifecycleTransition,
-      logger: this.logger,
+      logger,
       notifyBackgroundStopped: async (task, firstSentence) => {
         await this.lifecycleTransition.notifyBackgroundStopped(task, firstSentence);
       },
-      ...(backgroundRetentionCapMs !== undefined ? { retentionCapMs: backgroundRetentionCapMs } : {}),
+      ...(options.backgroundRetentionCapMs !== undefined
+        ? { retentionCapMs: options.backgroundRetentionCapMs }
+        : {}),
     });
     this.engineEventPublisher = new TaskEngineEventPublisher({
       broadcaster,
-      logger: this.logger,
+      logger,
       persistence,
-      ...(transientEventLogAggregator ? { transientEventLogAggregator } : {}),
+      ...(options.transientEventLogAggregator
+        ? { transientEventLogAggregator: options.transientEventLogAggregator }
+        : {}),
     });
-    this.engineFailureRecovery = new TaskEngineFailureRecovery({
-      logger: this.logger,
-    });
+    this.engineFailureRecovery = new TaskEngineFailureRecovery({ logger });
     this.initialMessagePublisher = new TaskInitialMessagePublisher({
       broadcaster,
-      logger: this.logger,
+      logger,
       persistence,
     });
     this.turnInputBuilder = new TaskTurnInputBuilder({
-      contextBuilder,
+      contextBuilder: options.contextBuilder,
       initialMessagePublisher: this.initialMessagePublisher,
-      logger: this.logger,
-      ...(this.prepareAttachmentInput
-        ? { prepareAttachmentInput: this.prepareAttachmentInput }
-        : {}),
-      ...(this.waitForAttachmentRefs
-        ? { waitForAttachmentRefs: this.waitForAttachmentRefs }
-        : {}),
+      logger,
+      prepareAttachmentInput: options.prepareAttachmentInput,
+      waitForAttachmentRefs: options.waitForAttachmentRefs,
     });
     this.engineTurnRunner = new TaskEngineTurnRunner({
-      scheduleToolHandler,
-      modelCatalog: this.modelCatalog,
-      claudeAccountPoolEnabled: this.claudeAccountPoolEnabled,
+      scheduleToolHandler: options.scheduleToolHandler,
+      modelCatalog: options.modelCatalog,
+      claudeAccountPoolEnabled: options.claudeAccountPoolEnabled ?? false,
     });
-    this.deliveryConsumption = deliveryConsumptionRecorder
-      ? new TaskDeliveryConsumption(deliveryConsumptionRecorder, this.logger)
+    this.deliveryConsumption = options.deliveryConsumptionRecorder
+      ? new TaskDeliveryConsumption(options.deliveryConsumptionRecorder, logger)
       : undefined;
   }
 
@@ -481,7 +479,7 @@ export class TaskExecutor {
     agent: AgentProfile,
     activation?: ExecutionActivation,
   ): Promise<void> {
-    assertGenericTaskExecution(task, agent.id);
+    assertGenericTaskExecution(task, agent);
     // Any actual execution start (explicit retry or a new delivery) reopens the
     // drain that a preparation failure closed.
     task.queuedTerminalResumeBlocked = undefined;
@@ -531,10 +529,9 @@ export class TaskExecutor {
     if (!barrier) {
       return this.startExecutionBehindBarrier(task, agent, transferredActivation);
     }
-    task.executionActivation = barrier;
-    void barrier.promise.catch(() => undefined);
+    holdActivation(task, barrier);
     const dropBarrier = (error: unknown): void => {
-      if (task.executionActivation === barrier) task.executionActivation = undefined;
+      releaseActivationSlot(task, barrier);
       void Promise.resolve(barrier.reject(error)).catch(() => undefined);
     };
     try {
@@ -561,7 +558,7 @@ export class TaskExecutor {
         transferredActivation,
       );
     }
-    if (!this.worktreeResolver) {
+    if (!this.options.worktreeResolver) {
       throw new Error(`WORKTREE_UNAVAILABLE: resolver missing for ${task.worktreeId}`);
     }
     if (
@@ -575,10 +572,7 @@ export class TaskExecutor {
       const unavailable = new ProfileWorkspaceUnavailableError(
         `${agent.id} (${task.agentSessionId})`,
       );
-      if (transferredActivation) {
-        task.executionActivation = transferredActivation;
-        void transferredActivation.promise.catch(() => undefined);
-      }
+      holdActivation(task, transferredActivation);
       return this.holdExecutionSlot(
         task,
         this.handleExecutionFailure(task, transferredActivation, unavailable),
@@ -588,7 +582,7 @@ export class TaskExecutor {
       task,
       agent,
       task.worktreeId,
-      this.worktreeResolver,
+      this.options.worktreeResolver,
       transferredActivation,
       profileWorkspaceDir,
     );
@@ -596,8 +590,8 @@ export class TaskExecutor {
   }
 
   private resolveProfileWorkspaceDir(agent: AgentProfile): string | undefined {
-    if (!this.profileWorkspaceResolver) return agent.workspace_dir;
-    return this.profileWorkspaceResolver.resolveProfileWorkspace(agent.id);
+    if (!this.options.profileWorkspaceResolver) return agent.workspace_dir;
+    return this.options.profileWorkspaceResolver.resolveProfileWorkspace(agent.id);
   }
 
   private async resolveWorktreeAndStartExecution(
@@ -617,12 +611,8 @@ export class TaskExecutor {
         `WORKTREE_UNAVAILABLE: ${worktreeId}: ${error instanceof Error ? error.message : String(error)}`,
         { cause: error },
       );
-      const activation = transferredActivation;
-      if (activation) {
-        task.executionActivation = activation;
-        void activation.promise.catch(() => undefined);
-      }
-      await this.handleExecutionFailure(task, activation, unavailable);
+      holdActivation(task, transferredActivation);
+      await this.handleExecutionFailure(task, transferredActivation, unavailable);
       return;
     }
     task.resolvedWorkspaceDir = workspaceDir;
@@ -657,25 +647,27 @@ export class TaskExecutor {
       // 직접 길의 준비 실패는 예전처럼 호출자에게 던진다. 이 클래스가 세운 시동 장벽은 호출자(시작
       // 함수)가 거둔다. 재개 길이 넘긴 장벽만 오류 종료로 끝낸다.
       if (!transferredActivation || this.ownedStartBarriers.has(transferredActivation)) throw error;
-      task.executionActivation = transferredActivation;
-      void transferredActivation.promise.catch(() => undefined);
+      holdActivation(task, transferredActivation);
       const promise = this.handleExecutionFailure(task, transferredActivation, error);
       return executionSlotHeld ? promise : this.holdExecutionSlot(task, promise);
     }
 
-    const shouldDecideArrival = this.shouldDecidePersistentArrival(task);
+    const shouldDecideArrival = this.persistentArrivalRuntime(task) !== undefined;
     const applyingFrom = task.persistentGeneration?.pending?.applyingFrom;
     const needsGenerationReconciliation = applyingFrom !== undefined
       && task.codexThreadId !== applyingFrom;
-    if (!shouldDecideArrival && !needsGenerationReconciliation && !prepared.backendSync) {
+    const prepareResume = (): BackendId => {
       prepareAntigravityResume(task, agent, effectiveTaskBackend(task, agent) === "antigravity"
-        ? this.runnerProcessFactory?.antigravityWorkspace?.(task.agentSessionId) : undefined);
-      beginGenerationRolloverIfPending(task, agent, this.modelCatalog, this.logger);
+        ? this.options.runnerProcessFactory?.antigravityWorkspace?.(task.agentSessionId) : undefined);
+      beginGenerationRolloverIfPending(task, agent, this.options.modelCatalog, this.options.logger);
+      return effectiveTaskBackend(task, agent);
+    };
+    if (!shouldDecideArrival && !needsGenerationReconciliation && !prepared.backendSync) {
       return this.startPreparedExecution(
         task,
         agent,
         prepared,
-        effectiveTaskBackend(task, agent),
+        prepareResume(),
         transferredActivation,
         executionSlotHeld,
       );
@@ -684,24 +676,18 @@ export class TaskExecutor {
     const activation = this.supportsExecutionRegistration()
       ? transferredActivation ?? createExecutionActivation()
       : transferredActivation;
-    if (activation) {
-      task.executionActivation = activation;
-      void activation.promise.catch(() => undefined);
-    }
+    holdActivation(task, activation);
 
     const execution = (async () => {
       try {
         await prepared.backendSync;
         if (shouldDecideArrival) await this.decidePersistentArrival(task);
-        await reconcileGenerationBeforeExecution(task, this.persistence);
-        prepareAntigravityResume(task, agent, effectiveTaskBackend(task, agent) === "antigravity"
-          ? this.runnerProcessFactory?.antigravityWorkspace?.(task.agentSessionId) : undefined);
-        beginGenerationRolloverIfPending(task, agent, this.modelCatalog, this.logger);
+        await reconcileGenerationBeforeExecution(task, this.options.persistence);
         await this.startPreparedExecution(
           task,
           agent,
           prepared,
-          effectiveTaskBackend(task, agent),
+          prepareResume(),
           activation,
           true,
         );
@@ -732,11 +718,7 @@ export class TaskExecutor {
     }
 
     const activation = transferredActivation ?? createExecutionActivation();
-    task.executionActivation = activation;
-    void activation.promise.catch(() => undefined);
-    const releaseActivation = (): void => {
-      if (task.executionActivation === activation) task.executionActivation = undefined;
-    };
+    holdActivation(task, activation);
     const promise = this.startRecordedExecution(
       task,
       agent,
@@ -744,19 +726,19 @@ export class TaskExecutor {
       prepared.retainedRunner,
       () => {
         activation.resolve();
-        releaseActivation();
+        releaseActivationSlot(task, activation);
       },
     ).catch(async (err: unknown) => {
       if (err instanceof RunnerOrphanedSpawnError) {
         await activation.reject(err);
-        releaseActivation();
-        this.logger.error(
+        releaseActivationSlot(task, activation);
+        this.options.logger.error(
           { err, sessionId: task.agentSessionId, proof: err.proof },
           "Spawned runner parent initialization failed; recovery owns the live child",
         );
         return;
       }
-      releaseActivation();
+      releaseActivationSlot(task, activation);
       if (isTerminalTaskStatus(task.status)) {
         await activation.reject(err);
         return;
@@ -774,13 +756,11 @@ export class TaskExecutor {
       ? task.runner
       : undefined;
     if (task.runner && !retainedRunner) {
-      throw new Error(
-        `Task ${task.agentSessionId} already has a runner — concurrent execute not supported`,
-      );
+      throw concurrentExecutionError(task);
     }
-    const presetRuntime = applyModelPresetRuntime(task, agent, this.modelCatalog);
+    const presetRuntime = applyModelPresetRuntime(task, agent, this.options.modelCatalog);
     if (presetRuntime === "preset_unavailable") {
-      this.logger.warn(
+      this.options.logger.warn(
         {
           sessionId: task.agentSessionId,
           modelPreset: task.modelPreset,
@@ -797,87 +777,89 @@ export class TaskExecutor {
       && task.modelPresetBackend !== task.recordedModelBackend) {
       const backend = task.modelPresetBackend;
       const entry = buildModelBackendMetadataEntry(backend);
-      backendSync = this.persistence.enqueueMetadataEffect(task.agentSessionId, entry, {
+      backendSync = this.options.persistence.enqueueMetadataEffect(task.agentSessionId, entry, {
         replaceExistingType: "model_backend",
         waitForAck: true,
       }).then((eventId) => {
-        task.metadata = [...(task.metadata ?? []).filter((item) => item.type !== "model_backend"), entry];
+        task.metadata = withMetadataEntry(task.metadata, entry);
         task.recordedModelBackend = backend;
         if (eventId !== null) task.lastEventId = eventId;
       }).catch((err: unknown) => {
-        this.logger.warn({ err, sessionId: task.agentSessionId }, "model backend metadata persistence failed");
+        this.warnTask(task, err, "model backend metadata persistence failed");
       });
     }
     return { retainedRunner, backendSync };
   }
 
-  private shouldDecidePersistentArrival(task: Task): boolean {
-    if (!this.persistentDecisionRuntime || !this.modelCatalog || task.persistent !== true) {
-      return false;
-    }
+  /** 도착 판정의 조건을 모두 채울 때만 판정에 쓸 런타임을 돌려준다. */
+  private persistentArrivalRuntime(task: Task): PersistentDecisionRuntime | undefined {
+    const runtime = this.options.persistentDecisionRuntime;
+    if (!runtime || !this.options.modelCatalog || task.persistent !== true) return undefined;
     if (
       hasUnappliedOrNonArrivalPendingGeneration(task)
       || task.runnerRetainedForDetachedWork === true
-      || !task.codexThreadId
-    ) return false;
+    ) return undefined;
     const firstIntervention = sortInterventionsByPriority(task.interventionQueue)[0];
-    return !!firstIntervention
-      && !isRuntimeFollowup(firstIntervention)
-      && !isCacheKeepaliveInput(firstIntervention);
+    if (!firstIntervention || isRuntimeFollowup(firstIntervention)) return undefined;
+    return isCacheKeepaliveInput(firstIntervention) ? undefined : runtime;
+  }
+
+  /** 판정 입력을 만들어 판정하고 기록한다. 판정을 못 내리면 건너뛰고 undefined다. */
+  private async decideAndRecordPersistent(
+    runtime: PersistentDecisionRuntime,
+    request: Parameters<typeof buildPersistentDecisionInput>[0],
+    keepaliveResult?: ReturnType<typeof keepaliveResultFor>,
+  ): Promise<ReturnType<typeof decidePersistentGeneration> | undefined> {
+    const { task, trigger } = request;
+    let decision;
+    try {
+      const input = await buildPersistentDecisionInput(request, {
+        db: this.options.db,
+        modelCatalog: this.options.modelCatalog!,
+        providerUsage: runtime.providerUsage,
+        logger: this.options.logger,
+      });
+      decision = decidePersistentGeneration(input);
+    } catch (err) {
+      this.options.logger.warn(
+        { sessionId: task.agentSessionId, trigger, err },
+        "persistent decision skipped",
+      );
+      return undefined;
+    }
+    await this.recordPersistentDecision(task, trigger, decision, keepaliveResult);
+    return decision;
+  }
+
+  private persistentTargetReasoningEffort(task: Task, targetPreset: string) {
+    return persistentSelectionForTarget(
+      task,
+      targetPreset,
+      this.options.modelCatalog?.snapshot().persistent_defaults.fallback_models ?? [],
+    )?.reasoning_effort;
   }
 
   private async decidePersistentArrival(task: Task): Promise<void> {
-    const runtime = this.persistentDecisionRuntime;
-    if (!runtime || !this.modelCatalog || task.persistent !== true) return;
-    if (
-      hasUnappliedOrNonArrivalPendingGeneration(task)
-      || task.runnerRetainedForDetachedWork === true
-      || !task.codexThreadId
-    ) return;
-    const firstIntervention = sortInterventionsByPriority(task.interventionQueue)[0];
-    if (!firstIntervention || isRuntimeFollowup(firstIntervention)) return;
-    if (isCacheKeepaliveInput(firstIntervention)) return;
-
-    const now = new Date();
-    let decision;
-    try {
-      const input = await buildPersistentDecisionInput(
-        { task, trigger: "arrival", now },
-        {
-          db: this.db,
-          modelCatalog: this.modelCatalog,
-          providerUsage: runtime.providerUsage,
-          logger: this.logger,
-        },
-      );
-      decision = decidePersistentGeneration(input);
-    } catch (err) {
-      this.logger.warn(
-        { sessionId: task.agentSessionId, trigger: "arrival", err },
-        "persistent decision skipped",
-      );
-      return;
-    }
-    await this.recordPersistentDecision(task, "arrival", decision);
-    if (decision.action !== "new_generation" || !decision.target_preset) return;
-
-    const targetSelection = persistentSelectionForTarget(
-      task,
-      decision.target_preset,
-      this.modelCatalog?.snapshot().persistent_defaults.fallback_models ?? [],
+    const runtime = this.persistentArrivalRuntime(task);
+    if (!runtime) return;
+    const decision = await this.decideAndRecordPersistent(
+      runtime,
+      { task, trigger: "arrival", now: new Date() },
     );
-    const reasoningEffort = targetSelection?.reasoning_effort;
+    if (decision?.action !== "new_generation" || !decision.target_preset) return;
+    if (!task.codexThreadId && decision.rule !== "arrival.current_exhausted") return;
+
+    const reasoningEffort = this.persistentTargetReasoningEffort(task, decision.target_preset);
     const existingPending = task.persistentGeneration?.pending;
     if (
       existingPending?.applyingFrom !== undefined
       && existingPending.targetModelPreset === decision.target_preset
       && (existingPending.targetReasoningEffort ?? null) === (reasoningEffort ?? null)
     ) return;
-    await runtime.persistentSessions.requestGenerationRollover(task.agentSessionId, {
-      modelPreset: decision.target_preset,
-      ...(reasoningEffort ? { reasoningEffort: reasoningEffort as ReasoningEffort } : {}),
-      reason: `auto:${decision.rule}`,
-    });
+    await runtime.persistentSessions.requestGenerationRollover(
+      task.agentSessionId,
+      generationRolloverRequest(decision.target_preset, reasoningEffort, decision.rule),
+    );
   }
 
   private async decidePersistentTurnEnd(
@@ -885,38 +867,17 @@ export class TaskExecutor {
     completeEvent: SSEEventPayload,
     interventions: readonly InterventionMessage[],
   ): Promise<void> {
-    const runtime = this.persistentDecisionRuntime;
-    if (!runtime || !this.modelCatalog || task.persistent !== true) return;
+    const runtime = this.options.persistentDecisionRuntime;
+    if (!runtime || !this.options.modelCatalog || task.persistent !== true) return;
 
     const now = new Date();
-    let decision;
-    try {
-      const input = await buildPersistentDecisionInput(
-        {
-          task,
-          trigger: "turn_end",
-          now,
-          ...(completeEventEndedAt(completeEvent)
-            ? { lastCallEndedAt: completeEventEndedAt(completeEvent) }
-            : {}),
-        },
-        {
-          db: this.db,
-          modelCatalog: this.modelCatalog,
-          providerUsage: runtime.providerUsage,
-          logger: this.logger,
-        },
-      );
-      decision = decidePersistentGeneration(input);
-    } catch (err) {
-      this.logger.warn(
-        { sessionId: task.agentSessionId, trigger: "turn_end", err },
-        "persistent decision skipped",
-      );
-      return;
-    }
-    const keepaliveResult = keepaliveResultFor(completeEvent, interventions);
-    await this.recordPersistentDecision(task, "turn_end", decision, keepaliveResult);
+    const lastCallEndedAt = completeEventEndedAt(completeEvent);
+    const decision = await this.decideAndRecordPersistent(
+      runtime,
+      { task, trigger: "turn_end", now, ...(lastCallEndedAt ? { lastCallEndedAt } : {}) },
+      keepaliveResultFor(completeEvent, interventions),
+    );
+    if (!decision) return;
     await runtime.scheduleService.deleteCacheKeepaliveSchedules(task.agentSessionId);
     if (decision.action === "schedule_keepalive" && decision.wake_at) {
       await runtime.scheduleService.scheduleCacheKeepalive(
@@ -928,54 +889,31 @@ export class TaskExecutor {
   }
 
   private async decidePersistentLimitHit(task: Task): Promise<void> {
-    const runtime = this.persistentDecisionRuntime;
+    const runtime = this.options.persistentDecisionRuntime;
     if (
       !runtime
-      || !this.modelCatalog
+      || !this.options.modelCatalog
       || task.persistent !== true
       || task.terminationReason !== "limit_hit"
     ) return;
 
     const now = new Date();
     const limitResetAt = task.rateLimitStopInfo?.resetsAt;
-    let decision;
-    try {
-      const input = await buildPersistentDecisionInput(
-        {
-          task,
-          trigger: "limit_hit",
-          now,
-          ...(limitResetAt !== undefined ? { limitResetAt } : {}),
-        },
-        {
-          db: this.db,
-          modelCatalog: this.modelCatalog,
-          providerUsage: runtime.providerUsage,
-          logger: this.logger,
-        },
-      );
-      decision = decidePersistentGeneration(input);
-    } catch (err) {
-      this.logger.warn(
-        { sessionId: task.agentSessionId, trigger: "limit_hit", err },
-        "persistent decision skipped",
-      );
-      return;
-    }
-    await this.recordPersistentDecision(task, "limit_hit", decision);
+    const decision = await this.decideAndRecordPersistent(
+      runtime,
+      { task, trigger: "limit_hit", now, ...(limitResetAt !== undefined ? { limitResetAt } : {}) },
+    );
+    if (!decision) return;
 
     if (decision.action === "new_generation" && decision.target_preset) {
-      const targetSelection = persistentSelectionForTarget(
-        task,
-        decision.target_preset,
-        this.modelCatalog?.snapshot().persistent_defaults.fallback_models ?? [],
+      await runtime.persistentSessions.requestGenerationRollover(
+        task.agentSessionId,
+        generationRolloverRequest(
+          decision.target_preset,
+          this.persistentTargetReasoningEffort(task, decision.target_preset),
+          decision.rule,
+        ),
       );
-      const reasoningEffort = targetSelection?.reasoning_effort;
-      await runtime.persistentSessions.requestGenerationRollover(task.agentSessionId, {
-        modelPreset: decision.target_preset,
-        ...(reasoningEffort ? { reasoningEffort: reasoningEffort as ReasoningEffort } : {}),
-        reason: `auto:${decision.rule}`,
-      });
     }
 
     const scheduleAt = decision.action === "new_generation"
@@ -1020,14 +958,14 @@ export class TaskExecutor {
       timestamp: Date.now() / 1_000,
     } as unknown as SSEEventPayload;
     try {
-      await this.persistence.enqueueEvent(
+      await this.options.persistence.enqueueEvent(
         task.agentSessionId,
         event,
         undefined,
         task.executionRegistration?.registrationId,
       );
     } catch {
-      this.logger.warn(
+      this.options.logger.warn(
         { sessionId: task.agentSessionId, trigger, failureKind: "record" },
         "persistent decision record skipped",
       );
@@ -1045,7 +983,7 @@ export class TaskExecutor {
     if (reusableRunner && (
       reusableRunner.engine.backendId !== backend
       || !runnerIsolationAllowsReuse(reusableRunner.isolation, desiredIsolation)
-      // 초기화에 실패한 러너는 살아 있지 않다. 후보를 버리고 새로 만든다.
+      || task.activeGenerationRollover?.reason === SESSION_MODEL_FALLBACK_REASON
       || dispatcherInitializationFailed(reusableRunner.dispatcher)
     )) {
       await reusableRunner.dispatcher.close();
@@ -1053,17 +991,17 @@ export class TaskExecutor {
       reusableRunner = undefined;
     }
     if (!reusableRunner && desiredIsolation.tier === "restricted"
-      && this.runnerProcessFactory?.isolationSupported !== true) {
+      && this.options.runnerProcessFactory?.isolationSupported !== true) {
       // restricted는 격리를 실제로 준비하는 러너 프로세스 경로 전용이다.
       // 준비 능력이 없으면 in-process로도, 일반 러너로도 내려가지 않는다.
       throw new SessionIsolationUnavailableError(
         `${SESSION_ISOLATION_UNAVAILABLE}: restricted execution requires an isolation-capable runner process path`,
       );
     }
-    let runner = reusableRunner ?? (this.runnerProcessFactory
-      ? this.runnerProcessFactory(task, agent, backend)
+    let runner = reusableRunner ?? (this.options.runnerProcessFactory
+      ? this.options.runnerProcessFactory(task, agent, backend)
       : createInProcessTaskRunnerRuntime(
-          this.engineFactory(agent, backend, task.agentSessionId),
+          this.options.engineFactory(agent, backend, task.agentSessionId),
         ));
     if (reusableRunner) releaseTaskRunner(task, reusableRunner);
     if (!runner.isolation && desiredIsolation.tier === "restricted") {
@@ -1082,7 +1020,7 @@ export class TaskExecutor {
    * 판정 호출 0회다. enforce + CLI 세션이면 정확히 한 번 부른다.
    */
   private async resolveRunnerIsolation(task: Task): Promise<RunnerIsolationIdentity> {
-    const gate = this.sessionIsolation;
+    const gate = this.options.sessionIsolation;
     if (!gate) return fullRunnerIsolation();
     if ((task.sessionType ?? "claude") !== "claude") {
       task.executionSecurity = undefined;
@@ -1099,16 +1037,15 @@ export class TaskExecutor {
     }
     task.executionSecurity = decision ?? undefined;
     if (decision?.tier !== "restricted") return fullRunnerIsolation();
-    let attachedWorktreeIds: readonly string[];
     try {
-      attachedWorktreeIds = await gate.worktreeAttachmentIds(
+      const attachedWorktreeIds = await gate.worktreeAttachmentIds(
         task.agentSessionId,
         task.worktreeId,
       );
+      return desiredRunnerIsolation(decision, gate.policyDigest(), attachedWorktreeIds);
     } catch (error) {
       throw isolateGateFailure(error);
     }
-    return desiredRunnerIsolation(decision, gate.policyDigest(), attachedWorktreeIds);
   }
 
   private startExecutionWithoutRegistration(
@@ -1177,8 +1114,29 @@ export class TaskExecutor {
   ): Promise<void> {
     if (await this.abandonRejectedAttempt(task, activation, error)) return;
     const preparationFailure = executionPreparationFailure(error);
-    const restsOnPriorTerminal = preparationFailure === undefined
-      && activation?.hasFailureCompensation?.() === true;
+    await this.finishFailedExecution(task, activation, error, {
+      restsOnPriorTerminal: preparationFailure === undefined
+        && activation?.hasFailureCompensation?.() === true,
+      rejectOptions: preparationFailure === undefined
+        ? undefined
+        : { skipFailureCompensation: true },
+    });
+  }
+
+  /**
+   * 받아들여지지 않은 거절이 아닌 실행 실패를 이번 시도의 종료로 올린다. 앞 종료에 기대는
+   * 보상이 있으면 먼저 거절해 앞 종료를 되살리고, 되살아났으면 새 종료를 올리지 않는다.
+   */
+  private async finishFailedExecution(
+    task: Task,
+    activation: ExecutionActivation | undefined,
+    error: unknown,
+    { restsOnPriorTerminal, rejectOptions }: {
+      restsOnPriorTerminal: boolean;
+      rejectOptions?: { skipFailureCompensation: boolean };
+    },
+  ): Promise<void> {
+    const preparationFailure = executionPreparationFailure(error);
     try {
       if (restsOnPriorTerminal) {
         await activation?.reject(error);
@@ -1200,16 +1158,9 @@ export class TaskExecutor {
         await this.settlePreparationFailure(task, activation, preparationFailure);
       }
     } finally {
-      if (activation && task.executionActivation === activation) {
-        task.executionActivation = undefined;
-      }
+      releaseActivationSlot(task, activation);
       if (activation && !restsOnPriorTerminal) {
-        await activation.reject(
-          error,
-          preparationFailure === undefined
-            ? undefined
-            : { skipFailureCompensation: true },
-        );
+        await activation.reject(error, rejectOptions);
       }
     }
   }
@@ -1231,7 +1182,7 @@ export class TaskExecutor {
     const attempted = runner !== undefined && task.runner === runner ? runner : undefined;
     const settled = await this.lifecycleTransition.settleRejection(task, rejection, null);
     if (mayMarkCentralError(settled)) return false;
-    this.logger.warn(
+    this.options.logger.warn(
       {
         sessionId: task.agentSessionId,
         cell: settled.decision.cell,
@@ -1245,10 +1196,7 @@ export class TaskExecutor {
         try {
           await attempted.dispatcher.close();
         } catch (closeError) {
-          this.logger.warn(
-            { err: closeError, sessionId: task.agentSessionId },
-            "runner close failed while abandoning a rejected attempt",
-          );
+          this.warnTask(task, closeError, "runner close failed while abandoning a rejected attempt");
         } finally {
           releaseTaskRunner(task, attempted);
         }
@@ -1265,9 +1213,7 @@ export class TaskExecutor {
         await this.lifecycleTransition.releaseLocalOwnershipThroughPorts(task);
       }
     } finally {
-      if (activation && task.executionActivation === activation) {
-        task.executionActivation = undefined;
-      }
+      releaseActivationSlot(task, activation);
       if (activation) {
         await activation.reject(error, { skipFailureCompensation: true });
       }
@@ -1302,20 +1248,16 @@ export class TaskExecutor {
     failure: ExecutionPreparationFailure,
   ): Promise<void> {
     task.queuedTerminalResumeBlocked = true;
-    const owned = failure.interventions;
-    if (owned !== undefined && owned.length > 0) {
-      if (activation) activation.admissionMessage = undefined;
-      for (const message of owned) {
-        removeInterventionMessage(task, message);
-        await this.deliveryConsumption?.recordAdmissionFailure(task, message, failure.detail);
-      }
-      return;
+    const admission = activation?.admissionMessage;
+    const owned = failure.interventions?.length
+      ? failure.interventions
+      : admission ? [admission] : [];
+    if (owned.length === 0) return;
+    if (activation) activation.admissionMessage = undefined;
+    for (const message of owned) {
+      removeInterventionMessage(task, message);
+      await this.deliveryConsumption?.recordAdmissionFailure(task, message, failure.detail);
     }
-    const message = activation?.admissionMessage;
-    if (!activation || !message) return;
-    activation.admissionMessage = undefined;
-    removeInterventionMessage(task, message);
-    await this.deliveryConsumption?.recordAdmissionFailure(task, message, failure.detail);
   }
 
   private async driveQueuedAfterTerminal(task: Task): Promise<void> {
@@ -1324,10 +1266,7 @@ export class TaskExecutor {
       try {
         await interventionBarrier;
       } catch (error) {
-        this.logger.warn(
-          { err: error, sessionId: task.agentSessionId },
-          "running intervention barrier failed after execution terminal",
-        );
+        this.warnTask(task, error, "running intervention barrier failed after execution terminal");
       }
     }
     if (
@@ -1339,10 +1278,7 @@ export class TaskExecutor {
     try {
       await this.queuedTerminalResume?.(task);
     } catch (error) {
-      this.logger.warn(
-        { err: error, sessionId: task.agentSessionId },
-        "queued terminal delivery auto-resume failed",
-      );
+      this.warnTask(task, error, "queued terminal delivery auto-resume failed");
     }
   }
 
@@ -1360,9 +1296,7 @@ export class TaskExecutor {
     try {
       runner = await this.takeOrCreateRunner(task, agent, backend, retainedRunner);
       if (task.runner) {
-        throw new Error(
-          `Task ${task.agentSessionId} already has a runner — concurrent execute not supported`,
-        );
+        throw concurrentExecutionError(task);
       }
       this.attachRunner(task, runner);
       proof = await runner.dispatcher.prepareExecutionIdentity?.();
@@ -1379,7 +1313,7 @@ export class TaskExecutor {
         EventPersistence["recordExecutionRegistrationAndWaitForApplication"]
       >>;
       try {
-        application = await this.persistence.recordExecutionRegistrationAndWaitForApplication(
+        application = await this.options.persistence.recordExecutionRegistrationAndWaitForApplication(
           task.agentSessionId,
           {
             registrationId: proof.registrationId,
@@ -1458,7 +1392,7 @@ export class TaskExecutor {
   }
 
   private supportsExecutionRegistration(): boolean {
-    return typeof this.persistence.recordExecutionRegistrationAndWaitForApplication === "function";
+    return typeof this.options.persistence.recordExecutionRegistrationAndWaitForApplication === "function";
   }
 
   async releaseRetainedClaudeRunner(task: Task): Promise<void> {
@@ -1500,7 +1434,7 @@ export class TaskExecutor {
     task: Task,
     registration: RunnerRegistration,
   ): Promise<boolean> {
-    assertGenericTaskExecution(task, registration.config?.agent?.id);
+    assertGenericTaskExecution(task, registration.config?.agent);
     // Recovery may retain only an already-terminal task with no current execution registration.
     // Finalization retention runs after the central ACK and has a separate lifecycle.
     if (!isTerminalTaskStatus(task.status) || task.executionRegistration !== undefined) {
@@ -1525,7 +1459,7 @@ export class TaskExecutor {
       }
       return retention === "retained";
     }
-    const runner = this.runnerProcessFactory?.recover?.(
+    const runner = this.options.runnerProcessFactory?.recover?.(
       task,
       registration,
       "adopt",
@@ -1552,63 +1486,26 @@ export class TaskExecutor {
     activation?: ExecutionActivation,
     executionSlotHeld = false,
   ): Promise<void> {
-    assertGenericTaskExecution(task, agent.id);
-    if (task.runner) {
-      throw new Error(
-        `Task ${task.agentSessionId} already has a runner — concurrent execute not supported`,
-      );
-    }
+    assertGenericTaskExecution(task, agent);
+    if (task.runner) throw concurrentExecutionError(task);
     this.attachRunner(task, runner);
-    if (activation) {
-      task.executionActivation = activation;
-      void activation.promise.catch(() => undefined);
-    }
+    holdActivation(task, activation);
 
     const promise = (async () => {
       await runner.dispatcher.prepareSession(task.agentSessionId);
       if (activation) {
         task.status = "running";
-        if (task.executionActivation === activation) {
-          task.executionActivation = undefined;
-        }
+        releaseActivationSlot(task, activation);
         activation.resolve();
       }
       await this._consumeEventStream(task, runner, agent);
     })().catch(
+      // _consumeEventStream 내부 try/catch가 못 잡는 외부 throw용 안전망.
       async (err: unknown) => {
         if (await this.abandonRejectedAttempt(task, activation, err, runner)) return;
-        const compensatesRunningTransition =
-          activation?.hasFailureCompensation?.() === true;
-        try {
-          if (compensatesRunningTransition) {
-            await activation?.reject(err);
-            if (isTerminalTaskStatus(task.status)) return;
-          }
-          await task.interruptRequest?.catch(() => false);
-          if (task.terminationEventRecorded && task.terminationReason === "killed") return;
-          // _consumeEventStream 내부 try/catch가 못 잡는 외부 throw용 안전망.
-          const preparationFailure = executionPreparationFailure(err);
-          this.clearPrematureUnknownTermination(task);
-          await this.engineFailureRecovery.recoverFromOuterExecutionFailure(
-            task,
-            preparationFailure?.detail ?? err,
-            preparationFailure?.detail ?? (err instanceof Error ? err.toString() : String(err)),
-          );
-          if (task.terminationEventRecorded !== true) task.completedAt = new Date();
-          await this._finalize(task);
-          if (preparationFailure !== undefined) {
-            await this.settlePreparationFailure(task, activation, preparationFailure);
-          }
-        } finally {
-          if (activation) {
-            if (task.executionActivation === activation) {
-              task.executionActivation = undefined;
-            }
-            if (!compensatesRunningTransition) {
-              await activation.reject(err);
-            }
-          }
-        }
+        await this.finishFailedExecution(task, activation, err, {
+          restsOnPriorTerminal: activation?.hasFailureCompensation?.() === true,
+        });
       },
     );
     return executionSlotHeld ? promise : this.holdExecutionSlot(task, promise);
@@ -1647,7 +1544,7 @@ export class TaskExecutor {
     terminalObservation?: RecoveredRunnerTerminalObservation,
     onAdoptionApplication?: (application?: RunnerAdoptionApplication) => void,
   ): Promise<void> {
-    assertGenericTaskExecution(task, agent.id);
+    assertGenericTaskExecution(task, agent);
     if (task.runner) {
       throw new Error(`Task ${task.agentSessionId} already has a runner`);
     }
@@ -1664,38 +1561,13 @@ export class TaskExecutor {
       // its own attempt UUID so a stored rejection is not replayed; an outbox
       // resend of the same event keeps its dedupe key.
       if (mode === "adopt") {
-        const registrationId = runner.dispatcher.registrationId();
         // 잇기 전이를 기다리는 동안 이 실행이 끝나거나 바뀔 수 있다. 그 사이 도착한 응답은
         // 보낼 때의 실행에만 반영한다. 아래 settle은 이 값을 첫 await 전에 잡아 둔다.
-        const attempt: AdoptionAttempt = {
-          runner,
-          status: task.status,
-          executionCommandId: task.executionRegistration?.executionCommandId,
-          suspended: this.suspendedRecoveredExecutions.get(task),
-          sentRegistrationId: registrationId ?? undefined,
-          fenceRegistrationId: task.executionRegistration?.registrationId
-            ?? task.runnerRecoveryRegistrationId
-            ?? registrationId
-            ?? undefined,
-        };
-        const responseContext: NodeResponseContext = {
-          call: "startup_recovery_adopt",
-          registrationId: registrationId ?? null,
-          retained: task.runnerRetainedForDetachedWork === true,
-        };
-        let application: Awaited<ReturnType<
-          EventPersistence["enqueueRunningTransitionAndWaitForApplication"]
-        >>;
+        const { registrationId, attempt, responseContext } =
+          this.prepareAdoption(task, runner, "startup_recovery_adopt");
+        let application: Awaited<ReturnType<TaskExecutor["sendAdoptionTransition"]>>;
         try {
-          application = await this.persistence
-            .enqueueRunningTransitionAndWaitForApplication(
-              task.agentSessionId,
-              {
-                reviewState: task.reviewState ?? "not_required",
-                transitionId: `adopt:${commandId ?? task.lastEventId}:${randomUUID()}`,
-                ...(registrationId ? { registrationId } : {}),
-              },
-            );
+          application = await this.sendAdoptionTransition(task, commandId, registrationId);
         } catch (error) {
           // dead letter와 격리는 사유 없는 영구 거절이다. 응답으로 받아 같은 길로 가른다.
           const facts = nodeResponseFactsFromError(responseContext, error);
@@ -1781,7 +1653,7 @@ export class TaskExecutor {
     onAdoptionApplication?: (application?: RunnerAdoptionApplication) => void,
   ): Promise<void> {
     // 가드는 기존 호출 규약대로 동기 예외다. 재부착은 턴 판정을 다시 하지 않는다.
-    assertGenericTaskExecution(task, registration.config?.agent?.id);
+    assertGenericTaskExecution(task, registration.config?.agent);
     return this.recoverRegisteredRunnerAfterGuard(
       task,
       registration,
@@ -1811,7 +1683,7 @@ export class TaskExecutor {
     }
     // 격리는 실행이 시작될 때 정해지고, 진행 중인 실행은 시작할 때의 격리로 끝난다.
     // 판정이 바뀌었으면 다음 실행에서 takeOrCreateRunner가 이 러너를 닫고 새로 만든다.
-    const runner = this.runnerProcessFactory?.recover?.(
+    const runner = this.options.runnerProcessFactory?.recover?.(
       task,
       registration,
       mode,
@@ -1846,6 +1718,49 @@ export class TaskExecutor {
     }
   }
 
+  /** 잇기 전이를 보내기 직전의 실행과 응답 판정에 쓸 맥락을 잡는다. */
+  private prepareAdoption(
+    task: Task,
+    runner: TaskRunnerRuntime,
+    call: NodeResponseContext["call"],
+    executionSlot?: AdoptionAttempt["executionSlot"],
+  ) {
+    const registrationId = runner.dispatcher.registrationId();
+    const attempt: AdoptionAttempt = {
+      runner,
+      status: task.status,
+      executionCommandId: task.executionRegistration?.executionCommandId,
+      ...(executionSlot ? { executionSlot } : {}),
+      suspended: this.suspendedRecoveredExecutions.get(task),
+      sentRegistrationId: registrationId ?? undefined,
+      fenceRegistrationId: task.executionRegistration?.registrationId
+        ?? task.runnerRecoveryRegistrationId
+        ?? registrationId
+        ?? undefined,
+    };
+    const responseContext: NodeResponseContext = {
+      call,
+      registrationId: registrationId ?? null,
+      retained: task.runnerRetainedForDetachedWork === true,
+    };
+    return { registrationId, attempt, responseContext };
+  }
+
+  private sendAdoptionTransition(
+    task: Task,
+    commandId: string | undefined,
+    registrationId: string | undefined,
+  ) {
+    return this.options.persistence.enqueueRunningTransitionAndWaitForApplication(
+      task.agentSessionId,
+      {
+        reviewState: task.reviewState ?? "not_required",
+        transitionId: `adopt:${commandId ?? task.lastEventId}:${randomUUID()}`,
+        ...(registrationId ? { registrationId } : {}),
+      },
+    );
+  }
+
   /**
    * Sends only the adoption transition for a runner that is already attached.
    *
@@ -1862,37 +1777,15 @@ export class TaskExecutor {
     }
     // 잇기 전이를 기다리는 동안 이 실행이 끝나거나 바뀔 수 있다(멈춘 실행의 치명 오류 종료 등).
     // 그 사이 도착한 응답은 보낼 때의 실행에만 반영한다.
-    const registrationId = task.runner.dispatcher.registrationId();
-    const attempt: AdoptionAttempt = {
-      runner: task.runner,
-      status: task.status,
-      executionCommandId: task.executionRegistration?.executionCommandId,
-      executionSlot: { expected: task.executionPromise },
-      suspended: this.suspendedRecoveredExecutions.get(task),
-      sentRegistrationId: registrationId ?? undefined,
-      fenceRegistrationId: task.executionRegistration?.registrationId
-        ?? task.runnerRecoveryRegistrationId
-        ?? registrationId
-        ?? undefined,
-    };
-    const responseContext: NodeResponseContext = {
-      call: "attached_runner_adopt",
-      registrationId: registrationId ?? null,
-      retained: task.runnerRetainedForDetachedWork === true,
-    };
-    let application: Awaited<ReturnType<
-      EventPersistence["enqueueRunningTransitionAndWaitForApplication"]
-    >>;
+    const { registrationId, attempt, responseContext } = this.prepareAdoption(
+      task,
+      task.runner,
+      "attached_runner_adopt",
+      { expected: task.executionPromise },
+    );
+    let application: Awaited<ReturnType<TaskExecutor["sendAdoptionTransition"]>>;
     try {
-      application = await this.persistence
-        .enqueueRunningTransitionAndWaitForApplication(
-          task.agentSessionId,
-          {
-            reviewState: task.reviewState ?? "not_required",
-            transitionId: `adopt:${commandId ?? task.lastEventId}:${randomUUID()}`,
-            ...(registrationId ? { registrationId } : {}),
-          },
-        );
+      application = await this.sendAdoptionTransition(task, commandId, registrationId);
     } catch (error) {
       const facts = nodeResponseFactsFromError(responseContext, error);
       if (!facts || facts.route === "no_response") throw error;
@@ -1915,7 +1808,7 @@ export class TaskExecutor {
         this.suspendedRecoveredExecutions.get(task),
       );
       if (!sameExecution) {
-        this.logger.info(
+        this.options.logger.info(
           { sessionId: task.agentSessionId, status: task.status },
           "adoption applied after the execution it was sent for ended; not projecting it onto the task",
         );
@@ -1974,7 +1867,7 @@ export class TaskExecutor {
       attempt,
       this.suspendedRecoveredExecutions.get(task),
     )) {
-      this.logger.info(
+      this.options.logger.info(
         { sessionId: task.agentSessionId, status: task.status },
         "adoption rejection settled after the execution it was sent for ended; not marking the task",
       );
@@ -2010,10 +1903,7 @@ export class TaskExecutor {
           }
         }
       } catch (error) {
-        this.logger.warn(
-          { err: error, sessionId: task.agentSessionId },
-          "central error marking failed after a rejected adoption",
-        );
+        this.warnTask(task, error, "central error marking failed after a rejected adoption");
       }
     }
     return settled;
@@ -2044,10 +1934,7 @@ export class TaskExecutor {
     );
     this.holdExecutionSlot(task, promise);
     void promise.catch((error: unknown) => {
-      this.logger.warn(
-        { err: error, sessionId: task.agentSessionId },
-        "resumed recovered runner execution failed",
-      );
+      this.warnTask(task, error, "resumed recovered runner execution failed");
     });
   }
 
@@ -2087,7 +1974,7 @@ export class TaskExecutor {
         await runner.dispatcher.releaseEventStreamRegistration?.();
       }
     } catch (err) {
-      this.logger.warn(
+      this.options.logger.warn(
         { err, sessionId },
         "unadopted runner host resource release failed; the stream or writer lock may stay held",
       );
@@ -2114,7 +2001,7 @@ export class TaskExecutor {
    * currentTurn=null로 reset, codex_adapter.ts:167-168).
    */
   private resolveModelPriceVersion(_task: Task): string | null {
-    return this.modelCatalog?.snapshot().price_snapshot?.price_version ?? null;
+    return this.options.modelCatalog?.snapshot().price_snapshot?.price_version ?? null;
   }
 
   private async _consumeEventStream(
@@ -2123,12 +2010,17 @@ export class TaskExecutor {
     agent: AgentProfile,
   ): Promise<void> {
     const activeOnEntry = isActiveTaskStatus(task.status);
-    await persistUnavailablePresetFailure(task, this.persistence);
+    await persistUnavailablePresetFailure(task, this.options.persistence);
     if (task.activeGenerationRollover) {
-      if (!this.sessionMutations) {
+      if (!this.options.sessionMutations) {
         throw new Error("Session mutation host is required for persistent generation rollover");
       }
-      await commitGenerationStart(task, this.persistence, this.sessionMutations, this.resolveModelPriceVersion(task));
+      await commitGenerationStart(
+        task,
+        this.options.persistence,
+        this.options.sessionMutations,
+        this.resolveModelPriceVersion(task),
+      );
     }
     // 첫 턴 준비 중 멈춤이나 삭제가 왔으면 첫 턴을 보내지 않는다. 세대 넘김은
     // 이미 멈춘 채 진입한 경우에도 시작을 알리지 않고 다음 실행이 잇는다.
@@ -2145,7 +2037,7 @@ export class TaskExecutor {
       await publishGenerationStarted(
         task,
         initialTurnInput.generationCheckpointStats,
-        this.persistence,
+        this.options.persistence,
       );
     }
     const endedTurnReceipts: TaskDeliveryTurnReceipt[] = [];
@@ -2187,6 +2079,8 @@ export class TaskExecutor {
     endedTurnReceipts: TaskDeliveryTurnReceipt[],
   ): Promise<void> {
     let turnInput = initialTurnInput;
+    const prepareFollowup = (interventions: InterventionMessage[]): Promise<TaskTurnInput> =>
+      this.turnInputBuilder.prepareFollowupTurnInput(task, agent, interventions);
     const replayedUnconsumedRuntimeFollowups = new Set<string | InterventionMessage>();
     const pendingExactRuntimeFollowupReplays: InterventionMessage[] = [];
     while (true) {
@@ -2215,9 +2109,7 @@ export class TaskExecutor {
       );
       if (compactedBeforeTurn && currentTurnInterventions.length > 0) {
         await task.interruptRequest;
-        turnInput = await this.turnInputBuilder.prepareFollowupTurnInput(
-          task,
-          agent,
+        turnInput = await prepareFollowup(
           rejoinUnstartedInterventions(task, currentTurnInterventions),
         );
         currentTurnInterventions = turnInput.interventions ?? [];
@@ -2227,6 +2119,7 @@ export class TaskExecutor {
       const turnReceipt = this.beginDeliveryTurn(task, currentTurnInterventions);
       let turnCompletedEvent: SSEEventPayload | undefined;
       let terminalEvent: SSEEventPayload | undefined;
+      let turnResponded = false;
       const turnStartEventId = task.lastEventId;
       const identity = {
         generation: task.activeGenerationRollover?.number ?? task.persistentGeneration?.number ?? 1,
@@ -2248,64 +2141,60 @@ export class TaskExecutor {
             ...(update.firstCall ? { firstCall: update.firstCall } : {}),
           };
         } else if (update) {
-          await persistGenerationBootstrap(task, update, this.persistence);
+          await persistGenerationBootstrap(task, update, this.options.persistence);
         }
         if (task.persistent === true && update?.bootstrap.contextReset !== true) {
-          await persistGenerationGrowth(task, terminalEvent, identity, eventId, this.persistence);
+          await persistGenerationGrowth(task, terminalEvent, identity, eventId, this.options.persistence);
         }
       };
       const resolveTerminalEventId = async (acknowledgedId: number | null): Promise<number | null> => {
-        if (acknowledgedId !== null || !terminalEvent || typeof this.db.readEvents !== "function") {
+        if (acknowledgedId !== null || !terminalEvent || typeof this.options.db.readEvents !== "function") {
           return acknowledgedId;
         }
         try {
-          const rows = await this.db.readEvents(task.agentSessionId, turnStartEventId, 20, [terminalEvent.type]);
+          const rows = await this.options.db.readEvents(task.agentSessionId, turnStartEventId, 20, [terminalEvent.type]);
           return rows.reduce<number | null>(
             (latest, row) => row.id > turnStartEventId && (latest === null || row.id > latest) ? row.id : latest,
             null,
           );
         } catch (error) {
-          this.logger.warn({ err: error, sessionId: task.agentSessionId }, "terminal event ID lookup failed");
+          this.warnTask(task, error, "terminal event ID lookup failed");
           return null;
         }
       };
+      const recordTerminalEvent = async (completesGeneration: () => boolean): Promise<void> => {
+        const acknowledgedId = runner.eventPersistence === "runner"
+          ? await runner.dispatcher.waitForSessionAck()
+          : await this.options.persistence.waitForSessionAck(task.agentSessionId);
+        const eventId = await resolveTerminalEventId(acknowledgedId);
+        if (eventId !== null) task.lastEventId = Math.max(task.lastEventId, eventId);
+        await saveBootstrap(eventId, completesGeneration());
+      };
       try {
         try {
+          await this.deliveryConsumption?.recordRunnerHandoff(task, currentTurnInterventions);
           for await (const event of this.failOnFatalEngineError(task, this.engineTurnRunner.executeTurn({
-          task,
-          agent,
-          runner,
-          input: {
-            prompt: turnInput.prompt,
-            ...(turnInput.inputMaterialParts !== undefined
-              ? { inputMaterialParts: turnInput.inputMaterialParts }
-              : {}),
-            ...(turnInput.inputUuid !== undefined
-              ? { inputUuid: turnInput.inputUuid }
-              : {}),
-            ...(turnInput.runnerInterventionId !== undefined
-              ? { runnerInterventionId: turnInput.runnerInterventionId }
-              : {}),
-            ...(turnInput.runnerInterventionIds !== undefined
-              ? { runnerInterventionIds: turnInput.runnerInterventionIds }
-              : {}),
-            ...(turnInput.turnOrigin !== undefined
-              ? { turnOrigin: turnInput.turnOrigin }
-              : {}),
-            imageAttachmentPaths: turnInput.imageAttachmentPaths,
-            ...(turnInput.systemPrompt !== undefined
-              ? { systemPrompt: turnInput.systemPrompt }
-              : {}),
-            ...(turnInput.claudeSystemPromptBlocks !== undefined
-              ? { claudeSystemPromptBlocks: turnInput.claudeSystemPromptBlocks }
-              : {}),
-            ...(turnInput.backendSessionRolloverFrom !== undefined
-              ? { backendSessionRolloverFrom: turnInput.backendSessionRolloverFrom }
-              : {}),
-          },
+            task,
+            agent,
+            runner,
+            input: {
+              prompt: turnInput.prompt,
+              imageAttachmentPaths: turnInput.imageAttachmentPaths,
+              ...definedFields(turnInput, [
+                "inputMaterialParts",
+                "inputUuid",
+                "runnerInterventionId",
+                "runnerInterventionIds",
+                "turnOrigin",
+                "systemPrompt",
+                "claudeSystemPromptBlocks",
+                "backendSessionRolloverFrom",
+              ]),
+            },
           }))) {
             if (event.type === "complete") turnCompletedEvent = event;
             if (event.type === "complete" || event.type === "error") terminalEvent = event;
+            turnResponded ||= isTurnResponseEvent(event);
             observeClaudeContextRecoveryEvent(contextRecovery, event);
             await this.observeDeliveryTurn(task, turnReceipt, event);
             await this.engineEventPublisher.publishEngineEvent(task, event, {
@@ -2327,42 +2216,21 @@ export class TaskExecutor {
             ? resolveTurnLoopTransition(task) : undefined;
           const acceptedMidTurnSuccessor = transition?.kind === "continue";
           if (terminalEvent) {
-            const acknowledgedId = runner.eventPersistence === "runner"
-              ? await runner.dispatcher.waitForSessionAck()
-              : await this.persistence.waitForSessionAck(task.agentSessionId);
-            const eventId = await resolveTerminalEventId(acknowledgedId);
-            if (eventId !== null) task.lastEventId = Math.max(task.lastEventId, eventId);
-            await saveBootstrap(eventId, !acceptedMidTurnSuccessor && willCompleteGeneration());
+            await recordTerminalEvent(() => !acceptedMidTurnSuccessor && willCompleteGeneration());
           }
           if (transition?.kind === "continue") {
-            turnInput = await this.turnInputBuilder.prepareFollowupTurnInput(
-              task,
-              agent,
+            turnInput = await prepareFollowup(
               this.withCarriedDeliveries(task, turnReceipt, transition.interventions),
             );
             continue;
           }
           if (turnInput.generationRollover) {
-            await completeGenerationRollover(task, this.persistence);
+            await completeGenerationRollover(task, this.options.persistence);
           }
           break;
         }
-        const acknowledgedId = runner.eventPersistence === "runner"
-        ? await runner.dispatcher.waitForSessionAck()
-        : await this.persistence.waitForSessionAck(task.agentSessionId);
-      const terminalEventId = await resolveTerminalEventId(acknowledgedId);
-      if (terminalEventId !== null) {
-        task.lastEventId = Math.max(task.lastEventId, terminalEventId);
-      }
-      await saveBootstrap(terminalEventId, willCompleteGeneration());
-      await this.setClaudeContextUsage(
-        task,
-        contextRecovery.compactCompleted
-          ? undefined
-          : contextRecovery.latestContextUsage
-            ? { ...contextRecovery.latestContextUsage, observedAtMs: Date.now() }
-            : task.claudeContextUsage,
-      );
+      await recordTerminalEvent(willCompleteGeneration);
+      await this.recordObservedContextUsage(task, contextRecovery);
       const rolloverReason: ClaudeBackendRolloverReason | undefined =
         contextRecovery.promptTooLongMessage !== undefined
           ? "prompt_too_long"
@@ -2380,36 +2248,22 @@ export class TaskExecutor {
           && !contextRecovery.replayUnsafeEventObserved;
         if (canRollover) {
           const nextAttempts = attempts + 1;
-          const metadataEntry = claudeBackendRolloverMetadataEntry({
-            attempts: nextAttempts,
-            phase: "pending",
-            reason: rolloverReason,
-            previousSessionId,
-          });
-          const metadataEventId = await this.persistence.enqueueMetadataEffect(
-            task.agentSessionId,
-            metadataEntry,
+          await this.persistClaudeBackendRollover(
+            task,
+            claudeBackendRolloverMetadataEntry({
+              attempts: nextAttempts,
+              phase: "pending",
+              reason: rolloverReason,
+              previousSessionId,
+            }),
+            `${previousSessionId}:${nextAttempts}`,
             {
-              replaceExistingType: "claude_backend_rollover",
-              waitForAck: true,
-              semanticDedupeKey:
-                `claude-backend-rollover:${task.agentSessionId}:${previousSessionId}:${nextAttempts}`,
-              ...(task.executionRegistration
-                ? { registrationId: task.executionRegistration.registrationId }
-                : {}),
+              claudeBackendRolloverAttempts: nextAttempts,
+              claudeBackendRolloverReason: rolloverReason,
+              claudeBackendRolloverCycleFrom: previousSessionId,
+              pendingClaudeBackendRolloverFrom: previousSessionId,
             },
           );
-          if (metadataEventId !== null) task.lastEventId = metadataEventId;
-          task.metadata = [
-            ...(task.metadata ?? []).filter((entry) =>
-              entry.type !== "claude_backend_rollover",
-            ),
-            metadataEntry,
-          ];
-          task.claudeBackendRolloverAttempts = nextAttempts;
-          task.claudeBackendRolloverReason = rolloverReason;
-          task.claudeBackendRolloverCycleFrom = previousSessionId;
-          task.pendingClaudeBackendRolloverFrom = previousSessionId;
           await this.setClaudeContextUsage(task, undefined);
           turnInput = await this.turnInputBuilder.prepareBackendRolloverTurnInput(
             task,
@@ -2422,7 +2276,7 @@ export class TaskExecutor {
         }
         const fatalMessage = contextRecovery.promptTooLongMessage
           ?? "이전 Claude 대화 기록 파일이 없고, 새 대화로 이어 가는 것도 이번 주기에 이미 한 번 했습니다.";
-        await this.engineEventPublisher.publishEngineEvent(
+        await this.failTurnWithPublishedError(
           task,
           contextRecovery.promptTooLongMessage !== undefined
             ? fatalPromptTooLongEvent(contextRecovery.promptTooLongMessage)
@@ -2432,27 +2286,16 @@ export class TaskExecutor {
                 fatal: true,
                 error_code: CLAUDE_RESUME_TRANSCRIPT_MISSING_ERROR_CODE,
               } as SSEEventPayload,
+          fatalMessage,
         );
-        const fatalEventId = await this.persistence.waitForSessionAck(task.agentSessionId);
-        if (fatalEventId !== null) task.lastEventId = fatalEventId;
-        this.engineFailureRecovery.recoverFromSynthesizedFailure(task, fatalMessage);
         break;
       }
-      if (
-        rolloverCycleFromForTurn !== undefined
-        && task.status === "running"
-        && task.pendingClaudeBackendRolloverFrom === undefined
-        && task.codexThreadId !== undefined
-        && task.codexThreadId !== rolloverCycleFromForTurn
-      ) {
-        await this.completeClaudeBackendRolloverCycle(
-          task,
-          rolloverCycleFromForTurn,
-          task.codexThreadId,
-        );
+      const advancedRollover = advancedClaudeBackendRollover(task, rolloverCycleFromForTurn);
+      if (advancedRollover) {
+        await this.completeClaudeBackendRolloverCycle(task, ...advancedRollover);
       }
       if (turnInput.generationRollover) {
-        await completeGenerationRollover(task, this.persistence);
+        await completeGenerationRollover(task, this.options.persistence);
       }
       if (turnCompletedEvent) {
         await this.decidePersistentTurnEnd(task, turnCompletedEvent, currentTurnInterventions);
@@ -2491,23 +2334,18 @@ export class TaskExecutor {
         const highPriorityInterventions = dequeueInterventionsInLane(task, "high");
         if (highPriorityInterventions.length > 0) {
           await turnReceipt?.consume(task);
-          turnInput = await this.turnInputBuilder.prepareFollowupTurnInput(
-            task,
-            agent,
-            highPriorityInterventions,
-          );
+          turnInput = await prepareFollowup(highPriorityInterventions);
           continue;
         }
       }
       const exactRuntimeFollowupReplay = pendingExactRuntimeFollowupReplays.shift();
       if (exactRuntimeFollowupReplay && task.status === "running") {
         await turnReceipt?.consume(task);
-        turnInput = await this.turnInputBuilder.prepareFollowupTurnInput(
-          task,
-          agent,
-          [exactRuntimeFollowupReplay],
-        );
+        turnInput = await prepareFollowup([exactRuntimeFollowupReplay]);
         continue;
+      }
+      if (wouldCompleteWithoutResponse(task, currentTurnInterventions, turnResponded)) {
+        await this.publishSilentTurnError(task);
       }
       const transition = resolveTurnLoopTransition(task);
       if (transition.kind === "awaiting_runtime") {
@@ -2520,11 +2358,9 @@ export class TaskExecutor {
         endedTurnReceipts,
       );
       if (transition.kind !== "continue") break;
-        turnInput = await this.turnInputBuilder.prepareFollowupTurnInput(
-          task,
-          agent,
-          this.withCarriedDeliveries(task, turnReceipt, transition.interventions),
-        );
+      turnInput = await prepareFollowup(
+        this.withCarriedDeliveries(task, turnReceipt, transition.interventions),
+      );
       } finally {
         if (turnReceipt) endedTurnReceipts.push(turnReceipt);
         this.releaseDeliveryTurn(task, turnReceipt);
@@ -2541,7 +2377,7 @@ export class TaskExecutor {
       this.deliveryConsumption,
       interventions,
       (proof: ClaudeBackgroundConsumptionProof) =>
-        this.claudeRuntimeTaskFollowup?.retireConsumedProof?.(task, proof),
+        this.options.claudeRuntimeTaskFollowup?.retireConsumedProof?.(task, proof),
     );
     task.activeDeliveryTurnReceipt = receipt;
     return receipt;
@@ -2600,37 +2436,65 @@ export class TaskExecutor {
     previousSessionId: string,
     backendSessionId: string,
   ): Promise<void> {
-    const metadataEntry = claudeBackendRolloverMetadataEntry({
-      attempts: 0,
-      phase: "completed",
-      reason: task.claudeBackendRolloverReason ?? "prompt_too_long",
-      previousSessionId,
-      backendSessionId,
-    });
-    const metadataEventId = await this.persistence.enqueueMetadataEffect(
+    await this.persistClaudeBackendRollover(
+      task,
+      claudeBackendRolloverMetadataEntry({
+        attempts: 0,
+        phase: "completed",
+        reason: task.claudeBackendRolloverReason ?? "prompt_too_long",
+        previousSessionId,
+        backendSessionId,
+      }),
+      `${previousSessionId}:${backendSessionId}:completed`,
+      {
+        claudeBackendRolloverAttempts: 0,
+        claudeBackendRolloverReason: undefined,
+        claudeBackendRolloverCycleFrom: undefined,
+        pendingClaudeBackendRolloverFrom: undefined,
+      },
+    );
+  }
+
+  /** 백엔드 넘김 기록이 ACK된 뒤 task의 넘김 상태를 한 번에 맞춘다. */
+  private async persistClaudeBackendRollover(
+    task: Task,
+    metadataEntry: ReturnType<typeof claudeBackendRolloverMetadataEntry>,
+    dedupeSuffix: string,
+    state: Pick<
+      Task,
+      | "claudeBackendRolloverAttempts"
+      | "claudeBackendRolloverReason"
+      | "claudeBackendRolloverCycleFrom"
+      | "pendingClaudeBackendRolloverFrom"
+    >,
+  ): Promise<void> {
+    const metadataEventId = await this.options.persistence.enqueueMetadataEffect(
       task.agentSessionId,
       metadataEntry,
       {
         replaceExistingType: "claude_backend_rollover",
         waitForAck: true,
-        semanticDedupeKey:
-          `claude-backend-rollover:${task.agentSessionId}:${previousSessionId}:${backendSessionId}:completed`,
-        ...(task.executionRegistration
-          ? { registrationId: task.executionRegistration.registrationId }
-          : {}),
+        semanticDedupeKey: `claude-backend-rollover:${task.agentSessionId}:${dedupeSuffix}`,
+        ...registrationFence(task),
       },
     );
     if (metadataEventId !== null) task.lastEventId = metadataEventId;
-    task.metadata = [
-      ...(task.metadata ?? []).filter((entry) =>
-        entry.type !== "claude_backend_rollover",
-      ),
-      metadataEntry,
-    ];
-    task.claudeBackendRolloverAttempts = 0;
-    task.claudeBackendRolloverReason = undefined;
-    task.claudeBackendRolloverCycleFrom = undefined;
-    task.pendingClaudeBackendRolloverFrom = undefined;
+    task.metadata = withMetadataEntry(task.metadata, metadataEntry);
+    Object.assign(task, state);
+  }
+
+  private recordObservedContextUsage(
+    task: Task,
+    observed: ReturnType<typeof createClaudeContextRecoveryObservation>,
+  ): Promise<void> {
+    return this.setClaudeContextUsage(
+      task,
+      observed.compactCompleted
+        ? undefined
+        : observed.latestContextUsage
+          ? { ...observed.latestContextUsage, observedAtMs: Date.now() }
+          : task.claudeContextUsage,
+    );
   }
 
   /**
@@ -2655,26 +2519,15 @@ export class TaskExecutor {
     }
     task.claudeContextUsage = next;
     const metadataEntry = buildClaudeContextUsageMetadataEntry(next ?? null);
-    task.metadata = [
-      ...(task.metadata ?? []).filter((entry) => entry.type !== "claude_context_usage"),
-      metadataEntry,
-    ];
+    task.metadata = withMetadataEntry(task.metadata, metadataEntry);
     try {
-      await this.persistence.enqueueMetadataEffect(
+      await this.options.persistence.enqueueMetadataEffect(
         task.agentSessionId,
         metadataEntry,
-        {
-          replaceExistingType: "claude_context_usage",
-          ...(task.executionRegistration
-            ? { registrationId: task.executionRegistration.registrationId }
-            : {}),
-        },
+        { replaceExistingType: "claude_context_usage", ...registrationFence(task) },
       );
     } catch (err) {
-      this.logger.warn(
-        { err, sessionId: task.agentSessionId },
-        "claude context usage metadata persistence failed",
-      );
+      this.warnTask(task, err, "claude context usage metadata persistence failed");
     }
   }
 
@@ -2684,7 +2537,7 @@ export class TaskExecutor {
     runner: TaskRunnerRuntime,
     incoming?: TaskTurnInput,
   ): Promise<boolean> {
-    const incomingTokens = incoming ? estimateClaudeTurnInputTokens(incoming) : 0;
+    const incomingTokens = incoming ? estimateClaudeTurnInputTokens({ prompt: incoming.prompt }) : 0;
     if (!shouldPreemptivelyCompact(task.claudeContextUsage, incomingTokens)) return false;
     if (
       effectiveTaskBackend(task, agent) !== "claude"
@@ -2716,14 +2569,11 @@ export class TaskExecutor {
           await this.engineEventPublisher.publishEngineEvent(task, contextUsage);
         }
       }
-      const compactEventId = await this.persistence.waitForSessionAck(task.agentSessionId);
+      const compactEventId = await this.options.persistence.waitForSessionAck(task.agentSessionId);
       if (compactEventId !== null) task.lastEventId = compactEventId;
       return true;
     } catch (error) {
-      this.logger.warn(
-        { err: error, sessionId: task.agentSessionId },
-        "Claude preemptive compact failed; prompt-too-long rollover remains available",
-      );
+      this.warnTask(task, error, "Claude preemptive compact failed; prompt-too-long rollover remains available");
       return false;
     } finally {
       await this.setClaudeContextUsage(task, undefined);
@@ -2741,9 +2591,7 @@ export class TaskExecutor {
     const contextRecovery = createClaudeContextRecoveryObservation();
     const terminalTurnReceipts: TaskDeliveryTurnReceipt[] = [];
     const turnReceipt = this.beginDeliveryTurn(task, []);
-    let recoveryFailed = false;
-    let recoveryFailure: unknown;
-    let recoveryPreparationFailure: ExecutionPreparationFailure | undefined;
+    let recoveryFailure: { error: unknown; preparation?: ExecutionPreparationFailure } | undefined;
     let turnReceiptReleased = false;
     try {
       try {
@@ -2759,14 +2607,7 @@ export class TaskExecutor {
           });
           this.collectClaudeRuntimeTaskFollowup(task, event);
         }
-        await this.setClaudeContextUsage(
-          task,
-          contextRecovery.compactCompleted
-            ? undefined
-            : contextRecovery.latestContextUsage
-              ? { ...contextRecovery.latestContextUsage, observedAtMs: Date.now() }
-              : task.claudeContextUsage,
-        );
+        await this.recordObservedContextUsage(task, contextRecovery);
         if (
           terminalObservation === undefined
           && contextRecovery.preemptiveCompactNeeded
@@ -2778,30 +2619,17 @@ export class TaskExecutor {
           contextRecovery.promptTooLongMessage !== undefined
           && task.claudeBackendRolloverCycleFrom !== undefined
         ) {
-          await this.engineEventPublisher.publishEngineEvent(
+          await this.failTurnWithPublishedError(
             task,
             fatalPromptTooLongEvent(contextRecovery.promptTooLongMessage),
-          );
-          const fatalEventId = await this.persistence.waitForSessionAck(task.agentSessionId);
-          if (fatalEventId !== null) task.lastEventId = fatalEventId;
-          this.engineFailureRecovery.recoverFromSynthesizedFailure(
-            task,
             contextRecovery.promptTooLongMessage,
           );
           return;
         }
-        if (
-          task.claudeBackendRolloverCycleFrom !== undefined
-          && task.status === "running"
-          && task.pendingClaudeBackendRolloverFrom === undefined
-          && task.codexThreadId !== undefined
-          && task.codexThreadId !== task.claudeBackendRolloverCycleFrom
-        ) {
-          await this.completeClaudeBackendRolloverCycle(
-            task,
-            task.claudeBackendRolloverCycleFrom,
-            task.codexThreadId,
-          );
+        const advancedRollover =
+          advancedClaudeBackendRollover(task, task.claudeBackendRolloverCycleFrom);
+        if (advancedRollover) {
+          await this.completeClaudeBackendRolloverCycle(task, ...advancedRollover);
         }
         await this.flushClaudeRuntimeTaskFollowups(task);
         await task.interruptRequest;
@@ -2817,36 +2645,13 @@ export class TaskExecutor {
         if (preparationFailure?.interventions !== undefined) throw error;
         const disposition = await this.engineFailureRecovery.recoverFromExecuteFailure(task, error);
         if (disposition === "stop_on_error") {
-          recoveryFailed = true;
-          recoveryFailure = error;
-          recoveryPreparationFailure = preparationFailure;
+          recoveryFailure = { error, preparation: preparationFailure };
         }
       }
-      if (!recoveryFailed) {
+      if (!recoveryFailure) {
         const transition = resolveTurnLoopTransition(task);
         if (transition.kind === "awaiting_runtime") {
           await this.publishPendingClaudeRuntimeAfterTurnError(task);
-        } else if (transition.kind === "continue") {
-          await this.settleDeliveryTurn(
-            task,
-            turnReceipt,
-            transition,
-            terminalTurnReceipts,
-          );
-          this.releaseDeliveryTurn(task, turnReceipt);
-          turnReceiptReleased = true;
-          const followupTurnInput = await this.turnInputBuilder.prepareFollowupTurnInput(
-            task,
-            agent,
-            transition.interventions,
-          );
-          await this.consumeTurnLoop(
-            task,
-            agent,
-            runner,
-            followupTurnInput,
-            terminalTurnReceipts,
-          );
         } else {
           await this.settleDeliveryTurn(
             task,
@@ -2854,6 +2659,22 @@ export class TaskExecutor {
             transition,
             terminalTurnReceipts,
           );
+          if (transition.kind === "continue") {
+            this.releaseDeliveryTurn(task, turnReceipt);
+            turnReceiptReleased = true;
+            const followupTurnInput = await this.turnInputBuilder.prepareFollowupTurnInput(
+              task,
+              agent,
+              transition.interventions,
+            );
+            await this.consumeTurnLoop(
+              task,
+              agent,
+              runner,
+              followupTurnInput,
+              terminalTurnReceipts,
+            );
+          }
         }
       }
     } catch (error) {
@@ -2870,34 +2691,55 @@ export class TaskExecutor {
       } else {
         await this.engineFailureRecovery.recoverFromExecuteFailure(task, error);
       }
-      recoveryFailed = true;
-      recoveryFailure = error;
-      recoveryPreparationFailure = preparationFailure;
+      recoveryFailure = { error, preparation: preparationFailure };
     } finally {
       if (!turnReceiptReleased) this.releaseDeliveryTurn(task, turnReceipt);
       try {
         const lastAcknowledgedEventId = await runner.dispatcher.waitForSessionAck();
         if (lastAcknowledgedEventId !== null) task.lastEventId = lastAcknowledgedEventId;
       } catch (error) {
-        this.logger.warn(
-          { err: error, sessionId: task.agentSessionId },
-          "runner recovery ACK drain failed",
-        );
+        this.warnTask(task, error, "runner recovery ACK drain failed");
       }
       if (task.terminationEventRecorded !== true) task.completedAt = new Date();
       await this._finalize(
         task,
         () => this.settleEndedTurnReceipts(task, terminalTurnReceipts),
       );
-      if (recoveryPreparationFailure !== undefined) {
-        await this.settlePreparationFailure(task, undefined, recoveryPreparationFailure);
+      if (recoveryFailure?.preparation !== undefined) {
+        await this.settlePreparationFailure(task, undefined, recoveryFailure.preparation);
       }
     }
     // Startup adoption owns a live child. Its caller must be able to re-check
     // that ownership and replace a dead/unreachable registration. Offline
     // terminal replay intentionally keeps the historical swallow-and-finalize
     // contract because the durable terminal error is the replay result.
-    if (recoveryFailed && propagateFailure) throw recoveryFailure;
+    if (recoveryFailure && propagateFailure) throw recoveryFailure.error;
+  }
+
+  private async publishSilentTurnError(task: Task): Promise<void> {
+    this.options.logger.warn({ sessionId: task.agentSessionId }, "engine turn ended without any response");
+    await this.failTurnWithPublishedError(task, {
+      type: "error",
+      message: SILENT_TURN_MESSAGE,
+      error_code: "engine_silent_turn",
+      fatal: true,
+    } as SSEEventPayload, SILENT_TURN_MESSAGE);
+  }
+
+  /** 치명 오류 이벤트를 올리고 ACK까지 반영한 뒤 task를 실패로 확정한다. */
+  private async failTurnWithPublishedError(
+    task: Task,
+    event: SSEEventPayload,
+    message: string,
+  ): Promise<void> {
+    await this.engineEventPublisher.publishEngineEvent(task, event);
+    const errorEventId = await this.options.persistence.waitForSessionAck(task.agentSessionId);
+    if (errorEventId !== null) task.lastEventId = errorEventId;
+    this.engineFailureRecovery.recoverFromSynthesizedFailure(task, message);
+  }
+
+  private warnTask(task: Task, err: unknown, message: string): void {
+    this.options.logger.warn({ err, sessionId: task.agentSessionId }, message);
   }
 
   private async publishPendingClaudeRuntimeAfterTurnError(task: Task): Promise<void> {
@@ -2920,26 +2762,20 @@ export class TaskExecutor {
   }
 
   private collectClaudeRuntimeTaskFollowup(task: Task, event: SSEEventPayload): void {
-    if (!this.claudeRuntimeTaskFollowup) return;
+    if (!this.options.claudeRuntimeTaskFollowup) return;
     try {
-      this.claudeRuntimeTaskFollowup.collect(task, event);
+      this.options.claudeRuntimeTaskFollowup.collect(task, event);
     } catch (err) {
-      this.logger.warn(
-        { err, sessionId: task.agentSessionId },
-        "Claude runtime task follow-up collection failed",
-      );
+      this.warnTask(task, err, "Claude runtime task follow-up collection failed");
     }
   }
 
   private async flushClaudeRuntimeTaskFollowups(task: Task): Promise<void> {
-    if (!this.claudeRuntimeTaskFollowup) return;
+    if (!this.options.claudeRuntimeTaskFollowup) return;
     try {
-      await this.claudeRuntimeTaskFollowup.flush(task);
+      await this.options.claudeRuntimeTaskFollowup.flush(task);
     } catch (err) {
-      this.logger.warn(
-        { err, sessionId: task.agentSessionId },
-        "Claude runtime task follow-up flush failed",
-      );
+      this.warnTask(task, err, "Claude runtime task follow-up flush failed");
       await this.publishClaudeRuntimeFollowupEnqueueFailed(task, err);
     }
   }
@@ -2960,7 +2796,7 @@ export class TaskExecutor {
       receipt.hasConsumptionReceipt(intervention);
     if (consumptionReceiptObserved) {
       if (!reason) return false;
-      this.logger.info(
+      this.options.logger.info(
         {
           sessionId: task.agentSessionId,
           deliveryId: intervention.deliveryId,
@@ -2986,13 +2822,13 @@ export class TaskExecutor {
     if (!alreadyReplayed) {
       replayedInExecution.add(replayKey);
       pendingExactReplays.push(intervention);
-      this.logger.warn(
+      this.options.logger.warn(
         details,
         "Claude runtime task follow-up had no consumption receipt; replaying the same delivery once",
       );
       return true;
     }
-    this.logger.warn(
+    this.options.logger.warn(
       details,
       "Claude runtime task follow-up still had no consumption receipt after exact replay; original delivery remains replayable",
     );
@@ -3061,7 +2897,7 @@ export class TaskExecutor {
     // 활성이면 종료를 잇고, 다음 읽기가 서면 그 읽기가 이 오류로 끝난다.
     const endedExecution = this.fatalReadEnded.get(task);
     if (endedExecution !== undefined && task.executionPromise === endedExecution) {
-      this.logger.warn(
+      this.options.logger.warn(
         { sessionId: task.agentSessionId, message },
         "fatal engine error arrived after the turn output ended; holding it until the execution settles",
       );
@@ -3089,10 +2925,7 @@ export class TaskExecutor {
     this.lateFatalEngineErrors.delete(task);
     if (!isActiveTaskStatus(task.status)) return;
     void this.terminateWithFatalEngineError(task, held.message).catch((error: unknown) => {
-      this.logger.warn(
-        { err: error, sessionId: task.agentSessionId },
-        "late fatal engine error termination failed",
-      );
+      this.warnTask(task, error, "late fatal engine error termination failed");
     });
   }
 
@@ -3191,14 +3024,16 @@ export class TaskExecutor {
     await this.decidePersistentLimitHit(task);
   }
 
-  /**
-   * 한도로 끝나는 일반 세션이면 다음 모델 pending을 terminal 저장 전에 남긴다.
-   * `true`면 finalize의 notify 단계에서 이어가기 예약을 판정한다.
-   */
   private async prepareSessionModelFallback(task: Task): Promise<boolean> {
-    const runtime = this.sessionModelFallbackRuntime;
+    const runtime = this.options.sessionModelFallbackRuntime;
     if (!runtime || task.persistent === true) return false;
-    if (task.persistentGeneration?.pending?.reason === SESSION_MODEL_FALLBACK_REASON) {
+    const pending = task.persistentGeneration?.pending;
+    if (pending?.reason === SESSION_MODEL_FALLBACK_REASON) {
+      if (task.activeGenerationRollover?.reason !== SESSION_MODEL_FALLBACK_REASON
+        || task.modelPreset !== pending.targetModelPreset) {
+        await this.cancelSessionModelFallback(task);
+        return false;
+      }
       return true;
     }
     try {
@@ -3210,10 +3045,7 @@ export class TaskExecutor {
       );
       return true;
     } catch (err) {
-      this.logger.warn(
-        { err, sessionId: task.agentSessionId },
-        "session model fallback pending save failed",
-      );
+      this.warnTask(task, err, "session model fallback pending save failed");
       return false;
     }
   }
@@ -3227,7 +3059,7 @@ export class TaskExecutor {
     task: Task,
     terminalTransitionApplied: boolean,
   ): Promise<boolean> {
-    const runtime = this.sessionModelFallbackRuntime;
+    const runtime = this.options.sessionModelFallbackRuntime;
     const pending = task.persistentGeneration?.pending;
     if (!runtime || pending?.reason !== SESSION_MODEL_FALLBACK_REASON) return false;
     const terminalEventId = task.terminalEventId;
@@ -3246,10 +3078,7 @@ export class TaskExecutor {
       );
       return true;
     } catch (err) {
-      this.logger.warn(
-        { err, sessionId: task.agentSessionId },
-        "session model fallback resume schedule failed",
-      );
+      this.warnTask(task, err, "session model fallback resume schedule failed");
       await this.cancelSessionModelFallback(task);
       return false;
     }
@@ -3257,13 +3086,10 @@ export class TaskExecutor {
 
   private async cancelSessionModelFallback(task: Task): Promise<void> {
     try {
-      await this.sessionModelFallbackRuntime?.persistentSessions
+      await this.options.sessionModelFallbackRuntime?.persistentSessions
         .cancelPendingGenerationRollover(task.agentSessionId);
     } catch (err) {
-      this.logger.warn(
-        { err, sessionId: task.agentSessionId },
-        "session model fallback pending cancel failed",
-      );
+      this.warnTask(task, err, "session model fallback pending cancel failed");
     }
   }
 
@@ -3275,6 +3101,76 @@ export class TaskExecutor {
     // turn loop's finally; settle each receipt once.
     for (const receipt of new Set(receipts)) await receipt.settleEndedTurn(task);
   }
+}
+
+/** 시동 장벽을 task에 세운다. 거절이 처리기 없이 새지 않게 처리됨으로 표시한다. */
+function holdActivation(task: Task, activation: ExecutionActivation | undefined): void {
+  if (!activation) return;
+  task.executionActivation = activation;
+  void activation.promise.catch(() => undefined);
+}
+
+function releaseActivationSlot(task: Task, activation: ExecutionActivation | undefined): void {
+  if (activation && task.executionActivation === activation) {
+    task.executionActivation = undefined;
+  }
+}
+
+function concurrentExecutionError(task: Task): Error {
+  return new Error(
+    `Task ${task.agentSessionId} already has a runner — concurrent execute not supported`,
+  );
+}
+
+function withMetadataEntry(
+  metadata: Task["metadata"],
+  entry: Record<string, unknown>,
+): NonNullable<Task["metadata"]> {
+  return [...(metadata ?? []).filter((item) => item.type !== entry.type), entry];
+}
+
+function registrationFence(task: Task): { registrationId?: string } {
+  return task.executionRegistration
+    ? { registrationId: task.executionRegistration.registrationId }
+    : {};
+}
+
+/** 값이 있는 칸만 옮긴다. `undefined`인 칸은 속성 자체를 만들지 않는다. */
+function definedFields<T extends object, K extends keyof T>(
+  source: T,
+  keys: readonly K[],
+): Partial<Pick<T, K>> {
+  const picked: Partial<Pick<T, K>> = {};
+  for (const key of keys) {
+    if (source[key] !== undefined) picked[key] = source[key];
+  }
+  return picked;
+}
+
+function generationRolloverRequest(
+  modelPreset: string,
+  reasoningEffort: string | null | undefined,
+  rule: ReturnType<typeof decidePersistentGeneration>["rule"],
+) {
+  return {
+    modelPreset,
+    ...(reasoningEffort ? { reasoningEffort: reasoningEffort as ReasoningEffort } : {}),
+    reason: `auto:${rule}`,
+  };
+}
+
+/** 백엔드 넘김 주기가 새 대화로 넘어가 끝낼 수 있으면 [앞 대화, 새 대화]다. */
+function advancedClaudeBackendRollover(
+  task: Task,
+  cycleFrom: string | undefined,
+): [string, string] | undefined {
+  return cycleFrom !== undefined
+    && task.status === "running"
+    && task.pendingClaudeBackendRolloverFrom === undefined
+    && task.codexThreadId !== undefined
+    && task.codexThreadId !== cycleFrom
+    ? [cycleFrom, task.codexThreadId]
+    : undefined;
 }
 
 function hasUnappliedOrNonArrivalPendingGeneration(task: Task): boolean {

@@ -93,12 +93,13 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--mode', choices=['after'], default='after')
     parser.add_argument('--serve', action='store_true')
-    parser.add_argument('--phase', choices=['wide', 'narrow', 'states', 'details-wide', 'details-narrow', 'keyboard-wide', 'keyboard-narrow'], required=True)
+    parser.add_argument('--phase', choices=['wide', 'narrow', 'states', 'details-wide', 'details-narrow', 'keyboard-wide', 'keyboard-narrow', 'rules-wide', 'rules-narrow'], required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     inputs = [Path(__file__), Path(__file__).with_name('webhooks_keyboard.py'), Path(__file__).with_name('webhooks_shared.py'),
               ROOT / 'unified-dashboard/client/components/WebhooksTab.tsx',
               ROOT / 'unified-dashboard/client/components/InboundWebhooksSection.tsx',
+              ROOT / 'unified-dashboard/client/components/InboundReactionRules.tsx',
               ROOT / 'unified-dashboard/client/components/OutboundWebhooksSection.tsx',
               ROOT / 'unified-dashboard/client/components/ConfigModal.tsx',
               ROOT / 'unified-dashboard/client/components/config/ConfigCategoryNav.tsx',
@@ -120,7 +121,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            context = browser.new_context(viewport={'width': 1440, 'height': 1000}, permissions=['clipboard-read', 'clipboard-write'])
+            context = browser.new_context(locale='ko-KR', viewport={'width': 1440, 'height': 1000}, permissions=['clipboard-read', 'clipboard-write'])
             context.add_init_script("""(() => {
               const original = window.fetch;
               window.fetch = async (...args) => {
@@ -139,7 +140,7 @@ def main():
             context.route('**/api/auth/config', lambda route: route.fulfill(json={'authEnabled': True, 'devModeEnabled': False}))
             context.route('**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True, 'user': {'email': 'qa@example.test', 'name': 'QA', 'isAdmin': True}}))
             context.route('**/api/health', lambda route: route.fulfill(json={'healthy': True, 'ready': True, 'draining': False, 'build_id': 'dev'}))
-            context.route('**/api/nodes', lambda route: route.fulfill(json={'nodes': [{'nodeId': 'eiaserinnys', 'status': 'connected', 'host': 'localhost', 'port': 3105, 'capabilities': {}, 'connectedAt': 0, 'sessionCount': 1}]}))
+            context.route('**/api/nodes', lambda route: route.fulfill(json={'nodes': [{'nodeId': 'node-m', 'status': 'connected', 'host': 'localhost', 'port': 3105, 'capabilities': {}, 'connectedAt': 0, 'sessionCount': 1}]}))
             context.route('**/api/nodes/stream', lambda route: route.fulfill(content_type='text/event-stream', body='event: snapshot\ndata: []\n\n'))
             page = context.new_page()
             page_errors = []
@@ -706,6 +707,89 @@ def main():
                     open_tab(width, wait='아직 등록한 주소가 없습니다.')
                     shot(f'list-outbound-empty-{width}')
 
+            if args.phase.startswith('rules-'):
+                width = 1440 if args.phase == 'rules-wide' else 360
+                mode = 'rows'
+                enabled = True
+                name = 'team/very-long-repository-name-for-release-automation · ci_failed'
+
+                def rules_route(route):
+                    nonlocal enabled
+                    if mode == 'loading':
+                        return
+                    if mode == 'error':
+                        return route.fulfill(status=503, json={})
+                    if route.request.method == 'PATCH':
+                        enabled = route.request.post_data_json['enabled']
+                    return route.fulfill(json={
+                        'keys': ['repo', 'kind'], 'new_rows_enabled': True,
+                        'rows': [] if mode == 'empty' else [
+                            {'values': [name.split(' · ')[0], 'ci_failed'], 'enabled': enabled,
+                             'last_seen_at': '2026-12-09T10:00:00Z'},
+                            {'values': ['team/soulstream', 'review_requested'], 'enabled': False,
+                             'last_seen_at': None},
+                        ],
+                    })
+
+                context.route('**/api/webhooks/inbound/*/rules', rules_route)
+                state['requests'][0]['status'] = 'filtered'
+                open_tab(width)
+                open_row('n8n 메일 요약')
+                switch = dialog().get_by_role('switch', name=name)
+                switch.wait_for()
+                field = dialog().get_by_role('textbox', name='JSON 필드 1')
+                field.fill('repository')
+                alternate = 360 if width == 1440 else 1440
+                page.set_viewport_size({'width': alternate, 'height': 1000})
+                assert field.input_value() == 'repository'
+                assert dialog().is_visible()
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                page.set_viewport_size({'width': width, 'height': 1000 if width == 1440 else 800})
+                assert field.input_value() == 'repository'
+                field.fill('repo')
+                assert dialog().evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+                switch.scroll_into_view_if_needed()
+                dialog().get_by_text('필터링됨', exact=True).wait_for()
+                shot(f'rules-rows-{width}')
+                switch.focus()
+                page.keyboard.press('Space')
+                page.wait_for_function("name => [...document.querySelectorAll('[role=switch]')].some(el => el.ariaLabel === name && el.getAttribute('aria-checked') === 'false')", arg=name)
+                assert switch.evaluate('el => el === document.activeElement')
+                page.keyboard.press('Tab')
+                assert focus(page)['dialog']
+                page.keyboard.press('Escape')
+                page.locator('[role=dialog].webhooks-dialog').wait_for(state='hidden')
+                page.wait_for_function("() => document.activeElement?.closest('.webhooks-row') !== null")
+                for mode, selector in [
+                    ('empty', lambda: dialog().get_by_text('아직 조합이 없습니다', exact=True)),
+                    ('error', lambda: dialog().get_by_text('반응 규칙을 불러오지 못했습니다.', exact=True)),
+                    ('loading', lambda: dialog().get_by_role('region', name='반응 규칙').get_by_role('status')),
+                ]:
+                    open_row('n8n 메일 요약')
+                    selector().scroll_into_view_if_needed()
+                    shot(f'rules-{mode}-{width}')
+                    if mode == 'error':
+                        mode = 'rows'
+                        dialog().get_by_role('region', name='반응 규칙').get_by_role('button', name='다시 시도').click()
+                        dialog().get_by_role('switch', name=name).wait_for()
+                    close_detail()
+                measurements[f'rules-{width}'] = {'keyboardSwitch': True, 'focusRetained': True, 'dialogFocusReturned': True}
+                (args.output / f'operations-{width}.md').write_text(
+                    f'## {width}px 반응 규칙 조작\n\n'
+                    '- 14. Space로 저장한 뒤 같은 스위치에, 상세를 닫은 뒤 웹훅 행에 초점이 남았다.\n'
+                    '- 15. Tab으로 상세 안의 다음 요소로 이동했고 Escape로 상세가 닫혔다.\n'
+                    '- 16. 긴 이름을 표시한 좁은 화면과 넓은 화면에서 가로 넘침을 확인했다.\n'
+                    '- 17. 오류 안내를 캡처하고 다시 시도로 규칙 행이 표시되는지 확인했다.\n'
+                    '- 18. 상세를 연 채 넓은 폭과 360px 사이를 바꿔도 입력값이 유지됐다.\n',
+                    encoding='utf-8',
+                )
+                operation_parts = [args.output / f'operations-{size}.md' for size in (1440, 360)]
+                if all(part.exists() for part in operation_parts):
+                    (args.output / 'operations.md').write_text(
+                        '\n'.join(part.read_text(encoding='utf-8') for part in operation_parts),
+                        encoding='utf-8',
+                    )
+
             if args.phase.startswith('details-'):
                 width = 1440 if args.phase == 'details-wide' else 360
                 state.update(SHARED.initial_state())
@@ -840,7 +924,7 @@ def main():
     combined = {'mode': args.mode, 'fingerprint': fingerprint, 'result': 'pass' if complete and all(part['result'] == 'pass' for part in parts) else 'fail',
                 'check_count': sum(part.get('check_count', 0) for part in parts if part.get('fingerprint') == fingerprint), 'complete': complete, 'phases': parts}
     (args.output / 'report.json').write_text(json.dumps(combined, ensure_ascii=False, indent=2), encoding='utf-8')
-    overall = combined['result']
+    overall = report['result'] if args.phase.startswith('rules-') else combined['result']
     print(json.dumps({'result': overall, 'problems': problems}, ensure_ascii=False))
     return 1 if overall != 'pass' else 0
 

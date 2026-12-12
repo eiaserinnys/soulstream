@@ -8,11 +8,12 @@
 
 import { createElement } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useOrchestratorStore, type OrchestratorNode } from "../store/orchestrator-store";
+import { createDomView, macrotasks } from "../tests/dom_test_helpers";
 
 const createDashboardSession = vi.fn();
 vi.mock("../lib/session-create", () => ({
@@ -29,7 +30,7 @@ vi.mock("@seosoyoung/soul-ui/page", () => ({
 const { SessionSuccessionModal } = await import("./SessionSuccessionModal");
 
 const OPUS = {
-  id: "claude-opus",
+  id: "claude-sigma",
   label: "Claude - Opus",
   backend: "claude",
   available: true,
@@ -42,15 +43,15 @@ const OPUS = {
 };
 const ASTRA = {
   ...OPUS,
-  id: "codex-6-astra",
-  label: "Codex - 6 Astra",
+  id: "codex-6-kilo",
+  label: "Codex - 6 Kilo",
   backend: "codex",
   supported_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
   default_effort: "medium",
 };
 const KIMI = {
   ...OPUS,
-  id: "kimi-3",
+  id: "kimi-whiskey",
   label: "Kimi - 3",
   supported_efforts: undefined,
   default_effort: undefined,
@@ -71,23 +72,21 @@ function node(nodeId: string): OrchestratorNode {
 let container: HTMLDivElement;
 let root: Root;
 
-function stubFetch(presets: unknown[], agentDefaultPreset = "claude-opus") {
-  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.includes("model-presets")) {
-      return Promise.resolve({ ok: true, json: async () => ({ model_presets: presets }) } as Response);
-    }
-    return Promise.resolve({
-      ok: true,
-      json: async () => ({ agents: [{ id: "roselin", name: "roselin", default_preset: agentDefaultPreset }] }),
-    } as Response);
-  }));
+const ok = (body: unknown) => Promise.resolve({ ok: true, json: async () => body } as Response);
+const agents = (defaultPreset = "claude-sigma") => ({ agents: [{ id: "agent-q", name: "agent-q", default_preset: defaultPreset }] });
+
+function stubFetch(presets: unknown[], agentDefaultPreset = "claude-sigma") {
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) =>
+    ok(String(input).includes("model-presets") ? { model_presets: presets } : agents(agentDefaultPreset))));
 }
 
+const useBothNodes = () => useOrchestratorStore.setState({
+  nodes: new Map([["node-a", node("node-a")], ["node-b", node("node-b")]]),
+  connectionStatus: "connected",
+});
+
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
   useOrchestratorStore.setState({
     nodes: new Map([["node-a", node("node-a")]]),
     connectionStatus: "connected",
@@ -103,7 +102,7 @@ afterEach(() => {
   useOrchestratorStore.setState({ nodes: new Map(), connectionStatus: "connecting" });
 });
 
-function mountWithSession(session: Record<string, unknown> | null, presetId = "claude-opus", overrides: Partial<Parameters<typeof SessionSuccessionModal>[0]> = {}) {
+function mount(session: Record<string, unknown> | null = null, presetId = "claude-sigma", overrides: Partial<Parameters<typeof SessionSuccessionModal>[0]> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   flushSync(() => {
     root.render(createElement(
@@ -117,7 +116,7 @@ function mountWithSession(session: Record<string, unknown> | null, presetId = "c
         documentOptions: [],
         contextPending: false,
         predecessorOptions: [],
-        pageDefaults: { agentId: "roselin", nodeId: "node-a", modelPreset: presetId } as never,
+        pageDefaults: { agentId: "agent-q", nodeId: "node-a", modelPreset: presetId } as never,
         currentSession: session as never,
         onClose: () => {},
         onCreated: () => {},
@@ -137,34 +136,11 @@ function useDefaultButton(): HTMLButtonElement | null {
   );
 }
 
-function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  flushSync(() => {
-    root.render(createElement(
-      QueryClientProvider,
-      { client },
-      createElement(SessionSuccessionModal, {
-        folderTitle: "폴더",
-        folderPageId: "page-1",
-        folderId: "task-1",
-        contextItems: [],
-        documentOptions: [],
-        contextPending: false,
-        predecessorOptions: [],
-        pageDefaults: { agentId: "roselin", nodeId: "node-a", modelPreset: "claude-opus" } as never,
-        currentSession: null,
-        onClose: () => {},
-        onCreated: () => {},
-      }),
-    ));
-  });
-}
+const settle = (turns = 6) => macrotasks(turns);
 
-async function settle(times = 6) {
-  for (let i = 0; i < times; i += 1) {
-    await Promise.resolve();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
+async function pressStart() {
+  flushSync(() => startButton()?.click());
+  await settle();
 }
 
 // The dialog renders through a portal onto document.body, not into container.
@@ -182,16 +158,19 @@ async function chooseEffort(label: string) {
   const options = await effortOptions();
   const item = options.find(option => option.textContent?.trim() === label)!;
   expect(item).toBeTruthy();
+  pick(item);
+}
+
+function pick(item: HTMLElement) {
   flushSync(() => item.dispatchEvent(new MouseEvent("mousemove", { bubbles: true })));
   flushSync(() => item.click());
 }
 
 async function chooseNode(value: string) {
   flushSync(() => document.body.querySelector<HTMLButtonElement>('button[aria-label="노드 선택"]')!.click());
-  await vi.waitFor(() => expect([...document.body.querySelectorAll<HTMLElement>('[data-slot="select-item"]')].some(item => item.textContent?.trim() === value)).toBe(true));
-  const item = [...document.body.querySelectorAll<HTMLElement>('[data-slot="select-item"]')].find(option => option.textContent?.trim() === value)!;
-  flushSync(() => item.dispatchEvent(new MouseEvent("mousemove", { bubbles: true })));
-  flushSync(() => item.click());
+  const items = () => [...document.body.querySelectorAll<HTMLElement>('[data-slot="select-item"]')];
+  await vi.waitFor(() => expect(items().some(item => item.textContent?.trim() === value)).toBe(true));
+  pick(items().find(option => option.textContent?.trim() === value)!);
 }
 
 function startButton(): HTMLButtonElement | undefined {
@@ -214,34 +193,20 @@ describe("SessionSuccessionModal reasoning effort", () => {
   });
 
   it("offers no picker for a preset that advertises nothing", async () => {
-    stubFetch([KIMI], "kimi-3");
+    stubFetch([KIMI], "kimi-whiskey");
     mount();
     await settle();
     expect(effortSelect()).toBeNull();
   });
 
   it("drops the previous node's pick when the node changes", async () => {
-    // Node A and node B both advertise `claude-opus`, with different defaults.
+    // Node A and node B both advertise `claude-sigma`, with different defaults.
     // Keying refill on the preset id alone would keep node A's pick here.
-    useOrchestratorStore.setState({
-      nodes: new Map([["node-a", node("node-a")], ["node-b", node("node-b")]]),
-      connectionStatus: "connected",
-    });
+    useBothNodes();
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("model-presets")) {
-        const preset = url.includes("node-b")
-          ? { ...OPUS, default_effort: "high" }
-          : OPUS;
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ model_presets: [preset] }),
-        } as Response);
-      }
-      return Promise.resolve({
-        ok: true,
-        json: async () => ({ agents: [{ id: "roselin", name: "roselin", default_preset: "claude-opus" }] }),
-      } as Response);
+      if (!url.includes("model-presets")) return ok(agents());
+      return ok({ model_presets: [url.includes("node-b") ? { ...OPUS, default_effort: "high" } : OPUS] });
     }));
     mount();
     await settle();
@@ -260,8 +225,7 @@ describe("SessionSuccessionModal reasoning effort", () => {
     // default (proven against the shared hook, which owns that transition).
     expect(effortSelect()).toBeNull();
 
-    flushSync(() => startButton()?.click());
-    await settle();
+    await pressStart();
     if (createDashboardSession.mock.calls.length > 0) {
       expect(createDashboardSession.mock.calls[0]?.[0])
         .not.toHaveProperty("reasoningEffort");
@@ -274,9 +238,7 @@ describe("SessionSuccessionModal reasoning effort", () => {
     await settle();
 
     // Untouched: the node applies the preset default, so nothing is sent.
-    const start = startButton();
-    flushSync(() => start?.click());
-    await settle();
+    await pressStart();
     expect(createDashboardSession).toHaveBeenCalled();
     expect(createDashboardSession.mock.calls[0]?.[0]).not.toHaveProperty("reasoningEffort");
 
@@ -286,8 +248,7 @@ describe("SessionSuccessionModal reasoning effort", () => {
     await settle();
     expect(effortSelect()?.textContent).toContain("Low");
 
-    flushSync(() => startButton()?.click());
-    await settle();
+    await pressStart();
     expect(createDashboardSession.mock.calls[0]?.[0]).toMatchObject({
       reasoningEffort: "low",
     });
@@ -297,16 +258,16 @@ describe("SessionSuccessionModal reasoning effort", () => {
 describe("unusable carried-over effort", () => {
   const predecessorAtUltra = {
     agentSessionId: "prev-1",
-    agentId: "roselin",
+    agentId: "agent-q",
     nodeId: "node-a",
-    modelPreset: "claude-opus",
+    modelPreset: "claude-sigma",
     // Recorded on a Codex preset; Opus advertises low..max but not ultra.
     reasoningEffort: "ultra",
   };
 
   it("explains the problem and refuses to create", async () => {
     stubFetch([OPUS]);
-    mountWithSession(predecessorAtUltra);
+    mount(predecessorAtUltra);
     await settle();
 
     expect(unsupportedNotice()).not.toBeNull();
@@ -314,14 +275,13 @@ describe("unusable carried-over effort", () => {
     expect(group?.getAttribute("aria-describedby")).toBe(unsupportedNotice()?.closest("small")?.id);
     expect(startButton()?.disabled).toBe(true);
 
-    flushSync(() => startButton()?.click());
-    await settle();
+    await pressStart();
     expect(createDashboardSession).not.toHaveBeenCalled();
   });
 
   it("clears once a supported level is chosen", async () => {
     stubFetch([OPUS]);
-    mountWithSession(predecessorAtUltra);
+    mount(predecessorAtUltra);
     await settle();
 
     await chooseEffort("Low");
@@ -329,8 +289,7 @@ describe("unusable carried-over effort", () => {
     expect(unsupportedNotice()).toBeNull();
     expect(startButton()?.disabled).toBe(false);
 
-    flushSync(() => startButton()?.click());
-    await settle();
+    await pressStart();
     expect(createDashboardSession.mock.calls[0]?.[0]).toMatchObject({
       reasoningEffort: "low",
     });
@@ -340,7 +299,7 @@ describe("unusable carried-over effort", () => {
     // The picker used to sit on "" with the invalid value only in state, so
     // choosing 기본값 사용 fired no change event and the form stayed stuck.
     stubFetch([OPUS]);
-    mountWithSession(predecessorAtUltra);
+    mount(predecessorAtUltra);
     await settle();
     expect(effortSelect()?.textContent).toContain("Ultra (지원 안 함)");
 
@@ -349,8 +308,7 @@ describe("unusable carried-over effort", () => {
     expect(unsupportedNotice()).toBeNull();
     expect(startButton()?.disabled).toBe(false);
 
-    flushSync(() => startButton()?.click());
-    await settle();
+    await pressStart();
     expect(createDashboardSession.mock.calls[0]?.[0]).not.toHaveProperty("reasoningEffort");
   });
 
@@ -358,7 +316,7 @@ describe("unusable carried-over effort", () => {
     // The point of the recovery: keeping this model must stay possible. Forcing
     // a different model would be a worse answer than "use the default".
     stubFetch([OPUS]);
-    mountWithSession(predecessorAtUltra);
+    mount(predecessorAtUltra);
     await settle();
     expect(startButton()?.disabled).toBe(true);
 
@@ -370,20 +328,19 @@ describe("unusable carried-over effort", () => {
     expect(document.activeElement).toBe(effortSelect());
     expect(effortSelect()?.getAttribute("aria-expanded")).toBe("false");
 
-    flushSync(() => startButton()?.click());
-    await settle();
+    await pressStart();
     const payload = createDashboardSession.mock.calls[0]?.[0];
-    // Omitted, so the node applies claude-opus's own default — and the model is
-    // still claude-opus.
+    // Omitted, so the node applies claude-sigma's own default — and the model is
+    // still claude-sigma.
     expect(payload).not.toHaveProperty("reasoningEffort");
-    expect(payload).toMatchObject({ modelPreset: "claude-opus" });
+    expect(payload).toMatchObject({ modelPreset: "claude-sigma" });
   });
 
   it("offers the same recovery when the preset advertises nothing at all", async () => {
     // No picker exists here, so the notice is the only way out. It used to say
     // "pick a different model", which left the chosen model unusable.
-    stubFetch([KIMI], "kimi-3");
-    mountWithSession({ ...predecessorAtUltra, modelPreset: "kimi-3" }, "kimi-3");
+    stubFetch([KIMI], "kimi-whiskey");
+    mount({ ...predecessorAtUltra, modelPreset: "kimi-whiskey" }, "kimi-whiskey");
     await settle();
 
     expect(effortSelect()).toBeNull();
@@ -398,10 +355,9 @@ describe("unusable carried-over effort", () => {
     expect(startButton()?.disabled).toBe(false);
     expect(document.activeElement).toBe(document.body.querySelector('[aria-label="초기 지시"]'));
 
-    flushSync(() => startButton()?.click());
-    await settle();
+    await pressStart();
     expect(createDashboardSession.mock.calls[0]?.[0]).toMatchObject({
-      modelPreset: "kimi-3",
+      modelPreset: "kimi-whiskey",
     });
   });
 
@@ -409,7 +365,7 @@ describe("unusable carried-over effort", () => {
     // Before the preset advertisement arrives we know nothing, so claiming the
     // model has no effort control would be a lie on every succession open.
     stubFetch([OPUS]);
-    mountWithSession(predecessorAtUltra);
+    mount(predecessorAtUltra);
     // Only the notice is load-bearing here: the button is disabled during load
     // anyway because the agent has not resolved yet.
     expect(unsupportedNotice()).toBeNull();
@@ -434,8 +390,7 @@ describe("preset with efforts but no advertised default", () => {
     expect((await effortOptions()).map(option => option.textContent?.trim()))
       .toEqual(["기본값", "Low", "Medium", "High", "X High", "Max"]);
 
-    flushSync(() => startButton()?.click());
-    await settle();
+    await pressStart();
     expect(createDashboardSession.mock.calls[0]?.[0]).not.toHaveProperty("reasoningEffort");
 
     // And picking a level is not a one-way door: the preset has no default of
@@ -449,23 +404,20 @@ describe("preset with efforts but no advertised default", () => {
     await settle();
     expect(effortSelect()?.textContent).toContain("기본값");
 
-    flushSync(() => startButton()?.click());
-    await settle();
+    await pressStart();
     expect(createDashboardSession.mock.calls[0]?.[0]).not.toHaveProperty("reasoningEffort");
   });
 });
 
-
 describe("SessionSuccessionModal attachments", () => {
   it("uploads pasted images to the changed node before creating the first execution", async () => {
-    useOrchestratorStore.setState({ nodes: new Map([["node-a", node("node-a")], ["node-b", node("node-b")]]) });
+    useBothNodes();
     let finishB!: (response: Response) => void;
     const bUpload = new Promise<Response>(resolve => { finishB = resolve; });
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("attachments/sessions")) return url.includes("node-b") ? bUpload : Promise.resolve({ ok: true, json: async () => ({ path: "/A/pasted.png" }) } as Response);
-      return Promise.resolve({ ok: true, json: async () => url.includes("model-presets")
-        ? { model_presets: [OPUS] } : { agents: [{ id: "roselin", name: "roselin", default_preset: "claude-opus" }] } } as Response);
+      if (url.includes("attachments/sessions")) return url.includes("node-b") ? bUpload : ok({ path: "/A/pasted.png" });
+      return ok(url.includes("model-presets") ? { model_presets: [OPUS] } : agents());
     }));
     URL.createObjectURL = vi.fn(() => "blob:test"); URL.revokeObjectURL = vi.fn();
     mount(); await settle();
@@ -507,7 +459,7 @@ it("blocks concurrent session starts and closing, then preserves the draft on an
   let reject!: (error: Error) => void;
   createDashboardSession.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
   const onClose = vi.fn();
-  mountWithSession(null, "claude-opus", { onClose });
+  mount(null, "claude-sigma", { onClose });
   await settle();
   const instruction = document.body.querySelector<HTMLTextAreaElement>('[aria-label="초기 지시"]')!;
   flushSync(() => {
@@ -528,7 +480,7 @@ it("blocks concurrent session starts and closing, then preserves the draft on an
 it("toggles inheritance from the previous-session title and guidance without opening the picker", async () => {
   vi.stubGlobal("PointerEvent", MouseEvent);
   stubFetch([OPUS]);
-  mountWithSession(null, "claude-opus", {
+  mount(null, "claude-sigma", {
     predecessorOptions: [{ sessionId: "prev-1", label: "이전 작업", runNumber: 1 }],
   });
   await settle();

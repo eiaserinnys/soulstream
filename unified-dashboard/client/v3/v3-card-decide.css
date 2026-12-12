@@ -1,0 +1,14 @@
+.v3-card-decide-bar { display: flex; min-width: 0; flex-direction: column; gap: var(--v3-space-2); container-type: inline-size; }
+.v3-card-decide-row { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--v3-space-2); min-height: calc(var(--spacing) * 9); }
+@media (min-width: 40rem) { .v3-card-decide-row { min-height: calc(var(--spacing) * 8); } .v3-card-decide-row [data-slot="button"].v3-card-decide-choice { min-height: calc(var(--spacing) * 8); } }
+.v3-card-decide-row :is([data-slot="button"], [data-slot="menu-trigger"]) { font: var(--v3-type-body) var(--v3-font-family); white-space: nowrap; }
+.v3-card-decide-group { display: flex; min-width: 0; max-width: 100%; flex-wrap: wrap; align-items: center; gap: var(--v3-space-2); }
+.v3-card-decide-actions-start, .v3-card-decide-actions-end { display: flex; min-width: 0; max-width: 100%; flex: 0 0 auto; align-items: center; gap: var(--v3-space-2); }
+.v3-card-decide-actions-end { margin-inline-start: auto; }
+.v3-card-decide-row [data-card-complete] { color: var(--color-white); background: color-mix(in srgb, var(--v3-accent) 70%, var(--color-black)); }
+.v3-card-decide-row [data-slot="button"].v3-card-decide-choice { height: auto; min-height: calc(var(--spacing) * 9); max-width: 100%; flex-shrink: 1; white-space: normal; word-break: var(--locale-word-break, keep-all); overflow-wrap: anywhere; }
+.v3-card-decide-state { min-width: 0; color: var(--v3-text-secondary); font: var(--v3-type-body) var(--v3-font-family); word-break: var(--locale-word-break, keep-all); overflow-wrap: anywhere; }
+.v3-card-decide-divider { align-self: stretch; margin-block: var(--v3-space-1); border-inline-start: thin solid var(--v3-stroke-default); }
+.v3-card-decide-row > .pas-report-received-label { margin-inline-end: 0; }
+@container (width < 40rem) { .v3-card-decide-divider[data-between="choice"] { flex-basis: 100%; margin-block: 0; border-inline-start: 0; border-block-start: thin solid var(--v3-stroke-default); } }
+.v3-card-decide-error { margin: 0; min-width: 0; word-break: var(--locale-word-break, keep-all); overflow-wrap: anywhere; }

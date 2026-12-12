@@ -3,7 +3,21 @@ import type { SessionReviewPolicyPayload } from '../api/settingsEndpoints';
 import type { ProviderUsageSnapshot, ProviderQuota } from '../api/claudeAuthTypes';
 import { ApiHttpError } from '../api/clientCore';
 import { dialogueApi } from './dialogue-fixtures';
+import { adminSettingsReviewApi } from './admin-settings-review-fixtures';
 import { reviewUsageSummary } from './usage-summary-fixtures';
+import { nodeAccountList } from './claude-account-pool-fixtures';
+import { nodeSettingsFixtures, reviewNodes, withStaleNode } from './node-settings-fixtures';
+import { nodeGitFixtures } from './node-git-fixtures';
+import { agentSettingsReviewApi, reviewingAgents, reviewingScopes } from './agent-settings-review-fixtures';
+import { agentInstructionsReviewApi } from './agent-instructions-review-fixtures';
+import { agentMcpReviewApi } from './agent-mcp-review-fixtures';
+import { mcpSettingsReviewApi } from './mcp-settings-review-fixtures';
+import { contextBundleReviewApi } from './context-bundle-review-fixtures';
+import { modelCatalogFixtures } from './model-catalog-fixtures';
+import { skillGuidesFixtures } from './skill-guides-fixtures';
+import { recordsSettingsFixtures } from './records-settings-fixtures';
+import { accessLinksFixtures } from './access-links-review-fixtures';
+import { webhooksFixtures } from './webhooks-review-fixtures';
 
 // Public in-memory DTO fixtures only. No production configuration or credentials.
 const quota = (id: string, usedPercent: number | null): ProviderQuota => ({ id, label: `공개 예시 ${id}`, usedPercent, remainingPercent: usedPercent === null ? null : 100 - usedPercent, window: null, unit: null, model: null, source: 'public-fixture', used: null, remaining: null, limit: null, resetAt: 1800000000 });
@@ -31,7 +45,7 @@ const state = () => new URLSearchParams(window.location.search).get('state');
 type PasModelSelection = { model_preset: string | null; reasoning_effort: string | null };
 type PasInit = { id: string; name: string; agentId: string; preset: string; effort?: string | null; current?: string; currentEffort?: string | null; pending?: { preset: string; effort: string | null } | null; folderId?: string; persistent?: boolean; fallbackModels?: PasModelSelection[] };
 const pasAgentNames: Record<string, string> = { 'public-agent': '공개 예시 에이전트', 'public-other-agent': '다른 예시 에이전트' };
-const pasSettings = (preset: string, effort: string | null, fallbackModels: PasModelSelection[] = []) => ({ default_model: { model_preset: preset, reasoning_effort: effort }, fallback_models: fallbackModels, show_generation_separator: true, show_character: true, show_jev_candidates: true, show_work_details: false, animate_character: true, turn_usage_mode: 'collapsed' as const, show_turn_usage: true });
+const pasSettings = (preset: string, effort: string | null, fallbackModels: PasModelSelection[] = []) => ({ default_model: { model_preset: preset, reasoning_effort: effort }, fallback_models: fallbackModels, show_generation_separator: true, show_character: true, show_jev_candidates: true, show_work_details: false, notify_node_connected: true, animate_character: true, turn_usage_mode: 'collapsed' as const, show_turn_usage: true });
 const pasSession = (init: PasInit): PersistentSessionResource => ({
   session_id: init.id, display_name: init.name, node_id: 'public-node', folder_id: init.folderId ?? 'public-project', agent_id: init.agentId, agent_name: pasAgentNames[init.agentId] ?? init.agentId,
   persistent: init.persistent ?? true, settings: pasSettings(init.preset, init.effort ?? null, init.fallbackModels),
@@ -40,9 +54,9 @@ const pasSession = (init: PasInit): PersistentSessionResource => ({
 });
 const pasStore = new Map<string, PersistentSessionResource>([
   pasSession({ id: 'review-pas-1', name: '공개 예시 관제 세션', agentId: 'public-agent', preset: 'public-model' }),
-  pasSession({ id: 'review-pas-2', name: '공개 예시 두 번째 영구 세션', agentId: 'public-other-agent', preset: 'claude-opus', current: 'claude-opus', fallbackModels: [
+  pasSession({ id: 'review-pas-2', name: '공개 예시 두 번째 영구 세션', agentId: 'public-other-agent', preset: 'claude-sigma', current: 'claude-sigma', fallbackModels: [
     { model_preset: 'gemini-4-argon', reasoning_effort: 'high' },
-    { model_preset: 'codex-6.1-sol', reasoning_effort: 'high' },
+    { model_preset: 'codex-6.1-quebec', reasoning_effort: 'high' },
   ] }),
   pasSession({ id: 'review-pas-3', name: '공개 예시 세 번째 영구 세션 이름이 길어지면 줄바꿈되거나 말줄임으로 끊깁니다', agentId: 'public-agent', preset: 'public-exhausted-model', current: 'public-model' }),
 ].map(item => [item.session_id, item]));
@@ -61,15 +75,32 @@ const pasCreateDefaults: PersistentSessionCreateDefaults = {
 const pasFailure = (status: number, code: string, message: string, extra: object = {}) => new ApiHttpError(`공개 예시 ${status}`, status, JSON.stringify({ error: { code, message }, ...extra }));
 const requirePas = (id: string) => { const found = id === pasOwnerless.session_id ? pasOwnerless : pasStore.get(id); if (!found) throw pasFailure(404, 'SESSION_NOT_FOUND', '영구 에이전트 세션을 찾을 수 없습니다.'); return found; };
 const sameEffort = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
+const operational = () => state() === 'pas-operational';
+const operationalNodes = ['node-m', 'node-k-wsl', 'node-n-ts'];
+const operationalPreset = (id: string, label: string, supported_efforts: string[], default_effort?: string) => ({
+  id, label, backend: 'claude', supported_efforts, ...(default_effort ? { default_effort } : {}), available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+});
+const operationalPresets = [
+  operationalPreset('claude-sigma', 'Claude - Opus', ['low', 'medium', 'high', 'xhigh', 'max'], 'xhigh'),
+  operationalPreset('codex-6.2-quebec', 'Codex - 6.2 Quebec', ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], 'high'),
+  operationalPreset('gemini-4-papa', 'Gemini - 4 Papa', ['low', 'medium', 'high', 'xhigh'], 'high'),
+  operationalPreset('opencode-flash-free', 'OpenCode - DeepSeek V4.1 Flash Free', []),
+];
+const asOperational = (item: PersistentSessionResource): PersistentSessionResource => operational() ? {
+  ...item, node_id: operationalNodes[0],
+  settings: { ...item.settings, default_model: { model_preset: 'claude-sigma', reasoning_effort: 'xhigh' } },
+  runtime: { current_model: { model_preset: 'claude-sigma', reasoning_effort: 'xhigh', model: 'claude-opus-5-5' }, pending: null },
+} : item;
 const persistentSessionFixtures = {
   listPersistentSessions: async () => {
     if (state() === 'persistent-error') throw pasFailure(503, 'NODE_UNAVAILABLE', '영구 에이전트 세션을 불러오지 못했습니다.');
     const sessions = state() === 'empty' ? [] : [...pasStore.values(), ...(state() === 'persistent-owner-missing' ? [pasOwnerless] : [])].filter(item => item.persistent);
-    return { sessions, total: sessions.length, create_defaults: pasCreateDefaults };
+    return { sessions: sessions.map(asOperational), total: sessions.length,
+      create_defaults: operational() ? { ...pasCreateDefaults, node_id: operationalNodes[0], settings: pasSettings('codex-6.2-quebec', null) } : pasCreateDefaults };
   },
   getPersistentSession: async (id: string) => {
     if (state() === 'persistent-load-error') throw pasFailure(503, 'NODE_UNAVAILABLE', '세션을 불러오지 못했습니다.');
-    return { session: requirePas(id) };
+    return { session: asOperational(requirePas(id)) };
   },
   updatePersistentSession: async (id: string, input: PersistentSessionWrite) => {
     if (state() === 'pas-save-loading') return new Promise<never>(() => {});
@@ -110,7 +141,7 @@ const persistentSessionFixtures = {
     return { session: created, creation: 'started' as const, warnings: [] };
   },
 };
-export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures,
+export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFixtures, ...nodeSettingsFixtures, ...adminSettingsReviewApi, ...nodeGitFixtures, ...modelCatalogFixtures, ...skillGuidesFixtures, ...agentSettingsReviewApi, ...agentMcpReviewApi, ...mcpSettingsReviewApi, ...agentInstructionsReviewApi, ...contextBundleReviewApi, ...recordsSettingsFixtures, ...accessLinksFixtures, ...webhooksFixtures,
   getSessionStory: async (sessionId: string) => {
     if (state() === 'pas-story-error') throw new Error('공개 예시 스토리 조회 실패');
     if (state() === 'pas-story-empty') return null;
@@ -160,10 +191,14 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
   },
   listModelPresets: async (nodeId: string) => {
     if (state() === 'persistent-targets-error') throw new Error('공개 예시 오류');
+    if (state() === 'agents-model-fail' && nodeId === 'public-node-1') throw new Error('공개 예시 오류');
+    if (operational()) return { model_presets: operationalPresets };
     const result = await dialogueApi.listModelPresets(nodeId);
+    const nodeOnly = reviewingScopes() && nodeId === 'public-node-1'
+      ? [{ ...result.model_presets[0]!, id: 'public-node-only-model', label: '이 노드에만 있는 공개 예시 모델' }] : [];
     return {
       ...result,
-      model_presets: [...result.model_presets.map((preset) => ({
+      model_presets: [...nodeOnly, ...result.model_presets.map((preset) => ({
         ...preset,
         weekly_headroom: preset.id === 'public-unavailable-model' ? {
           status: 'unavailable' as const,
@@ -183,9 +218,11 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
           quota_label: '7일',
         },
       })), {
-        id: 'claude-opus',
+        id: 'claude-sigma',
         label: 'Claude Opus',
         backend: 'claude',
+        supported_efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        default_effort: 'xhigh',
         available: true,
         reason: null,
         reason_label: null,
@@ -198,12 +235,14 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
           window_remaining_percent: 50,
           resets_at: '2026-10-09T01:00:00Z',
           observed_at: '2026-10-06T01:00:00Z',
-          quota_label: '7일',
+          quota_label: state() === 'pas-headroom-name' ? 'Model A' : '7일',
         },
       }, {
-        id: 'codex-6.1-sol',
-        label: 'Codex 6.1 Sol',
+        id: 'codex-6.1-quebec',
+        label: 'Codex 6.1 Quebec',
         backend: 'codex',
+        supported_efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        default_effort: 'high',
         available: true,
         reason: null,
         reason_label: null,
@@ -244,17 +283,18 @@ export const nativeSettingsReviewApi = { ...dialogueApi, ...persistentSessionFix
       latestGeneration,
     ], next_cursor: 'public-older' };
   },
-  getAuthStatus: async () => ({ authenticated: true, user: { isAdmin: true } }),
-  listNodes: async () => { if (state() === 'nodes-error') throw new Error('공개 예시 오류'); return { nodes: Array.from({ length: 8 }, (_, index) => ({ nodeId: index === 0 ? 'public-node' : `public-node-${index}` })) }; },
+  getAuthStatus: async () => ({ authenticated: true, user: { isAdmin: state() !== 'non-admin' } }),
+  listNodes: async () => { if (state() === 'nodes-loading') return new Promise<never>(() => {}); if (state() === 'nodes-error') throw new Error('공개 예시 오류'); if (operational()) return { nodes: operationalNodes.map(nodeId => ({ nodeId })) }; return { nodes: reviewingAgents() ? reviewNodes().slice(0, state() === 'agents-nodes' ? 4 : 3) : reviewNodes() }; },
   getProviderUsage: async () => { if (state() === 'usage-error') throw new Error('공개 예시 오류'); return usage; },
-  getUsageSummary: async () => reviewUsageSummary('public-node', state()),
+  getUsageSummary: async () => withStaleNode(reviewUsageSummary('public-node', state())),
   refreshUsageSummary: async () => {
     if (state() === 'usage-error') throw new Error('공개 예시 오류');
-    return reviewUsageSummary('public-node', state());
+    return withStaleNode(reviewUsageSummary('public-node', state()));
   },
   // The backends screen mounts the legacy Claude provider section, which asks
   // for the account list and auth state before it can render any provider.
-  getClaudeAuthAccounts: async () => ({ mode: 'legacy', accounts: [], pool: null, fable_pool: null }),
+  getClaudeAuthAccounts: async () => nodeAccountList(state() === 'claude-received' ? 'received-mixed' : state()?.replace(/^claude-/, ''), true)
+    ?? { mode: 'legacy', accounts: [], pool: null, scoped_pools: {} },
   getClaudeAuthStatus: async () => ({ has_token: false }),
   getClaudeProfile: async () => null,
   startClaudeAuth: async () => { throw new Error('공개 예시에서는 실제 계정 로그인을 시작하지 않습니다.'); },

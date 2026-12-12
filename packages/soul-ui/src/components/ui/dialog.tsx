@@ -3,7 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
-import type { CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { cn } from "../../lib/cn";
 import {
   LiquidGlassLayer,
@@ -12,18 +12,12 @@ import {
 } from "../LiquidGlassCard";
 import { Button } from "./button";
 
-const DialogCreateHandle = DialogPrimitive.createHandle;
-
 const Dialog = DialogPrimitive.Root;
 
 const DialogPortal = DialogPrimitive.Portal;
 
 function DialogTrigger(props: DialogPrimitive.Trigger.Props) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
-}
-
-function DialogClose(props: DialogPrimitive.Close.Props) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
 function DialogBackdrop({
@@ -61,6 +55,28 @@ function DialogViewport({
   );
 }
 
+function FocusRestoringPopup({ finalFocus, ref, ...props }: DialogPrimitive.Popup.Props) {
+  const [opener] = useState(() => typeof document === "undefined" ? null : document.activeElement);
+  const popup = useRef<HTMLDivElement | null>(null);
+
+  return <DialogPrimitive.Popup {...props} ref={(element) => {
+    if (element) popup.current = element;
+    if (typeof ref === "function") return ref(element);
+    if (ref) ref.current = element;
+  }} finalFocus={finalFocus ?? (() => {
+    const document = popup.current?.ownerDocument;
+    const active = document?.activeElement;
+    if (active?.isConnected && active !== document?.body && !popup.current?.contains(active)) return false;
+    if (!(opener instanceof HTMLElement) || !opener.isConnected || opener === document?.body
+        || opener.matches(":disabled") || opener.closest("[hidden], [inert]")
+        || (opener.tabIndex < 0 && !opener.hasAttribute("tabindex") && !opener.isContentEditable)
+        || opener.checkVisibility?.({ visibilityProperty: true }) === false) {
+      return true;
+    }
+    return opener;
+  })} />;
+}
+
 function DialogPopup({
   className,
   children,
@@ -89,7 +105,7 @@ function DialogPopup({
         )}
         data-modal-placement={bottomStickOnMobile ? "mobile-bottom-sheet" : "center"}
       >
-        <DialogPrimitive.Popup
+        <FocusRestoringPopup
           className={cn(
             "liquid-glass-card -translate-y-[calc(1.25rem*var(--nested-dialogs))] relative flex max-h-[calc(100dvh-2rem)] min-h-0 w-full min-w-0 max-w-lg scale-[calc(1-0.1*var(--nested-dialogs))] flex-col overflow-hidden rounded-root border border-glass-border glass-shadow-lg text-popover-foreground opacity-[calc(1-0.1*var(--nested-dialogs))] transition-[scale,opacity,translate] duration-200 ease-in-out will-change-transform data-nested:data-ending-style:translate-y-8 data-nested:data-starting-style:translate-y-8 data-nested-dialog-open:origin-top data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0",
             bottomStickOnMobile &&
@@ -133,7 +149,7 @@ function DialogPopup({
               <XIcon />
             </DialogPrimitive.Close>
           )}
-        </DialogPrimitive.Popup>
+        </FocusRestoringPopup>
       </DialogViewport>
     </DialogPortal>
   );
@@ -252,11 +268,9 @@ function DialogPanel({
 }
 
 export {
-  DialogCreateHandle,
   Dialog,
   DialogTrigger,
   DialogPortal,
-  DialogClose,
   DialogBackdrop,
   DialogPopup,
   DialogHeader,

@@ -20,6 +20,7 @@ import {
 import type { EventPersistence } from "../../src/db/event_persistence.js";
 import type { PersistentCheckpointStats } from "../../src/context/persistent_checkpoint.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const agent: AgentProfile = {
   id: "agent-1",
@@ -29,10 +30,9 @@ const agent: AgentProfile = {
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "session-1",
     prompt: "unused initial prompt",
-    status: "running",
     persistent: true,
     codexThreadId: "native-old",
     modelPreset: "claude-old",
@@ -51,11 +51,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
       },
     },
     createdAt: new Date("2026-10-05T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
     interventionQueue: [{ text: "continue", user: "system" }],
     ...overrides,
-  };
+  });
 }
 
 function makeCatalog() {

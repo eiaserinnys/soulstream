@@ -30,6 +30,16 @@ beforeEach(() => {
   mockClearAuthForScope.mockClear();
 });
 
+function renderStream(options: Partial<Parameters<typeof useSSEStream>[0]> = {}) {
+  return renderHook(() => useSSEStream({
+    urlBuilder: () => 'https://example.test/stream',
+    eventTypes: ['message'],
+    onEvent: jest.fn(),
+    enabled: true,
+    ...options,
+  }));
+}
+
 function exhaustRetryBudget() {
   for (let retry = 0; retry < 20; retry += 1) {
     globalThis.__lastSSEInstance.triggerError({ xhrStatus: 500 });
@@ -52,14 +62,7 @@ test('turn_summary named event payload를 onEvent로 전달한다', () => {
     content: '직전 턴 요약',
     final_response_event_id: 42,
   };
-  renderHook(() =>
-    useSSEStream({
-      urlBuilder: () => 'https://example.test/stream',
-      eventTypes: SESSION_EVENT_TYPES,
-      onEvent,
-      enabled: true,
-    }),
-  );
+  renderStream({ eventTypes: SESSION_EVENT_TYPES, onEvent });
 
   globalThis.__lastSSEInstance.triggerEvent('turn_summary', payload);
 
@@ -74,14 +77,7 @@ test('session_ended named event payload와 event id를 onEvent로 전달한다',
     termination_detail: null,
     _event_id: 42,
   };
-  renderHook(() =>
-    useSSEStream({
-      urlBuilder: () => 'https://example.test/stream',
-      eventTypes: SESSION_EVENT_TYPES,
-      onEvent,
-      enabled: true,
-    }),
-  );
+  renderStream({ eventTypes: SESSION_EVENT_TYPES, onEvent });
 
   globalThis.__lastSSEInstance.triggerEvent('session_ended', payload, '42');
 
@@ -103,15 +99,7 @@ describe('useSSEStream onOpen', () => {
     } as SessionDiagnosticsSink);
 
     try {
-      const { unmount } = renderHook(() =>
-        useSSEStream({
-          urlBuilder: () => 'https://example.test/stream',
-          eventTypes: ['message'],
-          onEvent: jest.fn(),
-          diagnosticsSource: 'feed_stream',
-          enabled: true,
-        }),
-      );
+      const { unmount } = renderStream({ diagnosticsSource: 'feed_stream' });
       globalThis.__lastSSEInstance.triggerOpen();
       globalThis.__lastSSEInstance.triggerError({ xhrStatus: 500 });
       unmount();
@@ -138,15 +126,7 @@ describe('useSSEStream onOpen', () => {
     const urlBuilder = jest.fn(() =>
       `https://example.test/stream?lastEventId=${committedCursor}`,
     );
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder,
-        eventTypes: ['message'],
-        onEvent,
-        onError,
-        enabled: true,
-      }),
-    );
+    renderStream({ urlBuilder, onEvent, onError });
 
     const first = globalThis.__lastSSEInstance;
     first.triggerEvent('message', { value: 'failed' }, '41');
@@ -168,16 +148,11 @@ describe('useSSEStream onOpen', () => {
     jest.useFakeTimers();
     const consumerFailureRef = { current: jest.fn((_error: unknown) => undefined) };
     const onError = jest.fn();
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream?lastEventId=50',
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        onError,
-        consumerFailureRef,
-        enabled: true,
-      }),
-    );
+    renderStream({
+      urlBuilder: () => 'https://example.test/stream?lastEventId=50',
+      onError,
+      consumerFailureRef,
+    });
 
     const first = globalThis.__lastSSEInstance;
     const error = new Error('async store commit failed');
@@ -193,15 +168,7 @@ describe('useSSEStream onOpen', () => {
   test('첫 연결과 재연결 EventSource 생성 직전에 onConnecting을 호출한다', () => {
     jest.useFakeTimers();
     const onConnecting = jest.fn();
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream',
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        onConnecting,
-        enabled: true,
-      }),
-    );
+    renderStream({ onConnecting });
 
     const first = globalThis.__lastSSEInstance;
     expect(onConnecting).toHaveBeenCalledTimes(1);
@@ -217,15 +184,7 @@ describe('useSSEStream onOpen', () => {
     const onOpen = jest.fn();
     const onEvent = jest.fn();
 
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream',
-        eventTypes: ['message'],
-        onOpen,
-        onEvent,
-        enabled: true,
-      }),
-    );
+    renderStream({ onOpen, onEvent });
 
     const sse = globalThis.__lastSSEInstance;
     expect(sse).toBeDefined();
@@ -236,14 +195,7 @@ describe('useSSEStream onOpen', () => {
   });
 
   test('react-native-sse 자동 polling은 끄고 useSSEStream retry만 사용한다', () => {
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream',
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        enabled: true,
-      }),
-    );
+    renderStream();
 
     expect(globalThis.__lastSSEInstance.options.pollingInterval).toBe(0);
   });
@@ -253,13 +205,7 @@ describe('useSSEStream onOpen', () => {
     let lastEventId = '40';
     const onError = jest.fn();
     const urlBuilder = jest.fn(() => `https://example.test/stream?lastEventId=${lastEventId}`);
-    renderHook(() => useSSEStream({
-      urlBuilder,
-      eventTypes: ['message'],
-      onEvent: jest.fn(),
-      onError,
-      enabled: true,
-    }));
+    renderStream({ urlBuilder, onError });
 
     const first = globalThis.__lastSSEInstance;
     const doneListener = first.listeners.done?.[0];
@@ -281,12 +227,7 @@ describe('useSSEStream onOpen', () => {
 
   test('cleanup된 연결의 지연 done 콜백은 재연결하지 않는다', () => {
     jest.useFakeTimers();
-    const hook = renderHook(() => useSSEStream({
-      urlBuilder: () => 'https://example.test/stream',
-      eventTypes: ['message'],
-      onEvent: jest.fn(),
-      enabled: true,
-    }));
+    const hook = renderStream();
     const first = globalThis.__lastSSEInstance;
     const doneListener = first.listeners.done?.[0];
     expect(doneListener).toEqual(expect.any(Function));
@@ -304,14 +245,7 @@ describe('useSSEStream onOpen', () => {
     const onEvent = jest.fn();
 
     expect(() => {
-      renderHook(() =>
-        useSSEStream({
-          urlBuilder: () => 'https://example.test/stream',
-          eventTypes: ['message'],
-          onEvent,
-          enabled: true,
-        }),
-      );
+      renderStream({ onEvent });
       const sse = globalThis.__lastSSEInstance;
       sse.triggerOpen();
       sse.triggerEvent('message', { hello: 'world' });
@@ -325,16 +259,7 @@ describe('useSSEStream onOpen', () => {
     const onEvent = jest.fn();
     const onError = jest.fn();
 
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream',
-        eventTypes: ['message'],
-        onOpen,
-        onEvent,
-        onError,
-        enabled: true,
-      }),
-    );
+    renderStream({ onOpen, onEvent, onError });
 
     const first = globalThis.__lastSSEInstance;
     first.triggerOpen();
@@ -360,14 +285,7 @@ describe('useSSEStream urlBuilder', () => {
   test('첫 connect 시 urlBuilder()를 호출하여 EventSource URL을 만든다', () => {
     const urlBuilder = jest.fn(() => 'https://example.test/stream?lastEventId=42');
 
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder,
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        enabled: true,
-      }),
-    );
+    renderStream({ urlBuilder });
 
     expect(urlBuilder).toHaveBeenCalledTimes(1);
     expect(globalThis.__lastSSEInstance.url).toBe(
@@ -379,14 +297,7 @@ describe('useSSEStream urlBuilder', () => {
     delete globalThis.__lastSSEInstance;
     const urlBuilder = jest.fn(() => '');
 
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder,
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        enabled: true,
-      }),
-    );
+    renderStream({ urlBuilder });
 
     expect(urlBuilder).toHaveBeenCalledTimes(1);
     expect(globalThis.__lastSSEInstance).toBeUndefined();
@@ -401,15 +312,7 @@ describe('useSSEStream urlBuilder', () => {
         : 'https://example.test/stream',
     );
 
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder,
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        onError: jest.fn(),
-        enabled: true,
-      }),
-    );
+    renderStream({ urlBuilder, onError: jest.fn() });
 
     const first = globalThis.__lastSSEInstance;
     expect(first.url).toBe('https://example.test/stream');
@@ -556,14 +459,7 @@ describe('useSSEStream AppState 게이트', () => {
   });
 
   test('background 진입 즉시 연결을 닫고 active 복귀 시 한 번만 reconnect한다', () => {
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream',
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        enabled: true,
-      }),
-    );
+    renderStream();
 
     const first = globalThis.__lastSSEInstance;
     expect(first).toBeDefined();
@@ -583,14 +479,7 @@ describe('useSSEStream AppState 게이트', () => {
   test('20회 재시도 예산 소진 뒤 background → active 복귀는 새 연결을 한 번만 연다', () => {
     jest.useFakeTimers();
     const urlBuilder = jest.fn(() => 'https://example.test/stream');
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder,
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        enabled: true,
-      }),
-    );
+    renderStream({ urlBuilder });
 
     const exhausted = exhaustRetryBudget();
     expect(urlBuilder).toHaveBeenCalledTimes(21);
@@ -631,15 +520,7 @@ describe('useSSEStream AppState 게이트', () => {
   test('background suspend callback은 close 전에 한 번 호출되고 inactive만으로는 호출되지 않는다', () => {
     const order: string[] = [];
     const onSuspending = jest.fn(() => order.push('suspend'));
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream',
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        onSuspending,
-        enabled: true,
-      }),
-    );
+    renderStream({ onSuspending });
     const first = globalThis.__lastSSEInstance;
     const originalClose = first.close.bind(first);
     first.close = jest.fn(() => {
@@ -658,14 +539,7 @@ describe('useSSEStream AppState 게이트', () => {
   });
 
   test('iOS 표준 복귀 경로 background → inactive → active도 reconnect한다', () => {
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream',
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        enabled: true,
-      }),
-    );
+    renderStream();
 
     const first = globalThis.__lastSSEInstance;
 
@@ -681,14 +555,7 @@ describe('useSSEStream AppState 게이트', () => {
   test('active → inactive → background → active 시퀀스도 reconnect한다', () => {
     // background 진입 전 잠깐 inactive를 거치는 iOS 패턴.
     // 명세 본문의 게이트 설계 결정에 명시된 시나리오 — 회귀 보호.
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream',
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        enabled: true,
-      }),
-    );
+    renderStream();
 
     const first = globalThis.__lastSSEInstance;
 
@@ -702,14 +569,7 @@ describe('useSSEStream AppState 게이트', () => {
   });
 
   test('active → inactive → active 전이는 reconnect를 트리거하지 않는다', () => {
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream',
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        enabled: true,
-      }),
-    );
+    renderStream();
 
     const first = globalThis.__lastSSEInstance;
 
@@ -721,14 +581,7 @@ describe('useSSEStream AppState 게이트', () => {
   });
 
   test('컴포넌트 언마운트 시 AppState 리스너가 제거된다', () => {
-    const { unmount } = renderHook(() =>
-      useSSEStream({
-        urlBuilder: () => 'https://example.test/stream',
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        enabled: true,
-      }),
-    );
+    const { unmount } = renderStream();
 
     expect((globalThis as any).__appStateListeners.length).toBe(1);
     unmount();
@@ -743,14 +596,7 @@ describe('useSSEStream AppState 게이트', () => {
         : 'https://example.test/stream',
     );
 
-    renderHook(() =>
-      useSSEStream({
-        urlBuilder,
-        eventTypes: ['message'],
-        onEvent: jest.fn(),
-        enabled: true,
-      }),
-    );
+    renderStream({ urlBuilder });
 
     const first = globalThis.__lastSSEInstance;
     expect(first.url).toBe('https://example.test/stream');

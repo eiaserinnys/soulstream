@@ -23,36 +23,36 @@ const registered = [{ type: "node_registered", nodeId: "node-a", connectionId: "
 
 describe("agent portrait seed from node registration", () => {
   it("seeds a missing agent from portrait_b64 as source node bytes", async () => {
-    const { portraits, sink } = setup([{ id: "blossom", portrait_b64: png.toString("base64") }]);
+    const { portraits, sink } = setup([{ id: "agent-l", portrait_b64: png.toString("base64") }]);
 
     await sink(registered);
 
-    expect(portraits.summary("blossom")).toMatchObject({ sha256: pngSha, mime: "image/png", byteSize: png.length });
+    expect(portraits.summary("agent-l")).toMatchObject({ sha256: pngSha, mime: "image/png", byteSize: png.length });
   });
 
   it("also reacts to node_updated", async () => {
-    const { portraits, sink } = setup([{ id: "blossom", portrait_b64: png.toString("base64") }]);
+    const { portraits, sink } = setup([{ id: "agent-l", portrait_b64: png.toString("base64") }]);
 
     await sink([{ type: "node_updated", nodeId: "node-a", connectionId: "c1", node: {} }] as never);
 
-    expect(portraits.summary("blossom")).not.toBeNull();
+    expect(portraits.summary("agent-l")).not.toBeNull();
   });
 
   it("ignores node copies when the central store already has a row, including a deletion marker", async () => {
     const other = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from("central")]);
     const { portraits, sink } = setup(
       [
-        { id: "roselin", portrait_b64: png.toString("base64") },
-        { id: "blossom", portrait_b64: png.toString("base64") },
+        { id: "agent-q", portrait_b64: png.toString("base64") },
+        { id: "agent-l", portrait_b64: png.toString("base64") },
       ],
-      [{ agentId: "roselin", body: other, mime: "image/png", sha256: createHash("sha256").update(other).digest("hex") }],
+      [{ agentId: "agent-q", body: other, mime: "image/png", sha256: createHash("sha256").update(other).digest("hex") }],
     );
-    await portraits.remove("blossom");
+    await portraits.remove("agent-l");
 
     await sink(registered);
 
-    expect(portraits.summary("roselin")?.byteSize).toBe(other.length);
-    expect(portraits.summary("blossom")).toBeNull();
+    expect(portraits.summary("agent-q")?.byteSize).toBe(other.length);
+    expect(portraits.summary("agent-l")).toBeNull();
   });
 
   it("skips bytes that fail validation and only logs a warning", async () => {
@@ -69,10 +69,10 @@ describe("agent portrait seed from node registration", () => {
   });
 
   it("does nothing for other node events", async () => {
-    const { portraits, sink } = setup([{ id: "blossom", portrait_b64: png.toString("base64") }]);
+    const { portraits, sink } = setup([{ id: "agent-l", portrait_b64: png.toString("base64") }]);
 
     await sink([{ type: "node_unregistered", nodeId: "node-a", connectionId: "c1", reason: "x" }] as never);
 
-    expect(portraits.hasRecord("blossom")).toBe(false);
+    expect(portraits.hasRecord("agent-l")).toBe(false);
   });
 });

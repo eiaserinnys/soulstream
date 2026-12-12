@@ -7,7 +7,7 @@ export interface AgentCallerInfo extends CallerInfo {
   agent_name?: string;
   display_name?: string;
   user_id?: string;
-  avatar_url?: string;
+  avatar_url?: string | null;
   email?: string;
 }
 
@@ -16,34 +16,21 @@ export interface BuildAgentCallerInfoParams {
   /** null / undefined 모두 받음 — caller_task가 DB에 없거나 profile이 registry에 없는 경우. */
   agentId: string | null | undefined;
   agentName: string | null | undefined;
-  /** AgentProfile.portrait_path. truthy + agentId truthy일 때만 avatar_url 부여. */
-  portraitPath?: string | null;
+  hasPortrait?: boolean;
   /** 원 caller(browser/JWT)의 email. service-token orch access 평가에서 신원으로 쓰인다. */
   email?: string | null;
   /** Registered external ownership proof; does not identify the internal sender. */
   externalAgentId?: string | null;
 }
 
-/**
- * Agent origin caller_info v1 dict 조립.
- *
- * Python `build_agent_caller_info` 동작 정합 — avatar_url은 portraitPath와 agentId가 모두
- * truthy일 때만 orch 프록시 경로(`/api/nodes/{node}/agents/{id}/portrait`)로 부여.
- * 그 외는 null (graceful, 클라이언트가 source 기반 fallback 아이콘으로 다운그레이드).
- *
- * @returns v1 caller_info dict. source/agent_node는 항상 채움.
- */
 export function buildAgentCallerInfo(
   params: BuildAgentCallerInfoParams,
 ): AgentCallerInfo {
-  const { agentNode, agentId, agentName, portraitPath, email, externalAgentId } = params;
+  const { agentNode, agentId, agentName, hasPortrait, email, externalAgentId } = params;
   const aid = agentId ?? undefined;
   const aname = agentName ?? undefined;
   const sourceEmail = email ?? undefined;
-  const avatarUrl =
-    portraitPath && aid
-      ? `/api/nodes/${agentNode}/agents/${aid}/portrait`
-      : undefined;
+  const avatarUrl = hasPortrait && aid ? `/api/agents/${aid}/portrait` : null;
   return {
     source: "agent",
     agent_node: agentNode,
@@ -55,7 +42,7 @@ export function buildAgentCallerInfo(
       agent_name: aname,
       display_name: aname,
     }),
-    ...(avatarUrl === undefined ? {} : { avatar_url: avatarUrl }),
+    avatar_url: avatarUrl,
     ...(sourceEmail === undefined ? {} : { email: sourceEmail }),
     ...(externalAgentId ? { external_agent_id: externalAgentId } : {}),
   };
@@ -81,7 +68,6 @@ export function buildCallerInfoFromCallerSession(deps: {
       agentProfileSnapshot?: {
         id?: string | null;
         name?: string | null;
-        portrait_path?: string | null;
       };
       agentProfileHasDbPortrait?: boolean;
     } | undefined;
@@ -90,9 +76,9 @@ export function buildCallerInfoFromCallerSession(deps: {
     get(id: string): {
       id?: string | null;
       name?: string | null;
-      portrait_path?: string | null;
     } | undefined;
   };
+  agentProfileSource?: { hasPortrait?: (id: string) => boolean };
 }, callerSessionId: string): AgentCallerInfo {
   const callerTask = deps.taskManager.getTask(callerSessionId);
   const callerProfile = callerTask?.agentProfileSnapshot ?? (callerTask?.profileId
@@ -102,9 +88,8 @@ export function buildCallerInfoFromCallerSession(deps: {
     agentNode: deps.nodeId,
     agentId: callerProfile?.id ?? callerTask?.profileId ?? null,
     agentName: callerProfile?.name ?? null,
-    portraitPath: callerTask?.agentProfileHasDbPortrait
-      ? `/api/agents/${callerProfile?.id ?? callerTask.profileId}/portrait`
-      : callerProfile?.portrait_path ?? null,
+    hasPortrait: deps.agentProfileSource?.hasPortrait?.(callerProfile?.id ?? callerTask?.profileId ?? "")
+      ?? callerTask?.agentProfileHasDbPortrait ?? false,
     email: extractEmail(callerTask?.callerInfo),
     externalAgentId: typeof callerTask?.callerInfo?.external_agent_id === "string" ? callerTask.callerInfo.external_agent_id : undefined,
   });

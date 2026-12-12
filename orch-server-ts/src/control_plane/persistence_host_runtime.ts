@@ -1,3 +1,4 @@
+import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { FolderContentSqlResolver } from "../board/folder_content_sql.js";
 import type { LiveDbSqlResolver, LiveSearchDbConnectionFactory } from "../runtime/live_db_sql.js";
 import type { SqlClient } from "./control_plane_types.js";
@@ -9,10 +10,10 @@ import { SessionReadRepository } from "./repositories/session_read_repository.js
 import { EventReadRepository } from "./repositories/event_read_repository.js";
 import { SessionStoryReadRepository } from "./repositories/session_story_read_repository.js";
 import { SessionHistorySearchRepository } from "./repositories/session_history_search_repository.js";
-import { SessionReadCompositeRepository } from "./repositories/session_read_composite.js";
+import { createSessionStartSources, SessionReadCompositeRepository } from "./repositories/session_read_composite.js";
 import type { SessionDeletionPort } from "../session/session_deletion_service.js";
 import { WorktreeRepository } from "./repositories/worktree_repository.js";
-import { PersistentReportService, type OnPersistentReportPosted, type PublishPersistentReports } from "../session/persistent_report_service.js";
+import { PersistentReportService, type PublishPersistentReports } from "../session/persistent_report_service.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
 import { SessionStatisticsRepository } from "../usage/session_statistics_repository.js";
 
@@ -37,8 +38,8 @@ export function createPersistenceHostRepositoryProvider(
   searchConnectionFactory: LiveSearchDbConnectionFactory,
   onSearchCancelError?: (error: unknown) => void,
   publishReports: PublishPersistentReports = () => undefined,
-  onReportPosted?: OnPersistentReportPosted,
   appendTimeline?: AppendReportTimeline,
+  modelCatalog?: ModelCatalogSource,
 ): () => Promise<PersistenceHostRepositories> {
   const resolver = new FolderContentSqlResolver(sqlResolver);
   let repositories: PersistenceHostRepositories | undefined;
@@ -47,15 +48,15 @@ export function createPersistenceHostRepositoryProvider(
     const boardYjsSql = await resolver.resolveSql();
     const sql = boardYjsSql as unknown as SqlClient;
     const sessionReads = new SessionReadRepository(sql);
-    const eventReads = new EventReadRepository(sql, searchConnectionFactory, onSearchCancelError);
+    const eventReads = new EventReadRepository(sql, searchConnectionFactory, onSearchCancelError, modelCatalog);
     const storyReads = new SessionStoryReadRepository(
       sql,
       searchConnectionFactory,
       onSearchCancelError,
     );
     repositories = {
-      sessionStatistics: new SessionStatisticsRepository(boardYjsSql),
-      persistentReports: new PersistentReportService(await resolver.resolveSql(), publishReports, onReportPosted, appendTimeline),
+      sessionStatistics: new SessionStatisticsRepository(boardYjsSql, modelCatalog),
+      persistentReports: new PersistentReportService(await resolver.resolveSql(), publishReports, appendTimeline),
       deliveries: new SessionDeliveryRepository(sql),
       claudeBackgroundTasks: new ClaudeBackgroundTaskRepository(sql),
       sessionPageBindings: new SessionPageBindingRepository(sql),
@@ -74,6 +75,7 @@ export function createPersistenceHostRepositoryProvider(
         sessionReads,
         eventReads,
         storyReads,
+        createSessionStartSources(boardYjsSql),
       ),
     };
     return repositories;

@@ -1,7 +1,7 @@
 /**
  * TaskCompletionNotifier — 피위임 완료 회송 (단계 2 TDD).
  *
- * 분석 캐시 `roselin/.local/artifacts/analysis/20260518-2125-ts-delegation-return.md` §5.
+ * 분석 캐시 `agent-q/.local/artifacts/analysis/20260518-2125-ts-delegation-return.md` §5.
  *
  * 6개 unit:
  *   1. local 우선 — caller가 같은 노드에 있으면 taskManager.addIntervention만 호출
@@ -57,12 +57,11 @@ function makeAgentRegistry(): AgentRegistry {
         name: "Codex Default",
         backend: "codex" as const,
         workspace_dir: "/tmp/codex",
-        portrait_path: "portraits/codex.png",
       };
     }
     return undefined;
   });
-  return { get } as unknown as AgentRegistry;
+  return { get, hasPortrait: () => true } as unknown as AgentRegistry;
 }
 
 interface TaskManagerStub {
@@ -276,7 +275,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "caller-memory-old",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
       rateLimitStopInfo: {
         rateLimitType: "seven_day",
@@ -377,7 +376,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "ordinary-agent-caller",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
     }));
 
@@ -511,7 +510,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "ordinary-agent-caller-old",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
     });
 
@@ -681,7 +680,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "caller-old",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
     }));
 
@@ -834,7 +833,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "caller-old",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
     }));
 
@@ -846,7 +845,7 @@ describe("TaskCompletionNotifier.notify", () => {
       callerSessionId: "caller-old",
       callerInfo: {
         source: "agent",
-        agent_id: "seosoyoung-opus",
+        agent_id: "agent-s-opus",
       },
     }));
     expect(tm.addIntervention).toHaveBeenCalledTimes(1);
@@ -1110,5 +1109,125 @@ describe("TaskCompletionNotifier.notify", () => {
       + "이 세션은 더 보고하지 않습니다.",
     );
     expect(params.text).not.toContain("이어서 다시 보고합니다");
+  });
+});
+
+describe("completion seal summaries", () => {
+  const marker = "__SOULSTREAM_SEAL_SUMMARY__ ";
+  const summary = {
+    schema: 1,
+    unit: "card2108-x",
+    card: "#2108",
+    mode: "review",
+    seal_id: "seal-new",
+    exit_code: 0,
+    label: "기계 통과",
+    commit: "1234567890abcdef",
+    dir: "/tmp/card2108-x",
+    pages: ["review-packet.md", "review-packet-2.md"],
+    sealed_at: "2026-12-02T12:00:00Z",
+  };
+  const event = (result: unknown) => ({ event_type: "tool_result", payload: { type: "tool_result", result } });
+  const line = (value: object) => `${marker}${JSON.stringify(value)}`;
+
+  async function notifyWithEvents(events: ReturnType<typeof event>[], child = makeChild()) {
+    const tm = makeTaskManagerStub();
+    const readEvents = vi.fn().mockResolvedValue(events);
+    const notifier = new TaskCompletionNotifier(
+      NODE_ID, tm.taskManager, makeAgentRegistry(), vi.fn(), silentLogger, undefined, undefined,
+      { getSession: vi.fn().mockResolvedValue(null), readEvents } as never,
+    );
+    await notifier.notify(child);
+    return { text: tm.addIntervention.mock.calls[0]![0].text as string, readEvents };
+  }
+
+  it("keeps the newest seal per unit and mode and removes wait reprints", async () => {
+    const old = { ...summary, seal_id: "seal-old", exit_code: 1, label: "미통과", sealed_at: "2026-12-02T11:00:00Z" };
+    const { text, readEvents } = await notifyWithEvents([
+      event(line(old)), event(line(summary)), event(line(summary)),
+    ]);
+    expect(readEvents).toHaveBeenCalledWith("child-sess-1", 0, 300, ["tool_result"], undefined, undefined, "desc");
+    expect(text).toBe(
+      "✅ 에이전트 세션 완료 (ID: `child-sess-1`)\n\nhello world from child\n\n" +
+      "## 봉인 꾸러미\n" +
+      "card2108-x review: 기계 통과 (종료 0), 커밋 1234567890ab, 봉인 식별값 seal-new\n" +
+      "폴더: /tmp/card2108-x\n쪽 2개: review-packet.md, review-packet-2.md",
+    );
+  });
+
+  it("reads a Claude text block and includes summaries for distinct modes", async () => {
+    const deploy = { ...summary, mode: "deploy", seal_id: "seal-deploy", pages: ["deploy-packet.md"] };
+    const encoded = JSON.stringify([{ type: "text", text: `output\n${line(summary)}` }]);
+    const { text } = await notifyWithEvents([event(encoded), event(line(deploy))], makeChild({ status: "interrupted" }));
+    expect(text).toContain("⚠️ 에이전트 세션 중단");
+    expect(text).toContain("card2108-x review: 기계 통과");
+    expect(text).toContain("card2108-x deploy: 기계 통과");
+  });
+
+  it("finds summaries in nested object and array results", async () => {
+    const { text } = await notifyWithEvents([
+      event({ output: `output\n${line(summary)}` }),
+      event({ detail: [{ nested: line({ ...summary, mode: "deploy", seal_id: "seal-deploy" }) }] }),
+    ]);
+    expect(text).toContain("## 봉인 꾸러미");
+    expect(text).toContain("card2108-x review: 기계 통과");
+    expect(text).toContain("card2108-x deploy: 기계 통과");
+  });
+
+  it("leaves the existing completion body unchanged when there is no marker", async () => {
+    const { text } = await notifyWithEvents([event("ordinary tool output")]);
+    expect(text).toBe("✅ 에이전트 세션 완료 (ID: `child-sess-1`)\n\nhello world from child");
+  });
+
+  it("reports malformed JSON while retaining the original completion body", async () => {
+    const { text } = await notifyWithEvents([event(`${marker}{broken`)]);
+    expect(text).toMatch(/^✅ 에이전트 세션 완료 \(ID: `child-sess-1`\)\n\nhello world from child\n\n## 봉인 꾸러미\n봉인 요약 한 줄을 읽지 못함: .+/);
+  });
+
+  it("reports a summary missing a required field", async () => {
+    const { text } = await notifyWithEvents([event(line({ ...summary, pages: undefined }))]);
+    expect(text).toContain("봉인 요약 한 줄을 읽지 못함: pages 누락");
+  });
+
+  it("appends the summary to a user-stopped completion", async () => {
+    const { text } = await notifyWithEvents([event(line(summary))], makeChild({ terminationDetail: "user_stop" }));
+    expect(text).toContain("⏹️ 에이전트 세션을 사람이 멈춤");
+    expect(text).toContain("## 봉인 꾸러미");
+  });
+
+  it("reports a lookup failure without dropping the notification", async () => {
+    const tm = makeTaskManagerStub();
+    const notifier = new TaskCompletionNotifier(
+      NODE_ID, tm.taskManager, makeAgentRegistry(), vi.fn(), silentLogger, undefined, undefined,
+      { getSession: vi.fn().mockResolvedValue(null), readEvents: vi.fn().mockRejectedValue(new Error("조회 실패")) } as never,
+    );
+    await notifier.notify(makeChild({ status: "error", error: "실행 오류" }));
+    expect(tm.addIntervention.mock.calls[0]![0].text).toBe(
+      "❌ 에이전트 세션 오류 (ID: `child-sess-1`)\n\n실행 오류\n\n## 봉인 꾸러미\n봉인 요약을 찾지 못함: 조회 실패",
+    );
+  });
+
+  it("includes the seal summary when the first event read fails", async () => {
+    const tm = makeTaskManagerStub();
+    const readEvents = vi.fn().mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValue([event(line(summary))]);
+    const notifier = new TaskCompletionNotifier(
+      NODE_ID, tm.taskManager, makeAgentRegistry(), vi.fn(), silentLogger, undefined, undefined,
+      { getSession: vi.fn().mockResolvedValue(null), readEvents } as never,
+    );
+    await notifier.notify(makeChild());
+    expect(readEvents).toHaveBeenCalledTimes(2);
+    expect(tm.addIntervention.mock.calls[0]![0].text).toContain("card2108-x review: 기계 통과");
+  });
+
+  it("caps the section at 3000 characters", async () => {
+    const { text } = await notifyWithEvents([event(line({ ...summary, dir: "/" + "x".repeat(4000) }))]);
+    expect(text.slice(text.indexOf("## 봉인 꾸러미")).length).toBe(3000);
+  });
+
+  it("uses the first and last page names when there are at least 13 pages", async () => {
+    const pages = Array.from({ length: 13 }, (_, index) => index === 0 ? "review-packet.md" : `review-packet-${index + 1}.md`);
+    const { text } = await notifyWithEvents([event(line({ ...summary, pages }))]);
+    expect(text).toContain("쪽 13개: review-packet.md부터 review-packet-13.md까지(이름 규칙 review-packet-<번호>.md)");
   });
 });

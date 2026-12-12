@@ -1,17 +1,19 @@
 import {CardTransitionSettings} from './CardTransitionSettings';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { FrameLoading } from '../FrameLoading';
 import type { ApiClient } from '../../api/client';
 import type { CardStatus } from '../../../../packages/wire-schema/generated/typescript/index';
 import type { CardDetail, CardDto } from '../../api/cardTypes';
 import { captureAuthScope } from '../../lib/auth-scope';
-import { MANUAL_STATUS_COLUMNS } from '../../lib/card-board-layout';
+import { manualStatusColumns } from '../../lib/card-board-layout';
 import { cardTransitionProblem } from '../../lib/card-transition';
 import { cardOperationId, useCardActions } from '../../hooks/useCardActions';
 import { useCardTransition } from '../../hooks/useCardTransition';
 import { useTokens } from '../../theme';
-import { CARD_COLOR_KEYS, CARD_COLORS, type CardColor } from '../../../../packages/wire-schema/src/card_colors';
+import { CARD_COLOR_KEYS, type CardColor } from '../../../../packages/wire-schema/src/card_colors';
+import { cardErrorText } from '../../lib/card-server-error';
 import { AppModalSurface } from '../AppModalSurface';
 import { GlassButton } from '../GlassSurface';
 import { cardStyles } from './Card.styles';
@@ -23,6 +25,7 @@ export function CardStatusMenu({ api, card, onClose, entry = 'status', visible =
   entry?: 'status' | 'color'; visible?: boolean; requestedStatus?: CardStatus;
   onBack?(): void; onDismiss?(): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = cardStyles(t);
   const [detail, setDetail] = useState<CardDetail | null>(null);
@@ -39,7 +42,7 @@ export function CardStatusMenu({ api, card, onClose, entry = 'status', visible =
   useEffect(() => { if (visible && overflow) scroll.current?.flashScrollIndicators(); }, [visible, overflow]);
   const action=useCardTransition(api,card.id);
   const { transition, pending, error }=action;
-  const colorAction = useCardActions(api, cause => setReadError(cause instanceof Error ? cause.message : String(cause)));
+  const colorAction = useCardActions(api, cause => setReadError(cardErrorText(cause)));
   const mutationPending = pending || colorAction.pending;
   const read = async () => {
     if (!api) return;
@@ -48,7 +51,7 @@ export function CardStatusMenu({ api, card, onClose, entry = 'status', visible =
     try { const next = await api.getCard(card.id); if (active.current && scope === captureAuthScope().generation) setDetail(next); }
     catch (cause) {
       if (active.current && scope === captureAuthScope().generation) {
-        setReadError(cause instanceof Error ? cause.message : String(cause));
+        setReadError(cardErrorText(cause));
         if (requestedStatus) setShowTransitionResult(true);
       }
     }
@@ -92,47 +95,48 @@ export function CardStatusMenu({ api, card, onClose, entry = 'status', visible =
     if (ok && active.current) close();
   };
   const currentColor = detail?.card.color ?? 'yellow';
-  const visibleError = readError ?? error;
+  const startNotice = action.execution && action.execution.phase !== 'pending' ? action.execution : null;
+  const visibleError = readError ?? (error === startNotice?.message ? null : error);
   return <><CardTransitionSettings api={api} action={action} onExecuted={close}/><AppModalSurface visible={(visible || showTransitionResult) && !action.settingsCard}
     modalId="modal_card_assignment" variant="compact" onRequestClose={close} onDismiss={onDismiss}>
     <ScrollView ref={scroll} testID="card-status-menu" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator
       onLayout={event => setViewHeight(event.nativeEvent.layout.height)} onContentSizeChange={(_, height) => setContentHeight(height)}>
-      <Text style={styles.heading} numberOfLines={2}>{`${card.title} (${colorSelection ? '카드 색상' : '상태 이동'})`}</Text>
-      {!detail && !readError ? <FrameLoading testID="card-status-loading" inline /> : null}
-      {action.execution && action.execution.phase !== 'pending' ? <><Text style={styles.error}>{action.execution.message}</Text><GlassButton busy={pending} onPress={() => { void move('running'); }}><Text style={styles.body}>{action.execution.phase === 'delayed' ? '다시 확인' : '다시 시도'}</Text></GlassButton></> : null}
+      <Text style={styles.heading} numberOfLines={2}>{`${card.title} (${translate(colorSelection ? 'app-cards:statusMenu.colorHeading' : 'app-cards:statusMenu.moveHeading')})`}</Text>
+      {!detail && !readError ? <FrameLoading testID="card-status-loading" inline accessibilityLabel={translate('ui:common.loading')} /> : null}
+      {startNotice ? <><Text accessibilityRole={startNotice.phase === 'error' ? 'alert' : undefined} style={styles.error}>{startNotice.phase === 'delayed' ? translate('cards:executionDelayed') : startNotice.message}</Text><GlassButton busy={pending} onPress={() => { void move('running'); }}><Text style={styles.body}>{translate(startNotice.phase === 'delayed' ? 'cards:checkAgain' : 'cards:retry')}</Text></GlassButton></> : null}
       {visibleError ? <Text accessibilityRole="alert" style={styles.error}>{visibleError}</Text> : null}
-      {readError || error ? <GlassButton accessibilityLabel="카드 다시 조회" onPress={() => { void read(); }}><Text style={styles.body}>다시 조회</Text></GlassButton> : null}
+      {readError || error ? <GlassButton accessibilityLabel={translate('app-cards:statusMenu.reloadCard')} onPress={() => { void read(); }}><Text style={styles.body}>{translate('app-cards:statusMenu.reload')}</Text></GlassButton> : null}
       {colorSelection ? <>
         {colorAction.pending ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs }}>
-          <ActivityIndicator color={t.colors.accent} /><Text style={styles.body}>색상을 저장하는 중…</Text>
+          <ActivityIndicator color={t.colors.accent} /><Text style={styles.body}>{translate('app-cards:statusMenu.savingColor')}</Text>
         </View> : null}
         {detail ? <GroupedGlassSheet testID="card-color-selection">
           {CARD_COLOR_KEYS.map(color => <GroupedGlassRow key={color} compact testID={`card-color-option-${color}`}
-            accessibilityLabel={CARD_COLORS[color].name} selected={color === currentColor} disabled={mutationPending}
+            accessibilityLabel={translate(`cards:color.${color}`)} selected={color === currentColor} disabled={mutationPending}
             style={{ paddingHorizontal: t.cardLayout.padding, gap: t.uiSpacing.xs, flexDirection: 'row', alignItems: 'center' }}
             onPress={() => { void chooseColor(color); }}>
-            <Text style={[styles.body, { flex: 1 }]}>{CARD_COLORS[color].name}</Text>
+            <Text style={[styles.body, { flex: 1 }]}>{translate(`cards:color.${color}`)}</Text>
             {color === currentColor ? <Ionicons name="checkmark" size={t.iconSize.standard} color={t.colors.accent} /> : null}
           </GroupedGlassRow>)}
         </GroupedGlassSheet> : null}
-        <GlassButton testID="card-color-back" accessibilityLabel="색상 선택 뒤로" busy={colorAction.pending}
+        <GlassButton testID="card-color-back" accessibilityLabel={translate('app-cards:statusMenu.colorBack')} busy={colorAction.pending}
           onPress={() => {
             setReadError(null);
             if (entry === 'color') { onBack ? onBack() : onClose(); }
             else setColorSelection(false);
-          }}><Text style={styles.body}>돌아가기</Text></GlassButton>
+          }}><Text style={styles.body}>{translate('cards:back')}</Text></GlassButton>
       </> : <>
-        {detail ? <GlassButton accessibilityLabel={`카드 색상: ${CARD_COLORS[currentColor].name}`} busy={mutationPending}
-          onPress={() => setColorSelection(true)}><Text style={styles.body}>카드 색상: {CARD_COLORS[currentColor].name}</Text></GlassButton> : null}
-        {detail ? MANUAL_STATUS_COLUMNS.map(([next, label]) => {
+        {detail ? <GlassButton accessibilityLabel={translate('cards:cardColor', { color: translate(`cards:color.${currentColor}`) })} busy={mutationPending}
+          onPress={() => setColorSelection(true)}><Text style={styles.body}>{translate('cards:cardColor', { color: translate(`cards:color.${currentColor}`) })}</Text></GlassButton> : null}
+        {detail ? manualStatusColumns().map(([next, label]) => {
           const problem = cardTransitionProblem(detail, next);
           return <View key={next} style={{ gap: t.uiSpacing.xs }}>
-            <GlassButton accessibilityLabel={`${label}로 이동`} disabled={!!problem} busy={mutationPending} onPress={() => { void move(next); }}>
+            <GlassButton accessibilityLabel={translate('app-cards:statusMenu.moveTo', { status: label })} disabled={!!problem} busy={mutationPending} onPress={() => { void move(next); }}>
               <Text style={styles.body}>{label}</Text>
             </GlassButton>
           </View>;
         }) : null}
-        <GlassButton accessibilityLabel="상태 메뉴 닫기" onPress={close}><Text style={styles.body}>닫기</Text></GlassButton>
+        <GlassButton accessibilityLabel={translate('app-cards:statusMenu.close')} onPress={close}><Text style={styles.body}>{translate('persistent:close')}</Text></GlassButton>
       </>}
     </ScrollView>
   </AppModalSurface></>;

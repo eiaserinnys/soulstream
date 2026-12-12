@@ -1,3 +1,7 @@
+import { claudeAccountErrorMessage, claudeAccountRequestError } from './claudeAccountErrors';
+import { clock24Options } from '../../../../packages/i18n/src/app';
+import { getAppLocale, translate } from '../../i18n/appI18n';
+import { useTranslation } from 'react-i18next';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -8,14 +12,14 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as WebBrowser from 'expo-web-browser';
 import type { ClaudeAccount, ClaudeAccountList, ClaudeAccountPool, ClaudeAuthLoginFlow } from '../../../../packages/wire-schema/generated/typescript/index';
+import { scopedWindowLabel } from '../../../../packages/wire-schema/src/claude_account_usage';
 import type { ApiClient } from '../../api/client';
-import { ApiHttpError } from '../../api/clientCore';
 import { useDeviceType, useTokens } from '../../theme';
 import { makeClaudePoolStyles } from './claudeAccountPoolStyles';
 import { ClaudeAccountLoginFlowPanel } from './ClaudeAccountLoginFlowPanel';
 import { ClaudeCentralReceiveRow, type ClaudeCentralSettingsApi } from './ClaudeCentralReceiveRow';
 import { GlassButton } from '../GlassSurface';
-import { ProviderQuotaGrid, type QuotaGridCell } from './ProviderQuotaGrid';
+import { ProviderQuotaGrid, accountQuotaCells } from './ProviderQuotaGrid';
 import { SettingsDivider } from './SettingsSection';
 
 export type ClaudeAccountPoolApi = Pick<ApiClient,
@@ -108,20 +112,20 @@ export function localClock(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return null;
-  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+  return date.toLocaleTimeString(getAppLocale(), clock24Options);
 }
 
 export function poolSummaryLabel(pool: ClaudeAccountPool | null): string | null {
   if (!pool) return null;
   if (pool.total_count < 2) {
-    return pool.best_weekly_remaining_percent === null ? null : `주간 잔여 ${Math.round(pool.best_weekly_remaining_percent)}%`;
+    return pool.best_weekly_remaining_percent === null ? null : translate('app-settings:claudeAccountPoolSection.value1LeftThisWeek', { value1: Math.round(pool.best_weekly_remaining_percent) });
   }
-  return `${pool.available_count}/${pool.total_count} 가용${pool.best_weekly_remaining_percent === null ? '' : ` (주간 최대 잔여 ${Math.round(pool.best_weekly_remaining_percent)}%)`}`;
+  return translate('app-settings:claudeAccountPoolSection.value1Value2AvailableValue3', { value1: pool.available_count, value2: pool.total_count, value3: pool.best_weekly_remaining_percent === null ? '' : translate('app-settings:claudeAccountPoolSection.upToValue1LeftThisWeek', { value1: Math.round(pool.best_weekly_remaining_percent) }) });
 }
 
 export function poolAvailabilityLabel(pool: ClaudeAccountPool | null): string | null {
   if (!pool) return null;
-  return `${pool.available_count}/${pool.total_count} 가용`;
+  return translate('app-settings:claudeAccountPoolSection.value1Value2Available', { value1: pool.available_count, value2: pool.total_count });
 }
 
 function observedAtLabel(value: string | null): string {
@@ -132,40 +136,20 @@ function observedAtLabel(value: string | null): string {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const startOfObserved = new Date(observed.getFullYear(), observed.getMonth(), observed.getDate());
   const dayDifference = Math.round((startOfToday.getTime() - startOfObserved.getTime()) / 86_400_000);
-  if (dayDifference === 0) return `${localClock(value) ?? ''} 확인`;
-  if (dayDifference === 1) return '어제 확인';
-  return `${observed.getMonth() + 1}/${observed.getDate()} 확인`;
-}
-
-function loginErrorMessage(caught: unknown): string {
-  let code: string | undefined;
-  let status: number | undefined;
-  if (caught instanceof ApiHttpError) {
-    status = caught.status;
-    try { code = (JSON.parse(caught.body) as { code?: string }).code; } catch { /* response text is not shown */ }
-  } else if (caught && typeof caught === 'object') {
-    const error = caught as { status?: number; body?: string };
-    status = error.status;
-    try { code = error.body ? (JSON.parse(error.body) as { code?: string }).code : undefined; } catch { /* response text is not shown */ }
-  }
-  if (code === 'account_exists') return '이미 등록된 계정입니다.';
-  if (code === 'account_identity_mismatch') return '기존 계정과 인증 계정이 일치하지 않습니다.';
-  if (code === 'invalid_code' || code === 'invalid_login_code' || code === 'code_expired') return '인증 코드가 만료되었거나 이미 사용되었습니다.';
-  if (status === 409) return '이미 진행 중인 인증이 있습니다.';
-  return '인증에 실패했습니다. 다시 시도해 주세요.';
+  if (dayDifference === 0) return translate('app-settings:claudeAccountPoolSection.checkedAtValue1', { value1: localClock(value) ?? '' });
+  if (dayDifference === 1) return translate('app-settings:claudeAccountPoolSection.checkedYesterday');
+  return translate('app-settings:claudeAccountPoolSection.checkedValue1Value2', { value1: observed.getMonth() + 1, value2: observed.getDate() });
 }
 
 function loginFlowError(flow: ClaudeAuthLoginFlow): string | null {
   if (flow.state !== 'failed') return null;
-  return flow.error
-    ? loginErrorMessage({ body: JSON.stringify(flow.error) })
-    : '인증에 실패했습니다. 다시 시도해 주세요.';
+  return claudeAccountErrorMessage(flow.error) ?? translate('app-settings:claudeAccountPoolSection.signInFailedTryAgain');
 }
 
 function authStateLabel(account: ClaudeAccount): string | null {
-  if (account.auth_state === 'needs_relogin') return '재로그인 필요';
-  if (account.auth_state === 'logging_in') return '로그인 중';
-  if (account.auth_state === 'idle') return '대기';
+  if (account.auth_state === 'needs_relogin') return translate('accounts:claude.needsRelogin');
+  if (account.auth_state === 'logging_in') return translate('accounts:claude.loggingIn');
+  if (account.auth_state === 'idle') return translate('ui:session.status.unknown');
   return null;
 }
 
@@ -177,8 +161,9 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
   props,
   ref,
 ) {
+  const { t: translate } = useTranslation();
   const {
-    initialList, showHeader = true, title = 'Claude 계정',
+    initialList, showHeader = true, title = translate('app-settings:claudeAccountPoolSection.claudeAccounts'),
     onListChange, onLoginStartingChange, centralSettingsApi, onCentralChange,
   } = props;
   const api = props.api;
@@ -209,9 +194,13 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
   const previousScopeRef = useRef(scopeKey);
   const mountedRef = useRef(false);
   const cancelRequestRef = useRef<{ scope: string; loginId: string } | null>(null);
-  // 노드 목록에는 그 노드의 로컬 계정만 그린다. 중앙 계정은 중앙 풀에서만 다룬다.
+  // 노드 목록은 로컬 계정(순위와 조작 대상)과 중앙에서 받은 계정(읽기 전용)을 나눠 그린다.
   const ordered = useMemo(
     () => sortedAccounts(central ? accounts : accounts.filter(account => account.source !== 'central')),
+    [accounts, central],
+  );
+  const received = useMemo(
+    () => central ? [] : sortedAccounts(accounts.filter(account => account.source === 'central')),
     [accounts, central],
   );
   const prioritized = useMemo(() => ordered.filter(account => account.enabled), [ordered]);
@@ -245,7 +234,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
         ? await centralApi.getCentralClaudeAuthAccounts()
         : await api.getClaudeAuthAccounts(nodeId);
       if (result.mode === 'pool') applyList(result);
-    } catch { setNotice('계정 목록을 갱신하지 못했습니다.'); }
+    } catch (cause) { setNotice(claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntRefreshTheAccountList')); }
   }
 
   useLayoutEffect(() => {
@@ -294,8 +283,8 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
         updateLoginFlow(latest, flowScope);
         setLoginError(loginFlowError(latest));
         shouldContinue = !terminalStates.has(latest.state);
-      } catch {
-        if (active && closedLoginIdRef.current !== flow.login_id) setLoginError('인증 상태를 확인하지 못했습니다. 다시 시도해 주세요.');
+      } catch (cause) {
+        if (active && closedLoginIdRef.current !== flow.login_id) setLoginError(claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntCheckSignInStatusTryAgain'));
       }
       if (active && shouldContinue) timer = setTimeout(() => { void poll(); }, 1_000);
     };
@@ -308,7 +297,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
       updateLoginFlow(null, scopeKey);
       setCode('');
       setLoginError(null);
-      setNotice('Claude 계정이 연결되었습니다.');
+      setNotice(translate('app-settings:claudeAccountPoolSection.claudeAccountConnected'));
       void refreshAccounts();
       // 중앙에 계정이 늘면 이 노드가 받는 목록과 사용량도 달라진다.
       if (centralApi) onCentralChange?.();
@@ -316,7 +305,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
       updateLoginFlow(null, scopeKey);
       setCode('');
       setLoginError(null);
-      setNotice('인증을 취소했습니다.');
+      setNotice(translate('app-settings:claudeAccountPoolSection.signInCanceled'));
     }
   }, [loginFlow?.state, scopeKey, updateLoginFlow]);
 
@@ -355,9 +344,9 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
       } else {
         applyList(await api.patchClaudeAuthAccount(nodeId, account.id, patch));
       }
-    } catch {
+    } catch (cause) {
       setAccountList(previousList);
-      setNotice('계정 설정을 저장하지 못했습니다. 다시 시도해 주세요.');
+      setNotice(claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntSaveAccountSettingsTryAgain'));
     } finally { setBusyAccountId(null); }
   }
 
@@ -380,7 +369,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
         applyList(latest);
         if (centralApi) onCentralChange?.();
       }
-    } catch {
+    } catch (cause) {
       let reconciled = false;
       try {
         const latest = centralApi
@@ -394,7 +383,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
       if (!reconciled) {
         setAccountList(previousList);
       }
-      setNotice('우선순위를 저장하지 못했습니다. 다시 시도해 주세요.');
+      setNotice(claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntSavePriorityTryAgain'));
     } finally { setBusyAccountId(null); }
   }
 
@@ -422,17 +411,17 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
         // 중앙 삭제는 deferred 없이 곧바로 지워지므로 목록을 다시 읽어 화면을 맞춘다.
         await centralApi.deleteCentralClaudeAuthAccount(accountId);
         setConfirmingDelete(null);
-        setNotice('Claude 계정을 삭제했습니다.');
+        setNotice(translate('app-settings:claudeAccountPoolSection.claudeAccountDeleted'));
         await refreshAccounts();
         onCentralChange?.();
       } else {
         const result = await api.deleteClaudeAuthAccount(nodeId, accountId);
         setAccountList(current => ({ ...current, accounts: result.accounts, pool: result.pool }));
         setConfirmingDelete(null);
-        setNotice(result.deferred ? '현재 세션이 끝난 뒤 삭제합니다.' : 'Claude 계정을 삭제했습니다.');
+        setNotice(result.deferred ? translate('app-settings:claudeAccountPoolSection.theAccountWillBeDeletedAfterThe') : translate('app-settings:claudeAccountPoolSection.claudeAccountDeleted'));
         await refreshAccounts();
       }
-    } catch { setNotice('Claude 계정을 삭제하지 못했습니다. 다시 시도해 주세요.'); }
+    } catch (cause) { setNotice(claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntDeleteTheClaudeAccountTryAgain')); }
     finally { setBusyAccountId(null); }
   }
 
@@ -459,7 +448,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
       setLoginError(loginFlowError(flow));
     }
     catch (caught) {
-      if (mountedRef.current && currentScopeRef.current === requestedScope) setLoginError(loginErrorMessage(caught));
+      if (mountedRef.current && currentScopeRef.current === requestedScope) setLoginError(claudeAccountRequestError(caught) ?? translate('app-settings:claudeAccountPoolSection.signInFailedTryAgain'));
     }
     finally {
       if (mountedRef.current && currentScopeRef.current === requestedScope) setLoginStarting(false);
@@ -469,7 +458,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
   async function openAuthPage() {
     if (!loginFlow?.auth_url) return;
     try { await WebBrowser.openBrowserAsync(loginFlow.auth_url); }
-    catch { setLoginError('인증 페이지를 열지 못했습니다. 다시 시도해 주세요.'); }
+    catch { setLoginError(translate('app-settings:claudeAccountPoolSection.couldntOpenTheSignInPageTry')); }
   }
 
   async function submitCode() {
@@ -493,7 +482,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
       if (mountedRef.current && currentScopeRef.current === requestScope
         && closedLoginIdRef.current !== flow.login_id) {
         setCode('');
-        setLoginError(loginErrorMessage(caught));
+        setLoginError(claudeAccountRequestError(caught) ?? translate('app-settings:claudeAccountPoolSection.signInFailedTryAgain'));
       }
     }
     finally {
@@ -510,29 +499,29 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
     cancelRequestRef.current = request;
     setCancellingLogin(true);
     let result: ClaudeAuthLoginFlow | null = null;
-    let requestFailed = false;
+    let requestError: string | undefined;
     try {
       result = centralApi
         ? await centralApi.cancelCentralClaudeAuthLogin(flow.login_id)
         : await api.cancelClaudeAuthLogin(requestScope, flow.login_id);
     }
-    catch { requestFailed = true; }
+    catch (cause) { requestError = claudeAccountRequestError(cause) ?? translate('app-settings:claudeAccountPoolSection.couldntCancelSignInTryAgain'); }
     finally {
       const currentFlow = currentLoginFlowRef.current;
       const stillOwnsFlow = currentFlow?.login_id === flow.login_id;
       const currentFlowIsTerminal = terminalStates.has(currentFlow?.state ?? flow.state);
       if (mountedRef.current && currentScopeRef.current === requestScope && stillOwnsFlow) {
-        if (requestFailed && !currentFlowIsTerminal) {
-          setLoginError('인증을 취소하지 못했습니다. 다시 시도해 주세요.');
+        if (requestError && !currentFlowIsTerminal) {
+          setLoginError(requestError);
         } else {
           closedLoginIdRef.current = flow.login_id;
           trackedLoginRef.current = null;
           updateLoginFlow(null, requestScope);
           setCode('');
           setLoginError(null);
-          if (result?.state === 'cancelled') setNotice('인증을 취소했습니다.');
+          if (result?.state === 'cancelled') setNotice(translate('app-settings:claudeAccountPoolSection.signInCanceled'));
           else if (result?.state === 'done') {
-            setNotice('Claude 계정이 연결되었습니다.');
+            setNotice(translate('app-settings:claudeAccountPoolSection.claudeAccountConnected'));
             void refreshAccounts();
           }
         }
@@ -557,10 +546,10 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
           <Text style={styles.poolTitle}>{title}</Text>
           {summary ? <Text style={styles.metaText}>{summary}</Text> : null}
         </View>
-        <GlassButton testID="claude-account-add" accessibilityLabel="Claude 계정 추가" onPress={() => void startLogin()} busy={loginStarting}>
+        <GlassButton testID="claude-account-add" accessibilityLabel={translate('app-settings:claudeAccountPoolSection.addClaudeAccount')} onPress={() => void startLogin()} busy={loginStarting}>
           {loginStarting ? <ActivityIndicator size="small" color={t.colors.accent} /> : <>
             <Ionicons name="add" size={t.iconSize.compact} color={t.colors.accent} />
-            <Text style={styles.accentButtonText}>계정 추가</Text>
+            <Text style={styles.accentButtonText}>{translate('accounts:claude.addAccount')}</Text>
           </>}
         </GlassButton>
       </View>
@@ -571,15 +560,25 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
         ? <ClaudeCentralReceiveRow nodeId={nodeId} api={centralSettingsApi} onSaved={() => void refreshAccounts()} />
         : null}
       {ordered.map((account, index) => <React.Fragment key={account.id}>
-        <AccountRow account={account} index={account.enabled ? prioritized.findIndex(item => item.id === account.id) : index} totalCount={prioritized.length}
-          confirmingDelete={confirmingDelete === account.id} busy={busyAccountId !== null} central={central}
-          onToggle={() => void patchAccount(account, { enabled: !account.enabled })}
-          onMoveUp={() => movePriority(account, prioritized.findIndex(item => item.id === account.id), -1)}
-          onMoveDown={() => movePriority(account, prioritized.findIndex(item => item.id === account.id), 1)}
-          onRelogin={() => void startLogin(account.id)} onAskDelete={() => setConfirmingDelete(account.id)}
-          onCancelDelete={() => setConfirmingDelete(null)} onConfirmDelete={() => void deleteAccount(account.id)} />
+        <AccountRow account={account} controls={{
+          index: account.enabled ? prioritized.findIndex(item => item.id === account.id) : index, totalCount: prioritized.length,
+          confirmingDelete: confirmingDelete === account.id, busy: busyAccountId !== null, central,
+          onToggle: () => void patchAccount(account, { enabled: !account.enabled }),
+          onMoveUp: () => movePriority(account, prioritized.findIndex(item => item.id === account.id), -1),
+          onMoveDown: () => movePriority(account, prioritized.findIndex(item => item.id === account.id), 1),
+          onRelogin: () => void startLogin(account.id), onAskDelete: () => setConfirmingDelete(account.id),
+          onCancelDelete: () => setConfirmingDelete(null), onConfirmDelete: () => void deleteAccount(account.id),
+        }} />
         {index < ordered.length - 1 ? <SettingsDivider /> : null}
       </React.Fragment>)}
+      {received.length > 0 ? <>
+        {ordered.length > 0 ? <SettingsDivider /> : null}
+        <Text accessibilityRole="header" style={styles.groupLabel}>{translate('accounts:claude.centralPool')}</Text>
+        {received.map((account, index) => <React.Fragment key={account.id}>
+          <AccountRow account={account} readOnly />
+          {index < received.length - 1 ? <SettingsDivider /> : null}
+        </React.Fragment>)}
+      </> : null}
       {loginFlow ? <>
         <SettingsDivider />
         <View style={styles.loginPanel}>
@@ -598,11 +597,7 @@ export const ClaudeAccountPoolSection = forwardRef<ClaudeAccountPoolSectionHandl
   </View>;
 });
 
-function AccountRow({
-  account, index, totalCount, confirmingDelete, busy, central, onToggle, onMoveUp, onMoveDown,
-  onRelogin, onAskDelete, onCancelDelete, onConfirmDelete,
-}: {
-  account: ClaudeAccount;
+type AccountRowControls = {
   index: number;
   totalCount: number;
   confirmingDelete: boolean;
@@ -615,75 +610,91 @@ function AccountRow({
   onAskDelete(): void;
   onCancelDelete(): void;
   onConfirmDelete(): void;
-}) {
+};
+
+type AccountRowProps = { account: ClaudeAccount } & (
+  | { readOnly: true; controls?: never }
+  | { readOnly?: false; controls: AccountRowControls }
+);
+
+function AccountRow({ account, controls }: AccountRowProps) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
-  const compact = useDeviceType() === 'phone';
+  const phone = useDeviceType() === 'phone';
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
+  const [blockWidth, setBlockWidth] = useState<number | null>(null);
+  const [controlsWidth, setControlsWidth] = useState<number | null>(null);
+  const showPriority = controls !== undefined && controls.totalCount > 1 && account.enabled;
+  const fiveControlsWidth = controlsWidth === null ? null
+    : controlsWidth + (showPriority ? 0 : 2 * (t.hitTarget.min + t.spacing.xs));
+  const compact = phone || (controls !== undefined && blockWidth !== null && fiveControlsWidth !== null
+    && blockWidth < fiveControlsWidth * 2 + t.cardLayout.padding * 2);
   const statusLabel = authStateLabel(account);
-  const quotaCells: (QuotaGridCell | null)[] = [
-    account.usage.five_hour ? { label: '5시간', usedPercent: account.usage.five_hour.used_percent, resetAt: account.usage.five_hour.resets_at, short: true, kind: 'short', sevenDay: false } : null,
-    account.usage.seven_day ? { label: '7일', usedPercent: account.usage.seven_day.used_percent, resetAt: account.usage.seven_day.resets_at, short: false, kind: 'weekly', sevenDay: true } : null,
-    account.usage.fable_weekly ? { label: 'Fable', usedPercent: account.usage.fable_weekly.used_percent, resetAt: account.usage.fable_weekly.resets_at, short: false, kind: 'fable', sevenDay: true } : null,
-  ];
+  const quotaCells = accountQuotaCells(account);
   const dotColor = !account.enabled ? t.colors.textMuted
     : account.auth_state === 'needs_relogin' ? t.colors.error
       : account.blocked ? t.colors.warning
         : account.auth_state === 'idle' ? t.colors.textMuted : t.colors.success;
 
-  return <View testID={`claude-account-row-${account.id}`} style={[styles.accountBlock, !account.enabled && styles.disabledAccount]}>
+  return <View testID={`claude-account-row-${account.id}`} style={[styles.accountBlock, !account.enabled && styles.disabledAccount]}
+    onLayout={event => setBlockWidth(event.nativeEvent.layout.width)}>
     <View style={compact ? styles.accountHeaderCompactRow : styles.accountHeaderRow}>
       <View style={[styles.accountIdentity, compact && styles.accountIdentityCompact]}>
-        <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
-        <Text numberOfLines={1} style={styles.accountEmail}>{account.email}</Text>
+        <View style={styles.accountEmailGroup}>
+          <View testID={`claude-account-status-dot-${account.id}`} style={[styles.statusDot, { backgroundColor: dotColor }]} />
+          <Text numberOfLines={1} style={styles.accountEmail}>{account.email}</Text>
+        </View>
         {account.plan ? <Text numberOfLines={1} style={styles.planBadge}>{account.plan}</Text> : null}
-        {totalCount > 1 && account.enabled ? <Text numberOfLines={1} style={styles.rankBadge}>{index + 1}순위</Text> : null}
-        {account.active_sessions > 0 ? <Text numberOfLines={1} style={styles.sessionText}>세션 {account.active_sessions}</Text> : null}
-        {account.blocked ? <Text numberOfLines={1} style={styles.blockedBadge}>{account.blocked.scope === 'fable' ? `Fable ${localClock(account.blocked.until) ?? ''} 해제` : `${localClock(account.blocked.until) ?? ''} 해제`}</Text> : null}
-        {statusLabel ? <Text numberOfLines={1} style={[styles.statusBadge, account.auth_state === 'needs_relogin' && styles.dangerBadge]}>{statusLabel}</Text> : null}
+        {!controls && !account.enabled ? <Text testID={`claude-account-disabled-badge-${account.id}`} numberOfLines={1} style={styles.statusBadge}>{translate('accounts:claude.disabled')}</Text> : null}
+        {controls && controls.totalCount > 1 && account.enabled ? <Text testID={`claude-account-rank-${account.id}`} numberOfLines={1} style={styles.rankBadge}>{controls.index + 1}{translate('app-settings:claudeAccountPoolSection.priority')}</Text> : null}
+        {account.active_sessions > 0 ? <Text numberOfLines={1} style={styles.sessionText}>{translate('folders:common.session')} {account.active_sessions}</Text> : null}
+        {account.blocked ? <Text numberOfLines={1} style={styles.blockedBadge}>{account.blocked.scope === 'all' ? translate('app-settings:claudeAccountPoolSection.resetsValue1', { value1: localClock(account.blocked.until) ?? '' }) : translate('app-settings:claudeAccountPoolSection.scopedResetsValue1', { label: scopedWindowLabel(account.usage, account.blocked.scope), value1: localClock(account.blocked.until) ?? '' })}</Text> : null}
+        {statusLabel ? <Text testID={`claude-account-status-badge-${account.id}`} numberOfLines={1} style={[styles.statusBadge, account.auth_state === 'needs_relogin' && styles.dangerBadge]}>{statusLabel}</Text> : null}
       </View>
-      <View style={[styles.controls, compact && styles.compactControls]}>
-        <Switch testID={`claude-account-toggle-${account.id}`} accessibilityLabel={`${account.email} 사용`}
-          value={account.enabled} onValueChange={onToggle} disabled={busy}
+      {controls ? <View style={[styles.controls, compact && styles.compactControls]} onLayout={event => setControlsWidth(event.nativeEvent.layout.width)}>
+        <Switch testID={`claude-account-toggle-${account.id}`} accessibilityLabel={translate('app-settings:claudeAccountPoolSection.value1Usage', { value1: account.email })}
+          value={account.enabled} onValueChange={controls.onToggle} disabled={controls.busy}
           trackColor={{ false: t.colors.border, true: t.colors.accent }} />
-        {totalCount > 1 && account.enabled ? <>
-          <GlassButton testID={`claude-priority-up-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} disabled={index === 0} busy={busy}
-            accessibilityLabel="우선순위 올리기" onPress={onMoveUp}>
+        {showPriority ? <>
+          <GlassButton testID={`claude-priority-up-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} disabled={controls.index === 0} busy={controls.busy}
+            accessibilityLabel={translate('accounts:claude.moveUp')} onPress={controls.onMoveUp}>
             <Ionicons name="arrow-up" size={t.iconSize.compact} color={t.colors.textSecondary} />
           </GlassButton>
-          <GlassButton testID={`claude-priority-down-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} disabled={index === totalCount - 1} busy={busy}
-            accessibilityLabel="우선순위 내리기" onPress={onMoveDown}>
+          <GlassButton testID={`claude-priority-down-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} disabled={controls.index === controls.totalCount - 1} busy={controls.busy}
+            accessibilityLabel={translate('accounts:claude.moveDown')} onPress={controls.onMoveDown}>
             <Ionicons name="arrow-down" size={t.iconSize.compact} color={t.colors.textSecondary} />
           </GlassButton>
         </> : null}
-        <GlassButton testID={`claude-account-relogin-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} busy={busy}
-          accessibilityLabel="재로그인" onPress={onRelogin}>
+        <GlassButton testID={`claude-account-relogin-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} busy={controls.busy}
+          accessibilityLabel={translate('accounts:common.relogin')} onPress={controls.onRelogin}>
           <Ionicons name="refresh" size={t.iconSize.compact} color={t.colors.textSecondary} />
         </GlassButton>
-        <GlassButton testID={`claude-account-delete-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} busy={busy}
-          accessibilityLabel="계정 삭제" onPress={onAskDelete}>
+        <GlassButton testID={`claude-account-delete-${account.id}`} iconOnly size="compact" borderRadius={t.foundation.radius.capsule} busy={controls.busy}
+          accessibilityLabel={translate('accounts:claude.deleteAccount')} onPress={controls.onAskDelete}>
           <Ionicons name="trash-outline" size={t.iconSize.compact} color={t.colors.textSecondary} />
         </GlassButton>
-      </View>
+      </View> : null}
     </View>
     {quotaCells.some(Boolean) ? <ProviderQuotaGrid prefix={`claude-quota-${account.id}`} cells={quotaCells} /> : <View style={styles.idleRow}>
-      <Text style={styles.metaText}>{account.auth_state === 'needs_relogin' ? '인증 만료로 사용량 조회 중단' : '미측정 (실제 호출 시 갱신)'}</Text>
+      <Text style={styles.metaText}>{account.auth_state === 'needs_relogin' ? translate('accounts:claude.usageAuthExpired') : translate('accounts:claude.notMeasured')}</Text>
       <Text style={styles.metaText}>{observedAtLabel(account.observed_at)}</Text>
     </View>}
-    {confirmingDelete ? <DeleteConfirmation accountId={account.id} central={central} busy={busy} onCancel={onCancelDelete} onConfirm={onConfirmDelete} /> : null}
+    {controls?.confirmingDelete ? <DeleteConfirmation accountId={account.id} central={controls.central} busy={controls.busy} onCancel={controls.onCancelDelete} onConfirm={controls.onConfirmDelete} /> : null}
   </View>;
 }
 
 function DeleteConfirmation({ accountId, central, busy, onCancel, onConfirm }: { accountId: string; central: boolean; busy: boolean; onCancel(): void; onConfirm(): void }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeClaudePoolStyles(t), [t]);
   return <View testID={`claude-account-delete-confirmation-${accountId}`} style={styles.confirmRow}>
-    <Text style={styles.confirmPrompt}>{central ? '이 계정을 중앙 풀에서 삭제할까요?' : '이 계정을 노드에서 삭제할까요?'}</Text>
+    <Text style={styles.confirmPrompt}>{central ? translate('accounts:claude.deleteCentralConfirm') : translate('accounts:claude.deleteNodeConfirm')}</Text>
     <View style={styles.confirmActions}>
-      <GlassButton testID="claude-account-delete-cancel" accessibilityLabel="삭제 취소" onPress={onCancel} busy={busy} style={styles.confirmButton}>
-        <Text style={styles.secondaryButtonText}>취소</Text>
+      <GlassButton testID="claude-account-delete-cancel" accessibilityLabel={translate('app-settings:claudeAccountPoolSection.cancelDeletion')} onPress={onCancel} busy={busy} style={styles.confirmButton}>
+        <Text style={styles.secondaryButtonText}>{translate('ui:common.cancel')}</Text>
       </GlassButton>
-      <GlassButton testID={`claude-account-delete-confirm-${accountId}`} accessibilityLabel="계정 삭제 확인" onPress={onConfirm} busy={busy} style={styles.confirmButton} contentStyle={styles.destructiveConfirm}>
-        {busy ? <ActivityIndicator size="small" color={t.colors.errorText} /> : <Text style={styles.destructiveButtonText}>삭제</Text>}
+      <GlassButton testID={`claude-account-delete-confirm-${accountId}`} accessibilityLabel={translate('app-settings:claudeAccountPoolSection.confirmAccountDeletion')} onPress={onConfirm} busy={busy} style={styles.confirmButton} contentStyle={styles.destructiveConfirm}>
+        {busy ? <ActivityIndicator size="small" color={t.colors.errorText} /> : <Text style={styles.destructiveButtonText}>{translate('ui:common.delete')}</Text>}
       </GlassButton>
     </View>
   </View>;

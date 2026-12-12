@@ -19,7 +19,7 @@
       "description": "自分のセッションと外部サービスが送受信するWebhookを管理します。"
     },
     "persistent": {
-      "label": "常駐エージェントセッション",
+      "label": "常駐セッション",
       "shortLabel": "常駐セッション",
       "description": "常駐セッションの指示、表示、記録を管理します。"
     },
@@ -41,9 +41,13 @@
       "description": "繰り返す作業と次の実行時刻を管理します。"
     },
     "agents": {
-      "label": "エージェントプロフィール",
-      "shortLabel": "プロフィール",
+      "label": "エージェント",
+      "shortLabel": "エージェント",
       "description": "エージェントプロフィールと既定の実行環境を管理します。"
+    },
+    "context_bundles": {
+      "label": "コンテキストバンドル",
+      "description": "複数のプロフィールで共有するatomコンテキストのセットを管理します。"
     },
     "mcp": {
       "label": "MCP",
@@ -53,9 +57,13 @@
       "label": "スキルとカタログ",
       "description": "スキルとカタログのつながり、利用箇所、検証結果を表示します。"
     },
+    "model_catalog": {
+      "label": "モデルカタログ",
+      "description": "モデルのプリセット、単価、既定値を管理します。"
+    },
     "coding_agents": {
-      "label": "コーディングエージェントの接続",
-      "shortLabel": "エージェント接続",
+      "label": "AI接続と使用量",
+      "shortLabel": "AI接続と使用量",
       "description": "ノードごとにコーディングエージェントにログインして接続します。"
     },
     "git_repos": {
@@ -65,6 +73,11 @@
     "nodes": {
       "label": "ノード",
       "description": "作業を実行する端末と接続状態を確認できます。"
+    },
+    "node_placement": {
+      "label": "ノード配置と分離",
+      "shortLabel": "ノード配置と分離",
+      "description": "既定の実行ノードと制限セッションの分離ドキュメントを管理します。"
     },
     "usage_stats": {
       "label": "セッション統計",
@@ -76,7 +89,7 @@
     },
     "session_review": {
       "label": "リクエストレビュー",
-      "description": "実行前にレビューが必要なリクエストを設定します。"
+      "description": "実行後にレビュー一覧に表示するリクエストを設定します。"
     },
     "users": {
       "label": "ユーザー",
@@ -84,13 +97,18 @@
     },
     "file_storage": {
       "label": "ファイルストレージ",
-      "description": "添付ファイルを保存するストレージに接続します。"
+      "description": "添付ファイルとセッション履歴を保存するストレージに接続します。"
+    },
+    "installation": {
+      "label": "インストール環境",
+      "description": "公開元、カタログ、システムのタイムゾーンを設定します。"
     }
   },
   "groups": {
     "personal": "個人設定",
     "sessions": "セッションと作業",
-    "agents": "エージェントとノード",
+    "agents": "エージェント",
+    "nodes": "ノードと接続",
     "records": "記録と管理"
   },
   "title": "設定",

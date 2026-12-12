@@ -1,5 +1,5 @@
 import { registerOrchestratorTools } from "../orchestrator_tools.js";
-import { sessionMessageTools, sessionTools, errorResult, errorResultFromError, jsonResult } from "@soulstream/mcp-contract";
+import { sessionMessageTools, sessionTools, errorResult, errorResultFromError, jsonResult, MESSAGE_RECIPIENT_DENIED } from "@soulstream/mcp-contract";
 /**
  * session_mgmt 도구 — Python `mcp_session_mgmt.py` 정합 (키 호환).
  */
@@ -19,17 +19,20 @@ const ReasoningEffortToolSchema = z.enum(
 );
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
-import type { AgentProfileResolution } from "../../agent_profile_source.js";
+import { AgentProfileUnavailableError, LOCAL_NEW_SESSION_PROFILE_WAIT_MS, type AgentProfileResolution } from "../../agent_profile_source.js";
 import { UnknownModelPresetError } from "@soulstream/model-catalog";
 import { resolveDelegatedFolderId } from "../../session_folder_fallback.js";
 import { resolveStructuralCallerSessionId } from "../../task/delegation_relationship.js";
 import { sendMessageToSession } from "../../task/session_message_sender.js";
 import type { McpRuntime } from "../runtime.js";
 import { resolveMcpCallerAttribution } from "./caller_session.js";
+import { getCurrentMcpPrincipal } from "../request_context.js";
 import { appendModelPresetLookupHint } from "./model_preset_hint.js";
 import {
+  describePresetSelection,
   preflightModelPreset,
   preflightModelPresetFallbacks,
+  type PresetSelectionEvidence,
 } from "./model_preset_preflight.js";
 
 export function registerSessionMgmtTools(
@@ -48,7 +51,7 @@ export function registerSessionMgmtTools(
         ? await profileSource.list()
         : runtime.agentRegistry.list().map((profile) => ({
             profile,
-            source: "yaml" as const,
+            source: "db" as const,
             stale: false,
           }));
       return jsonResult({
@@ -70,7 +73,7 @@ export function registerSessionMgmtTools(
     "create_agent_session",
     {
       description:
-        "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID만 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다.",
+        "현재 노드에 새 에이전트 세션을 생성한다. 비동기 — 세션 ID와 실제로 고른 모델 preset(model_preset), 고른 까닭(model_preset_reason)을 반환. caller_session_id가 있으면 caller_info(v1)를 자동 조립. 결과를 기다리는 위임은 notify_completion=true로 설정한다. 완료 알림을 받을 필요가 없을 때만 false를 사용한다. card_id를 주면 그 카드에 연결된 첨부를 첫 턴에 받는다.",
       inputSchema: {
         agent_id: z.string().optional(),
         model_preset: z.string().min(1).optional(),
@@ -97,14 +100,16 @@ export function registerSessionMgmtTools(
       let agent: AgentProfile | undefined;
       let resolvedAgentId: string;
       if (runtime.agentProfileSource) {
-        if (agent_id !== undefined) {
-          resolvedAgentId = agent_id;
-          agentResolution = await runtime.agentProfileSource.resolve(agent_id);
-        } else {
-          agentResolution = (await runtime.agentProfileSource.list())[0];
-          if (!agentResolution) return errorResult("등록된 agent가 없습니다");
-          resolvedAgentId = agentResolution.profile.id;
+        try {
+          agentResolution = await runtime.agentProfileSource.resolveForNewSession(agent_id, LOCAL_NEW_SESSION_PROFILE_WAIT_MS);
+        } catch (error) {
+          const result = errorResultFromError(error);
+          return error instanceof AgentProfileUnavailableError
+            ? { ...result, structuredContent: { ...result.structuredContent, error: { code: error.code, message: error.message, details: error.details } } }
+            : result;
         }
+        if (agent_id === undefined && !agentResolution) return errorResult("등록된 agent가 없습니다");
+        resolvedAgentId = agent_id ?? agentResolution!.profile.id;
         agent = agentResolution?.profile;
       } else {
         const firstAgent = runtime.agentRegistry.list()[0];
@@ -119,6 +124,8 @@ export function registerSessionMgmtTools(
       const selectedPresetId = model_preset ?? agent.default_preset;
       const fallbackPresetIds = model_preset_fallbacks ?? [];
       let chosenPresetId = selectedPresetId;
+      let selection: PresetSelectionEvidence = {};
+      const onSelection = (evidence: PresetSelectionEvidence) => { selection = evidence; };
       const isAntigravityPreset = (presetId: string) => runtime.modelCatalog?.snapshot().presets
         .some((preset) => preset.id === presetId && preset.backend === "antigravity") ?? false;
       if (fallbackPresetIds.length > 0) {
@@ -129,6 +136,7 @@ export function registerSessionMgmtTools(
           initialPresetId: selectedPresetId,
           fallbackPresetIds,
           isAntigravityPreset,
+          onSelection,
         });
         if (fallbackPreflight.error !== null) return errorResult(fallbackPreflight.error);
         chosenPresetId = fallbackPreflight.chosenPresetId;
@@ -139,6 +147,7 @@ export function registerSessionMgmtTools(
           logger: runtime.logger,
           selectedPresetId,
           isAntigravityPreset,
+          onSelection,
         });
         if (preflightError !== null) return errorResult(preflightError);
       }
@@ -206,6 +215,8 @@ export function registerSessionMgmtTools(
         return jsonResult({
           agent_session_id: task.agentSessionId,
           status: task.status,
+          model_preset: chosenPresetId ?? null,
+          model_preset_reason: describePresetSelection(model_preset, selection),
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -223,6 +234,8 @@ export function registerSessionMgmtTools(
     sessionMessageTools.send_message_to_session.config,
     async ({ target_session_id, message, caller_session_id }) => {
       const attribution = resolveMcpCallerAttribution(runtime, caller_session_id);
+      const principal = getCurrentMcpPrincipal();
+      const sender = principal.sessionId ?? attribution.callerSessionId;
 
       const result = await sendMessageToSession(
         {
@@ -231,20 +244,24 @@ export function registerSessionMgmtTools(
           ownerLookup: runtime.db,
           logger: runtime.logger,
           orch: runtime.orch,
+          outbox: runtime.messageOutbox,
           onResume: runtime.onResume,
         },
         {
           targetSessionId: target_session_id,
           message,
-          callerInfo: attribution.callerInfo,
+          callerInfo: attribution.callerInfo && {
+            ...attribution.callerInfo,
+            caller_session_id: sender,
+            ...(principal.tier === "restricted" && runtime.taskManager.getDeliveryConsumptionRecorder?.()
+              ? { restricted_messaging: true } : {}),
+          },
         },
       );
+      if (!result.ok && result.code) return errorResult(MESSAGE_RECIPIENT_DENIED, { code: result.code });
       return jsonResult(result);
     },
   );
 
-  registerOrchestratorTools(server, runtime, [sessionTools.get_session_name]);
-
-  registerOrchestratorTools(server, runtime, [sessionTools.set_session_name]);
-
+  registerOrchestratorTools(server, runtime, [sessionTools.get_session_name, sessionTools.set_session_name]);
 }

@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { getAppLocale, translate, translateShared } from '../../../i18n/appI18n';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePublishOriginsStore } from '../../../store/publishOriginsStore';
 import { Platform, Text, View, type TextStyle } from 'react-native';
 import { useSettingsWorkspace } from '../SettingsWorkspaceContext';
 import { GlassButton } from '../../GlassSurface';
@@ -15,20 +18,15 @@ import {
   type UsageStatsLoadState,
 } from '../../../../../packages/soul-ui/src/lib/usage-stats-presentation';
 import {
-  formatUsageStatsCoverage,
-  formatUsageStatsDateWithWeekday,
   formatUsageStatsModelLabel,
-  formatUsageStatsPeriodLabel,
   formatUsageStatsProviderLabel,
-  formatUsageStatsCacheSplit,
   shiftUsageStatsAnchor,
   usageStatsCalendarRange,
-  usageStatsKstDate,
+  usageStatsDate,
   usageStatsMonthAnchor,
+  usageStatsModelColor,
   usageStatsModelColorIndex,
-  USAGE_STATS_LABELS,
-  formatUsageStatsValue,
-  formatUsageStatsApproximateTokens,
+  formatUsageStatsInputSize,
   usageStatsMetricValue,
 } from '../../../../../packages/soul-ui/src/lib/usage-stats-format';
 import type {
@@ -36,6 +34,13 @@ import type {
   UsageStatsProvider,
   UsageStatsQuery,
 } from '../../../../../packages/wire-schema/src/session_statistics';
+import {
+  formatUsageStatsCoverage,
+  formatUsageStatsDateWithWeekday,
+  formatUsageStatsPeriodLabel,
+  formatUsageStatsCacheSplit,
+  formatUsageStatsValue,
+} from './usage-stat-format';
 import { UsageShareRow } from './UsageShareRow';
 import { makeUsageStatsBuckets, sumKnown } from './usage-stats-chart-data';
 import { UsageStackedBars } from './UsageStackedBars';
@@ -48,10 +53,10 @@ const ALL_MODEL_FILTER: UsageStatsModelOption = {
   id: usageStatsFilterKey('all', null, null),
   provider: null,
   model: null,
-  label: '모든 모델',
+  get label() { return translate('admin:stats.allModels'); },
 };
-const ALL_PROJECT_FILTER: ProjectFilter = { id: 'all', label: '모든 프로젝트' };
-const UNCLASSIFIED_PROJECT_FILTER: ProjectFilter = { id: '__unclassified__', label: '미분류' };
+const ALL_PROJECT_FILTER: ProjectFilter = { id: 'all', get label() { return translate('app-settings:usageStatsSettingsSection.allProjects'); } };
+const UNCLASSIFIED_PROJECT_FILTER: ProjectFilter = { id: '__unclassified__', get label() { return translate('admin:stats.unclassified'); } };
 
 const NODE_COLORS = {
   light: {
@@ -73,25 +78,30 @@ const NODE_COLORS = {
 } as const;
 
 const PERIOD_OPTIONS: { value: UsageStatsPeriod; label: string }[] = [
-  { value: 'week', label: '주간' },
-  { value: 'month', label: '월간' },
-  { value: 'all', label: '전체' },
+  { value: 'week', get label() { return translate('admin:stats.week'); } },
+  { value: 'month', get label() { return translate('accounts:quota.monthly'); } },
+  { value: 'all', get label() { return translate('admin:stats.all'); } },
 ];
 const MEASURE_OPTIONS: { value: Measure; label: string }[] = [
-  { value: 'tokens', label: '토큰' },
-  { value: 'cost', label: '정가' },
+  { value: 'tokens', get label() { return translate('admin:stats.tokens'); } },
+  { value: 'cost', get label() { return translate('admin:stats.listPrice'); } },
 ];
 const CACHE_READ_OPTIONS: { value: CacheReadSetting; label: string; accessibilityLabel?: string }[] = [
-  { value: 'exclude', label: USAGE_STATS_LABELS.cacheReadExclude },
+  { value: 'exclude', get label() { return translate('admin:stats.cacheReadExclude'); } },
   // 좁은 폭에서 제어 줄이 넘어가지 않도록 보이는 글자만 줄이고, 접근성 이름은 「캐시 포함」을 지킨다.
-  { value: 'include', label: '포함', accessibilityLabel: USAGE_STATS_LABELS.cacheReadInclude },
+  { value: 'include', get label() { return translate('app-settings:usageStatsSettingsSection.include'); }, get accessibilityLabel() { return translate('admin:stats.cacheReadInclude'); } },
 ];
 
 export function UsageStatsSettingsSection({ flattened = false }: { flattened?: boolean }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const workspace = useSettingsWorkspace();
+  const timezone = usePublishOriginsStore(state => state.systemTimezone);
+  const today = usageStatsDate(Date.now(), timezone);
   const [period, setPeriod] = useState<UsageStatsPeriod>('week');
-  const [anchor, setAnchor] = useState(() => usageStatsKstDate(Date.now()));
+  const [anchor, setAnchor] = useState(today);
+  const previousToday = useRef(today);
+  useEffect(() => { const previous = previousToday.current; previousToday.current = today; setAnchor(value => value === previous ? today : value); }, [today]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [modelFilter, setModelFilter] = useState<UsageStatsModelOption>(ALL_MODEL_FILTER);
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>(ALL_PROJECT_FILTER);
@@ -109,7 +119,12 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const { overview, detail: selectedDetail, state, retry } = useUsageStats(query, selectedDate);
   const provider = modelFilter.provider;
   const modelOptions = overview
-    ? buildUsageStatsModelOptions(overview.options).map(option => option.provider === null && option.model === null
+    ? buildUsageStatsModelOptions({
+      ...overview.options,
+      providers: overview.options.providers.map(option => option.provider === 'unknown'
+        ? { ...option, label: translate('admin:stats.unknownProvider') }
+        : option),
+    }, translateShared).map(option => option.provider === null && option.model === null
       ? { ...option, label: ALL_MODEL_FILTER.label }
       : option)
     : [ALL_MODEL_FILTER];
@@ -142,11 +157,11 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const cacheSplit = formatUsageStatsCacheSplit(activeAggregate?.metrics, activeAggregate?.coverage, includeCacheRead);
   const detailLoading = selectedDate !== null && !selectedDetail && state === 'loading';
   const tokenValue = detailLoading
-    ? '불러오는 중…'
-    : activeAggregate ? formatUsageStatsValue(activeAggregate.metrics, activeAggregate.coverage, 'tokens', false, includeCacheRead) : '미기록';
+    ? translate('accounts:common.loading')
+    : activeAggregate ? formatUsageStatsValue(activeAggregate.metrics, activeAggregate.coverage, 'tokens', false, includeCacheRead) : translate('admin:stats.missingUsage');
   const costValue = detailLoading
-    ? '불러오는 중…'
-    : activeAggregate ? formatUsageStatsValue(activeAggregate.metrics, activeAggregate.coverage, 'cost', false, includeCacheRead) : '미확인';
+    ? translate('accounts:common.loading')
+    : activeAggregate ? formatUsageStatsValue(activeAggregate.metrics, activeAggregate.coverage, 'cost', false, includeCacheRead) : translate('admin:stats.unknownCost');
   const coverageLabel = activeAggregate
     ? formatUsageStatsCoverage(
       activeAggregate.coverage.priced_total_tokens,
@@ -173,8 +188,8 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
     && overview.totals.metrics.reference_cost_usd === 0
     && !overview.totals.is_partial);
   const chartEmptyMessage = completeEmptyRange
-    ? USAGE_STATS_LABELS.emptyRange
-    : measure === 'tokens' ? USAGE_STATS_LABELS.missingUsage : USAGE_STATS_LABELS.unknownPrice;
+    ? translate('admin:stats.emptyRange')
+    : measure === 'tokens' ? translate('admin:stats.missingUsage') : translate('admin:stats.unknownPrice');
   const nodeColors = t.mode === 'dark' ? NODE_COLORS.dark : NODE_COLORS.light;
   const seriesColors: Record<UsageStatsProvider, string> = {
     claude: nodeColors.intervention,
@@ -197,9 +212,9 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const modelRoster = overview?.options.model_rosters.find(roster => roster.provider === provider)?.models ?? [];
   const modelColorById: Record<string, string> = {};
   for (const model of modelRoster) {
-    if (model === null || provider === 'unknown') continue;
+    if (model === null) continue;
     const colorIndex = usageStatsModelColorIndex(model, modelRoster);
-    if (colorIndex >= 0) modelColorById[model] = projectPalette[colorIndex] ?? t.colors.textTertiary;
+    if (colorIndex >= 0) modelColorById[model] = usageStatsModelColor(colorIndex, t.mode);
   }
   const modelBuckets = overview && range
     ? makeUsageStatsBuckets(modelChartPoints, period, range, measure, 'model', seriesColors, projectColorById, t.colors.textTertiary, coveredSince, provider ? modelColorById : undefined)
@@ -210,15 +225,15 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
   const modelRows = selectedDate ? selectedDetail?.by_model ?? [] : overview?.by_model ?? [];
   const projectRows = selectedDate ? selectedDetail?.by_project ?? [] : overview?.by_project ?? [];
   const inputMaterial = selectedDetail?.input_material ?? null;
-  const inputRows = inputMaterial ? groupUsageStatsInputMaterial(inputMaterial) : [];
+  const inputRows = inputMaterial ? groupUsageStatsInputMaterial(inputMaterial, translateShared) : [];
   const denominator = sumKnown(modelRows.map(row => usageStatsMetricValue(row.metrics, measure, includeCacheRead)));
   const projectDenominator = sumKnown(projectRows.map(row => usageStatsMetricValue(row.metrics, measure, includeCacheRead)));
   const loading = state === 'loading';
   const unavailable = !overview || state === 'error' || state === 'forbidden';
   const previousDisabled = period === 'all' || !range || range.since <= coveredSince;
-  const nextDisabled = period === 'all' || !range || range.until > (overview ? usageStatsKstDate(overview.as_of) : '');
+  const nextDisabled = period === 'all' || !range || range.until > (overview ? usageStatsDate(overview.as_of, timezone) : '');
   const labelRange = range ?? (period === 'all' ? null : usageStatsCalendarRange(period, anchor));
-  const periodLabel = period === 'all' ? '전체' : formatUsageStatsPeriodLabel(period, labelRange!.since, labelRange!.until);
+  const periodLabel = period === 'all' ? translate('admin:stats.all') : formatUsageStatsPeriodLabel(period, labelRange!.since, labelRange!.until);
 
   function changePeriod(nextPeriod: UsageStatsPeriod) {
     setPeriod(nextPeriod);
@@ -229,7 +244,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
     const bucketStart = bucketId.slice(bucketId.indexOf('-') + 1);
     if (period === 'all') {
       setPeriod('month');
-      setAnchor(usageStatsMonthAnchor(bucketStart, overview!.as_of));
+      setAnchor(usageStatsMonthAnchor(bucketStart, overview!.as_of, timezone));
       setSelectedDate(null);
       return;
     }
@@ -257,44 +272,58 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
     setSelectedDate(null);
   }
 
+  const chartControls = <>
+    <View testID="usage-stats-view-measure-row" style={{ gap: t.spacing.sm }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.md }}>
+        <View accessibilityLabel={translate('admin:stats.view')} style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto' }}>
+          <SettingsSegmentedControl<'model' | 'project'> intrinsicOptions id="usage-stats-view" value={view}
+            options={[{ value: 'model', label: translate('admin:stats.byModel') }, { value: 'project', label: translate('app-settings:usageStatsSettingsSection.byProject') }]}
+            onChange={setView} />
+        </View>
+        <View testID="usage-stats-view-measure-bundle" style={{ flexGrow: 2, flexShrink: 1, flexBasis: 'auto', flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.md }}>
+          <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto' }}><SettingsSegmentedControl<Measure> intrinsicOptions id="usage-stats-measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} /></View>
+          <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto' }}><SettingsSegmentedControl<CacheReadSetting> intrinsicOptions
+            id="usage-stats-cache-read" value={includeCacheRead ? 'include' : 'exclude'} options={CACHE_READ_OPTIONS}
+            onChange={value => setIncludeCacheRead(value === 'include')} /></View>
+        </View>
+      </View>
+    </View>
+    <View testID="usage-stats-filters" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm }}>
+      <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto', overflow: 'hidden' }}>
+        <SettingsOptionRow pickerMode="picker" truncateSelected minimumLabel={ALL_PROJECT_FILTER.label} label={translate('jobs:common.model')} selected={modelFilter.id}
+          options={modelOptions.map(option => ({ id: option.id, label: option.label }))}
+          onSelect={selectModelFilter} emptyLabel={translate('app-settings:usageStatsSettingsSection.noModel')} />
+      </View>
+      <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: 'auto', overflow: 'hidden' }}>
+        <SettingsOptionRow pickerMode="picker" truncateSelected minimumLabel={ALL_PROJECT_FILTER.label} label={translate('app-settings:usageStatsSettingsSection.projects')} selected={projectFilter.id}
+          options={projectOptions} onSelect={selectProjectFilter} emptyLabel={translate('app-settings:usageStatsSettingsSection.noProject')} />
+      </View>
+    </View>
+  </>;
+
   return (
     <View testID="usage-stats-screen" style={{ gap: t.spacing.lg }}>
       <View testID="usage-stats-controls" style={{ gap: t.spacing.md }}>
         <SettingsSegmentedControl id="usage-stats-period" value={period} options={PERIOD_OPTIONS} onChange={changePeriod} />
         <View testID="usage-stats-date-row" style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm }}>
-          {period !== 'all' ? <GlassButton iconOnly variant="plain" borderRadius={t.foundation.radius.capsule} accessibilityLabel="이전 기간" disabled={previousDisabled} onPress={() => movePeriod(-1)}><Text style={{ ...t.foundation.typography.section, color: t.colors.accent }}>‹</Text></GlassButton> : null}
+          {period !== 'all' ? <GlassButton iconOnly variant="plain" borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('admin:stats.previous')} disabled={previousDisabled} onPress={() => movePeriod(-1)}><Text style={{ ...t.foundation.typography.section, color: t.colors.accent }}>‹</Text></GlassButton> : null}
           <Text testID="usage-stats-period-label" numberOfLines={1} style={{ flex: 1, ...t.foundation.typography.body, color: t.colors.textPrimary, textAlign: 'center' }}>{periodLabel}</Text>
-          {period !== 'all' ? <GlassButton iconOnly variant="plain" borderRadius={t.foundation.radius.capsule} accessibilityLabel="다음 기간" disabled={nextDisabled} onPress={() => movePeriod(1)}><Text style={{ ...t.foundation.typography.section, color: t.colors.accent }}>›</Text></GlassButton> : null}
+          {period !== 'all' ? <GlassButton iconOnly variant="plain" borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('admin:stats.next')} disabled={nextDisabled} onPress={() => movePeriod(1)}><Text style={{ ...t.foundation.typography.section, color: t.colors.accent }}>›</Text></GlassButton> : null}
         </View>
-        <SettingsOptionRow
-          pickerMode="picker"
-          label="모델"
-          selected={modelFilter.id}
-          options={modelOptions.map(option => ({ id: option.id, label: option.label }))}
-          onSelect={selectModelFilter}
-          emptyLabel="모델 없음"
-        />
-        <SettingsOptionRow
-          pickerMode="picker"
-          label="프로젝트"
-          selected={projectFilter.id}
-          options={projectOptions}
-          onSelect={selectProjectFilter}
-          emptyLabel="프로젝트 없음"
-        />
       </View>
 
       {unavailable ? <StatusSection flattened={flattened} state={state} loading={loading} onRetry={retry} /> : null}
-      {!unavailable && overview ? <>
-        {overview.projection_status.state === 'backfilling' ? <Text testID="usage-stats-backfilling" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>이전 기록 정리 중</Text> : null}
-        <SettingsSection id="usage-stats-summary" title="요약" flattened={flattened}>
+      {!unavailable && overview?.projection_status.state === 'backfilling' ? <Text testID="usage-stats-backfilling" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate('admin:stats.backfill')}</Text> : null}
+        <SettingsSection id="usage-stats-summary" title={unavailable ? translate('app-settings:usageStatsSettingsSection.usage') : translate('ui:chat.summary')} flattened={flattened}>
           <View style={{ gap: t.spacing.lg, padding: t.cardLayout.padding }}>
-            {activeDate ? <GlassButton size="compact" style={{ alignSelf: 'flex-start' }} accessibilityLabel={`${formatUsageStatsDateWithWeekday(activeDate)} 선택 해제`} onPress={() => setSelectedDate(null)}>
+            {!unavailable && overview ? <>
+            {overview.unprepared_days ? <Text testID="usage-stats-unprepared-days" style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('admin:stats.unpreparedDays', overview.unprepared_days)}</Text> : null}
+            {activeDate ? <GlassButton size="compact" style={{ alignSelf: 'flex-start' }} accessibilityLabel={translate('app-settings:usageStatsSettingsSection.deselectValue1', { value1: formatUsageStatsDateWithWeekday(activeDate) })} onPress={() => setSelectedDate(null)}>
               <Text style={{ ...t.foundation.typography.meta, color: t.colors.textPrimary }}>{formatUsageStatsDateWithWeekday(activeDate)} ×</Text>
             </GlassButton> : null}
             <View style={{ flexDirection: 'row', gap: t.spacing.md }}>
               <View style={{ flex: 1, minWidth: 0, gap: t.spacing.xs }}>
-                <Text style={{ ...t.foundation.typography.meta, color: t.colors.textTertiary }}>토큰</Text>
+                <Text style={{ ...t.foundation.typography.meta, color: t.colors.textTertiary }}>{translate('admin:stats.tokens')}</Text>
                 <Text testID="usage-stats-total-tokens" numberOfLines={1} style={{ ...t.foundation.typography.section, color: t.colors.textPrimary, fontVariant: ['tabular-nums'] }}>{tokenValue}</Text>
                 <Text
                   testID="usage-stats-cache-read-excluded"
@@ -309,7 +338,7 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                 </Text>
               </View>
               <View style={{ flex: 1, minWidth: 0, gap: t.spacing.xs }}>
-                <Text style={{ ...t.foundation.typography.meta, color: t.colors.textTertiary }}>정가</Text>
+                <Text style={{ ...t.foundation.typography.meta, color: t.colors.textTertiary }}>{translate('admin:stats.listPrice')}</Text>
                 <Text testID="usage-stats-reference-cost" numberOfLines={1} style={{ ...t.foundation.typography.section, color: t.colors.textPrimary, fontVariant: ['tabular-nums'] }}>{costValue}</Text>
                 <Text
                   testID="usage-stats-cache-read-cost-included"
@@ -326,28 +355,14 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
             </View>
             {coverageLabel || (activeAggregate?.coverage.missing_usage_turns ?? 0) > 0 ? (
               <View testID="usage-stats-summary-meta" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.spacing.sm }}>
-                {activeAggregate && activeAggregate.coverage.missing_usage_turns > 0 ? <Text testID="usage-stats-missing-turns" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>미기록 턴 {activeAggregate.coverage.missing_usage_turns}</Text> : null}
+                {activeAggregate && activeAggregate.coverage.missing_usage_turns > 0 ? <Text testID="usage-stats-missing-turns" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate('app-settings:usageStatsSettingsSection.unrecordedTurns')} {activeAggregate.coverage.missing_usage_turns}</Text> : null}
                 {coverageLabel ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{coverageLabel}</Text> : null}
               </View>
             ) : null}
+            </> : null}
             <View testID="usage-stats-models" style={{ gap: t.spacing.md }}>
-              <View testID="usage-stats-view-measure-row" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: t.spacing.sm }}>
-                <View testID="usage-stats-view-picker">
-                  <SettingsOptionRow label="보기" pickerMode="picker" stabilizePickerWidth selected={view}
-                    options={[{ id: 'model', label: '모델별' }, { id: 'project', label: '프로젝트별' }]}
-                    onSelect={value => setView(value as 'model' | 'project')} emptyLabel="보기 없음" />
-                </View>
-                <View testID="usage-stats-view-measure-bundle" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.spacing.sm, maxWidth: '100%' }}>
-                  <SettingsSegmentedControl<Measure> id="usage-stats-measure" value={measure} options={MEASURE_OPTIONS} onChange={setMeasure} wrap />
-                  <SettingsSegmentedControl<CacheReadSetting>
-                    id="usage-stats-cache-read"
-                    value={includeCacheRead ? 'include' : 'exclude'}
-                    options={CACHE_READ_OPTIONS}
-                    onChange={value => setIncludeCacheRead(value === 'include')}
-                    wrap
-                  />
-                </View>
-              </View>
+              {chartControls}
+              {!unavailable && overview ? <>
               <UsageStackedBars
                 testID={view === 'model' ? 'usage-stats-model-chart' : 'usage-stats-project-chart'}
                 buckets={view === 'model' ? modelBuckets : projectBuckets}
@@ -359,13 +374,13 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
               />
               <View style={{ gap: t.spacing.md }}>
                 {!emptyData && !beforeCoverage ? detailLoading
-                  ? <Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>불러오는 중…</Text>
+                  ? <Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('accounts:common.loading')}</Text>
                   : view === 'model' ? modelRows.map(row => {
                   const value = usageStatsMetricValue(row.metrics, measure, includeCacheRead);
                   const share = typeof value === 'number' && denominator > 0 ? value / denominator : value === 0 ? 0 : null;
                   const label = row.attribution === 'provider'
-                    ? formatUsageStatsProviderLabel(row.provider)
-                    : formatUsageStatsModelLabel(row.model, row.model_label);
+                    ? formatUsageStatsProviderLabel(row.provider, overview?.options.providers, translateShared)
+                    : formatUsageStatsModelLabel(row.model, row.model_label, translateShared);
                   const id = row.model !== null ? `usage-stats-model-row-${row.provider}-${row.model}` : `usage-stats-model-row-${row.provider}-provider`;
                   return <UsageShareRow
                     key={JSON.stringify([row.provider, row.model])}
@@ -373,14 +388,14 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                     label={label}
                     value={formatUsageStatsValue(row.metrics, row.coverage, measure, true, includeCacheRead)}
                     share={share}
-                    color={provider !== null ? (provider !== 'unknown' && row.model !== null ? modelColorById[row.model] : undefined) ?? t.colors.textTertiary : seriesColors[row.provider]}
+                    color={provider !== null ? (row.model !== null ? modelColorById[row.model] : undefined) ?? t.colors.textTertiary : seriesColors[row.provider]}
                     onPress={modelFilter.provider === null && row.model === null ? () => {
                       const selected = modelOptions.find(option => option.provider === row.provider && option.model === null);
                       setModelFilter(selected ?? {
                         id: usageStatsFilterKey('provider', row.provider, null),
                         provider: row.provider,
                         model: null,
-                        label: formatUsageStatsProviderLabel(row.provider),
+                        label: formatUsageStatsProviderLabel(row.provider, overview?.options.providers, translateShared),
                       });
                       setSelectedDate(null);
                     } : undefined}
@@ -403,38 +418,39 @@ export function UsageStatsSettingsSection({ flattened = false }: { flattened?: b
                   />;
                 }) : null}
               </View>
+              </> : null}
             </View>
           </View>
         </SettingsSection>
 
-        {!emptyData && !beforeCoverage && !unknownEmptyRange && period !== 'all' ? <SettingsSection id="usage-stats-input" title="입력 자료 구성" flattened={flattened}>
+        {!unavailable && overview && !emptyData && !beforeCoverage && !unknownEmptyRange && period !== 'all' ? <SettingsSection id="usage-stats-input" title={translate('admin:stats.inputBreakdown')} flattened={flattened}>
           <View style={{ gap: t.spacing.md, padding: t.cardLayout.padding }}>
-            {workspace ? <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary, fontWeight: '700' }}>입력 자료 구성</Text> : null}
+            {workspace ? <Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary, fontWeight: '700' }}>{translate('admin:stats.inputBreakdown')}</Text> : null}
             {detailLoading
-              ? <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>불러오는 중…</Text>
+              ? <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate('accounts:common.loading')}</Text>
               : inputMaterial ? <>
-              <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary, fontVariant: ['tabular-nums'] }}>{formatUsageStatsApproximateTokens(inputMaterial.observed_approximate_tokens, true)}</Text>
+              <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.cardTitle, color: t.colors.textPrimary, fontVariant: ['tabular-nums'] }}>{formatUsageStatsInputSize(inputMaterial.observed_approximate_tokens, inputMaterial.observed_chars_utf16, getAppLocale(), translateShared, true)}</Text>
               {inputRows.map(row => {
                 const isHarness = row.category === 'harness_internal';
-                const value = isHarness ? '관측 안 됨' : formatUsageStatsApproximateTokens(row.approximate_tokens, false, row.partial);
+                const value = formatUsageStatsInputSize(row.approximate_tokens, row.raw_chars_utf16, getAppLocale(), translateShared, isHarness, row.partial);
                 return <UsageShareRow key={row.category} testID={isHarness ? 'usage-stats-input-harness-row' : undefined} valueTestID={isHarness ? 'usage-stats-input-harness' : undefined} label={row.label} value={value} share={isHarness ? null : row.share} color={t.colors.accent} />;
               })}
-              <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>툴 호출 {selectedDetail?.tool_calls ?? 0}회</Text>
-              {inputMaterial.coverage.missing_samples > 0 || inputMaterial.coverage.partial_samples > 0 ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{USAGE_STATS_LABELS.missingInput}</Text> : null}
-            </> : <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>막대에서 날짜를 고르세요</Text>}
+              <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate('app-settings:usageStatsSettingsSection.toolCalls')} {selectedDetail?.tool_calls ?? 0}{translate('app-settings:usageStatsSettingsSection.calls')}</Text>
+              {inputMaterial.coverage.missing_samples > 0 || inputMaterial.coverage.partial_samples > 0 ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate('admin:stats.missingInput')}</Text> : null}
+            </> : <Text testID="usage-stats-observed-tokens" style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate('admin:stats.chooseDay')}</Text>}
           </View>
         </SettingsSection> : null}
-      </> : null}
     </View>
   );
 }
 
 function StatusSection({ flattened, state, loading, onRetry }: { flattened: boolean; state: UsageStatsLoadState; loading: boolean; onRetry(): void }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const content = state === 'loading'
-    ? <FrameLoading testID="usage-stats-loading" text="불러오는 중…" inline />
+    ? <FrameLoading testID="usage-stats-loading" text={translate('accounts:common.loading')} inline />
     : state === 'forbidden'
-        ? <Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>이 통계를 볼 권한이 없습니다.</Text>
-        : <View style={{ gap: t.spacing.sm }}><Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>통계를 불러오지 못했습니다.</Text><GlassButton disabled={loading} onPress={onRetry}><Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>다시 불러오기</Text></GlassButton></View>;
-  return <SettingsSection id="usage-stats-status" title="사용량" flattened={flattened}><View style={{ padding: t.cardLayout.padding }}>{content}</View></SettingsSection>;
+        ? <Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('admin:stats.forbidden')}</Text>
+        : <View style={{ gap: t.spacing.sm }}><Text style={{ ...t.foundation.typography.body, color: t.colors.textSecondary }}>{translate('admin:stats.loadError')}</Text><GlassButton disabled={loading} onPress={onRetry}><Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('accounts:git.reload')}</Text></GlassButton></View>;
+  return <SettingsSection id="usage-stats-status" title={translate('app-settings:usageStatsSettingsSection.usage')} flattened={flattened}><View style={{ padding: t.cardLayout.padding }}>{content}</View></SettingsSection>;
 }

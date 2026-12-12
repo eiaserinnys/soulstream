@@ -10,6 +10,8 @@ import {
   type AttachmentMediaContent,
 } from '../lib/attachment-view';
 import { parseExactAttachmentLink } from '../lib/attachment-link-view';
+import { downloadAttachmentFile } from '../lib/attachment-pdf';
+import { translate } from '../i18n/appI18n';
 
 export interface AttachmentMetadataResponse {
   descriptor: AttachmentDescriptor;
@@ -29,8 +31,9 @@ export class AttachmentReadError extends Error {
 export function createAttachmentEndpoints({
   base,
   authFetch,
+  authHeaders,
   readJson,
-}: ApiRequestContext) {
+}: ApiRequestContext & { authHeaders: () => Record<string, string> }) {
   const readBoundedAttachmentText = async (
     url: string,
     signal?: AbortSignal,
@@ -60,65 +63,18 @@ export function createAttachmentEndpoints({
     }
   };
 
-  const readAuthenticatedAttachmentMedia = async (
-    url: string,
-    signal?: AbortSignal,
-    options?: { mimeType?: string | null; name?: string },
-  ): Promise<AttachmentMediaContent> => {
-    let response: Response;
-    try {
-      response = await authFetch(url, signal === undefined ? {} : { signal });
-    } catch (error) {
-      if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
-      throw new AttachmentReadError('retryable');
-    }
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      throw attachmentReadError(response.status);
-    }
-
-    const responseMimeType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() || null;
-    const mimeType = responseMimeType?.startsWith('video/') || responseMimeType?.startsWith('audio/')
-      ? responseMimeType
-      : attachmentMediaMimeType({ mimeType: options?.mimeType ?? null, name: options?.name ?? '' });
-    if (!mimeType) throw new AttachmentReadError('preview-failed', response.status);
-
-    const canCreateObjectUrl = typeof URL !== 'undefined'
-      && typeof URL.createObjectURL === 'function'
-      && typeof Blob !== 'undefined';
-    if (canCreateObjectUrl && typeof response.blob === 'function') {
-      let blob: Blob;
-      try {
-        blob = await response.blob();
-      } catch (error) {
-        if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
-        throw new AttachmentReadError('retryable');
-      }
-      const normalizedMimeType = mimeType.split(';', 1)[0].trim().toLowerCase();
-      const normalizedBlob = blob.type.toLowerCase() === normalizedMimeType
-        ? blob
-        : new Blob([blob], { type: mimeType });
-      return { uri: URL.createObjectURL(normalizedBlob), mimeType };
-    }
-
-    let buffer: ArrayBuffer;
-    try {
-      if (typeof response.arrayBuffer === 'function') buffer = await response.arrayBuffer();
-      else if (typeof response.blob === 'function') buffer = await (await response.blob()).arrayBuffer();
-      else throw new AttachmentReadError('preview-failed', response.status);
-    } catch (error) {
-      if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
-      if (error instanceof AttachmentReadError) throw error;
-      throw new AttachmentReadError('retryable');
-    }
-    return { uri: `data:${mimeType};base64,${arrayBufferToBase64(buffer)}`, mimeType };
+  const readCachedAttachmentMedia = async (url: string, signal?: AbortSignal, options?: { mimeType?: string | null; name?: string }): Promise<AttachmentMediaContent> => {
+    const mimeType = attachmentMediaMimeType({ mimeType: options?.mimeType ?? null, name: options?.name ?? '' });
+    const extension = options?.name?.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? 'bin';
+    const uri = await downloadAttachmentFile({ uri: url, headers: authHeaders(), cacheKey: url, cache: 'none', signal, extension });
+    return { uri, mimeType };
   };
 
   return {
     readSessionWorkspaceText: (sessionId: string, path: string, signal?: AbortSignal) =>
       readBoundedAttachmentText(`${base}/api/sessions/${encodeURIComponent(sessionId)}/workspace/file?path=${encodeURIComponent(path)}`, signal, true),
     readSessionWorkspaceMedia: (sessionId: string, path: string, signal?: AbortSignal, options?: { mimeType?: string | null; name?: string }) =>
-      readAuthenticatedAttachmentMedia(`${base}/api/sessions/${encodeURIComponent(sessionId)}/workspace/file?path=${encodeURIComponent(path)}`, signal, options),
+      readCachedAttachmentMedia(`${base}/api/sessions/${encodeURIComponent(sessionId)}/workspace/file?path=${encodeURIComponent(path)}`, signal, options),
     getAttachmentMetadata: async (
       id: string,
       context: AttachmentReadContext,
@@ -135,13 +91,29 @@ export function createAttachmentEndpoints({
       signal?: AbortSignal,
     ): Promise<{ text: string; truncated: boolean }> =>
       readBoundedAttachmentText(`${base}${attachmentContentUrl(id, context)}`, signal),
-    readAttachmentMedia: (
+    readAttachmentMedia: async (
       id: string,
       context: AttachmentReadContext,
       signal?: AbortSignal,
       options?: { mimeType?: string | null; name?: string },
-    ): Promise<AttachmentMediaContent> =>
-      readAuthenticatedAttachmentMedia(`${base}${attachmentContentUrl(id, context)}`, signal, options),
+    ): Promise<AttachmentMediaContent> => {
+      let response: Response;
+      try {
+        const path = attachmentContentUrl(id, context).replace(/\/content(?=\?|$)/, '/playback');
+        response = await authFetch(`${base}${path}`, { headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
+      } catch (error) {
+        if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
+        throw new AttachmentReadError('retryable');
+      }
+      if (!response.ok) throw attachmentReadError(response.status);
+      try {
+        const body = await response.json() as { url: string };
+        if (new URL(body.url).protocol !== 'https:') throw new AttachmentReadError('preview-failed');
+        return { uri: body.url, mimeType: attachmentMediaMimeType({ mimeType: options?.mimeType ?? null, name: options?.name ?? '' }) };
+      } catch {
+        throw new AttachmentReadError('preview-failed');
+      }
+    },
     // Legacy files are not addressable by ID; read the original /api/attachments/files URL instead.
     readLegacyAttachmentText: async (
       href: string,
@@ -160,7 +132,7 @@ export function createAttachmentEndpoints({
       if (parseExactAttachmentLink(href, base)?.kind !== 'legacy') {
         throw new AttachmentReadError('preview-failed');
       }
-      return readAuthenticatedAttachmentMedia(new URL(href, base).href, signal, options);
+      return readCachedAttachmentMedia(new URL(href, base).href, signal, options);
     },
     // 첨부 파일 업로드 (multipart). multipart Content-Type은 boundary 때문에 fetch가 자동 부착한다.
     uploadAttachment: async (
@@ -174,10 +146,10 @@ export function createAttachmentEndpoints({
       [k: string]: any;
     }> => {
       const localFile = new File(file.uri);
-      if (!localFile.exists) throw new Error('[uploadAttachment] 첨부 파일을 찾을 수 없습니다');
+      if (!localFile.exists) throw new Error(`[uploadAttachment] ${translate('app-chat:upload.fileMissing')}`);
       const size = localFile.size;
       if (!Number.isSafeInteger(size) || size < 0) {
-        throw new Error('[uploadAttachment] 첨부 파일 크기를 확인할 수 없습니다');
+        throw new Error(`[uploadAttachment] ${translate('app-chat:upload.sizeUnknown')}`);
       }
       if (size >= NATIVE_MULTIPART_THRESHOLD_BYTES) {
         return uploadNativeMultipart({
@@ -206,23 +178,6 @@ export function createAttachmentEndpoints({
       ).then((r) => readJson(r, 'uploadAttachment'));
     },
   };
-}
-
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  let encoded = '';
-  for (let index = 0; index < bytes.length; index += 3) {
-    const first = bytes[index];
-    const second = bytes[index + 1];
-    const third = bytes[index + 2];
-    const value = (first << 16) | ((second ?? 0) << 8) | (third ?? 0);
-    encoded += alphabet[(value >> 18) & 63]
-      + alphabet[(value >> 12) & 63]
-      + (second === undefined ? '=' : alphabet[(value >> 6) & 63])
-      + (third === undefined ? '=' : alphabet[value & 63]);
-  }
-  return encoded;
 }
 
 function contextQuery(context: AttachmentReadContext): string {

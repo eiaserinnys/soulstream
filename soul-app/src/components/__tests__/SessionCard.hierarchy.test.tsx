@@ -34,10 +34,10 @@ function makeSession(overrides: Partial<Session> = {}): Session {
   return {
     agentSessionId: 'session-1',
     displayName: '아주 긴 세션 제목이 한 줄에서 잘려야 합니다',
-    agentName: '로젤린',
-    nodeId: 'eiaserinnys',
+    agentName: '라온빈',
+    nodeId: 'node-m',
     backend: 'codex',
-    modelLabel: 'Codex - 5.6 Sol',
+    modelLabel: 'Codex - 5.6 Quebec',
     status: 'completed',
     createdAt: '2026-07-20T00:00:00Z',
     updatedAt: '2026-07-20T00:01:00Z',
@@ -77,8 +77,8 @@ test.each([
       session={makeSession({
         agentSessionId: 'session-2',
         callerSessionId: 'caller-session',
-        userName: '서소영',
-        userPortraitUrl: '/api/nodes/eiaserinnys/agents/seosoyoung/portrait',
+        userName: '새마음',
+        userPortraitUrl: '/api/nodes/node-m/agents/agent-s/portrait',
       })}
       onPress={jest.fn()}
     />,
@@ -104,9 +104,9 @@ test.each([
     }
   }
 
-  expect(delegated.getByText('로젤린 · Codex - 5.6 Sol · 요청 서소영')).toBeTruthy();
+  expect(delegated.getByText('라온빈 · Codex - 5.6 Quebec · 요청 새마음')).toBeTruthy();
   expect(delegated.getByTestId('session-card-pressable').props.accessibilityLabel)
-    .toContain('요청 서소영');
+    .toContain('요청 새마음');
 
   ordinary.unmount();
   delegated.unmount();
@@ -168,7 +168,7 @@ test.each([
     expect(within(rail).getByTestId('session-card-time')).toBeTruthy();
 
     const identity = screen.getByTestId('session-card-identity-row');
-    expect(within(identity).getByText('로젤린 · Codex - 5.6 Sol')).toBeTruthy();
+    expect(within(identity).getByText('라온빈 · Codex - 5.6 Quebec')).toBeTruthy();
     expect(screen.queryByTestId('session-card-backend-badge')).toBeNull();
     expect(
       StyleSheet.flatten(screen.getByTestId('session-card-identity').props.style),

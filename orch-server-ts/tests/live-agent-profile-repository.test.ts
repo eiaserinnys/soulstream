@@ -12,17 +12,19 @@ const portraitBody = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 
 function centralPortraits() {
   return createFakeAgentPortraits([
-    { agentId: "roselin", body: portraitBody, mime: "image/png", sha256: "a".repeat(64) },
+    { agentId: "agent-q", body: portraitBody, mime: "image/png", sha256: "a".repeat(64) },
   ]);
 }
 
 function harness(responses: Array<readonly Record<string, unknown>[]>, portraits = centralPortraits()) {
   const queries: string[] = [];
   const sql = ((strings: TemplateStringsArray, ..._values: unknown[]) => {
-    queries.push(strings.join("?"));
+    const query = strings.join("?");
+    queries.push(query);
+    if (/^\s*(DELETE FROM|INSERT INTO) agent_profile_node_bindings/.test(query)) return Promise.resolve([]);
     return Promise.resolve(responses.shift() ?? []);
   }) as LivePostgresSql;
-  Object.assign(sql, { json: (value: unknown) => value });
+  Object.assign(sql, { json: (value: unknown) => value, begin: async (fn: (tx: LivePostgresSql) => Promise<unknown>) => fn(sql) });
   const resolver: LiveDbSqlResolver = {
     resolveSql: async () => sql,
     close: async () => undefined,
@@ -31,12 +33,12 @@ function harness(responses: Array<readonly Record<string, unknown>[]>, portraits
 }
 
 const row = {
-  agent_id: "roselin",
-  name: "로젤린",
+  agent_id: "agent-q",
+  name: "라온빈",
   context_bundles: ["people", "general"],
   atom_contexts: [{ node_id: "11111111-2222-3333-4444-555555555555" }],
   default_preset: "codex-sol",
-  aliases: [{ id: "roselin_codex" }],
+  aliases: [{ id: "agent-q_codex" }],
   version: 2,
   created_at: new Date("2026-08-07T00:00:00.000Z"),
   updated_at: new Date("2026-08-07T01:00:00.000Z"),
@@ -47,12 +49,16 @@ describe("live agent profile repository", () => {
     const { repository } = harness([[row]]);
 
     await expect(repository.list()).resolves.toEqual([{
-      agentId: "roselin",
-      name: "로젤린",
+      agentId: "agent-q",
+      name: "라온빈",
       contextBundles: ["people", "general"],
       atomContexts: row.atom_contexts,
       defaultPreset: "codex-sol",
-      aliases: [{ id: "roselin_codex" }],
+      aliases: [{ id: "agent-q_codex" }],
+      allowedTools: null,
+      disallowedTools: null,
+      claudePermissionMode: null,
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       hasPortrait: true,
       portrait: { mime: "image/png", size: 4, sha256: "a".repeat(64) },
       version: 2,
@@ -60,66 +66,82 @@ describe("live agent profile repository", () => {
       updatedAt: "2026-08-07T01:00:00.000Z",
     }]);
     expect(repository.snapshot()).toEqual([
-      expect.objectContaining({ agentId: "roselin", version: 2 }),
+      expect.objectContaining({ agentId: "agent-q", version: 2 }),
     ]);
   });
 
   it("keeps the synchronous routing snapshot current across writes and deletes", async () => {
     const created = { ...row, version: 1 };
-    const updated = { ...row, name: "로젤린 DB", version: 2 };
-    const { repository } = harness([[created], [updated], [{ agent_id: "roselin" }]]);
+    const updated = { ...row, name: "라온빈 DB", version: 2 };
+    const { repository } = harness([[created], [updated], [{ agent_id: "agent-q" }]]);
 
     await repository.put({
-      agentId: "roselin",
-      name: "로젤린",
+      agentId: "agent-q",
+      name: "라온빈",
       contextBundles: [],
       atomContexts: [],
       defaultPreset: null,
       aliases: [],
+      allowedTools: null,
+      disallowedTools: null,
+      claudePermissionMode: null,
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       expectedVersion: null,
     });
     expect(repository.snapshot()).toEqual([
-      expect.objectContaining({ agentId: "roselin", version: 1 }),
+      expect.objectContaining({ agentId: "agent-q", version: 1 }),
     ]);
 
     await repository.put({
-      agentId: "roselin",
-      name: "로젤린 DB",
+      agentId: "agent-q",
+      name: "라온빈 DB",
       contextBundles: ["people"],
       atomContexts: [],
       defaultPreset: "codex-sol",
       aliases: [],
+      allowedTools: null,
+      disallowedTools: null,
+      claudePermissionMode: null,
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       expectedVersion: 1,
     });
     expect(repository.snapshot()).toEqual([
-      expect.objectContaining({ name: "로젤린 DB", version: 2 }),
+      expect.objectContaining({ name: "라온빈 DB", version: 2 }),
     ]);
 
-    await expect(repository.delete("roselin", 2)).resolves.toBe(true);
+    await expect(repository.delete("agent-q", 2)).resolves.toBe(true);
     expect(repository.snapshot()).toEqual([]);
   });
 
   it("requires null expectedVersion for create and exact version for update", async () => {
     const create = harness([[{ ...row, version: 1 }]]);
     await expect(create.repository.put({
-      agentId: "roselin",
-      name: "로젤린",
+      agentId: "agent-q",
+      name: "라온빈",
       contextBundles: [],
       atomContexts: [],
       defaultPreset: null,
       aliases: [],
+      allowedTools: null,
+      disallowedTools: null,
+      claudePermissionMode: null,
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       expectedVersion: null,
     })).resolves.toMatchObject({ version: 1 });
     expect(create.queries[0]).toContain("INSERT INTO agent_profiles");
 
     const conflict = harness([[]]);
     await expect(conflict.repository.put({
-      agentId: "roselin",
-      name: "로젤린",
+      agentId: "agent-q",
+      name: "라온빈",
       contextBundles: [],
       atomContexts: [],
       defaultPreset: null,
       aliases: [],
+      allowedTools: null,
+      disallowedTools: null,
+      claudePermissionMode: null,
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
       expectedVersion: 4,
     })).rejects.toBeInstanceOf(AgentProfileVersionConflictError);
     expect(conflict.queries[0]).toContain("AND version =");
@@ -135,9 +157,9 @@ describe("live agent profile repository", () => {
         portrait: { mime: "image/png", size: 4, sha256: "a".repeat(64) },
       }),
     ]);
-    await portraits.remove("roselin");
+    await portraits.remove("agent-q");
     expect(repository.snapshot()).toEqual([
-      expect.objectContaining({ agentId: "roselin", hasPortrait: false, portrait: null }),
+      expect.objectContaining({ agentId: "agent-q", hasPortrait: false, portrait: null }),
     ]);
     await expect(repository.get("keke")).resolves.toMatchObject({ hasPortrait: false, portrait: null });
   });
@@ -152,6 +174,80 @@ describe("live agent profile repository", () => {
     }, createFakeAgentPortraits());
 
     await expect(repository.list()).resolves.toEqual([]);
-    await expect(repository.get("roselin")).resolves.toBeNull();
+    await expect(repository.get("agent-q")).resolves.toBeNull();
+  });
+});
+
+function storingSql() {
+  let stored: Record<string, unknown> = {};
+  const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {
+    const query = strings.join("?");
+    if (/^\s*(DELETE FROM|INSERT INTO) agent_profile_node_bindings/.test(query)) return Promise.resolve([]);
+    const inserted = /INSERT INTO agent_profiles \(([^)]*)\)/.exec(query)?.[1]?.split(",").map((name) => name.trim());
+    const assigned = inserted ?? (query.includes("UPDATE agent_profiles")
+      ? [...query.matchAll(/(\w+) = \?/g)].map((match) => match[1]!)
+      : []);
+    if (assigned.length > 0) {
+      stored = {
+        ...stored,
+        ...Object.fromEntries(assigned.map((column, index) => [column, values[index]])),
+        version: 1,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      };
+    }
+    return Promise.resolve([stored]);
+  }) as LivePostgresSql;
+  Object.assign(sql, { json: (value: unknown) => JSON.stringify(value), begin: async (fn: (tx: LivePostgresSql) => Promise<unknown>) => fn(sql) });
+  return { sql, stored: () => stored };
+}
+
+describe("live agent profile repository tool restriction fields", () => {
+  it("keeps SQL NULL and an empty list apart through writes and reads", async () => {
+    const { sql, stored } = storingSql();
+    const repository = createLiveAgentProfileRepository(
+      { resolveSql: async () => sql, close: async () => undefined },
+      createFakeAgentPortraits(),
+    );
+    const write = {
+      backend: null, model: null, max_turns: null, context_scope: "focused" as const, dedicated_purpose: "card_orchestration_decision" as const, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, always_load_tools: null, node_bindings: [],
+      agentId: "agent-a", name: "Agent A", contextBundles: [], atomContexts: [], defaultPreset: null, aliases: [],
+    };
+    const empty = { allowedTools: [], disallowedTools: null, claudePermissionMode: null };
+
+    await expect(repository.put({ ...write, ...empty, expectedVersion: null })).resolves.toMatchObject(empty);
+    expect(stored()).toMatchObject({ context_scope: "focused", dedicated_purpose: "card_orchestration_decision", allowed_tools: "[]", disallowed_tools: null, claude_permission_mode: null });
+    await expect(repository.get("agent-a")).resolves.toMatchObject({ ...empty, context_scope: "focused", dedicated_purpose: "card_orchestration_decision" });
+
+    const swapped = { allowedTools: null, disallowedTools: [], claudePermissionMode: "plan" as const };
+    await expect(repository.put({ ...write, ...swapped, expectedVersion: 1 })).resolves.toMatchObject(swapped);
+    expect(stored()).toMatchObject({ allowed_tools: null, disallowed_tools: "[]", claude_permission_mode: "plan" });
+    await expect(repository.list()).resolves.toEqual([expect.objectContaining(swapped)]);
+  });
+
+  it("keeps SQL NULL, an empty list and a list apart for always_load_tools", async () => {
+    const { sql, stored } = storingSql();
+    const repository = createLiveAgentProfileRepository(
+      { resolveSql: async () => sql, close: async () => undefined },
+      createFakeAgentPortraits(),
+    );
+    const write = {
+      backend: null, model: null, max_turns: null, context_scope: null, dedicated_purpose: null, claude_auto_memory_enabled: null, requires_trusted_execution: null, env: null, mcp_profile: null, agents_sdk: null, node_bindings: [],
+      agentId: "agent-a", name: "Agent A", contextBundles: [], atomContexts: [], defaultPreset: null, aliases: [],
+      allowedTools: null, disallowedTools: null, claudePermissionMode: null,
+    };
+
+    await expect(repository.put({ ...write, always_load_tools: null, expectedVersion: null }))
+      .resolves.toMatchObject({ always_load_tools: null });
+    expect(stored()).toMatchObject({ always_load_tools: null });
+
+    await expect(repository.put({ ...write, always_load_tools: [], expectedVersion: 1 }))
+      .resolves.toMatchObject({ always_load_tools: [] });
+    expect(stored()).toMatchObject({ always_load_tools: "[]" });
+
+    const listed = ["mcp__soulstream__get_session_name"];
+    await expect(repository.put({ ...write, always_load_tools: listed, expectedVersion: 2 }))
+      .resolves.toMatchObject({ always_load_tools: listed });
+    await expect(repository.get("agent-a")).resolves.toMatchObject({ always_load_tools: listed });
   });
 });

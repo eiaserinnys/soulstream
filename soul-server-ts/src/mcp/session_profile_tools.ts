@@ -3,8 +3,8 @@
  *
  * `disallowed_tools`는 지금까지 클라이언트 엔진 인자(`mcp__<서버>__<도구>`)로만
  * 전달됐다. 세션 자격 증명(ssf1/ssr1)에는 세션 ID가 있으므로 서버도 같은 목록을
- * 적용한다. 여기서는 소울스트림 내부 MCP 서버(soulstream 계열)의 도구만 맨 이름으로
- * 해석한다. Bash 같은 내장 도구와 다른 MCP 서버 항목은 다른 표면이 이미 다룬다.
+ * 적용한다. 서버 거름의 대상은 소울스트림 내부 MCP 서버(soulstream 계열)의 도구뿐이다.
+ * Bash 같은 내장 도구와 다른 MCP 서버 항목은 다른 표면이 이미 다룬다.
  *
  * 프로필 찾기는 세 갈래다.
  *
@@ -50,8 +50,7 @@ export interface SessionProfileLookupOptions {
   cache?: SessionAgentIdCache;
 }
 
-/** `mcp__<서버>__<도구>` 가운데 서버가 소울스트림 내부 MCP일 때 도구 맨 이름을 돌려준다. */
-export function soulstreamToolName(entry: string): string | undefined {
+function splitMcpToolEntry(entry: string): { serverName: string; toolName: string } | undefined {
   const trimmed = entry.trim();
   if (!trimmed.startsWith(MCP_TOOL_PREFIX)) return undefined;
   const rest = trimmed.slice(MCP_TOOL_PREFIX.length);
@@ -59,8 +58,15 @@ export function soulstreamToolName(entry: string): string | undefined {
   if (separator <= 0) return undefined;
   const serverName = rest.slice(0, separator).trim();
   const toolName = rest.slice(separator + SERVER_TOOL_SEPARATOR.length).trim();
-  if (!toolName || !isSoulstreamMcpServerName(serverName)) return undefined;
-  return toolName;
+  if (!toolName) return undefined;
+  return { serverName, toolName };
+}
+
+/** `mcp__<서버>__<도구>` 가운데 서버가 소울스트림 내부 MCP일 때 도구 맨 이름을 돌려준다. */
+export function soulstreamToolName(entry: string): string | undefined {
+  const parsed = splitMcpToolEntry(entry);
+  if (!parsed || !isSoulstreamMcpServerName(parsed.serverName)) return undefined;
+  return parsed.toolName;
 }
 
 /** 프로필의 `disallowed_tools`에서 소울스트림 내부 MCP 도구의 맨 이름만 모은다. */
@@ -71,6 +77,30 @@ export function disallowedSoulstreamTools(profile: AgentProfile): ReadonlySet<st
     if (name) names.add(name);
   }
   return names;
+}
+
+/** 프로필의 `always_load_tools`에서 소울스트림 내부 MCP 도구의 맨 이름만 모은다. */
+export function alwaysLoadSoulstreamTools(profile: AgentProfile): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const entry of profile.always_load_tools ?? []) {
+    const name = soulstreamToolName(entry);
+    if (name) names.add(name);
+  }
+  return names;
+}
+
+/** 프로필의 `always_load_tools`에서 외부 MCP 서버의 도구 맨 이름을 서버별로 모은다. */
+export function alwaysLoadExternalTools(
+  profile: AgentProfile,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const toolsByServer = new Map<string, Set<string>>();
+  for (const entry of profile.always_load_tools ?? []) {
+    const parsed = splitMcpToolEntry(entry);
+    if (!parsed || isSoulstreamMcpServerName(parsed.serverName)) continue;
+    const names = toolsByServer.get(parsed.serverName) ?? new Set<string>();
+    toolsByServer.set(parsed.serverName, names.add(parsed.toolName));
+  }
+  return toolsByServer;
 }
 
 /**

@@ -305,6 +305,63 @@ describe("AncestorPageContextResolver", () => {
     expect(repo.getPage).toHaveBeenCalledWith("task-page");
   });
 
+  it("reads the anchor and sibling pages concurrently and keeps the sequential result order", async () => {
+    const guidance = (id: string) => page(id, [
+      block(`${id}-mount`, `${id}-guidance`, "session_ref", "", {}, "a"),
+      block(`${id}-guidance`, null, "guidance", id, { enabled: true, scope: id }, "a"),
+    ]);
+    const pages: Record<string, PageContextPage> = {
+      first: guidance("first"),
+      second: guidance("second"),
+      target: page("target", [block("anchor", null, "session_ref")]),
+      "parent-a": guidance("parent-a"),
+      "parent-b": guidance("parent-b"),
+    };
+    const delays: Record<string, number> = { first: 20, "parent-a": 20 };
+    const started: string[] = [];
+    let inFlight: string[] = [];
+    const overlaps = new Set<string>();
+    const tracked = async <T>(name: string, delayMs: number, value: () => T): Promise<T> => {
+      started.push(name);
+      for (const other of inFlight) overlaps.add(`${other}+${name}`);
+      inFlight.push(name);
+      await new Promise((done) => setTimeout(done, delayMs));
+      inFlight = inFlight.filter((entry) => entry !== name);
+      return value();
+    };
+    const repo: PageContextRepository = {
+      getAnchor: () => tracked("anchor", 5, () => ({ pageId: "target", blockId: "anchor" })),
+      getPage: (pageId) => tracked(`page:${pageId}`, delays[pageId] ?? 1, () => pages[pageId]!),
+      listMountParents: (pageId) => tracked(`mounts:${pageId}`, 1, () => ({
+        truncated: false,
+        items: pageId === "target"
+          ? [
+              { pageId: "parent-b", blockId: "parent-b-mount" },
+              { pageId: "parent-a", blockId: "parent-a-mount" },
+            ]
+          : [],
+      })),
+    };
+
+    const content = contentOf(await resolve(repo, 64, disabledAtomConfig, {
+      pageIds: ["first", "second"],
+    }));
+
+    expect(content.items.map((item: { text: string }) => item.text)).toEqual([
+      "first",
+      "parent-a",
+      "parent-b",
+      "second",
+    ]);
+    expect([...overlaps]).toEqual(expect.arrayContaining([
+      "anchor+page:first",
+      "page:first+page:second",
+      "page:target+mounts:target",
+      "page:parent-a+page:parent-b",
+    ]));
+    expect(started.indexOf("page:first")).toBeLessThan(started.indexOf("page:second"));
+  });
+
   it("keeps the nearest explicit sources when the bounded traversal budget is exhausted", async () => {
     const repo = repository({
       pages: {

@@ -1,11 +1,5 @@
 import { pathToFileURL } from "node:url";
 
-import {
-  modelCatalogPathForRepository,
-  openModelCatalogFile,
-  repositoryRootFromEntryUrl,
-} from "@soulstream/model-catalog/file-loader";
-
 import { loadOrchServerEnvironment } from "./config.js";
 import { createProductionOrchestrator } from "./production.js";
 import { StartupPreflightError, checkDatabaseReady } from "./runtime/startup_preflight.js";
@@ -103,30 +97,14 @@ export function reportStartupFailure(
 export async function runProductionMain(): Promise<void> {
   const config = loadOrchServerEnvironment();
   await checkDatabaseReady(config.database_url);
-  // The repository's canonical catalogue file is the only source of presets,
-  // rates and display names. A failed first load stops startup instead of
-  // serving stale built-in data.
-  const modelCatalog = openModelCatalogFile({
-    path: modelCatalogPathForRepository(repositoryRootFromEntryUrl(import.meta.url)),
-    // A bad runtime edit keeps the last good catalogue; the log is how an operator learns of it.
-    logger: { error: (bindings, message) => console.error(message, bindings) },
-  });
-  modelCatalog.start();
   let shutdownStage = "shutdown_notice";
-  let server: Awaited<ReturnType<typeof createProductionOrchestrator>>;
-  try {
-    server = await createProductionOrchestrator({
-      config,
-      modelCatalog,
-      handover: true,
-      onShutdownStage: (step) => {
-        shutdownStage = step;
-      },
-    });
-  } catch (error) {
-    modelCatalog.close();
-    throw error;
-  }
+  const server = await createProductionOrchestrator({
+    config,
+    handover: true,
+    onShutdownStage: (step) => {
+      shutdownStage = step;
+    },
+  });
   const locks = new HandoverPostgres(config.database_url, server.pageGate, {
     stopBackground: server.stopBackground,
     resumeBackground: server.resumeBackground,
@@ -141,7 +119,7 @@ export async function runProductionMain(): Promise<void> {
     closeNodeSockets: server.closeNodeSockets,
     closePages: server.closePages,
     closeHttp: server.closeForHandover,
-    exit: () => { modelCatalog.close(); process.exit(0); },
+    exit: () => { process.exit(0); },
     log: (step, elapsedMs, currentStep) => console.info("orchestrator handover", {
       step,
       elapsed_ms: elapsedMs,
@@ -167,7 +145,6 @@ export async function runProductionMain(): Promise<void> {
       process.exitCode = 1;
     } finally {
       clearShutdownDeadline();
-      modelCatalog.close();
     }
   };
   const onSigint = () => void shutdown("SIGINT");
@@ -182,7 +159,6 @@ export async function runProductionMain(): Promise<void> {
     process.removeListener("SIGTERM", onSigterm);
     await handover.close();
     await server.close();
-    modelCatalog.close();
     throw error;
   }
 }

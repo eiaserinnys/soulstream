@@ -2,9 +2,10 @@
  * Catalog Slice
  *
  * 폴더 카탈로그, 선택된 폴더, 정렬 모드 관련 상태와 액션.
- * selectFolder/clearSelectedFolder는 viewMode와 데스크톱 좌측 네비 상태를 함께 변경하므로 full store 타입 필요.
+ * selectFolder는 viewMode와 데스크톱 좌측 네비 상태를 함께 변경하므로 full store 타입 필요.
  */
 
+import { retainEqualValue } from "../../lib/structural-sharing";
 import type { StateCreator } from "zustand";
 import type { DashboardState, DashboardActions } from "../dashboard-store-types";
 import {
@@ -16,9 +17,6 @@ import {
   removeFolderFromCatalog,
   reorderFoldersInCatalog,
   addBoardItemToCatalog,
-  setBoardItemsForContainerInCatalog,
-  setBoardItemsForFolderInCatalog,
-  updateBoardItemPositionInCatalog,
   removeBoardItemFromCatalog,
 } from "../catalog-actions";
 
@@ -30,20 +28,15 @@ export type CatalogSlice = Pick<
     DashboardActions,
     | "setCatalog"
     | "selectFolder"
-    | "clearSelectedFolder"
     | "moveSessionsToFolder"
     | "renameSession"
     | "addFolder"
-    | "setBoardItemsForFolder"
     | "addBoardItem"
-    | "updateBoardItemPosition"
     | "removeBoardItem"
     | "updateFolderName"
     | "updateFolderSettings"
     | "removeFolder"
     | "reorderFolders"
-    | "setFolderSortMode"
-    | "setBoardItemsForContainer"
   >;
 
 export const createCatalogSlice: StateCreator<
@@ -59,7 +52,10 @@ export const createCatalogSlice: StateCreator<
   folderSortMode: "custom",
 
   setCatalog: (catalog) => {
-    set((state) => ({ catalog, catalogVersion: state.catalogVersion + 1 }));
+    set((state) => {
+      const next = retainEqualValue(state.catalog, catalog);
+      return next === state.catalog ? state : { catalog: next, catalogVersion: state.catalogVersion + 1 };
+    });
   },
 
   moveSessionsToFolder: (sessionIds, folderId) => {
@@ -95,33 +91,6 @@ export const createCatalogSlice: StateCreator<
     const updated = addBoardItemToCatalog(catalog, boardItem);
     if (updated === catalog) return;
     set((state) => ({ catalog: updated, catalogVersion: state.catalogVersion + 1 }));
-  },
-
-  setBoardItemsForFolder: (folderId, boardItems) => {
-    const { catalog } = get();
-    if (!catalog) return;
-    set((state) => ({
-      catalog: setBoardItemsForFolderInCatalog(catalog, folderId, boardItems),
-      catalogVersion: state.catalogVersion + 1,
-    }));
-  },
-
-  setBoardItemsForContainer: (container, boardItems) => {
-    const { catalog } = get();
-    if (!catalog) return;
-    set((state) => ({
-      catalog: setBoardItemsForContainerInCatalog(catalog, container, boardItems),
-      catalogVersion: state.catalogVersion + 1,
-    }));
-  },
-
-  updateBoardItemPosition: (boardItemId, x, y) => {
-    const { catalog } = get();
-    if (!catalog) return;
-    set((state) => ({
-      catalog: updateBoardItemPositionInCatalog(catalog, boardItemId, x, y),
-      catalogVersion: state.catalogVersion + 1,
-    }));
   },
 
   removeBoardItem: (boardItemId) => {
@@ -169,10 +138,6 @@ export const createCatalogSlice: StateCreator<
     }));
   },
 
-  setFolderSortMode: (mode) => {
-    set({ folderSortMode: mode });
-  },
-
   selectFolder: (folderId) => {
     set({
       selectedFolderId: folderId,
@@ -181,12 +146,4 @@ export const createCatalogSlice: StateCreator<
       leftNavigationMode: "folders",
     });
   },
-
-  clearSelectedFolder: () =>
-    set({
-      selectedFolderId: null,
-      activeBoardContainer: null,
-      viewMode: "feed",
-      leftNavigationMode: "feed",
-    }),
 });

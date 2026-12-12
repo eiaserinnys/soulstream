@@ -20,7 +20,10 @@ import { parseReviewAcknowledgeResponse } from './reviewAcknowledge';
 import type { SessionWorkspaceResponse } from '../../../packages/wire-schema/src/session_workspace';
 
 export interface CreateSessionRequest {
-  prompt: string;
+  /** 그대로 보내는 첫 지시문(오늘 카드 작성 경로). 후속 세션은 `initialInstruction`을 쓴다. */
+  prompt?: string;
+  /** 후속 세션의 사용자 지시(빈 값 허용). 서버가 설치 언어의 앞머리나 대기 문장을 붙인다. */
+  initialInstruction?: string;
   folderId?: string;
   agentId?: string;
   nodeId?: string;
@@ -142,7 +145,10 @@ export function createSessionEndpoints({
       return authFetch(
         `${base}/api/sessions/${sessionId}/timeline${qs ? `?${qs}` : ''}`,
         signal ? { signal } : undefined,
-      ).then((r) => readJson(r, 'getTimeline'));
+      ).then(async (r) => {
+        if (r.status === 202) return r.json() as Promise<MessagesResponse>;
+        return readJson<MessagesResponse>(r, 'getTimeline');
+      });
     },
 
     getTimelineTrace: (
@@ -159,13 +165,18 @@ export function createSessionEndpoints({
     createSession: (body: CreateSessionRequest): Promise<CreateSessionResponse> => {
       const profile = decodeAuthJwt(useAuthStore.getState().jwt);
       const caller_info = buildSoulAppCallerInfo(profile);
-      const prompt = appendAttachmentPathNotes(body.prompt, body.attachmentPaths);
+      const prompt = body.prompt === undefined
+        ? undefined
+        : appendAttachmentPathNotes(body.prompt, body.attachmentPaths);
       return authFetch(`${base}/api/sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...body,
           prompt,
+          ...(body.initialInstruction === undefined
+            ? {}
+            : { initial_instruction: appendAttachmentPathNotes(body.initialInstruction, body.attachmentPaths) }),
           caller_info,
           ...(body.predecessorSessionId
             ? { predecessor_session_id: body.predecessorSessionId }
@@ -174,6 +185,7 @@ export function createSessionEndpoints({
           ...(body.extraContextItems?.length
             ? { extra_context_items: body.extraContextItems }
             : {}),
+          initialInstruction: undefined,
           predecessorSessionId: undefined,
           modelPreset: undefined,
           extraContextItems: undefined,
@@ -207,6 +219,7 @@ export function createSessionEndpoints({
       text: string,
       attachmentPaths?: string[],
       contextItems?: MessageContextItem[],
+      deliveryId?: string,
     ): Promise<InterveneResponse> => {
       const profile = decodeAuthJwt(useAuthStore.getState().jwt);
       const caller_info = buildSoulAppCallerInfo(profile);
@@ -222,6 +235,7 @@ export function createSessionEndpoints({
           ...(attachmentPaths && attachmentPaths.length > 0
             ? { attachmentPaths }
             : {}),
+          ...(deliveryId ? { delivery_id: deliveryId, ack_mode: 'durable' } : {}),
         }),
       }).then((response) => readJson<InterveneResponse>(response, 'intervene'));
     },

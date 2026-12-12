@@ -1,8 +1,11 @@
+import { isDeepStrictEqual as reactionValuesEqual } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
 
 import { SERVICE_CALLER } from "../auth/service_caller.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { asPostgresJsonValue } from "../control_plane/repository_helpers.js";
+import { deliveryVisibleStatus } from "../control_plane/delivery_visible_status.js";
+import type { DeliveryAggregateState, DeliveryState } from "@soulstream/wire-schema/session-delivery";
 import { registerSessionDelivery } from
   "../control_plane/repositories/session_delivery_relation_repository.js";
 import { registerDurableHumanIntervention } from
@@ -12,7 +15,7 @@ import {
   type SessionActionCommandRouteOptions,
 } from "../session/session_action_command_routes.js";
 import type { JsonObject } from "../http/route_validation.js";
-import type { ExternalAccessGrant } from "./external_access_grant_repository.js";
+import { MAX_WEBHOOK_REACTION_ROWS, type ExternalAccessGrant, type WebhookReactionRules } from "./external_access_grant_repository.js";
 import { ExternalAccessTokenBucket } from "./external_access_token_bucket.js";
 
 /**
@@ -48,16 +51,18 @@ export interface AdmitExternalInputOptions {
   request_hash?: string;
   /** Adds the material-body line to the sender context item. */
   material_body?: boolean;
+  webhook_body?: Record<string, unknown> | null;
 }
 
 export type AdmitExternalInputResult =
-  | { ok: true; request_id: string; status: "accepted" }
+  | { ok: true; request_id: string; status: "accepted" | "filtered" }
   | { ok: false; reason: "conflict" }
   | { ok: false; reason: "rate_limited"; retry_after_seconds: number }
   | { ok: false; reason: "invalid_request_id" };
 
 export type ExternalRequestStatusValue =
   | "accepted"
+  | "filtered"
   | "processing"
   | "completed"
   | "failed";
@@ -131,6 +136,7 @@ interface ExternalInterventionBody {
 }
 
 interface ExternalInputReceiptRow {
+  filtered: boolean;
   grant_id: string;
   request_id: string;
   request_hash: string;
@@ -143,8 +149,9 @@ interface ExternalInputReceiptRow {
 
 interface ExternalRequestStatusRow {
   request_id: string;
-  delivery_state: string | null;
-  delivery_aggregate_state: string | null;
+  filtered: boolean;
+  delivery_state: DeliveryState | null;
+  delivery_aggregate_state: DeliveryAggregateState | null;
   session_status: string | null;
   termination_event_id: number | null;
   replies: Array<{ id: string; text: string; final: boolean; at: string }> | null;
@@ -241,6 +248,43 @@ export class ExternalInputService {
           return { conflict: true as const, receipt };
         }
       }
+      if (inserted.length > 0 && options.webhook_body !== undefined) {
+        const [current] = await tx<{ reaction_rules: WebhookReactionRules | null }[]>`
+          SELECT reaction_rules FROM external_access_grants
+          WHERE id = ${grant.id}
+            AND jsonb_array_length(reaction_rules->'keys') > 0
+          FOR NO KEY UPDATE
+        `;
+        const rules = current?.reaction_rules;
+        if (rules) {
+          const body = options.webhook_body;
+          let enabled = rules.new_rows_enabled;
+          if (body && rules.keys.every((key) => Object.hasOwn(body, key))) {
+            const values = rules.keys.map((key) => body[key]);
+            const row = rules.rows.find((item) => reactionValuesEqual(item.values, values));
+            if (row || rules.rows.length < MAX_WEBHOOK_REACTION_ROWS) {
+              if (row) {
+                row.last_seen_at = intendedCreatedAt;
+                enabled = row.enabled;
+              } else {
+                rules.rows.push({ values, enabled, last_seen_at: intendedCreatedAt });
+              }
+              await tx`
+                UPDATE external_access_grants SET reaction_rules = ${tx.json(asPostgresJsonValue(rules))}
+                WHERE id = ${grant.id}
+              `;
+            }
+          }
+          if (!enabled) {
+            await tx`
+              UPDATE external_input_receipts SET filtered = TRUE
+              WHERE grant_id = ${grant.id} AND request_id = ${requestId}
+            `;
+            receipt.filtered = true;
+          }
+        }
+      }
+      if (receipt.filtered) return { conflict: false, receipt };
       // Same assembly as the HTTP intervention path: the retry after this
       // commit must produce the same normalized payload hash.
       const registered = await registerDurableHumanIntervention(
@@ -269,11 +313,11 @@ export class ExternalInputService {
     // Admission is the durable point: the caller gets the accepted answer
     // now and the delivery runs behind it. A failed or interrupted dispatch
     // is retried by the ledger recovery, not by this caller.
-    this.startDispatch(admitted.receipt);
+    if (!admitted.receipt.filtered) this.startDispatch(admitted.receipt);
     return {
       ok: true,
       request_id: admitted.receipt.request_id,
-      status: "accepted",
+      status: admitted.receipt.filtered ? "filtered" : "accepted",
     };
   }
 
@@ -300,6 +344,7 @@ export class ExternalInputService {
     const rows = await this.options.sql<ExternalRequestStatusRow[]>`
       SELECT
         receipt.request_id,
+        receipt.filtered,
         delivery.state AS delivery_state,
         delivery.aggregate_state AS delivery_aggregate_state,
         target.status AS session_status,
@@ -344,6 +389,7 @@ export class ExternalInputService {
       SELECT
         receipt.request_id,
         receipt.created_at,
+        receipt.filtered,
         delivery.state AS delivery_state,
         delivery.aggregate_state AS delivery_aggregate_state,
         target.status AS session_status,
@@ -563,14 +609,12 @@ function externalRequestStatus(
 ): ExternalRequestStatus {
   const replies = Array.isArray(row.replies) ? row.replies : [];
   const finalReply = replies.find((reply) => reply.final === true);
-  const status: ExternalRequestStatusValue = finalReply !== undefined
-    ? "completed"
-    : row.delivery_aggregate_state === "dead_letter"
-      ? "failed"
-      : row.delivery_state === "consumed"
-          && row.delivery_aggregate_state === "consumed"
-        ? "processing"
-        : "accepted";
+  const delivery = row.delivery_state && row.delivery_aggregate_state
+    ? deliveryVisibleStatus({ state: row.delivery_state, aggregate_state: row.delivery_aggregate_state })
+    : null;
+  const status: ExternalRequestStatusValue = row.filtered ? "filtered" : finalReply !== undefined ? "completed"
+    : delivery === "failed" ? "failed"
+      : delivery === "consumed" ? "processing" : "accepted";
   return {
     request_id: row.request_id,
     status,

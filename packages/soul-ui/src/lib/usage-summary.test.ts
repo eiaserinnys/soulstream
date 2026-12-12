@@ -1,3 +1,5 @@
+import { createI18n } from "@soulstream/i18n";
+const koT = createI18n("ko").t;
 import { describe, expect, it } from "vitest";
 
 import {
@@ -16,6 +18,8 @@ import {
   type UsageSummaryQuota,
   type UsageSummarySnapshot,
 } from "./usage-summary";
+
+const ko = createI18n("ko").t;
 
 const emptyProvider = {
   status: "auto" as const,
@@ -58,10 +62,10 @@ describe("usage summary projection", () => {
         best_weekly_resets_at: null,
         earliest_available_at: null,
       },
-      fable_pool: null,
+      scoped_pools: {},
     };
 
-    expect(provider).toMatchObject({ mode: "pool", accounts: [], pool: { total_count: 0 }, fable_pool: null });
+    expect(provider).toMatchObject({ mode: "pool", accounts: [], pool: { total_count: 0 }, scoped_pools: {} });
   });
 
   it("matches only the PAS node and never chooses a fallback", () => {
@@ -93,8 +97,8 @@ describe("usage summary projection", () => {
 
   it("cycles in response order, including stale nodes without gauges", () => {
     const fableQuota = {
-      id: "claude:weekly_scoped:fable",
-      label: "Fable",
+      id: "claude:weekly_scoped:mike",
+      label: "Mike",
       window: "7d",
       model: null,
       remainingPercent: 55,
@@ -126,10 +130,10 @@ describe("usage summary projection", () => {
     expect(weeklyUsageGauges(twoGauges)).toHaveLength(2);
   });
 
-  it("uses Claude, the first matching Fable scoped quota, then Codex while preserving zero", () => {
+  it("uses Claude, the least remaining 7-day scoped quota, then Codex while preserving zero", () => {
     const firstFable = {
-      id: "claude:weekly_scoped:fable-first",
-      label: "First Fable",
+      id: "claude:weekly_scoped:mike-first",
+      label: "First Mike",
       window: "7d",
       model: null,
       remainingPercent: null,
@@ -142,9 +146,9 @@ describe("usage summary projection", () => {
         weeklyResetAt: 100,
         quotas: [
           firstFable,
-          { ...firstFable, id: "claude:weekly_scoped:fable-second", remainingPercent: 45 },
+          { ...firstFable, id: "claude:weekly_scoped:mike-second", remainingPercent: 45 },
           { ...firstFable, id: "claude:weekly_scoped:other", label: "Other", remainingPercent: 91 },
-          { ...firstFable, id: "claude:weekly_scoped:fable-short", window: "5h", remainingPercent: 92 },
+          { ...firstFable, id: "claude:weekly_scoped:mike-short", window: "5h", remainingPercent: 92 },
         ],
       },
       codex: { ...emptyProvider, weeklyRemainingPercent: 73, weeklyResetAt: 300 },
@@ -155,6 +159,7 @@ describe("usage summary projection", () => {
     const legacyProviders = { ...providers, gemini: { ...emptyProvider, weeklyRemainingPercent: 99 } };
     expect(weeklyUsageGauges(node("pas-node", legacyProviders))).toEqual([
       { id: "claude", label: "Claude", remainingPercent: 0, resetAt: 100 },
+      { id: "scoped", label: "First Mike", remainingPercent: 45, resetAt: 800 },
       { id: "codex", label: "Codex", remainingPercent: 73, resetAt: 300 },
     ]);
   });
@@ -174,22 +179,22 @@ describe("usage summary projection", () => {
 
   it("formats reset epoch seconds against the supplied millisecond evaluation time", () => {
     const nowMs = 1_000_000;
-    expect(formatUsageResetCountdown(91_061, nowMs, false)).toBe("1일 1시간");
-    expect(formatUsageResetCountdown(91_061, nowMs, true)).toBe("1일");
-    expect(formatUsageResetCountdown(4_599, nowMs, false)).toBe("59분");
-    expect(formatUsageResetCountdown(999, nowMs, false)).toBe("0분");
-    expect(formatUsageResetCountdown(0, nowMs, false)).toBe("0분");
-    expect(formatUsageResetCountdown(null, nowMs, false)).toBeNull();
+    expect(formatUsageResetCountdown(91_061, nowMs, false, koT)).toBe("1일 1시간");
+    expect(formatUsageResetCountdown(91_061, nowMs, true, koT)).toBe("1일");
+    expect(formatUsageResetCountdown(4_599, nowMs, false, koT)).toBe("59분");
+    expect(formatUsageResetCountdown(999, nowMs, false, koT)).toBe("0분");
+    expect(formatUsageResetCountdown(0, nowMs, false, koT)).toBe("0분");
+    expect(formatUsageResetCountdown(null, nowMs, false, koT)).toBeNull();
   });
 
   it("formats the node fetchedAt and stale label without substituting generatedAt", () => {
     const date = new Date(2026, 9, 11, 1, 9);
     const fetchedAt = new Date(date.getTime()).toISOString();
 
-    expect(formatUsageUpdatedLabel(fetchedAt, false)).toBe("10/11 01:09 갱신");
-    expect(formatUsageUpdatedLabel(fetchedAt, true)).toBe("마지막 10/11 01:09 갱신");
-    expect(formatUsageUpdatedLabel(null, false)).toBe("갱신 대기 중");
-    expect(formatUsageUpdatedLabel("invalid", false)).toBe("갱신 대기 중");
+    expect(formatUsageUpdatedLabel(fetchedAt, false, ko)).toBe("10/11 01:09 갱신");
+    expect(formatUsageUpdatedLabel(fetchedAt, true, ko)).toBe("마지막 10/11 01:09 갱신");
+    expect(formatUsageUpdatedLabel(null, false, ko)).toBe("갱신 대기 중");
+    expect(formatUsageUpdatedLabel("invalid", false, ko)).toBe("갱신 대기 중");
   });
 });
 
@@ -213,15 +218,15 @@ function provider(
 }
 
 describe("provider quota slots", () => {
-  it("lays out the Claude account pool as short, weekly and Fable", () => {
+  it("lays out the Claude account pool as short, weekly and Mike", () => {
     expect(providerQuotaSlots(provider([
       quota("claude:five_hour", "5시간", "5h", null, 74, 1_200),
       quota("claude:seven_day", "7일", "7d", null, 52, 2_400),
-      quota("claude:weekly_scoped:fable", "Fable", "7d", "fable", 31, 3_600),
+      quota("claude:weekly_scoped:mike", "Mike", "7d", "mike", 31, 3_600),
     ]))).toEqual([
-      { kind: "short", label: "5시간", usedPercent: 26, resetAt: 1_200, sevenDay: false },
-      { kind: "weekly", label: "7일", usedPercent: 48, resetAt: 2_400, sevenDay: true },
-      { kind: "fable", label: "Fable", usedPercent: 69, resetAt: 3_600, sevenDay: true },
+      { kind: "short", usedPercent: 26, resetAt: 1_200, sevenDay: false },
+      { kind: "weekly", usedPercent: 48, resetAt: 2_400, sevenDay: true },
+      { kind: "scoped", label: "Mike", usedPercent: 69, resetAt: 3_600, sevenDay: true },
     ]);
   });
 
@@ -231,9 +236,9 @@ describe("provider quota slots", () => {
       quota("opencode_go:weekly", "7일", "7d", null, 41, 7_200, "execution"),
       quota("opencode_go:monthly", "월", "monthly", null, 12, 43_200, "execution"),
     ]))).toEqual([
-      { kind: "short", label: "5시간", usedPercent: 12, resetAt: 600, sevenDay: false },
-      { kind: "weekly", label: "7일", usedPercent: 59, resetAt: 7_200, sevenDay: true },
-      { kind: "monthly", label: "월간", usedPercent: 88, resetAt: 43_200, sevenDay: false },
+      { kind: "short", usedPercent: 12, resetAt: 600, sevenDay: false },
+      { kind: "weekly", usedPercent: 59, resetAt: 7_200, sevenDay: true },
+      { kind: "monthly", usedPercent: 88, resetAt: 43_200, sevenDay: false },
     ]);
   });
 
@@ -242,7 +247,7 @@ describe("provider quota slots", () => {
       quota("codex:7d", "7일", "168h", null, 80, 900),
     ]))).toEqual([
       null,
-      { kind: "weekly", label: "7일", usedPercent: 20, resetAt: 900, sevenDay: true },
+      { kind: "weekly", usedPercent: 20, resetAt: 900, sevenDay: true },
       null,
     ]);
   });
@@ -254,8 +259,8 @@ describe("provider quota slots", () => {
       quota("codex:7d", "7일", "168h", null, 70, 900),
       quota("codex:gpt-5:secondary", "gpt-5 7일", "168h", "gpt-5", 30, 900),
     ]))).toEqual([
-      { kind: "short", label: "5시간", usedPercent: 36, resetAt: 300, sevenDay: false },
-      { kind: "weekly", label: "7일", usedPercent: 30, resetAt: 900, sevenDay: true },
+      { kind: "short", usedPercent: 36, resetAt: 300, sevenDay: false },
+      { kind: "weekly", usedPercent: 30, resetAt: 900, sevenDay: true },
       null,
     ]);
   });
@@ -267,8 +272,8 @@ describe("provider quota slots", () => {
       quota("claude:seven_day_sonnet", "Sonnet 7일", "7d", "sonnet", 90, 200),
       quota("claude:monthly_extra", "월간 추가", "monthly", null, 90, 300, "other"),
     ]))).toEqual([
-      { kind: "short", label: "5시간", usedPercent: 80, resetAt: 100, sevenDay: false },
-      { kind: "weekly", label: "7일", usedPercent: 60, resetAt: 200, sevenDay: true },
+      { kind: "short", usedPercent: 80, resetAt: 100, sevenDay: false },
+      { kind: "weekly", usedPercent: 60, resetAt: 200, sevenDay: true },
       null,
     ]);
   });
@@ -284,7 +289,7 @@ describe("provider quota slots", () => {
     expect(providerQuotaSlots(provider([
       quota("claude:five_hour", "5시간", "5h", null, 26, 1_700_000_000),
     ]))).toEqual([
-      { kind: "short", label: "5시간", usedPercent: 74, resetAt: 1_700_000_000, sevenDay: false },
+      { kind: "short", usedPercent: 74, resetAt: 1_700_000_000, sevenDay: false },
       null,
       null,
     ]);
@@ -314,14 +319,14 @@ describe("sevenDayElapsedFraction", () => {
   });
 });
 
-it("appends Antigravity after Claude, Fable and Codex using the weekly window, including zero", () => {
+it("appends Antigravity after Claude, Mike and Codex using the weekly window, including zero", () => {
   const providers = { ...emptyProvider, weeklyRemainingPercent: 99, weeklyResetAt: 1792500000 };
   const all = node("all", {
-    claude: { ...providers, quotas: [{ id: 'claude:weekly_scoped:fable', label: 'Fable', window: '7d', model: null, remainingPercent: 80, resetAt: 100 }] },
+    claude: { ...providers, quotas: [{ id: 'claude:weekly_scoped:mike', label: 'Mike', window: '7d', model: null, remainingPercent: 80, resetAt: 100 }] },
     codex: providers,
     antigravity: { ...providers, weeklyRemainingPercent: 0, shortRemainingPercent: 72, shortResetAt: 200 },
   });
-  expect(weeklyUsageGauges(all).map(gauge => gauge.id)).toEqual(['claude', 'fable', 'codex', 'antigravity']);
+  expect(weeklyUsageGauges(all).map(gauge => gauge.id)).toEqual(['claude', 'scoped', 'codex', 'antigravity']);
   expect(weeklyUsageGauges(all).at(-1)).toEqual({ id: 'antigravity', label: 'Antigravity', remainingPercent: 0, resetAt: 1792500000 });
   expect(weeklyUsageGauges(node('missing', { antigravity: emptyProvider }))).toEqual([]);
 });

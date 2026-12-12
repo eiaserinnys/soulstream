@@ -4,7 +4,7 @@ import { Text, Pressable, View, StyleSheet } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ApiClient } from '../../api/client';
 import type { CardDto } from '../../api/cardTypes';
-import { CARD_STATUS_LABELS } from '../../../../packages/wire-schema/src/card_status_labels';
+import { useTranslation } from 'react-i18next';
 import { useCardTransition } from '../../hooks/useCardTransition';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -26,27 +26,35 @@ import { CardReportView } from './CardReportView';
 import { cardAskPreview, cardItemDisplayColor, EMPTY_PENDING_ITEM_CONFIRMATIONS, summarizeCardItems } from '../../lib/card-check-item-summary';
 import { useCardStore } from '../../store/cardStore';
 import { StatusChip } from '../StatusChip';
+import { CardUnreadDot } from '../persistent/CardUnreadDot';
 import { STATUS_DOT_SIZE } from '../chat/StatusDot';
 import { AttachmentReadContextProvider } from '../../navigation/ContentLinkContexts';
 
-export function CardStatusChip({ card, title = false, board = false, detail = false, label, colors, tone, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; flush?: boolean }) {
+const SHORT_TITLE_STATUSES: ReadonlySet<CardDto['status']> = new Set(['review', 'awaiting_verification', 'cancelled']);
+const SHORT_POSTIT_STATUSES: ReadonlySet<string> = new Set(['blockedQuestion', 'awaiting_verification', 'review']);
+
+export function CardStatusChip({ card, title = false, board = false, postIt = false, detail = false, label, colors, tone, surface, testID, flush = false }: { card: Pick<CardDto, 'id' | 'status' | 'blockedKind'>; testID?: string; title?: boolean; board?: boolean; postIt?: boolean; detail?: boolean; label?: string; colors?: ColorScheme; tone?: 'error'; surface?: string; flush?: boolean }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const execution = useSyncExternalStore(subscribeCardWrites, () => cardExecutionState(card.id), () => undefined);
   const palette = colors ?? t.colors;
   const color = tone === 'error' ? palette.errorText : colors ? card.status === 'review' ? palette.warningText : card.status === 'running' ? palette.successText
     : card.status === 'blocked' ? palette.warningText : palette.textMuted
-    : card.status === 'review' ? t.colors.warningText : card.status === 'running' ? t.colors.success
-    : card.status === 'blocked' ? t.colors.warning : t.colors.textMuted;
+    : card.status === 'review' ? t.colors.warningText : card.status === 'running' ? t.colors.successText
+    : card.status === 'blocked' ? t.colors.warningText : t.colors.textMuted;
   const capsuleColor = tone === 'error' ? t.colors.error : card.status === 'running' ? t.colors.statusRunning : card.status === 'review' ? t.colors.warning : card.status === 'done'
     ? t.colors.statusCompleted : card.status === 'blocked' ? t.colors.warning : t.colors.statusIdle;
+  const postItStatus = card.status === 'blocked' && card.blockedKind === 'question' ? 'blockedQuestion' : card.status;
   const text = label ?? (
-    execution?.phase === 'pending' ? '시작 중…'
-      : board && card.status === 'todo' ? '드래프트'
-        : board && card.status === 'review' ? '검수 대기'
-          : card.status === 'blocked' && card.blockedKind === 'question' ? (board ? '막힘, 질문' : '질문')
-            : CARD_STATUS_LABELS[card.status]
+    execution?.phase === 'pending' ? translate('cards:starting')
+      : postIt && SHORT_POSTIT_STATUSES.has(postItStatus) ? translate(`app-cards:postit.status.${postItStatus}`)
+      : board && card.status === 'todo' ? translate('cards:draft')
+        : board && card.status === 'review' ? translate('cards:status.review')
+          : card.status === 'blocked' && card.blockedKind === 'question' ? (board ? `${translate('cards:blocked')}, ${translate('cards:question')}` : translate('cards:question'))
+            : title && SHORT_TITLE_STATUSES.has(card.status) ? translate(`app-cards:row.status.${card.status}`)
+              : translate(`cards:status.${card.status}`)
   );
-  if (detail) return <StatusChip testID={testID} label={text} color={color} tint={capsuleColor} flush={flush} />;
+  if (detail) return <StatusChip testID={testID} label={text} color={color} tint={capsuleColor} surface={surface} flush={flush} />;
   return <Text testID={testID} style={{ ...t.foundation.typography.meta, color,
     ...(title ? { ...t.foundation.typography.cardTitle, marginRight: t.uiSpacing.sm } : {}),
     fontWeight: '700' }} numberOfLines={1}>{text}</Text>;
@@ -63,7 +71,7 @@ type CardRowSharedProps = {
 
 type CardRowProps = CardRowSharedProps & (
   | { variant?: 'default'; summaryNumberTemplate?: never }
-  | { variant: 'summary'; summaryNumberTemplate?: string }
+  | { variant: 'summary'; summaryNumberTemplate?: string; unread?: boolean }
 );
 
 export function CardRow(props: CardRowProps) {
@@ -71,7 +79,8 @@ export function CardRow(props: CardRowProps) {
   return <StandardCardRow {...props} />;
 }
 
-function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedProps & { summaryNumberTemplate?: string }) {
+function SummaryCardRow({ card, onOpen, summaryNumberTemplate, unread }: CardRowSharedProps & { summaryNumberTemplate?: string; unread?: boolean }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const pressedColor = createPlannerVisualRoles(t).grouped.pressedColor;
   const assigned = useSessionStore((state) => card.assigneeSessionId ? state.sessions[card.assigneeSessionId] : undefined);
@@ -85,14 +94,14 @@ function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedPr
   const avatar = resolveSessionCardAvatar(identity, serverUrl);
   const human = card.assigneeKind === 'human';
   const uri = human ? profile?.picture : avatar.uri;
-  const assignee = human ? card.assigneeUserId ?? profile?.name ?? '사용자' : agentId ? resolveSessionAgentLabel(identity) : '';
+  const assignee = human ? card.assigneeUserId ?? profile?.name ?? translate('cards:user') : agentId ? resolveSessionAgentLabel(identity) : '';
   const hasAssignee = human || !!agentId || !!card.assigneeSessionId;
   const fallback = human ? assignee[0] : avatar.fallbackChar;
 
   return <Pressable
     testID={`card-row-${card.id}-summary`}
     accessibilityRole="button"
-    accessibilityLabel={`${card.number == null ? '' : `#${card.number} `}${card.title} 카드 요약`}
+    accessibilityLabel={translate('app-cards:row.summary', { title: `${card.number == null ? '' : `#${card.number} `}${card.title}` })}
     onPress={onOpen}
     style={({ pressed }) => ({ minHeight: t.hitTarget.min, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xs,
       marginHorizontal: -t.uiSpacing.sm, paddingHorizontal: t.uiSpacing.sm,
@@ -112,6 +121,7 @@ function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedPr
     <Text testID={`card-${card.id}-summary-title`} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary, flex: 1, minWidth: 0 }} numberOfLines={1}>
       {card.title}
     </Text>
+    {hasAssignee || unread ? <View style={{ position: 'relative' }}>
     {hasAssignee ? uri
       ? <RemoteImage testID={`card-${card.id}-avatar`} source={resolveRemoteImageSource(uri, serverUrl, jwt)}
         style={{ width: t.avatarSize.compact, height: t.avatarSize.compact, borderRadius: t.foundation.radius.capsule, flexShrink: 0 }} />
@@ -120,10 +130,13 @@ function SummaryCardRow({ card, onOpen, summaryNumberTemplate }: CardRowSharedPr
         borderWidth: StyleSheet.hairlineWidth, borderColor: t.persistentSession.line, backgroundColor: t.persistentSession.panel }}>
         <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{fallback}</Text>
       </View> : null}
+    {unread ? <CardUnreadDot testID={`card-unread-${card.id}`} /> : null}
+    </View> : null}
   </Pressable>;
 }
 
 function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }: CardRowSharedProps) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeSessionCardStyles(t, true), [t]);
   const { detail } = useCardDetail(api, board ? null : card.id);
@@ -143,8 +156,8 @@ function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }
   const avatar = resolveSessionCardAvatar(identity, serverUrl);
   const human = card.assigneeKind === 'human';
   const uri = human ? profile?.picture : avatar.uri;
-  const assignee = human ? card.assigneeUserId ?? profile?.name ?? '사용자' : agentId ? resolveSessionAgentLabel(identity) : '담당 미지정';
-  const model = resolveSessionModelLabel(assigned ?? {}) ?? assigned?.modelPreset ?? card.modelPreset ?? '기본 모델';
+  const assignee = human ? card.assigneeUserId ?? profile?.name ?? translate('cards:user') : agentId ? resolveSessionAgentLabel(identity) : translate('cards:unassigned');
+  const model = resolveSessionModelLabel(assigned ?? {}) ?? assigned?.modelPreset ?? card.modelPreset ?? translate('cards:defaultModel');
   const metadata = [today ? folders.find((folder) => folder.id === card.folderId)?.name : null,
     assignee, nodeId, model].filter(Boolean).join(' · ');
   const report = detail?.reports.reduce((latest, item) => !latest || item.createdAt >= latest.createdAt ? item : latest, undefined as typeof detail.reports[number] | undefined);
@@ -152,8 +165,8 @@ function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }
   const preview = (card.now?.text || report?.title || comment?.body || card.request).split('\n')[0];
   const { transition, pending } = useCardTransition(api, card.id);
   const time = <Text style={styles.time} numberOfLines={1}>{formatRelativeTime(card.updatedAt)}</Text>;
-  const complete = card.status === 'review' ? <GlassButton iconOnly size={board ? 'compact' : 'card'} borderRadius={t.foundation.radius.capsule} accessibilityLabel="완료"
-    disabled={!api} busy={pending} surfaceTestID={`card-${card.id}-완료-visual`} onPress={() => {
+  const complete = card.status === 'review' ? <GlassButton iconOnly size={board ? 'compact' : 'card'} borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('cards:complete')}
+    disabled={!api} busy={pending} surfaceTestID={`card-${card.id}-완료-visual`} onPress={() => { // i18n-ignore: 시험이 쓰는 testID 값
       void transition(card, 'done');
     }}><Ionicons name="checkmark" size={t.iconSize.standard} color={t.colors.textSecondary} /></GlassButton> : null;
   const identityContent = <>
@@ -178,14 +191,14 @@ function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }
       </View>
   </>;
   return <AppGlassCard testID={`card-row-${card.id}`} style={styles.cardSurface} isInteractive>
-    <Pressable testID={`card-row-${card.id}-layout`} style={board ? undefined : styles.card} onPress={onOpen} accessibilityLabel={`${card.title} 카드 상세`}>
+    <Pressable testID={`card-row-${card.id}-layout`} style={board ? undefined : styles.card} onPress={onOpen} accessibilityLabel={translate('app-cards:row.detail', { title: card.title })}>
       {board ? <>
         <View style={styles.card}>{identityContent}</View>
         <AttachmentReadContextProvider context={{ type: 'card', id: card.id }}><View testID={`card-${card.id}-board-body`} style={{ paddingHorizontal: styles.card.paddingHorizontal, paddingBottom: styles.card.paddingVertical, gap: t.uiSpacing.md }}>
           <CardRequestView request={card.request} attachments={card.attachments} />
           {card.now ? <Text testID={`card-${card.id}-now-preview`} style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }} numberOfLines={1}>{card.now.text}</Text>
             : card.latestActivity ? <View style={{ gap: t.uiSpacing.xs }}>
-            <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{card.latestActivity.kind === 'report' ? '최신 보고' : '최신 지시'}</Text>
+            <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate(card.latestActivity.kind === 'report' ? 'app-cards:row.latestReport' : 'app-cards:row.latestInstruction')}</Text>
             {card.latestActivity.format === 'html' ? <CardReportView report={{ ...card.latestActivity, id: `${card.id}-activity`, cardId: card.id, title: '' }} />
               : <CardRequestView request={card.latestActivity.body} />}
           </View> : null}
@@ -199,11 +212,12 @@ function StandardCardRow({ api, card, onOpen, today, queueIndex, board = false }
 }
 
 function CardItemSummary({ card, summary }: { card: CardDto; summary: ReturnType<typeof summarizeCardItems> }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   return <View testID={`card-${card.id}-item-summary`} style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.xxs }}>
     {summary.unconfirmed.map((item) => <View key={item.id} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ width: STATUS_DOT_SIZE, height: STATUS_DOT_SIZE, borderRadius: t.foundation.radius.capsule,
         backgroundColor: cardItemDisplayColor(item.display, t.colors) }} />)}
-    {summary.confirmed ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>확인 {summary.confirmed}</Text> : null}
+    {summary.confirmed ? <Text style={{ ...t.foundation.typography.meta, color: t.colors.textSecondary }}>{translate('cards:confirmedCount', { count: summary.confirmed })}</Text> : null}
   </View>;
 }

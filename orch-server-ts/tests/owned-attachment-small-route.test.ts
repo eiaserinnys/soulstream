@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   AttachmentTransportTimeoutError,
   createApp,
-  parseOrchServerConfig,
   type AttachmentAccessProvider,
   type AttachmentNode,
   type AttachmentRouteProvider,
@@ -18,12 +17,9 @@ import type {
 } from "../src/attachments/attachment_commit_contract.js";
 import { AttachmentCommitError } from "../src/attachments/attachment_commit_service.js";
 import type { AttachmentUploadOptions, UserUploadActor } from "../src/attachments/attachment_upload_http.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 const node: AttachmentNode = { id: "node-1", host: "127.0.0.1", port: 4105 };
 const ID_V1 = { "x-soulstream-attachment-contract": "id-v1" };
 

@@ -86,7 +86,7 @@ describe("Wave 3 execution registration projection", () => {
     expect(referencedIdentifiers).toEqual([]);
   });
 
-  it("R2 uses the fresh post-085b schema to record, fence, hydrate, and clear a registration", async () => {
+  it("R2 uses the current schema to record, fence, hydrate, and clear a registration", async () => {
     await postgres.sql`
       INSERT INTO sessions (
         session_id, session_type, status, agent_id, node_id, review_state,
@@ -145,78 +145,7 @@ describe("Wave 3 execution registration projection", () => {
     });
   });
 
-  it("085a compatibility clears the legacy identity and 085b converges terminal writes to two columns", async () => {
-    await postgres.sql.unsafe(`
-      ALTER TABLE sessions
-        ADD COLUMN execution_manifest_id TEXT,
-        ADD COLUMN execution_runtime_env_identity TEXT,
-        ADD COLUMN execution_pid INTEGER,
-        ADD COLUMN execution_start_identity TEXT,
-        ADD COLUMN execution_lease_expires_at TIMESTAMPTZ,
-        ADD CONSTRAINT sessions_execution_owner_all_or_none_check CHECK (
-          (
-            execution_manifest_id IS NULL
-            AND execution_runtime_env_identity IS NULL
-            AND execution_registration_id IS NULL
-            AND execution_pid IS NULL
-            AND execution_start_identity IS NULL
-            AND execution_command_id IS NULL
-            AND execution_lease_expires_at IS NULL
-          ) OR (
-            execution_manifest_id IS NOT NULL
-            AND execution_runtime_env_identity IS NOT NULL
-            AND execution_registration_id IS NOT NULL
-            AND execution_pid IS NOT NULL
-            AND execution_start_identity IS NOT NULL
-            AND execution_command_id IS NOT NULL
-            AND execution_lease_expires_at IS NOT NULL
-          )
-        )
-    `);
-    const compatibilityMigration = readFileSync(fileURLToPath(new URL(
-      "../../../packages/db-schema/sql/migrations/085a_execution_registration_projection.sql",
-      import.meta.url,
-    )), "utf8");
-    await postgres.sql.unsafe(compatibilityMigration);
-    await postgres.sql`
-      INSERT INTO sessions (
-        session_id, session_type, status, agent_id, node_id, review_state,
-        execution_manifest_id, execution_runtime_env_identity,
-        execution_registration_id, execution_pid, execution_start_identity,
-        execution_command_id, execution_lease_expires_at
-      ) VALUES (
-        'w3-previous-release-terminal', 'codex', 'running', 'agent-w3',
-        ${OWNERLESS_NODE_ID}, 'not_required', 'manifest-old', 'runtime-old',
-        'registration-old', 4815, 'start-old', 'command-old', NOW()
-      )
-    `;
-
-    const application = await postgres.sql<Array<{ applied: boolean }>>`
-      SELECT applied
-      FROM session_apply_terminal_transition(
-        'w3-previous-release-terminal', 'completed', 'completed_ok', NULL,
-        'not_required', NULL, 4815, NOW()
-      )
-    `;
-    expect(application).toEqual([{ applied: true }]);
-
-    const [row] = await postgres.sql<Array<Record<string, unknown>>>`
-      SELECT execution_manifest_id, execution_runtime_env_identity,
-             execution_registration_id, execution_pid,
-             execution_start_identity, execution_command_id,
-             execution_lease_expires_at
-      FROM sessions
-      WHERE session_id = 'w3-previous-release-terminal'
-    `;
-    expect(Object.values(row ?? {})).toEqual([
-      null, null, null, null, null, null, null,
-    ]);
-
-    const dropMigration = readFileSync(fileURLToPath(new URL(
-      "../../../packages/db-schema/sql/migrations/085b_execution_ownership_projection_drop.sql",
-      import.meta.url,
-    )), "utf8");
-    await postgres.sql.unsafe(dropMigration);
+  it("current schema has only the two registration columns and converges terminal writes to them", async () => {
     const remainingColumns = await postgres.sql<Array<{ column_name: string }>>`
       SELECT column_name
       FROM information_schema.columns
@@ -229,6 +158,14 @@ describe("Wave 3 execution registration projection", () => {
         )
     `;
     expect(remainingColumns).toEqual([]);
+
+    const retiredConstraints = await postgres.sql<Array<{ conname: string }>>`
+      SELECT conname
+      FROM pg_constraint
+      WHERE conrelid = 'sessions'::regclass
+        AND conname = 'sessions_execution_owner_all_or_none_check'
+    `;
+    expect(retiredConstraints).toEqual([]);
 
     const [finalFunction] = await postgres.sql<Array<{ definition: string }>>`
       SELECT pg_get_functiondef(procedure.oid) AS definition

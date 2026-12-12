@@ -40,8 +40,8 @@ export function compareInterventionPriority(
 /**
  * 러너에 넘기려 한 적이 있는 지시. 넘김을 시도한 뒤 큐로 되돌아온 지시에 노드가 남기는 표시다.
  * 메모리에만 두고 wire에 싣지 않는다. 잊힌 task의 큐 정산이 이 표시로 「넘기려 한 적 없음」과
- * 「넘김 시도 뒤 되돌아옴」을 가른다(ledger의 dispatching_at은 서버가 노드에 넘기기 시작한 표시라
- * 메모리 큐 지시에는 거의 늘 값이 있어 기준이 되지 못한다).
+ * 「넘김 시도 뒤 되돌아옴」을 가른다(ledger의 dispatching_at은 엔진에 넘긴 순간 찍히는 표시다.
+ * 장부 쓰기가 실패하면 비어 있을 수 있어 이 가름은 메모리 표시로 한다).
  */
 const handoffAttempted = new WeakSet<InterventionMessage>();
 
@@ -127,12 +127,6 @@ export function removeInterventionMessage(
   if (index < 0) return false;
   task.interventionQueue.splice(index, 1);
   return true;
-}
-
-export function dequeueInterventions(task: Task): InterventionMessage[] {
-  const drained = sortInterventionsByPriority(task.interventionQueue);
-  task.interventionQueue = [];
-  return drained;
 }
 
 /**

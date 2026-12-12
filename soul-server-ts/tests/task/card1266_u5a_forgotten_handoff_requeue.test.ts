@@ -17,10 +17,13 @@ import type { TaskTurnInputBuilder } from "../../src/task/task_turn_input_builde
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
-
-const unsupportedEngineIntervention = async () => ({
-  status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
-} as const);
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import {
+  makeClaudeEngine,
+  makeCodexEngine,
+  makeDeliveryRecorder,
+  makeTaskFixture,
+} from "../helpers/task_fixture.js";
 
 /**
  * 카드 #1266 U5a 차 (운영 길): 지시를 러너에 넘기려다 큐로 되돌아온 뒤 task가 잊히면 그 지시는
@@ -38,26 +41,21 @@ const unsupportedEngineIntervention = async () => ({
 const silentLogger = pino({ level: "silent" });
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "로젤린",
+  id: "claude-agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 const FOLLOWUP_DELIVERY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const HANDED_DELIVERY = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-u5a-handoff",
-    prompt: "hi",
-    status: "running",
     profileId: claudeAgent.id,
     createdAt: new Date("2026-11-14T01:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function ledgerRow(deliveryId: string) {
@@ -66,7 +64,7 @@ function ledgerRow(deliveryId: string) {
     state: "queued",
     aggregate_state: "pending",
     attempt_token: "token-1",
-    // 서버가 노드에 넘기기 시작한 표시다. 메모리 큐에 있는 지시에는 거의 늘 값이 있어 기준이 아니다.
+    // 엔진에 넘긴 순간 찍히는 표시다. 넘기려다 큐로 되돌아온 지시에는 값이 있다.
     dispatching_at: new Date(),
   };
 }
@@ -120,26 +118,15 @@ function makeExecutor(engine: EnginePort) {
     flush: vi.fn(),
     reconcileTranscriptAppend: vi.fn(async () => {}),
   };
-  const deliveryRecorder = {
-    recordTurnStarted: vi.fn(async () => undefined),
-    recordConsumed: vi.fn(async () => undefined),
-    discardIfConsumed: vi.fn(async () => false),
-    recordRuntimeFollowupRelationConsumed: vi.fn(async () => false),
-    recordConsumptionFailure: vi.fn(async () => undefined),
-    recordAdmissionFailure: vi.fn(async () => undefined),
-  };
-  return new TaskExecutor(
-    () => engine,
+  const deliveryRecorder = makeDeliveryRecorder();
+  return makeTaskExecutor({
+    engineFactory: () => engine,
     db,
     persistence,
     broadcaster,
-    silentLogger,
-    undefined,
-    undefined,
-    undefined,
-    followup,
-    deliveryRecorder,
-  );
+    claudeRuntimeTaskFollowup: followup,
+    deliveryConsumptionRecorder: deliveryRecorder,
+  });
 }
 
 /** 첫 턴에 runtime follow-up과 보통 지시를 함께 넘긴다(위 설명 참조). */
@@ -190,22 +177,15 @@ describe("card #1266 U5a 차: an instruction that came back to the queue after a
 
     let turn = 0;
     let queuedWhenForgotten: string[] = [];
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        turn += 1;
-        if (turn === 2) {
-          // 첫 턴이 끝나 넘긴 지시가 큐로 되돌아온 뒤, 러너를 거두며 task가 잊힌다.
-          queuedWhenForgotten = task.interventionQueue.map((message) => message.deliveryId ?? "");
-          subject.manager.forgetRunnerRecoveryTask(task);
-        }
-        yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      turn += 1;
+      if (turn === 2) {
+        // 첫 턴이 끝나 넘긴 지시가 큐로 되돌아온 뒤, 러너를 거두며 task가 잊힌다.
+        queuedWhenForgotten = task.interventionQueue.map((message) => message.deliveryId ?? "");
+        subject.manager.forgetRunnerRecoveryTask(task);
+      }
+      yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
+    });
     const executor = makeExecutor(engine);
     handBothInFirstTurn(executor, task, followupMessage, handed);
 
@@ -230,22 +210,15 @@ describe("card #1266 U5a 차: an instruction that came back to the queue after a
     task.interventionQueue.push(followupMessage, handed);
 
     let turn = 0;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(): AsyncIterable<SSEEventPayload> {
-        turn += 1;
-        if (turn === 1) {
-          // 턴이 도는 동안 같은 delivery가 다른 객체로 다시 들어온다.
-          task.interventionQueue.push({ ...handed });
-        }
-        if (turn === 2) subject.manager.forgetRunnerRecoveryTask(task);
-        yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeClaudeEngine(async function* () {
+      turn += 1;
+      if (turn === 1) {
+        // 턴이 도는 동안 같은 delivery가 다른 객체로 다시 들어온다.
+        task.interventionQueue.push({ ...handed });
+      }
+      if (turn === 2) subject.manager.forgetRunnerRecoveryTask(task);
+      yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
+    });
     const executor = makeExecutor(engine);
     handBothInFirstTurn(executor, task, followupMessage, handed);
 
@@ -288,5 +261,191 @@ describe("card #1266 U5a 차: an instruction that came back to the queue after a
     subject.manager.forgetRunnerRecoveryTask(task);
     await vi.waitFor(() => expect(subject.repository.markUncertain).toHaveBeenCalledOnce());
     expect(subject.repository.retryDeliveryAttempt).not.toHaveBeenCalled();
+  });
+});
+
+const QUEUED_DELIVERY = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+const codexAgent: AgentProfile = {
+  id: "codex-agent-q",
+  name: "라온결",
+  backend: "codex",
+  workspace_dir: "/tmp/codex-agent-q",
+};
+
+function makeLedger(callOrder: string[]) {
+  const rows = new Map<string, Record<string, unknown>>();
+  const update = (deliveryId: string, patch: Record<string, unknown>) => {
+    const next = { ...rows.get(deliveryId)!, ...patch };
+    rows.set(deliveryId, next);
+    return next;
+  };
+  const repository = {
+    get: vi.fn(async (deliveryId: string) => rows.get(deliveryId) ?? null),
+    register: vi.fn(async (registration: {
+      deliveryId: string;
+      targetSessionId: string;
+      intent: string;
+      relationKey: string;
+      completionId: string;
+      payload: unknown;
+      payloadHash: string;
+    }) => {
+      const stored = {
+        delivery_id: registration.deliveryId,
+        target_session_id: registration.targetSessionId,
+        intent: registration.intent,
+        relation_key: registration.relationKey,
+        completion_id: registration.completionId,
+        payload: registration.payload,
+        payload_hash: registration.payloadHash,
+        created_at: new Date("2026-11-14T01:00:00.000Z"),
+        state: "pending",
+        aggregate_state: "pending",
+        attempt_token: null,
+        attempt_count: 0,
+        dispatching_at: null,
+        queued_at: null,
+      };
+      rows.set(registration.deliveryId, stored);
+      return { row: stored, inserted: true, conflict: false };
+    }),
+    claimAttemptForTarget: vi.fn(async (deliveryId: string, _target: string, token: string) =>
+      update(deliveryId, { state: "claimed", attempt_token: token })),
+    beginDispatch: vi.fn(async (deliveryId: string) => update(deliveryId, { state: "dispatching" })),
+    markQueued: vi.fn(async (deliveryId: string) =>
+      update(deliveryId, { state: "queued", queued_at: new Date() })),
+    markRunnerHandoff: vi.fn(async (deliveryIds: string[]) => {
+      callOrder.push(`mark:${deliveryIds.join(",")}`);
+      for (const deliveryId of deliveryIds) update(deliveryId, { dispatching_at: new Date() });
+      return deliveryIds.length;
+    }),
+    markConsumed: vi.fn(async (deliveryId: string) =>
+      update(deliveryId, { state: "consumed", aggregate_state: "consumed" })),
+    markConsumedByRelation: vi.fn(async () => null),
+    recordRelationConsumed: vi.fn(async () => ({})),
+    markDelivered: vi.fn(async () => null),
+    markUncertain: vi.fn(async () => null),
+    retryDeliveryAttempt: vi.fn(async () => null),
+    markPendingSuperseded: vi.fn(async () => null),
+    notifications: {},
+  };
+  return { rows, repository };
+}
+
+function makeLedgerWorld(callOrder: string[]) {
+  const ledger = makeLedger(callOrder);
+  const persistence = makeEventPersistenceTestDouble(undefined, [], {
+    capabilityProfile: "legacy_transition_only",
+  });
+  const db = {
+    getSession: vi.fn(async () => null),
+    sessionDeliveries: () => ledger.repository,
+    claudeBackgroundTasks: () => ({}),
+  };
+  const manager = new TaskManager(
+    "node-a",
+    db as never,
+    {} as never,
+    silentLogger,
+    persistence.persistence,
+    undefined, undefined, undefined, undefined,
+    true,
+  );
+  const tasks = (manager as unknown as { tasks: Map<string, Task> }).tasks;
+  const task: Task = { ...makeTask(), agentSessionId: "sess-u5a-codex", profileId: codexAgent.id };
+  tasks.set(task.agentSessionId, task);
+  return { ...ledger, manager, task };
+}
+
+function makeLedgerExecutor(
+  engine: EnginePort,
+  recorder: ReturnType<TaskManager["getDeliveryConsumptionRecorder"]>,
+) {
+  const persistence = makeEventPersistenceTestDouble().persistence;
+  const db = {
+    updateSession: vi.fn().mockResolvedValue(undefined),
+    setClaudeSessionId: vi.fn().mockResolvedValue(undefined),
+  } as unknown as SessionDB;
+  const broadcaster = {
+    emitEventEnvelope: vi.fn().mockResolvedValue(undefined),
+    emitSessionUpdated: vi.fn().mockResolvedValue(undefined),
+  } as unknown as SessionBroadcaster;
+  return makeTaskExecutor({
+    engineFactory: () => engine,
+    db,
+    persistence,
+    broadcaster,
+    deliveryConsumptionRecorder: recorder,
+  });
+}
+
+function queuedIntervention(sessionId: string) {
+  return {
+    agentSessionId: sessionId,
+    text: "다음 턴에 읽어 줘",
+    user: "alice",
+    deliveryId: QUEUED_DELIVERY,
+    deliveryIntent: "durable_next_turn" as const,
+    relationKey: `user_message:${sessionId}:${QUEUED_DELIVERY}`,
+    completionId: `message:${QUEUED_DELIVERY}`,
+  };
+}
+
+describe("runner handoff mark for an instruction that waited for the next turn", () => {
+  function runTwoTurns(world: ReturnType<typeof makeLedgerWorld>, callOrder: string[]) {
+    const observed: {
+      firstResult?: unknown;
+      stateAfterQueue?: unknown;
+      handoffCallsAfterQueue?: number;
+    } = {};
+    let turn = 0;
+    const engine: EnginePort = makeCodexEngine(async function* () {
+      turn += 1;
+      callOrder.push(`execute:${turn}`);
+      if (turn === 1) {
+        observed.firstResult = await world.manager.addIntervention(
+          queuedIntervention(world.task.agentSessionId),
+          vi.fn(),
+        );
+        observed.stateAfterQueue = world.rows.get(QUEUED_DELIVERY)?.state;
+        observed.handoffCallsAfterQueue = world.repository.markRunnerHandoff.mock.calls.length;
+      }
+      yield { type: "complete", result: "", timestamp: turn } as SSEEventPayload;
+    }, { workspaceDir: "/tmp/codex-agent-q" });
+    const executor = makeLedgerExecutor(engine, world.manager.getDeliveryConsumptionRecorder());
+    executor.startNewExecution(world.task, codexAgent);
+    return { observed, engineTurns: () => turn };
+  }
+
+  it("marks the queued line in one batch right before the next turn hands it to the engine", async () => {
+    const callOrder: string[] = [];
+    const world = makeLedgerWorld(callOrder);
+    const { observed } = runTwoTurns(world, callOrder);
+    await world.task.executionPromise;
+
+    expect(observed.firstResult).toMatchObject({ queued: true });
+    expect(observed.stateAfterQueue).toBe("queued");
+    expect(observed.handoffCallsAfterQueue).toBe(0);
+    expect(world.repository.markRunnerHandoff).toHaveBeenCalledOnce();
+    expect(world.repository.markRunnerHandoff).toHaveBeenCalledWith([QUEUED_DELIVERY]);
+    expect(callOrder).toEqual(["execute:1", `mark:${QUEUED_DELIVERY}`, "execute:2"]);
+  });
+
+  it("still starts the next turn when the handoff mark write fails", async () => {
+    const callOrder: string[] = [];
+    const world = makeLedgerWorld(callOrder);
+    world.repository.markRunnerHandoff.mockImplementation(async (deliveryIds: string[]) => {
+      callOrder.push(`mark:${deliveryIds.join(",")}`);
+      throw new Error("session-deliveries host mark_runner_handoff failed: unknown operation");
+    });
+    const { engineTurns } = runTwoTurns(world, callOrder);
+    await world.task.executionPromise;
+
+    expect(world.repository.markRunnerHandoff).toHaveBeenCalledOnce();
+    expect(engineTurns()).toBe(2);
+    expect(callOrder).toEqual(["execute:1", `mark:${QUEUED_DELIVERY}`, "execute:2"]);
+    expect(world.repository.markUncertain).not.toHaveBeenCalled();
+    expect(world.rows.get(QUEUED_DELIVERY)?.state).not.toBe("uncertain");
   });
 });

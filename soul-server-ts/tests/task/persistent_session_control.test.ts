@@ -1,9 +1,8 @@
-import { fileURLToPath } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
 
 import { parsePersistentSettingsPatch, readStoredPersistentSettings } from "@soulstream/wire-schema/persistent-session-settings";
-import { openModelCatalogFile } from "@soulstream/model-catalog/file-loader";
+import { sampleModelCatalogStore } from "../helpers/model_catalog.js";
 import type { EventPersistence } from "../../src/db/event_persistence.js";
 import { ModelCatalog } from "../../src/model_catalog.js";
 import { UnknownModelPresetError } from "@soulstream/model-catalog";
@@ -512,18 +511,14 @@ describe("PersistentSessionControl.applySettings", () => {
   it("validates a remote default from the unfiltered catalogue when a group filter hides it", async () => {
     const task = makeRolloverTask();
     const catalog = new ModelCatalog(
-      openModelCatalogFile({
-        path: fileURLToPath(
-          new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url),
-        ),
-      }),
+      sampleModelCatalogStore(),
       { enabledGroups: [] },
     );
-    expect(() => catalog.resolve("kimi-3.1-pro")).toThrow("Unknown model preset: kimi-3.1-pro");
+    expect(() => catalog.resolve("preset-e")).toThrow("Unknown model preset: preset-e");
 
     const { control, enqueueMetadataEffect } = makeRolloverControl(task, { modelCatalog: catalog });
     const remoteSelection = {
-      model_preset: "kimi-3.1-pro",
+      model_preset: "preset-e",
       reasoning_effort: null,
       node_id: "worker-remote",
     };
@@ -650,13 +645,91 @@ describe("PersistentSessionControl.applySettings", () => {
     await expect(control.applySettings(task.agentSessionId, {
       settings: { default_model: { model_preset: "claude-preset", reasoning_effort: "medium" } },
     })).resolves.toMatchObject({ modelChange: "none" });
+    // The running model needs no change; the save only withdraws the queued one.
     expect(enqueueMetadataEffect.mock.calls.map(([, entry]) => entry.type))
-      .toEqual(["persistent_settings", "persistent_settings"]);
+      .toEqual(["persistent_settings", "persistent_settings", "persistent_generation"]);
+    expect(task.persistentGeneration?.pending).toBeUndefined();
 
     await expect(control.applySettings(task.agentSessionId, {
       settings: { default_model: { model_preset: "codex-preset", reasoning_effort: "low" } },
     })).resolves.toMatchObject({ modelChange: "next_execution_start" });
     expect(task.persistentGeneration?.pending).toMatchObject({ targetReasoningEffort: "low" });
+  });
+
+  it("runs the running effort again when a save returns to it before the queued effort starts", async () => {
+    const task = makeRolloverTask();
+    const { control, persistedEntries } = makeRolloverControl(task);
+    const save = (reasoning_effort: string) => control.applySettings(task.agentSessionId, {
+      settings: { default_model: { model_preset: "claude-preset", reasoning_effort } },
+    });
+
+    await expect(save("high")).resolves.toMatchObject({ modelChange: "next_execution_start" });
+    expect(task.persistentGeneration?.pending).toMatchObject({ reason: "settings", targetReasoningEffort: "high" });
+    await expect(save("medium")).resolves.toMatchObject({ modelChange: "none" });
+
+    expect(task.persistentGeneration).toEqual({ number: 1, firstCall });
+    expect(persistedEntries.at(-1)).toMatchObject({ type: "persistent_generation" });
+    expect((persistedEntries.at(-1)!.value as Record<string, unknown>).pending).toBeNull();
+  });
+
+  it("keeps a queued reset on the running model and leaves automatic changes alone", async () => {
+    const reset = makeRolloverTask();
+    const resetControl = makeRolloverControl(reset).control;
+    await resetControl.requestGenerationRollover(reset.agentSessionId, {
+      modelPreset: "claude-preset", reason: "manual reset", resetContext: true, keepInstructions: false,
+    });
+    await resetControl.applySettings(reset.agentSessionId, { settings: { default_model: sonnet } });
+    await resetControl.applySettings(reset.agentSessionId, {
+      settings: { default_model: { model_preset: "claude-preset", reasoning_effort: "medium" } },
+    });
+    expect(reset.persistentGeneration?.pending).toMatchObject({
+      targetModelPreset: "claude-preset", targetReasoningEffort: "medium", resetContext: true, keepInstructions: false,
+    });
+
+    const automatic = makeRolloverTask();
+    const automaticControl = makeRolloverControl(automatic).control;
+    await automaticControl.requestGenerationRollover(automatic.agentSessionId, {
+      modelPreset: "codex-preset", reason: "auto:limit_hit",
+    });
+    await automaticControl.applySettings(automatic.agentSessionId, {
+      settings: { default_model: { model_preset: "claude-preset", reasoning_effort: "medium" } },
+    });
+    expect(automatic.persistentGeneration?.pending).toMatchObject({ reason: "auto:limit_hit", targetModelPreset: "codex-preset" });
+  });
+
+  const remoteModel = { model_preset: "antigravity-preset", reasoning_effort: "high", node_id: "worker-remote" };
+
+  it("drops a queued settings change when a later save targets another node", async () => {
+    const task = makeRolloverTask();
+    const { control, persistedEntries } = makeRolloverControl(task);
+    await control.applySettings(task.agentSessionId, { settings: { default_model: sonnet } });
+    expect(task.persistentGeneration?.pending).toMatchObject({ reason: "settings", targetModelPreset: "codex-preset" });
+
+    await expect(control.applySettings(task.agentSessionId, { settings: { default_model: remoteModel } }))
+      .resolves.toMatchObject({ modelChange: "next_execution_start" });
+
+    expect(task.persistentGeneration).toEqual({ number: 1, firstCall });
+    expect((persistedEntries.at(-1)!.value as Record<string, unknown>).pending).toBeNull();
+  });
+
+  it("keeps only the queued reset, on the running model, when a later save targets another node", async () => {
+    const task = makeRolloverTask();
+    const { control } = makeRolloverControl(task);
+    await control.requestGenerationRollover(task.agentSessionId, {
+      modelPreset: "claude-preset", reason: "manual reset", resetContext: true, keepInstructions: false,
+    });
+    await control.applySettings(task.agentSessionId, { settings: { default_model: sonnet } });
+    expect(task.persistentGeneration?.pending).toMatchObject({
+      reason: "settings", targetModelPreset: "codex-preset", resetContext: true,
+    });
+
+    await expect(control.applySettings(task.agentSessionId, { settings: { default_model: remoteModel } }))
+      .resolves.toMatchObject({ modelChange: "next_execution_start" });
+
+    expect(task.persistentGeneration?.pending).toMatchObject({
+      targetModelPreset: "claude-preset", targetReasoningEffort: "medium", resetContext: true, keepInstructions: false,
+    });
+    expect(task.persistentGeneration?.pending).not.toHaveProperty("targetNodeId");
   });
 
   it("keeps saved false toggles when a later partial save touches other keys", async () => {
@@ -678,6 +751,35 @@ describe("PersistentSessionControl.applySettings", () => {
       show_generation_separator: true,
       default_model: { model_preset: "claude-preset", reasoning_effort: "medium" },
     });
+  });
+
+  it("keeps notify_node_connected=false when a later save touches another setting", async () => {
+    const task = makeRolloverTask();
+    const { control, persistedEntries } = makeRolloverControl(task);
+
+    await control.applySettings(task.agentSessionId, { settings: { notify_node_connected: false } });
+    await control.applySettings(task.agentSessionId, { settings: { show_character: false } });
+
+    const saved = persistedEntries.filter((entry) => entry.type === "persistent_settings").at(-1)?.value;
+    expect(saved).toMatchObject({ notify_node_connected: false, show_character: false });
+  });
+
+  it("does not store notify_node_connected unless a patch carries it", async () => {
+    const task = makeRolloverTask();
+    const { control, persistedEntries } = makeRolloverControl(task);
+    const savedSettings = () =>
+      persistedEntries.filter((entry) => entry.type === "persistent_settings").at(-1)?.value as Record<string, unknown>;
+
+    await control.applySettings(task.agentSessionId, {
+      settings: { default_model: { model_preset: "claude-preset", reasoning_effort: "medium" } },
+    });
+    expect(savedSettings()).not.toHaveProperty("notify_node_connected");
+
+    await control.applySettings(task.agentSessionId, { settings: { show_character: false } });
+    expect(savedSettings()).not.toHaveProperty("notify_node_connected");
+
+    await control.applySettings(task.agentSessionId, { settings: { notify_node_connected: false } });
+    expect(savedSettings()).toMatchObject({ notify_node_connected: false });
   });
 
   it("stores the three usage modes, prioritizes mode over the legacy boolean, and preserves instructions", async () => {

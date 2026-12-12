@@ -6,9 +6,10 @@ import type { FolderProjectIdentityService } from "./folder_project_identity_ser
 import { executeFolderOperation, folderOperationSchemas, readFolderSnapshot, type FolderOperation } from "./folder_operations.js";
 import { serializeCardRow } from "./folder_contracts.js";
 import { folderOperationError } from "./folder_workspace_routes.js";
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance } from "fastify";
 
 import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
+import { sendDetailError } from "../http/route_validation.js";
 import type { NodeCredentialResolver } from "../node_credentials/types.js";
 import type { FolderControlPlaneService } from "./folder_control_plane_service.js";
 
@@ -28,6 +29,7 @@ const operations = new Set([
   "get_supervised_card_context",
   "resolve_card_references",
   "get_folder",
+  "get_folder_row",
   "get_all",
   "get_catalog",
   "get_session_assignments",
@@ -51,13 +53,13 @@ export function registerFolderControlPlaneHostRoute(
         },
       );
       if (!authorization.ok) {
-        return errorReply(reply, authorization.statusCode, "UNAUTHORIZED", `bearer token is ${authorization.reason}`);
+        return sendDetailError(reply, authorization.statusCode, "UNAUTHORIZED", `bearer token is ${authorization.reason}`);
       }
       const body = asRecord(request.body);
-      if (!body) return errorReply(reply, 422, "INVALID_FOLDER_REQUEST", "body must be an object");
+      if (!body) return sendDetailError(reply, 422, "INVALID_FOLDER_REQUEST", "body must be an object");
       const operation = request.params.operation;
       if (!operations.has(operation)) {
-        return errorReply(reply, 404, "FOLDER_OPERATION_NOT_FOUND", `unknown operation: ${operation}`);
+        return sendDetailError(reply, 404, "FOLDER_OPERATION_NOT_FOUND", `unknown operation: ${operation}`);
       }
       try {
         const result = await executeFolderHostOperation(options, operation, body);
@@ -75,7 +77,7 @@ export async function executeFolderHostOperation(
   body: Record<string, unknown>,
 ): Promise<unknown> {
   const service = await options.serviceProvider();
-  return ["assign_session", "get_default", "get_all", "get_catalog", "get_session_assignments"].includes(operation)
+  return ["assign_session", "get_default", "get_folder_row", "get_all", "get_catalog", "get_session_assignments"].includes(operation)
     ? await dispatch(service, operation, body)
     : await dispatchWorkspace(options, operation, body);
 }
@@ -89,6 +91,7 @@ async function dispatch(
     case "assign_session":
       return await service.assignSessionToFolder(requiredControlPlaneString(body, "session_id"), nullableString(body, "folder_id"));
     case "get_default": return await service.getDefaultFolder(requiredControlPlaneString(body, "name"));
+    case "get_folder_row": return await service.getFolderById(requiredControlPlaneString(body, "folder_id"));
     case "get_all": return await service.getAllFolders();
     case "get_catalog": return await service.getCatalog();
     case "get_session_assignments":
@@ -171,7 +174,4 @@ function stringArray(body: Record<string, unknown>, key: string): string[] {
 }
 function statusError(statusCode: number, message: string): Error & { statusCode: number } {
   return Object.assign(new Error(message), { statusCode });
-}
-function errorReply(reply: FastifyReply, status: number, code: string, message: string) {
-  return reply.code(status).send({ detail: { error: { code, message } } });
 }

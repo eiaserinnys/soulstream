@@ -5,6 +5,7 @@ import { createFolderContentSqlAdapter } from '../src/board/folder_content_sql.j
 import { CardControlPlaneService } from '../src/cards/card_control_plane_service.js';
 import { registerCardRoutes } from '../src/cards/card_routes.js';
 import { appendCardEventTx } from './card-work-postgres-fixture.js';
+import { prepareCardDeliverySchema } from './card-reminder-postgres-fixture.js';
 
 // Uses the existing disposable container, real routes, and event/operation provenance.
 let h: PagePostgresHarness, cards: CardControlPlaneService;
@@ -12,9 +13,8 @@ const human={actorKind:'user' as const,actorSessionId:null,actorUserId:'director
 let sequence=0;
 const key=()=>`free-status-${++sequence}`;
 beforeAll(async()=>{
- h=await createPagePostgresHarness();
+ h=await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
  await h.sql`INSERT INTO folders(id,name) VALUES('free','상태')`;
- await h.sql`ALTER TABLE sessions ADD COLUMN metadata JSONB`;
  await h.sql`INSERT INTO sessions(session_id,status) VALUES('owner','running'),('other','running')`;
  cards=new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql),{appendEventTx:appendCardEventTx});
 },60000);

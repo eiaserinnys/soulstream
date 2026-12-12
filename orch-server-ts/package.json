@@ -10,6 +10,7 @@
     "build": "tsup && npm run verify:bundle",
     "start": "node dist/production_main.js",
     "plan:page-yjs-snapshot-repair": "tsx scripts/plan-page-yjs-snapshot-repair.ts",
+    "archive:run": "tsx scripts/archive-run.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "check:session-machine": "vitest run tests/session-machine-inventory.test.ts tests/session-machine-charts.test.ts",

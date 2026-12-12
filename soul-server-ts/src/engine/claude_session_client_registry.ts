@@ -83,7 +83,7 @@ export class ClaudeSessionClientRegistry implements ClaudeSessionRuntimeControl 
     this.idleTtlMs = options.idleTtlMs;
     this.maxEntries = options.maxEntries;
     this.now = options.now ?? Date.now;
-    this.bindTimeoutMs = options.bindTimeoutMs ?? 5_000;
+    this.bindTimeoutMs = options.bindTimeoutMs ?? 20_000;
     this.logger = options.logger;
     this.onClientClosed = options.onClientClosed;
     if (this.idleTtlMs <= 0) throw new Error("Claude registry idleTtlMs must be positive");
@@ -348,22 +348,13 @@ export class ClaudeSessionClientRegistry implements ClaudeSessionRuntimeControl 
 
     return new Proxy(client, {
       get(target, property) {
-        if (property === "run") {
+        if (property === "runPersistent") {
           return async function* (
             options: ClaudeRunOptions,
             signal: AbortSignal,
           ): AsyncIterable<ClaudeClientEvent> {
             await previousClose;
-            yield* target.run(options, signal);
-          };
-        }
-        if (property === "runPersistent" && target.runPersistent) {
-          return async function* (
-            options: ClaudeRunOptions,
-            signal: AbortSignal,
-          ): AsyncIterable<ClaudeClientEvent> {
-            await previousClose;
-            yield* target.runPersistent!(options, signal);
+            yield* target.runPersistent(options, signal);
           };
         }
         if (property === "compact" && target.compact) {

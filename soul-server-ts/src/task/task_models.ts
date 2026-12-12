@@ -612,6 +612,7 @@ export interface Task {
   /** 현재 엔진 turn에 native-delivered 개입을 합류시키는 기존 receipt 경계. */
   activeDeliveryTurnReceipt?: ActiveDeliveryTurnReceipt;
 
+  lastInjectedContextFingerprints?: Partial<Record<"assigned_cards" | "node_resources" | "card_assignee_replacement" | "persistent_report_visible", string>>;
   /** 후속 턴에 claude_session_id delta를 한 번만 주입하기 위한 런타임 마커. */
   lastInjectedClaudeSessionId?: string;
 
@@ -687,8 +688,11 @@ export interface Task {
    */
   queuedTerminalResumeBlocked?: boolean;
 
-  /** Runtime-only explicit cancel request serialized against turn finalization. */
-  interruptRequest?: Promise<boolean>;
+  /**
+   * Runtime-only explicit cancel request serialized against turn finalization.
+   * Only `state/node_barrier_assignment` writes this and `interruptBarrierKind`.
+   */
+  readonly interruptRequest?: Promise<boolean>;
 
   /**
    * Runtime-only: which barrier `interruptRequest` currently is. A stop that
@@ -696,7 +700,7 @@ export interface Task {
    * stop path; a stop that meets a stop joins it (`state/node_barrier_*`).
    * Absent while `interruptRequest` is set means a stop barrier.
    */
-  interruptBarrierKind?: NodeBarrierKind;
+  readonly interruptBarrierKind?: NodeBarrierKind;
 
   /**
    * Runtime-only: a delete is in flight. An instruction queued while stopping

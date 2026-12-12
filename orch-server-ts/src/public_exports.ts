@@ -106,7 +106,6 @@ export * from "./runtime/node_credential_route_allowlist.js";
 export * from "./runtime/node_session_event_dispatcher.js";
 export * from "./runtime/orchestrator_maintenance_service.js";
 export * from "./runtime/orchestrator_memory_stats.js";
-export * from "./runtime/provider_wiring_inventory.js";
 export * from "./runtime/production_auth_guard.js";
 export * from "./runtime/session_event_hub.js";
 export * from "./session/session_action_command_routes.js";

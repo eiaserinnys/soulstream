@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NodeGitCloneJob, NodeGitSetupSnapshot } from "../../../packages/wire-schema/generated/typescript/index";
 import type { OrchestratorNode } from "../store/orchestrator-store";
 import { GitReposTab } from "./GitReposTab";
+import { advance, createDomView, enableReactAct, jsonResponse as json } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const node = (nodeId: string, status: "connected" | "disconnected" = "connected", capabilities: Record<string, unknown> = { node_git_setup_v1: true }): OrchestratorNode =>
   ({ nodeId, status, capabilities } as OrchestratorNode);
@@ -16,11 +17,11 @@ const nodes = (...list: OrchestratorNode[]) => new Map(list.map((item) => [item.
 
 const PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyExampleKeyExampleKeyExample soulstream@n1";
 const snapshot = (patch: Partial<NodeGitSetupSnapshot> = {}): NodeGitSetupSnapshot => ({
-  identity: { name: "소영", email: "soyoung@example.com" },
-  ssh: { state: "ready", key_path: "/home/eias/.ssh/id_ed25519", public_key: PUBLIC_KEY },
+  identity: { name: "마음", email: "sam@example.com" },
+  ssh: { state: "ready", key_path: "/home/user/.ssh/id_ed25519", public_key: PUBLIC_KEY },
   projects: {
     state: "ready",
-    root: "/home/eias/workspace/.projects",
+    root: "/home/user/workspace/.projects",
     repos: [
       { name: "soulstream", origin_url: "git@github.com:eiaserinnys/soulstream.git", branch: "main", dirty: true },
       { name: "atom", origin_url: null, branch: null, dirty: false },
@@ -42,7 +43,6 @@ const request = (async (input: RequestInfo | URL, init?: RequestInit) => {
   calls.push(call);
   return responder(call);
 }) as typeof fetch;
-const json = (body: unknown, status = 200) => Response.json(body, { status });
 const reads = (path: string) => calls.filter((call) => call.method === "GET" && call.path === path).length;
 
 let host: HTMLDivElement;
@@ -50,9 +50,7 @@ let root: Root;
 beforeEach(() => {
   calls = [];
   responder = () => json(snapshot());
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -65,6 +63,7 @@ const render = async (sample: Map<string, OrchestratorNode>) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => root.render(<QueryClientProvider client={client}><GitReposTab sampleNodes={sample} request={request} /></QueryClientProvider>));
   await settle();
+  return client;
 };
 const button = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === name)!;
 const input = (label: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
@@ -82,8 +81,8 @@ describe("GitReposTab", () => {
     expect([...host.querySelectorAll("aside button")].map((row) => row.textContent)).toEqual(["down연결 끊김", "n1연결됨"]);
     expect(calls).toEqual([{ method: "GET", path: "/api/nodes/n1/git", body: undefined }]);
     expect(text()).toContain("Git 사용자");
-    expect(input("이름").value).toBe("소영");
-    expect(input("이메일").value).toBe("soyoung@example.com");
+    expect(input("이름").value).toBe("마음");
+    expect(input("이메일").value).toBe("sam@example.com");
   });
 
   it("shows only a notice and sends no request for a disconnected node", async () => {
@@ -107,15 +106,39 @@ describe("GitReposTab", () => {
     await settle();
     expect(text()).toContain("Git 설정을 불러오지 못했습니다.");
     expect(host.querySelector('[data-slot="frame-loading"]')).toBeNull();
+    responder = () => json({ code: "node_command_timeout", message: "x" }, 502);
+    const retry = button("다시 불러오기");
+    retry.focus();
+    await press("다시 불러오기");
+    expect(document.activeElement).toBe(retry);
+    expect(document.activeElement).not.toBe(document.body);
     responder = () => json(snapshot());
     await press("다시 불러오기");
-    expect(reads("/api/nodes/n1/git")).toBe(2);
+    expect(document.activeElement).toBe(input("이름").closest('[tabindex="-1"]'));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(reads("/api/nodes/n1/git")).toBe(3);
     expect(text()).toContain("Git 사용자");
+  });
+
+  it("does not restore retry focus after a later Git settings refetch", async () => {
+    responder = () => json({ code: "node_command_timeout" }, 502);
+    const client = await render(nodes(node("n1")));
+    const retry = button("다시 불러오기");
+    retry.focus();
+    await press("다시 불러오기");
+    expect(document.activeElement).toBe(retry);
+    const outside = host.querySelector<HTMLButtonElement>("aside button")!;
+    outside.focus();
+    responder = () => json(snapshot());
+    await act(async () => { await client.refetchQueries({ queryKey: ["node-git", "n1"] }); });
+    await settle();
+    expect(text()).toContain("Git 사용자");
+    expect(document.activeElement).toBe(outside);
   });
 
   it("lists repositories with origin, branch and the changed marker", async () => {
     await render(nodes(node("n1")));
-    expect(text()).toContain("/home/eias/workspace/.projects");
+    expect(text()).toContain("/home/user/workspace/.projects");
     const rows = [...host.querySelectorAll("li")];
     expect(rows.map((row) => row.textContent)).toEqual([
       "soulstreammain변경 있음git@github.com:eiaserinnys/soulstream.git",
@@ -139,7 +162,7 @@ describe("GitReposTab", () => {
   });
 
   it("creates a missing SSH key and moves focus to the copy button", async () => {
-    responder = () => json(snapshot({ ssh: { state: "missing", key_path: "/home/eias/.ssh/id_ed25519", public_key: null } }));
+    responder = () => json(snapshot({ ssh: { state: "missing", key_path: "/home/user/.ssh/id_ed25519", public_key: null } }));
     await render(nodes(node("n1")));
     expect(host.textContent).not.toContain(PUBLIC_KEY);
     responder = () => json(snapshot(), 201);
@@ -151,7 +174,7 @@ describe("GitReposTab", () => {
   });
 
   it("offers no create button when only the public key file is missing", async () => {
-    responder = () => json(snapshot({ ssh: { state: "public_missing", key_path: "/home/eias/.ssh/id_ed25519", public_key: null } }));
+    responder = () => json(snapshot({ ssh: { state: "public_missing", key_path: "/home/user/.ssh/id_ed25519", public_key: null } }));
     await render(nodes(node("n1")));
     expect(text()).toContain("공개키 파일(id_ed25519.pub)이 없습니다.");
     expect(button("SSH 키 만들기")).toBeUndefined();
@@ -170,19 +193,19 @@ describe("GitReposTab", () => {
   it("checks the connection and shows a short status with the raw output folded away, or the failure with its detail", async () => {
     await render(nodes(node("n1")));
     expect(input("호스트").value).toBe("github.com");
-    responder = () => json({ host: "github.com", ok: true, reason: "connected", output: "Hi soyoung! You've successfully authenticated" });
+    responder = () => json({ host: "github.com", ok: true, reason: "connected", output: "Hi sam! You've successfully authenticated" });
     await press("연결 확인");
     expect(calls.at(-1)).toEqual({ method: "POST", path: "/api/nodes/n1/git/ssh-check", body: { host: "github.com" } });
     expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe("연결됨");
     expect(host.querySelector("details summary")?.textContent).toBe("기술 상세");
     expect(host.querySelector("details")?.hasAttribute("open")).toBe(false);
-    expect(host.querySelector("details pre")?.textContent).toBe("Hi soyoung! You've successfully authenticated");
-    expect(host.querySelector('[role="status"]')?.textContent).not.toContain("Hi soyoung!");
+    expect(host.querySelector("details pre")?.textContent).toBe("Hi sam! You've successfully authenticated");
+    expect(host.querySelector('[role="status"]')?.textContent).not.toContain("Hi sam!");
     responder = () => json({ host: "github.com", ok: false, reason: "auth_failed", output: "git@github.com: Permission denied (publickey)." });
     await press("연결 확인");
     expect(text()).toContain("공개키가 저장소 서비스에 등록되어 있지 않습니다.");
     expect(host.querySelector(".v3-error-notice pre")?.textContent).toBe("git@github.com: Permission denied (publickey).");
-    expect(text()).not.toContain("Hi soyoung!");
+    expect(text()).not.toContain("Hi sam!");
     expect(host.querySelector('[role="status"]')).toBeNull();
   });
 
@@ -199,7 +222,7 @@ describe("GitReposTab", () => {
     await press("가져오기");
     expect(calls.find((call) => call.method === "POST")).toEqual({ method: "POST", path: "/api/nodes/n1/git/clones", body: { url: "git@github.com:o/newrepo.git" } });
     expect(host.querySelector('[data-slot="frame-loading"]')?.textContent).toContain("가져오는 중…");
-    for (let step = 0; step < 4; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    for (let step = 0; step < 4; step += 1) await advance(2100);
     expect(text()).toContain("가져왔습니다: newrepo");
     expect(host.querySelector('[data-slot="frame-loading"]')).toBeNull();
     expect(reads("/api/nodes/n1/git")).toBe(2);
@@ -208,7 +231,7 @@ describe("GitReposTab", () => {
 
   it("shows an error with a retry when the clone status read fails, and finishes after the retry succeeds", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    await render(nodes(node("n1")));
+    const client = await render(nodes(node("n1")));
     let statusFails = true;
     responder = (call) => {
       if (call.method === "POST") return json(cloneJob(), 202);
@@ -222,12 +245,30 @@ describe("GitReposTab", () => {
     expect(notice?.textContent).toContain("가져오기 진행 상태를 확인하지 못했습니다.");
     expect(host.querySelector('[data-slot="frame-loading"]')).toBeNull();
     expect(notice?.querySelector("button")?.textContent).toBe("다시 확인");
+    const retry = button("다시 확인");
+    retry.focus();
+    await press("다시 확인");
+    expect(document.activeElement).toBe(retry);
     statusFails = false;
     await press("다시 확인");
     await settle(50);
     expect(host.querySelector(".v3-error-notice")).toBeNull();
-    expect(text()).toContain("가져왔습니다: newrepo");
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement?.textContent).toContain("가져왔습니다: newrepo");
     expect([...host.querySelectorAll("li")].map((row) => row.textContent)).toEqual(["newrepomain"]);
+
+    statusFails = true;
+    await act(async () => { await client.refetchQueries({ queryKey: ["node-git-clone"] }); });
+    await settle(50);
+    button("다시 확인").focus();
+    await press("다시 확인");
+    const outside = host.querySelector<HTMLButtonElement>("aside button")!;
+    outside.focus();
+    statusFails = false;
+    await act(async () => { await client.refetchQueries({ queryKey: ["node-git-clone"] }); });
+    await settle(50);
+    expect(host.querySelector(".v3-error-notice")).toBeNull();
+    expect(document.activeElement).toBe(outside);
   });
 
   it("keeps the clone in progress when the user looks at another node and comes back", async () => {
@@ -250,7 +291,7 @@ describe("GitReposTab", () => {
     await settle();
     expect(host.querySelector('[data-slot="frame-loading"]')?.textContent).toContain("가져오는 중…");
     finished = true;
-    for (let step = 0; step < 3; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    for (let step = 0; step < 3; step += 1) await advance(2100);
     expect(text()).toContain("가져왔습니다: newrepo");
     expect([...host.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["newrepomain"]);
   });
@@ -264,7 +305,7 @@ describe("GitReposTab", () => {
     await type("폴더 이름", "private");
     await press("가져오기");
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ url: "https://github.com/o/private.git", repo_name: "private" });
-    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    await advance(100);
     expect(text()).toContain("인증에 실패했습니다.");
     expect(text()).toContain("비공개 저장소는 SSH 주소(git@…)로 가져오세요.");
     expect(host.querySelector(".v3-error-notice pre")?.textContent).toBe("fatal: could not read Username");

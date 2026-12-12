@@ -204,7 +204,7 @@ function poolAccount(id: string) {
     enabled: true,
     priority: 0,
     auth_state: "ok" as const,
-    usage: { five_hour: null, seven_day: null, fable_weekly: null },
+    usage: { five_hour: null, seven_day: null, scoped: [] },
     observed_at: "2026-10-28T03:00:00.000Z",
     blocked: null,
     active_sessions: 0,
@@ -223,13 +223,13 @@ function accountList(accounts: readonly ReturnType<typeof poolAccount>[]) {
       best_weekly_resets_at: null,
       earliest_available_at: null,
     },
-    fable_pool: {
+    scoped_pools: { mike: {
       available_count: total,
       total_count: total,
       best_weekly_remaining_percent: 70,
       best_weekly_resets_at: null,
       earliest_available_at: null,
-    },
+    } },
   };
 }
 

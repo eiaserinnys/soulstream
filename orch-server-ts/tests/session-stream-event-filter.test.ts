@@ -312,6 +312,81 @@ describe("session stream event access filter", () => {
   });
 });
 
+describe("card and folder delta access masking", () => {
+  const request = {} as FastifyRequest;
+  const folders = [{ id: "folder-a" }, { id: "folder-b" }];
+  const movedCard = { id: "card-1", folderId: "folder-b", title: "hidden title", status: "running" };
+
+  it("strips the card moved into a hidden folder and blocks the hidden folder events", async () => {
+    const { filter } = createFilterHarness({
+      access: { restricted: true, allowedFolderIds: ["folder-a"] },
+      folders,
+    });
+    const masked = {
+      type: "card_updated",
+      cardId: "card-1",
+      folderId: "folder-a",
+      version: 4,
+      changeScopes: ["deleted"],
+      removedFromScope: true,
+      lastEventId: "9",
+    };
+
+    await expect(filter(request, {
+      ...masked,
+      clientMutationId: "mutation-1",
+      actorKind: "user",
+    })).resolves.toEqual(masked);
+    await expect(filter(request, {
+      type: "card_updated",
+      cardId: "card-1",
+      folderId: "folder-a",
+      version: 4,
+      changeScopes: ["summary", "detail"],
+      card: movedCard,
+      lastEventId: "9",
+    })).resolves.toEqual(masked);
+    await expect(filter(request, {
+      type: "card_updated",
+      cardId: "card-1",
+      folderId: "folder-b",
+      sourceFolderId: "folder-a",
+      card: movedCard,
+    })).resolves.toBeNull();
+    await expect(filter(request, { type: "folder_updated", folderId: "folder-b" })).resolves.toBeNull();
+    await expect(filter(request, { type: "folder_updated", folderId: "folder-a" }))
+      .resolves.toEqual({ type: "folder_updated", folderId: "folder-a" });
+  });
+
+  it("hides cross-folder dependency titles and the hidden source folder from a visible card", async () => {
+    const { filter } = createFilterHarness({
+      access: { restricted: true, allowedFolderIds: ["folder-a"] },
+      folders,
+    });
+
+    await expect(filter(request, {
+      type: "card_updated",
+      cardId: "card-1",
+      folderId: "folder-a",
+      sourceFolderId: "folder-b",
+      card: { id: "card-1", folderId: "folder-a", dependsOn: [{ title: "hidden dependency" }] },
+    })).resolves.toEqual({
+      type: "card_updated",
+      cardId: "card-1",
+      folderId: "folder-a",
+      card: { id: "card-1", folderId: "folder-a" },
+    });
+  });
+
+  it("passes card and folder deltas through for an unrestricted subscriber", async () => {
+    const { filter, repository } = createFilterHarness({ access: { restricted: false }, folders });
+    const event = { type: "card_updated", cardId: "card-1", folderId: "folder-a", card: movedCard };
+
+    await expect(filter(request, event)).resolves.toBe(event);
+    expect(repository.listFoldersForAccess).not.toHaveBeenCalled();
+  });
+});
+
 function createFilterHarness(options: {
   access: { restricted: boolean; allowedFolderIds?: readonly string[] };
   folders: Array<{ id: string; parentFolderId?: string | null; settings?: unknown }>;

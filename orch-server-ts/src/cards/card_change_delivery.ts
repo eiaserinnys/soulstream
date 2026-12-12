@@ -8,8 +8,46 @@ import {
 } from "../control_plane/session_delivery_release.js";
 import type { SessionDeliveryRepository } from "../control_plane/repositories/session_delivery_repository.js";
 import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-delivery";
+import type { RegisterSessionDeliveryRequest } from "@soulstream/mcp-contract";
 import { PendingNodeCommandRejectedError } from "../node/pending_commands.js";
-import type { InterveneNodeCommandPayload } from "../session/session_action_command_payloads.js";
+import { intervenePayload, type InterveneNodeCommandPayload, type ParseResult } from "../session/session_action_command_payloads.js";
+import type { CardChangeDelivery } from "./card_change_notification.js";
+
+export function cardChangeIntervenePayload(
+  sessionId: string,
+  text: string,
+  delivery: CardChangeDelivery,
+): ParseResult<InterveneNodeCommandPayload> {
+  return intervenePayload(sessionId, {
+    text,
+    delivery_id: delivery.deliveryId,
+    delivery_intent: "durable_next_turn",
+    source: "card_change",
+    relation_key: delivery.deliveryId,
+    completion_id: delivery.deliveryId,
+    caller_info: {
+      source: delivery.actorKind === "user" ? "browser" : delivery.actorKind === "agent" ? "agent" : "system",
+      ...(delivery.actorSessionId ? { session_id: delivery.actorSessionId } : {}),
+    },
+  });
+}
+
+export function cardChangeDeliveryRegistration(payload: InterveneNodeCommandPayload): RegisterSessionDeliveryRequest {
+  const canonical = buildCanonicalDeliveryPayload({
+    text: payload.text, user: payload.user, source: payload.source!,
+    relationKey: payload.relation_key!, completionId: payload.completion_id!,
+    attachmentPaths: payload.attachment_paths,
+    attachmentIds: payload.attachment_ids,
+    attachmentBindings: payload.attachment_bindings,
+    callerInfo: payload.caller_info,
+  });
+  return {
+    deliveryId: payload.delivery_id!, targetSessionId: payload.agentSessionId,
+    relationKey: payload.relation_key!, completionId: payload.completion_id!,
+    intent: "durable_next_turn", source: "card_change",
+    payload: canonical.payload, payloadHash: canonical.payloadHash,
+  };
+}
 
 /** Card callbacks do not re-claim queued deliveries. Other delivery policies remain unchanged. */
 export async function sendCardChangeOnce(
@@ -21,7 +59,7 @@ export async function sendCardChangeOnce(
 ): Promise<void> {
   const id = payload.delivery_id!;
   if(registeredRow&&registeredRow.delivery_id!==id)throw new Error(`Card delivery identity mismatch: ${id}`);
-  const registered=registeredRow?{row:registeredRow,conflict:false}:await register(repository,payload,id);
+  const registered=registeredRow?{row:registeredRow,conflict:false}:await repository.register(cardChangeDeliveryRegistration(payload));
   if (registered.conflict) throw new Error(`Card delivery identity conflict: ${id}`);
   if (accepted(registered.row)) return;
   // This pending-only CAS closes the lookup→send race. The receiving ledger checks
@@ -74,27 +112,6 @@ function nodeRejection(
       ...response,
       type: typeof response.type === "string" ? response.type : "error",
     },
-  });
-}
-
-async function register(
-  repository:Pick<SessionDeliveryRepository,"register">,
-  payload:InterveneNodeCommandPayload,
-  id:string,
-){
-  const canonical = buildCanonicalDeliveryPayload({
-    text: payload.text, user: payload.user, source: payload.source!,
-    relationKey: payload.relation_key!, completionId: payload.completion_id!,
-    attachmentPaths: payload.attachment_paths,
-    attachmentIds: payload.attachment_ids,
-    attachmentBindings: payload.attachment_bindings,
-    callerInfo: payload.caller_info,
-  });
-  return await repository.register({
-    deliveryId: id, targetSessionId: payload.agentSessionId,
-    relationKey: payload.relation_key!, completionId: payload.completion_id!,
-    intent: "durable_next_turn", source: "card_change",
-    payload: canonical.payload, payloadHash: canonical.payloadHash,
   });
 }
 

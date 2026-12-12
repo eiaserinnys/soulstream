@@ -17,15 +17,15 @@ describe("RichSessionRow model label", () => {
     expect([...line.querySelectorAll("span")].map((span) => span.textContent)).toEqual([
       "키키",
       "Claude - Opus",
-      "eias-linegames",
+      "node-k",
     ]);
   });
 
   it("falls back to a human-readable backend and omits an empty separator", () => {
     expect([...renderAgentLine(session({ backend: "codex" })).querySelectorAll("span")]
-      .map((span) => span.textContent)).toEqual(["키키", "Codex", "eias-linegames"]);
+      .map((span) => span.textContent)).toEqual(["키키", "Codex", "node-k"]);
     expect([...renderAgentLine(session({ backend: undefined })).querySelectorAll("span")]
-      .map((span) => span.textContent)).toEqual(["키키", "eias-linegames"]);
+      .map((span) => span.textContent)).toEqual(["키키", "node-k"]);
   });
 });
 
@@ -33,17 +33,42 @@ describe("RichSessionRow status", () => {
   const statusLabel = (overrides: Partial<SessionSummary>) => {
     const container = document.createElement("div");
     container.innerHTML = renderToStaticMarkup(<RichSessionRow session={session(overrides)} onOpen={vi.fn()} />);
-    return container.querySelector(".v3-run-row")?.textContent ?? "";
+    return container.querySelector(".v3-status-label")?.textContent ?? "";
   };
 
-  it("says 세션 턴 종료 for a completed agent session", () => {
-    expect(statusLabel({ status: "completed", sessionType: "claude" })).toContain("세션 턴 종료");
-    expect(statusLabel({ status: "completed" })).toContain("세션 턴 종료");
+  it("shows 턴 종료 for a completed agent session", () => {
+    expect(statusLabel({ status: "completed", sessionType: "claude" })).toBe("턴 종료");
+    expect(statusLabel({ status: "completed" })).toBe("턴 종료");
   });
 
-  it("keeps 세션 완료 for a completed llm session and 세션 실행 중 while running", () => {
-    expect(statusLabel({ status: "completed", sessionType: "llm" })).toContain("세션 완료");
-    expect(statusLabel({ status: "running", sessionType: "claude" })).toContain("세션 실행 중");
+  it("shows 완료 for a completed llm session and 실행 중 while running", () => {
+    expect(statusLabel({ status: "completed", sessionType: "llm" })).toBe("완료");
+    expect(statusLabel({ status: "running", sessionType: "claude" })).toBe("실행 중");
+  });
+});
+
+describe("RichSessionRow history archive", () => {
+  const archiveLabel = (overrides: Partial<SessionSummary>) => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(<RichSessionRow session={session(overrides)} onOpen={vi.fn()} />);
+    return container.querySelector(".v3-run-secondary-status")?.textContent ?? "";
+  };
+
+  it("historyArchived가 true면 기록 보관됨 칩을 보인다", () => {
+    expect(archiveLabel({ historyArchived: true })).toBe("기록 보관됨");
+  });
+
+  it("false이거나 없으면 칩을 보이지 않는다", () => {
+    expect(archiveLabel({ historyArchived: false })).toBe("");
+    expect(archiveLabel({})).toBe("");
+  });
+
+  it("작은 행(size small)이면 historyArchived가 true여도 칩을 보이지 않는다", () => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(
+      <RichSessionRow size="small" session={session({ historyArchived: true })} onOpen={vi.fn()} />,
+    );
+    expect(container.querySelector(".v3-run-secondary-status")).toBeNull();
   });
 });
 
@@ -89,7 +114,7 @@ function session(overrides: Partial<SessionSummary>): SessionSummary {
     eventCount: 1,
     agentId: "keke",
     agentName: "키키",
-    nodeId: "eias-linegames",
+    nodeId: "node-k",
     createdAt: "2026-08-04T00:00:00.000Z",
     ...overrides,
   };

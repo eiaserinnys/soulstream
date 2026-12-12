@@ -165,7 +165,7 @@ describe("config parsing", () => {
   it("accepts the vault env file as the orch token source", () => {
     expect(() => parseEnv(baseEnv({
       HANIEL_ORCH_URL: "http://127.0.0.1:9400",
-      HANIEL_ORCH_VAULT_ENV_FILE: "/home/eias/.local/share/haniel/vault.env",
+      HANIEL_ORCH_VAULT_ENV_FILE: "/home/user/.local/share/haniel/vault.env",
     }))).not.toThrow();
   });
 
@@ -173,13 +173,13 @@ describe("config parsing", () => {
     expect(() => parseEnv(baseEnv({
       HANIEL_ORCH_URL: "http://127.0.0.1:9400",
       HANIEL_ORCH_TOKEN_FILE: "/tmp/orch-token",
-      HANIEL_ORCH_VAULT_ENV_FILE: "/home/eias/.local/share/haniel/vault.env",
+      HANIEL_ORCH_VAULT_ENV_FILE: "/home/user/.local/share/haniel/vault.env",
     }))).toThrow(/exactly one/);
     expect(() => parseEnv(baseEnv({
       HANIEL_ORCH_URL: "http://127.0.0.1:9400",
     }))).toThrow(/exactly one/);
     expect(() => parseEnv(baseEnv({
-      HANIEL_ORCH_VAULT_ENV_FILE: "/home/eias/.local/share/haniel/vault.env",
+      HANIEL_ORCH_VAULT_ENV_FILE: "/home/user/.local/share/haniel/vault.env",
     }))).toThrow(/must be set together/);
   });
 
@@ -300,12 +300,6 @@ describe("restricted auth classification", () => {
       claudeAccountPoolEnabled: true,
       claudeAccountsDir: "/home/tester/.claude-accounts",
     })).toEqual({ kind: "claude-oauth-token" });
-  });
-
-  it("classifies opencode as apikey-env without demanding new keys", () => {
-    expect(classifyIsolatedAuth({ ...common, backend: "opencode" })).toEqual({
-      kind: "apikey-env",
-    });
   });
 
   it("marks antigravity unavailable", () => {

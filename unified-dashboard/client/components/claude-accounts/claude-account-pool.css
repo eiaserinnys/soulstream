@@ -1,10 +1,3 @@
-.c724-node-card {
-  border-radius: var(--radius-floor);
-  border: 1px solid var(--border);
-  background: color-mix(in oklch, var(--card) 86%, transparent);
-  overflow: hidden;
-}
-
 .c724-pool-summary {
   font: var(--v3-type-meta) var(--v3-font-family);
   color: var(--muted-foreground);
@@ -79,6 +72,10 @@
 
 .c724-account-email[data-selectable="true"] {
   user-select: text;
+}
+
+.c724-pool-account-item .c724-account-email {
+  max-width: calc(100% - var(--v3-space-5));
 }
 
 .c724-badge {
@@ -373,6 +370,19 @@
   border-top: 1px solid var(--border);
 }
 
+.c724-pool-group-label {
+  margin: 0;
+  padding-top: var(--v3-space-3);
+  border-top: 1px solid var(--border);
+  font: var(--v3-type-meta) var(--v3-font-family);
+  color: var(--muted-foreground);
+}
+
+.c724-pool-group-label + .c724-pool-account-item {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .c724-pool-account-item .c724-account-row {
   padding: 0;
   border: 0;
@@ -422,10 +432,6 @@
 
   .c724-pool-account-item .c724-account-identity {
     flex: 1 0 100%;
-  }
-
-  .c724-pool-account-item .c724-account-email {
-    max-width: calc(100% - var(--v3-space-5));
   }
 
   .c724-pool-account-item .c724-account-actions {

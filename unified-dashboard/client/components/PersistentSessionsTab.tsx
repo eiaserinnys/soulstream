@@ -1,3 +1,4 @@
+import { useRetryFocus } from "./useRetryFocus";
 import { adminTranslation } from "./config/admin-translation";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,6 +9,7 @@ import {
   useDashboardStore,
   type AgentInfo,
 } from "@seosoyoung/soul-ui";
+import type { ModelPresetAvailability } from "@seosoyoung/soul-ui/lib/model-preset-availability";
 
 import { AgentSelectionField } from "../v3/AgentSelectionField";
 import type { AssignmentData } from "../v3/AgentNodeAssignmentFields";
@@ -22,7 +24,8 @@ import {
 import { usePersistentSessionDetailsController } from "./PersistentSessionDetails";
 import { PersistentSessionSettingsSections } from "./PersistentSessionSettingsSections";
 import { NodeModelPresetSelect } from "./NodeModelPresetSelect";
-import { SettingFieldWidget } from "./config/SettingFieldWidget";
+import { PersistentModelEffortField } from "./PersistentModelEffortField";
+import { SettingFieldWidget, SettingSelectRow } from "./config/SettingFieldWidget";
 import { agentLabel, currentModelText, textField } from "./persistent-session-fields";
 import {
   SettingsAlert,
@@ -39,6 +42,8 @@ type Editor = {
   name: string;
   agentId: string;
   modelPreset: string;
+  /** Effort of the default model; null follows the preset default. */
+  modelEffort: string | null;
   folderId: string;
   firstMessage: string;
 };
@@ -47,6 +52,7 @@ const editorFromDefaults = (defaults: PersistentCreateDefaults | null): Editor =
   name: "",
   agentId: defaults?.preferred_agent_id ?? "",
   modelPreset: defaults?.settings.default_model.model_preset ?? "",
+  modelEffort: defaults?.settings.default_model.reasoning_effort ?? null,
   folderId: "",
   firstMessage: "",
 });
@@ -77,6 +83,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<PersistentSession | null>(null);
   const [editor, setEditor] = useState<Editor>(() => editorFromDefaults(null));
+  const [modelPresetInfo, setModelPresetInfo] = useState<ModelPresetAvailability | null>(null);
   const [agentCatalog, setAgentCatalog] = useState<{ nodeId: string; agents: AgentInfo[] } | null>(null);
   const [registration, setRegistration] = useState<{ sessionId: string; name: string } | null>(null);
   // 생성 응답을 잃어 만들어졌는지 알 수 없다. 같은 입력으로 다시 만들지 않도록 이 탭이 열려 있는 동안 막는다.
@@ -87,6 +94,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   // 같은 문구가 다시 나와도 새 오류 상자로 그려 화면 안으로 스크롤되게 한다.
   const fail = useCallback((text: string) => { errorKey.current += 1; setError({ message: text, key: errorKey.current }); }, []);
 
+  const retryFocus = useRetryFocus(loaded && loadError === null);
   const initialSelection = useRef(initialPersistentSessionId ?? null);
   const refresh = useCallback(async ({ select = null, keepEditor = false }: { select?: string | null; keepEditor?: boolean } = {}) => {
     let result;
@@ -94,7 +102,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
       result = await api.list();
     } catch (caught) {
       setLoadError(message(caught));
-      return;
+      return false;
     }
     const next = select ? result.sessions.find((session) => session.session_id === select) ?? null : null;
     setLoadError(null);
@@ -103,6 +111,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
     setDefaults(result.create_defaults);
     setSelected(next);
     if (!keepEditor || (select && !next)) setEditor(editorFromDefaults(result.create_defaults));
+    return true;
   }, [api]);
 
   useEffect(() => {
@@ -162,7 +171,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   };
   const defaultModelWrite = () => {
     if (!editor.modelPreset) throw new FormError(t("jobs.persistent.missingDefaultModel"));
-    return { default_model: { model_preset: editor.modelPreset, reasoning_effort: null } };
+    return { default_model: { model_preset: editor.modelPreset, reasoning_effort: editor.modelEffort } };
   };
 
   const details = usePersistentSessionDetailsController({
@@ -224,17 +233,23 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   // 소유 노드를 모르는 세션은 서버가 아무것도 저장하지 못한다. 생성 기본 노드로 대신하지 않고 편집을 막는다.
   const nodeUnknown = Boolean(selected && !selected.node_id);
   const modelNodeId = selected ? selected.node_id ?? "" : nodeId;
-  const modelSelect = <NodeModelPresetSelect
-    className="v3-model-preset-field"
+  const modelField = <SettingSelectRow label={t("jobs.common.defaultModel")}>{(triggerId) => <NodeModelPresetSelect
+    triggerId={triggerId}
     triggerClassName="v3-model-preset-trigger"
     nodeId={modelNodeId}
     value={editor.modelPreset}
     label={t("jobs.common.defaultModel")}
     disabled={busy || nodeUnknown}
     modelPresetCatalog={modelPresetCatalog}
-    onValueChange={(modelPreset) => setEditor((current) => ({ ...current, modelPreset }))}
+    onValueChange={(modelPreset) => setEditor((current) => modelPreset === current.modelPreset ? current : {
+      ...current,
+      modelPreset,
+      // The suggested effort belongs to the suggested model; another model starts on its own default.
+      modelEffort: modelPreset === defaults?.settings.default_model.model_preset ? defaults.settings.default_model.reasoning_effort ?? null : null,
+    })}
+    onPresetChange={setModelPresetInfo}
     onError={fail}
-  />;
+  />}</SettingSelectRow>;
   const nameField = <SettingFieldWidget
     field={textField("display_name", t("jobs.persistent.name"), editor.name, nodeUnknown)}
     value={editor.name}
@@ -242,7 +257,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
   />;
 
   return (
-    <SettingsListDetailFrame testId="persistent-sessions-tab" list={<>
+    <SettingsListDetailFrame testId="persistent-sessions-tab" list={<div ref={retryFocus.target} tabIndex={-1} className="outline-hidden">
       <SettingsListHeader
         title={t("jobs.persistent.title")}
         description={t("jobs.persistent.list")}
@@ -251,9 +266,12 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
           <Button type="button" size="sm" variant="outline" onClick={startCreate}>{t("jobs.persistent.newSession")}</Button>
         </>}
       />
-      {loadError ? <div className="mb-4 space-y-2">
+      {loadError ? <div className="mb-4 space-y-2" data-retry-error>
         <SettingsAlert><span data-v3-selectable-content="true">{loadError}</span></SettingsAlert>
-        <Button type="button" size="sm" variant="outline" onClick={() => void refresh({ select: selected?.session_id ?? null, keepEditor: true })}>{t("jobs.common.retry")}</Button>
+        <Button type="button" size="sm" variant="outline" aria-disabled={retryFocus.pending || undefined} onClick={(event) => {
+          const button = event.currentTarget;
+          void retryFocus.run(button, () => refresh({ select: selected?.session_id ?? null, keepEditor: true }), button.closest("[data-retry-error]"));
+        }}>{t("jobs.common.retry")}</Button>
       </div> : null}
       {loaded ? <SettingsListSection isEmpty={sessions.length === 0} emptyText={t("jobs.persistent.empty")}>
         {sessions.map((session) => <SettingsListRow
@@ -264,7 +282,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
           onSelect={() => choose(session)}
         />)}
       </SettingsListSection> : loadError ? null : <FrameLoading inline label={t("jobs.common.loading")} />}
-    </>}>
+    </div>}>
       {selected || defaults ? <SettingsDetailHeader selectableTitle={Boolean(selected)}
         title={selected ? selected.display_name ?? t("jobs.persistent.unnamed") : t("jobs.persistent.newPersistentSession")}
         actions={selected ? <Button type="button" size="sm" variant="outline" disabled={busy || details.pending || nodeUnknown} onClick={() => void release()}>{t("jobs.persistent.release")}</Button> : null}
@@ -285,30 +303,37 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
         {unavailableReason ? <SettingsAlert><span data-v3-selectable-content="true">{unavailableReason}</span></SettingsAlert> : null}
         {registration ? <SettingsAlert scrollIntoView><span data-v3-selectable-content="true">{t("jobs.persistent.registrationFailed", { name: registration.name })}</span></SettingsAlert> : null}
         {createUnknown ? <SettingsAlert scrollIntoView><span data-v3-selectable-content="true">{t("jobs.persistent.creationUnknown")}</span></SettingsAlert> : null}
-        <div>
-          {nameField}
-          <SettingFieldWidget field={textField("node", t("jobs.persistent.node"), nodeId, true)} value={nodeId} onChange={() => undefined} />
-        </div>
+        <div>{nameField}</div>
         <SettingsGroupBox title={t("jobs.common.executionTarget")}>
-          <div className="v3-succession-assignment">
-            <AgentSelectionField
+          <div className="config-box-rows">
+            <SettingFieldWidget field={{ ...textField("node", t("jobs.dispatch.executionNode"), nodeId, true), read_only_display: true }} value={nodeId} onChange={() => undefined} />
+            <SettingSelectRow label={t("agents.agent")}>{(triggerId) => <AgentSelectionField
+              triggerId={triggerId}
               agents={agents}
               value={editor.agentId}
               presentation="session"
               disabled={busy || Boolean(registration)}
               onChange={(agentId) => setEditor((current) => ({ ...current, agentId }))}
+            />}</SettingSelectRow>
+            {modelField}
+            <PersistentModelEffortField
+              preset={modelPresetInfo}
+              value={editor.modelEffort}
+              disabled={busy || nodeUnknown}
+              onChange={(modelEffort) => setEditor((current) => ({ ...current, modelEffort }))}
             />
-            {modelSelect}
           </div>
         </SettingsGroupBox>
         <SettingsGroupBox>
-          <NewSessionFolderSelector
-            folders={catalog?.folders ?? []}
-            selectedFolderId={editor.folderId || null}
-            onFolderChange={(folderId) => setEditor((current) => ({ ...current, folderId: folderId ?? "" }))}
-            label={t("jobs.persistent.creationFolder")}
-            placeholder={t("jobs.common.selectFolder")}
-          />
+          <div className="config-box-rows">
+            <SettingSelectRow label={t("jobs.persistent.creationFolder")}>{(triggerId) => <NewSessionFolderSelector
+              triggerId={triggerId}
+              folders={catalog?.folders ?? []}
+              selectedFolderId={editor.folderId || null}
+              onFolderChange={(folderId) => setEditor((current) => ({ ...current, folderId: folderId ?? "" }))}
+              placeholder={t("jobs.common.selectFolder")}
+            />}</SettingSelectRow>
+          </div>
         </SettingsGroupBox>
         <SettingsMultilineField
           label={t("jobs.persistent.firstMessage")}
@@ -316,7 +341,7 @@ export function PersistentSessionsTab({ request, assignment, initialPersistentSe
           placeholder={defaults.initial_instruction}
           onChange={(firstMessage) => setEditor((current) => ({ ...current, firstMessage }))}
         />
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           {createUnknown
             ? <Button type="button" size="sm" variant="outline" onClick={() => void refresh({ keepEditor: true })}>{t("jobs.persistent.reloadList")}</Button>
             : registration

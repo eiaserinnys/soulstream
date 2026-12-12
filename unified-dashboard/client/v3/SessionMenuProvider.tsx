@@ -52,7 +52,7 @@ export function SessionMenuProvider({children,sessions,onRename,onDelete,onMove,
         if (!session) throw new Error(t("sessions.sessionDetailsMissing"));
         setSuccession(await prepareSessionMenuSuccession(session,findFolderId(id),catalog,t));
       }}
-      getContinueSessionDisabledReason={id=>resolveContinueSessionTarget({session:lookup.get(id),catalog}).disabledReason}
+      getContinueSessionDisabledReason={id=>resolveContinueSessionTarget({session:lookup.get(id),catalog}, t).disabledReason}
     />
     <FolderMoveDialog api={api} currentFolderId={moveId ? findFolderId(moveId) ?? "" : ""}
       defaultTargets={[]} open={moveId!==null} onClose={()=>setMoveId(null)}

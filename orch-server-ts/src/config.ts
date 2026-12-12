@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { resolveDashboardLoginMode } from "./auth/login_mode.js";
 import { loadExternalIngressEnvironment, EXTERNAL_INGRESS_ENVIRONMENT_VARIABLES, type ExternalIngressEnvironmentConfig } from "./config_external_ingress.js";
-import { DEFAULT_DOMAIN_CATALOG_NODE_ID, DEFAULT_SKILL_CATALOG_NODE_ID } from "./skills/skill_catalog.js";
 
 import {
   USAGE_SUMMARY_PROVIDER_NAMES,
   type UsageSummarySharedAccountGroup,
 } from "./usage/usage_summary_service.js";
+import { errorMessageOf } from "./turn-summary/error_chain.js";
 
 export const DEFAULT_TRUSTED_PROXY = "loopback" as const;
 
@@ -28,7 +28,7 @@ export type OrchServerTsConfig = Omit<
 
 export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConfig> & {
   readonly node_name: string | null;
-  readonly default_execution_node_id: string;
+  readonly default_execution_node_id: string | null;
   readonly default_pas_agent_id: string | null;
   readonly persistent_session_bootstrap: boolean;
   readonly host: string;
@@ -36,6 +36,7 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly trusted_proxy: typeof DEFAULT_TRUSTED_PROXY;
   readonly database_url: string;
   readonly dashboard_dir: string;
+  readonly agent_characters_dir: string | null;
   readonly soulstream_public_url: string;
   readonly dashboard_user_folder_access_configured: boolean;
   readonly atom_enabled: boolean;
@@ -45,6 +46,7 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly atom_root_node_id: string | null;
   readonly skill_catalog_node_id: string;
   readonly domain_catalog_node_id: string;
+  readonly system_timezone?: string;
   readonly auth_bearer_token: string;
   readonly cors_allowed_origins: readonly string[];
   readonly google_client_id: string;
@@ -68,6 +70,7 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly soul_runner_process_enabled: boolean;
   readonly soul_runner_lease_timeout_ms: number;
   readonly portable_node_releases_dir: string | null;
+  readonly install_language?: string;
 };
 
 export const ORCH_SERVER_ENVIRONMENT_VARIABLES = [
@@ -82,6 +85,7 @@ export const ORCH_SERVER_ENVIRONMENT_VARIABLES = [
   "PORT",
   "DATABASE_URL",
   "DASHBOARD_DIR",
+  "AGENT_CHARACTERS_DIR",
   "SOULSTREAM_PUBLIC_URL",
   "ATOM_ENABLED",
   "ATOM_SERVER_URL",
@@ -90,6 +94,7 @@ export const ORCH_SERVER_ENVIRONMENT_VARIABLES = [
   "ATOM_ROOT_NODE_ID",
   "SKILL_CATALOG_NODE_ID",
   "DOMAIN_CATALOG_NODE_ID",
+  "SYSTEM_TIMEZONE",
   "AUTH_BEARER_TOKEN",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
@@ -119,6 +124,7 @@ export type OrchServerEnvironmentVariable =
 export type EnvironmentSource = Readonly<
   Partial<Record<OrchServerEnvironmentVariable, string>> & {
     DASHBOARD_USER_FOLDER_ACCESS?: string;
+    SOULSTREAM_INSTALL_LANGUAGE?: string;
   }
 >;
 
@@ -126,13 +132,6 @@ export type EnvironmentConfigProvider = {
   readonly getConfig: () => Readonly<Record<string, unknown>>;
   readonly requireConfig: (key: string) => Promise<unknown>;
 };
-
-/**
- * Node that runs cards, conversations, and persistent sessions that name no node.
- * It is separate from NODE_NAME, which labels the external MCP ingress caller.
- * This is the only place the legacy central node value lives in the orchestrator.
- */
-export const DEFAULT_EXECUTION_NODE_ID = "eiaserinnys";
 
 export const DEFAULT_ORCH_SERVER_PORT = 5200;
 export const DEFAULT_USAGE_SUMMARY_POLL_INTERVAL_SECONDS = 300;
@@ -164,6 +163,7 @@ export function loadOrchServerEnvironment(
   const tailscaleLogin = (env.TAILSCALE_ALLOWED_LOGIN ?? "").trim().toLowerCase();
   const host = requiredEnvString(env, "HOST");
   const atomPublicUrl = optionalNonEmptyString(env.ATOM_PUBLIC_URL);
+  const installLanguage = optionalNonEmptyString(env.SOULSTREAM_INSTALL_LANGUAGE);
   if (tailscaleMode && (!tailscaleLogin || /\s/.test(tailscaleLogin))) {
     throw new Error("TAILSCALE_ALLOWED_LOGIN must be a non-empty login without whitespace");
   }
@@ -185,8 +185,7 @@ export function loadOrchServerEnvironment(
   return {
     ...loadExternalIngressEnvironment(env),
     node_name: optionalString(env.NODE_NAME),
-    default_execution_node_id:
-      (env.DEFAULT_EXECUTION_NODE_ID?.trim() ?? "") || DEFAULT_EXECUTION_NODE_ID,
+    default_execution_node_id: optionalNonEmptyString(env.DEFAULT_EXECUTION_NODE_ID),
     default_pas_agent_id: optionalNonEmptyString(env.DEFAULT_PAS_AGENT_ID),
     persistent_session_bootstrap: parseBoolean(
       env.PERSISTENT_SESSION_BOOTSTRAP, "PERSISTENT_SESSION_BOOTSTRAP", false),
@@ -195,16 +194,19 @@ export function loadOrchServerEnvironment(
     trusted_proxy: DEFAULT_TRUSTED_PROXY,
     database_url: requiredEnvString(env, "DATABASE_URL"),
     dashboard_dir: env.DASHBOARD_DIR ?? "",
+    agent_characters_dir: optionalNonEmptyString(env.AGENT_CHARACTERS_DIR),
     soulstream_public_url: publicOrigin(requiredEnvString(env, "SOULSTREAM_PUBLIC_URL")),
     dashboard_user_folder_access_configured:
       (env.DASHBOARD_USER_FOLDER_ACCESS?.trim() ?? "").length > 0,
     atom_enabled: parseBoolean(env.ATOM_ENABLED, "ATOM_ENABLED", false),
     atom_server_url: env.ATOM_SERVER_URL ?? "",
     ...(atomPublicUrl === null ? {} : { atom_public_url: atomPublicUrl }),
+    ...(installLanguage === null ? {} : { install_language: installLanguage }),
     atom_api_key: env.ATOM_API_KEY ?? "",
     atom_root_node_id: optionalString(env.ATOM_ROOT_NODE_ID),
-    skill_catalog_node_id: env.SKILL_CATALOG_NODE_ID ?? DEFAULT_SKILL_CATALOG_NODE_ID,
-    domain_catalog_node_id: env.DOMAIN_CATALOG_NODE_ID ?? DEFAULT_DOMAIN_CATALOG_NODE_ID,
+    skill_catalog_node_id: env.SKILL_CATALOG_NODE_ID ?? "",
+    domain_catalog_node_id: env.DOMAIN_CATALOG_NODE_ID ?? "",
+    system_timezone: env.SYSTEM_TIMEZONE,
     auth_bearer_token: authBearerToken,
     cors_allowed_origins: corsAllowedOrigins,
     google_client_id: googleClientId,
@@ -386,14 +388,10 @@ function parseCorsOrigins(value: string | undefined): string[] {
   try {
     parsed = JSON.parse(source);
   } catch (error) {
-    throw new Error(`CORS_ALLOWED_ORIGINS must be a JSON array or CSV: ${errorMessage(error)}`);
+    throw new Error(`CORS_ALLOWED_ORIGINS must be a JSON array or CSV: ${errorMessageOf(error)}`);
   }
   if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string")) {
     throw new Error("CORS_ALLOWED_ORIGINS JSON value must be an array of strings");
   }
   return parsed;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

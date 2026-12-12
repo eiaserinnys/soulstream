@@ -59,7 +59,7 @@ function fallbackTask() {
         number: 2,
         reason: SESSION_MODEL_FALLBACK_REASON,
         requestedAt: "2026-01-01T00:00:00.000Z",
-        targetModelPreset: "claude-opus",
+        targetModelPreset: "claude-sigma",
       },
     },
   };
@@ -80,7 +80,7 @@ describe("ResumeAfterLimit dispatch failures (card #1261)", () => {
           number: 2,
           reason: "auto:limit_hit.switch",
           requestedAt: "2026-01-01T00:00:00.000Z",
-          targetModelPreset: "codex-6.1-sol",
+          targetModelPreset: "codex-6.1-quebec",
         },
       },
     };

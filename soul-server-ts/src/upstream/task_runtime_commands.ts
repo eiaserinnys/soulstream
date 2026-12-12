@@ -6,7 +6,6 @@ import type { ContextItem } from "@soulstream/wire-schema";
 import type { AgentRegistry } from "../agent_registry.js";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { ModelCatalog } from "../model_catalog.js";
-import { normalizeOptionalString } from "../agent_config_service.js";
 import type {
   ClaudePermissionMode,
   EngineInterventionFailureReason,
@@ -22,7 +21,8 @@ import type { TaskExecutor } from "../task/task_executor.js";
 import { isActiveTaskStatus, type CallerInfo, type SessionCreationWarning, type Task } from "../task/task_models.js";
 import type { DeliveryIntent } from "@soulstream/wire-schema/session-delivery";
 import { resolveModelPresetSelection } from "../task/task_model_preset.js";
-import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
+import { AgentProfileUnavailableError, ORCH_NEW_SESSION_PROFILE_WAIT_MS, type NewSessionAgentProfileSource } from "../agent_profile_source.js";
+import { CommandDispatchError } from "./command_family.js";
 import type { PurposeDecisionCommand, PurposeDecisionRunner } from "../card-orchestration/purpose_runner.js";
 
 export interface OrchestrationWorkerAdmission {
@@ -95,6 +95,9 @@ export interface InterveneRuntimeParams {
   callerTurnId?: string;
   deliveryCreatedAt?: string;
   deliveryAttemptToken?: string;
+  deliveryPreDispatched?: boolean;
+  deliveryPayloadHash?: string;
+  deliveryAttemptCount?: number;
   rateLimitType?: string;
   resetsAt?: string;
 }
@@ -106,7 +109,9 @@ export interface SessionCreatedAck {
   warnings?: SessionCreationWarning[];
 }
 
-export type InterveneAck =
+export type InterveneAck = InterveneOutcomeAck & { deliveryLedgerDeferred?: true };
+
+type InterveneOutcomeAck =
   | {
       type: "intervene_ack";
       requestId: string;
@@ -205,7 +210,7 @@ export class TaskRuntimeCommands {
 
   async createSession(params: CreateSessionRuntimeParams): Promise<Task> {
     await this.waitForMcpSync();
-    const resolvedAgent = await this.resolveNewSessionAgent(params.profileId);
+    const resolvedAgent = await this.resolveNewSessionAgent(params.profileId, { awaitCentral: true });
     const agent = resolvedAgent.profile;
     const preset = resolveModelPresetSelection(
       params,
@@ -270,7 +275,7 @@ export class TaskRuntimeCommands {
     return await this.deps.taskManager.addIntervention(
       {
         agentSessionId: params.agentSessionId,
-        text: params.attachmentIds && params.attachmentIds.length > 0
+        text: params.deliveryPreDispatched || (params.attachmentIds && params.attachmentIds.length > 0)
           ? params.text
           : appendAttachmentPathNotes(params.text, params.attachmentPaths),
         user: params.user ?? "upstream",
@@ -290,6 +295,9 @@ export class TaskRuntimeCommands {
         callerTurnId: params.callerTurnId,
         deliveryCreatedAt: params.deliveryCreatedAt,
         deliveryAttemptToken: params.deliveryAttemptToken,
+        deliveryPreDispatched: params.deliveryPreDispatched,
+        deliveryPayloadHash: params.deliveryPayloadHash,
+        deliveryAttemptCount: params.deliveryAttemptCount,
         rateLimitType: params.rateLimitType,
         resetsAt: params.resetsAt,
       },
@@ -338,7 +346,7 @@ export class TaskRuntimeCommands {
     return agent;
   }
 
-  async resolveNewSessionAgent(profileId: string): Promise<{
+  async resolveNewSessionAgent(profileId: string, options: { awaitCentral?: boolean } = {}): Promise<{
     profile: AgentProfile;
     hasDbPortrait: boolean;
     fromSource: boolean;
@@ -347,7 +355,15 @@ export class TaskRuntimeCommands {
       const profile = this.requireAgent(profileId);
       return { profile, hasDbPortrait: false, fromSource: false };
     }
-    const resolved = await this.deps.agentProfileSource.resolve(profileId);
+    let resolved;
+    try {
+      resolved = options.awaitCentral
+        ? await this.deps.agentProfileSource.resolveForNewSession(profileId, ORCH_NEW_SESSION_PROFILE_WAIT_MS)
+        : await this.deps.agentProfileSource.resolve(profileId);
+    } catch (error) {
+      if (error instanceof AgentProfileUnavailableError) throw new CommandDispatchError(error.message, error.code, error.details);
+      throw error;
+    }
     if (!resolved) throw new UnknownAgentProfileError(profileId);
     return {
       profile: resolved.profile,
@@ -389,6 +405,15 @@ export function buildInterveneAck(params: {
   agentSessionId: string;
   result: AddInterventionResult;
 }): InterveneAck {
+  const ack = buildInterveneOutcomeAck(params);
+  return params.result.deliveryLedgerDeferred ? { ...ack, deliveryLedgerDeferred: true } : ack;
+}
+
+function buildInterveneOutcomeAck(params: {
+  requestId: string;
+  agentSessionId: string;
+  result: AddInterventionResult;
+}): InterveneOutcomeAck {
   const { requestId, agentSessionId, result } = params;
   if ("queued" in result) {
     return {
@@ -462,4 +487,8 @@ export function buildInterveneAck(params: {
   }
   const exhaustive: never = result;
   throw new Error(`Unknown intervention result: ${JSON.stringify(exhaustive)}`);
+}
+
+function normalizeOptionalString(value: string | null | undefined): string | undefined {
+  return value?.trim() || undefined;
 }

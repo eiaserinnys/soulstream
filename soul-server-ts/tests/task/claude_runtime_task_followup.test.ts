@@ -20,6 +20,7 @@ import type { Task } from "../../src/task/task_models.js";
 import type { TaskManager } from "../../src/task/task_manager.js";
 import { buildClaudeBackgroundGenerationIdentity } from
   "../../src/task/claude_background_generation_identity.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -40,22 +41,41 @@ function sdkResultPayload(
 }
 
 function makeTask(): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
-    profileId: "claude-roselin",
+  return makeTaskFixture({
+    profileId: "claude-agent-q",
     codexThreadId: "sdk-sess-1",
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     claudeRuntime: {
       sessionState: "idle",
       updatedAt: Date.now(),
       tasks: {},
     },
+  });
+}
+
+function addNativeTask(task: Task): void {
+  task.claudeRuntime!.tasks["task-native"] = {
+    taskId: "task-native", status: "completed", updatedAt: 1,
+    isBackgrounded: true, toolUseId: "toolu-native",
   };
+}
+
+function makeNativeController(
+  addIntervention: ReturnType<typeof vi.fn>,
+  recordRuntimeFollowupRelationConsumed: ReturnType<typeof vi.fn>,
+  dependencies: Record<string, unknown> = {},
+): ClaudeRuntimeTaskFollowupController {
+  return new ClaudeRuntimeTaskFollowupController({
+    taskManager: {
+      addIntervention,
+      getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
+    },
+    onResume: vi.fn(),
+    releaseRetainedRunner: vi.fn(async () => undefined),
+    logger: silentLogger,
+    deliveryV2Enabled: true,
+    sourceNode: "node-1",
+    ...dependencies,
+  } as never);
 }
 
 function makeNativeTranscriptReconciliation(
@@ -66,40 +86,14 @@ function makeNativeTranscriptReconciliation(
 ) {
   const task = makeTask();
   task.status = "completed";
-  task.claudeRuntime!.tasks["task-native"] = {
-    taskId: "task-native", status: "completed", updatedAt: 1,
-    isBackgrounded: true, toolUseId: "toolu-native",
-  };
+  addNativeTask(task);
   const addIntervention = vi.fn<TaskManager["addIntervention"]>();
   const releaseRetainedRunner = vi.fn(async () => undefined);
-  const controller = new ClaudeRuntimeTaskFollowupController({
-    taskManager: {
-      addIntervention,
-      getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-    },
-    transcriptReceipt: {
-      inspectInput,
-      inspectNativeTaskNotification,
-    },
-    onResume: vi.fn(), releaseRetainedRunner,
-    logger: silentLogger, deliveryV2Enabled: true, sourceNode: "node-1",
-  } as never);
-  const identity = buildClaudeBackgroundGenerationIdentity({
-    sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
-    sdkTaskId: "task-native", initiatingToolUseId: generationId,
+  const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed, {
+    transcriptReceipt: { inspectInput, inspectNativeTaskNotification },
+    releaseRetainedRunner,
   });
-  const terminal = {
-    type: "claude_runtime_task_updated", task_id: "task-native",
-    session_id: "sdk-sess-1", patch: { status: "completed", is_backgrounded: true },
-  } as unknown as SSEEventPayload;
-  attachClaudeBackgroundProvenance(terminal, "sdk_membership");
-  attachClaudeBackgroundDeliveryMetadata(terminal, {
-    initiatingToolUseId: generationId, deliveryId: identity.deliveryId,
-    completionId: identity.completionId, relationKey: identity.relationKey,
-    producerTerminalRevision: "1", deliveryCreatedAt: "2026-09-07T00:00:00.000Z",
-    source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-    storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-  });
+  const terminal = nativeTerminal("task-native", generationId);
   const assistant = {
     type: "assistant_message", content: "native done",
     _dedupe_key: "claude-sdk:assistant:assistant-native:0",
@@ -143,6 +137,25 @@ function nativeTerminal(taskId: string, toolUseId: string): SSEEventPayload {
   return terminal;
 }
 
+function nativeRuntimeClose(): SSEEventPayload {
+  const event = {
+    type: "claude_runtime_task_updated", task_id: "task-native",
+    session_id: "sdk-sess-1", patch: { status: "killed", is_backgrounded: true, close_reason: "fatal" },
+  } as unknown as SSEEventPayload;
+  attachClaudeBackgroundProvenance(event, "runtime_close");
+  return event;
+}
+
+function queuedIntervention() {
+  return vi.fn<TaskManager["addIntervention"]>(async () => ({
+    delivered: false,
+    queued: true,
+    queuePosition: 1,
+    consumeWhen: "next_turn",
+    reason: "queue_only_policy",
+  }));
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: Error) => void;
@@ -157,15 +170,7 @@ function makeController(
   deliveryV2Enabled = false,
   recordInlineConsumed?: ReturnType<typeof vi.fn>,
 ) {
-  const addIntervention = vi.fn<TaskManager["addIntervention"]>(
-      async () => ({
-        delivered: false,
-        queued: true,
-        queuePosition: 1,
-        consumeWhen: "next_turn",
-        reason: "queue_only_policy",
-      }),
-    );
+  const addIntervention = queuedIntervention();
   const onResume = vi.fn();
   const releaseRetainedRunner = vi.fn(async () => undefined);
   const subject = new ClaudeRuntimeTaskFollowupController({
@@ -255,36 +260,11 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
   ] as const)("keeps native durable pending for %s", async (_label, events) => {
     const task = makeTask();
     task.status = "completed";
-    task.claudeRuntime!.tasks["task-native"] = {
-      taskId: "task-native", status: "completed", updatedAt: 1,
-      isBackgrounded: true, toolUseId: "toolu-native",
-    };
-    const identity = buildClaudeBackgroundGenerationIdentity({
-      sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
-      sdkTaskId: "task-native", initiatingToolUseId: "toolu-native",
-    });
+    addNativeTask(task);
     const addIntervention = vi.fn<TaskManager["addIntervention"]>();
     const recordRuntimeFollowupRelationConsumed = vi.fn(async () => true);
-    const controller = new ClaudeRuntimeTaskFollowupController({
-      taskManager: {
-        addIntervention,
-        getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-      },
-      onResume: vi.fn(), releaseRetainedRunner: vi.fn(async () => undefined),
-      logger: silentLogger, deliveryV2Enabled: true, sourceNode: "node-1",
-    } as never);
-    const terminal = {
-      type: "claude_runtime_task_updated", task_id: "task-native",
-      session_id: "sdk-sess-1", patch: { status: "completed", is_backgrounded: true },
-    } as unknown as SSEEventPayload;
-    attachClaudeBackgroundProvenance(terminal, "sdk_membership");
-    attachClaudeBackgroundDeliveryMetadata(terminal, {
-      initiatingToolUseId: "toolu-native", deliveryId: identity.deliveryId,
-      completionId: identity.completionId, relationKey: identity.relationKey,
-      producerTerminalRevision: "1", deliveryCreatedAt: "2026-09-07T00:00:00.000Z",
-      source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-      storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-    });
+    const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed);
+    const terminal = nativeTerminal("task-native", "toolu-native");
 
     await controller.collectDetached(task, terminal);
     for (const event of events) {
@@ -299,21 +279,13 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
   it.each(["toolu-native", "toolu-native#r1"])("lets an SDK-native notification consume generation %s", async (generationId) => {
     const task = makeTask();
     task.status = "completed";
-    task.claudeRuntime!.tasks["task-native"] = {
-      taskId: "task-native", status: "completed", updatedAt: 1,
-      isBackgrounded: true, toolUseId: "toolu-native",
-    };
+    addNativeTask(task);
     const addIntervention = vi.fn<TaskManager["addIntervention"]>();
     const recordRuntimeFollowupRelationConsumed = vi.fn(async () => true);
     const releaseRetainedRunner = vi.fn(async () => undefined);
-    const controller = new ClaudeRuntimeTaskFollowupController({
-      taskManager: {
-        addIntervention,
-        getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-      },
-      onResume: vi.fn(), releaseRetainedRunner, logger: silentLogger,
-      deliveryV2Enabled: true, sourceNode: "node-1",
-    } as never);
+    const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed, {
+      releaseRetainedRunner,
+    });
     const identity = buildClaudeBackgroundGenerationIdentity({
       sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
       sdkTaskId: "task-native", initiatingToolUseId: generationId,
@@ -335,11 +307,7 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
     });
 
     await controller.collectDetached(task, terminal);
-    await controller.collectDetached(task, {
-      type: "claude_runtime_remote_trigger", origin_kind: "task-notification",
-      trigger_id: "input-native",
-      prompt: `<task-notification><task-id>task-native</task-id><tool-use-id>toolu-native</tool-use-id><status>completed</status></task-notification>`,
-    } as SSEEventPayload);
+    await controller.collectDetached(task, nativeTrigger());
     const nativeAssistant = {
       type: "assistant_message", content: "native done",
       _dedupe_key: "claude-sdk:assistant:assistant-native:0",
@@ -359,10 +327,7 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
   it("consumes a published native assistant proven by its exact transcript input receipt when the SDK Result is UUID-less", async () => {
     const task = makeTask();
     task.status = "completed";
-    task.claudeRuntime!.tasks["task-native"] = {
-      taskId: "task-native", status: "completed", updatedAt: 1,
-      isBackgrounded: true, toolUseId: "toolu-native",
-    };
+    addNativeTask(task);
     const addIntervention = vi.fn<TaskManager["addIntervention"]>();
     const recordRuntimeFollowupRelationConsumed = vi.fn(async () => true);
     const inspectInput = vi.fn()
@@ -375,38 +340,13 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
         kind: "completed" as const, inputUuid: "input-native",
         assistantMessageUuid: "assistant-native",
       });
-    const controller = new ClaudeRuntimeTaskFollowupController({
-      taskManager: {
-        addIntervention,
-        getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-      },
+    const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed, {
       transcriptReceipt: { inspectInput },
-      onResume: vi.fn(), releaseRetainedRunner: vi.fn(async () => undefined),
-      logger: silentLogger, deliveryV2Enabled: true, sourceNode: "node-1",
-    } as never);
-    const identity = buildClaudeBackgroundGenerationIdentity({
-      sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
-      sdkTaskId: "task-native", initiatingToolUseId: "toolu-native",
     });
-    const terminal = {
-      type: "claude_runtime_task_updated", task_id: "task-native",
-      session_id: "sdk-sess-1", patch: { status: "completed", is_backgrounded: true },
-    } as unknown as SSEEventPayload;
-    attachClaudeBackgroundProvenance(terminal, "sdk_membership");
-    attachClaudeBackgroundDeliveryMetadata(terminal, {
-      initiatingToolUseId: "toolu-native", deliveryId: identity.deliveryId,
-      completionId: identity.completionId, relationKey: identity.relationKey,
-      producerTerminalRevision: "1", deliveryCreatedAt: "2026-09-07T00:00:00.000Z",
-      source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-      storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-    });
+    const terminal = nativeTerminal("task-native", "toolu-native");
 
     await controller.collectDetached(task, terminal);
-    await controller.collectDetached(task, {
-      type: "claude_runtime_remote_trigger", origin_kind: "task-notification",
-      trigger_id: "input-native",
-      prompt: `<task-notification><task-id>task-native</task-id><tool-use-id>toolu-native</tool-use-id><status>completed</status></task-notification>`,
-    } as SSEEventPayload);
+    await controller.collectDetached(task, nativeTrigger());
     const publishedAssistant = {
       type: "assistant_message", content: "native done",
       _dedupe_key: "claude-sdk:assistant:assistant-native:0",
@@ -451,44 +391,12 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
       assistantMessageUuid: "assistant-ready",
     }));
     const inspectNativeTaskNotification = vi.fn();
-    const controller = new ClaudeRuntimeTaskFollowupController({
-      taskManager: {
-        addIntervention,
-        getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-      },
+    const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed, {
       transcriptReceipt: { inspectInput, inspectNativeTaskNotification },
-      onResume: vi.fn(), releaseRetainedRunner: vi.fn(async () => undefined),
-      logger: silentLogger, deliveryV2Enabled: true, sourceNode: "node-1",
-    } as never);
-    const terminal = (taskId: string, toolUseId: string): SSEEventPayload => {
-      const identity = buildClaudeBackgroundGenerationIdentity({
-        sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
-        sdkTaskId: taskId, initiatingToolUseId: toolUseId,
-      });
-      const event = {
-        type: "claude_runtime_task_updated", task_id: taskId,
-        session_id: "sdk-sess-1", patch: { status: "completed", is_backgrounded: true },
-      } as unknown as SSEEventPayload;
-      attachClaudeBackgroundProvenance(event, "sdk_membership");
-      attachClaudeBackgroundDeliveryMetadata(event, {
-        initiatingToolUseId: toolUseId, deliveryId: identity.deliveryId,
-        completionId: identity.completionId, relationKey: identity.relationKey,
-        producerTerminalRevision: "1", deliveryCreatedAt: "2026-09-07T00:00:00.000Z",
-        source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-        storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-      });
-      return event;
-    };
-
-    await controller.collectDetached(task, terminal("task-ready", "toolu-ready"));
-    await controller.collectDetached(task, {
-      type: "claude_runtime_remote_trigger", origin_kind: "task-notification",
-      trigger_id: "input-ready",
-      prompt: `<task-notification><task-id>task-ready</task-id>` +
-        `<tool-use-id>toolu-ready</tool-use-id><status>completed</status>` +
-        `</task-notification>`,
-    } as SSEEventPayload);
-    await controller.collectDetached(task, terminal("task-unproven", "toolu-unproven"));
+    });
+    await controller.collectDetached(task, nativeTerminal("task-ready", "toolu-ready"));
+    await controller.collectDetached(task, nativeTrigger("input-ready", "task-ready", "toolu-ready"));
+    await controller.collectDetached(task, nativeTerminal("task-unproven", "toolu-unproven"));
     await controller.collectDetached(task, {
       type: "assistant_message", content: "ready notification answer",
       _dedupe_key: "claude-sdk:assistant:assistant-ready:0",
@@ -511,10 +419,7 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
   it("consumes the exact native transcript assistant when the SDK emits no remote trigger", async () => {
     const task = makeTask();
     task.status = "completed";
-    task.claudeRuntime!.tasks["task-native"] = {
-      taskId: "task-native", status: "completed", updatedAt: 1,
-      isBackgrounded: true, toolUseId: "toolu-native",
-    };
+    addNativeTask(task);
     const addIntervention = vi.fn<TaskManager["addIntervention"]>();
     const recordRuntimeFollowupRelationConsumed = vi.fn(async () => true);
     const inspectInput = vi.fn();
@@ -523,31 +428,10 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
       inputUuid: "input-native",
       assistantMessageUuid: "assistant-native",
     }));
-    const controller = new ClaudeRuntimeTaskFollowupController({
-      taskManager: {
-        addIntervention,
-        getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-      },
+    const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed, {
       transcriptReceipt: { inspectInput, inspectNativeTaskNotification },
-      onResume: vi.fn(), releaseRetainedRunner: vi.fn(async () => undefined),
-      logger: silentLogger, deliveryV2Enabled: true, sourceNode: "node-1",
-    } as never);
-    const identity = buildClaudeBackgroundGenerationIdentity({
-      sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
-      sdkTaskId: "task-native", initiatingToolUseId: "toolu-native",
     });
-    const terminal = {
-      type: "claude_runtime_task_updated", task_id: "task-native",
-      session_id: "sdk-sess-1", patch: { status: "completed", is_backgrounded: true },
-    } as unknown as SSEEventPayload;
-    attachClaudeBackgroundProvenance(terminal, "sdk_membership");
-    attachClaudeBackgroundDeliveryMetadata(terminal, {
-      initiatingToolUseId: "toolu-native", deliveryId: identity.deliveryId,
-      completionId: identity.completionId, relationKey: identity.relationKey,
-      producerTerminalRevision: "1", deliveryCreatedAt: "2026-09-07T00:00:00.000Z",
-      source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-      storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-    });
+    const terminal = nativeTerminal("task-native", "toolu-native");
 
     await controller.collectDetached(task, terminal);
     await controller.collectDetached(task, {
@@ -964,19 +848,8 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
     try {
       const task = makeTask();
       task.status = "completed";
-      task.claudeRuntime!.tasks["task-native"] = {
-        taskId: "task-native", status: "completed", updatedAt: 1,
-        isBackgrounded: true, toolUseId: "toolu-native",
-      };
-      const addIntervention = vi.fn<TaskManager["addIntervention"]>(
-      async () => ({
-        delivered: false,
-        queued: true,
-        queuePosition: 1,
-        consumeWhen: "next_turn",
-        reason: "queue_only_policy",
-      }),
-    );
+      addNativeTask(task);
+      const addIntervention = queuedIntervention();
       const recordRuntimeFollowupRelationConsumed = vi.fn(async () => true);
       const releaseRetainedRunner = vi.fn(async () => undefined);
       const inspectNativeTaskNotification = vi.fn()
@@ -986,32 +859,12 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
           inputUuid: "input-native",
           assistantMessageUuid: "assistant-native",
         });
-      const controller = new ClaudeRuntimeTaskFollowupController({
-        taskManager: {
-          addIntervention,
-          getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-        },
+      const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed, {
+        releaseRetainedRunner,
         transcriptReceipt: { inspectInput: vi.fn(), inspectNativeTaskNotification },
-        onResume: vi.fn(), releaseRetainedRunner,
-        logger: silentLogger, deliveryV2Enabled: true, sourceNode: "node-1",
         followupDeadlineMs: 120_000,
-      } as never);
-      const identity = buildClaudeBackgroundGenerationIdentity({
-        sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
-        sdkTaskId: "task-native", initiatingToolUseId: "toolu-native",
       });
-      const terminal = {
-        type: "claude_runtime_task_updated", task_id: "task-native",
-        session_id: "sdk-sess-1", patch: { status: "completed", is_backgrounded: true },
-      } as unknown as SSEEventPayload;
-      attachClaudeBackgroundProvenance(terminal, "sdk_membership");
-      attachClaudeBackgroundDeliveryMetadata(terminal, {
-        initiatingToolUseId: "toolu-native", deliveryId: identity.deliveryId,
-        completionId: identity.completionId, relationKey: identity.relationKey,
-        producerTerminalRevision: "1", deliveryCreatedAt: "2026-09-07T00:00:00.000Z",
-        source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-        storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-      });
+      const terminal = nativeTerminal("task-native", "toolu-native");
 
       await controller.collectDetached(task, terminal);
       await controller.collectDetached(task, {
@@ -1042,15 +895,9 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
         inputUuid: "invented-input",
         assistantMessageUuid: "assistant-native",
       }));
-      const controller = new ClaudeRuntimeTaskFollowupController({
-        taskManager: {
-          addIntervention,
-          getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-        },
+      const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed, {
         transcriptReceipt: { inspectInput: vi.fn(), inspectNativeTaskNotification },
-        onResume: vi.fn(), releaseRetainedRunner: vi.fn(async () => undefined),
-        logger: silentLogger, deliveryV2Enabled: true, sourceNode: "node-1",
-      } as never);
+      });
       for (let index = 0; index < candidateCount; index += 1) {
         const taskId = `task-native-${index}`;
         const toolUseId = `toolu-native-${index}`;
@@ -1058,22 +905,7 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
           taskId, status: "completed", updatedAt: index + 1,
           isBackgrounded: true, toolUseId,
         };
-        const identity = buildClaudeBackgroundGenerationIdentity({
-          sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
-          sdkTaskId: taskId, initiatingToolUseId: toolUseId,
-        });
-        const terminal = {
-          type: "claude_runtime_task_updated", task_id: taskId,
-          session_id: "sdk-sess-1", patch: { status: "completed", is_backgrounded: true },
-        } as unknown as SSEEventPayload;
-        attachClaudeBackgroundProvenance(terminal, "sdk_membership");
-        attachClaudeBackgroundDeliveryMetadata(terminal, {
-          initiatingToolUseId: toolUseId, deliveryId: identity.deliveryId,
-          completionId: identity.completionId, relationKey: identity.relationKey,
-          producerTerminalRevision: "1", deliveryCreatedAt: "2026-09-07T00:00:00.000Z",
-          source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-          storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-        });
+        const terminal = nativeTerminal(taskId, toolUseId);
         await controller.collectDetached(task, terminal);
       }
 
@@ -1091,43 +923,14 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
   it("does not consume a matching native trigger on the next unproven assistant", async () => {
     const task = makeTask();
     task.status = "completed";
-    task.claudeRuntime!.tasks["task-native"] = {
-      taskId: "task-native", status: "completed", updatedAt: 1,
-      isBackgrounded: true, toolUseId: "toolu-native",
-    };
+    addNativeTask(task);
     const addIntervention = vi.fn<TaskManager["addIntervention"]>();
     const recordRuntimeFollowupRelationConsumed = vi.fn(async () => true);
-    const controller = new ClaudeRuntimeTaskFollowupController({
-      taskManager: {
-        addIntervention,
-        getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-      },
-      onResume: vi.fn(), releaseRetainedRunner: vi.fn(async () => undefined),
-      logger: silentLogger, deliveryV2Enabled: true, sourceNode: "node-1",
-    } as never);
-    const identity = buildClaudeBackgroundGenerationIdentity({
-      sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
-      sdkTaskId: "task-native", initiatingToolUseId: "toolu-native",
-    });
-    const terminal = {
-      type: "claude_runtime_task_updated", task_id: "task-native",
-      session_id: "sdk-sess-1", patch: { status: "completed", is_backgrounded: true },
-    } as unknown as SSEEventPayload;
-    attachClaudeBackgroundProvenance(terminal, "sdk_membership");
-    attachClaudeBackgroundDeliveryMetadata(terminal, {
-      initiatingToolUseId: "toolu-native", deliveryId: identity.deliveryId,
-      completionId: identity.completionId, relationKey: identity.relationKey,
-      producerTerminalRevision: "1", deliveryCreatedAt: "2026-09-07T00:00:00.000Z",
-      source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-      storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-    });
+    const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed);
+    const terminal = nativeTerminal("task-native", "toolu-native");
 
     await controller.collectDetached(task, terminal);
-    await controller.collectDetached(task, {
-      type: "claude_runtime_remote_trigger", origin_kind: "task-notification",
-      trigger_id: "input-native",
-      prompt: `<task-notification><task-id>task-native</task-id><tool-use-id>toolu-native</tool-use-id><status>completed</status></task-notification>`,
-    } as SSEEventPayload);
+    await controller.collectDetached(task, nativeTrigger());
     await controller.collectDetached(task, {
       type: "assistant_message", content: "ordinary foreground answer",
       _dedupe_key: "claude-sdk:assistant:assistant-unrelated:0",
@@ -1163,42 +966,13 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
     async (variant) => {
       const task = makeTask();
       task.status = "completed";
-      task.claudeRuntime!.tasks["task-native"] = {
-        taskId: "task-native", status: "completed", updatedAt: 1,
-        isBackgrounded: true, toolUseId: "toolu-native",
-      };
+      addNativeTask(task);
       const addIntervention = vi.fn<TaskManager["addIntervention"]>();
       const recordRuntimeFollowupRelationConsumed = vi.fn(async () => true);
-      const controller = new ClaudeRuntimeTaskFollowupController({
-        taskManager: {
-          addIntervention,
-          getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-        },
-        onResume: vi.fn(), releaseRetainedRunner: vi.fn(async () => undefined),
-        logger: silentLogger, deliveryV2Enabled: true, sourceNode: "node-1",
-      } as never);
-      const identity = buildClaudeBackgroundGenerationIdentity({
-        sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
-        sdkTaskId: "task-native", initiatingToolUseId: "toolu-native",
-      });
-      const terminal = {
-        type: "claude_runtime_task_updated", task_id: "task-native",
-        session_id: "sdk-sess-1", patch: { status: "completed", is_backgrounded: true },
-      } as unknown as SSEEventPayload;
-      attachClaudeBackgroundProvenance(terminal, "sdk_membership");
-      attachClaudeBackgroundDeliveryMetadata(terminal, {
-        initiatingToolUseId: "toolu-native", deliveryId: identity.deliveryId,
-        completionId: identity.completionId, relationKey: identity.relationKey,
-        producerTerminalRevision: "1", deliveryCreatedAt: "2026-09-07T00:00:00.000Z",
-        source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-        storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-      });
+      const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed);
+      const terminal = nativeTerminal("task-native", "toolu-native");
       await controller.collectDetached(task, terminal);
-      await controller.collectDetached(task, {
-        type: "claude_runtime_remote_trigger", origin_kind: "task-notification",
-        trigger_id: "input-native",
-        prompt: `<task-notification><task-id>task-native</task-id><tool-use-id>toolu-native</tool-use-id><status>completed</status></task-notification>`,
-      } as SSEEventPayload);
+      await controller.collectDetached(task, nativeTrigger());
       if (variant === "UUID-less Result") {
         await controller.collectDetached(task, {
           type: "assistant_message", content: "provisional native answer",
@@ -1209,14 +983,7 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
       } else {
         await controller.collectDetached(task, sdkResultPayload("input-native"));
       }
-      const runtimeClose = {
-        type: "claude_runtime_task_updated", task_id: "task-native",
-        session_id: "sdk-sess-1", patch: {
-          status: "killed", is_backgrounded: true, close_reason: "fatal",
-        },
-      } as unknown as SSEEventPayload;
-      attachClaudeBackgroundProvenance(runtimeClose, "runtime_close");
-      await controller.collectDetached(task, runtimeClose);
+      await controller.collectDetached(task, nativeRuntimeClose());
 
       expect(recordRuntimeFollowupRelationConsumed).not.toHaveBeenCalled();
       expect(addIntervention).not.toHaveBeenCalled();
@@ -1226,56 +993,20 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
   it("keeps visible-unsettled native ownership through runtime close without synthetic", async () => {
     const task = makeTask();
     task.status = "completed";
-    task.claudeRuntime!.tasks["task-native"] = {
-      taskId: "task-native", status: "completed", updatedAt: 1,
-      isBackgrounded: true, toolUseId: "toolu-native",
-    };
+    addNativeTask(task);
     const addIntervention = vi.fn<TaskManager["addIntervention"]>();
     const recordRuntimeFollowupRelationConsumed = vi.fn(async () => false);
-    const controller = new ClaudeRuntimeTaskFollowupController({
-      taskManager: {
-        addIntervention,
-        getDeliveryConsumptionRecorder: () => ({ recordRuntimeFollowupRelationConsumed }),
-      },
-      onResume: vi.fn(), releaseRetainedRunner: vi.fn(async () => undefined),
-      logger: silentLogger, deliveryV2Enabled: true, sourceNode: "node-1",
-    } as never);
-    const identity = buildClaudeBackgroundGenerationIdentity({
-      sourceNode: "node-1", agentSessionId: "sess-1", sdkSessionId: "sdk-sess-1",
-      sdkTaskId: "task-native", initiatingToolUseId: "toolu-native",
-    });
-    const terminal = {
-      type: "claude_runtime_task_updated", task_id: "task-native",
-      session_id: "sdk-sess-1", patch: { status: "completed", is_backgrounded: true },
-    } as unknown as SSEEventPayload;
-    attachClaudeBackgroundProvenance(terminal, "sdk_membership");
-    attachClaudeBackgroundDeliveryMetadata(terminal, {
-      initiatingToolUseId: "toolu-native", deliveryId: identity.deliveryId,
-      completionId: identity.completionId, relationKey: identity.relationKey,
-      producerTerminalRevision: "1", deliveryCreatedAt: "2026-09-07T00:00:00.000Z",
-      source: CLAUDE_RUNTIME_TASK_FOLLOWUP_SOURCE,
-      storedPayload: { text: "done", user: "system" }, storedPayloadHash: "hash",
-    });
+    const controller = makeNativeController(addIntervention, recordRuntimeFollowupRelationConsumed);
+    const terminal = nativeTerminal("task-native", "toolu-native");
     await controller.collectDetached(task, terminal);
-    await controller.collectDetached(task, {
-      type: "claude_runtime_remote_trigger", origin_kind: "task-notification",
-      trigger_id: "input-native",
-      prompt: `<task-notification><task-id>task-native</task-id><tool-use-id>toolu-native</tool-use-id><status>completed</status></task-notification>`,
-    } as SSEEventPayload);
+    await controller.collectDetached(task, nativeTrigger());
     const nativeAssistant = {
       type: "assistant_message", content: "native done",
       _dedupe_key: "claude-sdk:assistant:assistant-native:0",
     } as unknown as SSEEventPayload;
     await controller.collectDetached(task, nativeAssistant);
     await controller.collectDetached(task, sdkResultPayload("input-native"));
-    const runtimeClose = {
-      type: "claude_runtime_task_updated", task_id: "task-native",
-      session_id: "sdk-sess-1", patch: {
-        status: "killed", is_backgrounded: true, close_reason: "fatal",
-      },
-    } as unknown as SSEEventPayload;
-    attachClaudeBackgroundProvenance(runtimeClose, "runtime_close");
-    await controller.collectDetached(task, runtimeClose);
+    await controller.collectDetached(task, nativeRuntimeClose());
     await controller.flush(task);
 
     expect(recordRuntimeFollowupRelationConsumed).toHaveBeenCalledOnce();
@@ -1291,15 +1022,7 @@ describe("ClaudeRuntimeTaskFollowupController", () => {
       isBackgrounded: true,
       toolUseId: "toolu-metadata-session",
     };
-    const addIntervention = vi.fn<TaskManager["addIntervention"]>(
-      async () => ({
-        delivered: false,
-        queued: true,
-        queuePosition: 1,
-        consumeWhen: "next_turn",
-        reason: "queue_only_policy",
-      }),
-    );
+    const addIntervention = queuedIntervention();
     const controller = new ClaudeRuntimeTaskFollowupController({
       taskManager: { addIntervention },
       onResume: vi.fn(),

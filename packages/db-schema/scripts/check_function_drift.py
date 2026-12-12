@@ -1,4 +1,4 @@
-"""Compare fresh-schema functions with the last definitions in migration order."""
+"""Compare fresh-schema functions with the pinned v1 schema plus later migrations."""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +7,7 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+import subprocess
 import uuid
 from urllib.parse import urlparse
 
@@ -16,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "sql" / "schema.sql"
 MIGRATIONS = ROOT / "sql" / "migrations"
 MANIFEST = ROOT / "migration-manifest.json"
+BASE_SCHEMA_REF = "93cf815748fdf6a62fec06a2b45430c354456dbe"
+BASELINE_ID = "001_baseline.sql"
 FUNCTION = re.compile(
     r"^(CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION|DROP\s+FUNCTION(?:\s+IF\s+EXISTS)?|ALTER\s+FUNCTION)\s+([\w.\"]+)\s*\(",
     re.IGNORECASE,
@@ -127,6 +130,21 @@ def latest_functions(migrations: list[str]) -> dict:
     return migration_effects(migrations)[0]
 
 
+def base_schema_sql() -> str:
+    return subprocess.run(
+        ["git", "show", f"{BASE_SCHEMA_REF}:packages/db-schema/sql/schema.sql"],
+        cwd=ROOT, check=True, capture_output=True, encoding="utf-8",
+    ).stdout
+
+
+def later_migrations() -> list[str]:
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    return [
+        (MIGRATIONS / entry["id"]).read_text(encoding="utf-8")
+        for entry in manifest["migrations"] if entry["id"] != BASELINE_ID
+    ]
+
+
 def normalize(definition: str) -> str:
     # Keep quoted strings intact while discarding SQL comments and formatting.
     parts = re.split(r"('(?:''|[^'])*')", definition)
@@ -149,7 +167,10 @@ async def definitions(conn, schema: str) -> dict[str, str]:
     }
 
 
-async def check_drift(database_url: str, schema_sql: str) -> list[str]:
+async def check_drift(
+    database_url: str, schema_sql: str,
+    base_sql: str | None = None, migrations: list[str] | None = None,
+) -> list[str]:
     database_name = urlparse(database_url).path.lstrip("/").lower()
     if "test" not in database_name or any(token in database_name for token in (
         "atom_db", "reverie", "soulstream_db", "soul_dashboard_db", "serendipity"
@@ -159,9 +180,12 @@ async def check_drift(database_url: str, schema_sql: str) -> list[str]:
     duplicates = [f"duplicate function: {name}({', '.join(args)})" for (name, args), count in counts.items() if count > 1]
     if duplicates:
         return sorted(duplicates)
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    migrations = [(MIGRATIONS / entry["id"]).read_text(encoding="utf-8") for entry in manifest["migrations"]]
-    latest, removed = migration_effects(migrations)
+    latest, removed = migration_effects([
+        base_schema_sql() if base_sql is None else base_sql,
+        *(later_migrations() if migrations is None else migrations),
+    ])
+    if not latest:
+        return ["no reference function definitions to compare"]
     conn = await asyncpg.connect(database_url)
     names = [f"drift_{uuid.uuid4().hex}", f"drift_{uuid.uuid4().hex}"]
     try:
@@ -188,8 +212,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database-url", required=True)
     parser.add_argument("--schema", type=Path, default=SCHEMA_PATH)
+    parser.add_argument("--base-schema", type=Path, help=f"defaults to schema.sql at {BASE_SCHEMA_REF}")
     args = parser.parse_args()
-    differences = asyncio.run(check_drift(args.database_url, args.schema.read_text(encoding="utf-8")))
+    base_sql = args.base_schema.read_text(encoding="utf-8") if args.base_schema else None
+    differences = asyncio.run(check_drift(args.database_url, args.schema.read_text(encoding="utf-8"), base_sql))
     if differences:
         print("\n".join(differences))
         return 1

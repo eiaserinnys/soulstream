@@ -12,6 +12,7 @@ import {
   type LiveTextSnapshotStream,
 } from "@soulstream/wire-schema/session-feed-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import { nonEmptyStringOrNull } from "../http/input_helpers.js";
 
 export type RuntimeSessionEvent = {
   readonly nodeId: string;
@@ -535,13 +536,13 @@ function isLiveTextEvent(
 function liveTextIdentity(
   payload: Record<string, unknown>,
 ): { id: string; source: "codex_sdk" | "codex_app_server" | "antigravity" } | null {
-  const itemId = nonEmptyString(
+  const itemId = nonEmptyStringOrNull(
     payload.item_id ?? payload.itemId ?? payload.tool_use_id ?? payload.toolUseId,
   );
   if (itemId === null) return null;
-  const rawType = nonEmptyString(payload.raw_event_type ?? payload.rawEventType) ?? "";
-  const threadId = nonEmptyString(payload.thread_id ?? payload.threadId);
-  const turnId = nonEmptyString(payload.turn_id ?? payload.turnId);
+  const rawType = nonEmptyStringOrNull(payload.raw_event_type ?? payload.rawEventType) ?? "";
+  const threadId = nonEmptyStringOrNull(payload.thread_id ?? payload.threadId);
+  const turnId = nonEmptyStringOrNull(payload.turn_id ?? payload.turnId);
   const source = rawType.startsWith("antigravity/") ? "antigravity" as const
     : rawType.includes("/") || threadId !== null || turnId !== null
       ? "codex_app_server" as const
@@ -611,10 +612,6 @@ function eventTimestamp(payload: Record<string, unknown>): string {
     if (Number.isFinite(parsed.getTime())) return parsed.toISOString();
   }
   return new Date().toISOString();
-}
-
-function nonEmptyString(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
 }
 
 function liveTextSessionKey(sessionId: string): string {

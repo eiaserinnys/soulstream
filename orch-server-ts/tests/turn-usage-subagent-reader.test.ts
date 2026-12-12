@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { syntheticModelCatalog } from "./helpers/model_catalog.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { readSubagentUsage } from "../src/control_plane/repositories/turn_usage_subagent_reader.js";
 
 describe("subagent usage query", () => {
+  it("uses the injected current catalog for subagent estimates", async () => {
+    const catalog = syntheticModelCatalog();
+    catalog.models[0] = { ...catalog.models[0]!, provider: "deepseek" as never, model: "model-b", rates: { input: 7, cache_read: 1, cache_write_5m: 0, cache_write_1h: 0, output: 2 } };
+    const row = { session_id: "s", event_id: 1, claude_session_id: "c", model: "model-a", input_tokens: 0,
+      cached_input_tokens: 0, cache_write_tokens: 0, output_tokens: 0, cost_usd: 0, is_anchor: false,
+      model_usage: { "model-b": { inputTokens: 1_000_000, outputTokens: 0, costUSD: 100 } } };
+    const sql = ((strings: TemplateStringsArray) => strings.join("").includes("SELECT\n      au.session_id")
+      ? Promise.resolve([row]) : { text: "cte" }) as unknown as SqlClient;
+    const result = await readSubagentUsage(sql, ["s"], { until: new Date() }, "list", { snapshot: () => catalog });
+    expect(result.get("s")?.rollups.get(1)?.subagent_cost_usd).toBe(7);
+  });
   it("selects event types and time before restricting sessions", async () => {
     const queries: string[] = [];
     const sql = ((strings: TemplateStringsArray, ...values: unknown[]) => {

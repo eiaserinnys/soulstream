@@ -59,7 +59,7 @@ function row(uploadSpec: ReturnType<typeof spec>, overrides: Record<string, unkn
 
 function createHarness(
   initialRow: OwnedAttachmentUpload | null = null,
-  extra: { onStorageFailure?: (failure: AttachmentStorageFailure) => void } = {},
+  extra: { onStorageFailure?: (failure: AttachmentStorageFailure) => void; onCommitted?: (input: { attachmentId: string; mimeType: string }) => void | Promise<void> } = {},
 ) {
   let currentRow = initialRow;
   const events: string[] = [];
@@ -115,6 +115,7 @@ function createHarness(
   const service = createOwnedAttachmentCommitService({
     repository,
     resolveAttachmentBinding,
+    ...(extra.onCommitted === undefined ? {} : { onCommitted: extra.onCommitted }),
     now: () => new Date(now),
     ...(extra.onStorageFailure === undefined ? {} : { onStorageFailure: extra.onStorageFailure }),
   });
@@ -122,6 +123,22 @@ function createHarness(
 }
 
 describe("owned attachment commit service", () => {
+  it("calls the commit callback once and does not wait for it or repeat it on retry", async () => {
+    const onCommitted = vi.fn(() => new Promise<void>(() => {}));
+    const h = createHarness(null, { onCommitted });
+    const input = { spec: spec({ mimeType: "video/mp4" }), body: new Uint8Array([1, 2, 3]) };
+    await h.service.putSmall(input);
+    expect(onCommitted).toHaveBeenCalledWith({ attachmentId: "attachment-a", mimeType: "video/mp4" });
+    await h.service.putSmall(input);
+    expect(onCommitted).toHaveBeenCalledOnce();
+  });
+
+  it("preserves a successful commit when its callback fails", async () => {
+    const onCommitted = vi.fn(() => { throw new Error("callback failed"); });
+    const h = createHarness(null, { onCommitted });
+    await expect(h.service.putSmall({ spec: spec(), body: new Uint8Array([1, 2, 3]) })).resolves.toMatchObject({ attachmentId: "attachment-a" });
+    expect(onCommitted).toHaveBeenCalledOnce();
+  });
   it("PUTs exact bytes, verifies a streaming GET, then commits the digest", async () => {
     const h = createHarness();
     const bytes = new Uint8Array([1, 2, 3]);
@@ -295,7 +312,8 @@ describe("owned attachment commit service", () => {
       checksumSha256: sha256(bytes),
     };
     const pending = row(spec({ registration: browserRegistration }), { multipartUploadId: "upload-a" });
-    const h = createHarness(pending);
+    const onCommitted = vi.fn();
+    const h = createHarness(pending, { onCommitted });
     h.storage.headObject.mockRejectedValueOnce(new R2StorageRequestError("head object", 404));
 
     const result = await h.service.completeMultipart({ owner, ticket, parts: [{ partNumber: 1, etag: "etag" }] });
@@ -307,6 +325,7 @@ describe("owned attachment commit service", () => {
     });
     expect(h.storage.openObject).toHaveBeenCalledOnce();
     expect(result.checksumSha256).toBe(sha256(bytes));
+    expect(onCommitted).toHaveBeenCalledWith({ attachmentId: "attachment-a", mimeType: "text/plain" });
   });
 
   it("checks the key once when R2 reports NoSuchUpload during completion", async () => {

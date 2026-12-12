@@ -4,8 +4,13 @@ exports[`assembles the exact card execution first prompt 1`] = `
 "[카드 실행] 이 세션은 카드 c1 「작업」(폴더 실험)을 맡았다.
 
 ## 카드 도구를 쓸 때
-이 실행에서 먼저 get_card로 card.version을 확인하고 start_card_work를 호출해 착수를 확인한다. 담당 카드 목록이 아직 비어 있어도 이 카드 실행 메시지의 카드 ID를 사용한다.
 판 충돌(카드의 판이 바뀌었다는 거절)이 나면 get_card로 card.version을 다시 읽고 한 번 더 부른다.
+
+## 카드 현황
+판 번호: 1
+확인 항목: 없음
+미답 질문: 없음
+요청, 인계 요약, 커멘트와 위 현황이 실려 있다. 노트와 연결 세션이 필요할 때만 get_card를 부른다. start_card_work는 위 판 번호로 부른다.
 
 ## 요청 원문
 원문

@@ -1,3 +1,4 @@
+import { setTimeout as sleepReal } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import pino from "pino";
 
@@ -17,9 +18,23 @@ import {
 } from "../../src/task/task_models.js";
 import type { ModelPreset } from "@soulstream/model-catalog";
 import type { NewSessionAgentProfileSource } from "../../src/agent_profile_source.js";
+import { advanceUntilSettled, createSourceWithOutage, createSourceWithPendingRefresh } from "../helpers/controllable_agent_profile_source.js";
+
+const profilesCacheReadDelay = vi.hoisted(() => ({ ms: 0 }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const readFile = (async (...args: Parameters<typeof actual.readFile>) => {
+    if (profilesCacheReadDelay.ms > 0 && String(args[0]).endsWith("profiles.json")) await sleepReal(profilesCacheReadDelay.ms);
+    return actual.readFile(...args);
+  }) as typeof actual.readFile;
+  return { ...actual, readFile };
+});
 import { CommandDispatchError } from "../../src/upstream/command_family.js";
 import { createSessionCommandFamily } from "../../src/upstream/session_command_family.js";
 import { createInterventionCommandFamily } from "../../src/upstream/intervention_command_family.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
+import { TaskDeliveryLedgerGate } from "../../src/task/task_delivery_ledger_gate.js";
+import { TaskInterventionRoute } from "../../src/task/task_intervention_route.js";
 
 const logger = pino({ level: "silent" });
 
@@ -31,31 +46,25 @@ const codexAgent: AgentProfile = {
 };
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "Claude Roselin",
+  id: "claude-agent-q",
+  name: "Claude Rowan",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 const writerOpusAgent: AgentProfile = {
-  id: "writer-seosoyoung-opus",
-  name: "Writer Seosoyoung Opus",
+  id: "writer-agent-s-opus",
+  name: "Writer Sam Opus",
   backend: "claude",
-  workspace_dir: "/tmp/writer-seosoyoung-opus",
+  workspace_dir: "/tmp/writer-agent-s-opus",
 };
 
 function makeTask(params: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
-    prompt: "hi",
-    status: "running",
+  return makeTaskFixture({
     profileId: codexAgent.id,
     createdAt: new Date("2026-05-23T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...params,
-  };
+  });
 }
 
 function createRuntime(opts: {
@@ -108,7 +117,8 @@ describe("TaskRuntimeCommands.createSession", () => {
   it("uses the refreshed DB overlay only for a newly created session", async () => {
     const dbAgent = { ...codexAgent, name: "DB Codex", atom_contexts: [] };
     const source: NewSessionAgentProfileSource = {
-      resolve: vi.fn(async () => ({
+      resolve: vi.fn(),
+      resolveForNewSession: vi.fn(async () => ({
         profile: dbAgent,
         source: "db" as const,
         stale: false,
@@ -120,7 +130,7 @@ describe("TaskRuntimeCommands.createSession", () => {
         stale: false,
         checkedAt: "2026-08-07T00:00:00.000Z",
         lastError: null,
-        counts: { db: 1, yaml: 0 },
+        counts: { db: 1 },
       })),
     };
     const { runtime, taskExecutor } = createRuntime({ agentProfileSource: source });
@@ -131,8 +141,48 @@ describe("TaskRuntimeCommands.createSession", () => {
       profileId: codexAgent.id,
     });
 
-    expect(source.resolve).toHaveBeenCalledWith(codexAgent.id);
+    expect(source.resolveForNewSession).toHaveBeenCalledWith(codexAgent.id, 15_000);
     expect(taskExecutor.startNewExecution).toHaveBeenCalledWith(task, dbAgent);
+  });
+  it("T5 starts a new session with the value written after the pending request started", async () => {
+    const { source, releasePendingRefresh } = await createSourceWithPendingRefresh();
+    const { runtime, taskManager } = createRuntime({ agentProfileSource: source });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const creating = runtime.createSession({ agentSessionId: "sess-new", prompt: "new session", profileId: "codex-default" });
+      releasePendingRefresh();
+      await creating;
+      expect(vi.mocked(taskManager.createTask).mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools).toEqual(["New"]);
+    } finally { vi.useRealTimers(); }
+  });
+  it.each([
+    ["T1 retries after two failures", "recover", 0],
+    ["T1 retries after two failures with the profiles cache read delayed by 50ms", "recover", 50],
+    ["T2 fails after 15 seconds without using cached profiles", "fail", 0],
+    ["T3 stops a hanging request at 15 seconds", "hang", 0],
+  ] as const)("%s", async (_name, mode, cacheReadDelayMs) => {
+    profilesCacheReadDelay.ms = cacheReadDelayMs;
+    const { source, firstAttempt, attempts } = await createSourceWithOutage(mode);
+    const { runtime, taskManager, taskExecutor } = createRuntime({ agentProfileSource: source });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const started = Date.now();
+      const outcome = runtime.createSession({ agentSessionId: "sess-new", prompt: "new session", profileId: codexAgent.id })
+        .then((task) => ({ task }), (error: unknown) => ({ error }));
+      await firstAttempt;
+      await advanceUntilSettled(outcome, { mode });
+      const result = await outcome;
+      if (mode === "recover") {
+        expect(attempts()).toBe(3);
+        expect(result).toHaveProperty("task");
+        expect(vi.mocked(taskManager.createTask).mock.calls[0]?.[0].agentProfileSnapshot?.allowed_tools).toEqual(["New"]);
+      } else {
+        expect(result).toMatchObject({ error: { code: "AGENT_PROFILE_UNAVAILABLE", details: { retryable: true, waited_ms: 15_000 } } });
+        expect(Date.now() - started).toBeLessThanOrEqual(16_000);
+        expect(taskManager.createTask).not.toHaveBeenCalled();
+        expect(taskExecutor.startNewExecution).not.toHaveBeenCalled();
+      }
+    } finally { vi.useRealTimers(); profilesCacheReadDelay.ms = 0; }
   });
   it("creates a task from upstream command params and starts execution with the resolved agent", async () => {
     const contextItems = [
@@ -200,12 +250,12 @@ describe("TaskRuntimeCommands.createSession", () => {
       prompt: "use the fallback order",
       profileId: codexAgent.id,
       initialModelPreset: "gemini-4-argon",
-      modelPresetFallbacks: ["claude-opus", "codex-6.1-sol"],
+      modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec"],
     });
 
     expect(taskManager.createTask).toHaveBeenCalledWith(expect.objectContaining({
       initialModelPreset: "gemini-4-argon",
-      modelPresetFallbacks: ["claude-opus", "codex-6.1-sol"],
+      modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec"],
     }));
     expect(taskExecutor.startNewExecution).toHaveBeenCalledWith(task, codexAgent);
   });
@@ -222,24 +272,24 @@ describe("TaskRuntimeCommands.createSession", () => {
     });
 
     expect(taskManager.createTask).toHaveBeenCalledWith(
-      expect.objectContaining({ profileId: "writer-seosoyoung-opus" }),
+      expect.objectContaining({ profileId: "writer-agent-s-opus" }),
     );
     expect(taskExecutor.startNewExecution).toHaveBeenCalledWith(task, writerOpusAgent);
   });
 
   it("resolves an alias to canonical storage while preserving its historical preset", async () => {
     const registry = new AgentRegistry([{
-      id: "seosoyoung",
-      name: "서소영",
+      id: "agent-s",
+      name: "새마음",
       backend: "codex",
-      workspace_dir: "/tmp/seosoyoung",
+      workspace_dir: "/tmp/agent-s",
       default_preset: "codex-sol",
-      aliases: [{ id: "seosoyoung-opus", default_preset: "claude-opus" }],
+      aliases: [{ id: "agent-s-opus", default_preset: "claude-sigma" }],
     }]);
     const { runtime, taskManager, taskExecutor } = createRuntime({
       agentRegistry: registry,
       presets: [{
-        id: "claude-opus",
+        id: "claude-sigma",
         label: "Claude - Opus",
         backend: "claude",
         model: "claude-opus-4-1",
@@ -250,19 +300,19 @@ describe("TaskRuntimeCommands.createSession", () => {
     const task = await runtime.createSession({
       agentSessionId: "sess-alias",
       prompt: "resume old identity",
-      profileId: "seosoyoung-opus",
+      profileId: "agent-s-opus",
     });
 
     expect(taskManager.createTask).toHaveBeenCalledWith(expect.objectContaining({
-      profileId: "seosoyoung",
-      modelPreset: "claude-opus",
+      profileId: "agent-s",
+      modelPreset: "claude-sigma",
       model: "claude-opus-4-1",
     }));
     expect(taskExecutor.startNewExecution).toHaveBeenCalledWith(
       task,
       expect.objectContaining({
-        id: "seosoyoung",
-        default_preset: "claude-opus",
+        id: "agent-s",
+        default_preset: "claude-sigma",
       }),
     );
   });
@@ -320,7 +370,7 @@ describe("TaskRuntimeCommands.createSession", () => {
   it("resolves an explicit preset into the persisted model, backend, and env bundle", async () => {
     const { runtime, taskManager } = createRuntime({
       presets: [{
-        id: "kimi-2",
+        id: "kimi-victor",
         label: "Kimi - 2",
         backend: "claude",
         model: "kimi-for-coding",
@@ -335,14 +385,14 @@ describe("TaskRuntimeCommands.createSession", () => {
       agentSessionId: "sess-kimi",
       prompt: "inspect",
       profileId: codexAgent.id,
-      modelPreset: "kimi-2",
+      modelPreset: "kimi-victor",
       model: "literal-model-is-ignored",
       oauthToken: "claude-token",
     });
 
     expect(taskManager.createTask).toHaveBeenCalledWith(
       expect.objectContaining({
-        modelPreset: "kimi-2",
+        modelPreset: "kimi-victor",
         modelPresetBackend: "claude",
         modelPresetEnv: {
           ANTHROPIC_BASE_URL: "https://api.kimi.com/coding/",
@@ -364,8 +414,8 @@ describe("TaskRuntimeCommands.createSession", () => {
     const { runtime, taskManager } = createRuntime({
       agents: [claudeAgent],
       presets: [{
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         model: "gpt-5.6-sol",
       }],
@@ -375,13 +425,13 @@ describe("TaskRuntimeCommands.createSession", () => {
       agentSessionId: "sess-codex-preset",
       prompt: "inspect",
       profileId: claudeAgent.id,
-      modelPreset: "codex-5.6-sol",
+      modelPreset: "codex-5.6-quebec",
       oauthToken: "claude-token",
     });
 
     expect(taskManager.createTask).toHaveBeenCalledWith(
       expect.objectContaining({
-        modelPreset: "codex-5.6-sol",
+        modelPreset: "codex-5.6-quebec",
         modelPresetBackend: "codex",
         oauthToken: undefined,
       }),
@@ -391,13 +441,13 @@ describe("TaskRuntimeCommands.createSession", () => {
   it("uses agent.default_preset only when neither preset nor legacy model is explicit", async () => {
     const defaultedAgent: AgentProfile = {
       ...codexAgent,
-      default_preset: "codex-5.6-sol",
+      default_preset: "codex-5.6-quebec",
     };
     const { runtime, taskManager } = createRuntime({
       agents: [defaultedAgent],
       presets: [{
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         model: "gpt-5.6-sol",
       }],
@@ -418,7 +468,7 @@ describe("TaskRuntimeCommands.createSession", () => {
     expect(taskManager.createTask).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
-        modelPreset: "codex-5.6-sol",
+        modelPreset: "codex-5.6-quebec",
         model: "gpt-5.6-sol",
       }),
     );
@@ -504,7 +554,7 @@ describe("TaskRuntimeCommands.intervene", () => {
     const source = {
       resolve: vi.fn(),
       list: vi.fn(),
-      state: vi.fn(() => ({ stale: false, checkedAt: null, lastError: null, counts: { db: 1, yaml: 0 } })),
+      state: vi.fn(() => ({ stale: false, checkedAt: null, lastError: null, counts: { db: 1 } })),
     } as unknown as NewSessionAgentProfileSource;
     const { runtime, taskExecutor } = createRuntime({ addIntervention, agentProfileSource: source });
 
@@ -636,6 +686,71 @@ describe("TaskRuntimeCommands.intervene", () => {
   });
 });
 
+describe("pre-dispatched intervene command", () => {
+  it("delivers without ledger round trips and defers the record to the host", async () => {
+    const repository = {
+      get: vi.fn(), register: vi.fn(), claimAttemptForTarget: vi.fn(), beginDispatch: vi.fn(),
+      markQueued: vi.fn(), markRunnerHandoff: vi.fn(), markUncertain: vi.fn(),
+    };
+    const task = makeTask({
+      agentSessionId: "sess-pre",
+      status: "running",
+      runner: { dispatcher: { hasActiveExecution: () => true } } as never,
+    });
+    const deliver = vi.fn(async () => ({ delivered: true as const, reason: "steered" }));
+    const route = new TaskInterventionRoute({
+      getTask: () => task,
+      loadEvictedTask: async () => null,
+      rememberTask: () => undefined,
+      runningInterventionTransition: { deliver, queueOnly: vi.fn() } as never,
+      autoResumeTransition: { resume: vi.fn() } as never,
+      deliveryLedgerGate: new TaskDeliveryLedgerGate(true, repository as never),
+    });
+    const { runtime } = createRuntime({ addIntervention: route.addIntervention.bind(route) });
+    const send = vi.fn();
+    const handlers = createInterventionCommandFamily({
+      send,
+      deliveryCommands: {} as never,
+      taskRuntimeCommands: runtime,
+    });
+
+    await handlers.intervene!({
+      type: "intervene",
+      requestId: "req-pre",
+      agentSessionId: "sess-pre",
+      text: "continue",
+      user: "operator",
+      attachment_paths: ["/tmp/a.png"],
+      delivery_id: "delivery-pre",
+      delivery_intent: "human_live_steer",
+      completion_id: "message:delivery-pre",
+      relation_key: "user_message:sess-pre:delivery-pre",
+      source: "user_message",
+      delivery_attempt_token: "orch:attempt",
+      delivery_pre_dispatched: true,
+      delivery_payload_hash: "hash-1",
+      delivery_attempt_count: 0,
+    } as never);
+
+    expect(deliver).toHaveBeenCalledWith(
+      task,
+      expect.objectContaining({
+        text: "continue",
+        attachmentPaths: ["/tmp/a.png"],
+        deliveryId: "delivery-pre",
+        deliveryAttemptToken: "orch:attempt",
+      }),
+      expect.anything(),
+    );
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      type: "intervene_ack",
+      outcome: "delivered",
+      deliveryLedgerDeferred: true,
+    }));
+    for (const method of Object.values(repository)) expect(method).not.toHaveBeenCalled();
+  });
+});
+
 describe("TaskRuntimeCommands.ensureSessionRunning", () => {
   it("forwards attachment ids and bindings to ensureRunning", async () => {
     const bindings = [
@@ -720,12 +835,12 @@ describe("upstream command families accept attachment-only input", () => {
       prompt: "hello",
       profile: codexAgent.id,
       initial_model_preset: "gemini-4-argon",
-      model_preset_fallbacks: ["claude-opus", "codex-6.1-sol"],
+      model_preset_fallbacks: ["claude-sigma", "codex-6.1-quebec"],
     } as never);
 
     expect(taskManager.createTask).toHaveBeenCalledWith(expect.objectContaining({
       initialModelPreset: "gemini-4-argon",
-      modelPresetFallbacks: ["claude-opus", "codex-6.1-sol"],
+      modelPresetFallbacks: ["claude-sigma", "codex-6.1-quebec"],
     }));
   });
 

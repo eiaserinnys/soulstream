@@ -2,18 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createApp,
-  parseOrchServerConfig,
   type SessionHistoryProvider,
 } from "../src/index.js";
 import { SESSION_TIMELINE_EVENT_TYPES } from "@soulstream/wire-schema";
 import { parseTimelineDebugKindsQuery } from "../src/session/session_history_query.js";
 import { isRequestedTimelineEventType } from "../src/session/session_history_service.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 function createHarness() {
   const readTimeline = vi.fn(async () => [[], null] as [unknown[], string | null]);

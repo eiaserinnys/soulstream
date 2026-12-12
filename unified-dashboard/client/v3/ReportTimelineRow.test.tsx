@@ -1,15 +1,17 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InternalLinkProvider } from "@seosoyoung/soul-ui/components/InternalLinkProvider";
-import { REPORT_TIMELINE_STATUS_LABEL, type ReportTimelineRowLine } from "../../../packages/wire-schema/src/persistent_report";
+import { createI18n } from "@soulstream/i18n";
+import { reportTimelineStatusLabel, type ReportTimelineRowLine } from "../../../packages/wire-schema/src/persistent_report";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { ReportTimelineRow } from "./ReportTimelineRow";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const line = (overrides: Partial<ReportTimelineRowLine> = {}): ReportTimelineRowLine => ({
   line_key: "card-812",
@@ -24,8 +26,8 @@ const line = (overrides: Partial<ReportTimelineRowLine> = {}): ReportTimelineRow
 const cardRow = (overrides: Partial<CardRow> = {}): CardRow => ({
   id: "card-812", folderId: "folder", title: "실행 중 카드", request: "", brief: "", attachments: [],
   status: "running", blockedKind: null, blockedDetail: null, positionKey: "a", queuePositionKey: null,
-  assigneeKind: "session", assigneeAgentId: "roselin", assigneeUserId: null, assigneeSessionId: "session",
-  nodeId: "eiaserinnys", modelPreset: "codex-6-luna", version: 2, archived: false,
+  assigneeKind: "session", assigneeAgentId: "agent-q", assigneeUserId: null, assigneeSessionId: "session",
+  nodeId: "node-m", modelPreset: "codex-6-oscar", version: 2, archived: false,
   createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z", ...overrides,
 });
 
@@ -35,9 +37,7 @@ describe("ReportTimelineRow", () => {
 
   beforeEach(() => {
     useCardStore.setState({ byId: {}, details: {}, errors: {}, pendingItemConfirmations: {}, folderIds: {} });
-    host = document.createElement("div");
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ({ container: host, root } = createDomView());
   });
 
   afterEach(() => {
@@ -47,9 +47,10 @@ describe("ReportTimelineRow", () => {
     host = undefined;
   });
 
-  it.each(Object.entries(REPORT_TIMELINE_STATUS_LABEL))("shows the %s status label", (status, label) => {
-    act(() => root?.render(<ReportTimelineRow line={line({ status: status as ReportTimelineRowLine["status"] })} alignmentInset="content" />));
-    expect(host?.querySelector('[data-slot="status-chip"]')?.getAttribute("aria-label")).toBe(label);
+  const statuses: ReportTimelineRowLine["status"][] = ["todo", "queued", "blocked", "running", "awaiting_verification", "review", "on_hold", "done", "cancelled", "question", "report", "answered", "withdrawn"];
+  it.each(statuses)("shows the %s status label", (status) => {
+    act(() => root?.render(<ReportTimelineRow line={line({ status })} alignmentInset="content" />));
+    expect(host?.querySelector('[data-slot="status-chip"]')?.getAttribute("aria-label")).toBe(reportTimelineStatusLabel(status, createI18n("ko").t));
   });
 
   it("keeps the report badge untoned, uses the card link, and opens it internally", () => {

@@ -176,3 +176,8 @@ afterEach(() => {
   // AppState 리스너는 mock 자체를 다음 테스트로 가져가되, 등록된 콜백 누수만 방지.
   globalThis.__appStateListeners = [];
 });
+
+const koreanDeviceLocale = new Intl.DateTimeFormat('ko-KR');
+const deviceLocale = jest.spyOn(Intl, 'DateTimeFormat').mockReturnValueOnce(koreanDeviceLocale);
+require('./src/i18n/appI18n');
+deviceLocale.mockRestore();

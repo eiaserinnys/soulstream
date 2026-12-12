@@ -17,13 +17,13 @@ export function PlannerMarkdownText({
 }: {
   markdown: string;
   testID?: string;
-  variant?: 'planner' | 'card' | 'note';
+  variant?: 'planner' | 'card' | 'timeline' | 'note';
   textAlign?: 'left';
   readContext?: AttachmentReadContext;
 }) {
   const t = useTokens();
   const openContentLink = useOpenContentLink(readContext);
-  const markdownStyle = variant === 'card' ? cardMarkdownStyle(t) : plannerMarkdownStyle(t, variant === 'note');
+  const markdownStyle = variant === 'card' || variant === 'timeline' ? cardMarkdownStyle(t, variant === 'timeline') : plannerMarkdownStyle(t, variant === 'note');
   const alignedStyle = textAlign ? {
     ...markdownStyle,
     paragraph: { ...markdownStyle.paragraph, textAlign },
@@ -134,7 +134,9 @@ export function plannerMarkdownStyle(t: DesignTokens, note = false) {
   } as any;
 }
 
-function cardMarkdownStyle(t: DesignTokens) {
+function cardMarkdownStyle(t: DesignTokens, timeline: boolean) {
   const heading = { color: t.colors.textPrimary, ...createPlannerVisualRoles(t).typography.cardTitle };
-  return { ...createAssistantMarkdownStyle(t), h1: heading, h2: heading, h3: heading };
+  const base = createAssistantMarkdownStyle(t);
+  return { ...base, h1: heading, h2: heading, h3: heading,
+    ...(timeline ? { paragraph: { ...base.paragraph, ...t.foundation.typography.body }, list: { ...base.list, ...t.foundation.typography.body } } : {}) };
 }

@@ -4,15 +4,17 @@ import { captureAuthScope, isAuthScopeCurrent } from '../../lib/auth-scope';
 import { useAuthStore } from '../../store/authStore';
 import { useSettingsStore } from '../../store/settingsStore';
 
-export function useDashboardAdminStatus(enabled = true): boolean {
+/** `null` while the server has not answered yet. */
+export function useDashboardAdminStatus(enabled = true): boolean | null {
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const jwt = useAuthStore((state) => state.jwt);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setIsAdmin(false);
-    if (!enabled || !serverUrl || !jwt) {
+    const signedIn = enabled && serverUrl && jwt;
+    setIsAdmin(signedIn ? null : false);
+    if (!signedIn) {
       return () => {
         cancelled = true;
       };

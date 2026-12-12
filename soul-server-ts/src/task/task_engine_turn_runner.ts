@@ -1,7 +1,6 @@
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import { antigravityDefaultConversation } from "./antigravity_default_conversation.js";
 import type { ExecutionInputV1, UsageSnapshotV1 } from "@soulstream/wire-schema";
-import type { UsageStatsProvider } from "@soulstream/wire-schema/session-statistics";
 import type {
   EngineExecuteParams,
   ScheduleToolUseHandler,
@@ -21,19 +20,11 @@ import {
   ANTHROPIC_API_KEY_ENV,
   resolveModelPresetEnv,
 } from "../model_preset_env.js";
-import {
-  findModelProvider,
-  resolvePresetProvider,
-  type ModelCatalogConfig,
-} from "@soulstream/model-catalog";
-
 import type { ModelCatalog } from "../model_catalog.js";
 import type { Task } from "./task_models.js";
-import {
-  effectiveTaskBackend,
-  resolveOpenCodeMcpToolAllowlist,
-} from "./task_model_preset.js";
+import { effectiveTaskBackend } from "./task_model_preset.js";
 import { resolveTurnReasoningEffort } from "./session_effort_storage.js";
+import { claudeAccountPoolParams, isClaudeAccountPoolTarget, usageProviderForExecution } from "./usage_provider.js";
 
 export interface TaskEngineTurnInput {
   prompt: string;
@@ -51,7 +42,7 @@ export interface TaskEngineTurnInput {
 
 export interface TaskEngineTurnRunnerDeps {
   scheduleToolHandler?: ScheduleToolUseHandler;
-  modelCatalog?: Pick<ModelCatalog, "resolve" | "snapshot">;
+  modelCatalog?: Pick<ModelCatalog, "resolve" | "snapshot"> & Partial<Pick<ModelCatalog, "presetSecrets">>;
   claudeAccountPoolEnabled?: boolean;
 }
 
@@ -63,50 +54,6 @@ export interface TaskEngineTurnRunnerParams {
 }
 
 /**
- * Usage attribution comes from catalogue data first: the recorded preset, then
- * the runtime model string (preset model or model-row alias). Backend family
- * rules only cover strings the catalogue does not know.
- */
-function usageProviderForExecution(
-  backend: AgentProfile["backend"],
-  model: string | null,
-  presetId: string | null | undefined,
-  catalog: ModelCatalogConfig | undefined,
-): UsageStatsProvider {
-  if (catalog && presetId) {
-    const preset = catalog.presets.find((candidate) => candidate.id === presetId);
-    if (preset) return resolvePresetProvider(preset);
-  }
-  if (catalog && model) {
-    const provider = findModelProvider(catalog, model);
-    if (provider !== undefined) return provider;
-  }
-  if (backend === "codex") return "codex";
-  if (backend === "antigravity") return "antigravity";
-  if (backend === "claude" && model?.startsWith("claude-")) return "claude";
-  return "unknown";
-}
-
-function buildClaudeExtraEnv(params: {
-  profileEnv?: Record<string, string>;
-  oauthToken?: string;
-  processEnv?: NodeJS.ProcessEnv | Record<string, string | undefined>;
-  sourceLabel?: string;
-}): Record<string, string> | undefined {
-  const extraEnv: Record<string, string> = {
-    ...(resolveModelPresetEnv(
-      params.profileEnv,
-      params.processEnv ?? process.env,
-      params.sourceLabel,
-    ) ?? {}),
-  };
-  if (params.oauthToken && !(ANTHROPIC_API_KEY_ENV in extraEnv)) {
-    extraEnv[CLAUDE_OAUTH_TOKEN_ENV] = params.oauthToken;
-  }
-  return Object.keys(extraEnv).length > 0 ? extraEnv : undefined;
-}
-
-/**
  * Owns the boundary between Task runtime state and one EnginePort.execute turn.
  *
  * TaskExecutor decides when turns start and how yielded events are drained; this class decides
@@ -114,13 +61,12 @@ function buildClaudeExtraEnv(params: {
  */
 interface ResolvedTurnPolicy {
   backend: ReturnType<typeof effectiveTaskBackend>;
-  provider: UsageStatsProvider;
+  provider: string;
   effectiveModel: AgentProfile["model"];
   turnReasoningEffort: ReturnType<typeof resolveTurnReasoningEffort>;
   effectiveAllowedTools: AgentProfile["allowed_tools"];
   effectiveDisallowedTools: AgentProfile["disallowed_tools"];
   effectiveClaudePermissionMode: AgentProfile["claude_permission_mode"];
-  opencodeMcpToolAllowlist: ReturnType<typeof resolveOpenCodeMcpToolAllowlist>;
   claudeAccountPoolTarget: boolean;
   extraEnv: Record<string, string> | undefined;
 }
@@ -157,26 +103,17 @@ export class TaskEngineTurnRunner {
       task.modelPreset,
       this.deps.modelCatalog?.snapshot(),
     );
-    const opencodeMcpToolAllowlist = resolveOpenCodeMcpToolAllowlist(
-      task,
-      agent,
-      this.deps.modelCatalog,
-    );
     const hasResolvedPreset = task.modelPresetBackend !== undefined;
     const claudeProfileEnv = engineBackendId === "claude"
-      ? buildClaudeExtraEnv({
-          profileEnv: hasResolvedPreset ? (task.modelPresetEnv ?? {}) : agent.env,
-          sourceLabel: hasResolvedPreset ? "model preset" : "agents.yaml",
-        })
+      ? resolveModelPresetEnv(
+          hasResolvedPreset ? (task.modelPresetEnv ?? {}) : agent.env,
+          process.env,
+          hasResolvedPreset ? "model preset" : "agent profile",
+          this.deps.modelCatalog?.presetSecrets,
+        )
       : undefined;
-    // Pool targeting follows the resolved provider and endpoint, not the model
-    // spelling: official presets can use aliases that the usage provider classifier
-    // reports as "unknown". Third-party Anthropic-compatible
-    // endpoints (Kimi and any ANTHROPIC_BASE_URL override) stay on their env path.
     const claudeAccountPoolTarget = this.deps.claudeAccountPoolEnabled === true
-      && backend === "claude"
-      && provider !== "kimi"
-      && claudeProfileEnv?.ANTHROPIC_BASE_URL === undefined;
+      && isClaudeAccountPoolTarget(backend, provider, claudeProfileEnv);
     const claudeExtraEnv = engineBackendId === "claude"
       ? {
           ...(claudeProfileEnv ?? {}),
@@ -198,7 +135,6 @@ export class TaskEngineTurnRunner {
       effectiveAllowedTools: task.allowedTools ?? agent.allowed_tools,
       effectiveDisallowedTools: task.disallowedTools ?? agent.disallowed_tools,
       effectiveClaudePermissionMode: task.claudePermissionMode ?? agent.claude_permission_mode,
-      opencodeMcpToolAllowlist,
       claudeAccountPoolTarget,
       extraEnv,
     };
@@ -245,9 +181,6 @@ export class TaskEngineTurnRunner {
         ? { disallowedTools: policy.effectiveDisallowedTools }
         : {}),
       ...(task.useMcp !== undefined ? { useMcp: task.useMcp } : {}),
-      ...(policy.opencodeMcpToolAllowlist !== undefined
-        ? { opencodeMcpToolAllowlist: policy.opencodeMcpToolAllowlist }
-        : {}),
       ...(policy.effectiveClaudePermissionMode !== undefined
         ? { claudePermissionMode: policy.effectiveClaudePermissionMode }
         : {}),
@@ -259,7 +192,7 @@ export class TaskEngineTurnRunner {
       ...(this.deps.scheduleToolHandler !== undefined
         ? { scheduleToolUseEnabled: true }
         : {}),
-      ...(policy.claudeAccountPoolTarget ? { claudeAccountPoolTarget: true } : {}),
+      ...claudeAccountPoolParams(policy.claudeAccountPoolTarget, task.modelPreset, this.deps.modelCatalog?.snapshot()),
     };
   }
 
@@ -282,7 +215,6 @@ export class TaskEngineTurnRunner {
       effectiveAllowedTools,
       effectiveDisallowedTools,
       effectiveClaudePermissionMode,
-      opencodeMcpToolAllowlist,
       claudeAccountPoolTarget,
       extraEnv,
     } = policy;
@@ -338,9 +270,6 @@ export class TaskEngineTurnRunner {
         ? { disallowedTools: effectiveDisallowedTools }
         : {}),
       ...(task.useMcp !== undefined ? { useMcp: task.useMcp } : {}),
-      ...(opencodeMcpToolAllowlist !== undefined
-        ? { opencodeMcpToolAllowlist }
-        : {}),
       ...(effectiveClaudePermissionMode !== undefined
         ? { claudePermissionMode: effectiveClaudePermissionMode }
         : {}),
@@ -352,7 +281,7 @@ export class TaskEngineTurnRunner {
       ...(this.deps.scheduleToolHandler !== undefined
         ? { scheduleToolUseEnabled: true }
         : {}),
-      ...(claudeAccountPoolTarget ? { claudeAccountPoolTarget: true } : {}),
+      ...claudeAccountPoolParams(claudeAccountPoolTarget, task.modelPreset, this.deps.modelCatalog?.snapshot()),
     };
     const usageSnapshot: UsageSnapshotV1 = {
       schema_version: 1,

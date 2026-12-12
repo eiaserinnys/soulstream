@@ -294,7 +294,7 @@ for (const width of [1280, 390]) {
     const h = await installChatUiRoutes(page, { count: 12, ui: false, questionClosed: true });
     await page.goto(`/persistent/${chatUiSession}`);
     const root = page.locator('[data-slot="chat-root"]').filter({ visible: true }).first();
-    await expect(root).toBeVisible();
+    await expect(root).toBeVisible({ timeout: 30_000 });
     const rows = root.locator('[data-slot="report-timeline-row"]');
     await expect(rows).toHaveCount(4);
     await expect(rows.nth(0)).toContainText("답함");

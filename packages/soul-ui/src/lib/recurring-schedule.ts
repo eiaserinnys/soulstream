@@ -1,3 +1,5 @@
+import type { Translate } from "../../../i18n/src/languages";
+
 export type RecurringScheduleMode = "daily" | "weekdays" | "weekly" | "monthly" | "advanced";
 
 export type RecurringScheduleDraft = {
@@ -59,21 +61,21 @@ export function recurringScheduleFromExpressions(
   return advancedSchedule(normalized);
 }
 
-export function recurringScheduleExpressions(schedule: RecurringScheduleDraft): string[] {
-  if (schedule.mode === "advanced") return splitExpressions(schedule.advancedExpressions);
-  const times = [...new Set(schedule.times.map(normalizeTime))];
-  if (times.length === 0) throw new Error("실행 시각을 하나 이상 선택해야 합니다.");
+export function recurringScheduleExpressions(schedule: RecurringScheduleDraft, t: Translate): string[] {
+  if (schedule.mode === "advanced") return splitExpressions(schedule.advancedExpressions, t);
+  const times = [...new Set(schedule.times.map(time => normalizeTime(time, t)))];
+  if (times.length === 0) throw new Error(t("shared.recurringSchedule.timeRequired"));
   const weekdays = uniqueNumbers(schedule.weekdays, 0, 6);
   const monthDays = uniqueNumbers(schedule.monthDays, 1, 31);
   const day = schedule.mode === "monthly"
-    ? requiredList(monthDays, "매월 날짜").join(",")
+    ? requiredList(monthDays, t("shared.recurringSchedule.monthDaysRequired")).join(",")
     : "*";
   const weekday = schedule.mode === "daily"
     ? "*"
     : schedule.mode === "weekdays"
       ? "1-5"
       : schedule.mode === "weekly"
-        ? requiredList(weekdays, "요일").join(",")
+        ? requiredList(weekdays, t("shared.recurringSchedule.weekdaysRequired")).join(",")
         : "*";
   return times.map((time) => {
     const [hour, minute] = time.split(":");
@@ -105,12 +107,12 @@ function cronNumberList(value: string, minimum: number, maximum: number): number
   return values.every((item) => Number.isInteger(item) && item >= minimum && item <= maximum) ? values : null;
 }
 
-function normalizeTime(value: string): string {
+function normalizeTime(value: string, t: Translate): string {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
-  if (!match) throw new Error("실행 시각은 HH:MM 형식이어야 합니다.");
+  if (!match) throw new Error(t("shared.recurringSchedule.timeFormat"));
   const hour = Number(match[1]);
   const minute = Number(match[2]);
-  if (hour > 23 || minute > 59) throw new Error("실행 시각이 올바르지 않습니다.");
+  if (hour > 23 || minute > 59) throw new Error(t("shared.recurringSchedule.timeInvalid"));
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
@@ -119,13 +121,13 @@ function uniqueNumbers(values: readonly number[], min: number, max: number): num
     .sort((left, right) => left - right);
 }
 
-function requiredList(values: readonly number[], label: string): readonly number[] {
-  if (values.length === 0) throw new Error(`${label}을 하나 이상 선택해야 합니다.`);
+function requiredList(values: readonly number[], emptyMessage: string): readonly number[] {
+  if (values.length === 0) throw new Error(emptyMessage);
   return values;
 }
 
-function splitExpressions(value: string): string[] {
+function splitExpressions(value: string, t: Translate): string[] {
   const expressions = value.split("\n").map((item) => item.trim()).filter(Boolean);
-  if (expressions.length === 0) throw new Error("고급 cron을 하나 이상 입력해야 합니다.");
+  if (expressions.length === 0) throw new Error(t("shared.recurringSchedule.cronRequired"));
   return expressions;
 }

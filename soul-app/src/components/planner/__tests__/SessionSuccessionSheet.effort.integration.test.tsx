@@ -7,18 +7,10 @@ import { useAuthStore } from '../../../store/authStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { SessionSuccessionSheet } from '../SessionSuccessionSheet';
 import { formatModelPresetLabel } from '../../sheets/newSessionSelection';
+import { affectedFolder } from '../../../test-support/succession-sheet';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../hooks/useChatAttachments', () => ({
-  useChatAttachments: () => ({
-    attachments: [],
-    uploading: false,
-    attachmentsReady: true,
-    pickAttachment: jest.fn(),
-    uploadAttachment: jest.fn(),
-    removeAttachment: jest.fn(),
-    clearAttachments: jest.fn(),
-  }),
+  useChatAttachments: () => require('../../../test-support/succession-sheet').idleChatAttachments(),
 }));
 const mockCreateFolderSession = jest.fn();
 jest.mock('../../../hooks/usePlannerActions', () => ({
@@ -32,7 +24,7 @@ jest.mock('expo-constants', () => ({
 }));
 
 const OPUS = {
-  id: 'claude-opus',
+  id: 'claude-sigma',
   label: 'Claude - Opus',
   backend: 'claude',
   available: true,
@@ -45,8 +37,8 @@ const OPUS = {
 };
 const ASTRA = {
   ...OPUS,
-  id: 'codex-6-astra',
-  label: 'Codex - 6 Astra',
+  id: 'codex-6-kilo',
+  label: 'Codex - 6 Kilo',
   backend: 'codex',
   supported_efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
   default_effort: 'medium',
@@ -54,7 +46,7 @@ const ASTRA = {
 /** Kimi advertises nothing: the picker must not appear at all. */
 const KIMI = {
   ...OPUS,
-  id: 'kimi-3',
+  id: 'kimi-whiskey',
   label: 'Kimi - 3',
   supported_efforts: undefined,
   default_effort: undefined,
@@ -63,7 +55,7 @@ const KIMI = {
 beforeEach(() => {
   useAuthStore.getState().setJwt('effort-user');
   resetAuthScopeForTest();
-  useSettingsStore.setState({ nodeId: 'eiaserinnys' });
+  useSettingsStore.setState({ nodeId: 'node-m' });
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(
     () => undefined,
@@ -79,69 +71,26 @@ afterEach(() => {
 function makeApi(presets: unknown[]) {
   return {
     listNodes: jest.fn().mockResolvedValue({
-      nodes: [{ nodeId: 'eiaserinnys', status: 'online', sessionCount: 1 }],
+      nodes: [{ nodeId: 'node-m', status: 'online', sessionCount: 1 }],
     }),
     listNodeAgents: jest.fn().mockResolvedValue({
       agents: [{
-        id: 'seosoyoung-opus',
-        name: 'roselin',
+        id: 'agent-s-opus',
+        name: 'agent-q',
         portraitUrl: null,
         backend: 'claude',
-        default_preset: 'claude-opus',
+        default_preset: 'claude-sigma',
       }],
     }),
     listModelPresets: jest.fn().mockResolvedValue({ model_presets: presets }),
   } as unknown as ApiClient;
 }
 
-function folder(): PlannerFolder {
-  return {
-    page: {
-      id: '1822c134-b7a7-403e-8d20-a9d87a0bbff7',
-      title: '소울앱 오동작 수정',
-      version: 1,
-      archived: false,
-      metadata: {},
-      createdAt: '', updatedAt: '',
-    },
-    blocks: [{
-      id: 'description',
-      pageId: '1822c134-b7a7-403e-8d20-a9d87a0bbff7',
-      parentId: null,
-      positionKey: 'V',
-      blockType: 'paragraph',
-      text: 'iPad에서 새 세션 시작 시 앱이 종료된다.',
-      properties: {},
-      collapsed: false,
-    }],
-    folderId: '1822c134-b7a7-403e-8d20-a9d87a0bbff7',
-    folderSummary: {
-      id: '1822c134-b7a7-403e-8d20-a9d87a0bbff7',
-      title: '소울앱 오동작 수정',
-      status: 'open',
-      archived: false,
-      version: 1,
-      itemCounts: {},
-      itemTotal: 0,
-      completedItemCount: 0,
-      assignee: 'seosoyoung-opus',
-    },
-    status: 'open',
-    assignee: 'seosoyoung-opus',
-    contextCount: 0,
-    progress: null,
-    projectPageId: null,
-    sessions: [],
-    sessionIds: [],
-
-  };
-}
-
 function renderSheet(api: ApiClient) {
   return render(
     <SessionSuccessionSheet
       api={api}
-      folder={folder()}
+      folder={affectedFolder()}
       predecessorSessionId={null}
       visible
       onClose={jest.fn()}
@@ -224,7 +173,7 @@ test.each([true, false])('소진 모델을 빨강 표시하고 명시 선택=%s�
   fireEvent.press(screen.getByTestId('succession-submit'));
   await waitFor(() => expect(mockCreateFolderSession).toHaveBeenCalled());
   expect(mockCreateFolderSession.mock.calls[0][0]).toMatchObject(
-    explicit ? { modelPreset: exhausted.id } : { agentId: 'seosoyoung-opus' });
+    explicit ? { modelPreset: exhausted.id } : { agentId: 'agent-s-opus' });
 });
 
 test('광고된 값만 선택지로 제시한다 (minimal 없음, 자동 sentinel 포함)', async () => {
@@ -270,7 +219,7 @@ test('모델을 바꾸면 이전 수동값을 유지하지 않고 새 preset 기
   pickEffort(screen, 1); // Opus 에서 'Low' 수동 선택
   await waitFor(() => expect(effortValue(screen, 'Low')).toBeTruthy());
 
-  // Astra 로 전환. Astra 도 low 를 지원하지만 기본값 medium 이 적용되어야 한다.
+  // Kilo 로 전환. Kilo 도 low 를 지원하지만 기본값 medium 이 적용되어야 한다.
   pickModel(screen, 2);
 
   await waitFor(() => expect(effortValue(screen, 'Medium')).toBeTruthy());
@@ -287,22 +236,22 @@ test('effort를 건드리지 않으면 payload에서 생략하여 노드가 pres
 });
 
 /**
- * Predecessor ran claude-opus at `ultra` — a level opus does not advertise (it
+ * Predecessor ran claude-sigma at `ultra` — a level opus does not advertise (it
  * was recorded on a Codex preset). Node, agent and model all resolve from the
  * predecessor, so nothing is picked here: this is the state the user lands in.
  */
 function renderInheritedUltra(reasoningEffort = 'ultra') {
   const withPredecessor = {
-    ...folder(),
+    ...affectedFolder(),
     sessions: [{
       agentSessionId: 'prev-1',
       folderId: null,
       displayName: null,
-      nodeId: 'eiaserinnys',
+      nodeId: 'node-m',
       sessionType: 'claude',
       status: 'completed',
-      agentId: 'seosoyoung-opus',
-      modelPreset: 'claude-opus',
+      agentId: 'agent-s-opus',
+      modelPreset: 'claude-sigma',
       reasoningEffort,
       predecessorSessionId: null,
       reviewState: 'not_required',
@@ -359,10 +308,10 @@ test("쓸 수 없는 상속값은 '기본값 사용'으로 같은 모델을 유�
   fireEvent.press(screen.getByTestId('succession-submit'));
   await waitFor(() => expect(mockCreateFolderSession).toHaveBeenCalled());
   const payload = mockCreateFolderSession.mock.calls[0]?.[0];
-  // Effort omitted, so the node applies claude-opus's own default — on the model
+  // Effort omitted, so the node applies claude-sigma's own default — on the model
   // the user actually kept.
   expect(payload).not.toHaveProperty('reasoningEffort');
-  expect(payload).toEqual(expect.objectContaining({ modelPreset: 'claude-opus' }));
+  expect(payload).toEqual(expect.objectContaining({ modelPreset: 'claude-sigma' }));
 });
 
 
@@ -402,7 +351,7 @@ test('세션 생성 대기 중 연속 시작과 사용자 닫기를 막고 성�
   let resolveCreate!: (value: { agentSessionId: string }) => void;
   mockCreateFolderSession.mockImplementation(() => new Promise(resolve => { resolveCreate = resolve; }));
   const close = jest.fn(), created = jest.fn(), api = makeApi([OPUS]);
-  const screen = render(<SessionSuccessionSheet api={api} folder={folder()}
+  const screen = render(<SessionSuccessionSheet api={api} folder={affectedFolder()}
     predecessorSessionId={null} visible onClose={close} onCreated={created} />);
   await waitFor(() => expect(api.listModelPresets).toHaveBeenCalled());
   pickAgent(screen, 1);

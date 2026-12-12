@@ -21,14 +21,13 @@ describe("external MCP card writes", () => {
   beforeAll(async () => {
     h = await createPagePostgresHarness();
     await prepareCardWorkSchema(h);
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
     await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('card_dispatch','{"nodeConcurrency":{"default":1}}','migration')`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined,
       change => dispatcher.acceptMutation(change),
-      undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: "eiaserinnys" });
-    dispatcher = new CardDispatcher({ defaultNodeId:"eiaserinnys", deliveryExists: async () => false, abandonDelivery: async () => {}, repository: new CardDispatchRepository(async () => sql), cards: async () => cards,
-      resolveTarget: () => ({ nodeId: "node", agentId: "roselin", modelPreset: null, available: true, reason: null }),
+      undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: ()=>"node-a" });
+    dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", deliveryExists: async () => false, abandonDelivery: async () => {}, repository: new CardDispatchRepository(async () => sql), cards: async () => cards,
+      resolveTarget: () => ({ nodeId: "node", agentId: "agent-q", modelPreset: null, available: true, reason: null }),
       launch: async () => {}, sendMessage: messages, notify, warn: warnings });
     executionOptions = { ...unusedClusterDependencies, board: undefined as never,
       authBearerToken: "token", nodeCredentials: null, folders: undefined as never, cards: {

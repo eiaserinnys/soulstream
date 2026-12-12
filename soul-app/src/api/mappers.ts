@@ -89,6 +89,8 @@ export function toSession(raw: Record<string, unknown> | null | undefined): Sess
     agentSessionId,
     ...(Array.isArray(pick(raw, 'persistentReport', 'persistent_report'))
       ? { persistentReport: pick<Session['persistentReport']>(raw, 'persistentReport', 'persistent_report') } : {}),
+    ...(Array.isArray(pick(raw, 'persistentReportMachineClosed', 'persistent_report_machine_closed'))
+      ? { persistentReportMachineClosed: pick<Session['persistentReportMachineClosed']>(raw, 'persistentReportMachineClosed', 'persistent_report_machine_closed') } : {}),
     cardId: raw.cardId as string | null | undefined,
     displayName: (pick<string | null>(raw, 'displayName', 'display_name') ?? null),
     status: pick<string>(raw, 'status') ?? 'unknown',
@@ -109,6 +111,8 @@ export function toSession(raw: Record<string, unknown> | null | undefined): Sess
     reviewState: normalizeReviewState(
       pick<unknown>(raw, 'reviewState', 'review_state'),
     ),
+    historyArchived:
+      pick<unknown>(raw, 'historyArchived', 'history_archived') === true,
     createdAt: pick<string>(raw, 'createdAt', 'created_at') ?? '',
     updatedAt: pick<string>(raw, 'updatedAt', 'updated_at') ?? '',
     eventCount: pick<number>(raw, 'eventCount', 'event_count'),
@@ -154,8 +158,12 @@ export function applySessionUpdated(
   raw: Record<string, unknown>,
 ): Partial<Session> {
   const updates: Partial<Session> = {};
+  const activity = pick<Session['lastActivity']>(raw, 'lastActivity', 'last_activity');
+  if (activity !== undefined) updates.lastActivity = activity;
   const report = pick<Session['persistentReport']>(raw, 'persistentReport', 'persistent_report');
   if (Array.isArray(report)) updates.persistentReport = report;
+  const machineClosed = pick<Session['persistentReportMachineClosed']>(raw, 'persistentReportMachineClosed', 'persistent_report_machine_closed');
+  if (Array.isArray(machineClosed)) updates.persistentReportMachineClosed = machineClosed;
   if (raw.cardId !== undefined) updates.cardId = raw.cardId as string | null;
   const status = pick<string>(raw, 'status');
   if (status != null) updates.status = status;
@@ -197,6 +205,11 @@ export function applySessionUpdated(
   );
   if (typeof reviewRequired === 'boolean') {
     updates.reviewRequired = reviewRequired;
+  }
+
+  const historyArchived = pick<unknown>(raw, 'historyArchived', 'history_archived');
+  if (historyArchived !== undefined) {
+    updates.historyArchived = historyArchived === true;
   }
 
   const reviewState = pick<unknown>(raw, 'reviewState', 'review_state');

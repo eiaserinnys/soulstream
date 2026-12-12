@@ -8,9 +8,9 @@ import { SessionReadRepository } from "../src/control_plane/repositories/session
 import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
 import { SessionResourceAccessError } from "../src/session/session_resource_access.js";
 import { createFullSchemaPostgresHarness, type FullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/conversation-v1/adoptable.json", import.meta.url), "utf8"));
 const persistent = [{ type: "persistent_session", value: { enabled: true } }];
@@ -26,7 +26,7 @@ describe("conversation adoptable candidates", () => {
       preset: string | null, agent: string | null, at: string) => db.sql`
       INSERT INTO sessions(session_id,folder_id,display_name,node_id,model_preset,agent_id,created_at,updated_at,metadata)
       VALUES (${id},${folder},${display},${node},${preset},${agent},${at},${at},${db.sql.json(persistent)})`;
-    await session("thread-1", "서소영 PAS", "folder-ok", "node-b", "preset-a", "profile-a", "2026-11-08T12:00:00Z");
+    await session("thread-1", "도우미 PAS", "folder-ok", "node-b", "preset-a", "profile-a", "2026-11-08T12:00:00Z");
     await session("sess-next", "이전 실행", "folder-ok", "node-b", "preset-a", "profile-a", "2026-11-07T20:00:00Z");
     await session("session-2", null, "folder-ok", null, null, null, "2026-11-07T09:00:00Z");
     await session("sess-secret", "비밀", "folder-secret", "node-b", "preset-a", "profile-a", "2026-11-08T13:00:00Z");
@@ -44,7 +44,7 @@ describe("conversation adoptable candidates", () => {
       },
       requireSessionAccess: async () => {},
     };
-    const settings = new PersistentSessionSettingsService({ defaultExecutionNodeId:"eiaserinnys", connectedNodeIds: () => ["eiaserinnys"],
+    const settings = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["node-m"],
       modelCatalog: catalog,
       reads: async () => readRepo as never,
       access: access as never,
@@ -52,18 +52,18 @@ describe("conversation adoptable candidates", () => {
       commands: {} as never,
       createSession: async () => ({ status: 400, body: {} }) as never,
       presets: {
-        resolveStaticForNode: () => ({ id: "claude-opus", default_effort: null }) as never,
+        resolveStaticForNode: () => ({ id: "claude-sigma", default_effort: null }) as never,
         requireAvailable: () => {},
       } as never,
       profiles: {
         listAgentProfiles: async (nodeId: string) =>
-          nodeId === "eiaserinnys" ? { "seosoyoung-pas": { name: "서소영" } } : undefined,
+          nodeId === "node-m" ? { "agent-s-pas": { name: "새마음" } } : undefined,
       },
     });
     const conversationCatalog = new ConversationCatalog({
-      defaultNodeId: "eiaserinnys",
+      defaultNodeId: "node-m",
       modelCatalog: { snapshot: () => ({ persistent_defaults: { model_preset: "missing", fallback_models: [] } }) } as never,
-      listNodes: () => [{ nodeId: "eiaserinnys", connected: true }, { nodeId: "node-b", connected: true }],
+      listNodes: () => [{ nodeId: "node-m", connected: true }, { nodeId: "node-b", connected: true }],
       listKnownForNode: (nodeId: string) => nodeId === "node-b"
         ? [{ id: "preset-a", label: "Preset A", backend: "claude", available: true, reason: null,
             reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: null }]
@@ -98,7 +98,7 @@ describe("conversation adoptable candidates", () => {
     expect(threads).toHaveLength(1);
     expect(threads[0]).toEqual({
       id: "thread-1",
-      title: "서소영 PAS",
+      title: "도우미 PAS",
       profile: { id: "profile-a", label: "Profile A" },
       model: { id: "n1:node-b:preset-a", label: "Preset A", group: { id: "node-b", label: "node-b" } },
       updated_at: "2026-11-08T12:00:00.000Z",

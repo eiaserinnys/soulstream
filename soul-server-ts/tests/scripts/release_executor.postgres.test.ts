@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -21,7 +21,7 @@ import {
   readDatabaseReleaseJournal,
   runDatabaseRelease,
 } from "../../../packages/db-schema/scripts/release-executor.mjs";
-import { classifyMigrationSql } from "../../../packages/db-schema/scripts/migration-additive.mjs";
+import { seedLegacyV1Ledger } from "../../../packages/db-schema/tests/fixtures/legacy_v1_ledger.mjs";
 import { assertDatabaseReleaseApplyGate, writeDatabaseReleaseJournal } from
   "../../../packages/db-schema/scripts/database-release-journal.mjs";
 
@@ -45,11 +45,6 @@ if (!MANIFEST_MIGRATIONS.at(-1)) {
   throw new Error("release executor fixture requires at least one migration");
 }
 const MANIFEST_MIGRATION_COUNT = MANIFEST_MIGRATIONS.length;
-const LAST_MANIFEST_MIGRATION_ID = MANIFEST_MIGRATIONS.at(-1)!.id;
-const LAST_MANIFEST_MIGRATION_ADDITIVE = classifyMigrationSql(readFileSync(
-  new URL(`../../../packages/db-schema/sql/migrations/${LAST_MANIFEST_MIGRATION_ID}`, import.meta.url),
-  "utf8",
-)).additive;
 
 afterEach(async () => {
   for (const directory of directories.splice(0)) {
@@ -61,7 +56,6 @@ function environment(directory: string, operation = "upgrade") {
   return {
     HANIEL_BACKUP_DIR: directory,
     HANIEL_DATABASE_OPERATION: operation,
-    HANIEL_DATABASE_REQUIRED_SUBPHASES: "[]",
     HANIEL_DATABASE_AFFECTED_SERVICES: '["writer"]',
     HANIEL_DEPLOY_REPO: "soulstream",
     HANIEL_DEPLOYMENT_JOURNAL: join(directory, "haniel-deployment.json"),
@@ -79,7 +73,7 @@ function plan({
   bootstrap = [] as Array<Record<string, unknown>>,
 } = {}) {
   return {
-    state: ledger.length > 0 ? "current" : "legacy_pre_041",
+    state: ledger.length > 0 ? "current" : "empty",
     ledger,
     migrations: pending,
     bootstrap,
@@ -213,18 +207,17 @@ describe("database release executor", () => {
   async function assertNonAdditivePlans() {
     const additive = { ...migration("170_add.sql", 170), sql: "CREATE TABLE IF NOT EXISTS t (id int)" };
     const destructive = { ...migration("160_drop.sql", 160), sql: "DROP TABLE t" };
-    for (const scenario of ["mixed", "bootstrap", "empty", "subphase"]) {
+    for (const scenario of ["mixed", "bootstrap", "empty"]) {
       const directory = makeTempDirSync(`soul-release-${scenario}-`);
       directories.push(directory);
       const env = environment(directory);
-      if (scenario === "subphase") env.HANIEL_DATABASE_REQUIRED_SUBPHASES = '["task"]';
       const pending = scenario === "empty" ? [] : scenario === "mixed" ? [additive, destructive] : [additive];
       const bootstrap = scenario === "bootstrap" ? [destructive] : [];
       expect(await preflight(env, pending, bootstrap)).toMatchObject({ pending_additive_only: false });
     }
   }
 
-  async function assertRealUpgradeApply() {
+  async function assertRealPinnedV1RebaseResumesAfterLostJournalWrite() {
     const testDatabaseUrl = await startIsolatedPostgres();
     const installDir = makeTempDirSync("soul-release-upgrade-install-");
     const upgradeDir = makeTempDirSync("soul-release-upgrade-real-");
@@ -233,29 +226,42 @@ describe("database release executor", () => {
     const freshEnv = { ...environment(installDir, "fresh_install"), ...databaseEnv };
     await runDatabaseRelease("preflight", { env: freshEnv });
     await runDatabaseRelease("apply", { env: freshEnv });
-    const sql = postgres(testDatabaseUrl, { max: 1 });
+    const sql = postgres(testDatabaseUrl, { max: 1, idle_timeout: 1 });
     try {
-      if (LAST_MANIFEST_MIGRATION_ID === "177_retire_daily_pages.sql") {
-        await sql.unsafe(`
-        ALTER TABLE pages ADD COLUMN daily_date DATE;
-        CREATE UNIQUE INDEX uq_pages_daily_date ON pages(daily_date) WHERE daily_date IS NOT NULL;
-        ALTER TABLE session_page_bindings ADD COLUMN daily_date DATE NOT NULL;
-        `);
-      }
-      await sql`DELETE FROM schema_migrations WHERE migration_id = ${LAST_MANIFEST_MIGRATION_ID}`;
-    } finally { await sql.end({ timeout: 5 }); }
-    // Only a non-additive terminal migration needs quiescence evidence and a
-    // Haniel migrating state. An additive one re-applies through the normal path.
-    const env = LAST_MANIFEST_MIGRATION_ADDITIVE
-      ? { ...environment(upgradeDir), ...databaseEnv }
-      : { ...await writeReceipt(environment(upgradeDir)), ...databaseEnv };
-    expect(await runDatabaseRelease("preflight", { env })).toMatchObject({
-      pending_count: 1,
-      pending_additive_only: LAST_MANIFEST_MIGRATION_ADDITIVE,
-    });
-    if (!LAST_MANIFEST_MIGRATION_ADDITIVE) await setHanielState(env, "migrating");
-    await expect(runDatabaseRelease("apply", { env })).resolves.toMatchObject({ status: "applied" });
-    await expect(runDatabaseRelease("verify", { env })).resolves.toMatchObject({ status: "verified" });
+      await seedLegacyV1Ledger(sql);
+      const env = { ...await writeReceipt(environment(upgradeDir)), ...databaseEnv };
+      const ledger = async () => [...await sql`
+        SELECT ordinal, migration_id, release_id, applied_at::text AS applied_at, applied_kind
+        FROM schema_migrations ORDER BY ordinal
+      `].map((row) => ({ ...row }));
+      const backups = () => readdirSync(upgradeDir)
+        .filter((name) => name.startsWith("schema-migrations-v1-backup-"));
+
+      expect(await runDatabaseRelease("preflight", { env })).toMatchObject({
+        pending_count: MANIFEST_MIGRATION_COUNT,
+        pending_additive_only: false,
+      });
+      await setHanielState(env, "migrating");
+      await expect(runDatabaseRelease("apply", {
+        env,
+        afterApplyCommit: async () => { throw new Error("simulated journal update loss"); },
+      })).rejects.toThrow("simulated journal update loss");
+      expect((await readDatabaseReleaseJournal(databaseReleaseJournalPath(env))).status).toBe("apply_started");
+      const committed = await ledger();
+      expect(committed).toMatchObject([{
+        ordinal: 1, migration_id: "001_baseline.sql", release_id: env.HANIEL_RELEASE_ID, applied_kind: "bootstrap",
+      }, ...MANIFEST_MIGRATIONS.slice(1).map((migration, index) => ({
+        ordinal: index + 2, migration_id: migration.id, release_id: env.HANIEL_RELEASE_ID, applied_kind: "migration",
+      }))]);
+      expect(backups()).toHaveLength(1);
+
+      await expect(runDatabaseRelease("apply", { env })).resolves.toMatchObject({ status: "applied_reconciled" });
+      await expect(runDatabaseRelease("verify", { env })).resolves.toMatchObject({ status: "verified" });
+      expect(await ledger()).toEqual(committed);
+      expect(backups()).toHaveLength(1);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
   }
 
   it("routes every known DB writer through the executor and pins paired Haniel", () => {
@@ -370,24 +376,6 @@ describe("database release executor", () => {
       migrationRun: bootstrapMigrationRun,
     })).rejects.toThrow("QUIESCENCE_REQUIRED");
     expect(bootstrapMigrationRun).not.toHaveBeenCalled();
-
-    // Required subphases are schema work too, even without SQL migrations.
-    const subphaseDirectory = makeTempDirSync("soul-release-subphase-");
-    directories.push(subphaseDirectory);
-    const subphaseEnv = {
-      ...environment(subphaseDirectory),
-      HANIEL_DATABASE_REQUIRED_SUBPHASES: '["seed"]',
-    };
-    const subphaseReport = await preflight(subphaseEnv, []);
-    expect(subphaseReport).toMatchObject({ ok: true, pending_count: 1 });
-    const subphaseMigrationRun = vi.fn();
-    await expect(runDatabaseRelease("apply", {
-      env: subphaseEnv,
-      inventoryRead: async () => populatedInventory(),
-      planRead: async () => plan(),
-      migrationRun: subphaseMigrationRun,
-    })).rejects.toThrow("QUIESCENCE_REQUIRED");
-    expect(subphaseMigrationRun).not.toHaveBeenCalled();
   });
 
   it("applies empty fresh_install and upgrade releases without backup machinery", async () => {
@@ -578,7 +566,7 @@ describe("database release executor", () => {
   });
 
   itWithDatabase("reconciles a real PostgreSQL commit after journal update loss", async () => {
-    await assertRealUpgradeApply();
+    await assertRealPinnedV1RebaseResumesAfterLostJournalWrite();
     const testDatabaseUrl = await startIsolatedPostgres();
     const sql = postgres(testDatabaseUrl, { max: 1, idle_timeout: 1 });
     expect(await inspectUserObjectInventory(sql)).toMatchObject(emptyInventory());

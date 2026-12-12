@@ -37,7 +37,7 @@ export function ClaudeRuntimeSignalRows({
               tone === "calm" ? "chat-tone-danger-text" : "text-destructive"
             }`} />
             <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium ${
-              tone === "calm" ? "chat-tone-danger" : "bg-destructive/10 text-destructive"
+              tone === "calm" ? "chat-tone-danger" : "bg-destructive/10 text-destructive-foreground"
             }`}>
               {t("ui.runtime.mirror")}
             </span>

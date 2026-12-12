@@ -11,11 +11,11 @@ const FULL_SECRET = "host-full-bearer-value";
 function baseEnv(): Record<string, string> {
   return {
     PATH: "/usr/bin:/bin",
-    HOME: "/home/eias",
+    HOME: "/home/user",
     LANG: "ko_KR.UTF-8",
     LC_ALL: "ko_KR.UTF-8",
     TZ: "Asia/Seoul",
-    SCRATCH_WORKSPACE_DIR: "/home/eias/workspace/.local",
+    SCRATCH_WORKSPACE_DIR: "/home/user/workspace/.local",
     MCP_INTERNAL_PORT: "3115",
     MCP_PATH: "/mcp/internal",
     AUTH_BEARER_TOKEN: FULL_SECRET,
@@ -24,18 +24,18 @@ function baseEnv(): Record<string, string> {
     SSH_AUTH_SOCK: "/run/user/1000/ssh.sock",
     DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus",
     DOCKER_HOST: "unix:///run/docker.sock",
-    PM2_HOME: "/home/eias/.pm2",
+    PM2_HOME: "/home/user/.pm2",
     RUSTC_WRAPPER: "/usr/local/bin/sccache",
     RUSTC_WORKSPACE_WRAPPER: "/usr/local/bin/sccache",
-    SCCACHE_DIR: "/home/eias/.cache/sccache",
+    SCCACHE_DIR: "/home/user/.cache/sccache",
     WSL_INTEROP: "/run/WSL/8_interop",
     ATOM_API_KEY: "atom-key",
     KIMI_API_KEY: "kimi-key",
     SERENDIPITY_API_KEY: "serendipity-key",
     CLAUDE_CODE_MESSAGING_TOKEN: "messaging-token",
     CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1",
-    XDG_CACHE_HOME: "/home/eias/.cache",
-    npm_config_cache: "/home/eias/.npm",
+    XDG_CACHE_HOME: "/home/user/.cache",
+    npm_config_cache: "/home/user/.npm",
     GIT_CONFIG_COUNT: "1",
     GIT_CONFIG_KEY_0: "user.name",
     GIT_CONFIG_VALUE_0: "Soulstream",
@@ -67,12 +67,12 @@ describe("buildRestrictedSessionEnv", () => {
     });
 
     expect(env.PATH).toBe("/usr/bin:/bin");
-    expect(env.HOME).toBe("/home/eias");
+    expect(env.HOME).toBe("/home/user");
     expect(env.LC_ALL).toBe("ko_KR.UTF-8");
     expect(env.TZ).toBe("Asia/Seoul");
-    expect(env.SCRATCH_WORKSPACE_DIR).toBe("/home/eias/workspace/.local");
-    expect(env.XDG_CACHE_HOME).toBe("/home/eias/.cache");
-    expect(env.npm_config_cache).toBe("/home/eias/.npm");
+    expect(env.SCRATCH_WORKSPACE_DIR).toBe("/home/user/workspace/.local");
+    expect(env.XDG_CACHE_HOME).toBe("/home/user/.cache");
+    expect(env.npm_config_cache).toBe("/home/user/.npm");
     expect(env.ANTHROPIC_BASE_URL).toBe("https://api.example.test");
     expect(env.OPENAI_API_KEY).toBe("openai-key");
     expect(env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe("1");
@@ -116,7 +116,7 @@ describe("buildRestrictedSessionEnv", () => {
         SSH_AUTH_SOCK: "/run/user/1000/ssh.sock",
         DATABASE_URL: "postgres://prod@127.0.0.1/soulstream",
         DOCKER_HOST: "unix:///run/docker.sock",
-        SCCACHE_DIR: "/home/eias/.local/share/soulstream/isolated-cache/sccache",
+        SCCACHE_DIR: "/home/user/.local/share/soulstream/isolated-cache/sccache",
         SCCACHE_CACHE_SIZE: "10G",
         TEST_DATABASE_URL: "postgres://tester@127.0.0.1:15432/soulstream_test",
       },
@@ -132,7 +132,7 @@ describe("buildRestrictedSessionEnv", () => {
     }
     // additions가 준 격리 캐시 SCCACHE_DIR 하나만 남는다(base의 값이 아니다).
     expect(env.SCCACHE_DIR).toBe(
-      "/home/eias/.local/share/soulstream/isolated-cache/sccache",
+      "/home/user/.local/share/soulstream/isolated-cache/sccache",
     );
     expect(env.TEST_DATABASE_URL).toBe(
       "postgres://tester@127.0.0.1:15432/soulstream_test",

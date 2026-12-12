@@ -43,7 +43,7 @@ export type McpPrincipal =
   | { tier: "full"; sessionId?: string }
   | { tier: "restricted"; sessionId: string };
 
-export type IsolationBackend = "claude" | "codex" | "opencode" | "antigravity";
+export type IsolationBackend = "claude" | "codex" | "antigravity";
 
 export interface MountBinding {
   source: string;
@@ -140,6 +140,8 @@ export interface IsolationPolicy {
       /** 승인된 loopback 서버에서 세션 env로 내보낼 값. 서버별로 정책이 정한다. */
       envExports?: readonly LocalMcpEnvExport[];
     }[];
+    /** 제한 세션의 MCP 설정에서 늘 빼는 서버 이름. */
+    excludedServerNames?: readonly string[];
   };
   filesystem: {
     sessionWorktreeRelativeRoot: ".projects/.isolated";

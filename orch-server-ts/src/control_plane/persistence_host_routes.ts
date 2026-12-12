@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
 import type { NodeCredentialResolver } from "../node_credentials/types.js";
 import type { PersistenceHostRepositories } from "./persistence_host_runtime.js";
+import { transitionSessionRejection } from "./persistence_host_transition_guard.js";
 import { hostRequestLogLevel } from "./host_request_log_level.js";
 import { isLegacyHostDateValue } from "./repositories/session_mutation_repository.js";
 
@@ -19,10 +20,16 @@ export interface PersistenceHostRouteOptions {
   nodeConnectedAtMs?: (nodeId: string) => number | undefined;
   /**
    * 사람이 보낸 글(human_live_steer)이 전달 장부에서 dead_letter로 닫혔을 때
-   * 세션마다 한 번 부른다. 클라이언트는 그 세션의 실패 목록을 다시 읽는다.
+   * 글마다 한 번 부른다. 클라이언트는 그 세션의 실패 목록을 다시 읽는다.
    */
-  onSessionDeliveryFailed?: (sessionId: string) => void;
+  onSessionDeliveryFailed?: (failure: SessionDeliveryFailure) => void;
 }
+
+export type SessionDeliveryFailure = {
+  agentSessionId: string;
+  deliveryId?: string;
+  reason?: string | null;
+};
 
 type RepositoryKey = keyof PersistenceHostRepositories;
 type OperationTarget = readonly [RepositoryKey, string | null, string];
@@ -65,6 +72,7 @@ const deliveryOperations = {
   mark_pending_superseded: ["deliveries", null, "markPendingSuperseded"],
   expire_stale_delivery_attempts: ["deliveries", null, "expireStaleDeliveryAttempts"],
   mark_queued: ["deliveries", null, "markQueued"],
+  mark_runner_handoff: ["deliveries", null, "markRunnerHandoff"],
   mark_delivered: ["deliveries", null, "markDelivered"],
   mark_consumed: ["deliveries", null, "markConsumed"],
   mark_consumed_by_relation: ["deliveries", null, "markConsumedByRelation"],
@@ -112,8 +120,6 @@ const pageBindingOperations = {
 
 /** session-data 호스트 화이트리스트. 시험이 전체 목록을 볼 수 있게 내보낸다. */
 export const sessionDataOperations = {
-  put_report_entry: ["persistentReports", null, "put"],
-  remove_report_entry: ["persistentReports", null, "remove"],
   register_session: ["sessionMutations", null, "registerSession"],
   register_session_with_worktree: ["sessionMutations", null, "registerSessionWithWorktree"],
   transition_session: ["sessionMutations", null, "transitionSession"],
@@ -139,6 +145,7 @@ export const sessionDataOperations = {
   story: ["storyReads", null, "getSessionStory"],
   turn_excerpt: ["sessionReadComposites", null, "getTurnExcerpt"],
   resume_context: ["sessionReadComposites", null, "getResumeContext"],
+  session_start_bundle: ["sessionReadComposites", null, "getSessionStartBundle"],
   generation_checkpoint_material: ["sessionReadComposites", null, "getGenerationCheckpointMaterial"],
   caller_chain: ["sessionReads", null, "getSessionCallerChain"],
   owner_node: ["sessionReads", null, "getSessionOwnerNode"],
@@ -147,6 +154,7 @@ export const sessionDataOperations = {
 
 const worktreeOperations = {
   sweep_candidates: ["worktrees", null, "sweepCandidates"],
+  card_statuses_by_number: ["worktrees", null, "cardStatusesByNumber"],
   list: ["worktrees", null, "list"],
   register: ["worktrees", null, "register"],
   update_setup: ["worktrees", null, "updateSetup"],
@@ -208,6 +216,13 @@ function registerDomain(
         return sendTimed(request, reply, timing, 400, () =>
           errorReply(reply, 400, "INVALID_HOST_REQUEST", "expected an array of at most 500 session ids"));
       }
+      if (domain === "session-data" && request.params.operation === "transition_session") {
+        const rejection = transitionSessionRejection(rawArgs);
+        if (rejection) {
+          return sendTimed(request, reply, timing, 422, () =>
+            errorReply(reply, 422, "INVALID_HOST_REQUEST", rejection));
+        }
+      }
       const args = normalizeRetryDelay(request.params.operation, rawArgs);
       if (!args) {
         return sendTimed(request, reply, timing, 422, () =>
@@ -217,7 +232,7 @@ function registerDomain(
         ? withRestartClaimCutoff(args, options.nodeConnectedAtMs)
         : args;
       // 사람이 보낸 글이 dead_letter로 닫히면 그 세션을 열고 있는 클라이언트가
-      // 바로 알아야 한다. 커밋이 끝난 뒤(호출 반환 뒤) 세션마다 한 번 알린다.
+      // 바로 알아야 한다. 커밋이 끝난 뒤(호출 반환 뒤) 글마다 한 번 알린다.
       const deliveryFailureCollector = options.onSessionDeliveryFailed !== undefined
         && domain === "session-deliveries"
         && DELIVERY_FAILURE_OPERATIONS.has(request.params.operation)
@@ -354,7 +369,6 @@ function readArgs(value: unknown, operation: string): unknown[] | null {
   const args = (value as Record<string, unknown>).args;
   if (!Array.isArray(args)) return null;
   return args.map((child, index) => {
-    if (operation === "put_report_entry" && index === 1) return child;
     return camelCase(child, undefined, OPAQUE_ARGUMENT_KEYS);
   });
 }
@@ -429,16 +443,16 @@ type DeliveryFailureCollector = {
 };
 
 function createDeliveryFailureCollector(
-  onSessionDeliveryFailed: (sessionId: string) => void,
+  onSessionDeliveryFailed: (failure: SessionDeliveryFailure) => void,
 ): DeliveryFailureCollector {
-  const sessionIds = new Set<string>();
+  const failures = new Map<string, SessionDeliveryFailure>();
   return {
     observe: (row) => {
-      const sessionId = humanDeadLetterSessionId(row);
-      if (sessionId !== null) sessionIds.add(sessionId);
+      const failure = humanDeadLetterFailure(row);
+      if (failure !== null) failures.set(`${failure.agentSessionId} ${failure.deliveryId}`, failure);
     },
     notifyAll: () => {
-      for (const sessionId of sessionIds) onSessionDeliveryFailed(sessionId);
+      for (const failure of failures.values()) onSessionDeliveryFailed(failure);
     },
   };
 }
@@ -448,7 +462,7 @@ function createDeliveryFailureCollector(
  * 에이전트 발신(caller_info.source=agent)은 사람 화면에 실패로 보이면 안 되므로
  * 뺀다. 대상 세션이 비어 있으면(삭제로 target이 비워진 줄) 알릴 곳이 없다.
  */
-function humanDeadLetterSessionId(row: unknown): string | null {
+export function humanDeadLetterFailure(row: unknown): SessionDeliveryFailure | null {
   if (!row || typeof row !== "object" || Array.isArray(row)) return null;
   const record = row as Record<string, unknown>;
   if (record.intent !== "human_live_steer") return null;
@@ -462,7 +476,13 @@ function humanDeadLetterSessionId(row: unknown): string | null {
   const source = callerInfo !== null && typeof callerInfo === "object" && !Array.isArray(callerInfo)
     ? (callerInfo as Record<string, unknown>).source
     : undefined;
-  return source === "agent" ? null : sessionId;
+  if (source === "agent") return null;
+  const reason = record.dead_letter_reason ?? record.last_error;
+  return {
+    agentSessionId: sessionId,
+    ...(typeof record.delivery_id === "string" ? { deliveryId: record.delivery_id } : {}),
+    reason: typeof reason === "string" ? reason : null,
+  };
 }
 
 function deliveryResultRows(result: unknown): unknown[] {

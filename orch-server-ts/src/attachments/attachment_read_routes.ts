@@ -9,16 +9,20 @@ import {
   type AttachmentReadActor,
   type AttachmentReadService,
 } from "./attachment_read_service.js";
+import type { AttachmentStorageLogger } from "./attachment_storage_retry.js";
+import { errorMessageOf } from "../turn-summary/error_chain.js";
 
 export type AttachmentReadRouteOptions = {
   readonly resolveActor: (request: FastifyRequest) => Promise<AttachmentReadActor>;
   readonly service: AttachmentReadService;
+  readonly setLogger?: (logger: AttachmentStorageLogger) => void;
 };
 
 type AttachmentReadParams = { attachment_id: string };
 
 export const attachmentReadRouteAuthRequirements = {
   "GET /api/attachments/:attachment_id": true,
+  "GET /api/attachments/:attachment_id/playback": true,
   "GET /api/attachments/:attachment_id/content": true,
   "HEAD /api/attachments/:attachment_id/content": true,
 } as const;
@@ -27,6 +31,25 @@ export function registerAttachmentReadRoutes(
   app: FastifyInstance,
   options: AttachmentReadRouteOptions,
 ): void {
+  options.setLogger?.(app.log);
+  app.get<{ Params: AttachmentReadParams }>("/api/attachments/:attachment_id/playback", async (request, reply) => {
+    setPrivateReadHeaders(reply);
+    const query = readQuery(request);
+    if (!query.ok) return badRequest(reply, query.error);
+    try {
+      const context = attachmentReadContext(query.value.contextType, query.value.contextId);
+      const actor = await options.resolveActor(request);
+      const playback = await options.service.playback(actor, request.params.attachment_id, context);
+      const wantsJson = request.headers.accept?.toLowerCase().includes("application/json") ?? false;
+      if (playback === null) {
+        if (wantsJson) return reply.code(501).send({ detail: "Playback URL is unavailable" });
+        return reply.redirect(request.raw.url!.replace(/\/playback(?=\?|$)/, "/content"), 302);
+      }
+      return wantsJson ? reply.send(playback) : reply.redirect(playback.url, 302);
+    } catch (error) {
+      return sendAttachmentReadError(reply, error);
+    }
+  });
   app.get<{ Params: AttachmentReadParams }>(
     "/api/attachments/:attachment_id",
     async (request, reply) => {
@@ -63,9 +86,9 @@ export function registerAttachmentReadRoutes(
     } catch (error) {
       return sendAttachmentReadError(reply, error);
     }
-    const download = parseDownload(query.value.download);
+    const download = query.value.variant === "poster" ? { ok: true as const, value: false } : parseDownload(query.value.download);
     if (!download.ok) return badRequest(reply, download.error);
-    if (request.method === "GET" && request.headers["sec-fetch-dest"] === "document" && !download.value) {
+    if (request.method === "GET" && request.headers["sec-fetch-dest"] === "document" && !download.value && query.value.variant !== "poster") {
       const params = [`attachment=${encodeURIComponent((request.params as AttachmentReadParams).attachment_id)}`];
       if (query.value.contextType !== undefined) {
         params.push(`context_type=${encodeURIComponent(query.value.contextType)}`);
@@ -84,6 +107,7 @@ export function registerAttachmentReadRoutes(
         context,
         {
           method: request.method === "HEAD" ? "HEAD" : "GET",
+          ...(query.value.variant === "poster" ? { variant: "poster" as const } : {}),
           ...(request.method === "GET" && typeof request.headers.range === "string"
             ? { range: request.headers.range }
             : {}),
@@ -96,7 +120,7 @@ export function registerAttachmentReadRoutes(
       );
       // 권한 확인을 통과한 뒤에만 캐시 머리를 단다. Range와 download는 지금 동작(no-store)을 지킨다.
       if ((response.status === 200 || response.status === 304)
-        && request.headers.range === undefined && !download.value) {
+        && request.headers.range === undefined && (!download.value || query.value.variant === "poster")) {
         reply.header("Cache-Control", "private, max-age=31536000, immutable");
       }
       return sendReadResponse(reply, response, controller);
@@ -188,7 +212,7 @@ function setPrivateReadHeaders(reply: FastifyReply): void {
 }
 
 function readQuery(request: FastifyRequest):
-  | { readonly ok: true; readonly value: { contextType?: string; contextId?: string; download?: string } }
+  | { readonly ok: true; readonly value: { contextType?: string; contextId?: string; download?: string; variant?: string } }
   | { readonly ok: false; readonly error: string } {
   const query = request.query;
   if (typeof query !== "object" || query === null || Array.isArray(query)) {
@@ -198,7 +222,8 @@ function readQuery(request: FastifyRequest):
   const contextType = parseOptionalQueryString(values.context_type);
   const contextId = parseOptionalQueryString(values.context_id);
   const download = parseOptionalQueryString(values.download);
-  if (!contextType.ok || !contextId.ok || !download.ok) {
+  const variant = parseOptionalQueryString(values.variant);
+  if (!contextType.ok || !contextId.ok || !download.ok || !variant.ok) {
     return { ok: false, error: "Invalid attachment query" };
   }
   return {
@@ -207,6 +232,7 @@ function readQuery(request: FastifyRequest):
       ...(contextType.value === undefined ? {} : { contextType: contextType.value }),
       ...(contextId.value === undefined ? {} : { contextId: contextId.value }),
       ...(download.value === undefined ? {} : { download: download.value }),
+      ...(variant.value === undefined ? {} : { variant: variant.value }),
     },
   };
 }
@@ -225,7 +251,7 @@ export function readOptionalAttachmentContext(
       ),
     };
   } catch (error) {
-    return { ok: false, error: errorMessage(error) };
+    return { ok: false, error: errorMessageOf(error) };
   }
 }
 
@@ -257,14 +283,10 @@ export function sendAttachmentReadError(reply: FastifyReply, error: unknown): Fa
   return reply.code(503).send({ detail: "Attachment read is unavailable" });
 }
 
-function statusFromError(error: unknown): number | undefined {
+export function statusFromError(error: unknown): number | undefined {
   if (typeof error !== "object" || error === null || !("statusCode" in error)) return undefined;
   const value = error.statusCode;
   return typeof value === "number" && value >= 400 && value <= 599 ? value : undefined;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function safeErrorDetail(statusCode: number): string {

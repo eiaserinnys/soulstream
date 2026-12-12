@@ -2,7 +2,7 @@ import { required } from "./typecheck-helpers.js";
 /**
  * restricted 실행 정책 정본(§4) 검증.
  *
- * 159 도구의 분류(108/44/6/1), inventory fixture와의 전수 일치, digest 안정성,
+ * 150 도구의 분류(107/36/6/1), inventory fixture와의 전수 일치, digest 안정성,
  * 잘못된 정책의 거부, loader의 실패 처리(빈 정책 fallback 금지), 번들 인라인
  * 기본 provider와 리포 JSON의 동일성.
  */
@@ -44,20 +44,20 @@ function namesByCategory(policy: { tools: Record<string, { category: string }> }
 }
 
 describe("session isolation policy canonical file", () => {
-  it("classifies all 159 inventory tools exactly once (108 allow / 44 deny / 6 guarded / 1 inherit)", () => {
+  it("classifies all 150 inventory tools exactly once (107 allow / 36 deny / 6 guarded / 1 inherit)", () => {
     const policy = parseIsolationPolicy(rawPolicy);
     const names = Object.keys(policy.tools).sort();
 
-    expect(names).toHaveLength(159);
+    expect(names).toHaveLength(150);
     expect(names).toEqual([...fixtureNames].sort());
-    expect(namesByCategory(policy, "allow")).toHaveLength(108);
-    expect(namesByCategory(policy, "deny")).toHaveLength(44);
+    expect(namesByCategory(policy, "allow")).toHaveLength(107);
+    expect(namesByCategory(policy, "deny")).toHaveLength(36);
     expect(namesByCategory(policy, "guarded")).toHaveLength(6);
     expect(namesByCategory(policy, "inherit")).toHaveLength(1);
 
     const categories = ["allow", "deny", "guarded", "inherit"] as const;
     const buckets = categories.map((category) => new Set(namesByCategory(policy, category)));
-    expect(buckets.reduce((sum, bucket) => sum + bucket.size, 0)).toBe(159);
+    expect(buckets.reduce((sum, bucket) => sum + bucket.size, 0)).toBe(150);
     for (let left = 0; left < buckets.length; left += 1) {
       for (let right = left + 1; right < buckets.length; right += 1) {
         const intersection = [...required(buckets[left])].filter((name) => required(buckets[right]).has(name));
@@ -84,25 +84,14 @@ describe("session isolation policy canonical file", () => {
     expect(policy.tools["delete_central_agent_profile"]).toEqual({ category: "deny" });
   });
 
-  it("approves the atom REST env export and a writable wrangler mask root", () => {
+  it("ships no installation values in the bundled policy", () => {
     const policy = parseIsolationPolicy(rawPolicy);
 
-    // 상자 안 공통 스크립트는 이 두 이름으로 승인된 loopback REST를 쓴다.
-    expect(
-      policy.localMcp.optional.find(
-        (entry) => entry.serverId === "atom" && entry.nodeId === "eiaserinnys",
-      )?.envExports,
-    ).toEqual([
-      { name: "ATOM_SERVER_URL", source: "origin" },
-      { name: "ATOM_API_KEY", source: "header", header: "x-api-key" },
-    ]);
-    // wrangler 설정 폴더는 빈 쓰기 가능 tmpfs로 두고 호스트 내용은 계속 가린다.
-    expect(policy.filesystem.writableSensitiveRoots).toEqual([
-      "/home/eias/.config/.wrangler",
-    ]);
-    expect(policy.filesystem.additionalSensitiveRoots).toContain(
-      "/home/eias/.config/.wrangler",
-    );
+    expect(policy.localMcp.optional).toEqual([]);
+    expect(policy.localMcp.excludedServerNames).toEqual([]);
+    expect(policy.filesystem.writableSensitiveRoots).toEqual([]);
+    expect(policy.filesystem.readOnlyReexposedPaths).toEqual([]);
+    expect(policy.filesystem.additionalSensitiveRoots.filter((root) => root.startsWith("/home/"))).toEqual([]);
   });
 
   it("keeps digest stable across key order and changes it when a classification changes", () => {
@@ -167,13 +156,14 @@ describe("isolation policy validation", () => {
     }],
     ["writable root outside the sensitive roots", (policy: Record<string, unknown>) => {
       const filesystem = policy.filesystem as Record<string, unknown>;
-      filesystem.writableSensitiveRoots = ["/home/eias/.config/not-sensitive"];
+      filesystem.writableSensitiveRoots = ["/tmp/not-sensitive"];
     }],
     ["unknown local MCP env export source", (policy: Record<string, unknown>) => {
       const localMcp = policy.localMcp as Record<string, unknown>;
-      required((localMcp.optional as Record<string, unknown>[])[0]).envExports = [
-        { name: "ATOM_SERVER_URL", source: "file" },
-      ];
+      localMcp.optional = [{
+        serverId: "server-a", nodeId: "node-a", port: 4901,
+        envExports: [{ name: "SERVER_A_URL", source: "file" }],
+      }];
     }],
   ])("rejects %s", (_label, mutate) => {
     const broken = clonePolicy();

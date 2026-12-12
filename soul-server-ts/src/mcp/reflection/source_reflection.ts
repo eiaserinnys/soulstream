@@ -170,7 +170,7 @@ const SOURCE_MANIFEST: SourceManifestItem[] = [
   },
   {
     relativePath: "agent_registry.ts",
-    role: "agents.yaml schema and runtime registry",
+    role: "central agent profile runtime registry",
     capabilities: ["session_mgmt", "agent_config", "cogito"],
     entries: [{ symbol: "AgentRegistry", search: /^export class AgentRegistry/ }],
   },
@@ -182,7 +182,7 @@ const SOURCE_MANIFEST: SourceManifestItem[] = [
   },
   {
     relativePath: "mcp/tools/agent_config.ts",
-    role: "agent config and MCP profile tool registration",
+    role: "MCP registry and profile read tool registration",
     capabilities: ["agent_config", "cogito"],
     entries: [{ symbol: "registerAgentConfigTools", search: /^export function registerAgentConfigTools/ }],
   },
@@ -191,12 +191,6 @@ const SOURCE_MANIFEST: SourceManifestItem[] = [
     role: "session lifecycle and in-memory task collection",
     capabilities: ["session_mgmt", "session_query", "cogito"],
     entries: [{ symbol: "TaskManager", search: /^export class TaskManager/ }],
-  },
-  {
-    relativePath: "engine/codex_adapter.ts",
-    role: "Codex SDK adapter and event stream mapping boundary",
-    capabilities: ["session_mgmt", "cogito"],
-    entries: [{ symbol: "CodexEngineAdapter", search: /^export class CodexEngineAdapter/ }],
   },
   {
     relativePath: "mcp/tools/multi_node.ts",

@@ -108,6 +108,24 @@ export function folderAccessDenied(reply: FastifyReply): FastifyReply {
   return reply.code(403).send({ detail: "Folder access denied" });
 }
 
+export function sendCodedError(
+  reply: FastifyReply,
+  statusCode: number,
+  code: string,
+  message: string,
+): FastifyReply {
+  return reply.code(statusCode).send({ error: { code, message } });
+}
+
+export function sendDetailError(
+  reply: FastifyReply,
+  statusCode: number,
+  code: string,
+  message: string,
+): FastifyReply {
+  return reply.code(statusCode).send({ detail: { error: { code, message } } });
+}
+
 export function hasOwn(object: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(object, key);
 }

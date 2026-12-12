@@ -12,6 +12,7 @@ export interface TurnSummaryCatchUpExcludedTurn {
 }
 
 export interface TurnSummaryCatchUpCandidateQuery {
+  readonly persistentOnly?: boolean;
   readonly since: Date;
   readonly olderThan: Date;
   readonly excludedFolderIds: readonly string[];
@@ -43,7 +44,18 @@ implements TurnSummaryCatchUpRepositoryPort {
       SELECT c.session_id, c.id, s.node_id
       FROM events c
       JOIN sessions s ON s.session_id = c.session_id
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(max(p.id), 0) AS prev_id
+        FROM events p
+        WHERE p.session_id = c.session_id
+          AND p.event_type = 'complete'
+          AND p.id < c.id
+      ) pv
       WHERE c.event_type = 'complete'
+        AND (NOT ${input.persistentOnly ?? false} OR CASE WHEN jsonb_typeof(s.metadata) = 'array' THEN
+          EXISTS (SELECT 1 FROM jsonb_array_elements(s.metadata) AS entry
+            WHERE entry->>'type' = 'persistent_session' AND entry->'value'->>'enabled' = 'true')
+          ELSE false END)
         AND c.created_at >= ${input.since}
         AND c.created_at < ${input.olderThan}
         AND NOT EXISTS (
@@ -97,14 +109,11 @@ implements TurnSummaryCatchUpRepositoryPort {
           FROM events t
           WHERE t.session_id = c.session_id
             AND t.event_type = 'turn_summary'
+            -- event_append assigns a session's next id after the turn's complete.
+            -- This bound enables an index range scan on (session_id, event_type, id).
+            AND t.id > c.id
             AND t.parent_event_id < c.id
-            AND t.parent_event_id > COALESCE((
-              SELECT max(p.id)
-              FROM events p
-              WHERE p.session_id = c.session_id
-                AND p.event_type = 'complete'
-                AND p.id < c.id
-            ), 0)
+            AND t.parent_event_id > pv.prev_id
         )
       ORDER BY c.created_at ASC, c.id ASC
       LIMIT ${input.limit}

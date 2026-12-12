@@ -41,7 +41,7 @@ export class RunnerRegistrationControl {
    * Refusing to act on it is what made orphans permanent: the host invalidates
    * `pid`/`startIdentity` while the child survives, and every later disposal
    * died at this gate before a single signal was sent (15 consecutive failures
-   * against pid 44892 on eias-linegames). There is no identity left to compare,
+   * against one pid on a production node). There is no identity left to compare,
    * so disposition falls to the R30 substance comparison, which decides by what
    * the process behind the pid actually is. A registration that still proves an
    * identity keeps the unchanged exact-identity path and its fail-closed proof.

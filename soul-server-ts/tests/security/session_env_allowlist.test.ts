@@ -46,7 +46,7 @@ describe("restricted base env allowlist", () => {
   it("drops unrelated API keys and credential-shaped prefixed names", () => {
     for (const key of [
       "ATOM_API_KEY",
-      "ATOM_NL_API_KEY",
+      "EXAMPLE_SERVICE_API_KEY",
       "ARBOR_API_KEY",
       "KIMI_API_KEY",
       "LLM_ANTHROPIC_API_KEY",

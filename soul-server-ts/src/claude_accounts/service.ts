@@ -5,19 +5,19 @@ import type { ClaudeProfileCredentialRenewer } from "./credential_renewal.js";
 import { ClaudeAccountNotFoundError } from "./errors.js";
 import {
   computeEarliestAvailableAt,
-  computePoolSummary,
-  pickBestAccountForScope,
+  computePoolSummary, computeScopedPools,
+  pickBestAccountForScope, pickBestScopedWindows,
 } from "./pool.js";
 import {
   countSelectableCandidates,
   getCredentialEligibleCandidates,
-  isFableModel,
   projectPublicBlockView,
-  selectBestCandidate,
+  selectBestCandidate, selectionScopeKey, selectionScopeKeys,
   type SelectableAccountCandidate,
 } from "./selector.js";
 import { resolveRestrictedAccessToken } from "./restricted_credentials.js";
 import { IsolationAuthUnavailableError } from "../runner/session_filesystem_errors.js";
+import { syncCentralCredentialsFiles } from "./central_credentials_file.js";
 import { ClaudeAccountStore } from "./store.js";
 import { ClaudeAccountSessionActivity } from "./session_activity.js";
 import {
@@ -64,6 +64,8 @@ export { ClaudeAccountNotFoundError } from "./errors.js";
 export interface ClaudeAccountServiceOptions {
   credentialRenewer?: ClaudeProfileCredentialRenewer;
   accountsDir: string;
+  /** 러너 자식 프로세스가 남긴 sandbox claude-config를 찾을 뿌리. */
+  runnerStateDir?: string;
   homeDir?: string;
   now?: () => number;
   fetchImpl?: typeof fetch;
@@ -78,6 +80,8 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
   readonly store: ClaudeAccountStore;
   readonly usageCollector: ClaudeAccountUsageCollector;
   private readonly now: () => number;
+  private readonly accountsDir: string;
+  private readonly runnerStateDir: string | undefined;
   private readonly credentialRenewer: ClaudeProfileCredentialRenewer | undefined;
   private readonly sessionActivity = new ClaudeAccountSessionActivity();
   private readonly loggingInExpiresAt = new Map<string, string>();
@@ -94,6 +98,8 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
 
   constructor(options: ClaudeAccountServiceOptions) {
     this.now = options.now ?? (() => Date.now());
+    this.accountsDir = options.accountsDir;
+    this.runnerStateDir = options.runnerStateDir;
     this.credentialRenewer = options.credentialRenewer;
     this.logger = options.logger;
     this.store = new ClaudeAccountStore({
@@ -167,6 +173,17 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
       revision: payload.revision,
       receive: payload.receive,
       accounts: this.centralAccounts,
+    });
+    syncCentralCredentialsFiles({
+      accountsDir: this.accountsDir,
+      ...(this.runnerStateDir ? { runnerStateDir: this.runnerStateDir } : {}),
+      accounts: this.centralAccounts,
+      onError: (err, configDir) => {
+        this.logger?.warn(
+          { err, configDir },
+          "Failed to rewrite a central Claude credentials file",
+        );
+      },
     });
     const present = new Set(this.centralAccounts.map((account) => account.id));
     for (const accountId of [...this.centralExclusions.keys()]) {
@@ -406,7 +423,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
       candidates: pool.candidates,
       unmeasuredLocalIds: pool.unmeasuredLocalIds,
       profileDir: (accountId) => this.store.profileDir(accountId),
-      model: input.model,
+      model: input.model, usageModelId: input.usage_model_id,
       boundAccountId: pool.boundAccountId,
       boundTurnId: pool.boundTurnId,
       turnId: input.turn_id,
@@ -441,7 +458,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
     if (options.requireAccessTokenCredential === true) {
       const credentialEligible = getCredentialEligibleCandidates({
         candidates,
-        model: input.model,
+        model: input.model, usageModelId: input.usage_model_id,
         excludeIds: input.exclude_ids,
         nowMs,
       });
@@ -474,7 +491,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
 
     const selectionParams = {
       candidates: selectionCandidates,
-      model: input.model,
+      model: input.model, usageModelId: input.usage_model_id,
       boundAccountId,
       boundTurnId,
       turnId: input.turn_id,
@@ -500,7 +517,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         earliest_available_at: computeEarliestAvailableAt(
           selectionCandidates,
           blocks,
-          isFableModel(input.model) ? "fable" : "all",
+          selectionScopeKeys(selectionParams),
           nowMs,
         ),
         ...(allEnabledNeedRelogin ? { reason: "needs_relogin" as const } : {}),
@@ -536,7 +553,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         : this.store.profileDir(chosen.id),
       // 로컬 계정의 결과 모양은 예전과 똑같이 둔다(중앙일 때만 표시).
       ...(chosenCentral ? { source: "central" as const } : {}),
-      available_count: availableCount,
+      available_count: availableCount, ...selectionScopeKey(selectionParams, chosen),
     };
     if (chosenCentral) {
       // 중앙 토큰은 매 턴 선택 응답으로 내려준다(전체 세션 포함).
@@ -545,6 +562,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
         credential: {
           kind: "access-token",
           access_token: centralTokens.get(chosen.id)!,
+          expires_at: chosenCentral.expires_at,
         },
       };
     }
@@ -842,13 +860,13 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
     }
 
     const pool = computePoolSummary(accountViews, blocks, "all", nowMs);
-    const fable_pool = computePoolSummary(accountViews, blocks, "fable", nowMs);
+    const scoped_pools = computeScopedPools(accountViews, blocks, nowMs);
 
     return {
       mode: "pool",
       accounts: accountViews,
       pool,
-      fable_pool,
+      scoped_pools,
     };
   }
 
@@ -857,7 +875,7 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
   ): Promise<{
     accountList: ClaudeAccountList;
     bestGeneralAccount: ClaudeAccountView | null;
-    bestFableAccount: ClaudeAccountView | null;
+    bestScopedWindows: ReturnType<typeof pickBestScopedWindows>;
   }> {
     const nowMs = this.now();
     const accountList = await this.getAccountList(options);
@@ -868,16 +886,10 @@ export class ClaudeAccountService implements ClaudeLoginAccountPort {
       "all",
       nowMs,
     );
-    const bestFable = pickBestAccountForScope(
-      accountList.accounts,
-      blocks,
-      "fable",
-      nowMs,
-    );
     return {
       accountList,
       bestGeneralAccount: bestGeneral?.account ?? null,
-      bestFableAccount: bestFable?.account ?? null,
+      bestScopedWindows: pickBestScopedWindows(accountList.accounts, blocks, nowMs),
     };
   }
 }

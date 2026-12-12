@@ -6,11 +6,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { readInstallerText } from '../seed/locales/installer-text.mjs';
 import { buildAtom, initAtom, issueAtomApiKey, loadAtomInstructions, withTemporaryAtom } from './atom.mjs';
 import { installationLanguage, requireClis } from './cli.mjs';
 import { prepareSecrets, setupDatabases, setupSchema } from './database.mjs';
-import { orchUrl, refreshModelPresets, waitAndCreateWorkspace } from './finish.mjs';
+import { installSummary, orchUrl, refreshModelPresets, removeCommand, waitAndCreateWorkspace } from './finish.mjs';
 import { renderHanielConfig } from './haniel_config.mjs';
 import { fail, log, originOption, parseArgs, readEnvValue, run } from './lib.mjs';
 import { renderConfig } from './render_config.mjs';
@@ -88,16 +87,19 @@ async function finish(ctx) {
   step('Checking model presets');
   const confirmed = await refreshModelPresets(ctx);
   const head = run('git', ['-C', ctx.soulDir, 'rev-parse', '--short=12', 'HEAD'], { capture: true }).trim();
-  log(`\nInstalled ${head}; backends: ${ctx.backends.join(', ')}`);
   const envOrch = join(ctx.soulDir, '.env.orch');
-  log(`Soulstream: ${readEnvValue(envOrch, 'SOULSTREAM_PUBLIC_URL') || orchUrl(ctx)}`);
-  log(`Atom: ${readEnvValue(envOrch, 'ATOM_PUBLIC_URL') || `http://127.0.0.1:${ctx.ports.atom}`}${atomDashboard ? '' : ' (API only; its dashboard did not build)'}`);
-  log(`Password for both: ${readEnvValue(join(ctx.soulDir, '.env.orch'), 'DASHBOARD_ADMIN_PASSWORD')} (saved in ${join(ctx.soulDir, '.admin-password')})`);
-  const { profiles, codingAgentsPath } = readInstallerText(ctx.lang);
-  log(`PAS: once you connect a coding agent, the dashboard creates a default ${profiles['seosoyoung-pas']} persistent session.`);
-  if (notes.length > 0) log(`Notes:\n${notes.map((n) => `  ${n}`).join('\n')}`);
-  log(`Login: connect Claude and Codex in the dashboard under ${codingAgentsPath}.`);
-  log(confirmed ? 'Model presets are confirmed.' : 'Model preset status is not confirmed yet; it updates within five minutes.');
+  const lines = installSummary(ctx.lang, {
+    head,
+    backends: ctx.backends,
+    soulstreamUrl: readEnvValue(envOrch, 'SOULSTREAM_PUBLIC_URL') || orchUrl(ctx),
+    atomUrl: readEnvValue(envOrch, 'ATOM_PUBLIC_URL') || `http://127.0.0.1:${ctx.ports.atom}`,
+    atomDashboard,
+    adminPasswordFile: join(ctx.soulDir, '.admin-password'),
+    notes,
+    confirmed,
+    removeCommand: removeCommand(ctx.installRoot),
+  });
+  for (const line of lines) log(line);
 }
 
 async function main() {

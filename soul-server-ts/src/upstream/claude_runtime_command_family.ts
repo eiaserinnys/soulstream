@@ -3,6 +3,7 @@ import type { Logger } from "pino";
 import {
   commandTraceFields,
   CommandDispatchError,
+  runCommand,
   type CommandHandlerMap,
   type CommandLike,
   type SendFn,
@@ -27,114 +28,30 @@ interface ClaudeRuntimeCommandFamilyDeps {
 export function createClaudeRuntimeCommandFamily(
   deps: ClaudeRuntimeCommandFamilyDeps,
 ): CommandHandlerMap {
-  return {
-    claude_runtime_list_tasks: (cmd) =>
-      handleClaudeRuntimeListTasks(deps, cmd as ClaudeRuntimeListTasksCommand),
-    claude_runtime_task_output: (cmd) =>
-      handleClaudeRuntimeTaskOutput(deps, cmd as ClaudeRuntimeTaskOutputCommand),
-    claude_runtime_stop_task: (cmd) =>
-      handleClaudeRuntimeStopTask(deps, cmd as ClaudeRuntimeStopTaskCommand),
+  const commands = deps.claudeRuntimeCommands;
+  const calls: Record<string, (cmd: CommandLike) => Promise<Record<string, unknown>>> = {
+    claude_runtime_list_tasks: (cmd) => commands.listTasks(cmd as ClaudeRuntimeListTasksCommand),
+    claude_runtime_task_output: (cmd) => commands.taskOutput(cmd as ClaudeRuntimeTaskOutputCommand),
+    claude_runtime_stop_task: (cmd) => commands.stopTask(cmd as ClaudeRuntimeStopTaskCommand),
     claude_runtime_background_tasks: (cmd) =>
-      handleClaudeRuntimeBackgroundTasks(
-        deps,
-        cmd as ClaudeRuntimeBackgroundTasksCommand,
-      ),
+      commands.backgroundTasks(cmd as ClaudeRuntimeBackgroundTasksCommand),
     claude_runtime_list_schedules: (cmd) =>
-      handleClaudeRuntimeListSchedules(
-        deps,
-        cmd as ClaudeRuntimeListSchedulesCommand,
-      ),
+      commands.listSchedules(cmd as ClaudeRuntimeListSchedulesCommand),
     claude_runtime_delete_schedule: (cmd) =>
-      handleClaudeRuntimeDeleteSchedule(
-        deps,
-        cmd as ClaudeRuntimeDeleteScheduleCommand,
-      ),
+      commands.deleteSchedule(cmd as ClaudeRuntimeDeleteScheduleCommand),
   };
-}
-
-async function handleClaudeRuntimeListTasks(
-  deps: ClaudeRuntimeCommandFamilyDeps,
-  cmd: ClaudeRuntimeListTasksCommand,
-): Promise<void> {
-  await sendClaudeRuntimeCommand(
-    deps,
-    cmd,
-    () => deps.claudeRuntimeCommands.listTasks(cmd),
+  return Object.fromEntries(
+    Object.entries(calls).map(([type, call]) => [
+      type,
+      (cmd: CommandLike) =>
+        runCommand(deps.send, cmd, "always", () => call(cmd), (err) => {
+          if (!(err instanceof ClaudeRuntimeCommandError)) return undefined;
+          deps.logger.error(
+            { ...commandTraceFields(cmd), error: err.message },
+            "Claude runtime command rejected",
+          );
+          return new CommandDispatchError(err.message);
+        }),
+    ]),
   );
-}
-
-async function handleClaudeRuntimeTaskOutput(
-  deps: ClaudeRuntimeCommandFamilyDeps,
-  cmd: ClaudeRuntimeTaskOutputCommand,
-): Promise<void> {
-  await sendClaudeRuntimeCommand(
-    deps,
-    cmd,
-    () => deps.claudeRuntimeCommands.taskOutput(cmd),
-  );
-}
-
-async function handleClaudeRuntimeStopTask(
-  deps: ClaudeRuntimeCommandFamilyDeps,
-  cmd: ClaudeRuntimeStopTaskCommand,
-): Promise<void> {
-  await sendClaudeRuntimeCommand(
-    deps,
-    cmd,
-    () => deps.claudeRuntimeCommands.stopTask(cmd),
-  );
-}
-
-async function handleClaudeRuntimeBackgroundTasks(
-  deps: ClaudeRuntimeCommandFamilyDeps,
-  cmd: ClaudeRuntimeBackgroundTasksCommand,
-): Promise<void> {
-  await sendClaudeRuntimeCommand(
-    deps,
-    cmd,
-    () => deps.claudeRuntimeCommands.backgroundTasks(cmd),
-  );
-}
-
-async function handleClaudeRuntimeListSchedules(
-  deps: ClaudeRuntimeCommandFamilyDeps,
-  cmd: ClaudeRuntimeListSchedulesCommand,
-): Promise<void> {
-  await sendClaudeRuntimeCommand(
-    deps,
-    cmd,
-    () => deps.claudeRuntimeCommands.listSchedules(cmd),
-  );
-}
-
-async function handleClaudeRuntimeDeleteSchedule(
-  deps: ClaudeRuntimeCommandFamilyDeps,
-  cmd: ClaudeRuntimeDeleteScheduleCommand,
-): Promise<void> {
-  await sendClaudeRuntimeCommand(
-    deps,
-    cmd,
-    () => deps.claudeRuntimeCommands.deleteSchedule(cmd),
-  );
-}
-
-async function sendClaudeRuntimeCommand(
-  deps: ClaudeRuntimeCommandFamilyDeps,
-  cmd: CommandLike,
-  buildAck: () => Promise<Record<string, unknown>>,
-): Promise<void> {
-  const correlation = commandTraceFields(cmd);
-  try {
-    const ack = await buildAck();
-    await deps.send(ack);
-  } catch (err) {
-    if (err instanceof ClaudeRuntimeCommandError) {
-      deps.logger.error(
-        { ...correlation, error: err.message },
-        "Claude runtime command rejected",
-      );
-      throw new CommandDispatchError(err.message);
-    }
-    throw err;
-  }
 }

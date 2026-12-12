@@ -168,6 +168,36 @@
       "message": "영구 세션을 해제할까요? 세션과 대화 기록은 남습니다.",
       "confirmText": "해제",
       "source": "settings/PersistentSessionViews.tsx"
+    },
+    {
+      "title": "에이전트 삭제",
+      "message": "삭제한 에이전트는 되돌릴 수 없습니다.",
+      "confirmText": "삭제",
+      "source": "settings/agents/useAgentEditor.ts"
+    },
+    {
+      "title": "번들 삭제",
+      "message": "삭제한 번들은 되돌릴 수 없습니다.",
+      "confirmText": "번들 삭제",
+      "source": "settings/context-bundles/useContextBundleSettings.ts"
+    },
+    {
+      "title": "삭제",
+      "message": "“public-mcp-b” 항목을 삭제할까요? 사용 중이면 삭제할 수 없습니다.",
+      "confirmText": "삭제",
+      "source": "settings/mcp/useMcpProfileEditor.ts"
+    },
+    {
+      "title": "판 12으로 되돌릴까요?",
+      "message": "지금 값은 이 판의 값으로 바뀝니다.",
+      "confirmText": "이 판으로 되돌리기",
+      "source": "settings/mcp/McpHistorySheet.tsx"
+    },
+    {
+      "title": "프로필 분리",
+      "message": "공개 예시 프로필 A 프로필을 복사해 public-node의 이 에이전트에 연결할까요?",
+      "confirmText": "분리",
+      "source": "settings/agents/AgentMcpTab.tsx"
     }
   ],
   "nativeRenames": [
@@ -196,9 +226,22 @@
     "components/planner/plannerNativeUI.ts",
     "components/planner/projectManagement.ts",
     "components/settings/ClaudeProviderSection.tsx",
+    "components/settings/DisplaySettingsSection.tsx",
     "components/settings/PersistentSessionViews.tsx",
     "components/settings/RecurringJobViews.tsx",
     "components/settings/SettingsWorkspaceContext.tsx",
+    "components/settings/access-links/AccessLinkList.tsx",
+    "components/settings/agents/AgentMcpTab.tsx",
+    "components/settings/agents/agentPortraitDraft.ts",
+    "components/settings/agents/useAgentEditor.ts",
+    "components/settings/context-bundles/useContextBundleSettings.ts",
+    "components/settings/mcp/McpHistorySheet.tsx",
+    "components/settings/mcp/McpIconPicker.tsx",
+    "components/settings/mcp/useMcpProfileEditor.ts",
+    "components/settings/mcp/useMcpServerEditor.ts",
+    "components/settings/records/UserEditor.tsx",
+    "components/settings/webhooks/InboundDetail.tsx",
+    "components/settings/webhooks/OutboundDetail.tsx",
     "hooks/useCardActions.ts",
     "hooks/useCardComments.ts",
     "hooks/useCardItems.ts",

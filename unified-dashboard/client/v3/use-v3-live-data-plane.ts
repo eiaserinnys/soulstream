@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  consumeBootstrapSection,
   useDashboardStore,
   useSessionListProvider,
   type SessionSummary,
@@ -37,6 +38,12 @@ export function useV3LiveDataPlane({
     staleTime: Infinity,
     gcTime: 0,
   });
+  useLayoutEffect(() => {
+    const state = useDashboardStore.getState();
+    if (state.catalog) return;
+    const folders = consumeBootstrapSection("folders")?.folders;
+    if (folders) state.setCatalog({ folders, sessions: {} });
+  }, []);
   useEffect(() => {
     if (!catalog) return;
     let nextCatalog = catalog;

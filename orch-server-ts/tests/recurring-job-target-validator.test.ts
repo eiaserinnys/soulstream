@@ -15,7 +15,7 @@ const actor: RecurringJobActor = {
 describe("recurring job target validator", () => {
   it("validates fallback advertisements when saving and chooses the usable preset for execution", async () => {
     const nodes = registry();
-    nodes.registerNode({ type: "node_register", node_id: "node-a", agents: [{ id: "roselin", backend: "codex" }],
+    nodes.registerNode({ type: "node_register", node_id: "node-a", agents: [{ id: "agent-q", backend: "codex" }],
       model_presets: ["codex-default", "fallback"].map(id => ({ id, label: id, backend: "codex", available: true })), supported_backends: ["codex"] });
     const requireAvailable = vi.fn();
     const chooseUsablePreset = vi.fn(() => "fallback");
@@ -159,7 +159,7 @@ function registry(): InMemoryNodeRegistry {
   result.registerNode({
     type: "node_register",
     node_id: "node-a",
-    agents: [{ id: "roselin", backend: "codex" }],
+    agents: [{ id: "agent-q", backend: "codex" }],
     model_presets: [{
       id: "codex-default",
       label: "Codex default",
@@ -175,7 +175,7 @@ function registry(): InMemoryNodeRegistry {
 function target(folderId: string) {
   return {
     nodeId: "node-a",
-    agentId: "roselin",
+    agentId: "agent-q",
     modelPreset: "codex-default",
     modelPresetFallbacks: [],
     container: { kind: "folder" as const, id: folderId },

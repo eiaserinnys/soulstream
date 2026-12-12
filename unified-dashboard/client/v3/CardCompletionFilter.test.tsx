@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import {act} from "react";
-import {createRoot,type Root} from "react-dom/client";
+import { type Root } from "react-dom/client";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {CardCompletionFilter} from "./CardCompletionFilter";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis&{IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+enableReactAct();
 let element:HTMLDivElement,root:Root;
-beforeEach(()=>{vi.stubGlobal("PointerEvent",MouseEvent);element=document.createElement("div");document.body.append(element);root=createRoot(element);});
+beforeEach(()=>{vi.stubGlobal("PointerEvent",MouseEvent);({ container: element, root } = createDomView());});
 afterEach(async()=>{await act(()=>root.unmount());element.remove();vi.unstubAllGlobals();});
 
 it("names the completion switch once and hides the visible copy from the accessibility tree",async()=>{

@@ -117,7 +117,7 @@ describePostgres("session review policy PostgreSQL ordering", () => {
     ]);
   }, 45_000);
 
-  it("does not overwrite an existing policy when migration 091 is reapplied", async () => {
+  it("does not overwrite an existing policy when the current schema is reapplied", async () => {
     const sql = harness!.sql;
     await sql`
       UPDATE system_settings
@@ -126,11 +126,11 @@ describePostgres("session review policy PostgreSQL ordering", () => {
           updated_by = 'admin@example.com'
       WHERE setting_key = 'session_review_policy'
     `;
-    const migration = readFileSync(
-      new URL("../../../packages/db-schema/sql/migrations/091_system_settings.sql", import.meta.url),
+    const schemaSql = readFileSync(
+      new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url),
       "utf8",
     );
-    await sql.unsafe(migration);
+    await sql.unsafe(schemaSql);
     const rows = await sql<Array<{ value: { source_allowlist: string[] }; version: string | number }>>`
       SELECT value, version
       FROM system_settings

@@ -4,8 +4,6 @@ import type { DeviceType } from '../theme/useDeviceType';
 import { navigationRef } from '../navigation/navigationRef';
 import { useUIStore } from '../store/uiStore';
 
-export const USAGE_WIDGET_DEEP_LINK = 'soulstream://usage';
-
 export function isUsageWidgetDeepLink(url: string | null): boolean {
   if (!url) return false;
   try {

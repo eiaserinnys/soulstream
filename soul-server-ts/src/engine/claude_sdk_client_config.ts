@@ -25,11 +25,6 @@ export interface ClaudeSdkClientConfig {
    * 기본 2초 — Python `PROMPT_SUGGESTION_DRAIN_TIMEOUT` 정합. 테스트에서 가속용으로만 override.
    */
   postResultDrainMs?: number;
-  /**
-   * Result 이후 Claude runtime task/session이 idle로 settle되길 기다리는 안전 상한.
-   * ScheduleWakeup 같은 장기 실행을 허용하되 프로세스가 영원히 붙잡히지는 않게 한다.
-   */
-  runtimeDrainMaxMs?: number;
   resolveClaudeExecutablePath?: () => string | undefined;
   detachedEventSink?: ClaudeDetachedEventSink;
   runtimeEventSink?: ClaudeRuntimeEventSink;

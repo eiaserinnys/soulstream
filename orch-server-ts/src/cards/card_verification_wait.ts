@@ -5,10 +5,11 @@ import { makeCardNow, type CardNow } from "./card_item_rules.js";
 export const VERIFICATION_WAIT_MAX_DAYS = 7;
 export const WAITING_FOR_MAX_CODE_POINTS = 36;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SEOUL_TIME_ZONE = "Asia/Seoul";
 
 /** 형식 규칙의 정본은 MCP 도구 스키마와 같은 상수다. 오프셋이 없으면 서버 시간대에 따라 시각이 달라진다. */
 const ISO_WAKE_AT = CARD_VERIFICATION_WAKE_AT_PATTERN;
+
+export class VerificationWakeChanged extends Error {}
 
 export type VerificationWaitCheck =
   | { ok: true; wakeAt: Date; waitingFor: string }
@@ -51,28 +52,27 @@ export function validateVerificationWait(
   return { ok: true, wakeAt, waitingFor };
 }
 
-/** 서울 기준 오늘은 HH:MM, 다른 날은 M월 D일 HH:MM으로 적는다. */
-export function formatSeoulWakeTime(wakeAt: Date, now: Date): string {
-  const wake = seoulParts(wakeAt);
-  const today = seoulParts(now);
+export function formatWakeTime(wakeAt: Date, now: Date, timezone: string = "UTC"): string {
+  const wake = localParts(wakeAt, timezone);
+  const today = localParts(now, timezone);
   const clock = `${String(wake.hour).padStart(2, "0")}:${String(wake.minute).padStart(2, "0")}`;
   return wake.year === today.year && wake.month === today.month && wake.day === today.day
     ? clock
     : `${wake.month}월 ${wake.day}일 ${clock}`;
 }
 
-export function verificationWaitNow(waitingFor: string, wakeAt: Date, at: Date, sessionId: string | null): CardNow {
+export function verificationWaitNow(waitingFor: string, wakeAt: Date, at: Date, sessionId: string | null, timezone: string = "UTC"): CardNow {
   return makeCardNow(
-    { text: `${waitingFor}, ${formatSeoulWakeTime(wakeAt, at)}에 다시 확인`, turn: "outside" },
+    { text: `${waitingFor}, ${formatWakeTime(wakeAt, at, timezone)}에 다시 확인`, turn: "outside" },
     at.toISOString(),
     sessionId,
     { code: "verificationWait", params: { waitingFor, wakeAt: wakeAt.toISOString() } },
   );
 }
 
-function seoulParts(date: Date): { year: number; month: number; day: number; hour: number; minute: number } {
+function localParts(date: Date, timezone: string): { year: number; month: number; day: number; hour: number; minute: number } {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: SEOUL_TIME_ZONE,
+    timeZone: timezone,
     year: "numeric",
     month: "numeric",
     day: "numeric",

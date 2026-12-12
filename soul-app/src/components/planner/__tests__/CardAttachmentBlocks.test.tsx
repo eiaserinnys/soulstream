@@ -12,7 +12,6 @@ import { createApiClient } from '../../../api/client';
 import { restoreAttachmentFocus } from '../../../lib/attachment-focus';
 import { extractCardBodyLinks } from '../../../lib/card-body-attachments';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../lib/attachment-focus', () => ({ restoreAttachmentFocus: jest.fn() }));
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
 jest.mock('../../../api/client', () => ({ createApiClient: jest.fn() }));
@@ -79,6 +78,16 @@ test('요청 legacy 이미지는 원문 URL을 그대로 쓰고 명시 URL 문�
   expect(source).not.toContain('context_type=card');
   screen.rerender(<AttachmentReadContextProvider context={context}><CardRequestView request={'![사진](/api/attachments/files?nodeId=n&path=%2Fphoto.png&context_type=card&context_id=explicit)'} /></AttachmentReadContextProvider>);
   expect(screen.getByTestId('card-request-image-0').props.source.uri).toContain('context_id=explicit');
+});
+
+test('접힌 작업 이력 글에서도 첨부 이미지를 열 수 있다', async () => {
+  const detail = { card: cardFixture(), sessions: [], questions: [], reports: [], comments: [{
+    id: 'attached-comment', cardId: 'card-1', authorKind: 'user' as const, authorId: 'user', sessionId: null,
+    kind: 'comment' as const, body: `확인해 주세요.\n\n![사진](${url('image')})`, createdAt: '2026-10-01T00:00:01Z',
+  }] };
+  const screen = render(<ContentLinkProvider><CardTimeline detail={detail} onChooseAnswer={() => {}} /></ContentLinkProvider>);
+  fireEvent.press(screen.getByTestId('card-request-image-0'));
+  await waitFor(() => expect(metadata).toHaveBeenCalledWith('image', context));
 });
 
 test('채팅 보기 창은 이미지 다음 파일 행의 실제 표시 순서로 넘긴다', () => {

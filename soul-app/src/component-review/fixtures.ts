@@ -5,6 +5,7 @@ import type { CatalogFolder, Session, SessionEvent } from '../api/types';
 import type { PlannerFolder } from '../api/plannerTypes';
 import { reviewSessionEventsUrl } from './chat-fixtures';
 import { exhaustiveList } from '../../../packages/soul-ui/src/shared/exhaustive';
+import { buildAttachmentReviewApi } from './attachment-review-api';
 
 const time = '2026-10-01T00:00:00Z';
 const rejectedTodayResetAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
@@ -69,7 +70,7 @@ export function makeCard(status: CardStatus): CardDto {
     assigneeUserId: null, nodeId: null, modelPreset: '예시 모델',
     archived: false, version: 1, createdAt: time, updatedAt: time,completedAt:status==='done'?new Date().toISOString():null };
 }
-export const initialCards = exhaustiveList<CardStatus>()(['todo', 'queued', 'running', 'blocked', 'awaiting_verification', 'review', 'on_hold', 'done', 'cancelled']).map(makeCard);
+export const initialCards = exhaustiveList<CardStatus>()(['todo', 'queued', 'running', 'blocked', 'awaiting_verification', 'supervisor_review', 'review', 'on_hold', 'done', 'cancelled']).map(makeCard);
 /** 데일리 보드 캡처용 운영 형태 카드. 여러 열에 카드가 세 장 이상이고 제목이 길며 진행 표시가 있다. */
 export type BoardFixture = 'ops' | 'review-last';
 function boardFixtureItem(id: number, title: string, display: CardCheckItem['display']): CardCheckItem {
@@ -112,6 +113,9 @@ const boardFixtureTitles: Record<string, [string, CardCheckItem['display']][]> =
     ['검증 대기 카드 둘: 기다리는 대상과 다시 확인할 시각이 카드 본문 한 줄에 들어가는지 보는 긴 제목', 'reported'],
     ['검증 대기 카드 셋: 확인 항목 진행 표시와 카드 높이가 그대로인지 확인합니다', 'doing'],
   ],
+  supervisor_review: [
+    ['감독 검수 카드: 감독자의 확인을 기다립니다', 'reported'],
+  ],
   review: [
     ['검수 대기 카드 하나: 사이드바 왼쪽 경계에서 열이 멈추는지 확인하는 운영 형태의 긴 제목', 'reported'],
     ['검수 대기 카드 둘: 확인 항목이 여러 개일 때 진행 표시와 카드 높이를 확인합니다', 'reported'],
@@ -124,7 +128,7 @@ const boardFixtureTitles: Record<string, [string, CardCheckItem['display']][]> =
   ],
 };
 export function boardFixtureCards(fixture: BoardFixture): CardDto[] {
-  const statuses: CardStatus[] = fixture === 'review-last' ? ['todo', 'queued', 'running', 'review'] : ['todo', 'queued', 'running', 'awaiting_verification', 'review', 'on_hold'];
+  const statuses: CardStatus[] = fixture === 'review-last' ? ['todo', 'queued', 'running', 'review'] : ['todo', 'queued', 'running', 'awaiting_verification', 'supervisor_review', 'review', 'on_hold'];
   return statuses.flatMap((status) => (boardFixtureTitles[status] ?? [])
     .map(([title, display], index) => boardFixtureCard(status, index + 1, title,
       [boardFixtureItem(1, '확인 항목 하나: 결과와 진행 표시를 함께 봅니다', display),
@@ -150,7 +154,7 @@ export const fixtureOptions = [
   { value: 'error', label: '조회 실패' }, { value: 'loading', label: '로딩' },
 ] as const;
 
-export function createReviewApi(state: FixtureState = 'normal', options: { assignment?:AssignmentScenario; pendingExecution?:boolean; home?: boolean; entryShell?: boolean; emptyReview?: boolean; emptyCards?: boolean; failWrites?: boolean; completed?: 'none' | 'only'; manyCompleted?:boolean;
+export function createReviewApi(state: FixtureState = 'normal', options: { assignment?:AssignmentScenario; pendingExecution?:boolean; home?: boolean; entryShell?: boolean; emptyReview?: boolean; emptyCards?: boolean; failWrites?: boolean; completed?: 'none' | 'only'; manyCompleted?:boolean; progressCases?: boolean;
   /** 완료 조회 실패 재현. initial은 첫 조회가, refresh는 불러온 뒤 첫 갱신이 한 번 실패하고 그 뒤는 성공한다. */
   completedError?: 'initial' | 'refresh';
   directCardTouch?: boolean;
@@ -206,6 +210,10 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
     : undefined;
   if(options.manyCompleted)for(let index=0;index<1000;index++)cards.set(`completed-${index}`,{...makeCard('done'),id:`completed-${index}`,title:index%10===0?'검색할 긴 완료 카드 제목입니다. 같은 폭과 본문을 유지합니다.':'완료 카드 '+index,completedAt:new Date(Date.now()-index*10*60*1000).toISOString()});
   if (options.home) for (let index = 1; index <= 4; index++) cards.set(`public-review-${index}`, { ...makeCard('review'), id: `public-review-${index}`, title: `검수할 공개 예시 ${index}`, latestActivity: { kind: 'report', body: '같은 제목과 본문으로 카드 크기와 읽기 흐름을 확인합니다.', format: 'markdown', createdAt: time } });
+  if (options.home) {
+    const card = cards.get('public-review-1')!;
+    cards.set(card.id, { ...card, assigneeKind: 'session', assigneeSessionId: 'public-running', items: [boardFixtureItem(1, '작업 이력과 세션 확인', 'doing')] });
+  }
   if(options.assignment)for(const [id,card] of cards){
     const assigned=options.assignment==='assigned'||options.assignment==='live';
     cards.set(id,{...card,status:options.assignment==='live'?'running':card.status,
@@ -225,10 +233,17 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
     if (state === 'loading') return new Promise(() => {});
     return value;
   };
-  const api: Pick<ApiClient, 'sessionEventsUrl' | 'getTimeline' | 'uploadAttachment' | 'getPage' | 'getPlannerFolder' | 'getFolderSnapshot' | 'getPlannerFolderSessions' | 'getPlannerFolderSubfolders' | 'getFolderBoardItems' | 'listCards' | 'listCompletedCards' | 'getCard' | 'createCard' | 'executeCard' | 'updateCard' | 'getCardExecution' | 'saveCardExecutionSettings' | 'getSessionsByIds' | 'setCardStatus' | 'getStarredFolders' | 'listNodes' | 'listNodeAgents' | 'listModelPresets'> = {
+  const api: Pick<ApiClient, 'sessionEventsUrl' | 'getTimeline' | 'uploadAttachment' | 'getPage' | 'getPlannerFolder' | 'getFolderSnapshot' | 'getPlannerFolderSessions' | 'getPlannerFolderSubfolders' | 'getFolderBoardItems' | 'listCards' | 'listCompletedCards' | 'getCard' | 'getCardProgress' | 'createCard' | 'executeCard' | 'updateCard' | 'getCardExecution' | 'saveCardExecutionSettings' | 'getSessionsByIds' | 'setCardStatus' | 'getStarredFolders' | 'listNodes' | 'listNodeAgents' | 'listModelPresets'> = {
     sessionEventsUrl: reviewSessionEventsUrl,
     // Entry-shell chat receives its public messages through actual SSE parsing.
-    getTimeline: async () => read({ messages: [], next_cursor: null }),
+    getTimeline: async () => {
+      const sample = typeof window === 'undefined'
+        ? null
+        : new URLSearchParams(window.location?.search ?? '').get('timelineSample');
+      if (sample === 'thawing') return read({ messages: [], next_cursor: null, code: 'SESSION_ARCHIVE_THAWING', retryAfterMs: 4000 });
+      if (sample === 'unavailable') return read({ messages: [], next_cursor: null, archive: { state: 'unavailable' } });
+      return read({ messages: [], next_cursor: null });
+    },
     // Mock upload only: the sample asset is served by the review export.
     uploadAttachment: async (_sessionId, nodeId, file) => ({ path: file.uri, filename: file.name, node_id: nodeId }),
     getPage:async id=>read({page:{...starredFolders[0].page,id,title:entryShellFolders.find((folder) => folder.projectPageId === id)?.name ?? starredFolders[0].page.title},blocks:[],stateVector:''}),
@@ -264,6 +279,25 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
       const offset=Number(params.cursor??0),limit=params.limit??60;
       return read({cards:filtered.slice(offset,offset+limit),nextCursor:offset+limit<filtered.length?String(offset+limit):null});
     },
+    getCardProgress: async (id) => read(id === 'public-review-1' ? {
+      cardId: id, sessionIds: ['public-session'], bundles: [
+        { milestone: { id: 'sample-now-1', at: '2026-10-01T01:00:00Z', text: '요청을 확인하고 있습니다.', ask: null, turn: 'agent' }, entries: [
+          { sessionId: 'public-session', eventId: 1, startedAt: '2026-10-01T01:01:00Z', at: '2026-10-01T01:02:00Z', text: '작업 대상을 살펴보았습니다.', truncated: false },
+        ] },
+        { milestone: { id: 'sample-now-2', at: '2026-10-01T01:10:00Z', text: '화면을 확인하고 있습니다.', ask: null, turn: 'agent' }, entries: [
+          { sessionId: 'public-session', eventId: 2, startedAt: '2026-10-01T01:11:00Z', at: '2026-10-01T01:12:00Z', text: '폰과 아이패드 화면을 확인했습니다.', truncated: false },
+          { sessionId: 'public-session', eventId: 3, startedAt: '2026-10-01T01:11:00Z', at: '2026-10-01T01:13:00Z', text: '긴 경과 첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄', truncated: false },
+        ] },
+        ...(options.progressCases ? [
+          { milestone: { id: 'sample-ask', at: '2026-10-01T01:20:00Z', text: '', ask: '이정표 질문으로 보여 주세요.', turn: 'agent' }, entries: [
+            { sessionId: 'public-session', eventId: 4, startedAt: '2026-10-01T01:20:00Z', at: '2026-10-01T01:21:00Z', text: '질문 이정표의 경과', truncated: false },
+          ] },
+          { milestone: { id: 'sample-blank', at: '2026-10-01T01:30:00Z', text: '', ask: '', turn: 'agent' }, entries: [
+            { sessionId: 'public-session', eventId: 5, startedAt: '2026-10-01T01:30:00Z', at: '2026-10-01T01:31:00Z', text: '빈 이정표의 경과', truncated: false },
+          ] },
+        ] : []),
+      ],
+    } : { cardId: id, sessionIds: [], bundles: [] }),
     getCard: async (id) => {
       if (options.directCardTouch && id.startsWith('public-direct-error-') && !failedDirectReads.has(id)) {
         failedDirectReads.add(id);
@@ -328,24 +362,27 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
       { id: 'public-exhausted-long-agent', name: '긴 소진 모델 예시 에이전트', default_preset: 'public-exhausted-long-model' },
     ] }),
     listModelPresets: async () => read({ model_presets: state === 'empty' ? [] : [
-    { id: "gemini-3.8-flash", label: "Gemini - 3.8 Flash", backend: "antigravity", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: { status: "ok" as const, headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: "2026-10-20T16:54:02Z", observed_at: "2026-10-14T00:00:00Z", quota_label: "7일" } },
+    { id: "gemini-3.8-uniform", label: "Gemini - 3.8 Flash", backend: "antigravity", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: { status: "ok" as const, headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: "2026-10-20T16:54:02Z", observed_at: "2026-10-14T00:00:00Z", quota_label: "7일" } },
     { id: "gemini-4-argon", label: "Gemini - 4 Argon", backend: "antigravity", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: { status: "ok" as const, headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: "2026-10-20T16:54:02Z", observed_at: "2026-10-14T00:00:00Z", quota_label: "7일" } },
       { id: 'public-model', label: '사용 가능한 예시 모델', backend: 'codex', available: true,
         reason: null, reason_label: null, resets_at: null, usage_warning: false },
       { id: 'public-exhausted-model', label: '사용량 소진 예시 모델', backend: 'codex', available: true,
-        reason: 'quota_exhausted', reason_label: '7일 사용량 제한', resets_at: new Date(2030, 10, 28, 12, 20).toISOString(), usage_warning: false },
-      { id: 'public-exhausted-long-model', label: 'Codex - 6.1 Sol', backend: 'codex', available: true,
-        reason: 'quota_exhausted', reason_label: '7일 사용량 제한', resets_at: new Date(2030, 10, 28, 12, 20).toISOString(), usage_warning: false },
+        reason: 'quota_exhausted', reason_window: 'seven_day', quota_label: '7일', reason_label: '7일 사용량 제한', resets_at: new Date(2030, 10, 28, 12, 20).toISOString(), usage_warning: false },
+      { id: 'public-exhausted-long-model', label: 'Codex - 6.1 Quebec', backend: 'codex', available: true,
+        reason: 'quota_exhausted', reason_window: 'seven_day', quota_label: '7일', reason_label: '7일 사용량 제한', resets_at: new Date(2030, 10, 28, 12, 20).toISOString(), usage_warning: false },
       { id: 'public-rejected-model', label: '거부 중 예시 모델', backend: 'codex', available: false,
-        reason: 'limit_rejected', reason_label: '5시간 한도 거부 중', resets_at: rejectedTodayResetAt, usage_warning: false },
-      { id: 'public-rejected-weekly-model', label: 'Claude - Fable', backend: 'claude', available: false,
-        reason: 'limit_rejected', reason_label: '7일 한도 거부 중', resets_at: '2030-01-02T03:04:00.000Z', usage_warning: false },
+        reason: 'limit_rejected', reason_window: 'five_hour', reason_label: '5시간 한도 거부 중', resets_at: rejectedTodayResetAt, usage_warning: false },
+      { id: 'public-rejected-weekly-model', label: 'Claude - Model A', backend: 'claude', available: false,
+        reason: 'limit_rejected', reason_window: 'seven_day', reason_label: '7일 한도 거부 중', resets_at: '2030-01-02T03:04:00.000Z', usage_warning: false },
       { id: 'public-unavailable-model', label: '사용 불가 예시 모델', backend: 'codex', available: false,
-        reason: 'limit', reason_label: '공개 예시: 사용량 한도', resets_at: null, usage_warning: false },
+        reason: 'env_unresolved', reason_label: '키 미설정', resets_at: null, usage_warning: false },
     ] }),
   };
-  // Existing injected API contracts accept ApiClient. This object implements
-  // only the methods the samples use and has no transport or fallback client.
+  const query = typeof window === 'undefined' ? null : new URLSearchParams(window.location?.search ?? '');
+  if (query?.get('section') === 'cardDesk' && query.has('evidence')) {
+    const attachments = buildAttachmentReviewApi(api as ApiClient);
+    return { ...api, readAttachmentMedia: (_id: string, context: Parameters<ApiClient['readAttachmentMedia']>[1]) => attachments.readAttachmentMedia('review-attachment-video', context) } as ApiClient;
+  }
   return api as ApiClient;
 }
 export function message(type: SessionEvent['type'], text: string): SessionEvent {

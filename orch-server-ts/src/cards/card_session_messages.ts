@@ -16,12 +16,13 @@ export async function readCardSessionMessages(
 ): Promise<CardSessionMessages> {
   const requested = typeof query?.sessionId === "string" ? query.sessionId.trim() : "";
   const linked = (sessionId: string) => detail.card.assignee_session_id === sessionId
-    || detail.sessions.some(session => session.session_id === sessionId);
+    || detail.sessions.some(session => session.session_id === sessionId)
+    || detail.descendantSessions.some(session => session.session_id === sessionId);
   if (requested && !linked(requested)) throw new CardOperationError("카드에 연결된 세션이 아닙니다.", 422);
   const targetSessionId = requested || detail.card.assignee_session_id || firstSessionId(detail) || null;
   if (targetSessionId === null) return { sessionId: null, session: null, busy: false, tool: null, items: [] };
 
-  const sessionRow = detail.sessions.find(session => session.session_id === targetSessionId) ?? null;
+  const sessionRow = [...detail.sessions, ...detail.descendantSessions].find(session => session.session_id === targetSessionId) ?? null;
   return await readSessionConversation(sql, targetSessionId, sessionRow, detail.card.assignee_agent_id, query?.limit);
 }
 function firstSessionId(detail: CardDetail): string | null {

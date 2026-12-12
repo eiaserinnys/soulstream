@@ -12,6 +12,7 @@ export interface NewSessionFolderSelectorProps {
   onFolderChange: (folderId: string | null) => void;
   label?: string;
   placeholder?: string;
+  triggerId?: string;
 }
 
 export function NewSessionFolderSelector({
@@ -20,6 +21,7 @@ export function NewSessionFolderSelector({
   onFolderChange,
   label,
   placeholder,
+  triggerId,
 }: NewSessionFolderSelectorProps) {
   const { t } = useTranslation();
   const options = useMemo(() => buildFolderTreeOptions(folders), [folders]);
@@ -29,12 +31,12 @@ export function NewSessionFolderSelector({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-xs font-medium text-muted-foreground">{label ?? t("ui.folder.label")}</label>
+      {triggerId ? null : <label className="text-xs font-medium text-muted-foreground">{label ?? t("ui.folder.label")}</label>}
       <Select
         value={selectedFolderId ?? ""}
         onValueChange={(value) => onFolderChange(value || null)}
       >
-        <SelectTrigger>
+        <SelectTrigger id={triggerId}>
           <span className={cn("flex-1 truncate", !selectedFolder && "text-muted-foreground/72")}>
             {selectedFolder?.name ?? placeholder ?? t("ui.folder.select")}
           </span>

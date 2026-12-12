@@ -7,18 +7,19 @@ import { SettingFieldWidget, type SettingField } from "../components/config/Sett
 import { defaultRecurringSchedule, type RecurringScheduleDraft } from "../lib/recurring-schedule";
 import type { NodeModelPresetCatalog } from "../lib/use-node-model-preset-catalog";
 import "./v3-context-succession.css";
+import { AgentSettingsReviewSample } from "./ComponentsReviewAgentSettings";
 
-const agents: AgentInfo[] = [{ id: "roselin", name: "로젤린" }, { id: "seosoyoung", name: "서소영" }];
+const agents: AgentInfo[] = [{ id: "agent-q", name: "라온빈" }, { id: "agent-s", name: "새마음" }];
 const rejectedTodayResetAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 const catalog: NodeModelPresetCatalog = {
   nodeId: "components-local", status: "ready", presets: [
-    { id: "gemini-3.8-flash", label: "Gemini - 3.8 Flash", backend: "antigravity", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: { status: "ok" as const, headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: "2026-10-20T16:54:02Z", observed_at: "2026-10-14T00:00:00Z", quota_label: "7일" } },
+    { id: "gemini-3.8-uniform", label: "Gemini - 3.8 Flash", backend: "antigravity", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: { status: "ok" as const, headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: "2026-10-20T16:54:02Z", observed_at: "2026-10-14T00:00:00Z", quota_label: "7일" } },
     { id: "gemini-4-argon", label: "Gemini - 4 Argon", backend: "antigravity", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false, weekly_headroom: { status: "ok" as const, headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: "2026-10-20T16:54:02Z", observed_at: "2026-10-14T00:00:00Z", quota_label: "7일" } },
-    { id: "sol", label: "Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
-    { id: "exhausted-sol", label: "Sol (사용량 소진 예시)", backend: "codex", available: true, reason: "quota_exhausted", reason_label: "7일 사용량 제한", resets_at: null, usage_warning: false },
+    { id: "sol", label: "Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
+    { id: "exhausted-sol", label: "Quebec (사용량 소진 예시)", backend: "codex", available: true, reason: "quota_exhausted", reason_label: "7일 사용량 제한", resets_at: null, usage_warning: false },
     { id: "rejected-opus", label: "Claude - Opus", backend: "claude", available: false, reason: "limit_rejected", reason_label: "5시간 한도 거부 중", resets_at: rejectedTodayResetAt, usage_warning: false },
-    { id: "rejected-fable", label: "Claude - Fable", backend: "claude", available: false, reason: "limit_rejected", reason_label: "7일 한도 거부 중", resets_at: "2030-01-02T03:04:00.000Z", usage_warning: false },
-    { id: "unavailable-astra", label: "Codex - 6 Astra", backend: "codex", available: false, reason: "disabled", reason_label: "사용 불가", resets_at: null, usage_warning: false },
+    { id: "rejected-model-a", label: "Claude - Model A", backend: "claude", available: false, reason: "limit_rejected", reason_label: "7일 한도 거부 중", resets_at: "2030-01-02T03:04:00.000Z", usage_warning: false },
+    { id: "unavailable-astra", label: "Codex - 6 Kilo", backend: "codex", available: false, reason: "disabled", reason_label: "사용 불가", resets_at: null, usage_warning: false },
   ],
 };
 const fields: SettingField[] = [
@@ -30,7 +31,7 @@ const fields: SettingField[] = [
 
 /** Real fields with local catalogs and callbacks; no settings or session mutations. */
 export function ComponentsReviewControls() {
-  const [agent, setAgent] = useState("roselin");
+  const [agent, setAgent] = useState("agent-q");
   const [model, setModel] = useState("sol");
   const [schedule, setSchedule] = useState<RecurringScheduleDraft>(() => ({ ...defaultRecurringSchedule(), mode: "monthly", monthDays: [1, 15, 28] }));
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map(field => [field.key, String(field.value)])));
@@ -53,5 +54,6 @@ export function ComponentsReviewControls() {
       <p className="v3-components-label">RecurringScheduleEditor · 매월 날짜</p>
       <RecurringScheduleEditor value={schedule} onChange={setSchedule} scheduleKind="recurring" />
     </div>
+    <AgentSettingsReviewSample/>
   </div>;
 }

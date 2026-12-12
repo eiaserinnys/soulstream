@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { SessionFilesDiffReviewSample } from "./SessionFilesDiffReviewSample";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 vi.mock("@seosoyoung/soul-ui", () => ({
   Button: ({ children, ...props }: any) => <button {...props}>{children}</button>,
@@ -12,11 +12,10 @@ vi.mock("@seosoyoung/soul-ui", () => ({
   formatWorkspaceTime: (value: string) => value,
 }));
 vi.mock("@seosoyoung/soul-ui/components/AttachmentViewer", () => ({ AttachmentViewer: () => null }));
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 it("shows the real panel in each diff review state without a server", async () => {
-  const host = document.createElement("div"); document.body.append(host);
-  const root = createRoot(host);
+  const { container: host, root } = createDomView();
   await act(async () => { root.render(<SessionFilesDiffReviewSample/>); });
   for (const [scene, expected] of [
     ["added", "새 파일"], ["deleted", "지움"], ["renamed", "바뀐 내용 없음"],

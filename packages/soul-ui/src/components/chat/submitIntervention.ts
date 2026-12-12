@@ -1,7 +1,7 @@
 import { appendAttachmentPathNotes } from "@soulstream/wire-schema/attachment-path-notes";
-import { dictionaries } from "@soulstream/i18n";
-import { extractErrorMessage } from "./submitErrors";
+import { dictionaries, type Language } from "@soulstream/i18n";
 import { readServerError } from "../../lib/server-http-error";
+import { extractErrorDetail } from "./submitErrors";
 import type { InterveneResponse } from "../../shared/api-types";
 import type { ReportContextItem } from '../../shared/persistent-report';
 
@@ -14,7 +14,9 @@ export interface SubmitInterventionContext {
   attachmentPaths?: string[];
   /** fetch AbortController 의 signal. 이전 요청 취소 지원. */
   signal?: AbortSignal;
+  language?: Language;
   contextItems?: ReportContextItem[];
+  deliveryId?: string;
 }
 
 export interface SubmitInterventionResult {
@@ -25,8 +27,8 @@ export interface SubmitInterventionResult {
 }
 
 export class SubmitInterventionHttpError extends Error {
-  constructor(readonly detail: string | undefined, readonly status: number, readonly code?: string) {
-    super(detail ?? dictionaries.ko.ui.chat.unknownError);
+  constructor(readonly detail: string | null, readonly status: number, language: Language = "en", readonly code?: string) {
+    super(detail ?? dictionaries[language].ui.chat.unknownError);
     this.name = "SubmitInterventionHttpError";
   }
 }
@@ -50,6 +52,7 @@ export async function submitIntervention(
       body: JSON.stringify({
         text: messageText,
         user: "dashboard",
+        ...(ctx.deliveryId ? { delivery_id: ctx.deliveryId, ack_mode: "durable" } : {}),
         ...(ctx.contextItems?.length ? { context_items: ctx.contextItems } : {}),
         ...(attachmentPaths && attachmentPaths.length > 0
           ? { attachmentPaths }
@@ -63,9 +66,11 @@ export async function submitIntervention(
     const body = await response
       .json()
       .catch(() => undefined);
+    const detail = extractErrorDetail(body);
     throw new SubmitInterventionHttpError(
-      body?.detail != null || body?.error != null ? extractErrorMessage(body, response.status) : undefined,
+      detail?.trim() ? detail : null,
       response.status,
+      ctx.language,
       readServerError(body).code,
     );
   }

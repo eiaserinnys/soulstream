@@ -16,20 +16,50 @@ import {
   type ProviderLimitRejection,
 } from "../src/usage/provider_limit_rejection.js";
 import type { NodeConnectionSnapshot } from "../src/node/registry_types.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const preset: StaticModelPreset = {
-  id: "claude-fable",
-  label: "Claude - Fable",
+  id: "claude-mike",
+  label: "Claude - Mike",
   backend: "claude",
   available: true,
   usage_provider: "claude",
-  usage_model_id: "fable",
+  usage_model_id: "mike",
+};
+const tangoPreset: StaticModelPreset = { ...preset, id: "claude-tango", label: "Claude - Tango", usage_model_id: "model-tango" };
+const quebecPreset: StaticModelPreset = {
+  id: "codex-5.6-quebec",
+  label: "Codex - 5.6 Quebec",
+  backend: "codex",
+  available: true,
+  usage_provider: "codex",
+  usage_model_id: "gpt-model-p",
 };
 
 const now = new Date("2026-07-28T03:00:00.000Z");
+const nowSeconds = now.getTime() / 1_000;
+const DAY = 24 * 60 * 60;
+const T04 = "2026-07-28T04:00:00.000Z";
+const T05 = "2026-07-28T05:00:00.000Z";
+const T06 = "2026-07-28T06:00:00.000Z";
+const T07 = "2026-07-28T07:00:00.000Z";
+const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1_000);
+
+const UNAVAILABLE_HEADROOM = {
+  status: "unavailable",
+  headroom: null,
+  remaining_percent: null,
+  window_remaining_percent: null,
+  resets_at: null,
+  observed_at: null,
+  quota_label: null,
+  blocking_quota: null,
+};
+
+type Providers = UsageSummarySnapshot["nodes"][number]["providers"];
+type PoolRejections = NonNullable<Parameters<typeof resolvePresetAvailability>[5]>;
 
 function provider(
   overrides: Partial<UsageSummaryProvider> = {},
@@ -47,10 +77,7 @@ function provider(
   };
 }
 
-function summary(
-  claude: UsageSummaryProvider | null,
-  stale = false,
-): UsageSummarySnapshot {
+function summaryWith(providers: Partial<Providers>, stale = false): UsageSummarySnapshot {
   return {
     generatedAt: now.toISOString(),
     collectedAt: now.toISOString(),
@@ -60,88 +87,104 @@ function summary(
         fetchedAt: now.toISOString(),
         stale,
         staleSince: stale ? now.toISOString() : null,
-        providers: {
-          claude: markProviderStale(claude, stale),
-          codex: null,
-          antigravity: null,
-          opencode_go: null,
-        },
+        providers: { claude: null, codex: null, antigravity: null, opencode_go: null, ...providers },
       },
     ],
   };
 }
 
-function markProviderStale(
-  value: UsageSummaryProvider | null,
-  stale: boolean,
-): UsageSummaryProvider | null {
-  return value === null || !stale ? value : { ...value, stale: true };
+function summary(claude: UsageSummaryProvider | null, stale = false): UsageSummarySnapshot {
+  return summaryWith({ claude: claude !== null && stale ? { ...claude, stale: true } : claude }, stale);
 }
 
-function quotaSummary(
-  providerName: "claude" | "codex",
-  quota: UsageSummaryQuota,
-): UsageSummarySnapshot {
-  const providers = {
-    claude: null,
-    codex: null,
-    antigravity: null,
-    opencode_go: null,
-  } as {
-    claude: UsageSummaryProvider | null;
-    codex: UsageSummaryProvider | null;
-    antigravity: UsageSummaryProvider | null;
-    opencode_go: UsageSummaryProvider | null;
-  };
-  providers[providerName] = provider({ quotas: [quota] });
-  return {
-    ...summary(null),
-    nodes: [{
-      nodeId: "node-a",
-      fetchedAt: now.toISOString(),
-      stale: false,
-      staleSince: null,
-      providers,
-    }],
-  };
+function quota(
+  id: string,
+  label: string,
+  window: UsageSummaryQuota["window"],
+  model: string | null,
+  remainingPercent: number,
+  resetAt: number,
+): UsageSummaryQuota {
+  return { id, label, window, model, remainingPercent, resetAt };
+}
+
+function exhaustedClaude(window: UsageSummaryQuota["window"]): UsageSummarySnapshot {
+  return summary(provider({
+    quotas: [quota("claude:weekly_scoped:mike", "Mike", window, "Mike", 0, nowSeconds + 3_600)],
+  }));
+}
+
+function resolvePreset(
+  target: StaticModelPreset,
+  usage: UsageSummarySnapshot,
+  rejectionValue: ProviderLimitRejection | null = null,
+  poolRejections: PoolRejections = [],
+): ModelPresetAvailability {
+  return resolvePresetAvailability("node-a", target, usage, now, rejectionValue, poolRejections);
+}
+
+function resolve(
+  usage: UsageSummarySnapshot,
+  rejectionValue: ProviderLimitRejection | null = null,
+  poolRejections: PoolRejections = [],
+): ModelPresetAvailability {
+  return resolvePreset(preset, usage, rejectionValue, poolRejections);
+}
+
+function poolRejection(
+  accountId: string,
+  scope: "all" | "mike",
+  rejectedUntil: string,
+  rateLimitType: string | null,
+): PoolRejections[number] {
+  return { accountId, scope, rejection: rejection(rejectedUntil, rateLimitType) };
+}
+
+function createService(options: {
+  node?: object;
+  nodeState?: object;
+  usage?: UsageSummarySnapshot;
+  limitRejection?: (nodeId: string, providerName: ProviderLimitProvider) => ProviderLimitRejection | null;
+  accounts?: (nodeId: string, accounts: readonly UsageSummaryClaudeAccount[]) => readonly UsageSummaryClaudeAccount[];
+} = {}): ModelPresetAvailabilityService {
+  return new ModelPresetAvailabilityService(
+    {
+      getConnectedNode: () => options.node as NodeConnectionSnapshot | undefined,
+      getNodeState: () => options.nodeState as NodeConnectionSnapshot | undefined,
+    },
+    {
+      getSummary: () => options.usage ?? summary(null),
+      getLimitRejection: options.limitRejection ?? (() => null),
+      getClaudePoolAccountsForAvailability: options.accounts ?? ((_nodeId, accounts) => accounts),
+    },
+    catalog, () => now,
+  );
+}
+
+function poolNode(capabilities: object = { claude_account_pool_v1: true }, presets: readonly object[] = [preset]) {
+  return { nodeId: "node-a", capabilities, modelPresets: presets };
 }
 
 describe("resolvePresetAvailability", () => {
   it("blocks statically unresolved env before applying usage", () => {
-    expect(resolvePresetAvailability(
-      "node-a",
+    expect(resolvePreset(
       { ...preset, available: false, reason: "env_unresolved" },
       summary(provider()),
-      now,
     )).toEqual({
-      id: "claude-fable",
-      label: "Claude - Fable",
+      id: "claude-mike",
+      label: "Claude - Mike",
       backend: "claude",
       available: false,
       reason: "env_unresolved",
       reason_label: "키 미설정",
       resets_at: null,
       usage_warning: false,
-      weekly_headroom: {
-        status: "unavailable",
-        headroom: null,
-        remaining_percent: null,
-        window_remaining_percent: null,
-        resets_at: null,
-        observed_at: null,
-        quota_label: null,
-        blocking_quota: null,
-      },
+      weekly_headroom: UNAVAILABLE_HEADROOM,
     });
   });
 
   it("blocks not_configured as not_authenticated", () => {
-    expect(resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(provider({ status: "not_configured" })),
-      now,
-    )).toMatchObject({
+    expect(resolve(summary(provider({ status: "not_configured" })))).toMatchObject({
       available: false,
       reason: "not_authenticated",
       reason_label: "미인증",
@@ -150,163 +193,85 @@ describe("resolvePresetAvailability", () => {
   });
 
   it("keeps a pool node available when another authenticated account remains usable", () => {
-    const result = resolvePresetAvailability(
-      "node-a",
-      preset,
+    const result = resolve(
       summary(poolProvider([poolAccount("account-a"), poolAccount("account-b")])),
-      now,
       null,
-      [{ accountId: "account-a", scope: "all", rejection: rejection("2026-07-28T04:00:00.000Z", "five_hour") }],
+      [poolRejection("account-a", "all", T04, "five_hour")],
     );
 
     expect(result).toMatchObject({ available: true, reason: null, usage_warning: false });
   });
 
-  it("applies a Fable-only rejection to Fable and leaves other Claude models available", () => {
+  it("applies a Mike-only rejection to Mike and leaves other Claude models available", () => {
     const usage = summary(poolProvider([poolAccount("account-a")]));
-    const fableRejection = [{
-      accountId: "account-a",
-      scope: "fable" as const,
-      rejection: rejection("2026-07-28T04:00:00.000Z", "seven_day"),
-    }];
+    const mikeRejection = [poolRejection("account-a", "mike", T04, "seven_day")];
 
-    expect(resolvePresetAvailability("node-a", preset, usage, now, null, fableRejection))
+    expect(resolve(usage, null, mikeRejection))
       .toMatchObject({ available: false, reason: "limit_rejected" });
-    expect(resolvePresetAvailability(
-      "node-a",
-      { ...preset, id: "claude-sonnet", label: "Claude - Sonnet", usage_model_id: "sonnet" },
-      usage,
-      now,
-      null,
-      fableRejection,
-    )).toMatchObject({ available: true, reason: null });
+    expect(resolvePreset(tangoPreset, usage, null, mikeRejection))
+      .toMatchObject({ available: true, reason: null });
   });
 
   it("uses each account's maximum applicable reset and the pool's earliest finite reset", () => {
     const accounts = [
-      poolAccount("account-a", { until: "2026-07-28T05:00:00.000Z", scope: "all" }),
-      poolAccount("account-b", { until: "2026-07-28T04:00:00.000Z", scope: "all" }),
+      poolAccount("account-a", { until: T05, scope: "all" }),
+      poolAccount("account-b", { until: T04, scope: "all" }),
     ];
-    const result = resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(poolProvider(accounts)),
-      now,
-      null,
-      [
-        { accountId: "account-a", scope: "fable", rejection: rejection("2026-07-28T07:00:00.000Z", "seven_day") },
-        { accountId: "account-b", scope: "fable", rejection: rejection("2026-07-28T06:00:00.000Z", "seven_day") },
-      ],
-    );
+    const result = resolve(summary(poolProvider(accounts)), null, [
+      poolRejection("account-a", "mike", T07, "seven_day"),
+      poolRejection("account-b", "mike", T06, "seven_day"),
+    ]);
 
-    expect(result).toMatchObject({
-      available: false,
-      reason: "limit_rejected",
-      resets_at: "2026-07-28T06:00:00.000Z",
-    });
+    expect(result).toMatchObject({ available: false, reason: "limit_rejected", resets_at: T06 });
   });
 
-  it("uses worker scope summaries for separate all and Fable recovery times", () => {
-    const account = poolAccount("account-a", { until: "2026-07-28T05:00:00.000Z", scope: "all" });
-    const usage = summary(poolProvider([account], {
-      pool: poolAggregate(0, 1, "2026-07-28T05:00:00.000Z"),
-      fable_pool: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z"),
-    }));
-    const allScopeEvent = [{
-      accountId: account.id,
-      scope: "all" as const,
-      rejection: rejection("2026-07-28T05:00:00.000Z", "five_hour"),
-    }];
+  it("uses worker scope summaries for separate all and Mike recovery times", () => {
+    const account = poolAccount("account-a", { until: T05, scope: "all" });
+    const usage = summary(poolProvider([account], scopedPools(T05, T07)));
 
-    expect(resolvePresetAvailability("node-a", preset, usage, now))
-      .toMatchObject({ available: false, reason: "limit_rejected", resets_at: "2026-07-28T07:00:00.000Z" });
-    expect(resolvePresetAvailability("node-a", preset, usage, now, null, allScopeEvent))
-      .toMatchObject({ available: false, reason: "limit_rejected", resets_at: "2026-07-28T07:00:00.000Z" });
-    expect(resolvePresetAvailability(
-      "node-a",
-      { ...preset, id: "claude-sonnet", label: "Claude - Sonnet", usage_model_id: "sonnet" },
-      usage,
-      now,
-    )).toMatchObject({ available: false, reason: "limit_rejected", resets_at: "2026-07-28T05:00:00.000Z" });
-    expect(resolvePresetAvailability(
-      "node-a",
-      preset,
-      usage,
-      new Date("2026-07-28T07:00:00.000Z"),
-    )).toMatchObject({ available: true, reason: null });
+    expect(resolve(usage))
+      .toMatchObject({ available: false, reason: "limit_rejected", resets_at: T07 });
+    expect(resolve(usage, null, [poolRejection(account.id, "all", T05, "five_hour")]))
+      .toMatchObject({ available: false, reason: "limit_rejected", resets_at: T07 });
+    expect(resolvePreset(tangoPreset, usage))
+      .toMatchObject({ available: false, reason: "limit_rejected", resets_at: T05 });
+    expect(resolvePresetAvailability("node-a", preset, usage, new Date(T07)))
+      .toMatchObject({ available: true, reason: null });
   });
 
   it("keeps known auth failures and scoped rejection evidence when usage is stale", () => {
     for (const authState of ["needs_relogin", "logging_in"] as const) {
-      expect(resolvePresetAvailability(
-        "node-a",
-        preset,
-        summary(poolProvider([poolAccount("account-a", null, authState)]), true),
-        now,
-      )).toMatchObject({
-        available: false,
-        reason: "not_authenticated",
-        usage_warning: true,
-      });
+      expect(resolve(summary(poolProvider([poolAccount("account-a", null, authState)]), true)))
+        .toMatchObject({ available: false, reason: "not_authenticated", usage_warning: true });
     }
 
-    expect(resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(poolProvider([poolAccount("account-a")], {
-        pool: poolAggregate(0, 1, "2026-07-28T05:00:00.000Z"),
-        fable_pool: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z"),
-      }), true),
-      now,
-    )).toMatchObject({
-      available: false,
-      reason: "limit_rejected",
-      resets_at: "2026-07-28T07:00:00.000Z",
-      usage_warning: true,
-    });
+    expect(resolve(summary(poolProvider([poolAccount("account-a")], scopedPools(T05, T07)), true)))
+      .toMatchObject({ available: false, reason: "limit_rejected", resets_at: T07, usage_warning: true });
   });
 
   it("keeps a finite recovery when another account is blocked indefinitely", () => {
-    const result = resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(poolProvider([
-        poolAccount("account-a", { until: null, scope: "all" }),
-        poolAccount("account-b", { until: "2026-07-28T06:00:00.000Z", scope: "all" }),
-      ])),
-      now,
-    );
+    const result = resolve(summary(poolProvider([
+      poolAccount("account-a", { until: null, scope: "all" }),
+      poolAccount("account-b", { until: T06, scope: "all" }),
+    ])));
 
-    expect(result).toMatchObject({ available: false, reason: "limit_rejected", resets_at: "2026-07-28T06:00:00.000Z" });
-    expect(resolvePresetAvailability(
-      "node-a", preset, summary(poolProvider([poolAccount("account-a", { until: null, scope: "all" })])), now,
-    )).toMatchObject({ available: false, reason: "limit_rejected", resets_at: null });
+    expect(result).toMatchObject({ available: false, reason: "limit_rejected", resets_at: T06 });
+    expect(resolve(summary(poolProvider([poolAccount("account-a", { until: null, scope: "all" })]))))
+      .toMatchObject({ available: false, reason: "limit_rejected", resets_at: null });
   });
 
   it("treats idle accounts as runnable and fully disabled or unauthenticated pools as unavailable", () => {
-    expect(resolvePresetAvailability(
-      "node-a", preset, summary(poolProvider([poolAccount("account-a", null, "idle")])), now,
-    )).toMatchObject({ available: true, reason: null, usage_warning: true });
-    expect(resolvePresetAvailability(
-      "node-a", preset, summary(poolProvider([poolAccount("account-a", null, "needs_relogin")])), now,
-    )).toMatchObject({ available: false, reason: "not_authenticated" });
-    expect(resolvePresetAvailability(
-      "node-a", preset, summary(poolProvider([poolAccount("account-a", null, "ok", false)])), now,
-    )).toMatchObject({ available: false, reason: "not_authenticated" });
+    expect(resolve(summary(poolProvider([poolAccount("account-a", null, "idle")]))))
+      .toMatchObject({ available: true, reason: null, usage_warning: true });
+    expect(resolve(summary(poolProvider([poolAccount("account-a", null, "needs_relogin")]))))
+      .toMatchObject({ available: false, reason: "not_authenticated" });
+    expect(resolve(summary(poolProvider([poolAccount("account-a", null, "ok", false)]))))
+      .toMatchObject({ available: false, reason: "not_authenticated" });
   });
 
   it("uses a fresh provider authentication failure before a remembered rejection", () => {
-    expect(resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(provider({ status: "not_configured" })),
-      now,
-      rejection("2026-07-28T04:00:00.000Z", "five_hour"),
-    )).toMatchObject({
-      available: false,
-      reason: "not_authenticated",
-      reason_label: "미인증",
-    });
+    expect(resolve(summary(provider({ status: "not_configured" })), rejection(T04, "five_hour")))
+      .toMatchObject({ available: false, reason: "not_authenticated", reason_label: "미인증" });
   });
 
   it.each([
@@ -315,17 +280,11 @@ describe("resolvePresetAvailability", () => {
     ["missing provider", summary(null, true), "한도 거부 중"],
     ["provider error", summary(provider({ status: "error" })), "한도 거부 중"],
   ] as const)("blocks a live rejection despite %s", (_label, usage, expectedLabel) => {
-    expect(resolvePresetAvailability(
-      "node-a",
-      preset,
-      usage,
-      now,
-      rejection("2026-07-28T04:00:00.000Z", "unknown"),
-    )).toMatchObject({
+    expect(resolve(usage, rejection(T04, "unknown"))).toMatchObject({
       available: false,
       reason: "limit_rejected",
       reason_label: expectedLabel,
-      resets_at: "2026-07-28T04:00:00.000Z",
+      resets_at: T04,
       usage_warning: false,
     });
   });
@@ -337,156 +296,82 @@ describe("resolvePresetAvailability", () => {
     ["custom", "한도 거부 중"],
     [null, "한도 거부 중"],
   ] as const)("labels the %s provider rejection", (rateLimitType, expected) => {
-    expect(resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(null, true),
-      now,
-      rejection("2026-07-28T04:00:00.000Z", rateLimitType),
-    ).reason_label).toBe(expected);
+    expect(resolve(summary(null, true), rejection(T04, rateLimitType)).reason_label).toBe(expected);
+  });
+
+  it.each([
+    ["five_hour", "five_hour"],
+    ["seven_day", "seven_day"],
+    ["seven_day_primary", "seven_day"],
+    ["custom", null],
+    [null, null],
+  ] as const)("reports the %s rejection window without a quota label", (rateLimitType, reasonWindow) => {
+    expect(resolve(summary(null, true), rejection(T04, rateLimitType)))
+      .toMatchObject({ reason: "limit_rejected", reason_window: reasonWindow, quota_label: null });
+  });
+
+  it("reports the rejected window for an account pool rejection", () => {
+    expect(resolve(summary(poolProvider([poolAccount("account-a")])), null, [
+      poolRejection("account-a", "mike", T04, "seven_day"),
+    ])).toMatchObject({ reason: "limit_rejected", reason_window: "seven_day", quota_label: null });
+  });
+
+  it.each([
+    ["5h", "five_hour"],
+    ["7d", "seven_day"],
+    ["168h", "seven_day"],
+    ["monthly", null],
+  ] as const)("reports the %s quota window and the provider quota label", (window, reasonWindow) => {
+    expect(resolve(exhaustedClaude(window)))
+      .toMatchObject({ reason: "quota_exhausted", reason_window: reasonWindow, quota_label: "Mike" });
   });
 
   it("expires a remembered rejection when now equals resetAt", () => {
-    expect(resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(provider()),
-      now,
-      rejection(now.toISOString(), "five_hour"),
-    )).toMatchObject({ available: true, reason: null, usage_warning: false });
+    expect(resolve(summary(provider()), rejection(now.toISOString(), "five_hour")))
+      .toMatchObject({ available: true, reason: null, usage_warning: false });
   });
 
   it("allows an active matching quota and exposes its reset as ISO", () => {
-    const resetAt = Math.floor(Date.parse("2026-07-28T04:00:00.000Z") / 1_000);
-    expect(resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(provider({
-        quotas: [
-          {
-            id: "claude:weekly_scoped:fable",
-            label: "Fable",
-            window: "7d",
-            model: "Fable",
-            remainingPercent: 0,
-            resetAt,
-          },
-        ],
-      })),
-      now,
-    )).toMatchObject({
+    expect(resolve(summary(provider({
+      quotas: [quota("claude:weekly_scoped:mike", "Mike", "7d", "Mike", 0, seconds(T04))],
+    })))).toMatchObject({
       available: true,
       reason: "quota_exhausted",
-      reason_label: "7일 (Fable) 사용량 제한",
-      resets_at: "2026-07-28T04:00:00.000Z",
+      reason_label: "7일 (Mike) 사용량 제한",
+      resets_at: T04,
     });
   });
 
   it("uses the collector quota label instead of exposing raw window identities", () => {
-    const resetAt = Math.floor(Date.parse("2026-07-28T04:00:00.000Z") / 1_000);
-    expect(resolvePresetAvailability(
-      "node-a",
-      {
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
-        backend: "codex",
-        available: true,
-        usage_provider: "codex",
-        usage_model_id: "gpt-5.6-sol",
-      },
-      {
-        ...summary(null),
-        nodes: [{
-          nodeId: "node-a",
-          fetchedAt: now.toISOString(),
-          stale: false,
-          staleSince: null,
-          providers: {
-            claude: null,
-            codex: provider({
-              quotas: [{
-                id: "codex:weekly",
-                label: "7일",
-                window: "168h",
-                model: null,
-                remainingPercent: 0,
-                resetAt,
-              }],
-            }),
-            antigravity: null,
-            opencode_go: null,
-          },
-        }],
-      },
-      now,
-    )).toMatchObject({
-      available: true,
-      reason_label: "7일 사용량 제한",
-    });
+    expect(resolvePreset(
+      quebecPreset,
+      summaryWith({ codex: provider({ quotas: [quota("codex:weekly", "7일", "168h", null, 0, seconds(T04))] }) }),
+    )).toMatchObject({ available: true, reason_label: "7일 사용량 제한" });
   });
 
   it.each([
     {
       name: "Claude 5h",
       preset,
-      providerName: "claude" as const,
-      quota: {
-        id: "claude:five_hour",
-        label: "5시간",
-        window: "5h",
-        model: null,
-        remainingPercent: 0,
-        resetAt: Math.floor(Date.parse("2026-07-28T04:00:00.000Z") / 1_000),
-      },
+      providers: { claude: [quota("claude:five_hour", "5시간", "5h", null, 0, seconds(T04))] },
       expected: "5시간 사용량 제한",
     },
     {
       name: "Claude 7d",
       preset,
-      providerName: "claude" as const,
-      quota: {
-        id: "claude:seven_day",
-        label: "7일",
-        window: "7d",
-        model: null,
-        remainingPercent: 0,
-        resetAt: Math.floor(Date.parse("2026-07-28T04:00:00.000Z") / 1_000),
-      },
+      providers: { claude: [quota("claude:seven_day", "7일", "7d", null, 0, seconds(T04))] },
       expected: "7일 사용량 제한",
     },
     {
-      name: "Claude weekly_scoped Fable",
+      name: "Claude weekly_scoped Mike",
       preset,
-      providerName: "claude" as const,
-      quota: {
-        id: "claude:weekly_scoped:fable",
-        label: "Fable",
-        window: "7d",
-        model: "Fable",
-        remainingPercent: 0,
-        resetAt: Math.floor(Date.parse("2026-07-28T04:00:00.000Z") / 1_000),
-      },
-      expected: "7일 (Fable) 사용량 제한",
+      providers: { claude: [quota("claude:weekly_scoped:mike", "Mike", "7d", "Mike", 0, seconds(T04))] },
+      expected: "7일 (Mike) 사용량 제한",
     },
     {
       name: "Codex 7d",
-      preset: {
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
-        backend: "codex" as const,
-        available: true,
-        usage_provider: "codex" as const,
-        usage_model_id: "gpt-5.6-sol",
-      },
-      providerName: "codex" as const,
-      quota: {
-        id: "codex:7d",
-        label: "7일",
-        window: "168h",
-        model: null,
-        remainingPercent: 0,
-        resetAt: Math.floor(Date.parse("2026-07-28T04:00:00.000Z") / 1_000),
-      },
+      preset: quebecPreset,
+      providers: { codex: [quota("codex:7d", "7일", "168h", null, 0, seconds(T04))] },
       expected: "7일 사용량 제한",
     },
     {
@@ -499,142 +384,44 @@ describe("resolvePresetAvailability", () => {
         usage_provider: "codex" as const,
         usage_model_id: "gpt-5.3-codex-spark",
       },
-      providerName: "codex" as const,
-      quota: {
-        id: "codex:gpt-5.3-codex-spark:primary",
-        label: "GPT-5.3-Codex-Spark 5시간",
-        window: "168h",
-        model: "gpt-5.3-codex-spark",
-        remainingPercent: 0,
-        resetAt: Math.floor(Date.parse("2026-07-28T04:00:00.000Z") / 1_000),
+      providers: {
+        codex: [quota("codex:gpt-5.3-codex-spark:primary", "GPT-5.3-Codex-Spark 5시간", "168h", "gpt-5.3-codex-spark", 0, seconds(T04))],
       },
       expected: "GPT-5.3-Codex-Spark 5시간 사용량 제한",
     },
-  ])("renders the live quota label for $name", ({
-    preset: casePreset,
-    providerName,
-    quota,
-    expected,
-  }) => {
-    expect(resolvePresetAvailability(
-      "node-a",
-      casePreset,
-      quotaSummary(providerName, quota),
-      now,
-    ).reason_label).toBe(expected);
+  ])("renders the live quota label for $name", ({ preset: casePreset, providers, expected }) => {
+    const usage = summaryWith(Object.fromEntries(
+      Object.entries(providers).map(([name, quotas]) => [name, provider({ quotas })]),
+    ) as Partial<Providers>);
+    expect(resolvePreset(casePreset, usage).reason_label).toBe(expected);
   });
 
   it("self-releases an exhausted quota after its reset before the next poll", () => {
-    const resetAt = Math.floor(Date.parse("2026-07-28T02:59:59.000Z") / 1_000);
-    expect(resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(provider({
-        quotas: [
-          {
-            id: "claude:five_hour",
-            label: "5시간",
-            window: "5h",
-            model: null,
-            remainingPercent: 0,
-            resetAt,
-          },
-        ],
-      })),
-      now,
-    )).toMatchObject({
-      available: true,
-      reason: null,
-      usage_warning: false,
-    });
+    expect(resolve(summary(provider({
+      quotas: [quota("claude:five_hour", "5시간", "5h", null, 0, seconds("2026-07-28T02:59:59.000Z"))],
+    })))).toMatchObject({ available: true, reason: null, usage_warning: false });
   });
 
   it("does not apply a model-scoped Codex quota to a different preset", () => {
-    const usage: UsageSummarySnapshot = {
-      ...summary(null),
-      nodes: [{
-        nodeId: "node-a",
-        fetchedAt: now.toISOString(),
-        stale: false,
-        staleSince: null,
-        providers: {
-          claude: null,
-          codex: provider({
-            quotas: [
-              {
-                id: "codex:model:lunar",
-                label: "Lunar",
-                window: "7d",
-                model: "gpt-5.6-lunar",
-                remainingPercent: 0,
-                resetAt:
-                  Math.floor(Date.parse("2026-07-28T04:00:00.000Z") / 1_000),
-              },
-            ],
-          }),
-          antigravity: null,
-          opencode_go: null,
-        },
-      }],
-    };
-    expect(resolvePresetAvailability(
-      "node-a",
-      {
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
-        backend: "codex",
-        available: true,
-        usage_provider: "codex",
-        usage_model_id: "gpt-5.6-sol",
-      },
-      usage,
-      now,
-    )).toMatchObject({
-      available: true,
-      reason: null,
-      usage_warning: false,
+    const usage = summaryWith({
+      codex: provider({ quotas: [quota("codex:model:lunar", "Oscarr", "7d", "gpt-model-or", 0, seconds(T04))] }),
     });
+    expect(resolvePreset(quebecPreset, usage))
+      .toMatchObject({ available: true, reason: null, usage_warning: false });
   });
 
   it("uses the lowest applicable 7-day candidate and excludes short or other-model quotas", () => {
-    const weeklyResetAt = now.getTime() / 1_000 + 565_488;
-    const quotaResetAt = now.getTime() / 1_000 + 7 * 24 * 60 * 60;
-    const availability = resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(provider({
-        weeklyRemainingPercent: 83,
-        weeklyResetAt,
-        observedAt: now.toISOString(),
-        quotas: [
-          {
-            id: "claude:five_hour",
-            label: "5시간",
-            window: "5h",
-            model: null,
-            remainingPercent: 0,
-            resetAt: now.getTime() / 1_000 + 60,
-          },
-          {
-            id: "claude:weekly:other",
-            label: "Other model",
-            window: "7d",
-            model: "Other",
-            remainingPercent: 1,
-            resetAt: quotaResetAt,
-          },
-          {
-            id: "claude:weekly:fable",
-            label: "Fable",
-            window: "168h",
-            model: "Fable",
-            remainingPercent: 30,
-            resetAt: quotaResetAt,
-          },
-        ],
-      })),
-      now,
-    );
+    const quotaResetAt = nowSeconds + 7 * DAY;
+    const availability = resolve(summary(provider({
+      weeklyRemainingPercent: 83,
+      weeklyResetAt: nowSeconds + 565_488,
+      observedAt: now.toISOString(),
+      quotas: [
+        quota("claude:five_hour", "5시간", "5h", null, 0, nowSeconds + 60),
+        quota("claude:weekly:other", "Other model", "7d", "Other", 1, quotaResetAt),
+        quota("claude:weekly:mike", "Mike", "168h", "Mike", 30, quotaResetAt),
+      ],
+    })));
 
     expect(availability.weekly_headroom).toEqual({
       status: "ok",
@@ -643,32 +430,24 @@ describe("resolvePresetAvailability", () => {
       window_remaining_percent: 100,
       resets_at: new Date(quotaResetAt * 1_000).toISOString(),
       observed_at: now.toISOString(),
-      quota_label: "Fable",
-      blocking_quota: { label: "5시간 사용량 제한", resets_at: new Date((now.getTime() / 1_000 + 60) * 1_000).toISOString() },
+      quota_label: "Mike",
+      blocking_quota: { label: "5시간 사용량 제한", resets_at: new Date((nowSeconds + 60) * 1_000).toISOString() },
     });
   });
 
   it("returns null headroom when the preset has no usage provider", () => {
-    expect(resolvePresetAvailability(
-      "node-a",
+    expect(resolvePreset(
       { ...preset, usage_provider: null },
       summary(provider({ weeklyRemainingPercent: 80 })),
-      now,
     ).weekly_headroom).toBeNull();
   });
 
   it("keeps the last successful value and marks it stale with a stale node snapshot", () => {
-    const resetAt = now.getTime() / 1_000 + 7 * 24 * 60 * 60;
-    expect(resolvePresetAvailability(
-      "node-a",
-      preset,
-      summary(provider({
-        weeklyRemainingPercent: 61,
-        weeklyResetAt: resetAt,
-        observedAt: now.toISOString(),
-      }), true),
-      now,
-    ).weekly_headroom).toMatchObject({
+    expect(resolve(summary(provider({
+      weeklyRemainingPercent: 61,
+      weeklyResetAt: nowSeconds + 7 * DAY,
+      observedAt: now.toISOString(),
+    }), true)).weekly_headroom).toMatchObject({
       status: "stale",
       headroom: -39,
       remaining_percent: 61,
@@ -680,24 +459,19 @@ describe("resolvePresetAvailability", () => {
     ["provider error", summary(provider({ status: "error" }))],
     ["missing weekly numbers", summary(provider())],
   ])("marks %s weekly data unavailable", (_label, usage) => {
-    expect(resolvePresetAvailability("node-a", preset, usage, now).weekly_headroom)
-      .toMatchObject({
-        status: "unavailable",
-        headroom: null,
-        remaining_percent: null,
-        window_remaining_percent: null,
-      });
+    expect(resolve(usage).weekly_headroom).toMatchObject({
+      status: "unavailable",
+      headroom: null,
+      remaining_percent: null,
+      window_remaining_percent: null,
+    });
   });
 
   it.each([
     ["provider error", summary(provider({ status: "error" }))],
     ["stale snapshot", summary(provider({ status: "not_configured" }), true)],
   ])("keeps the preset selectable with a warning for %s", (_label, usage) => {
-    expect(resolvePresetAvailability("node-a", preset, usage, now)).toMatchObject({
-      available: true,
-      reason: null,
-      usage_warning: true,
-    });
+    expect(resolve(usage)).toMatchObject({ available: true, reason: null, usage_warning: true });
   });
 
   it("returns the per-account pool state on Claude pool presets", () => {
@@ -706,170 +480,80 @@ describe("resolvePresetAvailability", () => {
       usage: {
         five_hour: null,
         seven_day: { used_percent: 40, resets_at: "2026-07-29T03:00:00.000Z" },
-        fable_weekly: { used_percent: 20, resets_at: "2026-07-30T03:00:00.000Z" },
+        scoped: [{ key: "mike", label: "Mike", used_percent: 20, resets_at: "2026-07-30T03:00:00.000Z" }],
       },
     };
     const accountB = {
-      ...poolAccount("account-b", { until: "2026-07-28T06:00:00.000Z", scope: "fable" }),
+      ...poolAccount("account-b", { until: T06, scope: "mike" }),
       usage: {
         five_hour: null,
         seven_day: { used_percent: 110, resets_at: 123 },
-        fable_weekly: "unknown",
+        scoped: "unknown" as unknown as [],
       },
     };
     const accountC = {
       ...poolAccount("account-c", { until: null, scope: "all" }),
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
     };
     const usage = summary(poolProvider([accountA, accountB, accountC], {
       pool: poolAggregate(1, 3, null),
-      fable_pool: poolAggregate(0, 3, "2026-07-28T06:00:00.000Z"),
+      scoped_pools: { mike: poolAggregate(0, 3, T06) },
     }));
     const rejections = [
-      { accountId: "account-a", scope: "all" as const, rejection: rejection("2026-07-28T05:00:00.000Z", "five_hour") },
-      { accountId: "account-b", scope: "all" as const, rejection: rejection("2026-07-28T02:00:00.000Z", null) },
+      poolRejection("account-a", "all", T05, "five_hour"),
+      poolRejection("account-b", "all", "2026-07-28T02:00:00.000Z", null),
     ];
-    const sonnetPreset = { ...preset, id: "claude-sonnet", label: "Claude - Sonnet", usage_model_id: "sonnet" };
 
-    expect(resolvePresetAvailability("node-a", sonnetPreset, usage, now, null, rejections).account_pool).toEqual({
+    expect(resolvePreset(tangoPreset, usage, null, rejections).account_pool).toEqual({
       available_count: 1,
       total_count: 3,
       accounts: [
-        {
-          id: "account-a",
-          email: "account-a@example.com",
-          plan: null,
-          enabled: true,
-          auth_state: "ok",
-          active_sessions: 0,
-          remaining_percent: 60,
-          resets_at: "2026-07-29T03:00:00.000Z",
-          blocked: true,
-          blocked_until: "2026-07-28T05:00:00.000Z",
-        },
-        {
-          id: "account-b",
-          email: "account-b@example.com",
-          plan: null,
-          enabled: true,
-          auth_state: "ok",
-          active_sessions: 0,
-          remaining_percent: 0,
-          resets_at: null,
-          blocked: false,
-          blocked_until: null,
-        },
-        {
-          id: "account-c",
-          email: "account-c@example.com",
-          plan: null,
-          enabled: true,
-          auth_state: "ok",
-          active_sessions: 0,
-          remaining_percent: null,
-          resets_at: null,
-          blocked: true,
-          blocked_until: null,
-        },
+        poolRow("account-a", 60, "2026-07-29T03:00:00.000Z", true, T05),
+        poolRow("account-b", 0, null, false, null),
+        poolRow("account-c", null, null, true, null),
       ],
     });
 
-    expect(resolvePresetAvailability("node-a", preset, usage, now, null, rejections).account_pool).toEqual({
+    expect(resolve(usage, null, rejections).account_pool).toEqual({
       available_count: 0,
       total_count: 3,
       accounts: [
-        {
-          id: "account-a",
-          email: "account-a@example.com",
-          plan: null,
-          enabled: true,
-          auth_state: "ok",
-          active_sessions: 0,
-          remaining_percent: 80,
-          resets_at: "2026-07-30T03:00:00.000Z",
-          blocked: true,
-          blocked_until: "2026-07-28T05:00:00.000Z",
-        },
-        {
-          id: "account-b",
-          email: "account-b@example.com",
-          plan: null,
-          enabled: true,
-          auth_state: "ok",
-          active_sessions: 0,
-          remaining_percent: null,
-          resets_at: null,
-          blocked: true,
-          blocked_until: "2026-07-28T06:00:00.000Z",
-        },
-        {
-          id: "account-c",
-          email: "account-c@example.com",
-          plan: null,
-          enabled: true,
-          auth_state: "ok",
-          active_sessions: 0,
-          remaining_percent: null,
-          resets_at: null,
-          blocked: true,
-          blocked_until: null,
-        },
+        poolRow("account-a", 80, "2026-07-30T03:00:00.000Z", true, T05),
+        poolRow("account-b", null, null, true, T06),
+        poolRow("account-c", null, null, true, null),
       ],
     });
   });
 
   it("warns only for the preset whose provider is stale on the same node", () => {
-    const usage: UsageSummarySnapshot = {
-      generatedAt: now.toISOString(),
-      collectedAt: now.toISOString(),
-      nodes: [{
-        nodeId: "node-a",
-        fetchedAt: now.toISOString(),
-        stale: true,
-        staleSince: now.toISOString(),
-        providers: {
-          claude: provider({ stale: false, fetchedAt: now.toISOString() }),
-          codex: provider({ stale: true, fetchedAt: null }),
-          antigravity: null,
-          opencode_go: null,
-        },
-      }],
-    };
+    const usage = summaryWith({
+      claude: provider({ stale: false, fetchedAt: now.toISOString() }),
+      codex: provider({ stale: true, fetchedAt: null }),
+    }, true);
     const codexPreset: StaticModelPreset = {
-      id: "codex-6.1-sol",
-      label: "Codex - 6.1 Sol",
+      id: "codex-6.1-quebec",
+      label: "Codex - 6.1 Quebec",
       backend: "codex",
       available: true,
       usage_provider: "codex",
-      usage_model_id: "gpt-6.1-sol",
+      usage_model_id: "gpt-model-q",
     };
 
-    expect(resolvePresetAvailability("node-a", preset, usage, now)).toMatchObject({
-      available: true,
-      usage_warning: false,
-    });
-    expect(resolvePresetAvailability("node-a", codexPreset, usage, now)).toMatchObject({
-      available: true,
-      usage_warning: true,
-    });
+    expect(resolve(usage)).toMatchObject({ available: true, usage_warning: false });
+    expect(resolvePreset(codexPreset, usage)).toMatchObject({ available: true, usage_warning: true });
   });
 });
 
 describe("ModelPresetAvailabilityService static offline resolution", () => {
   it("uses the node's cached static catalog to normalize an offline target", () => {
-    const service = new ModelPresetAvailabilityService({
-      getConnectedNode: () => undefined,
-      getNodeState: () => ({
+    const service = createService({
+      nodeState: {
         nodeId: "node-offline", modelPresets: [{
           id: "codex-next", label: "Codex Next", backend: "codex", model: "gpt-codex-next",
           available: true, usage_provider: "codex", supported_efforts: ["high"], default_effort: "high",
         }],
-      } as unknown as NodeConnectionSnapshot),
-    }, {
-      getSummary: () => summary(null),
-      getLimitRejection: () => null,
-      getClaudePoolAccountsForAvailability: () => [],
-    }, catalog);
+      },
+    });
 
     expect(service.resolveStaticForNode("node-offline", "codex-next", { requireAvailable: false }))
       .toMatchObject({ id: "codex-next", model: "gpt-codex-next", default_effort: "high" });
@@ -878,56 +562,39 @@ describe("ModelPresetAvailabilityService static offline resolution", () => {
   });
 
   it("falls back to the shared static catalog when a remote node has never connected", () => {
-    const service = new ModelPresetAvailabilityService({
-      getConnectedNode: () => undefined,
-      getNodeState: () => undefined,
-    }, {
-      getSummary: () => summary(null),
-      getLimitRejection: () => null,
-      getClaudePoolAccountsForAvailability: () => [],
-    }, catalog);
+    const service = createService();
 
-    expect(service.resolveStaticForNode("node-never-seen", "gemini-4-argon", { requireAvailable: false }))
+    expect(service.resolveStaticForNode("node-never-seen", "gemini-4-lima", { requireAvailable: false }))
       .toMatchObject({
-        id: "gemini-4-argon",
-        label: "Gemini - 4 Argon",
+        id: "gemini-4-lima",
+        label: "Gemini - 4 Lima",
         backend: "antigravity",
-        model: "gemini-4-argon",
+        model: "gemini-4-lima",
         available: false,
         default_effort: "high",
       });
-    expect(() => service.resolveStaticForNode("node-never-seen", "gemini-4-argon", { requireAvailable: true }))
+    expect(() => service.resolveStaticForNode("node-never-seen", "gemini-4-lima", { requireAvailable: true }))
       .toThrow("not advertised by node node-never-seen");
   });
 });
 
 describe("ModelPresetAvailabilityService limit rejection", () => {
   it("keeps availability false for settings callers and reports the reset in the create error", () => {
-    const activeRejection = rejection("2026-07-28T04:00:00.000Z", "five_hour");
-    const service = new ModelPresetAvailabilityService(
-      {
-        getConnectedNode: () => ({
-          nodeId: "node-a",
-          capabilities: { claude_account_pool_v1: true },
-          modelPresets: [preset],
-        } as unknown as NodeConnectionSnapshot),
-      },
-      {
-        getSummary: () => summary(provider()),
-        getLimitRejection: () => activeRejection,
-        getClaudePoolAccountsForAvailability: (_nodeId, accounts) => accounts,
-      },
-      catalog, () => now,
-    );
+    const activeRejection = rejection(T04, "five_hour");
+    const service = createService({
+      node: poolNode(),
+      usage: summary(provider()),
+      limitRejection: () => activeRejection,
+    });
 
     expect(service.listForNode("node-a")?.[0]).toMatchObject({
       available: false,
       reason: "limit_rejected",
       reason_label: "5시간 한도 거부 중",
-      resets_at: "2026-07-28T04:00:00.000Z",
+      resets_at: T04,
     });
     expect(() => service.requireAvailable("node-a", preset.id)).toThrowError(
-      `Model preset '${preset.id}' is unavailable on node node-a: 5시간 한도 거부 중 (resets_at: 2026-07-28T04:00:00.000Z)`,
+      `Model preset '${preset.id}' is unavailable on node node-a: 5시간 한도 거부 중 (resets_at: ${T04})`,
     );
     expect(service.requireAvailable("node-a", preset.id, { allowLimitRejected: true }))
       .toMatchObject({ available: false, reason: "limit_rejected" });
@@ -937,220 +604,130 @@ describe("ModelPresetAvailabilityService limit rejection", () => {
     const account = poolAccount("account-a");
     const observedAccount = {
       ...account,
-      blocked: { until: "2026-07-28T04:00:00.000Z", scope: "all" as const },
-      peer_blocks: [{ until: "2026-07-28T04:00:00.000Z", scope: "all" as const }],
+      blocked: { until: T04, scope: "all" as const },
+      peer_blocks: [{ until: T04, scope: "all" as const }],
       observed_at: "2026-07-28T03:30:00.000Z",
     };
     const getClaudePoolAccountsForAvailability = vi.fn(
-      (_nodeId: string, accounts: readonly typeof account[]) =>
+      (_nodeId: string, accounts: readonly UsageSummaryClaudeAccount[]) =>
         accounts.map((candidate) => candidate.id === account.id ? observedAccount : candidate),
     );
-    const service = new ModelPresetAvailabilityService(
-      {
-        getConnectedNode: () => ({
-          nodeId: "node-a",
-          capabilities: { claude_account_pool_v1: true },
-          modelPresets: [preset],
-        } as unknown as NodeConnectionSnapshot),
-      },
-      {
-        getSummary: () => summary(poolProvider([account])),
-        getLimitRejection: () => null,
-        getClaudePoolAccountsForAvailability,
-      },
-      catalog, () => now,
-    );
+    const service = createService({
+      node: poolNode(),
+      usage: summary(poolProvider([account])),
+      accounts: getClaudePoolAccountsForAvailability,
+    });
 
     expect(service.listForNode("node-a")?.[0]).toMatchObject({
       available: false,
       reason: "limit_rejected",
-      resets_at: "2026-07-28T04:00:00.000Z",
+      resets_at: T04,
     });
     expect(getClaudePoolAccountsForAvailability).toHaveBeenCalledWith("node-a", [account]);
   });
 
   it("uses legacy scalar availability immediately after pool capability is withdrawn", () => {
-    const node = {
-      nodeId: "node-a",
-      capabilities: {},
-      modelPresets: [preset],
-    } as unknown as NodeConnectionSnapshot;
     const getClaudePoolAccountsForAvailability = vi.fn(
-      (_nodeId: string, accounts: readonly ReturnType<typeof poolAccount>[]) => accounts,
+      (_nodeId: string, accounts: readonly UsageSummaryClaudeAccount[]) => accounts,
     );
-    const service = new ModelPresetAvailabilityService(
-      { getConnectedNode: () => node },
-      {
-        getSummary: () => summary(poolProvider([
-          poolAccount("account-a", { until: "2026-07-28T07:00:00.000Z", scope: "all" }),
-        ], {
-          pool: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z"),
-          fable_pool: poolAggregate(0, 1, "2026-07-28T07:00:00.000Z"),
-        })),
-        getLimitRejection: () => null,
-        getClaudePoolAccountsForAvailability,
-      },
-      catalog, () => now,
-    );
+    const service = createService({
+      node: poolNode({}),
+      usage: summary(poolProvider([poolAccount("account-a", { until: T07, scope: "all" })], scopedPools(T07, T07))),
+      accounts: getClaudePoolAccountsForAvailability,
+    });
 
     expect(service.listForNode("node-a")?.[0]).toEqual({
-      id: "claude-fable",
-      label: "Claude - Fable",
+      id: "claude-mike",
+      label: "Claude - Mike",
       backend: "claude",
       available: true,
       reason: null,
       reason_label: null,
       resets_at: null,
       usage_warning: false,
-      weekly_headroom: {
-        status: "unavailable",
-        headroom: null,
-        remaining_percent: null,
-        window_remaining_percent: null,
-        resets_at: null,
-        observed_at: null,
-        quota_label: null,
-        blocking_quota: null,
-      },
+      weekly_headroom: UNAVAILABLE_HEADROOM,
     });
     expect(getClaudePoolAccountsForAvailability).not.toHaveBeenCalled();
   });
 });
 
 describe("ModelPresetAvailabilityService usable preset selection", () => {
-  const candidateIds = ["gemini-4-argon", "claude-opus", "codex-6.1-sol"];
+  const candidateIds = ["gemini-4-argon", "claude-sigma", "codex-6.1-quebec"];
 
   it.each([
-    ["keeps the first preset when it has headroom", [
-      presetAvailability("gemini-4-argon", true, 50),
-      presetAvailability("claude-opus", true, 60),
-      presetAvailability("codex-6.1-sol", true, 80),
-    ], "gemini-4-argon"],
-    ["keeps the first preset when no weekly quota is reported", [
-      presetAvailability("gemini-4-argon", true, null),
-      presetAvailability("claude-opus", true, 60),
-      presetAvailability("codex-6.1-sol", true, 80),
-    ], "gemini-4-argon"],
-    ["moves past the first preset below the weekly floor", [
-      presetAvailability("gemini-4-argon", true, 0.33),
-      presetAvailability("claude-opus", true, 60),
-      presetAvailability("codex-6.1-sol", true, 80),
-    ], "claude-opus"],
-    ["uses the third preset when the first two are unavailable", [
-      presetAvailability("gemini-4-argon", true, 0.33),
-      presetAvailability("claude-opus", false, null),
-      presetAvailability("codex-6.1-sol", true, 83),
-    ], "codex-6.1-sol"],
-    ["uses the third preset when the first two are limit-rejected", [
-      presetAvailability("gemini-4-argon", false, null),
-      presetAvailability("claude-opus", false, null),
-      presetAvailability("codex-6.1-sol", true, 83),
-    ], "codex-6.1-sol"],
-    ["falls back to the first available preset when all are below the floor", [
-      presetAvailability("gemini-4-argon", true, 0.33),
-      presetAvailability("claude-opus", true, 0.5),
-      presetAvailability("codex-6.1-sol", true, 0.75),
-    ], "gemini-4-argon"],
+    ["keeps the first preset when it has headroom",
+      advertised([true, 50], [true, 60], [true, 80]), "gemini-4-argon"],
+    ["keeps the first preset when no weekly quota is reported",
+      advertised([true, null], [true, 60], [true, 80]), "gemini-4-argon"],
+    ["moves past the first preset below the weekly floor",
+      advertised([true, 0.33], [true, 60], [true, 80]), "claude-sigma"],
+    ["uses the third preset when the first two are unavailable",
+      advertised([true, 0.33], [false, null], [true, 83]), "codex-6.1-quebec"],
+    ["uses the third preset when the first two are limit-rejected",
+      advertised([false, null], [false, null], [true, 83]), "codex-6.1-quebec"],
+    ["falls back to the first available preset when all are below the floor",
+      advertised([true, 0.33], [true, 0.5], [true, 0.75]), "gemini-4-argon"],
+    ["skips candidate presets the node does not advertise",
+      advertised(undefined, [true, 60], [true, 80]), "claude-sigma"],
+    ["chooses the first candidate when none is available",
+      advertised([false, null], [false, null], [false, null]), "gemini-4-argon"],
   ])("%s", (_label, availability, expected) => {
-    const service = createSelectionService(availability as ModelPresetAvailability[]);
+    const service = createService();
+    vi.spyOn(service, "listForNode").mockReturnValue(availability);
     expect(service.chooseUsablePreset("node-a", candidateIds)).toBe(expected);
-  });
-
-  it("skips candidate presets the node does not advertise", () => {
-    const service = createSelectionService([
-      presetAvailability("claude-opus", true, 60),
-      presetAvailability("codex-6.1-sol", true, 80),
-    ]);
-    expect(service.chooseUsablePreset("node-a", candidateIds)).toBe("claude-opus");
-  });
-
-  it("chooses the first candidate when none is available", () => {
-    const service = createSelectionService([
-      presetAvailability("gemini-4-argon", false, null),
-      presetAvailability("claude-opus", false, null),
-      presetAvailability("codex-6.1-sol", false, null),
-    ]);
-    expect(service.chooseUsablePreset("node-a", candidateIds)).toBe("gemini-4-argon");
   });
 });
 
 describe("chooseUsablePresetId", () => {
-  const candidates = ["gemini-4-argon", "claude-opus", "codex-6.1-sol"];
+  const candidates = ["gemini-4-argon", "claude-sigma", "codex-6.1-quebec"];
 
   it("dedupes candidate ids preserving the first occurrence order", () => {
-    const presets = [
-      presetAvailability("gemini-4-argon", false, null),
-      presetAvailability("claude-opus", true, 60),
-      presetAvailability("codex-6.1-sol", true, 80),
-    ];
-    expect(chooseUsablePresetId([...candidates, "claude-opus"], presets)).toBe("claude-opus");
+    expect(chooseUsablePresetId(
+      [...candidates, "claude-sigma"],
+      advertised([false, null], [true, 60], [true, 80]),
+    )).toBe("claude-sigma");
   });
 
   it("keeps the first preset when it is available with headroom or no weekly quota", () => {
-    expect(chooseUsablePresetId(candidates, [
-      presetAvailability("gemini-4-argon", true, 50),
-      presetAvailability("claude-opus", true, 60),
-      presetAvailability("codex-6.1-sol", true, 80),
-    ])).toBe("gemini-4-argon");
-    expect(chooseUsablePresetId(candidates, [
-      presetAvailability("gemini-4-argon", true, null),
-      presetAvailability("claude-opus", true, 60),
-      presetAvailability("codex-6.1-sol", true, 80),
-    ])).toBe("gemini-4-argon");
+    expect(chooseUsablePresetId(candidates, advertised([true, 50], [true, 60], [true, 80])))
+      .toBe("gemini-4-argon");
+    expect(chooseUsablePresetId(candidates, advertised([true, null], [true, 60], [true, 80])))
+      .toBe("gemini-4-argon");
   });
 
   it("moves past presets below the weekly floor or unavailable", () => {
-    expect(chooseUsablePresetId(candidates, [
-      presetAvailability("gemini-4-argon", true, 0.33),
-      presetAvailability("claude-opus", false, null),
-      presetAvailability("codex-6.1-sol", true, 83),
-    ])).toBe("codex-6.1-sol");
+    expect(chooseUsablePresetId(candidates, advertised([true, 0.33], [false, null], [true, 83])))
+      .toBe("codex-6.1-quebec");
   });
 
   it("falls back to the first available preset when all are below the floor", () => {
-    expect(chooseUsablePresetId(candidates, [
-      presetAvailability("gemini-4-argon", true, 0.33),
-      presetAvailability("claude-opus", true, 0.5),
-      presetAvailability("codex-6.1-sol", true, 0.75),
-    ])).toBe("gemini-4-argon");
+    expect(chooseUsablePresetId(candidates, advertised([true, 0.33], [true, 0.5], [true, 0.75])))
+      .toBe("gemini-4-argon");
   });
 
   it("skips candidate presets the node does not advertise", () => {
-    expect(chooseUsablePresetId(candidates, [
-      presetAvailability("claude-opus", true, 60),
-      presetAvailability("codex-6.1-sol", true, 80),
-    ])).toBe("claude-opus");
+    expect(chooseUsablePresetId(candidates, advertised(undefined, [true, 60], [true, 80])))
+      .toBe("claude-sigma");
   });
 
   it("chooses the first candidate when nothing is advertised or available", () => {
     expect(chooseUsablePresetId(candidates, [])).toBe("gemini-4-argon");
-    expect(chooseUsablePresetId(candidates, [
-      presetAvailability("gemini-4-argon", false, null),
-      presetAvailability("claude-opus", false, null),
-      presetAvailability("codex-6.1-sol", false, null),
-    ])).toBe("gemini-4-argon");
+    expect(chooseUsablePresetId(candidates, advertised([false, null], [false, null], [false, null])))
+      .toBe("gemini-4-argon");
   });
 
   it("honors a custom headroom floor", () => {
-    expect(chooseUsablePresetId(candidates, [
-      presetAvailability("gemini-4-argon", true, 50),
-      presetAvailability("claude-opus", true, 60),
-    ], 60)).toBe("claude-opus");
+    expect(chooseUsablePresetId(candidates, advertised([true, 50], [true, 60]), 60))
+      .toBe("claude-sigma");
   });
 });
 
-function createSelectionService(availability: ModelPresetAvailability[]) {
-  const service = new ModelPresetAvailabilityService(
-    { getConnectedNode: () => undefined },
-    {
-      getSummary: () => summary(null),
-      getLimitRejection: () => null,
-      getClaudePoolAccountsForAvailability: (_nodeId, accounts) => accounts,
-    },
-    catalog, () => now,
-  );
-  vi.spyOn(service, "listForNode").mockReturnValue(availability);
-  return service;
+type AvailabilitySpec = readonly [available: boolean, remainingPercent: number | null] | undefined;
+
+function advertised(...specs: AvailabilitySpec[]): ModelPresetAvailability[] {
+  const ids = ["gemini-4-argon", "claude-sigma", "codex-6.1-quebec"];
+  return specs.flatMap((spec, index) =>
+    spec === undefined ? [] : [presetAvailability(ids[index]!, spec[0], spec[1])]);
 }
 
 function presetAvailability(
@@ -1161,7 +738,7 @@ function presetAvailability(
   return {
     id,
     label: id,
-    backend: id === "gemini-4-argon" ? "antigravity" : id === "claude-opus" ? "claude" : "codex",
+    backend: id === "gemini-4-argon" ? "antigravity" : id === "claude-sigma" ? "claude" : "codex",
     available,
     reason: available ? null : "limit_rejected",
     reason_label: available ? null : "한도 거부 중",
@@ -1184,18 +761,22 @@ function rejection(rejectedUntil: string | null, rateLimitType: string | null): 
   return { rejectedUntil, rateLimitType, observedAt: "2026-07-28T02:59:00.000Z" };
 }
 
+function scopedPools(allAt: string, mikeAt: string) {
+  return { pool: poolAggregate(0, 1, allAt), scoped_pools: { mike: poolAggregate(0, 1, mikeAt) } };
+}
+
 function poolProvider(
   accounts: readonly UsageSummaryClaudeAccount[],
   overrides: {
     pool?: NonNullable<UsageSummaryProvider["pool"]>;
-    fable_pool?: UsageSummaryProvider["fable_pool"];
+    scoped_pools?: UsageSummaryProvider["scoped_pools"];
   } = {},
 ): UsageSummaryProvider {
   return provider({
     mode: "pool",
     accounts,
     pool: overrides.pool ?? poolAggregateForAccounts(accounts, "all"),
-    fable_pool: overrides.fable_pool ?? poolAggregateForAccounts(accounts, "fable"),
+    scoped_pools: overrides.scoped_pools ?? { mike: poolAggregateForAccounts(accounts, "mike") },
   });
 }
 
@@ -1215,13 +796,13 @@ function poolAggregate(
 
 function poolAggregateForAccounts(
   accounts: readonly UsageSummaryClaudeAccount[],
-  scope: "all" | "fable",
+  scope: "all" | "mike",
 ): NonNullable<UsageSummaryProvider["pool"]> {
   const enabled = accounts.filter((account) => account.enabled);
   const eligible = enabled.filter((account) =>
     account.auth_state === "ok" || account.auth_state === "idle");
   const blocked = eligible.filter((account) => account.blocked !== null && (
-    account.blocked.scope === "all" || scope === "fable"
+    account.blocked.scope === "all" || scope === "mike"
   ));
   const available = eligible.length - blocked.length;
   const finiteResets = blocked
@@ -1234,7 +815,7 @@ function poolAggregateForAccounts(
 
 function poolAccount(
   id: string,
-  blocked: { until: string | null; scope: "all" | "fable" } | null = null,
+  blocked: { until: string | null; scope: "all" | "mike" } | null = null,
   auth_state: "ok" | "idle" | "needs_relogin" | "logging_in" = "ok",
   enabled = true,
 ) {
@@ -1245,55 +826,67 @@ function poolAccount(
     enabled,
     priority: null,
     auth_state,
-    usage: { five_hour: null, seven_day: null, fable_weekly: null },
+    usage: { five_hour: null, seven_day: null, scoped: [] },
     observed_at: null,
     blocked,
     active_sessions: 0,
   } as const;
 }
 
+function poolRow(
+  id: string,
+  remaining_percent: number | null,
+  resets_at: string | null,
+  blocked: boolean,
+  blocked_until: string | null,
+) {
+  return {
+    id,
+    email: `${id}@example.com`,
+    plan: null,
+    enabled: true,
+    auth_state: "ok",
+    active_sessions: 0,
+    remaining_percent,
+    resets_at,
+    blocked,
+    blocked_until,
+  };
+}
+
+const antigravityQuota = quota("antigravity:gemini:weekly", "7일", "7d", null, 90, nowSeconds + DAY);
+
+function antigravityPreset(id: string) {
+  return { ...preset, id, backend: "antigravity" as const, usage_provider: "antigravity" as const, usage_model_id: id };
+}
+
 it("uses Antigravity group quotas for both presets and existing availability states", () => {
-  const usage = summary(null);
-  const agy = provider({ quotas: [{ id: "antigravity:gemini:weekly", label: "7일", window: "7d", model: null, remainingPercent: 90, resetAt: now.getTime()/1000 + 86400 }] });
-  const nodes = [{ ...usage.nodes[0]!, providers: { ...usage.nodes[0]!.providers, antigravity: agy } }];
-  for (const id of ["gemini-3.8-flash", "gemini-4-argon"]) {
-    const agyPreset = { ...preset, id, backend: "antigravity" as const, usage_provider: "antigravity" as const, usage_model_id: id };
-    const result = resolvePresetAvailability("node-a", agyPreset, { ...usage, nodes }, now);
+  const agy = provider({ quotas: [antigravityQuota] });
+  for (const id of ["gemini-3.8-uniform", "gemini-4-argon"]) {
+    const agyPreset = antigravityPreset(id);
+    const result = resolvePreset(agyPreset, summaryWith({ antigravity: agy }));
     expect(result.available).toBe(true);
     expect(result.weekly_headroom?.headroom).toEqual(expect.any(Number));
-    expect(resolvePresetAvailability("node-a", agyPreset, {
-      ...usage,
-      nodes: [{
-        ...nodes[0]!,
-        stale: true,
-        providers: { ...nodes[0]!.providers, antigravity: { ...agy, stale: true } },
-      }],
-    }, now).usage_warning).toBe(true);
-    expect(resolvePresetAvailability("node-a", agyPreset, { ...usage, nodes: [{ ...nodes[0]!, providers: { ...nodes[0]!.providers, antigravity: provider({ status: "not_configured" }) } }] }, now).available).toBe(false);
-    expect(resolvePresetAvailability("node-a", agyPreset, { ...usage, nodes: [{ ...nodes[0]!, providers: { ...nodes[0]!.providers, antigravity: provider({ quotas: [{ ...agy.quotas[0]!, remainingPercent: 0 }] }) } }] }, now).available).toBe(true);
+    expect(resolvePreset(agyPreset, summaryWith({ antigravity: { ...agy, stale: true } }, true)).usage_warning).toBe(true);
+    expect(resolvePreset(agyPreset, summaryWith({ antigravity: provider({ status: "not_configured" }) })).available).toBe(false);
+    expect(resolvePreset(agyPreset, summaryWith({
+      antigravity: provider({ quotas: [{ ...antigravityQuota, remainingPercent: 0 }] }),
+    })).available).toBe(true);
   }
 });
 
 it("accepts advertised Antigravity presets in the shared node-list API availability service", () => {
-  const usage = summary(null);
-  const antigravity = provider({ quotas: [{ id: "antigravity:gemini:weekly", label: "7일", window: "7d", model: null, remainingPercent: 90, resetAt: now.getTime() / 1000 + 86400 }] });
-  const presets = ["gemini-3.8-flash", "gemini-4-argon"].map(id => ({ ...preset, id, backend: "antigravity", usage_provider: "antigravity", usage_model_id: id }));
-  const service = new ModelPresetAvailabilityService(
-    { getConnectedNode: () => ({ nodeId: "node-a", modelPresets: presets } as unknown as NodeConnectionSnapshot) },
-    {
-      getSummary: () => ({ ...usage, nodes: [{ ...usage.nodes[0]!, providers: { ...usage.nodes[0]!.providers, antigravity } }] }),
-      getLimitRejection: () => null,
-      getClaudePoolAccountsForAvailability: (_nodeId, accounts) => accounts,
-    },
-    catalog, () => now,
-  );
+  const presets = ["gemini-3.8-uniform", "gemini-4-argon"].map(antigravityPreset);
+  const service = createService({
+    node: { nodeId: "node-a", modelPresets: presets },
+    usage: summaryWith({ antigravity: provider({ quotas: [antigravityQuota] }) }),
+  });
   expect(service.listForNode("node-a")).toEqual(presets.map(p => expect.objectContaining({ id: p.id, backend: "antigravity", available: true, weekly_headroom: expect.objectContaining({ headroom: expect.any(Number), remaining_percent: 90 }) })));
   expect(service.requireAvailable("node-a", "gemini-4-argon").id).toBe("gemini-4-argon");
 });
 
 it("rejects an Antigravity preset after quota error and selects the usable fallback", () => {
   const memory = new Map<string, ProviderLimitRejection>();
-  const resetsAt = "2026-07-28T04:00:00.000Z";
   const sharedAccountGroups: Array<{ provider: string; nodeIds: readonly string[] }> = [];
   observeProviderExecution({
     memory,
@@ -1301,7 +894,7 @@ it("rejects an Antigravity preset after quota error and selects the usable fallb
     event: {
       nodeId: "node-a",
       eventType: "error",
-      payload: { type: "error", error_code: "antigravity_quota_exceeded", resets_at: resetsAt },
+      payload: { type: "error", error_code: "antigravity_quota_exceeded", resets_at: T04 },
       createdAt: "2026-07-28T02:59:00.000Z",
     },
     now,
@@ -1310,98 +903,71 @@ it("rejects an Antigravity preset after quota error and selects the usable fallb
   const presets: StaticModelPreset[] = [
     { id: "gemini-4-argon", label: "Gemini - 4 Argon", backend: "antigravity", available: true,
       usage_provider: "antigravity", usage_model_id: "gemini-4-argon" },
-    { id: "claude-opus", label: "Claude - Opus", backend: "claude", available: true,
-      usage_provider: "claude", usage_model_id: "claude-opus" },
-    { id: "codex-6.1-sol", label: "Codex - 6.1 Sol", backend: "codex", available: true,
-      usage_provider: "codex", usage_model_id: "gpt-6.1-sol" },
+    { id: "claude-sigma", label: "Claude - Sigma", backend: "claude", available: true,
+      usage_provider: "claude", usage_model_id: "claude-sigma" },
+    { id: "codex-6.1-quebec", label: "Codex - 6.1 Quebec", backend: "codex", available: true,
+      usage_provider: "codex", usage_model_id: "gpt-model-q" },
   ];
-  const usage = summary(null);
-  const resetSeconds = Math.floor(Date.parse(resetsAt) / 1_000);
-  const service = new ModelPresetAvailabilityService(
-    { getConnectedNode: () => ({ nodeId: "node-a", modelPresets: presets } as unknown as NodeConnectionSnapshot) },
-    {
-      getSummary: () => ({
-        ...usage,
-        nodes: [{
-          ...usage.nodes[0]!,
-          providers: {
-            claude: provider({ quotas: [{ id: "claude:weekly", label: "7일", window: "7d",
-              model: "claude-opus", remainingPercent: 0, resetAt: resetSeconds }] }),
-            codex: provider({ quotas: [{ id: "codex:weekly", label: "7일", window: "7d",
-              model: "gpt-6.1-sol", remainingPercent: 81, resetAt: resetSeconds }] }),
-            antigravity: provider({ quotas: [{ id: "antigravity:weekly", label: "7일", window: "7d",
-              model: "gemini-4-argon", remainingPercent: 90, resetAt: resetSeconds }] }),
-            opencode_go: null,
-          },
-        }],
-      }),
-      getLimitRejection: (nodeId, providerName: ProviderLimitProvider) => getProviderLimitRejection({
-        memory,
-        sharedAccountGroups,
-        nodeId,
-        provider: providerName,
-        now,
-      }),
-      getClaudePoolAccountsForAvailability: (_nodeId, accounts) => accounts,
-    },
-    catalog, () => now,
-  );
+  const resetSeconds = seconds(T04);
+  const service = createService({
+    node: { nodeId: "node-a", modelPresets: presets },
+    usage: summaryWith({
+      claude: provider({ quotas: [quota("claude:weekly", "7일", "7d", "claude-sigma", 0, resetSeconds)] }),
+      codex: provider({ quotas: [quota("codex:weekly", "7일", "7d", "gpt-model-q", 81, resetSeconds)] }),
+      antigravity: provider({ quotas: [quota("antigravity:weekly", "7일", "7d", "gemini-4-argon", 90, resetSeconds)] }),
+    }),
+    limitRejection: (nodeId, providerName) => getProviderLimitRejection({
+      memory,
+      sharedAccountGroups,
+      nodeId,
+      provider: providerName,
+      now,
+    }),
+  });
 
   expect(service.resolveForNode("node-a", "gemini-4-argon")).toMatchObject({
     available: false,
     reason: "limit_rejected",
-    resets_at: resetsAt,
+    resets_at: T04,
   });
-  expect(service.chooseUsablePreset("node-a", ["gemini-4-argon", "claude-opus", "codex-6.1-sol"]))
-    .toBe("codex-6.1-sol");
+  expect(service.chooseUsablePreset("node-a", ["gemini-4-argon", "claude-sigma", "codex-6.1-quebec"]))
+    .toBe("codex-6.1-quebec");
 });
 
 describe("OpenCode Go preset availability", () => {
   const goPreset: StaticModelPreset = {
-    id: "deepseek-flash-4.1",
+    id: "deepseek-uniform-4.1",
     label: "DeepSeek - Flash 4.1",
     backend: "claude",
     available: true,
     usage_provider: "opencode_go",
     usage_model_id: "deepseek-v4.1-flash",
   };
-  const weeklyResetAt = now.getTime() / 1_000 + 3 * 24 * 60 * 60;
+  const weeklyResetAt = nowSeconds + 3 * DAY;
+  const rollingResetAt = weeklyResetAt - 3 * DAY;
+  const monthlyResetAt = weeklyResetAt + 20 * DAY;
+  const rolling = (remaining: number) => quota("opencode_go:rolling", "5시간", "5h", null, remaining, rollingResetAt);
+  const weekly = (remaining: number) => quota("opencode_go:weekly", "7일", "7d", null, remaining, weeklyResetAt);
+  const monthly = (remaining: number) => quota("opencode_go:monthly", "월", "monthly", null, remaining, monthlyResetAt);
 
-  function goSummary(overrides: Partial<UsageSummaryProvider> = {}): UsageSummarySnapshot {
-    return {
-      generatedAt: now.toISOString(),
-      collectedAt: now.toISOString(),
-      nodes: [{
-        nodeId: "node-a",
-        fetchedAt: now.toISOString(),
-        stale: false,
-        staleSince: null,
-        providers: {
-          claude: null,
-          codex: null,
-          antigravity: null,
-          opencode_go: provider({
-            weeklyRemainingPercent: 82,
-            weeklyResetAt,
-            shortRemainingPercent: 98,
-            shortResetAt: weeklyResetAt - 3 * 24 * 60 * 60,
-            quotas: [
-              { id: "opencode_go:rolling", label: "5시간", window: "5h", model: null, remainingPercent: 98, resetAt: weeklyResetAt - 3 * 24 * 60 * 60 },
-              { id: "opencode_go:weekly", label: "7일", window: "7d", model: null, remainingPercent: 82, resetAt: weeklyResetAt },
-              { id: "opencode_go:monthly", label: "월", window: "monthly", model: null, remainingPercent: 91, resetAt: weeklyResetAt + 20 * 24 * 60 * 60 },
-            ],
-            ...overrides,
-          }),
-        },
-      }],
-    };
+  function goAvailability(overrides: Partial<UsageSummaryProvider> = {}): ModelPresetAvailability {
+    return resolvePreset(goPreset, summaryWith({
+      opencode_go: provider({
+        weeklyRemainingPercent: 82,
+        weeklyResetAt,
+        shortRemainingPercent: 98,
+        shortResetAt: rollingResetAt,
+        quotas: [rolling(98), weekly(82), monthly(91)],
+        ...overrides,
+      }),
+    }));
   }
 
   it("resolves the weekly headroom from the collector-shaped sample", () => {
-    const availability = resolvePresetAvailability("node-a", goPreset, goSummary(), now);
+    const availability = goAvailability();
 
     expect(availability).toMatchObject({
-      id: "deepseek-flash-4.1",
+      id: "deepseek-uniform-4.1",
       available: true,
       reason: null,
       usage_warning: false,
@@ -1414,66 +980,45 @@ describe("OpenCode Go preset availability", () => {
   });
 
   it("reports a rate-limited 5시간 window as quota_exhausted with its label", () => {
-    const availability = resolvePresetAvailability("node-a", goPreset, goSummary({
-      shortRemainingPercent: 0,
-      quotas: [
-        { id: "opencode_go:rolling", label: "5시간", window: "5h", model: null, remainingPercent: 0, resetAt: weeklyResetAt - 3 * 24 * 60 * 60 },
-        { id: "opencode_go:weekly", label: "7일", window: "7d", model: null, remainingPercent: 82, resetAt: weeklyResetAt },
-      ],
-    }), now);
+    const availability = goAvailability({ shortRemainingPercent: 0, quotas: [rolling(0), weekly(82)] });
 
     expect(availability).toMatchObject({
-      available: true,
+      available: false,
       reason: "quota_exhausted",
       reason_label: "5시간 사용량 제한",
     });
-    expect(availability.resets_at).toBe(new Date((weeklyResetAt - 3 * 24 * 60 * 60) * 1_000).toISOString());
+    expect(availability.resets_at).toBe(new Date(rollingResetAt * 1_000).toISOString());
   });
 
   it("reports an exhausted monthly quota as blocking_quota while the 7-day window stays ok", () => {
-    const monthlyResetAt = weeklyResetAt + 20 * 24 * 60 * 60;
-    const availability = resolvePresetAvailability("node-a", goPreset, goSummary({
-      quotas: [
-        { id: "opencode_go:weekly", label: "7일", window: "7d", model: null, remainingPercent: 82, resetAt: weeklyResetAt },
-        { id: "opencode_go:monthly", label: "월", window: "monthly", model: null, remainingPercent: 0, resetAt: monthlyResetAt },
-      ],
-    }), now);
+    const availability = goAvailability({ quotas: [weekly(82), monthly(0)] });
 
     expect(availability.weekly_headroom).toMatchObject({
       status: "ok",
       remaining_percent: 82,
       blocking_quota: { label: "월 사용량 제한", resets_at: new Date(monthlyResetAt * 1_000).toISOString() },
     });
-    expect(availability).toMatchObject({ available: true, reason: "quota_exhausted", reason_label: "월 사용량 제한" });
+    expect(availability).toMatchObject({ available: false, reason: "quota_exhausted", reason_label: "월 사용량 제한" });
   });
 
   it("leaves blocking_quota null when only the 7-day window is exhausted or the usage is stale", () => {
-    const weeklyOut = resolvePresetAvailability("node-a", goPreset, goSummary({
-      quotas: [{ id: "opencode_go:weekly", label: "7일", window: "7d", model: null, remainingPercent: 0, resetAt: weeklyResetAt }],
-    }), now);
+    const weeklyOut = goAvailability({ quotas: [weekly(0)] });
     expect(weeklyOut.reason).toBe("quota_exhausted");
     expect(weeklyOut.weekly_headroom?.blocking_quota).toBeNull();
 
-    const stale = resolvePresetAvailability("node-a", goPreset, goSummary({
-      stale: true,
-      quotas: [{ id: "opencode_go:monthly", label: "월", window: "monthly", model: null, remainingPercent: 0, resetAt: weeklyResetAt + 20 * 24 * 60 * 60 }],
-    }), now);
+    const stale = goAvailability({ stale: true, quotas: [monthly(0)] });
     expect(stale.weekly_headroom?.blocking_quota).toBeNull();
   });
 
   it("keeps the preset selectable with a warning when the Go usage request failed", () => {
-    const availability = resolvePresetAvailability("node-a", goPreset, goSummary({
+    const availability = goAvailability({
       status: "error",
       weeklyRemainingPercent: null,
       weeklyResetAt: null,
       quotas: [],
-    }), now);
-
-    expect(availability).toMatchObject({
-      available: true,
-      reason: null,
-      usage_warning: true,
     });
+
+    expect(availability).toMatchObject({ available: true, reason: null, usage_warning: true });
     expect(availability.weekly_headroom).toMatchObject({ status: "unavailable", remaining_percent: null });
   });
 });

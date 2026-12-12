@@ -63,47 +63,6 @@ export function replaceFolderProjection(
   };
 }
 
-export function insertFolderProjection(
-  state: PlannerProjectionState,
-  folder: PlannerFolder,
-): PlannerProjectionState {
-  let next = replaceFolderProjection(state, folder);
-  if (folder.projectPageId) {
-    next = insertFolderIntoParent(next, folder.projectPageId, folder);
-  }
-  return next;
-}
-
-export function removeFolderProjection(
-  state: PlannerProjectionState,
-  folderPageId: string,
-): PlannerProjectionState {
-  const folderChildPages = mapRecord(state.folderChildPages, (page) => {
-    if (!page) return page;
-    const items = removeById(page.items, folderPageId, (item) => item.page.id);
-    return items === page.items ? page : { ...page, items };
-  });
-  const folderByPageId = mapRecord(state.folderByPageId, (project) => {
-    if (!project) return project;
-    const items = removeById(project.folders.items, folderPageId, (item) => item.page.id);
-    return items === project.folders.items
-      ? project
-      : { ...project, folders: { ...project.folders, items } };
-  });
-  const starredItems = removeById(state.starred.items, folderPageId, (item) => item.page.id);
-  return {
-    ...state,
-    folderChildPages,
-    folderByPageId,
-    starred: starredItems === state.starred.items
-      ? state.starred
-      : { ...state.starred, items: starredItems },
-    selectedFolderSnapshot: state.selectedFolderSnapshot?.page.id === folderPageId
-      ? null
-      : state.selectedFolderSnapshot,
-  };
-}
-
 export function completeFolderProjection(
   state: PlannerProjectionState,
   folderPageId: string,
@@ -116,20 +75,6 @@ export function completeFolderProjection(
     folderSummary: folder.folderSummary ? { ...folder.folderSummary, status: 'completed' } : null,
   };
   return replaceFolderProjection(state, completed);
-}
-
-export function moveFolderParentProjection(
-  state: PlannerProjectionState,
-  folderPageId: string,
-  targetProjectPageId: string,
-): PlannerProjectionState {
-  const folder = findPlannerFolderProjection(state, folderPageId);
-  if (!folder || folder.projectPageId === targetProjectPageId) return state;
-  const moved = { ...folder, projectPageId: targetProjectPageId };
-  const source = folder.projectPageId;
-  let next = replaceFolderProjection(state, moved);
-  if (source) next = removeFolderFromParent(next, source, folderPageId);
-  return insertFolderIntoParent(next, targetProjectPageId, moved);
 }
 
 export function setFolderStarredProjection(
@@ -254,46 +199,6 @@ function mapAllFolders(
   for (const folder of state.starred.items) visit(folder);
   if (state.selectedFolderSnapshot) visit(state.selectedFolderSnapshot);
   return next;
-}
-
-function insertFolderIntoParent(
-  state: PlannerProjectionState,
-  pageId: string,
-  folder: PlannerFolder,
-): PlannerProjectionState {
-  const page = state.folderChildPages[pageId];
-  if (!page) return state;
-  const items = upsertById(page.items, folder, (item) => item.page.id);
-  if (items === page.items) return state;
-  const folders = { ...page, items };
-  const project = state.folderByPageId[pageId];
-  return {
-    ...state,
-    folderChildPages: { ...state.folderChildPages, [pageId]: folders },
-    folderByPageId: project
-      ? { ...state.folderByPageId, [pageId]: { ...project, folders } }
-      : state.folderByPageId,
-  };
-}
-
-function removeFolderFromParent(
-  state: PlannerProjectionState,
-  pageId: string,
-  folderPageId: string,
-): PlannerProjectionState {
-  const page = state.folderChildPages[pageId];
-  if (!page) return state;
-  const items = removeById(page.items, folderPageId, (item) => item.page.id);
-  if (items === page.items) return state;
-  const folders = { ...page, items };
-  const project = state.folderByPageId[pageId];
-  return {
-    ...state,
-    folderChildPages: { ...state.folderChildPages, [pageId]: folders },
-    folderByPageId: project
-      ? { ...state.folderByPageId, [pageId]: { ...project, folders } }
-      : state.folderByPageId,
-  };
 }
 
 export function findPlannerFolderProjection(

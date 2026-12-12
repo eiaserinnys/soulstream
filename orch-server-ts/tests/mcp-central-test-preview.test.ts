@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { createApp, parseOrchServerConfig, InMemoryNodeRegistry, NodeCommandTransportHub, SessionCommandTransportBridge, loadContractFixtures, type NodeRegistrationPayload } from "../src/index.js";
+import { createApp, InMemoryNodeRegistry, NodeCommandTransportHub, SessionCommandTransportBridge, loadContractFixtures, type NodeRegistrationPayload } from "../src/index.js";
 import { createMcpTestPreviewService } from "../src/mcp_central/test_preview_service.js";
 import { McpCentralSyncService } from "../src/mcp_central/sync_service.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 describe("central MCP test and preview routes", () => {
   it("routes authorized requests through the test and preview operations", async () => {
     const actions = { test: vi.fn(async () => ({ ok: false, error_stage: "connect" })),
       preview: vi.fn(async () => ({ applied_mode: "local", applied_revision: 0 })) };
-    const app = createApp({ config: parseOrchServerConfig({ environment: "test", databaseUrl: "postgres://soulstream_test@localhost/soulstream_test", authBearerToken: "test-token" }),
+    const app = createApp({ config: createTestOrchConfig(),
       mcpCentralRoutes: { service: {} as never, actions, provider: { currentEmail: () => "admin@example.com", isAdminEmail: () => true } } });
     try {
       const headers = { authorization: "Bearer test-token" };
@@ -22,7 +23,7 @@ describe("central MCP test and preview routes", () => {
 
   it.each([[null, 401], ["guest@example.com", 403]] as const)("requires an administrator", async (email, status) => {
     const actions = { test: vi.fn(), preview: vi.fn() };
-    const app = createApp({ config: parseOrchServerConfig({ environment: "test", databaseUrl: "postgres://soulstream_test@localhost/soulstream_test", authBearerToken: "test-token" }),
+    const app = createApp({ config: createTestOrchConfig(),
       mcpCentralRoutes: { service: {} as never, actions, provider: { currentEmail: () => email, isAdminEmail: () => false } } });
     try {
       expect((await app.inject({ method: "POST", url: "/api/mcp/servers/test", payload: {} })).statusCode).toBe(status);

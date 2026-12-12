@@ -101,6 +101,12 @@ interface CentralCheckRetry {
   conditionMayClear: boolean;
 }
 
+/** 한 번의 복구 시도가 아래 단계로 함께 넘기는 값이다. */
+interface RecoveryAttemptContext {
+  onRunnerAttached?: () => void;
+  phaseObservation?: RunnerPhaseObservation;
+}
+
 /**
  * 중앙 확인 상태의 키다. 세션과 등록을 함께 묶는다. 같은 세션의 새 등록은 앞 등록의
  * 재시도 간격이나 거둠 표시를 이어받지 않고, 두 세션이 같은 등록 번호를 쓰는 경우에도
@@ -308,16 +314,7 @@ export class RunnerRecoveryCoordinator {
       }
       const scan = await observation.runAsync("registration", {}, async () => {
         this.scanCache.resetMissCounts();
-        return await (this.options.scan ?? scanRunnerRegistrations)(
-          this.options.stateDirectory,
-          {
-            cache: this.scanCache,
-            phaseObservation: observation,
-            ...(this.options.recoveryStorage
-              ? { recoveryStorage: this.options.recoveryStorage }
-              : {}),
-          },
-        );
+        return await this.scanRegistrations(observation);
       });
       this.lastScan = scan;
       const registrationCacheMisses = this.scanCache.missCounts();
@@ -413,13 +410,10 @@ export class RunnerRecoveryCoordinator {
             ready = true;
             resolveReady();
           };
-          const recovery = this.handleWithFailureTracking(
-            registration,
-            disposition,
-            task,
-            markReady,
-            observation,
-          )
+          const recovery = this.handleWithFailureTracking(registration, disposition, task, {
+            onRunnerAttached: markReady,
+            phaseObservation: observation,
+          })
             .finally(() => {
               markReady();
               if (this.active.get(sessionId) === recovery) this.active.delete(sessionId);
@@ -514,6 +508,29 @@ export class RunnerRecoveryCoordinator {
     }
   }
 
+  private scanRegistrations(phaseObservation?: RunnerPhaseObservation): Promise<RunnerRegistrationScan> {
+    return (this.options.scan ?? scanRunnerRegistrations)(this.options.stateDirectory, {
+      cache: this.scanCache,
+      ...(phaseObservation ? { phaseObservation } : {}),
+      ...(this.options.recoveryStorage ? { recoveryStorage: this.options.recoveryStorage } : {}),
+    });
+  }
+
+  private hydrate(
+    registration: RunnerRegistration,
+    phaseObservation?: RunnerPhaseObservation,
+  ): Promise<RunnerRegistration> {
+    return (this.options.hydrate ?? hydrateRunnerRegistration)(
+      registration,
+      phaseObservation,
+      this.options.recoveryStorage,
+    );
+  }
+
+  private warnSession(err: unknown, sessionId: string, message: string): void {
+    this.options.logger.warn({ err, sessionId }, message);
+  }
+
   private createObservation(operation: string, scopeId?: string): RunnerPhaseObservation {
     const id = scopeId ?? `${this.options.nodeId}:${operation}:${++this.observationSequence}`;
     const nodeStallMonitor = this.options.nodeStallMonitor;
@@ -579,15 +596,18 @@ export class RunnerRecoveryCoordinator {
     registration: RunnerRegistration,
     phaseObservation?: RunnerPhaseObservation,
   ): Promise<void> {
-    const tail = registration.closedTailState;
-    if (tail === undefined) return;
-    const streamId = ("streamId" in tail ? tail.streamId : undefined)
-      ?? registration.bootstrap?.stream_id;
-    if (streamId && this.options.closedTailDrainer.hasActivePump?.(streamId)) return;
+    if (registration.closedTailState === undefined || this.hasActiveTailPump(registration)) return;
     await this.options.closedTailDrainer.drain(
       { ...registration, pidAlive: false },
       phaseObservation,
     );
+  }
+
+  private hasActiveTailPump(registration: RunnerRegistration): boolean {
+    const tail = registration.closedTailState;
+    const streamId = (tail && "streamId" in tail ? tail.streamId : undefined)
+      ?? registration.bootstrap?.stream_id;
+    return Boolean(streamId && this.options.closedTailDrainer.hasActivePump?.(streamId));
   }
 
   async stop(): Promise<void> {
@@ -619,8 +639,7 @@ export class RunnerRecoveryCoordinator {
     registration: RunnerRegistration,
     disposition: RunnerRecoveryDisposition,
     task?: Task,
-    onRunnerAttached?: () => void,
-    phaseObservation?: RunnerPhaseObservation,
+    context: RecoveryAttemptContext = {},
   ): Promise<void> {
     if (
       task !== undefined
@@ -660,8 +679,7 @@ export class RunnerRecoveryCoordinator {
             registration,
             disposition as RecoverableRunnerDisposition,
             task as Task,
-            onRunnerAttached,
-            phaseObservation,
+            context,
           );
           return;
         case "probe_detached_background":
@@ -717,13 +735,10 @@ export class RunnerRecoveryCoordinator {
             && closedRunnerTailRequiresDrain(registration)
           ) {
             if (registration.pidAlive) await this.registrationControl.terminate(registration);
-            const tail = registration.closedTailState;
-            const streamId = (tail && "streamId" in tail ? tail.streamId : undefined)
-              ?? registration.bootstrap?.stream_id;
-            if (!streamId || !this.options.closedTailDrainer.hasActivePump?.(streamId)) {
+            if (!this.hasActiveTailPump(registration)) {
               await this.options.closedTailDrainer.drain(
                 { ...registration, pidAlive: false },
-                phaseObservation,
+                context.phaseObservation,
               );
             }
           }
@@ -738,8 +753,7 @@ export class RunnerRecoveryCoordinator {
             registration,
             disposition as RecoverableRunnerDisposition,
             requireRecoveryTask(task, registration),
-            onRunnerAttached,
-            phaseObservation,
+            context,
           );
           return;
         case "terminalize_failed":
@@ -747,25 +761,14 @@ export class RunnerRecoveryCoordinator {
             registration,
             disposition as "reap_dead",
             requireRecoveryTask(task, registration),
-            onRunnerAttached,
-            phaseObservation,
+            context,
           );
           return;
         case "recover_closed":
-          await this.recoverClosed(
-            registration,
-            task,
-            onRunnerAttached,
-            phaseObservation,
-          );
+          await this.recoverClosed(registration, task, context);
           return;
         case "terminalize_reaped":
-          await this.terminalizeReaped(
-            registration,
-            task,
-            onRunnerAttached,
-            phaseObservation,
-          );
+          await this.terminalizeReaped(registration, task, context);
           return;
         case "unsupported":
           throw new Error(`unsupported runner recovery disposition: ${disposition}`);
@@ -795,10 +798,7 @@ export class RunnerRecoveryCoordinator {
       try {
         await runner.dispatcher.detachHost();
       } catch (error) {
-        this.options.logger.warn(
-          { err: error, sessionId: registration.config.sessionId },
-          "rejected terminal runner host detach failed",
-        );
+        this.warnSession(error, registration.config.sessionId, "rejected terminal runner host detach failed");
       }
     }
     await this.registrationControl.retireTerminal(registration);
@@ -824,15 +824,7 @@ export class RunnerRecoveryCoordinator {
     task: Task,
     registrationId: string,
   ): Promise<void> {
-    const scan = await (this.options.scan ?? scanRunnerRegistrations)(
-      this.options.stateDirectory,
-      {
-        cache: this.scanCache,
-        ...(this.options.recoveryStorage
-          ? { recoveryStorage: this.options.recoveryStorage }
-          : {}),
-      },
-    );
+    const scan = await this.scanRegistrations();
     const registration = scan.registrations.find((candidate) =>
       candidate.config.sessionId === task.agentSessionId
       && candidate.registrationId === registrationId);
@@ -873,15 +865,10 @@ export class RunnerRecoveryCoordinator {
   private async recoverClosed(
     registration: RunnerRegistration,
     task: Task | undefined,
-    onRunnerAttached?: () => void,
-    phaseObservation?: RunnerPhaseObservation,
+    context: RecoveryAttemptContext,
   ): Promise<void> {
     const recoveredTask = requireRecoveryTask(task, registration);
-    const hydrated = await (this.options.hydrate ?? hydrateRunnerRegistration)(
-      registration,
-      phaseObservation,
-      this.options.recoveryStorage,
-    );
+    const hydrated = await this.hydrate(registration, context.phaseObservation);
     const verifiedDisposition = classifyRunnerRegistration(
       hydrated,
       (this.options.now ?? Date.now)(),
@@ -894,13 +881,7 @@ export class RunnerRecoveryCoordinator {
         || verifiedDisposition === "replay_terminal"
         || verifiedDisposition === "replay_terminal_dead"
       ) {
-        await this.recoverByDisposition(
-          hydrated,
-          verifiedDisposition,
-          recoveredTask,
-          onRunnerAttached,
-          phaseObservation,
-        );
+        await this.recoverByDisposition(hydrated, verifiedDisposition, recoveredTask, context);
       }
       return;
     }
@@ -914,7 +895,7 @@ export class RunnerRecoveryCoordinator {
     if (hydrated.pidAlive) await this.registrationControl.terminate(hydrated);
     const closedRegistration = { ...hydrated, pidAlive: false };
     if (closedRunnerTailRequiresDrain(closedRegistration)) {
-      await this.options.closedTailDrainer.drain(closedRegistration, phaseObservation);
+      await this.options.closedTailDrainer.drain(closedRegistration, context.phaseObservation);
     }
     prepareRecoveredTask(recoveredTask, closedRegistration);
     const projectClosedRunner = this.options.taskManager.projectClosedRunner;
@@ -931,18 +912,13 @@ export class RunnerRecoveryCoordinator {
   private async terminalizeReaped(
     registration: RunnerRegistration,
     task: Task | undefined,
-    onRunnerAttached?: () => void,
-    phaseObservation?: RunnerPhaseObservation,
+    context: RecoveryAttemptContext,
   ): Promise<void> {
     const recoveryTask = requireRecoveryTask(task, registration);
     await terminalizeReapedRunner({
       registration,
       task: recoveryTask,
-      hydrate: (owned) => (this.options.hydrate ?? hydrateRunnerRegistration)(
-        owned,
-        phaseObservation,
-        this.options.recoveryStorage,
-      ),
+      hydrate: (owned) => this.hydrate(owned, context.phaseObservation),
       terminate: async (owned) => {
         await this.registrationControl.terminate(owned);
       },
@@ -950,19 +926,11 @@ export class RunnerRecoveryCoordinator {
       retireAttached: async (owned) =>
         await this.retireAttachedTerminalAdmission(owned, recoveryTask),
       recoverOffline: async (owned, recoveredTask) =>
-        await this.recoverRegistered(
-          owned,
-          recoveredTask,
-          "offline",
-          undefined,
-          undefined,
-          onRunnerAttached,
-          phaseObservation,
-        ),
+        await this.recoverRegistered(owned, recoveredTask, "offline", context),
       retireTerminal: async (owned) =>
         await this.registrationControl.retireTerminal(owned),
       drainClosedTail: async (owned) =>
-        await this.drainClosedTailBeforeRetirement(owned, phaseObservation),
+        await this.drainClosedTailBeforeRetirement(owned, context.phaseObservation),
       logger: this.options.logger,
     });
   }
@@ -971,12 +939,11 @@ export class RunnerRecoveryCoordinator {
     registration: RunnerRegistration,
     disposition: RunnerRecoveryDisposition,
     task?: Task,
-    onRunnerAttached?: () => void,
-    phaseObservation?: RunnerPhaseObservation,
+    context: RecoveryAttemptContext = {},
   ): Promise<void> {
     if (task) task.runnerRecoveryRegistrationId = registration.registrationId ?? undefined;
     try {
-      await this.handle(registration, disposition, task, onRunnerAttached, phaseObservation);
+      await this.handle(registration, disposition, task, context);
       this.recoveryLogger.clear(registration.config.sessionId);
     } catch (error) {
       if (error instanceof SuccessorTurnStartedError) {
@@ -1046,10 +1013,7 @@ export class RunnerRecoveryCoordinator {
           this.options.nodeId,
         );
       } catch (error) {
-        this.options.logger.warn(
-          { err: error, sessionId },
-          "runner central session lookup failed",
-        );
+        this.warnSession(error, sessionId, "runner central session lookup failed");
         lookup = "lookup_error";
       }
       const nowMs = (this.options.now ?? Date.now)();
@@ -1079,12 +1043,7 @@ export class RunnerRecoveryCoordinator {
     })();
     this.centralChecks.set(sessionId, check);
     void check
-      .catch((error) => {
-        this.options.logger.warn(
-          { err: error, sessionId },
-          "runner central check failed",
-        );
-      })
+      .catch((error) => this.warnSession(error, sessionId, "runner central check failed"))
       .finally(() => {
         if (this.centralChecks.get(sessionId) === check) {
           this.centralChecks.delete(sessionId);
@@ -1114,6 +1073,7 @@ export class RunnerRecoveryCoordinator {
         conditionMayClear: retry.conditionMayClear,
       });
     }
+    const current = this.centralRetry.get(key);
     return decideRunnerCentralCheck({
       lookup,
       terminalRetained: terminalRetainedForRegistration(task, registration),
@@ -1123,11 +1083,11 @@ export class RunnerRecoveryCoordinator {
         // 조건이 풀릴 수 있는 거절이 남긴 기록이 있으면 그 거절 뒤의 다시 잇기다. 낡은 등록의 거절은
         // 같은 러너로 풀리지 않으므로 이전처럼 등록 일치를 요구해 keep에 둔다.
         {
-          afterRetryableRejection: (this.centralRetry.get(key)?.attempt ?? 0) > 0
-            && this.centralRetry.get(key)?.conditionMayClear === true,
+          afterRetryableRejection: (current?.attempt ?? 0) > 0
+            && current?.conditionMayClear === true,
         },
       ),
-      adoptResponse: this.centralRetry.get(key)?.response ?? "none",
+      adoptResponse: current?.response ?? "none",
     });
   }
 
@@ -1193,10 +1153,7 @@ export class RunnerRecoveryCoordinator {
       this.recordCentralAdoptionResponse(registration, application);
     } catch (error) {
       // 거절이 아닌 전송 실패는 이 길이 아니다. 다음 훑기에서 다시 본다.
-      this.options.logger.warn(
-        { err: error, sessionId },
-        "central runner adoption send failed",
-      );
+      this.warnSession(error, sessionId, "central runner adoption send failed");
     } finally {
       this.adoptionSends.delete(sessionId);
     }
@@ -1238,10 +1195,7 @@ export class RunnerRecoveryCoordinator {
         await runner.dispatcher.interrupt();
       }
     } catch (error) {
-      this.options.logger.warn(
-        { err: error, sessionId },
-        "reaped runner turn interrupt failed",
-      );
+      this.warnSession(error, sessionId, "reaped runner turn interrupt failed");
     }
     try {
       // 은퇴 길이 기록된 신원의 프로세스를 정확히 종료한다.
@@ -1254,10 +1208,7 @@ export class RunnerRecoveryCoordinator {
       try {
         await runner.dispatcher.detachHost();
       } catch (error) {
-        this.options.logger.warn(
-          { err: error, sessionId },
-          "reaped runner host detach failed",
-        );
+        this.warnSession(error, sessionId, "reaped runner host detach failed");
       }
       releaseTaskRunner(task, runner);
     }
@@ -1290,13 +1241,14 @@ export class RunnerRecoveryCoordinator {
     registration: RunnerRegistration,
     task: Task,
     mode: "adopt" | "replay" | "offline",
-    prepareRegistrationAfterTaskGuard?: (
-      registration: RunnerRegistration,
-    ) => Promise<RunnerRegistration>,
-    adoptionDisposition?: RunnerAdoptionDisposition,
-    onRunnerAttached?: () => void,
-    phaseObservation?: RunnerPhaseObservation,
+    attempt: RecoveryAttemptContext & {
+      prepareRegistrationAfterTaskGuard?: (
+        registration: RunnerRegistration,
+      ) => Promise<RunnerRegistration>;
+      adoptionDisposition?: RunnerAdoptionDisposition;
+    } = {},
   ): Promise<{ task: Task; replayed: boolean }> {
+    const { prepareRegistrationAfterTaskGuard, adoptionDisposition } = attempt;
     if (
       mode === "offline"
       && task.runner
@@ -1349,11 +1301,7 @@ export class RunnerRecoveryCoordinator {
     if (prepareRegistrationAfterTaskGuard) {
       registration = await prepareRegistrationAfterTaskGuard(registration);
     }
-    const hydrated = await (this.options.hydrate ?? hydrateRunnerRegistration)(
-      registration,
-      phaseObservation,
-      this.options.recoveryStorage,
-    );
+    const hydrated = await this.hydrate(registration, attempt.phaseObservation);
     if (hasHeldExecution()) return { task, replayed: false };
     const lifecycle = hydrated.lifecycle;
     const sessionId = registration.config.sessionId;
@@ -1367,9 +1315,9 @@ export class RunnerRecoveryCoordinator {
       mode,
       (runner: TaskRunnerRuntime) => {
         attemptRunner = runner;
-        return onRunnerAttached;
+        return attempt.onRunnerAttached;
       },
-      phaseObservation,
+      attempt.phaseObservation,
     ] as const;
     let completion: Promise<void>;
     try {
@@ -1455,28 +1403,17 @@ export class RunnerRecoveryCoordinator {
     registration: RunnerRegistration,
     disposition: "reap_dead",
     task: Task,
-    onRunnerAttached?: () => void,
-    phaseObservation?: RunnerPhaseObservation,
+    context: RecoveryAttemptContext,
   ): Promise<void> {
     await terminalizeFailedRunner({
       registration,
       disposition,
       task,
-      hydrate: (owned) => (this.options.hydrate ?? hydrateRunnerRegistration)(
-        owned,
-        phaseObservation,
-        this.options.recoveryStorage,
-      ),
+      hydrate: (owned) => this.hydrate(owned, context.phaseObservation),
       now: this.options.now ?? Date.now,
       leaseTimeoutMs: this.options.leaseTimeoutMs,
       recover: async (owned, verified, recoveredTask) =>
-        await this.recoverByDisposition(
-          owned,
-          verified,
-          recoveredTask,
-          onRunnerAttached,
-          phaseObservation,
-        ),
+        await this.recoverByDisposition(owned, verified, recoveredTask, context),
       terminalize: async (owned, recoveredTask, error, verified) => {
         if (await this.retireAttachedTerminalAdmission(owned, recoveredTask)) return;
         // 이미 종료 확정인 task는 markFailure가 아무것도 보내지 않는다. 그
@@ -1493,12 +1430,7 @@ export class RunnerRecoveryCoordinator {
           verified,
         );
         if (owned.lifecycle === null && !owned.pidAlive) {
-          await this.registrationControl.retireTerminal({
-            ...owned,
-            pid: null,
-            pidStartIdentity: null,
-            pidAlive: false,
-          });
+          await this.registrationControl.retireTerminal(withoutProcess(owned));
         }
         if (recovered > 0 && alreadyTerminal) {
           await this.notifyDeadRunnerBackgroundStopped(recoveredTask);
@@ -1528,10 +1460,7 @@ export class RunnerRecoveryCoordinator {
     try {
       await notify(task);
     } catch (error) {
-      this.options.logger.warn(
-        { err: error, sessionId: task.agentSessionId },
-        "dead runner background stopped notice failed",
-      );
+      this.warnSession(error, task.agentSessionId, "dead runner background stopped notice failed");
     }
   }
 
@@ -1539,8 +1468,7 @@ export class RunnerRecoveryCoordinator {
     registration: RunnerRegistration,
     disposition: RecoverableRunnerDisposition,
     task: Task,
-    onRunnerAttached?: () => void,
-    phaseObservation?: RunnerPhaseObservation,
+    context: RecoveryAttemptContext,
   ): Promise<Task> {
     if (
       (disposition === "replay_terminal" || disposition === "replay_terminal_dead")
@@ -1553,25 +1481,15 @@ export class RunnerRecoveryCoordinator {
       disposition,
       task,
       recoverAdopt: async (ownedRegistration, ownedTask, adoptionDisposition) =>
-        (await this.recoverRegistered(
-          ownedRegistration,
-          ownedTask,
-          "adopt",
-          undefined,
+        (await this.recoverRegistered(ownedRegistration, ownedTask, "adopt", {
+          ...context,
           adoptionDisposition,
-          onRunnerAttached,
-          phaseObservation,
-        )).task,
+        })).task,
       recoverOffline: async (ownedRegistration, ownedTask, prepare) =>
-        await this.recoverRegistered(
-          ownedRegistration,
-          ownedTask,
-          "offline",
-          prepare,
-          undefined,
-          onRunnerAttached,
-          phaseObservation,
-        ),
+        await this.recoverRegistered(ownedRegistration, ownedTask, "offline", {
+          ...context,
+          prepareRegistrationAfterTaskGuard: prepare,
+        }),
       terminate: async (ownedRegistration) =>
         await this.registrationControl.terminate(ownedRegistration),
       retireTerminal: async (ownedRegistration) =>
@@ -1678,12 +1596,7 @@ export class RunnerRecoveryCoordinator {
         `retained runner claim changed before retirement: ${registration.config.sessionId}`,
       );
     }
-    await this.registrationControl.retireTerminal({
-      ...registration,
-      pid: null,
-      pidAlive: false,
-      pidStartIdentity: null,
-    });
+    await this.registrationControl.retireTerminal(withoutProcess(registration));
     if (
       !this.options.taskExecutor.completeRetainedRunnerReleaseAfterTermination(
         task,
@@ -1700,6 +1613,11 @@ export class RunnerRecoveryCoordinator {
     );
     return true;
   }
+}
+
+/** 프로세스가 이미 없다고 확정한 등록을 은퇴시킬 때 넘기는 모양이다. */
+function withoutProcess(registration: RunnerRegistration): RunnerRegistration {
+  return { ...registration, pid: null, pidStartIdentity: null, pidAlive: false };
 }
 
 function registrationOwnsAttachedRunner(

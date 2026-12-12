@@ -1,7 +1,11 @@
 // The React Native app typechecks this file through a relative import and its
 // resolver does not read package subpath exports, so reach the canonical module
 // by path as the app itself does for wire-schema sources.
-import { isImagePreviewMimeType, mimeTypeForFileName } from "../../../wire-schema/src/attachments";
+import {
+  isImagePreviewMimeType,
+  mimeTypeForFileName,
+  SAFE_TEXT_PREVIEW_MIME_TYPES,
+} from "../../../wire-schema/src/attachments";
 
 export type AttachmentLinkContext =
   | { type: "owner" }
@@ -14,7 +18,8 @@ export type InternalLinkTarget =
   | { kind: "folder"; folderId: string }
   | { kind: "page"; pageId: string }
   | { kind: "attachment_asset"; attachmentId: string; context: AttachmentLinkContext | null }
-  | { kind: "attachment"; nodeId: string; path: string; isImage: boolean };
+  | { kind: "attachment"; nodeId: string; path: string; isImage: boolean }
+  | { kind: "workspace_file"; sessionId: string; path: string };
 
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9:_.-]*$/;
 const EVENT_ID_PATTERN = /^\d+$/;
@@ -84,6 +89,66 @@ function parseQuery(query: string): Map<string, string> | null {
 function isImagePath(path: string): boolean {
   const mimeType = mimeTypeForFileName(path);
   return mimeType !== null && isImagePreviewMimeType(mimeType);
+}
+
+export const WORKSPACE_FILE_ROUTE = /^\/api\/sessions\/([^/]+)\/workspace\/file$/;
+const FILE_URL = /^file:\/\/(?:localhost(?=\/))?(\/.*)$/i;
+const DRIVE_PATH = /^[a-z]:(?:[\\/]|%5c)/i;
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+function decodeFilePath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+/** 브라우저가 열 수 없는 로컬 파일 주소(file:, 드라이브 경로)인가. */
+export function isLocalFileHref(href: string): boolean {
+  return /^file:/i.test(href) || DRIVE_PATH.test(href);
+}
+
+function isRootedFilePath(path: string): boolean {
+  if (path.startsWith("//") || path.startsWith("/api/") || path.startsWith("/assets/")) return false;
+  if (classifyInternalLink(path, []) !== null) return false;
+  const segments = path.slice(1).split("/").filter(Boolean);
+  return segments.length >= 2 && /\.[a-z0-9_-]+$/i.test(segments.at(-1)!);
+}
+
+/** 글에 적힌 링크가 작성 세션 작업 폴더의 파일을 가리키면 그 경로, 아니면 null. */
+export function workspaceFileLinkPath(href: string): string | null {
+  const bare = href.trim().split("#", 1)[0]!;
+  if (!bare || bare.startsWith("?")) return null;
+  if (/^file:/i.test(bare)) {
+    const path = FILE_URL.exec(bare)?.[1];
+    return path ? decodeFilePath(path).replace(/^\/(?=[a-z]:)/i, "") : null;
+  }
+  if (DRIVE_PATH.test(bare)) return decodeFilePath(bare);
+  if (URL_SCHEME.test(bare)) return null;
+  if (bare.startsWith("/")) return isRootedFilePath(bare) ? decodeFilePath(bare) : null;
+  return decodeFilePath(bare);
+}
+
+export function workspaceFileUrl(sessionId: string, path: string): string {
+  return `/api/sessions/${encodeURIComponent(sessionId)}/workspace/file?path=${encodeURIComponent(path)}`;
+}
+
+function workspaceFileTarget(
+  encodedSessionId: string,
+  queryValues: Map<string, string>,
+): InternalLinkTarget | null {
+  const path = queryValues.get("path");
+  const sessionId = decodeFilePath(encodedSessionId);
+  if (!path || !isIdentifier(sessionId) || queryValues.get("download") === "true") return null;
+  return { kind: "workspace_file", sessionId, path };
+}
+
+/** 첨부 파일 경로 링크 중 뷰어가 글로 미리 보는 문서인가. 내려받기 링크는 아니다. */
+export function isTextDocumentLink(href: string, path: string): boolean {
+  const mimeType = mimeTypeForFileName(path);
+  if (mimeType === null || /[?&]download=true(?=&|#|$)/.test(href)) return false;
+  return mimeType === "text/html" || SAFE_TEXT_PREVIEW_MIME_TYPES.has(mimeType);
 }
 
 function attachmentLinkContext(queryValues: Map<string, string>): AttachmentLinkContext | null | undefined {
@@ -207,6 +272,9 @@ export function classifyInternalLink(
     };
   }
 
+  const workspaceSessionId = WORKSPACE_FILE_ROUTE.exec(path)?.[1];
+  if (workspaceSessionId) return workspaceFileTarget(workspaceSessionId, queryValues);
+
   const attachmentPrefix = "/api/attachments/";
   const contentSuffix = "/content";
   if (path.startsWith(attachmentPrefix) && path.endsWith(contentSuffix)) {
@@ -226,7 +294,7 @@ export function classifyInternalLink(
   return null;
 }
 
-/** 화면 주소가 있는 대상의 정본 상대 주소. attachment는 null. */
+/** 화면 주소가 있는 대상의 정본 상대 주소. 파일 대상(attachment, workspace_file)은 null. */
 export function internalLinkPath(target: InternalLinkTarget): string | null {
   switch (target.kind) {
     case "session": {
@@ -252,6 +320,7 @@ export function internalLinkPath(target: InternalLinkTarget): string | null {
       return `/?${params.join("&")}`;
     }
     case "attachment":
+    case "workspace_file":
       return null;
   }
 }

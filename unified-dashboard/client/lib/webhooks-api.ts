@@ -1,3 +1,4 @@
+import { clockOptions } from "@soulstream/i18n";
 import type { useTranslation } from 'react-i18next';
 import type { PersistentSession } from './persistent-sessions';
 
@@ -11,6 +12,16 @@ export interface InboundRecentSummary {
   failed_24h: number;
   last_received_at: string | null;
 }
+
+export interface ReactionRules {
+  keys: string[];
+  new_rows_enabled: boolean;
+  rows: { values: unknown[]; enabled: boolean; last_seen_at: string | null }[];
+}
+
+export type ReactionChange =
+  | { keys: string[]; new_rows_enabled: boolean; previous_keys?: string[] }
+  | { keys: string[]; values: unknown[]; enabled: boolean; create_only?: boolean };
 
 export interface InboundWebhook {
   id: string;
@@ -41,7 +52,7 @@ export interface InboundWebhookIssue {
   expires_in_seconds: number | null;
 }
 
-export type InboundRequestStatus = 'accepted' | 'processing' | 'completed' | 'failed';
+export type InboundRequestStatus = 'filtered' | 'accepted' | 'processing' | 'completed' | 'failed';
 export type InboundSessionState = 'running' | 'idle' | 'error' | 'stopped';
 
 export interface InboundRequest {
@@ -134,6 +145,10 @@ export function createWebhooksApi(request: typeof fetch = fetch) {
       // 기본 글 대신 빈 앞글을 넣는다.
       preamble: input.preamble !== null && input.preamble.trim() !== '' ? input.preamble : null,
     }),
+    getReactionRules: (id: string) =>
+      call<ReactionRules>(`/api/webhooks/inbound/${encodeURIComponent(id)}/rules`, 'GET'),
+    changeReactionRules: (id: string, change: ReactionChange) =>
+      call<ReactionRules>(`/api/webhooks/inbound/${encodeURIComponent(id)}/rules`, 'PATCH', change),
     listInboundRequests: (id: string, limit = 20) =>
       call<{ items: InboundRequest[] }>(`/api/webhooks/inbound/${encodeURIComponent(id)}/requests?limit=${limit}`, 'GET')
         .then(result => result.items),
@@ -169,6 +184,7 @@ export function sessionShortName(id: string, t: WebhookTranslate): string {
 
 export function inboundRequestStatusLabel(request: Pick<InboundRequest, 'status' | 'session'>, t: WebhookTranslate): string {
   switch (request.status) {
+    case 'filtered': return t('webhooks.inbound.filtered');
     case 'accepted': return t('webhooks.inbound.accepted');
     case 'completed': return t('webhooks.inbound.completed');
     case 'failed': return t('webhooks.inbound.failed');
@@ -249,7 +265,7 @@ export function outboundDisabledDetail(reason: string | null, t: WebhookTranslat
   return null;
 }
 
-/** 「12월 18일 오후 2:10」 꼴. 올해가 아니면 연도를 붙인다. */
+/** 「12월 18일 14:10」 꼴. 올해가 아니면 연도를 붙인다. */
 export function formatStamp(value: string, locale: string, withTime = false, now = Date.now()): string {
   const date = new Date(value);
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
@@ -257,11 +273,11 @@ export function formatStamp(value: string, locale: string, withTime = false, now
     ...(sameYear ? {} : { year: 'numeric' as const }),
     month: 'short',
     day: 'numeric',
-    ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}),
+    ...(withTime ? clockOptions() : {}),
   }).format(date);
 }
 
-/** 기록 시각. 오늘이면 「오후 3:14」, 아니면 날짜와 시각, 올해가 아니면 연도까지. */
+/** 기록 시각. 오늘이면 「15:14」, 아니면 날짜와 시각, 올해가 아니면 연도까지. */
 export function formatClock(value: string, locale: string, now = Date.now()): string {
   const date = new Date(value);
   const today = new Date(now);
@@ -270,7 +286,6 @@ export function formatClock(value: string, locale: string, now = Date.now()): st
     && date.getDate() === today.getDate();
   return new Intl.DateTimeFormat(locale, {
     ...(sameDay ? {} : { ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' as const }), month: 'long', day: 'numeric' }),
-    hour: 'numeric',
-    minute: '2-digit',
+    ...clockOptions(),
   }).format(date);
 }

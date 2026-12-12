@@ -2,6 +2,8 @@ import {
   weeklyUsageGauges,
   type UsageSummaryGauge,
 } from '../../../packages/soul-ui/src/lib/usage-summary';
+import { clock24Options } from '../../../packages/i18n/src/app';
+import { getAppLocale, translate } from '../i18n/appI18n';
 import type { AppUsageSummaryNode, AppUsageSummaryProvider } from '../api/usageEndpoints';
 
 export type AppUsageSummaryGauge = UsageSummaryGauge & {
@@ -11,11 +13,10 @@ export type AppUsageSummaryGauge = UsageSummaryGauge & {
 };
 
 function localResetLabel(value: string | null): string {
-  if (!value) return '해제';
+  if (!value) return translate('app-sessions:usage.released');
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '해제';
-  const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-  return `${time} 해제`;
+  if (!Number.isFinite(date.getTime())) return translate('app-sessions:usage.released');
+  return translate('persistent:usage.release', { time: date.toLocaleTimeString(getAppLocale(), clock24Options) });
 }
 
 function asEpochSeconds(value: string | null | undefined): number | null {

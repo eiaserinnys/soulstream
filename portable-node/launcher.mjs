@@ -5,7 +5,14 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
 import { platformKey, writeConfigGeneration } from "./lib/config.mjs";
-import { awaitApproval, defaultNodeId, startPairing, validateNodeId } from "./lib/pairing.mjs";
+import {
+  awaitApproval,
+  defaultNodeId,
+  nodeWsUrlFor,
+  startPairing,
+  validateNodeId,
+  validateUpstream,
+} from "./lib/pairing.mjs";
 import { alignCheckout, assertGit, gitEnv, run } from "./lib/git.mjs";
 import {
   ensureRuntime,
@@ -18,7 +25,7 @@ import {
   runtimeInstallDir,
   runtimePlan,
 } from "./lib/release.mjs";
-import { ensureCodexLogin, ensurePorts, ensurePythonWrapper, modelCatalogPathForRepoRoot, prepareRelease } from "./lib/environment.mjs";
+import { ensureCodexLogin, ensurePorts, ensurePythonWrapper, prepareRelease } from "./lib/environment.mjs";
 import { installRuntimes, prepareCandidate, rollbackToPrevious, startCandidate } from "./lib/activation.mjs";
 import { assertRunnerStatePathCompatible } from "./lib/paths.mjs";
 import { isRepeatedReentry } from "./lib/reentry.mjs";
@@ -41,9 +48,7 @@ function resolvePortableDir() {
 
 async function loadDefaults(portableDir) {
   const path = process.env.PORTABLE_NODE_DEFAULTS ?? join(portableDir, "defaults.json");
-  const defaults = JSON.parse(await readFile(path, "utf8"));
-  if (!defaults.upstream) throw new Error("defaults.json에 upstream이 없습니다.");
-  return defaults;
+  return JSON.parse(await readFile(path, "utf8"));
 }
 
 async function loadLock(portableDir) {
@@ -55,21 +60,21 @@ async function loadLock(portableDir) {
   return readRuntimeLock(portableDir);
 }
 
-async function askQuestions(defaultName) {
+async function askQuestions(defaultName, needsUpstream) {
   const injected = process.env.PORTABLE_NODE_ANSWERS;
   if (injected) {
     const parsed = JSON.parse(injected);
-    return { nodeId: parsed.node_id };
+    return { nodeId: parsed.node_id, upstream: parsed.upstream };
   }
   if (!process.stdin.isTTY) {
-    throw new Error(
-      "첫 실행 질문에 답할 터미널이 없습니다. PORTABLE_NODE_ANSWERS 환경변수로 node_id를 주십시오.",
-    );
+    const keys = needsUpstream ? "node_id, upstream(중앙 주소)" : "node_id";
+    throw new Error(`첫 실행 질문에 답할 터미널이 없습니다. PORTABLE_NODE_ANSWERS 환경변수로 ${keys} 값을 주십시오.`);
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     const answer = (await rl.question(`노드 이름 [${defaultName}]: `)).trim();
-    return { nodeId: answer.length > 0 ? answer : defaultName };
+    const upstream = needsUpstream ? await rl.question("중앙 주소 (https://…): ") : undefined;
+    return { nodeId: answer.length > 0 ? answer : defaultName, upstream };
   } finally {
     rl.close();
   }
@@ -77,11 +82,13 @@ async function askQuestions(defaultName) {
 
 async function firstRun({ stateRoot, defaults }) {
   const suggested = defaultNodeId(hostname());
-  const answers = await askQuestions(suggested);
+  const answers = await askQuestions(suggested, !defaults.upstream);
   const nodeId = validateNodeId(answers.nodeId);
+  const upstream = defaults.upstream ?? validateUpstream(answers.upstream);
+  const nodeWsUrl = (defaults.upstream && defaults.node_ws_url) || nodeWsUrlFor(upstream);
   log(`참여를 요청합니다: ${nodeId}`);
   const pairing = await startPairing({
-    upstream: defaults.upstream,
+    upstream,
     nodeId,
     timeoutMs: defaults.json_timeout_ms,
   });
@@ -97,7 +104,7 @@ async function firstRun({ stateRoot, defaults }) {
     ].join("\n"),
   );
   const approval = await awaitApproval({
-    upstream: defaults.upstream,
+    upstream,
     deviceCode: pairing.deviceCode,
     expiresAt: pairing.expiresAt,
     intervalSecs: defaults.pairing_poll_interval_secs,
@@ -109,8 +116,8 @@ async function firstRun({ stateRoot, defaults }) {
     node_id: approval.nodeId,
     company_pc: approval.companyPc,
     token: approval.token,
-    upstream: defaults.upstream,
-    node_ws_url: defaults.node_ws_url,
+    upstream,
+    node_ws_url: nodeWsUrl,
     paired_at: new Date().toISOString(),
     ports: {},
   };
@@ -184,10 +191,8 @@ async function requestReentry({ path, previous, reason, key, message, loopMessag
 async function stageSwitch({ context, release }) {
   const configGeneration = await writeConfigGeneration({
     templatesDir: join(context.portableDir, "config"),
-    stateRoot: context.stateRoot,
     configRoot: join(context.stateRoot, "config"),
     hostPort: context.ports.mcp,
-    catalogPath: modelCatalogPathForRepoRoot(context.repoRoot),
   });
   const installed = await installRelease({
     stateRoot: context.stateRoot,
@@ -285,11 +290,16 @@ async function main() {
   assertRunnerStatePathCompatible(join(stateRoot, "r"));
   const reentryPath = join(stateRoot, "reentry.json");
   const reentry = await readJson(reentryPath);
-  const defaults = await loadDefaults(portableDir);
+  const fileDefaults = await loadDefaults(portableDir);
   const lock = await loadLock(portableDir);
 
   let node = await readJson(join(stateRoot, "node.json"));
-  if (!node) node = await firstRun({ stateRoot, defaults });
+  if (!node) node = await firstRun({ stateRoot, defaults: fileDefaults });
+  const defaults = {
+    ...fileDefaults,
+    upstream: node.upstream ?? fileDefaults.upstream,
+    node_ws_url: node.node_ws_url ?? fileDefaults.node_ws_url,
+  };
 
   await assertGit();
 

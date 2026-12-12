@@ -3,12 +3,13 @@
  */
 
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 
 import { ProjectDialog } from "./ProjectDialog";
 import { fetchProjectPageDetails, type ProjectPageSnapshot } from "./project-page-details";
+import { createDomView } from "../tests/dom_test_helpers";
 
 vi.mock("./project-page-details", async (importOriginal) => {
   const original = await importOriginal<typeof import("./project-page-details")>();
@@ -33,18 +34,15 @@ const snapshot: ProjectPageSnapshot = {
   stateVector: "",
   guidance: [{ blockId: "g", text: "근거와 함께 기록한다.", scope: "project" }],
   atomReferences: [],
-  sessionDefaults: [{ blockId: "d", scope: "session", agentId: "roselin", nodeId: "node-a", modelPreset: "preset-a" }],
+  sessionDefaults: [{ blockId: "d", scope: "session", agentId: "agent-q", nodeId: "node-a", modelPreset: "preset-a" }],
 };
 
 describe("folder settings save", () => {
-  let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
     vi.mocked(fetchProjectPageDetails).mockResolvedValue(snapshot);
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
+    ({ root } = createDomView());
   });
 
   afterEach(() => {
@@ -69,12 +67,12 @@ describe("folder settings save", () => {
     render(vi.fn().mockRejectedValue(new Error("network down")), onClose);
     await vi.waitFor(() => expect(field('textarea[aria-label="지침"]')).toBeTruthy());
     type(field<HTMLTextAreaElement>('textarea[aria-label="지침"]'), "고친 지침");
-    type(field<HTMLInputElement>('input[aria-label="에이전트"]'), "utonium");
+    type(field<HTMLInputElement>('input[aria-label="에이전트"]'), "agent-u");
     flushSync(() => button("저장").click());
     await vi.waitFor(() => expect(field('[role="alert"]').textContent).toContain("network down"));
     expect(onClose).not.toHaveBeenCalled();
     expect(field<HTMLTextAreaElement>('textarea[aria-label="지침"]').value).toBe("고친 지침");
-    expect(field<HTMLInputElement>('input[aria-label="에이전트"]').value).toBe("utonium");
+    expect(field<HTMLInputElement>('input[aria-label="에이전트"]').value).toBe("agent-u");
     expect(button("저장").disabled).toBe(false);
   });
 
@@ -86,6 +84,6 @@ describe("folder settings save", () => {
     expect(field<HTMLInputElement>('input[aria-label="모델"]').value).toBe("");
     flushSync(() => button("저장").click());
     await vi.waitFor(() => expect(onSaveContext).toHaveBeenCalled());
-    expect(onSaveContext.mock.calls[0]![2].sessionDefaults).toEqual({ source: "own", nodeId: "node-b", agentId: "roselin", modelPreset: "" });
+    expect(onSaveContext.mock.calls[0]![2].sessionDefaults).toEqual({ source: "own", nodeId: "node-b", agentId: "agent-q", modelPreset: "" });
   });
 });

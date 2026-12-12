@@ -28,7 +28,7 @@ describe("v3 project model local-stack PostgreSQL round-trip", () => {
     service = new PageYjsService({ repository });
     const actor = { actorKind: "user" as const, actorUserId: "pr-t@example.com" };
     const project = await service.createPage({
-      page: { id: "project-pr-t", title: "✨ 소울스트림", dailyDate: null, metadata: { folderId: "folder-pr-t" } },
+      page: { id: "project-pr-t", title: "✨ 가상 프로젝트", dailyDate: null, metadata: { folderId: "folder-pr-t" } },
       actor,
       idempotencyKey: "create_page:pr-t:project",
       initialCommand: {
@@ -87,7 +87,7 @@ describe("v3 project model local-stack PostgreSQL round-trip", () => {
         operations: [
           { op: "update_block_text", block_id: guidanceId, text: "저장 왕복 guidance" },
           { op: "update_block_type_and_properties", block_id: atomId, block_type: "atom_ref", properties: { instance: "atom", nodeId: "new-node", nodeTitle: "새 노드", depth: 5, titlesOnly: true } },
-          { op: "update_block_type_and_properties", block_id: defaultsId, block_type: "session_defaults", properties: { agentId: "roselin_codex", nodeId: "eiaserinnys", scope: "project" } },
+          { op: "update_block_type_and_properties", block_id: defaultsId, block_type: "session_defaults", properties: { agentId: "agent-q_codex", nodeId: "node-m", scope: "project" } },
         ],
       }),
     });
@@ -110,7 +110,7 @@ describe("v3 project model local-stack PostgreSQL round-trip", () => {
     expect(persisted.blocks).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: guidanceId, text: "저장 왕복 guidance" }),
       expect.objectContaining({ id: atomId, properties: expect.objectContaining({ nodeId: "new-node", depth: 5, titlesOnly: true }) }),
-      expect.objectContaining({ id: defaultsId, properties: expect.objectContaining({ agentId: "roselin_codex", nodeId: "eiaserinnys" }) }),
+      expect.objectContaining({ id: defaultsId, properties: expect.objectContaining({ agentId: "agent-q_codex", nodeId: "node-m" }) }),
     ]));
     const starred = await json(`${baseUrl}/api/planner/starred-folders?limit=50`);
     expect(starred.items.map((item: { page: { id: string } }) => item.page.id)).toEqual(["task-pr-t"]);

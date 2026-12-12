@@ -12,7 +12,7 @@ describe("project context inheritance", () => {
   it("walks only the selected parent chain and silently skips legacy NULL bindings", () => {
     const sources = folderProjectContextSources("dashboard", [
       folder("unrelated", "무관", null, "page-unrelated"),
-      folder("soulstream", "소울스트림", null, "page-soulstream"),
+      folder("soulstream", "가상 프로젝트", null, "page-soulstream"),
       folder("legacy", "레거시", "soulstream", null),
       folder("dashboard", "대시보드", "legacy", "page-dashboard"),
     ]);
@@ -20,7 +20,7 @@ describe("project context inheritance", () => {
     expect(sources).toEqual({
       status: "resolved",
       sources: [
-        { folderId: "soulstream", folderName: "소울스트림", pageId: "page-soulstream" },
+        { folderId: "soulstream", folderName: "가상 프로젝트", pageId: "page-soulstream" },
         { folderId: "dashboard", folderName: "대시보드", pageId: "page-dashboard" },
       ],
     });
@@ -29,7 +29,7 @@ describe("project context inheritance", () => {
   it("uses server semantic keys and keeps the selected values in root-to-leaf order", () => {
     const result = mergeProjectContextPages([
       {
-        source: { folderId: "soulstream", folderName: "소울스트림", pageId: "page-soulstream" },
+        source: { folderId: "soulstream", folderName: "가상 프로젝트", pageId: "page-soulstream" },
         details: {
           guidance: [guidance("root-shared", "root shared", "shared"), guidance("root-only", "root only", "root")],
           atomReferences: [atom("root-same", "node-same", 5), atom("root-only-atom", "node-root", 3)],
@@ -50,11 +50,11 @@ describe("project context inheritance", () => {
     ]);
 
     expect(result.guidance.map((item) => [item.text, item.source.folderName])).toEqual([
-      ["root only", "소울스트림"],
+      ["root only", "가상 프로젝트"],
       ["leaf shared", "대시보드"],
     ]);
     expect(result.atomReferences.map((item) => [item.nodeId, item.depth, item.source.folderName])).toEqual([
-      ["node-root", 3, "소울스트림"],
+      ["node-root", 3, "가상 프로젝트"],
       ["node-same", 2, "대시보드"],
     ]);
     expect(result.sessionDefaults).toEqual([

@@ -1,25 +1,20 @@
-import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
-import { appendCardEventTx, prepareCardWorkSchema, recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
+import { appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 
-// Same disposable DB and real mutation fixture as card-limit-assignee.postgres.test.ts.
+// Same disposable current-schema DB and real mutation fixture as card-limit-assignee.postgres.test.ts.
 let h:PagePostgresHarness, cards:CardControlPlaneService;
 const human={actorKind:"user" as const,actorSessionId:null};
 beforeAll(async()=>{
-  h=await createPagePostgresHarness();
+  h=await createPagePostgresHarness({ currentSchema: true });
   expect(Number((await h.sql`SELECT COUNT(*) AS n FROM sessions`)[0]!.n)).toBe(0);
-  await prepareCardWorkSchema(h);
-  await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-  await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES('card_orchestration','{"enabled":false}','test')`;
-  // Exercise the actual migration, rather than only the harness DDL copy.
-  await h.sql`ALTER TABLE cards DROP CONSTRAINT cards_limit_resume_check, DROP COLUMN limit_resume_session_id, DROP COLUMN limit_resume_at`;
-  await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/152_card_limit_resume.sql",import.meta.url),"utf8"));
+  await upsertSystemSetting(h.sql, "card_orchestration", { enabled: false });
   await h.sql`INSERT INTO folders(id,name) VALUES('reservation','한도 예약')`;
   cards=new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql),{appendEventTx:appendCardEventTx},
-    undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,{defaultExecutionNodeId:"eiaserinnys"});
+    undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,{defaultExecutionNodeId:()=>"node-a"});
 },60000);
 beforeEach(async()=>{
   await h.sql`DELETE FROM folder_operations`;await h.sql`DELETE FROM cards`;await h.sql`DELETE FROM sessions`;

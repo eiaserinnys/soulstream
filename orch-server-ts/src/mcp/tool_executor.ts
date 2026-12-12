@@ -18,10 +18,13 @@ import { skillHandlers } from "./skill_handlers.js";
 import { persistentDefaultsHandlers } from "./persistent_defaults_handlers.js";
 import { persistentSessionSettingsHandlers } from "./persistent_session_settings_handlers.js";
 import { nodePairingHandlers } from "./node_pairing_handlers.js";
+import { settingsApiHandlers } from "./settings_api_handlers.js";
 import { webhookHandlers } from "./webhook_handlers.js";
+import { deliveryHandlers } from "./delivery_handlers.js";
 
 export const mcpToolHandlers = {
   ...sessionMessageHandlers,
+  ...deliveryHandlers,
   ...externalAccessHandlers,
   ...externalLlmHandlers,
   ...clusterHandlers,
@@ -39,6 +42,7 @@ export const mcpToolHandlers = {
   ...persistentDefaultsHandlers,
   ...nodePairingHandlers,
   ...webhookHandlers,
+  ...settingsApiHandlers,
 } satisfies Record<McpToolName, McpToolHandler>;
 
 export function findMcpTool(name: string) {

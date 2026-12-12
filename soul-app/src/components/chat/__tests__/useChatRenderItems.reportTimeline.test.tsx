@@ -63,7 +63,7 @@ describe('useChatRenderItems report timeline', () => {
       line('930-review', '930', '930 검수'),
       ev('agent-input', 'user_message', {
         text: '위임 보고',
-        caller_info: { source: 'agent', agent_node: 'eiaserinnys', agent_id: 'agent-1' },
+        caller_info: { source: 'agent', agent_node: 'node-m', agent_id: 'agent-1' },
       }),
       line('926-done', '926', '926 완료', 'done'),
       ev('notification', 'session_notification', {

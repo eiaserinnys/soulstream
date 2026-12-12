@@ -1,7 +1,6 @@
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 
-import type { EnginePort } from "../../src/engine/protocol.js";
 import { createInProcessTaskRunnerRuntime } from
   "../../src/runner/task_runner_runtime.js";
 import { TaskLifecycleTransition } from "../../src/task/task_lifecycle_transition.js";
@@ -11,6 +10,7 @@ import { RunningInterventionTransition } from
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -21,17 +21,13 @@ function deferred<T>() {
 }
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-handoff",
-    prompt: "hi",
-    status: "running",
     modelPresetBackend: "antigravity",
     createdAt: new Date("2026-11-13T01:00:00.000Z"),
     lastEventId: 7,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeLifecycle() {
@@ -74,22 +70,23 @@ function makeDelivery() {
   });
 }
 
+function makeHandoffTask(engineOverrides: Record<string, unknown>): Task {
+  return makeTask({
+    runner: createInProcessTaskRunnerRuntime(makeCodexEngine(async function* () {}, {
+      backendId: "antigravity",
+      workspaceDir: "/tmp/agy",
+      injectAtToolBoundary: vi.fn(),
+      ...engineOverrides,
+    })),
+  });
+}
+
 describe("card #1266 U4: a stop that arrives while an intervention is being handed over", () => {
   it("interrupts the runner after the handoff ends and finishes the session as stopped", async () => {
     const handoff = deferred<{ status: "not_delivered"; mechanism: string; reason: string }>();
     const interrupt = vi.fn().mockResolvedValue(true);
     const intervene = vi.fn(() => handoff.promise);
-    const task = makeTask({
-      runner: createInProcessTaskRunnerRuntime({
-        backendId: "antigravity",
-        workspaceDir: "/tmp/agy",
-        async *execute() {},
-        interrupt,
-        async close() {},
-        intervene,
-        injectAtToolBoundary: vi.fn(),
-      } as unknown as EnginePort),
-    });
+    const task = makeHandoffTask({ interrupt, intervene });
     const { transition, enqueue } = makeLifecycle();
     const delivery = makeDelivery();
 
@@ -113,17 +110,7 @@ describe("card #1266 U4: a stop that arrives while an intervention is being hand
     const handoff = deferred<{ status: "not_delivered"; mechanism: string; reason: string }>();
     const interrupt = vi.fn().mockResolvedValue(true);
     const intervene = vi.fn(() => handoff.promise);
-    const task = makeTask({
-      runner: createInProcessTaskRunnerRuntime({
-        backendId: "antigravity",
-        workspaceDir: "/tmp/agy",
-        async *execute() {},
-        interrupt,
-        async close() {},
-        intervene,
-        injectAtToolBoundary: vi.fn(),
-      } as unknown as EnginePort),
-    });
+    const task = makeHandoffTask({ interrupt, intervene });
     const { transition, enqueue } = makeLifecycle();
     const delivery = makeDelivery();
 
@@ -136,6 +123,35 @@ describe("card #1266 U4: a stop that arrives while an intervention is being hand
 
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
     expect(interrupt).toHaveBeenCalledOnce();
+    expect(enqueue).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the stop barrier when a handoff laid over it ends before the stop finishes", async () => {
+    const interruptGate = deferred<boolean>();
+    const interrupt = vi.fn(() => interruptGate.promise);
+    const intervene = vi.fn().mockResolvedValue({
+      status: "not_delivered",
+      mechanism: "interrupt_then_next_turn",
+      reason: "next_turn_required",
+    });
+    const task = makeHandoffTask({ interrupt, intervene });
+    const { transition, enqueue } = makeLifecycle();
+    const delivery = makeDelivery();
+
+    const stopping = transition.cancelRunningTask(task);
+    await vi.waitFor(() => expect(interrupt).toHaveBeenCalledOnce());
+    await delivery.deliver(task, { text: "새 정보", user: "browser", callerInfo: { source: "browser" } });
+    expect(intervene).toHaveBeenCalledOnce();
+
+    expect(task.interruptBarrierKind).toBe("stop");
+    expect(task.interruptRequest).toBeDefined();
+
+    interruptGate.resolve(true);
+    await expect(stopping).resolves.toBe(true);
+    expect(task.interruptBarrierKind).toBeUndefined();
+    expect(task.interruptRequest).toBeUndefined();
+    expect(task.status).toBe("interrupted");
+    expect(task.terminationDetail).toBe("user_stop");
     expect(enqueue).toHaveBeenCalledOnce();
   });
 });

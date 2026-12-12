@@ -31,9 +31,7 @@ export function clearCardQuestionTarget(scope: string) {
   emit();
 }
 
-/** 카드 상세의 그 카드와 PAS 펼친 장의 그 장은 서로 다른 화면이다. */
 export const cardDetailTargetScope = (cardId: string) => `card:${cardId}`;
-export const pasSheetTargetScope = (entryKey: string) => `pas:${entryKey}`;
 
 export function useCardQuestionTarget(scope: string): Entry {
   return useSyncExternalStore(

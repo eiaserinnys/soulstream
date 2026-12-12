@@ -1,8 +1,8 @@
-import { fileURLToPath } from "node:url";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import pino from "pino";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openModelCatalogFile } from "@soulstream/model-catalog/file-loader";
+import { sampleModelCatalogStore } from "../helpers/model_catalog.js";
 import type { SessionDB } from "../../src/db/session_db.js";
 import { ModelCatalog } from "../../src/model_catalog.js";
 import type { Task } from "../../src/task/task_models.js";
@@ -17,29 +17,29 @@ import {
 import { decidePersistentGeneration } from "../../src/task/persistent_decision.js";
 import { buildPersistentDecisionInput } from "../../src/task/persistent_decision_input.js";
 import { DEFAULT_CONFIG } from "../../src/task/persistent_decision_config.js";
+import { SessionDataHostClient } from "../../src/control_plane/session_data_host_client.js";
+import { buildPersistentGenerationMetadataEntry } from "../../src/task/task_metadata.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const now = new Date("2026-10-06T00:00:00.000Z");
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "session-1",
     prompt: "hello",
-    status: "running",
     persistent: true,
-    modelPreset: "claude-opus",
+    modelPreset: "claude-sigma",
     persistentGeneration: { number: 3 },
     metadata: [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
-        fallback_models: [{ model_preset: "codex-6.1-sol", reasoning_effort: "high" }],
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
+        fallback_models: [{ model_preset: "codex-6.1-quebec", reasoning_effort: "high" }],
       },
     }],
     createdAt: new Date("2026-10-05T00:00:00.000Z"),
     lastEventId: 500,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function makeUsage(weeklyUsedPercent: number, shortUsedPercent: number, weeklyWindow = "7d") {
@@ -74,82 +74,75 @@ function makeUsage(weeklyUsedPercent: number, shortUsedPercent: number, weeklyWi
   };
 }
 
+function persistedEvent(
+  task: Task,
+  id: number,
+  event_type: string,
+  payload: Record<string, unknown>,
+  createdAt: string | number | Date,
+) {
+  return {
+    id,
+    session_id: task.agentSessionId,
+    event_type,
+    payload,
+    searchable_text: "",
+    created_at: new Date(createdAt),
+  };
+}
+
+function decisionDependencies(readEvents: unknown, fetchUsage: unknown = vi.fn()) {
+  return {
+    db: { readEvents } as unknown as Pick<SessionDB, "readEvents">,
+    modelCatalog: {
+      resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
+      snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
+    } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
+    providerUsage: { fetchUsage } as unknown as ProviderUsageCommandHandler,
+    logger: { warn: vi.fn() },
+  };
+}
+
 describe("buildPersistentDecisionInput", () => {
   beforeEach(() => resetProviderUsageObservationMemo());
+  afterEach(() => vi.unstubAllGlobals());
 
   it("collects context, generation checkpoints and keepalive count from the recent persisted window", async () => {
     const task = makeTask();
     const events = [
-      {
-        id: 401,
-        session_id: task.agentSessionId,
-        event_type: "complete",
-        payload: {},
-        searchable_text: "",
-        created_at: new Date("2026-10-05T23:00:00.000Z"),
-      },
-      {
-        id: 420,
-        session_id: task.agentSessionId,
-        event_type: "metadata",
-        payload: {
+      persistedEvent(task, 401, "complete", {}, "2026-10-05T23:00:00.000Z"),
+      persistedEvent(task, 420, "metadata", {
           metadata_type: "persistent_generation",
           value: {
             first_call: {
-              model_preset: "codex-6.1-sol",
+              model_preset: "codex-6.1-quebec",
               input_tokens: 28_000,
             },
           },
-        },
-        searchable_text: "",
-        created_at: new Date("2026-10-05T23:10:00.000Z"),
-      },
-      {
-        id: 430,
-        session_id: task.agentSessionId,
-        event_type: "context_usage",
-        payload: { used_tokens: 42_000, estimated: true },
-        searchable_text: "",
-        created_at: new Date("2026-10-05T23:20:00.000Z"),
-      },
-      {
-        id: 450,
-        session_id: task.agentSessionId,
-        event_type: "intervention_sent",
-        payload: {
+        }, "2026-10-05T23:10:00.000Z"),
+      persistedEvent(
+        task,
+        430,
+        "context_usage",
+        { used_tokens: 42_000, estimated: true },
+        "2026-10-05T23:20:00.000Z",
+      ),
+      persistedEvent(task, 450, "intervention_sent", {
           purpose: "cache_keepalive",
           caller_info: { source: "system" },
-        },
-        searchable_text: "",
-        created_at: new Date("2026-10-05T23:30:00.000Z"),
-      },
-      {
-        id: 470,
-        session_id: task.agentSessionId,
-        event_type: "user_message",
-        payload: { caller_info: { source: "browser" } },
-        searchable_text: "",
-        created_at: new Date("2026-10-05T23:40:00.000Z"),
-      },
-      {
-        id: 480,
-        session_id: task.agentSessionId,
-        event_type: "intervention_sent",
-        payload: {
+        }, "2026-10-05T23:30:00.000Z"),
+      persistedEvent(
+        task,
+        470,
+        "user_message",
+        { caller_info: { source: "browser" } },
+        "2026-10-05T23:40:00.000Z",
+      ),
+      persistedEvent(task, 480, "intervention_sent", {
           purpose: "cache_keepalive",
           caller_info: { source: "system" },
-        },
-        searchable_text: "",
-        created_at: new Date("2026-10-05T23:50:00.000Z"),
-      },
-      {
-        id: 490,
-        session_id: task.agentSessionId,
-        event_type: "complete",
-        payload: {},
-        searchable_text: "",
-        created_at: new Date("2026-10-05T23:55:00.000Z"),
-      },
+        }, "2026-10-05T23:50:00.000Z"),
+      persistedEvent(task, 490, "complete", {}, "2026-10-05T23:55:00.000Z"),
     ];
     const readEvents = vi.fn().mockResolvedValue(events);
     const modelCatalog = {
@@ -182,11 +175,11 @@ describe("buildPersistentDecisionInput", () => {
       context_estimated: true,
       last_call_ended_at: "2026-10-05T23:55:00.000Z",
       keepalive_count: 1,
-      current_preset: "claude-opus",
-      default_model: "claude-opus",
-      fallback_models: ["codex-6.1-sol"],
-      preset_providers: { "claude-opus": "claude", "codex-6.1-sol": "codex" },
-      checkpoint_tokens_by_preset: { "codex-6.1-sol": 28_000 },
+      current_preset: "claude-sigma",
+      default_model: "claude-sigma",
+      fallback_models: ["codex-6.1-quebec"],
+      preset_providers: { "claude-sigma": "claude", "codex-6.1-quebec": "codex" },
+      checkpoint_tokens_by_preset: { "codex-6.1-quebec": 28_000 },
       accounts: {
         claude: { short_remaining_percent: 80 },
         codex: { short_remaining_percent: 85 },
@@ -204,11 +197,11 @@ describe("buildPersistentDecisionInput", () => {
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [
           { model_preset: "gemini-4-argon", reasoning_effort: "high" },
           { model_preset: "opencode-unsupported", reasoning_effort: "high" },
-          { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+          { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
         ],
       },
     }];
@@ -239,11 +232,11 @@ describe("buildPersistentDecisionInput", () => {
       },
     );
 
-    expect(input.fallback_models).toEqual(["gemini-4-argon", "codex-6.1-sol"]);
+    expect(input.fallback_models).toEqual(["gemini-4-argon", "codex-6.1-quebec"]);
     expect(input.preset_providers).toMatchObject({
-      "claude-opus": "claude",
+      "claude-sigma": "claude",
       "gemini-4-argon": "antigravity",
-      "codex-6.1-sol": "codex",
+      "codex-6.1-quebec": "codex",
     });
     expect(input.preset_providers).not.toHaveProperty("opencode-unsupported");
     expect(input.accounts.antigravity?.short_remaining_percent).toBe(70);
@@ -261,7 +254,7 @@ describe("buildPersistentDecisionInput", () => {
       task.metadata = [{
         type: "persistent_settings",
         value: {
-          default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+          default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
           fallback_models: [{ model_preset: fallback, reasoning_effort: "high" }],
         },
       }];
@@ -278,22 +271,65 @@ describe("buildPersistentDecisionInput", () => {
         },
       );
     };
-    await build("codex-6.1-sol");
+    await build("codex-6.1-quebec");
     expect(fetchUsage.mock.calls.map((call) => call[2]).sort()).toEqual(["claude", "codex"]);
     fetchUsage.mockClear();
     await build("gemini-4-argon");
     expect(fetchUsage.mock.calls.map((call) => call[2]).sort()).toEqual(["antigravity", "claude"]);
   });
 
-  it("treats an exhausted Claude account pool as zero availability and selects Argon", async () => {
+  it.each([
+    ["codex", "codex-6.1-quebec", "antigravity", "gemini-4-argon"],
+    ["antigravity", "gemini-4-argon", "claude", "claude-sigma"],
+    ["claude", "claude-sigma", "codex", "codex-6.1-quebec"],
+  ] as const)("switches from unavailable %s to its configured fallback", async (
+    primaryProvider, primary, fallbackProvider, fallback,
+  ) => {
+    const task = makeTask();
+    task.modelPreset = primary;
+    task.metadata = [{
+      type: "persistent_settings",
+      value: {
+        default_model: { model_preset: primary },
+        fallback_models: [{ model_preset: fallback }],
+      },
+    }];
+    rememberProviderUsageObservation(primaryProvider, {
+      ...makeUsage(0, 0),
+      unavailable: true,
+      observedAt: null,
+    }, now.toISOString());
+    rememberProviderUsageObservation(fallbackProvider, makeUsage(45, 15), now.toISOString());
+    const input = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, {
+      db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
+      modelCatalog: {
+        resolve: (id: string) => ({ id, model: id, backend: id === primary ? primaryProvider : fallbackProvider }),
+        snapshot: () => ({ presets: [], models: [], persistent_defaults: { fallback_models: [] } }),
+      } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
+      providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
+      logger: { warn: vi.fn() },
+    });
+    expect(decidePersistentGeneration(input)).toMatchObject({
+      action: "new_generation",
+      rule: "arrival.current_exhausted",
+      target_preset: fallback,
+    });
+    expect(decidePersistentGeneration({ ...input, fallback_models: [] }).action).toBe("continue");
+    expect(decidePersistentGeneration({
+      ...input,
+      accounts: { ...input.accounts, [fallbackProvider]: input.accounts[primaryProvider] },
+    }).action).toBe("continue");
+  });
+
+  it.each([2, 0])("treats a Claude pool with %i enabled accounts and none available as exhausted", async (total_count) => {
     const task = makeTask();
     task.metadata = [{
       type: "persistent_settings",
       value: {
-        default_model: { model_preset: "claude-opus", reasoning_effort: "high" },
+        default_model: { model_preset: "claude-sigma", reasoning_effort: "high" },
         fallback_models: [
           { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-          { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+          { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
         ],
       },
     }];
@@ -305,11 +341,11 @@ describe("buildPersistentDecisionInput", () => {
       shortResetAt: null,
       mode: "pool",
       pool: {
-        total_count: 2,
+        total_count,
         available_count: 0,
         best_weekly_remaining_percent: null,
         best_weekly_resets_at: null,
-        earliest_available_at: "2026-11-01T22:00:00.000Z",
+        earliest_available_at: total_count === 0 ? null : "2026-11-01T22:00:00.000Z",
       },
     }, now.toISOString());
     rememberProviderUsageObservation("antigravity", makeUsage(45, 15), now.toISOString());
@@ -338,7 +374,7 @@ describe("buildPersistentDecisionInput", () => {
     expect(input.accounts.claude).toMatchObject({
       short_remaining_percent: 0,
       weekly_remaining_percent: 0,
-      short_reset_at: "2026-11-01T22:00:00.000Z",
+      short_reset_at: total_count === 0 ? null : "2026-11-01T22:00:00.000Z",
     });
     expect(decision).toMatchObject({
       action: "new_generation",
@@ -369,15 +405,7 @@ describe("buildPersistentDecisionInput", () => {
 
     await buildPersistentDecisionInput(
       { task, trigger: "arrival", now },
-      {
-        db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(vi.fn(async () => []), fetchUsage),
     );
 
     expect(fetchUsage.mock.calls.map((call) => call[2]).sort()).toEqual(["claude", "codex"]);
@@ -393,15 +421,7 @@ describe("buildPersistentDecisionInput", () => {
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "limit_hit", now, limitResetAt: "2026-10-06T01:00:00.000Z" },
-      {
-        db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(vi.fn(async () => []), fetchUsage),
     );
 
     expect(fetchUsage.mock.calls.map((call) => call[2]).sort()).toEqual(["claude", "codex"]);
@@ -435,15 +455,7 @@ describe("buildPersistentDecisionInput", () => {
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "limit_hit", now, limitResetAt: "2026-10-06T01:00:00.000Z" },
-      {
-        db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(vi.fn(async () => []), fetchUsage),
     );
     const decision = decidePersistentGeneration(input);
 
@@ -451,7 +463,7 @@ describe("buildPersistentDecisionInput", () => {
     expect(input.accounts.codex?.weekly_remaining_percent).toBe(80);
     expect(decision).toMatchObject({
       action: "new_generation",
-      target_preset: "codex-6.1-sol",
+      target_preset: "codex-6.1-quebec",
       rule: "limit_hit.switch",
     });
   });
@@ -472,15 +484,7 @@ describe("buildPersistentDecisionInput", () => {
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "limit_hit", now },
-      {
-        db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(vi.fn(async () => []), fetchUsage),
     );
 
     expect(fetchUsage).toHaveBeenCalledTimes(2);
@@ -493,24 +497,17 @@ describe("buildPersistentDecisionInput", () => {
 
   it("keeps a prior preset checkpoint from persistent-generation metadata beyond the recent event window", async () => {
     const task = makeTask();
-    const oldGenerationMetadata = {
-      id: 17,
-      session_id: task.agentSessionId,
-      event_type: "metadata",
-      payload: {
+    const oldGenerationMetadata = persistedEvent(task, 17, "metadata", {
         metadata_type: "persistent_generation",
         value: {
           number: 2,
           first_call: {
             generation: 2,
-            model_preset: "codex-6.1-sol",
+            model_preset: "codex-6.1-quebec",
             input_tokens: 28_000,
           },
         },
-      },
-      searchable_text: "",
-      created_at: new Date("2026-10-05T00:00:00.000Z"),
-    };
+      }, "2026-10-05T00:00:00.000Z");
     const readEvents = vi.fn(async (
       _sessionId: string,
       _afterId: number,
@@ -524,18 +521,10 @@ describe("buildPersistentDecisionInput", () => {
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "arrival", now },
-      {
-        db: { readEvents } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(readEvents),
     );
 
-    expect(input.checkpoint_tokens_by_preset).toEqual({ "codex-6.1-sol": 28_000 });
+    expect(input.checkpoint_tokens_by_preset).toEqual({ "codex-6.1-quebec": 28_000 });
     expect(readEvents).toHaveBeenCalledWith(
       task.agentSessionId,
       0,
@@ -549,25 +538,19 @@ describe("buildPersistentDecisionInput", () => {
 
   it("keeps the newest checkpoint when generation metadata arrives newest first", async () => {
     const task = makeTask();
-    const generationMetadata = (id: number, generation: number, inputTokens: number, contextReset = false) => ({
-      id,
-      session_id: task.agentSessionId,
-      event_type: "metadata",
-      payload: {
+    const generationMetadata = (id: number, generation: number, inputTokens: number, contextReset = false) =>
+      persistedEvent(task, id, "metadata", {
         metadata_type: "persistent_generation",
         value: {
           number: generation,
           first_call: {
             generation,
-            model_preset: "claude-opus",
+            model_preset: "claude-sigma",
             input_tokens: inputTokens,
             context_reset: contextReset,
           },
         },
-      },
-      searchable_text: "",
-      created_at: new Date("2026-10-05T00:00:00.000Z"),
-    });
+      }, "2026-10-05T00:00:00.000Z");
     const readEvents = vi.fn(async (
       _sessionId: string,
       _afterId: number,
@@ -585,15 +568,7 @@ describe("buildPersistentDecisionInput", () => {
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "arrival", now },
-      {
-        db: { readEvents } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(readEvents),
     );
 
     expect(readEvents).toHaveBeenCalledWith(
@@ -605,7 +580,7 @@ describe("buildPersistentDecisionInput", () => {
       ["persistent_generation"],
       "desc",
     );
-    expect(input.checkpoint_tokens_by_preset).toEqual({ "claude-opus": 55_000 });
+    expect(input.checkpoint_tokens_by_preset).toEqual({ "claude-sigma": 55_000 });
   });
 
   it("uses the latest non-reset measurement when a newer reset measurement exists", async () => {
@@ -616,67 +591,45 @@ describe("buildPersistentDecisionInput", () => {
         generation: 3,
         inputTokens: 4_000,
         cachedInputTokens: 0,
-        modelPreset: "claude-opus",
+        modelPreset: "claude-sigma",
         model: "claude-opus-model",
         measuredAt: now.toISOString(),
         contextReset: true,
       } as never,
     };
     const readEvents = vi.fn(async () => [
-      {
-        id: 17,
-        session_id: task.agentSessionId,
-        event_type: "metadata",
-        payload: {
+      persistedEvent(task, 17, "metadata", {
           metadata_type: "persistent_generation",
           value: {
             first_call: {
               generation: 2,
-              model_preset: "claude-opus",
+              model_preset: "claude-sigma",
               input_tokens: 72_000,
               context_reset: false,
             },
           },
-        },
-        searchable_text: "",
-        created_at: new Date("2026-10-05T00:00:00.000Z"),
-      },
-      {
-        id: 18,
-        session_id: task.agentSessionId,
-        event_type: "metadata",
-        payload: {
+        }, "2026-10-05T00:00:00.000Z"),
+      persistedEvent(task, 18, "metadata", {
           metadata_type: "persistent_generation",
           value: {
             first_call: {
               generation: 3,
-              model_preset: "claude-opus",
+              model_preset: "claude-sigma",
               input_tokens: 4_000,
               context_reset: true,
             },
           },
-        },
-        searchable_text: "",
-        created_at: new Date("2026-10-06T00:00:00.000Z"),
-      },
+        }, "2026-10-06T00:00:00.000Z"),
     ]);
     rememberProviderUsageObservation("claude", makeUsage(35, 20), now.toISOString());
     rememberProviderUsageObservation("codex", makeUsage(45, 15, "168h"), now.toISOString());
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "arrival", now },
-      {
-        db: { readEvents } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(readEvents),
     );
 
-    expect(input.checkpoint_tokens_by_preset).toEqual({ "claude-opus": 72_000 });
+    expect(input.checkpoint_tokens_by_preset).toEqual({ "claude-sigma": 72_000 });
   });
 
   it("uses the preset default when reset measurements are the only samples", async () => {
@@ -687,44 +640,29 @@ describe("buildPersistentDecisionInput", () => {
         generation: 3,
         inputTokens: 4_000,
         cachedInputTokens: 0,
-        modelPreset: "claude-opus",
+        modelPreset: "claude-sigma",
         model: "claude-opus-model",
         measuredAt: now.toISOString(),
         contextReset: true,
       } as never,
     };
-    const readEvents = vi.fn(async () => [{
-      id: 18,
-      session_id: task.agentSessionId,
-      event_type: "metadata",
-      payload: {
+    const readEvents = vi.fn(async () => [persistedEvent(task, 18, "metadata", {
         metadata_type: "persistent_generation",
         value: {
           first_call: {
             generation: 3,
-            model_preset: "claude-opus",
+            model_preset: "claude-sigma",
             input_tokens: 4_000,
             context_reset: true,
           },
         },
-      },
-      searchable_text: "",
-      created_at: now,
-    }]);
+      }, now)]);
     rememberProviderUsageObservation("claude", makeUsage(35, 20), now.toISOString());
     rememberProviderUsageObservation("codex", makeUsage(45, 15, "168h"), now.toISOString());
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "arrival", now },
-      {
-        db: { readEvents } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(readEvents),
     );
     const decision = decidePersistentGeneration(input, {
       ...DEFAULT_CONFIG,
@@ -801,15 +739,7 @@ describe("buildPersistentDecisionInput", () => {
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "arrival", now },
-      {
-        db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(vi.fn(async () => []), fetchUsage),
     );
 
     expect(fetchUsage).toHaveBeenCalledTimes(2);
@@ -833,15 +763,7 @@ describe("buildPersistentDecisionInput", () => {
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "arrival", now },
-      {
-        db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(vi.fn(async () => []), fetchUsage),
     );
 
     expect(fetchUsage).not.toHaveBeenCalled();
@@ -855,14 +777,13 @@ describe("buildPersistentDecisionInput", () => {
   it("prefers the task's in-memory context usage to an older persisted context event", async () => {
     const task = makeTask();
     task.claudeContextUsage = { usedTokens: 91_000, maxTokens: 200_000 };
-    const event = {
-      id: 490,
-      session_id: task.agentSessionId,
-      event_type: "context_usage",
-      payload: { used_tokens: 42_000, estimated: true },
-      searchable_text: "",
-      created_at: new Date("2026-10-05T23:55:00.000Z"),
-    };
+    const event = persistedEvent(
+      task,
+      490,
+      "context_usage",
+      { used_tokens: 42_000, estimated: true },
+      "2026-10-05T23:55:00.000Z",
+    );
     const claudeUsage = makeUsage(35, 20);
     const codexUsage = makeUsage(35, 20, "168h");
     rememberProviderUsageObservation("claude", claudeUsage);
@@ -870,15 +791,7 @@ describe("buildPersistentDecisionInput", () => {
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "arrival", now },
-      {
-        db: { readEvents: vi.fn(async () => [event]) } as unknown as Pick<SessionDB, "readEvents">,
-        modelCatalog: {
-          resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-          snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-        } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-        providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
-        logger: { warn: vi.fn() },
-      },
+      decisionDependencies(vi.fn(async () => [event])),
     );
 
     expect(input.context_tokens).toBe(91_000);
@@ -887,14 +800,23 @@ describe("buildPersistentDecisionInput", () => {
 
   it("reads the catalogue fallback models when legacy metadata stores no settings", async () => {
     const task = makeTask();
+    task.modelPreset = "preset-a";
     task.metadata = [{ type: "persistent_session", value: { enabled: true } }];
-    const catalog = new ModelCatalog(
-      openModelCatalogFile({
-        path: fileURLToPath(
-          new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url),
-        ),
+    const store = sampleModelCatalogStore();
+    const snapshot = store.snapshot();
+    const catalog = new ModelCatalog({
+      ...store,
+      snapshot: () => ({
+        ...snapshot,
+        persistent_defaults: {
+          ...snapshot.persistent_defaults,
+          fallback_models: [
+            { model_preset: "preset-c", reasoning_effort: "high" },
+            { model_preset: "preset-d", reasoning_effort: "high" },
+          ],
+        },
       }),
-    );
+    });
 
     const input = await buildPersistentDecisionInput(
       { task, trigger: "arrival", now },
@@ -908,18 +830,84 @@ describe("buildPersistentDecisionInput", () => {
       },
     );
 
-    expect(input.fallback_models).toEqual(["claude-opus", "codex-6.2-sol"]);
-    expect(input.preset_providers).toMatchObject({ "codex-6.2-sol": "codex" });
+    expect(input.fallback_models).toEqual(["preset-c", "preset-d"]);
+    expect(input.preset_providers).toMatchObject({ "preset-c": "codex", "preset-d": "antigravity" });
+  });
+
+  it("uses the previous generation read through the host when the current bootstrap is unavailable", async () => {
+    const task = makeTask();
+    task.modelPreset = "preset-d";
+    task.claudeContextUsage = { usedTokens: 305_704, maxTokens: 1_000_000 };
+    task.metadata = [
+      { type: "persistent_settings", value: { default_model: { model_preset: task.modelPreset }, fallback_models: [] } },
+      { type: "persistent_generation_growth", value: { presets: {
+        "preset-d": { model: "antigravity-model-d", tokens: 17_443_783, samples: 2_713 },
+      } } },
+    ];
+    const previous: NonNullable<Task["persistentGeneration"]> = {
+      number: 656,
+      firstCall: {
+        generation: 656, inputTokens: 52_211, cachedInputTokens: 0,
+        modelPreset: task.modelPreset, model: "antigravity-model-d",
+        measuredAt: "2026-10-05T12:01:00.000Z", contextReset: false,
+      },
+      bootstrap: {
+        generation: 656, backendSessionId: "native-656", modelPreset: task.modelPreset,
+        model: "antigravity-model-d", contextReset: false, status: "complete",
+        firstCall: { inputTokens: 52_211, cachedInputTokens: 0 }, firstTurnContextTokens: 112_548,
+        initInputTokens: 164_702, initCachedTokens: 51_333, initOutputTokens: 3_118,
+        initReasoningTokens: 1_525, modelCallCount: 5, growthTokens: 59_197, growthSamples: 4,
+        startedAt: "2026-10-05T12:00:00.000Z", completedAt: "2026-10-05T12:02:00.000Z",
+        sourceCompleteEventId: 200, priceVersion: "previous",
+      },
+    };
+    task.persistentGeneration = {
+      number: 657,
+      bootstrap: { ...previous.bootstrap!, generation: 657, status: "unavailable" },
+    };
+    const event = persistedEvent(
+      task,
+      200,
+      "metadata",
+      { metadata_type: "persistent_generation", value: buildPersistentGenerationMetadataEntry(previous).value },
+      "2026-10-05T12:03:00.000Z",
+    );
+    const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const { args } = JSON.parse(String(init?.body)) as { args: unknown[] };
+      return new Response(JSON.stringify(args[3] ? [event] : []), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new SessionDataHostClient({
+      orch: { baseUrl: "http://orchestrator.test", headers: {} }, logger: pino({ level: "silent" }),
+    });
+    const catalog = new ModelCatalog(sampleModelCatalogStore());
+    rememberProviderUsageObservation("antigravity", makeUsage(35, 20), now.toISOString());
+
+    const input = await buildPersistentDecisionInput({
+      task, trigger: "arrival", now, lastCallEndedAt: new Date(now.getTime() - 631_000).toISOString(),
+    }, {
+      db: client, modelCatalog: catalog,
+      providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
+      logger: { warn: vi.fn() },
+    });
+    const decision = decidePersistentGeneration(input);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(input.generation_cost_by_preset?.[task.modelPreset]).toMatchObject({
+      baselineTokens: 112_548, source: "session-bootstrap",
+    });
+    expect(decision.inputs_snapshot.arrival_threshold_tokens).not.toBe(920_000);
+    expect(decision).toMatchObject({ action: "new_generation", rule: "arrival.cost.over_threshold" });
   });
 
   it("prices the latest valid bootstrap and uses its growth when aggregate metadata is absent", async () => {
     const task = makeTask();
-    task.modelPreset = "gemini-4-hydrogen";
+    task.modelPreset = "preset-d";
     task.metadata = [{ type: "persistent_session", value: { enabled: true } }];
     task.persistentGeneration = {
       number: 297, bootstrap: {
-        generation: 297, backendSessionId: "native-297", modelPreset: "gemini-4-hydrogen",
-        model: "gemini-4-hydrogen", contextReset: false, status: "complete",
+        generation: 297, backendSessionId: "native-297", modelPreset: "preset-d",
+        model: "antigravity-model-d", contextReset: false, status: "complete",
         firstCall: { inputTokens: 35891, cachedInputTokens: 0 }, firstTurnContextTokens: 146765,
         initInputTokens: 846767, initCachedTokens: 700384, initOutputTokens: 11446,
         initReasoningTokens: 6790, modelCallCount: 34, growthTokens: 12000, growthSamples: 4,
@@ -927,28 +915,24 @@ describe("buildPersistentDecisionInput", () => {
         priceVersion: "previous",
       },
     };
-    const catalog = new ModelCatalog(openModelCatalogFile({
-      path: fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-    }));
+    const catalog = new ModelCatalog(sampleModelCatalogStore());
     const result = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, {
       db: { readEvents: vi.fn(async () => []) } as unknown as Pick<SessionDB, "readEvents">,
       modelCatalog: catalog, providerUsage: { fetchUsage: vi.fn(async () => ({ success: false })) } as unknown as ProviderUsageCommandHandler,
       logger: { warn: vi.fn() },
     });
-    expect(result.generation_cost_by_preset?.["gemini-4-hydrogen"]).toMatchObject({
+    expect(result.generation_cost_by_preset?.["preset-d"]).toMatchObject({
       baselineTokens: 146765,
       growthTokensPerCall: 3000, source: "session-bootstrap",
     });
-    expect(result.generation_cost_by_preset?.["gemini-4-hydrogen"]?.initEquivalentInputTokens).toBeCloseTo(272582.2);
+    expect(result.generation_cost_by_preset?.["preset-d"]?.initEquivalentInputTokens).toBeCloseTo(272582.2);
   });
 
   it("uses the current catalog snapshot for cache samples and generation cost seeds", async () => {
     const task = makeTask();
-    task.modelPreset = "gemini-4-hydrogen";
+    task.modelPreset = "preset-d";
     task.metadata = [{ type: "persistent_session", value: { enabled: true } }];
-    const catalog = new ModelCatalog(openModelCatalogFile({
-      path: fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-    }));
+    const catalog = new ModelCatalog(sampleModelCatalogStore());
     const snapshot = catalog.snapshot();
     const presets = snapshot.presets.map((entry) => entry.id === task.modelPreset ? {
       ...entry,
@@ -977,11 +961,7 @@ describe("buildPersistentDecisionInput", () => {
       generation: number,
       modelPreset: string,
       inputTokens: number,
-    ) => ({
-      id,
-      session_id: task.agentSessionId,
-      event_type: "metadata",
-      payload: {
+    ) => (persistedEvent(task, id, "metadata", {
         metadata_type: "persistent_generation",
         value: {
           number: generation,
@@ -991,13 +971,10 @@ describe("buildPersistentDecisionInput", () => {
             input_tokens: inputTokens,
           },
         },
-      },
-      searchable_text: "",
-      created_at: new Date("2026-10-05T00:00:00.000Z"),
-    });
-    const cachedBeforeWindow = generationMetadata(17, 2, "codex-6.1-sol", 28_000);
-    const arrivedInWindow = generationMetadata(512, 3, "claude-opus", 45_000);
-    const arrivedAfterWindow = generationMetadata(701, 4, "codex-6.1-sol", 33_000);
+      }, "2026-10-05T00:00:00.000Z"));
+    const cachedBeforeWindow = generationMetadata(17, 2, "codex-6.1-quebec", 28_000);
+    const arrivedInWindow = generationMetadata(512, 3, "claude-sigma", 45_000);
+    const arrivedAfterWindow = generationMetadata(701, 4, "codex-6.1-quebec", 33_000);
     const readEvents = vi.fn(async (
       _sessionId: string,
       afterId: number,
@@ -1011,18 +988,10 @@ describe("buildPersistentDecisionInput", () => {
     });
     rememberProviderUsageObservation("claude", makeUsage(35, 20), now.toISOString());
     rememberProviderUsageObservation("codex", makeUsage(45, 15, "168h"), now.toISOString());
-    const deps = {
-      db: { readEvents } as unknown as Pick<SessionDB, "readEvents">,
-      modelCatalog: {
-        resolve: (id: string) => ({ id, backend: id.startsWith("claude") ? "claude" : "codex" }),
-        snapshot: () => ({ persistent_defaults: { fallback_models: [] } }),
-      } as unknown as Pick<ModelCatalog, "resolve" | "snapshot">,
-      providerUsage: { fetchUsage: vi.fn() } as unknown as ProviderUsageCommandHandler,
-      logger: { warn: vi.fn() },
-    };
+    const deps = decisionDependencies(readEvents);
 
     const first = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, deps);
-    expect(first.checkpoint_tokens_by_preset).toEqual({ "codex-6.1-sol": 28_000 });
+    expect(first.checkpoint_tokens_by_preset).toEqual({ "codex-6.1-quebec": 28_000 });
     expect(readEvents.mock.calls.map((call) => [call[1], call[3] !== undefined])).toEqual([
       [300, false],
       [0, true],
@@ -1031,8 +1000,8 @@ describe("buildPersistentDecisionInput", () => {
     task.lastEventId = 520;
     const second = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, deps);
     expect(second.checkpoint_tokens_by_preset).toEqual({
-      "codex-6.1-sol": 28_000,
-      "claude-opus": 45_000,
+      "codex-6.1-quebec": 28_000,
+      "claude-sigma": 45_000,
     });
     expect(readEvents.mock.calls.map((call) => [call[1], call[3] !== undefined])).toEqual([
       [300, false],
@@ -1043,8 +1012,8 @@ describe("buildPersistentDecisionInput", () => {
     task.lastEventId = 800;
     const third = await buildPersistentDecisionInput({ task, trigger: "arrival", now }, deps);
     expect(third.checkpoint_tokens_by_preset).toEqual({
-      "codex-6.1-sol": 33_000,
-      "claude-opus": 45_000,
+      "codex-6.1-quebec": 33_000,
+      "claude-sigma": 45_000,
     });
     expect(readEvents.mock.calls.map((call) => [call[1], call[3] !== undefined])).toEqual([
       [300, false],

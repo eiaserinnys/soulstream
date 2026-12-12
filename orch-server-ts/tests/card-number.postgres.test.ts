@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { fileURLToPath } from "node:url";
 
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
@@ -58,57 +56,44 @@ describe("card number storage over PostgreSQL and HTTP", () => {
       VALUES (${id},${folderId},${id},'보관 카드','번호 없이 보관합니다',TRUE,NULL)`;
   }
 
-  it("backfills only live cards in creation order and is unchanged when reapplied", async () => {
-    const migration = readFileSync(fileURLToPath(new URL(
-      "../../packages/db-schema/sql/migrations/120_card_number.sql",
-      import.meta.url,
-    )), "utf8");
+  it("numbers live cards from one sequence and lets archived cards stay unnumbered", async () => {
+    const [column] = await h.sql<{ column_default: string }[]>`
+      SELECT column_default FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'cards' AND column_name = 'number'`;
+    expect(column?.column_default).toContain("cards_number_seq");
+    const [unique] = await h.sql<{ indexdef: string }[]>`
+      SELECT indexdef FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = 'cards' AND indexname = 'uq_cards_number'`;
+    expect(unique?.indexdef).toContain("UNIQUE INDEX");
+    expect(unique?.indexdef).toContain("(number)");
+    const [check] = await h.sql<{ definition: string }[]>`
+      SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint
+      WHERE conrelid = 'cards'::regclass AND conname = 'cards_live_number_check'`;
+    expect(check?.definition).toMatch(/archived OR \(?number IS NOT NULL/);
 
-    try {
-      await h.sql.unsafe("CREATE TEMP TABLE cards (id TEXT PRIMARY KEY, archived BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL)");
-      await h.sql`INSERT INTO cards(id,archived,created_at) VALUES
-        ('late',FALSE,'2026-01-03T00:00:00Z'),('early',FALSE,'2026-01-01T00:00:00Z'),
-        ('middle',FALSE,'2026-01-02T00:00:00Z'),('archived',TRUE,'2025-12-01T00:00:00Z')`;
-      await h.sql.unsafe(migration);
-
-      const numbered = await h.sql<{ id: string; number: number | null }[]>`
-        SELECT id,number FROM cards ORDER BY created_at,id COLLATE "C"`;
-      expect(numbered).toEqual([
-        { id: "archived", number: null },
-        { id: "early", number: 1 },
-        { id: "middle", number: 2 },
-        { id: "late", number: 3 },
-      ]);
-
-      const next = await h.sql<{ number: number }[]>`
-        INSERT INTO cards(id,archived,created_at) VALUES ('next',FALSE,'2026-01-04T00:00:00Z') RETURNING number`;
-      expect(next[0]?.number).toBeGreaterThan(3);
-      await h.sql.unsafe(migration);
-      const reapplied = await h.sql<{ id: string; number: number | null }[]>`
-        SELECT id,number FROM cards ORDER BY created_at,id COLLATE "C"`;
-      expect(reapplied).toEqual([...numbered, { id: "next", number: next[0]!.number }]);
-    } finally {
-      await h.sql.unsafe("DROP TABLE IF EXISTS pg_temp.cards");
-    }
+    await h.sql`INSERT INTO cards(id,folder_id,position_key,title,created_at) VALUES
+      ('seq-a',${folderId},'seq-a','a','2026-01-01T00:00:00Z'),('seq-b',${folderId},'seq-b','b','2026-01-02T00:00:00Z')`;
+    await insertArchivedWithoutNumber("seq-archived");
+    const rows = await h.sql<{ id: string; number: number | null }[]>`
+      SELECT id,number FROM cards WHERE id IN ('seq-a','seq-b','seq-archived')`;
+    const numberOf = (id: string) => rows.find(row => row.id === id)!.number;
+    expect(numberOf("seq-a")).toBeGreaterThan(0);
+    expect(numberOf("seq-b")).toBeGreaterThan(numberOf("seq-a")!);
+    expect(numberOf("seq-archived")).toBeNull();
+    await expect(h.sql`INSERT INTO cards(id,folder_id,position_key,title,number) VALUES ('seq-dup',${folderId},'seq-dup','dup',${numberOf("seq-a")})`)
+      .rejects.toMatchObject({ code: "23505", constraint_name: "uq_cards_number" });
+    await h.sql`DELETE FROM cards WHERE id IN ('seq-a','seq-b','seq-archived')`;
   }, 60_000);
 
   it("rejects restoring a card while its number is null", async () => {
-    try {
-      await h.sql.unsafe("CREATE TEMP TABLE cards (id TEXT PRIMARY KEY, archived BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL)");
-      await h.sql`INSERT INTO cards(id,archived,created_at) VALUES ('archived',TRUE,'2026-01-01T00:00:00Z')`;
-      const migration = readFileSync(fileURLToPath(new URL(
-        "../../packages/db-schema/sql/migrations/120_card_number.sql",
-        import.meta.url,
-      )), "utf8");
-      await h.sql.unsafe(migration);
-      await expect(h.sql`UPDATE cards SET archived=FALSE WHERE id='archived'`).rejects.toThrow();
-      await h.sql`UPDATE cards SET number=nextval('cards_number_seq'),archived=FALSE WHERE id='archived'`;
-      const restored = await h.sql<{ number: number; archived: boolean }[]>`SELECT number,archived FROM cards`;
-      expect(restored[0]?.number).toBeGreaterThan(0);
-      expect(restored[0]?.archived).toBe(false);
-    } finally {
-      await h.sql.unsafe("DROP TABLE IF EXISTS pg_temp.cards");
-    }
+    await insertArchivedWithoutNumber("restore-null");
+    await expect(h.sql`UPDATE cards SET archived=FALSE WHERE id='restore-null'`)
+      .rejects.toMatchObject({ code: "23514", constraint_name: "cards_live_number_check" });
+    await h.sql`UPDATE cards SET number=nextval('cards_number_seq'),archived=FALSE WHERE id='restore-null'`;
+    const restored = await h.sql<{ number: number; archived: boolean }[]>`SELECT number,archived FROM cards WHERE id='restore-null'`;
+    expect(restored[0]?.number).toBeGreaterThan(0);
+    expect(restored[0]?.archived).toBe(false);
+    await h.sql`DELETE FROM cards WHERE id='restore-null'`;
   }, 60_000);
 
   it("assigns distinct numbers through concurrent creation and preserves them through move and archive", async () => {

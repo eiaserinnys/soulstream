@@ -22,10 +22,6 @@ import {
   registerMarkdownDocumentHttpRoutes,
   type MarkdownDocumentHttpRouteConfig,
 } from "./catalog/markdown_document_http_route.js";
-import {
-  registerContextPreviewRoute,
-  type ContextPreviewRouteConfig,
-} from "./context/context_preview_route.js";
 import type { ReleaseActivationState } from "./release/release_activation_state.js";
 import type { UpstreamStatus } from "./upstream/upstream_status.js";
 
@@ -61,8 +57,6 @@ export interface ServerParams {
   boardItem?: BoardItemHttpRouteConfig;
   /** Markdown document dashboard write routes. */
   markdownDocument?: MarkdownDocumentHttpRouteConfig;
-  /** Authenticated dry-run surface for agent profile context instrumentation. */
-  contextPreview?: ContextPreviewRouteConfig;
   /**
    * 노드 로컬 notification DLQ 라우트. 내부 MCP 리스너에 붙는다
    * (`params.mcp`가 있을 때만). 세션 안 CLI가 orch 대신 로컬 서버를 부른다.
@@ -151,9 +145,6 @@ export async function buildServer(params: ServerParams): Promise<ServerInstance>
   }
   if (params.markdownDocument) {
     registerMarkdownDocumentHttpRoutes(fastify, params.markdownDocument);
-  }
-  if (params.contextPreview) {
-    registerContextPreviewRoute(fastify, params.contextPreview);
   }
 
   return fastify;

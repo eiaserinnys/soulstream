@@ -7,19 +7,21 @@ import type {
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import type { PersistentSessionHistoryRow } from "../control_plane/repositories/persistent_session_history_query.js";
 import { projectInputAttachments } from "./attachment_history_projection.js";
+import { zonedIso } from "../usage/system_timezone.js";
 
 const SYSTEM_SOURCES = new Set(["api", "channel_observer", "execute-proxy", "llm", "system"]);
 
 export function projectPersistentSessionHistoryEntry(
   row: PersistentSessionHistoryRow,
   maxTextChars: number,
+  timezone: string = "UTC",
 ): PersistentSessionHistoryEntry {
   const payload = row.payload;
   const callerInfo = asRecord(payload.caller_info) ?? {};
   const common = {
     event_id: row.id,
     created_at: row.created_at.toISOString(),
-    created_at_kst: toKstIso(row.created_at),
+    created_at_local: zonedIso(row.created_at, timezone),
     generation: row.generation,
   };
 
@@ -119,9 +121,6 @@ function parentEventIdValue(value: unknown): string | number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-function toKstIso(value: Date): string {
-  return new Date(value.getTime() + 9 * 60 * 60 * 1000).toISOString().replace(/Z$/, "+09:00");
-}
 
 function projectModelInfo(value: unknown): PersistentSessionHistoryModelInfo | null {
   const model = asRecord(value);

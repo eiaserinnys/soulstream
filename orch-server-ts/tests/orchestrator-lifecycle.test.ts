@@ -16,9 +16,7 @@ import {
 } from "../src/sse/replay_broadcaster.js";
 import { registerSseReplayRoutes } from "../src/sse/sse_replay_routes.js";
 import { registerPublicStatusRoutes } from "../src/public/public_status_routes.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
 
 async function writeBuildInfo(
   path: string,
@@ -175,7 +173,6 @@ describe("orchestrator lifecycle", () => {
       broadcaster,
     );
     const server = await createProductionOrchestrator({
-      modelCatalog: catalog,
       config: loadOrchServerEnvironment({
         HOST: "127.0.0.1",
     SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",

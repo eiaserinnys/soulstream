@@ -935,8 +935,8 @@ async function input(): Promise<SpawnRunnerProcessInput> {
     codexDetachedResultRetentionMs: 120_000,
     runnerLeaseTimeoutMs: 120_000,
     internalMcpUrl: "http://127.0.0.1:4206/mcp/internal",
-    codexHome: "/home/eias/.codex",
-    rolloutRoot: "/home/eias/.codex/sessions",
+    codexHome: "/home/user/.codex",
+    rolloutRoot: "/home/user/.codex/sessions",
   };
 }
 

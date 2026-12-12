@@ -1,3 +1,4 @@
+import { clockOptions } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { DashboardIconCap, weeklyUsedPercent, type UsageSummaryGauge } from "@seosoyoung/soul-ui";
 import { ChevronRight, RefreshCw } from "lucide-react";
@@ -25,7 +26,7 @@ function localReleaseTime(value: string | null, t: Translate, locale: string): s
   if (!value) return null;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return null;
-  return t("persistent.usage.release", { time: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date) });
+  return t("persistent.usage.release", { time: new Intl.DateTimeFormat(locale, clockOptions()).format(date) });
 }
 
 function formatUsageCountdown(resetAt: number | null, now: number, locale: string) {
@@ -70,7 +71,7 @@ export function PersistentSessionWeeklyUsage({ node, gauges, loading, loadState,
   const stale = loadState === "connectionError" && displayGauges.length > 0;
   const fetchedAt = stale && node?.fetchedAt ? Date.parse(node.fetchedAt) : NaN;
   const updatedLabel = Number.isFinite(fetchedAt)
-    ? t("persistent.usage.lastUpdated", { time: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(fetchedAt) })
+    ? t("persistent.usage.lastUpdated", { time: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric", ...clockOptions() }).format(fetchedAt) })
     : t("persistent.usage.waitingUpdate");
   const placeholders = displayGauges.length === 0 ? 2 : 0;
   const placeholderRows = Array.from({ length: placeholders }, (_, index) => <div className="persistent-session-weekly-usage-row is-placeholder" aria-hidden="true" key={`placeholder-${index}`}>

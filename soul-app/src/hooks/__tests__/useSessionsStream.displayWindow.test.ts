@@ -1,6 +1,11 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSessionsStream } from '../useSessionsStream';
+import { emptyFeedState } from '../../test-support/sessions-stream';
+
+jest.mock('../../lib/optimistic/bootstrap', () => ({
+  hydrateFromCache: async () => {}, loadBootstrap: async () => null, persistFeedSessions: () => () => {},
+}));
 
 const mockUseSSEStream = jest.fn();
 const originalFetch = global.fetch;
@@ -10,19 +15,9 @@ jest.mock('../useSSEStream', () => ({
   useSSEStream: (options: unknown) => mockUseSSEStream(options),
 }));
 
-jest.mock('../../store/settingsStore', () => ({
-  useSettingsStore: Object.assign(
-    (selector: (state: { serverUrl: string }) => unknown) => selector({ serverUrl: 'https://feed.test' }),
-    { getState: () => ({ serverUrl: 'https://feed.test' }), subscribe: () => () => undefined },
-  ),
-}));
+jest.mock('../../store/settingsStore', () => require('../../test-support/sessions-stream').feedSettingsStoreMock());
 
-jest.mock('../../store/authStore', () => ({
-  useAuthStore: Object.assign(jest.fn(), {
-    getState: () => ({ jwt: null, rejectAuth: jest.fn() }),
-    subscribe: () => () => undefined,
-  }),
-}));
+jest.mock('../../store/authStore', () => require('../../test-support/sessions-stream').signedOutAuthStoreMock());
 
 function response(body: unknown): Response {
   return {
@@ -57,17 +52,7 @@ function emit(type: string, data: unknown) {
 
 beforeEach(() => {
   mockUseSSEStream.mockReset();
-  useSessionStore.setState({
-    sessions: {},
-    catalog: { folders: [], sessions: {} },
-    feedMembership: {},
-    feedSessionIds: [],
-    feedPage: { hasMore: false, nextCursor: null, status: 'idle' },
-    catalogReady: false,
-    catalogLoadState: 'loading',
-    catalogRetryRequest: 0,
-    pendingAttentionVersionsBySession: {},
-  });
+  useSessionStore.setState(emptyFeedState());
 });
 
 afterEach(() => {

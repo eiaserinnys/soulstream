@@ -1,0 +1,8 @@
+"Weekly usage" = "每周用量";
+"Shows weekly Claude·Fable·Codex·Antigravity usage by node." = "按节点显示 Claude·Fable·Codex·Antigravity 的每周用量。";
+"Node" = "节点";
+"Choose the node the widget shows first." = "选择小组件最先显示的节点。";
+"Default node" = "默认节点";
+"Previous node" = "上一个节点";
+"Next node" = "下一个节点";
+"Current node" = "当前节点";

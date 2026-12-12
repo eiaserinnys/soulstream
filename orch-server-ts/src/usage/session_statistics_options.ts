@@ -1,4 +1,6 @@
-import { USAGE_STATS_PROVIDERS, USAGE_STATS_UNKNOWN_PROVIDER_LABEL, type UsageStatsOptions, type UsageStatsProvider } from "@soulstream/wire-schema/session-statistics";
+import type { UsageStatsOptions } from "@soulstream/wire-schema/session-statistics";
+import { isModelProviderId, statisticsModelKey, type ModelCatalogConfig } from "@soulstream/model-catalog";
+import { sessionStatisticsProviderRoster } from "./session_statistics_provider_roster.js";
 import type { FactDraft } from "./session_statistics_fact_types.js";
 import type { SessionStatisticsReadResult } from "./session_statistics_types.js";
 import { createSessionStatisticsCoverageIndex, type SessionStatisticsCoverageIndex } from "./session_statistics_coverage.js";
@@ -13,24 +15,15 @@ type Row = SessionStatisticsReadResult["rows"][number];
 type ModelOption = UsageStatsOptions["models"][number];
 type Attribution = Pick<ModelOption, "provider" | "model" | "backend">;
 
-const PROVIDER_LABELS: Record<UsageStatsProvider, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  antigravity: "Antigravity",
-  deepseek: "DeepSeek",
-  kimi: "Kimi",
-  unknown: USAGE_STATS_UNKNOWN_PROVIDER_LABEL,
-};
-
 function attributionFromSnapshot(fact: FactDraft | null): Attribution | null {
   const snapshot = fact?.usage_snapshot;
   if (!snapshot) return null;
   const provider = snapshot.provider;
   const model = snapshot.requested_model;
   const backend = snapshot.backend;
-  if (typeof provider !== "string" || !USAGE_STATS_PROVIDERS.includes(provider as UsageStatsProvider)
+  if (!isModelProviderId(provider)
     || (model !== null && typeof model !== "string") || typeof backend !== "string") return null;
-  return { provider: provider as UsageStatsProvider, model: model as string | null, backend };
+  return { provider, model: model as string | null, backend };
 }
 
 function commandStartAttributions(rows: readonly Row[]): Map<string, Attribution> {
@@ -84,13 +77,10 @@ function projectTotalTokens(read: SessionStatisticsReadResult): Map<string, numb
   return totals;
 }
 
-function compareProvider(left: UsageStatsProvider, right: UsageStatsProvider): number {
-  return USAGE_STATS_PROVIDERS.indexOf(left) - USAGE_STATS_PROVIDERS.indexOf(right);
-}
-
 export function buildSessionStatisticsOptions(
   read: SessionStatisticsReadResult,
   index: SessionStatisticsCoverageIndex = createSessionStatisticsCoverageIndex(read),
+  catalog?: ModelCatalogConfig,
 ): UsageStatsOptions {
   const starts = commandStartAttributions(read.rows);
   const models = new Map<string, ModelOption>();
@@ -101,7 +91,9 @@ export function buildSessionStatisticsOptions(
     ...index.pending.filter((record) => !index.allMissingIdentityKeys.has(record.identityKey)).map((record) => record.row),
   ];
   for (const row of periodRows) {
-    const attribution = rowAttribution(row, starts);
+    const original = rowAttribution(row, starts);
+    const attribution = { ...original, model: catalog === undefined ? original.model
+      : statisticsModelKey(catalog, original.provider, original.model) };
     const key = JSON.stringify([attribution.provider, attribution.model, attribution.backend]);
     models.set(key, {
       ...attribution,
@@ -122,28 +114,31 @@ export function buildSessionStatisticsOptions(
     .filter((project, index, all) => all.findIndex((other) => other.project_id === project.project_id) === index)
     .sort((left, right) => (totals.get(right.project_id) ?? 0) - (totals.get(left.project_id) ?? 0)
       || sessionStatisticsCompareText(left.project_id, right.project_id));
-  return finalizeSessionStatisticsOptions([...models.values()], projects, totals);
+  return finalizeSessionStatisticsOptions([...models.values()], projects, totals, catalog);
 }
 
 export function finalizeSessionStatisticsOptions(
   modelOptions: readonly ModelOption[],
   projectOptions: UsageStatsOptions["projects"],
   totals: ReadonlyMap<string, number>,
+  catalog?: ModelCatalogConfig,
 ): UsageStatsOptions {
   const projects = [...new Map(projectOptions.map(project => [project.project_id, project])).values()]
     .sort((left, right) => (totals.get(right.project_id) ?? 0) - (totals.get(left.project_id) ?? 0)
       || sessionStatisticsCompareText(left.project_id, right.project_id));
+  const providers = sessionStatisticsProviderRoster(catalog, modelOptions.map(model => model.provider));
+  const providerOrder = new Map(providers.map((item, index) => [item.provider, index]));
   const sortedModels = [...new Map(modelOptions.map(model => [
     JSON.stringify([model.provider, model.model, model.backend]), model,
-  ])).values()].sort((left, right) => compareProvider(left.provider, right.provider)
+  ])).values()].sort((left, right) => providerOrder.get(left.provider)! - providerOrder.get(right.provider)!
     || modelSort(left.model, right.model) || sessionStatisticsCompareText(left.backend, right.backend));
-  const modelRosters = USAGE_STATS_PROVIDERS.map(provider => ({
+  const modelRosters = providers.map(({ provider }) => ({
     provider, models: [...new Set(sortedModels.filter(model => model.provider === provider).map(model => model.model))]
       .sort(modelSort),
   }));
 
   return {
-    providers: USAGE_STATS_PROVIDERS.map((provider) => ({ provider, label: PROVIDER_LABELS[provider] })),
+    providers,
     models: sortedModels,
     projects,
     project_roster: projects.map((project) => project.project_id),

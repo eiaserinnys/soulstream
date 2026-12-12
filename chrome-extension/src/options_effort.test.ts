@@ -8,27 +8,27 @@ import {
 } from "./options_effort.js";
 
 const OPUS = {
-  id: "claude-opus",
+  id: "claude-sigma",
   label: "Claude - Opus",
   supported_efforts: ["low", "medium", "high", "xhigh", "max"],
   default_effort: "xhigh",
 };
 const ASTRA = {
-  id: "codex-6-astra",
-  label: "Codex - 6 Astra",
+  id: "codex-6-kilo",
+  label: "Codex - 6 Kilo",
   supported_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
   default_effort: "medium",
 };
 
 const AGENTS = [
-  { id: "roselin", name: "roselin", default_preset: "claude-opus" },
-  { id: "astra", name: "astra", default_preset: "codex-6-astra" },
+  { id: "agent-q", name: "agent-q", default_preset: "claude-sigma" },
+  { id: "astra", name: "astra", default_preset: "codex-6-kilo" },
 ];
 
 function scope(profile: string, overrides: Partial<EffortScope> = {}): EffortScope {
   return {
     baseUrl: "https://soulstream.example",
-    nodeId: "eiaserinnys",
+    nodeId: "node-m",
     profile,
     bearerToken: "token-1",
     ...overrides,
@@ -82,7 +82,7 @@ describe("effort picker scope handling", () => {
     } as Response));
     vi.stubGlobal("fetch", fetchImpl);
 
-    await resolveEffortPickerView(scope("roselin"), "");
+    await resolveEffortPickerView(scope("agent-q"), "");
 
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(fetchImpl.mock.calls.map(([, init]) => init?.credentials)).toEqual([
@@ -93,7 +93,7 @@ describe("effort picker scope handling", () => {
 
   it("keeps the saved value on the initial load", async () => {
     immediateFetch();
-    const view = await resolveEffortPickerView(scope("roselin"), "low");
+    const view = await resolveEffortPickerView(scope("agent-q"), "low");
     expect(view?.selected).toBe("low");
     expect(view?.options[0]?.label).toBe("Preset default (X High)");
     expect(view?.note).toBe("");
@@ -101,9 +101,9 @@ describe("effort picker scope handling", () => {
 
   it("drops the previous pick when the profile moves to another preset", async () => {
     immediateFetch();
-    await resolveEffortPickerView(scope("roselin"), "low");
+    await resolveEffortPickerView(scope("agent-q"), "low");
 
-    // The saved value belongs to opus. Astra advertises `low` too, so "still
+    // The saved value belongs to opus. Kilo advertises `low` too, so "still
     // supported" is not the test: a different preset owns a different default.
     const selected = selectionForScope(scope("astra"), "low");
     expect(selected).toBe("");
@@ -115,25 +115,25 @@ describe("effort picker scope handling", () => {
 
   it("drops the previous pick when the node changes", async () => {
     immediateFetch();
-    await resolveEffortPickerView(scope("roselin"), "low");
-    expect(selectionForScope(scope("roselin", { nodeId: "wsl" }), "low")).toBe("");
+    await resolveEffortPickerView(scope("agent-q"), "low");
+    expect(selectionForScope(scope("agent-q", { nodeId: "wsl" }), "low")).toBe("");
   });
 
   it("keeps the on-screen pick when only the token or URL changes", async () => {
     immediateFetch();
-    await resolveEffortPickerView(scope("roselin"), "low");
+    await resolveEffortPickerView(scope("agent-q"), "low");
 
     // Same node and profile: this is a re-query, not a scope change. Re-reading
     // the saved value here would throw away an unsaved pick.
-    expect(selectionForScope(scope("roselin", { bearerToken: "token-2" }), "max"))
+    expect(selectionForScope(scope("agent-q", { bearerToken: "token-2" }), "max"))
       .toBe("max");
-    expect(selectionForScope(scope("roselin", { baseUrl: "https://other.example" }), "max"))
+    expect(selectionForScope(scope("agent-q", { baseUrl: "https://other.example" }), "max"))
       .toBe("max");
   });
 
   it("ignores a late response from a superseded scope", async () => {
     const slow = deferredFetch();
-    const stale = resolveEffortPickerView(scope("roselin"), "low");
+    const stale = resolveEffortPickerView(scope("agent-q"), "low");
 
     immediateFetch();
     const fresh = await resolveEffortPickerView(scope("astra"), "");
@@ -155,8 +155,8 @@ describe("effort picker scope handling", () => {
   });
 
   it("reports an unadvertised preset as observed, not as a model capability", async () => {
-    immediateFetch([{ id: "claude-opus", label: "Claude - Opus" }], AGENTS);
-    const view = await resolveEffortPickerView(scope("roselin"), "");
+    immediateFetch([{ id: "claude-sigma", label: "Claude - Opus" }], AGENTS);
+    const view = await resolveEffortPickerView(scope("agent-q"), "");
     expect(view?.note).toBe(
       "Claude - Opus advertises no effort choices; the backend default applies.",
     );

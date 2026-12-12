@@ -6,14 +6,13 @@ jest.mock('react-native-enriched-markdown', () => ({
     require('react').createElement(require('react-native').Text, { testID: 'markdown' }, props.markdown),
 }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 
 import { CardQuestionBody } from '../CardQuestionBlock';
 import { AttachmentSvg } from '../../AttachmentSvg';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { useAuthStore } from '../../../store/authStore';
 
-test('세라피엘 재현: 질문 SVG 첨부 타일과 눌러 연 보기 창의 그리는 쪽', () => {
+test('소나기별 재현: 질문 SVG 첨부 타일과 눌러 연 보기 창의 그리는 쪽', () => {
   useSettingsStore.setState({ serverUrl: 'https://app.test' });
   useAuthStore.setState({ jwt: 'fixture-token' });
   const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(() => new Promise(() => {}));

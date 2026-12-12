@@ -21,6 +21,7 @@ import {
 import { ResumeRejectedError } from "../../src/task/resume_rejected_error.js";
 import type { SessionNotificationPublisher } from "../../src/task/task_session_notification.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function activeRunner(): NonNullable<Task["runner"]> {
   return {
@@ -31,17 +32,15 @@ function activeRunner(): NonNullable<Task["runner"]> {
 }
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-intervention",
     prompt: "original prompt",
-    status: "running",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
     lastEventId: 7,
     lastReadEventId: 3,
-    interventionQueue: [],
     runner: activeRunner(),
     ...overrides,
-  };
+  });
 }
 
 function activationBarrier(promise: Promise<void>): NonNullable<Task["executionActivation"]> {
@@ -146,7 +145,37 @@ function admitted(
   };
 }
 
+function makeDeliveryGate(admission: ReturnType<typeof admitted>) {
+  return {
+    admit: vi.fn().mockResolvedValue(admission),
+    beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
+    recordResult: vi.fn().mockResolvedValue(undefined),
+    deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
+    recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
+    recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
+    recordReservationRetry: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
 describe("TaskInterventionRoute.addIntervention", () => {
+  it("delivers coordinator requests into the active turn", async () => {
+    const task = makeTask({ status: "running", persistent: true });
+    const { route, runningInterventionTransition } = makeSubject([task]);
+    const result = await route.addIntervention({
+      agentSessionId: task.agentSessionId,
+      text: "요청 본문",
+      user: "agent",
+      source: "coordinator_request",
+      deliveryIntent: "durable_next_turn",
+    }, vi.fn());
+
+    expect(result).toMatchObject({ queued: true, consumeWhen: "next_turn" });
+    expect(runningInterventionTransition.deliver).toHaveBeenCalledWith(
+      task, expect.objectContaining({ text: "요청 본문" }), expect.any(Object),
+    );
+    expect(runningInterventionTransition.queueOnly).not.toHaveBeenCalled();
+  });
+
   it.each(["running", "completed"] as const)(
     "delivers stored Slack messages with an empty user to %s sessions",
     async (status) => {
@@ -203,15 +232,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
 
   it("keeps admitted human live steering on the existing live-delivery path", async () => {
     const deliveryId = "77777777-7777-4777-8777-777777777777";
-    const gate = {
-      admit: vi.fn().mockResolvedValue(admitted(deliveryId, "human_live_steer")),
-      beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-      recordResult: vi.fn().mockResolvedValue(undefined),
-      deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-      recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-      recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-      recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-    } as Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+    const gate = makeDeliveryGate(admitted(deliveryId, "human_live_steer"));
     const task = makeTask({ status: "running" });
     const { route, runningInterventionTransition } = makeSubject([task], gate);
 
@@ -647,15 +668,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
     "routes a completed %s delivery through its existing attempt boundary",
     async (intent) => {
       const deliveryId = `73737373-7373-4737-8737-${intent.length.toString().padStart(12, "0")}`;
-      const gate = {
-        admit: vi.fn().mockResolvedValue(admitted(deliveryId, intent)),
-        beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-        recordResult: vi.fn().mockResolvedValue(undefined),
-        deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-        recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-        recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-        recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-      } satisfies Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+      const gate = makeDeliveryGate(admitted(deliveryId, intent));
       const task = makeTask({ status: "completed" });
       const {
         route,
@@ -702,15 +715,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
 
   it("auto-resumes a terminal notification after projecting its publication", async () => {
     const deliveryId = "61616161-6161-4161-8161-616161616161";
-    const gate = {
-      admit: vi.fn().mockResolvedValue(admitted(deliveryId)),
-      beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-      recordResult: vi.fn().mockResolvedValue(undefined),
-      deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-      recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-      recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-      recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-    } satisfies Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+    const gate = makeDeliveryGate(admitted(deliveryId));
     const task = makeTask({ status: "completed" });
     const {
       route,
@@ -753,15 +758,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
 
   it("routes a staged terminal notification through the common idle resume path", async () => {
     const deliveryId = "62626262-6262-4262-8262-626262626262";
-    const gate = {
-      admit: vi.fn().mockResolvedValue(admitted(deliveryId)),
-      beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-      recordResult: vi.fn().mockResolvedValue(undefined),
-      deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-      recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-      recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-      recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-    } satisfies Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+    const gate = makeDeliveryGate(admitted(deliveryId));
     const task = makeTask({ status: "completed" });
     const { route, runningInterventionTransition, autoResumeTransition } =
       makeSubject([task], gate);
@@ -796,15 +793,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
         resolve();
       };
     }));
-    const gate = {
-      admit: vi.fn().mockResolvedValue(admitted(deliveryId, "durable_next_turn")),
-      beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-      recordResult: vi.fn().mockResolvedValue(undefined),
-      deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-      recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-      recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-      recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-    } satisfies Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+    const gate = makeDeliveryGate(admitted(deliveryId, "durable_next_turn"));
     const { route, runningInterventionTransition } = makeSubject([task], gate);
     const request = route.addIntervention({
       agentSessionId: task.agentSessionId,
@@ -1224,15 +1213,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
 
   it("does not publish completion UI when running delivery fails", async () => {
     const deliveryId = "77777777-7777-4777-8777-777777777777";
-    const gate = {
-      admit: vi.fn().mockResolvedValue(admitted(deliveryId, "runtime_followup")),
-      beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-      recordResult: vi.fn().mockResolvedValue(undefined),
-      deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-      recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-      recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-      recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-    } as Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+    const gate = makeDeliveryGate(admitted(deliveryId, "runtime_followup"));
     const task = makeTask({ status: "running" });
     const {
       route,
@@ -1260,15 +1241,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
 
   it("propagates terminal completion auto-resume failure before publishing", async () => {
     const deliveryId = "88888888-8888-4888-8888-888888888888";
-    const gate = {
-      admit: vi.fn().mockResolvedValue(admitted(deliveryId)),
-      beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-      recordResult: vi.fn().mockResolvedValue(undefined),
-      deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-      recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-      recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-      recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-    } as Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+    const gate = makeDeliveryGate(admitted(deliveryId));
     const task = makeTask({ status: "completed" });
     const {
       route,
@@ -1338,15 +1311,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
   it("keeps a staged delivery queued when the deferred execution admission rejects", async () => {
     const deliveryId = "91919191-9191-4919-8919-919191919191";
     const admissionError = new Error("execution generation record rejected");
-    const gate = {
-      admit: vi.fn().mockResolvedValue(admitted(deliveryId, "durable_next_turn")),
-      beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-      recordResult: vi.fn().mockResolvedValue(undefined),
-      deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-      recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-      recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-      recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-    } satisfies Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+    const gate = makeDeliveryGate(admitted(deliveryId, "durable_next_turn"));
     const task = makeTask({ status: "completed" });
     const { route, autoResumeTransition } = makeSubject([task], gate);
     let rejectActivation!: (error: unknown) => void;
@@ -1383,15 +1348,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
   it("does not start a resumed terminal task when notification publishing throws", async () => {
     const deliveryId = "90909090-9090-4909-8909-909090909090";
     const publishError = new Error("notification publish unavailable");
-    const gate = {
-      admit: vi.fn().mockResolvedValue(admitted(deliveryId)),
-      beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-      recordResult: vi.fn().mockResolvedValue(undefined),
-      deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-      recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-      recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-      recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-    } as Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+    const gate = makeDeliveryGate(admitted(deliveryId));
     const task = makeTask({ status: "completed" });
     const { route, autoResumeTransition, sessionNotificationPublisher } =
       makeSubject([task], gate);
@@ -1423,15 +1380,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
   it("propagates the executor callback failure for a terminal notification", async () => {
     const deliveryId = "91919191-9191-4919-8919-919191919191";
     const callbackError = new Error("executor already owns a runner");
-    const gate = {
-      admit: vi.fn().mockResolvedValue(admitted(deliveryId)),
-      beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-      recordResult: vi.fn().mockResolvedValue(undefined),
-      deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-      recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-      recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-      recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-    } as Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+    const gate = makeDeliveryGate(admitted(deliveryId));
     const task = makeTask({ status: "completed" });
     const { route, autoResumeTransition } = makeSubject([task], gate);
     vi.mocked(autoResumeTransition.resume).mockImplementation(
@@ -1459,17 +1408,10 @@ describe("TaskInterventionRoute.addIntervention", () => {
     expect(autoResumeTransition.resume).toHaveBeenCalledOnce();
   });
 
-  it("durable_next_turn도 running deliver로 즉시 전달하되 notification은 발행하지 않는다", async () => {
+  it.each(["schedule_dispatcher", "coordinator_request", "card_link_unbound"])(
+    "durable_next_turn %s는 running deliver를 사용하고 알림을 발행하지 않는다", async (source) => {
     const deliveryId = "66666666-6666-4666-8666-666666666666";
-    const gate = {
-      admit: vi.fn().mockResolvedValue(admitted(deliveryId, "durable_next_turn")),
-      beginDispatch: vi.fn((candidate) => Promise.resolve(candidate)),
-      recordResult: vi.fn().mockResolvedValue(undefined),
-      deferFailureToCoordinator: vi.fn().mockResolvedValue(undefined),
-      recordNotificationPublished: vi.fn().mockResolvedValue(undefined),
-      recordNotificationFailure: vi.fn().mockResolvedValue(undefined),
-      recordReservationRetry: vi.fn().mockResolvedValue(undefined),
-    } as Pick<TaskDeliveryLedgerGate, "admit" | "beginDispatch" | "recordResult" | "deferFailureToCoordinator" | "recordNotificationPublished" | "recordNotificationFailure" | "recordReservationRetry">;
+    const gate = makeDeliveryGate(admitted(deliveryId, "durable_next_turn"));
     const task = makeTask({ status: "running" });
     const {
       route,
@@ -1485,7 +1427,7 @@ describe("TaskInterventionRoute.addIntervention", () => {
       deliveryIntent: "durable_next_turn",
       completionId: "schedule-1",
       relationKey: "schedule:schedule-1:run-1",
-      source: "schedule_dispatcher",
+      source,
     }, vi.fn())).resolves.toEqual({
       delivered: false,
       queued: true,

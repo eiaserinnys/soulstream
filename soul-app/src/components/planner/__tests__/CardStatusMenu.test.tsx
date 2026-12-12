@@ -1,9 +1,11 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Alert, Modal, ScrollView } from 'react-native';
 import { CardStatusMenu } from '../CardStatusMenu';
 import { cardFixture } from '../../../test-support/cards';
 import { createCardColorReviewClient } from '../../../component-review/fixture-client';
+import { useCardStore } from '../../../store/cardStore';
+
+beforeEach(() => { useCardStore.setState({ rows: {}, seq: 0, rowSeq: {}, listTicket: {}, details: {}, pendingItemConfirmations: {} }); });
 
 test.each([[300, 600, 1], [600, 300, 0]])('메뉴 높이 %i와 내용 높이 %i에서 스크롤 단서를 %i회 표시한다', async (viewHeight, contentHeight, calls) => {
   const flash = jest.spyOn(ScrollView.prototype, 'flashScrollIndicators').mockImplementation(() => {});
@@ -143,8 +145,7 @@ test.each(['retry', 'close'])('컨텍스트 상태 첫 조회 실패는 기존 �
   if (choice === 'retry') {
     await act(async () => fireEvent.press(screen.getByLabelText('카드 다시 조회')));
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-    // Initial/retry reads plus the existing transition preflight and post-save refresh.
-    expect(api.getCard).toHaveBeenCalledTimes(4);
+    expect(api.getCard).toHaveBeenCalledTimes(2);
     expect(api.setCardStatus).toHaveBeenCalledTimes(1);
     expect(api.setCardStatus).toHaveBeenCalledWith(card.id, 'queued', 19, expect.stringMatching(/^soul-app-card-/), undefined);
   } else {

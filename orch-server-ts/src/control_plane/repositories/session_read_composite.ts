@@ -1,3 +1,6 @@
+import type { FolderContentSql } from "../../board/folder_content_sql.js";
+import { readAssignedCardContext, type AssignedCardSnapshot } from "../../cards/assigned_card_context.js";
+import type { RepositorySql } from "../../cards/control_plane/card_types.js";
 import type { EventReadRepository } from "./event_read_repository.js";
 import type { SessionReadRepository } from "./session_read_repository.js";
 import type { SessionStoryReadRepository } from "./session_story_read_repository.js";
@@ -20,13 +23,101 @@ const GENERATION_CHECKPOINT_EVENT_TYPES = [
   "session_notification",
   "assistant_message",
 ];
+const SESSION_START_RUNNING_SESSION_LIMIT = 200;
+
+export type SessionStartFolderRow = {
+  id: string;
+  name: string;
+  sort_order: number;
+  settings: Record<string, unknown>;
+  parent_folder_id: string | null;
+  project_page_id: string | null;
+  archived: boolean;
+  status: string;
+  version: number;
+  created_at?: Date | string;
+};
+
+export type SessionStartCardRoleMeta = {
+  id: string;
+  title: string;
+  status: string;
+  folder_id: string;
+  assignee_kind: string | null;
+  assignee_session_id: string | null;
+  assignee_agent_id: string | null;
+};
+
+export interface SessionStartSources {
+  listFolders(): Promise<SessionStartFolderRow[]>;
+  countSessionsByFolder(): Promise<Record<string, number>>;
+  getCardRoleMeta(cardId: string): Promise<SessionStartCardRoleMeta | null>;
+  getAssignedCardContext(sessionId: string): Promise<AssignedCardSnapshot>;
+}
+
+export function createSessionStartSources(sql: FolderContentSql): SessionStartSources {
+  return {
+    async listFolders() {
+      const rows = await sql<readonly SessionStartFolderRow[]>`
+        SELECT id, name, sort_order, settings, parent_folder_id, project_page_id,
+               archived, status, version, created_at
+        FROM folders
+        ORDER BY sort_order, name
+      `;
+      return rows.map(({ created_at, settings, ...row }) => ({
+        ...row,
+        sort_order: Number(row.sort_order),
+        version: Number(row.version),
+        settings: settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {},
+        ...(created_at ? { created_at } : {}),
+      }));
+    },
+    async countSessionsByFolder() {
+      const rows = await sql<readonly { folder_id: string; count: number }[]>`
+        SELECT folder_id, COUNT(*)::int AS count FROM sessions
+        WHERE folder_id IS NOT NULL GROUP BY folder_id
+      `;
+      return Object.fromEntries(rows.map((row) => [row.folder_id, row.count]));
+    },
+    async getCardRoleMeta(cardId) {
+      const rows = await sql<readonly SessionStartCardRoleMeta[]>`
+        SELECT id, title, status, folder_id, assignee_kind, assignee_session_id, assignee_agent_id
+        FROM cards WHERE id=${cardId}
+      `;
+      return rows[0] ?? null;
+    },
+    getAssignedCardContext: (sessionId) =>
+      readAssignedCardContext(sql as unknown as RepositorySql, sessionId),
+  };
+}
 
 export class SessionReadCompositeRepository {
   constructor(
     private readonly sessions: SessionReadRepository,
     private readonly events: EventReadRepository,
     private readonly stories: SessionStoryReadRepository,
+    private readonly startSources?: SessionStartSources,
   ) {}
+
+  async getSessionStartBundle(sessionId: string, limit: number) {
+    const sources = this.startSources;
+    if (!sources) throw new Error("session start sources are not configured");
+    const resumeContextRead = this.getResumeContext(
+      sessionId, limit, Math.max(limit, SESSION_START_RUNNING_SESSION_LIMIT),
+    );
+    const [resumeContext, folders, folderSessionCounts, cardRoleMeta, assignedCardContext] =
+      await Promise.all([
+        resumeContextRead,
+        sources.listFolders(),
+        sources.countSessionsByFolder(),
+        resumeContextRead.then(({ session }) => {
+          const cardId = session?.card_id;
+          return typeof cardId === "string" ? sources.getCardRoleMeta(cardId) : null;
+        }),
+        sources.getAssignedCardContext(sessionId),
+      ]);
+    return { resumeContext, folders, folderSessionCounts, cardRoleMeta, assignedCardContext };
+  }
 
   async getTurnExcerpt(sessionId: string, maxResponseChars = 500): Promise<{
     totalEvents: number;
@@ -50,11 +141,11 @@ export class SessionReadCompositeRepository {
     };
   }
 
-  async getResumeContext(sessionId: string, limit: number) {
+  async getResumeContext(sessionId: string, limit: number, runningLimit = limit) {
     const [session, runningSessions] = await Promise.all([
       this.sessions.getSession(sessionId),
       this.sessions.listRunningSessionsSummary({
-        limit,
+        limit: runningLimit,
         excludeSessionId: sessionId,
       }),
     ]);

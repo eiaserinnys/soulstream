@@ -53,7 +53,7 @@ describe("FolderContentRepository.listFolderItems", () => {
       session_caller_session_id: "parent",
       session_predecessor_session_id: null,
       session_node_id: "node-a",
-      session_agent_id: "roselin_codex",
+      session_agent_id: "agent-q_codex",
       session_last_event_id: 2,
       session_last_read_event_id: 1,
       session_last_user_preview: "최신 사용자 발화",
@@ -125,7 +125,7 @@ describe("FolderContentRepository.listFolderItems", () => {
         session: expect.objectContaining({
           agentSessionId: "session-1",
           lastUserMessagePreview: "최신 사용자 발화",
-          agentId: "roselin_codex",
+          agentId: "agent-q_codex",
           eventCount: 2,
         }),
       }),
@@ -195,7 +195,12 @@ describe("FolderContentRepository.getBoardItemsByFolder", () => {
       expect(call.query).not.toContain("LEFT JOIN LATERAL");
       expect(call.query).not.toContain("event_counts");
       expect(call.query).not.toContain("markdown_body");
-      expect(call.values).toContain(10000);
+      expect(call.query).not.toContain("LEFT JOIN sessions");
+      expect(call.query).not.toContain("LEFT JOIN folders");
+      expect(call.query).not.toContain("LEFT JOIN markdown_documents");
+      expect(call.query).toContain("ORDER BY s.updated_at DESC NULLS LAST, s.session_id ASC LIMIT ?");
+      expect(call.values).toContain(500);
+      expect(call.values.at(-1)).toBe(10000);
     }
   });
 });

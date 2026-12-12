@@ -11,6 +11,7 @@ export function createNodeEndpoints({ base, authFetch, readJson }: ApiRequestCon
         port?: number;
         status?: string;
         sessionCount?: number;
+        capabilities?: { node_git_setup_v1?: boolean; [k: string]: unknown };
         [k: string]: unknown;
       }>;
     }> => authFetch(`${base}/api/nodes`).then((r) => readJson(r, 'listNodes')),
@@ -24,6 +25,7 @@ export function createNodeEndpoints({ base, authFetch, readJson }: ApiRequestCon
         name: string | null;
         portraitUrl?: string;
         default_preset?: string;
+        source?: 'db' | 'yaml';
       }>;
     }> =>
       authFetch(`${base}/api/nodes/${nodeId}/agents`).then((r) =>

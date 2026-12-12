@@ -18,6 +18,7 @@ import type {
   InterruptNodeCommandPayload,
   InterveneNodeCommandPayload,
 } from "./session_action_command_payloads.js";
+import type { InterventionVerdict } from "./session_action_command_delivery.js";
 import type { SessionReviewAcknowledgeFallback } from "./session_review_acknowledge_fallback.js";
 
 export type SessionActionCommandDispatchOptions = {
@@ -51,9 +52,11 @@ export async function executeInterveneCommand(
   options: SessionActionCommandDispatchOptions,
   payload: InterveneNodeCommandPayload,
   durableDeliveryId?: string,
+  settleDelivery?: (verdict: InterventionVerdict) => Promise<void>,
 ): Promise<SessionActionResponse> {
   try {
-    const response = await dispatchActionCommand(options, payload);
+    const { deliveryLedgerDeferred, ...response } = await dispatchActionCommand(options, payload);
+    if (deliveryLedgerDeferred === true) await settleDelivery?.({ deferredAck: response });
     if (isAckStatusError(response)) {
       return genericStatusErrorResponse(response);
     }
@@ -63,6 +66,7 @@ export async function executeInterveneCommand(
   } catch (error) {
     if (isResumeRejected(error)) {
       // 노드가 영구로 거절했다. durable로 접수됐어도 사용자는 다음 턴을 기다릴 필요가 없다.
+      await settleDelivery?.({ resumeRejected: stringField(error.response.message, "Node command failed") });
       return genericStatusErrorResponse(error.response);
     }
     if (durableDeliveryId !== undefined) {

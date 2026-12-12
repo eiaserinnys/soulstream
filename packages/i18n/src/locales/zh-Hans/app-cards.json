@@ -1,0 +1,175 @@
+{
+  "author": {
+    "assignee": "负责人"
+  },
+  "item": {
+    "target": "对象：{{id}} {{title}}",
+    "targetUntitled": "对象：{{id}}"
+  },
+  "checkItem": {
+    "unconfirm": "取消确认",
+    "evidence": "第 {{id}} 项证据 {{index}}",
+    "saving": "保存中",
+    "confirmedGroup_one": "已确认 {{count}} 项",
+    "confirmedGroup_other": "已确认 {{count}} 项"
+  },
+  "composer": {
+    "comingSoonTitle": "即将开放",
+    "comingSoonBody": "关联负责会话后即可添加附件。",
+    "sendComment": "发送评论",
+    "sendAnswer": "发送回复",
+    "releaseTarget": "清除对象",
+    "quickAssign": "一句话交办",
+    "task": "要交办的任务",
+    "assignCard": "交办卡片",
+    "chooseTarget": "选择文件夹、节点、智能体和模型",
+    "chooseAssignee": "选择负责人",
+    "startPlaceholder": "要开始做什么？",
+    "collapse": "收起新对话输入框",
+    "startFailed": "无法启动会话"
+  },
+  "create": {
+    "cancel": "取消新建卡片",
+    "saveFailed": "无法保存卡片。输入内容已保留，请重新保存。",
+    "saveUnconfirmed": "无法确认保存结果。请用相同内容再次保存以确认结果。",
+    "folder": "保存到",
+    "chooseFolder": "选择卡片文件夹",
+    "required": "必填",
+    "titlePlaceholder": "标题",
+    "request": "请求",
+    "uploadFailed": "无法上传附件。请移除或重新选择。",
+    "selectNodeToAttach": "请选择执行节点后再添加文件。",
+    "targetOptional": "执行对象（选填）",
+    "change": "更改 ›",
+    "targetLater": "可以在启动卡片时选择执行对象。"
+  },
+  "target": {
+    "title": "执行对象",
+    "choose": "选择执行对象",
+    "hint": "选择节点、智能体和模型",
+    "confirm": "确认执行对象"
+  },
+  "assignment": {
+    "title": "交办对象",
+    "modelUnavailable": "此节点无法使用所选模型。"
+  },
+  "board": {
+    "cardMenu": "卡片菜单",
+    "menu": "看板菜单",
+    "closeExpanded": "关闭放大看板",
+    "currentFolderTitle": "当前文件夹 · 卡片",
+    "allTitle": "全部 · 卡片",
+    "reload": "重新加载看板",
+    "moveCancelled": "已取消移动卡片",
+    "moveCancelledHint": "请拖放到其他阶段的泳道上。"
+  },
+  "row": {
+    "summary": "{{title}} 卡片摘要",
+    "detail": "{{title}} 卡片详情",
+    "latestReport": "最新报告",
+    "latestInstruction": "最新指令",
+    "status": {
+      "review": "待审核",
+      "awaiting_verification": "待验证",
+      "cancelled": "已取消"
+    }
+  },
+  "postit": {
+    "pending": "卡片正在更改。",
+    "assigneeDetail": "{{title}} 负责人详情",
+    "noActivity": "暂无指令或报告。",
+    "status": {
+      "blockedQuestion": "受阻, 问题",
+      "awaiting_verification": "待验证",
+      "review": "待审核"
+    }
+  },
+  "detail": {
+    "card": "卡片",
+    "changeStatus": "更改状态",
+    "changeFolder": "更改文件夹",
+    "changeAssignee": "更改负责人",
+    "changeNode": "更改节点",
+    "changeModel": "更改模型",
+    "noItems": "没有检查项。",
+    "settingsSaveFailed": "无法保存执行设置。"
+  },
+  "notes": {
+    "emptyBrief": "暂无进展。"
+  },
+  "now": {
+    "latest": "最新进展"
+  },
+  "question": {
+    "myInitial": "我",
+    "assigneeInitial": "负",
+    "attachment": "待查看资料 {{index}}"
+  },
+  "report": {
+    "capture": "报告截图 {{index}}"
+  },
+  "statusMenu": {
+    "colorHeading": "卡片颜色",
+    "moveHeading": "更改状态",
+    "reload": "重新加载",
+    "reloadCard": "重新加载卡片",
+    "savingColor": "正在保存颜色…",
+    "colorBack": "从颜色选择返回",
+    "moveTo": "移至“{{status}}”",
+    "close": "关闭状态菜单"
+  },
+  "completed": {
+    "startPlaceholder": "起始日期 YYYY-MM-DD",
+    "endPlaceholder": "结束日期 YYYY-MM-DD",
+    "reload": "重新加载已完成卡片"
+  },
+  "folder": {
+    "search": "搜索文件夹",
+    "sessionInfo": "会话信息",
+    "sessionLoading": "正在加载会话详情。",
+    "sessionError": "无法加载会话详情。",
+    "closeSessionPanel": "关闭会话面板",
+    "linkChecking": "正在确认文件夹关联。",
+    "linkError": "无法确认文件夹关联。",
+    "retryLink": "重试文件夹关联",
+    "unlinked": "此会话未关联文件夹，仅显示会话聊天。",
+    "backToDetail": "返回详情",
+    "closeChat": "关闭聊天",
+    "fileUrlError": "无法加载文件地址。",
+    "fluxCard": "Flux 卡片",
+    "fluxCardError": "无法加载 Flux 卡片。"
+  },
+  "session": {
+    "requestedBy": "{{name}} 的请求",
+    "delegated": "受委派的请求"
+  },
+  "error": {
+    "cardChange": "无法更改卡片",
+    "commentSave": "无法保存评论",
+    "itemConfirm": "无法确认检查项",
+    "chooseTarget": "请选择节点、智能体和模型。",
+    "savedCardUnconfirmed": "无法确认已保存的卡片。",
+    "executionSettingsRequired": "请完善执行设置。",
+    "sameStage": "卡片已处于此阶段。",
+    "saving": "此卡片正在保存。",
+    "moveCancelled": "已取消移动卡片。",
+    "statusChanged": "卡片状态已更改。请确认最新状态。",
+    "missingCard": "保存结果中没有卡片。请重新确认最新状态。",
+    "noServer": "尚未设置服务器连接。",
+    "sessionCardLookup": "无法确认与会话关联的卡片。{{detail}}"
+  },
+  "pasReport": {
+    "window": "报告窗口",
+    "noAgenda": "没有待决议题。",
+    "cardError": "无法加载卡片。",
+    "retryCard": "重试加载卡片",
+    "cardListError": "无法加载卡片列表，暂时无法查看进行中和已暂缓的卡片。",
+    "retryCardList": "重试加载卡片列表",
+    "originalRequest": "原始请求",
+    "spoken": "发言记录",
+    "answerFailed": "无法发送回复。",
+    "notConnected": "未连接服务器。",
+    "snoozeFailed": "无法推迟回复。",
+    "unsnoozeFailed": "无法取消推迟。"
+  }
+}

@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeAccount, ClaudeAccountList } from "../../../packages/wire-schema/generated/typescript/index";
@@ -26,8 +25,9 @@ vi.mock("./NodeProvidersPanel", () => ({
 }));
 
 import { CENTRAL_ACCOUNTS_QUERY_KEY, NodePanelCentralCard } from "./NodePanelCentralCard";
+import { createDomView, enableReactAct, settleTicks, type DomView } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const reset = "2030-01-01T00:00:00.000Z";
 
@@ -43,7 +43,7 @@ function account(id: string, priority: number): ClaudeAccount {
     usage: {
       five_hour: { used_percent: 10, resets_at: reset },
       seven_day: { used_percent: 20, resets_at: reset },
-      fable_weekly: { used_percent: 30, resets_at: reset },
+      scoped: [{ key: "mike", label: "Mike", used_percent: 30, resets_at: reset }],
     },
     observed_at: null,
     blocked: null,
@@ -62,7 +62,7 @@ function list(accounts: ClaudeAccount[]): ClaudeAccountList {
       best_weekly_resets_at: reset,
       earliest_available_at: null,
     },
-    fable_pool: null,
+    scoped_pools: {},
   };
 }
 
@@ -70,38 +70,29 @@ function data(value: unknown): Response {
   return Response.json(value);
 }
 
+let view: DomView;
 let host: HTMLDivElement;
-let root: Root;
 let client: QueryClient;
 
 beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  view = createDomView();
+  host = view.container;
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 });
 
 afterEach(async () => {
-  await act(async () => root.unmount());
+  await view.dispose();
   client.clear();
-  host.remove();
 });
 
-async function settle() {
-  await act(async () => {
-    for (let index = 0; index < 10; index += 1) {
-      await Promise.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-  });
-}
+const settle = () => settleTicks(10);
 
 async function mount(request: typeof fetch) {
-  await act(async () => root.render(
+  await view.render(
     <QueryClientProvider client={client}>
       <NodePanelCentralCard request={request} />
     </QueryClientProvider>,
-  ));
+  );
   await settle();
 }
 
@@ -120,7 +111,7 @@ function accountIds(): string[] {
 describe("NodePanelCentralCard", () => {
   it("draws only the title while collapsed and does not read the central list", async () => {
     const request = vi.fn<typeof fetch>(async () => data(list([account("a", 1)])));
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
 
     expect(card().textContent).toContain("중앙 풀");
     expect(head().getAttribute("aria-expanded")).toBe("false");
@@ -131,7 +122,7 @@ describe("NodePanelCentralCard", () => {
   it("opens from the keyboard toggle at the end of the header without double-toggling the row", async () => {
     const initial = list([account("a", 1)]);
     const request = vi.fn<typeof fetch>(async () => data(initial));
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
 
     const toggle = head().querySelector<HTMLButtonElement>('button[aria-label="펼치기"]')!;
     expect(toggle).not.toBeNull();
@@ -154,7 +145,7 @@ describe("NodePanelCentralCard", () => {
   it("reads the central list when opened and draws the same pool row as a node card", async () => {
     const initial = list([account("a", 1), account("b", 2)]);
     const request = vi.fn<typeof fetch>(async () => data(initial));
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
 
     await expand();
 
@@ -170,7 +161,7 @@ describe("NodePanelCentralCard", () => {
 
   it("shows the shared pending row in place until the central list arrives", async () => {
     const request = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
 
     await expand();
 
@@ -185,7 +176,7 @@ describe("NodePanelCentralCard", () => {
       if (fails) throw new Error("중앙 풀을 읽지 못했습니다");
       return data(initial);
     });
-    await mount(request as unknown as typeof fetch);
+    await mount(request);
 
     await expand();
     expect(host.querySelector('[data-testid="claude-central-list-error"] [role="alert"]')?.textContent)

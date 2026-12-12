@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import type { PlannerFolder } from '../../../api/plannerTypes';
@@ -19,7 +18,7 @@ const folder: PlannerFolder = {
   folderId: 'task-id',
   folderSummary: null,
   status: 'in_progress',
-  assignee: '로젤린',
+  assignee: '라온빈',
   contextCount: 3,
   progress: 40,
   projectPageId: 'project',

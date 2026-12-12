@@ -27,6 +27,7 @@ import type { Task } from "../../src/task/task_models.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeClaudeEngine, makeCodexEngine, emptyModelCatalogSnapshot } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -184,29 +185,69 @@ function makeMocks() {
   };
 }
 
+function evictedRow(overrides: Record<string, unknown>) {
+  return {
+    folder_id: null,
+    display_name: null,
+    node_id: "n",
+    session_type: "claude",
+    status: "completed",
+    prompt: "p",
+    client_id: null,
+    last_message: null,
+    metadata: null,
+    was_running_at_shutdown: false,
+    last_read_event_id: 0,
+    created_at: new Date(),
+    updated_at: new Date(),
+    agent_id: "codex-default",
+    caller_session_id: null,
+    away_summary: null,
+    ...overrides,
+  };
+}
+
+function makeCatalogManager(
+  mocks: ReturnType<typeof makeMocks>,
+  agentRegistry: AgentRegistry,
+  modelCatalog: ConstructorParameters<typeof ProductionTaskManager>[11],
+): TaskManager {
+  return new TaskManager(
+    "n",
+    mocks.db,
+    mocks.broadcaster,
+    silentLogger,
+    mocks.persistence,
+    undefined,
+    agentRegistry,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    modelCatalog,
+  );
+}
+
 describe("TaskManager model preset defaults", () => {
   it.skipIf(process.platform === "win32")("rejects a sandboxed preset before creating a session for a trusted profile", async () => {
     const mocks = makeMocks();
     const agentRegistry = {
       get: vi.fn(() => ({
-        id: "bubbles", name: "배달원", backend: "claude", workspace_dir: "/tmp/bubbles",
+        id: "agent-m", name: "배달원", backend: "claude", workspace_dir: "/tmp/agent-m",
         requires_trusted_execution: true,
       })),
     } as unknown as AgentRegistry;
     const modelCatalog = {
-      resolve: vi.fn(() => ({ id: "claude-sonnet", label: "Sonnet", backend: "claude" as const, model: "sonnet" })),
+      resolve: vi.fn(() => ({ id: "claude-tango", label: "Sonnet", backend: "claude" as const, model: "sonnet" })),
       snapshot: () => ({ presets: [] }) as never,
     };
-    const tm = new TaskManager(
-      "n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence,
-      undefined, agentRegistry, undefined, undefined, false, undefined, modelCatalog,
-    );
+    const tm = makeCatalogManager(mocks, agentRegistry, modelCatalog);
 
     await expect(tm.createTask({
       agentSessionId: "sess-trusted-profile",
       prompt: "inspect",
-      profileId: "bubbles",
-      modelPreset: "claude-sonnet",
+      profileId: "agent-m",
+      modelPreset: "claude-tango",
     })).rejects.toThrow(/상자 밖 프리셋/);
     expect(mocks.registerSession).not.toHaveBeenCalled();
     expect(tm.getTask("sess-trusted-profile")).toBeUndefined();
@@ -216,70 +257,38 @@ describe("TaskManager model preset defaults", () => {
     const mocks = makeMocks();
     const agentRegistry = {
       get: vi.fn(() => ({
-        id: "roselin",
-        name: "로젤린",
+        id: "agent-q",
+        name: "라온빈",
         backend: "claude",
-        default_preset: "codex-5.6-sol",
-        workspace_dir: "/tmp/roselin",
+        default_preset: "codex-5.6-quebec",
+        workspace_dir: "/tmp/agent-q",
       })),
     } as unknown as AgentRegistry;
     const modelCatalog = {
       resolve: vi.fn(() => ({
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex" as const,
         model: "gpt-5.6-sol",
       })),
-      snapshot: () => ({
-        schema_version: 1 as const,
-        groups: [],
-        presets: [],
-        models: [],
-        price_snapshot: {
-          price_version: "test-v1",
-          as_of: "2026-10-19",
-          checked_at: "2026-10-19",
-          currency: "USD",
-          unit: "per_1m_tokens",
-          model_mapping_version: "exact-provider-model-v1",
-          refreshed_model_rows: {},
-          sources: {},
-          assumptions: [],
-        },
-        persistent_defaults: { model_preset: "claude-opus", fallback_models: [] },
-        task_defaults: { turn_summary: { model_preset: "claude-opus" }, turn_story: { model_preset: "claude-opus" }, instruction_extraction: { model_preset: "claude-opus" } },
-        provider_model_prefixes: [],
-      }),
+      snapshot: emptyModelCatalogSnapshot,
     };
-    const tm = new TaskManager(
-      "n",
-      mocks.db,
-      mocks.broadcaster,
-      silentLogger,
-      mocks.persistence,
-      undefined,
-      agentRegistry,
-      undefined,
-      undefined,
-      false,
-      undefined,
-      modelCatalog,
-    );
+    const tm = makeCatalogManager(mocks, agentRegistry, modelCatalog);
 
     const task = await tm.createTask({
       agentSessionId: "sess-default-preset",
       prompt: "inspect",
-      profileId: "roselin",
+      profileId: "agent-q",
     });
 
     expect(task).toMatchObject({
-      modelPreset: "codex-5.6-sol",
+      modelPreset: "codex-5.6-quebec",
       model: "gpt-5.6-sol",
       modelPresetBackend: "codex",
     });
     expect(mocks.registerSession).toHaveBeenCalledWith(
       expect.objectContaining({
-        modelPreset: "codex-5.6-sol",
+        modelPreset: "codex-5.6-quebec",
         model: "gpt-5.6-sol",
       }),
     );
@@ -289,76 +298,44 @@ describe("TaskManager model preset defaults", () => {
     const mocks = makeMocks();
     const agentRegistry = {
       get: vi.fn((id: string) =>
-        id === "roselin-opus"
+        id === "agent-q-opus"
           ? {
-              id: "roselin",
-              name: "로젤린",
+              id: "agent-q",
+              name: "라온빈",
               backend: "claude",
-              default_preset: "claude-opus",
-              workspace_dir: "/tmp/roselin",
+              default_preset: "claude-sigma",
+              workspace_dir: "/tmp/agent-q",
             }
           : undefined,
       ),
     } as unknown as AgentRegistry;
     const modelCatalog = {
       resolve: vi.fn(() => ({
-        id: "claude-opus",
+        id: "claude-sigma",
         label: "Claude Opus",
         backend: "claude" as const,
         model: "claude-opus-4-6",
       })),
-      snapshot: () => ({
-        schema_version: 1 as const,
-        groups: [],
-        presets: [],
-        models: [],
-        price_snapshot: {
-          price_version: "test-v1",
-          as_of: "2026-10-19",
-          checked_at: "2026-10-19",
-          currency: "USD",
-          unit: "per_1m_tokens",
-          model_mapping_version: "exact-provider-model-v1",
-          refreshed_model_rows: {},
-          sources: {},
-          assumptions: [],
-        },
-        persistent_defaults: { model_preset: "claude-opus", fallback_models: [] },
-        task_defaults: { turn_summary: { model_preset: "claude-opus" }, turn_story: { model_preset: "claude-opus" }, instruction_extraction: { model_preset: "claude-opus" } },
-        provider_model_prefixes: [],
-      }),
+      snapshot: emptyModelCatalogSnapshot,
     };
-    const tm = new TaskManager(
-      "n",
-      mocks.db,
-      mocks.broadcaster,
-      silentLogger,
-      mocks.persistence,
-      undefined,
-      agentRegistry,
-      undefined,
-      undefined,
-      false,
-      undefined,
-      modelCatalog,
-    );
+    const tm = makeCatalogManager(mocks, agentRegistry, modelCatalog);
 
     const task = await tm.createTask({
       agentSessionId: "sess-alias-preset",
       prompt: "inspect",
-      profileId: "roselin-opus",
+      profileId: "agent-q-opus",
     });
 
     expect(task).toMatchObject({
-      profileId: "roselin",
-      modelPreset: "claude-opus",
+      profileId: "agent-q",
+      modelPreset: "claude-sigma",
       model: "claude-opus-4-6",
       modelPresetBackend: "claude",
     });
     expect(mocks.registerSession).toHaveBeenCalledWith(
       expect.objectContaining({
-        agentId: "roselin",
-        modelPreset: "claude-opus",
+        agentId: "agent-q",
+        modelPreset: "claude-sigma",
       }),
     );
   });
@@ -400,41 +377,9 @@ describe("TaskManager model preset defaults", () => {
         }
         throw new UnknownModelPresetError(id);
       }),
-      snapshot: () => ({
-        schema_version: 1 as const,
-        groups: [],
-        presets: [],
-        models: [],
-        price_snapshot: {
-          price_version: "test-v1",
-          as_of: "2026-10-19",
-          checked_at: "2026-10-19",
-          currency: "USD",
-          unit: "per_1m_tokens",
-          model_mapping_version: "exact-provider-model-v1",
-          refreshed_model_rows: {},
-          sources: {},
-          assumptions: [],
-        },
-        persistent_defaults: { model_preset: "claude-opus", fallback_models: [] },
-        task_defaults: { turn_summary: { model_preset: "claude-opus" }, turn_story: { model_preset: "claude-opus" }, instruction_extraction: { model_preset: "claude-opus" } },
-        provider_model_prefixes: [],
-      }),
+      snapshot: emptyModelCatalogSnapshot,
     };
-    const tm = new TaskManager(
-      "n",
-      mocks.db,
-      mocks.broadcaster,
-      silentLogger,
-      mocks.persistence,
-      undefined,
-      agentRegistry,
-      undefined,
-      undefined,
-      false,
-      undefined,
-      modelCatalog,
-    );
+    const tm = makeCatalogManager(mocks, agentRegistry, modelCatalog);
     const task = await tm.createTask({
       agentSessionId: "sess-removed-current-preset",
       prompt: "continue",
@@ -572,7 +517,7 @@ describe("TaskManager.createTask", () => {
       emitSessionCreated,
     } = makeMocks();
     const tm = new TaskManager(
-      "eias-shopping-ts",
+      "node-l-ts",
       db,
       broadcaster,
       silentLogger,
@@ -595,7 +540,7 @@ describe("TaskManager.createTask", () => {
     expect(registerSession).toHaveBeenCalledTimes(1);
     const regArg = registerSession.mock.calls[0]![0];
     expect(regArg.sessionId).toBe("sess-1");
-    expect(regArg.nodeId).toBe("eias-shopping-ts");
+    expect(regArg.nodeId).toBe("node-l-ts");
     expect(regArg.agentId).toBe("codex-default");
     expect(regArg.sessionType).toBe("claude");
     expect(regArg.status).toBe("initializing");
@@ -648,6 +593,7 @@ describe("TaskManager.createTask", () => {
         supported_efforts: ["low", "high", "xhigh"] as const,
         default_effort: "xhigh" as const,
       }),
+      snapshot: emptyModelCatalogSnapshot,
     };
     // modelCatalog is the 12th positional parameter.
     const tm = new TaskManager(
@@ -793,15 +739,10 @@ describe("TaskManager.deliverToolApproval", () => {
     task.status = "running";
     markDurablyRunning(task);
     const deliverToolApproval = vi.fn().mockResolvedValue({ status: "delivered" });
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "codex",
+    task.runner = createInProcessTaskRunnerRuntime(makeCodexEngine(async function* () {}, {
       workspaceDir: "/tmp/agents",
-      intervene: async () => ({ status: "not_delivered", mechanism: "unsupported", reason: "not_supported" } as const),
-      async *execute(): AsyncIterable<never> {},
-      async interrupt() { return true; },
-      async close() {},
       deliverToolApproval,
-    } as EnginePort & SupportsToolApproval);
+    }) as EnginePort & SupportsToolApproval);
 
     const result = await tm.deliverToolApproval({
       agentSessionId: "sess-approval",
@@ -843,14 +784,9 @@ describe("TaskManager.deliverToolApproval", () => {
       profileId: "codex-default",
     });
     task.status = "running";
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "codex",
+    task.runner = createInProcessTaskRunnerRuntime(makeCodexEngine(async function* () {}, {
       workspaceDir: "/tmp/codex",
-      intervene: async () => ({ status: "not_delivered", mechanism: "unsupported", reason: "not_supported" } as const),
-      async *execute(): AsyncIterable<never> {},
-      async interrupt() { return true; },
-      async close() {},
-    } as EnginePort);
+    }) as EnginePort);
 
     await expect(tm.deliverToolApproval({
       agentSessionId: "sess-no-approval",
@@ -881,27 +817,17 @@ describe("TaskManager.deliverToolApproval", () => {
 
   it("evicted terminal task는 session_not_running과 taskStatus를 반환", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-terminal-approval",
-      folder_id: null,
-      display_name: null,
-      node_id: "n",
-      session_type: "claude",
-      status: "completed",
       prompt: "done flow",
-      client_id: null,
       claude_session_id: "agents-thread-1",
-      last_message: null,
       metadata: [],
-      was_running_at_shutdown: false,
       last_event_id: 42,
       last_read_event_id: 10,
       created_at: new Date("2026-05-21T01:00:00Z"),
       updated_at: new Date("2026-05-21T01:05:00Z"),
       agent_id: "agent-openai",
-      caller_session_id: null,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
 
     await expect(tm.deliverToolApproval({
@@ -918,17 +844,12 @@ describe("TaskManager.deliverToolApproval", () => {
 
   it("evicted approval-pending Agents task를 metadata에서 hydrate하고 approval 결정 후 resume", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-evicted-approval",
       folder_id: "f-1",
-      display_name: null,
-      node_id: "n",
-      session_type: "claude",
       status: "running",
       prompt: "dangerous flow",
-      client_id: null,
       claude_session_id: "agents-thread-1",
-      last_message: null,
       metadata: [
         {
           type: "agents_run_state",
@@ -951,17 +872,14 @@ describe("TaskManager.deliverToolApproval", () => {
           },
         },
       ],
-      was_running_at_shutdown: false,
       last_event_id: 42,
       last_read_event_id: 10,
       created_at: new Date("2026-05-21T01:00:00Z"),
       updated_at: new Date("2026-05-21T01:05:00Z"),
       agent_id: "agent-openai",
-      caller_session_id: null,
-      away_summary: null,
       execution_registration_id: "registration:sess-evicted-approval",
       execution_command_id: "command:sess-evicted-approval",
-    });
+    }));
     const enqueueEvent = vi.fn().mockResolvedValue(99);
     const enqueueEventAndWaitForSessionAck = vi.fn().mockResolvedValue({
       record: { source_seq: 99 },
@@ -1022,17 +940,12 @@ describe("TaskManager.deliverToolApproval", () => {
 
   it("evicted Agents task의 approval id가 다르면 queued resume 없이 not_supported 반환", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-wrong-approval",
       folder_id: "f-1",
-      display_name: null,
-      node_id: "n",
-      session_type: "claude",
       status: "running",
       prompt: "dangerous flow",
-      client_id: null,
       claude_session_id: "agents-thread-1",
-      last_message: null,
       metadata: [
         {
           type: "agents_run_state",
@@ -1047,15 +960,12 @@ describe("TaskManager.deliverToolApproval", () => {
           },
         },
       ],
-      was_running_at_shutdown: false,
       last_event_id: 42,
       last_read_event_id: 10,
       created_at: new Date("2026-05-21T01:00:00Z"),
       updated_at: new Date("2026-05-21T01:05:00Z"),
       agent_id: "agent-openai",
-      caller_session_id: null,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     const onResume = vi.fn();
 
@@ -1109,19 +1019,15 @@ describe("TaskManager.deliverInputResponse", () => {
     const task = await tm.createTask({
       agentSessionId: "sess-ask",
       prompt: "p",
-      profileId: "claude-roselin",
+      profileId: "claude-agent-q",
     });
     task.status = "running";
     markDurablyRunning(task);
     const deliverInputResponse = vi.fn().mockResolvedValue({ status: "delivered" });
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "claude",
+    task.runner = createInProcessTaskRunnerRuntime(makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/claude",
       deliverInputResponse,
-      async *execute() {},
-      async interrupt() { return true; },
-      async close() {},
-    } as unknown as EnginePort);
+    }) as unknown as EnginePort);
 
     const result = await tm.deliverInputResponse({
       agentSessionId: "sess-ask",
@@ -1155,16 +1061,12 @@ describe("TaskManager.deliverInputResponse", () => {
       handleSideEffects: vi.fn().mockResolvedValue(undefined),
     } as unknown as import("../../src/db/event_persistence.js").EventPersistence;
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, persistence);
-    const task = await tm.createTask({ agentSessionId: "sess-ask", prompt: "p", profileId: "claude-roselin" });
+    const task = await tm.createTask({ agentSessionId: "sess-ask", prompt: "p", profileId: "claude-agent-q" });
     task.status = "running";
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "claude",
+    task.runner = createInProcessTaskRunnerRuntime(makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/claude",
       deliverInputResponse: vi.fn().mockResolvedValue({ status: engineStatus }),
-      async *execute() {},
-      async interrupt() { return true; },
-      async close() {},
-    } as unknown as EnginePort);
+    }) as unknown as EnginePort);
     enqueueEvent.mockClear();
 
     const result = await tm.deliverInputResponse({
@@ -1194,7 +1096,7 @@ describe("TaskManager.deliverInputResponse", () => {
   it.each(["completed", "error", "interrupted"] as const)("%s task → session_not_running", async (status) => {
     const mocks = makeMocks();
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
-    const task = await tm.createTask({ agentSessionId: "sess-ask", prompt: "p", profileId: "claude-roselin" });
+    const task = await tm.createTask({ agentSessionId: "sess-ask", prompt: "p", profileId: "claude-agent-q" });
     task.status = status;
 
     await expect(tm.deliverInputResponse({
@@ -1212,13 +1114,9 @@ describe("TaskManager.deliverInputResponse", () => {
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     const task = await tm.createTask({ agentSessionId: "sess-codex", prompt: "p", profileId: "codex-default" });
     task.status = "running";
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "codex",
+    task.runner = createInProcessTaskRunnerRuntime(makeCodexEngine(async function* () {}, {
       workspaceDir: "/tmp/codex",
-      async *execute() {},
-      async interrupt() { return true; },
-      async close() {},
-    } as unknown as EnginePort);
+    }) as unknown as EnginePort);
 
     await expect(tm.deliverInputResponse({
       agentSessionId: "sess-codex",
@@ -1255,7 +1153,7 @@ describe("TaskManager.deliverInputResponse", () => {
     const task = await tm.createTask({
       agentSessionId: "sess-gate-off",
       prompt: "done",
-      profileId: "claude-roselin",
+      profileId: "claude-agent-q",
     });
     task.status = "completed";
 
@@ -1306,7 +1204,7 @@ describe("TaskManager.deliverInputResponse", () => {
     const task = await tm.createTask({
       agentSessionId: "sess-gate-on",
       prompt: "done",
-      profileId: "claude-roselin",
+      profileId: "claude-agent-q",
     });
     task.status = "completed";
 
@@ -1491,27 +1389,16 @@ describe("TaskManager.deleteTask", () => {
 
   it("메모리에서 evict된 local session을 hydrate한 뒤 같은 삭제 경로로 수렴", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "evicted-delete",
-      folder_id: null,
-      display_name: null,
-      node_id: "n",
-      session_type: "claude",
-      status: "completed",
       prompt: "done",
-      client_id: null,
       claude_session_id: null,
-      last_message: null,
       metadata: [],
-      was_running_at_shutdown: false,
       last_event_id: 4,
       last_read_event_id: 4,
       created_at: new Date("2026-09-01T00:00:00.000Z"),
       updated_at: new Date("2026-09-01T00:01:00.000Z"),
-      agent_id: "codex-default",
-      caller_session_id: null,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger);
 
     await expect(tm.deleteTask("evicted-delete")).resolves.toBe(true);
@@ -1651,14 +1538,10 @@ describe("TaskManager.addIntervention (B-4)", () => {
       status: "delivered",
       mechanism: "active_turn",
     });
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "codex",
+    task.runner = createInProcessTaskRunnerRuntime(makeCodexEngine(async function* () {}, {
       workspaceDir: "/tmp/codex",
-      async *execute(): AsyncIterable<never> {},
-      async interrupt() { return true; },
-      async close() {},
       intervene,
-    } as unknown as EnginePort);
+    }) as unknown as EnginePort);
     vi.spyOn(task.runner.dispatcher, "hasActiveExecution").mockReturnValue(true);
 
     const result = await tm.addIntervention(
@@ -1704,14 +1587,10 @@ describe("TaskManager.addIntervention (B-4)", () => {
       mechanism: "interrupt_then_next_turn",
       reason: "next_turn_required",
     });
-    task.runner = createInProcessTaskRunnerRuntime({
-      backendId: "claude",
+    task.runner = createInProcessTaskRunnerRuntime(makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/claude",
-      async *execute(): AsyncIterable<never> {},
-      async interrupt() { return true; },
-      async close() {},
       intervene,
-    } as unknown as EnginePort);
+    }) as unknown as EnginePort);
     vi.spyOn(task.runner.dispatcher, "hasActiveExecution").mockReturnValue(true);
 
     const result = await tm.addIntervention(
@@ -2488,27 +2367,17 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
 
   it("DB row가 다른 노드 소유이면 owner mismatch를 Task not found와 구분해 보고", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "caller-owned-elsewhere",
       folder_id: "f-owner",
-      display_name: null,
       node_id: "owner-node",
-      session_type: "claude",
-      status: "completed",
       prompt: "caller prompt",
-      client_id: null,
       claude_session_id: "thread-owner-node",
-      last_message: null,
-      metadata: null,
-      was_running_at_shutdown: false,
       last_event_id: 42,
       last_read_event_id: 10,
       created_at: new Date("2026-05-25T01:00:00Z"),
       updated_at: new Date("2026-05-25T01:05:00Z"),
-      agent_id: "codex-default",
-      caller_session_id: null,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("reporting-node", mocks.db, mocks.broadcaster, silentLogger);
     const onResume = vi.fn();
 
@@ -2538,27 +2407,16 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
   it("메모리에 task가 없고 DB에 completed 세션이 있으면 hydrate + auto-resume 흐름 진입", async () => {
     const mocks = makeMocks();
     // DB row 반환 — codex 세션 (claude_session_id가 codex thread id)
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-evicted",
       folder_id: "f-1",
-      display_name: null,
-      node_id: "n",
-      session_type: "claude",
-      status: "completed",
       prompt: "원래 prompt",
-      client_id: null,
       claude_session_id: "thr-codex-abc",  // codex thread id (PR #48 F-3B)
-      last_message: null,
-      metadata: null,
-      was_running_at_shutdown: false,
       last_event_id: 42,
       last_read_event_id: 10,
       created_at: new Date("2026-05-17T10:00:00Z"),
       updated_at: new Date("2026-05-17T10:05:00Z"),
-      agent_id: "codex-default",
-      caller_session_id: null,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
 
     const onResume = vi.fn();
@@ -2593,27 +2451,17 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
 
   it("DB completed Claude row는 hydrate 후 기존 Claude session id로 auto-resume 흐름 진입", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-evicted-claude",
       folder_id: "f-1",
-      display_name: null,
-      node_id: "n",
-      session_type: "claude",
-      status: "completed",
       prompt: "original prompt",
-      client_id: null,
       claude_session_id: "736ddf46-4c72-4b02-a44a-fab3e5e58fe5",
-      last_message: null,
-      metadata: null,
-      was_running_at_shutdown: false,
       last_event_id: 581,
       last_read_event_id: 580,
       created_at: new Date("2026-06-07T16:00:00Z"),
       updated_at: new Date("2026-06-07T16:15:00Z"),
-      agent_id: "claude-roselin",
-      caller_session_id: null,
-      away_summary: null,
-    });
+      agent_id: "claude-agent-q",
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     const onResume = vi.fn();
 
@@ -2627,7 +2475,7 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
     const memTask = tm.getTask("sess-evicted-claude");
     expect(memTask).toBeDefined();
     expect(memTask!.status).toBe("running");
-    expect(memTask!.profileId).toBe("claude-roselin");
+    expect(memTask!.profileId).toBe("claude-agent-q");
     expect(memTask!.sessionType).toBe("claude");
     expect(memTask!.codexThreadId).toBe("736ddf46-4c72-4b02-a44a-fab3e5e58fe5");
     expect(memTask!.lastEventId).toBe(581);
@@ -2651,27 +2499,12 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
 
   it("auto-resumes a hydrated ownerless running session into one fresh execution", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-stale-running",
-      session_type: "claude",
       status: "running",
-      prompt: "p",
       claude_session_id: "thr-stale",
       last_event_id: 5,
-      last_read_event_id: 0,
-      created_at: new Date(),
-      updated_at: new Date(),
-      agent_id: "codex-default",
-      caller_session_id: null,
-      folder_id: null,
-      display_name: null,
-      node_id: "n",
-      client_id: null,
-      last_message: null,
-      metadata: null,
-      was_running_at_shutdown: false,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     const onResume = vi.fn();
 
@@ -2701,27 +2534,12 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
 
   it.each(["error", "interrupted"] as const)("DB에 %s 세션도 hydrate 가능 (terminal 모두)", async (status) => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-t",
-      session_type: "claude",
       status,
-      prompt: "p",
       claude_session_id: "thr-x",
       last_event_id: 5,
-      last_read_event_id: 0,
-      created_at: new Date(),
-      updated_at: new Date(),
-      agent_id: "codex-default",
-      caller_session_id: null,
-      folder_id: null,
-      display_name: null,
-      node_id: "n",
-      client_id: null,
-      last_message: null,
-      metadata: null,
-      was_running_at_shutdown: false,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     const result = await tm.addIntervention(
       { agentSessionId: "sess-t", text: "재개", user: "u" },
@@ -2733,27 +2551,14 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
 
   it("DB row.status가 비정상 값이면 null 반환 → throw (graceful)", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-bad",
-      session_type: "claude",
       status: "invalid_status",  // 비정상
-      prompt: "p",
       claude_session_id: null,
       last_event_id: 0,
-      last_read_event_id: 0,
-      created_at: new Date(),
-      updated_at: new Date(),
       agent_id: null,
-      caller_session_id: null,
-      folder_id: null,
-      display_name: null,
       node_id: null,
-      client_id: null,
-      last_message: null,
-      metadata: null,
-      was_running_at_shutdown: false,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     await expect(
       tm.addIntervention({ agentSessionId: "sess-bad", text: "x", user: "u" }, vi.fn()),
@@ -2793,32 +2598,16 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
 
   it("hydrate가 metadata JSONB array에서 마지막 신원 박힌 caller_info를 복원 (R-2 회로 차단)", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-r2",
-      session_type: "claude",
-      status: "completed",
-      prompt: "p",
       claude_session_id: "thr-r2",
       last_event_id: 0,
-      last_read_event_id: 0,
-      created_at: new Date(),
-      updated_at: new Date(),
-      agent_id: "codex-default",
-      caller_session_id: null,
-      folder_id: null,
-      display_name: null,
-      node_id: "n",
-      client_id: null,
-      last_message: null,
-      // 신원 박힌 entry (소우/source=slack)와 빈 신원 entry 혼합 → 마지막 신원 박힌 것 선택
       metadata: [
         { type: "caller_info", value: { source: "browser", display_name: "옛 신원" } },
         { type: "caller_info", value: { source: "slack", display_name: "Alice" } },
         { type: "caller_info", value: {} },  // 빈 dict — 마지막이지만 신원 없음
       ],
-      was_running_at_shutdown: false,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     await tm.addIntervention(
       { agentSessionId: "sess-r2", text: "x", user: "u" },
@@ -2830,27 +2619,14 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
 
   it("hydrate가 metadata에 caller_info entry 0건이면 callerInfo undefined", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-empty",
-      session_type: "claude",
-      status: "completed",
-      prompt: "p",
       claude_session_id: null,
       last_event_id: 0,
-      last_read_event_id: 0,
-      created_at: new Date(),
-      updated_at: new Date(),
       agent_id: null,
-      caller_session_id: null,
-      folder_id: null,
-      display_name: null,
       node_id: null,
-      client_id: null,
-      last_message: null,
       metadata: [{ type: "other", value: { something: "else" } }],
-      was_running_at_shutdown: false,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     await tm.addIntervention(
       { agentSessionId: "sess-empty", text: "x", user: "u" },
@@ -2862,30 +2638,15 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
 
   it("hydrate가 IDENTITY_BEARING_SOURCES(agent/system/...) 신원 필드 비어도 신원 박힘으로 인정 (Python has_caller_identity 정본)", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-agent",
-      session_type: "claude",
-      status: "completed",
-      prompt: "p",
       claude_session_id: null,
       last_event_id: 0,
-      last_read_event_id: 0,
-      created_at: new Date(),
-      updated_at: new Date(),
-      agent_id: "codex-default",
-      caller_session_id: null,
-      folder_id: null,
-      display_name: null,
-      node_id: "n",
-      client_id: null,
-      last_message: null,
       metadata: [
-        { type: "caller_info", value: { source: "agent", agent_id: "roselin" } },  // 신원 박힘 (source가 IDENTITY_BEARING)
+        { type: "caller_info", value: { source: "agent", agent_id: "agent-q" } },  // 신원 박힘 (source가 IDENTITY_BEARING)
         { type: "caller_info", value: { source: "browser" } },  // browser는 IDENTITY_BEARING 아님 + 필드 비어 신원 없음
       ],
-      was_running_at_shutdown: false,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     await tm.addIntervention(
       { agentSessionId: "sess-agent", text: "x", user: "u" },
@@ -2893,32 +2654,17 @@ describe("TaskManager.addIntervention — 메모리 비어 있을 때 DB hydrati
     );
     const task = tm.getTask("sess-agent")!;
     // 정책 1 (마지막 신원 박힌 entry) → agent entry. browser는 신원 없음으로 제외.
-    expect(task.callerInfo).toEqual({ source: "agent", agent_id: "roselin" });
+    expect(task.callerInfo).toEqual({ source: "agent", agent_id: "agent-q" });
   });
 
   it("hydrate된 task의 첫 turn이 queue dequeue로 진입 (PR #54 P0 fix와 정합)", async () => {
     const mocks = makeMocks();
-    mocks.getSession.mockResolvedValueOnce({
+    mocks.getSession.mockResolvedValueOnce(evictedRow({
       session_id: "sess-h",
-      session_type: "claude",
-      status: "completed",
       prompt: "원래",
       claude_session_id: "thr-h",
       last_event_id: 3,
-      last_read_event_id: 0,
-      created_at: new Date(),
-      updated_at: new Date(),
-      agent_id: "codex-default",
-      caller_session_id: null,
-      folder_id: null,
-      display_name: null,
-      node_id: "n",
-      client_id: null,
-      last_message: null,
-      metadata: null,
-      was_running_at_shutdown: false,
-      away_summary: null,
-    });
+    }));
     const tm = new TaskManager("n", mocks.db, mocks.broadcaster, silentLogger, mocks.persistence);
     await tm.addIntervention(
       { agentSessionId: "sess-h", text: "새 메시지", user: "u" },
@@ -2957,7 +2703,7 @@ describe("TaskManager.resolveExecutionSecurity", () => {
     }).getSessionCallerChain = getSessionCallerChain;
     const catalog = {
       resolve: (id: string) => {
-        if (id === "claude-opus") {
+        if (id === "claude-sigma") {
           return {
             id,
             label: "Claude - Opus",
@@ -2966,7 +2712,7 @@ describe("TaskManager.resolveExecutionSecurity", () => {
             trusted_execution: true,
           };
         }
-        if (id === "deepseek-flash-4.1") {
+        if (id === "deepseek-uniform-4.1") {
           return {
             id,
             label: "DeepSeek - Flash 4.1",
@@ -2976,12 +2722,13 @@ describe("TaskManager.resolveExecutionSecurity", () => {
         }
         throw new UnknownModelPresetError(id);
       },
+      snapshot: emptyModelCatalogSnapshot,
     };
     const agentRegistry = new AgentRegistry([{
-      id: "seosoyoung",
-      name: "서소영",
+      id: "agent-s",
+      name: "새마음",
       backend: "claude",
-      workspace_dir: "/tmp/seosoyoung",
+      workspace_dir: "/tmp/agent-s",
       default_preset: options.defaultPreset ?? undefined,
     }]);
     const tm = new TaskManager(
@@ -3006,12 +2753,12 @@ describe("TaskManager.resolveExecutionSecurity", () => {
     await tm.createTask({
       agentSessionId: "sess-llm",
       prompt: "x",
-      profileId: "seosoyoung",
+      profileId: "agent-s",
       sessionType: "llm",
     });
 
     await expect(
-      tm.resolveExecutionSecurity("sess-llm", "deepseek-flash-4.1"),
+      tm.resolveExecutionSecurity("sess-llm", "deepseek-uniform-4.1"),
     ).resolves.toBeNull();
     expect(getSessionCallerChain).not.toHaveBeenCalled();
   });
@@ -3022,9 +2769,9 @@ describe("TaskManager.resolveExecutionSecurity", () => {
         root: {
           session_id: "sess-cli",
           caller_session_id: null,
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
           model: "opus",
-          agent_id: "seosoyoung",
+          agent_id: "agent-s",
         },
         ancestors: [],
       },
@@ -3032,19 +2779,19 @@ describe("TaskManager.resolveExecutionSecurity", () => {
     await tm.createTask({
       agentSessionId: "sess-cli",
       prompt: "x",
-      profileId: "seosoyoung",
+      profileId: "agent-s",
       sessionType: "claude",
-      modelPreset: "claude-opus",
+      modelPreset: "claude-sigma",
     });
 
     await expect(
-      tm.resolveExecutionSecurity("sess-cli", "claude-opus"),
+      tm.resolveExecutionSecurity("sess-cli", "claude-sigma"),
     ).resolves.toEqual({
       sessionId: "sess-cli",
       tier: "full",
       policyVersion: 1,
       reason: "trusted",
-      presetId: "claude-opus",
+      presetId: "claude-sigma",
     });
     expect(getSessionCallerChain).toHaveBeenCalledTimes(1);
     expect(getSessionCallerChain).toHaveBeenCalledWith("sess-cli");
@@ -3056,60 +2803,60 @@ describe("TaskManager.resolveExecutionSecurity", () => {
         root: {
           session_id: "sess-cli",
           caller_session_id: "caller-weak",
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
           model: "opus",
-          agent_id: "seosoyoung",
+          agent_id: "agent-s",
         },
         ancestors: [{
           session_id: "caller-weak",
           caller_session_id: null,
-          model_preset: "deepseek-flash-4.1",
+          model_preset: "deepseek-uniform-4.1",
           model: null,
-          agent_id: "roselin",
+          agent_id: "agent-q",
         }],
       },
     });
     await tm.createTask({
       agentSessionId: "sess-cli",
       prompt: "x",
-      profileId: "seosoyoung",
-      modelPreset: "claude-opus",
+      profileId: "agent-s",
+      modelPreset: "claude-sigma",
     });
 
     await expect(
-      tm.resolveExecutionSecurity("sess-cli", "claude-opus"),
+      tm.resolveExecutionSecurity("sess-cli", "claude-sigma"),
     ).resolves.toMatchObject({ tier: "restricted", reason: "inherited" });
   });
 
   it("resolves an unselected caller through the agent profile default", async () => {
     const { tm } = makeSecurityManager({
-      defaultPreset: "claude-opus",
+      defaultPreset: "claude-sigma",
       chain: {
         root: {
           session_id: "sess-cli",
           caller_session_id: "caller-unselected",
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
           model: "opus",
-          agent_id: "seosoyoung",
+          agent_id: "agent-s",
         },
         ancestors: [{
           session_id: "caller-unselected",
           caller_session_id: null,
           model_preset: null,
           model: null,
-          agent_id: "seosoyoung",
+          agent_id: "agent-s",
         }],
       },
     });
     await tm.createTask({
       agentSessionId: "sess-cli",
       prompt: "x",
-      profileId: "seosoyoung",
-      modelPreset: "claude-opus",
+      profileId: "agent-s",
+      modelPreset: "claude-sigma",
     });
 
     await expect(
-      tm.resolveExecutionSecurity("sess-cli", "claude-opus"),
+      tm.resolveExecutionSecurity("sess-cli", "claude-sigma"),
     ).resolves.toMatchObject({ tier: "full", reason: "trusted" });
   });
 
@@ -3119,12 +2866,12 @@ describe("TaskManager.resolveExecutionSecurity", () => {
     await tm.createTask({
       agentSessionId: "sess-cli",
       prompt: "x",
-      profileId: "seosoyoung",
-      modelPreset: "claude-opus",
+      profileId: "agent-s",
+      modelPreset: "claude-sigma",
     });
 
     await expect(
-      tm.resolveExecutionSecurity("sess-cli", "claude-opus"),
+      tm.resolveExecutionSecurity("sess-cli", "claude-sigma"),
     ).rejects.toMatchObject({
       name: "IsolationPolicyUnavailableError",
       code: ISOLATION_POLICY_UNAVAILABLE,
@@ -3137,7 +2884,7 @@ describe("TaskManager.resolveExecutionSecurity", () => {
     const { tm, getSessionCallerChain } = makeSecurityManager();
 
     await expect(
-      tm.resolveExecutionSecurity("sess-missing", "claude-opus"),
+      tm.resolveExecutionSecurity("sess-missing", "claude-sigma"),
     ).rejects.toMatchObject({
       code: ISOLATION_POLICY_UNAVAILABLE,
       sessionId: "sess-missing",

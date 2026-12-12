@@ -196,7 +196,7 @@ export function composeTaskRuntime(
           await sessionIsolation.worktreeAttachmentIds(sessionId, taskWorktreeId),
       }
     : undefined;
-  taskExecutor = new TaskExecutor(
+  taskExecutor = new TaskExecutor({
     engineFactory,
     db,
     persistence,
@@ -204,37 +204,37 @@ export function composeTaskRuntime(
     logger,
     contextBuilder,
     completionNotifier,
-    scheduleService.makeToolHandler(),
+    scheduleToolHandler: scheduleService.makeToolHandler(),
     claudeRuntimeTaskFollowup,
-    env.CLAUDE_SESSION_RUNTIME_V2_ENABLED
+    deliveryConsumptionRecorder: env.CLAUDE_SESSION_RUNTIME_V2_ENABLED
       ? taskManager.getDeliveryConsumptionRecorder()
       : undefined,
     modelCatalog,
     runnerProcessFactory,
     transientEventLogAggregator,
-    async (task) => {
+    queuedTerminalResume: async (task) => {
       await taskManager.resumeQueuedAfterTerminal(task, onResume);
     },
-    params.worktreeResolver,
-    params.sessionMutations,
-    params.providerUsage
+    worktreeResolver: params.worktreeResolver,
+    sessionMutations: params.sessionMutations,
+    persistentDecisionRuntime: params.providerUsage
       ? {
           persistentSessions: taskManager.persistentSessions,
           providerUsage: params.providerUsage,
           scheduleService,
         }
       : undefined,
-    params.waitForAttachmentRefs,
-    params.prepareAttachmentInput,
-    env.CLAUDE_ACCOUNT_POOL_ENABLED,
-    sessionIsolationGate,
-    {
+    waitForAttachmentRefs: params.waitForAttachmentRefs,
+    prepareAttachmentInput: params.prepareAttachmentInput,
+    claudeAccountPoolEnabled: env.CLAUDE_ACCOUNT_POOL_ENABLED,
+    sessionIsolation: sessionIsolationGate,
+    profileWorkspaceResolver: {
       // A recovered task's execution agent is the worktree, so the profile
       // workspace must come from the registry rather than that agent.
       resolveProfileWorkspace: (profileId: string) =>
         agentRegistry.get(profileId)?.workspace_dir,
     },
-    {
+    sessionModelFallbackRuntime: {
       chooseTarget: (task) =>
         chooseSessionModelFallbackTarget(task, {
           nodeId: env.SOULSTREAM_NODE_ID,
@@ -245,8 +245,8 @@ export function composeTaskRuntime(
       persistentSessions: taskManager.persistentSessions,
       scheduleService,
     },
-    env.CLAUDE_BACKGROUND_RETENTION_CAP_MS,
-  );
+    backgroundRetentionCapMs: env.CLAUDE_BACKGROUND_RETENTION_CAP_MS,
+  });
   completionDeliveryRecoveryWorker?.start();
   const scheduleDispatcher = new ScheduleDispatcher(
     { nodeId: env.SOULSTREAM_NODE_ID },

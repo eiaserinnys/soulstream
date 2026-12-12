@@ -13,8 +13,8 @@ from settings_i18n import capture, start_vite
 from settings_toolbar_fakes import Fake, new_page, open_settings
 
 LABELS = {
-    "ko": ("에이전트 프로필", "스킬과 카탈로그", "편집", "구성", "이름", "새 프로필", "검증", "목록으로", "소스 목록으로"),
-    "en": ("Agent profiles", "Skills and catalogs", "Edit", "Assembly", "Name", "New profile", "Verify", "Back to list", "Back to sources"),
+    "ko": ("에이전트", "스킬과 카탈로그", "편집", "구성", "이름", "새 프로필", "검증", "목록으로", "소스 목록으로"),
+    "en": ("Agents", "Skills and catalogs", "Edit", "Assembly", "Name", "New profile", "Verify", "Back to list", "Back to sources"),
 }
 
 FOCUS = """() => {

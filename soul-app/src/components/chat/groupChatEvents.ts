@@ -128,7 +128,7 @@ export function isManuscriptSilentTokenText(text: string, isStreaming = false): 
 
 export function isStandaloneKoreanYesAck(text: string): boolean {
   const trimmed = text.trim();
-  return trimmed === '네.' || trimmed === '네';
+  return trimmed === '네.' || trimmed === '네'; // i18n-ignore: 에이전트 답글 원문 판별이며 화면 문구가 아니다
 }
 
 function isSuppressedManuscriptTurnEvent(event: SessionEvent): boolean {
@@ -492,6 +492,117 @@ export function groupChatEvents(
   snapshotStreams?: Readonly<Record<string, true>>,
   displaySettings?: PersistentDisplayProjectionSettings,
 ): ChatRenderItem[] {
+  return placeCaptions(groupEventRows(events, snapshotStreams, displaySettings), events, displaySettings);
+}
+
+function placeCaptions(
+  rows: ChatRenderItem[],
+  events: SessionEvent[],
+  displaySettings: PersistentDisplayProjectionSettings | undefined,
+): ChatRenderItem[] {
+  const withJevCandidateCaptions = displaySettings?.showJevCandidates === true
+    ? placeJevCandidateCaptions(rows, events)
+    : rows;
+  const withTurnSummaries = placeTurnSummaries(withJevCandidateCaptions, events);
+  return placePersistentInstructionRecordedCaptions(withTurnSummaries, events);
+}
+
+/** 서로 다른 구간에 놓이면 묶기 결과가 달라지는 이벤트의 공통 식별자(도구 짝, 스트림 확정본). */
+function rowLink(event: SessionEvent): string | null {
+  if (event.type === 'tool_start' || event.type === 'tool_result') {
+    const data = event.data as any;
+    const id = event.type === 'tool_start' ? data?.tool_use_id ?? data?.id : data?.tool_use_id;
+    return id ? `tool:${id}` : null;
+  }
+  if (!isAppServerFinalAssistant(event) && !isLiveOnlyTextLifecycle(event)) return null;
+  const key = appServerStreamKey(event);
+  return key ? `stream:${key}` : null;
+}
+
+/** 처리 첫 단계에서 항상 텍스트 버퍼를 비우는 타입이라 그 앞에서 구간을 자를 수 있다. */
+const ROW_BOUNDARY_TYPES: ReadonlySet<string> = new Set([
+  'user_message', 'intervention_sent', 'tool_start', 'complete',
+]);
+
+/**
+ * `from` 뒤에서 앞뒤가 독립인 마지막 경계. 짝을 기다리는 도구나 스트림은 턴이 끝나기 전까지
+ * 앞 구간으로 굳히지 않는다.
+ */
+function lastIndependentBoundary(events: SessionEvent[], from: number): number {
+  const lastByLink = new Map<string, number>();
+  const answered = new Set<string>();
+  for (let index = from; index < events.length; index += 1) {
+    const link = rowLink(events[index]);
+    if (link === null) continue;
+    lastByLink.set(link, index);
+    if (events[index].type === 'tool_result' || isAppServerFinalAssistant(events[index])) answered.add(link);
+  }
+  let boundary = from;
+  let linkedUntil = from - 1;
+  let waiting = false;
+  for (let index = from; index < events.length; index += 1) {
+    const event = events[index];
+    if (!waiting && linkedUntil < index && ROW_BOUNDARY_TYPES.has(event.type)) boundary = index;
+    if (event.type === 'complete' || event.type === 'error') waiting = false;
+    const link = rowLink(event);
+    if (link === null) continue;
+    linkedUntil = Math.max(linkedUntil, lastByLink.get(link)!);
+    waiting ||= !answered.has(link);
+  }
+  return boundary;
+}
+
+/**
+ * `groupChatEvents`와 같은 결과를 내되, 이어 붙는 스트리밍에서는 굳은 앞 구간의 행 객체를
+ * 다시 만들지 않는다. 앞 구간이 바뀌거나 뒤 이벤트가 앞 구간과 짝을 이루면 처음부터 묶는다.
+ */
+export function createChatEventGrouper(): typeof groupChatEvents {
+  // 굳은 구간과 그 구간을 닫은 경계 이벤트. 경계가 빠지거나 밀리면 자른 자리가 무효다.
+  let anchoredEvents: SessionEvent[] = [];
+  let settledRows: ChatRenderItem[] = [];
+  let settledLinks = new Set<string>();
+  let settledSnapshot: Readonly<Record<string, true>> | undefined;
+  let settledSeparator = false;
+
+  return (events, snapshotStreams, displaySettings) => {
+    const separator = displaySettings?.showGenerationSeparator === true;
+    let settledCount = Math.max(anchoredEvents.length - 1, 0);
+    const reusable = settledSnapshot === snapshotStreams
+      && settledSeparator === separator
+      && anchoredEvents.every((event, index) => events[index] === event)
+      && events.slice(settledCount).every((event) => {
+        const link = rowLink(event);
+        return link === null || !settledLinks.has(link);
+      });
+    if (!reusable) {
+      anchoredEvents = [];
+      settledCount = 0;
+      settledRows = [];
+      settledLinks = new Set();
+      settledSnapshot = snapshotStreams;
+      settledSeparator = separator;
+    }
+    const boundary = lastIndependentBoundary(events, settledCount);
+    if (boundary > settledCount) {
+      const segment = events.slice(settledCount, boundary);
+      settledRows = settledRows.concat(groupEventRows(segment, snapshotStreams, displaySettings));
+      for (const event of segment) {
+        const link = rowLink(event);
+        if (link !== null) settledLinks.add(link);
+      }
+      anchoredEvents = events.slice(0, boundary + 1);
+      settledCount = boundary;
+    }
+    const liveRows = groupEventRows(events.slice(settledCount), snapshotStreams, displaySettings);
+    return placeCaptions(settledRows.concat(liveRows), events, displaySettings);
+  };
+}
+
+function groupEventRows(
+  events: SessionEvent[],
+  snapshotStreams: Readonly<Record<string, true>> | undefined,
+  displaySettings: PersistentDisplayProjectionSettings | undefined,
+): ChatRenderItem[] {
   const out: ChatRenderItem[] = [];
   const consumed = new Set<number>();
   const finalizedStreamKeys = collectFinalizedStreamKeys(events);
@@ -629,11 +740,7 @@ export function groupChatEvents(
   });
 
   flushText();
-  const withJevCandidateCaptions = displaySettings?.showJevCandidates === true
-    ? placeJevCandidateCaptions(out, events)
-    : out;
-  const withTurnSummaries = placeTurnSummaries(withJevCandidateCaptions, events);
-  return placePersistentInstructionRecordedCaptions(withTurnSummaries, events);
+  return out;
 }
 
 export function placePendingOptimistic(

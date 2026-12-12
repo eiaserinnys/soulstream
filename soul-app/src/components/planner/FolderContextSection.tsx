@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import type { Folder } from '../../api/types';
@@ -18,6 +19,7 @@ export function FolderContextSection({ api, folderId, folderPageId, folders, act
   active: boolean;
   onOpenSettings?: () => void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const chain = useFolderContextChain(api, folderId, folders, active);
@@ -31,25 +33,25 @@ export function FolderContextSection({ api, folderId, folderPageId, folders, act
   const retry = () => { chain.retry(); defaults.retry(); };
   const value = (text: string, lines: number, pending: boolean) => pending
     ? <ActivityIndicator style={styles.loading} color={t.colors.accent} />
-    : <Text selectable style={[text ? styles.value : styles.empty, styles.keepAll]} numberOfLines={lines} lineBreakStrategyIOS="hangul-word">{text || '없음'}</Text>;
+    : <Text selectable style={[text ? styles.value : styles.empty, styles.keepAll]} numberOfLines={lines} lineBreakStrategyIOS="hangul-word">{text || translate('folders:settings.none')}</Text>;
   return (
     <View style={styles.group}>
-      <PlannerSectionHeader title="맥락" testID="planner-section-header-context"
-        actionLabel={onOpenSettings ? '설정' : undefined} onAction={onOpenSettings} />
+      <PlannerSectionHeader title={translate('folders:settings.context')} testID="planner-section-header-context"
+        actionLabel={onOpenSettings ? translate('folders:settings.settings') : undefined} onAction={onOpenSettings} />
       <GroupedGlassSheet testID="folder-context-summary">
         {failed ? [
-          <FailedRow key="failed" testID="folder-context-failed" message="맥락을 불러오지 못했습니다." onRetry={retry} />,
+          <FailedRow key="failed" testID="folder-context-failed" message={translate('folders:context.loadError')} onRetry={retry} />,
         ] : [
           <View key="guidance" testID="folder-context-guidance" style={[styles.row, styles.top]}>
-            <Text style={styles.label}>지침</Text>
+            <Text style={styles.label}>{translate('folders:settings.guidance')}</Text>
             {value(guidance, 2, chain.loading)}
           </View>,
           <View key="references" testID="folder-context-references" style={styles.row}>
-            <Text style={styles.label}>참고 자료</Text>
+            <Text style={styles.label}>{translate('folders:settings.references')}</Text>
             {value(references, 1, chain.loading)}
           </View>,
           <View key="defaults" testID="folder-context-defaults" style={styles.row}>
-            <Text style={styles.label}>기본 실행 환경</Text>
+            <Text style={styles.label}>{translate('app-planner:context.defaultsLabel')}</Text>
             {value(defaultsSummary, 1, loading || names.loading)}
           </View>,
         ]}
@@ -74,7 +76,7 @@ function makeStyles(t: DesignTokens) {
     label: { width: planner.statusColumn + planner.contentIconFrame, color: t.colors.textSecondary, ...planner.typography.meta },
     value: { flex: 1, color: t.colors.textPrimary, ...planner.typography.body },
     empty: { flex: 1, color: t.colors.textTertiary, ...planner.typography.body },
-    keepAll: Platform.OS === 'web' ? { wordBreak: 'keep-all' } as object : {},
+    keepAll: Platform.OS === 'web' ? { wordBreak: 'keep-all', overflowWrap: 'anywhere' } as object : {},
     loading: { flex: 1, alignItems: 'flex-start' },
   });
 }

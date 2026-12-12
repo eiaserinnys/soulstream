@@ -63,7 +63,7 @@ test('설명 저장은 mount·context를 보존하고 page write 계약을 사�
 
 test('설명 저장은 session_defaults·guidance·atom_ref·task_ref에 연산을 만들지 않는다', async () => {
   const protectedBlocks = [
-    block('defaults', '', 'session_defaults', { agentId: 'roselin', nodeId: 'eiaserinnys' }),
+    block('defaults', '', 'session_defaults', { agentId: 'agent-q', nodeId: 'node-m' }),
     block('guidance', '검수 원칙', 'guidance', { enabled: true }),
     block('atom', '', 'atom_ref', { nodeId: 'node-a' }),
     block('folder', '', 'folder_ref', { folderId: 'task-1' }),
@@ -324,12 +324,12 @@ test('reasoningEffort를 createSession 요청으로 그대로 전달한다', asy
   await createPlannerMutationPort(api).createFolderSession({
     folder: plannerFolder(),
     prompt: '계속 진행',
-    modelPreset: 'claude-opus',
+    modelPreset: 'claude-sigma',
     reasoningEffort: 'low',
   });
 
   expect(api.createSession).toHaveBeenCalledWith(expect.objectContaining({
-    modelPreset: 'claude-opus',
+    modelPreset: 'claude-sigma',
     reasoningEffort: 'low',
   }));
 });
@@ -340,7 +340,7 @@ test('reasoningEffort가 없으면 요청에서 생략하여 노드가 preset �
   await createPlannerMutationPort(api).createFolderSession({
     folder: plannerFolder(),
     prompt: '계속 진행',
-    modelPreset: 'claude-opus',
+    modelPreset: 'claude-sigma',
   });
 
   expect((api.createSession as jest.Mock).mock.calls[0]?.[0])

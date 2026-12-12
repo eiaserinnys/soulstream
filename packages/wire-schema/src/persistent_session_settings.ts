@@ -26,15 +26,39 @@ export type PersistentSessionSettings = {
   animate_character: boolean;
   /** PAS 화면의 요약, 도구, 맥락, 예약 줄을 보일지 여부. */
   show_work_details: boolean;
+  /** 노드가 연결되면 이 PAS에 시스템 메시지로 알릴지 여부. */
+  notify_node_connected: boolean;
 };
 
 /** 부분 입력. 생략한 키는 저장된 값을 보존한다. */
 export type PersistentSettingsPatch = Partial<PersistentSessionSettings>;
 
-/** 저장된 항목을 읽은 결과. 쓸 수 있는 기본 모델이 없으면 default_model은 null이다. */
-export type StoredPersistentSettings = Omit<PersistentSessionSettings, "default_model"> & {
+/**
+ * 저장된 항목을 읽은 결과. 쓸 수 있는 기본 모델이 없으면 default_model은 null이다.
+ * notify_node_connected는 저장된 적이 없으면 없다. 실효값은 resolveNotifyNodeConnected로 구한다.
+ */
+export type StoredPersistentSettings = Omit<PersistentSessionSettings, "default_model" | "notify_node_connected"> & {
   default_model: PersistentModelSelection | null;
+  notify_node_connected?: boolean;
 };
+
+/** 저장할 설정. notify_node_connected는 패치로 받은 적이 있을 때만 싣는다. */
+export type PersistentSettingsToStore = Omit<PersistentSessionSettings, "notify_node_connected"> & {
+  notify_node_connected?: boolean;
+};
+
+/**
+ * 노드 연결 알림의 실효값. 저장값이 있으면 그 값, 없으면 기본 PAS만 켜짐이다.
+ * 알림 발송과 설정 조회 응답이 같은 규칙을 쓴다.
+ */
+export function resolveNotifyNodeConnected(
+  stored: boolean | undefined,
+  agentId: string | null | undefined,
+  defaultPasAgentId: string | null | undefined,
+): boolean {
+  if (stored !== undefined) return stored;
+  return typeof agentId === "string" && agentId.length > 0 && agentId === defaultPasAgentId;
+}
 
 /**
  * 최초 등록 때 서버가 채우는 기본값. 기본 모델은 세션의 현재 모델에서 온다.
@@ -48,6 +72,7 @@ export const PERSISTENT_SETTINGS_DEFAULTS = {
   show_turn_usage: false,
   animate_character: true,
   show_work_details: false,
+  notify_node_connected: true,
 } as const satisfies Omit<PersistentSessionSettings, "default_model" | "fallback_models">;
 
 export type PersistentPendingTarget = {
@@ -68,6 +93,7 @@ const SETTINGS_KEYS = [
   "show_turn_usage",
   "animate_character",
   "show_work_details",
+  "notify_node_connected",
 ] as const;
 
 export function parsePersistentSettingsPatch(input: unknown): ParseResult<PersistentSettingsPatch> {
@@ -122,6 +148,7 @@ export function parsePersistentSettingsPatch(input: unknown): ParseResult<Persis
     "show_turn_usage",
     "animate_character",
     "show_work_details",
+    "notify_node_connected",
   ] as const) {
     const value = input[key];
     if (value === undefined) continue;
@@ -186,11 +213,14 @@ export function readStoredPersistentSettings(
     show_work_details: typeof record.show_work_details === "boolean"
       ? record.show_work_details
       : PERSISTENT_SETTINGS_DEFAULTS.show_work_details,
+    ...(typeof record.notify_node_connected === "boolean"
+      ? { notify_node_connected: record.notify_node_connected }
+      : {}),
   };
 }
 
 export function buildPersistentSettingsMetadataEntry(
-  settings: PersistentSessionSettings,
+  settings: PersistentSettingsToStore,
 ): Record<string, unknown> {
   return {
     type: PERSISTENT_SETTINGS_METADATA_TYPE,

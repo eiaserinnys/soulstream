@@ -1,4 +1,6 @@
+import type { AssignedCardContext } from "../context/assigned_card_context.js";
 import type {
+  FolderRow,
   ListSessionSummaryRow,
   RunningSessionSummaryRow,
   SessionExecutionChain,
@@ -53,11 +55,14 @@ export const SESSION_DATA_READ_OPERATIONS = [
   "story",
   "turn_excerpt",
   "resume_context",
+  "session_start_bundle",
   "generation_checkpoint_material",
   "caller_chain",
   "owner_node",
   "existing_session_ids",
 ] as const;
+
+type SessionDataReadOperation = (typeof SESSION_DATA_READ_OPERATIONS)[number];
 
 export type SessionReadOrder = "asc" | "desc";
 
@@ -82,6 +87,24 @@ export interface SessionResumeContext {
     story: SessionStoryView;
     excerpt: SessionTurnExcerptResult | null;
   } | null;
+}
+
+export interface SessionCardRoleMeta {
+  id: string;
+  title: string;
+  status: string;
+  folder_id: string;
+  assignee_kind: string | null;
+  assignee_session_id: string | null;
+  assignee_agent_id: string | null;
+}
+
+export interface SessionStartBundle {
+  resumeContext: SessionResumeContext;
+  folders: FolderRow[];
+  folderSessionCounts: Record<string, number>;
+  cardRoleMeta: SessionCardRoleMeta | null;
+  assignedCardContext: AssignedCardContext;
 }
 
 /** Per-call switches for session reads. */
@@ -128,6 +151,7 @@ export interface SessionDataHost {
   getSessionStory(sessionId: string): Promise<SessionStoryView>;
   getTurnExcerpt(sessionId: string, maxResponseChars?: number): Promise<SessionTurnExcerptResult>;
   getResumeContext(sessionId: string, limit: number): Promise<SessionResumeContext>;
+  getSessionStartBundle?(sessionId: string, limit: number): Promise<SessionStartBundle | null>;
   getGenerationCheckpointMaterial(
     sessionId: string,
     limits: GenerationCheckpointReadLimits,
@@ -192,18 +216,14 @@ export class SessionDataHostClient implements SessionDataHost {
   listSessionsSummary(params: Parameters<SessionDataHost["listSessionsSummary"]>[0]): ReturnType<SessionDataHost["listSessionsSummary"]> {
     return this.interactive("list_summary", [params]);
   }
-
   listRunningSessionsSummary(params: Parameters<SessionDataHost["listRunningSessionsSummary"]>[0]): ReturnType<SessionDataHost["listRunningSessionsSummary"]> {
     return this.turnCritical("list_running", [params]);
   }
-
   listSessionsForUpstreamDump(params: Parameters<SessionDataHost["listSessionsForUpstreamDump"]>[0]): ReturnType<SessionDataHost["listSessionsForUpstreamDump"]> {
     return this.interactive("upstream_dump", [params]);
   }
 
-  countEvents(sessionId: string): Promise<number> {
-    return this.interactive("event_count", [sessionId]);
-  }
+  countEvents(sessionId: string): Promise<number> { return this.interactive("event_count", [sessionId]); }
 
   /**
    * Input preparation reads the original request from the session timeline
@@ -221,15 +241,13 @@ export class SessionDataHostClient implements SessionDataHost {
       args.push(period);
     }
     return this.restartWindowRead("session_events", "event_read_page", args, {
-      timeoutMs: 5_000,
+      timeoutMs: 8_000,
       attempts: 1,
-      attemptTimeoutMs: 5_000,
+      attemptTimeoutMs: 8_000,
     });
   }
 
-  readOneEvent(sessionId: string, eventId: number): Promise<SessionEventDetailRow | null> {
-    return this.interactive("event_read_one", [sessionId, eventId]);
-  }
+  readOneEvent(sessionId: string, eventId: number): Promise<SessionEventDetailRow | null> { return this.interactive("event_read_one", [sessionId, eventId]); }
 
   streamEventsRaw(sessionId: string, afterId = 0): Promise<Array<{ id: number; event_type: string; payload_text: string }>> {
     return this.interactive("event_raw_page", [sessionId, afterId]);
@@ -248,16 +266,10 @@ export class SessionDataHostClient implements SessionDataHost {
   }
 
   async getSessionSearchMetadata(sessionIds: string[]): Promise<Map<string, SessionSearchMetadata>> {
-    const entries = await this.interactive<Array<[string, SessionSearchMetadata]>>(
-      "story_search_metadata",
-      [sessionIds],
-    );
-    return new Map(entries);
+    return new Map(await this.interactive<Array<[string, SessionSearchMetadata]>>("story_search_metadata", [sessionIds]));
   }
 
-  countTurnSummaries(sessionId: string): Promise<SessionTurnSummaryCounts> {
-    return this.background("turn_summary_count", [sessionId]);
-  }
+  countTurnSummaries(sessionId: string): Promise<SessionTurnSummaryCounts> { return this.background("turn_summary_count", [sessionId]); }
 
   loadTurnSummaryRange(sessionId: string, fromTurnNumber: number, toTurnNumber: number | null, limit: number, period?: SessionReadPeriod): Promise<SessionStoryTurnSummary[]> {
     const args: unknown[] = [sessionId, fromTurnNumber, toTurnNumber, limit];
@@ -289,8 +301,18 @@ export class SessionDataHostClient implements SessionDataHost {
     return this.turnCritical("turn_excerpt", [sessionId, maxResponseChars]);
   }
 
-  getResumeContext(sessionId: string, limit: number): Promise<SessionResumeContext> {
-    return this.turnCritical("resume_context", [sessionId, limit]);
+  getResumeContext(sessionId: string, limit: number): Promise<SessionResumeContext> { return this.turnCritical("resume_context", [sessionId, limit]); }
+
+  /** Resolves null when the orchestrator does not offer the bundle yet. */
+  async getSessionStartBundle(sessionId: string, limit: number): Promise<SessionStartBundle | null> {
+    try {
+      const bundle = await this.turnCritical<SessionStartBundle>("session_start_bundle", [sessionId, limit]);
+      return { ...bundle, assignedCardContext: JSON.parse(JSON.stringify(bundle.assignedCardContext)) };
+    } catch (error) {
+      const cause = isSessionDataHostError(error) ? error.cause : undefined;
+      if (cause instanceof PersistenceHostRequestError && cause.status === 404) return null;
+      throw error;
+    }
   }
 
   /**
@@ -298,31 +320,20 @@ export class SessionDataHostClient implements SessionDataHost {
    * preparation (card #1604). It keeps its 5s × 2 schedule and widens across an
    * orchestrator restart.
    */
-  getGenerationCheckpointMaterial(
-    sessionId: string,
-    limits: GenerationCheckpointReadLimits,
-  ): Promise<GenerationCheckpointMaterial> {
-    return this.restartWindowRead(
-      "generation_checkpoint",
-      "generation_checkpoint_material",
-      [sessionId, limits],
-      { timeoutMs: 5_000, attempts: 2, attemptTimeoutMs: 5_000 },
-    );
+  getGenerationCheckpointMaterial(sessionId: string, limits: GenerationCheckpointReadLimits): Promise<GenerationCheckpointMaterial> {
+    return this.restartWindowRead("generation_checkpoint", "generation_checkpoint_material", [sessionId, limits], {
+      timeoutMs: 5_000, attempts: 2, attemptTimeoutMs: 5_000,
+    });
   }
 
-  getSessionCallerChain(sessionId: string): Promise<SessionExecutionChain> {
-    return this.securityGate("caller_chain", [sessionId]);
-  }
+  getSessionCallerChain(sessionId: string): Promise<SessionExecutionChain> { return this.securityGate("caller_chain", [sessionId]); }
+  getSessionOwnerNode(sessionId: string): Promise<SessionOwnerNode | null> { return this.turnCritical("owner_node", [sessionId]); }
 
-  getSessionOwnerNode(sessionId: string): Promise<SessionOwnerNode | null> {
-    return this.turnCritical("owner_node", [sessionId]);
-  }
-
-  private interactive<T>(operation: string, args: unknown[], signal?: AbortSignal): Promise<T> {
+  private interactive<T>(operation: SessionDataReadOperation, args: unknown[], signal?: AbortSignal): Promise<T> {
     return this.request(operation, args, 5_000, 1, signal);
   }
 
-  private background<T>(operation: string, args: unknown[]): Promise<T> {
+  private background<T>(operation: SessionDataReadOperation, args: unknown[]): Promise<T> {
     return this.request(operation, args, 2_000, 2);
   }
 
@@ -332,7 +343,7 @@ export class SessionDataHostClient implements SessionDataHost {
    * turned a busy host into a failed read. Each attempt gets 8s and the second
    * starts 500ms after the first fails; a stall longer than that still fails.
    */
-  private turnCritical<T>(operation: string, args: unknown[]): Promise<T> {
+  private turnCritical<T>(operation: SessionDataReadOperation, args: unknown[]): Promise<T> {
     return this.request(operation, args, 8_000, 2, undefined, [500]);
   }
 
@@ -342,28 +353,30 @@ export class SessionDataHostClient implements SessionDataHost {
    * at load ~20 the host queue alone took 2-5s and the turn-critical 1.5s x 2
    * budget refused a trusted top-level session (card #1111).
    */
-  private securityGate<T>(operation: string, args: unknown[]): Promise<T> {
+  private securityGate<T>(operation: SessionDataReadOperation, args: unknown[]): Promise<T> {
     return this.restartWindowRead("caller_chain", operation, args, {
       timeoutMs: 5_000,
       attempts: 3,
       retryDelaysMs: [250, 1_000],
+      retryTimeouts: true,
     });
   }
 
   /**
    * A read a session start cannot do without (card #1350) outlasts an
    * orchestrator restart: refused connections and 502/503/504 widen up to
-   * 90s, while timeouts keep the caller's attempt count. Each attempt gets the
+   * 90s; caller_chain also retries timeouts within that window. Each attempt gets the
    * policy's 8s. `read` names the call site in both retry logs.
    */
   private restartWindowRead<T>(
     read: string,
-    operation: string,
+    operation: SessionDataReadOperation,
     args: unknown[],
     base: {
       timeoutMs: number;
       attempts: number;
       retryDelaysMs?: readonly number[];
+      retryTimeouts?: boolean;
       /**
        * Per-attempt limit to keep for this read. The restart-window policy's
        * own attempt timeout replaces the caller's plain timeout, but a read
@@ -374,19 +387,20 @@ export class SessionDataHostClient implements SessionDataHost {
   ): Promise<T> {
     const restartWindow: RestartWindowRetryPolicy = {
       ...SESSION_START_RESTART_WINDOW,
+      retryTimeouts: base.retryTimeouts,
       ...(base.attemptTimeoutMs === undefined
         ? {}
         : { attemptTimeoutMs: base.attemptTimeoutMs }),
       onRetry: (event: RestartWindowRetryEvent) => {
         this.logger.warn(
           { read, operation, ...event },
-          "session-start read retrying while the host restarts",
+          "session-start read failed; retrying within the start window",
         );
       },
       onRecovered: (event: RestartWindowRecoveryEvent) => {
         this.logger.info(
           { read, operation, ...event },
-          "session-start read recovered after a host restart",
+          "session-start read recovered after a retry",
         );
       },
     };
@@ -402,7 +416,7 @@ export class SessionDataHostClient implements SessionDataHost {
   }
 
   private async request<T>(
-    operation: string,
+    operation: SessionDataReadOperation,
     args: unknown[],
     timeoutMs: number,
     attempts: number,

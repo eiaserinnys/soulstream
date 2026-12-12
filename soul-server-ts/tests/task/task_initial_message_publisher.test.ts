@@ -4,18 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskInitialMessagePublisher } from "../../src/task/task_initial_message_publisher.js";
 import type { ContextManifest } from "../../src/context/compiler/index.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-initial",
     prompt: "사용자 요청",
-    status: "running",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
     lastEventId: 3,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeSubject(options: {
@@ -84,8 +82,8 @@ describe("TaskInitialMessagePublisher", () => {
     const task = makeTask({
       callerInfo: {
         source: "agent",
-        user_id: "roselin",
-        display_name: "로젤린",
+        user_id: "agent-q",
+        display_name: "라온빈",
       },
       attachmentPaths: ["/tmp/incoming/sess/a.png"],
     });
@@ -115,7 +113,7 @@ describe("TaskInitialMessagePublisher", () => {
     });
     expect(enqueueEvent.mock.calls[1]![1]).toEqual({
       type: "user_message",
-      user: "로젤린",
+      user: "라온빈",
       text: "사용자 요청",
       timestamp: 1779505200,
       input_id: "initial-input-id",

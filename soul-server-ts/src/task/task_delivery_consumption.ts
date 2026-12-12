@@ -9,6 +9,7 @@ type ConsumptionRecorder = Pick<
   TaskDeliveryLedgerGate,
   | "recordConsumed"
   | "recordTurnStarted"
+  | "recordRunnerHandoff"
   | "discardIfConsumed"
   | "recordConsumptionFailure"
   | "recordAdmissionFailure"
@@ -73,6 +74,25 @@ export class TaskDeliveryConsumption {
       );
       await this.recordBookkeepingFailure(task, intervention, err);
       return false;
+    }
+  }
+
+  async recordRunnerHandoff(
+    task: Task,
+    interventions: readonly InterventionMessage[],
+  ): Promise<void> {
+    if (interventions.length === 0 || !this.recorder) return;
+    try {
+      await this.recorder.recordRunnerHandoff(interventions);
+    } catch (err) {
+      this.logger.warn(
+        {
+          err,
+          sessionId: task.agentSessionId,
+          deliveryIds: interventions.map((intervention) => intervention.deliveryId),
+        },
+        "delivery ledger runner-handoff mark failed",
+      );
     }
   }
 

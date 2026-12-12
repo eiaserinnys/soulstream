@@ -10,6 +10,7 @@
  *   - 낙관적 세션 prepend            → optimistic-session-slice
  */
 
+import { retainEqualValue } from "../../lib/structural-sharing";
 import type { StateCreator } from "zustand";
 import type { DashboardState, DashboardActions } from "../dashboard-store-types";
 import type { InputRequestNodeDef } from "@shared/types";
@@ -71,7 +72,10 @@ export function createSessionSlice(
     });
   },
 
-  setActiveSessionSummary: (summary) => set({ activeSessionSummary: summary }),
+  setActiveSessionSummary: (summary) => set((state) => {
+    const next = retainEqualValue(state.activeSessionSummary, summary);
+    return next === state.activeSessionSummary ? state : { activeSessionSummary: next };
+  }),
   setPersistentSessionDisplaySettings: (sessionId, settings) => {
     if (get().activeSessionKey !== sessionId) return;
     set({ persistentSessionDisplaySettings: settings ? {

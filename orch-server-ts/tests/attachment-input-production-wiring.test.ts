@@ -9,13 +9,13 @@ import { createRecurringSession } from "../src/session/recurring_session_creatio
 import {
   createLiveOrchestratorProviderBundle,
   createOrchestratorRuntimeServices,
-  parseOrchServerConfig,
   type LiveProviderDependencies,
 } from "../src/index.js";
 import { UI_EVENT_COLLECTION_DISABLED } from "../src/ui-events/ui_event_settings.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const asset = {
   id: "attachment-a",
@@ -196,11 +196,7 @@ describe("live attachment input admission wiring", () => {
       getSqlScopeEvidence: vi.fn(async () => null),
       listLegacyCandidateScopes: vi.fn(async () => []),
     };
-    const config = parseOrchServerConfig({
-      environment: "test",
-      databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-      authBearerToken: "test-token",
-    });
+    const config = createTestOrchConfig();
     const runtimeServices = createOrchestratorRuntimeServices({
       config,
       nodeCredentials: null,

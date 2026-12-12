@@ -3,8 +3,6 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { SettingsOptionRow, type SettingsOption } from '../SettingsOptionRow';
 import { PHONE_CHAT_TYPOGRAPHY, PHONE_FOUNDATION, TABLET_CHAT_TYPOGRAPHY } from '../../../theme';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 test('짧은 목록은 기본 칩을 유지하고 pickerMode 지정 때만 기존 picker를 쓴다', () => {
   const options = [{ id: 'all', label: '전체' }, { id: 'one', label: '하나' }];
   const onSelect = jest.fn();
@@ -35,8 +33,8 @@ test('긴 목록 검색은 저장된 누락 값과 가용성 사유를 보존하
 test('칩과 긴 목록의 사유는 이름보다 meta 위계로 표시한다', () => {
   const reason = '7일 한도 거부 중 · 10/15 13:19 해제';
   const screen = render(<SettingsOptionRow label="모델" selected="rejected" options={[
-    { id: 'rejected', label: 'Claude - Fable', available: false, reason },
-    { id: 'normal', label: 'Codex - Sol', available: true },
+    { id: 'rejected', label: 'Claude - Mike', available: false, reason },
+    { id: 'normal', label: 'Codex - Quebec', available: true },
   ]} emptyLabel="없음" onSelect={jest.fn()}/>);
 
   expect(StyleSheet.flatten(screen.getByText(reason, { exact: true }).props.style))
@@ -45,11 +43,11 @@ test('칩과 긴 목록의 사유는 이름보다 meta 위계로 표시한다', 
 
 test('긴 목록의 reason과 접힌 선택 버튼은 사유에 meta 위계를 쓴다', () => {
   const options: SettingsOption[] = [
-    { id: 'rejected', label: 'Claude - Fable', available: false, reason: '7일 한도 거부 중 · 10/15 13:19 해제' },
+    { id: 'rejected', label: 'Claude - Mike', available: false, reason: '7일 한도 거부 중 · 10/15 13:19 해제' },
     ...Array.from({ length: 5 }, (_, i) => ({ id: `m${i}`, label: `모델 ${i}`, available: true })),
   ];
   const screen = render(<SettingsOptionRow label="모델" selected="rejected" options={options} emptyLabel="없음" onSelect={jest.fn()}/>);
-  const trigger = screen.getByLabelText('모델: Claude - Fable');
+  const trigger = screen.getByLabelText('모델: Claude - Mike');
   const collapsedReason = screen.UNSAFE_getAllByType(Text)
     .find(node => node.props.children === options[0].reason)!;
   expect(StyleSheet.flatten(collapsedReason.props.style))
@@ -152,4 +150,16 @@ test('선택지 폭 고정 prop을 켜면 숨긴 라벨이 폭만 차지하고 �
   expect(wrapper.props.pointerEvents).toBe('none');
   expect(StyleSheet.flatten(wrapper.props.style)).toMatchObject({ height: 0, overflow: 'hidden' });
   expect(screen.getAllByText('모델별', hidden)).toHaveLength(2);
+});
+
+test('선택값 말줄임은 해당 옵션을 켠 피커에만 적용된다', () => {
+  const options = [{ id: 'long', label: '아주 긴 프로젝트 이름을 가진 선택지' }];
+  const row = (truncateSelected?: boolean) => <SettingsOptionRow label="프로젝트" pickerMode="picker" selected="long"
+    options={options} emptyLabel="없음" onSelect={jest.fn()} truncateSelected={truncateSelected} />;
+  const screen = render(row());
+  expect(screen.getByText(options[0].label).props.numberOfLines).toBeUndefined();
+  expect(Array.isArray(screen.getByText(options[0].label).props.style)).toBe(false);
+  screen.rerender(row(true));
+  expect(screen.getByText(options[0].label).props.numberOfLines).toBe(1);
+  expect(screen.getByLabelText(`프로젝트: ${options[0].label}`)).toBeTruthy();
 });

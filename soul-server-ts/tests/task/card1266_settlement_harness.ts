@@ -15,6 +15,7 @@ import { hydrateEvictedTaskFromSessionRow } from "../../src/task/task_evicted_hy
 import type { Task } from "../../src/task/task_models.js";
 import { makeDeliveryRepository } from "./delivery_repository_test_fake.js";
 import { makeTempDir } from "../helpers/temp_dir.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 export const silentLogger = pino({ level: "silent" });
 export const NODE_ID = "node-test";
@@ -61,7 +62,7 @@ export function centralRow(overrides: Partial<SessionRow> = {}): SessionRow {
 }
 
 export function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: SESSION_ID,
     prompt: "child prompt",
     status: "completed",
@@ -73,20 +74,19 @@ export function makeTask(overrides: Partial<Task> = {}): Task {
     lastEventId: 41,
     terminalEventId: 41,
     terminationEventRecorded: true,
-    lastReadEventId: 0,
     lastAssistantText: "child final answer",
-    interventionQueue: [],
     executionRegistration: { registrationId: "registration-1", executionCommandId: "execute-1" },
     terminalDedupeIdentity: "command:execute-1",
     ...overrides,
-  };
+  });
 }
 
 function agentRegistry(): AgentRegistry {
   return {
     get: vi.fn((id: string) => id === "codex-default"
-      ? { id, name: "Codex Default", backend: "codex" as const, workspace_dir: "/tmp", portrait_path: "p.png" }
+      ? { id, name: "Codex Default", backend: "codex" as const, workspace_dir: "/tmp" }
       : undefined),
+    hasPortrait: () => true,
   } as unknown as AgentRegistry;
 }
 

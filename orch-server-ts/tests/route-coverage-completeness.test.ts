@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  buildRuntimeRouteRegistry,
+  EXPECTED_PUBLIC_ROUTE_KEYS,
   createApp,
-  loadContractFixtures,
   parseOrchServerConfig,
-  pythonRoutePathToFastifyPath,
   routeCoverageOwners,
-  tsOnlyRouteKeys,
-  validateRouteCoverageCompleteness,
+  validateRouteCoverage,
   type CreateAppOptions,
-  type RouteRegistry,
-  type RouteRegistryEntry,
+  type RouteCoverageOwner,
 } from "../src/index.js";
 
 const config = parseOrchServerConfig({
@@ -20,139 +16,168 @@ const config = parseOrchServerConfig({
   authBearerToken: "test-token",
 });
 
-describe("route coverage completeness gate", () => {
-  const fixtures = loadContractFixtures();
-  const registry = buildRuntimeRouteRegistry(fixtures.routeInventory);
-  const browserRouteKeys = [
-    "GET /api/pages",
-    "GET /api/pages/search",
-    "GET /api/pages/{pageId}",
-    "GET /api/pages/{pageId}/backlinks",
-    "GET /api/pages/{pageId}/session-defaults",
-    "POST /api/pages/block-transfers",
-    "POST /api/pages/{pageId}/operations",
-    "PATCH /api/pages/{pageId}/starred",
-    "GET /api/planner/today",
-    "GET /api/planner/starred-folders",
-    "PATCH /api/planner/starred-folders/order",
-    "GET /api/planner/folders/{folder_id}",
-    "GET /api/planner/folders/{folder_id}/subfolders",
-    "GET /api/planner/folders/{folder_id}/sessions",
-  ];
-  const reviewRouteKey = "POST /api/sessions/{session_id}/review/acknowledge";
-  const folderCreateRouteKey = "POST /api/folders";
+// Routes that authenticate themselves (OAuth, access links, hooks, host
+// transports) are public to the HTTP guard. Kept apart from the owners so a
+// true -> false flip in an owner cannot also move its own expectation.
+const SELF_AUTHENTICATED_PUBLIC_ROUTE_KEYS = [
+  "GET /.well-known/oauth-authorization-server",
+  "GET /.well-known/oauth-protected-resource",
+  "POST /api/oauth/register",
+  "GET /api/oauth/authorize",
+  "GET /api/oauth/authorize/{uid}",
+  "GET /api/oauth/interaction/{uid}",
+  "POST /api/oauth/interaction/{uid}",
+  "POST /api/oauth/token",
+  "POST /api/oauth/revoke",
+  "GET /api/oauth/jwks",
+  "POST /api/hooks/{grant_id}",
+  "GET /api/hooks/{grant_id}/requests/{request_id}",
+  "POST /x/{key}/hook",
+  "GET /x/{key}",
+  "POST /x/{key}/messages",
+  "GET /x/{key}/messages/{requestId}",
+  "GET /x/{key}/history",
+  "POST /x/{key}/stop",
+  "POST /api/card-orchestration/host/{operation}",
+  "POST /api/card-orchestration/decision/authorize",
+  "POST /api/card-orchestration/worker/authorize",
+  "POST /api/auth/password-login",
+  "POST /api/node-pair/start",
+  "POST /api/node-pair/poll",
+  "WEBSOCKET /ws/node/control",
+  "GET /api/bootstrap",
+];
+const EXPECTED_PUBLIC = [...EXPECTED_PUBLIC_ROUTE_KEYS, ...SELF_AUTHENTICATED_PUBLIC_ROUTE_KEYS];
 
-  it("covers every Python fixture route with opt-in TS registration and auth metadata", async () => {
-    const registeredRouteKeys = await collectRegisteredRouteKeys(registry);
-    const result = validateRouteCoverageCompleteness({
-      registry,
-      registeredRouteKeys,
-      owners: routeCoverageOwners,
-      additionalExpectedRouteKeys: tsOnlyRouteKeys,
-    });
-
-    expect(result).toMatchObject({
-      valid: true,
-      missingRegisteredRouteKeys: [],
-      missingRouteOwnerKeys: [],
-      missingAuthRequirementKeys: [],
-      authRequiredMismatches: [],
-      duplicateRouteOwners: [],
-      duplicateAuthRequirementOwners: [],
-      unknownRouteOwnerKeys: [],
-      unknownAuthRequirementKeys: [],
-    });
-    expect(registeredRouteKeys).toHaveLength(registry.entries.length + tsOnlyRouteKeys.length);
-    expect(registeredRouteKeys).toContain("POST /api/attachments/agent-register");
-    expect(registeredRouteKeys).toContain("POST /api/schedules/host/{operation}");
-    expect(registeredRouteKeys).toContain("POST /api/attachments/agent-output/validate");
-    expect(registeredRouteKeys).toContain(
-      "GET /api/attachments/worker/{attachment_id}/metadata",
-    );
-    expect(registeredRouteKeys).toContain(
-      "GET /api/attachments/worker/{attachment_id}/content",
-    );
-    expect(registry.entries.map((entry) => entry.key)).toEqual(
-      expect.arrayContaining([...browserRouteKeys, reviewRouteKey, folderCreateRouteKey]),
-    );
-    expect(registeredRouteKeys).toEqual(
-      expect.arrayContaining([...browserRouteKeys, reviewRouteKey, folderCreateRouteKey]),
-    );
+const owners: RouteCoverageOwner[] = [
+  { owner: "a", authRequirements: { "GET /api/health": false, "GET /api/items/{id}": true } },
+  { owner: "b", authRequirements: { "POST /api/items": true, "WEBSOCKET /ws/node": false } },
+];
+const registered = ["GET /api/health", "HEAD /api/health", "GET /api/items/:id", "POST /api/items", "GET /ws/node"];
+const publicKeys = ["GET /api/health", "WEBSOCKET /ws/node"];
+const check = (overrides: { registered?: string[]; owners?: RouteCoverageOwner[]; publicKeys?: string[] } = {}) =>
+  validateRouteCoverage({
+    registeredRouteKeys: overrides.registered ?? registered,
+    owners: overrides.owners ?? owners,
+    expectedPublicRouteKeys: overrides.publicKeys ?? publicKeys,
   });
 
-  it("reports missing registrations, auth mismatches, duplicate owners, and unknown entries", () => {
-    const registeredRouteKeys = registry.entries
-      .map((entry) => entry.key)
-      .filter((key) => key !== "GET /api/health");
-    const result = validateRouteCoverageCompleteness({
-      registry,
-      registeredRouteKeys,
-      additionalExpectedRouteKeys: tsOnlyRouteKeys,
-      owners: [
-        ...routeCoverageOwners,
-        {
-          owner: "duplicate-health",
-          authRequirements: {
-            "GET /api/health": true,
-            "GET /api/not-real": false,
-          },
-        },
-      ],
+describe("route coverage gate on the real all-opt-in app", () => {
+  it("registers exactly the routes the owner modules declare, with the expected public set", async () => {
+    const result = validateRouteCoverage({
+      registeredRouteKeys: await collectRegisteredRouteKeys(),
+      owners: routeCoverageOwners,
+      expectedPublicRouteKeys: EXPECTED_PUBLIC,
     });
 
-    expect(result.valid).toBe(false);
-    expect(result.missingRegisteredRouteKeys).toContain("GET /api/health");
-    expect(result.duplicateRouteOwners).toContainEqual({
-      key: "GET /api/health",
-      owners: ["duplicate-health", "public.status"],
-    });
-    expect(result.duplicateAuthRequirementOwners).toContainEqual({
-      key: "GET /api/health",
-      owners: ["duplicate-health", "public.status"],
-    });
-    expect(result.authRequiredMismatches).toContainEqual({
-      key: "GET /api/health",
-      owner: "duplicate-health",
-      expected: false,
-      actual: true,
-    });
-    expect(result.unknownRouteOwnerKeys).toContainEqual({
-      key: "GET /api/not-real",
-      owners: ["duplicate-health"],
-    });
-    expect(result.unknownAuthRequirementKeys).toContainEqual({
-      key: "GET /api/not-real",
-      owners: ["duplicate-health"],
+    expect(result).toEqual({
+      valid: true,
+      missingRegisteredRouteKeys: [],
+      undeclaredRegisteredRouteKeys: [],
+      unexpectedPublicRouteKeys: [],
+      missingPublicRouteKeys: [],
     });
   });
 });
 
-async function collectRegisteredRouteKeys(registry: RouteRegistry): Promise<string[]> {
+describe("route coverage validator", () => {
+  it("accepts auto HEAD, WS upgrade as GET, and :param spelling of {param}", () => {
+    expect(check().valid).toBe(true);
+  });
+
+  it("ignores parameter names merged by Fastify's printed tree", () => {
+    expect(check({ registered: ["GET /api/health", "HEAD /api/health", "GET /api/items/:id|:other", "POST /api/items", "GET /ws/node"] }).valid).toBe(true);
+  });
+
+  it("reports a declared route that is not registered", () => {
+    const result = check({ registered: registered.filter((key) => key !== "POST /api/items") });
+    expect(result.valid).toBe(false);
+    expect(result.missingRegisteredRouteKeys).toEqual(["POST /api/items"]);
+  });
+
+  it("reports a declared WebSocket route whose GET upgrade route is missing", () => {
+    const result = check({ registered: registered.filter((key) => key !== "GET /ws/node") });
+    expect(result.missingRegisteredRouteKeys).toEqual(["WEBSOCKET /ws/node"]);
+  });
+
+  it("reports a registered route without an auth declaration", () => {
+    const result = check({ registered: [...registered, "DELETE /api/items/:id", "HEAD /api/undeclared"] });
+    expect(result.valid).toBe(false);
+    expect(result.undeclaredRegisteredRouteKeys).toEqual(["DELETE /api/items/{id}", "HEAD /api/undeclared"]);
+  });
+
+  it("rejects a route declared by two owners", () => {
+    expect(() =>
+      check({ owners: [...owners, { owner: "c", authRequirements: { "GET /api/items/:id": true } }] }),
+    ).toThrow("duplicate route auth requirement: GET /api/items/{id}");
+  });
+
+  it("catches a public route flipping to authenticated and an authenticated route flipping to public", () => {
+    const flippedToAuth = check({
+      owners: [{ owner: "a", authRequirements: { "GET /api/health": true } }, owners[1]!],
+    });
+    expect(flippedToAuth.valid).toBe(false);
+    expect(flippedToAuth.missingPublicRouteKeys).toEqual(["GET /api/health"]);
+
+    const flippedToPublic = check({
+      owners: [{ owner: "a", authRequirements: { "GET /api/health": false, "GET /api/items/{id}": false } }, owners[1]!],
+    });
+    expect(flippedToPublic.valid).toBe(false);
+    expect(flippedToPublic.unexpectedPublicRouteKeys).toEqual(["GET /api/items/{id}"]);
+  });
+});
+
+describe("printed route tree", () => {
+  it("expands nested nodes and method groups into full keys", () => {
+    const tree = [
+      "└── /",
+      "    ├── api/items (GET, HEAD)",
+      "    │   └── /",
+      "    │       ├── :id (DELETE)",
+      "    │       │   └── /code (POST)",
+      "    │       └── * (GET, HEAD)",
+      "    └── ws/node (GET, HEAD)",
+      "",
+    ].join("\n");
+    expect(parsePrintedRoutes(tree)).toEqual([
+      "GET /api/items",
+      "HEAD /api/items",
+      "DELETE /api/items/:id",
+      "POST /api/items/:id/code",
+      "GET /api/items/*",
+      "HEAD /api/items/*",
+      "GET /ws/node",
+      "HEAD /ws/node",
+    ]);
+  });
+});
+
+/** Every route key Fastify registers when every route module is opted in. */
+async function collectRegisteredRouteKeys(): Promise<string[]> {
   const app = createAllOptInRouteApp();
   await app.ready();
   try {
-    const fixtureRouteKeys = registry.entries
-      .filter((entry) =>
-        app.hasRoute({
-          method: fastifyRegistrationMethod(entry),
-          url: pythonRoutePathToFastifyPath(entry.path),
-        }),
-      )
-      .map((entry) => entry.key);
-    const registeredTsOnlyRouteKeys = tsOnlyRouteKeys.filter((key) => {
-      const separatorIndex = key.indexOf(" ");
-      if (separatorIndex <= 0) throw new Error(`invalid TS-only route key: ${key}`);
-      const method = key.slice(0, separatorIndex);
-      const path = key.slice(separatorIndex + 1);
-      return app.hasRoute({
-        method: method === "WEBSOCKET" ? "GET" : method,
-        url: pythonRoutePathToFastifyPath(path),
-      });
-    });
-    return [...fixtureRouteKeys, ...registeredTsOnlyRouteKeys];
+    return parsePrintedRoutes(app.printRoutes());
   } finally {
     await app.close();
   }
+}
+
+/** Expands Fastify's printed radix tree into `METHOD /full/path` keys. */
+function parsePrintedRoutes(tree: string): string[] {
+  const keys: string[] = [];
+  const segments: string[] = [];
+  for (const line of tree.split("\n")) {
+    const match = /^((?:[│ ]   )*)[├└]── (.*?)(?: \(([A-Z, ]+)\))?$/.exec(line);
+    if (match === null) continue;
+    const depth = match[1]!.length / 4;
+    segments.length = depth;
+    segments[depth] = match[2]!;
+    for (const method of (match[3] ?? "").split(", ").filter(Boolean)) {
+      keys.push(`${method} ${segments.join("")}`);
+    }
+  }
+  return keys;
 }
 
 function createAllOptInRouteApp() {
@@ -162,6 +187,7 @@ function createAllOptInRouteApp() {
     oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never },
     agentProfileRoutes: inert,
     agentPortraitRoutes: inert,
+    agentCharacterRoutes: { directory: null },
     ownedAgentRoutes: inert,
     accessLinkRoutes: inert,
     outboundWebhookRoutes: inert,
@@ -174,6 +200,8 @@ function createAllOptInRouteApp() {
     scheduleHostRoutes: { repositoryProvider: async () => inert as never, authBearerToken: "test-token", nodeCredentials: null },
     adminUsersRoutes: inert,
     r2SettingsRoutes: inert,
+    archiveStorageRoutes: inert,
+    archiveRunRoutes: inert,
     mcpCentralRoutes: { service: inert as never, provider: inert as never },
     atomRoutes: inert,
     authRoutes: inert,
@@ -194,8 +222,13 @@ function createAllOptInRouteApp() {
     folderRoutes: inert,
     mcpHostRoutes: { authBearerToken: "test-token", folders: { serviceProvider: async () => inert as never, authBearerToken: "test-token" } },
     persistentDefaultsRoutes: inert,
+    modelCatalogRoutes: inert,
     antigravityBackendRoutes: inert,
+    sessionIsolationRoutes: inert,
+    defaultExecutionNodeRoutes: inert,
+    installationSettingsRoutes: inert,
     summarySettingsRoutes: inert,
+    coordinatorSettingsRoutes: inert,
     cardDispatchSettingsRoutes: inert,
     cardOrchestrationRoutes: inert,
     cardOrchestrationDecisionRoutes: inert,
@@ -252,17 +285,15 @@ function createAllOptInRouteApp() {
     sessionCommandRoutes: inert,
     sessionHistoryRoutes: { provider: { readConversation: async () => null } },
     sessionWorkspaceRoutes: inert,
+    deliveryRoutes: inert as never,
     sessionSnapshotRoutes: inert,
     sseReplayRoutes: inert,
     systemConfigRoutes: inert,
     userBackgroundRoutes: inert,
     userPreferencesRoutes: inert,
+    bootstrapRoutes: true,
     usageSummaryRoutes: inert,
     sessionStatisticsRoutes: inert,
     uiEventRoutes: inert,
   } as unknown as CreateAppOptions);
-}
-
-function fastifyRegistrationMethod(entry: RouteRegistryEntry): string {
-  return entry.method === "WEBSOCKET" ? "GET" : entry.method;
 }

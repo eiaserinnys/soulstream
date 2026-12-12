@@ -11,7 +11,7 @@
 MOCKUP=proof-343 MOCKUP_BASE_URL=/d/mockup-app-proof-343-x9k2 npm --prefix soul-app run export:mockup
 ```
 
-`soul-app/` 안에서는 `MOCKUP=<이름> MOCKUP_BASE_URL=/d/<slug> node scripts/export-mockup.mjs`로 실행합니다. 결과는 `soul-app/dist-mockups/<이름>/`입니다. `?theme=dark`로 어두운 테마, `?theme=light`로 밝은 테마를 봅니다.
+`soul-app/` 안에서는 `MOCKUP=<이름> MOCKUP_BASE_URL=/d/<slug> node ./scripts/export-mockup.mjs`로 실행합니다. 결과는 `soul-app/dist-mockups/<이름>/`입니다. `?theme=dark`로 어두운 테마, `?theme=light`로 밝은 테마를 봅니다.
 
 5. 리포 루트에서 드래프트로 발행합니다.
 

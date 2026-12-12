@@ -129,7 +129,7 @@
   },
   "quota": {
     "unknownReset": "at an unknown time",
-    "modelReset": "Fable resets {{value}}",
+    "modelReset": "{{label}} resets {{value}}",
     "resets": "Resets {{value}}",
     "resetAt": "At {{time}}",
     "short": "5 hr",
@@ -164,7 +164,7 @@
     "selected": "Selected model",
     "loadError": "Could not load models",
     "unavailable": "This model is unavailable on this node. Choose another model.",
-    "none": "No models available. Check this node under Coding agent logins in Settings."
+    "none": "No models available. Check this node under AI connections and usage in Settings."
   },
   "nodes": {
     "empty": "No connected nodes",

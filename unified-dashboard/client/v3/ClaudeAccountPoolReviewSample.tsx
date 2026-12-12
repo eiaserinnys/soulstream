@@ -46,7 +46,7 @@ function sampleAccounts(): ClaudeAccountList {
       usage: {
         five_hour: { used_percent: 24, resets_at: isoIn(resetSoon) },
         seven_day: { used_percent: 72, resets_at: isoIn(resetHalf) },
-        fable_weekly: { used_percent: 20, resets_at: isoIn(resetSixty) },
+        scoped: [{ key: "model-a", label: "Model A", used_percent: 20, resets_at: isoIn(resetSixty) }],
       },
       observed_at: isoIn(nowSeconds - 6 * HOUR),
       blocked: null,
@@ -63,7 +63,7 @@ function sampleAccounts(): ClaudeAccountList {
       usage: {
         five_hour: { used_percent: 100, resets_at: isoIn(resetSoon) },
         seven_day: { used_percent: 48, resets_at: isoIn(resetHalf) },
-        fable_weekly: { used_percent: 46, resets_at: null },
+        scoped: [{ key: "model-a", label: "Model A", used_percent: 46, resets_at: null }],
       },
       observed_at: isoIn(nowSeconds - 8 * HOUR),
       blocked: { until: isoIn(resetSoon), scope: "all" },
@@ -77,7 +77,7 @@ function sampleAccounts(): ClaudeAccountList {
       priority: 3,
       auth_state: "idle",
       source: "local",
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: isoIn(nowSeconds - 26 * HOUR),
       blocked: null,
       active_sessions: 0,
@@ -91,7 +91,7 @@ function sampleAccounts(): ClaudeAccountList {
       auth_state: "logging_in",
       source: "local",
       login_expires_at: new Date(Date.now() + 8 * 60_000).toISOString(),
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: isoIn(nowSeconds - 2 * HOUR),
       blocked: null,
       active_sessions: 0,
@@ -107,20 +107,20 @@ function sampleAccounts(): ClaudeAccountList {
       best_weekly_resets_at: isoIn(resetWeek),
       earliest_available_at: isoIn(resetSoon),
     },
-    fable_pool: {
+    scoped_pools: { "model-a": {
       available_count: 2,
       total_count: 4,
       best_weekly_remaining_percent: 82,
       best_weekly_resets_at: isoIn(resetWeek),
       earliest_available_at: isoIn(resetSoon),
-    },
+    } },
   };
 }
 
-const LEGACY_ACCOUNTS: ClaudeAccountList = { mode: "legacy", accounts: [], pool: null, fable_pool: null };
+const LEGACY_ACCOUNTS: ClaudeAccountList = { mode: "legacy", accounts: [], pool: null, scoped_pools: {} };
 
 const EMPTY_POOL = { available_count: 0, total_count: 0, best_weekly_remaining_percent: null, best_weekly_resets_at: null, earliest_available_at: null };
-const EMPTY_POOL_ACCOUNTS: ClaudeAccountList = { mode: "pool", accounts: [], pool: EMPTY_POOL, fable_pool: EMPTY_POOL };
+const EMPTY_POOL_ACCOUNTS: ClaudeAccountList = { mode: "pool", accounts: [], pool: EMPTY_POOL, scoped_pools: { "model-a": EMPTY_POOL } };
 
 export type ProviderPanelReviewState = "pool" | "legacy" | "codex" | "none";
 
@@ -134,7 +134,7 @@ const NODE_BY_STATE: Record<ProviderPanelReviewState, string> = {
 const CLAUDE_QUOTAS = (): UsageSummaryQuota[] => [
   usageFixtureQuota("claude:5h", "5시간", "5h", 62, resetSoon),
   usageFixtureQuota("claude:weekly", "7일", "7d", 66, resetWeek),
-  usageFixtureQuota("claude:weekly_scoped:fable", "Fable", "7d", 88, resetWeek),
+  usageFixtureQuota("claude:weekly_scoped:model-a", "Model A", "7d", 88, resetWeek),
 ];
 
 const OPENCODE_QUOTAS = (): UsageSummaryQuota[] => [
@@ -156,13 +156,13 @@ function summaryNode(state: ProviderPanelReviewState): UsageSummaryNode {
   const nodeId = NODE_BY_STATE[state];
   const poolList = sampleAccounts();
   const claude: UsageSummaryProvider = state === "none"
-    ? usageFixtureProvider([], { status: "not_configured", mode: "pool", accounts: [], pool: EMPTY_POOL, fable_pool: EMPTY_POOL })
+    ? usageFixtureProvider([], { status: "not_configured", mode: "pool", accounts: [], pool: EMPTY_POOL, scoped_pools: { "model-a": EMPTY_POOL } })
     : state === "pool"
     ? usageFixtureProvider(CLAUDE_QUOTAS(), {
       mode: "pool",
       accounts: poolList.accounts,
       pool: poolList.pool,
-      fable_pool: poolList.fable_pool,
+      scoped_pools: poolList.scoped_pools,
       weeklyRemainingPercent: 66,
       weeklyResetAt: resetWeek,
       shortRemainingPercent: 62,
@@ -327,7 +327,7 @@ export function createProviderPanelReviewRequest(
             priority: list.accounts.length + 1,
             auth_state: "ok",
             source: "local",
-            usage: { five_hour: null, seven_day: null, fable_weekly: null },
+            usage: { five_hour: null, seven_day: null, scoped: [] },
             observed_at: null,
             blocked: null,
             active_sessions: 0,
@@ -383,6 +383,7 @@ export const CENTRAL_REVIEW_SCENES = [
   "login-failed",
   "loading",
   "failure",
+  "received-mixed",
   "receive-off",
   "receive-pending",
   "receive-failure",
@@ -401,7 +402,7 @@ function centralAccountList(): ClaudeAccountList {
   const accounts: ClaudeAccount[] = [
     {
       id: "8f42c1a6-4b1e-4f5a-9ad3-0d6b1f5c2e71",
-      email: "eiaserinnys.central.primary@example.invalid",
+      email: "operator.central.primary@example.invalid",
       plan: "Max 20x",
       enabled: true,
       priority: 1,
@@ -410,7 +411,7 @@ function centralAccountList(): ClaudeAccountList {
       usage: {
         five_hour: { used_percent: 18, resets_at: isoIn(resetSoon) },
         seven_day: { used_percent: 64, resets_at: isoIn(resetHalf) },
-        fable_weekly: { used_percent: 22, resets_at: isoIn(resetSixty) },
+        scoped: [{ key: "model-a", label: "Model A", used_percent: 22, resets_at: isoIn(resetSixty) }],
       },
       observed_at: isoIn(nowSeconds - 5 * 60),
       blocked: null,
@@ -418,20 +419,20 @@ function centralAccountList(): ClaudeAccountList {
     },
     {
       id: "2d7a90fe-6c3b-4a18-b2f4-9e8d7c650a13",
-      email: "eiaserinnys.central.backup@example.invalid",
+      email: "operator.central.backup@example.invalid",
       plan: "Max 5x",
       enabled: true,
       priority: 2,
       auth_state: "needs_relogin",
       source: "local",
-      usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: isoIn(nowSeconds - 3 * DAY),
       blocked: null,
       active_sessions: 0,
     },
     {
       id: "c56e18b9-3f04-4d72-a0c8-51b9e2f74d68",
-      email: "eiaserinnys.central.archive.long.address@example.invalid",
+      email: "operator.central.archive.long.address@example.invalid",
       plan: "Pro",
       enabled: false,
       priority: 3,
@@ -440,7 +441,7 @@ function centralAccountList(): ClaudeAccountList {
       usage: {
         five_hour: { used_percent: 9, resets_at: isoIn(resetSoon) },
         seven_day: { used_percent: 31, resets_at: isoIn(resetWeek) },
-        fable_weekly: null,
+        scoped: [],
       },
       observed_at: isoIn(nowSeconds - 26 * HOUR),
       blocked: null,
@@ -457,18 +458,18 @@ function centralAccountList(): ClaudeAccountList {
       best_weekly_resets_at: isoIn(resetHalf),
       earliest_available_at: null,
     },
-    fable_pool: {
+    scoped_pools: { "model-a": {
       available_count: 1,
       total_count: 3,
       best_weekly_remaining_percent: 78,
       best_weekly_resets_at: isoIn(resetHalf),
       earliest_available_at: null,
-    },
+    } },
   };
 }
 
-function centralNodeAccounts(scene: CentralReviewScene): ClaudeAccountList {
-  const localAccounts: ClaudeAccount[] = scene === "receive-off" || scene === "receive-pending" || scene === "receive-failure" || scene === "receive-settings-error"
+function centralNodeAccounts(scene: CentralReviewScene, receive: boolean = scene !== "receive-off"): ClaudeAccountList {
+  const localAccounts: ClaudeAccount[] = scene === "received-mixed" || scene === "receive-off" || scene === "receive-pending" || scene === "receive-failure" || scene === "receive-settings-error"
     ? [
       {
         id: "local-4f1e2d3c",
@@ -481,7 +482,7 @@ function centralNodeAccounts(scene: CentralReviewScene): ClaudeAccountList {
         usage: {
           five_hour: { used_percent: 42, resets_at: isoIn(resetSoon) },
           seven_day: { used_percent: 36, resets_at: isoIn(resetWeek) },
-          fable_weekly: null,
+          scoped: [],
         },
         observed_at: isoIn(nowSeconds - 12 * 60),
         blocked: null,
@@ -495,14 +496,14 @@ function centralNodeAccounts(scene: CentralReviewScene): ClaudeAccountList {
         priority: 2,
         auth_state: "idle",
         source: "local",
-        usage: { five_hour: null, seven_day: null, fable_weekly: null },
+        usage: { five_hour: null, seven_day: null, scoped: [] },
         observed_at: isoIn(nowSeconds - 2 * DAY),
         blocked: null,
         active_sessions: 0,
       },
     ]
     : [];
-  const centralAccounts = scene === "empty"
+  const centralAccounts = scene === "empty" || !receive
     ? []
     : centralAccountList().accounts.map((account) => ({ ...account, source: "central" as const }));
   const total = localAccounts.length + centralAccounts.length;
@@ -516,7 +517,7 @@ function centralNodeAccounts(scene: CentralReviewScene): ClaudeAccountList {
       best_weekly_resets_at: total === 0 ? null : isoIn(resetHalf),
       earliest_available_at: null,
     },
-    fable_pool: null,
+    scoped_pools: {},
   };
 }
 
@@ -590,7 +591,7 @@ export function createCentralReviewRequest(scene: CentralReviewScene): typeof fe
       };
       // 설정을 받은 노드는 그 자리에서 계정 목록이 달라진다.
       const receive = settings.effective.find((entry) => entry.node_id === CENTRAL_NODE_ID)?.receive ?? true;
-      nodeList = receive ? centralNodeAccounts("accounts") : centralNodeAccounts("receive-off");
+      nodeList = centralNodeAccounts(scene, receive);
       return jsonData(settings);
     }
     if (path === "/api/claude-auth/central/logins" && method === "POST") {
@@ -701,7 +702,7 @@ export function ClaudeAccountPoolReviewSample({ state, loading = false }: { stat
 
 const pasGauges: UsageSummaryGauge[] = [
   { id: "claude", label: "Claude", remainingPercent: 87, resetAt: 1_793_280_000 },
-  { id: "fable", label: "Fable", remainingPercent: 82, resetAt: 1_793_280_000 },
+  { id: "scoped", label: "Model A", remainingPercent: 82, resetAt: 1_793_280_000 },
   { id: "codex", label: "Codex", remainingPercent: 64, resetAt: 1_793_280_000 },
 ];
 
@@ -722,10 +723,10 @@ function pasNode(availableCount: number): UsageSummaryNode {
       best_weekly_resets_at: "2026-10-29T14:00:00+09:00",
       earliest_available_at: "2026-10-28T14:30:00+09:00",
     },
-    fable_pool: null,
+    scoped_pools: {},
   };
   return {
-    nodeId: "eiaserinnys",
+    nodeId: "node-m",
     fetchedAt: "2026-10-28T09:11:00+09:00",
     stale: false,
     staleSince: null,

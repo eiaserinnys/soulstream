@@ -1,4 +1,5 @@
 import {
+  findModelPreset,
   selectModelPresets,
   UnknownModelPresetError,
   type ModelCatalogConfig,
@@ -16,6 +17,7 @@ import {
   ANTHROPIC_API_KEY_ENV,
   isModelPresetEnvResolvable,
 } from "./model_preset_env.js";
+import { ModelPresetSecretStore } from "./model_preset_secret_store.js";
 
 /**
  * A non-empty list of efforts, spelled the way the wire contract states it
@@ -40,6 +42,8 @@ function toAdvertisedEfforts(
 export interface AdvertisedModelPreset {
   id: string;
   label: string;
+  /** Present on a family-name entry: the numbered preset it currently points at. */
+  alias_of?: string;
   backend: ModelPreset["backend"];
   /** Resolved model id for orchestrator persistence during cross-node handoff. */
   model: string;
@@ -96,6 +100,7 @@ export interface ModelCatalogOptions {
  * for remote preset validation and usage attribution.
  */
 export class ModelCatalog {
+  readonly presetSecrets = new ModelPresetSecretStore();
   private readonly enabledGroups: readonly string[];
   private warnedNarrowedPresets = "";
 
@@ -156,9 +161,9 @@ export class ModelCatalog {
   }
 
   resolve(presetId: string): ModelPreset {
-    const preset = selectModelPresets(this.store.snapshot(), this.enabledGroups)
-      .find((candidate) => candidate.id === presetId
-        && (!this.options.enabledBackends || this.options.enabledBackends.includes(candidate.backend)));
+    const selectable = selectModelPresets(this.store.snapshot(), this.enabledGroups)
+      .filter((candidate) => !this.options.enabledBackends || this.options.enabledBackends.includes(candidate.backend));
+    const preset = findModelPreset(selectable, this.store.snapshot().preset_aliases, presetId);
     if (!preset) throw new UnknownModelPresetError(presetId);
     return this.narrowEfforts(preset).preset;
   }
@@ -166,35 +171,45 @@ export class ModelCatalog {
   advertise(
     processEnv: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
   ): AdvertisedModelPreset[] {
-    return this.list().map((preset) => {
-      const available = isModelPresetEnvResolvable(preset.env, processEnv);
-      const usesAnthropicApiKey = Boolean(preset.env?.[ANTHROPIC_API_KEY_ENV]);
-      // An explicit usage_provider wins: the OpenCode Go preset carries an
-      // Anthropic API key for its compatible endpoint but bills against Go.
-      const usageProvider = preset.usage_provider
-        ?? (usesAnthropicApiKey
-          ? null
-          : preset.backend === "claude" || preset.backend === "codex" || preset.backend === "antigravity"
-            ? preset.backend
-            : null);
-      const advertisedEfforts = toAdvertisedEfforts(preset.supported_efforts);
-      return {
-        id: preset.id,
-        label: preset.label,
-        backend: preset.backend,
-        model: preset.model,
-        available,
-        ...(!available ? { reason: "env_unresolved" as const } : {}),
-        usage_provider: usageProvider,
-        ...(usageProvider
-          ? { usage_model_id: preset.usage_model_id ?? preset.model }
-          : {}),
-        ...(advertisedEfforts ? { supported_efforts: advertisedEfforts } : {}),
-        ...(preset.default_effort
-          ? { default_effort: preset.default_effort }
-          : {}),
-      };
+    const advertised = this.list().map((preset) => this.advertisePreset(preset, processEnv));
+    const aliasEntries = (this.store.snapshot().preset_aliases ?? []).flatMap((alias) => {
+      const target = advertised.find((entry) => entry.id === alias.target);
+      return target ? [{ ...target, id: alias.id, label: alias.label, alias_of: alias.target }] : [];
     });
+    return [...aliasEntries, ...advertised];
+  }
+
+  private advertisePreset(
+    preset: ModelPreset,
+    processEnv: NodeJS.ProcessEnv | Record<string, string | undefined>,
+  ): AdvertisedModelPreset {
+    const available = isModelPresetEnvResolvable(preset.env, processEnv, this.presetSecrets);
+    const usesAnthropicApiKey = Boolean(preset.env?.[ANTHROPIC_API_KEY_ENV]);
+    // An explicit usage_provider wins: the OpenCode Go preset carries an
+    // Anthropic API key for its compatible endpoint but bills against Go.
+    const usageProvider = preset.usage_provider
+      ?? (usesAnthropicApiKey
+        ? null
+        : preset.backend === "claude" || preset.backend === "codex" || preset.backend === "antigravity"
+          ? preset.backend
+          : null);
+    const advertisedEfforts = toAdvertisedEfforts(preset.supported_efforts);
+    return {
+      id: preset.id,
+      label: preset.label,
+      backend: preset.backend,
+      model: preset.model,
+      available,
+      ...(!available ? { reason: "env_unresolved" as const } : {}),
+      usage_provider: usageProvider,
+      ...(usageProvider
+        ? { usage_model_id: preset.usage_model_id ?? preset.model }
+        : {}),
+      ...(advertisedEfforts ? { supported_efforts: advertisedEfforts } : {}),
+      ...(preset.default_effort
+        ? { default_effort: preset.default_effort }
+        : {}),
+    };
   }
 }
 
@@ -233,7 +248,7 @@ export interface ModelCatalogReannounceTarget {
  * snapshot, so no retry layer is needed here.
  */
 export function subscribeModelCatalogReannounce(params: {
-  store: Pick<ModelCatalogFileStore, "subscribe">;
+  store: { subscribe(listener: () => void): () => void };
   currentAdapter(): ModelCatalogReannounceTarget | null;
   logger?: ModelCatalogLogger;
 }): () => void {
@@ -260,12 +275,10 @@ export function subscribeModelCatalogReannounce(params: {
  * run. Both catalogue construction sites use this so a node can never advertise
  * an effort its own engine cannot deliver.
  */
-export function nodeEffortCapabilities(
-  codexAdapterMode: "sdk" | "app-server",
-): EffortCapabilities {
+export function nodeEffortCapabilities(): EffortCapabilities {
   return {
     claude: claudeTransportEfforts(),
-    codex: codexTransportEfforts(codexAdapterMode),
+    codex: codexTransportEfforts(),
     antigravity: antigravityTransportEfforts(),
   };
 }

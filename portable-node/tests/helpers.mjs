@@ -74,9 +74,6 @@ export async function makeSourceRepo(root) {
     recursive: true,
     filter: (source) => !source.includes(`${join(PORTABLE_SOURCE, ".state")}`),
   });
-  const catalogDir = join(repo, "packages/model-catalog/data");
-  await mkdir(catalogDir, { recursive: true });
-  await cp(join(PORTABLE_SOURCE, "../packages/model-catalog/data/model-catalog.yaml"), join(catalogDir, "model-catalog.yaml"));
   await writeFile(join(repo, ".gitignore"), "portable-node/.state/\n");
   await writeFile(join(repo, "README.md"), "source checkout\n");
   await git(repo, ["add", "-A"]);
@@ -388,6 +385,26 @@ export async function writeDefaults(root, upstream, overrides = {}) {
   const path = join(root, "defaults.json");
   await writeFile(path, JSON.stringify(defaults, null, 2));
   return path;
+}
+
+export async function seedNode(stateDir, upstream) {
+  await mkdir(stateDir, { recursive: true });
+  await writeFile(
+    join(stateDir, "node.json"),
+    `${JSON.stringify(
+      {
+        schema_version: 1,
+        node_id: "portable-test-node",
+        company_pc: false,
+        token: TOKEN,
+        upstream,
+        node_ws_url: `${upstream.replace(/^http/, "ws")}/ws/node`,
+        ports: {},
+      },
+      null,
+      2,
+    )}\n`,
+  );
 }
 
 export function launcherEnv({ stateDir, defaultsPath, lockPath, answers, extra = {} }) {

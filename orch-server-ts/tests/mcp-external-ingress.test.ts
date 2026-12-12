@@ -43,7 +43,7 @@ async function connect(era: "modern" | "legacy", url: URL) {
 }
 function assertInventory(tools: { name: string }[], era: "modern" | "legacy" = "legacy") {
   const definitions = mcpToolDefinitions.filter(d => d.audience === "all");
-  expect(tools).toHaveLength(64);
+  expect(tools).toHaveLength(62);
   expect(tools.map(t => t.name)).toEqual(definitions.map(d => d.name));
   expect(tools.map(t => t.name).sort()).toEqual(inventory.map(t => t.name));
   expect(tools.some(t => t.name === "run_card")).toBe(true);
@@ -52,7 +52,7 @@ function assertInventory(tools: { name: string }[], era: "modern" | "legacy" = "
     expect(tools.some(t=>t.name===name)).toBe(false);
   expect(cardTools.run_card.audience).toBe("all");
   expect(inventory.find(t => t.name === "create_card")!.inputSchema.properties).toHaveProperty("run");
-  expect(inventory).toHaveLength(64);
+  expect(inventory).toHaveLength(62);
   for (const tool of tools) {
     const expected = inventory.find(t => t.name === tool.name)!;
     // SDK2 modern list projection omits SDK1 execution.taskSupport. Compare every
@@ -96,6 +96,7 @@ describe("orchestrator dedicated external MCP ingress", () => {
     const { url } = await web(); const client = await connect(era, url);
     const { tools } = await client.listTools(); assertInventory(tools, era);
     expect(tools.some(t => t.name === "send_to_external_llm")).toBe(false);
+    for (const name of ["show_live_card_view", "list_live_cards"]) expect(tools.some(t => t.name === name)).toBe(true);
     expect((await client.listResources()).resources).toEqual(expect.arrayContaining([expect.objectContaining({ uri: LIVE_CARD_RESOURCE })]));
     expect(await client.readResource({ uri: LIVE_CARD_RESOURCE })).toMatchObject({ contents: [{ uri: LIVE_CARD_RESOURCE,
       mimeType: "text/html;profile=mcp-app", text: widgetHtml,

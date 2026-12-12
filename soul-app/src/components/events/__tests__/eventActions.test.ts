@@ -5,6 +5,7 @@ import {
   extractEventCopyText,
   formatTokenUsage,
 } from '../eventActions';
+import { usePublishOriginsStore } from '../../../store/publishOriginsStore';
 
 function ev(type: SessionEvent['type'], data: Record<string, unknown>): SessionEvent {
   return { id: '42', type, data };
@@ -138,13 +139,18 @@ describe('eventActions', () => {
       rate_limit_type: 'five_hour',
       resets_at: '2999-09-26T03:12:00.000Z',
     });
+    usePublishOriginsStore.setState({ systemTimezone: 'Asia/Seoul' });
 
-    const text = buildSystemEventText(event);
-    expect(text).toContain('5시간 한도');
-    expect(text).toContain('해제 시각');
-    expect(text).toContain('KST');
-    expect(text).toContain('남음');
-    expect(extractEventCopyText(event)).toBe(text);
+    try {
+      const text = buildSystemEventText(event);
+      expect(text).toContain('5시간 한도');
+      expect(text).toContain('해제 시각');
+      expect(text).toContain('9월 26일 12:12 GMT+9');
+      expect(text).toContain('남음');
+      expect(extractEventCopyText(event)).toBe(text);
+    } finally {
+      usePublishOriginsStore.getState().clear();
+    }
   });
 
   test('reset이 없으면 현재 오류 문구에 알려진 리밋 종류만 덧붙인다', () => {

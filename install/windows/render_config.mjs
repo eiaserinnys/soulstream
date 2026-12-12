@@ -5,17 +5,19 @@ import {
   chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { posix, win32 } from 'node:path';
-import { readInstallerText } from '../seed/locales/installer-text.mjs';
 import { readEnvValue } from './lib.mjs';
-import { PAS_DISALLOWED_TOOLS } from './pas_disallowed_tools.mjs';
 
 export const ATOM_API_KEY_RE = /^[A-Za-z0-9._~+/=-]+$/;
-const ATOM_SEED_NAMES = 'skill_catalog domain_catalog common_rules common_rules_extra codex_rules claude_common_rules coding_common_rules coding_common_rules_extra seosoyoung_rules seosoyoung_general seosoyoung_skills seosoyoung_rules_pas seosoyoung_skills_pas seosoyoung_rules_extra_pas card_orchestrator_root'.split(' ');
+// The agents a new install creates beside the backend agents, and which of them is the default PAS.
+export const DEFAULT_AGENT_SET = JSON.parse(readFileSync(new URL('../seed/default-agents.json', import.meta.url), 'utf8'));
+const ATOM_SEED_NAMES = [...new Set([
+  ...'skill_catalog domain_catalog common_rules common_rules_extra codex_rules claude_common_rules coding_common_rules coding_common_rules_extra'.split(' '),
+  ...DEFAULT_AGENT_SET.agents.flatMap((agent) => [...(agent.requires_seed ?? []),
+    ...agent.atom_contexts.filter((item) => item !== '{backend_rules}').map((item) => item.split(':')[0])]),
+])];
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-const BACKEND_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
-const BACKEND_RULES = { claude: 'claude_common_rules:5', codex: 'codex_rules:5' };
 
-const ORCH_KEYS = 'ENVIRONMENT HOST PORT DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP DATABASE_URL DASHBOARD_DIR SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS AUTH_BEARER_TOKEN JWT_SECRET DASHBOARD_ADMIN_PASSWORD TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN ATOM_ENABLED ATOM_SERVER_URL ATOM_PUBLIC_URL ATOM_API_KEY SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID AGY_CLI_PATH'.split(' ');
+const ORCH_KEYS = 'ENVIRONMENT HOST PORT DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP SOULSTREAM_INSTALL_LANGUAGE DATABASE_URL DASHBOARD_DIR SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS AUTH_BEARER_TOKEN JWT_SECRET DASHBOARD_ADMIN_PASSWORD TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN ATOM_ENABLED ATOM_SERVER_URL ATOM_PUBLIC_URL ATOM_API_KEY SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID AGY_CLI_PATH'.split(' ');
 const WORKER_KEYS = 'ENVIRONMENT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL SOULSTREAM_BACKENDS AUTH_BEARER_TOKEN JWT_SECRET PORTABLE_LOCAL_MCP_AUTHORIZATION HOST PORT MCP_INTERNAL_PORT MCP_ENABLED MCP_PATH MCP_REQUIRE_AUTH MCP_ALLOWED_HOSTS AGENTS_CONFIG_PATH AGENT_COMMON_FILES_DIR EVENT_OUTBOX_DIR INCOMING_FILE_DIR SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_STATE_DIR SOUL_RUNNER_ARTIFACT_DIR SOUL_RUNNER_RELEASES_DIR WORKTREE_MCP_ENABLED WORKTREE_PROJECTS_ROOT SESSION_ISOLATION_MODE CLAUDE_ACCOUNT_POOL_ENABLED ATOM_ENABLED ATOM_SERVER_URL ATOM_API_KEY CLAUDE_AUTH_TOKEN_PATH CODEX_ADAPTER_MODE CLAUDE_CODE_EXECPATH CODEX_CLI_PATH AGY_CLI_PATH DISABLE_AUTOUPDATER'.split(' ');
 const WIN_AGENT_HOME_KEYS = ['CLAUDE_ACCOUNTS_DIR', 'CLAUDE_SHARED_HOME_DIR', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME'];
 
@@ -37,15 +39,6 @@ const MCP_PROFILES = `profiles:
     name: PAS
     mcp_servers: [soulstream, atom]
 `;
-
-export function installDefaultsFromCatalog(catalogPath) {
-  const line = readFileSync(catalogPath, 'utf8').split('\n').find((x) => x.startsWith('install_defaults: '));
-  if (!line) throw new Error(`Cannot read install_defaults from model-catalog: ${catalogPath}`);
-  const defaults = JSON.parse(line.slice('install_defaults: '.length));
-  const values = [defaults?.backends?.claude, defaults?.backends?.codex, defaults?.backends?.antigravity, defaults?.profiles?.['card-orchestrator']];
-  if (!values.every((v) => typeof v === 'string' && v.length > 0)) throw new Error(`Invalid install_defaults in model-catalog: ${catalogPath}`);
-  return defaults;
-}
 
 // Seed names with a valid UUID; a value that is neither null nor a UUID is skipped with a warning.
 export function readAtomSeedMap(mapPath) {
@@ -70,79 +63,6 @@ export function readAtomApiKey(keyPath) {
   return key;
 }
 
-function atomContexts(nodes, items) {
-  let out = '';
-  for (const item of items) {
-    const [name, depth] = [item.slice(0, item.indexOf(':')), item.slice(item.indexOf(':') + 1)];
-    const node = nodes[name];
-    if (!node) continue;
-    out += depth === 'index'
-      ? `      - node_id: ${node}\n        depth: 1\n        titles_only: false\n        mode: index\n`
-      : `      - node_id: ${node}\n        depth: ${depth}\n        titles_only: false\n        include_ids: false\n`;
-  }
-  return out === '' ? '' : `    atom_contexts:\n${out}`;
-}
-
-export function renderAgents({ backends, defaults, nodes, workspace, root, path, lang = 'ko' }) {
-  const { profiles } = readInstallerText(lang);
-  const name = (id) => lang === 'ko' ? profiles[id] : JSON.stringify(profiles[id]);
-  const first = backends[0];
-  const rules = BACKEND_RULES[first];
-  const preset = (backend) => defaults.backends[backend];
-  const portrait = (name) => path.join(root, 'install', 'assets', 'portraits', name);
-  let out = 'agents:\n';
-  out += `  - id: seosoyoung
-    name: ${name('seosoyoung')}
-    backend: ${first}
-    default_preset: ${preset(first)}
-    workspace_dir: ${workspace}
-    disallowed_tools:
-      - Workflow
-      - ScheduleWakeup
-      - AskUserQuestion
-      - Skill
-      - ReportFindings
-      - ListAgents
-    claude_auto_memory_enabled: false
-    mcp_profile: default
-    portrait_path: ${portrait('seosoyoung.png')}
-`;
-  out += atomContexts(nodes, ['common_rules:5', 'common_rules_extra:index', rules, 'seosoyoung_rules:5', 'seosoyoung_skills:1'].filter(Boolean));
-  out += `  - id: seosoyoung-pas
-    name: ${name('seosoyoung-pas')}
-    backend: ${first}
-    default_preset: ${preset(first)}
-    workspace_dir: ${workspace}
-    disallowed_tools:
-${PAS_DISALLOWED_TOOLS.map((tool) => `      - ${tool}\n`).join('')}    context_scope: minimal
-    claude_auto_memory_enabled: false
-    mcp_profile: pas
-    portrait_path: ${portrait('seosoyoung-pas.png')}
-`;
-  out += atomContexts(nodes, ['common_rules:5', rules, 'seosoyoung_general:0', 'seosoyoung_rules_pas:5', 'seosoyoung_rules_extra_pas:index', 'seosoyoung_skills_pas:1'].filter(Boolean));
-  if (backends.includes('claude')) {
-    out += `  - id: card-orchestrator
-    name: ${name('card-orchestrator')}
-    backend: claude
-    default_preset: ${defaults.profiles['card-orchestrator']}
-    workspace_dir: ${workspace}
-    context_scope: minimal
-`;
-    out += atomContexts(nodes, ['card_orchestrator_root:5']);
-  }
-  for (const backend of backends) {
-    out += `  - id: ${backend}-default
-    name: ${BACKEND_NAMES[backend]}
-    backend: ${backend}
-    default_preset: ${preset(backend)}
-    workspace_dir: ${workspace}
-    mcp_profile: default
-`;
-    out += atomContexts(nodes, ['common_rules:5', 'common_rules_extra:index', 'coding_common_rules:5', 'coding_common_rules_extra:0', BACKEND_RULES[backend]].filter(Boolean));
-  }
-  return out;
-}
-
 export function renderEnvFiles(o) {
   const { platform, home, root, workspace, path, ports, secrets, atomApiKey, backends, nodes } = o;
   const win = platform === 'win32';
@@ -157,8 +77,9 @@ export function renderEnvFiles(o) {
     'HOST=127.0.0.1',
     `PORT=${ports.orch}`,
     'DEFAULT_EXECUTION_NODE_ID=local',
-    'DEFAULT_PAS_AGENT_ID=seosoyoung-pas',
+    `DEFAULT_PAS_AGENT_ID=${DEFAULT_AGENT_SET.default_pas_agent_id}`,
     'PERSISTENT_SESSION_BOOTSTRAP=true',
+    `SOULSTREAM_INSTALL_LANGUAGE=${o.lang ?? 'ko'}`,
     `DATABASE_URL=postgresql://soulstream:${secrets.dbPassword}@127.0.0.1:${ports.postgres}/soulstream`,
     `DASHBOARD_DIR=${path.join(root, 'unified-dashboard', 'dist')}`,
     `AUTH_BEARER_TOKEN=${secrets.bearer}`,
@@ -293,8 +214,6 @@ function linkClaudeMd({ platform, workspace, path, previousAgentsMd }) {
   return [`Kept your ${claude}.`];
 }
 
-// Copies the bundled skill scripts into the shared folder. Files the user added there are kept; files with the same
-// path as a bundled file are replaced on every run.
 function copyTree(source, target, path) {
   mkdirSync(target, { recursive: true });
   for (const entry of readdirSync(source, { withFileTypes: true })) {
@@ -308,7 +227,9 @@ function copyTree(source, target, path) {
 function syncCommonFiles(root, path) {
   const source = path.join(root, 'install', 'common-files');
   if (!existsSync(source)) throw new Error(`Missing bundled skill scripts: ${source}`);
-  copyTree(source, path.join(root, '.local', 'agent-common'), path);
+  const target = path.join(root, '.local', 'agent-common');
+  copyTree(source, target, path);
+  copyFileSync(path.join(root, 'scripts', 'check-ui-css.mjs'), path.join(target, 'skills', 'html-make', 'scripts', 'check-ui-css.mjs'));
 }
 
 /**
@@ -323,7 +244,6 @@ export function renderConfig(options) {
   const path = platform === 'win32' ? win32 : posix;
   const { home, root, backends } = options;
   const workspace = options.workspace ?? path.join(home, 'workspace');
-  const defaults = installDefaultsFromCatalog(path.join(root, 'packages', 'model-catalog', 'data', 'model-catalog.yaml'));
   const { nodes, warnings: seedWarnings } = readAtomSeedMap(path.join(root, 'config', '.atom-seed-map.json'));
   const atomApiKey = readAtomApiKey(path.join(root, '.atom-api-key'));
   mkdirSync(path.join(root, 'config'), { recursive: true });
@@ -341,7 +261,6 @@ export function renderConfig(options) {
   const agentsMdPath = path.join(workspace, 'AGENTS.md');
   const previousAgentsMd = existsSync(agentsMdPath) ? readFileSync(agentsMdPath) : null;
   const warnings = writeManaged(path.join(root, 'config', '.installer-managed.sha256'), [
-    { file: path.join(root, 'config', 'agents.yaml'), content: renderAgents({ backends, defaults, nodes, workspace, root, path, lang: options.lang }) },
     {
       file: path.join(root, 'config', 'mcp-registry.yaml'),
       content: `servers:

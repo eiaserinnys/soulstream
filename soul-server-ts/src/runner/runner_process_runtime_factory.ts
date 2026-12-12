@@ -69,7 +69,6 @@ type RunnerEnv = Pick<Env,
   | "SOUL_RUNNER_LEASE_TIMEOUT_MS"
   | "INCOMING_FILE_DIR"
   | "SOULSTREAM_NODE_ID"
-  | "CODEX_ADAPTER_MODE"
   | "CODEX_DETACHED_RESULT_RETENTION_MS"
   | "CODEX_APP_SERVER_REQUEST_TIMEOUT_MS"
   | "CODEX_APP_SERVER_STARTUP_TIMEOUT_MS"
@@ -81,7 +80,7 @@ type RunnerEnv = Pick<Env,
   | "CLAUDE_ACCOUNTS_DIR"
   | "MCP_INTERNAL_PORT"
   | "MCP_PATH"
-> & Partial<Pick<Env, "OPENCODE_CLI_PATH" | "AUTH_BEARER_TOKEN">>;
+> & Partial<Pick<Env, "AUTH_BEARER_TOKEN">>;
 
 /**
  * 호스트가 restricted(격리) 선택을 부를 때만 쓰는 확장 계약. 이 옵션은
@@ -185,7 +184,9 @@ export function createRunnerProcessRuntimeFactory(
   };
 
   const factory = ((task, agent, backend) => {
-    const runtimeMcpConfig = resolveRuntimeMcpConfig(options, agent);
+    if (backend === "opencode") {
+      throw new Error(`Agent ${agent.id}: the OpenCode backend ("opencode") is no longer supported`);
+    }
     const childProcessEnv = options.buildChildProcessEnv();
     const codexHome = backend === "codex"
       ? childProcessEnv.CODEX_HOME?.trim() || join(homedir(), ".codex")
@@ -205,12 +206,9 @@ export function createRunnerProcessRuntimeFactory(
       runtimeEnvIdentity: agentRuntimeEnvIdentity(agent),
       ...(options.modelCatalogPath ? { modelCatalogPath: options.modelCatalogPath } : {}),
       snapshotPath: release.runnerModuleRoot,
-      codexAdapterMode: options.env.CODEX_ADAPTER_MODE,
+      codexAdapterMode: "app-server" as const,
       codexCliPath: options.codexCliPath?.path,
       antigravityCliPath: options.antigravityCliPath?.path,
-      ...(backend === "opencode" && options.env.OPENCODE_CLI_PATH
-        ? { opencodeCliPath: options.env.OPENCODE_CLI_PATH }
-        : {}),
       codexDetachedResultRetentionMs:
         options.env.CODEX_DETACHED_RESULT_RETENTION_MS,
       codexAppServerRequestTimeoutMs:
@@ -231,7 +229,7 @@ export function createRunnerProcessRuntimeFactory(
       claudeRuntimeTurnTimeoutMs: options.env.CLAUDE_SESSION_RUNTIME_TURN_TIMEOUT_MS,
       runnerLeaseTimeoutMs: options.env.SOUL_RUNNER_LEASE_TIMEOUT_MS,
       incomingFileDir: options.env.INCOMING_FILE_DIR,
-      ...runtimeMcpConfig,
+      ...resolveRuntimeMcpConfig(options, agent),
       codexHome,
       rolloutRoot: codexHome ? join(codexHome, "sessions") : null,
       childProcessEnv,
@@ -262,7 +260,7 @@ export function createRunnerProcessRuntimeFactory(
     const config = registration.config;
     const spawnInput = spawnInputFromConfig(
       stateDirectory,
-      config,
+      { ...config, modelCatalogPath: options.modelCatalogPath },
       options.env.SOUL_RUNNER_LEASE_TIMEOUT_MS,
       options.releasePool,
       storedRuntimeMcpConfig(config),
@@ -369,10 +367,9 @@ export function spawnInputFromConfig(
     ...(config.runtimeEnvIdentity ? { runtimeEnvIdentity: config.runtimeEnvIdentity } : {}),
     ...(config.modelCatalogPath ? { modelCatalogPath: config.modelCatalogPath } : {}),
     snapshotPath: config.snapshotPath,
-    codexAdapterMode: config.codexAdapterMode,
+    codexAdapterMode: "app-server",
     ...(config.codexCliPath ? { codexCliPath: config.codexCliPath } : {}),
     ...(config.antigravityCliPath ? { antigravityCliPath: config.antigravityCliPath } : {}),
-    ...(config.opencodeCliPath ? { opencodeCliPath: config.opencodeCliPath } : {}),
     codexDetachedResultRetentionMs: config.codexDetachedResultRetentionMs,
     ...(config.codexAppServerRequestTimeoutMs === undefined
       ? {}

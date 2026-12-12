@@ -5,13 +5,8 @@ import {
   createLiveBoardAssetRouteProvider,
   type BoardAssetRouteProvider,
   type LiveBoardAssetStorage,
-  type LivePostgresSql,
 } from "../src/index.js";
-
-type SqlCall = {
-  text: string;
-  values: unknown[];
-};
+import { createSqlHarness } from "./sql_test_helpers.js";
 
 const endpoint = "https://" + "a".repeat(32) + ".r2.cloudflarestorage.com";
 
@@ -436,24 +431,6 @@ function createStorage(
     createPresignedGetUrl: vi.fn(async ({ storageKey }) =>
       `https://r2.example.test/get/${encodeURIComponent(storageKey)}`,
     ),
-  };
-}
-
-function createSqlHarness(
-  rowsFor: (text: string, values: unknown[]) => readonly Record<string, unknown>[] = () => [],
-) {
-  const calls: SqlCall[] = [];
-  const sql = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const text = strings.join("?");
-    calls.push({ text, values });
-    return rowsFor(text, values);
-  }) as unknown as LivePostgresSql;
-
-  return {
-    sql,
-    calls,
-    normalizedCalls: () =>
-      calls.map((call) => call.text.replace(/\s+/g, " ").trim()),
   };
 }
 

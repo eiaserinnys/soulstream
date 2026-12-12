@@ -3,7 +3,7 @@ import type { RouteMethod } from "../contract/route_registry.js";
 /**
  * Routes a portable node may call with its pairing credential. Everything the
  * node does with the orchestrator (`/ws/node`, host transports, attachments,
- * release delivery) has a row here; every other route belongs to the shared
+ * release delivery, runtime profiles) has a row here; every other route belongs to the shared
  * service token or a user identity.
  *
  * Patterns are the Fastify `routeOptions.url` values of the registered route,
@@ -21,6 +21,9 @@ export const nodeCredentialRouteAllowlist: readonly NodeCredentialRouteAllowlist
   { method: "POST", routeUrl: "/api/node-pair/poll" },
   { method: "GET", routeUrl: "/api/node/releases/current" },
   { method: "GET", routeUrl: "/api/node/releases/:source_commit" },
+  { method: "GET", routeUrl: "/api/agent-profiles/runtime" },
+  { method: "GET", routeUrl: "/api/model-catalog/runtime" },
+  { method: "GET", routeUrl: "/api/session-isolation/runtime" },
   { method: "POST", routeUrl: "/api/mcp/host/:tool" },
   { method: "POST", routeUrl: "/api/sessions/:session_id/intervene" },
   { method: "POST", routeUrl: "/api/session-deliveries/host/:operation" },

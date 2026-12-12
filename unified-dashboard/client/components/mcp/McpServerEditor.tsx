@@ -1,16 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
-import {
-  mcpRequestErrorText,
-  type Definition,
-  type McpConfig,
-  type McpIcon,
-  type McpProfile,
-  type McpServer,
-  type McpTestInput,
-  type McpTestResult,
-} from "../../lib/mcp-api";
+import { mcpRequestErrorText, type McpIcon } from "../../lib/mcp-api";
+import type { Definition, McpConfig, McpProfile, McpServer, McpTestInput, McpTestResult } from "../../../../packages/wire-schema/src/agent_profile_mcp";
 import {
   SettingsAlert,
   SettingsDetailHeader,
@@ -25,7 +17,7 @@ import {
   validateUnits,
   writeDefinition,
   type DefinitionDraft,
-} from "./definition";
+} from "../../../../packages/wire-schema/src/agent_profile_mcp_definition";
 
 type Props = {
   server: McpServer | null;
@@ -52,7 +44,7 @@ type Props = {
   test?(input: McpTestInput): Promise<McpTestResult>;
 };
 const empty = (): DefinitionDraft =>
-  readDefinition({ type: "streamable_http", config: { url: "" } });
+  readDefinition({ type: "streamable_http", config: { url: "" } }, () => crypto.randomUUID());
 
 export function McpServerEditor({
   server,
@@ -72,7 +64,7 @@ export function McpServerEditor({
   const [id, setId] = useState(server?.id ?? "");
   const [draft, setDraft] = useState<DefinitionDraft>(() =>
     server
-      ? readDefinition({ ...server, name: server.name ?? undefined })
+      ? readDefinition({ ...server, name: server.name ?? undefined }, () => crypto.randomUUID())
       : empty(),
   );
   const [scope, setScope] = useState<string[]>(
@@ -108,7 +100,7 @@ export function McpServerEditor({
     setId(server?.id ?? "");
     setDraft(
       server
-        ? readDefinition({ ...server, name: server.name ?? undefined })
+        ? readDefinition({ ...server, name: server.name ?? undefined }, () => crypto.randomUUID())
         : empty(),
     );
     setScope(
@@ -366,7 +358,7 @@ export function McpServerEditor({
                         setOverrides((current) => {
                           const next = { ...current };
                           if (checked)
-                            next[node] = readDefinition(writeDefinition(draft));
+                            next[node] = readDefinition(writeDefinition(draft), () => crypto.randomUUID());
                           else delete next[node];
                           return next;
                         });

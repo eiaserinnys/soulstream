@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "録音機能を使うには、マイクへのアクセス許可が必要です。",
+    "NSCameraUsageDescription": "Soulstreamがカメラにアクセスすることを許可してください。",
+    "NSPhotoLibraryUsageDescription": "Soulstreamが写真にアクセスすることを許可してください。",
+    "NSFaceIDUsageDescription": "SoulstreamがFace IDの生体認証データにアクセスすることを許可してください。"
+  }
+}

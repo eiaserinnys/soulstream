@@ -11,7 +11,6 @@ jest.mock('../useDeviceType', () => ({
   useDeviceType: () => mockDeviceType,
   deviceTypeToBaseKey: (device: string) => device === 'phone' ? 'phone' : 'tablet',
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../hooks/usePlannerReads', () => ({
   usePlannerFolderSessions: (...args: unknown[]) => mockUsePlannerTaskRuns(...args),
 }));
@@ -50,7 +49,7 @@ const folder = {
   page: { id: 'task', title: '시각 위계', metadata: {} },
   blocks: [],
   status: 'open',
-  assignee: '로젤린',
+  assignee: '라온빈',
   contextCount: 0,
   progress: null,
   sessions: [],
@@ -89,8 +88,8 @@ test.each([
     status: 'running',
     reviewRequired: true,
     reviewState: 'needs_review',
-    agentName: '로젤린',
-    nodeId: 'eiaserinnys',
+    agentName: '라온빈',
+    nodeId: 'node-m',
     createdAt: '2026-07-18T00:00:00.000Z',
     updatedAt: '2026-07-18T00:01:00.000Z',
   } satisfies Session;
@@ -131,14 +130,14 @@ test.each([
   expect(card.getByTestId('session-card-agent-avatar')).toBeTruthy();
   expect(card.getByText('검수 필요')).toBeTruthy();
   expect(card.queryByText('실행 중')).toBeNull();
-  expect(card.getByText('로젤린')).toBeTruthy();
-  expect(card.getByText('eiaserinnys')).toBeTruthy();
+  expect(card.getByText('라온빈')).toBeTruthy();
+  expect(card.getByText('node-m')).toBeTruthy();
   expect(card.getByTestId('session-card-time')).toBeTruthy();
   expect(StyleSheet.flatten(card.getByText('세션 카드 제목').props.style)).toMatchObject({
     fontSize: 16,
     lineHeight: 22,
   });
-  expect(StyleSheet.flatten(card.getByText('로젤린').props.style).fontSize).toBeLessThan(chatBody);
+  expect(StyleSheet.flatten(card.getByText('라온빈').props.style).fontSize).toBeLessThan(chatBody);
   expect(StyleSheet.flatten(card.getByTestId('session-card-pressable').props.style).minHeight).toBe(112);
   const sessionStyle = StyleSheet.flatten(card.getByTestId('session-card-pressable').props.style);
   expect(sessionStyle.paddingHorizontal).toBe(16);
@@ -174,8 +173,8 @@ test.each([
   expect(history.getByTestId(`task-run-avatar-${sessionId}`)).toBeTruthy();
   expect(history.getByText('검수 필요')).toBeTruthy();
   expect(history.queryByText('실행 중')).toBeNull();
-  expect(history.getByText('로젤린')).toBeTruthy();
-  expect(history.getByText('eiaserinnys')).toBeTruthy();
+  expect(history.getByText('라온빈')).toBeTruthy();
+  expect(history.getByText('node-m')).toBeTruthy();
   expect(history.getByTestId(`task-run-time-${sessionId}`)).toBeTruthy();
   expect(StyleSheet.flatten(history.getByText('세션 카드 제목').props.style).fontSize).toBe(16);
   const historyStyle = StyleSheet.flatten(history.getByTestId(`task-run-row-${sessionId}`).props.style);

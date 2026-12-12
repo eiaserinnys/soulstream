@@ -6,6 +6,6 @@ it("running intent reaches execution even when the card is already running", asy
   const card = {...reviewCard, status:"running" as const};
   const change = vi.fn();
   const detail = {card,reports:[],questions:[],sessions:[],comments:[]};
-  await performCardTransition({pending:false,load:async()=>detail,change},"running");
+  await performCardTransition({pending:false,load:async()=>detail,change},card,"running");
   expect(change).toHaveBeenCalledWith(card,"running",undefined);
 });

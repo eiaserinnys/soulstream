@@ -13,8 +13,6 @@ jest.mock('../../../theme/useDeviceType', () => ({
   useDeviceType: () => mockDeviceType,
   deviceTypeToBaseKey: (device: string) => device === 'phone' ? 'phone' : 'tablet',
 }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 jest.mock('react-native-enriched-markdown', () => {
   const React = require('react');
@@ -124,7 +122,8 @@ test('iPad 업무 제목은 공통 shell header 리듬을 쓴다', async () => {
     minHeight: TABLET_SHELL_LAYOUT.header.minHeight,
     paddingHorizontal: TABLET_SHELL_LAYOUT.header.paddingHorizontal,
     paddingVertical: TABLET_SHELL_LAYOUT.header.paddingVertical,
-    alignItems: 'flex-start',
+    alignItems: 'stretch',
+    flexDirection: 'column',
   }));
   expect(header.height).toBeUndefined();
   await settleTimers();
@@ -143,13 +142,13 @@ test('태블릿 폴더 제목은 세 줄 읽기에서 시작하고 누르면 세
   const text = screen.getByTestId('task-workspace-tablet-title-text');
   expect(text.props.numberOfLines).toBe(3);
   expect(text.props.ellipsizeMode).toBe('tail');
-  // 위아래 여백과 최소 높이는 바깥 Pressable이 갖고, 글자 Text는 여백 없이 줄 높이만 차지한다.
   const readStyle = StyleSheet.flatten(read.props.style);
   expect(readStyle).toMatchObject({
     flex: 1,
     flexDirection: 'row',
     minHeight: t.current.hitTarget.min,
     paddingVertical: verticalPadding,
+    marginTop: -verticalPadding,
   });
   const textStyle = StyleSheet.flatten(text.props.style);
   expect(textStyle).toMatchObject({ padding: 0 });
@@ -167,6 +166,7 @@ test('태블릿 폴더 제목은 세 줄 읽기에서 시작하고 누르면 세
     minHeight: t.current.hitTarget.min,
     maxHeight: Number.POSITIVE_INFINITY,
     paddingVertical: verticalPadding,
+    marginTop: -verticalPadding,
     paddingHorizontal: 0,
   });
   expect(inputStyle.height).toBeUndefined();

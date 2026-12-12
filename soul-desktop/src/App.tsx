@@ -5,6 +5,7 @@ import { checkReachability, describeError } from "./utils/url";
 import { decideStartup } from "./utils/launch";
 import { registerDashboardOrigin } from "./utils/origin";
 import { checkForUpdate } from "./utils/updater";
+import { useDesktopTranslation } from "./i18n";
 import Setup from "./pages/Setup";
 import Settings from "./pages/Settings";
 import ErrorPage from "./pages/Error";
@@ -13,6 +14,7 @@ import UpdateBanner from "./components/UpdateBanner";
 type AppState = "loading" | "setup" | "connecting" | "settings" | "error";
 
 function App() {
+  const { t } = useDesktopTranslation();
   const [state, setState] = useState<AppState>("loading");
   const [savedUrl, setSavedUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
@@ -66,7 +68,7 @@ function App() {
     try {
       await setServerUrl(url);
     } catch {
-      setErrorMessage("설정 저장에 실패했습니다.");
+      setErrorMessage(t("desktop.app.saveFailed"));
       setState("error");
       return;
     }
@@ -119,8 +121,8 @@ function App() {
               <div className="w-8 h-8 border-2 border-[var(--color-primary)] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
               <p className="text-[var(--color-text-muted)]">
                 {state === "loading"
-                  ? "설정을 불러오는 중..."
-                  : "서버에 연결하는 중..."}
+                  ? t("settings.loading")
+                  : t("desktop.app.connecting")}
               </p>
             </div>
           </div>

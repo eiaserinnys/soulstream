@@ -111,6 +111,7 @@
 | 취소 | Cancelled (status), Cancel (action) | 已取消（状态）、取消（操作） |
 | 확인 항목 | Check items | 检查项 |
 | 커멘트 | Comment | 评论 |
+| 작업 이력 | Work history | 工作记录 |
 | 선행 카드 | Prerequisite cards | 前置卡片 |
 | 인계 요약 | Handoff summary | 交接摘要 |
 | 지금 | Now | 当前情况 |
@@ -150,7 +151,7 @@
 | 검수할 출처 | Sources to review | 审核来源 |
 | 지속 지시 | Standing instructions | 常设指令 |
 | 대체 모델 | Fallback model | 备用模型 |
-| 노력 | Reasoning effort | 推理强度 |
+| 추론 강도 | Reasoning effort | 推理强度 |
 | 계정 여유 | Account headroom | 账号剩余配额 |
 | 세대 교체 | Generation changed | 会话换代 |
 | 검수 대기도 끝난 것으로 친다 | Count cards awaiting review as complete | 待审核视为已完成 |

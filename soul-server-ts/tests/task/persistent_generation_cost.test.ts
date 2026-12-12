@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { generationCostThresholds } from "../../src/task/persistent_generation_cost.js";
 import { firstCallCacheEstimate } from "../../src/task/persistent_decision_config.js";
-import { readFileSync } from "node:fs";
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
 
-const catalog = parseModelCatalogYaml(readFileSync(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url), "utf8"));
+const catalog = sampleModelCatalog();
 const bins = (id: string) => catalog.presets.find((preset) => preset.id === id)?.persistent_decision?.first_call_cache_bins;
 
 const profile = {
@@ -33,10 +32,8 @@ describe("generation cost thresholds", () => {
       .toMatchObject({ warmTokens: 120000, arrivalTokens: 120000 });
   });
   it("uses observed token-weighted cache fractions at idle bin boundaries", () => {
-    expect(firstCallCacheEstimate(bins("gemini-4-hydrogen"), 239.999)).toMatchObject({ fraction: 341836 / 441173, sampleCount: 4 });
-    expect(firstCallCacheEstimate(bins("gemini-4-hydrogen"), 240)).toMatchObject({ fraction: null, sampleCount: 0 });
-    expect(firstCallCacheEstimate(bins("gemini-4-argon"), 299.999)).toMatchObject({ fraction: 68117 / 1984754, sampleCount: 11 });
-    expect(firstCallCacheEstimate(bins("gemini-4-argon"), 300)).toMatchObject({ fraction: 1018136 / 5053005, sampleCount: 29 });
-    expect(firstCallCacheEstimate(bins("gemini-4-neon"), 300)).toEqual({ fraction: null, sampleCount: 0, cached: 0, input: 0 });
+    expect(firstCallCacheEstimate(bins("preset-d"), 239.999)).toMatchObject({ fraction: 90 / 100, sampleCount: 2 });
+    expect(firstCallCacheEstimate(bins("preset-d"), 240)).toMatchObject({ fraction: null, sampleCount: 0 });
+    expect(firstCallCacheEstimate(undefined, 300)).toEqual({ fraction: null, sampleCount: 0, cached: 0, input: 0 });
   });
 });

@@ -9,7 +9,7 @@ import { useNodeModelPresetCatalog } from "../lib/use-node-model-preset-catalog"
 import "./v3-folder-settings.css";
 
 export interface ReferenceDraft {
-  instance: "atom" | "atom-nl";
+  instance: "atom";
   nodeId: string;
   nodeTitle: string;
   depth: number;
@@ -98,7 +98,7 @@ export function ReferencePicker({ value, request, disabled, selectorOpen, onSele
     <section role="group" aria-labelledby={nodeLabel}>
       <strong id={nodeLabel}>{t("folders.settings.node")}</strong>
       <AtomNodeSelector presentation="inline" request={request} value={value.nodeId} selectedTitle={value.nodeTitle}
-        disabled={disabled || value.instance !== "atom"} open={selectorOpen} onOpenChange={onSelectorOpenChange} autoFocus
+        disabled={disabled} open={selectorOpen} onOpenChange={onSelectorOpenChange} autoFocus
         onStatusChange={onSelectorStatusChange}
         onChange={(nodeId, nodeTitle) => onChange({ ...value, nodeId, nodeTitle })} />
     </section>

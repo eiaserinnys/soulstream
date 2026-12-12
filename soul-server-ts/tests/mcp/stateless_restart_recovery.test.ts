@@ -196,7 +196,7 @@ describe("MCP stateless restart recovery", () => {
             backend: "codex",
             workspace_dir: "/tmp/codex-ws",
           },
-          source: "yaml",
+          source: "db",
           stale: false,
         }];
       },

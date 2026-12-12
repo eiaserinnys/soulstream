@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { cardDependencyStopReason, type CardDependency } from '../../../../packages/wire-schema/src/card_dependency_display';
@@ -16,6 +17,7 @@ export function CardDependencies({ dependencies, onOpenCard }: {
   dependencies: readonly CardDependency[];
   onOpenCard(cardId: string): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const metCount = dependencies.filter(dep => dep.met).length;
@@ -28,7 +30,7 @@ export function CardDependencies({ dependencies, onOpenCard }: {
   useEffect(() => { if (scrolls) list.current?.flashScrollIndicators(); }, [scrolls]);
   return <View testID="card-dependencies" style={styles.group}>
     <View style={styles.head}>
-      <Text accessibilityRole="header" style={styles.heading}>선행 카드</Text>
+      <Text accessibilityRole="header" style={styles.heading}>{translate('cards:dependencies')}</Text>
       <Text testID="card-dependencies-count" style={styles.count}>{`${metCount}/${dependencies.length}`}</Text>
     </View>
     <ScrollView ref={list} testID="card-dependencies-list" nestedScrollEnabled scrollEnabled={scrolls} style={maxListHeight ? { maxHeight: maxListHeight } : undefined}
@@ -37,7 +39,7 @@ export function CardDependencies({ dependencies, onOpenCard }: {
         const stopped = cardDependencyStopReason(dep) !== null;
         const status = cardDependencyStatus(dep);
         return <CompactTouchTarget key={dep.id} testID={`card-dependency-${dep.id}`} accessibilityRole="button"
-          accessibilityLabel={`${dep.number == null ? '' : `#${dep.number} `}${dep.title}, ${status.label}, 카드 열기`}
+          accessibilityLabel={`${dep.number == null ? '' : `#${dep.number} `}${dep.title}, ${status.label}, ${translate('cards:openCard')}`}
           frameStyle={styles.rowFrame} surfaceTestID={`card-dependency-surface-${dep.id}`}
           surfaceStyle={[styles.row, { borderColor: stopped ? t.colors.error : t.colors.border }]}
           onPress={() => onOpenCard(dep.id)}>

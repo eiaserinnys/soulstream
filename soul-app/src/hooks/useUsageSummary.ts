@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   applyUsageSummaryOutcome,
   selectUsageSummaryNode,
@@ -54,6 +55,7 @@ export function useUsageSummary({
   selectedNodeId = null,
   api,
 }: UseUsageSummaryOptions): UseUsageSummaryResult {
+  const { i18n } = useTranslation();
   const scopeKey = useAuthScopeGeneration();
   const [state, setState] = useState<UsageSummaryState>(EMPTY_STATE);
   const [reload, setReload] = useState(0);
@@ -103,7 +105,7 @@ export function useUsageSummary({
   const scopedState = state.scopeKey === scopeKey ? state : emptyState(scopeKey);
   const summary = scopedState.hideSummary ? null : scopedState.lastSuccess;
   const node = selectUsageSummaryNode(summary, nodeId, selectedNodeId) as AppUsageSummaryNode | null;
-  const gauges = useMemo(() => usageSummaryGaugesForApp(node), [node]);
+  const gauges = useMemo(() => usageSummaryGaugesForApp(node), [node, i18n.language]);
   const loadState = usageSummaryLoadState(scopedState.outcome, node !== null);
 
   return {

@@ -21,6 +21,8 @@ export function createCardBindingResolver(values:CardBindingValues):(name:string
   for(const [key,value] of Object.entries(values.command))bindings[`command.${key}`]=value;
   const lazy:Record<string,()=>unknown>={
     'command.wakeAt.iso':()=>values.command.wakeAt==null?null:new Date(String(values.command.wakeAt)).toISOString(),
+    'command.verificationCondition.nullable':()=>values.command.verificationCondition??null,
+    'command.verificationGeneration.nullable':()=>values.command.verificationGeneration??null,
     'command.waitingFor.trimmed':()=>values.command.waitingFor==null?null:String(values.command.waitingFor).trim(),
     'command.reason.trimmed':()=>values.command.reason==null?null:String(values.command.reason).trim(),
     ...values.lazy,

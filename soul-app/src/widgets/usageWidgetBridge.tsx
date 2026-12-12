@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AppState, Platform } from 'react-native';
 import { measureDiagnosticOperation } from '../lib/session-diagnostics-api';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { create } from 'zustand';
+import { getAppLanguage, translate } from '../i18n/appI18n';
+import type { Language } from '../../../packages/i18n/src/app';
 import { useAuthStore } from '../store/authStore';
 import { useSettingsStore } from '../store/settingsStore';
 
@@ -11,6 +14,7 @@ export const USAGE_WIDGET_KIND = 'UsageWidget';
 export const USAGE_WIDGET_SERVER_URL_KEY = 'usageWidget.serverURL';
 export const USAGE_WIDGET_AUTH_TOKEN_KEY = 'usageWidget.authToken';
 export const USAGE_WIDGET_LAST_SYNC_AT_KEY = 'usageWidget.lastSyncAt';
+export const USAGE_WIDGET_LANGUAGE_KEY = 'usageWidget.language';
 
 interface ExtensionStorageNativeModule {
   setString: (key: string, value: string, appGroup: string) => void;
@@ -26,6 +30,7 @@ export interface UsageWidgetBridgeDiagnostics {
   authTokenRecorded: boolean;
   lastSyncAt: string | null;
   error: string | null;
+  errorKey: 'moduleMissing' | 'writeUnverified' | 'writeFailed' | null;
 }
 
 type UsageWidgetBridgeStore = UsageWidgetBridgeDiagnostics & {
@@ -39,6 +44,7 @@ const initialDiagnostics: UsageWidgetBridgeDiagnostics = {
   authTokenRecorded: false,
   lastSyncAt: null,
   error: null,
+  errorKey: null,
 };
 
 export const useUsageWidgetBridgeDiagnostics = create<UsageWidgetBridgeStore>()(
@@ -61,6 +67,14 @@ function warnBridge(message: string) {
   if (__DEV__) console.warn(`[UsageWidgetBridge] ${message}`);
 }
 
+export function writeUsageWidgetLanguage(language: Language) {
+  try {
+    resolveNativeModule()?.setString(USAGE_WIDGET_LANGUAGE_KEY, language, USAGE_WIDGET_APP_GROUP);
+  } catch (cause) {
+    warnBridge(cause instanceof Error ? cause.message : 'App Group language write failed.');
+  }
+}
+
 export function syncUsageWidgetCredentials({
   serverUrl,
   jwt,
@@ -72,14 +86,14 @@ export function syncUsageWidgetCredentials({
 }): Omit<UsageWidgetBridgeDiagnostics, 'hydrated'> {
   const nativeModule = resolveNativeModule();
   if (!nativeModule) {
-    const error = 'ExtensionStorage 네이티브 모듈을 찾지 못했습니다.';
-    warnBridge(error);
+    warnBridge('ExtensionStorage native module not found.');
     return {
       nativeModuleAvailable: false,
       serverURLRecorded: false,
       authTokenRecorded: false,
       lastSyncAt: null,
-      error,
+      error: translate('app-sessions:widgetBridge.moduleMissing'),
+      errorKey: 'moduleMissing',
     };
   }
 
@@ -126,25 +140,26 @@ export function syncUsageWidgetCredentials({
     const writeVerified = serverURLRecorded === Boolean(normalizedServerUrl)
       && authTokenRecorded === Boolean(normalizedToken)
       && storedLastSyncAt === lastSyncAt;
-    const error = writeVerified ? null : 'App Group 기록을 다시 읽어 확인하지 못했습니다.';
-    if (error) warnBridge(error);
+    const errorKey = writeVerified ? null : 'writeUnverified';
+    if (errorKey) warnBridge('App Group write could not be verified by reading it back.');
 
     return {
       nativeModuleAvailable: true,
       serverURLRecorded,
       authTokenRecorded,
       lastSyncAt: storedLastSyncAt,
-      error,
+      error: errorKey && translate('app-sessions:widgetBridge.writeUnverified'),
+      errorKey,
     };
   } catch (cause) {
-    const error = cause instanceof Error ? cause.message : 'App Group 기록에 실패했습니다.';
-    warnBridge(error);
+    warnBridge(cause instanceof Error ? cause.message : 'App Group write failed.');
     return {
       nativeModuleAvailable: true,
       serverURLRecorded: false,
       authTokenRecorded: false,
       lastSyncAt: null,
-      error,
+      error: cause instanceof Error ? cause.message : translate('app-sessions:widgetBridge.writeFailed'),
+      errorKey: cause instanceof Error ? null : 'writeFailed',
     };
   }
 }
@@ -154,6 +169,7 @@ export function syncUsageWidgetCredentials({
  * 로그인·토큰 회전·서버 변경뿐 아니라 실제 background 복귀에도 같은 경로를 재실행한다.
  */
 export function UsageWidgetCredentialSync() {
+  const { i18n } = useTranslation();
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const jwt = useAuthStore((state) => state.jwt);
   const [hydrated, setHydrated] = useState(
@@ -178,13 +194,14 @@ export function UsageWidgetCredentialSync() {
 
   const synchronize = useCallback(() => {
     if (!hydrated) return;
+    writeUsageWidgetLanguage(getAppLanguage());
     const result = measureDiagnosticOperation(
       'usage_widget',
       30,
       () => syncUsageWidgetCredentials({ serverUrl, jwt }),
     );
     useUsageWidgetBridgeDiagnostics.setState({ hydrated: true, ...result });
-  }, [hydrated, jwt, serverUrl]);
+  }, [hydrated, i18n.language, jwt, serverUrl]);
 
   useEffect(() => {
     synchronize();

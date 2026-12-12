@@ -1,55 +1,77 @@
 import { useTranslation } from "react-i18next";
-import type { InputHTMLAttributes } from "react";
-import { Button } from "@seosoyoung/soul-ui";
+import { useLayoutEffect, useRef, type InputHTMLAttributes } from "react";
+import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
+import { Trash2 } from "lucide-react";
+import { ATOM_CONTEXT_MODES, CONDITION_FIELDS, conditionText, updateCondition, type AgentAtomContext as SharedAtomContext, type AtomContextMode } from "../../../packages/wire-schema/src/agent_profile_context";
 
-export type AppliesWhenField = "source" | "node_id" | "folder_id" | "agent" | "backend" | "os" | "card_role";
-export type AtomContextMode = "full" | "index" | "titles";
+export interface AgentAtomContext extends SharedAtomContext {}
 
-export interface AgentAtomContext {
-  node_id: string;
-  depth?: number;
-  titles_only?: boolean;
-  include_ids?: boolean;
-  mode?: AtomContextMode;
-  applies_when?: Record<string, unknown>;
+export const inputClassName = "mt-1 h-9 w-full rounded-floor border border-border bg-background px-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:h-8 sm:text-sm";
+
+export function SectionHeading({ title, actionLabel, onAction }: { title: string; actionLabel?: string; onAction?: () => void }) {
+  return (
+    <div className="mb-2 flex items-center justify-between">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {actionLabel && <Button type="button" size="sm" variant="outline" onClick={onAction}>{actionLabel}</Button>}
+    </div>
+  );
 }
 
-const CONDITION_FIELDS: ReadonlyArray<{ field: AppliesWhenField; label: string }> = [
-  { field: "source", label: "agents.context.callerSource" },
-  { field: "node_id", label: "agents.context.sessionNode" },
-  { field: "folder_id", label: "agents.context.folderId" },
-  { field: "agent", label: "agents.agent" },
-  { field: "backend", label: "agents.context.backend" },
-  { field: "os", label: "agents.context.os" },
-  { field: "card_role", label: "agents.context.cardRole" },
-];
-
-export const inputClassName = "mt-1 h-8 w-full rounded-floor border border-border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background";
-
-export function LabeledInput({ label, value, onChange, ...props }: {
+export function LabeledInput({ label, value, onChange, labelClassName = "", labelTextClassName = "", ...props }: {
   label: string;
+  labelClassName?: string;
+  labelTextClassName?: string;
   value: string;
   onChange: (value: string) => void;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   return (
-    <label className="text-xs font-medium">
-      {label}
+    <label className={`block text-xs font-medium ${labelClassName}`}>
+      <span className={labelTextClassName}>{label}</span>
       <input aria-label={label} className={inputClassName} value={value} onChange={(event) => onChange(event.target.value)} {...props} />
     </label>
   );
 }
 
-export function AgentAtomContextFields({ context, index, onChange, onRemove }: {
+export function RowDeleteButton({ label, onClick }: { label: string; onClick(): void }) {
+  return (
+    <div className="flex h-9 items-center self-end sm:h-8">
+      <DashboardIconCap size="small" label={label} onClick={onClick}>
+        <Trash2 className="size-4" aria-hidden="true" />
+      </DashboardIconCap>
+    </div>
+  );
+}
+
+export function useRowFocus(rowCount: number) {
+  const rows = useRef<HTMLDivElement>(null);
+  const add = useRef<HTMLDivElement>(null);
+  const rowToFocus = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const index = rowToFocus.current;
+    if (index === null) return;
+    rowToFocus.current = null;
+    const fields = rows.current!.querySelectorAll<HTMLElement>("[data-row-focus]");
+    (fields[Math.min(index, fields.length - 1)] ?? add.current!.querySelector("button")!).focus();
+  }, [rowCount]);
+  return { rows, add, focusRow: (index: number) => { rowToFocus.current = index; } };
+}
+
+export function AgentAtomContextFields({ context, index, title, onChange, onRemove }: {
   context: AgentAtomContext;
   index: number;
+  title?: string;
   onChange: (context: AgentAtomContext) => void;
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-floor border border-border bg-muted/10 p-3">
+      {title && (
+        <p className="mb-2 truncate text-sm font-semibold" title={title} data-testid="atom-context-summary" data-v3-selectable-content="true">{title}</p>
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 lg:grid-cols-[minmax(0,1fr)_7rem_5rem_auto]">
         <div className="col-span-full min-w-0 lg:col-span-1"><LabeledInput
+          data-row-focus=""
           label="Atom node UUID"
           value={context.node_id}
           onChange={(value) => onChange({ ...context, node_id: value })}
@@ -62,9 +84,7 @@ export function AgentAtomContextFields({ context, index, onChange, onRemove }: {
             value={context.mode ?? "full"}
             onChange={(event) => onChange({ ...context, mode: event.target.value as AtomContextMode })}
           >
-            <option value="full">full</option>
-            <option value="index">index</option>
-            <option value="titles">titles</option>
+            {ATOM_CONTEXT_MODES.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
           </select>
         </label>
         <LabeledInput
@@ -77,7 +97,7 @@ export function AgentAtomContextFields({ context, index, onChange, onRemove }: {
             onChange(value === "" ? withoutDepth : { ...context, depth: Number(value) });
           }}
         />
-        <Button type="button" size="sm" variant="ghost" className="mt-5" onClick={onRemove}>{t("agents.delete")}</Button>
+        <RowDeleteButton label={t("agents.context.remove", { number: index + 1 })} onClick={onRemove} />
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-3">
         {CONDITION_FIELDS.map(({ field, label }) => (
@@ -92,32 +112,4 @@ export function AgentAtomContextFields({ context, index, onChange, onRemove }: {
       </div>
     </div>
   );
-}
-
-export function conditionSummary(appliesWhen: AgentAtomContext["applies_when"]): string {
-  if (!appliesWhen) return "";
-  return Object.entries(appliesWhen)
-    .map(([field, value]) => {
-      const text = conditionText(value);
-      return text ? `${field}: ${text}` : "";
-    })
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function updateCondition(context: AgentAtomContext, field: AppliesWhenField, text: string): AgentAtomContext {
-  const appliesWhen = { ...(context.applies_when ?? {}) };
-  const values = text.split(",").map((value) => value.trim()).filter(Boolean);
-  if (values.length > 0) appliesWhen[field] = values;
-  else delete appliesWhen[field];
-  if (Object.keys(appliesWhen).length === 0) {
-    const { applies_when: _removed, ...withoutCondition } = context;
-    return withoutCondition;
-  }
-  return { ...context, applies_when: appliesWhen };
-}
-
-function conditionText(value: unknown): string {
-  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string").join(", ");
-  return typeof value === "string" ? value : "";
 }

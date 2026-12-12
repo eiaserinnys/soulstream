@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardStatusPicker, type CardStatusHandle } from "./CardStatusPicker";
 import { reviewCard } from "./components-review-fixtures";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+enableReactAct();
 let element:HTMLDivElement,root:Root;
 const detail=():CardDetail=>({card:{...reviewCard,status:"review",version:7},reports:[{id:"report",title:"보고",body:"보고",format:"markdown",createdAt:"",sessionId:null}],questions:[],sessions:[]});
-beforeEach(()=>{element=document.createElement("div");document.body.append(element);root=createRoot(element);});
+beforeEach(()=>{({ container: element, root } = createDomView());});
 afterEach(async()=>{await act(()=>root.unmount());element.remove();});
 const button=(label:string)=>[...document.querySelectorAll<HTMLButtonElement>("button")].find(x=>x.getAttribute("aria-label")===label || x.getAttribute("data-slot")==="button" && x.textContent===label)!;
 const click=async(label:string)=>act(async()=>{button(label).click();await new Promise(done=>setTimeout(done,20));});
@@ -138,26 +139,23 @@ it("moves focus to the current color on entry and preserves a later keyboard cho
  await act(()=>root.render(<CardStatusPicker card={reviewCard} control={control} onOpen={onOpen}/>));
  expect(document.activeElement).toBe(button("연보라"));
 });
-it("waits for requestColor loading without focusing Back, then focuses the current color once",async()=>{
+it("offers the known color during requestColor loading without focusing Back, and focuses it once",async()=>{
  const d=detail();d.card.color="blue";
  let resolve!:(value:CardDetail)=>void;
  const load=vi.fn().mockReturnValue(new Promise<CardDetail>(done=>{resolve=done;}));
  const change=vi.fn(),changeColor=vi.fn(),onOpen=vi.fn(),handle:{current:CardStatusHandle|null}={current:null};
- await act(()=>root.render(<CardStatusPicker card={reviewCard} control={{pending:false,load,change,changeColor}} onOpen={onOpen} ref={handle}/>));
+ await act(()=>root.render(<CardStatusPicker card={d.card} control={{pending:false,load,change,changeColor}} onOpen={onOpen} ref={handle}/>));
  await act(async()=>{handle.current?.requestColor();await Promise.resolve();});
- expect(button("하늘").disabled).toBe(true);
+ expect(button("하늘").disabled).toBe(false);
  await act(async()=>{await new Promise(done=>setTimeout(done,40));});
- expect(document.activeElement).not.toBe(button("돌아가기"));
+ expect(document.activeElement).toBe(button("하늘"));
  const currentFocus=vi.spyOn(button("하늘"),"focus");
- vi.useFakeTimers();
  try {
   await act(async()=>{resolve(d);await Promise.resolve();});
-  expect(button("하늘").disabled).toBe(false);
+  await act(()=>root.render(<CardStatusPicker card={d.card} control={{pending:false,load,change,changeColor}} onOpen={onOpen} ref={handle}/>));
   expect(document.activeElement).toBe(button("하늘"));
-  expect(currentFocus).toHaveBeenCalledTimes(1);
-  await act(()=>root.render(<CardStatusPicker card={reviewCard} control={{pending:false,load,change,changeColor}} onOpen={onOpen} ref={handle}/>));
-  expect(currentFocus).toHaveBeenCalledTimes(1);
- } finally {vi.useRealTimers();currentFocus.mockRestore();}
+  expect(currentFocus).not.toHaveBeenCalled();
+ } finally {currentFocus.mockRestore();}
 });
 it("keeps a color conflict in the existing error and refresh flow before another save",async()=>{
  const d=detail();d.card.color="blue";
@@ -176,9 +174,9 @@ it("does not expose color editing for a status control without a color writer",a
  expect(document.querySelector('[aria-label="카드 색상 목록"]')).toBeNull();
  expect([...document.querySelectorAll('[data-card-status-picker] button')].some(x=>x.textContent?.includes("카드 색상"))).toBe(false);
 });
-it("keeps loading and failures unselectable, ignores closed late responses, and refreshes on reopening",async()=>{
+it("stays selectable while loading, blocks after a failed read, ignores closed late responses, and refreshes on reopening",async()=>{
  let resolve!:(d:CardDetail)=>void;const load=vi.fn().mockReturnValueOnce(new Promise<CardDetail>(done=>{resolve=done;})).mockRejectedValueOnce(new Error("읽기 실패")).mockResolvedValue(detail());
- const c=await render(load);await click("카드 상태 변경");expect(button("완료").disabled).toBe(true);
+ const c=await render(load);await click("카드 상태 변경");expect(button("완료").disabled).toBe(false);
  await click("카드 상태 변경");await act(()=>resolve(detail()));expect(document.querySelector('[data-card-status-picker]')).toBeNull();
  await click("카드 상태 변경");expect(button("완료").disabled).toBe(true);await click("다시 불러오기");expect(load).toHaveBeenCalledTimes(3);
  expect(button("완료").disabled).toBe(false);expect(c.change).not.toHaveBeenCalled();

@@ -7,10 +7,10 @@ import { assemblePreparedContext } from "../../src/context/prepared_context_asse
 import type { Task } from "../../src/task/task_models.js";
 
 const agent: AgentProfile = {
-  id: "roselin",
-  name: "로젤린",
+  id: "agent-q",
+  name: "라온빈",
   backend: "claude",
-  workspace_dir: "/tmp/roselin",
+  workspace_dir: "/tmp/agent-q",
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {

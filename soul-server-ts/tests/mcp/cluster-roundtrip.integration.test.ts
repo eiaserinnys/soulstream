@@ -1,9 +1,7 @@
 import { mcpToolDefinitions } from "@soulstream/mcp-contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { withMcpRequestContext, type McpRequestContext } from "../../src/mcp/request_context.js";
+import type { McpRequestContext } from "../../src/mcp/request_context.js";
+import { callThroughMcpClient, recurringJobCreate as create, remoteSessionArgs as remote } from "../helpers/mcp_roundtrip_cases.js";
 import { registerRecurringJobTools } from "../../src/mcp/tools/recurring_jobs.js";
 import { registerCardOrchestrationTools } from "../../src/mcp/tools/card_orchestration.js";
 import { registerMultiNodeTools } from "../../src/mcp/tools/multi_node.js";
@@ -16,8 +14,7 @@ const clusterToolNames = [
   "get_card_orchestration_settings", "update_card_orchestration_settings",
   "list_nodes", "list_node_agents", "list_node_model_presets", "reflect_cluster_brief",
   "get_central_agent_profile", "update_central_agent_profile", "delete_central_agent_profile",
-  "plan_remote_agent_profile_update", "apply_remote_agent_profile_update",
-  "list_remote_agents_config_snapshots", "rollback_remote_agents_config", "create_remote_agent_session",
+  "create_remote_agent_session",
 ] as const;
 
 describe("cluster MCP contract availability", () => {
@@ -27,9 +24,6 @@ describe("cluster MCP contract availability", () => {
 });
 
 const context: McpRequestContext = { callerSessionId: "caller" };
-const create = { name: "새 작업", prompt: "수행", timezone: "Asia/Seoul", schedule_expressions: ["0 9 * * *"], idempotency_key: "create-key", node_id: "node-a", agent_id: "roselin", model_preset: null, folder_id: "allowed-folder" };
-const profile = { id: "roselin", name: "로젤린", backend: "codex", workspace_dir: "/test/worker", aliases: ["별칭"] };
-const remote = { node_id: "node-a", agent_id: "roselin", model_preset: "sol", prompt: "수행" };
 type Case = readonly [label: string, name: string, args: Record<string, unknown>, context?: McpRequestContext, fails?: boolean, offline?: boolean];
 const cases: Case[] = [
   ["list recurring", "list_recurring_jobs", {}],
@@ -60,7 +54,7 @@ const cases: Case[] = [
   ["get settings", "get_card_orchestration_settings", {}],
   ["update settings", "update_card_orchestration_settings", { policy, expectedVersion: 1 }],
   ["settings mismatch", "get_card_orchestration_settings", { caller_session_id: "other" }, context, true],
-  ["settings non-admin", "get_card_orchestration_settings", {}, { callerSessionId: "limited" }, true],
+  ["settings non-admin", "get_card_orchestration_settings", {}, { callerSessionId: "limited" }],
   ["settings decision", "get_card_orchestration_settings", {}, { callerSessionId: "decision" }, true],
   ["settings no session", "update_card_orchestration_settings", { policy, expectedVersion: 1 }, {}, true],
   ["settings version", "update_card_orchestration_settings", { policy, expectedVersion: 999 }, context, true],
@@ -68,14 +62,6 @@ const cases: Case[] = [
   ["list agents", "list_node_agents", { node_id: "node-a" }],
   ["list presets", "list_node_model_presets", { node_id: "node-a" }],
   ["reflect brief", "reflect_cluster_brief", {}],
-  ["profile plan", "plan_remote_agent_profile_update", { node_id: "node-a", profile, create_if_missing: true, includeTextDiff: true }],
-  ["profile apply", "apply_remote_agent_profile_update", { node_id: "node-a", profile, expectedConfigChecksum: "checksum", include_text_diff: true }],
-  ["snapshots", "list_remote_agents_config_snapshots", { node_id: "node-a" }],
-  ["rollback id", "rollback_remote_agents_config", { node_id: "node-a", snapshot_id: "snapshot", includeTextDiff: true }],
-  ["rollback path", "rollback_remote_agents_config", { node_id: "node-a", snapshot_path: "/test/snapshot.yaml" }],
-  ["rollback missing selector", "rollback_remote_agents_config", { node_id: "node-a" }, context, true],
-  ["profile invalid", "plan_remote_agent_profile_update", { node_id: "node-a", profile: { ...profile, max_turns: 0 } }, context, true],
-  ["profile missing transport", "plan_remote_agent_profile_update", { node_id: "node-a", profile }, context, true, true],
   ["remote inherited folder", "create_remote_agent_session", remote],
   ["remote explicit folder", "create_remote_agent_session", { ...remote, folder_id: "forbidden-folder" }],
   ["remote null folder", "create_remote_agent_session", { ...remote, folder_id: null }],
@@ -92,8 +78,6 @@ for (const [name, args] of [
   ["run_recurring_job", { job_id: "missing", idempotency_key: "run" }], ["archive_recurring_job", { job_id: "missing", expected_version: 1 }],
   ["list_recurring_job_runs", { job_id: "missing" }],
   ["list_node_agents", { node_id: "missing" }], ["list_node_model_presets", { node_id: "missing" }],
-  ["plan_remote_agent_profile_update", { node_id: "missing", profile }], ["apply_remote_agent_profile_update", { node_id: "missing", profile }],
-  ["list_remote_agents_config_snapshots", { node_id: "missing" }], ["rollback_remote_agents_config", { node_id: "missing", snapshot_id: "snapshot" }],
   ["create_remote_agent_session", { ...remote, node_id: "missing" }],
 ] as const) cases.push([`${name} absent resource`, name, args, context, true]);
 
@@ -102,21 +86,16 @@ describe("cluster MCP roundtrip", () => {
   beforeAll(async () => { fixture = await createClusterRoundtripFixture(); });
   afterAll(async () => { await fixture?.app.close(); fixture?.registry.disconnectNode("node-a", "test complete"); });
   async function call(name: string, args: Record<string, unknown>, requestContext: McpRequestContext, runtime = fixture.runtime) {
-    const server = new McpServer({ name: "cluster-parity", version: "1" });
-    registerRecurringJobTools(server, runtime);
-    registerCardOrchestrationTools(server, runtime);
-    registerMultiNodeTools(server, runtime);
-    const client = new Client({ name: "parity-client", version: "1" });
-    const [ct, st] = InMemoryTransport.createLinkedPair();
-    try {
-      await server.connect(st); await client.connect(ct);
-      return await withMcpRequestContext(requestContext, () => client.callTool({ name, arguments: args }));
-    } finally { await client.close(); await server.close(); }
+    return callThroughMcpClient(server => {
+      registerRecurringJobTools(server, runtime);
+      registerCardOrchestrationTools(server, runtime);
+      registerMultiNodeTools(server, runtime);
+    }, requestContext, name, args);
   }
   it("creates a session with the source session's folder through the HTTP route", async () => {
     fixture.seed();
     const response = await fixture.app.inject({ method: "POST", url: "/api/sessions", headers: { authorization: "Bearer service-token" }, payload: {
-      nodeId: "node-a", profile: "roselin", prompt: "수행", sourceSessionId: "caller",
+      nodeId: "node-a", profile: "agent-q", prompt: "수행", sourceSessionId: "caller",
     } });
     expect(response.statusCode, response.body).toBe(201);
     expect(fixture.sent[0]).toMatchObject({ type: "create_session", folderId: "inherited-folder" });

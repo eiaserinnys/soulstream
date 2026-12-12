@@ -16,9 +16,6 @@
     "add_persistent_instruction": {
       "category": "deny"
     },
-    "apply_remote_agent_profile_update": {
-      "category": "deny"
-    },
     "approve_node_pairing": {
       "category": "deny"
     },
@@ -37,6 +34,9 @@
     "background_claude_tasks": {
       "category": "allow"
     },
+    "call_settings_api": {
+      "category": "deny"
+    },
     "batch_page_operations": {
       "category": "allow"
     },
@@ -45,6 +45,9 @@
     },
     "bulk_set_card_status": {
       "category": "deny"
+    },
+    "close_request": {
+      "category": "allow"
     },
     "create_agent_session": {
       "category": "inherit",
@@ -113,9 +116,6 @@
     "find_page": {
       "category": "allow"
     },
-    "get_agents_config": {
-      "category": "deny"
-    },
     "get_backlinks": {
       "category": "allow"
     },
@@ -132,6 +132,9 @@
       "category": "allow"
     },
     "get_custom_view": {
+      "category": "allow"
+    },
+    "get_delivery": {
       "category": "allow"
     },
     "get_event_ingress_delivery_latency": {
@@ -176,9 +179,6 @@
     "get_session_turn_summaries": {
       "category": "allow"
     },
-    "list_agents_config_snapshots": {
-      "category": "allow"
-    },
     "list_card_notes": {
       "category": "allow"
     },
@@ -194,6 +194,9 @@
     "list_custom_views": {
       "category": "allow"
     },
+    "list_deliveries": {
+      "category": "allow"
+    },
     "list_event_ingress_dead_letters": {
       "category": "allow"
     },
@@ -204,9 +207,6 @@
       "category": "allow"
     },
     "list_folders": {
-      "category": "allow"
-    },
-    "list_live_cards": {
       "category": "allow"
     },
     "list_local_agents": {
@@ -243,9 +243,6 @@
       "category": "allow"
     },
     "list_recurring_jobs": {
-      "category": "allow"
-    },
-    "list_remote_agents_config_snapshots": {
       "category": "allow"
     },
     "list_session_events": {
@@ -293,22 +290,10 @@
     "patch_custom_view": {
       "category": "allow"
     },
-    "plan_agent_mcp_profile_update": {
-      "category": "deny"
-    },
-    "plan_agent_profile_update": {
-      "category": "deny"
-    },
-    "plan_remote_agent_profile_update": {
-      "category": "deny"
-    },
     "preview_recurring_schedule": {
       "category": "allow"
     },
     "publish_chat_ui": {
-      "category": "allow"
-    },
-    "put_report_entry": {
       "category": "allow"
     },
     "put_skill_lint_report": {
@@ -331,9 +316,6 @@
     },
     "register_existing_mcp_agent": {
       "category": "deny"
-    },
-    "remove_report_entry": {
-      "category": "allow"
     },
     "remove_worktree": {
       "category": "guarded",
@@ -363,16 +345,13 @@
     "revoke_node_credential": {
       "category": "deny"
     },
-    "rollback_agents_config": {
-      "category": "deny"
-    },
-    "rollback_remote_agents_config": {
-      "category": "deny"
-    },
     "run_card": {
       "category": "deny"
     },
     "run_recurring_job": {
+      "category": "deny"
+    },
+    "run_tool_sequence": {
       "category": "deny"
     },
     "search_cards": {
@@ -390,6 +369,9 @@
     "search_skills": {
       "category": "allow"
     },
+    "send_message_to_coordinator": {
+      "category": "allow"
+    },
     "send_message_to_session": {
       "category": "guarded",
       "guard": "message-recipient"
@@ -397,13 +379,10 @@
     "send_to_external_llm": {
       "category": "allow"
     },
-    "set_agent_atom_contexts": {
-      "category": "deny"
-    },
-    "set_agent_mcp_profile": {
-      "category": "deny"
-    },
     "set_card_depends_on": {
+      "category": "allow"
+    },
+    "set_card_links": {
       "category": "allow"
     },
     "set_card_items": {
@@ -428,9 +407,6 @@
     "set_session_persistent": {
       "category": "deny"
     },
-    "show_live_card_view": {
-      "category": "allow"
-    },
     "start_card_work": {
       "category": "allow"
     },
@@ -445,9 +421,6 @@
     },
     "unarchive_folder": {
       "category": "allow"
-    },
-    "update_agent_profile": {
-      "category": "deny"
     },
     "update_card_brief": {
       "category": "allow"
@@ -488,39 +461,7 @@
   },
   "localMcp": {
     "requiredServerId": "soulstream",
-    "optional": [
-      {
-        "serverId": "atom",
-        "nodeId": "eiaserinnys",
-        "port": 4200,
-        "envExports": [
-          {
-            "name": "ATOM_SERVER_URL",
-            "source": "origin"
-          },
-          {
-            "name": "ATOM_API_KEY",
-            "source": "header",
-            "header": "x-api-key"
-          }
-        ]
-      },
-      {
-        "serverId": "serendipity",
-        "nodeId": "eiaserinnys",
-        "port": 4002
-      },
-      {
-        "serverId": "outline",
-        "nodeId": "eiaserinnys",
-        "port": 3103
-      },
-      {
-        "serverId": "outline",
-        "nodeId": "eias-linegames-wsl",
-        "port": 3103
-      }
-    ]
+    "optional": []
   },
   "filesystem": {
     "sessionWorktreeRelativeRoot": ".projects/.isolated",
@@ -531,110 +472,15 @@
       ".local/artifacts"
     ],
     "additionalSensitiveRoots": [
-      "/home/eias/.claude",
-      "/home/eias/.claude-accounts",
-      "/home/eias/.claude-accounts/profiles",
-      "/home/eias/.codex",
-      "/home/eias/.gemini",
-      "/home/eias/.pm2",
-      "/home/eias/haniel-root/haniel.yaml",
-      "/home/eias/haniel-root/services/soulstream",
-      "/home/eias/migration/netcup-core-bootstrap/prod-state",
-      "/home/eias/migration/netcup-core-bootstrap/production-staging/config",
-      "/home/eias/migration/netcup-core-bootstrap/production-staging/control",
-      "/home/eias/migration/netcup-core-bootstrap/production-staging/haniel-orchestrator",
-      "/home/eias/migration/netcup-core-bootstrap/production-staging/secrets",
-      "/home/eias/migration/netcup-core-bootstrap/production-staging/sentinel-shared",
       "/etc/ssh/ssh_config.d",
       "/mnt",
       "/run/WSL",
       "/run/docker.sock",
       "/run/user",
-      "/var/run/docker.sock",
-      "/home/eias/migration",
-      "/home/eias/services",
-      "/home/eias/backups",
-      "/home/eias/cron-jobs",
-      "/home/eias/deploy-rollback",
-      "/home/eias/.vault",
-      "/home/eias/.docker",
-      "/home/eias/.app-store",
-      "/home/eias/.expo",
-      "/home/eias/.pki",
-      "/home/eias/.ms-365-mcp-server",
-      "/home/eias/.claude.json",
-      "/home/eias/.bash_history",
-      "/home/eias/.python_history",
-      "/home/eias/.config/rclone",
-      "/home/eias/.config/.wrangler",
-      "/home/eias/.config/eas-cli-nodejs",
-      "/home/eias/.config/ms-365-mcp-server",
-      "/home/eias/.config/ms-365-mcp-import",
-      "/home/eias/.config/opencode",
-      "/home/eias/.config/antigravity",
-      "/home/eias/.config/Antigravity",
-      "/home/eias/.config/chromium",
-      "/home/eias/.config/google-chrome-for-testing",
-      "/home/eias/.config/google-chrome-for-testing-headless",
-      "/home/eias/.config/soulstream-capture",
-      "/home/eias/.local/share/opencode",
-      "/home/eias/workspace/.env.local",
-      "/home/eias/workspace/.local/secrets",
-      "/home/eias/workspace/.local/config-snapshots",
-      "/home/eias/workspace/.local/roam-evidence-auth",
-      "/home/eias/workspace/.local/roam-fixed-storage-auth",
-      "/home/eias/.local/share/pki",
-      "/home/eias/migration/netcup-core-bootstrap/production-staging/repo/.local",
-      "/home/eias/migration/netcup-core-bootstrap/production-staging/repo/orch-server-ts/.local",
-      "/home/eias/haniel-root",
-      "/home/eias/seosoyoung-workspace",
-      "/home/eias/.azure",
-      "/home/eias/.card393-secrets",
-      "/home/eias/.copilot",
-      "/home/eias/.trello-mcp",
-      "/home/eias/.seosoyoung",
-      "/home/eias/.tauri",
-      "/home/eias/.vscode-server",
-      "/home/eias/.vscode-remote-containers",
-      "/home/eias/.node_repl_history",
-      "/home/eias/.viminfo",
-      "/home/eias/.claude.json.tmp.1462718.751e66881fa7",
-      "/home/eias/.config/google-chrome",
-      "/home/eias/.local/share/chrome-devtools-mcp",
-      "/home/eias/.local/share/fastmcp",
-      "/home/eias/.local/share/Trash",
-      "/home/eias/audiogen/.env",
-      "/home/eias/codex-backup-20261014",
-      "/home/eias/codex-home-archive",
-      "/home/eias/e2e-tests",
-      "/home/eias/haniel.yaml.bak-20260727-105856",
-      "/home/eias/ws-pre-purge-20260727-111210.bundle",
-      "/home/eias/haniel-root/workspace/.env",
-      "/home/eias/haniel-root/workspace/.env.local",
-      "/home/eias/haniel-root/workspace/.mcp.json",
-      "/home/eias/haniel-root/workspace/.mcp.json.before-soulstream-cogito-removal-20261004",
-      "/home/eias/haniel-root/workspace/.local/secrets",
-      "/home/eias/haniel-root/workspace/.local/config-snapshots",
-      "/home/eias/haniel-root/workspace/.local/tmp/ar491-secret-hits.txt",
-      "/home/eias/haniel-root/workspace/roselin/.env.local",
-      "/home/eias/haniel-root/workspace/seosoyoung/.env.local",
-      "/home/eias/haniel-root/workspace/seosoyoung_codex/.env.local",
-      "/home/eias/haniel-root/workspace/writer-seosoyoung/.env.local",
-      "/home/eias/haniel-root/workspace/writer-seosoyoung_codex/.env.local",
-      "/home/eias/haniel-root/workspace/what-is-next-hit/.env"
+      "/var/run/docker.sock"
     ],
-    "writableSensitiveRoots": [
-      "/home/eias/.config/.wrangler"
-    ],
-    "readOnlyReexposedPaths": [
-      "/home/eias/migration/netcup-core-bootstrap/production-staging/repo",
-      "/home/eias/migration/netcup-core-bootstrap/production-staging/config/logs",
-      "/home/eias/migration/netcup-core-bootstrap/production-staging/logs",
-      "/home/eias/haniel-root/workspace",
-      "/home/eias/haniel-root/logs",
-      "/home/eias/haniel-root/services/logs",
-      "/home/eias/haniel-root/services/soulstream/logs"
-    ],
+    "writableSensitiveRoots": [],
+    "readOnlyReexposedPaths": [],
     "envMaskScanRoots": []
   },
   "testDatabases": [],

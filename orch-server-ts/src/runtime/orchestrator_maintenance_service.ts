@@ -27,6 +27,16 @@ export type OrchestratorMaintenanceServiceOptions = {
   readonly onDeliveryRecoveryError?: (error: unknown) => void;
   readonly runChildSessionCheck?: () => Promise<void>;
   readonly onChildSessionCheckError?: (error: unknown) => void;
+  readonly runSessionStartAbortCheck?: () => Promise<void>;
+  readonly onSessionStartAbortCheckError?: (error: unknown) => void;
+  readonly runEventIngressReceiptRetention?: () => Promise<void>;
+  readonly onEventIngressReceiptRetentionError?: (error: unknown) => void;
+  readonly runEventSearchIndexPruning?: () => Promise<void>;
+  readonly onEventSearchIndexPruningError?: (error: unknown) => void;
+  readonly runArchiveDeletionPurge?: () => Promise<void>;
+  readonly onArchiveDeletionPurgeError?: (error: unknown) => void;
+  readonly runArchiveSchedule?: () => Promise<void>;
+  readonly onArchiveScheduleError?: (error: unknown) => void;
   readonly intervalMs?: number;
   readonly nowMs?: () => number;
 };
@@ -47,6 +57,11 @@ export class OrchestratorMaintenanceService {
   private lastMemoryLogAtMs: number | undefined;
   private deliveryRecovery: Promise<void> | undefined;
   private childSessionCheck: Promise<void> | undefined;
+  private sessionStartAbortCheck: Promise<void> | undefined;
+  private eventIngressReceiptRetention: Promise<void> | undefined;
+  private eventSearchIndexPruning: Promise<void> | undefined;
+  private archiveDeletionPurge: Promise<void> | undefined;
+  private archiveSchedule: Promise<void> | undefined;
 
   constructor(private readonly options: OrchestratorMaintenanceServiceOptions) {
     this.intervalMs = options.intervalMs ?? ORCHESTRATOR_MAINTENANCE_INTERVAL_MS;
@@ -73,7 +88,15 @@ export class OrchestratorMaintenanceService {
   }
 
   async waitForSettled(): Promise<void> {
-    await Promise.all([this.deliveryRecovery, this.childSessionCheck]);
+    await Promise.all([
+      this.deliveryRecovery,
+      this.childSessionCheck,
+      this.sessionStartAbortCheck,
+      this.eventIngressReceiptRetention,
+      this.eventSearchIndexPruning,
+      this.archiveDeletionPurge,
+      this.archiveSchedule,
+    ]);
   }
 
   sweepOnce(): OrchestratorMaintenanceSweepStats {
@@ -100,6 +123,11 @@ export class OrchestratorMaintenanceService {
     this.sweepOnce();
     this.runDeliveryRecoveryOnce();
     this.runChildSessionCheckOnce();
+    this.runSessionStartAbortCheckOnce();
+    this.runEventIngressReceiptRetentionOnce();
+    this.runEventSearchIndexPruningOnce();
+    this.runArchiveDeletionPurgeOnce();
+    this.runArchiveScheduleOnce();
   }
 
   private runDeliveryRecoveryOnce(): void {
@@ -123,6 +151,62 @@ export class OrchestratorMaintenanceService {
         if (this.childSessionCheck === running) this.childSessionCheck = undefined;
       });
     this.childSessionCheck = running;
+  }
+
+  /** 첫 지시 없이 멈춘 세션 확인도 매 주기 돈다. 진행 중이면 다음 주기에 이어간다. */
+  private runSessionStartAbortCheckOnce(): void {
+    const check = this.options.runSessionStartAbortCheck;
+    if (!check || this.sessionStartAbortCheck) return;
+    const running = check()
+      .catch((error: unknown) => this.options.onSessionStartAbortCheckError?.(error))
+      .finally(() => {
+        if (this.sessionStartAbortCheck === running) this.sessionStartAbortCheck = undefined;
+      });
+    this.sessionStartAbortCheck = running;
+  }
+
+  private runEventIngressReceiptRetentionOnce(): void {
+    const run = this.options.runEventIngressReceiptRetention;
+    if (!run || this.eventIngressReceiptRetention) return;
+    const running = run()
+      .catch((error: unknown) => this.options.onEventIngressReceiptRetentionError?.(error))
+      .finally(() => {
+        if (this.eventIngressReceiptRetention === running) this.eventIngressReceiptRetention = undefined;
+      });
+    this.eventIngressReceiptRetention = running;
+  }
+
+  private runEventSearchIndexPruningOnce(): void {
+    const run = this.options.runEventSearchIndexPruning;
+    if (!run || this.eventSearchIndexPruning) return;
+    const running = run()
+      .catch((error: unknown) => this.options.onEventSearchIndexPruningError?.(error))
+      .finally(() => {
+        if (this.eventSearchIndexPruning === running) this.eventSearchIndexPruning = undefined;
+      });
+    this.eventSearchIndexPruning = running;
+  }
+
+  private runArchiveDeletionPurgeOnce(): void {
+    const run = this.options.runArchiveDeletionPurge;
+    if (!run || this.archiveDeletionPurge) return;
+    const running = run()
+      .catch((error: unknown) => this.options.onArchiveDeletionPurgeError?.(error))
+      .finally(() => {
+        if (this.archiveDeletionPurge === running) this.archiveDeletionPurge = undefined;
+      });
+    this.archiveDeletionPurge = running;
+  }
+
+  private runArchiveScheduleOnce(): void {
+    const run = this.options.runArchiveSchedule;
+    if (!run || this.archiveSchedule) return;
+    const running = run()
+      .catch((error: unknown) => this.options.onArchiveScheduleError?.(error))
+      .finally(() => {
+        if (this.archiveSchedule === running) this.archiveSchedule = undefined;
+      });
+    this.archiveSchedule = running;
   }
 
   private logMemoryIfDue(stats: OrchestratorMaintenanceSweepStats): void {

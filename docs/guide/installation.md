@@ -26,7 +26,7 @@ Run the installer as `root` on a fresh Debian 13 (`x86_64`) server. Recommended 
 bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
 ```
 
-`--backends` takes a comma-separated list of `claude`, `codex`, and `antigravity` (default: `claude,codex`). The first backend becomes the backend for the default `seosoyoung` and `seosoyoung-pas` profiles. Without `--ref` or `--atom-ref`, both Soulstream and atom install from the verified `origin/beta` branch. For the latest development commits, download `install.sh` from `main` instead of `beta` and pass `--ref main --atom-ref main` together. You can also pin a revision with `--ref <ref>` for Soulstream or `--atom-ref <ref>` for atom (branch, tag, or commit).
+`--backends` takes a comma-separated list of `claude`, `codex`, and `antigravity` (default: `claude,codex`). The default persistent session agent is the PAS agent of the default agent set, Seo Soyoung (PAS) (`seosoyoung-pas`). Without `--ref` or `--atom-ref`, both Soulstream and atom install from the verified `origin/beta` branch. For the latest development commits, download `install.sh` from `main` instead of `beta` and pass `--ref main --atom-ref main` together. You can also pin a revision with `--ref <ref>` for Soulstream or `--atom-ref <ref>` for atom (branch, tag, or commit).
 
 `--worker-port <port>` (1024 to 65534, default `4205`) moves the worker's loopback port, and its MCP port moves to the next one (`4206` by default). Use it when another Soulstream worker on the same computer already uses `4205`, for example in WSL. A rerun without the option keeps the port of the previous install.
 
@@ -45,8 +45,7 @@ On one server, the installer sets up:
 - Soulstream (dashboard, orchestrator, and worker).
 - atom, a knowledge tree for instructions and skills (`/home/soulstream/atom`, loopback port `4200`), with its own PostgreSQL database and API key.
 - Starter instructions and skills in atom.
-- Default agent profiles `seosoyoung` and `seosoyoung-pas`.
-- One default profile per selected backend (`claude-default`, `codex-default`, `antigravity-default`), plus `card-orchestrator` when you select `claude`.
+- One default agent per selected backend (`claude-default`, `codex-default`, `antigravity-default`), created as a central agent profile that you can edit in the dashboard settings. A rerun leaves existing profiles as they are, regardless of whether an old local profile file exists. The installer also creates the default agent set that goes with the starter instructions. For the list and conditions, see [Default agents created by the installers](configuration.md#default-agents-created-by-the-installers).
 - Three systemd services, enabled and started: `soulstream-atom.service`, `soulstream-orch.service`, and `soulstream-worker.service`.
 
 The installer installs required packages, creates the `soulstream` user, sets up Node.js, the selected CLIs, and PostgreSQL, and clones Soulstream and atom. It builds and starts atom, issues an API key, loads starter instructions, then configures Soulstream, builds it, initializes the schema, and starts it under systemd. It creates the local workspace folder and checks service connectivity and authentication. The log is `/var/log/soulstream-install.log`.
@@ -60,7 +59,7 @@ Starter instructions load once, on a fresh install, when the atom tree is empty.
 
 Before finishing, the installer refreshes model preset status (up to 6 attempts, 60 s per request, 10 s between retries). Installation continues even if refresh fails.
 
-After installation, open **Settings → Coding agent logins** in the dashboard to connect Claude, Codex, and Antigravity without server commands. The node's model presets refresh right away.
+After installation, open **Settings → AI connections and usage** in the dashboard to connect Claude, Codex, and Antigravity without server commands. The node's model presets refresh right away.
 
 - **Claude** uses the account pool that the installer turns on, so zero accounts is valid. Expand the Claude row and choose **Add**. While no pool store exists, the worker tries to import an existing `~/.claude/.credentials.json` at each startup and skips it if identity verification fails.
 - **Codex** uses device-code login. Open the URL the dashboard shows and enter the one-time code. If the dashboard reports that device code authentication is off, turn it on in the security section of your ChatGPT settings and try again.
@@ -78,7 +77,7 @@ If port 5200 or 4200 on your computer is already in use, open the tunnel on othe
 
 Open Soulstream at `http://127.0.0.1:5200` and atom at `http://127.0.0.1:4200` with the same administrator password. Use the password you entered during installation (or the generated one shown once on your terminal); if you installed non-interactively or need to look it up later, read it on the server with `sudo cat /home/soulstream/soulstream/.admin-password`. Select **Open atom** in the dashboard toolbar to open atom (`ATOM_PUBLIC_URL`) in a new tab.
 
-In a new browser, the dashboard opens the persistent assistant session view (`/persistent`) by default. You can change this in **Settings → Appearance**. The installer sets `PERSISTENT_SESSION_BOOTSTRAP=true`, so when you connect the first coding agent, the dashboard creates one default persistent session (`seosoyoung-pas`) and opens it.
+In a new browser, the dashboard opens the persistent assistant session view (`/persistent`) by default. You can change this in **Settings → Appearance**. The installer sets `PERSISTENT_SESSION_BOOTSTRAP=true`, so when you connect the first coding agent, the dashboard creates one default persistent session with the PAS agent of the default agent set, Seo Soyoung (PAS) (`seosoyoung-pas`), and opens it.
 
 ### Updating
 
@@ -175,8 +174,8 @@ The Linux installer sets up a personal automation environment: coding agents tha
 
 The installed worker configuration sets `SESSION_ISOLATION_MODE=off` in `/home/soulstream/soulstream/.env.soul-server-ts`, so sessions run without isolation. This guide does not describe how to turn isolation on. Each backend runs without approval prompts:
 
-- **Claude**: the permission mode defaults to `bypassPermissions` (the SDK option `allowDangerouslySkipPermissions` is set). An agent profile can change it with `claude_permission_mode`, and the installed profiles do not.
-- **Codex**: the installer sets `CODEX_ADAPTER_MODE=app-server` when you select `codex`. Threads start with `approvalPolicy: "never"` and `sandbox: "danger-full-access"`, and turns use `sandboxPolicy: { type: "dangerFullAccess" }`. The SDK transport uses `approvalPolicy: "never"` and `sandboxMode: "danger-full-access"`.
+- **Claude**: the permission mode defaults to `bypassPermissions` (the SDK option `allowDangerouslySkipPermissions` is set). An agent profile can change it with `claude_permission_mode`, and the installer does not set it.
+- **Codex**: the installer sets `CODEX_ADAPTER_MODE=app-server` when you select `codex`. Threads start with `approvalPolicy: "never"` and `sandbox: "danger-full-access"`, and turns use `sandboxPolicy: { type: "dangerFullAccess" }`.
 - **Antigravity**: `agy` starts with `--dangerously-skip-permissions`.
 
 Agents therefore edit files and run commands as `soulstream`, anywhere that account has access. They can read the files the installer creates for the services, because the `soulstream` user owns them. Mode `0600` keeps other users out, not these agents:
@@ -191,7 +190,7 @@ Install on a dedicated server or VM that holds no other data, and do not put cre
 
 ## Requirements
 
-- **Node.js**: 22.5 or newer (`>=22.5`).
+- **Node.js**: 24 or newer (`>=24`).
 - **pnpm**: `10.32.1` (managed via `corepack enable`).
 - **PostgreSQL**: required by `orch-server-ts` for canonical persistence. Execution workers (`soul-server-ts`) do not connect to PostgreSQL.
 - **Python**: 3.11 or newer (checked by the Windows worker installer).
@@ -201,16 +200,16 @@ Install on a dedicated server or VM that holds no other data, and do not put cre
 The PowerShell installer ([`install/install-windows.ps1`](../../install/install-windows.ps1)) installs the whole stack natively on one Windows machine, with no Docker and no WSL: the orchestrator, a local worker, atom, and the dashboard. It needs Windows 10 or 11 on x64 and an elevated PowerShell (Run as administrator); Windows PowerShell 5.1 and PowerShell 7 both work, under any execution policy. Allow about 4 GB of free RAM and 10 GB of disk.
 
 ```powershell
-irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex
+irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex
 ```
 
 To pass options, run the script as a script block:
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1'))) -WorkerPort 4305
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1'))) -WorkerPort 4305
 ```
 
-The installer follows the `main` channel of Soulstream and atom.
+Without `-Ref` or `-AtomRef`, both Soulstream and atom install from the verified `origin/beta` branch. For the latest development commits, pass `-Ref main -AtomRef main` together.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
@@ -218,24 +217,24 @@ The installer follows the `main` channel of Soulstream and atom.
 | `-WorkerPort` | `4205` | Worker port. The internal MCP port is the next one |
 | `-Backends` | `claude,codex` | Coding agents to set up. Antigravity is not supported on Windows |
 | `-PublicUrl`, `-AtomPublicUrl` | `http://127.0.0.1:5200`, `http://127.0.0.1:4200` | Addresses the browser opens the dashboard and atom at, when they differ from the defaults (a reverse proxy you set up yourself, for example). Each is an `http://` or `https://` origin without a path. The servers still listen on `5200` and `4200` |
-| `-Ref`, `-AtomRef` | `main` | Branch, tag, or commit of Soulstream and atom |
-| `-PostgresPassword` | none | Superuser password of an existing PostgreSQL 17 |
+| `-Ref`, `-AtomRef` | `beta` | Branch, tag, or commit of Soulstream and atom |
+| `-PostgresPassword` | none | Superuser password of PostgreSQL 17. With an existing service, the installer signs in with it. When the installer installs PostgreSQL itself, it sets this value (one line of printable ASCII; anything else stops the install before it starts). Without it, a random password is generated |
 | `-AdminPasswordFile` | none | Single-line file with the administrator password. Without it, one is generated |
 | `-Lang` | Saved or detected language | [Installer language](#installer-language) for the full installation |
 | `-NonInteractive` | off | Never prompt |
 
 What it installs:
 
-- Missing tools through `winget`: Node.js 22.5 or newer, Git, Python 3.11 or newer, and pnpm `10.32.1`.
-- PostgreSQL 17. An existing `postgresql-x64-17` service is used and set to start automatically. If there is none, the installer installs it on `localhost` only and keeps the superuser password in `<InstallRoot>\.postgres-superuser-password`.
+- Missing tools through `winget`: Node.js 24 or newer and older than 26 (installs Node.js 24 if missing), Git, Python 3.11 or newer, and pnpm `10.32.1`.
+- PostgreSQL 17. An existing `postgresql-x64-17` service is used and set to start automatically. If there is none, the installer installs it on `localhost` only and keeps the superuser password in `<InstallRoot>\.postgres-superuser-password`. The password is passed to the PostgreSQL installer in a temporary file, never on the `winget` command line, and the installer log copy in `<InstallRoot>\logs` has it masked. An existing installation without `-PostgresPassword` reads the password from that file, then from `%USERPROFILE%\.soulstream-postgres-superuser-password` (see the removal below).
 - The `soulstream` and `atom` databases and the `soulstream` role.
 - Soulstream and atom under `<InstallRoot>\soulstream` and `<InstallRoot>\atom`, built from source. The agent workspace is `<InstallRoot>\workspace`.
 - The Claude Code CLI (official Windows installer) and the Codex CLI (`npm install -g @openai/codex`) if you selected them and they are missing. Existing CLIs and their settings in your user folder are not touched. The Claude installer puts `claude.exe` in `%USERPROFILE%\.local\bin` without adding it to `PATH`; the worker finds it there, and your `PATH` is not changed. If a selected CLI is still missing, the installer stops and tells you how to install it or leave it out with `-Backends`.
 - [Haniel](https://github.com/eiaserinnys/haniel) in `<InstallRoot>\venv`, running atom (`4200`), the orchestrator (`5200`), and the worker as three services. Everything listens on `127.0.0.1` only. If a port is taken, the installer tells you which program holds it and stops.
 
-After it finishes, open `http://127.0.0.1:5200` and sign in with the administrator password. The password is printed at the end and saved in `<InstallRoot>\soulstream\.admin-password`. Atom is at `http://127.0.0.1:4200` with the same password. If the atom dashboard does not build, atom still serves its API, the dashboard hides its atom link, and the installer lists this under Notes.
+After it finishes, open `http://127.0.0.1:5200` and sign in with the administrator password. The password is not printed; the installer names the file it is saved in, `<InstallRoot>\soulstream\.admin-password`. Atom is at `http://127.0.0.1:4200` with the same password. If the atom dashboard does not build, atom still serves its API, the dashboard hides its atom link, and the installer lists this under Notes.
 
-Soulstream keeps its own Claude and Codex logins in `<InstallRoot>\agent-home` and does not use or change the logins of your Claude Code and Codex CLIs. So after installing, sign in once in the dashboard. To connect a coding agent, open **Settings → Coding agent logins** in the dashboard. For Claude, expand the row and choose **Add**. For Codex, open the URL the dashboard shows and enter the one-time code.
+Soulstream keeps its own Claude and Codex logins in `<InstallRoot>\agent-home` and does not use or change the logins of your Claude Code and Codex CLIs. So after installing, sign in once in the dashboard. To connect a coding agent, open **Settings → AI connections and usage** in the dashboard. For Claude, expand the row and choose **Add**. For Codex, open the URL the dashboard shows and enter the one-time code.
 
 Soulstream starts from a scheduled task named `SoulstreamServer` that runs at your logon. It does not store your Windows password, so it runs only while you are signed in. The installer starts the task right away. If the task does not start in that session, the installer starts Soulstream directly and says so; the task takes over at your next logon.
 
@@ -246,10 +245,10 @@ Limits on Windows: session isolation is off, and sessions run in the worker proc
 To remove it, run this in an elevated PowerShell. Add `-InstallRoot <folder>` if you installed somewhere else, and `-PostgresPassword <password>` if the installer did not install PostgreSQL itself (otherwise it asks):
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/uninstall-windows.ps1')))
 ```
 
-This stops and deletes the task and its processes, drops the `soulstream` and `atom` databases and the `soulstream` role, and deletes the install folder. PostgreSQL and the coding agent CLIs stay installed. The installer marks its folder with a `.soulstream-windows-install` file; without that file the uninstaller removes nothing, so the Soulstream desktop app in `%LOCALAPPDATA%\Soulstream` is never touched.
+This stops and deletes the task and its processes, drops the `soulstream` and `atom` databases and the `soulstream` role, and deletes the install folder. PostgreSQL and the coding agent CLIs stay installed. Before the folder goes, the uninstaller moves the PostgreSQL superuser password file to `%USERPROFILE%\.soulstream-postgres-superuser-password` (readable only by you) and prints that path, not the password; the next install reads it from there. The installer marks its folder with a `.soulstream-windows-install` file; without that file the uninstaller removes nothing, so the Soulstream desktop app in `%LOCALAPPDATA%\Soulstream` is never touched.
 
 Logs are in `<InstallRoot>\logs`: `haniel.log`, `haniel.out.log`, `haniel.err.log`, and one file per service (`atom.log`, `orch.log`, `worker.log`). When a step fails, the installer prints the end of the relevant log.
 
@@ -257,7 +256,7 @@ Logs are in `<InstallRoot>\logs`: `haniel.log`, `haniel.out.log`, `haniel.err.lo
 
 The PowerShell installer ([`install/install.ps1`](../../install/install.ps1)) registers a `soul-server-ts` worker on Windows with an existing remote `orch-server-ts` control plane. It does not install an orchestrator or run database migrations.
 
-Before installing, the script verifies Python 3.11+ and Node.js 22.5+, installs the Claude Code CLI, [Haniel](https://github.com/eiaserinnys/haniel), and pnpm `10.32.1` if missing, generates `haniel.yaml` and `.env.soul-server-ts`, builds `soul-server-ts`, and starts the worker service.
+Before installing, the script verifies Python 3.11+ and Node.js 24+, installs the Claude Code CLI, [Haniel](https://github.com/eiaserinnys/haniel), and pnpm `10.32.1` if missing, generates `haniel.yaml` and `.env.soul-server-ts`, builds `soul-server-ts`, and starts the worker service.
 
 Interactive install:
 
@@ -293,11 +292,7 @@ corepack enable
 pnpm install --frozen-lockfile
 ```
 
-2. Copy the example agent registry for the local worker:
-
-```bash
-cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
-```
+2. After starting the services, configure agent profiles in the dashboard settings.
 
 3. Create `.env.soul-server-ts` in the repository root for the worker. Write it before building: the build records a fingerprint of this file in the release manifest, and the worker refuses to start (`release manifest mismatch: deployment_env_identity`) when the file no longer matches.
 
@@ -305,7 +300,7 @@ cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=soul-server-ts/config/agents.yaml
+AGENTS_CONFIG_PATH=config/agents.yaml
 MCP_ENABLED=true
 MCP_PATH=/mcp
 MCP_INTERNAL_PORT=4206

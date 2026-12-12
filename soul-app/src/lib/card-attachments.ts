@@ -6,7 +6,7 @@ export function cardAttachmentUrl(serverUrl: string, nodeId: string, path: strin
 
 export function appendCardAttachments(text: string, files: readonly CardAttachment[]): string {
   if (!files.length) return text;
-  return `${text}\n\n${files.map(({ name, url }) => `첨부: ${name}(${url})`).join('\n')}`;
+  return `${text}\n\n${files.map(({ name, url }) => `첨부: ${name}(${url})`).join('\n')}`; // i18n-ignore: 카드 요청에 저장되고 parseCardRequest가 읽는 첨부 줄 형식
 }
 
 /** Only the trailing attachment block is interpreted; ordinary request text stays literal. */

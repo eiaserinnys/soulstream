@@ -30,6 +30,7 @@ import {
   type PageContextResolver,
 } from "../../src/context/page_context_resolver.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
@@ -52,17 +53,11 @@ const codexAgent: AgentProfile = {
 };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
+  return makeTaskFixture({
     prompt: "user prompt",
-    status: "running",
     profileId: "codex-default",
-    createdAt: new Date(),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 it('injects the persisted report on initial PAS context rather than stale task metadata', async () => {
@@ -70,6 +65,24 @@ it('injects the persisted report on initial PAS context rather than stale task m
   const builder=makeBuilder({getSession:vi.fn(async()=>({session_id:'sess-1',metadata:[{type:'persistent_report',value:{entries:board}}]})) as never});
   const result=await builder.build(makeTask({persistent:true,metadata:[]}),codexAgent);
   expect(result.combinedContextItems.filter(i=>i.key==='persistent_report')).toEqual([{key:'persistent_report',label:'지금의 보고',content:`지금의 보고 (1장)\n${JSON.stringify(board)}`}]);
+});
+
+it("records the elapsed milliseconds of every input preparation stage", async () => {
+  const info = vi.fn();
+  const logger = { info, warn: vi.fn(), debug: vi.fn() } as unknown as Logger;
+  const builder = makeBuilder({}, undefined, false, undefined, undefined, undefined, logger);
+
+  await builder.build(makeTask(), codexAgent);
+
+  const [fields] = info.mock.calls.find(([, message]) => message === "context build stage timing")!;
+  expect(fields).toMatchObject({ sessionId: "sess-1", generation: false });
+  expect(Object.keys(fields.timings).sort()).toEqual([
+    "assignedCardMs", "atomMs", "boardMs", "cogitoMs", "filterContextMs", "folderMs",
+    "pageContextMs", "parallelSourcesMs", "predecessorMs", "resumeContextMs", "totalMs",
+  ]);
+  for (const value of Object.values(fields.timings)) {
+    expect(Number.isInteger(value) && (value as number) >= 0).toBe(true);
+  }
 });
 
 it("injects node resources on initial, generation and non-full PAS follow-up contexts", async () => {
@@ -236,6 +249,24 @@ function makeCogitoConfig(
     maxNodes: 4,
     maxChars: 4000,
     ...overrides,
+  };
+}
+
+function emptyCheckpointMaterial(narrative: string) {
+  return {
+    story: {
+      highlight: null,
+      narrative,
+      unfoldedTurnSummaries: [],
+      narrativeThroughEventId: null,
+      foldCount: 0,
+      updatedAt: null,
+    },
+    lastSummarizedFinalResponseEventId: null,
+    recent: { records: [], omittedUnsummarized: 0 },
+    childSessions: [],
+    childSessionTotal: 0,
+    totals: { turnSummaries: 0 },
   };
 }
 
@@ -522,14 +553,14 @@ describe("ExecutionContextBuilder.build — 기본 흐름", () => {
     const getSession = vi.fn().mockResolvedValue({ folder_id: "f-1" });
     const getFolderById = vi.fn().mockResolvedValue({
       id: "f-1",
-      name: "✨ 소울스트림",
+      name: "✨ 가상 프로젝트",
       sort_order: 0,
       settings: { folderPrompt: "폴더 페르소나 지시문" },
     });
     const cb = makeBuilder({ getSession, getFolderById } as Partial<SessionDB>);
     const ctx = await cb.build(makeTask(), codexAgent);
     expect(ctx.effectiveSystemPrompt).toBe("폴더 페르소나 지시문");
-    expect(ctx.folderName).toBe("✨ 소울스트림");
+    expect(ctx.folderName).toBe("✨ 가상 프로젝트");
   });
 
   it("folder.folderPrompt + task.systemPrompt → 둘 다 \\n\\n으로 연결", async () => {
@@ -985,7 +1016,7 @@ describe("ExecutionContextBuilder.build — atom_context fetch", () => {
     );
 
     const ctx = await cb.build(makeTask({
-      callerInfo: { source: "agent", agent_id: "seosoyoung" },
+      callerInfo: { source: "agent", agent_id: "agent-s" },
     }), agent);
 
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
@@ -999,7 +1030,7 @@ describe("ExecutionContextBuilder.build — atom_context fetch", () => {
         node_id: "66666666-7777-4888-8999-aaaaaaaaaaaa",
         status: "filtered",
         chars: 0,
-        token_estimate: 0,
+        token_estimate: null,
       }),
     ]);
   });
@@ -1326,7 +1357,7 @@ describe("ExecutionContextBuilder.build — atom_context fetch", () => {
     expect(ctx.contextManifest).toMatchObject({
       source_count: 1,
       total_chars: 12,
-      total_token_estimate: 3,
+      total_token_estimate: null,
       sources: [pageSource],
       page_context: { truncation },
     });
@@ -1810,7 +1841,7 @@ describe("ExecutionContextBuilder.buildResumeContextItems — legacy follow-up w
     const items = await cb.buildResumeContextItems(
       makeTask({
         codexThreadId: "claude-session-1",
-        callerInfo: { source: "agent", display_name: "서소영", agent_id: "seosoyoung" },
+        callerInfo: { source: "agent", display_name: "새마음", agent_id: "agent-s" },
       }),
       codexAgent,
     );
@@ -1833,7 +1864,7 @@ describe("ExecutionContextBuilder.buildFollowupContext — turn별 동적 contex
         display_name: "다른 세션",
         node_id: "node-A",
         folder_id: "folder-1",
-        folder_name: "✨ 소울스트림",
+        folder_name: "✨ 가상 프로젝트",
         updated_at: new Date("2026-07-13T00:00:00Z"),
       }],
       total: 1,
@@ -1848,8 +1879,8 @@ describe("ExecutionContextBuilder.buildFollowupContext — turn별 동적 contex
         previousCallerInfo: { source: "browser", display_name: "Alice" },
         currentCallerInfo: {
           source: "agent",
-          display_name: "서소영",
-          agent_id: "seosoyoung",
+          display_name: "새마음",
+          agent_id: "agent-s",
         },
       },
     );
@@ -1872,8 +1903,8 @@ describe("ExecutionContextBuilder.buildFollowupContext — turn별 동적 contex
       previous_caller_info: { source: "browser", display_name: "Alice" },
       current_caller_info: {
         source: "agent",
-        display_name: "서소영",
-        agent_id: "seosoyoung",
+        display_name: "새마음",
+        agent_id: "agent-s",
       },
     });
     expect(ctx.contextItems.at(-1)?.key).toBe("assigned_cards");
@@ -1973,7 +2004,7 @@ describe("ExecutionContextBuilder.buildFollowupContext — turn별 동적 contex
     const getSession = vi.fn().mockResolvedValue({ folder_id: "f-1" });
     const getFolderById = vi.fn().mockResolvedValue({
       id: "f-1",
-      name: "✨ 소울스트림",
+      name: "✨ 가상 프로젝트",
       sort_order: 0,
       settings: { folderPrompt: "폴더 프롬프트" },
     });
@@ -2007,7 +2038,7 @@ describe("ExecutionContextBuilder — 후속 턴 running_sessions delta", () => 
     display_name: title,
     node_id: "node-A",
     folder_id: "folder-1",
-    folder_name: "✨ 소울스트림",
+    folder_name: "✨ 가상 프로젝트",
     updated_at: new Date("2026-07-13T00:00:00Z"),
   });
 
@@ -2036,7 +2067,7 @@ describe("ExecutionContextBuilder — 후속 턴 running_sessions delta", () => 
           title: "Title session-new",
           node_id: "node-A",
           folder_id: "folder-1",
-          folder_name: "✨ 소울스트림",
+          folder_name: "✨ 가상 프로젝트",
         }],
       },
     });
@@ -2074,7 +2105,7 @@ describe("ExecutionContextBuilder — 후속 턴 running_sessions delta", () => 
           title: "Title session-new",
           node_id: "node-A",
           folder_id: "folder-1",
-          folder_name: "✨ 소울스트림",
+          folder_name: "✨ 가상 프로젝트",
         }],
         ended: [{ agent_session_id: "session-ended", title: "Ended title" }],
         message:
@@ -2300,9 +2331,9 @@ describe("ExecutionContextBuilder.buildSystemPrompt — Claude resume system pro
     );
     const task = makeTask({ systemPrompt: "task prompt" });
 
-    await expect(cb.buildSystemPrompt(task, codexAgent)).resolves.toBe(
-      "legacy folder prompt\n\ntask prompt",
-    );
+    await expect(cb.buildSystemPrompt(task, codexAgent)).resolves.toMatchObject({
+      effectiveSystemPrompt: "legacy folder prompt\n\ntask prompt",
+    });
     expect(resolve).not.toHaveBeenCalled();
   });
 
@@ -2339,7 +2370,7 @@ describe("ExecutionContextBuilder.buildSystemPrompt — Claude resume system pro
       true,
     );
 
-    const prompt = await cb.buildSystemPrompt(
+    const { effectiveSystemPrompt: prompt } = await cb.buildSystemPrompt(
       makeTask({ systemPrompt: "task prompt" }),
       agent,
     );
@@ -2393,7 +2424,7 @@ describe("ExecutionContextBuilder.buildSystemPrompt — Claude resume system pro
       true,
     );
 
-    const prompt = await cb.buildSystemPrompt(
+    const { effectiveSystemPrompt: prompt } = await cb.buildSystemPrompt(
       makeTask({ systemPrompt: "task prompt" }),
       agent,
     );
@@ -2439,21 +2470,7 @@ describe("assigned-card prepared input capture identity",()=>{
 
 describe("generation checkpoint context", () => {
   it("replaces predecessor context, blanks the native ID, and reads both state sources", async () => {
-    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue({
-      story: {
-        highlight: null,
-        narrative: "줄거리",
-        unfoldedTurnSummaries: [],
-        narrativeThroughEventId: null,
-        foldCount: 0,
-        updatedAt: null,
-      },
-      lastSummarizedFinalResponseEventId: null,
-      recent: { records: [], omittedUnsummarized: 0 },
-      childSessions: [],
-      childSessionTotal: 0,
-      totals: { turnSummaries: 0 },
-    });
+    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue(emptyCheckpointMaterial("줄거리"));
     const getSupervisedCardContext = vi.fn().mockResolvedValue({
       capturedAt: "2026-10-05T00:00:00.000Z",
       counts: { running: 0, blocked: 0, review: 0, queued: 0, todo: 0 },
@@ -2569,21 +2586,7 @@ describe("generation checkpoint context", () => {
   });
 
   it("injects active instructions newest first with their source turns", async () => {
-    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue({
-      story: {
-        highlight: null,
-        narrative: "",
-        unfoldedTurnSummaries: [],
-        narrativeThroughEventId: null,
-        foldCount: 0,
-        updatedAt: null,
-      },
-      lastSummarizedFinalResponseEventId: null,
-      recent: { records: [], omittedUnsummarized: 0 },
-      childSessions: [],
-      childSessionTotal: 0,
-      totals: { turnSummaries: 0 },
-    });
+    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue(emptyCheckpointMaterial(""));
     const getSupervisedCardContext = vi.fn().mockResolvedValue({
       capturedAt: "2026-10-05T00:00:00.000Z",
       counts: { running: 0, blocked: 0, review: 0, queued: 0, todo: 0 },
@@ -2752,8 +2755,8 @@ describe("generation checkpoint context", () => {
       childSessions: [{
         sessionId: "8a13f280-86be-4bd5-a2e4-9199f82aa63c",
         displayName: "카드 번호 구현",
-        agentId: "roselin",
-        modelPreset: "claude-sonnet",
+        agentId: "agent-q",
+        modelPreset: "claude-tango",
         status: "running",
         cardId: "61954137-8402-4ca3-947e-4105bf7a8139",
         reference: "#412.s2",
@@ -2771,7 +2774,7 @@ describe("generation checkpoint context", () => {
         title: "영구 관제 세션",
         status: "running",
         blockedKind: null,
-        assignee: { kind: "session", agentId: "roselin", sessionId: ownSessionIdForContextTest },
+        assignee: { kind: "session", agentId: "agent-q", sessionId: ownSessionIdForContextTest },
       }],
       openQuestions: [],
       openQuestionTotal: 0,
@@ -2790,7 +2793,7 @@ describe("generation checkpoint context", () => {
     const checkpoint = String(context.combinedContextItems.find((item) => item.key === "persistent_checkpoint")?.content);
 
     expect(checkpoint).toContain("- #412 「영구 관제 세션」 실행 중 · 담당 이 세션");
-    expect(checkpoint).toContain("- #412.s2 「카드 번호 구현」 · roselin / claude-sonnet\n");
+    expect(checkpoint).toContain("- #412.s2 「카드 번호 구현」 · agent-q / claude-tango\n");
     expect(checkpoint).not.toContain("7349e4a2-d679-4702-83b4-fe7c3b1f2511 「");
   });
 });
@@ -2836,7 +2839,7 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
     globalThis.fetch = originalFetch;
   });
 
-  function makeScopeFixture(contextScope?: "full" | "minimal", agentId?: string) {
+  function makeScopeFixture(contextScope?: "full" | "focused" | "minimal", agentId?: string) {
     const folderSettings = {
       folderPrompt: "legacy folder prompt",
       atomContextNode: { nodeId: FOLDER_ATOM, depth: 2 },
@@ -2899,21 +2902,7 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
         capturedAt: "2026-07-13T00:00:00.000Z", total: 1, omitted: 0,
         cards: [{ id: "item-1", title: "카드", status: "running", latestCommentAt: null, latestReportAt: null }],
       }),
-      getGenerationCheckpointMaterial: vi.fn().mockResolvedValue({
-        story: {
-          highlight: null,
-          narrative: "줄거리",
-          unfoldedTurnSummaries: [],
-          narrativeThroughEventId: null,
-          foldCount: 0,
-          updatedAt: null,
-        },
-        lastSummarizedFinalResponseEventId: null,
-        recent: { records: [], omittedUnsummarized: 0 },
-        childSessions: [],
-        childSessionTotal: 0,
-        totals: { turnSummaries: 0 },
-      }),
+      getGenerationCheckpointMaterial: vi.fn().mockResolvedValue(emptyCheckpointMaterial("줄거리")),
       getSupervisedCardContext: vi.fn().mockResolvedValue({
         capturedAt: "2026-10-05T00:00:00.000Z",
         counts: { running: 0, blocked: 0, review: 0, queued: 0, todo: 0 },
@@ -2943,7 +2932,7 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
   }
 
   it("minimal drops the five folder-inherited blocks on the first turn and keeps the rest", async () => {
-    const full = makeScopeFixture();
+    const full = makeScopeFixture("full", "agent-c");
     const fullKeys = (await full.builder.build(full.task, full.agent))
       .combinedContextItems.map((item) => item.key);
     for (const key of FIVE_BLOCKS) expect(fullKeys).toContain(key);
@@ -2995,7 +2984,7 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
       {
         includeClaudeSessionIdUpdate: true,
         previousCallerInfo: { source: "browser", display_name: "Alice" },
-        currentCallerInfo: { source: "agent", display_name: "서소영", agent_id: "seosoyoung" },
+        currentCallerInfo: { source: "agent", display_name: "새마음", agent_id: "agent-s" },
       },
     );
     expect(followup.contextItems.map((item) => item.key)).toEqual([
@@ -3011,10 +3000,10 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
     expect(keys).toContain("assigned_cards");
   });
 
-  it("selaphiel keeps page and folder atom context but drops workspace lists on first and follow-up turns", async () => {
+  it.each(["agent-a", "agent-b"])("focused profile %s keeps page and folder atom context but drops workspace lists", async (id) => {
     const { agent, builder, task, resolve, listRunningSessionsSummary } =
-      makeScopeFixture(undefined, "selaphiel");
-    expect(agent.context_scope).toBeUndefined();
+      makeScopeFixture("focused", id);
+    expect(agent.context_scope).toBe("focused");
 
     const ctx = await builder.build(task, agent);
     const keys = ctx.combinedContextItems.map((item) => item.key);
@@ -3035,21 +3024,7 @@ describe("ExecutionContextBuilder — context_scope minimal", () => {
 
 describe("session model fallback generation context", () => {
   it("reads only the session's own card and re-delivers the original request", async () => {
-    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue({
-      story: {
-        highlight: null,
-        narrative: "줄거리",
-        unfoldedTurnSummaries: [],
-        narrativeThroughEventId: null,
-        foldCount: 0,
-        updatedAt: null,
-      },
-      lastSummarizedFinalResponseEventId: null,
-      recent: { records: [], omittedUnsummarized: 0 },
-      childSessions: [],
-      childSessionTotal: 0,
-      totals: { turnSummaries: 0 },
-    });
+    const getGenerationCheckpointMaterial = vi.fn().mockResolvedValue(emptyCheckpointMaterial("줄거리"));
     const getSupervisedCardContext = vi.fn();
     const getAssignedCardContext = vi.fn().mockResolvedValue({
       capturedAt: "2026-11-10T00:00:00.000Z", total: 1, omitted: 0,

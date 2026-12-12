@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import type { ApiClient } from '../../api/client';
 import { usePlannerFolder } from '../../hooks/usePlannerFolder';
@@ -24,6 +25,7 @@ export const FolderCards = forwardRef<FolderCardsHandle, {
   api: ApiClient | null; folderId: string; active?: boolean; onOpenSession?(id: string): void; cardDisplay?: FolderCardDisplay;
   virtualHost?:boolean;
 }>(function FolderCards({ api, folderId, active = true, onOpenSession, cardDisplay:controlledDisplay,virtualHost=false }, ref) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoBandOwnsPanelActions();
   const styles = useMemo(() => cardStyles(t), [t]);
@@ -35,10 +37,10 @@ export const FolderCards = forwardRef<FolderCardsHandle, {
   const { data, loading, error } = usePlannerFolder(api, folderId, active,false);
   return <View testID="folder-cards" style={styles.section}>
     <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: t.uiSpacing.sm }}>
-      <View style={{ flexGrow: 1 }}><PlannerSectionHeader testID="planner-section-header-cards" title="카드"/></View>
+      <View style={{ flexGrow: 1 }}><PlannerSectionHeader testID="planner-section-header-cards" title={translate('folders:sections.cards')}/></View>
       {!duo ? <><CompletedCardsToggle includeCompleted={cardDisplay.includeCompleted}
         completedCount={data?.cards.filter((card) => card.status === 'done').length ?? 0} onChange={cardDisplay.onChange} />
-      <LiquidGlassButton iconOnly borderRadius={t.foundation.radius.capsule} accessibilityLabel="카드 추가" onPress={()=>setAdding(open=>!open)}><Ionicons name="add-outline" size={t.iconSize.standard} color={t.colors.textPrimary}/></LiquidGlassButton></> : null}
+      <LiquidGlassButton iconOnly borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate('folders:cards.add')} onPress={()=>setAdding(open=>!open)}><Ionicons name="add-outline" size={t.iconSize.standard} color={t.colors.textPrimary}/></LiquidGlassButton></> : null}
     </View>
     {adding ? <CardComposer key={folderId} api={api} folderId={folderId} onCreated={() => setAdding(false)} /> : null}
     {loading && !data ? <FrameLoading testID="folder-cards-loading" inline /> : <FolderCardList api={api} cards={data?.cards ?? []} includeCompleted={false} onOpen={setSelected}/>}

@@ -1,5 +1,3 @@
-// 사용법: node scripts/test-affected.mjs [--base <ref>] [--list]
-// 종료 코드: 0 통과, 1 시험 실패, 2 입력 오류.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -8,7 +6,8 @@ import { decidePostgresTests, isPostgresTestFile } from '../packages/db-schema/s
 
 const TEST_FILE = /\.test\.(?:ts|tsx|mts|mjs|js)$/;
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.git']);
-const URL_LITERAL = /new URL\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`$\n]*)`)\s*,\s*import\.meta\.url\s*\)/g;
+const URL_LITERAL = /new URL\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`$\n]*)`)\s*,\s*import\.meta\.url\s*,?\s*\)/g;
+const IMPORT_LITERAL = /\b(?:import|export)\s+(?:[^;'"`]*?\bfrom\s*)?(['"`])([^'"`\n$]+)\1|\bimport\s*\(\s*(['"`])([^'"`\n$]+)\3\s*\)/g;
 const ABSOLUTE_URL = /^[a-z][a-z0-9+.-]*:/i;
 
 class InputError extends Error {}
@@ -21,10 +20,19 @@ function git(root, args) {
 
 function parseArgs(argv) {
   const options = { base: 'origin/main', list: false };
+  let hasBase = false;
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === '--list') options.list = true;
-    else if (argv[index] === '--base' && argv[index + 1]) options.base = argv[++index];
-    else throw new InputError('사용법: node scripts/test-affected.mjs [--base <ref>] [--list]');
+    else if (argv[index] === '--base' && argv[index + 1] && !argv[index + 1].startsWith('--')) {
+      options.base = argv[++index];
+      hasBase = true;
+    } else if (argv[index] === '--files' && !options.files) {
+      options.files = [];
+      while (argv[index + 1] && !argv[index + 1].startsWith('--')) options.files.push(argv[++index]);
+    } else throw new InputError('사용법: node scripts/test-affected.mjs [--base <ref>] [--list] | --files <경로...>');
+  }
+  if (options.files && (options.files.length === 0 || options.list || hasBase)) {
+    throw new InputError('--files에는 경로가 필요하며 --base, --list와 함께 쓸 수 없다');
   }
   return options;
 }
@@ -97,9 +105,8 @@ function isWithin(parent, child) {
   return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
-function readSources(root, testFile) {
+function readSources(root, testFile, text = readFileSync(testFile, 'utf8')) {
   const sources = [];
-  const text = readFileSync(testFile, 'utf8');
   for (const match of text.matchAll(URL_LITERAL)) {
     const literal = match[1] ?? match[2] ?? match[3];
     if (ABSOLUTE_URL.test(literal)) continue;
@@ -130,6 +137,66 @@ function readerMatches(root, packages, changed) {
 }
 
 const rel = (root, file) => path.relative(root, file).split(path.sep).join('/');
+
+function workspacePackages(root) {
+  return new Map(workspaceDirectories(root).map((directory) => {
+    const manifest = JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8'));
+    return [manifest.name, { directory, manifest }];
+  }).filter(([name]) => name));
+}
+
+function resolveFile(target) {
+  const extension = path.extname(target);
+  const extensions = ['.ts', '.tsx', '.mts', '.mjs', '.js', '.jsx'];
+  const candidates = [target];
+  if (['.js', '.jsx', '.mjs', '.cjs'].includes(extension)) {
+    candidates.push(...['.ts', '.tsx', '.mts', '.cts'].map((suffix) => target.slice(0, -extension.length) + suffix));
+  } else if (!extension) {
+    candidates.push(...extensions.map((suffix) => target + suffix));
+    candidates.push(...extensions.map((suffix) => path.join(target, `index${suffix}`)));
+  }
+  return candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+}
+
+function resolveImport(testFile, specifier, packages) {
+  if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    return resolveFile(path.resolve(path.dirname(testFile), specifier));
+  }
+  const parts = specifier.split('/');
+  const name = parts[0].startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
+  const pkg = packages.get(name);
+  if (!pkg) return undefined;
+  const subpath = parts.slice(name.startsWith('@') ? 2 : 1).join('/');
+  let target = subpath ? pkg.manifest.exports?.[`./${subpath}`] : pkg.manifest.exports?.['.'] ?? pkg.manifest.main;
+  if (target && typeof target === 'object') target = [target.import, target.default, target.types].find((value) => typeof value === 'string');
+  if (typeof target !== 'string') return undefined;
+  return resolveFile(path.resolve(pkg.directory, target));
+}
+
+function printAffected(root, names) {
+  const files = [...new Set(names.map((name) => path.resolve(root, name)).filter((file) => existsSync(file)))];
+  const packages = workspacePackages(root);
+  const tests = git(root, ['ls-files', '-z']).split('\0').filter((name) =>
+    TEST_FILE.test(name) && !name.split('/').some((part) => SKIPPED_DIRS.has(part)));
+  const output = new Set();
+  for (const name of tests) {
+    const testFile = path.join(root, name);
+    if (!existsSync(testFile)) continue;
+    const text = readFileSync(testFile, 'utf8');
+    for (const match of text.matchAll(IMPORT_LITERAL)) {
+      const target = resolveImport(testFile, match[2] ?? match[4], packages);
+      if (target && files.includes(target)) output.add(`affected\t${name}\timport\t${rel(root, target)}`);
+    }
+    for (const { target, isDirectory } of readSources(root, testFile, text)) {
+      for (const file of files) {
+        if (file === target || (isDirectory && isWithin(target, file))) {
+          output.add(`affected\t${name}\treads\t${rel(root, file)}`);
+        }
+      }
+    }
+  }
+  for (const line of [...output].sort()) console.log(line);
+}
 
 function vitestArguments(files) {
   return ['pnpm', 'exec', 'vitest', 'related', '--run', '--passWithNoTests', '--minWorkers=1', '--maxWorkers=2', ...files];
@@ -184,6 +251,10 @@ function runAll(root, { runs }) {
 function main() {
   const options = parseArgs(process.argv.slice(2));
   const root = repositoryRoot();
+  if (options.files) {
+    printAffected(root, options.files);
+    return 0;
+  }
   const result = plan(root, options.base);
   printPlan(root, result);
   if (options.list || result.changed.length === 0) return 0;

@@ -11,27 +11,25 @@ import { RunningInterventionTransition } from "../../src/task/task_running_inter
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { applyNodeBarrier } from "../../src/task/state/node_barrier_assignment.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeClaudeEngine, makeTaskFixture, makeDeliveryRecorder } from "../helpers/task_fixture.js";
 
 const silentLogger = pino({ level: "silent" });
 
 const claudeAgent: AgentProfile = {
-  id: "claude-roselin",
-  name: "Roselin",
+  id: "claude-agent-q",
+  name: "Rowan",
   backend: "claude",
-  workspace_dir: "/tmp/claude-roselin",
+  workspace_dir: "/tmp/claude-agent-q",
 };
 
 function makeTask(): Task {
-  return {
-    agentSessionId: "sess-1",
+  return makeTaskFixture({
     prompt: "initial prompt",
-    status: "running",
     profileId: claudeAgent.id,
     createdAt: new Date("2026-06-06T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
-  };
+  });
 }
 
 function makeMocks() {
@@ -61,38 +59,33 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
     const turnInputs: EngineExecuteParams[] = [];
     let runningIntervention: RunningInterventionTransition;
 
-    const engine: EnginePort = {
-      backendId: "claude",
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        turnInputs.push(params);
-        if (turnInputs.length === 1) {
-          await runningIntervention.deliver(task, {
-            text: "same turn intervention",
-            user: "alice",
-            callerInfo,
-            attachmentPaths: ["/tmp/a.png", "/tmp/readme.pdf"],
-            context: [{ key: "Trace", content: "line 1" }],
-          });
-          yield { type: "session", session_id: "claude-sess-1", timestamp: 1 } as SSEEventPayload;
-          yield {
-            type: "assistant_message",
-            content: "first turn done",
-            timestamp: 2,
-          } as SSEEventPayload;
-          yield { type: "complete", result: "first", timestamp: 3 } as SSEEventPayload;
-          return;
-        }
-
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      turnInputs.push(params);
+      if (turnInputs.length === 1) {
+        await runningIntervention.deliver(task, {
+          text: "same turn intervention",
+          user: "alice",
+          callerInfo,
+          attachmentPaths: ["/tmp/a.png", "/tmp/readme.pdf"],
+          context: [{ key: "Trace", content: "line 1" }],
+        });
+        yield { type: "session", session_id: "claude-sess-1", timestamp: 1 } as SSEEventPayload;
         yield {
           type: "assistant_message",
-          content: "second turn done",
-          timestamp: 4,
+          content: "first turn done",
+          timestamp: 2,
         } as SSEEventPayload;
-        yield { type: "complete", result: "second", timestamp: 5 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
+        yield { type: "complete", result: "first", timestamp: 3 } as SSEEventPayload;
+        return;
+      }
+
+      yield {
+        type: "assistant_message",
+        content: "second turn done",
+        timestamp: 4,
+      } as SSEEventPayload;
+      yield { type: "complete", result: "second", timestamp: 5 } as SSEEventPayload;
+    }, {
       async intervene() {
         return {
           status: "not_delivered",
@@ -100,7 +93,7 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
           reason: "next_turn_required",
         };
       },
-    };
+    });
 
     runningIntervention = new RunningInterventionTransition({
       broadcaster: mocks.broadcaster,
@@ -108,13 +101,7 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
       persistence: mocks.persistence,
     });
 
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-    );
+    const executor = makeTaskExecutor({ engineFactory: () => engine, ...mocks });
 
     executor.startNewExecution(task, claudeAgent);
     await task.executionPromise;
@@ -169,22 +156,17 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
     };
     let runningIntervention: RunningInterventionTransition;
 
-    const engine: EnginePort = {
-      backendId: "claude",
-      workspaceDir: "/tmp/claude-roselin",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        turnInputs.push(params);
-        yield {
-          type: "assistant_message",
-          content: turnInputs.length === 1 ? "first response" : "queued response",
-        } as SSEEventPayload;
-        yield {
-          type: "complete",
-          result: turnInputs.length === 1 ? "first" : "queued",
-        } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
+    const engine: EnginePort = makeClaudeEngine(async function* (params) {
+      turnInputs.push(params);
+      yield {
+        type: "assistant_message",
+        content: turnInputs.length === 1 ? "first response" : "queued response",
+      } as SSEEventPayload;
+      yield {
+        type: "complete",
+        result: turnInputs.length === 1 ? "first" : "queued",
+      } as SSEEventPayload;
+    }, {
       async intervene() {
         return {
           status: "not_delivered",
@@ -192,7 +174,7 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
           reason: "next_turn_required",
         };
       },
-    };
+    });
     runningIntervention = new RunningInterventionTransition({
       broadcaster: mocks.broadcaster,
       logger: silentLogger,
@@ -205,40 +187,30 @@ describe("TaskExecutor query-per-turn intervention queue", () => {
     const recordTurnStarted = vi.fn();
     const recordConsumed = vi.fn();
     let executor!: TaskExecutor;
-    executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {
+    executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      deliveryConsumptionRecorder: makeDeliveryRecorder({
         recordTurnStarted,
         recordConsumed,
         discardIfConsumed: vi.fn(),
         recordRuntimeFollowupRelationConsumed: vi.fn(),
         recordConsumptionFailure: vi.fn(),
         recordAdmissionFailure: vi.fn(),
-      },
-      undefined,
-      undefined,
-      undefined,
-      async (terminalTask) => {
+      }),
+      queuedTerminalResume: async (terminalTask) => {
         await autoResume.resumeQueuedAfterTerminal(
           terminalTask,
           (resumedTask, activation) =>
             executor.startNewExecution(resumedTask, claudeAgent, activation),
         );
       },
-    );
+    });
 
     // The executor has already subscribed to this barrier when it resolves.
     // The earlier callback installs a new running-intervention barrier in the
     // same microtask gap, reproducing the live tail race without a timer.
-    task.interruptRequest = initialBarrier.promise;
+    applyNodeBarrier(task, "STOP_REQUESTED", initialBarrier.promise);
     const queuedDelivery = initialBarrier.promise.then(() =>
       runningIntervention.deliver(task, message),
     );

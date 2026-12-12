@@ -5,6 +5,8 @@ import { ActionSheetIOS, DocumentPicker, ImagePicker } from './attachmentPickers
 import type { ApiClient } from '../api/client';
 import type { NativeUploadFile } from '../api/nativeUpload';
 import { NATIVE_MULTIPART_THRESHOLD_BYTES } from '../api/nativeMultipartUpload';
+import { ApiHttpError } from '../api/clientCore';
+import { translate } from '../i18n/appI18n';
 
 export interface ChatAttachment {
   path: string;
@@ -47,6 +49,56 @@ export interface UseChatAttachmentsResult {
    * 첨부 목록을 비운다. 안정 참조이므로 호출자가 effect deps에 안전하게 포함할 수 있다.
    */
   clearAttachments: () => void;
+}
+
+const UPLOAD_HTTP_CODES = ['part_upload_failed', 'invalid_upload', 'invalid_upload_contract', 'upload_contract_conflict',
+  'upload_conflict', 'already_committed', 'checksum_mismatch', 'object_mismatch', 'storage_failed', 'cache_failed', 'cache_timeout',
+  'alias_conflict', 'ATTACHMENT_ROUTE_ERROR', 'INVALID_ATTACHMENT_REQUEST', 'MALFORMED_UPLOAD_RESPONSE'];
+const UPLOAD_ERROR_KEYS = new Map<string, string>([
+  ['unauthenticated', 'ui:chat.uploadError.signIn'],
+  ['invalid_upload_ticket', 'ui:chat.uploadError.restart'],
+  ['upload_restart_required', 'ui:chat.uploadError.restart'],
+  ['storage_unavailable', 'ui:chat.uploadError.storage'],
+  ['cache_unavailable', 'ui:chat.uploadError.nodeOffline'],
+  ['NODE_NOT_FOUND', 'ui:chat.uploadError.nodeOffline'],
+  ['cache_unsupported', 'ui:chat.uploadError.cacheUnsupported'],
+  ['folder_not_found', 'ui:chat.uploadError.folderMissing'],
+  ['LEGACY_UPLOAD_TOO_LARGE', 'ui:chat.uploadError.legacySize'],
+  ...UPLOAD_HTTP_CODES.map((code): [string, string] => [code, 'ui:chat.uploadError.http']),
+]);
+
+function readServerFailure(body: string) {
+  const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : undefined;
+  try {
+    const payload = JSON.parse(body);
+    const detail = payload?.detail;
+    const envelope = detail?.error ?? payload?.error ?? payload;
+    return {
+      code: text(envelope?.code),
+      reason: text(envelope?.reason),
+      message: text(envelope?.message) ?? text(detail) ?? text(detail?.message) ?? text(payload?.error) ?? text(payload?.message),
+      limit: typeof envelope?.params?.limit === 'number' ? envelope.params.limit as number : undefined,
+      unit: envelope?.params?.unit === 'GiB' ? 'GiB' : 'MB',
+    };
+  } catch {
+    return { code: undefined, reason: undefined, message: undefined, limit: undefined, unit: 'MB' };
+  }
+}
+
+export function uploadErrorText(cause: unknown): string {
+  if (cause instanceof ApiHttpError) {
+    const { code, reason, message, limit, unit } = readServerFailure(cause.body);
+    if (code === 'file_too_large' && limit !== undefined) return translate('ui:chat.uploadError.size', { limit, unit });
+    if (code === 'invalid_upload' && reason === 'size_out_of_range' && limit !== undefined) {
+      return translate('ui:chat.uploadError.sizeRange', { limit });
+    }
+    if (code === 'cache_unsupported' && reason === 'large_upload_unsupported') return translate('ui:chat.uploadError.workerUpdate');
+    const key = code === undefined ? undefined : UPLOAD_ERROR_KEYS.get(code);
+    if (key) return translate(key, { status: cause.status });
+    return message ?? translate('ui:chat.uploadError.http', { status: cause.status });
+  }
+  const raw = (cause as { message?: string } | null)?.message ?? String(cause);
+  return raw.trim() ? raw : translate('ui:chat.unknownError');
 }
 
 /**
@@ -114,7 +166,7 @@ export function useChatAttachments(
             activeUploads.current.delete(controller);
           }
           if (!active || revision !== generation.current) return;
-          if (!response.path) throw new Error('서버 응답에 경로가 없습니다.');
+          if (!response.path) throw new Error(translate('app-chat:upload.missingPath'));
           uploaded.push({ item, path: response.path });
         }
         setAttachments((current) => current.map((item) => {
@@ -123,10 +175,9 @@ export function useChatAttachments(
         }));
       } catch (cause) {
         if (!active || revision !== generation.current) return;
-        const raw = cause instanceof Error ? cause.message : String(cause);
-        const detail = raw.trim() ? raw : '알 수 없는 오류';
+        const detail = uploadErrorText(cause);
         setError(detail);
-        RNAlert.alert('첨부 실패', detail);
+        RNAlert.alert(translate('app-chat:upload.failedTitle'), detail);
       } finally { if (active && revision === generation.current) setUploading(false); }
     })();
     return () => {
@@ -147,15 +198,15 @@ export function useChatAttachments(
       const targetNodeId = nodeId;
       if (!targetNodeId) {
         RNAlert.alert(
-          '첨부 실패',
-          '세션의 노드 정보를 알 수 없어 파일을 업로드할 수 없습니다.',
+          translate('app-chat:upload.failedTitle'),
+          translate('app-chat:upload.nodeUnknown'),
         );
         return;
       }
       if (reuploadOnNodeChange && !folderId && new File(file.uri).size >= NATIVE_MULTIPART_THRESHOLD_BYTES) {
-        const message = '큰 파일을 올리려면 카드가 속한 폴더가 필요합니다.';
+        const message = translate('app-chat:upload.folderRequired');
         setError(message);
-        RNAlert.alert('첨부 실패', message);
+        RNAlert.alert(translate('app-chat:upload.failedTitle'), message);
         return;
       }
       setUploading(true);
@@ -173,7 +224,7 @@ export function useChatAttachments(
         });
         const path = (res as any)?.path;
         if (typeof path !== 'string' || !path) {
-          throw new Error('서버 응답에 경로가 없습니다.');
+          throw new Error(translate('app-chat:upload.missingPath'));
         }
         if (revision !== generation.current) return;
         const uploaded = { ...draftFile, path: mapUploadedPath ? mapUploadedPath(path, targetNodeId) : path, nodeId: targetNodeId };
@@ -182,10 +233,9 @@ export function useChatAttachments(
           : [...prev, uploaded]);
       } catch (e: any) {
         if (revision !== generation.current) return;
-        const raw = e?.message ?? String(e);
-        const detail = raw.trim() ? raw : '알 수 없는 오류';
+        const detail = uploadErrorText(e);
         setError(detail);
-        RNAlert.alert('첨부 실패', detail);
+        RNAlert.alert(translate('app-chat:upload.failedTitle'), detail);
       } finally {
         activeUploads.current.delete(controller);
         if (revision === generation.current) setUploading(false);
@@ -200,9 +250,9 @@ export function useChatAttachments(
     const pickerRevision = generation.current;
     ActionSheetIOS.showActionSheetWithOptions(
       {
-        options: ['사진/동영상 선택', '파일 선택', '취소'],
+        options: [translate('app-chat:picker.media'), translate('app-chat:picker.file'), translate('cards:cancel')],
         cancelButtonIndex: 2,
-        title: '첨부',
+        title: translate('cards:attachment'),
       },
       async (idx) => {
         if (pickerRevision !== generation.current) return;
@@ -214,8 +264,8 @@ export function useChatAttachments(
             if (disabledRef.current || pickerRevision !== generation.current) return;
             if (!perm.granted) {
               RNAlert.alert(
-                '권한 필요',
-                '사진 라이브러리 접근 권한을 허용해주세요.',
+                translate('app-settings:settingsContent.permissionRequired'),
+                translate('app-settings:settingsContent.allowAccessToYourPhotoLibrary'),
               );
               return;
             }
@@ -246,8 +296,7 @@ export function useChatAttachments(
             });
           }
         } catch (e: any) {
-          const raw = e?.message ?? String(e);
-          RNAlert.alert('첨부 실패', raw.trim() ? raw : '알 수 없는 오류');
+          RNAlert.alert(translate('app-chat:upload.failedTitle'), uploadErrorText(e));
         } finally {
           if (pickerRevision === generation.current) { pickerPending.current = false; setUploading(false); }
         }

@@ -3,9 +3,12 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const LEDGER_TABLE = "schema_migrations";
 export const MIGRATION_LOCK_NAMESPACE = 260719;
 export const MIGRATION_LOCK_ID = 1;
+export const LEGACY_V1_REFERENCE_SHA = "93cf815748fdf6a62fec06a2b45430c354456dbe";
+export const LEGACY_V1_LEDGER_COUNT = 185;
+export const LEGACY_V1_LEDGER_DIGEST = "85774f274e52b8b7d54153397fad5020630184a5b3c8e59b06ebb38c2dfada71";
+const APPLY_PINNED_V1_FIRST = `apply the pinned v1 release ${LEGACY_V1_REFERENCE_SHA} first`;
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const migrationDirectory = resolve(packageRoot, "sql/migrations");
@@ -141,109 +144,38 @@ export function validateLedger(migrations, rows) {
   return migrations.slice(rows.length);
 }
 
+export function computeLedgerDigest(rows) {
+  return sha256([...rows]
+    .sort((left, right) => Number(left.ordinal) - Number(right.ordinal))
+    .map((row) => `${row.ordinal}\t${row.migration_id}\t${row.checksum}\n`)
+    .join(""));
+}
+
 export function classifySchemaState(shape) {
   const table = (kind) => kind === "r" || kind === "p";
-  if (
-    !shape.sessions
-    && !shape.tasks
-    && !shape.taskSections
-    && !shape.runbooks
-    && !shape.runbookItems
-    && !shape.taskItems
-    && !shape.taskOperations
-    && !shape.runbookOperations
-  ) {
-    return "empty";
-  }
+  if (!shape.sessions && !shape.folders && !shape.cards) return "empty";
   if (table(shape.folders) && table(shape.cards) && table(shape.cardReports) && table(shape.cardQuestions)
-    && shape.cardsHaveFolderRequest && shape.sessionsHaveCard
-    && table(shape.folderOperations) && !shape.checklistSections && !shape.checklistItems
-    && !shape.tasks && !shape.runbooks) return "current";
-  if (table(shape.folders) && table(shape.checklistSections) && table(shape.checklistItems)
-    && table(shape.folderOperations) && !shape.tasks && !shape.runbooks) return "pre_cards";
-  if (
-    table(shape.tasks)
-    && table(shape.taskSections)
-    && shape.runbooks === "v"
-    && shape.runbookItems === "v"
-    && table(shape.taskItems)
-    && table(shape.taskOperations)
-    && shape.runbookOperations === "v"
-    && shape.taskItemsHasSection
-    && !shape.taskItemsHasParent
-  ) {
-    return "pre_folder_unification";
-  }
-  if (
-    !shape.tasks
-    && table(shape.runbooks)
-    && table(shape.runbookItems)
-    && table(shape.runbookOperations)
-    && table(shape.taskItems)
-    && shape.taskItemsHasParent
-    && !shape.taskItemsHasSection
-  ) {
-    return "legacy_pre_041";
-  }
-  if (
-    !shape.tasks
-    && table(shape.runbooks)
-    && table(shape.runbookItems)
-    && table(shape.runbookOperations)
-    && !shape.taskItems
-    && !shape.taskOperations
-  ) {
-    return "legacy_post_041";
-  }
-  throw new Error(`ambiguous database schema state: ${JSON.stringify(shape)}`);
+    && shape.cardsHaveFolderRequest && shape.sessionsHaveCard && table(shape.folderOperations)) return "current";
+  throw new Error(`ambiguous database schema state: ${JSON.stringify(shape)}; ${APPLY_PINNED_V1_FIRST}`);
 }
 
 export function buildMigrationPlan(migrations, ledger, shape) {
   const state = classifySchemaState(shape);
-  const pendingFromLedger = validateLedger(migrations, ledger);
-  const legacyBaselineCount = migrations.findIndex(
-    (item) => item.id === "042_runbook_to_task.sql",
-  ) + 1;
-  if (legacyBaselineCount === 0) throw new Error("current schema bootstrap boundary missing");
-  if (ledger.length > 0) {
-    if (ledger.length < legacyBaselineCount) {
-      throw new Error("partial pre-baseline migration ledger is not a supported state");
-    }
-    if (pendingFromLedger.length === 0 && state !== "current") {
-      throw new Error(`complete migration ledger conflicts with ${state} schema`);
-    }
-    return { state, bootstrap: [], pending: pendingFromLedger };
+  if (state === "current" && ledger.length === LEGACY_V1_LEDGER_COUNT
+    && computeLedgerDigest(ledger) === LEGACY_V1_LEDGER_DIGEST) {
+    return { state, bootstrap: [], pending: [...migrations], rebase: true };
   }
-
-  let bootstrapCount = 0;
-  if (state === "current") {
-    bootstrapCount = migrations.findIndex((item) => item.id === "109_cards.sql") + 1;
+  const startsAtBaseline = ledger.length > 0
+    ? ledger[0].migration_id === migrations[0].id
+    : state === "empty";
+  if (!startsAtBaseline) {
+    throw new Error(
+      `unsupported migration ledger (${ledger.length} rows, ${state} schema): ${APPLY_PINNED_V1_FIRST}`,
+    );
   }
-  if (state === "pre_cards") {
-    bootstrapCount = migrations.findIndex((item) => item.id === "108_unify_folders.sql") + 1;
+  const pending = validateLedger(migrations, ledger);
+  if (ledger.length > 0 && pending.length === 0 && state !== "current") {
+    throw new Error(`complete migration ledger conflicts with ${state} schema`);
   }
-  if (state === "pre_folder_unification") {
-    if (shape.deliveryAttemptTerminologyCurrent) {
-      bootstrapCount = migrations.findIndex(
-        (item) => item.id === "086_delivery_attempt_terminology.sql",
-      ) + 1;
-      if (bootstrapCount === 0) {
-        throw new Error("delivery attempt terminology bootstrap boundary missing");
-      }
-    } else {
-      bootstrapCount = legacyBaselineCount;
-    }
-  }
-  if (state === "legacy_pre_041") {
-    bootstrapCount = migrations.findIndex((item) => item.id === "041_retire_task_tree.sql");
-  }
-  if (state === "legacy_post_041") {
-    bootstrapCount = migrations.findIndex((item) => item.id === "042_runbook_to_task.sql");
-  }
-  if (bootstrapCount < 0) throw new Error(`bootstrap boundary missing for ${state}`);
-  return {
-    state,
-    bootstrap: migrations.slice(0, bootstrapCount),
-    pending: migrations.slice(bootstrapCount),
-  };
+  return { state, bootstrap: [], pending };
 }

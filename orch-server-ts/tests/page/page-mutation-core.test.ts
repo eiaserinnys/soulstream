@@ -365,7 +365,7 @@ describe("PageMutationCore", () => {
           structuralBlock("runbook", "folder_ref", { folderId: "task-legacy", primary: true }),
           structuralBlock("session", "session_ref", { sessionId: "session-1", primary: true }),
           structuralBlock("atom", "atom_ref", { instance: "atom", nodeId: "node-1" }),
-          structuralBlock("defaults", "session_defaults", { scope: "page", agentId: "roselin" }),
+          structuralBlock("defaults", "session_defaults", { scope: "page", agentId: "agent-q" }),
           structuralBlock("guidance", "guidance", { enabled: true, scope: "page" }),
           structuralBlock("view", "custom_view", { customViewId: "view-1" }),
           structuralBlock("image", "image", { assetId: "asset-1", alt: "증거" }),

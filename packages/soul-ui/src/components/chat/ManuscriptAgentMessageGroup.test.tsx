@@ -16,8 +16,8 @@ function agentMessage(id: string, role: "user" | "intervention"): ChatMessage {
     content: `보고 ${id}`,
     treeNodeId: id,
     treeNodeType: role === "user" ? "user_message" : "intervention",
-    callerInfo: { source: "agent", agent_node: "eiaserinnys" },
-    agentInfo: { source: "agent", agent_node: "eiaserinnys", agent_id: "roselin", agent_name: "로젤린" },
+    callerInfo: { source: "agent", agent_node: "node-m" },
+    agentInfo: { source: "agent", agent_node: "node-m", agent_id: "agent-q", agent_name: "라온빈" },
   };
 }
 

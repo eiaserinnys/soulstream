@@ -1,7 +1,13 @@
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
-import { normalizePricedModelId } from "./inference_pricing.js";
+import { ModelPresetAliasSchema, findModelPreset, presetAliasIssues } from "./preset_aliases.js";
+import { ModelProviderIdSchema, findModelRow } from "./provider.js";
+
+export * from "./provider.js";
+export * from "./references.js";
+export * from "./discovery.js";
+export * from "./preset_aliases.js";
 
 export {
   MODEL_PRESET_WEEKLY_HEADROOM_FLOOR_PERCENT,
@@ -26,24 +32,9 @@ export const MODEL_REASONING_EFFORTS = [
   "ultra",
 ] as const;
 
-/**
- * Usage-statistics providers a preset can be attributed to. A preset without an
- * explicit value falls back to its backend when that backend is also a provider
- * and to `unknown` otherwise.
- */
-export const MODEL_PRESET_PROVIDERS = [
-  "claude",
-  "codex",
-  "antigravity",
-  "kimi",
-  "deepseek",
-] as const;
-
 export const AgentBackendSchema = z.enum(MODEL_BACKENDS);
 export type AgentBackend = (typeof MODEL_BACKENDS)[number];
 export type ReasoningEffort = (typeof MODEL_REASONING_EFFORTS)[number];
-export type ModelPresetProvider = (typeof MODEL_PRESET_PROVIDERS)[number];
-export type ResolvedModelPresetProvider = ModelPresetProvider | "unknown";
 
 const ReasoningEffortSchema = z.enum(MODEL_REASONING_EFFORTS);
 const NonEmptyMcpNameSchema = z.string().trim().min(1);
@@ -56,7 +47,7 @@ export const ModelPresetSchema = z.object({
   /** Node opt-in group. Presets without a group are always available. */
   group: z.string().trim().min(1).optional(),
   /** Usage-statistics provider attributed to runs of this preset. */
-  provider: z.enum(MODEL_PRESET_PROVIDERS).optional(),
+  provider: ModelProviderIdSchema.optional(),
   env: z.record(z.string(), z.string()).optional(),
   /**
    * Only a literal boolean `true` marks a preset as trusted for unrestricted
@@ -130,18 +121,21 @@ export const ModelCatalogRatesSchema = z.object({
 export type ModelCatalogRates = z.infer<typeof ModelCatalogRatesSchema>;
 
 export const ModelCatalogModelSchema = z.object({
-  provider: z.enum(MODEL_PRESET_PROVIDERS),
+  provider: ModelProviderIdSchema,
   model: z.string().trim().min(1),
   aliases: z.array(z.string().trim().min(1)).default([]),
   display_name: z.string().trim().min(1).optional(),
   /** `null` keeps the row for provider and display lookup without a price. */
   rates: ModelCatalogRatesSchema.nullable(),
+  /** `input` bills cache-write tokens at the ordinary input rate; absent means `separate`. */
+  cache_write_billing: z.enum(["separate", "input"]).optional(),
   source: z.string().trim().min(1).optional(),
 });
 export type ModelCatalogModel = z.infer<typeof ModelCatalogModelSchema>;
 
 export const PriceSnapshotMetadataSchema = z.object({
   price_version: z.string().trim().min(1),
+  rate_compatible_price_versions: z.array(z.string().trim().min(1)).optional(),
   as_of: z.string().trim().min(1),
   checked_at: z.string().trim().min(1),
   currency: z.string().trim().min(1),
@@ -151,6 +145,18 @@ export const PriceSnapshotMetadataSchema = z.object({
   refreshed_model_rows: z.record(z.string(), z.array(z.string().trim().min(1))),
   sources: z.record(z.string(), z.string().trim().min(1)),
   assumptions: z.array(z.string()),
+}).superRefine((snapshot, ctx) => {
+  const seen = new Set<string>();
+  for (const [index, version] of (snapshot.rate_compatible_price_versions ?? []).entries()) {
+    if (version === snapshot.price_version || seen.has(version)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["rate_compatible_price_versions", index],
+        message: "Compatible price versions must be unique and different from the current version",
+      });
+    }
+    seen.add(version);
+  }
 });
 export type PriceSnapshotMetadata = z.infer<typeof PriceSnapshotMetadataSchema>;
 
@@ -162,69 +168,52 @@ export type PersistentModelDefault = z.infer<typeof PersistentModelDefaultSchema
 
 export const PersistentDefaultsSchema = z.object({
   model_preset: z.string().trim().min(1),
+  /** Effort of the first-choice model; null or absent follows the preset default. */
+  reasoning_effort: PersistentModelDefaultSchema.shape.reasoning_effort.optional(),
   fallback_models: z.array(PersistentModelDefaultSchema.strict()),
 }).strict();
 export type PersistentDefaults = z.infer<typeof PersistentDefaultsSchema>;
 
-/** Shared cross-field rules for catalogue defaults and administrator settings. */
-export function persistentDefaultsIssues(
-  defaults: PersistentDefaults,
-  presets: readonly ModelPreset[],
-): Array<{ path: (string | number)[]; message: string }> {
-  const issues: Array<{ path: (string | number)[]; message: string }> = [];
-  const seen = new Set<string>();
-  const candidates = [{ model_preset: defaults.model_preset, reasoning_effort: null }, ...defaults.fallback_models];
-  for (const [index, candidate] of candidates.entries()) {
-    const path = index === 0 ? ["model_preset"] : ["fallback_models", index - 1, "model_preset"];
-    const preset = presets.find((entry) => entry.id === candidate.model_preset);
-    if (!preset) {
-      const field = index === 0 ? "persistent_defaults.model_preset" : `persistent_defaults.fallback_models[${index - 1}]`;
-      issues.push({ path, message: `${field} "${candidate.model_preset}" is not a known model preset` });
-    }
-    if (seen.has(candidate.model_preset)) issues.push({ path, message: `Duplicate model preset: ${candidate.model_preset}` });
-    seen.add(candidate.model_preset);
-    if (candidate.reasoning_effort !== null && preset && !preset.supported_efforts?.includes(candidate.reasoning_effort as ReasoningEffort)) {
-      issues.push({ path: ["fallback_models", index - 1, "reasoning_effort"], message: `Unsupported reasoning effort for ${candidate.model_preset}` });
-    }
-  }
-  return issues;
-}
+/** Defaults as a catalogue may state them: the first-choice model can be left unset. */
+export type CatalogDefaultChoice = Omit<PersistentDefaults, "model_preset"> & { model_preset?: string };
 
 export const PersistentCatalogDefaultsSchema = z.object({
   agent_id: z.string().trim().min(1).optional(),
-  model_preset: z.string().trim().min(1),
+  model_preset: z.string().trim().min(1).optional(),
+  reasoning_effort: PersistentDefaultsSchema.shape.reasoning_effort,
   fallback_models: z.array(PersistentModelDefaultSchema).default([]),
 });
 export type PersistentCatalogDefaults = z.infer<typeof PersistentCatalogDefaultsSchema>;
 
-const InstallDefaultsSchema = z.object({
-  backends: z.object({
-    claude: z.string().trim().min(1),
-    codex: z.string().trim().min(1),
-    antigravity: z.string().trim().min(1),
-  }),
-  profiles: z.object({ "card-orchestrator": z.string().trim().min(1) }),
-});
+const TaskDefaultSchema = z.object({ model_preset: z.string().trim().min(1).optional() });
 
 export const ModelCatalogSchema = z.object({
   schema_version: z.literal(1),
   groups: z.array(z.string().trim().min(1)),
   presets: z.array(ModelPresetSchema).default([]),
+  /** Versionless family names that resolve to the preset they currently point at. */
+  preset_aliases: z.array(ModelPresetAliasSchema).optional(),
   models: z.array(ModelCatalogModelSchema),
   price_snapshot: PriceSnapshotMetadataSchema,
   persistent_defaults: PersistentCatalogDefaultsSchema,
-  install_defaults: InstallDefaultsSchema.optional(),
+  summary_defaults: z.object({
+    turn: z.object({ model_presets: z.array(z.string().trim().min(1)) }),
+    session: z.object({ model_presets: z.array(z.string().trim().min(1)) }),
+  }).optional(),
 
   task_defaults: z.object({
-    turn_summary: z.object({ model_preset: z.string().trim().min(1) }),
-    turn_story: z.object({ model_preset: z.string().trim().min(1) }),
-    instruction_extraction: z.object({ model_preset: z.string().trim().min(1) }),
+    turn_summary: TaskDefaultSchema,
+    turn_story: TaskDefaultSchema,
+    instruction_extraction: TaskDefaultSchema,
+    persistent_handoff_summary: z.record(ModelProviderIdSchema, z.string().trim().min(1)).optional(),
     turn_summary_preferred: z.object({ model_presets: z.array(z.string().trim().min(1)) }).optional(),
   }),
   provider_model_prefixes: z.array(z.object({
     prefix: z.string().trim().min(1),
-    provider: z.enum(MODEL_PRESET_PROVIDERS),
+    provider: ModelProviderIdSchema,
   })),
+  /** Display names of provider ids; an unlisted id is shown as written. */
+  providers: z.array(z.object({ id: ModelProviderIdSchema, label: z.string().trim().min(1) })).optional(),
 }).superRefine((catalog, ctx) => {
   const seenPresetIds = new Set<string>();
   for (const [index, preset] of catalog.presets.entries()) {
@@ -236,6 +225,10 @@ export const ModelCatalogSchema = z.object({
       });
     }
     seenPresetIds.add(preset.id);
+  }
+
+  for (const issue of presetAliasIssues(catalog)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: issue.path, message: issue.message });
   }
 
   const declaredGroups = new Set(catalog.groups);
@@ -267,42 +260,25 @@ export const ModelCatalogSchema = z.object({
     }
   }
 
-  const presetIds = new Set(catalog.presets.map((preset) => preset.id));
-  if (catalog.install_defaults) {
-    const installDefaults = [
-      ...Object.entries(catalog.install_defaults.backends).map(([backend, id]) => ({ path: ["backends", backend], backend, id })),
-      { path: ["profiles", "card-orchestrator"], backend: "claude", id: catalog.install_defaults.profiles["card-orchestrator"] },
-    ];
-    for (const { path, backend, id } of installDefaults) {
-      const preset = catalog.presets.find((entry) => entry.id === id);
-      if (!preset || preset.backend !== backend) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["install_defaults", ...path], message: `Install default ${id} must name a ${backend} preset` });
-      }
-    }
-  }
-  const { turn_summary_preferred: preferred, ...singlePresetTasks } = catalog.task_defaults;
-  for (const [index, presetId] of (preferred?.model_presets ?? []).entries()) {
-    if (presetIds.has(presetId)) continue;
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["task_defaults", "turn_summary_preferred", "model_presets", index],
-      message: `task_defaults.turn_summary_preferred.model_presets "${presetId}" is not a known model preset`,
-    });
-  }
-  for (const [task, value] of Object.entries(singlePresetTasks)) {
-    if (presetIds.has(value.model_preset)) continue;
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["task_defaults", task, "model_preset"],
-      message: `task_defaults.${task}.model_preset "${value.model_preset}" is not a known model preset`,
-    });
-  }
-  for (const issue of persistentDefaultsIssues(catalog.persistent_defaults, catalog.presets)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["persistent_defaults", ...issue.path], message: issue.message });
-  }
 });
 
 export type ModelCatalogConfig = z.infer<typeof ModelCatalogSchema>;
+export type SummaryDefaults = NonNullable<ModelCatalogConfig["summary_defaults"]>;
+
+/** What consumers read while no catalogue is configured. */
+export const EMPTY_MODEL_CATALOG: ModelCatalogConfig = ModelCatalogSchema.parse({
+  schema_version: 1,
+  groups: [],
+  presets: [],
+  models: [],
+  price_snapshot: {
+    price_version: "unset", as_of: "unset", checked_at: "unset", currency: "USD", unit: "per_1m_tokens",
+    model_mapping_version: "unset", refreshed_model_rows: {}, sources: {}, assumptions: [],
+  },
+  persistent_defaults: { fallback_models: [] },
+  task_defaults: { turn_summary: {}, turn_story: {}, instruction_extraction: {} },
+  provider_model_prefixes: [],
+});
 
 export class UnknownModelPresetError extends Error {
   constructor(readonly presetId: string) {
@@ -316,11 +292,17 @@ export function parseModelCatalogYaml(raw: string): ModelCatalogConfig {
   return ModelCatalogSchema.parse(parsed);
 }
 
+export function sharesPriceRates(catalog: ModelCatalogConfig, pricingVersion: string | null): boolean {
+  if (pricingVersion === null) return false;
+  return pricingVersion === catalog.price_snapshot.price_version
+    || (catalog.price_snapshot.rate_compatible_price_versions ?? []).includes(pricingVersion);
+}
+
 export function resolveModelPreset(
   catalog: ModelCatalogConfig,
   presetId: string,
 ): ModelPreset {
-  const preset = catalog.presets.find((entry) => entry.id === presetId);
+  const preset = findModelPreset(catalog.presets, catalog.preset_aliases, presetId);
   if (!preset) throw new UnknownModelPresetError(presetId);
   return preset;
 }
@@ -348,6 +330,7 @@ export function parseModelCatalogGroups(
     .map((name) => name.trim())
     .filter((name) => name.length > 0);
   const unique = [...new Set(requested)];
+  if (catalog.presets.length === 0 && catalog.groups.length === 0) return unique;
   const declared = new Set(catalog.groups);
   const unknown = unique.filter((name) => !declared.has(name));
   if (unknown.length > 0) {
@@ -359,35 +342,15 @@ export function parseModelCatalogGroups(
   return unique;
 }
 
-/**
- * Usage-statistics provider for one preset: the explicit field wins, otherwise
- * the backend itself when it is also a provider, otherwise `unknown`.
- */
-export function resolvePresetProvider(
-  preset: Pick<ModelPreset, "provider" | "backend">,
-): ResolvedModelPresetProvider {
-  if (preset.provider !== undefined) return preset.provider;
-  if (preset.backend === "claude" || preset.backend === "codex" || preset.backend === "antigravity") {
-    return preset.backend;
-  }
-  return "unknown";
-}
-
-/**
- * Find the model row for a runtime model string, first exactly and then once
- * through the priced-id normalization (context suffix and trailing date).
- */
-export function findModelRow(
+export function statisticsModelKey(
   catalog: ModelCatalogConfig,
-  model: string,
-): ModelCatalogModel | undefined {
-  const match = (candidate: string): ModelCatalogModel | undefined => catalog.models.find(
-    (row) => row.model === candidate || row.aliases.includes(candidate),
-  );
-  const exact = match(model);
-  if (exact !== undefined) return exact;
-  const normalized = normalizePricedModelId(model);
-  return normalized === model ? undefined : match(normalized);
+  provider: string,
+  model: string | null,
+): string | null {
+  if (model === null) return null;
+  const base = model.replace(/-\d{8}$/, "");
+  return base !== model && catalog.models.some(row => row.provider === provider
+    && (row.model === base || row.aliases.includes(base))) ? base : model;
 }
 
 /** Display name from the model row, or `null` when the row has none. */
@@ -396,20 +359,6 @@ export function modelDisplayName(
   model: string,
 ): string | null {
   return findModelRow(catalog, model)?.display_name ?? null;
-}
-
-/**
- * Usage-statistics provider for a runtime model string from catalogue data alone:
- * a preset running exactly that model, then a model row. `undefined` when the
- * catalogue does not know the string; callers keep their own backend fallback.
- */
-export function findModelProvider(
-  catalog: ModelCatalogConfig,
-  model: string,
-): ResolvedModelPresetProvider | undefined {
-  const preset = catalog.presets.find((candidate) => candidate.model === model);
-  if (preset !== undefined) return resolvePresetProvider(preset);
-  return findModelRow(catalog, model)?.provider;
 }
 
 /** Validate an explicit effort against the static preset definition and apply its default. */

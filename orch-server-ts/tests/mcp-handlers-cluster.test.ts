@@ -8,13 +8,13 @@ import {
 } from "../src/node/agent_profile_routes.js";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
 import type { McpCallContext, McpHostOptions } from "../src/mcp/types.js";
-import { ModelPresetAvailabilityError } from "../src/model/model_preset_availability.js";
+import { ModelPresetAvailabilityError, resolvePresetAvailability } from "../src/model/model_preset_availability.js";
 
 // Same executeMcpTool/provider seam as mcp-external-llm.test.ts. No DB or live node.
 const callerInfo = { source: "agent", agent_node: "node-test", agent_id: "codex-default", email: "owner@example.com" };
 const context: McpCallContext = { principal: "internal", callerSessionId: "caller-sess-1", nodeId: "node-test", callerInfo };
-const remote = { node_id: "node-remote", agent_id: "roselin_codex", prompt: "delegate", caller_session_id: "caller-sess-1" };
-const createInput = { name: "music recommendation", prompt: "recommend music", idempotency_key: "recurring:create:1", timezone: "Asia/Seoul", schedule_expressions: ["0 9,12 * * 1-5"], node_id: "node-a", agent_id: "roselin", model_preset: null, folder_id: "folder-a", enabled: false };
+const remote = { node_id: "node-remote", agent_id: "agent-q_codex", prompt: "delegate", caller_session_id: "caller-sess-1" };
+const createInput = { name: "music recommendation", prompt: "recommend music", idempotency_key: "recurring:create:1", timezone: "Asia/Seoul", schedule_expressions: ["0 9,12 * * 1-5"], node_id: "node-a", agent_id: "agent-q", model_preset: null, folder_id: "folder-a", enabled: false };
 
 function centralProfileStore() {
   const rows = new Map<string, AgentProfileRecord>();
@@ -35,6 +35,9 @@ function centralProfileStore() {
         atomContexts: input.atomContexts,
         defaultPreset: input.defaultPreset,
         aliases: input.aliases,
+        allowedTools: input.allowedTools,
+        disallowedTools: input.disallowedTools,
+        claudePermissionMode: input.claudePermissionMode,
         hasPortrait: false,
         portrait: null,
         version: (current?.version ?? 0) + 1,
@@ -66,12 +69,15 @@ type CentralProfileStore = ReturnType<typeof centralProfileStore>;
 
 function seedCentralProfile(store: CentralProfileStore, overrides: Partial<AgentProfileRecord> = {}): AgentProfileRecord {
   const record: AgentProfileRecord = {
-    agentId: "roselin",
-    name: "로젤린",
+    agentId: "agent-q",
+    name: "라온빈",
     contextBundles: ["bundle-a"],
     atomContexts: [],
     defaultPreset: "preset-a",
     aliases: [],
+    allowedTools: null,
+    disallowedTools: null,
+    claudePermissionMode: null,
     hasPortrait: false,
     portrait: null,
     version: 1,
@@ -89,8 +95,6 @@ function fixture() {
   const send = vi.fn(async () => ({ type: "session_created" }));
   const profiles = {
     listAgentProfiles: vi.fn(async () => ({})),
-    planAgentProfileUpdate: vi.fn(async () => ({})), applyAgentProfileUpdate: vi.fn(async () => ({})),
-    listAgentsConfigSnapshots: vi.fn(async () => ({})), rollbackAgentsConfig: vi.fn(async () => ({})),
   };
   const central = centralProfileStore();
   const readSession = vi.fn(async () => ({ folder_id: "caller-folder" }));
@@ -107,10 +111,10 @@ function fixture() {
 
 describe("list_node_model_presets", () => {
   const fullPresets = () => [
-    { id: "kimi-3", label: "Kimi - 3", backend: "claude", available: false, reason: "env_unresolved", reason_label: "키 미설정", resets_at: null, usage_warning: false, weekly_headroom: null },
-    { id: "claude-opus", label: "Claude - Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: true, supported_efforts: ["low", "high"], default_effort: "high", weekly_headroom: { status: "ok", headroom: -10.5, remaining_percent: 83, window_remaining_percent: 93.5, resets_at: "2026-08-03T16:00:00.000Z", observed_at: "2026-07-28T03:00:00.000Z", quota_label: "7일", blocking_quota: null }, account_pool: { available_count: 3, total_count: 3, accounts: [{ id: "a", email: "x@y" }] } },
+    { id: "kimi-whiskey", label: "Kimi - 3", backend: "claude", available: false, reason: "env_unresolved", reason_label: "키 미설정", resets_at: null, usage_warning: false, weekly_headroom: null },
+    { id: "claude-sigma", label: "Claude - Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: true, supported_efforts: ["low", "high"], default_effort: "high", weekly_headroom: { status: "ok", headroom: -10.5, remaining_percent: 83, window_remaining_percent: 93.5, resets_at: "2026-08-03T16:00:00.000Z", observed_at: "2026-07-28T03:00:00.000Z", quota_label: "7일", blocking_quota: null }, account_pool: { available_count: 3, total_count: 3, accounts: [{ id: "a", email: "x@y" }] } },
   ];
-  const compactOpus = { id: "claude-opus", label: "Claude - Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: true, supported_efforts: ["low", "high"], default_effort: "high", weekly_headroom: { status: "ok", headroom: -10.5, remaining_percent: 83, window_remaining_percent: 93.5, resets_at: "2026-08-03T16:00:00.000Z", quota_label: "7일", blocking_quota: null }, account_pool: { available_count: 3, total_count: 3 } };
+  const compactOpus = { id: "claude-sigma", label: "Claude - Opus", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: true, supported_efforts: ["low", "high"], default_effort: "high", weekly_headroom: { status: "ok", headroom: -10.5, remaining_percent: 83, window_remaining_percent: 93.5, resets_at: "2026-08-03T16:00:00.000Z", quota_label: "7일", blocking_quota: null }, account_pool: { available_count: 3, total_count: 3 } };
   const listPresets = async (presets: unknown[], args: Record<string, unknown>) => {
     const f = fixture();
     f.options.cluster.nodeAgentProfiles.modelPresetProvider = { listForNode: () => presets as never };
@@ -123,15 +127,52 @@ describe("list_node_model_presets", () => {
   });
   it("기본 호출은 계정 목록과 관측 시각을 빼고 판단 칸만 반환", async () => {
     expect(await listPresets(fullPresets(), {})).toEqual({ model_presets: [
-      { id: "kimi-3", label: "Kimi - 3", backend: "claude", available: false, reason: "env_unresolved", reason_label: "키 미설정", resets_at: null, usage_warning: false, weekly_headroom: null },
+      { id: "kimi-whiskey", label: "Kimi - 3", backend: "claude", available: false, reason: "env_unresolved", reason_label: "키 미설정", resets_at: null, usage_warning: false, weekly_headroom: null },
       compactOpus,
     ] });
   });
+  it("화면용 한도 창과 한도 이름은 기본 응답에 싣지 않는다", async () => {
+    const preset = resolvePresetAvailability("node-remote",
+      { id: "claude-sigma", label: "Claude - Opus", backend: "claude", available: true, usage_provider: "claude" },
+      { generatedAt: "2026-07-28T03:00:00.000Z", collectedAt: null, nodes: [] },
+      new Date("2026-07-28T03:00:00.000Z"),
+      { rejectedUntil: "2099-01-01T00:00:00.000Z", rateLimitType: "five_hour", observedAt: "2026-07-28T03:00:00.000Z" });
+    expect(preset).toMatchObject({ reason_window: "five_hour", quota_label: null });
+    const listed = await listPresets([preset], {}) as { model_presets: Record<string, unknown>[] };
+    expect(listed.model_presets[0]).toEqual({ id: "claude-sigma", label: "Claude - Opus", backend: "claude", available: false,
+      reason: "limit_rejected", reason_label: "5시간 한도 거부 중", resets_at: "2099-01-01T00:00:00.000Z", usage_warning: false,
+      weekly_headroom: expect.anything() });
+  });
+  it("소진된 OpenCode Go 프리셋을 사용 불가로 반환한다", async () => {
+    const now = new Date("2026-07-28T03:00:00.000Z");
+    const preset = resolvePresetAvailability(
+      "node-remote",
+      { id: "go", label: "Go", backend: "claude", available: true, usage_provider: "opencode_go" },
+      {
+        generatedAt: now.toISOString(), collectedAt: now.toISOString(),
+        nodes: [{
+          nodeId: "node-remote", fetchedAt: now.toISOString(), stale: false, staleSince: null,
+          providers: {
+            claude: null, codex: null, antigravity: null,
+            opencode_go: {
+              status: "auto", weeklyRemainingPercent: 50, weeklyResetAt: null,
+              shortRemainingPercent: 50, shortResetAt: null, stale: false, fetchedAt: now.toISOString(),
+              quotas: [{ id: "monthly", label: "월", window: "monthly", model: null, remainingPercent: 0,
+                resetAt: now.getTime() / 1000 + 3600 }],
+            },
+          },
+        }],
+      },
+      now,
+    );
+    const listed = await listPresets([preset], {}) as { model_presets: Record<string, unknown>[] };
+    expect(listed.model_presets[0]).toMatchObject({ id: "go", available: false, reason: "quota_exhausted" });
+  });
   it("preset_ids로 고른 항목만 반환", async () => {
-    expect(await listPresets(fullPresets(), { preset_ids: ["claude-opus"] })).toEqual({ model_presets: [compactOpus] });
+    expect(await listPresets(fullPresets(), { preset_ids: ["claude-sigma"] })).toEqual({ model_presets: [compactOpus] });
   });
   it("preset_ids 가운데 없는 id는 unknown_preset_ids로 알린다", async () => {
-    expect(await listPresets(fullPresets(), { preset_ids: ["claude-opus", "no-such"] })).toEqual({ model_presets: [compactOpus], unknown_preset_ids: ["no-such"] });
+    expect(await listPresets(fullPresets(), { preset_ids: ["claude-sigma", "no-such"] })).toEqual({ model_presets: [compactOpus], unknown_preset_ids: ["no-such"] });
   });
   it("미연결 노드는 노드 이름 확인 안내를 MCP 오류로 반환", async () => {
     expect(await fixture().call("list_node_model_presets", { node_id: "missing-node" })).toMatchObject({ isError: true, structuredContent: { error: expect.stringContaining("노드 'missing-node'를 찾을 수 없거나 연결되어 있지 않습니다") } });
@@ -169,15 +210,15 @@ describe("create_remote_agent_session", () => {
   });
   it("목록에 없는 agent_id의 판정은 alias를 아는 세션 생성 정본에 맡긴다", async () => {
     const f = fixture();
-    f.createSession.mockImplementation(() => { throw new Error("agent_id를 찾을 수 없습니다: roselin"); });
-    expect(await f.call("create_remote_agent_session", { ...remote, agent_id: "roselin" })).toMatchObject({ isError: true, structuredContent: { error: expect.stringContaining("agent_id를 찾을 수 없습니다: roselin") } });
+    f.createSession.mockImplementation(() => { throw new Error("agent_id를 찾을 수 없습니다: agent-q"); });
+    expect(await f.call("create_remote_agent_session", { ...remote, agent_id: "agent-q" })).toMatchObject({ isError: true, structuredContent: { error: expect.stringContaining("agent_id를 찾을 수 없습니다: agent-q") } });
     expect(f.profiles.listAgentProfiles).not.toHaveBeenCalled();
     expect(f.createSession).toHaveBeenCalledOnce();
   });
   it("프로필 목록에 광고되지 않은 alias도 세션 생성 정본에 그대로 전달한다", async () => {
     const f = fixture();
     expect((await f.call("create_remote_agent_session", remote)).isError).not.toBe(true);
-    expect(f.prepare.mock.calls[0]![0].body.profile).toBe("roselin_codex");
+    expect(f.prepare.mock.calls[0]![0].body.profile).toBe("agent-q_codex");
     expect(f.profiles.listAgentProfiles).not.toHaveBeenCalled();
     expect(f.createSession).toHaveBeenCalledOnce();
   });
@@ -188,8 +229,8 @@ describe("create_remote_agent_session", () => {
   });
   it("agent_id가 정확히 일치하면 추가 조회 없이 세션 생성 정본에 전달한다", async () => {
     const f = fixture();
-    expect((await f.call("create_remote_agent_session", { ...remote, folder_id: "folder-1", notify_completion: false, model_preset: "codex-5.6-sol" })).isError).not.toBe(true);
-    expect(f.prepare.mock.calls[0]![0].body).toMatchObject({ profile: "roselin_codex", nodeId: "node-remote", folderId: "folder-1", model_preset: "codex-5.6-sol", caller_session_id: "caller-sess-1", notify_completion: false, caller_info: callerInfo });
+    expect((await f.call("create_remote_agent_session", { ...remote, folder_id: "folder-1", notify_completion: false, model_preset: "codex-5.6-quebec" })).isError).not.toBe(true);
+    expect(f.prepare.mock.calls[0]![0].body).toMatchObject({ profile: "agent-q_codex", nodeId: "node-remote", folderId: "folder-1", model_preset: "codex-5.6-quebec", caller_session_id: "caller-sess-1", notify_completion: false, caller_info: callerInfo });
     expect(f.profiles.listAgentProfiles).not.toHaveBeenCalled();
     expect(f.createSession).toHaveBeenCalledOnce();
   });
@@ -262,55 +303,13 @@ describe("create_remote_agent_session", () => {
   });
 });
 
-describe("remote agent config tools", () => {
-  it("proxies read-only profile update planning to the orchestrator node provider", async () => {
-    const f = fixture();
-    const result = { ok: true, config_path: "/srv/agents.yaml", changed: true, semantic_changes: [{ op: "add_agent", agent_id: "codex-default", before: null, after: { id: "codex-default", name: "Codex Planned", backend: "codex", workspace_dir: "/tmp/codex" } }], text_diff_included: true, diff: "--- agents.yaml\n+++ agents.yaml\n", comment_preservation: "not_preserved" };
-    f.profiles.planAgentProfileUpdate.mockResolvedValue(result);
-    const profile = result.semantic_changes[0]!.after;
-    expect(await f.call("plan_remote_agent_profile_update", { node_id: "node-remote", create_if_missing: true, include_text_diff: true, profile })).toMatchObject({ structuredContent: result });
-    expect(f.profiles.planAgentProfileUpdate).toHaveBeenCalledWith("node-remote", { profile: expect.objectContaining(profile), createIfMissing: true, includeTextDiff: true });
-  });
-  it("passes partial profile patches, including null, through both remote tools", async () => {
-    const f = fixture();
-    const profile = { id: "codex-default", name: "Changed", model: null };
-    for (const [name, method] of [
-      ["plan_remote_agent_profile_update", f.profiles.planAgentProfileUpdate],
-      ["apply_remote_agent_profile_update", f.profiles.applyAgentProfileUpdate],
-    ] as const) {
-      await f.call(name, { node_id: "node-remote", profile });
-      expect(method).toHaveBeenCalledWith("node-remote", expect.objectContaining({ profile }));
-    }
-  });
-  it("apply_remote_agent_profile_update proxies write request with checksum guard", async () => {
-    const f = fixture();
-    const result = { ok: true, changed: true, snapshot_path: "/srv/snap.yaml", config_checksum: "next-checksum", base_config_checksum: "base-checksum", semantic_changes: [{ op: "replace_agent", agent_id: "codex-default" }], text_diff_included: false, diff: "", reload_ok: true };
-    f.profiles.applyAgentProfileUpdate.mockResolvedValue(result);
-    const profile = { id: "codex-default", name: "Codex Applied", backend: "codex", workspace_dir: "/tmp/codex" };
-    expect(await f.call("apply_remote_agent_profile_update", { node_id: "node-remote", create_if_missing: true, expected_config_checksum: "base-checksum", profile })).toMatchObject({ structuredContent: result });
-    expect(f.profiles.applyAgentProfileUpdate).toHaveBeenCalledWith("node-remote", { profile: expect.objectContaining(profile), createIfMissing: true, includeTextDiff: false, expectedConfigChecksum: "base-checksum" });
-  });
-  it("list_remote_agents_config_snapshots proxies snapshot inventory request", async () => {
-    const f = fixture(); const result = { ok: true, snapshots: [{ snapshot_id: "snap.yaml", snapshot_path: "/srv/snap.yaml" }] };
-    f.profiles.listAgentsConfigSnapshots.mockResolvedValue(result);
-    expect(await f.call("list_remote_agents_config_snapshots", { node_id: "node-remote" })).toMatchObject({ structuredContent: result });
-    expect(f.profiles.listAgentsConfigSnapshots).toHaveBeenCalledWith("node-remote");
-  });
-  it("rollback_remote_agents_config proxies snapshot id rollback request", async () => {
-    const f = fixture(); const result = { ok: true, changed: true, snapshot_path: "/srv/pre-rollback.yaml", config_checksum: "restored-checksum", reload_ok: true };
-    f.profiles.rollbackAgentsConfig.mockResolvedValue(result);
-    expect(await f.call("rollback_remote_agents_config", { node_id: "node-remote", snapshot_id: "snap.yaml", include_text_diff: true })).toMatchObject({ structuredContent: result });
-    expect(f.profiles.rollbackAgentsConfig).toHaveBeenCalledWith("node-remote", { snapshotId: "snap.yaml", snapshotPath: undefined, includeTextDiff: true });
-  });
-});
-
 describe("central agent profile tools", () => {
   it("reads one central row, reports a missing row, and lists row summaries", async () => {
     const f = fixture();
     seedCentralProfile(f.central);
-    expect(await f.call("get_central_agent_profile", { agent_id: "roselin" })).toMatchObject({
+    expect(await f.call("get_central_agent_profile", { agent_id: "agent-q" })).toMatchObject({
       structuredContent: {
-        exists: true, agent_id: "roselin", name: "로젤린", default_preset: "preset-a",
+        exists: true, agent_id: "agent-q", name: "라온빈", default_preset: "preset-a",
         context_bundles: ["bundle-a"], has_portrait: false, version: 1,
       },
     });
@@ -318,7 +317,7 @@ describe("central agent profile tools", () => {
       .toMatchObject({ structuredContent: { exists: false } });
     expect(await f.call("get_central_agent_profile", {})).toMatchObject({
       structuredContent: { profiles: [{
-        agent_id: "roselin", name: "로젤린", default_preset: "preset-a", version: 1,
+        agent_id: "agent-q", name: "라온빈", default_preset: "preset-a", version: 1,
         updated_at: "2026-11-15T00:00:00.000Z",
       }] },
     });
@@ -327,9 +326,9 @@ describe("central agent profile tools", () => {
   it("updates only supplied fields and creates a new row when expected_version is null", async () => {
     const f = fixture();
     seedCentralProfile(f.central);
-    expect(await f.call("update_central_agent_profile", { agent_id: "roselin", expected_version: 1, name: "로젤린 (중앙)" }))
+    expect(await f.call("update_central_agent_profile", { agent_id: "agent-q", expected_version: 1, name: "라온빈 (중앙)" }))
       .toMatchObject({ structuredContent: {
-        name: "로젤린 (중앙)", default_preset: "preset-a", context_bundles: ["bundle-a"], version: 2,
+        name: "라온빈 (중앙)", default_preset: "preset-a", context_bundles: ["bundle-a"], version: 2,
       } });
     expect(await f.call("update_central_agent_profile", { agent_id: "new-agent", expected_version: null }))
       .toMatchObject({ isError: true, structuredContent: { error: "name is required" } });
@@ -341,19 +340,34 @@ describe("central agent profile tools", () => {
     } });
   });
 
+  it("keeps omitted tool restriction fields, clears null ones, and overwrites with arrays", async () => {
+    const f = fixture();
+    seedCentralProfile(f.central);
+    const fields = { allowed_tools: ["Read"], disallowed_tools: ["Bash"], claude_permission_mode: "plan" };
+    expect(await f.call("update_central_agent_profile", { agent_id: "agent-q", expected_version: 1, ...fields }))
+      .toMatchObject({ structuredContent: fields });
+    expect(await f.call("update_central_agent_profile", { agent_id: "agent-q", expected_version: 2, name: "x" }))
+      .toMatchObject({ structuredContent: fields });
+    expect(await f.call("update_central_agent_profile", {
+      agent_id: "agent-q", expected_version: 3, allowed_tools: null, disallowed_tools: [], claude_permission_mode: null,
+    })).toMatchObject({ structuredContent: { allowed_tools: null, disallowed_tools: [], claude_permission_mode: null } });
+    expect(await f.call("get_central_agent_profile", { agent_id: "agent-q" }))
+      .toMatchObject({ structuredContent: { allowed_tools: null, disallowed_tools: [], claude_permission_mode: null } });
+  });
+
   it("rejects unknown context bundles and unknown model presets", async () => {
     const f = fixture();
     seedCentralProfile(f.central);
-    expect(await f.call("update_central_agent_profile", { agent_id: "roselin", expected_version: 1, context_bundles: ["missing-bundle"] }))
+    expect(await f.call("update_central_agent_profile", { agent_id: "agent-q", expected_version: 1, context_bundles: ["missing-bundle"] }))
       .toMatchObject({ isError: true, structuredContent: { error: "unknown context bundles: missing-bundle" } });
-    expect(await f.call("update_central_agent_profile", { agent_id: "roselin", expected_version: 1, default_preset: "missing-preset" }))
+    expect(await f.call("update_central_agent_profile", { agent_id: "agent-q", expected_version: 1, default_preset: "missing-preset" }))
       .toMatchObject({ isError: true, structuredContent: { error: "unknown model presets: missing-preset", code: "MODEL_PRESET_NOT_FOUND" } });
   });
 
   it("answers a stale expected_version with the current version", async () => {
     const f = fixture();
     seedCentralProfile(f.central);
-    expect(await f.call("update_central_agent_profile", { agent_id: "roselin", expected_version: 7, name: "x" }))
+    expect(await f.call("update_central_agent_profile", { agent_id: "agent-q", expected_version: 7, name: "x" }))
       .toMatchObject({ isError: true, structuredContent: {
         code: "agent_profile_version_conflict", details: { current_version: 1 },
       } });
@@ -362,13 +376,13 @@ describe("central agent profile tools", () => {
   it("deletes a row by version and refuses a stale delete", async () => {
     const f = fixture();
     seedCentralProfile(f.central);
-    expect(await f.call("delete_central_agent_profile", { agent_id: "roselin", expected_version: 7 }))
+    expect(await f.call("delete_central_agent_profile", { agent_id: "agent-q", expected_version: 7 }))
       .toMatchObject({ isError: true, structuredContent: {
         code: "agent_profile_version_conflict", details: { current_version: 1 },
       } });
-    expect(await f.call("delete_central_agent_profile", { agent_id: "roselin", expected_version: 1 }))
-      .toMatchObject({ structuredContent: { agent_id: "roselin", deleted: true } });
-    expect(await f.call("get_central_agent_profile", { agent_id: "roselin" }))
+    expect(await f.call("delete_central_agent_profile", { agent_id: "agent-q", expected_version: 1 }))
+      .toMatchObject({ structuredContent: { agent_id: "agent-q", deleted: true } });
+    expect(await f.call("get_central_agent_profile", { agent_id: "agent-q" }))
       .toMatchObject({ structuredContent: { exists: false } });
   });
 });

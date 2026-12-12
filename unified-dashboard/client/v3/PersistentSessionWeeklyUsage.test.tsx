@@ -1,13 +1,14 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { UsageSummaryGauge, UsageSummaryNode } from "@seosoyoung/soul-ui";
 import type { UseUsageSummaryResult } from "../hooks/useUsageSummary";
 import { PersistentSessionWeeklyUsage } from "./PersistentSessionWeeklyUsage";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const evaluatedAtMs = 1_800_000_000_000;
 const node: UsageSummaryNode = {
@@ -26,9 +27,7 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
 });
 
 afterEach(() => {
@@ -119,7 +118,7 @@ it("reserves three provider slots before the first usage summary arrives", () =>
 });
 
 it.each([1, 2, 3, 4])("renders exactly %i gauges without empty slots", count => {
-  const four: UsageSummaryGauge[] = [gauges[0], { ...gauges[0], id: 'fable', label: 'Fable' }, gauges[1], { ...gauges[0], id: 'antigravity', label: 'Antigravity' }];
+  const four: UsageSummaryGauge[] = [gauges[0], { ...gauges[0], id: 'scoped', label: 'Mike' }, gauges[1], { ...gauges[0], id: 'antigravity', label: 'Antigravity' }];
   renderUsage({ gauges: four.slice(0, count) });
   expect(host.querySelectorAll('.persistent-session-weekly-usage-row')).toHaveLength(count);
   expect(host.querySelector('.persistent-session-weekly-usage-row.is-placeholder')).toBeNull();
@@ -147,7 +146,7 @@ function nodeWithClaudePool(available: number, total: number, best: number | nul
           best_weekly_resets_at: null,
           earliest_available_at: earliest,
         },
-        fable_pool: null,
+        scoped_pools: {},
       } as UsageSummaryNode["providers"]["claude"],
     },
   };

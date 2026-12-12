@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ChatBodyStyles } from './ChatBody.styles';
@@ -23,6 +24,7 @@ export function ChatInterruptButton({
   onPress,
   presentation = 'default',
 }: Props) {
+  const { t: translate } = useTranslation();
   return (
     <CompactTouchTarget
       testID="chat-composer-interrupt-button"
@@ -33,7 +35,7 @@ export function ChatInterruptButton({
         : styles.stopBtn}
       onPress={onPress}
       disabled={disabled}
-      accessibilityLabel="세션 중단"
+      accessibilityLabel={translate('ui:chat.stopSession')}
       accessibilityState={{ disabled, busy: interrupting }}
     >
       {interrupting ? (

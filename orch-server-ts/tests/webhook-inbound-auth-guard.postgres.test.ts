@@ -9,12 +9,10 @@
  * nodeCredentials is the production resolver itself (NodeCredentialStore over
  * SqlNodeCredentialRepository), loaded from the test database: no network.
  */
-import { readFile } from "node:fs/promises";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createApp } from "../src/app.js";
-import { parseOrchServerConfig } from "../src/config.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { ExternalAccessGrantRepository } from
   "../src/external_access/external_access_grant_repository.js";
@@ -26,6 +24,8 @@ import { SqlNodeCredentialRepository } from
 import { standardWebhookHeaders } from "../src/webhooks/standard_webhook_signature.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from
   "./page/page_postgres_harness.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
+import { EXTERNAL_DELIVERY_SCHEMA_BLOCKS, applyUsersAndSchemaBlocks } from "./sql_test_helpers.js";
 
 const OWNER_EMAIL = "owner@example.com";
 const PUBLIC_URL = "https://soulstream.example.test";
@@ -34,17 +34,7 @@ const NODE_TOKEN = "node-token";
 const NODE_CREDENTIAL_ID = "5f6a7b8c-9d0e-4f1a-8b2c-3d4e5f6a7b8c";
 const GUARD_DETAIL = "Authorization header required";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
-
-function extractSchemaBlock(schemaSql: string, pattern: RegExp): string {
-  const match = schemaSql.match(pattern);
-  if (match === null) throw new Error(`schema block not found: ${pattern}`);
-  return match[0];
-}
+const config = createTestOrchConfig();
 
 describe("inbound webhook routes behind the production auth guard", () => {
   let harness: PagePostgresHarness;
@@ -53,60 +43,7 @@ describe("inbound webhook routes behind the production auth guard", () => {
 
   beforeAll(async () => {
     harness = await createPagePostgresHarness();
-    const schemaSql = await readFile(
-      new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(`
-      CREATE TABLE IF NOT EXISTS users (
-        email TEXT PRIMARY KEY,
-        display_name TEXT,
-        is_admin BOOLEAN NOT NULL DEFAULT FALSE,
-        allowed_folder_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        created_by TEXT
-      );
-    `);
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_access_grants \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_input_receipts \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_replies \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE UNIQUE INDEX IF NOT EXISTS uq_external_replies_final[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_deliveries \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /ALTER TABLE session_deliveries\n    ADD COLUMN IF NOT EXISTS aggregate_state[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /ALTER TABLE session_deliveries\n    ADD CONSTRAINT session_deliveries_aggregate_state_check[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_delivery_attempts \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_delivery_relation_consumptions \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS node_credentials \([\s\S]*?\n\);/,
-    ));
+    await applyUsersAndSchemaBlocks(harness.sql, [...EXTERNAL_DELIVERY_SCHEMA_BLOCKS, "nodeCredentials"]);
     await harness.sql.unsafe(
       `ALTER TABLE sessions ADD COLUMN IF NOT EXISTS termination_event_id INTEGER`,
     );
@@ -155,7 +92,7 @@ describe("inbound webhook routes behind the production auth guard", () => {
 
   function createGuardedApp(
     overrides: {
-      config?: ReturnType<typeof parseOrchServerConfig>;
+      config?: ReturnType<typeof createTestOrchConfig>;
       logDestination?: { write(message: string): void };
       corsAllowedOrigins?: string[];
     } = {},
@@ -333,11 +270,7 @@ describe("inbound webhook routes behind the production auth guard", () => {
     const { app, repository } = createGuardedApp({
       // Production logging and the production guard together: this is the
       // composition the deployed process runs.
-      config: parseOrchServerConfig({
-        environment: "production",
-        databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-        authBearerToken: "production-service-token",
-      }),
+      config: createTestOrchConfig({ environment: "production", authBearerToken: "production-service-token" }),
       logDestination: capture.stream,
       corsAllowedOrigins: ["https://app.example.test"],
     });

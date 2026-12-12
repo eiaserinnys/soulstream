@@ -95,6 +95,9 @@ beforeEach(() => {
 
 test('wide UI registers, edits, pauses, resumes, and opens recurring run history without raw IDs', async () => {
   const screen = render(<RecurringJobsSettingsSection flattened serverUrl="https://soul.test" />);
+  const waitForEditorToClose = () => waitFor(() => {
+    if (screen.queryByTestId('recurring-job-editor') !== null) throw new Error('recurring job editor is still open');
+  });
 
   fireEvent.press(await screen.findByText('새 작업'));
   await screen.findByTestId('recurring-job-editor');
@@ -108,7 +111,7 @@ test('wide UI registers, edits, pauses, resumes, and opens recurring run history
   fireEvent.press(screen.getByText('저장'));
 
   await waitFor(() => expect(api.createRecurringJob).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect(screen.queryByTestId('recurring-job-editor')).toBeNull());
+  await waitForEditorToClose();
   expect(await screen.findByTestId('recurring-job-job-1')).toBeTruthy();
   expect(api.createRecurringJob).toHaveBeenCalledWith(expect.objectContaining({
     schedule_expressions: ['0 9 * * 1-5'],
@@ -122,7 +125,7 @@ test('wide UI registers, edits, pauses, resumes, and opens recurring run history
   await waitFor(() => expect(api.updateRecurringJob).toHaveBeenCalledWith(
     'job-1', expect.objectContaining({ name: '음악 추천 수정' }),
   ));
-  await waitFor(() => expect(screen.queryByTestId('recurring-job-editor')).toBeNull());
+  await waitForEditorToClose();
   expect(await screen.findByTestId('recurring-job-job-1')).toBeTruthy();
 
   fireEvent.press(screen.getByTestId('recurring-job-job-1'));
@@ -130,18 +133,18 @@ test('wide UI registers, edits, pauses, resumes, and opens recurring run history
   await waitFor(() => expect(api.updateRecurringJob).toHaveBeenCalledWith(
     'job-1', expect.objectContaining({ enabled: false }),
   ));
-  await waitFor(() => expect(screen.queryByTestId('recurring-job-editor')).toBeNull());
+  await waitForEditorToClose();
   fireEvent.press(await screen.findByTestId('recurring-job-job-1'));
   fireEvent.press(await screen.findByTestId('recurring-job-toggle-enabled'));
-  await waitFor(() => expect(api.updateRecurringJob).toHaveBeenCalledWith(
+  await waitFor(() => expect(api.updateRecurringJob).toHaveBeenLastCalledWith(
     'job-1', expect.objectContaining({ enabled: true }),
   ));
-  await waitFor(() => expect(screen.queryByTestId('recurring-job-editor')).toBeNull());
+  await waitForEditorToClose();
 
   fireEvent.press(await screen.findByTestId('recurring-job-job-1'));
   fireEvent.press(await screen.findByTestId('recurring-job-archive'));
   await waitFor(() => expect(api.archiveRecurringJob).toHaveBeenCalledWith('job-1', 4));
-  await waitFor(() => expect(screen.queryByTestId('recurring-job-editor')).toBeNull());
+  await waitForEditorToClose();
   expect(await screen.findByText('보관됨')).toBeTruthy();
 
   fireEvent.press(await screen.findByTestId('recurring-job-job-1'));
@@ -156,7 +159,7 @@ test('wide UI registers, edits, pauses, resumes, and opens recurring run history
   expect(screen.getByText('The occurrence expired before any session was sent.')).toBeTruthy();
   expect(screen.getByText('The node was unavailable before the create_session command was sent.')).toBeTruthy();
   expect(screen.getByText('The node returned an error after the request was sent; check the fixed session ID.')).toBeTruthy();
-  await waitFor(() => expect(api.updateRecurringJob).toHaveBeenCalledWith(
+  await waitFor(() => expect(api.updateRecurringJob).toHaveBeenLastCalledWith(
     'job-1', expect.objectContaining({ enabled: true }),
   ));
 });

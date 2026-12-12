@@ -9,9 +9,25 @@ export const assemblyBundles = [
 ];
 export const assemblyContexts: AgentAtomContext[] = [{ node_id: ids[4]!, depth: 3 }];
 export const assemblyAgents = [
-  { id: "roselin", name: "검수 프로필", backend: "claude", source: "db" },
+  { id: "agent-q", name: "검수 프로필", backend: "claude", source: "db" },
   { id: "node-sample", name: "노드 전용 검수 프로필", backend: "codex", source: "yaml" },
 ];
+
+export const assemblyToolLimits = {
+  allowed_tools: [] as string[],
+  disallowed_tools: [
+    "mcp__soulstream__create_remote_agent_session",
+    "Write(//home/user/service-root/workspace/.local/tmp/**)",
+    ...Array.from({ length: 38 }, (_, index) => `mcp__sample_review_server__list_claude_background_tasks_${index + 1}`),
+  ],
+  always_load_tools: [
+    "mcp__soulstream__delete_worktree_branch",
+    "mcp__soulstream__create_agent_session",
+    "mcp__soulstream__get_central_agent_profile",
+    ...Array.from({ length: 5 }, (_, index) => `mcp__soulstream__list_claude_background_tasks_${index + 1}`),
+  ],
+  claude_permission_mode: "dontAsk",
+};
 
 const titles: Record<string, string> = {
   [ids[0]!]: "공통 지침과 아주 긴 제목이 화면에서 잘리지 않고 안전하게 표시되는지 확인하는 검수용 소스",

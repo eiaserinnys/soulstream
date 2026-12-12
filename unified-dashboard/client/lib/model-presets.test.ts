@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createI18n } from "@soulstream/i18n";
 import { fetchNodeModelPresets } from "@seosoyoung/soul-ui/shared/model-presets";
 import {
   hasNoAvailableModelPreset,
@@ -36,8 +37,8 @@ describe("model preset presentation", () => {
     vi.setSystemTime(new Date(2026, 10, 26, 9, 0));
     const exhausted = { ...availablePreset, reason: "quota_exhausted", reason_label: "7일 사용량 제한",
       resets_at: new Date(2026, 10, 28, 3, 20).toISOString() };
-    expect(modelPresetOptionLabel(exhausted)).toBe("프리셋 A (7일 사용량 제한, 11/28 03:20 해제)");
-    expect(modelPresetReasonText(exhausted)).toBe("7일 사용량 제한 · 11/28 03:20 해제");
+    expect(modelPresetOptionLabel(exhausted)).toBe("프리셋 A (7일 사용량 제한, 11. 28. 03:20 해제)");
+    expect(modelPresetReasonText(exhausted)).toBe("7일 사용량 제한 · 11. 28. 03:20 해제");
   });
 
   it("gives a reason column only to blocked or exhausted presets", () => {
@@ -102,7 +103,7 @@ describe("model preset presentation", () => {
       resets_at: new Date(2026, 9, 15, 13, 19).toISOString(),
     };
 
-    expect(modelPresetReasonText(rejected)).toBe("7일 한도 거부 중 · 10/15 13:19 해제");
+    expect(modelPresetReasonText(rejected)).toBe("7일 한도 거부 중 · 10. 15. 13:19 해제");
     expect(modelPresetReasonText({ ...rejected, resets_at: null }))
       .toBe("7일 한도 거부 중");
     expect(modelPresetReasonText(availablePreset)).toBeNull();
@@ -129,9 +130,9 @@ describe("model preset presentation", () => {
     expect(resetLabel(new Date(2026, 9, 12, 13, 19)))
       .toBe("프리셋 A (7일 한도 거부 중) · 13:19 해제");
     expect(resetLabel(new Date(2026, 9, 13, 1, 30)))
-      .toBe("프리셋 A (7일 한도 거부 중) · 10/13 01:30 해제");
+      .toBe("프리셋 A (7일 한도 거부 중) · 10. 13. 01:30 해제");
     expect(resetLabel(new Date(2026, 9, 15, 13, 19)))
-      .toBe("프리셋 A (7일 한도 거부 중) · 10/15 13:19 해제");
+      .toBe("프리셋 A (7일 한도 거부 중) · 10. 15. 13:19 해제");
   });
 
   it("renders only server labels plus a locally formatted reset time", () => {
@@ -144,6 +145,19 @@ describe("model preset presentation", () => {
       reason_label: "주간 사용량 제한",
       resets_at: "2026-07-28T03:20:00.000Z",
     }, () => "12:20")).toBe("프리셋 B (주간 사용량 제한) · 12:20 해제");
+  });
+
+  it("shows English reasons from the server codes", () => {
+    const en = createI18n("en").t;
+    const rejected = { ...availablePreset, label: "Preset A", available: false, reason: "limit_rejected",
+      reason_window: "five_hour" as const, reason_label: "5시간 한도 거부 중", resets_at: "2030-01-02T03:04:00.000Z" };
+    const label = modelPresetOptionLabel(rejected, () => "12:20", true, en, "en");
+    const reason = modelPresetReasonText({ ...rejected, resets_at: null }, en, "en");
+    expect(label).toMatch(/^Preset A \(.*5-hour.*\) · .*12:20/);
+    expect(label).not.toMatch(/[가-힣]/);
+    expect(reason).toMatch(/5-hour/);
+    expect(modelPresetOptionLabel({ ...rejected, reason: "env_unresolved", reason_window: null, reason_label: "키 미설정", resets_at: null },
+      undefined, true, en, "en")).not.toMatch(/[가-힣]/);
   });
 
   it("keeps a usage-warning preset selectable", () => {
@@ -194,7 +208,7 @@ describe("model preset presentation", () => {
       }),
     );
 
-    await expect(fetchNodeModelPresets("node/a", fetchImplementation))
+    await expect(fetchNodeModelPresets("node/a", createI18n("ko").t, fetchImplementation))
       .resolves.toEqual([availablePreset]);
     expect(fetchImplementation).toHaveBeenCalledWith("/api/nodes/node%2Fa/model-presets", {
       credentials: "same-origin",
@@ -204,7 +218,7 @@ describe("model preset presentation", () => {
 });
 
 it("uses existing warning and exhausted labels for Antigravity without showing headroom numbers", () => {
-  const antigravity = { ...availablePreset, id: "gemini-3.8-flash", label: "Gemini - 3.8 Flash", backend: "antigravity",
+  const antigravity = { ...availablePreset, id: "gemini-3.8-uniform", label: "Gemini - 3.8 Flash", backend: "antigravity",
     weekly_headroom: { status: "ok" as const, headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: null, observed_at: null, quota_label: "7일" } };
   const delayed = { ...antigravity, usage_warning: true };
   expect(modelPresetOptionLabel(delayed)).toBe("Gemini - 3.8 Flash (사용량 확인 지연)");

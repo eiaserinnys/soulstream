@@ -10,6 +10,7 @@ import { SqlFolderProjectIdentityRepository } from "../src/folders/folder_projec
 import { FolderProjectIdentityService } from "../src/folders/folder_project_identity_service.js";
 import { executeFolderOperation } from "../src/folders/folder_operations.js";
 import { PlannerRepository } from "../src/planner/planner_repository.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 
 // Same disposable PostgreSQL harness as the existing folder identity integration tests.
 describe("cards storage, HTTP and planner", () => {
@@ -21,7 +22,7 @@ describe("cards storage, HTTP and planner", () => {
   const agent = { actorKind: "agent" as const, actorSessionId: "card-agent" };
   const key = () => `card-test:${++sequence}`;
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
+    h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
     await h.sql`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS model_preset TEXT`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('cards-a','A'),('cards-b','B')`;
     await h.sql`INSERT INTO sessions(session_id,folder_id,status) VALUES ('card-agent','cards-a','running')`;

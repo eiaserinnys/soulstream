@@ -1,0 +1,395 @@
+{
+  "default_pas_agent_id": "seosoyoung-pas",
+  "daily_review_agent_id": "seosoyoung",
+  "agents": [
+    {
+      "agent_id": "seosoyoung",
+      "name": {
+        "ko": "서소영",
+        "en": "Seo Soyoung",
+        "ja": "ソ・ソヨン",
+        "zh-Hans": "Seo Soyoung"
+      },
+      "workspace_dir": "@WORKSPACE@",
+      "profile": {
+        "disallowed_tools": [
+          "Workflow",
+          "ScheduleWakeup",
+          "AskUserQuestion",
+          "Skill",
+          "ReportFindings",
+          "ListAgents"
+        ],
+        "claude_auto_memory_enabled": false,
+        "mcp_profile": "default"
+      },
+      "atom_contexts": [
+        "common_rules:5",
+        "common_rules_extra:index",
+        "{backend_rules}",
+        "seosoyoung_rules:5",
+        "seosoyoung_skills:1"
+      ],
+      "portrait": "assets/portraits/seosoyoung.png"
+    },
+    {
+      "agent_id": "seosoyoung-pas",
+      "name": {
+        "ko": "서소영 (PAS)",
+        "en": "Seo Soyoung (PAS)",
+        "ja": "ソ・ソヨン(PAS)",
+        "zh-Hans": "Seo Soyoung (PAS)"
+      },
+      "workspace_dir": "@WORKSPACE@",
+      "profile": {
+        "disallowed_tools": [
+          "Agent",
+          "AskUserQuestion",
+          "Bash",
+          "Edit",
+          "Write",
+          "NotebookEdit",
+          "Glob",
+          "Grep",
+          "ListAgents",
+          "ReportFindings",
+          "ScheduleWakeup",
+          "Skill",
+          "Workflow",
+          "CronCreate",
+          "CronDelete",
+          "CronList",
+          "DesignSync",
+          "EnterPlanMode",
+          "ExitPlanMode",
+          "EnterWorktree",
+          "ExitWorktree",
+          "ListMcpResourcesTool",
+          "ReadMcpResourceTool",
+          "ReadMcpResourceDirTool",
+          "Monitor",
+          "PushNotification",
+          "RemoteTrigger",
+          "SendMessage",
+          "TaskStop",
+          "mcp__soulstream__add_card_comment",
+          "mcp__soulstream__add_card_report",
+          "mcp__soulstream__ask_card_question",
+          "mcp__soulstream__request_card_review",
+          "mcp__soulstream__update_card_brief",
+          "mcp__soulstream__start_card_work",
+          "mcp__soulstream__transfer_card_assignee",
+          "mcp__soulstream__update_card_orchestration_settings",
+          "mcp__soulstream__add_card_item",
+          "mcp__soulstream__add_card_note",
+          "mcp__soulstream__report_card_item",
+          "mcp__soulstream__set_card_items",
+          "mcp__soulstream__update_card_now",
+          "mcp__soulstream__delete_session",
+          "mcp__soulstream__move_sessions_to_folder",
+          "mcp__soulstream__set_session_name",
+          "mcp__soulstream__set_session_persistent",
+          "mcp__soulstream__download_session_history",
+          "mcp__soulstream__create_folder",
+          "mcp__soulstream__delete_folder",
+          "mcp__soulstream__move_folder",
+          "mcp__soulstream__rename_folder",
+          "mcp__soulstream__archive_folder",
+          "mcp__soulstream__unarchive_folder",
+          "mcp__soulstream__set_folder_status",
+          "mcp__soulstream__set_folder_system_prompt",
+          "mcp__soulstream__create_markdown_document",
+          "mcp__soulstream__update_markdown_document",
+          "mcp__soulstream__delete_markdown_document",
+          "mcp__soulstream__create_page",
+          "mcp__soulstream__upsert_page_markdown",
+          "mcp__soulstream__batch_page_operations",
+          "mcp__soulstream__move_board_item_to_folder",
+          "mcp__soulstream__update_board_item_position",
+          "mcp__soulstream__create_custom_view",
+          "mcp__soulstream__patch_custom_view",
+          "mcp__soulstream__get_custom_view",
+          "mcp__soulstream__list_custom_views",
+          "mcp__soulstream__create_worktree",
+          "mcp__soulstream__remove_worktree",
+          "mcp__soulstream__delete_worktree_branch",
+          "mcp__soulstream__list_worktrees",
+          "mcp__soulstream__plan_agent_profile_update",
+          "mcp__soulstream__update_agent_profile",
+          "mcp__soulstream__plan_remote_agent_profile_update",
+          "mcp__soulstream__apply_remote_agent_profile_update",
+          "mcp__soulstream__plan_agent_mcp_profile_update",
+          "mcp__soulstream__set_agent_mcp_profile",
+          "mcp__soulstream__set_agent_atom_contexts",
+          "mcp__soulstream__register_existing_mcp_agent",
+          "mcp__soulstream__rollback_agents_config",
+          "mcp__soulstream__rollback_remote_agents_config",
+          "mcp__soulstream__list_agents_config_snapshots",
+          "mcp__soulstream__list_remote_agents_config_snapshots",
+          "mcp__soulstream__list_mcp_profiles",
+          "mcp__soulstream__list_mcp_registry",
+          "mcp__soulstream__create_recurring_job",
+          "mcp__soulstream__update_recurring_job",
+          "mcp__soulstream__archive_recurring_job",
+          "mcp__soulstream__reflect_brief",
+          "mcp__soulstream__reflect_cluster_brief",
+          "mcp__soulstream__reflect_service",
+          "mcp__soulstream__reflect_refresh",
+          "mcp__soulstream__background_claude_tasks",
+          "mcp__soulstream__list_claude_background_tasks",
+          "mcp__soulstream__get_claude_background_task_output",
+          "mcp__soulstream__stop_claude_background_task",
+          "mcp__atom__batch_op",
+          "mcp__atom__create_card",
+          "mcp__atom__create_symlink",
+          "mcp__atom__delete_card",
+          "mcp__atom__delete_node",
+          "mcp__atom__move_node",
+          "mcp__atom__update_card",
+          "mcp__atom__update_node"
+        ],
+        "context_scope": "minimal",
+        "claude_auto_memory_enabled": false,
+        "mcp_profile": "pas"
+      },
+      "atom_contexts": [
+        "common_rules:5",
+        "{backend_rules}",
+        "seosoyoung_general:0",
+        "seosoyoung_rules_pas:5",
+        "seosoyoung_rules_extra_pas:index",
+        "seosoyoung_skills_pas:1"
+      ],
+      "portrait": "assets/portraits/seosoyoung-pas.png"
+    },
+    {
+      "agent_id": "card-orchestrator",
+      "name": {
+        "ko": "카드 오케스트레이터",
+        "en": "Card orchestrator",
+        "ja": "カードオーケストレーター",
+        "zh-Hans": "卡片编排器"
+      },
+      "requires_backend": "claude",
+      "workspace_dir": "@WORKSPACE@",
+      "profile": {
+        "backend": "claude",
+        "dedicated_purpose": "card_orchestration_decision",
+        "context_scope": "minimal"
+      },
+      "atom_contexts": [
+        "card_orchestrator_root:5"
+      ]
+    },
+    {
+      "agent_id": "card-lead",
+      "name": {
+        "ko": "서한설 (카드 담당)",
+        "en": "Seo Hanseol (Card lead)",
+        "ja": "ソ・ハンソル(カード担当)",
+        "zh-Hans": "Seo Hanseol (卡片负责人)"
+      },
+      "linux_only": true,
+      "requires_backend": "claude",
+      "requires_seed": [
+        "delegation_shared_rules",
+        "card_lead_root"
+      ],
+      "workspace_dir": "@ROOT@/.local/agent-workspaces/card-lead",
+      "workspace_template": "agent-workspaces/card-lead",
+      "profile": {
+        "backend": "claude",
+        "allowed_tools": [
+          "Read",
+          "Agent",
+          "SendMessage",
+          "Bash(python3 common-files/skills/seal/scripts/seal.py spec:*)",
+          "Write(/@WORKSPACE@/.local/tmp/**)",
+          "Edit(/@WORKSPACE@/.local/tmp/**)",
+          "mcp__soulstream__get_card",
+          "mcp__soulstream__set_card_items",
+          "mcp__soulstream__add_card_item",
+          "mcp__soulstream__report_card_item",
+          "mcp__soulstream__update_card_now",
+          "mcp__soulstream__set_card_depends_on",
+          "mcp__soulstream__set_card_links",
+          "mcp__soulstream__add_card_note",
+          "mcp__soulstream__update_card_brief",
+          "mcp__soulstream__request_card_review",
+          "mcp__soulstream__ask_card_question",
+          "mcp__soulstream__withdraw_card_question",
+          "mcp__soulstream__add_card_comment",
+          "mcp__soulstream__set_card_status",
+          "mcp__soulstream__start_card_work",
+          "mcp__soulstream__register_attachment",
+          "mcp__soulstream__create_agent_session",
+          "mcp__soulstream__send_message_to_session",
+          "mcp__soulstream__set_session_name",
+          "mcp__soulstream__get_session_name",
+          "mcp__soulstream__create_worktree",
+          "mcp__soulstream__create_markdown_document",
+          "mcp__soulstream__list_persistent_sessions",
+          "mcp__soulstream__list_node_model_presets",
+          "mcp__soulstream__list_local_agents",
+          "mcp__soulstream__run_tool_sequence",
+          "mcp__atom__compile_subtree"
+        ],
+        "disallowed_tools": [
+          "Workflow",
+          "ScheduleWakeup",
+          "AskUserQuestion",
+          "Skill",
+          "ReportFindings",
+          "ListAgents",
+          "NotebookEdit",
+          "WebSearch",
+          "WebFetch",
+          "EnterPlanMode",
+          "ExitPlanMode",
+          "EnterWorktree",
+          "ExitWorktree",
+          "CronCreate",
+          "CronDelete",
+          "CronList",
+          "DesignSync",
+          "Monitor",
+          "PushNotification",
+          "RemoteTrigger",
+          "SendToProject",
+          "SendToProjectContext",
+          "TaskStop",
+          "ListMcpResourcesTool",
+          "ReadMcpResourceTool",
+          "ReadMcpResourceDirTool",
+          "Glob",
+          "Grep",
+          "TodoWrite",
+          "Agent(general-purpose)",
+          "Agent(Explore)",
+          "Agent(Plan)",
+          "Agent(claude)",
+          "Agent(statusline-setup)"
+        ],
+        "claude_permission_mode": "dontAsk",
+        "context_scope": "minimal",
+        "claude_auto_memory_enabled": false,
+        "mcp_profile": "default"
+      },
+      "atom_contexts": [
+        "common_rules:5",
+        "delegation_shared_rules:5",
+        "card_lead_root:5"
+      ],
+      "portrait": "assets/portraits/card-lead.png"
+    },
+    {
+      "agent_id": "researcher",
+      "name": {
+        "ko": "유리 (조사원)",
+        "en": "Yuri (Researcher)",
+        "ja": "ユリ(調査員)",
+        "zh-Hans": "Yuri (调研员)"
+      },
+      "linux_only": true,
+      "requires_seed": [
+        "delegation_shared_rules",
+        "researcher_root"
+      ],
+      "workspace_dir": "@WORKSPACE@",
+      "profile": {
+        "disallowed_tools": [
+          "Workflow",
+          "ScheduleWakeup",
+          "AskUserQuestion",
+          "Skill",
+          "ReportFindings",
+          "ListAgents"
+        ],
+        "claude_auto_memory_enabled": false,
+        "mcp_profile": "default"
+      },
+      "atom_contexts": [
+        "common_rules:5",
+        "common_rules_extra:index",
+        "{backend_rules}",
+        "delegation_shared_rules:5",
+        "researcher_root:5"
+      ],
+      "portrait": "assets/portraits/researcher.png"
+    },
+    {
+      "agent_id": "builder",
+      "name": {
+        "ko": "흑요 (구현원)",
+        "en": "Heugyo (Builder)",
+        "ja": "フギョ(実装員)",
+        "zh-Hans": "Heugyo (实现员)"
+      },
+      "linux_only": true,
+      "requires_seed": [
+        "delegation_shared_rules",
+        "builder_root"
+      ],
+      "workspace_dir": "@WORKSPACE@",
+      "profile": {
+        "disallowed_tools": [
+          "Workflow",
+          "ScheduleWakeup",
+          "AskUserQuestion",
+          "Skill",
+          "ReportFindings",
+          "ListAgents"
+        ],
+        "claude_auto_memory_enabled": false,
+        "mcp_profile": "default"
+      },
+      "atom_contexts": [
+        "common_rules:5",
+        "common_rules_extra:index",
+        "coding_common_rules:5",
+        "coding_common_rules_extra:0",
+        "{backend_rules}",
+        "delegation_shared_rules:5",
+        "builder_root:5"
+      ],
+      "portrait": "assets/portraits/builder.png"
+    },
+    {
+      "agent_id": "delivery",
+      "name": {
+        "ko": "진주 (배달원)",
+        "en": "Jinju (Delivery agent)",
+        "ja": "チンジュ(配送員)",
+        "zh-Hans": "Jinju (交付员)"
+      },
+      "linux_only": true,
+      "requires_seed": [
+        "delegation_shared_rules",
+        "delivery_root"
+      ],
+      "workspace_dir": "@WORKSPACE@",
+      "profile": {
+        "disallowed_tools": [
+          "Workflow",
+          "ScheduleWakeup",
+          "AskUserQuestion",
+          "Skill",
+          "ReportFindings",
+          "ListAgents"
+        ],
+        "claude_auto_memory_enabled": false,
+        "mcp_profile": "default"
+      },
+      "atom_contexts": [
+        "common_rules:5",
+        "common_rules_extra:index",
+        "coding_common_rules:5",
+        "coding_common_rules_extra:0",
+        "{backend_rules}",
+        "delegation_shared_rules:5",
+        "delivery_root:5"
+      ],
+      "portrait": "assets/portraits/delivery.png"
+    }
+  ]
+}

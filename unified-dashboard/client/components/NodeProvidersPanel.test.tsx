@@ -44,8 +44,9 @@ vi.mock("./claude-accounts/AgentLoginSheet", () => ({
 }));
 
 import { NodeProvidersPanel } from "./NodeProvidersPanel";
+import { enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 const NOW = Math.floor(Date.parse("2026-11-07T15:50:00+09:00") / 1000);
 const RESET_LATER = NOW + 3 * 60 * 60;
@@ -96,7 +97,7 @@ function summaryNode(providers: Partial<Record<string, UsageSummaryProvider>>): 
 const CLAUDE_QUOTAS = [
   quota({ id: "claude:short", label: "5시간", window: "5h", remainingPercent: 60 }),
   quota({ id: "claude:weekly", label: "7일", window: "7d", remainingPercent: 40 }),
-  quota({ id: "claude:weekly_scoped:fable", label: "Fable", window: "7d", remainingPercent: 90 }),
+  quota({ id: "claude:weekly_scoped:mike", label: "Mike", window: "7d", remainingPercent: 90 }),
 ];
 
 const OPENCODE_QUOTAS = [
@@ -113,7 +114,7 @@ function data(body: unknown, status = 200) {
   } as Response;
 }
 
-const LEGACY_ACCOUNTS = { mode: "legacy" as const, accounts: [], pool: null, fable_pool: null };
+const LEGACY_ACCOUNTS = { mode: "legacy" as const, accounts: [], pool: null, scoped_pools: {} };
 
 function legacyRequest(overrides: (path: string) => Response | null = () => null) {
   return vi.fn(async (input: RequestInfo | URL) => {
@@ -283,7 +284,7 @@ describe("NodeProvidersPanel", () => {
     await mount(summaryNode({ claude: provider(CLAUDE_QUOTAS) }), legacyRequest());
 
     const cells = rowCells(rowOf("claude"));
-    expect(cells.map((cell) => cell?.name)).toEqual(["5시간", "7일", "Fable"]);
+    expect(cells.map((cell) => cell?.name)).toEqual(["5시간", "7일", "Mike"]);
     expect(cells.map((cell) => cell?.percent)).toEqual(["40%", "60%", "10%"]);
   });
 
@@ -328,7 +329,7 @@ describe("NodeProvidersPanel", () => {
           { id: "acc-1", email: "main@example.invalid", priority: 1, disabled: false, plan: "Max 20x", usage: null, session_count: 2, last_seen_at: null, needs_relogin: false },
         ],
         pool: { available_count: 1, total_count: 1, best_weekly_remaining_percent: 88, best_weekly_resets_at: null, earliest_available_at: null },
-        fable_pool: null,
+        scoped_pools: {},
       })
       : null);
     await mount(summaryNode({ claude: provider(CLAUDE_QUOTAS) }), request);
@@ -338,7 +339,7 @@ describe("NodeProvidersPanel", () => {
     expect(row.querySelector(".c724-pool-summary")?.textContent).toBe("1/1 가용");
     expect(row.textContent).toContain("계정 1");
     expect(row.textContent).not.toContain("Anthropic 인증");
-    expect(rowCells(row).map((cell) => cell?.name)).toEqual(["5시간", "7일", "Fable"]);
+    expect(rowCells(row).map((cell) => cell?.name)).toEqual(["5시간", "7일", "Mike"]);
   });
 
   it("falls back to the legacy Claude row when the pool accounts API is missing", async () => {

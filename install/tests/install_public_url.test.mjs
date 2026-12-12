@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createFakeCommands } from './support/fake_commands.mjs';
-import { copyCatalog, copyCommonFiles } from './support/catalog.mjs';
+import { copyCommonFiles } from './support/common_files.mjs';
 
 const script = resolve('install/install.sh');
 const PUBLIC = 'http://127.0.0.1:15200', ATOM_PUBLIC = 'http://127.0.0.1:14200';
@@ -14,7 +14,6 @@ const env = (p) => Object.fromEntries(readFileSync(p, 'utf8').trim().split('\n')
 
 function prepare() {
   const dir = mkdtempSync(join(tmpdir(), 'install-public-url-')), home = join(dir, 'home'), root = join(home, 'soulstream'), atomRoot = join(home, 'atom');
-  copyCatalog(root);
   copyCommonFiles(root);
   mkdirSync(join(root, 'config'), { recursive: true });
   mkdirSync(atomRoot, { recursive: true });

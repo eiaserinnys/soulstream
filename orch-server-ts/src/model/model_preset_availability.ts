@@ -18,11 +18,14 @@ import type {
 import type { UsageSummaryClaudeAccount } from "../usage/provider_usage_wire.js";
 import {
   buildAccountPool,
-  rejectionReasonLabel,
+  limitRejectionReason,
+  presetPool,
+  presetPoolScope,
   resolveClaudePoolAvailability,
   type ModelPresetAccountPool,
   type PoolAccountRejection,
 } from "./claude_account_pool_availability.js";
+import { modelIdentityMatches, normalizeModelIdentity } from "@soulstream/wire-schema/claude-account-usage";
 import type { ClaudePoolAvailabilityAccount } from "../usage/claude_account_pool_observation.js";
 import type {
   ProviderLimitProvider,
@@ -38,6 +41,8 @@ import {
 export type StaticModelPreset = {
   readonly id: string;
   readonly label: string;
+  /** Family-name entry: the numbered preset it points at. */
+  readonly alias_of?: string;
   readonly backend: AgentBackend;
   readonly available: boolean;
   readonly reason?: "env_unresolved";
@@ -53,6 +58,7 @@ export type StaticModelPreset = {
 export type ModelPresetAvailability = {
   readonly id: string;
   readonly label: string;
+  readonly alias_of?: string;
   readonly backend: StaticModelPreset["backend"];
   readonly available: boolean;
   readonly reason:
@@ -62,6 +68,10 @@ export type ModelPresetAvailability = {
     | "limit_rejected"
     | null;
   readonly reason_label: string | null;
+  /** 한도 거부와 소진 사유의 창. 화면이 reason_label 대신 읽으며 다른 사유에는 싣지 않는다. */
+  readonly reason_window?: "five_hour" | "seven_day" | null;
+  /** 소진 사유의 공급자 한도 이름. */
+  readonly quota_label?: string | null;
   readonly resets_at: string | null;
   readonly usage_warning: boolean;
   readonly weekly_headroom: WeeklyHeadroom | null;
@@ -87,7 +97,7 @@ export type ModelPresetUsageSummary = {
     nodeId: string,
     provider: ProviderLimitProvider,
     accountId?: string,
-    scope?: "all" | "fable",
+    scope?: string,
   ): ProviderLimitRejection | null;
   getClaudePoolAccountsForAvailability(
     nodeId: string,
@@ -100,14 +110,21 @@ export class ModelPresetAvailabilityError extends Error {
   readonly code:
     | "MODEL_PRESET_NOT_FOUND"
     | "MODEL_PRESET_UNAVAILABLE";
+  readonly presetId?: string;
+  readonly nodeId?: string;
+  readonly availability?: ModelPresetAvailability;
 
   constructor(
     code: ModelPresetAvailabilityError["code"],
     message: string,
+    detail: { presetId?: string; nodeId?: string; availability?: ModelPresetAvailability } = {},
   ) {
     super(message);
     this.name = "ModelPresetAvailabilityError";
     this.code = code;
+    this.presetId = detail.presetId;
+    this.nodeId = detail.nodeId;
+    this.availability = detail.availability;
   }
 }
 
@@ -199,6 +216,7 @@ export class ModelPresetAvailabilityService {
       throw new ModelPresetAvailabilityError(
         "MODEL_PRESET_NOT_FOUND",
         `Model preset '${presetId}' is not advertised by node ${nodeId}`,
+        { presetId, nodeId },
       );
     }
     return preset;
@@ -213,9 +231,11 @@ export class ModelPresetAvailabilityService {
   }
 
   chooseUsablePreset(nodeId: string, candidateIds: readonly string[]): string {
+    const advertised = this.listForNode(nodeId) ?? [];
+    const numbered = (id: string) => advertised.find((preset) => preset.id === id)?.alias_of ?? id;
     return chooseUsablePresetId(
-      candidateIds,
-      this.listForNode(nodeId) ?? [],
+      candidateIds.map(numbered),
+      advertised,
       MODEL_PRESET_WEEKLY_HEADROOM_FLOOR_PERCENT,
     );
   }
@@ -235,9 +255,7 @@ export class ModelPresetAvailabilityService {
         nodeId,
         providerUsage.accounts ?? [],
       );
-      const scopes: readonly ("all" | "fable")[] = isFablePreset(preset)
-        ? ["all", "fable"]
-        : ["all"];
+      const scopes = ["all", ...presetPoolScope(preset.usage_model_id ?? preset.model, accounts, providerUsage.scoped_pools).keys];
       const poolRejections = accounts.flatMap((account) => [
         ...(account.peer_blocks ?? []).map((block) => ({
           accountId: account.id,
@@ -289,6 +307,7 @@ export class ModelPresetAvailabilityService {
     throw new ModelPresetAvailabilityError(
       "MODEL_PRESET_UNAVAILABLE",
       message,
+      { presetId, nodeId, availability },
     );
   }
 }
@@ -340,20 +359,20 @@ export function resolvePresetAvailability(
   if (preset.usage_provider === null) return availablePreset(base, false);
 
   if (preset.usage_provider === "claude" && useClaudePool && provider?.mode === "pool") {
-    const fablePreset = isFablePreset(preset);
     const accounts = poolAccounts ?? provider.accounts ?? [];
-    const pool = fablePreset ? provider.fable_pool : provider.pool;
+    const scope = presetPoolScope(preset.usage_model_id ?? preset.model, accounts, provider.scoped_pools);
+    const pool = presetPool(provider, scope);
     return {
       ...resolveClaudePoolAvailability(
         base,
-        fablePreset,
+        scope,
         usageStale,
         accounts,
         pool,
         poolRejections,
         now,
       ),
-      account_pool: buildAccountPool(accounts, pool, poolRejections, fablePreset, now),
+      account_pool: buildAccountPool(accounts, pool, poolRejections, scope, now),
     };
   }
 
@@ -377,8 +396,7 @@ export function resolvePresetAvailability(
     return {
       ...base,
       available: false,
-      reason: "limit_rejected",
-      reason_label: rejectionReasonLabel(rejection.rateLimitType),
+      ...limitRejectionReason(rejection.rateLimitType),
       resets_at: rejection.rejectedUntil,
       usage_warning: false,
     };
@@ -397,10 +415,11 @@ export function resolvePresetAvailability(
   if (!exhausted) return availablePreset(base, false);
   return {
     ...base,
-    // Exhausted subscription quota is display information; paid credits may still run.
-    available: true,
+    available: preset.usage_provider !== "opencode_go",
     reason: "quota_exhausted",
     reason_label: quotaReasonLabel(exhausted),
+    reason_window: quotaWindow(exhausted.window),
+    quota_label: exhausted.label.trim() || null,
     resets_at:
       exhausted.resetAt === null
         ? null
@@ -409,20 +428,16 @@ export function resolvePresetAvailability(
   };
 }
 
-function isFablePreset(preset: StaticModelPreset): boolean {
-  return [preset.usage_model_id, preset.id, preset.label]
-    .some((value) => typeof value === "string" && normalizeModelIdentity(value).includes("fable"));
-}
-
 function publicPreset(
   preset: StaticModelPreset,
 ): Pick<
   ModelPresetAvailability,
-  "id" | "label" | "backend" | "supported_efforts" | "default_effort"
+  "id" | "label" | "alias_of" | "backend" | "supported_efforts" | "default_effort"
 > {
   return {
     id: preset.id,
     label: preset.label,
+    ...(preset.alias_of ? { alias_of: preset.alias_of } : {}),
     backend: preset.backend,
     ...(preset.supported_efforts
       ? { supported_efforts: preset.supported_efforts }
@@ -442,6 +457,7 @@ function availablePreset(
     ModelPresetAvailability,
     | "id"
     | "label"
+    | "alias_of"
     | "backend"
     | "supported_efforts"
     | "default_effort"
@@ -466,7 +482,7 @@ function staticPresets(node: NodeConnectionSnapshot): StaticModelPreset[] {
   });
 }
 
-function parseStaticPreset(value: unknown): StaticModelPreset | undefined {
+export function parseStaticPreset(value: unknown): StaticModelPreset | undefined {
   if (!isRecord(value)) return undefined;
   if (
     typeof value.id !== "string"
@@ -486,6 +502,7 @@ function parseStaticPreset(value: unknown): StaticModelPreset | undefined {
   return {
     id: value.id,
     label: value.label,
+    ...(typeof value.alias_of === "string" && value.alias_of.length > 0 ? { alias_of: value.alias_of } : {}),
     ...(isEffortList(value.supported_efforts)
       ? { supported_efforts: value.supported_efforts }
       : {}),
@@ -544,12 +561,17 @@ function quotaReasonLabel(quota: UsageSummaryQuota): string {
 }
 
 function normalizedQuotaWindow(window: string | null): string | null {
+  const kind = quotaWindow(window);
+  return kind === "five_hour" ? "5시간" : kind === "seven_day" ? "7일" : null;
+}
+
+function quotaWindow(window: string | null): "five_hour" | "seven_day" | null {
   switch (window?.trim().toLowerCase()) {
     case "5h":
-      return "5시간";
+      return "five_hour";
     case "7d":
     case "168h":
-      return "7일";
+      return "seven_day";
     default:
       return null;
   }
@@ -557,18 +579,6 @@ function normalizedQuotaWindow(window: string | null): string | null {
 
 function hasWindowLabel(label: string): boolean {
   return label.includes("5시간") || label.includes("7일");
-}
-
-function normalizeModelIdentity(value: string): string {
-  return value
-    .toLocaleLowerCase()
-    .replace(/\[[^\]]+\]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-function modelIdentityMatches(left: string, right: string): boolean {
-  return left === right || left.startsWith(`${right}-`) || right.startsWith(`${left}-`);
 }
 
 function isBackend(

@@ -1,7 +1,7 @@
 /**
  * Context compiler pipeline.
  *
- * The caller resolves yaml/session/folder sources into AtomContextSpec. Explicit Phase B modes
+ * The caller resolves profile/session/folder sources into AtomContextSpec. Explicit Phase B modes
  * render and annotate here, while mode-less legacy specs retain their Phase A bytes. Phase C
  * evaluates applies_when here; the remaining budget pass-through stays behind the same consumer API.
  */
@@ -9,7 +9,6 @@ import type { Logger } from "pino";
 import { createHash } from "node:crypto";
 
 import { AgentBackendSchema } from "@soulstream/model-catalog";
-import { estimateInputTokens } from "@soulstream/model-catalog/input-token-estimate";
 import { CALLER_INFO_SOURCES } from "@soulstream/wire-schema";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import {
@@ -45,7 +44,7 @@ export type ContextSourceStatus = AtomFetchStatus | "filtered";
 export interface ContextSource extends AtomContextSpec {
   id: string;
   label: string;
-  instance: "atom" | "atom-nl";
+  instance: "atom";
   priority: number;
   neverTruncate: boolean;
 }
@@ -80,7 +79,7 @@ export interface PageContextTruncation {
 export interface ContextManifestSource {
   id: string;
   label: string;
-  instance: "atom" | "atom-nl";
+  instance: "atom";
   node_id: string;
   mode: ContextRenderMode;
   depth: number;
@@ -91,7 +90,7 @@ export interface ContextManifestSource {
   never_truncate: boolean;
   applies_when?: Record<string, unknown>;
   chars: number;
-  token_estimate: number;
+  token_estimate: number | null;
   status: ContextSourceStatus;
   truncated: boolean;
   anchor_count: number;
@@ -102,7 +101,7 @@ export interface ContextManifest {
   spec_hash: string;
   source_count: number;
   total_chars: number;
-  total_token_estimate: number;
+  total_token_estimate: number | null;
   sources: ContextManifestSource[];
   page_context?: { truncation: PageContextTruncation };
 }
@@ -357,7 +356,7 @@ function buildContextManifest(
     return {
       ...desiredSpec(source),
       chars,
-      token_estimate: estimateInputTokens({ charsUtf16: chars })!,
+      token_estimate: null,
       status,
       truncated,
       anchor_count: anchorCount,
@@ -369,7 +368,7 @@ function buildContextManifest(
     spec_hash: hashDesiredSpec(sections.map(({ source }) => source)),
     source_count: sources.length,
     total_chars: totalChars,
-    total_token_estimate: estimateInputTokens({ charsUtf16: totalChars })!,
+    total_token_estimate: null,
     sources,
   };
 }
@@ -384,7 +383,7 @@ export function contextManifestFromSources(
     spec_hash: hashDesiredSpec(copied),
     source_count: copied.length,
     total_chars: totalChars,
-    total_token_estimate: estimateInputTokens({ charsUtf16: totalChars })!,
+    total_token_estimate: null,
     sources: copied,
   };
 }
@@ -406,7 +405,7 @@ export function mergeContextManifests(
     spec_hash: hashDesiredSpec(sources),
     source_count: sources.length,
     total_chars: totalChars,
-    total_token_estimate: estimateInputTokens({ charsUtf16: totalChars })!,
+    total_token_estimate: null,
     sources,
     ...(pageTruncation ? { page_context: { truncation: pageTruncation } } : {}),
   };

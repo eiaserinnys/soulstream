@@ -10,12 +10,11 @@
 | `skill.html_make.body` | HTMLの例を`lang="ja"`にし、日本語のシステムフォントを優先した。日本語に`word-break: normal`と対応ブラウザー向けの`auto-phrase`を案内し、`keep-all`は韓国語の文に限定した。 |
 | `skill.daily_review`、`skill.daily_review.body` | インストール時に付ける名前「日次まとめ」「ワークスペース」にそろえた。点検件数の報告と選択肢はエージェントが書く文言なので、日本語にした。 |
 | `skill.soulstream_session.body` | 既定プロフィールを「ソ・ソヨン(PAS)」「ソ・ソヨン」と表記した。メインPASの例も「ソ・ソヨン常駐セッション」にした。実際の送信には一覧から取得したIDを使う。 |
-| `skill.lite_delegation.body`、`skill.node_model_selection.body` | 軽量委任の例と作業別の表には原文のプリセットIDを残した。実際に使えるプリセットはノードのカタログで確認する。 |
 
 ## 画面表示と実行時の文字列
 
 - `skill.soulstream_guide.body`の「atomを開く」は`sessions.openAtom`。設定の操作例は`settings.title`、`settings.tabs.coding_agents.label`、`accounts.common.connect`、`settings.tabs.agents.label`、`settings.tabs.persistent_defaults.label`にそろえた。
-- `skill.git_setup.body`の「エージェントとノード」「Gitとリポジトリ」は`settings.groups.agents`と`settings.tabs.git_repos.label`。依頼への回答値「했어」はサーバーが生成する値なので維持し、画面表示「対応しました」(`cards.doneResponse`)を併記した。
+- `skill.git_setup.body`の「ノードと接続」「Gitとリポジトリ」は`settings.groups.nodes`と`settings.tabs.git_repos.label`。依頼への回答値「했어」はサーバーが生成する値なので維持し、画面表示「対応しました」(`cards.doneResponse`)を併記した。
 - `skill.html_make.body`の「記録と管理」「ファイルストレージ」は`settings.groups.records`と`settings.tabs.file_storage.label`。
 - `skill.daily_review.body`の「모두 진행」「일부만」「오늘은 건너뜀」「새로 닫힌 카드 N장으로 건너뜀」は画面辞書にない。エージェントが入力する選択肢と確認項目なので、「すべて進める」「一部だけ進める」「今日は見送る」「新たに閉じたカードはN枚のためスキップ」とした。
 - `skill.skill_link_blocks.body`はコンパイラーの出力例と、出力を指す引用に韓国語を残した。「작업에 맞는 것을 골라 읽는다」も`skill_compile.ts`が出力する。

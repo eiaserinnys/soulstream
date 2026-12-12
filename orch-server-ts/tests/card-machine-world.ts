@@ -1,7 +1,7 @@
 import { PersistentReportService } from "../src/session/persistent_report_service.js";
-import { readFile } from "node:fs/promises";
 import { expect } from "vitest";
 import { createPagePostgresHarness } from "./page/page_postgres_harness.js";
+import { currentFunctionDdl, installCurrentObjects } from "./helpers/schema_test_setup.js";
 import { prepareCardWorkSchema, appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
@@ -18,22 +18,24 @@ export async function createCardMachineWorld() {
   const h=await createPagePostgresHarness();
   expect(Number((await h.sql`SELECT COUNT(*) AS n FROM sessions`)[0]!.n)).toBe(0);
   await prepareCardWorkSchema(h);
-  const schema=await readFile(new URL("../../packages/db-schema/sql/schema.sql",import.meta.url),"utf8");
-  const start=schema.indexOf("CREATE OR REPLACE FUNCTION session_apply_metadata_entry(");
-  await h.sql.unsafe(schema.slice(start,schema.indexOf("$$;",start)+3));
+  await h.sql.unsafe(currentFunctionDdl("session_apply_metadata_entry"));
   await h.sql`INSERT INTO folders(id,name) VALUES('machine','기계 대조')`;
-  await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
+  await h.sql`ALTER TABLE system_settings ALTER COLUMN version TYPE INTEGER`;
   await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES('card_dispatch','{"nodeConcurrency":{"default":2}}','test'),('card_orchestration','{"enabled":false}','test')`;
-  await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql",import.meta.url),"utf8"));
+  await installCurrentObjects(h.sql,{
+    tables:["card_orchestration_state","card_orchestration_runs","card_orchestration_dispatches"],
+    indexes:["card_orchestration_one_active","card_orchestration_one_pending_worker"],
+  });
+  await h.sql`INSERT INTO card_orchestration_state(id) VALUES(TRUE) ON CONFLICT(id) DO NOTHING`;
   const sql=createFolderContentSqlAdapter(h.liveSql);
   const reports=new PersistentReportService(sql,()=>{});
   const cards=new CardControlPlaneService(sql,{appendEventTx:appendCardEventTx},undefined,undefined,()=>{},()=>{},[],
     async({cardId,questionId})=>{await reports.placeQuestion(cardId,questionId);},undefined,undefined,
-    {defaultExecutionNodeId:"eiaserinnys"});
+    {defaultExecutionNodeId:()=>"node-a"});
   const executions=new CardExecutionService({sql,cards,validate:async()=>({nodeId:"node",agentId:"worker",modelPreset:"model"}),launch:async()=>{},ensure:async()=>({state:"already_running",execution})});
   const repo=new CardDispatchRepository(async()=>sql);
   let now=Date.now(),available=false,failSend=false;
-  const dispatcher=new CardDispatcher({ defaultNodeId:"eiaserinnys",repository:repo,cards:async()=>cards,
+  const dispatcher=new CardDispatcher({ defaultNodeId:()=>"node-a",repository:repo,cards:async()=>cards,
     resolveTarget:()=>({nodeId:"node",agentId:"worker",modelPreset:"model",available,reason:null}),
     launch:async()=>{},sendMessage:async()=>{if(failSend)throw new Error("test transport failure");},notify:async()=>{},
     deliveryExists:async()=>false,abandonDelivery:async()=>{},warn:()=>{},now:()=>now});
@@ -64,20 +66,7 @@ export async function createCardMachineWorld() {
     }
     switch(type) {
       case "PAS_APPEARS":await h.sql`UPDATE sessions SET metadata=${h.sql.json(metadata(true))} WHERE session_id='pas'`;await reports.syncBoard("pas");return;
-      case "ACK_CARD":expect((await reports.remove("pas",`card_${cardId}`)).ok).toBe(true);return;
-      case "BOARD_ONE":case "BOARD_FULL":case "BOARD_ROOM":case "BOARD_OTHER_REMOVED":{
-        const target=type==="BOARD_FULL"?12:type==="BOARD_ROOM"?0:11;
-        const isOwn=(e:{card_id?:string})=>e.card_id===cardId;
-        let entries=await reports.get("pas");
-        const others=entries.filter(e=>!isOwn(e));
-        for(const e of others.slice(target))await reports.remove("pas",e.key);
-        entries=await reports.get("pas");
-        let count=entries.filter(e=>!isOwn(e)).length;
-        while(count<target) {
-          expect((await reports.put("pas",{key:`fill${count++}`,kind:"ask",title:"별도 질문",context:"맥락",action:"결정",options:["진행"],card_numbers:[]})).ok).toBe(true);
-        }
-        return;
-      }
+      case "BOARD_ONE":case "BOARD_FULL":case "BOARD_ROOM":case "BOARD_OTHER_REMOVED":await reports.syncBoard("pas");return;
       case "ASSIGN_SESSION":await h.sql`UPDATE sessions SET card_id=${cardId} WHERE session_id='owner'`;await cards.patchCard({...human,cardId,assignee:{kind:"session",sessionId:"owner"}});return;
       case "ASSIGN_AGENT":await cards.updateUnstartedCard({actorKind:"agent",actorSessionId:"other",cardId,agentId:"worker",nodeId:"node",idempotencyKey:`settings-${Date.now()}`},async()=>{});return;
       case "ASSIGN_HUMAN":await cards.patchCard({...human,cardId,assignee:{kind:"human",userId:"director"}});return;

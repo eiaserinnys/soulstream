@@ -2,11 +2,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetGuideSession, type ContextOverview, type OverviewDocument, type OverviewProfile, type OverviewSource } from "../../lib/skill-guides";
+import type { ContextOverview, OverviewDocument, OverviewProfile, OverviewSource } from "../../../../packages/wire-schema/src/skill_guides";
+import { resetGuideSession } from "../../lib/skill-guides";
 import { ProfileOverviewMatrix } from "./ProfileOverviewMatrix";
+import { createDomView, enableReactAct } from "../../tests/dom_test_helpers";
 
 const doc = (node_id: string, card_id: string, depth = 1): OverviewDocument => ({ node_id, card_id, title: node_id, depth, chars: 10 });
 const source = (node_id: string, documents: OverviewDocument[], extra: Partial<OverviewSource> = {}): OverviewSource => ({
@@ -41,15 +43,13 @@ function makeRequest(data: ContextOverview | number) {
   }) as unknown as typeof fetch;
 }
 async function mount(request: typeof fetch, nodeId = "node-a") {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
   await act(async () => { root!.render(createElement(ProfileOverviewMatrix, { nodeId, request })); });
   await flush(); await flush();
 }
 const rowLabels = () => Array.from(document.body.querySelectorAll("tbody th")).map(th => th.textContent);
 
-beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
+beforeEach(() => { enableReactAct(); });
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   host?.remove(); root = undefined; host = undefined; resetGuideSession();

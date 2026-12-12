@@ -1,5 +1,4 @@
 jest.mock('../../../theme', () => ({ ...jest.requireActual('../../../theme'), useDeviceType: () => 'phone' }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../hooks/useCardActions', () => ({
   useCardActions: () => ({ run: jest.fn(), pending: false }),
 }));
@@ -16,7 +15,7 @@ beforeEach(() => {
   jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-30T00:12:00Z'));
   useSessionStore.setState({
     sessions: { 'session-1': {
-      agentSessionId: 'session-1', agentId: 'roselin', agentName: '로젤린',
+      agentSessionId: 'session-1', agentId: 'agent-q', agentName: '라온빈',
     } as Session },
     catalog: { sessions: {}, folders: [{ id: 'folder-1', name: '🧪 실험' }] as never },
   });
@@ -87,12 +86,12 @@ test('quiet 접기 헤더는 quiet 제목, 개수, DisclosureIcon과 expanded �
 test('세션 담당 메타는 폴더 이모지 중복 없이 에이전트 표시명과 상대 시각을 표시한다', () => {
   const card = cardFixture({ assigneeKind: 'session', assigneeAgentId: null, assigneeSessionId: 'session-1' });
   const screen = render(<CardRow today api={null} card={card} onOpen={jest.fn()} />);
-  expect(screen.getByText('🧪 실험 · 로젤린 · node-1 · sol')).toBeTruthy();
+  expect(screen.getByText('🧪 실험 · 라온빈 · node-1 · sol')).toBeTruthy();
   expect(screen.getByText('12분 전')).toBeTruthy();
   expect(screen.queryByText(/담당 미지정/)).toBeNull();
 });
 
 test('폴더 행은 담당 세션의 에이전트를 표시하고 오늘 행은 앞에 폴더를 표시한다', () => {
-  const screen = render(<CardRow api={null} card={cardFixture({ assigneeAgentId: 'seosoyoung', assigneeSessionId: 'session-1' })} onOpen={jest.fn()} />);
-  expect(screen.getByText('로젤린 · node-1 · sol')).toBeTruthy();
+  const screen = render(<CardRow api={null} card={cardFixture({ assigneeAgentId: 'agent-s', assigneeSessionId: 'session-1' })} onOpen={jest.fn()} />);
+  expect(screen.getByText('라온빈 · node-1 · sol')).toBeTruthy();
 });

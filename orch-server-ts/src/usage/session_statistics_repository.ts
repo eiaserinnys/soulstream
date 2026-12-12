@@ -1,4 +1,6 @@
+import type { ModelCatalogSource } from "../model/model_catalog_source.js";
 import { SessionStatisticsDailyRepository } from "./session_statistics_daily_repository.js";
+import { zonedDate } from "./system_timezone.js";
 import type { UsageStatsOverview } from "@soulstream/wire-schema/session-statistics";
 import type { FolderContentQuerySql, FolderContentSql } from "../board/folder_content_sql.js";
 import { SESSION_STATISTICS_PROJECTION_SETTING_KEY } from "./session_statistics_backfill.js";
@@ -16,6 +18,7 @@ import type {
   SessionStatisticsReadRequest,
   SessionStatisticsReadResult,
   SessionStatisticsRepositoryPort,
+  SessionStatisticsSliceOptions,
   SessionStatisticsScopeSession,
 } from "./session_statistics_types.js";
 import { resolveVisibleProject } from "./session_statistics_visible_project.js";
@@ -59,7 +62,7 @@ type CostSource = {
 
 export class SessionStatisticsRepository implements SessionStatisticsRepositoryPort {
   readonly daily: SessionStatisticsDailyRepository;
-  constructor(private readonly sql: FolderContentSql) {
+  constructor(private readonly sql: FolderContentSql, private readonly modelCatalog?: ModelCatalogSource) {
     this.daily = new SessionStatisticsDailyRepository(sql);
   }
 
@@ -67,8 +70,8 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
     return this.readInternal(input, "metadata");
   }
 
-  readSlice(input: SessionStatisticsReadRequest, day: string): Promise<SessionStatisticsReadResult> {
-    return this.readInternal(input, "slice", day);
+  readSlice(input: SessionStatisticsReadRequest, day: string, options?: SessionStatisticsSliceOptions): Promise<SessionStatisticsReadResult> {
+    return this.readInternal(input, "slice", day, options);
   }
 
   readOverviewSlice(input: SessionStatisticsReadRequest, day: string): Promise<SessionStatisticsReadResult> {
@@ -80,10 +83,14 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
   }
 
   private async readInternal(input: SessionStatisticsReadRequest,
-    mode: "full" | "metadata" | "slice" | "overview_slice", sliceDay?: string): Promise<SessionStatisticsReadResult> {
+    mode: "full" | "metadata" | "slice" | "overview_slice", sliceDay?: string,
+    options?: SessionStatisticsSliceOptions): Promise<SessionStatisticsReadResult> {
     parseOffsetTimestamp(input.asOf, "asOf");
     return await this.sql.begin(async (transaction) => {
       await transaction`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`;
+      if (options?.statementTimeoutMs !== undefined) {
+        await transaction`SELECT set_config('statement_timeout', ${`${options.statementTimeoutMs}ms`}, true)`;
+      }
       await transaction`SET LOCAL jit = off`;
       await transaction`SET LOCAL client_min_messages = warning`;
       const sessions = await readAuthorizedSessions(transaction, input);
@@ -97,9 +104,10 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
         input.query,
         input.asOf,
         authorizedEarliest,
+        input.timezone,
       );
       if (mode === "slice" || mode === "overview_slice") {
-        const bounds = resolveSessionStatisticsDateSlice(sliceDay!, input.asOf);
+        const bounds = resolveSessionStatisticsDateSlice(sliceDay!, input.asOf, input.timezone);
         const next = new Date(`${sliceDay}T00:00:00Z`);
         next.setUTCDate(next.getUTCDate() + 1);
         period = { ...period, ...bounds,
@@ -111,6 +119,7 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
       const projectionStatus = buildProjectionStatus(
         projectionState,
         authorizedEarliest,
+        input.timezone,
       );
 
       let rows: readonly CanonicalSessionStatisticsRow[] = [];
@@ -154,7 +163,7 @@ export class SessionStatisticsRepository implements SessionStatisticsRepositoryP
           .map(row => row.session_id))];
         subagentUsage = await readSubagentUsage(transaction as unknown as SqlClient, usageSessionIds, {
           since: new Date(period.recordedAtFrom), until: new Date(period.recordedAtBefore),
-        }, "list");
+        }, "list", this.modelCatalog);
       }
 
       return {
@@ -275,6 +284,7 @@ async function readAuthorizedEarliest(
 function buildProjectionStatus(
   projection: ProjectionState,
   authorizedEarliest: string | null,
+  timezone: string,
 ): UsageStatsOverview["projection_status"] {
   const covered = parseOffsetTimestamp(projection.covered_since as string, "projection covered_since");
   const earliest = authorizedEarliest === null
@@ -283,7 +293,7 @@ function buildProjectionStatus(
   const effective = earliest !== null && earliest.getTime() > covered.getTime() ? earliest : covered;
   return {
     state: projection.state === "rebuilding" ? "backfilling" : projection.state,
-    covered_since: kstDate(effective),
+    covered_since: zonedDate(effective, timezone),
   };
 }
 
@@ -332,20 +342,4 @@ async function readSelectedCostDecimals(
 
 function costSourceKey(sessionId: string, eventId: number | string, partKey: string): string {
   return JSON.stringify([sessionId, String(eventId), partKey]);
-}
-
-function kstDate(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Seoul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(value);
-  const year = parts.find((part) => part.type === "year")?.value;
-  const month = parts.find((part) => part.type === "month")?.value;
-  const day = parts.find((part) => part.type === "day")?.value;
-  if (year === undefined || month === undefined || day === undefined) {
-    throw new Error("session statistics KST date could not be resolved");
-  }
-  return `${year}-${month}-${day}`;
 }

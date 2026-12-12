@@ -125,7 +125,7 @@ describe("ClaudeSdkClient persistent lifecycle", () => {
       (sessionId) =>
         sessionId === "agent-session"
           ? client
-          : { async *run() {} },
+          : { async *runPersistent() {} },
       { idleTtlMs: 60_000, maxEntries: 1 },
     );
     const engine = new ClaudeEngineAdapter(

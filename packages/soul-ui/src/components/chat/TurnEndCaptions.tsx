@@ -46,7 +46,7 @@ export function TurnEndCaptions({
 
   if (!usageCaption && !summaryCaption && !persistentInstructionCaption) return null;
   const instructionLines = persistentInstructionCaption
-    ? formatPersistentInstructionRecorded(persistentInstructionCaption)
+    ? formatPersistentInstructionRecorded(persistentInstructionCaption, t)
     : [];
 
   return (
@@ -72,7 +72,7 @@ export function TurnEndCaptions({
           {persistentInstructionCaption && <CollapsibleCaptionHeader
             id={instructionBodyId}
             expanded={instructionExpanded}
-            title={persistentInstructionRecordedTitle(persistentInstructionCaption)}
+            title={persistentInstructionRecordedTitle(persistentInstructionCaption, t)}
             align="end"
             alignmentInset="content"
             onToggle={() => setInstructionExpanded(value => !value)}

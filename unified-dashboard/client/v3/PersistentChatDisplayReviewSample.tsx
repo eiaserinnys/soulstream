@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { resolveLanguage } from "@soulstream/i18n";
 import { ChatMessageItem } from "@seosoyoung/soul-ui/components/chat/ChatMessageItem";
 import { createProcessingContext } from "@seosoyoung/soul-ui/stores/processing-context";
 import { processEventsBatch } from "@seosoyoung/soul-ui/stores/event-processor";
@@ -86,6 +88,8 @@ const candidatesField: SettingField = { key: "review-candidates", field_name: "s
 const workDetailsField: SettingField = { key: "review-work-details", field_name: "show_work_details", label: "작업 세부 표시", description: "요약과 도구 기록을 보여 줍니다.", value: false, value_type: "bool", sensitive: false, hot_reloadable: true, read_only: false };
 
 export function PersistentChatDisplayReviewSample() {
+  const { t, i18n } = useTranslation();
+  const language = resolveLanguage(i18n.resolvedLanguage, []);
   const [showGeneration, setShowGeneration] = useState(true);
   const [showCandidates, setShowCandidates] = useState(true);
   const [showWorkDetails, setShowWorkDetails] = useState(false);
@@ -106,8 +110,8 @@ export function PersistentChatDisplayReviewSample() {
       { event: candidateEvents[3] as never, eventId: 12 },
       { event: assignedCardContextEvent(combinedInputId) as never, eventId: 13 },
     ], context, null, "components-review-pas", null, 0, true);
-    return flattenTree(result.root);
-  }, []);
+    return flattenTree(result.root, { text: { t, language } });
+  }, [language, t]);
   const visibleMessages = useMemo(() => projectPersistentChatDisplayMessages(projectPersistentWorkDetails(messages, showWorkDetails), {
     show_generation_separator: showGeneration,
     show_jev_candidates: showCandidates,

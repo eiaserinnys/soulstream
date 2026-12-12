@@ -11,6 +11,12 @@ import {
   loadTurnSummaryStartEvidence,
   type TurnSummaryStartEvidence,
 } from "./turn_summary_completion_evidence.js";
+import {
+  anyStringOrNull,
+  coercedPositiveIntegerOrNull,
+  nonEmptyStringOrNull,
+  parseJsonOrKeep,
+} from "../http/input_helpers.js";
 
 export const TURN_EVENT_TYPES = [
   "user_message",
@@ -38,6 +44,7 @@ export interface TurnSummaryTurn {
   readonly sessionId: string;
   readonly folderId: string | null;
   readonly metadata: unknown;
+  readonly modelPreset?: string | null;
   readonly turnStartEventId: number;
   readonly inputId?: string;
   readonly inputPurpose?: string;
@@ -86,9 +93,9 @@ export function sessionEventEnvelopeFromRow(
     type: "event",
     agentSessionId: sessionId,
     event: {
-      ...(asRecord(parseJsonValue(row.payload)) ?? {}),
+      ...(asRecord(parseJsonOrKeep(row.payload)) ?? {}),
       type: String(row.event_type ?? ""),
-      _event_id: numberValue(row.id) ?? 0,
+      _event_id: coercedPositiveIntegerOrNull(row.id) ?? 0,
     },
   };
 }
@@ -114,7 +121,7 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
   ): Promise<TurnSummaryTurn | null> {
     const sql = await this.sqlResolver.resolveSql();
     const sessionRows = await sql`
-      SELECT folder_id, metadata
+      SELECT folder_id, metadata, model_preset
       FROM sessions
       WHERE session_id = ${sessionId}
       LIMIT 1
@@ -146,8 +153,9 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
     );
     return {
       sessionId,
-      folderId: nullableString(session.folder_id),
-      metadata: parseJsonValue(session.metadata),
+      folderId: nonEmptyStringOrNull(session.folder_id),
+      metadata: parseJsonOrKeep(session.metadata),
+      modelPreset: nonEmptyStringOrNull(session.model_preset),
       ...reconstructed,
       startEvidence,
       ...(speaker === undefined ? {} : { speaker }),
@@ -170,9 +178,9 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
       WHERE session_id = ${speaker.childSessionId}
       LIMIT 1
     `;
-    const agentId = stringValue(rows[0]?.agent_id);
+    const agentId = anyStringOrNull(rows[0]?.agent_id);
     if (agentId === null) return speaker;
-    const nodeId = nullableString(rows[0]?.node_id);
+    const nodeId = nonEmptyStringOrNull(rows[0]?.node_id);
     return {
       ...speaker,
       agentName:
@@ -213,7 +221,7 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
         AND event_type = 'turn_summary'
         AND id <= ${eventId}
     `;
-    return numberValue(rows[0]?.count) ?? 0;
+    return coercedPositiveIntegerOrNull(rows[0]?.count) ?? 0;
   }
 
   async loadPreviousSummaries(
@@ -231,7 +239,7 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
       LIMIT ${limit}
     `;
     return rows
-      .map((row) => stringValue(asRecord(parseJsonValue(row.payload))?.content))
+      .map((row) => anyStringOrNull(asRecord(parseJsonOrKeep(row.payload))?.content))
       .filter((content): content is string => content !== null)
       .reverse();
   }
@@ -246,14 +254,14 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
     `;
     const row = rows[0];
     if (row === undefined) return false;
-    const status = stringValue(row.status)?.toLowerCase() ?? "";
+    const status = anyStringOrNull(row.status)?.toLowerCase() ?? "";
     if (
       ["error", "interrupted", "failed", "stopped", "killed"].includes(status)
     ) {
       return false;
     }
     const terminationReason =
-      stringValue(row.termination_reason)?.toLowerCase() ?? "";
+      anyStringOrNull(row.termination_reason)?.toLowerCase() ?? "";
     return !["killed", "limit_hit", "error_aborted"].includes(
       terminationReason,
     );
@@ -273,13 +281,13 @@ export class TurnSummaryRepository implements TurnSummaryRepositoryPort {
         ${sessionId},
         'turn_summary',
         ${JSON.stringify(payload)},
-        ${stringValue(payload.content) ?? ""},
+        ${anyStringOrNull(payload.content) ?? ""},
         ${createdAt},
         ${dedupeKey}
       ) AS event_id
     `;
     const row = rows[0];
-    const eventId = numberValue(row?.event_id);
+    const eventId = coercedPositiveIntegerOrNull(row?.event_id);
     if (eventId === null) {
       throw new Error("event_append returned no event id for turn summary");
     }
@@ -324,7 +332,7 @@ export function reconstructTurnFromEvents(
         : latest,
     0,
   );
-  const start = rows.reduce<TurnSummaryEventRow | undefined>(
+  let start = rows.reduce<TurnSummaryEventRow | undefined>(
     (latest, row) =>
       TURN_START_EVENT_TYPES.has(row.eventType) &&
         row.id > previousCompleteEventId &&
@@ -334,9 +342,32 @@ export function reconstructTurnFromEvents(
         : latest,
     undefined,
   );
+  if (start === undefined) {
+    const inputId = trimmedString(complete.payload.input_id);
+    if (inputId === null) return null;
+    start = rows.reduce<TurnSummaryEventRow | undefined>(
+      (latest, row) =>
+        (row.eventType === "user_message" ||
+          row.eventType === "intervention_sent") &&
+          row.id < completeEventId &&
+          trimmedString(row.payload.input_id) === inputId &&
+          (latest === undefined || row.id > latest.id)
+          ? row
+          : latest,
+      undefined,
+    );
+    if (start === undefined) return null;
+    const startEventId = start.id;
+    if (rows.some(
+      (row) => row.eventType === "complete" &&
+        row.id > startEventId && row.id < completeEventId &&
+        trimmedString(row.payload.input_id) === inputId,
+    )) return null;
+  }
   if (start === undefined) return null;
   const interval = rows.filter(
-    (row) => row.id >= start.id && row.id <= completeEventId,
+    (row) => row.id >= start.id &&
+      row.id > previousCompleteEventId && row.id <= completeEventId,
   );
   if (
     interval.some(
@@ -348,15 +379,15 @@ export function reconstructTurnFromEvents(
   const assistants = interval.filter(
     (row) =>
       row.eventType === "assistant_message" &&
-      stringValue(row.payload.content)?.trim(),
+      anyStringOrNull(row.payload.content)?.trim(),
   );
   const finalResponse = assistants.at(-1);
-  const userText = stringValue(start.payload.text)?.trim();
-  const assistantText = stringValue(finalResponse?.payload.content)?.trim();
+  const userText = anyStringOrNull(start.payload.text)?.trim();
+  const assistantText = anyStringOrNull(finalResponse?.payload.content)?.trim();
   if (!userText || !assistantText || finalResponse === undefined) return null;
   const speaker = resolveTurnSummarySpeaker(start.eventType, start.payload);
   const inputId = trimmedString(start.payload.input_id);
-  const inputPurpose = stringValue(start.payload.purpose);
+  const inputPurpose = anyStringOrNull(start.payload.purpose);
   return {
     turnStartEventId: start.id,
     ...(inputId === null ? {} : { inputId }),
@@ -393,40 +424,18 @@ async function findEventIdByDedupe(
       AND dedupe_key = ${dedupeKey}
     LIMIT 1
   `;
-  return numberValue(rows[0]?.id);
+  return coercedPositiveIntegerOrNull(rows[0]?.id);
 }
 
 function normalizeEventRow(row: Record<string, unknown>): TurnSummaryEventRow | null {
-  const id = numberValue(row.id);
+  const id = coercedPositiveIntegerOrNull(row.id);
   if (id === null) return null;
   return {
     id,
     eventType: String(row.event_type ?? ""),
-    payload: asRecord(parseJsonValue(row.payload)) ?? {},
+    payload: asRecord(parseJsonOrKeep(row.payload)) ?? {},
     createdAt: dateValue(row.created_at),
   };
-}
-
-function parseJsonValue(value: unknown): unknown {
-  if (typeof value !== "string") return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
-}
-
-function nullableString(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function stringValue(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
-}
-
-function numberValue(value: unknown): number | null {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 function dateValue(value: unknown): Date {

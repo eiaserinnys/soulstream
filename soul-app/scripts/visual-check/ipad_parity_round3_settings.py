@@ -7,7 +7,7 @@ entryShell 가짜 API에는 설정 화면 자료가 없어, 번들을 서빙할 
 단언 (3회차 시작 커밋 번들에서는 S2, S3 단언이 실패하는 것이 정상이다)
 - S2: 아이패드 세로, 가로, 616, 704에서 영구 세션이 없을 때 PAS 입구가 여는 「영구 세션 추가」 시트가 한 칸 배치
   (settings-compact-layout)로 새 세션 편집기만 보이고, 설정 항목 목록 칸(settings-sidebar-scroll)이 없다.
-- S3: 「AI 연결과 사용량」 사용량 이름표(5시간, 7일, Fable, 월간)가 616, 704를 포함한 모든 폭에서 잘리지 않는다.
+- S3: 「AI 연결과 사용량」 사용량 이름표(5시간, 7일, Mike, 월간)가 616, 704를 포함한 모든 폭에서 잘리지 않는다.
   768, 834, 1210은 이름표와 값을 한 줄에 두는 지금 배치(label-row)를 지킨다.
 """
 from __future__ import annotations
@@ -19,25 +19,25 @@ from playwright.sync_api import Page
 
 from parity_harness import FRAMES, NARROW, BundleServer, Run, compose_tiles, ensure_sidebar, visible
 
-FIXTURE = b"if('entryShell'===t)return Z;"
+FIXTURE = b"if('entryShell'===t)return q;"
 ADMIN = b"if(p(!1),!o||!S||!h)return()=>{t=!0};"
 SETTINGS_FIXTURE = (
-    b"if('entryShell'===t)return{...Z,...u,...x,...(0,A.createUsageStatsReviewApi)(),"
-    b"getCard:Z.getCard,listCards:Z.listCards,listCompletedCards:Z.listCompletedCards,getCatalog:Z.getCatalog,"
-    b"getFeedPage:Z.getFeedPage,getSessionsByIds:Z.getSessionsByIds,catalogStreamUrl:Z.catalogStreamUrl,"
-    b"nodeStreamUrl:Z.nodeStreamUrl,getStarredFolders:Z.getStarredFolders,getPersistentSession:Z.getPersistentSession};")
+    b"if('entryShell'===t)return{...q,...u,...E,...(0,I.createUsageStatsReviewApi)(),"
+    b"getCard:q.getCard,listCards:q.listCards,listCompletedCards:q.listCompletedCards,getCatalog:q.getCatalog,"
+    b"getFeedPage:q.getFeedPage,getSessionsByIds:q.getSessionsByIds,catalogStreamUrl:q.catalogStreamUrl,"
+    b"nodeStreamUrl:q.nodeStreamUrl,getStarredFolders:q.getStarredFolders,getPersistentSession:q.getPersistentSession};")
 SUBSTITUTIONS = {FIXTURE: SETTINGS_FIXTURE, ADMIN: b"if(p(!0),!0)return()=>{t=!0};"}
 NO_PAS = {**SUBSTITUTIONS, FIXTURE: SETTINGS_FIXTURE.replace(
-    b"getPersistentSession:Z.getPersistentSession};",
-    b"getPersistentSession:Z.getPersistentSession,"
-    b"listPersistentSessions:async()=>({...(await x.listPersistentSessions()),sessions:[],total:0})};")}
+    b"getPersistentSession:q.getPersistentSession};",
+    b"getPersistentSession:q.getPersistentSession,"
+    b"listPersistentSessions:async()=>({...(await E.listPersistentSessions()),sessions:[],total:0})};")}
 
 W704 = ("ipad-704", 704, 900)
 W768 = ("ipad-768", 768, 1024)
 SETTINGS_FRAMES = (*FRAMES, NARROW, W704)
 QUOTA_FRAMES = (*SETTINGS_FRAMES, W768)
 JOB_TITLE = "매일 아침 프로젝트 진행 상황 정리 1"
-QUOTA_LABELS = ("5시간", "7일", "Fable", "월간")
+QUOTA_LABELS = ("5시간", "7일", "Mike", "월간")
 # 사용량 갱신 시각과 남은 시간이 실행 시각을 따라 바뀌므로, 전후 화소 비교를 위해 시계를 고정한다.
 CLOCK = datetime(2026, 11, 28, 9, 0, 0)
 

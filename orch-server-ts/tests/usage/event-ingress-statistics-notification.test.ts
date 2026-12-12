@@ -6,9 +6,9 @@ import {
   type EventIngressSql,
 } from "../../src/node/event_ingress_repository.js";
 import type { EventAppendBatch } from "../../src/node/event_ingress_types.js";
-import { repositoryModelCatalog } from "../helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "../helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const STREAM_ID = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10";
 
 const USAGE_PAYLOAD = {
@@ -19,7 +19,7 @@ const USAGE_PAYLOAD = {
     backend: "codex",
     provider: "codex",
     preset_id: null,
-    requested_model: "gpt-6-luna",
+    requested_model: "gpt-model-o2",
     provider_attribution: "configured_alias",
   },
   usage: {
@@ -91,6 +91,44 @@ describe("session statistics stream notifications", () => {
     await expect(repository.commitBatch("node-a", usageBatch()))
       .rejects.toThrow("receipt insert failed");
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("announces a shared batch once, and only after a commit that actually happened", async () => {
+    const listener = vi.fn();
+    const callsAtCommit: number[] = [];
+    let commits = 0;
+    const sql = fakeSql(async (text) => {
+      if (text.includes("FROM sessions") && text.includes("FOR NO KEY UPDATE")) {
+        return [{ execution_registration_id: null }];
+      }
+      if (text.includes("SELECT event_append")) return [{ event_id: 41 }];
+      return [];
+    }, () => {
+      callsAtCommit.push(listener.mock.calls.length);
+      commits += 1;
+      if (commits === 1) throw new Error("connection lost before commit");
+    });
+    const repository = new EventIngressRepository(
+      { resolveSql: async () => sql },
+      undefined,
+      { find: async () => null, recordFailure: vi.fn() },
+      { modelCatalog: catalog, onSessionStatisticsFactsInserted: listener },
+    );
+    const first = usageBatch().events[0]!;
+    const twoEvents = {
+      ...usageBatch(),
+      events: [first, { ...first, source_seq: 2, session_id: "session-b" }],
+    };
+
+    await repository.commitBatch("node-a", twoEvents);
+
+    expect(callsAtCommit).toEqual([0, 0, 1]);
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    listener.mockClear();
+    await repository.commitBatch("node-a", twoEvents);
+
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });
 

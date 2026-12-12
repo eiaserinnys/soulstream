@@ -1,13 +1,12 @@
 import { defaultEffortForPreset, effortOptionsForPreset, reasoningEffortLabel, type EffortPreset } from '../../../../packages/soul-ui/src/lib/reasoning-effort';
-
-export const AUTO_EFFORT_LABEL = '자동 (백엔드 기본값)';
+import { translate } from '../../i18n/appI18n';
 
 export function effortRowValue(
   preset: EffortPreset | null | undefined,
   selected: string | null | undefined,
 ): string {
   const effective = selected ?? defaultEffortForPreset(preset);
-  return effective ? reasoningEffortLabel(effective) : AUTO_EFFORT_LABEL;
+  return effective ? reasoningEffortLabel(effective) : translate('app-sessions:selection.autoBackendDefault');
 }
 
 export interface EffortActionSheet {
@@ -20,9 +19,9 @@ export interface EffortActionSheet {
 export function buildEffortActionSheet(
   preset: EffortPreset | null | undefined,
 ): EffortActionSheet {
-  const options = ['자동', ...effortOptionsForPreset(preset).map(reasoningEffortLabel)];
+  const options = [translate('app-sessions:selection.auto'), ...effortOptionsForPreset(preset).map(reasoningEffortLabel)];
   return {
-    options: [...options, '취소'],
+    options: [...options, translate('ui:common.cancel')],
     cancelButtonIndex: options.length,
     title: 'Reasoning effort',
   };

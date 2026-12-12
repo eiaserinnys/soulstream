@@ -82,6 +82,9 @@ import {
   loadSessionFeedStates,
   sessionFeedStateOrEmpty,
 } from "../session/session_feed_state_repository.js";
+import { coercedNumberOrUndefined, nonEmptyStringOrNull } from "../http/input_helpers.js";
+
+const SESSION_CARD_EVENT_LIMIT = 500;
 
 export type LiveDbCatalogRepository = {
   readonly agentProfileRepository: AgentProfileRepository;
@@ -141,6 +144,7 @@ export type ListSessionSnapshotsInput = LoadSessionSnapshotInput & {
 };
 
 export type CreateLiveDbCatalogRepositoryOptions = {
+  readonly systemTimezone?: () => string;
   readonly sql?: LivePostgresSql;
   readonly sqlResolver?: LiveDbSqlResolver;
   readonly searchDbConnectionFactory?: LiveSearchDbConnectionFactory;
@@ -194,6 +198,7 @@ export function createLiveDbCatalogRepository(
   const agentProfileRepository = createLiveAgentProfileRepository(sqlResolver, agentPortraitRepository);
   const contextBundleRepository = createLiveContextBundleRepository(sqlResolver);
   const cogitoSearchProvider = createLiveCogitoSearchProvider({
+    systemTimezone: options.systemTimezone,
     searchDbConnectionFactory,
     typesafeApiKey: options.typesafeApiKey,
     sessionBackendCatalog: () => buildSessionBackendCatalog(
@@ -232,6 +237,7 @@ export function createLiveDbCatalogRepository(
   ): Promise<Record<string, unknown>[]> {
     await agentPortraitRepository.ready();
     const bindingWarnings = await loadSessionBindingWarnings(sql, rows);
+    const historyArchived = await loadHistoryArchivedSessionIds(sql, rows);
     const feedStates = compact
       ? await loadSessionFeedStates(sql, rows)
       : new Map();
@@ -243,6 +249,7 @@ export function createLiveDbCatalogRepository(
       const sessionId = String(row.session_id ?? "");
       const serialized = serializeSessionRow({
         ...row,
+        history_archived: historyArchived.has(sessionId),
         binding_warnings: bindingWarnings.get(sessionId) ?? [],
       }, {
         registry: options.registry,
@@ -252,7 +259,7 @@ export function createLiveDbCatalogRepository(
       const state = sessionFeedStateOrEmpty(feedStates, sessionId);
       const filteredState = folderExcludesNotifications(
         folders,
-        stringOrNull(row.folder_id ?? row.folderId),
+        nonEmptyStringOrNull(row.folder_id ?? row.folderId),
       )
         ? {
             ...state,
@@ -261,7 +268,10 @@ export function createLiveDbCatalogRepository(
           }
         : state;
       return compact
-        ? projectSessionFeedSummary(withSessionFeedState(serialized, filteredState))
+        ? {
+            ...projectSessionFeedSummary(withSessionFeedState(serialized, filteredState)),
+            historyArchived: serialized.historyArchived === true,
+          }
         : serialized;
     });
   }
@@ -328,7 +338,7 @@ export function createLiveDbCatalogRepository(
         LIMIT ${pageLimit}
         OFFSET ${pageOffset}
       `;
-      const total = numberValue(countRows[0]?.count) ?? 0;
+      const total = coercedNumberOrUndefined(countRows[0]?.count) ?? 0;
       const pageHasMore = pageOffset + sessionRows.length < total;
       return {
         sessions: await serializeSessionRows(sql, sessionRows, true),
@@ -379,7 +389,7 @@ export function createLiveDbCatalogRepository(
         : [];
       const accessibleRows = access.restricted
         ? targetedRows.filter((row) =>
-            isBoardFolderAllowed(access, folders, stringOrNull(row.folder_id))
+            isBoardFolderAllowed(access, folders, nonEmptyStringOrNull(row.folder_id))
           )
         : [...targetedRows];
       if (feedOnly) {
@@ -411,19 +421,21 @@ export function createLiveDbCatalogRepository(
     );
     if (filters === null) return { sessions: [], total: 0 };
     const filtersJson = sql.json(filters);
-    const countRows = await sql`
-      SELECT session_count(${filtersJson}::jsonb) AS count
-    `;
-    const sessionRows = await sql`
-      SELECT * FROM session_get_all(${filtersJson}::jsonb, ${limit}, ${offset})
-    `;
+    const [countRows, sessionRows] = await Promise.all([
+      sql`
+        SELECT session_count(${filtersJson}::jsonb) AS count
+      `,
+      sql`
+        SELECT * FROM session_get_all(${filtersJson}::jsonb, ${limit}, ${offset})
+      `,
+    ]);
     return {
       sessions: await serializeSessionRows(
         sql,
         sessionRows,
         input.compact === true || input.feedOnly === true,
       ),
-      total: numberValue(countRows[0]?.count) ?? sessionRows.length,
+      total: coercedNumberOrUndefined(countRows[0]?.count) ?? sessionRows.length,
     };
   }
   return {
@@ -500,7 +512,7 @@ export function createLiveDbCatalogRepository(
       const row = rows[0];
       if (row === undefined) return undefined;
       return {
-        sessionType: stringOrNull(row.session_type),
+        sessionType: nonEmptyStringOrNull(row.session_type),
         reviewRequired: row.review_required === true,
       };
     },
@@ -511,7 +523,7 @@ export function createLiveDbCatalogRepository(
         WHERE session_id = ${sessionId}
         LIMIT 1
       `;
-      return stringOrNull(rows[0]?.node_id);
+      return nonEmptyStringOrNull(rows[0]?.node_id);
     },
     async findRescuableSessionOwnerNodeId(sessionId) {
       const rows = await (await sqlResolver.resolveSql())`
@@ -524,12 +536,31 @@ export function createLiveDbCatalogRepository(
           )
         LIMIT 1
       `;
-      return stringOrNull(rows[0]?.node_id);
+      return nonEmptyStringOrNull(rows[0]?.node_id);
     },
     async close() {
       await sqlResolver.close();
     },
   };
+}
+
+async function loadHistoryArchivedSessionIds(
+  sql: LivePostgresSql,
+  sessionRows: readonly Record<string, unknown>[],
+): Promise<Set<string>> {
+  const sessionIds = sessionRows.flatMap((row) =>
+    typeof row.session_id === "string" && row.session_id.length > 0
+      ? [row.session_id]
+      : [],
+  );
+  if (sessionIds.length === 0) return new Set();
+  const rows = await sql`
+    SELECT DISTINCT session_id
+    FROM session_event_archives
+    WHERE session_id = ANY(${sessionIds}::text[])
+      AND state IN ('committed', 'thawed')
+  `;
+  return new Set(rows.map((row) => String(row.session_id)));
 }
 
 async function loadSessionBindingWarnings(
@@ -568,8 +599,8 @@ function createSessionResourceAccessRepository(
       if (row === undefined) return null;
       return {
         sessionId: String(row.session_id ?? sessionId),
-        folderId: stringOrNull(row.folder_id),
-        sessionType: stringOrNull(row.session_type),
+        folderId: nonEmptyStringOrNull(row.folder_id),
+        sessionType: nonEmptyStringOrNull(row.session_type),
       };
     },
     async listFoldersForAccess() {
@@ -671,8 +702,8 @@ function createSessionCatalogProvider(
       `;
       if (!rows[0]) return null;
       return {
-        nodeId: stringOrNull(rows[0].node_id),
-        status: stringOrNull(rows[0].status),
+        nodeId: nonEmptyStringOrNull(rows[0].node_id),
+        status: nonEmptyStringOrNull(rows[0].status),
       };
     },
     async deleteSession(sessionId) {
@@ -683,7 +714,12 @@ function createSessionCatalogProvider(
     async getSessionCards(sessionId) {
       const sql = await sqlResolver.resolveSql();
       const rows = await sql`
-        SELECT * FROM event_read(${sessionId}, ${0}, ${null}, ${null})
+        SELECT * FROM (
+          SELECT id, event_type, payload, created_at FROM events
+          WHERE session_id = ${sessionId}
+          ORDER BY id DESC LIMIT ${SESSION_CARD_EVENT_LIMIT}
+        ) recent
+        ORDER BY id
       `;
       return [...rows];
     },
@@ -697,22 +733,13 @@ function createSessionCatalogProvider(
 }
 
 function folderAccessRecord(row: Record<string, unknown>): BoardAccessFolderRecord[] {
-  const id = stringOrNull(row.id);
+  const id = nonEmptyStringOrNull(row.id);
   if (id === null) return [];
   return [{
     id,
-    parentFolderId: stringOrNull(row.parent_folder_id ?? row.parentFolderId),
+    parentFolderId: nonEmptyStringOrNull(row.parent_folder_id ?? row.parentFolderId),
     settings: row.settings,
   }];
-}
-
-function stringOrNull(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function numberValue(value: unknown): number | undefined {
-  const parsed = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function folderExcludesNotifications(

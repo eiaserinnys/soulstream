@@ -310,10 +310,3 @@ export async function withDatabaseReleaseLease(lockPath, callback, options = {})
     await releaseDatabaseReleaseLease(lease);
   }
 }
-
-export function assertDatabaseReleaseLease(lease, lockPath) {
-  if (!lease || lease.lockPath !== lockPath || !lease.owner?.nonce) {
-    throw new Error("RELEASE_LEASE_REQUIRED: database release lease is required");
-  }
-  return lease;
-}

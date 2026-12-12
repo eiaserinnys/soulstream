@@ -156,7 +156,7 @@ test('넓은 화면 저장 scope 실패는 부모 편집 스크롤을 내린다'
   let scope: SettingsSaveScope | null = null;
   function Shell() {
     const [jobs, setJobs] = useState<any>({ kind: 'editor', jobId: 'job-1' });
-    const workspace: any = { category: 'recurring-jobs', wide: true, columns: true, jobs, setJobs, register: (_: string, value: SettingsSaveScope | null) => { scope = value; }, guard: (_: string, action: () => void) => action(), select: jest.fn() };
+    const workspace: any = { category: 'recurring-jobs', wide: true, columns: true, destinations: { jobs }, setDestination: (_: string, next: unknown) => setJobs(next), register: (_: string, value: SettingsSaveScope | null) => { scope = value; }, guard: (_: string, action: () => void) => action(), select: jest.fn() };
     return <SettingsWorkspaceContext.Provider value={workspace}><RecurringJobsSettingsSection flattened serverUrl="https://soul.test" /></SettingsWorkspaceContext.Provider>;
   }
   const screen = render(<Shell />);

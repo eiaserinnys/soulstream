@@ -2,10 +2,8 @@
  * @vitest-environment jsdom
  */
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement } from "react";
-import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import type { QueryClient } from "@tanstack/react-query";
+import { createElement, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CatalogState } from "../shared/types";
@@ -13,6 +11,16 @@ import { useDashboardStore } from "../stores/dashboard-store";
 import { getChildFolders } from "../lib/folder-catalog";
 import { useSessionStreamCacheSync } from "./useSessionStreamCacheSync";
 import { useSessionStreamSSE } from "./useSessionStreamSSE";
+import {
+  activateSession,
+  cachedSessions,
+  createTestQueryClient,
+  FEED_QUERY_KEY,
+  mountTestRoot,
+  seedFeedCache,
+  withQueryClient,
+  type TestMount,
+} from "./tests/render-session.test-fixture";
 
 vi.mock("./useSessionStreamSSE", () => ({
   useSessionStreamSSE: vi.fn(),
@@ -22,58 +30,46 @@ function Harness() {
   useSessionStreamCacheSync({
     enabled: true,
     urlBuilder: () => "/api/sessions/stream",
-    queryKey: ["sessions", "feed", null],
+    queryKey: FEED_QUERY_KEY,
   });
   return null;
 }
 
+function folder(id: string, name: string, sortOrder: number, extra: Partial<CatalogState["folders"][number]> = {}) {
+  return { status: "open" as const, version: 1, archived: false, id, name, sortOrder, ...extra };
+}
+
 describe("useSessionStreamCacheSync", () => {
-  let root: Root | undefined;
-  let container: HTMLDivElement | undefined;
+  let view: TestMount;
+
+  function renderHarness(queryClient: QueryClient, harness: ComponentType = Harness) {
+    view.render(withQueryClient(queryClient, createElement(harness)));
+    return vi.mocked(useSessionStreamSSE).mock.calls[0][0];
+  }
 
   beforeEach(() => {
+    view = mountTestRoot();
     vi.mocked(useSessionStreamSSE).mockClear();
     useDashboardStore.getState().reset();
   });
 
   afterEach(() => {
-    if (root) {
-      flushSync(() => {
-        root?.unmount();
-      });
-    }
-    container?.remove();
-    root = undefined;
-    container = undefined;
+    view.dispose();
   });
 
   it("applies live lifecycle transitions from the sessions stream without broad invalidation", () => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
-    const queryKey = ["sessions", "feed", null] as const;
-    queryClient.setQueryData(queryKey, {
-      pages: [{
-        sessions: [{
-          agentSessionId: "session-a",
-          sessionType: "claude",
-          status: "completed",
-          reviewState: "needs_review",
-          prompt: "preserved",
-          createdAt: "2026-08-12T00:00:00Z",
-        }],
-        total: 1,
-      }],
-      pageParams: [0],
-    });
+    seedFeedCache(queryClient, [{
+      agentSessionId: "session-a",
+      sessionType: "claude",
+      status: "completed",
+      reviewState: "needs_review",
+      prompt: "preserved",
+      createdAt: "2026-08-12T00:00:00Z",
+    }]);
 
-    flushSync(() => {
-      root?.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness)));
-    });
-
-    const streamOptions = vi.mocked(useSessionStreamSSE).mock.calls[0][0];
+    const streamOptions = renderHarness(queryClient);
     streamOptions.onSessionUpdated?.({
       type: "session_updated",
       agent_session_id: "session-a",
@@ -82,10 +78,7 @@ describe("useSessionStreamCacheSync", () => {
       updated_at: "2026-08-12T00:01:00Z",
     });
 
-    const cached = queryClient.getQueryData<{
-      pages: Array<{ sessions: Array<Record<string, unknown>> }>;
-    }>(queryKey);
-    expect(cached?.pages[0].sessions[0]).toMatchObject({
+    expect(cachedSessions<Record<string, unknown>>(queryClient)?.[0]).toMatchObject({
       status: "running",
       reviewState: "not_required",
       prompt: "preserved",
@@ -94,20 +87,16 @@ describe("useSessionStreamCacheSync", () => {
   });
 
   it('syncs report SSE into the store, active summary and session cache while preserving omitted fields', () => {
-    container = document.createElement('div'); document.body.append(container); root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const queryKey = ['sessions', 'feed', null];
+    const queryClient = createTestQueryClient();
     const summary = { agentSessionId: 'report-session', status: 'running' as const, eventCount: 1 };
-    queryClient.setQueryData(queryKey, { pages: [{ sessions: [summary], total: 1 }], pageParams: [0] });
-    useDashboardStore.getState().setActiveSession(summary.agentSessionId);
-    useDashboardStore.getState().setActiveSessionSummary(summary);
-    flushSync(() => root!.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness))));
-    const options = vi.mocked(useSessionStreamSSE).mock.calls[0][0];
+    seedFeedCache(queryClient, [summary]);
+    activateSession(summary);
+    const options = renderHarness(queryClient);
     const report = [{ key: 'one', kind: 'see' as const, title: '보고', card_numbers: [], context: '맥락', action: '읽어 줘', options: [], state: 'open' as const, answer: '', updated_at: 'now' }];
     options.onSessionUpdated?.({ type: 'session_updated', agent_session_id: summary.agentSessionId, persistent_report: report });
     expect(useDashboardStore.getState().persistentReports[summary.agentSessionId]).toBe(report);
     expect(useDashboardStore.getState().activeSessionSummary?.persistentReport).toEqual(report);
-    expect(queryClient.getQueryData<{ pages: { sessions: { persistentReport: unknown }[] }[] }>(queryKey)?.pages[0].sessions[0].persistentReport).toEqual(report);
+    expect(cachedSessions<{ persistentReport: unknown }>(queryClient)?.[0].persistentReport).toEqual(report);
     options.onSessionUpdated?.({ type: 'session_updated', agent_session_id: summary.agentSessionId, status: 'running' });
     expect(useDashboardStore.getState().persistentReports[summary.agentSessionId]).toBe(report);
     options.onSessionUpdated?.({ type: 'session_updated', agent_session_id: summary.agentSessionId, persistent_report: [] });
@@ -116,12 +105,8 @@ describe("useSessionStreamCacheSync", () => {
   });
 
   it("applies a pre-subscription resume from the initial session_list snapshot", () => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
-    const queryKey = ["sessions", "feed", null] as const;
     const staleSession = {
       agentSessionId: "session-a",
       sessionType: "claude" as const,
@@ -141,23 +126,15 @@ describe("useSessionStreamCacheSync", () => {
       eventCount: 2,
       createdAt: "2026-08-11T00:00:00Z",
     };
-    queryClient.setQueryData(queryKey, {
-      pages: [{ sessions: [staleSession, unchangedSession], total: 2 }],
-      pageParams: [0],
-    });
+    seedFeedCache(queryClient, [staleSession, unchangedSession]);
     useDashboardStore.getState().setCatalog({
       folders: [],
       sessions: {},
       sessionList: [staleSession, unchangedSession],
     });
-    useDashboardStore.getState().setActiveSession("session-a");
-    useDashboardStore.getState().setActiveSessionSummary(staleSession);
+    activateSession(staleSession);
 
-    flushSync(() => {
-      root?.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness)));
-    });
-
-    const streamOptions = vi.mocked(useSessionStreamSSE).mock.calls[0][0];
+    const streamOptions = renderHarness(queryClient);
     streamOptions.onSessionList?.({
       type: "session_list",
       sessions: [{
@@ -174,10 +151,8 @@ describe("useSessionStreamCacheSync", () => {
       total: 1,
     });
 
-    const cached = queryClient.getQueryData<{
-      pages: Array<{ sessions: Array<typeof staleSession | typeof unchangedSession> }>;
-    }>(queryKey);
-    expect(cached?.pages[0].sessions[0]).toMatchObject({
+    const cached = cachedSessions<typeof staleSession | typeof unchangedSession>(queryClient);
+    expect(cached?.[0]).toMatchObject({
       status: "running",
       reviewState: "not_required",
       prompt: "updated prompt",
@@ -185,7 +160,7 @@ describe("useSessionStreamCacheSync", () => {
       llmModel: "new-model",
       metadata: [{ type: "branch", value: "new" }],
     });
-    expect(cached?.pages[0].sessions[1]).toBe(unchangedSession);
+    expect(cached?.[1]).toBe(unchangedSession);
     expect(useDashboardStore.getState().catalog?.sessionList?.[0]).toMatchObject({
       status: "running",
       reviewState: "not_required",
@@ -207,11 +182,7 @@ describe("useSessionStreamCacheSync", () => {
   });
 
   it("ignores a stale initial session_list snapshot across cache, catalog, and active summary", () => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const queryKey = ["sessions", "feed", null] as const;
+    const queryClient = createTestQueryClient();
     const currentSession = {
       agentSessionId: "session-a",
       sessionType: "claude" as const,
@@ -223,25 +194,16 @@ describe("useSessionStreamCacheSync", () => {
       updatedAt: "2026-08-12T00:02:00Z",
       lastEventId: 41,
     };
-    const cachedData = {
-      pages: [{ sessions: [currentSession], total: 1 }],
-      pageParams: [0],
-    };
     const catalogSessionList = [currentSession];
-    queryClient.setQueryData(queryKey, cachedData);
+    const cachedData = seedFeedCache(queryClient, [currentSession]);
     useDashboardStore.getState().setCatalog({
       folders: [],
       sessions: {},
       sessionList: catalogSessionList,
     });
-    useDashboardStore.getState().setActiveSession("session-a");
-    useDashboardStore.getState().setActiveSessionSummary(currentSession);
+    activateSession(currentSession);
 
-    flushSync(() => {
-      root?.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness)));
-    });
-
-    const streamOptions = vi.mocked(useSessionStreamSSE).mock.calls[0][0];
+    const streamOptions = renderHarness(queryClient);
     streamOptions.onSessionList?.({
       type: "session_list",
       sessions: [{
@@ -257,7 +219,7 @@ describe("useSessionStreamCacheSync", () => {
       total: 1,
     });
 
-    expect(queryClient.getQueryData(queryKey)).toBe(cachedData);
+    expect(queryClient.getQueryData(FEED_QUERY_KEY)).toBe(cachedData);
     expect(useDashboardStore.getState().catalog?.sessionList).toBe(catalogSessionList);
     expect(useDashboardStore.getState().activeSessionSummary).toBe(currentSession);
   });
@@ -265,32 +227,25 @@ describe("useSessionStreamCacheSync", () => {
   it("applies folder rename, move, and delete snapshots to the store immediately", () => {
     const initialCatalog: CatalogState = {
       folders: [
-        { status: "open", version: 1, archived: false, id: "parent", name: "Parent", sortOrder: 0, parentFolderId: null },
-        { status: "open", version: 1, archived: false, id: "child", name: "Child", sortOrder: 0, parentFolderId: "parent" },
-        { status: "open", version: 1, archived: false, id: "deleted", name: "Deleted", sortOrder: 1, parentFolderId: null },
+        folder("parent", "Parent", 0, { parentFolderId: null }),
+        folder("child", "Child", 0, { parentFolderId: "parent" }),
+        folder("deleted", "Deleted", 1, { parentFolderId: null }),
       ],
       sessions: {},
     };
     const nextCatalog: CatalogState = {
       folders: [
-        { status: "open", version: 1, archived: false, id: "parent", name: "Renamed Parent", sortOrder: 0, parentFolderId: null },
-        { status: "open", version: 1, archived: false, id: "child", name: "Child", sortOrder: 1, parentFolderId: null },
+        folder("parent", "Renamed Parent", 0, { parentFolderId: null }),
+        folder("child", "Child", 1, { parentFolderId: null }),
       ],
       sessions: {},
     };
 
     useDashboardStore.getState().setCatalog(initialCatalog);
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
 
-    flushSync(() => {
-      root?.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness)));
-    });
-
-    const streamOptions = vi.mocked(useSessionStreamSSE).mock.calls[0][0];
+    const streamOptions = renderHarness(queryClient);
     streamOptions.onCatalogUpdated?.({ type: "catalog_updated", catalog: nextCatalog, lastEventId: "7" });
 
     const catalog = useDashboardStore.getState().catalog;
@@ -305,66 +260,23 @@ describe("useSessionStreamCacheSync", () => {
   it("preserves bound and explicit-null project page ids from catalog snapshots", () => {
     const initialCatalog: CatalogState = {
       folders: [
-        {
-          status: "open",
-          version: 1,
-          archived: false,
-          id: "bound",
-          name: "Bound",
-          sortOrder: 0,
-          parentFolderId: null,
-          projectPageId: null,
-        },
-        {
-          status: "open",
-          version: 1,
-          archived: false,
-          id: "unbound",
-          name: "Unbound",
-          sortOrder: 1,
-          parentFolderId: null,
-          projectPageId: "stale-page",
-        },
+        folder("bound", "Bound", 0, { parentFolderId: null, projectPageId: null }),
+        folder("unbound", "Unbound", 1, { parentFolderId: null, projectPageId: "stale-page" }),
       ],
       sessions: {},
     };
     const nextCatalog: CatalogState = {
       folders: [
-        {
-          status: "open",
-          version: 1,
-          archived: false,
-          id: "bound",
-          name: "Bound",
-          sortOrder: 0,
-          parentFolderId: null,
-          projectPageId: "page-parent",
-        },
-        {
-          status: "open",
-          version: 1,
-          archived: false,
-          id: "unbound",
-          name: "Unbound",
-          sortOrder: 1,
-          parentFolderId: null,
-          projectPageId: null,
-        },
+        folder("bound", "Bound", 0, { parentFolderId: null, projectPageId: "page-parent" }),
+        folder("unbound", "Unbound", 1, { parentFolderId: null, projectPageId: null }),
       ],
       sessions: {},
     };
 
     useDashboardStore.getState().setCatalog(initialCatalog);
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
 
-    flushSync(() => {
-      root?.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness)));
-    });
-
-    const streamOptions = vi.mocked(useSessionStreamSSE).mock.calls[0][0];
+    const streamOptions = renderHarness(queryClient);
     streamOptions.onCatalogUpdated?.({ type: "catalog_updated", catalog: nextCatalog, lastEventId: "8" });
 
     expect(
@@ -399,16 +311,9 @@ describe("useSessionStreamCacheSync", () => {
       boardItems,
       sessionList,
     });
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
 
-    flushSync(() => {
-      root?.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness)));
-    });
-
-    const streamOptions = vi.mocked(useSessionStreamSSE).mock.calls[0][0];
+    const streamOptions = renderHarness(queryClient);
     streamOptions.onCatalogUpdated?.({
       type: "catalog_updated",
       folders: [{ status: "open", version: 1, archived: false, id: "folder-b", name: "B", sortOrder: 0 }],
@@ -443,17 +348,10 @@ describe("useSessionStreamCacheSync", () => {
       },
     };
     useDashboardStore.getState().setCatalog(initialCatalog);
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
 
-    flushSync(() => {
-      root?.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness)));
-    });
-
-    const streamOptions = vi.mocked(useSessionStreamSSE).mock.calls[0][0];
+    const streamOptions = renderHarness(queryClient);
     streamOptions.onCatalogUpdated?.({
       type: "catalog_updated",
       folders: [{ status: "open", version: 1, archived: false, id: "folder-b", name: "B", sortOrder: 0 }],
@@ -472,24 +370,13 @@ describe("useSessionStreamCacheSync", () => {
       useSessionStreamCacheSync({
         enabled: true,
         urlBuilder: () => "/api/sessions/stream",
-        queryKey: ["sessions", "feed", null],
+        queryKey: FEED_QUERY_KEY,
         onEventIdAdvance,
         onStreamEvent,
       });
       return null;
     }
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-    flushSync(() => {
-      root?.render(createElement(
-        QueryClientProvider,
-        { client: queryClient },
-        createElement(PageEventHarness),
-      ));
-    });
+    const queryClient = createTestQueryClient();
 
     const event = {
       type: "page_updated" as const,
@@ -497,7 +384,7 @@ describe("useSessionStreamCacheSync", () => {
       version: 7,
       lastEventId: "19",
     };
-    const streamOptions = vi.mocked(useSessionStreamSSE).mock.calls[0][0];
+    const streamOptions = renderHarness(queryClient, PageEventHarness);
     streamOptions.onPageUpdated?.(event);
     streamOptions.onEvent?.(event);
 

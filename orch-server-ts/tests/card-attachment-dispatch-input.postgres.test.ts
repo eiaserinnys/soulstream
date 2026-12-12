@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { sendCardChangeOnce } from "../src/cards/card_change_delivery.js";
 import { createCardDispatchRuntime } from "../src/cards/card_dispatch_runtime.js";
 import { normalizeAttachmentLegacyPath } from "../src/attachments/attachment_read_service.js";
-import { recordWorkReceipt, prepareCardWorkSchema } from "./card-work-postgres-fixture.js";
+import { recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 
 const OWNER = "card-owner@example.test";
@@ -24,14 +24,8 @@ describe("card attachment dispatch input", () => {
   let sent: Record<string, any>[];
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await prepareCardWorkSchema(h);
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/116_card_execution_requests.sql", import.meta.url), "utf8"));
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
-    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by)
-      VALUES ('card_dispatch','{"nodeConcurrency":{"default":4}}','test')`;
+    h = await createPagePostgresHarness({ currentSchema: true });
+    await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 4 } });
     await h.sql`INSERT INTO folders(id,name) VALUES ('attachment-dispatch','첨부 실행')`;
 
     sent = [];
@@ -60,7 +54,7 @@ describe("card attachment dispatch input", () => {
       }
       return { type: "ack", status: "ok" };
     });
-    runtime = await createCardDispatchRuntime({ defaultExecutionNodeId:"eiaserinnys",
+    runtime = await createCardDispatchRuntime({ defaultExecutionNodeId:()=>"node-a",
       sqlResolver: { resolveSql: async () => h.liveSql, close: async () => undefined },
       router: {
         selectNodeForCreate: ({ nodeId, profileId, modelPresetId }: { nodeId: string; profileId: string; modelPresetId?: string }) => ({
@@ -183,7 +177,7 @@ describe("card attachment dispatch input", () => {
 
     await runtime.dispatcher.checkLimits();
     await runtime.dispatcher.drain();
-    const resumed = sent.find(payload => payload.type === "intervene" && payload.text === "한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.");
+    const resumed = sent.find(payload => payload.type === "intervene" && payload.text.startsWith("한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다."));
     expect(resumed).toMatchObject({
       attachment_ids: [asset],
       attachment_bindings: [{ attachment_id: asset, node_id: SOURCE_NODE, path: IMAGE_A }],
@@ -199,10 +193,8 @@ describe("card attachment dispatch input", () => {
       attachment_bindings: [{ attachment_id: asset, node_id: SOURCE_NODE, path: IMAGE_A }],
     });
     const stored = await h.sql<{ payload: Record<string, any> }[]>`SELECT payload FROM session_deliveries WHERE delivery_id=${commentDelivery.delivery_id}`;
-    expect(stored[0]?.payload).toMatchObject({
-      attachment_ids: [asset],
-      attachment_bindings: [{ attachment_id: asset, node_id: SOURCE_NODE, path: IMAGE_A }],
-    });
+    expect(stored[0]?.payload.attachment_ids ?? []).toEqual([]);
+    expect(stored[0]?.payload.attachment_bindings ?? []).toEqual([]);
     expect(stored[0]?.payload.attachment_paths ?? []).not.toContain(IMAGE_A);
   });
 

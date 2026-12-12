@@ -32,7 +32,6 @@ import {
 } from "../../src/runner/runner_registration_identity.js";
 import { RunnerSqliteEventOutbox } from "../../src/runner/sqlite_event_outbox.js";
 import { createTaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { TaskManager } from "../../src/task/task_manager.js";
 import type { AddInterventionParams } from "../../src/task/task_intervention_route.js";
 import { EventOutboxPump } from "../../src/upstream/event_outbox_pump.js";
@@ -46,6 +45,7 @@ import {
   removeClaudeResumeTranscriptFixture,
 } from "./claude_resume_transcript_fixture.js";
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const SESSION_ID = "session-compact-intervention-ipc";
 const AGENT_ID = "claude-compact-intervention-test";
@@ -181,7 +181,7 @@ function makeTaskManagerDeps(persistence: ReturnType<typeof makeEventPersistence
     broadcaster,
     db,
     manager: new TaskManager(
-      "eiaserinnys",
+      "node-m",
       db,
       broadcaster as never,
       silentLogger,
@@ -349,20 +349,13 @@ describe("Claude compact/intervention runner IPC integration", () => {
         dispatcher,
         "runner",
       );
-      const executor = new TaskExecutor(
-        () => runner.engine,
-        taskManagerDeps.db,
-        persistenceDouble.persistence,
-        taskManagerDeps.broadcaster as never,
-        silentLogger,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        () => runner,
-      );
+      const executor = makeTaskExecutor({
+        engineFactory: () => runner.engine,
+        db: taskManagerDeps.db,
+        persistence: persistenceDouble.persistence,
+        broadcaster: taskManagerDeps.broadcaster as never,
+        runnerProcessFactory: () => runner,
+      });
       const execution = executor.startNewExecution(task, agent);
       void execution.catch(() => undefined);
       const activation = task.executionActivation;

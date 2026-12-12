@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UsageSummarySnapshot } from "@seosoyoung/soul-ui";
 import { useUsageSummary, type UseUsageSummaryOptions } from "./useUsageSummary";
+import { advance, createDomView } from "../tests/dom_test_helpers";
 
 const pasNode: UsageSummarySnapshot["nodes"][number] = {
   nodeId: "pas-node",
@@ -65,9 +66,7 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  ({ container, root } = createDomView());
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -128,7 +127,7 @@ describe("useUsageSummary", () => {
     expect(currentState().textContent).toContain("pas-node:claude=73");
 
     await render({ ...initial, selectedNodeId: "other-node" });
-    await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60 * 1000); });
+    await advance(15 * 60 * 1000);
     await settle();
     expect(request).toHaveBeenCalledTimes(2);
     expect(currentState().dataset.loadState).toBe("connectionError");
@@ -145,7 +144,7 @@ describe("useUsageSummary", () => {
     expect(currentState().dataset.loadState).toBe("ready");
 
     await render({ ...initial, enabled: false });
-    await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60 * 1000); });
+    await advance(15 * 60 * 1000);
     expect(request).toHaveBeenCalledTimes(3);
 
     await render(initial);

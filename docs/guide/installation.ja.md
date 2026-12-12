@@ -28,7 +28,7 @@ Linuxの1行インストーラーによるインストール、更新、Tailscal
 bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
 ```
 
-`--backends`には、`claude`、`codex`、`antigravity`から使うバックエンドをカンマ区切りで指定します（既定値は`claude,codex`）。先頭の値は既定の`seosoyoung`と`seosoyoung-pas`プロファイルに使われます。`--ref`と`--atom-ref`を省略すると、Soulstreamとatomはいずれも検証済みの`origin/beta`ブランチからインストールされます。最新の開発コミットを使うには、`beta`の代わりに`main`から`install.sh`をダウンロードし、`--ref main --atom-ref main`を指定してください。Soulstreamには`--ref <ref>`、atomには`--atom-ref <ref>`を指定して、ブランチ、タグ、コミットを固定できます。
+`--backends`には、`claude`、`codex`、`antigravity`から使うバックエンドをカンマ区切りで指定します（既定値は`claude,codex`）。既定の常駐セッションのエージェントは、既定のエージェントセットのPASエージェントであるソ・ソヨン(PAS)（`seosoyoung-pas`）です。`--ref`と`--atom-ref`を省略すると、Soulstreamとatomはいずれも検証済みの`origin/beta`ブランチからインストールされます。最新の開発コミットを使うには、`beta`の代わりに`main`から`install.sh`をダウンロードし、`--ref main --atom-ref main`を指定してください。Soulstreamには`--ref <ref>`、atomには`--atom-ref <ref>`を指定して、ブランチ、タグ、コミットを固定できます。
 
 `--worker-port <port>`（1024～65534、既定値は`4205`）は、ワーカーのループバックポートを変更します。MCPポートはその次の番号（既定では`4206`）になります。WSLなど、同じコンピューター上の別のSoulstreamワーカーがすでに`4205`を使っている場合に指定してください。このオプションを省略して再実行すると、前回のポートを維持します。
 
@@ -47,8 +47,7 @@ Soulstreamダッシュボードとatomは、同じ管理者パスワードを使
 - Soulstreamのダッシュボード、オーケストレーター、ワーカー。
 - 指示とスキルを保存する知識ツリーatom（`/home/soulstream/atom`、ループバックポート`4200`）、専用のPostgreSQLデータベース、APIキー。
 - atomの初期指示とスキル。
-- 既定のエージェントプロファイル`seosoyoung`と`seosoyoung-pas`。
-- 選択したバックエンドごとの既定のプロファイル（`claude-default`、`codex-default`、`antigravity-default`）。`claude`を選ぶと`card-orchestrator`も追加します。
+- 選択したバックエンドごとの既定のエージェント（`claude-default`、`codex-default`、`antigravity-default`）。ダッシュボードの設定で編集できる中央エージェントプロファイルとして作成します。再実行しても既存のプロファイルは変更せず、古いローカルプロファイルファイルの有無にかかわらず中央プロファイルを作成します。これに加えて、既定の指示と一式になった既定のエージェントセットも作成します。一覧と条件は[Default agents created by the installers](configuration.md#default-agents-created-by-the-installers)を参照してください。
 - インストール時に有効化して起動する3つのsystemdサービス（`soulstream-atom.service`、`soulstream-orch.service`、`soulstream-worker.service`）。
 
 インストーラーは必要なパッケージをインストールし、`soulstream`ユーザーを作成します。Node.js、選択したCLI、PostgreSQLを準備し、Soulstreamとatomをクローンします。atomをビルドして起動した後、APIキーを発行して初期指示を読み込みます。次にSoulstreamを設定してビルドし、スキーマを初期化してsystemdで起動します。ローカルのワークスペースフォルダーを作成し、サービスの接続と認証を確認します。ログは`/var/log/soulstream-install.log`にあります。
@@ -62,7 +61,7 @@ Soulstreamダッシュボードとatomは、同じ管理者パスワードを使
 
 インストールの最後に、モデルプリセットの状態を更新します。最大6回、1回につき60秒、再試行の間隔は10秒です。更新に失敗してもインストールは続行します。
 
-インストール後、ダッシュボードの**設定 → コーディングエージェントの接続**を開くと、サーバーでコマンドを実行せずにClaude、Codex、Antigravityを接続できます。そのノードのモデルプリセットはすぐに更新されます。
+インストール後、ダッシュボードの**設定 → AI接続と使用量**を開くと、サーバーでコマンドを実行せずにClaude、Codex、Antigravityを接続できます。そのノードのモデルプリセットはすぐに更新されます。
 
 - **Claude**はインストーラーが有効にしたアカウントプールを使うため、アカウントが0件でも動作します。Claudeの行を展開し、**アカウント追加**を選んでください。プールの保存先がまだない間は、ワーカーが起動するたびに既存の`~/.claude/.credentials.json`の取り込みを試みます。アカウントの確認に失敗した場合は取り込みを省略します。
 - **Codex**はデバイスコード認証を使います。ダッシュボードに表示されたURLを開き、ワンタイムコードを入力してください。デバイスコード認証が無効だと表示された場合は、ChatGPTの設定のセキュリティ項目で有効にして再試行してください。
@@ -80,7 +79,7 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 Soulstreamを`http://127.0.0.1:5200`、atomを`http://127.0.0.1:4200`で開き、同じ管理者パスワードを使ってログインしてください。インストール中に入力したか、生成後に一度だけ端末に表示されたパスワードを使います。非対話でインストールした場合や後で確認する場合は、サーバー上で`sudo cat /home/soulstream/soulstream/.admin-password`を実行してください。ダッシュボードのツールバーで**atomを開く**を選ぶと、atom（`ATOM_PUBLIC_URL`）が新しいタブで開きます。
 
-新しいブラウザーでは、ダッシュボードは既定でアシスタント用の常駐セッション画面（`/persistent`）を開きます。**設定 → 画面と文字**で変更できます。インストーラーは`PERSISTENT_SESSION_BOOTSTRAP=true`を設定するので、最初のコーディングエージェントを接続すると、ダッシュボードが既定の常駐セッション（`seosoyoung-pas`）を1つ作成して開きます。
+新しいブラウザーでは、ダッシュボードは既定でアシスタント用の常駐セッション画面（`/persistent`）を開きます。**設定 → 画面と文字**で変更できます。インストーラーは`PERSISTENT_SESSION_BOOTSTRAP=true`を設定するので、最初のコーディングエージェントを接続すると、ダッシュボードが既定のエージェントセットのPASエージェントであるソ・ソヨン(PAS)（`seosoyoung-pas`）で既定の常駐セッションを1つ作成して開きます。
 
 <a id="updating"></a>
 ### 更新
@@ -184,8 +183,8 @@ Linuxインストーラーは、事前の承認なしでコーディングエー
 
 インストール時に`/home/soulstream/soulstream/.env.soul-server-ts`の`SESSION_ISOLATION_MODE=off`を設定するため、ワーカーはセッションを隔離せずに実行します。各バックエンドは次の設定で承認を求めずに動作します。
 
-- **Claude**の権限モードは既定で`bypassPermissions`です。SDKオプション`allowDangerouslySkipPermissions`が設定されます。エージェントプロファイルの`claude_permission_mode`で変更できます。インストールされるプロファイルでは既定値を使います。
-- **Codex**では、`codex`を選ぶと`CODEX_ADAPTER_MODE=app-server`が設定されます。スレッドは`approvalPolicy: "never"`と`sandbox: "danger-full-access"`で開始し、ターンは`sandboxPolicy: { type: "dangerFullAccess" }`を使います。SDKトランスポートは`approvalPolicy: "never"`と`sandboxMode: "danger-full-access"`を使います。
+- **Claude**の権限モードは既定で`bypassPermissions`です。SDKオプション`allowDangerouslySkipPermissions`が設定されます。エージェントプロファイルの`claude_permission_mode`で変更できます。インストーラーはこの値を設定しません。
+- **Codex**では、`codex`を選ぶと`CODEX_ADAPTER_MODE=app-server`が設定されます。スレッドは`approvalPolicy: "never"`と`sandbox: "danger-full-access"`で開始し、ターンは`sandboxPolicy: { type: "dangerFullAccess" }`を使います。
 - **Antigravity**の`agy`は`--dangerously-skip-permissions`で起動します。
 
 エージェントは`soulstream`アカウントでアクセスできる範囲で、ファイルを編集し、コマンドを実行できます。インストーラーがサービス用に作ったファイルは`soulstream`ユーザーが所有するため、エージェントも読めます。`0600`はほかのユーザーからのアクセスを制限します。
@@ -201,7 +200,7 @@ Linuxインストーラーは、事前の承認なしでコーディングエー
 <a id="requirements"></a>
 ## 動作要件
 
-- **Node.js** 22.5以降（`>=22.5`）。
+- **Node.js** 24以降（`>=24`）。
 - **pnpm** `10.32.1`（`corepack enable`で管理）。
 - **PostgreSQL**は`orch-server-ts`が正本データを保存するために必要です。実行ワーカー（`soul-server-ts`）はPostgreSQLに接続しません。
 - **Python** 3.11以降（Windowsのワーカーインストーラーが確認します）。
@@ -212,16 +211,16 @@ Linuxインストーラーは、事前の承認なしでコーディングエー
 PowerShellインストーラー（[`install/install-windows.ps1`](../../install/install-windows.ps1)）は、オーケストレーター、ローカルワーカー、atom、ダッシュボードを1台のWindowsマシンに直接インストールします。DockerやWSLは不要です。x64版のWindows 10または11でPowerShellを管理者として起動してください。Windows PowerShell 5.1とPowerShell 7のどちらも使えます。実行ポリシーに制限はありません。RAM約4 GBとディスク約10 GBの空きを確保してください。
 
 ```powershell
-irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex
+irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex
 ```
 
 オプションを渡す場合は、スクリプトブロックとして実行してください。
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1'))) -WorkerPort 4305
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1'))) -WorkerPort 4305
 ```
 
-インストーラーはSoulstreamとatomの`main`チャンネルを使います。
+`-Ref`と`-AtomRef`を省略すると、Soulstreamとatomはいずれも検証済みの`origin/beta`ブランチからインストールされます。最新の開発コミットを使うには、`-Ref main -AtomRef main`を指定してください。
 
 | パラメーター | 既定値 | 説明 |
 | --- | --- | --- |
@@ -229,24 +228,24 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 | `-WorkerPort` | `4205` | ワーカーポート。内部MCPポートはその次の番号です |
 | `-Backends` | `claude,codex` | セットアップするコーディングエージェント。WindowsはAntigravityに対応していません |
 | `-PublicUrl`、`-AtomPublicUrl` | `http://127.0.0.1:5200`、`http://127.0.0.1:4200` | リバースプロキシなど、既定とは異なるアドレスでダッシュボードとatomを開く場合に指定します。それぞれパスを含まない`http://`または`https://`のオリジンです。サーバーは引き続き`5200`と`4200`で接続を受け付けます |
-| `-Ref`、`-AtomRef` | `main` | Soulstreamとatomのブランチ、タグまたはコミット |
-| `-PostgresPassword` | なし | 既存のPostgreSQL 17のスーパーユーザーパスワード |
+| `-Ref`、`-AtomRef` | `beta` | Soulstreamとatomのブランチ、タグまたはコミット |
+| `-PostgresPassword` | なし | PostgreSQL 17のスーパーユーザーパスワード。既存のサービスがあればこの値でサインインします。インストーラーがPostgreSQLをインストールする場合はこの値を設定します（1行の印字可能なASCII文字のみ。それ以外はインストールを始める前に中断します）。省略するとランダムなパスワードを生成します |
 | `-AdminPasswordFile` | なし | 管理者パスワードを記載した1行のファイル。省略するとパスワードを生成します |
 | `-Lang` | 保存済みまたは検出した言語 | フルインストールで使う[インストール言語](#installer-language) |
 | `-NonInteractive` | 無効 | 入力の確認を行いません |
 
 次の項目をインストールします。
 
-- `winget`で不足しているツールをインストールします。対象はNode.js 22.5以降、Git、Python 3.11以降、pnpm `10.32.1`です。
-- PostgreSQL 17。既存の`postgresql-x64-17`サービスがあれば使い、自動起動を設定します。なければ`localhost`でのみ接続を受け付ける構成でインストールし、スーパーユーザーパスワードを`<InstallRoot>\.postgres-superuser-password`に保存します。
+- `winget`で不足しているツールをインストールします。対象はNode.js 24以上26未満（ない場合はNode.js 24をインストール）、Git、Python 3.11以降、pnpm `10.32.1`です。
+- PostgreSQL 17。既存の`postgresql-x64-17`サービスがあれば使い、自動起動を設定します。なければ`localhost`でのみ接続を受け付ける構成でインストールし、スーパーユーザーパスワードを`<InstallRoot>\.postgres-superuser-password`に保存します。パスワードは`winget`のコマンドラインではなく一時ファイルでPostgreSQLインストーラーに渡し、`<InstallRoot>\logs`のインストーラーログの控えでは伏せ字にします。`-PostgresPassword`なしで既存の環境に再インストールすると、このファイル、次に`%USERPROFILE%\.soulstream-postgres-superuser-password`（下のアンインストール参照）の順でパスワードを読み取ります。
 - `soulstream`と`atom`データベース、および`soulstream`ロール。
 - `<InstallRoot>\soulstream`と`<InstallRoot>\atom`に、ソースからビルドしたSoulstreamとatom。エージェントのワークスペースは`<InstallRoot>\workspace`です。
 - 選択済みで未インストールのClaude Code CLI（公式Windowsインストーラー）とCodex CLI（`npm install -g @openai/codex`）。既存のCLIとユーザーフォルダー内の設定は保持します。Claudeのインストーラーは`claude.exe`を`%USERPROFILE%\.local\bin`に配置します。この場所を`PATH`に追加せず、ユーザーの`PATH`も変更しません。ワーカーはこの場所でCLIを探します。選択したCLIがまだ見つからなければ、インストールを中断し、CLIをインストールする方法か`-Backends`から除く方法を表示します。
 - `<InstallRoot>\venv`の[Haniel](https://github.com/eiaserinnys/haniel)。atom（`4200`）、オーケストレーター（`5200`）、ワーカーを3つのサービスとして実行します。すべて`127.0.0.1`でのみ接続を受け付けます。ポートが使われていたら、使用中のプログラムを表示して中断します。
 
-インストールが終わったら、`http://127.0.0.1:5200`を開いて管理者パスワードでログインしてください。パスワードは最後に表示され、`<InstallRoot>\soulstream\.admin-password`に保存されます。atomは`http://127.0.0.1:4200`で開き、同じパスワードでログインします。atomダッシュボードのビルドが失敗した場合、atomのAPIは引き続き使えます。Soulstreamダッシュボードではatomのリンクを隠し、インストーラーはNotesにその旨を表示します。
+インストールが終わったら、`http://127.0.0.1:5200`を開いて管理者パスワードでログインしてください。パスワードは画面に表示せず、インストーラーが保存先のファイル`<InstallRoot>\soulstream\.admin-password`のパスを知らせます。atomは`http://127.0.0.1:4200`で開き、同じパスワードでログインします。atomダッシュボードのビルドが失敗した場合、atomのAPIは引き続き使えます。Soulstreamダッシュボードではatomのリンクを隠し、インストーラーはNotesにその旨を表示します。
 
-SoulstreamはClaudeとCodexのログイン情報を`<InstallRoot>\agent-home`に個別に保存するため、ユーザーのClaude Code CLIやCodex CLIのログインはそのまま使えます。インストール後にダッシュボードで一度ログインしてください。コーディングエージェントを接続するには、**設定 → コーディングエージェントの接続**を開いてください。Claudeでは行を展開して**アカウント追加**を選びます。Codexではダッシュボードに表示されたURLを開いてワンタイムコードを入力します。
+SoulstreamはClaudeとCodexのログイン情報を`<InstallRoot>\agent-home`に個別に保存するため、ユーザーのClaude Code CLIやCodex CLIのログインはそのまま使えます。インストール後にダッシュボードで一度ログインしてください。コーディングエージェントを接続するには、**設定 → AI接続と使用量**を開いてください。Claudeでは行を展開して**アカウント追加**を選びます。Codexではダッシュボードに表示されたURLを開いてワンタイムコードを入力します。
 
 SoulstreamはWindowsログオン時に、`SoulstreamServer`というスケジュールタスクから起動します。Windowsのパスワードは保存しないので、タスクはログオンしている間だけ実行されます。インストーラーはタスクをすぐに開始します。そのセッションでタスクが開始しない場合は、その旨を表示してSoulstreamを直接起動します。次回のログオン時からタスクが起動を引き継ぎます。
 
@@ -257,10 +256,10 @@ Windowsではセッションを隔離せず、ワーカープロセス内で実�
 アンインストールするには、管理者権限のPowerShellで次のコマンドを実行してください。別のフォルダーにインストールした場合は`-InstallRoot <folder>`を追加してください。インストーラーが導入したPostgreSQLでない場合は`-PostgresPassword <password>`を指定します。必要なパスワードが渡されなければ、入力を求めます。
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/uninstall-windows.ps1')))
 ```
 
-アンインストーラーはタスクと関連プロセスを停止して削除した後、`soulstream`と`atom`データベース、`soulstream`ロール、インストールフォルダーを削除します。PostgreSQLとコーディングエージェントのCLIは保持します。アンインストーラーは`.soulstream-windows-install`のマーカーファイルがあるフォルダーだけを対象にするので、`%LOCALAPPDATA%\Soulstream`のSoulstreamデスクトップアプリは保持されます。
+アンインストーラーはタスクと関連プロセスを停止して削除した後、`soulstream`と`atom`データベース、`soulstream`ロール、インストールフォルダーを削除します。PostgreSQLとコーディングエージェントのCLIは保持します。フォルダーを削除する前に、PostgreSQLのスーパーユーザーパスワードのファイルを`%USERPROFILE%\.soulstream-postgres-superuser-password`（現在のユーザーのみ読み取り可）に移し、パスワードではなくこのパスだけを表示します。次回のインストールはここから読み取ります。アンインストーラーは`.soulstream-windows-install`のマーカーファイルがあるフォルダーだけを対象にするので、`%LOCALAPPDATA%\Soulstream`のSoulstreamデスクトップアプリは保持されます。
 
 ログは`<InstallRoot>\logs`にあります。`haniel.log`、`haniel.out.log`、`haniel.err.log`、サービス別のログ（`atom.log`、`orch.log`、`worker.log`）です。手順に失敗すると、関連ログの末尾を表示します。
 
@@ -269,7 +268,7 @@ Windowsではセッションを隔離せず、ワーカープロセス内で実�
 
 PowerShellインストーラー（[`install/install.ps1`](../../install/install.ps1)）は、Windowsの`soul-server-ts`ワーカーを既存のリモート`orch-server-ts`制御プレーンに登録します。このスクリプトが実行するのはワーカーのセットアップです。オーケストレーターのインストールとデータベース移行はリモート側で管理します。
 
-スクリプトは事前にPython 3.11以降とNode.js 22.5以降を確認します。Claude Code CLI、[Haniel](https://github.com/eiaserinnys/haniel)、pnpm `10.32.1`がなければインストールします。`haniel.yaml`と`.env.soul-server-ts`を生成し、`soul-server-ts`をビルドしてワーカーサービスを起動します。
+スクリプトは事前にPython 3.11以降とNode.js 24以降を確認します。Claude Code CLI、[Haniel](https://github.com/eiaserinnys/haniel)、pnpm `10.32.1`がなければインストールします。`haniel.yaml`と`.env.soul-server-ts`を生成し、`soul-server-ts`をビルドしてワーカーサービスを起動します。
 
 対話型インストールでは次を実行してください。
 
@@ -306,11 +305,7 @@ corepack enable
 pnpm install --frozen-lockfile
 ```
 
-2. ローカルワーカー用のサンプルのエージェントレジストリをコピーします。
-
-```bash
-cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
-```
+2. サービスの起動後、ダッシュボード設定でエージェントプロファイルを構成します。
 
 3. ワーカー用の`.env.soul-server-ts`をリポジトリルートに作成します。ビルド前に用意してください。ビルドはこのファイルのフィンガープリントをリリースマニフェストに記録します。ファイルが一致しなくなると、ワーカーは`release manifest mismatch: deployment_env_identity`を表示して起動を中断します。
 
@@ -318,7 +313,7 @@ cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=soul-server-ts/config/agents.yaml
+AGENTS_CONFIG_PATH=config/agents.yaml
 MCP_ENABLED=true
 MCP_PATH=/mcp
 MCP_INTERNAL_PORT=4206

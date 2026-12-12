@@ -5,18 +5,14 @@ import {
   NodeCommandTransportHub,
   createApp,
   loadContractFixtures,
-  parseOrchServerConfig,
 } from "../src/index.js";
 import type {
   NodeCredentialResolver,
   NodePrincipal,
 } from "../src/node_credentials/types.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 const fixture = loadContractFixtures().fakeNodeReconnect;
 

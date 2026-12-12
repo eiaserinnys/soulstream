@@ -34,3 +34,14 @@ export function AttachmentBlockProvider({ links, children }: { links: readonly A
   return <AttachmentBlockContext.Provider value={links}>{children}</AttachmentBlockContext.Provider>;
 }
 export function useAttachmentBlockLinks() { return useContext(AttachmentBlockContext); }
+
+const LinkSessionContext = createContext<string | undefined>(undefined);
+
+export function LinkSessionProvider({ sessionId, children }: { sessionId?: string | null; children: React.ReactNode }) {
+  const outerSessionId = useContext(LinkSessionContext);
+  return <LinkSessionContext.Provider value={sessionId || outerSessionId}>{children}</LinkSessionContext.Provider>;
+}
+
+export function useLinkSessionId(): string | undefined {
+  return useContext(LinkSessionContext);
+}

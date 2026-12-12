@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 const mockRenameFolder = jest.fn(async () => undefined);
 const mockArchiveFolder = jest.fn(async () => undefined);
 const mockShowAppContextMenu = jest.fn();

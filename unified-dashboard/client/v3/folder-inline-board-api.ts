@@ -1,3 +1,4 @@
+import type { Translate } from "@soulstream/i18n";
 import { FolderMessageError } from "./folder-messages";
 import {
   fetchWithProjectionRetry,
@@ -188,9 +189,10 @@ export async function fetchFolderBoardContainerItems(
 
 export async function fetchInlineMarkdown(
   documentId: string,
+  t: Translate,
   fetchImplementation: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<MarkdownDocument> {
-  return await fetchMarkdownDocument(documentId, fetchImplementation);
+  return await fetchMarkdownDocument(documentId, t, fetchImplementation);
 }
 
 export async function saveInlineMarkdown(
@@ -200,9 +202,10 @@ export async function saveInlineMarkdown(
     body: string;
     expectedVersion: number;
   },
+  t: Translate,
   fetchImplementation: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<MarkdownDocument> {
-  return await updateMarkdownDocument(input, fetchImplementation);
+  return await updateMarkdownDocument(input, t, fetchImplementation);
 }
 
 export async function fetchInlineCustomView(

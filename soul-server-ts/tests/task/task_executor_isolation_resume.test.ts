@@ -22,7 +22,7 @@ import {
   createTaskRunnerRuntime,
 } from "../../src/runner/task_runner_runtime.js";
 import type { RunnerRegistration } from "../../src/runner/runner_process_registry.js";
-import { IsolationPreparationPolicyError } from
+import { IsolationPreparationPolicyError, SessionIsolationUnavailableError } from
   "../../src/runner/session_filesystem_errors.js";
 import type { SessionIsolationTurnGate } from
   "../../src/security/session_isolation_turn.js";
@@ -42,6 +42,8 @@ import { TransientEventLogAggregator } from
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 
 import { makeEventPersistenceTestDouble } from "./event_persistence_test_double.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
+import { makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const isolationModuleMocks = vi.hoisted(() => ({
   prepareIsolationPlan: vi.fn(async (input: Record<string, unknown>) => ({
@@ -77,7 +79,7 @@ const ATTACHED_WORKTREE = "/projects/soulstream--attachment-t";
 const profileAgent: AgentProfile = {
   id: "profile-w",
   name: "Profile W",
-  backend: "opencode",
+  backend: "codex",
   workspace_dir: PROFILE_WORKSPACE,
   env: { PROFILE_ENV_MARKER: "from-profile" },
 };
@@ -97,20 +99,17 @@ const restrictedDecision = {
 } as const;
 
 function makeEngine(turns: EngineExecuteParams[]): EnginePort {
-  return {
-    backendId: "opencode",
+  return makeCodexEngine(async function* (params) {
+    turns.push(params);
+    yield {
+      type: "assistant_message",
+      content: "done",
+      timestamp: 1,
+    } as SSEEventPayload;
+    yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
+  }, {
+    backendId: "codex",
     workspaceDir: ATTACHED_WORKTREE,
-    async *execute(params): AsyncIterable<SSEEventPayload> {
-      turns.push(params);
-      yield {
-        type: "assistant_message",
-        content: "done",
-        timestamp: 1,
-      } as SSEEventPayload;
-      yield { type: "complete", result: "done", timestamp: 2 } as SSEEventPayload;
-    },
-    async interrupt() { return true; },
-    async close() {},
     async intervene() {
       return {
         status: "not_delivered",
@@ -118,23 +117,20 @@ function makeEngine(turns: EngineExecuteParams[]): EnginePort {
         reason: "next_turn_required",
       };
     },
-  };
+  });
 }
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    agentSessionId: "sess-1",
+  return makeTaskFixture({
     prompt: "previous prompt",
     status: "completed",
     profileId: profileAgent.id,
     createdAt: new Date("2026-11-09T00:00:00.000Z"),
     lastEventId: 12,
-    lastReadEventId: 0,
     terminalEventId: 12,
     terminationReason: "completed_ok",
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeRegistration(): RunnerRegistration {
@@ -142,7 +138,7 @@ function makeRegistration(): RunnerRegistration {
     config: {
       sessionId: "sess-1",
       agent: restoredAgent,
-      backend: "opencode",
+      backend: "codex",
       codeSha: "release-test",
       snapshotPath: "/release/test",
     },
@@ -241,6 +237,12 @@ async function flushDrain(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve));
 }
 
+const emptyCentralDocument = {
+  additionalSensitiveRoots: [], writableSensitiveRoots: [], readOnlyReexposedPaths: [],
+  node: { additionalSensitiveRoots: [], writableSensitiveRoots: [], readOnlyReexposedPaths: [] },
+  localMcp: [], excludedMcpServerNames: [],
+};
+
 describe("recovered isolated execution workspace", () => {
   it.each([
     { name: "user message", runtimeFollowup: false },
@@ -263,8 +265,10 @@ describe("recovered isolated execution workspace", () => {
 
       const isolation = composeSessionIsolation({
         env: makeEnv(),
+        codexCliPath: { path: process.execPath } as never,
         worktreeService: makeWorktreeService() as never,
         mcpConfigService: { resolveMcpProfile: vi.fn(() => null) } as never,
+        centralDocument: () => emptyCentralDocument,
       });
       expect(isolation).toBeDefined();
       const preparations: Array<Promise<unknown>> = [];
@@ -280,7 +284,7 @@ describe("recovered isolated execution workspace", () => {
         const preparation = isolation!.host.prepare({
           task: factoryTask,
           agent: factoryAgent,
-          backend: "opencode",
+          backend: "codex",
         });
         void preparation.catch(() => undefined);
         preparations.push(preparation);
@@ -388,6 +392,7 @@ describe("execution preparation failure", () => {
       markConsumedByRelation: vi.fn(),
       recordRelationConsumed: vi.fn(),
       markPendingSuperseded: vi.fn(),
+      markRunnerHandoff: vi.fn(),
     };
     const gate = new TaskDeliveryLedgerGate(true, repository as never);
     return { gate, repository };
@@ -431,30 +436,16 @@ describe("execution preparation failure", () => {
       eventPersistence: "host",
     })) as unknown as RunnerProcessRuntimeFactory;
     factory.isolationSupported = true;
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      options.ledger.gate,
-      undefined,
-      factory,
-      undefined,
-      options.queuedTerminalResume,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      false,
-      gate,
-      { resolveProfileWorkspace: () => PROFILE_WORKSPACE },
-    );
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      deliveryConsumptionRecorder: options.ledger.gate,
+      runnerProcessFactory: factory,
+      queuedTerminalResume: options.queuedTerminalResume,
+      worktreeResolver: { resolveExecutionWorkspace: async () => ATTACHED_WORKTREE },
+      sessionIsolation: gate,
+      profileWorkspaceResolver: { resolveProfileWorkspace: () => PROFILE_WORKSPACE },
+    });
     return { executor, turns, mocks, gate, prepareExecutionIdentity };
   }
 
@@ -509,6 +500,20 @@ describe("execution preparation failure", () => {
       .toEqual(["delivery-other"]);
     expect(task.queuedTerminalResumeBlocked).toBe(true);
     expect(queuedTerminalResume).not.toHaveBeenCalled();
+  });
+
+  it("records the worktree inventory gate failure code only once", async () => {
+    const { executor, gate } = makeFailureExecutor({ failure: new Error("unused"), ledger: makeLedger() });
+    vi.mocked(gate.worktreeAttachmentIds).mockRejectedValue(
+      new SessionIsolationUnavailableError("SESSION_ISOLATION_UNAVAILABLE: worktree inventory failed"),
+    );
+    const task = makeTask({ worktreeId: "wt-1", status: "initializing" });
+    const activation = createExecutionActivation();
+    const failure = activation.promise.catch((value: unknown) => value);
+    await executor.startNewExecution(task, restoredAgent, activation);
+    const error = await failure;
+    expect((error as Error).message).toBe("SESSION_ISOLATION_UNAVAILABLE: worktree inventory failed");
+    expect(task.error).toBe("SESSION_ISOLATION_UNAVAILABLE: worktree inventory failed");
   });
 
   it("restores the previous terminal when an ordinary failure rolls back the admission", async () => {
@@ -669,6 +674,7 @@ describe("turn input preparation failure ownership", () => {
       markConsumedByRelation: vi.fn(),
       recordRelationConsumed: vi.fn(),
       markPendingSuperseded: vi.fn(),
+      markRunnerHandoff: vi.fn(),
     };
     const gate = new TaskDeliveryLedgerGate(true, repository as never);
     const claimQueuedAfterNodeRestart = vi.fn(async (
@@ -715,33 +721,19 @@ describe("turn input preparation failure ownership", () => {
       eventPersistence: "host",
     })) as unknown as RunnerProcessRuntimeFactory;
     factory.isolationSupported = true;
-    const executor = new TaskExecutor(
-      () => engine,
-      mocks.db,
-      mocks.persistence,
-      mocks.broadcaster,
-      silentLogger,
-      {
+    const executor = makeTaskExecutor({
+      engineFactory: () => engine,
+      ...mocks,
+      contextBuilder: {
         build: options.build ?? vi.fn().mockResolvedValue(undefined),
         buildFollowupContext: options.buildFollowupContext,
       } as never,
-      undefined,
-      undefined,
-      undefined,
-      options.ledger.gate,
-      undefined,
-      factory,
-      undefined,
-      options.queuedTerminalResume,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      false,
-      makeGate(),
-      { resolveProfileWorkspace: () => PROFILE_WORKSPACE },
-    );
+      deliveryConsumptionRecorder: options.ledger.gate,
+      runnerProcessFactory: factory,
+      queuedTerminalResume: options.queuedTerminalResume,
+      sessionIsolation: makeGate(),
+      profileWorkspaceResolver: { resolveProfileWorkspace: () => PROFILE_WORKSPACE },
+    });
     return { executor, mocks, turns: options.turns };
   }
 
@@ -863,27 +855,24 @@ describe("turn input preparation failure ownership", () => {
     const turns: EngineExecuteParams[] = [];
     let taskRef: Task | undefined;
     let queuedFollowup = false;
-    const engine: EnginePort = {
-      backendId: "opencode",
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      turns.push(params);
+      yield {
+        type: "assistant_message",
+        content: "first turn done",
+        timestamp: 1,
+      } as SSEEventPayload;
+      if (!queuedFollowup) {
+        queuedFollowup = true;
+        taskRef!.interventionQueue.push(userMessage({
+          deliveryId: "delivery-followup",
+          text: "실행 중 들어온 입력",
+        }));
+      }
+      yield { type: "complete", result: "first turn done" } as SSEEventPayload;
+    }, {
+      backendId: "codex",
       workspaceDir: ATTACHED_WORKTREE,
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        turns.push(params);
-        yield {
-          type: "assistant_message",
-          content: "first turn done",
-          timestamp: 1,
-        } as SSEEventPayload;
-        if (!queuedFollowup) {
-          queuedFollowup = true;
-          taskRef!.interventionQueue.push(userMessage({
-            deliveryId: "delivery-followup",
-            text: "실행 중 들어온 입력",
-          }));
-        }
-        yield { type: "complete", result: "first turn done" } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
       async intervene() {
         return {
           status: "not_delivered",
@@ -891,7 +880,7 @@ describe("turn input preparation failure ownership", () => {
           reason: "next_turn_required",
         };
       },
-    };
+    });
     const { executor, mocks } = makeInputFailureExecutor({
       ledger,
       buildFollowupContext: vi.fn()

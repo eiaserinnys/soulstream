@@ -12,7 +12,7 @@ export type AppUsageSummaryProvider = UsageSummaryProvider & {
   readonly mode?: 'legacy' | 'pool';
   readonly accounts?: readonly ClaudeAccount[];
   readonly pool?: ClaudeAccountPool | null;
-  readonly fable_pool?: ClaudeAccountPool | null;
+  readonly scoped_pools?: Record<string, ClaudeAccountPool>;
 };
 
 export type AppUsageSummaryNode = Omit<UsageSummaryNode, 'providers'> & {
@@ -29,7 +29,6 @@ export function createUsageEndpoints({ base, authFetch, readJson }: ApiRequestCo
   const statisticsQuery = (query: UsageStatsQuery) => new URLSearchParams({
     period: query.period,
     anchor: query.anchor,
-    timezone: 'Asia/Seoul',
     ...(query.provider ? { provider: query.provider } : {}),
     ...(query.model !== undefined && query.model !== null ? { model: query.model } : {}),
     ...(query.project_ids?.length ? { project_ids: query.project_ids.join(',') } : {}),

@@ -6,16 +6,14 @@ import { createInProcessTaskRunnerRuntime } from
 import { TaskClaudeRuntimeControlRoute } from "../../src/task/task_claude_runtime_control_route.js";
 import type { ClaudeRuntimeState, Task } from "../../src/task/task_models.js";
 import { describe, expect, it, vi } from "vitest";
+import { makeTaskFixture } from "../helpers/task_fixture.js";
 
 function makeTask(): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "session-1",
     prompt: "background work",
     status: "completed",
     createdAt: new Date("2026-07-26T00:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     claudeRuntime: {
       updatedAt: 1,
       tasks: {
@@ -26,7 +24,7 @@ function makeTask(): Task {
         },
       },
     } as ClaudeRuntimeState,
-  };
+  });
 }
 
 function makeRegistryControl(): ClaudeSessionRuntimeControl {

@@ -1,16 +1,34 @@
+import { cardNowHistoryLatest } from "../card_now_history.js";
 import type { CardMutationSnapshot, CardRow, FolderRow, FolderSnapshot, FolderOperationRow, FolderOperationTargetKind, ProjectedCard, SqlClient, RepositorySql } from "./card_types.js";
 import { normalizeOperation } from "./card_models.js";
 import { projectCardActivity } from "../card_latest_activity.js";
 import { completedCardCursor, pagedCardCursor, type CompletedCardQuery, type PagedCardQuery } from "../completed_card_query.js";
 import { projectCardAttachmentRows, projectCardQuestionRows } from "../card_attachment_projection.js";
 import { readCardDependencies } from "../card_dependencies.js";
+import { setTimeout as sleep } from "node:timers/promises";
+import { isRetryableTransactionError } from "../../node/event_ingress_retry_policy.js";
+
+export type CardAccessMeta = Pick<CardRow, "id" | "folder_id" | "assignee_session_id" | "node_id">;
+export type CardPrimarySession = { session_id: string; node_id: string | null };
+
+const TRANSACTION_RETRY_DELAYS_MS = [25, 75, 150];
 
 export class CardRepositoryRead {
   constructor(
     protected readonly sql: SqlClient,
     private readonly corsAllowedOrigins: readonly string[] = [],
   ) {}
-  transaction<T>(callback: (sql: RepositorySql) => Promise<T>): Promise<T> { return this.sql.begin(callback); }
+  async transaction<T>(callback: (sql: RepositorySql) => Promise<T>): Promise<T> {
+    for (const delayMs of TRANSACTION_RETRY_DELAYS_MS) {
+      try {
+        return await this.sql.begin(callback);
+      } catch (error) {
+        if (!isRetryableTransactionError(error)) throw error;
+        await sleep(delayMs);
+      }
+    }
+    return await this.sql.begin(callback);
+  }
   async getFolder(folderId: string): Promise<FolderRow | null> {
     return (await this.sql<FolderRow[]>`SELECT * FROM folders WHERE id=${folderId}`)[0] ?? null;
   }
@@ -80,7 +98,7 @@ export class CardRepositoryRead {
     const rows = await this.sql<(CardRow & { status_rank: number; cursor_time: string })[]>`SELECT * FROM (
       SELECT cards.*,
         CASE status WHEN 'todo' THEN 1 WHEN 'queued' THEN 2 WHEN 'running' THEN 3 WHEN 'blocked' THEN 4
-          WHEN 'review' THEN 5 WHEN 'on_hold' THEN 6 WHEN 'done' THEN 7 WHEN 'cancelled' THEN 8 ELSE 9 END AS status_rank,
+          WHEN 'supervisor_review' THEN 5 WHEN 'review' THEN 5 WHEN 'on_hold' THEN 6 WHEN 'done' THEN 7 WHEN 'cancelled' THEN 8 ELSE 9 END AS status_rank,
         status_changed_at::text AS cursor_time
       FROM cards
       WHERE archived=FALSE
@@ -105,13 +123,19 @@ export class CardRepositoryRead {
   async getCard(cardId: string): Promise<CardRow | null> {
     return (await this.sql<CardRow[]>`SELECT * FROM cards WHERE id=${cardId}`)[0] ?? null;
   }
+  async getCardAccessMeta(cardId: string): Promise<CardAccessMeta | null> {
+    return (await this.sql<CardAccessMeta[]>`SELECT id,folder_id,assignee_session_id,node_id FROM cards WHERE id=${cardId}`)[0] ?? null;
+  }
   async projectCards(cards: readonly CardRow[], allowedFolderIds: readonly string[] | null = null) {
-    const withActivity = await projectCardActivity(this.sql, cards);
-    const projected = await projectCardAttachmentRows(this.sql, withActivity, undefined, this.corsAllowedOrigins);
-    const dependencies = await readCardDependencies(this.sql, cards.map(card => card.id), allowedFolderIds);
-    return projected.map(card => {
+    const [withActivity, projected, dependencies] = await Promise.all([
+      projectCardActivity(this.sql, cards),
+      projectCardAttachmentRows(this.sql, cards, undefined, this.corsAllowedOrigins),
+      readCardDependencies(this.sql, cards.map(card => card.id), allowedFolderIds),
+    ]);
+    return projected.map((card, index) => {
       const { dependsOn: _previous, ...rest } = card;
-      return { ...rest, ...(dependencies.has(card.id) ? { dependsOn: dependencies.get(card.id)! } : {}) } as typeof card;
+      return { ...rest, latest_activity: withActivity[index]!.latest_activity,
+        ...(dependencies.has(card.id) ? { dependsOn: dependencies.get(card.id)! } : {}) } as (typeof withActivity)[number];
     });
   }
   async listReports(cardId: string) {
@@ -145,19 +169,7 @@ export class CardRepositoryRead {
       WHERE card_id=${cardId} AND kind='note' ORDER BY created_at,id`;
     return this.projectSourceRows(cardId, rows);
   }
-  async listCardNowHistory(cardId:string) {
-    const rows=await this.sql<{id:string;payload_json:Record<string,unknown>;created_at:Date}[]>`SELECT id,payload_json,created_at FROM folder_operations
-      WHERE target_kind='card' AND target_id=${cardId} AND operation_type='update_card_now'
-      ORDER BY created_at DESC,id DESC LIMIT 20`;
-    return rows.reverse().map(({id,payload_json,created_at})=>({
-      id,
-      text:payload_json.text,
-      turn:payload_json.turn,
-      ask:payload_json.ask ?? null,
-      ...(payload_json.system != null && {system:payload_json.system}),
-      at:created_at.toISOString(),
-    }));
-  }
+  listCardNowHistory(cardId:string) { return cardNowHistoryLatest(this.sql,cardId); }
   /** 상태가 바뀐 기록만, nowHistory와 같은 정렬과 개수로 돌려준다. */
   async listCardStatusHistory(cardId:string) {
     const rows=await this.sql<StatusHistorySourceRow[]>`SELECT payload_json,actor_kind,actor_session_id,created_at FROM folder_operations
@@ -189,8 +201,48 @@ export class CardRepositoryRead {
     return rows.length > 0;
   }
   async listSessions(cardId: string) {
-    return await this.sql<Record<string, unknown>[]>`SELECT session_id,card_id,display_name,node_id,agent_id,status,created_at,caller_session_id,updated_at
-      FROM sessions WHERE card_id=${cardId} ORDER BY created_at,session_id`;
+    return await this.sql<Record<string, unknown>[]>`WITH target AS (SELECT ${cardId}::text AS card_id)
+      SELECT s.session_id,s.card_id,s.display_name,s.node_id,s.agent_id,s.status,s.created_at,s.caller_session_id,s.updated_at
+      FROM sessions s WHERE s.card_id=(SELECT card_id FROM target)
+      UNION
+      SELECT s.session_id,s.card_id,s.display_name,s.node_id,s.agent_id,s.status,s.created_at,s.caller_session_id,s.updated_at
+      FROM cards c JOIN sessions s ON s.session_id=c.assignee_session_id
+      WHERE c.id=(SELECT card_id FROM target) AND c.assignee_kind='session'
+      ORDER BY created_at,session_id`;
+  }
+  async getCardPrimarySession(cardId: string): Promise<CardPrimarySession | null> {
+    return (await this.sql<CardPrimarySession[]>`WITH target AS (SELECT ${cardId}::text AS card_id)
+      SELECT session_id,node_id FROM (
+        SELECT s.session_id,s.node_id,s.created_at FROM sessions s WHERE s.card_id=(SELECT card_id FROM target)
+        UNION
+        SELECT s.session_id,s.node_id,s.created_at FROM cards c JOIN sessions s ON s.session_id=c.assignee_session_id
+        WHERE c.id=(SELECT card_id FROM target) AND c.assignee_kind='session'
+      ) linked
+      ORDER BY created_at,session_id LIMIT 1`)[0] ?? null;
+  }
+  async listDescendantSessions(cardId: string) {
+    return await this.sql<Record<string, unknown>[]>`WITH RECURSIVE seed AS (
+      SELECT s.session_id FROM sessions s WHERE s.card_id=${cardId}
+      UNION
+      SELECT s.session_id FROM cards c JOIN sessions s ON s.session_id=c.assignee_session_id
+      WHERE c.id=${cardId} AND c.assignee_kind='session' AND s.card_id IS NULL
+    ), tree AS (
+      SELECT s.session_id, 0 AS depth, ARRAY[s.session_id] AS visited
+      FROM seed s
+      WHERE NOT EXISTS (SELECT 1 FROM cards other WHERE other.assignee_session_id=s.session_id AND other.id<>${cardId})
+      UNION ALL
+      SELECT child.session_id, parent.depth + 1, parent.visited || child.session_id
+      FROM tree parent JOIN sessions child ON child.caller_session_id=parent.session_id
+      WHERE parent.depth < 64 AND NOT (child.session_id=ANY(parent.visited))
+        AND (child.card_id IS NULL OR child.card_id=${cardId})
+        AND NOT EXISTS (SELECT 1 FROM cards other WHERE other.assignee_session_id=child.session_id
+          AND other.id<>${cardId})
+    )
+    SELECT DISTINCT s.session_id,s.card_id,s.display_name,s.node_id,s.agent_id,s.status,s.created_at,s.caller_session_id,s.updated_at
+    FROM tree JOIN sessions s USING(session_id)
+    WHERE s.card_id IS DISTINCT FROM ${cardId}
+      AND NOT EXISTS (SELECT 1 FROM cards c WHERE c.id=${cardId} AND c.assignee_kind='session' AND c.assignee_session_id=s.session_id)
+    ORDER BY s.created_at,s.session_id`;
   }
   async getOperationByIdempotencyKey(key: string): Promise<FolderOperationRow | null> {
     const row=(await this.sql<FolderOperationRow[]>`SELECT * FROM folder_operations WHERE idempotency_key=${key}`)[0];

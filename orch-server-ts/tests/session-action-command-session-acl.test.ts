@@ -185,37 +185,22 @@ function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
       : null),
     onRevoked: () => () => {},
   };
-  const options = buildProductionRouteOptions(
+  const options = buildProductionRouteOptions({
     config,
-    RUNTIME_STUB,
-    createProductionProviders(accessProvider, {
+    runtime: RUNTIME_STUB,
+    providers: createProductionProviders(accessProvider, {
       router: { routeExistingSessionPendingCommand, respond } as never,
       bridge: { sendPendingCommand } as never,
     }),
-    async () => ({
+    persistenceRepositoryProvider: async () => ({
       persistentReports: { acceptReply: async () => ({ action: "none" }) },
       deliveries: { register: async () => ({ conflict: false }) },
     }) as never,
-    {} as never,
+    usageSummary: {} as never,
     nodeCredentials,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    cardServiceProvider as never,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    "test-node",
-  );
+    cardServiceProvider: cardServiceProvider as never,
+    defaultExecutionNodeId: () => "node-a",
+  });
   const app = createApp({
     config,
     productionAuth: options.productionAuth,
@@ -372,31 +357,15 @@ describe("session folder ACL on session action, background, and respond routes",
       },
     } as unknown as LiveOrchestratorProviderBundle;
 
-    const options = buildProductionRouteOptions(
+    const options = buildProductionRouteOptions({
       config,
-      RUNTIME_STUB,
+      runtime: RUNTIME_STUB,
       providers,
-      async () => ({}) as never,
-      {} as never,
-      null,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      "test-node",
-    );
+      persistenceRepositoryProvider: async () => ({}) as never,
+      usageSummary: {} as never,
+      nodeCredentials: null,
+      defaultExecutionNodeId: () => "node-a",
+    });
 
     const guard = options.sessionActionCommandRoutes?.accessProvider;
     expect(guard).toBeDefined();

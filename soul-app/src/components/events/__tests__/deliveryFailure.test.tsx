@@ -2,9 +2,6 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { EventRenderer } from '../EventRenderer';
 import { useChatStore } from '../../../store/chatStore';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
-
 const SESSION_ID = 'session-1';
 
 function seedFailures(failures: Record<string, string>) {

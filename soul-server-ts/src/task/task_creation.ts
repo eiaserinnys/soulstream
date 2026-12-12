@@ -32,11 +32,12 @@ import {
 } from "./task_creation_hook.js";
 import { initialSessionReview } from "./session_review.js";
 import { resolveStructuralCallerSessionId } from "./delegation_relationship.js";
-import type { AgentProfile } from "@soulstream/agent-profile-contract";
+import { ORCHESTRATION_PURPOSE_TYPE, type AgentProfile } from "@soulstream/agent-profile-contract";
 import { toStoredReasoningEffort } from "./session_effort_storage.js";
 import { registerTaskSession } from "./task_creation_registration.js";
+import { fillCardAttachmentIds } from "./task_creation_card_attachments.js";
 
-import { assertOrchestrationCreation, ORCHESTRATION_PURPOSE_TYPE, type OrchestrationPurpose } from "./task_orchestration_purpose.js";
+import { assertOrchestrationCreation, type OrchestrationPurpose } from "./task_orchestration_purpose.js";
 
 export interface CreateTaskParams {
   agentSessionId: string;
@@ -250,6 +251,7 @@ export class TaskCreation {
       task.reviewRequired = registeredReview.reviewRequired;
       task.reviewState = registeredReview.reviewState;
     }
+    await fillCardAttachmentIds(this.deps, task, params.cardId);
 
     // caller_info와 session-scoped SDK policy를 Task.metadata와 ingress effect에 동시 저장. Python TaskFactory와 같은 타이밍:
     // session_created 전에 박아 feed/folder 초기 카드가 metadata fallback을 즉시 사용할 수 있게 한다.

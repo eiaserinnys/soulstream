@@ -22,12 +22,12 @@
       "type": "create_session",
       "agentSessionId": "<uuid>",
       "prompt": "hello",
-      "profile": "claude-roselin",
-      "model_preset": "claude-opus",
-      "initial_model_preset": "claude-fable",
+      "profile": "claude-agent-q",
+      "model_preset": "claude-sigma",
+      "initial_model_preset": "claude-mike",
       "model_preset_fallbacks": [
-        "claude-opus",
-        "codex-6.1-sol"
+        "claude-sigma",
+        "codex-6.1-quebec"
       ],
       "requestId": "<orch-command-request-id>"
     }
@@ -47,21 +47,21 @@
       ],
       "model_presets": [
         {
-          "id": "claude-fable",
-          "label": "Claude - Fable",
+          "id": "claude-mike",
+          "label": "Claude - Mike",
           "backend": "claude",
-          "model": "claude-fable-5[1m]",
+          "model": "claude-mike-5[1m]",
           "available": true,
           "usage_provider": "claude",
-          "usage_model_id": "fable"
+          "usage_model_id": "mike"
         }
       ],
       "agents": [
         {
-          "id": "claude-roselin",
-          "name": "로젤린",
+          "id": "claude-agent-q",
+          "name": "라온빈",
           "backend": "claude",
-          "default_preset": "claude-fable"
+          "default_preset": "claude-mike"
         }
       ],
       "sessions": [

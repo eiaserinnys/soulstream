@@ -29,7 +29,7 @@ describe("session context item selection", () => {
       inheritCard: false,
       folderPageId: "task-page",
       documentPageIds: ["doc-a"],
-      atomNodes: [{ nodeId: "atom-node", title: "소울스트림" }],
+      atomNodes: [{ nodeId: "atom-node", title: "가상 프로젝트" }],
       guidance: "  결과부터 간결하게 보고한다.  ",
     })).toEqual({
       needsPageAnchor: true,
@@ -87,7 +87,7 @@ describe("session context item selection", () => {
       inheritCard: false,
       folderPageId: "task-page",
       documentPageIds: [],
-      atomNodes: [{ nodeId: "atom-node", title: "소울스트림" }],
+      atomNodes: [{ nodeId: "atom-node", title: "가상 프로젝트" }],
       guidance: "검증한다.",
     });
 

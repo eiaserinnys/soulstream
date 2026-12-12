@@ -37,14 +37,11 @@ export interface SessionNode extends BaseNode {
   llmModel?: string;
 }
 
-/** 사용자 메시지 노드 */
-export interface UserMessageNode extends BaseNode, AttachmentEventSignalFields {
-  type: "user_message";
+interface InputMessageNodeFields extends AttachmentEventSignalFields {
   inputId?: string;
   cacheKeepalive?: boolean;
   cardNotice?: boolean;
   initialInstruction?: boolean;
-  user: string;
   context?: ContextItem[];
   /** 에이전트가 발신한 경우 채워지는 메타데이터 (caller_info.source==="agent"에서 도출) */
   agentInfo?: {
@@ -53,12 +50,21 @@ export interface UserMessageNode extends BaseNode, AttachmentEventSignalFields {
     agent_id: string | null;
     agent_name: string | null;
   };
-  /**
-   * wire의 caller_info(통합 v1, atom ed3a216d) 그대로 보존.
-   * 메시지 단위 발신자 신원 — 멀티-소스 세션에서 메시지마다 발신자가 다를 수 있다.
-   * agentInfo는 caller_info에서 도출되는 view (호환 유지용 별도 필드).
-   */
+  /** wire의 caller_info 그대로. 한 세션 안에서도 메시지마다 발신자가 다를 수 있다. */
   callerInfo?: CallerInfo;
+}
+
+interface TruncatedContentFields {
+  /** 콘텐츠가 truncate 되었는지 여부 */
+  isTruncated?: boolean;
+  /** truncate된 경우, 전체 내용을 가진 원본 이벤트 ID */
+  fullContentEventId?: number;
+}
+
+/** 사용자 메시지 노드 */
+export interface UserMessageNode extends BaseNode, InputMessageNodeFields {
+  type: "user_message";
+  user: string;
 }
 
 /** 시스템 메시지 노드 (system_message 이벤트 → 노드) */
@@ -94,47 +100,15 @@ export interface SessionNotificationNode extends BaseNode {
 }
 
 /** 인터벤션 노드 */
-export interface InterventionNode extends BaseNode, AttachmentEventSignalFields {
+export interface InterventionNode extends BaseNode, InputMessageNodeFields {
   type: "intervention";
-  inputId?: string;
-  cacheKeepalive?: boolean;
-  cardNotice?: boolean;
-  initialInstruction?: boolean;
   user?: string;
-  /**
-   * F-9 fix(2026-05-08): 발신자가 agent인 경우 채워지는 메타데이터.
-   * UserMessageNode와 동일 형상으로 InterventionMessage 컴포넌트가
-   * caller_info에서 도출된 agent 정체성을 표시할 때 사용한다.
-   */
-  agentInfo?: {
-    source: "agent";
-    agent_node: string;
-    agent_id: string | null;
-    agent_name: string | null;
-  };
-  /**
-   * F-9 fix(2026-05-08): wire의 caller_info(통합 v1, atom ed3a216d).
-   * 메시지 단위 발신자 신원 — 2차+ 메시지에서 발신자가 다를 수 있는 케이스 보존.
-   * 부재 시 InterventionMessage가 세션-단위 metadata fallback 후 dashboard 사용자
-   * portrait로 다단 fallback 한다.
-   */
-  callerInfo?: CallerInfo;
-  /**
-   * Phase A context 정본 (atom d7a1ad86 정본 둘 안티패턴 차단):
-   * UserMessageNode.context와 대칭 — Python `on_intervention_sent`가 wire에 박은 context_items.
-   * flatten-tree가 ChatMessage.contextItems로 forward → InterventionMessage가 ContextBlock 렌더링.
-   */
-  context?: ContextItem[];
 }
 
 /** Thinking (확장 사고) 노드 */
-export interface ThinkingNode extends BaseNode {
+export interface ThinkingNode extends BaseNode, TruncatedContentFields {
   type: "thinking";
   truncation?: EventTruncation;
-  /** 콘텐츠가 truncate 되었는지 여부 */
-  isTruncated?: boolean;
-  /** truncate된 경우, 전체 내용을 가진 원본 이벤트 ID */
-  fullContentEventId?: number;
 }
 
 /** 텍스트 노드 */
@@ -148,7 +122,7 @@ export interface TextNode extends BaseNode, AttachmentEventSignalFields {
 }
 
 /** 도구 호출 노드 */
-export interface ToolNode extends BaseNode {
+export interface ToolNode extends BaseNode, TruncatedContentFields {
   type: "tool" | "tool_use";
   /** SDK ToolUseBlock.id (tool_result 매칭용) */
   toolUseId?: string;
@@ -161,10 +135,6 @@ export interface ToolNode extends BaseNode {
   toolTraceId?: string;
   isError?: boolean;
   durationMs?: number;
-  /** 콘텐츠가 truncate 되었는지 여부 */
-  isTruncated?: boolean;
-  /** truncate된 경우, 전체 내용을 가진 원본 이벤트 ID */
-  fullContentEventId?: number;
 }
 
 /** 세션 결과 노드 */

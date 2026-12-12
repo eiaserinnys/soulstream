@@ -4,6 +4,8 @@ import type { SessionNotice } from "@soulstream/wire-schema/session-feed-contrac
 import type { EventTreeNode, SoulSSEEvent } from "@shared/types";
 import type { DashboardState, DashboardActions } from "../dashboard-store-types";
 import { pendingChatSendMatchesEvent } from "../pending-chat-send-match";
+import { forgetChatDelivery } from "../chat-outbox";
+import { withoutPendingChatSends } from "./pending-chat-send-slice";
 import {
   createProcessingContext,
 } from "../processing-context";
@@ -11,7 +13,7 @@ import {
   processEventsBatch,
 } from "../event-processor";
 import { applyClaudeRuntimeEvent } from "../../lib/claude-runtime-projection";
-import { flattenTree } from "../../lib/flatten-tree";
+import { flattenTree, trackEventTree } from "../../lib/flatten-tree";
 import { projectPersistentChatDisplayMessages } from "../../lib/persistent-jev-candidates";
 import { groupMessages } from "../../lib/grouping";
 import {
@@ -19,19 +21,35 @@ import {
   detailEventToSessionNotice,
 } from "../../shared/browser-notices";
 
-function clearMatchingPendingChatSend(
+function deliveredPendingChatSends(
   pendingChatSends: DashboardState["pendingChatSends"],
   sessionId: string | null,
   events: Array<{ event: SoulSSEEvent }>,
+): string[] {
+  const waiting = sessionId ? [...pendingChatSends[sessionId] ?? []] : [];
+  const delivered: string[] = [];
+  for (const { event } of events) {
+    const index = waiting.findIndex((pending) => pendingChatSendMatchesEvent(pending, event));
+    if (index !== -1) delivered.push(...waiting.splice(index, 1).map((pending) => pending.id));
+  }
+  return delivered;
+}
+
+function settlePendingChatSends(
+  state: DashboardState,
+  composerStore: ChatSessionStoreApi | undefined,
+  events: Array<{ event: SoulSSEEvent }>,
 ): DashboardState["pendingChatSends"] | undefined {
-  if (!sessionId) return undefined;
-  const pending = pendingChatSends[sessionId];
-  if (!pending) return undefined;
-  const delivered = events.some(({ event }) => pendingChatSendMatchesEvent(pending, event));
-  if (!delivered) return undefined;
-  const next = { ...pendingChatSends };
-  delete next[sessionId];
-  return next;
+  const sessionId = state.activeSessionKey;
+  const source = composerStore?.getState().pendingChatSends ?? state.pendingChatSends;
+  const delivered = deliveredPendingChatSends(source, sessionId, events);
+  if (!sessionId || delivered.length === 0) return undefined;
+  if (composerStore) {
+    for (const id of delivered) composerStore.getState().removePendingChatSend(sessionId, id);
+    return undefined;
+  }
+  for (const id of delivered) forgetChatDelivery(sessionId, id);
+  return withoutPendingChatSends(state.pendingChatSends, sessionId, delivered);
 }
 
 /**
@@ -113,7 +131,7 @@ export function createEventProcessingSlice(
 
   // --- SSE 이벤트 배치 처리 ---
 
-  processEvents: (events) => {
+  processEvents: (events, noticeText) => {
     if (events.length === 0) return;
 
     const state = get();
@@ -129,15 +147,8 @@ export function createEventProcessingSlice(
       state.activeSessionSummary,
       state.lastEventId,
     );
-    const matchingPendingChatSends = clearMatchingPendingChatSend(
-      composerStore?.getState().pendingChatSends ?? state.pendingChatSends,
-      state.activeSessionKey,
-      events,
-    );
-    const pendingChatSends = composerStore ? undefined : matchingPendingChatSends;
-    if (composerStore && matchingPendingChatSends && state.activeSessionKey) {
-      composerStore.getState().setPendingChatSend(state.activeSessionKey, null);
-    }
+    trackEventTree(result.root);
+    const pendingChatSends = settlePendingChatSends(state, composerStore, events);
 
     // prompt_suggestion: clear → set 순서. 같은 배치에 둘 다 있을 때 새 값이 정본이 됨.
     const composerActions = composerStore?.getState() ?? get();
@@ -153,8 +164,8 @@ export function createEventProcessingSlice(
 
     const notices = result.notifications.flatMap((event) => {
       const source = events.find((item) => item.event === event);
-      const notice = source
-        ? detailEventToSessionNotice(event, source.eventId, state.activeSessionKey)
+      const notice = source && noticeText
+        ? detailEventToSessionNotice(event, source.eventId, state.activeSessionKey, noticeText)
         : null;
       return notice ? [notice] : [];
     });
@@ -224,15 +235,8 @@ export function createEventProcessingSlice(
         state.lastEventId,
         true,
       );
-      const matchingPendingChatSends = clearMatchingPendingChatSend(
-        composerStore?.getState().pendingChatSends ?? state.pendingChatSends,
-        state.activeSessionKey,
-        events,
-      );
-      const pendingChatSends = composerStore ? undefined : matchingPendingChatSends;
-      if (composerStore && matchingPendingChatSends && state.activeSessionKey) {
-        composerStore.getState().setPendingChatSend(state.activeSessionKey, null);
-      }
+      trackEventTree(result.root);
+      const pendingChatSends = settlePendingChatSends(state, composerStore, events);
       const nextClaudeRuntime = events.reduce(
         (runtime, item) => applyClaudeRuntimeEvent(runtime, item.event),
         state.claudeRuntime,

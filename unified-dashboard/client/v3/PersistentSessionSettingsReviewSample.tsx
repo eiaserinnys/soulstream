@@ -10,48 +10,72 @@ const resource: PersistentSession = {
   display_name: "검수 관제",
   node_id: "sample-node",
   folder_id: "sample-folder",
-  agent_id: "roselin",
-  agent_name: "로젤린",
+  agent_id: "agent-q",
+  agent_name: "라온빈",
   persistent: true,
   settings: {
-    default_model: { model_preset: "claude-opus", reasoning_effort: "xhigh" },
+    default_model: { model_preset: "claude-sigma", reasoning_effort: "xhigh" },
     fallback_models: [
       { model_preset: "gemini-4-argon", reasoning_effort: "high" },
-      { model_preset: "codex-6.1-sol", reasoning_effort: "high" },
+      { model_preset: "codex-6.1-quebec", reasoning_effort: "high" },
     ],
     show_generation_separator: true,
     show_character: true,
     animate_character: true,
     show_jev_candidates: true,
+    notify_node_connected: true,
     turn_usage_mode: "collapsed",
     show_turn_usage: true,
   },
   runtime: {
-    current_model: { model_preset: "claude-opus", reasoning_effort: "xhigh", model: "claude-opus-model" },
+    current_model: { model_preset: "claude-sigma", reasoning_effort: "xhigh", model: "claude-opus-model" },
     pending: { target_model_preset: "sample-opus", target_reasoning_effort: null },
   },
+};
+
+/** The same session moved to another node while its default model still runs on the first: the run node becomes a choice. */
+const remoteResource: PersistentSession = {
+  ...resource,
+  session_id: "components-pas-review-remote",
+  node_id: "sample-node-b",
+  settings: { ...resource.settings, default_model: { ...resource.settings.default_model, node_id: "sample-node" } },
+};
+
+const noEffortResource: PersistentSession = {
+  ...resource,
+  session_id: "components-pas-review-no-effort",
+  settings: { ...resource.settings, default_model: { model_preset: "sample-no-effort", reasoning_effort: null } },
+  runtime: { current_model: { model_preset: "sample-no-effort", reasoning_effort: null, model: "sample-model" }, pending: null },
 };
 
 const modelPresetCatalog = {
   status: "ready" as const,
   nodeId: "sample-node",
   presets: [
-    { id: "claude-opus", label: "Claude Opus 5.5", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
-    { id: "codex-6.1-sol", label: "Codex 6.1 Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
+    { id: "claude-sigma", label: "Claude Opus 5.5", backend: "claude", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+      supported_efforts: ["low", "medium", "high", "xhigh", "max"], default_effort: "xhigh" },
+    { id: "codex-6.1-quebec", label: "Codex 6.1 Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+      supported_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], default_effort: "high" },
+    { id: "sample-no-effort", label: "추론 강도 없는 모델", backend: "sample", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false },
   ],
 };
 
 const modelAvailability: ModelPresetAvailability[] = [
-  { id: "claude-opus", label: "Claude Opus 5.5", backend: "claude", available: true, reason: null, reason_label: null, resets_at: "2026-10-08T00:00:00.000Z", usage_warning: false,
+  { id: "claude-sigma", label: "Claude Opus 5.5", backend: "claude", available: true, reason: null, reason_label: null, resets_at: "2026-10-08T00:00:00.000Z", usage_warning: false,
     weekly_headroom: { status: "ok", headroom: 12.5, remaining_percent: 72.5, window_remaining_percent: 60, resets_at: "2026-10-08T00:00:00.000Z", observed_at: "2026-10-06T02:00:00.000Z", quota_label: "7일" } },
   { id: "gemini-4-argon", label: "Gemini 4 Argon", backend: "antigravity", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
     weekly_headroom: { status: "ok", headroom: 1.4, remaining_percent: 99.7, window_remaining_percent: 98.3, resets_at: null, observed_at: "2026-10-06T02:01:00.000Z", quota_label: "7일" } },
-  { id: "codex-6.1-sol", label: "Codex 6.1 Sol", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
+  { id: "codex-6.1-quebec", label: "Codex 6.1 Quebec", backend: "codex", available: true, reason: null, reason_label: null, resets_at: null, usage_warning: false,
     weekly_headroom: { status: "ok", headroom: -56.6, remaining_percent: 21, window_remaining_percent: 77.6, resets_at: null, observed_at: "2026-10-06T02:01:00.000Z", quota_label: "7일" } },
 ];
 
+/** Both sample nodes carry the sample session's profile. */
+const listSampleAgents = async () => [{ id: resource.agent_id ?? "", name: resource.agent_name ?? "" }];
+
 export function PersistentSessionSettingsReviewSample() {
   const [draft, setDraft] = useState(() => persistentSessionDetailsDraft(resource));
+  const [remoteDraft, setRemoteDraft] = useState(() => persistentSessionDetailsDraft(remoteResource));
+  const [noEffortDraft, setNoEffortDraft] = useState(() => persistentSessionDetailsDraft(noEffortResource));
   const monitorRequest = (result: "values" | "empty" | "loading" | "error" | "decision" | "no-decision"): typeof fetch => async (input) => {
     const url = new URL(String(input), "https://sample.invalid");
     if (url.pathname.endsWith("/model-presets")) return Response.json({ model_presets: result === "values" ? modelAvailability : [] });
@@ -87,16 +111,49 @@ export function PersistentSessionSettingsReviewSample() {
   };
 
   return <div className="space-y-4">
-    <PersistentSessionDetails
+    {(["account", "display"] as const).map((section) => <PersistentSessionDetails
+      key={section}
       resource={resource}
       draft={draft}
       pending={false}
       error={null}
+      section={section}
       modelPresetCatalog={modelPresetCatalog}
       weeklyAvailability={modelAvailability}
+      listAgents={listSampleAgents}
       onFieldChange={(field, value) => setDraft((current) => ({ ...current, [field]: value }))}
       onSave={() => undefined}
-    />
+    />)}
+    <section aria-label="다른 노드의 기본 모델">
+      <h4 className="mb-2 text-sm font-medium">다른 노드의 기본 모델</h4>
+      <PersistentSessionDetails
+        resource={remoteResource}
+        draft={remoteDraft}
+        pending={false}
+        error={null}
+        section="account"
+        modelPresetCatalog={modelPresetCatalog}
+        weeklyAvailability={modelAvailability}
+        listAgents={listSampleAgents}
+        onFieldChange={(field, value) => setRemoteDraft((current) => ({ ...current, [field]: value }))}
+        onSave={() => undefined}
+      />
+    </section>
+    <section aria-label="추론 강도 없는 모델">
+      <h4 className="mb-2 text-sm font-medium">추론 강도 없는 모델</h4>
+      <PersistentSessionDetails
+        resource={noEffortResource}
+        draft={noEffortDraft}
+        pending={false}
+        error={null}
+        section="account"
+        modelPresetCatalog={modelPresetCatalog}
+        weeklyAvailability={modelAvailability}
+        listAgents={listSampleAgents}
+        onFieldChange={(field, value) => setNoEffortDraft((current) => ({ ...current, [field]: value }))}
+        onSave={() => undefined}
+      />
+    </section>
     <div className="grid gap-4">
       <section aria-label="값 있음">
         <h4 className="mb-2 text-sm font-medium">값 있음</h4>

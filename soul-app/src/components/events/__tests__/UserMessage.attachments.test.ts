@@ -87,10 +87,10 @@ describe('resolveAttachmentNodeId', () => {
   test('session.nodeId 우선', () => {
     expect(
       resolveAttachmentNodeId(
-        session({ nodeId: 'eias-shopping' }),
+        session({ nodeId: 'node-l' }),
         ev('user_message', { node_id: 'event-node' }),
       ),
-    ).toBe('eias-shopping');
+    ).toBe('node-l');
   });
 
   test('session.nodeId 없으면 event.data.node_id fallback', () => {
@@ -128,11 +128,11 @@ describe('buildAttachmentUri', () => {
   test('정상 인코딩', () => {
     const uri = buildAttachmentUri(
       'https://node.example',
-      'eias-shopping',
+      'node-l',
       '/incoming/sess-1/001 photo.png',
     );
     expect(uri).toBe(
-      'https://node.example/api/attachments/files?nodeId=eias-shopping&path=%2Fincoming%2Fsess-1%2F001%20photo.png',
+      'https://node.example/api/attachments/files?nodeId=node-l&path=%2Fincoming%2Fsess-1%2F001%20photo.png',
     );
   });
 

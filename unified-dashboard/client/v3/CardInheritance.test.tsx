@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -12,19 +12,20 @@ import { RichSessionRow } from "./RichSessionRow";
 import { CardCommentInput } from "./CardCommentInput";
 import { CardDetailPane } from "./CardDetailPane";
 import type { CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 vi.mock("./useCardSessionPages",async original=>({...await original<typeof import("./useCardSessionPages")>(),useCardSessionPages:()=>({sessions:[],loading:false})}));
 
 vi.mock("@seosoyoung/soul-ui", async original => ({
   ...await original<typeof import("@seosoyoung/soul-ui")>(),
   useAuth: () => ({user:null}), useSessionListProvider: () => ({sessions:[],loading:false}),
 }));
-const card = {id:"inherit",folderId:"f",title:"행 제목",request:"요청 첫 줄\n다음 줄",brief:"",status:"running",blockedKind:null,version:1,createdAt:"2026-10-01",updatedAt:"2026-10-01",nodeId:"node",assigneeSessionId:"owner",assigneeAgentId:"roselin",modelPreset:"sol"} as CardDetail["card"];
+const card = {id:"inherit",folderId:"f",title:"행 제목",request:"요청 첫 줄\n다음 줄",brief:"",status:"running",blockedKind:null,version:1,createdAt:"2026-10-01",updatedAt:"2026-10-01",nodeId:"node",assigneeSessionId:"owner",assigneeAgentId:"agent-q",modelPreset:"sol"} as CardDetail["card"];
 const detail:CardDetail = {card,sessions:[],questions:[],comments:[],reports:[{id:"r",sessionId:null,title:"최신 보고 제목",format:"markdown",body:"첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n\n![캡처](https://example.test/capture.png)",createdAt:"2026-10-01"}]};
 let container:HTMLDivElement,root:Root;
 beforeEach(()=>{
   useDashboardStore.setState({drafts:{}});
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
-  container=document.createElement("div");document.body.append(container);root=createRoot(container);
+  enableReactAct();
+  ({ container, root } = createDomView());
   useCardStore.setState({byId:{inherit:card},details:{inherit:detail},loadCard:vi.fn().mockResolvedValue(detail)});
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();useCardStore.getState().reset();vi.restoreAllMocks();});
@@ -47,7 +48,7 @@ it("respects null activity instead of showing a cached report title or automatic
 });
 
 it("small session rows omit only the preview while retaining the default text and avatar classes",()=>{
-  const session={agentSessionId:"s",displayName:"세션",agentId:"roselin",nodeId:"node",modelLabel:"Sol",status:"completed",createdAt:"2026-10-01",eventCount:1} as const;
+  const session={agentSessionId:"s",displayName:"세션",agentId:"agent-q",nodeId:"node",modelLabel:"Quebec",status:"completed",createdAt:"2026-10-01",eventCount:1} as const;
   const base=renderToStaticMarkup(<RichSessionRow session={session} onOpen={()=>{}}/>);
   const small=renderToStaticMarkup(<RichSessionRow session={session} onOpen={()=>{}} size="small"/>);
   expect(base).toContain("<small>");expect(small).not.toContain("<small>");
@@ -81,6 +82,7 @@ it("expands reports by the bubble, keeps images independently clickable, and ren
 
 it("comments inherit chat input, attachment and send controls",async()=>{
   await act(()=>root.render(<CardDetailPane cardId="inherit" folders={[]} onClose={()=>{}} onOpenSession={()=>{}}/>));
+  await act(()=>container.querySelector<HTMLButtonElement>("[data-card-instruct]")!.click());
   expect(container.querySelector('[data-slot="chat-input-composer"]')).not.toBeNull();
   expect(container.querySelector<HTMLTextAreaElement>('textarea[data-slot="chat-input-body"]')?.rows).toBe(1);
   expect(container.querySelector('button[title="파일 첨부"]')).not.toBeNull();

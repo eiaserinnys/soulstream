@@ -1,11 +1,11 @@
 /** @vitest-environment jsdom */
-import { act, useMemo } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { act, useMemo, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardInternalLinks, useDashboardInternalLinks, useRegisterDashboardLinkOpeners, type DashboardLinkOpeners } from "./DashboardInternalLinks";
 import { type InternalLinkTarget, useInternalLinkClick } from "@seosoyoung/soul-ui";
 import { MarkdownContent } from "@seosoyoung/soul-ui/components/MarkdownContent";
 import { InternalLinkViewers } from "./InternalLinkViewers";
+import { createDomView, enableReactAct, settle, type DomView } from "../tests/dom_test_helpers";
 
 const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
@@ -37,7 +37,7 @@ vi.mock("@seosoyoung/soul-ui/lib/markdown-document-operations", async (importOri
   };
 });
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 function Link({ href }: { href: string }) {
   const onClick = useInternalLinkClick();
@@ -66,36 +66,48 @@ function RegisterViewers() {
 }
 
 describe("DashboardInternalLinks", () => {
-  let root: Root | undefined;
-  let host: HTMLDivElement | undefined;
+  let view: DomView | undefined;
+
+  function unmount() {
+    view?.disposeSync();
+    view = undefined;
+  }
+
+  async function mount(children: ReactNode, className = "v3-shell") {
+    view = createDomView();
+    view.container.className = className;
+    await view.render(<DashboardInternalLinks>{children}</DashboardInternalLinks>);
+    return view.container.querySelector("a")!;
+  }
+
+  const anchorIn = () => view!.container.querySelector("a")!;
+  const linkState = (name: string) => view!.container.querySelector("[data-testid=link-state]")?.getAttribute(name);
+
+  const render = (href: string, registerViewers = false, customOpeners?: DashboardLinkOpeners) => mount(<>
+    {registerViewers ? <RegisterViewers/> : null}
+    {customOpeners ? <Register openers={customOpeners}/> : null}
+    <Link href={href}/>
+    <LinkState/>
+  </>);
+
+  const renderMarkdownLink = (content: string, className?: string) => mount(<>
+    <InternalLinkViewers />
+    <MarkdownContent content={content} />
+  </>, className);
+
+  async function waitForViewer(assertion: () => void) {
+    await vi.waitFor(async () => {
+      await settle();
+      assertion();
+    });
+  }
 
   afterEach(() => {
-    if (root) act(() => root?.unmount());
-    host?.remove();
-    root = undefined;
-    host = undefined;
+    unmount();
     vi.clearAllMocks();
     vi.unstubAllGlobals();
     window.history.replaceState(null, "", "/");
   });
-
-  async function render(href: string, registerViewers = false, customOpeners?: DashboardLinkOpeners) {
-    host = document.createElement("div");
-    host.className = "v3-shell";
-    const rootHost = document.createElement("div");
-    host.appendChild(rootHost);
-    document.body.appendChild(host);
-    root = createRoot(rootHost);
-    await act(async () => root!.render(
-      <DashboardInternalLinks>
-        {registerViewers ? <RegisterViewers/> : null}
-        {customOpeners ? <Register openers={customOpeners}/> : null}
-        <Link href={href}/>
-        <LinkState/>
-      </DashboardInternalLinks>,
-    ));
-    return host.querySelector("a")!;
-  }
 
   async function click(anchor: HTMLAnchorElement) {
     const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
@@ -110,24 +122,21 @@ describe("DashboardInternalLinks", () => {
     const cardOpener = vi.fn(() => true);
     const openers = { card: cardOpener };
     const anchor = await render("/?card=card-1", false, openers);
-    await click(host!.querySelector("a")!);
+    await click(anchorIn());
     expect(cardOpener).toHaveBeenCalledWith({ kind: "card", cardId: "card-1" }, "/?card=card-1", "open");
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(anchor.getAttribute("href")).toBe("/?card=card-1");
 
-    act(() => root!.unmount());
-    root = undefined;
-    host?.remove();
-    host = undefined;
+    unmount();
     await render("/?folder=folder-1");
-    await click(host!.querySelector("a")!);
+    await click(anchorIn());
     expect(mocks.navigate).toHaveBeenCalledWith("/?folder=folder-1");
   });
 
   it("selects a document immediately without querying it", async () => {
     await render("/api/markdown-documents/doc-1", true);
-    await click(host!.querySelector("a")!);
-    expect(host!.querySelector("[data-testid=link-state]")?.getAttribute("data-document")).toBe("doc-1");
+    await click(anchorIn());
+    expect(linkState("data-document")).toBe("doc-1");
 
     expect(mocks.fetchDocument).not.toHaveBeenCalled();
     expect(mocks.notify).not.toHaveBeenCalled();
@@ -139,7 +148,7 @@ describe("DashboardInternalLinks", () => {
     await click(anchor);
     anchor.href = "/?card=card-1";
     await click(anchor);
-    expect(host!.querySelector("[data-testid=link-state]")?.getAttribute("data-document")).toBe("");
+    expect(linkState("data-document")).toBe("");
     expect(cardOpener).toHaveBeenCalled();
   });
 
@@ -153,8 +162,8 @@ describe("DashboardInternalLinks", () => {
     }
     vi.stubGlobal("Image", LoadedImage);
     await render("/api/attachments/files?nodeId=node-1&path=%2Fcapture.png", true);
-    await click(host!.querySelector("a")!);
-    expect(host!.querySelector("[data-testid=link-state]")?.getAttribute("data-image"))
+    await click(anchorIn());
+    expect(linkState("data-image"))
       .toBe("/api/attachments/files?nodeId=node-1&path=%2Fcapture.png");
 
     class FailedImage extends LoadedImage {
@@ -163,11 +172,10 @@ describe("DashboardInternalLinks", () => {
       }
     }
     vi.stubGlobal("Image", FailedImage);
-    act(() => root!.unmount());
-    root = undefined;
+    unmount();
     await render("/api/attachments/files?nodeId=node-1&path=%2Fmissing.png", true);
-    await click(host!.querySelector("a")!);
-    expect(host!.querySelector("[data-testid=link-state]")?.getAttribute("data-image")).toBe("");
+    await click(anchorIn());
+    expect(linkState("data-image")).toBe("");
     expect(mocks.notify).toHaveBeenCalledWith("이미지를 불러오지 못했습니다.");
   });
 
@@ -207,27 +215,12 @@ describe("DashboardInternalLinks", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    host = document.createElement("div");
-    const rootHost = document.createElement("div");
-    host.appendChild(rootHost);
-    document.body.appendChild(host);
-    root = createRoot(rootHost);
-    await act(async () => root!.render(
-      <DashboardInternalLinks>
-        <InternalLinkViewers />
-        <MarkdownContent content="[보고서](/api/attachments/attachment-markdown/content?context_type=session&context_id=session-1)" />
-      </DashboardInternalLinks>,
-    ));
+    const anchor = await renderMarkdownLink("[보고서](/api/attachments/attachment-markdown/content?context_type=session&context_id=session-1)", "");
 
-    const anchor = host.querySelector<HTMLAnchorElement>("a")!;
     const event = await click(anchor);
 
     expect(event.defaultPrevented).toBe(true);
-    // React flushes updates when each act() scope ends, so wait between short act() ticks.
-    await vi.waitFor(async () => {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
+    await waitForViewer(() => {
       expect(document.body.querySelector(".chat-attachment-markdown h1")?.textContent).toBe("Attachment popup");
     });
     expect(document.body.querySelector(".chat-image-viewer-title")?.textContent).toBe("report.md");
@@ -241,26 +234,10 @@ describe("DashboardInternalLinks", () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 404 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    host = document.createElement("div");
-    host.className = "v3-shell";
-    const rootHost = document.createElement("div");
-    host.appendChild(rootHost);
-    document.body.appendChild(host);
-    root = createRoot(rootHost);
-    await act(async () => root!.render(
-      <DashboardInternalLinks>
-        <InternalLinkViewers />
-        <MarkdownContent content="[보고서](/api/attachments/attachment-missing/content?context_type=session&context_id=session-1)" />
-      </DashboardInternalLinks>,
-    ));
-
-    const anchor = host.querySelector<HTMLAnchorElement>("a")!;
+    const anchor = await renderMarkdownLink("[보고서](/api/attachments/attachment-missing/content?context_type=session&context_id=session-1)");
     const event = await click(anchor);
     expect(event.defaultPrevented).toBe(true);
-    await vi.waitFor(async () => {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
+    await waitForViewer(() => {
       expect(document.body.querySelector(".chat-image-viewer-title")?.textContent).toBe("보고서");
       expect(document.body.textContent).toContain("첨부를 찾을 수 없습니다.");
     });

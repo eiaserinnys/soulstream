@@ -21,6 +21,7 @@ import {
 import { compilePageAtomCandidates } from "./page_context_atom_compiler.js";
 import type {
   PageContextAnchor,
+  PageContextPage,
   PageContextRepository,
 } from "./page_context_repository.js";
 
@@ -83,18 +84,27 @@ export class AncestorPageContextResolver implements PageContextResolver {
     atomConfig?: AtomFetchConfig,
     options: PageContextResolveOptions = {},
   ): Promise<PageContextResolution> {
-    const anchor = await this.lookupAnchor(task);
+    const anchorLookup = this.lookupAnchor(task);
     const candidates: PageContextCandidate[] = [];
     const failures: PageContextTraversalFailure[] = [];
     const sourcePageIds = pageContextSourceIds(options.pageIds, task.contextItems);
+    const readsBesideAnchor = new Map(
+      sourcePageIds
+        .slice(Math.max(0, sourcePageIds.length - this.maxPages + 1))
+        .map((pageId) => [pageId, settle(this.repository.getPage(pageId))]),
+    );
+    const anchor = await anchorLookup;
     if (!anchor && sourcePageIds.length === 0) return { kind: "no-page-anchor" };
     const explicitPageLimit = Math.max(0, this.maxPages - (anchor ? 1 : 0));
     const explicitPageIds = explicitPageLimit > 0
       ? sourcePageIds.slice(-explicitPageLimit)
       : [];
-    await collectExplicitPageContexts(
-      this.repository,
+    const explicitReads = await Promise.all(explicitPageIds.map((pageId) => (
+      readsBesideAnchor.get(pageId) ?? settle(this.repository.getPage(pageId))
+    )));
+    collectExplicitPageContexts(
       explicitPageIds,
+      explicitReads,
       candidates,
       failures,
       this.logger,
@@ -103,41 +113,57 @@ export class AncestorPageContextResolver implements PageContextResolver {
     const queue: QueueEntry[] = anchor ? [{ ...anchor, distance: 0 }] : [];
     const traversalLimit = Math.max(anchor ? 1 : 0, this.maxPages - explicitPageIds.length);
     let truncated = false;
-    while (queue.length > 0) {
-      const first = queue.shift()!;
-      const entries = takeEquivalentEntries(first, queue);
-      if (visited.has(first.pageId)) continue;
-      if (visited.size >= traversalLimit) {
-        truncated = true;
-        break;
-      }
-      visited.add(first.pageId);
-      try {
-        const page = await this.repository.getPage(first.pageId);
-        const byId = new Map(page.blocks.map((block) => [block.id, block]));
-        const entry = selectCanonicalEntry(entries, byId, first.pageId, failures);
-        if (entry) {
-          collectPhysicalAncestors(
-            byId,
-            entry.parent_id,
-            first.distance + 1,
-            candidates,
-            failures,
-          );
+    let budgetExhausted = false;
+    while (queue.length > 0 && !budgetExhausted) {
+      const distance = queue[0]!.distance;
+      const level: Array<{ pageId: string; entries: QueueEntry[] }> = [];
+      while (queue[0]?.distance === distance) {
+        const first = queue.shift()!;
+        const entries = takeEquivalentEntries(first, queue);
+        if (visited.has(first.pageId)) continue;
+        if (visited.size >= traversalLimit) {
+          truncated = true;
+          budgetExhausted = true;
+          break;
         }
-      } catch (err) {
-        failures.push(failure("page", first.pageId, err));
-        this.logger.warn({ err, pageId: first.pageId }, "page context page read failed");
+        visited.add(first.pageId);
+        level.push({ pageId: first.pageId, entries });
       }
-      try {
-        const parents = await this.repository.listMountParents(first.pageId);
-        truncated ||= parents.truncated;
-        for (const parent of [...parents.items].sort(compareParents)) {
-          queue.push({ ...parent, distance: first.distance + 1 });
+      const reads = await Promise.all(level.map(async (node) => {
+        const [pageRead, parentsRead] = await Promise.all([
+          settle(this.repository.getPage(node.pageId)),
+          settle(this.repository.listMountParents(node.pageId)),
+        ]);
+        return { ...node, pageRead, parentsRead };
+      }));
+      for (const { pageId, entries, pageRead, parentsRead } of reads) {
+        try {
+          const page = unwrap(pageRead);
+          const byId = new Map(page.blocks.map((block) => [block.id, block]));
+          const entry = selectCanonicalEntry(entries, byId, pageId, failures);
+          if (entry) {
+            collectPhysicalAncestors(
+              byId,
+              entry.parent_id,
+              distance + 1,
+              candidates,
+              failures,
+            );
+          }
+        } catch (err) {
+          failures.push(failure("page", pageId, err));
+          this.logger.warn({ err, pageId }, "page context page read failed");
         }
-      } catch (err) {
-        failures.push(failure("mounts", first.pageId, err));
-        this.logger.warn({ err, pageId: first.pageId }, "page context mount lookup failed");
+        try {
+          const parents = unwrap(parentsRead);
+          truncated ||= parents.truncated;
+          for (const parent of [...parents.items].sort(compareParents)) {
+            queue.push({ ...parent, distance: distance + 1 });
+          }
+        } catch (err) {
+          failures.push(failure("mounts", pageId, err));
+          this.logger.warn({ err, pageId }, "page context mount lookup failed");
+        }
       }
     }
     const excludedAtomNodeIds = new Set(options.excludedAtomNodeIds ?? []);
@@ -182,11 +208,6 @@ export function isPageContextSourcesItem(item: ContextItem): boolean {
   return item.key === PAGE_CONTEXT_SOURCES_KEY;
 }
 
-/** page_context_sources 마커는 resolver 입력 전용 — 엔진 컨텍스트로 흘리지 않는다. */
-export function withoutPageContextSources(items: ContextItem[] | undefined): ContextItem[] {
-  return (items ?? []).filter((item) => !isPageContextSourcesItem(item));
-}
-
 function pageContextSourceIds(
   derivedPageIds: readonly string[] | undefined,
   items: ContextItem[] | undefined,
@@ -211,16 +232,26 @@ function pageContextSourceIds(
   });
 }
 
-async function collectExplicitPageContexts(
-  repository: PageContextRepository,
+async function settle<T>(work: Promise<T>): Promise<PromiseSettledResult<T>> {
+  const [result] = await Promise.allSettled([work]);
+  return result;
+}
+
+function unwrap<T>(result: PromiseSettledResult<T>): T {
+  if (result.status === "rejected") throw result.reason;
+  return result.value;
+}
+
+function collectExplicitPageContexts(
   pageIds: readonly string[],
+  reads: ReadonlyArray<PromiseSettledResult<PageContextPage>>,
   output: PageContextCandidate[],
   failures: PageContextTraversalFailure[],
   logger: Pick<Logger, "warn">,
-): Promise<void> {
+): void {
   for (const [index, pageId] of pageIds.entries()) {
     try {
-      const page = await repository.getPage(pageId);
+      const page = unwrap(reads[index]!);
       const distance = pageIds.length - index;
       for (const block of page.blocks) {
         if (block.parent_id !== null) continue;
@@ -352,7 +383,7 @@ function toCandidate(
   const instance = block.properties.instance;
   const rawNodeId = block.properties.nodeId;
   const nodeId = typeof rawNodeId === "string" ? rawNodeId.trim() : "";
-  if ((instance !== "atom" && instance !== "atom-nl") || !nodeId) {
+  if (instance !== "atom" || !nodeId) {
     return null;
   }
   return {

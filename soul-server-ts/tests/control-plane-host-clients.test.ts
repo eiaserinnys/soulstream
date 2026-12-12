@@ -300,13 +300,10 @@ describe("worker control-plane host clients", () => {
     });
   });
 
-  it("reads a folder header from the canonical folder snapshot host operation", async () => {
+  it("reads a folder header from the single folder row host operation", async () => {
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
-      folder: {
-        id: "folder-1", name: "Work", status: "open",
-        version: 4, settings: { folderPrompt: "Guide" }, parentFolderId: null,
-      },
-      sections: [], items: [],
+      id: "folder-1", name: "Work", status: "open",
+      version: 4, settings: { folderPrompt: "Guide" }, parent_folder_id: null,
     }), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
     const client = new FolderHostClient({ orch, logger });
@@ -315,7 +312,7 @@ describe("worker control-plane host clients", () => {
       id: "folder-1", name: "Work",
       settings: { folderPrompt: "Guide" }, parent_folder_id: null,
     });
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://orch.example/api/folders/host/get_folder");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://orch.example/api/folders/host/get_folder_row");
   });
 
   it("serializes background terminalize and its delivery identity in one request", async () => {
@@ -379,7 +376,7 @@ describe("worker control-plane host clients", () => {
         payload: {
           delivery_id: "delivery-1",
           caller_info: {
-            display_name: "로젤린",
+            display_name: "라온빈",
             mixedCaseProof: "preserved",
           },
         },
@@ -399,7 +396,7 @@ describe("worker control-plane host clients", () => {
       payload: {
         delivery_id: "delivery-1",
         caller_info: {
-          display_name: "로젤린",
+          display_name: "라온빈",
           mixedCaseProof: "preserved",
         },
       },

@@ -11,8 +11,8 @@
   ☆과 •••가 PAS 앞에 PAS와 같은 크기, 같은 세로 가운데로 있다. ☆을 누르면 별표가 바뀌고 •••는 폴더 메뉴를 연다.
   세로 폴더에는 안쪽 머리가 그대로 있다.
 - 세로 카드 상세는 한 열(folder-workspace-single-panel)이고, 가로 카드 상세는 고치기 전과 같은 두 칸이다.
-- 아이폰 가로(844x390) 카드 상세는 화소가 고치기 전과 같다. 폰은 카드 상세 오버레이 대신 폰 카드 상세 화면을 연다.
-- 아이폰 장면(같은 phase 이름 before의 그림이 있으면)은 화소가 고치기 전과 같다.
+- 폰 폴더와 카드 상세 제목은 버튼 아래에서 온 폭을 쓰고 세 줄 말줄임한다.
+- 그 밖의 아이폰 장면(같은 phase 이름 before의 그림이 있으면)은 화소가 고치기 전과 같다.
 - 설정 장면(마. S2, S3)의 단언은 `ipad_parity_round3_settings.py`, 검수 반려 장면(바. R1, R2)의 단언은
   `ipad_parity_round3_review.py` 머리에 있다.
 조작 항목(초점, Tab, Esc, 좁은 폭, 창 크기 바꾸기)은 `operations`에 잰 값을 남긴다.
@@ -89,6 +89,7 @@ FOLDER_HEADER_JS = r"""
     star: box(star), starLabel: star ? star.getAttribute('aria-label') : null,
     menu: box(pick(outer, 'folder-workspace-menu')), pas: box(pick(outer, 'tablet-persistent-entry')),
     title: box(pick(outer, 'task-workspace-tablet-title-read')),
+    titleRow: box(pick(outer, 'panel-header-title')), controls: box(pick(outer, 'panel-header-controls')),
   };
 }
 """
@@ -115,6 +116,34 @@ def failure(error: Exception) -> str:
 
 def near(a: float, b: float) -> bool:
     return abs(a - b) <= EDGE_TOLERANCE
+
+
+def check_phone_header(run: Run, page: Page, frame_id: str, area: str) -> None:
+    header_id = 'task-workspace-phone-header' if area == 'r3-folder' else 'card-detail-header'
+    title_id = 'task-workspace-phone-title' if area == 'r3-folder' else 'card-detail-title'
+    metrics = page.evaluate("""([headerId, titleId]) => {
+      const visible = el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
+      const header = [...document.querySelectorAll(`[data-testid="${headerId}"]`)].find(visible);
+      if (!header) return null;
+      const row = header.querySelector('[data-testid="panel-header-controls"]');
+      const titleRow = header.querySelector('[data-testid="panel-header-title"]');
+      const title = header.querySelector(`[data-testid="${titleId}"]`);
+      if (!row || !titleRow || !title) return null;
+      const h = header.getBoundingClientRect(), r = row.getBoundingClientRect(), t = titleRow.getBoundingClientRect();
+      const hs = getComputedStyle(header), ts = getComputedStyle(title);
+      title.textContent = '긴 제목을 세 줄로 표시하고 말줄임을 확인합니다 '.repeat(24);
+      const text = title.getBoundingClientRect();
+      return { controlsBottom: r.bottom, titleTop: t.top, titleWidth: t.width,
+        innerWidth: h.width - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight),
+        lines: Math.round(text.height / parseFloat(ts.lineHeight)), clamp: ts.webkitLineClamp,
+        overflow: ts.overflow, ellipsis: ts.textOverflow };
+    }""", [header_id, title_id])
+    run.operations.setdefault('r3_phone_headers', {}).setdefault(area, {})[frame_id] = metrics
+    run.check(f'{frame_id}: {area} title fills the row below controls and ellipsizes at three lines',
+              bool(metrics) and metrics['titleTop'] >= metrics['controlsBottom'] - 1
+              and near(metrics['titleWidth'], metrics['innerWidth']) and metrics['lines'] == 3
+              and metrics['clamp'] == '3' and metrics['overflow'] in ('hidden', 'clip')
+              and metrics['ellipsis'] == 'ellipsis', metrics)
 
 
 def capture_all(run: Run, bundle: Path) -> None:
@@ -238,6 +267,9 @@ def check_folder_landscape(run: Run, page: Page, m: dict) -> None:
         and all(near((b["top"] + b["bottom"]) / 2, (pas["top"] + pas["bottom"]) / 2) for b in (star, menu))
     run.check("ipad-landscape: outer header has ☆ and ••• before PAS at PAS size", ok, m)
     run.check("ipad-landscape: outer header shows the editable folder title", bool(m["title"]), m["title"])
+    run.check("ipad-landscape: folder title fills the row below controls",
+              bool(m["titleRow"] and m["controls"]) and m["titleRow"]["top"] >= m["controls"]["bottom"] - 1
+              and near(m["title"]["width"], m["titleRow"]["width"]), m)
     if not (star and menu):
         return
     header = page.get_by_test_id("tablet-main-header")
@@ -290,6 +322,7 @@ def capture_folder(run: Run) -> None:
             go_folder(page, frame_id, width)
             run.shot(page, "r3-folder", frame_id)
             if frame_id == "phone":
+                check_phone_header(run, page, frame_id, 'r3-folder')
                 continue
             metrics = page.evaluate(FOLDER_HEADER_JS)
             run.operations.setdefault("r3_folder", {})[frame_id] = metrics
@@ -321,6 +354,8 @@ def capture_card(run: Run) -> None:
                 card.click()
             page.get_by_test_id("card-detail-title").filter(visible=True).first.wait_for(state="visible")
             run.shot(page, "r3-card", frame_id)
+            if frame_id in PHONE_FRAMES:
+                check_phone_header(run, page, frame_id, 'r3-card')
             panes = page.evaluate(PANES_JS)
             run.operations.setdefault("r3_card", {})[frame_id] = panes
             if frame_id == "ipad-portrait":
@@ -380,6 +415,8 @@ def check_phone_unchanged(run: Run) -> None:
     for area in ("r3-sidebar", "r3-folder", "r3-card", "r3-settings-jobs", "r3-settings-pas-add",
                  "r3-settings-quota", "r3-starred"):
         for frame_id in PHONE_FRAMES:
+            if area in ('r3-folder', 'r3-card'):
+                continue
             before = run.out / f"before-{area}-{frame_id}.png"
             after = run.out / f"{run.phase}-{area}-{frame_id}.png"
             if not (before.is_file() and after.is_file()):

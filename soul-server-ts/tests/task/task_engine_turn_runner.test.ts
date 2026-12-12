@@ -1,8 +1,6 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { sampleModelCatalog } from "../helpers/model_catalog.js";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseModelCatalogYaml } from "@soulstream/model-catalog";
 
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type {
@@ -29,6 +27,7 @@ import { createInProcessTaskRunnerRuntime } from
 import { TaskEngineTurnRunner } from "../../src/task/task_engine_turn_runner.js";
 import type { ModelCatalog } from "../../src/model_catalog.js";
 import type { Task } from "../../src/task/task_models.js";
+import { makeClaudeEngine, makeCodexEngine, makeTaskFixture } from "../helpers/task_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -36,10 +35,8 @@ const unsupportedEngineIntervention = async () => ({
 
 type TurnRunnerCatalog = Pick<ModelCatalog, "resolve" | "snapshot">;
 
-const REPOSITORY_CATALOG = parseModelCatalogYaml(readFileSync(
-  fileURLToPath(new URL("../../../packages/model-catalog/data/model-catalog.yaml", import.meta.url)),
-  "utf8",
-));
+const REPOSITORY_CATALOG = sampleModelCatalog();
+REPOSITORY_CATALOG.models.push({ provider: "kimi", model: "kimi-model-a", aliases: ["kimi-alias-a"], rates: null });
 
 const agent: AgentProfile = {
   id: "agent-1",
@@ -61,33 +58,22 @@ const ORIGINAL_TEST_ENV = new Map(
 );
 
 function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
+  return makeTaskFixture({
     agentSessionId: "sess-turn-runner",
     prompt: "original prompt",
-    status: "running",
     createdAt: new Date("2026-05-23T01:00:00.000Z"),
-    lastEventId: 0,
-    lastReadEventId: 0,
-    interventionQueue: [],
     ...overrides,
-  };
+  });
 }
 
 function makeEngine(
   onExecute: (params: EngineExecuteParams) => void | Promise<void>,
   backendId: EnginePort["backendId"] = "claude",
 ): EnginePort {
-  return {
-    backendId,
-    intervene: unsupportedEngineIntervention,
-    workspaceDir: "/tmp/agent",
-    async *execute(params): AsyncIterable<SSEEventPayload> {
-      await onExecute(params);
-      yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
-    },
-    async interrupt() { return true; },
-    async close() {},
-  };
+  return makeCodexEngine(async function* (params) {
+    await onExecute(params);
+    yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
+  }, { backendId, workspaceDir: "/tmp/agent" });
 }
 
 function catalogResolver(): TurnRunnerCatalog {
@@ -131,7 +117,7 @@ describe("TaskEngineTurnRunner", () => {
     const executeFrames = vi.spyOn(runtime.dispatcher, "executeFrames");
 
     await drain(runner.executeTurn({
-      task: makeTask({ modelPreset: "gemini-4-hydrogen" }),
+      task: makeTask({ modelPreset: "gemini-4-november" }),
       agent,
       runner: runtime,
       input: { prompt: "turn" },
@@ -168,7 +154,7 @@ describe("TaskEngineTurnRunner", () => {
     let kimiParams: EngineExecuteParams | undefined;
     await drain(runner.executeTurn({
       task: makeTask({
-        model: "kimi-for-coding",
+        model: "kimi-model-a",
         oauthToken: "legacy-task-oauth",
       }),
       agent,
@@ -183,7 +169,7 @@ describe("TaskEngineTurnRunner", () => {
 
   it("marks official Claude alias models such as opus and haiku for pool selection", async () => {
     const { runner } = makeSubject(undefined, true);
-    for (const model of ["opus", "sonnet", "haiku", "claude-fable-5-1[1m]"]) {
+    for (const model of ["opus", "sonnet", "haiku", "claude-mike-5-1[1m]"]) {
       let captured: EngineExecuteParams | undefined;
       await drain(runner.executeTurn({
         task: makeTask({ model, oauthToken: "legacy-task-oauth" }),
@@ -241,44 +227,6 @@ describe("TaskEngineTurnRunner", () => {
       ANTHROPIC_API_KEY: "third-party-key",
       ANTHROPIC_BASE_URL: "https://api.example/anthropic",
     });
-  });
-
-  it("passes an OpenCode preset allowlist for that profile on each turn only", async () => {
-    const allowlist = { soulstream: ["get_session_name"], serendipity: [] };
-    const modelCatalog: TurnRunnerCatalog = {
-      resolve: vi.fn().mockReturnValue({
-        id: "opencode-test",
-        label: "OpenCode Test",
-        backend: "opencode",
-        model: "opencode/test",
-        mcp_tool_allowlist: { roselin: allowlist },
-      }),
-      snapshot: () => REPOSITORY_CATALOG,
-    };
-
-    async function capturedAllowlist(backend: AgentProfile["backend"], agentId = "roselin") {
-      const task = makeTask({
-        modelPreset: "opencode-test",
-        modelPresetBackend: backend,
-      });
-      let captured: EngineExecuteParams | undefined;
-      const engine = makeEngine((params) => { captured = params; });
-      const { runner } = makeSubject(modelCatalog);
-
-      await drain(runner.executeTurn({
-        task,
-        agent: { ...agent, id: agentId },
-        runner: createInProcessTaskRunnerRuntime(engine),
-        input: { prompt: "turn" },
-      }));
-      return captured?.opencodeMcpToolAllowlist;
-    }
-
-    expect(await capturedAllowlist("opencode")).toEqual(allowlist);
-    expect(await capturedAllowlist("claude")).toBeUndefined();
-    expect(await capturedAllowlist("codex")).toBeUndefined();
-    expect(await capturedAllowlist("opencode", "other-agent")).toBeUndefined();
-    expect(modelCatalog.resolve).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -429,11 +377,8 @@ describe("TaskEngineTurnRunner", () => {
 
   it("restores Claude frame metadata on the production turn consumer", async () => {
     const task = makeTask();
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
+    const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
-      async *execute(): AsyncIterable<SSEEventPayload> {},
       async *executeFrames() {
         yield engineEventFrame(
           {
@@ -445,9 +390,7 @@ describe("TaskEngineTurnRunner", () => {
           { claudeBackgroundProvenance: "sdk_membership" },
         );
       },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    });
     const { runner } = makeSubject();
 
     const events = await drain(runner.executeTurn({
@@ -468,11 +411,8 @@ describe("TaskEngineTurnRunner", () => {
       executionCommandId: "command:11111111-1111-4111-8111-111111111111",
     } });
     const sendControlFrame = vi.fn();
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
+    const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
-      async *execute(): AsyncIterable<SSEEventPayload> {},
       async *executeFrames(): AsyncIterable<RunnerEventFrame> {
         yield {
           protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
@@ -502,9 +442,7 @@ describe("TaskEngineTurnRunner", () => {
         yield engineEventFrame({ type: "complete", result: "done", timestamp: 1 });
       },
       sendControlFrame,
-      async interrupt() { return true; },
-      async close() {},
-    };
+    });
     const runner = new TaskEngineTurnRunner({
     });
 
@@ -537,11 +475,8 @@ describe("TaskEngineTurnRunner", () => {
       data: { scheduleId: "schedule-1" },
     });
     let controlFrame: unknown;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
+    const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
-      async *execute(): AsyncIterable<SSEEventPayload> {},
       async *executeFrames(params) {
         expect(params.scheduleToolUseEnabled).toBe(true);
         yield {
@@ -564,9 +499,7 @@ describe("TaskEngineTurnRunner", () => {
         controlFrame = frame;
         return true;
       },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    });
     const runner = new TaskEngineTurnRunner({ scheduleToolHandler });
 
     await drain(runner.executeTurn({ task, agent, runner: createInProcessTaskRunnerRuntime(engine), input: { prompt: "turn" } }));
@@ -604,11 +537,8 @@ describe("TaskEngineTurnRunner", () => {
       notifyHandlerStarted();
       return await new Promise<never>(() => undefined);
     };
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
+    const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
-      async *execute(): AsyncIterable<SSEEventPayload> {},
       executeFrames() {
         channel.start(async () => {
           try {
@@ -636,8 +566,7 @@ describe("TaskEngineTurnRunner", () => {
         controller.abort(new Error("interrupted"));
         return true;
       },
-      async close() {},
-    };
+    });
     const runner = new TaskEngineTurnRunner({
       scheduleToolHandler,
     });
@@ -659,11 +588,8 @@ describe("TaskEngineTurnRunner", () => {
     const task = makeTask();
     const scheduleToolHandler = vi.fn().mockRejectedValue(new Error("scheduler unavailable"));
     let controlFrame: unknown;
-    const engine: EnginePort = {
-      backendId: "claude",
-      intervene: unsupportedEngineIntervention,
+    const engine: EnginePort = makeClaudeEngine(async function* () {}, {
       workspaceDir: "/tmp/agent",
-      async *execute(): AsyncIterable<SSEEventPayload> {},
       async *executeFrames() {
         yield {
           protocolVersion: RUNNER_FRAME_PROTOCOL_VERSION,
@@ -684,9 +610,7 @@ describe("TaskEngineTurnRunner", () => {
         controlFrame = frame;
         return true;
       },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    });
     const runner = new TaskEngineTurnRunner({
       scheduleToolHandler,
     });
@@ -784,17 +708,10 @@ describe("TaskEngineTurnRunner", () => {
   it("does not forward Claude oauthToken to non-Claude backends", async () => {
     const task = makeTask({ oauthToken: "oauth-token" });
     let captured: EngineExecuteParams | undefined;
-    const engine: EnginePort = {
-      backendId: "codex",
-      intervene: unsupportedEngineIntervention,
-      workspaceDir: "/tmp/agent",
-      async *execute(params): AsyncIterable<SSEEventPayload> {
-        captured = params;
-        yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
-      },
-      async interrupt() { return true; },
-      async close() {},
-    };
+    const engine: EnginePort = makeCodexEngine(async function* (params) {
+      captured = params;
+      yield { type: "complete", result: "done", timestamp: 1 } as SSEEventPayload;
+    }, { workspaceDir: "/tmp/agent" });
     const { runner } = makeSubject();
 
     await drain(runner.executeTurn({
@@ -881,7 +798,7 @@ describe("TaskEngineTurnRunner", () => {
 
   it("uses native OAuth without inheriting legacy profile env when a preset has no env bundle", async () => {
     const task = makeTask({
-      modelPreset: "claude-opus",
+      modelPreset: "claude-sigma",
       modelPresetBackend: "claude",
       oauthToken: "oauth-token",
     });
@@ -952,19 +869,19 @@ describe("TaskEngineTurnRunner", () => {
         agent: {
           ...agent,
           env: {
-            ANTHROPIC_API_KEY: "${SOULSTREAM_TEST_MISSING_API_KEY}",
-            ANTHROPIC_BASE_URL: "https://api.moonshot.cn/anthropic",
+            FEATURE_API_KEY: "${SOULSTREAM_TEST_MISSING_API_KEY}",
+            FEATURE_BASE_URL: "https://service.example.test",
           },
         } as AgentProfile,
         runner: createInProcessTaskRunnerRuntime(engine),
         input: { prompt: "turn prompt" },
       }),
     ).toThrow(
-      /agents\.yaml env 'ANTHROPIC_API_KEY' references missing environment variable 'SOULSTREAM_TEST_MISSING_API_KEY'/,
+      /agent profile env 'FEATURE_API_KEY' references missing environment variable 'SOULSTREAM_TEST_MISSING_API_KEY'/,
     );
   });
 
-  it("labels unresolved preset env separately from legacy agents.yaml env", () => {
+  it("labels unresolved preset env separately from agent profile env", () => {
     const task = makeTask({
       modelPresetBackend: "claude",
       modelPresetEnv: {
@@ -1108,9 +1025,9 @@ describe("TaskEngineTurnRunner", () => {
     ["observed empty material", [], []],
   ] as const)("builds execution context for %s parts", async (_label, parts, extraReasons) => {
     const task = makeTask({
-      modelPreset: "kimi-coding",
+      modelPreset: "preset-kimi",
       modelPresetBackend: "claude",
-      model: "kimi-for-coding",
+      model: "kimi-model-a",
     });
     let captured: EngineExecuteParams | undefined;
     const engine = makeEngine((params) => { captured = params; });
@@ -1131,8 +1048,8 @@ describe("TaskEngineTurnRunner", () => {
       schema_version: 1,
       backend: "claude",
       provider: "kimi",
-      preset_id: "kimi-coding",
-      requested_model: "kimi-for-coding",
+      preset_id: "preset-kimi",
+      requested_model: "kimi-model-a",
       provider_attribution: "configured_alias",
     });
     expect(params.execution_input).toMatchObject({
@@ -1155,18 +1072,11 @@ describe("TaskEngineTurnRunner", () => {
   });
 
   it.each([
-    ["Codex", "codex", "codex-6.1-sol", "gpt-6.1-sol", "codex"],
-    ["Antigravity", "antigravity", "gemini-4-argon", "gemini-4-argon", "antigravity"],
-    ["Kimi K3", "claude", "kimi-3", "k3", "kimi"],
-    ["Claude", "claude", "claude-sonnet", "sonnet", "claude"],
-    ["DeepSeek Go", "claude", "deepseek-flash-4.1", "deepseek-v4.1-flash", "deepseek"],
-    [
-      "DeepSeek OpenCode",
-      "opencode",
-      "opencode-deepseek-v4.1-flash-free",
-      "opencode/deepseek-v4.1-flash-free",
-      "deepseek",
-    ],
+    ["Codex", "codex", "preset-c", "codex-model-c", "codex"],
+    ["Antigravity", "antigravity", "preset-d", "antigravity-model-d", "antigravity"],
+    ["Kimi alias", "claude", "preset-kimi", "kimi-alias-a", "kimi"],
+    ["Claude", "claude", "preset-a", "claude-model-a", "claude"],
+    ["DeepSeek", "claude", "preset-e", "deepseek-model-e", "deepseek"],
     ["unmapped model", "claude", "selected-preset", "custom-model", "unknown"],
   ] as const)(
     "maps %s to its catalogue usage provider",

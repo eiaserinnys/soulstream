@@ -5,6 +5,7 @@ import { CardControlPlaneService } from "../src/cards/card_control_plane_service
 import { registerCardRoutes } from "../src/cards/card_routes.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 import { appendCardEventTx } from "./card-work-postgres-fixture.js";
+import { prepareCardDeliverySchema } from "./card-reminder-postgres-fixture.js";
 
 describe("card check-item locked mutations", () => {
   let h: PagePostgresHarness;
@@ -19,7 +20,7 @@ describe("card check-item locked mutations", () => {
   const assignee = { actorKind: "agent" as const, actorSessionId: "owner" };
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
+    h = await createPagePostgresHarness(); await prepareCardDeliverySchema(h);
     await h.sql`INSERT INTO folders(id,name) VALUES ('items','확인 항목')`;
     await h.sql`INSERT INTO sessions(session_id,status) VALUES ('owner','running'),('other','running')`;
     const broadcaster = { emitCardUpdated: cardUpdated, emitFolderUpdated: async () => {} };

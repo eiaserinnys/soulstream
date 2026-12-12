@@ -1,8 +1,9 @@
 # Soulstream for Windows: installs the orchestrator, a local worker, atom and the dashboard natively.
 #
 # Usage, from an elevated PowerShell:
-#   irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1))) -WorkerPort 4305
+#   irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1))) -WorkerPort 4305
+#   Soulstream and atom install from the verified beta branch. For the latest development commits, pass -Ref main -AtomRef main.
 #   -Lang ko|en|ja|zh-Hans selects an available language. The default is the saved language or the Windows display language, with English then Korean as fallbacks.
 #
 # This script checks and installs the tools, prepares PostgreSQL 17, fetches the sources and starts Haniel from a logon
@@ -11,8 +12,8 @@
 param(
     [string]$InstallRoot = "",
     [int]$WorkerPort = 4205,
-    [string]$Ref = "main",
-    [string]$AtomRef = "main",
+    [string]$Ref = "beta",
+    [string]$AtomRef = "beta",
     [string]$Backends = "claude,codex",
     [string]$PublicUrl = "",
     [string]$AtomPublicUrl = "",
@@ -33,7 +34,8 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 $TASK_NAME = "SoulstreamServer"
 $INSTALL_MARKER = ".soulstream-windows-install"
 $PNPM_VERSION = "10.32.1"
-$MINIMUM_NODE_VERSION = [version]"22.5.0"
+$MINIMUM_NODE_VERSION = [version]"24.0.0"
+$MAXIMUM_NODE_VERSION = [version]"26.0.0"
 $HANIEL_COMMIT = "d143f0d8f7afffa4656f4ed10349a376cef585a1"
 $PG_SERVICE = "postgresql-x64-17"
 $PG_PORT = 5432
@@ -66,6 +68,13 @@ function Get-NativeOutput {
 # A PowerShell single-quoted literal: a quote inside is written twice, so C:\Users\O'Brien stays one string.
 function ConvertTo-SingleQuoted { param([string]$Value) "'" + $Value.Replace("'", "''") + "'" }
 
+# A file only the current user can read; the PostgreSQL superuser password is kept in one.
+function Write-PrivateFile {
+    param([string]$Path, [string]$Value)
+    Set-Content -LiteralPath $Path -Value $Value -Encoding ASCII
+    $null = Get-NativeOutput "icacls.exe" @($Path, "/inheritance:r", "/grant:r", "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):F")
+}
+
 function Test-CommandExists { param([string]$Command) $null -ne (Get-Command $Command -ErrorAction SilentlyContinue) }
 
 function Update-SessionPath {
@@ -77,7 +86,7 @@ function Install-WithWinget {
     if (-not (Test-CommandExists "winget")) {
         throw "winget is not available, so $Id cannot be installed automatically. Install it by hand, then run this script again."
     }
-    Invoke-Native "winget" (@("install", "--id", $Id, "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements") + $Extra)
+    Invoke-Native "winget" (@("install", "--source", "winget", "--id", $Id, "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements") + $Extra)
     Update-SessionPath
 }
 
@@ -151,6 +160,10 @@ foreach ($address in @(@("-PublicUrl", $PublicUrl), @("-AtomPublicUrl", $AtomPub
         throw "$($address[0]) must be an http:// or https:// address with a host and an optional port, and no path."
     }
 }
+# The value that goes into a new PostgreSQL: one line of printable ASCII, so it survives the option file and the password file.
+if ($PostgresPassword -and -not (Get-Service -Name $PG_SERVICE -ErrorAction SilentlyContinue) -and $PostgresPassword -notmatch '^[\x20-\x7E]+\z') {
+    throw "-PostgresPassword for a new PostgreSQL 17 install must be one line of printable ASCII characters (letters, digits, symbols and spaces). Nothing was installed."
+}
 $soulDir = Join-Path $InstallRoot "soulstream"
 $atomDir = Join-Path $InstallRoot "atom"
 $logsDir = Join-Path $InstallRoot "logs"
@@ -158,6 +171,18 @@ $venvDir = Join-Path $InstallRoot "venv"
 New-Item -ItemType Directory -Force -Path $InstallRoot, $logsDir | Out-Null
 if (-not (Test-Path -LiteralPath $marker)) { Set-Content -LiteralPath $marker -Value "Soulstream server installed by install-windows.ps1" -Encoding ASCII }
 Write-Ok "Install folder: $InstallRoot"
+
+# A run without -Ref or -AtomRef follows beta, and never moves an existing checkout back to an older commit: the database
+# may already be ahead of that code. Checked before anything is stopped or checked out; a given ref is the user's choice.
+function Assert-NotBehind {
+    param([string]$Directory, [string]$Revision)
+    if (-not (Test-Path (Join-Path $Directory ".git"))) { return }
+    Invoke-Native "git" @("-C", $Directory, "fetch", "--tags", "origin", $Revision)
+    $null = Get-NativeOutput "git" @("-C", $Directory, "merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD")
+    if ($LASTEXITCODE -ne 0) { throw "The current HEAD of $Directory is not an ancestor of origin/$Revision. Pass -Ref main -AtomRef main to keep tracking main." }
+}
+if (-not ($PSBoundParameters.Keys -contains "Ref")) { Assert-NotBehind -Directory $soulDir -Revision $Ref }
+if (-not ($PSBoundParameters.Keys -contains "AtomRef")) { Assert-NotBehind -Directory $atomDir -Revision $AtomRef }
 
 # ---- 1. what a previous run left running ----
 Write-Step "Stopping a previous installation"
@@ -173,18 +198,24 @@ Write-Ok "Ports 5200, 4200, $WorkerPort and $($WorkerPort + 1) are free."
 
 # ---- 2. tools ----
 Write-Step "Checking tools"
+function Get-NodeVersion { [version]((Get-NativeOutput "node.exe" @("--version")) -replace "v", "") }
+$nodeVersion = if (Test-CommandExists "node.exe") { Get-NodeVersion } else { $null }
+if ($null -ne $nodeVersion -and $nodeVersion -ge $MAXIMUM_NODE_VERSION) {
+    throw "Node.js version is too new. Detected $nodeVersion; Node.js 24 or newer and older than 26 is required. Uninstall this Node.js version and run this script again."
+}
 if (-not (Test-CommandExists "git")) { Write-Host "   Installing Git..."; Install-WithWinget "Git.Git" }
 if (-not (Test-CommandExists "git")) { throw "Git was installed but is not on PATH. Open a new elevated PowerShell and run this script again." }
 if (-not (Test-CommandExists "gh")) {
     Write-Host "   Installing GitHub CLI..."
-    try { Install-WithWinget "GitHub.cli" } catch { Write-Warn "GitHub CLI was not installed ($($_.Exception.Message)). Install it later with: winget install --id GitHub.cli" }
+    try { Install-WithWinget "GitHub.cli" } catch { Write-Warn "GitHub CLI was not installed ($($_.Exception.Message)). Install it later with: winget install --source winget --id GitHub.cli" }
 }
-# npm, pnpm and codex also install .ps1 shims, which Restricted execution policy blocks; call the .cmd files.
-function Get-NodeVersion { [version]((Get-NativeOutput "node.exe" @("--version")) -replace "v", "") }
-$nodeOk = (Test-CommandExists "node.exe") -and ((Get-NodeVersion) -ge $MINIMUM_NODE_VERSION)
-if (-not $nodeOk) { Write-Host "   Installing Node.js..."; Install-WithWinget "OpenJS.NodeJS.LTS" }
-if (-not (Test-CommandExists "node.exe") -or ((Get-NodeVersion) -lt $MINIMUM_NODE_VERSION)) {
-    throw "Node.js 22.5 or newer is required."
+if ($null -eq $nodeVersion -or $nodeVersion -lt $MINIMUM_NODE_VERSION) {
+    Write-Host "   Installing Node.js..."
+    Install-WithWinget "OpenJS.NodeJS.24"
+}
+$nodeVersion = if (Test-CommandExists "node.exe") { Get-NodeVersion } else { $null }
+if ($null -eq $nodeVersion -or $nodeVersion -lt $MINIMUM_NODE_VERSION -or $nodeVersion -ge $MAXIMUM_NODE_VERSION) {
+    throw "Node.js 24 or newer and older than 26 is required."
 }
 $pythonCmd = Find-Python
 if ($null -eq $pythonCmd) { Write-Host "   Installing Python..."; Install-WithWinget "Python.Python.3.12"; $pythonCmd = Find-Python }
@@ -201,13 +232,12 @@ Write-Ok "git, node $(Get-NativeOutput "node.exe" @("--version")), python, pnpm 
 # ---- 3. PostgreSQL 17 ----
 Write-Step "Preparing PostgreSQL 17"
 $passwordFile = Join-Path $InstallRoot ".postgres-superuser-password"
+$savedPasswordFile = Join-Path $env:USERPROFILE ".soulstream-postgres-superuser-password"
 $service = Get-Service -Name $PG_SERVICE -ErrorAction SilentlyContinue
 if ($null -eq $service) {
     Write-Host "   Installing PostgreSQL 17 (this takes a few minutes)..."
-    $generated = -join ((1..24) | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) })
-    Set-Content -LiteralPath $passwordFile -Value $generated -Encoding ASCII
-    $null = Get-NativeOutput "icacls.exe" @($passwordFile, "/inheritance:r", "/grant:r", "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):F")
-    $override = "--mode unattended --unattendedmodeui minimal --superpassword $generated --serverport $PG_PORT --servicename $PG_SERVICE"
+    $newPassword = if ($PostgresPassword) { $PostgresPassword } else { -join ((1..24) | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) }) }
+    Write-PrivateFile -Path $passwordFile -Value $newPassword
     # The EDB installer passes its %TEMP% paths to powershell.exe in the ANSI code page, so a profile folder with Korean
     # letters in its name turns into "???" and the install stops. winget and the installer it starts inherit this
     # process's TEMP and TMP, so they point at an ASCII folder for this one install.
@@ -234,6 +264,10 @@ if ($null -eq $service) {
         if ($planted.Count -gt 0) { throw "The temporary folder $pgTemp was not empty after its ACL was set ($($planted -join ', ')). Run the installer again." }
         $env:TEMP = $pgTemp
         $env:TMP = $pgTemp
+        # The password goes in a file in the protected folder, not on the winget and installer command lines (winget keeps those).
+        $optionFile = Join-Path $pgTemp "install-options.txt"
+        [IO.File]::WriteAllText($optionFile, "superpassword=$newPassword`n", [Text.Encoding]::ASCII)
+        $override = "--mode unattended --unattendedmodeui minimal --optionfile `"$optionFile`" --serverport $PG_PORT --servicename $PG_SERVICE"
         Install-WithWinget "PostgreSQL.PostgreSQL.17" @("--override", $override)
     } finally {
         $env:TEMP = $savedTemp
@@ -241,8 +275,11 @@ if ($null -eq $service) {
         $pgLog = Get-ChildItem -LiteralPath $pgTemp -Recurse -File -Include "install-postgresql.log", "bitrock_installer*.log", "installbuilder_installer*.log" -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime | Select-Object -Last 1
         if ($pgLog) {
+            $logText = [IO.File]::ReadAllText($pgLog.FullName)
+            $hidden = ($logText.Split([string[]]@($newPassword), [StringSplitOptions]::None).Count - 1)
+            [IO.File]::WriteAllText($pgLog.FullName, $logText.Replace($newPassword, "********"), (New-Object Text.UTF8Encoding($false)))
             Copy-Item -LiteralPath $pgLog.FullName -Destination (Join-Path $logsDir "postgresql-install.log") -Force
-            Write-Host "   PostgreSQL installer log: $(Join-Path $logsDir "postgresql-install.log")"
+            Write-Host "   PostgreSQL installer log: $(Join-Path $logsDir "postgresql-install.log") (password hidden in $hidden places)"
         }
         # rmdir /s removes a junction itself instead of following it into its target.
         $removeError = $null
@@ -260,7 +297,12 @@ if ($service.Status -ne "Running") { Start-Service -Name $PG_SERVICE }
 $pathName = (Get-CimInstance Win32_Service -Filter "Name='$PG_SERVICE'").PathName
 if ($pathName -notmatch '^"?([^"]+)\\pg_ctl\.exe') { throw "Cannot find the PostgreSQL bin folder from the $PG_SERVICE service." }
 $pgBin = $Matches[1]
-if ([string]::IsNullOrEmpty($PostgresPassword) -and (Test-Path $passwordFile)) { $PostgresPassword = (Get-Content -LiteralPath $passwordFile | Select-Object -First 1).Trim() }
+$passwordSource = $null
+if ([string]::IsNullOrEmpty($PostgresPassword)) {
+    foreach ($candidate in @($passwordFile, $savedPasswordFile)) {
+        if (Test-Path -LiteralPath $candidate) { $passwordSource = $candidate; $PostgresPassword = "$(Get-Content -LiteralPath $candidate | Select-Object -First 1)"; break }
+    }
+}
 if ([string]::IsNullOrEmpty($PostgresPassword)) {
     if ($NonInteractive) { throw "PostgreSQL is already installed. Pass its superuser password with -PostgresPassword." }
     $secure = Read-Host "PostgreSQL superuser (postgres) password" -AsSecureString
@@ -277,6 +319,10 @@ if (-not $ready) { throw "PostgreSQL does not accept connections on 127.0.0.1:$P
 $answer = Get-NativeOutput (Join-Path $pgBin "psql.exe") @("-h", "127.0.0.1", "-p", "$PG_PORT", "-U", "postgres", "-d", "postgres", "-tAc", "SELECT 1")
 if ("$answer".Trim() -ne "1") { throw "Could not sign in to PostgreSQL as postgres. Check -PostgresPassword." }
 Remove-Item Env:\PGPASSWORD
+if ($passwordSource -eq $savedPasswordFile) {
+    Write-PrivateFile -Path $passwordFile -Value $PostgresPassword
+    Remove-Item -LiteralPath $savedPasswordFile -Force
+}
 Write-Ok "PostgreSQL 17 is running on 127.0.0.1:$PG_PORT."
 
 # ---- 4. coding agent CLIs ----
@@ -387,7 +433,3 @@ if ($started) {
 
 # ---- 9. wait and finish (Node) ----
 Invoke-Native "node" (@($setup, "finish") + $common)
-$uninstallArguments = if ($InstallRoot -eq $defaultInstallRoot) { "" } else { " -InstallRoot $(ConvertTo-SingleQuoted $InstallRoot)" }
-Write-Host ""
-Write-Host "To remove it, run in an elevated PowerShell:" -ForegroundColor DarkGray
-Write-Host "  & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))$uninstallArguments" -ForegroundColor DarkGray

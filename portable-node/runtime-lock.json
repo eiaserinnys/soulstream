@@ -3,36 +3,36 @@
   "schema_version": 1,
   "runtimes": {
     "node": {
-      "version": "22.23.4",
-      "source": "https://nodejs.org/dist/v22.23.4/SHASUMS256.txt",
+      "version": "24.23.0",
+      "source": "https://nodejs.org/dist/v24.23.0/SHASUMS256.txt",
       "platforms": {
         "win-x64": {
-          "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-win-x64.zip",
-          "sha256": "cbc74b5e0982c9dbb41525fd8fb5dcd32fbee237863f7829072f4639a1ce5f20",
+          "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-win-x64.zip",
+          "sha256": "7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772",
           "archive": "zip",
           "executable": "node.exe"
         },
         "linux-x64": {
-          "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-x64.tar.gz",
-          "sha256": "b8492284c76a54baf58d61668dd0e41ee0fc98adabf9503d30f05d08f55b4406",
+          "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-x64.tar.gz",
+          "sha256": "87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a",
           "archive": "tar.gz",
           "executable": "bin/node"
         },
         "linux-arm64": {
-          "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-arm64.tar.gz",
-          "sha256": "f7a1e486dbc8b286847815b477d4fb5e9fb963ed4489c3e1588853d685f589f9",
+          "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-arm64.tar.gz",
+          "sha256": "bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd",
           "archive": "tar.gz",
           "executable": "bin/node"
         },
         "darwin-arm64": {
-          "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-darwin-arm64.tar.gz",
-          "sha256": "c9e1dbc748b33ed2d14f42445191ecaf14c56259c7a9a26d0042c49ec2b66428",
+          "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-darwin-arm64.tar.gz",
+          "sha256": "fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6",
           "archive": "tar.gz",
           "executable": "bin/node"
         },
         "darwin-x64": {
-          "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-darwin-x64.tar.gz",
-          "sha256": "efcc2b0db6f94bf53eddb038fe2b370277a042bd29e4f19b8f8e23598795b819",
+          "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-darwin-x64.tar.gz",
+          "sha256": "fea7684ed898b204119a840a8283e7062eb61c5a185c1965996d2ebfc36ef666",
           "archive": "tar.gz",
           "executable": "bin/node"
         }

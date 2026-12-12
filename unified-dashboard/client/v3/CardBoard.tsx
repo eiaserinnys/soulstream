@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Fragment,useLayoutEffect,useRef,useState,type ReactNode } from "react";
+import { useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode } from "react";
 import type { CardStatus } from "../../../packages/wire-schema/generated/typescript/index";
 import type { CompletedGridSnapshot } from "@seosoyoung/soul-ui/cards/CompletedVirtualGrid";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
-import { CARD_BOARD_STATUS_LABELS } from "@seosoyoung/soul-ui/lib/card-board-status-labels";
+import { cardBoardStatusLabel } from "@seosoyoung/soul-ui/lib/card-board-status-labels";
 import { sortCardsInStatus } from "@seosoyoung/soul-ui/cards/card-order";
 import { PostItGrid } from "./PostItCard";
 import type { CardCompletionOption } from "./CardCompletionFilter";
@@ -13,10 +13,13 @@ import { completedGridLayout } from "@seosoyoung/soul-ui/cards/completed-cards";
 import { CompletedCardGrid } from "./CompletedCardGrid";
 import type { CompletedBrowser } from "./use-completed-cards";
 import { exhaustiveList } from "@shared/exhaustive";
+import { VirtualRows } from "./SessionRunList";
+
+const virtualLaneStyle:CSSProperties={display:"flex",flexDirection:"column",gap:"var(--v3-space-6)"};
 
 export const boardColumns = exhaustiveList<CardStatus>()([
-  "todo", "queued", "running", "blocked", "awaiting_verification", "review", "on_hold", "done", "cancelled",
-]).map(status => ({ status, label: CARD_BOARD_STATUS_LABELS[status] }));
+  "todo", "queued", "running", "blocked", "awaiting_verification", "supervisor_review", "review", "on_hold", "done", "cancelled",
+]).map(status => ({ status }));
 
 /** Existing active lanes and a viewport-sized completed lane share card mutations. */
 export function CardBoard({cards, renderCard, completion, draftAction,completed,hideEmptyLanes=false,completedGridSnapshot,onCompletedGridSnapshotChange}: {
@@ -40,14 +43,14 @@ export function CardBoard({cards, renderCard, completion, draftAction,completed,
   const columns=boardColumns.filter(({status})=>completion?.includeCompleted!==false||(status!=="done"&&status!=="cancelled")).map(column=>({
     ...column,cards:column.status==="done"&&completed?[...completed.cards]:visible.filter(card=>card.status===column.status),
   })).filter(column=>!hideEmptyLanes||column.cards.length>0||(column.status==="done"&&!!completed));
-  return <PostItGrid ref={root} {...pan} className="v3-card-board" variant="compact"><span className="v3-completed-measure" aria-hidden="true"/>{columns.length===0&&hideEmptyLanes?<p className="v3-card-board-empty">{t("cards.boardEmpty")}</p>:null}{columns.map(({status,label,cards:column})=>{
+  return <PostItGrid ref={root} {...pan} className="v3-card-board" variant="compact"><span className="v3-completed-measure" aria-hidden="true"/>{columns.length===0&&hideEmptyLanes?<p className="v3-card-board-empty">{t("cards.boardEmpty")}</p>:null}{columns.map(({status,cards:column})=>{
     const sorted=sortCardsInStatus(column);
-    const statusLabel=status==="todo"?t("cards.draft"):t(`cards.status.${status}`,{defaultValue:label});
+    const statusLabel=cardBoardStatusLabel(status,t);
     return <section key={status} className="v3-card-board-column" data-board-column={status} aria-label={statusLabel} style={status==="done"?{width:doneWidth}:undefined}>
       <div className="v3-detail-section-head"><h3>{statusLabel}</h3>{status!=="done"||!completed||completed.loaded?<span>{status==="done"?t("cards.shownCount",{count:column.length}):t("cards.count",{count:column.length})}</span>:null}{status==="todo"?draftAction:null}</div>
       {status==="done"&&completed?<CompletedCardGrid browser={completed} renderCard={card=>renderCard(card)} showControls={!hideEmptyLanes}
         snapshot={completedGridSnapshot} onSnapshotChange={onCompletedGridSnapshotChange}/>:<div className="v3-card-board-lane">
-        {sorted.length ? sorted.map(card=><Fragment key={card.id}>{renderCard(card)}</Fragment>)
+        {sorted.length ? <VirtualRows items={sorted} itemKey={card=>card.id} virtualStyle={virtualLaneStyle}>{card=>renderCard(card)}</VirtualRows>
         : <p className="v3-card-board-empty">{t("cards.boardEmpty")}</p>}
       </div>}
     </section>;

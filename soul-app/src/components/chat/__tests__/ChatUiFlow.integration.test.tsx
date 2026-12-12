@@ -19,7 +19,6 @@ const settleTimers = () => act(async () => { await new Promise(resolve => setTim
 
 // Existing ChatBody/AssistantMessage test patterns: replace OS transport and
 // native markdown/slider only. History, SSE gate, store, list and draft are real.
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('react-native-enriched-markdown', () => {
   const React = require('react'); const { Text, TextInput } = require('react-native');
   return {
@@ -33,10 +32,16 @@ jest.mock('react-native-enriched-markdown', () => {
 jest.mock('@react-native-community/slider', () => {
   const React = require('react'); return (props: any) => React.createElement(require('react-native').View, props);
 });
+jest.mock('expo-crypto', () => {
+  let serial = 0;
+  return { randomUUID: jest.fn(() => `ui-delivery-${++serial}`) };
+});
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve()) }));
 jest.mock('../../../hooks/useSSEStream', () => ({
   ...jest.requireActual('../../../hooks/useSSEStream'), useSSEStream: jest.fn(),
 }));
+import { applyMinCacheSchemaVersion, resetSwrCacheForTest } from '../../../lib/optimistic/async-storage-adapter';
+import { resetChatOutboxForTest } from '../../../lib/optimistic/chat-outbox';
 const mockApi = {
   sessionEventsUrl: jest.fn(() => 'https://public.test/events'),
   getTimeline: jest.fn(),
@@ -65,6 +70,9 @@ const session = (id: string) => ({ agentSessionId: id, nodeId: 'public-node', st
   displayName: '공개 예시', createdAt: '2026-10-12T00:00:00Z', updatedAt: '2026-10-12T00:00:00Z' });
 beforeEach(async () => {
   jest.clearAllMocks();
+  await applyMinCacheSchemaVersion(Number.MAX_SAFE_INTEGER);
+  resetSwrCacheForTest();
+  resetChatOutboxForTest();
   await useAuthStore.persist.rehydrate(); await useSettingsStore.persist.rehydrate(); await useDraftStore.persist.rehydrate();
   useAuthStore.setState({ jwt: `header.${Buffer.from(JSON.stringify({ email: 'public@example.invalid', sub: 'public', exp: 9999999999 })).toString('base64url')}.signature` });
   useSettingsStore.setState({ serverUrl: 'https://public.test', serverType: 'soul-server', nodeId: 'public-node' });
@@ -83,6 +91,15 @@ async function sse(type: string, data: Record<string, unknown>, id?: string) {
   const callback = jest.mocked(useSSEStream).mock.calls.at(-1)![0].onEvent;
   await act(async () => callback(type, { ...data, session_id: 'one', ...(id ? { _event_id: Number(id) } : {}) }, id ?? ''));
 }
+test('PAS 입력은 보고 상태가 있어도 보고 맥락 없이 보낸다', async () => {
+  useSessionStore.getState().applyPersistentReport('one', [{ key: 'ask-one', kind: 'ask', title: '보고', card_numbers: [],
+    context: '확인', action: '', options: [], state: 'open', answer: '', updated_at: '2026-10-13T00:00:00Z' }]);
+  mockApi.intervene.mockResolvedValue({ delivered: true, outcome: 'delivered' });
+  const screen = await open('manuscript');
+  fireEvent.changeText(screen.getByTestId('chat-composer-text-input'), '확인했습니다');
+  await act(async () => fireEvent.press(screen.getByTestId('chat-composer-send-button')));
+  expect(mockApi.intervene).toHaveBeenCalledWith('one', '확인했습니다', undefined, undefined, expect.any(String));
+});
 function edit(screen: Awaited<ReturnType<typeof open>>) {
   fireEvent.changeText(screen.getByLabelText('인원수'), '12');
   fireEvent.press(screen.getByLabelText('연간 결제 (20% 할인)'));
@@ -126,11 +143,11 @@ test('submit clearing closes the notice line before the response and keeps it cl
   fireEvent.changeText(input(), '전송 실패 예시');
   await act(async () => { fireEvent.press(screen.getByTestId('chat-composer-send-button')); });
   expect(mockApi.intervene).toHaveBeenCalled();
-  expect(useChatStore.getState().pendingOptimisticBySession.one.pendingStatus).toBe('sending');
+  expect(useChatStore.getState().outboxBySession.one[0].pendingStatus).toBe('sending');
   expect(input().props.value).toBe('');
   expect(screen.queryByTestId('chat-composer-generated-notice-row')).toBeNull();
   await act(async () => { rejectRequest(new Error('공개 예시 요청 실패')); });
-  expect(useChatStore.getState().pendingOptimisticBySession.one.pendingStatus).toBe('failed');
+  expect(useChatStore.getState().outboxBySession.one[0].pendingStatus).toBe('failed');
   expect(input().props.value).toBe('');
   expect(screen.queryByTestId('chat-composer-generated-notice-row')).toBeNull();
   await settleTimers();

@@ -6,8 +6,12 @@ import { describe, expect, it } from "vitest";
 import { CARD_COLOR_KEYS } from "@soulstream/wire-schema/card-colors";
 
 import {
+  LEGACY_V1_LEDGER_COUNT,
+  LEGACY_V1_LEDGER_DIGEST,
+  LEGACY_V1_REFERENCE_SHA,
   buildMigrationPlan,
   classifySchemaState,
+  computeLedgerDigest,
   deploymentEnvironmentPath,
   loadMigrationManifest,
   migrationSha256,
@@ -15,72 +19,34 @@ import {
   readDatabaseUrl,
   releaseServiceEnvironmentPath,
 } from "../../../packages/db-schema/scripts/migration-contract.mjs";
+import { classifyMigrationSql } from "../../../packages/db-schema/scripts/migration-additive.mjs";
+import { legacyV1Ledger } from "../../../packages/db-schema/tests/fixtures/legacy_v1_ledger.mjs";
 import {
   formatMigrationError,
 } from "../../../packages/db-schema/scripts/migrate.mjs";
 
-const empty = {
-  sessions: null,
-  tasks: null,
-  taskSections: null,
-  runbooks: null,
-  runbookItems: null,
-  taskItems: null,
-  taskOperations: null,
-  runbookOperations: null,
-  taskItemsHasParent: false,
-  taskItemsHasSection: false,
-  deliveryAttemptTerminologyCurrent: false,
-};
+const empty = { sessions: null, folders: null, cards: null };
 
 const current = {
   sessions: "r",
-  tasks: "r",
-  taskSections: "r",
-  runbooks: "v",
-  runbookItems: "v",
-  taskItems: "r",
-  taskOperations: "r",
-  runbookOperations: "v",
-  taskItemsHasParent: false,
-  taskItemsHasSection: true,
-  deliveryAttemptTerminologyCurrent: true,
+  folders: "r",
+  folderOperations: "r",
+  cards: "r",
+  cardReports: "r",
+  cardQuestions: "r",
+  cardsHaveFolderRequest: true,
+  sessionsHaveCard: true,
 };
 
-const currentPre086 = {
-  ...current,
-  deliveryAttemptTerminologyCurrent: false,
-};
+const schema = readFileSync(fileURLToPath(
+  new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url),
+), "utf8");
 
-const legacyPre041 = {
-  sessions: "r",
-  tasks: null,
-  taskSections: null,
-  runbooks: "r",
-  runbookItems: "r",
-  taskItems: "r",
-  taskOperations: "r",
-  runbookOperations: "r",
-  taskItemsHasParent: true,
-  taskItemsHasSection: false,
-  deliveryAttemptTerminologyCurrent: false,
-};
+const ledgerOf = (migrations: Array<{ id: string; sha256: string; ordinal: number }>) =>
+  migrations.map((item) => ({ migration_id: item.id, checksum: item.sha256, ordinal: item.ordinal }));
 
 describe("versioned migration contract", () => {
-  it("keeps event searchable text non-null and append functions null-safe", async () => {
-    const migration = (await loadMigrationManifest()).find(item =>
-      item.id === "142_event_append_searchable_text_not_null.sql",
-    );
-    const schema = readFileSync(fileURLToPath(
-      new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url),
-    ), "utf8");
-
-    expect(migration).toBeDefined();
-    expect(migrationSha256(migration!.sql)).toBe(migration!.sha256);
-    expect(migration!.sql).toContain("ALTER TABLE events ALTER COLUMN searchable_text SET DEFAULT ''");
-    expect(migration!.sql).toContain("AND NOT attnotnull");
-    expect(migration!.sql).toContain("UPDATE events SET searchable_text = '' WHERE searchable_text IS NULL");
-    expect(migration!.sql.match(/COALESCE\(p_searchable_text, ''\)/g)).toHaveLength(2);
+  it("keeps event searchable text non-null and append functions null-safe", () => {
     expect(schema).toMatch(/searchable_text\s+TEXT NOT NULL DEFAULT ''/);
     expect(schema).toContain("p_event_payload::jsonb, COALESCE(p_searchable_text, ''), p_now");
     expect(schema).toContain("v_payload, COALESCE(p_searchable_text, ''),");
@@ -291,7 +257,7 @@ describe("versioned migration contract", () => {
     const migrations = await loadMigrationManifest();
 
     expect(migrations.length).toBeGreaterThan(0);
-    expect(migrations[0]!.id).toBe("001_list_sessions_folder_node_filter.sql");
+    expect(migrations[0]!.id).toBe("001_baseline.sql");
     expect(migrations.at(-1)?.ordinal).toBe(migrations.length);
     expect(migrations.map((item) => item.id)).toEqual(
       [...migrations.map((item) => item.id)].sort(),
@@ -300,28 +266,21 @@ describe("versioned migration contract", () => {
     expect(migrations.every((item) => !Object.hasOwn(item, "rollback_compatibility"))).toBe(true);
   });
 
-  it("keeps the latest card execution migration and existing schema contracts aligned", async () => {
-    const migrations = await loadMigrationManifest();
-    const migration = migrations.find((item) => item.id === "106_recurring_jobs_once.sql");
-    const removal = migrations.find((item) => item.id === "110_drop_checklist_enabled.sql");
-    const execution = migrations.find(item => item.id === "116_card_execution_requests.sql");
-    const schema = readFileSync(fileURLToPath(
-      new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url),
-    ), "utf8");
+  it("records the pinned v1 commit in a comment-only baseline that stays non-additive", async () => {
+    const [baseline] = await loadMigrationManifest();
 
-    expect(execution?.id).toBe("116_card_execution_requests.sql");
-    expect(migrationSha256(execution!.sql)).toBe(execution!.sha256);
-    expect(execution!.sql).toContain("CREATE TABLE IF NOT EXISTS card_execution_requests");
-    expect(execution!.sql).toContain("CREATE UNIQUE INDEX IF NOT EXISTS uq_card_execution_pending ON card_execution_requests(card_id) WHERE state='pending'");
-    expect(schema).toContain(execution!.sql.trim());
-    expect(migrations.find((item) => item.id === "114_card_attachments.sql")?.sql).toContain("ADD COLUMN attachments JSONB NOT NULL DEFAULT '[]'::jsonb");
+    expect(baseline!.sql).toMatch(/^--[^\n]*\n$/);
+    expect(baseline!.sql).toContain(LEGACY_V1_REFERENCE_SHA);
+    expect(baseline!.sql).toContain("bb9fd845015d95e4e4af4527bb1fc4cdaa485263a65cb87d5bd712360ee68beb");
+    expect(migrationSha256(baseline!.sql)).toBe(baseline!.sha256);
+    expect(classifyMigrationSql(baseline!.sql).additive).toBe(false);
+  });
+
+  it("keeps the card execution, attachment and schedule contracts in the schema", () => {
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS card_execution_requests");
+    expect(schema).toContain("CREATE UNIQUE INDEX IF NOT EXISTS uq_card_execution_pending ON card_execution_requests(card_id) WHERE state='pending'");
     expect(schema).toMatch(/attachments\s+JSONB NOT NULL DEFAULT '\[\]'::jsonb/);
-    expect(removal?.sql).toMatch(/ALTER TABLE folders DROP COLUMN checklist_enabled/i);
     expect(schema).not.toMatch(/\bchecklist_enabled\b/);
-    expect(migration?.sql).toContain("ADD COLUMN IF NOT EXISTS schedule_kind TEXT NOT NULL DEFAULT 'recurring'");
-    expect(migration?.sql).toContain("ADD COLUMN IF NOT EXISTS run_at TIMESTAMPTZ");
-    expect(migration?.sql).toContain("DROP CONSTRAINT IF EXISTS recurring_jobs_schedule_array");
-    expect(migration?.sql).toContain("recurring_jobs_schedule_shape");
     expect(schema).toContain("schedule_kind               TEXT NOT NULL DEFAULT 'recurring'");
     expect(schema).toContain("run_at                       TIMESTAMPTZ");
     expect(schema).toContain("CONSTRAINT recurring_jobs_schedule_shape CHECK (");
@@ -329,19 +288,7 @@ describe("versioned migration contract", () => {
     expect(schema).toContain("job_id                      TEXT NOT NULL REFERENCES recurring_jobs(job_id)");
   });
 
-  it("keeps the card check-item migration and canonical schema aligned", async () => {
-    const migrations = await loadMigrationManifest();
-    const migration = migrations.find((item) => item.id === "121_card_check_items.sql");
-    const schema = readFileSync(fileURLToPath(
-      new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url),
-    ), "utf8");
-
-    expect(migration).toBeDefined();
-    expect(migrationSha256(migration!.sql)).toBe(migration!.sha256);
-    expect(migration!.sql).toContain("ADD COLUMN IF NOT EXISTS items JSONB NOT NULL DEFAULT '[]'::jsonb");
-    expect(migration!.sql).toContain("ADD COLUMN IF NOT EXISTS now JSONB");
-    expect(migration!.sql).toContain("ADD COLUMN IF NOT EXISTS item_id INTEGER");
-    expect(migration!.sql).toContain("CHECK (kind IN ('comment', 'spoken', 'note'))");
+  it("keeps the card check-item contract in the canonical schema", () => {
     expect(schema).toMatch(/items\s+JSONB NOT NULL DEFAULT '\[\]'::jsonb/);
     expect(schema).toMatch(/now\s+JSONB/);
     expect(schema).toMatch(/ALTER TABLE cards\s+ADD COLUMN IF NOT EXISTS items JSONB NOT NULL DEFAULT '\[\]'::jsonb/);
@@ -349,126 +296,66 @@ describe("versioned migration contract", () => {
     expect(schema).toMatch(/CHECK \(kind IN \('comment',\s*'spoken',\s*'note'\)\)/);
   });
 
-  it("keeps terminal status and execution registration on the sessions-row canon", async () => {
-    const migrations = await loadMigrationManifest();
-    const addMigration = migrations.find((item) =>
-      item.id === "085a_execution_registration_projection.sql"
-    );
-    const dropMigration = migrations.find((item) =>
-      item.id === "085b_execution_ownership_projection_drop.sql"
-    );
-    const schema = readFileSync(fileURLToPath(
-      new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url),
-    ), "utf8");
-
-    expect(addMigration?.sql).toContain("session_record_execution_registration(");
-    expect(addMigration?.sql).toContain("execution_registration_id = NULL");
-    expect(dropMigration?.sql).toContain(
-      "DROP VIEW IF EXISTS session_owner_null_running_inventory",
-    );
-    expect(dropMigration?.sql.match(/DROP FUNCTION IF EXISTS/g)).toHaveLength(19);
+  it("keeps terminal status and execution registration on the sessions-row canon", () => {
     expect(schema).toContain("session_record_execution_registration(");
     expect(schema).toContain("execution_registration_id = NULL");
     expect(schema).not.toContain("session_execution_ownerships");
     expect(schema).not.toContain("session_release_execution_ownership(");
   });
 
-  it("retires the consumed-projection trigger with a drop-only migration", async () => {
-    const migration = (await loadMigrationManifest()).find((item) =>
-      item.id === "087_delivery_notification_lock_order.sql"
-    );
-    const schema = readFileSync(fileURLToPath(
-      new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url),
-    ), "utf8");
-
-    expect(migration?.sql).toContain(
-      "DROP TRIGGER IF EXISTS trg_session_discard_notification_projection",
-    );
-    expect(migration?.sql).toContain(
-      "DROP FUNCTION IF EXISTS session_discard_notification_projection_on_consumed()",
-    );
-    expect(migration?.sql).not.toMatch(/\b(?:CREATE|INSERT|UPDATE|DELETE|ALTER)\b/i);
+  it("keeps retired triggers and duplicate task references out of the schema", () => {
     expect(schema).not.toContain("trg_session_discard_notification_projection");
     expect(schema).not.toContain("session_discard_notification_projection_on_consumed");
-  });
-
-  it("keeps source task item references relational and removes the legacy duplicate FK", async () => {
-    const migration = (await loadMigrationManifest()).find((item) =>
-      item.id === "057_source_task_item_integrity.sql"
-    );
-    const schema = readFileSync(fileURLToPath(
-      new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url),
-    ), "utf8");
-
-    expect(migration?.sql).toContain(
-      "DROP CONSTRAINT IF EXISTS board_items_source_runbook_item_id_fkey",
-    );
-    expect(migration?.sql).toContain(
-      "ADD CONSTRAINT session_page_bindings_source_task_item_id_fkey",
-    );
-    expect(migration?.sql).toContain(
-      "FOREIGN KEY (source_task_item_id) REFERENCES task_items(id) ON DELETE SET NULL",
-    );
-    expect(migration?.sql).not.toMatch(/SIMILAR TO|source_task_item_id\s*~/);
     expect(schema).toContain("card_id TEXT REFERENCES cards(id) ON DELETE SET NULL");
     expect(schema).not.toContain("source_checklist_item_id");
     expect(schema).not.toContain("CREATE TABLE IF NOT EXISTS checklist_sections");
     expect(schema).not.toContain("source_task_item_id");
   });
 
-  it("requires canonical board-card removal before a session row can be deleted", async () => {
-    const migration = (await loadMigrationManifest()).find((item) =>
-      item.id === "058_session_delete_ydoc_guard.sql"
-    );
+  it("rebases only the exact pinned v1 ledger onto the baseline", async () => {
+    const migrations = await loadMigrationManifest();
 
-    expect(migration?.sql).toContain("BEFORE DELETE ON sessions");
-    expect(migration?.sql).toContain("FROM board_yjs_catalog_cache cache");
-    expect(migration?.sql).not.toContain("DELETE FROM board_items");
-    expect(migration?.sql).not.toContain("DROP FUNCTION IF EXISTS board_delete_session_refs");
-    expect(migration?.sql).not.toContain("DROP TRIGGER IF EXISTS board_delete_session_refs_trigger");
+    expect(legacyV1Ledger).toHaveLength(LEGACY_V1_LEDGER_COUNT);
+    expect(LEGACY_V1_LEDGER_COUNT).toBe(185);
+    expect(computeLedgerDigest(legacyV1Ledger)).toBe(LEGACY_V1_LEDGER_DIGEST);
+    expect(LEGACY_V1_LEDGER_DIGEST).toBe("85774f274e52b8b7d54153397fad5020630184a5b3c8e59b06ebb38c2dfada71");
+    expect(buildMigrationPlan(migrations, legacyV1Ledger, current)).toMatchObject({
+      state: "current",
+      bootstrap: [],
+      pending: migrations,
+      rebase: true,
+    });
+    const appended = [...migrations, { ...migrations[0]!, id: "999_next.sql", ordinal: migrations.length + 1 }];
+    expect(buildMigrationPlan(appended, legacyV1Ledger, current).pending.map((item) => item.id))
+      .toEqual(appended.map((item) => item.id));
   });
 
-  it("bootstraps an already-current delivery-attempt schema through 086", async () => {
+  it("stops on any other, partial or missing ledger and names the pinned v1 commit", async () => {
     const migrations = await loadMigrationManifest();
-    const plan = buildMigrationPlan(migrations, [], current);
-    const currentBaselineIndex = migrations.findIndex(
-      (item) => item.id === "086_delivery_attempt_terminology.sql",
-    );
+    const last = legacyV1Ledger.at(-1)!;
+    const altered = [...legacyV1Ledger.slice(0, -1), { ...last, checksum: "0".repeat(64) }];
+    const extra = [...legacyV1Ledger, { ...last, ordinal: 186, migration_id: "184_extra.sql" }];
 
-    expect(plan.state).toBe("pre_folder_unification");
-    expect(currentBaselineIndex).toBeGreaterThanOrEqual(0);
-    expect(plan.bootstrap).toHaveLength(currentBaselineIndex + 1);
-    expect(plan.pending.map((item) => item.id)).toEqual(
-      migrations.slice(currentBaselineIndex + 1).map((item) => item.id),
-    );
+    for (const ledger of [altered, extra, legacyV1Ledger.slice(0, -1), legacyV1Ledger.slice(0, 1), []]) {
+      expect(() => buildMigrationPlan(migrations, ledger, current)).toThrow(LEGACY_V1_REFERENCE_SHA);
+    }
+    expect(() => buildMigrationPlan(migrations, legacyV1Ledger, { ...current, cardReports: null }))
+      .toThrow(LEGACY_V1_REFERENCE_SHA);
+    expect(() => buildMigrationPlan(migrations, legacyV1Ledger, empty)).toThrow(LEGACY_V1_REFERENCE_SHA);
   });
 
-  it("replays post-042 migrations for a current pre-086 delivery schema", async () => {
+  it("plans an empty database and a baseline ledger without rebasing", async () => {
     const migrations = await loadMigrationManifest();
-    const plan = buildMigrationPlan(migrations, [], currentPre086);
-    const taskBaselineIndex = migrations.findIndex(
-      (item) => item.id === "042_runbook_to_task.sql",
-    );
+    const appended = [...migrations, { ...migrations[0]!, id: "999_next.sql", ordinal: migrations.length + 1 }];
 
-    expect(plan.state).toBe("pre_folder_unification");
-    expect(plan.bootstrap).toHaveLength(taskBaselineIndex + 1);
-    expect(plan.pending.map((item) => item.id)).toEqual(
-      migrations.slice(taskBaselineIndex + 1).map((item) => item.id),
-    );
-  });
-
-  it("schedules only 041 and 042 for the pre-retirement physical state", async () => {
-    const migrations = await loadMigrationManifest();
-    const plan = buildMigrationPlan(migrations, [], legacyPre041);
-    const retirementIndex = migrations.findIndex(
-      (item) => item.id === "041_retire_task_tree.sql",
-    );
-
-    expect(retirementIndex).toBeGreaterThanOrEqual(0);
-    expect(plan.bootstrap.at(-1)?.id).toBe("040_session_predecessor.sql");
-    expect(plan.pending.map((item) => item.id)).toEqual(
-      migrations.slice(retirementIndex).map((item) => item.id),
-    );
+    expect(buildMigrationPlan(migrations, [], empty))
+      .toEqual({ state: "empty", bootstrap: [], pending: migrations });
+    expect(buildMigrationPlan(migrations, ledgerOf(migrations), current))
+      .toEqual({ state: "current", bootstrap: [], pending: [] });
+    expect(buildMigrationPlan(appended, ledgerOf(migrations), current))
+      .toEqual({ state: "current", bootstrap: [], pending: [appended.at(-1)] });
+    expect(() => buildMigrationPlan(migrations, ledgerOf(migrations), empty))
+      .toThrow("complete migration ledger conflicts with empty schema");
   });
 
   it("rejects ambiguous physical schema and applied checksum drift", async () => {
@@ -481,51 +368,26 @@ describe("versioned migration contract", () => {
       checksum: "0".repeat(64),
       ordinal: 1,
     }])).toThrow("applied migration checksum differs");
-
-    const partial = migrations.slice(0, 1).map((migration) => ({
-      migration_id: migration.id,
-      checksum: migration.sha256,
-      ordinal: migration.ordinal,
-    }));
-    expect(() => buildMigrationPlan(migrations, partial, current)).toThrow(
-      "partial pre-baseline migration ledger is not a supported state",
-    );
-    expect(() => buildMigrationPlan(migrations, partial, legacyPre041)).toThrow(
-      "partial pre-baseline migration ledger is not a supported state",
-    );
   });
 
 });
 
- it("pins owned external agent migration and fresh schema together", async () => {
-   const migrations = await loadMigrationManifest();
-   const owned = migrations.find(item => item.id === "117_owned_external_agents.sql")!;
-   const schema = readFileSync(fileURLToPath(new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url)), "utf8");
-   expect(Boolean(owned)).toBe(true);
-   expect(migrationSha256(owned.sql) === owned.sha256).toBe(true);
-   expect(schema).toContain(owned.sql.trim());
-   expect(owned.sql).toContain("owner_email TEXT NOT NULL REFERENCES users(email)");
-   expect(owned.sql).toContain("token_hash TEXT NOT NULL UNIQUE");
+ it("pins owned external agent tables in the fresh schema", () => {
+   expect(schema).toContain("owner_email TEXT NOT NULL REFERENCES users(email)");
+   expect(schema).toContain("token_hash TEXT NOT NULL UNIQUE");
  });
 
- it("pins card color migration and schema keys to the shared palette", async () => {
-   const migrations = await loadMigrationManifest();
-   const color = migrations.find(item => item.id === "118_card_color.sql");
-   const schema = readFileSync(fileURLToPath(new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url)), "utf8");
-   expect(color).toBeDefined();
-   expect(schema).toContain(color!.sql.trim());
-   const checkValues = color!.sql.match(/CHECK \(color IN \(([^)]+)\)\)/)?.[1];
-   const defaultValues = color!.sql.match(/ARRAY\[([^\]]+)\]/)?.[1];
+ it("pins card color schema keys to the shared palette", () => {
+   const checkValues = schema.match(/CHECK \(color IN \(([^)]+)\)\)/)?.[1];
+   const defaultValues = schema.match(/ALTER COLUMN color SET DEFAULT \(\(ARRAY\[([^\]]+)\]/)?.[1];
    const keysIn = (value: string | undefined) => [...(value ?? "").matchAll(/'([^']+)'/g)].map(match => match[1]);
    expect(keysIn(checkValues)).toEqual(CARD_COLOR_KEYS);
    expect(keysIn(defaultValues)).toEqual(CARD_COLOR_KEYS);
  });
 
- it("pins card number migration and fresh schema together", async () => {
-   const migrations = await loadMigrationManifest();
-   const number = migrations.find(item => item.id === "120_card_number.sql");
-   const schema = readFileSync(fileURLToPath(new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url)), "utf8");
-   expect(number).toBeDefined();
-   expect(migrationSha256(number!.sql)).toBe(number!.sha256);
-   expect(schema).toContain(number!.sql.trim());
+ it("pins card numbering in the fresh schema", () => {
+   expect(schema).toContain("CREATE SEQUENCE IF NOT EXISTS cards_number_seq AS INTEGER;");
+   expect(schema).toContain("ALTER TABLE cards ALTER COLUMN number SET DEFAULT nextval('cards_number_seq');");
+   expect(schema).toContain("CREATE UNIQUE INDEX IF NOT EXISTS uq_cards_number ON cards(number);");
+   expect(schema).toContain("cards_live_number_check");
  });

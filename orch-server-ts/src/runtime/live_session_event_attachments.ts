@@ -4,6 +4,7 @@ import { asRecord } from "@soulstream/wire-schema/json-record";
 import { createLiveAttachmentReadRepository } from "./live_attachment_read_repository.js";
 import type { LiveDbSqlResolver } from "./live_db_sql.js";
 import { projectSessionEventAttachments } from "../session/session_event_attachment_projection.js";
+import { nonEmptyStringOrNull } from "../http/input_helpers.js";
 
 export async function readLiveSessionEventAttachments(
   sqlResolver: LiveDbSqlResolver,
@@ -30,10 +31,6 @@ export async function readLiveSessionEventAttachments(
     eventId,
     eventType: event.event_type,
     payload: asRecord(event.payload) ?? {},
-    nodeId: nonEmptyString(event.session_node_id),
+    nodeId: nonEmptyStringOrNull(event.session_node_id),
   }, createLiveAttachmentReadRepository(sqlResolver));
-}
-
-function nonEmptyString(value: string | null): string | null {
-  return value !== null && value.length > 0 ? value : null;
 }

@@ -10,8 +10,6 @@ export function makeFolderWorkspaceStyles(t: DesignTokens) {
     tabletHeader: {
       borderWidth: 0,
       backgroundColor: 'transparent',
-      // 제목 첫 줄과 오른쪽 48 버튼들이 같은 위 끝에서 시작한다.
-      alignItems: 'flex-start',
     },
     tabletTitle: {
       flex: 1,
@@ -25,15 +23,8 @@ export function makeFolderWorkspaceStyles(t: DesignTokens) {
       flex: 1,
       flexDirection: 'row',
     },
-    closeButton: {
-      minWidth: planner.actionColumn,
-      minHeight: planner.actionColumn,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
     content: { padding: planner.pageInset, gap: t.spacing.lg },
     sectionGroup: { gap: t.spacing.sm },
-    topActions: { flexDirection: 'row', alignItems: 'center' },
     empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: planner.pageInset },
     emptyText: { color: t.colors.textTertiary, ...planner.typography.meta },
     error: { color: t.colors.errorText, ...planner.typography.meta },

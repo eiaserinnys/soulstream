@@ -1,4 +1,5 @@
 import type { PlannerBlock } from '../api/plannerTypes';
+import { translate } from '../i18n/appI18n';
 
 export interface PlannerSourcedContext {
   id: string;
@@ -27,7 +28,7 @@ export function buildVisibleFolderContextChips(
   blocks: readonly PlannerBlock[],
 ): Array<Pick<PlannerSourcedContext, 'id' | 'icon' | 'label'>> {
   const seen = new Set<string>();
-  return contextRows(blocks, '이 폴더', false).flatMap((context) => {
+  return contextRows(blocks, translate('folders:context.thisFolder'), false).flatMap((context) => {
     const key = `${context.kind}:${normalizeVisibleLabel(context.label)}`;
     if (seen.has(key)) return [];
     seen.add(key);
@@ -47,14 +48,14 @@ export function buildPlannerContextPresentation({
   contexts: PlannerSourcedContext[];
   assignment: PlannerDefaultAssignment | null;
 } {
-  const inheritedSource = `${projectName || '프로젝트'}에서 상속`;
+  const inheritedSource = translate('folders:context.inherited', { name: projectName || translate('app-planner:context.project') });
   const directDefaults = readLastPlannerSessionDefaults(folderBlocks);
   const inheritedDefaults = readLastPlannerSessionDefaults(projectBlocks);
   const defaults = directDefaults ?? inheritedDefaults;
   return {
     contexts: [
       ...contextRows(projectBlocks, inheritedSource, false),
-      ...contextRows(folderBlocks, '이 폴더', true),
+      ...contextRows(folderBlocks, translate('folders:context.thisFolder'), true),
     ],
     assignment: defaults ? {
       agentId: defaults.agentId,
@@ -62,7 +63,7 @@ export function buildPlannerContextPresentation({
       modelPreset:
         directDefaults?.modelPreset ?? inheritedDefaults?.modelPreset ?? null,
       blockId: directDefaults?.blockId ?? null,
-      sourceLabel: directDefaults ? '직접 지정' : inheritedSource,
+      sourceLabel: directDefaults ? translate('app-planner:context.direct') : inheritedSource,
     } : null,
   };
 }
@@ -81,7 +82,7 @@ function contextRows(
     }
     if (block.blockType === 'atom_ref') {
       const instance = stringProperty(block, 'instance') ?? 'atom';
-      if (instance !== 'atom' && instance !== 'atom-nl') return [];
+      if (instance !== 'atom') return [];
       const nodeId = stringProperty(block, 'nodeId');
       if (!nodeId) return [];
       return [{

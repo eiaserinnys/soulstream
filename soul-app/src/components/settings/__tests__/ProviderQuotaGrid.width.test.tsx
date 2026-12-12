@@ -9,7 +9,7 @@ import { ProviderQuotaGrid, type QuotaGridCell } from '../ProviderQuotaGrid';
 const cells: QuotaGridCell[] = [
   { label: '5시간', usedPercent: 24, resetAt: 1_800_000_000, short: true, kind: 'short', sevenDay: false },
   { label: '7일', usedPercent: 58, resetAt: 1_800_000_000, short: false, kind: 'weekly', sevenDay: true },
-  { label: 'Fable', usedPercent: 12, resetAt: 1_800_000_000, short: false, kind: 'weekly', sevenDay: false },
+  { label: 'Mike', usedPercent: 12, resetAt: 1_800_000_000, short: false, kind: 'weekly', sevenDay: false },
 ];
 
 function renderAt(gridWidth: number) {

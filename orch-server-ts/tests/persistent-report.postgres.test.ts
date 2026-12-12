@@ -9,7 +9,6 @@ import { CardControlPlaneService } from "../src/cards/card_control_plane_service
 import { mutateCardRouteBody } from "../src/cards/card_route_body.js";
 import { registerPersistentSessionSettingsRoutes } from "../src/session/persistent_session_settings_routes.js";
 import type { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
-import { intervenePayload } from "../src/session/session_action_command_payloads.js";
 
 // Same disposable production-schema fixture as the other PAS PostgreSQL tests.
 describe("PAS reports on production PostgreSQL schema", () => {
@@ -45,127 +44,32 @@ describe("PAS reports on production PostgreSQL schema", () => {
   });
   afterAll(async () => { await stop?.(); });
 
-  it("preserves order, replaces completely, rejects the thirteenth and writes no events", async () => {
-    for (let n = 0; n < 12; n++) expect((await reports.put('pas',entry(`r${n}`))).ok).toBe(true);
-    const before = await reports.get('pas');
-    const rejected = await reports.put('pas',entry('r12'));
-    expect(rejected).toMatchObject({ ok:false, errors:[{path:'entries',reason:expect.any(String)}] });
-    expect(await reports.get('pas')).toEqual(before);
-    await reports.put('pas',{ ...entry('r2'),title:'새 제목',state:'answered',answer:'진행' });
-    expect((await reports.get('pas'))[2]).toMatchObject({key:'r2',title:'새 제목',answer:'진행'});
-    await reports.put('pas',entry('r2'));
-    expect((await reports.get('pas'))[2]).toMatchObject({state:'open',answer:''});
-    await reports.remove('pas','r0');
-    expect(Number((await sql`SELECT COUNT(*) AS n FROM events`)[0]!.n)).toBe(0);
-    const metadata = (await sql`SELECT metadata FROM sessions WHERE session_id='pas'`)[0]!.metadata;
+  it("DELETE enforces authenticated access, refuses card entries and never calls a model", async () => {
+    await sql`UPDATE sessions SET agent_id='report-agent' WHERE session_id='pas'`;
+    const cardId=(await cards.createCard({actorKind:'agent',actorSessionId:'pas',folderId:'report-folder',title:'검수',request:'',assignee:{kind:'session',sessionId:'pas'}})).operation.target_id;
+    await cards.setCardStatus({...human,cardId,status:'review'});
+    const key=`card_${cardId}`;
+    const before=await reports.get('pas');
+    const eventCount=Number((await sql`SELECT COUNT(*) AS n FROM events`)[0]!.n);
+    expect(await reports.remove('normal',key)).toMatchObject({ok:false,code:'NOT_PERSISTENT',entries:[]});
+    await sql`SELECT session_apply_metadata_entry('pas',${JSON.stringify({type:'persistent_report',value:{entries:[]}})},'persistent_report',NOW())`;
+    expect(await reports.syncBoard('pas')).toMatchObject({ok:true,changed:true});
+    expect(Number((await sql`SELECT COUNT(*) AS n FROM events`)[0]!.n)).toBe(eventCount);
+    const metadata=(await sql`SELECT metadata FROM sessions WHERE session_id='pas'`)[0]!.metadata;
     expect(metadata).toContainEqual({type:'other',value:'유지'});
     await sql`SELECT session_apply_metadata_entry('pas',${JSON.stringify({type:'persistent_generation',value:{number:2}})},'persistent_generation',NOW())`;
-    expect((await reports.get('pas')).map(x=>x.key)).toEqual(before.filter(x=>x.key!=='r0').map(x=>x.key));
-  });
-  it("rejects non-PAS and missing card numbers with paths and current summaries", async () => {
-    expect(await reports.put('normal',entry('ordinary'))).toMatchObject({ok:false,code:'NOT_PERSISTENT',entries:[]});
-    const before = await reports.get('pas');
-    expect(await reports.put('pas',{...entry('bad-card'),card_numbers:[999999]})).toMatchObject({ok:false,errors:[{path:'card_numbers',reason:expect.any(String)}]});
     expect(await reports.get('pas')).toEqual(before);
-  });
-  it("serializes simultaneous edits without losing different keys", async () => {
-    for (const e of await reports.get('pas')) await reports.remove('pas',e.key);
-    await Promise.all([reports.put('pas',entry('left')),reports.put('pas',entry('right'))]);
-    expect((await reports.get('pas')).map(e=>e.key).sort()).toEqual(['left','right']);
-  });
-  it("notifies only changed open puts and keeps the timestamp for identical content", async () => {
-    const onPosted = vi.fn();
-    const posting = new PersistentReportService(adapted, publish, onPosted);
-    const payload = entry('posted');
-    expect(await posting.put('pas',payload)).toMatchObject({ok:true,changed:true});
-    const first = (await posting.get('pas')).find(e=>e.key==='posted')!;
-    expect(onPosted).toHaveBeenCalledTimes(1);
-    expect(onPosted).toHaveBeenCalledWith({sessionId:'pas',entry:expect.objectContaining({key:'posted',state:'open'})});
-
-    await new Promise(resolve=>setTimeout(resolve,5));
-    expect(await posting.put('pas',payload)).toMatchObject({ok:true,changed:false});
-    expect((await posting.get('pas')).find(e=>e.key==='posted')!.updated_at).toBe(first.updated_at);
-    expect(onPosted).toHaveBeenCalledTimes(1);
-
-    expect(await posting.put('pas',{...payload,context:'수정된 맥락'})).toMatchObject({ok:true,changed:true});
-    expect(onPosted).toHaveBeenCalledTimes(2);
-    expect(await posting.put('pas',{...entry('answered'),state:'answered',answer:'진행'})).toMatchObject({ok:true,changed:true});
-    expect(onPosted).toHaveBeenCalledTimes(2);
-    await posting.remove('pas','posted');
-    expect(onPosted).toHaveBeenCalledTimes(2);
-  });
-  it("repairs stale calculated entries on an identical direct PUT without reposting notifications or timeline",async()=>{
-    await sql`UPDATE sessions SET agent_id='report-agent' WHERE session_id='pas'`;
-    const cardId=(await cards.createCard({actorKind:'agent',actorSessionId:'pas',folderId:'report-folder',title:'계산 장',request:'',
-      assignee:{kind:'session',sessionId:'pas'}})).operation.target_id;
-    await cards.setCardStatus({...human,cardId,status:'blocked',blockedKind:'no_report'});
-    const onPosted=vi.fn(),timeline=vi.fn();
-    const posting=new PersistentReportService(adapted,publish,onPosted,timeline);
-    const payload=entry('same-direct');
-    await posting.put('pas',payload);
-    const direct=(await posting.get('pas')).find(e=>e.key===payload.key)!;
-    await sql`SELECT session_apply_metadata_entry('pas',${JSON.stringify({type:'persistent_report',value:{entries:[direct]}})},'persistent_report',NOW())`;
-    onPosted.mockClear();timeline.mockClear();publish.mockClear();
-    expect(await posting.put('pas',payload)).toMatchObject({ok:true,changed:true});
-    expect((await posting.get('pas')).map(e=>e.key)).toEqual([payload.key,`card_${cardId}`]);
-    expect((await posting.get('pas'))[0]).toEqual(direct);
-    expect(publish).toHaveBeenCalledTimes(1);
-    expect(onPosted).not.toHaveBeenCalled();
-    expect(timeline).not.toHaveBeenCalled();
-  });
-  it("answers one open entry once, passes reply/visible contexts and ignores nonhuman or missing entries", async () => {
-    await reports.put('pas',entry('left'));await reports.put('pas',entry('right'));
-    const context = [{key:'persistent_report_reply',content:{key:'left',option:'진행'}}, {key:'persistent_report_visible',content:{key:'left',title:'left'}}];
-    const parsed = intervenePayload('pas',{text:'left: 진행',context_items:context});
-    expect(parsed).toMatchObject({ok:true,value:{extra_context_items:context}});
-    publish.mockClear();
-    await reports.acceptReply('pas',context,{source:'browser'});
-    expect((await reports.get('pas'))[0]).toMatchObject({state:'answered',answer:'진행'});
-    expect(publish).toHaveBeenCalledTimes(1);
-    await reports.acceptReply('pas',context,{source:'browser'});
-    await reports.acceptReply('pas',[{key:'persistent_report_reply',content:{key:'gone',option:'진행'}}],{source:'browser'});
-    await reports.acceptReply('pas',[context[1]!],{source:'browser'});
-    await reports.acceptReply('pas',[{key:'persistent_report_reply',content:{key:'right',option:'진행'}}],{source:'agent'});
-    expect(publish).toHaveBeenCalledTimes(1);
-    expect((await reports.get('pas'))[1]!.state).toBe('open');
-  });
-  it("removes question-bound entries and waits for every linked card to finish", async () => {
-    const first=(await cards.createCard({...human,folderId:'report-folder',title:'첫 건',request:''})).operation.target_id;
-    const second=(await cards.createCard({...human,folderId:'report-folder',title:'둘째',request:''})).operation.target_id;
-    const numbers=(await sql`SELECT number FROM cards WHERE id IN (${first},${second}) ORDER BY number`).map(c=>Number(c.number));
-    await reports.put('pas',{...entry('both'),card_numbers:numbers});
-    await cards.setCardStatus({...human,cardId:first,status:'done'});
-    expect((await reports.get('pas')).some(e=>e.key==='both')).toBe(true);
-    await cards.setCardStatus({...human,cardId:second,status:'cancelled'});
-    expect((await reports.get('pas')).some(e=>e.key==='both')).toBe(false);
-    await cards.askQuestion({...human,cardId:first,text:'판단?',options:['진행']});
-    const question=(await cards.getCard(first))!.questions[0]!.id;
-    await reports.put('pas',{...entry('question'),question_id:question});
-    await cards.patchCard({...human,cardId:first,title:'질문 카드 제목 변경'});
-    expect((await reports.get('pas')).find(e=>e.key==='question')).toMatchObject({key:'question',title:'question',question_id:String(question)});
-    expect((await reports.get('pas')).find(e=>e.key==='question')).not.toHaveProperty('card_id');
-    expect((await reports.get('pas')).find(e=>e.key==='question')).not.toHaveProperty('card_status');
-    await cards.answerQuestion({...human,cardId:first,questionId:String(question),answer:'진행'});
-    expect((await reports.get('pas')).some(e=>e.key==='question')).toBe(false);
-
-    await sql`UPDATE cards SET assignee_kind='session',assignee_session_id='normal' WHERE id=${first}`;
-    await cards.askQuestion({actorKind:'agent',actorSessionId:'normal',cardId:first,text:'철회할 질문',options:['진행']});
-    const withdrawn=(await cards.getCard(first))!.questions.find(q=>q.answer===null)!.id;
-    await reports.put('pas',{...entry('withdrawn'),question_id:String(withdrawn)});
-    await cards.withdrawQuestion({actorKind:'agent',actorSessionId:'normal',cardId:first,questionId:String(withdrawn),reason:'대화에서 결정됨'});
-    expect((await reports.get('pas')).some(e=>e.key==='withdrawn')).toBe(false);
-  });
-  it("DELETE enforces authenticated access, emits [] and never calls a model", async () => {
-    for (const e of await reports.get('pas')) await reports.remove('pas',e.key);
-    await reports.put('pas',{...entry('seen'),kind:'see',options:undefined});
     const requireSessionAccess=vi.fn(async ({request}:any)=>{ if(request.headers.authorization!=='Bearer director') throw Object.assign(new Error('인증 필요'),{statusCode:401}); });
     const app=Fastify();
     registerPersistentSessionSettingsRoutes(app,{service:{} as PersistentSessionSettingsService,reports,requireSessionAccess});
-    expect((await app.inject({method:'DELETE',url:'/api/persistent-sessions/pas/reports/seen'})).statusCode).toBe(401);
-    const result=await app.inject({method:'DELETE',url:'/api/persistent-sessions/pas/reports/seen',headers:{authorization:'Bearer director'}});
-    expect(result.statusCode).toBe(200);
-    expect(result.json()).toMatchObject({persistent_report:[]});
-    expect(publish.mock.lastCall?.[0][0]).toMatchObject({persistent_report:[]});
+    expect((await app.inject({method:'DELETE',url:`/api/persistent-sessions/pas/reports/${key}`})).statusCode).toBe(401);
+    const published=publish.mock.calls.length;
+    const result=await app.inject({method:'DELETE',url:`/api/persistent-sessions/pas/reports/${key}`,headers:{authorization:'Bearer director'}});
+    expect(result.statusCode).toBe(422);
+    expect(result.json()).toMatchObject({code:'INVALID_REPORT',errors:[{path:'key',reason:'카드 장은 카드 상태가 바뀌면 내려갑니다'}]});
+    expect(await reports.get('pas')).toEqual(before);
+    expect(publish.mock.calls.length).toBe(published);
+    expect(Number((await sql`SELECT COUNT(*) AS n FROM events`)[0]!.n)).toBe(eventCount);
     await app.close();
   });
   it("syncs the calculated board after every committed card write",async()=>{
@@ -179,6 +83,19 @@ describe("PAS reports on production PostgreSQL schema", () => {
       expect(sync).toHaveBeenCalledTimes(4);
       expect(sync.mock.calls.every(call=>call.length===1&&call[0]===cardId)).toBe(true);
     }finally{sync.mockRestore();}
+  });
+  it("records supervisor review on the timeline without creating an owner board entry", async () => {
+    const timeline: ReportTimelineAppendEvent[] = [];
+    const service = new PersistentReportService(adapted, publish, async (_sessionId, line) => { timeline.push(line); });
+    const cardId=(await cards.createCard({actorKind:'agent',actorSessionId:'pas',folderId:'report-folder',title:'감독 검수',request:'',assignee:{kind:'session',sessionId:'normal'}})).operation.target_id;
+    await cards.requestCardReview({actorKind:'agent',actorSessionId:'normal',cardId,reviewer:'supervisor',ask:'결과 확인',report:'결과'});
+    await service.recordCardTimeline(cardId);
+    await service.syncCard(cardId);
+    expect(timeline).toEqual([expect.objectContaining({status:'supervisor_review',card_id:cardId})]);
+    expect((await service.get('pas')).filter(entry=>entry.card_id===cardId)).toHaveLength(0);
+    await cards.setCardStatus({actorKind:'agent',actorSessionId:'pas',cardId,status:'review'});
+    await service.syncCard(cardId);
+    expect((await service.get('pas')).filter(entry=>entry.card_id===cardId)).toHaveLength(1);
   });
 
   it("closes a question and removes its PAS cq_ entry when a user comment resumes the card", async () => {
@@ -238,7 +155,6 @@ describe("PAS reports on production PostgreSQL schema", () => {
       .toMatchObject({withdrawn_at:null,withdrawal_reason:null});
   });
   it("keeps one card entry current, swaps it for an open question, and removes it outside review or blocked", async () => {
-    for (const e of await reports.get('pas')) await reports.remove('pas',e.key);
     await sql`UPDATE sessions SET agent_id='report-agent' WHERE session_id='pas'`;
     const cardId=(await cards.createCard({actorKind:'agent',actorSessionId:'pas',actorUserId:null,folderId:'report-folder',
       title:'카드 장 동기화',request:'요청',assignee:{kind:'session',sessionId:'pas'}})).operation.target_id;
@@ -281,7 +197,6 @@ describe("PAS reports on production PostgreSQL schema", () => {
     expect((await reports.get('pas')).some(e=>e.key===`card_${cardId}`)).toBe(false);
   });
   it("removes card and question entries from connected and other boards on hold, keeps the question answerable, and restores only the card entry", async () => {
-    for (const e of await reports.get('pas')) await reports.remove('pas',e.key);
     await sql`UPDATE sessions SET agent_id='report-agent' WHERE session_id='pas'`;
     await sql`UPDATE cards SET assignee_kind='agent',assignee_agent_id='report-agent',assignee_session_id=NULL WHERE assignee_session_id='pas'`;
     await sql`INSERT INTO sessions(session_id,folder_id,node_id,metadata,agent_id) VALUES
@@ -294,7 +209,8 @@ describe("PAS reports on production PostgreSQL schema", () => {
     const questionId=String((await cards.getCard(cardId))!.questions[0]!.id);
     expect((await reports.putQuestion('pas',questionId)).ok).toBe(true);
     expect((await reports.get('pas')).map(e=>e.key)).toEqual([`cq_${questionId}`]);
-    expect((await reports.put('pas-unrelated-on-hold',{...entry('ordinary-card'),card_numbers:[number]})).ok).toBe(true);
+    const legacy={...entry('ordinary-card'),card_numbers:[number],state:'open',answer:'',updated_at:new Date().toISOString()};
+    await sql`SELECT session_apply_metadata_entry('pas-unrelated-on-hold',${JSON.stringify({type:'persistent_report',value:{entries:[legacy]}})},'persistent_report',NOW())`;
 
     await cards.setCardStatus({...human,cardId,status:'on_hold'});
     expect((await reports.get('pas')).some(e=>e.key===`cq_${questionId}`||e.key===`card_${cardId}`)).toBe(false);
@@ -349,7 +265,7 @@ describe("PAS reports on production PostgreSQL schema", () => {
     await sql`UPDATE sessions SET metadata=${sql.json([{ type: "other", value: "test cleanup" }])}
       WHERE session_id IN ('hold-owner-a','hold-owner-b')`;
   });
-  it("links only persistent creator and operation sessions and rejects PAS-owned keys and card numbers", async () => {
+  it("links only persistent creator and operation sessions", async () => {
     const enabled=[{type:'persistent_session',value:{enabled:true}}];
     await sql`UPDATE cards SET assignee_kind='agent',assignee_agent_id='report-agent',assignee_session_id=NULL WHERE assignee_session_id='pas'`;
     await sql`UPDATE sessions SET agent_id='report-agent' WHERE session_id='pas'`;
@@ -358,7 +274,6 @@ describe("PAS reports on production PostgreSQL schema", () => {
     await sql`UPDATE sessions SET agent_id='report-agent' WHERE session_id='normal'`;
     const creatorCard=(await cards.createCard({actorKind:'agent',actorSessionId:'pas',actorUserId:null,folderId:'report-folder',
       title:'생성 카드',request:'요청'})).operation.target_id;
-    const creatorNumber=(await cards.getCard(creatorCard))!.card.number!;
     await cards.setCardStatus({...human,cardId:creatorCard,status:'review'});
     expect((await reports.get('pas')).some(e=>e.key===`card_${creatorCard}`)).toBe(true);
     expect((await reports.get('pas-unrelated'))).toEqual([]);
@@ -380,16 +295,8 @@ describe("PAS reports on production PostgreSQL schema", () => {
     expect((await reports.get('pas')).some(e=>e.key===`card_${nonpersistent}`)).toBe(false);
     expect((await reports.get('pas-unrelated')).some(e=>e.key===`card_${nonpersistent}`)).toBe(false);
 
-    expect(await reports.put('pas',{...entry('card_reserved'),key:'card_reserved'})).toMatchObject({ok:false,errors:[{path:'key',reason:'서버가 쓰는 key입니다'}]});
-    expect(await reports.put('pas',{...entry('cq_reserved'),key:'cq_reserved'})).toMatchObject({ok:false,errors:[{path:'key',reason:'서버가 쓰는 key입니다'}]});
-    expect(await reports.put('pas',{...entry('linked-card'),card_numbers:[creatorNumber]}))
-      .toMatchObject({ok:false,errors:[{path:'card_numbers',reason:'이 카드는 서버가 판에 올립니다. 담당이 상황판과 카드 질문을 쓰게 하세요'}]});
-    const unrelated=(await cards.createCard({...human,folderId:'report-folder',title:'무관한 카드',request:'요청'})).operation.target_id;
-    const unrelatedNumber=(await cards.getCard(unrelated))!.card.number!;
-    expect((await reports.put('pas',{...entry('unrelated-card'),card_numbers:[unrelatedNumber]})).ok).toBe(true);
   });
   it("links a child card through its assigned parent only when the parent creator is persistent", async () => {
-    for (const e of await reports.get('pas')) await reports.remove('pas',e.key);
     await sql`UPDATE sessions SET agent_id='report-agent' WHERE session_id IN ('pas','normal')`;
     await sql`INSERT INTO sessions(session_id,folder_id,node_id,metadata,agent_id)
       VALUES('pas-child-worker','report-folder','test-node','[]','report-agent'),
@@ -401,10 +308,7 @@ describe("PAS reports on production PostgreSQL schema", () => {
       title:'담당 세션의 자식 카드',request:'요청'})).operation.target_id;
     expect(parent).not.toBe(child);
     await cards.setCardStatus({...human,cardId:child,status:'review'});
-    const childNumber=(await cards.getCard(child))!.card.number!;
     expect((await reports.get('pas')).some(e=>e.key===`card_${child}`)).toBe(true);
-    expect(await reports.put('pas',{...entry('linked-child'),card_numbers:[childNumber]}))
-      .toMatchObject({ok:false,errors:[{path:'card_numbers',reason:'이 카드는 서버가 판에 올립니다. 담당이 상황판과 카드 질문을 쓰게 하세요'}]});
 
     const nonpersistentParent=(await cards.createCard({actorKind:'agent',actorSessionId:'normal',actorUserId:null,folderId:'report-folder',
       title:'일반 세션 부모 카드',request:'요청',assignee:{kind:'session',sessionId:'nonpersistent-child-worker'}})).operation.target_id;
@@ -419,8 +323,7 @@ describe("PAS reports on production PostgreSQL schema", () => {
     for (const {session_id} of boardSessions)
       expect((await reports.get(session_id)).some(e=>e.key===`card_${nonpersistentChild}`)).toBe(false);
   });
-  it("replaces a legacy PAS card entry and respects manual dismissal until the card changes", async () => {
-    for (const e of await reports.get('pas')) await reports.remove('pas',e.key);
+  it("replaces a legacy PAS card entry and keeps the card entry up until the status changes", async () => {
     await sql`UPDATE cards SET assignee_kind='agent',assignee_agent_id='report-agent',assignee_session_id=NULL WHERE assignee_session_id='pas'`;
     await sql`UPDATE sessions SET agent_id='report-agent' WHERE session_id='pas'`;
     const cardId=(await cards.createCard({actorKind:'agent',actorSessionId:'pas',actorUserId:null,folderId:'report-folder',
@@ -431,25 +334,16 @@ describe("PAS reports on production PostgreSQL schema", () => {
     await cards.setCardStatus({...human,cardId,status:'review'});
     expect((await reports.get('pas')).map(e=>e.key)).toEqual([`card_${cardId}`]);
 
-    await reports.remove('pas',`card_${cardId}`);
-    expect((await reports.get('pas')).some(e=>e.key===`card_${cardId}`)).toBe(false);
+    expect((await reports.remove('pas',`card_${cardId}`)).ok).toBe(false);
+    expect((await reports.get('pas')).some(e=>e.key===`card_${cardId}`)).toBe(true);
     await cards.addComment({...human,cardId,body:'기록만 남깁니다'});
-    expect((await reports.get('pas')).some(e=>e.key===`card_${cardId}`)).toBe(false);
+    expect((await reports.get('pas')).some(e=>e.key===`card_${cardId}`)).toBe(true);
     await cards.updateCardNow({actorKind:'agent',actorSessionId:'pas',cardId,now:'상황판 변경',turn:'user',ask:'상황판 확인'});
-    expect(await reports.get('pas')).toEqual([]);
+    expect((await reports.get('pas')).map(e=>e.key)).toEqual([`card_${cardId}`]);
     await cards.setCardStatus({...human,cardId,status:'blocked',blockedKind:'no_report'});
     expect((await reports.get('pas')).map(e=>e.key)).toEqual([`card_${cardId}`]);
   });
-  it("keeps a see entry unchanged when a reply context is received", async () => {
-    await reports.put('pas',{...entry('see-only'),kind:'see',options:undefined});
-    const before=await reports.get('pas');
-    publish.mockClear();
-    await reports.acceptReply('pas',[{key:'persistent_report_reply',content:{key:'see-only',option:'확인'}}],{source:'browser'});
-    expect(await reports.get('pas')).toEqual(before);
-    expect(publish).not.toHaveBeenCalled();
-  });
-  it("places a card question as a cq_ board entry, replaces on resend and keeps it when twelve direct entries fill the board", async () => {
-    for (const e of await reports.get('pas')) if(!e.key.startsWith('cq_')) await reports.remove('pas',e.key);
+  it("places a card question as a cq_ board entry and replaces on resend", async () => {
     const cardId=(await cards.createCard({...human,folderId:'report-folder',title:'판 게시',request:''})).operation.target_id;
     await sql`UPDATE cards SET created_session_id='pas' WHERE id=${cardId}`;
     await cards.askQuestion({...human,cardId,text:'게시할 질문',options:['진행','중단']});
@@ -460,15 +354,9 @@ describe("PAS reports on production PostgreSQL schema", () => {
     expect(placed.card_numbers).toEqual([(await cards.getCard(cardId))!.card.number]);
     await reports.putQuestion('pas',questionId);
     expect((await reports.get('pas')).filter(e=>e.key===`cq_${questionId}`)).toHaveLength(1);
-    for (const e of await reports.get('pas')) if(!e.key.startsWith('cq_')) await reports.remove('pas',e.key);
-    for (let n=0;n<12;n++) expect((await reports.put('pas',entry(`fill${n}`))).ok).toBe(true);
-    expect(await reports.putQuestion('pas',questionId)).toMatchObject({ok:true});
-    expect((await reports.get('pas')).some(e=>e.key===`cq_${questionId}`)).toBe(true);
-    expect(await reports.get('pas')).toHaveLength(13);
     expect((await cards.getCard(cardId))!.questions).toHaveLength(1);
   });
   it("clips a long card title and question text with an ellipsis and leaves exact lengths untouched", async () => {
-    for (const e of await reports.get('pas')) if(!e.key.startsWith('cq_')) await reports.remove('pas',e.key);
     const placed = async (title: string, text: string) => {
       const cardId=(await cards.createCard({...human,folderId:'report-folder',title,request:''})).operation.target_id;
       await sql`UPDATE cards SET created_session_id='pas' WHERE id=${cardId}`;
@@ -490,7 +378,6 @@ describe("PAS reports on production PostgreSQL schema", () => {
     expect(spaced.title).toBe('ㄱ'.repeat(22)+'…');
   });
   it("answers a card question from the board, acknowledges a same-option resend and rejects a conflict or invalid option", async () => {
-    for (const e of await reports.get('pas')) await reports.remove('pas',e.key);
     const cardId=(await cards.createCard({...human,folderId:'report-folder',title:'판 답',request:''})).operation.target_id;
     await cards.askQuestion({...human,cardId,text:'답할 질문',options:['진행','중단']});
     const questionId=String((await cards.getCard(cardId))!.questions.at(-1)!.id);
@@ -570,7 +457,7 @@ describe("PAS reports on production PostgreSQL schema", () => {
       ('sup-a','report-folder','test-node',NULL,${sql.json(enabled)}),
       ('sup-b','report-folder','test-node',NULL,${sql.json(enabled)})`;
     const timeline: { sessionId: string; line: ReportTimelineAppendEvent }[] = [];
-    const questionReports = new PersistentReportService(adapted, publish, undefined, async (sessionId, line) => {
+    const questionReports = new PersistentReportService(adapted, publish, async (sessionId, line) => {
       timeline.push({ sessionId, line });
     });
     const withBoard = new CardControlPlaneService(adapted, dbPort, undefined, undefined, publish, undefined, undefined, async ({ cardId, questionId }) => {

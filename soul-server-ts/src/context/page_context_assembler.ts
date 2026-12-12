@@ -27,7 +27,7 @@ export interface GuidancePageContextCandidate extends CandidateBase {
 
 export interface AtomRefPageContextCandidate extends CandidateBase {
   category: "atom_ref";
-  instance: "atom" | "atom-nl";
+  instance: "atom";
   nodeId: string;
   depth: number;
   titlesOnly: boolean;
@@ -222,7 +222,7 @@ export class DefaultPageContextAssembler implements PageContextAssembler {
       return [{
         ...candidate.sourceManifest,
         chars,
-        token_estimate: Math.ceil(chars / 4),
+        token_estimate: null,
         truncated: candidate.sourceManifest.truncated || observed?.truncated === true,
         anchor_count: observed?.anchorCount ?? candidate.sourceManifest.anchor_count,
       }];

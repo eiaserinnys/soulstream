@@ -1,5 +1,6 @@
 import { forwardRef } from "react";
 import type { ListProps } from "react-virtuoso";
+import { noticeInput } from "@soulstream/wire-schema/conversation-visibility";
 import type { MessageOrGroup } from "../../lib/grouping";
 import type { ChatTimelineItem } from "./ChatView.thinking-indicator";
 
@@ -58,24 +59,54 @@ function isUserRow(item: ChatTimelineItem | undefined): boolean {
     || (item?.type === "single" && (item.msg.role === "user" || item.msg.role === "intervention"));
 }
 
+function isChatUiRow(item: ChatTimelineItem | undefined): boolean {
+  return item?.type === "single" && item.msg.role === "assistant" && item.msg.ui !== undefined;
+}
+
+function isNoticeInput(item: ChatTimelineItem | undefined): boolean {
+  return item?.type === "single" && (item.msg.role === "user" || item.msg.role === "intervention")
+    && noticeInput(item.msg.callerInfo, item.msg.content, item.msg.contextItems) !== null;
+}
+
+function isOneLineRow(item: ChatTimelineItem | undefined): boolean {
+  return isReportTimelineRow(item) || isNoticeInput(item);
+}
+
+function spacingOnlyWhereNoticeLineIsDrawn(previous: ChatTimelineItem | undefined, next: ChatTimelineItem | undefined): string[] {
+  const top = isOneLineRow(previous) ? []
+    : [isChatUiRow(previous) ? "has-[[data-slot=notice-input-row]]:pt-6" : "has-[[data-slot=notice-input-row]]:pt-2"];
+  const bottom = isOneLineRow(next) ? []
+    : isUserRow(next) ? ["has-[[data-slot=notice-input-row]]:pb-7"]
+    : [isChatUiRow(next) ? "has-[[data-slot=notice-input-row]]:pb-6" : "has-[[data-slot=notice-input-row]]:pb-2"];
+  return ["has-[[data-slot=notice-input-row]]:block", ...top, ...bottom];
+}
+
 export function manuscriptItemSpacingClass(
   item: ChatTimelineItem,
   previous: ChatTimelineItem | undefined,
   next: ChatTimelineItem | undefined,
 ): string {
+  if (isChatUiRow(item)) {
+    const spacing = [
+      ...(previous && !isUserRow(previous) && !isChatUiRow(previous) ? ["pt-4"] : []),
+      ...(next && !isUserRow(next) ? ["pb-4"] : []),
+    ];
+    return spacing.length === 0 ? "contents" : spacing.join(" ");
+  }
   // Former adjacent margins collapsed to mt-10. Preserve that gap using pb-5 + pt-5.
   // Read neighboring data rows, so virtual unmounting cannot change the spacing.
   if (isReportTimelineRow(item)) {
     const spacing = [
-      ...(!isReportTimelineRow(previous) ? ["pt-2"] : []),
-      ...(!isReportTimelineRow(next) ? ["pb-2"] : []),
+      ...(!isOneLineRow(previous) ? ["pt-2"] : []),
+      ...(!isOneLineRow(next) ? ["pb-2"] : []),
     ];
     return spacing.length === 0 ? "contents" : spacing.join(" ");
   }
 
-  return isUserRow(item) && isUserRow(previous)
+  const userSpacing = isUserRow(item) && isUserRow(previous)
     ? MANUSCRIPT_ADJACENT_USER_ROW_CLASS_NAME
     : "contents";
+  return isNoticeInput(item) ? [userSpacing, ...spacingOnlyWhereNoticeLineIsDrawn(previous, next)].join(" ") : userSpacing;
 }
 
 /** Virtuoso's absolute viewport owns width; its measured list owns insets. */

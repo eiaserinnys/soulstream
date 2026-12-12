@@ -6,7 +6,7 @@ export default defineConfig({
   outDir: join(process.env.SOUL_DIST_DIR ?? "dist", "runner"),
   format: ["esm"],
   platform: "node",
-  target: "node22",
+  target: "node24",
   clean: false,
   splitting: false,
   sourcemap: true,

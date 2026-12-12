@@ -6,7 +6,6 @@
  */
 import type { Logger } from "pino";
 
-import type { AgentConfigService } from "../agent_config_service.js";
 import type { NewSessionAgentProfileSource } from "../agent_profile_source.js";
 import type { AgentRegistry } from "../agent_registry.js";
 import type { CatalogService } from "../catalog/catalog_service.js";
@@ -40,7 +39,6 @@ export interface ChatUiPublisher {
 }
 
 export interface McpRuntime {
-  persistentReports?: Pick<import("../control_plane/persistent_report_host_client.js").PersistentReportHostClient, "put" | "remove">;
   producedAttachments?: ReturnType<typeof createProducedAttachmentRegistration>;
   attachmentMaterializer?: ReturnType<typeof createAttachmentMaterializer>;
   nodeId: string;
@@ -57,7 +55,6 @@ export interface McpRuntime {
   >;
   agentRegistry: AgentRegistry;
   agentProfileSource?: NewSessionAgentProfileSource;
-  agentConfigService?: AgentConfigService;
   mcpConfigService?: McpConfigService;
   catalogService: CatalogService;
   /** This node's model catalogue, for backend lookups that must not go through the task manager. */
@@ -65,6 +62,7 @@ export interface McpRuntime {
   logger: Logger;
   /** 미설정 시 multi-node 도구는 등록되되 호출 시 `{error: ...}` 반환. */
   orch?: OrchProxyConfig;
+  messageOutbox?: Pick<import("../upstream/event_outbox.js").EventOutbox, "append">;
   /** Present only when WORKTREE_MCP_ENABLED and startup validation succeeded. */
   worktreeService?: WorktreeService;
   /** Durable event publisher used by the internal publish_chat_ui tool. */
@@ -74,6 +72,7 @@ export interface McpRuntime {
    * 생략하면 200ms·400ms를 실제로 기다린다.
    */
   sessionProfileLookupSleep?: (ms: number) => Promise<void>;
+  toolSequenceBudgetMs?: number;
   /**
    * `observe_node_services` 읽기 전용 Haniel client 설정.
    * dashboard(status/services/logs)와 orch(pending/nodes)는 주소와 토큰이 다르다.
@@ -89,6 +88,8 @@ export interface NodeServicesObservationEndpointConfig {
   tokenFile?: string;
   /** 볼트 출처: VAULT_TOKEN·VAULT_ADDR이 든 dotenv 파일. tokenFile과 정확히 하나만 둔다. */
   vaultEnvFile?: string;
+  vaultSecretPath?: string;
+  vaultSecretKey?: string;
 }
 
 export interface NodeServicesObservationConfig {

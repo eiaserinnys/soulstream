@@ -6,8 +6,6 @@ import { useAuthStore } from '../../../store/authStore';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { resetAuthScopeForTest } from '../../../lib/auth-scope';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
-
 jest.mock('expo-file-system', () => ({
   File: jest.fn().mockImplementation((uri: string) => {
     const bytes = new TextEncoder().encode(
@@ -67,7 +65,7 @@ test('path-only HTML chip drops the HEAD size and reads the document body from t
   expect(fetch).toHaveBeenCalledWith(
     'https://chat.test/api/attachments/files?nodeId=uploader-node&path=%2Fincoming%2Freport.html',
     expect.objectContaining({ method: 'HEAD' }));
-  const bodyCall = fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method !== 'HEAD')!;
+  const bodyCall = fetch.mock.calls.find(([url, init]) => String(url).includes('/api/attachments/files') && (init as RequestInit | undefined)?.method !== 'HEAD')!;
   expect(bodyCall[0]).toContain('/api/attachments/files?');
   expect(new Headers((bodyCall[1] as RequestInit).headers).get('range')).toBe('bytes=0-1048575');
   expect(new Headers((bodyCall[1] as RequestInit).headers).get('authorization')).toBe('Bearer preview-jwt');

@@ -1,24 +1,26 @@
 /** @vitest-environment jsdom */
 
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PersistentSessionChatView } from "./PersistentSessionChatView";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const { getSession, setDisplaySettings, settingsState } = vi.hoisted(() => ({
   getSession: vi.fn(),
   setDisplaySettings: vi.fn(),
   settingsState: { current: null as {sessionId:string} | null },
 }));
-const { deckProps } = vi.hoisted(() => ({ deckProps: { current: null as Record<string, any> | null } }));
+const { chatProps } = vi.hoisted(() => ({ chatProps: { current: null as Record<string, any> | null } }));
 
 vi.mock("@seosoyoung/soul-ui", async () => {
   const React = await import("react");
   return {
-    ChatView: () => React.createElement("div", { "data-testid": "chat-view" }),
+    ChatView: (props: Record<string, any>) => { chatProps.current = props; return React.createElement("div", { "data-testid": "chat-view" }); },
+    NoticeInputLinesProvider: ({ children }: { children: ReactNode }) => children,
     ReportTimelineRowProvider: ({ children }: { children: ReactNode }) => React.createElement("div", { "data-testid": "report-timeline-provider" }, children),
-    useDashboardStore: Object.assign((selector: (state: { setPersistentSessionDisplaySettings: typeof setDisplaySettings }) => unknown) => selector({ setPersistentSessionDisplaySettings: setDisplaySettings, persistentReports: {}, persistentSessionDisplaySettings: settingsState.current } as any), {
-      getState: () => ({ persistentReports: {}, persistentSessionDisplaySettings: settingsState.current, setPersistentReport: vi.fn() }),
+    useDashboardStore: Object.assign((selector: (state: { setPersistentSessionDisplaySettings: typeof setDisplaySettings }) => unknown) => selector({ setPersistentSessionDisplaySettings: setDisplaySettings, persistentSessionDisplaySettings: settingsState.current } as any), {
+      getState: () => ({ persistentSessionDisplaySettings: settingsState.current }),
     }),
   };
 });
@@ -26,10 +28,8 @@ vi.mock("@seosoyoung/soul-ui", async () => {
 vi.mock("../lib/persistent-sessions", () => ({
   createPersistentSessionsApi: () => ({ get: getSession }),
 }));
-vi.mock('@seosoyoung/soul-ui/components/persistent-report/PersistentReportProvider',()=>({PersistentReportProvider:({children}:{children:ReactNode})=>children}));
-vi.mock('./PersistentReportDeck',()=>({PersistentReportDeck:(props:Record<string, any>)=>{deckProps.current=props;return <section data-testid="report-deck" data-bubble={Boolean(props.seat?.layout)}/>;}}));
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 describe("PersistentSessionChatView", () => {
   let root: Root | undefined;
@@ -38,10 +38,7 @@ describe("PersistentSessionChatView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     settingsState.current=null;
-    deckProps.current=null;
-    host = document.createElement("div");
-    document.body.appendChild(host);
-    root = createRoot(host);
+    ({ container: host, root } = createDomView());
   });
 
   afterEach(() => {
@@ -58,6 +55,7 @@ describe("PersistentSessionChatView", () => {
 
     act(() => root?.render(<PersistentSessionChatView sessionId="pas-1" />));
     expect(host?.querySelector('[data-testid="chat-view"]')).not.toBeNull();
+    expect(chatProps.current?.hideCardStatusTimelineRows).toBeUndefined();
     expect(host?.querySelector('[data-testid="report-timeline-provider"]')).not.toBeNull();
     expect(getSession).toHaveBeenCalledWith("pas-1");
     expect(setDisplaySettings).toHaveBeenNthCalledWith(1, "pas-1", null);
@@ -85,42 +83,17 @@ describe("PersistentSessionChatView", () => {
     expect(setDisplaySettings).toHaveBeenLastCalledWith("ordinary", null);
   });
   it("renders immediately without fetching settings when the caller disables loading", async () => {
-    act(() => root?.render(<PersistentSessionChatView sessionId="pas-inline" showReport loadDisplaySettings={false} />));
+    act(() => root?.render(<PersistentSessionChatView sessionId="pas-inline" hideCardStatusTimelineRows loadDisplaySettings={false} />));
     expect(host?.querySelector('[data-testid="chat-view"]')).not.toBeNull();
-    expect(host?.querySelector('[data-testid="report-deck"]')).not.toBeNull();
+    expect(chatProps.current?.hideCardStatusTimelineRows).toBe(true);
     expect(getSession).not.toHaveBeenCalled();
     expect(setDisplaySettings).not.toHaveBeenCalled();
-  });
-  it("connects the report deck to the production card expansion and status renderer", async () => {
-    const entry = { key: "card_example", kind: "see" as const, title: "카드 장", card_numbers: [], card_id: "card-id", card_status: "review", context: "", action: "", options: [], state: "open" as const, answer: "", updated_at: "first" };
-    act(() => root?.render(<PersistentSessionChatView sessionId="pas-card" showReport loadDisplaySettings={false} reportEntries={[entry]} />));
-    expect(deckProps.current?.renderCardDetails).toBeTypeOf("function");
-    expect(deckProps.current?.renderCardStatus).toBeTypeOf("function");
-    const lookupCards = vi.fn().mockResolvedValue(undefined);
-    const detail = deckProps.current!.renderCardDetails(entry, lookupCards);
-    const status = deckProps.current!.renderCardStatus(entry);
-    expect(detail.type).toBeTypeOf("function");
-    expect(detail.props.entry).toBe(entry);
-    expect(detail.props.lookupCards).toBe(lookupCards);
-    expect(status.props.entry).toBe(entry);
-  });
-  it.each(['success','failure'])('defers only while settings load, then renders the available report after %s',async outcome=>{
-    let resolve!: (value:unknown)=>void, reject!: (reason:unknown)=>void;
-    getSession.mockReturnValue(new Promise((yes,no)=>{resolve=yes;reject=no;}));
-    const seat={ready:true,target:null,body:null,layout:null};
-    act(()=>root?.render(<PersistentSessionChatView sessionId="a" showReport reportSeat={seat}/>));
-    expect(host?.querySelector('[data-testid="report-deck"]')).toBeNull();
-    await act(async()=>{if(outcome==='failure')reject(new Error('offline'));else resolve({session:{persistent:true,settings:{show_character:true}}});});
-    expect(host?.querySelector('[data-testid="report-deck"]')?.getAttribute('data-bubble')).toBe('false');
-    getSession.mockReturnValue(new Promise(()=>{}));
-    act(()=>root?.render(<PersistentSessionChatView sessionId="b" showReport reportSeat={seat}/>));
-    expect(host?.querySelector('[data-testid="report-deck"]')).toBeNull();
   });
   it.each(['hang','failure'])('keeps listed settings and renders without waiting for a GET that will %s',async outcome=>{
     settingsState.current={sessionId:'listed'};
     getSession.mockReturnValue(outcome==='hang'?new Promise(()=>{}):Promise.reject(new Error('offline')));
-    await act(async()=>root?.render(<PersistentSessionChatView sessionId="listed" showReport/>));
-    expect(host?.querySelector('[data-testid="report-deck"]')).not.toBeNull();
+    await act(async()=>root?.render(<PersistentSessionChatView sessionId="listed" hideCardStatusTimelineRows/>));
+    expect(host?.querySelector('[data-testid="chat-view"]')).not.toBeNull();
     expect(setDisplaySettings).not.toHaveBeenCalledWith('listed',null);
   });
 });

@@ -1,3 +1,4 @@
+import { usePublishOriginsSync } from '../store/publishOriginsStore';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
@@ -52,6 +53,7 @@ import { parseSessionSearchIntentUrl, type SessionSearchLinkIntent } from './ses
 import { useAuthenticatedStartupReady } from './authenticatedStartupReady';
 import { openTabletCardFromRoot, openTabletSessionFromRoot } from './tabletSessionNavigation';
 import { parseNotificationTarget, type NotificationTarget } from './notificationTarget';
+import { applyAccountLanguage, getLanguageRevision, translate } from '../i18n/appI18n';
 
 type PendingSessionSearchIntent = {
   readonly id: number;
@@ -67,7 +69,7 @@ export function RootNavigator({
   const device = useDeviceType();
   const leavePersistent = useRef<(() => void) | null>(null);
   const onPersistentLeaveReady = useCallback((leave: (() => void) | null) => { leavePersistent.current = leave; }, []);
-  const openPersistentReport = useRef<((sessionId: string, entryKey: string, onOpen: () => void) => void) | null>(null);
+  const openPersistentReport = useRef<((sessionId: string, onOpen: () => void) => void) | null>(null);
   const onReportOpenReady = useCallback((open: typeof openPersistentReport.current) => { openPersistentReport.current = open; }, []);
   const serverUrl = useSettingsStore((s) => s.serverUrl);
   const wallpaper = useSettingsStore((s) => s.wallpaper);
@@ -104,6 +106,7 @@ export function RootNavigator({
   );
   useUsageWidgetDeepLink(device, usageDestinationReady);
   useAgentPortraitSync();
+  usePublishOriginsSync();
 
   useEffect(() => {
     const refresh = () => setUiStoreHydrated(
@@ -136,10 +139,10 @@ export function RootNavigator({
       if (parsed.kind === 'invalid') {
         setPendingSessionIntent(null);
         Alert.alert(
-          '세션 링크를 열 수 없습니다',
+          translate('app-shell:rootNavigation.cantOpenSessionLink'),
           parsed.reason === 'invalid_event'
-            ? '이벤트 번호가 잘못되었습니다.'
-            : '세션 번호가 비어 있습니다.',
+            ? translate('app-shell:rootNavigation.theEventNumberIsInvalid')
+            : translate('app-shell:rootNavigation.theSessionNumberIsMissing'),
         );
         return;
       }
@@ -197,12 +200,12 @@ export function RootNavigator({
     const offerPhoneIntentRetry = () => {
       if (!active || nextSessionIntentId.current !== id) return;
       Alert.alert(
-        '폴더 연결을 확인하지 못했습니다',
-        '세션을 열지 못했습니다. 잠시 후 다시 시도할 수 있습니다.',
+        translate('app-shell:rootNavigation.couldntVerifyTheLinkedFolder'),
+        translate('app-shell:rootNavigation.couldntOpenTheSessionTryAgainShortly'),
         [
-          { text: '닫기', style: 'cancel' },
+          { text: translate('ui:common.close'), style: 'cancel' },
           {
-            text: '다시 시도',
+            text: translate('ui:common.retry'),
             onPress: () => {
               if (nextSessionIntentId.current === id) {
                 setSessionIntentRetryGeneration((current) => current + 1);
@@ -266,11 +269,13 @@ export function RootNavigator({
     if (!serverUrl || !jwt) return;
     let cancelled = false;
     const scope = captureAuthScope();
+    const languageRevision = getLanguageRevision();
     createApiClient(serverUrl, { authScope: scope })
       .getUserPreferences()
       .then((response) => {
         if (!cancelled && isAuthScopeCurrent(scope)) {
           applyUserPreferences(response.preferences);
+          if (languageRevision === getLanguageRevision()) applyAccountLanguage(response.preferences.language);
         }
       })
       .catch(() => {
@@ -319,7 +324,7 @@ export function RootNavigator({
         openPhoneCard(navigationRef, target.cardId);
       } else openTabletCardFromRoot(navigationRef, leavePersistent.current, target.cardId);
     } else {
-      openPersistentReport.current?.(target.sessionId, target.entryKey, () => {
+      openPersistentReport.current?.(target.sessionId, () => {
         if (device === 'phone') navigationRef.navigate('PersistentTab', { screen: 'PersistentSession', pop: true });
         else (navigationRef as any).navigate('PersistentSession');
       });

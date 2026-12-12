@@ -11,9 +11,7 @@ const hasOwn = (value: object, key: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(value, key);
 
 function error(code: "DIV_BY_ZERO" | "OUT_OF_RANGE"): Value {
-  return code === "DIV_BY_ZERO"
-    ? { type: "error", code, message: "0으로 나눌 수 없습니다" }
-    : { type: "error", code, message: "값이 표현 범위를 벗어났습니다" };
+  return { type: "error", code };
 }
 
 function numberValue(base: number, dims: Record<string, number>): Value {

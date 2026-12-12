@@ -28,6 +28,9 @@ export default defineConfig({
     alias: soulUiAliases,
   },
   test: {
+    // 부하 중 워커 경쟁으로 기본 5초가 걸린다. 앱 jest 설정과 같은 60초를 쓴다.
+    testTimeout: 60000,
+    hookTimeout: 60000,
     setupFiles: [`${PROJECT_ROOT}/packages/soul-ui/test-i18n-setup.ts`],
     include: ["client/**/*.test.ts", "client/**/*.test.tsx"],
     environment: "node",

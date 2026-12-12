@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Keyboard, Platform, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTokens } from '../../theme';
@@ -16,6 +17,7 @@ export function FloatingSessionComposer({ api, style, composerStyle, triggerStyl
   onCoveredHeightChange(height: number): void;
   onSessionCreated?(sessionId: string): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const [expanded, setExpanded] = useState(false);
   const [opened, setOpened] = useState(false);
@@ -29,11 +31,11 @@ export function FloatingSessionComposer({ api, style, composerStyle, triggerStyl
     </View> : null}
     {Platform.OS === 'ios' && !expanded ? <View testID="home-session-composer-trigger-slot" pointerEvents="box-none" style={[{ alignItems: 'flex-end' }, triggerStyle]}>
         <GlassButton testID="home-session-composer-trigger" surfaceTestID="home-session-composer-trigger-surface"
-          accessibilityLabel="새 대화" variant="primary" borderRadius={t.foundation.radius.capsule}
+          accessibilityLabel={translate('app-planner:composer.newChat')} variant="primary" borderRadius={t.foundation.radius.capsule}
           contentStyle={{ paddingHorizontal: t.uiSpacing.lg, gap: t.uiSpacing.xs }} onPress={() => { setOpened(true); setExpanded(true); }}>
           {({ contentColor }) => (<>
             <Ionicons name="add" size={t.iconSize.standard} color={contentColor} />
-            <Text style={{ ...t.foundation.typography.body, fontWeight: '600', color: contentColor }}>새 대화</Text>
+            <Text style={{ ...t.foundation.typography.body, fontWeight: '600', color: contentColor }}>{translate('app-planner:composer.newChat')}</Text>
           </>)}
         </GlassButton>
       </View> : null}

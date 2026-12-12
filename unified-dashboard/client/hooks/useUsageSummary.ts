@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import {
   applyUsageSummaryOutcome,
   selectUsageSummaryNode,
@@ -73,23 +74,25 @@ export function useUsageSummary({
     let active = true;
     setState((current) => {
       const scoped = current.scopeKey === scopeKey ? current : emptyState(scopeKey);
-      return { ...scoped, loading: true, evaluatedAtMs: Date.now() };
+      return scoped.lastSuccess && !scoped.hideSummary ? scoped : { ...scoped, loading: true };
     });
 
     const load = async () => {
       try {
         const summary = await fetchUsageSummary(request);
         if (!active) return;
+        const evaluatedAtMs = Date.now();
         setState((current) => ({
-          ...applyUsageSummaryOutcome(current, { scopeKey, outcome: "success", status: null, summary }),
-          evaluatedAtMs: Date.now(),
+          ...retainEqualValue(current, applyUsageSummaryOutcome(current, { scopeKey, outcome: "success", status: null, summary })),
+          evaluatedAtMs,
         }));
       } catch (caught) {
         if (!active) return;
         const status = statusOf(caught);
+        const evaluatedAtMs = Date.now();
         setState((current) => ({
-          ...applyUsageSummaryOutcome(current, { scopeKey, outcome: "error", status, summary: null }),
-          evaluatedAtMs: Date.now(),
+          ...retainEqualValue(current, applyUsageSummaryOutcome(current, { scopeKey, outcome: "error", status, summary: null })),
+          evaluatedAtMs,
         }));
       }
     };

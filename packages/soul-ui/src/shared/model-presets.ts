@@ -1,7 +1,9 @@
+import type { Translate } from "@soulstream/i18n";
 import type { ModelPresetAvailability } from "../lib/model-preset-availability";
 
 export async function fetchNodeModelPresets(
   nodeId: string,
+  t: Translate,
   fetchImplementation: typeof globalThis.fetch = globalThis.fetch,
   signal?: AbortSignal,
 ): Promise<ModelPresetAvailability[]> {
@@ -14,7 +16,7 @@ export async function fetchNodeModelPresets(
     },
   );
   if (!response.ok) {
-    throw new Error(`모델 목록을 불러오지 못했습니다 (${response.status})`);
+    throw new Error(t("shared.modelPresets.loadFailed", { status: response.status }));
   }
   const payload = await response.json() as {
     model_presets?: ModelPresetAvailability[];

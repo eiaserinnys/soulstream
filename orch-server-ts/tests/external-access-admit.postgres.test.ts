@@ -4,7 +4,6 @@
  * body, so the re-registration through executeSessionIntervention after the
  * admission commit must not conflict and must not dead-letter the row.
  */
-import { readFile } from "node:fs/promises";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,16 +23,11 @@ import type { SessionActionCommandRouteOptions } from "../src/index.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from
   "./page/page_postgres_harness.js";
 import { createHarnessCore } from "./session-action-command-test-helpers.js";
+import { applyUsersAndSchemaBlocks } from "./sql_test_helpers.js";
 
 const OWNER_EMAIL = "owner@example.com";
 const GRANT_ID = "8ac1d4f2-57b3-4f4e-9d0b-2c3a4b5c6d7e";
 const TARGET_SESSION = "external-target-session";
-
-function extractSchemaBlock(schemaSql: string, pattern: RegExp): string {
-  const match = schemaSql.match(pattern);
-  if (match === null) throw new Error(`schema block not found: ${pattern}`);
-  return match[0];
-}
 
 function grant(): ExternalAccessGrant {
   return {
@@ -59,52 +53,16 @@ describe("ExternalInputService.admit", () => {
 
   beforeAll(async () => {
     harness = await createPagePostgresHarness();
-    const schemaSql = await readFile(
-      new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(`
-      CREATE TABLE IF NOT EXISTS users (
-        email TEXT PRIMARY KEY,
-        display_name TEXT,
-        is_admin BOOLEAN NOT NULL DEFAULT FALSE,
-        allowed_folder_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        created_by TEXT
-      );
-    `);
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_access_grants \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_input_receipts \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_replies \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_deliveries \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /ALTER TABLE session_deliveries\n    ADD COLUMN IF NOT EXISTS aggregate_state[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /ALTER TABLE session_deliveries\n    ADD CONSTRAINT session_deliveries_aggregate_state_check[\s\S]*?;/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_delivery_attempts \([\s\S]*?\n\);/,
-    ));
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS session_delivery_relation_consumptions \([\s\S]*?\n\);/,
-    ));
+    await applyUsersAndSchemaBlocks(harness.sql, [
+      "externalAccessGrants",
+      "externalInputReceipts",
+      "externalReplies",
+      "sessionDeliveries",
+      "sessionDeliveriesAggregateState",
+      "sessionDeliveriesAggregateStateCheck",
+      "sessionDeliveryAttempts",
+      "sessionDeliveryRelationConsumptions",
+    ]);
   }, 60_000);
 
   beforeEach(async () => {

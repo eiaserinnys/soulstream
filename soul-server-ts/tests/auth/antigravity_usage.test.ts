@@ -10,6 +10,7 @@ import { resetProviderUsageObservationMemo } from "../../src/auth/provider_usage
 import { isAlive, waitFor } from "../agent_login/fake_clis.js";
 
 const fixture = await readFile(new URL("./fixtures/antigravity_usage.jsonl", import.meta.url), "utf8");
+const weeklyExhaustedFixture = await readFile(new URL("./fixtures/antigravity_usage_weekly_exhausted.jsonl", import.meta.url), "utf8");
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map((path) => rm(path, { recursive: true, force: true }))); });
 
@@ -46,6 +47,19 @@ describe("Antigravity account usage", () => {
     const invocation = JSON.parse(await readFile(join(config.stateDirectory, "invocation.json"), "utf8"));
     expect(invocation).toEqual({ args: ["--output-format", "stream-json", "--log-file", join(config.stateDirectory, "antigravity-usage.log"), "--print=/usage"], cwd: config.stateDirectory });
     expect(limits.observedAt).toEqual(expect.any(String));
+  });
+
+  it("keeps the weekly quota when agy disables the 5h bucket after the weekly limit runs out", async () => {
+    // 261130 관찰: 주간 한도가 0이 되자 5시간 칸이 disabled로 바뀌고 reset_time이 빠졌다. 이를 실패로 읽으면 첫 성공 전 서버가 미인증으로 보인다.
+    const config = await fakeCli(`process.stdout.write(${JSON.stringify(weeklyExhaustedFixture)})`);
+    const limits = await new ProviderUsageService({ antigravity: config }).fetchProvider("antigravity");
+    expect(limits).toMatchObject({
+      status: "auto", weeklyUsedPercent: 100, weeklyResetAt: Date.parse("2026-12-03T07:01:48Z") / 1000,
+      shortUsedPercent: null, shortResetAt: null, shortWindowMinutes: null,
+    });
+    expect(limits.quotas).toEqual([
+      expect.objectContaining({ id: "antigravity:gemini:weekly", window: "7d", remainingPercent: 0, resetAt: Date.parse("2026-12-03T07:01:48Z") / 1000 }),
+    ]);
   });
 
   it("does not spawn an unconfigured CLI and dispatches that state through the service", async () => {
@@ -98,7 +112,7 @@ describe("Antigravity usage on a node that is not logged in", () => {
     const started = Date.now();
     const limits = await collectAntigravityUsage(config, new AbortController().signal);
     expect(Date.now() - started).toBeLessThan(10_000);
-    expect(limits).toMatchObject({ status: "error", error: "Antigravity authentication required", quotas: [] });
+    expect(limits).toMatchObject({ status: "error", unavailable: true, error: "Antigravity authentication required", quotas: [] });
     // 한 번도 성공하지 않았으면 지금처럼 not_configured로 바뀐다.
     const service = new ProviderUsageService({ antigravity: config });
     expect(await service.fetchProvider("antigravity")).toMatchObject({ status: "not_configured" });
@@ -154,7 +168,7 @@ describe("Antigravity usage child cleanup", () => {
     const started = Date.now();
     const limits = await collectAntigravityUsage(config, new AbortController().signal);
     expect(Date.now() - started).toBeLessThan(1_500);
-    expect(limits).toMatchObject({ status: "error", error: "Antigravity authentication required" });
+    expect(limits).toMatchObject({ status: "error", unavailable: true, error: "Antigravity authentication required" });
     await expectGone((await pidsReady(config.stateDirectory)));
   }, 15_000);
 

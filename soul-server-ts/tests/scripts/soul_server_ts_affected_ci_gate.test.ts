@@ -54,7 +54,7 @@ function selectedPullRequestWorkflows(changedPaths: string[]) {
 describe("soul-server-ts affected CI gate", () => {
   it("routes migration contracts and lab test assets through pull-request CI", () => {
     const databaseWorkflows = selectedPullRequestWorkflows([
-      "packages/db-schema/sql/migrations/105_retire_legacy_procedures.sql",
+      "packages/db-schema/sql/migrations/001_baseline.sql",
     ]);
     const databaseWorkflow = databaseWorkflows.find(
       ({ name }) => name === "test-install.yml",
@@ -102,9 +102,16 @@ describe("soul-server-ts affected CI gate", () => {
       },
       {
         name: "workspace-validation.yml",
-        jobs: ["workspace-tests", "workspace-validation"],
+        jobs: ["dashboard-review-e2e", "workspace-tests", "workspace-validation"],
       },
     ]);
+
+    const reviewJob = selected[1]?.workflow.jobs["dashboard-review-e2e"];
+    expect(reviewJob.strategy.matrix.include.map((entry: { config: string }) => entry.config)).toEqual([
+      "playwright.components.config.ts", "playwright.card-view-qa.config.ts",
+    ]);
+    expect(reviewJob.steps.map((step: { run?: string }) => step.run ?? "").join("\n"))
+      .toContain("playwright test --config ${{ matrix.config }} --workers=1");
 
     const job = selected[0]?.workflow.jobs["soul-server-ts"];
     expect(job).toBeDefined();

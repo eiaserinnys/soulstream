@@ -2,11 +2,17 @@
 
 Use package-scoped scripts from the repository root so typechecking and tests stay proportional to the surface you changed.
 
-## Model names
+## Code and configuration
 
-Keep specific model names, including preset IDs, provider model IDs, aliases, and display names, out of production code, configuration, installers, and scripts. Read model data from [`model-catalog.yaml`](../../packages/model-catalog/data/model-catalog.yaml) and global settings. The catalog's `install_defaults`, `task_defaults`, `provider_model_prefixes`, `presets[].persistent_decision`, and `persistent_defaults` define the corresponding defaults and model behavior. The administrator's `persistent-defaults` setting overrides the persistent session model and fallback defaults; the conversation API's `default` model resolves from those effective defaults and available models.
+Before putting a value into code or tests, apply two checks. If either check applies, the value does not belong in code or tests, with no exceptions:
 
-The only model-specific operational exception is Fable limit handling, which identifies the provider's separate quota. The guard in `soul-server-ts/tests/model_catalog_code_tables.test.ts` scans production source, configuration, generated packages, installers, and scripts for catalog names. It excludes tests, fixtures, review-only samples, examples, seed data, and experimental tools. Its file-and-name allowlists are reserved for Fable limit handling, identical text that is not a model name (such as the Opus audio codec), and comments or documentation in app inputs awaiting the next app change. Each entry records why it is needed and fails when it becomes stale; do not use an allowlist to retain an operational model selection or table.
+- **Changes when installed on another machine** (local paths, node names and IDs, operational domains, ports, account and secret locations, external integration endpoints): put in **install and environment configuration**.
+- **Changes when used by another person** (agent names and profiles, roles and tool allowlists, user names and titles, time zones, preferred model preset IDs and labels, prices, quota scopes, folders, personal data, record UUIDs): put in **user settings (DB)**. Changing user settings must never require a code change, commit, build, deploy, or restart.
+- **Same regardless of machine or user** (behavior rules, protocols, state structure, schemas, engine vocabulary): keep in **code and tests**.
+
+There are no exceptions, including tests, test helpers, fixtures, bundled review samples, examples, seed data, install inputs, and quota handling; a provider's separate quota is a preset field, not a model name in code. Empty settings must still allow the service and settings editor to start, disabling only the actions that require missing settings rather than falling back to machine-specific or user-specific defaults.
+
+Allowed in the repository: engine vocabulary (backend kinds, effort levels, state values, adapter kinds, schema field names), product concepts, synthetic fixtures that do not overlap operations, placeholder-only examples, product identifiers and release inputs (package scope, bundle ID, store account, official update channel, repository URL, license), issue and card references, and already shipped migrations, which are immutable records. New migrations, runtime defaults, examples, and tests must not carry machine-specific or user-specific operational identifiers. Reviews reject violations regardless of frequency (proportionality exemptions do not apply); there is no lint, bot, or guard test for this.
 
 ## Package scripts and tests
 
@@ -53,7 +59,6 @@ Run the Playwright end-to-end suites:
 ```bash
 pnpm --dir unified-dashboard test:e2e:smoke
 pnpm --dir unified-dashboard test:e2e:chat-ui
-pnpm --dir unified-dashboard test:e2e:pas-report
 ```
 
 The screenshots in `docs/screenshots/` (used by the root `README.md` and [Concepts](concepts.md)) show demo data served by a Playwright fixture, not a real installation. Regenerate them with:
@@ -66,14 +71,11 @@ pnpm --dir unified-dashboard capture:readme
 
 Detailed engineering invariants, wire contracts, and operational runbooks live under `docs/` and package READMEs:
 
-- [MCP server and tool reference](../mcp.md): loopback internal listener, reflection levels `0` to `3`, and tool tables.
+- [MCP server and tool reference](../mcp.md): loopback internal listener, and reflection levels `0` to `3`.
 - [Bot client API](../bot-client-api.md): authenticated HTTP and SSE routes for bot clients and ephemeral LLM execution.
-- [Custom views](../custom-views.md): sandbox rules, `<soul-bind>` live bindings, and iframe origin allowlists.
-- [End-to-end pathmaps](../pathmaps/README.md): code-level path maps for [message-to-terminal](../pathmaps/message-to-terminal.md), [restart recovery](../pathmaps/restart-recovery.md), [runner lifecycle](../pathmaps/runner-lifecycle.md), [session deletion](../pathmaps/session-deletion.md), [delivery ledger](../pathmaps/delivery-ledger.md), [session search](../pathmaps/session-search.md), [timers inventory](../pathmaps/timers-inventory.md), and [folder and card storage](../pathmaps/folder-card-storage.md).
-- [Delivery and execution invariants](../delivery-execution-invariants.md) — a redesign target contract, not a guarantee of the current implementation — and [runner execution invariants](../runner-execution-invariants.md): durability, outbox replay, and active turn ownership rules.
-- [Task and page invariants](../task-page-invariants.md) and [task read compatibility](../task-read-compatibility.md): storage contracts for pages and legacy task compatibility.
-- [External LLM ingress rollout](../external-llm-ingress-rollout.md) and [dot MCP events](../dot-mcp-events.md): orchestrator-owned external MCP connector and subscription state.
-- [Recurring jobs deployment](../recurring-jobs-deployment.md) and [session search deployment](../../orch-server-ts/docs/session-search-deployment.md): operator verification and runtime setup.
-- [Node and orchestrator wire contract](../../packages/wire-schema/src/README.md): JSON Schema (`upstream.schema.json`) and generated TypeScript definitions.
-- [Database schema and release safety](../../packages/db-schema/README.md): PostgreSQL DDL, migration checksums, and release executor state machine.
+- [Session search deployment](../../orch-server-ts/docs/session-search-deployment.md): operator verification and runtime setup.
 - [Chrome extension](../../chrome-extension/README.md): Manifest V3 unpacked extension setup and API contract.
+
+## Agent access to settings and management
+
+Soulstream is an internal system for one director. Do not introduce admin-only restrictions for settings or management features, or block agents from MCP tools. Calls authenticated with the service credential and an agent session must be allowed. Agents use `call_settings_api` or dedicated tools rather than asking the director to operate the dashboard. Preserve the external login boundary for non-admin browser accounts, protection against exposing secrets, and restricted-session isolation.

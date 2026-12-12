@@ -5,31 +5,7 @@ import {
   handleSessionSseEvent,
   shouldAcceptSessionSsePayload,
 } from '../sseGate';
-
-function makeRefs(catchingUp: boolean, loading: boolean) {
-  return {
-    framePhaseRef: {
-      current: catchingUp ? 'replay' as const : 'live' as const,
-    },
-    isCatchingUpRef: { current: catchingUp },
-    historyLoadingRef: { current: loading },
-    pendingLiveQueueRef: {
-      current: [] as Array<{ event: SessionEvent; eid: string }>,
-    },
-    pendingCatchupQueueRef: {
-      current: [] as Array<{ event: SessionEvent; eid: string }>,
-    },
-  };
-}
-
-function makeActions() {
-  return {
-    triggerAnimation: jest.fn(),
-    ingestEvent: jest.fn(),
-    ingestEventsBatch: jest.fn(),
-    setLastEventId: jest.fn(),
-  };
-}
+import { makeSseGateActions, makeSseGateRefs } from '../../../test-support/sse-gate';
 
 describe('shouldAcceptSessionSsePayload', () => {
   test('payload에 세션 식별자가 없으면 기존 호환을 위해 통과시킨다', () => {
@@ -55,8 +31,8 @@ describe('shouldAcceptSessionSsePayload', () => {
 
 describe('flushQueuedSseEvents (F-B)', () => {
   test('큐가 비어 있으면 no-op', () => {
-    const refs = makeRefs(false, false);
-    const actions = makeActions();
+    const refs = makeSseGateRefs(false, false);
+    const actions = makeSseGateActions();
     flushQueuedSseEvents(refs, actions);
     expect(actions.ingestEventsBatch).not.toHaveBeenCalled();
     expect(actions.triggerAnimation).not.toHaveBeenCalled();
@@ -64,8 +40,8 @@ describe('flushQueuedSseEvents (F-B)', () => {
   });
 
   test('큐 N건은 한 번의 ingestEventsBatch + 마지막 eid setLastEventId로 처리하고 LayoutAnimation을 발화하지 않는다', () => {
-    const refs = makeRefs(false, true);
-    const actions = makeActions();
+    const refs = makeSseGateRefs(false, true);
+    const actions = makeSseGateActions();
     handleSessionSseEvent('text_delta', { t: 'a' }, '10', refs, actions);
     handleSessionSseEvent('text_delta', { t: 'b' }, '11', refs, actions);
     handleSessionSseEvent('text_delta', { t: 'c' }, '12', refs, actions);
@@ -83,8 +59,8 @@ describe('flushQueuedSseEvents (F-B)', () => {
   });
 
   test('batch commit throw면 queue와 cursor를 보존하고 다음 성공 flush에서 함께 commit한다', () => {
-    const refs = makeRefs(false, true);
-    const actions = makeActions();
+    const refs = makeSseGateRefs(false, true);
+    const actions = makeSseGateActions();
     handleSessionSseEvent('system', { message: 'must replay' }, '10', refs, actions);
     handleSessionSseEvent('system', { message: 'also replay' }, '11', refs, actions);
     refs.historyLoadingRef.current = false;
@@ -107,8 +83,8 @@ describe('flushQueuedSseEvents (F-B)', () => {
   });
 
   test('catchup chunk commit throw면 chunk와 cursor를 제거하지 않는다', () => {
-    const refs = makeRefs(true, false);
-    const actions = makeActions();
+    const refs = makeSseGateRefs(true, false);
+    const actions = makeSseGateActions();
     handleSessionSseEvent('system', { message: 'must replay' }, '20', refs, actions);
     actions.ingestEventsBatch.mockImplementationOnce(() => {
       throw new Error('catchup failed');
@@ -125,9 +101,9 @@ describe('flushQueuedSseEvents (F-B)', () => {
   test('두 번째 catchup chunk commit throw는 queue를 보존하고 비동기 재연결을 요청한다', () => {
     jest.useFakeTimers();
     try {
-      const refs = makeRefs(true, false);
+      const refs = makeSseGateRefs(true, false);
       const actions = {
-        ...makeActions(),
+        ...makeSseGateActions(),
         onAsyncCommitError: jest.fn(),
       };
       for (let id = 1; id <= 51; id += 1) {
@@ -154,8 +130,8 @@ describe('flushQueuedSseEvents (F-B)', () => {
   });
 
   test('catchup 이벤트는 catchup queue로 들어가고 history_sync에서 animation 없이 flush된다', () => {
-    const refs = makeRefs(true, true);
-    const actions = makeActions();
+    const refs = makeSseGateRefs(true, true);
+    const actions = makeSseGateActions();
     handleSessionSseEvent('text_delta', { t: 'a' }, '20', refs, actions);
     expect(refs.pendingLiveQueueRef.current).toHaveLength(0);
     expect(refs.pendingCatchupQueueRef.current).toHaveLength(1);
@@ -167,8 +143,8 @@ describe('flushQueuedSseEvents (F-B)', () => {
   });
 
   test('eid 없는 큐 항목만 있으면 setLastEventId를 호출하지 않는다', () => {
-    const refs = makeRefs(false, true);
-    const actions = makeActions();
+    const refs = makeSseGateRefs(false, true);
+    const actions = makeSseGateActions();
     handleSessionSseEvent('system', { msg: 'm1' }, '', refs, actions);
     expect(refs.pendingLiveQueueRef.current).toHaveLength(1);
     refs.historyLoadingRef.current = false;
@@ -178,8 +154,8 @@ describe('flushQueuedSseEvents (F-B)', () => {
   });
 
   test('큐 마지막이 live-only여도 마지막 persisted eid를 lastEventId로 기록한다', () => {
-    const refs = makeRefs(false, true);
-    const actions = makeActions();
+    const refs = makeSseGateRefs(false, true);
+    const actions = makeSseGateActions();
     handleSessionSseEvent(
       'assistant_message',
       {

@@ -38,7 +38,6 @@ export type {
   SessionListProvider,
   SessionDetailProvider,
   SessionStorageProvider,
-  SessionKey,
 } from "./types";
 
 // === Auth ===

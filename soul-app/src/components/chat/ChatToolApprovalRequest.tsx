@@ -1,3 +1,5 @@
+import { translateShared } from '../../i18n/appI18n';
+import { useTranslation } from 'react-i18next';
 import { memo, useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type {
@@ -31,11 +33,12 @@ export const ChatToolApprovalRequest = memo(function ChatToolApprovalRequest({
   presentation = 'default',
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
   const payload = event.data as unknown as ToolApprovalPayload;
   const approvalId = approvalIdFromPayload(payload);
   const [localDecision, setLocalDecision] = useState<'approved' | 'rejected' | null>(null);
-  const [failureMessage, setFailureMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ status?: number; body?: string } | null>(null);
   const isResolved = useChatStore((s) =>
     (s.eventsBySession[sessionId] ?? []).some((candidate) => {
       if (candidate.type !== 'tool_approval_resolved') return false;
@@ -51,13 +54,13 @@ export const ChatToolApprovalRequest = memo(function ChatToolApprovalRequest({
 
   async function decide(decision: 'approved' | 'rejected') {
     if (disabled) return;
-    setFailureMessage(null);
+    setFailure(null);
     setLocalDecision(decision);
     try {
       const serverUrl = useSettingsStore.getState().serverUrl;
       if (!serverUrl) {
         setLocalDecision(null);
-        setFailureMessage(actionFailureMessage('tool-approval'));
+        setFailure({});
         return;
       }
       const api = createApiClient(serverUrl);
@@ -81,16 +84,11 @@ export const ChatToolApprovalRequest = memo(function ChatToolApprovalRequest({
       }
       if ('ok' in res && !res.ok) {
         setLocalDecision(null);
-        setFailureMessage(actionFailureMessage('tool-approval', {
-          status: typeof res.status === 'number' ? res.status : undefined,
-        }));
+        setFailure({ status: typeof res.status === 'number' ? res.status : undefined });
       }
     } catch (e: unknown) {
       setLocalDecision(null);
-      setFailureMessage(actionFailureMessage(
-        'tool-approval',
-        e instanceof ApiHttpError ? { status: e.status, body: e.body } : {},
-      ));
+      setFailure(e instanceof ApiHttpError ? { status: e.status, body: e.body } : {});
     }
   }
 
@@ -99,14 +97,14 @@ export const ChatToolApprovalRequest = memo(function ChatToolApprovalRequest({
       <Text style={styles.icon}>!</Text>
       <View style={styles.content}>
         <Text style={styles.label}>
-          {payload.realtime ? '음성 도구 승인' : '도구 승인'}
+          {payload.realtime ? translate('app-chat:toolApproval.voiceTitle') : translate('ui:chat.toolApproval')}
         </Text>
         <Text style={styles.title} numberOfLines={2}>
           {agentName ? `${agentName} · ${toolName}` : toolName}
         </Text>
         {disabled ? (
           <Text style={styles.doneText}>
-            {localDecision === 'rejected' ? '거부됨' : localDecision === 'approved' ? '승인됨' : '처리 완료'}
+            {translate(localDecision === 'rejected' ? 'ui:chat.denied' : localDecision === 'approved' ? 'ui:chat.approved' : 'app-chat:toolApproval.handled')}
           </Text>
         ) : (
           <>
@@ -115,18 +113,18 @@ export const ChatToolApprovalRequest = memo(function ChatToolApprovalRequest({
                 onPress={() => decide('approved')}
                 style={[styles.actionButton, styles.approveButton]}
               >
-                <Text style={[styles.actionText, styles.approveText]}>승인</Text>
+                <Text style={[styles.actionText, styles.approveText]}>{translate('ui:chat.approve')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => decide('rejected')}
                 style={[styles.actionButton, styles.rejectButton]}
               >
-                <Text style={[styles.actionText, styles.rejectText]}>거부</Text>
+                <Text style={[styles.actionText, styles.rejectText]}>{translate('ui:chat.deny')}</Text>
               </TouchableOpacity>
             </View>
-            {failureMessage ? (
+            {failure ? (
               <Text testID="tool-approval-error" accessibilityRole="alert" style={styles.errorText}>
-                {failureMessage}
+                {actionFailureMessage('tool-approval', failure, translateShared)}
               </Text>
             ) : null}
           </>

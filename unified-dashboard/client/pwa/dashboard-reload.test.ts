@@ -1,5 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi } from "vitest";
+import { dashboardI18n } from "../components/config/admin-translation";
+import { refreshUsageSummary } from "../lib/usage-summary";
+import { resolveContinueSessionTarget } from "../lib/continue-session";
 import { createDashboardReloadCoordinator, registerDashboardReader } from "./dashboard-reload";
 describe("one reload decision", () => {
   it("explains that an open reader delays the automatic update", async () => {
@@ -62,6 +65,14 @@ describe("one reload decision", () => {
       expect(document.querySelector('[data-sw-update-banner]')?.textContent).toContain("작성 중인 내용을 확인한 뒤 새로고침합니다");
       document.body.replaceChildren();
       expect(await createDashboardReloadCoordinator({ ...env, hasPendingEdits: () => false, hasAttachments: () => false }).request(undefined, false)).toBe(false);
+      expect(document.querySelector('[data-sw-update-banner]')?.textContent).toContain("새 버전이 나왔습니다");
+    } finally { unregister(); document.body.replaceChildren(); }
+  });
+  it("keeps the draft message for a service worker when a reader has pending edits", async () => {
+    const unregister = registerDashboardReader();
+    try {
+      const owner = createDashboardReloadCoordinator({ document, reload: vi.fn(), hasPendingEdits: () => true, hasAttachments: () => false, flushPendingEdits: async () => true });
+      expect(await owner.request(undefined, false)).toBe(false);
       expect(document.querySelector('[data-sw-update-banner]')?.textContent).toContain("작성 중인 내용을 확인한 뒤 새로고침합니다");
     } finally { unregister(); document.body.replaceChildren(); }
   });
@@ -148,4 +159,29 @@ describe("one reload decision", () => {
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
     document.body.replaceChildren();
   });
+});
+
+it("uses the current language for admin actions after a live language change", async () => {
+  const original = dashboardI18n.language;
+  const request = vi.fn(async () => new Response(null, { status: 503 }));
+  const unregister = registerDashboardReader();
+  try {
+    await dashboardI18n.changeLanguage("ko");
+    const before = resolveContinueSessionTarget({ session: null, catalog: null }).disabledReason;
+    await dashboardI18n.changeLanguage("ja");
+    expect(resolveContinueSessionTarget({ session: null, catalog: null }).disabledReason)
+      .toBe(dashboardI18n.t("admin.session.notFound"));
+    expect(before).not.toBe(dashboardI18n.t("admin.session.notFound"));
+    await expect(refreshUsageSummary(request)).rejects.toThrow(dashboardI18n.t("admin.stats.summaryRefreshError", { status: 503 }));
+    const owner = createDashboardReloadCoordinator({
+      document, reload: vi.fn(), hasPendingEdits: () => false, flushPendingEdits: async () => true,
+    });
+    expect(await owner.request()).toBe(false);
+    expect(document.querySelector("[data-sw-update-banner]")?.textContent)
+      .toContain(dashboardI18n.t("admin.pwa.newVersion"));
+  } finally {
+    unregister();
+    document.body.replaceChildren();
+    await dashboardI18n.changeLanguage(original);
+  }
 });

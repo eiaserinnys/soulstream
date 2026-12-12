@@ -19,9 +19,9 @@ describe("initial task context wire", () => {
         limit: 3,
       }],
       sessionDefaults: {
-        agentId: "roselin_codex",
-        nodeId: "eiaserinnys",
-        modelPreset: "codex-5.6-sol",
+        agentId: "agent-q_codex",
+        nodeId: "node-m",
+        modelPreset: "codex-5.6-quebec",
       },
     };
     const wire = serializeInitialFolderContext(context);
@@ -38,9 +38,9 @@ describe("initial task context wire", () => {
         limit: 3,
       }],
       session_defaults: {
-        agent_id: "roselin_codex",
-        node_id: "eiaserinnys",
-        model_preset: "codex-5.6-sol",
+        agent_id: "agent-q_codex",
+        node_id: "node-m",
+        model_preset: "codex-5.6-quebec",
       },
     });
     expect(parseInitialFolderContextWire(wire)).toEqual({
@@ -123,9 +123,9 @@ describe("initial task context wire", () => {
   it("accepts session defaults as the only initial context", () => {
     expect(parseInitialFolderContextWire({
       session_defaults: {
-        agent_id: " roselin_codex ",
-        node_id: " eiaserinnys ",
-        model_preset: " codex-5.6-sol ",
+        agent_id: " agent-q_codex ",
+        node_id: " node-m ",
+        model_preset: " codex-5.6-quebec ",
       },
     })).toEqual({
       ok: true,
@@ -133,9 +133,9 @@ describe("initial task context wire", () => {
         guidance: "",
         atomReferences: [],
         sessionDefaults: {
-          agentId: "roselin_codex",
-          nodeId: "eiaserinnys",
-          modelPreset: "codex-5.6-sol",
+          agentId: "agent-q_codex",
+          nodeId: "node-m",
+          modelPreset: "codex-5.6-quebec",
         },
       },
     });
@@ -144,8 +144,8 @@ describe("initial task context wire", () => {
   it("rejects a blank model preset when it is present", () => {
     expect(parseInitialFolderContextWire({
       session_defaults: {
-        agent_id: "roselin_codex",
-        node_id: "eiaserinnys",
+        agent_id: "agent-q_codex",
+        node_id: "node-m",
         model_preset: " ",
       },
     })).toMatchObject({ ok: false });
@@ -153,10 +153,10 @@ describe("initial task context wire", () => {
 
   it.each([
     ["non-object", "invalid"],
-    ["missing agent", { node_id: "eiaserinnys" }],
-    ["missing node", { agent_id: "roselin_codex" }],
-    ["blank agent", { agent_id: " ", node_id: "eiaserinnys" }],
-    ["blank node", { agent_id: "roselin_codex", node_id: " " }],
+    ["missing agent", { node_id: "node-m" }],
+    ["missing node", { agent_id: "agent-q_codex" }],
+    ["blank agent", { agent_id: " ", node_id: "node-m" }],
+    ["blank node", { agent_id: "agent-q_codex", node_id: " " }],
   ])("rejects %s session defaults", (_label, sessionDefaults) => {
     expect(parseInitialFolderContextWire({ session_defaults: sessionDefaults })).toMatchObject({
       ok: false,

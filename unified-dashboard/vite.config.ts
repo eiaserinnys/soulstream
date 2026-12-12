@@ -149,6 +149,13 @@ export default defineConfig(({ command, mode, isPreview }: ConfigEnv) => {
             if (id.includes("/@pierre/words/")) {
               return "vendor-words";
             }
+            // 마크다운 계열 가운데 한 방향 의존만 있는 큰 라이브러리를 뗀다. 전부 떼면 vendor와 순환한다.
+            if (id.includes("/node_modules/highlight.js/") || id.includes("/node_modules/parse5/") || id.includes("/node_modules/entities/")) {
+              return "vendor-markdown";
+            }
+            if (id.includes("/node_modules/i18next/") || id.includes("/node_modules/react-i18next/")) {
+              return "vendor-i18n";
+            }
             return "vendor";
           },
         },

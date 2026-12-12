@@ -22,8 +22,7 @@
     "unified-dashboard/client/components/config/webhooks.css": 1,
     "unified-dashboard/client/components/usage-stats/usage-stats.css": 2,
     "unified-dashboard/client/v3/dialogue-gallery.css": 1,
-    "unified-dashboard/client/v3/persistent-report.css": 3,
-    "unified-dashboard/client/v3/v3-card-check-items.css": 5,
+    "unified-dashboard/client/v3/v3-card-check-items.css": 6,
     "unified-dashboard/client/v3/v3-context-succession.css": 3,
     "unified-dashboard/client/v3/v3-dialog-hierarchy.css": 1,
     "unified-dashboard/client/v3/v3-document-reader-dialog.css": 1,
@@ -35,6 +34,7 @@
   },
   "radius-literal": {},
   "selection-outside-policy": {
+    "packages/soul-ui/src/components/chat-ui/chat-ui.css": 2,
     "packages/soul-ui/src/styles/globals.css": 2,
     "unified-dashboard/client/components/claude-accounts/claude-account-pool.css": 7,
     "unified-dashboard/client/components/config/owned-agents.css": 1,

@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { readFile } from "node:fs/promises";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
@@ -11,8 +10,8 @@ import { listCardRouteBody, mutateCardRouteBody, readCardRouteBody } from "../sr
 import { readFolderSnapshot } from "../src/folders/folder_operations.js";
 import { readCardDependencies, replaceCardDependencies } from "../src/cards/card_dependencies.js";
 import { readCardDispatchSettings, updateCardDispatchSettings } from "../src/cards/card_dispatch_settings.js";
-import { appendCardEventTx, prepareCardWorkSchema, recordWorkReceipt } from "./card-work-postgres-fixture.js";
-import { prepareCardReminderSchema } from "./card-reminder-postgres-fixture.js";
+import { appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 
 describe("card dependencies", () => {
@@ -24,14 +23,10 @@ describe("card dependencies", () => {
   let sequence = 0;
   const key = () => `dependency-${++sequence}`;
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await h.sql`ALTER TABLE sessions ADD COLUMN model_preset TEXT, ADD COLUMN metadata JSONB, ADD COLUMN termination_reason TEXT, ADD COLUMN termination_event_id INTEGER`;
-    await prepareCardReminderSchema(h);
+    h = await createPagePostgresHarness({ currentSchema: true });
     await h.sql`INSERT INTO folders(id,name) VALUES('dependencies','선행 시험')`;
     await h.sql`INSERT INTO sessions(session_id,status) VALUES('pas','idle')`;
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version BIGINT NOT NULL DEFAULT 1,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('card_dispatch','{"nodeConcurrency":{"default":0}}','test')`;
+    await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 0 } });
     const sql = createFolderContentSqlAdapter(h.liveSql);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx });
     queue = new CardDispatchRepository(async () => sql);
@@ -67,6 +62,11 @@ describe("card dependencies", () => {
       idempotencyKey: key(), dependsOn })).operation.target_id;
     const first = await make("검수 선행");
     const second = await make("검수 뒤", [first]);
+    await h.sql`UPDATE cards SET status='supervisor_review' WHERE id=${first}`;
+    await h.sql`UPDATE system_settings SET value=value || '{"reviewMeetsDependency":true}'::jsonb WHERE setting_key='card_dispatch'`;
+    expect((await queue.queued()).map(card => card.id)).not.toContain(second);
+    expect((await cards.mcpRead.listCards({status:"review"}, null)).cards.map(card=>card.id)).not.toContain(first);
+    await h.sql`UPDATE system_settings SET value=value - 'reviewMeetsDependency' WHERE setting_key='card_dispatch'`;
     await cards.setCardStatus({ actorKind: "user", actorSessionId: null, cardId: first, status: "review" });
     expect((await queue.queued()).map(card => card.id)).not.toContain(second);
     await h.sql`UPDATE system_settings SET value=value || '{"reviewMeetsDependency":true}'::jsonb WHERE setting_key='card_dispatch'`;
@@ -201,7 +201,7 @@ describe("card dependencies", () => {
       await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,status,model_preset)
         VALUES(${input.sessionId},${input.cardId},${input.nodeId},${input.agentId},'running',${input.modelPreset})`;
     });
-    dispatcher = new CardDispatcher({repository:scoped,cards:async()=>liveCards,defaultNodeId:"node",
+    dispatcher = new CardDispatcher({repository:scoped,cards:async()=>liveCards,defaultNodeId:()=>"node",
       resolveTarget:card=>({nodeId:"node",agentId:card.assignee_agent_id!,modelPreset:"test",available:true,reason:null}),
       launch,sendMessage:async()=>{},deliveryExists:async()=>false,abandonDelivery:async()=>{},notify:async()=>{},warn:message=>{throw new Error(message);} });
     const make = async (title:string,dependsOn?:string[]) => (await liveCards.createCard({...actor,folderId:"dependencies",title,request:"",
@@ -245,14 +245,10 @@ describe("card dependencies", () => {
   },60000);
 
   it("includes unfinished predecessors when run_card starts a card manually", async () => {
-    const db = await createPagePostgresHarness();
+    const db = await createPagePostgresHarness({ currentSchema: true });
     let runtime: Awaited<ReturnType<typeof createCardDispatchRuntime>> | undefined;
     try {
-      await prepareCardWorkSchema(db);
-      await db.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version BIGINT NOT NULL DEFAULT 1,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-      await db.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql",import.meta.url),"utf8"));
-      await db.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES ('card_dispatch','{"nodeConcurrency":{"default":0}}','test')`;
+      await upsertSystemSetting(db.sql, "card_dispatch", { nodeConcurrency: { default: 0 } });
       await db.sql`INSERT INTO folders(id,name) VALUES('manual-deps','수동')`;
       const sql = createFolderContentSqlAdapter(db.liveSql);
       const localCards = new CardControlPlaneService(sql,{appendEventTx:appendCardEventTx});
@@ -272,7 +268,7 @@ describe("card dependencies", () => {
         await recordWorkReceipt(db,payload.agentSessionId,"running",{registrationId:`reg-${payload.agentSessionId}`,executionCommandId:`cmd-${payload.agentSessionId}`});
         return {type:"session_created",agentSessionId:payload.agentSessionId,status:"ok"};
       }};
-      runtime = await createCardDispatchRuntime({defaultExecutionNodeId:"node",sqlResolver:{resolveSql:async()=>db.liveSql,close:async()=>{}},
+      runtime = await createCardDispatchRuntime({defaultExecutionNodeId:()=>"node",sqlResolver:{resolveSql:async()=>db.liveSql,close:async()=>{}},
         router:{selectNodeForCreate:()=>({nodeId:"node",profileId:"dev",modelPresetId:"test"}),createSession,
           routeExistingSessionPendingCommand:async()=>({}),waitForCreatedSession:async()=>true} as any,
         bridge:bridge as any,availability:{resolveForNode:()=>({available:true}),requireAvailable:()=>{}} as any,
@@ -301,7 +297,7 @@ describe("card dependencies", () => {
       await h.sql`INSERT INTO sessions(session_id,card_id,node_id,agent_id,status,model_preset)
         VALUES(${input.sessionId},${input.cardId},${input.nodeId},${input.agentId},'running',${input.modelPreset})`;
     });
-    dispatcher = new CardDispatcher({ repository: queue, cards: async () => liveCards, defaultNodeId: "node",
+    dispatcher = new CardDispatcher({ repository: queue, cards: async () => liveCards, defaultNodeId: ()=>"node",
       resolveTarget: card => ({ nodeId: "node", agentId: card.assignee_agent_id!, modelPreset: "test", available: true, reason: null }),
       launch, sendMessage: async () => {}, deliveryExists: async () => false, abandonDelivery: async () => {},
       notify: async () => {}, warn: message => { throw new Error(message); },

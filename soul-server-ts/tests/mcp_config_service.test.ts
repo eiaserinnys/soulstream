@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { AgentProfileSchema } from "@soulstream/agent-profile-contract";
 import {
@@ -66,30 +66,12 @@ describe("McpConfigService", () => {
     expect(service.resolveAgentProfile(profile)).toBe(profile);
   });
 
-  it("isolates a missing MCP profile to its agent", () => {
+  it("rejects a missing MCP profile for the affected agent", () => {
     const service = new McpConfigService({ agentsConfigPath });
-    const good = AgentProfileSchema.parse({
-      id: "good-agent",
-      name: "Good",
-      backend: "codex",
-      workspace_dir: "/tmp/good",
-    });
-    const broken = AgentProfileSchema.parse({
-      id: "broken-agent",
-      name: "Broken",
-      backend: "codex",
-      workspace_dir: "/tmp/broken",
-      mcp_profile: "missing",
-    });
-    const logger = { warn: vi.fn() };
-
-    const resolved = service.resolveProfilesIsolated([good, broken], logger);
-
-    expect(resolved).toEqual([good, broken]);
-    expect(logger.warn).toHaveBeenCalledWith(
-      { agentId: "broken-agent", err: new Error("MCP profile not found: missing") },
-      "Agent MCP profile resolution failed; other profiles remain available",
-    );
+    const good = AgentProfileSchema.parse({ id: "agent-a", name: "Agent A", backend: "codex", workspace_dir: "/virtual/a" });
+    const broken = AgentProfileSchema.parse({ id: "agent-b", name: "Agent B", backend: "codex", workspace_dir: "/virtual/b", mcp_profile: "missing" });
+    expect(service.resolveAgentProfile(good)).toEqual(good);
+    expect(() => service.resolveAgentProfile(broken)).toThrow("MCP profile not found: missing");
   });
 
   it("redacts sensitive URL query values from registry listings without changing runtime URLs", () => {

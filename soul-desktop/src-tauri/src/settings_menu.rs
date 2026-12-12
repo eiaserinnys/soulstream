@@ -12,7 +12,6 @@ use tauri::{AppHandle, Manager, Runtime};
 use url::Url;
 
 const SETTINGS_MENU_ID: &str = "open-server-settings";
-const SETTINGS_MENU_LABEL: &str = "서버 주소 설정…";
 const SETTINGS_MENU_ACCELERATOR: &str = "CmdOrCtrl+,";
 const SETTINGS_VIEW_QUERY: (&str, &str) = ("view", "settings");
 
@@ -48,13 +47,32 @@ fn settings_target_url<R: Runtime>(app: &AppHandle<R>) -> Url {
     settings_view_url(&base)
 }
 
+fn settings_menu_label<S: AsRef<str>>(locales: impl IntoIterator<Item = S>) -> &'static str {
+    const ENGLISH: &str = "Server address settings…";
+    for locale in locales {
+        let tag = locale.as_ref().to_ascii_lowercase();
+        match tag.split('-').next() {
+            Some("ko") => return "서버 주소 설정…",
+            Some("en") => return ENGLISH,
+            Some("ja") => return "サーバーアドレスの設定…",
+            _ => {}
+        }
+        if matches!(tag.as_str(), "zh" | "zh-cn" | "zh-sg" | "zh-hans")
+            || tag.starts_with("zh-hans-")
+        {
+            return "服务器地址设置…";
+        }
+    }
+    ENGLISH
+}
+
 /// macOS는 기본 메뉴(앱 메뉴, 편집 메뉴 등)를 그대로 두고 앱 메뉴의 About 아래에 항목을 더한다.
 /// Windows와 Linux는 항목 하나만 든 메뉴를 단다.
 pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let item = MenuItem::with_id(
         app,
         SETTINGS_MENU_ID,
-        SETTINGS_MENU_LABEL,
+        settings_menu_label(sys_locale::get_locales()),
         true,
         Some(SETTINGS_MENU_ACCELERATOR),
     )?;
@@ -134,6 +152,53 @@ mod tests {
             bundled_app_base(false, Some(&dev), true).as_str(),
             "http://tauri.localhost/"
         );
+    }
+
+    #[test]
+    fn menu_label_follows_the_supported_os_language() {
+        let cases: &[(&[&str], &str)] = &[
+            (&["ko-KR"], "서버 주소 설정…"),
+            (&["en-US"], "Server address settings…"),
+            (&["ja-JP"], "サーバーアドレスの設定…"),
+            (&["zh-CN"], "服务器地址设置…"),
+            (&["zh-Hans-TW"], "服务器地址设置…"),
+            (&["zh-TW"], "Server address settings…"),
+            (&["fr-FR"], "Server address settings…"),
+            (&[], "Server address settings…"),
+            (&["zh-TW", "ja-JP"], "サーバーアドレスの設定…"),
+        ];
+        for (locales, expected) in cases {
+            assert_eq!(
+                settings_menu_label(locales.iter()),
+                *expected,
+                "{locales:?}"
+            );
+        }
+        for (locale, dictionary) in [
+            (
+                "ko",
+                include_str!("../../../packages/i18n/src/locales/ko/desktop.json"),
+            ),
+            (
+                "en",
+                include_str!("../../../packages/i18n/src/locales/en/desktop.json"),
+            ),
+            (
+                "ja",
+                include_str!("../../../packages/i18n/src/locales/ja/desktop.json"),
+            ),
+            (
+                "zh-Hans",
+                include_str!("../../../packages/i18n/src/locales/zh-Hans/desktop.json"),
+            ),
+        ] {
+            let dictionary: serde_json::Value = serde_json::from_str(dictionary).unwrap();
+            assert_eq!(
+                dictionary["menu"]["serverAddressSettings"],
+                settings_menu_label([locale]),
+                "{locale} menu label differs from the desktop dictionary"
+            );
+        }
     }
 
     #[test]

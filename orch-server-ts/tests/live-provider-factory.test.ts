@@ -6,13 +6,10 @@ import {
   createApp,
   createLiveOrchestratorProviderBundle,
   createOrchestratorRuntimeServices,
-  liveFactoryImplementedProviderPaths,
   liveProviderDependencyCategories,
-  liveProviderWiringInventory,
   parseOrchServerConfig,
   type LiveProviderDependencies,
   type NodeConnectionSnapshot,
-  type LiveProviderWiringInventoryEntry,
 } from "../src/index.js";
 import * as attachmentCommitServiceModule from "../src/attachments/attachment_commit_service.js";
 import type {
@@ -24,9 +21,9 @@ import type { AttachmentAccessProvider, AttachmentNode, AttachmentTransport, Att
 import type { UiEventRepository } from "../src/ui-events/ui_event_routes.js";
 import { UI_EVENT_COLLECTION_DISABLED } from "../src/ui-events/ui_event_settings.js";
 import type { UsageSummaryClaudeAccount } from "../src/usage/provider_usage_wire.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const config = parseOrchServerConfig({
   environment: "test",
@@ -97,7 +94,7 @@ describe("live provider factory boundary", () => {
     );
   });
 
-  it("returns the default bundle after the inventory reaches fully implemented", () => {
+  it("returns the default bundle", () => {
     const dependencies = createLiveDependencies();
     const runtimeServices = createRuntimeServices(dependencies);
     const sessionStatisticsRepositoryProvider = vi.fn(
@@ -114,9 +111,6 @@ describe("live provider factory boundary", () => {
       uiEventRepository: createInertUiEventRepository(),
     });
 
-    expect(bundle.implementedProviderPaths).toEqual(
-      liveFactoryImplementedProviderPaths,
-    );
     expect(bundle.attachmentRoutes.transport).toMatchObject({
       uploadAttachment: expect.any(Function),
       legacyUploadAttachment: expect.any(Function),
@@ -163,7 +157,7 @@ describe("live provider factory boundary", () => {
     expect(resolveReadStorage).not.toHaveBeenCalled();
   });
 
-  it("shares one commit service between user upload, multipart, and agent registration", () => {
+  it("shares one commit service between user upload, multipart, and agent registration", async () => {
     const createCommit = vi.spyOn(
       attachmentCommitServiceModule,
       "createOwnedAttachmentCommitService",
@@ -172,6 +166,7 @@ describe("live provider factory boundary", () => {
       const dependencies = createLiveDependencies();
       const runtimeServices = createRuntimeServices(dependencies);
       const resolveAttachmentStorage = vi.fn(async () => null);
+      const getAsset = vi.spyOn(dependencies.dbCatalogRepository.attachmentReadRepository, "getAsset");
       const bundle = createLiveOrchestratorProviderBundle({
         modelCatalog: catalog,
         nodeCredentials: null,
@@ -181,6 +176,7 @@ describe("live provider factory boundary", () => {
         sessionStatisticsRepositoryProvider: createSessionStatisticsRepositoryProvider(),
         uiEventRepository: createInertUiEventRepository(),
         resolveAttachmentStorage,
+        dbSqlResolver: { resolveSql: async () => { throw new Error("unexpected SQL"); }, close: async () => {} },
         resolveReadStorage: async () => null,
         readPageAttachmentEvidence: async () => null,
         agentAttachmentRegistration: {
@@ -196,6 +192,11 @@ describe("live provider factory boundary", () => {
       expect(routes.assetUpload).toBeDefined();
       expect(routes.multipart?.uploads).toBe(routes.assetUpload);
       expect(createCommit.mock.results[0]?.value).toBe(routes.assetUpload?.commits);
+      const onCommitted = createCommit.mock.calls[0]![0].onCommitted!;
+      await onCommitted({ attachmentId: "attachment-test", mimeType: "image/png" });
+      expect(getAsset).not.toHaveBeenCalled();
+      await onCommitted({ attachmentId: "attachment-test", mimeType: "video/mp4" });
+      expect(getAsset).toHaveBeenCalledOnce();
     } finally {
       createCommit.mockRestore();
     }
@@ -349,13 +350,9 @@ describe("live provider factory boundary", () => {
     }
   });
 
-  it("returns implemented runtime and config route providers when the inventory is fully implemented", async () => {
+  it("returns implemented runtime and config route providers", async () => {
     const dependencies = createLiveDependencies();
     const runtimeServices = createRuntimeServices(dependencies);
-    const implementedOnly = liveProviderWiringInventory.filter(
-      (entry): entry is Extract<LiveProviderWiringInventoryEntry, { status: "implemented" }> =>
-        entry.status === "implemented",
-    );
 
     const bundle = createLiveOrchestratorProviderBundle({
       modelCatalog: catalog,
@@ -365,10 +362,8 @@ describe("live provider factory boundary", () => {
       usageSummaryRoutes: createUsageSummaryRoutes(),
       sessionStatisticsRepositoryProvider: createSessionStatisticsRepositoryProvider(),
       uiEventRepository: createInertUiEventRepository(),
-      inventory: implementedOnly,
     });
 
-    expect(bundle.implementedProviderPaths).toEqual(liveFactoryImplementedProviderPaths);
     expect(bundle.atomRoutes.configProvider).toBe(
       bundle.configProviders.atomRoutes.configProvider,
     );
@@ -675,8 +670,8 @@ describe("live provider factory boundary", () => {
       capabilities: { max_concurrent: 8, runner_inventory_v1: true },
       supported_backends: ["claude", "codex"],
       model_presets: [{
-        id: "codex-5.6-sol",
-        label: "Codex - 5.6 Sol",
+        id: "codex-5.6-quebec",
+        label: "Codex - 5.6 Quebec",
         backend: "codex",
         available: false,
         reason: "env_unresolved",
@@ -691,7 +686,7 @@ describe("live provider factory boundary", () => {
     await expect(bundle.executeProxyRoutes.provider.executeNew({
       prompt: "hello",
       profile: "base-agent",
-      model_preset: "codex-5.6-sol",
+      model_preset: "codex-5.6-quebec",
       caller_info: { source: "execute-proxy" },
     })).rejects.toMatchObject({
       statusCode: 400,

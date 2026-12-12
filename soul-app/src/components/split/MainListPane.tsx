@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -11,7 +12,7 @@ import { createSurfaceRoles, useTokens, type DesignTokens } from '../../theme';
 import { LiquidGlassButton } from '../LiquidGlassButton';
 import { AppGlassCard } from '../AppGlassCard';
 import { RootSectionHeaderTitle } from '../navigation/RootSectionHeaderTitle';
-import { TabletPaneHeader } from './TabletPaneHeader';
+import { PanelHeaderButton, PanelHeaderGroup, TabletPaneHeader } from './TabletPaneHeader';
 import { SessionSearchField } from '../search/SessionSearchField';
 import { useSearchStore } from '../../store/searchStore';
 import { SettingsSegmentedControl } from '../settings/SettingsSegmentedControl';
@@ -47,6 +48,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
   paneWidth,
   ownsFolderHeader = false,
 }, ref) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const c = t.colors;
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -87,8 +89,8 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
   const searchFocusRequestId = useSearchStore((state) => state.focusRequestId);
   const searchInputRef = useRef<TextInput>(null);
   const title = activeSection.kind === 'daily'
-    ? '카드'
-    : folders.find((folder) => folder.id === activeSection.folderId)?.name ?? '프로젝트';
+    ? translate('folders:sections.cards')
+    : folders.find((folder) => folder.id === activeSection.folderId)?.name ?? translate('app-shell:rootSectionConfig.projects');
   useEffect(() => {
     if (effectiveShowSearch && searchFocusRequestId > 0) {
       requestAnimationFrame(() => searchInputRef.current?.focus());
@@ -98,7 +100,24 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
     <View style={styles.container}>
       {!duo ? <TabletPaneHeader
         testID="tablet-main-header"
-        style={[folderHeaderFilled && !effectiveShowSearch && styles.folderHeaderRow, topInsetPadding && {
+        twoLine={folderHeaderFilled && !effectiveShowSearch ? {
+          leading: onMenuPress ? (
+          <PanelHeaderButton
+            icon="menu"
+            onPress={onMenuPress}
+            accessibilityLabel={translate('app-shell:appContextMenu.menu')}
+          />
+        ) : null,
+          actions: <PanelHeaderGroup>
+        <TabletHeaderSlotOutlet slot={folderHeaderSlot} render={(folderHeader) => folderHeader?.actions} />
+        {view === 'board' && !effectiveShowSearch ? <CardBoardHeaderActions cardDisplay={cardDisplay} refreshing={boardRefreshing}
+          panelHeader slotTestID="tablet-board-header-refresh-slot" compact={compactHeader} overflowOpen={overflowOpen}
+          onToggleOverflow={() => setOverflowOpen(open => !open)} onCreate={() => boardRef.current?.openCreate()} onExpand={() => boardRef.current?.openExpanded()} /> : null}
+        <TabletPersistentEntry panelHeader />
+        </PanelHeaderGroup>,
+          title: <TabletHeaderSlotOutlet slot={folderHeaderSlot} render={(folderHeader) => folderHeader ? <View testID="tablet-main-title">{folderHeader.title}</View> : null} />,
+        } : undefined}
+        style={[topInsetPadding && {
           paddingTop: t.tabletShell.header.paddingVertical + insets.top,
           minHeight: t.tabletShell.header.minHeight + insets.top,
         }]}
@@ -108,7 +127,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
             iconOnly
             borderRadius={t.foundation.radius.capsule}
             onPress={onMenuPress}
-            accessibilityLabel="메뉴"
+            accessibilityLabel={translate('app-shell:appContextMenu.menu')}
             contentStyle={styles.headerAction}
           >
             <Ionicons name="menu" color={t.colors.textPrimary} size={t.iconSize.navigation} />
@@ -157,7 +176,10 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
       </TabletPaneHeader> : null}
       {!duo && activeSection.kind === 'project' ? <View style={{ paddingHorizontal: t.tabletShell.header.paddingHorizontal, paddingBottom: t.uiSpacing.sm }}>
         <SettingsSegmentedControl<'existing' | 'board'> id="tablet-card-view" value={view} onChange={setView}
-          options={[{ value: 'existing', label: '기존 보기' }, { value: 'board', label: '카드 보드' }]} />
+          options={[
+            { value: 'existing', label: translate('app-shell:tabletCardView.existing') },
+            { value: 'board', label: translate('app-shell:tabletCardView.board') },
+          ]} />
       </View> : null}
       <View style={styles.body}>
         {visited[viewKey] ? <View style={{ flex: 1, display: view === 'board' ? 'flex' : 'none' }}>
@@ -184,7 +206,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
           <Pressable
             testID="board-header-overflow-backdrop"
             accessibilityRole="button"
-            accessibilityLabel="보드 메뉴 닫기"
+            accessibilityLabel={translate('app-shell:tabletCardView.closeBoardMenu')}
             onPress={() => setOverflowOpen(false)}
             style={[
               StyleSheet.absoluteFill,
@@ -212,7 +234,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
               compact
               style={{ justifyContent: 'flex-start', paddingHorizontal: t.uiSpacing.md }}
               testID="board-header-overflow-create"
-              accessibilityLabel="드래프트 카드 추가"
+              accessibilityLabel={translate('app-shell:phoneCardHome.addDraftCard')}
               onPress={() => {
                 setOverflowOpen(false);
                 boardRef.current?.openCreate();
@@ -220,14 +242,14 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
             >
               <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
                 <Ionicons name="add-outline" size={t.iconSize.standard} color={c.textPrimary} />
-                <Text style={[t.foundation.typography.body, { color: c.textPrimary }]}>드래프트 카드 추가</Text>
+                <Text style={[t.foundation.typography.body, { color: c.textPrimary }]}>{translate('app-shell:phoneCardHome.addDraftCard')}</Text>
               </View>
             </GroupedGlassRow>
             <GroupedGlassRow
               compact
               style={{ justifyContent: 'flex-start', paddingHorizontal: t.uiSpacing.md }}
               testID="board-header-overflow-hide-done"
-              accessibilityLabel="완료·취소 숨김"
+              accessibilityLabel={translate('cards:hideCompletedAndCancelled')}
               selected={!cardDisplay.includeCompleted}
               onPress={() => {
                 setOverflowOpen(false);
@@ -240,14 +262,14 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
                   size={t.iconSize.standard}
                   color={!cardDisplay.includeCompleted ? c.accent : c.textPrimary}
                 />
-                <Text style={[t.foundation.typography.body, { color: !cardDisplay.includeCompleted ? c.accent : c.textPrimary }]}>완료·취소 숨김</Text>
+                <Text style={[t.foundation.typography.body, { color: !cardDisplay.includeCompleted ? c.accent : c.textPrimary }]}>{translate('cards:hideCompletedAndCancelled')}</Text>
               </View>
             </GroupedGlassRow>
               <GroupedGlassRow
                 compact
                 style={{ justifyContent: 'flex-start', paddingHorizontal: t.uiSpacing.md }}
                 testID="board-header-overflow-expand"
-                accessibilityLabel="보드 확대"
+                accessibilityLabel={translate('cards:expandBoard')}
                 onPress={() => {
                   setOverflowOpen(false);
                   boardRef.current?.openExpanded();
@@ -255,7 +277,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
               >
                 <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
                   <Ionicons name="expand-outline" size={t.iconSize.standard} color={c.textPrimary} />
-                  <Text style={[t.foundation.typography.body, { color: c.textPrimary }]}>보드 확대</Text>
+                  <Text style={[t.foundation.typography.body, { color: c.textPrimary }]}>{translate('cards:expandBoard')}</Text>
                 </View>
               </GroupedGlassRow>
           </GroupedGlassSheet>
@@ -271,7 +293,6 @@ function makeStyles(t: DesignTokens) {
   return StyleSheet.create({
     container: { flex: 1 },
     title: { flex: 1, flexShrink: 1 },
-    folderHeaderRow: { alignItems: 'flex-start' },
     folderTitle: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: t.spacing.sm },
     folderIcon: { height: t.hitTarget.min, justifyContent: 'center' },
     headerAction: {

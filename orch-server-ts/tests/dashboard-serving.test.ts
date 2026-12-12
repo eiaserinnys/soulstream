@@ -112,12 +112,12 @@ describe("dashboard static serving", () => {
 
   it("revalidates hashless static files such as /characters with ETag, Last-Modified and 304", async () => {
     const dashboardDir = await createDashboardDirectory();
-    await mkdir(join(dashboardDir, "characters", "seosoyoung"), { recursive: true });
-    await writeFile(join(dashboardDir, "characters", "seosoyoung", "still.png"), "png-bytes");
+    await mkdir(join(dashboardDir, "characters", "agent-a"), { recursive: true });
+    await writeFile(join(dashboardDir, "characters", "agent-a", "still.png"), "png-bytes");
     const app = Fastify();
     await registerDashboardServing(app, { dashboardDir });
 
-    const first = await app.inject("/characters/seosoyoung/still.png");
+    const first = await app.inject("/characters/agent-a/still.png");
     expect(first.statusCode).toBe(200);
     expect(first.body).toBe("png-bytes");
     expect(first.headers["cache-control"]).toBe("public, no-cache");
@@ -126,12 +126,12 @@ describe("dashboard static serving", () => {
     expect(etag).not.toBe("");
     expect(lastModified).not.toBe("");
 
-    const byEtag = await app.inject({ method: "GET", url: "/characters/seosoyoung/still.png", headers: { "if-none-match": etag } });
+    const byEtag = await app.inject({ method: "GET", url: "/characters/agent-a/still.png", headers: { "if-none-match": etag } });
     expect(byEtag.statusCode).toBe(304);
     expect(byEtag.body).toBe("");
-    const bySince = await app.inject({ method: "GET", url: "/characters/seosoyoung/still.png", headers: { "if-modified-since": lastModified } });
+    const bySince = await app.inject({ method: "GET", url: "/characters/agent-a/still.png", headers: { "if-modified-since": lastModified } });
     expect(bySince.statusCode).toBe(304);
-    const stale = await app.inject({ method: "GET", url: "/characters/seosoyoung/still.png", headers: { "if-none-match": '"other"' } });
+    const stale = await app.inject({ method: "GET", url: "/characters/agent-a/still.png", headers: { "if-none-match": '"other"' } });
     expect(stale.statusCode).toBe(200);
 
     const index = await app.inject("/index.html");

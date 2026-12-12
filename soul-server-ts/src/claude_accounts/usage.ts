@@ -4,6 +4,10 @@ import type {
   ClaudeAccountUsage,
   ClaudeAccountUsageWindow,
 } from "@soulstream/wire-schema";
+import {
+  parseClaudeScopedWindows,
+  parseClaudeUsageWindow,
+} from "@soulstream/wire-schema/claude-account-usage";
 import { ANTHROPIC_USAGE_URL, CLAUDE_OAUTH_BETA } from "@soulstream/wire-schema/claude-oauth";
 import { claudeLimitsFromUsageResponse } from "../auth/provider_usage.js";
 import type { ClaudeProfileCredentialRenewer } from "./credential_renewal.js";
@@ -17,7 +21,7 @@ export function emptyClaudeAccountUsage(): ClaudeAccountUsage {
   return {
     five_hour: null,
     seven_day: null,
-    fable_weekly: null,
+    scoped: [],
   };
 }
 
@@ -110,85 +114,6 @@ function hasDeadRefreshToken(profileDir: string): boolean {
   return Object.hasOwn(record, "refreshToken") && record.refreshToken === "";
 }
 
-function normalizeResetIso(raw: unknown): string | null {
-  if (typeof raw === "string" && raw.trim()) {
-    const trimmed = raw.trim();
-    const ms = Date.parse(trimmed);
-    if (Number.isFinite(ms)) {
-      return trimmed;
-    }
-    const num = Number(trimmed);
-    if (Number.isFinite(num) && num > 0) {
-      return new Date(num > 1e11 ? num : num * 1000).toISOString();
-    }
-    return null;
-  }
-  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
-    return new Date(raw > 1e11 ? raw : raw * 1000).toISOString();
-  }
-  return null;
-}
-
-function parseWindowNode(node: unknown): ClaudeAccountUsageWindow | null {
-  if (!node || typeof node !== "object") {
-    return null;
-  }
-  const obj = node as Record<string, unknown>;
-  const rawPct =
-    obj.utilization ??
-    obj.percent ??
-    obj.used_percent ??
-    obj.usedPercent ??
-    obj.percent_used ??
-    obj.percentage;
-  const numPct = typeof rawPct === "number" ? rawPct : Number(rawPct);
-  if (!Number.isFinite(numPct)) {
-    return null;
-  }
-  const resets_at = normalizeResetIso(
-    obj.resets_at ?? obj.reset_at ?? obj.resetsAt ?? obj.resetAt,
-  );
-  return {
-    used_percent: Math.max(0, Math.min(100, numPct)),
-    resets_at,
-  };
-}
-
-function findScopedFableWindow(obj: Record<string, unknown>): ClaudeAccountUsageWindow | null {
-  if (!Array.isArray(obj.limits)) return null;
-  for (const item of obj.limits) {
-    if (!item || typeof item !== "object") continue;
-    const entry = item as Record<string, unknown>;
-    const scope =
-      entry.scope && typeof entry.scope === "object"
-        ? (entry.scope as Record<string, unknown>)
-        : null;
-    const scopeModel =
-      scope?.model && typeof scope.model === "object"
-        ? (scope.model as Record<string, unknown>)
-        : null;
-    const directModel =
-      entry.model && typeof entry.model === "object"
-        ? (entry.model as Record<string, unknown>)
-        : null;
-    const label = String(
-      scopeModel?.display_name ??
-        scopeModel?.id ??
-        directModel?.display_name ??
-        directModel?.name ??
-        directModel?.id ??
-        entry.type ??
-        entry.scope ??
-        "",
-    ).toLowerCase();
-    if (label.includes("fable")) {
-      const parsed = parseWindowNode(entry);
-      if (parsed) return parsed;
-    }
-  }
-  return null;
-}
-
 export function parseAnthropicOAuthUsagePayload(
   payload: unknown,
 ): ClaudeAccountUsage {
@@ -198,21 +123,11 @@ export function parseAnthropicOAuthUsagePayload(
   const obj = payload as Record<string, unknown>;
   const normalized = claudeLimitsFromUsageResponse(obj);
 
-  const rawFiveHour = parseWindowNode(obj.five_hour ?? obj.fiveHour);
-  const rawSevenDay = parseWindowNode(obj.seven_day ?? obj.sevenDay);
-  const rawFableDirect =
-    parseWindowNode(
-      obj.seven_day_fable ?? obj.sevenDayFable ?? obj.fable_weekly ?? obj.fableWeekly,
-    ) ?? findScopedFableWindow(obj);
+  const rawFiveHour = parseClaudeUsageWindow(obj.five_hour ?? obj.fiveHour);
+  const rawSevenDay = parseClaudeUsageWindow(obj.seven_day ?? obj.sevenDay);
 
   const fiveHourQuota = normalized.quotas.find((q) => q.id === "claude:five_hour");
   const sevenDayQuota = normalized.quotas.find((q) => q.id === "claude:seven_day");
-  const fableQuota = normalized.quotas.find(
-    (q) =>
-      q.id === "claude:weekly_scoped:fable" ||
-      q.id === "claude:seven_day_fable" ||
-      q.model?.toLowerCase() === "fable",
-  );
 
   const five_hour: ClaudeAccountUsageWindow | null =
     fiveHourQuota && fiveHourQuota.usedPercent !== null
@@ -238,19 +153,7 @@ export function parseAnthropicOAuthUsagePayload(
         }
       : rawSevenDay;
 
-  const fable_weekly: ClaudeAccountUsageWindow | null =
-    fableQuota && fableQuota.usedPercent !== null
-      ? {
-          used_percent: fableQuota.usedPercent,
-          resets_at:
-            rawFableDirect?.resets_at ??
-            (fableQuota.resetAt !== null
-              ? new Date(fableQuota.resetAt * 1000).toISOString()
-              : null),
-        }
-      : rawFableDirect;
-
-  return { five_hour, seven_day, fable_weekly };
+  return { five_hour, seven_day, scoped: parseClaudeScopedWindows(obj) };
 }
 
 function raceWithAbort<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {

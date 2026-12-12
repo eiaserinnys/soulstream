@@ -1,4 +1,4 @@
-import { boardLaneGeometry, boardLaneOffset, boardDropStatus, boardVisibleColumns, boardSnapOffsets, BOARD_COLUMNS } from '../card-board-layout';
+import { boardLaneGeometry, boardLaneOffset, boardDropStatus, boardVisibleColumns, boardSnapOffsets, boardColumns } from '../card-board-layout';
 
 test('completed grid owns variable lane boundaries for snap, drop and maximum scroll', () => {
   const columns=boardVisibleColumns(true);
@@ -29,7 +29,7 @@ test.each([390, 430])('phone %s: ordinary lanes align left and final lane ends a
   expect(g.laneWidth).toBeLessThan(width);
   expect(g.inset).toBe(8);
   expect(g.stride).toBe(g.laneWidth + g.gap);
-  expect(columns.map(([status]) => status)).toEqual(['todo', 'queued', 'running', 'blocked', 'awaiting_verification', 'review', 'on_hold']);
+  expect(columns.map(([status]) => status)).toEqual(['todo', 'queued', 'running', 'blocked', 'awaiting_verification', 'supervisor_review', 'review', 'on_hold']);
   const offsets = boardSnapOffsets(width, g, columns.length);
   expect(offsets[0]).toBe(0);
   expect(g.inset + g.stride * 2 - offsets[2]).toBe(g.inset);
@@ -40,8 +40,8 @@ test.each([390, 430])('phone %s: ordinary lanes align left and final lane ends a
   const shown = boardSnapOffsets(width, allGeometry, allColumns.length);
   const lastShown = allGeometry.lanes[allColumns.length - 1];
   expect(allGeometry.inset + lastShown.start - shown.at(-1)! + lastShown.width).toBe(width - allGeometry.inset);
-  expect(BOARD_COLUMNS[5][0]).toBe('review');
-  expect(BOARD_COLUMNS[6][0]).toBe('on_hold');
+  expect(boardColumns()[5][0]).toBe('supervisor_review');
+  expect(boardColumns()[6][0]).toBe('review');
 });
 
 test('검증 대기로는 끌어 옮길 수 없고 그 레인에서 다른 레인으로는 옮길 수 있다', () => {
@@ -62,8 +62,8 @@ test('tablet end scroll rounds up to the nearest lane start', () => {
   const columns = boardVisibleColumns(false);
   const g = boardLaneGeometry(1210, 256, 8, false, columns);
   const offsets = boardSnapOffsets(1210, g, columns.length);
-  expect(offsets).toEqual([0, g.stride, 2 * g.stride, 3 * g.stride]);
-  expect(g.maxScroll).toBe(3 * g.stride);
+  expect(offsets).toEqual([0, g.stride, 2 * g.stride, 3 * g.stride, 4 * g.stride]);
+  expect(g.maxScroll).toBe(4 * g.stride);
   expect(offsets.length).toBe(new Set(offsets).size);
 });
 
@@ -101,7 +101,7 @@ test('drop uses viewport and scroll position, excludes outside and source lane',
   const scrollToDone = done.start + g.inset - (200 - frame.x) + 1;
   expect(boardDropStatus(200, 300, frame, g, scrollToDone, 'review', columns)).toBe('done');
   expect(boardDropStatus(200, 300, frame, g, scrollToDone, 'review', boardVisibleColumns(false))).toBeNull();
-  expect(boardDropStatus(200, 300, frame, g, 5 * g.stride, 'review')).toBeNull();
+  expect(boardDropStatus(200, 300, frame, g, 6 * g.stride, 'review')).toBeNull();
   expect(boardDropStatus(200, 50, frame, g, 0, 'todo')).toBeNull();
   expect(boardDropStatus(401, 300, frame, g, 0, 'todo')).toBeNull();
 });

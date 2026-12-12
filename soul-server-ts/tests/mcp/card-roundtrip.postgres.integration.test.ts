@@ -1,9 +1,5 @@
-import { toolResult } from "./typecheck-helpers.js";
 import { unusedClusterDependencies } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import { readFile } from "node:fs/promises";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CardControlPlaneService } from "../../../orch-server-ts/src/cards/card_control_plane_service.js";
@@ -16,7 +12,8 @@ import { sessionTools } from "@soulstream/mcp-contract";
 import { SessionDB } from "../../src/db/session_db.js";
 import { FolderHostClient } from "../../src/folder/folder_host_client.js";
 import { registerOrchestratorTools } from "../../src/mcp/orchestrator_tools.js";
-import { withMcpRequestContext, type McpRequestContext } from "../../src/mcp/request_context.js";
+import type { McpRequestContext } from "../../src/mcp/request_context.js";
+import { callThroughMcpClient, createResultSerializer } from "../helpers/mcp_roundtrip_cases.js";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 import { createInventoryMcpServer } from "../../src/mcp/tool_access.js";
 import { registerCardTools } from "../../src/mcp/tools/card_tools.js";
@@ -69,8 +66,7 @@ describe("card orchestrator MCP roundtrip", () => {
   beforeAll(async () => {
     h = await createPagePostgresHarness();
     await prepareCardWorkSchema(h);
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
+    await installCardOrchestrationSchema(h);
     const cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx }, {
       emitFolderUpdated: async () => {}, emitCardUpdated: async () => {},
     });
@@ -108,9 +104,9 @@ describe("card orchestrator MCP roundtrip", () => {
     await h.sql`ALTER SEQUENCE cards_number_seq RESTART WITH 1`;
     await h.sql`INSERT INTO folders(id,name) VALUES ('cards-a','A'),('cards-b','B'),('claude','System')`;
     await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status,execution_registration_id,execution_command_id)
-      VALUES ('header-session','test-node','roselin','sol','running','registration','command'),
+      VALUES ('header-session','test-node','agent-q','sol','running','registration','command'),
       ('argument-session','test-node',NULL,NULL,'running',NULL,NULL),
-      ('successor-session','test-node','roselin','sol','running','successor-registration','successor-command')`;
+      ('successor-session','test-node','agent-q','sol','running','successor-registration','successor-command')`;
     await h.sql`INSERT INTO cards(id,folder_id,position_key,title,request,assignee_kind,assignee_session_id,status,completed_at)
       VALUES ('card-1','cards-a','a0','기존 카드','원문','session','header-session','todo',NULL),
       ('card-done','cards-a','a1','완료 카드','완료 원문','session','argument-session','done','2026-10-01T00:00:00Z')`;
@@ -120,28 +116,23 @@ describe("card orchestrator MCP roundtrip", () => {
     await h.sql`UPDATE sessions SET card_id='card-1' WHERE session_id='header-session'`;
   }
   async function call(name: string, input: object, requestContext: McpRequestContext) {
-    const server = new McpServer({ name: "parity", version: "1" });
     // Through the worker's real proxy, so every full-ID case below also proves they are unchanged by it.
-    const guarded = createInventoryMcpServer(server, runtime);
-    registerCardTools(guarded, runtime);
-    registerOrchestratorTools(guarded, runtime, [sessionTools.get_session_summary]);
-    const client = new Client({ name: "parity-client", version: "1" });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    try {
-      await server.connect(serverTransport); await client.connect(clientTransport);
-      return toolResult(await withMcpRequestContext(requestContext, () => client.callTool({ name, arguments: input as Record<string, unknown> })));
-    } finally { await client.close(); await server.close(); }
+    return callThroughMcpClient(server => {
+      const guarded = createInventoryMcpServer(server, runtime);
+      registerCardTools(guarded, runtime);
+      registerOrchestratorTools(guarded, runtime, [sessionTools.get_session_summary]);
+    }, requestContext, name, input as Record<string, unknown>);
   }
   it.each(cases)("preserves %s", async (_label, name, input, requestContext = context, fails = false) => {
     await seed(); const next = await call(name, input, requestContext);
     expect(next.isError === true).toBe(fails);
-    expect(serializeResult(name, next)).toMatchSnapshot();
+    expect(serialize(name, next)).toMatchSnapshot();
     if (_label === "get success") {
       const changeToken = next.structuredContent?.changeToken;
       expect(typeof changeToken).toBe("string");
       expect(changeToken).not.toBe("");
     }
-    if (_label === "create success") expect((await h.sql`SELECT * FROM cards WHERE title='새 카드'`)[0]).toMatchObject({ assignee_kind: "agent", assignee_agent_id: "roselin", node_id: "test-node", model_preset: "sol" });
+    if (_label === "create success") expect((await h.sql`SELECT * FROM cards WHERE title='새 카드'`)[0]).toMatchObject({ assignee_kind: "agent", assignee_agent_id: "agent-q", node_id: "test-node", model_preset: "sol" });
     if (_label === "create duplicate assignee") expect(JSON.stringify(next)).toContain("card-1");
     if (name === "ask_card_question" && !fails) expect(next.structuredContent).toHaveProperty("guidance", "질문이 등록되었다. 이 턴을 끝내고 답을 기다린다.");
   });
@@ -310,24 +301,7 @@ const randomIdPaths: Record<string, readonly string[]> = {
   ask_card_question: ["operation.id", "operation.idempotencyKey"],
   move_card: ["operation.id", "operation.idempotencyKey"],
 };
-function mask(tool: string, value: unknown, path: string[] = []): unknown {
-  if (randomIdPaths[tool]?.includes(path.join("."))) return "<random-id>";
-  if (Array.isArray(value)) return value.map((child, index) => mask(tool, child, [...path, String(index)]));
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key,
-    /_at$|At$/.test(key) && child !== null ? "<time>" : mask(tool, child, [...path, key]) ]));
-}
-function serializeResult(tool: string, result: unknown): string {
-  const value = result as { content: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean };
-  return JSON.stringify({ ...value, content: value.content.map(item => {
-    // A message-less 404 is the raw compact HTTP body. Compare error text verbatim, including whitespace.
-    if (item.type !== "text" || value.isError) return item;
-    let parsed: unknown;
-    try { parsed = JSON.parse(item.text!); } catch { return item; }
-    expect(item.text).toBe(JSON.stringify(parsed, null, 2));
-    return { ...item, text: JSON.stringify(mask(tool, parsed), null, 2) };
-  }), ...(value.structuredContent === undefined ? {} : { structuredContent: mask(tool, value.structuredContent) }) }, null, 2);
-}
+const { mask, serialize } = createResultSerializer(randomIdPaths);
 describe("card result masking", () => {
   it("masks only listed random fields and timestamps", () => {
     expect(mask("set_card_status", { operation: { id: "random", createdAt: "now" }, card: { id: "card-1" } }))
@@ -335,3 +309,10 @@ describe("card result masking", () => {
     expect(mask("get_card", { id: "seed", completed_at: null })).toEqual({ id: "seed", completed_at: null });
   });
 });
+
+async function installCardOrchestrationSchema(h: PagePostgresHarness) {
+  const schema = await readFile(new URL("../../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8");
+  const ddl = schema.match(/INSERT INTO system_settings\(setting_key,value,updated_by\)\nVALUES\('card_orchestration'[\s\S]*?card_orchestration_one_pending_worker[^;]*;/)?.[0];
+  if (!ddl) throw new Error("Actual schema is missing the card orchestration objects");
+  await h.sql.unsafe(ddl);
+}

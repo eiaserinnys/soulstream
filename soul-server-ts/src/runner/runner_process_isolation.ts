@@ -69,7 +69,7 @@ export interface RunnerIsolationHost {
 
 /** restricted 실행을 실제로 지원하는 백엔드만 통과시킨다. */
 export function restrictedIsolationBackend(backend: BackendId): IsolationBackend {
-  if (backend === "claude" || backend === "codex" || backend === "opencode") {
+  if (backend === "claude" || backend === "codex") {
     return backend;
   }
   throw new SessionIsolationUnavailableError(
@@ -175,11 +175,6 @@ export async function applyRestrictedRunnerIsolation(
     );
   }
   const backend = restrictedIsolationBackend(base.backend);
-  if (backend === "codex" && base.codexAdapterMode !== "app-server") {
-    throw new SessionIsolationUnavailableError(
-      "SESSION_ISOLATION_UNAVAILABLE: backend codex has no isolated runner path",
-    );
-  }
   const prepared = await isolationHost.prepare({
     task: context.task,
     agent: context.agent,

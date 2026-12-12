@@ -24,6 +24,7 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
     show_character: true,
     show_jev_candidates: true,
     show_work_details: false,
+    notify_node_connected: true,
     animate_character: true,
     turn_usage_mode: "collapsed" as const,
     show_turn_usage: true,
@@ -42,9 +43,9 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
       pending: null,
     },
   });
-  const first = build("sample-pas-1", "서소영 관제", "roselin", "로젤린", "sample-a", "sample-sol");
+  const first = build("sample-pas-1", "새마음 관제", "agent-q", "라온빈", "sample-a", "sample-sol");
   first.runtime.pending = { target_model_preset: "sample-a", target_reasoning_effort: null };
-  const sessions: PersistentSession[] = [first, build("sample-pas-2", "리뷰 관제", "roselin", "로젤린", "sample-sol", "sample-sol")];
+  const sessions: PersistentSession[] = [first, build("sample-pas-2", "리뷰 관제", "agent-q", "라온빈", "sample-sol", "sample-sol")];
   type FixtureInstruction = PersistentInstruction & { status?: "removed" };
   const instructions = new Map<string, FixtureInstruction[]>([[first.session_id, [{
     id: "sample-instruction-1",
@@ -62,7 +63,7 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
   }
   const defaults: PersistentCreateDefaults = {
     node_id: nodeId,
-    preferred_agent_id: "roselin",
+    preferred_agent_id: "agent-q",
     settings: settings("sample-sol"),
     initial_instruction: "새 영구 에이전트 세션입니다. 도구를 쓰지 말고 짧게 인사한 뒤 다음 지시를 기다려 주십시오.",
     unavailable_reason: null,
@@ -98,7 +99,7 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
       created += 1;
       // 지정한 추론 수준은 그대로 저장하고, 비우면 프리셋의 기본 수준을 쓴다.
       const effort = requested.reasoning_effort ?? defaultEffort[preset] ?? null;
-      const session = build(`sample-pas-new-${created}`, body.display_name, body.agent_id, "로젤린", preset, preset, effort);
+      const session = build(`sample-pas-new-${created}`, body.display_name, body.agent_id, "라온빈", preset, preset, effort);
       session.runtime.current_model.reasoning_effort = effort;
       session.folder_id = body.folder_id;
       session.persistent = false;
@@ -156,7 +157,7 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
     if (method === "GET") return reply({ session: structuredClone(session) });
     if (method === "PUT") {
       const displaySettings = body.settings as Record<string, unknown> | undefined;
-      if (displaySettings && Object.keys(displaySettings).some((key) => ["show_character", "animate_character", "show_generation_separator", "show_jev_candidates", "show_work_details", "turn_usage_mode", "show_turn_usage"].includes(key))) {
+      if (displaySettings && Object.keys(displaySettings).some((key) => ["show_character", "animate_character", "show_generation_separator", "show_jev_candidates", "show_work_details", "notify_node_connected", "turn_usage_mode", "show_turn_usage"].includes(key))) {
         if (scenario === "display-save-failure" && !displaySaveFailed) {
           displaySaveFailed = true;
           return fail(503, "NODE_UNAVAILABLE", "예시: 표시 설정을 저장하지 못했습니다.");
@@ -167,7 +168,7 @@ export function createPersistentSessionsFixture({ scenario = "normal", nodeId, f
       if (body.enabled === true) session.persistent = true;
       else if (!session.persistent) return fail(409, "NOT_PERSISTENT", "이미 영구 세션이 아닙니다. 목록을 다시 읽습니다.");
       if (typeof body.display_name === "string") session.display_name = body.display_name;
-      for (const key of ["show_character", "animate_character", "show_generation_separator", "show_jev_candidates", "show_work_details"] as const) {
+      for (const key of ["show_character", "animate_character", "show_generation_separator", "show_jev_candidates", "show_work_details", "notify_node_connected"] as const) {
         const value = body.settings?.[key];
         if (typeof value === "boolean") session.settings[key] = value;
       }

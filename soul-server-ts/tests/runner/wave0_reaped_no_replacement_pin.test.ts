@@ -12,10 +12,7 @@ import {
 } from "../../src/runner/runner_recovery_coordinator.js";
 import { runnerProcessPaths } from "../../src/runner/runner_process_paths.js";
 import type { TaskRunnerRuntime } from "../../src/runner/task_runner_runtime.js";
-import {
-  TaskExecutor,
-  type RunnerProcessRuntimeFactory,
-} from "../../src/task/task_executor.js";
+import type { RunnerProcessRuntimeFactory } from "../../src/task/task_executor.js";
 import { TaskManager } from "../../src/task/task_manager.js";
 import type { Task } from "../../src/task/task_models.js";
 import { RunnerSqliteEventOutbox } from "../../src/runner/sqlite_event_outbox.js";
@@ -23,6 +20,7 @@ import { RunnerSqliteEventOutbox } from "../../src/runner/sqlite_event_outbox.js
 import { makeEventPersistenceTestDouble } from "../task/event_persistence_test_double.js";
 import { makeOwnerlessRegistration } from
   "./ownerless_running_reconciliation_fixture.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const unsupportedEngineIntervention = async () => ({
   status: "not_delivered", mechanism: "unsupported", reason: "not_supported",
@@ -69,20 +67,14 @@ describe("Wave 0 replacement boundary pin", () => {
     const replacementRunner = durableReplacementRunner(replacementPaths.databasePath);
     const runnerFactory = (() => replacementRunner) as RunnerProcessRuntimeFactory;
     runnerFactory.recover = () => offlineRecoveryRunner();
-    const taskExecutor = new TaskExecutor(
-      () => { throw new Error("replacement pin must use the process runtime"); },
+    const taskExecutor = makeTaskExecutor({
+      engineFactory: () => { throw new Error("replacement pin must use the process runtime"); },
       db,
-      persistenceDouble.persistence,
+      persistence: persistenceDouble.persistence,
       broadcaster,
       logger,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      runnerFactory,
-    );
+      runnerProcessFactory: runnerFactory,
+    });
     const taskManager = new TaskManager(
       NODE_ID,
       db,

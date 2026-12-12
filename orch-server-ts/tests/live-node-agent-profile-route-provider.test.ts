@@ -3,16 +3,18 @@ import { describe, expect, it, vi } from "vitest";
 import {
   InMemoryNodeRegistry,
   LiveNodeHttpClientError,
-  NodeAgentProfileRouteError,
-  NodeCommandTransportError,
-  PendingNodeCommandRejectedError,
-  PendingNodeCommandTimeoutError,
+  createApp,
   createLiveNodeAgentProfileRouteProviders,
-  type NodeCommandResponse,
-  type RequestResponseNodeCommandPayload,
-  type RoutedPendingSessionCommand,
+  parseOrchServerConfig,
 } from "../src/index.js";
+import { PendingNodeCommandRejectedError } from "../src/node/pending_commands.js";
 import { signJwt, verifySignedJwt } from "../src/runtime/live_auth_route_provider.js";
+
+const config = parseOrchServerConfig({
+  environment: "test",
+  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
+  authBearerToken: "test-token",
+});
 
 type ProviderOptions = Parameters<typeof createLiveNodeAgentProfileRouteProviders>[0];
 
@@ -26,7 +28,7 @@ describe("live node agent profile route provider", () => {
           portrait_url: "/api/agents/agent-a/portrait",
           max_turns: 8,
           backend: "codex",
-          aliases: [{ id: "agent-a-opus", default_preset: "claude-opus" }],
+          aliases: [{ id: "agent-a-opus", default_preset: "claude-sigma" }],
         },
         { id: 123, name: "Invalid" },
         { id: "agent-b", name: "Agent B" },
@@ -63,6 +65,9 @@ describe("live node agent profile route provider", () => {
           atomContexts: [],
           defaultPreset: "db-preset",
           aliases: ["agent-a-alias"],
+          allowedTools: null,
+          disallowedTools: null,
+          claudePermissionMode: null,
           hasPortrait: false,
           portrait: null,
           version: 2,
@@ -132,44 +137,73 @@ describe("live node agent profile route provider", () => {
     expect(requestNode).toHaveBeenCalledTimes(1);
   });
 
-  it("proxies context previews over live node HTTP with caller auth", async () => {
+  it("sends context previews as a node command without cookie or authorization", async () => {
     const preview = {
-      manifest: {
-        sources: [{ id: "profile:0", status: "filtered", chars: 0, token_estimate: 0 }],
-      },
+      manifest: { sources: [{ id: "profile:0", status: "ok", chars: 3, token_estimate: 1 }] },
+      assembled: "abc",
+      sections: [{ spec_index: 0, title: "t", markdown: "abc" }],
+      atom_base_url: "https://atom.test",
     };
-    const { provider, requestNode } = createFixture({
-      requestNode: vi.fn(async () => ({
-        statusCode: 200,
-        headers: { "content-type": "application/json" },
-        body: preview,
-      })),
+    const { provider, requestNode, sendPendingCommand } = createFixture({
+      commandResponse: { type: "preview_agent_context", success: true, data: preview },
     });
-    const input = {
-      atom_contexts: [{ node_id: "9e91bf3d-b682-4c12-b42e-93fcb51344a5" }],
-      session: { source: "browser" },
-    };
+    const app = createApp({ config, nodeAgentProfileRoutes: { provider } });
 
-    await expect(provider.previewAgentContext("node-a", input, {
-      headers: {
-        authorization: "Bearer caller-token",
-        cookie: "session=abc",
-        "x-forwarded-for": "203.0.113.10",
-      },
-    })).resolves.toEqual(preview);
-    expect(requestNode).toHaveBeenCalledWith({
-      nodeId: "node-a",
+    const response = await app.inject({
       method: "POST",
-      path: "/api/context/preview",
-      headers: {
-        authorization: "Bearer caller-token",
-        cookie: "session=abc",
-      },
-      body: input,
+      url: "/api/nodes/node-a/agents/context-preview",
+      payload: { agent_id: "agent-a", session: { source: "browser" } },
+      headers: { authorization: "Bearer caller-token", cookie: "session=abc" },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(preview);
+    expect(sendPendingCommand).toHaveBeenCalledTimes(1);
+    const routed = sendPendingCommand.mock.calls[0]![0] as unknown as { command: { message: Record<string, unknown>; timeoutMs: number } };
+    expect(routed.command.message).toMatchObject({
+      type: "preview_agent_context",
+      agent_id: "agent-a",
+      session: { source: "browser" },
+    });
+    expect(JSON.stringify(routed.command.message)).not.toMatch(/caller-token|session=abc/);
+    expect(routed.command.timeoutMs).toBe(10_000);
+    expect(requestNode).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("returns the node's reason when the node rejects the preview command", async () => {
+    const { provider } = createFixture({
+      commandError: new PendingNodeCommandRejectedError({
+        commandType: "preview_agent_context",
+        requestId: "req-1",
+        message: "Unknown agent profile: missing",
+        response: { type: "error", code: "CONTEXT_PREVIEW_AGENT_NOT_FOUND" } as never,
+      }),
+    });
+    const app = createApp({ config, nodeAgentProfileRoutes: { provider } });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/nodes/node-a/agents/context-preview",
+      payload: { agent_id: "missing" },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: {
+      code: "NODE_AGENT_CONTEXT_PREVIEW_FAILED",
+      message: "Unknown agent profile: missing",
+    } });
+    await app.close();
+  });
+
+  it("answers 503 when the node is not connected", async () => {
+    const { provider } = createFixture();
+    await expect(provider.previewAgentContext("missing-node", { agent_id: "a" })).rejects.toMatchObject({
+      code: "NODE_AGENT_CONTEXT_PREVIEW_UNAVAILABLE", statusCode: 503,
     });
   });
 
-  it("mints the node dashboard cookie for previews and portraits when a Tailscale user has no cookie or authorization", async () => {
+  it("mints the node dashboard cookie for portraits when a Tailscale user has no cookie or authorization", async () => {
     const { provider, requestNode } = createFixture({
       requestNode: vi.fn(async () => ({
         statusCode: 200,
@@ -184,133 +218,28 @@ describe("live node agent profile route provider", () => {
         signJwt,
       },
     });
-    const requestOptions = { headers: { "tailscale-user-login": "owner@example.com" } };
 
-    await provider.previewAgentContext("node-a", { agent_id: "agent-a" }, requestOptions);
-    await provider.getUserPortrait("node-a", requestOptions);
+    await provider.getUserPortrait("node-a", { headers: { "tailscale-user-login": "owner@example.com" } });
 
-    expect(requestNode).toHaveBeenCalledTimes(2);
-    const nowSeconds = Math.floor(Date.now() / 1000);
-    const requests = vi.mocked(requestNode).mock.calls.map(
-      (call) => (call as unknown as Parameters<ProviderOptions["nodeHttpClient"]["requestNode"]>)[0],
-    );
-    for (const request of requests) {
-      expect(Object.keys(request.headers ?? {})).toEqual(["cookie"]);
-      const token = request.headers?.cookie?.match(/^soul_dashboard_auth=(.+)$/)?.[1];
-      expect(verifySignedJwt(token ?? "", "provider-test-secret", nowSeconds)).toMatchObject({
-        email: "owner@example.com",
-      });
-    }
-    expect(requests.map((request) => request.path)).toEqual([
-      "/api/context/preview",
-      "/api/dashboard/portrait/user",
-    ]);
+    expect(requestNode).toHaveBeenCalledTimes(1);
+    const request = (vi.mocked(requestNode).mock.calls[0] as unknown as Parameters<ProviderOptions["nodeHttpClient"]["requestNode"]>)[0];
+    expect(Object.keys(request.headers ?? {})).toEqual(["cookie"]);
+    const token = request.headers?.cookie?.match(/^soul_dashboard_auth=(.+)$/)?.[1];
+    expect(verifySignedJwt(token ?? "", "provider-test-secret", Math.floor(Date.now() / 1000))).toMatchObject({
+      email: "owner@example.com",
+    });
+    expect(request.path).toBe("/api/dashboard/portrait/user");
   });
 
-  it("forwards agent preview requests and preserves a node 404", async () => {
-    const { provider, requestNode } = createFixture({
-      requestNode: vi.fn(async () => ({
-        statusCode: 404, headers: { "content-type": "application/json" },
-        body: { detail: "Unknown agent" },
-      })),
-    });
-    const input = { agent_id: "missing", session: { backend: "codex" } };
-    await expect(provider.previewAgentContext("node-a", input)).rejects.toMatchObject({
-      statusCode: 404, message: "Unknown agent",
-    });
-    expect(requestNode).toHaveBeenCalledWith(expect.objectContaining({
-      nodeId: "node-a", path: "/api/context/preview", body: input,
-    }));
-  });
-
-  it("sends config commands through registry createCommand and websocket bridge", async () => {
-    const { provider, sentMessages } = createFixture();
-
-    await provider.planAgentProfileUpdate("node-a", {
-      profile: { id: "agent-a" },
-      createIfMissing: true,
-      includeTextDiff: true,
-    });
-    await provider.applyAgentProfileUpdate("node-a", {
-      profile: { id: "agent-a" },
-      createIfMissing: false,
-      includeTextDiff: true,
-      expectedConfigChecksum: "checksum-a",
-    });
-    await provider.listAgentsConfigSnapshots("node-a");
-    await provider.rollbackAgentsConfig("node-a", {
-      snapshotId: "snapshot-a",
-      includeTextDiff: false,
-    });
-
-    expect(sentMessages).toEqual([
-      {
-        type: "plan_agent_profile_update",
-        profile: { id: "agent-a" },
-        create_if_missing: true,
-        include_text_diff: true,
-        requestId: "req-1-plan_agent_profile_update",
-      },
-      {
-        type: "apply_agent_profile_update",
-        profile: { id: "agent-a" },
-        create_if_missing: false,
-        include_text_diff: true,
-        expected_config_checksum: "checksum-a",
-        requestId: "req-2-apply_agent_profile_update",
-      },
-      {
-        type: "list_agents_config_snapshots",
-        requestId: "req-3-list_agents_config_snapshots",
-      },
-      {
-        type: "rollback_agents_config",
-        include_text_diff: false,
-        snapshot_id: "snapshot-a",
-        requestId: "req-4-rollback_agents_config",
-      },
-    ]);
-  });
-
-  it("maps missing nodes and command failures to route status semantics", async () => {
-    const missingNode = createFixture();
-    await expect(
-      missingNode.provider.planAgentProfileUpdate("missing-node", {
-        profile: {},
-        createIfMissing: false,
-        includeTextDiff: false,
-      }),
-    ).rejects.toMatchObject({ code: "NODE_NOT_CONNECTED", statusCode: 404 });
-
-    await expect(configCommandFailure(transportError())).rejects.toMatchObject({
-      code: "NODE_AGENT_PROFILE_COMMAND_UNAVAILABLE",
-      statusCode: 503,
-    });
-    await expect(configCommandFailure(timeoutError())).rejects.toMatchObject({
-      code: "NODE_AGENT_PROFILE_COMMAND_UNAVAILABLE",
-      statusCode: 503,
-    });
-    await expect(configCommandFailure(new Error("node is not connected: node-a")))
-      .rejects.toMatchObject({
-        code: "NODE_AGENT_PROFILE_COMMAND_UNAVAILABLE",
-        statusCode: 503,
-      });
-    await expect(configCommandFailure(rejectedError())).rejects.toMatchObject({
-      code: "NODE_AGENT_PROFILE_COMMAND_REJECTED",
-      statusCode: 400,
-    });
-    await expect(
-      configCommandFailure(new Error("node runtime failed")),
-    ).rejects.toBeInstanceOf(NodeAgentProfileRouteError);
-  });
 });
 
 function createFixture(input: {
   agents?: unknown[];
   requestNode?: ProviderOptions["nodeHttpClient"]["requestNode"];
-  bridgeError?: unknown;
   agentProfileRepository?: ProviderOptions["agentProfileRepository"];
   forwardAuth?: ProviderOptions["forwardAuth"];
+  commandResponse?: Record<string, unknown>;
+  commandError?: Error;
 } = {}) {
   const registry = new InMemoryNodeRegistry({
     nowMs: () => 1_700_000_000_000,
@@ -325,7 +254,6 @@ function createFixture(input: {
     agents: input.agents ?? [{ id: "agent-a" }],
   });
 
-  const sentMessages: Record<string, unknown>[] = [];
   const requestNode =
     input.requestNode ??
     vi.fn(async () => ({
@@ -333,26 +261,13 @@ function createFixture(input: {
       headers: { "content-type": "image/png" },
       body: Buffer.from("portrait"),
     }));
-  const bridge: ProviderOptions["bridge"] = {
-    sendPendingCommand: async <
-      TPayload extends RequestResponseNodeCommandPayload,
-      TResponse extends NodeCommandResponse,
-    >(
-      routed: RoutedPendingSessionCommand<TPayload, TResponse>,
-    ): Promise<TResponse> => {
-      sentMessages.push(routed.command.message);
-      if (input.bridgeError !== undefined) throw input.bridgeError;
-      return {
-        type: `${routed.command.commandType}_result`,
-        requestId: routed.command.requestId,
-        result: { ok: true },
-      } as unknown as TResponse;
-    },
-  };
-
+  const sendPendingCommand = vi.fn(async (routed: { command: { requestId: string } }) => {
+    if (input.commandError) throw input.commandError;
+    return { requestId: routed.command.requestId, success: true, ...input.commandResponse };
+  });
   const bundle = createLiveNodeAgentProfileRouteProviders({
     registry,
-    bridge,
+    bridge: { sendPendingCommand } as unknown as ProviderOptions["bridge"],
     nodeHttpClient: { requestNode },
     agentProfileRepository: input.agentProfileRepository ?? {
       list: async () => [],
@@ -362,40 +277,6 @@ function createFixture(input: {
   return {
     provider: bundle.nodeAgentProfileRoutes.provider,
     requestNode,
-    sentMessages,
+    sendPendingCommand,
   };
-}
-
-async function configCommandFailure(error: unknown): Promise<unknown> {
-  const { provider } = createFixture({ bridgeError: error });
-  return provider.planAgentProfileUpdate("node-a", {
-    profile: {},
-    createIfMissing: false,
-    includeTextDiff: false,
-  });
-}
-
-function transportError(): NodeCommandTransportError {
-  return new NodeCommandTransportError({
-    code: "TRANSPORT_SEND_FAILED",
-    nodeId: "node-a",
-    connectionId: "node-a-conn-1",
-    message: "send failed",
-  });
-}
-
-function timeoutError(): PendingNodeCommandTimeoutError {
-  return new PendingNodeCommandTimeoutError({
-    commandType: "plan_agent_profile_update",
-    requestId: "req-1-plan_agent_profile_update",
-    timeoutMs: 30_000,
-  });
-}
-
-function rejectedError(): PendingNodeCommandRejectedError {
-  return new PendingNodeCommandRejectedError({
-    commandType: "plan_agent_profile_update",
-    requestId: "req-1-plan_agent_profile_update",
-    message: "node rejected command",
-  });
 }

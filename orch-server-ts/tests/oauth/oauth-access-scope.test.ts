@@ -15,9 +15,9 @@ import {
   requireOAuthScope,
   type OAuthResourceAccess,
 } from "../../src/oauth/oauth_access.js";
-import { repositoryModelCatalog } from "../helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "../helpers/model_catalog.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const access: OAuthResourceAccess = {
   email: "director@example.test",
@@ -219,10 +219,10 @@ describe("OAuth resource scopes", () => {
       ["GET", "/api/nodes"],
       ["GET", "/api/nodes/node-1/agents"],
       ["GET", "/api/nodes/node-1/model-presets"],
-      ["GET", "/api/nodes/node-1/agents/roselin/portrait"],
+      ["GET", "/api/nodes/node-1/agents/agent-q/portrait"],
       ["GET", "/api/agent-portraits"],
-      ["GET", "/api/agent-portraits/roselin"],
-      ["GET", "/api/agents/roselin/portrait"],
+      ["GET", "/api/agent-portraits/agent-q"],
+      ["GET", "/api/agents/agent-q/portrait"],
     ]) expect(oauthScopeForRoute(method!, path!)).toBe("agents:read");
     expect(oauthScopeForRoute("GET", "/api/planner/starred-folders")).toBe("folders:read");
   });
@@ -240,7 +240,7 @@ describe("OAuth resource scopes", () => {
     expect(oauthScopeForRoute("DELETE", "/api/cards/card-1")).toBeNull();
     expect(oauthScopeForRoute("PUT", "/api/sessions/session-1")).toBeNull();
     expect(oauthScopeForRoute("PATCH", "/api/planner/starred-folders/order")).toBeNull();
-    expect(oauthScopeForRoute("GET", "/api/nodes/node-1/agents/roselin")).toBeNull();
+    expect(oauthScopeForRoute("GET", "/api/nodes/node-1/agents/agent-q")).toBeNull();
   });
 
   it("allows only the specified folder content and session routes for cards tokens", () => {
@@ -258,7 +258,7 @@ describe("OAuth resource scopes", () => {
       ["POST", "/api/sessions/session-1/intervene"],
       ["POST", "/api/sessions/session-1/interrupt"],
       ["GET", "/api/attachments/files"],
-      ["GET", "/api/attachments/files?nodeId=eiaserinnys&path=%2Ftmp%2Fa.png"],
+      ["GET", "/api/attachments/files?nodeId=node-m&path=%2Ftmp%2Fa.png"],
       ["GET", "/api/attachments/asset-1"],
       ["GET", "/api/attachments/asset-1/content"],
       ["HEAD", "/api/attachments/asset-1/content"],

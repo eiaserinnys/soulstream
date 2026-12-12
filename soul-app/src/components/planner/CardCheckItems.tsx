@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import type { CardCheckItem } from '../../api/cardTypes';
 import { useTokens } from '../../theme';
@@ -15,6 +16,7 @@ export function CardCheckItems({
   onSetTarget,
   onRecentConfirmation,
   paneWidth,
+  onToggleExpanded,
 }: {
   cardId: string;
   items: CardCheckItem[];
@@ -25,7 +27,9 @@ export function CardCheckItems({
   onSetTarget(item: CardCheckItem, trigger?: unknown): void;
   onRecentConfirmation(itemId: number, confirmed: boolean): void;
   paneWidth: number;
+  onToggleExpanded?(): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [confirmedExpanded, setConfirmedExpanded] = useState(false);
@@ -53,7 +57,7 @@ export function CardCheckItems({
         pending={Boolean(pending)}
         expanded={isExpanded}
         paneWidth={paneWidth}
-        onToggle={() => setExpanded((current) => ({ ...current, [item.id]: !isExpanded }))}
+        onToggle={() => { onToggleExpanded?.(); setExpanded((current) => ({ ...current, [item.id]: !isExpanded })); }}
         onConfirm={(confirmed) => {
           const previousExpanded = isExpanded;
           const wasRecentlyConfirmed = recentIds.has(item.id);
@@ -83,11 +87,11 @@ export function CardCheckItems({
       {groupedIds.size ? (
         <View testID="card-check-items-confirmed-group">
           <PlannerSectionHeader
-            title={`확인함 ${groupedIds.size}개`}
+            title={translate('app-cards:checkItem.confirmedGroup', { count: groupedIds.size })}
             variant="compact"
             confirmedIndicator
             expanded={confirmedExpanded}
-            onToggle={() => setConfirmedExpanded((value) => !value)}
+            onToggle={() => { onToggleExpanded?.(); setConfirmedExpanded((value) => !value); }}
           />
           {confirmedExpanded ? groupedCandidates.map((item) => renderItem(item, true)) : null}
         </View>

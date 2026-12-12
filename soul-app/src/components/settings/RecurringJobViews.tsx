@@ -1,3 +1,6 @@
+import { formatAppDateTime, translate, translateShared } from '../../i18n/appI18n';
+import { useTranslation } from 'react-i18next';
+import { usePublishOriginsStore } from '../../store/publishOriginsStore';
 import { usePersistentDraft } from '../../hooks/usePersistentDraft';
 import { FrameLoading } from '../FrameLoading';
 import { useOptionalLayoutContinuity } from '../../navigation/LayoutContinuityContext';
@@ -70,6 +73,7 @@ export function RecurringJobsList({
   refreshKey?: number;
   hideCreate?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
   const [jobs, setJobs] = useState<RecurringJobDto[]>([]);
@@ -87,22 +91,22 @@ export function RecurringJobsList({
       const result = await createApiClient(serverUrl).listRecurringJobs(true);
       if (request === requestRevision.current) setJobs(result.jobs);
     } catch (cause) {
-      if (request === requestRevision.current) setError(failureMessage(cause, LOAD_FAILED));
+      if (request === requestRevision.current) setError(failureMessage(cause, translate('app-settings:recurringJobViews.couldntLoadScheduledJobs')));
     } finally {
       if (request === requestRevision.current) { setLoaded(true); setLoading(false); }
     }
   }, [serverUrl]);
   useEffect(() => { void load(); }, [load, refreshKey]);
 
-  if (!serverUrl) return <Notice text="연결 설정을 저장하면 반복 작업을 관리할 수 있습니다." />;
+  if (!serverUrl) return <Notice text={translate('app-settings:recurringJobViews.saveYourConnectionToManageScheduledJobs')} />;
   return (
     <View testID="recurring-jobs-list" style={styles.block}>
-      <SettingsListHeader title="반복 작업" help="다음 실행 시각은 서버가 계산합니다."><Action label="새로고침" onPress={() => void load()} testID="recurring-jobs-refresh" />{!hideCreate ? <Action label="새 작업" onPress={onCreate} /> : null}</SettingsListHeader>
+      <SettingsListHeader title={translate('settings:tabs.recurring_jobs.label')} help={translate('app-settings:recurringJobViews.theServerCalculatesTheNextRunTime')}><Action label={translate('ui:common.refresh')} onPress={() => void load()} testID="recurring-jobs-refresh" />{!hideCreate ? <Action label={translate('jobs:recurring.newJob')} onPress={onCreate} /> : null}</SettingsListHeader>
       {jobs.length === 0 && (loading || !loaded) ? <FrameLoading testID="recurring-jobs-loading" inline /> : null}
       {jobs.length > 0 && loading ? <ActivityIndicator color={t.colors.accent} /> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-      {loaded && !loading && !error && jobs.length === 0 ? <Notice text="등록된 반복 작업이 없습니다." /> : null}
-      {jobs.map((job) => <SettingsListRow key={job.job_id} testID={`recurring-job-${job.job_id}`} title={job.name} detail={job.archived_at ? '보관됨' : job.enabled ? jobDetail(job) : '일시정지됨'} onPress={() => onEdit(job)} />)}
+      {loaded && !loading && !error && jobs.length === 0 ? <Notice text={translate('app-settings:recurringJobViews.noScheduledJobs')} /> : null}
+      {jobs.map((job) => <SettingsListRow key={job.job_id} testID={`recurring-job-${job.job_id}`} title={job.name} detail={job.archived_at ? translate('jobs:recurring.archived') : job.enabled ? jobDetail(job) : translate('app-settings:recurringJobViews.paused')} onPress={() => onEdit(job)} />)}
     </View>
   );
 }
@@ -120,6 +124,7 @@ export function RecurringJobEditor({
   onOpenHistory(jobId: string): void;
   scrollToError?(): void;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useSettingsFormStyles();
   const identityRevision = useRef(0);
@@ -131,6 +136,13 @@ export function RecurringJobEditor({
   const continuity = useOptionalLayoutContinuity();
   const draftMemoryKey = JSON.stringify(['recurring-job-editor-draft', jobId ?? 'new']);
   const [draft, setDraft] = useState<EditorDraft>(() => continuity?.getViewState<EditorDraft>(draftMemoryKey) ?? emptyDraft());
+  const timezone = usePublishOriginsStore(state => state.systemTimezone);
+  const previousTimezone = useRef(timezone);
+  useEffect(() => {
+    const previous = previousTimezone.current;
+    previousTimezone.current = timezone;
+    if (!jobId) setDraft(value => value.timezone === previous ? { ...value, timezone } : value);
+  }, [timezone, jobId]);
   // A reset baseline is not an unsaved draft; the next edit resumes persistence.
   const clearedDraft = useRef<EditorDraft | null>(null);
   const promptDraft = usePersistentDraft('recurring-prompt', [jobId ?? 'new'], draft.prompt);
@@ -143,7 +155,7 @@ export function RecurringJobEditor({
   const [agents, setAgents] = useState<Array<{ id: string; name: string | null }>>([]);
   const [presets, setPresets] = useState<ModelPresetAvailability[]>([]);
   const folders = useSessionStore((state) => state.catalog.folders);
-  const [previewTimezone, setPreviewTimezone] = useState('Asia/Seoul');
+  const [previewTimezone, setPreviewTimezone] = useState(() => usePublishOriginsStore.getState().systemTimezone);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string[]>([]);
@@ -162,7 +174,7 @@ export function RecurringJobEditor({
     let active = true; setLoadingNodes(true); setNodesError(null);
     void createApiClient(serverUrl).listNodes().then((result) => {
       if (active) setNodes(result.nodes.map((node) => ({ nodeId: node.nodeId })));
-    }).catch(() => { if (active) setNodesError('실행 노드를 불러오지 못했습니다.'); }).finally(() => { if (active) setLoadingNodes(false); });
+    }).catch(() => { if (active) setNodesError(translate('app-settings:recurringJobViews.couldntLoadRunNodes')); }).finally(() => { if (active) setLoadingNodes(false); });
     return () => { active = false; };
   }, [serverUrl, targetsReload]);
   const loadExisting = useCallback(async ({ preserveDraft = false }: { preserveDraft?: boolean } = {}) => {
@@ -180,7 +192,7 @@ export function RecurringJobEditor({
       if (request !== identityRevision.current) return false;
       const found = result.jobs.find((candidate) => candidate.job_id === jobId) ?? null;
       if (!found) {
-        if (!preserveDraft) setLoadError('반복 작업을 찾을 수 없습니다.');
+        if (!preserveDraft) setLoadError(translate('app-settings:recurringJobViews.scheduledJobNotFound'));
         setJob(null);
         return false;
       }
@@ -188,7 +200,7 @@ export function RecurringJobEditor({
       if (!preserveDraft) setDraft(savedDraft ?? draftFromJob(found));
       return true;
     } catch (cause) {
-      if (request === identityRevision.current && !preserveDraft) setLoadError(failureMessage(cause, LOAD_FAILED));
+      if (request === identityRevision.current && !preserveDraft) setLoadError(failureMessage(cause, translate('app-settings:recurringJobViews.couldntLoadScheduledJobs')));
       return false;
     } finally {
       if (request === identityRevision.current) setLoading(false);
@@ -213,7 +225,7 @@ export function RecurringJobEditor({
         setAgents(agentResult.agents);
         setPresets(presetResult.model_presets);
       })
-      .catch(() => { if (active) setTargetsError('에이전트와 모델을 불러오지 못했습니다.'); }).finally(() => { if (active) setLoadingTargets(false); });
+      .catch(() => { if (active) setTargetsError(translate('app-settings:recurringJobViews.couldntLoadAgentsAndModels')); }).finally(() => { if (active) setLoadingTargets(false); });
     return () => { active = false; };
   }, [draft.nodeId, serverUrl, targetsReload]);
 
@@ -233,10 +245,10 @@ export function RecurringJobEditor({
     setPreviewLoading(true); setPreviewError(null);
     try {
       const result = await createApiClient(serverUrl).previewRecurringSchedule({
-        timezone: draft.timezone.trim(), schedule_expressions: recurringScheduleExpressions(draft.schedule),
+        timezone: draft.timezone.trim(), schedule_expressions: formScheduleExpressions(draft.schedule),
       });
       if (request === previewRevision.current) { setPreview(result.nextRuns); setPreviewTimezone(draft.timezone.trim()); }
-    } catch { if (request === previewRevision.current) setPreviewError('다음 실행을 계산하지 못했습니다. 다시 시도해 주세요.'); } finally { if (request === previewRevision.current) setPreviewLoading(false); }
+    } catch { if (request === previewRevision.current) setPreviewError(translate('app-settings:recurringJobViews.couldntCalculateTheNextRunTryAgain')); } finally { if (request === previewRevision.current) setPreviewLoading(false); }
   };
   const save = async () => {
     if (!promptDraft.ready || saving) return;
@@ -256,9 +268,9 @@ export function RecurringJobEditor({
       if (isVersionConflict(cause) && job) {
         const refreshed = await loadExisting({ preserveDraft: true });
         showActionError(refreshed
-          ? '다른 곳에서 작업이 변경됐습니다. 내 입력은 보존했습니다. 다시 저장하면 그 변경을 내 입력으로 덮어씁니다.'
-          : '동시 수정은 감지됐지만 최신 버전을 불러오지 못했습니다. 입력은 보존했습니다. 새로고침 후 다시 저장하세요.');
-      } else showActionError(failureMessage(cause, '저장하지 못했습니다.'));
+          ? translate('app-settings:recurringJobViews.theJobChangedElsewhereYourEditsAre')
+          : translate('app-settings:recurringJobViews.theJobChangedElsewhereAndTheLatest'));
+      } else showActionError(failureMessage(cause, translate('app-settings:recurringJobViews.couldntSave')));
     } finally { if (request === identityRevision.current) setSaving(false); }
   };
   const updateEnabled = async () => {
@@ -272,7 +284,7 @@ export function RecurringJobEditor({
       if (request !== identityRevision.current) return;
       setJob(saved);
       if (!dirty) { setDraft(draftFromJob(saved)); onDone(saved); }
-    } catch (cause) { if (request === identityRevision.current) showActionError(failureMessage(cause, job.enabled ? '일시정지하지 못했습니다.' : '재개하지 못했습니다.')); } finally { if (request === identityRevision.current) setSaving(false); }
+    } catch (cause) { if (request === identityRevision.current) showActionError(failureMessage(cause, job.enabled ? translate('app-settings:recurringJobViews.couldntPause') : translate('app-settings:recurringJobViews.couldntResume'))); } finally { if (request === identityRevision.current) setSaving(false); }
   };
   const runNow = async () => {
     if (!job || saving) return;
@@ -281,8 +293,8 @@ export function RecurringJobEditor({
     try {
       await createApiClient(serverUrl).runRecurringJob(job.job_id, idempotency('run'));
       if (request !== identityRevision.current) return;
-      Alert.alert('실행 요청을 접수했습니다', '저장된 작업 설정으로 요청했습니다. 실행 결과는 이력에서 확인하세요.');
-    } catch (cause) { if (request === identityRevision.current) showActionError(failureMessage(cause, '지금 실행하지 못했습니다.')); } finally { if (request === identityRevision.current) setSaving(false); }
+      Alert.alert(translate('app-settings:recurringJobViews.runRequested'), translate('app-settings:recurringJobViews.theJobWillRunWithItsSaved'));
+    } catch (cause) { if (request === identityRevision.current) showActionError(failureMessage(cause, translate('app-settings:recurringJobViews.couldntRunTheJobNow'))); } finally { if (request === identityRevision.current) setSaving(false); }
   };
   const archive = async () => {
     if (!job || saving) return;
@@ -291,7 +303,7 @@ export function RecurringJobEditor({
     try {
       await createApiClient(serverUrl).archiveRecurringJob(job.job_id, job.version);
       if (request === identityRevision.current) onDone(null);
-    } catch (cause) { if (request === identityRevision.current) showActionError(failureMessage(cause, '보관하지 못했습니다.')); } finally { if (request === identityRevision.current) setSaving(false); }
+    } catch (cause) { if (request === identityRevision.current) showActionError(failureMessage(cause, translate('app-settings:recurringJobViews.couldntArchive'))); } finally { if (request === identityRevision.current) setSaving(false); }
   };
 
   const currentDraft = { ...draft, prompt: promptDraft.value };
@@ -309,44 +321,44 @@ export function RecurringJobEditor({
   };
   const Container = workspace ? View : ScrollView;
   const previewStyle = { gap: t.spacing.xs, padding: t.spacing.sm, borderRadius: t.radius.floor, backgroundColor: t.colors.surfaceMuted };
-  if (!serverUrl) return <Notice text="연결 설정을 저장하면 반복 작업을 편집할 수 있습니다." />;
+  if (!serverUrl) return <Notice text={translate('app-settings:recurringJobViews.saveYourConnectionToEditScheduledJobs')} />;
   return <AppKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
   <Container testID="recurring-job-editor" {...(workspace ? { style: styles.editor } : { ref: editorScroll, contentContainerStyle: styles.editor, keyboardShouldPersistTaps: 'handled' as const })}>
     {loading ? <FrameLoading testID="recurring-job-form-loading" inline /> : null}
-    {loadError ? <View><Text accessibilityRole="alert" style={styles.error}>{loadError}</Text>{jobId && !job ? <Action label="다시 불러오기" onPress={() => { if (dirty) confirmSettingsDiscard(() => void loadExisting(), saveScreen); else void loadExisting(); }}/>: null}</View> : null}
-    <Text style={styles.heading}>{job ? job.name : '새 반복 작업'}</Text>
+    {loadError ? <View><Text accessibilityRole="alert" style={styles.error}>{loadError}</Text>{jobId && !job ? <Action label={translate('accounts:git.reload')} onPress={() => { if (dirty) confirmSettingsDiscard(() => void loadExisting(), saveScreen); else void loadExisting(); }}/>: null}</View> : null}
+    <Text style={styles.heading}>{job ? job.name : translate('jobs:recurring.newRecurringJob')}</Text>
     <SettingsSection id="recurring-editor-groups" title="" flattened>
-    <Group title="작업 내용">
-    <Input label="작업 이름" value={draft.name} onChangeText={(name) => update({ name })} />
-    <Input label="작업 내용" value={promptDraft.value} multiline editable={promptDraft.ready} onChangeText={promptDraft.setValue} />
+    <Group title={translate('jobs:recurring.prompt')}>
+    <Input label={translate('jobs:recurring.name')} value={draft.name} onChangeText={(name) => update({ name })} />
+    <Input label={translate('jobs:recurring.prompt')} value={promptDraft.value} multiline editable={promptDraft.ready} onChangeText={promptDraft.setValue} />
     </Group>
-    <Group title="일정">
-    <Input label="시간대" value={draft.timezone} onChangeText={(timezone) => update({ timezone })} />
+    <Group title={translate('app-settings:recurringJobViews.schedule')}>
+    <Input label={translate('jobs:recurring.timeZone')} value={draft.timezone} onChangeText={(timezone) => update({ timezone })} />
     {isRecurring ? <>
       <RecurringSchedulePicker value={draft.schedule} onChange={(schedule) => update({ schedule })} />
-      <View style={styles.actions}><Action label="다음 5회" disabled={previewLoading} onPress={() => void previewSchedule()}/></View>
+      <View style={styles.actions}><Action label={translate('jobs:recurring.nextFive')} disabled={previewLoading} onPress={() => void previewSchedule()}/></View>
       {previewLoading ? <FrameLoading testID="recurring-job-preview-loading" inline /> : null}
       {previewError ? <Text accessibilityRole="alert" style={styles.error}>{previewError}</Text> : null}
-      {preview.length > 0 ? <View style={previewStyle}><Text style={styles.heading}>다음 5회</Text>{preview.map(time => <Text key={time} style={styles.help}>{formatTime(time, previewTimezone)}</Text>)}</View> : null}
+      {preview.length > 0 ? <View style={previewStyle}><Text style={styles.heading}>{translate('jobs:recurring.nextFive')}</Text>{preview.map(time => <Text key={time} style={styles.help}>{formatTime(time, previewTimezone)}</Text>)}</View> : null}
     </> : scheduleKind === 'event'
       ? <Text style={styles.help}>{recurringEventConditionText(job?.event_trigger, job?.node_id ?? draft.nodeId)}</Text>
       : null}
     </Group>
-    <Group title="실행 대상">
+    <Group title={translate('jobs:common.executionTarget')}>
     {loadingTargets || loadingNodes ? <FrameLoading testID="recurring-job-targets-loading" inline /> : null}
-    {targetsError || nodesError ? <View><Text accessibilityRole="alert" style={styles.error}>{targetsError ?? nodesError}</Text><Action label="다시 시도" onPress={() => setTargetsReload(value => value + 1)}/></View> : null}
-    <Text style={styles.label}>실행 노드</Text><OptionRow label="실행 노드" selected={draft.nodeId} options={nodes.map((node) => ({ id: node.nodeId, label: node.nodeId }))} onSelect={chooseNode} emptyLabel="연결된 노드 없음" />
-    <Text style={styles.label}>실행 에이전트</Text><OptionRow label="실행 에이전트" selected={draft.agentId} options={agents.map((agent) => ({ id: agent.id, label: agent.name ?? agent.id }))} onSelect={(agentId) => update({ agentId })} emptyLabel="노드를 선택하세요" />
-    <Text style={styles.label}>모델</Text><OptionRow label="모델" selected={draft.modelPreset ?? ''} options={[{ id: '', label: '에이전트 기본값' }, ...presets.map((preset) => ({ id: preset.id, label: preset.label, available: preset.available, reason: formatModelPresetUnavailableReason(preset) }))]} onSelect={(modelPreset) => update({ modelPreset: modelPreset || null })} emptyLabel="에이전트 기본값" />
-    <Text style={styles.label}>결과 폴더</Text><OptionRow label="결과 폴더" selected={draft.folderId} options={folders.map((folder) => ({ id: folder.id, label: folder.name }))} onSelect={(folderId) => update({ folderId })} emptyLabel="선택 가능한 폴더가 없습니다." />
-    <Text style={styles.help}>선택한 폴더에 결과 세션을 저장합니다.</Text>
+    {targetsError || nodesError ? <View><Text accessibilityRole="alert" style={styles.error}>{targetsError ?? nodesError}</Text><Action label={translate('ui:common.retry')} onPress={() => setTargetsReload(value => value + 1)}/></View> : null}
+    <Text style={styles.label}>{translate('jobs:dispatch.executionNode')}</Text><OptionRow label={translate('jobs:dispatch.executionNode')} selected={draft.nodeId} options={nodes.map((node) => ({ id: node.nodeId, label: node.nodeId }))} onSelect={chooseNode} emptyLabel={translate('agents:assignment.noNodesOption')} />
+    <Text style={styles.label}>{translate('agents:assignment.executionAgent')}</Text><OptionRow label={translate('agents:assignment.executionAgent')} selected={draft.agentId} options={agents.map((agent) => ({ id: agent.id, label: agent.name ?? agent.id }))} onSelect={(agentId) => update({ agentId })} emptyLabel={translate('app-settings:recurringJobViews.chooseANode')} />
+    <Text style={styles.label}>{translate('jobs:common.model')}</Text><OptionRow label={translate('jobs:common.model')} selected={draft.modelPreset ?? ''} options={[{ id: '', label: translate('app-settings:recurringJobViews.agentDefault') }, ...presets.map((preset) => ({ id: preset.id, label: preset.label, available: preset.available, reason: formatModelPresetUnavailableReason(preset) }))]} onSelect={(modelPreset) => update({ modelPreset: modelPreset || null })} emptyLabel={translate('app-settings:recurringJobViews.agentDefault')} />
+    <Text style={styles.label}>{translate('jobs:recurring.resultFolder')}</Text><OptionRow label={translate('jobs:recurring.resultFolder')} selected={draft.folderId} options={folders.map((folder) => ({ id: folder.id, label: folder.name }))} onSelect={(folderId) => update({ folderId })} emptyLabel={translate('app-settings:recurringJobViews.noFoldersAreAvailable')} />
+    <Text style={styles.help}>{translate('jobs:recurring.resultFolderHelp')}</Text>
     </Group>
-    <Group title="실행 방식">
-    <Text style={styles.label}>생성·저장 후 자동 실행</Text><Switch accessibilityLabel="생성·저장 후 자동 실행" value={draft.enabled} onValueChange={enabled => update({ enabled })}/>
-    <Input label="오프라인 허용 초" value={draft.lateRunWindowSeconds} keyboardType="number-pad" onChangeText={(lateRunWindowSeconds) => update({ lateRunWindowSeconds })} />
-    {!workspace ? <Action label={saving ? '저장 중...' : '저장'} disabled={saving || loading || job?.archived_at != null || (Boolean(jobId) && !job)} primary onPress={() => void save()}/> : null}
+    <Group title={translate('app-settings:recurringJobViews.runMode')}>
+    <Text style={styles.label}>{translate('jobs:recurring.enableAfterSave')}</Text><Switch accessibilityLabel={translate('jobs:recurring.enableAfterSave')} value={draft.enabled} onValueChange={enabled => update({ enabled })}/>
+    <Input label={translate('jobs:recurring.offlineGrace')} value={draft.lateRunWindowSeconds} keyboardType="number-pad" onChangeText={(lateRunWindowSeconds) => update({ lateRunWindowSeconds })} />
+    {!workspace ? <Action label={saving ? translate('jobs:common.savingLegacy') : translate('accounts:common.save')} disabled={saving || loading || job?.archived_at != null || (Boolean(jobId) && !job)} primary onPress={() => void save()}/> : null}
     </Group></SettingsSection>
-    {job ? <View style={styles.actions}><Action label="이력" disabled={saving} onPress={() => onOpenHistory(job.job_id)} testID="recurring-job-history" /><Action label={job.enabled ? '일시정지' : '재개'} disabled={saving || job.archived_at !== null} onPress={() => void updateEnabled()} testID="recurring-job-toggle-enabled" /><Action label="지금 실행" disabled={saving || job.archived_at !== null} primary onPress={() => void runNow()} testID="recurring-job-run-now" /><Action label="보관" disabled={saving || job.archived_at !== null} onPress={confirmArchive} testID="recurring-job-archive" /></View> : null}
+    {job ? <View style={styles.actions}><Action label={translate('app-settings:recurringJobViews.runHistory')} disabled={saving} onPress={() => onOpenHistory(job.job_id)} testID="recurring-job-history" /><Action label={job.enabled ? translate('jobs:recurring.pause') : translate('jobs:recurring.resume')} disabled={saving || job.archived_at !== null} onPress={() => void updateEnabled()} testID="recurring-job-toggle-enabled" /><Action label={translate('jobs:recurring.runNow')} disabled={saving || job.archived_at !== null} primary onPress={() => void runNow()} testID="recurring-job-run-now" /><Action label={translate('ui:folder.archive')} disabled={saving || job.archived_at !== null} onPress={confirmArchive} testID="recurring-job-archive" /></View> : null}
     {actionError ? <Text key={actionError.key} accessibilityRole="alert" style={styles.error} onLayout={() => { if (scrolledError.current === actionError.key) return; scrolledError.current = actionError.key; if (workspace) scrollToError?.(); else editorScroll.current?.scrollToEnd({ animated: true }); }}>{actionError.message}</Text> : null}
   </Container></AppKeyboardAvoidingView>;
 }
@@ -360,6 +372,7 @@ export function RecurringJobHistory({
   jobId: string;
   onOpenSession(sessionId: string): void;
 }) {
+  const { t: translate } = useTranslation();
   const styles = useSettingsFormStyles();
   const [loading, setLoading] = useState(true);
   const [runs, setRuns] = useState<RecurringJobRunDto[]>([]);
@@ -373,11 +386,11 @@ export function RecurringJobHistory({
       const result = await createApiClient(serverUrl).listRecurringJobRuns(jobId);
       if (request === requestRevision.current) setRuns(result.runs);
     } catch (cause) {
-      if (request === requestRevision.current) setError(errorMessage(cause));
+      if (request === requestRevision.current) setError(errorDetail(cause));
     } finally { if (request === requestRevision.current) setLoading(false); }
   }, [jobId, serverUrl]);
   useEffect(() => { void load(); }, [load]);
-  return <View testID="recurring-job-history" style={styles.block}><View style={styles.headerRow}><Text style={styles.heading}>최근 실행</Text><Action label="새로고침" onPress={() => void load()} testID="recurring-job-history-refresh" /></View>{error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}{loading ? <FrameLoading testID="recurring-job-history-loading" inline /> : null}{!loading && !error && runs.length === 0 ? <Notice text="실행 이력이 없습니다." /> : !loading && !error && runs.map((run) => {
+  return <View testID="recurring-job-history" style={styles.block}><View style={styles.headerRow}><Text style={styles.heading}>{translate('jobs:recurring.recentRuns')}</Text><Action label={translate('ui:common.refresh')} onPress={() => void load()} testID="recurring-job-history-refresh" /></View>{error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}{loading ? <FrameLoading testID="recurring-job-history-loading" inline /> : null}{!loading && !error && runs.length === 0 ? <Notice text={translate('app-settings:recurringJobViews.noRunsYet')} /> : !loading && !error && runs.map((run) => {
     const action = sessionAction(run);
     return <View key={run.run_id} style={styles.listRow}><View style={styles.grow}><Text style={styles.body}>{run.state}</Text><Text style={styles.help}>{formatTime(run.scheduled_for ?? run.created_at)}</Text>{run.reason_message || action.message ? <Text style={styles.help}>{run.reason_message ?? action.message}</Text> : null}</View><Action label={action.label} disabled={!action.canOpen} onPress={() => onOpenSession(run.session_id)} testID={`recurring-run-open-${run.run_id}`} /></View>;
   })}</View>;
@@ -391,54 +404,51 @@ function sessionAction(run: RecurringJobRunDto): { label: string; canOpen: boole
     run.reason_code === 'CREATE_SESSION_BEFORE_SEND_FAILED'
   );
   if (noSessionState.has(run.state) || noSessionError) {
-    return { label: '세션 없음', canOpen: false, message: '이 회차에는 열 수 있는 세션이 없습니다.' };
+    return { label: translate('jobs:recurring.noSession'), canOpen: false, message: translate('jobs:recurring.noSessionHelp') };
   }
   if (
     run.state === 'dispatching' ||
     run.state === 'awaiting_session' ||
     run.reason_code === 'CREATE_SESSION_REJECTED'
   ) {
-    return { label: '고정 세션 열기', canOpen: true, message: null };
+    return { label: translate('jobs:recurring.openFixedSession'), canOpen: true, message: null };
   }
-  return { label: '세션 열기', canOpen: true, message: null };
+  return { label: translate('jobs:recurring.openSession'), canOpen: true, message: null };
 }
 
-function emptyDraft(): EditorDraft { return { name: '', prompt: '', timezone: 'Asia/Seoul', schedule: defaultRecurringSchedule(), nodeId: '', agentId: '', modelPreset: null, folderId: '', lateRunWindowSeconds: '1800', enabled: true }; }
+function emptyDraft(): EditorDraft { return { name: '', prompt: '', timezone: usePublishOriginsStore.getState().systemTimezone, schedule: defaultRecurringSchedule(), nodeId: '', agentId: '', modelPreset: null, folderId: '', lateRunWindowSeconds: '1800', enabled: true }; }
 function draftFromJob(job: RecurringJobDto): EditorDraft { return { name: job.name, prompt: job.prompt, timezone: job.timezone, schedule: recurringScheduleFromExpressions(job.schedule_expressions), nodeId: job.node_id, agentId: job.agent_id, modelPreset: job.model_preset, folderId: job.folder_id, lateRunWindowSeconds: String(job.late_run_window_seconds), enabled: job.enabled }; }
-function writeFromDraft(draft: EditorDraft, scheduleKind: NonNullable<RecurringJobDto['schedule_kind']>): RecurringJobWrite { const late = Number(draft.lateRunWindowSeconds); if (!Number.isSafeInteger(late) || late < 1) throw new Error('오프라인 허용 초는 1 이상의 정수여야 합니다.'); return { name: draft.name.trim(), prompt: draft.prompt.trim(), timezone: draft.timezone.trim(), ...(scheduleKind === 'recurring' ? { schedule_expressions: recurringScheduleExpressions(draft.schedule) } : {}), node_id: draft.nodeId.trim(), agent_id: draft.agentId.trim(), model_preset: draft.modelPreset, folder_id: draft.folderId.trim(), late_run_window_seconds: late, enabled: draft.enabled }; }
+function writeFromDraft(draft: EditorDraft, scheduleKind: NonNullable<RecurringJobDto['schedule_kind']>): RecurringJobWrite { const late = Number(draft.lateRunWindowSeconds); if (!Number.isSafeInteger(late) || late < 1) throw new LocalScheduleError(translate('jobs:recurring.invalidOfflineGrace')); return { name: draft.name.trim(), prompt: draft.prompt.trim(), timezone: draft.timezone.trim(), ...(scheduleKind === 'recurring' ? { schedule_expressions: formScheduleExpressions(draft.schedule) } : {}), node_id: draft.nodeId.trim(), agent_id: draft.agentId.trim(), model_preset: draft.modelPreset, folder_id: draft.folderId.trim(), late_run_window_seconds: late, enabled: draft.enabled }; }
 function recurringEventConditionText(
   eventTrigger: { node_id: string; repeat: boolean } | null | undefined,
   executionNodeId: string,
 ): string {
   const nodeId = eventTrigger?.node_id ?? executionNodeId;
-  return `${nodeId}가 붙으면 · ${eventTrigger?.repeat ? '매번' : '1회'}`;
+  return translate('app-settings:recurringJobViews.withValue1Value2', { value1: nodeId, value2: eventTrigger?.repeat ? translate('jobs:recurring.everyConnection') : translate('jobs:schedule.once') });
 }
 function jobDetail(job: RecurringJobDto): string {
-  if (job.schedule_kind === 'once') return `1회 · ${formatTime(job.run_at ?? job.next_run_at)}`;
+  if (job.schedule_kind === 'once') return translate('app-settings:recurringJobViews.onceValue1', { value1: formatTime(job.run_at ?? job.next_run_at) });
   if (job.schedule_kind === 'event') return recurringEventConditionText(job.event_trigger, job.node_id);
-  return `다음 실행 ${formatTime(job.next_run_at)}`;
+  return translate('app-settings:recurringJobViews.nextRunValue1', { value1: formatTime(job.next_run_at) });
 }
-function formatTime(value: string | null, timeZone?: string): string { return value ? new Date(value).toLocaleString(undefined, timeZone ? { timeZone } : undefined) : '없음'; }
+function formatTime(value: string | null, timeZone?: string): string { return value ? formatAppDateTime(new Date(value), timeZone) : translate('jobs:common.none'); }
 function idempotency(kind: string): string { return `recurring:${kind}:${Date.now()}:${Math.random().toString(36).slice(2)}`; }
-const LOAD_FAILED = '반복 작업을 불러오지 못했습니다.';
-// Local form validation contains no remote payload or credentials, so its sentence is shown as written.
-function localErrorMessage(cause: unknown): string | null {
-  if (cause instanceof Error && !(cause instanceof ApiHttpError)) {
-    const message = cause.message;
-    if (message === '오프라인 허용 초는 1 이상의 정수여야 합니다.' || message.startsWith('요일을 ') || message.startsWith('매월 날짜을 ') || message.startsWith('실행 시각') || message.startsWith('고급 cron')) return message;
+class LocalScheduleError extends Error {}
+
+function formScheduleExpressions(schedule: RecurringScheduleDraft): string[] {
+  try {
+    return recurringScheduleExpressions(schedule, translateShared);
+  } catch (cause) {
+    if (!(cause instanceof Error)) throw cause;
+    throw new LocalScheduleError(cause.message);
   }
-  return null;
 }
 function errorDetail(cause: unknown): string {
   const message = cause instanceof Error ? cause.message : String(cause);
-  return message.trim() ? message : '알 수 없는 오류';
-}
-function errorMessage(cause: unknown): string {
-  return localErrorMessage(cause) ?? errorDetail(cause);
+  return message.trim() ? message : translate('ui:chat.unknownError');
 }
 /** Server failures lead with the action that failed; local validation sentences already say it. */
 function failureMessage(cause: unknown, action: string): string {
-  const local = localErrorMessage(cause);
-  return local ?? `${action}\n${errorDetail(cause)}`;
+  return cause instanceof LocalScheduleError ? cause.message : `${action}\n${errorDetail(cause)}`;
 }
 function isVersionConflict(cause: unknown): cause is ApiHttpError { return cause instanceof ApiHttpError && cause.status === 409; }

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CONTROL_COMMAND_TYPES } from "@soulstream/wire-schema";
 
 import { createMcpConfigCommandFamily } from "../../src/upstream/mcp_config_command_family.js";
+import { createContextPreviewCommandFamily } from "../../src/upstream/context_preview_command_family.js";
 import { createWorkspaceCommandFamily } from "../../src/upstream/workspace_command_family.js";
-import { createAgentConfigCommandFamily } from "../../src/upstream/agent_config_command_family.js";
 import { createAttachmentCommandFamily } from "../../src/upstream/attachment_command_family.js";
 import { createAuthCommandFamily } from "../../src/upstream/auth_command_family.js";
 import { createClaudeRuntimeCommandFamily } from "../../src/upstream/claude_runtime_command_family.js";
@@ -13,6 +13,7 @@ import {
   controlCommandPolicy,
 } from "../../src/upstream/control_command_inventory.js";
 import { createHealthCommandFamily } from "../../src/upstream/health_command_family.js";
+import { createModelPresetSecretCommandFamily } from "../../src/upstream/model_preset_secret_command_family.js";
 import { createInterventionCommandFamily } from "../../src/upstream/intervention_command_family.js";
 import { createRealtimeCommandFamily } from "../../src/upstream/realtime_command_family.js";
 import { createReflectionCommandFamily } from "../../src/upstream/reflection_command_family.js";
@@ -31,19 +32,20 @@ describe("control command inventory", () => {
       ...createWorkspaceCommandFamily({} as never),
       ...createAuthCommandFamily({} as never),
       ...createMcpConfigCommandFamily({} as never),
+      ...createContextPreviewCommandFamily({} as never),
       ...createReflectionCommandFamily({} as never),
-      ...createAgentConfigCommandFamily({} as never),
       ...createNodeGitCommandFamily({} as never),
+      ...createModelPresetSecretCommandFamily({} as never),
     }).sort();
     const inventoryTypes = CONTROL_COMMAND_INVENTORY.map(({ type }) => type).sort();
 
-    expect(inventoryTypes).toHaveLength(70);
+    expect(inventoryTypes).toHaveLength(68);
     expect(new Set(inventoryTypes).size).toBe(inventoryTypes.length);
     expect(inventoryTypes).toEqual(handlerTypes);
     expect(inventoryTypes).toEqual([...CONTROL_COMMAND_TYPES].sort());
   });
 
-  it("has the nine approved families and only one fire-and-forget command", () => {
+  it("has only the approved families and only one fire-and-forget command", () => {
     expect(new Set(CONTROL_COMMAND_INVENTORY.map(({ family }) => family))).toEqual(
       new Set([
         "health",
@@ -55,9 +57,9 @@ describe("control command inventory", () => {
         "workspace",
         "auth/provider-usage",
         "reflection",
-        "agent-config",
         "node-git",
         "mcp-config",
+        "context-preview",
       ]),
     );
     expect(
@@ -124,15 +126,13 @@ describe("control command inventory", () => {
       { type: "agent_login_submit_code", family: "auth/provider-usage", policy: "bounded_result" },
       { type: "agent_login_cancel", family: "auth/provider-usage", policy: "bounded_result" },
       { type: "claude_central_pool_sync", family: "auth/provider-usage", policy: "bounded_result" },
+      { type: "model_preset_secrets_sync", family: "auth/provider-usage", policy: "bounded_result" },
       { type: "mcp_central_sync", family: "mcp-config", policy: "bounded_result" },
       { type: "test_mcp_server", family: "mcp-config", policy: "bounded_result" },
       { type: "preview_agent_mcp", family: "mcp-config", policy: "bounded_result" },
+      { type: "preview_agent_context", family: "context-preview", policy: "bounded_result" },
       { type: "provider_usage_get", family: "auth/provider-usage", policy: "bounded_result" },
       { type: "reflect_brief", family: "reflection", policy: "bounded_result" },
-      { type: "plan_agent_profile_update", family: "agent-config", policy: "bounded_result" },
-      { type: "apply_agent_profile_update", family: "agent-config", policy: "durable_mutation" },
-      { type: "list_agents_config_snapshots", family: "agent-config", policy: "bounded_result" },
-      { type: "rollback_agents_config", family: "agent-config", policy: "durable_mutation" },
       { type: "node_git_status", family: "node-git", policy: "bounded_result" },
       { type: "node_git_identity_set", family: "node-git", policy: "bounded_result" },
       { type: "node_git_ssh_key_create", family: "node-git", policy: "bounded_result" },
@@ -159,6 +159,7 @@ describe("control command inventory", () => {
     expect(boundedResultTimeoutMs("prepare_card_orchestration_decision", 900)).toBe(14_500);
     expect(boundedResultTimeoutMs("test_mcp_server", 900)).toBe(14_500);
     expect(boundedResultTimeoutMs("preview_agent_mcp", 900)).toBe(5_000);
+    expect(boundedResultTimeoutMs("preview_agent_context", 900)).toBe(9_000);
     expect(boundedResultTimeoutMs("list_sessions", 900)).toBe(900);
   });
 

@@ -1,4 +1,3 @@
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../menus/AppContextMenu', () => ({ showAppContextMenu: jest.fn() }));
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
@@ -114,7 +113,7 @@ test.each(['카드 상세', '담당 상세'])('직접 완료 카드의 실제 %s
 
   const actions = (showAppContextMenu as jest.Mock).mock.calls[0][0];
   expect(actions.map((action: { label: string }) => action.label)).toEqual([
-    '카드 ID 복사', '카드 색상 변경', '드래프트', '대기', '실행 중', '막힘', '검수 대기', '보류', '완료', '취소',
+    '카드 ID 복사', '카드 색상 변경', '드래프트', '대기', '실행 중', '막힘', '감독 검수', '검수 대기', '보류', '완료', '취소',
   ]);
   expect(actions.map((action: { label: string }) => action.label)).not.toContain('검증 대기');
   expect(api.getCard).not.toHaveBeenCalled();
@@ -149,7 +148,7 @@ test('완료는 기존 version/opId 계약을 쓰고 실패하면 알리고 카�
   expect(api.setCardStatus).toHaveBeenCalledWith(card.id, 'done', card.version, expect.stringMatching(/^soul-app-card-/), undefined);
   expect(alert).toHaveBeenCalledWith('카드 변경 실패', '변경 실패');
   expect(screen.getByText('검수 대기')).toBeTruthy();
-  expect(api.getCard).toHaveBeenCalledTimes(1);
+  expect(api.getCard).not.toHaveBeenCalled();
   alert.mockRestore();
 });
 

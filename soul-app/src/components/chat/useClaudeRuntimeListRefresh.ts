@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
+import { translate } from '../../i18n/appI18n';
 import type { ApiClient } from '../../api/client';
 import type {
   ClaudeRuntimeSchedulesResponse,
@@ -32,7 +33,6 @@ interface RefreshState {
 
 interface TasksRefreshOptions {
   automatic?: boolean;
-  errorTitle?: string;
 }
 
 interface RefreshConfig<Response, Snapshot> {
@@ -40,7 +40,7 @@ interface RefreshConfig<Response, Snapshot> {
   api: ApiClient | null;
   kind: ClaudeRuntimeListKind;
   automatic: boolean;
-  errorTitle: string;
+  errorTitleKey: string;
   request(api: ApiClient, sessionId: string): Promise<Response>;
   apply(sessionId: string, response: Response): void;
   capture(sessionId: string): Snapshot;
@@ -78,7 +78,7 @@ export function useClaudeRuntimeTasksRefresh(
     api,
     kind: 'tasks',
     automatic: options.automatic ?? true,
-    errorTitle: options.errorTitle ?? '조회 실패',
+    errorTitleKey: 'sessions:lookupFailed',
     request: requestTasks,
     apply: applyTasks,
     capture: captureTasks,
@@ -95,7 +95,7 @@ export function useClaudeRuntimeSchedulesRefresh(
     api,
     kind: 'schedules',
     automatic: true,
-    errorTitle: '예약 조회 실패',
+    errorTitleKey: 'app-chat:schedules.loadFailed',
     request: requestSchedules,
     apply: applySchedules,
     capture: captureSchedules,
@@ -108,7 +108,7 @@ function useClaudeRuntimeListRefresh<Response, Snapshot>({
   api,
   kind,
   automatic,
-  errorTitle,
+  errorTitleKey,
   request,
   apply,
   capture,
@@ -158,14 +158,14 @@ function useClaudeRuntimeListRefresh<Response, Snapshot>({
     } catch (error: unknown) {
       if (requestToken.current !== token || !isAuthScopeCurrent(authScope)) return;
       if (reportFailure) {
-        Alert.alert(errorTitle, errorMessage(error));
+        Alert.alert(translate(errorTitleKey), errorMessage(error));
       } else {
         setRecoveryNeeded(true);
       }
     } finally {
       if (requestToken.current === token) setLoading(false);
     }
-  }, [api, apply, capture, errorTitle, merge, request, sessionId]);
+  }, [api, apply, capture, errorTitleKey, merge, request, sessionId]);
 
   useEffect(() => {
     requestToken.current += 1;
@@ -363,5 +363,5 @@ function nextScheduleRunAt(schedules: readonly ClaudeRuntimeScheduleView[]): str
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : '알 수 없는 오류';
+  return error instanceof Error ? error.message : translate('ui:chat.unknownError');
 }

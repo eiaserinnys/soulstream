@@ -1,3 +1,4 @@
+import { dateTimeWithSecondsOptions } from "@soulstream/i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { adminTranslation } from "./config/admin-translation";
@@ -7,6 +8,7 @@ import {
   Input,
   NewSessionFolderSelector,
   useDashboardStore,
+  useSystemTimezone,
 } from "@seosoyoung/soul-ui";
 
 import { AgentNodeAssignmentFields } from "../v3/AgentNodeAssignmentFields";
@@ -60,10 +62,10 @@ type Editor = {
   enabled: boolean;
 };
 
-const emptyEditor = (): Editor => ({
+const emptyEditor = (timezone: string): Editor => ({
   name: "",
   prompt: "",
-  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Seoul",
+  timezone,
   schedule: defaultRecurringSchedule(),
   nodeId: "",
   agentId: "",
@@ -77,13 +79,22 @@ export const recurringJobsApi = { archiveRecurringJob, createRecurringJob, listR
 
 export function RecurringJobsTab({ api = recurringJobsApi, assignment }: { api?: typeof recurringJobsApi; assignment?: import("../v3/AgentNodeAssignmentFields").AssignmentData } = {}) {
   const { t, i18n } = useTranslation();
+  const timezone = useSystemTimezone();
+  const timezoneRef = useRef(timezone);
+  timezoneRef.current = timezone;
   const locale = i18n.resolvedLanguage;
   const setActiveSession = useDashboardStore((state) => state.setActiveSession);
   const catalog = useDashboardStore((state) => state.catalog);
   const [jobs, setJobs] = useState<RecurringJob[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<RecurringJob | null>(null);
-  const [editor, setEditor] = useState<Editor>(emptyEditor);
+  const [editor, setEditor] = useState<Editor>(() => emptyEditor(timezone));
+  const previousTimezone = useRef(timezone);
+  useEffect(() => {
+    const previous = previousTimezone.current;
+    previousTimezone.current = timezone;
+    if (!selected) setEditor(value => value.timezone === previous ? { ...value, timezone } : value);
+  }, [timezone, selected]);
   const [runs, setRuns] = useState<RecurringJobRun[]>([]);
   const [preview, setPreview] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -121,7 +132,7 @@ export function RecurringJobsTab({ api = recurringJobsApi, assignment }: { api?:
         if (!options.preserveEditor) setEditor(editorFromJob(next));
         await loadRuns(next.job_id);
       } else {
-        setEditor(emptyEditor());
+        setEditor(emptyEditor(timezoneRef.current));
         setRuns([]);
         setPreview([]);
       }
@@ -197,7 +208,7 @@ export function RecurringJobsTab({ api = recurringJobsApi, assignment }: { api?:
     try {
       await api.archiveRecurringJob(selected.job_id, selected.version);
       setSelected(null);
-      setEditor(emptyEditor());
+      setEditor(emptyEditor(timezone));
       setPreview([]);
       await refresh();
     } catch (caught) {
@@ -236,7 +247,7 @@ export function RecurringJobsTab({ api = recurringJobsApi, assignment }: { api?:
     try {
       const result = await api.previewRecurringSchedule({
         timezone: editor.timezone,
-        schedule_expressions: recurringScheduleExpressions(editor.schedule),
+        schedule_expressions: recurringScheduleExpressions(editor.schedule, t),
       });
       setPreview(result.nextRuns);
     } catch (caught) {
@@ -252,7 +263,7 @@ export function RecurringJobsTab({ api = recurringJobsApi, assignment }: { api?:
   return (
     <SettingsListDetailFrame testId="recurring-jobs-tab" list={<>
         <SettingsListHeader title={t("jobs.recurring.title")} description={t("jobs.recurring.description")} actions={<><Button type="button" size="sm" variant="outline" data-testid="recurring-jobs-refresh" onClick={() => { setError(null); setActionError(null); void refresh(selected?.job_id, { preserveEditor: true }).catch((caught: unknown) => setError(message(caught, t))); }}>{t("jobs.common.refresh")}</Button><Button type="button" size="sm" variant="outline" onClick={() => {
-            setSelected(null); setEditor(emptyEditor()); setRuns([]); setPreview([]); setError(null); setActionError(null);
+            setSelected(null); setEditor(emptyEditor(timezone)); setRuns([]); setPreview([]); setError(null); setActionError(null);
           }}>{t("jobs.recurring.newJob")}</Button></>} />
         {!listFailed && loaded ? <><JobList
           title={t("jobs.recurring.active")}
@@ -281,7 +292,7 @@ export function RecurringJobsTab({ api = recurringJobsApi, assignment }: { api?:
 
         <div className="grid gap-3 sm:grid-cols-2">
           <SettingsField label={t("jobs.recurring.name")}><Input className="min-w-0" aria-label={t("jobs.recurring.name")} value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} /></SettingsField>
-          {editor.schedule.mode !== "once" ? <SettingsField label={t("jobs.recurring.timeZone")}><Input className="min-w-0" aria-label={t("jobs.recurring.timeZone")} value={editor.timezone} onChange={(event) => setEditor({ ...editor, timezone: event.target.value })} placeholder="Asia/Seoul" /></SettingsField> : null}
+          {editor.schedule.mode !== "once" ? <SettingsField label={t("jobs.recurring.timeZone")}><Input className="min-w-0" aria-label={t("jobs.recurring.timeZone")} value={editor.timezone} onChange={(event) => setEditor({ ...editor, timezone: event.target.value })} placeholder={timezone} /></SettingsField> : null}
           <SettingsField label={t("jobs.recurring.offlineGrace")}><Input className="min-w-0" aria-label={t("jobs.recurring.offlineGrace")} type="number" min="1" value={editor.lateRunWindowSeconds} onChange={(event) => setEditor({ ...editor, lateRunWindowSeconds: event.target.value })} /></SettingsField>
         </div>
         {selected?.schedule_kind === "event"
@@ -408,11 +419,11 @@ function writeFromEditor(t: Translate, editor: Editor, scheduleKind?: RecurringJ
     if (!editor.schedule.runAtLocal || !Number.isFinite(runAt.getTime())) throw new Error(t("jobs.recurring.missingRunAt"));
     return { ...common, run_at: runAt.toISOString() };
   }
-  return { ...common, schedule_expressions: recurringScheduleExpressions(editor.schedule) };
+  return { ...common, schedule_expressions: recurringScheduleExpressions(editor.schedule, t) };
 }
 
 function displayTime(value: string | null, locale: string | undefined, t: Translate): string {
-  return value ? new Date(value).toLocaleString(locale) : t("jobs.common.none");
+  return value ? new Date(value).toLocaleString(locale, dateTimeWithSecondsOptions()) : t("jobs.common.none");
 }
 function toLocalDateTime(value: string): string {
   const date = new Date(value);

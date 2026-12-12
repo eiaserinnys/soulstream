@@ -10,7 +10,6 @@ import type { SessionDB } from "../../src/db/session_db.js";
 import type { EnginePort, SSEEventPayload } from "../../src/engine/protocol.js";
 import { createInProcessTaskRunnerRuntime } from
   "../../src/runner/task_runner_runtime.js";
-import { TaskExecutor } from "../../src/task/task_executor.js";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import { TaskManager } from "../../src/task/task_manager.js";
 import type { Task } from "../../src/task/task_models.js";
@@ -22,6 +21,7 @@ import {
   MemoryDeliveryRepository,
   SESSION_ID,
 } from "./terminal_fence_intervention_dedupe_harness.js";
+import { makeTaskExecutor } from "../helpers/task_executor_fixture.js";
 
 const DELIVERY_ID = "dispatch-gap-retry-delivery";
 const TEXT = "persisted before queued-state CAS failed";
@@ -248,7 +248,7 @@ async function createRunningBoundary(deliveryId: string, text: string) {
   const db = makeDb(repository);
   const broadcaster = makeBroadcaster();
   const taskManager = new TaskManager(
-    "eiaserinnys",
+    "node-m",
     db,
     broadcaster,
     logger,
@@ -330,18 +330,14 @@ function startRuntime(
   const barrier = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const executor = new TaskExecutor(
-    () => makeModelEngine(modelCall, barrier),
+  const executor = makeTaskExecutor({
+    engineFactory: () => makeModelEngine(modelCall, barrier),
     db,
     persistence,
     broadcaster,
     logger,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    taskManager.getDeliveryConsumptionRecorder(),
-  );
+    deliveryConsumptionRecorder: taskManager.getDeliveryConsumptionRecorder(),
+  });
   const onResume = vi.fn((resumed: Task, activation) => {
     automaticStart();
     return executor.startNewExecution(resumed, AGENT, activation);

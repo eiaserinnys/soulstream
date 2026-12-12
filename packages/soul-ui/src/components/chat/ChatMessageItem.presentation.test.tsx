@@ -12,6 +12,9 @@ import { projectPersistentTurnUsage } from "../../lib/persistent-turn-usage-proj
 import { ChatUiControllerProvider } from "../chat-ui/ChatUiControllerProvider";
 import { isSupportedChatUiPublication } from "../chat-ui/ChatUiMessage";
 import { envelope } from "../chat-ui/chat-ui.test-fixture";
+import { createI18n } from "@soulstream/i18n";
+
+const ko = createI18n("ko").t;
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
   .IS_REACT_ACT_ENVIRONMENT = true;
@@ -116,7 +119,7 @@ describe("ChatMessageItem presentation", () => {
     const msg = makeMessage("user", "structured-images", {
       content: "원문 텍스트입니다.",
       attachmentPaths: ["/incoming/first.png", "/incoming/notes.txt", "/incoming/second.webp"],
-      attachmentNodeId: "eiaserinnys",
+      attachmentNodeId: "node-m",
     });
     const defaultHtml = renderToStaticMarkup(createElement(ChatMessageItem, { msg }));
     const manuscriptHtml = renderToStaticMarkup(createElement(ChatMessageItem, { msg, presentation: "manuscript" }));
@@ -126,8 +129,8 @@ describe("ChatMessageItem presentation", () => {
       manuscriptHtml.indexOf('data-chat-image-run="attachments"'),
     );
     expect(manuscriptHtml).toContain('data-chat-image-count="2"');
-    expect(manuscriptHtml).toContain("nodeId=eiaserinnys&amp;path=%2Fincoming%2Ffirst.png");
-    expect(manuscriptHtml).toContain("nodeId=eiaserinnys&amp;path=%2Fincoming%2Fsecond.webp");
+    expect(manuscriptHtml).toContain("nodeId=node-m&amp;path=%2Fincoming%2Ffirst.png");
+    expect(manuscriptHtml).toContain("nodeId=node-m&amp;path=%2Fincoming%2Fsecond.webp");
     expect(manuscriptHtml).not.toContain("notes.txt");
     expect(manuscriptHtml).not.toContain("chat-image-metadata");
   });
@@ -364,7 +367,7 @@ describe("ChatMessageItem presentation", () => {
       ...(context ? [makeMessage("system", "context", { treeNodeType: "context_usage", contextUsageData: context })] : []),
       makeMessage("system", "complete", { treeNodeType: "complete", ...completeData }),
     ];
-    const [msg] = projectPersistentTurnUsage(messages, "collapsed");
+    const [msg] = projectPersistentTurnUsage(messages, "collapsed", undefined, ko);
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);

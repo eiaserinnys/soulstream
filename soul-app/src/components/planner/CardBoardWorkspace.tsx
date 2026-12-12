@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AccessibilityInfo, Platform, Text, View } from 'react-native';
 import { AutomaticRefreshSlot } from '../AutomaticRefreshIndicator';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -21,31 +22,36 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDuoSideBand } from '../../navigation/duoSideBand';
 import { useRegisterDuoRailOverride } from '../../navigation/phoneRailActions';
 import { DuoRailOverride } from '../navigation/DuoRailOverride';
+import { PanelHeaderGroup, usePanelHeaderButtonProps } from '../split/TabletPaneHeader';
 
 export interface FolderCardDisplay { includeCompleted: boolean; onChange(value: boolean): void; }
 export interface CardBoardWorkspaceHandle { openCreate(): void; openExpanded(): void; }
 
 /** The native phone and tablet headers share the same board controls. */
-export function CardBoardHeaderActions({ cardDisplay, refreshing, onCreate, onExpand, compact = false, overflowOpen = false, onToggleOverflow, slotTestID }: {
+export function CardBoardHeaderActions({ cardDisplay, refreshing, onCreate, onExpand, compact = false, overflowOpen = false, onToggleOverflow, slotTestID, panelHeader = false }: {
   cardDisplay: FolderCardDisplay; refreshing: boolean; onCreate(): void; onExpand?(): void;
-  compact?: boolean; overflowOpen?: boolean; onToggleOverflow?(): void; slotTestID?: string;
+  compact?: boolean; overflowOpen?: boolean; onToggleOverflow?(): void; slotTestID?: string; panelHeader?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
+  const headerButton = usePanelHeaderButtonProps();
+  const button = panelHeader ? headerButton : { iconOnly: true, borderRadius: t.foundation.radius.capsule };
+  const content = <>
     <AutomaticRefreshSlot active={refreshing} testID={slotTestID} indicatorTestID="card-board-auto-progress" />
-    {compact ? <LiquidGlassButton iconOnly borderRadius={t.foundation.radius.capsule} testID="board-header-overflow-button"
-      accessibilityLabel="보드 메뉴" accessibilityState={{ expanded: overflowOpen }} onPress={() => onToggleOverflow?.()}>
+    {compact ? <LiquidGlassButton {...button} testID="board-header-overflow-button"
+      accessibilityLabel={translate('app-cards:board.menu')} accessibilityState={{ expanded: overflowOpen }} onPress={() => onToggleOverflow?.()}>
       <Ionicons name="ellipsis-horizontal" size={t.iconSize.standard} color={t.colors.textPrimary} />
     </LiquidGlassButton> : <>
-      <LiquidGlassButton iconOnly borderRadius={t.foundation.radius.capsule} accessibilityLabel="드래프트 카드 추가" onPress={onCreate}>
+      <LiquidGlassButton {...button} accessibilityLabel={translate('app-shell:phoneCardHome.addDraftCard')} onPress={onCreate}>
         <Ionicons name="add-outline" size={t.iconSize.standard} color={t.colors.textPrimary} />
       </LiquidGlassButton>
-      <CompletedCardsToggle {...cardDisplay} />
-      {onExpand ? <LiquidGlassButton iconOnly borderRadius={t.foundation.radius.capsule} accessibilityLabel="보드 확대" onPress={onExpand}>
+      <CompletedCardsToggle {...cardDisplay} panelHeader={panelHeader} />
+      {onExpand ? <LiquidGlassButton {...button} accessibilityLabel={translate('cards:expandBoard')} onPress={onExpand}>
         <Ionicons name="expand-outline" size={t.iconSize.standard} color={t.colors.textPrimary} />
       </LiquidGlassButton> : null}
     </>}
-  </View>;
+  </>;
+  return panelHeader ? <PanelHeaderGroup>{content}</PanelHeaderGroup> : <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>{content}</View>;
 }
 
 /** Workspace owns scope and restore snapshots, including across native Modal remounts. */
@@ -53,6 +59,7 @@ export const CardBoardWorkspace = forwardRef<CardBoardWorkspaceHandle, {
   api: ApiClient | null; folderId?: string; title?: string; cardDisplay: FolderCardDisplay; onOpen(id: string): void; externalHeader?: boolean; reserveHomeComposerSpace?: boolean; onExpandedClose?(): void; railOverlayWidth?: number;
   onAutoRefreshChange?(refreshing: boolean): void;
 }>(function CardBoardWorkspace({ api, folderId, title, cardDisplay, onOpen, externalHeader = false, reserveHomeComposerSpace = false, onExpandedClose, railOverlayWidth = 0, onAutoRefreshChange }, ref) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const duo = useDuoSideBand();
   const insets = useSafeAreaInsets();
@@ -97,9 +104,9 @@ export const CardBoardWorkspace = forwardRef<CardBoardWorkspaceHandle, {
     openExpanded: () => setExpanded({ ...position.current, lanes: { ...position.current.lanes } }) }), []);
   const closeExpanded = () => { setExpanded(null); onExpandedClose?.(); };
   useRegisterDuoRailOverride('expanded-board', duo && !!expanded, [
-    { id: 'close', label: '보드 확대 닫기', icon: 'close-outline', onPress: closeExpanded },
-    { id: 'create', label: '드래프트 카드 추가', icon: 'add-outline', onPress: () => setAdding(true) },
-    { id: 'completed', label: '완료·취소 숨김', menuLabel: cardDisplay.includeCompleted ? '완료 카드 숨기기' : '완료 카드 보이기', icon: cardDisplay.includeCompleted ? 'eye-outline' : 'eye-off-outline', selected: !cardDisplay.includeCompleted, onPress: () => cardDisplay.onChange(!cardDisplay.includeCompleted) },
+    { id: 'close', label: translate('app-cards:board.closeExpanded'), icon: 'close-outline', onPress: closeExpanded },
+    { id: 'create', label: translate('app-shell:phoneCardHome.addDraftCard'), icon: 'add-outline', onPress: () => setAdding(true) },
+    { id: 'completed', label: translate('cards:hideCompletedAndCancelled'), menuLabel: translate(cardDisplay.includeCompleted ? 'app-shell:phoneCardHome.hideCompletedCards' : 'app-shell:phoneCardHome.showCompletedCards'), icon: cardDisplay.includeCompleted ? 'eye-outline' : 'eye-off-outline', selected: !cardDisplay.includeCompleted, onPress: () => cardDisplay.onChange(!cardDisplay.includeCompleted) },
   ]);
   const completedCount = completed.cards.length;
   const board = (initialPosition: BoardPosition = position.current, expandedBoard = false) => <CardBoard api={api} cards={[...cards.filter(card=>card.status!=='done'),...completed.cards]} phone={expandedBoard ? phone : true} completed={completed} firstLoading={firstLoading} activePending={activePending}
@@ -120,18 +127,18 @@ export const CardBoardWorkspace = forwardRef<CardBoardWorkspaceHandle, {
     const titled = !expandedBoard && title !== undefined;
     const headingTitle = !expandedBoard && title !== undefined
       ? title
-      : folderId ? '현재 폴더 · 카드' : '전체 · 카드';
+      : translate(folderId ? 'app-cards:board.currentFolderTitle' : 'app-cards:board.allTitle');
     return <View style={{ paddingHorizontal: expandedBoard && !phone ? 0 : phone ? t.cardLayout.padding : t.tabletShell.header.paddingHorizontal, flexDirection: 'row', alignItems: 'center', flexWrap: titled ? 'nowrap' : 'wrap', gap: t.uiSpacing.sm }}>
     <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: t.uiSpacing.sm }}>
       <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}><PlannerSectionHeader testID="card-board-heading-title" variant={titled ? 'board' : 'default'} title={headingTitle} /></View>
       <AutomaticRefreshSlot active={autoRefreshing && (expandedBoard || !expanded)} testID={expandedBoard ? 'card-board-expanded-refresh-slot' : 'card-board-refresh-slot'} indicatorTestID={expandedBoard ? 'card-board-expanded-auto-progress' : 'card-board-auto-progress'} />
     </View>
     {!(duo && expandedBoard) ? <><LiquidGlassButton iconOnly borderRadius={t.foundation.radius.capsule} testID="card-board-create"
-      surfaceTestID="card-board-create-visual" accessibilityLabel="드래프트 카드 추가" onPress={() => setAdding(true)}>
+      surfaceTestID="card-board-create-visual" accessibilityLabel={translate('app-shell:phoneCardHome.addDraftCard')} onPress={() => setAdding(true)}>
       <Ionicons name="add-outline" size={t.iconSize.standard} color={t.colors.textPrimary} />
     </LiquidGlassButton>
     <CompletedCardsToggle includeCompleted={cardDisplay.includeCompleted} completedCount={completedCount} onChange={cardDisplay.onChange} />
-    {!phone ? <LiquidGlassButton iconOnly borderRadius={t.foundation.radius.capsule} accessibilityLabel={expanded ? '보드 확대 닫기' : '보드 확대'} onPress={() => expanded ? closeExpanded() : setExpanded({ ...position.current, lanes: { ...position.current.lanes } })}>
+    {!phone ? <LiquidGlassButton iconOnly borderRadius={t.foundation.radius.capsule} accessibilityLabel={translate(expanded ? 'app-cards:board.closeExpanded' : 'cards:expandBoard')} onPress={() => expanded ? closeExpanded() : setExpanded({ ...position.current, lanes: { ...position.current.lanes } })}>
       <Ionicons name={expanded ? 'close-outline' : 'expand-outline'} size={t.iconSize.standard} color={t.colors.textPrimary} />
     </LiquidGlassButton> : null}</> : null}
   </View>;
@@ -140,7 +147,7 @@ export const CardBoardWorkspace = forwardRef<CardBoardWorkspaceHandle, {
     {externalHeader ? null : heading()}
     {error ? <View style={{ gap: t.uiSpacing.sm, paddingRight: railOverlayWidth }}>
       <Text style={{ ...t.foundation.typography.body, color: t.colors.error }}>{error}</Text>
-      <GlassButton accessibilityLabel="보드 다시 조회" onPress={refresh}><Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>다시 시도</Text></GlassButton>
+      <GlassButton accessibilityLabel={translate('app-cards:board.reload')} onPress={refresh}><Text style={{ ...t.foundation.typography.body, color: t.colors.textPrimary }}>{translate('cards:retry')}</Text></GlassButton>
     </View> : null}
     {board()}
     {adding ? <CardCreateSheet api={api} folderId={folderId} onClose={() => setAdding(false)} /> : null}

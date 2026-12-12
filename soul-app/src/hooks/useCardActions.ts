@@ -3,6 +3,8 @@ import { Alert } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import type { ApiClient } from '../api/client';
 import type { CardMutationResult } from '../api/cardTypes';
+import { translate } from '../i18n/appI18n';
+import { cardErrorText } from '../lib/card-server-error';
 import { captureAuthScope } from '../lib/auth-scope';
 import { refreshCard, useCardStore } from '../store/cardStore';
 import { usePlannerStore } from '../store/plannerStore';
@@ -26,15 +28,17 @@ export function useCardActions(api: ApiClient | null, onError?: (cause: unknown)
       usePlannerStore.getState().invalidate('folder');
       if (result.card) {
         useCardStore.getState().putCard(result.card);
-        if ('execution' in result && (result.execution as {state:string}).state === 'pending') return true;
-        try { await refreshCard(api, result.card.id); }
-        catch (cause) { console.warn('카드 변경 저장 후 재조회 실패', cause); }
+        const pendingExecution = 'execution' in result && (result.execution as {state:string}).state === 'pending';
+        if (!pendingExecution && useCardStore.getState().details[result.card.id]) {
+          void refreshCard(api, result.card.id)
+            .catch((cause) => console.warn('Failed to refetch the card after saving a change', cause));
+        }
       }
       return true;
     } catch (cause) {
       if (mounted.current && captureAuthScope().generation === scope) {
         if (onError) onError(cause);
-        else Alert.alert('카드 변경 실패', cause instanceof Error ? cause.message : String(cause));
+        else Alert.alert(translate('app-cards:error.cardChange'), cardErrorText(cause));
       }
       return false;
     } finally {

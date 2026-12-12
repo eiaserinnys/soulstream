@@ -129,7 +129,7 @@ describe("delivery failure bubble", () => {
     expect(defaultHtml).toContain("mt-1 text-right text-xs text-white/90");
     expect(defaultHtml).not.toContain("text-destructive");
     expect(manuscriptHtml).toContain("mt-1 text-right text-xs text-destructive");
-    expect(defaultHtml).toContain("mt-2 flex justify-end gap-2");
-    expect(defaultHtml).toContain("border-white/30 text-white hover:bg-white/15 hover:text-white");
+    expect(defaultHtml).toContain("mt-2 flex flex-wrap justify-end gap-2");
+    expect(defaultHtml).toContain("border-glass-border glass glass-shadow-xs");
   });
 });

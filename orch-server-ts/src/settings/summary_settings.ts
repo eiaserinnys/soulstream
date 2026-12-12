@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { ModelPreset } from "@soulstream/model-catalog";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
-import type { ModelCatalogSource } from "../model/model_catalog_source.js";
+import { knownModelPresetsAndAliases, type ModelCatalogSource } from "../model/model_catalog_source.js";
+import { VersionedSettingStore, type SettingRow } from "./versioned_setting_store.js";
 
 const SETTING_KEY = "summary_settings";
 const SEED_ACTOR = "system:summary-settings-seed";
@@ -26,11 +27,6 @@ export type SummarySection = z.infer<typeof SummarySectionSchema>;
 export type SummarySettingsValue = z.infer<typeof SummarySettingsSchema>;
 export type SummarySettingsReader = { current(): SummarySettingsValue };
 
-export const SUMMARY_SETTINGS_OFF: SummarySettingsValue = {
-  turn: { enabled: false, model_presets: [] },
-  session: { enabled: false, model_presets: [] },
-};
-
 export type SummarySettingsResult = {
   value: SummarySettingsValue;
   version: number;
@@ -42,12 +38,7 @@ export type SummarySettingsResult = {
 };
 export type SummarySettingsUpdate = { value: unknown; expectedVersion: number; updatedBy: string };
 
-type Row = {
-  value: unknown;
-  version: number | string;
-  updated_at: Date | string | null;
-  updated_by: string | null;
-};
+type Row = SettingRow;
 
 type SummaryIssue = {
   code: "model_limit" | "model_missing" | "model_unsupported" | "model_duplicate" | "empty_enabled";
@@ -99,7 +90,7 @@ export async function seedSummarySettings(
   value: SummarySettingsValue,
   info: (value: SummarySettingsValue) => void,
 ): Promise<void> {
-  const issues = summarySettingsIssues(value, catalog.snapshot().presets);
+  const issues = summarySettingsIssues(value, knownModelPresetsAndAliases(catalog));
   if (issues.length) throw new Error(`Seeded summary settings are invalid: ${issues.map(issue => issue.message).join(" ")}`);
   const rows = await sql<Array<{ value: SummarySettingsValue }>>`
     INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
@@ -112,49 +103,52 @@ export async function seedSummarySettings(
 /** Process-local cache of the turn and session summary switches and model orders; a missing row means both off. */
 export class SummarySettings implements SummarySettingsReader {
   private cached: Row | null = null;
-  private parsed?: { row: Row; value: SummarySettingsValue };
-  private revision = 0;
-  private timer?: ReturnType<typeof setInterval>;
+  private parsed?: { row: Row; value: SummarySettingsValue | undefined };
+  private readonly store: VersionedSettingStore;
 
   constructor(
-    private readonly sql: () => Promise<SqlClient>,
+    sql: () => Promise<SqlClient>,
     private readonly catalog: ModelCatalogSource,
     private readonly warn: (message: string) => void,
-  ) {}
+  ) {
+    this.store = new VersionedSettingStore(sql, warn);
+  }
 
   async start(): Promise<void> {
     await this.refresh();
-    this.timer = setInterval(() => { void this.refresh(); }, 30_000);
-    this.timer.unref();
+    this.store.schedule(() => this.refresh());
   }
-  close(): void { if (this.timer) clearInterval(this.timer); }
+  close(): void { this.store.close(); }
 
-  async refresh(): Promise<void> {
-    const revision = this.revision;
-    try {
-      const sql = await this.sql();
-      const rows = await sql<Row[]>`SELECT value, version, updated_at, updated_by FROM system_settings WHERE setting_key=${SETTING_KEY}`;
-      if (revision === this.revision) this.cached = rows[0] ?? null;
-    } catch (error) {
-      this.warn(`Failed to refresh summary settings: ${String(error)}`);
-    }
+  refresh(): Promise<void> {
+    return this.store.refresh("Failed to refresh summary settings", read => read(SETTING_KEY), (row, current) => {
+      if (current) this.cached = row;
+    });
   }
 
   current(): SummarySettingsValue {
     const row = this.cached;
-    if (!row) return SUMMARY_SETTINGS_OFF;
-    if (this.parsed?.row === row) return this.parsed.value;
+    if (!row) return this.disabledDefaults();
+    if (this.parsed?.row === row) return this.parsed.value ?? this.disabledDefaults();
     const result = SummarySettingsSchema.safeParse(row.value);
     if (!result.success) this.warn("Stored summary settings are invalid; summaries stay off");
-    const value = result.success ? result.data : SUMMARY_SETTINGS_OFF;
+    const value = result.success ? result.data : undefined;
     this.parsed = { row, value };
-    return value;
+    return value ?? this.disabledDefaults();
+  }
+
+  private disabledDefaults(): SummarySettingsValue {
+    const defaults = this.catalog.snapshot().summary_defaults;
+    return {
+      turn: { enabled: false, model_presets: [...(defaults?.turn.model_presets ?? [])] },
+      session: { enabled: false, model_presets: [...(defaults?.session.model_presets ?? [])] },
+    };
   }
 
   async get(): Promise<SummarySettingsResult> {
-    const selectable_preset_ids = this.catalog.snapshot().presets.filter(isSelectableSummaryPreset).map(preset => preset.id);
+    const selectable_preset_ids = knownModelPresetsAndAliases(this.catalog).filter(isSelectableSummaryPreset).map(preset => preset.id);
     if (!this.cached) {
-      return { value: SUMMARY_SETTINGS_OFF, version: 0, source: "default", updated_at: null, updated_by: null, selectable_preset_ids };
+      return { value: this.current(), version: 0, source: "default", updated_at: null, updated_by: null, selectable_preset_ids };
     }
     return {
       value: this.current(),
@@ -168,7 +162,7 @@ export class SummarySettings implements SummarySettingsReader {
 
   async put(input: SummarySettingsUpdate): Promise<SummarySettingsResult> {
     const parsed = SummarySettingsSchema.safeParse(input.value);
-    const domainIssues = parsed.success ? summarySettingsIssues(parsed.data, this.catalog.snapshot().presets) : [];
+    const domainIssues = parsed.success ? summarySettingsIssues(parsed.data, knownModelPresetsAndAliases(this.catalog)) : [];
     const issues: SummaryIssue[] = domainIssues.map(({ code, params }) => ({ code, params }));
     const messages = parsed.success ? domainIssues.map(issue => issue.message) : parsed.error.issues.map(issue => {
       const [section, field] = issue.path;
@@ -187,20 +181,12 @@ export class SummarySettings implements SummarySettingsReader {
       throw new SummarySettingsError(400, "SUMMARY_SETTINGS_INVALID", messages.join(" "),
         issues.length > 0 && issues.length === messages.length ? issues : undefined);
     }
-    const sql = await this.sql();
-    const json = sql.json(parsed.data);
-    const actor = input.updatedBy.trim().toLowerCase();
-    const rows = input.expectedVersion === 0
-      ? await sql<Row[]>`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
-          VALUES (${SETTING_KEY}, ${json}, 1, NOW(), ${actor}) ON CONFLICT (setting_key) DO NOTHING RETURNING value, version, updated_at, updated_by`
-      : await sql<Row[]>`UPDATE system_settings SET value=${json}, version=version+1, updated_at=NOW(), updated_by=${actor}
-          WHERE setting_key=${SETTING_KEY} AND version=${input.expectedVersion} RETURNING value, version, updated_at, updated_by`;
-    if (!rows[0]) {
+    const row = await this.store.write(SETTING_KEY, parsed.data, input.expectedVersion, input.updatedBy);
+    if (!row) {
       await this.refresh();
       throw new SummarySettingsError(409, "SUMMARY_SETTINGS_CONFLICT", "Summary settings changed; reload before saving");
     }
-    this.revision++;
-    this.cached = rows[0];
+    this.cached = row;
     return await this.get();
   }
 }

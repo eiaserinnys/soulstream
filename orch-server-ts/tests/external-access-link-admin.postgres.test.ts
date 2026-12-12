@@ -4,7 +4,6 @@
  * The issuer must be able to reach the target session under the same judgment
  * `resolveGrant` uses: a service caller with the login email as access email.
  */
-import { readFile } from "node:fs/promises";
 
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -23,6 +22,7 @@ import { SessionResourceAccessError } from
   "../src/session/session_resource_access.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from
   "./page/page_postgres_harness.js";
+import { applyUsersAndSchemaBlocks } from "./sql_test_helpers.js";
 
 const OWNER_EMAIL = "owner@example.com";
 const OTHER_EMAIL = "other@example.com";
@@ -31,35 +31,12 @@ const TARGET_SESSION = "0f6d8c2a-4b31-4d7e-9a15-9c8b7a6d5e4f";
 const DENIED_SESSION = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 const MISSING_SESSION = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
 
-function extractSchemaBlock(schemaSql: string, pattern: RegExp): string {
-  const match = schemaSql.match(pattern);
-  if (match === null) throw new Error(`schema block not found: ${pattern}`);
-  return match[0];
-}
-
 describe("access link management routes", () => {
   let harness: PagePostgresHarness;
 
   beforeAll(async () => {
     harness = await createPagePostgresHarness();
-    const schemaSql = await readFile(
-      new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
-      "utf8",
-    );
-    await harness.sql.unsafe(`
-      CREATE TABLE IF NOT EXISTS users (
-        email TEXT PRIMARY KEY,
-        display_name TEXT,
-        is_admin BOOLEAN NOT NULL DEFAULT FALSE,
-        allowed_folder_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        created_by TEXT
-      );
-    `);
-    await harness.sql.unsafe(extractSchemaBlock(
-      schemaSql,
-      /CREATE TABLE IF NOT EXISTS external_access_grants \([\s\S]*?\n\);/,
-    ));
+    await applyUsersAndSchemaBlocks(harness.sql, ["externalAccessGrants"]);
   }, 60_000);
 
   beforeEach(async () => {

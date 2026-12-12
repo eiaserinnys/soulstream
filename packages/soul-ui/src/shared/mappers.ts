@@ -36,6 +36,9 @@ export function toSessionSummary(raw: Record<string, unknown>): SessionSummary {
     bindingWarnings: normalizeSessionBindingWarnings(
       raw.binding_warnings ?? raw.bindingWarnings,
     ),
+    ...(raw.history_archived === undefined && raw.historyArchived === undefined
+      ? {}
+      : { historyArchived: (raw.history_archived ?? raw.historyArchived) === true }),
     eventCount: (raw.event_count ?? raw.eventCount ?? 0) as number,
     createdAt: (raw.created_at ?? raw.createdAt) as string | undefined,
     updatedAt: (raw.updated_at ?? raw.updatedAt) as string | undefined,
@@ -47,8 +50,14 @@ export function toSessionSummary(raw: Record<string, unknown>): SessionSummary {
     llmUsage: toLlmUsage(raw.llm_usage ?? raw.llmUsage),
     clientId: (raw.client_id ?? raw.clientId) as string | undefined,
     lastMessage,
+    ...(Object.hasOwn(raw, "last_activity") || Object.hasOwn(raw, "lastActivity")
+      ? { lastActivity: (raw.last_activity ?? raw.lastActivity ?? null) as SessionSummary["lastActivity"] }
+      : {}),
     ...(Array.isArray(raw.persistent_report ?? raw.persistentReport)
       ? { persistentReport: (raw.persistent_report ?? raw.persistentReport) as SessionSummary['persistentReport'] }
+      : {}),
+    ...(Array.isArray(raw.persistent_report_machine_closed ?? raw.persistentReportMachineClosed)
+      ? { persistentReportMachineClosed: (raw.persistent_report_machine_closed ?? raw.persistentReportMachineClosed) as SessionSummary['persistentReportMachineClosed'] }
       : {}),
     ...(Array.isArray(raw.pending_attentions ?? raw.pendingAttentions)
       ? { pendingAttentions: (raw.pending_attentions ?? raw.pendingAttentions) as SessionSummary["pendingAttentions"] }

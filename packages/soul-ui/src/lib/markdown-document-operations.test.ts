@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { createI18n } from "@soulstream/i18n";
 
 import {
   deleteMarkdownDocument,
   renameMarkdownDocument,
   updateMarkdownDocument,
 } from "./markdown-document-operations";
+
+const ko = createI18n("ko").t;
 
 describe("renameMarkdownDocument", () => {
   it("uses the existing versioned markdown PUT contract", async () => {
@@ -22,7 +25,7 @@ describe("renameMarkdownDocument", () => {
       documentId: "doc-1",
       title: "새 이름",
       expectedVersion: 3,
-    }, fetchMock as typeof globalThis.fetch)).resolves.toMatchObject({
+    }, ko, fetchMock as typeof globalThis.fetch)).resolves.toMatchObject({
       title: "새 이름",
       version: 4,
     });
@@ -49,7 +52,7 @@ describe("renameMarkdownDocument", () => {
       documentId: "doc-1",
       title: "새 이름",
       expectedVersion: 3,
-    }, fetchMock as typeof globalThis.fetch)).rejects.toThrow("다른 곳에서 변경");
+    }, ko, fetchMock as typeof globalThis.fetch)).rejects.toThrow("다른 곳에서 변경");
   });
 });
 
@@ -68,7 +71,7 @@ describe("updateMarkdownDocument", () => {
       title: "결정",
       body: "# 수정",
       expectedVersion: 2,
-    }, fetchMock as typeof globalThis.fetch)).resolves.toMatchObject({
+    }, ko, fetchMock as typeof globalThis.fetch)).resolves.toMatchObject({
       title: "결정",
       body: "# 수정",
       version: 3,
@@ -91,7 +94,7 @@ describe("updateMarkdownDocument", () => {
       title: "결정",
       body: "# 수정",
       expectedVersion: 2,
-    }, fetchMock as typeof globalThis.fetch)).rejects.toThrow("서버 재조회");
+    }, ko, fetchMock as typeof globalThis.fetch)).rejects.toThrow("서버 재조회");
   });
 
 });
@@ -99,14 +102,14 @@ describe("updateMarkdownDocument", () => {
 describe("deleteMarkdownDocument", () => {
   it("reuses the existing DELETE route and reports server failures", async () => {
     const success = vi.fn(async () => new Response(null, { status: 204 }));
-    await expect(deleteMarkdownDocument("doc/1", success)).resolves.toBeUndefined();
+    await expect(deleteMarkdownDocument("doc/1", ko, success)).resolves.toBeUndefined();
     expect(success).toHaveBeenCalledWith(
       "/api/markdown-documents/doc%2F1",
       expect.objectContaining({ method: "DELETE", credentials: "same-origin" }),
     );
 
     const failure = vi.fn(async () => new Response(null, { status: 503 }));
-    await expect(deleteMarkdownDocument("doc-1", failure))
+    await expect(deleteMarkdownDocument("doc-1", ko, failure))
       .rejects.toThrow("마크다운 문서를 삭제하지 못했습니다 (503)");
   });
 });

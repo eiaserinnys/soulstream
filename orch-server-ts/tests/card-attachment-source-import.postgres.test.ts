@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { createCardAttachmentSourceImport } from "../src/attachments/card_attachment_source_import.js";
 import { AttachmentTransportConnectionError } from "../src/attachments/attachment_transport_errors.js";
 import { normalizeAttachmentLegacyPath } from "../src/attachments/attachment_read_service.js";
 import { createCardDispatchRuntime } from "../src/cards/card_dispatch_runtime.js";
-import { recordWorkReceipt, prepareCardWorkSchema } from "./card-work-postgres-fixture.js";
+import { recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
 
 const OWNER = "card-owner@example.test";
 const SOURCE_NODE = "sourceA";
 const TARGET_NODE = "targetB";
-const REMOTE_IMAGE = "D:\\haniel-root\\workspace\\.local\\tmp\\cardq\\mock.png";
+const REMOTE_IMAGE = "D:\\service-root\\workspace\\.local\\tmp\\cardq\\mock.png";
 const REMOTE_BYTES = Buffer.from("png-bytes");
 
 describe("card attachment source import", () => {
@@ -26,14 +26,8 @@ describe("card attachment source import", () => {
   let sent: Record<string, any>[];
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await prepareCardWorkSchema(h);
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/116_card_execution_requests.sql", import.meta.url), "utf8"));
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
-    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by)
-      VALUES ('card_dispatch','{"nodeConcurrency":{"default":4}}','test')`;
+    h = await createPagePostgresHarness({ currentSchema: true });
+    await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 4 } });
     await h.sql`INSERT INTO folders(id,name) VALUES ('attachment-import','첨부 가져오기')`;
 
     sent = [];
@@ -88,7 +82,7 @@ describe("card attachment source import", () => {
       }
       return { type: "ack", status: "ok" };
     });
-    runtime = await createCardDispatchRuntime({ defaultExecutionNodeId:"eiaserinnys",
+    runtime = await createCardDispatchRuntime({ defaultExecutionNodeId:()=>"node-a",
       sqlResolver: { resolveSql: async () => h.liveSql, close: async () => undefined },
       router: {
         selectNodeForCreate: ({ nodeId, profileId, modelPresetId }: { nodeId: string; profileId: string; modelPresetId?: string }) => ({

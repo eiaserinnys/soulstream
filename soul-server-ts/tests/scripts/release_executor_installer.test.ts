@@ -32,6 +32,7 @@ const INSTALLER_CONTRACT = repositoryFile("install/database-release-installer.js
 const STANDALONE_MANIFEST = repositoryFile("deploy/release-manifest-standalone.json");
 const STANDALONE_CONTRACT = repositoryFile("deploy/database-release-standalone.json");
 const UNITS = ["soulstream-orch.service", "soulstream-worker.service"];
+const WINDOWS_PORTS = "5200,4200,4205,4206";
 const HEAD = "4f0c2d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e";
 const LOCAL_DATABASE_URL = "postgresql://soulstream:installer-secret@127.0.0.1:9/soulstream";
 const directories: string[] = [];
@@ -122,6 +123,8 @@ function fakeDatabase(pending: Array<ReturnType<typeof migration>>, operation = 
         inventory,
         authority: runOptions.authority,
         systemctlShow: runOptions.systemctlShow,
+        platform: runOptions.platform,
+        portOpen: runOptions.portOpen,
       });
       state.sqlExecuted += 1;
       ledger = pending.map((item) => ({
@@ -146,12 +149,11 @@ async function runCli(
   const argv = paths
     ? [command, "--manifest", paths[0], "--database-contract", paths[1]]
     : [command];
-  const code = await runDatabaseReleaseCli(async (cliCommand, { subphase, ...options }) => {
+  const code = await runDatabaseReleaseCli(async (cliCommand, options) => {
     authorities.push(options.authority);
     return await runDatabaseRelease(cliCommand, {
       platform: "linux",
       ...options,
-      subphase: subphase ?? undefined,
       ...injected,
     });
   }, {
@@ -230,7 +232,6 @@ describe.sequential("linux-systemd-installer database release authority", () => 
       ...installerEnvironment(root),
       HANIEL_DATABASE_AUTHORITY: "linux-systemd-installer",
       HANIEL_DATABASE_AFFECTED_SERVICES: JSON.stringify(UNITS),
-      HANIEL_DATABASE_REQUIRED_SUBPHASES: "[]",
       HANIEL_MANIFEST_DIGEST: "a".repeat(64),
       HANIEL_DATABASE_CONTRACT_DIGEST: "b".repeat(64),
     };
@@ -287,18 +288,58 @@ describe.sequential("linux-systemd-installer database release authority", () => 
     });
   });
 
-  it("refuses the installer authority outside Linux", async () => {
+  it("refuses the installer authority on platforms other than Linux and Windows", async () => {
     const root = tempDirectory("release-installer-platform-");
     const env = installerEnvironment(root);
-    for (const platform of ["win32", "darwin"]) {
-      const observed = await runCli("preflight", { ...env }, {
-        ...fakeDatabase(MIXED_PLAN).options,
-        platform,
-      });
-      expect(observed.code).toBe(1);
-      expect(observed.result.error.code).toBe("NON_STANDALONE_INSTALLER_FORBIDDEN");
-    }
+    const observed = await runCli("preflight", { ...env }, {
+      ...fakeDatabase(MIXED_PLAN).options,
+      platform: "darwin",
+    });
+    expect(observed.code).toBe(1);
+    expect(observed.result.error.code).toBe("NON_STANDALONE_INSTALLER_FORBIDDEN");
     expect(existsSync(databaseReleaseJournalPath(env))).toBe(false);
+  });
+
+  it("upgrades on Windows once every service port is closed, without systemctl", async () => {
+    const root = tempDirectory("release-installer-windows-");
+    const env = { ...installerEnvironment(root), SOULSTREAM_INSTALLER_SERVICE_PORTS: WINDOWS_PORTS };
+    const units = systemctl();
+    const probed: number[] = [];
+    const database = fakeDatabase(MIXED_PLAN);
+    const injected = {
+      ...database.options,
+      platform: "win32",
+      systemctlShow: units.show,
+      portOpen: async (port: number) => { probed.push(port); return false; },
+    };
+    await expect(runCli("preflight", { ...env }, injected)).resolves.toMatchObject({
+      code: 0,
+      result: { operation: "upgrade", pending_count: 2, pending_additive_only: false },
+    });
+    await expect(runCli("apply", { ...env }, injected)).resolves.toMatchObject({
+      code: 0,
+      result: { status: "applied" },
+    });
+    expect(database.state.sqlExecuted).toBe(1);
+    expect(units.calls).toEqual([]);
+    expect([...new Set(probed)]).toEqual([5200, 4200, 4205, 4206]);
+  });
+
+  it("stops a Windows upgrade before SQL while a service port is open", async () => {
+    const root = tempDirectory("release-installer-windows-open-");
+    const env = { ...installerEnvironment(root), SOULSTREAM_INSTALLER_SERVICE_PORTS: WINDOWS_PORTS };
+    const database = fakeDatabase(MIXED_PLAN);
+    const injected = {
+      ...database.options,
+      platform: "win32",
+      portOpen: async (port: number) => port === 4206,
+    };
+    await expect(runCli("preflight", { ...env }, injected)).resolves.toMatchObject({ code: 0 });
+    const observed = await runCli("apply", { ...env }, injected);
+    expect(observed.code).toBe(1);
+    expect(observed.result.error.code).toBe("QUIESCENCE_REQUIRED");
+    expect(observed.result.error.message).toContain("4206");
+    expect(database.state.sqlExecuted).toBe(0);
   });
 
   it.each([
@@ -381,16 +422,19 @@ describe.sequential("linux-systemd-installer database release authority", () => 
     await expect(assertInstallerQuiescence({
       operation: "fresh_install",
       services: UNITS,
+      platform: "linux",
       systemctlShow: notFound,
     })).resolves.toBeUndefined();
     await expect(assertInstallerQuiescence({
       operation: "upgrade",
       services: UNITS,
+      platform: "linux",
       systemctlShow: notFound,
     })).rejects.toThrow("QUIESCENCE_REQUIRED");
     await expect(assertInstallerQuiescence({
       operation: "fresh_install",
       services: UNITS,
+      platform: "linux",
       systemctlShow: async () => unitState("not-found", "active", "0"),
     })).rejects.toThrow("QUIESCENCE_REQUIRED");
   });
@@ -447,7 +491,7 @@ describe.sequential("linux-systemd-installer database release authority", () => 
   it("accepts only preflight, apply and verify under the installer authority", async () => {
     const root = tempDirectory("release-installer-commands-");
     const env = installerEnvironment(root);
-    for (const command of ["probe", "recover", "initialize", "run-subphase"]) {
+    for (const command of ["probe", "recover", "initialize"]) {
       const observed = await runCli(command, { ...env }, fakeDatabase(MIXED_PLAN).options);
       expect(observed.code).toBe(1);
       expect(observed.output).toContain("installer authority accepts only preflight, apply and verify");

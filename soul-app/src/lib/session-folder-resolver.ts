@@ -1,4 +1,5 @@
 import type { PlannerFolder } from '../api/plannerTypes';
+import { translate } from '../i18n/appI18n';
 import type { Session } from '../api/types';
 
 export type SessionFolderResolution = { kind: 'linked'; folder: PlannerFolder } | { kind: 'unlinked' };
@@ -71,7 +72,7 @@ export function createSessionFolderResolver<TScope extends SessionFolderResolver
       const request = (async (): Promise<SessionFolderResolution> => {
         const session = await port.getSession(sessionId, scope);
         assertCurrent(scope, sessionId);
-        if (!session) throw new SessionFolderResolutionError('세션 정보를 찾지 못했습니다.');
+        if (!session) throw new SessionFolderResolutionError(translate('app-planner:error.sessionNotFound'));
         if (!session.folderId) return { kind: 'unlinked' };
         const folder = await port.hydrateFolder(session.folderId, session, scope);
         assertCurrent(scope, sessionId);

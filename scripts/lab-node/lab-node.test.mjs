@@ -146,7 +146,7 @@ test("all lab shell scripts pass bash syntax validation", () => {
 
 test("the lab identity is explicit and production ports are guarded", () => {
   const envExample = readFileSync(join(directory, ".env.example"), "utf8");
-  assert.match(envExample, /LAB_REPO=\/home\/eias\/services\/soulstream-lab\/repo/);
+  assert.match(envExample, /LAB_REPO=\/home\/user\/services\/soulstream-lab\/repo/);
   assert.match(envExample, /LAB_ORCH_PORT=5300/);
   assert.match(envExample, /LAB_NODE_PORT=3116/);
   assert.match(envExample, /LAB_POSTGRES_PORT=5437/);
@@ -201,8 +201,8 @@ test("bootstrap initializes only after dependencies and builds exist", () => {
 test("status checks both volatile registry and durable node heartbeat", () => {
   const status = readFileSync(join(directory, "status.sh"), "utf8");
   assert.match(status, /api_get_to_file \/api\/nodes/);
-  assert.match(status, /node\.nodeId === "eias-lab"/);
-  assert.match(status, /soulstream_node_heartbeats WHERE node_id = 'eias-lab'/);
+  assert.match(status, /node\.nodeId === "soulstream-lab"/);
+  assert.match(status, /soulstream_node_heartbeats WHERE node_id = 'soulstream-lab'/);
 });
 
 test("smoke validation fixes both turns to one session and restarts only the node", () => {

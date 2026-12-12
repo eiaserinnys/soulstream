@@ -7,7 +7,7 @@ import {
   type PersistentModelSelection,
   type PersistentSettingsPatch,
 } from "@soulstream/wire-schema/persistent-session-settings";
-import { PERSISTENT_INITIAL_INSTRUCTION } from "@soulstream/wire-schema/conversation-visibility";
+import { persistentFirstMessage } from "@soulstream/wire-schema/conversation-visibility";
 import { SERVICE_CALLER, type ServiceCaller } from "../auth/service_caller.js";
 import { normalizeReasoningEffort } from "@soulstream/model-catalog";
 import type {
@@ -49,13 +49,21 @@ import {
   requireObjectBody,
 } from "./persistent_session_instructions_service.js";
 
+import {
+  DEFAULT_EXECUTION_NODE_UNSET_MESSAGE,
+  DefaultExecutionNodeUnsetError,
+  type DefaultExecutionNodeLookup,
+} from "../settings/default_execution_node_settings.js";
+
 const NO_CONNECTED_NODE_MESSAGE = "연결된 노드가 없습니다. 노드를 연결한 뒤 다시 만드세요.";
+const NO_DEFAULT_MODEL_MESSAGE = "기본 모델이 정해지지 않았습니다. 모델을 고르거나 모델 설정에서 기본 모델을 정하세요.";
 
 type PersistentCreateReason =
   | { code: "model_missing"; values: { model: string; node: string } }
   | { code: "model_unavailable"; values: { model: string } }
   | { code: "profiles_unreachable"; values: { node: string } }
-  | { code: "profile_missing"; values: { profile: string; node: string } };
+  | { code: "profile_missing"; values: { profile: string; node: string } }
+  | { code: "default_node_unset"; values: Record<string, never> };
 
 type PersistentCreateIssue = PersistentCreateReason & { message: string };
 
@@ -86,14 +94,15 @@ export type PersistentSessionSettingsServiceDeps = {
   presets: Pick<ModelPresetAvailabilityService, "resolveStaticForNode" | "requireAvailable">;
   profiles: { listAgentProfiles(nodeId: string): Promise<Record<string, { name?: unknown }> | undefined> };
   modelCatalog: ModelCatalogSource;
-  /** Node for a new PAS that names none; the orchestrator injects its configured value. */
-  defaultExecutionNodeId: string;
+  defaultExecutionNodeId: DefaultExecutionNodeLookup;
   /** Nodes connected right now; the create form's default node must be one of them. */
   connectedNodeIds: () => readonly string[];
   /** Installer-chosen agent; null falls back to the catalog persistent default. */
   defaultPasAgentId?: string | null;
   /** PERSISTENT_SESSION_BOOTSTRAP; absent means off. */
   bootstrapEnabled?: boolean;
+  /** SOULSTREAM_INSTALL_LANGUAGE: language of the default first instruction; absent means Korean. */
+  installLanguage?: string;
   /** Stable id of the signed-in caller (its address), or null when the request carries none. */
   resolveCallerId?: (request: FastifyRequest) => Promise<string | null> | string | null;
 };
@@ -140,7 +149,7 @@ export class PersistentSessionSettingsService {
     const fallbackModels = this.deps.modelCatalog.snapshot().persistent_defaults.fallback_models;
     return {
       sessions: visible.map((row) =>
-        buildPersistentSessionResource(row, names.get(agentKey(row)) ?? null, fallbackModels)),
+        buildPersistentSessionResource(row, names.get(agentKey(row)) ?? null, fallbackModels, this.defaultPasAgentId())),
       total: visible.length,
     };
   }
@@ -157,7 +166,7 @@ export class PersistentSessionSettingsService {
     const rows = await (await this.deps.reads()).listPersistentSessions();
     const visible = await this.accessibleRows(SERVICE_CALLER, rows, accessEmail);
     const names = await this.agentNames(visible);
-    // Every word must appear in some field, so 「서소영 PAS」 finds the agent named 「서소영 (PAS)」.
+    // Every word must appear in some field, so 「도우미 PAS」 finds the agent named 「도우미 (PAS)」.
     const words = (filter.query ?? "").toLowerCase().split(/\s+/).filter((word) => word.length > 0);
     const sessions = visible
       .filter((row) => {
@@ -278,6 +287,7 @@ export class PersistentSessionSettingsService {
     const nodeId = this.createDefaultsNodeId();
     if (nodeId === "") {
       parseCreateBody(input);
+      if (this.deps.defaultExecutionNodeId() === null) throw new DefaultExecutionNodeUnsetError();
       throw new PersistentSessionApiError(422, "INVALID_MODEL_PRESET", NO_CONNECTED_NODE_MESSAGE, { reason: "no_connected_node" });
     }
     return this.createOnNode(nodeId, request, input, logger);
@@ -296,6 +306,9 @@ export class PersistentSessionSettingsService {
     } | null = null;
     let defaultModel: PersistentModelSelection | null;
     if (body.default_model === undefined) {
+      if (this.catalogCandidates().length === 0) {
+        throw new PersistentSessionApiError(422, "INVALID_MODEL_PRESET", NO_DEFAULT_MODEL_MESSAGE, { reason: "no_default_model" });
+      }
       catalogModels = this.resolveCatalogModels(nodeId, []);
       defaultModel = catalogModels.default_model;
     } else {
@@ -340,7 +353,7 @@ export class PersistentSessionSettingsService {
       model_preset: initialCandidate.model_preset,
       ...(initialCandidate.reasoning_effort === null ? {} : { reasoningEffort: initialCandidate.reasoning_effort }),
       ...(body.folder_id === undefined ? {} : { folderId: body.folder_id }),
-      initial_instruction: body.initial_instruction || PERSISTENT_INITIAL_INSTRUCTION,
+      initial_instruction: body.initial_instruction || persistentFirstMessage(this.deps.installLanguage).instruction,
       ...(body.caller_info === undefined ? {} : { caller_info: body.caller_info }),
     }, logger);
     if (created.status !== 201 || typeof created.body.agentSessionId !== "string") return created;
@@ -395,7 +408,7 @@ export class PersistentSessionSettingsService {
     logger: Pick<FastifyRequest["log"], "warn">,
   ): Promise<{ status: number; body: Record<string, unknown> }> {
     const { sessions } = await this.listVisible(request);
-    const defaults = await this.createDefaults(this.deps.defaultExecutionNodeId);
+    const defaults = await this.createDefaults(this.deps.defaultExecutionNodeId() ?? "");
     const existing = sessions[0];
     if (existing !== undefined) return { status: 200, body: { created: false, session_id: existing.session_id } };
     const refusal = bootstrapRefusal(defaults);
@@ -424,7 +437,7 @@ export class PersistentSessionSettingsService {
   private async resource(row: Record<string, unknown>): Promise<PersistentSessionResource> {
     const names = await this.agentNames([row]);
     return buildPersistentSessionResource(row, names.get(agentKey(row)) ?? null,
-      this.deps.modelCatalog.snapshot().persistent_defaults.fallback_models);
+      this.deps.modelCatalog.snapshot().persistent_defaults.fallback_models, this.defaultPasAgentId());
   }
 
   private async sendSettings(
@@ -459,10 +472,31 @@ export class PersistentSessionSettingsService {
         ? null
         : { model_preset: current.model_preset, reasoning_effort: current.reasoning_effort });
     const samePreset = existing?.model_preset === requested.model_preset;
-    return this.normalizeModel(nodeId, requested, {
-      requireAvailable: !samePreset,
+    // A save without a node changes only the effort: it keeps the stored target node, as a null effort keeps the stored effort.
+    const keptNode = samePreset && requested.node_id === undefined && existing?.node_id !== undefined
+      ? { ...requested, node_id: existing.node_id }
+      : requested;
+    const targetNodeId = keptNode.node_id ?? nodeId;
+    // The same preset on another node is another choice: it starts from that node's default effort.
+    const sameChoice = samePreset && targetNodeId === (existing?.node_id ?? nodeId);
+    if (!sameChoice && targetNodeId !== nodeId) {
+      // A worktree lives on one node, so a session working in one cannot run anywhere else.
+      if (typeof row.worktree_id === "string" && row.worktree_id !== "") {
+        throw new PersistentSessionApiError(422, "INVALID_MODEL_NODE",
+          `Node ${targetNodeId} cannot run this session: it works in a worktree on node ${nodeId}`);
+      }
+      // The router skips a node without the session's profile, so a choice there would never run.
+      const agentId = typeof row.agent_id === "string" ? row.agent_id : "";
+      const profiles = await this.deps.profiles.listAgentProfiles(targetNodeId);
+      if (!agentId || profiles === undefined || !(agentId in profiles)) {
+        throw new PersistentSessionApiError(422, "INVALID_MODEL_NODE",
+          `Node ${targetNodeId} cannot run this session: agent profile ${agentId || "(none)"} is not installed there`);
+      }
+    }
+    return this.normalizeModel(nodeId, keptNode, {
+      requireAvailable: !sameChoice,
       allowLimitRejected: true,
-      keepEffort: samePreset ? existing?.reasoning_effort ?? null : undefined,
+      keepEffort: sameChoice ? existing?.reasoning_effort ?? null : undefined,
     });
   }
 
@@ -585,7 +619,8 @@ export class PersistentSessionSettingsService {
   private catalogCandidates(): PersistentModelSelection[] {
     const defaults = this.deps.modelCatalog.snapshot().persistent_defaults;
     return [
-      { model_preset: defaults.model_preset, reasoning_effort: null },
+      ...(defaults.model_preset === undefined ? []
+        : [{ model_preset: defaults.model_preset, reasoning_effort: defaults.reasoning_effort ?? null }]),
       ...defaults.fallback_models.map((model) => ({
         model_preset: model.model_preset,
         reasoning_effort: model.reasoning_effort ?? null,
@@ -641,19 +676,25 @@ export class PersistentSessionSettingsService {
       .filter((model) => model.model_preset !== excludePreset);
   }
 
-  /** The configured node while it is connected, else the first connected node, else none. */
   private createDefaultsNodeId(): string {
+    const configured = this.deps.defaultExecutionNodeId();
+    if (configured === null) return "";
     const connected = this.deps.connectedNodeIds();
-    return connected.includes(this.deps.defaultExecutionNodeId)
-      ? this.deps.defaultExecutionNodeId
-      : connected[0] ?? "";
+    return connected.includes(configured) ? configured : connected[0] ?? "";
+  }
+
+  /** The agent whose PAS counts as the default one: installer choice, else the catalog persistent default. */
+  defaultPasAgentId(): string | undefined {
+    return this.deps.defaultPasAgentId ?? this.deps.modelCatalog.snapshot().persistent_defaults.agent_id;
   }
 
   async createDefaults(nodeId: string = this.createDefaultsNodeId()): Promise<PersistentCreateDefaults> {
     const reasons: PersistentCreateIssue[] = [];
-    const persistedDefaults = this.deps.modelCatalog.snapshot().persistent_defaults;
-    const agentId = this.deps.defaultPasAgentId ?? persistedDefaults.agent_id;
+    const agentId = this.defaultPasAgentId();
     let preferredAgentId: string | null = null;
+    if (nodeId === "" && this.deps.defaultExecutionNodeId() === null) {
+      reasons.push({ code: "default_node_unset", values: {}, message: DEFAULT_EXECUTION_NODE_UNSET_MESSAGE });
+    }
     if (agentId !== undefined && nodeId !== "") {
       const profiles = await this.deps.profiles.listAgentProfiles(nodeId);
       if (profiles === undefined) {
@@ -690,8 +731,9 @@ export class PersistentSessionSettingsService {
         show_turn_usage: PERSISTENT_SETTINGS_DEFAULTS.show_turn_usage,
         animate_character: PERSISTENT_SETTINGS_DEFAULTS.animate_character,
         show_work_details: PERSISTENT_SETTINGS_DEFAULTS.show_work_details,
+        notify_node_connected: PERSISTENT_SETTINGS_DEFAULTS.notify_node_connected,
       },
-      initial_instruction: PERSISTENT_INITIAL_INSTRUCTION,
+      initial_instruction: persistentFirstMessage(this.deps.installLanguage).instruction,
       unavailable_reason: reasons.map(reason => reason.message).join(" ") || null,
       unavailable_reasons: reasons.map(({ message, ...reason }) => reason),
       bootstrap_enabled: this.deps.bootstrapEnabled === true,

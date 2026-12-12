@@ -13,7 +13,6 @@ import type {
 import { join } from "node:path";
 
 import { AntigravityEngineAdapter } from "../engine/antigravity/adapter.js";
-import { OpenCodeEngineAdapter } from "../engine/opencode/adapter.js";
 import {
   ClaudeEngineAdapter,
   ClaudeSdkClient,
@@ -21,8 +20,8 @@ import {
 } from "../engine/claude_adapter.js";
 import { ClaudeSessionClientRegistry } from
   "../engine/claude_session_client_registry.js";
-import { CodexEngineAdapter } from "../engine/codex_adapter.js";
 import { CodexAppServerEngineAdapter } from "../engine/codex_app_server/index.js";
+import { codexShellPolicy } from "../engine/shell_rules/codex_shell_policy.js";
 import type { EngineExecuteParams, EnginePort, SSEEventPayload } from "../engine/protocol.js";
 import type { RunnerChildConfig } from "./runner_process_spawn.js";
 import { SessionIsolationUnavailableError } from "./session_filesystem_errors.js";
@@ -42,6 +41,9 @@ export function createRunnerChildEngine(
   host: RunnerHostRequestClient,
   logger: Logger,
 ): EnginePort {
+  if (config.backend === "opencode") {
+    throw new Error(`Agent ${config.agent.id}: the OpenCode backend ("opencode") is no longer supported`);
+  }
   assertIsolatableBackend(config);
   const engine = createRunnerChildEnginePort(config, host, logger);
   return config.isolation
@@ -88,52 +90,40 @@ function createRunnerChildEnginePort(
       ...(getModelCatalog ? { getModelCatalog } : {}),
     }, logger);
   }
-  if (config.backend === "opencode") {
-    return new OpenCodeEngineAdapter({
-      workspaceDir: config.agent.workspace_dir,
-      agentId: config.agent.id,
-      // B2는 runner state를 가리고 sandbox만 다시 연다. restricted CLI의
-      // 설정·지시·XDG 디렉터리는 그 sandbox 안에서 만들어야 읽힌다.
-      sessionDirectory: config.isolation
-        ? join(config.isolation.spec.sandboxDirectory, "opencode")
-        : config.paths.sessionDirectory,
-      executablePath: config.opencodeCliPath,
-      processEnv: process.env,
-      resolvedMcpServers: config.resolvedMcpServers,
-      internalMcpUrl: config.internalMcpUrl,
-      ...(config.isolation ? { isolation: config.isolation } : {}),
-    }, logger);
-  }
   if (config.backend === "codex") {
-    if (config.codexAdapterMode === "app-server") {
-      return new CodexAppServerEngineAdapter({
-        workspaceDir: config.agent.workspace_dir,
-        agentId: config.agent.id,
-        apiKey: process.env.CODEX_API_KEY,
-        codexPathOverride: config.codexCliPath,
-        processEnv: process.env,
-        requestTimeoutMs: config.codexAppServerRequestTimeoutMs,
-        startupRequestTimeoutMs: config.codexAppServerStartupTimeoutMs,
-        internalMcpUrl: config.internalMcpUrl,
-        codexDetachedResultRetentionMs: config.codexDetachedResultRetentionMs,
-        ...(config.resolvedMcpServers
-          ? { resolvedMcpServers: config.resolvedMcpServers }
-          : {}),
-        ...(getModelCatalog ? { getModelCatalog } : {}),
-        ...(config.isolation ? { isolation: config.isolation } : {}),
-      }, logger);
-    }
-    if (config.resolvedMcpServers) {
+    if (config.codexAdapterMode === "sdk") {
       throw new Error(
-        `Codex agent ${config.agent.id} with MCP servers requires app-server mode`,
+        `Codex agent ${config.agent.id}: the Codex SDK transport ("sdk") is no longer supported`,
       );
     }
-    return new CodexEngineAdapter({
+    const shellPolicy = codexShellPolicy(config.agent);
+    return new CodexAppServerEngineAdapter({
       workspaceDir: config.agent.workspace_dir,
       agentId: config.agent.id,
       apiKey: process.env.CODEX_API_KEY,
-      processEnv: process.env,
       codexPathOverride: config.codexCliPath,
+      processEnv: process.env,
+      requestTimeoutMs: config.codexAppServerRequestTimeoutMs,
+      startupRequestTimeoutMs: config.codexAppServerStartupTimeoutMs,
+      internalMcpUrl: config.internalMcpUrl,
+      codexDetachedResultRetentionMs: config.codexDetachedResultRetentionMs,
+      ...(config.resolvedMcpServers
+        ? { resolvedMcpServers: config.resolvedMcpServers }
+        : {}),
+      ...(getModelCatalog ? { getModelCatalog } : {}),
+      ...(config.isolation ? { isolation: config.isolation } : {}),
+      ...(shellPolicy
+        ? {
+            shellHook: {
+              policy: shellPolicy,
+              // 격리 세션은 runner state가 가려지므로 sandbox 아래에 둔다.
+              directory: join(
+                config.isolation?.spec.sandboxDirectory ?? config.paths.sessionDirectory,
+                "codex-shell-hook",
+              ),
+            },
+          }
+        : {}),
     }, logger);
   }
   if (config.backend !== "claude") {
@@ -146,59 +136,57 @@ function createRunnerChildEnginePort(
           config.isolation?.spec.authKind === "claude-oauth-token",
       })
     : undefined;
-  const registry = config.claudeRuntimeV2Enabled || accountPoolEnabled
-    ? new ClaudeSessionClientRegistry(
-        (sessionId) => new ClaudeSdkClient({
-          ...(config.claudeRuntimeV2Enabled
-            ? {
-                runtimeEventSink: async (event) => {
-                  const metadata = claudeEngineEventMetadata(event);
-                  const result = await host.call(
-                    "claude_runtime",
-                    "observe",
-                    [sessionId, { ...event }, ...(metadata ? [metadata] : [])],
-                    hostOptions(),
-                  );
-                  return applyRunnerClaudeRuntimeObservationResult(
-                    event,
-                    result,
-                    (issue) => logger.error(
-                      { err: issue, sessionId },
-                      "Runner Claude runtime observation response violated its semantic contract",
-                    ),
-                  );
-                },
-                detachedEventSink: async (event) => {
-                  const metadata = claudeEngineEventMetadata(event);
-                  await host.call(
-                    "detached_event",
-                    "publish",
-                    [sessionId, { ...event }, ...(metadata ? [metadata] : [])],
-                    hostOptions(),
-                  );
-                },
-              }
-            : {}),
-          persistentTurnInactivityTimeoutMs: config.claudeRuntimeTurnTimeoutMs,
-          ...(getModelCatalog ? { getModelCatalog } : {}),
-        }, logger),
-        {
-          idleTtlMs: config.claudeRuntimeIdleTtlMs,
-          maxEntries: config.claudeRuntimeMaxEntries,
-          logger,
-          ...(claudeAccountTurnPort
-            ? {
-                onClientClosed: async (sessionId) => {
-                  await claudeAccountTurnPort.release({
-                    session_id: sessionId,
-                    clear_all: true,
-                  });
-                },
-              }
-            : {}),
-        },
-      )
-    : undefined;
+  const registry = new ClaudeSessionClientRegistry(
+    (sessionId) => new ClaudeSdkClient({
+      ...(config.claudeRuntimeV2Enabled
+        ? {
+            runtimeEventSink: async (event) => {
+              const metadata = claudeEngineEventMetadata(event);
+              const result = await host.call(
+                "claude_runtime",
+                "observe",
+                [sessionId, { ...event }, ...(metadata ? [metadata] : [])],
+                hostOptions(),
+              );
+              return applyRunnerClaudeRuntimeObservationResult(
+                event,
+                result,
+                (issue) => logger.error(
+                  { err: issue, sessionId },
+                  "Runner Claude runtime observation response violated its semantic contract",
+                ),
+              );
+            },
+            detachedEventSink: async (event) => {
+              const metadata = claudeEngineEventMetadata(event);
+              await host.call(
+                "detached_event",
+                "publish",
+                [sessionId, { ...event }, ...(metadata ? [metadata] : [])],
+                hostOptions(),
+              );
+            },
+          }
+        : {}),
+      persistentTurnInactivityTimeoutMs: config.claudeRuntimeTurnTimeoutMs,
+      ...(getModelCatalog ? { getModelCatalog } : {}),
+    }, logger),
+    {
+      idleTtlMs: config.claudeRuntimeIdleTtlMs,
+      maxEntries: config.claudeRuntimeMaxEntries,
+      logger,
+      ...(claudeAccountTurnPort
+        ? {
+            onClientClosed: async (sessionId) => {
+              await claudeAccountTurnPort.release({
+                session_id: sessionId,
+                clear_all: true,
+              });
+            },
+          }
+        : {}),
+    },
+  );
   return new ClaudeEngineAdapter({
     workspaceDir: config.agent.workspace_dir,
     agentId: config.agent.id,
@@ -219,7 +207,7 @@ function createRunnerChildEnginePort(
     ...(config.resolvedMcpServers
       ? { resolvedMcpServers: config.resolvedMcpServers }
       : {}),
-    ...(registry ? { persistentSessionRegistry: registry } : {}),
+    persistentSessionRegistry: registry,
     ...(getModelCatalog ? { getModelCatalog } : {}),
     ...(config.isolation ? { isolation: config.isolation } : {}),
   }, logger);
@@ -228,8 +216,8 @@ function createRunnerChildEnginePort(
 /** 격리를 지원하는 러너 경로가 있는 backend만 통과시킨다. */
 function assertIsolatableBackend(config: RunnerChildConfig): void {
   if (!config.isolation) return;
-  if (config.backend === "claude" || config.backend === "opencode") return;
-  if (config.backend === "codex" && config.codexAdapterMode === "app-server") return;
+  const { backend } = config;
+  if (backend === "claude" || backend === "codex") return;
   throw new SessionIsolationUnavailableError(
     `SESSION_ISOLATION_UNAVAILABLE: backend ${config.backend} has no isolated runner path`,
   );

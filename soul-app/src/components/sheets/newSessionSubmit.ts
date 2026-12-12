@@ -1,6 +1,7 @@
 import type { Session } from '../../api/types';
 import type { ChatAttachment } from '../../hooks/useChatAttachments';
 import { appendAttachmentPathNotes } from '../../../../packages/wire-schema/src/attachment_path_notes';
+import { translate } from '../../i18n/appI18n';
 import {
   buildOptimisticSession,
   resolveOptimisticAgent,
@@ -98,7 +99,7 @@ export function commitNewSessionCreation({
   now,
 }: CommitNewSessionCreationArgs): string {
   const sid = response.agentSessionId;
-  if (!sid) throw new Error('서버 응답에 세션 ID가 없습니다.');
+  if (!sid) throw new Error(translate('app-sessions:api.missingSessionId'));
 
   const optimisticAgent = resolveOptimisticAgent(agentId, agents);
   upsertSession(

@@ -166,9 +166,9 @@ describe("useSessionListProvider query overrides", () => {
     });
     expect(provider.fetchFolderCounts).not.toHaveBeenCalled();
     expect(initialCatalogLoadSpy).toHaveBeenCalledWith(false);
-    expect(streamCacheSyncSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ enabled: false, onConnectionError }),
-    );
+    expect(streamCacheSyncSpy).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+    streamCacheSyncSpy.mock.calls.at(-1)![0].onConnectionError();
+    expect(onConnectionError).toHaveBeenCalledTimes(1);
   });
 
   it("requests only the session summaries referenced by a page", async () => {

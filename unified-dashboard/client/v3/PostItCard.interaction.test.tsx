@@ -1,21 +1,22 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { useCardNavigation } from "./card-navigation";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { PostItCard } from "./PostItCard";
 import { reviewCard, reviewDetail } from "./components-review-fixtures";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT:boolean }).IS_REACT_ACT_ENVIRONMENT=true;
+enableReactAct();
 let element:HTMLDivElement,root:Root;
 const original = { ...useCardStore.getState() };
 const originalOpen = useCardNavigation.getState().open;
 const originalClipboard=Object.getOwnPropertyDescriptor(navigator,"clipboard");
 beforeEach(() => {
   vi.stubGlobal("matchMedia",()=>({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
-  element=document.createElement("div");document.body.append(element);root=createRoot(element);
+  ({ container: element, root } = createDomView());
 });
 afterEach(async () => {
   await act(()=>root.unmount());element.remove();useCardStore.setState(original);useCardNavigation.setState({open:originalOpen});
@@ -53,7 +54,7 @@ it("opens the ordered card context menu and routes a selected status through the
   const reopened=document.querySelector<HTMLElement>('[data-slot="menu-popup"]')!;
   const queued=[...reopened.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item=>item.textContent?.trim()==="대기")!;
   await act(async()=>{queued.click();await Promise.resolve();await Promise.resolve();});
-  expect(mutate).toHaveBeenCalledWith(reviewCard.id,"/status",{status:"queued",expectedVersion:reviewCard.version},"POST",expect.any(Function));
+  expect(mutate).toHaveBeenCalledWith(reviewCard.id,"/status",{status:"queued"},"POST",expect.any(Function));
 });
 
 it("opens the dedicated menu with the keyboard context-menu command",async()=>{
@@ -63,7 +64,7 @@ it("opens the dedicated menu with the keyboard context-menu command",async()=>{
  expect(document.querySelector('[data-slot="menu-popup"]')?.textContent).toContain("카드 상태 변경");
 });
 
-it("opens color editing from the card context menu and PATCHes the latest version",async()=>{
+it("opens color editing from the card context menu and PATCHes without a version",async()=>{
   const card={...reviewCard,color:"yellow" as const};
   const latest={...reviewDetail,card:{...card,version:12}};
   const loadCard=vi.fn().mockResolvedValue(latest),mutate=vi.fn().mockResolvedValue(latest);
@@ -77,7 +78,7 @@ it("opens color editing from the card context menu and PATCHes the latest versio
   await act(async()=>{colorAction.click();await new Promise(done=>setTimeout(done,20));});
   const colorChoice=[...document.querySelectorAll<HTMLButtonElement>('[data-card-status-picker] button')].find(item=>item.textContent?.trim()==="민트")!;
   await act(async()=>{colorChoice.click();await new Promise(done=>setTimeout(done,20));});
-  expect(mutate).toHaveBeenCalledWith(card.id,"",{color:"mint",expectedVersion:12},"PATCH",expect.any(Function));
+  expect(mutate).toHaveBeenCalledWith(card.id,"",{color:"mint"},"PATCH",expect.any(Function));
   expect(document.querySelector('[data-card-status-picker]')).toBeNull();
 });
 

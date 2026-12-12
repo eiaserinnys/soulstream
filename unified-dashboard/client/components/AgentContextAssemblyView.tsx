@@ -3,18 +3,20 @@ import { useTranslation } from "react-i18next";
 // 상시 목록의 스킬은 아래에 따로 모아 연결과 진단을 함께 보인다. 본문은 같은 자리에서 연다.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Copy, ExternalLink, RotateCw } from "lucide-react";
-import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNotice, useAtomPublicUrl } from "@seosoyoung/soul-ui";
+import { readServerError } from "@seosoyoung/soul-ui/lib/server-http-error";
+import { Button, ContextContentRenderer, DashboardIconCap, FrameLoading, FrameNotice, useAtomPublicUrl, useSystemTimezone } from "@seosoyoung/soul-ui";
 
-import { conditionSummary, inputClassName, type AgentAtomContext } from "./AgentAtomContextFields";
-import { formatChars, reportTime as formatReport, skillsByEntryCard as indexSkills, useSkillGuides, type SkillGuide } from "../lib/skill-guides";
-import { buildRows, collectListedSkills, contextShape, formatTokens, rowTitle, skillChoices, type PreviewResponse, type Row } from "./agent-context-assembly-model";
+import { inputClassName } from "./AgentAtomContextFields";
+import {
+  ASSEMBLY_BACKENDS, CALLER_SOURCES, CARD_ROLES, buildRows, conditionSummary, contextShape, countRows, previewRequestBody, rowTitle,
+  type AssemblyTarget, type PreviewResponse, type Row,
+} from "../../../packages/wire-schema/src/agent_profile_context";
+import { skillsByEntryCard as indexSkills, type SkillGuide } from "../../../packages/wire-schema/src/skill_guides";
+import { formatChars, reportTime as formatReport, useSkillGuides } from "../lib/skill-guides";
+import { collectListedSkills, skillChoices } from "./agent-context-assembly-model";
 import { AssemblyRow, SourceItem, useCompact } from "./AssemblyRows";
 import { LinkChips, SkillLintBadge, howLabel } from "./guides/GuideParts";
 import "../v3/v3-run-history.css";
-
-export type AssemblyTarget =
-  | { kind: "central"; agentId: string; specs: Array<{ context: AgentAtomContext; source: string }> }
-  | { kind: "node"; agentId: string };
 
 type View =
   | { kind: "list" }
@@ -22,8 +24,12 @@ type View =
   | { kind: "source"; key: string }
   | { kind: "skill"; key: string; nodeId: string; name: string };
 
-const CALLER_SOURCES = ["browser", "agent", "api", "channel_observer", "execute-proxy", "llm", "slack", "soul-app", "system", "trello_watcher"];
-const CARD_ROLES: ReadonlyArray<readonly [string, string]> = [["", "agents.assembly.noCard"], ["assignee", "agents.assembly.assignee"], ["member", "agents.assembly.member"]];
+export interface AssemblySummary {
+  status: "loading" | "ready" | "error";
+  counts: ReturnType<typeof countRows> | null;
+  message: string | null;
+  retry(): void;
+}
 
 export interface AgentContextAssemblyViewProps {
   target: AssemblyTarget;
@@ -33,9 +39,13 @@ export interface AgentContextAssemblyViewProps {
   /** 고른 노드의 에이전트 목록에 이 프로필이 있는가. */
   presentOnNode: boolean;
   request?: typeof fetch;
+  waiting?: boolean;
+  refreshKey?: number;
+  onRows?(rows: Row[]): void;
+  frame?(summary: AssemblySummary, body: ReactNode): ReactNode;
 }
 
-export function AgentContextAssemblyView({ target, nodeId, initialBackend, presentOnNode, request = fetch }: AgentContextAssemblyViewProps) {
+export function AgentContextAssemblyView({ target, nodeId, initialBackend, presentOnNode, request = fetch, waiting = false, refreshKey = 0, onRows, frame }: AgentContextAssemblyViewProps) {
   const { t, i18n } = useTranslation();
   const [callerSource, setCallerSource] = useState("browser");
   const [backend, setBackend] = useState(initialBackend);
@@ -45,7 +55,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const guides = useSkillGuides(request);
-  const lastData = useRef<PreviewResponse | null>(null);
+  const lastData = useRef<{ data: PreviewResponse; specs: typeof specs } | null>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const [listRef, compact] = useCompact();
   const returnFocus = useRef<string | null>(null);
@@ -54,43 +64,47 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   useEffect(() => setView({ kind: "list" }), [target.agentId, target.kind]);
 
   const specs = target.kind === "central" ? target.specs : null;
-  const body = useMemo(() => JSON.stringify(target.kind === "central"
-    ? { atom_contexts: target.specs.map(({ context }) => context), session: { source: callerSource, backend, ...(cardRole ? { card_role: cardRole } : {}), agent: target.agentId } }
-    : { agent_id: target.agentId, session: { source: callerSource, backend, ...(cardRole ? { card_role: cardRole } : {}), agent: target.agentId } }),
+  const requested = useMemo(() => ({
+    specs,
+    body: JSON.stringify(previewRequestBody(target, { source: callerSource, backend, cardRole })),
+  }),
   // 중앙 프로필의 편집 중인 값은 「다시 조립」으로만 반영한다.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [target.kind, target.agentId, nodeId, callerSource, backend, cardRole, attempt]);
+  [target.kind, target.agentId, nodeId, callerSource, backend, cardRole, attempt, refreshKey]);
 
   useEffect(() => {
     const controller = new AbortController();
     setState({ status: "loading" });
+    if (waiting) return;
     void (async () => {
       try {
         const response = await request(`/api/nodes/${encodeURIComponent(nodeId)}/agents/context-preview`, {
-          method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body, signal: controller.signal,
+          method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: requested.body, signal: controller.signal,
         });
         const json = await response.json().catch(() => ({}));
         if (controller.signal.aborted) return;
-        if (!response.ok) throw new Error(typeof json.detail === "string" ? json.detail : undefined);
+        if (!response.ok) throw new Error(readServerError(json).message);
         // 미리보기가 아닌 응답(소스 목록이 없는 꼴)은 화면을 깨뜨리지 않고 실패로 다룬다.
         if (!json.manifest || !Array.isArray(json.sections)) throw new Error();
-        lastData.current = json as PreviewResponse;
+        lastData.current = { data: json as PreviewResponse, specs: requested.specs };
         setState({ status: "ready", data: json as PreviewResponse });
+        onRows?.(buildRows(requested.specs, json as PreviewResponse, ""));
       } catch (caught) {
         if (controller.signal.aborted) return;
         setState({ status: "error", message: caught instanceof Error && caught.message ? caught.message : null });
       }
     })();
     return () => controller.abort();
-  }, [body, nodeId, request, attempt]);
+  }, [requested, nodeId, request, attempt, waiting]);
 
   const data = state.status === "ready" ? state.data : null;
-  const displayedData = data ?? lastData.current;
+  const displayedData = data ?? lastData.current?.data ?? null;
   // 브라우저가 열 수 있는 주소(오케스트레이터)를 먼저 쓰고, 없으면 워커가 준 주소를 쓴다.
   const publicAtomUrl = useAtomPublicUrl();
   const atomBaseUrl = publicAtomUrl ?? displayedData?.atom_base_url ?? null;
   const nodeSettings = t("agents.profile.nodeSettings");
-  const rows = useMemo(() => buildRows(specs, displayedData, nodeSettings), [specs, displayedData, nodeSettings]);
+  const rowSpecs = lastData.current && displayedData ? lastData.current.specs : specs;
+  const rows = useMemo(() => buildRows(rowSpecs, displayedData, nodeSettings), [rowSpecs, displayedData, nodeSettings]);
   const skillsByEntryCard = useMemo(
     () => indexSkills(guides.state.status === "ready" ? guides.state.data.skills : []),
     [guides.state],
@@ -98,7 +112,8 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   const listedSkills = useMemo(() => collectListedSkills(rows, skillsByEntryCard), [rows, skillsByEntryCard]);
   // 스킬이 모두 같은 방식으로 실리면 구역 머리에 한 번만 적고, 다른 것만 줄에 적는다.
   const commonHow = listedSkills.length > 0 && listedSkills.every(item => item.how === listedSkills[0]!.how) ? listedSkills[0]!.how : null;
-  const reportTime = guides.state.status === "ready" ? formatReport(guides.state.data.report, i18n.resolvedLanguage) : null;
+  const timezone = useSystemTimezone();
+  const reportTime = guides.state.status === "ready" ? formatReport(guides.state.data.report, i18n.resolvedLanguage, timezone) : null;
   const reportExists = guides.state.status === "ready" && guides.state.data.report !== null;
   const toggle = (key: string) => setExpanded(current => {
     const next = new Set(current);
@@ -118,7 +133,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
   const conditions = (
     <div className="@container flex items-end gap-2">
       {/* 칸 폭이 좁으면(설정 창 태블릿, 휴대폰) 값이 잘리지 않게 두 줄로 내린다. */}
-      <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 @md:grid-cols-3">
+      <div className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 @md:grid-cols-3">
         <label className="min-w-0 text-xs font-medium">
           {t("agents.context.callerSource")}
           <select aria-label={t("agents.assembly.callerSource")} className={inputClassName} value={callerSource} onChange={(event) => setCallerSource(event.target.value)}>
@@ -128,7 +143,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
         <label className="min-w-0 text-xs font-medium">
           {t("agents.context.backend")}
           <select aria-label={t("agents.assembly.backend")} className={inputClassName} value={backend} onChange={(event) => setBackend(event.target.value)}>
-            {["claude", "codex"].map((value) => <option key={value} value={value}>{value}</option>)}
+            {ASSEMBLY_BACKENDS.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
         <label className="min-w-0 text-xs font-medium">
@@ -148,7 +163,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
 
   const selectedRow = view.kind === "source" || view.kind === "skill" ? rows.find(row => row.key === view.key) ?? null : null;
 
-  return (
+  const body = (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="agent-context-assembly">
       {conditions}
       {view.kind !== "list" && displayedData ? (
@@ -189,7 +204,7 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
                 title={t("agents.assembly.all")}
                 strong
                 meta={null}
-                size={data ? t("agents.assembly.tokens", { countLabel: formatTokens(data.manifest.total_token_estimate ?? 0) }) : null}
+                size={data ? formatChars(data.manifest.total_chars ?? data.assembled?.length ?? 0, t, i18n.resolvedLanguage) : null}
                 compact={compact}
                 loading={state.status === "loading"}
                 onClick={() => open({ kind: "all" })}
@@ -240,10 +255,17 @@ export function AgentContextAssemblyView({ target, nodeId, initialBackend, prese
           </div>
         )}
       </div>
-      <p className="pt-1 text-xs text-muted-foreground">{t("agents.assembly.profileOnly")}</p>
+      <p className="pt-1 text-xs text-foreground">{t("agents.assembly.profileOnly")}</p>
       </>)}
     </div>
   );
+  if (!frame) return body;
+  return <>{frame({
+    status: state.status,
+    counts: state.status !== "loading" && displayedData ? countRows(rows) : null,
+    message: state.status === "error" ? state.message : null,
+    retry: () => setAttempt((value) => value + 1),
+  }, body)}</>;
 }
 
 function DetailHeader({ title, meta, copyText, copyLabel, atomUrl, onBack, backLabel }: {
@@ -287,9 +309,8 @@ function SourceDetail({ row, data, skillsByEntryCard, atomBaseUrl, requestState,
   const skills = all ? [] : skillChoices(row, skillsByEntryCard);
   const atomUrl = !all && atomBaseUrl && row.nodeId ? `${atomBaseUrl}/#${row.nodeId}` : null;
   const origin = all ? null : [row.origin, contextShape(row.context, t)].filter(Boolean).join(" · ");
-  const chars = all ? data.manifest.total_chars ?? 0 : row.chars;
-  const tokens = all ? data.manifest.total_token_estimate ?? 0 : row.status === "ok" ? row.tokens : null;
-  const meta = <>{origin && <span className="max-w-full min-w-0 truncate">{origin} · </span>}{chars !== null && <span className="shrink-0 whitespace-nowrap">{formatChars(chars, t, i18n.resolvedLanguage)}{tokens !== null ? " · " : ""}</span>}{tokens !== null && <span className="shrink-0 whitespace-nowrap">{t("agents.assembly.estimatedTokens", { tokens: tokens.toLocaleString(i18n.resolvedLanguage) })}</span>}</>;
+  const chars = all ? data.manifest.total_chars ?? text?.length ?? 0 : row.chars;
+  const meta = <>{origin && <span className="max-w-full min-w-0 truncate">{origin} · </span>}{chars !== null && <span className="shrink-0 whitespace-nowrap">{formatChars(chars, t, i18n.resolvedLanguage)}</span>}</>;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="agent-context-assembly-detail">
       <DetailHeader title={all ? t("agents.assembly.all") : rowTitle(row)} meta={meta} copyText={text ?? null} copyLabel={all ? t("agents.assembly.copyAll") : t("agents.copyBody")} atomUrl={atomUrl} onBack={onBack} backLabel={t("agents.assembly.backToSources")} />
@@ -335,7 +356,7 @@ function SkillOriginal({ nodeId, request, atomBaseUrl, skillNodeId, name, parent
   nodeId: string; request: typeof fetch; atomBaseUrl: string | null; skillNodeId: string; name: string; parentTitle: string; parentRow: Row; parentState: { status: "loading" } | { status: "ready" } | { status: "error"; message: string | null }; onRetryParent(): void; onBack(): void;
 }) {
   const { t, i18n } = useTranslation();
-  const [state, setState] = useState<{ status: "loading" } | { status: "ready"; markdown: string | null } | { status: "error" }>({ status: "loading" });
+  const [state, setState] = useState<{ status: "loading" } | { status: "ready"; markdown: string | null } | { status: "error"; message: string | null }>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -346,11 +367,11 @@ function SkillOriginal({ nodeId, request, atomBaseUrl, skillNodeId, name, parent
           method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, signal: controller.signal,
           body: JSON.stringify({ atom_contexts: [{ node_id: skillNodeId, depth: 0 }], session: { source: "browser" } }),
         });
-        if (!response.ok) throw new Error();
+        if (!response.ok) throw new Error(readServerError(await response.json().catch(() => null)).message);
         const json = await response.json() as PreviewResponse;
         setState({ status: "ready", markdown: json.sections[0]?.markdown ?? null });
-      } catch {
-        if (!controller.signal.aborted) setState({ status: "error" });
+      } catch (caught) {
+        if (!controller.signal.aborted) setState({ status: "error", message: caught instanceof Error && caught.message ? caught.message : null });
       }
     })();
     return () => controller.abort();
@@ -360,12 +381,12 @@ function SkillOriginal({ nodeId, request, atomBaseUrl, skillNodeId, name, parent
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="agent-context-skill-original">
       <DetailHeader title={name} meta={<><span className="max-w-full min-w-0 truncate">{parentTitle} · {t("agents.assembly.skillOriginal")}{markdown && parentRow.status !== "filtered" ? " · " : ""}</span>{markdown && parentRow.status !== "filtered" && <span className="shrink-0 whitespace-nowrap">{formatChars(markdown.length, t, i18n.resolvedLanguage)}</span>}</>} copyText={parentRow.status === "filtered" ? null : markdown} atomUrl={atomBaseUrl ? `${atomBaseUrl}/#${skillNodeId}` : null} onBack={onBack} backLabel={t("agents.assembly.backToSource")} />
       {parentState.status === "loading" ? <FrameLoading label={t("agents.assembly.loading")} /> : parentState.status === "error" ? <FrameNotice><div className="flex flex-col items-center gap-3"><p role="alert" className="text-sm text-destructive-foreground">{parentState.message ?? t("agents.assembly.error")}</p><Button type="button" size="sm" variant="outline" onClick={onRetryParent}>{t("agents.retry")}</Button></div></FrameNotice>
-        : parentRow.status === "filtered" ? <FrameNotice><p className="text-sm text-muted-foreground">{t("agents.assembly.filteredDetail", { condition: conditionSummary(parentRow.context.applies_when) })}</p></FrameNotice>
+        : parentRow.status === "filtered" ? <FrameNotice><p className="text-sm text-foreground">{t("agents.assembly.filteredDetail", { condition: conditionSummary(parentRow.context.applies_when) })}</p></FrameNotice>
         : state.status === "loading" ? <FrameLoading label={t("agents.assembly.loadingOriginal")} />
         : state.status === "error" ? (
           <FrameNotice>
             <div className="flex flex-col items-center gap-3">
-              <p role="alert" className="text-sm text-destructive-foreground">{t("agents.assembly.originalError")}</p>
+              <p role="alert" className="text-sm text-destructive-foreground">{state.message ?? t("agents.assembly.originalError")}</p>
               <Button type="button" size="sm" variant="outline" onClick={() => setAttempt((value) => value + 1)}>{t("agents.retry")}</Button>
             </div>
           </FrameNotice>

@@ -1,18 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  EventIngressRepository,
-  type EventIngressQuerySql,
-  type EventIngressSql,
-} from "../src/node/event_ingress_repository.js";
+import { EventIngressRepository } from "../src/node/event_ingress_repository.js";
 import { classifyEventIngressFailure } from "../src/node/event_ingress_retry_policy.js";
 import type {
   EventAppendBatch,
   EventIngressEnvelope,
 } from "../src/node/event_ingress_types.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
+import { createEventIngressFakeSql } from "./sql_test_helpers.js";
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 
 const STREAM_ID = "018f47b7-c6de-7d64-9c8d-0b62cbbb2e10";
 
@@ -20,7 +17,7 @@ describe("event ingress batch ordering", () => {
   it("defers later same-session events behind a failed head and applies other sessions in the same round", async () => {
     const applied: number[] = [];
     const attempts = new Map<number, number>();
-    const sql = fakeSql(async (text, values) => {
+    const sql = createEventIngressFakeSql(async (text, values) => {
       if (text.includes("FROM event_ingress_receipts")) return [];
       if (text.includes("FROM sessions") && text.includes("FOR NO KEY UPDATE")) {
         return [{ execution_registration_id: null, execution_command_id: null }];
@@ -86,7 +83,7 @@ describe("event ingress batch ordering", () => {
 describe("event ingress transient failures", () => {
   it("does not permanently reject an event that fails transiently six times before succeeding", async () => {
     let attempts = 0;
-    const sql = fakeSql(async (text) => {
+    const sql = createEventIngressFakeSql(async (text) => {
       if (text.includes("FROM event_ingress_receipts")) return [];
       if (text.includes("FROM sessions") && text.includes("FOR NO KEY UPDATE")) {
         return [{ execution_registration_id: null, execution_command_id: null }];
@@ -155,7 +152,7 @@ describe("event ingress transient failures", () => {
       ),
     },
   ])("permanently rejects $label after five failures", async ({ makeError }) => {
-    const sql = fakeSql(async (text) => {
+    const sql = createEventIngressFakeSql(async (text) => {
       if (text.includes("FROM event_ingress_receipts")) return [];
       if (text.includes("FROM sessions") && text.includes("FOR NO KEY UPDATE")) {
         return [{ execution_registration_id: null, execution_command_id: null }];
@@ -281,18 +278,3 @@ function envelope(
   };
 }
 
-function fakeSql(
-  execute: (
-    text: string,
-    values: unknown[],
-  ) => Promise<readonly Record<string, unknown>[]>,
-): EventIngressSql {
-  const json = vi.fn((value: unknown) => ({ __jsonParameter: value }));
-  const query = (async (strings: TemplateStringsArray, ...values: unknown[]) =>
-    await execute(strings.join("?"), values)) as EventIngressQuerySql;
-  const begin = vi.fn(
-    async <T>(callback: (sql: EventIngressQuerySql) => Promise<T>) =>
-      await callback(Object.assign(query, { json }) as EventIngressQuerySql),
-  );
-  return Object.assign(query, { begin, json }) as EventIngressSql;
-}

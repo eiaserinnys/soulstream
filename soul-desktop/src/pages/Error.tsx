@@ -1,3 +1,5 @@
+import { useDesktopTranslation } from "../i18n";
+
 interface ErrorPageProps {
   message: string;
   onRetry: () => void;
@@ -5,6 +7,7 @@ interface ErrorPageProps {
 }
 
 export default function ErrorPage({ message, onRetry, onChangeUrl }: ErrorPageProps) {
+  const { t } = useDesktopTranslation();
   return (
     <div className="flex items-center justify-center min-h-screen p-8">
       <div className="w-full max-w-md text-center">
@@ -20,7 +23,7 @@ export default function ErrorPage({ message, onRetry, onChangeUrl }: ErrorPagePr
           </svg>
         </div>
 
-        <h1 className="text-xl font-bold mb-2">연결 실패</h1>
+        <h1 className="text-xl font-bold mb-2">{t("desktop.error.title")}</h1>
         <p className="text-[var(--color-text-muted)] mb-8">{message}</p>
 
         <div className="space-y-3">
@@ -28,13 +31,13 @@ export default function ErrorPage({ message, onRetry, onChangeUrl }: ErrorPagePr
             onClick={onRetry}
             className="w-full py-2.5 px-4 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-medium transition-colors"
           >
-            다시 시도
+            {t("ui.common.retry")}
           </button>
           <button
             onClick={onChangeUrl}
             className="w-full py-2.5 px-4 rounded-full border border-[var(--color-border)] hover:bg-[var(--color-surface)] font-medium transition-colors"
           >
-            URL 변경
+            {t("desktop.error.changeUrl")}
           </button>
         </div>
       </div>

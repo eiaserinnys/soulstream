@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import type { SessionEvent } from '../../api/types';
 import type { EventTruncation } from '../../../../packages/wire-schema/generated/typescript/index';
@@ -18,6 +19,7 @@ interface Props {
 
 export function ThinkingEvent({ event, sessionId, presentation = 'default' }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
 
   const [expanded, setExpanded] = useState(false);
@@ -32,7 +34,7 @@ export function ThinkingEvent({ event, sessionId, presentation = 'default' }: Pr
 
   const truncationMetadata = truncation ? (
     <Text testID="thinking-event-truncation-metadata" numberOfLines={1} style={styles.truncationMetadata}>
-      {`잘림 · 전체 ${formatAttachmentByteSize(truncation.original_bytes)} · `}
+      {translate('app-chat:truncation.prefix', { size: formatAttachmentByteSize(truncation.original_bytes) })}
       {truncation.attachment ? (
         <Text
           {...(Platform.OS === 'web' ? { href: '#' } : {})}
@@ -43,9 +45,9 @@ export function ThinkingEvent({ event, sessionId, presentation = 'default' }: Pr
             openTruncatedAttachmentPreview(truncation, sessionId!, setPreviewAttachment);
           }}
         >
-          전문 열기
+          {translate('app-chat:truncation.openFull')}
         </Text>
-      ) : '전문 보관 실패'}
+      ) : translate('app-chat:truncation.archiveFailed')}
     </Text>
   ) : null;
   const preview = previewAttachment ? (
@@ -75,7 +77,7 @@ export function ThinkingEvent({ event, sessionId, presentation = 'default' }: Pr
         activeOpacity={0.7}
       >
         <Text style={styles.icon}>💭</Text>
-        <Text style={styles.label}>생각 중...</Text>
+        <Text style={styles.label}>{translate('app-chat:thinking.inProgress')}</Text>
         <Text style={styles.chevron}>{expanded ? '▲' : '▼'}</Text>
       </TouchableOpacity>
       {expanded && (

@@ -191,6 +191,33 @@ test('tablet overlay closure and a newer selection win over the old phone snapsh
   view.unmount();
 });
 
+test('검색어는 phone → tablet → phone 전환 뒤에도 남는다', async () => {
+  const navigation = createNavigationContainerRef<any>();
+  const shell = (device: 'phone' | 'tabletPortrait') => <PersistentSessionProvider><LayoutContinuityProvider>
+    <AdaptiveNavigationHost device={device} containerRef={navigation} />
+  </LayoutContinuityProvider></PersistentSessionProvider>;
+  useSearchStore.getState().closeTabletSearch();
+  const view = render(shell('phone'));
+  await waitFor(() => expect(navigation.isReady()).toBe(true));
+  act(() => { navigation.navigate('FeedTab', { screen: 'Search' }); });
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Search'));
+  act(() => { useSearchStore.getState().setQuery('지도 검색'); });
+
+  await act(async () => { view.rerender(shell('tabletPortrait')); });
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Main'));
+  expect(useSearchStore.getState()).toMatchObject({ query: '지도 검색', tabletActive: true });
+
+  await act(async () => { view.rerender(shell('phone')); });
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Search'));
+  expect(useSearchStore.getState().query).toBe('지도 검색');
+
+  act(() => { useSearchStore.getState().setQuery(''); });
+  await act(async () => { view.rerender(shell('tabletPortrait')); });
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Main'));
+  expect(useSearchStore.getState().query).toBe('');
+  view.unmount();
+});
+
 test('unidentified draft and a reading scroll offset survive a composer remount', () => {
   (useDraftStore.persist as any).hasHydrated = () => true;
   let memory!: ReturnType<typeof useLayoutContinuity>;

@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { translate } from '../../i18n/appI18n';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,8 +15,8 @@ import { SettingsDivider, SettingsSection } from './SettingsSection';
 import { SettingsSegmentedControl } from './SettingsSegmentedControl';
 
 const SERVER_OPTIONS = [
-  { value: 'soul-server', label: '소울 서버' },
-  { value: 'orchestrator', label: '오케스트레이터' },
+  { value: 'soul-server', get label() { return translate('app-settings:connectionSettingsSection.soulServer'); } },
+  { value: 'orchestrator', get label() { return translate('app-settings:connectionSettingsSection.orchestrator'); } },
 ] as const;
 
 export function ConnectionSettingsSection({
@@ -41,18 +43,19 @@ export function ConnectionSettingsSection({
   runtimeMode?: 'single' | 'orchestrator' | null;
   savedUrl?: string; savedType?: ServerType; saved?: boolean; hideSave?: boolean;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const [focused, setFocused] = useState(false);
   const styles = useMemo(() => makeStyles(t), [t]);
 
   return (
-    <SettingsSection id="connection" title="연결" flattened={flattened}>
-      {savedUrl !== undefined ? <View style={styles.block}><Text style={styles.rowLabel}>현재 연결</Text><Text style={styles.savedValue}>{savedUrl || '저장된 연결 없음'}</Text><Text style={styles.savedValue}>저장 유형: {SERVER_OPTIONS.find(option => option.value === savedType)?.label ?? '미확인'}</Text><Text style={styles.savedValue}>확인된 실행 모드: {runtimeMode === 'orchestrator' ? '오케스트레이터' : runtimeMode === 'single' ? '단일 서버' : '미확인'}</Text>{saved ? <Text style={[styles.savedValue, styles.ok]}>이 기기에 연결 설정을 저장했습니다.</Text> : null}</View> : null}
+    <SettingsSection id="connection" title={translate('accounts:common.connect')} flattened={flattened}>
+      {savedUrl !== undefined ? <View style={styles.block}><Text style={styles.rowLabel}>{translate('app-settings:connectionSettingsSection.currentConnection')}</Text><Text style={styles.savedValue}>{savedUrl || translate('app-settings:connectionSettingsSection.noSavedConnection')}</Text><Text style={styles.savedValue}>{translate('app-settings:connectionSettingsSection.savedType')} {SERVER_OPTIONS.find(option => option.value === savedType)?.label ?? translate('admin:stats.unknownCost')}</Text><Text style={styles.savedValue}>{translate('app-settings:connectionSettingsSection.detectedServerMode')} {runtimeMode === 'orchestrator' ? translate('app-settings:connectionSettingsSection.orchestrator') : runtimeMode === 'single' ? translate('app-settings:connectionSettingsSection.singleServer') : translate('admin:stats.unknownCost')}</Text>{saved ? <Text style={[styles.savedValue, styles.ok]}>{translate('app-settings:connectionSettingsSection.connectionSavedOnThisDevice')}</Text> : null}</View> : null}
       <View style={styles.block}>
-        <Text style={styles.rowLabel}>서버 URL</Text>
+        <Text style={styles.rowLabel}>{translate('app-settings:connectionSettingsSection.serverUrl')}</Text>
         <TextInput
           testID="settings-server-input"
-          accessibilityLabel="서버 URL"
+          accessibilityLabel={translate('app-settings:connectionSettingsSection.serverUrl')}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           style={[styles.input, focused && { borderColor: t.colors.accent, backgroundColor: t.colors.accentTint }]}
           value={url}
@@ -63,12 +66,12 @@ export function ConnectionSettingsSection({
           autoCorrect={false}
           keyboardType="url"
         />
-        {savedUrl !== undefined && url.trim() !== savedUrl ? <Text style={styles.rowLabel}>연결을 저장하면 현재 로그인이 초기화됩니다. 새 서버에 다시 로그인해 주세요.</Text> : null}
+        {savedUrl !== undefined && url.trim() !== savedUrl ? <Text style={styles.rowLabel}>{translate('app-settings:connectionSettingsSection.savingSignsYouOutSignInAgain')}</Text> : null}
       </View>
       <SettingsDivider />
       <View style={styles.block}>
-        <Text style={styles.rowLabel}>서버 유형</Text>
-        <Text style={styles.rowLabel}>서버 유형은 저장 분류이며 서버 실행 모드를 바꾸지 않습니다.</Text>
+        <Text style={styles.rowLabel}>{translate('app-settings:connectionSettingsSection.serverType')}</Text>
+        <Text style={styles.rowLabel}>{translate('app-settings:connectionSettingsSection.serverTypeIsALabelForThe')}</Text>
         <SettingsSegmentedControl
           id="server"
           value={serverType}
@@ -95,7 +98,7 @@ export function ConnectionSettingsSection({
           <GlassButton
             testID="settings-test-connection"
             surfaceTestID="settings-test-connection-surface"
-            accessibilityLabel="연결 확인"
+            accessibilityLabel={translate('accounts:git.checkConnection')}
             tone="link"
             style={styles.action}
             contentStyle={styles.secondaryButtonContent}
@@ -105,19 +108,19 @@ export function ConnectionSettingsSection({
             {({ contentColor }) => (testing ? (
               <ActivityIndicator size="small" color={contentColor} />
             ) : (
-              <Text style={[styles.secondaryText, { color: contentColor }]}>연결 확인</Text>
+              <Text style={[styles.secondaryText, { color: contentColor }]}>{translate('accounts:git.checkConnection')}</Text>
             ))}
           </GlassButton>
           {!hideSave ? <GlassButton
             variant="primary"
             testID="settings-save"
             surfaceTestID="settings-save-surface"
-            accessibilityLabel="연결 저장"
+            accessibilityLabel={translate('app-settings:connectionSettingsSection.saveConnection')}
             style={styles.action}
             onPress={onSave}
             disabled={!url.trim()}
           >
-            {({ contentColor }) => (<Text style={[styles.primaryText, { color: contentColor }]}>연결 저장</Text>)}
+            {({ contentColor }) => (<Text style={[styles.primaryText, { color: contentColor }]}>{translate('app-settings:connectionSettingsSection.saveConnection')}</Text>)}
           </GlassButton> : null}
         </View>
       </View>

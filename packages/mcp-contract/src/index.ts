@@ -6,6 +6,7 @@ export * from "./folder_shared.js";
 export * from "./folder_tools.js";
 export * from "./tool_definitions.js";
 export * from "./card_tools.js";
+export * from "./card_close_contract.js";
 export * from "./attachment_tools.js";
 export * from "./orch_error_envelope.js";
 export * from "./recurring_jobs.js";
@@ -27,3 +28,6 @@ export * from "./session_data_host.js";
 export * from "./persistence_host.js";
 
 export * from "./persistent_defaults_tools.js";
+
+export * from "./settings_api_tools.js";
+export * from "./message_recipients.js";

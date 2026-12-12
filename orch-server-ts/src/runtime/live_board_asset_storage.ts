@@ -45,6 +45,8 @@ export type LiveBoardAssetStorage = {
   readonly createPresignedGetUrl: (input: {
     readonly storageKey: string;
     readonly expiresSeconds: number;
+    readonly responseContentType?: string;
+    readonly responseContentDisposition?: string;
   }) => Promise<string> | string;
 };
 
@@ -96,6 +98,8 @@ export type R2BoardAssetStorageConfig = {
   readonly secretAccessKey: string;
   readonly bucket: string;
   readonly endpoint: string;
+  readonly region?: string;
+  readonly forcePathStyle?: boolean;
 };
 
 const AWS_REGION = "auto";
@@ -221,12 +225,16 @@ export function createR2BoardAssetStorage(
         method: "GET",
         storageKey: input.storageKey,
         expiresSeconds: input.expiresSeconds,
+        query: {
+          ...(input.responseContentType === undefined ? {} : { "response-content-type": input.responseContentType }),
+          ...(input.responseContentDisposition === undefined ? {} : { "response-content-disposition": input.responseContentDisposition }),
+        },
       });
     },
   };
 }
 
-type SignInput = {
+export type SignInput = {
   readonly method: string;
   readonly storageKey: string;
   readonly query?: Readonly<Record<string, string>>;
@@ -251,7 +259,7 @@ function presign(config: R2BoardAssetStorageConfig, input: PresignInput): string
     ...input.query,
     "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
     "X-Amz-Content-Sha256": UNSIGNED_PAYLOAD,
-    "X-Amz-Credential": `${config.accessKeyId}/${credentialScope(date)}`,
+    "X-Amz-Credential": `${config.accessKeyId}/${credentialScope(date, config.region ?? AWS_REGION)}`,
     "X-Amz-Date": amzDate,
     "X-Amz-Expires": String(input.expiresSeconds),
     "X-Amz-SignedHeaders": signedHeaders,
@@ -264,16 +272,17 @@ function presign(config: R2BoardAssetStorageConfig, input: PresignInput): string
     signedHeaders,
     UNSIGNED_PAYLOAD,
   ].join("\n");
-  const signature = signString(config.secretAccessKey, date, stringToSign(
+  const signature = signString(config.secretAccessKey, date, config.region ?? AWS_REGION, stringToSign(
     amzDate,
     date,
     canonicalRequest,
+    config.region ?? AWS_REGION,
   ));
   url.search = canonicalQuery({ ...query, "X-Amz-Signature": signature });
   return url.toString();
 }
 
-async function signedFetch(
+export async function signedFetch(
   config: R2BoardAssetStorageConfig,
   input: SignInput,
   requestTimeoutMs: number | null = DEFAULT_REQUEST_TIMEOUT_MS,
@@ -305,13 +314,14 @@ async function signedFetch(
     signedHeaders,
     payloadHash,
   ].join("\n");
-  const signature = signString(config.secretAccessKey, date, stringToSign(
+  const signature = signString(config.secretAccessKey, date, config.region ?? AWS_REGION, stringToSign(
     amzDate,
     date,
     canonicalRequest,
+    config.region ?? AWS_REGION,
   ));
   const authorization = "AWS4-HMAC-SHA256 " + [
-    `Credential=${config.accessKeyId}/${credentialScope(date)}`,
+    `Credential=${config.accessKeyId}/${credentialScope(date, config.region ?? AWS_REGION)}`,
     `SignedHeaders=${signedHeaders}`,
     `Signature=${signature}`,
   ].join(", ");
@@ -390,11 +400,16 @@ function normalizeChecksum(value: string): string {
 
 const sha256Bytes = (value: Uint8Array): string => createHash("sha256").update(value).digest("hex");
 
-function objectUrl(config: R2BoardAssetStorageConfig, storageKey: string): URL {
+export function objectUrl(config: R2BoardAssetStorageConfig, storageKey: string): URL {
   const url = new URL(config.endpoint);
   const prefix = url.pathname.replace(/\/+$/, "");
   const encodedKey = storageKey.split("/").map(encodeRfc3986).join("/");
-  url.pathname = `${prefix}/${encodeRfc3986(config.bucket)}${storageKey ? `/${encodedKey}` : ""}`;
+  if (config.forcePathStyle === false) {
+    url.hostname = `${config.bucket}.${url.hostname}`;
+    url.pathname = `${prefix}/${encodedKey}`;
+  } else {
+    url.pathname = `${prefix}/${encodeRfc3986(config.bucket)}${storageKey ? `/${encodedKey}` : ""}`;
+  }
   url.search = "";
   return url;
 }
@@ -430,26 +445,27 @@ function canonicalQuery(query: Readonly<Record<string, string>>): string {
     .join("&");
 }
 
-function credentialScope(date: string): string {
-  return `${date}/${AWS_REGION}/${AWS_SERVICE}/aws4_request`;
+function credentialScope(date: string, region: string): string {
+  return `${date}/${region}/${AWS_SERVICE}/aws4_request`;
 }
 
 function stringToSign(
   amzDate: string,
   date: string,
   canonicalRequest: string,
+  region: string,
 ): string {
   return [
     "AWS4-HMAC-SHA256",
     amzDate,
-    credentialScope(date),
+    credentialScope(date, region),
     sha256Hex(canonicalRequest),
   ].join("\n");
 }
 
-function signString(secretAccessKey: string, date: string, value: string): string {
+function signString(secretAccessKey: string, date: string, region: string, value: string): string {
   const dateKey = hmac(`AWS4${secretAccessKey}`, date);
-  const regionKey = hmac(dateKey, AWS_REGION);
+  const regionKey = hmac(dateKey, region);
   const serviceKey = hmac(regionKey, AWS_SERVICE);
   const signingKey = hmac(serviceKey, "aws4_request");
   return hmac(signingKey, value).toString("hex");

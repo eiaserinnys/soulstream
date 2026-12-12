@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { fileURLToPath } from "node:url";
+import { TurnSummaryConfigService } from "../src/turn-summary/turn_summary_config.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import {
-  SUMMARY_SETTINGS_OFF,
   SummarySettings,
   isSelectableSummaryPreset,
   seedSummarySettings,
@@ -13,8 +14,12 @@ import { OPERATING_SUMMARY_SETTINGS } from "./helpers/summary_settings.js";
 
 type Row = { value: unknown; version: number | string; updated_at: Date; updated_by: string };
 
-const catalog = repositoryModelCatalog();
+const catalog = sampleModelCatalogStore();
 const presets = catalog.snapshot().presets;
+const defaultValue = {
+  turn: { enabled: false, model_presets: ["codex-6-oscar", "gemini-4-november", "claude-nova"] },
+  session: { enabled: false, model_presets: ["claude-tango", "gemini-4-papa", "codex-6.1-romeo"] },
+};
 
 /** In-memory stand-in for the system_settings row of summary_settings. */
 function harness() {
@@ -54,15 +59,21 @@ const put = (h: ReturnType<typeof harness>, value: unknown, expectedVersion = 0)
 afterEach(() => vi.useRealTimers());
 
 describe("summary settings store", () => {
-  it("reads as both off with empty lists when no row exists", async () => {
+  it("reads as both off with the catalog default order when no row exists", async () => {
     const h = harness();
     await h.settings.start();
-    expect(h.settings.current()).toEqual(SUMMARY_SETTINGS_OFF);
+    expect(h.settings.current()).toEqual(defaultValue);
     expect(await h.settings.get()).toMatchObject({
-      value: { turn: { enabled: false, model_presets: [] }, session: { enabled: false, model_presets: [] } },
+      value: defaultValue,
       version: 0, source: "default", updated_at: null, updated_by: null,
     });
     h.settings.close();
+
+    const { summary_defaults: _defaults, ...withoutDefaults } = catalog.snapshot();
+    const legacy = new SummarySettings(async () => h.sql, { snapshot: () => withoutDefaults }, vi.fn());
+    await legacy.start();
+    expect(legacy.current()).toEqual({ turn: { enabled: false, model_presets: [] }, session: { enabled: false, model_presets: [] } });
+    legacy.close();
   });
 
   it("saves with a version check, answers 409 when stale, and applies a save at once", async () => {
@@ -99,7 +110,7 @@ describe("summary settings store", () => {
     const h = harness();
     h.setRow({ value: { turn: { enabled: "yes" } }, version: 1, updated_at: new Date(), updated_by: "x" });
     await h.settings.start();
-    expect(h.settings.current()).toEqual(SUMMARY_SETTINGS_OFF);
+    expect(h.settings.current()).toEqual(defaultValue);
     expect(h.warn).toHaveBeenCalledTimes(1);
     h.settings.current();
     expect(h.warn).toHaveBeenCalledTimes(1);
@@ -116,12 +127,12 @@ describe("summary settings store", () => {
     const off = section(false, []);
 
     it("rejects an unknown preset", () => rejected({ turn: section(true, ["nope"]), session: off }, /턴 요약.*nope/));
-    it("rejects a duplicate in one list", () => rejected({ turn: section(true, ["codex-5.6-luna", "codex-5.6-luna"]), session: off }, /두 번/));
+    it("rejects a duplicate in one list", () => rejected({ turn: section(true, ["codex-5.6-oscar", "codex-5.6-oscar"]), session: off }, /두 번/));
     it("rejects more than five models", () => rejected({
-      turn: section(true, ["claude-sonnet", "gemini-4-hydrogen", "codex-5.6-luna", "codex-5.6-terra", "codex-6.2-sol", "codex-6.1-sol"]), session: off,
+      turn: section(true, ["claude-tango", "gemini-4-november", "codex-5.6-oscar", "codex-5.6-romeo", "codex-6.2-quebec", "codex-6.1-quebec"]), session: off,
     }, /5개/));
-    it("rejects opencode presets", () => rejected({ turn: section(true, ["opencode-deepseek-v4.1-flash-free"]), session: off }, /쓸 수 없습니다/));
-    it("rejects claude presets that call another provider through env", () => rejected({ turn: off, session: section(true, ["kimi-2"]) }, /세션 요약.*쓸 수 없습니다/));
+    it("rejects opencode presets", () => rejected({ turn: section(true, ["opencode-uniform-free"]), session: off }, /쓸 수 없습니다/));
+    it("rejects claude presets that call another provider through env", () => rejected({ turn: off, session: section(true, ["kimi-victor"]) }, /세션 요약.*쓸 수 없습니다/));
     it("rejects turning a part on with an empty list", () => rejected({ turn: off, session: section(true, []) }, /세션 요약.*하나 이상/));
     it("rejects a value with a missing part or an extra key", async () => {
       await rejected({ turn: off }, /session/);
@@ -131,7 +142,7 @@ describe("summary settings store", () => {
     it("accepts an off part with a list, and the same model in both parts", async () => {
       const h = harness();
       await h.settings.start();
-      const value = { turn: section(false, ["codex-5.6-luna"]), session: section(true, ["codex-5.6-luna"]) };
+      const value = { turn: section(false, ["codex-5.6-oscar"]), session: section(true, ["codex-5.6-oscar"]) };
       expect(await put(h, value)).toMatchObject({ value });
     });
 
@@ -144,18 +155,38 @@ describe("summary settings store", () => {
 
   it("accepts claude presets whose env only tunes the CLI, and no preset that points at another provider", () => {
     const selectable = presets.filter(isSelectableSummaryPreset).map(preset => preset.id);
-    expect(selectable).toEqual(expect.arrayContaining(["claude-sonnet", "claude-haiku", "gemini-4-hydrogen", "codex-5.6-luna"]));
-    expect(selectable).not.toEqual(expect.arrayContaining(["kimi-2"]));
-    expect(selectable).not.toContain("deepseek-flash-4.1");
-    expect(selectable).not.toContain("opencode-deepseek-v4.1-flash-free");
+    expect(selectable).toEqual(expect.arrayContaining(["claude-tango", "claude-nova", "gemini-4-november", "codex-5.6-oscar"]));
+    expect(selectable).not.toEqual(expect.arrayContaining(["kimi-victor"]));
+    expect(selectable).not.toContain("deepseek-uniform-4.1");
+    expect(selectable).not.toContain("opencode-uniform-free");
   });
 
   it("offers the selectable preset ids with the value", async () => {
     const h = harness();
     await h.settings.start();
     const { selectable_preset_ids } = await h.settings.get();
-    expect(selectable_preset_ids).toContain("claude-sonnet");
-    expect(selectable_preset_ids).not.toContain("kimi-3");
+    expect(selectable_preset_ids).toContain("claude-tango");
+    expect(selectable_preset_ids).not.toContain("kimi-whiskey");
+  });
+
+  it("offers a family alias id when its target is selectable and withholds one whose target is not", async () => {
+    const base = catalog.snapshot();
+    const familyCatalog = {
+      snapshot: () => ({
+        ...base,
+        preset_aliases: [
+          { id: "family-tango", target: "claude-tango", label: "Family Tango" },
+          { id: "family-free", target: "opencode-uniform-free", label: "Family Free" },
+        ],
+      }),
+    };
+    const h = harness();
+    const settings = new SummarySettings(async () => h.sql, familyCatalog, vi.fn());
+    await settings.start();
+    const { selectable_preset_ids } = await settings.get();
+    expect(selectable_preset_ids).toContain("family-tango");
+    expect(selectable_preset_ids).not.toContain("family-free");
+    settings.close();
   });
 });
 
@@ -168,17 +199,17 @@ describe("summary settings first-run seed", () => {
     expect(h.row()).toMatchObject({ value: OPERATING_SUMMARY_SETTINGS, version: 1, updated_by: "system:summary-settings-seed" });
 
     const other = harness();
-    other.setRow({ value: SUMMARY_SETTINGS_OFF, version: 4, updated_at: new Date(), updated_by: "admin" });
+    other.setRow({ value: defaultValue, version: 4, updated_at: new Date(), updated_by: "admin" });
     const quiet = vi.fn();
     await seedSummarySettings(other.sql, catalog, OPERATING_SUMMARY_SETTINGS, quiet);
-    expect(other.row()).toMatchObject({ value: SUMMARY_SETTINGS_OFF, version: 4 });
+    expect(other.row()).toMatchObject({ value: defaultValue, version: 4 });
     expect(quiet).not.toHaveBeenCalled();
   });
 
   it("refuses to store a seed the catalogue would reject", async () => {
     const h = harness();
     await expect(seedSummarySettings(h.sql, catalog, {
-      turn: { enabled: true, model_presets: ["missing"] }, session: SUMMARY_SETTINGS_OFF.session,
+      turn: { enabled: true, model_presets: ["missing"] }, session: defaultValue.session,
     }, vi.fn())).rejects.toThrow(/missing/);
     expect(h.row()).toBeUndefined();
   });
@@ -196,11 +227,41 @@ describe("summary settings admin API", () => {
     return { server, h };
   }
 
+  it("returns disabled catalog defaults and selectable presets when no row exists", async () => {
+    const { server, h } = await app();
+    const response = await server.inject({ method: "GET", url });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ source: "default", version: 0, value: defaultValue });
+    expect(response.json().selectable_preset_ids).toEqual(expect.arrayContaining([
+      ...defaultValue.turn.model_presets, ...defaultValue.session.model_presets,
+    ]));
+    expect(h.settings.current().turn.enabled).toBe(false);
+    expect(h.settings.current().session.enabled).toBe(false);
+    h.settings.close();
+    await server.close();
+  });
+
+  it("saves the enabled default turn order and resolves its stages", async () => {
+    const { server, h } = await app();
+    const first = (await server.inject({ method: "GET", url })).json();
+    const value = { ...first.value, turn: { ...first.value.turn, enabled: true } };
+    const saved = await server.inject({ method: "PUT", url, payload: { value, expectedVersion: 0 } });
+    expect(saved.statusCode).toBe(200);
+    const service = new TurnSummaryConfigService(
+      fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)),
+      { warn: vi.fn() }, catalog, h.settings,
+    );
+    const expectedModels = defaultValue.turn.model_presets.map(id => presets.find(preset => preset.id === id)!.model);
+    expect(service.read().turnStages.map(stage => stage.model)).toEqual(expectedModels);
+    h.settings.close();
+    await server.close();
+  });
+
   it("serves the default, saves, and returns the new value with its version", async () => {
     const { server, h } = await app();
     const first = await server.inject({ method: "GET", url });
     expect(first.statusCode).toBe(200);
-    expect(first.json()).toMatchObject({ source: "default", version: 0, value: SUMMARY_SETTINGS_OFF, updated_at: null, updated_by: null });
+    expect(first.json()).toMatchObject({ source: "default", version: 0, value: defaultValue, updated_at: null, updated_by: null });
 
     const saved = await server.inject({ method: "PUT", url, payload: { value: OPERATING_SUMMARY_SETTINGS, expectedVersion: 0 } });
     expect(saved.statusCode).toBe(200);

@@ -26,6 +26,7 @@ export type NormalizedNavigationLocation =
     focusEventId?: number;
     storyOpenRequestId?: number;
     usageEntry?: 'notification';
+    cardChat?: boolean;
     returnTab?: PhoneReturnTab;
     folder?: FolderWorkspaceContext;
     cardId?: string;
@@ -80,6 +81,7 @@ export type PhoneReadContext = {
   settingsCategory?: string | null;
   folderById?: Record<string, FolderWorkspaceContext>;
   previousLocation?: NormalizedNavigationLocation | null;
+  searchQuery?: string;
 };
 
 type AnyNavState = NavigationState | PartialState<NavigationState>;
@@ -201,7 +203,7 @@ export function readPhoneLocation(
     case 'Feed':
       return { originTab, kind: 'feed' };
     case 'Search':
-      return { originTab, kind: 'search', initialQuery: stringParam(top.params, 'initialQuery') };
+      return { originTab, kind: 'search', initialQuery: context.searchQuery ?? stringParam(top.params, 'initialQuery') };
     case 'Chat': {
       const sessionId = stringParam(top.params, 'sessionId') ?? '';
       const previous = context.previousLocation;
@@ -217,6 +219,7 @@ export function readPhoneLocation(
         focusEventId: numberParam(top.params, 'focusEventId'),
         storyOpenRequestId: numberParam(top.params, 'storyOpenRequestId'),
         usageEntry,
+        ...(top.params?.cardChat === true ? { cardChat: true } : {}),
         returnTab,
         folder: folder ?? lastFolder(contextRoutes, context.folderById) ?? folderOfLocation(context.previousLocation),
         cardId: cardId ?? lastCardId(contextRoutes) ?? sameChat?.cardId,
@@ -338,7 +341,7 @@ function tabletMainLocation(context: TabletLocationContext): NormalizedNavigatio
     if (cardId) {
       const returnTab = previousTab ?? (folder ? 'FolderTab' : 'DailyTab');
       return sessionId
-        ? { originTab: 'FeedTab', kind: 'chat', sessionId, cardId, folder, returnTab }
+        ? { originTab: 'FeedTab', kind: 'chat', sessionId, cardId, cardChat: true, folder, returnTab }
         : {
           originTab: returnTab,
           kind: 'cardDetail',
@@ -530,6 +533,7 @@ function chatParams(
     ...(location.focusEventId === undefined ? {} : { focusEventId: location.focusEventId }),
     ...(location.storyOpenRequestId === undefined ? {} : { storyOpenRequestId: location.storyOpenRequestId }),
     ...(location.usageEntry === undefined ? {} : { usageEntry: location.usageEntry }),
+    ...(location.cardChat ? { cardChat: true } : {}),
     returnTab,
   };
 }

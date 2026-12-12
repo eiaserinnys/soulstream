@@ -1,6 +1,7 @@
 // This lifecycle hub stays together to share the history/SSE queues, viewport
 // and composer refs; pure projection and input logic already live in owners.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   View,
   Text,
@@ -27,6 +28,7 @@ import { PERSISTENT_HISTORY_EVENT_TYPES } from '../../api/persistentHistoryEvent
 import { useChatBottomFollow } from './useChatBottomFollow';
 import { usePersistentChatDisplaySettings } from './usePersistentChatDisplaySettings';
 import { useTokens } from '../../theme';
+import { ChatScrollAnchorContext } from './ChatScrollAnchor';
 import { ChatEventList } from './ChatEventList';
 import { useChatRenderItems } from './useChatRenderItems';
 import { useChatSseStream } from './useChatSseStream';
@@ -39,12 +41,11 @@ import type { ChatInputComposerHandle } from './ChatInputComposer';
 import { useEnsureSessionCached } from '../../hooks/useEnsureSessionCached';
 import { ChatUiControllerProvider, type AppendGeneratedText } from '../chat-ui/ChatUiControllerProvider';
 import { ChatUiInputComposer } from '../chat-ui/ChatUiInputComposer';
-import type { ReportReplyDraft, ReportSendContext } from '../../lib/persistent-report';
+import { FailedMessageList } from './PendingMessageBubble';
+import { useCachedChatTail, useOutboxMessages, withQueuedMessages } from '../../lib/optimistic/chat-view';
 
 interface Props {
-  reportView?: React.ReactNode;
   inputComposerRef?: React.RefObject<ChatInputComposerHandle | null>;
-  getReportSendContext?: (text: string, reply: ReportReplyDraft | null) => ReportSendContext;
   /** 표시할 세션 ID. undefined면 빈 상태 패널을 그린다. */
   sessionId: string | undefined;
   /** 실제 화면에 표시되는 동안만 상세 REST/SSE를 연다. mount된 UI state는 보존한다. */
@@ -53,7 +54,6 @@ interface Props {
   ownsSessionConnection?: boolean;
   /** inputRow가 보장할 최소 paddingBottom. iPad 패널 내부 home-indicator 보호에 사용한다. */
   minimumBottomPadding?: number;
-  /** Task Tree row navigation anchor. */
   focusEventId?: number | null;
   /** 검색 결과에서 기존 세션 스토리 패널을 펼치는 일회성 요청. */
   storyOpenRequestId?: number | null;
@@ -64,9 +64,9 @@ interface Props {
   onStoryOpenRequestHandled?: () => void;
   /** 같은 채팅 부품을 원고형으로 표시한다. 기본 채팅은 기존 모양을 유지한다. */
   presentation?: 'default' | 'manuscript';
-  /** 세션 스토리를 표시한다. 일반 대화의 기본값은 유지한다. */
+  hideCardStatusTimelineRows?: boolean;
+  showWorkDetails?: boolean;
   showSessionAuxiliary?: boolean;
-  /** 입력 줄과 대기 첨부를 감싼 묶음의 ChatBody 기준 배치. */
   onComposerLayout?: (anchorLayout: LayoutRectangle, composerBox: LayoutRectangle) => void;
   /** 키보드가 이 채팅 열과 겹치는 높이. */
   onKeyboardOverlapChange?: (overlap: number) => void;
@@ -110,12 +110,15 @@ export function ChatBody({
   onFocusEventHandled,
   onStoryOpenRequestHandled,
   presentation = 'default',
+  hideCardStatusTimelineRows,
+  showWorkDetails,
   showSessionAuxiliary = true,
   onComposerLayout, onKeyboardOverlapChange,
   onOpenReportCard,
-  reportView, inputComposerRef, getReportSendContext,
+  inputComposerRef,
 }: Props) {
   const t = useTokens();
+  const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t, presentation), [t, presentation]);
 
   const serverUrl = useSettingsStore((s) => s.serverUrl);
@@ -124,16 +127,14 @@ export function ChatBody({
   // lastEventIdBySession은 의도적으로 구독하지 않는다 — urlBuilder가 매 connect 시
   // useChatStore.getState()로 최신값을 직접 읽으므로 변경마다 SSE를 재연결할 필요가 없다.
   // 세션 전환은 connectionKey: sessionId로 따로 트리거한다.
-  const events = useChatStore((s) =>
+  const storedEvents = useChatStore((s) =>
     sessionId ? s.eventsBySession[sessionId] ?? EMPTY_EVENTS : EMPTY_EVENTS,
   );
+  const events = useCachedChatTail(sessionId, storedEvents);
   const streamingSlots = useChatStore((s) =>
     sessionId ? s.streamingSlotsBySession[sessionId] : undefined,
   );
-  // 슬롯 selector: 슬롯 set/clear 시 한 번만 발화하여 renderItems 갱신.
-  const pendingOptimistic = useChatStore((s) =>
-    sessionId ? s.pendingOptimisticBySession[sessionId] : undefined,
-  );
+  const outbox = useOutboxMessages(sessionId);
   const deliveryFailureRefresh = useChatStore((s) =>
     sessionId ? s.deliveryFailureRefreshBySession[sessionId] ?? 0 : 0,
   );
@@ -185,10 +186,13 @@ export function ChatBody({
   ownsSessionConnectionRef.current = ownsSessionConnection;
   const localComposerRef = useRef<ChatInputComposerHandle>(null);
   const composerRef = inputComposerRef ?? localComposerRef;
-  const appendGeneratedText = useCallback<AppendGeneratedText>((targetSessionId, text, reportReply) =>
-    composerRef.current?.appendGeneratedText(targetSessionId, text, reportReply) ?? { ok: false, reason: 'not_ready' }, []);
+  const appendGeneratedText = useCallback<AppendGeneratedText>((targetSessionId, text) =>
+    composerRef.current?.appendGeneratedText(targetSessionId, text) ?? { ok: false, reason: 'not_ready' }, []);
   const handleRetryPending = useCallback((eventId: string) => composerRef.current?.retryPending(eventId), []);
   const handleRestorePending = useCallback((eventId: string) => composerRef.current?.restorePending(eventId), []);
+  const handleRemovePending = useCallback((eventId: string) => {
+    if (sessionId) useChatStore.getState().removeOutboxMessage(sessionId, eventId);
+  }, [sessionId]);
   const handleRetryFailedDelivery = useCallback(
     (message: { text: string; attachmentPaths: readonly string[] }) =>
       composerRef.current?.retryFailedDelivery(message),
@@ -289,7 +293,10 @@ export function ChatBody({
     reachedTop,
     mvcpEnabled,
     hasFetchError,
+    archiveThawing,
+    archiveUnavailable,
     retryFromError,
+    retryArchiveFromStart,
     requestOlder,
     onScroll,
     historyLoadingRef,
@@ -392,21 +399,28 @@ export function ChatBody({
     onStreamOpen: handleChatStreamOpen,
   });
 
-  const { reversedItems, bottomFollowItemKey } = useChatRenderItems({
+  const { reversedItems: renderedItems, bottomFollowItemKey } = useChatRenderItems({
     events,
-    pendingOptimistic,
+    pendingOptimistic: outbox.first,
     streamingSlots,
     sessionStatus: session?.status,
     persistentDisplaySettings,
     presentation,
+    hideCardStatusTimelineRows,
+    showWorkDetails,
     turnUsageMode,
   });
+  const reversedItems = useMemo(
+    () => withQueuedMessages(renderedItems, outbox.first, outbox.queued),
+    [renderedItems, outbox],
+  );
   const focusEventIndex = focusEventId == null ? -1 : reversedItems.findIndex((item) => renderItemContainsEventId(item, focusEventId));
 
   const {
     requestBottomFollow,
     showNewMessage,
     suspendBottomFollow,
+    holdReadingPosition,
     onScrollBeginDrag,
     onScrollOffsetChange,
     onContentSizeChange,
@@ -502,9 +516,9 @@ export function ChatBody({
     return (
       <View style={[styles.container, styles.emptyState]}>
         <Text style={styles.emptyIcon}>💬</Text>
-        <Text style={styles.emptyTitle}>채팅 없음</Text>
+        <Text style={styles.emptyTitle}>{translate('app-chat:empty.noChat')}</Text>
         <Text style={styles.emptyDesc}>
-          왼쪽에서{"\n"}세션을 선택해주세요
+          {translate('app-chat:empty.pickSession')}
         </Text>
       </View>
     );
@@ -530,40 +544,47 @@ export function ChatBody({
 
       {focusEventId != null && reachedTop && focusEventIndex < 0 ? (
         <Text accessibilityRole="alert" style={styles.errorText}>
-          검색 결과 이벤트를 대화에서 찾을 수 없습니다.
+          {translate('ui:chat.searchMissing')}
         </Text>
       ) : null}
 
-      {reportView}
-      <ChatEventList
-        flatListRef={flatListRef}
-        items={reversedItems}
-        onRetryPending={handleRetryPending}
-        onRestorePending={handleRestorePending}
-        onRetryFailedDelivery={handleRetryFailedDelivery}
-        onRestoreFailedDelivery={handleRestoreFailedDelivery}
-        session={messageSession}
-        sessionId={sessionId}
-        api={api}
-        styles={styles}
-        accentColor={t.colors.accent}
-        requestOlder={requestOlder}
-        onScroll={handleListScroll}
-        onScrollBeginDrag={onScrollBeginDrag}
-        historyLoading={historyLoading}
-        reachedTop={reachedTop}
-        hasFetchError={hasFetchError}
-        retryFromError={retryFromError}
-        mvcpEnabled={mvcpEnabled}
-        highlightedItemKey={highlightedItemKey}
-        onContentSizeChange={onContentSizeChange}
-        onLayout={onListLayout}
-        onScrollToIndexFailed={handleScrollToIndexFailed}
-        presentation={presentation}
-        showNewMessage={showNewMessage}
-        onPressNewMessage={requestBottomFollow}
-        onOpenReportCard={onOpenReportCard}
-      />
+      <ChatScrollAnchorContext.Provider value={holdReadingPosition}>
+        <ChatEventList
+          flatListRef={flatListRef}
+          items={reversedItems}
+          onRetryPending={handleRetryPending}
+          onRestorePending={handleRestorePending}
+          onRetryFailedDelivery={handleRetryFailedDelivery}
+          onRestoreFailedDelivery={handleRestoreFailedDelivery}
+          session={messageSession}
+          sessionId={sessionId}
+          api={api}
+          styles={styles}
+          accentColor={t.colors.accent}
+          requestOlder={requestOlder}
+          onScroll={handleListScroll}
+          onScrollBeginDrag={onScrollBeginDrag}
+          historyLoading={historyLoading}
+          reachedTop={reachedTop}
+          hasFetchError={hasFetchError}
+          archiveThawing={archiveThawing}
+          archiveUnavailable={archiveUnavailable}
+          retryFromError={retryFromError}
+          retryArchiveFromStart={retryArchiveFromStart}
+          mvcpEnabled={mvcpEnabled}
+          highlightedItemKey={highlightedItemKey}
+          onContentSizeChange={onContentSizeChange}
+          onLayout={onListLayout}
+          onScrollToIndexFailed={handleScrollToIndexFailed}
+          presentation={presentation}
+          showNewMessage={showNewMessage}
+          onPressNewMessage={requestBottomFollow}
+          onOpenReportCard={onOpenReportCard}
+        />
+      </ChatScrollAnchorContext.Provider>
+
+      <FailedMessageList messages={outbox.failed} session={messageSession} presentation={presentation}
+        onRetry={handleRetryPending} onRestore={handleRestorePending} onRemove={handleRemovePending} />
 
       <ChatUiInputComposer
         key={sessionId}
@@ -579,7 +600,6 @@ export function ChatBody({
         requestBottomFollow={requestBottomFollow}
         presentation={presentation}
         onComposerLayout={onComposerLayout}
-        getReportSendContext={getReportSendContext}
       />
       </ChatUiControllerProvider>
     </AppKeyboardAvoidingView>

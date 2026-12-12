@@ -110,7 +110,7 @@ describe("TurnSummaryCatchUpSweep", () => {
         completeEventId: 11,
         limitMessage: expect.stringContaining("usage limit"),
       }),
-      "Turn summary catch-up stopped: usage limit",
+      "Turn summary catch-up stopped: CODEX_USAGE_LIMIT",
     );
     expect(info).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -120,6 +120,16 @@ describe("TurnSummaryCatchUpSweep", () => {
       }),
       "Turn summary catch-up",
     );
+  });
+
+  it("logs the unavailable code found in a final failure and stops the round", async () => {
+    const previous = Object.assign(new Error("authentication required"), { code: "ANTIGRAVITY_UNAVAILABLE" });
+    const error = Object.assign(new Error("final failure"), { previousErrors: [previous] });
+    const { sweep, enqueue, warn } = createSweep({ candidates: CANDIDATES, outcomes: [{ status: "failed", error }] });
+    await sweep.sweep();
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ limitCode: "ANTIGRAVITY_UNAVAILABLE" }),
+      "Turn summary catch-up stopped: ANTIGRAVITY_UNAVAILABLE");
   });
 
   it("stops the round when the error chain holds only a Claude usage limit", async () => {
@@ -199,16 +209,14 @@ describe("TurnSummaryCatchUpSweep", () => {
     );
   });
 
-  it("does not query while turn summaries are disabled", async () => {
-    const { sweep, listCatchUpCandidates, info } = createSweep({
-      candidates: CANDIDATES,
+  it("requests only persistent sessions while turn summaries are disabled", async () => {
+    const { sweep, listCatchUpCandidates, enqueue } = createSweep({
+      candidates: [CANDIDATES[0]!], outcomes: [{ status: "stored" }],
       config: { ...BASE_CONFIG, turnEnabled: false },
     });
-
     await sweep.sweep();
-
-    expect(listCatchUpCandidates).not.toHaveBeenCalled();
-    expect(info).not.toHaveBeenCalled();
+    expect(listCatchUpCandidates).toHaveBeenCalledWith(expect.objectContaining({ persistentOnly: true }));
+    expect(enqueue).toHaveBeenCalledWith(CANDIDATES[0]);
   });
 
   it("runs the first round about a minute after start", async () => {

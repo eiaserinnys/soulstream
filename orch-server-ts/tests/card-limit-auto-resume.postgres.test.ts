@@ -1,8 +1,7 @@
-import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
-import { prepareCardReminderSchema } from "./card-reminder-postgres-fixture.js";
-import { appendCardEventTx, prepareCardWorkSchema, recordWorkReceipt } from "./card-work-postgres-fixture.js";
+import { upsertSystemSetting } from "./helpers/schema_test_setup.js";
+import { appendCardEventTx, recordWorkReceipt } from "./card-work-postgres-fixture.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { CardDispatchRepository } from "../src/cards/card_dispatch_repository.js";
@@ -30,27 +29,20 @@ describe("short quota windows resume the card assignee automatically", () => {
     available, reason: available ? null : "quota" });
 
   beforeAll(async () => {
-    h = await createPagePostgresHarness();
-    await prepareCardWorkSchema(h);
-    await prepareCardReminderSchema(h);
+    h = await createPagePostgresHarness({ currentSchema: true });
     await h.sql`INSERT INTO folders(id,name) VALUES('limit-folder','한도')`;
-    await h.sql`CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,value JSONB NOT NULL,version INTEGER NOT NULL DEFAULT 1,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_by TEXT NOT NULL)`;
-    await h.sql`INSERT INTO system_settings(setting_key,value,updated_by) VALUES('card_dispatch','{"nodeConcurrency":{"default":2}}','test')`;
-    await h.sql.unsafe(await readFile(new URL("../../packages/db-schema/sql/migrations/113_card_orchestration.sql", import.meta.url), "utf8"));
-    const schema = await readFile(new URL("../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8");
-    await h.sql.unsafe(schema.match(/CREATE TABLE IF NOT EXISTS session_delivery_attempts \([\s\S]*?\n\);/)![0]);
-    await h.sql.unsafe(schema.match(/CREATE TABLE IF NOT EXISTS session_delivery_notification_outbox \([\s\S]*?\n\);/)![0]);
-    await h.sql.unsafe(schema.match(/ALTER TABLE session_delivery_notification_outbox\n    ADD COLUMN IF NOT EXISTS projection_state[\s\S]*?;/)![0]);
+    await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 2 } });
     await h.sql`UPDATE system_settings SET value=jsonb_set(value,'{enabled}','true') WHERE setting_key='card_orchestration'`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
     deliveries = new SessionDeliveryRepository(h.liveSql as never);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined,
-      change => dispatcher.acceptMutation(change));
+      change => dispatcher.acceptMutation(change), undefined, undefined, undefined, undefined, undefined, undefined,
+      { defaultExecutionNodeId: () => null, systemTimezone: () => "Asia/Seoul" });
     repo = new CardDispatchRepository(async () => sql);
-    dispatcher = new CardDispatcher({ defaultNodeId:"eiaserinnys", repository: repo, cards: async () => cards, resolveTarget: target,
+    dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", repository: repo, cards: async () => cards, resolveTarget: target,
       launch, sendMessage: messages, notify: async () => {}, deliveryExists: async () => false, warn,
       abandonDelivery: async (deliveryId, reason) => { await deliveries.markUncertain(deliveryId, undefined, reason); },
-      now: () => clock,
+      now: () => clock, systemTimezone: () => "Asia/Seoul",
       orchestration: { enabled: async () => true, kick: async () => {}, ownsSession: async () => false } });
   }, 60000);
   beforeEach(async () => {
@@ -156,7 +148,14 @@ describe("short quota windows resume the card assignee automatically", () => {
 
   it("C: delivers exactly once after the reset and resumes the card", async () => {
     const id = await makeCard();
+    const other = (await cards.createCard({ ...human, folderId: "limit-folder", title: "다른 카드", request: "" })).operation.target_id;
+    for (let i = 0; i < 6; i++) await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,caller_session_id,created_at,updated_at)
+      VALUES(${`child-${i}`},'node','child-agent','completed',${id},'owner',${new Date(BASE + i * 1000)},${new Date(BASE + i * 1000)})`;
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,caller_session_id) VALUES
+      ('other-card-child','node','child-agent','completed',${other},'owner'),
+      ('other-parent-child','node','child-agent','completed',${id},'pas')`;
     await limitHit(BASE, BASE + 3 * HOUR);
+    const beforeWake = (await cards.getCard(id))!.card;
     messages.mockClear();
     clock = BASE + 3 * HOUR + 1000;
     await dispatcher.checkLimits(); await dispatcher.drain();
@@ -164,13 +163,32 @@ describe("short quota windows resume the card assignee automatically", () => {
     const wakes = resumeDeliveries();
     expect(wakes).toHaveLength(1);
     expect(wakes[0]![0]).toBe("owner");
-    expect(wakes[0]![1]).toBe("한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.");
+    expect(wakes[0]![1].startsWith("한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.\n\n")).toBe(true);
+    expect(wakes[0]![1]).toContain(`## 카드 현황\n판 번호: ${beforeWake.version}`);
+    expect(wakes[0]![1]).toContain("## 이 카드로 띄운 하위 세션");
+    expect(wakes[0]![1]).toContain("child-5 / child-agent / completed / 2026-11-07T05:00:05.000Z");
+    expect(wakes[0]![1]).not.toContain("child-0");
+    expect(wakes[0]![1]).not.toContain("other-card-child");
+    expect(wakes[0]![1]).not.toContain("other-parent-child");
     expect((await cards.getCard(id))!.card).toMatchObject({ status: "running", blocked_kind: null,
       blocked_detail: null, queue_position_key: null });
     expect((await cards.getCard(id))!.card.now).toMatchObject({ text: "담당이 이어서 진행합니다", turn: "agent", system: { code: "limitResumed" } });
     const sent = messages.mock.calls.length;
     await dispatcher.checkLimits(); await dispatcher.drain();
     expect(messages.mock.calls.length).toBe(sent);
+  });
+
+  it("includes fresh card values in the verification wake", async () => {
+    const id = await makeCard();
+    await cards.setCardStatus({ ...human, cardId: id, status: "awaiting_verification",
+      wakeAt: new Date(Date.now() + HOUR).toISOString(), waitingFor: "배포 확인" });
+    await h.sql`UPDATE cards SET wake_at=${new Date(BASE - HOUR)} WHERE id=${id}`;
+    const beforeWake = (await cards.getCard(id))!.card;
+    messages.mockClear();
+    await dispatcher.checkLimits(); await dispatcher.drain();
+    const wake = messages.mock.calls.find(call => call[1].startsWith("[검증 대기 시각]"));
+    expect(wake?.[1]).toContain(`## 카드 현황\n판 번호: ${beforeWake.version}`);
+    expect(wake?.[1]).toContain("확인 항목: 없음");
   });
 
   it("D: never wakes the former owner after a transfer", async () => {

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, type MouseEvent, type MouseEventHandler, type ReactNode } from "react";
-import { classifyInternalLink, type InternalLinkTarget } from "../lib/internal-link";
+import { classifyInternalLink, isTextDocumentLink, type InternalLinkTarget } from "../lib/internal-link";
 
 export type InternalLinkOpenTarget = (
   target: InternalLinkTarget,
@@ -56,7 +56,7 @@ export function useInternalLinkClick(): MouseEventHandler<HTMLAnchorElement> {
     const href = event.currentTarget.getAttribute("href");
     if (href === null) return;
     const target = classifyInternalLink(href, context.internalOrigins);
-    if (!target || (target.kind === "attachment" && !target.isImage)) return;
+    if (!target || (target.kind === "attachment" && !target.isImage && !isTextDocumentLink(href, target.path))) return;
 
     event.preventDefault();
     event.stopPropagation();

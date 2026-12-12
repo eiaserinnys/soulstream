@@ -1,3 +1,5 @@
+import { getAppLocale, translate } from '../../i18n/appI18n';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Text, View } from 'react-native';
 import type { ReactNode } from 'react';
 
@@ -8,7 +10,9 @@ import type {
 } from '../../api/persistentSessionEndpoints';
 import type { ModelPresetAvailability } from '../../../../packages/soul-ui/src/lib/model-preset-availability';
 import { formatModelPresetUnavailableReason } from '../sheets/newSessionSelection';
+import { effortOptionsForPreset, reasoningEffortLabel } from '../../../../packages/soul-ui/src/lib/reasoning-effort';
 import {
+  SettingsField as Field,
   SettingsFormGroup as Group,
   SettingsAction as Action,
   SettingsInput as Input,
@@ -29,6 +33,7 @@ export type PersistentSessionDisplayField =
   | 'show_generation_separator'
   | 'show_jev_candidates'
   | 'show_work_details'
+  | 'notify_node_connected'
   | 'turn_usage_mode';
 
 export type PersistentSessionDisplayValues = Omit<Record<PersistentSessionDisplayField, boolean>, 'turn_usage_mode'> & {
@@ -38,7 +43,7 @@ export type PersistentSessionDisplayValue = boolean | PersistentTurnUsageMode;
 export type PersistentSessionEditorSection = 'account-model' | 'display';
 
 export function PersistentSessionInstructionsFields({
-  title = '지속 지시',
+  title = translate('jobs:instructions.title'),
   instructions,
   loading,
   loadError,
@@ -74,9 +79,10 @@ export function PersistentSessionInstructionsFields({
   onAddText(value: string): void;
   onAdd(): void;
 }) {
+  const { t: translate } = useTranslation();
   const styles = useSettingsFormStyles();
   const t = useTokens();
-  const formatDate = (value: string) => new Date(value).toLocaleDateString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric' });
+  const formatDate = (value: string) => new Date(value).toLocaleDateString(getAppLocale(), { year: 'numeric', month: 'numeric', day: 'numeric' });
   const detail = (instruction: PersistentSessionInstruction) => [
     instruction.source_turns.length ? instruction.source_turns.join(', ') : null,
     formatDate(instruction.updated_at),
@@ -85,14 +91,14 @@ export function PersistentSessionInstructionsFields({
   return <Group title={title}>
     {loading ? <ActivityIndicator color={t.colors.accent} /> : null}
     {loadError ? <View style={styles.block}>
-      <Text accessibilityRole="alert" style={styles.error}>조회 실패</Text>
-      <Action label="다시 시도" disabled={busy} onPress={onRetry} testID="persistent-instructions-retry" />
+      <Text accessibilityRole="alert" style={styles.error}>{translate('persistent:usage.error')}</Text>
+      <Action label={translate('ui:common.retry')} disabled={busy} onPress={onRetry} testID="persistent-instructions-retry" />
     </View> : null}
-    {!loading && !loadError && instructions.length === 0 ? <Notice text="지속 지시 없음" /> : null}
+    {!loading && !loadError && instructions.length === 0 ? <Notice text={translate('jobs:instructions.empty')} /> : null}
     {!loadError ? instructions.map((instruction) => editingId === instruction.id
       ? <View key={instruction.id} style={{ gap: t.spacing.sm }} testID={`persistent-instruction-edit-${instruction.id}`}>
         <Input
-          label="지시"
+          label={translate('cards:instructions')}
           value={editingText}
           onChangeText={onEditText}
           onSubmitEditing={onEditSave}
@@ -102,21 +108,21 @@ export function PersistentSessionInstructionsFields({
           testID={`persistent-instruction-input-${instruction.id}`}
         />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm }}>
-          <Action label="저장" disabled={busy} primary onPress={onEditSave} testID={`persistent-instruction-save-${instruction.id}`} />
-          <Action label="취소" disabled={busy} onPress={onEditCancel} testID={`persistent-instruction-cancel-${instruction.id}`} />
+          <Action label={translate('accounts:common.save')} disabled={busy} primary onPress={onEditSave} testID={`persistent-instruction-save-${instruction.id}`} />
+          <Action label={translate('ui:common.cancel')} disabled={busy} onPress={onEditCancel} testID={`persistent-instruction-cancel-${instruction.id}`} />
         </View>
       </View>
       : <View key={instruction.id} style={{ gap: t.spacing.xs }} testID={`persistent-instruction-${instruction.id}`}>
         <SettingsListRow title={instruction.text} detail={detail(instruction)} onPress={() => onEditStart(instruction)} disabled={busy} testID={`persistent-instruction-open-${instruction.id}`} />
         <View style={{ flexDirection: 'row', gap: t.spacing.sm }}>
-          <Action label="삭제" disabled={busy} onPress={() => onDelete(instruction)} testID={`persistent-instruction-delete-${instruction.id}`} />
+          <Action label={translate('ui:common.delete')} disabled={busy} onPress={() => onDelete(instruction)} testID={`persistent-instruction-delete-${instruction.id}`} />
         </View>
       </View>) : null}
     {!loadError ? <View style={{ gap: t.spacing.sm }}>
       <Input
-        label="새 지시"
+        label={translate('app-settings:persistentSessionSettingsFields.newInstruction')}
         value={addingText}
-        placeholder="지속 지시 추가"
+        placeholder={translate('app-settings:persistentSessionSettingsFields.addStandingInstruction')}
         onChangeText={onAddText}
         onSubmitEditing={onAdd}
         returnKeyType="done"
@@ -125,7 +131,7 @@ export function PersistentSessionInstructionsFields({
         testID="persistent-instruction-add-input"
       />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm }}>
-        <Action label="추가" disabled={busy || !addingText.trim()} primary onPress={onAdd} testID="persistent-instruction-add" />
+        <Action label={translate('jobs:common.add')} disabled={busy || !addingText.trim()} primary onPress={onAdd} testID="persistent-instruction-add" />
       </View>
       {mutationError ? <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text> : null}
     </View> : null}
@@ -133,26 +139,46 @@ export function PersistentSessionInstructionsFields({
 }
 
 export function persistentSessionRuntimeLabels(session: PersistentSessionResource, presets: ModelPresetAvailability[]) {
-  const presetLabel = (id: string | null) => id ? presets.find((item) => item.id === id)?.label ?? id : '모델 정보 없음';
+  const presetLabel = (id: string | null) => id ? presets.find((item) => item.id === id)?.label ?? id : translate('jobs:persistent.unknownModel');
   const current = session.runtime.current_model;
   const pending = session.runtime.pending;
   return {
-    currentModel: [current.model_preset ? presetLabel(current.model_preset) : null, current.model].filter(Boolean).join(' · ') || '모델 정보 없음',
-    pending: pending ? `다음 실행부터 ${presetLabel(pending.target_model_preset)}` : '대기 중인 변경 없음',
+    currentModel: [current.model_preset ? presetLabel(current.model_preset) : null, current.model].filter(Boolean).join(' · ') || translate('jobs:persistent.unknownModel'),
+    pending: pending ? translate('app-settings:persistentSessionSettingsFields.value1FromTheNextRun', { value1: presetLabel(pending.target_model_preset) }) : translate('app-settings:persistentSessionSettingsFields.noPendingChanges'),
   };
 }
 
-export function PersistentSessionRuntimeFields({ session, presets, needsResave = false }: {
+export function PersistentSessionRuntimeFields({ session, presets, modelNotice = null }: {
   session: PersistentSessionResource;
   presets: ModelPresetAvailability[];
-  needsResave?: boolean;
+  /** Note under the pending change: the save queued nothing, or the session moves to another node at the next chat it gets while idle. */
+  modelNotice?: string | null;
 }) {
+  const { t: translate } = useTranslation();
   const runtime = persistentSessionRuntimeLabels(session, presets);
-  return <Group title="현재 정보">
-    <ReadOnlyField label="현재 실행 모델" value={runtime.currentModel} />
-    <ReadOnlyField label="대기 중인 변경" value={runtime.pending} />
-    {needsResave ? <Notice text="기본 모델 변경 요청이 없습니다. 다시 저장해 주세요." /> : null}
+  return <Group title={translate('app-settings:persistentSessionSettingsFields.currentDetails')}>
+    <ReadOnlyField label={translate('jobs:persistent.currentModel')} value={runtime.currentModel} />
+    <ReadOnlyField label={translate('jobs:persistent.pendingChange')} value={runtime.pending} />
+    {modelNotice ? <Notice text={modelNotice} /> : null}
   </Group>;
+}
+
+/**
+ * Reasoning effort of a persistent session's default model, below the model choice.
+ * `value` null follows the preset default, which the row shows as chosen. Presets without efforts show nothing.
+ */
+export function PersistentModelEffortRow({ preset, value, onSelect }: {
+  preset: ModelPresetAvailability | undefined;
+  value: string | null;
+  onSelect(value: string): void;
+}) {
+  const { t: translate } = useTranslation();
+  const efforts = effortOptionsForPreset(preset);
+  if (!efforts.length) return null;
+  const label = translate('sessions:reasoningEffort');
+  return <Field label={label}>
+    <OptionRow label={label} selected={value ?? preset?.default_effort ?? ''} options={efforts.map((effort) => ({ id: effort, label: reasoningEffortLabel(effort) }))} onSelect={onSelect} emptyLabel={label} />
+  </Field>;
 }
 
 export function PersistentSessionSettingsFields({
@@ -162,6 +188,12 @@ export function PersistentSessionSettingsFields({
   onNameChange,
   modelPreset,
   onModelChange,
+  modelEffort,
+  onEffortChange,
+  modelNode,
+  nodeOptions,
+  onNodeChange,
+  modelPresets,
   presets,
   display,
   displaySaving,
@@ -172,7 +204,7 @@ export function PersistentSessionSettingsFields({
   modelError,
   defaultsNotice,
   nodeMissing,
-  needsResave,
+  modelNotice,
   quota,
 }: {
   section: PersistentSessionEditorSection;
@@ -181,6 +213,14 @@ export function PersistentSessionSettingsFields({
   onNameChange(value: string): void;
   modelPreset: string;
   onModelChange(value: string): void;
+  modelEffort: string | null;
+  onEffortChange(value: string): void;
+  /** Node the default model runs on; the row shows only when there is more than one node to choose. */
+  modelNode: string;
+  nodeOptions: readonly string[];
+  onNodeChange(value: string): void;
+  /** Models of the chosen node, for the model and effort rows. `presets` stays the session's own node's list. */
+  modelPresets: ModelPresetAvailability[];
   presets: ModelPresetAvailability[];
   display: PersistentSessionDisplayValues;
   displaySaving: boolean;
@@ -191,76 +231,90 @@ export function PersistentSessionSettingsFields({
   modelError: string | null;
   defaultsNotice: string | null;
   nodeMissing: boolean;
-  needsResave: boolean;
+  modelNotice: string | null;
   quota?: ReactNode;
 }) {
+  const { t: translate } = useTranslation();
   const styles = useSettingsFormStyles();
   const t = useTokens();
   const accountFields = <>
-    <Input label="세션 이름" value={name} onChangeText={onNameChange} />
-    <ReadOnlyField label="프로필" value={session.agent_name ?? session.agent_id ?? '프로필 정보 없음'} />
-    {nodeMissing ? <Text accessibilityRole="alert" style={styles.error}>이 세션의 노드를 알 수 없어 편집할 수 없습니다.</Text> : null}
-    {targetsError ? <View><Text accessibilityRole="alert" style={styles.error}>{targetsError}</Text><Action label="다시 시도" onPress={onRetryTargets} testID="persistent-targets-retry" /></View> : null}
+    <Input label={translate('jobs:persistent.name')} value={name} onChangeText={onNameChange} />
+    <ReadOnlyField label={translate('agents:profile.label')} value={session.agent_name ?? session.agent_id ?? translate('app-settings:persistentSessionSettingsFields.noProfileInformation')} />
+    {nodeMissing ? <Text accessibilityRole="alert" style={styles.error}>{translate('jobs:persistent.unknownNode')}</Text> : null}
+    {targetsError ? <View><Text accessibilityRole="alert" style={styles.error}>{targetsError}</Text><Action label={translate('ui:common.retry')} onPress={onRetryTargets} testID="persistent-targets-retry" /></View> : null}
     {defaultsNotice ? <Notice text={defaultsNotice} /> : null}
-    <Text style={styles.label}>기본 모델</Text>
-    <OptionRow label="기본 모델" loading={loadingTargets} selected={modelPreset} options={presets.map((preset) => ({
-      id: preset.id,
-      label: preset.label,
-      available: preset.available,
-      reason: formatModelPresetUnavailableReason(preset),
-    }))} onSelect={onModelChange} emptyLabel="선택 가능한 모델이 없습니다." />
+    {nodeOptions.length > 1 ? <Field label={translate('jobs:dispatch.executionNode')}>
+      <OptionRow label={translate('jobs:dispatch.executionNode')} selected={modelNode} options={nodeOptions.map((nodeId) => ({ id: nodeId, label: nodeId }))} onSelect={onNodeChange} emptyLabel={translate('agents:assignment.noNodesOption')} />
+    </Field> : null}
+    <Field label={translate('jobs:common.defaultModel')}>
+      <OptionRow label={translate('jobs:common.defaultModel')} loading={loadingTargets} selected={modelPreset} options={modelPresets.map((preset) => ({
+        id: preset.id,
+        label: preset.label,
+        available: preset.available,
+        reason: formatModelPresetUnavailableReason(preset),
+      }))} onSelect={onModelChange} emptyLabel={translate('app-settings:persistentSessionSettingsFields.noModelsAreAvailable')} />
+    </Field>
+    <PersistentModelEffortRow preset={modelPresets.find((preset) => preset.id === modelPreset)} value={modelEffort} onSelect={onEffortChange} />
     {modelError ? <Text accessibilityRole="alert" style={styles.error}>{modelError}</Text> : null}
-    {!modelPreset && !loadingTargets ? <Notice text="기본 모델을 선택해야 저장할 수 있습니다." /> : null}
+    {!modelPreset && !loadingTargets ? <Notice text={translate('app-settings:persistentSessionSettingsFields.chooseADefaultModelToSave')} /> : null}
   </>;
   const displayFields = <>
     <SettingsToggleRow
-      label="캐릭터 표시"
+      label={translate('persistent:session.showCharacter')}
       value={display.show_character}
       disabled={displaySaving}
       testID="persistent-show-character"
       onValueChange={(value) => onDisplayChange('show_character', value)}
     />
     <SettingsToggleRow
-      label="캐릭터 움직임"
+      label={translate('jobs:persistent.animateCharacter')}
       value={display.animate_character}
       disabled={displaySaving}
       testID="persistent-animate-character"
       onValueChange={(value) => onDisplayChange('animate_character', value)}
     />
     <SettingsToggleRow
-      label="세대 구분선 표시"
+      label={translate('jobs:persistent.showGenerationSeparator')}
       value={display.show_generation_separator}
       disabled={displaySaving}
       testID="persistent-show-generation-separator"
-      help="표시를 꺼도 기록은 남습니다."
+      help={translate('app-settings:persistentSessionSettingsFields.historyIsKeptWhenDisplayIsOff')}
       onValueChange={(value) => onDisplayChange('show_generation_separator', value)}
     />
     <SettingsToggleRow
-      label="Jev 후보 표시"
+      label={translate('jobs:persistent.showJevCandidates')}
       value={display.show_jev_candidates}
       disabled={displaySaving}
       testID="persistent-show-jev-candidates"
-      help="내 입력 아래에 후보를 보여 줍니다."
+      help={translate('app-settings:persistentSessionSettingsFields.showCandidatesBelowYourMessage')}
       onValueChange={(value) => onDisplayChange('show_jev_candidates', value)}
     />
     <SettingsToggleRow
-      label="작업 세부 표시"
+      label={translate('jobs:persistent.showWorkDetails')}
       value={display.show_work_details}
       disabled={displaySaving}
       testID="persistent-show-work-details"
-      help="요약과 도구 기록을 보여 줍니다."
+      help={translate('jobs:persistent.workDetailsHelp')}
       onValueChange={(value) => onDisplayChange('show_work_details', value)}
     />
+    <SettingsToggleRow
+      label={translate('jobs:persistent.notifyNodeConnected')}
+      value={display.notify_node_connected}
+      disabled={displaySaving}
+      testID="persistent-notify-node-connected"
+      help={translate('jobs:persistent.notifyNodeConnectedHelp')}
+      onValueChange={(value) => onDisplayChange('notify_node_connected', value)}
+    />
     <View style={{ gap: t.spacing.xs }}>
-      <Text style={styles.label}>턴 끝 사용량</Text>
+      <Text style={styles.label}>{translate('jobs:persistent.turnUsage')}</Text>
       <SettingsSegmentedControl<PersistentTurnUsageMode>
         id="persistent-turn-usage"
         value={display.turn_usage_mode}
         disabled={displaySaving}
         options={[
-          { value: 'collapsed', label: '접어서' },
-          { value: 'expanded', label: '펼쳐서' },
-          { value: 'hidden', label: '숨김' },
+          { value: 'collapsed', label: translate('jobs:persistent.collapsed') },
+          { value: 'expanded', label: translate('jobs:persistent.expanded') },
+          { value: 'hidden', label: translate('jobs:persistent.hidden') },
         ]}
         onChange={(value) => onDisplayChange('turn_usage_mode', value)}
       />
@@ -270,7 +324,7 @@ export function PersistentSessionSettingsFields({
   if (section === 'account-model') {
     return <SettingsSection id="persistent-editor-groups" title="" flattened fullWidthChildIndexes={quota ? [2] : []}>
       <Group>{accountFields}</Group>
-      <PersistentSessionRuntimeFields session={session} presets={presets} needsResave={needsResave} />
+      <PersistentSessionRuntimeFields session={session} presets={presets} modelNotice={modelNotice} />
       {quota}
     </SettingsSection>;
   }

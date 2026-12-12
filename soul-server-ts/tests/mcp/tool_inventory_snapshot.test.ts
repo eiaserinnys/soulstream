@@ -10,6 +10,8 @@ import type { McpRuntime } from "../../src/mcp/runtime.js";
 import { buildMcpServer } from "../../src/mcp/server.js";
 
 
+const FIX = "If the tool change is intentional, run `corepack pnpm -C soul-server-ts run check:quick -u` to update the snapshot.";
+
 function makeRuntime(): McpRuntime {
   // tests/mcp/external_events_wire.test.ts의 fake runtime 패턴.
   // Discovery only: no handler runs, and no service opens files or connects to a DB.
@@ -22,7 +24,6 @@ function makeRuntime(): McpRuntime {
     onResume: () => undefined,
     agentRegistry: new AgentRegistry([]),
     agentProfileSource: {},
-    agentConfigService: {},
     mcpConfigService: {},
     catalogService: {},
     worktreeService: {},
@@ -101,8 +102,8 @@ describe("advertised MCP tool inventory", () => {
     });
     for(const name of ["set_card_items","add_card_item","report_card_item","update_card_now","add_card_note","list_card_notes"])
       expect(internal.find(tool=>tool.name===name)).toBeDefined();
-    for (const name of ["put_report_entry", "remove_report_entry"])
-      expect(internal.find(tool => tool.name === name)).toBeDefined();
+    for (const name of ["show_live_card_view", "list_live_cards"])
+      expect(internal.find(tool => tool.name === name)).toBeUndefined();
     const registerAttachment = internal.find(tool => tool.name === "register_attachment");
     expect(registerAttachment).toBeDefined();
     expect(registerAttachment!.description ?? "").toContain("attach_session_output");
@@ -163,7 +164,12 @@ describe("advertised MCP tool inventory", () => {
     expect(Object.keys(required(observation!.inputSchema.properties)).sort()).toEqual([
       "include_logs", "include_pending", "lines", "service",
     ]);
-    expect(internal).toHaveLength(159);
-    await expect(serializeInventory(internal)).toMatchFileSnapshot("./fixtures/tool_inventory.internal.json");
+    expect(internal, `${FIX} Update this tool count too.`).toHaveLength(150);
+    try {
+      await expect(serializeInventory(internal)).toMatchFileSnapshot("./fixtures/tool_inventory.internal.json");
+    } catch (error) {
+      (error as Error).message += `\n${FIX}`;
+      throw error;
+    }
   });
 });

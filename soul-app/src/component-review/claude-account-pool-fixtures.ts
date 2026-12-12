@@ -17,7 +17,7 @@ export const claudePoolReviewList: ClaudeAccountList = {
       auth_state: 'ok', source: 'local', usage: {
         five_hour: { used_percent: 24, resets_at: reviewResetSoon },
         seven_day: { used_percent: 72, resets_at: reviewResetHalf },
-        fable_weekly: { used_percent: 20, resets_at: reviewResetSixty },
+        scoped: [{ key: "model-a", label: "Model A", used_percent: 20, resets_at: reviewResetSixty }],
       }, observed_at: '2026-10-28T09:10:00.000Z', blocked: null, active_sessions: 2,
     },
     {
@@ -25,23 +25,23 @@ export const claudePoolReviewList: ClaudeAccountList = {
       auth_state: 'ok', source: 'local', usage: {
         five_hour: { used_percent: 100, resets_at: reviewResetSoon },
         seven_day: { used_percent: 48, resets_at: reviewResetHalf },
-        fable_weekly: { used_percent: 46, resets_at: null },
+        scoped: [{ key: "model-a", label: "Model A", used_percent: 46, resets_at: null }],
       }, observed_at: '2026-10-28T09:08:00.000Z',
       blocked: { until: reviewResetSoon, scope: 'all' }, active_sessions: 0,
     },
     {
       id: 'review-three', email: 'reserve@example.invalid', plan: 'Pro', enabled: true, priority: 3,
-      auth_state: 'idle', source: 'local', usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      auth_state: 'idle', source: 'local', usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: '2026-10-27T23:10:00.000Z', blocked: null, active_sessions: 0,
     },
     {
       id: 'review-old', email: 'expired@example.invalid', plan: 'Pro', enabled: false, priority: null,
-      auth_state: 'needs_relogin', source: 'local', usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      auth_state: 'needs_relogin', source: 'local', usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: '2026-10-26T23:10:00.000Z', blocked: null, active_sessions: 0,
     },
   ],
   pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 87, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' },
-  fable_pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' },
+  scoped_pools: { "model-a": { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' } },
 };
 
 // Provider panel capture uses the three accounts the design calls out: a normal
@@ -51,18 +51,18 @@ export const providerPanelClaudeReviewList: ClaudeAccountList = {
   ...claudePoolReviewList,
   accounts: claudePoolReviewList.accounts.filter(account => account.id !== 'review-old'),
   pool: { ...claudePoolReviewList.pool!, available_count: 2, total_count: 3 },
-  fable_pool: { ...claudePoolReviewList.fable_pool!, available_count: 2, total_count: 3 },
+  scoped_pools: { "model-a": { ...claudePoolReviewList.scoped_pools!["model-a"]!, available_count: 2, total_count: 3 } },
 };
 
 const centralReviewAccounts: ClaudeAccount[] = [
   {
     id: '3f5c2f5e-9f43-4c61-9d0e-0c2a4c8b1a01',
-    email: 'seosoyoung.workspace+central-primary@example.invalid',
+    email: 'agent-s.workspace+central-primary@example.invalid',
     plan: 'Max 20x', enabled: true, priority: 1, auth_state: 'ok', source: 'central',
     usage: {
       five_hour: { used_percent: 18, resets_at: reviewResetSoon },
       seven_day: { used_percent: 64, resets_at: reviewResetHalf },
-      fable_weekly: { used_percent: 26, resets_at: reviewResetSixty },
+      scoped: [{ key: "model-a", label: "Model A", used_percent: 26, resets_at: reviewResetSixty }],
     },
     observed_at: '2026-10-28T09:10:00.000Z', blocked: null, active_sessions: 0,
   },
@@ -73,7 +73,7 @@ const centralReviewAccounts: ClaudeAccount[] = [
     usage: {
       five_hour: { used_percent: 100, resets_at: reviewResetSoon },
       seven_day: { used_percent: 48, resets_at: reviewResetHalf },
-      fable_weekly: { used_percent: 46, resets_at: reviewResetSixty },
+      scoped: [{ key: "model-a", label: "Model A", used_percent: 46, resets_at: reviewResetSixty }],
     },
     observed_at: '2026-10-28T09:08:00.000Z', blocked: null, active_sessions: 0,
   },
@@ -81,7 +81,7 @@ const centralReviewAccounts: ClaudeAccount[] = [
     id: 'c47a0d19-6b3e-4a82-8f3d-1e9b2c0a7d03',
     email: 'central-reserve@example.invalid',
     plan: 'Pro', enabled: true, priority: 3, auth_state: 'needs_relogin', source: 'central',
-    usage: { five_hour: null, seven_day: null, fable_weekly: null },
+    usage: { five_hour: null, seven_day: null, scoped: [] },
     observed_at: null, blocked: null, active_sessions: 0,
   },
 ];
@@ -97,7 +97,7 @@ function centralReviewList(accounts: ClaudeAccount[], available = accounts.filte
       best_weekly_resets_at: accounts.length ? reviewResetHalf : null,
       earliest_available_at: null,
     },
-    fable_pool: null,
+    scoped_pools: {},
   };
 }
 
@@ -113,23 +113,56 @@ function reviewCentralSettings(receive: boolean): ClaudeCentralSettings {
 }
 
 function receiveSettingsState(state: string | null | undefined): boolean | null {
-  if (state === 'receive-on' || state === 'receive-pending' || state === 'receive-failure') return true;
+  if (state === 'receive-on' || state === 'receive-pending' || state === 'receive-failure'
+    || state === 'received-mixed' || state === 'received-long' || state === 'received-refresh-error') return true;
   if (state === 'receive-off') return false;
   return null;
+}
+
+function localReviewAccounts(state: string): ClaudeAccount[] {
+  const [first, second, third] = providerPanelClaudeReviewList.accounts.map(account => ({ ...account, source: 'local' as const }));
+  if (state === 'local-single') return [first!];
+  if (state === 'local-one-off') return [first!, { ...second!, enabled: false }];
+  if (state === 'local-three-off') return [first!, second!, { ...third!, enabled: false }];
+  return [first!, second!];
+}
+
+// 노드 목록에는 그 노드의 로컬 계정과 받기를 켠 동안 받은 중앙 계정이 함께 온다.
+// 받기를 끄면 받은 계정은 목록에서 빠진다.
+export function nodeAccountList(state: string | null | undefined, receive: boolean): ClaudeAccountList | null {
+  if (state === 'receive-on') return centralReviewList(receive ? centralReviewAccounts : []);
+  const everyReceivedStates = ['received-mixed', 'received-long', 'received-refresh-error', 'local-single', 'local-one-off', 'local-three-off'];
+  const mixedStates = [...everyReceivedStates, 'receive-off', 'receive-pending', 'receive-failure', 'receive-settings-error'];
+  if (!state || !mixedStates.includes(state)) return null;
+  const everyReceived = everyReceivedStates.includes(state);
+  const worstCase = state === 'received-long'
+    ? { email: 'worst-case.received-central-account.with-a-very-long-address+pool@long-subdomain.example.invalid', plan: 'Max 20x with a very long plan name' }
+    : {};
+  const received = receive
+    ? (everyReceived ? centralReviewAccounts : centralReviewAccounts.slice(0, 1)).map(account => ({ ...account, ...worstCase }))
+    : [];
+  const local = localReviewAccounts(state);
+  const accounts = [...local, ...received];
+  return {
+    ...providerPanelClaudeReviewList,
+    accounts,
+    pool: { ...providerPanelClaudeReviewList.pool!, available_count: local.filter(account => account.enabled).length + received.filter(account => account.enabled && account.auth_state === 'ok').length, total_count: accounts.length },
+  };
 }
 
 export function createClaudePoolReviewApi(state?: string | null): NodeProviderSectionsApi {
   const legacy = state === 'legacy' || state === 'legacy-stale';
   let current: ClaudeAccountList = legacy
-    ? { mode: 'legacy', accounts: [], pool: null, fable_pool: null }
+    ? { mode: 'legacy', accounts: [], pool: null, scoped_pools: {} }
     : providerPanelClaudeReviewList;
   let flow: ClaudeAuthLoginFlow | null = null;
+  let receive = receiveSettingsState(state) ?? true;
   return {
     getUsageSummary: async () => state === 'loading'
       ? new Promise<never>(() => {})
       : reviewUsageSummary('node-a', state ?? null),
     refreshUsageSummary: async () => {
-      if (state === 'refresh-error') throw new Error('공개 예시 새로고침 실패');
+      if (state === 'refresh-error' || state === 'received-refresh-error') throw new Error('공개 예시 새로고침 실패');
       return reviewUsageSummary('node-a', state ?? null);
     },
     getClaudeAuthStatus: async () => ({ has_token: legacy }),
@@ -140,19 +173,8 @@ export function createClaudePoolReviewApi(state?: string | null): NodeProviderSe
     submitClaudeCode: async () => ({ ok: true } as unknown as Response),
     deleteClaudeToken: async () => ({ ok: true } as unknown as Response),
     getClaudeAuthAccounts: async () => {
-      // 받기 장면에서는 노드가 중앙 계정까지 함께 준 상태를 그린다. 화면은 로컬만 그려야 한다.
-      if (state === 'receive-on') return centralReviewList(centralReviewAccounts);
-      if (state === 'receive-off' || state === 'receive-pending' || state === 'receive-failure') {
-        return {
-          ...providerPanelClaudeReviewList,
-          accounts: [
-            { ...providerPanelClaudeReviewList.accounts[0]!, source: 'local' as const },
-            { ...providerPanelClaudeReviewList.accounts[1]!, source: 'local' as const },
-            { ...centralReviewAccounts[0]!, source: 'central' as const },
-          ],
-          pool: { ...providerPanelClaudeReviewList.pool!, available_count: 2, total_count: 3 },
-        };
-      }
+      const nodeList = nodeAccountList(state, receive);
+      if (nodeList) return nodeList;
       return current;
     },
     patchClaudeAuthAccount: async (_nodeId, accountId, patch) => {
@@ -183,19 +205,6 @@ export function createClaudePoolReviewApi(state?: string | null): NodeProviderSe
       if (state === 'central-error') throw new Error('공개 예시 중앙 목록 실패');
       if (state === 'central-empty') return centralReviewList([]);
       if (state?.startsWith('central')) return centralReviewList(centralReviewAccounts);
-      if (state === 'receive-on') return centralReviewList(centralReviewAccounts.map(account => ({ ...account, source: 'central' as const })));
-      if (state === 'receive-off' || state === 'receive-pending' || state === 'receive-failure') {
-        // 노드가 받은 목록에는 로컬 계정과 중앙 계정이 함께 온다. 화면은 로컬만 그린다.
-        return {
-          ...providerPanelClaudeReviewList,
-          accounts: [
-            { ...providerPanelClaudeReviewList.accounts[0]!, source: 'local' as const },
-            { ...providerPanelClaudeReviewList.accounts[1]!, source: 'local' as const },
-            { ...centralReviewAccounts[0]!, source: 'central' as const },
-          ],
-          pool: { ...providerPanelClaudeReviewList.pool!, available_count: 2, total_count: 3 },
-        };
-      }
       return current;
     },
     patchCentralClaudeAuthAccount: async (accountId, patch) => {
@@ -228,11 +237,12 @@ export function createClaudePoolReviewApi(state?: string | null): NodeProviderSe
     },
     getClaudeCentralSettings: async () => {
       if (state === 'receive-settings-error') throw new Error('공개 예시 설정 실패');
-      return reviewCentralSettings(receiveSettingsState(state) ?? true);
+      return reviewCentralSettings(receive);
     },
-    putClaudeCentralReceive: async (_nodeId, receive) => {
+    putClaudeCentralReceive: async (_nodeId, nextReceive) => {
       if (state === 'receive-pending') return new Promise<never>(() => {});
       if (state === 'receive-failure') throw new Error('공개 예시 저장 실패');
+      receive = nextReceive;
       return reviewCentralSettings(receive);
     },
   };
@@ -248,6 +258,6 @@ export function allBlockedReviewAccountList(): ClaudeAccountList {
     ...claudePoolReviewList,
     accounts,
     pool: { ...claudePoolReviewList.pool!, available_count: 0 },
-    fable_pool: { ...claudePoolReviewList.fable_pool!, available_count: 0 },
+    scoped_pools: { "model-a": { ...claudePoolReviewList.scoped_pools!["model-a"]!, available_count: 0 } },
   };
 }

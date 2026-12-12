@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useMemo } from 'react';
 import { Text } from 'react-native';
 import { renderText, type NormalizedChatUiDocumentV1 } from '@soulstream/chat-ui';
@@ -11,12 +12,14 @@ import { ChatUiNodes } from './ChatUiNodes';
 
 type Props = Omit<React.ComponentProps<typeof AssistantMessage>, 'children' | 'textOverride' | 'notice'>;
 export function ChatUiMessage(props: Props) {
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
   const publication = useMemo(() => readChatUiPublication(props.event.data), [props.event.data]);
   if (publication.kind === 'absent') return <AssistantMessage {...props} />;
   if (publication.kind === 'invalid') return <ChatUiLinkFocusScope><AssistantMessage {...props}
-    notice={<FallbackNotice text="화면을 표시하지 못했어. 저장된 글로 보여줄게." />} /></ChatUiLinkFocusScope>;
+    notice={<FallbackNotice text={appT('ui:chatUi.savedTextOnError')} />} /></ChatUiLinkFocusScope>;
   if (publication.kind === 'unsupported') return <ChatUiLinkFocusScope><AssistantMessage {...props}
-    textOverride={renderText(publication.document)} notice={<FallbackNotice text="이 버전에서는 기본값 글로 보여줄게." />} /></ChatUiLinkFocusScope>;
+    textOverride={renderText(publication.document, undefined, translate)} notice={<FallbackNotice text={appT('ui:chatUi.defaultTextOnVersion')} />} /></ChatUiLinkFocusScope>;
   return <ChatUiLinkFocusScope><ChatUiErrorBoundary key={JSON.stringify([publication.uiId, publication.hash])}
     fallback={<ChatUiRenderFallback {...props} document={publication.document} />}>
     <RichMessage {...props} publication={publication} />
@@ -34,6 +37,8 @@ function FallbackNotice({ text }: { text: string }) {
 }
 
 export function ChatUiRenderFallback({ document, ...props }: Props & { document: NormalizedChatUiDocumentV1 }) {
-  return <AssistantMessage {...props} textOverride={renderText(document)}
-    notice={<FallbackNotice text="화면을 표시하지 못했어. 기본값 글로 보여줄게." />} />;
+  const { t: appT } = useTranslation();
+  const translate = (key: string, options?: Record<string, unknown>) => appT(key.replace(/^shared\./, "shared:"), options);
+  return <AssistantMessage {...props} textOverride={renderText(document, undefined, translate)}
+    notice={<FallbackNotice text={appT('ui:chatUi.defaultTextOnError')} />} />;
 }

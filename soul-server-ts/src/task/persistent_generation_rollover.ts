@@ -1,5 +1,8 @@
 import type { Logger } from "pino";
-import { readModelPresetFallbackPolicy } from "@soulstream/wire-schema/model-preset-fallbacks";
+import {
+  SESSION_MODEL_FALLBACK_REASON,
+  readModelPresetFallbackPolicy,
+} from "@soulstream/wire-schema/model-preset-fallbacks";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { ModelCatalog } from "../model_catalog.js";
 import type { EventPersistence } from "../db/event_persistence.js";
@@ -63,7 +66,7 @@ export function beginGenerationRolloverIfPending(
     const firstIntervention = sortInterventionsByPriority(task.interventionQueue)[0];
     if (
       !(task.persistent === true || readModelPresetFallbackPolicy(task.metadata) !== null || pending.reason === ANTIGRAVITY_LEGACY_RESUME)
-      || task.runnerRetainedForDetachedWork === true
+      || (task.runnerRetainedForDetachedWork === true && pending.reason !== SESSION_MODEL_FALLBACK_REASON)
       || task.interventionQueue.length === 0
       || (firstIntervention !== undefined && isRuntimeFollowup(firstIntervention))
       || !task.codexThreadId

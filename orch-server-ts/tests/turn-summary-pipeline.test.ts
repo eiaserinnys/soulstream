@@ -1,4 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { ModelCatalogSchema } from "@soulstream/model-catalog";
+import { sampleModelCatalogStore, syntheticModelCatalog } from "./helpers/model_catalog.js";
+import { summarySettingsReader } from "./helpers/summary_settings.js";
 import { parsePersistentInstructionsApplyPayload, type PersistentInstructionsApplyPayload } from "@soulstream/wire-schema/persistent-session-instructions";
 
 import type { NodeRegistryEvent } from "../src/node/registry.js";
@@ -11,10 +15,11 @@ import {
   TurnSummaryPipeline,
 } from "../src/turn-summary/turn_summary_pipeline.js";
 import type { PersistentInstructionCandidate } from "../src/turn-summary/persistent_instruction_extractor.js";
-import type { TurnSummaryConfig } from "../src/turn-summary/turn_summary_config.js";
-import type { TurnSummarizer } from "../src/turn-summary/turn_summarizer.js";
+import { TurnSummaryConfigService, type TurnSummaryConfig } from "../src/turn-summary/turn_summary_config.js";
 import type { TurnSummaryStartEvidence } from
   "../src/turn-summary/turn_summary_completion_evidence.js";
+
+const modelCatalog = sampleModelCatalogStore();
 
 const CONFIG: TurnSummaryConfig = {
   turnEnabled: true,
@@ -36,7 +41,7 @@ const CONFIG: TurnSummaryConfig = {
   catchUpWindowHours: 72,
   catchUpMaxJobsPerRound: 100,
   provider: "codex",
-  model: "gpt-5.6-terra",
+  model: "gpt-model-r",
   turnStages: [],
   sessionStages: [],
   reasoningEffort: "high",
@@ -52,20 +57,42 @@ const CONFIG: TurnSummaryConfig = {
   ],
 };
 
+describe("catalog without default models", () => {
+  it("skips the turn summary job without failing and warns once", async () => {
+    const document = ModelCatalogSchema.safeParse({
+      ...syntheticModelCatalog(),
+      persistent_defaults: { fallback_models: [] },
+      task_defaults: { turn_summary: {}, turn_story: {}, instruction_extraction: {} },
+    });
+    const warn = vi.fn();
+    const modelCatalog = { snapshot: () => document.data! };
+    const summarize = vi.fn();
+    const pipeline = new TurnSummaryPipeline({
+      repository: fakeRepository(),
+      modelCatalog,
+      configService: new TurnSummaryConfigService(
+        fileURLToPath(new URL("../config/turn-summary.yaml", import.meta.url)), { warn }, modelCatalog,
+        summarySettingsReader({ turn: { enabled: true, model_presets: ["preset-a"] }, session: { enabled: true, model_presets: ["preset-a"] } }),
+      ),
+      summarizer: { summarize },
+      eventHub: new RuntimeSessionEventHub(),
+      logger: { warn },
+    });
+    const job = { nodeId: "node-a", sessionId: "session-a", completeEventId: 20 };
+
+    expect(await pipeline.enqueue(job)).toEqual({ status: "skipped", reason: "disabled" });
+    expect(await pipeline.enqueue(job)).toEqual({ status: "skipped", reason: "disabled" });
+    expect(summarize).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("complete observation", () => {
   it("accepts only durable complete events from the node relay", () => {
     expect(collectTurnSummaryCompleteJobs([
-      nodeEvent("node-a", "session-a", {
-        type: "complete",
-        _event_id: 42,
-      }),
-      nodeEvent("node-a", "session-a", {
-        type: "complete",
-      }),
-      nodeEvent("node-a", "session-a", {
-        type: "assistant_message",
-        _event_id: 41,
-      }),
+      nodeEvent("node-a", "session-a", { type: "complete", _event_id: 42 }),
+      nodeEvent("node-a", "session-a", { type: "complete" }),
+      nodeEvent("node-a", "session-a", { type: "assistant_message", _event_id: 41 }),
     ])).toEqual([{
       nodeId: "node-a",
       sessionId: "session-a",
@@ -75,82 +102,48 @@ describe("complete observation", () => {
 });
 
 describe("turn summary policy", () => {
+  const eligibility = (overrides: Partial<Parameters<typeof resolveTurnSummaryEligibility>[0]> = {}) =>
+    resolveTurnSummaryEligibility({
+      metadata: [callerInfo("browser")],
+      folderId: "allowed-folder",
+      excludedFolderIds: CONFIG.excludedFolderIds,
+      startEvidence: { kind: "user_message", evidenceState: "complete" },
+      ...overrides,
+    });
+
   it("applies internal, first caller, and folder filters in that order", () => {
-    expect(resolveTurnSummaryEligibility({
-      metadata: [
-        { type: "turn_summary_internal" },
-        { type: "caller_info", value: { source: "agent" } },
-      ],
-      folderId: CONFIG.excludedFolderIds[0] ?? null,
-      excludedFolderIds: CONFIG.excludedFolderIds,
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
+    const excludedFolder = CONFIG.excludedFolderIds[0] ?? null;
+
+    expect(eligibility({
+      metadata: [{ type: "turn_summary_internal" }, callerInfo("agent")],
+      folderId: excludedFolder,
     })).toEqual({ include: false, reason: "internal_summary" });
-    expect(resolveTurnSummaryEligibility({
-      metadata: [
-        { type: "caller_info", value: { source: "agent" } },
-        { type: "caller_info", value: { source: "browser" } },
-      ],
-      folderId: CONFIG.excludedFolderIds[0] ?? null,
-      excludedFolderIds: CONFIG.excludedFolderIds,
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
+    expect(eligibility({
+      metadata: [callerInfo("agent"), callerInfo("browser")],
+      folderId: excludedFolder,
     })).toEqual({ include: false, reason: "agent_origin" });
   });
 
   it("allows agent-origin persistent sessions while keeping ordinary sessions excluded", () => {
-    const common = {
-      folderId: "allowed-folder",
-      excludedFolderIds: CONFIG.excludedFolderIds,
-      startEvidence: { kind: "user_message" as const, evidenceState: "complete" as const },
-    };
-    const agentMetadata = [
-      { type: "caller_info", value: { source: "agent" } },
-      { type: "persistent_session", value: { enabled: true } },
-    ];
-
-    expect(resolveTurnSummaryEligibility({
-      ...common,
-      metadata: agentMetadata,
-    })).toEqual({ include: true, reason: "user_input" });
-    expect(resolveTurnSummaryEligibility({
-      ...common,
-      metadata: [{ type: "caller_info", value: { source: "agent" } }],
-    })).toEqual({ include: false, reason: "agent_origin" });
+    expect(eligibility({ metadata: [callerInfo("agent"), PERSISTENT_SESSION] }))
+      .toEqual({ include: true, reason: "user_input" });
+    expect(eligibility({ metadata: [callerInfo("agent")] }))
+      .toEqual({ include: false, reason: "agent_origin" });
   });
 
   it.each([
-    [
-      [{ type: "turn_summary_internal" }],
-      null,
-      "internal_summary",
-    ],
-    [
-      [{ type: "caller_info", value: { source: "agent" } }],
-      null,
-      "agent_origin",
-    ],
-    [
-      [{ type: "caller_info", value: { source: "browser" } }],
-      "055be5a6-1285-48aa-a8a1-59e40fbe59af",
-      "excluded_folder",
-    ],
+    [[{ type: "turn_summary_internal" }], null, "internal_summary"],
+    [[callerInfo("agent")], null, "agent_origin"],
+    [[callerInfo("browser")], "055be5a6-1285-48aa-a8a1-59e40fbe59af", "excluded_folder"],
   ])("excludes policies in priority order", (metadata, folderId, reason) => {
-    expect(resolveTurnSummaryEligibility({
-      metadata,
-      folderId,
-      excludedFolderIds: CONFIG.excludedFolderIds,
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
-    })).toEqual({ include: false, reason });
+    expect(eligibility({ metadata, folderId })).toEqual({ include: false, reason });
   });
 
   it.each(["browser", "slack", "api", "channel_observer", "llm"])(
     "includes non-agent automatic source %s outside excluded folders",
     (source) => {
-      expect(resolveTurnSummaryEligibility({
-        metadata: [{ type: "caller_info", value: { source } }],
-        folderId: "allowed-folder",
-        excludedFolderIds: CONFIG.excludedFolderIds,
-        startEvidence: { kind: "user_message", evidenceState: "complete" },
-      })).toEqual({ include: true, reason: "user_input" });
+      expect(eligibility({ metadata: [callerInfo(source)] }))
+        .toEqual({ include: true, reason: "user_input" });
     },
   );
 
@@ -193,28 +186,17 @@ describe("turn summary policy", () => {
     ],
     [
       completionEvidence({ hasNewExternalInput: false }),
-      {
-        include: false,
-        reason: "delegated_completion_without_new_input",
-      },
+      { include: false, reason: "delegated_completion_without_new_input" },
     ],
   ])("applies the structural eligibility decision table %#", (
     startEvidence,
     expected,
   ) => {
-    expect(resolveTurnSummaryEligibility({
-      metadata: [{ type: "caller_info", value: { source: "browser" } }],
-      folderId: "allowed-folder",
-      excludedFolderIds: CONFIG.excludedFolderIds,
-      startEvidence: startEvidence as TurnSummaryStartEvidence,
-    })).toEqual(expected);
+    expect(eligibility({ startEvidence: startEvidence as TurnSummaryStartEvidence })).toEqual(expected);
   });
 
   it("fails open when previous completed evidence is missing", () => {
-    expect(resolveTurnSummaryEligibility({
-      metadata: [{ type: "caller_info", value: { source: "browser" } }],
-      folderId: "allowed-folder",
-      excludedFolderIds: CONFIG.excludedFolderIds,
+    expect(eligibility({
       startEvidence: completionEvidence({
         evidenceState: "legacy_missing_previous_terminal",
         hasNewExternalInput: null,
@@ -225,13 +207,8 @@ describe("turn summary policy", () => {
   it.each(["claude", "codex"])(
     "applies the same delegated completion policy to a %s parent",
     (backend) => {
-      expect(resolveTurnSummaryEligibility({
-        metadata: {
-          backend,
-          caller_info: { source: "browser" },
-        },
-        folderId: "allowed-folder",
-        excludedFolderIds: CONFIG.excludedFolderIds,
+      expect(eligibility({
+        metadata: { backend, caller_info: { source: "browser" } },
         startEvidence: completionEvidence({ hasNewExternalInput: false }),
       })).toEqual({
         include: false,
@@ -242,87 +219,87 @@ describe("turn summary policy", () => {
 });
 
 describe("TurnSummaryPipeline", () => {
-  it("does no DB or provider work while the hot-reloaded feature flag is off", async () => {
+  it.each([false, true])("summarizes a PAS with turn summaries enabled=%s", async (enabled) => {
     const repository = fakeRepository();
-    const summarizer = {
-      summarize: vi.fn(),
-    } satisfies TurnSummarizer;
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => ({ ...CONFIG, turnEnabled: false, sessionEnabled: true }) },
-      summarizer,
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { info: vi.fn(), warn: vi.fn() },
+    repository.loadTurn.mockResolvedValue(loadedTurn({
+      modelPreset: "claude-sigma",
+      metadata: [PERSISTENT_SESSION],
+      userText: "요청",
+      speaker: { kind: "user", displayName: "사용자", source: "browser", userId: "user" },
+    }));
+    const config = { ...CONFIG, turnEnabled: enabled, sessionEnabled: enabled };
+    const summarize = vi.fn().mockResolvedValue(summaryResult("인계 요약", { model: "model-tango" }));
+    const extract = vi.fn().mockResolvedValue([]);
+    const foldIfNeeded = vi.fn();
+    const { pipeline } = buildPipeline(repository, {
+      config, summarize, persistentInstructionExtractor: { extract }, storyFolder: { foldIfNeeded },
     });
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    expect(await pipeline.enqueue(COMPLETE_JOB)).toEqual({ status: "stored" });
+    const sent = summarize.mock.calls[0]![1];
+    if (enabled) expect(sent).toBe(config);
+    else expect(sent).toMatchObject({ turnEnabled: true, sessionEnabled: true, turnStages: [{ backend: "claude", model: "model-tango" }] });
+    expect(repository.appendSummary).toHaveBeenCalledWith("session-a", expect.objectContaining({ content: "인계 요약" }), expect.any(String));
+    expect(extract).toHaveBeenCalledWith(expect.anything(), sent);
+    if (enabled) expect(foldIfNeeded).toHaveBeenCalledWith("session-a");
+    else expect(foldIfNeeded).toHaveBeenCalledWith("session-a", sent);
+  });
 
-    expect(repository.loadTurn).not.toHaveBeenCalled();
-    expect(summarizer.summarize).not.toHaveBeenCalled();
+  it("uses the original turn settings and enables folding for a PAS when only session summaries are off", async () => {
+    const repository = fakeRepository();
+    repository.loadTurn.mockResolvedValue(loadedTurn({ modelPreset: "claude-sigma", metadata: [PERSISTENT_SESSION] }));
+    const config = { ...CONFIG, sessionEnabled: false };
+    const summarize = vi.fn().mockResolvedValue(summaryResult("요약", { model: "test" }));
+    const foldIfNeeded = vi.fn();
+    const { pipeline } = buildPipeline(repository, { config, summarize, storyFolder: { foldIfNeeded } });
+
+    expect(await pipeline.enqueue(COMPLETE_JOB)).toEqual({ status: "stored" });
+    expect(summarize).toHaveBeenCalledWith(expect.anything(), config);
+    expect(foldIfNeeded).toHaveBeenCalledWith("session-a", expect.objectContaining({ sessionEnabled: true, sessionStages: [{ backend: "claude", model: "model-tango" }] }));
+  });
+
+  it("does no provider work for an ordinary session while the feature flag is off", async () => {
+    const repository = fakeRepository();
+    const extract = vi.fn();
+    const { pipeline, summarize } = buildPipeline(repository, {
+      config: { ...CONFIG, turnEnabled: false, sessionEnabled: true },
+      persistentInstructionExtractor: { extract },
+    });
+
+    await expect(pipeline.enqueue(COMPLETE_JOB)).resolves.toEqual({ status: "skipped", reason: "disabled" });
+
+    expect(repository.loadTurn).toHaveBeenCalled();
+    expect(summarize).not.toHaveBeenCalled();
+    expect(extract).not.toHaveBeenCalled();
     expect(repository.appendSummary).not.toHaveBeenCalled();
   });
 
   it("reports stored and skipped outcomes through the public queue entry", async () => {
     const repository = fakeRepository();
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: {
-        summarize: vi.fn().mockResolvedValue({
-          content: "요약",
-          model: "gpt-5.6-luna",
-          latencyMs: 70,
-          attempts: 1,
-        }),
-      },
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { info: vi.fn(), warn: vi.fn() },
-    });
+    const { pipeline } = buildPipeline(repository);
 
-    await expect(pipeline.enqueue({
-      nodeId: "node-a",
-      sessionId: "session-a",
-      completeEventId: 20,
-    })).resolves.toEqual({ status: "stored" });
+    await expect(pipeline.enqueue(COMPLETE_JOB)).resolves.toEqual({ status: "stored" });
 
     repository.loadTurn.mockResolvedValueOnce(null);
-    await expect(pipeline.enqueue({
-      nodeId: "node-a",
-      sessionId: "session-a",
-      completeEventId: 21,
-    })).resolves.toEqual({
+    await expect(pipeline.enqueue({ ...COMPLETE_JOB, completeEventId: 21 })).resolves.toEqual({
       status: "skipped",
       reason: "turn_not_reconstructable",
     });
   });
 
   it("returns a usage-limit failure so the catch-up round can stop", async () => {
-    const repository = fakeRepository();
     const failure = new Error("turn summary failed after 1 attempts", {
       cause: Object.assign(
         new Error("codex exec exited 1: You've hit your usage limit."),
         { code: "CODEX_USAGE_LIMIT" },
       ),
     });
-    const warn = vi.fn();
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: { summarize: vi.fn().mockRejectedValue(failure) },
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { info: vi.fn(), warn },
+    const { pipeline, logger } = buildPipeline(fakeRepository(), {
+      summarize: vi.fn().mockRejectedValue(failure),
     });
 
-    await expect(pipeline.enqueue({
-      nodeId: "node-a",
-      sessionId: "session-a",
-      completeEventId: 20,
-    })).resolves.toEqual({ status: "failed", error: failure });
-    expect(warn).toHaveBeenCalledWith(
+    await expect(pipeline.enqueue(COMPLETE_JOB)).resolves.toEqual({ status: "failed", error: failure });
+    expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({ err: failure, sessionId: "session-a" }),
       "Turn summary skipped",
     );
@@ -333,18 +310,12 @@ describe("TurnSummaryPipeline", () => {
     const hub = new RuntimeSessionEventHub();
     const seen: Record<string, unknown>[] = [];
     hub.subscribe("session-a", (event) => seen.push(event.data));
-    const summarizer: TurnSummarizer = {
-      summarize: vi.fn().mockResolvedValue({
-        content: "요약",
-        model: "gpt-5.6-luna",
-        latencyMs: 70,
-        attempts: 1,
-        spawnDurationMs: 60,
-        peakConcurrentSpawns: 2,
-        usage: { input_tokens: 10 },
-      }),
-    };
-    const info = vi.fn();
+    const summarize = vi.fn().mockResolvedValue(summaryResult("요약", {
+      latencyMs: 70,
+      spawnDurationMs: 60,
+      peakConcurrentSpawns: 2,
+      usage: { input_tokens: 10 },
+    }));
     const appendSessionUpdate = vi.fn();
     const foldIfNeeded = vi.fn().mockResolvedValue(undefined);
     repository.appendSummary.mockResolvedValue({
@@ -362,52 +333,39 @@ describe("TurnSummaryPipeline", () => {
         lastReadEventId: 20,
       },
     });
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: {
-        read: () => ({
-          ...CONFIG,
-          model: "gpt-5.6-luna",
-        }),
-      },
-      summarizer,
+    const { pipeline, logger } = buildPipeline(repository, {
+      config: { ...CONFIG, model: "gpt-model-o" },
+      summarize,
       eventHub: hub,
       sessionBroadcaster: { append: appendSessionUpdate },
       storyFolder: { foldIfNeeded },
-      logger: { info, warn: vi.fn() },
       nowEpochSeconds: () => 123,
     });
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
     expect(repository.appendSummary).toHaveBeenCalledWith(
       "session-a",
       expect.objectContaining({
         type: "turn_summary",
-        model: "gpt-5.6-luna",
+        model: "gpt-model-o",
         turn_start_event_id: 10,
         final_response_event_id: 19,
         parent_event_id: 19,
         timestamp: 123,
       }),
-      "turn_summary:10:19",
+      STORE_KEY,
     );
-    expect(summarizer.summarize).toHaveBeenCalledWith(
+    expect(summarize).toHaveBeenCalledWith(
       expect.objectContaining({
         speaker: {
           kind: "user",
-          displayName: "Jubok Kim",
+          displayName: "Jane Doe",
           source: "browser",
-          userId: "eiaserinnys@gmail.com",
+          userId: "operator@example.com",
         },
       }),
-      expect.objectContaining({
-        model: "gpt-5.6-luna",
-      }),
+      expect.objectContaining({ model: "gpt-model-o" }),
     );
     expect(seen).toEqual([
       {
@@ -425,7 +383,7 @@ describe("TurnSummaryPipeline", () => {
         }),
       },
     ]);
-    expect(info).toHaveBeenCalledWith(
+    expect(logger.info).toHaveBeenCalledWith(
       expect.objectContaining({
         latencyMs: 70,
         spawnDurationMs: 60,
@@ -439,75 +397,35 @@ describe("TurnSummaryPipeline", () => {
 
   it("skips cache keepalive inputs before summary generation", async () => {
     const repository = fakeRepository();
-    repository.loadTurn.mockImplementation(async (sessionId, completeEventId) => ({
-      sessionId,
-      folderId: "allowed-folder",
-      metadata: [{ type: "persistent_session", value: { enabled: true } }],
-      turnStartEventId: completeEventId - 10,
-      finalResponseEventId: completeEventId - 1,
+    repository.loadTurn.mockResolvedValue(loadedTurn({
+      metadata: [PERSISTENT_SESSION],
       userText: "keepalive",
-      assistantText: "응답",
       inputPurpose: "cache_keepalive",
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
     }));
-    const summarizer = { summarize: vi.fn() } satisfies TurnSummarizer;
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer,
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { info: vi.fn(), warn: vi.fn() },
-    });
+    const { pipeline, summarize } = buildPipeline(repository);
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
-    expect(summarizer.summarize).not.toHaveBeenCalled();
+    expect(summarize).not.toHaveBeenCalled();
     expect(repository.appendSummary).not.toHaveBeenCalled();
   });
 
   it("summarizes PAS agent-origin turns without running persistent extraction", async () => {
     const repository = fakeRepository();
-    repository.loadTurn.mockResolvedValue({
-      sessionId: "session-a",
-      folderId: "allowed-folder",
-      metadata: [
-        { type: "caller_info", value: { source: "agent" } },
-        { type: "persistent_session", value: { enabled: true } },
-      ],
-      turnStartEventId: 10,
-      finalResponseEventId: 19,
+    repository.loadTurn.mockResolvedValue(loadedTurn({
+      metadata: [callerInfo("agent"), PERSISTENT_SESSION],
       userText: "위임 보고",
       assistantText: "작업 결과",
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
-      speaker: { kind: "agent", agentName: "로젤린" },
-    });
-    const summarize = vi.fn().mockResolvedValue({
-      content: "위임 결과 요약",
-      model: "gpt-5.6-luna",
-      latencyMs: 1,
-      attempts: 1,
-    });
+      speaker: { kind: "agent", agentName: "라온빈" },
+    }));
+    const summarize = vi.fn().mockResolvedValue(summaryResult("위임 결과 요약"));
     const extract = vi.fn();
     const instructionCommandSender = vi.fn();
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: { summarize },
-      persistentInstructionExtractor: { extract },
-      eventHub: new RuntimeSessionEventHub(),
-      instructionCommandSender,
-      logger: { info: vi.fn(), warn: vi.fn() },
+    const { pipeline } = buildPipeline(repository, {
+      summarize, persistentInstructionExtractor: { extract }, instructionCommandSender,
     });
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
     expect(summarize).toHaveBeenCalledWith(
       expect.objectContaining({ userText: "위임 보고" }),
@@ -516,7 +434,7 @@ describe("TurnSummaryPipeline", () => {
     expect(repository.appendSummary).toHaveBeenCalledWith(
       "session-a",
       expect.objectContaining({ content: "위임 결과 요약" }),
-      "turn_summary:10:19",
+      STORE_KEY,
     );
     expect(extract).not.toHaveBeenCalled();
     expect(instructionCommandSender).not.toHaveBeenCalled();
@@ -524,45 +442,26 @@ describe("TurnSummaryPipeline", () => {
 
   it("extracts human PAS instructions using the persisted turn number and H1 command shape", async () => {
     const repository = fakeRepository();
-    repository.loadTurn.mockResolvedValue({
-      sessionId: "session-a",
-      folderId: "allowed-folder",
+    const userText = "앞으로 설명은 간결하게 써 줘. 앞으로 응답은 한국어로 해 줘.";
+    repository.loadTurn.mockResolvedValue(loadedTurn({
       metadata: [
-        { type: "caller_info", value: { source: "browser" } },
-        { type: "persistent_session", value: { enabled: true } },
+        callerInfo("browser"),
+        PERSISTENT_SESSION,
         {
           type: "persistent_instructions",
-          value: [{
-            id: "instruction-existing",
-            text: "앞으로 설명은 간결하게 써 줘.",
+          value: [activeInstruction("instruction-existing", "앞으로 설명은 간결하게 써 줘.", {
             source_turns: ["T1"],
             source_event_ids: [3],
-            created_at: "2026-10-01T00:00:00.000Z",
-            updated_at: "2026-10-01T00:00:00.000Z",
-            status: "active",
-            origin: "user",
-          }],
+          })],
         },
       ],
-      turnStartEventId: 10,
       inputId: "input-10",
-      finalResponseEventId: 19,
-      userText: "앞으로 설명은 간결하게 써 줘. 앞으로 응답은 한국어로 해 줘.",
+      userText,
       assistantText: "알겠습니다.",
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
-      speaker: {
-        kind: "user",
-        displayName: "사용자",
-        source: "browser",
-      },
-    });
+      speaker: { kind: "user", displayName: "사용자", source: "browser" },
+    }));
     repository.countTurnSummariesThrough.mockResolvedValue(5);
-    const summarize = vi.fn().mockResolvedValue({
-      content: "간결한 설명 선호를 확인했다.",
-      model: "gpt-5.6-luna",
-      latencyMs: 1,
-      attempts: 1,
-    });
+    const summarize = vi.fn().mockResolvedValue(summaryResult("간결한 설명 선호를 확인했다."));
     const extract = vi.fn().mockResolvedValue([
       {
         text: "앞으로 설명은 간결하게 써 줘.",
@@ -577,39 +476,21 @@ describe("TurnSummaryPipeline", () => {
     const instructionCommandSender = vi.fn().mockResolvedValue({
       type: "persistent_session_instructions_applied",
     });
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: { summarize },
-      persistentInstructionExtractor: { extract },
-      eventHub: new RuntimeSessionEventHub(),
-      instructionCommandSender,
-      logger: { info: vi.fn(), warn: vi.fn() },
+    const { pipeline } = buildPipeline(repository, {
+      summarize, persistentInstructionExtractor: { extract }, instructionCommandSender,
     });
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
-    expect(repository.countTurnSummariesThrough).toHaveBeenCalledWith(
-      "session-a",
-      22,
-    );
+    expect(repository.countTurnSummariesThrough).toHaveBeenCalledWith("session-a", 22);
     expect(repository.appendSummary).toHaveBeenCalledWith(
       "session-a",
       expect.objectContaining({ content: "간결한 설명 선호를 확인했다." }),
-      "turn_summary:10:19",
+      STORE_KEY,
     );
-    expect(summarize).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userText: "앞으로 설명은 간결하게 써 줘. 앞으로 응답은 한국어로 해 줘.",
-      }),
-      CONFIG,
-    );
+    expect(summarize).toHaveBeenCalledWith(expect.objectContaining({ userText }), CONFIG);
     expect(extract).toHaveBeenCalledWith({
-      userText: "앞으로 설명은 간결하게 써 줘. 앞으로 응답은 한국어로 해 줘.",
+      userText,
       activeInstructions: [{
         id: "instruction-existing",
         text: "앞으로 설명은 간결하게 써 줘.",
@@ -654,37 +535,21 @@ describe("TurnSummaryPipeline", () => {
       }],
     });
     const order: string[] = [];
-    repository.loadPreviousSummaries.mockResolvedValue([
-      "이전 요약에서만 온 표현",
-    ]);
-    repository.loadTurn.mockResolvedValue({
-      sessionId: "session-a",
-      folderId: "allowed-folder",
+    repository.loadPreviousSummaries.mockResolvedValue(["이전 요약에서만 온 표현"]);
+    repository.loadTurn.mockResolvedValue(loadedTurn({
       metadata: [
-        { type: "caller_info", value: { source: "browser" } },
-        { type: "persistent_session", value: { enabled: true } },
+        callerInfo("browser"),
+        PERSISTENT_SESSION,
         {
           type: "persistent_instructions",
-          value: [{
-            id: "instruction-active",
-            text: "현재 활성 지시에서만 온 표현",
-            source_turns: [],
-            source_event_ids: [],
-            created_at: "2026-10-01T00:00:00.000Z",
-            updated_at: "2026-10-01T00:00:00.000Z",
-            status: "active",
-            origin: "user",
-          }],
+          value: [activeInstruction("instruction-active", "현재 활성 지시에서만 온 표현")],
         },
       ],
-      turnStartEventId: 10,
       inputId: "input-10",
-      finalResponseEventId: 19,
       userText,
       assistantText,
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
       speaker: { kind: "user", displayName: "사용자", source: "browser" },
-    });
+    }));
     repository.countTurnSummariesThrough.mockResolvedValue(5);
     repository.appendSummary.mockImplementation(async () => {
       order.push("append-summary");
@@ -696,19 +561,13 @@ describe("TurnSummaryPipeline", () => {
     const extract = vi.fn(async () => {
       order.push("extract-instructions");
       return [
-        {
-          text: "assistant 후보",
-          sourceQuote: assistantText,
-        },
+        { text: "assistant 후보", sourceQuote: assistantText },
         {
           text: "활성 지시 후보",
           existingId: "instruction-active",
           sourceQuote: "현재 활성 지시에서만 온 표현",
         },
-        {
-          text: "현재 원문에서만 온 후보",
-          sourceQuote: "이 카드도 체크",
-        },
+        { text: "현재 원문에서만 온 후보", sourceQuote: "이 카드도 체크" },
       ] satisfies readonly PersistentInstructionCandidate[];
     });
     const instructionCommandSender = vi.fn(async (
@@ -718,38 +577,22 @@ describe("TurnSummaryPipeline", () => {
     });
     const summarize = vi.fn().mockImplementation(async () => {
       order.push("summarize");
-      return {
-        content: rawSummary,
-        model: "gpt-5.6-luna",
-        latencyMs: 1,
-        attempts: 1,
-      };
+      return summaryResult(rawSummary);
     });
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: { summarize },
+    const { pipeline } = buildPipeline(repository, {
+      summarize,
       persistentInstructionExtractor: { extract },
-      eventHub: new RuntimeSessionEventHub(),
       storyFolder: { foldIfNeeded },
       instructionCommandSender,
-      logger: { info: vi.fn(), warn: vi.fn() },
     });
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
-    expect(summarize).toHaveBeenCalledWith(
-      expect.objectContaining({ userText }),
-      CONFIG,
-    );
+    expect(summarize).toHaveBeenCalledWith(expect.objectContaining({ userText }), CONFIG);
     expect(repository.appendSummary).toHaveBeenCalledWith(
       "session-a",
       expect.objectContaining({ content: rawSummary }),
-      "turn_summary:10:19",
+      STORE_KEY,
     );
     expect(extract).toHaveBeenCalledWith({
       userText,
@@ -789,237 +632,83 @@ describe("TurnSummaryPipeline", () => {
     expect(firstOperation).not.toHaveProperty("source_quote");
   });
 
-  it("warns and keeps the summary and story when extraction fails", async () => {
+  it.each([
+    ["warns and keeps the summary and story when extraction fails", {
+      extract: () => vi.fn().mockRejectedValue(new Error("private user text")),
+      sender: () => vi.fn(),
+      stage: "extractor",
+      reason: "failed",
+      secret: "private user text",
+      senderUntouched: true,
+    }],
+    ["warns and keeps the summary and story when instruction storage fails", {
+      extract: () => vi.fn().mockResolvedValue([{
+        text: "간결하게 답해 줘.",
+        sourceQuote: "앞으로 간결하게 답해 줘.",
+      }]),
+      sender: () => vi.fn().mockRejectedValue(new Error("private command payload")),
+      stage: "instruction_store",
+      reason: "failed",
+      secret: "private command payload",
+      senderUntouched: false,
+    }],
+    ["warns when the extractor is not wired without blocking summary and fold", {
+      extract: undefined,
+      sender: () => vi.fn(),
+      stage: "extractor",
+      reason: "dependency_unavailable",
+      secret: null,
+      senderUntouched: true,
+    }],
+  ])("%s", async (_name, { extract, sender, stage, reason, secret, senderUntouched }) => {
     const repository = fakeRepository();
-    repository.loadTurn.mockResolvedValue({
-      sessionId: "session-a",
-      folderId: "allowed-folder",
-      metadata: [
-        { type: "caller_info", value: { source: "browser" } },
-        { type: "persistent_session", value: { enabled: true } },
-      ],
-      turnStartEventId: 10,
-      finalResponseEventId: 19,
-      userText: "앞으로 간결하게 답해 줘.",
-      assistantText: "알겠습니다.",
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
-      speaker: { kind: "user", displayName: "사용자", source: "browser" },
-    });
-    const warn = vi.fn();
-    const foldIfNeeded = vi.fn();
-    const instructionCommandSender = vi.fn();
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: {
-        summarize: vi.fn().mockResolvedValue({
-          content: "일반 요약은 저장되어야 한다.",
-          model: "gpt-5.6-luna",
-          latencyMs: 1,
-          attempts: 1,
-        }),
-      },
-      persistentInstructionExtractor: {
-        extract: vi.fn().mockRejectedValue(new Error("private user text")),
-      },
-      eventHub: new RuntimeSessionEventHub(),
-      storyFolder: { foldIfNeeded },
-      instructionCommandSender,
-      logger: { info: vi.fn(), warn },
-    });
-
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
-
-    expect(repository.appendSummary).toHaveBeenCalledWith(
-      "session-a",
-      expect.objectContaining({ content: "일반 요약은 저장되어야 한다." }),
-      "turn_summary:10:19",
-    );
-    expect(foldIfNeeded).toHaveBeenCalledWith("session-a");
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sessionId: "session-a",
-        stage: "extractor",
-        reason: "failed",
-      }),
-      "Persistent instruction extraction skipped",
-    );
-    expect(warn.mock.calls.flat().join(" ")).not.toContain("private user text");
-    expect(instructionCommandSender).not.toHaveBeenCalled();
-  });
-
-  it("warns and keeps the summary and story when instruction storage fails", async () => {
-    const repository = fakeRepository();
-    repository.loadTurn.mockResolvedValue({
-      sessionId: "session-a",
-      folderId: "allowed-folder",
-      metadata: [
-        { type: "caller_info", value: { source: "browser" } },
-        { type: "persistent_session", value: { enabled: true } },
-      ],
-      turnStartEventId: 10,
-      finalResponseEventId: 19,
-      userText: "앞으로 간결하게 답해 줘.",
-      assistantText: "알겠습니다.",
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
-      speaker: { kind: "user", displayName: "사용자", source: "browser" },
-    });
+    repository.loadTurn.mockResolvedValue(preferenceTurn());
     repository.countTurnSummariesThrough.mockResolvedValue(5);
-    const warn = vi.fn();
     const foldIfNeeded = vi.fn();
-    const instructionCommandSender = vi.fn().mockRejectedValue(
-      new Error("private command payload"),
-    );
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: {
-        summarize: vi.fn().mockResolvedValue({
-          content: "일반 요약은 저장되어야 한다.",
-          model: "gpt-5.6-luna",
-          latencyMs: 1,
-          attempts: 1,
-        }),
-      },
-      persistentInstructionExtractor: {
-        extract: vi.fn().mockResolvedValue([{
-          text: "간결하게 답해 줘.",
-          sourceQuote: "앞으로 간결하게 답해 줘.",
-        }]),
-      },
-      eventHub: new RuntimeSessionEventHub(),
+    const instructionCommandSender = sender();
+    const { pipeline, logger } = buildPipeline(repository, {
+      summarize: vi.fn().mockResolvedValue(summaryResult("일반 요약은 저장되어야 한다.")),
+      ...(extract === undefined ? {} : { persistentInstructionExtractor: { extract: extract() } }),
       storyFolder: { foldIfNeeded },
       instructionCommandSender,
-      logger: { info: vi.fn(), warn },
     });
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
     expect(repository.appendSummary).toHaveBeenCalledWith(
       "session-a",
       expect.objectContaining({ content: "일반 요약은 저장되어야 한다." }),
-      "turn_summary:10:19",
+      STORE_KEY,
     );
     expect(foldIfNeeded).toHaveBeenCalledWith("session-a");
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sessionId: "session-a",
-        stage: "instruction_store",
-        reason: "failed",
-      }),
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "session-a", stage, reason }),
       "Persistent instruction extraction skipped",
     );
-    expect(warn.mock.calls.flat().join(" ")).not.toContain("private command payload");
-  });
-
-  it("warns when the extractor is not wired without blocking summary and fold", async () => {
-    const repository = fakeRepository();
-    repository.loadTurn.mockResolvedValue({
-      sessionId: "session-a",
-      folderId: "allowed-folder",
-      metadata: [
-        { type: "caller_info", value: { source: "browser" } },
-        { type: "persistent_session", value: { enabled: true } },
-      ],
-      turnStartEventId: 10,
-      finalResponseEventId: 19,
-      userText: "앞으로 간결하게 답해 줘.",
-      assistantText: "알겠습니다.",
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
-      speaker: { kind: "user", displayName: "사용자", source: "browser" },
-    });
-    const warn = vi.fn();
-    const foldIfNeeded = vi.fn();
-    const instructionCommandSender = vi.fn();
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: {
-        summarize: vi.fn().mockResolvedValue({
-          content: "일반 요약",
-          model: "gpt-5.6-luna",
-          latencyMs: 1,
-          attempts: 1,
-        }),
-      },
-      eventHub: new RuntimeSessionEventHub(),
-      storyFolder: { foldIfNeeded },
-      instructionCommandSender,
-      logger: { info: vi.fn(), warn },
-    });
-
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
-
-    expect(repository.appendSummary).toHaveBeenCalled();
-    expect(foldIfNeeded).toHaveBeenCalledWith("session-a");
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sessionId: "session-a",
-        stage: "extractor",
-        reason: "dependency_unavailable",
-      }),
-      "Persistent instruction extraction skipped",
-    );
-    expect(instructionCommandSender).not.toHaveBeenCalled();
+    if (secret !== null) expect(logger.warn.mock.calls.flat().join(" ")).not.toContain(secret);
+    if (senderUntouched) expect(instructionCommandSender).not.toHaveBeenCalled();
   });
 
   it("omits the H1 anchor when the input event has no input_id", async () => {
     const repository = fakeRepository();
-    repository.loadTurn.mockResolvedValue({
-      sessionId: "session-a",
-      folderId: "allowed-folder",
-      metadata: [
-        { type: "caller_info", value: { source: "soul-app" } },
-        { type: "persistent_session", value: { enabled: true } },
-      ],
-      turnStartEventId: 10,
-      finalResponseEventId: 19,
-      userText: "앞으로 간결하게 답해 줘.",
-      assistantText: "알겠습니다.",
-      startEvidence: { kind: "user_message", evidenceState: "complete" },
+    repository.loadTurn.mockResolvedValue(preferenceTurn({
+      metadata: [callerInfo("soul-app"), PERSISTENT_SESSION],
       speaker: { kind: "user", displayName: "사용자", source: "soul-app" },
-    });
+    }));
     repository.countTurnSummariesThrough.mockResolvedValue(5);
     const instructionCommandSender = vi.fn();
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: {
-        summarize: vi.fn().mockResolvedValue({
-          content: "선호를 기록했다.",
-          model: "gpt-5.6-luna",
-          latencyMs: 1,
-          attempts: 1,
-        }),
-      },
+    const { pipeline } = buildPipeline(repository, {
+      summarize: vi.fn().mockResolvedValue(summaryResult("선호를 기록했다.")),
       persistentInstructionExtractor: {
         extract: vi.fn().mockResolvedValue([{
           text: "간결하게 답해 줘.",
           sourceQuote: "앞으로 간결하게 답해 줘.",
         }]),
       },
-      eventHub: new RuntimeSessionEventHub(),
       instructionCommandSender,
-      logger: { info: vi.fn(), warn: vi.fn() },
     });
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
     expect(instructionCommandSender).toHaveBeenCalledWith(
       expect.not.objectContaining({ anchor: expect.anything() }),
@@ -1034,16 +723,14 @@ describe("TurnSummaryPipeline", () => {
         candidate.completeEventId === completeEventId
       );
       if (turn === undefined) return null;
-      return {
+      return loadedTurn({
         sessionId: "parent-session",
-        folderId: "allowed-folder",
-        metadata: [{ type: "caller_info", value: { source: "browser" } }],
         turnStartEventId: turn.turn,
         finalResponseEventId: turn.completeEventId - 1,
         userText: `turn-${turn.turn}`,
         assistantText: `response-${turn.turn}`,
         startEvidence: turn.startEvidence,
-      };
+      });
     });
     let persistedTurn = 0;
     const appendedTurns: number[] = [];
@@ -1057,21 +744,10 @@ describe("TurnSummaryPipeline", () => {
     const foldIfNeeded = vi.fn().mockImplementation(async () => {
       foldedTurns.push(persistedTurn);
     });
-    const summarize = vi.fn().mockImplementation(async ({ userText }) => ({
-      content: `summary-${userText}`,
-      model: "gpt-5.6-terra",
-      latencyMs: 1,
-      attempts: 1,
-    }));
-    const debug = vi.fn();
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: { summarize },
-      eventHub: new RuntimeSessionEventHub(),
-      storyFolder: { foldIfNeeded },
-      logger: { debug, info: vi.fn(), warn: vi.fn() },
-    });
+    const summarize = vi.fn().mockImplementation(async ({ userText }) =>
+      summaryResult(`summary-${userText}`, { model: "gpt-model-r" })
+    );
+    const { pipeline } = buildPipeline(repository, { summarize, storyFolder: { foldIfNeeded } });
 
     pipeline.accept(fixture.map((turn) =>
       nodeEvent("node-a", "parent-session", {
@@ -1114,38 +790,19 @@ describe("TurnSummaryPipeline", () => {
       }),
       "delegated_completion_without_new_input",
     ],
-  ])("logs complete structural evidence for %s", async (
-    startEvidence,
-    reason,
-  ) => {
+  ])("logs complete structural evidence for %s", async (startEvidence, reason) => {
     const repository = fakeRepository();
-    repository.loadTurn.mockResolvedValue({
+    repository.loadTurn.mockResolvedValue(loadedTurn({
       sessionId: "parent-session",
-      folderId: "allowed-folder",
-      metadata: [{ type: "caller_info", value: { source: "browser" } }],
-      turnStartEventId: 10,
-      finalResponseEventId: 19,
       userText: "위임 결과",
       assistantText: "처리 결과",
       startEvidence,
-    });
-    const debug = vi.fn();
-    const summarizer = { summarize: vi.fn() } satisfies TurnSummarizer;
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer,
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { debug, info: vi.fn(), warn: vi.fn() },
-    });
+    }));
+    const { pipeline, summarize, logger } = buildPipeline(repository);
 
-    pipeline.accept([nodeEvent("node-a", "parent-session", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline, "parent-session");
 
-    expect(debug).toHaveBeenCalledWith(
+    expect(logger.debug).toHaveBeenCalledWith(
       expect.objectContaining({
         childSessionId: "child-a",
         currentRevision: startEvidence.currentRevision,
@@ -1155,41 +812,23 @@ describe("TurnSummaryPipeline", () => {
       }),
       "Turn summary skipped",
     );
-    expect(summarizer.summarize).not.toHaveBeenCalled();
+    expect(summarize).not.toHaveBeenCalled();
     expect(repository.appendSummary).not.toHaveBeenCalled();
   });
 
   it("logs null relation fields for a non-completion system notification", async () => {
     const repository = fakeRepository();
-    repository.loadTurn.mockResolvedValue({
+    repository.loadTurn.mockResolvedValue(loadedTurn({
       sessionId: "parent-session",
-      folderId: "allowed-folder",
-      metadata: [{ type: "caller_info", value: { source: "browser" } }],
-      turnStartEventId: 10,
-      finalResponseEventId: 19,
       userText: "정리 후속",
       assistantText: "이미 완료됐다.",
-      startEvidence: {
-        kind: "system_notification",
-        evidenceState: "complete",
-      },
-    });
-    const debug = vi.fn();
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: { summarize: vi.fn() },
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { debug, info: vi.fn(), warn: vi.fn() },
-    });
+      startEvidence: { kind: "system_notification", evidenceState: "complete" },
+    }));
+    const { pipeline, logger } = buildPipeline(repository);
 
-    pipeline.accept([nodeEvent("node-a", "parent-session", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline, "parent-session");
 
-    expect(debug).toHaveBeenCalledWith(
+    expect(logger.debug).toHaveBeenCalledWith(
       expect.objectContaining({
         childSessionId: null,
         currentRevision: null,
@@ -1204,27 +843,13 @@ describe("TurnSummaryPipeline", () => {
   it("prechecks dedupe before invoking the provider", async () => {
     const repository = fakeRepository();
     repository.hasSummary.mockResolvedValue(true);
-    const debug = vi.fn();
-    const summarizer = {
-      summarize: vi.fn(),
-    } satisfies TurnSummarizer;
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer,
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { debug, info: vi.fn(), warn: vi.fn() },
-    });
+    const { pipeline, summarize, logger } = buildPipeline(repository);
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
-    expect(summarizer.summarize).not.toHaveBeenCalled();
+    expect(summarize).not.toHaveBeenCalled();
     expect(repository.appendSummary).not.toHaveBeenCalled();
-    expect(debug).toHaveBeenCalledWith(
+    expect(logger.debug).toHaveBeenCalledWith(
       expect.objectContaining({
         reason: "already_summarized",
         sessionId: "session-a",
@@ -1239,16 +864,7 @@ describe("TurnSummaryPipeline", () => {
       repository.loadTurn.mockResolvedValue(null);
     }],
     ["excluded_folder", (repository: ReturnType<typeof fakeRepository>) => {
-      repository.loadTurn.mockResolvedValue({
-        sessionId: "session-a",
-        folderId: CONFIG.excludedFolderIds[0] ?? null,
-        metadata: [{ type: "caller_info", value: { source: "browser" } }],
-        turnStartEventId: 10,
-        finalResponseEventId: 19,
-        userText: "요청",
-        assistantText: "응답",
-        startEvidence: { kind: "user_message", evidenceState: "complete" },
-      });
+      repository.loadTurn.mockResolvedValue(loadedTurn({ folderId: CONFIG.excludedFolderIds[0] ?? null }));
     }],
     ["session_not_summarizable", (repository: ReturnType<typeof fakeRepository>) => {
       repository.isSessionSummarizable.mockResolvedValue(false);
@@ -1256,25 +872,11 @@ describe("TurnSummaryPipeline", () => {
   ])("debug-logs the %s skip reason", async (reason, arrange) => {
     const repository = fakeRepository();
     arrange(repository);
-    const debug = vi.fn();
-    const summarizer = {
-      summarize: vi.fn(),
-    } satisfies TurnSummarizer;
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer,
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { debug, info: vi.fn(), warn: vi.fn() },
-    });
+    const { pipeline, summarize, logger } = buildPipeline(repository);
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
-    expect(debug).toHaveBeenCalledWith(
+    expect(logger.debug).toHaveBeenCalledWith(
       expect.objectContaining({
         reason,
         sessionId: "session-a",
@@ -1282,32 +884,19 @@ describe("TurnSummaryPipeline", () => {
       }),
       "Turn summary skipped",
     );
-    expect(summarizer.summarize).not.toHaveBeenCalled();
+    expect(summarize).not.toHaveBeenCalled();
   });
 
   it("logs one skip and leaves persistence untouched when the provider fails", async () => {
     const repository = fakeRepository();
-    const warn = vi.fn();
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: {
-        summarize: vi.fn().mockRejectedValue(
-          new Error("provider timeout"),
-        ),
-      },
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { info: vi.fn(), warn },
+    const { pipeline, logger } = buildPipeline(repository, {
+      summarize: vi.fn().mockRejectedValue(new Error("provider timeout")),
     });
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({
         sessionId: "session-a",
         completeEventId: 20,
@@ -1322,32 +911,15 @@ describe("TurnSummaryPipeline", () => {
     repository.isSessionSummarizable
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(false);
-    const debug = vi.fn();
-    const summarizer = {
-      summarize: vi.fn().mockResolvedValue({
-        content: "폐기할 요약",
-        model: "gpt-5.6-terra",
-        latencyMs: 10,
-        attempts: 1,
-      }),
-    } satisfies TurnSummarizer;
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer,
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { debug, info: vi.fn(), warn: vi.fn() },
+    const { pipeline, summarize, logger } = buildPipeline(repository, {
+      summarize: vi.fn().mockResolvedValue(summaryResult("폐기할 요약", { model: "gpt-model-r", latencyMs: 10 })),
     });
 
-    pipeline.accept([nodeEvent("node-a", "session-a", {
-      type: "complete",
-      _event_id: 20,
-    })]);
-    await pipeline.drain();
+    await completeAndDrain(pipeline);
 
-    expect(summarizer.summarize).toHaveBeenCalledTimes(1);
+    expect(summarize).toHaveBeenCalledTimes(1);
     expect(repository.appendSummary).not.toHaveBeenCalled();
-    expect(debug).toHaveBeenCalledWith(
+    expect(logger.debug).toHaveBeenCalledWith(
       expect.objectContaining({
         reason: "session_not_summarizable",
         phase: "after_summarization",
@@ -1357,23 +929,11 @@ describe("TurnSummaryPipeline", () => {
   });
 
   it("serializes one session while allowing different sessions to overlap", async () => {
-    const repository = fakeRepository();
     const blockers: Array<() => void> = [];
     const summarize = vi.fn().mockImplementation(() =>
-      new Promise((resolve) => blockers.push(() => resolve({
-        content: "요약",
-        model: "gpt-5.6-terra",
-        latencyMs: 1,
-        attempts: 1,
-      })))
+      new Promise((resolve) => blockers.push(() => resolve(summaryResult("요약", { model: "gpt-model-r" }))))
     );
-    const pipeline = new TurnSummaryPipeline({
-      repository,
-      configService: { read: () => CONFIG },
-      summarizer: { summarize },
-      eventHub: new RuntimeSessionEventHub(),
-      logger: { info: vi.fn(), warn: vi.fn() },
-    });
+    const { pipeline } = buildPipeline(fakeRepository(), { summarize });
 
     pipeline.accept([
       nodeEvent("node-a", "session-a", { type: "complete", _event_id: 20 }),
@@ -1387,6 +947,78 @@ describe("TurnSummaryPipeline", () => {
     await pipeline.drain();
   });
 });
+
+const COMPLETE_JOB = { nodeId: "node-a", sessionId: "session-a", completeEventId: 20 };
+const STORE_KEY = "turn_summary:10:19";
+const PERSISTENT_SESSION = { type: "persistent_session", value: { enabled: true } };
+const callerInfo = (source: string) => ({ type: "caller_info", value: { source } });
+
+function summaryResult(content: string, extra: Record<string, unknown> = {}) {
+  return { content, model: "gpt-model-o", latencyMs: 1, attempts: 1, ...extra };
+}
+
+function loadedTurn(overrides: Record<string, unknown> = {}) {
+  return {
+    sessionId: "session-a",
+    folderId: "allowed-folder",
+    metadata: [callerInfo("browser")],
+    turnStartEventId: 10,
+    finalResponseEventId: 19,
+    userText: "요청",
+    assistantText: "응답",
+    startEvidence: { kind: "user_message", evidenceState: "complete" },
+    ...overrides,
+  };
+}
+
+function preferenceTurn(overrides: Record<string, unknown> = {}) {
+  return loadedTurn({
+    metadata: [callerInfo("browser"), PERSISTENT_SESSION],
+    userText: "앞으로 간결하게 답해 줘.",
+    assistantText: "알겠습니다.",
+    speaker: { kind: "user", displayName: "사용자", source: "browser" },
+    ...overrides,
+  });
+}
+
+function activeInstruction(id: string, text: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    text,
+    source_turns: [],
+    source_event_ids: [],
+    created_at: "2026-10-01T00:00:00.000Z",
+    updated_at: "2026-10-01T00:00:00.000Z",
+    status: "active",
+    origin: "user",
+    ...overrides,
+  };
+}
+
+type PipelineDeps = ConstructorParameters<typeof TurnSummaryPipeline>[0];
+
+function buildPipeline(
+  repository: ReturnType<typeof fakeRepository>,
+  options: Partial<PipelineDeps> & { config?: TurnSummaryConfig; summarize?: ReturnType<typeof vi.fn> } = {},
+) {
+  const { config = CONFIG, summarize = vi.fn().mockResolvedValue(summaryResult("요약")), ...overrides } = options;
+  const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn() };
+  const pipeline = new TurnSummaryPipeline({
+    modelCatalog,
+    repository,
+    configService: { read: () => config },
+    summarizer: { summarize },
+    eventHub: new RuntimeSessionEventHub(),
+    logger,
+    ...overrides,
+  });
+  return { pipeline, summarize, logger };
+}
+
+async function completeAndDrain(pipeline: TurnSummaryPipeline, sessionId = "session-a") {
+  pipeline.accept([nodeEvent("node-a", sessionId, { type: "complete", _event_id: 20 })]);
+  await pipeline.drain();
+}
 
 function nodeEvent(
   nodeId: string,
@@ -1418,9 +1050,9 @@ function fakeRepository() {
         startEvidence: { kind: "user_message", evidenceState: "complete" },
         speaker: {
           kind: "user",
-          displayName: "Jubok Kim",
+          displayName: "Jane Doe",
           source: "browser",
-          userId: "eiaserinnys@gmail.com",
+          userId: "operator@example.com",
         },
       }),
     ),

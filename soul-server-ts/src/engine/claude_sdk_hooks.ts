@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { CLAUDE_COMPACT_INSTRUCTIONS } from "./claude_compact_instructions.js";
 
-import type { Options as ClaudeSdkOptions } from "@anthropic-ai/claude-agent-sdk";
+import type { Options as ClaudeSdkOptions, Query } from "@anthropic-ai/claude-agent-sdk";
 import type { Logger } from "pino";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 
@@ -15,6 +16,10 @@ import {
   makeCompactSystemReminder,
 } from "./claude_sdk_prompt.js";
 import { ClaudeRuntimeState } from "./claude_sdk_runtime_state.js";
+import { makeInternalMcpFailureRecoveryHook } from "./internal_mcp_failure_recovery.js";
+import type { InternalMcpTarget } from "./internal_mcp_readiness.js";
+import { bashWaitBudgetDenial } from "./shell_rules/bash_wait_budget.js";
+import { processKillDenial } from "./shell_rules/process_kill_denial.js";
 import { makeGenericHookEvents } from "./claude_sdk_tool_event_mapper.js";
 
 export function buildClaudeSdkHooks(params: {
@@ -23,8 +28,11 @@ export function buildClaudeSdkHooks(params: {
   eventMapper: ClaudeSdkEventMapper;
   runtimeState: ClaudeRuntimeState;
   logger: Logger;
+  getQuery?: () => Query | null;
+  getInternalMcpTarget?: () => InternalMcpTarget | null;
 }): NonNullable<ClaudeSdkOptions["hooks"]> {
   const { output, systemPrompt, eventMapper, runtimeState, logger } = params;
+  const { getQuery = () => null, getInternalMcpTarget = () => null } = params;
   const compactSystemReminder = makeCompactSystemReminder(systemPrompt);
   const hooks: NonNullable<ClaudeSdkOptions["hooks"]> = {
     PreToolUse: [
@@ -54,7 +62,30 @@ export function buildClaudeSdkHooks(params: {
               asString(record?.tool_use_id),
               asString(record?.agent_id),
             );
-            return {};
+            const toolInput = asRecord(record?.tool_input);
+            const command = asString(toolInput?.command);
+            const toolTimeoutMs = typeof toolInput?.timeout === "number" ? toolInput.timeout : undefined;
+            const denial = command === undefined
+              ? undefined
+              : processKillDenial(command) ?? bashWaitBudgetDenial(command, toolTimeoutMs);
+            if (denial) {
+              return {
+                hookSpecificOutput: {
+                  hookEventName: "PreToolUse",
+                  permissionDecision: "deny",
+                  permissionDecisionReason: denial,
+                },
+              };
+            }
+            // Claude Code는 heredoc이나 here-string이 든 명령에는 `< /dev/null`을 붙이지 않아,
+            // 셸 표준입력이 닫히지 않는 소켓으로 남고 그것을 읽는 명령이 시간 제한까지 멈춘다.
+            if (!command?.includes("<<")) return {};
+            return {
+              hookSpecificOutput: {
+                hookEventName: "PreToolUse",
+                updatedInput: { ...toolInput, command: `exec </dev/null\n${command}` },
+              },
+            };
           },
         ],
       },
@@ -67,7 +98,7 @@ export function buildClaudeSdkHooks(params: {
             const trigger = asString(record?.trigger) ?? "auto";
             eventMapper.recordCompactHookTrigger(trigger);
             eventMapper.recordTranscriptPath(asString(record?.transcript_path));
-            return {};
+            return { systemMessage: CLAUDE_COMPACT_INSTRUCTIONS };
           },
         ],
       },
@@ -233,6 +264,13 @@ export function buildClaudeSdkHooks(params: {
       },
     ];
   }
+  hooks.PostToolUseFailure = [
+    ...(hooks.PostToolUseFailure ?? []),
+    {
+      hooks: [makeInternalMcpFailureRecoveryHook({ getQuery, getTarget: getInternalMcpTarget, logger })],
+      timeout: 120,
+    },
+  ];
   if (compactSystemReminder) {
     hooks.SessionStart = [
       {

@@ -5,7 +5,6 @@ import { useTokens } from '../../../theme';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 let mockDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockDimensions }));
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('../../../api/client', () => ({ createApiClient: jest.fn() }));
 import { SettingsSurface } from '../SettingsSurface';
 import { SettingsModal } from '../SettingsModal';
@@ -34,12 +33,15 @@ test('iPad page sheet bounds sibling sidebar/detail beneath its header', () => {
     left: 'off',
   });
   expect(screen.getByTestId('settings-modal-safe-area').props.edges).toEqual({
-    top: 'additive',
+    top: 'off',
     right: 'additive',
     bottom: 'off',
     left: 'additive',
   });
-  expect(screen.getByTestId('settings-section-display').findAllByType(Text).some(text => text.props.children === '화면과 배경')).toBe(false);
+  for (const column of ['settings-header-sidebar-cell', 'settings-header-detail-cell']) {
+    expect(screen.getByTestId(column).props.edges).toEqual({ top: 'additive', right: 'off', bottom: 'off', left: 'off' });
+  }
+  expect(screen.getByTestId('settings-section-display').findAllByType(Text).some(text => text.props.children === '화면과 읽기')).toBe(false);
   for (const surface of screen.UNSAFE_getAllByType(SettingsSurface)) expect(surface.props.flattened).toBe(true);
   expect(screen.UNSAFE_getByType(Modal).props.supportedOrientations).toEqual(['portrait', 'portrait-upside-down', 'landscape-left', 'landscape-right']);
 });

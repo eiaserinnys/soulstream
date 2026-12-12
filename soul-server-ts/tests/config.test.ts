@@ -7,13 +7,13 @@ import { parseEnv } from "../src/config.js";
 
 describe("parseEnv", () => {
   const minimal = {
-    SOULSTREAM_NODE_ID: "eias-shopping-ts",
+    SOULSTREAM_NODE_ID: "node-l-ts",
     SOULSTREAM_UPSTREAM_URL: "ws://localhost:5200/ws/node",
     EVENT_OUTBOX_DIR: "/tmp/soulstream-event-outbox-test",
   };
 
   it("defaults to all existing backends and validates explicit selections", () => {
-    expect(parseEnv(minimal).SOULSTREAM_BACKENDS).toEqual(["claude", "codex", "antigravity", "opencode"]);
+    expect(parseEnv(minimal).SOULSTREAM_BACKENDS).toEqual(["claude", "codex", "antigravity"]);
     expect(parseEnv({ ...minimal, SOULSTREAM_BACKENDS: " " }).SOULSTREAM_BACKENDS).toEqual(parseEnv(minimal).SOULSTREAM_BACKENDS);
     expect(parseEnv({ ...minimal, SOULSTREAM_BACKENDS: "codex, claude" }).SOULSTREAM_BACKENDS).toEqual(["codex", "claude"]);
     expect(() => parseEnv({ ...minimal, SOULSTREAM_BACKENDS: "codex,unknown" })).toThrow(/SOULSTREAM_BACKENDS/);
@@ -21,7 +21,7 @@ describe("parseEnv", () => {
 
   it("필수 키만 있으면 default들이 채워진다", () => {
     const env = parseEnv(minimal);
-    expect(env.SOULSTREAM_NODE_ID).toBe("eias-shopping-ts");
+    expect(env.SOULSTREAM_NODE_ID).toBe("node-l-ts");
     expect(env.AUTH_BEARER_TOKEN).toBe("");
     expect(env.HOST).toBe("127.0.0.1");
     expect(env.PORT).toBe(4205);
@@ -36,7 +36,7 @@ describe("parseEnv", () => {
     expect(env).not.toHaveProperty("SKILL_CATALOG_NODE_ID");
     expect(env).not.toHaveProperty("MCP_STATELESS_TRANSPORT_ENABLED");
     expect(env.CODEX_CLI_PATH).toBeUndefined();
-    expect(env.CODEX_ADAPTER_MODE).toBe("sdk");
+    expect(env.CODEX_ADAPTER_MODE).toBe("app-server");
     expect(env.EVENT_OUTBOX_DIR).toBe("/tmp/soulstream-event-outbox-test");
     expect(env.CLAUDE_SESSION_RUNTIME_V2_ENABLED).toBe(true);
     expect(env.SOUL_RUNNER_PROCESS_ENABLED).toBe(false);
@@ -336,11 +336,14 @@ describe("parseEnv", () => {
     ).toThrow(ZodError);
   });
 
-  it("CODEX_ADAPTER_MODE는 sdk가 기본이고 app-server만 opt-in 허용", () => {
-    expect(parseEnv(minimal).CODEX_ADAPTER_MODE).toBe("sdk");
+  it("CODEX_ADAPTER_MODE는 app-server가 기본이고 sdk는 지원 종료로 거부", () => {
+    expect(parseEnv(minimal).CODEX_ADAPTER_MODE).toBe("app-server");
     expect(parseEnv({ ...minimal, CODEX_ADAPTER_MODE: "app-server" }).CODEX_ADAPTER_MODE).toBe(
       "app-server",
     );
+    expect(() =>
+      parseEnv({ ...minimal, CODEX_ADAPTER_MODE: "sdk" }),
+    ).toThrow(/Codex SDK transport \(sdk\) is no longer supported/);
     expect(() =>
       parseEnv({ ...minimal, CODEX_ADAPTER_MODE: "appserver" }),
     ).toThrow(ZodError);
@@ -389,9 +392,9 @@ describe("parseEnv", () => {
     expect(parseEnv(minimal).CODEX_CLI_PATH).toBeUndefined();
     const env = parseEnv({
       ...minimal,
-      CODEX_CLI_PATH: "/home/eias/.npm-global/bin/codex",
+      CODEX_CLI_PATH: "/home/user/.npm-global/bin/codex",
     });
-    expect(env.CODEX_CLI_PATH).toBe("/home/eias/.npm-global/bin/codex");
+    expect(env.CODEX_CLI_PATH).toBe("/home/user/.npm-global/bin/codex");
   });
 
   // MCP Streamable HTTP env (본 카드 신규)

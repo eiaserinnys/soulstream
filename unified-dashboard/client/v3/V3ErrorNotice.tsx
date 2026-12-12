@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
 
@@ -12,7 +13,7 @@ export function V3ErrorNotice({
 }: {
   message: string;
   detail?: string | null;
-  onRetry?: () => void;
+  onRetry?: (event: MouseEvent<HTMLButtonElement>) => void;
   retryLabel?: string;
   className?: string;
 }) {

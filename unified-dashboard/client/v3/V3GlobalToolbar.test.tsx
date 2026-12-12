@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { V3GlobalToolbar } from "./V3GlobalToolbar";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 const atom = vi.hoisted(() => ({ url: null as string | null }));
 vi.mock("@seosoyoung/soul-ui", async () => {
@@ -19,16 +20,14 @@ vi.mock("@seosoyoung/soul-ui", async () => {
 vi.mock("../components/ConfigButton", () => ({ ConfigButton: () => <button aria-label="설정" /> }));
 vi.mock("./PersistentSessionEntry", () => ({ PersistentSessionEntry: () => null }));
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+enableReactAct();
 
 let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
   atom.url = null;
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
+  ({ container: host, root } = createDomView());
 });
 
 afterEach(() => {
@@ -41,7 +40,7 @@ const minimalToolbar = (onToggleUsage = vi.fn()) => (
     variant="minimal"
     appearance="bare"
     sessionName="대화 제목"
-    agentName="서소영 (PAS)"
+    agentName="새마음 (PAS)"
     agentOnly={false}
     sessionSwitch={<button aria-label="영구 세션 바꾸기" />}
     showWeeklyUsage
@@ -57,7 +56,7 @@ it("uses the actual agent name in the minimal PAS header and keeps a stable usag
 
   const brand = host.querySelector(".persistent-session-brand")!;
   expect(brand.textContent).toContain("소울스트림");
-  expect(brand.textContent).toContain("서소영 (PAS)");
+  expect(brand.textContent).toContain("새마음 (PAS)");
   expect(brand.textContent).not.toContain("대화 제목");
   expect(actionLabels()).toEqual(["영구 세션 바꾸기", "홈", "테마 전환", "주간 사용량", "설정"]);
 

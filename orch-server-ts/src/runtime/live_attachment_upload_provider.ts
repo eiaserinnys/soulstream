@@ -5,6 +5,7 @@ import type { AttachmentReadRouteOptions } from "../attachments/attachment_read_
 import type { AttachmentCommitRepository, OwnedAttachmentCommitService } from "../attachments/attachment_commit_contract.js";
 import type { SessionResourceAccessProvider, SessionResourceAccessRepository } from "../session/session_resource_access.js";
 import type { LiveAuthenticatedEmailResolver } from "./live_authenticated_user_resolver.js";
+import { normalizeEmailOrEmpty } from "../http/input_helpers.js";
 
 // Same pre-session shape as the legacy multipart path: an unsaved session is
 // addressed by a client-generated UUID v4, never by an arbitrary string.
@@ -23,7 +24,7 @@ export function createLiveAttachmentUploadOptions(input: {
     async resolveActor(request: FastifyRequest) {
       // Identity comes only from the shared credential resolver; body, query
       // and caller_info are never consulted here.
-      const email = normalizeEmail(await input.resolveEmail(request));
+      const email = normalizeEmailOrEmpty(await input.resolveEmail(request));
       if (email === "") return null;
       const actor = await input.readOptions.resolveActor(request);
       return actor.kind === "user" ? actor : null;
@@ -92,8 +93,4 @@ async function preSessionScope(
 
 function invalidUpload(): AttachmentUploadHttpError {
   return new AttachmentUploadHttpError(400, "invalid_upload", "첨부 업로드 등록 정보가 올바르지 않습니다");
-}
-
-function normalizeEmail(value: string | null): string {
-  return value?.trim().toLowerCase() ?? "";
 }

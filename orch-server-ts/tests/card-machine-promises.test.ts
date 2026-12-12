@@ -1,14 +1,21 @@
+import { readFile } from 'node:fs/promises';
 import { expect,it } from 'vitest';
 import { cardDecisionMachine } from '../src/cards/state/card_decision_machine.js';
 import { rowToStateValue } from '../src/cards/state/card_state_value.js';
 import { checkCardPromises, questionEntryMissing, cardEntryMissing, questionAnswersDiffer, questionAuthorCannotWithdraw, unrecordedLimitResume, shortLimitReservationMissing, questionEditChangesState, questionThreadChangesState, answerKindsShareResumeRule } from '../src/cards/state/card_machine_promises.js';
 import type { CardWorld } from '../src/cards/state/card_machine_world.js';
-const world=(status='blocked',question=true):CardWorld=>({snapshot:cardDecisionMachine.resolveState({value:rowToStateValue({status,blocked_kind:'question',assignee_kind:'session',archived:false},question?[{answer:null,withdrawn_at:null}]:[]),context:{}}),owner:'live',pas:'room',dismissed:false});
-it('keeps promises 1-가 through 5, the question edit and thread promise, and the known failure of promise 6',()=>{
+const world=(status='blocked',question=true):CardWorld=>({snapshot:cardDecisionMachine.resolveState({value:rowToStateValue({status,blocked_kind:'question',assignee_kind:'session',archived:false},question?[{answer:null,withdrawn_at:null}]:[]),context:{}}),owner:'live',pas:'room'});
+it('keeps promises 1-가 through 5, the question edit and thread promise, and promise 6',async()=>{
  const r=checkCardPromises();
  expect(r.promises.slice(0,5).map(p=>p.violations)).toEqual([0,0,0,0,0]);
  expect(r.cardEntryPromise.violations).toBe(0);
- expect(r.promises[5]!.violations).toBeGreaterThan(0);
+ const committed=JSON.parse(await readFile(new URL('../../docs/cards/generated/promises.json',import.meta.url),'utf8')) as {promises:{name:string;violations:number}[]};
+ const recorded=committed.promises.find(p=>p.name===r.promises[5]!.name);
+ expect(recorded,'promise 6 is recorded in promises.json').toBeDefined();
+ expect(r.promises[5]!.kept).toBe(true);
+ expect(r.promises[5]!.violations).toBe(0);
+ expect(r.promises[5]!.violations).toBe(recorded!.violations);
+ expect(checkCardPromises().promises[5]!.violations).toBe(recorded!.violations);
  expect(r.promises[6]!.violations).toBe(0);
  expect(r.promises[6]!.name).toBe('질문 제자리 고침, 되묻기, 덧붙이기와 질문 답은 열린 질문 수와 카드 상태를 바꾸지 않는다');
  expect(r.promises[7]!.violations).toBe(0);

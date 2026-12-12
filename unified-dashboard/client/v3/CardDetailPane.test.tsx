@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
+import { useDashboardStore } from "@seosoyoung/soul-ui";
 import { CardTimeline } from "./CardTimeline";
 import { CardSessionHistory } from "./CardSessionHistory";
 import { CardDetailPane, cardRequestMarkdown } from "./CardDetailPane";
@@ -13,7 +14,7 @@ vi.mock("@seosoyoung/soul-ui/cards/card-store", async importOriginal => {
  return {useCardStore: Object.assign((selector: (state: ReturnType<typeof actual.useCardStore.getState>) => unknown) => selector(actual.useCardStore.getState()), actual.useCardStore)};
 });
 function seed(status="review") {
- const card={id:"c",folderId:"f",title:"제목",request:"고정 원문",brief:"**해석**",status,blockedKind:null,version:1,createdAt:"2026-09-28",nodeId:"eiaserinnys",assigneeAgentId:"roselin"};
+ const card={id:"c",folderId:"f",title:"제목",request:"고정 원문",brief:"**해석**",status,blockedKind:null,version:1,createdAt:"2026-09-28",nodeId:"node-m",assigneeAgentId:"agent-q"};
  useCardStore.setState({byId:{c:card as never},details:{c:{card,reports:[{id:"new",title:"새 보고",format:"html",body:"<p>결론</p>",createdAt:"2026-09-30"},{id:"old",title:"옛 보고",format:"markdown",body:"이전\n\n![캡처](https://example.test/a.png)",createdAt:"2026-09-29"}],questions:[{id:"q",text:"어느 쪽?",options:["A","B"],answer:"A",askedAt:"2026-09-28T01:00:00Z",answeredAt:"2026-09-28T02:00:00Z"}],comments:[{id:"comment",authorKind:"user",kind:"spoken",body:"추가 지시",createdAt:"2026-09-30T03:00:00Z"}],sessions:[]} as never}});
 }
 afterEach(()=>{useCardStore.getState().reset();lookup.sessions=[];lookup.loading=false;});
@@ -27,7 +28,10 @@ describe("card final UX",()=>{
   expect(html.indexOf("옛 보고")).toBeLessThan(html.indexOf("새 보고"));
   expect(html).not.toContain('sandbox="allow-scripts"');
   expect(html).not.toContain('data-report-id="new" open');
+  expect(renderPane()).not.toContain('<textarea');
+  useDashboardStore.setState({drafts:{"composer:card-comment:c":"펼쳐 둔 초안"}});
   expect(renderPane()).toContain('aria-label="커멘트"');
+  useDashboardStore.setState({drafts:{}});
   expect(html).not.toContain('aria-label="카드 섹션"');
 
  });

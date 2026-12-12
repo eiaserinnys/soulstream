@@ -9,7 +9,7 @@ import { SessionStoryCompletionSweep } from
   "../src/turn-summary/session_story_completion_sweep.js";
 import { TurnSummaryConfigService, type TurnSummaryConfig } from
   "../src/turn-summary/turn_summary_config.js";
-import { repositoryModelCatalog } from "./helpers/model_catalog.js";
+import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 import { summarySettingsReader } from "./helpers/summary_settings.js";
 
 const CONFIG = {
@@ -31,7 +31,7 @@ describe("SessionStoryCompletionSweep", () => {
       const sweep = new SessionStoryCompletionSweep({
         repository: { listCompletedFoldCandidates: vi.fn() },
         folder: { foldCompletedIfNeeded: vi.fn() },
-        configService: new TurnSummaryConfigService(path, { warn: vi.fn() }, repositoryModelCatalog(), summarySettingsReader()),
+        configService: new TurnSummaryConfigService(path, { warn: vi.fn() }, sampleModelCatalogStore(), summarySettingsReader()),
         logger: { warn: vi.fn() },
       });
 

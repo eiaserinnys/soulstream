@@ -12,7 +12,6 @@ import Fastify from "fastify";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createApp } from "../src/app.js";
-import { parseOrchServerConfig } from "../src/config.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { ConversationHistory } from "../src/conversation/conversation_history.js";
 import { ExternalAccessGrantRepository } from
@@ -32,6 +31,7 @@ import {
   createFullSchemaPostgresHarness,
   type FullSchemaPostgresHarness,
 } from "./board_yjs_postgres_harness.js";
+import { createTestOrchConfig } from "./orch_test_config.js";
 
 const OWNER_EMAIL = "owner@example.com";
 const TARGET_SESSION = "inbound-async-target";
@@ -40,11 +40,7 @@ const PUBLIC_URL = "https://soulstream.example.test/";
 /** An answer slower than this means the route waited for the dispatch. */
 const ANSWER_DEADLINE_MS = 2_000;
 
-const config = parseOrchServerConfig({
-  environment: "test",
-  databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
-  authBearerToken: "test-token",
-});
+const config = createTestOrchConfig();
 
 interface Call {
   targetSessionId: string;
@@ -158,8 +154,8 @@ describe("inbound admission answers before the session delivery", () => {
     `;
     await db.sql`
       INSERT INTO sessions (session_id, display_name, agent_id, status)
-      VALUES (${TARGET_SESSION}, '비동기 대상', 'roselin', 'running'),
-             (${OTHER_SESSION}, '다른 대상', 'roselin', 'running')
+      VALUES (${TARGET_SESSION}, '비동기 대상', 'agent-q', 'running'),
+             (${OTHER_SESSION}, '다른 대상', 'agent-q', 'running')
     `;
   });
 

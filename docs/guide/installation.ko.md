@@ -28,7 +28,7 @@ Linux 한 줄 설치와 업데이트, Tailscale Serve, 제거를 비롯해 Windo
 bash -c 'set -euo pipefail; (command -v curl >/dev/null 2>&1 && test -f /etc/ssl/certs/ca-certificates.crt) || (apt-get update && apt-get install -y curl ca-certificates); tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT; curl -fsSL https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install.sh -o "$tmp"; bash "$tmp" --backends claude,codex'
 ```
 
-`--backends`에는 `claude`, `codex`, `antigravity` 중 사용할 백엔드를 쉼표로 구분해 적습니다 (기본값은 `claude,codex`). 첫 번째 백엔드는 기본 `seosoyoung` 및 `seosoyoung-pas` 프로필에서 씁니다. `--ref`와 `--atom-ref`를 생략하면 Soulstream과 atom 모두 검증된 `origin/beta` 브랜치에서 설치합니다. 최신 개발 커밋을 쓰려면 `beta` 대신 `main`에서 `install.sh`를 내려받고 `--ref main --atom-ref main`을 함께 넘기세요. Soulstream은 `--ref <ref>`, atom은 `--atom-ref <ref>`로 브랜치, 태그, 커밋을 고정할 수도 있습니다.
+`--backends`에는 `claude`, `codex`, `antigravity` 중 사용할 백엔드를 쉼표로 구분해 적습니다 (기본값은 `claude,codex`). 기본 영구 세션의 에이전트는 기본 에이전트 세트의 PAS 에이전트인 서소영 (PAS) (`seosoyoung-pas`)입니다. `--ref`와 `--atom-ref`를 생략하면 Soulstream과 atom 모두 검증된 `origin/beta` 브랜치에서 설치합니다. 최신 개발 커밋을 쓰려면 `beta` 대신 `main`에서 `install.sh`를 내려받고 `--ref main --atom-ref main`을 함께 넘기세요. Soulstream은 `--ref <ref>`, atom은 `--atom-ref <ref>`로 브랜치, 태그, 커밋을 고정할 수도 있습니다.
 
 `--worker-port <port>` (1024~65534, 기본값 `4205`)는 워커가 로컬에서 연결을 받는 포트를 바꿉니다. MCP 포트는 바로 다음 번호 (`4206`이 기본값)입니다. WSL 등 같은 컴퓨터의 다른 Soulstream 워커가 `4205`를 이미 쓰고 있다면 이 옵션을 사용하세요. 이 옵션을 생략하고 다시 실행하면 이전 설치의 포트를 유지합니다.
 
@@ -47,8 +47,7 @@ Soulstream 대시보드와 atom은 관리자 비밀번호를 함께 씁니다.
 - Soulstream 대시보드, 오케스트레이터, 워커.
 - 지침과 스킬을 저장하는 지식 트리 atom (`/home/soulstream/atom`, 루프백 포트 `4200`)과 전용 PostgreSQL 데이터베이스, API 키.
 - atom의 기본 지침과 스킬.
-- 기본 에이전트 프로필 `seosoyoung`, `seosoyoung-pas`.
-- 선택한 백엔드별 기본 프로필 (`claude-default`, `codex-default`, `antigravity-default`). `claude`를 선택하면 `card-orchestrator`도 추가합니다.
+- 선택한 백엔드별 기본 에이전트 (`claude-default`, `codex-default`, `antigravity-default`). 대시보드 설정에서 고칠 수 있는 중앙 에이전트 프로필로 만듭니다. 다시 실행해도 이미 있는 프로필은 그대로 두고, 오래된 로컬 프로필 파일이 있든 없든 없는 프로필만 중앙에 만듭니다. 이에 더해 기본 지침과 한 벌인 기본 에이전트 세트도 만듭니다. 목록과 조건은 [Default agents created by the installers](configuration.md#default-agents-created-by-the-installers) 절을 보세요.
 - 설치 시 활성화하고 시작하는 systemd 서비스 세 개 (`soulstream-atom.service`, `soulstream-orch.service`, `soulstream-worker.service`).
 
 설치기는 필요한 패키지를 설치하고 `soulstream` 사용자를 만듭니다. Node.js와 선택한 CLI, PostgreSQL을 준비하고 Soulstream과 atom 저장소를 복제합니다. atom을 빌드하고 시작한 뒤 API 키를 발급하고 기본 지침을 불러옵니다. 이어서 Soulstream을 설정하고 빌드해 스키마를 초기화하고 systemd로 시작합니다. 로컬 작업 폴더를 만들고 서비스 연결과 인증을 확인합니다. 로그는 `/var/log/soulstream-install.log`에 있습니다.
@@ -62,7 +61,7 @@ Soulstream 대시보드와 atom은 관리자 비밀번호를 함께 씁니다.
 
 설치가 끝나기 전에 모델 프리셋 상태를 새로 고칩니다. 최대 6회 시도하며 요청당 60초, 재시도 간격은 10초입니다. 새로 고침에 실패해도 설치는 계속됩니다.
 
-설치 후 대시보드에서 **설정 → 코딩 에이전트 연결**을 열면 서버 명령 없이 Claude, Codex, Antigravity를 연결할 수 있습니다. 해당 노드의 모델 프리셋은 바로 갱신됩니다.
+설치 후 대시보드에서 **설정 → AI 연결과 사용량**을 열면 서버 명령 없이 Claude, Codex, Antigravity를 연결할 수 있습니다. 해당 노드의 모델 프리셋은 바로 갱신됩니다.
 
 - **Claude**는 설치기가 활성화한 계정 풀을 사용합니다. 계정이 0개여도 됩니다. Claude 행을 펼치고 **계정 추가**를 누르세요. 풀 저장소가 아직 없으면 워커가 시작할 때마다 기존 `~/.claude/.credentials.json`을 가져오려고 시도하며, 계정 확인에 실패하면 건너뜁니다.
 - **Codex**는 기기 코드 인증을 사용합니다. 대시보드가 표시하는 URL을 열고 일회용 코드를 입력하세요. 기기 코드 인증이 꺼졌다고 표시되면 ChatGPT 설정의 보안에서 켠 뒤 다시 시도하세요.
@@ -80,7 +79,7 @@ ssh -L 127.0.0.1:5200:127.0.0.1:5200 -L 127.0.0.1:4200:127.0.0.1:4200 <user>@<se
 
 Soulstream은 `http://127.0.0.1:5200`, atom은 `http://127.0.0.1:4200`에서 같은 관리자 비밀번호로 엽니다. 설치 중 입력했거나 터미널에 한 번 표시된 생성 비밀번호를 쓰세요. 비대화형으로 설치했거나 나중에 비밀번호를 확인하려면 서버에서 `sudo cat /home/soulstream/soulstream/.admin-password`를 실행하세요. 대시보드 도구 모음의 **atom 열기**를 누르면 새 탭에서 atom (`ATOM_PUBLIC_URL`)이 열립니다.
 
-새 브라우저에서는 대시보드가 기본적으로 영구 비서 세션 화면 (`/persistent`)을 엽니다. **설정 → 화면과 읽기**에서 바꿀 수 있습니다. 설치기가 `PERSISTENT_SESSION_BOOTSTRAP=true`로 설정하므로 첫 코딩 에이전트를 연결하면 대시보드가 기본 영구 세션 (`seosoyoung-pas`)을 하나 만들어 엽니다.
+새 브라우저에서는 대시보드가 기본적으로 영구 비서 세션 화면 (`/persistent`)을 엽니다. **설정 → 화면과 읽기**에서 바꿀 수 있습니다. 설치기가 `PERSISTENT_SESSION_BOOTSTRAP=true`로 설정하므로 첫 코딩 에이전트를 연결하면 대시보드가 기본 에이전트 세트의 PAS 에이전트인 서소영 (PAS) (`seosoyoung-pas`)로 기본 영구 세션을 하나 만들어 엽니다.
 
 <a id="updating"></a>
 ### 업데이트
@@ -184,8 +183,8 @@ Linux 설치기는 서버에서 매번 허락을 묻지 않고 파일을 편집�
 
 설치된 워커 설정은 `/home/soulstream/soulstream/.env.soul-server-ts`에 `SESSION_ISOLATION_MODE=off`를 설정하므로 세션은 격리 없이 실행됩니다. 다음 설정에서는 백엔드마다 승인 요청 없이 실행됩니다.
 
-- **Claude**의 권한 모드 기본값은 `bypassPermissions`이며 SDK 옵션 `allowDangerouslySkipPermissions`가 설정됩니다. 에이전트 프로필에서 `claude_permission_mode`로 바꿀 수 있습니다. 설치된 프로필은 기본값을 사용합니다.
-- **Codex**를 쓰려면 `codex`를 선택합니다. 설치기는 `CODEX_ADAPTER_MODE=app-server`를 설정합니다. 스레드는 `approvalPolicy: "never"`와 `sandbox: "danger-full-access"`로 시작하고 턴은 `sandboxPolicy: { type: "dangerFullAccess" }`를 사용합니다. SDK 전송에서는 `approvalPolicy: "never"`와 `sandboxMode: "danger-full-access"`를 사용합니다.
+- **Claude**의 권한 모드 기본값은 `bypassPermissions`이며 SDK 옵션 `allowDangerouslySkipPermissions`가 설정됩니다. 에이전트 프로필에서 `claude_permission_mode`로 바꿀 수 있습니다. 설치기는 이 값을 정하지 않습니다.
+- **Codex**를 쓰려면 `codex`를 선택합니다. 설치기는 `CODEX_ADAPTER_MODE=app-server`를 설정합니다. 스레드는 `approvalPolicy: "never"`와 `sandbox: "danger-full-access"`로 시작하고 턴은 `sandboxPolicy: { type: "dangerFullAccess" }`를 사용합니다.
 - **Antigravity**의 `agy`는 `--dangerously-skip-permissions`로 시작합니다.
 
 에이전트는 `soulstream` 계정으로 접근할 수 있는 곳에서 파일을 편집하고 명령을 실행합니다. 설치기가 서비스에 만든 파일은 `soulstream` 소유이므로 에이전트가 읽을 수 있습니다. `0600` 권한은 다른 사용자의 접근을 차단합니다.
@@ -201,7 +200,7 @@ Linux 설치기는 서버에서 매번 허락을 묻지 않고 파일을 편집�
 <a id="requirements"></a>
 ## 요구 사항
 
-- **Node.js** 22.5 이상 (`>=22.5`).
+- **Node.js** 24 이상 (`>=24`).
 - **pnpm** `10.32.1` (`corepack enable`로 관리).
 - **PostgreSQL**은 `orch-server-ts`의 원본 데이터 저장에 필요합니다. 실행 워커 (`soul-server-ts`)는 PostgreSQL에 연결하지 않습니다.
 - **Python** 3.11 이상 (Windows 워커 설치기가 확인).
@@ -212,16 +211,16 @@ Linux 설치기는 서버에서 매번 허락을 묻지 않고 파일을 편집�
 PowerShell 설치기 ([`install/install-windows.ps1`](../../install/install-windows.ps1))는 오케스트레이터, 로컬 워커, atom, 대시보드를 Windows 컴퓨터 한 대에 직접 설치합니다. Docker와 WSL 없이 실행할 수 있습니다. x64의 Windows 10 또는 11에서 PowerShell을 관리자 권한으로 여세요. Windows PowerShell 5.1과 PowerShell 7 모두 실행 정책에 상관없이 사용할 수 있습니다. 여유 RAM 약 4 GB, 디스크 약 10 GB를 확보하세요.
 
 ```powershell
-irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1 | iex
+irm https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1 | iex
 ```
 
 옵션을 넘기려면 스크립트 블록으로 실행하세요.
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/install-windows.ps1'))) -WorkerPort 4305
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/install-windows.ps1'))) -WorkerPort 4305
 ```
 
-설치기는 Soulstream과 atom의 `main` 채널을 따릅니다.
+`-Ref`와 `-AtomRef`를 생략하면 Soulstream과 atom 모두 검증된 `origin/beta` 브랜치에서 설치합니다. 최신 개발 커밋을 쓰려면 `-Ref main -AtomRef main`을 함께 넘기세요.
 
 | 매개변수 | 기본값 | 설명 |
 | --- | --- | --- |
@@ -229,24 +228,24 @@ irm https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/instal
 | `-WorkerPort` | `4205` | 워커 포트. 내부 MCP 포트는 바로 다음 번호입니다 |
 | `-Backends` | `claude,codex` | 설정할 코딩 에이전트. Windows는 Antigravity를 지원하지 않습니다 |
 | `-PublicUrl`, `-AtomPublicUrl` | `http://127.0.0.1:5200`, `http://127.0.0.1:4200` | 리버스 프록시처럼 기본 주소와 다른 곳에서 대시보드와 atom을 열 때 쓸 주소입니다. 각각 경로 없는 `http://` 또는 `https://` 오리진을 지정하세요. 서버는 계속 `5200`과 `4200`에서 연결을 받습니다 |
-| `-Ref`, `-AtomRef` | `main` | Soulstream과 atom의 브랜치, 태그 또는 커밋 |
-| `-PostgresPassword` | 없음 | 기존 PostgreSQL 17의 슈퍼유저 비밀번호 |
+| `-Ref`, `-AtomRef` | `beta` | Soulstream과 atom의 브랜치, 태그 또는 커밋 |
+| `-PostgresPassword` | 없음 | PostgreSQL 17의 슈퍼유저 비밀번호. 기존 서비스가 있으면 이 값으로 로그인합니다. 설치기가 PostgreSQL을 직접 설치할 때는 이 값으로 설정합니다(한 줄의 인쇄 가능한 ASCII만 가능하며, 다른 값이면 설치를 시작하기 전에 멈춥니다). 없으면 무작위 비밀번호를 만듭니다 |
 | `-AdminPasswordFile` | 없음 | 관리자 비밀번호가 든 한 줄짜리 파일. 생략하면 비밀번호를 생성합니다 |
 | `-Lang` | 저장하거나 감지한 언어 | 전체 설치에 사용할 [설치 언어](#installer-language) |
 | `-NonInteractive` | 꺼짐 | 입력을 묻지 않습니다 |
 
 설치 항목은 다음과 같습니다.
 
-- `winget`으로 설치하는 누락 도구. Node.js 22.5 이상, Git, Python 3.11 이상, pnpm `10.32.1`입니다.
-- PostgreSQL 17. 기존 `postgresql-x64-17` 서비스가 있으면 사용하고 자동 시작을 설정합니다. 없으면 `localhost`에서만 연결을 받도록 설치하고 슈퍼유저 비밀번호를 `<InstallRoot>\.postgres-superuser-password`에 저장합니다.
+- `winget`으로 설치하는 누락 도구. Node.js 24 이상 26 미만(없으면 Node.js 24 설치), Git, Python 3.11 이상, pnpm `10.32.1`입니다.
+- PostgreSQL 17. 기존 `postgresql-x64-17` 서비스가 있으면 사용하고 자동 시작을 설정합니다. 없으면 `localhost`에서만 연결을 받도록 설치하고 슈퍼유저 비밀번호를 `<InstallRoot>\.postgres-superuser-password`에 저장합니다. 비밀번호는 `winget` 명령줄이 아니라 임시 파일로 PostgreSQL 설치기에 전달하며, `<InstallRoot>\logs`의 설치기 로그 사본에서는 가립니다. `-PostgresPassword` 없이 기존 설치를 다시 설치하면 이 파일, 그다음 `%USERPROFILE%\.soulstream-postgres-superuser-password`(아래 제거 참고) 순으로 비밀번호를 읽습니다.
 - `soulstream`과 `atom` 데이터베이스 및 `soulstream` 역할.
 - `<InstallRoot>\soulstream`과 `<InstallRoot>\atom`에 소스에서 빌드한 Soulstream과 atom. 에이전트 작업 공간은 `<InstallRoot>\workspace`입니다.
 - 선택했고 아직 설치하지 않은 Claude Code CLI (공식 Windows 설치기)와 Codex CLI (`npm install -g @openai/codex`). 기존 CLI와 사용자 폴더 설정은 보존합니다. Claude 설치기는 `claude.exe`를 `%USERPROFILE%\.local\bin`에 두며 `PATH`에 추가하지 않습니다. 워커는 해당 위치에서 찾고 사용자 `PATH`는 그대로입니다. 선택한 CLI가 여전히 없으면 설치를 중단하고 CLI 설치 방법이나 `-Backends`에서 제외하는 방법을 표시합니다.
 - `<InstallRoot>\venv`의 [Haniel](https://github.com/eiaserinnys/haniel). atom (`4200`), 오케스트레이터 (`5200`), 워커를 세 서비스로 실행합니다. 모두 `127.0.0.1`에서만 연결을 받습니다. 포트가 이미 사용 중이면 사용 중인 프로그램을 표시하고 중단합니다.
 
-설치가 끝나면 `http://127.0.0.1:5200`을 열고 관리자 비밀번호로 로그인하세요. 비밀번호는 끝에 표시되며 `<InstallRoot>\soulstream\.admin-password`에 저장됩니다. atom은 같은 비밀번호로 `http://127.0.0.1:4200`에서 열립니다. atom 대시보드 빌드가 실패하면 atom API는 계속 동작하고 Soulstream 대시보드는 atom 링크를 숨깁니다. 설치기는 이 사실을 Notes에 표시합니다.
+설치가 끝나면 `http://127.0.0.1:5200`을 열고 관리자 비밀번호로 로그인하세요. 비밀번호는 화면에 표시하지 않고, 설치기가 저장 파일 `<InstallRoot>\soulstream\.admin-password`의 경로를 알려 줍니다. atom은 같은 비밀번호로 `http://127.0.0.1:4200`에서 열립니다. atom 대시보드 빌드가 실패하면 atom API는 계속 동작하고 Soulstream 대시보드는 atom 링크를 숨깁니다. 설치기는 이 사실을 Notes에 표시합니다.
 
-Soulstream은 `<InstallRoot>\agent-home`에 Claude와 Codex 로그인 정보를 따로 보관하므로 사용자의 Claude Code 및 Codex CLI 로그인은 그대로입니다. 설치 후 대시보드에서 한 번 로그인하세요. 코딩 에이전트를 연결하려면 **설정 → 코딩 에이전트 연결**을 여세요. Claude 행을 펼쳐 **계정 추가**를 누르세요. Codex는 대시보드에 표시되는 URL을 열어 일회용 코드를 입력하세요.
+Soulstream은 `<InstallRoot>\agent-home`에 Claude와 Codex 로그인 정보를 따로 보관하므로 사용자의 Claude Code 및 Codex CLI 로그인은 그대로입니다. 설치 후 대시보드에서 한 번 로그인하세요. 코딩 에이전트를 연결하려면 **설정 → AI 연결과 사용량**을 여세요. Claude 행을 펼쳐 **계정 추가**를 누르세요. Codex는 대시보드에 표시되는 URL을 열어 일회용 코드를 입력하세요.
 
 Soulstream은 Windows에 로그인할 때 `SoulstreamServer` 예약 작업으로 시작합니다. Windows 비밀번호를 저장하지 않으므로 로그인 중에만 실행됩니다. 설치기는 예약 작업을 바로 시작합니다. 현재 세션에서 작업이 시작되지 않으면 안내를 표시하고 Soulstream을 직접 시작합니다. 다음 로그인부터 예약 작업이 시작을 맡습니다.
 
@@ -257,10 +256,10 @@ Windows에서는 세션 격리가 꺼져 있으며 세션은 별도 러너가 �
 제거하려면 관리자 권한 PowerShell에서 아래 명령을 실행하세요. 다른 경로에 설치했다면 `-InstallRoot <folder>`를, 설치기가 PostgreSQL을 설치하지 않았다면 `-PostgresPassword <password>`를 추가하세요. PostgreSQL 비밀번호가 필요하고 인자가 없으면 입력을 요청합니다.
 
 ```powershell
-& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/main/install/uninstall-windows.ps1')))
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/eiaserinnys/soulstream/beta/install/uninstall-windows.ps1')))
 ```
 
-제거기는 예약 작업과 관련 프로세스를 멈추고 삭제한 뒤 `soulstream`과 `atom` 데이터베이스, `soulstream` 역할, 설치 폴더를 삭제합니다. PostgreSQL과 코딩 에이전트 CLI는 남습니다. 제거기는 설치 폴더에 `.soulstream-windows-install` 표시가 있을 때만 작동하므로 `%LOCALAPPDATA%\Soulstream`의 Soulstream 데스크톱 앱은 보존됩니다.
+제거기는 예약 작업과 관련 프로세스를 멈추고 삭제한 뒤 `soulstream`과 `atom` 데이터베이스, `soulstream` 역할, 설치 폴더를 삭제합니다. PostgreSQL과 코딩 에이전트 CLI는 남습니다. 설치 폴더를 지우기 전에 PostgreSQL 슈퍼유저 비밀번호 파일을 `%USERPROFILE%\.soulstream-postgres-superuser-password`(현재 사용자만 읽기)로 옮기고 비밀번호가 아니라 이 경로만 표시하며, 다음 설치가 여기서 읽습니다. 제거기는 설치 폴더에 `.soulstream-windows-install` 표시가 있을 때만 작동하므로 `%LOCALAPPDATA%\Soulstream`의 Soulstream 데스크톱 앱은 보존됩니다.
 
 로그는 `<InstallRoot>\logs`에 있습니다. `haniel.log`, `haniel.out.log`, `haniel.err.log`와 각 서비스 로그 (`atom.log`, `orch.log`, `worker.log`)가 있습니다. 단계가 실패하면 설치기가 관련 로그 끝부분을 출력합니다.
 
@@ -269,7 +268,7 @@ Windows에서는 세션 격리가 꺼져 있으며 세션은 별도 러너가 �
 
 PowerShell 설치기 ([`install/install.ps1`](../../install/install.ps1))는 Windows의 `soul-server-ts` 워커를 기존 원격 `orch-server-ts` 제어 서버에 등록합니다. 이 스크립트는 워커를 설정합니다. 오케스트레이터 설치와 데이터베이스 마이그레이션은 원격 서버에서 관리합니다.
 
-설치 전에 Python 3.11 이상과 Node.js 22.5 이상을 확인합니다. Claude Code CLI, [Haniel](https://github.com/eiaserinnys/haniel), pnpm `10.32.1`이 없으면 설치합니다. `haniel.yaml`과 `.env.soul-server-ts`를 만들고 `soul-server-ts`를 빌드한 뒤 워커 서비스를 시작합니다.
+설치 전에 Python 3.11 이상과 Node.js 24 이상을 확인합니다. Claude Code CLI, [Haniel](https://github.com/eiaserinnys/haniel), pnpm `10.32.1`이 없으면 설치합니다. `haniel.yaml`과 `.env.soul-server-ts`를 만들고 `soul-server-ts`를 빌드한 뒤 워커 서비스를 시작합니다.
 
 대화형 설치는 다음 명령을 실행하세요.
 
@@ -306,11 +305,7 @@ corepack enable
 pnpm install --frozen-lockfile
 ```
 
-2. 로컬 워커의 예제 에이전트 레지스트리를 복사하세요.
-
-```bash
-cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
-```
+2. 서비스를 시작한 뒤 대시보드 설정에서 에이전트 프로필을 구성하세요.
 
 3. 저장소 루트에 워커용 `.env.soul-server-ts`를 만드세요. 빌드 전에 준비해야 합니다. 빌드는 이 파일의 지문을 릴리스 매니페스트에 기록합니다. 이후 파일이 달라지면 워커가 `release manifest mismatch: deployment_env_identity` 오류를 표시하고 시작을 중단합니다.
 
@@ -318,7 +313,7 @@ cp soul-server-ts/config/agents.yaml.example soul-server-ts/config/agents.yaml
 SOULSTREAM_NODE_ID=local-worker
 SOULSTREAM_UPSTREAM_URL=ws://127.0.0.1:5200/ws/node
 EVENT_OUTBOX_DIR=.local/event-outbox
-AGENTS_CONFIG_PATH=soul-server-ts/config/agents.yaml
+AGENTS_CONFIG_PATH=config/agents.yaml
 MCP_ENABLED=true
 MCP_PATH=/mcp
 MCP_INTERNAL_PORT=4206

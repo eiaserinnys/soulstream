@@ -1,11 +1,10 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createServer, type AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerSessionQueryTools } from "../../src/mcp/tools/session_query.js";
 import { registerSessionMgmtTools } from "../../src/mcp/tools/session_mgmt.js";
 import { registerCatalogTools } from "../../src/mcp/tools/catalog.js";
-import { withMcpRequestContext, type McpRequestContext } from "../../src/mcp/request_context.js";
+import type { McpRequestContext } from "../../src/mcp/request_context.js";
+import { callThroughMcpClient } from "../helpers/mcp_roundtrip_cases.js";
 import { createSessionRoundtripFixture } from "./session-roundtrip-fixture.js";
 
 const parent: McpRequestContext = { callerSessionId: "parent" };
@@ -48,14 +47,9 @@ describe("session MCP roundtrip", () => {
   beforeAll(async () => { h = await createSessionRoundtripFixture(); });
   afterAll(async () => { await h?.app.close(); });
   async function call(name: string, args: Record<string, unknown>, context = parent) {
-    const server = new McpServer({ name: "session-parity", version: "1" });
-    registerSessionQueryTools(server, h.runtime); registerSessionMgmtTools(server, h.runtime); registerCatalogTools(server, h.runtime);
-    const client = new Client({ name: "session-parity-client", version: "1" });
-    const [ct, st] = InMemoryTransport.createLinkedPair();
-    try {
-      await server.connect(st); await client.connect(ct);
-      return await withMcpRequestContext(context, () => client.callTool({ name, arguments: args }));
-    } finally { await client.close(); await server.close(); }
+    return callThroughMcpClient(server => {
+      registerSessionQueryTools(server, h.runtime); registerSessionMgmtTools(server, h.runtime); registerCatalogTools(server, h.runtime);
+    }, context, name, args);
   }
   async function roundtrip(name: string, args: Record<string, unknown>, context = parent, settings = {}) {
     h.reset(settings); const next = await call(name, args, context);
@@ -79,12 +73,18 @@ describe("session MCP roundtrip", () => {
   });
   it("returns a structured error when remote deletion cannot reach the orchestrator", async () => {
     h.reset(); const orch = h.runtime.orch;
-    h.runtime.orch = { ...orch!, baseUrl: "http://127.0.0.1:1" };
+    // A closed fixed port may hang instead of refusing the connection in some environments.
+    const dropper = createServer(socket => socket.destroy());
+    await new Promise<void>(resolve => dropper.listen(0, "127.0.0.1", resolve));
+    h.runtime.orch = { ...orch!, baseUrl: `http://127.0.0.1:${(dropper.address() as AddressInfo).port}` };
     try {
       const result = await call("delete_session", { session_id: "child" });
       expect(result.isError).toBe(true); expect(result.structuredContent).toEqual({ error: "fetch failed" });
       expect(h.sessions().child).toBeDefined(); expect(h.notifications).toEqual([]);
-    } finally { h.runtime.orch = orch; }
+    } finally {
+      h.runtime.orch = orch;
+      await new Promise<void>(resolve => dropper.close(() => resolve()));
+    }
   });
   it("relays remote running deletion to the orchestrator without a node-side refusal", async () => {
     h.reset({ status: "running" }); const result = await call("delete_session", { session_id: "child" });

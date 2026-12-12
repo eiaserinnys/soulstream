@@ -6,7 +6,8 @@
     "research": "Research summary",
     "largeTable": "Long table",
     "flow": "Flow",
-    "media": "Images and HTML"
+    "media": "Images and HTML",
+    "live": "Live bindings"
   },
   "shortLabelWithFull": "{{short}} ({{full}})",
   "chat": {
@@ -15,7 +16,10 @@
     "tokens": "Tokens {{total}}",
     "awaySummary": "※ Summary:",
     "historyLoading": "Loading earlier messages",
-    "historyRetry": "Couldn’t load earlier messages. Retry",
+    "historyFailed": "Couldn’t load earlier messages.",
+    "historyRetry": "Retry",
+    "archiveThawing": "Loading archived history",
+    "archiveUnavailable": "Couldn’t load the archived tool history. The conversation is still shown.",
     "question": "Question",
     "timedOut": "⏱️ Timed out",
     "answered": "Answered",
@@ -64,6 +68,7 @@
     "messagePlaceholder": "Type a message",
     "send": "Send",
     "continue": "Continue conversation",
+    "notice": "Notice",
     "externalConnection": "External integration",
     "webhook": "Webhook",
     "accessLink": "Access link",
@@ -159,7 +164,45 @@
     "defaultTextOnError": "Couldn’t display the UI. Showing the default text.",
     "savedTextOnError": "Couldn’t display the UI. Showing the saved text.",
     "defaultTextOnVersion": "This version shows the default text.",
-    "assumptions": "Assumptions:"
+    "assumptions": "Assumptions:",
+    "live": {
+      "indicator": "Live",
+      "asOf": "As of {{time}}",
+      "retry": "Reload",
+      "deleted": "Deleted",
+      "deletedCard": "Deleted card",
+      "connected": "Connected",
+      "disconnected": "Offline",
+      "sessionCount_one": "{{count, number}} session",
+      "sessionCount_other": "{{count, number}} sessions",
+      "cpu": "CPU",
+      "cpuValue": "CPU {{value}}%",
+      "cores_one": "{{count, number}} core",
+      "cores_other": "{{count, number}} cores",
+      "memory": "Memory",
+      "memoryOf": "of {{total}} GiB",
+      "diskFree": "Free disk",
+      "diskThreshold": "Threshold {{value}} GiB",
+      "forbidden": {
+        "card_list": "You don't have access to this folder",
+        "card": "You don't have access to this card",
+        "session": "You don't have access to this session",
+        "node": "You don't have access to nodes"
+      },
+      "failed": {
+        "card_list": "Couldn't load the cards",
+        "card": "Couldn't load the card",
+        "session": "Couldn't load the sessions",
+        "node": "Couldn't load the nodes"
+      },
+      "empty": {
+        "card_list": "No open cards",
+        "cards": "No cards",
+        "session": "No sessions",
+        "node": "No nodes",
+        "resources": "No resource data"
+      }
+    }
   },
   "folder": {
     "new": "New folder",

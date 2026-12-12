@@ -51,7 +51,11 @@ type NotificationPublication = Awaited<
  * - 재생 원장에 이미 반영된 전송은 `{suppressed: true}`.
  * - running task는 실제 전달 또는 queue/defer 결과를 반환한다.
  */
-export type AddInterventionResult =
+export type AddInterventionResult = InterventionOutcome & {
+  deliveryLedgerDeferred?: true;
+};
+
+type InterventionOutcome =
   | RunningInterventionResult
   | { delivered: true; reason: string }
   | { autoResumed: true }
@@ -92,6 +96,9 @@ export interface AddInterventionParams {
   callerTurnId?: string;
   deliveryCreatedAt?: string;
   deliveryAttemptToken?: string;
+  deliveryPreDispatched?: boolean;
+  deliveryPayloadHash?: string;
+  deliveryAttemptCount?: number;
   followupAttempt?: number;
   followupKey?: string;
   followupTaskIds?: string[];
@@ -242,6 +249,9 @@ export class TaskInterventionRoute {
     const message = admission.kind === "admitted"
       ? hydrateStoredDeliveryMessage(initialMessage, admission.row)
       : initialMessage;
+    const ledgerDeferral = admission.kind === "admitted" && admission.preDispatched
+      ? { deliveryLedgerDeferred: true as const }
+      : {};
 
     let ledgerResultRecorded = false;
     let deferredResume: {
@@ -412,7 +422,7 @@ export class TaskInterventionRoute {
       if (notificationDisposition === "auto_resume" && notificationPublication) {
         await this.projectNotificationPublication(admission, notificationPublication);
       }
-      return result;
+      return { ...result, ...ledgerDeferral };
     } catch (err) {
       if (err instanceof ExecutionAdmissionInFlightError) {
         const queuePosition = interventionQueuePosition(task, message);
@@ -437,6 +447,7 @@ export class TaskInterventionRoute {
             queuePosition,
             consumeWhen: "next_turn",
             reason: "execution_admission_in_flight",
+            ...ledgerDeferral,
           };
         }
       }

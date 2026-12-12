@@ -7,10 +7,10 @@ import {
 
 it("retains validated external ownership evidence on an internal delegation without changing agent user_id", () => {
   const result = buildCallerInfoFromCallerSession({ nodeId: "node",
-    taskManager: { getTask: () => ({ profileId: "roselin", callerInfo: { source: "dot", email: "person@example.test", external_agent_id: "registered-dot" } }) },
-    agentRegistry: { get: () => ({ id: "roselin", name: "로젤린" }) },
+    taskManager: { getTask: () => ({ profileId: "agent-q", callerInfo: { source: "dot", email: "person@example.test", external_agent_id: "registered-dot" } }) },
+    agentRegistry: { get: () => ({ id: "agent-q", name: "라온빈" }) },
   }, "stored-parent");
-  expect(result).toMatchObject({ source: "agent", agent_id: "roselin", user_id: "roselin", display_name: "로젤린",
+  expect(result).toMatchObject({ source: "agent", agent_id: "agent-q", user_id: "agent-q", display_name: "라온빈",
     email: "person@example.test", external_agent_id: "registered-dot" });
 });
 import { assertRunnerJsonValue } from "../src/runner/frame_protocol.js";
@@ -28,11 +28,11 @@ describe("buildAgentCallerInfo", () => {
 
   it("agent_node를 항상 그대로 채운다", () => {
     const info = buildAgentCallerInfo({
-      agentNode: "eiaserinnys",
+      agentNode: "node-m",
       agentId: null,
       agentName: null,
     });
-    expect(info.agent_node).toBe("eiaserinnys");
+    expect(info.agent_node).toBe("node-m");
   });
 
   it("agent_id/agent_name이 null이면 builder가 undefined로 변환 (JSON.stringify에서 키 omit)", () => {
@@ -57,33 +57,33 @@ describe("buildAgentCallerInfo", () => {
 
   it("portraitPath와 agentId가 모두 truthy면 avatar_url 부여", () => {
     const info = buildAgentCallerInfo({
-      agentNode: "eiaserinnys",
-      agentId: "roselin",
-      agentName: "로젤린",
-      portraitPath: "/some/path.png",
+      agentNode: "node-m",
+      agentId: "agent-q",
+      agentName: "라온빈",
+      hasPortrait: true,
     });
     expect(info.avatar_url).toBe(
-      "/api/nodes/eiaserinnys/agents/roselin/portrait",
+      "/api/agents/agent-q/portrait",
     );
   });
 
   it("portraitPath 누락 → avatar_url undefined", () => {
     const info = buildAgentCallerInfo({
-      agentNode: "eiaserinnys",
-      agentId: "roselin",
-      agentName: "로젤린",
+      agentNode: "node-m",
+      agentId: "agent-q",
+      agentName: "라온빈",
     });
-    expect(info.avatar_url).toBeUndefined();
+    expect(info.avatar_url).toBeNull();
   });
 
   it("agentId null + portraitPath 있어도 avatar_url undefined (Python 정합 — None 값 자리에 키 자체는 graceful)", () => {
     const info = buildAgentCallerInfo({
-      agentNode: "eiaserinnys",
+      agentNode: "node-m",
       agentId: null,
-      agentName: "로젤린",
-      portraitPath: "/some/path.png",
+      agentName: "라온빈",
+      hasPortrait: true,
     });
-    expect(info.avatar_url).toBeUndefined();
+    expect(info.avatar_url).toBeNull();
   });
 
   it("결과는 CallerInfo type으로 widening 가능 (정본 단일 표면 검증)", () => {
@@ -121,6 +121,20 @@ describe("buildAgentCallerInfo", () => {
 });
 
 describe("buildCallerInfoFromCallerSession (code-reviewer P2-1 정정)", () => {
+  it.each([true, false])("uses the central portrait for new and recovered sessions (portrait=%s)", (hasPortrait) => {
+    for (const task of [
+      { profileId: "agent-a", agentProfileHasDbPortrait: hasPortrait },
+      { profileId: "agent-a", agentProfileSnapshot: { id: "agent-a", name: "Agent A" } },
+    ]) {
+      const info = buildCallerInfoFromCallerSession({
+        nodeId: "node-a",
+        taskManager: { getTask: () => task },
+        agentRegistry: { get: () => ({ id: "agent-a", name: "Agent A" }) },
+        agentProfileSource: { hasPortrait: () => hasPortrait },
+      } as Parameters<typeof buildCallerInfoFromCallerSession>[0], "session-a");
+      expect(info.avatar_url ?? null).toBe(hasPortrait ? "/api/agents/agent-a/portrait" : null);
+    }
+  });
   it("taskManager에 task 부재 → agent_id/agent_name 모두 undefined", () => {
     const info = buildCallerInfoFromCallerSession(
       {
@@ -154,15 +168,15 @@ describe("buildCallerInfoFromCallerSession (code-reviewer P2-1 정정)", () => {
     const info = buildCallerInfoFromCallerSession(
       {
         nodeId: "n1",
-        taskManager: { getTask: () => ({ profileId: "agent-x" }) },
+        taskManager: { getTask: () => ({ profileId: "agent-x", agentProfileHasDbPortrait: true }) },
         agentRegistry: {
-          get: () => ({ name: "에이전트", portrait_path: "/p.png" }),
+          get: () => ({ name: "에이전트" }),
         },
       },
       "sess-1",
     );
     expect(info.display_name).toBe("에이전트");
-    expect(info.avatar_url).toBe("/api/nodes/n1/agents/agent-x/portrait");
+    expect(info.avatar_url).toBe("/api/agents/agent-x/portrait");
   });
 
   it("caller task의 callerInfo.email을 agent caller_info에 보존한다", () => {
@@ -179,7 +193,7 @@ describe("buildCallerInfoFromCallerSession (code-reviewer P2-1 정정)", () => {
           }),
         },
         agentRegistry: {
-          get: () => ({ name: "에이전트", portrait_path: "/p.png" }),
+          get: () => ({ name: "에이전트" }),
         },
       },
       "sess-1",

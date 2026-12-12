@@ -1,0 +1,74 @@
+{
+  "menuBookmarkTitle": {
+    "message": "添加书签"
+  },
+  "menuBookmarkInstruction": {
+    "message": "请将此页面保存为书签，并附上需要的标签和简短备注。"
+  },
+  "menuBookmarkDigestTitle": {
+    "message": "添加书签并发布摘要"
+  },
+  "menuBookmarkDigestInstruction": {
+    "message": "请将此页面保存为书签，并起草一篇摘要帖子。"
+  },
+  "menuReferenceTitle": {
+    "message": "整理为参考资料"
+  },
+  "menuReferenceInstruction": {
+    "message": "请将此页面整理为参考资料，分别列出核心观点、来源、可引用内容和适用场景。"
+  },
+  "menuReferenceDigestTitle": {
+    "message": "整理为参考资料并发布摘要"
+  },
+  "menuReferenceDigestInstruction": {
+    "message": "请将此页面整理为参考资料，并起草一篇摘要帖子。"
+  },
+  "promptIntro": {
+    "message": "这是用户通过 Chrome 扩展程序的右键菜单发送的页面。"
+  },
+  "promptAction": {
+    "message": "任务：$title$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptInstruction": {
+    "message": "指令：$instruction$",
+    "placeholders": {
+      "instruction": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptPageHeading": {
+    "message": "页面信息"
+  },
+  "promptSelectionHeading": {
+    "message": "选中内容"
+  },
+  "promptBodyHeading": {
+    "message": "候选正文"
+  },
+  "promptBodyTruncatedHeading": {
+    "message": "候选正文（已截断至 $limit$ 个字符）",
+    "placeholders": {
+      "limit": {
+        "content": "$1"
+      }
+    }
+  },
+  "promptPrinciplesHeading": {
+    "message": "处理原则"
+  },
+  "promptPrincipleEvidence": {
+    "message": "请仅以提供的页面信息为依据。"
+  },
+  "promptPrincipleLimits": {
+    "message": "如果候选正文为空或被截断，请在结果中说明这一限制。"
+  },
+  "promptPrincipleSource": {
+    "message": "请保留 URL 作为来源。"
+  }
+}

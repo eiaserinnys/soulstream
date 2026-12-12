@@ -1,22 +1,8 @@
 export type UsageStatsPeriod = "week" | "month" | "all";
-export type UsageStatsProvider =
-  | "claude"
-  | "codex"
-  | "antigravity"
-  | "deepseek"
-  | "kimi"
-  | "unknown";
+/** An open provider id from the model catalogue, or `unknown`. */
+export type UsageStatsProvider = string;
 
-export const USAGE_STATS_PROVIDERS: UsageStatsProvider[] = [
-  "claude",
-  "codex",
-  "antigravity",
-  "deepseek",
-  "kimi",
-  "unknown",
-];
-
-export const USAGE_STATS_UNKNOWN_PROVIDER_LABEL = "공급자 미확인";
+export const USAGE_STATS_UNKNOWN_PROVIDER_LABEL = "공급자 미확인"; // i18n-ignore: 서버가 통계 응답에 넣는 공급자 이름표
 
 export interface UsageStatsQuery {
   period: UsageStatsPeriod;
@@ -104,7 +90,7 @@ export interface UsageStatsRange {
   since: string;
   until: string;
   effective_until: string;
-  timezone: "Asia/Seoul";
+  timezone: string;
   bucket: "day" | "month";
 }
 
@@ -140,6 +126,7 @@ export interface UsageStatsOverview {
     state: "ready" | "backfilling";
     covered_since: string;
   };
+  unprepared_days?: { count: number; from: string; to: string };
   totals: UsageStatsAggregate;
   by_model: UsageStatsProviderRow[];
   by_project: UsageStatsProjectRow[];
@@ -150,9 +137,11 @@ export interface UsageStatsOverview {
 export interface UsageStatsInputPart {
   category: string;
   source_key: string | null;
+  /** Observed text length in UTF-16 code units. Omitted by older servers. */
+  raw_chars_utf16?: number | null;
   /** Estimate for this known source; hidden harness material is unobserved with this and share null. */
   approximate_tokens: number | null;
-  /** Share uses the sum of known parts in this scope as its denominator, separate from provider input. */
+  /** Legacy token-estimate share. Character shares use raw_chars_utf16 and observed_chars_utf16. */
   share: number | null;
   measurement: "reported" | "calibrated_estimate" | "estimate" | "unobserved";
 }
@@ -162,6 +151,8 @@ export interface UsageStatsInputMaterial {
   unit: "approximate_tokens";
   estimate_method: "utf16_chars_div4_ceil_v1";
   method: "combined_visible";
+  /** Sum of observed text lengths. Omitted by older servers. */
+  observed_chars_utf16?: number | null;
   /** Sum of known material parts only; it is not provider-reported input usage. */
   observed_approximate_tokens: number | null;
   parts: UsageStatsInputPart[];

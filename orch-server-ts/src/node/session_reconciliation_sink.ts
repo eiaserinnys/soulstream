@@ -45,6 +45,13 @@ export type SessionReconciliationSink = {
   (events: NodeRegistryEvent[]): void;
   start(): Promise<void>;
   close(): Promise<void>;
+  isInventoryPending(nodeId: string): boolean;
+  /** 연결 중인 노드의 인벤토리로 시작 못 한 후보만 다시 확인한다. 실패는 로그만 남긴다. */
+  reconcileCandidates(
+    nodeId: string,
+    connectionId: string,
+    candidates: NodeStartupTarget[],
+  ): Promise<void>;
 };
 
 export function createSessionReconciliationSink(input: {
@@ -73,6 +80,7 @@ export function createSessionReconciliationSink(input: {
   const reportedNodes = new Set<string>();
   const inventoryRequests = new Map<string, symbol>();
   const inventoryRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const candidateRechecks = new Set<string>();
   const now = input.now ?? (() => new Date());
   const restoreLeaseGraceOnStartup = input.restoreLeaseGraceOnStartup ?? false;
   const disconnectGraceMs = input.disconnectGraceMs ?? 0;
@@ -87,7 +95,7 @@ export function createSessionReconciliationSink(input: {
     );
   }
 
-  const enqueue = (nodeId: string, operation: ReconciliationOperation): void => {
+  const enqueue = (nodeId: string, operation: ReconciliationOperation): Promise<void> => {
     const previous = tails.get(nodeId) ?? Promise.resolve();
     const current = previous.then(async () => {
       const repository = await input.repositoryProvider();
@@ -100,6 +108,7 @@ export function createSessionReconciliationSink(input: {
     void guarded.finally(() => {
       if (tails.get(nodeId) === guarded) tails.delete(nodeId);
     });
+    return guarded;
   };
 
   const cancelPendingDisconnect = (nodeId: string): void => {
@@ -154,15 +163,17 @@ export function createSessionReconciliationSink(input: {
       // This Promise belongs to a pending command scoped to this connection.
       const response = await input.requestSessionInventory!(nodeId, connectionId);
       if (!isCurrent()) return;
-      enqueue(nodeId, async (currentRepository) => {
+      await enqueue(nodeId, async (currentRepository) => {
         if (!isCurrent()) return;
-        inventoryRequests.delete(nodeId); // one accepted response, never replay the snapshot
         const result = await currentRepository.reconcileNodeStartup(
           nodeId, response.runningSessionIds, now(), targets,
         );
+        if (!isCurrent()) return;
+        inventoryRequests.delete(nodeId);
         cancelPendingDisconnect(nodeId);
         publishUpdates(nodeId, result.updates);
       });
+      if (isCurrent()) throw new Error("runner inventory could not be reconciled");
     })().catch((error) => {
       if (inventoryRequests.get(nodeId) !== token) return;
       inventoryRequests.delete(nodeId);
@@ -327,6 +338,37 @@ export function createSessionReconciliationSink(input: {
     })();
     await startPromise;
   };
+
+  sink.reconcileCandidates = async (nodeId, connectionId, candidates) => {
+    if (closed || !input.requestSessionInventory || candidates.length === 0) return;
+    if (
+      inventoryRequests.has(nodeId)
+      || inventoryRetryTimers.has(nodeId)
+      || candidateRechecks.has(nodeId)
+    ) return;
+    const isConnection = () => !closed
+      && input.getConnectedNode?.(nodeId)?.connectionId === connectionId;
+    candidateRechecks.add(nodeId);
+    try {
+      const response = await input.requestSessionInventory(nodeId, connectionId);
+      if (!isConnection()) return;
+      await enqueue(nodeId, async (repository) => {
+        if (!isConnection()) return;
+        const result = await repository.reconcileNodeStartup(
+          nodeId, response.runningSessionIds, now(), candidates,
+        );
+        publishUpdates(nodeId, result.updates);
+      });
+    } catch (error) {
+      input.logError(error, `session start recheck failed for ${nodeId}`);
+    } finally {
+      candidateRechecks.delete(nodeId);
+    }
+  };
+
+  sink.isInventoryPending = (nodeId) =>
+    inventoryRequests.has(nodeId) || inventoryRetryTimers.has(nodeId)
+    || candidateRechecks.has(nodeId) || tails.has(nodeId);
 
   sink.close = async () => {
     if (closed) return;

@@ -77,7 +77,7 @@
 .v3-card-summary-avatar { display: block; width: var(--v3-space-5); height: var(--v3-space-5); flex: none; overflow: hidden; border-radius: var(--radius-pill); background: var(--muted); }
 .v3-card-summary-avatar > * { width: 100%; height: 100%; }
 .v3-persistent-task-list-error { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: var(--v3-space-2); }
-.v3-persistent-task-list-error > .v3-card-error { margin: 0; }
+.v3-persistent-task-list-error > .v3-card-error { margin: 0; color: color-mix(in srgb, var(--v3-error) 72%, var(--v3-text-primary)); }
 .v3-persistent-task-paper-button,
 .v3-persistent-task-paper-button[data-slot="button"] {
   border-color: var(--persistent-session-line);
@@ -121,6 +121,8 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
 }
+.pas-report-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--v3-space-1) var(--v3-space-2); font: var(--v3-type-body) var(--v3-font-family); }
+.pas-report-actions [data-slot="button"] { font: inherit; white-space: nowrap; }
 .v3-persistent-task-tooltip > .v3-surface:has(> .pas-report-actions) { padding-bottom: var(--v3-space-3); }
 .v3-persistent-task-tooltip > .v3-surface:has(> .pas-report-actions) > p[data-tooltip-field="ask"] {
   display: block;
@@ -146,3 +148,10 @@
 
 /* 작업 패널 스크롤 상자 안에서 첫 로딩이 프레임 가운데에 서도록 높이를 채운다. */
 .persistent-session-task-scroll > .v3-persistent-task-list { min-height: 100%; }
+
+.persistent-session-task-toggle .dashboard-icon-cap { position: relative; }
+.v3-card-unread-dot { position: absolute; top: 0; right: 0; width: var(--v3-space-2); height: var(--v3-space-2); border-radius: var(--radius-pill); background: var(--v3-error); box-shadow: 0 0 0 2px var(--persistent-session-panel, var(--persistent-session-paper, var(--background))); }
+.v3-card-summary-heading > .v3-card-unread-dot, .v3-persistent-task-group-toggle > .v3-card-unread-dot { position: static; flex: none; box-shadow: none; }
+.v3-card-summary-heading > .v3-card-unread-dot { margin-inline-start: auto; }
+.persistent-session-task-toggle .v3-card-unread-dot { top: var(--v3-space-2); right: var(--v3-space-2); }
+.v3-persistent-task-head-actions { display: flex; align-items: center; }

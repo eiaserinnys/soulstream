@@ -1,7 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 
-jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('expo-web-browser', () => ({
   openBrowserAsync: jest.fn().mockResolvedValue({ type: 'cancel' }),
 }));
@@ -43,7 +42,7 @@ function provider(
 const claudeProvider = () => provider('auto', [
   quota('claude:5h', '5시간', '5h', 76),
   quota('claude:7d', '7일', '7d', 87, NOW + 4 * 24 * 60 * 60),
-  quota('claude:weekly_scoped:fable', 'Fable', '7d', 82, NOW + 4 * 24 * 60 * 60, 'Fable'),
+  quota('claude:weekly_scoped:mike', 'Mike', '7d', 82, NOW + 4 * 24 * 60 * 60, 'Mike'),
 ]);
 
 function summaryFor(
@@ -73,7 +72,7 @@ const legacyClaudeList: ClaudeAccountList = {
   mode: 'legacy',
   accounts: [],
   pool: null,
-  fable_pool: null,
+  scoped_pools: {},
 };
 
 const poolClaudeList: ClaudeAccountList = {
@@ -84,7 +83,7 @@ const poolClaudeList: ClaudeAccountList = {
       auth_state: 'ok', source: 'local', usage: {
         five_hour: { used_percent: 24, resets_at: '2026-10-28T12:00:00.000Z' },
         seven_day: { used_percent: 13, resets_at: '2026-10-29T12:00:00.000Z' },
-        fable_weekly: { used_percent: 18, resets_at: '2026-10-29T12:00:00.000Z' },
+        scoped: [{ key: 'mike', label: 'Mike', used_percent: 18, resets_at: '2026-10-29T12:00:00.000Z' }],
       }, observed_at: '2026-10-28T09:10:00.000Z', blocked: null, active_sessions: 2,
     },
     {
@@ -92,18 +91,18 @@ const poolClaudeList: ClaudeAccountList = {
       auth_state: 'ok', source: 'local', usage: {
         five_hour: { used_percent: 100, resets_at: '2026-10-28T14:30:00.000Z' },
         seven_day: { used_percent: 68, resets_at: '2026-10-30T12:00:00.000Z' },
-        fable_weekly: { used_percent: 82, resets_at: '2026-10-30T12:00:00.000Z' },
+        scoped: [{ key: 'mike', label: 'Mike', used_percent: 82, resets_at: '2026-10-30T12:00:00.000Z' }],
       }, observed_at: '2026-10-28T09:08:00.000Z',
       blocked: { until: '2026-10-28T14:30:00.000Z', scope: 'all' }, active_sessions: 0,
     },
     {
       id: 'review-three', email: 'reserve@example.invalid', plan: 'Pro', enabled: true, priority: 3,
-      auth_state: 'idle', source: 'local', usage: { five_hour: null, seven_day: null, fable_weekly: null },
+      auth_state: 'idle', source: 'local', usage: { five_hour: null, seven_day: null, scoped: [] },
       observed_at: '2026-10-27T23:10:00.000Z', blocked: null, active_sessions: 0,
     },
   ],
   pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 87, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' },
-  fable_pool: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' },
+  scoped_pools: { mike: { available_count: 2, total_count: 3, best_weekly_remaining_percent: 82, best_weekly_resets_at: '2026-10-30T12:00:00.000Z', earliest_available_at: '2026-10-28T14:30:00.000Z' } },
 };
 
 function createApi(): jest.Mocked<NodeProviderSectionsApi> {
@@ -144,9 +143,9 @@ test('renders one provider-neutral row per configured provider in a fixed order'
   const screen = render(<NodeProviderSections nodeId="node-a" serverUrl="https://soul.test" apiClient={api} />);
 
   expect(await screen.findByTestId('provider-row-claude')).toBeTruthy();
-  expect(screen.getByTestId('provider-row-opencode_go')).toBeTruthy();
-  expect(screen.getByTestId('provider-row-codex')).toBeTruthy();
-  expect(screen.getByTestId('provider-row-antigravity')).toBeTruthy();
+  expect(await screen.findByTestId('provider-row-opencode_go')).toBeTruthy();
+  expect(await screen.findByTestId('provider-row-codex')).toBeTruthy();
+  expect(await screen.findByTestId('provider-row-antigravity')).toBeTruthy();
   expect(screen.getAllByTestId(/^provider-row-/).map(row => row.props.testID)).toEqual([
     'provider-row-claude',
     'provider-row-opencode_go',
@@ -157,7 +156,7 @@ test('renders one provider-neutral row per configured provider in a fixed order'
   expect(within(screen.getByTestId('provider-quota-claude-0')).getByText('5시간')).toBeTruthy();
   expect(within(screen.getByTestId('provider-quota-claude-0')).getByText('24%')).toBeTruthy();
   expect(within(screen.getByTestId('provider-quota-claude-1')).getByText('7일')).toBeTruthy();
-  expect(within(screen.getByTestId('provider-quota-claude-2')).getByText('Fable')).toBeTruthy();
+  expect(within(screen.getByTestId('provider-quota-claude-2')).getByText('Mike')).toBeTruthy();
 
   expect(within(screen.getByTestId('provider-quota-opencode_go-2')).getByText('월간')).toBeTruthy();
   expect(within(screen.getByTestId('provider-quota-opencode_go-2')).queryByText('월')).toBeNull();
@@ -320,7 +319,9 @@ test('the Claude row expands to the account panel without toggling on inner cont
   expect(screen.getByTestId('claude-account-pool-section')).toBeTruthy();
 
   fireEvent.press(screen.getByTestId('claude-provider-header'));
-  await waitFor(() => expect(screen.queryByTestId('claude-account-pool-section')).toBeNull());
+  await waitFor(() => {
+    if (screen.queryByTestId('claude-account-pool-section') !== null) throw new Error('claude account pool panel is still open');
+  });
   expect(screen.getByTestId('provider-quota-claude-0')).toBeTruthy();
 });
 

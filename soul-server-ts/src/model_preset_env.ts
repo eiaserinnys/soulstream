@@ -1,14 +1,20 @@
 import { CLAUDE_OAUTH_TOKEN_ENV } from "./engine/claude_options.js";
+import type { ModelPresetSecretStore } from "./model_preset_secret_store.js";
 
 export const ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY";
 export const ANTHROPIC_BASE_URL_ENV = "ANTHROPIC_BASE_URL";
 
+const WHOLE_SECRET_REF = /^\{\{secret:([A-Za-z0-9][A-Za-z0-9._-]{0,63})\}\}$/;
+const CENTRAL_REF_MARKER = /\{\{(?:secret|env):/;
+
 type ProcessEnvLike = NodeJS.ProcessEnv | Record<string, string | undefined>;
+type SecretLookup = Pick<ModelPresetSecretStore, "get">;
 
 export function resolveModelPresetEnv(
   rawEnv: Record<string, string> | undefined,
   processEnv: ProcessEnvLike = process.env,
   sourceLabel = "model preset",
+  secrets?: SecretLookup,
 ): Record<string, string> | undefined {
   if (rawEnv === undefined || Object.keys(rawEnv).length === 0) {
     return undefined;
@@ -16,7 +22,7 @@ export function resolveModelPresetEnv(
   const env = Object.fromEntries(
     Object.entries(rawEnv).map(([key, value]) => [
       key,
-      resolveEnvValue(key, value, processEnv, sourceLabel),
+      resolveEnvValue(key, value, processEnv, sourceLabel, secrets),
     ]),
   );
   validateAnthropicAuthBundle(env, sourceLabel);
@@ -26,9 +32,10 @@ export function resolveModelPresetEnv(
 export function isModelPresetEnvResolvable(
   rawEnv: Record<string, string> | undefined,
   processEnv: ProcessEnvLike = process.env,
+  secrets?: SecretLookup,
 ): boolean {
   try {
-    resolveModelPresetEnv(rawEnv, processEnv);
+    resolveModelPresetEnv(rawEnv, processEnv, undefined, secrets);
     return true;
   } catch {
     return false;
@@ -40,7 +47,11 @@ function resolveEnvValue(
   rawValue: string,
   processEnv: ProcessEnvLike,
   sourceLabel: string,
+  secrets: SecretLookup | undefined,
 ): string {
+  if (CENTRAL_REF_MARKER.test(rawValue)) {
+    return resolveSecretRef(envKey, rawValue, sourceLabel, secrets);
+  }
   if (rawValue.startsWith("${") && rawValue.endsWith("}")) {
     const sourceKey = rawValue.slice(2, -1);
     if (sourceKey.length === 0) {
@@ -55,6 +66,25 @@ function resolveEnvValue(
     return resolved;
   }
   return rawValue;
+}
+
+function resolveSecretRef(
+  envKey: string,
+  rawValue: string,
+  sourceLabel: string,
+  secrets: SecretLookup | undefined,
+): string {
+  const name = WHOLE_SECRET_REF.exec(rawValue)?.[1];
+  if (name === undefined) {
+    throw new Error(
+      `${sourceLabel} env '${envKey}' must be exactly one {{secret:name}} reference`,
+    );
+  }
+  const resolved = secrets?.get(name);
+  if (resolved === undefined || resolved === "") {
+    throw new Error(`${sourceLabel} env '${envKey}' references missing secret '${name}'`);
+  }
+  return resolved;
 }
 
 function validateAnthropicAuthBundle(

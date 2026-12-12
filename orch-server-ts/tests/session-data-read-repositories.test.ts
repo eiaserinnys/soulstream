@@ -29,7 +29,7 @@ describe("session-data read repositories", () => {
         display_name: "Session",
         created_at: now,
         updated_at: now,
-        ...(text.includes("s.agent_id") ? { agent_id: "roselin" } : {}),
+        ...(text.includes("s.agent_id") ? { agent_id: "agent-q" } : {}),
         node_id: "node-a",
         event_count: "4",
         last_event_id: "9",
@@ -53,7 +53,7 @@ describe("session-data read repositories", () => {
       .resolves.toMatchObject({
         total: 12,
         sessions: [{
-          agent_id: "roselin",
+          agent_id: "agent-q",
           node_id: "node-a",
           event_count: 4,
           last_event_id: 9,
@@ -85,9 +85,9 @@ describe("session-data read repositories", () => {
         {
           session_id: "s1",
           caller_session_id: "caller",
-          model_preset: "claude-opus",
+          model_preset: "claude-sigma",
           model: "opus",
-          agent_id: "seosoyoung",
+          agent_id: "agent-s",
           depth: 0,
         },
         {
@@ -95,7 +95,7 @@ describe("session-data read repositories", () => {
           caller_session_id: null,
           model_preset: null,
           model: null,
-          agent_id: "roselin",
+          agent_id: "agent-q",
           depth: 1,
         },
       ];
@@ -107,16 +107,16 @@ describe("session-data read repositories", () => {
     expect(chain.root).toEqual({
       session_id: "s1",
       caller_session_id: "caller",
-      model_preset: "claude-opus",
+      model_preset: "claude-sigma",
       model: "opus",
-      agent_id: "seosoyoung",
+      agent_id: "agent-s",
     });
     expect(chain.ancestors).toEqual([{
       session_id: "caller",
       caller_session_id: null,
       model_preset: null,
       model: null,
-      agent_id: "roselin",
+      agent_id: "agent-q",
     }]);
     const queries = calls.filter((call) => call.text.includes("WITH RECURSIVE chain"));
     expect(queries).toHaveLength(1);
