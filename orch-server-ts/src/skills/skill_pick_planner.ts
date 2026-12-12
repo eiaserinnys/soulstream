@@ -2,12 +2,14 @@ import {
   catalogEvaluationText,
   DEFAULT_MIN_JEV_SCORE,
   type DomainCatalogEntry,
+  type DomainCatalogShard,
   type SkillCatalogEntry,
 } from "./skill_catalog.js";
 import type { LinkBlock, LinkFields } from "./link_blocks.js";
 import type { CompileSkillInput, SkillCompileWarning } from "./skill_compile.js";
 
 export const JEV_TIMEOUT_MARGIN_MS = 15_000;
+export const SHARD_PICK_LIMIT = 3;
 
 export interface ResolvedIncludeTarget {
   skill?: SkillCatalogEntry;
@@ -35,7 +37,13 @@ export interface PickPlan {
     catalog: DomainCatalogEntry;
     reason: "above" | "pinned" | "only" | "jev";
     jevScore?: number;
+    shards?: ShardPickSelection[];
   }>;
+}
+
+export interface ShardPickSelection {
+  shard: DomainCatalogShard;
+  jevScore: number;
 }
 
 export interface PickPlanningResult {
@@ -85,6 +93,44 @@ type PickFields = LinkFields & { axis: string[]; top: number; optional: boolean 
 
 function pickFields(block: LinkBlock): PickFields {
   return block.fields as PickFields;
+}
+
+function shardEvaluationText(shard: DomainCatalogShard): string {
+  const cues = shard.cues ?? [];
+  return cues.length > 0 ? `${shard.name}: ${cues.join(", ")}` : shard.name;
+}
+
+async function requestScores({
+  input,
+  items,
+  context,
+  ensureTime,
+  remainingMs,
+}: {
+  input: CompileSkillInput;
+  items: Array<{ key: string; text: string }>;
+  context: Record<string, string>;
+  ensureTime: () => void;
+  remainingMs: () => number;
+}): Promise<Map<string, number>> {
+  ensureTime();
+  const scores = await input.score({
+    query: input.intent!,
+    items,
+    context,
+    timeoutMs: Math.max(1, remainingMs() - JEV_TIMEOUT_MARGIN_MS),
+  });
+  const keys = new Set(items.map(({ key }) => key));
+  if (
+    scores.length !== items.length ||
+    scores.some(({ key, score }) =>
+      !keys.has(key) || typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1,
+    ) ||
+    items.some(({ key }) => !scores.some(({ key: scoredKey }) => scoredKey === key))
+  ) {
+    throw new Error("Jev returned incomplete or invalid scores");
+  }
+  return new Map(scores.map(({ key, score }) => [key, score]));
 }
 
 export async function planPickSelections({
@@ -205,22 +251,16 @@ export async function planPickSelections({
   let jevFailed = false;
   if (hasIntent && jevCandidateNames.length > 0) {
     try {
-      ensureTime();
-      const scores = await input.score({
-        query: input.intent!,
+      jevScoreByName = await requestScores({
+        input,
         items: jevCandidateNames.map((name) => {
           const catalog = allCatalogs.find((entry) => entry.name === name)!;
           return { key: name, text: catalogEvaluationText(catalog) };
         }),
         context: { skill_name: input.skill.name, skill_description: input.skill.description },
-        timeoutMs: Math.max(1, remainingMs() - JEV_TIMEOUT_MARGIN_MS),
+        ensureTime,
+        remainingMs,
       });
-      if (scores.length !== jevCandidateNames.length || scores.some(({ key, score }) =>
-        !jevCandidateNames.includes(key) || typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1,
-      ) || jevCandidateNames.some((name) => !scores.some(({ key }) => key === name))) {
-        throw new Error("Jev returned incomplete or invalid scores");
-      }
-      jevScoreByName = new Map(scores.map(({ key, score }) => [key, score]));
     } catch {
       jevFailed = true;
     }
@@ -343,6 +383,43 @@ export async function planPickSelections({
       warnings.push(warning(code, code === "jev_failed"
         ? "Jev 평가에 실패했습니다. 후보를 확인하고 필요한 카탈로그를 직접 읽으세요."
         : "선택을 결정하지 못했습니다. 작업에 맞는 후보를 직접 읽으세요.", plan.block.line));
+    }
+  }
+
+  if (hasIntent) {
+    for (const plan of pickPlans.values()) {
+      for (const selection of plan.selections) {
+        if (selection.reason === "above") continue;
+        const shards = selection.catalog.shards;
+        if (!shards || shards.length === 0) continue;
+        try {
+          const scoreByName = await requestScores({
+            input,
+            items: shards.map((shard) => ({ key: shard.name, text: shardEvaluationText(shard) })),
+            context: {
+              skill_name: input.skill.name,
+              skill_description: input.skill.description,
+              catalog_name: selection.catalog.name,
+            },
+            ensureTime,
+            remainingMs,
+          });
+          const picked = shards
+            .map((shard, order) => ({ shard, score: scoreByName.get(shard.name), order }))
+            .filter((entry): entry is { shard: DomainCatalogShard; score: number; order: number } =>
+              entry.score !== undefined && entry.score >= DEFAULT_MIN_JEV_SCORE)
+            .sort((left, right) => right.score - left.score || left.order - right.order)
+            .slice(0, SHARD_PICK_LIMIT)
+            .map(({ shard, score }) => ({ shard, jevScore: score }));
+          if (picked.length > 0) selection.shards = picked;
+        } catch {
+          warnings.push(warning(
+            "shard_pick_failed",
+            "샤드 평가에 실패했습니다. 샤드 표의 node_id로 필요한 갈래를 직접 읽으세요.",
+            plan.block.line,
+          ));
+        }
+      }
     }
   }
 

@@ -86,6 +86,97 @@ describe("load_skill compiler", () => {
     else expect(h.readBody).toHaveBeenCalledWith("body-models", { depth: 2 });
     expect(result.compiled_markdown).toContain("Model details");
   });
+
+  it("picks up to three shards above the floor by Jev score and expands their bodies in order", async () => {
+    const shards = [
+      { name: "layout-spacing", nodeId: "shard-layout", cues: ["margin", "gap"] },
+      { name: "text-copy", nodeId: "shard-text", cues: ["font"] },
+      { name: "states-feedback", nodeId: "shard-states", cues: ["loading"] },
+      { name: "controls-input", nodeId: "shard-controls", cues: ["input"] },
+      { name: "scroll-overflow", nodeId: "shard-scroll", cues: ["scroll"] },
+    ];
+    const shardScores: Record<string, number> = {
+      "layout-spacing": 0.9,
+      "text-copy": 0.7,
+      "states-feedback": 0.6,
+      "controls-input": 0.3,
+      "scroll-overflow": 0.1,
+    };
+    const h = setup("```link\npick: catalog\naxis: [ui.practice]\n```", {
+      catalogs: [{ ...catalog("ui-practice", ["ui.practice"]), shards }],
+      bodies: { "body-ui-practice": body("body-ui-practice", "# ui-practice\nroot") },
+      score: async (keys) => keys.map((key) => ({ key, score: shardScores[key] ?? 0 })),
+    });
+    h.readBody.mockImplementation(async (nodeId) => body(nodeId, `${nodeId} 본문`));
+
+    const result = await h.run("여백과 글자 위계를 고친다");
+
+    expect(h.score).toHaveBeenCalledTimes(1);
+    expect(h.score.mock.calls[0]![0].items.map(({ key }) => key)).toEqual(shards.map(({ name }) => name));
+    expect(result.links[0]?.selected[0]?.shards).toEqual([
+      { name: "layout-spacing", node_id: "shard-layout", jev_score: 0.9 },
+      { name: "text-copy", node_id: "shard-text", jev_score: 0.7 },
+      { name: "states-feedback", node_id: "shard-states", jev_score: 0.6 },
+    ]);
+    const markdown = result.compiled_markdown;
+    const layoutAt = markdown.indexOf("> 갈래: layout-spacing (jev 0.90)");
+    const textAt = markdown.indexOf("> 갈래: text-copy (jev 0.70)");
+    const statesAt = markdown.indexOf("> 갈래: states-feedback (jev 0.60)");
+    expect(layoutAt).toBeGreaterThan(markdown.indexOf("| name | node_id | cues |"));
+    expect(textAt).toBeGreaterThan(layoutAt);
+    expect(statesAt).toBeGreaterThan(textAt);
+    expect(markdown).toContain("shard-layout 본문");
+    expect(markdown).toContain("shard-text 본문");
+    expect(markdown).toContain("shard-states 본문");
+    expect(markdown).not.toContain("shard-controls 본문");
+    expect(markdown).not.toContain("shard-scroll 본문");
+    expect(result.warnings.map(({ code }) => code)).not.toContain("shard_pick_failed");
+  });
+
+  it("keeps a sharded catalog as a table without shard scoring when intent is absent", async () => {
+    const h = setup("```link\npick: catalog\naxis: [ui.practice]\n```", {
+      catalogs: [{
+        ...catalog("ui-practice", ["ui.practice"]),
+        shards: [
+          { name: "layout-spacing", nodeId: "shard-layout", cues: ["margin"] },
+          { name: "text-copy", nodeId: "shard-text", cues: ["font"] },
+        ],
+      }],
+      bodies: { "body-ui-practice": body("body-ui-practice", "# ui-practice\nroot") },
+    });
+
+    const result = await h.run();
+
+    expect(h.score).not.toHaveBeenCalled();
+    expect(result.compiled_markdown).toContain("| name | node_id | cues |");
+    expect(result.compiled_markdown).not.toContain("> 갈래:");
+    expect(h.readBody).not.toHaveBeenCalledWith("shard-layout");
+    expect(h.readBody).not.toHaveBeenCalledWith("shard-text");
+    expect(result.links[0]?.selected[0]?.shards).toBeUndefined();
+  });
+
+  it("keeps the shard table with a shard_pick_failed warning when shard scoring fails", async () => {
+    const h = setup("```link\npick: catalog\naxis: [ui.practice]\n```", {
+      catalogs: [{
+        ...catalog("ui-practice", ["ui.practice"]),
+        shards: [
+          { name: "layout-spacing", nodeId: "shard-layout", cues: ["margin"] },
+          { name: "text-copy", nodeId: "shard-text", cues: ["font"] },
+        ],
+      }],
+      bodies: { "body-ui-practice": body("body-ui-practice", "# ui-practice\nroot") },
+      score: async () => { throw new Error("Jev unavailable"); },
+    });
+
+    const result = await h.run("여백을 고친다");
+
+    expect(result.name).toBe("main");
+    expect(result.compiled_markdown).toContain("| name | node_id | cues |");
+    expect(result.compiled_markdown).not.toContain("> 갈래:");
+    expect(result.warnings.map(({ code }) => code)).toContain("shard_pick_failed");
+    expect(result.links[0]?.selected[0]?.shards).toBeUndefined();
+  });
+
   it("does not load catalogs or call Jev when the skill has no pick", async () => {
     const h = setup("# Main\n\nPlain instructions.\n");
     const result = await h.run();
