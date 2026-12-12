@@ -61,7 +61,7 @@ export function buildChapters(entries: readonly ChapterEntry[], fallbackText: st
       current = chapter(director, entry);
       chapters.push(current);
     } else if (!current) {
-      current = chapter("request", entry);
+      current = chapter("request", entry, "request:start");
       chapters.push(current);
     }
     if (merge) current!.count += 1;
@@ -83,9 +83,9 @@ export function buildChapters(entries: readonly ChapterEntry[], fallbackText: st
   return chapters;
 }
 
-function chapter(kind: ChapterKind, entry: ChapterEntry): Chapter {
+function chapter(kind: ChapterKind, entry: ChapterEntry, key = `${kind}:${entry.id}`): Chapter {
   return {
-    key: `${kind}:${entry.id}`,
+    key,
     kind,
     at: entry.shownAt ?? entry.at,
     text: firstLine(entry.text ?? ""),

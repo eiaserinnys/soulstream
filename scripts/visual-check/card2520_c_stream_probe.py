@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect
 from card2120_desk_fixtures import desk_cards, ago
-from card2120_desk_page import UNREAD, detail, note, open_task_list, prepare as prepare_desk, settled, task_list
+from card2120_desk_page import ANIMATIONS_DONE, IMAGES_READY, UNREAD, detail, note, open_task_list, prepare as prepare_desk, settled, task_list
 from card2120_desk_probe import CARD_DETAIL, CHAT_EDGE, COVERED, DRAFT_SETTINGS
 from settings_i18n import start_vite
 from settings_toolbar_fakes import SESSION_ID, SUMMARY
@@ -23,8 +23,8 @@ FINDER = "stream-finder"
 PID_FILE = Path(__file__).resolve().parents[2] / ".local/tmp/card2520-c-vite.pid"
 
 AVATAR_EMOJI = ({"rule": "contrast",
-                 "selector": "[data-chapter-body] span[class*='rounded-floor']",
-                 "why": "대상 밖 기존 결함: 공용 ProfileAvatar의 장식용 이모지 대체 그림"},)
+                 "selector": "span[class*='w-8'][class*='h-8'][class*='rounded-']",
+                 "why": "대상 밖 기존 결함: 공용 ProfileAvatar의 장식용 이모지 대체 그림(32px 초상 자리). base 커밋에서도 스크롤 위치에 따라 1.77~4.11:1로 측정되는 기존 대비"},)
 CHECK_ITEM_TEXT = ({"rule": "contrast",
                     "selector": ".v3-card-check-item-body, .v3-card-check-item-body *",
                     "why": "대상 밖 기존 결함: 확인 항목 본문의 기존 흐린 글자(확인 항목은 단위 D 몫)"},)
@@ -190,6 +190,8 @@ def expand(page, text):
     head.scroll_into_view_if_needed()
     head.click()
     expect(chapter(page, text)).to_have_attribute("data-open", "true")
+    page.evaluate(ANIMATIONS_DONE)
+    page.wait_for_function(IMAGES_READY)
 
 
 def scroll_state(page):
@@ -330,6 +332,52 @@ def seam_view(page, ctx):
     note(ctx, seam=seam_locator.inner_text(), rail=rail)
 
 
+def assert_inside_pane(box, rect, what):
+    assert box["top"] - 0.5 <= rect["y"] and rect["y"] + rect["height"] <= box["bottom"] + 0.5, (what, box, rect)
+
+
+def assert_loaded_records(page, first_chapter):
+    expect(first_chapter).to_have_attribute("data-open", "true")
+    group = first_chapter.locator(".pas-rt-notes-toggle")
+    expect(group).to_have_attribute("aria-expanded", "true")
+    for item in (OLDER[0], OLDER[-1]):
+        expect(detail(page).get_by_text(item["text"], exact=True)).to_have_count(1)
+    box = pane_box(page)
+    head = first_chapter.locator("[data-chapter-open-head]").bounding_box()
+    first = detail(page).get_by_text(OLDER[0]["text"], exact=True).bounding_box()
+    assert_inside_pane(box, head, "장 머리")
+    assert_inside_pane(box, first, "새로 받은 첫 기록")
+    assert first["y"] >= head["y"] + head["height"] - 1, (head, first)
+    return head, first, group
+
+
+def seam_load(page, ctx):
+    prepare(page, ctx)
+    seam_locator = detail(page).locator('[data-stream-seam="idle"]')
+    expect(seam_locator).to_be_visible()
+    assert "이전 기록 8건" in seam_locator.inner_text()
+    heads = detail(page).locator("[data-chapter]")
+    assert heads.evaluate_all("els => els.map(el => el.dataset.open)") == ["false"] * 4 + ["true"] * 2
+    seam_locator.scroll_into_view_if_needed()
+    page.wait_for_timeout(150)
+    anchor = seam_locator.bounding_box()
+    page.screenshot(path=str(ctx["out"].parent / f"f-older-before-{ctx['width']}-{ctx['theme']}.png"))
+    seam_locator.get_by_role("button", name="불러오기").click()
+    expect(detail(page).locator("[data-stream-seam]")).to_have_count(0, timeout=10000)
+    first_chapter = chapter(page, "첫 요청입니다")
+    expect(first_chapter).to_have_attribute("data-open", "true")
+    page.wait_for_timeout(250)
+    page.screenshot(path=str(ctx["out"].parent / f"f-older-after-{ctx['width']}-{ctx['theme']}.png"))
+    head, first, group = assert_loaded_records(page, first_chapter)
+    assert heads.evaluate_all("els => els.map(el => el.dataset.open)") == ["true", "false", "false", "false", "true", "true"]
+    assert abs(head["y"] - anchor["y"]) <= 2, (anchor, head)
+    zoom = detail(page).evaluate("el => ({scroll: el.scrollWidth, client: el.clientWidth})")
+    assert zoom["scroll"] <= zoom["client"] + 1, zoom
+    note(ctx, seam="이전 기록 8건", anchor=anchor["y"], head=head["y"], first=first["y"],
+         open=heads.evaluate_all("els => els.map(el => el.dataset.open)"), group=group.inner_text(),
+         scroll=scroll_state(page), zoom=zoom)
+
+
 def seam(page, ctx):
     fake = prepare(page, ctx)
     seam_locator = detail(page).locator('[data-stream-seam="idle"]')
@@ -338,8 +386,6 @@ def seam(page, ctx):
     expand(page, "첫 요청입니다")
     seam_locator.scroll_into_view_if_needed()
     page.wait_for_timeout(150)
-    bubble = chapter(page, "첫 요청입니다").locator("[data-chapter-body] [data-card-entry]").first
-    before = bubble.bounding_box()
     fake.older_hold = True
     seam_locator.get_by_role("button", name="불러오기").click()
     expect(detail(page).locator('[data-stream-seam="loading"]')).to_be_visible(timeout=5000)
@@ -347,17 +393,12 @@ def seam(page, ctx):
     fake.older_hold = False
     fake.held_older[0].fulfill(json={"items": OLDER, "nextCursor": None})
     expect(detail(page).locator("[data-stream-seam]")).to_have_count(0, timeout=10000)
-    moved = bubble.bounding_box()
-    assert abs(before["y"] - moved["y"]) <= 40, (before, moved, scroll_state(page))
-    group = chapter(page, "첫 요청입니다").locator(".pas-rt-notes-toggle")
-    if group.count():
-        group.first.click()
-    for item in (OLDER[0], OLDER[-1]):
-        expect(detail(page).get_by_text(item["text"], exact=True)).to_have_count(1)
-    first = detail(page).get_by_text(OLDER[0]["text"], exact=True).bounding_box()
-    assert first["y"] >= moved["y"] + moved["height"], (first, moved)
-    note(ctx, seam="이전 기록 8건", anchor=[before["y"], moved["y"]], scroll=scroll_state(page),
-         older_first=OLDER[0]["text"], older_last=OLDER[-1]["text"])
+    first_chapter = chapter(page, "첫 요청입니다")
+    expect(first_chapter).to_have_attribute("data-open", "true")
+    page.wait_for_timeout(250)
+    head, first, group = assert_loaded_records(page, first_chapter)
+    note(ctx, seam="이전 기록 8건", head=head["y"], first=first["y"], group=group.inner_text(),
+         scroll=scroll_state(page), older_first=OLDER[0]["text"], older_last=OLDER[-1]["text"])
 
 
 def seam_loading(page, ctx):
@@ -398,7 +439,11 @@ def seam_retry(page, ctx):
     fake.older_fail = False
     failed.get_by_role("button", name="다시 시도").click()
     expect(detail(page).locator("[data-stream-seam]")).to_have_count(0, timeout=10000)
-    note(ctx, retry="실패 뒤 다시 시도로 이음매가 사라짐")
+    first_chapter = chapter(page, "첫 요청입니다")
+    expect(first_chapter).to_have_attribute("data-open", "true")
+    page.wait_for_timeout(250)
+    assert_loaded_records(page, first_chapter)
+    note(ctx, retry="실패 뒤 다시 시도로 이음매가 사라지고 받은 기록이 보임")
 
 
 def floaters(page, ctx):
@@ -581,6 +626,8 @@ BUBBLES = ({"rule": "contrast",
             "why": "대상 밖 기존 결함: 확인 항목 제목의 기존 흐린 글자"},)
 INTENDED_503 = ({"rule": "console-error", "selector": "console",
                  "why": "의도한 이전 기록 503 응답의 브라우저 기록"},)
+STICKY_RECOLLAPSE = ({"rule": "small-target", "selector": "[data-chapter-recollapse]",
+                      "why": "대상 밖 기존 결함: 지난 장 머리의 「다시 접기」 글자 단추(43×18px)가 아래 의사결정 독 단추와 12px 안에 붙어 보이는 기존 배치(base 커밋에서도 같음)"},)
 
 
 def scenario(probe):
@@ -590,7 +637,7 @@ def scenario(probe):
     atexit.register(stop, process)
     probe.base_url = probe.base_url or base
     probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce")
-    allowed = COVERED + CARD_DETAIL + DRAFT_SETTINGS + CLIPPED + BUBBLES + CHECK_ITEM_TEXT + FLOATERS + AVATAR_EMOJI
+    allowed = COVERED + CARD_DETAIL + DRAFT_SETTINGS + CLIPPED + BUBBLES + CHECK_ITEM_TEXT + FLOATERS + AVATAR_EMOJI + STICKY_RECOLLAPSE
     for name, fn, widths, extra in [
         ("chapters", chapters, [1440, 390], ()),
         ("head", head, [1440, 390], ()),
@@ -598,6 +645,7 @@ def scenario(probe):
         ("error-session", error_row, [1440], CHAT_EDGE),
         ("seam-view", seam_view, [1440, 390], ()),
         ("seam-loading", seam_loading, [1440, 390], ()),
+        ("seam-load", seam_load, [1440, 390], ()),
         ("seam", seam, [1440, 390], ()),
         ("seam-error", seam_error, [1440], INTENDED_503 + FLOATERS),
         ("seam-retry", seam_retry, [1440], INTENDED_503),
