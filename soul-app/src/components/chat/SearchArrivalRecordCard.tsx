@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { StyleSheet, Text, View } from 'react-native';
+import type { SessionEvent } from '../../api/types';
+import { AppGlassCard } from '../AppGlassCard';
+import { AppModalSurface } from '../AppModalSurface';
+import { GlassButton } from '../GlassSurface';
+import { useTokens, type DesignTokens } from '../../theme';
+import { SearchMarkedText } from './searchHighlight';
+
+interface Props {
+  sessionId: string;
+  eventId: number;
+  query: string;
+  api: { getSessionEvent(sessionId: string, eventId: number): Promise<SessionEvent> } | null;
+  onFindMore(): void;
+  /** 결과 띠의 [다음 결과] 활성 여부. 이 카드는 그 단추를 그리지 않고 속성만 둔다. */
+  hasNextResult?: boolean;
+  /** 검수 창에서 펼친 모습을 함께 보일 때 쓴다. */
+  defaultExpanded?: boolean;
+}
+
+export function SearchArrivalRecordCard({
+  sessionId,
+  eventId,
+  query,
+  api,
+  onFindMore,
+  defaultExpanded = false,
+}: Props) {
+  const { t: translate } = useTranslation();
+  const t = useTokens();
+  const styles = useMemo(() => makeStyles(t), [t]);
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [record, setRecord] = useState<SessionEvent | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [modalVisible, setModalVisible] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!api) {
+      setFailed(true);
+      return;
+    }
+    setLoading(true);
+    setFailed(false);
+    try {
+      setRecord(await api.getSessionEvent(sessionId, eventId));
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }, [api, eventId, sessionId]);
+
+  useEffect(() => {
+    if (expanded && record === null) void load();
+  }, [expanded, load, record]);
+
+  const toggle = useCallback(() => setExpanded((value) => !value), []);
+
+  const recordText = record ? sessionEventText(record) : '';
+
+  return (
+    <AppGlassCard role="glassCard" testID="search-arrival-record-card" style={styles.card}>
+      <GlassButton
+        size="compact"
+        variant="secondary"
+        accessibilityLabel={translate('app-chat:searchArrival.notFound')}
+        accessibilityState={{ expanded }}
+        frameStyle={styles.toggleFrame}
+        testID="search-arrival-record-toggle"
+        onPress={toggle}
+      >
+        <View style={styles.toggleContent}>
+          <Ionicons
+            name={expanded ? 'chevron-down' : 'chevron-forward'}
+            size={t.iconSize.compact}
+            color={t.colors.textSecondary}
+          />
+          <Text style={styles.toggleText} numberOfLines={2}>
+            {translate('app-chat:searchArrival.notFound')}
+          </Text>
+        </View>
+      </GlassButton>
+      {expanded ? (
+        <View style={styles.body}>
+          {loading ? (
+            <Text style={styles.placeholder}>{translate('app-chat:searchArrival.loading')}</Text>
+          ) : null}
+          {failed ? (
+            <Text accessibilityRole="alert" style={styles.failure}>
+              {translate('app-chat:searchArrival.loadFailed')}
+            </Text>
+          ) : null}
+          {recordText ? <SearchMarkedText text={recordText} query={query} style={styles.record} /> : null}
+          <View style={styles.actions}>
+            <GlassButton
+              size="compact"
+              variant="secondary"
+              accessibilityLabel={translate('app-chat:searchArrival.openRecord')}
+              testID="search-arrival-open-record"
+              onPress={() => setModalVisible(true)}
+              disabled={recordText.length === 0}
+            >
+              <Text style={styles.actionTextSecondary}>{translate('app-chat:searchArrival.openRecord')}</Text>
+            </GlassButton>
+            <GlassButton
+              size="compact"
+              variant="primary"
+              accessibilityLabel={translate('app-chat:searchArrival.findMore')}
+              testID="search-arrival-find-more"
+              onPress={onFindMore}
+            >
+              <Text style={styles.actionTextPrimary}>{translate('app-chat:searchArrival.findMore')}</Text>
+            </GlassButton>
+          </View>
+        </View>
+      ) : null}
+      <AppModalSurface
+        visible={modalVisible}
+        variant="compact"
+        modalId="modal_search_filter"
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={styles.modal}>
+          <Text style={styles.modalTitle}>{translate('app-chat:searchArrival.recordTitle')}</Text>
+          <SearchMarkedText text={recordText} query={query} style={styles.record} />
+          <GlassButton
+            size="compact"
+            variant="secondary"
+            accessibilityLabel={translate('app-chat:searchArrival.close')}
+            onPress={() => setModalVisible(false)}
+          >
+            <Text style={styles.actionTextSecondary}>{translate('app-chat:searchArrival.close')}</Text>
+          </GlassButton>
+        </View>
+      </AppModalSurface>
+    </AppGlassCard>
+  );
+}
+
+function sessionEventText(event: SessionEvent): string {
+  const data = event.data as any;
+  const raw = data?.text
+    ?? data?.content
+    ?? data?.message
+    ?? data?.result
+    ?? data?.output
+    ?? data?.tool_input
+    ?? data?.input;
+  if (typeof raw === 'string') return raw;
+  if (raw == null) return '';
+  try {
+    return JSON.stringify(raw, null, 2);
+  } catch {
+    return String(raw);
+  }
+}
+
+function makeStyles(t: DesignTokens) {
+  return StyleSheet.create({
+    card: {
+      marginHorizontal: t.uiSpacing.md,
+      marginBottom: t.spacing.sm,
+      padding: t.uiSpacing.md,
+      gap: t.spacing.sm,
+      borderWidth: 1,
+      borderColor: t.colors.border,
+    },
+    toggleFrame: { alignSelf: 'stretch' },
+    toggleContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: t.spacing.sm,
+      flex: 1,
+      minWidth: 0,
+    },
+    toggleText: {
+      flex: 1,
+      minWidth: 0,
+      color: t.colors.textPrimary,
+      ...t.foundation.typography.body,
+    },
+    body: { gap: t.spacing.sm },
+    placeholder: { color: t.colors.textSecondary, ...t.foundation.typography.meta },
+    failure: { color: t.colors.errorText, ...t.foundation.typography.meta },
+    record: { color: t.colors.textPrimary, ...t.foundation.typography.body },
+    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm },
+    actionTextSecondary: { color: t.colors.textPrimary, ...t.foundation.typography.label },
+    actionTextPrimary: { color: t.colors.accentText, ...t.foundation.typography.label },
+    modal: { padding: t.uiSpacing.lg, gap: t.uiSpacing.md },
+    modalTitle: { color: t.colors.textPrimary, ...t.foundation.typography.navigation },
+  });
+}

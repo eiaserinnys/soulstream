@@ -38,6 +38,7 @@ import { useTokens } from '../theme';
 import { makeSearchScreenStyles } from './SearchScreen.styles';
 import { SearchEmpty, SearchRecents } from './SearchScreenSupport';
 import { recordUiUsageEvent } from '../lib/ui-usage-events';
+import { resolveSearchChatFocus } from '../../../packages/search-contract/src/search_focus';
 
 type ResultEntry =
   | { kind: 'session'; key: string; session: Session; searchMatch?: SessionSearchProjection }
@@ -250,15 +251,29 @@ export function SearchScreen({
     sessionId: string,
     eventId?: number,
     storyOpenRequestId?: number,
+    eventType?: string,
   ) => {
     const store = useSearchStore.getState();
     store.rememberQuery(store.query);
     store.rememberSession(sessionId);
-    if (storyOpenRequestId === undefined) {
+    if (storyOpenRequestId !== undefined) {
+      store.clearArrival();
+      onOpenSession(sessionId, undefined, storyOpenRequestId);
+      return;
+    }
+    if (eventType === undefined) {
+      store.clearArrival();
       onOpenSession(sessionId, eventId);
       return;
     }
-    onOpenSession(sessionId, eventId, storyOpenRequestId);
+    const focus = resolveSearchChatFocus(eventId ?? null, eventType);
+    store.setArrival({
+      sessionId,
+      eventId: focus.eventId,
+      eventType,
+      query: store.query,
+    });
+    onOpenSession(sessionId, focus.eventId ?? undefined);
   }, [onOpenSession]);
 
   const openEntry = useCallback((entry: ResultEntry) => {
@@ -281,7 +296,7 @@ export function SearchScreen({
         nextStoryOpenRequestId += 1;
         openResult(sessionId, undefined, nextStoryOpenRequestId);
       } else {
-        openResult(sessionId, match?.eventId ?? undefined);
+        openResult(sessionId, match?.eventId ?? undefined, undefined, match?.eventType ?? undefined);
       }
     } else if (entry.kind === 'message') {
       if (
@@ -296,7 +311,12 @@ export function SearchScreen({
         );
         return;
       }
-      openResult(entry.result.sessionId, entry.result.eventId);
+      openResult(
+        entry.result.sessionId,
+        entry.result.eventId,
+        undefined,
+        entry.result.eventType,
+      );
     } else {
       useSearchStore.getState().rememberQuery(useSearchStore.getState().query);
       onOpenFolder?.(entry.result);

@@ -50,6 +50,8 @@ interface Props {
   onSelectionDone?: () => void;
   presentation?: 'default' | 'manuscript';
   narration?: boolean;
+  /** 검색 도착 지점의 말풍선에 호박색 고리를 두른다. */
+  highlighted?: boolean;
 }
 
 let loggedStreamingPlainTextFallback = false;
@@ -80,6 +82,7 @@ export function AssistantMessage({
   onSelectionDone,
   presentation = 'default',
   narration = false,
+  highlighted = false,
 }: Props) {
   const t = useTokens();
   const { t: translate } = useTranslation();
@@ -133,6 +136,13 @@ export function AssistantMessage({
     session?.agentName ?? session?.displayName ?? null,
     '·',
   );
+  const ringStyle = highlighted ? { borderWidth: 2, borderColor: t.colors.warning } : null;
+  const bubbleStyle = presentation === 'manuscript'
+    ? ringStyle ? [styles.manuscriptBubble, ringStyle] : styles.manuscriptBubble
+    : attachmentsOnly ? [styles.bubbleLayout, { flexGrow: 1, paddingVertical: 0 }]
+      : bubbleWidth === 'fill'
+        ? ringStyle ? [styles.bubble, { flexGrow: 1 }, ringStyle] : [styles.bubble, { flexGrow: 1 }]
+        : ringStyle ? [styles.bubble, ringStyle] : styles.bubble;
 
   return (
     <View style={presentation === 'manuscript'
@@ -150,10 +160,7 @@ export function AssistantMessage({
           <Text style={styles.avatarFallbackText}>{fallbackChar}</Text>
         </View>
       )}
-      <View testID={attachmentsOnly ? 'assistant-attachment-content' : 'assistant-message-bubble'} style={presentation === 'manuscript'
-        ? styles.manuscriptBubble
-        : attachmentsOnly ? [styles.bubbleLayout, { flexGrow: 1, paddingVertical: 0 }]
-          : bubbleWidth === 'fill' ? [styles.bubble, { flexGrow: 1 }] : styles.bubble}>
+      <View testID={attachmentsOnly ? 'assistant-attachment-content' : 'assistant-message-bubble'} style={bubbleStyle}>
         {/*
           react-native-enriched-markdown — Software Mansion 제작 Fabric 네이티브 마크다운 렌더러.
           외부 링크는 SFSafariViewController(expo-web-browser.openBrowserAsync)로 통일.

@@ -164,6 +164,16 @@
     "detailsFailedRetry": "상세 로드 실패. 다시 시도",
     "progressLog": "진행 로그"
   },
+  "searchArrival": {
+    "notFound": "최근 3쪽에서 위치를 찾지 못했어요",
+    "openRecord": "원문 보기",
+    "findMore": "더 찾기",
+    "jumpToMatch": "일치 위치로",
+    "recordTitle": "단일 기록",
+    "loading": "원문을 불러오는 중",
+    "loadFailed": "원문을 불러오지 못했어요.",
+    "close": "닫기"
+  },
   "message": {
     "externalSource": "외부 연동 {{title}}",
     "selfInitial": "나",

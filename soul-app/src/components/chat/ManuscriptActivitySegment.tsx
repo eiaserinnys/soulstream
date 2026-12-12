@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ToolTraceResponse } from '../../api/client';
@@ -10,18 +10,43 @@ import { ThinkingEvent } from '../events/ThinkingEvent';
 import { ToolEvent } from '../events/ToolEvent';
 import { getChatRowHorizontalInset } from './ChatBody.styles';
 import type { ManuscriptActivityEntry, ManuscriptActivityRenderItem } from './manuscriptActivityProjection';
+import { SearchMarkedText } from './searchHighlight';
 
 interface Props {
   item: ManuscriptActivityRenderItem;
   sessionId: string;
   api: { getTimelineTrace: (sessionId: string, timelineId: string) => Promise<ToolTraceResponse> } | null;
+  /** 검색 도착으로 펼칠 도구 행의 tool_start id. */
+  focusedToolEventId?: number | null;
+  /** 포커스된 결과 글의 일치 단어 강조 검색어. */
+  highlightQuery?: string;
 }
 
-export function ManuscriptActivitySegment({ item, sessionId, api }: Props) {
+export function ManuscriptActivitySegment({
+  item,
+  sessionId,
+  api,
+  focusedToolEventId = null,
+  highlightQuery,
+}: Props) {
   const t = useTokens();
   const { t: translate } = useTranslation();
   const styles = useMemo(() => makeStyles(t), [t]);
-  const [expanded, setExpanded] = useState(false);
+  const markedResultStyle = useMemo(() => ({
+    color: t.colors.codeText,
+    fontFamily: 'Courier',
+    fontSize: t.chatFontSize.meta,
+    lineHeight: t.chatFontSize.meta * t.lineHeightRatio,
+  }), [t]);
+  const focusedInside = focusedToolEventId !== null && item.items.some(
+    (entry) => entry.kind === 'tool'
+      && (Number(entry.start.id) === focusedToolEventId
+        || Number(entry.result?.id) === focusedToolEventId),
+  );
+  const [expanded, setExpanded] = useState(focusedInside);
+  useEffect(() => {
+    if (focusedInside) setExpanded(true);
+  }, [focusedInside]);
   const tools = item.items.filter(
     (entry): entry is Extract<ManuscriptActivityEntry, { kind: 'tool' }> => entry.kind === 'tool',
   );
@@ -69,6 +94,13 @@ export function ManuscriptActivitySegment({ item, sessionId, api }: Props) {
                 sessionId={sessionId}
                 api={api}
                 presentation="manuscript"
+                defaultExpanded={focusedToolEventId !== null && (
+                  Number(entry.start.id) === focusedToolEventId
+                  || Number(entry.result?.id) === focusedToolEventId
+                )}
+                renderResult={highlightQuery ? (text) => (
+                  <SearchMarkedText text={text} query={highlightQuery} style={markedResultStyle} />
+                ) : undefined}
               />
             </EventContextMenu>
           ) : (

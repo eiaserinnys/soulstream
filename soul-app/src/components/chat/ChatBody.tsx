@@ -34,7 +34,11 @@ import { useChatRenderItems } from './useChatRenderItems';
 import { useChatSseStream } from './useChatSseStream';
 import { captureAuthScope, useAuthScopeGeneration } from '../../lib/auth-scope';
 import { AppKeyboardAvoidingView } from '../AppKeyboardAvoidingView';
-import { renderItemContainsEventId } from './chatSearchAnchor';
+import { findChatFocusAnchor, resolveChatFocusEventId } from './chatSearchAnchor';
+import { resolveSearchChatFocus } from '../../../../packages/search-contract/src/search_focus';
+import { useSearchStore } from '../../store/searchStore';
+import { SearchArrivalRecordCard } from './SearchArrivalRecordCard';
+import { GlassButton } from '../GlassSurface';
 import { SessionStoryPanel } from './SessionStoryPanel';
 import { useAppForegroundLifecycle } from '../../hooks/useAppForegroundLifecycle';
 import type { ChatInputComposerHandle } from './ChatInputComposer';
@@ -161,9 +165,19 @@ export function ChatBody({
     agentSessionId, nodeId, agentName, agentPortraitUrl, displayName: displayName ?? null, userName, userPortraitUrl,
   }, [agentSessionId, nodeId, agentName, agentPortraitUrl, displayName, userName, userPortraitUrl]);
   const [snapshotGeneration, setSnapshotGeneration] = useState(0);
-  const [highlightedItemKey, setHighlightedItemKey] = useState<string | null>(
-    null,
+  const [focusExhausted, setFocusExhausted] = useState(false);
+  const [findMoreToken, setFindMoreToken] = useState(0);
+  const [visibleItemKeys, setVisibleItemKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
   );
+  const arrival = useSearchStore((s) => s.arrival);
+  const searchQuery = useSearchStore((s) => s.query);
+  const clearArrival = useSearchStore((s) => s.clearArrival);
+  const arrivalBelongs = arrival !== null && arrival.sessionId === sessionId;
+  const arrivalValid = arrivalBelongs && arrival.query === searchQuery;
+  const arrivalFocus = arrivalValid && arrival !== null
+    ? resolveSearchChatFocus(arrival.eventId, arrival.eventType)
+    : null;
   const focusRequestRef = useRef({
     sessionId,
     eventId: focusEventId,
@@ -179,6 +193,19 @@ export function ChatBody({
       generation: focusRequestRef.current.generation + 1,
     };
   }
+  const focusSearchRef = useRef({
+    key: null as string | null,
+    pages: 0,
+    startedAt: 0,
+  });
+  const scrolledFocusKeyRef = useRef<string | null>(null);
+  const handleViewableItemsChanged = useCallback((keys: string[]) => {
+    setVisibleItemKeys(new Set(keys));
+  }, []);
+  const handleFindMore = useCallback(() => {
+    setFocusExhausted(false);
+    setFindMoreToken((token) => token + 1);
+  }, []);
   const appForeground = useAppForegroundLifecycle();
   const composerActive = active && appForeground;
   const detailedNetworkActive = composerActive && ownsSessionConnection;
@@ -414,7 +441,49 @@ export function ChatBody({
     () => withQueuedMessages(renderedItems, outbox.first, outbox.queued),
     [renderedItems, outbox],
   );
-  const focusEventIndex = focusEventId == null ? -1 : reversedItems.findIndex((item) => renderItemContainsEventId(item, focusEventId));
+  const effectiveFocusEventId = arrival !== null && arrivalBelongs
+    ? arrivalValid && arrivalFocus?.eventId != null
+      ? resolveChatFocusEventId(reversedItems, arrivalFocus.eventId, arrivalFocus.target)
+      : null
+    : focusEventId;
+  const focusAnchor = effectiveFocusEventId == null
+    ? null
+    : findChatFocusAnchor(reversedItems, effectiveFocusEventId);
+  const focusEventIndex = focusAnchor == null
+    ? -1
+    : reversedItems.findIndex((item) => item.key === focusAnchor.itemKey);
+  const highlightedItemKey = focusAnchor?.itemKey ?? null;
+  const focusedToolEventId = focusAnchor?.toolStartEventId ?? null;
+  const focusKey = effectiveFocusEventId == null
+    ? null
+    : [
+        sessionId,
+        effectiveFocusEventId,
+        focusEventId ?? '',
+        arrival?.eventId ?? '',
+        arrival?.query ?? '',
+        findMoreToken,
+      ].join(':');
+  if (focusSearchRef.current.key !== focusKey) {
+    focusSearchRef.current = { key: focusKey, pages: 0, startedAt: Date.now() };
+  }
+  const showJumpToMatch = highlightedItemKey !== null
+    && focusEventIndex >= 0
+    && !visibleItemKeys.has(highlightedItemKey);
+  const missingRecordEventId = arrivalBelongs ? arrival?.eventId ?? null : focusEventId;
+  const showMissingRecord = sessionId !== undefined
+    && effectiveFocusEventId != null
+    && focusEventIndex < 0
+    && !historyLoading
+    && (focusExhausted || reachedTop);
+  const handleJumpToMatch = useCallback(() => {
+    if (focusEventIndex < 0) return;
+    flatListRef.current?.scrollToIndex({
+      index: focusEventIndex,
+      animated: true,
+      viewPosition: 0.5,
+    });
+  }, [focusEventIndex]);
 
   const {
     requestBottomFollow,
@@ -434,70 +503,104 @@ export function ChatBody({
   });
 
   useEffect(() => {
+    if (arrivalBelongs && arrival !== null && arrival.query !== searchQuery) {
+      clearArrival(sessionId);
+    }
+  }, [arrival, arrivalBelongs, clearArrival, searchQuery, sessionId]);
+
+  useEffect(() => {
+    if (!active && sessionId) clearArrival(sessionId);
+  }, [active, clearArrival, sessionId]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    return () => { useSearchStore.getState().clearArrival(sessionId); };
+  }, [sessionId]);
+
+  useEffect(() => {
     if (
       !sessionId
-      || focusEventId == null
+      || effectiveFocusEventId == null
       || focusEventIndex >= 0
       || !detailedNetworkActive
       || historyLoading
-      || reachedTop
       || hasFetchError
     ) return;
-    // 검색 결과를 여는 것은 명시적인 과거 탐색이다. 이전 페이지를 한 장씩
-    // 불러오고, 네트워크 오류는 기존 재시도 UI에 맡긴다.
+    if (reachedTop) {
+      setFocusExhausted(true);
+      return;
+    }
+    // 검색 결과를 여는 것은 명시적인 과거 탐색이다. 한 번에 3쪽, 3초까지만
+    // 더 불러오고 네트워크 오류는 기존 재시도 UI에 맡긴다.
+    const search = focusSearchRef.current;
+    if (search.pages >= 3 || Date.now() - search.startedAt >= 3000) {
+      setFocusExhausted(true);
+      return;
+    }
+    search.pages += 1;
     requestOlder();
   }, [
     detailedNetworkActive,
-    focusEventId,
+    effectiveFocusEventId,
+    events.length,
     focusEventIndex,
+    focusKey,
+    findMoreToken,
     hasFetchError,
     historyLoading,
     reachedTop,
-    reversedItems,
     requestOlder,
     sessionId,
   ]);
 
   useEffect(() => {
-    if (!sessionId || focusEventId == null) return;
+    if (effectiveFocusEventId == null || focusEventIndex >= 0) return;
+    if (focusExhausted) return;
+    const remaining = Math.max(
+      0,
+      3000 - (Date.now() - focusSearchRef.current.startedAt),
+    );
+    const timer = setTimeout(() => setFocusExhausted(true), remaining);
+    return () => clearTimeout(timer);
+  }, [
+    effectiveFocusEventId,
+    findMoreToken,
+    focusEventIndex,
+    focusExhausted,
+  ]);
+
+  useEffect(() => {
+    if (!sessionId || effectiveFocusEventId == null) return;
     const index = focusEventIndex;
     if (index < 0) return;
-    const itemKey = reversedItems[index].key;
-    const requestGeneration = focusRequestRef.current.generation;
-    setHighlightedItemKey(itemKey);
+    if (scrolledFocusKeyRef.current === focusKey) return;
+    scrolledFocusKeyRef.current = focusKey;
     suspendBottomFollow();
+    const requestGeneration = focusRequestRef.current.generation;
+    const scheduledKey = focusKey;
     const frame = requestAnimationFrame(() => {
       const currentRequest = focusRequestRef.current;
       if (
         currentRequest.generation !== requestGeneration
         || currentRequest.sessionId !== sessionId
-        || currentRequest.eventId !== focusEventId
+        || focusSearchRef.current.key !== scheduledKey
       ) return;
       flatListRef.current?.scrollToIndex({
         index,
         animated: true,
         viewPosition: 0.5,
       });
-      onFocusEventHandled?.(sessionId, focusEventId);
+      onFocusEventHandled?.(sessionId, effectiveFocusEventId);
     });
     return () => cancelAnimationFrame(frame);
   }, [
-    focusEventId,
+    effectiveFocusEventId,
     focusEventIndex,
+    focusKey,
     onFocusEventHandled,
-    reversedItems,
     sessionId,
     suspendBottomFollow,
   ]);
-
-  useEffect(() => {
-    if (!highlightedItemKey) return;
-    const clearHighlight = setTimeout(
-      () => setHighlightedItemKey(null),
-      2200,
-    );
-    return () => clearTimeout(clearHighlight);
-  }, [highlightedItemKey]);
 
   const handleListScroll = useCallback((
     event: NativeSyntheticEvent<NativeScrollEvent>,
@@ -542,45 +645,69 @@ export function ChatBody({
         onOpenRequestHandled={onStoryOpenRequestHandled}
       /> : null}
 
-      {focusEventId != null && reachedTop && focusEventIndex < 0 ? (
-        <Text accessibilityRole="alert" style={styles.errorText}>
-          {translate('ui:chat.searchMissing')}
-        </Text>
+      {showMissingRecord && missingRecordEventId != null && sessionId !== undefined ? (
+        <SearchArrivalRecordCard
+          sessionId={sessionId}
+          eventId={missingRecordEventId}
+          query={arrivalValid && arrival ? arrival.query : ''}
+          api={api}
+          onFindMore={handleFindMore}
+        />
       ) : null}
 
       <ChatScrollAnchorContext.Provider value={holdReadingPosition}>
-        <ChatEventList
-          flatListRef={flatListRef}
-          items={reversedItems}
-          onRetryPending={handleRetryPending}
-          onRestorePending={handleRestorePending}
-          onRetryFailedDelivery={handleRetryFailedDelivery}
-          onRestoreFailedDelivery={handleRestoreFailedDelivery}
-          session={messageSession}
-          sessionId={sessionId}
-          api={api}
-          styles={styles}
-          accentColor={t.colors.accent}
-          requestOlder={requestOlder}
-          onScroll={handleListScroll}
-          onScrollBeginDrag={onScrollBeginDrag}
-          historyLoading={historyLoading}
-          reachedTop={reachedTop}
-          hasFetchError={hasFetchError}
-          archiveThawing={archiveThawing}
-          archiveUnavailable={archiveUnavailable}
-          retryFromError={retryFromError}
-          retryArchiveFromStart={retryArchiveFromStart}
-          mvcpEnabled={mvcpEnabled}
-          highlightedItemKey={highlightedItemKey}
-          onContentSizeChange={onContentSizeChange}
-          onLayout={onListLayout}
-          onScrollToIndexFailed={handleScrollToIndexFailed}
-          presentation={presentation}
-          showNewMessage={showNewMessage}
-          onPressNewMessage={requestBottomFollow}
-          onOpenReportCard={onOpenReportCard}
-        />
+        <View style={styles.listArea}>
+          <ChatEventList
+            flatListRef={flatListRef}
+            items={reversedItems}
+            onRetryPending={handleRetryPending}
+            onRestorePending={handleRestorePending}
+            onRetryFailedDelivery={handleRetryFailedDelivery}
+            onRestoreFailedDelivery={handleRestoreFailedDelivery}
+            session={messageSession}
+            sessionId={sessionId}
+            api={api}
+            styles={styles}
+            accentColor={t.colors.accent}
+            requestOlder={requestOlder}
+            onScroll={handleListScroll}
+            onScrollBeginDrag={onScrollBeginDrag}
+            historyLoading={historyLoading}
+            reachedTop={reachedTop}
+            hasFetchError={hasFetchError}
+            archiveThawing={archiveThawing}
+            archiveUnavailable={archiveUnavailable}
+            retryFromError={retryFromError}
+            retryArchiveFromStart={retryArchiveFromStart}
+            mvcpEnabled={mvcpEnabled}
+            highlightedItemKey={highlightedItemKey}
+            highlightQuery={arrivalValid && arrival ? arrival.query : undefined}
+            focusedToolEventId={focusedToolEventId}
+            onViewableItemsChanged={handleViewableItemsChanged}
+            onContentSizeChange={onContentSizeChange}
+            onLayout={onListLayout}
+            onScrollToIndexFailed={handleScrollToIndexFailed}
+            presentation={presentation}
+            showNewMessage={showNewMessage}
+            onPressNewMessage={requestBottomFollow}
+            onOpenReportCard={onOpenReportCard}
+          />
+          {showJumpToMatch ? (
+            <View pointerEvents="box-none" style={styles.jumpToMatch}>
+              <GlassButton
+                size="compact"
+                variant="secondary"
+                testID="search-jump-to-match"
+                accessibilityLabel={translate('app-chat:searchArrival.jumpToMatch')}
+                onPress={handleJumpToMatch}
+              >
+                <Text style={styles.jumpToMatchText}>
+                  {translate('app-chat:searchArrival.jumpToMatch')}
+                </Text>
+              </GlassButton>
+            </View>
+          ) : null}
+        </View>
       </ChatScrollAnchorContext.Provider>
 
       <FailedMessageList messages={outbox.failed} session={messageSession} presentation={presentation}

@@ -131,6 +131,7 @@
 !/packages/search-contract/src
 /packages/search-contract/src/*
 !/packages/search-contract/src/search_core.ts
+!/packages/search-contract/src/search_focus.ts
 !/packages/search-contract/src/search_model.ts
 !/packages/search-contract/src/session_search_result.ts
 

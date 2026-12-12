@@ -14,6 +14,7 @@ const mockApiClient = {
   sessionEventsUrl: jest.fn(() => 'https://server.test/api/sessions/sess-1/events'),
   getSessionsByIds: jest.fn().mockResolvedValue([]),
   getPersistentSession: jest.fn().mockResolvedValue({ session: { persistent: false, settings: {} } }),
+  getSessionEvent: jest.fn(),
   intervene: jest.fn(),
 };
 let mockSendPromise: Promise<void> | undefined;
@@ -160,8 +161,9 @@ import { useNodeConnectivityStore } from '../../../store/nodeConnectivityStore';
 import { useAuthStore } from '../../../store/authStore';
 import { useDraftStore } from '../../../store/draftStore';
 import { useUIStore } from '../../../store/uiStore';
+import { useSearchStore } from '../../../store/searchStore';
 import { PERSISTENT_HISTORY_EVENT_TYPES } from '../../../api/persistentHistoryEventTypes';
-import { flushInAct } from '../../../test-support/act';
+import { advanceTimersInAct, flushInAct } from '../../../test-support/act';
 
 const realUseChatSendFlow = jest.requireActual('../useChatSendFlow').useChatSendFlow as
   typeof import('../useChatSendFlow').useChatSendFlow;
@@ -787,13 +789,107 @@ describe('ChatBody store subscription boundary', () => {
     cancelFrame.mockRestore();
   });
 
-  test('검색 이벤트가 과거 기록에도 없으면 끝에 도달한 상태를 알린다', async () => {
+  test('검색 이벤트가 과거 기록에도 없으면 접힌 원문 카드를 보인다', async () => {
     const view = await mountChat(<ChatBody sessionId={SID} focusEventId={42} />);
 
-    expect(view.getByText('검색 결과 이벤트를 대화에서 찾을 수 없습니다.'))
-      .toBeTruthy();
+    expect(view.getByText('최근 3쪽에서 위치를 찾지 못했어요')).toBeTruthy();
     expect(mockRequestOlder).not.toHaveBeenCalled();
     view.unmount();
+  });
+
+  test('검색 도착이 3쪽 안에 없으면 이전 쪽 요청을 3번에서 멈추고 펼치면 단건 조회 원문을 보인다', async () => {
+    useSearchStore.getState().reset();
+    useSearchStore.getState().setQuery('도착 검색어');
+    useSearchStore.getState().setArrival({
+      sessionId: SID,
+      eventId: 42,
+      eventType: 'user_message',
+      query: '도착 검색어',
+    });
+    mockApiClient.getSessionEvent.mockResolvedValue({
+      id: '42',
+      type: 'user_message',
+      data: { text: '원문 전문' },
+    });
+    mockHistoryState.current = {
+      historyLoading: false,
+      reachedTop: false,
+      mvcpEnabled: true,
+      hasFetchError: false,
+    };
+    const view = await mountChat(<ChatBody sessionId={SID} focusEventId={42} />);
+
+    expect(mockRequestOlder).toHaveBeenCalledTimes(1);
+    for (let index = 0; index < 4; index += 1) {
+      act(() => {
+        useChatStore.getState().mergeEvents(SID, [{
+          id: `${900 + index}`,
+          type: 'user_message',
+          data: { text: `older page ${index}` },
+        }]);
+      });
+      await flushInAct();
+    }
+
+    expect(mockRequestOlder).toHaveBeenCalledTimes(3);
+    fireEvent.press(view.getByText('최근 3쪽에서 위치를 찾지 못했어요'));
+    await flushInAct();
+    expect(mockApiClient.getSessionEvent).toHaveBeenCalledWith(SID, 42);
+    expect(view.getByText('원문 전문')).toBeTruthy();
+    view.unmount();
+  });
+
+  test('도착 강조는 3초가 지나도 남고 검색어가 바뀌거나 새 포커스가 오면 사라진다', async () => {
+    jest.useFakeTimers();
+    try {
+      useSearchStore.getState().reset();
+      useSearchStore.getState().setQuery('검색어');
+      useSearchStore.getState().setArrival({
+        sessionId: SID,
+        eventId: 42,
+        eventType: 'user_message',
+        query: '검색어',
+      });
+      useChatStore.getState().mergeEvents(SID, [
+        { id: '42', type: 'user_message', data: { text: '검색어 본문' } },
+      ]);
+      const view = render(<View><ChatBody sessionId={SID} /></View>);
+      await flushInAct();
+      const latestProps = () => mockRenderChatEventList.mock.calls.at(-1)?.[0];
+
+      expect(latestProps()?.highlightedItemKey).not.toBeNull();
+      await advanceTimersInAct(3000);
+      expect(latestProps()?.highlightedItemKey).not.toBeNull();
+
+      act(() => {
+        useSearchStore.getState().setQuery('다른 검색어');
+      });
+      await flushInAct();
+      expect(latestProps()?.highlightedItemKey).toBeNull();
+
+      act(() => {
+        useSearchStore.getState().setQuery('두번째');
+        useSearchStore.getState().setArrival({
+          sessionId: SID,
+          eventId: 43,
+          eventType: 'user_message',
+          query: '두번째',
+        });
+      });
+      await flushInAct();
+      expect(latestProps()?.highlightedItemKey).toBeNull();
+
+      act(() => {
+        useChatStore.getState().mergeEvents(SID, [
+          { id: '43', type: 'user_message', data: { text: '두번째 본문' } },
+        ]);
+      });
+      await flushInAct();
+      expect(latestProps()?.highlightedItemKey).toBe('evt-43');
+      view.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('AppState background → active 복귀는 이미 가진 메시지 데이터를 비우지 않는다', async () => {

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Asset } from 'expo-asset';
 import { ScrollView, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useTokens } from '../theme';
 import { ChatBody } from '../components/chat/ChatBody';
+import { SearchArrivalRecordCard } from '../components/chat/SearchArrivalRecordCard';
+import { SearchMarkedText } from '../components/chat/searchHighlight';
 import { ChatComposer } from '../components/chat/ChatComposer';
 import { AttachmentChips } from '../components/chat/AttachmentChips';
 import { ChatInterruptButton } from '../components/chat/ChatInterruptButton';
@@ -491,6 +494,52 @@ function DeliveryFailureSamples() {
   </View>;
 }
 
+function SearchArrivalSamples() {
+  const { t: translate } = useTranslation();
+  const t = useTokens();
+  const styles = makeStyles(t);
+  const query = '도착';
+  const state = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('state')
+    : null;
+  const recordApi = useMemo(() => ({
+    getSessionEvent: async (): Promise<SessionEvent> => {
+      if (state === 'record-failed') throw new Error('review record failure');
+      if (state === 'record-loading') return new Promise<SessionEvent>(() => {});
+      return message('user_message', '도착 지점의 원문 글입니다.');
+    },
+  }), [state]);
+  const markedResultStyle = {
+    color: t.colors.codeText,
+    fontFamily: 'Courier',
+    fontSize: t.chatFontSize.meta,
+    lineHeight: t.chatFontSize.meta * t.lineHeightRatio,
+  };
+  return <View testID="review-search-arrival-samples" style={{ gap: t.spacing.md, padding: t.spacing.md }}>
+    <UserMessage event={message('user_message', '사용자 말풍선에서 도착한 낱말을 표시합니다.')} highlightQuery={query} highlighted />
+    <AssistantMessage event={message('assistant_message', '에이전트 말풍선은 도착 고리만 남습니다.')} highlighted />
+    <ToolEvent
+      start={{ id: 'review-search-tool-start', type: 'tool_start', data: { tool_name: 'Read', tool_input: 'search.md' } }}
+      result={{ id: 'review-search-tool-result', type: 'tool_result', data: { result: '도착한 도구 결과 글입니다.' } }}
+      defaultExpanded
+      renderResult={(text) => <SearchMarkedText text={text} query={query} style={markedResultStyle} />}
+    />
+    <SearchArrivalRecordCard sessionId="review-pas-1" eventId={42} query={query} api={recordApi} onFindMore={() => {}} />
+    <SearchArrivalRecordCard sessionId="review-pas-1" eventId={42} query={query} api={recordApi} onFindMore={() => {}} defaultExpanded />
+    <View style={{ alignItems: 'center' }}>
+      <GlassButton
+        size="compact"
+        variant="secondary"
+        testID="review-search-arrival-jump"
+        accessibilityLabel={translate('app-chat:searchArrival.jumpToMatch')}
+        onPress={() => {}}
+      >
+        <Text style={styles.jumpToMatchText}>{translate('app-chat:searchArrival.jumpToMatch')}</Text>
+      </GlassButton>
+    </View>
+  </View>;
+}
+
 function ExternalSenderSamples({ presentation }: { presentation: 'default' | 'manuscript' }) {
   const callers = [
     { source: 'browser', display_name: '디렉터' },
@@ -525,6 +574,7 @@ export function ReviewChat() {
     : null;
   const markdown = '**공개 예시 답변**\n\n> 핵심 내용을 인용문으로 표시합니다.\n\n- 본문 크기와 줄 간격\n- `코드`와 **강조**\n\n```ts\nconst answer = "코드 블록 복사";\n```\n\n[공개 문서](https://expo.dev)';
   const finalReply = '조사 결과를 확인했습니다. 다음 단계에서 수정 내용을 검증하겠습니다.';
+  if (sample === 'search-arrival') return <SearchArrivalSamples />;
   if (sample === 'external-sender') return <ExternalSenderSamples presentation={new URLSearchParams(window.location.search).get('presentation') === 'manuscript' ? 'manuscript' : 'default'} />;
   if (sample === 'delivery-failure') return <DeliveryFailureSamples />;
   if (sample === 'pas-images') return <MessageAttachmentLoaderProvider loader={reviewAttachmentLoader}><ReviewChatPasImageSample /></MessageAttachmentLoaderProvider>;
