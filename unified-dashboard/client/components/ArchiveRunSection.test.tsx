@@ -98,7 +98,7 @@ it("warns about a failed latest run and guides external calls without a time fie
   const container = await render(request as typeof fetch);
   expect(container.querySelector('input[type="time"]')).toBeNull();
   expect(container.textContent).toContain("pnpm run archive:run");
-  expect(container.textContent).toContain("POST /api/admin/archive/runs");
+  expect(container.textContent).toContain("POST\u00a0/api/admin/archive/runs");
   expect(container.textContent).toContain("보관 저장소에 연결하지 못했습니다");
   expect(container.textContent).toContain("실패");
   expect(container.textContent).toContain("관리 API");

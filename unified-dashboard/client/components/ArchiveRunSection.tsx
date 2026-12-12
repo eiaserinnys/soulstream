@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input } from "@seosoyoung/soul-ui";
 import { readServerError } from "@seosoyoung/soul-ui/lib/server-http-error";
@@ -64,8 +64,8 @@ function runCounts(summary: unknown): { archived: number; failed: number; compre
   const count = (key: string) => typeof record[key] === "number" ? record[key] as number : 0;
   return { archived: count("archived"), failed: count("failed"), compressedBytes: count("compressedBytes") };
 }
-function readOnlyField(key: string, label: string, description = ""): SettingField {
-  return { key, field_name: key, label, description, value: "", value_type: "str", sensitive: false, hot_reloadable: true, read_only: true, read_only_display: true };
+function valueField(key: string, label: string, description = ""): SettingField {
+  return { key, field_name: key, label, description, value: "", value_type: "str", sensitive: false, hot_reloadable: true, read_only: false };
 }
 
 export function ArchiveRunSection({ request = fetch }: { request?: typeof fetch }) {
@@ -157,10 +157,8 @@ function ArchiveRunSettings({ request, onSaved }: { request: typeof fetch; onSav
             onChange={value => edit({ ...draft, retentionDays: value })}
             statusSlot={invalidRange ? <p role="alert" className="text-xs text-destructive-foreground">{t("admin.storage.archive.run.saveInvalidRange")}</p> : undefined} />
           {draft.mode === "external" && <>
-            <SettingFieldWidget field={readOnlyField("command", t("admin.storage.archive.run.command"), t("admin.storage.archive.run.commandHint"))} value="" onChange={() => undefined}
-              controlSlot={<code translate="no" data-v3-selectable-content="true" className="whitespace-nowrap">pnpm run archive:run</code>} />
-            <SettingFieldWidget field={readOnlyField("api", t("admin.storage.archive.run.api"))} value="" onChange={() => undefined}
-              controlSlot={<code translate="no" data-v3-selectable-content="true" className="whitespace-nowrap">POST /api/admin/archive/runs</code>} />
+            <ValueRow label={t("admin.storage.archive.run.command")} description={t("admin.storage.archive.run.commandHint")}><code translate="no">pnpm run archive:run</code></ValueRow>
+            <ValueRow label={t("admin.storage.archive.run.api")}><code translate="no">POST{"\u00a0"}/api/<wbr />admin/<wbr />archive/<wbr />runs</code></ValueRow>
           </>}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -208,12 +206,12 @@ function ArchiveRunStatus({ request, reloadToken }: { request: typeof fetch; rel
         {error ? <V3ErrorNotice message={error} onRetry={() => void load()} retryLabel={t("admin.storage.archive.retry")} /> : <p role="status" className="text-xs text-muted-foreground">{t("admin.storage.archive.loading")}</p>}
       </div> : <div className="space-y-3">
         <div className="config-box-rows">
-          {status.running && <ReadOnlyRow label={t("admin.storage.archive.run.status.running")} value={t("admin.storage.archive.run.status.yes")} />}
-          <ReadOnlyRow label={t("admin.storage.archive.run.status.nextRun")} value={status.nextRunAt ? formatTime(status.nextRunAt, locale, noTime) : t("admin.storage.archive.run.status.noSchedule")} />
-          <ReadOnlyRow label={t("admin.storage.archive.run.status.sessions")} value={t("admin.storage.archive.run.status.count", { count: status.totals.sessions.toLocaleString(locale) })} />
-          <ReadOnlyRow label={t("admin.storage.archive.run.status.compressed")} value={formatBytes(status.totals.compressedBytes, locale)} />
-          <ReadOnlyRow label={t("admin.storage.archive.run.status.thawed")} value={t("admin.storage.archive.run.status.count", { count: status.totals.thawedSessions.toLocaleString(locale) })} />
-          <ReadOnlyRow label={t("admin.storage.archive.run.status.lastVerify")} value={lastVerify ? `${formatTime(lastVerify.finishedAt ?? lastVerify.startedAt, locale, noTime)} · ${stateText(lastVerify.status)}` : t("admin.storage.archive.run.status.neverVerified")} />
+          {status.running && <ValueRow label={t("admin.storage.archive.run.status.running")}>{t("admin.storage.archive.run.status.yes")}</ValueRow>}
+          <ValueRow label={t("admin.storage.archive.run.status.nextRun")}>{status.nextRunAt ? formatTime(status.nextRunAt, locale, noTime) : t("admin.storage.archive.run.status.noSchedule")}</ValueRow>
+          <ValueRow label={t("admin.storage.archive.run.status.sessions")}>{t("admin.storage.archive.run.status.count", { count: status.totals.sessions.toLocaleString(locale) })}</ValueRow>
+          <ValueRow label={t("admin.storage.archive.run.status.compressed")}>{formatBytes(status.totals.compressedBytes, locale)}</ValueRow>
+          <ValueRow label={t("admin.storage.archive.run.status.thawed")}>{t("admin.storage.archive.run.status.count", { count: status.totals.thawedSessions.toLocaleString(locale) })}</ValueRow>
+          <ValueRow label={t("admin.storage.archive.run.status.lastVerify")}>{lastVerify ? `${formatTime(lastVerify.finishedAt ?? lastVerify.startedAt, locale, noTime)} · ${stateText(lastVerify.status)}` : t("admin.storage.archive.run.status.neverVerified")}</ValueRow>
         </div>
         {staleVerify && <SettingsAlert>{t("admin.storage.archive.run.status.verifyStale")}</SettingsAlert>}
         {failedRun && <V3ErrorNotice message={errorText(failedRun.errorCode)} />}
@@ -229,8 +227,9 @@ function ArchiveRunStatus({ request, reloadToken }: { request: typeof fetch; rel
   </section>;
 }
 
-function ReadOnlyRow({ label, value }: { label: string; value: string }) {
-  return <SettingFieldWidget field={readOnlyField(label, label)} value={value} onChange={() => undefined} />;
+function ValueRow({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
+  return <SettingFieldWidget field={valueField(label, label, description)} value="" onChange={() => undefined}
+    controlSlot={<span className="persistent-settings-read-only-value" data-v3-selectable-content="true">{children}</span>} />;
 }
 
 function RunRow({ run, locale, stateText, triggerText }: { run: ArchiveRunView; locale: string | undefined; stateText(state: string): string; triggerText(trigger: string): string }) {
@@ -242,7 +241,7 @@ function RunRow({ run, locale, stateText, triggerText }: { run: ArchiveRunView; 
   if (counts.failed > 0) parts.push(t("admin.storage.archive.run.status.summaryFailed", { count: counts.failed.toLocaleString(locale) }));
   if (counts.compressedBytes > 0) parts.push(t("admin.storage.archive.run.status.summaryCompressed", { size: formatBytes(counts.compressedBytes, locale) }));
   const label = formatTime(run.startedAt ?? run.finishedAt, locale, t("admin.storage.archive.run.status.noTime"));
-  return <SettingFieldWidget field={readOnlyField(`run-${run.id}`, label)} value="" onChange={() => undefined}
+  return <SettingFieldWidget field={valueField(`run-${run.id}`, label)} value="" onChange={() => undefined}
     controlSlot={<div className="persistent-settings-read-only-value flex flex-wrap items-center gap-x-1.5 gap-y-0.5 break-keep" data-v3-selectable-content="true">
       <Icon className="size-4 shrink-0" aria-hidden="true" />
       <span>{stateText(run.status)}</span>

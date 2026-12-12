@@ -34,12 +34,38 @@ BYTES_JS = r"""el => {
   return { text: node.textContent, nbsp: match[2] === ' ', numberTops, unitTops,
     sameLine: numberTops.length === 1 && unitTops.length === 1 && numberTops[0] === unitTops[0] };
 }"""
-LABEL_JS = """row => {
-  const el = row.querySelector(':scope > div > div > :is(label, span)');
+TEXT_TOKENS_JS = """el => {
   if (!el) return null;
   const style = getComputedStyle(el);
-  return [style.fontSize, style.fontWeight, style.color, style.fontFamily].join('|');
+  let opacity = 1;
+  for (let node = el; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+  return [style.fontSize, style.fontWeight, style.color, style.fontFamily, opacity.toFixed(3)].join('|');
 }"""
+LABEL_JS = "row => (" + TEXT_TOKENS_JS + ")(row.querySelector(':scope > div > div > :is(label, span)'))"
+DESCRIPTION_JS = "row => (" + TEXT_TOKENS_JS + ")(row.querySelector(':scope > div > p'))"
+CODE_JS = r"""code => {
+  const row = code.closest("[data-testid='config-field-row']");
+  const rowRight = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+  const chars = [];
+  const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+  for (let node; (node = walker.nextNode());) {
+    for (let index = 0; index < node.textContent.length; index += 1) {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + 1);
+      const rect = [...range.getClientRects()].find(item => item.width > 0);
+      if (rect) chars.push({ char: node.textContent[index], top: Math.round(rect.top), right: rect.right });
+    }
+  }
+  const breaks = [];
+  for (let index = 1; index < chars.length; index += 1) if (chars[index].top !== chars[index - 1].top) breaks.push(chars[index - 1].char);
+  const text = code.textContent;
+  const api = text.indexOf('/api');
+  return { text, lines: breaks.length + 1, breaks, rowRight: Math.round(rowRight * 10) / 10,
+    textRight: Math.round(Math.max(...chars.map(item => item.right)) * 10) / 10,
+    postSameLine: api < 0 ? null : chars[0].top === chars[api + 3].top };
+}"""
+FOCUSABLE = 'input, textarea, select, button, a[href], [tabindex]'
 
 
 def stop(process):
@@ -72,6 +98,34 @@ def run_section(page, ctx, scene='', lang='ko', anchor='settings'):
     return dialog, tab, settings, status
 
 
+def check_labels(dialog, settings, status):
+    reference = dialog.get_by_role('region', name='세션 기록 보관', exact=True).locator("[data-testid='config-field-row']").first.evaluate(LABEL_JS)
+    assert reference.endswith('|1.000'), reference
+    for region in (settings, status):
+        for row in region.locator("[data-testid='config-field-row']").all():
+            assert row.evaluate(LABEL_JS) == reference, (row.inner_text(), row.evaluate(LABEL_JS), reference)
+        for row in region.locator("[data-testid='config-field-row']:has(.persistent-settings-read-only-value)").all():
+            assert row.locator(FOCUSABLE).count() == 0, row.inner_html()
+
+
+def check_codes(settings, width):
+    results = []
+    for code in settings.locator('code').all():
+        expect(code).to_have_attribute('translate', 'no')
+        result = code.evaluate(CODE_JS)
+        results.append(result)
+        if width >= 640:
+            assert result['lines'] == 1, result
+        else:
+            assert result['textRight'] <= result['rowRight'], result
+        if result['postSameLine'] is None:
+            assert '\u00a0' not in result['text'], result
+        else:
+            assert result['postSameLine'] and set(result['breaks']) <= {'/'}, result
+    assert len(results) == 2, results
+    print(json.dumps({'width': width, 'codes': results}, ensure_ascii=False))
+
+
 def select_mode(page, target, value):
     target.get_by_role('combobox', name='실행 방식').click()
     page.get_by_role('option', name=value, exact=True).click()
@@ -85,6 +139,7 @@ def off(page, ctx):
     expect(status.get_by_text('예약 없음')).to_be_visible()
     expect(status.get_by_text('아직 검증하지 않았습니다')).to_be_visible()
     expect(status.get_by_text('아직 보관 실행 기록이 없습니다')).to_be_visible()
+    check_labels(dialog, settings, status)
     return dialog
 
 
@@ -100,6 +155,7 @@ def internal(page, ctx):
     assert '04:30' in text, text
     assert not re.search(r'\d{1,2}:\d{2}:\d{2}', text), text
     expect(status.get_by_text('실행 중', exact=True)).to_have_count(0)
+    check_labels(dialog, settings, status)
     return dialog
 
 
@@ -109,10 +165,12 @@ def external(page, ctx):
     expect(settings.get_by_text('명령', exact=True)).to_be_visible()
     expect(settings.get_by_text('관리 API', exact=True)).to_be_visible()
     expect(settings.get_by_text('서버 폴더에서 실행')).to_be_visible()
-    for code in settings.locator('code').all():
-        expect(code).to_have_attribute('translate', 'no')
-        assert code.evaluate('el => el.getClientRects().length') == 1
+    check_codes(settings, ctx['width'])
     expect(settings.get_by_label('실행 시각')).to_have_count(0)
+    check_labels(dialog, settings, status)
+    board = dialog.get_by_role('region', name='보드 파일', exact=True).locator("[data-testid='config-field-row']").first
+    command = settings.locator("[data-testid='config-field-row']").filter(has_text='서버 폴더에서 실행')
+    assert command.evaluate(DESCRIPTION_JS) == board.evaluate(DESCRIPTION_JS), (command.evaluate(DESCRIPTION_JS), board.evaluate(DESCRIPTION_JS))
     return dialog
 
 
@@ -122,12 +180,14 @@ def failure(page, ctx):
     expect(status.get_by_text('실패 세션 1개')).to_be_visible()
     expect(status.get_by_text('관리 API')).to_be_visible()
     expect(status.get_by_text('요약', exact=True)).to_have_count(0)
+    check_labels(dialog, settings, status)
     return dialog
 
 
 def verify_warning(page, ctx):
     dialog, tab, settings, status = run_section(page, ctx, 'verify-warning', anchor='status')
     expect(status.get_by_role('alert')).to_contain_text('8일보다 오래됐습니다')
+    check_labels(dialog, settings, status)
     return dialog
 
 
@@ -135,6 +195,7 @@ def verify_failure(page, ctx):
     dialog, tab, settings, status = run_section(page, ctx, 'verify-failure', anchor='status')
     expect(status.get_by_role('alert')).to_contain_text('정합성 검증에서 저장소 객체가 보관 기록과 어긋났습니다')
     expect(status).not_to_contain_text('보관 실행이 실패했습니다')
+    check_labels(dialog, settings, status)
     return dialog
 
 
@@ -142,6 +203,7 @@ def empty(page, ctx):
     dialog, tab, settings, status = run_section(page, ctx, 'empty', anchor='status')
     expect(status.get_by_text('아직 보관 실행 기록이 없습니다')).to_be_visible()
     expect(status.get_by_text('아직 검증하지 않았습니다')).to_be_visible()
+    check_labels(dialog, settings, status)
     return dialog
 
 
@@ -185,6 +247,7 @@ def save_scene(scene, expected, extra=None):
             expect(settings.get_by_label('보존일')).to_have_value('21')
             expect(save).to_be_focused()
         page.wait_for_timeout(700)
+        check_labels(dialog, settings, status)
         return dialog
     return run
 
@@ -229,15 +292,19 @@ def keyboard_15(page, ctx):
     return dialog
 
 
-def overflow_16(page, ctx):
-    dialog, tab, settings, status = run_section(page, ctx, 'internal')
-    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    assert settings.evaluate('el => el.scrollWidth <= el.clientWidth')
-    for control in settings.locator('input, button').all():
-        box = control.bounding_box()
-        if box: assert box['x'] >= 0 and box['x'] + box['width'] <= 360, box
-    assert status.evaluate('el => el.scrollWidth <= el.clientWidth')
-    return dialog
+def overflow_16(scene, lang='ko'):
+    def run(page, ctx):
+        dialog, tab, settings, status = run_section(page, ctx, scene, lang)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert settings.evaluate('el => el.scrollWidth <= el.clientWidth')
+        for control in settings.locator('input, button').all():
+            box = control.bounding_box()
+            if box: assert box['x'] >= 0 and box['x'] + box['width'] <= ctx['width'], box
+        assert status.evaluate('el => el.scrollWidth <= el.clientWidth')
+        if scene == 'external':
+            check_codes(settings, ctx['width'])
+        return dialog
+    return run
 
 
 def alignment(page, ctx):
@@ -335,18 +402,19 @@ def scenario(probe):
         {'rule': 'contrast', 'selector': '.config-category-nav h3, .config-category-nav button span', 'why': '대상 밖 기존 결함: 설정 목차의 흐린 글 대비'},
         {'rule': 'contrast', 'selector': "[data-testid='file-storage-tab'] .text-muted-foreground, [data-testid='file-storage-tab'] .text-muted-foreground :is(span, label, p, code)", 'why': '공용 흐린 글 토큰의 기존 대비'},
         {'rule': 'contrast', 'selector': "[data-testid='file-storage-tab'] button[data-slot='button'][class*='from-accent-blue']", 'why': '공용 Button 기본 변형의 기존 대비'},
-        {'rule': 'contrast', 'selector': "[data-testid='file-storage-tab'] [data-testid='config-field-row'] > .opacity-60 :is(span, label, p)", 'why': '잠긴 칸과 읽기 전용 이름표의 공용 흐림 표시 대비'},
     ]
+    locked = allow + [{'rule': 'contrast', 'selector': "[data-testid='file-storage-tab'] [data-testid='config-field-row'] > .opacity-60 :is(span, label, p)", 'why': '설정을 불러오기 전 잠긴 실행 시각과 보존일 행의 공용 흐림 표시 대비'}]
     for name, fn in [('run-off', off), ('run-internal', internal), ('run-external', external), ('run-failure', failure),
                      ('run-verify-warning', verify_warning), ('run-verify-failure', verify_failure), ('run-empty', empty), ('run-loading', loading), ('run-load-error', load_error),
                      ('run-save-success', save_scene('save-success', '설정을 저장했습니다')),
                      ('run-save-conflict', save_scene('save-conflict', '저장하지 못했습니다', '지금 입력으로 덮어쓰려면 다시 저장해 주세요')),
                      ('run-save-failure', save_scene('save-failure', '저장하지 못했습니다', '보관 실행 설정을 사용할 수 없습니다')),
                      ('run-save-invalid', save_scene('save-invalid', '보존일은 1일부터 3650일까지 넣을 수 있습니다'))]:
-        probe.state(name, fn, widths=[1440, 360], themes=['light', 'dark'], allow=allow)
+        probe.state(name, fn, widths=[1440, 360], themes=['light', 'dark'], allow=locked if name in ('run-loading', 'run-load-error') else allow)
     for lang in ('ko', 'en', 'ja', 'zh-Hans'):
         probe.state(f'run-bytes-{lang}', bytes_line(lang), widths=[360], themes=['light'], allow=allow)
+        probe.state(f'run-overflow-16-external-{lang}', overflow_16('external', lang), widths=[360], themes=['light', 'dark'], allow=allow)
     for name, fn, width in [('run-focus-14', focus_14, 1440), ('run-menu-enter', menu_enter, 1440), ('run-keyboard-15', keyboard_15, 1440),
-                            ('run-overflow-16', overflow_16, 360), ('run-retry-17', retry_17, 1440), ('run-resize-18', resize_18, 1440),
+                            ('run-overflow-16', overflow_16('internal'), 360), ('run-retry-17', retry_17, 1440), ('run-resize-18', resize_18, 1440),
                             ('run-alignment', alignment, 1440), ('run-stacked-360', stacked_360, 360)]:
         probe.state(name, fn, widths=[width], themes=['light'], allow=allow)
