@@ -1,6 +1,8 @@
+import { labels, stateOf } from "./Labels";
+import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { renderer } from "./renderer.js";
 import { systems } from "./data";
-export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: number, j: number) => void) {
+export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: number, j: number) => void, status: (phase: "ready" | "failed") => void) {
   let paused = matchMedia("(prefers-reduced-motion: reduce)").matches,
     time = 0,
     index = -1,
@@ -12,58 +14,48 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
     last = 0,
     flight = 0,
     lost = false;
-  const fail = () => {
+  const scene = systems.map((s) => ({ ...s }));
+  let states = scene.map((s) => s.state as ReturnType<typeof stateOf>);
+  function fail(e?: Event) {
+    e?.preventDefault();
     lost = true;
     cancelAnimationFrame(raf);
-    hud.textContent = "WebGL 2를 사용할 수 없습니다. 목록에서 카드를 열 수 있습니다.";
-  };
-  canvas.addEventListener("webglcontextlost", (e) => {
-    e.preventDefault();
+    hud.replaceChildren();
+    status("failed");
+  }
+  canvas.addEventListener("webglcontextlost", fail);
+  let draw: ReturnType<typeof renderer>;
+  try {
+    draw = renderer(canvas, scene);
+  } catch {
     fail();
-  });
-  const draw = renderer(canvas, systems);
+  }
   if (!draw) fail();
-  const meter = document.createElement("output");
-  const tags = systems.map((s, i) => {
-    const tag = document.createElement("button");
-    tag.textContent = "#" + (301 + i);
-    tag.title = s.title;
-    tag.dataset.state = s.state;
-    tag.onclick = () => select(i, -1);
-    return tag;
-  });
-  if (draw) hud.replaceChildren(meter, ...tags);
+  const overlay = labels(hud, select);
+  const { meter } = overlay;
+  let points: number[][] = [];
+  let ready = false;
   function render(now: number) {
     if (lost || !draw) return;
     cancelAnimationFrame(raf);
     if (!paused && last) time += Math.min(0.1, (now - last) / 1000);
     last = now;
     const result = draw(time, index, moon, zoom, az, el, flight > now ? 0.18 : 1);
-    Object.assign(window, { __constellationProbe: { index, moon, time, count: result.rendered } });
+    points = result.points.slice(0, scene.length);
+    if (!ready) {
+      status("ready");
+      ready = true;
+    }
+    Object.assign(window, { __constellationProbe: { index, moon, time, count: result.rendered, zoom, points } });
     meter.textContent = "AZ " + Math.round(az * 57.3) + "°   EL " + Math.round(el * 57.3) + "°   " + zoom.toFixed(1) + "×";
-    const used: number[][] = [];
     if (moon >= 0 && result.moons[moon]) {
       const [x, y] = result.moons[moon];
-      meter.textContent += "   · " + systems[index].sessions[moon].agentName;
+      meter.textContent += "   " + systems[index].sessions[moon].agentName;
       hud.style.setProperty("--planet-x", x + "px");
       hud.style.setProperty("--planet-y", y + "px");
     }
     hud.classList.toggle("tracked", moon >= 0);
-    tags.forEach((tag, i) => {
-      let [x, y, z] = result.points[i];
-      tag.hidden =
-        (index >= 0 && index !== i) ||
-        z < 0 ||
-        x < 35 ||
-        x > canvas.clientWidth - 35 ||
-        y < 75 ||
-        y > canvas.clientHeight - 55 ||
-        used.some(([a, b]) => Math.abs(a - x) < 64 && Math.abs(b - y) < 32);
-      if (!tag.hidden) {
-        used.push([x, y]);
-        tag.style.transform = "translate(" + Math.round(x - 26) + "px," + Math.round(y - 40) + "px)";
-      }
-    });
+    overlay.layout(points, result.moons, index, moon, states);
     if (!paused || flight > now) raf = requestAnimationFrame(render);
   }
   const refresh = () => render(performance.now());
@@ -71,12 +63,31 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
   observer.observe(canvas);
   canvas.onpointermove = (e) => {
     if (e.buttons) {
+      moved += Math.hypot(e.movementX, e.movementY);
       az -= e.movementX * 0.006;
       el = Math.max(-1.5, Math.min(1.5, el - e.movementY * 0.006));
       refresh();
     }
   };
+  let moved = 0;
+  canvas.onpointerdown = () => {
+    moved = 0;
+  };
+  canvas.onclick = (e) => {
+    if (lost || moved > 5) return;
+    const hits = points.map(([x, y, z], i) => ({ i, d: z > 0 ? Math.hypot(x - e.offsetX, y - e.offsetY) : Infinity })).sort((a, b) => a.d - b.d);
+    if (hits[0]?.d <= 18) select(hits[0].i, -1);
+  };
+  canvas.onwheel = (e) => {
+    e.preventDefault();
+    api.control(e.deltaY < 0 ? "확대" : "축소");
+  };
   const api = {
+    update(cards: CardRow[]) {
+      states = cards.map(stateOf);
+      scene.forEach((s, i) => (s.state = states[i]));
+      refresh();
+    },
     focus(i: number, j = -1) {
       index = i;
       moon = j;
@@ -95,6 +106,8 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
       return paused;
     },
     stop() {
+      lost = true;
+      canvas.removeEventListener("webglcontextlost", fail);
       observer.disconnect();
       cancelAnimationFrame(raf);
     },

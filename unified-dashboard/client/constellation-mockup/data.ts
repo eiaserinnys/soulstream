@@ -31,7 +31,7 @@ export const systems = titles.map((title, i) => {
       depth: j > 2 ? 1 : 0,
       callerSessionId: j ? i + "-0" : null,
       cardId: "star-" + i,
-      displayName: title + " · " + (["설계", "분석", "검증"][j] ?? "궤도 " + j),
+      agentPortraitUrl:"/icon-512.png",displayName: (["설계", "분석", "검증"][j] ?? "궤도 " + j)+"　"+title,
       agentId: agent,
       agentName: agent,
       nodeId: nodes[(i + j) % 3],

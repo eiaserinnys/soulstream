@@ -16,9 +16,6 @@ import {
   Plus,
   Minus,
   Crosshair,
-  Send,
-  ChevronUp,
-  ChevronDown,
 } from "lucide-react";
 import { DashboardIconCap as Cap } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -26,64 +23,30 @@ import { PersistentSessionTaskList } from "../v3/PersistentSessionTaskList";
 import { PersistentSessionWeeklyUsage } from "../v3/PersistentSessionWeeklyUsage";
 import { PersistentSessionChoiceRow } from "../v3/PersistentSessionEntry";
 import { CardDetailPane } from "../v3/CardDetailPane";
-import { CardRow } from "../v3/CardRow";
+import { Chat } from "./Chat";
+import { DesktopOnly, Divider } from "./Layout";
+import { FrameLoading, Switch } from "@seosoyoung/soul-ui";
 import { sessionPanelGroups } from "../v3/v3-session-panel-model";
 import { mockApi } from "../../mockups/_shell/mock-env";
 import { start } from "./constellation-engine";
 import { systems, initial, names, nodes } from "./data";
 const sessions = systems.flatMap((s) => s.sessions);
 const narrow = () => window.innerWidth < 1100;
-function Chat({ name }: { name: string }) {
-  const [open, expand] = useState(false),
-    [lines, write] = useState([
-      "관측 자료를 열어 줘.",
-      "별의 위치를 불러왔어요.",
-      "진행 상황은?",
-      "네 성단을 분석하고 있어요.",
-      "먼저 볼 항목은?",
-      "관측 범위와 궤도 색상을 정해 주세요.",
-    ]);
-  const log = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [open, lines]);
-  return (
-    <div className="dock">
-      <button className="bar" onClick={() => expand(!open)}>
-        <b>{name.split(" ")[0]}</b>
-        <span>{lines.at(-1)}</span>
-        {open ? <ChevronDown /> : <ChevronUp />}
-      </button>
-      {open && (
-        <div ref={log} className="history">
-          {lines.map((l, i) => (
-            <p key={i}>
-              {i % 2 ? name.split(" ")[0] : "나"}　{l}
-            </p>
-          ))}
-        </div>
-      )}
-      <form
-        className="bar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const input = e.currentTarget.querySelector("input")!;
-          if (input.value.trim()) {
-            write([...lines, input.value, "지시를 대화에 기록했어요."]);
-            input.value = "";
-            expand(true);
-          }
-        }}
-      >
-        <input placeholder={name + "에 메시지 보내기"} />
-        <button aria-label="전송">
-          <Send />
-        </button>
-      </form>
-    </div>
-  );
-}
-export function Index() {
+export function Index(){return <DesktopOnly><Desktop/></DesktopOnly>}
+function Desktop() {
+  const [retry, restart] = useState(0),
+    [phase, status] = useState<"loading" | "ready" | "failed">("loading");
+  const [cursor, move] = useState(0);
+  const source = useRef<HTMLElement | null>(null);
+  function focus(selector: string) {
+    document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  }
+  function restore() {
+    const el = source.current;
+    if (el?.isConnected && el.getClientRects().length) el.focus();
+    else if (el?.dataset.cardId) focus('[data-card-id="' + el.dataset.cardId + '"]');
+    else focus('[aria-label="카드 패널"]');
+  }
   const [pas, switchPas] = useState(0),
     [details, set] = useState(initial),
     [id, pick] = useState(-1),
@@ -104,6 +67,7 @@ export function Index() {
     dialog = useRef<HTMLDialogElement>(null);
   const detail = details[id];
   function select(i: number, j = -1) {
+    if (i >= 0 && !document.querySelector("[data-card-close]")) source.current = document.activeElement as HTMLElement;
     pick(i);
     mark(systems[i]?.sessions[j]?.id ?? "");
     R(true);
@@ -124,7 +88,38 @@ export function Index() {
       );
   }
   useEffect(() => {
-    engine.current = start(canvas.current!, hud.current!, select);
+    engine.current = start(canvas.current!, hud.current!, select, status);
+    if (retry) {
+      engine.current.update(details.map((d) => d.card));
+      engine.current.focus(
+        id,
+        systems[id]?.sessions.findIndex((s) => s.id === sid),
+      );
+    }
+    return () => engine.current?.stop();
+  }, [retry]);
+  useEffect(() => {
+    if (right && detail) focus("[data-card-close]");
+  }, [id, right]);
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented || !narrow() || dialog.current?.open || document.querySelector("[role=menu],[role=dialog]:not(dialog)"))
+        return;
+      if (right) {
+        R(false);
+        pick(-1);
+        mark("");
+        engine.current?.focus(-1);
+        focus('[aria-label="카드 패널"]');
+      } else if (left) {
+        L(false);
+        focus('[aria-label="세션 패널"]');
+      }
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [left, right]);
+  useEffect(() => {
     function key(e: KeyboardEvent) {
       if (dialog.current?.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key === "k")) {
@@ -140,13 +135,15 @@ export function Index() {
     width.addEventListener("change", resize);
     window.addEventListener("keydown", key);
     return () => {
-      engine.current?.stop();
       window.removeEventListener("keydown", key);
       width.removeEventListener("change", resize);
     };
   }, []);
   useEffect(() => {
     if (modal) {
+      move(0);
+      const trigger = document.querySelector('[aria-label="PAS 선택"]')!.getBoundingClientRect();
+      dialog.current?.style.setProperty("--anchor", trigger.right + "px");
       dialog.current?.showModal();
       dialog.current?.querySelector("input")?.focus();
     }
@@ -158,6 +155,9 @@ export function Index() {
     }
   }, [notice]);
   const cards = details.map((d) => d.card);
+  useEffect(() => {
+    engine.current?.update(details.map((d) => d.card));
+  }, [details]);
   const gauges = ["Claude", "Codex", "Gemini"].map((label, i) => ({
     id: (["claude", "codex", "antigravity"] as const)[i],
     label,
@@ -192,11 +192,16 @@ export function Index() {
       });
     });
   }, [details, node, usage]);
-  const filtered = sessions.filter(
-    (s) => (pas === 0 || s.nodeId === nodes[pas]) && [s.displayName, s.agentName, s.nodeId].join(" ").includes(filter),
-  );
+  const filtered = sessions.filter((s) => (pas === 0 || s.nodeId === nodes[pas]) && [s.displayName, s.agentName, s.nodeId].join(" ").includes(filter));
   const groups = sessionPanelGroups(filtered.map((s) => ({ ...s, callerSessionId: s.callerSessionId ?? undefined })));
   const recent = filtered.filter((s) => s.status === "completed" && !s.reviewState);
+  const results = cards.filter((c) => (c.number + " " + c.title).includes(query));
+  function choose(i: number) {
+    if (results[i]) {
+      dialog.current?.close();
+      open(results[i].id);
+    }
+  }
   function toggleUsage() {
     if (!usage) {
       L(true);
@@ -212,6 +217,7 @@ export function Index() {
       <header role="banner" className="bar">
         <Cap
           label="세션 패널"
+          aria-pressed={left}
           onClick={() => {
             L(!left);
             if (narrow()) R(false);
@@ -229,7 +235,7 @@ export function Index() {
               <Cap
                 key={label}
                 label={label}
-                aria-pressed={i === 4 ? usage : undefined}
+                aria-pressed={i === 4 ? usage : i === 7 ? right : i === 0 ? modal === label : undefined}
                 onClick={() => {
                   if ([0, 3, 6].includes(i)) M(label);
                   else if (i === 4) toggleUsage();
@@ -248,9 +254,9 @@ export function Index() {
       <main>
         {left && (
           <aside className="ledger">
+            <Divider left />
             <div className="bar head">
               <b>세션</b>
-              <code>실행 중 {groups.running.length}</code>
             </div>
             <input placeholder="세션 필터" value={filter} onChange={(e) => F(e.target.value)} />
             <div className="roll">
@@ -260,28 +266,25 @@ export function Index() {
                   rows.length > 0 && (
                     <section key={i}>
                       <h3>
-                        {["실행 중", "검수 필요", "최근"][i]}　{rows.length}
+                        {["실행 중", "검수 필요", "최근"][i]}　<code>{rows.length}</code>
                       </h3>
-                      {rows.map((s) => (
-                        <button
-                          key={s.agentSessionId}
-                          className="entry"
-                          aria-current={sid === s.agentSessionId}
-                          onClick={() => link(s.agentSessionId)}
-                        >
-                          <time>
-                            {new Date(s.updatedAt!).toLocaleTimeString("ko-KR", {
-                              hour12: false,
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </time>
-                          <span>{s.displayName}</span>
-                          <small>
-                            {s.agentName} · {s.modelLabel} · {s.nodeId}
-                          </small>
-                        </button>
-                      ))}
+                      {[...rows]
+                        .sort((a, b) => Date.parse(b.updatedAt!) - Date.parse(a.updatedAt!))
+                        .map((s) => (
+                          <button key={s.agentSessionId} className="entry" aria-current={sid === s.agentSessionId} onClick={() => link(s.agentSessionId)}>
+                            <time>
+                              {new Date(s.updatedAt!).toLocaleTimeString("ko-KR", {
+                                hour12: false,
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </time>
+                            <span>{s.displayName}</span>
+                            <small>
+                              {s.agentName}　{s.modelLabel}　{s.nodeId}
+                            </small>
+                          </button>
+                        ))}
                     </section>
                   ),
               )}
@@ -304,22 +307,50 @@ export function Index() {
                   onRetry={() => N(0)}
                   onNextNode={() => N((node + 1) % 3)}
                 />
-                <small>잔량　{gauges.map((g) => g.remainingPercent + "%").join(" / ")}</small>
               </div>
             )}
           </aside>
         )}
         <div className="middle">
           <div className="space">
-            <canvas ref={canvas} />
-            <div className="hud" ref={hud}>
-              은하를 불러오는 중…
-            </div>
+            <canvas key={retry} ref={canvas} hidden={phase === "failed"} />
+            <div className="hud" ref={hud} />
+            {phase !== "ready" && (
+              <div className="stageMessage">
+                {phase === "loading" ? (
+                  <FrameLoading label="은하를 불러오는 중" />
+                ) : (
+                  <>
+                    <p>WebGL 2 화면을 열 수 없습니다.</p>
+                    <button
+                      onClick={() => {
+                        status("loading");
+                        restart((n) => n + 1);
+                      }}
+                    >
+                      다시 시도
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
             <div className="bar controls">
               {[paused ? Play : Pause, Minus, Plus, Crosshair].map((Icon, i) => {
                 const label = ["정지", "축소", "확대", "원점"][i];
                 return (
-                  <Cap key={i} label={paused && !i ? "재생" : label} onClick={() => P(!!engine.current?.control(label))}>
+                  <Cap
+                    key={i}
+                    label={paused && !i ? "재생" : label}
+                    disabled={phase !== "ready"}
+                    onClick={() => {
+                      if (label === "원점") {
+                        pick(-1);
+                        mark("");
+                        if (narrow()) R(false);
+                      }
+                      P(!!engine.current?.control(label));
+                    }}
+                  >
                     <Icon />
                   </Cap>
                 );
@@ -327,48 +358,51 @@ export function Index() {
             </div>
             {notice && <p role="status">{notice}</p>}
           </div>
-          <Chat key={pas} name={names[pas]} />
+          <Chat key={pas} pas={pas} />
         </div>
         {right && (
           <aside className="tasks">
-            {detail ? (
+            <Divider />
+            {detail && (
               <CardDetailPane
                 key={id}
                 cardId={detail.card.id}
                 sampleDetail={detail}
                 onSampleChange={(fn) => set((ds) => ds.map((d, i) => (i === id ? fn(d) : d)))}
                 folders={[]}
-                onClose={() => select(-1)}
+                onClose={() => {
+                  select(-1);
+                  requestAnimationFrame(restore);
+                }}
                 onOpenSession={(s) => link(s.agentSessionId)}
                 onOpenSessionById={link}
               />
-            ) : (
-              <>
-                <div className="bar head">
-                  <b>할 일</b>
-                  <Cap label="모두 읽음" onClick={() => read(new Set())}>
-                    <CheckCheck />
-                  </Cap>
-                  <Cap label="접기" onClick={() => R(false)}>
-                    <X />
-                  </Cap>
-                </div>
-                <div className="roll">
-                  <PersistentSessionTaskList cards={cards} unreadIds={unread} onOpenCard={open} />
-                  <h3>최근 완료</h3>
-                  {cards
-                    .filter((c) => c.status === "done")
-                    .map((card) => (
-                      <CardRow key={card.id} card={card} variant="summary" onOpenCard={open} />
-                    ))}
-                </div>
-              </>
             )}
+            <div className="taskList" hidden={!!detail}>
+              <div className="bar head">
+                <b>할 일</b>
+                <Cap label="모두 읽음" onClick={() => read(new Set())}>
+                  <CheckCheck />
+                </Cap>
+                <Cap label="접기" onClick={() => R(false)}>
+                  <X />
+                </Cap>
+              </div>
+              <div className="roll">
+                <PersistentSessionTaskList cards={cards} unreadIds={unread} onOpenCard={open} />
+              </div>
+            </div>
           </aside>
         )}
       </main>
       <dialog
         ref={dialog}
+        onClick={(e) => {
+          if (e.target === dialog.current) {
+            const r = e.currentTarget.getBoundingClientRect();
+            if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.currentTarget.close();
+          }
+        }}
         className="v3-surface"
         aria-label={modal}
         onClose={() => {
@@ -417,26 +451,47 @@ export function Index() {
           ))
         ) : modal === "검색" ? (
           <>
-            <input placeholder="카드 제목 또는 번호" value={query} onChange={(e) => Q(e.target.value)} />
-            {cards
-              .filter((c) => (c.number + " " + c.title).includes(query))
-              .map((c) => (
-                <button
-                  className="entry"
-                  key={c.id}
-                  onClick={() => {
-                    dialog.current?.close();
-                    open(c.id);
-                  }}
-                >
-                  #{c.number}　{c.title}
-                </button>
-              ))}
+            <input
+              placeholder="카드 제목 또는 번호"
+              value={query}
+              onChange={(e) => {
+                Q(e.target.value);
+                move(0);
+              }}
+              onKeyDown={(e) => {
+                if(e.key==="Tab"&&!results.length){e.preventDefault();dialog.current?.querySelector("button")?.focus()}
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  choose(cursor);
+                }
+                if (results.length && ["ArrowDown", "ArrowUp"].includes(e.key)) {
+                  e.preventDefault();
+                  const n = (cursor + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
+                  move(n);
+                  dialog.current?.querySelectorAll(".entry")[n]?.scrollIntoView({ block: "nearest" });
+                }
+              }}
+            />
+            {!results.length && <p>검색 결과가 없습니다.</p>}
+            {results.map((c, i) => (
+              <button className="entry" key={c.id} aria-current={cursor === i} onClick={() => choose(i)}>
+                #{c.number}　{c.title}
+              </button>
+            ))}
           </>
         ) : (
-          <label>
-            <input type="checkbox" checked={usage} onChange={toggleUsage} /> 주간 사용량 표시
-          </label>
+          <section className="preferences">
+            <h3>표시</h3>
+            <div>
+              사용량 <Switch aria-label="사용량 표시" checked={usage} onCheckedChange={toggleUsage} />
+            </div>
+            <h3>연결 노드</h3>
+            {nodes.map((n, i) => (
+              <button key={n} className="entry" aria-current={node === i} onClick={() => N(i)}>
+                {n}
+              </button>
+            ))}
+          </section>
         )}
       </dialog>
     </div>
