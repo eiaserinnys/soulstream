@@ -371,3 +371,18 @@ function deferred<T>() {
   const promise = new Promise<T>((onResolve) => { resolve = onResolve; });
   return { promise, resolve };
 }
+
+it("keeps the same name supplement request across renders", async () => {
+  let release!: (response: Response) => void;
+  vi.stubGlobal("fetch", () => new Promise<Response>(resolve => { release = resolve; }));
+  view = createDomView();
+  const render = () => act(() => { view!.root.render(createElement(HookProbe)); });
+  await render();
+  const supplement = current.supplementSessions;
+  const pending = supplement(["sample"], new Set());
+  await render();
+  await render();
+  release(Response.json({sessions: [{display_name: "새 이름"}]}));
+  expect(await pending).toEqual([{display_name: "새 이름"}]);
+  expect(current.supplementSessions).toBe(supplement);
+});

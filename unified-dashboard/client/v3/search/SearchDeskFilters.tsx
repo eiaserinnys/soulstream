@@ -89,44 +89,46 @@ export function SearchDeskFilterControl({
         {count > 0 ? <span className="search-desk-filter-count" aria-hidden="true">{count}</span> : null}
       </PopoverTrigger>
       <PopoverPopup className="v3-surface search-desk-popover" align="end" initialFocus={firstField} finalFocus={trigger}>
-        <div className="search-desk-filter-body">
-          <h2>{t("admin.search.filterHeading")}</h2>
-          {select(t("admin.search.filterFolder"), filters.folderId ?? "", folderChoices, (value) => onChange({ folderId: value || null }), firstField)}
-          {select(t("admin.search.filterNode"), filters.nodeId ?? "", nodeChoices, (value) => onChange({ nodeId: value || null }))}
-          {select(t("admin.search.filterStatus"), filters.statuses[0] ?? "", statusChoices, (value) => onChange({ statuses: value ? [value] : [] }))}
-          {select(t("admin.search.filterBackend"), filters.backends[0] ?? "", backendChoices, (value) => onChange({ backends: value ? [value] : [] }))}
-          {select(t("admin.search.filterPeriod"), filters.period === "all" ? "" : filters.period, periodChoices, (value) => onChange({ period: (value || "all") as SearchPeriod }))}
-          {scope !== "sessions" ? (
-            <fieldset className="search-desk-filter-group">
-              <legend>{t("admin.search.filterCategories")}</legend>
-              {CATEGORY_TOGGLES.map(({ category, labelKey }) => (
-                <label key={category} className="search-desk-toggle">
-                  <input
-                    type="checkbox"
-                    checked={categoryChecked(category)}
-                    onChange={(event) => onChange({
-                      eventCategories: toggleCategory(filters.eventCategories, category, event.target.checked),
-                    })}
-                  />
-                  {t(labelKey)}
-                </label>
-              ))}
-            </fieldset>
-          ) : null}
-          {scope !== "sessions" ? (
-            <fieldset className="search-desk-filter-group">
-              {([
-                ["includeTurnSummaries", "admin.search.turnSummary"],
-                ["includeHighlight", "admin.search.highlight"],
-                ["includeStory", "admin.search.story"],
-              ] as const).map(([key, labelKey]) => (
-                <label key={key} className="search-desk-toggle">
-                  <input type="checkbox" checked={filters[key]} onChange={(event) => toggleFilter(key, event.target.checked)} />
-                  {t(labelKey)}
-                </label>
-              ))}
-            </fieldset>
-          ) : null}
+        <div className="search-desk-filter-panel">
+          <div className="search-desk-filter-body">
+            <h2>{t("admin.search.filterHeading")}</h2>
+            {select(t("admin.search.filterFolder"), filters.folderId ?? "", folderChoices, (value) => onChange({ folderId: value || null }), firstField)}
+            {select(t("admin.search.filterNode"), filters.nodeId ?? "", nodeChoices, (value) => onChange({ nodeId: value || null }))}
+            {select(t("admin.search.filterStatus"), filters.statuses[0] ?? "", statusChoices, (value) => onChange({ statuses: value ? [value] : [] }))}
+            {select(t("admin.search.filterBackend"), filters.backends[0] ?? "", backendChoices, (value) => onChange({ backends: value ? [value] : [] }))}
+            {select(t("admin.search.filterPeriod"), filters.period === "all" ? "" : filters.period, periodChoices, (value) => onChange({ period: (value || "all") as SearchPeriod }))}
+            {scope !== "sessions" ? (
+              <fieldset className="search-desk-filter-group">
+                <legend>{t("admin.search.filterCategories")}</legend>
+                {CATEGORY_TOGGLES.map(({ category, labelKey }) => (
+                  <label key={category} className="search-desk-toggle">
+                    <input
+                      type="checkbox"
+                      checked={categoryChecked(category)}
+                      onChange={(event) => onChange({
+                        eventCategories: toggleCategory(filters.eventCategories, category, event.target.checked),
+                      })}
+                    />
+                    {t(labelKey)}
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
+            {scope !== "sessions" ? (
+              <fieldset className="search-desk-filter-group">
+                {([
+                  ["includeTurnSummaries", "admin.search.turnSummary"],
+                  ["includeHighlight", "admin.search.highlight"],
+                  ["includeStory", "admin.search.story"],
+                ] as const).map(([key, labelKey]) => (
+                  <label key={key} className="search-desk-toggle">
+                    <input type="checkbox" checked={filters[key]} onChange={(event) => toggleFilter(key, event.target.checked)} />
+                    {t(labelKey)}
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
+          </div>
           <div className="search-desk-filter-actions">
             <Button variant="outline" onClick={onReset}>{t("admin.search.filterReset")}</Button>
             <Button onClick={() => setOpen(false)}>{t("admin.search.filterApply")}</Button>

@@ -41,6 +41,7 @@ export interface V3SearchModalProps {
     session?: SessionSummary,
     focusTarget?: ChatFocusTarget,
   ): boolean | void | Promise<boolean | void>;
+  onOpened?(): void;
   request?: typeof fetch;
 }
 
@@ -62,6 +63,7 @@ export function V3SearchModal({
   onOpenChange,
   sessions,
   onOpenSession,
+  onOpened,
   request = fetch,
 }: V3SearchModalProps) {
   const { t } = useTranslation();
@@ -84,6 +86,8 @@ export function V3SearchModal({
 
   const {
     loading,
+    searchedFor,
+    invalidate,
     expansionPending,
     expansionFailed,
     searchStatus,
@@ -138,7 +142,10 @@ export function V3SearchModal({
     return map;
   }, [catalog, sessions, supplemented]);
 
-  const selectedRow = context.rows[context.rowIndex];
+  const stale = searchedFor && (searchedFor.query !== query || searchedFor.scope !== scope || searchedFor.filters !== filters);
+  const waiting = stale || loading || (expansionPending && !context.rows.length);
+  const selectedRow = waiting || error || !query.trim() ? undefined : context.rows[context.rowIndex];
+  const retry = () => { void search(query, filters, 20, "typing", scope); };
   const selectedMatch = selectedRow === undefined
     ? undefined
     : visibleMatches(selectedRow, scope)[context.matchIndex];
@@ -149,27 +156,26 @@ export function V3SearchModal({
   const searchedState = useRef({ query, filters, scope });
   const latestSearch = useRef(search);
   latestSearch.current = search;
-  const latestClear = useRef(clear);
-  latestClear.current = clear;
 
   useEffect(() => {
     const previous = searchedState.current;
     const queryChanged = previous.query !== query;
     const filtersChanged = previous.filters !== filters;
     const scopeChanged = previous.scope !== scope;
-    searchedState.current = { query, filters, scope };
     if (!open || (!queryChanged && !filtersChanged && !scopeChanged)) return;
-    const run = () => {
-      if (query.trim()) {
-        void latestSearch.current(query, filters, 20, queryChanged ? "typing" : "filter", scope);
-      } else {
-        latestClear.current();
-      }
-    };
-    if (!queryChanged) {
-      run();
-      return;
+    invalidate();
+    setExpandedSessions([]);
+    if (listRef.current) listRef.current.scrollTop = 0;
+    setDeskScrollTop(0);
+    if (!query.trim()) {
+      searchedState.current = { query, filters, scope };
+      return clear();
     }
+    const run = () => {
+      searchedState.current = { query, filters, scope };
+      void latestSearch.current(query, filters, 20, queryChanged ? "typing" : "filter", scope);
+    };
+    if (!queryChanged) return run();
     const timer = setTimeout(run, 300);
     return () => clearTimeout(timer);
   }, [open, query, filters, scope]);
@@ -197,13 +203,29 @@ export function V3SearchModal({
   useEffect(() => {
     sourceSequence.current += 1;
     setSource({ status: "idle" });
-  }, [context.rowIndex, context.matchIndex, query]);
+  }, [selectedRow?.session_id, selectedMatch?.source, selectedMatch?.event_id, query]);
+
+  const previousIndex = useRef(context.rowIndex);
+  useEffect(() => {
+    if (previousIndex.current !== context.rowIndex && selectedRow) {
+      listRef.current?.querySelector(".search-desk-row[data-active] .v3-run-row")?.scrollIntoView?.({ block: "nearest" });
+    }
+    previousIndex.current = context.rowIndex;
+  }, [context.rowIndex, selectedRow]);
 
   const selectRow = (rowIndex: number) => {
     selectTarget(rowIndex, 0);
     if (compact) confirmRow(rowIndex, 0);
+    else inputRef.current?.focus();
   };
 
+  const finishOpen = (opened: ReturnType<V3SearchModalProps["onOpenSession"]>) => {
+    void Promise.resolve(opened).then(result => {
+      if (result === false) return;
+      onOpened?.();
+      onOpenChange(false);
+    });
+  };
   const confirmRow = (rowIndex: number, matchIndex: number) => {
     const row = context.rows[rowIndex];
     if (row === undefined) return;
@@ -229,17 +251,13 @@ export function V3SearchModal({
       knownSessions.get(row.session_id),
       focus.target,
     );
-    void Promise.resolve(opened).then((result) => {
-      if (result !== false) onOpenChange(false);
-    });
+    finishOpen(opened);
   };
 
   const openRecentSession = (session: SessionSummary) => {
     rememberSession(session.agentSessionId);
     const opened = onOpenSession(session.agentSessionId, null, session, "session");
-    void Promise.resolve(opened).then((result) => {
-      if (result !== false) onOpenChange(false);
-    });
+    finishOpen(opened);
   };
 
   const viewSource = async () => {
@@ -260,8 +278,6 @@ export function V3SearchModal({
     }
   };
 
-  const changeFilters = (update: Partial<SearchFilters>) => setFilters(update);
-
   const recentSessions = recentSessionIds.slice(0, 5).map((sessionId) => (
     knownSessions.get(sessionId)
     ?? { agentSessionId: sessionId, status: "unknown", eventCount: 0 } satisfies SessionSummary
@@ -280,9 +296,7 @@ export function V3SearchModal({
     );
     if (missing.length === 0) return;
     for (const sessionId of missing) supplementRequested.current.add(sessionId);
-    let cancelled = false;
     void supplementSessions(missing, knownIds).then((records) => {
-      if (cancelled) return;
       const next: Record<string, SessionSummary> = {};
       for (const record of records) {
         const summary = toSessionSummary(record);
@@ -291,7 +305,6 @@ export function V3SearchModal({
       }
       if (Object.keys(next).length > 0) setSupplemented((current) => ({ ...current, ...next }));
     }).catch(() => {});
-    return () => { cancelled = true; };
   }, [open, showRecents, recentSessionIds, context.rows, knownSessions, supplementSessions]);
   const folderNameOf = (session: SessionSummary | undefined): string | undefined =>
     catalog?.folders.find((folder) => folder.id === session?.folderId)?.name;
@@ -316,7 +329,11 @@ export function V3SearchModal({
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                  if (event.key === "Enter" && selectedRow !== undefined) {
+                  if (waiting || showRecents) return;
+                  if (event.key === "Enter" && error) {
+                    event.preventDefault();
+                    retry();
+                  } else if (event.key === "Enter" && selectedRow !== undefined) {
                     event.preventDefault();
                     confirmRow(context.rowIndex, context.matchIndex);
                   } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -346,8 +363,8 @@ export function V3SearchModal({
               scope={scope}
               filters={filters}
               catalog={catalog}
-              onChange={changeFilters}
-              onReset={() => changeFilters(cloneDefaultFilters())}
+              onChange={setFilters}
+              onReset={() => setFilters(cloneDefaultFilters())}
             />
           </div>
           <div className="search-desk-scopes" role="group" aria-label={t("admin.search.scopeLabel")}>
@@ -370,7 +387,7 @@ export function V3SearchModal({
             scope={scope}
             filters={filters}
             catalog={catalog}
-            onChange={changeFilters}
+            onChange={setFilters}
           />
           <div
             className="search-desk-body"
@@ -392,12 +409,15 @@ export function V3SearchModal({
                   onSelectQuery={setQuery}
                   onRemoveQuery={removeRecentQuery}
                   onOpenSession={openRecentSession}
-                  onSelectFolder={(folderId) => changeFilters({ folderId })}
+                  onSelectFolder={(folderId) => setFilters({ folderId })}
                 />
+              ) : waiting ? (
+                <p className="search-desk-notice" role="status"><progress /> {t("admin.search.loading")}</p>
               ) : error !== null ? (
-                <p className="search-desk-notice" role="alert">{t("admin.search.retrySearch")}</p>
-              ) : loading && context.rows.length === 0 ? (
-                <p className="search-desk-notice">{t("admin.search.loading")}</p>
+                <div className="search-desk-notice" role="alert">
+                  {t("admin.search.retrySearch")}
+                  <Button variant="outline" onClick={retry}>{t("admin.search.retry")}</Button>
+                </div>
               ) : context.rows.length === 0 ? (
                 <p className="search-desk-notice">{t("admin.search.empty")}</p>
               ) : (
@@ -439,13 +459,17 @@ export function V3SearchModal({
                 </p>
               ) : null}
             </div>
-            {compact ? null : (
+            {compact || !selectedRow ? null : (
               <>
                 <EdgeResizer
                   testId="search-desk-resizer"
                   label={t("admin.search.listWidth")}
                   values={{ "aria-valuemin": SPLIT_MIN, "aria-valuemax": SPLIT_MAX, "aria-valuenow": split }}
-                  onDrag={(deltaPercent) => setSplit((current) => Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, current + deltaPercent)))}
+                  onDrag={(percent) => {
+                    const width = listRef.current!.parentElement!.clientWidth;
+                    const delta = percent * document.documentElement.clientWidth / width;
+                    setSplit(current => Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, current + delta)));
+                  }}
                   onKeyDown={(event) => {
                     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                     event.preventDefault();
@@ -454,19 +478,17 @@ export function V3SearchModal({
                   }}
                   onReset={() => setSplit(0)}
                 />
-                {selectedRow !== undefined ? (
-                  <SearchDeskPreview
-                    row={selectedRow}
-                    query={query}
-                    scope={scope}
-                    known={knownSessions.get(selectedRow.session_id)}
-                    folderName={folderNameOf(knownSessions.get(selectedRow.session_id))}
-                    matchIndex={context.matchIndex}
-                    source={source}
-                    onOpen={() => confirmRow(context.rowIndex, context.matchIndex)}
-                    onViewSource={() => { void viewSource(); }}
-                  />
-                ) : null}
+                <SearchDeskPreview
+                  row={selectedRow}
+                  query={query}
+                  scope={scope}
+                  known={knownSessions.get(selectedRow.session_id)}
+                  folderName={folderNameOf(knownSessions.get(selectedRow.session_id))}
+                  matchIndex={context.matchIndex}
+                  source={source}
+                  onOpen={() => confirmRow(context.rowIndex, context.matchIndex)}
+                  onViewSource={() => { void viewSource(); }}
+                />
               </>
             )}
           </div>

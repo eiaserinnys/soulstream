@@ -88,3 +88,17 @@ export function currentSearchTarget(
     event_type: match?.event_type ?? null,
   };
 }
+
+export function reconcileSearchResults(
+  previous: SearchResultContext,
+  rows: readonly SessionSearchRow[],
+): SearchResultContext {
+  const old = previous.rows[previous.rowIndex];
+  const rowIndex = rows.findIndex(row => row.session_id === old?.session_id);
+  const row = rows[rowIndex];
+  if (!row || !old) return createSearchResultContext(rows);
+  const selected = old.matches[previous.matchIndex];
+  const matchIndex = row.matches.findIndex(match =>
+    match.source === selected?.source && match.event_id === selected.event_id);
+  return { rows, rowIndex, matchIndex: Math.max(0, matchIndex) };
+}

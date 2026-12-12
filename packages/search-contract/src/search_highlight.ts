@@ -33,3 +33,12 @@ export function splitSearchHighlight(
   }
   return fragments;
 }
+
+export function leadSearchExcerpt(text: string, query: string, lead = 6): string {
+  const [prefix, firstMatch] = splitSearchHighlight(text, query);
+  if (!prefix || prefix.match || !firstMatch) return text;
+  const chars = Array.from(prefix.text);
+  return chars.length > lead
+    ? "…" + chars.slice(chars.length - lead).join("") + text.slice(prefix.text.length)
+    : text;
+}

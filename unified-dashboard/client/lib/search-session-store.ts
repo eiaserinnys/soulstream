@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import {
   DEFAULT_SEARCH_FILTERS,
   createSearchResultContext,
+  reconcileSearchResults,
   moveSearchMatch,
   moveSearchSession,
   rememberRecentQuery,
@@ -27,7 +28,7 @@ export interface SearchSessionStoreState {
   setFilters(filters: Partial<SearchFilters>): void;
   setQuery(query: string): void;
   setDeskScrollTop(value: number): void;
-  setRows(rows: readonly SessionSearchRow[]): void;
+  setRows(rows: readonly SessionSearchRow[], expanded?: boolean): void;
   selectTarget(rowIndex: number, matchIndex: number): void;
   rememberQuery(query: string): void;
   removeRecentQuery(query: string): void;
@@ -53,7 +54,9 @@ export const useSearchSessionStore = create<SearchSessionStoreState>()(
         set((state) => ({ filters: { ...state.filters, ...filters } })),
       setQuery: (query) => set({ query }),
       setDeskScrollTop: (deskScrollTop) => set({ deskScrollTop }),
-      setRows: (rows) => set({ context: createSearchResultContext(rows) }),
+      setRows: (rows, expanded) => set(state => ({
+        context: expanded ? reconcileSearchResults(state.context, rows) : createSearchResultContext(rows),
+      })),
       selectTarget: (rowIndex, matchIndex) =>
         set((state) => ({
           context: selectSearchResult(state.context, rowIndex, matchIndex),

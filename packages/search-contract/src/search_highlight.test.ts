@@ -33,3 +33,10 @@ describe("splitSearchHighlight", () => {
     expect(splitSearchHighlight("", "재시도")).toEqual([]);
   });
 });
+
+import { leadSearchExcerpt } from "./search_highlight.js";
+
+it("keeps up to six characters before the first match", () => {
+  expect(leadSearchExcerpt("1234567검색", "검색")).toBe("…234567검색");
+  expect(leadSearchExcerpt("123456검색", "검색")).toBe("123456검색");
+});

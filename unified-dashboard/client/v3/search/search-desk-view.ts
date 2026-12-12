@@ -79,6 +79,7 @@ export function matchSourceLabelKey(match: {
 }
 
 export function rowExcerpt(row: SessionSearchRow, scope: SearchScope): string {
+  if (scope === "sessions") return "";
   const match = visibleMatches(row, scope)[0];
   return match?.excerpt.trim() || row.session?.excerpt.trim() || "";
 }

@@ -111,9 +111,13 @@ export function useSessionSearch(request: typeof fetch = fetch) {
   const trackUiEvent = useUiEventTracker();
   const searchFlowIdRef = useRef<string | null>(null);
 
-  const publishRows = useCallback((nextRows: SessionSearchRow[]) => {
+  const [searchedFor, setSearchedFor] = useState(() => {
+    const { query, filters, scope } = useSearchSessionStore.getState();
+    return { query, filters, scope };
+  });
+  const publishRows = useCallback((nextRows: SessionSearchRow[], expanded = false) => {
     setRows(nextRows);
-    useSearchSessionStore.getState().setRows(nextRows);
+    useSearchSessionStore.getState().setRows(nextRows, expanded);
   }, []);
 
   useEffect(() => () => {
@@ -160,6 +164,7 @@ export function useSessionSearch(request: typeof fetch = fetch) {
         },
       });
 
+      setSearchedFor({ query, filters, scope });
       setLoading(true);
       setExpansionPending(false);
       setExpansionFailed(false);
@@ -262,7 +267,7 @@ export function useSessionSearch(request: typeof fetch = fetch) {
           scope,
           sessionResults: expandedSessions,
           results: expandedResults,
-        }));
+        }), true);
         setSearchStatus(expanded.search_status ?? null);
         trackUiEvent("search_result", {
           flowId,
@@ -333,10 +338,11 @@ export function useSessionSearch(request: typeof fetch = fetch) {
     search,
     invalidate,
     clear,
-    supplementSessions: (
+    searchedFor,
+    supplementSessions: useCallback((
       sessionIds: readonly string[],
       knownSessionIds: ReadonlySet<string>,
-    ) => fetchMissingSessions(sessionIds, knownSessionIds, request),
+    ) => fetchMissingSessions(sessionIds, knownSessionIds, request), [request]),
     currentSearchFlowId: () => searchFlowIdRef.current,
   };
 }

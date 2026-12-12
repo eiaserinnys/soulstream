@@ -117,3 +117,12 @@ describe("search result context", () => {
     expect(selectSearchResult(context, 0, 0.5)).toBe(context);
   });
 });
+
+import { reconcileSearchResults } from "./search_result_context";
+
+it("keeps the session and event through expansion until the session disappears", () => {
+  const old = selectSearchResult(createSearchResultContext([row("a", [1]), row("b", [2,3])]), 1, 1);
+  const next = reconcileSearchResults(old, [row("c", []), row("a", [1]), row("b", [3,2])]);
+  expect(next).toMatchObject({rowIndex: 2, matchIndex: 0});
+  expect(reconcileSearchResults(next, [row("a", [1])]).rowIndex).toBe(0);
+});

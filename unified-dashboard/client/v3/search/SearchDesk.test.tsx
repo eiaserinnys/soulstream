@@ -18,6 +18,9 @@ import {
 const tracker = vi.hoisted(() => vi.fn());
 const marker = vi.hoisted(() => vi.fn());
 const searchHarness = vi.hoisted(() => ({
+  error: null as string | null,
+  pending: false,
+  query: "",
   search: vi.fn(),
   clear: vi.fn(),
   invalidate: vi.fn(),
@@ -35,15 +38,16 @@ vi.mock("@seosoyoung/soul-ui", async (importOriginal) => {
 
 vi.mock("../../hooks/useSessionSearch", () => ({
   useSessionSearch: () => ({
+    searchedFor: searchHarness.query ? { ...useSearchSessionStore.getState(), query: searchHarness.query } : undefined,
     results: [],
     navigationResults: [],
     sessionResults: [],
     rows: [],
     searchStatus: null,
     loading: false,
-    expansionPending: false,
+    expansionPending: searchHarness.pending,
     expansionFailed: false,
-    error: null,
+    error: searchHarness.error,
     search: searchHarness.search,
     clear: searchHarness.clear,
     invalidate: searchHarness.invalidate,
@@ -265,6 +269,9 @@ describe("search desk window", () => {
     useDashboardStore.getState().reset();
     loadStore({});
     tracker.mockReset();
+    searchHarness.error = null;
+    searchHarness.pending = false;
+    searchHarness.query = "";
     marker.mockReset();
     searchHarness.search.mockReset();
     searchHarness.clear.mockReset();
@@ -700,5 +707,45 @@ describe("search desk window", () => {
     await settle();
 
     expect(onOpenSession).not.toHaveBeenCalled();
+  });
+
+  it("only opens a result for the current input", async () => {
+    searchHarness.query = "세션";
+    loadStore({ query: "세션", rows: [row("old")] });
+    view = renderDesk();
+    act(() => useSearchSessionStore.getState().setQuery("배포"));
+    await press(searchInput(), "Enter");
+    expect(view.onOpenSession).not.toHaveBeenCalled();
+    searchHarness.query = "배포";
+    act(() => useSearchSessionStore.getState().setRows([row("new")]));
+    await press(searchInput(), "Enter");
+    expect(view.onOpenSession.mock.calls[0][0]).toBe("new");
+  });
+
+  it("keeps the selected row, disclosure and source on expansion", async () => {
+    const chosen = row("b", { title: "선택", matches: [1,2].map(event_id => ({event_id, event_type: "user_message", excerpt: "내용"})) });
+    loadStore({ query: "내용", rows: [row("a"), chosen], selected: [1,0] });
+    view = renderDesk({request: async () => jsonResponse({event: {text: "원본"}})});
+    await click(rowElement(1).querySelector("button[aria-label='+1']")!);
+    await click(buttonByText("원문 보기"));
+    await settle();
+    expect(preview()?.textContent).toContain("원본");
+    act(() => useSearchSessionStore.getState().setRows([row("c"), row("a"), chosen], true));
+    expect(previewTitle()).toBe("선택");
+    expect(rowElement(2).querySelector("[data-search-match]")).toBeTruthy();
+    expect(preview()?.textContent).toContain("원본");
+  });
+
+  it("retries once and waits for expansion before reporting no results", async () => {
+    loadStore({query: "배포"});
+    searchHarness.error = "failed";
+    view = renderDesk();
+    await click(buttonByText("다시 시도"));
+    expect(searchHarness.search).toHaveBeenCalledTimes(1);
+    expect(searchHarness.search.mock.calls[0][0]).toBe("배포");
+    searchHarness.error = null;
+    searchHarness.pending = true;
+    act(() => useSearchSessionStore.getState().setRows([]));
+    expect(dialog()?.textContent).not.toContain("검색 결과가 없습니다");
   });
 });

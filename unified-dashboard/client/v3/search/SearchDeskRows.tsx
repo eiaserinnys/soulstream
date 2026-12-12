@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Badge, ProfileAvatar, type SessionSummary } from "@seosoyoung/soul-ui";
-import { splitSearchHighlight, type SearchScope, type SessionSearchMatch, type SessionSearchRow } from "@soulstream/search-contract";
+import { leadSearchExcerpt, splitSearchHighlight, type SearchScope, type SessionSearchMatch, type SessionSearchRow } from "@soulstream/search-contract";
 import {
   BookOpen,
   Brain,
@@ -130,11 +130,11 @@ export function SearchResultRow({
           {row.session?.review_required ? <Badge variant="outline" size="sm">{t("admin.search.reviewRequired")}</Badge> : null}
           {known?.historyArchived ? <Badge variant="outline" size="sm">{t("admin.search.archived")}</Badge> : null}
         </>}
-        agentLine={meta || null}
+        agentLine={meta ? <span>{meta}</span> : null}
         cardTurn={excerpt
           ? <span className="search-desk-excerpt-line">
             {sourceMatch ? <MatchSourceIcon match={sourceMatch} /> : null}
-            <span className="search-desk-excerpt"><MarkedText text={excerpt} query={query} /></span>
+            <span className="search-desk-excerpt"><MarkedText text={leadSearchExcerpt(excerpt, query)} query={query} /></span>
           </span>
           : null}
         timestamp={displayTime ? { display: displayTime, raw: updatedAt ?? undefined } : undefined}
@@ -160,7 +160,7 @@ export function SearchResultRow({
               className="search-desk-match"
               onClick={() => onConfirmMatch(index, offset + 1, match)}
             >
-              <MarkedText text={match.excerpt} query={query} />
+              <span><MarkedText text={match.excerpt} query={query} /></span>
               <MatchSourceLabel match={match} />
             </button>
           ))}
@@ -196,7 +196,7 @@ export function RecentSessionRow({
           fallbackEmoji={(session.agentName ?? title).slice(0, 1) || "S"}
         />}
         title={<strong>{title}</strong>}
-        agentLine={meta || null}
+        agentLine={meta ? <span>{meta}</span> : null}
         status={{ label: "", tone: session.status }}
         showStatus={false}
         openLabel={title}

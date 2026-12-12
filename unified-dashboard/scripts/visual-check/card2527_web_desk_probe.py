@@ -16,6 +16,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "visual-check"))
 from playwright.sync_api import expect
 from settings_i18n import start_vite
+sys.path.insert(0, str(Path(__file__).parent))
+from card2527_web_desk_checks import interactions, mobile, geometry, recovery
 
 PID_FILE = Path(__file__).resolve().parents[3] / ".local/tmp/card2527-web-desk-vite.pid"
 PLACEHOLDER = "세션과 대화 검색"
@@ -28,7 +30,12 @@ ALLOW = (
      "selector": ".search-desk-filter-actions button[data-slot=button][class*='from-accent-blue']",
      "why": "공용 Button 기본 변형의 기존 대비"},
 )
+DASHBOARD = ALLOW + (
+    {"rule":"contrast","selector":"#root .v3-shell *","why":"검색 창 뒤에 가려진 대시보드는 오버레이 합성 전의 색으로 측정할 수 없음"},
+    {"rule":"small-target","selector":"#root .v3-shell *","why":"검색 창 뒤 대시보드의 기존 도구 단추로 모달 조작 대상에서 제외됨"},
+)
 FILTER_OVERLAY = (
+    {"rule":"contrast","selector":".search-desk-list *","why":"필터 창 뒤에 가려진 최근 목록의 픽셀로 빈 입력 상태에서 별도 측정"},
     {"rule": "overlap", "selector": "[data-slot=dialog-popup] *",
      "why": "검색 필터 팝오버가 뒤의 검색 창 내용을 덮는 것은 의도한 겹침"},
     {"rule": "contrast", "selector": ".search-desk-scopes > button",
@@ -81,6 +88,10 @@ def empty(page, ctx):
     chip = dialog.locator("[data-search-current-folder]")
     expect(chip).to_be_visible()
     expect(chip).to_contain_text("검수 폴더")
+    assert dialog.locator(".search-desk-recent-query").evaluate_all("""chips => chips.every(c => {
+      const b = c.lastElementChild.getBoundingClientRect();
+      return b.width >= 24 && b.height >= 24 && b.right <= c.parentElement.getBoundingClientRect().right+1;
+    })""")
     return dialog
 
 
@@ -115,6 +126,9 @@ def matches_expanded(page, ctx):
 
 
 def filters(page, ctx):
+    width = ctx["width"]
+    height = {"short-filter":800,"small-filter":600}.get(ctx["name"], {390: 844, 360: 740}.get(width, 1000))
+    page.set_viewport_size({"width":width, "height":height})
     dialog = open_desk(page, ctx)
     dialog.get_by_role("button", name="검색 필터", exact=True).click()
     box = page.get_by_role("checkbox", name="사고 기록")
@@ -123,6 +137,31 @@ def filters(page, ctx):
     expect(dialog.get_by_role("button", name="검색 필터, 활성 1개")).to_be_visible()
     expect(dialog.locator("[data-search-active-filters]")).to_contain_text("사고 기록")
     expect(dialog.locator("[data-search-retention-notice]")).to_be_visible(timeout=30000)
+    page.wait_for_timeout(350)
+    assert dialog.locator(".search-desk-filter-count").evaluate("""e => {
+      const initial = e.textContent;
+      const fits = [initial,'12'].every(value => {
+        e.textContent = value;
+        const b=e.parentElement.getBoundingClientRect();
+        const left=e.previousElementSibling.getBoundingClientRect().left-b.left;
+        const right=b.right-e.getBoundingClientRect().right;
+        return Math.min(left,right)>0 && Math.abs(left-right)<=2;
+      });
+      e.textContent=initial;
+      return fits;
+    }""")
+    assert page.evaluate("""() => {
+      const panel = document.querySelector('.search-desk-popover');
+      const body = panel.querySelector('.search-desk-filter-body');
+      const button = panel.querySelector('.search-desk-filter-actions button:last-child');
+      const r = button.getBoundingClientRect();
+      body.scrollTop = body.scrollHeight;
+      const last = [...body.querySelectorAll('label')].at(-1).getBoundingClientRect();
+      const ok = last.bottom <= r.top && r.bottom < panel.getBoundingClientRect().bottom &&
+        r.bottom <= innerHeight && button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      body.scrollTop = 0;
+      return ok;
+    }""")
     return None
 
 
@@ -138,10 +177,19 @@ def filters_escape(page, ctx):
     return dialog
 
 
+def centered(dialog):
+    assert dialog.evaluate("""d=>{
+      const b=d.querySelector('.search-desk-body').getBoundingClientRect();
+      const n=d.querySelector('.search-desk-notice').getBoundingClientRect();
+      return Math.abs(n.left+n.right-b.left-b.right)<=4;
+    }""")
+
+
 def no_results(page, ctx):
     dialog = open_desk(page, ctx, "empty")
     dialog.get_by_placeholder(PLACEHOLDER).fill("없는말")
     expect(dialog.get_by_text("검색 결과가 없습니다")).to_be_visible(timeout=30000)
+    centered(dialog)
     return dialog
 
 
@@ -149,6 +197,7 @@ def loading(page, ctx):
     dialog = open_desk(page, ctx, "loading")
     dialog.get_by_placeholder(PLACEHOLDER).fill("세션")
     expect(dialog.get_by_text("검색 중...")).to_be_visible(timeout=30000)
+    centered(dialog)
     return dialog
 
 
@@ -156,6 +205,7 @@ def search_error(page, ctx):
     dialog = open_desk(page, ctx, "error")
     dialog.get_by_placeholder(PLACEHOLDER).fill("세션")
     expect(dialog.get_by_role("alert")).to_contain_text("다시 검색해 주세요", timeout=30000)
+    centered(dialog)
     return dialog
 
 
@@ -267,13 +317,19 @@ def scenario(probe):
         context.route("**/api/auth/status", lambda route: route.fulfill(
             json={"authenticated": True, "user": {"email": "qa@example.test", "name": "QA", "isAdmin": True}})),
     ))
-    probe.state("empty", empty, widths=[1440], themes=["light", "dark"], allow=ALLOW)
+    probe.state("small-filter", filters, widths=[1440], themes=["light"], allow=ALLOW + FILTER_OVERLAY)
+    probe.state("short-filter", filters, widths=[1440], themes=["light"], allow=ALLOW + FILTER_OVERLAY)
+    probe.state("geometry", geometry, widths=[1440, 769, 390, 360], themes=["light"], allow=DASHBOARD)
+    probe.state("interactions", interactions, widths=[1440], themes=["light"], allow=DASHBOARD)
+    probe.state("recovery", recovery, widths=[1440, 390], themes=["light"], allow=DASHBOARD)
+    probe.state("mobile", mobile, widths=[390, 360], themes=["light"], allow=DASHBOARD)
+    probe.state("empty", empty, widths=[1440, 390, 360], themes=["light", "dark"], allow=ALLOW)
     probe.state("results", results, widths=[1440], themes=["light", "dark"], allow=ALLOW)
     probe.state("matches-expanded", matches_expanded, widths=[1440], themes=["light"], allow=ALLOW)
-    probe.state("filters", filters, widths=[1440], themes=["light", "dark"], allow=ALLOW + FILTER_OVERLAY)
+    probe.state("filters", filters, widths=[1440, 769, 768, 390, 360], themes=["light", "dark"], allow=ALLOW + FILTER_OVERLAY)
     probe.state("filters-escape", filters_escape, widths=[1440], themes=["light"], allow=ALLOW)
     probe.state("no-results", no_results, widths=[1440], themes=["light"], allow=ALLOW)
-    probe.state("loading", loading, widths=[1440], themes=["light"], allow=ALLOW)
+    probe.state("loading", loading, widths=[1440, 390], themes=["light"], allow=ALLOW)
     probe.state("14-focus", focus_14, widths=[1440], themes=["light"], allow=ALLOW)
     probe.state("15-tab-escape", tab_escape_15, widths=[1440], themes=["light"], allow=ALLOW)
     probe.state("16-narrow-long", narrow_long_16, widths=[390], themes=["light", "dark"], allow=ALLOW)
