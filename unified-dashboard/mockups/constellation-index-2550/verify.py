@@ -32,7 +32,7 @@ with sync_playwright() as pw:
   frame=page
   if published:
    page.wait_for_selector('iframe')
-   frame=next(f for f in page.frames if 'frame.html' in f.url)
+   frame=page.locator('iframe').first.element_handle().content_frame()
   def shot(name):
    page.screenshot(path=out/(name+'.png'),timeout=20000)
    report['actions'].append(name)
