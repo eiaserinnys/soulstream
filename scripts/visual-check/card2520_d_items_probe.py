@@ -62,6 +62,11 @@ JUDGED = item(5, "판정 표시가 남은 항목", "reported", result="기계 �
               verdict=verdict([{"kind": "test_weakening", "target": "tests/item.test.ts"},
                                {"kind": "out_of_scope", "target": "client/v3/CardDetailPane.tsx"},
                                {"kind": "new_file", "target": "chronicle/items"}]))
+LONG_NAME = "아주 긴 증거 이름을 가진 화면 캡처입니다. " * 4 + "끝"
+LONG_EVIDENCE = item(6, "증거 이름이 아주 긴 항목", "reported", result="긴 이름은 말줄임됩니다.",
+                     evidence=[picture(LONG_NAME)])
+MANY = item(7, "그림 일곱 장과 확인 체크가 함께 있는 항목", "reported", result="넘는 그림은 +N으로 보입니다.",
+            evidence=[picture(f"화면 {n}") for n in range(1, 8)])
 
 
 def prepare(page, ctx, items):
@@ -99,6 +104,18 @@ def prepare(page, ctx, items):
     return section
 
 
+BOX = "el => { const b = el.getBoundingClientRect(); return {l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), cy: Math.round(b.top + b.height / 2), w: Math.round(b.width), h: Math.round(b.height)}; }"
+
+
+def wait_dialog_image(page):
+    try:
+        page.wait_for_function("""() => { const image = document.querySelector('[role="dialog"] .chat-image-viewer-panel img, [role="dialog"] img');
+          return Boolean(image && image.complete && image.naturalWidth > 0); }""", timeout=15000)
+        return True
+    except Exception:
+        return False
+
+
 def row(items, item_id):
     return items.locator(f'[data-item-id="{item_id}"]')
 
@@ -131,15 +148,14 @@ def measure(items):
     return value
 
 
-def layout(items, ctx):
+def layout(page, items, ctx):
     value = measure(items)
+    target = row(items, 2)
     value.update({
-        "rev_text": row(items, 2).locator(".v3-chronicle-item-rev").inner_text(),
-        "stack_more": row(items, 2).locator(".v3-chronicle-item-stack-more").inner_text(),
+        "rev_text": target.locator(".v3-chronicle-item-rev").inner_text(),
+        "stack_more": target.locator(".v3-chronicle-item-stack-more").inner_text(),
         "no_evidence": row(items, 1).locator(".v3-chronicle-item-noev").inner_text(),
-        "caveat": row(items, 2).locator(".v3-chronicle-item-caveat").evaluate(
-            "el => ({text: el.textContent, scroll: el.scrollWidth, client: el.clientWidth})"),
-        "cells": row(items, 2).evaluate('''el => {
+        "cells": target.evaluate('''el => {
           const box = selector => { const node = el.querySelector(selector); return node ? node.getBoundingClientRect() : null; };
           const grade = box('.v3-chronicle-item-grade'), main = box('.v3-chronicle-item-main'),
                 stack = box('.v3-chronicle-item-stack'), check = box('.v3-chronicle-item-check');
@@ -150,11 +166,21 @@ def layout(items, ctx):
     })
     assert value["rev_text"] == "3판" and value["stack_more"] == "+4", value
     assert value["no_evidence"] == "증거 없음", value
-    assert value["caveat"]["scroll"] > value["caveat"]["client"] + 1, value
+    # The one-line caveat belongs to the collapsed row only; the body shows the full text while open.
+    assert target.locator(".v3-chronicle-item-caveat").count() == 0, value
+    expect(target.locator(".v3-chronicle-item-caveat-full")).to_contain_text("좁은 화면과 넓은 화면")
     cells = value["cells"]
     assert cells["gradeRight"] <= cells["mainLeft"] + 1, cells
     assert cells["mainRight"] <= cells["stackLeft"] + 1 and cells["stackRight"] <= cells["checkLeft"] + 1, cells
     assert max(cells["centers"]) - min(cells["centers"]) <= 1, cells
+    target.locator(".v3-chronicle-item-title").click()
+    expect(target.locator(".v3-chronicle-item-title")).to_have_attribute("aria-expanded", "false")
+    caveat = target.locator(".v3-chronicle-item-caveat").evaluate(
+        "el => ({text: el.textContent, scroll: el.scrollWidth, client: el.clientWidth})")
+    assert caveat["scroll"] > caveat["client"] + 1, caveat
+    value["caveat"] = caveat
+    target.locator(".v3-chronicle-item-title").click()
+    expect(target.locator(".v3-chronicle-item-title")).to_have_attribute("aria-expanded", "true")
     note(ctx, layout=value)
     return value
 
@@ -163,7 +189,7 @@ def wide(page, ctx):
     items = prepare(page, ctx, [NO_EVIDENCE, REVISIONS])
     row(items, 2).locator(".v3-chronicle-item-title").scroll_into_view_if_needed()
     page.wait_for_timeout(150)
-    layout(items, ctx)
+    layout(page, items, ctx)
     row(items, 1).locator(".v3-chronicle-item-title").scroll_into_view_if_needed()
     page.wait_for_timeout(150)
     page.screenshot(path=str(ctx["out"] / f"card2520-d-wide-{ctx['width']}-{ctx['theme']}.png"))
@@ -274,31 +300,186 @@ def tab_escape(page, ctx):
     note(ctx, tab_steps=6, escape="라이트박스 닫힘", title_enter="접힘과 펼침")
 
 
-def viewer_compare(page, ctx):
-    items = prepare(page, ctx, [REVISIONS])
+def revision_rows(page, ctx):
+    items = prepare(page, ctx, [NO_EVIDENCE, REVISIONS])
+    target = row(items, 2)
+    target.scroll_into_view_if_needed()
+    # A reported item starts expanded: the row one-liner is gone while its body shows the full caveat once.
+    expect(target.locator(".v3-chronicle-item-caveat")).to_have_count(0)
+    expect(target.locator(".v3-chronicle-item-caveat-full")).to_contain_text("좁은 화면과 넓은 화면")
+    expect(target.locator('[data-slot="status-chip"]')).to_have_text("통과")
+    target.locator(".v3-chronicle-item-revision", has_text="1판").click()
+    expect(target.locator(".v3-chronicle-item-rev")).to_have_text("1판")
+    expect(target.locator('[data-slot="status-chip"]')).to_have_count(0)
+    expect(target.locator(".v3-chronicle-item-caveat")).to_have_count(0)
+    expect(target.locator(".v3-chronicle-item-caveat-full")).to_have_text("1판에서 남은 주의입니다.")
+    page.evaluate("""() => document.querySelector('[data-item-id="2"]').scrollIntoView({block: 'start'})""")
+    page.wait_for_timeout(150)
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-revision-open-{ctx['width']}-{ctx['theme']}.png"))
+    target.locator(".v3-chronicle-item-title").click()
+    expect(target.locator(".v3-chronicle-item-title")).to_have_attribute("aria-expanded", "false")
+    expect(target.locator(".v3-chronicle-item-rev")).to_have_text("1판")
+    expect(target.locator(".v3-chronicle-item-caveat")).to_have_text("1판에서 남은 주의입니다.")
+    expect(target.locator(".v3-chronicle-item-stack-tile")).to_have_count(1)
+    expect(target.locator(".v3-chronicle-item-stack-more")).to_have_count(0)
+    page.wait_for_timeout(150)
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-revision-collapsed-{ctx['width']}-{ctx['theme']}.png"))
+    # 2판 has neither a verdict nor a caveat: the row keeps only the badge.
+    target.locator(".v3-chronicle-item-title").click()
+    target.locator(".v3-chronicle-item-revision", has_text="2판").click()
+    expect(target.locator(".v3-chronicle-item-rev")).to_have_text("2판")
+    expect(target.locator('[data-slot="status-chip"]')).to_have_count(0)
+    expect(target.locator(".v3-chronicle-item-caveat-full")).to_have_count(0)
+    target.locator(".v3-chronicle-item-title").click()
+    expect(target.locator(".v3-chronicle-item-caveat")).to_have_count(0)
+    # Back to 3판: the verdict chip and its caveat return together.
+    target.locator(".v3-chronicle-item-title").click()
+    target.locator(".v3-chronicle-item-revision", has_text="3판").click()
+    expect(target.locator('[data-slot="status-chip"]')).to_have_text("통과")
+    expect(target.locator(".v3-chronicle-item-caveat-full")).to_contain_text("좁은 화면과 넓은 화면")
+    target.locator(".v3-chronicle-item-title").click()
+    expect(target.locator(".v3-chronicle-item-caveat")).to_contain_text("좁은 화면과 넓은 화면")
+    note(ctx, revision_rows={"open_caveat": "숨김", "collapsed_1": "1판 주의", "collapsed_2": "없음", "back_3": "3판 주의"})
+    return target
+
+
+def viewer(page, ctx):
+    items = prepare(page, ctx, [REVISIONS, LONG_EVIDENCE])
     tile = gallery_tile(items, 0)
     tile.scroll_into_view_if_needed()
     tile.click()
     dialog = page.get_by_role("dialog")
     expect(dialog).to_be_visible()
-    page.wait_for_function('() => Boolean(document.activeElement?.closest(\'[role="dialog"]\'))')
-    toggle = dialog.locator(".v3-chronicle-viewer-actions button", has_text="2판 ⇄ 3판 비교")
-    expect(toggle).to_have_count(1)
+    wait_dialog_image(page)
+    page.wait_for_timeout(300)
+    title = dialog.locator('[data-slot="attachment-name"]')
+    close = dialog.get_by_role("button", name="닫기").first
+    actions = dialog.locator(".v3-chronicle-viewer-actions")
+    toggle = actions.locator("button", has_text="2판 ⇄ 3판 비교")
+    target_action = actions.locator("button", has_text="이 증거에 지시 달기")
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-viewer-open-{ctx['width']}-{ctx['theme']}.png"))
+    boxes = {"title": title.evaluate(BOX), "close": close.evaluate(BOX),
+             "toggle": toggle.evaluate(BOX), "target": target_action.evaluate(BOX), "actions": actions.evaluate(BOX)}
+    if ctx["width"] >= 640:
+        centers = [boxes["close"]["cy"], boxes["toggle"]["cy"], boxes["target"]["cy"]]
+        assert max(centers) - min(centers) <= 1, boxes
+        assert boxes["title"]["r"] <= boxes["actions"]["l"] + 1, boxes
+    else:
+        assert boxes["target"]["t"] >= boxes["title"]["b"] - 1, boxes
+        assert abs(boxes["toggle"]["t"] - boxes["target"]["t"]) <= 1, boxes
     toggle.click()
     expect(toggle).to_have_attribute("aria-pressed", "true")
-    panel = dialog.locator(".chat-image-viewer-panel .v3-chronicle-compare")
-    expect(panel).to_be_visible()
-    expect(panel).to_contain_text("2판에서 고친 결과입니다.")
-    expect(panel).to_contain_text("3판에서 고친 결과입니다.")
-    page.screenshot(path=str(ctx["out"] / f"items-viewer-compare-{ctx['width']}-{ctx['theme']}.png"))
+    expect(dialog.locator(".chat-image-viewer-panel .v3-chronicle-compare-viewer")).to_be_visible()
+    page.wait_for_function("""() => { const images = [...document.querySelectorAll('[role="dialog"] .v3-chronicle-compare-viewer img')];
+      return images.length === 2 && images.every(image => image.complete && image.naturalWidth > 0); }""", timeout=15000)
+    page.wait_for_timeout(200)
+    panel = dialog.locator(".chat-image-viewer-panel")
+    panel_box = panel.evaluate(BOX)
+    panes = [pane.evaluate(BOX) for pane in dialog.locator(".v3-chronicle-compare-viewer .v3-chronicle-compare-pane").all()]
+    frames = [frame.evaluate(BOX) for frame in dialog.locator(".v3-chronicle-compare-viewer .v3-chronicle-compare-frame").all()]
+    compare_text = dialog.locator(".v3-chronicle-compare-viewer").inner_text()
+    assert len(frames) == 2 and "2판 화면 첫째" in compare_text and "3판 화면 첫째" in compare_text, (frames, compare_text)
+    assert "2판 결과" not in compare_text and "3판 증거" not in compare_text, compare_text
+    if ctx["width"] >= 560:
+        assert all(frame["w"] >= panel_box["w"] * 0.4 for frame in frames), (panel_box, frames)
+        assert abs(frames[0]["t"] - frames[1]["t"]) <= 1, frames
+    else:
+        assert panes[1]["t"] >= panes[0]["b"] - 1, panes
+        assert panes[1]["t"] - panes[0]["b"] <= 24, panes
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-viewer-compare-{ctx['width']}-{ctx['theme']}.png"))
+    page.keyboard.press("ArrowRight")
+    expect(title).to_have_text("3판 화면 둘째")
+    expect(dialog.locator(".chat-image-viewer-count")).to_have_text("2/7")
+    after_text = dialog.locator(".v3-chronicle-compare-viewer").inner_text()
+    assert "2판 화면 둘째" in after_text and "3판 화면 둘째" in after_text, after_text
+    assert "3판 화면 첫째" not in after_text and "2판 화면 첫째" not in after_text, after_text
+    page.wait_for_function("""() => { const images = [...document.querySelectorAll('[role="dialog"] .v3-chronicle-compare-viewer img')];
+      return images.length === 2 && images.every(image => image.complete && image.naturalWidth > 0); }""", timeout=15000)
+    page.wait_for_timeout(200)
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-viewer-compare-arrow-{ctx['width']}-{ctx['theme']}.png"))
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    expect(dialog.locator(".v3-chronicle-compare-viewer")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    # The long evidence name ellipsizes in the same header without meeting the buttons.
+    long_tile = gallery_tile(items, 0, 6)
+    long_tile.scroll_into_view_if_needed()
+    long_tile.click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    wait_dialog_image(page)
+    title = dialog.locator('[data-slot="attachment-name"]')
+    actions = dialog.locator(".v3-chronicle-viewer-actions")
+    long_boxes = {"title": title.evaluate(BOX), "actions": actions.evaluate(BOX),
+                  "title_overflow": title.evaluate("el => ({scroll: el.scrollWidth, client: el.clientWidth})")}
+    assert len(LONG_NAME) > 80 and long_boxes["title_overflow"]["scroll"] > long_boxes["title_overflow"]["client"] + 1, long_boxes
+    if ctx["width"] >= 640:
+        assert long_boxes["title"]["r"] <= long_boxes["actions"]["l"] + 1, long_boxes
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-viewer-long-{ctx['width']}-{ctx['theme']}.png"))
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    # The target action closes the lightbox and leaves the caret in the fix input, not on the tile.
+    gallery_tile(items, 0).click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    wait_dialog_image(page)
     dialog.locator(".v3-chronicle-viewer-actions button", has_text="이 증거에 지시 달기").click()
     expect(page.get_by_role("dialog")).to_have_count(0)
     notice = detail(page).locator(".v3-card-target-notice")
     expect(notice).to_contain_text("대상: 2번")
+    editor = detail(page).locator(".v3-card-composer-slot textarea")
+    expect(editor).to_be_focused()
     focus_after_target = page.evaluate("""() => ({tag: document.activeElement?.tagName,
       label: document.activeElement?.getAttribute('aria-label'), text: document.activeElement?.textContent?.trim().slice(0, 30)})""")
-    note(ctx, target_notice=notice.inner_text(), viewer_focus={"opened": "dialog", "after_target_action": focus_after_target})
+    note(ctx, viewer={"boxes": boxes, "panes": panes, "frames": frames, "long": long_boxes},
+         target_notice=notice.inner_text(), viewer_focus={"opened": "dialog", "after_target_action": focus_after_target})
     return page.get_by_test_id("v3-card-workspace")
+
+
+def stack_hit(page, ctx):
+    confirmed = [item(10 + n, f"이미 확인한 항목 {n}", "confirmed", confirmed={"at": ago(5), "rev": 1},
+                      evidence=[picture(f"확인 화면 {n}")], result="확인했습니다.") for n in (1, 2, 3)]
+    items = prepare(page, ctx, [MANY, REVISIONS, *confirmed])
+    calls = []
+    page.route("**/api/cards/*/items/*/confirm", lambda route: (calls.append(route.request.url), route.fulfill(json={"ok": True}))[1])
+    target = row(items, 7)
+    page.evaluate("""() => { const row = document.querySelector('[data-item-id="7"]');
+      let el = row.parentElement; while (el && !(el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+      if (el) { const delta = row.getBoundingClientRect().top - el.getBoundingClientRect().top - 200; el.scrollTop += delta; } }""")
+    page.wait_for_timeout(400)
+    more = target.locator(".v3-chronicle-item-stack-more").evaluate(BOX)
+    checkbox = target.locator('[role="checkbox"]').evaluate(BOX)
+    visible = target.locator('[role="checkbox"]').evaluate("""el => { const s = getComputedStyle(el, '::before');
+      return {before_w: s.width, before_h: s.height, el_w: el.getBoundingClientRect().width}; }""")
+    gap = (checkbox["l"] + (checkbox["w"] - 20) / 2) - (more["l"] + more["w"])
+    assert gap >= 12, {"gap": gap, "more": more, "checkbox": checkbox, "visible": visible}
+    hits = []
+    for fraction in (0.1, 0.5, 0.9):
+        x = more["l"] + more["w"] * fraction
+        hits.append(page.evaluate("""([x, y]) => { const el = document.elementFromPoint(x, y);
+          const button = el?.closest('button'); return {tag: el?.tagName ?? null,
+            stack: Boolean(button?.classList.contains('v3-chronicle-item-stack')), checkbox: Boolean(el?.closest('[role=checkbox]'))}; }""",
+                                   [x, more["cy"]]))
+    assert all(hit["stack"] and not hit["checkbox"] for hit in hits), hits
+    page.screenshot(path=str(ctx["out"] / f"card2520-d-stack-row-{ctx['width']}-{ctx['theme']}.png"))
+    page.mouse.click(more["l"] + more["w"] * 0.9, more["cy"])
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    assert calls == [], calls
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    tiles = [tile.evaluate(BOX) for tile in target.locator(".v3-chronicle-item-stack-tile").all()]
+    box = target.locator(".v3-chronicle-item-stack-tiles").evaluate(BOX)
+    assert len(tiles) == 3, tiles
+    assert tiles[2]["r"] - tiles[0]["r"] > 3 and tiles[0]["t"] - tiles[2]["t"] > 3, tiles
+    assert box["r"] - max(tile["r"] for tile in tiles) <= 1, (box, tiles)
+    centers = target.evaluate('''el => ['.v3-chronicle-item-grade', '.v3-chronicle-item-main', '.v3-chronicle-item-stack', '.v3-chronicle-item-check']
+      .map(selector => { const node = el.querySelector(selector); const b = node.getBoundingClientRect(); return b.top + b.height / 2; })''')
+    assert max(centers) - min(centers) <= 1, centers
+    note(ctx, stack_hit={"more": more, "checkbox": checkbox, "gap": gap, "hits": hits,
+                         "confirm_calls": calls, "tiles": tiles, "box": box, "centers": centers})
+    return target
 
 
 def fix_input(page, ctx):
@@ -439,7 +620,9 @@ def scenario(probe):
             ("items-three-panels", three_panels, [1440], CHAT_EDGE),
             ("items-compare", compare, [1440], ()),
             ("items-lightbox", lightbox, [1440], ()),
-            ("items-viewer-compare", viewer_compare, [1440], ()),
+            ("items-viewer", viewer, [1440, 390], ()),
+            ("items-revision-rows", revision_rows, [1440, 390], ()),
+            ("items-stack-hit", stack_hit, [1440, 390], ()),
             ("items-fix-input", fix_input, [1440], ()),
             ("items-confirm", confirm_check, [1440], ()),
             ("items-components", components_sample, [1440, 390], outside_sample),

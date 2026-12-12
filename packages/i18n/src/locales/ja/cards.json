@@ -258,8 +258,6 @@
   "chronicleItemRevision": "{{rev, number}}版",
   "chronicleItemRevisions": "版を選ぶ",
   "chronicleItemCompare": "{{older}} ⇄ {{newer}} 比較",
-  "chronicleItemCompareResult": "{{rev}} の結果",
-  "chronicleItemCompareEvidence": "{{rev}} の証拠",
   "chronicleItemCompareEmpty": "結果なし",
   "chronicleItemNoEvidence": "証拠なし",
   "chronicleItemEvidenceStack": "項目 {{number, number}} の証拠 {{count, number}}件を見る",

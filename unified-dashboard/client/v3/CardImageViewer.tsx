@@ -16,7 +16,7 @@ import { registerDashboardReader, updateDashboardReaderPlacement } from "../pwa/
 
 export interface CardImageSelection { src: string; alt: string; attachment?: ChatAttachmentItem }
 export interface CardAttachmentStatus { message: string; onRetry?(): void }
-export interface CardImageCompare { label: string; active: boolean; onToggle(): void; content: ReactNode }
+export interface CardImageCompare { label: string; active: boolean; onToggle(): void; content: ReactNode | ((state: { index: number; count: number }) => ReactNode) }
 export interface CardImageTarget { label: string; onSelect(): void }
 
 /** Shared dialog surface for card timeline and check item evidence images. */
@@ -106,7 +106,7 @@ export function CardImageViewer({ image, attachments, attachmentStatus, returnFo
         returnFocus={returnFocus}
         popupRef={popupRef}
         onPopupChange={updateDashboardReaderPlacement}
-        panelContent={compare?.active?compare.content:status?<div className="chat-attachment-state chat-image-status" role="status"><span data-v3-selectable-content="true">{status.message}</span>{status.onRetry?<Button variant="outline" size="sm" onClick={status.onRetry}>{t("cards.retry")}</Button>:null}</div>:undefined}
+        panelContent={compare?.active?(typeof compare.content==="function"?compare.content({index:attachmentIndex,count:attachmentItems.length}):compare.content):status?<div className="chat-attachment-state chat-image-status" role="status"><span data-v3-selectable-content="true">{status.message}</span>{status.onRetry?<Button variant="outline" size="sm" onClick={status.onRetry}>{t("cards.retry")}</Button>:null}</div>:undefined}
       />
       {headerHost&&(compare||targetAction)?createPortal(<div className="v3-chronicle-viewer-actions">
         {compare?<Button size="sm" variant={compare.active?"default":"outline"} aria-pressed={compare.active} onClick={compare.onToggle}>{compare.label}</Button>:null}

@@ -107,7 +107,7 @@ export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChan
     label: t("cards.chronicleItemCompare", { older: revisionLabel(viewerPair[0].rev), newer: revisionLabel(viewerPair[1].rev) }),
     active: lightboxCompare,
     onToggle: () => setLightboxCompare(value => !value),
-    content: <ChronicleRevisionCompare older={viewerPair[0]} newer={viewerPair[1]}
+    content: ({ index }) => <ChronicleRevisionCompare variant="viewer" ordinal={index} older={viewerPair[0]} newer={viewerPair[1]}
       onOpenEvidence={(rev, entry) => openEvidence(viewerItem.id, rev, entry)} />,
   } : undefined;
   return <>
@@ -124,7 +124,7 @@ export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChan
     <CardImageViewer image={image} attachments={attachments} onClose={() => closeViewer(true)} compare={compare}
       targetAction={lightbox && !readOnly ? {
         label: t("cards.chronicleItemTargetEvidence"),
-        onSelect: () => { const target = lightbox; closeViewer(false); latest.current.onTargetItem(target.itemId); },
+        onSelect: () => { const target = lightbox; closeViewer(false); requestAnimationFrame(() => latest.current.onTargetItem(target.itemId)); },
       } : undefined} />
   </>;
 }

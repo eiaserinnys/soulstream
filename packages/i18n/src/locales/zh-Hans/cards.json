@@ -258,8 +258,6 @@
   "chronicleItemRevision": "第 {{rev, number}} 版",
   "chronicleItemRevisions": "选择版本",
   "chronicleItemCompare": "对比 {{older}} ⇄ {{newer}}",
-  "chronicleItemCompareResult": "{{rev}} 结果",
-  "chronicleItemCompareEvidence": "{{rev}} 证据",
   "chronicleItemCompareEmpty": "无结果",
   "chronicleItemNoEvidence": "无证据",
   "chronicleItemEvidenceStack": "查看第 {{number, number}} 项的 {{count, number}} 条证据",

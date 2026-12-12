@@ -51,11 +51,11 @@ export function CardCheckItemRow({ item, checked, pending, expanded, readOnly = 
             aria-label={t("cards.toggleItem", { number: item.id, action: showBody ? t("cards.collapse") : t("cards.expand") })}
             disabled={dropped} onClick={onToggleExpanded}>{dropped ? <del>{item.title}</del> : item.title}</button>}
         <div className="v3-chronicle-item-sub">
-          {verdictChipState(item) ? <CardItemVerdict item={item} /> : null}
+          {verdictChipState(selectedItem) ? <CardItemVerdict item={selectedItem} /> : null}
           {revisions.length > 1 ? <span className="v3-chronicle-item-rev">{revisionLabel(revision.rev)}</span> : null}
-          {item.evidence.length === 0 ? <span className="v3-chronicle-item-noev">{t("cards.chronicleItemNoEvidence")}</span> : null}
+          {revision.evidence.length === 0 ? <span className="v3-chronicle-item-noev">{t("cards.chronicleItemNoEvidence")}</span> : null}
         </div>
-        {item.caveat ? <span className="v3-chronicle-item-caveat" title={item.caveat}>{item.caveat}</span> : null}
+        {!showBody && revision.caveat ? <span className="v3-chronicle-item-caveat" title={revision.caveat}>{revision.caveat}</span> : null}
       </div>
       <span className="v3-chronicle-item-stack-cell">
         {stackPictures.length ? <button type="button" className="v3-chronicle-item-stack"
@@ -77,7 +77,6 @@ export function CardCheckItemRow({ item, checked, pending, expanded, readOnly = 
       </span>
       {showBody ? <div className="v3-chronicle-item-body">
         {display === "changed" && item.reopened ? <p className="v3-card-check-item-reopened" data-v3-selectable-content="true"><strong>{t("cards.changedAfterConfirmation")}</strong><span>{item.reopened}</span></p> : null}
-        {revision.rev !== item.rev && verdictChipState(selectedItem) ? <CardItemVerdict item={selectedItem} /> : null}
         {revision.result ? <p className="v3-chronicle-item-result" data-v3-selectable-content="true">{revision.result}</p> : null}
         {revision.caveat ? <p className="v3-chronicle-item-caveat-full" data-v3-selectable-content="true"><TriangleAlert className="h-3 w-3" aria-hidden="true" /><span>{revision.caveat}</span></p> : null}
         {pair ? <div className="v3-chronicle-item-revision-tools">

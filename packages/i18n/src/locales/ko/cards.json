@@ -258,8 +258,6 @@
   "chronicleItemRevision": "{{rev, number}}판",
   "chronicleItemRevisions": "판 고르기",
   "chronicleItemCompare": "{{older}} ⇄ {{newer}} 비교",
-  "chronicleItemCompareResult": "{{rev}} 결과",
-  "chronicleItemCompareEvidence": "{{rev}} 증거",
   "chronicleItemCompareEmpty": "결과 없음",
   "chronicleItemNoEvidence": "증거 없음",
   "chronicleItemEvidenceStack": "항목 {{number, number}} 증거 {{count, number}}개 보기",

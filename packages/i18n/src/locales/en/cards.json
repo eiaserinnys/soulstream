@@ -258,8 +258,6 @@
   "chronicleItemRevision": "Rev {{rev, number}}",
   "chronicleItemRevisions": "Choose revision",
   "chronicleItemCompare": "Compare {{older}} ⇄ {{newer}}",
-  "chronicleItemCompareResult": "{{rev}} result",
-  "chronicleItemCompareEvidence": "{{rev}} evidence",
   "chronicleItemCompareEmpty": "No result",
   "chronicleItemNoEvidence": "No evidence",
   "chronicleItemEvidenceStack": "View {{count, number}} evidence for item {{number, number}}",

@@ -124,6 +124,7 @@ it("does not show missing capture or an empty image block for link-only reported
  const html=renderToStaticMarkup(<CardCheckItemRow item={item(1,"reported",{result:"결과",evidence:[{type:"link",url:"/components",label:"증거 링크"}]})} checked={false} pending={false} expanded onConfirmChange={()=>{}} onToggleExpanded={()=>{}} onTargetItem={()=>{}} onSelectRevision={()=>{}} onToggleCompare={()=>{}} onOpenEvidence={()=>{}}/>);
  const node=document.createElement("div");node.innerHTML=html;
  expect(node.querySelector('[data-evidence-type="image"]')).toBeNull();expect(node.querySelector('[data-evidence-type="link"] a')).not.toBeNull();
+ expect(node.textContent).not.toContain("증거 없음");
 });
 it.each([["Ctrl",{ctrlKey:true}],["Command",{metaKey:true}]])("keeps the browser default for %s clicks on card-scoped evidence links",async(_name,modifier)=>{
  const preview="/api/attachments/asset-1/content?context_type=card&context_id=card-1";
@@ -333,7 +334,7 @@ it("shows the verdict chip only on machine items with a verdict", async () => {
  expect(row(1).querySelector(".v3-card-check-item-grade")).not.toBeNull();
 });
 
-const revision=(rev:number,result:string,evidence:CardItemEvidence[]=[]):CardItemRevision=>({rev,result,evidence,verdict:undefined,caveat:null,reportedAt:`2026-10-0${Math.min(rev,9)}T0${Math.min(rev,9)}:00:00Z`});
+const revision=(rev:number,result:string,evidence:CardItemEvidence[]=[],caveat:string|null=null):CardItemRevision=>({rev,result,evidence,verdict:undefined,caveat,reportedAt:`2026-10-0${Math.min(rev,9)}T0${Math.min(rev,9)}:00:00Z`});
 const picture=(url:string,label:string):CardItemEvidence=>({type:"image",url,label});
 
 it("chronicle row shows the verdict chip, revision badge, first caveat line and the overflow count",async()=>{
@@ -347,6 +348,9 @@ it("chronicle row shows the verdict chip, revision badge, first caveat line and 
  const row1=container.querySelector<HTMLElement>('[data-item-id="1"]')!;
  expect(row1.querySelector('[data-slot="status-chip"]')?.textContent).toBe("통과");
  expect(row1.querySelector(".v3-chronicle-item-rev")?.textContent).toBe("3판");
+ expect(row1.querySelector(".v3-chronicle-item-caveat")).toBeNull();
+ expect(row1.querySelector(".v3-chronicle-item-caveat-full")?.textContent).toContain("실기기 미확인");
+ await act(()=>(row1.querySelector(".v3-chronicle-item-title") as HTMLButtonElement).click());
  expect(row1.querySelector(".v3-chronicle-item-caveat")?.textContent).toContain("실기기 미확인");
  expect(row1.querySelector(".v3-chronicle-item-stack-more")?.textContent).toBe("+4");
  const row2=container.querySelector<HTMLElement>('[data-item-id="2"]')!;
@@ -409,4 +413,48 @@ it("chronicle keeps the expanded item and chosen revision when a new revision ar
  expect([...row.querySelectorAll<HTMLButtonElement>(".v3-chronicle-item-revision")].map(button=>button.textContent)).toEqual(["1판","2판","3판","4판"]);
  const pressed=[...row.querySelectorAll<HTMLButtonElement>(".v3-chronicle-item-revision")].filter(button=>button.getAttribute("aria-pressed")==="true");
  expect(pressed.map(button=>button.textContent)).toEqual(["2판"]);
+});
+
+it("chronicle row follows the chosen revision in its subtitle and hides the row caveat while open",async()=>{
+ const verdict:NonNullable<CardCheckItem["verdict"]>={schema:1,mode:"review",exit_code:0,commit:"a1b2c3d4e5",spec_sha256_match:true,ci:{state:"success",url:null},marks:[],sealed_at:"2026-12-01T00:00:00Z"};
+ const items=[item(1,"reported",{check:"machine",verdict,machinePassed:true,rev:3,result:"3판 결과",evidence:[picture("/third.png","3판 그림")],caveat:"3판 주의",
+  revisions:[revision(1,"1판 결과",[picture("/first.png","1판 그림")],"1판 주의"),revision(2,"2판 결과",[picture("/second.png","2판 그림")])]})];
+ await act(()=>root.render(<CardCheckItems items={items} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>));
+ const row=container.querySelector<HTMLElement>('[data-item-id="1"]')!;
+ expect(row.querySelector(".v3-chronicle-item-caveat")).toBeNull();
+ expect(row.querySelector(".v3-chronicle-item-caveat-full")?.textContent).toContain("3판 주의");
+ expect(row.querySelector('[data-slot="status-chip"]')?.textContent).toBe("통과");
+ const chooseOne=[...row.querySelectorAll<HTMLButtonElement>(".v3-chronicle-item-revision")].find(button=>button.textContent==="1판")!;
+ await act(()=>chooseOne.click());
+ expect(row.querySelector(".v3-chronicle-item-rev")?.textContent).toBe("1판");
+ expect(row.querySelector('[data-slot="status-chip"]')).toBeNull();
+ expect(row.querySelector(".v3-chronicle-item-caveat")).toBeNull();
+ expect(row.querySelector(".v3-chronicle-item-caveat-full")?.textContent).toContain("1판 주의");
+ await act(()=>(row.querySelector(".v3-chronicle-item-title") as HTMLButtonElement).click());
+ expect(row.querySelector(".v3-chronicle-item-caveat")?.textContent).toContain("1판 주의");
+ expect(row.querySelector(".v3-chronicle-item-rev")?.textContent).toBe("1판");
+ expect(row.querySelector(".v3-chronicle-item-stack-more")).toBeNull();
+});
+
+it("chronicle lightbox compare pairs the same picture turn across revisions and follows the arrow key",async()=>{
+ const items=[item(1,"reported",{rev:3,result:"3판 결과",evidence:[picture("/cur-1.png","3판 첫째"),picture("/cur-2.png","3판 둘째")],
+  revisions:[revision(1,"1판 결과",[picture("/old-1.png","1판 첫째")]),revision(2,"2판 결과",[picture("/mid-1.png","2판 첫째"),picture("/mid-2.png","2판 둘째")])]})];
+ await act(()=>root.render(<CardCheckItems items={items} onConfirmChange={vi.fn()} onTargetItem={vi.fn()}/>));
+ const row=container.querySelector<HTMLElement>('[data-item-id="1"]')!;
+ const first=row.querySelectorAll<HTMLButtonElement>(".v3-chronicle-evidence-tile")[0]!;
+ await act(()=>first.click());
+ let viewer=document.body.querySelector<HTMLElement>(".chat-image-viewer-popup")!;
+ expect(viewer.querySelector(".chat-image-viewer-title")?.textContent).toBe("3판 첫째");
+ const toggle=[...viewer.querySelectorAll<HTMLButtonElement>(".v3-chronicle-viewer-actions button")].find(button=>button.textContent?.includes("비교"))!;
+ await act(()=>toggle.click());
+ let compare=viewer.querySelector(".v3-chronicle-compare-viewer")!;
+ expect(compare.textContent).toContain("2판 첫째");
+ expect(compare.textContent).toContain("3판 첫째");
+ await act(()=>viewer.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true,cancelable:true})));
+ viewer=document.body.querySelector<HTMLElement>(".chat-image-viewer-popup")!;
+ expect(viewer.querySelector(".chat-image-viewer-title")?.textContent).toBe("3판 둘째");
+ compare=viewer.querySelector(".v3-chronicle-compare-viewer")!;
+ expect(compare.textContent).toContain("2판 둘째");
+ expect(compare.textContent).toContain("3판 둘째");
+ expect(compare.textContent).not.toContain("첫째");
 });
