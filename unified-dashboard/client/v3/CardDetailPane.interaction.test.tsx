@@ -222,7 +222,7 @@ it("targets an item comment and shows its sent notice",async()=>{
  await act(()=>textarea.dispatchEvent(new Event("input",{bubbles:true})));
  await act(async()=>textarea.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true,bubbles:true})));
  expect(useCardStore.getState().addComment).toHaveBeenCalledWith("inherit","입력 폭을 고쳐 주세요",expect.any(String),4,undefined,expect.any(Function));
- expect(container.querySelector('textarea')).toBeNull();expect(document.activeElement).toBe(container.querySelector('[data-card-instruct]'));expect(container.textContent).toContain("보냈습니다.");
+ expect(container.querySelector('textarea')).toBeNull();expect(document.activeElement).toBe(container.querySelector('[data-item-id="4"] .v3-card-check-item-target'));expect(container.textContent).toContain("보냈습니다.");
  expect(container.querySelector('[data-chronicle-items]')).not.toBeNull();expect(container.querySelector('[data-chronicle-timeline]')).not.toBeNull();
  expect(container.querySelector('[aria-label="새 커멘트"]')).toBeNull();
 });

@@ -18,7 +18,7 @@ const INSTRUCT = "[data-card-instruct]";
 function dialogOpenOver(surface: HTMLElement | null) {
   // A closed popover stays mounted with data-closed, and the expanded board sits behind the card detail.
   return [...document.querySelectorAll('[role="dialog"]:not([data-closed]), [role="alertdialog"]:not([data-closed])')]
-    .some(dialog => !dialog.contains(surface) && !dialog.classList.contains("v3-card-board-workspace"));
+    .some(dialog => !dialog.closest('[data-slot="toast-viewport"]') && !dialog.contains(surface) && !dialog.classList.contains("v3-card-board-workspace"));
 }
 
 export function useCardComposerFold({ cardId, surface, dock, escapeRef, focus }: {
@@ -43,8 +43,11 @@ export function useCardComposerFold({ cardId, surface, dock, escapeRef, focus }:
   useLayoutEffect(() => {
     if (open || !returnFocus.current) return;
     returnFocus.current = false;
-    (dock.current?.querySelector<HTMLButtonElement>(opener.current) ?? dock.current?.querySelector<HTMLButtonElement>("[data-card-answer-freely]"))?.focus({ preventScroll: true });
-  }, [dock, open]);
+    const target = surface.current?.querySelector<HTMLButtonElement>(opener.current)
+      ?? dock.current?.querySelector<HTMLButtonElement>(opener.current)
+      ?? dock.current?.querySelector<HTMLButtonElement>("[data-card-answer-freely]");
+    target?.focus({ preventScroll: true });
+  }, [dock, open, surface]);
   const dismiss = () => {
     if (dialogOpenOver(surface.current)) return false;
     if (open) fold(cardId);

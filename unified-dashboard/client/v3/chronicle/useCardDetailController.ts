@@ -200,11 +200,14 @@ export function useCardDetailController(props:CardDetailPaneProps){
    decision.clear();followSent();setTargetItemId(null);composer.fold(cardId);clearCardQuestionTarget(questionScope);setSentNotice(true);setNoticeVersion(value=>value+1);
    advance?.();
    return true;
-  } catch {return false;} finally {setPending(false);}
+  } catch {
+   if(itemId===null&&!qTarget&&openQuestion){setSelectedQuestionId(openQuestion.id);decision.report(t("cards.answerFailed"));}
+   return false;
+  } finally {setPending(false);}
  };
   const focusRequestForCard=focusRequest.cardId===cardId?focusRequest.value:0;
  const chooseTargetItem=(itemId:number)=>{
-  setTargetItemId(itemId);setSentNotice(false);composer.unfold();requestFocus();
+  setTargetItemId(itemId);setSentNotice(false);composer.unfold(`[data-item-id="${itemId}"] .v3-card-check-item-target`);requestFocus();
  };
  const clearQuestionTarget=()=>{
   composer.unfold();requestFocus(questionTarget.focus+1);clearCardQuestionTarget(questionScope);
@@ -217,7 +220,7 @@ export function useCardDetailController(props:CardDetailPaneProps){
   const target=detail?.questions.find(question=>question.id===questionId);
   if(!target)return;
   setTargetItemId(null);setSentNotice(false);
-  composer.unfold("[data-card-question-append]");
+  composer.unfold(`[data-question-card="${questionId}"] [data-card-question-append]`);
   setCardQuestionTarget(questionScope,{kind:"append",questionId,label:target.answer??""},true);
  };
  const appendQuestion=useCallback((questionId:string)=>appendQuestionRef.current(questionId),[]);
