@@ -43,6 +43,7 @@ import { CardEvidenceSamples } from "./CardEvidenceSamples";
 import { CardDecideSamples } from "./CardDecideSamples";
 import { CardRailSamples } from "./CardRailSamples";
 import { CardQuestionPartsSample } from './CardQuestionPartsReviewSample';
+import { ChronicleQuestionSamples } from "./chronicle/question/ChronicleQuestionSamples";
 import { CardCheckItemsSamples } from "./CardCheckItemsSamples";
 import { V3_SESSION_PANEL_DEFAULT_WIDTH_PX } from "./v3-layout-metrics";
 import { PersistentChatDisplayReviewSample } from "./PersistentChatDisplayReviewSample";
@@ -460,6 +461,7 @@ export function ComponentsReviewPage() {
             <div className="v3-detail-section-head"><h3>카드 질문 장</h3></div>
             <div className="v3-components-samples">
             <Sample name="CardQuestionBlock / choice 단추 · InputRequestOptionContent" state="새 질문 · 권함 · 볼 것 · 글타래 · 기다림 · 받은 답 · 카드 부탁 했어"><CardQuestionPartsSample/></Sample>
+            <Sample name="ChronicleQuestionCard / QuestionDockHeader / QuestionInputTargetChip" state="열린 질문 둘 · 답한 질문 접힘과 펼침 · 철회 · 긴 본문 · 되묻기 대기 · 질문 전환과 초안 점 · 항목·질문 대상 칩"><ChronicleQuestionSamples/></Sample>
             </div>
           </section>
           <section id="components-input" className="v3-detail-section">

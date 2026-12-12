@@ -135,8 +135,8 @@ describe('card detail question actions', () => {
     });
     await act(async () => { choice('파일로 옮기기').click(); await Promise.resolve(); });
     expect(mutate).toHaveBeenCalledWith('inherit', '/questions/q/answer', { mode: 'choice', option: '파일로 옮기기' },"POST",expect.any(Function));
-    expect(container.querySelector('.v3-card-target-notice')?.textContent).toContain('덧붙이기: 파일로 옮기기');
     await unfold();
+    expect(container.querySelector<HTMLElement>('[data-card-input-target]')?.textContent).toContain('덧붙이기');
     expect(textarea().getAttribute('placeholder')).toBe('덧붙일 말');
     await type('옮긴 뒤 알려 주세요');
     await send();
@@ -159,7 +159,7 @@ describe('card detail question actions', () => {
   it('targets a thread reply above the composer and focuses it', async () => {
     await render([question]);
     await act(() => exact('되묻기').click());
-    expect(container.querySelector('.v3-card-target-notice')?.textContent).toContain('되묻기');
+    expect(container.querySelector<HTMLElement>('[data-card-input-target]')?.textContent).toContain('되묻기');
     expect(textarea().getAttribute('placeholder')).toBe('물어볼 것');
     expect(document.activeElement).toBe(textarea());
     await type('이건 무슨 뜻인가요?');

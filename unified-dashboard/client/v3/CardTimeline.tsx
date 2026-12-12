@@ -11,7 +11,9 @@ import type { ChatMessage } from "@seosoyoung/soul-ui/lib/flatten-tree";
 import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
 import type { CardDetail, CardLinkedSession, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { cardRequestMarkdown } from "./card-request-markdown";
-import { CardQuestionBody, cardQuestionDetailView, isOpenCardQuestion } from "./CardQuestionBlock";
+import { cardQuestionDetailView, isOpenCardQuestion } from "./CardQuestionBlock";
+import { ChronicleQuestionCard } from "./chronicle/question/ChronicleQuestionCard";
+import { openQuestionsInOrder } from "./chronicle/question/question-view";
 import { CardImageViewer, type CardAttachmentStatus } from "./CardImageViewer";
 import { unavailableItem, type AttachmentLoadResult } from "./attachment-asset-loader";
 import { buildThread } from "./card-thread-model";
@@ -38,7 +40,6 @@ type TimelineEntry = {
  id:string;
  at:string;
  shownAt?:string;
- revised?:boolean;
  kind:keyof typeof timelineLabels;
  role:"user"|"assistant";
  spoken?:boolean;
@@ -60,6 +61,7 @@ type CardTimelineProps = {
  initialImage?:{src:string;alt:string};
  card:CardRow;detail?:CardDetail;portraitUrl:string|null;userPortraitUrl?:string|null;
  onAnswer?(questionId:string,answer:string):boolean|void|Promise<boolean|void>;onOpenSessionById?(sessionId:string):void;pending?:boolean;
+ activeQuestionId?:string|null;onAppendQuestion?(questionId:string):void;jumpRequest?:{id:string;token:number}|null;
  olderHistory?:{total:number|null|undefined;cursor:string|null|undefined;status:"idle"|"loading"|"error";onLoad():void};
 };
 export function CardTimeline(props:CardTimelineProps) {
@@ -78,9 +80,9 @@ const MemoTimeline=memo(CardTimelineBody,(a,b)=>{
  const sameDetail=d===e||Boolean(d&&e&&itemTitles(d.card.items)===itemTitles(e.card.items)&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.descendantSessions===e.descendantSessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory&&d.progress===e.progress);
  const xo=a.olderHistory,yo=b.olderHistory;
  const sameOlder=xo===yo||Boolean(xo&&yo&&xo.total===yo.total&&xo.cursor===yo.cursor&&xo.status===yo.status);
- return sameCard&&sameDetail&&sameOlder&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&a.detailQuestions===b.detailQuestions&&a.onOpenSessionById===b.onOpenSessionById;
+ return sameCard&&sameDetail&&sameOlder&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&a.detailQuestions===b.detailQuestions&&a.activeQuestionId===b.activeQuestionId&&a.jumpRequest===b.jumpRequest&&a.onAppendQuestion===b.onAppendQuestion&&a.onOpenSessionById===b.onOpenSessionById;
 });
-function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,detailQuestions=false,olderHistory,internalLinkClick,onOpenSessionById}:CardTimelineProps & {onAnswer:NonNullable<CardTimelineProps["onAnswer"]>;internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
+function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,detailQuestions=false,activeQuestionId,onAppendQuestion,jumpRequest,olderHistory,internalLinkClick,onOpenSessionById}:CardTimelineProps & {onAnswer:NonNullable<CardTimelineProps["onAnswer"]>;internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
  const {t,i18n}=useTranslation();
  const {chatTypographyStyle}=useChatTypography();
  const timeline=useRef<HTMLDivElement>(null);
@@ -184,12 +186,11 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    const answerLink=sourceLinkComponent(card.id,origin,answerReferences,openReference,internalLinkClick,t,true);
    if(detailQuestions){
     const view=cardQuestionDetailView(q,detail?.comments??[],card.title);
+    const openOrder=openQuestionsInOrder(detail?.questions);
+    const sequence=openOrder.findIndex(question=>question.id===q.id);
     return [
-     {id:`q-${q.id}`,at:view.revisedAt??q.askedAt,shownAt:view.revisedAt??q.askedAt,revised:Boolean(view.revisedAt),kind:q.kind==="request"?"ask" as const:"question" as const,role:"assistant" as const,withdrawn,questionOpen,decision:Boolean(q.answer),body:<div className="v3-card-question-body">
-      {view.title?<h3 className="v3-card-question-title">{view.title}</h3>:null}
-      <CardQuestionBody view={view} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl} layout="columns" readOnly/>
-      {withdrawn&&q.withdrawalReason?<p className="v3-card-question-withdrawal">{q.withdrawalReason}</p>:null}
-     </div>},
+     {id:`q-${q.id}`,at:view.revisedAt??q.askedAt,shownAt:view.revisedAt??q.askedAt,kind:q.kind==="request"?"ask" as const:"question" as const,role:"assistant" as const,withdrawn,questionOpen,decision:Boolean(q.answer),body:<ChronicleQuestionCard question={q} view={view} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl}
+      sequence={sequence>=0?sequence+1:undefined} count={openOrder.length} active={activeQuestionId===q.id} onAppend={onAppendQuestion}/>},
      ...(q.answer?[{id:`a-${q.id}`,at:q.answeredAt??q.askedAt,kind:"answer" as const,role:"user" as const,text:q.answer,body:<MarkdownContent content={answerMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,answerReferences,trigger)} sourceLinkComponent={answerLink}/>}]:[]),
     ];
    }
@@ -248,7 +249,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const lateAnswers=entries.filter(entry=>entry.kind==="answer"&&!included.has(entry.id));
  const timeOf=(entry:StreamEntry)=>Date.parse(entry.kind!=="special"&&entry.kind!=="error-session"&&entry.shownAt?entry.shownAt:entry.at)||0;
  return [...rendered,...lateAnswers].sort((a,b)=>timeOf(a)-timeOf(b));
- },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,t,onOpenSessionById]);
+ },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,activeQuestionId,onAppendQuestion,t,onOpenSessionById]);
 
  const chapters=useMemo(()=>buildChapters(entries,card.title),[entries,card.title]);
  useEffect(()=>{setChapterOverrides(new Map());},[card.id]);
@@ -273,6 +274,32 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   for(const key of collapsibleKeys)next.set(key,false);
   return next;
  });
+ // 도크에서 고른 질문의 장은 그 질문이 닫혀도 접히지 않는다. 답한 카드를 보낸 자리에 그대로 둔다.
+ const pinnedQuestion=useRef<string|null>(null);
+ useEffect(()=>{
+  if(!detailQuestions||!activeQuestionId||pinnedQuestion.current===activeQuestionId)return;
+  pinnedQuestion.current=activeQuestionId;
+  const chapter=chapters.find(item=>item.entries.some(entry=>entry.id===`q-${activeQuestionId}`));
+  if(chapter)setChapterOverrides(current=>current.get(chapter.key)?current:new Map(current).set(chapter.key,true));
+ },[detailQuestions,activeQuestionId,chapters]);
+ useEffect(()=>{
+  if(!jumpRequest)return;
+  const chapter=chapters.find(item=>item.entries.some(entry=>entry.id===`q-${jumpRequest.id}`));
+  if(!chapter)return;
+  setChapterOverrides(current=>current.get(chapter.key)?current:new Map(current).set(chapter.key,true));
+  const frame=requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   const host=timeline.current?.closest<HTMLElement>("[data-chronicle-scroll]");
+   const node=timeline.current?.querySelector<HTMLElement>(`[data-question-card="${jumpRequest.id}"]`);
+   if(!host||!node)return;
+   const hostRect=host.getBoundingClientRect(),rect=node.getBoundingClientRect();
+   const head=node.closest<HTMLElement>("[data-chapter]")?.querySelector<HTMLElement>("[data-chapter-open-head]");
+   const headHeight=head?.offsetHeight??0;
+   const visible=host.clientHeight-headHeight;
+   const aligned=rect.height>visible?hostRect.top+headHeight:hostRect.top+(host.clientHeight-rect.height)/2;
+   host.scrollTop+=rect.top-Math.max(aligned,hostRect.top+headHeight);
+  }));
+  return ()=>cancelAnimationFrame(frame);
+ },[jumpRequest,card.id]);
  const scrollToLatest=()=>{
   setLatestVisible(false);
   setNewReports(0);
@@ -344,7 +371,8 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   if(entry.kind==="error-session")return <ErrorSessionRow session={entry.session} onOpen={onOpenSessionById}/>;
   const msg:ChatMessage={id:entry.id,treeNodeId:entry.id,treeNodeType:"card",role:entry.role,content:""};
   const labelKey=timelineLabels[entry.kind];
-  const header=<div className="v3-card-bubble-kind">{entry.kind!=="comment"?<strong>{t(`cards.${labelKey}`,{defaultValue:dictionaries.ko.cards[labelKey]})}</strong>:null}{entry.spoken?<span>{t("cards.fromChat")}</span>:null}{entry.withdrawn?<span>{t("cards.withdrawn")}</span>:null}{entry.revised?<span>{t("cards.revised")}</span>:null}<time dateTime={entry.shownAt??entry.at}>{formatTime(entry.shownAt??entry.at,i18n.language)}</time></div>;
+  if(detailQuestions&&(entry.kind==="question"||entry.kind==="ask"))return <div data-card-entry={dictionaries.ko.cards[labelKey]} data-card-role={entry.role}>{entry.body}</div>;
+  const header=<div className="v3-card-bubble-kind">{entry.kind!=="comment"?<strong>{t(`cards.${labelKey}`,{defaultValue:dictionaries.ko.cards[labelKey]})}</strong>:null}{entry.spoken?<span>{t("cards.fromChat")}</span>:null}{entry.withdrawn?<span>{t("cards.withdrawn")}</span>:null}<time dateTime={entry.shownAt??entry.at}>{formatTime(entry.shownAt??entry.at,i18n.language)}</time></div>;
   const bubbleProps:HTMLAttributes<HTMLDivElement>|undefined=entry.collapsible?{
    role:"button",tabIndex:0,className:"outline-none focus-visible:ring-2 focus-visible:ring-ring","aria-expanded":expanded.has(entry.id),
    onClick:event=>{if(!(event.target as Element).closest("a,button,input,iframe"))toggle(entry.id);},

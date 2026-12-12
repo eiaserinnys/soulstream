@@ -8,7 +8,9 @@ import { selectCardNowHistory, useCardStore } from "@seosoyoung/soul-ui/cards/ca
 import { cardMutationKey, cardQuestionChoiceAnswer, cardQuestionTextAnswer } from "@seosoyoung/soul-ui/cards/card-api";
 import { cardExecutionState, subscribeCardExecution } from "@seosoyoung/soul-ui/cards/card-execution";
 import type { CardStatusControl, CardStatusHandle } from "../CardStatusPicker";
-import { cardQuestionDetailView, isOpenCardQuestion } from "../CardQuestionBlock";
+import { cardQuestionDetailView } from "../CardQuestionBlock";
+import { cardCommentDraftKey } from "../CardCommentInput";
+import { openQuestionsInOrder } from "./question/question-view";
 import { cardDetailTargetScope, cardQuestionTargetGeneration, clearCardQuestionTarget, setCardQuestionTarget, useCardQuestionTarget } from "../card-question-target";
 import type { CardColor } from "../../../../packages/wire-schema/src/card_colors";
 import type { CardComment, CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
@@ -27,6 +29,7 @@ export function useCardDetailController(props:CardDetailPaneProps){
  const olderNowHistory=useCardStore(s=>s.olderNowHistory[cardId]);
  const storedNowHistory=useCardStore(s=>selectCardNowHistory(s,cardId));
  const pendingConfirmations=useCardStore(s=>s.pendingItemConfirmations[cardId]??EMPTY_PENDING_CONFIRMATIONS);
+ const drafts=useDashboardStore(s=>s.drafts);
  const [localSample,setLocalSample]=useState(sampleDetail);
  const sampleUpload=useLocalDialogueUpload();
  useEffect(()=>setLocalSample(sampleDetail),[sampleDetail]);
@@ -46,6 +49,8 @@ export function useCardDetailController(props:CardDetailPaneProps){
  const surface=useRef<HTMLElement>(null);
  const webglActive=useGlassSurface(surface,{enabled:true});
  const [targetItemId,setTargetItemId]=useState<number|null>(null);
+ const [selectedQuestionId,setSelectedQuestionId]=useState<string|null>(null);
+ const [jumpRequest,setJumpRequest]=useState<{id:string;token:number}|null>(null);
  const [sentNotice,setSentNotice]=useState(false);
  const [noticeVersion,setNoticeVersion]=useState(0);
  const [focusRequest,setFocusRequest]=useState(()=>({cardId,value:0}));
@@ -106,7 +111,7 @@ export function useCardDetailController(props:CardDetailPaneProps){
  useEffect(()=>{if(!sampleDetail)void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined);},[cardId,sampleDetail,t]);
  useEffect(()=>()=>clearCardQuestionTarget(questionScope),[questionScope]);
  useEffect(()=>{if(questionTarget.target&&detail&&!detail.questions.some(question=>question.id===questionTarget.target!.questionId))clearCardQuestionTarget(questionScope);},[detail,questionScope,questionTarget.target]);
- useEffect(()=>{setTargetItemId(null);setSentNotice(false);setFocusRequest({cardId,value:0});},[cardId]);
+ useEffect(()=>{setTargetItemId(null);setSelectedQuestionId(null);setJumpRequest(null);setSentNotice(false);setFocusRequest({cardId,value:0});},[cardId]);
  const cardAvailable=Boolean(card),questionCount=detail?.questions.length??0,reportCount=detail?.reports.length??0,commentCount=detail?.comments?.filter(comment=>comment.kind!=="note").length??0;
  useEffect(()=>{
   if(!scroll.current)return;
@@ -161,13 +166,18 @@ export function useCardDetailController(props:CardDetailPaneProps){
   followTimeline.current=true;
   if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
  };
- const openQuestions=detail?.questions.filter(isOpenCardQuestion)??[],openQuestion=openQuestions[0];
+ const openQuestions=useMemo(()=>openQuestionsInOrder(detail?.questions),[detail?.questions]);
+ const openQuestion=openQuestions.find(question=>question.id===selectedQuestionId)??openQuestions[0];
+ useEffect(()=>{
+  if(!openQuestion){if(selectedQuestionId!==null)setSelectedQuestionId(null);return;}
+  if(openQuestion.id!==selectedQuestionId)setSelectedQuestionId(openQuestion.id);
+ },[openQuestion,selectedQuestionId]);
  const planAnswerAdvance=(questionId:string)=>openQuestions.some(question=>question.id!==questionId)?null:planAdvance();
  const answer=async(questionId:string,text:string)=>{
   const generation=cardQuestionTargetGeneration(questionScope),advance=planAnswerAdvance(questionId);
   decision.clear();setPending(true);
   try {await useCardStore.getState().mutate(cardId,`/questions/${encodeURIComponent(questionId)}/answer`,cardQuestionChoiceAnswer(text),"POST",t);if(text!=="했어"&&cardQuestionTargetGeneration(questionScope)===generation)setCardQuestionTarget(questionScope,{kind:"append",questionId,label:text});advance?.();} // i18n-ignore: 부탁을 마쳤음을 나타내는 응답 값.
-  catch {decision.report(t("cards.answerFailed"));} finally {setPending(false);}
+  catch {setSelectedQuestionId(questionId);decision.report(t("cards.answerFailed"));} finally {setPending(false);}
  };
  const submitRef=useRef<(comment:string)=>Promise<boolean>>(async()=>false);
  const submit=useCallback((comment:string)=>submitRef.current(comment),[]);
@@ -190,15 +200,37 @@ export function useCardDetailController(props:CardDetailPaneProps){
    decision.clear();followSent();setTargetItemId(null);composer.fold(cardId);clearCardQuestionTarget(questionScope);setSentNotice(true);setNoticeVersion(value=>value+1);
    advance?.();
    return true;
-  } catch {return false;} finally {setPending(false);}
+  } catch {
+   if(itemId===null&&!qTarget&&openQuestion){setSelectedQuestionId(openQuestion.id);decision.report(t("cards.answerFailed"));}
+   return false;
+  } finally {setPending(false);}
  };
   const focusRequestForCard=focusRequest.cardId===cardId?focusRequest.value:0;
  const chooseTargetItem=(itemId:number)=>{
-  setTargetItemId(itemId);setSentNotice(false);composer.unfold();requestFocus();
+  setTargetItemId(itemId);setSentNotice(false);composer.unfold(`[data-item-id="${itemId}"] .v3-card-check-item-target`);requestFocus();
  };
  const clearQuestionTarget=()=>{
   composer.unfold();requestFocus(questionTarget.focus+1);clearCardQuestionTarget(questionScope);
  };
+ const selectQuestion=(questionId:string)=>{
+  setTargetItemId(null);setSentNotice(false);setSelectedQuestionId(questionId);clearCardQuestionTarget(questionScope);
+ };
+ const appendQuestionRef=useRef<(questionId:string)=>void>(()=>{});
+ appendQuestionRef.current=(questionId:string)=>{
+  const target=detail?.questions.find(question=>question.id===questionId);
+  if(!target)return;
+  setTargetItemId(null);setSentNotice(false);
+  composer.unfold(`[data-question-card="${questionId}"] [data-card-question-append]`);
+  setCardQuestionTarget(questionScope,{kind:"append",questionId,label:target.answer??""},true);
+ };
+ const appendQuestion=useCallback((questionId:string)=>appendQuestionRef.current(questionId),[]);
+ const jumpToQuestion=(questionId:string)=>{
+  setSelectedQuestionId(questionId);
+  followTimeline.current=false;
+  setJumpRequest(current=>({id:questionId,token:(current?.token??0)+1}));
+ };
+ const hasQuestionDraft=useCallback((questionId:string)=>Boolean(drafts[cardCommentDraftKey(cardId,questionId)]),[drafts,cardId]);
+ const openQuestionEntries=useMemo(()=>openQuestions.map(question=>({id:question.id,title:question.title?.trim()||question.text,kind:question.kind==="request"?"request" as const:"choice" as const})),[openQuestions]);
  const confirmItem=async(itemId:number,confirmed:boolean)=>{
   if(sampleDetail){
    updateSample(current=>({...current,card:{...current.card,items:current.card.items?.map(item=>item.id===itemId
@@ -234,5 +266,5 @@ export function useCardDetailController(props:CardDetailPaneProps){
   changeColor:async(latest,color:CardColor)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,color,version:latest.version+1}}));else await useCardStore.getState().mutate(cardId,"",{color},"PATCH",t);},
  };
 
- return {ready:true as const,t,cardId,card,detail,olderHistory,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations,dockHeight};
+ return {ready:true as const,t,cardId,card,detail,olderHistory,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,openQuestionEntries,hasQuestionDraft,selectQuestion,appendQuestion,jumpToQuestion,jumpRequest,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations,dockHeight};
 }

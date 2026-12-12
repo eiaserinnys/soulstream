@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ThinkingOrb } from "@seosoyoung/soul-ui/components/chat/WorkingOrb";
 import type { PersistentReportEntry } from "../../../packages/wire-schema/src/persistent_report";
 import { Badge, Button, MarkdownContent, useInternalLinkClick } from "@seosoyoung/soul-ui";
@@ -10,11 +10,16 @@ import { ProfileAvatar } from "@seosoyoung/soul-ui/components/ProfileAvatar";
 import type { CardComment, CardQuestion } from "@seosoyoung/soul-ui/cards/card-types";
 import type { ChatAttachmentItem } from "@seosoyoung/soul-ui/lib/chat-attachment-model";
 type CardQuestionAttachment = NonNullable<CardQuestion["attachments"]>[number];
-import { Link } from "lucide-react";
+import { Check, Link } from "lucide-react";
+import { formatTime } from "./CardCheckItemRow";
 import { cardAttachmentSelectionFromEvidence } from "./card-attachment-selection";
 import { CardImageViewer } from "./CardImageViewer";
+import { questionThreadLabel } from "./chronicle/question/thread-label";
 import "./v3-card-check-items.css";
 import "./card-question.css";
+
+/** 열린 질문 본문을 세 줄로 줄이는 기준 글자 수. 시안의 120자를 그대로 쓴다. */
+export const QUESTION_BODY_LIMIT = 120;
 
 export type CardQuestionView = {
   id: string;
@@ -98,16 +103,23 @@ type BodyProps = {
   /** 좁은 장(PAS 판, 휴대폰 폭)에서는 선택지 설명을 이름 아래에 쌓는다. */
   layout?: "columns" | "stack";
   readOnly?: boolean;
+  /** 답한 질문을 접은 채 받은 답 줄만 보일 때 본문·첨부·선택지를 감춘다(글타래는 남긴다). */
+  bodyHidden?: boolean;
+  /** 열린 질문의 긴 본문을 세 줄로 줄이고 「더 보기」를 붙인다. */
+  bodyClamp?: boolean;
+  /** 글타래 줄이 답 전인지 답 뒤인지 가르는 시각. */
+  answeredAt?: string | null;
   /** 보내는 동안 누른 행을 잠근 채로 두려면 결과를 돌려준다. false면 그 행을 놓는다. */
   onChoose?(label: string): boolean | void | Promise<boolean | void>;
 };
 
-export function CardQuestionBody({ view, portraitUrl, userPortraitUrl, pending = false, layout = "stack", readOnly = false, onChoose }: BodyProps) {
- const {t}=useTranslation();
+export function CardQuestionBody({ view, portraitUrl, userPortraitUrl, pending = false, layout = "stack", readOnly = false, bodyHidden = false, bodyClamp = false, answeredAt, onChoose }: BodyProps) {
+ const {t,i18n}=useTranslation();
   const [image, setImage] = useState<{ src: string; alt: string; attachment?: ChatAttachmentItem } | null>(null);
   const internalLinkClick = useInternalLinkClick();
   const [picked, setPicked] = useState<{ id: string; label: string } | null>(null);
   const [sending, setSending] = useState<string | null>(null);
+  const [bodyOpen, setBodyOpen] = useState(false);
   const pickedLabel = picked?.id === view.id ? picked.label : null;
   const locked = !view.open || pending || sending !== null || pickedLabel !== null;
   const choose = async (label: string) => {
@@ -121,17 +133,20 @@ export function CardQuestionBody({ view, portraitUrl, userPortraitUrl, pending =
   const images = view.attachments.filter(item => item.type === "image");
   const links = view.attachments.filter(item => item.type === "link");
   const choices = view.kind === "request" ? [] : view.options;
+  const clamped = bodyClamp && !bodyOpen && view.background.length > QUESTION_BODY_LIMIT;
   const optionContent = (choice: CardQuestionView["options"][number]) => <InputRequestOptionContent layout={layout} option={{ label: choice.label, description: choice.description ?? undefined }}
     descriptionClassName="v3-card-question-effect"
     labelAccessory={choice.recommended ? <Badge variant="info" size="sm" className="v3-card-question-recommended">{t("cards.recommended")}</Badge> : null} />;
   return <div className="v3-card-question-body" data-question-kind={view.kind} data-open={view.open || undefined}>
-    <div className="v3-card-question-background" data-v3-selectable-content="true"><MarkdownContent content={view.background} /></div>
-    {images.length ? <div className="v3-card-check-item-evidence" data-evidence-type="image">{images.map((item, index) =>
+    <div className={`v3-card-question-background${clamped ? " v3-card-three-lines" : ""}`} data-question-body hidden={bodyHidden || undefined} data-v3-selectable-content="true"><MarkdownContent content={view.background} /></div>
+    {bodyClamp && view.background.length > QUESTION_BODY_LIMIT ? <button type="button" className="v3-card-question-more" data-question-body-more aria-expanded={bodyOpen}
+      onClick={() => setBodyOpen(current => !current)}>{bodyOpen ? t("cards.collapse") : t("cards.showMore")}</button> : null}
+    {images.length ? <div className="v3-card-check-item-evidence" data-evidence-type="image" hidden={bodyHidden || undefined}>{images.map((item, index) =>
       <figure key={`${item.url}:${index}`} title={item.label}>
         <MarkdownImage variant="card-evidence" src={item.previewUrl ?? item.url} alt={item.label}
           onOpen={(src, alt) => setImage({ src, alt, attachment: cardAttachmentSelectionFromEvidence(item) ?? undefined })} />
       </figure>)}</div> : null}
-    {links.length ? <div className="v3-card-check-item-links" data-evidence-type="link">{links.map((item, index) => {
+    {links.length ? <div className="v3-card-check-item-links" data-evidence-type="link" hidden={bodyHidden || undefined}>{links.map((item, index) => {
       const attachment = cardAttachmentSelectionFromEvidence(item);
       return <a key={`${item.url}:${index}`} href={item.originalUrl ?? item.url} target="_blank" rel="noreferrer" title={item.label}
         onClick={event => {
@@ -145,22 +160,26 @@ export function CardQuestionBody({ view, portraitUrl, userPortraitUrl, pending =
     {view.thread.length ? <ol className="v3-card-question-thread" aria-label={t("cards.askBack")}>
       {view.thread.map(turn => <li key={turn.id} data-author={turn.author}>
         <ProfileAvatar role={turn.author === "user" ? "user" : "assistant"} hasPortrait fallbackEmoji={turn.author === "user" ? "👤" : "🤖"} portraitUrl={turn.author === "user" ? userPortraitUrl : portraitUrl} />
-        <div className="v3-card-question-turn" data-v3-selectable-content="true"><MarkdownContent content={turn.body} /></div>
+        <div className="v3-card-question-turn" data-v3-selectable-content="true">
+          <div className="v3-card-question-thread-label"><span>{t(`cards.${questionThreadLabel(turn.author, turn.at, answeredAt)}`)}</span><time dateTime={turn.at}>{formatTime(turn.at, i18n.language)}</time></div>
+          <MarkdownContent content={turn.body} />
+        </div>
       </li>)}
       {view.awaitingAgent ? <li data-author="agent" data-waiting="true" aria-label={t("cards.waitingForAssignee")}>
         <ProfileAvatar role="assistant" hasPortrait fallbackEmoji="🤖" portraitUrl={portraitUrl} />
-        <div className="v3-card-question-turn"><ThinkingOrb state="working" size={20} theme="auto" aria-hidden="true" /><span className="v3-card-question-meta">{t("cards.waitingForAnswer")}</span></div>
+        <div className="v3-card-question-turn"><ThinkingOrb state="working" size={20} theme="auto" aria-hidden="true" /><span className="v3-card-question-meta">{t("cards.chronicleQuestionWaitingReply")}</span></div>
       </li> : null}
     </ol> : null}
-    {choices.length && readOnly && view.open ? <ul className="v3-card-question-options" aria-label={t("cards.options")} data-v3-selectable-content="true">
+    {choices.length && readOnly && view.open ? <ul className="v3-card-question-options" aria-label={t("cards.options")} data-v3-selectable-content="true" hidden={bodyHidden || undefined}>
       {choices.map(choice => <li key={choice.label}>{optionContent(choice)}</li>)}
-    </ul> : choices.length ? <div className="v3-card-question-choices" role="group" aria-label={t("cards.options")}>
+    </ul> : choices.length ? <div className="v3-card-question-choices" role="group" aria-label={t("cards.options")} hidden={bodyHidden || undefined}>
       {choices.map(choice => {
         const chosen = pickedLabel !== null ? pickedLabel === choice.label : !view.open && view.selectedOption === choice.label;
         return <Button key={choice.label} variant="choice" className="w-full px-3 py-2.5" disabled={locked && !chosen}
           aria-disabled={chosen && locked ? true : undefined}
           data-selected={chosen ? "true" : undefined} aria-pressed={chosen || undefined}
           onClick={() => { if (!locked) void choose(choice.label); }}>
+          {chosen ? <span className="v3-card-question-chosen-mark" aria-hidden="true"><Check className="h-3 w-3" /></span> : null}
           {optionContent(choice)}
         </Button>;
       })}
@@ -200,7 +219,3 @@ export function CardQuestionAnswered({ view, onAppend }: { view: CardQuestionVie
   </div>;
 }
 
-export function CardQuestionNotice({ label, onClear }: { label: ReactNode; onClear?(): void }) {
- const {t}=useTranslation();
-  return <div className="v3-card-target-notice" role="status"><span>{label}</span>{onClear?<button type="button" onClick={onClear}>{t("cards.clear")}</button>:null}</div>;
-}
