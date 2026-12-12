@@ -108,6 +108,7 @@ export const sessionListQueryHandlers = {
         if (parsedPeriod.error) return errorResult(parsedPeriod.error);
         const session = await runtime.db.getSession(session_id);
         if (!session) return errorResult(`세션을 찾을 수 없습니다: ${session_id}`);
+        if (context.principal === "internal") await options.sessions?.archiveThaw?.ensureThawed(session_id, { userKey: "mcp-internal", waitMs: 120_000 });
         const lim = limit ?? 20;
         const cur = cursor ?? 0;
         const fetched = parsedPeriod.period === undefined
