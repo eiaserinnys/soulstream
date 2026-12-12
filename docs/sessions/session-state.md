@@ -868,6 +868,8 @@ state "한도 재개 예약" as sessionReservation {
 | 파일 | 비교 | 목록 | SQL | 뜻 |
 | :-- | --: | --: | --: | :-- |
 | src/archive/archive_run.ts | 0 | 0 | 1 | archive_runs 실행 기록 상태이며 세션 상태가 아니다 |
+| src/archive/run_schedule.ts | 1 | 0 | 0 | 보관 스케줄 판정이 archive_runs 행의 interrupted 상태를 본다. 세션 상태가 아니다. |
+| src/archive/run_service.ts | 1 | 0 | 0 | 보관 실행 서비스가 archive_runs 최신 행의 running 상태를 읽는다. 세션 상태가 아니다. |
 | src/attachments/attachment_poster_ffmpeg.ts | 0 | 1 | 0 | ffprobe 명령의 error 로그 수준이며 세션 상태가 아니다. |
 | src/cards/card_assignee_error.ts | 3 | 0 | 0 | 담당 세션의 종료 상태와 사유로 자동 재개와 카드 막힘 대상을 판정한다. |
 | src/cards/card_capacity.ts | 0 | 0 | 5 | 카드 흐름이 카드 상태나 연결 세션 상태를 읽는다. |
@@ -957,7 +959,7 @@ state "한도 재개 예약" as sessionReservation {
 | src/usage/session_statistics_usage_candidates.ts | 2 | 0 | 0 | 공급자 오류·사용 상태. |
 | src/usage/usage_summary_service.ts | 5 | 0 | 0 | 공급자 오류·사용 상태. |
 
-파일 89개, 비교 95줄, 목록 28줄, SQL 67줄이다.
+파일 91개, 비교 97줄, 목록 28줄, SQL 67줄이다.
 
 ## 다시 만들기
 

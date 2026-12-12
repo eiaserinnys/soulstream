@@ -35,6 +35,8 @@ export type OrchestratorMaintenanceServiceOptions = {
   readonly onEventSearchIndexPruningError?: (error: unknown) => void;
   readonly runArchiveDeletionPurge?: () => Promise<void>;
   readonly onArchiveDeletionPurgeError?: (error: unknown) => void;
+  readonly runArchiveSchedule?: () => Promise<void>;
+  readonly onArchiveScheduleError?: (error: unknown) => void;
   readonly intervalMs?: number;
   readonly nowMs?: () => number;
 };
@@ -59,6 +61,7 @@ export class OrchestratorMaintenanceService {
   private eventIngressReceiptRetention: Promise<void> | undefined;
   private eventSearchIndexPruning: Promise<void> | undefined;
   private archiveDeletionPurge: Promise<void> | undefined;
+  private archiveSchedule: Promise<void> | undefined;
 
   constructor(private readonly options: OrchestratorMaintenanceServiceOptions) {
     this.intervalMs = options.intervalMs ?? ORCHESTRATOR_MAINTENANCE_INTERVAL_MS;
@@ -92,6 +95,7 @@ export class OrchestratorMaintenanceService {
       this.eventIngressReceiptRetention,
       this.eventSearchIndexPruning,
       this.archiveDeletionPurge,
+      this.archiveSchedule,
     ]);
   }
 
@@ -123,6 +127,7 @@ export class OrchestratorMaintenanceService {
     this.runEventIngressReceiptRetentionOnce();
     this.runEventSearchIndexPruningOnce();
     this.runArchiveDeletionPurgeOnce();
+    this.runArchiveScheduleOnce();
   }
 
   private runDeliveryRecoveryOnce(): void {
@@ -191,6 +196,17 @@ export class OrchestratorMaintenanceService {
         if (this.archiveDeletionPurge === running) this.archiveDeletionPurge = undefined;
       });
     this.archiveDeletionPurge = running;
+  }
+
+  private runArchiveScheduleOnce(): void {
+    const run = this.options.runArchiveSchedule;
+    if (!run || this.archiveSchedule) return;
+    const running = run()
+      .catch((error: unknown) => this.options.onArchiveScheduleError?.(error))
+      .finally(() => {
+        if (this.archiveSchedule === running) this.archiveSchedule = undefined;
+      });
+    this.archiveSchedule = running;
   }
 
   private logMemoryIfDue(stats: OrchestratorMaintenanceSweepStats): void {

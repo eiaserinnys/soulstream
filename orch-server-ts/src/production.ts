@@ -126,6 +126,7 @@ import {
   type OrchestratorRuntimeServices,
 } from "./runtime/composition.js";
 import { purgeArchiveDeletions } from "./archive/index.js";
+import { createArchiveRunService } from "./archive/run_service.js";
 import { createArchiveStorageSettings } from "./archive/settings.js";
 import { createArchiveThawService, type ThawService } from "./archive/thaw_service.js";
 import { createR2StorageResolver } from "./runtime/r2_storage_resolver.js";
@@ -1149,6 +1150,12 @@ export async function createLiveProductionApplication(
     typesafeApiKey: config.typesafe_api_key, httpClient: createLiveAtomHttpClient({ timeoutMs: 30_000 }) };
   const archiveStorageSettings = createArchiveStorageSettings(resolveSqlClient);
   const archiveThaw = createArchiveThawService({ sql: productionSql, settings: archiveStorageSettings });
+  const archiveRuns = createArchiveRunService({
+    sql: productionSql,
+    storage: archiveStorageSettings,
+    systemTimezone: () => installationSettings.systemTimezone(),
+    onRunError: (error) => { context.warn(warningMessage("archive run failed", error)); },
+  });
   const app = createApp({
     oauthRoutes: {
       issuer: config.soulstream_public_url,
@@ -1293,6 +1300,7 @@ export async function createLiveProductionApplication(
       }),
     },
     archiveStorageRoutes: { ...adminAccess, ...archiveStorageSettings },
+    archiveRunRoutes: { ...adminAccess, ...archiveRuns },
     r2SettingsRoutes: {
       ...adminAccess,
       getSettings: async purpose => readR2Settings(await resolveSqlClient(), purpose),
@@ -1502,6 +1510,13 @@ export async function createLiveProductionApplication(
     },
     onArchiveDeletionPurgeError: (error) => {
       context.warn(warningMessage("archive deletion purge failed", error));
+    },
+    runArchiveSchedule: async () => {
+      const result = await archiveRuns.runScheduled();
+      if (result) app.log.info({ runId: result.runId, status: result.status }, "Archive schedule run finished");
+    },
+    onArchiveScheduleError: (error) => {
+      context.warn(warningMessage("archive schedule run failed", error));
     },
     onInfo: (event) => {
       app.log.info({ runtimeMemory: event }, "Orchestrator runtime memory");
