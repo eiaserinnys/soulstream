@@ -98,6 +98,7 @@ describe("card followup evidence gate", () => {
     await expect(cards.requestCardReview({ ...assignee, cardId: directCardId, ask: "결과를 확인해 주세요", report: "직접 글 뒤 보고" }))
       .rejects.toMatchObject({ statusCode: 422, code: "INVALID_CARD_REQUEST" });
 
+    await h.sql`UPDATE cards SET assignee_kind=NULL, assignee_session_id=NULL WHERE id=${directCardId}`;
     const followupCardId = await makeCard("후속 지시 카드");
     await reportItem(followupCardId);
     await h.sql`UPDATE sessions SET card_id=${followupCardId} WHERE session_id='owner'`;
@@ -125,7 +126,7 @@ describe("card followup evidence gate", () => {
       .rejects.toMatchObject({ statusCode: 422, code: "INVALID_CARD_REQUEST" });
     await expect(cards.setCardStatus({ ...assignee, cardId, status: "done" }))
       .rejects.toMatchObject({ statusCode: 422, code: "INVALID_CARD_REQUEST" });
-    await expect(cards.requestCardReview({ ...human, cardId, ask: "사람이 확인할 것", report: "사람이 남긴 보고" }))
+    await expect(cards.requestCardReview({ ...human, cardId, ask: "사람이 확인할 것" }))
       .resolves.toBeTruthy();
     await expect(cards.setCardStatus({ ...human, cardId, status: "done" })).resolves.toBeTruthy();
   });
