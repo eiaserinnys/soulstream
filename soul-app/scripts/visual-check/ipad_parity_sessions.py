@@ -9,6 +9,7 @@ from parity_harness import FRAMES, Run, capture_area, visible
 
 NEW_SESSION = "section=dialogues&sample=session-create&reasonSample=model&effortSample=1&safeArea=fixture"
 SEARCH = "section=entryShell&safeArea=fixture&searchSample=1"
+SEARCH_TITLE = f"{SEARCH}&searchTitleSample=1"
 ARCHIVED_ROW = "section=rows"
 ARCHIVE_THAWING = "section=entryShell&safeArea=fixture&timelineSample=thawing"
 ARCHIVE_UNAVAILABLE = "section=entryShell&safeArea=fixture&timelineSample=unavailable"
@@ -27,6 +28,13 @@ def open_results(page: Page, frame: str, width: int) -> None:
     page.wait_for_timeout(900)
     page.get_by_test_id("session-search-input").filter(visible=True).first.fill("sample")
     page.wait_for_timeout(1500)
+
+
+def open_title_results(page: Page, frame: str, width: int) -> None:
+    open_results(page, frame, width)
+    if frame == "ipad-landscape":
+        page.get_by_test_id("session-search-results").evaluate("element => { element.scrollTop += 220; }")
+        page.wait_for_timeout(500)
 
 
 def open_new_session(page: Page, frame: str, width: int) -> None:
@@ -82,6 +90,7 @@ def open_archive_chat(page: Page, frame: str) -> None:
 AREAS = (
     ("session-new", NEW_SESSION, open_new_session, "succession-selection-effort"),
     ("session-search-results", SEARCH, open_results, "search-message-result"),
+    ("session-search-title", SEARCH_TITLE, open_title_results, "search-session-projection-result"),
     ("session-archived", ARCHIVED_ROW, open_archived_row, "session-card-archived-chip"),
     ("session-search-retention", SEARCH, open_search_retention, "search-retention-notice"),
 )
