@@ -200,6 +200,20 @@ class ProdFake(Fake):
                     "sessions": {"items": [], "nextCursor": None},
                 }
             )
+        target = ROWS[2]
+        if path == f"/api/sessions/{target['session_id']}/timeline":
+            match = target["best_match"]
+            answer = {
+                "id": match["event_id"], "parent_event_id": None, "created_at": NOW,
+                "event_type": match["event_type"],
+                "payload": {"type": match["event_type"], "content": match["excerpt"], "timestamp": 2},
+            }
+            question = {
+                "id": match["event_id"] - 1, "parent_event_id": None, "created_at": NOW,
+                "event_type": "user_message",
+                "payload": {"type": "user_message", "text": "기록을 찾아 주세요.", "timestamp": 1},
+            }
+            return route.fulfill(json={"messages": [answer, question], "next_cursor": None})
         if len(parts) == 5 and parts[1] == "sessions" and parts[3] == "events" and parts[4].isdigit():
             if "source" in self.hold:
                 self.hold.discard("source")
@@ -255,6 +269,7 @@ def setup(page, ctx):
       localStorage.setItem('soulstream-pas-device:qa@example.test',JSON.stringify({openOnStart:false,showWeeklyUsage:false}));""")
     page.goto(ctx["base_url"] + "/", wait_until="domcontentloaded")
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=60000)
+    page.wait_for_timeout(700)
     page.keyboard.press("Control+k")
     dialog = page.get_by_role("dialog", name="세션 검색")
     expect(dialog).to_be_visible()
@@ -428,3 +443,21 @@ def mobile(page, ctx):
     expect(d).to_be_visible()
     page.wait_for_timeout(350)
     return d
+
+def arrival(page, ctx):
+    from card2527_web_landing_probe import INIT_SCRIPT
+
+    page.add_init_script(INIT_SCRIPT.replace("__THEME__", ctx["theme"]))
+    fake, d, box = setup(page, ctx)
+    fake.rows = ROWS[:3]
+    shell = page.locator(".v3-shell[data-mobile-tab]")
+    expect(shell).not_to_have_attribute("data-mobile-tab", "chat")
+    box.fill("세션")
+    d.locator(".search-desk-row strong").nth(2).click()
+    expect(d).to_have_count(0, timeout=10000)
+    expect(shell).to_have_attribute("data-mobile-tab", "chat")
+    ring = page.locator('[data-slot="chat-root"] .chat-focus-ring').filter(visible=True)
+    expect(ring).to_have_count(1, timeout=15000)
+    expect(ring).to_contain_text(ROWS[2]["best_match"]["excerpt"])
+    expect(ring).to_be_in_viewport()
+    return None

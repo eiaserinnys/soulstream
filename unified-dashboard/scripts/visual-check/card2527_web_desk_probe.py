@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """카드 #2527 검색대(웹) 시각 검수.
+corepack pnpm -C unified-dashboard run build
 
 python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run \
     unified-dashboard/scripts/visual-check/card2527_web_desk_probe.py --out <폴더>
@@ -17,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "visual
 from playwright.sync_api import expect
 from settings_i18n import start_vite
 sys.path.insert(0, str(Path(__file__).parent))
-from card2527_web_desk_checks import interactions, mobile, geometry, recovery
+from card2527_web_desk_checks import arrival, interactions, mobile, geometry, recovery
 
 PID_FILE = Path(__file__).resolve().parents[3] / ".local/tmp/card2527-web-desk-vite.pid"
 PLACEHOLDER = "세션과 대화 검색"
@@ -322,6 +323,14 @@ def scenario(probe):
     probe.state("geometry", geometry, widths=[1440, 769, 390, 360], themes=["light"], allow=DASHBOARD)
     probe.state("interactions", interactions, widths=[1440], themes=["light"], allow=DASHBOARD)
     probe.state("recovery", recovery, widths=[1440, 390], themes=["light"], allow=DASHBOARD)
+    built = probe.serve(Path(__file__).resolve().parents[2] / "dist")
+    probe.state("arrival", lambda page, ctx: arrival(page, {**ctx, "base_url": built}),
+                widths=[390], themes=["light"], allow=(
+                    {"rule": "contrast", "selector": ".v3-mobile-tabs .v3-emoji",
+                     "why": "대상 밖 기존 결함: 하단 탭 그림 문자 대비"},
+                    {"rule": "contrast", "selector": '[data-slot="chat-root"] :is(span, p)',
+                     "why": "대상 밖 기존 결함: 대화의 사용자 말풍선, 아바타, 담당 ID 글자 대비"},
+                ))
     probe.state("mobile", mobile, widths=[390, 360], themes=["light"], allow=DASHBOARD)
     probe.state("empty", empty, widths=[1440, 390, 360], themes=["light", "dark"], allow=ALLOW)
     probe.state("results", results, widths=[1440], themes=["light", "dark"], allow=ALLOW)
