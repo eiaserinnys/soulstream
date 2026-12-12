@@ -172,7 +172,9 @@
     "recordTitle": "单条记录",
     "loading": "正在加载原文",
     "loadFailed": "无法加载原文。",
-    "close": "关闭"
+    "close": "关闭",
+    "retry": "重试",
+    "copy": "复制"
   },
   "message": {
     "externalSource": "外部集成：{{title}}",

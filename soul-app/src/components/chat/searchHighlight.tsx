@@ -9,17 +9,19 @@ export function SearchMarkedText({
   style,
   numberOfLines,
   testID,
+  selectable,
 }: {
   text: string;
   query: string;
   style?: StyleProp<TextStyle>;
   numberOfLines?: number;
   testID?: string;
+  selectable?: boolean;
 }) {
   const t = useTokens();
   const parts = highlightParts(text, query);
   return (
-    <Text testID={testID} style={style} numberOfLines={numberOfLines}>
+    <Text testID={testID} style={style} numberOfLines={numberOfLines} selectable={selectable}>
       {parts.map((part, index) => part.highlighted ? (
         <Text
           key={`${index}:${part.text}`}

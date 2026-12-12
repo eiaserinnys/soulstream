@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { SessionEvent } from '../../api/types';
 import { AppGlassCard } from '../AppGlassCard';
 import { AppModalSurface } from '../AppModalSurface';
@@ -20,6 +21,8 @@ interface Props {
   /** 검수 창에서 펼친 모습을 함께 보일 때 쓴다. */
   defaultExpanded?: boolean;
 }
+
+const EXCERPT_RADIUS = 80;
 
 export function SearchArrivalRecordCard({
   sessionId,
@@ -59,8 +62,13 @@ export function SearchArrivalRecordCard({
   }, [expanded, load, record]);
 
   const toggle = useCallback(() => setExpanded((value) => !value), []);
+  const copyRecord = useCallback(() => {
+    if (!record) return;
+    void Clipboard.setStringAsync(sessionEventText(record)).catch(() => undefined);
+  }, [record]);
 
   const recordText = record ? sessionEventText(record) : '';
+  const excerpt = recordText ? excerptAroundMatch(recordText, query) : '';
 
   return (
     <AppGlassCard role="glassCard" testID="search-arrival-record-card" style={styles.card}>
@@ -74,7 +82,7 @@ export function SearchArrivalRecordCard({
         onPress={toggle}
       >
         <View style={styles.toggleContent}>
-          <DisclosureIcon expanded={expanded} tone="secondary" />
+          <DisclosureIcon expanded={expanded} color={t.colors.textPrimary} size={t.iconSize.compact} />
           <Text style={styles.toggleText} numberOfLines={2}>
             {translate('app-chat:searchArrival.notFound')}
           </Text>
@@ -86,11 +94,31 @@ export function SearchArrivalRecordCard({
             <Text style={styles.placeholder}>{translate('app-chat:searchArrival.loading')}</Text>
           ) : null}
           {failed ? (
-            <Text accessibilityRole="alert" style={styles.failure}>
-              {translate('app-chat:searchArrival.loadFailed')}
-            </Text>
+            <>
+              <Text accessibilityRole="alert" style={styles.failure}>
+                {translate('app-chat:searchArrival.loadFailed')}
+              </Text>
+              <View style={styles.actions}>
+                <GlassButton
+                  size="compact"
+                  variant="secondary"
+                  accessibilityLabel={translate('app-chat:searchArrival.retry')}
+                  testID="search-arrival-retry"
+                  onPress={() => void load()}
+                >
+                  <Text style={styles.actionTextSecondary}>{translate('app-chat:searchArrival.retry')}</Text>
+                </GlassButton>
+              </View>
+            </>
           ) : null}
-          {recordText ? <SearchMarkedText text={recordText} query={query} style={styles.record} /> : null}
+          {excerpt ? (
+            <SearchMarkedText
+              testID="search-arrival-record-excerpt"
+              text={excerpt}
+              query={query}
+              style={styles.record}
+            />
+          ) : null}
           <View style={styles.actions}>
             <GlassButton
               size="compact"
@@ -122,19 +150,70 @@ export function SearchArrivalRecordCard({
       >
         <View style={styles.modal}>
           <Text style={styles.modalTitle}>{translate('app-chat:searchArrival.recordTitle')}</Text>
-          <SearchMarkedText text={recordText} query={query} style={styles.record} />
-          <GlassButton
-            size="compact"
-            variant="secondary"
-            accessibilityLabel={translate('app-chat:searchArrival.close')}
-            onPress={() => setModalVisible(false)}
-          >
-            <Text style={styles.actionTextSecondary}>{translate('app-chat:searchArrival.close')}</Text>
-          </GlassButton>
+          <ScrollView style={styles.modalBody} contentContainerStyle={styles.modalBodyContent}>
+            <SearchMarkedText
+              testID="search-arrival-record-full"
+              text={recordText}
+              query={query}
+              style={styles.record}
+              selectable
+            />
+          </ScrollView>
+          <View style={styles.actions}>
+            <GlassButton
+              size="compact"
+              variant="primary"
+              accessibilityLabel={translate('app-chat:searchArrival.copy')}
+              testID="search-arrival-copy-record"
+              onPress={copyRecord}
+              disabled={recordText.length === 0}
+            >
+              <Text style={styles.actionTextPrimary}>{translate('app-chat:searchArrival.copy')}</Text>
+            </GlassButton>
+            <GlassButton
+              size="compact"
+              variant="secondary"
+              accessibilityLabel={translate('app-chat:searchArrival.close')}
+              testID="search-arrival-close-record"
+              onPress={() => setModalVisible(false)}
+            >
+              <Text style={styles.actionTextSecondary}>{translate('app-chat:searchArrival.close')}</Text>
+            </GlassButton>
+          </View>
         </View>
       </AppModalSurface>
     </AppGlassCard>
   );
+}
+
+function excerptAroundMatch(text: string, query: string): string {
+  const source = text.replace(/\r\n/g, '\n');
+  const needle = query.trim();
+  if (!needle) return sliceAtWord(source, 0, EXCERPT_RADIUS * 2);
+  const index = source.toLocaleLowerCase().indexOf(needle.toLocaleLowerCase());
+  if (index < 0) return sliceAtWord(source, 0, EXCERPT_RADIUS * 2);
+  return sliceAtWord(
+    source,
+    Math.max(0, index - EXCERPT_RADIUS),
+    Math.min(source.length, index + needle.length + EXCERPT_RADIUS),
+  );
+}
+
+function sliceAtWord(text: string, start: number, end: number): string {
+  let from = start;
+  let to = end;
+  if (from > 0) {
+    const space = text.slice(from).search(/\s/);
+    if (space >= 0 && from + space < to) from += space + 1;
+  }
+  if (to < text.length) {
+    const slice = text.slice(from, to);
+    const lastBreak = Math.max(slice.lastIndexOf(' '), slice.lastIndexOf('\n'));
+    if (lastBreak > 0) to = from + lastBreak;
+  }
+  const prefix = from > 0 ? '… ' : '';
+  const suffix = to < text.length ? ' …' : '';
+  return `${prefix}${text.slice(from, to).trim()}${suffix}`;
 }
 
 function sessionEventText(event: SessionEvent): string {
@@ -184,9 +263,11 @@ function makeStyles(t: DesignTokens) {
     failure: { color: t.colors.errorText, ...t.foundation.typography.meta },
     record: { color: t.colors.textPrimary, ...t.foundation.typography.body },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm },
-    actionTextSecondary: { color: t.colors.textPrimary, ...t.foundation.typography.label },
-    actionTextPrimary: { color: t.colors.accentText, ...t.foundation.typography.label },
-    modal: { padding: t.uiSpacing.lg, gap: t.uiSpacing.md },
+    actionTextSecondary: { color: t.colors.textPrimary, ...t.foundation.typography.body },
+    actionTextPrimary: { color: t.colors.accentText, ...t.foundation.typography.body },
+    modal: { padding: t.uiSpacing.lg, gap: t.uiSpacing.md, flexShrink: 1, minHeight: 0 },
     modalTitle: { color: t.colors.textPrimary, ...t.foundation.typography.navigation },
+    modalBody: { flexShrink: 1, minHeight: 0 },
+    modalBodyContent: { paddingBottom: t.spacing.xs },
   });
 }

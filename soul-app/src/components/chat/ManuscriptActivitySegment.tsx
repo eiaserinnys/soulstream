@@ -8,7 +8,6 @@ import { DisclosureIcon } from '../DisclosureIcon';
 import { EventContextMenu } from '../events/EventContextMenu';
 import { ThinkingEvent } from '../events/ThinkingEvent';
 import { ToolEvent } from '../events/ToolEvent';
-import { getChatRowHorizontalInset } from './ChatBody.styles';
 import type { ManuscriptActivityEntry, ManuscriptActivityRenderItem } from './manuscriptActivityProjection';
 import { SearchMarkedText } from './searchHighlight';
 
@@ -20,6 +19,8 @@ interface Props {
   focusedToolEventId?: number | null;
   /** 포커스된 결과 글의 일치 단어 강조 검색어. */
   highlightQuery?: string;
+  /** 검색 도착으로 이 활동 묶음에 호박색 고리를 두른다. */
+  highlighted?: boolean;
 }
 
 export function ManuscriptActivitySegment({
@@ -28,6 +29,7 @@ export function ManuscriptActivitySegment({
   api,
   focusedToolEventId = null,
   highlightQuery,
+  highlighted = false,
 }: Props) {
   const t = useTokens();
   const { t: translate } = useTranslation();
@@ -54,7 +56,10 @@ export function ManuscriptActivitySegment({
   const hasRunningTool = tools.some((entry) => !entry.result);
 
   return (
-    <View style={styles.row}>
+    <View
+      testID={highlighted ? 'search-focus-ring' : undefined}
+      style={[styles.row, highlighted && styles.rowHighlighted]}
+    >
       <TouchableOpacity
         testID="manuscript-activity-toggle"
         accessibilityRole="button"
@@ -120,9 +125,15 @@ function makeStyles(t: DesignTokens) {
   const sessionRoles = createSessionVisualRoles(t);
   return StyleSheet.create({
     row: {
-      marginLeft: 0,
-      marginRight: getChatRowHorizontalInset(t, 'manuscript'),
+      marginHorizontal: t.spacing.md,
       marginVertical: sessionRoles.chat.messageGap / 2,
+      borderWidth: 2,
+      borderColor: 'transparent',
+      borderRadius: t.radius.root,
+      overflow: 'hidden',
+    },
+    rowHighlighted: {
+      borderColor: t.colors.warning,
     },
     thinkingInset: {
       paddingHorizontal: sessionRoles.chat.tool.paddingHorizontal,

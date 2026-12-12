@@ -219,7 +219,9 @@ export function UserMessage({
         testID="user-message-bubble"
         style={[children == null ? bubbleStyle : [bubbleStyle, { backgroundColor: t.colors.accentTint }],
           ...(manuscriptImageItems.length > 0 ? [styles.manuscriptImageBubble] : []),
-          ...(highlighted ? [{ borderWidth: 2, borderColor: t.colors.warning }] : []),
+          ...(highlighted && presentation !== 'manuscript'
+            ? [{ borderWidth: 2, borderColor: t.colors.warning }]
+            : []),
           ...(attachmentSignals.hasSignal && rowWidth > 0 ? [{
             minWidth: Math.min(attachmentMinimum, presentation === 'manuscript'
               ? rowWidth : rowWidth * parseFloat(sessionRoles.chat.bubbleMaxWidth) / 100),
@@ -351,6 +353,13 @@ export function UserMessage({
             </View>
           </View>
         ) : null}
+        {presentation === 'manuscript' && highlighted ? (
+          <View
+            testID="search-focus-ring"
+            pointerEvents="none"
+            style={styles.manuscriptHighlightRing}
+          />
+        ) : null}
       </View>
       {presentation === 'manuscript' ? null : isSystem ? (
         <Image
@@ -420,13 +429,23 @@ function makeStyles(t: DesignTokens) {
       alignItems: 'flex-start',
       justifyContent: 'flex-end',
       marginLeft: t.spacing.xxxl,
-      marginRight: 0,
+      marginRight: t.spacing.md,
       marginTop: Math.min(t.spacing.xxxl, TABLET_SPACING.xxl),
       marginBottom: t.spacing.lg,
     },
     manuscriptBubble: {
       flexShrink: 1,
       alignSelf: 'flex-end',
+    },
+    manuscriptHighlightRing: {
+      position: 'absolute',
+      top: -t.spacing.sm,
+      bottom: -t.spacing.sm,
+      left: -t.spacing.sm,
+      right: -t.spacing.sm,
+      borderWidth: 2,
+      borderColor: t.colors.warning,
+      borderRadius: t.radius.root,
     },
     manuscriptImageBubble: {
       width: '100%',

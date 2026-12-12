@@ -38,7 +38,6 @@ import { findChatFocusAnchor, resolveChatFocusEventId } from './chatSearchAnchor
 import { resolveSearchChatFocus } from '../../../../packages/search-contract/src/search_focus';
 import { useSearchStore } from '../../store/searchStore';
 import { SearchArrivalRecordCard } from './SearchArrivalRecordCard';
-import { GlassButton } from '../GlassSurface';
 import { SessionStoryPanel } from './SessionStoryPanel';
 import { useAppForegroundLifecycle } from '../../hooks/useAppForegroundLifecycle';
 import type { ChatInputComposerHandle } from './ChatInputComposer';
@@ -690,23 +689,10 @@ export function ChatBody({
             presentation={presentation}
             showNewMessage={showNewMessage}
             onPressNewMessage={requestBottomFollow}
+            showJumpToMatch={showJumpToMatch}
+            onJumpToMatch={handleJumpToMatch}
             onOpenReportCard={onOpenReportCard}
           />
-          {showJumpToMatch ? (
-            <View pointerEvents="box-none" style={styles.jumpToMatch}>
-              <GlassButton
-                size="compact"
-                variant="secondary"
-                testID="search-jump-to-match"
-                accessibilityLabel={translate('app-chat:searchArrival.jumpToMatch')}
-                onPress={handleJumpToMatch}
-              >
-                <Text style={styles.jumpToMatchText}>
-                  {translate('app-chat:searchArrival.jumpToMatch')}
-                </Text>
-              </GlassButton>
-            </View>
-          ) : null}
         </View>
       </ChatScrollAnchorContext.Provider>
 

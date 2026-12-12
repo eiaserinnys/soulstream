@@ -29,6 +29,8 @@ interface Props {
   presentation?: 'default' | 'manuscript';
   /** 검색 도착으로 이 도구 행이 포커스되면 펼친 채 시작한다. */
   defaultExpanded?: boolean;
+  /** 검색 도착으로 포커스된 도구 카드에 호박색 고리를 두른다. */
+  highlighted?: boolean;
   /** 포커스된 결과 글을 일치 단어 강조로 그릴 때 쓴다. */
   renderResult?: (text: string) => ReactNode;
 }
@@ -52,6 +54,7 @@ export function ToolEvent({
   api,
   presentation = 'default',
   defaultExpanded = false,
+  highlighted = false,
   renderResult,
 }: Props) {
   const t = useTokens();
@@ -247,6 +250,13 @@ export function ToolEvent({
             ) : null}
           </View>
         )}
+        {highlighted ? (
+          <View
+            testID="search-focus-ring"
+            pointerEvents="none"
+            style={styles.highlightRing}
+          />
+        ) : null}
       </View>
       <TouchableOpacity
         testID="tool-event-header-touch"
@@ -338,6 +348,16 @@ function makeStyles(t: DesignTokens, presentation: 'default' | 'manuscript') {
       backgroundColor: c.surfaceMuted,
     },
     manuscriptWrapper: { overflow: 'hidden' },
+    highlightRing: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      borderWidth: 2,
+      borderColor: c.warning,
+      borderRadius: t.radius.root,
+    },
     wrapperCollapsed: { height: toolVisualHeight },
     wrapperError: { backgroundColor: c.errorBg },
     wrapperPressed: { opacity: 0.7 },

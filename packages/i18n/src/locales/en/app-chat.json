@@ -172,7 +172,9 @@
     "recordTitle": "Source record",
     "loading": "Loading source",
     "loadFailed": "Couldn’t load the source.",
-    "close": "Close"
+    "close": "Close",
+    "retry": "Retry",
+    "copy": "Copy"
   },
   "message": {
     "externalSource": "External integration: {{title}}",

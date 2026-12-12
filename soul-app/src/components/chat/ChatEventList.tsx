@@ -29,6 +29,7 @@ import { ManuscriptActivitySegment } from './ManuscriptActivitySegment';
 import { HistoryFetchError } from './HistoryFetchError';
 import { useTokens } from '../../theme';
 import { ChatNewMessageButton } from './ChatNewMessageButton';
+import { ChatJumpToMatchButton } from './ChatJumpToMatchButton';
 import { CollapsibleCaption, CollapsibleCaptionLine } from './CollapsibleCaption';
 import { LabeledDivider } from './LabeledDivider';
 import { ChatUiEventContextMenu } from '../chat-ui/ChatUiEventContextMenu';
@@ -97,6 +98,8 @@ interface Props {
   presentation?: 'default' | 'manuscript';
   showNewMessage?: boolean;
   onPressNewMessage?: () => void;
+  showJumpToMatch?: boolean;
+  onJumpToMatch?: () => void;
   onOpenReportCard?: (cardId: string) => void;
 }
 
@@ -133,6 +136,8 @@ export const ChatEventList = memo(function ChatEventList({
   presentation = 'default',
   showNewMessage = false,
   onPressNewMessage,
+  showJumpToMatch = false,
+  onJumpToMatch,
   onOpenReportCard,
 }: Props) {
   const t = useTokens();
@@ -238,19 +243,27 @@ export const ChatEventList = memo(function ChatEventList({
       }
     />
   );
-  if (presentation !== 'manuscript') return list;
+  const showFloatingActions =
+    (presentation === 'manuscript' && showNewMessage && !!onPressNewMessage)
+    || (showJumpToMatch && !!onJumpToMatch);
   return (
     <View style={{ flex: 1 }}>
       {list}
-      {showNewMessage && onPressNewMessage ? (
+      {showFloatingActions ? (
         <View pointerEvents="box-none" style={{
           position: 'absolute',
           left: 0,
           right: 0,
           bottom: t.spacing.sm,
+          flexDirection: 'row',
+          justifyContent: 'center',
           alignItems: 'center',
+          gap: t.spacing.sm,
         }}>
-          <ChatNewMessageButton onPress={onPressNewMessage} />
+          {showJumpToMatch && onJumpToMatch ? <ChatJumpToMatchButton onPress={onJumpToMatch} /> : null}
+          {presentation === 'manuscript' && showNewMessage && onPressNewMessage ? (
+            <ChatNewMessageButton onPress={onPressNewMessage} />
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -327,15 +340,14 @@ const ChatEventRow = memo(function ChatEventRow({
     );
   }
   if (item.kind === 'activity') return (
-    <SearchFocusHighlight active={highlighted}>
-      <ManuscriptActivitySegment
-        item={item}
-        sessionId={sessionId}
-        api={api}
-        focusedToolEventId={highlighted ? focusedToolEventId : null}
-        highlightQuery={highlighted ? highlightQuery : undefined}
-      />
-    </SearchFocusHighlight>
+    <ManuscriptActivitySegment
+      item={item}
+      sessionId={sessionId}
+      api={api}
+      highlighted={highlighted}
+      focusedToolEventId={highlighted ? focusedToolEventId : null}
+      highlightQuery={highlighted ? highlightQuery : undefined}
+    />
   );
   if (item.kind === 'turn-summary') {
     return (
@@ -405,34 +417,33 @@ const ChatEventRow = memo(function ChatEventRow({
   }
   if (item.kind === 'tool') {
     return (
-      <SearchFocusHighlight active={highlighted}>
-        <>
-          <EventContextMenu
+      <>
+        <EventContextMenu
+          sessionId={sessionId}
+          event={item.start}
+          resultEvent={item.result}
+        >
+          <ToolEvent
+            start={item.start}
+            result={item.result}
             sessionId={sessionId}
-            event={item.start}
-            resultEvent={item.result}
-          >
-            <ToolEvent
-              start={item.start}
-              result={item.result}
-              sessionId={sessionId}
-              api={api}
-              presentation={presentation}
-              defaultExpanded={highlighted}
-              renderResult={highlighted && highlightQuery ? (text) => (
-                <SearchMarkedText text={text} query={highlightQuery} style={markedResultStyle} />
-              ) : undefined}
-            />
-          </EventContextMenu>
-          {item.summaries?.map((summary) => (
-            <TurnSummaryCaption
-              key={summary.key}
-              content={summary.content}
-              presentation={presentation}
-            />
-          ))}
-        </>
-      </SearchFocusHighlight>
+            api={api}
+            presentation={presentation}
+            highlighted={highlighted}
+            defaultExpanded={highlighted}
+            renderResult={highlighted && highlightQuery ? (text) => (
+              <SearchMarkedText text={text} query={highlightQuery} style={markedResultStyle} />
+            ) : undefined}
+          />
+        </EventContextMenu>
+        {item.summaries?.map((summary) => (
+          <TurnSummaryCaption
+            key={summary.key}
+            content={summary.content}
+            presentation={presentation}
+          />
+        ))}
+      </>
     );
   }
   const publication = item.event.type === 'assistant_message' ? readChatUiPublication(item.event.data) : null;
@@ -541,7 +552,6 @@ export function SearchFocusHighlight({
     borderRadius: t.radius.root,
     borderWidth: 2,
     borderColor: t.colors.warning,
-    backgroundColor: t.colors.warningBg,
   }) : undefined, [active, t]);
   return <View testID={active ? 'search-focus-highlight' : undefined} style={style}>{children}</View>;
 }

@@ -27,18 +27,6 @@ export function makeStyles(t: DesignTokens, presentation: 'default' | 'manuscrip
     container: { flex: 1, ...roles.canvas.tokenStyle },
     list: { flex: 1 },
     listArea: { flex: 1 },
-    jumpToMatch: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: t.spacing.sm,
-      alignItems: 'center',
-    },
-    jumpToMatchText: {
-      color: c.textPrimary,
-      fontSize: t.chatFontSize.body,
-      fontWeight: '600',
-    },
     listContent: { paddingVertical: t.spacing.md },
     footerLoader: { paddingVertical: t.spacing.lg, alignItems: 'center' },
     footerLoaderText: {

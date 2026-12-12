@@ -136,9 +136,11 @@ export function AssistantMessage({
     session?.agentName ?? session?.displayName ?? null,
     '·',
   );
-  const ringStyle = highlighted ? { borderWidth: 2, borderColor: t.colors.warning } : null;
+  const ringStyle = highlighted && presentation !== 'manuscript'
+    ? { borderWidth: 2, borderColor: t.colors.warning }
+    : null;
   const bubbleStyle = presentation === 'manuscript'
-    ? ringStyle ? [styles.manuscriptBubble, ringStyle] : styles.manuscriptBubble
+    ? styles.manuscriptBubble
     : attachmentsOnly ? [styles.bubbleLayout, { flexGrow: 1, paddingVertical: 0 }]
       : bubbleWidth === 'fill'
         ? ringStyle ? [styles.bubble, { flexGrow: 1 }, ringStyle] : [styles.bubble, { flexGrow: 1 }]
@@ -216,6 +218,13 @@ export function AssistantMessage({
         {tokenInfo && !attachmentsOnly ? (
           <Text style={styles.tokenInfo}>{tokenInfo}</Text>
         ) : null}
+        {presentation === 'manuscript' && highlighted ? (
+          <View
+            testID="search-focus-ring"
+            pointerEvents="none"
+            style={styles.manuscriptHighlightRing}
+          />
+        ) : null}
       </View>
       {previewAttachment ? (
         <AttachmentPreviewModal
@@ -254,6 +263,7 @@ function makeStyles(t: DesignTokens, presentation: 'default' | 'manuscript', nar
       },
       manuscriptRow: {
         alignSelf: 'stretch',
+        marginHorizontal: t.spacing.md,
         marginVertical: sessionRoles.chat.messageGap / 2,
       },
       avatar: {
@@ -295,6 +305,16 @@ function makeStyles(t: DesignTokens, presentation: 'default' | 'manuscript', nar
       manuscriptBubble: {
         flexShrink: 1,
         alignSelf: 'stretch',
+      },
+      manuscriptHighlightRing: {
+        position: 'absolute',
+        top: -t.spacing.sm,
+        bottom: -t.spacing.sm,
+        left: -t.spacing.sm,
+        right: -t.spacing.sm,
+        borderWidth: 2,
+        borderColor: c.warning,
+        borderRadius: t.radius.root,
       },
     }),
     markdownStyle: presentation === 'manuscript'

@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import { Asset } from 'expo-asset';
 import { ScrollView, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useTokens } from '../theme';
 import { ChatBody } from '../components/chat/ChatBody';
-import { SearchArrivalRecordCard } from '../components/chat/SearchArrivalRecordCard';
-import { SearchMarkedText } from '../components/chat/searchHighlight';
 import { ChatComposer } from '../components/chat/ChatComposer';
 import { AttachmentChips } from '../components/chat/AttachmentChips';
 import { ChatInterruptButton } from '../components/chat/ChatInterruptButton';
@@ -35,6 +32,7 @@ import { TypingIndicator } from '../components/chat/TypingIndicator';
 import type { PersistentTurnUsageMode } from '../../../packages/wire-schema/src/persistent_session_settings';
 import { appendAttachmentPathNotes } from '../../../packages/wire-schema/src/attachment_path_notes';
 import { ReviewNoticeInput } from './ReviewNoticeInput';
+import { SearchArrivalSamples } from './SearchArrivalSample';
 
 const reviewImageUris = [
   Asset.fromModule(require('../../assets/icon.png')).uri,
@@ -490,52 +488,6 @@ function DeliveryFailureSamples() {
     </View>
     <View testID="review-delivery-delivered">
       <UserMessage event={message('user_message', DELIVERY_DELIVERED_TEXT)} />
-    </View>
-  </View>;
-}
-
-function SearchArrivalSamples() {
-  const { t: translate } = useTranslation();
-  const t = useTokens();
-  const styles = makeStyles(t);
-  const query = '도착';
-  const state = typeof window !== 'undefined'
-    ? new URLSearchParams(window.location.search).get('state')
-    : null;
-  const recordApi = useMemo(() => ({
-    getSessionEvent: async (): Promise<SessionEvent> => {
-      if (state === 'record-failed') throw new Error('review record failure');
-      if (state === 'record-loading') return new Promise<SessionEvent>(() => {});
-      return message('user_message', '도착 지점의 원문 글입니다.');
-    },
-  }), [state]);
-  const markedResultStyle = {
-    color: t.colors.codeText,
-    fontFamily: 'Courier',
-    fontSize: t.chatFontSize.meta,
-    lineHeight: t.chatFontSize.meta * t.lineHeightRatio,
-  };
-  return <View testID="review-search-arrival-samples" style={{ gap: t.spacing.md, padding: t.spacing.md }}>
-    <UserMessage event={message('user_message', '사용자 말풍선에서 도착한 낱말을 표시합니다.')} highlightQuery={query} highlighted />
-    <AssistantMessage event={message('assistant_message', '에이전트 말풍선은 도착 고리만 남습니다.')} highlighted />
-    <ToolEvent
-      start={{ id: 'review-search-tool-start', type: 'tool_start', data: { tool_name: 'Read', tool_input: 'search.md' } }}
-      result={{ id: 'review-search-tool-result', type: 'tool_result', data: { result: '도착한 도구 결과 글입니다.' } }}
-      defaultExpanded
-      renderResult={(text) => <SearchMarkedText text={text} query={query} style={markedResultStyle} />}
-    />
-    <SearchArrivalRecordCard sessionId="review-pas-1" eventId={42} query={query} api={recordApi} onFindMore={() => {}} />
-    <SearchArrivalRecordCard sessionId="review-pas-1" eventId={42} query={query} api={recordApi} onFindMore={() => {}} defaultExpanded />
-    <View style={{ alignItems: 'center' }}>
-      <GlassButton
-        size="compact"
-        variant="secondary"
-        testID="review-search-arrival-jump"
-        accessibilityLabel={translate('app-chat:searchArrival.jumpToMatch')}
-        onPress={() => {}}
-      >
-        <Text style={styles.jumpToMatchText}>{translate('app-chat:searchArrival.jumpToMatch')}</Text>
-      </GlassButton>
     </View>
   </View>;
 }
