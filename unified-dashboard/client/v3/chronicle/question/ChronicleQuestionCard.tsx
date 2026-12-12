@@ -12,7 +12,7 @@ import "../../v3-card-chronicle-question.css";
  * 장 안 질문 한 건. 열린 질문은 제목·본문·글타래·선택지를, 답한 질문은 접힌 채
  * 받은 답 줄을, 철회한 질문은 사유와 「원문」 펼침을 보인다.
  */
-export function ChronicleQuestionCard({ question, view, portraitUrl, userPortraitUrl, sequence, count, active = false, onAppend }: {
+export function ChronicleQuestionCard({ question, view, portraitUrl, userPortraitUrl, sequence, count, active = false, initiallyExpanded = false, onAppend }: {
   question: CardQuestion;
   view: CardQuestionView;
   portraitUrl: string | null;
@@ -20,10 +20,12 @@ export function ChronicleQuestionCard({ question, view, portraitUrl, userPortrai
   sequence?: number;
   count?: number;
   active?: boolean;
+  initiallyExpanded?: boolean;
   onAppend?(questionId: string): void;
 }) {
   const { t, i18n } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
+  const shownAt = view.revisedAt ?? question.askedAt;
   const [originalOpen, setOriginalOpen] = useState(false);
   const withdrawn = Boolean(question.withdrawnAt);
   const state = withdrawn ? "withdrawn" : view.open ? "open" : "answered";
@@ -45,6 +47,8 @@ export function ChronicleQuestionCard({ question, view, portraitUrl, userPortrai
           {state === "open" && count && count > 1 && sequence ? <span className="v3-card-question-card-seq">{sequence}/{count}</span> : null}
           {state === "open" && view.awaitingAgent ? <span className="v3-card-question-waiting-chip">{t("cards.chronicleQuestionWaitingAssignee")}</span> : null}
         </>}
+      {view.revisedAt ? <span>{t("cards.revised")}</span> : null}
+      <time dateTime={shownAt}>{formatTime(shownAt, i18n.language)}</time>
       {state === "withdrawn" ? <h3 className="v3-card-question-title"><s>{title}</s></h3> : null}
       {withdrawn ? <button type="button" className="v3-card-question-original" data-question-original aria-expanded={originalOpen}
         onClick={() => setOriginalOpen(current => !current)}>{t("cards.chronicleQuestionOriginal")}

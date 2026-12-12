@@ -147,20 +147,20 @@
 .v3-card-question-answer-grow { flex: 1 1 auto; }
 .v3-card-question-answer-row .pas-report-received-label { margin-inline-end: 0; }
 
-.v3-card-detail .v3-card-question-dock-head {
+.v3-card-composer-slot .v3-card-question-dock-head {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--v3-space-2);
 }
-.v3-card-detail .v3-card-question-dock-switch {
+.v3-card-composer-slot .v3-card-question-dock-switch {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   gap: var(--v3-space-1);
 }
-.v3-card-detail .v3-card-question-dock-switch button {
+.v3-card-composer-slot .v3-card-question-dock-switch button {
   display: inline-flex;
   min-width: 0;
   height: var(--v3-space-7);
@@ -175,7 +175,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.v3-card-detail .v3-card-question-dock-switch button[aria-pressed="true"] {
+.v3-card-composer-slot .v3-card-question-dock-switch button[aria-pressed="true"] {
   border-color: var(--v3-accent);
   background: color-mix(in srgb, var(--v3-accent) 10%, transparent);
   color: var(--v3-text-primary);
@@ -196,7 +196,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.v3-card-detail .v3-card-question-dock-jump {
+.v3-card-composer-slot .v3-card-question-dock-jump {
   display: inline-flex;
   width: var(--v3-space-7);
   height: var(--v3-space-7);
@@ -210,10 +210,10 @@
   color: var(--v3-text-secondary);
   cursor: pointer;
 }
-.v3-card-detail .v3-card-input-target {
+.v3-card-composer-slot .v3-card-input-target {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--v3-space-1) var(--v3-space-2);
   margin-block-end: var(--v3-space-1);
@@ -223,6 +223,7 @@
   color: var(--v3-text-secondary);
   font: var(--v3-type-meta) var(--v3-font-family);
 }
+.v3-card-input-target:has(.v3-card-input-target-text) .v3-card-input-target-label { line-height: var(--v3-space-6); }
 .v3-card-input-target-label {
   flex: none;
   color: var(--v3-text-primary);
@@ -230,13 +231,15 @@
   white-space: nowrap;
 }
 .v3-card-input-target-text {
+  flex: 1 1 auto;
+  line-height: var(--v3-space-6);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .v3-card-input-target-seq { flex: none; color: var(--v3-text-tertiary); white-space: nowrap; }
-.v3-card-detail .v3-card-input-target-clear {
+.v3-card-composer-slot .v3-card-input-target-clear {
   display: inline-flex;
   width: var(--v3-space-6);
   height: var(--v3-space-6);

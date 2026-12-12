@@ -41,14 +41,14 @@ export function ChronicleQuestionSamples() {
       <ChronicleQuestionCard question={base} view={cardQuestionDetailView(base, comments, "")} portraitUrl={null} sequence={1} count={2} active/>
       <ChronicleQuestionCard question={long} view={cardQuestionDetailView(long, [], "")} portraitUrl={null} sequence={2} count={2}/>
       <ChronicleQuestionCard question={answered} view={cardQuestionDetailView(answered, [], "")} portraitUrl={null}/>
-      <ChronicleQuestionCard question={answered} view={cardQuestionDetailView(answered, [], "")} portraitUrl={null}/>
+      <ChronicleQuestionCard question={answered} view={cardQuestionDetailView(answered, [], "")} portraitUrl={null} initiallyExpanded/>
       <ChronicleQuestionCard question={withdrawn} view={cardQuestionDetailView(withdrawn, [], "")} portraitUrl={null}/>
       <div className="v3-card-composer-slot v3-card-chronicle-question-dock-sample">
         <QuestionDockHeader entries={entries} selectedId={selected} hasDraft={id => id === second.id} onSelect={setSelected} onJump={() => {}}/>
         <div className="v3-card-chronicle-question-samples-chips">
           <QuestionInputTargetChip target={{ kind: "item", number: 4, title: "입력 폭을 390에서 확인" }} onClear={() => {}}/>{/* i18n-ignore: 검토 페이지 표본 자료 */}
           <QuestionInputTargetChip target={{ kind: "ask", index: 2, count: 2 }} onClear={() => {}}/>
-          <QuestionInputTargetChip target={{ kind: "append", index: 1, count: 2 }} onClear={() => {}}/>
+          <QuestionInputTargetChip target={{ kind: "append", title: answered.title || answered.answer! }} onClear={() => {}}/>
           <QuestionInputTargetChip target={{ kind: "free" }}/>
         </div>
       </div>

@@ -40,7 +40,6 @@ type TimelineEntry = {
  id:string;
  at:string;
  shownAt?:string;
- revised?:boolean;
  kind:keyof typeof timelineLabels;
  role:"user"|"assistant";
  spoken?:boolean;
@@ -190,7 +189,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
     const openOrder=openQuestionsInOrder(detail?.questions);
     const sequence=openOrder.findIndex(question=>question.id===q.id);
     return [
-     {id:`q-${q.id}`,at:view.revisedAt??q.askedAt,shownAt:view.revisedAt??q.askedAt,revised:Boolean(view.revisedAt),kind:q.kind==="request"?"ask" as const:"question" as const,role:"assistant" as const,withdrawn,questionOpen,decision:Boolean(q.answer),body:<ChronicleQuestionCard question={q} view={view} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl}
+     {id:`q-${q.id}`,at:view.revisedAt??q.askedAt,shownAt:view.revisedAt??q.askedAt,kind:q.kind==="request"?"ask" as const:"question" as const,role:"assistant" as const,withdrawn,questionOpen,decision:Boolean(q.answer),body:<ChronicleQuestionCard question={q} view={view} portraitUrl={portraitUrl} userPortraitUrl={userPortraitUrl}
       sequence={sequence>=0?sequence+1:undefined} count={openOrder.length} active={activeQuestionId===q.id} onAppend={onAppendQuestion}/>},
      ...(q.answer?[{id:`a-${q.id}`,at:q.answeredAt??q.askedAt,kind:"answer" as const,role:"user" as const,text:q.answer,body:<MarkdownContent content={answerMarkdown} onImageClick={(src:string,alt:string,trigger?:HTMLElement)=>openMarkdownImage(src,alt,answerReferences,trigger)} sourceLinkComponent={answerLink}/>}]:[]),
     ];
@@ -372,7 +371,8 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   if(entry.kind==="error-session")return <ErrorSessionRow session={entry.session} onOpen={onOpenSessionById}/>;
   const msg:ChatMessage={id:entry.id,treeNodeId:entry.id,treeNodeType:"card",role:entry.role,content:""};
   const labelKey=timelineLabels[entry.kind];
-  const header=<div className="v3-card-bubble-kind">{entry.kind!=="comment"?<strong>{t(`cards.${labelKey}`,{defaultValue:dictionaries.ko.cards[labelKey]})}</strong>:null}{entry.spoken?<span>{t("cards.fromChat")}</span>:null}{entry.withdrawn?<span>{t("cards.withdrawn")}</span>:null}{entry.revised?<span>{t("cards.revised")}</span>:null}<time dateTime={entry.shownAt??entry.at}>{formatTime(entry.shownAt??entry.at,i18n.language)}</time></div>;
+  if(detailQuestions&&(entry.kind==="question"||entry.kind==="ask"))return <div data-card-entry={dictionaries.ko.cards[labelKey]} data-card-role={entry.role}>{entry.body}</div>;
+  const header=<div className="v3-card-bubble-kind">{entry.kind!=="comment"?<strong>{t(`cards.${labelKey}`,{defaultValue:dictionaries.ko.cards[labelKey]})}</strong>:null}{entry.spoken?<span>{t("cards.fromChat")}</span>:null}{entry.withdrawn?<span>{t("cards.withdrawn")}</span>:null}<time dateTime={entry.shownAt??entry.at}>{formatTime(entry.shownAt??entry.at,i18n.language)}</time></div>;
   const bubbleProps:HTMLAttributes<HTMLDivElement>|undefined=entry.collapsible?{
    role:"button",tabIndex:0,className:"outline-none focus-visible:ring-2 focus-visible:ring-ring","aria-expanded":expanded.has(entry.id),
    onClick:event=>{if(!(event.target as Element).closest("a,button,input,iframe"))toggle(entry.id);},

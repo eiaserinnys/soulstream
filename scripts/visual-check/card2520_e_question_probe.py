@@ -803,6 +803,20 @@ def three_panel(page, ctx):
     return page.get_by_test_id("v3-card-workspace")
 
 
+def append_target(page, ctx):
+    questions = default_questions()
+    title = questions[2]["title"] * 5
+    questions[2]["title"] = title
+    prepare(page, ctx, questions=questions)
+    question(page, "q-answered").locator("[data-card-question-append]").click()
+    chip = dock(page).locator("[data-card-input-target]")
+    assert title in chip.inner_text(), chip.inner_text()
+    tops = chip.evaluate("el => [...el.children].map(c => c.getBoundingClientRect().top)")
+    assert len(tops) == 3 and max(tops) - min(tops) <= 1, tops
+    note(ctx, tops=tops, title=title)
+    return detail(page)
+
+
 def review_samples(page, ctx):
     prepare(page, ctx)
     page.goto(f"{ctx['base_url']}/components", wait_until="domcontentloaded")
@@ -817,6 +831,11 @@ def review_samples(page, ctx):
     assert switches.count() == 2, switches.count()
     assert switches.nth(1).get_attribute("data-has-draft") == "true"
     assert samples.locator(".v3-card-question-draft-dot").count() == 1
+    border = switches.first.evaluate("el => parseFloat(getComputedStyle(el).borderTopWidth)")
+    background = samples.locator("[data-card-input-target]").first.evaluate("el => getComputedStyle(el).backgroundColor")
+    dot = samples.locator(".v3-card-question-draft-dot").bounding_box()
+    assert border > 0 and background not in ("transparent", "rgba(0, 0, 0, 0)") and dot and min(dot["width"], dot["height"]) > 0, (border, background, dot)
+    page.set_viewport_size({"width": ctx["width"], "height": int(samples.bounding_box()["height"]) + 200})
     chips = samples.locator("[data-card-input-target]")
     chip_kinds = chips.evaluate_all("nodes => nodes.map(node => node.getAttribute('data-target-kind'))")
     assert chip_kinds == ["item", "ask", "append", "free"], chip_kinds
@@ -861,6 +880,7 @@ def scenario(probe):
         ("op17-draft-errors", op17_draft_errors, [1440, 390], FAILURE),
         ("op18-resize", op18_resize, [1440], ()),
         ("three-panel", three_panel, [1440], CHAT_EDGE),
+        ("append-target", append_target, [1440, 390], ()),
         ("review-samples", review_samples, [1440, 390], outside_sample),
     ]:
         probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=allowed + extra)

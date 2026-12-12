@@ -41,7 +41,9 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
  const targetPosition=validTarget?openQuestions.findIndex(question=>question.id===validTarget.questionId):-1;
  const targetChip=!composer.open?undefined:targetItemId!==null
   ?<QuestionInputTargetChip target={{kind:"item",number:targetItemId,title:targetItem?.title??t("cards.item")}} onClear={()=>{setTargetItemId(null);composer.unfold();requestFocus();}}/>
-  :validTarget?<QuestionInputTargetChip target={{kind:validTarget.kind,index:targetPosition>=0?targetPosition+1:null,count:openQuestions.length}} onClear={clearQuestionTarget}/>
+  :validTarget?<QuestionInputTargetChip target={validTarget.kind==="append"
+   ?{kind:"append",title:detail?.questions.find(question=>question.id===validTarget.questionId)?.title?.trim()||validTarget.label}
+   :{kind:"ask",index:targetPosition>=0?targetPosition+1:null,count:openQuestions.length}} onClear={clearQuestionTarget}/>
   :openQuestion?<QuestionInputTargetChip target={{kind:"free"}}/>:undefined;
  const draftQuestionId=targetItemId!==null?undefined:validTarget?.questionId??openQuestion?.id??undefined;
  return <article ref={surface} className="v3-detail-pane v3-card-detail border border-glass-border glass-strong glass-chrome lg-rim" data-liquid-glass-webgl={webglActive?"true":undefined} data-testid="card-detail">

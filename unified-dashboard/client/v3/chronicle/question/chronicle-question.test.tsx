@@ -147,11 +147,12 @@ describe("크로니클 질문 카드와 도크", () => {
     const answered = question({ id: "q", title: "어느 안으로 할까요?", options: ["파일로 옮기기"], answer: "파일로 옮기기", selectedOption: "파일로 옮기기", askedAt: at(1), answeredAt: at(2) });
     const addComment = vi.fn().mockResolvedValue(undefined);
     useCardStore.setState({ addComment });
-    await render(detail([answered]));
+    await render(detail([answered, question({ id: "other", askedAt: at(3) })]));
 
     await act(() => container.querySelector<HTMLButtonElement>("[data-card-question-append]")!.click());
     const chip = container.querySelector<HTMLElement>("[data-card-input-target]")!;
     expect(chip.textContent).toContain("덧붙이기");
+    expect(chip.textContent).toContain(answered.title);
     await type("추가 설명");
     await send();
     expect(addComment).toHaveBeenCalledWith("inherit", "추가 설명", expect.any(String), undefined, "q", expect.any(Function));
@@ -209,4 +210,24 @@ describe("크로니클 질문 카드와 도크", () => {
     await act(() => chip.querySelector<HTMLButtonElement>("button")!.click());
     expect(container.querySelector("[data-card-input-target]")).toBeNull();
   });
+});
+
+it("장 안 질문의 초상화와 라벨은 한 번씩 보인다", async () => {
+  await render(detail([question({ id: "single" })]));
+  const row = container.querySelector("[data-question-card]")!.closest("[data-card-entry]")!;
+  expect(row.querySelectorAll(".v3-card-bubble-kind strong, .v3-card-question-card-kind")).toHaveLength(1);
+  expect(row.querySelectorAll("img")).toHaveLength(1);
+});
+
+it("상세 갱신은 도크 초점을 유지하고 직접 펼칠 때만 장 머리로 옮긴다", async () => {
+  await render(detail([]));
+  await act(() => container.querySelector<HTMLButtonElement>("[data-card-instruct]")!.click());
+  const input = container.querySelector("textarea")!;
+  input.focus();
+  await act(() => { useCardStore.setState({ details: { inherit: detail([], [{ id: "new", cardId: "inherit", authorKind: "user", authorId: "sample", sessionId: null, kind: "comment", body: "새 지시", createdAt: at(2) }]) } }); });
+  const head = container.querySelector<HTMLButtonElement>("[data-chapter-head]")!;
+  expect(head).toBeTruthy();
+  expect(document.activeElement === input).toBe(true);
+  await act(() => head.click());
+  expect(document.activeElement).toBe(container.querySelector("[data-chapter-recollapse]"));
 });
