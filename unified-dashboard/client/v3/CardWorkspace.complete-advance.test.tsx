@@ -48,10 +48,10 @@ function Desk({ first }: { first: string }) {
     cardList={{ cards: Object.values(byId), unreadIds: new Set(), selectedCardId: cardId, onOpenCard: setCardId, onMarkSeen, onMarkAllSeen: () => {} }} />;
 }
 
-async function open(cards: CardRow[], first: string) {
+async function open(cards: CardRow[], first: string, questions: CardDetail["questions"] = []) {
   useCardStore.setState({
     byId: Object.fromEntries(cards.map(value => [value.id, value])),
-    details: Object.fromEntries(cards.map(value => [value.id, detailOf(value)])),
+    details: Object.fromEntries(cards.map(value => [value.id, { ...detailOf(value), questions: value.id === first ? questions : [] }])),
     loadCard: vi.fn(async (id: string) => detailOf(useCardStore.getState().byId[id]!)),
   });
   await act(async () => root.render(<Desk first={first} />));
@@ -102,4 +102,15 @@ it("결정 줄 보류는 곧바로 옮기지 않는다", async () => {
   expect(useCardStore.getState().byId.b!.status).toBe("on_hold");
   expect(selected).toBe("b");
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it.each([1, 2])("answers a choice with %i open questions on the current card", async count => {
+  const cards = three("blocked").map(value => ({ ...value, blockedKind: "question" as const }));
+  const question = { id: "q1", text: "첫 질문", options: ["파랑"], answer: null, askedAt: cards[1]!.createdAt, answeredAt: null };
+  const mutate = vi.fn().mockResolvedValue(undefined);
+  useCardStore.setState({ mutate });
+  await open(cards, "b", [question, { ...question, id: "q2", text: "둘째 질문" }].slice(0, count));
+  await click(decideButton("파랑"));
+  expect(mutate).toHaveBeenCalledWith("b", "/questions/q1/answer", expect.objectContaining({ option: "파랑" }), "POST", expect.any(Function));
+  expect(selected).toBe(count === 2 ? "b" : "c");
 });

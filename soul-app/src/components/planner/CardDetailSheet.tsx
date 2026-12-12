@@ -12,7 +12,7 @@ import { cardOperationId, useCardActions } from '../../hooks/useCardActions';
 import { useCardTransition } from '../../hooks/useCardTransition';
 import { useCardComments } from '../../hooks/useCardComments';
 import { useCardDetail } from '../../hooks/useCardDetail';
-import { watchCard } from '../../store/cardStore';
+import { useCardStore, watchCard } from '../../store/cardStore';
 import { useCardItems } from '../../hooks/useCardItems';
 import { useUIStore } from '../../store/uiStore';
 import { useSessionStore } from '../../store/sessionStore';
@@ -197,17 +197,22 @@ export function CardDetailContent(props: CardDetailContentProps) {
   const nodeId = assigned?.nodeId ?? card?.nodeId;
   const identity = { ...agent, agentPortraitUrl: portraits.forSession(agent.agentPortraitUrl, agent.agentId) || null };
   const avatar = resolveSessionCardAvatar(identity, serverUrl);
+  const planAnswerAdvance = useCallback((questionId: string) => {
+    const questions = useCardStore.getState().details[cardId]?.questions;
+    return questions?.some(question => question.id !== questionId && question.answer === null && !question.withdrawnAt)
+      ? null : planAdvance();
+  }, [cardId, planAdvance]);
   const questionHandlers = React.useMemo<CardQuestionHandlers>(() => ({ portraitUri: avatar.uri ?? null,
     onChoose: (questionId, label) => {
-      if (!api) return; const advance = planAdvance();
+      if (!api) return; const advance = planAnswerAdvance(questionId);
       void answerCardQuestionChoice(cardId, questionId, label,
         () => run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: label, idempotencyKey: cardOperationId() }))).then(ok => { if (ok) { onProcessed?.('answer'); advance?.(); } });
     },
     onAskBack: questionId => setCardQuestionTarget(cardId, { kind: 'ask', questionId }, true),
     onDone: questionId => {
-      if (!api) return; const advance = planAdvance();
+      if (!api) return; const advance = planAnswerAdvance(questionId);
       void run(() => api.answerCardQuestion(cardId, questionId, { mode: 'choice', option: CARD_REQUEST_DONE_OPTION, idempotencyKey: cardOperationId() })).then(ok => { if (ok) { onProcessed?.('answer'); advance?.(); } });
-    } }), [api, avatar.uri, cardId, run, onProcessed, planAdvance]);
+    } }), [api, avatar.uri, cardId, run, onProcessed, planAnswerAdvance]);
   const locked = pending || statusAction.pending || comments.pending || composerBusy;
   const openQuestions = (detail?.questions ?? []).filter(item => item.answer === null && !item.withdrawnAt);
   const question = openQuestions[0];
@@ -456,7 +461,7 @@ export function CardDetailContent(props: CardDetailContentProps) {
           {composing ? <CardCommentComposer key={`composer:${cardId}`} ref={composer} api={api} cardId={cardId} sessionId={card?.assigneeSessionId} nodeId={nodeId}
             question={question} showAnswerTarget={openQuestions.length > 1} cardLoaded={!!card} locked={locked} sending={comments.pending || pending} onBusyChange={setComposerBusy}
             sendComment={comments.send} runMutation={(mutation, onAccepted) => {
-              const advance = !questionTarget.target && !selectedItem && question ? planAdvance() : null;
+              const advance = !questionTarget.target && !selectedItem && question ? planAnswerAdvance(question.id) : null;
               return run(mutation, onAccepted).then(ok => { answerAdvance.current = ok ? advance : null; return ok; });
             }} embedded targetItem={selectedItem}
             questionTarget={selectedItem ? null : questionTarget.target} onReleaseQuestionTarget={() => setCardQuestionTarget(cardId, null)}

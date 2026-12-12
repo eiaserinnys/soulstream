@@ -31,26 +31,43 @@ test('PAS에서 연 폰 작업대는 같은 화면에서 카드를 바꾼다', a
   expect(screen.queryByTestId('card-desk-drawer')).toBeNull();
 });
 
-test('질문 선택지를 성공적으로 답하면 폰 작업대의 같은 화면에서 다음 결재 카드로 이동한다', async () => {
+test.each([1, 2])('폰 작업대에서 열린 질문 %i개 중 하나에 답한다', async count => {
   mockRealDetail = true;
   mockDesk.markSeen.mockClear();
   const first = cardFixture({ id: 'one', title: '첫 질문', status: 'blocked', blockedKind: 'question' });
-  const second = cardFixture({ id: 'two', title: '다음 검수', status: 'review' });
+  const second = cardFixture({ id: 'two', title: '다음 질문', status: 'blocked', blockedKind: 'question' });
   mockDesk.cards = [first, second];
   const question = { id: 'q1', cardId: 'one', sessionId: 's1', text: '선택해 주세요', options: ['파랑', '빨강'], answer: null, askedAt: '' };
-  mockApi = { getCard: jest.fn(async (id: string) => ({ card: id === 'one' ? first : second, questions: id === 'one' ? [question] : [], reports: [], sessions: [] })),
-    answerCardQuestion: jest.fn().mockResolvedValue({ card: first }) };
+  const questions = [question, { ...question, id: 'q2', text: '둘째 질문', options: ['초록'] }].slice(0, count);
+  let saved = false;
+  const answeredCard = count === 1 ? { ...first, status: 'running', blockedKind: null } : first;
+  mockApi = {
+    getCard: jest.fn(async (id: string) => ({
+      card: id === 'one' ? (saved ? answeredCard : first) : second,
+      questions: id === 'one' ? questions.slice(saved ? 1 : 0) : [],
+      reports: [], sessions: [],
+    })),
+    answerCardQuestion: jest.fn(async () => {
+      saved = true;
+      return { card: answeredCard };
+    }),
+  };
   useSettingsStore.setState({ serverUrl: 'https://card.example' });
   const navigation = { goBack: jest.fn(), navigate: jest.fn(), setParams: jest.fn(), getParent: () => null };
   const screen = render(<PhonePersistentCardDetail navigation={navigation} route={{ params: { cardId: 'one' } }} />);
   await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')).toBeTruthy());
   fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑'));
   await waitFor(() => expect(mockApi.answerCardQuestion).toHaveBeenCalled());
-  await waitFor(() => expect(mockDesk.markSeen).toHaveBeenCalledWith('two'));
-  await waitFor(() => expect(screen.getByText(/다음 검수/)).toBeTruthy());
-  expect(mockApi.answerCardQuestion).toHaveBeenCalled();
+  await waitFor(() => expect(mockApi.getCard.mock.calls.length).toBeGreaterThan(1));
+  if (count === 1) {
+    await waitFor(() => expect(screen.getByText(/다음 질문/)).toBeTruthy());
+    expect(mockDesk.markSeen).toHaveBeenCalledWith('two');
+  } else {
+    await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('초록')).toBeTruthy());
+    expect(screen.getByText(/첫 질문/)).toBeTruthy();
+    expect(mockDesk.markSeen).not.toHaveBeenCalledWith('two');
+  }
   expect(mockDesk.markSeen).toHaveBeenCalledWith('one');
-  expect(mockDesk.markSeen).toHaveBeenCalledWith('two');
   expect(navigation.navigate).not.toHaveBeenCalled();
   mockRealDetail = false;
 });
