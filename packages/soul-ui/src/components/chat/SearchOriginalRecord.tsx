@@ -128,6 +128,7 @@ export function SearchOriginalRecord({
               )}
               <div
                 data-slot="chat-search-original-body"
+                style={{ marginInline: "calc(-1 * var(--v3-space-2))" }}
                 className="min-h-0 flex-1 overflow-y-auto px-2"
               >
                 <div className="min-w-0 text-sm text-foreground">

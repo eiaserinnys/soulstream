@@ -281,6 +281,36 @@ def scenario(probe):
         require("최근 3쪽에서 위치를 찾지 못했어요" in header(page).text_content(), "카드 머리 문구가 아님")
         require(ORIGINAL_TEXT not in card(page).text_content(), "접힌 카드에 본문이 보임")
 
+    def message_edges(page):
+        return chat_root(page).locator('[data-slot="chat-message-row"]').first.evaluate(
+            "el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);"
+            " return { left: r.left + parseFloat(s.paddingLeft), right: r.right - parseFloat(s.paddingRight) }; }")
+
+    def check_original_edges(page):
+        edges = card(page).evaluate("""(el, [kind, body, toggle]) => {
+          const left = node => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return range.getClientRects()[0].left;
+          };
+          const content = el.querySelector(body);
+          const head = el.querySelector(toggle).getBoundingClientRect();
+          const box = content.getBoundingClientRect();
+          const outer = el.getBoundingClientRect();
+          return {
+            starts: [el.querySelector(toggle + ' svg').getBoundingClientRect().left,
+                     left(el.querySelector(kind)), left(content.querySelector('p,h1,h2,h3'))],
+            inside: box.left > outer.left && box.right < outer.right && content.scrollWidth <= content.clientWidth,
+            code: [...content.querySelectorAll('pre')].every(pre => {
+              const r = pre.getBoundingClientRect();
+              return r.left >= box.left && r.right <= head.right + 1;
+            }),
+          };
+        }""", [ORIGINAL_KIND, ORIGINAL_BODY, TOGGLE])
+        print("COORDS original", edges)
+        require(max(edges["starts"]) - min(edges["starts"]) <= 1, f"원문 시작선 불일치 {edges}")
+        require(edges["inside"] and edges["code"], f"본문 또는 코드 상자 넘침 {edges}")
+
     def original_expanded(page, ctx):
         open_landing(page, ctx, 9001)
         header(page).click()
@@ -288,12 +318,11 @@ def scenario(probe):
         require("assistant_message" not in card(page).text_content(), "내부 이벤트 이름 assistant_message가 보임")
         require(ORIGINAL_TEXT in card(page).text_content(), "펼친 원문 본문이 없음")
         require(header(page).get_attribute("aria-expanded") == "true", "펼친 뒤 aria-expanded가 아님")
+        check_original_edges(page)
         contrast = pixel_contrast(card(page))
         require(contrast >= 4.5, f"원문 카드 글 대비 {contrast}:1")
         card_box = card(page).bounding_box()
-        row_edges = chat_root(page).locator('[data-slot="chat-message-row"]').first.evaluate(
-            "el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);"
-            " return { left: r.left + parseFloat(s.paddingLeft), right: r.right - parseFloat(s.paddingRight) }; }")
+        row_edges = message_edges(page)
         if card_box:
             left_gap = abs(card_box["x"] - row_edges["left"])
             right_gap = abs((card_box["x"] + card_box["width"]) - row_edges["right"])
@@ -336,6 +365,7 @@ def scenario(probe):
             ulGap: ul ? ul.getBoundingClientRect().left - body.getBoundingClientRect().left : null,
           };
         }""")
+        check_original_edges(page)
         print("COORDS long-original", geom)
         limit = geom["root"]["height"] * 0.4
         require(geom["card"] is not None, "원문 카드가 없음")
@@ -398,7 +428,10 @@ def scenario(probe):
                 break
             page.wait_for_timeout(100)
         require(len(server.held) >= 1, "원문 단건 조회 요청이 붙잡히지 않음")
-        for route in server.held:
+
+    def original_loaded(page, ctx):
+        original_loading(page, ctx)
+        for route in server_of(page).held:
             route.fulfill(json={"id": 9004, "event": {"type": "assistant_message", "text": ORIGINAL_TEXT}})
         card(page).get_by_text(ORIGINAL_TEXT).wait_for()
         require("불러오는 중" not in card(page).text_content(), "본문이 온 뒤에도 진행 표시가 남음")
@@ -481,18 +514,18 @@ def scenario(probe):
           return {
             padding: [parseFloat(s.paddingTop), parseFloat(s.paddingRight),
                       parseFloat(s.paddingBottom), parseFloat(s.paddingLeft)],
-            margin: [parseFloat(s.marginTop), parseFloat(s.marginRight),
-                     parseFloat(s.marginBottom), parseFloat(s.marginLeft)],
+            right: r.right,
             radius: s.borderRadius, shadow: s.boxShadow,
             hasPrev: prev !== null, gapAbove: pr ? r.top - pr.bottom : null,
             glyphLeft: g ? g.left : null, prevGlyphLeft: pg ? pg.left : null,
           };
         }""")
+        metrics["edge"] = message_edges(page)["right"]
         print("COORDS tool-ring", metrics)
         require(metrics["padding"] == [4, 8, 4, 8], f"도구 항목 안쪽 여백 {metrics['padding']}")
-        require(metrics["margin"] == [4, -8, 4, -8], f"도구 항목 바깥 여백 {metrics['margin']}")
+        require(abs(metrics["right"] - metrics["edge"]) <= 1, f"도구 고리 오른쪽 불일치 {metrics}")
         require(metrics["hasPrev"], "고리 앞 도구 항목이 없음")
-        require(metrics["gapAbove"] >= 3.5,
+        require(metrics["gapAbove"] >= 4,
                 f"고리 윗선이 위 항목과 {metrics['gapAbove']:.1f}px밖에 안 떨어짐")
         require(abs(metrics["glyphLeft"] - metrics["prevGlyphLeft"]) <= 0.6,
                 f"▼ 시작선이 위 항목과 {metrics['glyphLeft'] - metrics['prevGlyphLeft']:.1f}px 어긋남")
@@ -520,8 +553,8 @@ def scenario(probe):
           return {
             padding: [parseFloat(s.paddingTop), parseFloat(s.paddingRight),
                       parseFloat(s.paddingBottom), parseFloat(s.paddingLeft)],
-            margin: [parseFloat(s.marginTop), parseFloat(s.marginRight),
-                     parseFloat(s.marginBottom), parseFloat(s.marginLeft)],
+            right: r.right,
+            edge: el.closest('[data-slot="chat-activity-row"]').querySelector('[data-slot="manuscript-activity-toggle"]').getBoundingClientRect().right,
             hasPrev: prev !== null, gapAbove: pr ? r.top - pr.bottom : null,
             toggleLeft: tr ? tr.left : null, radius: s.borderRadius, shadow: s.boxShadow,
           };
@@ -529,9 +562,9 @@ def scenario(probe):
         plain = sibling_toggle.evaluate("el => el.getBoundingClientRect().left")
         print("COORDS tool-ring-manuscript", metrics, "plain toggle", plain)
         require(metrics["padding"] == [4, 8, 4, 8], f"원고형 도구 항목 안쪽 여백 {metrics['padding']}")
-        require(metrics["margin"] == [4, -8, 4, -8], f"원고형 도구 항목 바깥 여백 {metrics['margin']}")
+        require(abs(metrics["right"] - metrics["edge"]) <= 1, f"도구 고리 오른쪽 불일치 {metrics}")
         require(metrics["hasPrev"], "원고형 고리 앞 줄이 없음")
-        require(metrics["gapAbove"] >= 3.5,
+        require(metrics["gapAbove"] >= 4,
                 f"원고형 고리 윗선이 위 줄과 {metrics['gapAbove']:.1f}px밖에 안 떨어짐")
         require(abs(metrics["toggleLeft"] - plain) <= 0.6,
                 f"원고형 ▼ 시작선이 앞 도구 항목과 {metrics['toggleLeft'] - plain:.1f}px 어긋남")
@@ -584,7 +617,7 @@ def scenario(probe):
     probe.state("original-collapsed", original_collapsed, allow=BASE_ALLOW,
                 widths=[1440, 390], themes=["light"])
     probe.state("original-expanded", original_expanded, allow=BASE_ALLOW,
-                widths=[1440, 390], themes=["light"])
+                widths=[1440, 390, 360], themes=["light"])
     probe.state("original-collapse", original_collapse, allow=BASE_ALLOW,
                 widths=[1440], themes=["light"])
     probe.state("long-original", long_original, allow=BASE_ALLOW,
@@ -593,17 +626,19 @@ def scenario(probe):
                 widths=[1440], themes=["light"])
     probe.state("original-focus-ring", original_focus_ring, allow=BASE_ALLOW,
                 widths=[1440], themes=["light", "dark"])
-    probe.state("original-loading", original_loading, allow=BASE_ALLOW,
+    probe.state("original-loaded", original_loaded, allow=BASE_ALLOW,
                 widths=[1440], themes=["light"])
+    probe.state("original-loading", original_loading, allow=BASE_ALLOW,
+                widths=[1440, 390], themes=["light"])
     probe.state("original-error", original_error, allow=BASE_ALLOW + CONSOLE_ALLOW,
                 widths=[1440, 390], themes=["light"])
     probe.state("original-retry", original_retry, allow=BASE_ALLOW + CONSOLE_ALLOW,
                 widths=[1440], themes=["light"])
     probe.state("tool-ring", tool_ring, allow=BASE_ALLOW,
-                widths=[1440, 390], themes=["light"])
+                widths=[1440, 390, 360], themes=["light", "dark"])
     probe.state("tool-ring-manuscript", tool_ring_manuscript,
                 allow=BASE_ALLOW + COMPONENTS_ALLOW + COMPONENTS_CONSOLE_ALLOW,
-                widths=[1440], themes=["light"])
+                widths=[1440, 390, 360], themes=["light"])
     probe.state("op14-focus-after-original", op14_focus_after_original, allow=BASE_ALLOW,
                 widths=[1440], themes=["light"])
     probe.state("op16-narrow", op16_narrow, allow=BASE_ALLOW, widths=[360], themes=["light", "dark"])
@@ -622,7 +657,17 @@ BASE_ALLOW = tuple(
                      '[data-slot="chat-message-bubble"] *', '[data-slot="chat-tool-row"] *',
                      '.v3-chat-pane header *')
 ) + (
-    {"rule": "contrast", "selector": ".v3-chat-pane *",
+    {"rule": "row-mismatch", "selector": ".v3-navigation .v3-project-drag-handle",
+     "why": OLD + "폴더 탐색 행과 끌기 손잡이의 높이 차이"},
+    {"rule": "small-target", "selector": f"{ORIGINAL} {TOGGLE}",
+     "why": OLD + "기존 원문 머리 단추는 한 줄 높이이며 이번 정렬에서 크기를 유지"},
+    {"rule": "small-target", "selector": f"{ORIGINAL} button.text-accent-blue",
+     "why": OLD + "공용 ShowFullContentButton의 로딩과 재시도 단추는 본문 한 줄 높이"},
+    {"rule": "contrast", "selector": f"{ORIGINAL} button.text-accent-blue",
+     "why": OLD + "공용 ShowFullContentButton의 로딩과 다시 시도 글자는 text-accent-blue를 사용"},
+    {"rule": "contrast", "selector": f"{ORIGINAL_BODY} pre code span",
+     "why": OLD + "공용 코드 블록의 구문 강조 글자"},
+    {"rule": "contrast", "selector": f".v3-chat-pane *:not({ORIGINAL}, {ORIGINAL} *)",
      "why": OLD + "대화 행과 입력창의 옅은 글자(이번 변경 밖, 새 원문 카드는 화소 대비로 따로 잼)"},
     {"rule": "overlap", "selector": '[data-slot="chat-message-row"] > span',
      "why": OLD + "맨 아래 사용자 메시지 아바타가 하단 이동 단추에 가려짐(이번 변경 밖)"},
@@ -634,6 +679,15 @@ COMPONENTS_ALLOW = tuple(
      "why": OLD + "정적 부품 검수 페이지의 옅은 글자와 겹침(이번 변경은 원고형 도구 항목 여백만 확인)"}
     for rule in ("contrast", "overlap", "clipped-text")
     for selector in (".v3-components-main", ".v3-components-main *")
+) + tuple(
+    {"rule": rule, "selector": '.v3-components-main *:not([data-testid="manuscript-activity-review-sample"] *)',
+     "why": OLD + "원고형 도구 묶음 밖의 부품 견본에서 " + reason}
+    for rule, reason in (
+        ("small-target", "단추 누름 영역이 작음"),
+        ("row-mismatch", "이웃한 조작 요소의 높이가 다름"),
+        ("control-selectable", "조작 요소의 글자가 선택됨"),
+        ("broken-token", "좁은 폭에서 긴 낱말이 나뉨"),
+    )
 )
 COMPONENTS_CONSOLE_ALLOW = ({"rule": "console-error", "selector": "console",
                              "why": OLD + "부품 검수 페이지가 부르는 부가 API의 빈 응답(이번 변경 밖)"},)
