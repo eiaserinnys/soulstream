@@ -35,6 +35,7 @@ import type { SessionHistoryResetReason } from
   "@soulstream/wire-schema/session-feed-contract";
 import { registerSessionConversationRoute } from "./session_conversation_routes.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
+import type { ThawService } from "../archive/thaw_service.js";
 
 export type SessionHistoryRouteOptions = {
   provider: SessionHistoryProvider;
@@ -43,6 +44,11 @@ export type SessionHistoryRouteOptions = {
   keepaliveMs?: number;
   closeAfterHistorySync?: boolean;
   foregroundObservers?: SessionHistoryForegroundObservers;
+  archiveThaw?: {
+    service: ThawService;
+    userKey: (request: FastifyRequest) => string | Promise<string>;
+    waitMs?: number;
+  };
 };
 
 export type SessionHistoryLiveEventSource = {
@@ -120,7 +126,7 @@ export function registerSessionHistoryRoutes(
       return sendInvalidQuery(reply, { ok: false, field: "y_max", message: `Invalid viewport range: at most ${MAX_VIEWPORT_ROWS} rows` });
     }
 
-    if (!(await ensureSessionAccess(options, request, reply))) return;
+    if ((await prepareArchiveRead(options, request, reply)) === "blocked") return;
     return service.readViewport(sessionParams(request).session_id, yMin.value, yMax.value);
   });
 
@@ -166,20 +172,22 @@ export function registerSessionHistoryRoutes(
     const debugKinds = parseTimelineDebugKindsQuery(queryValues(request.query, "debug_kinds"));
     if (!debugKinds.ok) return sendInvalidQuery(reply, debugKinds);
 
-    if (!(await ensureSessionAccess(options, request, reply))) return;
-    return service.readTimelinePage(
+    const archive = await prepareArchiveRead(options, request, reply);
+    if (archive === "blocked") return;
+    const page = await service.readTimelinePage(
       sessionParams(request).session_id,
       nonEmptyStringOrNull(queryValue(request.query, "before")),
       limit.value,
       eventTypes.value,
       debugKinds.value,
     );
+    return archive === "unavailable" ? { ...page, archive: { state: "unavailable" } } : page;
   });
 
   app.get("/api/sessions/:session_id/timeline/:timeline_id/trace", async (request, reply) => {
     const { session_id: sessionId, timeline_id: timelineId } =
       timelineTraceParams(request);
-    if (!(await ensureSessionAccess(options, request, reply))) return;
+    if ((await prepareArchiveRead(options, request, reply)) === "blocked") return;
     const trace = await service.readTimelineTrace(sessionId, timelineId);
     if (trace === null || trace === undefined) {
       return reply.code(404).send({
@@ -466,6 +474,23 @@ async function ensureSessionAccess(
     sendSessionAccessError(reply, error);
     return false;
   }
+}
+
+async function prepareArchiveRead(
+  options: SessionHistoryRouteOptions, request: FastifyRequest, reply: FastifyReply,
+): Promise<"blocked" | "ready" | "unavailable"> {
+  if (!(await ensureSessionAccess(options, request, reply))) return "blocked";
+  const thaw = options.archiveThaw;
+  if (!thaw) return "ready";
+  const result = await thaw.service.ensureThawed(sessionParams(request).session_id, {
+    userKey: await thaw.userKey(request), waitMs: thaw.waitMs ?? 15_000,
+  });
+  if (result.state === "thawing") {
+    reply.code(202).send({ code: "SESSION_ARCHIVE_THAWING", retryAfterMs: 2000 });
+    return "blocked";
+  }
+  if (result.state === "ready" && result.thawed && !(await ensureSessionAccess(options, request, reply))) return "blocked";
+  return result.state;
 }
 
 function sendSessionAccessError(reply: FastifyReply, error: unknown): FastifyReply {
