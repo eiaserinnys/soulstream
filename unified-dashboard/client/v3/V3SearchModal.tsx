@@ -17,7 +17,6 @@ import { Search, X } from "lucide-react";
 import {
   resolveSearchChatFocus,
   type ChatFocusTarget,
-  type SearchFilters,
 } from "@soulstream/search-contract";
 import { useSessionSearch } from "../hooks/useSessionSearch";
 import { useSearchSessionStore } from "../lib/search-session-store";
