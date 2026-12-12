@@ -486,7 +486,9 @@ test('카드 상세 커멘트 입력은 대화 입력과 같은 하단 여백 �
 });
 
 test('질문 선택지는 누르면 바로 답을 보내고 덧붙이기 대상을 세우며 보고는 접혀 있다', async () => {
-  const api = { getCard: jest.fn().mockResolvedValue(detail), answerCardQuestion: jest.fn().mockResolvedValue({ card, folderId: card.folderId }) };
+  const answered = { ...detail, questions: [{ ...detail.questions[0], answer: '파랑' }] };
+  const api = { getCard: jest.fn().mockResolvedValueOnce(detail).mockResolvedValue(answered),
+    answerCardQuestion: jest.fn().mockResolvedValue({ card, folderId: card.folderId }) };
   const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
   await waitFor(() => expect(screen.getByText('원문')).toBeTruthy());
   expect(screen.queryByText('# 경과')).toBeNull();
@@ -496,7 +498,8 @@ test('질문 선택지는 누르면 바로 답을 보내고 덧붙이기 대상�
   await act(async () => fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')));
   expect(api.answerCardQuestion).toHaveBeenCalledWith(card.id, 'question-1',
     { mode: 'choice', option: '파랑', idempotencyKey: expect.any(String) });
-  openComposer(screen, true);
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).queryByLabelText('파랑')).toBeNull());
+  openComposer(screen);
   expect(screen.getByTestId('card-question-target')).toBeTruthy();
   expect(screen.getByText('덧붙이기: 파랑')).toBeTruthy();
   expect(screen.getByTestId('settings-segment-card-detail-comments').props.accessibilityState.selected).toBe(true);
@@ -544,6 +547,29 @@ test.each([1, 2])('열린 질문 %i건의 자유 답은 첫 질문으로 보내�
   if (count === 2) expect(noticeText).toBeTruthy();
   else expect(notice).toBeNull();
   expect(release).toBeNull();
+});
+
+test('첫 질문을 선택지로 답한 뒤 둘째 질문의 자유 답은 둘째 질문으로 저장한다', async () => {
+  const first = { ...detail.questions[0], id: 'first', title: '먼저 물은 질문', text: '첫 질문 내용', options: ['파랑', '빨강'] };
+  const second = { ...first, id: 'second', title: '나중에 물은 질문', text: '둘째 질문 내용', options: [] };
+  const before = { ...detail, questions: [first, second] };
+  const after = { ...detail, questions: [{ ...first, answer: '파랑' }, second] };
+  let answered = false;
+  const api = { getCard: jest.fn(async () => (answered ? after : before)),
+    answerCardQuestion: jest.fn(async () => { answered = true; return { card, folderId: card.folderId }; }),
+    addCardComment: jest.fn() };
+  const screen = render(<CardDetailContent api={api as any} cardId={card.id} onClose={jest.fn()} />);
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')).toBeTruthy());
+
+  await act(async () => fireEvent.press(within(screen.getByTestId('card-decide-bar')).getByLabelText('파랑')));
+  await waitFor(() => expect(within(screen.getByTestId('card-decide-bar')).queryByLabelText('파랑')).toBeNull());
+
+  openComposer(screen, true);
+  fireEvent.changeText(screen.getByTestId('chat-composer-text-input'), '둘째 질문의 자유 답');
+  await act(async () => fireEvent.press(screen.getByLabelText('답 보내기')));
+  expect(api.answerCardQuestion).toHaveBeenCalledWith(card.id, 'second',
+    { mode: 'text', answer: '둘째 질문의 자유 답', idempotencyKey: expect.any(String) });
+  expect(api.addCardComment).not.toHaveBeenCalled();
 });
 
 test('탭 밖에서 보낸 뒤 안내는 불투명한 알약 표면으로 목록과 구분한다', async () => {
