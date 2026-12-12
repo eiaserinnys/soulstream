@@ -180,7 +180,6 @@ export async function createCardDispatchRuntime(options: {
   const serviceProvider = createCardControlPlaneServiceProvider({
     sqlResolver: options.sqlResolver,
     broadcaster: options.broadcaster,
-    defaultExecutionNodeId: options.defaultExecutionNodeId,
     systemTimezone: options.systemTimezone,
     warn: options.warn,
     onFolderHeaderUpdated: options.onFolderHeaderUpdated,

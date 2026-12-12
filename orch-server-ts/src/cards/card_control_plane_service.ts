@@ -94,7 +94,6 @@ import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyT
 import { parseVerificationWakeAt, verificationWaitNow } from "./card_verification_wait.js";
 import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConflict, invalidCard } from "./card_assignee.js";
 
-export type PolicyAdmission = {runId:string;leaseToken:string;workerInput:Record<string,unknown>};
 export type CardMutationParams = CardActorParams & { cardId: string; expectedVersion?: number; idempotencyKey?: string | null; reason?: string | null };
 class CardNowUnchanged extends Error {
   constructor(readonly folderId:string) { super(); }
@@ -133,7 +132,7 @@ export class CardControlPlaneService {
     private readonly onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>,
     appendTimeline?: AppendReportTimeline,
     private readonly attachmentPreparation?: CardAttachmentSourceStoreDeps,
-    private readonly control?: { defaultExecutionNodeId: import('../settings/default_execution_node_settings.js').DefaultExecutionNodeLookup; systemTimezone?: () => string }) {
+    private readonly control?: { systemTimezone?: () => string }) {
     this.repo=new CardRepository(repoSql, corsAllowedOrigins);
     this.core=new CardMutationCore(db,this.repo,broadcaster);
     this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,appendTimeline) : undefined;
@@ -717,13 +716,13 @@ export class CardControlPlaneService {
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
     });
   }
-  recordDispatch(params:{cardId:string;expectedVersion:number;sessionId:string;nodeId:string;admission?:PolicyAdmission}) {
+  recordDispatch(params:{cardId:string;expectedVersion:number;sessionId:string;nodeId:string}) {
     const actor={actorKind:"system" as const,actorSessionId:null,...params};
     return this.mutateCard(actor,"dispatch_card",{session_id:params.sessionId,node_id:params.nodeId},async(sql,card,eventId)=>{
       await this.serverDecision(sql,card,{...params,type:'DISPATCH'},actor,eventId);
     });
   }
-  resumeDispatchedCard(params:{cardId:string;expectedVersion:number;sessionId:string;nodeId?:string;admission?:PolicyAdmission}) {
+  resumeDispatchedCard(params:{cardId:string;expectedVersion:number;sessionId:string;nodeId?:string}) {
     const actor={actorKind:"system" as const,actorSessionId:null,...params};
     return this.mutateCard(actor,"resume_card",{session_id:params.sessionId},async(sql,card,eventId)=>{
       await this.serverDecision(sql,card,{...params,type:'RESUME_LONG_LIMIT'},actor,eventId);
@@ -955,13 +954,12 @@ export class CardControlPlaneService {
     await patchDecidedCardTx(sql,card,write,actor,eventId,outcome);
   }
   private async serverDecision(sql:RepositorySql,card:CardRow,command:ServerCardCommand,params:FolderActorParams,eventId:number|null,payload?:Record<string,unknown>) {
-    const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.defaultExecutionNodeId,this.control?.systemTimezone);
+    const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.systemTimezone);
     const actor={kind:params.actorKind,sessionId:params.actorSessionId,userId:params.actorUserId};
     for(let count=0;count<reader.maxDecisions;count++) {
       const decision=decideCardTransition(card,[],reader.evidence(),command,actor,Date.now());
       if(decision.kind==='needsEvidence'){await reader.read(decision.stage);continue;}
       const {writes}=await this.humanDecision(sql,card,command,params,eventId,[],reader.evidence(),reader.bindings,decision);
-      await reader.commit();
       if(reader.evidence().claim){
         Object.assign(card,{assignee_kind:'session',assignee_session_id:params.actorSessionId,assignee_agent_id:null});
         if(payload)payload.claimed_assignee=true;

@@ -32,7 +32,7 @@ describe("short quota windows resume the card assignee automatically", () => {
     deliveries = new SessionDeliveryRepository(h.liveSql as never);
     cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined,
       change => dispatcher.acceptMutation(change), undefined, undefined, undefined, undefined, undefined, undefined,
-      { defaultExecutionNodeId: () => null, systemTimezone: () => "Asia/Seoul" });
+      { systemTimezone: () => "Asia/Seoul" });
     repo = new CardDispatchRepository(async () => sql);
     dispatcher = new CardDispatcher({ defaultNodeId:()=>"node-a", repository: repo, cards: async () => cards, resolveTarget: target,
       launch, sendMessage: messages, notify: async () => {}, deliveryExists: async () => false, warn,
@@ -41,8 +41,6 @@ describe("short quota windows resume the card assignee automatically", () => {
   }, 60000);
   beforeEach(async () => {
     await dispatcher.drain();
-    await h.sql`DELETE FROM card_orchestration_dispatches`;
-    await h.sql`DELETE FROM card_orchestration_runs`;
     await h.sql`DELETE FROM card_questions`;
     await h.sql`DELETE FROM card_reports`;
     await h.sql`DELETE FROM card_execution_requests`;

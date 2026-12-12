@@ -23,7 +23,7 @@ describe("card execution refusal reasons", () => {
     h = await createPagePostgresHarness({ currentSchema: true });
     await h.sql`INSERT INTO folders(id,name) VALUES('work','작업')`;
     cards = new CardControlPlaneService(createFolderContentSqlAdapter(h.liveSql), { appendEventTx: appendCardEventTx },
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: ()=>"node-a" });
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
   }, 60_000);
   afterAll(async () => h?.cleanup());
 
@@ -97,20 +97,6 @@ describe("card execution refusal reasons", () => {
       await h.sql`UPDATE card_execution_requests SET updated_at=NOW()-INTERVAL '2 minutes' WHERE id=${started.execution.requestId}`;
       expect(await refusal(stalled.observe(cardId, started.execution.requestId, actor))).toEqual(startFailure);
     }
-  });
-
-  it("marks a rejected automatic dispatch as a saved failure", async () => {
-    const cardId = await newCard(), runId = `run-${cardId}`, sessionId = `automatic-${cardId}`;
-    await h.sql`UPDATE cards SET status='queued' WHERE id=${cardId}`;
-    await h.sql`INSERT INTO card_orchestration_runs(id,policy_version,input_hash,snapshot,target,session_id,execution_token,lease_token,lease_expires_at,state)
-      VALUES(${runId},1,'hash','{}','{}',${sessionId},'execution-token','lease-token',NOW()+INTERVAL '1 hour','completed')`;
-    await h.sql`INSERT INTO card_orchestration_dispatches(run_id,card_id,session_id,node_id,input,launch_token,state)
-      VALUES(${runId},${cardId},${sessionId},'node','{}','worker-token','launching')`;
-    const automatic = service();
-    const first = await automatic.execute(execute(cardId));
-    await h.sql`UPDATE card_orchestration_dispatches SET state='rejected',reason='명백한 노드 거부' WHERE session_id=${sessionId}`;
-    expect(await refusal(automatic.observe(cardId, first.execution.requestId, actor))).toEqual({
-      status: 422, code: "CARD_EXECUTION_ERROR", message: "명백한 노드 거부", reason: "execution_failed" });
   });
 
   const selection = ({ nodeId, profileId, modelPresetId }: { nodeId: string; profileId: string; modelPresetId?: string }) =>

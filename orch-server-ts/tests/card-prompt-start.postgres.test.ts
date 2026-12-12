@@ -24,7 +24,7 @@ describe("start prompt version at the three launch boundaries", () => {
     await upsertSystemSetting(h.sql, "card_dispatch", { nodeConcurrency: { default: 4 } });
     await h.sql`INSERT INTO folders(id,name) VALUES('prompt-start','작업')`;
     const sql = createFolderContentSqlAdapter(h.liveSql);
-    cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { defaultExecutionNodeId: ()=>"node" });
+    cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
     dispatch = new CardDispatchRepository(async () => sql);
   }, 60000);
   beforeEach(async () => { await h.sql`UPDATE cards SET archived=TRUE`; });

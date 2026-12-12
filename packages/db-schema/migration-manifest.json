@@ -52,6 +52,10 @@
     {
       "id": "013_session_statistics_facts_session_fk.sql",
       "sha256": "213b16e3c9e1253a137c5aa5c94e23927e9e86ebad44250876a03f0575ffa181"
+    },
+    {
+      "id": "014_drop_card_orchestration.sql",
+      "sha256": "251acccedc6b54e9df5b298cc424dee0f1c1f10eda8c9059db756d50c0f45e23"
     }
   ]
 }

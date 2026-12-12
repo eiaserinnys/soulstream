@@ -144,13 +144,7 @@ export class CardExecutionService {
     try{
       rows=await this.options.sql<Array<{id:string;card_id:string;actor_user_id:string|null}>>`SELECT r.id,r.card_id,r.actor_user_id
         FROM card_execution_requests r
-        WHERE r.state='pending' AND (
-          r.target->>'nodeId'=${nodeId}
-          OR (r.mode='observe' AND r.target->>'nodeId' IS NULL AND EXISTS (
-            SELECT 1 FROM card_orchestration_dispatches d
-            WHERE d.card_id=r.card_id AND d.session_id=r.session_id AND d.node_id=${nodeId}
-          ))
-        )
+        WHERE r.state='pending' AND r.target->>'nodeId'=${nodeId}
         ORDER BY r.created_at,r.id`;
     }catch(error){
       warn(`Pending card execution scan failed for node ${nodeId}: ${error instanceof Error?error.message:String(error)}`);
@@ -255,13 +249,10 @@ export class CardExecutionService {
   /** Observe accepted automatic work, independently of the card's later status. */
   private async automaticOutcome(row:CardExecutionRequest):Promise<{proof:CardWorkExecution|null;error?:string}>{
     const sql=this.options.sql;
-    const dispatch=(await sql`SELECT state,reason,input,launch_deadline<=NOW() AS expired FROM card_orchestration_dispatches
-      WHERE card_id=${row.card_id} AND session_id=${row.session_id} ORDER BY created_at DESC LIMIT 1`)[0];
     const work=(await sql`SELECT payload_json->'execution' AS proof FROM folder_operations
       WHERE target_id=${row.card_id} AND actor_session_id=${row.session_id} AND operation_type='start_card_work' ORDER BY created_at DESC LIMIT 1`)[0];
-    const proof=work?.proof??(dispatch?.state==='running'?(dispatch.input as {execution?:CardWorkExecution})?.execution:null);
+    const proof=work?.proof;
     if(proof)return {proof:proof as CardWorkExecution};
-    if(dispatch?.state==='rejected'||dispatch?.expired)return {proof:null,error:String(dispatch.reason??'자동 배정이 거부되거나 만료되었습니다. 진행 중을 다시 선택하세요.')};
     const owner=(await sql`SELECT status FROM sessions WHERE session_id=${row.session_id}`)[0];
     if(owner&&['error','interrupted'].includes(String(owner.status)))return {proof:null,error:'자동 배정 실행 시작에 실패했습니다. 진행 중을 다시 선택하세요.'};
     return {proof:null};
@@ -274,8 +265,6 @@ export class CardExecutionService {
 }
 function failure(message:string,statusCode:number,reason:CardExecutionRefusalReason,params?:CardErrorParams){return Object.assign(new Error(message),{statusCode,code:'CARD_EXECUTION_ERROR',reason,params});}
 async function activeAutomaticReservation(sql:RepositorySql,card:CardRow):Promise<string|null>{
-  const policy=await sql`SELECT session_id FROM card_orchestration_dispatches WHERE card_id=${card.id} AND state IN ('admitted','launching') ORDER BY created_at DESC LIMIT 1`;
-  if(policy[0])return String(policy[0].session_id);
   if(card.status==='running' && !card.assignee_session_id){
     const legacy=(await sql`SELECT payload_json->>'session_id' AS id FROM folder_operations WHERE target_id=${card.id} AND operation_type='dispatch_card' ORDER BY created_at DESC LIMIT 1`)[0];
     if(legacy?.id)return String(legacy.id);

@@ -50,7 +50,6 @@ export function observeCardDecisions(world: CardMachineWorld) {
         owner,
         decisionReads: await collectDecisionReads(world, p, id, transaction ? sql : undefined),
         claimableSessions: actor.sessionId && before ? await claimableCardSessions(adapter, before.id, actor.sessionId) : [],
-        dispatches: before ? await sql`SELECT * FROM card_orchestration_dispatches WHERE card_id=${before.id} ORDER BY run_id,card_id` : [],
         executionRequests: before ? await sql`SELECT * FROM card_execution_requests WHERE card_id=${before.id} ORDER BY id` : [],
       };
       if (method === 'blockCardForLimit' && owner) evidence.limitAutoResumeAt = await readLimitAutoResumeAt(adapter, owner as any);

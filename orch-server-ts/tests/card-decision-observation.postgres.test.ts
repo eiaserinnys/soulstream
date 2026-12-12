@@ -29,18 +29,18 @@ it('collects and replays baseline SQL observations through the same normalized c
     expect(changed.filter(p => !p.startsWith('orch-server-ts/src/cards/state/') && p !== 'orch-server-ts/src/oauth/oauth_access.ts')).toEqual([]);
     const previous = JSON.parse(await readFile(fixture, 'utf8'));
     const observations = await collect();
-    // Preserve the entire normalized 327-observation prefix, including evidence,
+    // Preserve the entire normalized 317-observation prefix, including evidence,
     // before replacing the oracle. Never rewrite a mismatching baseline.
-    expect(previous.observations.length).toBe(327);
+    expect(previous.observations.length).toBe(317);
     for (const [index, old] of previous.observations.entries()) {
       const enriched = structuredClone(observations[index]!);
       try { compareDecisionObservation(old, enriched); }
       catch (error) { throw new Error(`old baseline mismatch at ${index} (${old.method})`, { cause: error }); }
     }
-    console.log('original observations preserved: 327 / 327');
+    console.log('original observations preserved: 317 / 317');
     const enrichmentCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
       await writeFile(fixture, JSON.stringify({ baseline,
-        enrichment: { commit: enrichmentCommit, serviceDifference: 'Compared with c8b9c745a: disconnected cards/state verification/decision modules and oauth_access.ts scope; runtime card services unchanged', preservedObservations: 327, previousEnrichment: previous.enrichment },
+        enrichment: { commit: enrichmentCommit, serviceDifference: 'Compared with c8b9c745a: disconnected cards/state verification/decision modules and oauth_access.ts scope; runtime card services unchanged', preservedObservations: 317, previousEnrichment: previous.enrichment },
         command: 'COLLECT_CARD_OBSERVATIONS=1 NODE_ENV=development pnpm --dir orch-server-ts exec vitest run tests/card-decision-observation.postgres.test.ts --minWorkers=1 --maxWorkers=2 --testTimeout=600000',
         observations }, null, 2) + '\n');
   }

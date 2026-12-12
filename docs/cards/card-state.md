@@ -186,7 +186,6 @@ cardDecision_assignee --> a_session: 상태를 옮긴다: 연결된 카드 세�
 cardDecision_assignee --> a_session: 여러 카드의 상태를 옮긴다: 연결된 카드 세션이 담당을 맡는다
 cardDecision_assignee --> a_session: 검수를 요청한다: 연결된 카드 세션이 담당을 맡는다
 cardDecision_assignee --> a_session: 작업 착수를 확인한다: 연결된 카드 세션이 담당을 맡는다
-cardDecision_assignee --> a_session: 작업 착수를 확인한다
 cardDecision_assignee --> a_session: 커멘트를 남긴다: reply일 때 연결된 카드 세션이 담당을 맡는다
 cardDecision_assignee --> a_session: 서버가 실행을 확인한다
 cardDecision_assignee --> a_none: 담당과 보관을 고친다
@@ -202,7 +201,7 @@ cardDecision_archive --> arch_archived: 담당과 보관을 고친다
 cardDecision_archive --> arch_active: 담당과 보관을 고친다
 ```
 
-전이 화살표 18개. 이 보기의 명령은 CREATE, CONFIRM_EXECUTION, REGISTER_REPLACEMENT, PATCH_CARD_CONTROL, SET_STATUS, BULK_SET_STATUS, REQUEST_REVIEW, START_WORK, ADD_COMMENT다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
+전이 화살표 17개. 이 보기의 명령은 CREATE, CONFIRM_EXECUTION, REGISTER_REPLACEMENT, PATCH_CARD_CONTROL, SET_STATUS, BULK_SET_STATUS, REQUEST_REVIEW, START_WORK, ADD_COMMENT다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
 
 ## 서버 증거 단계 지목
 
@@ -216,15 +215,12 @@ state "명령 판정" as cardDecision_verdict {
     state "판정 준비" as cardDecision_verdict_ready
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 작업 착수를 확인한다: 실행 등록 증거를 읽는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 작업 착수를 확인한다
-    cardDecision_verdict_ready --> cardDecision_verdict_ready: 작업 착수를 확인한다: 자동 실행 영수증과 허가 증거를 읽는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 작업 착수를 확인한다: 담당 후보 증거를 읽는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 서버가 실행을 확인한다: 실행 세션 증거를 읽는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 서버가 실행을 확인한다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 서버가 실행을 확인한다: 실행 뒤 상태 변경 증거를 읽는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 서버가 실행을 배정한다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 서버가 실행을 배정한다: 미확인 실행 요청 증거를 읽는다
-    cardDecision_verdict_ready --> cardDecision_verdict_ready: 서버가 실행을 배정한다: 정책 설정 증거를 읽는다
-    cardDecision_verdict_ready --> cardDecision_verdict_ready: 서버가 실행을 배정한다: 허가 fence 증거를 읽는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 현재 담당의 한도 종료를 기록한다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 현재 담당의 한도 종료를 기록한다: 현재 한도 종료 증거를 읽는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 현재 담당의 한도 종료를 기록한다: 한도 해제 시각 증거를 읽는다
@@ -232,14 +228,12 @@ state "명령 판정" as cardDecision_verdict {
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 짧은 한도 시각이 되어 잇는다: 미확인 실행 요청 증거를 읽는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 시각 없는 한도 예약을 잇는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 시각 없는 한도 예약을 잇는다: 미확인 실행 요청 증거를 읽는다
-    cardDecision_verdict_ready --> cardDecision_verdict_ready: 시각 없는 한도 예약을 잇는다: 정책 설정 증거를 읽는다
-    cardDecision_verdict_ready --> cardDecision_verdict_ready: 시각 없는 한도 예약을 잇는다: 허가 fence 증거를 읽는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 검증 시각이 되어 잇는다
     cardDecision_verdict_ready --> cardDecision_verdict_ready: 담당 에이전트 없음을 적는다
 }
 ```
 
-전이 화살표 22개. 이 보기의 명령은 START_WORK, CONFIRM_EXECUTION, DISPATCH, RESUME_LONG_LIMIT, BLOCK_FOR_LIMIT, RESUME_SHORT_LIMIT, RESUME_VERIFICATION, NOTE_MISSING다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
+전이 화살표 17개. 이 보기의 명령은 START_WORK, CONFIRM_EXECUTION, DISPATCH, RESUME_LONG_LIMIT, BLOCK_FOR_LIMIT, RESUME_SHORT_LIMIT, RESUME_VERIFICATION, NOTE_MISSING다. 다른 명령은 이 그림에서 모두 숨기고 아래 출처 표에 적었다. 빨강은 약속 6을 어기는 세계가 있는 상태이며, 점선 구멍은 도달하지 않는 구성을 뜻한다.
 
 ## 유지보수 증거 단계 지목
 
@@ -615,14 +609,14 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | ADD_COMMENT (followup) | anonymousAgent | 해당 없음 | 해당 없음 | 조건부: reject.ADD_COMMENT.commentMode (422, INVALID_CARD_REQUEST)<br>reject.ADD_COMMENT.itemMissing (422, INVALID_CARD_REQUEST)<br>reject.ADD_COMMENT.questionItem (422, INVALID_CARD_REQUEST)<br>reject.ADD_COMMENT.questionMissing (422, INVALID_CARD_REQUEST)<br>reject.ADD_COMMENT.questionSpoken (422, INVALID_CARD_REQUEST)<br>reject.ADD_COMMENT.questionWithdrawn (422, INVALID_CARD_REQUEST) | 해당 없음 | 해당 없음 | 없음 |
 | ADD_COMMENT (followup) | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 입구 없음 | 없음 |
 | ADD_COMMENT (followup) | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
-| START_WORK | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | execution → workAdmission → claim |
-| START_WORK | owner | 해당 없음 | 조건부: reject.START_WORK.admission (422, INVALID_CARD_WORK)<br>reject.START_WORK.execution (422, INVALID_CARD_WORK) | 해당 없음 | 조건부: reject.START_WORK.admission (422, INVALID_CARD_WORK)<br>reject.START_WORK.execution (422, INVALID_CARD_WORK) | 해당 없음 | execution → workAdmission → claim |
-| START_WORK | author | 해당 없음 | 해당 없음 | 도달 상태 없음 | 도달 상태 없음 | 해당 없음 | execution → workAdmission → claim |
-| START_WORK | ownerAuthor | 해당 없음 | 도달 상태 없음 | 해당 없음 | 도달 상태 없음 | 해당 없음 | execution → workAdmission → claim |
-| START_WORK | otherAgent | 해당 없음 | 해당 없음 | 조건부: reject.START_WORK.admission (422, INVALID_CARD_WORK)<br>reject.START_WORK.execution (422, INVALID_CARD_WORK)<br>reject.START_WORK.owner (422, INVALID_CARD_WORK) | 조건부: reject.START_WORK.admission (422, INVALID_CARD_WORK)<br>reject.START_WORK.execution (422, INVALID_CARD_WORK)<br>reject.START_WORK.owner (422, INVALID_CARD_WORK) | 해당 없음 | execution → workAdmission → claim |
-| START_WORK | anonymousAgent | 해당 없음 | 해당 없음 | 도달 상태 없음 | 해당 없음 | 해당 없음 | execution → workAdmission → claim |
-| START_WORK | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 입구 없음 | execution → workAdmission → claim |
-| START_WORK | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | execution → workAdmission → claim |
+| START_WORK | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | execution → claim |
+| START_WORK | owner | 해당 없음 | 조건부: reject.START_WORK.execution (422, INVALID_CARD_WORK) | 해당 없음 | 조건부: reject.START_WORK.execution (422, INVALID_CARD_WORK) | 해당 없음 | execution → claim |
+| START_WORK | author | 해당 없음 | 해당 없음 | 도달 상태 없음 | 도달 상태 없음 | 해당 없음 | execution → claim |
+| START_WORK | ownerAuthor | 해당 없음 | 도달 상태 없음 | 해당 없음 | 도달 상태 없음 | 해당 없음 | execution → claim |
+| START_WORK | otherAgent | 해당 없음 | 해당 없음 | 조건부: reject.START_WORK.execution (422, INVALID_CARD_WORK)<br>reject.START_WORK.owner (422, INVALID_CARD_WORK) | 조건부: reject.START_WORK.execution (422, INVALID_CARD_WORK)<br>reject.START_WORK.owner (422, INVALID_CARD_WORK) | 해당 없음 | execution → claim |
+| START_WORK | anonymousAgent | 해당 없음 | 해당 없음 | 도달 상태 없음 | 해당 없음 | 해당 없음 | execution → claim |
+| START_WORK | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 입구 없음 | execution → claim |
+| START_WORK | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | execution → claim |
 | CONFIRM_EXECUTION | human | 조건부: reject.CONFIRM_EXECUTION.executionMatches (422, INVALID_CARD_REQUEST) | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | executionSession → executionStatus |
 | CONFIRM_EXECUTION | owner | 해당 없음 | 조건부: reject.CONFIRM_EXECUTION.executionMatches (422, INVALID_CARD_REQUEST) | 해당 없음 | 조건부: reject.CONFIRM_EXECUTION.executionMatches (422, INVALID_CARD_REQUEST) | 해당 없음 | executionSession → executionStatus |
 | CONFIRM_EXECUTION | author | 해당 없음 | 해당 없음 | 도달 상태 없음 | 도달 상태 없음 | 해당 없음 | executionSession → executionStatus |
@@ -631,14 +625,14 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | CONFIRM_EXECUTION | anonymousAgent | 해당 없음 | 해당 없음 | 조건부: reject.CONFIRM_EXECUTION.executionMatches (422, INVALID_CARD_REQUEST) | 해당 없음 | 해당 없음 | executionSession → executionStatus |
 | CONFIRM_EXECUTION | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 조건부: reject.CONFIRM_EXECUTION.executionMatches (422, INVALID_CARD_REQUEST) | executionSession → executionStatus |
 | CONFIRM_EXECUTION | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | executionSession → executionStatus |
-| DISPATCH | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | pending → policy → admission |
-| DISPATCH | owner | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | pending → policy → admission |
-| DISPATCH | author | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | pending → policy → admission |
-| DISPATCH | ownerAuthor | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | pending → policy → admission |
-| DISPATCH | otherAgent | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | pending → policy → admission |
-| DISPATCH | anonymousAgent | 해당 없음 | 해당 없음 | 입구 없음 | 해당 없음 | 해당 없음 | pending → policy → admission |
-| DISPATCH | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 조건부: reject.DISPATCH.admissionRequired (422, INVALID_CARD_REQUEST)<br>reject.DISPATCH.capacity (일반 오류, admission_capacity)<br>reject.DISPATCH.ineligible (일반 오류, admission_ineligible)<br>reject.DISPATCH.lockedPolicyDisabled (일반 오류, admission_lockedPolicyDisabled)<br>reject.DISPATCH.missingCapacity (일반 오류, admission_missingCapacity)<br>reject.DISPATCH.pending (409, CARD_EXECUTION_PENDING)<br>reject.DISPATCH.policyDisabled (422, INVALID_CARD_REQUEST)<br>reject.DISPATCH.queued (422, INVALID_CARD_REQUEST)<br>reject.DISPATCH.stale (일반 오류, admission_stale) | pending → policy → admission |
-| DISPATCH | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | pending → policy → admission |
+| DISPATCH | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | pending |
+| DISPATCH | owner | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | pending |
+| DISPATCH | author | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | pending |
+| DISPATCH | ownerAuthor | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | pending |
+| DISPATCH | otherAgent | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | pending |
+| DISPATCH | anonymousAgent | 해당 없음 | 해당 없음 | 입구 없음 | 해당 없음 | 해당 없음 | pending |
+| DISPATCH | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 조건부: reject.DISPATCH.pending (409, CARD_EXECUTION_PENDING)<br>reject.DISPATCH.queued (422, INVALID_CARD_REQUEST) | pending |
+| DISPATCH | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | pending |
 | BLOCK_FOR_LIMIT | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | termination → limitReset |
 | BLOCK_FOR_LIMIT | owner | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | termination → limitReset |
 | BLOCK_FOR_LIMIT | author | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | termination → limitReset |
@@ -655,14 +649,14 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | RESUME_SHORT_LIMIT | anonymousAgent | 해당 없음 | 해당 없음 | 입구 없음 | 해당 없음 | 해당 없음 | pending |
 | RESUME_SHORT_LIMIT | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 조건부: reject.RESUME_SHORT_LIMIT.pending (409, CARD_EXECUTION_PENDING)<br>reject.RESUME_SHORT_LIMIT.sameDueReservation (422, INVALID_CARD_REQUEST) | pending |
 | RESUME_SHORT_LIMIT | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | pending |
-| RESUME_LONG_LIMIT | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | pending → policy → admission |
-| RESUME_LONG_LIMIT | owner | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | pending → policy → admission |
-| RESUME_LONG_LIMIT | author | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | pending → policy → admission |
-| RESUME_LONG_LIMIT | ownerAuthor | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | pending → policy → admission |
-| RESUME_LONG_LIMIT | otherAgent | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | pending → policy → admission |
-| RESUME_LONG_LIMIT | anonymousAgent | 해당 없음 | 해당 없음 | 입구 없음 | 해당 없음 | 해당 없음 | pending → policy → admission |
-| RESUME_LONG_LIMIT | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 조건부: reject.RESUME_LONG_LIMIT.admissionRequired (422, INVALID_CARD_REQUEST)<br>reject.RESUME_LONG_LIMIT.capacity (일반 오류, admission_capacity)<br>reject.RESUME_LONG_LIMIT.ineligible (일반 오류, admission_ineligible)<br>reject.RESUME_LONG_LIMIT.lockedPolicyDisabled (일반 오류, admission_lockedPolicyDisabled)<br>reject.RESUME_LONG_LIMIT.missingCapacity (일반 오류, admission_missingCapacity)<br>reject.RESUME_LONG_LIMIT.pending (409, CARD_EXECUTION_PENDING)<br>reject.RESUME_LONG_LIMIT.policyDisabled (422, INVALID_CARD_REQUEST)<br>reject.RESUME_LONG_LIMIT.sameLongReservation (422, INVALID_CARD_REQUEST)<br>reject.RESUME_LONG_LIMIT.stale (일반 오류, admission_stale) | pending → policy → admission |
-| RESUME_LONG_LIMIT | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | pending → policy → admission |
+| RESUME_LONG_LIMIT | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | pending |
+| RESUME_LONG_LIMIT | owner | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | pending |
+| RESUME_LONG_LIMIT | author | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | pending |
+| RESUME_LONG_LIMIT | ownerAuthor | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | pending |
+| RESUME_LONG_LIMIT | otherAgent | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | pending |
+| RESUME_LONG_LIMIT | anonymousAgent | 해당 없음 | 해당 없음 | 입구 없음 | 해당 없음 | 해당 없음 | pending |
+| RESUME_LONG_LIMIT | server | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 조건부: reject.RESUME_LONG_LIMIT.pending (409, CARD_EXECUTION_PENDING)<br>reject.RESUME_LONG_LIMIT.sameLongReservation (422, INVALID_CARD_REQUEST) | pending |
+| RESUME_LONG_LIMIT | external | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | pending |
 | RESUME_VERIFICATION | human | 입구 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 해당 없음 | 없음 |
 | RESUME_VERIFICATION | owner | 해당 없음 | 입구 없음 | 해당 없음 | 입구 없음 | 해당 없음 | 없음 |
 | RESUME_VERIFICATION | author | 해당 없음 | 해당 없음 | 입구 없음 | 입구 없음 | 해당 없음 | 없음 |
@@ -748,12 +742,12 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | ANSWER_QUESTION | 사람만 열린 질문에 답한다. 마지막 열린 질문이고 질문 막힘일 때만 실행 중으로 옮긴다. 완료 뒤 늦은 답은 상태를 보존한다. | cards/card_control_plane_service.ts#answerQuestion |
 | WITHDRAW_QUESTION | 질문 작성자 또는 현재 담당 세션이 철회한다. 마지막 질문 막힘일 때만 실행 중으로 옮긴다. | cards/card_control_plane_service.ts#withdrawQuestion |
 | ADD_COMMENT | 직접 입구는 prepare 검사 뒤 다른 담당 검사를 먼저 한다. dispatch_work의 Tx 후속 입구는 이 검사를 하지 않는다. reply의 담당, 길이와 사용자 입력을 확인한다. question_id가 있으면 같은 카드의 철회되지 않은 질문 글타래에만 쓰고 카드 상태, 열린 질문, 담당과 예약을 바꾸지 않는다. non-reply이면 사람뿐 아니라 담당의 spoken도 말로 풀리는 기다림을 재개한다. claim과 항목과 상태 UPDATE는 나눈다. | cards/card_control_plane_service.ts#addComment<br>cards/card_control_plane_service.ts#addCommentTx<br>cards/card_control_plane_service.ts#applyAddCommentTx<br>cards/card_work_dispatch_service.ts#accept |
-| START_WORK | agent 세션의 오케스트레이션 목적이 아닌 유효한 현재 실행이 필요하며, 자동 실행의 영수증이 있으면 일치하는 fenced admission도 확인한다. 현재 담당이나 담당 확보 후보 또는 검증된 자동 실행만 running으로 옮기고 완료 정보, 대기열 순서와 예약을 지운다. | cards/card_control_plane_service.ts#startCardWork |
+| START_WORK | agent 세션의 오케스트레이션 목적이 아닌 유효한 현재 실행이 필요하다. 현재 담당이나 담당 확보 후보만 running으로 옮기고 완료 정보, 대기열 순서와 예약을 지운다. | cards/card_control_plane_service.ts#startCardWork |
 | CONFIRM_EXECUTION | 요청 세션을 담당으로 연결한다. 요청 이후 상태가 바뀐 뒤늦은 확인은 상태와 완료 정보를 보존한다. | cards/card_execution_service.ts#observe<br>cards/card_execution_service.ts#observeOnce<br>cards/card_execution_service.ts#observePendingForNode<br>cards/card_execution_service.ts#sendAndObserve |
-| DISPATCH | queued와 미확인 실행 요청을 확인한다. 정책 설정과 admission 증거에 따라 허가를 확인하고, admission이면 queued 유지, 기존 실행이면 running으로 옮긴다. | cards/card_control_plane_service.ts#recordDispatch |
+| DISPATCH | queued와 미확인 실행 요청을 확인하고 running으로 옮긴다. | cards/card_control_plane_service.ts#recordDispatch |
 | BLOCK_FOR_LIMIT | 현재 실행 중 담당의 최신 한도 종료가 일치할 때 담당 예약을 기록한다. 짧은 한도는 시각을, 긴 한도는 담당만 기록한다. | cards/card_control_plane_service.ts#blockCardForLimit |
 | RESUME_SHORT_LIMIT | 현재 담당과 기록된 예약이 일치하고 같은 시각이 도래했을 때만 재개한다. | cards/card_control_plane_service.ts#resumeLimitedCard |
-| RESUME_LONG_LIMIT | 시각 없는 예약의 현재 담당만 재개한다. 정책 설정과 admission 확인을 함께 적용한다. | cards/card_control_plane_service.ts#resumeDispatchedCard |
+| RESUME_LONG_LIMIT | 시각 없는 예약의 현재 담당만 재개한다. | cards/card_control_plane_service.ts#resumeDispatchedCard |
 | RESUME_VERIFICATION | 기록한 검증 시각과 담당이 일치하면 예약을 지우고 재개한다. 도래 선별과 실제 깨우기는 호출부가 한다. | cards/card_control_plane_service.ts#resumeVerificationCard |
 | NOTE_MISSING | 현재 상태를 제한하지 않고 blocked_detail에 「담당 에이전트 없음」을 쓴다. queued일 때는 담당 없음 하위 상태로 표시하고 담당, 완료 정보와 대기열 순서는 보존한다. | cards/card_control_plane_service.ts#noteMissingAssignee |
 | BULK_SET_STATUS | agent 세션만 todo, queued, on_hold, cancelled를 요청할 수 있고 사람 담당 카드는 거절하며, 담당 세션이 없으면 담당 확보 후보를 확인한다. 담당 세션이 있는 카드는 조회 실패, 카드의 running, 담당의 running 또는 initializing을 거절하고 나머지 유휴 담당은 on_hold와 cancelled만 허용한다. 완료, 취소, 보류로 옮기면 상황판을 지운다. | cards/card_maintenance_service.ts#bulkSetCardStatus<br>cards/card_control_plane_service.ts#applyStatusTx |
@@ -800,10 +794,10 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 
 | 명령 | 단계 지목 순서 |
 | :-- | :-- |
-| START_WORK | execution → workAdmission → claim |
+| START_WORK | execution → claim |
 | CONFIRM_EXECUTION | executionSession → executionStatus |
-| DISPATCH | pending → policy → admission |
-| RESUME_LONG_LIMIT | pending → policy → admission |
+| DISPATCH | pending |
+| RESUME_LONG_LIMIT | pending |
 | BLOCK_FOR_LIMIT | termination → limitReset |
 | RESUME_SHORT_LIMIT | pending |
 | RESUME_VERIFICATION | 없음 |
@@ -816,7 +810,7 @@ PAS는 agent 세션이다. 현재 담당, 작성자, 담당이면서 작성자�
 | REGISTER_REPLACEMENT | 없음 |
 | RELEASE_RESERVATION | 없음 |
 
-needsEvidence는 허용이나 거절이 아니다. 단계 증거가 없으면 먼저 필요한 읽기를 지목한다. 앞선 거절은 뒤의 읽기와 잠금을 생략한다. admission은 정책이 켜지고 허가 입력이 있을 때만, claim은 수락된 자동 실행이 아닐 때만 요구한다. 권한 표는 필요한 증거가 갖춰진 최종 판정을 열거하며 단계 지목 전이는 위 그림에 보인다.
+needsEvidence는 허용이나 거절이 아니다. 단계 증거가 없으면 먼저 필요한 읽기를 지목한다. 앞선 거절은 뒤의 읽기와 잠금을 생략한다. claim은 담당 확보 여부를 가르는 증거다. 권한 표는 필요한 증거가 갖춰진 최종 판정을 열거하며 단계 지목 전이는 위 그림에 보인다.
 
 
 ## 약속과 구멍

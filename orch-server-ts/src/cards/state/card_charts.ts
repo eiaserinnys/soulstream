@@ -67,7 +67,7 @@ export function generateCardStateDocument(report:CardPromiseReport=checkCardProm
  lines.push('입력 모양 검사는 기존 위치를 지킨다. 검수 ask는 잠금과 version 확인 뒤, 상태 판정 전에 한 번 검사하고 확인한 값을 서식에 넘긴다. 검증 대기 문구처럼 기존에 판정 뒤 검사하던 서식은 이름별 지연 바인딩으로 둔다. decoder는 선택된 쓰기가 bind한 이름만 계산하며, 같은 이름의 결과는 한 번의 decode 안에서 재사용한다. 선택하지 않은 서식과 시각 변환은 실행하지 않는다.','');
  lines.push('## 서버 증거 단계', '', '| 명령 | 단계 지목 순서 |', '| :-- | :-- |');
  for(const [command,stages] of Object.entries({...CARD_SERVER_EVIDENCE_STAGES,...CARD_REMAINING_EVIDENCE_STAGES}))lines.push(`| ${command} | ${stages.join(' → ')||'없음'} |`);
- lines.push('', 'needsEvidence는 허용이나 거절이 아니다. 단계 증거가 없으면 먼저 필요한 읽기를 지목한다. 앞선 거절은 뒤의 읽기와 잠금을 생략한다. admission은 정책이 켜지고 허가 입력이 있을 때만, claim은 수락된 자동 실행이 아닐 때만 요구한다. 권한 표는 필요한 증거가 갖춰진 최종 판정을 열거하며 단계 지목 전이는 위 그림에 보인다.', '');
+ lines.push('', 'needsEvidence는 허용이나 거절이 아니다. 단계 증거가 없으면 먼저 필요한 읽기를 지목한다. 앞선 거절은 뒤의 읽기와 잠금을 생략한다. claim은 담당 확보 여부를 가르는 증거다. 권한 표는 필요한 증거가 갖춰진 최종 판정을 열거하며 단계 지목 전이는 위 그림에 보인다.', '');
  lines.push('', '## 약속과 구멍','', '| 약속 | 위반 수 | 예시 최단 경로 |','| :-- | --: | :-- |');
  for(const p of [report.promises[0]!,report.cardEntryPromise,...report.promises.slice(1)])lines.push(`| ${p.name} | ${p.violations} | ${p.example.join(' → ')||'없음'} |`);
  lines.push('', '| 구멍 | 도달 | 설명 |','| :-- | :-- | :-- |');

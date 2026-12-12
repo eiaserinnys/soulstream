@@ -59,10 +59,6 @@ export function factsConsistent(w:CardWorld,event:DecisionEvent):boolean {
  if(f.termination!==(w.owner==='shortLimit'||w.owner==='longLimit'))return false;
  if(f.short!==(w.owner==='shortLimit'))return false;
  }
- if(f.admitted===true&&(!f.execution||!f.admissionReceipt||!f.admissionValid))return false;
- if(f.admitted===false&&f.admissionReceipt===true&&f.admissionValid===true)return false;
- if(f.admissionReceipt===false&&f.admissionValid===true)return false;
- if(f.hasAdmission===false&&f.admission!=='ok')return false;
  if(f.hasItem===false&&f.itemExists===true)return false;
  if(c==='START_WORK'&&w.owner!=='live'&&v.assignee==='session'&&f.execution===true)return false;
  return true;
