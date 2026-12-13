@@ -94,6 +94,7 @@ export function V3GlobalToolbar({
         type="button"
         className="dashboard-toolbar-cap dashboard-toolbar-search border border-glass-border glass-strong glass-chrome lg-rim"
         data-liquid-glass-webgl={searchWebglActive ? "true" : undefined}
+        data-v3-global-search=""
         onClick={onOpenSearch}
         aria-label={t("sessions.openSessionSearch")}
       >

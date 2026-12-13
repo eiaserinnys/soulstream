@@ -98,6 +98,10 @@ export interface ChatViewProps {
   storeScope?: ChatSessionStoreScope;
   /** Receives only LLM continuation session changes from this transcript. */
   onSessionChange?: (sessionId: string) => void;
+  /** Rendered above the list, above the original-record row, in every list state. */
+  listHeader?: ReactNode;
+  /** Receives the element that carries the arrival ring, or null when the ring goes away. */
+  onFocusRingTarget?: (el: HTMLElement | null) => void;
 }
 
 function isGenerationDivider(item: ChatTimelineItem): boolean {
@@ -178,6 +182,8 @@ function ChatViewContent({
   showWorkDetails: showWorkDetailsOverride,
   composerAnchorRef,
   onSessionChange,
+  listHeader,
+  onFocusRingTarget,
   registerGeneratedTextActions: registerExternalGeneratedActions,
   registerChatUiOperations,
 }: Omit<ChatViewProps, "storeScope"> = {}) {
@@ -644,10 +650,29 @@ function ChatViewContent({
     scrollItemToOffset,
     onUserViewportInput: handleUserViewportInput,
   });
+  // 목록 위 머리 줄(listHeader)이 붙고 떨어지면 스크롤러의 위가 움직인다. 읽던 행의 화면 위치를
+  // 지키도록 스크롤러 위 변화량만큼 스크롤을 옮긴다. 바닥에 붙어 있으면 브라우저가 바닥을 지킨다.
+  const headerSessionRef = useRef(activeSessionKey);
+  const scrollerTopRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    if (scroller === null) return;
+    const top = scroller.getBoundingClientRect().top;
+    const previous = scrollerTopRef.current;
+    scrollerTopRef.current = top;
+    if (headerSessionRef.current !== activeSessionKey) {
+      headerSessionRef.current = activeSessionKey;
+      return;
+    }
+    if (previous === null || Math.abs(top - previous) < 1) return;
+    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 2) return;
+    scroller.scrollTop += top - previous;
+  }, [activeSessionKey, listHeader, scrollerRef]);
   const clearFocusRingElements = useCallback(() => {
+    if (focusRingElementsRef.current.size > 0) onFocusRingTarget?.(null);
     for (const el of focusRingElementsRef.current) el.classList.remove("chat-focus-ring");
     focusRingElementsRef.current.clear();
-  }, []);
+  }, [onFocusRingTarget]);
   // 도착 고리는 타이머로 지우지 않는다. 새 포커스·세션 전환·clearFocusHighlight가 지울 때까지
   // 남고, Virtuoso가 행 DOM을 다시 만들면 같은 대상 행에 다시 붙인다.
   const attachFocusRing = useCallback((el: HTMLElement, eventId: number) => {
@@ -661,6 +686,7 @@ function ChatViewContent({
     }
     focusRingElementsRef.current.add(el);
     el.classList.add("chat-focus-ring");
+    onFocusRingTarget?.(el);
     // 도착을 마치면 요청만 정산한다. 정산은 고리를 지속 강조로 옮기고 요청을 끝낸다.
     const currentFocus = chatStore.getState();
     if (
@@ -678,7 +704,7 @@ function ChatViewContent({
         focusScrollRetryRef.current.frame = null;
       }
     }
-  }, [activeSessionKey, activeFocusRequestId, chatStore, settleFocusHighlight]);
+  }, [activeSessionKey, activeFocusRequestId, chatStore, onFocusRingTarget, settleFocusHighlight]);
   // 새 포커스는 스토어에서 앞선 고리를 지운다. 지속 강조도 없으면 화면의 고리도 걷는다.
   useEffect(() => {
     if (requestedHighlightedEventId !== null) return;
@@ -1158,6 +1184,7 @@ function ChatViewContent({
           <div className={presentation === "manuscript" && transcriptFallbackLayout === "status" ? "-mx-1 flex-1 min-h-0" : "flex-1 min-h-0"}>{renderHistoryHeader()}</div>
         )
       ) : <>
+      {listHeader}
       {searchMiss !== null && searchMiss.sessionId === activeSessionKey && (
         <SearchOriginalRecord
           key={searchMiss.requestId}

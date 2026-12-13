@@ -60,12 +60,14 @@ function filterDisplayedAttachments(msg: ChatMessage, items: ChatAttachmentItem[
 }
 
 /** 메시지 타입에 따라 적절한 컴포넌트로 라우팅 */
-export const ChatMessageItem = memo(function ChatMessageItem({ msg, llmContext, sessionId, presentation = "default", narration = false, deliveryFailures, onRetryDelivery, onRestoreDelivery, onDismissDelivery }: {
+export const ChatMessageItem = memo(function ChatMessageItem({ msg, llmContext, sessionId, presentation = "default", narration = false, toolFocusEventId, toolFocusRequestId, deliveryFailures, onRetryDelivery, onRestoreDelivery, onDismissDelivery }: {
   msg: ChatMessage;
   llmContext?: LlmContext;
   sessionId?: string;
   presentation?: "default" | "manuscript";
   narration?: boolean;
+  toolFocusEventId?: number;
+  toolFocusRequestId?: number;
   /** input_id -> 실패 사유. 사람 발신 dead_letter만 서버가 넣어 준다. */
   deliveryFailures?: Readonly<Record<string, string>>;
   onRetryDelivery?: (message: { text: string; attachmentPaths: readonly string[] }) => void;
@@ -186,7 +188,15 @@ export const ChatMessageItem = memo(function ChatMessageItem({ msg, llmContext, 
           />;
       break;
     case "tool":
-      body = <ToolMessage msg={msg} sessionId={sessionId} />;
+      body = (
+        <ToolMessage
+          msg={msg}
+          sessionId={sessionId}
+          presentation={presentation}
+          focusEventId={toolFocusEventId}
+          focusRequestId={toolFocusRequestId}
+        />
+      );
       break;
     case "system":
       body = <SystemMessage msg={msg} presentation={presentation} />;

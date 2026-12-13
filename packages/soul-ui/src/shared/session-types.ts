@@ -107,6 +107,8 @@ export interface SessionSummary extends AgentProfile, UserProfile {
   /** 카탈로그 폴더 배정. 세션 목록 응답에서 catalog.sessions를 보강할 때 사용한다. */
   folderId?: string | null;
   cardId?: string | null;
+  /** 연결 카드 이름. 검색과 session_id 조회 응답에만 실린다. */
+  cardTitle?: string | null;
   /** 카탈로그에서 설정한 세션 표시 이름 */
   displayName?: string | null;
   /** 세션 메타데이터 (커밋, 브랜치, 카드 등 산출물 기록) */

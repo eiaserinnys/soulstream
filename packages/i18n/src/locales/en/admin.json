@@ -352,6 +352,14 @@
     "clearQuery": "Clear search",
     "reviewRequired": "Review needed",
     "archived": "Archived",
+    "bandLabel": "Search result band",
+    "bandList": "List",
+    "bandPreviousSession": "Previous session (Alt+↑)",
+    "bandNextSession": "Next session (Alt+↓)",
+    "bandSessionPosition": "Session {{current}}/{{total}}",
+    "bandMatchPosition": "Match {{current}}/{{total}}",
+    "bandMatchesHeading": "Matches in this session",
+    "bandClose": "Close exploration",
     "filterExcluded": "{{label}} excluded"
   },
   "connection": {

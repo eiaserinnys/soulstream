@@ -1,8 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect, useMemo, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { ChatView, NoticeInputLinesProvider, ReportTimelineRowProvider, useDashboardStore, type ChatSessionStoreScope, type ReportTimelineAlignmentInset } from "@seosoyoung/soul-ui";
 import type { ReportTimelineRowLine } from '../../../packages/wire-schema/src/persistent_report';
 import { createPersistentSessionsApi } from "../lib/persistent-sessions";
+import { useSearchSessionStore } from "../lib/search-session-store";
+import { SearchBand } from "./search/SearchBand";
+import { useSearchTextHighlight } from "./search/use-search-text-highlight";
 import { ReportTimelineRow } from './ReportTimelineRow';
 
 type PersistentSessionChatViewProps = {
@@ -17,6 +20,16 @@ type PersistentSessionChatViewProps = {
 export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySettings = true, noticeInputLines = false, ...props }: PersistentSessionChatViewProps) {
   const { i18n } = useTranslation();
   const api = useMemo(() => createPersistentSessionsApi(fetch, i18n.t), [i18n]);
+  const exploration = useSearchSessionStore((state) => state.exploration);
+  const exploredSessionId = exploration === null
+    ? null
+    : exploration.context.rows[exploration.context.rowIndex]?.session_id ?? null;
+  const showBand = exploredSessionId !== null && exploredSessionId === sessionId;
+  const [ring, setRing] = useState<{ el: HTMLElement | null; revision: number }>({ el: null, revision: 0 });
+  const handleRingTarget = useCallback((el: HTMLElement | null) => {
+    setRing((current) => (current.el === el ? current : { el, revision: current.revision + 1 }));
+  }, []);
+  useSearchTextHighlight(ring.el, ring.revision);
   const renderReportTimelineRow = useCallback(
     (line: ReportTimelineRowLine, alignmentInset: ReportTimelineAlignmentInset) => (
       <ReportTimelineRow line={line} alignmentInset={alignmentInset} />
@@ -41,7 +54,12 @@ export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySe
   }, [api, loadDisplaySettings, sessionId, setDisplaySettings, storeScope]);
   return <ReportTimelineRowProvider render={renderReportTimelineRow}>
     <NoticeInputLinesProvider enabled={noticeInputLines}>
-      <ChatView {...props} storeScope={storeScope} />
+      <ChatView
+        {...props}
+        storeScope={storeScope}
+        listHeader={showBand ? <SearchBand /> : undefined}
+        onFocusRingTarget={showBand ? handleRingTarget : undefined}
+      />
     </NoticeInputLinesProvider>
   </ReportTimelineRowProvider>;
 }

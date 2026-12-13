@@ -4,8 +4,6 @@ import {
   DEFAULT_SEARCH_FILTERS,
   createSearchResultContext,
   reconcileSearchResults,
-  moveSearchMatch,
-  moveSearchSession,
   rememberRecentQuery,
   selectSearchResult,
   rememberRecentSession,
@@ -16,6 +14,18 @@ import {
   type SessionSearchRow,
 } from "@soulstream/search-contract";
 
+/** 검색 창에서 확정한 결과 맥락. 저장하지 않으며 새로 고침 뒤에는 남지 않는다. */
+export interface SearchExploration {
+  readonly query: string;
+  readonly scope: SearchScope;
+  readonly context: SearchResultContext;
+}
+
+function explorationSessionId(exploration: SearchExploration | null): string | null {
+  if (exploration === null) return null;
+  return exploration.context.rows[exploration.context.rowIndex]?.session_id ?? null;
+}
+
 export interface SearchSessionStoreState {
   scope: SearchScope;
   filters: SearchFilters;
@@ -24,6 +34,7 @@ export interface SearchSessionStoreState {
   recentQueries: string[];
   recentSessionIds: string[];
   context: SearchResultContext;
+  exploration: SearchExploration | null;
   setScope(scope: SearchScope): void;
   setFilters(filters: Partial<SearchFilters>): void;
   setQuery(query: string): void;
@@ -33,10 +44,8 @@ export interface SearchSessionStoreState {
   rememberQuery(query: string): void;
   removeRecentQuery(query: string): void;
   rememberSession(sessionId: string): void;
-  nextSession(): void;
-  previousSession(): void;
-  nextMatch(): void;
-  previousMatch(): void;
+  setExploration(query: string, scope: SearchScope, context: SearchResultContext): void;
+  endExploration(): void;
 }
 
 export const useSearchSessionStore = create<SearchSessionStoreState>()(
@@ -49,14 +58,27 @@ export const useSearchSessionStore = create<SearchSessionStoreState>()(
       recentQueries: [],
       recentSessionIds: [],
       context: createSearchResultContext([]),
+      exploration: null,
       setScope: (scope) => set({ scope }),
       setFilters: (filters) =>
         set((state) => ({ filters: { ...state.filters, ...filters } })),
       setQuery: (query) => set({ query }),
       setDeskScrollTop: (deskScrollTop) => set({ deskScrollTop }),
-      setRows: (rows, expanded) => set(state => ({
-        context: expanded ? reconcileSearchResults(state.context, rows) : createSearchResultContext(rows),
-      })),
+      setRows: (rows, expanded) => set(state => {
+        const shared = expanded
+          && state.exploration !== null
+          && state.exploration.context.rows === state.context.rows;
+        const sessionId = explorationSessionId(state.exploration);
+        const keep = shared
+          && sessionId !== null
+          && rows.some(row => row.session_id === sessionId);
+        return {
+          context: expanded ? reconcileSearchResults(state.context, rows) : createSearchResultContext(rows),
+          ...(shared && keep
+            ? { exploration: { ...state.exploration!, context: reconcileSearchResults(state.exploration!.context, rows) } }
+            : {}),
+        };
+      }),
       selectTarget: (rowIndex, matchIndex) =>
         set((state) => ({
           context: selectSearchResult(state.context, rowIndex, matchIndex),
@@ -76,22 +98,14 @@ export const useSearchSessionStore = create<SearchSessionStoreState>()(
             sessionId,
           ),
         })),
-      nextSession: () =>
+      setExploration: (query, scope, context) =>
         set((state) => ({
-          context: moveSearchSession(state.context, "next"),
+          exploration: { query, scope, context },
+          ...(state.context.rows === context.rows
+            ? { context: selectSearchResult(state.context, context.rowIndex, context.matchIndex) }
+            : {}),
         })),
-      previousSession: () =>
-        set((state) => ({
-          context: moveSearchSession(state.context, "previous"),
-        })),
-      nextMatch: () =>
-        set((state) => ({
-          context: moveSearchMatch(state.context, "next"),
-        })),
-      previousMatch: () =>
-        set((state) => ({
-          context: moveSearchMatch(state.context, "previous"),
-        })),
+      endExploration: () => set({ exploration: null }),
     }),
     {
       name: "soul-session-search",

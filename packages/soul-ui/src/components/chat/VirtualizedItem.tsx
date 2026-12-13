@@ -148,6 +148,8 @@ function VirtualizedItemImpl({
       sessionId={sessionId}
       presentation={presentation}
       narration={narration}
+      toolFocusEventId={toolFocusEventId}
+      toolFocusRequestId={toolFocusRequestId}
       deliveryFailures={deliveryFailures}
       onRetryDelivery={onRetryDelivery}
       onRestoreDelivery={onRestoreDelivery}
