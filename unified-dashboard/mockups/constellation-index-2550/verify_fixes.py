@@ -2,16 +2,18 @@ def search_width(frame, report, state, screenshot=None):
     field = frame.locator(".search-box input")
     field.fill("세션")
     frame.locator(".matches button").first.wait_for()
-    report.setdefault("searchWidths", {})[state] = frame.evaluate("""()=>{
+    result = report.setdefault("searchWidths", {})[state] = frame.evaluate("""()=>{
       const get=s=>document.querySelector(s), rect=e=>e.getBoundingClientRect()
-      const box=rect(get('.search-box')), tools=rect(get('#tools')), menu=get('.matches'), list=rect(menu)
+      const box=rect(get('.search-box')), bar=get('#tools'), tools=rect(bar), menu=get('.matches'), list=rect(menu)
       const overlaps=[...document.querySelectorAll('.ledger,.fold,.tasks,#tools,.pas-chat.is-open,#pages-review button#toggle')]
-        .filter(e=>[box,list].some(a=>{
+        .filter(e=>getComputedStyle(e).visibility==='visible'&&[box,list].some(a=>{
           const b=rect(e)
           return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top
         })).map(e=>e.id||e.className)
       const rows=[...menu.querySelectorAll('button')]
       return {viewport:innerWidth,box:box.width,list:list.width,left:list.left-box.left,
+        gap:list.top-box.bottom,endDiff:Math.abs(tools.right-box.right),tools:getComputedStyle(bar).visibility,
+        leftGap:box.left-rect(get('.ledger,.fold')).right,
         stacked:tools.top>box.top,overlaps,overflow:menu.scrollWidth-menu.clientWidth,
         rows:rows.map(e=>e.innerText.split('　')[0]),inside:list.left>=0&&list.right<=innerWidth&&list.bottom<=innerHeight}
     }""")
@@ -19,6 +21,7 @@ def search_width(frame, report, state, screenshot=None):
         screenshot()
     field.press("Escape")
     frame.locator(".matches").wait_for(state="detached")
+    result["restored"] = frame.locator("#tools").is_visible()
 
 
 def check_search_widths(report):
@@ -26,17 +29,21 @@ def check_search_widths(report):
         w = r["viewport"]
         assert r["inside"] and not r["overlaps"] and not r["overflow"], (state, r)
         assert abs(r["left"]) < 1 and abs(r["list"] - r["box"]) < 1, (state, r)
+        assert 5 <= r["gap"] <= 6 and r["leftGap"] >= 0 and r["restored"], (state, r)
+        if r["stacked"]:
+            assert r["endDiff"] <= 1 and r["tools"] == "hidden", (state, r)
+        else:
+            assert r["tools"] == "visible", (state, r)
         assert set(r["rows"]) == {"카드", "세션"}, r
-        if w >= 1920 or (w == 1440 and state == "overview"):
-            assert not r["stacked"], (state, r)
-        if w == 1440 and state == "default":
-            assert r["stacked"], r
+        assert r["stacked"] == (w <= (1207 if state == "overview" else 1841)), (state, r)
         if w >= 1440:
             minimum = 540 if state in ("overview", "default", "detail") else (440 if w >= 1920 else 400)
         elif w == 820:
             minimum = 530 if state == "overview" else 320
         else:
             minimum = 450 if w >= 1280 else 380
+        if state == "default":
+            minimum = {1100: 422, 1280: 504}.get(w, minimum)
         assert r["box"] >= minimum, (state, r)
 
 
@@ -95,6 +102,8 @@ def panels(frame, page, report, shot, width):
         record("narrowed")
     loc('[aria-label="카드 패널"]').click()
     check_search_widths(report)
+    if width in (1440, 1536, 1841):
+        assert results["right"]["sizes"][-1][0] == 520, results["right"]
     for name, r in results.items():
         assert not r["overlaps"] and r["search"] >= r["needed"] and not r["overflow"], (name, r)
         sizes = r["sizes"]

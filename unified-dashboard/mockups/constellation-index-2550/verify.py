@@ -190,6 +190,8 @@ with sync_playwright() as pw:
     loc('.pas-chat textarea').click()
     loc('.pas-chat.is-open').wait_for()
     capture('panel-chat')
+    report['chatGap']=js("document.querySelector('.pas-chat').getBoundingClientRect().top-8-document.querySelector('#tools').getBoundingClientRect().bottom")
+    assert report['chatGap']==6,report['chatGap']
     page.keyboard.press('Escape')
     loc('.pas-chat.is-open').wait_for(state='detached')
     loc('[data-chronicle-tree-toggle]').click()
