@@ -5,7 +5,7 @@ from playwright.sync_api import Error as PlaywrightError, expect
 ROOT = Path(__file__).resolve().parents[3]
 WIDTHS = [390, 360]
 THEMES = ['light', 'dark']
-HEIGHTS = {390: 844, 360: 780}
+HEIGHTS = {390: 844, 360: 780, 834: 1210}
 ENTRY = 'section=entryShell&safeArea=fixture'
 SCENARIO = 'band'
 SAMPLE12 = 'band12'
@@ -187,7 +187,7 @@ def assert_band(page, ctx, band):
     header = page.get_by_test_id('phone-chat-header').filter(visible=True).first.bounding_box()
     assert header and box['y'] >= header['y'] + header['height'] - 1, (header, box)
     list_box = band.get_by_test_id('search-band-list').bounding_box()
-    close_box = band.get_by_test_id('search-band-close').bounding_box()
+    close_box = band.get_by_test_id('search-band-close').locator(":scope > *").first.bounding_box()
     assert list_box and abs(list_box['x'] - 20) <= 1, list_box
     assert close_box and abs(close_box['x'] + close_box['width'] - (ctx['width'] - 20)) <= 1, close_box
     buttons = band.locator('[role="button"]').filter(visible=True)
@@ -350,6 +350,11 @@ def next_session(page, ctx):
     bubble = arrival_bubble(page, 4)
     assert_bubble_in_chat(page, band, bubble, '다음 세션 첫 일치')
     assert_highlighted(bubble)
+    return None
+
+
+def next_back(page, ctx):
+    next_session(page, ctx)
     page.get_by_test_id('chat-back-button').click()
     page.wait_for_timeout(1500)
     field = page.get_by_test_id('session-search-input').filter(visible=True).first
@@ -530,6 +535,7 @@ def keyboard(page, ctx):
     composer = page.get_by_test_id('chat-composer-text-input').filter(visible=True).first
     expect(composer).to_be_visible(timeout=5000)
     composer.focus()
+    page.set_viewport_size({"width": ctx["width"], "height": 508})
     page.keyboard.type('띠가 보이는지 확인하는 입력')
     page.wait_for_timeout(500)
     expect(band_element).to_be_visible()
@@ -579,14 +585,63 @@ def auth(context, ctx):
     context.route(AUTH_ROUTE, lambda route: route.fulfill(json={'authenticated': True}))
 
 
+TABLET_BEHIND = tuple({
+    'rule': rule,
+    'selector': ', '.join(selector for name in (
+        'tablet-feed-header', 'session-search-input', 'session-search-results',
+        'search-session-row', 'search-session-row-expand',
+    ) for selector in (f'[data-testid="{name}"]', f'[data-testid="{name}"] *')),
+    'why': '834 덮개 대화 뒤에 남는 기존 피드 머리와 검색 목록이다. 덮개와 겹쳐 가림과 대비가 잡힌다.',
+} for rule in ('overlap', 'contrast'))
+
+
+def deep_arrival(ordinal, via_next):
+    def check(page, ctx):
+        open_search(page, ctx, sample=SAMPLE12)
+        start = ordinal - int(via_next)
+        find_row(page, f'공개 띠 세션 {start}').click()
+        page.wait_for_timeout(1600)
+        if via_next:
+            page.get_by_test_id('search-band-next').filter(visible=True).first.click()
+            page.wait_for_timeout(1600)
+        bubble = arrival_bubble(page, ordinal)
+        expect(bubble).to_be_visible(timeout=5000)
+        assert_highlighted(bubble)
+        assert_marked_query(bubble)
+        story = page.get_by_test_id('session-story-panel').filter(visible=True).first
+        target = bubble
+        if ordinal == 9:
+            target = bubble.get_by_text('sample', exact=True).first
+            assert bubble.bounding_box()['height'] > 2 * chat_composer_top(page)
+        assert_bubble_in_chat(page, story, target, ctx['name'])
+        if ordinal == 4 and ctx['width'] == 390:
+            expect(page.get_by_test_id('search-jump-to-match').filter(visible=True)).to_have_count(0)
+            band = page.get_by_test_id('search-result-band').filter(visible=True).first
+            page.screenshot(path=str(ctx['out'] / f"{ctx['name']}-arrival.png"))
+            scroll_chat(page, band)
+            if via_next:
+                page.get_by_test_id('search-jump-to-match').filter(visible=True).first.click(timeout=3000)
+            else:
+                band.get_by_test_id('search-band-position').click()
+            page.wait_for_timeout(900)
+            assert_bubble_in_chat(page, story, bubble, '일치 위치로' if via_next else '번호 다시 누름')
+            expect(page.get_by_test_id('search-jump-to-match').filter(visible=True)).to_have_count(0)
+    return check
+
+
 def scenario(probe):
     probe.serve(ROOT / 'unified-dashboard/dist')
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
     probe.before_page(auth)
+    for ordinal, label in [(4, "30"), (5, "12"), (8, "85"), (9, "long")]:
+        for via in ["list", "next"]:
+            widths = [390, 360, 834] if ordinal == 4 and via == "list" else [390]
+            probe.state(f"depth-{via}-{label}", deep_arrival(ordinal, via == "next"), widths=widths, themes=["light"], allow=ALLOW + TABLET_BEHIND)
     probe.state('band-arrival', arrival, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('band-first', first, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('band-last', last, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('band-next', next_session, widths=[390], themes=['light'], allow=ALLOW)
+    probe.state('band-next-back', next_back, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('band-evidence', evidence, widths=WIDTHS, themes=THEMES, allow=ALLOW + MODAL_OVERLAY_ALLOW + SHEET_CHECK_ALLOW)
     probe.state('band-sheet-keys', sheet_keys, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('band-evidence-select', evidence_select, widths=[390], themes=['light'], allow=ALLOW)

@@ -19,7 +19,7 @@ function sessionMessages(sessionId: string): HistoricalMessage[] {
 // This exercises RN web review only, not the production server's live stream.
 export function reviewSessionEventsUrl(sessionId: string, lastEventId?: string): string {
   const messages = sessionMessages(sessionId);
-  const frames = [...messages].reverse()
+  const frames = (messages === dialogueMessages ? [...messages].reverse() : [])
     .filter(event => event.id > Number(lastEventId ?? 0))
     .map(event => `id: ${event.id}\nevent: ${event.event_type}\ndata: ${JSON.stringify({
       ...event.payload, session_id: sessionId, _event_id: event.id,

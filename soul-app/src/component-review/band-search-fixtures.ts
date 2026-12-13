@@ -39,7 +39,7 @@ export function bandEvidence(index: number): EvidenceSample[] {
   return [];
 }
 
-const BAND_DIALOGUE_IDS = Array.from({ length: 11 }, (_, index) => index + 1);
+const following: Record<number, number> = { 4: 30, 5: 12, 8: 85, 9: 30 };
 const BAND_SESSION_ID = /^public-band-(\d{3})$/;
 
 function dialogueEventType(id: number): string {
@@ -47,6 +47,10 @@ function dialogueEventType(id: number): string {
 }
 
 function dialogueText(ordinal: number, id: number): string {
+  if (ordinal === 9 && id === 11) {
+    return `공개 띠 세션 9의 도착 지점입니다. ${'긴 대화에서 검색한 부분을 읽어 봅니다. '.repeat(130)}sample 낱말입니다. ${'남은 문장입니다. '.repeat(35)}`;
+  }
+  if (id > 11) return `${id}번째 대화입니다. ${'서로 다른 길이의 글입니다. '.repeat(id % 5)}`;
   return id === 11
     ? `공개 띠 세션 ${ordinal}의 도착 지점입니다. sample 낱말이 이 대화에 있습니다.`
     : `공개 띠 세션 ${ordinal}의 ${id}번째 대화입니다. 앞뒤 대화가 화면 한 장을 넘는지 확인합니다.`;
@@ -60,7 +64,9 @@ export function bandDialogueMessages(sessionId: string): HistoricalMessage[] | n
   const evidence = new Map(
     bandEvidence(ordinal - 1).map((sample) => [sample.event_id, sample]),
   );
-  return [...BAND_DIALOGUE_IDS].sort((left, right) => right - left).map((id) => {
+  const length = 11 + (following[ordinal] ?? 0);
+  return Array.from({ length }, (_, index) => {
+    const id = length - index;
     const sample = evidence.get(id);
     return {
       id,
