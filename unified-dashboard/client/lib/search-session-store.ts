@@ -3,9 +3,11 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import {
   DEFAULT_SEARCH_FILTERS,
   createSearchResultContext,
+  reconcileSearchResults,
   moveSearchMatch,
   moveSearchSession,
   rememberRecentQuery,
+  selectSearchResult,
   rememberRecentSession,
   removeRecentQuery,
   type SearchFilters,
@@ -17,12 +19,17 @@ import {
 export interface SearchSessionStoreState {
   scope: SearchScope;
   filters: SearchFilters;
+  query: string;
+  deskScrollTop: number;
   recentQueries: string[];
   recentSessionIds: string[];
   context: SearchResultContext;
   setScope(scope: SearchScope): void;
   setFilters(filters: Partial<SearchFilters>): void;
-  setRows(rows: readonly SessionSearchRow[]): void;
+  setQuery(query: string): void;
+  setDeskScrollTop(value: number): void;
+  setRows(rows: readonly SessionSearchRow[], expanded?: boolean): void;
+  selectTarget(rowIndex: number, matchIndex: number): void;
   rememberQuery(query: string): void;
   removeRecentQuery(query: string): void;
   rememberSession(sessionId: string): void;
@@ -37,13 +44,23 @@ export const useSearchSessionStore = create<SearchSessionStoreState>()(
     (set) => ({
       scope: "all",
       filters: { ...DEFAULT_SEARCH_FILTERS },
+      query: "",
+      deskScrollTop: 0,
       recentQueries: [],
       recentSessionIds: [],
       context: createSearchResultContext([]),
       setScope: (scope) => set({ scope }),
       setFilters: (filters) =>
         set((state) => ({ filters: { ...state.filters, ...filters } })),
-      setRows: (rows) => set({ context: createSearchResultContext(rows) }),
+      setQuery: (query) => set({ query }),
+      setDeskScrollTop: (deskScrollTop) => set({ deskScrollTop }),
+      setRows: (rows, expanded) => set(state => ({
+        context: expanded ? reconcileSearchResults(state.context, rows) : createSearchResultContext(rows),
+      })),
+      selectTarget: (rowIndex, matchIndex) =>
+        set((state) => ({
+          context: selectSearchResult(state.context, rowIndex, matchIndex),
+        })),
       rememberQuery: (query) =>
         set((state) => ({
           recentQueries: rememberRecentQuery(state.recentQueries, query),

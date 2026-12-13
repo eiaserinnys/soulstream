@@ -62,6 +62,20 @@ export function moveSearchMatch(
   return { ...context, matchIndex };
 }
 
+export function selectSearchResult(
+  context: SearchResultContext,
+  rowIndex: number,
+  matchIndex: number,
+): SearchResultContext {
+  const row = context.rows[rowIndex];
+  if (row === undefined) return context;
+  const matchCount = Math.max(row.matches.length, 1);
+  if (!Number.isInteger(matchIndex) || matchIndex < 0 || matchIndex >= matchCount) {
+    return context;
+  }
+  return { ...context, rowIndex, matchIndex };
+}
+
 export function currentSearchTarget(
   context: SearchResultContext,
 ): SearchResultTarget | null {
@@ -73,4 +87,18 @@ export function currentSearchTarget(
     event_id: match?.event_id ?? null,
     event_type: match?.event_type ?? null,
   };
+}
+
+export function reconcileSearchResults(
+  previous: SearchResultContext,
+  rows: readonly SessionSearchRow[],
+): SearchResultContext {
+  const old = previous.rows[previous.rowIndex];
+  const rowIndex = rows.findIndex(row => row.session_id === old?.session_id);
+  const row = rows[rowIndex];
+  if (!row || !old) return createSearchResultContext(rows);
+  const selected = old.matches[previous.matchIndex];
+  const matchIndex = row.matches.findIndex(match =>
+    match.source === selected?.source && match.event_id === selected.event_id);
+  return { rows, rowIndex, matchIndex: Math.max(0, matchIndex) };
 }
