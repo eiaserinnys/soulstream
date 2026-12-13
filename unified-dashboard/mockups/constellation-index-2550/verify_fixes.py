@@ -7,23 +7,22 @@ def panels(frame, page, report, shot, width):
         page.wait_for_timeout(120)
         results[label] = frame.evaluate("""()=>{
           const get=s=>document.querySelector(s), rect=e=>e.getBoundingClientRect()
-          const parts=['.ledger','.tasks','#tools','.search-box','.pas-chat form']
+          const parts=['.ledger','.fold','.tasks','#tools','.search-box','.pas-chat form'].filter(s=>get(s)?.offsetWidth)
           const overlaps=parts.flatMap((s,i)=>parts.slice(i+1).filter(t=>{
             const a=rect(get(s)),b=rect(get(t))
             return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top
           }).map(t=>[s,t]))
           const input=get('.search-box input'),ctx=document.createElement('canvas').getContext('2d')
           ctx.font=getComputedStyle(input,'::placeholder').font
-          const sizes=['left','right'].map(k=>{
-            const e=get('[data-testid=resize-'+k+']')
-            return [rect(e.parentElement).width,...['now','max'].map(s=>+e.getAttribute('aria-value'+s))]
+          const sizes=[...document.querySelectorAll('[data-testid=resize-left],[data-testid=resize-right]')].map(e=>{
+            const panel=e.parentElement
+            return [rect(panel).width,...['now','max'].map(s=>+e.getAttribute('aria-value'+s)),parseFloat(getComputedStyle(panel).maxWidth)]
           })
           return {overlaps,sizes,search:input.clientWidth,needed:ctx.measureText(input.placeholder).width,
             overflow:get('#tools').scrollWidth-get('#tools').clientWidth}
         }""")
 
-    record("default")
-    for side, delta in [("right", -260), ("left", 200)]:
+    def drag(side, delta):
         bar = loc("[data-testid=resize-" + side + "]")
         b = bar.bounding_box()
         x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
@@ -31,13 +30,33 @@ def panels(frame, page, report, shot, width):
         page.mouse.down()
         page.mouse.move(x + delta, y, steps=3)
         page.mouse.up()
-        record(side)
+
+    record("default")
+    drag("right", -260)
+    record("right")
+    drag("left", 200)
+    record("left")
     if width in (1180, 1440):
-        shot(str(width) + "-max")
+        motion = frame.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        shot(str(width) + ("-reduce" if motion else "") + "-max")
+    frame.get_by_role("button", name="목록 접기").click()
+    drag("right", -260)
+    record("folded")
+    frame.get_by_role("button", name="목록 열기").click()
+    record("reopened")
+    if width == 1180:
+        page.set_viewport_size({"width": 1920, "height": page.viewport_size["height"]})
+        record("widened")
+        page.set_viewport_size({"width": width, "height": page.viewport_size["height"]})
+        record("narrowed")
+    loc('[aria-label="카드 패널"]').click()
     for name, r in results.items():
         assert not r["overlaps"] and r["search"] >= r["needed"] and not r["overflow"], (name, r)
-        assert r["sizes"][1][0] >= 340 and all(abs(w - now) < 1 and now <= limit for w, now, limit in r["sizes"]), r
-    assert all(abs(w - limit) < 1 for w, _, limit in results["left"]["sizes"]), results
+        sizes = r["sizes"]
+        assert len(sizes) == (1 if name == "folded" else 2) and sizes[-1][0] >= 340, (name, r)
+        assert all(abs(w - now) < 1 and now <= limit and abs(limit - css) < 0.01 for w, now, limit, css in sizes), (name, r)
+        if name in ("left", "folded"):
+            assert all(abs(w - css) < 1 for w, _, _, css in sizes), (name, r)
 
 
 def fixes(frame, page, report, shot):
@@ -71,6 +90,7 @@ def fixes(frame, page, report, shot):
     r = report["fixes"] = {}
     r["overview"] = reticle()
     r["dial"] = [js("window.beforeWebGL.dial"), loc("#dial").evaluate("e=>e.offsetHeight")]
+    r["corner"] = [js("window.beforeWebGL.corner"), loc(".corner").evaluate("e=>e.offsetWidth")]
     click("PAS 뷰")
     r["pas"] = reticle()
     shot("pas-focus")
@@ -126,6 +146,7 @@ def fixes(frame, page, report, shot):
     for name in ("overview", "focused", "pas"):
         assert r[name] and all(line == 1 and 1 <= cold <= 2 and -2 <= hot <= -1 for line, hot, cold in r[name]), name
     assert r["dial"][0] == r["dial"][1] and r["escape"] == "카드 패널"
+    assert r["corner"][0] == r["corner"][1], r["corner"]
     assert len(r["meta"]) == 3 and min(r["meta"]) > 0 and max(r["meta"]) - min(r["meta"]) < 1
     assert r["focus"][0] and r["focus"][1] >= 4 and len(set(r["review"])) == 1
     for name in ("tasks", "detail", "session"):
@@ -143,21 +164,61 @@ def chat(frame, page, r, shot):
     def labels():
         return js("""()=>{const box=document.querySelector('.pas-chat').getBoundingClientRect()
           const rows=[...document.querySelectorAll('.hud .lbl:not([hidden])')]
-          return [rows.length,rows.filter(e=>{const r=e.getBoundingClientRect()
+          return [rows.map(e=>e.querySelector('i').textContent),rows.filter(e=>{const r=e.getBoundingClientRect()
             return r.left<box.right+8&&r.right>box.left-8&&r.top<box.bottom+8&&r.bottom>box.top-8}).length]}""")
 
-    r["closed"] = labels()
-    loc(".pc-msg:last-child .pc-bubble").click()
-    page.wait_for_timeout(200)
-    r["opened"] = labels()
-    r["scroll"] = loc(".pc-log").evaluate(
-        """e=>{e.scrollTop=0;return [e.scrollHeight>e.clientHeight,getComputedStyle(e.lastElementChild.firstChild).userSelect]}"""
-    )
-    shot("chat-expanded-" + str(js("innerWidth")))
-    page.keyboard.press("Escape")
-    page.wait_for_timeout(200)
-    r["restored"] = labels()
-    assert r["opened"][1] == 0 and r["closed"][0] == r["restored"][0] and r["scroll"] == [True, "text"]
+    width, height = js("[innerWidth,innerHeight]")
+    expected = {(1440, 900): 2, (820, 1100): 4, (1920, 1000): 4}.get((width, height))
+    initial = js("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    for motion in ("reduce", "no-preference"):
+        page.emulate_media(reduced_motion=motion)
+        for source, selector in (("input", ".pas-chat textarea"), ("bubble", ".pc-msg:last-child .pc-bubble")):
+            js("window.__constellationClock(1)")
+            data = r[motion + "-" + source] = {"closed": labels()[0]}
+            ticks = loc(".sensor").get_attribute("d")
+            js("""()=>{
+              const dock=document.querySelector('.pas-chat'),form=dock.querySelector('form')
+              const top=()=>form.getBoundingClientRect().top
+              window.formTops=[top()]
+              dock.addEventListener('focusin',()=>{
+                const sample=()=>{
+                  window.formTops.push(top())
+                  if(window.formTops.length<21) requestAnimationFrame(sample)
+                }
+                requestAnimationFrame(sample)
+              },{once:true})
+            }""")
+            loc(selector).click()
+            loc(".pas-chat.is-open").wait_for()
+            data["opened"], data["edge"] = labels()
+            frame.wait_for_function("window.formTops.length===21")
+            data["tops"] = js("[...new Set(window.formTops)]")
+            data["ticks"] = bool(ticks) and ticks == loc(".sensor").get_attribute("d")
+            js("window.__constellationClock(1)")
+            data["redrawn"] = labels()[0]
+            data["scroll"] = loc(".pc-log").evaluate("""e=>{
+              const box=e.getBoundingClientRect()
+              const fits=[...e.children].every(row=>{
+                const r=row.getBoundingClientRect()
+                return r.height>0 && r.top>=box.top && r.bottom<=box.bottom
+              })
+              const bottom=e.scrollTop
+              e.scrollTop=0
+              return {overflow:e.scrollHeight>e.clientHeight,scrolled:bottom>e.scrollTop,fits,
+                selectable:getComputedStyle(e.lastElementChild.firstChild).userSelect==='text'}
+            }""")
+            if source == "input":
+                shot(f"chat-expanded-{width}-{motion}")
+            page.keyboard.press("Escape")
+            loc(".pas-chat.is-open").wait_for(state="detached")
+            data["restored"] = labels()[0]
+            assert data["opened"] and data["opened"] == data["redrawn"] and not data["edge"], data
+            assert expected is None or len(data["opened"]) == expected, data
+            assert data["ticks"], data
+            assert len(data["tops"]) == 1 and data["closed"] == data["restored"], data
+            log = data["scroll"]
+            assert log["selectable"] and (log["scrolled"] if log["overflow"] else log["fits"]), data
+    page.emulate_media(reduced_motion="reduce" if initial else "no-preference")
 
 
 def resize(frame, page, report, shot, width):

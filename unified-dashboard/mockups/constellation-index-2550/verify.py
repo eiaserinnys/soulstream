@@ -25,13 +25,14 @@ def save():
  print(target.read_text()[:1000],flush=True)
 with sync_playwright() as pw:
  browser=pw.chromium.launch(args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
- page=browser.new_page(viewport={'width':1440 if tablet else width,'height':800 if width==1280 else 900},locale='ko-KR',reduced_motion='no-preference' if mode=='--motion' else 'reduce')
+ height={820:1100,1920:1000}.get(width,900) if mode=='--chat' else (800 if width==1280 else 900)
+ page=browser.new_page(viewport={'width':1440 if tablet else width,'height':height},locale='ko-KR',reduced_motion='no-preference' if mode=='--motion' else 'reduce')
  page.set_default_timeout(30000)
  if mode in ('--fixes','--panels','--blocked','--resize'):
   page.add_init_script("""const nativeContext=HTMLCanvasElement.prototype.getContext
    HTMLCanvasElement.prototype.getContext=function(t,...a){
     if(t==='webgl2'&&this.matches('.space>canvas')){
-     window.beforeWebGL={dial:document.querySelector('#dial').offsetHeight,labels:document.querySelectorAll('.hud button:not([hidden])').length,
+     window.beforeWebGL={dial:document.querySelector('#dial').offsetHeight,corner:document.querySelector('.corner').offsetWidth,labels:document.querySelectorAll('.hud button:not([hidden])').length,
       loading:!!document.querySelector('.stageMessage'),disabled:document.querySelectorAll('.controls button:disabled').length}
     }
     return /webgl/.test(t)&&window.blockGL?null:nativeContext.call(this,t,...a)
@@ -100,7 +101,10 @@ with sync_playwright() as pw:
     runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['resize'](frame,page,report,shot,width)
     return
    if mode=='--panels':
-    runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['panels'](frame,page,report,shot,width)
+    panels=runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['panels']
+    for motion in ('reduce','no-preference'):
+     page.emulate_media(reduced_motion=motion)
+     panels(frame,page,report.setdefault(motion,{}),shot,width)
     return
    if mode=='--blocked':
     frame.get_by_text('WebGL 2 화면을 열 수 없습니다.').wait_for()
@@ -135,6 +139,9 @@ with sync_playwright() as pw:
     assert report['comments']==1 and loc('#pages-review button#toggle').is_visible()
    report['frameWidth']=js('innerWidth')
    assert report['frameWidth']==width
+   if mode=='--chat':
+    runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['chat'](frame,page,report,shot)
+    return
    if width<=820:
     report['metadata']=loc('.ledger small').evaluate_all('''rows=>rows.map(e=>{
       const s=getComputedStyle(e)

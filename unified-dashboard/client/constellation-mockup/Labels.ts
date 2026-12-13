@@ -74,7 +74,8 @@ export function labels(hud: HTMLElement, select: (i: number, j: number) => void)
     hud.append(tag);
     return { tag, number, meta, title, line, route, joints, frame };
   });
-  const retained = new Map<number, Slot>();
+  const closedSlots = new Map<number, Slot>();
+  const openSlots = new Map<number, Slot>();
   let previous = -2;
   return {
     layout(
@@ -92,11 +93,16 @@ export function labels(hud: HTMLElement, select: (i: number, j: number) => void)
     ) {
       const width = hud.clientWidth,
         height = hud.clientHeight;
-      if (previous !== index) retained.clear();
+      if (previous !== index) {
+        closedSlots.clear();
+        openSlots.clear();
+      }
       previous = index;
       const zones: Rect[] = [];
       const topEdge = document.querySelector("#tools")!.getBoundingClientRect().bottom + 14;
-      const bottomEdge = document.querySelector(".pas-chat form")!.getBoundingClientRect().top - 12;
+      const chat = document.querySelector(".pas-chat")!;
+      const retained = chat.classList.contains("is-open") ? openSlots : closedSlots;
+      const bottomEdge = chat.querySelector("form")!.getBoundingClientRect().top - 12;
       for (const el of document.querySelectorAll(".corner,.pas-chat:not(.is-open) .pc-log,.pas-chat.is-open,.fold")) {
         const r = el.getBoundingClientRect();
         const inset = el.classList.contains("is-open") ? 8 : 0;

@@ -284,6 +284,7 @@ html[data-design=index] .config-dialog{--usage-stats-provider-1:var(--index-acce
 .starIndex .field{left:var(--l);right:var(--r);width:auto;pointer-events:none}
 .starIndex .hud,.optics{pointer-events:none}
 .starIndex .optics{background:repeating-linear-gradient(0deg,#ddfff905 0 1px,transparent 1px 3px)}
+.starIndex :is(.ledger,.tasks,.pas-chat,.pc-log){transition:none}
 .starIndex .ledger,.starIndex .tasks{position:fixed;top:var(--float);bottom:var(--float);display:flex;flex-direction:column;z-index:2}
 .starIndex .ledger{left:var(--float);width:var(--index-w);max-width:var(--index-limit);gap:12px}
 .starIndex .tasks{right:var(--float);width:var(--note-w);max-width:var(--note-limit);border:var(--line);background:var(--chrome-solid)}
@@ -357,7 +358,10 @@ html[data-design=index] .config-dialog{--usage-stats-provider-1:var(--index-acce
 }
 .starIndex .corner{position:fixed;right:var(--float);bottom:var(--float);padding:12px;z-index:1}
 .starIndex #dial:empty::before{content:"AZ —°   EL —°   —×";color:var(--ink-3)}
-.starIndex #dial{display:block;min-height:27px;min-width:21ch;font:var(--meta) var(--mono);white-space:pre;color:#bce5d8;border-bottom:var(--line);padding-bottom:8px}
+.starIndex #dial{
+ display:block;min-height:27px;min-width:22ch;min-width:calc(22 * round(up,1ch,1px));
+ font:var(--meta) var(--mono);white-space:pre;color:#bce5d8;border-bottom:var(--line);padding-bottom:8px
+}
 .starIndex .legend{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;margin-top:8px}
 .starIndex [data-state=run]{color:var(--index-accent)}
 .starIndex [data-state=draft]{color:var(--index-complete)}
