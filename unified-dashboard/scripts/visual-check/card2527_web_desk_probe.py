@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "visual
 from playwright.sync_api import expect
 from settings_i18n import start_vite
 sys.path.insert(0, str(Path(__file__).parent))
-from card2527_web_desk_checks import arrival, interactions, mobile, geometry, recovery
+from card2527_web_desk_checks import arrival, check_loading, interactions, mobile, geometry, recovery
 
 PID_FILE = Path(__file__).resolve().parents[3] / ".local/tmp/card2527-web-desk-vite.pid"
 PLACEHOLDER = "세션과 대화 검색"
@@ -196,10 +196,10 @@ def no_results(page, ctx):
 
 
 def loading(page, ctx):
+    page.add_init_script(f"localStorage.setItem('soul-dashboard-theme', '{ctx['theme']}')")
     dialog = open_desk(page, ctx, "loading")
     dialog.get_by_placeholder(PLACEHOLDER).fill("세션")
-    expect(dialog.get_by_text("검색 중...")).to_be_visible(timeout=30000)
-    centered(dialog)
+    check_loading(page, dialog, ctx, "loading")
     return dialog
 
 
@@ -339,7 +339,7 @@ def scenario(probe):
     probe.state("filters", filters, widths=[1440, 769, 768, 390, 360], themes=["light", "dark"], allow=ALLOW + FILTER_OVERLAY)
     probe.state("filters-escape", filters_escape, widths=[1440], themes=["light"], allow=ALLOW)
     probe.state("no-results", no_results, widths=[1440], themes=["light"], allow=ALLOW)
-    probe.state("loading", loading, widths=[1440, 390], themes=["light"], allow=ALLOW)
+    probe.state("loading", loading, widths=[1440, 390], themes=["light", "dark"], allow=ALLOW)
     probe.state("14-focus", focus_14, widths=[1440], themes=["light"], allow=ALLOW)
     probe.state("15-tab-escape", tab_escape_15, widths=[1440], themes=["light"], allow=ALLOW)
     probe.state("16-narrow-long", narrow_long_16, widths=[390], themes=["light", "dark"], allow=ALLOW)

@@ -328,12 +328,34 @@ def geometry(page, ctx):
     return dialog
 
 
+def check_loading(page, d, ctx, state):
+    page.emulate_media(reduced_motion="no-preference")
+    frame = d.locator('[data-slot="frame-loading"]')
+    expect(frame).to_have_text("검색 중...")
+    expect(frame.locator("svg")).to_be_visible()
+    expect(d.get_by_text("추가 검색 중…")).to_have_count(0)
+    assert frame.evaluate("""el => {
+        const body = el.closest('.search-desk-body').getBoundingClientRect();
+        const icon = el.querySelector('svg').getBoundingClientRect();
+        const label = el.querySelector('span');
+        const text = label.getBoundingClientRect();
+        return Math.abs(icon.left + text.right - body.left - body.right) <= 4
+            && Math.abs(icon.top + icon.bottom - text.top - text.bottom) <= 4
+            && label.scrollWidth <= label.clientWidth;
+    }""")
+    prefix = f"{state}-{ctx['width']}-{ctx['theme']}"
+    first = frame.screenshot(path=str(ctx["out"] / f"{prefix}-a.png"))
+    page.wait_for_timeout(300)
+    assert first != frame.screenshot(path=str(ctx["out"] / f"{prefix}-b.png"))
+
+
 def interactions(page, ctx):
     fake, d, box = setup(page, ctx)
     fake.hold = {"expanded"}
     box.fill("세션")
     rows = d.locator(".search-desk-row")
     expect(rows).to_have_count(20)
+    expect(d.get_by_text("추가 검색 중…")).to_be_visible()
     rows.nth(3).locator("strong").click()
     expect(box).to_be_focused()
     rows.nth(3).get_by_role("button", name="+1", exact=True).click()
@@ -370,8 +392,7 @@ def interactions(page, ctx):
     fake.hold = {"lexical", "supplement"}
     box.fill("배포")
     box.press("Enter")
-    expect(d.get_by_role("progressbar")).to_be_visible()
-    page.wait_for_timeout(500)
+    check_loading(page, d, ctx, "research")
     box.press("Enter")
     expect(d).to_be_visible()
     fake.release("lexical")
@@ -409,12 +430,18 @@ def recovery(page, ctx):
     fake.expanded_rows = ROWS[:2]
     fake.hold = {"expanded"}
     retry.click()
-    expect(d.get_by_text("검색 중...")).to_be_visible()
     page.wait_for_timeout(400)
     assert len(fake.held) == 1
+    check_loading(page, d, ctx, "expansion")
+    d.screenshot(path=str(ctx["out"] / f"expansion-pending-{ctx['width']}.png"))
+    controls = d.locator(".search-desk-input, .search-desk-scopes, .search-desk-list")
+    left_edges = "els => els.map(el => el.getBoundingClientRect().left)"
+    edges = controls.evaluate_all(left_edges)
     expect(d.get_by_text("검색 결과가 없습니다")).to_have_count(0)
     fake.release("expanded")
     expect(d.locator(".search-desk-row")).to_have_count(2)
+    assert controls.evaluate_all(left_edges) == edges
+    assert box.evaluate("el => document.activeElement === el") == (ctx["width"] == 1440)
     return d
 
 

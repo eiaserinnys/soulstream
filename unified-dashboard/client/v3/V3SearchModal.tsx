@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogPopup,
   DialogTitle,
+  FrameLoading,
   Input,
   applyCatalogSessionDisplayName,
   toSessionSummary,
@@ -84,17 +85,8 @@ export function V3SearchModal({
   const setDeskScrollTop = useSearchSessionStore((state) => state.setDeskScrollTop);
 
   const {
-    loading,
-    searchedFor,
-    invalidate,
-    expansionPending,
-    expansionFailed,
-    searchStatus,
-    error,
-    search,
-    clear,
-    supplementSessions,
-    currentSearchFlowId,
+    loading, searchedFor, expansionPending, expansionFailed, searchStatus, error,
+    search, clear, invalidate, supplementSessions, currentSearchFlowId,
   } = useSessionSearch(request);
   const trackUiEvent = useUiEventTracker();
   const markEntry = useUiEventEntryMarker();
@@ -145,7 +137,13 @@ export function V3SearchModal({
   const stale = !searchedFor || queryChanged || searchedFor.scope !== scope || searchedFor.filters !== filters;
   const waiting = stale || loading || (expansionPending && !context.rows.length);
   const selectedRow = waiting || error || !query.trim() ? undefined : context.rows[context.rowIndex];
-  const retry = () => { void search(query, filters, 20, "typing", scope); };
+  const focusSearchInput = () => {
+    if (!compact) inputRef.current?.focus();
+  };
+  const retry = () => {
+    focusSearchInput();
+    void search(query, filters, 20, "typing", scope);
+  };
   const selectedMatch = selectedRow === undefined
     ? undefined
     : visibleMatches(selectedRow, scope)[context.matchIndex];
@@ -402,13 +400,16 @@ export function V3SearchModal({
                   currentFolder={currentFolder}
                   folderId={filters.folderId}
                   folderNameOf={folderNameOf}
-                  onSelectQuery={setQuery}
+                  onSelectQuery={(term) => {
+                    setQuery(term);
+                    focusSearchInput();
+                  }}
                   onRemoveQuery={removeRecentQuery}
                   onOpenSession={openRecentSession}
                   onSelectFolder={(folderId) => setFilters({ folderId })}
                 />
               ) : waiting ? (
-                <p className="search-desk-notice" role="status"><progress /> {t("admin.search.loading")}</p>
+                <FrameLoading label={t("admin.search.loading")} />
               ) : error !== null ? (
                 <div className="search-desk-notice" role="alert">
                   {t("admin.search.retrySearch")}
@@ -445,7 +446,7 @@ export function V3SearchModal({
               {searchIncomplete && !showRecents ? (
                 <p className="search-desk-notice">{t("admin.search.lexicalTimeout")}</p>
               ) : null}
-              {expansionPending && !showRecents ? (
+              {expansionPending && !showRecents && !waiting ? (
                 <p className="search-desk-notice">{t("admin.search.expanding")}</p>
               ) : null}
               {showRetention ? (
