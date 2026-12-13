@@ -650,24 +650,26 @@ function ChatViewContent({
     scrollItemToOffset,
     onUserViewportInput: handleUserViewportInput,
   });
-  // 목록 위 머리 줄(listHeader)이 붙고 떨어지면 스크롤러의 위가 움직인다. 읽던 행의 화면 위치를
-  // 지키도록 스크롤러 위 변화량만큼 스크롤을 옮긴다. 바닥에 붙어 있으면 브라우저가 바닥을 지킨다.
+  const chatRootRef = useRef<HTMLDivElement>(null);
   const headerSessionRef = useRef(activeSessionKey);
-  const scrollerTopRef = useRef<number | null>(null);
+  const headerHeightRef = useRef(0);
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
     if (scroller === null) return;
-    const top = scroller.getBoundingClientRect().top;
-    const previous = scrollerTopRef.current;
-    scrollerTopRef.current = top;
+    const header = listHeader != null && transcriptFallback == null
+      ? chatRootRef.current?.firstElementChild
+      : null;
+    const height = header instanceof HTMLElement ? header.getBoundingClientRect().height : 0;
+    const previous = headerHeightRef.current;
+    headerHeightRef.current = height;
     if (headerSessionRef.current !== activeSessionKey) {
       headerSessionRef.current = activeSessionKey;
       return;
     }
-    if (previous === null || Math.abs(top - previous) < 1) return;
+    if (Math.abs(height - previous) < 1) return;
     if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 2) return;
-    scroller.scrollTop += top - previous;
-  }, [activeSessionKey, listHeader, scrollerRef]);
+    scroller.scrollTop += height - previous;
+  }, [activeSessionKey, listHeader, scrollerRef, transcriptFallback]);
   const clearFocusRingElements = useCallback(() => {
     if (focusRingElementsRef.current.size > 0) onFocusRingTarget?.(null);
     for (const el of focusRingElementsRef.current) el.classList.remove("chat-focus-ring");
@@ -1168,6 +1170,7 @@ function ChatViewContent({
     <ChatUiControllerProvider sessionId={activeSessionKey} appendGeneratedText={appendGeneratedText}>
     <ChatUiOperationsBridge register={registerChatUiOperations} />
     <div
+      ref={chatRootRef}
       data-slot="chat-root"
       data-chat-font-size={chatFontSize}
       data-chat-first-item-index={firstItemIndex}

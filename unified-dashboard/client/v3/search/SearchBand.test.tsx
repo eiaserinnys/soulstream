@@ -133,6 +133,12 @@ function defaultRequest() {
   });
 }
 
+function ActiveSessionLifecycle() {
+  const activeSessionKey = useDashboardStore((state) => state.activeSessionKey);
+  useSearchExplorationLifecycle(activeSessionKey);
+  return null;
+}
+
 function renderBand(options: { onOpenSession: ReturnType<typeof vi.fn> }) {
   const view = createDomView();
   function Harness() {
@@ -146,6 +152,7 @@ function renderBand(options: { onOpenSession: ReturnType<typeof vi.fn> }) {
     return createElement(
       SearchBandProvider,
       { value: actions },
+      createElement(ActiveSessionLifecycle),
       createElement(SearchBand),
       createElement(V3SearchModal, {
         open,
@@ -331,5 +338,46 @@ describe("search result band", () => {
     view.renderSync(createElement(Probe, { activeKey: "session-b" }));
     await settle();
     expect(useSearchSessionStore.getState().exploration).toBeNull();
+  });
+
+  it("keeps the band while the next session opens and follows the visible session when it fails late", async () => {
+    const rows = [
+      row("session-a", { title: "첫 세션", matches: [{ event_id: 10, event_type: "user_message", excerpt: "다시 찾기" }] }),
+      row("session-b", { title: "둘째 세션", matches: [{ event_id: 20, event_type: "user_message", excerpt: "다시 찾기" }] }),
+    ];
+    loadStore({ query: "다시", rows });
+    let resolveOpen: (value: boolean) => void = () => { throw new Error("열기가 시작되지 않았습니다"); };
+    const onOpenSession = vi.fn(async () => true);
+    view = renderBand({ onOpenSession });
+
+    await confirmRow(0);
+    expect(bandPosition()).toBe("세션 1/2");
+
+    onOpenSession.mockImplementationOnce(() => new Promise<boolean>((resolve) => { resolveOpen = resolve; }));
+    await click(requireBand().querySelector<HTMLElement>("[data-search-band-next]")!);
+    expect(onOpenSession).toHaveBeenLastCalledWith("session-b", 20, undefined, "event");
+
+    act(() => useDashboardStore.getState().setActiveSession("session-b"));
+    await settle();
+    expect(useSearchSessionStore.getState().exploration).not.toBeNull();
+    expect(band()).not.toBeNull();
+    expect(bandPosition()).toBe("세션 1/2");
+
+    await act(async () => { resolveOpen(true); });
+    await settle();
+    expect(band()).not.toBeNull();
+    expect(bandPosition()).toBe("세션 2/2");
+
+    onOpenSession.mockImplementationOnce(() => new Promise<boolean>((resolve) => { resolveOpen = resolve; }));
+    await click(requireBand().querySelector<HTMLElement>("[data-search-band-prev]")!);
+    act(() => useDashboardStore.getState().setActiveSession("session-a"));
+    await settle();
+    expect(band()).not.toBeNull();
+    expect(bandPosition()).toBe("세션 2/2");
+
+    await act(async () => { resolveOpen(false); });
+    await settle();
+    expect(band()).not.toBeNull();
+    expect(bandPosition()).toBe("세션 1/2");
   });
 });

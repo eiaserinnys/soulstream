@@ -82,7 +82,7 @@ export function SearchBand() {
     if (exploration === null || actions === null) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      if (document.querySelector('[role="dialog"]') !== null) return;
+      if (document.querySelector('[role="dialog"]:not([data-closed]), [role="alertdialog"]:not([data-closed])') !== null) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       const typing = target !== null && target.matches("input, textarea, select, [contenteditable='true']");
       const context = useSearchSessionStore.getState().exploration?.context;

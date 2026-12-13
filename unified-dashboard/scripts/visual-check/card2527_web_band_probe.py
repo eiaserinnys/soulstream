@@ -9,7 +9,7 @@ import json
 import re
 from collections import Counter
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from playwright.sync_api import expect
 
@@ -25,6 +25,10 @@ RING = ".chat-focus-ring"
 AGENT = "표본 담당"
 FOLDER = {
     "id": "f0", "name": "검수 작업실", "sortOrder": 0, "parentFolderId": None,
+    "archived": False, "settings": {},
+}
+FOLDER1 = {
+    "id": "f1", "name": "다음 작업실", "sortOrder": 1, "parentFolderId": None,
     "archived": False, "settings": {},
 }
 PAGE = {
@@ -49,7 +53,7 @@ SESSIONS = [
     },
     {
         "id": "s-band-b", "first": 2000, "title": "다음 세션 표본",
-        "matches": [(2005, "assistant_message")],
+        "matches": [(2005, "assistant_message")], "folder": "f1",
     },
     {
         "id": "s-band-tool", "first": 3000, "title": "도구 결과 표본 세션",
@@ -57,7 +61,8 @@ SESSIONS = [
     },
     {
         "id": "s-band-c", "first": 4000, "title": "고른 행을 따라가는 세션",
-        "matches": [(4005, "assistant_message"), (4016, "user_message")],
+        "matches": [(4005, "assistant_message"), (4016, "user_message"), (4008, "tool_start")],
+        "trace": "tool:band-late",
     },
     {
         "id": "s-band-d", "first": 5000, "title": "이름으로 찾은 세션",
@@ -78,7 +83,16 @@ EXCERPTS = {
     3008: "세션 표본 파일을 읽은 도구 호출입니다.",
     4005: "고른 행을 따라온 응답입니다.",
     4016: "고른 행을 따라온 질문입니다.",
+    4008: "세션 표본을 늦게 읽은 도구 결과입니다.",
     6005: "카드로 이어지는 세션의 응답입니다.",
+}
+TRACES = {
+    "tool:band-late": {
+        "timeline_id": "tool:band-late", "tool_use_id": "tool-band",
+        "tool_name": "Read", "status": "completed",
+        "input": {"file_path": "/tmp/card2527/세션-늦게-온-본문.txt"},
+        "result": "세션 표본 파일을 늦게 읽은 결과입니다.",
+    },
 }
 SEED_RECENT = (
     "localStorage.setItem('soul-session-search', JSON.stringify({state:{scope:'all',"
@@ -117,13 +131,17 @@ def timeline_of(session):
         event_id = first + offset
         event_type = matched.get(event_id)
         if event_type == "tool_start":
+            late = "trace" in session
             rows.append(message(event_id, "tool_start", {
                 "type": "tool_start", "tool_name": "Read",
-                "tool_input": {"file_path": "/tmp/card2527/세션-표본.txt"},
-                "tool_use_id": "tool-band", "timestamp": event_id}))
+                "tool_input": {"file_path": "/tmp/card2527/표본-파일.txt" if late else "/tmp/card2527/세션-표본.txt"},
+                "tool_use_id": "tool-band",
+                **({"timeline_id": session["trace"]} if late else {}),
+                "timestamp": event_id}))
             rows.append(message(event_id + 1, "tool_result", {
                 "type": "tool_result", "tool_use_id": "tool-band",
-                "result": {"content": "세션 표본 파일을 읽은 결과입니다."}, "timestamp": event_id + 1}))
+                "result": {"content": "표본 파일을 읽은 결과입니다." if late else "세션 표본 파일을 읽은 결과입니다."},
+                "timestamp": event_id + 1}))
         elif event_type == "user_message":
             rows.append(message(event_id, "user_message", {
                 "type": "user_message", "text": EXCERPTS[event_id], "timestamp": event_id}))
@@ -148,6 +166,7 @@ TIMELINES = {session["id"]: timeline_of(session) for session in SESSIONS}
 
 def summary(session_id, card_title=False, panel=False):
     session = BY_ID[session_id]
+    folder = session.get("folder", "f0")
     row = {
         "agentSessionId": session_id, "agent_session_id": session_id,
         "displayName": session["title"], "display_name": session["title"],
@@ -155,7 +174,7 @@ def summary(session_id, card_title=False, panel=False):
         "status": "running" if panel and session_id in ("s-band-c", "s-band-e") else "completed", "eventCount": len(TIMELINES[session_id]),
         "agentId": "agent-band", "agentName": AGENT, "agent_name": AGENT,
         "nodeId": "node-band", "backend": "codex",
-        "folderId": "f0", "folder_id": "f0",
+        "folderId": folder, "folder_id": folder,
         "cardId": session.get("card"), "card_id": session.get("card"),
         "createdAt": NOW, "updatedAt": NOW, "updated_at": NOW,
     }
@@ -172,7 +191,7 @@ def session_result(session):
         "session_id": session["id"],
         "card_id": session.get("card"),
         "card_title": session.get("card_title"),
-        "folder_id": "f0", "node_id": "node-band", "status": "completed",
+        "folder_id": session.get("folder", "f0"), "node_id": "node-band", "status": "completed",
         "created_at": NOW, "backend": "codex", "agent_name": AGENT,
         "review_required": False, "title": session["title"],
         "excerpt": EXCERPTS.get(best_id, "세션 기록"),
@@ -196,7 +215,7 @@ def list_row(session):
     return {
         "session_id": session["id"], "agent_session_id": session["id"],
         "display_name": session["title"], "title": session["title"],
-        "folder_id": "f0", "folder_name": FOLDER["name"], "node_id": "node-band",
+        "folder_id": session.get("folder", "f0"), "folder_name": FOLDER["name"], "node_id": "node-band",
         "status": "completed", "agent_name": AGENT, "backend": "codex",
         "created_at": NOW, "updated_at": NOW, "excerpt": "세션 기록을 확인합니다.",
     }
@@ -211,12 +230,28 @@ class BandFake:
         self.missing = False
         self.hold_supplement = False
         self.held = []
+        self.hold_snapshot = False
+        self.held_snapshots = []
+        self.hold_trace = False
+        self.held_traces = []
         self.event_reads = []
         self.timeline_reads = []
 
     def release_supplement(self):
         self.hold_supplement = False
         held, self.held = self.held, []
+        for route in held:
+            self.handle(route)
+
+    def release_snapshots(self):
+        self.hold_snapshot = False
+        held, self.held_snapshots = self.held_snapshots, []
+        for route in held:
+            self.handle(route)
+
+    def release_traces(self):
+        self.hold_trace = False
+        held, self.held_traces = self.held_traces, []
         for route in held:
             self.handle(route)
 
@@ -251,13 +286,16 @@ class BandFake:
                 "session_results": [session_result(session) for session in SESSIONS]})
         if path == "/api/folders":
             return route.fulfill(json={"folders": [FOLDER], "sessions": {}})
-        if path == "/api/planner/folders/f0":
+        if path in ("/api/planner/folders/f0", "/api/planner/folders/f1"):
+            second = path.endswith("f1")
             return route.fulfill(json={
-                "cards": [], "folder": FOLDER, "page": PAGE, "blocks": [], "sections": [],
+                "cards": [], "folder": FOLDER1 if second else FOLDER,
+                "page": None if second else PAGE, "blocks": [], "sections": [],
                 "items": [], "subfolders": {"items": [], "nextCursor": None},
-                "sessions": {"items": [{**summary("s-band-c"), "status": "running"},
-                                        {**summary("s-band-e"), "status": "running"}],
-                             "nextCursor": None}})
+                "sessions": {"items": [] if second else [
+                    {**summary("s-band-c"), "status": "running"},
+                    {**summary("s-band-e"), "status": "running"}],
+                    "nextCursor": None}})
         if path == "/api/planner/starred-folders":
             return route.fulfill(json={"items": [], "nextCursor": None})
         if path == "/api/planner/today":
@@ -309,6 +347,11 @@ class BandFake:
                                        "backgroundUrl": None, "updatedAt": None})
         if path == "/cogito/briefs":
             return route.fulfill(json={"nodes": []})
+        if path == "/api/folders/f1":
+            if self.hold_snapshot:
+                self.held_snapshots.append(route)
+                return
+            return route.fulfill(json={"folder": FOLDER1, "cards": []})
         parts = path.strip("/").split("/")
         if len(parts) == 3 and parts[1] == "sessions" and parts[2] not in ("stream", "folder-counts"):
             session_id = parts[2]
@@ -328,6 +371,15 @@ class BandFake:
             self.timeline_reads.append(session_id)
             rows = TIMELINES.get(session_id, [])
             return route.fulfill(json={"messages": list(reversed(rows)), "next_cursor": None})
+        if len(parts) == 6 and parts[1] == "sessions" and parts[3] == "timeline" and parts[5] == "trace":
+            timeline_id = unquote(parts[4])
+            if self.hold_trace:
+                self.held_traces.append(route)
+                return
+            trace = TRACES.get(timeline_id)
+            if trace is None:
+                return route.fulfill(status=404, json={"detail": "not found"})
+            return route.fulfill(json=trace)
         if len(parts) == 5 and parts[1] == "sessions" and parts[3] == "events" and parts[4].isdigit():
             session_id, event_id = parts[2], int(parts[4])
             self.event_reads.append((session_id, event_id))
@@ -898,6 +950,8 @@ def scenario(probe):
         row = page.locator("[data-search-recent-session]").first
         row.wait_for(timeout=15000)
         expect(row).to_contain_text("카드로 이어지는 세션")
+        page.evaluate("() => document.fonts.ready")
+        page.wait_for_timeout(200)
         before = row.locator(".v3-run-row").bounding_box()
         require("카드 이름 표본" not in row.text_content(), "보충 응답 전에 카드 이름이 보임")
         fake.release_supplement()
@@ -909,6 +963,121 @@ def scenario(probe):
         assert_modal = page.get_by_role("dialog", name="세션 검색")
         expect(assert_modal).to_be_visible()
         row.screenshot(path=str(Path(ctx["out"]) / "card-name-row.png"))
+        return None
+
+    def opening(page, ctx):
+        open_result(page, ctx, 0)
+        wait_ring(page, EXCERPTS[1005])
+        check_band_text(page, "세션 1/6", "근거 1/3")
+        page.evaluate("""() => {
+          window.__bandMissing = 0;
+          window.__bandWatch = true;
+          const check = () => {
+            if (window.__bandWatch && document.querySelector('[data-slot="search-band"]') === null) {
+              window.__bandMissing += 1;
+            }
+          };
+          new MutationObserver(check).observe(document.body, {childList: true, subtree: true});
+          const tick = () => { if (!window.__bandWatch) return; check(); requestAnimationFrame(tick); };
+          requestAnimationFrame(tick);
+        }""")
+        fake = fake_of(page)
+        fake.hold_snapshot = True
+        band(page).locator("[data-search-band-next]").click()
+        expect(page.locator(".v3-chat-pane .v3-chat-session-title")).to_contain_text(
+            "다음 세션 표본", timeout=20000)
+        for _ in range(100):
+            if fake.held_snapshots:
+                break
+            page.wait_for_timeout(100)
+        require(fake.held_snapshots, "다음 세션 열기가 폴더 조회에서 멈추지 않음")
+        page.wait_for_timeout(800)
+        expect(band(page)).to_be_visible()
+        check_band_text(page, "세션 1/6", "근거 1/3")
+        require(page.evaluate("() => window.__bandMissing") == 0,
+                "폴더 조회를 기다리는 동안 띠가 사라짐")
+        fake.release_snapshots()
+        wait_position(page, "세션 2/6")
+        check_band_text(page, "세션 2/6")
+        wait_ring(page, EXCERPTS[2005])
+        require(page.evaluate("() => window.__bandMissing") == 0,
+                "다음 세션으로 옮기는 동안 띠가 한 번이라도 사라짐")
+        page.evaluate("() => { window.__bandWatch = false; }")
+        expect(band(page).locator("[data-search-band-query]")).to_have_text(QUERY)
+        ranges = highlight_ranges(page)
+        require(len(ranges) >= 1, "옮긴 세션에 검색어 표시가 없음")
+        require(all(QUERY in item["text"] for item in ranges), f"옮긴 세션의 검색어 표시 범위 {ranges}")
+        check_layout(page, ctx)
+        return None
+
+    def tool_late(page, ctx):
+        open_result(page, ctx, 3)
+        wait_position(page, "세션 4/6")
+        wait_ring(page, EXCERPTS[4005])
+        fake = fake_of(page)
+        fake.hold_trace = True
+        page.keyboard.press("F3")
+        wait_evidence(page, "근거 2/3")
+        wait_ring(page, EXCERPTS[4016])
+        page.keyboard.press("F3")
+        wait_evidence(page, "근거 3/3")
+        page.wait_for_function("""() => {
+          const item = document.querySelector('[data-chat-tool-item="tool-4008"]');
+          return item !== null && item.getClientRects().length > 0
+            && item.classList.contains('chat-focus-ring');
+        }""", timeout=20000)
+        item = chat(page).locator('[data-chat-tool-item="tool-4008"]').filter(visible=True).first
+        expect(item.locator('[data-slot="tool-call-item-toggle"]').first).to_have_attribute("aria-expanded", "true")
+        for _ in range(100):
+            if fake.held_traces:
+                break
+            page.wait_for_timeout(100)
+        require(fake.held_traces, "도구 본문 조회가 시작되지 않음")
+        page.wait_for_timeout(500)
+        before = highlight_ranges(page)
+        require(len(before) == 0, f"늦게 올 본문 전에 검색어 표시가 있음 {before}")
+        fake.release_traces()
+        page.wait_for_function("""() => {
+          const highlight = CSS.highlights && CSS.highlights.get('search-result');
+          return highlight !== undefined && highlight !== null
+            && [...highlight].some(range => range.toString().includes('세션'));
+        }""", timeout=20000)
+        ranges = highlight_ranges(page)
+        require(any(QUERY in item["text"] for item in ranges),
+                f"늦게 온 도구 본문에 검색어 표시가 없음 {ranges}")
+        require(item.evaluate("""(el, needle) => {
+          const highlight = CSS.highlights && CSS.highlights.get('search-result');
+          if (!highlight) return false;
+          return [...highlight].some(range =>
+            range.toString().includes(needle) && el.contains(range.startContainer));
+        }""", QUERY) is True, "늦게 온 본문의 검색어 표시가 도구 행 밖에 있음")
+        require(item.evaluate("el => el.classList.contains('chat-focus-ring')"),
+                "늦은 본문이 온 뒤 도구 고리가 사라짐")
+        return None
+
+    def card_shortcut(page, ctx):
+        open_result(page, ctx, len(SESSIONS) - 1)
+        wait_ring(page, EXCERPTS[6005])
+        close_workspace(page)
+        require(page.locator(BAND).filter(visible=True).count() == 0, "작업 창을 닫아도 띠가 남음")
+        page.get_by_role("button", name="전체 카드", exact=True).click()
+        page.get_by_test_id("card-home").wait_for(timeout=20000)
+        page.locator(".v3-card-handoff-execution").click()
+        page.locator('[role="dialog"]:not([data-closed])').first.wait_for(timeout=10000)
+        page.keyboard.press("Escape")
+        page.wait_for_function(
+            "() => document.querySelector('[role=\"dialog\"][data-closed]') !== null", timeout=10000)
+        page.locator('[data-testid="v3-session-row-s-band-e"] .v3-run-open').click()
+        page.locator('[data-testid="v3-card-session-chat"]').wait_for(timeout=20000)
+        chat_root = page.locator(f'{CHAT}[data-chat-presentation="manuscript"]').filter(visible=True).first
+        chat_root.wait_for(timeout=20000)
+        chat_root.locator(BAND).filter(visible=True).first.wait_for(timeout=20000)
+        check_band_text(page, "세션 6/6")
+        closed = page.evaluate("() => document.querySelectorAll('[role=\"dialog\"][data-closed]').length")
+        require(closed > 0, "닫힌 채 남은 대화상자가 없어 단축키 조건을 재현하지 못함")
+        page.keyboard.press("Alt+ArrowUp")
+        wait_position(page, "세션 5/6")
+        expect(band(page)).to_be_visible()
         return None
 
     def focus(page, ctx):
@@ -1057,6 +1226,12 @@ def scenario(probe):
     probe.state("band-open-failure", open_failure, allow=BASE_ALLOW + CONSOLE_ALLOW,
                 widths=[1440], themes=["light"])
     probe.state("card-name-empty", card_name_empty, allow=BASE_ALLOW,
+                widths=[1440], themes=["light"])
+    probe.state("band-opening", opening, allow=BASE_ALLOW,
+                widths=[1440], themes=["light"])
+    probe.state("band-tool-late", tool_late, allow=BASE_ALLOW,
+                widths=[1440], themes=["light"])
+    probe.state("band-card-shortcut", card_shortcut, allow=BASE_ALLOW + CARD_CONSOLE_ALLOW,
                 widths=[1440], themes=["light"])
     probe.state("op14-focus", focus, allow=BASE_ALLOW, widths=[1440], themes=["light"])
     probe.state("op15-tab", tab, allow=BASE_ALLOW, widths=[1440, 390], themes=["light"])

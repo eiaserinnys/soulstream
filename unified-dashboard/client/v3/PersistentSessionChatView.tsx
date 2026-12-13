@@ -21,10 +21,12 @@ export function PersistentSessionChatView({ sessionId, storeScope, loadDisplaySe
   const { i18n } = useTranslation();
   const api = useMemo(() => createPersistentSessionsApi(fetch, i18n.t), [i18n]);
   const exploration = useSearchSessionStore((state) => state.exploration);
+  const openingSessionId = useSearchSessionStore((state) => state.openingSessionId);
   const exploredSessionId = exploration === null
     ? null
     : exploration.context.rows[exploration.context.rowIndex]?.session_id ?? null;
-  const showBand = exploredSessionId !== null && exploredSessionId === sessionId;
+  const showBand = exploredSessionId !== null
+    && (exploredSessionId === sessionId || openingSessionId === sessionId);
   const [ring, setRing] = useState<{ el: HTMLElement | null; revision: number }>({ el: null, revision: 0 });
   const handleRingTarget = useCallback((el: HTMLElement | null) => {
     setRing((current) => (current.el === el ? current : { el, revision: current.revision + 1 }));

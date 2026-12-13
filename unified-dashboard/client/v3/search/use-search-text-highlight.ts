@@ -26,22 +26,31 @@ export function useSearchTextHighlight(target: HTMLElement | null, revision: num
     if (api === null) return;
     api.registry.delete(HIGHLIGHT_NAME);
     if (target === null || query.trim().length === 0) return;
-    const ranges: Range[] = [];
-    const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-      const text = node.textContent ?? "";
-      let offset = 0;
-      for (const fragment of splitSearchHighlight(text, query)) {
-        if (fragment.match && fragment.text.length > 0) {
-          const range = document.createRange();
-          range.setStart(node, offset);
-          range.setEnd(node, offset + fragment.text.length);
-          ranges.push(range);
+    const paint = () => {
+      const ranges: Range[] = [];
+      const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const text = node.textContent ?? "";
+        let offset = 0;
+        for (const fragment of splitSearchHighlight(text, query)) {
+          if (fragment.match && fragment.text.length > 0) {
+            const range = document.createRange();
+            range.setStart(node, offset);
+            range.setEnd(node, offset + fragment.text.length);
+            ranges.push(range);
+          }
+          offset += fragment.text.length;
         }
-        offset += fragment.text.length;
       }
-    }
-    if (ranges.length > 0) api.registry.set(HIGHLIGHT_NAME, new api.create(...ranges));
-    return () => api.registry.delete(HIGHLIGHT_NAME);
+      if (ranges.length > 0) api.registry.set(HIGHLIGHT_NAME, new api.create(...ranges));
+      else api.registry.delete(HIGHLIGHT_NAME);
+    };
+    paint();
+    const observer = new MutationObserver(paint);
+    observer.observe(target, { childList: true, characterData: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      api.registry.delete(HIGHLIGHT_NAME);
+    };
   }, [target, query, revision]);
 }

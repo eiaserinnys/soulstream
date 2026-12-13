@@ -35,6 +35,8 @@ export interface SearchSessionStoreState {
   recentSessionIds: string[];
   context: SearchResultContext;
   exploration: SearchExploration | null;
+  /** 결과를 열어 그 세션으로 옮겨 가는 중인 대상. 저장하지 않는다. */
+  openingSessionId: string | null;
   setScope(scope: SearchScope): void;
   setFilters(filters: Partial<SearchFilters>): void;
   setQuery(query: string): void;
@@ -45,6 +47,8 @@ export interface SearchSessionStoreState {
   removeRecentQuery(query: string): void;
   rememberSession(sessionId: string): void;
   setExploration(query: string, scope: SearchScope, context: SearchResultContext): void;
+  beginOpening(sessionId: string): void;
+  endOpening(sessionId: string): void;
   endExploration(): void;
 }
 
@@ -59,6 +63,7 @@ export const useSearchSessionStore = create<SearchSessionStoreState>()(
       recentSessionIds: [],
       context: createSearchResultContext([]),
       exploration: null,
+      openingSessionId: null,
       setScope: (scope) => set({ scope }),
       setFilters: (filters) =>
         set((state) => ({ filters: { ...state.filters, ...filters } })),
@@ -101,11 +106,18 @@ export const useSearchSessionStore = create<SearchSessionStoreState>()(
       setExploration: (query, scope, context) =>
         set((state) => ({
           exploration: { query, scope, context },
+          ...(state.openingSessionId !== null
+              && state.openingSessionId === (context.rows[context.rowIndex]?.session_id ?? null)
+            ? { openingSessionId: null }
+            : {}),
           ...(state.context.rows === context.rows
             ? { context: selectSearchResult(state.context, context.rowIndex, context.matchIndex) }
             : {}),
         })),
-      endExploration: () => set({ exploration: null }),
+      beginOpening: (sessionId) => set({ openingSessionId: sessionId }),
+      endOpening: (sessionId) =>
+        set((state) => (state.openingSessionId === sessionId ? { openingSessionId: null } : {})),
+      endExploration: () => set({ exploration: null, openingSessionId: null }),
     }),
     {
       name: "soul-session-search",

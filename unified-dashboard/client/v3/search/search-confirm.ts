@@ -1,6 +1,7 @@
-import type { SessionSummary, UiEventDraft, UiEventTracker } from "@seosoyoung/soul-ui";
+import { useDashboardStore, type SessionSummary, type UiEventDraft, type UiEventTracker } from "@seosoyoung/soul-ui";
 import {
   resolveSearchChatFocus,
+  selectSearchResult,
   type ChatFocusTarget,
   type SearchScope,
   type SessionSearchRow,
@@ -36,6 +37,25 @@ export interface SearchConfirmOutcome {
   readonly opened: Promise<boolean>;
 }
 
+function settleOpening(sessionId: string, matchIndex: number, opened: boolean): boolean {
+  const store = useSearchSessionStore.getState();
+  const exploration = store.exploration;
+  const followed = opened || useDashboardStore.getState().activeSessionKey === sessionId;
+  if (exploration !== null && followed) {
+    const rowIndex = exploration.context.rows.findIndex(row => row.session_id === sessionId);
+    if (rowIndex >= 0
+      && (rowIndex !== exploration.context.rowIndex || matchIndex !== exploration.context.matchIndex)) {
+      store.setExploration(
+        exploration.query,
+        exploration.scope,
+        selectSearchResult(exploration.context, rowIndex, matchIndex),
+      );
+    }
+  }
+  store.endOpening(sessionId);
+  return opened;
+}
+
 export function confirmSearchResult(input: SearchConfirmInput): SearchConfirmOutcome | null {
   const row = input.rows[input.rowIndex];
   if (row === undefined) return null;
@@ -57,9 +77,10 @@ export function confirmSearchResult(input: SearchConfirmInput): SearchConfirmOut
   };
   input.trackUiEvent("search_result_open", draft);
   input.markEntry("search");
+  store.beginOpening(row.session_id);
   const opened = Promise.resolve(
     input.openSessionById(row.session_id, focus.eventId, input.knownSession, focus.target),
-  ).then(result => result !== false);
+  ).then(result => settleOpening(row.session_id, matchIndex, result !== false));
   return {
     row,
     matchIndex,
