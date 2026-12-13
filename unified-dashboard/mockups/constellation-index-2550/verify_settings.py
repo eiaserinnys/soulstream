@@ -22,6 +22,8 @@ def inspect_settings(frame, page, report, out, prefix, audit):
     frame.locator('[aria-label="설정"]').click()
     items = frame.locator('.config-category-item')
     items.first.wait_for()
+    report['settingsFocus'] = frame.evaluate("""()=>{const el=document.activeElement
+      return [el.tagName,el.getAttribute('aria-label')||el.innerText?.trim().slice(0,20)]}""")
     detail = frame.locator('.config-detail')
     def inspect_dialog():
         text = detail.inner_text()

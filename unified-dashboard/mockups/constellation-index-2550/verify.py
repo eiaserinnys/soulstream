@@ -27,29 +27,26 @@ with sync_playwright() as pw:
  browser=pw.chromium.launch(args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
  page=browser.new_page(viewport={'width':1440 if tablet else width,'height':800 if width==1280 else 900},locale='ko-KR',reduced_motion='no-preference' if mode=='--motion' else 'reduce')
  page.set_default_timeout(30000)
- if mode in ('--loading','--blocked'):
+ if mode in ('--fixes','--panels','--blocked','--resize'):
   page.add_init_script("""const nativeContext=HTMLCanvasElement.prototype.getContext
    HTMLCanvasElement.prototype.getContext=function(t,...a){
     if(t==='webgl2'&&this.matches('.space>canvas')){
-     window.beforeWebGL={labels:document.querySelectorAll('.hud button:not([hidden])').length,
+     window.beforeWebGL={dial:document.querySelector('#dial').offsetHeight,labels:document.querySelectorAll('.hud button:not([hidden])').length,
       loading:!!document.querySelector('.stageMessage'),disabled:document.querySelectorAll('.controls button:disabled').length}
     }
     return /webgl/.test(t)&&window.blockGL?null:nativeContext.call(this,t,...a)
    }""")
-  if mode=='--blocked':page.add_init_script('window.blockGL=true')
-  else:
-   page.add_init_script("""const NativeObserver=ResizeObserver
-    window.ResizeObserver=class extends NativeObserver{
-     observe(node,opts){if(node.tagName==='CANVAS')setTimeout(()=>super.observe(node,opts),1500)
-      else super.observe(node,opts)}
-    }""")
+  if mode in ('--blocked','--panels','--resize'):page.add_init_script('window.blockGL=true')
  page.on('response',lambda r:report.setdefault('failed',[]).append(r.url) if r.status>=400 else None)
  page.on('pageerror',lambda e:report['errors'].append(str(e)))
  page.on('console',lambda e:report['errors'].append(e.text) if e.type=='error' else None)
  try:
+  if mode=='--resize':
+   url=url.removesuffix('frame.html')+'host.html'
+   page.route('**/host.html',lambda route:route.fulfill(content_type='text/html',body='<body style="margin:0"><iframe src="frame.html" style="border:0;width:100%;height:100%"></iframe></body>'))
   report['http']=page.goto(url,wait_until='domcontentloaded').status
   frame=page
-  if published:
+  if published or mode=='--resize':
    page.wait_for_selector('iframe')
    if tablet:page.get_by_text('태블릿',exact=True).click()
    frame=page.locator('iframe').first.element_handle().content_frame()
@@ -79,11 +76,16 @@ with sync_playwright() as pw:
    page.wait_for_timeout(350)
    shot(prefix+'-'+name)
    report[name]=inspect('body')
-   if mode!='--blocked':report[name].update(js(measure,None))
+   if name!='blocked':report[name].update(js(measure,None))
    print(name,report[name],flush=True)
    r=report[name]
    assert not any(r.get(k) for k in ('blue','small','wrong','cross','collision','core','pairs')),(name,r)
 
+  def focus(name):
+   page.wait_for_timeout(150)
+   report.setdefault('focus',{})[name]=js("""()=>{const el=document.activeElement
+     return [el.tagName,el.getAttribute('aria-label')||el.getAttribute('placeholder')||el.innerText?.trim().slice(0,20),el.className?.toString()?.slice(0,50)]
+   }""")
   def search(query):
    page.keyboard.press('/')
    field=loc('.search-box input')
@@ -94,10 +96,23 @@ with sync_playwright() as pw:
    page.keyboard.press('Enter')
 
   def run():
+   if mode=='--resize':
+    runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['resize'](frame,page,report,shot,width)
+    return
+   if mode=='--panels':
+    runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['panels'](frame,page,report,shot,width)
+    return
    if mode=='--blocked':
     frame.get_by_text('WebGL 2 화면을 열 수 없습니다.').wait_for()
     capture('blocked')
     assert not loc('.hud button').count() and loc('.controls button:disabled').count()==4
+    report['loading']=js("window.beforeWebGL")
+    assert report['loading']['loading'] and not report['loading']['labels']
+    js("window.blockGL=false")
+    click('다시 시도')
+    frame.wait_for_function('!!window.__constellationProbe')
+    capture('retry')
+    assert report['retry']['count']>0
     return
    if width<768:
     frame.get_by_text('Constellation은 데스크톱에서 사용할 수 있습니다.').wait_for()
@@ -117,16 +132,28 @@ with sync_playwright() as pw:
    if published:
     frame.wait_for_selector('#pages-review button#toggle')
     report['comments']=loc('#pages-review button#toggle').count()
+    assert report['comments']==1 and loc('#pages-review button#toggle').is_visible()
    report['frameWidth']=js('innerWidth')
    assert report['frameWidth']==width
+   if width<=820:
+    report['metadata']=loc('.ledger small').evaluate_all('''rows=>rows.map(e=>{
+      const s=getComputedStyle(e)
+      return [e.offsetHeight,parseFloat(s.lineHeight),s.textOverflow,s.whiteSpace]
+    })''')
+    assert report['metadata'] and all(h==line and style=='ellipsis' and wrap=='nowrap' for h,line,style,wrap in report['metadata'])
+   if mode=='--fixes':
+    runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['fixes'](frame,page,report,shot)
+    return
    if mode in ('--settings','--review'):
     click('PAS 선택')
     loc('.sessionPicker img').first.wait_for()
     corners('portraits','.sessionPicker img')
     page.keyboard.press('Escape')
     loc('.sessionPicker').wait_for(state='hidden')
+    focus('PAS 선택 닫기')
     scan=runpy.run_path(str(Path(__file__).with_name('verify_settings.py')))['inspect_settings']
     scan(frame,page,report,out,prefix,inspect)
+    focus('설정 닫기')
     if mode=="--settings":return
    report['float']=js("""()=>{
     const r=s=>document.querySelector(s).getBoundingClientRect()
@@ -152,6 +179,7 @@ with sync_playwright() as pw:
     loc('.conversation').get_by_text('추가 지시를 받았습니다.',exact=False).first.wait_for()
     return
    if mode=='--motion':
+    runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['chat'](frame,page,report,shot)
     report['frames']=[js(measure,1+n*.1) for n in range(16)]
     loc('.ledger .entry').first.click()
     page.wait_for_timeout(700)
@@ -171,6 +199,7 @@ with sync_playwright() as pw:
    loc('.pas-chat').get_by_text('성단을 확인해 줘',exact=True).wait_for()
    page.keyboard.press('Escape')
    assert not loc('.pas-chat.is-open').count()
+   focus('PAS 대화 닫기')
    click('사용량')
    assert not loc('.usage').count()
    click('사용량')
@@ -210,11 +239,18 @@ with sync_playwright() as pw:
    js("document.querySelector('[data-chronicle-scroll]').scrollTop=0")
    loc('.tasks [data-chronicle-items] img').first.click()
    loc('[role=dialog]:visible,dialog:visible').last.wait_for()
+   focus('증거 열기')
    corners('evidence','[role=dialog] img')
    shot(prefix+'-evidence')
    page.keyboard.press('Escape')
+   focus('증거 닫기')
    loc('[data-card-close]').click()
    click('접기')
+   page.keyboard.press('/')
+   loc('.search-box input').fill('WebGL')
+   page.keyboard.press('Escape')
+   assert not loc('.matches').count()
+   focus('검색 닫기')
    search('WebGL')
    assert loc('.identity strong').inner_text()=='WebGL 은하 셰이더 보정'
    assert js('window.__constellationProbe.index')==6

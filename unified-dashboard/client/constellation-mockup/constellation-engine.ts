@@ -39,15 +39,18 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
   const field = document.querySelector<HTMLElement>(".field")!;
   const meter = document.querySelector("output")!;
   let ready = false;
+  function layout({ left, right } = field.getBoundingClientRect()) {
+    if (!lost && points.length) overlay?.layout(points, moons, index, moon, states, hover, left, right, az, el, zoom);
+  }
   function render(now: number) {
     if (lost || !draw || !overlay) return;
 
     cancelAnimationFrame(raf);
     if (!paused && last) time += Math.min(0.1, (now - last) / 1000);
     last = now;
-    const { left, right } = field.getBoundingClientRect();
+    const bounds = field.getBoundingClientRect();
     const progress = Math.min(1, 1 + (now - flight) / 520);
-    const result = draw(time, index, moon, zoom, az, el, progress, left, right);
+    const result = draw(time, index, moon, zoom, az, el, progress, bounds.left, bounds.right);
     moons = result.moons;
     points = result.points;
     if (!ready) {
@@ -56,7 +59,7 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
     }
     Object.assign(window, { __constellationProbe: { index, moon, time, count: result.rendered, zoom, points, moons: result.moons } });
     meter.textContent = "AZ " + Math.round(az * 57.3) + "°   EL " + Math.round(el * 57.3) + "°   " + zoom.toFixed(1) + "×";
-    overlay.layout(points, moons, index, moon, states, hover, left, right, az, el, zoom);
+    layout(bounds);
     if (!paused || flight > now) raf = requestAnimationFrame(render);
   }
   const refresh = () => render(performance.now());
@@ -109,6 +112,7 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
     api.control(e.deltaY < 0 ? "확대" : "축소");
   };
   const api = {
+    layout,
     update(cards: CardRow[]) {
       states = cards.map(stateOf);
       scene.forEach((s, i) => (s.state = states[i]));

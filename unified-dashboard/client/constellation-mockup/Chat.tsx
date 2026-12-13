@@ -4,6 +4,7 @@ import { createChatSessionStore, DashboardIconCap as Cap, useDashboardStore } fr
 import { getSessionResetState } from "@seosoyoung/soul-ui/stores/slices/_session-reset";
 import { PersistentSessionChatView } from "../v3/PersistentSessionChatView";
 import { mockApi } from "../../mockups/_shell/mock-env";
+import { sessionState } from "./Labels";
 import { names, nodes, systems, initial } from "./data";
 
 type Session = (typeof systems)[number]["sessions"][number];
@@ -53,6 +54,7 @@ function useConversation(sessionId: string, nodeId: string, seed: string[][], se
 }
 
 export function SessionChat({ session, number, back, close }: { session: Session; number: number; back(): void; close(): void }) {
+  const state = sessionState(session);
   const card = initial.find((d) => d.card.id === session.cardId)!.card;
   const { scope } = useConversation(
     session.id,
@@ -76,8 +78,10 @@ export function SessionChat({ session, number, back, close }: { session: Session
       <div className="identity">
         <strong>{session.displayName}</strong>
         <p>
-          {session.agentName}　{session.modelLabel}　{session.nodeId}　
-          {session.status === "running" ? "실행 중" : session.reviewState ? "검수 필요" : "완료"}
+          <span>{session.agentName}</span>
+          <span>{session.modelLabel}</span>
+          <span>{session.nodeId}</span>
+          <span data-state={state}>{state === "run" ? "실행 중" : state === "review" ? "검수 필요" : "완료"}</span>
         </p>
       </div>
       <PersistentSessionChatView
@@ -94,7 +98,7 @@ export function SessionChat({ session, number, back, close }: { session: Session
   );
 }
 
-export function Chat({ pas }: { pas: number }) {
+export function Chat({ pas, layout }: { pas: number; layout?: () => void }) {
   const sessionId = "pas-" + pas;
   const { history } = useConversation(sessionId, nodes[pas], [
     ["오늘은 은하 중심에서 출발하자.", "중심부에 관측점을 잡았어요. 주변 항성의 밝기와 공전 주기를 비교할 수 있어요."],
@@ -109,6 +113,7 @@ export function Chat({ pas }: { pas: number }) {
     ["다음엔 뭘 정하면 돼?", "관측 범위와 궤도 색상을 정해 주세요. 두 가지를 정하면 밀집 구역의 위성부터 차례로 경로를 대조할게요."],
   ]);
   const [expanded, expand] = useState(false);
+  useLayoutEffect(() => layout?.(), [expanded, layout]);
   const dock = useRef<HTMLDivElement>(null),
     log = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null);

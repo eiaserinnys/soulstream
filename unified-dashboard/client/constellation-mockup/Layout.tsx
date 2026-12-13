@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
 import { EdgeResizer } from "../v3/EdgeResizer";
 export function DesktopOnly({ children }: { children: React.ReactNode }) {
   const [desktop, setDesktop] = useState(innerWidth >= 768);
@@ -19,12 +19,24 @@ export function DesktopOnly({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
-export function Divider({ left = false }: { left?: boolean }) {
-  const base = left ? 300 : 420,
-    min = left ? 250 : 340,
-    max = left ? 380 : 520;
-  const [value, setValue] = useState(base);
-  useEffect(() => {
+export function Divider({ left = false, showIndex }: { left?: boolean; showIndex?: boolean }) {
+  const base = left ? 300 : 420, min = left ? 250 : 340;
+  const [desired, setValue] = useState(base);
+  const [max, setMax] = useState(base);
+  const value = Math.min(desired, max);
+  useLayoutEffect(() => {
+    const panel = document.querySelector(left ? ".ledger" : ".tasks")!;
+    const measure = () => setMax(parseFloat(getComputedStyle(panel).maxWidth));
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (showIndex) observer.observe(document.querySelector(".ledger")!);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [left, showIndex]);
+  useLayoutEffect(() => {
     const prop = left ? "--left" : "--right";
     document.documentElement.style.setProperty(prop, value + "px");
     return () => {
@@ -32,7 +44,7 @@ export function Divider({ left = false }: { left?: boolean }) {
     };
   }, [left, value]);
   function shift(dx: number) {
-    setValue((v) => Math.max(min, Math.min(max, v + (left ? dx : -dx))));
+    setValue((v) => Math.max(min, Math.min(max, Math.min(v, max) + (left ? dx : -dx))));
   }
   return (
     <EdgeResizer

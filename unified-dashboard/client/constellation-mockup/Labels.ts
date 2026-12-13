@@ -2,6 +2,9 @@ import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { systems } from "./data";
 
 export const statuses = { ask: "질문", block: "막힘", review: "검수 대기", run: "실행", queue: "대기", draft: "완료" };
+export function sessionState(session: (typeof systems)[number]["sessions"][number]) {
+  return session.status === "running" ? "run" : session.reviewState ? "review" : "draft";
+}
 export function stateOf(card: CardRow) {
   if (card.status === "blocked") return card.blockedKind === "question" ? "ask" : "block";
   if (card.status === "running") return "run";
@@ -94,9 +97,10 @@ export function labels(hud: HTMLElement, select: (i: number, j: number) => void)
       const zones: Rect[] = [];
       const topEdge = document.querySelector("#tools")!.getBoundingClientRect().bottom + 14;
       const bottomEdge = document.querySelector(".pas-chat form")!.getBoundingClientRect().top - 12;
-      for (const el of document.querySelectorAll(".corner,.pc-log,.fold")) {
+      for (const el of document.querySelectorAll(".corner,.pas-chat:not(.is-open) .pc-log,.pas-chat.is-open,.fold")) {
         const r = el.getBoundingClientRect();
-        if (r.width) zones.push([r.left, r.top, r.right, r.bottom]);
+        const inset = el.classList.contains("is-open") ? 8 : 0;
+        if (r.width) zones.push([r.left - inset, r.top - inset, r.right + inset, r.bottom + inset]);
       }
       let ticks = "";
       const step = 12 * Math.pow(zoom, 0.32);
@@ -137,13 +141,14 @@ export function labels(hud: HTMLElement, select: (i: number, j: number) => void)
         const locked = pas || (!overview && (j === moon || j === -1)) || (hover >= 0 && hover === (overview ? n : j));
         const r = pas ? 82 : locked ? 17 : j >= 0 ? 8 : 12;
         frame.style.display = "";
+        frame.style.setProperty("--scale", String(r / 13));
         frame.setAttribute("transform", "translate(" + (x - r) + " " + (y - r) + ") scale(" + r / 13 + ")");
         frame.classList.toggle("locked", locked);
         frame.classList.toggle("primary", overview && states[i] === "ask");
         if (pas) return [];
         const session = systems[i].sessions[j];
         if (session && session.depth && j !== moon && j !== hover) return [];
-        const state = session ? (session.status === "running" ? "run" : "draft") : states[i];
+        const state = session ? sessionState(session) : states[i];
         const order = width >= 640 ? Math.hypot(x - width / 2, y - height / 2) : priority[state];
         const rank = overview ? (n === hover ? -1 : order) : j === moon ? -1 : n;
         return [{ point, n, i, j, session, state, rank }];

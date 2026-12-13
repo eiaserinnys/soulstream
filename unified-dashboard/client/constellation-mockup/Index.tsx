@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { House, MessageSquare, Search, Gauge, Settings, PanelRight, CheckCheck, X, Pause, Play, Plus, Minus, Crosshair } from "lucide-react";
 import { DashboardIconCap as Cap } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -38,8 +39,7 @@ function Desktop() {
   function restore() {
     const el = source.current;
     if (document.activeElement === search.current) return;
-    if (el?.isConnected && el.getClientRects().length) el.focus();
-    else if (el?.dataset.cardId) focus('[data-card-id="' + el.dataset.cardId + '"]');
+    if (el && el !== document.body && el.getClientRects().length) el.focus();
     else focus('[aria-label="카드 패널"]');
   }
   const [pas, switchPas] = useState(0),
@@ -401,7 +401,7 @@ function Desktop() {
             </div>
           )}
         </div>
-        <Chat key={pas} pas={pas} />
+        <Chat key={pas} pas={pas} layout={engine.current?.layout} />
         <div className="corner">
           <output id="dial" />
           <div className="legend">
@@ -415,16 +415,12 @@ function Desktop() {
         </div>
         {right && (
           <aside className="tasks">
-            <Divider />
+            <Divider showIndex={left} />
             {session && <SessionChat key={sid} session={session} number={detail.card.number!} back={() => select(id)} close={closePanel} />}
             {detail && !session && (
               <CardDetailPane
                 key={id}
-                trailingAction={
-                  <Cap label="패널 닫기" onClick={closePanel}>
-                    <X />
-                  </Cap>
-                }
+                trailingAction={<PanelClose close={closePanel} />}
                 cardId={detail.card.id}
                 sampleDetail={detail}
                 onSampleChange={(fn) => set((ds) => ds.map((d, i) => (i === id ? fn(d) : d)))}
@@ -467,5 +463,17 @@ function Desktop() {
         />
       )}
     </div>
+  );
+}
+
+function PanelClose({ close }: { close(): void }) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setActions(anchor.current!.parentElement), []);
+  return (
+    <>
+      <span hidden ref={anchor} />
+      {actions && createPortal(<Cap label="패널 닫기" onClick={close}><X /></Cap>, actions)}
+    </>
   );
 }

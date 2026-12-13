@@ -171,7 +171,7 @@ html[data-design=index] *,html[data-design=index] *::before,html[data-design=ind
   background: var(--ink-3);
   margin-right: var(--sm);
 }
-.starIndex .ledger section:first-child .entry span:before,
+.starIndex .entry[data-group="0"] span:before,
 .starIndex .v3-card-unread-dot {
   background: var(--index-accent);
 }
@@ -246,7 +246,7 @@ body:has(#pages-review) .starIndex .tasks{bottom:calc(var(--float) + var(--safe-
 .starIndex .controls button:disabled{opacity:.4}
 html[data-design=index] :is(.starIndex,.config-dialog) [role=switch]{background:var(--ink-3)}
 html[data-design=index] :is(.starIndex,.config-dialog) [role=switch][aria-checked=true]{background:var(--index-accent)}
-@media(max-width:1099px){.starIndex .tasks{max-width:54vw}.starIndex .ledger{max-width:45vw}}
+
 
 .starIndex .hud button i{color:inherit;font-style:normal}
 .starIndex .hud button b{font:inherit}
@@ -268,7 +268,10 @@ html[data-design=index] [data-settings-list-row][aria-current=true]{background:v
 html[data-design=index] .config-dialog input:is([type=checkbox],[type=radio],[type=range]){accent-color:var(--index-accent)}
 html[data-design=index] .config-dialog{--usage-stats-provider-1:var(--index-accent);--usage-stats-project-1:var(--index-accent)}
 .starIndex{
- --float:28px;--index-w:var(--left);--note-w:var(--right);--tool-w:450px;
+ --float:28px;--tool-w:450px;--search-reserve:202px;
+ --index-limit:380px;--index-w:min(var(--left),var(--index-limit));
+ --note-limit:min(520px,calc(100vw - var(--l) - var(--float) - 12px - var(--tool-w) - var(--search-reserve)));
+ --note-w:min(var(--right),var(--note-limit));
  --l:calc(var(--float) + var(--index-w));--r:var(--float);
  --chat-w:min(44vw,620px);--chat-room:calc(100vw - var(--l) - var(--r) - 32px);
  --chat-x:clamp(calc(var(--l) + min(22vw,310px) + 16px),50vw,calc(100vw - var(--r) - min(22vw,310px) - 16px));--tools-top:var(--float);
@@ -282,13 +285,15 @@ html[data-design=index] .config-dialog{--usage-stats-provider-1:var(--index-acce
 .starIndex .hud,.optics{pointer-events:none}
 .starIndex .optics{background:repeating-linear-gradient(0deg,#ddfff905 0 1px,transparent 1px 3px)}
 .starIndex .ledger,.starIndex .tasks{position:fixed;top:var(--float);bottom:var(--float);display:flex;flex-direction:column;z-index:2}
-.starIndex .ledger{left:var(--float);width:var(--index-w);gap:12px}
-.starIndex .tasks{right:var(--float);width:var(--note-w);border:var(--line);background:var(--chrome-solid)}
+.starIndex .ledger{left:var(--float);width:var(--index-w);max-width:var(--index-limit);gap:12px}
+.starIndex .tasks{right:var(--float);width:var(--note-w);max-width:var(--note-limit);border:var(--line);background:var(--chrome-solid)}
 .starIndex :is(.index,.usage,.fold,#tools,.search-box,.matches,.corner,.pas-chat form,.hover-tip){
  background:var(--chrome);backdrop-filter:blur(16px);border:var(--line)
 }
 .starIndex .index,.starIndex .conversation{min-height:0;flex:1;display:flex;flex-direction:column}
 .starIndex .head{justify-content:space-between}
+.starIndex .taskList .head b{margin-right:auto}
+.starIndex .tasks :is(.head,.v3-chronicle-toolbar) button svg{width:16px;height:16px}
 .starIndex .index .head button,.starIndex .fold{width:auto;padding-inline:10px;border:var(--line);font:var(--meta) var(--sans)}
 .starIndex .fold{position:fixed;left:var(--float);top:var(--float);height:var(--height);z-index:3}
 .starIndex .index .head span,.starIndex .legend,.starIndex .identity p{font:var(--meta) var(--sans);color:var(--ink-2)}
@@ -299,7 +304,7 @@ html[data-design=index] .config-dialog{--usage-stats-provider-1:var(--index-acce
 .starIndex .index .entry{background:transparent;padding-block:11px}
 .starIndex .entry span:before,.starIndex .mark{transform:rotate(45deg)}
 .starIndex .mark{display:inline-block;width:7px;height:7px;background:currentColor;margin:0 7px 1px 1px}
-.starIndex .index small{display:block;color:var(--ink-2);margin:3px 0 0 14px}
+.starIndex .index small{display:block;color:var(--ink-2);margin:3px 0 0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .starIndex .igroup-h{position:sticky;top:0;background:var(--chrome-solid);z-index:1;border-block:var(--line)}
 .starIndex .index .entry:is(:hover,[aria-current=true]){background:var(--accent-soft)}
 .starIndex #tools,.starIndex .search-box{position:fixed;height:var(--height);z-index:4}
@@ -333,6 +338,8 @@ html[data-design=index] .config-dialog{--usage-stats-provider-1:var(--index-acce
 .starIndex .pc-msg:first-child{margin-top:auto}
 .starIndex .pc-bubble{max-width:86%;padding:8px 12px;background:rgb(12 16 14 / 90%);border:var(--line);white-space:pre-wrap;user-select:text}
 .starIndex .pc-msg:nth-child(odd) .pc-bubble{margin-left:auto;background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--chrome-solid);border-color:#315041}
+.starIndex .pas-chat:not(.is-open),.starIndex .pas-chat:not(.is-open) .pc-log{pointer-events:none}
+.starIndex .pas-chat form,.starIndex .pas-chat:not(.is-open) .pc-msg:nth-last-child(-n+2) .pc-bubble{pointer-events:auto}
 .starIndex .pas-chat:not(.is-open) .pc-log{flex:none;max-height:31vh;overflow:hidden;mask-image:linear-gradient(to bottom,transparent,#000 42%);cursor:text}
 .starIndex .pas-chat:not(.is-open) .pc-msg:nth-last-child(n+6){display:none}
 .starIndex .pas-chat:not(.is-open) .pc-msg:nth-last-child(5){opacity:.14}
@@ -349,7 +356,8 @@ html[data-design=index] .config-dialog{--usage-stats-provider-1:var(--index-acce
  @keyframes pingStar{from{r:13;opacity:.7}to{r:32;opacity:0}}
 }
 .starIndex .corner{position:fixed;right:var(--float);bottom:var(--float);padding:12px;z-index:1}
-.starIndex #dial{display:block;font:var(--meta) var(--mono);white-space:pre;color:#bce5d8;border-bottom:var(--line);padding-bottom:8px}
+.starIndex #dial:empty::before{content:"AZ —°   EL —°   —×";color:var(--ink-3)}
+.starIndex #dial{display:block;min-height:27px;min-width:21ch;font:var(--meta) var(--mono);white-space:pre;color:#bce5d8;border-bottom:var(--line);padding-bottom:8px}
 .starIndex .legend{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;margin-top:8px}
 .starIndex [data-state=run]{color:var(--index-accent)}
 .starIndex [data-state=draft]{color:var(--index-complete)}
@@ -359,9 +367,10 @@ html[data-design=index] .config-dialog{--usage-stats-provider-1:var(--index-acce
 .starIndex .hud svg{fill:none;stroke:#bfdfd6;overflow:hidden}
 .starIndex .sensor{opacity:.42}
 .starIndex .reticle{opacity:.68}
+.starIndex .reticle *{vector-effect:non-scaling-stroke;stroke-width:1px}
 .starIndex .wire,.starIndex .route{opacity:.46}
-.starIndex .echo{stroke:#62e7cc;transform:translateX(1.2px);opacity:.5}
-.starIndex .echo.red{stroke:#ff6652;transform:translateX(-1.2px)}
+.starIndex .echo{stroke:#62e7cc;transform:translateX(calc(1.2px / var(--scale)));opacity:.5}
+.starIndex .echo.red{stroke:#ff6652;transform:translateX(calc(-1.2px / var(--scale)))}
 .starIndex .reticle:not(.locked,.primary) .echo,.starIndex .sonar{opacity:0}
 .starIndex .locked{stroke:var(--index-accent);opacity:1}
 .starIndex .joints{fill:#bfdfd6;stroke:none}
@@ -375,27 +384,31 @@ html[data-design=index] .config-dialog{--usage-stats-provider-1:var(--index-acce
 .starIndex .hover-tip{z-index:1;pointer-events:none;max-width:220px;padding:8px 12px}
 .starIndex .identity{border-bottom:var(--line)}
 .starIndex .identity strong{font-size:17px}
-.starIndex .identity p{margin-top:6px}
-.starIndex .head .back{display:flex;gap:8px;width:auto;color:var(--index-accent)}
+.starIndex .identity p{margin-top:6px;display:flex;gap:12px;white-space:nowrap}
+.starIndex .head .back{display:flex;padding-inline:8px;gap:8px;width:auto;color:var(--index-accent)}
 .starIndex .conversation [data-slot=chat-root]{height:auto;flex:1;min-height:0;padding:12px;--chat-font-size:var(--chat-size)}
 .starIndex .conversation :is(textarea,[data-chat-item-key] p,[data-tree-node-id]){font-size:var(--chat-size)!important}
 
 .starIndex .stageMessage{left:var(--l);right:var(--r)}
 body:has(#pages-review) .starIndex .corner{bottom:calc(var(--float) + 48px)}
 @media(max-width:1350px){
- .starIndex{--float:16px;--index-w:min(var(--left),25vw);--note-w:min(var(--right),34vw)}
+ .starIndex{--float:16px;--index-limit:25vw}
 }
 @media(max-width:1439px){
- .starIndex[data-right=true]{--tools-top:calc(var(--float) + 50px)}
+ .starIndex[data-right=true]{--search-reserve:24px;--tools-top:calc(var(--float) + 50px)}
  .starIndex[data-right=true] .search-box{--end:var(--r)}
 }
-@media(max-width:1099px){
- .starIndex{--index-w:26vw;--note-w:42vw;--tool-w:410px;--chat-w:42vw}
- .starIndex .corner{padding:8px}
- .starIndex .legend{gap:4px}
+@media(max-width:1204px){
+ .starIndex{--tool-w:410px}
  .starIndex .pas-name{letter-spacing:-.4px}
  .starIndex #tools{padding:2px}
  .starIndex #tools button{width:31px;min-width:31px}
+}
+@media(max-width:1099px){
+ .starIndex{--index-limit:26vw;--index-w:26vw;--note-limit:42vw;--note-w:42vw;--chat-w:42vw}
+ .starIndex .v3-edge-resizer{display:none}
+ .starIndex .corner{padding:8px}
+ .starIndex .legend{gap:4px}
 }
 @media(max-width:990px){
  .starIndex{--tools-top:calc(var(--float) + 50px)}
@@ -421,4 +434,4 @@ body:has(#pages-review) .starIndex .corner{bottom:calc(var(--float) + 48px)}
 .starIndex .hud .core{color:var(--index-accent)}
 .starIndex .search-box:has(.matches)~main .hud{visibility:hidden}
 .starIndex .conversation [data-slot=chat-root]{padding-inline:16px}
-.starIndex .ledger section:has(.entry) .entry[data-group="1"] span:before{background:var(--index-review)}
+.starIndex .entry[data-group="1"] span:before{background:var(--index-review)}
