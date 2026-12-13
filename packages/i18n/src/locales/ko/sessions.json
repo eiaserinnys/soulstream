@@ -214,5 +214,7 @@
   "deleteErrorRejected": "노드가 세션 삭제를 거절했습니다.",
   "deleteErrorRequiresStop": "세션을 멈춘 뒤 삭제해 주세요.",
   "deleteErrorNodeConnecting": "노드가 연결된 뒤 다시 시도해 주세요.",
-  "deleteErrorHttp": "세션을 삭제하지 못했습니다 ({{status}})."
+  "deleteErrorHttp": "세션을 삭제하지 못했습니다 ({{status}}).",
+  "constellation": "Constellation",
+  "constellationMode": "Constellation 모드"
 }

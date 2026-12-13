@@ -8,6 +8,8 @@ import { navigateDashboard } from '../dashboard-navigation';
 import { useV3Notifications } from './use-v3-notifications';
 import { readDashboardLinkIntent } from './dashboard-link-intent';
 
+const CONSTELLATION_MIN_WIDTH = 768;
+
 export function usePersistentSessionStartup(pathname: string) {
   const { i18n } = useTranslation();
   const api = useMemo(() => createPersistentSessionsApi(fetch, i18n.t), [i18n]);
@@ -21,7 +23,12 @@ export function usePersistentSessionStartup(pathname: string) {
     if (pathname !== '/' || parseSessionSearchIntent(window.location.href) || hasDashboardIntent) { consumed.current = true; return; }
     if (isLoading || !isAuthenticated || !user?.email) return;
     const preferences = readPersistentSessionDevicePreferences(user.email);
-    if (!preferences.openOnStart) { consumed.current = true; return; }
+    if (preferences.startScreen === 'board') { consumed.current = true; return; }
+    if (preferences.startScreen === 'constellation') {
+      consumed.current = true;
+      if (window.innerWidth >= CONSTELLATION_MIN_WIDTH) navigateDashboard('/constellation', true);
+      return;
+    }
     let current = true;
     const seeded = peekBootstrapSection('persistentSessions') as PersistentSessionList | null;
     request.current ??= seeded ? Promise.resolve(seeded) : api.list();

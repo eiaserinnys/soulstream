@@ -129,7 +129,6 @@
   "done": "완료",
   "saving": "저장 중…",
   "save": "변경 저장",
-  "openPersistent": "시작할 때 영구 세션으로 열기",
   "glassDetails": "유리 효과 세부 조정",
   "advanced": "고급",
   "background": "배경",
@@ -160,5 +159,9 @@
     "misty-forest": "안개 숲",
     "moonlit-sea": "달빛 바다",
     "milky-way": "은하수"
-  }
+  },
+  "startScreen": "첫 화면",
+  "startScreenBoard": "카드 보드",
+  "startScreenPas": "PAS",
+  "startScreenConstellation": "Constellation"
 }

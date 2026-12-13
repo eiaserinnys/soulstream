@@ -5,11 +5,13 @@ import {
   DashboardIconCap,
   useAtomPublicUrl,
   useGlassSurface,
+  useIsMobile,
   useLiquidLens,
 } from "@seosoyoung/soul-ui";
-import { Gauge, House, Search } from "lucide-react";
+import { Gauge, House, Orbit, Search } from "lucide-react";
 
 import { ConfigButton } from "../components/ConfigButton";
+import { navigateDashboard } from "../dashboard-navigation";
 import { AtomDashboardButton } from "./AtomDashboardButton";
 import { PersistentSessionEntry } from './PersistentSessionEntry';
 
@@ -37,6 +39,7 @@ export function V3GlobalToolbar({
   atomUrl?: string | null;
 }) {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const publicAtomUrl = useAtomPublicUrl();
   const atomHref = atomUrl === undefined ? publicAtomUrl : atomUrl;
   const brandCapsuleRef = useRef<HTMLDivElement>(null);
@@ -67,6 +70,7 @@ export function V3GlobalToolbar({
           ? <House className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
           : <span aria-hidden="true" className="text-base leading-none">⌂</span>}
       </DashboardIconCap> : null}
+      {isMobile ? null : <ConstellationEntry appearance={appearance}/>}
       {sessionAction}
       <ThemeToggle variant="chrome" appearance={appearance}/>
       {onToggleUsage && showWeeklyUsage !== undefined ? <DashboardIconCap appearance={appearance} label={t("sessions.weeklyUsage")}
@@ -104,10 +108,20 @@ export function V3GlobalToolbar({
       </button>
       <div className="dashboard-toolbar-actions">
         <PersistentSessionEntry/>
+        {isMobile ? null : <ConstellationEntry appearance={appearance}/>}
         <AtomDashboardButton url={atomHref} appearance={appearance}/>
         <ConfigButton variant="chrome" appearance={appearance} onClick={onOpenConfig} />
         <ThemeToggle variant="chrome" appearance={appearance} />
       </div>
     </header>
+  );
+}
+
+function ConstellationEntry({ appearance }: { appearance: "default" | "bare" }) {
+  const { t } = useTranslation();
+  return (
+    <DashboardIconCap appearance={appearance} label={t("sessions.constellation")} tooltip={t("sessions.constellationMode")} data-testid="constellation-entry" onClick={() => navigateDashboard('/constellation')}>
+      <Orbit className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true"/>
+    </DashboardIconCap>
   );
 }

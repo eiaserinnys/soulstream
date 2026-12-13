@@ -129,7 +129,6 @@
   "done": "完了",
   "saving": "保存中…",
   "save": "変更を保存",
-  "openPersistent": "起動時に常駐セッションを開く",
   "glassDetails": "ガラス効果の詳細設定",
   "advanced": "詳細設定",
   "background": "背景",
@@ -160,5 +159,9 @@
     "misty-forest": "霧の森",
     "moonlit-sea": "月夜の海",
     "milky-way": "天の川"
-  }
+  },
+  "startScreen": "最初の画面",
+  "startScreenBoard": "カードボード",
+  "startScreenPas": "PAS",
+  "startScreenConstellation": "Constellation"
 }

@@ -129,7 +129,6 @@
   "done": "完成",
   "saving": "保存中…",
   "save": "保存更改",
-  "openPersistent": "启动时打开常驻会话",
   "glassDetails": "玻璃效果微调",
   "advanced": "高级",
   "background": "背景",
@@ -160,5 +159,9 @@
     "misty-forest": "雾林",
     "moonlit-sea": "月光下的海",
     "milky-way": "银河"
-  }
+  },
+  "startScreen": "首屏",
+  "startScreenBoard": "卡片看板",
+  "startScreenPas": "PAS",
+  "startScreenConstellation": "Constellation"
 }

@@ -283,26 +283,39 @@ describe("ConfigModal layout", () => {
     expect(saveButton).toBeNull();
   });
 
-  it("stores the PAS startup choice immediately under the normalized device key", async () => {
+  it("stores the first screen immediately under the normalized device key and keeps it after reopening", async () => {
     localStorage.clear();
     ({ container, root } = renderModal());
     await settleConfigModal();
 
-    const row = Array.from(document.body.querySelectorAll<HTMLElement>("[data-testid=config-field-row]"))
-      .find((element) => element.textContent?.includes("시작할 때 영구 세션으로 열기"));
-    expect(row).not.toBeUndefined();
-    const toggle = row?.querySelector<HTMLButtonElement>("[role=switch]");
-    // 저장값이 없으면 새 기본값대로 켜져 있고, 끄면 그 선택이 저장된다.
-    expect(toggle?.getAttribute("aria-checked")).toBe("true");
-    flushSync(() => toggle?.click());
+    const firstScreenTrigger = () => [...document.body.querySelectorAll<HTMLButtonElement>('button[role="combobox"]')]
+      .find((element) => element.getAttribute("aria-label") === "첫 화면")!;
+    const trigger = firstScreenTrigger();
+    expect(trigger).not.toBeUndefined();
+    expect(trigger.textContent).toContain("PAS");
+
+    flushSync(() => trigger.click());
+    const listboxId = trigger.getAttribute("aria-controls")!;
+    const listbox = document.getElementById(listboxId);
+    expect(listbox?.getAttribute("role")).toBe("listbox");
+    const option = [...listbox!.querySelectorAll<HTMLElement>('[data-slot="select-item"]')]
+      .find((element) => element.textContent?.trim() === "Constellation")!;
+    expect(option).not.toBeUndefined();
+    flushSync(() => option.dispatchEvent(new MouseEvent("mousemove", { bubbles: true })));
+    flushSync(() => option.click());
 
     expect(JSON.parse(localStorage.getItem("soulstream-pas-device:admin@example.com") ?? "null"))
       .toEqual({
-        openOnStart: false,
+        startScreen: "constellation",
         lastSessionId: null,
         showWeeklyUsage: false,
         weeklyUsageNodeSelection: null,
       });
+
+    flushSync(() => root!.render(createElement(ConfigModal, { open: false, onOpenChange: vi.fn() })));
+    flushSync(() => root!.render(createElement(ConfigModal, { open: true, onOpenChange: vi.fn() })));
+    await settleConfigModal();
+    expect(firstScreenTrigger().textContent).toContain("Constellation");
     expect(vi.mocked(fetch)).not.toHaveBeenCalledWith("/api/user/preferences", expect.anything());
   });
 
