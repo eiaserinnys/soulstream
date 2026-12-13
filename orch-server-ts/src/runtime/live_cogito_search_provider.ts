@@ -123,7 +123,7 @@ export function createLiveCogitoSearchProvider(
         readonly reason?: "timeout" | "cancelled" | "error";
       } = { status: "partial", reason: "error" };
       let rerankSource: {
-        readonly status: "complete" | "partial";
+        readonly status: "complete" | "partial" | "skipped";
         readonly reason?: "timeout" | "error";
         readonly latency_ms: number;
       } = { status: "partial", reason: "error", latency_ms: 0 };
@@ -267,6 +267,21 @@ export function createLiveCogitoSearchProvider(
           if (shouldExpand) {
             searchStage = "semantic";
             try {
+              recordMetadataResult(await loadSessionMetadataCandidateRows({
+                sql: connection.sql,
+                variants: baseVariants,
+                params: searchParams,
+                candidateLimit,
+                activeQuery,
+                deadlineAt,
+                signal,
+                backendCatalog,
+                phase: "prompt_tokens",
+              }), "semantic", true);
+            } catch (error) {
+              recordMetadataFailure(error, "semantic", true);
+            }
+            try {
               assertSearchMayContinue(signal, deadlineAt);
               const remainingBudgetMs = Math.max(1, Math.floor(deadlineAt - Date.now() - 1_000));
               await connection.sql.setStatementTimeout?.(remainingBudgetMs);
@@ -344,29 +359,33 @@ export function createLiveCogitoSearchProvider(
               );
               documentSource = { status: "complete" };
               expandedSessionResults = finalizeSessionResults(pool, null);
-              const rerank = await rerankSessionDocuments(
-                options.typesafeApiKey ?? null,
-                params.q,
-                pool.map(({ session_id, card }) => ({ session_id, card })),
-                {
-                  ...(options.jevFetcher === undefined ? {} : { fetcher: options.jevFetcher }),
-                  signal,
-                },
-              );
-              rerankSource = {
-                status: rerank.status,
-                latency_ms: rerank.latencyMs,
-                ...(rerank.status === "partial" ? { reason: rerank.reason } : {}),
-              };
-              expansionWaitMs = rerank.latencyMs;
-              if (rerank.status === "partial") {
-                incompleteSearch ??= {
-                  status: "partial",
-                  stage: "semantic",
-                  reason: rerank.reason,
+              if (options.typesafeApiKey) {
+                const rerank = await rerankSessionDocuments(
+                  options.typesafeApiKey,
+                  params.q,
+                  pool.map(({ session_id, card }) => ({ session_id, card })),
+                  {
+                    ...(options.jevFetcher === undefined ? {} : { fetcher: options.jevFetcher }),
+                    signal,
+                  },
+                );
+                rerankSource = {
+                  status: rerank.status,
+                  latency_ms: rerank.latencyMs,
+                  ...(rerank.status === "partial" ? { reason: rerank.reason } : {}),
                 };
+                expansionWaitMs = rerank.latencyMs;
+                if (rerank.status === "partial") {
+                  incompleteSearch ??= {
+                    status: "partial",
+                    stage: "semantic",
+                    reason: rerank.reason,
+                  };
+                }
+                expandedSessionResults = finalizeSessionResults(pool, rerank.scores);
+              } else {
+                rerankSource = { status: "skipped", latency_ms: 0 };
               }
-              expandedSessionResults = finalizeSessionResults(pool, rerank.scores);
             } catch (error) {
               const reason = sourceFailureReason(error, signal, deadlineAt, deadlineExpired);
               documentSource = { status: "partial", reason };

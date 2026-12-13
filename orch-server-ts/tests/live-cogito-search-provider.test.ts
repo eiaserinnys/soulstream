@@ -28,10 +28,11 @@ describe("live Cogito search provider", () => {
     });
 
     expect(response).not.toHaveProperty("timing");
+    expect(response.search_status?.search).toBeUndefined();
     expect(response.search_status?.query_expansion).toEqual({ status: "skipped", latency_ms: 0 });
     expect(response.search_status?.session_sources).toMatchObject({
       session_document: { status: "complete" },
-      rerank: { status: "partial", reason: "error" },
+      rerank: { status: "skipped", latency_ms: 0 },
     });
     expect(observations).toHaveLength(1);
     expect(observations[0]).toEqual(expect.objectContaining({
@@ -40,9 +41,7 @@ describe("live Cogito search provider", () => {
       semanticSqlMs: expect.any(Number),
       projectionMs: expect.any(Number),
       totalMs: expect.any(Number),
-      status: "partial",
-      partialStage: "semantic",
-      partialReason: "error",
+      status: "complete",
       documentIndexInitialized: true,
       sessionResultCount: 0,
     }));

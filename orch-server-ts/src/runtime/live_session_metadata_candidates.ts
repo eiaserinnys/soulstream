@@ -204,7 +204,7 @@ export async function loadSessionMetadataCandidateRows(
         ),
         query_term_bounds AS MATERIALIZED (
           SELECT query.*, GREATEST(
-            2, CEIL(cardinality(query.terms) * 0.6)::integer
+            LEAST(2, cardinality(query.terms)), CEIL(cardinality(query.terms) * 0.6)::integer
           ) AS required_overlap
           FROM query_terms query
         ),
@@ -213,7 +213,7 @@ export async function loadSessionMetadataCandidateRows(
                  query.required_overlap, ARRAY[]::text[] AS selected_terms,
                  0::integer AS selected_count, 0::integer AS last_index
           FROM query_term_bounds query
-          WHERE cardinality(query.terms) >= 2
+          WHERE cardinality(query.terms) >= 1
             AND cardinality(query.terms) <= 8
           UNION ALL
           SELECT combination.query, combination.query_kind, combination.query_order,
@@ -300,7 +300,7 @@ export async function loadSessionMetadataCandidateRows(
           SELECT candidate.*
           FROM scored_prompt_candidates candidate
           WHERE candidate.overlap_count >= GREATEST(
-            2, CEIL(cardinality(candidate.query_terms) * 0.6)
+            LEAST(2, cardinality(candidate.query_terms)), CEIL(cardinality(candidate.query_terms) * 0.6)
           )
         ),
         ranked_prompt_candidates AS MATERIALIZED (
