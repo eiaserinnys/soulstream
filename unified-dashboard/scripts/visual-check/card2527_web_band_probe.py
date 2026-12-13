@@ -451,8 +451,7 @@ def scenario(probe):
     def band_metrics(page):
         return page.evaluate("""() => {
           const band = document.querySelector('[data-slot="search-band"]');
-          const chat = [...document.querySelectorAll('[data-slot="chat-root"]')]
-            .find(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+          const chat = band.closest('[data-slot="chat-root"]');
           const root = chat.getBoundingClientRect();
           const paddingLeft = parseFloat(getComputedStyle(chat).paddingLeft);
           const paddingRight = parseFloat(getComputedStyle(chat).paddingRight);
@@ -491,6 +490,13 @@ def scenario(probe):
         }""")
 
     def check_layout(page, ctx, long_query=False):
+        page.wait_for_function("""() => {
+          const band = document.querySelector('[data-slot="search-band"]');
+          const chat = band && band.closest('[data-slot="chat-root"]');
+          if (chat === null) return false;
+          return [...chat.querySelectorAll('[data-slot="chat-message-row"]')]
+            .some(el => el.getClientRects().length > 0);
+        }""", timeout=20000)
         m = band_metrics(page)
         require(abs(m["band"]["left"] - m["content"]["left"]) <= 1,
                 f"띠 왼쪽 선 {m['band']['left']} vs 대화 본문선 {m['content']['left']}")
