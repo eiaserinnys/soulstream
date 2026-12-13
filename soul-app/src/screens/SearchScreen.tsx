@@ -31,7 +31,7 @@ import { useSettingsStore } from '../store/settingsStore';
 import { useUIStore } from '../store/uiStore';
 import { useTokens } from '../theme';
 import { makeSearchScreenStyles } from './SearchScreen.styles';
-import { SearchEmpty, SearchRecents } from './SearchScreenSupport';
+import { MAX_RECENT_SESSIONS, SearchEmpty, SearchRecents } from './SearchScreenSupport';
 import { recordUiUsageEvent } from '../lib/ui-usage-events';
 import { resolveSearchChatFocus } from '../../../packages/search-contract/src/search_focus';
 import { countActiveSearchFilters } from '../../../packages/search-contract/src/search_model';
@@ -108,6 +108,7 @@ export function SearchScreen({
   const recordRequestRef = useRef(0);
   const lastScrollRequestIdRef = useRef(0);
   const [filterVisible, setFilterVisible] = useState(false);
+  const [recentCardTitles, setRecentCardTitles] = useState<Record<string, string | null | undefined>>({});
   const [recentTitlePendingIds, setRecentTitlePendingIds] = useState<string[]>([]);
   const [record, setRecord] = useState<{
     sessionId: string;
@@ -117,6 +118,7 @@ export function SearchScreen({
   } | null>(null);
   const {
     rows,
+    sessionResults,
     searchStatus,
     titlePendingSessionIds,
     loading,
@@ -130,27 +132,33 @@ export function SearchScreen({
   } = useSessionSearch(api);
 
   useEffect(() => {
+    setRecentCardTitles({});
     setRecentTitlePendingIds([]);
   }, [scopeGeneration]);
 
   useEffect(() => {
     if (!api || query.trim()) return;
-    const missingIds = [...new Set(recentSessionIds)].filter((sessionId) =>
-      !sessions[sessionId] && !attemptedRecentHydrationsRef.current.ids.has(sessionId),
+    const missingIds = recentSessionIds.slice(0, MAX_RECENT_SESSIONS).filter((sessionId) =>
+      !attemptedRecentHydrationsRef.current.ids.has(sessionId),
     );
     if (missingIds.length === 0) return;
     for (const sessionId of missingIds) {
       attemptedRecentHydrationsRef.current.ids.add(sessionId);
     }
     setRecentTitlePendingIds((previous) => [
-      ...new Set([...previous, ...missingIds]),
+      ...new Set([...previous, ...missingIds.filter(id => !sessions[id]?.displayName)]),
     ]);
     const clearPending = () => setRecentTitlePendingIds((previous) =>
       previous.filter((sessionId) => !missingIds.includes(sessionId)),
     );
     void api.getSessionsByIds(missingIds)
       .then((rows) => {
-        if (isAuthScopeCurrent(authScope)) mergeSessions(rows);
+        if (!isAuthScopeCurrent(authScope)) return;
+        setRecentCardTitles(previous => ({
+          ...previous,
+          ...Object.fromEntries(rows.map(row => [row.agentSessionId, row.cardTitle])),
+        }));
+        mergeSessions(rows);
       })
       .catch((error) => {
         if (isAuthScopeCurrent(authScope)) {
@@ -342,7 +350,9 @@ export function SearchScreen({
   }, [searchKey]);
 
   const renderItem = useCallback(({ item }: ListRenderItemInfo<SessionSearchRow>) => {
-    const knownSession = sessions[item.session_id];
+    const knownSession = scope === 'sessions'
+      ? sessionResults.find(session => session.agentSessionId === item.session_id) ?? sessions[item.session_id]
+      : sessions[item.session_id];
     const folderName = knownSession?.folderId
       ? folders.find((folder) => folder.id === knownSession.folderId)?.name
       : null;
@@ -377,6 +387,7 @@ export function SearchScreen({
     query,
     scope,
     selectedRowSessionId,
+    sessionResults,
     sessions,
     titlePending,
   ]);
@@ -536,6 +547,7 @@ export function SearchScreen({
               recentQueries={recentQueries}
               recentSessionIds={recentSessionIds}
               sessions={sessions}
+              cardTitles={recentCardTitles}
               folders={folders}
               currentFolder={currentFolder}
               folderId={filters.folderId}

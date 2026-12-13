@@ -9,11 +9,12 @@ import type { DesignTokens } from '../theme';
 import { makeSearchScreenStyles } from './SearchScreen.styles';
 
 const MAX_RECENT_QUERIES = 8;
-const MAX_RECENT_SESSIONS = 5;
+export const MAX_RECENT_SESSIONS = 5;
 
 export function SearchRecents({
   recentQueries,
   recentSessionIds,
+  cardTitles,
   sessions,
   folders,
   currentFolder,
@@ -28,6 +29,7 @@ export function SearchRecents({
 }: {
   recentQueries: string[];
   recentSessionIds: string[];
+  cardTitles: Record<string, Session['cardTitle']>;
   sessions: Record<string, Session>;
   folders: Folder[];
   currentFolder: Folder | undefined;
@@ -83,12 +85,12 @@ export function SearchRecents({
               <SessionSearchRowView
                 key={sessionId}
                 row={{ session_id: sessionId, session: null, matches: [] }}
-                session={session}
+                session={session && { ...session, cardTitle: cardTitles[sessionId] }}
                 folderName={folderName}
                 showFolder
                 scope="sessions"
                 query=""
-                titlePending={titlePendingSessionIds.includes(sessionId)}
+                titlePending={!session?.displayName && titlePendingSessionIds.includes(sessionId)}
                 onOpen={() => onOpenSession(sessionId)}
                 onToggleExpanded={() => undefined}
                 onOpenSource={() => undefined}

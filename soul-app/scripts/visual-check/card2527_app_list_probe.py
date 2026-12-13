@@ -262,6 +262,7 @@ def idle(page, ctx):
     expect(page.get_by_label('최근 검색, sample', exact=True)).to_be_visible()
     expect(page.get_by_label('최근 검색어 삭제: sample', exact=True)).to_be_visible()
     expect(page.get_by_text('최근 본 세션', exact=True)).to_be_visible()
+    expect(page.get_by_test_id('search-session-row').filter(visible=True).first).to_contain_text('최근 열어 본 카드')
     expect(page.get_by_test_id('search-session-row').filter(visible=True).first).to_be_visible()
     no_overflow(page, ctx)
     return None

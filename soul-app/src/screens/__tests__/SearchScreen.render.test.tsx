@@ -266,7 +266,7 @@ test('아이패드 목록은 화살표로 옮길 때만 스크롤하고 폰은 �
   await settleTimers();
 });
 
-test('최근 세션은 캐시에 없는 id만 한 번에 받아 오고 피드 후보를 늘리지 않는다', async () => {
+test('최근 세션은 캐시된 카드 이름도 한 번에 받아 오고 피드 후보를 늘리지 않는다', async () => {
   mockUseSessionSearch.mockReturnValue(hookState({ rows: [], searchStatus: null }));
   const missingRows = ['recent-missing-1', 'recent-missing-2'].map((agentSessionId) => ({
     agentSessionId,
@@ -275,12 +275,14 @@ test('최근 세션은 캐시에 없는 id만 한 번에 받아 오고 피드 �
     createdAt: '2026-07-01T00:00:00.000Z',
     updatedAt: '2026-07-02T00:00:00.000Z',
   }));
+  const cached = { ...missingRows[0], agentSessionId: 'cached-recent', displayName: 'Cached recent' };
+  const sessions = [...missingRows, { ...cached, cardTitle: '최근 카드' }];
   const fetchMock = jest.fn().mockResolvedValue({
     ok: true,
     status: 200,
     statusText: 'OK',
-    json: async () => ({ sessions: missingRows }),
-    text: async () => JSON.stringify({ sessions: missingRows }),
+    json: async () => ({ sessions }),
+    text: async () => JSON.stringify({ sessions }),
     headers: new Headers({ 'Content-Type': 'application/json' }),
   });
   global.fetch = fetchMock;
@@ -309,7 +311,10 @@ test('최근 세션은 캐시에 없는 id만 한 번에 받아 오고 피드 �
   await screen.findByText('Hydrated recent-missing-1');
   expect(fetchMock).toHaveBeenCalledTimes(1);
   const url = new URL(fetchMock.mock.calls[0][0]);
-  expect(url.searchParams.getAll('session_id')).toEqual(['recent-missing-1', 'recent-missing-2']);
+  expect(url.searchParams.getAll('session_id')).toEqual(['cached-recent', 'recent-missing-1', 'recent-missing-2']);
+  expect(screen.getByText(/최근 카드/)).toBeTruthy();
+  act(() => useSessionStore.getState().mergeSessions([cached]));
+  expect(screen.getByText(/최근 카드/)).toBeTruthy();
   expect(useSessionStore.getState().feedMembership).toEqual({});
   expect(useSessionStore.getState().feedSessionIds).toEqual([]);
   await settleTimers();

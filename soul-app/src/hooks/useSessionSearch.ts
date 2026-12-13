@@ -336,10 +336,13 @@ export function useSessionSearch(api: ApiClient | null): SessionSearchState {
     };
   }, [api, contextKey, filters, query, retryNonce, scope, topK]);
 
+  const loading = sessionLoading || messageLoading ||
+    (!!api && !!query.trim() && contextKeyRef.current !== contextKey);
+  const hasMore = !loading && !expansionPending && (sessionHasMore || messageHasMore);
   const loadMore = useCallback(() => {
-    if (!sessionHasMore && !messageHasMore) return;
+    if (!hasMore) return;
     setTopK((value) => Math.min(MAX_TOP_K, value + INITIAL_TOP_K));
-  }, [messageHasMore, sessionHasMore]);
+  }, [hasMore]);
 
   const retry = useCallback(() => setRetryNonce((value) => value + 1), []);
 
@@ -364,11 +367,11 @@ export function useSessionSearch(api: ApiClient | null): SessionSearchState {
     sessionResults,
     searchStatus,
     titlePendingSessionIds,
-    loading: sessionLoading || messageLoading,
+    loading,
     expansionPending,
     expansionFailed,
     error,
-    hasMore: sessionHasMore || messageHasMore,
+    hasMore,
     loadMore,
     retry,
     searchFlowId,

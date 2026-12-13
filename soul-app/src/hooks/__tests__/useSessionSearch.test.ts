@@ -454,3 +454,37 @@ test('server filters reach both modes and unresolved session hydration cannot bl
     await Promise.resolve();
   });
 });
+
+test('첫 글자부터 응답 전까지 모든 렌더에서 빈 결과 안내를 막는다', async () => {
+  const api = apiMock();
+  const empty: boolean[] = [];
+  renderHook(() => {
+    const state = useSessionSearch(api);
+    if (useSearchStore.getState().query) empty.push(!state.loading && !state.rows.length);
+  });
+  await act(async () => { useSearchStore.getState().setQuery('a'); });
+  await advanceTimersInAct(299);
+  expect(empty).toContain(false);
+  expect(empty).not.toContain(true);
+});
+
+test('추가 검색 중 목록 끝 요청은 무시하고 완료 뒤 허용한다', async () => {
+  const api = apiMock();
+  const page = searchResponse(Array.from({ length: 20 }, (_, i) =>
+    sessionHit(String(i), 'title', null, 'message', 'excerpt')));
+  let finish!: () => void;
+  const search = jest.mocked(api.searchSessionMessages);
+  search.mockResolvedValueOnce(page).mockImplementationOnce(() =>
+    new Promise(resolve => { finish = () => resolve(page); }));
+  useSearchStore.getState().setQuery('alpha');
+  const { result } = renderHook(() => useSessionSearch(api));
+  await finishDebounce();
+  expect(result.current.expansionPending).toBe(true);
+  act(() => result.current.loadMore());
+  await finishDebounce();
+  expect(search).toHaveBeenCalledTimes(2);
+  await act(async () => finish());
+  act(() => result.current.loadMore());
+  await finishDebounce();
+  expect(search.mock.calls[2][0].topK).toBe(40);
+});

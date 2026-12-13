@@ -204,7 +204,10 @@ export function searchSampleApi() {
       },
     }),
     getSessionsByIds: async (sessionIds: readonly string[]) =>
-      sampleSearchSessions.filter((session) => sessionIds.includes(session.agentSessionId)),
+      sampleSearchSessions.filter((session) => sessionIds.includes(session.agentSessionId))
+        .map(session => session.agentSessionId === 'public-shell-session-0' && sessionIds.length === 1
+          ? { ...session, cardTitle: '최근 열어 본 카드' }
+          : session),
     searchSessions: async ({ query }: { query: string }) => {
       const sessions = query.includes('sample') && !titleLayout && scenario !== 'empty' && scenario !== 'error'
         ? entryShellSessions.slice(0, 2)
