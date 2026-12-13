@@ -39,6 +39,12 @@ export function bandEvidence(index: number): EvidenceSample[] {
   return [];
 }
 
+const answerOffsets: Record<number, number> = { 13: 4, 14: 60, 15: 116, 16: -1 };
+
+export function bandMatchType(ordinal: number) {
+  return ordinal in answerOffsets ? 'assistant_message' : 'user_message';
+}
+
 const following: Record<number, number> = { 4: 30, 5: 12, 8: 85, 9: 30 };
 const BAND_SESSION_ID = /^public-band-(\d{3})$/;
 
@@ -64,15 +70,21 @@ export function bandDialogueMessages(sessionId: string): HistoricalMessage[] | n
   const evidence = new Map(
     bandEvidence(ordinal - 1).map((sample) => [sample.event_id, sample]),
   );
-  const length = 11 + (following[ordinal] ?? 0);
+  const offset = answerOffsets[ordinal];
+  const length = 11 + (offset === undefined ? following[ordinal] ?? 0 : 30);
   return Array.from({ length }, (_, index) => {
     const id = length - index;
     const sample = evidence.get(id);
+    const answer = id === 11 && offset !== undefined;
+    const sentence = '긴 답변에서 앞뒤 문맥을 살펴봅니다. ';
+    const content = answer && ('답변의 첫머리입니다. ' + (offset < 0
+      ? sentence.repeat(120)
+      : sentence.repeat(offset) + 'sample 낱말입니다. ' + sentence.repeat(120 - offset)));
     return {
       id,
       parent_event_id: id === 1 ? null : id - 1,
-      event_type: sample?.event_type ?? dialogueEventType(id),
-      payload: {
+      event_type: answer ? bandMatchType(ordinal) : sample?.event_type ?? dialogueEventType(id),
+      payload: content ? { content } : {
         text: sample?.excerpt ?? dialogueText(ordinal, id),
       },
       created_at: `2026-11-30T02:${String(id % 60).padStart(2, '0')}:00Z`,

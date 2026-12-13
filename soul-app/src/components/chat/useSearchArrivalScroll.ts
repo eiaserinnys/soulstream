@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FlatList, View } from 'react-native';
 import type { ChatRenderItem } from './groupChatEvents';
+import { extractEventCopyText } from '../events/eventActions';
 
 type Options = {
   list: React.RefObject<FlatList<ChatRenderItem> | null>;
@@ -15,8 +16,8 @@ type Options = {
 };
 
 function invertedPosition(item: ChatRenderItem | undefined, query?: string) {
-  const text = item?.kind === 'event' ? item.event.data?.text : undefined;
-  if (!query || typeof text !== 'string') return 0.5;
+  if (!query || item?.kind !== 'event') return 0.5;
+  const text = extractEventCopyText(item.event);
   const start = text.toLowerCase().indexOf(query.toLowerCase());
   if (start < 0) return 1;
   return 1 - (start + query.length / 2) / text.length;

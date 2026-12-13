@@ -629,10 +629,41 @@ def deep_arrival(ordinal, via_next):
     return check
 
 
+def answer_arrival(ordinal):
+    def check(page, ctx):
+        open_band(page, ctx, f'공개 띠 세션 {ordinal}')
+        story = page.get_by_test_id('session-story-panel').filter(visible=True).first.bounding_box()
+        top = story['y'] + story['height']
+        bottom = chat_composer_top(page)
+        answer = page.get_by_text('답변의 첫머리입니다.').filter(visible=True).first
+        expect(answer).to_be_visible(timeout=5000)
+        assert answer.bounding_box()['height'] > bottom - top
+        word = QUERY
+        if ordinal == 16:
+            expect(answer).not_to_contain_text(QUERY)
+            word = '답변의 첫머리입니다.'
+        line = answer.evaluate("""(el, word) => {
+            const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+            for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+                const start = node.data.indexOf(word)
+                if (start < 0) continue
+                const range = document.createRange()
+                range.setStart(node, start)
+                range.setEnd(node, start + word.length)
+                const rect = range.getBoundingClientRect()
+                return [rect.top, rect.bottom]
+            }
+        }""", word)
+        assert line and top <= line[0] < line[1] <= bottom, (word, line, top, bottom)
+    return check
+
+
 def scenario(probe):
     probe.serve(ROOT / 'unified-dashboard/dist')
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
     probe.before_page(auth)
+    for ordinal, label in [(13, "front"), (14, "middle"), (15, "end"), (16, "missing")]:
+        probe.state(f"answer-{label}", answer_arrival(ordinal), widths=WIDTHS, themes=["light"], allow=ALLOW)
     for ordinal, label in [(4, "30"), (5, "12"), (8, "85"), (9, "long")]:
         for via in ["list", "next"]:
             widths = [390, 360, 834] if ordinal == 4 and via == "list" else [390]

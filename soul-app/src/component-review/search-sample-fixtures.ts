@@ -5,6 +5,7 @@ import {
   BAND12_SESSION_COUNT,
   BAND_SESSION_COUNT,
   bandEvidence,
+  bandMatchType,
   bandSessionId,
   bandSessionTitle,
 } from './band-search-fixtures';
@@ -149,7 +150,7 @@ function bandPayload(sessionCount: number) {
         nameOnly ? '이름으로만 찾은 공개 세션' : `공개 띠 발췌 ${index + 1}에서 찾은 sample`,
         0,
         'completed',
-        { nameOnly, eventType: 'user_message', evidence: bandEvidence(index) },
+        { nameOnly, eventType: bandMatchType(index + 1), evidence: bandEvidence(index) },
       );
     }),
     results: [],
