@@ -1,6 +1,9 @@
 {
   "private": true,
   "packageManager": "pnpm@10.32.1",
+  "scripts": {
+    "test:upgrade-regression": "corepack pnpm --dir orch-server-ts exec vitest run tests/multi-user-upgrade-regression.postgres.test.ts --minWorkers=1 --maxWorkers=1 && corepack pnpm --dir soul-server-ts exec vitest run tests/mcp/scripted-worker-driver.test.ts --minWorkers=1 --maxWorkers=1"
+  },
   "pnpm": {
     "patchedDependencies": {
       "postgres@3.4.9": "patches/postgres@3.4.9.patch"
