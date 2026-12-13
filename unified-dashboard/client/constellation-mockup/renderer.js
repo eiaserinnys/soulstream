@@ -39,7 +39,7 @@ function project(v){
  return [centerOffsetX+focal*dot(delta,basis[0])/depth,originY-focal*dot(delta,basis[1])/depth,depth]
 }
 const horizon=.0145*span,e2=32
-let returnQ,originY,lens
+let flight,originY,lens
 function lensProject(p,i){
  const [x,y,z]=p
  if(i===P||i===selected||!(z>lens.z&&lens.z>0))return p
@@ -69,7 +69,7 @@ function makeSystem(c,i){
    const u=rotate(plane,[1,0,0]),v=rotate(plane,[0,0,1])
    const path=a=>add(mul(u,radius*cos(a)),mul(v,radius*sin(a)))
    const node={s,j,parent,path,gap,ring:Array.from({length:97},(_,l)=>path(tau*l/96)),
-    speed:parent?parent.speed*1.68:.15+.18/(1+k),phase:parent?n*tau/children.length+.7:i*.713+k*2.4+Math.floor(n/tracks)*tau/Math.ceil((children.length-k)/tracks),
+    speed:parent?parent.speed*1.68:.15+.18/(1+k),phase:parent?n*tau/children.length+PI/2:i*.713+k*2.4+Math.floor(n/tracks)*tau/Math.ceil((children.length-k)/tracks),
     size:parent?parent.size*.61:dense?.006:.009,drawRing:n<tracks}
    flat.push(node);entries.push(node)
    node.children=branch(node)
@@ -347,7 +347,7 @@ function blackHole(){
  const useLens=program(aetherGLSL+shader.shader11)
  return ()=>{target(lensed,scene);gl.disable(gl.BLEND);gl.uniform4f(useLens().gravity,lens.x*dpr,(h-lens.y)*dpr,lens.unit*dpr,e2);screen()}
 }
-const palette={draft:[.29,.29,.30],queue:[.096,.284,1.21],run:[1,.99,.97],block:[.90,.34,.26],ask:[1,.62,.19],review:[.40,.78,.66]}
+const palette={draft:[.096,.284,1.21],queue:[.56,.59,.56],run:[1,.99,.97],block:[.90,.34,.26],ask:[1,.62,.19],review:[.40,.78,.66]}
 let rendered=0
 const spinAngle=i=>C[i].state==='run'&&!reduced.matches?i*1.37+t*(.26+.021*(i%5)):0
 function solar(){
@@ -402,17 +402,31 @@ function solar(){
 hdr=!!gl.getExtension('EXT_color_buffer_float')
 noiseVolume();buildGrain()
 const disk=galaxy(),hole=blackHole(),stars=solar(),dust=stardust(),finish=postprocess()
-return (time,index,moon,zoom,az,el,k)=>{
+return (time,index,moon,zoom,az,el,u,left,right)=>{
  if(w!==canvas.clientWidth||h!==canvas.clientHeight)resize()
  t=time;selected=index;planet=moon;locations()
- q=orientation(az,el,-.20)
- centerOffsetX=w/2;originY=h/2
+ const goalX=(left+right)/2
+ const angle=orientation(az,el,index===P?-.092:-.20)
+ const room=Math.min(h,right-left)
+ const scale=index===P?room*2.09:index>=0?room*2.18:Math.min(w*.396,(right-left)*.408,(h-112)*.43)
  focal=Math.max(Math.min(w,h)*.99,Math.max(w,h)*.63)
- const room=Math.min(w,h-80)
- const goal=focal*(index<0?span/.37:1/2.5)/(room*zoom)
+ const goal=focal*(index<0?span:1)/(scale*zoom)
  const target=world[index]||zero
- center=mix(center,target,k)
- distance=distance?distance+(goal-distance)*k:goal
+ warpSpeed=0
+ if(u<1&&distance){
+  if(!flight||u<=flight.u)flight={cx:centerOffsetX,from:center,dist:distance,q}
+  flight.u=u
+  const k=u**3*(10+u*(6*u-15))
+  warpSpeed=16*u*u*(1-u)**2
+  focal/=1+.04*warpSpeed
+  centerOffsetX=flight.cx*(1-k)+goalX*k
+  travel=add(add(target,mul(flight.from,-1)),mul(rotate(q,[0,0,1]),goal-flight.dist))
+  center=mix(flight.from,target,k);distance=flight.dist*(1-k)+goal*k
+  q=unit(mix(flight.q,angle,k))
+ }else{
+  flight=null;center=target;distance=goal;centerOffsetX=goalX;q=angle
+ }
+ originY=h/2
  basis=[[1,0,0],[0,1,0],[0,0,1]].map(v=>rotate(q,v))
  eye=add(center,mul(basis[2],distance))
  points=world.map(project)

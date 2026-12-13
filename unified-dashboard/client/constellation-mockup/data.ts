@@ -16,6 +16,20 @@ const titles = [
   "좌표계 변환",
   "성운 도감 작성",
 ];
+const work = [
+  ["탐색 반경 산출", "관측 후보 비교"],
+  ["궤도 선색 견본 제작", "색각 대비 측정"],
+  ["항성 좌표 대조", "지도 범례 화면 검수"],
+  ["야간 명도 측정", "별자리 탐색 화면 검수"],
+  ["관측소 연결 복구", "누락 기록 조회"],
+  ["궤도 위성 레이블 배치", "위성 공전 경로 분석", "궤도 교차 검증"],
+  ["WebGL 은하 셰이더 보정", "중력 렌즈 오차 측정"],
+  ["광원별 밝기 비교", "산란 계수 계산"],
+  ["지시선 교차 제거", "긴 세션명 줄바꿈 점검"],
+  ["보관 복원 경로 점검", "로그 색인 생성"],
+  ["극좌표 변환식 작성", "기준점 오차 검증"],
+  ["성운 표본 분류", "도감 표지 제작"],
+];
 const stamp = (n: number) => new Date(Date.now() - 60000 * n).toISOString();
 export const systems = titles.map((title, i) => {
   const state = ["ask", "ask", "review", "review", "block", "run", "run", "run", "run", "queue", "queue", "draft"][i];
@@ -31,7 +45,8 @@ export const systems = titles.map((title, i) => {
       depth: j > 2 ? 1 : 0,
       callerSessionId: j ? i + "-0" : null,
       cardId: "star-" + i,
-      agentPortraitUrl:"/system-portrait.png",displayName: (["설계", "분석", "검증"][j] ?? "궤도 " + j)+"　"+title,
+      agentPortraitUrl: "/system-portrait.png",
+      displayName: work[i][j] ?? `위성 ${j}번 공전 주기 측정`,
       agentId: agent,
       agentName: agent,
       nodeId: nodes[(i + j) % 3],
@@ -69,16 +84,7 @@ export const initial: CardDetail[] = systems.map(({ title, state, sessions }, i)
       title,
       number: 301 + i,
       positionKey: "a" + i,
-      status:
-        ask || i === 4
-          ? "blocked"
-          : state === "review"
-            ? "review"
-            : state === "run"
-              ? "running"
-              : i === 11
-                ? "done"
-                : "queued",
+      status: ask || i === 4 ? "blocked" : state === "review" ? "review" : state === "run" ? "running" : i === 11 ? "done" : "queued",
       blockedKind: ask ? "question" : null,
       assigneeSessionId: s.id,
       assigneeAgentId: s.agentId,

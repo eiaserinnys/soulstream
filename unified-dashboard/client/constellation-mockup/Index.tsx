@@ -1,21 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  House,
-  MessageSquare,
-  Search,
-  Gauge,
-  Settings,
-  PanelLeft,
-  PanelRight,
-  Atom,
-  CheckCheck,
-  X,
-  Pause,
-  Play,
-  Plus,
-  Minus,
-  Crosshair,
-} from "lucide-react";
+import { House, MessageSquare, Search, Gauge, Settings, PanelRight, CheckCheck, X, Pause, Play, Plus, Minus, Crosshair } from "lucide-react";
 import { DashboardIconCap as Cap } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { PersistentSessionTaskList } from "../v3/PersistentSessionTaskList";
@@ -25,16 +9,23 @@ import { ConfigModal } from "../components/ConfigModal";
 import { createSettings } from "./settings";
 import { dialoguesFolders } from "../v3/dialogues-api";
 import { CardDetailPane } from "../v3/CardDetailPane";
-import { Chat } from "./Chat";
+import { Chat, SessionChat } from "./Chat";
 import { DesktopOnly, Divider } from "./Layout";
 import { FrameLoading, useDashboardStore } from "@seosoyoung/soul-ui";
 import { sessionPanelGroups } from "../v3/v3-session-panel-model";
 import { mockApi } from "../../mockups/_shell/mock-env";
 import { start } from "./constellation-engine";
+import { statuses, stateOf } from "./Labels";
 import { systems, initial, names, nodes } from "./data";
 const sessions = systems.flatMap((s) => s.sessions);
 const narrow = () => window.innerWidth < 1100;
-export function Index(){return <DesktopOnly><Desktop/></DesktopOnly>}
+export function Index() {
+  return (
+    <DesktopOnly>
+      <Desktop />
+    </DesktopOnly>
+  );
+}
 function Desktop() {
   const [config] = useState(createSettings);
   const [retry, restart] = useState(0),
@@ -46,6 +37,7 @@ function Desktop() {
   }
   function restore() {
     const el = source.current;
+    if (document.activeElement === search.current) return;
     if (el?.isConnected && el.getClientRects().length) el.focus();
     else if (el?.dataset.cardId) focus('[data-card-id="' + el.dataset.cardId + '"]');
     else focus('[aria-label="카드 패널"]');
@@ -54,27 +46,27 @@ function Desktop() {
     [details, set] = useState(initial),
     [id, pick] = useState(-1),
     [sid, mark] = useState(""),
-    [left, L] = useState(!narrow()),
-    [right, R] = useState(!narrow()),
+    [left, L] = useState(true),
+    [right, R] = useState(false),
     [usage, U] = useState(true),
     [node, N] = useState(0),
     [filter, F] = useState(""),
     [query, Q] = useState(""),
     [modal, M] = useState(""),
-    [notice, T] = useState(""),
     [paused, P] = useState(matchMedia("(prefers-reduced-motion: reduce)").matches),
     [unread, read] = useState(new Set(initial.slice(0, 6).map((d) => d.card.id)));
   const canvas = useRef<HTMLCanvasElement>(null),
     hud = useRef<HTMLDivElement>(null),
     engine = useRef<ReturnType<typeof start> | null>(null),
-    dialog = useRef<HTMLDialogElement>(null);
+    search = useRef<HTMLInputElement>(null);
+  const session = sessions.find((s) => s.id === sid);
   const detail = details[id];
-  function select(i: number, j = -1) {
+  function select(i: number, j = -1, panel = true) {
     if (i >= 0 && !document.querySelector("[data-card-close]")) source.current = document.activeElement as HTMLElement;
     pick(i);
     mark(systems[i]?.sessions[j]?.id ?? "");
-    R(true);
-    if (narrow()) L(false);
+    R(panel && i !== systems.length);
+    if (panel && i !== systems.length && narrow()) L(false);
     engine.current?.focus(i, j);
     read((old) => {
       const next = new Set(old);
@@ -102,60 +94,39 @@ function Desktop() {
     return () => engine.current?.stop();
   }, [retry]);
   useEffect(() => {
-    if (right && detail) focus("[data-card-close]");
-  }, [id, right]);
-  useEffect(() => {
-    function escape(e: KeyboardEvent) {
-      if (e.key !== "Escape" || e.defaultPrevented || !narrow() || dialog.current?.open || document.querySelector("[role=menu],[role=dialog]:not(dialog)"))
-        return;
-      if (right) {
-        R(false);
-        pick(-1);
-        mark("");
-        engine.current?.focus(-1);
-        focus('[aria-label="카드 패널"]');
-      } else if (left) {
-        L(false);
-        focus('[aria-label="세션 패널"]');
-      }
-    }
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [left, right]);
+    if (right && detail) focus(sid ? ".back" : "[data-card-close]");
+  }, [id, right, sid]);
+  function closePanel() {
+    select(-1, -1, false);
+    requestAnimationFrame(restore);
+  }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (dialog.current?.open || document.querySelector("[role=dialog]") || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.defaultPrevented || document.querySelector("[role=menu],[role=dialog],.pas-chat.is-open,.sessionPicker")) return;
+      if (e.key === "Escape") {
+        if (document.activeElement === search.current) search.current?.blur();
+        else if (right || id >= 0) closePanel();
+        return;
+      }
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key === "k")) {
         e.preventDefault();
-        M("검색");
+        search.current?.focus();
       }
     }
-    const width = matchMedia("(max-width:1099px)");
     const resize = () => {
-      L(!width.matches);
-      R(!width.matches);
+      if (narrow() && right) L(false);
     };
-    width.addEventListener("change", resize);
+    window.addEventListener("resize", resize);
     window.addEventListener("keydown", key);
     return () => {
+      window.removeEventListener("resize", resize);
       window.removeEventListener("keydown", key);
-      width.removeEventListener("change", resize);
     };
-  }, []);
+  }, [right, id]);
   useEffect(() => {
     if (modal === "설정") useDashboardStore.getState().setCatalog({ folders: dialoguesFolders, sessions: {} });
-    if (modal === "검색") {
-      move(0);
-      dialog.current?.showModal();
-      dialog.current?.querySelector("input")?.focus();
-    }
   }, [modal]);
-  useEffect(() => {
-    if (notice) {
-      const timer = setTimeout(() => T(""), 2200);
-      return () => clearTimeout(timer);
-    }
-  }, [notice]);
   const cards = details.map((d) => d.card);
   useEffect(() => {
     engine.current?.update(details.map((d) => d.card));
@@ -197,59 +168,124 @@ function Desktop() {
   const filtered = sessions.filter((s) => (pas === 0 || s.nodeId === nodes[pas]) && [s.displayName, s.agentName, s.nodeId].join(" ").includes(filter));
   const groups = sessionPanelGroups(filtered.map((s) => ({ ...s, callerSessionId: s.callerSessionId ?? undefined })));
   const recent = filtered.filter((s) => s.status === "completed" && !s.reviewState);
-  const results = cards.filter((c) => (c.number + " " + c.title).includes(query));
-  function choose(i: number) {
-    if (results[i]) {
-      dialog.current?.close();
-      open(results[i].id);
+  const results = [
+    ...cards.map((c, i) => ({ text: "#" + c.number + "　" + c.title, i, j: -1 })),
+    ...systems.flatMap((c, i) => c.sessions.map((s, j) => ({ text: s.displayName + "　" + s.agentName, i, j }))),
+  ].filter((r) => r.text.toLowerCase().includes(query.trim().toLowerCase()));
+  function choose(n: number) {
+    const row = results[n];
+    if (row) {
+      search.current?.blur();
+      Q("");
+      select(row.i, row.j);
     }
   }
   function toggleUsage() {
-    if (!usage) {
+    if (!left || !usage) {
       L(true);
-      if (narrow()) R(false);
+      if (narrow() && right) closePanel();
     }
-    U(!usage);
+    U(!left || !usage);
   }
   function open(cardId: string) {
     select(cards.findIndex((c) => c.id === cardId));
   }
   return (
-    <div className="v3-shell starIndex">
-      <header role="banner" className="bar">
-        <Cap
-          label="세션 패널"
-          aria-pressed={left}
-          onClick={() => {
-            L(!left);
-            if (narrow()) R(false);
+    <div className="v3-shell starIndex" data-left={left} data-right={right}>
+      <div
+        className="search-box"
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) {
+            Q("");
+            move(0);
+          }
+        }}
+      >
+        <Search size={16} />
+        <input
+          placeholder="카드와 세션 검색"
+          ref={search}
+          value={query}
+          onChange={(e) => {
+            Q(e.target.value);
+            move(0);
           }}
-        >
-          <PanelLeft />
-        </Cap>
-        <strong>Soulstream</strong>
-        <code>CONSTELLATION</code>
-        <span>{names[pas]}</span>
-        <div role="toolbar" className="bar">
-          <SessionPicker pas={pas} choose={(i) => {
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Enter" && query.trim()) {
+              e.preventDefault();
+              choose(cursor);
+            }
+            if (results.length && ["ArrowDown", "ArrowUp"].includes(e.key)) {
+              e.preventDefault();
+              const n = (cursor + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
+              move(n);
+              document.querySelectorAll(".matches button")[n]?.scrollIntoView({ block: "nearest" });
+            }
+          }}
+        />
+        <kbd>/</kbd>
+        {query.trim() && (
+          <div className="matches">
+            {!results.length && <p>검색 결과가 없습니다.</p>}
+            {results.map(({ text, i, j }, n) => (
+              <button className="entry" key={i + "-" + j} aria-current={cursor === n} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(n)}>
+                {j < 0 ? "카드" : "세션"}　{text}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div id="tools" role="toolbar" className="bar">
+        <SessionPicker
+          pas={pas}
+          choose={(i) => {
             switchPas(i);
             F("");
-            select(-1);
-          }} />
-          {[House, MessageSquare, Search, Gauge, Atom, Settings, PanelRight].map((Icon, i) => {
-            const label = ["홈", "PAS 뷰", "검색", "사용량", "Atom", "설정", "카드 패널"][i];
+            select(-1, -1, false);
+          }}
+        />
+        <span className="pas-name">{names[pas]}</span>
+        <Cap
+          label="홈"
+          onClick={() => {
+            L(true);
+            F("");
+            R(false);
+            pick(-1);
+            mark("");
+            engine.current?.control("원점");
+          }}
+        >
+          <House />
+        </Cap>
+        <Cap label="PAS 뷰" onClick={() => select(systems.length, -1, false)}>
+          <MessageSquare />
+        </Cap>
+        <Cap label="사용량" aria-pressed={usage && left} onClick={toggleUsage}>
+          <Gauge />
+        </Cap>
+        <Cap label="설정" onClick={() => M("설정")}>
+          <Settings />
+        </Cap>
+        <Cap label="카드 패널" data-unread={!!unread.size} aria-pressed={right} onClick={() => (right ? closePanel() : select(-1))}>
+          <PanelRight />
+        </Cap>
+        <div className="bar controls">
+          {[paused ? Play : Pause, Minus, Plus, Crosshair].map((Icon, i) => {
+            const label = ["정지", "축소", "확대", "원점"][i];
             return (
               <Cap
-                key={label}
-                label={label}
-                aria-pressed={i === 3 ? usage : i === 6 ? right : undefined}
+                key={i}
+                label={paused && !i ? "재생" : label}
+                disabled={phase !== "ready"}
                 onClick={() => {
-                  if (i === 2 || i === 5) M(label);
-                  else if (i === 3) toggleUsage();
-                  else if (i === 6) {
-                    R(!right);
-                    if (narrow()) L(false);
-                  } else T(label + " 이동은 통합 후 사용할 수 있습니다.");
+                  if (label === "원점") {
+                    pick(-1);
+                    mark("");
+                    R(false);
+                  }
+                  P(!!engine.current?.control(label));
                 }}
               >
                 <Icon />
@@ -257,44 +293,66 @@ function Desktop() {
             );
           })}
         </div>
-      </header>
+      </div>
       <main>
+        {!left && (
+          <button
+            className="fold"
+            onClick={() => {
+              L(true);
+              if (narrow() && right) closePanel();
+            }}
+          >
+            목록 열기
+          </button>
+        )}
         {left && (
           <aside className="ledger">
             <Divider left />
-            <div className="bar head">
-              <b>세션</b>
-            </div>
-            <input placeholder="세션 필터" value={filter} onChange={(e) => F(e.target.value)} />
-            <div className="roll">
-              {!filtered.length && <p>검색 결과가 없습니다.</p>}
-              {[groups.running, groups.review, recent].map(
-                (rows, i) =>
-                  rows.length > 0 && (
-                    <section key={i}>
-                      <h3>
-                        {["실행 중", "검수 필요", "최근"][i]}　<code>{rows.length}</code>
-                      </h3>
-                      {[...rows]
-                        .sort((a, b) => Date.parse(b.updatedAt!) - Date.parse(a.updatedAt!))
-                        .map((s) => (
-                          <button key={s.agentSessionId} className="entry" aria-current={sid === s.agentSessionId} onClick={() => link(s.agentSessionId)}>
-                            <time>
-                              {new Date(s.updatedAt!).toLocaleTimeString("ko-KR", {
-                                hour12: false,
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </time>
-                            <span>{s.displayName}</span>
-                            <small>
-                              {s.agentName}　{s.modelLabel}　{s.nodeId}
-                            </small>
-                          </button>
-                        ))}
-                    </section>
-                  ),
-              )}
+            <div className="index">
+              <div className="bar head">
+                <button onClick={() => L(false)}>목록 접기</button>
+                <span>
+                  세션 <code>{filtered.length}</code>
+                </span>
+              </div>
+              <input placeholder="세션 필터" value={filter} onChange={(e) => F(e.target.value)} />
+              <div className="roll">
+                {!filtered.length && <p>검색 결과가 없습니다.</p>}
+                {[groups.running, groups.review, recent].map(
+                  (rows, i) =>
+                    rows.length > 0 && (
+                      <section key={i}>
+                        <h3 className="igroup-h">
+                          {["실행 중", "검수 필요", "최근"][i]}　<code>{rows.length}</code>
+                        </h3>
+                        {[...rows]
+                          .sort((a, b) => Date.parse(b.updatedAt!) - Date.parse(a.updatedAt!))
+                          .map((s) => (
+                            <button
+                              key={s.agentSessionId}
+                              className="entry"
+                              data-group={i}
+                              aria-current={sid === s.agentSessionId}
+                              onClick={() => link(s.agentSessionId)}
+                            >
+                              <time>
+                                {new Date(s.updatedAt!).toLocaleTimeString("ko-KR", {
+                                  hour12: false,
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </time>
+                              <span>{s.displayName}</span>
+                              <small>
+                                {s.agentName}　{s.modelLabel}　{s.nodeId}
+                              </small>
+                            </button>
+                          ))}
+                      </section>
+                    ),
+                )}
+              </div>
             </div>
             {usage && (
               <div className="usage">
@@ -318,61 +376,55 @@ function Desktop() {
             )}
           </aside>
         )}
-        <div className="middle">
-          <div className="space">
-            <canvas key={retry} ref={canvas} hidden={phase === "failed"} />
-            <div className="hud" ref={hud} />
-            {phase !== "ready" && (
-              <div className="stageMessage">
-                {phase === "loading" ? (
-                  <FrameLoading label="은하를 불러오는 중" />
-                ) : (
-                  <>
-                    <p>WebGL 2 화면을 열 수 없습니다.</p>
-                    <button
-                      onClick={() => {
-                        status("loading");
-                        restart((n) => n + 1);
-                      }}
-                    >
-                      다시 시도
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-            <div className="bar controls">
-              {[paused ? Play : Pause, Minus, Plus, Crosshair].map((Icon, i) => {
-                const label = ["정지", "축소", "확대", "원점"][i];
-                return (
-                  <Cap
-                    key={i}
-                    label={paused && !i ? "재생" : label}
-                    disabled={phase !== "ready"}
+        <div className="space stage">
+          <canvas key={retry} ref={canvas} hidden={phase === "failed"} />
+          <div className="optics" />
+          <div className="field" />
+          <div className="hud" ref={hud} />
+          {phase !== "ready" && (
+            <div className="stageMessage">
+              {phase === "loading" ? (
+                <FrameLoading label="은하를 불러오는 중" />
+              ) : (
+                <>
+                  <p>WebGL 2 화면을 열 수 없습니다.</p>
+                  <button
                     onClick={() => {
-                      if (label === "원점") {
-                        pick(-1);
-                        mark("");
-                        if (narrow()) R(false);
-                      }
-                      P(!!engine.current?.control(label));
+                      status("loading");
+                      restart((n) => n + 1);
                     }}
                   >
-                    <Icon />
-                  </Cap>
-                );
-              })}
+                    다시 시도
+                  </button>
+                </>
+              )}
             </div>
-            {notice && <p role="status">{notice}</p>}
+          )}
+        </div>
+        <Chat key={pas} pas={pas} />
+        <div className="corner">
+          <output id="dial" />
+          <div className="legend">
+            {Object.entries(statuses).map(([state, title]) => (
+              <span key={state} data-state={state}>
+                <i className="mark" />
+                {title} {cards.filter((c) => stateOf(c) === state).length}
+              </span>
+            ))}
           </div>
-          <Chat key={pas} pas={pas} />
         </div>
         {right && (
           <aside className="tasks">
             <Divider />
-            {detail && (
+            {session && <SessionChat key={sid} session={session} number={detail.card.number!} back={() => select(id)} close={closePanel} />}
+            {detail && !session && (
               <CardDetailPane
                 key={id}
+                trailingAction={
+                  <Cap label="패널 닫기" onClick={closePanel}>
+                    <X />
+                  </Cap>
+                }
                 cardId={detail.card.id}
                 sampleDetail={detail}
                 onSampleChange={(fn) => set((ds) => ds.map((d, i) => (i === id ? fn(d) : d)))}
@@ -391,7 +443,7 @@ function Desktop() {
                 <Cap label="모두 읽음" onClick={() => read(new Set())}>
                   <CheckCheck />
                 </Cap>
-                <Cap label="접기" onClick={() => R(false)}>
+                <Cap label="접기" onClick={closePanel}>
                   <X />
                 </Cap>
               </div>
@@ -402,65 +454,18 @@ function Desktop() {
           </aside>
         )}
       </main>
-      <dialog
-        ref={dialog}
-        onClick={(e) => {
-          if (e.target === dialog.current) {
-            const r = e.currentTarget.getBoundingClientRect();
-            if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.currentTarget.close();
-          }
-        }}
-        className="v3-surface"
-        aria-label="검색"
-        onClose={() => {
-          M("");
-          Q("");
-        }}
-      >
-        <div className="bar head">
-          <b>{modal}</b>
-          <Cap label="닫기" onClick={() => dialog.current?.close()}>
-            <X />
-          </Cap>
-        </div>
-        {modal === "검색" && (
-          <>
-            <input
-              placeholder="카드 제목 또는 번호"
-              value={query}
-              onChange={(e) => {
-                Q(e.target.value);
-                move(0);
-              }}
-              onKeyDown={(e) => {
-                if(e.key==="Tab"&&!results.length){e.preventDefault();dialog.current?.querySelector("button")?.focus()}
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  choose(cursor);
-                }
-                if (results.length && ["ArrowDown", "ArrowUp"].includes(e.key)) {
-                  e.preventDefault();
-                  const n = (cursor + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
-                  move(n);
-                  dialog.current?.querySelectorAll(".entry")[n]?.scrollIntoView({ block: "nearest" });
-                }
-              }}
-            />
-            {!results.length && <p>검색 결과가 없습니다.</p>}
-            {results.map((c, i) => (
-              <button className="entry" key={c.id} aria-current={cursor === i} onClick={() => choose(i)}>
-                #{c.number}　{c.title}
-              </button>
-            ))}
-          </>
-        )}
-      </dialog>
-      {modal === "설정" && <ConfigModal open api={config} onOpenChange={(open) => {
-        if (!open) {
-          M("");
-          focus('[aria-label="설정"]');
-        }
-      }} />}
+      {modal === "설정" && (
+        <ConfigModal
+          open
+          api={config}
+          onOpenChange={(open) => {
+            if (!open) {
+              M("");
+              focus('[aria-label="설정"]');
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

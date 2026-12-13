@@ -33,40 +33,43 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
   if (!draw) fail();
   const overlay = draw ? labels(hud, select) : null;
   let hover = -1;
-  let points: number[][] = [];
+  let points: number[][] = [],
+    moons: number[][] = [];
+  let returnEl = el;
+  const field = document.querySelector<HTMLElement>(".field")!;
+  const meter = document.querySelector("output")!;
   let ready = false;
   function render(now: number) {
     if (lost || !draw || !overlay) return;
-    const { meter } = overlay;
+
     cancelAnimationFrame(raf);
     if (!paused && last) time += Math.min(0.1, (now - last) / 1000);
     last = now;
-    const result = draw(time, index, moon, zoom, az, el, flight > now ? 0.18 : 1);
-    points = result.points.slice(0, scene.length);
+    const { left, right } = field.getBoundingClientRect();
+    const progress = Math.min(1, 1 + (now - flight) / 520);
+    const result = draw(time, index, moon, zoom, az, el, progress, left, right);
+    moons = result.moons;
+    points = result.points;
     if (!ready) {
       status("ready");
       ready = true;
     }
     Object.assign(window, { __constellationProbe: { index, moon, time, count: result.rendered, zoom, points, moons: result.moons } });
     meter.textContent = "AZ " + Math.round(az * 57.3) + "°   EL " + Math.round(el * 57.3) + "°   " + zoom.toFixed(1) + "×";
-    if (moon >= 0 && result.moons[moon]) {
-      const [x, y] = result.moons[moon];
-      meter.textContent += "   " + systems[index].sessions[moon].agentName;
-      hud.style.setProperty("--planet-x", x + "px");
-      hud.style.setProperty("--planet-y", y + "px");
-    }
-    hud.classList.toggle("tracked", moon >= 0);
-    overlay.layout(points, result.moons, index, moon, states, hover);
+    overlay.layout(points, moons, index, moon, states, hover, left, right, az, el, zoom);
     if (!paused || flight > now) raf = requestAnimationFrame(render);
   }
   const refresh = () => render(performance.now());
   const observer = new ResizeObserver(refresh);
+  observer.observe(field);
   observer.observe(canvas);
   function nearest(e: MouseEvent) {
-    let hit = -1, distance = 18;
-    points.forEach(([x, y, z], i) => {
+    let hit = -1,
+      distance = 18;
+    const focused = index >= 0 && index < scene.length;
+    (focused ? moons : points).forEach(([x, y, z], i) => {
       const d = Math.hypot(x - e.offsetX, y - e.offsetY);
-      if (z > 0 && d < distance) {
+      if (z > 0 && (d < distance || (!focused && i === scene.length && hit < 0 && d < 40 * zoom))) {
         hit = i;
         distance = d;
       }
@@ -76,11 +79,12 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
   function highlight(i: number) {
     if (hover === i) return;
     hover = i;
+    canvas.style.cursor = i < 0 ? "grab" : "pointer";
     refresh();
   }
   canvas.onpointerleave = () => highlight(-1);
   canvas.onpointermove = (e) => {
-    if (!e.buttons && index < 0) highlight(nearest(e));
+    if (!e.buttons) highlight(nearest(e));
     if (e.buttons) {
       moved += Math.hypot(e.movementX, e.movementY);
       az -= e.movementX * 0.006;
@@ -95,7 +99,10 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
   canvas.onclick = (e) => {
     if (lost || moved > 5) return;
     const hit = nearest(e);
-    if (hit >= 0) select(hit, -1);
+    if (hit >= 0) {
+      if (index >= 0 && index < scene.length) select(index, hit);
+      else select(hit, -1);
+    }
   };
   canvas.onwheel = (e) => {
     e.preventDefault();
@@ -109,16 +116,22 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
     },
     focus(i: number, j = -1) {
       hover = -1;
+      if (i === scene.length && index !== i) {
+        returnEl = el;
+        el = (-16 * Math.PI) / 180;
+      }
+      if (index === scene.length && i !== index) el = returnEl;
+      zoom = 1;
       index = i;
       moon = j;
-      flight = paused ? 0 : performance.now() + 500;
+      flight = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : performance.now() + 520;
       refresh();
     },
     control(key: string) {
       if (key === "원점") {
         zoom = 1;
         az = 0;
-        el = -0.72;
+        el = returnEl = -0.72;
         api.focus(-1);
       } else if (key === "정지") paused = !paused;
       else zoom = Math.max(0.5, Math.min(4, zoom * (key === "확대" ? 1.2 : 1 / 1.2)));
