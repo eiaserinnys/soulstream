@@ -227,6 +227,7 @@ def sse(event, payload):
 
 class BandFake:
     def __init__(self):
+        self.search_rows = SESSIONS
         self.missing = False
         self.hold_supplement = False
         self.held = []
@@ -268,8 +269,8 @@ class BandFake:
             rows = [] if self.missing else [summary(session_id, card_title=True) for session_id in ids]
             return route.fulfill(json={"sessions": rows, "total": len(rows)})
         if path == "/api/sessions" and any(key in query for key in ("search", "q", "query")):
-            return route.fulfill(json={"sessions": [list_row(session) for session in SESSIONS],
-                                       "total": len(SESSIONS)})
+            return route.fulfill(json={"sessions": [list_row(session) for session in self.search_rows],
+                                       "total": len(self.search_rows)})
         if path == "/api/sessions" and request.method == "GET":
             return route.fulfill(json={"sessions": [summary(session["id"], panel=True) for session in SESSIONS],
                                        "total": len(SESSIONS)})
@@ -283,7 +284,7 @@ class BandFake:
         if path == "/cogito/search":
             return route.fulfill(json={
                 "results": [], "navigation_results": [],
-                "session_results": [session_result(session) for session in SESSIONS]})
+                "session_results": [session_result(session) for session in self.search_rows]})
         if path == "/api/folders":
             return route.fulfill(json={"folders": [FOLDER], "sessions": {}})
         if path in ("/api/planner/folders/f0", "/api/planner/folders/f1"):
@@ -615,6 +616,27 @@ def scenario(probe):
                     width: rect.width, height: rect.height};
           });
         }""")
+
+    def search_again(page, ctx):
+        open_page(page, ctx)
+        fake = fake_of(page)
+        fake.search_rows = SESSIONS[:1]
+        dialog = open_modal(page)
+        dialog.get_by_placeholder(PH).fill(QUERY)
+        expect(dialog.locator(".search-desk-row")).to_have_count(1)
+        confirm(page, dialog, 0)
+        wait_ring(page, EXCERPTS[1005])
+        band(page).locator("[data-search-band-list]").click()
+        dialog.wait_for()
+        fake.search_rows = SESSIONS[:2]
+        dialog.get_by_placeholder(PH).fill("찾은")
+        expect(dialog.locator(".search-desk-row")).to_have_count(2)
+        confirm(page, dialog, 1)
+        wait_position(page, "세션 2/2")
+        wait_ring(page, EXCERPTS[2005])
+        expect(band(page).locator("[data-search-band-query]")).to_have_text("찾은")
+        settle(page)
+        require(any(item["text"] == "찾은" for item in highlight_ranges(page)), "새 검색어 표시 누락")
 
     def arrival(page, ctx):
         open_result(page, ctx, 0)
@@ -1200,6 +1222,7 @@ def scenario(probe):
         require(box.input_value() == LONG_QUERY, "넓은 폭으로 돌아오자 검색어가 사라짐")
         return None
 
+    probe.state("band-search-again", search_again, allow=BASE_ALLOW, widths=[1440, 390], themes=["light"])
     probe.state("band-arrival", arrival, allow=BASE_ALLOW,
                 widths=[1440, 769, 390], themes=["light", "dark"])
     probe.state("band-next-session", next_session, allow=BASE_ALLOW,

@@ -380,4 +380,31 @@ describe("search result band", () => {
     expect(band()).not.toBeNull();
     expect(bandPosition()).toBe("세션 1/2");
   });
+
+  it("재검색으로 다른 세션을 열 때 새 탐색과 초점 요청을 함께 유지한다", async () => {
+    loadStore({ query: "새말", rows: [row("session-c"), row("session-d", {
+      matches: [{ event_id: 40, event_type: "user_message", excerpt: "새말" }],
+    })] });
+    useDashboardStore.getState().setActiveSession("session-a");
+    useSearchSessionStore.getState().setExploration("옛말", "all", createSearchResultContext([row("session-a")]));
+    let finish!: () => void;
+    const opening = new Promise<void>((resolve) => { finish = resolve; });
+    view = renderBand({ onOpenSession: vi.fn(async (id: string, eventId: number) => {
+      useDashboardStore.getState().setActiveSession(id);
+      await opening;
+      useDashboardStore.getState().setFocusEventId(eventId, id, "event");
+      return true;
+    }) });
+
+    await confirmRow(1);
+    const settledQueries: (string | undefined)[] = [];
+    const unsubscribe = useSearchSessionStore.subscribe((state, previous) => {
+      if (previous.openingSessionId && !state.openingSessionId) settledQueries.push(state.exploration?.query);
+    });
+    await act(async () => { finish(); });
+    unsubscribe();
+    expect(settledQueries).toEqual(["새말"]);
+    expect(useDashboardStore.getState().focusEventId).toBe(40);
+    expect(bandPosition()).toBe("세션 2/2");
+  });
 });

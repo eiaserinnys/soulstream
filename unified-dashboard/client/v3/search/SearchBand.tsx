@@ -63,11 +63,7 @@ export function SearchBand() {
         trackUiEvent: actions.trackUiEvent,
         markEntry: actions.markEntry,
       });
-      if (outcome === null || !(await outcome.opened)) return;
-      useSearchSessionStore.getState().setExploration(exploration.query, exploration.scope, {
-        ...context,
-        matchIndex: outcome.matchIndex,
-      });
+      await outcome?.opened;
     } finally {
       opening.current = false;
     }

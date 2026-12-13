@@ -16,7 +16,6 @@ import {
 } from "@seosoyoung/soul-ui";
 import { Search, X } from "lucide-react";
 import {
-  selectSearchResult,
   type ChatFocusTarget,
 } from "@soulstream/search-contract";
 import { useSessionSearch } from "../hooks/useSessionSearch";
@@ -244,11 +243,6 @@ export function V3SearchModal({
     selectTarget(rowIndex, outcome.matchIndex);
     void outcome.opened.then((opened) => {
       if (!opened) return;
-      useSearchSessionStore.getState().setExploration(
-        query,
-        scope,
-        selectSearchResult(context, rowIndex, outcome.matchIndex),
-      );
       onOpened?.();
       onOpenChange(false);
     });

@@ -37,11 +37,15 @@ export interface SearchConfirmOutcome {
   readonly opened: Promise<boolean>;
 }
 
-function settleOpening(sessionId: string, matchIndex: number, opened: boolean): boolean {
+function settleOpening(input: SearchConfirmInput, matchIndex: number, opened: boolean): boolean {
   const store = useSearchSessionStore.getState();
+  if (opened) {
+    store.setExploration(input.query, input.scope, { rows: input.rows, rowIndex: input.rowIndex, matchIndex });
+    return true;
+  }
+  const sessionId = input.rows[input.rowIndex].session_id;
   const exploration = store.exploration;
-  const followed = opened || useDashboardStore.getState().activeSessionKey === sessionId;
-  if (exploration !== null && followed) {
+  if (exploration !== null && useDashboardStore.getState().activeSessionKey === sessionId) {
     const rowIndex = exploration.context.rows.findIndex(row => row.session_id === sessionId);
     if (rowIndex >= 0
       && (rowIndex !== exploration.context.rowIndex || matchIndex !== exploration.context.matchIndex)) {
@@ -53,7 +57,7 @@ function settleOpening(sessionId: string, matchIndex: number, opened: boolean): 
     }
   }
   store.endOpening(sessionId);
-  return opened;
+  return false;
 }
 
 export function confirmSearchResult(input: SearchConfirmInput): SearchConfirmOutcome | null {
@@ -80,7 +84,7 @@ export function confirmSearchResult(input: SearchConfirmInput): SearchConfirmOut
   store.beginOpening(row.session_id);
   const opened = Promise.resolve(
     input.openSessionById(row.session_id, focus.eventId, input.knownSession, focus.target),
-  ).then(result => settleOpening(row.session_id, matchIndex, result !== false));
+  ).then(result => settleOpening(input, matchIndex, result !== false));
   return {
     row,
     matchIndex,
