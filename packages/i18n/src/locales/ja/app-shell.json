@@ -92,8 +92,6 @@
     "noSearchHistoryYet": "検索履歴はまだありません。",
     "recentSearchValue1": "最近の検索、{{value1}}",
     "recentlyViewedSessions": "最近見たセッション",
-    "searchInFolder": "フォルダー内を検索",
-    "searchOnlyInValue1": "{{value1}} フォルダー内だけを検索",
     "loadMoreSearchResults": "検索結果をさらに読み込む",
     "searchMoreBroadly": "検索範囲を広げる"
   },

@@ -92,8 +92,6 @@
     "noSearchHistoryYet": "暂无搜索记录。",
     "recentSearchValue1": "最近搜索，{{value1}}",
     "recentlyViewedSessions": "最近查看的会话",
-    "searchInFolder": "在文件夹内搜索",
-    "searchOnlyInValue1": "仅搜索文件夹 {{value1}}",
     "loadMoreSearchResults": "加载更多搜索结果",
     "searchMoreBroadly": "扩大搜索范围"
   },

@@ -40,14 +40,6 @@ export interface SessionMessageSearchStatus {
   dbCancelFailed: boolean;
 }
 
-export type SearchNavigationResult = {
-  kind: 'folder';
-  id: string;
-  title: string;
-  folderId: string;
-  projectPageId: string;
-};
-
 type SessionListPayload = {
   sessions?: Array<Record<string, unknown>>;
   sessionList?: Array<Record<string, unknown>>;

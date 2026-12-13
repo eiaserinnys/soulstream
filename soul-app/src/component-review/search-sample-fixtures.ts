@@ -150,7 +150,13 @@ export function searchSampleApi() {
   const search = typeof window === 'undefined' ? '' : window.location?.search ?? '';
   const params = new URLSearchParams(search);
   const scenario = params.get('searchSample');
-  if (scenario !== '1' && scenario !== 'empty' && scenario !== 'error' && scenario !== 'late') {
+  if (
+    scenario !== '1'
+    && scenario !== 'empty'
+    && scenario !== 'error'
+    && scenario !== 'late'
+    && scenario !== 'loading'
+  ) {
     return {};
   }
   const titleLayout = params.get('searchTitleSample') === '1';
@@ -159,6 +165,9 @@ export function searchSampleApi() {
     authFetch: async (url: string) => {
       const request = new URL(url, 'https://review.invalid');
       const query = request.searchParams.get('q') ?? '';
+      if (scenario === 'loading') {
+        return new Promise<Response>(() => undefined);
+      }
       if (!query.includes('sample')) {
         return new Response(JSON.stringify({}), { headers: { 'Content-Type': 'application/json' } });
       }
@@ -186,6 +195,14 @@ export function searchSampleApi() {
   });
   return {
     searchSessionMessages,
+    getSessionEvent: async (sessionId: string, eventId: number) => ({
+      id: String(eventId),
+      type: 'assistant_message' as const,
+      data: {
+        session_id: sessionId,
+        text: `원문 보기 예시 본문 sample ${eventId}`,
+      },
+    }),
     getSessionsByIds: async (sessionIds: readonly string[]) =>
       sampleSearchSessions.filter((session) => sessionIds.includes(session.agentSessionId)),
     searchSessions: async ({ query }: { query: string }) => {

@@ -92,6 +92,7 @@ export function toSession(raw: Record<string, unknown> | null | undefined): Sess
     ...(Array.isArray(pick(raw, 'persistentReportMachineClosed', 'persistent_report_machine_closed'))
       ? { persistentReportMachineClosed: pick<Session['persistentReportMachineClosed']>(raw, 'persistentReportMachineClosed', 'persistent_report_machine_closed') } : {}),
     cardId: raw.cardId as string | null | undefined,
+    cardTitle: nullableStringField(raw, 'cardTitle', 'card_title'),
     displayName: (pick<string | null>(raw, 'displayName', 'display_name') ?? null),
     status: pick<string>(raw, 'status') ?? 'unknown',
     lastEventId: normalizeEventId(pick(raw, 'lastEventId', 'last_event_id')),

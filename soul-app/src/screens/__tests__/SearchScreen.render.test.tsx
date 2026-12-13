@@ -1,5 +1,7 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { FlatList } from 'react-native';
 import { SearchScreen } from '../SearchScreen';
+import { applySearchKeyboardCommand } from '../../store/searchKeyboardCommands';
 import { useSearchStore } from '../../store/searchStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -131,11 +133,9 @@ afterEach(() => {
 
 test('전체 스코프는 세션과 대화 결과를 한 목록으로 보여 주고 행·펼친 일치·키보드로 연다', async () => {
   const onOpenSession = jest.fn();
-  const onOpenFolder = jest.fn();
   const screen = render(
     <SearchScreen
       onOpenSession={onOpenSession}
-      onOpenFolder={onOpenFolder}
       autoFocus={false}
     />,
   );
@@ -164,14 +164,6 @@ test('전체 스코프는 세션과 대화 결과를 한 목록으로 보여 주
     expect.any(Number),
   );
 
-  onOpenSession.mockClear();
-  act(() => {
-    useSearchStore.getState().selectRowSession('session-2');
-    useSearchStore.getState().setSelectedResultIndex(1);
-    useSearchStore.getState().requestActivateSelection();
-  });
-  expect(onOpenSession).toHaveBeenCalledWith('session-2', 44);
-
   fireEvent.press(screen.getByLabelText('검색 필터'));
   fireEvent.press(screen.getByLabelText('턴 요약 포함'));
   fireEvent.press(screen.getByLabelText('하이라이트 포함'));
@@ -187,6 +179,91 @@ test('전체 스코프는 세션과 대화 결과를 한 목록으로 보여 주
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
   });
+});
+
+test('화살표 명령은 행 목록에서 다음 세션을 고르고 Enter로 그 세션을 연다', async () => {
+  useSearchStore.getState().openTabletSearch();
+  const onOpenSession = jest.fn();
+  const screen = render(
+    <SearchScreen tablet onOpenSession={onOpenSession} autoFocus={false} />,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  const initial = screen.getAllByTestId('search-session-row');
+  expect(initial[0]!.props.accessibilityState).toMatchObject({ selected: true });
+  expect(initial[1]!.props.accessibilityState).toMatchObject({ selected: false });
+
+  act(() => {
+    applySearchKeyboardCommand({ input: 'ArrowDown', command: false });
+  });
+  const moved = screen.getAllByTestId('search-session-row');
+  expect(moved[0]!.props.accessibilityState).toMatchObject({ selected: false });
+  expect(moved[1]!.props.accessibilityState).toMatchObject({ selected: true });
+
+  act(() => {
+    applySearchKeyboardCommand({ input: 'Enter', command: false });
+  });
+  expect(onOpenSession).toHaveBeenCalledWith('session-2', 44);
+  await settleTimers();
+});
+
+test('아이패드 목록은 화살표로 옮길 때만 스크롤하고 폰은 첫 행을 고르지 않는다', async () => {
+  const scrollToIndex = jest.spyOn(
+    FlatList.prototype as unknown as {
+      scrollToIndex: (params: unknown) => void;
+    },
+    'scrollToIndex',
+  ).mockImplementation(() => undefined);
+  useSearchStore.getState().openTabletSearch();
+  mockUseSessionSearch.mockReturnValue(hookState());
+  const screen = render(
+    <SearchScreen tablet onOpenSession={jest.fn()} autoFocus={false} />,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  scrollToIndex.mockClear();
+
+  const [first, second] = defaultRows();
+  const third: SessionSearchRow = {
+    session_id: 'session-3',
+    session: null,
+    matches: [{
+      event_id: 45,
+      event_type: 'assistant_message',
+      excerpt: 'Third session excerpt',
+      source: 'message',
+    }],
+  };
+  mockUseSessionSearch.mockReturnValue(hookState({ rows: [first!, second!, third] }));
+  await act(async () => {
+    screen.rerender(
+      <SearchScreen tablet onOpenSession={jest.fn()} autoFocus={false} />,
+    );
+  });
+  expect(scrollToIndex).not.toHaveBeenCalled();
+
+  act(() => {
+    applySearchKeyboardCommand({ input: 'ArrowDown', command: false });
+  });
+  expect(scrollToIndex).toHaveBeenCalledTimes(1);
+  screen.unmount();
+  scrollToIndex.mockRestore();
+
+  mockUseSessionSearch.mockReturnValue(hookState());
+  const phone = render(
+    <SearchScreen onOpenSession={jest.fn()} autoFocus={false} />,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  for (const row of phone.getAllByTestId('search-session-row')) {
+    expect(row.props.accessibilityState?.selected).not.toBe(true);
+  }
+  phone.unmount();
+  await settleTimers();
 });
 
 test('최근 세션은 캐시에 없는 id만 한 번에 받아 오고 피드 후보를 늘리지 않는다', async () => {
@@ -334,8 +411,9 @@ test('일부 검색 경로가 실패하면 다른 경로 결과가 있어도 오
     await Promise.resolve();
   });
 
-  expect(screen.getByText('일부 검색 경로를 불러오지 못했습니다: 대화 검색 실패'))
+  expect(screen.getByText('일부 검색을 끝내지 못했습니다. 다시 검색해 주세요.'))
     .toBeTruthy();
+  expect(screen.queryByText(/대화 검색 실패/)).toBeNull();
 });
 
 test('세션 수화 전에도 lexical 결과를 열고 확장 순위 변경 뒤 선택 세션을 보존한다', async () => {
@@ -376,9 +454,6 @@ test('세션 수화 전에도 lexical 결과를 열고 확장 순위 변경 뒤 
   expect(onOpenSession).toHaveBeenCalledWith('session-b', 82);
   expect(useSearchStore.getState().selectedRowSessionId).toBe('session-b');
 
-  await act(async () => {
-    useSearchStore.getState().setSelectedResultIndex(1);
-  });
   mockUseSessionSearch.mockReturnValue(hookState({
     rows: [...rows].reverse(),
     searchStatus: null,
@@ -388,7 +463,6 @@ test('세션 수화 전에도 lexical 결과를 열고 확장 순위 변경 뒤 
     screen.rerender(<SearchScreen tablet onOpenSession={onOpenSession} autoFocus={false} />);
   });
 
-  expect(useSearchStore.getState().selectedResultIndex).toBe(0);
   expect(useSearchStore.getState().selectedRowSessionId).toBe('session-b');
 
   mockUseSessionSearch.mockReturnValue(hookState({
@@ -399,7 +473,6 @@ test('세션 수화 전에도 lexical 결과를 열고 확장 순위 변경 뒤 
   await act(async () => {
     screen.rerender(<SearchScreen tablet onOpenSession={onOpenSession} autoFocus={false} />);
   });
-  expect(useSearchStore.getState().selectedResultIndex).toBe(0);
   expect(useSearchStore.getState().selectedRowSessionId).toBe('session-b');
 
   onOpenSession.mockClear();

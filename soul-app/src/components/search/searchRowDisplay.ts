@@ -105,7 +105,7 @@ export function resolveSearchRowDisplay({
     ? leadSearchExcerpt(rawExcerpt, query)
     : '';
   const meta = [
-    row.session?.card_title,
+    row.session?.card_title ?? session?.cardTitle,
     row.session?.agent_name ?? session?.agentName,
     showFolder ? row.session?.folder_name ?? folderName : null,
   ]

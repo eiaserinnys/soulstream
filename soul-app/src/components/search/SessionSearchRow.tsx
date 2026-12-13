@@ -259,10 +259,15 @@ export function SessionSearchRowSkeleton({
 }: {
   rows?: number;
 }) {
+  const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   return (
-    <View testID="search-row-skeleton" accessibilityLabel="loading" style={styles.skeletonList}>
+    <View
+      testID="search-row-skeleton"
+      accessibilityLabel={translate('app-sessions:search.titleLoading')}
+      style={styles.skeletonList}
+    >
       {Array.from({ length: rows }, (_, index) => (
         <AppGlassCard key={index} role="glassCard" style={styles.card}>
           <View style={styles.row}>

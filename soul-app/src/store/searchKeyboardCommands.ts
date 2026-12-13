@@ -7,7 +7,6 @@ export interface SearchKeyboardCommand {
 
 export function applySearchKeyboardCommand(
   event: SearchKeyboardCommand,
-  resultCount: number,
 ): void {
   const store = useSearchStore.getState();
   const input = event.input.toLowerCase();
@@ -16,17 +15,22 @@ export function applySearchKeyboardCommand(
     return;
   }
   if (!store.tabletActive) return;
-  if (event.input === 'ArrowDown') {
-    store.setSelectedResultIndex(
-      Math.min(Math.max(0, resultCount - 1), store.selectedResultIndex + 1),
-    );
+  if (event.input === 'ArrowDown' || event.input === 'ArrowUp') {
+    const sessionIds = store.resultSessionIds;
+    if (sessionIds.length === 0) return;
+    const currentIndex = store.selectedRowSessionId === null
+      ? -1
+      : sessionIds.indexOf(store.selectedRowSessionId);
+    const nextIndex = event.input === 'ArrowDown'
+      ? Math.min(sessionIds.length - 1, currentIndex + 1)
+      : Math.max(0, currentIndex < 0 ? 0 : currentIndex - 1);
+    const nextSessionId = sessionIds[nextIndex];
+    if (nextSessionId === undefined || nextSessionId === store.selectedRowSessionId) return;
+    store.selectRowSession(nextSessionId);
+    store.requestSelectionScroll();
     return;
   }
-  if (event.input === 'ArrowUp') {
-    store.setSelectedResultIndex(Math.max(0, store.selectedResultIndex - 1));
-    return;
-  }
-  if (event.input === 'Enter' && resultCount > 0) {
+  if (event.input === 'Enter' && store.resultSessionIds.length > 0) {
     store.requestActivateSelection();
     return;
   }

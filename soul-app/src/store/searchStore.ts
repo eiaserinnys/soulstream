@@ -36,10 +36,10 @@ interface SearchState {
   tabletActive: boolean;
   focusRequestId: number;
   activationRequestId: number;
-  selectedResultIndex: number;
   selectedRowSessionId: string | null;
   expandedRowSessionIds: string[];
-  resultCount: number;
+  resultSessionIds: string[];
+  scrollSelectionRequestId: number;
   arrival: SearchArrival | null;
   setQuery(query: string): void;
   setScope(scope: SearchScope): void;
@@ -53,10 +53,10 @@ interface SearchState {
   closeTabletSearch(): void;
   requestSearchFocus(): void;
   requestActivateSelection(): void;
-  setSelectedResultIndex(index: number): void;
   selectRowSession(sessionId: string | null): void;
+  requestSelectionScroll(): void;
   toggleRowSessionExpanded(sessionId: string): void;
-  setResultCount(count: number): void;
+  setResultSessionIds(sessionIds: string[]): void;
   setArrival(arrival: SearchArrival): void;
   clearArrival(sessionId?: string): void;
   reset(): void;
@@ -73,10 +73,10 @@ const runtimeInitial = {
   tabletActive: false,
   focusRequestId: 0,
   activationRequestId: 0,
-  selectedResultIndex: 0,
   selectedRowSessionId: null as string | null,
   expandedRowSessionIds: [] as string[],
-  resultCount: 0,
+  resultSessionIds: [] as string[],
+  scrollSelectionRequestId: 0,
   arrival: null as SearchArrival | null,
 };
 
@@ -112,25 +112,21 @@ export const useSearchStore = create<SearchState>()(
       recentSessionIds: [],
       setQuery: (query) => set({
         query,
-        selectedResultIndex: 0,
         selectedRowSessionId: null,
         expandedRowSessionIds: [],
       }),
       setScope: (scope) => set({
         scope,
-        selectedResultIndex: 0,
         selectedRowSessionId: null,
         expandedRowSessionIds: [],
       }),
       setFilters: (filters) => set((state) => ({
         filters: { ...state.filters, ...filters },
-        selectedResultIndex: 0,
         selectedRowSessionId: null,
         expandedRowSessionIds: [],
       })),
       resetFilters: () => set({
         filters: { ...DEFAULT_SEARCH_FILTERS },
-        selectedResultIndex: 0,
         selectedRowSessionId: null,
         expandedRowSessionIds: [],
       }),
@@ -148,7 +144,6 @@ export const useSearchStore = create<SearchState>()(
       closeTabletSearch: () => set({
         tabletActive: false,
         query: '',
-        selectedResultIndex: 0,
         selectedRowSessionId: null,
         expandedRowSessionIds: [],
       }),
@@ -159,14 +154,16 @@ export const useSearchStore = create<SearchState>()(
       requestActivateSelection: () => set((state) => ({
         activationRequestId: state.activationRequestId + 1,
       })),
-      setSelectedResultIndex: (selectedResultIndex) => set({ selectedResultIndex }),
       selectRowSession: (selectedRowSessionId) => set({ selectedRowSessionId }),
+      requestSelectionScroll: () => set((state) => ({
+        scrollSelectionRequestId: state.scrollSelectionRequestId + 1,
+      })),
       toggleRowSessionExpanded: (sessionId) => set((state) => ({
         expandedRowSessionIds: state.expandedRowSessionIds.includes(sessionId)
           ? state.expandedRowSessionIds.filter((id) => id !== sessionId)
           : [...state.expandedRowSessionIds, sessionId],
       })),
-      setResultCount: (resultCount) => set({ resultCount }),
+      setResultSessionIds: (resultSessionIds) => set({ resultSessionIds }),
       setArrival: (arrival) => set({ arrival }),
       clearArrival: (sessionId) => set((state) => (
         sessionId !== undefined && state.arrival?.sessionId !== sessionId
@@ -201,7 +198,6 @@ subscribeAuthScope(() => {
   useSearchStore.setState({
     query: '',
     tabletActive: false,
-    selectedResultIndex: 0,
     selectedRowSessionId: null,
     expandedRowSessionIds: [],
     arrival: null,

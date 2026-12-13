@@ -43,7 +43,6 @@
     "clearFilter": "清除筛选：{{label}}",
     "backend": "后端",
     "period": "时间范围",
-    "utterance": "发言类型",
     "utteranceTypes": "发言类型",
     "today": "今天",
     "thirtyDays": "30 天",

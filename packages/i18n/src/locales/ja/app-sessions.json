@@ -43,7 +43,6 @@
     "clearFilter": "フィルターを解除：{{label}}",
     "backend": "バックエンド",
     "period": "期間",
-    "utterance": "発言の種類",
     "utteranceTypes": "発言の種類",
     "today": "今日",
     "thirtyDays": "30日",

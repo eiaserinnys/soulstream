@@ -43,7 +43,6 @@
     "clearFilter": "{{label}} 필터 해제",
     "backend": "백엔드",
     "period": "기간",
-    "utterance": "발화",
     "utteranceTypes": "발화 종류",
     "today": "오늘",
     "thirtyDays": "30일",

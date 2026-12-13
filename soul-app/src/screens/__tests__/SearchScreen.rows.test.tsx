@@ -95,6 +95,17 @@ function hookState(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function jsonResponse(body: unknown, status = 200): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: status >= 400 ? 'Internal Server Error' : 'OK',
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+    headers: new Headers({ 'Content-Type': 'application/json' }),
+  } as Response;
+}
+
 function seedSession(overrides: Record<string, unknown> = {}) {
   useSessionStore.getState().setSessions([{
     agentSessionId: SESSION_ID,
@@ -171,6 +182,86 @@ test('펼친 일치의 원문 보기는 이벤트 전체 글을 보여 준다', 
   expect(useSearchStore.getState().arrival).toBeNull();
 });
 
+test('원문 보기의 늦은 응답은 지금 연 창만 채우고 닫은 창을 다시 열지 않는다', async () => {
+  mockUseSessionSearch.mockReturnValue(hookState({ rows: [row()] }));
+  const pending: Array<(response: Response) => void> = [];
+  global.fetch = jest.fn(() => new Promise<Response>((resolve) => {
+    pending.push(resolve);
+  })) as unknown as typeof fetch;
+  const screen = render(<SearchScreen onOpenSession={jest.fn()} autoFocus={false} />);
+
+  fireEvent.press(screen.getByTestId('search-session-row-expand'));
+  fireEvent.press(screen.getAllByTestId('search-session-match-source')[0]!);
+  await waitFor(() => expect(pending).toHaveLength(1));
+  fireEvent.press(screen.getByTestId('search-arrival-close-record'));
+
+  fireEvent.press(screen.getAllByTestId('search-session-match-source')[1]!);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  await act(async () => {
+    pending[0]!(jsonResponse({ id: 10, event: { data: { content: '첫 번째 원문' } } }));
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(screen.queryByText('첫 번째 원문')).toBeNull();
+
+  await act(async () => {
+    pending[1]!(jsonResponse({ id: 20, event: { data: { content: '두 번째 원문' } } }));
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(screen.getByText('두 번째 원문')).toBeTruthy();
+
+  fireEvent.press(screen.getByTestId('search-arrival-close-record'));
+  fireEvent.press(screen.getAllByTestId('search-session-match-source')[0]!);
+  await waitFor(() => expect(pending).toHaveLength(3));
+  fireEvent.press(screen.getByTestId('search-arrival-close-record'));
+  await act(async () => {
+    pending[2]!(jsonResponse({ id: 10, event: { data: { content: '닫은 뒤 늦은 원문' } } }));
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(screen.queryByText('닫은 뒤 늦은 원문')).toBeNull();
+});
+
+test('긴 발췌는 찾은 낱말 앞을 줄이고 펼친 일치에 출처 이름을 보인다', () => {
+  const longExcerpt = `${'가'.repeat(100)}needle 꼬리`;
+  mockUseSessionSearch.mockReturnValue(hookState({
+    rows: [row({
+      matches: [{
+        event_id: 10,
+        event_type: 'turn_summary',
+        excerpt: longExcerpt,
+        source: 'turn_summary',
+      }, {
+        event_id: 20,
+        event_type: 'session_highlight',
+        excerpt: 'needle 하이라이트',
+        source: 'highlight',
+      }, {
+        event_id: 30,
+        event_type: 'session_story',
+        excerpt: 'needle 줄거리',
+        source: 'story',
+      }, {
+        event_id: 40,
+        event_type: 'assistant_message',
+        excerpt: 'needle 응답',
+        source: 'message',
+      }],
+    })],
+  }));
+  const screen = render(<SearchScreen onOpenSession={jest.fn()} autoFocus={false} />);
+
+  expect(screen.getByText(/…가{6}needle 꼬리/)).toBeTruthy();
+  fireEvent.press(screen.getByTestId('search-session-row-expand'));
+
+  expect(screen.getByText(longExcerpt)).toBeTruthy();
+  expect(screen.getByText('턴 요약')).toBeTruthy();
+  expect(screen.getByText('하이라이트')).toBeTruthy();
+  expect(screen.getByText('줄거리')).toBeTruthy();
+  expect(screen.getByText('응답')).toBeTruthy();
+});
+
 test('추가 응답이 와도 펼친 행과 고른 행은 같은 세션으로 남는다', async () => {
   const secondRow = row({
     session_id: 'session-bravo',
@@ -203,7 +294,7 @@ test('추가 응답이 와도 펼친 행과 고른 행은 같은 세션으로 �
     }],
   });
   mockUseSessionSearch.mockReturnValue(hookState({ rows: [row(), secondRow] }));
-  const screen = render(<SearchScreen onOpenSession={jest.fn()} autoFocus={false} />);
+  const screen = render(<SearchScreen tablet onOpenSession={jest.fn()} autoFocus={false} />);
 
   fireEvent.press(screen.getAllByTestId('search-session-row-expand')[1]!);
   fireEvent.press(screen.getByLabelText(/^Bravo session, 완료/));
@@ -220,7 +311,7 @@ test('추가 응답이 와도 펼친 행과 고른 행은 같은 세션으로 �
     })],
   }));
   await act(async () => {
-    screen.rerender(<SearchScreen onOpenSession={jest.fn()} autoFocus={false} />);
+    screen.rerender(<SearchScreen tablet onOpenSession={jest.fn()} autoFocus={false} />);
   });
 
   expect(screen.getByText('bravo second excerpt')).toBeTruthy();

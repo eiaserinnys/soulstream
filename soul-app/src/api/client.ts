@@ -60,7 +60,6 @@ export type {
 export type {
   SessionMessageSearchResponse,
   SessionMessageSearchStatus,
-  SearchNavigationResult,
   SessionMetadataSearchPage,
 } from './searchEndpoints';
 export type { FeedPage } from './feedPage';

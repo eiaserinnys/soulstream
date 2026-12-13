@@ -156,7 +156,6 @@ def capture_search(browser, site, output, results, failures):
 
 TABLET_SEARCH_ENDS = {
     "results": '[data-testid="search-session-row"]',
-    "recents": '[aria-label$="폴더로 검색 범위 제한"]',
 }
 COMPOSER_CLEARANCE = """(list, selector) => {
   const rows = [...list.querySelectorAll(selector)].filter(node => node.checkVisibility());

@@ -109,8 +109,8 @@ export function useSessionSearch(api: ApiClient | null): SessionSearchState {
     const controller = new AbortController();
     abortRef.current = controller;
     const isCurrent = () => sequence === sequenceRef.current && !controller.signal.aborted;
-    setSessionLoading(scope === 'sessions' && sessionResults.length === 0);
-    setMessageLoading(scope !== 'sessions' && contextChanged);
+    setSessionLoading(scope === 'sessions');
+    setMessageLoading(scope !== 'sessions');
     setExpansionPending(false);
     setExpansionFailed(false);
     if (contextChanged) {

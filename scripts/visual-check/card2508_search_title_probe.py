@@ -14,7 +14,6 @@ from ipad_parity_sessions import SEARCH_TITLE, open_title_results
 from parity_harness import BundleServer, PREFIX
 
 HEIGHTS = {360: 844, 390: 844, 834: 1210, 1210: 834}
-BASELINE_HEIGHTS = {360: (44, 70), 390: (44, 70), 834: (48, 82), 1210: (48, 82)}
 LONG_TITLE = '검색 결과에서 한 줄 말줄임으로 표시해야 하는 아주 길고 자세한 세션 제목입니다'
 EXCERPTS = (
     '검색어 sample이 들어간 긴 발췌입니다. 제목이 충분한 공간을 차지하는지 확인하기 위한 대화 내용입니다.',
@@ -37,9 +36,7 @@ def open_search(page, ctx):
     page.goto(f"{ctx['base_url']}{PREFIX}index.html?{SEARCH_TITLE}&theme={ctx['theme']}", wait_until='load')
     page.wait_for_timeout(2500)
     open_title_results(page, frame, width)
-    expect(page.get_by_test_id('search-session-projection-result')).to_have_count(2)
-    expect(page.get_by_test_id('search-message-result')).to_have_count(1)
-    expect(page.get_by_test_id('search-navigation-result')).to_have_count(1)
+    expect(page.get_by_test_id('search-session-row')).to_have_count(3)
 
 
 def metrics(page):
@@ -54,14 +51,21 @@ def metrics(page):
           scrollHeight: el.scrollHeight, clientHeight: el.clientHeight,
           rects: [...range.getClientRects()].map(r => ({top: r.top, bottom: r.bottom})) };
       };
-      const projections = [...document.querySelectorAll('[data-testid="search-session-projection-result"]')];
-      const text = (row, value) => [...row.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent === value);
-      const titles = [text(projections[0], '제목 없음'), text(projections[1], '%s')];
-      const excerpts = [text(projections[0], '%s'), text(projections[1], '%s')];
-      const badges = projections.map(row => text(row, '세션'));
-      return { titles: titles.map(read), excerpts: excerpts.map(read), badges: badges.map(read), projections: projections.map(read),
-        folder: read(document.querySelector('[data-testid="search-navigation-result"]')),
-        message: read(document.querySelector('[data-testid="search-message-result"]')) };
+      const rows = [...document.querySelectorAll('[data-testid="search-session-row"]')];
+      const findText = (value) => rows
+        .map(row => [...row.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent === value))
+        .find(Boolean) ?? null;
+      const rowOf = (el) => {
+        let node = el;
+        while (node && node.getAttribute('data-testid') !== 'search-session-row') node = node.parentElement;
+        return node;
+      };
+      const withRow = (el) => el ? { ...read(el), row: read(rowOf(el)) } : null;
+      return {
+        rows: rows.map(read),
+        titles: [withRow(findText('제목 없음')), withRow(findText('%s'))],
+        excerpts: ['%s', '%s'].map(value => withRow(findText(value))),
+      };
     }""" % (LONG_TITLE, *EXCERPTS))
 
 
@@ -74,17 +78,22 @@ def note(ctx, **values):
 
 def assert_layout(page, width):
     values = metrics(page)
-    for title, excerpt, badge, row in zip(values['titles'], values['excerpts'], values['badges'], values['projections']):
-        assert abs(excerpt['left'] - title['left']) <= 1, f"제목 {title['left']}px, 발췌 {excerpt['left']}px, 차이 {abs(excerpt['left'] - title['left'])}px"
-        assert abs(title['height'] - float(title['lineHeight'].removesuffix('px'))) <= 1, title
-        assert title['overflow'] == 'ellipsis' and title['width'] >= values['titles'][0]['textWidth'], title
-        assert excerpt['clamp'] == '2' and excerpt['overflow'] == 'ellipsis' and excerpt['height'] <= 2 * float(excerpt['lineHeight'].removesuffix('px')), excerpt
-        assert row['height'] == (96 if width < 600 else 104), row
-        assert excerpt['top'] - title['bottom'] == (11 if width < 600 else 13), (title, excerpt)
-        assert row['bottom'] - excerpt['bottom'] == (8 if width < 600 else 12), (row, excerpt)
-        assert badge['width'] == 64 and row['left'] >= 0 and row['right'] <= width, (badge, row)
-    assert values['titles'][1]['scrollWidth'] > values['titles'][1]['clientWidth'], values['titles'][1]
-    assert values['excerpts'][0]['scrollHeight'] > values['excerpts'][0]['clientHeight'], values['excerpts'][0]
+    assert len(values['rows']) == 3, values['rows']
+    for row in values['rows']:
+        assert row['height'] <= 160, row
+        assert row['left'] >= -1 and row['right'] <= width + 1, row
+    _, title_long = values['titles']
+    assert title_long and title_long['text'] == LONG_TITLE, values['titles']
+    title_line = float(title_long['lineHeight'].removesuffix('px'))
+    assert abs(title_long['height'] - title_line) <= 1, title_long
+    assert title_long['overflow'] == 'ellipsis', title_long
+    assert title_long['scrollWidth'] > title_long['clientWidth'], title_long
+    excerpt_long, _ = values['excerpts']
+    assert excerpt_long, values['excerpts']
+    excerpt_line = float(excerpt_long['lineHeight'].removesuffix('px'))
+    assert excerpt_long['overflow'] == 'ellipsis', excerpt_long
+    assert excerpt_long['scrollWidth'] > excerpt_long['clientWidth'], excerpt_long
+    assert excerpt_long['height'] <= excerpt_line + 1, excerpt_long
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not page.unexpected_errors, page.unexpected_errors
     return values
@@ -93,14 +102,12 @@ def assert_layout(page, width):
 def layout(page, ctx):
     open_search(page, ctx)
     values = assert_layout(page, ctx['width'])
-    folder, message = BASELINE_HEIGHTS[ctx['width']]
-    assert values['folder']['height'] == folder and values['message']['height'] == message, values
-    note(ctx, metrics=values, baselineHeights={'folder': folder, 'message': message})
+    note(ctx, metrics=values)
 
 
 def op14_focus(page, ctx):
     open_search(page, ctx)
-    row = page.get_by_test_id('search-session-projection-result').first
+    row = page.get_by_test_id('search-session-row').first
     row.focus()
     expect(row).to_be_focused()
     row.click()
@@ -136,7 +143,7 @@ def op18_resize(page, ctx):
         page.wait_for_timeout(1000)
         field = page.get_by_test_id('session-search-input').filter(visible=True).first
         expect(field).to_have_value('sample')
-        expect(page.get_by_test_id('search-session-projection-result')).to_have_count(2)
+        expect(page.get_by_test_id('search-session-row')).to_have_count(3)
         values = assert_layout(page, width)
         seen.append({'width': width, 'titleWidths': [title['width'] for title in values['titles']]})
     note(ctx, resized=seen, query='sample')
@@ -149,7 +156,7 @@ def scenario(probe):
     probe.base_url = server.base
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce', service_workers='block')
     outside = tuple({'rule': rule,
-                     'selector': ':not([data-testid="search-session-projection-result"]):not([data-testid="search-session-projection-result"] *):not([data-testid="search-message-result"]):not([data-testid="search-message-result"] *):not([data-testid="search-navigation-result"]):not([data-testid="search-navigation-result"] *)',
+                     'selector': ':not([data-testid="search-session-row"]):not([data-testid="search-session-row"] *)',
                      'why': '대상 밖 기존 결함: 검색 결과 목록 뒤에 있는 앱 셸 화면'}
                     for rule in ('contrast', 'overlap', 'clipped-text', 'h-overflow'))
     outside += ({'rule': 'console-error', 'selector': 'console',

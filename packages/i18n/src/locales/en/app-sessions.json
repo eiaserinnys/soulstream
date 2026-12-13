@@ -43,7 +43,6 @@
     "clearFilter": "Clear filter: {{label}}",
     "backend": "Backend",
     "period": "Date range",
-    "utterance": "Message types",
     "utteranceTypes": "Message types",
     "today": "Today",
     "thirtyDays": "30 days",

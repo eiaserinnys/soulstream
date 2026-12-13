@@ -18,6 +18,7 @@ export function SearchRecents({
   folders,
   currentFolder,
   folderId,
+  titlePendingSessionIds,
   styles,
   t,
   onQuery,
@@ -31,6 +32,7 @@ export function SearchRecents({
   folders: Folder[];
   currentFolder: Folder | undefined;
   folderId: string | null;
+  titlePendingSessionIds: readonly string[];
   styles: ReturnType<typeof makeSearchScreenStyles>;
   t: DesignTokens;
   onQuery(query: string): void;
@@ -86,7 +88,7 @@ export function SearchRecents({
                 showFolder
                 scope="sessions"
                 query=""
-                titlePending={!session}
+                titlePending={titlePendingSessionIds.includes(sessionId)}
                 onOpen={() => onOpenSession(sessionId)}
                 onToggleExpanded={() => undefined}
                 onOpenSource={() => undefined}

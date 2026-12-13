@@ -57,6 +57,8 @@ export interface Session {
   persistentReport?: PersistentReportEntry[];
   persistentReportMachineClosed?: PersistentReportMachineClosed[];
   cardId?: string | null;
+  /** /api/sessions가 카드 이름을 함께 보내는 서버에서만 채워진다. */
+  cardTitle?: string | null;
   /** server: agent_session_id. 세션의 정본 식별자. */
   agentSessionId: string;
   /** 표시명. null/미지정 시 last_message.preview 또는 "제목 없는 세션" fallback. */

@@ -8,12 +8,17 @@
 - results: 행 한 줄 넘침과 찾은 낱말이 3줄 안에 보이는지, 펼친 글이 잘리지 않는지,
   필터 창 초기화·적용 단추가 화면 안에서 눌리는지 (390/834/1210, 밝은/어두운)
 - idle: 빈 입력에서 최근 검색 칩과 지우기 단추, 최근 본 세션 행이 보이는지 (390, 밝은)
-- empty: 결과가 없을 때 0건 안내 (390, 밝은)
+- empty: 결과가 없을 때 0건 안내와 보관 기간 안내 (390, 밝은)
 - error: 실패 안내와 다시 시도 눌림 (390, 밝은)
 - late: 늦게 오는 추가 응답에도 펼친 행이 유지되고 새 행이 더해지는지 (390, 밝은)
+- filter: 필터 창의 보관 기간 안내와 초기화·적용 단추가 화면 안에 있는지 (390, 밝은)
+- chip: 사고 기록을 켠 뒤 칩 옆 보관 기간 안내가 보이는지 (390, 밝은)
+- source: 펼친 일치의 원문 보기 창이 예시 본문을 보이는지 (390, 밝은)
+- loading: 요청이 끝나기 전에 자리표시 행과 불러오는 중 표시가 보이는지 (390, 밝은)
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from playwright.sync_api import expect
@@ -26,6 +31,8 @@ ENTRY = 'section=entryShell&safeArea=fixture'
 LONG_ROW = '긴 발췌 공개 세션'
 URL_ROW = '긴 주소가 있는 공개 세션'
 LATE_ROW = '늦게 도착한 공개 세션'
+RETENTION_TEXT = '생각은 최근 7일 것만 검색됩니다'
+RETENTION_ROUTE = '**/api/admin/settings/search-index-retention'
 SHELL_BACKGROUND = (
     '[data-testid="home-session-composer-panel"], [data-testid="home-session-composer-panel"] *, '
     '[data-testid="home-session-composer-dock"], [data-testid="home-session-composer-dock"] *, '
@@ -56,13 +63,13 @@ ALLOW = (
     },
     {
         'rule': 'overlap',
-        'selector': '[data-testid="session-search-results"], [data-testid="session-search-results"] *',
-        'why': '검색 목록이 화면 아래에 떠 있는 세션 입력창과 뒤 게시판 위를 지난다(운영과 같은 오버레이). 행 자체의 넘침과 찾은 낱말 위치는 시나리오가 따로 단언한다.',
+        'selector': '[data-testid="search-session-row"], [data-testid="search-session-row"] *',
+        'why': '목록의 행이 화면 아래에 떠 있는 세션 입력창과 뒤 게시판 위를 지난다(운영과 같은 오버레이). 목록 머리와 빈 안내는 대상 밖이며, 행 자체의 넘침과 찾은 낱말 위치는 시나리오가 따로 단언한다.',
     },
     {
         'rule': 'contrast',
-        'selector': '[data-testid="search-session-row"] *',
-        'why': '목록 아래쪽 행은 화면 바닥에 떠 있는 반투명 세션 입력창 아래를 지난다. 입력창이 덮은 구간의 화소 대비가 낮게 잡히며, 행 위쪽 글자색은 목록 위쪽 행과 같다.',
+        'selector': '[data-testid="search-session-row"] [dir="auto"]',
+        'why': '목록 아래쪽 행의 글자만 화면 바닥에 떠 있는 반투명 세션 입력창 아래를 지난다. 입력창이 덮은 구간의 화소 대비가 낮게 잡히며, 행 위쪽 글자색은 목록 위쪽 행과 같다.',
     },
     {
         'rule': 'row-mismatch',
@@ -73,6 +80,25 @@ ALLOW = (
         'rule': 'console-error',
         'selector': 'console',
         'why': '검색 화면 뒤 피드 견본이 외부 초상화 주소를 불러 이름 풀이에 실패한다. 검색 목록과 무관한 기존 견본 자원이다.',
+    },
+)
+FILTER_OVERLAY_ALLOW = (
+    {
+        'rule': 'contrast',
+        'selector': '[data-testid="session-search-results"], [data-testid="session-search-results"] *',
+        'why': '필터 창이 열린 동안 뒤 검색 화면 전체가 반투명 막에 가려져 화소 대비가 실제 글자색과 다르게 잡힌다. 창 자체의 글자와 단추는 시나리오가 따로 확인한다.',
+    },
+    {
+        'rule': 'overlap',
+        'selector': '[data-testid="session-search-results"], [data-testid="session-search-results"] *, [aria-label="피드, back"], h1',
+        'why': '필터 창의 막과 창이 뒤 검색 화면(목록과 머리줄) 위에 놓여 감사가 겹침으로 잡는다(운영과 같은 모달 오버레이).',
+    },
+)
+FILTER_BADGE_ALLOW = (
+    {
+        'rule': 'contrast',
+        'selector': '[aria-label^="검색 필터, 활성"] *',
+        'why': '검색 입력창의 필터 단추에 켜진 필터 수와 아이콘을 accent 색으로 그리는 기존 상태 표시다. 유리면 위 작은 글리프라 화소 대비가 3.2:1로 잡히며, 이 카드에서 검색 필드의 기본 표현을 바꾸지 않는다.',
     },
 )
 
@@ -195,8 +221,13 @@ def results(page, ctx):
 
 
 def empty(page, ctx):
-    open_search(page, ctx, 'empty')
+    open_filter_with_retention(page, ctx, 'empty')
+    page.get_by_label('검색 필터 적용', exact=True).click()
+    page.wait_for_timeout(1200)
     expect(page.get_by_text('검색 결과가 없습니다', exact=True)).to_be_visible(timeout=15000)
+    notice = page.get_by_test_id('search-retention-notice').filter(visible=True).first
+    expect(notice).to_be_visible(timeout=15000)
+    expect(notice).to_have_text(RETENTION_TEXT)
     no_overflow(page, ctx)
     return None
 
@@ -258,13 +289,100 @@ def late(page, ctx):
     return None
 
 
+def open_filter_with_retention(page, ctx, scenario='1'):
+    open_search(page, ctx, scenario)
+    page.get_by_label('검색 필터', exact=True).filter(visible=True).first.click()
+    surface = page.get_by_test_id('search-filter-surface').filter(visible=True).first
+    expect(surface).to_be_visible()
+    surface.get_by_label('사고 기록', exact=True).click()
+    page.wait_for_timeout(900)
+    return surface
+
+
+def filter_window(page, ctx):
+    surface = open_filter_with_retention(page, ctx)
+    notice = surface.get_by_test_id('search-filter-retention-notice')
+    expect(notice).to_be_visible(timeout=15000)
+    expect(notice).to_have_text(RETENTION_TEXT)
+    viewport = page.evaluate('({width: window.innerWidth, height: window.innerHeight})')
+    for label in ('검색 필터 초기화', '검색 필터 적용'):
+        button = surface.get_by_label(label, exact=True)
+        expect(button).to_be_visible()
+        box = button.bounding_box()
+        assert box, (label, box)
+        assert box['y'] >= -1 and box['y'] + box['height'] <= viewport['height'] + 1, (label, box, viewport)
+        assert box['x'] >= -1 and box['x'] + box['width'] <= viewport['width'] + 1, (label, box, viewport)
+    no_overflow(page, ctx)
+    return None
+
+
+def chip(page, ctx):
+    surface = open_filter_with_retention(page, ctx)
+    surface.get_by_label('검색 필터 적용', exact=True).click()
+    page.wait_for_timeout(1200)
+    notice = page.get_by_test_id('search-retention-chip-notice').filter(visible=True).first
+    expect(notice).to_be_visible(timeout=15000)
+    expect(notice).to_have_text(RETENTION_TEXT)
+    no_overflow(page, ctx)
+    return None
+
+
+def source(page, ctx):
+    open_search(page, ctx)
+    first = rows(page).first
+    first.get_by_test_id('search-session-row-expand').click()
+    page.wait_for_timeout(700)
+    button = page.get_by_test_id('search-session-match-source').first
+    expect(button).to_be_visible()
+    button.click()
+    page.wait_for_timeout(900)
+    record = page.get_by_test_id('search-arrival-record-full').filter(visible=True).first
+    expect(record).to_be_visible(timeout=15000)
+    expect(record).to_contain_text('원문 보기 예시 본문 sample')
+    page.get_by_test_id('search-arrival-close-record').click()
+    page.wait_for_timeout(500)
+    expect(page.get_by_test_id('search-arrival-record-full').filter(visible=True)).to_have_count(0)
+    no_overflow(page, ctx)
+    return None
+
+
+def loading(page, ctx):
+    open_search(page, ctx, 'loading')
+    expect(page.get_by_test_id('search-row-skeleton').filter(visible=True).first).to_be_visible(timeout=15000)
+    expect(page.get_by_text('검색 결과가 없습니다', exact=True)).to_have_count(0)
+    no_overflow(page, ctx)
+    return None
+
+
+def retention_route(context, ctx):
+    context.route(
+        '**/api/auth/status',
+        lambda route: route.fulfill(json={'authenticated': True}),
+    )
+    context.route(
+        RETENTION_ROUTE,
+        lambda route: route.fulfill(
+            status=200,
+            content_type='application/json',
+            body=json.dumps({
+                'value': {'toolIndexRetentionDays': 7},
+                'version': 0,
+                'source': 'settings',
+            }),
+        ),
+    )
+
+
 def scenario(probe):
     probe.serve(ROOT / 'unified-dashboard/dist')
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
-    probe.before_page(lambda context, ctx: context.route(
-        '**/api/auth/status', lambda route: route.fulfill(json={'authenticated': True})))
+    probe.before_page(retention_route)
     probe.state('results', results, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('idle', idle, widths=[390], themes=['light'], allow=ALLOW)
-    probe.state('empty', empty, widths=[390], themes=['light'], allow=ALLOW)
+    probe.state('empty', empty, widths=[390], themes=['light'], allow=ALLOW + FILTER_BADGE_ALLOW)
     probe.state('error', error, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('late', late, widths=[390], themes=['light'], allow=ALLOW)
+    probe.state('filter', filter_window, widths=[390], themes=['light'], allow=ALLOW + FILTER_OVERLAY_ALLOW)
+    probe.state('chip', chip, widths=[390], themes=['light'], allow=ALLOW + FILTER_BADGE_ALLOW)
+    probe.state('source', source, widths=[390], themes=['light'], allow=ALLOW)
+    probe.state('loading', loading, widths=[390], themes=['light'], allow=ALLOW)
