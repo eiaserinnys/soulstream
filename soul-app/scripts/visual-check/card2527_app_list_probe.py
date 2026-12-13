@@ -62,6 +62,11 @@ ALLOW = (
         'why': '검색 화면 뒤 피드 게시판의 상태 단추 줄이다. 검색 화면이 위를 덮어 이 카드의 검사 대상이 아니다.',
     },
     {
+        'rule': 'contrast',
+        'selector': '[data-testid="search-session-row"] span[style*="background-color"]',
+        'why': '일치 낱말 강조 조각은 warningBg 바탕에 textPrimary로 그리는 기존 SearchMarkedText 부품이다(계산 색은 검정/연호박). 검색대의 좁은 목록 칸에서 화소 표본이 강조 조각 가장자리와 섞여 2.59:1로 잡히는 검수기 표본 한계다.',
+    },
+    {
         'rule': 'console-error',
         'selector': 'console',
         'why': '검색 화면 뒤 피드 견본이 외부 초상화 주소를 불러 이름 풀이에 실패한다. 검색 목록과 무관한 기존 견본 자원이다.',
@@ -77,6 +82,11 @@ FILTER_OVERLAY_ALLOW = (
         'rule': 'overlap',
         'selector': '#root :not([data-testid="app-modal-viewport"] *)',
         'why': '필터 창의 막과 창이 뒤 화면(목록과 태블릿의 카드, 설정, 검색 머리줄) 위에 놓여 감사가 겹침으로 잡는다(운영과 같은 모달 오버레이).',
+    },
+    {
+        'rule': 'contrast',
+        'selector': '[data-testid="search-preview-matches"], [data-testid="search-preview-matches"] *',
+        'why': '필터 창의 막이 뒤 검색대 미리보기의 일치 발췌와 「원문 보기」를 덮어 화소 대비가 실제 글자색과 다르게 잡힌다(휴대폰 검색 화면에서는 미리보기 칸이 없어 새로 생긴 자리다).',
     },
 )
 FILTER_BADGE_ALLOW = (
@@ -250,8 +260,9 @@ def idle(page, ctx):
     page.wait_for_timeout(1500)
     page.get_by_label('이전 패널로 돌아가기', exact=True).first.click()
     page.wait_for_timeout(1200)
-    page.get_by_test_id('phone-tab-FeedTab').click()
-    page.wait_for_timeout(900)
+    if page.get_by_test_id('phone-tab-FeedTab').filter(visible=True).count():
+        page.get_by_test_id('phone-tab-FeedTab').click()
+        page.wait_for_timeout(900)
     if page.get_by_test_id('session-search-input').filter(visible=True).count() == 0:
         page.get_by_label('세션 검색', exact=True).filter(visible=True).first.click()
         page.wait_for_timeout(900)
@@ -486,7 +497,7 @@ def scenario(probe):
     probe.state('empty', empty, widths=[390], themes=['light'], allow=ALLOW + FILTER_BADGE_ALLOW)
     probe.state('error', error, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('late', late, widths=[390], themes=['light'], allow=ALLOW)
-    probe.state('filter', filter_window, widths=CHECK, themes=THEMES, allow=ALLOW + FILTER_OVERLAY_ALLOW)
+    probe.state('filter', filter_window, widths=CHECK, themes=THEMES, allow=ALLOW + FILTER_OVERLAY_ALLOW + FILTER_BADGE_ALLOW)
     probe.state('chip', chip, widths=[390], themes=['light'], allow=ALLOW + FILTER_BADGE_ALLOW)
     probe.state('source', source, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('loading', loading, widths=[390], themes=['light'], allow=ALLOW)

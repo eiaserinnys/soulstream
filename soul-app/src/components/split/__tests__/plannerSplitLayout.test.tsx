@@ -53,6 +53,7 @@ jest.mock('../../planner/FolderWorkspaceReadOverlay', () => ({
 }));
 jest.mock('../../../lib/planner-folder-workspace', () => ({
   openPlannerSessionWorkspace: (...args: unknown[]) => mockOpenPlannerSessionWorkspace(...args),
+  recordPlannerSessionView: jest.fn(),
 }));
 jest.mock('../../../lib/session-feed-card-workspace', () => ({
   openFeedSessionCardWorkspace: (...args: unknown[]) => mockOpenFeedSessionCardWorkspace(...args),
@@ -292,18 +293,20 @@ describe('iPad v3 planner shell', () => {
     expect(mockOpenFeedSessionCardWorkspace).toHaveBeenCalledWith('session-1');
   });
 
-  it('검색 세션 선택도 피드와 같은 업무 resolver entrypoint와 event/story 문맥을 사용한다', () => {
+  it('가로 검색대는 3열을 같은 행에 숨기고 목록·미리보기 두 칸을 세운다', () => {
     useSearchStore.getState().openTabletSearch();
     const screen = render(<ThreePaneLayout />);
 
-    fireEvent.press(screen.getByTestId('planner-search-session'));
-
-    expect(mockOpenPlannerSessionWorkspace).toHaveBeenCalledWith(
-      'search-session',
-      42,
-      9,
-      'search',
-    );
+    expect(screen.getByTestId('search-desk')).toBeTruthy();
+    expect(screen.getByTestId('search-list-panel')).toBeTruthy();
+    expect(screen.getByTestId('search-conversation-panel')).toBeTruthy();
+    const origin = screen.getByTestId('search-desk-origin', { includeHiddenElements: true });
+    expect(origin.props.pointerEvents).toBe('none');
+    expect(origin.props.accessibilityElementsHidden).toBe(true);
+    expect(screen.getByTestId('planner-navigation', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId('planner-main', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId('planner-sessions', { includeHiddenElements: true })).toBeTruthy();
+    expect(mockOpenPlannerSessionWorkspace).not.toHaveBeenCalled();
   });
 
   it('저장된 가운데 폭 700을 넓은 가로 행에서 그대로 렌더링한다', () => {
@@ -388,14 +391,18 @@ describe('iPad v3 planner shell', () => {
     fireEvent.press(screen.getByTestId('planner-sessions'));
     expect(mockOpenFeedSessionCardWorkspace).toHaveBeenCalledWith('session-1');
 
-    // 일반 세로 2-pane에서는 폴더 서랍을 열고 닫아도 검색이 유지된다.
-    act(() => { useSearchStore.getState().openTabletSearch(); });
+    // 검색대가 서면 원래 2-pane과 폴더 서랍을 숨기고, 닫으면 돌아온다.
     fireEvent.press(screen.getByTestId('planner-main'));
     expect(screen.getByTestId('duo-folder-drawer', { includeHiddenElements: true }).props.pointerEvents).toBe('auto');
-    expect(useSearchStore.getState().tabletActive).toBe(true);
-    fireEvent.press(screen.getByTestId('duo-drawer-backdrop'));
+    act(() => { useSearchStore.getState().openTabletSearch(); });
+    expect(screen.getByTestId('search-desk')).toBeTruthy();
+    expect(screen.getByTestId('search-desk-origin', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+    expect(screen.getByTestId('search-desk-origin', { includeHiddenElements: true }).props.pointerEvents).toBe('none');
     expect(screen.getByTestId('duo-folder-drawer', { includeHiddenElements: true }).props.pointerEvents).toBe('none');
-    expect(useSearchStore.getState().tabletActive).toBe(true);
+    act(() => { useSearchStore.getState().closeTabletSearch(); });
+    expect(screen.queryByTestId('search-desk')).toBeNull();
+    expect(screen.getByTestId('search-desk-origin', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(false);
+    expect(screen.getByTestId('planner-main')).toBeTruthy();
   });
 
   it('세로 저장 폭은 화면 절반보다 커도 현재 폭으로 렌더링한다', () => {

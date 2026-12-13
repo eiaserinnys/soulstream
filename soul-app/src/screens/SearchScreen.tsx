@@ -8,7 +8,6 @@ import {
   View,
   type ListRenderItemInfo,
 } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { createApiClient } from '../api/client';
 import { GlassButton, GlassSurfaceBoundary } from '../components/GlassSurface';
 import { HomeComposerSpacer } from '../components/planner/HomeComposerSpacer';
@@ -41,13 +40,11 @@ import type {
 
 export function SearchScreen({
   tablet = false,
-  showInput = true,
   autoFocus = true,
   reserveHomeComposerSpace = false,
   onOpenSession,
 }: {
   tablet?: boolean;
-  showInput?: boolean;
   autoFocus?: boolean;
   reserveHomeComposerSpace?: boolean;
   onOpenSession(
@@ -413,43 +410,19 @@ export function SearchScreen({
         contentContainerStyle={styles.content}
         ListHeaderComponent={
           <View style={styles.header}>
-            {showInput ? (
-              <SessionSearchField
-                ref={inputRef}
-                value={query}
-                autoFocus={autoFocus}
-                filterActive={hasFilter}
-                filterCount={activeFilterCount}
-                placeholder={tablet ? translate('sessions:sessionSearch') : undefined}
-                onChangeText={useSearchStore.getState().setQuery}
-                onSubmitEditing={() =>
-                  useSearchStore.getState().rememberQuery(query)
-                }
-                onFilterPress={() => setFilterVisible(true)}
-              />
-            ) : (
-              <View style={styles.tabletSearchActions}>
-                <Text style={styles.tabletSearchLabel}>
-                  {query.trim() ? translate('app-shell:searchScreen.resultsForValue1', { value1: query.trim() }) : translate('sessions:sessionSearch')}
-                </Text>
-                <GlassButton
-                  accessibilityLabel={hasFilter
-                    ? translate('app-sessions:search.filterCount', { count: activeFilterCount })
-                    : translate('app-shell:searchScreen.searchFilters')}
-                  onPress={() => setFilterVisible(true)}
-                  style={[styles.filterAction, hasFilter && styles.filterActionActive]}
-                >
-                  <Ionicons
-                    name="options-outline"
-                    color={hasFilter ? t.colors.accent : t.colors.textMuted}
-                    size={t.iconSize.standard}
-                  />
-                  {hasFilter ? (
-                    <Text style={styles.filterCount}>{activeFilterCount}</Text>
-                  ) : null}
-                </GlassButton>
-              </View>
-            )}
+            <SessionSearchField
+              ref={inputRef}
+              value={query}
+              autoFocus={autoFocus}
+              filterActive={hasFilter}
+              filterCount={activeFilterCount}
+              placeholder={tablet ? translate('sessions:sessionSearch') : undefined}
+              onChangeText={useSearchStore.getState().setQuery}
+              onSubmitEditing={() =>
+                useSearchStore.getState().rememberQuery(query)
+              }
+              onFilterPress={() => setFilterVisible(true)}
+            />
             <SearchScopeSegment
               value={scope}
               onChange={useSearchStore.getState().setScope}

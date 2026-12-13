@@ -19,6 +19,8 @@ export interface SearchCommandEvent {
 type Props = {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  /** 꺼져 있으면 ⌘K·⌘F만 가로채고 위아래·Enter·Esc는 대화 입력창에 남긴다. */
+  resultKeysEnabled?: boolean;
   onCommand(event: SearchCommandEvent): void;
 };
 
@@ -34,6 +36,7 @@ const NativeSearchCommandsView: React.ComponentType<any> =
 export function SearchCommandsView({
   children,
   style,
+  resultKeysEnabled = true,
   onCommand,
 }: Props) {
   if (!hasNativeSearchCommands) {
@@ -42,6 +45,7 @@ export function SearchCommandsView({
   return (
     <NativeSearchCommandsView
       style={[styles.container, style]}
+      resultKeysEnabled={resultKeysEnabled}
       onCommand={(event: { nativeEvent: SearchCommandEvent }) =>
         onCommand(event.nativeEvent)
       }

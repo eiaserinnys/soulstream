@@ -4,6 +4,7 @@ import {
   Modal,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
   type ModalProps,
 } from 'react-native';
@@ -33,6 +34,21 @@ type NativeSheetPresentationStyle = Extract<
   'pageSheet' | 'formSheet'
 >;
 
+export type AppModalPopoverAnchor = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** 창이 연 칸의 안쪽 바닥. 주면 창 높이를 이 선 안으로 줄인다. */
+  maxBottom?: number;
+};
+
+const POPOVER_WIDTH = 360;
+const POPOVER_MAX_WIDTH_RATIO = 0.92;
+const POPOVER_MAX_HEIGHT_RATIO = 0.78;
+/** 창 바깥 끝이 칸 시작선보다 나가야 하는 값. 창 곡률 24가 같은 시작선에서 8 아래 시작하는 곡률 12 부품 모서리를 덮으려면 0.69 이상이 필요하다. 테두리 두께(웹 1, iPad 0.5)와 무관하므로 고정한다. */
+const POPOVER_EDGE_SHIFT = 1;
+
 type AppModalSurfaceCommonProps = {
   visible: boolean;
   modalId: ModalDiagnosticSource;
@@ -46,6 +62,8 @@ type AppModalSurfaceCommonProps = {
   sideBandWidth?: number;
   bottomInsetOwner?: 'surface' | 'content';
   topInsetOwner?: 'surface' | 'content';
+  /** popover를 연 요소의 창 좌표. 주면 그 요소 쪽에 내용 폭으로 열고, 없으면 오른쪽 위에 뜬다. */
+  popoverAnchor?: AppModalPopoverAnchor | null;
 };
 
 type AppModalSurfaceProps = AppModalSurfaceCommonProps & (
@@ -92,16 +110,21 @@ export function AppModalSurface({
   sideBandWidth = 0,
   bottomInsetOwner = 'surface',
   topInsetOwner = 'surface',
+  popoverAnchor,
 }: AppModalSurfaceProps) {
   const t = useTokens();
   const { t: translate } = useTranslation();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const previousVisible = useRef(false);
   const compact = variant === 'compact';
   const popover = variant === 'popover';
   const board = variant === 'board';
-  const Layer = board ? GlassSurfaceBoundary : React.Fragment;
   const presentation = resolveAppModalPresentation(variant, presentationStyle);
   const surfaceRole = createSurfaceRoles(t)[presentation.surfaceRole];
+  const anchoredPopover = popover
+    ? resolvePopoverOffset(popoverAnchor, { width: windowWidth, height: windowHeight }, t.uiSpacing.xs)
+    : null;
+  const Layer = board ? GlassSurfaceBoundary : React.Fragment;
   const diagnosticVariant = board ? 'expanded' : variant;
   useEffect(() => {
     if (previousVisible.current !== visible) {
@@ -128,7 +151,7 @@ export function AppModalSurface({
           compact
             ? styles.compactViewport
             : popover
-              ? styles.popoverViewport
+              ? anchoredPopover ? styles.anchoredPopoverViewport : styles.popoverViewport
               : board
                 ? styles.boardViewport
                 : styles.expandedViewport,
@@ -159,7 +182,7 @@ export function AppModalSurface({
               compact
                 ? styles.compactSurface
                 : popover
-                  ? styles.popoverSurface
+                  ? [styles.popoverSurface, anchoredPopover ?? null]
                   : styles.expandedSurface
             }
           >
@@ -206,6 +229,24 @@ function SideBandFrame({ width, children }: { width: number; children: React.Rea
   return width ? <View style={{ flex: 1, paddingRight: width }}>{children}</View> : <>{children}</>;
 }
 
+export function resolvePopoverOffset(
+  anchor: AppModalPopoverAnchor | null | undefined,
+  window: { width: number; height: number },
+  gap: number,
+): { position: 'absolute'; top: number; left: number; width: number; maxHeight: number } | null {
+  if (!anchor) return null;
+  const surfaceWidth = Math.min(POPOVER_WIDTH, anchor.width + POPOVER_EDGE_SHIFT, window.width * POPOVER_MAX_WIDTH_RATIO);
+  const top = anchor.y + anchor.height + gap;
+  const maxBottom = anchor.maxBottom ?? window.height;
+  return {
+    position: 'absolute',
+    top,
+    left: Math.min(anchor.x + anchor.width - surfaceWidth, window.width - surfaceWidth),
+    width: surfaceWidth,
+    maxHeight: Math.min(window.height * POPOVER_MAX_HEIGHT_RATIO, Math.max(0, maxBottom - top)),
+  };
+}
+
 export function resolveAppModalPresentation(
   variant: 'compact' | 'expanded' | 'popover' | 'board',
   presentationStyle?: NativeSheetPresentationStyle,
@@ -239,6 +280,10 @@ const styles = StyleSheet.create({
     paddingTop: DESIGN_SPACING.xxxl + DESIGN_SPACING.xxl,
     paddingRight: DESIGN_SPACING.lg,
   },
+  anchoredPopoverViewport: {
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
+  },
   backdrop: {
     ...StyleSheet.absoluteFill,
     minWidth: DESIGN_HIT_TARGET.min,
@@ -253,9 +298,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   popoverSurface: {
-    width: 360,
-    maxWidth: '92%',
-    maxHeight: '78%',
+    width: POPOVER_WIDTH,
+    maxWidth: `${POPOVER_MAX_WIDTH_RATIO * 100}%`,
+    maxHeight: `${POPOVER_MAX_HEIGHT_RATIO * 100}%`,
     flexShrink: 1,
     overflow: 'hidden',
   },

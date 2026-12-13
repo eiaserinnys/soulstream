@@ -23,8 +23,7 @@ def open_results(page: Page, frame: str, width: int) -> None:
         page.get_by_test_id("phone-tab-FeedTab").click()
         page.wait_for_timeout(900)
         page.get_by_label("세션 검색", exact=True).filter(visible=True).first.click()
-    elif frame == "ipad-portrait":
-        page.get_by_test_id("tablet-feed-header").get_by_label("세션 검색", exact=True).click()
+    # 아이패드는 보드·사이드바의 검색 입력 칸이 검색대 입구다(피드 머리 단추는 없앴다).
     page.wait_for_timeout(900)
     page.get_by_test_id("session-search-input").filter(visible=True).first.fill("sample")
     page.wait_for_timeout(1500)

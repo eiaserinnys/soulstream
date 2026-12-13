@@ -2,6 +2,10 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import * as SecureStore from 'expo-secure-store';
 import { subscribeAuthScope } from '../lib/auth-scope';
+import {
+  isRestoringSearchDeskFocus,
+  rememberSearchDeskFocus,
+} from '../lib/searchDeskFocus';
 import { withDiagnosticStateStorage } from './diagnosticStateStorage';
 import {
   DEFAULT_SEARCH_FILTERS,
@@ -40,6 +44,13 @@ export interface SearchExploration {
   context: SearchResultContext;
 }
 
+/** 검색대 오른쪽 칸에 열린 대화. 회전해도 남도록 저장소에 둔다. */
+export interface SearchConversation {
+  sessionId: string;
+  focusEventId: number | null;
+  storyOpenRequestId: number | null;
+}
+
 interface SearchState {
   query: string;
   scope: SearchScope;
@@ -56,6 +67,9 @@ interface SearchState {
   arrival: SearchArrival | null;
   arrivalRequestId: number;
   searchExploration: SearchExploration | null;
+  conversation: SearchConversation | null;
+  searchInputFocused: boolean;
+  filterModalOpen: boolean;
   setQuery(query: string): void;
   setScope(scope: SearchScope): void;
   setFilters(filters: Partial<SearchFilters>): void;
@@ -77,6 +91,10 @@ interface SearchState {
   endSearchExploration(): void;
   setArrival(arrival: Omit<SearchArrival, 'requestId'>): void;
   clearArrival(sessionId?: string): void;
+  openSearchConversation(conversation: SearchConversation): void;
+  closeSearchConversation(): void;
+  setSearchInputFocused(focused: boolean): void;
+  setSearchFilterModalOpen(open: boolean): void;
   reset(): void;
 }
 
@@ -98,6 +116,9 @@ const runtimeInitial = {
   arrival: null as SearchArrival | null,
   arrivalRequestId: 0,
   searchExploration: null as SearchExploration | null,
+  conversation: null as SearchConversation | null,
+  searchInputFocused: false,
+  filterModalOpen: false,
 };
 
 export function migrateSearchPersistedState(
@@ -124,7 +145,7 @@ export function migrateSearchPersistedState(
 
 export const useSearchStore = create<SearchState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       ...runtimeInitial,
       scope: 'all',
       filters: { ...DEFAULT_SEARCH_FILTERS },
@@ -134,21 +155,29 @@ export const useSearchStore = create<SearchState>()(
         query,
         selectedRowSessionId: null,
         expandedRowSessionIds: [],
+        conversation: null,
+        arrival: null,
       }),
       setScope: (scope) => set({
         scope,
         selectedRowSessionId: null,
         expandedRowSessionIds: [],
+        conversation: null,
+        arrival: null,
       }),
       setFilters: (filters) => set((state) => ({
         filters: { ...state.filters, ...filters },
         selectedRowSessionId: null,
         expandedRowSessionIds: [],
+        conversation: null,
+        arrival: null,
       })),
       resetFilters: () => set({
         filters: { ...DEFAULT_SEARCH_FILTERS },
         selectedRowSessionId: null,
         expandedRowSessionIds: [],
+        conversation: null,
+        arrival: null,
       }),
       rememberQuery: (query) => set((state) => ({
         recentQueries: rememberRecentQuery(state.recentQueries, query),
@@ -160,21 +189,37 @@ export const useSearchStore = create<SearchState>()(
       rememberSession: (sessionId) => set((state) => ({
         recentSessionIds: rememberRecentSession(state.recentSessionIds, sessionId),
       })),
-      openTabletSearch: () => set({ tabletActive: true }),
+      openTabletSearch: () => {
+        if (isRestoringSearchDeskFocus()) return;
+        if (!get().tabletActive) rememberSearchDeskFocus();
+        set({ tabletActive: true });
+      },
       closeTabletSearch: () => set({
         tabletActive: false,
         query: '',
         selectedRowSessionId: null,
         expandedRowSessionIds: [],
+        conversation: null,
+        arrival: null,
+        searchInputFocused: false,
+        filterModalOpen: false,
       }),
-      requestSearchFocus: () => set((state) => ({
-        tabletActive: true,
-        focusRequestId: state.focusRequestId + 1,
-      })),
+      requestSearchFocus: () => {
+        if (!get().tabletActive) rememberSearchDeskFocus();
+        set((state) => ({
+          tabletActive: true,
+          focusRequestId: state.focusRequestId + 1,
+        }));
+      },
       requestActivateSelection: () => set((state) => ({
         activationRequestId: state.activationRequestId + 1,
       })),
-      selectRowSession: (selectedRowSessionId) => set({ selectedRowSessionId }),
+      selectRowSession: (selectedRowSessionId) => set((state) => (
+        selectedRowSessionId === null
+          || state.conversation?.sessionId === selectedRowSessionId
+          ? { selectedRowSessionId }
+          : { selectedRowSessionId, conversation: null, arrival: null }
+      )),
       requestSelectionScroll: () => set((state) => ({
         scrollSelectionRequestId: state.scrollSelectionRequestId + 1,
       })),
@@ -210,6 +255,10 @@ export const useSearchStore = create<SearchState>()(
           ? state
           : { arrival: null }
       )),
+      openSearchConversation: (conversation) => set({ conversation }),
+      closeSearchConversation: () => set({ conversation: null, arrival: null }),
+      setSearchInputFocused: (searchInputFocused) => set({ searchInputFocused }),
+      setSearchFilterModalOpen: (filterModalOpen) => set({ filterModalOpen }),
       reset: () => set({
         ...runtimeInitial,
         scope: 'all',
@@ -242,6 +291,9 @@ subscribeAuthScope(() => {
     expandedRowSessionIds: [],
     arrival: null,
     searchExploration: null,
+    conversation: null,
+    searchInputFocused: false,
+    filterModalOpen: false,
   });
 });
 

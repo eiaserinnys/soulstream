@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { AppGlassPressable } from '../AppGlassCard';
+import type { SurfaceRoleName } from '../../theme/surfaceRoles';
 import type { SearchScope } from '../../../../packages/search-contract/src/search_model';
 import { useTokens, type DesignTokens } from '../../theme';
 
@@ -14,9 +15,12 @@ const OPTIONS: Array<{ value: SearchScope; labelKey: string }> = [
 export function SearchScopeSegment({
   value,
   onChange,
+  inactiveSurfaceRole = 'glassSoft',
 }: {
   value: SearchScope;
   onChange(value: SearchScope): void;
+  /** 유리 패널 안에서는 같은 역할의 유리를 겹치지 않도록 낮은 표면을 고른다. */
+  inactiveSurfaceRole?: SurfaceRoleName;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -33,7 +37,7 @@ export function SearchScopeSegment({
         return (
           <AppGlassPressable
             key={option.value}
-            role={active ? 'glassDense' : 'glassSoft'}
+            role={active ? 'glassDense' : inactiveSurfaceRole}
             style={[styles.option, active && styles.active]}
             contentStyle={styles.optionContent}
             accessibilityRole="tab"

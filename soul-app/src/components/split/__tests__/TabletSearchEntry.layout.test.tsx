@@ -6,7 +6,7 @@ jest.mock('../TabletSessionFeedPane', () => ({
 }));
 jest.mock('../../planner/FolderWorkspaceReadOverlay', () => ({ FolderWorkspaceReadOverlay: () => null }));
 jest.mock('../../planner/TodayCardComposer', () => ({ TodayCardComposer: () => null }));
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import { ThreePaneLayout } from '../ThreePaneLayout';
 import { TwoPaneWithDrawer } from '../TwoPaneWithDrawer';
 import { useUIStore } from '../../../store/uiStore';
@@ -16,21 +16,27 @@ const base = {
   cardBoardExpanded: false, floatingComposerBottomInset: 0,
 };
 
+function lastFeedProps(): Record<string, unknown> | undefined {
+  return mockFeedProps.mock.calls.at(-1)?.[0] as Record<string, unknown> | undefined;
+}
+
 beforeEach(() => mockFeedProps.mockClear());
 
-test('세로 2단은 카드 화면에서만 피드 머리에 세션 검색 입구를 둔다', () => {
+test('세로 2단은 피드 칸에 세션 검색 입구를 넘기지 않는다', () => {
   useUIStore.setState({ ...base, activeSection: { kind: 'daily', date: '2026-10-03' } } as any);
-  const screen = render(<TwoPaneWithDrawer />);
-  expect(mockFeedProps).toHaveBeenLastCalledWith(expect.objectContaining({ searchEntry: true }));
+  render(<TwoPaneWithDrawer />);
+  expect(lastFeedProps()).not.toHaveProperty('searchEntry');
 
   mockFeedProps.mockClear();
-  useUIStore.setState({ activeSection: { kind: 'project', folderId: 'folder-1', projectPageId: 'page-1' } } as any);
-  screen.rerender(<TwoPaneWithDrawer />);
-  expect(mockFeedProps).toHaveBeenLastCalledWith(expect.objectContaining({ searchEntry: false }));
+  act(() => {
+    useUIStore.setState({ activeSection: { kind: 'project', folderId: 'folder-1', projectPageId: 'page-1' } } as any);
+  });
+  render(<TwoPaneWithDrawer />);
+  expect(lastFeedProps()).not.toHaveProperty('searchEntry');
 });
 
-test('가로 3단은 사이드바 검색칸이 입구라 피드 머리에 단추를 두지 않는다', () => {
+test('가로 3단도 피드 칸에 세션 검색 입구를 넘기지 않는다', () => {
   useUIStore.setState({ ...base, activeSection: { kind: 'daily', date: '2026-10-03' } } as any);
   render(<ThreePaneLayout />);
-  expect(mockFeedProps.mock.calls.every(([props]) => !(props as { searchEntry?: boolean })?.searchEntry)).toBe(true);
+  expect(lastFeedProps()).not.toHaveProperty('searchEntry');
 });

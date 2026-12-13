@@ -1,4 +1,4 @@
-import { Text, type StyleProp, type TextStyle } from 'react-native';
+import { Text, type StyleProp, type TextProps, type TextStyle } from 'react-native';
 import { useTokens } from '../../theme';
 import { splitSearchHighlight } from '../../../../packages/search-contract/src/search_highlight';
 
@@ -10,6 +10,7 @@ export function SearchMarkedText({
   numberOfLines,
   testID,
   selectable,
+  lineBreakStrategyIOS,
 }: {
   text: string;
   query: string;
@@ -17,11 +18,18 @@ export function SearchMarkedText({
   numberOfLines?: number;
   testID?: string;
   selectable?: boolean;
+  lineBreakStrategyIOS?: TextProps['lineBreakStrategyIOS'];
 }) {
   const t = useTokens();
   const parts = splitSearchHighlight(text, query);
   return (
-    <Text testID={testID} style={style} numberOfLines={numberOfLines} selectable={selectable}>
+    <Text
+      testID={testID}
+      style={style}
+      numberOfLines={numberOfLines}
+      selectable={selectable}
+      lineBreakStrategyIOS={lineBreakStrategyIOS}
+    >
       {parts.map((part, index) => part.match ? (
         <Text
           key={`${index}:${part.text}`}

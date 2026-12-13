@@ -14,29 +14,6 @@ export function makeSearchScreenStyles(t: DesignTokens) {
       gap: t.cardLayout.gap,
     },
     header: { gap: t.spacing.md, marginBottom: t.spacing.md },
-    tabletSearchActions: {
-      minHeight: t.hitTarget.min,
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    tabletSearchLabel: {
-      flex: 1,
-      color: t.colors.textPrimary,
-      ...t.foundation.typography.cardTitle,
-    },
-    filterAction: {
-      minWidth: t.hitTarget.min,
-      minHeight: t.hitTarget.min,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    filterActionActive: {
-      borderColor: t.colors.accent,
-    },
-    filterCount: {
-      color: t.colors.accent,
-      ...t.foundation.typography.label,
-    },
     heading: {
       color: t.colors.textPrimary,
       ...t.foundation.typography.section,

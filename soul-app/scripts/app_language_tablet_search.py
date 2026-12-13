@@ -42,10 +42,11 @@ def verify_tablet_search(page, url, output, results, menus, placeholders, no_han
                 expect(clear).to_have_accessible_name(clear_labels[lang])
             if width < height:
                 page.goto(f"{url}&lang={lang}")
-                feed_header = page.get_by_test_id("tablet-feed-header")
-                feed_header.get_by_role("button", name=placeholder, exact=True).click(timeout=20000)
+                page.get_by_test_id("tablet-main-title").get_by_test_id("session-search-input").click(timeout=20000)
+                page.wait_for_timeout(900)
                 label = f"r7b-{lang}-{width}"
-                measurement = measure_search_field(page.get_by_test_id("session-search-input"))
+                measurement = measure_search_field(
+                    page.get_by_test_id("session-search-input").filter(visible=True).first)
                 results[label] = measurement
                 if measurement["need"] > measurement["available"]:
                     failures.append(f'{label}: {measurement["need"]:.1f} > {measurement["available"]:g}px')

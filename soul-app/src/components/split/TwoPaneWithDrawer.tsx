@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import {
   Animated,
   Easing,
+  Platform,
   StyleSheet,
   TouchableWithoutFeedback,
   View,
   useWindowDimensions,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUIStore } from '../../store/uiStore';
@@ -20,6 +22,8 @@ import { SplitPanelSurface } from './SplitPanelSurface';
 import { TabletSafeAreaFrame } from './TabletSafeAreaFrame';
 import { TabletSessionFeedPane } from './TabletSessionFeedPane';
 import { TabletHomeComposerHost } from './TabletHomeComposerHost';
+import { SearchDesk } from '../search/SearchDesk';
+import { restoreSearchDeskFocus } from '../../lib/searchDeskFocus';
 import { clampTwoPaneMiddleDrag, PANE_SPECS, resolveTwoPaneMiddleWidth } from './paneWidths';
 import { DUO_RAIL_END_INSET, DUO_SIDE_BAND_WIDTH, DUO_TOP_BAND_STATUS_CENTER_Y, DUO_TOP_BAND_STATUS_RESERVE, getDuoRailTopOffset, splitDuoRailBackAction, useDuoSideBand, useDuoTopBand } from '../../navigation/duoSideBand';
 import { DuoTopBandMainContext } from '../../navigation/tabContract';
@@ -97,6 +101,7 @@ export function TwoPaneWithDrawer() {
   const persistentHost = useOptionalPersistentSessionHost();
   const cardDisplay = useCardDisplay(activeSection.kind === 'project' ? activeSection.folderId : undefined);
   const searchActive = useSearchStore(state => state.tabletActive);
+  const deskActive = searchActive && !duoBand;
   // 회전·폴드 직후에는 이전 프레임의 측정값이 남아 pane 폭이 한 번 튄다.
   // 화면 폭·안전 영역이 바뀌면 무효가 되는 key와 함께 보관한다.
   const layoutKey = `${screenWidth}:${insets.left}:${insets.right}`;
@@ -141,6 +146,12 @@ export function TwoPaneWithDrawer() {
     setDrawerOpen(false);
     setFeedOpen(false);
   }, [activeSection]);
+
+  useEffect(() => {
+    if (!deskActive) return;
+    setDrawerOpen(false);
+    setFeedOpen(false);
+  }, [deskActive]);
 
   useEffect(() => {
     if (folderOverlayVisible || settingsVisible || cardBoardExpanded) {
@@ -215,6 +226,7 @@ export function TwoPaneWithDrawer() {
       onPress: () => {
         if (searchActive) {
           useSearchStore.getState().closeTabletSearch();
+          restoreSearchDeskFocus();
         } else {
           setDrawerOpen(false);
           useSearchStore.getState().openTabletSearch();
@@ -277,32 +289,51 @@ export function TwoPaneWithDrawer() {
             key: layoutKey,
           })}
         >
-          <SplitPanelSurface testID="split-panel-main" style={[styles.pane, duoBand ? { flex: 1 } : { width: resolvedMiddleWidth }]}>
-            <MainListPane
-              ref={mainRef}
-              onMenuPress={toggleDrawer}
-              showSearch
-              paneWidth={duoBand ? rowWidth : resolvedMiddleWidth}
-            />
-          </SplitPanelSurface>
-          {!duoBand ? (
-            <>
-              <Splitter
-                initialWidth={resolvedMiddleWidth}
-                onWidthChange={(width) => setPaneMiddleWidthTwoPane(clampTwoPaneMiddleDrag(width, {
-                  rowWidth,
-                  panelGap: t.tabletShell.panelGap,
-                }))}
+          <View
+            testID="search-desk-origin"
+            pointerEvents={deskActive ? 'none' : 'auto'}
+            accessibilityElementsHidden={deskActive}
+            importantForAccessibility={deskActive ? 'no-hide-descendants' : 'auto'}
+            style={deskActive
+              ? [StyleSheet.absoluteFill, styles.content, styles.hiddenContent]
+              : styles.content}
+          >
+            <SplitPanelSurface testID="split-panel-main" style={[styles.pane, duoBand ? { flex: 1 } : { width: resolvedMiddleWidth }]}>
+              <MainListPane
+                ref={mainRef}
+                onMenuPress={toggleDrawer}
+                showSearch
+                paneWidth={duoBand ? rowWidth : resolvedMiddleWidth}
               />
-              <SplitPanelSurface testID="split-panel-session" style={[styles.pane, { flex: 1 }]}>
-                <TabletSessionFeedPane searchEntry={activeSection.kind === 'daily'} />
-              </SplitPanelSurface>
-            </>
-          ) : null}
+            </SplitPanelSurface>
+            {!duoBand ? (
+              <>
+                <Splitter
+                  initialWidth={resolvedMiddleWidth}
+                  onWidthChange={(width) => setPaneMiddleWidthTwoPane(clampTwoPaneMiddleDrag(width, {
+                    rowWidth,
+                    panelGap: t.tabletShell.panelGap,
+                  }))}
+                />
+                <SplitPanelSurface testID="split-panel-session" style={[styles.pane, { flex: 1 }]}>
+                  <TabletSessionFeedPane />
+                </SplitPanelSurface>
+              </>
+            ) : null}
+          </View>
+          {deskActive ? <SearchDesk rowWidth={rowWidth} /> : null}
         </View>
         </DuoTopBandMainContext.Provider>
 
-        <TabletHomeComposerHost />
+        <View
+          testID="search-desk-composer"
+          pointerEvents={deskActive ? 'none' : 'box-none'}
+          accessibilityElementsHidden={deskActive}
+          importantForAccessibility={deskActive ? 'no-hide-descendants' : 'auto'}
+          style={[StyleSheet.absoluteFill, deskActive ? styles.hiddenContent : null]}
+        >
+          <TabletHomeComposerHost />
+        </View>
         {/* 서랍 오버레이 — 닫힌 서랍과 그림자가 바깥 여백으로 비치지 않게 클리핑한다. */}
         <View pointerEvents="box-none" style={styles.overlayClip}>
           <Animated.View
@@ -413,6 +444,10 @@ function makeStyles(t: DesignTokens) {
       zIndex: 0,
     },
     pane: { height: '100%' },
+    content: { flex: 1, flexDirection: 'row' },
+    hiddenContent: Platform.OS === 'web'
+      ? ({ visibility: 'hidden' } as ViewStyle)
+      : ({ opacity: 0 } as ViewStyle),
     overlayClip: {
       ...StyleSheet.absoluteFill,
       overflow: 'hidden',
