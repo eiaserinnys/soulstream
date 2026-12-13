@@ -6,7 +6,8 @@
     "unified-dashboard/client/v3/v3-visual-tokens.css",
     "unified-dashboard/client/v3/v3-visual-system.css",
     "unified-dashboard/client/globals.css",
-    "packages/soul-ui/src/styles/globals.css"
+    "packages/soul-ui/src/styles/globals.css",
+    "unified-dashboard/client/constellation/constellation-tokens.css"
   ],
   "selectionPolicyFiles": ["unified-dashboard/client/v3/v3-selection-policy.css"],
   "baseline": "scripts/ui-css-baseline.json",

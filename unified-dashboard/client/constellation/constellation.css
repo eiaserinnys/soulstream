@@ -1,0 +1,488 @@
+.constellation-review {
+  --ink: var(--cst-ink);
+  --ink-2: var(--cst-ink-2);
+  --ink-3: var(--cst-ink-3);
+  --rule: var(--cst-rule);
+  --rule-strong: var(--cst-rule-strong);
+  --accent: var(--cst-accent);
+  --accent-soft: var(--cst-accent-soft);
+  --chrome: var(--cst-chrome);
+  --chrome-solid: var(--cst-chrome-solid);
+  --ar-ice: var(--cst-ar-ice);
+  --ar-hot: var(--cst-ar-hot);
+  --ar-cold: var(--cst-ar-cold);
+  --ar-frost: var(--cst-ar-frost);
+  --ar-dim: var(--cst-ar-dim);
+  --ar-scan: var(--cst-ar-scan);
+  --ar-edge: var(--cst-edge);
+  --ar-negative: var(--cst-negative);
+  --st-draft: var(--cst-st-draft);
+  --st-queue: var(--cst-st-queue);
+  --st-run: var(--cst-st-run);
+  --st-block: var(--cst-st-block);
+  --st-ask: var(--cst-st-ask);
+  --st-review: var(--cst-st-review);
+  --gem-amber: var(--cst-gem-amber);
+  --gem-ruby: var(--cst-gem-ruby);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--cst-bg);
+  color: var(--ink);
+  font-family: var(--cst-sans);
+}
+
+.constellation-stage,
+.constellation-canvas,
+.constellation-hud {
+  position: absolute;
+  inset: 0;
+}
+
+.constellation-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.constellation-hud {
+  pointer-events: none;
+}
+
+.constellation-hud .leaders {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: var(--cst-line);
+  pointer-events: none;
+}
+
+.constellation-hud .leaders * {
+  pointer-events: none;
+}
+
+.constellation-hud .labels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.constellation-hud .sensor {
+  stroke: var(--ar-frost);
+}
+
+.constellation-hud .reticle {
+  stroke: currentColor;
+  color: var(--ar-ice);
+  opacity: 0.67;
+}
+
+.constellation-hud .reticle[data-kind="moon"] {
+  opacity: 0.85;
+}
+
+.constellation-hud .reticle.remote {
+  opacity: 0.34;
+}
+
+.constellation-hud .reticle.minor {
+  opacity: 0.34;
+}
+
+.constellation-hud .reticle.absent {
+  opacity: 0;
+}
+
+.constellation-hud .wire {
+  opacity: 0.34;
+}
+
+.constellation-hud .brackets {
+  stroke: currentColor;
+}
+
+.constellation-hud .echo {
+  stroke: var(--ar-cold);
+  transform: translateX(var(--ar-edge));
+  opacity: 0.34;
+}
+
+.constellation-hud .echo.red {
+  stroke: var(--ar-hot);
+  transform: translateX(var(--ar-negative));
+}
+
+.constellation-hud .reticle:not(.primary, .locked) .echo,
+.constellation-hud .reticle:not(.locked) .inner {
+  opacity: 0;
+}
+
+.constellation-hud .reticle.locked {
+  opacity: 1;
+  color: var(--ink);
+}
+
+.constellation-hud .locked .inner {
+  stroke: var(--ar-ice);
+  opacity: 0.52;
+}
+
+.constellation-hud .locked .echo {
+  opacity: 0.63;
+}
+
+.constellation-hud .keybit {
+  fill: var(--ar-hot);
+  stroke: none;
+}
+
+.constellation-hud .reticle:not(.locked) .keybit,
+.constellation-hud .minor .keybit,
+.constellation-hud .minor .brackets {
+  opacity: 0;
+}
+
+.constellation-hud .call {
+  opacity: 0;
+  transition: opacity var(--cst-fade-in);
+  stroke: var(--ar-ice);
+}
+
+.constellation-hud .call.linked {
+  opacity: 1;
+}
+
+.constellation-hud .route {
+  opacity: 0.54;
+}
+
+.constellation-hud .joints {
+  fill: var(--ar-ice);
+  stroke: none;
+  opacity: 0.88;
+}
+
+.constellation-hud .call.bright .route {
+  opacity: 0.92;
+}
+
+.constellation-hud .call.bright .joints {
+  fill: var(--ink);
+}
+
+.constellation-hud .call.bright .ghost {
+  stroke: var(--ar-hot);
+  opacity: 0.45;
+  transform: translateX(var(--ar-negative));
+}
+
+.constellation-hud .call.bright .ghost:last-of-type {
+  stroke: var(--ar-cold);
+  transform: translateX(var(--ar-edge));
+}
+
+.constellation-hud .call:not(.bright) .ghost,
+.constellation-hud .outgoing {
+  opacity: 0;
+}
+
+.constellation-hud .outgoing {
+  stroke: var(--ar-ice);
+}
+
+.constellation-hud .lbl {
+  --ls: 1;
+  --lo: 1;
+  --lh: 1;
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--cst-space-1);
+  max-width: var(--cst-label-w);
+  padding: var(--cst-space-0-5) var(--cst-space-1);
+  font-family: inherit;
+  font-size: var(--cst-type-meta);
+  line-height: 1.35;
+  color: var(--ink);
+  text-align: left;
+  background: var(--chrome);
+  border: var(--cst-line) solid var(--ar-dim);
+  scale: 0.96;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity var(--cst-fade-out), scale var(--cst-fade-out);
+  will-change: translate, opacity, scale;
+  backdrop-filter: blur(var(--cst-blur));
+  -webkit-backdrop-filter: blur(var(--cst-blur));
+}
+
+.constellation-hud .lbl.is-on {
+  opacity: var(--lo);
+  scale: 1;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity var(--cst-fade-in), scale var(--cst-fade-in), border-color var(--cst-fade-in), background-color var(--cst-fade-in);
+}
+
+.constellation-hud .lbl.is-on:hover {
+  opacity: var(--lh);
+  border-color: var(--accent);
+  background-color: var(--chrome-solid);
+}
+
+.constellation-hud .lbl[hidden] {
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.constellation-hud .lbl.is-sel {
+  font-size: var(--cst-type-small);
+  font-weight: 600;
+  border-color: var(--rule-strong);
+  padding: var(--cst-space-1) var(--cst-space-1-5);
+}
+
+.constellation-hud .lbl.is-hot {
+  border-color: var(--accent);
+  background-color: var(--chrome-solid);
+}
+
+.constellation-hud .mark {
+  flex: none;
+  width: var(--ar-node);
+  height: var(--ar-node);
+  border: var(--cst-line) solid var(--ar-ice);
+  background: var(--chrome-solid);
+}
+
+.constellation-hud .mark.is-run {
+  border-color: var(--st-run);
+  background: var(--st-run);
+}
+
+.constellation-hud .mark.is-block {
+  border-color: var(--st-block);
+  background: var(--st-block);
+}
+
+.constellation-hud .mark.is-review {
+  border-color: var(--st-review);
+  background: var(--st-review);
+}
+
+.constellation-hud .mark.is-queue {
+  border-color: var(--st-queue);
+  background: var(--st-queue);
+}
+
+.constellation-hud .mark.is-draft {
+  border-color: var(--st-draft);
+  border-style: dashed;
+}
+
+.constellation-hud .mark.is-ask {
+  border-color: var(--st-ask);
+  background: var(--st-ask);
+}
+
+.constellation-hud .lines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  line-height: 1.32;
+}
+
+.constellation-hud .num {
+  color: var(--ink-2);
+}
+
+.constellation-hud .lbl::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--cst-space-1);
+  width: var(--ar-node);
+  height: var(--cst-line-strong);
+  background: var(--tag);
+  pointer-events: none;
+  box-shadow: var(--ar-key) 0 0 var(--ar-dim);
+}
+
+.constellation-hud .lbl.is-sel::after,
+.constellation-hud .lbl.is-hot::after,
+.constellation-hud .lbl:hover::after {
+  box-shadow:
+    var(--ar-edge) 0 0 var(--ar-cold),
+    var(--ar-negative) 0 0 var(--ar-hot);
+}
+
+.constellation-hud .lbl.is-sel,
+.constellation-hud .lbl.is-hot,
+.constellation-hud .lbl:hover {
+  border-color: var(--ar-frost);
+}
+
+.constellation-hud .lbl:is(.orb, .owned) {
+  background: var(--chrome-solid);
+  font-size: var(--cst-type-meta);
+  font-weight: normal;
+  line-height: var(--cst-session-line);
+  padding: var(--cst-space-0-5) var(--cst-space-1);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: var(--cst-session-w);
+  max-width: var(--cst-session-w);
+  height: var(--cst-session-h);
+  white-space: normal;
+}
+
+.constellation-hud .lbl.owned {
+  width: var(--cst-owner-w);
+  max-width: var(--cst-owner-w);
+}
+
+.constellation-hud .owned > :is(.mark, .lines) {
+  display: none;
+}
+
+.constellation-hud .readout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  align-content: center;
+}
+
+.constellation-hud .readout span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.constellation-hud .readout .who {
+  color: var(--ink-2);
+}
+
+.constellation-hud .readout .last {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+
+.constellation-hud .readout b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.constellation-hud .readout em {
+  font-weight: 700;
+  font-style: normal;
+  margin-right: var(--cst-space-0-5);
+}
+
+.constellation-hud .readout .running { color: var(--cst-running); }
+.constellation-hud .readout .completed { color: var(--cst-completed); }
+.constellation-hud .readout .error { color: var(--cst-error); }
+
+.constellation-hud .readout i {
+  font-style: normal;
+  background: var(--chrome);
+  padding-inline: var(--cst-space-0-5);
+  margin-right: var(--cst-space-0-5);
+}
+
+.constellation-review .constellation-tools,
+.constellation-review .constellation-caption {
+  position: absolute;
+  z-index: 3;
+}
+
+.constellation-review .constellation-tools {
+  top: var(--cst-float);
+  right: var(--cst-float);
+  display: flex;
+  align-items: center;
+  padding: var(--cst-space-0-5);
+  color: var(--ink-2);
+  background: var(--chrome);
+  border: var(--cst-line) solid var(--rule);
+  backdrop-filter: blur(var(--cst-blur));
+}
+
+.constellation-review .constellation-caption {
+  left: var(--cst-float);
+  bottom: var(--cst-float);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cst-space-1);
+  font-size: var(--cst-type-meta);
+  color: var(--ink-3);
+}
+
+.constellation-review .constellation-failure {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-content: center;
+  gap: var(--cst-space-2);
+  padding: var(--cst-space-3);
+  text-align: center;
+  background: var(--cst-bg);
+  color: var(--ink-2);
+}
+
+.constellation-review .constellation-failure[hidden],
+.constellation-review .constellation-loading[hidden] {
+  display: none;
+}
+
+.constellation-review .constellation-failure button {
+  justify-self: center;
+  min-height: var(--cst-tap);
+  padding: 0 var(--cst-space-2);
+  color: var(--accent);
+  background: none;
+  border: var(--cst-line) solid currentColor;
+}
+
+.constellation-review .constellation-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  color: var(--ink-3);
+  font-size: var(--cst-type-small);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .constellation-review *,
+  .constellation-review *::before,
+  .constellation-review *::after {
+    transition: none;
+    animation: none;
+  }
+}

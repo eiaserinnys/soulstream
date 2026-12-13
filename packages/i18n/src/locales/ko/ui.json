@@ -330,5 +330,45 @@
   "theme": {
     "switchToLight": "라이트 모드로 전환",
     "switchToDark": "다크 모드로 전환"
+  },
+  "constellationReview": {
+    "title": "Constellation 검수",
+    "loading": "장면을 준비하는 중입니다",
+    "addCard": "카드 더하기",
+    "start": "실행으로",
+    "complete": "완료로",
+    "remove": "지우기",
+    "zoomIn": "확대",
+    "zoomOut": "축소",
+    "reset": "시점 초기화",
+    "failure": "WebGL 2 화면을 열 수 없습니다.",
+    "longTitle": "항성계 관측 기록과 세션 상태 확인",
+    "retry": "다시 시도",
+    "caption": "항성계 {{systems}} · 세션 {{sessions}}",
+    "selected": "고름: {{title}}",
+    "sampleTitle": "견본 항성계 {{n}}",
+    "sampleSession": "견본 세션 {{n}}",
+    "sampleMessage": "마지막 작업 {{n}}",
+    "sampleAgent": "견본 에이전트",
+    "sampleNode": "node-a",
+    "sampleModel": "Sonnet",
+    "state": {
+      "draft": "초안",
+      "queue": "대기",
+      "run": "실행",
+      "block": "보류",
+      "ask": "질문",
+      "review": "검수"
+    },
+    "role": {
+      "owner": "이끄는 별",
+      "planet": "행성",
+      "moon": "위성"
+    },
+    "status": {
+      "completed": "완료",
+      "running": "실행 중",
+      "error": "오류"
+    }
   }
 }

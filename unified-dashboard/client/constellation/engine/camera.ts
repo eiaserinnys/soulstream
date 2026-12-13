@@ -1,0 +1,251 @@
+import {
+  INITIAL_Q,
+  SPAN,
+  ZERO,
+  add,
+  axis,
+  clamp,
+  ease,
+  mix,
+  mul,
+  product,
+  rotate,
+  unit,
+  type Quat,
+} from "./math";
+
+export interface CameraView {
+  width: number;
+  height: number;
+  selected: number;
+  world: number[][];
+  reduced: boolean;
+  now: number;
+  leftEdge: number;
+  rightEdge: number;
+}
+
+export interface CameraSnapshot {
+  basis: number[][];
+  eye: number[];
+  focal: number;
+  originY: number;
+  centerOffsetX: number;
+  distance: number;
+  q: Quat;
+  center: number[];
+  travel: number[];
+  warpSpeed: number;
+  flight: { progress: number; from: number[] } | null;
+}
+
+interface Flight {
+  start: number;
+  cx: number;
+  cy: number;
+  from: number[];
+  dist: number;
+  q: Quat;
+  to: Quat | null;
+  progress: number;
+}
+
+interface Pan {
+  from: number;
+  to: number;
+  start: number;
+}
+
+const IDENTITY_BASIS = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+];
+
+export class Camera {
+  q: Quat = INITIAL_Q;
+  zoom = 1;
+  az = 0;
+  el = -0.72;
+  centerOffsetX: number | null = null;
+  velocity: [number, number] = [0, 0];
+  protectRoutes = 0;
+  dirty = true;
+  warpSpeed = 0;
+  center: number[] = ZERO;
+  travel: number[] = ZERO;
+  distance = 0;
+  focal = 0;
+  originY = 0;
+  basis: number[][] = IDENTITY_BASIS;
+  eye: number[] = ZERO;
+  flight: Flight | null = null;
+  private pan: Pan | null = null;
+  private zoomGoal: number | null = null;
+  private zoomSpeed = 0;
+  private inputAt = 0;
+  private turnGoal: [number, number] = [0, 0];
+  private turnSpeed: [number, number] = [0, 0];
+  private reduced = false;
+
+  constructor() {
+    this.az = 0;
+    this.el = -0.72;
+  }
+
+  fly(reset = false): void {
+    const now = performance.now();
+    this.pan = null;
+    this.flight = {
+      start: now + (this.reduced ? 0 : 0),
+      cx: this.centerOffsetX ?? 0,
+      cy: this.originY,
+      from: this.center,
+      dist: this.distance,
+      q: this.q,
+      to: reset ? INITIAL_Q : null,
+      progress: 0,
+    };
+    this.cancelInput();
+    this.velocity = [0, 0];
+    this.zoom = 1;
+    this.dirty = true;
+  }
+
+  cancelInput(): void {
+    this.zoomGoal = null;
+    this.zoomSpeed = 0;
+    this.turnGoal = [0, 0];
+    this.turnSpeed = [0, 0];
+  }
+
+  turn(x: number, y: number): void {
+    this.q = unit(product(this.q, product(axis(1, -x), axis(0, -y)))) as Quat;
+    this.protectRoutes = 31;
+    this.dirty = true;
+  }
+
+  magnify(k: number, direct = this.reduced): void {
+    const goal = clamp((direct ? this.zoom : (this.zoomGoal ?? this.zoom)) * k, 0.29, 5);
+    if (direct) {
+      this.cancelInput();
+      this.zoom = goal;
+    } else {
+      if (this.zoomGoal === null && !this.turnGoal.some(Boolean)) this.inputAt = performance.now();
+      this.zoomGoal = goal;
+    }
+    this.protectRoutes = 31;
+    this.dirty = true;
+  }
+
+  applyInertia(dt: number): boolean {
+    const speed = Math.hypot(...this.velocity);
+    if (speed <= 0.005) return false;
+    this.turn(...mul(this.velocity, (1 - Math.exp(-7 * dt)) / 7) as [number, number]);
+    this.velocity = mul(this.velocity, Math.exp(-7 * dt)) as [number, number];
+    return true;
+  }
+
+  update(now: number, view: CameraView): CameraSnapshot {
+    this.reduced = view.reduced;
+    this.stepInput(now);
+    const size = Math.min(view.width, view.height);
+    const goalX = (view.leftEdge + view.rightEdge) / 2;
+    this.originY = view.height / 2;
+    if (this.centerOffsetX == null || view.reduced) {
+      this.centerOffsetX = goalX;
+      this.pan = null;
+    } else if (!this.flight && this.centerOffsetX !== goalX) {
+      if (this.pan?.to !== goalX) this.pan = { from: this.centerOffsetX, to: goalX, start: now };
+      const k = clamp((now - this.pan.start) / 280, 0, 1);
+      this.centerOffsetX = this.pan.from + (goalX - this.pan.from) * ease(k);
+      if (k === 1) this.pan = null;
+    }
+    this.warpSpeed = 0;
+    let focal = Math.max(size * 0.99, Math.max(view.width, view.height) * 0.63);
+    const room = Math.min(view.height, view.rightEdge - view.leftEdge);
+    const scale = view.selected >= 0 ? room * 2.18 : Math.min(view.width * 0.396, (view.rightEdge - view.leftEdge) * 0.421, (view.height - 112) * 0.448);
+    const target = view.world[view.selected] ?? ZERO;
+    const goal = (focal * (view.selected < 0 ? SPAN : 1)) / (scale * this.zoom);
+    if (this.flight) {
+      const u = view.reduced ? 1 : clamp((now - this.flight.start) / 520, 0, 1);
+      const k = u ** 3 * (10 + u * (6 * u - 15));
+      this.warpSpeed = 16 * u * u * (1 - u) ** 2;
+      focal /= 1 + 0.04 * this.warpSpeed;
+      this.centerOffsetX = this.flight.cx * (1 - k) + goalX * k;
+      this.originY = this.flight.cy * (1 - k) + this.originY * k;
+      this.flight.progress = k;
+      this.travel = add(add(target, mul(this.flight.from, -1)), mul(rotate(this.q, [0, 0, 1]), goal - this.flight.dist));
+      this.center = mix(this.flight.from, target, k);
+      this.distance = this.flight.dist * (1 - k) + goal * k;
+      if (this.flight.to) this.q = unit(mix(this.flight.q, this.flight.to, k)) as Quat;
+      if (u === 1) this.flight = null;
+    } else {
+      this.center = target;
+      this.distance = goal;
+      this.travel = ZERO;
+      if (view.reduced) this.centerOffsetX = goalX;
+    }
+    this.basis = IDENTITY_BASIS.map((v) => rotate(this.q, v));
+    this.eye = [...this.center.map((v, i) => v + this.basis[2]![i]! * this.distance)];
+    this.distance = Math.max(this.distance, 0.001);
+    this.focal = focal;
+    this.dirty = false;
+    return {
+      basis: this.basis,
+      eye: this.eye,
+      focal,
+      originY: this.originY,
+      centerOffsetX: this.centerOffsetX ?? goalX,
+      distance: this.distance,
+      q: this.q,
+      center: this.center,
+      travel: this.travel,
+      warpSpeed: this.warpSpeed,
+      flight: this.flight ? { progress: this.flight.progress, from: this.flight.from } : null,
+    };
+  }
+
+  busy(): boolean {
+    return this.dirty || this.flight !== null || this.pan !== null || this.zoomGoal !== null || this.turnGoal.some(Boolean);
+  }
+
+  private damp(distance: number, speed: number, dt: number): [number, number] {
+    const omega = 27;
+    const c = speed + omega * distance;
+    const decay = Math.exp(-omega * dt);
+    const delta = (distance + c * dt) * decay;
+    const v = (speed - omega * c * dt) * decay;
+    return this.reduced || (Math.abs(delta) < 0.00025 && Math.abs(v) < 0.008) ? [0, 0] : [delta, v];
+  }
+
+  private stepInput(now: number): void {
+    if (this.zoomGoal === null && !this.turnGoal.some(Boolean)) return;
+    const dt = clamp((now - this.inputAt) * 0.001, 0, 0.05);
+    this.inputAt = now;
+    this.dirty = true;
+    this.protectRoutes = 31;
+    if (this.zoomGoal !== null) {
+      const [offset, v] = this.damp(Math.log(this.zoom / this.zoomGoal), this.zoomSpeed, dt);
+      this.zoom = this.zoomGoal * Math.exp(offset);
+      this.zoomSpeed = v;
+      if (!offset && !v) this.zoomGoal = null;
+    }
+    if (this.turnGoal.some(Boolean)) {
+      this.turn(
+        ...(this.turnGoal.map((angle, i) => {
+          const [remaining, v] = this.damp(-angle, this.turnSpeed[i]!, dt);
+          this.turnGoal[i] = -remaining;
+          this.turnSpeed[i] = v;
+          return angle + remaining;
+        }) as [number, number]),
+      );
+    }
+  }
+
+  nudgeTurn(x: number, y: number): void {
+    if (this.zoomGoal === null && !this.turnGoal.some(Boolean)) this.inputAt = performance.now();
+    this.turnGoal = [this.turnGoal[0]! + x, this.turnGoal[1]! + y];
+    this.dirty = true;
+  }
+}

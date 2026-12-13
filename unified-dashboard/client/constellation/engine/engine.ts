@@ -1,0 +1,489 @@
+import { Camera } from "./camera";
+import { FailureNote } from "./failure";
+import { syncFx, updateFx, type StarFx } from "./fx";
+import { HORIZON } from "./glsl";
+import { Hud } from "./hud";
+import type { ScreenPoint } from "./hud/instrument";
+import { bindInput } from "./input";
+import { ZERO, add, clamp, dot, mul } from "./math";
+import { ConstellationRenderer } from "./renderer";
+import type { SceneEvent, SceneFrame, SceneNodeFx, SceneSystem } from "./scene";
+import { SlotTable, slotWorld } from "./slots";
+import { makeSystem, sessionPositions, type SystemModel } from "./systems";
+import { planTransitions } from "./transitions";
+import type { CameraState, ConstellationSnapshot, EngineStatus, HudText, Rect, SpotlightTarget, SystemSnapshot } from "./types";
+
+export interface ConstellationEngineOptions {
+  canvas: HTMLCanvasElement;
+  hud: HTMLElement;
+  text: HudText;
+  failure: { message: string; retry: string };
+  getObstacles?: () => Rect[];
+  onSelect?: (target: SpotlightTarget) => void;
+  onHover?: (target: SpotlightTarget) => void;
+  onCamera?: (camera: CameraState) => void;
+  onStatus?: (status: EngineStatus) => void;
+}
+
+interface Exiting {
+  model: SystemModel;
+  world: number[];
+}
+
+const DURATION = 2400;
+
+export class ConstellationEngine {
+  private readonly options: ConstellationEngineOptions;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly hud: Hud;
+  private readonly camera = new Camera();
+  private readonly slots = new SlotTable();
+  private readonly starFx = new Map<string, StarFx>();
+  private readonly nodeFx = new Map<string, SceneNodeFx>();
+  private readonly abort = new AbortController();
+  private readonly failure: FailureNote;
+  private renderer: ConstellationRenderer | null = null;
+  private models: SystemModel[] = [];
+  private exiting: Exiting[] = [];
+  private snapshot: SystemSnapshot[] | null = null;
+  private selected = -1;
+  private selectedCardId: string | null = null;
+  private event: SceneEvent | null = null;
+  private eventCardId: string | null = null;
+  private reduced = false;
+  private paused = false;
+  private failed = false;
+  private time = 0;
+  private last = 0;
+  private raf = 0;
+  private fence: WebGLSync | null = null;
+  private settling = 0;
+  private dirty = true;
+  private points: ScreenPoint[] = [];
+  private moons: ScreenPoint[] = [];
+  private world: number[][] = [];
+  private frame: SceneFrame | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private disposed = false;
+
+  constructor(options: ConstellationEngineOptions) {
+    this.options = options;
+    this.canvas = options.canvas;
+    this.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.paused = this.reduced;
+    this.failure = new FailureNote(options.canvas, options.failure, () => this.retry());
+    this.hud = new Hud(options.hud, {
+      text: options.text,
+      onSelect: (card, session) => this.selectIndex(card, session, true),
+      onHover: (card, session) => this.emitHover(card, session),
+    });
+    this.bindInput();
+    this.resizeObserver = new ResizeObserver(() => {
+      this.dirty = true;
+    });
+    this.resizeObserver.observe(this.canvas);
+    options.onStatus?.({ phase: "loading" });
+    this.mount();
+  }
+
+  private mount(): void {
+    try {
+      this.renderer = new ConstellationRenderer(this.canvas);
+      this.failed = false;
+      this.fence = null;
+      this.failure.hide();
+      this.options.onStatus?.({ phase: "ready" });
+      this.last = 0;
+      this.raf = requestAnimationFrame(this.tick);
+    } catch (error) {
+      this.fail(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private fail(message: string): void {
+    this.failed = true;
+    cancelAnimationFrame(this.raf);
+    this.options.onStatus?.({ phase: "failed", message });
+    this.failure.show();
+  }
+
+  retry(): void {
+    if (this.disposed) return;
+    this.releaseRenderer();
+    this.mount();
+  }
+
+  private releaseRenderer(): void {
+    const renderer = this.renderer;
+    if (!renderer) return;
+    renderer.dispose(this.fence);
+    this.fence = null;
+    this.renderer = null;
+  }
+
+  update(snapshot: ConstellationSnapshot): void {
+    const previous = this.snapshot;
+    const plan = planTransitions(previous, snapshot.systems, { silent: !!snapshot.reconnect });
+    const oldWorld = new Map<string, number[]>();
+    for (const model of this.models) {
+      const slot = this.slots.get(model.system.cardId);
+      if (slot) oldWorld.set(model.system.cardId, slotWorld(slot, this.time));
+    }
+    const oldModels = new Map(this.models.map((model) => [model.system.cardId, model]));
+    const oldStatuses = new Map((previous ?? []).map((system) => [system.cardId, system.sessions.map((session) => session.status)]));
+
+    for (const transition of plan.transitions) {
+      if (transition.kind !== "death" || this.event) continue;
+      const model = oldModels.get(transition.cardId);
+      if (!model) continue;
+      this.exiting.push({ model, world: oldWorld.get(transition.cardId) ?? ZERO });
+      this.event = {
+        kind: "death",
+        index: 0,
+        u: 0,
+        statuses: [],
+        phase: 0,
+        power: 0,
+        start: performance.now() + (this.reduced ? 0 : 450),
+      };
+      this.eventCardId = transition.cardId;
+    }
+
+    this.slots.update(snapshot.systems, this.time);
+    this.models = snapshot.systems.map(makeSystem);
+    this.snapshot = snapshot.systems;
+    syncFx(this.models, this.starFx, this.nodeFx, this.exiting);
+    this.hud.setModels(this.models, this.models.map((model) => model.system.state));
+
+    if (this.selectedCardId) {
+      const index = this.models.findIndex((model) => model.system.cardId === this.selectedCardId);
+      if (index < 0) this.selectIndex(-1, -1, false);
+      else this.selected = index;
+    }
+    if (this.selected >= 0 && this.hud.selected !== this.selected) this.hud.select(this.selected);
+
+    for (const transition of plan.transitions) {
+      if (transition.kind === "death" || this.event) continue;
+      const index = transition.kind === "birth" ? transition.index : this.models.findIndex((model) => model.system.cardId === transition.cardId);
+      if (index < 0) continue;
+      this.event = {
+        kind: transition.kind === "birth" ? "birth" : "run",
+        index,
+        u: 0,
+        oldState: transition.from,
+        statuses: transition.kind === "state" ? (oldStatuses.get(transition.cardId) ?? []) : [],
+        phase: (this.time * 0.3) % (Math.PI * 2),
+        power: 0,
+        start: performance.now() + (this.reduced ? 0 : 450),
+      };
+      this.eventCardId = transition.cardId;
+      break;
+    }
+    this.dirty = true;
+  }
+
+  select(cardId: string | null, sessionId: string | null = null): void {
+    const index = cardId ? this.models.findIndex((model) => model.system.cardId === cardId) : -1;
+    const session = index >= 0 && sessionId ? this.models[index]!.flat.findIndex((node) => node.id === sessionId) : -1;
+    this.selectIndex(index, session, false);
+  }
+
+  private selectIndex(index: number, session: number, notify: boolean): void {
+    const next = index >= 0 && index < this.models.length ? index : -1;
+    const cardChanged = next !== this.selected;
+    this.selected = next;
+    this.selectedCardId = next >= 0 ? this.models[next]!.system.cardId : null;
+    this.hud.planet = -1;
+    this.hud.hotMoon = -1;
+    if (cardChanged) {
+      if (this.camera.distance > 0) this.camera.fly();
+      for (const a of this.hud.springs) if (a.active && a.i === this.selected) a.transfer = { dx: a.x - a.sx, dy: a.y - a.sy, progress: 0 };
+      this.hud.select(this.selected);
+    }
+    if (this.selected >= 0 && session >= 0) {
+      this.hud.planet = session;
+      this.hud.lockStart = performance.now();
+    }
+    this.dirty = true;
+    if (notify) {
+      const model = this.models[this.selected];
+      this.options.onSelect?.({
+        cardId: model?.system.cardId ?? null,
+        sessionId: model && session >= 0 ? model.flat[session]!.id : null,
+      });
+    }
+  }
+
+  private emitHover(card: number, session: number): void {
+    this.hud.hover = card;
+    this.hud.hotMoon = session;
+    const model = this.models[card];
+    this.options.onHover?.({ cardId: model?.system.cardId ?? null, sessionId: model && session >= 0 ? model.flat[session]!.id : null });
+    this.dirty = true;
+  }
+
+  zoomBy(factor: number): void {
+    this.camera.magnify(factor, this.reduced);
+    this.dirty = true;
+  }
+
+  resetView(): void {
+    this.selectIndex(-1, -1, true);
+    this.camera.fly(true);
+    this.dirty = true;
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    this.dirty = true;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.abort.abort();
+    this.resizeObserver?.disconnect();
+    this.releaseRenderer();
+    this.hud.overlay.remove();
+    this.hud.labelsHost.remove();
+    this.failure.dispose();
+  }
+
+  private bindInput(): void {
+    bindInput({
+      canvas: this.canvas,
+      signal: this.abort.signal,
+      camera: this.camera,
+      isReduced: () => this.reduced,
+      setReduced: (reduced) => {
+        this.reduced = reduced;
+        this.paused = reduced;
+      },
+      hit: (event) => this.hit(event),
+      hover: (i, j) => this.setHover(i, j),
+      select: (i, j) => this.selectIndex(i, j, true),
+      clear: () => this.selectIndex(-1, -1, true),
+      hasSelection: () => this.selected >= 0,
+      zoomBy: (factor) => this.zoomBy(factor),
+      invalidate: () => {
+        this.dirty = true;
+      },
+      pauseLoop: () => {
+        cancelAnimationFrame(this.raf);
+        this.last = 0;
+      },
+      restart: () => {
+        this.dirty = true;
+        this.raf = requestAnimationFrame(this.tick);
+      },
+    });
+    this.canvas.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault();
+      this.fail("context lost");
+    }, { signal: this.abort.signal });
+    this.canvas.addEventListener("webglcontextrestored", () => this.retry(), { signal: this.abort.signal });
+  }
+
+  private setHover(i: number, j: number): void {
+    if (this.hud.hover === i && this.hud.hotMoon === j) return;
+    this.emitHover(i, j);
+  }
+
+  private hit(event: PointerEvent): { i: number; j: number } | null {
+    const x = event.clientX;
+    const y = event.clientY;
+    let best = event.pointerType === "touch" ? 21 : 15;
+    let found: { i: number; j: number } | null = null;
+    const check = (point: number[], i: number, j = -1) => {
+      const d = Math.hypot(point[0]! - x, point[1]! - y);
+      if (point[2]! > 0 && d < best) {
+        best = d;
+        found = { i, j };
+      }
+    };
+    this.points.forEach((point, i) => check(point, i));
+    this.moons.forEach((point, j) => check(point, this.selected, j));
+    return found;
+  }
+
+  private advance(now: number): void {
+    if (!this.event) return;
+    this.event.u = this.reduced ? 1 : clamp((now - this.event.start) / DURATION, 0, 1);
+    this.event.power = Math.sin(this.event.u * Math.PI) ** 2;
+    if (this.event.u < 1) return;
+    if (this.event.kind === "death") {
+      const index = this.exiting.findIndex((item) => item.model.system.cardId === this.eventCardId);
+      if (index >= 0) {
+        const [removed] = this.exiting.splice(index, 1);
+        if (removed) {
+          const id = removed.model.system.cardId;
+          this.starFx.delete(id);
+          for (const key of [...this.nodeFx.keys()]) if (key.startsWith(`${id}|`)) this.nodeFx.delete(key);
+        }
+      }
+    }
+    this.event = null;
+    this.eventCardId = null;
+    this.dirty = true;
+  }
+
+  private tick = (now: number): void => {
+    if (this.failed || this.disposed) return;
+    if (document.hidden) return;
+    const renderer = this.renderer;
+    if (!renderer) return;
+    if (this.fence) {
+      if (renderer.gl.clientWaitSync(this.fence, 0, 0) === renderer.gl.TIMEOUT_EXPIRED) {
+        this.raf = requestAnimationFrame(this.tick);
+        return;
+      }
+      renderer.gl.deleteSync(this.fence);
+      this.fence = null;
+    }
+    const dt = this.last ? (now - this.last) * 0.001 : 0;
+    this.last = now;
+    if (!this.paused) this.time += dt;
+    this.advance(now);
+    const moving = this.camera.applyInertia(dt);
+
+    renderer.resize(this.canvas.clientWidth, this.canvas.clientHeight);
+    this.updateFrame(now);
+    this.hud.width = this.canvas.clientWidth;
+    this.hud.height = this.canvas.clientHeight;
+    this.hud.centerOffsetX = this.frame!.centerOffsetX;
+    this.hud.originY = this.frame!.originY;
+    this.hud.focal = this.frame!.focal;
+    this.hud.time = this.time;
+    this.hud.q = this.camera.q;
+    this.hud.basis = this.frame!.basis;
+    this.hud.zoom = this.camera.zoom;
+    this.hud.leftEdge = 0;
+    this.hud.rightEdge = this.hud.width;
+    this.hud.points = this.points;
+    this.hud.moons = this.moons;
+    this.hud.lens = this.frame!.lens;
+    this.hud.reduced = this.reduced;
+    this.hud.event = this.event ? { index: this.event.kind === "death" ? this.models.length : this.event.index, kind: this.event.kind, u: this.event.u } : null;
+    this.hud.protectRoutes = this.camera.protectRoutes;
+    const busy = !this.paused || this.event || this.dirty || this.camera.busy() || moving || this.hud.clock.active || this.hud.hudPulse > 0 || now - this.hud.lockStart < this.hud.metrics.lockMs;
+    if (busy) {
+      this.dirty = false;
+      renderer.draw(this.frame!);
+      this.hud.annotate(this.obstacles());
+      this.camera.protectRoutes = this.hud.protectRoutes;
+      this.settling = this.paused ? 30 : 0;
+      this.fence = renderer.gl.fenceSync(renderer.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      renderer.gl.flush();
+      const basisZ = this.hud.basis[2]!;
+      this.options.onCamera?.({ azimuth: Math.atan2(basisZ[0]!, basisZ[2]!), elevation: Math.asin(clamp(basisZ[1]!, -1, 1)), zoom: this.camera.zoom });
+    } else if (this.settling > 0) {
+      this.settling--;
+      this.hud.annotate(this.obstacles());
+    }
+    this.raf = requestAnimationFrame(this.tick);
+  };
+
+  private updateFrame(now: number): void {
+    const width = this.canvas.clientWidth;
+    const height = this.canvas.clientHeight;
+    this.world = this.models.map((model) => {
+      const slot = this.slots.get(model.system.cardId);
+      return slot ? slotWorld(slot, this.time) : ZERO;
+    });
+    const allWorld = [...this.world, ...this.exiting.map((item) => item.world)];
+    const view = this.camera.update(now, { width, height, selected: this.selected, world: this.world, reduced: this.reduced, now, leftEdge: 0, rightEdge: width });
+    const project = (point: number[]): ScreenPoint => {
+      const delta = add(point, mul(view.center, -1));
+      const depth = view.distance - dot(delta, view.basis[2]!);
+      return [view.centerOffsetX + (view.focal * dot(delta, view.basis[0]!)) / depth, view.originY - (view.focal * dot(delta, view.basis[1]!)) / depth, depth];
+    };
+    const lensPoint = project(ZERO);
+    const lens = { x: lensPoint[0]!, y: lensPoint[1]!, z: lensPoint[2]!, unit: lensPoint[2]! > 0 ? (view.focal * HORIZON) / lensPoint[2]! : 0 };
+    const lensProject = (point: ScreenPoint, i: number): ScreenPoint => {
+      if (i === this.selected || !(point[2]! > lens.z && lens.z > 0)) return point;
+      const dx = point[0]! - lens.x;
+      const dy = point[1]! - lens.y;
+      const d = Math.hypot(dx, dy);
+      const beta = d / lens.unit;
+      if (beta >= 34) return point;
+      let lo = beta;
+      let hi = (beta + Math.sqrt(beta * beta + 4 * 32)) / 2;
+      for (let k = 0; k < 16; k++) {
+        const m = (lo + hi) / 2;
+        const u = clamp((m - 20) / 14, 0, 1);
+        if (m - (32 * (1 - u * u * (3 - 2 * u))) / m < beta) lo = m;
+        else hi = m;
+      }
+      const theta = Math.atan2(dy, dx);
+      const r = hi * lens.unit;
+      const image = [lens.x + r * Math.cos(theta), lens.y + r * Math.sin(theta), point[2]!] as ScreenPoint;
+      image.bend = { theta, amount: clamp((r - d) / r, 0, 0.7), delta: r - d };
+      return image;
+    };
+    this.points = this.world.map(project).map(lensProject);
+    this.hud.flightProgress = view.flight?.progress ?? null;
+    const renderPoints = allWorld.map(project);
+    const model = this.models[this.selected];
+    this.moons = model ? sessionPositions(model, this.world[this.selected]!, this.time).map((point) => project(point)) : [];
+    this.hud.pulse(now);
+    updateFx(this.models, this.starFx, this.nodeFx, {
+      selected: this.selected,
+      hover: this.hud.hover,
+      planet: this.hud.planet,
+      hotMoon: this.hud.hotMoon,
+      points: this.points,
+      clock: this.hud.clock,
+    }, this.reduced);
+    const systems: SceneSystem[] = this.models.map((item) => {
+      const fx = this.starFx.get(item.system.cardId) ?? { starGlow: 0, starStrength: 1, largeLevel: 0 };
+      return { ...fx, model: item, nodes: item.flat.map((node) => this.nodeFx.get(`${item.system.cardId}|${node.id}`) ?? { litLevel: 0, orbitLevel: 1 }) };
+    });
+    for (const item of this.exiting) {
+      const fx = this.starFx.get(item.model.system.cardId) ?? { starGlow: 0, starStrength: 1, largeLevel: 0 };
+      systems.push({ ...fx, model: item.model, nodes: item.model.flat.map((node) => this.nodeFx.get(`${item.model.system.cardId}|${node.id}`) ?? { litLevel: 0, orbitLevel: 1 }) });
+    }
+    const event = this.event;
+    let eventIndex = event?.index ?? -1;
+    if (event?.kind === "death") {
+      const index = this.exiting.findIndex((item) => item.model.system.cardId === this.eventCardId);
+      eventIndex = index >= 0 ? this.models.length + index : -1;
+    }
+    this.frame = {
+      width,
+      height,
+      dpr: this.renderer?.dpr ?? 1,
+      time: this.time,
+      basis: view.basis,
+      eye: view.eye,
+      focal: view.focal,
+      distance: view.distance,
+      originY: view.originY,
+      centerOffsetX: view.centerOffsetX,
+      world: allWorld,
+      points: renderPoints,
+      systems,
+      selected: this.selected,
+      hover: this.hud.hover,
+      planet: this.hud.planet,
+      hotMoon: this.hud.hotMoon,
+      lens,
+      travel: view.travel,
+      warpSpeed: view.warpSpeed,
+      hudPulse: this.hud.hudPulse,
+      event: event && eventIndex >= 0 ? { ...event, index: eventIndex } : null,
+      reduced: this.reduced,
+      haze: 1,
+    };
+  }
+
+  private obstacles(): { x: number; y: number; rx: number; ry: number }[] {
+    return (this.options.getObstacles?.() ?? []).map((rect) => ({
+      x: (rect.left + rect.right) / 2,
+      y: (rect.top + rect.bottom) / 2,
+      rx: (rect.right - rect.left) / 2,
+      ry: (rect.bottom - rect.top) / 2,
+    }));
+  }
+}
+
+export type { CameraState, EngineStatus, HudText, SpotlightTarget };

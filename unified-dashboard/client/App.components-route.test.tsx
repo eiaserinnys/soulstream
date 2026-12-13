@@ -19,6 +19,9 @@ vi.mock("./v3/ComponentsReviewLayout", () => ({
 vi.mock("./v3/IosComponentsReviewPage", () => ({
   IosComponentsReviewPage: ({ section }: { section?: string }) => <main data-testid="ios-review" data-section={section} />,
 }));
+vi.mock("./constellation/review/ConstellationReviewPage", () => ({
+  ConstellationReviewPage: () => <main data-testid="constellation-review-route" />,
+}));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -47,6 +50,14 @@ it.each(["/components/ios", "/components/ios/"])("opens %s independently on dire
   window.history.replaceState(null, "", pathname);
   flushSync(() => root.render(<App />));
   await vi.waitFor(() => expect(container.querySelector('[data-testid="ios-review"]')).not.toBeNull());
+  expect(container.querySelector('[data-testid="dashboard"]')).toBeNull();
+  expect(container.querySelector('[data-testid="standalone-review"]')).toBeNull();
+});
+
+it.each(["/components/constellation", "/components/constellation/"])("opens %s independently on direct entry", async pathname => {
+  window.history.replaceState(null, "", pathname);
+  flushSync(() => root.render(<App />));
+  await vi.waitFor(() => expect(container.querySelector('[data-testid="constellation-review-route"]')).not.toBeNull());
   expect(container.querySelector('[data-testid="dashboard"]')).toBeNull();
   expect(container.querySelector('[data-testid="standalone-review"]')).toBeNull();
 });

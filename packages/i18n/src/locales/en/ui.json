@@ -330,5 +330,45 @@
   "theme": {
     "switchToLight": "Switch to light mode",
     "switchToDark": "Switch to dark mode"
+  },
+  "constellationReview": {
+    "title": "Constellation review",
+    "loading": "Preparing the scene",
+    "addCard": "Add card",
+    "start": "Mark running",
+    "complete": "Mark complete",
+    "remove": "Remove",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "reset": "Reset view",
+    "failure": "Cannot open the WebGL 2 view.",
+    "longTitle": "Review observation logs and session status",
+    "retry": "Try again",
+    "caption": "{{systems}} systems · {{sessions}} sessions",
+    "selected": "Selected: {{title}}",
+    "sampleTitle": "Sample system {{n}}",
+    "sampleSession": "Sample session {{n}}",
+    "sampleMessage": "Last task {{n}}",
+    "sampleAgent": "Sample agent",
+    "sampleNode": "node-a",
+    "sampleModel": "Sonnet",
+    "state": {
+      "draft": "Draft",
+      "queue": "Queued",
+      "run": "Running",
+      "block": "Blocked",
+      "ask": "Question",
+      "review": "Review"
+    },
+    "role": {
+      "owner": "Leading star",
+      "planet": "Planet",
+      "moon": "Moon"
+    },
+    "status": {
+      "completed": "Completed",
+      "running": "Running",
+      "error": "Error"
+    }
   }
 }

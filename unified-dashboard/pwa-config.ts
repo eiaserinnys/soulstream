@@ -19,6 +19,7 @@ export const DASHBOARD_PWA_OPTIONS = {
       "**/ComponentsReviewLayout-*.js",
       "**/DialoguesReviewPage-*.js",
       "**/IosComponentsReviewPage-*.js",
+      "**/ConstellationReviewPage-*.js",
     ],
     runtimeCaching: [
       {
