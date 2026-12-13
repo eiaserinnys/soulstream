@@ -9,7 +9,7 @@
     "packages/soul-ui/src/styles/globals.css",
     "unified-dashboard/client/constellation/constellation-tokens.css"
   ],
-  "selectionPolicyFiles": ["unified-dashboard/client/v3/v3-selection-policy.css"],
+  "selectionPolicyFiles": ["unified-dashboard/client/v3/v3-selection-policy.css", "unified-dashboard/client/constellation/index/constellation-index.css"],
   "baseline": "scripts/ui-css-baseline.json",
   "rules": {
     "color-literal": {"enabled": true, "hint": "--v3-text-primary, --v3-glass-panel, --v3-stroke-default 또는 Tailwind 테마 색을 쓴다."},

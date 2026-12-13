@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardDetail, CardLinkedSession, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { SessionSummary } from "@seosoyoung/soul-ui/shared/session-types";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
-import { useDashboardStore } from "@seosoyoung/soul-ui";
+import { openBrowserNoticeTarget, useDashboardStore } from "@seosoyoung/soul-ui";
 import { ConstellationEngine } from "../engine";
 import { planTransitions } from "../engine/transitions";
 import { createDomView, type DomView } from "../../tests/dom_test_helpers";
@@ -247,7 +247,19 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   });
+  Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, writable: true, value: () => [] });
+  Object.defineProperty(Element.prototype, "animate", {
+    configurable: true,
+    writable: true,
+    value: () => ({ finished: Promise.resolve(), cancel() {} }),
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ cards: [] }),
+  })));
   window.localStorage.clear();
+  window.history.replaceState(null, "", "/constellation");
   useDashboardStore.getState().reset();
   useDashboardStore.getState().setCatalog({ folders: [], sessions: {}, sessionList: sessions });
   useDashboardStore.getState().setActiveSession(null);
@@ -261,6 +273,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (view.container.isConnected) await view.dispose();
+  window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -373,6 +386,29 @@ describe("ConstellationIndexView", () => {
     await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-search-s-none"]')!.click());
     expect(view.container.querySelector('[data-testid="ci-chat-view"]')?.getAttribute("data-session")).toBe("s-none");
     expect(view.container.querySelector('.constellation-hud .labels button.is-sel')).toBeNull();
+  });
+
+  it("마운트 동안 알림 열기를 등록해 이 화면에서 카드 별과 세션을 고르고, 떠나면 등록을 푼다", async () => {
+    await render(<ConstellationIndexView {...props()} />);
+
+    expect(openBrowserNoticeTarget({ sessionId: "s-card-b" })).toBe(true);
+    await vi.waitFor(() => {
+      expect(view.container.querySelector('[data-testid="ci-chat-view"]')?.getAttribute("data-session")).toBe("s-card-b");
+    });
+    expect(window.location.pathname).toBe("/constellation");
+    await vi.waitFor(() => {
+      expect(view.container.querySelector('.constellation-hud .labels button.is-sel')?.getAttribute("data-i")).toBe("1");
+    });
+
+    expect(openBrowserNoticeTarget({ sessionId: "s-none" })).toBe(true);
+    await vi.waitFor(() => {
+      expect(view.container.querySelector('[data-testid="ci-chat-view"]')?.getAttribute("data-session")).toBe("s-none");
+    });
+    expect(window.location.pathname).toBe("/constellation");
+    expect(view.container.querySelector('.constellation-hud .labels button.is-sel')).toBeNull();
+
+    await view.dispose();
+    expect(openBrowserNoticeTarget({ sessionId: "s-card-b" })).toBe(false);
   });
 
   it("화면을 떠나면 html 표식과 테마 클래스가 들어오기 전과 같고 활성 PAS 세션이 비워진다", async () => {

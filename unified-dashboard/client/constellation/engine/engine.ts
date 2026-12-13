@@ -1,5 +1,5 @@
 import { Camera } from "./camera";
-import { FailureNote } from "./failure";
+import { FailureNote, type FailureText } from "./failure";
 import { syncFx, updateFx, type StarFx } from "./fx";
 import { HORIZON } from "./glsl";
 import { Hud } from "./hud";
@@ -23,6 +23,8 @@ export interface ConstellationEngineOptions {
   onHover?: (target: SpotlightTarget) => void;
   onCamera?: (camera: CameraState) => void;
   onStatus?: (status: EngineStatus) => void;
+  isBlocked?: () => boolean;
+  escape?: () => boolean;
 }
 
 interface Exiting {
@@ -238,6 +240,19 @@ export class ConstellationEngine {
     this.dirty = true;
   }
 
+  setText(text: HudText, failure?: FailureText): void {
+    this.hud.text.states = text.states;
+    this.hud.text.roles = text.roles;
+    this.hud.text.sessionStatus = text.sessionStatus;
+    if (failure) this.failure.setText(failure);
+    this.hud.setModels(this.models, this.models.map((model) => model.system.state));
+    this.dirty = true;
+  }
+
+  invalidate(): void {
+    this.dirty = true;
+  }
+
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
@@ -276,6 +291,8 @@ export class ConstellationEngine {
         this.dirty = true;
         this.raf = requestAnimationFrame(this.tick);
       },
+      isBlocked: this.options.isBlocked,
+      escape: this.options.escape,
     });
     this.canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();

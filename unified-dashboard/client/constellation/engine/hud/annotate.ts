@@ -68,8 +68,8 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
     const { i, b } = a;
     const [x, y, z] = hud.points[i]!;
     const bounds = b.getBoundingClientRect();
-    a.rx = bounds.width / 2;
-    a.ry = bounds.height / 2;
+    if (bounds.width > 0) a.rx = bounds.width / 2;
+    if (bounds.height > 0) a.ry = bounds.height / 2;
     const dx = x! - hud.centerOffsetX;
     const dy = y! - hud.height / 2;
     const r = Math.max(1, Math.hypot(dx, dy));

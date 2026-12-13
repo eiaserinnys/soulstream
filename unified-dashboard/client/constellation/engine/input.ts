@@ -16,6 +16,8 @@ export interface InputHost {
   invalidate: () => void;
   pauseLoop: () => void;
   restart: () => void;
+  isBlocked?: () => boolean;
+  escape?: () => boolean;
 }
 
 export function bindInput(host: InputHost): void {
@@ -87,11 +89,11 @@ export function bindInput(host: InputHost): void {
   }, { passive: false, signal });
 
   window.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.isComposing) return;
-    const target = event.target as HTMLElement | null;
-    if (target?.matches("input,textarea")) return;
+    if (event.defaultPrevented || event.isComposing || host.isBlocked?.()) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest("input,textarea,select,[contenteditable='true']")) return;
     if (event.key === "Escape") {
-      host.clear();
+      if (!host.escape?.()) host.clear();
       return;
     }
     const arrow = ({ ArrowUp: [0, -0.12], ArrowDown: [0, 0.12], ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0] } as Record<string, [number, number]>)[event.key];

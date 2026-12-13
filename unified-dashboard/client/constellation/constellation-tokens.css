@@ -9,7 +9,8 @@
   --ar-flash: 100ms;
 }
 
-.constellation-review {
+.constellation-review,
+.constellation-index {
   color-scheme: dark;
   --cst-bg: #020308;
   --cst-chrome: rgb(10 13 12 / 80%);

@@ -28,6 +28,7 @@ const IosComponentsReviewPage = lazy(() =>
 
 const DialoguesReviewPage = lazy(() => import("./v3/DialoguesReviewPage").then(mod => ({default:mod.DialoguesReviewPage})));
 const ConstellationReviewPage = lazy(() => import("./constellation/review/ConstellationReviewPage").then(mod => ({default:mod.ConstellationReviewPage})));
+const ConstellationIndexPage = lazy(() => import("./constellation/index/ConstellationIndexPage").then(mod => ({ default: mod.ConstellationIndexPage })));
 const PersistentSessionScreen = lazy(() => import('./v3/PersistentSessionScreen').then(mod => ({ default: mod.PersistentSessionScreen })));
 const OAuthConsentPage = lazy(() => import('./v3/OAuthConsentPage').then(mod => ({ default: mod.OAuthConsentPage })));
 
@@ -63,6 +64,8 @@ export function App() {
         ? <IosComponentsReviewPage section="dialogues" />
         : pathname === "/components/ios" || pathname === "/components/ios/"
         ? <IosComponentsReviewPage />
+        : pathname === "/constellation" || pathname === "/constellation/"
+        ? <ConstellationIndexPage />
         : pathname === "/components/constellation" || pathname === "/components/constellation/"
         ? <ConstellationReviewPage />
         : pathname === "/dialogues" || pathname === "/dialogues/" ? <DialoguesReviewPage />
