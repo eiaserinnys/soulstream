@@ -101,7 +101,9 @@ export async function createCardDispatchRuntime(options: {
     const owner = input.actor.actorKind !== "user" && input.actor.actorSessionId
       ? await options.resolveSessionOwner(input.actor.actorSessionId)
       : null;
-    return systemCallerInfo(owner?.ownerEmail ?? null);
+    const email = owner?.ownerEmail ?? null;
+    const language = email ? await options.resolveAccountLanguage(email) : undefined;
+    return { ...systemCallerInfo(email), ...(language ? { language } : {}) };
   };
   const queuedCallerInfo = (cardId:string) => queuedCardCallerInfo(cardId, { ownerEmail, resolveAccountLanguage: options.resolveAccountLanguage });
   const admitCardAttachmentSource = async (input: {

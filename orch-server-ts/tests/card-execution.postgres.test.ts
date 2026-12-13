@@ -122,7 +122,7 @@ describe("user card execution transport",()=>{
       }
       return {type:"ack",status:"ok"};
     }};
-    const runtime=await createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined, defaultExecutionNodeId:()=>"node-a",
+    const runtime=await createCardDispatchRuntime({ resolveAccountLanguage: async () => "en", defaultExecutionNodeId:()=>"node-a",
       sqlResolver:{resolveSql:async()=>h.liveSql,close:async()=>undefined},
       router:{selectNodeForCreate:({nodeId,profileId,modelPresetId}:{nodeId:string;profileId:string;modelPresetId?:string})=>({nodeId,profileId,modelPresetId:modelPresetId??"model"}),
         createSession,routeExistingSessionPendingCommand:routeExisting,waitForCreatedSession:async()=>true} as any,
@@ -142,7 +142,7 @@ describe("user card execution transport",()=>{
         assignee:{kind:"agent",agentId:"profile"},nodeId:"node",modelPreset:"model"})).operation.target_id;
       const ownedCurrent=(await cards.getCard(ownedCard))!.card;
       await execution.execute({actorKind:"agent",actorSessionId:"owned-caller",actorUserId:null,cardId:ownedCard,expectedVersion:ownedCurrent.version,idempotencyKey:"owned-execution"});
-      expect(createSession).toHaveBeenLastCalledWith(expect.objectContaining({caller_info:{source:"system",email:ownerEmail,card_launch:true}}),expect.anything());
+      expect(createSession).toHaveBeenLastCalledWith(expect.objectContaining({caller_info:{source:"system",email:ownerEmail,language:"en",card_launch:true}}),expect.anything());
 
       const ownerlessCard=(await cards.createCard({actorKind:"user",actorSessionId:null,actorUserId:ownerEmail,folderId:"work",title:"주인 없는 실행",request:"수행",
         assignee:{kind:"agent",agentId:"profile"},nodeId:"node",modelPreset:"model"})).operation.target_id;
@@ -158,7 +158,7 @@ describe("user card execution transport",()=>{
       await h.sql`UPDATE cards SET assignee_kind='session',assignee_agent_id=NULL,assignee_session_id='existing-card-owner' WHERE id=${resumeCard}`;
       const resumeCurrent=(await cards.getCard(resumeCard))!.card;
       await execution.execute({actorKind:"agent",actorSessionId:"owned-caller",actorUserId:null,cardId:resumeCard,expectedVersion:resumeCurrent.version,idempotencyKey:"owned-resume"});
-      expect(routeExisting).toHaveBeenCalledWith(expect.objectContaining({caller_info:{source:"system",email:ownerEmail}}));
+      expect(routeExisting).toHaveBeenCalledWith(expect.objectContaining({caller_info:{source:"system",email:ownerEmail,language:"en"}}));
 
       const browserCard=(await cards.createCard({actorKind:"user",actorSessionId:null,actorUserId:ownerEmail,folderId:"work",title:"사람 실행",request:"수행",
         assignee:{kind:"agent",agentId:"profile"},nodeId:"node",modelPreset:"model"})).operation.target_id;
@@ -166,7 +166,7 @@ describe("user card execution transport",()=>{
       const browserExecution=await execution.execute({actorKind:"user",actorSessionId:null,actorUserId:ownerEmail,cardId:browserCard,
         expectedVersion:browserCurrent.version,idempotencyKey:"browser-execution"});
       const browserPayload=createSession.mock.calls.at(-1)![0];
-      expect(browserPayload.caller_info).toEqual({source:"browser",card_launch:true});
+      expect(browserPayload.caller_info).toEqual({source:"browser",language:"en",card_launch:true});
       expect(await h.sql`SELECT actor_user_id FROM card_execution_requests WHERE id=${browserExecution.execution.requestId}`)
         .toEqual([{actor_user_id:ownerEmail}]);
       expect(await resolveSessionOwner(browserExecution.execution.sessionId)).toEqual({
