@@ -11,6 +11,7 @@
 import { useEffect, useRef, useCallback } from "react";
 import { useDashboardStore } from "../stores/dashboard-store";
 import { useUiEventTracker } from "../lib/ui-events";
+import { openBrowserNoticeTarget } from "./browser-notices";
 
 /**
  * 브라우저 알림 권한을 요청하고 이벤트 기반 알림을 관리합니다.
@@ -64,15 +65,14 @@ export function useNotification(enabled = true) {
           silent: false,
         });
 
-        // 알림 클릭 시 탭으로 포커스
+        // 알림 클릭 시 탭으로 포커스한 뒤, 지금 마운트된 화면이 등록한 열기 함수에 대상을 넘긴다.
         notification.onclick = () => {
-          // 사용 로그: 눌렀다는 사실만 남긴다. 이동 동작은 바꾸지 않는다 —
-          // 눌렀는데 아무 데도 가지 않았다는 것 자체가 봐야 할 신호다.
+          window.focus();
+          const handled = source ? openBrowserNoticeTarget({ sessionId: source.sessionId }) : false;
           trackUiEvent("notification_open", {
-            attrs: { surface: "browser_notification", navigated: false },
+            attrs: { surface: "browser_notification", navigated: handled },
             ...(source ? { target: { kind: "session", id: source.sessionId } } : {}),
           });
-          window.focus();
           notification.close();
         };
 

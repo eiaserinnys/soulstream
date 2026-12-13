@@ -63,6 +63,7 @@ export function FolderWorkspace({
   onChatVisibilityChange,
   folderMoveTargets,
   onReturnToToday,
+  showChatClose,
   onCloseWorkspace,
   onCloseChat,
   onOpenSession,
@@ -106,6 +107,7 @@ export function FolderWorkspace({
   onChatVisibilityChange(visible: boolean): void;
   folderMoveTargets: readonly PlannerFolder[];
   onReturnToToday(): void;
+  showChatClose?: boolean;
   onCloseWorkspace(): void;
   onCloseChat(): void;
   onOpenSession(session: SessionSummary): void;
@@ -198,6 +200,12 @@ export function FolderWorkspace({
     ><span /></div>
   );
 
+  const chatHeader = !task || showChatClose
+    ? <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
+        connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} emptyTitle={t("folders.common.session")} filesOpen={files.open} onToggleFiles={files.toggle} onClose={onCloseWorkspace}/>
+    : <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
+        connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} filesOpen={files.open} onToggleFiles={files.toggle}/>;
+
   if (!task) {
     return (
       <div className="v3-workspace-scrim is-chat-open" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCloseWorkspace(); }}>
@@ -232,8 +240,7 @@ export function FolderWorkspace({
             data-testid="v3-standalone-session-chat"
             aria-label={t("folders.workspace.sessionChat")}
           >
-            <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
-                connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} emptyTitle={t("folders.common.session")} filesOpen={files.open} onToggleFiles={files.toggle} onClose={onCloseWorkspace}/>
+            {chatHeader}
             {activeSession ? <V3SessionReviewBanner session={activeSession} onAcknowledged={onAcknowledgedReview} /> : null}
             <div className="v3-chat-content">
               {activeSession ? <PersistentSessionChatView sessionId={activeSession.agentSessionId} chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled} /> : <div className="v3-chat-empty"><strong>{t("folders.workspace.missingSession")}</strong></div>}
@@ -295,8 +302,7 @@ export function FolderWorkspace({
               data-liquid-glass-webgl={chatWebglActive ? "true" : undefined}
               aria-label={t("folders.workspace.sessionChat")}
             >
-              <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
-                connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} filesOpen={files.open} onToggleFiles={files.toggle}/>
+              {chatHeader}
               {activeSession ? <V3SessionReviewBanner session={activeSession} onAcknowledged={onAcknowledgedReview} /> : null}
               <div className="v3-chat-content">
                 {activeSession ? (
