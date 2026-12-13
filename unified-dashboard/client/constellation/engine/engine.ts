@@ -398,7 +398,7 @@ export class ConstellationEngine {
       return [view.centerOffsetX + (view.focal * dot(delta, view.basis[0]!)) / depth, view.originY - (view.focal * dot(delta, view.basis[1]!)) / depth, depth];
     };
     const lensPoint = project(ZERO);
-    const lens = { x: lensPoint[0]!, y: lensPoint[1]!, z: lensPoint[2]!, unit: (view.focal * HORIZON) / Math.max(0.001, lensPoint[2]!) };
+    const lens = { x: lensPoint[0]!, y: lensPoint[1]!, z: lensPoint[2]!, unit: lensPoint[2]! > 0 ? (view.focal * HORIZON) / lensPoint[2]! : 0 };
     const lensProject = (point: ScreenPoint, i: number): ScreenPoint => {
       if (i === this.selected || !(point[2]! > lens.z && lens.z > 0)) return point;
       const dx = point[0]! - lens.x;

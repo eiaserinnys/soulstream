@@ -341,7 +341,10 @@
 
 .constellation-hud .lbl:is(.orb, .owned) {
   background: var(--chrome-solid);
+  font-size: var(--cst-type-meta);
+  font-weight: normal;
   line-height: var(--cst-session-line);
+  padding: var(--cst-space-0-5) var(--cst-space-1);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -420,6 +423,7 @@
   right: var(--cst-float);
   display: flex;
   align-items: center;
+  padding: var(--cst-space-0-5);
   color: var(--ink-2);
   background: var(--chrome);
   border: var(--cst-line) solid var(--rule);

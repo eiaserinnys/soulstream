@@ -8,7 +8,7 @@
 
 견본 화면(/components/constellation)을 Vite 개발 서버로 띄운다. 서버 PID는 띄울 때 받은
 값만 쓰고 atexit에서 그 PID로 끝낸다. 시나리오는 개요, 별 고름의 락온과 방사 레이블,
-차분 전환, 조작 단추, WebGL 실패 안내를 확인한다.
+담당 판독면 글자, 담당 없는 별 고름, 차분 전환, 조작 단추와 초점 원, WebGL 실패 안내를 확인한다.
 """
 from __future__ import annotations
 
@@ -38,6 +38,37 @@ WEBGL_FAIL = """
   };
 })();
 """
+
+READOUT_FACE = """e => {
+  const cs = getComputedStyle(e), box = e.getBoundingClientRect()
+  const lines = [...e.querySelectorAll('.readout > span')].map(s => s.getBoundingClientRect())
+  const font = s => s && `${getComputedStyle(s).fontSize}/${getComputedStyle(s).fontWeight}`
+  const orb = [...document.querySelectorAll('.lbl.orb.is-on')].find(b => !b.hidden)
+  return {
+    text: lines.at(-1).bottom - lines[0].top,
+    inner: e.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
+    top: lines[0].top - box.top - parseFloat(cs.borderTopWidth),
+    bottom: box.bottom - parseFloat(cs.borderBottomWidth) - lines.at(-1).bottom,
+    who: font(e.querySelector('.readout .who')), orbWho: font(orb?.querySelector('.readout .who')),
+    last: font(e.querySelector('.readout .last')), orbLast: font(orb?.querySelector('.readout .last')),
+  }
+}"""
+
+FOCUS_RINGS = """() => {
+  const tools = document.querySelector('[data-testid=constellation-tools]'), bar = tools.getBoundingClientRect()
+  const buttons = [...tools.querySelectorAll('button')].map(e => {
+    e.focus()
+    const r = e.getBoundingClientRect(), cs = getComputedStyle(e)
+    const grow = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset)
+    return {
+      id: e.dataset.testid,
+      visible: e.matches(':focus-visible') && cs.outlineStyle !== 'none',
+      inside: r.left - grow >= bar.left && r.top - grow >= bar.top && r.right + grow <= bar.right && r.bottom + grow <= bar.bottom,
+      center: (r.top - bar.top) - (bar.bottom - r.bottom),
+    }
+  })
+  return {buttons, top: bar.top, right: innerWidth - bar.right}
+}"""
 
 
 def stop(process):
@@ -106,6 +137,9 @@ def lock_on(page, ctx):
                 return r.left >= a.right || r.right <= a.left || r.bottom <= a.top || r.top >= a.bottom
             })
     }"""), "담당 판독면 경계 또는 겹침"
+    face = owner.evaluate(READOUT_FACE)
+    assert face["text"] <= face["inner"] and min(face["top"], face["bottom"]) > 0 and abs(face["top"] - face["bottom"]) <= 2, face
+    assert face["who"] == face["orbWho"] and face["last"] == face["orbLast"], face
     for status, color in [("running", "rgb(251, 191, 36)"), ("completed", "rgb(96, 165, 250)"), ("error", "rgb(241, 87, 87)")]:
         expect(page.locator(f".orb:visible em.{status}").first).to_have_css("color", color)
     if not page.locator(".call.linked").count():
@@ -137,6 +171,21 @@ def release(page, ctx):
 def motion(page, ctx):
     page.emulate_media(reduced_motion="no-preference")
     lock_on(page, ctx)
+
+
+def plain_select(page, ctx):
+    page.emulate_media(reduced_motion="no-preference")
+    open_review(page, ctx)
+    page.locator('.lbl[data-i="7"]').click(force=True)
+    selected = page.locator(".lbl.is-sel:not([inert])").first
+    expect(selected.locator(".lines")).to_be_visible()
+    title = selected.evaluate("""e => {
+        const l = e.querySelector('.lines')
+        return {owned: e.classList.contains('owned'), weight: getComputedStyle(e).fontWeight,
+            lines: Math.round(l.clientHeight / parseFloat(getComputedStyle(l).lineHeight))}
+    }""")
+    assert title == {"owned": False, "weight": "600", "lines": 2}, title
+    page.wait_for_timeout(2500)
 
 
 def transitions(page, ctx):
@@ -191,6 +240,9 @@ def focus_keys(page, ctx):
     page.keyboard.press("Enter")
     if page.evaluate("() => document.activeElement?.dataset.testid") != "constellation-zoom-in":
         raise AssertionError("확대 단추를 누른 뒤 초점이 그 단추에 없음")
+    rings = page.evaluate(FOCUS_RINGS)
+    bad = [ring for ring in rings["buttons"] if not (ring["visible"] and ring["inside"] and abs(ring["center"]) <= 1)]
+    assert not bad and rings["top"] == rings["right"] == 28, rings
 
 
 def tab_escape(page, ctx):
@@ -254,6 +306,7 @@ def scenario(probe):
     probe.state("massive", massive)
     probe.state("release", release)
     probe.state("motion", motion, widths=[1440])
+    probe.state("plain-select", plain_select, widths=[1440])
     probe.state("transitions", transitions)
     probe.state("controls", controls)
     probe.state("focus-keys", focus_keys)
