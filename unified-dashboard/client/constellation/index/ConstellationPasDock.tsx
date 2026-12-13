@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
-import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { ArrowLeftRight, RefreshCw } from "lucide-react";
 import { PersistentSessionChatView } from "../../v3/PersistentSessionChatView";
 import type { ConstellationPasListing } from "./use-constellation-index-data";
 import type { PersistentSession } from "../../lib/persistent-sessions";
@@ -24,7 +24,7 @@ export function ConstellationPasDock({
         <h2 className="ci-panel-title">{resource?.display_name ?? resource?.session_id ?? t("ui.constellationIndex.pasSection")}</h2>
         <span className="ci-panel-meta">{resource?.agent_name ?? ""}</span>
         <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.pasPicker")} onClick={onPick}>
-          <ArrowUpRight className="size-4" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+          <ArrowLeftRight className="size-4" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
         </DashboardIconCap>
       </header>
       <div className="ci-dock-body">

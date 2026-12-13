@@ -347,6 +347,9 @@ describe("ConstellationIndexView", () => {
     const task = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-task-card-b"]');
     await act(async () => task!.click());
     expect(view.container.querySelector('[data-testid="ci-card-detail"]')?.getAttribute("data-card")).toBe("card-b");
+    await vi.waitFor(() => {
+      expect(view.container.querySelector('.constellation-hud .labels button.is-sel')?.getAttribute("data-i")).toBe("1");
+    });
 
     const row = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger-s-card-a"]');
     expect(row).not.toBeNull();

@@ -272,6 +272,34 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   }, [inspectorOpen, leftWidth, rightWidth]);
 
   useEffect(() => {
+    if (isMobile) return;
+    const root = rootRef.current;
+    if (!root) return;
+    const sizes = new ResizeObserver(() => engineRef.current?.invalidate());
+    const observed = new Set<Element>();
+    const sync = () => {
+      const current = new Set(root.querySelectorAll("[data-obstacle]"));
+      for (const element of current) {
+        if (observed.has(element)) continue;
+        sizes.observe(element);
+        observed.add(element);
+      }
+      for (const element of observed) {
+        if (current.has(element)) continue;
+        sizes.unobserve(element);
+        observed.delete(element);
+      }
+    };
+    sync();
+    const mutations = new MutationObserver(sync);
+    mutations.observe(root, { childList: true, subtree: true });
+    return () => {
+      mutations.disconnect();
+      sizes.disconnect();
+    };
+  }, [isMobile]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
       event.preventDefault();
