@@ -152,3 +152,34 @@ it("does not follow the bottom when older records grow the timeline immediately 
   await resize();
   expect(scroll.scrollTop).toBeLessThan(height);
 });
+
+it("keeps the first loaded record in place as content grows until the user presses the scroll area", async () => {
+  const observers = new Set<ResizeObserverCallback>();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe() { observers.add(this.callback); }
+    unobserve() {}
+    disconnect() { observers.delete(this.callback); }
+  });
+  page.mockResolvedValue({ items: olderRecords(2), nextCursor: null });
+  await act(() => root.render(<CardDetailPane cardId="seam" folders={[]} onClose={vi.fn()} onOpenSession={vi.fn()} />));
+  await settle();
+  const scroll = host.querySelector<HTMLElement>("[data-chronicle-scroll]")!;
+  await act(() => loadButton(host).click());
+  const first = host.querySelector<HTMLElement>('[data-now-id="older-1"]')!;
+  let growth = 0;
+  vi.spyOn(first, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, growth - scroll.scrollTop, 100, 20));
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const initial = scroll.scrollTop;
+  const initialTop = first.getBoundingClientRect().top;
+  const grow = () => act(() => {
+    growth += 300;
+    observers.forEach(callback => callback([], {} as ResizeObserver));
+  });
+  await grow();
+  expect(scroll.scrollTop).toBe(initial + 300);
+  expect(first.getBoundingClientRect().top).toBe(initialTop);
+  scroll.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  await grow();
+  expect(scroll.scrollTop).toBe(initial + 300);
+});

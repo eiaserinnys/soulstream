@@ -108,6 +108,8 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const attachmentRequest=useRef<AbortController|null>(null);
  const scrollHost=useRef<HTMLElement|null>(null);
  const chapterScroll=useRef<{key:string;top:number}|null>(null);
+ const releasePosition=useRef<(()=>void)|null>(null);
+ useLayoutEffect(()=>()=>releasePosition.current?.(),[card.id]);
  const seamAnchor=useRef<{top:number;received:number;ids:ReadonlySet<string>}|null>(null);
  const reportsAndAnswers=(detail?.reports.length??0)+(detail?.comments??[]).filter(comment=>comment.kind!=="note"&&comment.authorKind==="agent").length;
  const lastActivity=useRef(reportsAndAnswers);
@@ -397,6 +399,26 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
     }
    }
    host.scrollTop=Math.max(0,Math.min(target,host.scrollHeight-host.clientHeight));
+   if(!node||!host.firstElementChild||typeof ResizeObserver==="undefined")return;
+   const offset=()=>node.getBoundingClientRect().top-host.getBoundingClientRect().top;
+   const initial=offset();
+   let position=host.scrollTop;
+   const observer=new ResizeObserver(()=>{
+    if(!node.isConnected||Math.abs(host.scrollTop-position)>1)return release();
+    const shift=offset()-initial;
+    if(!shift)return;
+    host.scrollTop+=shift;
+    position=host.scrollTop;
+   });
+   const interactions=["pointerdown","keydown"];
+   const release=()=>{
+    observer.disconnect();
+    for(const type of interactions)host.removeEventListener(type,release,true);
+    releasePosition.current=null;
+   };
+   releasePosition.current=release;
+   for(const type of interactions)host.addEventListener(type,release,true);
+   observer.observe(host.firstElementChild);
   }));
   return ()=>cancelAnimationFrame(frame);
  },[detail?.nowHistory,olderHistory?.status]);
@@ -443,6 +465,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const received=detail?.nowHistory?.length??0;
  const remaining=olderHistory&&olderHistory.total!=null?olderHistory.total-received:0;
  const seam=olderHistory&&olderHistory.total!=null&&olderHistory.cursor!=null&&remaining>0?<StreamSeam remaining={remaining} status={olderHistory.status} onLoad={()=>{
+  releasePosition.current?.();
   const seamElement=timeline.current?.querySelector<HTMLElement>("[data-stream-seam]");
   seamAnchor.current=seamElement?{top:seamElement.getBoundingClientRect().top,received,ids:new Set((detail?.nowHistory??[]).map(entry=>entry.id))}:null;
   olderHistory.onLoad();

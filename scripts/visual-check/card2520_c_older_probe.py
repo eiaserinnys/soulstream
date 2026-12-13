@@ -16,11 +16,14 @@ TEXTS = ["가운데 골격 검수를 마쳤고, 자동 검사 조회 오류로 �
 
 def now(i, minute): return {"id": f"now-{i}", "text": f"{i}번째 상황: {TEXTS[i % 4]}", "turn": "agent", "ask": None, "at": t(minute)}
 
-def build(total, comments, question=False, step=20):
+def build(total, comments, question=False, step=20, screenshots=0):
     """total개의 상황판 기록, comments는 (분, 글) 목록. 최근 20건만 처음에 온다."""
     items = [now(i, 5 + i * step) for i in range(total)]
     base = c.detail_for("full")
     card = {**base["card"], "createdAt": t(0), "updatedAt": t(5 + total * step), "request": LONG_REQUEST}
+    if screenshots:
+        card["attachments"] = [{"name": f"panel-{i}.png", "path": f"/incoming/panel-{i}.png",
+                                "nodeId": "node-m", "mimeType": "image/png"} for i in range(screenshots)]
     detail = {"card": card, "reports": [], "comments": [c.comment(f"u{k}", body, t(m), "user") for k, (m, body) in enumerate(comments)],
               "questions": [base["questions"][1] | {"askedAt": t(5 + total * step)}] if question else [],
               "sessions": [c.session(c.OWNER, "새마음", "running", t(0), None)],
@@ -48,17 +51,52 @@ MANY = [(5 + k * 12 * 20 + 5, f"{k + 1}번째로 다시 짚은 점입니다. 같
 STATES = """() => Object.fromEntries([...document.querySelectorAll('[data-chapter]')]
     .map(s => [s.dataset.chapter, s.dataset.open]))"""
 
+def load_images(page, first, held, count, screenshot, wheel):
+    section = first.locator("xpath=ancestor::section[@data-chapter]")
+    page.wait_for_timeout(300)
+    early = first.bounding_box()["y"]
+    height = section.bounding_box()["height"]
+    pane = c.pane(page)
+    if wheel:
+        previous = pane.evaluate("el => el.scrollTop")
+        pane.hover()
+        page.mouse.wheel(0, 320)
+    page.wait_for_timeout(700)
+    position = pane.evaluate("el => el.scrollTop")
+    if wheel:
+        assert position > previous
+    assert len(held) == count, len(held)
+    for route in held:
+        route.fulfill(body=screenshot, content_type="image/png")
+    section.evaluate("""async (section, count) => {
+      const images = [...section.querySelectorAll('.v3-card-report-thumbnails img')];
+      await Promise.all(images.map(image => image.decode()));
+      if (images.length !== count || images.some(image => !image.naturalWidth)) throw Error("첨부 그림 누락");
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }""", count)
+    assert section.bounding_box()["height"] > height
+    group = section.locator(".pas-rt-notes-toggle").first.bounding_box()
+    return dict(early=early, groupTop=group["y"], groupBottom=group["y"] + group["height"],
+                scrollBefore=position, scrollAfter=pane.evaluate("el => el.scrollTop"))
+
+
 def check(page, ctx):
     name = ctx["name"]
     paged = name == "paged"
     total = 125 if paged else 53
     comments = MANY if paged else [] if name == "single" else ONE
-    fake, state, items = open_card(page, ctx, total, comments, question=name == "question")
+    count = {"image-open": 1, "image-up": 2, "image-wheel": 1}.get(name, 0)
+    fake, state, items = open_card(page, ctx, total, comments, question=name == "question", screenshots=count)
     page.wait_for_timeout(400)
-    if name in ("lower", "paged"):
+    if count:
+        held = []
+        page.route("**/api/attachments/files**", lambda route: held.append(route))
+        box = c.pane_box(page)
+        screenshot = page.screenshot(clip=dict(x=box["left"], y=box["top"], width=273, height=325))
+    if name in ("lower", "paged", "image-up"):
         box = c.pane_box(page)
         page.mouse.move((box["left"] + box["right"]) / 2, (box["top"] + box["bottom"]) / 2)
-        page.mouse.wheel(0, -120 if paged else -320)
+        page.mouse.wheel(0, {"paged": -120, "lower": -320, "image-up": -160}[name])
         page.wait_for_timeout(400)
     before = page.evaluate(STATES)
     seam = page.locator("[data-stream-seam]")
@@ -88,7 +126,10 @@ def check(page, ctx):
         button.click()
     first = page.locator(f'[data-now-id="{ids[0]}"]')
     first.wait_for(state="attached", timeout=5000)
-    page.wait_for_timeout(900)
+    if count:
+        image = load_images(page, first, held, count, screenshot, name == "image-wheel")
+    else:
+        page.wait_for_timeout(900)
     result = first.evaluate("""(node, ids) => {
       window.doneWatching = true;
       const host = node.closest('[data-chronicle-scroll]');
@@ -110,7 +151,15 @@ def check(page, ctx):
           .map(n=>n.closest('[data-chapter]').dataset.chapter), distances:window.framesSeen};
     }""", ids)
     after = page.evaluate(STATES)
+    if count:
+        result.update(image)
     c.note(ctx, **result, before=before, after=after)
+    if name == "image-wheel":
+        assert image["scrollAfter"] == image["scrollBefore"], image
+        return
+    if count:
+        assert abs(result["top"] - image["early"]) <= 2, (image["early"], result["top"])
+        assert result["limit"] <= image["groupTop"] < image["groupBottom"] <= result["chip"], image
     assert result["limit"] <= result["top"] and result["bottom"] <= result["chip"], str(result)[:150]
     assert min(result["distances"]) > 1, result["distances"]
     assert all(after[key] == value for key, value in before.items() if key not in result["affected"])
@@ -123,5 +172,5 @@ def scenario(probe):
     allowed = c.COVERED + c.CARD_DETAIL + c.DRAFT_SETTINGS + c.CLIPPED + c.BUBBLES + c.CHECK_ITEM_TEXT + c.FLOATERS + c.AVATAR_EMOJI + c.STICKY_RECOLLAPSE
     allowed += ({"rule": "contrast", "selector": ".pas-rt-milestone-text[data-partly-covered]",
                  "why": "스크롤 끝에 잘리거나 부유 칩이 덮은 후속 기록은 대비를 잴 수 없다. 첫 기록은 항상 검사한다."},)
-    for name in ("open", "single", "question", "lower", "paged", "retry"):
+    for name in ("open", "single", "question", "lower", "paged", "retry", "image-open", "image-up", "image-wheel"):
         probe.state(name, check, allow=allowed + (c.INTENDED_503 if name == "retry" else ()))
