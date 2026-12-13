@@ -73,8 +73,10 @@ export function SearchScreen({
   const filters = useSearchStore((state) => state.filters);
   const scope = useSearchStore((state) => state.scope);
   const thinkingIncluded = filters.eventCategories.includes('thinking');
+  const showRetention = scope !== 'sessions' &&
+    (thinkingIncluded || filters.eventCategories.includes('tools'));
   const toolIndexRetentionDays = useSearchIndexRetention(
-    thinkingIncluded ? serverUrl : null,
+    showRetention ? serverUrl : null,
     authScope,
   );
   const recentQueries = useSearchStore((state) => state.recentQueries);
@@ -191,8 +193,10 @@ export function SearchScreen({
   const searchIncomplete = searchStatus?.search?.status === 'partial'
     || searchStatus?.queryExpansion.status === 'partial'
     || expansionFailed;
-  const retentionNotice = toolIndexRetentionDays !== null
-    ? translate('app-sessions:search.retentionNotice', { days: toolIndexRetentionDays })
+  const retentionNotice = showRetention && toolIndexRetentionDays !== null
+    ? translate(thinkingIncluded
+      ? 'app-sessions:search.retentionNotice'
+      : 'admin:search.toolRetentionNoticeTools', { days: toolIndexRetentionDays })
     : null;
   const currentFolder = activeSection.kind === 'project'
     ? folders.find((folder) => folder.id === activeSection.folderId)
@@ -485,7 +489,7 @@ export function SearchScreen({
               scope={scope}
               onChange={useSearchStore.getState().setFilters}
             />
-            {retentionNotice !== null && thinkingIncluded ? (
+            {retentionNotice !== null ? (
               <Text testID="search-retention-chip-notice" style={styles.retentionNotice}>
                 {retentionNotice}
               </Text>
@@ -515,7 +519,7 @@ export function SearchScreen({
         ListEmptyComponent={
           query.trim() ? (
             loading && rows.length === 0 ? (
-              <SessionSearchRowSkeleton />
+              <SessionSearchRowSkeleton scope={scope} />
             ) : expansionPending ? (
               <Text accessibilityLiveRegion="polite" style={styles.searchPartialStatus}>
                 {translate('app-shell:searchScreen.searchingByMeaning')}

@@ -54,6 +54,7 @@ export function SearchRecents({
         ) : queries.map((query) => (
           <View key={query} style={styles.recentQueryChip}>
             <AppGlassPressable
+              style={styles.recentSurface}
               contentStyle={styles.recentChip}
               accessibilityLabel={translate('app-shell:searchScreenSupport.recentSearchValue1', { value1: query })}
               onPress={() => onQuery(query)}

@@ -38,7 +38,7 @@
   },
   "search": {
     "includeScope": "Include",
-    "retentionNotice": "Thinking from the last {{days}} days is searched",
+    "retentionNotice": "Thinking records from the last {{days}} days are searched",
     "include": "Include {{label}}",
     "clearFilter": "Clear filter: {{label}}",
     "backend": "Backend",
@@ -60,7 +60,7 @@
     "reviewRequired": "Review needed",
     "archived": "Archived",
     "sessionName": "Session name",
-    "thinkingRecords": "Thinking",
+    "thinkingRecords": "Thinking records",
     "toolRecords": "Tool records",
     "expandMatches": "Show {{count}} more matches",
     "collapseMatches": "Collapse",

@@ -73,7 +73,7 @@ export function SessionSearchRowView({
       { ...session, agentPortraitUrl: portraits.normalize(session.agentPortraitUrl) },
       serverUrl,
     )
-    : null;
+    : { uri: null, fallbackChar: Array.from(row.session?.agent_name?.trim() || display.title || '')[0] };
   const matches = scope === 'sessions' ? [] : row.matches;
   const canExpand = matches.length > 0;
   const expandLabel = expanded
@@ -98,18 +98,16 @@ export function SessionSearchRowView({
         <View style={styles.row}>
           <View style={styles.header}>
             <View style={styles.identity}>
-              {avatar ? (
-                avatar.uri ? (
-                  <RemoteImage
-                    source={resolveRemoteImageSource(avatar.uri, serverUrl, jwt)}
-                    style={styles.avatar}
-                  />
-                ) : (
-                  <View style={[styles.avatar, styles.avatarFallback]}>
-                    <Text style={styles.avatarFallbackText}>{avatar.fallbackChar}</Text>
-                  </View>
-                )
-              ) : null}
+              {avatar.uri ? (
+                <RemoteImage
+                  source={resolveRemoteImageSource(avatar.uri, serverUrl, jwt)}
+                  style={styles.avatar}
+                />
+              ) : (
+                <View style={[styles.avatar, styles.avatarFallback]}>
+                  <Text style={styles.avatarFallbackText}>{avatar.fallbackChar}</Text>
+                </View>
+              )}
               <View style={styles.titleColumn}>
                 {display.title === null ? (
                   <View
@@ -123,45 +121,35 @@ export function SessionSearchRowView({
                 )}
               </View>
             </View>
+            {display.reviewRequired || display.archived ? (
+              <View style={styles.badges}>
+                {display.reviewRequired ? (
+                  <StatusChip
+                    label={translate('app-sessions:search.reviewRequired')}
+                    color={t.colors.warningText}
+                    tint={t.colors.warning}
+                    size="small"
+                    flush
+                  />
+                ) : null}
+                {display.archived ? (
+                  <StatusChip
+                    label={translate('app-sessions:search.archived')}
+                    color={t.colors.textMuted}
+                    tint={t.colors.textMuted}
+                    size="small"
+                    flush
+                  />
+                ) : null}
+              </View>
+            ) : null}
             {display.time ? (
               <Text style={styles.time} numberOfLines={1}>{display.time}</Text>
             ) : null}
           </View>
-          {display.meta ? (
-            <Text style={styles.meta} numberOfLines={1} ellipsizeMode="tail">
-              {display.meta}
-            </Text>
-          ) : null}
-          {display.reviewRequired ? (
-            <View style={styles.badges}>
-              <StatusChip
-                label={translate('app-sessions:search.reviewRequired')}
-                color={t.colors.warningText}
-                tint={t.colors.warning}
-                size="small"
-                flush
-              />
-              {display.archived ? (
-                <StatusChip
-                  label={translate('app-sessions:search.archived')}
-                  color={t.colors.textMuted}
-                  tint={t.colors.textMuted}
-                  size="small"
-                  flush
-                />
-              ) : null}
-            </View>
-          ) : display.archived ? (
-            <View style={styles.badges}>
-              <StatusChip
-                label={translate('app-sessions:search.archived')}
-                color={t.colors.textMuted}
-                tint={t.colors.textMuted}
-                size="small"
-                flush
-              />
-            </View>
-          ) : null}
+          <Text style={styles.meta} numberOfLines={1} ellipsizeMode="tail">
+            {display.meta}
+          </Text>
           {scope !== 'sessions' ? (
             <View style={styles.excerptRow}>
               {display.excerpt.length > 0 ? (
@@ -255,8 +243,10 @@ export function SessionSearchRowView({
 }
 
 export function SessionSearchRowSkeleton({
+  scope,
   rows = 3,
 }: {
+  scope: SearchScope;
   rows?: number;
 }) {
   const { t: translate } = useTranslation();
@@ -266,14 +256,22 @@ export function SessionSearchRowSkeleton({
     <View
       testID="search-row-skeleton"
       accessibilityLabel={translate('app-sessions:search.titleLoading')}
-      style={styles.skeletonList}
     >
       {Array.from({ length: rows }, (_, index) => (
         <AppGlassCard key={index} role="glassCard" style={styles.card}>
           <View style={styles.row}>
-            <View style={[styles.skeletonBar, styles.skeletonTitle]} />
-            <View style={[styles.skeletonBar, styles.skeletonMeta]} />
-            <View style={[styles.skeletonBar, styles.skeletonExcerpt]} />
+            <View style={styles.header}>
+              <View style={[styles.avatar, styles.avatarFallback]} />
+              <View style={[styles.skeletonBar, styles.skeletonTitle]} />
+            </View>
+            <View style={styles.metaSlot}>
+              <View style={[styles.skeletonBar, styles.skeletonMeta]} />
+            </View>
+            {scope !== 'sessions' ? (
+              <View style={styles.excerptRow}>
+                <View style={[styles.skeletonBar, styles.skeletonExcerpt]} />
+              </View>
+            ) : null}
           </View>
         </AppGlassCard>
       ))}
@@ -343,7 +341,9 @@ function makeStyles(t: DesignTokens) {
       color: t.colors.textMuted,
       ...t.foundation.typography.label,
     },
+    metaSlot: { height: t.foundation.typography.label.lineHeight, justifyContent: 'center' },
     meta: {
+      minHeight: t.foundation.typography.label.lineHeight,
       color: t.colors.textSecondary,
       ...t.foundation.typography.label,
     },
@@ -384,8 +384,8 @@ function makeStyles(t: DesignTokens) {
       paddingHorizontal: t.spacing.md,
       paddingBottom: t.spacing.sm,
     },
-    match: { gap: t.spacing.xs },
-    matchBody: { gap: t.spacing.xxs, minHeight: t.hitTarget.min, alignSelf: 'stretch' },
+    match: { flexDirection: 'row', alignItems: 'flex-start', gap: t.spacing.sm },
+    matchBody: { flex: 1, minWidth: 0, gap: t.spacing.xxs, minHeight: t.hitTarget.min },
     matchSource: {
       color: t.colors.textMuted,
       ...t.foundation.typography.label,
@@ -398,7 +398,6 @@ function makeStyles(t: DesignTokens) {
       color: t.colors.textPrimary,
       ...t.foundation.typography.label,
     },
-    skeletonList: { gap: t.spacing.sm },
     skeletonBar: {
       backgroundColor: t.colors.border,
       borderRadius: t.radius.mark,

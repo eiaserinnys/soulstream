@@ -15,7 +15,7 @@ ARCHIVE_THAWING = "section=entryShell&safeArea=fixture&timelineSample=thawing"
 ARCHIVE_UNAVAILABLE = "section=entryShell&safeArea=fixture&timelineSample=unavailable"
 THAW_TEXT = "보관된 기록을 불러오는 중"
 UNAVAILABLE_TEXT = "보관된 도구 기록을 불러오지 못했습니다. 대화는 그대로 보입니다."
-RETENTION_TEXT = "생각은 최근 7일 것만 검색됩니다"
+RETENTION_TEXT = "사고 기록은 최근 7일 것만 검색됩니다"
 
 
 def open_results(page: Page, frame: str, width: int) -> None:

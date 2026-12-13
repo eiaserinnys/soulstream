@@ -392,3 +392,20 @@ test('필터 단추 수와 이름과 폴더 범위의 발화 종류 숨김, 최�
   fireEvent.press(screen.getByLabelText(appTranslate('app-sessions:search.recentQueryRemove', { query: 'alpha' })));
   expect(useSearchStore.getState().recentQueries).toEqual(['beta']);
 });
+
+test.each(['all', 'messages'] as const)('%s에서 기록 종류에 따라 보관 안내를 표시하고 이름과 폴더에서 숨긴다', async (scope) => {
+  global.fetch = jest.fn().mockResolvedValue(jsonResponse({ value: { toolIndexRetentionDays: 7 } }));
+  useSearchStore.getState().setScope(scope);
+  const screen = render(<SearchScreen onOpenSession={jest.fn()} autoFocus={false} />);
+  for (const [categories, key] of [
+    [['tools'], 'admin:search.toolRetentionNoticeTools'],
+    [['thinking'], 'app-sessions:search.retentionNotice'],
+    [['thinking', 'tools'], 'app-sessions:search.retentionNotice'],
+  ] as const) {
+    await act(async () => { useSearchStore.getState().setFilters({ eventCategories: [...categories] }); });
+    expect(screen.getAllByText(appTranslate(key, { days: 7 }))).toHaveLength(2);
+  }
+  await act(async () => { useSearchStore.getState().setScope('sessions'); });
+  expect(screen.queryByTestId('search-retention-chip-notice')).toBeNull();
+  expect(screen.queryByTestId('search-retention-notice')).toBeNull();
+});

@@ -55,6 +55,7 @@ const sampleSearchSessions: Session[] = [
   sampleSession('public-search-archived', '보관된 공개 세션', {
     folderId: entryShellFolders[1].id,
     historyArchived: true,
+    reviewRequired: true,
   }),
   sampleSession('public-search-long-card', '긴 카드 이름을 가진 공개 세션', {
     folderId: entryShellFolders[0].id,
@@ -203,11 +204,15 @@ export function searchSampleApi() {
         text: `원문 보기 예시 본문 sample ${eventId}`,
       },
     }),
-    getSessionsByIds: async (sessionIds: readonly string[]) =>
-      sampleSearchSessions.filter((session) => sessionIds.includes(session.agentSessionId))
+    getSessionsByIds: async (sessionIds: readonly string[]) => {
+      if (params.has('holdSessions')) {
+        await new Promise(resolve => window.addEventListener('releaseSessions', resolve, { once: true }));
+      }
+      return sampleSearchSessions.filter((session) => sessionIds.includes(session.agentSessionId))
         .map(session => session.agentSessionId === 'public-shell-session-0' && sessionIds.length === 1
           ? { ...session, cardTitle: '최근 열어 본 카드' }
-          : session),
+          : session);
+    },
     searchSessions: async ({ query }: { query: string }) => {
       const sessions = query.includes('sample') && !titleLayout && scenario !== 'empty' && scenario !== 'error'
         ? entryShellSessions.slice(0, 2)

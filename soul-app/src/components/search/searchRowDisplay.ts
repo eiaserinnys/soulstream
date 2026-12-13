@@ -18,12 +18,13 @@ const EVENT_LABEL_KEYS: Record<string, string> = {
   text_delta: 'app-sessions:search.responseBadge',
   result: 'app-chat:tool.result',
   complete: 'ui:chat.done',
-  thinking: 'app-sessions:search.thinking',
-  thinking_start: 'app-sessions:search.thinking',
-  thinking_delta: 'app-sessions:search.thinking',
-  thinking_end: 'app-sessions:search.thinking',
-  tool_start: 'app-chat:tool.unnamed',
-  tool_result: 'app-sessions:search.toolResult',
+  thinking: 'app-sessions:search.thinkingRecords',
+  thinking_start: 'app-sessions:search.thinkingRecords',
+  thinking_delta: 'app-sessions:search.thinkingRecords',
+  thinking_end: 'app-sessions:search.thinkingRecords',
+  tool_start: 'app-sessions:search.toolRecords',
+  tool_use: 'app-sessions:search.toolRecords',
+  tool_result: 'app-sessions:search.toolRecords',
 };
 
 const SOURCE_LABEL_KEYS: Record<string, string> = {

@@ -132,6 +132,7 @@ export function makeSearchScreenStyles(t: DesignTokens) {
       flexWrap: 'wrap',
       gap: t.spacing.sm,
     },
+    recentSurface: { flexShrink: 1, minWidth: 0 },
     recentChip: {
       minHeight: t.hitTarget.min,
       justifyContent: 'center',
