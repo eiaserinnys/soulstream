@@ -689,17 +689,22 @@ function ChatViewContent({
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller || highlightedEventRequestId === null || typeof ResizeObserver === "undefined") return;
-    let height = scroller.clientHeight;
-    const observer = new ResizeObserver(() => {
-      const previous = height;
-      height = scroller.clientHeight;
-      if (height >= previous || focusAlignWindowRef.current.requestId !== highlightedEventRequestId) return;
-      if (Math.abs(scroller.scrollHeight - scroller.scrollTop - previous) <= 1) {
-        scroller.scrollTop = scroller.scrollHeight - height;
-      }
-    });
+    const keepLastMatchVisible = () => {
+      if (focusAlignWindowRef.current.requestId !== highlightedEventRequestId) return;
+      const gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+      if (gap <= 1) return;
+      const row = scroller.querySelector(".chat-focus-ring")?.getBoundingClientRect();
+      if (!row || row.height > scroller.clientHeight) return;
+      const bottom = scroller.getBoundingClientRect().bottom;
+      if (row.top < bottom && Math.abs(row.bottom - bottom - gap) <= 1) scroller.scrollTop += gap;
+    };
+    const observer = new ResizeObserver(keepLastMatchVisible);
     observer.observe(scroller);
-    return () => observer.disconnect();
+    scroller.addEventListener("scroll", keepLastMatchVisible);
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener("scroll", keepLastMatchVisible);
+    };
   }, [highlightedEventRequestId, scrollerRef]);
   const clearFocusRingElements = useCallback(() => {
     if (focusRingElementsRef.current.size > 0) onFocusRingTarget?.(null);
