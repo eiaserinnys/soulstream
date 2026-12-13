@@ -103,8 +103,8 @@ export const dialoguesInventory = [
   {
     section: "sessions",
     id: "search",
-    name: "세션·폴더 검색",
-    component: "SearchModal",
+    name: "세션 검색",
+    component: "V3SearchModal",
   },
   {
     section: "cards",

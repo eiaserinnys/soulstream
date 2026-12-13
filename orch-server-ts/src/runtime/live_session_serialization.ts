@@ -127,6 +127,7 @@ export function serializeSessionRow(
     nodeId: firstDefined(row, "node_id", "nodeId") ?? null,
     folderId: firstDefined(row, "folder_id", "folderId") ?? null,
     cardId: firstDefined(row, "card_id", "cardId") ?? null,
+    ...linkedCardFields(row),
     lastEventId: firstDefined(row, "last_event_id", "lastEventId") ?? 0,
     lastReadEventId:
       firstDefined(row, "last_read_event_id", "lastReadEventId") ?? 0,
@@ -184,6 +185,16 @@ export function serializeSessionRow(
   }
   applyUserProfileFallback(payload, callerInfo, options.registry);
   return payload;
+}
+
+function linkedCardFields(row: Record<string, unknown>): Record<string, unknown> {
+  const cardNumber = firstDefined(row, "card_number", "cardNumber");
+  const cardTitle = firstDefined(row, "card_title", "cardTitle");
+  if (cardNumber === undefined && cardTitle === undefined) return {};
+  return {
+    cardNumber: cardNumber ?? null,
+    cardTitle: cardTitle ?? null,
+  };
 }
 
 function persistentFromMetadata(metadata: unknown): boolean {

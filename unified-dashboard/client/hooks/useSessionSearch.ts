@@ -15,7 +15,7 @@ import {
   type SessionSearchRow,
 } from "@soulstream/search-contract";
 import { fetchMissingSessions } from "../lib/search-session-supplement";
-import { useSearchSessionStore } from "../lib/search-session-store";
+import { useSearchSessionStore, type SearchSessionStoreState } from "../lib/search-session-store";
 
 export interface SearchStatus {
   search?: {
@@ -111,15 +111,38 @@ export function useSessionSearch(request: typeof fetch = fetch) {
   const trackUiEvent = useUiEventTracker();
   const searchFlowIdRef = useRef<string | null>(null);
 
-  const publishRows = useCallback((nextRows: SessionSearchRow[]) => {
+  const [searchedFor, setSearchedFor] = useState<Pick<SearchSessionStoreState, "query" | "filters" | "scope"> | null>(() => {
+    const { query, filters, scope } = useSearchSessionStore.getState();
+    return { query, filters, scope };
+  });
+  const publishRows = useCallback((nextRows: SessionSearchRow[], expanded = false) => {
     setRows(nextRows);
-    useSearchSessionStore.getState().setRows(nextRows);
+    useSearchSessionStore.getState().setRows(nextRows, expanded);
   }, []);
 
   useEffect(() => () => {
     abortRef.current?.abort();
     searchSequence.current += 1;
   }, []);
+
+  const invalidate = useCallback(() => {
+    abortRef.current?.abort();
+    searchSequence.current += 1;
+    setSearchedFor(null);
+    setLoading(false);
+    setExpansionPending(false);
+  }, []);
+
+  const clear = useCallback(() => {
+    setResults([]);
+    setNavigationResults([]);
+    setSessionResults([]);
+    publishRows([]);
+    setSearchStatus(null);
+    setError(null);
+    setExpansionFailed(false);
+    invalidate();
+  }, [invalidate, publishRows]);
 
   const search = useCallback(
     async (
@@ -129,20 +152,7 @@ export function useSessionSearch(request: typeof fetch = fetch) {
       trigger: SearchTrigger = "typing",
       scope: SearchScope = "all",
     ) => {
-      if (!query.trim()) {
-        abortRef.current?.abort();
-        searchSequence.current += 1;
-        setResults([]);
-        setNavigationResults([]);
-        setSessionResults([]);
-        publishRows([]);
-        setSearchStatus(null);
-        setLoading(false);
-        setExpansionPending(false);
-        setExpansionFailed(false);
-        setError(null);
-        return;
-      }
+      if (!query.trim()) return clear();
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -160,6 +170,7 @@ export function useSessionSearch(request: typeof fetch = fetch) {
         },
       });
 
+      setSearchedFor({ query, filters, scope });
       setLoading(true);
       setExpansionPending(false);
       setExpansionFailed(false);
@@ -262,7 +273,7 @@ export function useSessionSearch(request: typeof fetch = fetch) {
           scope,
           sessionResults: expandedSessions,
           results: expandedResults,
-        }));
+        }), true);
         setSearchStatus(expanded.search_status ?? null);
         trackUiEvent("search_result", {
           flowId,
@@ -299,26 +310,8 @@ export function useSessionSearch(request: typeof fetch = fetch) {
         }
       }
     },
-    [trackUiEvent, request, publishRows],
+    [trackUiEvent, request, publishRows, clear],
   );
-
-  const invalidate = useCallback(() => {
-    abortRef.current?.abort();
-    searchSequence.current += 1;
-    setLoading(false);
-    setExpansionPending(false);
-  }, []);
-
-  const clear = useCallback(() => {
-    setResults([]);
-    setNavigationResults([]);
-    setSessionResults([]);
-    publishRows([]);
-    setSearchStatus(null);
-    setError(null);
-    setExpansionFailed(false);
-    invalidate();
-  }, [invalidate, publishRows]);
 
   return {
     results,
@@ -333,10 +326,11 @@ export function useSessionSearch(request: typeof fetch = fetch) {
     search,
     invalidate,
     clear,
-    supplementSessions: (
+    searchedFor,
+    supplementSessions: useCallback((
       sessionIds: readonly string[],
       knownSessionIds: ReadonlySet<string>,
-    ) => fetchMissingSessions(sessionIds, knownSessionIds, request),
+    ) => fetchMissingSessions(sessionIds, knownSessionIds, request), [request]),
     currentSearchFlowId: () => searchFlowIdRef.current,
   };
 }
@@ -398,7 +392,7 @@ function toSessionSearchResult(value: unknown): SessionSearchResult | null {
   const displayName = stringValue(row.display_name ?? row.displayName);
   const title = displayName && displayName.length > 0
     ? displayName
-    : stringValue(row.title) ?? sessionId;
+    : stringValue(row.title) ?? "";
   return {
     session_id: sessionId,
     card_id: stringValue(row.card_id ?? row.cardId),

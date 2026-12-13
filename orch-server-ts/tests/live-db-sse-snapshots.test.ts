@@ -439,6 +439,7 @@ function createSqlHarness(
   });
   const sql = Object.assign(query, {
     json: vi.fn((value: unknown) => ({ jsonValue: value })),
+    unsafe: vi.fn(async () => []),
   }) as unknown as LivePostgresSql;
 
   return {

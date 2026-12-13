@@ -82,6 +82,10 @@ import {
   loadSessionFeedStates,
   sessionFeedStateOrEmpty,
 } from "../session/session_feed_state_repository.js";
+import {
+  loadSessionLinkedCards,
+  type SessionLinkedCard,
+} from "./live_session_linked_cards.js";
 import { coercedNumberOrUndefined, nonEmptyStringOrNull } from "../http/input_helpers.js";
 
 const SESSION_CARD_EVENT_LIMIT = 500;
@@ -234,6 +238,7 @@ export function createLiveDbCatalogRepository(
     sql: LivePostgresSql,
     rows: readonly Record<string, unknown>[],
     compact: boolean,
+    linkedCards?: Map<string, SessionLinkedCard>,
   ): Promise<Record<string, unknown>[]> {
     await agentPortraitRepository.ready();
     const bindingWarnings = await loadSessionBindingWarnings(sql, rows);
@@ -247,8 +252,15 @@ export function createLiveDbCatalogRepository(
     const agentProfiles = agentProfileRepository.snapshot();
     return rows.map((row) => {
       const sessionId = String(row.session_id ?? "");
+      const linkedCard = linkedCards?.get(sessionId);
       const serialized = serializeSessionRow({
         ...row,
+        ...(linkedCards === undefined
+          ? {}
+          : {
+              card_number: linkedCard?.cardNumber ?? null,
+              card_title: linkedCard?.cardTitle ?? null,
+            }),
         history_archived: historyArchived.has(sessionId),
         binding_warnings: bindingWarnings.get(sessionId) ?? [],
       }, {
@@ -405,11 +417,13 @@ export function createLiveDbCatalogRepository(
         start,
         limit === null ? undefined : start + limit,
       );
+      const linkedCards = await loadSessionLinkedCards(sql, sessionRows);
       return {
         sessions: await serializeSessionRows(
           sql,
           sessionRows,
           input.compact === true || feedOnly,
+          linkedCards,
         ),
         total: accessibleRows.length,
       };
@@ -429,11 +443,15 @@ export function createLiveDbCatalogRepository(
         SELECT * FROM session_get_all(${filtersJson}::jsonb, ${limit}, ${offset})
       `,
     ]);
+    const linkedCards = input.search === undefined
+      ? undefined
+      : await loadSessionLinkedCards(sql, sessionRows);
     return {
       sessions: await serializeSessionRows(
         sql,
         sessionRows,
         input.compact === true || input.feedOnly === true,
+        linkedCards,
       ),
       total: coercedNumberOrUndefined(countRows[0]?.count) ?? sessionRows.length,
     };
