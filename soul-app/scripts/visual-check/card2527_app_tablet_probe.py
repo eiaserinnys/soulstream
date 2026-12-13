@@ -1,4 +1,5 @@
 """카드 #2527 아이패드 검색대: 834x1210과 1210x834에서 두 칸, 미리보기, 대화를 캡처하고 화면이 섰는지 본다."""
+import json
 from pathlib import Path
 
 from playwright.sync_api import expect
@@ -42,6 +43,13 @@ MODAL_OVERLAY_ALLOW = (
         'rule': 'overlap',
         'selector': '#root :not([data-testid="app-modal-viewport"] *)',
         'why': '필터 창과 근거 시트가 뒤 검색대 위에 놓여 감사가 겹침으로 잡는다(운영과 같은 모달 오버레이).',
+    },
+)
+MARKDOWN_ALLOW = (
+    {
+        'rule': 'clipped-text',
+        'selector': 'div:has([data-testid="assistant-message-bubble"] p code)',
+        'why': '기존 RN 웹 답변에서 첫 문단의 40자리 인라인 커밋 해시가 대화 스크롤 영역 오른쪽에서 잘린다. 검색 낱말의 줄은 Range로 따로 잰다(휴대폰 검색 화면 검수와 같은 허용).',
     },
 )
 SHEET_CHECK_ALLOW = (
@@ -355,6 +363,116 @@ def conversation_arrival(page, ctx):
     return None
 
 
+def assert_marked_query(bubble):
+    marked = bubble.evaluate(
+        '''el => [...el.querySelectorAll('*')]
+            .filter(node => node.children.length === 0 && node.textContent.trim() === 'sample')
+            .filter(node => getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)')
+            .map(node => node.textContent)'''
+    )
+    assert marked, '도착한 말풍선에 검색어 표시가 없습니다.'
+
+
+def desk_body(page):
+    pane = box(panel(page, 'search-conversation-panel'))
+    header = box(desk_chat(page).filter(visible=True).first)
+    composer = page.get_by_test_id('search-conversation-panel').get_by_test_id(
+        'chat-composer-box').filter(visible=True)
+    bottom = box(composer.first)['y'] if composer.count() else pane['y'] + pane['height']
+    return pane, header['y'] + header['height'], bottom
+
+
+def assert_inside_body(rect, pane, top, bottom, label):
+    assert rect['x'] >= pane['x'] - 1, (label, rect, pane)
+    assert rect['x'] + rect['width'] <= pane['x'] + pane['width'] + 1, (label, rect, pane)
+    assert rect['y'] >= top - 1, (label, rect, top, bottom)
+    assert rect['y'] + rect['height'] <= bottom + 1, (label, rect, top, bottom)
+
+
+def find_row_title(page, title):
+    listing = panel(page, 'session-search-results')
+    for _ in range(12):
+        target = rows(page).filter(has=page.get_by_text(title, exact=True))
+        if target.count():
+            return target.first
+        listing.evaluate('el => { el.scrollTop = el.scrollTop + el.clientHeight; }')
+        page.wait_for_timeout(400)
+    target = rows(page).filter(has=page.get_by_text(title, exact=True))
+    assert target.count(), title
+    return target.first
+
+
+def select_row_title(page, title):
+    target = find_row_title(page, title)
+    target.scroll_into_view_if_needed()
+    target.click()
+    page.wait_for_timeout(700)
+    expect(panel(page, 'search-preview-title')).to_have_text(title)
+
+
+def open_selected_conversation(page):
+    panel(page, 'search-preview-open').click()
+    expect(desk_chat(page).filter(visible=True).first).to_be_visible(timeout=15000)
+    page.wait_for_timeout(2600)
+
+
+def word_line(node, word):
+    return node.evaluate(
+        '''(el, word) => {
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const start = node.data.indexOf(word)
+                if (start < 0) continue
+                const range = document.createRange()
+                range.setStart(node, start)
+                range.setEnd(node, start + word.length)
+                const rect = range.getBoundingClientRect()
+                return {x: rect.left, y: rect.top, width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom}
+            }
+            return null
+        }''',
+        word,
+    )
+
+
+def arrival_thirty(page, ctx):
+    open_desk(page, ctx, sample='band')
+    select_row_title(page, '공개 띠 세션 4')
+    open_selected_conversation(page)
+    bubble = page.locator('[data-testid="user-message-bubble"]').filter(visible=True).filter(
+        has_text='공개 띠 세션 4의 도착 지점입니다',
+    ).first
+    expect(bubble).to_be_visible(timeout=8000)
+    assert_highlighted(bubble)
+    assert_marked_query(bubble)
+    pane, top, bottom = desk_body(page)
+    rect = box(bubble)
+    assert_inside_body(rect, pane, top, bottom, '일치 뒤 대화 30개')
+    (ctx['out'] / f'measure-arrival-30-{ctx["width"]}.json').write_text(
+        json.dumps({'width': ctx['width'], 'pane': pane, 'body': [top, bottom], 'bubble': rect}, ensure_ascii=False, indent=2)
+    )
+    return None
+
+
+def arrival_markdown(page, ctx):
+    open_desk(page, ctx, sample='band')
+    select_row_title(page, '공개 띠 세션 17')
+    open_selected_conversation(page)
+    answer = page.get_by_test_id('assistant-message-bubble').filter(visible=True).filter(
+        has_text='낱말 가운데',
+    ).first
+    expect(answer).to_be_visible(timeout=8000)
+    assert_highlighted(answer)
+    pane, top, bottom = desk_body(page)
+    line = word_line(answer, 'sample')
+    assert line, '표 가운데 검색어 줄을 찾지 못했습니다.'
+    assert_inside_body(line, pane, top, bottom, '표 가운데 낱말')
+    (ctx['out'] / f'measure-arrival-markdown-{ctx["width"]}.json').write_text(
+        json.dumps({'width': ctx['width'], 'pane': pane, 'body': [top, bottom], 'line': line}, ensure_ascii=False, indent=2)
+    )
+    return None
+
+
 def evidence_sheet(page, ctx):
     open_conversation(page, ctx)
     panel(page, 'search-desk-evidence').click()
@@ -556,6 +674,8 @@ def scenario(probe):
     probe.state('filter', filter_window, widths=WIDTHS, themes=THEMES, allow=ALLOW + MODAL_OVERLAY_ALLOW)
     probe.state('source-dialog', source_dialog, widths=WIDTHS, themes=['light'], allow=ALLOW + MODAL_OVERLAY_ALLOW)
     probe.state('conversation-arrival', conversation_arrival, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('arrival-thirty', arrival_thirty, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('arrival-markdown', arrival_markdown, widths=WIDTHS, themes=['light'], allow=ALLOW + MARKDOWN_ALLOW)
     probe.state('evidence-sheet', evidence_sheet, widths=WIDTHS, themes=['light'], allow=ALLOW + MODAL_OVERLAY_ALLOW + SHEET_CHECK_ALLOW)
     probe.state('conversation-then-row', conversation_then_row, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('splitter-left', splitter_left, widths=WIDTHS, themes=['light'], allow=ALLOW)

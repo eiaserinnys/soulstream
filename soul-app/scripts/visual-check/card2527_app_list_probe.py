@@ -260,8 +260,9 @@ def idle(page, ctx):
     page.wait_for_timeout(1500)
     page.get_by_label('이전 패널로 돌아가기', exact=True).first.click()
     page.wait_for_timeout(1200)
-    page.get_by_test_id('phone-tab-FeedTab').click()
-    page.wait_for_timeout(900)
+    if page.get_by_test_id('phone-tab-FeedTab').filter(visible=True).count():
+        page.get_by_test_id('phone-tab-FeedTab').click()
+        page.wait_for_timeout(900)
     if page.get_by_test_id('session-search-input').filter(visible=True).count() == 0:
         page.get_by_label('세션 검색', exact=True).filter(visible=True).first.click()
         page.wait_for_timeout(900)
