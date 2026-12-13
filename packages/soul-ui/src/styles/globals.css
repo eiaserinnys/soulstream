@@ -940,7 +940,7 @@ pre[data-markdown-code-layout="document"] {
 
   ::highlight(search-result) {
     background: color-mix(in srgb, var(--color-accent-amber) 34%, var(--background));
-    color: inherit;
+    color: var(--foreground);
   }
 
   .chat-focus-ring[data-chat-tool-item] {

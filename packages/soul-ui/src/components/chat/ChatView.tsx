@@ -133,6 +133,19 @@ function isRowInScrollViewport(row: HTMLElement, scroller: HTMLElement): boolean
   return rowRect.bottom > viewportRect.top && rowRect.top < viewportRect.bottom;
 }
 
+function focusScrollDelta(row: HTMLElement, scroller: HTMLElement): number {
+  const view = scroller.getBoundingClientRect();
+  let target = row.getBoundingClientRect();
+  if (target.height > view.height) {
+    const ranges = globalThis.CSS?.highlights?.get("search-result");
+    const match = ranges && Array.from(ranges).find(range => row.contains(range.startContainer));
+    if (!(match instanceof Range)) return target.top - view.top;
+    target = match.getBoundingClientRect();
+  }
+  if (target.top >= view.top - 1 && target.bottom <= view.bottom + 1) return 0;
+  return (target.top + target.bottom - view.top - view.bottom) / 2;
+}
+
 function canNestedScrollerConsumeVerticalInput(
   target: EventTarget | null,
   outerScroller: HTMLElement | null,
@@ -422,9 +435,12 @@ function ChatViewContent({
     () => getBottomScrollLocation(timelineItems.length),
     [timelineItems.length],
   );
+  const focusIndex = focusEventId === null ? -1 : findFocusIndex(timelineItems, focusEventId);
   const initialTopMostItemIndex = useMemo(
-    () => getInitialTopMostItemIndex(timelineItems.length),
-    [timelineItems.length],
+    () => focusIndex >= 0
+      ? { index: focusIndex, align: "center" as const }
+      : getInitialTopMostItemIndex(timelineItems.length),
+    [focusIndex, timelineItems.length],
   );
 
   const virtuosoRef = useRef<VirtuosoHandle>(null);
@@ -670,6 +686,21 @@ function ChatViewContent({
     if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 2) return;
     scroller.scrollTop += height - previous;
   }, [activeSessionKey, listHeader, scrollerRef, transcriptFallback]);
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || highlightedEventRequestId === null || typeof ResizeObserver === "undefined") return;
+    let height = scroller.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const previous = height;
+      height = scroller.clientHeight;
+      if (height >= previous || focusAlignWindowRef.current.requestId !== highlightedEventRequestId) return;
+      if (Math.abs(scroller.scrollHeight - scroller.scrollTop - previous) <= 1) {
+        scroller.scrollTop = scroller.scrollHeight - height;
+      }
+    });
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [highlightedEventRequestId, scrollerRef]);
   const clearFocusRingElements = useCallback(() => {
     if (focusRingElementsRef.current.size > 0) onFocusRingTarget?.(null);
     for (const el of focusRingElementsRef.current) el.classList.remove("chat-focus-ring");
@@ -713,13 +744,6 @@ function ChatViewContent({
     clearFocusRingElements();
     focusAlignWindowRef.current = { requestId: null, until: 0 };
   }, [clearFocusRingElements, requestedHighlightedEventId]);
-  // 대상 행의 위치 판정과 다시 스크롤은 다음 프레임에 한다. Virtuoso는 itemsRendered와
-  // totalListHeightChanged를 DOM 반영보다 먼저 내므로 그 순간의 DOM은 이전 렌더일 수 있다.
-  // - 행이 보이는 영역 안이면 고리를 붙인다.
-  // - 행이 DOM에 있는데 영역 밖이면(추정 높이로 빗나감, 높이 보정으로 밀림) 횟수에 들지 않고 다시 맞춘다.
-  //   고리를 붙이면 요청은 정산되지만, 사용자 입력 전까지 짧은 창 동안 지속 강조 행을 계속 맞춘다.
-  // - 행이 DOM에 없으면 행 찾기 재스크롤이며 고리를 붙이기 전까지 요청마다 3회다. 목록이 아직 행을
-  //   하나도 그리지 않았으면 찾을 대상이 없으므로 세지 않고 다음 렌더 신호를 기다린다.
   const scheduleFocusAlignment = useCallback(() => {
     if (activeSessionKey === null) return;
     const pendingFocus = requestedFocusEventId !== null && focusEventId !== null;
@@ -765,13 +789,17 @@ function ChatViewContent({
         focusToolItemNodeId(timelineItems[targetIndex], targetEventId),
       );
       if (row && scroller && isRowInScrollViewport(row, scroller)) {
+        const delta = focusScrollDelta(row, scroller);
+        if (Math.abs(delta) > 1) {
+          cancelPendingRetention();
+          scroller.scrollTop += delta;
+        }
         if (pendingFocus) attachFocusRing(row, targetEventId);
         return;
       }
       if (!row) {
-        if (!pendingFocus) return;
         if (scroller?.querySelector("[data-chat-item-key]") == null) return;
-        if (handledFocusRef.current !== focusEventRequestId) {
+        if (pendingFocus && handledFocusRef.current !== focusEventRequestId) {
           if (retry.attempts >= 3) {
             setFocusEventId(null);
             return;
@@ -821,7 +849,6 @@ function ChatViewContent({
     );
     if (el && scroller && isRowInScrollViewport(el, scroller)) {
       attachFocusRing(el, eventId);
-      return;
     }
     scheduleFocusAlignment();
   }, [
@@ -895,7 +922,7 @@ function ChatViewContent({
     requestedFocusEventId,
     timelineItems,
   ]);
-  const focusFound = focusEventId !== null && findFocusIndex(timelineItems, focusEventId) >= 0;
+  const focusFound = focusIndex >= 0;
   const searchExpired = focusHistoryExpiredRequestId === focusEventRequestId;
   const historyExhausted = history.reachedTop || focusHistoryCappedRequestId === focusEventRequestId;
   useLayoutEffect(() => {
@@ -1008,11 +1035,11 @@ function ChatViewContent({
       initialBottomFocusPendingSessionRef.current = null;
       return;
     }
-    if (bottomScrollLocation === null) return;
+    if (bottomScrollLocation === null || focusIndex >= 0) return;
     if (bottomFocusedSessionRef.current === activeSessionKey) return;
     initialBottomFocusPendingSessionRef.current = activeSessionKey;
     scrollToBottomWithBehavior("auto");
-  }, [activeSessionKey, bottomScrollLocation, scrollToBottomWithBehavior]);
+  }, [activeSessionKey, bottomScrollLocation, focusIndex, scrollToBottomWithBehavior]);
 
   // 새 이벤트 시: following이 아니면 "새 메시지" 배너 표시.
   // following 중이거나 초기 bottom focus가 아직 완료되지 않았다면 하단을 유지한다.
@@ -1085,8 +1112,7 @@ function ChatViewContent({
   useEffect(() => {
     if (!focusEventId || timelineItems.length === 0) return;
     if (focusedScrollRequestRef.current === focusEventRequestId) return;
-    const targetIndex = findFocusIndex(timelineItems, focusEventId);
-    if (targetIndex < 0) return; // 다음 treeVersion tick에서 재시도
+    if (focusIndex < 0) return;
     focusedScrollRequestRef.current = focusEventRequestId;
     // 검색 결과 이동은 사용자의 명시적 과거 탐색이다. history pagination 의도를
     // 만들지는 않지만, follow/초기 bottom 보정과는 경쟁하지 않게 먼저 해제한다.
@@ -1097,11 +1123,11 @@ function ChatViewContent({
     isFollowingRef.current = false;
     setIsFollowing(false);
     virtuosoRef.current?.scrollToIndex({
-      index: targetIndex,
+      index: focusIndex,
       align: "center",
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cancelPendingRetention, focusEventId, focusEventRequestId, treeVersion, timelineItems]);
+  }, [cancelPendingRetention, focusEventId, focusEventRequestId, focusIndex, treeVersion, timelineItems]);
 
   // 포커스 요청이 Virtuoso 렌더 콜백보다 늦게 도착해도(행이 이미 렌더된 뒤) 고리를 붙인다.
   useEffect(() => {

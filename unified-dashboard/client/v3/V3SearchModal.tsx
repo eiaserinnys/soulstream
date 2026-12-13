@@ -111,9 +111,18 @@ export function V3SearchModal({
       node.select();
     }, 0);
   }, []);
+  const closedIndex = useRef<number | null>(null);
   const attachList = useCallback((node: HTMLDivElement | null) => {
     listRef.current = node;
-    if (node !== null) node.scrollTop = useSearchSessionStore.getState().deskScrollTop;
+    const { context, deskScrollTop } = useSearchSessionStore.getState();
+    if (node === null) {
+      closedIndex.current = context.rowIndex;
+      return;
+    }
+    node.scrollTop = deskScrollTop;
+    if (closedIndex.current !== null && closedIndex.current !== context.rowIndex) {
+      requestAnimationFrame(() => node.querySelector(".search-desk-row[data-active] .v3-run-row")?.scrollIntoView?.({ block: "nearest" }));
+    }
   }, []);
 
   const knownSessions = useMemo(() => {

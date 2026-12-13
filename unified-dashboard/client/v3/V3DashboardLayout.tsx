@@ -291,11 +291,15 @@ function V3DashboardContent() {
   const markEntry = useUiEventEntryMarker();
   const openSearchList = useCallback(() => setSearchOpen(true), []);
   const searchBandActions = useMemo<SearchBandActions>(() => ({
-    openSessionById: sessionPanel.openSessionById,
+    openSessionById: async (...args) => {
+      const opened = await sessionPanel.openSessionById(...args);
+      if (opened && mobileMode) setMobileTab("chat");
+      return opened;
+    },
     openSearchList,
     trackUiEvent,
     markEntry,
-  }), [markEntry, openSearchList, sessionPanel.openSessionById, trackUiEvent]);
+  }), [markEntry, mobileMode, openSearchList, sessionPanel.openSessionById, trackUiEvent]);
   const handleSearchOpenChange = useCallback((open: boolean) => {
     setSearchOpen(open);
     if (open) return;

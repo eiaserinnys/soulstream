@@ -10,7 +10,7 @@ import {
   useUiEventTracker,
   type SessionSummary,
 } from "@seosoyoung/soul-ui";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, List, X } from "lucide-react";
 import {
   canMoveSearchSession,
   moveSearchMatch,
@@ -39,6 +39,11 @@ export interface SearchBandActions {
 const SearchBandContext = createContext<SearchBandActions | null>(null);
 
 export const SearchBandProvider = SearchBandContext.Provider;
+
+function positionText(label: string) {
+  const numberStart = label.lastIndexOf(" ") + 1;
+  return <span><span className="search-band-prefix">{label.slice(0, numberStart)}</span>{label.slice(numberStart)}</span>;
+}
 
 export function SearchBand() {
   const { t } = useTranslation();
@@ -117,6 +122,7 @@ export function SearchBand() {
   const total = exploration.context.rows.length;
   const position = exploration.context.rowIndex + 1;
   const sessionLabel = t("admin.search.bandSessionPosition", { current: position, total });
+  const matchLabel = t("admin.search.bandMatchPosition", { current: matchIndex + 1, total: matches.length });
   const canPrev = canMoveSearchSession(exploration.context, "previous");
   const canNext = canMoveSearchSession(exploration.context, "next");
 
@@ -142,44 +148,11 @@ export function SearchBand() {
         variant="outline"
         size="sm"
         data-search-band-list=""
+        aria-label={t("admin.search.bandList")}
         onClick={() => actions.openSearchList()}
       >
-        {t("admin.search.bandList")}
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        data-search-band-prev=""
-        aria-label={t("admin.search.bandPreviousSession")}
-        title={t("admin.search.bandPreviousSession")}
-        disabled={!canPrev}
-        onClick={() => { void openContext(moveSearchSession(exploration.context, "previous")); }}
-      >
-        <ChevronLeft aria-hidden="true" />
-      </Button>
-      {currentMatch?.event_id != null ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="search-band-position"
-          data-search-band-position=""
-          onClick={() => { void openContext(exploration.context); }}
-        >
-          {sessionLabel}
-        </Button>
-      ) : (
-        <span className="search-band-position" data-search-band-position="">{sessionLabel}</span>
-      )}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        data-search-band-next=""
-        aria-label={t("admin.search.bandNextSession")}
-        title={t("admin.search.bandNextSession")}
-        disabled={!canNext}
-        onClick={() => { void openContext(moveSearchSession(exploration.context, "next")); }}
-      >
-        <ChevronRight aria-hidden="true" />
+        <span>{t("admin.search.bandList")}</span>
+        <List aria-hidden="true" />
       </Button>
       {matches.length > 1 ? (
         <Popover open={evidenceOpen} onOpenChange={setEvidenceOpen}>
@@ -190,10 +163,11 @@ export function SearchBand() {
               size="sm"
               className="search-band-position"
               data-search-band-evidence=""
+              aria-label={matchLabel}
               title={t("admin.search.bandMatchesHeading")}
             />}
           >
-            {t("admin.search.bandMatchPosition", { current: matchIndex + 1, total: matches.length })}
+            {positionText(matchLabel)}
           </PopoverTrigger>
           <PopoverPopup
             className="v3-surface search-band-popover"
@@ -222,6 +196,44 @@ export function SearchBand() {
           </PopoverPopup>
         </Popover>
       ) : null}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        data-search-band-prev=""
+        aria-label={t("admin.search.bandPreviousSession")}
+        title={t("admin.search.bandPreviousSession")}
+        disabled={!canPrev}
+        onClick={() => { void openContext(moveSearchSession(exploration.context, "previous")); }}
+      >
+        <ChevronLeft aria-hidden="true" />
+      </Button>
+      {currentMatch?.event_id != null ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="search-band-position"
+          data-search-band-position=""
+          aria-label={sessionLabel}
+          onClick={() => { void openContext(exploration.context); }}
+        >
+          {positionText(sessionLabel)}
+        </Button>
+      ) : (
+        <span className="search-band-position" data-search-band-position="" role="status" aria-label={sessionLabel}>
+          {positionText(sessionLabel)}
+        </span>
+      )}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        data-search-band-next=""
+        aria-label={t("admin.search.bandNextSession")}
+        title={t("admin.search.bandNextSession")}
+        disabled={!canNext}
+        onClick={() => { void openContext(moveSearchSession(exploration.context, "next")); }}
+      >
+        <ChevronRight aria-hidden="true" />
+      </Button>
       <Button
         variant="ghost"
         size="icon-sm"

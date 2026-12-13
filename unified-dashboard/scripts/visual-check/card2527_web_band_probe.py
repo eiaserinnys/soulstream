@@ -454,7 +454,7 @@ def scenario(probe):
         else:
             row.locator(".v3-run-open").click()
             if page.viewport_size["width"] > 768:
-                dialog.get_by_placeholder(PH).press("Enter")
+                dialog.locator("input").first.press("Enter")
         dialog.wait_for(state="detached", timeout=20000)
         band(page).wait_for(timeout=20000)
 
@@ -518,7 +518,7 @@ def scenario(probe):
                right: rowBox.right - parseFloat(rowStyle.paddingRight)};
           const scroller = chat.querySelector('[data-virtuoso-scroller="true"]');
           const box = band.getBoundingClientRect();
-          const buttons = [...band.querySelectorAll('[data-slot="button"]')].map(el => {
+          const buttons = [...band.querySelectorAll("button")].map(el => {
             const r = el.getBoundingClientRect();
             return {width: r.width, height: r.height, left: r.left, right: r.right,
                     top: r.top, bottom: r.bottom, radius: parseFloat(getComputedStyle(el).borderRadius),
@@ -564,18 +564,13 @@ def scenario(probe):
         heights = [button["height"] for button in buttons]
         require(max(heights) - min(heights) <= 0.6, f"한 줄 단추 높이 {heights}")
         center = (m["band"]["top"] + m["band"]["bottom"]) / 2
-        narrow = m["band"]["width"] < 300
-        if narrow:
-            require(m["band"]["overflowX"] in ("auto", "scroll"),
-                    f"좁은 띠가 넘침을 가두지 않음 {m['band']}")
-            require(m["band"]["scrollWidth"] > m["band"]["clientWidth"],
-                    f"좁은 띠의 단추가 다 들어감 {m['band']}")
+        require(m["band"]["scrollWidth"] <= m["band"]["clientWidth"],
+                f"띠 가로 넘침 {m['band']}")
         for index, button in enumerate(buttons):
             require(button["width"] > 8 and button["height"] > 8,
                     f"단추가 0폭으로 줄음 {button}")
-            if not narrow:
-                require(button["left"] >= m["band"]["left"] - 1 and button["right"] <= m["band"]["right"] + 1,
-                        f"단추가 띠 밖으로 밀림 {button}")
+            require(button["left"] >= m["band"]["left"] - 1 and button["right"] <= m["band"]["right"] + 1,
+                    f"단추가 띠 밖으로 밀림 {button}")
             if index > 0:
                 require(button["left"] >= buttons[index - 1]["right"] - 0.6,
                         f"단추가 겹침 {buttons[index - 1]} {button}")
@@ -1151,8 +1146,8 @@ def scenario(probe):
                       inside: r ? r.left >= 0 && r.right <= innerWidth : false};
             }"""))
         names = [item["found"] for item in order]
-        require(names == ["data-search-band-prev", "data-search-band-position",
-                          "data-search-band-next", "data-search-band-evidence",
+        require(names == ["data-search-band-evidence", "data-search-band-prev",
+                          "data-search-band-position", "data-search-band-next",
                           "data-search-band-close"], f"Tab 순서 {names}")
         for item in order:
             require(item["width"] > 0 and item["height"] > 0, f"Tab 초점 요소 크기 {item}")
@@ -1222,6 +1217,127 @@ def scenario(probe):
         require(box.input_value() == LONG_QUERY, "넓은 폭으로 돌아오자 검색어가 사라짐")
         return None
 
+    def samples(page, ctx, count, index=0, locale="ko", folderless=False):
+        rows = []
+        for i in range(count):
+            first = (i + 10) * 1000
+            sid = f"result-{i}"
+            after = [8, 12, 14, 12][i % 4]
+            messages = []
+            matches = []
+            for j in range(15 + after):
+                eid = first + j
+                user = j % 2 == 0 and j != 14
+                kind = "user_message" if user else "assistant_message"
+                text = f"{j+1}번째 대화입니다. 기록을 읽습니다."
+                if i % 4 and j % 4 == 1:
+                    text += "\n\n1. 목록 확인\n2. 바뀐 자리 확인\n\n다음은 화면 확인입니다."
+                if j == 14 or (i % 2 == 0 and j < 11):
+                    text = f"{i+1}번째 세션의 {j+1}번째 기록입니다."
+                    EXCERPTS[eid] = text
+                    matches.insert(0, (eid, kind))
+                    if i == 3:
+                        text = "길게 이어지는 대화 문단입니다.\n\n" * 36 + text
+                payload = {"type": kind, "timestamp": eid, "text" if user else "content": text}
+                messages.append(message(eid, kind, payload))
+            session = {"id": sid, "first": first, "title": f"검색 결과 {i+1}",
+                       "matches": matches, "folder": None if folderless and i == 1 else "f0"}
+            rows.append(session)
+            BY_ID[sid] = session
+            TIMELINES[sid] = messages
+        fake_of(page).search_rows = rows
+        page.add_init_script("""const fetchNow = window.fetch.bind(window);
+          window.fetch = async (input, init) => {
+            if ((input.url ?? input).includes('/timeline')) await new Promise(r => setTimeout(r, 150));
+            return fetchNow(input, init);
+          };""")
+        open_page(page, ctx, f"localStorage.setItem('soul-language', '{locale}')")
+        page.keyboard.press("Control+k")
+        dialog = page.locator('[role="dialog"]').filter(has=page.locator(".search-desk"))
+        dialog.locator("input").first.fill(QUERY)
+        expect(dialog.locator(".search-desk-row")).to_have_count(count, timeout=20000)
+        confirm(page, dialog, index)
+        settle(page)
+
+    def verify_arrival(page, index):
+        wait_position(page, f"세션 {index+1}/5")
+        wait_ring(page, f"{index+1}번째 세션의 15번째")
+        page.wait_for_timeout(2200)
+        bounds = band(page).evaluate("""b => {
+          const chat = b.closest('[data-slot="chat-root"]');
+          const view = chat.querySelector('[data-virtuoso-scroller]')?.getBoundingClientRect();
+          const ring = chat.querySelector('.chat-focus-ring');
+          if (!view || !ring) return null;
+          const row = ring.getBoundingClientRect();
+          const mark = [...(CSS.highlights.get('search-result') ?? [])]
+            .find(range => ring.contains(range.startContainer));
+          const target = row.height > view.height ? mark?.getBoundingClientRect() : row;
+          return [view.top, target?.top, target?.bottom, view.bottom, ring.innerText.slice(-45)];
+        }""")
+        require(bounds and bounds[1] is not None and bounds[0]-1 <= bounds[1] < bounds[2] <= bounds[3]+1
+                and f"{index+1}번째 세션의 15번째" in bounds[4], f"결과 {index+1} 도착 실패 {bounds}")
+
+    def depth(index):
+        def run(page, ctx):
+            samples(page, ctx, 5, index)
+            verify_arrival(page, index)
+            band(page).locator("[data-search-band-next]").click()
+            verify_arrival(page, index+1)
+        return run
+
+    def mobile_move(page, ctx):
+        samples(page, ctx, 4, folderless=True)
+        for i in (1, 2):
+            band(page).locator("[data-search-band-next]").click()
+            wait_position(page, f"세션 {i+1}/4")
+            settle(page)
+            expect(band(page)).to_be_in_viewport(ratio=0.99)
+        band(page).locator("[data-search-band-evidence]").click()
+        page.locator("[data-search-band-evidence-item]").nth(1).click()
+        wait_evidence(page, "근거 2/12")
+        settle(page)
+        expect(band(page)).to_be_in_viewport(ratio=0.99)
+        wait_ring(page, EXCERPTS[12010])
+
+    def localized(page, ctx):
+        locale = {360: "en", 1440: "ja"}.get(ctx["width"], "ko")
+        count = 118 if locale == "en" else 6
+        samples(page, ctx, count, count-2, locale)
+        m = check_layout(page, ctx)
+        require(len(m["buttons"]) == 6, "여섯 단추가 모두 필요함")
+        expect(band(page).locator("[data-search-band-evidence]")).to_contain_text("1/12")
+        expect(band(page).locator("[data-search-band-position]")).to_contain_text(f"{count-1}/{count}")
+
+    def steady(page, ctx):
+        samples(page, ctx, 6)
+        next_button = band(page).locator("[data-search-band-next]")
+        def center():
+            return next_button.evaluate("e => {const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}")
+        wait_ring(page, EXCERPTS[10014])
+        x, y = center()
+        for i in range(2, 6):
+            page.mouse.click(x, y)
+            wait_position(page, f"세션 {i}/6")
+            wait_ring(page, EXCERPTS[(i+9)*1000+14])
+            require(abs(center()[0]-x) <= 2 and abs(center()[1]-y) <= 2, f"다음 단추 이동 {x} → {center()}")
+
+    def back(page, ctx):
+        samples(page, ctx, 20)
+        for i in range(2, 15):
+            page.keyboard.press("Alt+ArrowDown")
+            wait_position(page, f"세션 {i}/20")
+            settle(page)
+        band(page).locator("[data-search-band-list]").click()
+        row = page.locator(".search-desk-row[data-active]")
+        expect(row).to_contain_text("검색 결과 14")
+        expect(row).to_be_in_viewport(ratio=0.99)
+
+    for index in range(4):
+        probe.state(f"depth-{index}", depth(index), allow=BASE_ALLOW, widths=[1440, 390], themes=["light"])
+    probe.state("mobile-move", mobile_move, allow=BASE_ALLOW, widths=[390], themes=["light"])
+    probe.state("op16-localized", localized, allow=BASE_ALLOW, widths=[1440, 1024, 769, 360], themes=["light"])
+    probe.state("steady", steady, allow=BASE_ALLOW, widths=[1440], themes=["light"])
+    probe.state("back", back, allow=BASE_ALLOW, widths=[1440], themes=["light"])
     probe.state("band-search-again", search_again, allow=BASE_ALLOW, widths=[1440, 390], themes=["light"])
     probe.state("band-arrival", arrival, allow=BASE_ALLOW,
                 widths=[1440, 769, 390], themes=["light", "dark"])
