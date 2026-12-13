@@ -256,6 +256,17 @@ async function createProductionHarness() {
   const sql = Object.assign(query, {
     json: vi.fn((value: unknown) => ({ jsonValue: value })),
     array: (values: readonly unknown[]) => values,
+    unsafe: vi.fn(async (text: string, values: unknown[] = []) => {
+      if (!text.includes("linked_card")) return [];
+      const sessionIds = Array.isArray(values[0]) ? values[0] : [];
+      return rows
+        .filter((row) => sessionIds.includes(row.session_id))
+        .map((row) => ({
+          session_id: row.session_id,
+          card_number: null,
+          card_title: null,
+        }));
+    }),
     begin: async <T>(callback: (transaction: LivePostgresSql) => Promise<T>) => callback(sql),
     listen: vi.fn(async () => ({ unlisten: vi.fn(async () => undefined) })),
   }) as unknown as LivePostgresSql;

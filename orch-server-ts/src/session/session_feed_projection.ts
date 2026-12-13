@@ -26,6 +26,8 @@ const FEED_SUMMARY_KEYS = [
   "nodeId",
   "folderId",
   "cardId",
+  "cardNumber",
+  "cardTitle",
   "lastEventId",
   "feedLastEventId",
   "lastReadEventId",
