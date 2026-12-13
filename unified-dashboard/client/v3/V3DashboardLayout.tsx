@@ -10,7 +10,7 @@ import { useCardNavigation } from "./card-navigation";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { CatalogState } from "@shared/types";
-import { AskQuestionBanner, DragHandle, FrameLoading, FrameNotice, LiquidGlassCanvas, LiquidGlassProvider, WallpaperLayer, fetchFolderSnapshot, initTheme, useAuth, useDashboardStore, useInitialCatalogLoad, useNotification, useReadPositionSync, useSessionProvider, useAgentPortraitSync, useGlassSurface, useUserPreferencesSync, type CatalogFolder, type InternalLinkTarget, type SessionSummary } from "@seosoyoung/soul-ui";
+import { AskQuestionBanner, DragHandle, FrameLoading, FrameNotice, LiquidGlassCanvas, LiquidGlassProvider, WallpaperLayer, fetchFolderSnapshot, initTheme, useAuth, useBrowserNoticeOpener, useDashboardStore, useInitialCatalogLoad, useNotification, useReadPositionSync, useSessionProvider, useAgentPortraitSync, useGlassSurface, useUserPreferencesSync, type CatalogFolder, type InternalLinkTarget, type SessionSummary } from "@seosoyoung/soul-ui";
 import { V3ErrorNotice } from "./V3ErrorNotice";
 import { createPageApiClient } from "@seosoyoung/soul-ui/page";
 import { V3_CARD_GAP_PX, V3_CONTENT_MAX_WIDTH_PX, V3_OUTER_INSET_PX, V3_PANEL_GAP_PX } from "./v3-layout-metrics";
@@ -50,6 +50,7 @@ import { useV3LiveDataPlane } from "./use-v3-live-data-plane";
 import { useV3DashboardMutations } from "./use-v3-dashboard-mutations";
 import { useV3MutationProjection } from "./use-v3-mutation-projection";
 import { useV3SessionPanelController } from "./use-v3-session-panel-controller";
+import { takeCardBoardSessionOpen, useCardBoardNoticeOpen } from "./notification-open";
 import { useV3MainColumns } from "./use-v3-main-columns";
 import { useSessionNodeConnectivity } from "./use-session-node-connectivity";
 import { useProjectNavigationMutations } from "./use-project-navigation-mutations";
@@ -114,17 +115,13 @@ function V3DashboardContent() {
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
     return () => observer.disconnect();
   }, [focusExpandedChat, cardNavigation.cardId]);
-  const closeCardWorkspace = useCallback(() => {
-    cardNavigation.close();
-    setChatOpen(false);
-    setMobileTab(selectedFolderId ? "projects" : "today");
-  }, [cardNavigation.close, selectedFolderId]);
   const [markdownDocumentsRevision, setMarkdownDocumentsRevision] = useState(0);
   const [detailChatVisible, setDetailChatVisible] = useState(false);
   const [sessionDefaults, setSessionDefaults] = useState<PageSessionDefaults | null>(null);
   const { navigationWidth, sessionPanelWidth, resizeNavigation, resizeSessionPanel } = useV3MainColumns();
   const plannerSurfaceRef = useRef<HTMLDivElement>(null);
   const plannerScrollRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const plannerWebglActive = useGlassSurface(plannerSurfaceRef, { enabled: true });
   useEffect(() => { initTheme(); }, []);
   const { user, refreshAuthStatus, isLoading: authLoading, isAuthenticated } = useAuth();
@@ -145,6 +142,73 @@ function V3DashboardContent() {
   useNotification(true);
   useNodes(handleStreamConnectionError);
   const mobileMode = useMobilePlannerMode();
+  const noticeOpen = useCardBoardNoticeOpen({
+    mobileMode,
+    mobileTab,
+    setMobileTab,
+    setChatOpen,
+    clearFolder: clearProject,
+    notify,
+  });
+  useBrowserNoticeOpener(noticeOpen.openNotice);
+  useEffect(() => {
+    if (authLoading || !isAuthenticated) return;
+    const sessionId = takeCardBoardSessionOpen();
+    if (sessionId) void noticeOpen.openNotice({ sessionId });
+  }, [authLoading, isAuthenticated, noticeOpen.openNotice]);
+  const focusMain = useCallback(() => {
+    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
+  }, []);
+  useEffect(() => {
+    if (!cardNavigation.cardId) return;
+    let frame = 0;
+    let attempts = 0;
+    const focus = () => {
+      const workspace = document.querySelector<HTMLElement>('[data-testid="v3-card-workspace"]');
+      if (!workspace) {
+        if (++attempts < 60) frame = requestAnimationFrame(focus);
+        return;
+      }
+      const chatView = mobileMode && mobileTab === "chat";
+      const target = chatView
+        ? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] textarea:not(:disabled)')
+          ?? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] button')
+        : workspace.querySelector<HTMLElement>("[data-card-close]");
+      if (target) { target.focus({ preventScroll: true }); return; }
+      if (++attempts < 60) frame = requestAnimationFrame(focus);
+    };
+    frame = requestAnimationFrame(focus);
+    return () => cancelAnimationFrame(frame);
+  }, [cardNavigation.cardId, mobileMode, mobileTab]);
+  useEffect(() => {
+    if (cardNavigation.cardId || !chatOpen) return;
+    let frame = 0;
+    let attempts = 0;
+    const focus = () => {
+      const chat = document.querySelector<HTMLElement>('[data-testid="v3-standalone-session-chat"]');
+      if (!chat) {
+        if (++attempts < 60) frame = requestAnimationFrame(focus);
+        return;
+      }
+      if (chat.contains(document.activeElement)) return;
+      const target = chat.querySelector<HTMLElement>("textarea:not(:disabled)")
+        ?? chat.querySelector<HTMLElement>("button");
+      target?.focus({ preventScroll: true });
+    };
+    frame = requestAnimationFrame(focus);
+    return () => cancelAnimationFrame(frame);
+  }, [cardNavigation.cardId, chatOpen]);
+  const closeCardWorkspace = useCallback(() => {
+    cardNavigation.close();
+    setChatOpen(false);
+    setMobileTab(noticeOpen.consumeReturnTab(selectedFolderId ? "projects" : "today"));
+    focusMain();
+  }, [cardNavigation.close, focusMain, noticeOpen.consumeReturnTab, selectedFolderId]);
+  const openStandaloneFromPanel = useCallback(() => {
+    if (!mobileMode) return;
+    noticeOpen.rememberReturnTab(mobileTab);
+    setMobileTab("chat");
+  }, [mobileMode, mobileTab, noticeOpen.rememberReturnTab]);
   const catalog = useDashboardCatalog();
   const catalogSessions = catalog?.sessionList ?? [];
   useEffect(() => {
@@ -253,6 +317,7 @@ function V3DashboardContent() {
     notify,
     openCard: cardNavigation.open,
     clearCard: cardNavigation.close,
+    onStandaloneSessionOpened: openStandaloneFromPanel,
   });
   const dashboardLinkOpeners = useMemo(() => ({
     session: (target: InternalLinkTarget) => {
@@ -668,7 +733,7 @@ function V3DashboardContent() {
       <div className="v3-navigation-resize" data-testid="v3-navigation-resize-handle" aria-hidden="true">
         <DragHandle onDrag={resizeNavigation} widthPx={V3_PANEL_GAP_PX} />
       </div>
-      <main className="v3-main">
+      <main ref={mainRef} tabIndex={-1} className="v3-main">
         <div
           ref={plannerSurfaceRef}
           className="v3-planner border border-glass-border glass-strong glass-chrome lg-rim"
@@ -760,7 +825,16 @@ function V3DashboardContent() {
           onChatVisibilityChange={setDetailChatVisible}
           folderMoveTargets={currentFolderEntries}
           onReturnToToday={returnToPlanner}
-          onCloseWorkspace={() => { setChatOpen(false); setActiveSessionSummary(null); setActiveSession(null); if (!workspaceFolderEntry) closeWorkspace(); }}
+          onCloseWorkspace={() => {
+            setChatOpen(false);
+            setActiveSessionSummary(null);
+            setActiveSession(null);
+            if (!workspaceFolderEntry) {
+              closeWorkspace();
+              if (mobileMode) setMobileTab(noticeOpen.consumeReturnTab("today"));
+              focusMain();
+            }
+          }}
           onCloseChat={() => { if (mobileMode) switchMobileTab("task"); else setChatOpen(false); }}
           onOpenSession={openSession}
           onRenameFolderTitle={(title) => workspaceFolderEntry ? plannerActions.renameFolderPageTitle(workspaceFolderEntry, title) : Promise.reject(new Error(t("sessions.noLinkedFolder")))}

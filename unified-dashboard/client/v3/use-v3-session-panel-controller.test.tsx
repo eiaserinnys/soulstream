@@ -104,12 +104,15 @@ it.each(["folder","catalog"] as const)("falls back during and after %s changes r
   expect(cardRequest.mock.calls.filter(call=>call[0]==="/api/cards?includeCompleted=true")).toHaveLength(2);
 });
 
-it("clears an old card before the existing folder path handles a session without a card",async()=>{
+it("opens a card-less session as the standalone chat on the card board instead of its folder",async()=>{
   cardRequest.mockResolvedValue({cards:[]});
   await click(owner);
   expect(clearCard).toHaveBeenCalledTimes(1);
-  expect(selectFolder).toHaveBeenCalledWith(folder);
+  expect(selectFolder).not.toHaveBeenCalled();
+  expect(clearFolder).toHaveBeenCalledTimes(1);
   expect(openCard).not.toHaveBeenCalled();
+  expect(useDashboardStore.getState().activeSessionKey).toBe("owner");
+  expect(setChatOpen).toHaveBeenCalledWith(true);
 });
 
 it("reports card-list failure without treating it as a no-card session",async()=>{

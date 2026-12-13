@@ -7,12 +7,9 @@ import {
 } from "@seosoyoung/soul-ui";
 import type { ChatFocusTarget } from "@soulstream/search-contract";
 import type { PageApiClient } from "@seosoyoung/soul-ui/page";
-import { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
-import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
-import { getV3InvalidationSnapshot, selectV3InvalidationKey } from "./v3-live-invalidation-plane";
-import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 
 import { loadPlannerFolderById, type PlannerFolder } from "./planner-data";
+import { findSessionCardId } from "./notification-open";
 import type { FolderSectionFocusRequest } from "./FolderSectionNavigation";
 import { activateRunSession } from "./folder-workspace-run-model";
 import { errorText } from "./v3-dashboard-utils";
@@ -35,6 +32,7 @@ export function useV3SessionPanelController({
   notify,
   openCard,
   clearCard,
+  onStandaloneSessionOpened,
 }: {
   api: PageApiClient;
   catalog: CatalogState | null;
@@ -46,6 +44,7 @@ export function useV3SessionPanelController({
   notify(message: string): void;
   openCard(cardId: string, placement?: "overlay", focus?: string | null, initialSessionId?: string | null): void;
   clearCard(): void;
+  onStandaloneSessionOpened?(session: SessionSummary): void;
 }) {
   const { t } = useTranslation();
   const panelRef = useRef<HTMLElement>(null);
@@ -122,15 +121,7 @@ export function useV3SessionPanelController({
   const openFeedSession = useCallback(async (session: SessionSummary) => {
     const requestSequence = ++openRequestSequence.current;
     try {
-      const store = useCardStore.getState();
-      const snapshot = getV3InvalidationSnapshot();
-      store.observeReplay(snapshot.sources.replay);
-      const scopeRevision=selectV3InvalidationKey(snapshot,["folder","catalog","replay"]);
-      const cached = Object.values(store.byId).find(card =>
-        card.assigneeSessionId === session.agentSessionId && !card.archived && store.isCardInSyncedGlobalList(card.id,scopeRevision));
-      const cardId = session.cardId || cached?.id || (await cardRequest<{ cards: CardRow[] }>(
-        `/api/cards?${new URLSearchParams({ includeCompleted: "true" })}`,
-      )).cards.find((card) => card.assigneeSessionId === session.agentSessionId)?.id;
+      const cardId = await findSessionCardId(session);
       if (requestSequence !== openRequestSequence.current) return false;
       if (cardId) {
         activateRunSession(session, { setActiveSessionSummary, setActiveSession, setActiveTab });
@@ -142,13 +133,21 @@ export function useV3SessionPanelController({
         return true;
       }
       clearCard();
-      return openSessionForRequest(session, requestSequence);
+      if (requestSequence !== openRequestSequence.current) return false;
+      activateRunSession(session, { setActiveSessionSummary, setActiveSession, setActiveTab });
+      setFocusEventId(null, session.agentSessionId);
+      onClearFolder();
+      setWorkspaceFolderError(null);
+      setFocusRequest(null);
+      setChatOpen(true);
+      onStandaloneSessionOpened?.(session);
+      return true;
     } catch (error) {
       if (requestSequence !== openRequestSequence.current) return false;
       notify(t("sessions.linkedCardError", { detail: errorText(error) }));
       return false;
     }
-  }, [t, clearCard, notify, openCard, openSessionForRequest, setActiveSession, setActiveSessionSummary, setActiveTab, setChatOpen, setFocusEventId]);
+  }, [t, clearCard, notify, onClearFolder, onStandaloneSessionOpened, openCard, setActiveSession, setActiveSessionSummary, setActiveTab, setChatOpen, setFocusEventId]);
 
   const openSessionById = useCallback(async (
     sessionId: string,

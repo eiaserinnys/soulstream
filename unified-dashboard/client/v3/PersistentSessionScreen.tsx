@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Button, DashboardIconCap, FrameLoading, FrameNotice, LiquidGlassProvider, PersistentSessionPortraitIcon, PersistentSessionPortraitOffIcon, SwayCharacter, consumeBootstrapSection, createChatSessionStore, initTheme, nextUsageSummaryNodeId, peekBootstrapSection, useAgentPortraitSync, useAuth, useDashboardStore, useInitialCatalogLoad, useIsMobile, useSessionProvider, useUserPreferencesSync, type SessionReviewAcknowledgeResult, type SessionSummary } from '@seosoyoung/soul-ui';
+import { Button, DashboardIconCap, FrameLoading, FrameNotice, LiquidGlassProvider, PersistentSessionPortraitIcon, PersistentSessionPortraitOffIcon, SwayCharacter, consumeBootstrapSection, createChatSessionStore, initTheme, nextUsageSummaryNodeId, peekBootstrapSection, useAgentPortraitSync, useAuth, useBrowserNoticeOpener, useDashboardStore, useInitialCatalogLoad, useIsMobile, useNotification, useSessionProvider, useUserPreferencesSync, type SessionReviewAcknowledgeResult, type SessionSummary } from '@seosoyoung/soul-ui';
 import { ArrowLeft, CheckCheck, FolderOpen, ListTodo, X } from 'lucide-react';
 import { usePersistentSessionDetailsController } from '../components/PersistentSessionDetails';
 import { usePersistentSessionGeometry } from './use-persistent-session-geometry';
@@ -23,6 +23,7 @@ import { V3GlobalToolbar } from './V3GlobalToolbar';
 import { PersistentSessionChoiceRow, PersistentSessionSwitch } from './PersistentSessionEntry';
 import { PersistentSessionTaskList, groupPersistentSessionTasks } from './PersistentSessionTaskList';
 import { useCardDeskList } from './use-card-desk-list';
+import { usePersistentNoticeOpen } from './notification-open';
 import { PersistentCardNotice } from './PersistentCardNotice';
 import { PersistentSessionWeeklyUsage } from './PersistentSessionWeeklyUsage';
 import { useUsageSummary } from '../hooks/useUsageSummary';
@@ -241,6 +242,48 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     setMobileTab('today');
     setSelectedCardId(cardId);
   }, []);
+  const persistentSessionIds = useMemo(
+    () => new Set((listing?.sessions ?? []).filter(session => session.persistent).map(session => session.session_id)),
+    [listing],
+  );
+  const showNoticeCard = useCallback((cardId: string, targetSessionId: string) => {
+    setResolvedOverlaySession(null);
+    setSelectedCardId(cardId);
+    setOverlaySessionSelection({ cardId, sessionId: targetSessionId });
+  }, []);
+  const persistentNotice = usePersistentNoticeOpen({
+    persistentSessionIds,
+    sessionId: sessionId ?? '',
+    mobileMode,
+    setMobileTab,
+    showCard: showNoticeCard,
+  });
+  useBrowserNoticeOpener(persistentNotice.openNotice);
+  useNotification(true);
+  const focusMain = useCallback(() => {
+    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
+  }, []);
+  useEffect(() => {
+    if (!selectedCardId) return;
+    let frame = 0;
+    let attempts = 0;
+    const focus = () => {
+      const workspace = document.querySelector<HTMLElement>('[data-testid="persistent-session-screen"] [data-testid="v3-card-workspace"]');
+      if (!workspace) {
+        if (++attempts < 60) frame = requestAnimationFrame(focus);
+        return;
+      }
+      const chatView = mobileMode && mobileTab === 'chat';
+      const target = chatView
+        ? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] textarea:not(:disabled)')
+          ?? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] button')
+        : workspace.querySelector<HTMLElement>('[data-card-close]');
+      if (target) { target.focus({ preventScroll: true }); return; }
+      if (++attempts < 60) frame = requestAnimationFrame(focus);
+    };
+    frame = requestAnimationFrame(focus);
+    return () => cancelAnimationFrame(frame);
+  }, [selectedCardId, mobileMode, mobileTab]);
   const { membership, unreadIds, markSeen, markAllSeen, openCard: openTaskCard, openNotice: openNoticeCard } = useCardDeskList(user?.email, selectedCardId, showCard);
   const taskListUnread = groupPersistentSessionTasks(membership.cards, t).some(group => group.cards.some(card => unreadIds.has(card.id)));
   const dashboardLinkOpeners = useMemo(() => ({
@@ -256,7 +299,8 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     setOverlaySessionSelection(null);
     setResolvedOverlaySession(null);
     setMobileTab('today');
-  }, []);
+    focusMain();
+  }, [focusMain]);
   const selectOverlaySession = useCallback((summary: SessionSummary, selection?: CardSessionSelection) => {
     if (!selectedCardId) return;
     setOverlaySessionSelection({ cardId: selectedCardId, sessionId: summary.agentSessionId });
@@ -368,7 +412,7 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
       sessionAction={sessionId ? <DashboardIconCap appearance="bare" label={t("persistent.session.files")} aria-pressed={files.open} onClick={files.toggle}><FolderOpen className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true"/></DashboardIconCap> : undefined}
       showWeeklyUsage={sessionId && usageAvailable && user?.email ? showWeeklyUsage : undefined}
       onToggleUsage={sessionId && usageAvailable && user?.email ? toggleWeeklyUsage : undefined}/>
-    <main ref={mainRef} className="persistent-session-main">
+    <main ref={mainRef} tabIndex={-1} className="persistent-session-main">
       {details.error && <div className="persistent-session-save-error"><SettingsAlert>{details.error}</SettingsAlert></div>}
       {!frameReady && (loading ? <FrameLoading label={t("persistent.loading")} /> : error ? <FrameNotice>{errorContent}</FrameNotice> : !sessionId ? (listing && listing.sessions.length === 0 ? <PersistentSessionEmptyState api={api} defaults={listing.create_defaults} isAdmin={user?.isAdmin === true} onOpenCodingAgents={() => setConfig({ tab: 'coding_agents', sessionId: null })} onCreate={() => setConfig({ tab: 'persistent', sessionId: null })}/> : <div className="persistent-session-choices">{listing?.sessions.map(session => <div key={session.session_id} data-pas-choice={session.session_id}><PersistentSessionChoiceRow session={session} selected={lastId === session.session_id} onSelect={() => navigateDashboard(`/persistent/${encodeURIComponent(session.session_id)}`)}/></div>)}</div>) : null)}
       {frameReady && <PersistentSessionChatView key={sessionId} sessionId={sessionId!} hideCardStatusTimelineRows noticeInputLines presentation="manuscript" composerAnchorRef={composerAnchorRef} chatInputDisabled={disabled} fileUploadUrl={chatReady && !disabled && activeSessionSummary?.nodeId ? `/api/attachments/sessions?nodeId=${encodeURIComponent(activeSessionSummary.nodeId)}` : undefined} historyEnabled={chatReady && stream.synchronizedSessionKey === activeSessionKey} loadDisplaySettings={chatReady} transcriptFallbackLayout={error || streamErrorHeld ? "content" : "fill"} transcriptFallback={error ? errorContent : (!chatReady || stream.synchronizedSessionKey !== activeSessionKey) ? streamErrorHeld ? <SessionStreamStatus active status="error" reconnect={reconnectStream}/> : <FrameLoading label={t("persistent.session.chatLoading")} /> : undefined} showRuntimeStrips={!isMobile && showWorkDetails}/>}
