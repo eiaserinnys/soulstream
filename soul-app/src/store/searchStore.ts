@@ -15,6 +15,11 @@ import {
   isSearchEventCategory,
   type SearchEventCategory,
 } from '../../../packages/search-contract/src/search_core';
+import {
+  reconcileSearchResults,
+  type SearchResultContext,
+} from '../../../packages/search-contract/src/search_result_context';
+import type { SessionSearchRow } from '../../../packages/search-contract/src/session_search_rows';
 import { isRecord } from '../../../packages/wire-schema/src/json_record';
 
 const SEARCH_STORE_VERSION = 2;
@@ -25,6 +30,14 @@ export interface SearchArrival {
   eventId: number | null;
   eventType: string;
   query: string;
+  requestId: number;
+}
+
+/** 검색 결과를 눌러 대화에 들어온 뒤, 그 검색의 결과 목록 위에서 움직이는 상태. 저장하지 않는다. */
+export interface SearchExploration {
+  query: string;
+  flowId: string | null;
+  context: SearchResultContext;
 }
 
 interface SearchState {
@@ -36,9 +49,13 @@ interface SearchState {
   tabletActive: boolean;
   focusRequestId: number;
   activationRequestId: number;
-  selectedResultIndex: number;
-  resultCount: number;
+  selectedRowSessionId: string | null;
+  expandedRowSessionIds: string[];
+  resultSessionIds: string[];
+  scrollSelectionRequestId: number;
   arrival: SearchArrival | null;
+  arrivalRequestId: number;
+  searchExploration: SearchExploration | null;
   setQuery(query: string): void;
   setScope(scope: SearchScope): void;
   setFilters(filters: Partial<SearchFilters>): void;
@@ -51,9 +68,14 @@ interface SearchState {
   closeTabletSearch(): void;
   requestSearchFocus(): void;
   requestActivateSelection(): void;
-  setSelectedResultIndex(index: number): void;
-  setResultCount(count: number): void;
-  setArrival(arrival: SearchArrival): void;
+  selectRowSession(sessionId: string | null): void;
+  requestSelectionScroll(): void;
+  toggleRowSessionExpanded(sessionId: string): void;
+  setResultSessionIds(sessionIds: string[]): void;
+  startSearchExploration(exploration: SearchExploration): void;
+  reconcileSearchExploration(rows: readonly SessionSearchRow[]): void;
+  endSearchExploration(): void;
+  setArrival(arrival: Omit<SearchArrival, 'requestId'>): void;
   clearArrival(sessionId?: string): void;
   reset(): void;
 }
@@ -69,9 +91,13 @@ const runtimeInitial = {
   tabletActive: false,
   focusRequestId: 0,
   activationRequestId: 0,
-  selectedResultIndex: 0,
-  resultCount: 0,
+  selectedRowSessionId: null as string | null,
+  expandedRowSessionIds: [] as string[],
+  resultSessionIds: [] as string[],
+  scrollSelectionRequestId: 0,
   arrival: null as SearchArrival | null,
+  arrivalRequestId: 0,
+  searchExploration: null as SearchExploration | null,
 };
 
 export function migrateSearchPersistedState(
@@ -104,15 +130,25 @@ export const useSearchStore = create<SearchState>()(
       filters: { ...DEFAULT_SEARCH_FILTERS },
       recentQueries: [],
       recentSessionIds: [],
-      setQuery: (query) => set({ query, selectedResultIndex: 0 }),
-      setScope: (scope) => set({ scope, selectedResultIndex: 0 }),
+      setQuery: (query) => set({
+        query,
+        selectedRowSessionId: null,
+        expandedRowSessionIds: [],
+      }),
+      setScope: (scope) => set({
+        scope,
+        selectedRowSessionId: null,
+        expandedRowSessionIds: [],
+      }),
       setFilters: (filters) => set((state) => ({
         filters: { ...state.filters, ...filters },
-        selectedResultIndex: 0,
+        selectedRowSessionId: null,
+        expandedRowSessionIds: [],
       })),
       resetFilters: () => set({
         filters: { ...DEFAULT_SEARCH_FILTERS },
-        selectedResultIndex: 0,
+        selectedRowSessionId: null,
+        expandedRowSessionIds: [],
       }),
       rememberQuery: (query) => set((state) => ({
         recentQueries: rememberRecentQuery(state.recentQueries, query),
@@ -128,7 +164,8 @@ export const useSearchStore = create<SearchState>()(
       closeTabletSearch: () => set({
         tabletActive: false,
         query: '',
-        selectedResultIndex: 0,
+        selectedRowSessionId: null,
+        expandedRowSessionIds: [],
       }),
       requestSearchFocus: () => set((state) => ({
         tabletActive: true,
@@ -137,9 +174,37 @@ export const useSearchStore = create<SearchState>()(
       requestActivateSelection: () => set((state) => ({
         activationRequestId: state.activationRequestId + 1,
       })),
-      setSelectedResultIndex: (selectedResultIndex) => set({ selectedResultIndex }),
-      setResultCount: (resultCount) => set({ resultCount }),
-      setArrival: (arrival) => set({ arrival }),
+      selectRowSession: (selectedRowSessionId) => set({ selectedRowSessionId }),
+      requestSelectionScroll: () => set((state) => ({
+        scrollSelectionRequestId: state.scrollSelectionRequestId + 1,
+      })),
+      toggleRowSessionExpanded: (sessionId) => set((state) => ({
+        expandedRowSessionIds: state.expandedRowSessionIds.includes(sessionId)
+          ? state.expandedRowSessionIds.filter((id) => id !== sessionId)
+          : [...state.expandedRowSessionIds, sessionId],
+      })),
+      setResultSessionIds: (resultSessionIds) => set({ resultSessionIds }),
+      startSearchExploration: (searchExploration) => set({ searchExploration }),
+      reconcileSearchExploration: (rows) => set((state) => {
+        const exploration = state.searchExploration;
+        if (exploration === null) return state;
+        const currentSessionId =
+          exploration.context.rows[exploration.context.rowIndex]?.session_id;
+        if (!rows.some((row) => row.session_id === currentSessionId)) {
+          return state;
+        }
+        return {
+          searchExploration: {
+            ...exploration,
+            context: reconcileSearchResults(exploration.context, rows),
+          },
+        };
+      }),
+      endSearchExploration: () => set({ searchExploration: null }),
+      setArrival: (arrival) => set((state) => ({
+        arrival: { ...arrival, requestId: state.arrivalRequestId + 1 },
+        arrivalRequestId: state.arrivalRequestId + 1,
+      })),
       clearArrival: (sessionId) => set((state) => (
         sessionId !== undefined && state.arrival?.sessionId !== sessionId
           ? state
@@ -173,8 +238,10 @@ subscribeAuthScope(() => {
   useSearchStore.setState({
     query: '',
     tabletActive: false,
-    selectedResultIndex: 0,
+    selectedRowSessionId: null,
+    expandedRowSessionIds: [],
     arrival: null,
+    searchExploration: null,
   });
 });
 

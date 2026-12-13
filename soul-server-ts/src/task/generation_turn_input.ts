@@ -258,6 +258,7 @@ export function prepareGenerationTurnInput(
     : [];
 
   task.needsFullContextReinjection = false;
+  if (context.combinedContextItems.some(item => item.key === "reply_language")) task.lastInjectedReplyLanguage = task.replyLanguage;
   recordContextInjection(task, [
     ...context.combinedContextItems,
     ...interventions.flatMap((message) => message.context ?? []).filter((item) => item.key !== "assigned_cards"),

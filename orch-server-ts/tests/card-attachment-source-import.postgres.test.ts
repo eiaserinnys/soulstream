@@ -82,7 +82,7 @@ describe("card attachment source import", () => {
       }
       return { type: "ack", status: "ok" };
     });
-    runtime = await createCardDispatchRuntime({ defaultExecutionNodeId:()=>"node-a",
+    runtime = await createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined, defaultExecutionNodeId:()=>"node-a",
       sqlResolver: { resolveSql: async () => h.liveSql, close: async () => undefined },
       router: {
         selectNodeForCreate: ({ nodeId, profileId, modelPresetId }: { nodeId: string; profileId: string; modelPresetId?: string }) => ({

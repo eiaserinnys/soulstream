@@ -132,6 +132,42 @@ test('옛 persisted 필터에 없던 포함 범위는 모두 꺼진 상태로 �
   });
 });
 
+test('대화가 열린 동안 앞쪽에 결과가 끼어들면 같은 세션을 가리킨 채 번호만 바뀐다', () => {
+  const match = (eventId: number) => ({
+    event_id: eventId,
+    event_type: 'user_message',
+    excerpt: `일치 ${eventId}`,
+    source: 'message' as const,
+  });
+  const row = (sessionId: string, eventIds: number[]) => ({
+    session_id: sessionId,
+    session: null,
+    matches: eventIds.map(match),
+  });
+  const rows = [
+    row('session-a', [1]),
+    row('session-b', [2]),
+    row('session-c', [3, 4]),
+  ];
+  useSearchStore.getState().startSearchExploration({
+    query: '검색어',
+    flowId: 'flow-1',
+    context: { rows, rowIndex: 2, matchIndex: 1 },
+  });
+
+  const nextRows = [row('session-x', [0]), ...rows];
+  useSearchStore.getState().reconcileSearchExploration(nextRows);
+
+  const context = useSearchStore.getState().searchExploration?.context;
+  expect(context?.rows).toBe(nextRows);
+  expect(context?.rowIndex).toBe(3);
+  expect(context?.matchIndex).toBe(1);
+  expect(context?.rows[context.rowIndex]?.session_id).toBe('session-c');
+
+  useSearchStore.getState().reconcileSearchExploration([row('session-y', [9])]);
+  expect(useSearchStore.getState().searchExploration?.context).toBe(context);
+});
+
 test('tools 전용 persisted 필터를 hydration해도 tools를 유지한다', async () => {
   jest.spyOn(SecureStore, 'getItemAsync').mockResolvedValue(JSON.stringify({
     state: {

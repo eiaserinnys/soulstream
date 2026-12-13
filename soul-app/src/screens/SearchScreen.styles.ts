@@ -33,6 +33,10 @@ export function makeSearchScreenStyles(t: DesignTokens) {
     filterActionActive: {
       borderColor: t.colors.accent,
     },
+    filterCount: {
+      color: t.colors.accent,
+      ...t.foundation.typography.label,
+    },
     heading: {
       color: t.colors.textPrimary,
       ...t.foundation.typography.section,
@@ -99,6 +103,11 @@ export function makeSearchScreenStyles(t: DesignTokens) {
       ...t.foundation.typography.body,
       fontWeight: '600',
     },
+    retryText: {
+      color: t.colors.link,
+      ...t.foundation.typography.body,
+      fontWeight: '600',
+    },
     empty: {
       flex: 1,
       minHeight: 300,
@@ -123,12 +132,35 @@ export function makeSearchScreenStyles(t: DesignTokens) {
       flexWrap: 'wrap',
       gap: t.spacing.sm,
     },
+    recentSurface: { flexShrink: 1, minWidth: 0 },
     recentChip: {
       minHeight: t.hitTarget.min,
       justifyContent: 'center',
       paddingHorizontal: t.spacing.md,
+      flexShrink: 1,
+      minWidth: 0,
+    },
+    recentQueryChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      maxWidth: '100%',
+      minWidth: 0,
+    },
+    recentRemove: {
+      minWidth: t.hitTarget.min,
+      minHeight: t.hitTarget.min,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    currentFolderChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: t.spacing.xs,
+      maxWidth: '100%',
+      minWidth: 0,
     },
     recentText: {
+      flexShrink: 1,
       color: t.colors.textSecondary,
       ...t.foundation.typography.body,
     },

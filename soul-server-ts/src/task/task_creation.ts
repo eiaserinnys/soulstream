@@ -179,6 +179,7 @@ export class TaskCreation {
       llmUsage: params.llmUsage ?? null,
       callerSessionId: structuralCallerSessionId ?? undefined,
       callerInfo: params.callerInfo,
+      replyLanguage: params.callerInfo?.language,
       notifyCompletion: params.notifyCompletion ?? true,
       metadata,
       model: params.model,

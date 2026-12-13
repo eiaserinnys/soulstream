@@ -18,10 +18,12 @@ import { usePlannerContextMenus } from '../hooks/usePlannerContextMenus';
 import { SessionSuccessionHost } from '../components/planner/SessionSuccessionHost';
 import { createSurfaceRoles } from '../theme/surfaceRoles';
 import {
+  openPhoneChat,
   openPhoneFeed,
   openPreviousPhonePanel,
   openPhoneSearch,
 } from '../navigation/phoneSessionNavigation';
+import { SearchResultBand } from '../components/search/SearchResultBand';
 import { usePhonePanelHistory } from '../navigation/phonePanelHistory';
 import { useSearchStore } from '../store/searchStore';
 import { useDuoSideBand } from '../navigation/duoSideBand';
@@ -47,6 +49,21 @@ export function ChatScreen({ route, navigation }: Props) {
 
   const sessionId = route.params?.sessionId;
   const cardChat = route.params?.cardChat === true;
+  const resolveReturnTab = () =>
+    route.params?.returnTab ?? panelHistory.getReturnTab();
+  React.useEffect(() => {
+    if (sessionId === undefined) return;
+    const exploration = useSearchStore.getState().searchExploration;
+    const explorationSessionId = exploration?.context.rows[
+      exploration.context.rowIndex
+    ]?.session_id;
+    if (explorationSessionId === undefined || explorationSessionId === sessionId) return;
+    useSearchStore.getState().endSearchExploration();
+    useSearchStore.getState().clearArrival();
+  }, [sessionId]);
+  React.useEffect(() => () => {
+    useSearchStore.getState().endSearchExploration();
+  }, []);
   const [details, setDetails] = React.useState<{ sessionId: string; visible: boolean } | null>(null);
   const showDetails = details !== null && details.sessionId === sessionId && details.visible;
   React.useEffect(() => { panelHistory.recordChatOpen(route.params?.returnTab); }, [panelHistory, route.params?.returnTab]);
@@ -56,10 +73,17 @@ export function ChatScreen({ route, navigation }: Props) {
   const focusEventId = route.params?.focusEventId ?? null;
   const focusTargetRef = useRef({ sessionId, eventId: focusEventId });
   focusTargetRef.current = { sessionId, eventId: focusEventId };
-  const handleFocusEventHandled = useCallback((handledSessionId: string, handledEventId: number) => {
+  const handleFocusEventHandled = useCallback((handledSessionId: string) => {
     const current = focusTargetRef.current;
-    if (current.sessionId !== handledSessionId || current.eventId !== handledEventId) return;
+    if (current.sessionId !== handledSessionId || current.eventId == null) return;
     navigation.setParams({ focusEventId: undefined });
+  }, [navigation]);
+  const handleCloseSearchBand = useCallback(() => {
+    useSearchStore.getState().endSearchExploration();
+    useSearchStore.getState().clearArrival();
+    if (focusTargetRef.current.eventId != null) {
+      navigation.setParams({ focusEventId: undefined });
+    }
   }, [navigation]);
   const storyOpenRequestId = route.params?.storyOpenRequestId ?? null;
   const [storyExpanded, setStoryExpanded] = React.useState(false);
@@ -73,7 +97,7 @@ export function ChatScreen({ route, navigation }: Props) {
     sessionId ? s.sessions[sessionId] : undefined
   );
   useRegisterDuoRailOverride('chat', duo && isFocused, [
-    { id: 'back', label: translate('app-shell:chatScreen.back'), icon: 'chevron-back', onPress: () => openPreviousPhonePanel(navigation, route.params?.returnTab ?? panelHistory.getReturnTab()) },
+    { id: 'back', label: translate('app-shell:chatScreen.back'), icon: 'chevron-back', onPress: () => openPreviousPhonePanel(navigation, resolveReturnTab()) },
     ...(sessionId ? [
       ...(cardChat ? [{ id: 'work-details', label: translate('sessions:workDetails'), icon: 'list-outline' as const, selected: showDetails, onPress: () => setDetails({ sessionId, visible: !showDetails }) }] : []),
       { id: 'story', label: translate('app-shell:chatScreen.previousStory'), icon: 'book-outline' as const,
@@ -124,9 +148,7 @@ export function ChatScreen({ route, navigation }: Props) {
             testID="chat-back-button"
             accessibilityLabel={translate('app-shell:chatScreen.backToPreviousPanel')}
             accessibilityHint={translate('app-shell:chatScreen.returnsToTheScreenYouWereViewing')}
-            onPress={() =>
-              openPreviousPhonePanel(navigation, route.params?.returnTab ?? panelHistory.getReturnTab())
-            }
+            onPress={() => openPreviousPhonePanel(navigation, resolveReturnTab())}
           /> : null,
         chips: session?.status ? <StatusDot status={session.status} /> : null,
         actions: !duo ? <>        {cardChat ? <PanelHeaderButton icon="list-outline" color={showDetails ? t.colors.secondaryActionText : t.colors.textSecondary} accessibilityLabel={translate('sessions:workDetails')} accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined}
@@ -139,6 +161,14 @@ export function ChatScreen({ route, navigation }: Props) {
         /></> : null,
         title: <Text testID="phone-chat-title" numberOfLines={3} lineBreakStrategyIOS="hangul-word" ellipsizeMode="tail" style={{ ...t.foundation.typography.navigation, color: t.colors.textPrimary }}>{getSessionDisplayName(session, sessionId)}</Text>,
       }} />
+      <SearchResultBand
+        sessionId={sessionId}
+        onBackToList={() => openPreviousPhonePanel(navigation, resolveReturnTab())}
+        onClose={handleCloseSearchBand}
+        onOpenSession={(targetSessionId, eventId, storyOpenRequestId) => {
+          openPhoneChat(navigation, targetSessionId, eventId, storyOpenRequestId);
+        }}
+      />
       {cardChat ? <CardManuscriptFrame>{chat}</CardManuscriptFrame> : chat}
       <SessionSuccessionHost
         api={api}

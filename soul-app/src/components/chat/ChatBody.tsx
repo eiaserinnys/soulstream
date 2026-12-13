@@ -23,6 +23,7 @@ import { createApiClient } from '../../api/client';
 import type { SessionEvent } from '../../api/types';
 import type { ChatRenderItem } from './groupChatEvents';
 import { makeStyles } from './ChatBody.styles';
+import { useSearchArrivalScroll } from './useSearchArrivalScroll';
 import { useChatHistoryPagination } from './useChatHistoryPagination';
 import { PERSISTENT_HISTORY_EVENT_TYPES } from '../../api/persistentHistoryEventTypes';
 import { useChatBottomFollow } from './useChatBottomFollow';
@@ -164,7 +165,7 @@ export function ChatBody({
     agentSessionId, nodeId, agentName, agentPortraitUrl, displayName: displayName ?? null, userName, userPortraitUrl,
   }, [agentSessionId, nodeId, agentName, agentPortraitUrl, displayName, userName, userPortraitUrl]);
   const [snapshotGeneration, setSnapshotGeneration] = useState(0);
-  const [focusExhausted, setFocusExhausted] = useState(false);
+  const [exhaustedFocusKey, setExhaustedFocusKey] = useState<string | null>(null);
   const [findMoreToken, setFindMoreToken] = useState(0);
   const [visibleItemKeys, setVisibleItemKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -177,32 +178,18 @@ export function ChatBody({
   const arrivalFocus = arrivalValid && arrival !== null
     ? resolveSearchChatFocus(arrival.eventId, arrival.eventType)
     : null;
-  const focusRequestRef = useRef({
-    sessionId,
-    eventId: focusEventId,
-    generation: 0,
-  });
-  if (
-    focusRequestRef.current.sessionId !== sessionId
-    || focusRequestRef.current.eventId !== focusEventId
-  ) {
-    focusRequestRef.current = {
-      sessionId,
-      eventId: focusEventId,
-      generation: focusRequestRef.current.generation + 1,
-    };
-  }
+  const arrivalSession = useRef<string | undefined>(undefined);
+  if (arrivalSession.current !== sessionId) arrivalSession.current = undefined;
   const focusSearchRef = useRef({
     key: null as string | null,
     pages: 0,
     startedAt: 0,
   });
-  const scrolledFocusKeyRef = useRef<string | null>(null);
   const handleViewableItemsChanged = useCallback((keys: string[]) => {
     setVisibleItemKeys(new Set(keys));
   }, []);
   const handleFindMore = useCallback(() => {
-    setFocusExhausted(false);
+    setExhaustedFocusKey(null);
     setFindMoreToken((token) => token + 1);
   }, []);
   const appForeground = useAppForegroundLifecycle();
@@ -338,6 +325,7 @@ export function ChatBody({
     mergeEvents,
     setLastEventId,
     flatListRef,
+    arrivalSession,
     pendingLiveQueueRef,
     isCatchingUpRef,
     triggerAnimation: () =>
@@ -458,15 +446,17 @@ export function ChatBody({
     : [
         sessionId,
         effectiveFocusEventId,
-        focusEventId ?? '',
+        arrivalBelongs ? '' : focusEventId ?? '',
         arrival?.eventId ?? '',
         arrival?.query ?? '',
+        arrival?.requestId ?? '',
         findMoreToken,
       ].join(':');
   if (focusSearchRef.current.key !== focusKey) {
     focusSearchRef.current = { key: focusKey, pages: 0, startedAt: Date.now() };
   }
-  const showJumpToMatch = highlightedItemKey !== null
+  const focusExhausted = focusKey !== null && exhaustedFocusKey === focusKey;
+  const outsideList = highlightedItemKey !== null
     && focusEventIndex >= 0
     && !visibleItemKeys.has(highlightedItemKey);
   const missingRecordEventId = arrivalBelongs ? arrival?.eventId ?? null : focusEventId;
@@ -475,21 +465,13 @@ export function ChatBody({
     && focusEventIndex < 0
     && !historyLoading
     && (focusExhausted || reachedTop);
-  const handleJumpToMatch = useCallback(() => {
-    if (focusEventIndex < 0) return;
-    flatListRef.current?.scrollToIndex({
-      index: focusEventIndex,
-      animated: true,
-      viewPosition: 0.5,
-    });
-  }, [focusEventIndex]);
+  if (focusEventIndex >= 0) arrivalSession.current = sessionId;
 
   const {
     requestBottomFollow,
     showNewMessage,
     suspendBottomFollow,
     holdReadingPosition,
-    onScrollBeginDrag,
     onScrollOffsetChange,
     onContentSizeChange,
     onLayout: onListLayout,
@@ -526,14 +508,14 @@ export function ChatBody({
       || hasFetchError
     ) return;
     if (reachedTop) {
-      setFocusExhausted(true);
+      setExhaustedFocusKey(focusKey);
       return;
     }
     // 검색 결과를 여는 것은 명시적인 과거 탐색이다. 한 번에 3쪽, 3초까지만
     // 더 불러오고 네트워크 오류는 기존 재시도 UI에 맡긴다.
     const search = focusSearchRef.current;
     if (search.pages >= 3 || Date.now() - search.startedAt >= 3000) {
-      setFocusExhausted(true);
+      setExhaustedFocusKey(focusKey);
       return;
     }
     search.pages += 1;
@@ -559,60 +541,38 @@ export function ChatBody({
       0,
       3000 - (Date.now() - focusSearchRef.current.startedAt),
     );
-    const timer = setTimeout(() => setFocusExhausted(true), remaining);
+    const timer = setTimeout(() => setExhaustedFocusKey(focusKey), remaining);
     return () => clearTimeout(timer);
   }, [
     effectiveFocusEventId,
     findMoreToken,
     focusEventIndex,
     focusExhausted,
+    focusKey,
   ]);
 
-  useEffect(() => {
-    if (!sessionId || effectiveFocusEventId == null) return;
-    const index = focusEventIndex;
-    if (index < 0) return;
-    if (scrolledFocusKeyRef.current === focusKey) return;
-    scrolledFocusKeyRef.current = focusKey;
-    suspendBottomFollow();
-    const requestGeneration = focusRequestRef.current.generation;
-    const scheduledKey = focusKey;
-    const frame = requestAnimationFrame(() => {
-      const currentRequest = focusRequestRef.current;
-      if (
-        currentRequest.generation !== requestGeneration
-        || currentRequest.sessionId !== sessionId
-        || focusSearchRef.current.key !== scheduledKey
-      ) return;
-      flatListRef.current?.scrollToIndex({
-        index,
-        animated: true,
-        viewPosition: 0.5,
-      });
-      onFocusEventHandled?.(sessionId, effectiveFocusEventId);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [
-    effectiveFocusEventId,
-    focusEventIndex,
-    focusKey,
-    onFocusEventHandled,
+  const {
+    arrivalRef, onOffset, outside,
+    jump: handleJumpToMatch, failed: handleScrollToIndexFailed, drag: onScrollBeginDrag,
+  } = useSearchArrivalScroll({
+    list: flatListRef,
     sessionId,
-    suspendBottomFollow,
-  ]);
+    eventId: effectiveFocusEventId,
+    request: active ? focusKey : null,
+    index: focusEventIndex,
+    item: reversedItems[focusEventIndex],
+    query: arrivalValid ? arrival?.query : undefined,
+    suspend: suspendBottomFollow,
+    handled: onFocusEventHandled,
+  });
 
   const handleListScroll = useCallback((
     event: NativeSyntheticEvent<NativeScrollEvent>,
   ) => {
+    onOffset(event.nativeEvent.contentOffset.y);
     onScrollOffsetChange(event.nativeEvent.contentOffset.y);
     onScroll(event);
-  }, [onScroll, onScrollOffsetChange]);
-
-  const handleScrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
-    flatListRef.current?.scrollToOffset({
-      offset: Math.max(0, info.averageItemLength * info.index), animated: true,
-    });
-  }, []);
+  }, [onOffset, onScroll, onScrollOffsetChange]);
 
   if (!sessionId) {
     return (
@@ -689,7 +649,8 @@ export function ChatBody({
             presentation={presentation}
             showNewMessage={showNewMessage}
             onPressNewMessage={requestBottomFollow}
-            showJumpToMatch={showJumpToMatch}
+            arrivalRef={arrivalRef}
+            showJumpToMatch={outside ?? outsideList}
             onJumpToMatch={handleJumpToMatch}
             onOpenReportCard={onOpenReportCard}
           />

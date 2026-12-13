@@ -5,7 +5,6 @@ import {
   type BottomTabBarButtonProps,
   type BottomTabBarProps,
   createBottomTabNavigator,
-  type BottomTabNavigationProp,
   type BottomTabScreenProps,
 } from '@react-navigation/bottom-tabs';
 import { getDefaultHeaderHeight, PlatformPressable } from '@react-navigation/elements';
@@ -41,7 +40,7 @@ import { FolderWorkspace } from '../components/planner/FolderWorkspace';
 import { createApiClient } from '../api/client';
 import { useSettingsStore } from '../store/settingsStore';
 import { createSurfaceRoles } from '../theme/surfaceRoles';
-import { openPhoneChat, openPhoneSearchSession } from './phoneSessionNavigation';
+import { openPhoneChat } from './phoneSessionNavigation';
 import { useSearchStore } from '../store/searchStore';
 import { LiquidGlassButton } from '../components/LiquidGlassButton';
 import { PhoneCardDetail, PhonePersistentCardDetail, PhoneMarkdownDocument, type MarkdownDocumentRouteParams } from './PhoneContentScreens';
@@ -494,7 +493,6 @@ function PhoneSearchScreen({
   const duo = useDuoSideBand();
   const focused = useIsFocused();
   useRegisterDuoRailOverride('search', duo && focused, [{ id: 'back', label: translate('app-shell:tabNavigation.back'), icon: 'chevron-back', onPress: () => navigation.goBack() }]);
-  const tabs = navigation.getParent<BottomTabNavigationProp<RootTabParamList>>();
   useLayoutEffect(() => {
     useSearchStore.getState().setQuery(route.params?.initialQuery ?? '');
   }, [route.params?.initialQuery]);
@@ -515,24 +513,9 @@ function PhoneSearchScreen({
   );
   return (
     <DuoSafeTop><SearchScreen
-      onOpenSession={(sessionId, eventId, storyOpenRequestId) =>
-        void openPhoneSearchSession(
-          navigation,
-          sessionId,
-          eventId,
-          storyOpenRequestId,
-        )
-      }
-      onOpenFolder={(result) =>
-        tabs?.navigate('FolderTab', {
-          screen: 'FolderWorkspace',
-          params: {
-            folderPageId: result.projectPageId,
-            folderTitle: result.title,
-            folderId: result.folderId,
-          },
-        })
-      }
+      onOpenSession={(sessionId, eventId, storyOpenRequestId) => {
+        openPhoneChat(navigation, sessionId, eventId, storyOpenRequestId);
+      }}
     /></DuoSafeTop>
   );
 }

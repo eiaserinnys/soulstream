@@ -111,7 +111,7 @@ describe("card execution refusal reasons", () => {
   );
 
   async function settingsRefusal(router: unknown, modelPreset: string | null) {
-    const runtime = await createCardDispatchRuntime({ defaultExecutionNodeId: ()=>"node-a",
+    const runtime = await createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined, defaultExecutionNodeId: ()=>"node-a",
       sqlResolver: { resolveSql: async () => h.liveSql, close: async () => undefined },
       router, bridge: {}, availability, notifier: {}, admin: {}, broadcaster: { append: () => undefined }, warn: vi.fn(),
       onFolderHeaderUpdated: async () => undefined, resolveSessionOwner: async () => null, findUserByEmail: async () => null,

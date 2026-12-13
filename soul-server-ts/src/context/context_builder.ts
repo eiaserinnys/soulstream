@@ -142,6 +142,10 @@ export class ExecutionContextBuilder {
     }
 
     const contextItems: ContextItem[] = [];
+    if (task.replyLanguage !== task.lastInjectedReplyLanguage) {
+      const item = replyLanguageItem(task);
+      if (item) contextItems.push(item);
+    }
     if (options.includeClaudeSessionIdUpdate && task.codexThreadId) {
       contextItems.push(buildClaudeSessionIdUpdateContextItem(task));
     }
@@ -410,3 +414,4 @@ export function composeFirstTurnPromptWithMaterial(
 ): { prompt: string; parts: InputMaterialPartV1[] } {
   return composeFirstTurnPromptWithMaterialImpl(ctx, assembledPromptParts);
 }
+import { replyLanguageItem } from "./reply_language.js";

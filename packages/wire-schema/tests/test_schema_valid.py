@@ -686,8 +686,9 @@ def test_create_session_has_reasoning_effort() -> None:
     assert prop["type"] == "string"
     # Accept-set, not the selectable set. `minimal` stays readable for rows and
     # clients written before the model catalog became the source of truth;
-    # `max`/`ultra` are advertised by real models. What a *new* session may use
-    # is decided per-preset by the node's advertised supported_efforts.
+    # `max`/`ultra`/`persistent` are advertised by real models. What a *new*
+    # session may use is decided per-preset by the node's advertised
+    # supported_efforts.
     assert prop["enum"] == [
         "minimal",
         "low",
@@ -696,6 +697,7 @@ def test_create_session_has_reasoning_effort() -> None:
         "xhigh",
         "max",
         "ultra",
+        "persistent",
     ]
 
 

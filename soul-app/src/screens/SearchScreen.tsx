@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -9,48 +9,35 @@ import {
   type ListRenderItemInfo,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {
-  createApiClient,
-  type SearchNavigationResult,
-  type SessionMessageSearchResult,
-  type SessionSearchProjection,
-} from '../api/client';
-import type { Session } from '../api/types';
-import { SessionCardById } from '../components/SessionCardById';
-import { AppGlassPressable } from '../components/AppGlassCard';
-import { GlassButton } from '../components/GlassSurface';
+import { createApiClient } from '../api/client';
+import { GlassButton, GlassSurfaceBoundary } from '../components/GlassSurface';
 import { HomeComposerSpacer } from '../components/planner/HomeComposerSpacer';
 import { SearchFilterChips } from '../components/search/SearchFilterChips';
 import { SearchFilterModal } from '../components/search/SearchFilterModal';
-import { SearchContentScopeToggles } from '../components/search/SearchContentScopeToggles';
-import { SearchResultMessageRow } from '../components/search/SearchResultMessageRow';
+import { SearchRecordDialog, sessionEventText } from '../components/search/SearchRecordDialog';
+import {
+  SessionSearchRowSkeleton,
+  SessionSearchRowView,
+} from '../components/search/SessionSearchRow';
 import { SearchScopeSegment } from '../components/search/SearchScopeSegment';
 import { SessionSearchField } from '../components/search/SessionSearchField';
 import { useSearchIndexRetention } from '../components/search/useSearchIndexRetention';
 import { useSessionSearch } from '../hooks/useSessionSearch';
-import { getSessionDisplayName } from '../lib/session-display-name';
 import { SESSION_FEED_VIRTUALIZATION } from '../lib/session-feed-virtualization';
 import { captureAuthScope, isAuthScopeCurrent, useAuthScopeGeneration } from '../lib/auth-scope';
 import { useSearchStore } from '../store/searchStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useSettingsStore } from '../store/settingsStore';
+import { useUIStore } from '../store/uiStore';
 import { useTokens } from '../theme';
 import { makeSearchScreenStyles } from './SearchScreen.styles';
-import { SearchEmpty, SearchRecents } from './SearchScreenSupport';
-import { recordUiUsageEvent } from '../lib/ui-usage-events';
-import { resolveSearchChatFocus } from '../../../packages/search-contract/src/search_focus';
-
-type ResultEntry =
-  | { kind: 'session'; key: string; session: Session; searchMatch?: SessionSearchProjection }
-  | { kind: 'projection'; key: string; match: SessionSearchProjection }
-  | { kind: 'message'; key: string; result: SessionMessageSearchResult }
-  | { kind: 'navigation'; key: string; result: SearchNavigationResult };
-
-type SearchRow =
-  | { kind: 'heading'; key: string; title: string; count: number }
-  | ResultEntry;
-
-let nextStoryOpenRequestId = 0;
+import { MAX_RECENT_SESSIONS, SearchEmpty, SearchRecents } from './SearchScreenSupport';
+import { openSearchMatch } from '../lib/searchOpen';
+import { countActiveSearchFilters } from '../../../packages/search-contract/src/search_model';
+import type {
+  SessionSearchMatch,
+  SessionSearchRow,
+} from '../../../packages/search-contract/src/session_search_rows';
 
 export function SearchScreen({
   tablet = false,
@@ -58,7 +45,6 @@ export function SearchScreen({
   autoFocus = true,
   reserveHomeComposerSpace = false,
   onOpenSession,
-  onOpenFolder,
 }: {
   tablet?: boolean;
   showInput?: boolean;
@@ -69,7 +55,6 @@ export function SearchScreen({
     eventId?: number,
     storyOpenRequestId?: number,
   ): void;
-  onOpenFolder?(result: SearchNavigationResult): void;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -83,23 +68,33 @@ export function SearchScreen({
   );
   const query = useSearchStore((state) => state.query);
   const filters = useSearchStore((state) => state.filters);
+  const scope = useSearchStore((state) => state.scope);
+  const thinkingIncluded = filters.eventCategories.includes('thinking');
+  const showRetention = scope !== 'sessions' &&
+    (thinkingIncluded || filters.eventCategories.includes('tools'));
   const toolIndexRetentionDays = useSearchIndexRetention(
-    filters.eventCategories.includes('thinking') ? serverUrl : null,
+    showRetention ? serverUrl : null,
     authScope,
   );
-  const scope = useSearchStore((state) => state.scope);
   const recentQueries = useSearchStore((state) => state.recentQueries);
   const recentSessionIds = useSearchStore((state) => state.recentSessionIds);
   const focusRequestId = useSearchStore((state) => state.focusRequestId);
   const activationRequestId = useSearchStore(
     (state) => state.activationRequestId,
   );
-  const selectedResultIndex = useSearchStore(
-    (state) => state.selectedResultIndex,
+  const selectedRowSessionId = useSearchStore(
+    (state) => state.selectedRowSessionId,
+  );
+  const scrollSelectionRequestId = useSearchStore(
+    (state) => state.scrollSelectionRequestId,
+  );
+  const expandedRowSessionIds = useSearchStore(
+    (state) => state.expandedRowSessionIds,
   );
   const folders = useSessionStore((state) => state.catalog.folders);
   const sessions = useSessionStore((state) => state.sessions);
   const mergeSessions = useSessionStore((state) => state.mergeSessions);
+  const activeSection = useUIStore((state) => state.activeSection);
   const attemptedRecentHydrationsRef = useRef({
     generation: scopeGeneration,
     ids: new Set<string>(),
@@ -108,42 +103,69 @@ export function SearchScreen({
     attemptedRecentHydrationsRef.current = { generation: scopeGeneration, ids: new Set() };
   }
   const inputRef = useRef<TextInput>(null);
-  const listRef = useRef<FlatList<SearchRow>>(null);
+  const listRef = useRef<FlatList<SessionSearchRow>>(null);
+  const recordRequestRef = useRef(0);
+  const lastScrollRequestIdRef = useRef(0);
   const [filterVisible, setFilterVisible] = useState(false);
-  const [pinnedSelectionEntry, setPinnedSelectionEntry] =
-    useState<ResultEntry | null>(null);
+  const [recentCardTitles, setRecentCardTitles] = useState<Record<string, string | null | undefined>>({});
+  const [recentTitlePendingIds, setRecentTitlePendingIds] = useState<string[]>([]);
+  const [record, setRecord] = useState<{
+    sessionId: string;
+    eventId: number;
+    text: string;
+    visible: boolean;
+  } | null>(null);
   const {
+    rows,
     sessionResults,
-    sessionMatches,
     searchStatus,
-    messageResults,
-    navigationResults,
+    titlePendingSessionIds,
     loading,
     expansionPending,
     expansionFailed,
     error,
     hasMore,
     loadMore,
+    retry,
     searchFlowId,
   } = useSessionSearch(api);
 
   useEffect(() => {
+    setRecentCardTitles({});
+    setRecentTitlePendingIds([]);
+  }, [scopeGeneration]);
+
+  useEffect(() => {
     if (!api || query.trim()) return;
-    const missingIds = [...new Set(recentSessionIds)].filter((sessionId) =>
-      !sessions[sessionId] && !attemptedRecentHydrationsRef.current.ids.has(sessionId),
+    const missingIds = recentSessionIds.slice(0, MAX_RECENT_SESSIONS).filter((sessionId) =>
+      !attemptedRecentHydrationsRef.current.ids.has(sessionId),
     );
     if (missingIds.length === 0) return;
     for (const sessionId of missingIds) {
       attemptedRecentHydrationsRef.current.ids.add(sessionId);
     }
+    setRecentTitlePendingIds((previous) => [
+      ...new Set([...previous, ...missingIds.filter(id => !sessions[id]?.displayName)]),
+    ]);
+    const clearPending = () => setRecentTitlePendingIds((previous) =>
+      previous.filter((sessionId) => !missingIds.includes(sessionId)),
+    );
     void api.getSessionsByIds(missingIds)
       .then((rows) => {
-        if (isAuthScopeCurrent(authScope)) mergeSessions(rows);
+        if (!isAuthScopeCurrent(authScope)) return;
+        setRecentCardTitles(previous => ({
+          ...previous,
+          ...Object.fromEntries(rows.map(row => [row.agentSessionId, row.cardTitle])),
+        }));
+        mergeSessions(rows);
       })
       .catch((error) => {
         if (isAuthScopeCurrent(authScope)) {
           console.warn('[SearchScreen] recent session hydration failed:', error);
         }
+      })
+      .finally(() => {
+        if (isAuthScopeCurrent(authScope)) clearPending();
       });
   }, [api, authScope, mergeSessions, query, recentSessionIds, scopeGeneration, sessions]);
 
@@ -159,251 +181,84 @@ export function SearchScreen({
     )),
     [sessions],
   );
-  const serverResultEntries = useMemo<ResultEntry[]>(() => {
-    const matchBySessionId = new Map(sessionMatches.map((match) => [match.sessionId, match]));
-    const metadataSessionIds = new Set(sessionResults.map((session) => session.agentSessionId));
-    const metadataEntries = sessionResults.map((session) => ({
-      kind: 'session' as const,
-      key: `session:${session.agentSessionId}`,
-      session,
-      searchMatch: matchBySessionId.get(session.agentSessionId),
-    }));
-    const contentEntries = sessionMatches.flatMap((match) => {
-      if (metadataSessionIds.has(match.sessionId)) return [];
-      const session = sessions[match.sessionId];
-      return [session ? {
-        kind: 'session' as const,
-        key: `session:${session.agentSessionId}`,
-        session,
-        searchMatch: match,
-      } : {
-        kind: 'projection' as const,
-        key: `session:${match.sessionId}`,
-        match,
-      }];
-    });
-    return [
-    ...metadataEntries,
-    ...contentEntries,
-    ...messageResults.map((result) => ({
-      kind: 'message' as const,
-      key: `message:${result.sessionId}:${result.eventId}:${result.matchSource}`,
-      result,
-    })),
-    ...navigationResults.map((result) => ({
-      kind: 'navigation' as const,
-      key: `navigation:${result.kind}:${result.id}`,
-      result,
-    })),
-    ];
-  }, [messageResults, navigationResults, sessionMatches, sessionResults, sessions]);
-  const resultEntries = useMemo(() => {
-    if (
-      !pinnedSelectionEntry
-      || serverResultEntries.some((entry) => entry.key === pinnedSelectionEntry.key)
-    ) return serverResultEntries;
-    return [...serverResultEntries, pinnedSelectionEntry];
-  }, [pinnedSelectionEntry, serverResultEntries]);
-  const rows = useMemo<SearchRow[]>(() => [
-    ...(resultEntries.some((entry) => entry.kind === 'session' || entry.kind === 'projection')
-      ? [
-          {
-            kind: 'heading' as const,
-            key: 'heading:sessions',
-            title: translate('folders:common.session'),
-            count: resultEntries.filter((entry) => entry.kind === 'session' || entry.kind === 'projection').length,
-          },
-          ...resultEntries.filter((entry) => entry.kind === 'session' || entry.kind === 'projection'),
-        ]
-      : []),
-    ...(messageResults.length > 0
-      ? [
-          {
-            kind: 'heading' as const,
-            key: 'heading:messages',
-            title: translate('app-shell:searchScreen.conversation'),
-            count: messageResults.length,
-          },
-          ...resultEntries.filter((entry) => entry.kind === 'message'),
-        ]
-      : []),
-    ...(navigationResults.length > 0
-      ? [
-          {
-            kind: 'heading' as const,
-            key: 'heading:navigation',
-            title: translate('ui:folder.label'),
-            count: navigationResults.length,
-          },
-          ...resultEntries.filter((entry) => entry.kind === 'navigation'),
-        ]
-      : []),
-  ], [
-    resultEntries,
-    messageResults.length,
-    navigationResults.length,
-  ]);
+  const titlePending = useMemo(
+    () => new Set(titlePendingSessionIds),
+    [titlePendingSessionIds],
+  );
+  const activeFilterCount = countActiveSearchFilters(filters, scope);
+  const hasFilter = activeFilterCount > 0;
   const searchIncomplete = searchStatus?.search?.status === 'partial'
     || searchStatus?.queryExpansion.status === 'partial'
     || expansionFailed;
+  const retentionNotice = showRetention && toolIndexRetentionDays !== null
+    ? translate(thinkingIncluded
+      ? 'app-sessions:search.retentionNotice'
+      : 'admin:search.toolRetentionNoticeTools', { days: toolIndexRetentionDays })
+    : null;
+  const currentFolder = activeSection.kind === 'project'
+    ? folders.find((folder) => folder.id === activeSection.folderId)
+    : undefined;
 
-  const openResult = useCallback((
+  const selectRow = useCallback((sessionId: string | null) => {
+    useSearchStore.getState().selectRowSession(sessionId);
+  }, []);
+
+  const openMatch = useCallback((
     sessionId: string,
-    eventId?: number,
-    storyOpenRequestId?: number,
-    eventType?: string,
+    match: SessionSearchMatch | null,
+    options?: { startExploration?: boolean },
   ) => {
-    const store = useSearchStore.getState();
-    store.rememberQuery(store.query);
-    store.rememberSession(sessionId);
-    if (storyOpenRequestId !== undefined) {
-      store.clearArrival();
-      onOpenSession(sessionId, undefined, storyOpenRequestId);
-      return;
-    }
-    if (eventType === undefined) {
-      store.clearArrival();
-      onOpenSession(sessionId, eventId);
-      return;
-    }
-    const focus = resolveSearchChatFocus(eventId ?? null, eventType);
-    store.setArrival({
+    openSearchMatch({
       sessionId,
-      eventId: focus.eventId,
-      eventType,
-      query: store.query,
-    });
-    onOpenSession(sessionId, focus.eventId ?? undefined);
-  }, [onOpenSession]);
-
-  const openEntry = useCallback((entry: ResultEntry) => {
-    const rank = resultEntries.findIndex((candidate) => candidate.key === entry.key);
-    const target = searchResultTarget(entry);
-    if (searchFlowId && rank >= 0) {
-      recordUiUsageEvent({
-        type: 'search_result_open',
-        target,
-        from: { kind: 'view', id: 'search' },
-        entry: 'search',
-        flowId: searchFlowId,
-        attrs: { rank, resultKind: entry.kind },
-      });
-    }
-    if (entry.kind === 'session' || entry.kind === 'projection') {
-      const sessionId = entry.kind === 'session' ? entry.session.agentSessionId : entry.match.sessionId;
-      const match = entry.kind === 'session' ? entry.searchMatch?.bestMatch : entry.match.bestMatch;
-      if (match?.matchSource === 'highlight' || match?.matchSource === 'story') {
-        nextStoryOpenRequestId += 1;
-        openResult(sessionId, undefined, nextStoryOpenRequestId);
-      } else {
-        openResult(sessionId, match?.eventId ?? undefined, undefined, match?.eventType ?? undefined);
-      }
-    } else if (entry.kind === 'message') {
-      if (
-        entry.result.matchSource === 'highlight'
-        || entry.result.matchSource === 'story'
-      ) {
-        nextStoryOpenRequestId += 1;
-        openResult(
-          entry.result.sessionId,
-          undefined,
-          nextStoryOpenRequestId,
-        );
-        return;
-      }
-      openResult(
-        entry.result.sessionId,
-        entry.result.eventId,
-        undefined,
-        entry.result.eventType,
-      );
-    } else {
-      useSearchStore.getState().rememberQuery(useSearchStore.getState().query);
-      onOpenFolder?.(entry.result);
-    }
-  }, [onOpenFolder, openResult, resultEntries, searchFlowId]);
-
-  const previousResultEntriesRef = useRef(resultEntries);
-  const previousSelectedIndexRef = useRef(selectedResultIndex);
-  const selectedEntryKeyRef = useRef<string | undefined>(
-    resultEntries[selectedResultIndex]?.key,
-  );
-  const selectionContextRef = useRef({ query, scope, filters });
-  const selectionContextResetPendingRef = useRef(false);
-  useLayoutEffect(() => {
-    const contextChanged = selectionContextRef.current.query !== query
-      || selectionContextRef.current.scope !== scope
-      || selectionContextRef.current.filters !== filters;
-    if (contextChanged) {
-      selectionContextRef.current = { query, scope, filters };
-      selectedEntryKeyRef.current = undefined;
-      selectionContextResetPendingRef.current = resultEntries.length > 0;
-      previousResultEntriesRef.current = [];
-      previousSelectedIndexRef.current = 0;
-      setPinnedSelectionEntry(null);
-      return;
-    }
-    if (selectionContextResetPendingRef.current) {
-      if (resultEntries.length === 0) {
-        selectionContextResetPendingRef.current = false;
-        previousResultEntriesRef.current = resultEntries;
-        previousSelectedIndexRef.current = 0;
-      }
-      return;
-    }
-
-    const previous = previousResultEntriesRef.current;
-    if (previous !== resultEntries) {
-      const selectedKey = selectedEntryKeyRef.current
-        ?? previous[Math.min(previousSelectedIndexRef.current, previous.length - 1)]?.key;
-      if (selectedKey) {
-        const nextIndex = resultEntries.findIndex((entry) => entry.key === selectedKey);
-        const serverNextIndex = serverResultEntries.findIndex((entry) => entry.key === selectedKey);
-        const selectedEntry = previous.find((entry) => entry.key === selectedKey)
-          ?? (pinnedSelectionEntry?.key === selectedKey ? pinnedSelectionEntry : null);
-        if (nextIndex >= 0 && nextIndex !== selectedResultIndex) {
-          useSearchStore.getState().setSelectedResultIndex(nextIndex);
-        } else if (nextIndex < 0 && !selectedEntry && selectedResultIndex !== -1) {
-          useSearchStore.getState().setSelectedResultIndex(-1);
-        }
-        if (serverNextIndex < 0) {
-          if (selectedEntry && selectedEntry !== pinnedSelectionEntry) {
-            setPinnedSelectionEntry(selectedEntry);
-          }
-        } else if (pinnedSelectionEntry?.key !== selectedKey && pinnedSelectionEntry !== null) {
-          setPinnedSelectionEntry(null);
-        }
-        if (nextIndex >= 0) selectedEntryKeyRef.current = selectedKey;
-      } else if (resultEntries.length > 0) {
-        selectedEntryKeyRef.current = resultEntries[
-          Math.min(selectedResultIndex, resultEntries.length - 1)
-        ]?.key;
-      }
-      previousResultEntriesRef.current = resultEntries;
-    } else {
-      if (selectedResultIndex >= 0) {
-        const selectedEntry = resultEntries[selectedResultIndex];
-        selectedEntryKeyRef.current = selectedEntry?.key;
-        if (pinnedSelectionEntry && pinnedSelectionEntry.key !== selectedEntry?.key) {
-          setPinnedSelectionEntry(null);
-        }
-      }
-    }
-    previousSelectedIndexRef.current = selectedResultIndex;
-  }, [
-    filters,
-    pinnedSelectionEntry,
-    query,
-    resultEntries,
-    scope,
-    selectedResultIndex,
-    serverResultEntries,
-  ]);
+      match,
+      rows,
+      query: useSearchStore.getState().query,
+      flowId: searchFlowId,
+      startExploration: !tablet && options?.startExploration !== false,
+    }, onOpenSession);
+  }, [onOpenSession, rows, searchFlowId, tablet]);
 
   useEffect(() => {
-    useSearchStore.getState().setResultCount(resultEntries.length);
-    return () => useSearchStore.getState().setResultCount(0);
-  }, [resultEntries.length]);
+    useSearchStore.getState().reconcileSearchExploration(rows);
+  }, [rows]);
+
+  const openSource = useCallback(async (
+    sessionId: string,
+    eventId: number,
+    match: SessionSearchMatch,
+  ) => {
+    if (!api || match.event_id === null) return;
+    const requestId = ++recordRequestRef.current;
+    setRecord({
+      sessionId,
+      eventId,
+      text: translate('app-chat:searchArrival.loading'),
+      visible: true,
+    });
+    try {
+      const event = await api.getSessionEvent(sessionId, eventId);
+      if (!isAuthScopeCurrent(authScope) || requestId !== recordRequestRef.current) return;
+      setRecord({
+        sessionId,
+        eventId,
+        text: sessionEventText(event),
+        visible: true,
+      });
+    } catch {
+      if (!isAuthScopeCurrent(authScope) || requestId !== recordRequestRef.current) return;
+      setRecord({
+        sessionId,
+        eventId,
+        text: translate('app-chat:searchArrival.loadFailed'),
+        visible: true,
+      });
+    }
+  }, [api, authScope, translate]);
+
+  const closeRecord = useCallback(() => {
+    recordRequestRef.current += 1;
+    setRecord((value) => value ? { ...value, visible: false } : value);
+  }, []);
 
   useEffect(() => {
     if (focusRequestId > 0) {
@@ -412,147 +267,106 @@ export function SearchScreen({
   }, [focusRequestId]);
 
   useEffect(() => {
-    if (resultEntries.length === 0) return;
-    if (selectedResultIndex >= resultEntries.length) {
-      useSearchStore.getState().setSelectedResultIndex(resultEntries.length - 1);
-    }
-  }, [resultEntries.length, selectedResultIndex]);
+    useSearchStore.getState().setResultSessionIds(
+      rows.map((row) => row.session_id),
+    );
+    return () => useSearchStore.getState().setResultSessionIds([]);
+  }, [rows]);
 
   useEffect(() => {
-    if (!tablet || rows.length === 0 || resultEntries.length === 0 || selectedResultIndex < 0) return;
-    const entry = resultEntries[
-      Math.min(selectedResultIndex, resultEntries.length - 1)
-    ];
-    const rowIndex = rows.findIndex((row) => row.key === entry.key);
-    if (rowIndex >= 0) {
-      listRef.current?.scrollToIndex({
-        index: rowIndex,
-        animated: true,
-        viewPosition: 0.5,
-      });
+    if (!tablet || rows.length === 0) {
+      if (selectedRowSessionId !== null) selectRow(null);
+      return;
     }
-  }, [resultEntries, rows, selectedResultIndex, tablet]);
+    const selectedRowExists = selectedRowSessionId !== null
+      && rows.some((row) => row.session_id === selectedRowSessionId);
+    if (selectedRowExists) return;
+    selectRow(rows[0]!.session_id);
+  }, [rows, selectedRowSessionId, selectRow, tablet]);
 
   useEffect(() => {
-    if (activationRequestId === 0 || resultEntries.length === 0 || selectedResultIndex < 0) return;
-    const selectedKey = selectedEntryKeyRef.current;
-    const entry = selectedKey
-      ? resultEntries.find((candidate) => candidate.key === selectedKey)
-      : undefined;
-    if (!entry) return;
-    openEntry(entry);
+    if (
+      !tablet
+      || scrollSelectionRequestId === 0
+      || scrollSelectionRequestId === lastScrollRequestIdRef.current
+    ) {
+      return;
+    }
+    lastScrollRequestIdRef.current = scrollSelectionRequestId;
+    const rowIndex = rows.findIndex(
+      (row) => row.session_id === selectedRowSessionId,
+    );
+    if (rowIndex < 0) return;
+    listRef.current?.scrollToIndex({
+      index: rowIndex,
+      animated: true,
+      viewPosition: 0.5,
+    });
+  }, [rows, scrollSelectionRequestId, selectedRowSessionId, tablet]);
+
+  useEffect(() => {
+    if (activationRequestId === 0 || rows.length === 0) return;
+    const store = useSearchStore.getState();
+    const selectedRow = store.selectedRowSessionId === null
+      ? undefined
+      : rows.find((row) => row.session_id === store.selectedRowSessionId);
+    const row = selectedRow ?? rows[0];
+    if (row) openMatch(row.session_id, row.matches[0] ?? null);
     // activationRequestId가 같은 값으로 돌아가지 않으므로 한 요청당 한 번만 실행된다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activationRequestId]);
 
-  const renderItem = useCallback(({ item }: ListRenderItemInfo<SearchRow>) => {
-    if (item.kind === 'heading') {
-      return (
-        <Text style={styles.heading}>
-          {item.title} · {item.count}
-        </Text>
-      );
-    }
-    const index = resultEntries.findIndex((entry) => entry.key === item.key);
-    if (item.kind === 'session') {
-      return (
-        <View
-          style={tablet && index === selectedResultIndex ? styles.selected : undefined}
-        >
-          <SessionCardById
-            sessionId={item.session.agentSessionId}
-            accessibilityLabelPrefix={translate('app-shell:searchScreen.sessionResults')}
-            onPress={() => openEntry(item)}
-          />
-          {item.searchMatch && (
-            <View style={styles.sessionResultDetails}>
-              {item.searchMatch.excerpt ? (
-                <Text style={styles.sessionResultExcerpt} numberOfLines={2}>
-                  {item.searchMatch.excerpt}
-                </Text>
-              ) : null}
-              {item.searchMatch.folderName ? (
-                <Text style={styles.sessionResultFolder} numberOfLines={1}>
-                  {translate('app-shell:searchScreen.folder')} {item.searchMatch.folderName}
-                </Text>
-              ) : null}
-            </View>
-          )}
-        </View>
-      );
-    }
-    if (item.kind === 'projection') {
-      return (
-        <View style={tablet && index === selectedResultIndex ? styles.selected : undefined}>
-          <AppGlassPressable
-            testID="search-session-projection-result"
-            accessibilityLabel={translate('app-shell:searchScreen.sessionResultValue1', { value1: item.match.title ?? translate('app-sessions:search.untitled') })}
-            onPress={() => openEntry(item)}
-          >
-            <View style={styles.navigationRow}>
-              <Text style={styles.navigationKind}>{translate('folders:common.session')}</Text>
-              <Text style={styles.navigationTitle} numberOfLines={1}>{item.match.title ?? translate('app-sessions:search.untitled')}</Text>
-            </View>
-            {item.match.excerpt ? (
-              <View style={[styles.sessionResultDetails, styles.projectionResultDetails]}>
-                <Text style={styles.sessionResultExcerpt} numberOfLines={2}>
-                  {item.match.excerpt}
-                </Text>
-              </View>
-            ) : null}
-          </AppGlassPressable>
-        </View>
-      );
-    }
-    if (item.kind === 'navigation') {
-      return (
-        <AppGlassPressable
-          testID="search-navigation-result"
-          accessibilityLabel={translate('app-shell:searchScreen.folderResultValue1', { value1: item.result.title })}
-          contentStyle={styles.navigationRow}
-          onPress={() => openEntry(item)}
-        >
-          <Text style={styles.navigationKind}>
-            {translate('ui:folder.label')}
-          </Text>
-          <Text style={styles.navigationTitle}>{item.result.title}</Text>
-        </AppGlassPressable>
-      );
-    }
-    const session = sessions[item.result.sessionId];
+  const searchKey = `${query}\u0000${scope}\u0000${JSON.stringify(filters)}`;
+  const previousSearchKeyRef = useRef(searchKey);
+  useEffect(() => {
+    if (previousSearchKeyRef.current === searchKey) return;
+    previousSearchKeyRef.current = searchKey;
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [searchKey]);
+
+  const renderItem = useCallback(({ item }: ListRenderItemInfo<SessionSearchRow>) => {
+    const knownSession = scope === 'sessions'
+      ? sessionResults.find(session => session.agentSessionId === item.session_id) ?? sessions[item.session_id]
+      : sessions[item.session_id];
+    const folderName = knownSession?.folderId
+      ? folders.find((folder) => folder.id === knownSession.folderId)?.name
+      : null;
     return (
-      <SearchResultMessageRow
-        sessionTitle={getSessionDisplayName(session, item.result.sessionId)}
-        eventType={item.result.eventType}
-        matchSource={item.result.matchSource}
-        preview={item.result.preview}
+      <SessionSearchRowView
+        row={item}
+        session={knownSession}
+        folderName={folderName}
+        showFolder={filters.folderId === null}
+        scope={scope}
         query={query}
-        selected={tablet && index === selectedResultIndex}
-        onPress={() => openEntry(item)}
+        selected={item.session_id === selectedRowSessionId}
+        expanded={expandedRowSessionIds.includes(item.session_id)}
+        titlePending={titlePending.has(item.session_id)}
+        onOpen={(match) => openMatch(item.session_id, match)}
+        onToggleExpanded={() => {
+          useSearchStore.getState().toggleRowSessionExpanded(item.session_id);
+        }}
+        onOpenSource={(match) => {
+          if (match.event_id !== null) {
+            void openSource(item.session_id, match.event_id, match);
+          }
+        }}
       />
     );
   }, [
-    openEntry,
-    openResult,
+    expandedRowSessionIds,
+    filters.folderId,
+    folders,
+    openMatch,
+    openSource,
     query,
-    resultEntries,
-    selectedResultIndex,
+    scope,
+    selectedRowSessionId,
+    sessionResults,
     sessions,
-    styles.heading,
-    styles.navigationKind,
-    styles.navigationRow,
-    styles.navigationTitle,
-    styles.projectionResultDetails,
-    styles.selected,
-    styles.sessionResultDetails,
-    styles.sessionResultExcerpt,
-    styles.sessionResultFolder,
-    styles.searchPartialStatus,
-    tablet,
-    translate,
+    titlePending,
   ]);
 
-  const hasFilter = !filtersEqualDefault(filters);
   const pageStatus = rows.length > 0 && expansionPending ? (
     <Text accessibilityLiveRegion="polite" style={styles.searchPartialStatus}>
       {translate('app-shell:searchScreen.searchingByMeaning')}
@@ -569,13 +383,20 @@ export function SearchScreen({
     </GlassButton>
   ) : null;
 
+  const emptyNotice = retentionNotice !== null ? (
+    <Text testID="search-retention-notice" style={styles.retentionNotice}>
+      {retentionNotice}
+    </Text>
+  ) : null;
+
   return (
+    <GlassSurfaceBoundary>
     <View style={styles.container}>
       <FlatList
         ref={listRef}
         testID="session-search-results"
         data={rows}
-        keyExtractor={(item) => item.key}
+        keyExtractor={(item) => item.session_id}
         renderItem={renderItem}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -598,6 +419,7 @@ export function SearchScreen({
                 value={query}
                 autoFocus={autoFocus}
                 filterActive={hasFilter}
+                filterCount={activeFilterCount}
                 placeholder={tablet ? translate('sessions:sessionSearch') : undefined}
                 onChangeText={useSearchStore.getState().setQuery}
                 onSubmitEditing={() =>
@@ -611,7 +433,9 @@ export function SearchScreen({
                   {query.trim() ? translate('app-shell:searchScreen.resultsForValue1', { value1: query.trim() }) : translate('sessions:sessionSearch')}
                 </Text>
                 <GlassButton
-                  accessibilityLabel={hasFilter ? translate('app-shell:searchScreen.searchFiltersApplied') : translate('app-shell:searchScreen.searchFilters')}
+                  accessibilityLabel={hasFilter
+                    ? translate('app-sessions:search.filterCount', { count: activeFilterCount })
+                    : translate('app-shell:searchScreen.searchFilters')}
                   onPress={() => setFilterVisible(true)}
                   style={[styles.filterAction, hasFilter && styles.filterActionActive]}
                 >
@@ -620,6 +444,9 @@ export function SearchScreen({
                     color={hasFilter ? t.colors.accent : t.colors.textMuted}
                     size={t.iconSize.standard}
                   />
+                  {hasFilter ? (
+                    <Text style={styles.filterCount}>{activeFilterCount}</Text>
+                  ) : null}
                 </GlassButton>
               </View>
             )}
@@ -627,22 +454,17 @@ export function SearchScreen({
               value={scope}
               onChange={useSearchStore.getState().setScope}
             />
-            <SearchContentScopeToggles
-              includeTurnSummaries={filters.includeTurnSummaries}
-              includeHighlight={filters.includeHighlight}
-              includeStory={filters.includeStory}
-              onChange={useSearchStore.getState().setFilters}
-            />
-            {toolIndexRetentionDays !== null ? (
-              <Text testID="search-retention-notice" style={styles.retentionNotice}>
-                {translate('app-sessions:search.retentionNotice', { days: toolIndexRetentionDays })}
-              </Text>
-            ) : null}
             <SearchFilterChips
               filters={filters}
               folders={folders}
+              scope={scope}
               onChange={useSearchStore.getState().setFilters}
             />
+            {retentionNotice !== null ? (
+              <Text testID="search-retention-chip-notice" style={styles.retentionNotice}>
+                {retentionNotice}
+              </Text>
+            ) : null}
             {expansionFailed ? (
               <Text accessibilityRole="alert" style={styles.searchPartialStatus}>
                 {translate('admin:search.expansionError')}
@@ -660,104 +482,100 @@ export function SearchScreen({
             ) : null}
             {error && !loading && rows.length > 0 ? (
               <Text accessibilityRole="alert" style={styles.searchPartialStatus}>
-                {translate('app-shell:searchScreen.couldntLoadSomeSearchSources')} {error}
+                {translate('app-shell:searchScreen.someSearchesDidntFinishSearchAgain')}
               </Text>
             ) : null}
           </View>
         }
         ListEmptyComponent={
           query.trim() ? (
-            loading ? (
-              <ActivityIndicator
-                testID="search-loading"
-                color={t.colors.accent}
-                style={styles.loading}
-              />
+            loading && rows.length === 0 ? (
+              <SessionSearchRowSkeleton scope={scope} />
             ) : expansionPending ? (
               <Text accessibilityLiveRegion="polite" style={styles.searchPartialStatus}>
                 {translate('app-shell:searchScreen.searchingByMeaning')}
               </Text>
             ) : (
-              <SearchEmpty
-                icon={error ? 'alert-circle-outline' : 'search-outline'}
-                title={error
-                  ? translate('app-shell:searchScreen.searchFailed')
-                  : searchIncomplete
-                    ? translate('app-shell:searchScreen.couldntFinishTheSearch')
-                    : translate('admin:search.empty')}
-                detail={error ?? (searchIncomplete
-                  ? translate('app-shell:searchScreen.someSearchesDidntFinishSearchAgain')
-                  : translate('app-shell:searchScreen.tryDifferentSearchTermsOrFilters'))}
-                onLoadMore={!error && hasMore ? loadMore : undefined}
-                styles={styles}
-                t={t}
-              />
+              <View>
+                <SearchEmpty
+                  icon={error ? 'alert-circle-outline' : 'search-outline'}
+                  title={error
+                    ? translate('app-shell:searchScreen.searchFailed')
+                    : searchIncomplete
+                      ? translate('app-shell:searchScreen.couldntFinishTheSearch')
+                      : translate('admin:search.empty')}
+                  detail={error
+                    ? translate('admin:search.retrySearch')
+                    : searchIncomplete
+                      ? translate('app-shell:searchScreen.someSearchesDidntFinishSearchAgain')
+                      : translate('app-shell:searchScreen.tryDifferentSearchTermsOrFilters')}
+                  onRetry={error || searchIncomplete ? retry : undefined}
+                  onLoadMore={!error && hasMore ? loadMore : undefined}
+                  styles={styles}
+                  t={t}
+                />
+                {emptyNotice}
+              </View>
             )
           ) : (
             <SearchRecents
               recentQueries={recentQueries}
               recentSessionIds={recentSessionIds}
+              sessions={sessions}
+              cardTitles={recentCardTitles}
               folders={folders}
+              currentFolder={currentFolder}
+              folderId={filters.folderId}
+              titlePendingSessionIds={recentTitlePendingIds}
               styles={styles}
+              t={t}
               onQuery={(value) => {
                 useSearchStore.getState().setQuery(value);
                 requestAnimationFrame(() => inputRef.current?.focus());
               }}
+              onRemoveQuery={useSearchStore.getState().removeRecentQuery}
               onFolder={(folderId) => {
                 useSearchStore.getState().setFilters({ folderId });
                 requestAnimationFrame(() => inputRef.current?.focus());
               }}
-              onOpenSession={openResult}
+              onOpenSession={(sessionId) =>
+                openMatch(sessionId, null, { startExploration: false })}
             />
           )
         }
         ListFooterComponent={reserveHomeComposerSpace ? (
           <>
             {pageStatus}
+            {rows.length > 0 ? emptyNotice : null}
             <HomeComposerSpacer enabled precedingGap={0} testID="search-home-composer-spacer" />
           </>
-        ) : pageStatus}
+        ) : (
+          <>
+            {pageStatus}
+            {rows.length > 0 ? emptyNotice : null}
+          </>
+        )}
       />
       <SearchFilterModal
         visible={filterVisible}
         tablet={tablet}
         filters={filters}
+        scope={scope}
         folders={folders}
         nodeIds={nodeIds}
         backends={backends}
+        retentionNotice={retentionNotice}
         onChange={useSearchStore.getState().setFilters}
         onClose={() => setFilterVisible(false)}
       />
+      <SearchRecordDialog
+        visible={record?.visible === true}
+        text={record?.text ?? ''}
+        query={query}
+        onClose={closeRecord}
+      />
     </View>
-  );
-}
-
-function searchResultTarget(entry: ResultEntry) {
-  if (entry.kind === 'session') {
-    return { kind: 'session' as const, id: entry.session.agentSessionId };
-  }
-  if (entry.kind === 'projection') {
-    return { kind: 'session' as const, id: entry.match.sessionId };
-  }
-  if (entry.kind === 'message') {
-    return { kind: 'session' as const, id: entry.result.sessionId };
-  }
-  return { kind: 'folder' as const, id: entry.result.folderId };
-}
-
-function filtersEqualDefault(filters: ReturnType<typeof useSearchStore.getState>['filters']) {
-  return (
-    filters.folderId === null &&
-    filters.nodeId === null &&
-    filters.statuses.length === 0 &&
-    filters.backends.length === 0 &&
-    filters.period === 'all' &&
-    filters.eventCategories.length === 2 &&
-    filters.eventCategories.includes('messages') &&
-    filters.eventCategories.includes('responses') &&
-    !filters.includeTurnSummaries &&
-    !filters.includeHighlight &&
-    !filters.includeStory
+    </GlassSurfaceBoundary>
   );
 }
 

@@ -15,7 +15,7 @@ ARCHIVE_THAWING = "section=entryShell&safeArea=fixture&timelineSample=thawing"
 ARCHIVE_UNAVAILABLE = "section=entryShell&safeArea=fixture&timelineSample=unavailable"
 THAW_TEXT = "보관된 기록을 불러오는 중"
 UNAVAILABLE_TEXT = "보관된 도구 기록을 불러오지 못했습니다. 대화는 그대로 보입니다."
-RETENTION_TEXT = "생각은 최근 7일 것만 검색됩니다"
+RETENTION_TEXT = "사고 기록은 최근 7일 것만 검색됩니다"
 
 
 def open_results(page: Page, frame: str, width: int) -> None:
@@ -89,8 +89,8 @@ def open_archive_chat(page: Page, frame: str) -> None:
 
 AREAS = (
     ("session-new", NEW_SESSION, open_new_session, "succession-selection-effort"),
-    ("session-search-results", SEARCH, open_results, "search-message-result"),
-    ("session-search-title", SEARCH_TITLE, open_title_results, "search-session-projection-result"),
+    ("session-search-results", SEARCH, open_results, "search-session-row"),
+    ("session-search-title", SEARCH_TITLE, open_title_results, "search-session-row"),
     ("session-archived", ARCHIVED_ROW, open_archived_row, "session-card-archived-chip"),
     ("session-search-retention", SEARCH, open_search_retention, "search-retention-notice"),
 )

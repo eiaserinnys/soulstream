@@ -121,7 +121,7 @@ Common optional new-session fields are:
 | `system_prompt` | string | Add a session system prompt. |
 | `model` | string | Explicit model override accepted by the execution proxy. |
 | `model_preset` | string | Select the new session's model, backend, and environment preset. |
-| `reasoningEffort` | string | Codex reasoning effort: `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or `ultra`. |
+| `reasoningEffort` | string | Codex reasoning effort: `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, or `persistent`. |
 | `caller_info` | object | Structured caller metadata. The proxy derives basic metadata when omitted. |
 | `context_items` | object array | Additional structured context items. |
 

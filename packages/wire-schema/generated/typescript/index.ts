@@ -196,13 +196,13 @@ export interface NodeRegister {
      * @minItems 1
      */
     supported_efforts?: [
-      "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra",
-      ...("minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra")[]
+      "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent",
+      ...("minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent")[]
     ];
     /**
      * 생성 요청이 effort를 생략했을 때 적용. 항상 supported_efforts의 원소.
      */
-    default_effort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
+    default_effort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
   }[];
   agents?: {
     id?: string;
@@ -554,6 +554,7 @@ export interface SSEEventInterventionSent {
 }
 export interface CallerInfo {
   source: CallerInfoSource;
+  language?: "ko" | "en" | "ja" | "zh-Hans";
   display_name?: string | null;
   user_id?: string | null;
   avatar_url?: string | null;
@@ -2389,7 +2390,7 @@ export interface CreateSession {
   /**
    * Reasoning effort accept-set. Legacy values (minimal) stay readable; new sessions are validated against the selected model preset's advertised supported_efforts. Missing means the preset default, then the backend default.
    */
-  reasoningEffort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
+  reasoningEffort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
   /**
    * Optional page block converted to the canonical primary session_ref before the first turn.
    */

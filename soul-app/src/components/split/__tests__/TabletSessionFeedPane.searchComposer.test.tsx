@@ -8,20 +8,21 @@ import { useSearchStore } from '../../../store/searchStore';
 import { useUIStore } from '../../../store/uiStore';
 import { TabletSessionFeedPane } from '../TabletSessionFeedPane';
 
-const folder = {
-  kind: 'folder', id: 'folder-a', title: 'Alpha project', folderId: 'folder-a', projectPageId: 'page-a',
-};
 const states = [
-  { name: '결과 있음', query: 'Alpha', navigationResults: [folder] },
-  { name: '검색어 없음', query: '', navigationResults: [] },
+  { name: '결과 있음', query: 'Alpha', hasRows: true },
+  { name: '검색어 없음', query: '', hasRows: false },
 ];
 const settleTimers = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
 
-function prepare({ query, navigationResults }: (typeof states)[number]) {
+function prepare({ query, hasRows }: (typeof states)[number]) {
   mockUseSessionSearch.mockReturnValue({
-    sessionResults: [], sessionMatches: [], searchStatus: null, messageResults: [], navigationResults,
+    rows: hasRows ? [{
+      session_id: 'session-a', session: null,
+      matches: [{ event_id: 7, event_type: 'assistant_message', excerpt: 'Alpha result', source: 'message' }],
+    }] : [],
+    sessionResults: [], searchStatus: null, titlePendingSessionIds: [],
     loading: false, expansionPending: false, expansionFailed: false, error: null, hasMore: false,
-    loadMore: jest.fn(),
+    loadMore: jest.fn(), retry: jest.fn(), searchFlowId: null,
   });
   useSearchStore.getState().reset();
   useSearchStore.getState().setQuery(query);

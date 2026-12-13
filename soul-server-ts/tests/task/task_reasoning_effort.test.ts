@@ -36,6 +36,12 @@ const astra: ReasoningEffortPreset = {
   default_effort: "medium",
 };
 
+const persistentAstra: ReasoningEffortPreset = {
+  id: "codex-6-lima",
+  supported_efforts: ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
+  default_effort: "medium",
+};
+
 /** Kimi: vendor ignores output_config.effort, so the preset advertises nothing. */
 const noEffortPreset: ReasoningEffortPreset = { id: "kimi-whiskey" };
 
@@ -49,6 +55,16 @@ describe("resolveReasoningEffortForCreate", () => {
     expect(resolveReasoningEffortForCreate(opus, "low")).toBe("low");
     expect(resolveReasoningEffortForCreate(astra, "max")).toBe("max");
     expect(resolveReasoningEffortForCreate(astra, "ultra")).toBe("ultra");
+  });
+
+  it("keeps persistent when the preset advertises it", () => {
+    expect(resolveReasoningEffortForCreate(persistentAstra, "persistent")).toBe("persistent");
+  });
+
+  it("rejects persistent for a codex preset that does not advertise it", () => {
+    expect(() => resolveReasoningEffortForCreate(astra, "persistent")).toThrow(
+      UnsupportedReasoningEffortError,
+    );
   });
 
   it("yields undefined (backend default) when neither side specifies", () => {
@@ -244,6 +260,46 @@ persistent_defaults:
       catalog.resolve("codex-5.6-quebec"),
       "ultra",
     )).toBe("ultra");
+  });
+
+  it("advertises and accepts persistent only where the preset lists it", () => {
+    const catalog = catalogFrom(`  - id: codex-6-lima
+    label: Codex - Lima
+    backend: codex
+    model: gpt-5.6-sol
+    supported_efforts: [low, medium, high, xhigh, max, ultra, persistent]
+    default_effort: medium
+  - id: codex-basic
+    label: Codex Basic
+    backend: codex
+    model: gpt-5.6-sol
+    supported_efforts: [low, medium, high, xhigh]
+    default_effort: xhigh
+  - id: claude-sigma
+    label: Claude - Opus
+    backend: claude
+    model: opus
+    supported_efforts: [low, medium, high, xhigh, max, persistent]
+    default_effort: xhigh
+`, { effortCapabilities: nodeEffortCapabilities() });
+
+    const [codexPersistent, codexBasic, claude] = catalog.advertise({});
+    expect(codexPersistent?.supported_efforts).toContain("persistent");
+    expect(codexBasic?.supported_efforts).not.toContain("persistent");
+    expect(claude?.supported_efforts).not.toContain("persistent");
+
+    expect(resolveReasoningEffortForCreate(
+      catalog.resolve("codex-6-lima"),
+      "persistent",
+    )).toBe("persistent");
+    expect(() => resolveReasoningEffortForCreate(
+      catalog.resolve("codex-basic"),
+      "persistent",
+    )).toThrow(UnsupportedReasoningEffortError);
+    expect(() => resolveReasoningEffortForCreate(
+      catalog.resolve("claude-sigma"),
+      "persistent",
+    )).toThrow(UnsupportedReasoningEffortError);
   });
 
   it("rejects max when the selected model preset does not advertise it", () => {

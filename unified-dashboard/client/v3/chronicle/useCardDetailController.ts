@@ -159,9 +159,9 @@ export function useCardDetailController(props:CardDetailPaneProps){
   if(element.scrollHeight-element.clientHeight-element.scrollTop>FOLLOW_DISTANCE||
     target instanceof Element&&target.closest("a,button,input,iframe,[aria-expanded]")?.hasAttribute("aria-expanded"))followTimeline.current=false;
  };
- const stopFollowing=()=>{
+ const stopFollowing=useCallback(()=>{
   followTimeline.current=false;
- };
+ },[]);
  const followSent=()=>{
   followTimeline.current=true;
   if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
@@ -243,7 +243,10 @@ export function useCardDetailController(props:CardDetailPaneProps){
  const streamTotal=detail?.nowHistoryTotal??null;
  const streamCursor=olderNowHistory?.nextCursor??detail?.nowHistoryCursor??null;
  const streamStatus=olderNowHistory?.status==="loading"?"loading" as const:olderNowHistory?.status==="error"?"error" as const:"idle" as const;
- const loadOlderHistory=useCallback(()=>{void useCardStore.getState().loadOlderNowHistory(cardId,t);},[cardId,t]);
+ const loadOlderHistory=useCallback(()=>{
+  stopFollowing();
+  void useCardStore.getState().loadOlderNowHistory(cardId,t);
+ },[cardId,t,stopFollowing]);
  const olderHistory=useMemo(()=>activeSample||streamTotal==null?undefined:{total:streamTotal,cursor:streamCursor,status:streamStatus,onLoad:loadOlderHistory},[activeSample,streamTotal,streamCursor,streamStatus,loadOlderHistory]);
  if(!card)return {ready:false as const,error,t,cardId};
  const decideQuestion=openQuestion?{

@@ -19,42 +19,41 @@ jest.mock('../../hooks/useSessionSearch', () => ({
 
 beforeEach(() => {
   mockUseSessionSearch.mockReturnValue({
+    rows: [{
+      session_id: 'session-1',
+      session: null,
+      matches: [
+        {
+          event_id: 45,
+          event_type: 'thinking',
+          excerpt: '사고 결과',
+          source: 'message',
+        },
+        {
+          event_id: 46,
+          event_type: 'user_message',
+          excerpt: '사용자 결과',
+          source: 'message',
+        },
+        {
+          event_id: 47,
+          event_type: 'result',
+          excerpt: '응답 결과',
+          source: 'message',
+        },
+      ],
+    }],
     sessionResults: [],
-    sessionMatches: [],
     searchStatus: null,
-    messageResults: [
-      {
-        sessionId: 'session-1',
-        eventId: 45,
-        eventType: 'thinking',
-        matchSource: 'message',
-        preview: '사고 결과',
-        score: 1,
-      },
-      {
-        sessionId: 'session-1',
-        eventId: 46,
-        eventType: 'user_message',
-        matchSource: 'message',
-        preview: '사용자 결과',
-        score: 0.9,
-      },
-      {
-        sessionId: 'session-1',
-        eventId: 47,
-        eventType: 'result',
-        matchSource: 'message',
-        preview: '응답 결과',
-        score: 0.8,
-      },
-    ],
-    navigationResults: [],
+    titlePendingSessionIds: ['session-1'],
     loading: false,
     expansionPending: false,
     expansionFailed: false,
     error: null,
     hasMore: false,
     loadMore: jest.fn(),
+    retry: jest.fn(),
+    searchFlowId: null,
   });
   useSettingsStore.setState({ serverUrl: 'https://search.test' });
   useSearchStore.getState().reset();
@@ -77,16 +76,18 @@ test('thinking 결과는 세션만 열고 나머지 결과는 해석된 eventId�
     await Promise.resolve();
   });
 
-  fireEvent.press(screen.getAllByTestId('search-message-result')[0]);
+  fireEvent.press(screen.getByTestId('search-session-row'));
   expect(onOpenSession).toHaveBeenLastCalledWith('session-1', undefined);
-  expect(useSearchStore.getState().arrival).toEqual({
+  expect(useSearchStore.getState().arrival).toMatchObject({
     sessionId: 'session-1',
     eventId: null,
     eventType: 'thinking',
     query: '검색어',
   });
 
-  fireEvent.press(screen.getAllByTestId('search-message-result')[1]);
+  fireEvent.press(screen.getByTestId('search-session-row-expand'));
+  const matches = screen.getAllByTestId('search-session-match');
+  fireEvent.press(matches[1]!);
   expect(onOpenSession).toHaveBeenLastCalledWith('session-1', 46);
   expect(useSearchStore.getState().arrival).toMatchObject({
     sessionId: 'session-1',
@@ -95,11 +96,14 @@ test('thinking 결과는 세션만 열고 나머지 결과는 해석된 eventId�
     query: '검색어',
   });
 
-  fireEvent.press(screen.getAllByTestId('search-message-result')[2]);
+  fireEvent.press(matches[2]!);
   expect(onOpenSession).toHaveBeenLastCalledWith('session-1', 47);
   expect(useSearchStore.getState().arrival).toMatchObject({
     sessionId: 'session-1',
     eventId: 47,
     eventType: 'result',
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 60));
   });
 });

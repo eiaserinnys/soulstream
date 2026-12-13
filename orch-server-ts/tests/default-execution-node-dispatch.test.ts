@@ -46,7 +46,8 @@ async function dispatchRuntime(settings: DefaultExecutionNodeSettings) {
     json: (value: unknown) => value, array: (value: unknown) => value,
     begin: async (run: (tx: unknown) => unknown) => run(sql),
   });
-  const runtime = await createCardDispatchRuntime({
+    const runtime = await createCardDispatchRuntime({
+      resolveAccountLanguage: async () => undefined,
     defaultExecutionNodeId: settings.current,
     sqlResolver: { resolveSql: async () => sql as never, close: async () => {} },
     router: {

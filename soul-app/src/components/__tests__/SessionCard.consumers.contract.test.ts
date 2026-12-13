@@ -10,16 +10,23 @@ describe('SessionCard production consumer closure', () => {
     const feed = read('screens/SessionFeedScreen.tsx');
     const search = read('screens/SearchScreen.tsx');
     const recent = read('screens/SearchScreenSupport.tsx');
+    const searchRow = read('components/search/SessionSearchRow.tsx');
+    const searchRowDisplay = read('components/search/searchRowDisplay.ts');
+    const cardView = read('components/SessionCardView.tsx');
     const history = read('components/planner/FolderSessionHistory.tsx');
 
     expect(byId).toContain("import { SessionCard } from './SessionCard';");
     expect(byId).toContain('<SessionCard');
     expect(feed).toContain("import { SessionCardById } from '../components/SessionCardById';");
     expect(feed).toContain('<SessionCardById');
-    expect(search).toContain("import { SessionCardById } from '../components/SessionCardById';");
-    expect(search).toContain('<SessionCardById');
-    expect(recent).toContain("import { SessionCardById } from '../components/SessionCardById';");
-    expect(recent).toContain('<SessionCardById');
+    expect(search).toContain("from '../components/search/SessionSearchRow';");
+    expect(search).toContain('<SessionSearchRowView');
+    expect(recent).toContain("from '../components/search/SessionSearchRow';");
+    expect(recent).toContain('<SessionSearchRowView');
+    expect(searchRow).toContain("import { resolveSessionCardAvatar } from '../sessionCardDisplay';");
+    expect(cardView).toContain('resolveSessionCardAvatar');
+    expect(searchRow).toContain("from '../StatusChip'");
+    expect(searchRowDisplay).toContain('formatShortRelativeTime');
     expect(history).toContain("import { SessionCard } from '../SessionCard';");
     expect(history).toContain('<SessionCard');
   });

@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect
 from card2120_desk_fixtures import LONG_NOW, LONG_TITLE, ago, desk_cards, detail_of
-from card2120_desk_page import UNREAD, detail, note, open_task_list, prepare as prepare_desk, settled, task_list
+from card2120_desk_page import IMAGES_READY, UNREAD, detail, note, open_task_list, prepare as prepare_desk, settled, task_list
 from card2120_desk_probe import CARD_DETAIL, CHAT_EDGE, COVERED, DRAWER
 from settings_i18n import start_vite
 from settings_toolbar_fakes import SESSION_ID, SUMMARY
@@ -67,6 +67,13 @@ LONG_EVIDENCE = item(6, "증거 이름이 아주 긴 항목", "reported", result
                      evidence=[picture(LONG_NAME)])
 MANY = item(7, "그림 일곱 장과 확인 체크가 함께 있는 항목", "reported", result="넘는 그림은 +N으로 보입니다.",
             evidence=[picture(f"화면 {n}") for n in range(1, 8)])
+PADDING_DOING = item(41, "진행 중인 확인 항목의 제목", "doing", check="eye", result="작업을 하는 중입니다.")
+PADDING_REPORTED = item(42, "보고된 확인 항목의 제목", "reported", check="taste", result="보고 결과입니다.")
+PADDING_TODO = item(43, "아직 시작하지 않은 항목", "todo")
+PADDING_CONFIRMED = [item(44 + n, f"이미 확인한 항목 {n}", "confirmed",
+                          confirmed={"at": ago(5), "rev": 1}, result="확인했습니다.",
+                          **({"machinePassed": True} if n == 2 else {}))
+                     for n in (1, 2, 3)]
 
 
 def prepare(page, ctx, items):
@@ -98,6 +105,8 @@ def prepare(page, ctx, items):
     open_task_list(page)
     task_list(page).locator('[data-card-id="desk-2120"]').click()
     settled(page)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_function(IMAGES_READY)
     section = detail(page).locator("[data-chronicle-items]")
     expect(section.locator("[data-item-id]").first).to_be_visible()
     page.wait_for_timeout(400)
@@ -294,7 +303,12 @@ def tab_escape(page, ctx):
     # The lightbox returns focus to the tile it was opened from; wait for that before moving focus.
     expect(tile).to_be_focused(timeout=5000)
     title = row(items, 5).locator(".v3-chronicle-item-title")
-    title.focus()
+    for _ in range(10):
+        title.focus()
+        if page.evaluate("""() => Boolean(document.activeElement?.classList.contains('v3-chronicle-item-title')
+          && document.activeElement.closest('[data-item-id="5"]'))"""):
+            break
+        page.wait_for_timeout(50)
     expect(title).to_be_focused()
     page.keyboard.press("Enter")
     expect(title).to_have_attribute("aria-expanded", "false")
@@ -633,6 +647,142 @@ def resize(page, ctx):
     note(ctx, resize={"columns": [first["columns"], small, back["columns"]], "selected_rev": "2판"})
 
 
+PADDING_MEASURE = '''el => {
+  const root = getComputedStyle(el.closest('.v3-shell') || document.documentElement);
+  const px = name => parseFloat(root.getPropertyValue(name));
+  const pane = el.closest('.v3-card-detail');
+  const expected = (pane ? pane.clientWidth : 0) < 560 ? px('--v3-space-3') : px('--v3-space-4');
+  const checkSize = px('--v3-space-5');
+  const rect = node => { const b = node.getBoundingClientRect();
+    return {left: b.left, right: b.right, top: b.top, bottom: b.bottom, center: b.left + b.width / 2}; };
+  const rowsOf = scope => [...scope.querySelectorAll('.v3-chronicle-item-row')].map(row => {
+    const style = getComputedStyle(row);
+    const box = row.getBoundingClientRect();
+    const borderLeft = parseFloat(style.borderLeftWidth), borderRight = parseFloat(style.borderRightWidth);
+    const grade = rect(row.querySelector('.v3-chronicle-item-grade'));
+    const main = rect(row.querySelector('.v3-chronicle-item-main'));
+    const control = row.querySelector('.v3-chronicle-item-check [data-slot="checkbox"], .v3-chronicle-item-check .v3-chronicle-item-readonly');
+    const controlBox = control ? rect(control) : null;
+    const visibleRight = controlBox ? controlBox.center + checkSize / 2 : null;
+    const body = row.querySelector('.v3-chronicle-item-body');
+    const bodyStyle = body ? getComputedStyle(body) : null;
+    const result = body ? body.querySelector('.v3-chronicle-item-result') : null;
+    return {id: row.dataset.itemId, display: row.dataset.itemDisplay,
+      left: box.left + borderLeft, right: box.right - borderRight,
+      leftInset: grade.left - (box.left + borderLeft),
+      rightInset: controlBox ? (box.right - borderRight) - visibleRight : null,
+      gradeLeft: grade.left, gradeCenter: grade.center, titleLeft: main.left,
+      checkRight: visibleRight, checkCenter: controlBox ? controlBox.center : null,
+      readonly: control ? control.classList.contains('v3-chronicle-item-readonly') : false,
+      body: body ? {left: rect(body).left, right: rect(body).right,
+        paddingLeft: parseFloat(bodyStyle.paddingLeft), paddingRight: parseFloat(bodyStyle.paddingRight),
+        textLeft: result ? rect(result).left : null} : null};
+  });
+  const section = el.getBoundingClientRect();
+  const toggle = el.querySelector('.v3-card-confirmed-group .v3-folded-toggle');
+  const toggleBox = toggle ? toggle.getBoundingClientRect() : null;
+  const label = toggle ? toggle.children[1] : null;
+  const icon = toggle ? toggle.children[0] : null;
+  const chevron = toggle ? toggle.children[2] : null;
+  return {expected, checkSize, avatar: px('--v3-session-avatar-size'), gap: px('--v3-space-3'),
+    section: {left: section.left, right: section.right},
+    rows: rowsOf(el),
+    toggle: toggle ? {left: toggleBox.left, right: toggleBox.right, expanded: toggle.getAttribute('aria-expanded'),
+      labelLeft: label.getBoundingClientRect().left, iconCenter: icon.getBoundingClientRect().left + icon.getBoundingClientRect().width / 2,
+      chevronCenter: chevron ? chevron.getBoundingClientRect().left + chevron.getBoundingClientRect().width / 2 : null} : null};
+}'''
+
+
+PADDING_FOCUS = '''el => {
+  const row = el.closest('.v3-chronicle-item-row').getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+  const before = getComputedStyle(el, '::before');
+  const rootStyle = getComputedStyle(el.closest('.v3-shell') || document.documentElement);
+  const size = parseFloat(rootStyle.getPropertyValue('--v3-space-5'));
+  const width = parseFloat(before.outlineWidth) || 0;
+  const offset = parseFloat(before.outlineOffset) || 0;
+  const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+  return {focusVisible: el.matches(':focus-visible'), outlineStyle: before.outlineStyle,
+    outlineWidth: width, outlineOffset: offset,
+    row: {left: row.left, right: row.right, top: row.top, bottom: row.bottom},
+    ring: {left: cx - size / 2 - offset - width, right: cx + size / 2 + offset + width,
+      top: cy - size / 2 - offset - width, bottom: cy + size / 2 + offset + width}};
+}'''
+
+
+def padding_state(page, ctx):
+    items = prepare(page, ctx, [PADDING_DOING, PADDING_REPORTED, PADDING_TODO, *PADDING_CONFIRMED])
+    items.evaluate("el => el.scrollIntoView({block: 'start'})")
+    page.wait_for_timeout(300)
+    collapsed = items.evaluate(PADDING_MEASURE)
+    page.screenshot(path=str(ctx["out"] / f"card2520-f-items-after-{ctx['width']}-{ctx['theme']}.png"))
+    assert collapsed["toggle"] and collapsed["toggle"]["expanded"] == "false", collapsed
+    assert collapsed["rows"], collapsed
+    expected_inset = collapsed["expected"]
+    for value in collapsed["rows"]:
+        assert abs(value["leftInset"] - expected_inset) <= 1, (value, expected_inset)
+        assert abs(value["rightInset"] - expected_inset) <= 1, (value, expected_inset)
+        assert abs(value["leftInset"] - value["rightInset"]) <= 1, value
+        assert abs(value["left"] - collapsed["section"]["left"]) <= 1, (value, collapsed["section"])
+        assert abs(value["right"] - collapsed["section"]["right"]) <= 1, (value, collapsed["section"])
+    grade_lefts = [value["gradeLeft"] for value in collapsed["rows"]]
+    assert max(grade_lefts) - min(grade_lefts) <= 1, grade_lefts
+    first = collapsed["rows"][0]
+    assert abs(collapsed["toggle"]["labelLeft"] - first["titleLeft"]) <= 1, (collapsed["toggle"], first)
+    assert abs(collapsed["toggle"]["iconCenter"] - first["gradeCenter"]) <= 1, (collapsed["toggle"], first)
+    assert abs(collapsed["toggle"]["chevronCenter"] - first["checkCenter"]) <= 1, (collapsed["toggle"], first)
+    todo_check = row(items, 43).locator('.v3-chronicle-item-check [data-slot="checkbox"]')
+    page.keyboard.press("Tab")
+    todo_check.focus()
+    page.wait_for_timeout(60)
+    focus = todo_check.evaluate(PADDING_FOCUS)
+    assert focus["focusVisible"], focus
+    assert focus["outlineStyle"] == "solid" and focus["outlineWidth"] >= 2, focus
+    assert focus["ring"]["left"] >= focus["row"]["left"] - 0.5, focus
+    assert focus["ring"]["right"] <= focus["row"]["right"] + 0.5, focus
+    assert focus["ring"]["top"] >= focus["row"]["top"] - 0.5, focus
+    assert focus["ring"]["bottom"] <= focus["row"]["bottom"] + 0.5, focus
+    body = next(value["body"] for value in collapsed["rows"] if value["body"])
+    assert abs(body["paddingLeft"] - (collapsed["avatar"] + collapsed["gap"])) <= 1, body
+    assert body["paddingRight"] == 0, body
+    assert body["textLeft"] is not None and abs(body["textLeft"] - first["titleLeft"]) <= 1, (body, first)
+    assert abs(body["right"] - first["checkRight"]) <= 1, (body, first)
+    items.locator(".v3-card-confirmed-group .v3-folded-toggle").click()
+    expect(items.locator(".v3-card-confirmed-group [data-item-id]").first).to_be_visible()
+    page.wait_for_timeout(200)
+    expanded = items.evaluate(PADDING_MEASURE)
+    confirmed = [value for value in expanded["rows"] if value["display"] == "confirmed"]
+    assert len(confirmed) == 3, expanded
+    confirmed_lefts = grade_lefts + [value["gradeLeft"] for value in confirmed]
+    assert max(confirmed_lefts) - min(confirmed_lefts) <= 1, confirmed_lefts
+    readonly_seen = False
+    for value in confirmed:
+        assert abs(value["leftInset"] - expected_inset) <= 1, (value, expected_inset)
+        assert abs(value["rightInset"] - expected_inset) <= 1, (value, expected_inset)
+        assert value["checkCenter"] is not None and abs(value["checkCenter"] - first["checkCenter"]) <= 1, (value, first)
+        readonly_seen = readonly_seen or value["readonly"]
+    assert readonly_seen, confirmed
+    assert abs(expanded["toggle"]["chevronCenter"] - first["checkCenter"]) <= 1, (expanded["toggle"], first)
+    items.locator(".v3-card-confirmed-group .v3-folded-toggle").click()
+    expect(items.locator(".v3-card-confirmed-group .v3-folded-toggle")).to_have_attribute("aria-expanded", "false")
+    page.wait_for_timeout(200)
+    items.evaluate("el => el.scrollIntoView({block: 'start'})")
+    page.wait_for_timeout(250)
+    viewport = 1000
+    seen = {}
+    for label, locator in (("doing", row(items, 41)), ("reported", row(items, 42)),
+                           ("toggle", items.locator(".v3-card-confirmed-group .v3-folded-toggle")),
+                           ("body", row(items, 42).locator(".v3-chronicle-item-body"))):
+        box = locator.evaluate(BOX)
+        seen[label] = box
+        assert box["t"] >= 0 and box["b"] <= viewport, (label, box, viewport)
+    border = row(items, 41).evaluate("el => getComputedStyle(el).borderTopColor")
+    assert border != "rgba(0, 0, 0, 0)", border
+    note(ctx, padding={"expected": expected_inset, "collapsed": collapsed["rows"], "toggle": collapsed["toggle"],
+                       "confirmed": confirmed, "focus": focus, "seen": seen, "doing_border": border})
+    return page.get_by_test_id("v3-card-workspace")
+
+
 def scenario(probe):
     process, base = start_vite()
     PID_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -646,6 +796,8 @@ def scenario(probe):
         {"rule": "contrast", "selector": ".v3-card-notes .v3-detail-empty", "why": "대상 밖 기존 결함: 노트의 빈 상태 문구"},
         {"rule": "small-target", "selector": '.v3-chronicle-head-meta .v3-postit-status-trigger',
          "why": "대상 밖 기존 결함: 카드 머리 검수 대기 단추 높이 21px"},
+        {"rule": "contrast", "selector": "span[class*='w-8'][class*='h-8'][class*='rounded-']",
+         "why": "대상 밖 기존 결함: 공용 ProfileAvatar의 장식용 이모지 대체 그림(32px 초상 자리). base 커밋에서도 초상 로드 전 1.77~4.11:1로 측정되는 기존 대비"},
     )
     # The stacked evidence thumbnails overlap on purpose: each later thumbnail is drawn behind and inset.
     intended = ({"rule": "overlap", "selector": ".v3-chronicle-item-stack-tile",
@@ -679,6 +831,7 @@ def scenario(probe):
             ("items-stack-hit", stack_hit, [1440, 390], ()),
             ("items-fix-input", fix_input, [1440], ()),
             ("items-confirm", confirm_check, [1440], ()),
+            ("items-padding", padding_state, [1440, 390], ()),
             ("items-components", components_sample, [1440, 390], outside_sample),
             ("14-focus", focus_state, [1440], ()),
             ("15-tab-escape", tab_escape, [1440], ()),

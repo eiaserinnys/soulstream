@@ -1,4 +1,5 @@
 import type { HistoricalMessage } from '../api/historyTypes';
+import { bandDialogueMessages } from './band-search-fixtures';
 
 // The existing public dialogue sample, shared by timeline and RN web SSE review.
 export const dialogueMessages: HistoricalMessage[] = [
@@ -10,17 +11,22 @@ export const dialogueMessages: HistoricalMessage[] = [
     created_at: '2026-10-03T16:00:00Z' },
 ];
 
+function sessionMessages(sessionId: string): HistoricalMessage[] {
+  return bandDialogueMessages(sessionId) ?? dialogueMessages;
+}
+
 // A finite public response consumed by the real react-native-sse XMLHttpRequest.
 // This exercises RN web review only, not the production server's live stream.
 export function reviewSessionEventsUrl(sessionId: string, lastEventId?: string): string {
-  const frames = [...dialogueMessages].reverse()
+  const messages = sessionMessages(sessionId);
+  const frames = (messages === dialogueMessages ? [...messages].reverse() : [])
     .filter(event => event.id > Number(lastEventId ?? 0))
     .map(event => `id: ${event.id}\nevent: ${event.event_type}\ndata: ${JSON.stringify({
       ...event.payload, session_id: sessionId, _event_id: event.id,
       parent_event_id: event.parent_event_id, timestamp: event.created_at,
     })}\n\n`);
   frames.push(`event: history_sync\ndata: ${JSON.stringify({
-    session_id: sessionId, last_event_id: dialogueMessages[0].id,
+    session_id: sessionId, last_event_id: Math.max(...messages.map(event => event.id)),
   })}\n\n`);
   return `data:text/event-stream;charset=utf-8,${encodeURIComponent(frames.join(''))}`;
 }

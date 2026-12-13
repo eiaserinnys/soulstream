@@ -13,6 +13,7 @@ import { SettingsModal } from '../components/settings/SettingsModal';
 import { CardStatusMenu } from '../components/planner/CardStatusMenu';
 import { AttachmentPreviewModal } from '../components/AttachmentPreviewModal';
 import { SearchArrivalRecordCard } from '../components/chat/SearchArrivalRecordCard';
+import { SearchMatchSheet } from '../components/search/SearchMatchSheet';
 import { attachmentDialogueItems } from './ReviewAttachments';
 import { ImageViewerModal } from '../components/ImageViewerModal';
 import { DEFAULT_SEARCH_FILTERS } from '../../../packages/search-contract/src/search_model';
@@ -62,6 +63,10 @@ const reviewAssignment = (exhaustedSample && exhaustedAssignments[exhaustedSampl
 const searchArrivalRecordApi = {
   getSessionEvent: async () => message('user_message', '도착 지점의 원문 글입니다.'),
 };
+const searchBandMatches = [
+  { event_id: 42, event_type: 'user_message', excerpt: '도착 지점의 원문 글입니다.', source: 'message' },
+  { event_id: 43, event_type: 'assistant_message', excerpt: '같은 검색어가 들어간 응답 글입니다.', source: 'message' },
+];
 
 // Both the section and single-frame preview mount the same original owners.
 export function ReviewDialogueSurface({ opened, onClose, onResult, preview = false }: {
@@ -89,7 +94,7 @@ export function ReviewDialogueSurface({ opened, onClose, onResult, preview = fal
       {opened === 'session-create' ? <SessionSuccessionSheet visible api={api} folder={dialogueFolder} predecessorSessionId="public-idle" onClose={close} onCreated={id => setResult('메모리 세션: ' + id)} /> : null}
       {opened === 'session-diagnostic' ? <SessionSuccessionDiagnosticFallback visible api={api} folder={dialogueFolder} predecessorSessionId="public-idle" onClose={close} onCreated={id => saved('메모리 진단 세션: ' + id)}
         failure={createSessionSuccessionFailureRecord({ folderId: 'public-project', folderPageId: 'public-page', projectPageId: 'public-page', phase: 'render', error: new Error('공개 예시: 새 세션 화면을 열지 못했습니다.'), visible: true, predecessorSessionId: 'public-idle', folderBlockCount: 0, folderSessionCount: 1 })} /> : null}
-      {opened === 'search-filter' ? <SearchFilterModal visible tablet={tablet} filters={filters} folders={dialogueFolders} nodeIds={['public-node']} backends={['codex', 'claude']}
+      {opened === 'search-filter' ? <SearchFilterModal visible tablet={tablet} filters={filters} scope="all" folders={dialogueFolders} nodeIds={['public-node']} backends={['codex', 'claude']}
         onChange={value => { setFilters(current => ({ ...current, ...value })); setResult('검색 필터 변경'); }} onClose={close} /> : null}
       {opened === 'settings-target' ? <SettingsOptionRow selected="public-node-1" label="실행 노드" emptyLabel="노드 없음" options={Array.from({ length: 8 }, (_, index) => ({ id: `public-node-${index + 1}`, label: `public-node-${index + 1}` }))} onSelect={id => saved('선택: ' + id)}/> : null}
       {opened === 'settings' ? <SettingsModal visible onClose={close} /> : null}
@@ -100,6 +105,8 @@ export function ReviewDialogueSurface({ opened, onClose, onResult, preview = fal
       {opened === 'image-viewer' ? <ImageViewerModal sources={[require('../../assets/icon.png')]} initialIndex={0} onClose={close} /> : null}
       {opened === 'search-arrival-record' ? <SearchArrivalRecordCard sessionId="public-idle" eventId={42} query="도착"
         api={searchArrivalRecordApi} defaultExpanded onFindMore={() => setResult('검색 도착 원문: 더 찾기')} /> : null}
+      {opened === 'search-band-evidence' ? <SearchMatchSheet visible matches={searchBandMatches} selectedIndex={0} query="도착"
+        onSelect={index => saved('검색 결과 근거: ' + searchBandMatches[index]?.event_id)} onClose={close} /> : null}
       <ReviewDialogueOwners opened={opened} preview={preview} onClose={close} />
   </>;
 }

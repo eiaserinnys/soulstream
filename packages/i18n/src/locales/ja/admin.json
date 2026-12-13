@@ -352,6 +352,7 @@
     "clearQuery": "検索語を消去",
     "reviewRequired": "レビューが必要",
     "archived": "保管済み",
+    "filterExcluded": "{{label}}を除外",
     "bandLabel": "検索結果バンド",
     "bandList": "一覧",
     "bandPreviousSession": "前のセッション (Alt+↑)",
@@ -359,8 +360,7 @@
     "bandSessionPosition": "セッション {{current}}/{{total}}",
     "bandMatchPosition": "一致 {{current}}/{{total}}",
     "bandMatchesHeading": "このセッションの一致",
-    "bandClose": "探索を閉じる",
-    "filterExcluded": "{{label}}を除外"
+    "bandClose": "探索を閉じる"
   },
   "connection": {
     "disconnectedTitle": "Soulstreamオーケストレーターとの\n接続が切れました。",

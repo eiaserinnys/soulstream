@@ -15,6 +15,7 @@ import { RootSectionHeaderTitle } from '../navigation/RootSectionHeaderTitle';
 import { PanelHeaderButton, PanelHeaderGroup, TabletPaneHeader } from './TabletPaneHeader';
 import { SessionSearchField } from '../search/SessionSearchField';
 import { useSearchStore } from '../../store/searchStore';
+import { countActiveSearchFilters } from '../../../../packages/search-contract/src/search_model';
 import { SettingsSegmentedControl } from '../settings/SettingsSegmentedControl';
 import { CardBoardHeaderActions, CardBoardWorkspace, type CardBoardWorkspaceHandle } from '../planner/CardBoardWorkspace';
 import { useAuthScopeGeneration } from '../../lib/auth-scope';
@@ -86,6 +87,8 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
   const serverUrl = useSettingsStore((state) => state.serverUrl);
   const api = useMemo(() => serverUrl ? createApiClient(serverUrl) : null, [serverUrl]);
   const searchQuery = useSearchStore((state) => state.query);
+  const searchScope = useSearchStore((state) => state.scope);
+  const searchFilters = useSearchStore((state) => state.filters);
   const searchFocusRequestId = useSearchStore((state) => state.focusRequestId);
   const searchInputRef = useRef<TextInput>(null);
   const title = activeSection.kind === 'daily'
@@ -139,6 +142,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
               ref={searchInputRef}
               compact
               value={searchQuery}
+              filterCount={countActiveSearchFilters(searchFilters, searchScope)}
               autoFocus={false}
               onFocus={useSearchStore.getState().openTabletSearch}
               onChangeText={(query) => {
