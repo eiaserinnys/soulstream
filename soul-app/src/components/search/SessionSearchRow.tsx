@@ -380,7 +380,7 @@ function makeStyles(t: DesignTokens) {
       paddingBottom: t.spacing.sm,
     },
     match: { gap: t.spacing.xs },
-    matchBody: { gap: t.spacing.xxs },
+    matchBody: { gap: t.spacing.xxs, minHeight: t.hitTarget.min, alignSelf: 'stretch' },
     matchSource: {
       color: t.colors.textMuted,
       ...t.foundation.typography.label,
