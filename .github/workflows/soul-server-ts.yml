@@ -169,6 +169,9 @@ jobs:
           --minWorkers=1 --maxWorkers=2
           --exclude 'tests/runner/*_full_slice_postgres.test.ts'
 
+      - name: Test scripted upgrade worker
+        run: corepack pnpm --dir soul-server-ts exec vitest run tests/mcp/scripted-worker-driver.test.ts --minWorkers=1 --maxWorkers=1
+
       - name: Test PostgreSQL full slices sequentially
         run: >-
           corepack pnpm --dir soul-server-ts exec vitest run
@@ -189,6 +192,26 @@ jobs:
           path: soul-server-ts/test-artifacts/full-slice/
           if-no-files-found: warn
           retention-days: 7
+
+  upgrade-worker-windows:
+    name: scripted upgrade worker (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install repository dependencies
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+      - name: Test scripted upgrade worker
+        run: corepack pnpm --dir soul-server-ts exec vitest run tests/mcp/scripted-worker-driver.test.ts --minWorkers=1 --maxWorkers=1
 
   runner-kernel-lock-windows:
     name: runner kernel lock (Windows)

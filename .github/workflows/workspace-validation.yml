@@ -228,6 +228,7 @@ jobs:
         run: |
           if [[ "${{ matrix.kind }}" == "postgres" ]]; then
             shopt -s globstar nullglob
+            # Includes the multi-user upgrade regression matrix on the PostgreSQL shards.
             postgres_tests=(
               orch-server-ts/tests/**/*-postgres.test.ts
               orch-server-ts/tests/**/*.postgres.test.ts
