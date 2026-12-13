@@ -17,7 +17,7 @@ export interface HudOptions {
 
 export class Hud implements HudState {
   readonly overlay: SVGSVGElement;
-  readonly labelsHost: HTMLDivElement;
+  readonly labelsHost: HTMLUListElement;
   readonly clock = new TweenClock();
   readonly metrics;
   readonly text: HudText;
@@ -72,7 +72,7 @@ export class Hud implements HudState {
     this.overlay.setAttribute("width", "100%");
     this.overlay.setAttribute("height", "100%");
     this.sensor = svg(this.overlay, "path", "sensor") as SVGPathElement;
-    this.labelsHost = el("div", host, "labels");
+    this.labelsHost = el("ul", host, "labels");
   }
 
   setModels(models: SystemModel[], states: ConstellationState[]): void {
@@ -104,16 +104,16 @@ export class Hud implements HudState {
   }
 
   private rebuild(models: SystemModel[]): void {
-    for (const b of this.labels) retire(b, this.reduced);
+    for (const b of this.labels) retire(b.parentElement, this.reduced);
     for (const spring of this.springs) retire(spring.frame, this.reduced);
     for (const spring of this.springs) spring.line.remove();
     this.labels = [];
     this.springs = [];
     this.selected = -1;
-    this.orbits = [];
+    this.removeOrbits();
     for (let i = 0; i < models.length; i++) {
       const model = models[i]!;
-      const b = el("button", this.labelsHost, "lbl is-on");
+      const b = el("button", el("li", this.labelsHost), "lbl is-on");
       b.type = "button";
       b.hidden = true;
       b.dataset.i = String(i);
@@ -196,7 +196,7 @@ export class Hud implements HudState {
     for (let n = 0; n < model.flat.length; n++) {
       const node = model.flat[n]!;
       const s = node.session;
-      const b = el("button", this.labelsHost, "lbl orb is-on");
+      const b = el("button", el("li", this.labelsHost), "lbl orb is-on");
       b.type = "button";
       b.hidden = true;
       b.dataset.j = String(node.index);
@@ -234,7 +234,7 @@ export class Hud implements HudState {
       const remove = () => {
         retire(a.frame, this.reduced);
         retire(a.line, this.reduced);
-        retire(a.b, this.reduced);
+        retire(a.b.parentElement, this.reduced);
       };
       this.orbitCleanups.push(remove);
       Promise.allSettled([...a.frame.getAnimations(), ...a.b.getAnimations()].map((animation) => animation.finished)).then(remove);

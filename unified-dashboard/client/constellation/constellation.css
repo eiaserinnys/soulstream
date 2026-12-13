@@ -65,6 +65,9 @@
 }
 
 .constellation-hud .labels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   position: absolute;
   inset: 0;
   overflow: clip;
