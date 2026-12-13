@@ -114,7 +114,6 @@ def open_search(page, ctx, scenario='1', query='sample'):
         page.wait_for_timeout(1600)
     return field
 
-
 def rows(page):
     return page.get_by_test_id('search-session-row').filter(visible=True)
 
@@ -268,9 +267,12 @@ def idle(page, ctx):
     no_overflow(page, ctx)
 
 def scroll_results(page, to_end):
-    expression = 'el => { el.scrollTop = el.scrollHeight; }' if to_end else 'el => { el.scrollTop = 0; }'
-    page.get_by_test_id('session-search-results').filter(visible=True).first.evaluate(expression)
-    page.wait_for_timeout(600)
+    listing = page.get_by_test_id('session-search-results').filter(visible=True).first
+    for _ in range(3 if to_end else 1):
+        listing.evaluate('(el, end) => { el.scrollTop = end ? el.scrollHeight : 0; }', to_end)
+        page.wait_for_timeout(600)
+        if listing.evaluate('el => el.scrollTop + el.clientHeight >= el.scrollHeight - 1'):
+            break
 
 
 def late(page, ctx):
@@ -282,6 +284,7 @@ def late(page, ctx):
     scroll_results(page, True)
     late_row = row(page, LATE_ROW)
     expect(late_row).to_be_visible(timeout=15000)
+    expect(late_row).to_be_in_viewport(timeout=15000)
     scroll_results(page, False)
     expect(first).to_be_visible()
     expect(page.get_by_test_id('search-session-match')).to_have_count(3)
