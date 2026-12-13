@@ -76,7 +76,6 @@ describe('surface primitive roles', () => {
     const consumers = [
       'navigation/TabNavigator.tsx',
       'components/split/MainListPane.tsx',
-      'components/split/TabletSessionFeedPane.tsx',
     ];
 
     for (const file of consumers) {

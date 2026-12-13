@@ -8,7 +8,7 @@ import { AppKeyboardAvoidingView } from '../AppKeyboardAvoidingView';
 import { GlassButton } from '../GlassSurface';
 import { TabletPaneHeader } from '../split/TabletPaneHeader';
 import { SessionSearchMatchContent } from './SessionSearchRow';
-import { resolveSearchRowDisplay } from './searchRowDisplay';
+import { resolveSearchRowDisplay, searchMatchSourceLabel } from './searchRowDisplay';
 import type {
   SessionSearchMatch,
   SessionSearchRow,
@@ -89,7 +89,7 @@ export function SearchDeskPreview({
                 testID="search-preview-match"
                 accessibilityRole="button"
                 accessibilityLabel={translate('app-sessions:search.openMatch', {
-                  label: match.source,
+                  label: searchMatchSourceLabel(match),
                   preview: match.excerpt,
                 })}
                 onPress={() => onOpenMatch(row.session_id, match)}
