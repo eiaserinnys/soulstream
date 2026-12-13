@@ -241,7 +241,7 @@ describe("card dependencies", () => {
         await recordWorkReceipt(db,payload.agentSessionId,"running",{registrationId:`reg-${payload.agentSessionId}`,executionCommandId:`cmd-${payload.agentSessionId}`});
         return {type:"session_created",agentSessionId:payload.agentSessionId,status:"ok"};
       }};
-      runtime = await createCardDispatchRuntime({defaultExecutionNodeId:()=>"node",sqlResolver:{resolveSql:async()=>db.liveSql,close:async()=>{}},
+      runtime = await createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined,defaultExecutionNodeId:()=>"node",sqlResolver:{resolveSql:async()=>db.liveSql,close:async()=>{}},
         router:{selectNodeForCreate:()=>({nodeId:"node",profileId:"dev",modelPresetId:"test"}),createSession,
           routeExistingSessionPendingCommand:async()=>({}),waitForCreatedSession:async()=>true} as any,
         bridge:bridge as any,availability:{resolveForNode:()=>({available:true}),requireAvailable:()=>{}} as any,

@@ -554,6 +554,7 @@ export interface SSEEventInterventionSent {
 }
 export interface CallerInfo {
   source: CallerInfoSource;
+  language?: "ko" | "en" | "ja" | "zh-Hans";
   display_name?: string | null;
   user_id?: string | null;
   avatar_url?: string | null;

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { registerConversationRoutes, conversationRouteAuthRequirements } from "../src/conversation/conversation_routes.js";
 import { oauthScopeForRoute, type OAuthResourceAccess } from "../src/oauth/oauth_access.js";
 import { createLiveAuthenticatedUserResolvers } from "../src/runtime/live_authenticated_user_resolver.js";
+import { resolveAccountLanguage } from "../src/user/account_language.js";
 import { registerProductionAuthGuard } from "../src/runtime/production_auth_guard.js";
 
 const oauth: OAuthResourceAccess = {
@@ -11,6 +12,19 @@ const oauth: OAuthResourceAccess = {
 };
 
 describe("conversation route authentication", () => {
+  it.each([["en", "en"], ["ko", "ko"], ["none", undefined]] as const)("uses the saved language for authenticated browser %s", async (email, language) => {
+    const users = createLiveAuthenticatedUserResolvers({
+      jwt: { issueToken: async () => "", verifyToken: async () => ({ email }) },
+      resolveAccountLanguage: value => resolveAccountLanguage({ get: async (email: string) => ({ prefs: email === "none" ? {} : { language: email } }), put: vi.fn() } as never, value),
+    });
+    const app = Fastify();
+    app.get("/", async request => users.resolveCallerInfo(request, null, "node"));
+    const response = await app.inject({ url: "/", headers: { cookie: "soul_dashboard_auth=token" } });
+    expect(response.json().source).toBe("browser");
+    if (language) expect(response.json().language).toBe(language);
+    else expect(response.json()).not.toHaveProperty("language");
+    await app.close();
+  });
   it("assigns the conversations scope to every registered conversation route and method", () => {
     for (const key of Object.keys(conversationRouteAuthRequirements)) {
       const [method, path] = key.split(" ");

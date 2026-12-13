@@ -28,6 +28,7 @@ export type CreateLiveAuthenticatedUserResolversOptions = {
   readonly isServiceBearer?: (request: FastifyRequest) => Promise<boolean>;
   /** Guarantees the users row of the development default user (owner@local). */
   readonly ensureLocalOwner?: EnsureLocalOwner;
+  readonly resolveAccountLanguage?: (email: string) => Promise<"ko" | "en" | "ja" | "zh-Hans" | undefined>;
 };
 
 export type LiveAuthenticatedUserResolver = (
@@ -196,15 +197,17 @@ export function createLiveAuthenticatedUserResolvers(
         // Cookies and Serve identities are browser callers; dashboard JWT
         // bearers belong to the native app. The body cannot change provenance.
         const source = authenticated.carrier !== "bearer" ? "browser" : "soul-app";
-        return authenticatedDirectCallerInfo(
+        const language = authenticated.payload.email ? await options.resolveAccountLanguage?.(authenticated.payload.email) : undefined;
+        return { ...authenticatedDirectCallerInfo(
           request,
           authenticated.payload,
           source,
-        );
+        ), ...(language ? { language } : {}) };
       }
       if (!isServiceCaller(request)) {
         const oauthAccess = await resolveOAuthAccess(request);
         if (oauthAccess !== null) {
+          const language = oauthAccess.email ? await options.resolveAccountLanguage?.(oauthAccess.email) : undefined;
           return {
             ...requestCallerMetadata(request),
             source: "browser",
@@ -214,6 +217,7 @@ export function createLiveAuthenticatedUserResolvers(
             display_name: oauthAccess.displayName,
             user_id: oauthAccess.email,
             email: oauthAccess.email,
+            ...(language ? { language } : {}),
             ...(oauthAccess.avatarUrl ? { avatar_url: oauthAccess.avatarUrl } : {}),
           };
         }

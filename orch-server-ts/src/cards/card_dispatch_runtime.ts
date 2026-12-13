@@ -60,6 +60,7 @@ function systemCallerInfo(ownerEmail:string|null) {
 }
 
 export async function createCardDispatchRuntime(options: {
+  resolveAccountLanguage: (email: string) => Promise<"ko" | "en" | "ja" | "zh-Hans" | undefined>;
   sqlResolver: LiveDbSqlResolver;
   router: SessionCommandRouter;
   bridge: SessionCommandTransportBridge;
@@ -88,19 +89,21 @@ export async function createCardDispatchRuntime(options: {
   const resolveSql = () => resolver.resolveSql();
   const cardDispatchRepository = new CardDispatchRepository(resolveSql);
   const attachmentReadRepository = createLiveAttachmentReadRepository(options.sqlResolver);
+  const ownerEmail = (cardId: string) => resolveCardOwnerEmail(cardId, {
+    cardCreatorActor: id => cardDispatchRepository.cardCreatorActor(id),
+    findUserByEmail: options.findUserByEmail,
+    resolveSessionOwner: options.resolveSessionOwner,
+  });
   const executionCallerInfo = async (input: ExecutionInput) => {
-    if (input.callerSource === "browser") return { source: "browser" as const };
+    if (input.callerSource === "browser") {
+      return browserCardCallerInfo(input.cardId, input.actor.actorKind === "user" ? input.actor.actorUserId : undefined, { ownerEmail, resolveAccountLanguage: options.resolveAccountLanguage });
+    }
     const owner = input.actor.actorKind !== "user" && input.actor.actorSessionId
       ? await options.resolveSessionOwner(input.actor.actorSessionId)
       : null;
     return systemCallerInfo(owner?.ownerEmail ?? null);
   };
-  const queuedCallerInfo = async (cardId:string) =>
-    systemCallerInfo(await resolveCardOwnerEmail(cardId, {
-      cardCreatorActor: id => cardDispatchRepository.cardCreatorActor(id),
-      findUserByEmail: options.findUserByEmail,
-      resolveSessionOwner: options.resolveSessionOwner,
-    }));
+  const queuedCallerInfo = (cardId:string) => queuedCardCallerInfo(cardId, { ownerEmail, resolveAccountLanguage: options.resolveAccountLanguage });
   const admitCardAttachmentSource = async (input: {
     cardId: string;
     sourceNodeId: string;
@@ -485,3 +488,4 @@ function isAcceptedDelivery(row: SessionDeliveryRow | null): boolean {
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+import { browserCardCallerInfo, queuedCardCallerInfo } from "./card_caller_language.js";

@@ -971,6 +971,7 @@ export async function createLiveProductionApplication(
     auth: { configuredToken: config.auth_bearer_token, environment: config.environment, nodeCredentials: nodeCredentialStore }, resolveSessionOwner });
   cardDispatchRuntime=await createCardDispatchRuntime({sqlResolver,router:runtimeServices.sessionRouter,bridge:runtimeServices.sessionBridge,
     isInventoryPending: sessionReconciliation.isInventoryPending,
+    resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),
     availability:providers.modelPresetAvailability,notifier:pushNotifier,admin:providers.adminUsersRoutes.provider,
     broadcaster:runtimeServices.sessionBroadcaster,defaultExecutionNodeId:defaultExecutionNode.current,warn:context.warn,
     systemTimezone:installationSettings.systemTimezone,
@@ -2393,3 +2394,4 @@ function isMissingFileError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error &&
     (error as { code?: unknown }).code === "ENOENT";
 }
+import { resolveAccountLanguage } from "./user/account_language.js";

@@ -122,7 +122,7 @@ describe("user card execution transport",()=>{
       }
       return {type:"ack",status:"ok"};
     }};
-    const runtime=await createCardDispatchRuntime({ defaultExecutionNodeId:()=>"node-a",
+    const runtime=await createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined, defaultExecutionNodeId:()=>"node-a",
       sqlResolver:{resolveSql:async()=>h.liveSql,close:async()=>undefined},
       router:{selectNodeForCreate:({nodeId,profileId,modelPresetId}:{nodeId:string;profileId:string;modelPresetId?:string})=>({nodeId,profileId,modelPresetId:modelPresetId??"model"}),
         createSession,routeExistingSessionPendingCommand:routeExisting,waitForCreatedSession:async()=>true} as any,

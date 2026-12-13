@@ -7,6 +7,11 @@ import {
 } from "./task_creation_harness.js";
 
 describe("TaskCreation", () => {
+  it.each(["en", "ko"] as const)("initializes reply language from caller %s", async language => {
+    const h = makeHarness();
+    const task = await h.creation.createTask({ agentSessionId: `language-${language}`, prompt: "hello", callerInfo: { source: "browser", language } });
+    expect(task.replyLanguage).toBe(language);
+  });
   it("persists the selected preset backend at creation", async () => {
     const h = makeHarness();
     const task = await h.creation.createTask({

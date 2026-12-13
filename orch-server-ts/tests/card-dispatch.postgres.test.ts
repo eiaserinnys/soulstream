@@ -221,7 +221,7 @@ describe("card dispatch and session lifecycle", () => {
         });
     }
     async function makeRuntime(createSession: any, routeExisting: any, send: any) {
-        return createCardDispatchRuntime({ defaultExecutionNodeId:()=>"node-a",
+        return createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined, defaultExecutionNodeId:()=>"node-a",
             sqlResolver:{resolveSql:async()=>h.liveSql,close:async()=>{}},
             router:{selectNodeForCreate:()=>({nodeId:'node-m',profileId:'agent-q',modelPresetId:'sol'}),createSession,
                 waitForCreatedSession:async()=>true,routeExistingSessionPendingCommand:routeExisting} as any,

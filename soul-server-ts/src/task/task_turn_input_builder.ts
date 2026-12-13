@@ -149,6 +149,7 @@ export class TaskTurnInputBuilder {
         throw new Error("Execution context builder is required for generation rollover");
       }
       try {
+        updateReplyLanguage(task, interventions);
         const deliveryId = interventions[0]?.deliveryId;
         const inputUuid = deliveryId ? buildDeliveryInputUuid(deliveryId) : undefined;
         const context = inputUuid
@@ -230,6 +231,7 @@ export class TaskTurnInputBuilder {
     interventions: InterventionMessage[],
     firstIntervention: InterventionMessage,
   ): Promise<TaskTurnInput> {
+    updateReplyLanguage(task, interventions);
     const currentCallerInfo = interventions.at(-1)?.callerInfo ?? task.callerInfo;
     const inputUuid = buildFollowupInputUuid(interventions);
     const includeFullContext = task.needsFullContextReinjection === true;
@@ -601,6 +603,7 @@ export class TaskTurnInputBuilder {
     ctx: PreparedContext | undefined,
   ): void {
     recordContextInjection(task, ctx?.combinedContextItems ?? [], { full: true });
+    if (ctx?.combinedContextItems.some(item => item.key === "reply_language")) task.lastInjectedReplyLanguage = task.replyLanguage;
     task.lastInjectedClaudeSessionId = task.codexThreadId;
     if (task.callerInfo) {
       task.lastInjectedCallerInfo = task.callerInfo;
@@ -615,6 +618,7 @@ export class TaskTurnInputBuilder {
     currentCallerInfo: Task["callerInfo"],
     ctx: FollowupContext,
   ): void {
+    if (ctx.contextItems.some(item => item.key === "reply_language")) task.lastInjectedReplyLanguage = task.replyLanguage;
     task.lastInjectedClaudeSessionId = task.codexThreadId;
     if (currentCallerInfo) {
       task.lastInjectedCallerInfo = currentCallerInfo;
@@ -624,3 +628,4 @@ export class TaskTurnInputBuilder {
     }
   }
 }
+import { updateReplyLanguage } from "../context/reply_language.js";

@@ -117,7 +117,7 @@ describe("card work runtime and internal MCP integration", () => {
         return { type: "ack", status: "ok" };
       },
     };
-    runtime = await createCardDispatchRuntime({ defaultExecutionNodeId:()=>"node-a",
+    runtime = await createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined, defaultExecutionNodeId:()=>"node-a",
       sqlResolver: { resolveSql: async () => h.liveSql, close: async () => undefined },
       router: router as never,
       bridge: bridge as never,

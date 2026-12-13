@@ -37,10 +37,34 @@ function setup(persistent = false) {
   const turn = (context?: InterventionMessage["context"]) => builder.prepareFollowupTurnInput(task, agent, [{ text: "계속", user: "user", context }]);
   const keepalive = () => builder.prepareFollowupTurnInput(task, agent, [{ text: "유지", user: "scheduler", purpose: "cache_keepalive" }]);
   const initial = () => builder.prepareInitialTurnInput(task, agent);
-  return { task, turn, keepalive, initial, setCards: (value: typeof cards) => { cards = value; }, setStatus: (status: string) => { cards = [{ ...cards[0]!, status }]; }, setTime: (value: string) => { collectedAt = value; }, setCpu: (value: number) => { cpu = value; }, setReplacement: (value: string | null) => { replacement = value; } };
+  return { task, builder, turn, keepalive, initial, setCards: (value: typeof cards) => { cards = value; }, setStatus: (status: string) => { cards = [{ ...cards[0]!, status }]; }, setTime: (value: string) => { collectedAt = value; }, setCpu: (value: number) => { cpu = value; }, setReplacement: (value: string | null) => { replacement = value; } };
 }
 
 describe("follow-up context deduplication", () => {
+  it.each([["en", "English"], ["ko", "Korean"], [undefined, undefined]] as const)("injects the initial reply language %s", async (language, name) => {
+    const s = setup();
+    s.task.replyLanguage = language;
+    const input = await s.initial();
+    if (name) expect(input.prompt).toContain(`language setting is ${name}`);
+    else expect(input.prompt).not.toContain("<reply_language>");
+  });
+
+  it("keeps the last human language through system notices and reinjects full context", async () => {
+    const s = setup();
+    s.task.callerInfo = { source: "browser", email: "a@example.com", language: "en" };
+    s.task.replyLanguage = "en";
+    await s.initial();
+    const changed = await s.builder.prepareFollowupTurnInput(s.task, agent, [
+      { text: "안녕", user: "user", callerInfo: { source: "browser", language: "ko" } },
+      { text: "notice", user: "system", callerInfo: { source: "system" } },
+    ]);
+    expect(changed.prompt).toContain("language setting is Korean (ko)");
+    expect(s.task.replyLanguage).toBe("ko");
+    expect(s.task.callerInfo.email).toBe("a@example.com");
+    expect((await s.turn()).prompt).not.toContain("<reply_language>");
+    s.task.needsFullContextReinjection = true;
+    expect((await s.turn()).prompt).toContain("language setting is Korean (ko)");
+  });
   it("sends assigned cards again only when they change or reappear", async () => {
     const s = setup();
     expect((await s.turn()).prompt).toContain("<assigned_cards>");
