@@ -1,0 +1,567 @@
+"""카드 #2527 아이패드 검색대: 834x1210과 1210x834에서 두 칸, 미리보기, 대화를 캡처하고 화면이 섰는지 본다."""
+from pathlib import Path
+
+from playwright.sync_api import expect
+
+ROOT = Path(__file__).resolve().parents[3]
+HEIGHTS = {834: 1210, 1210: 834}
+# 화면 키보드를 흉내 내 줄인 높이. 짧은 변이 600 미만이면 앱이 폰 배치로 바뀌므로 넘기지 않는다.
+KEYBOARD_HEIGHTS = {834: 850, 1210: 610}
+WIDTHS = [834, 1210]
+THEMES = ['light', 'dark']
+ENTRY = 'section=entryShell&safeArea=fixture'
+QUERY = 'sample'
+AUTH_ROUTE = '**/api/auth/status'
+BAND_FIRST = '공개 띠 세션 1'
+BAND_SECOND = '공개 띠 세션 2'
+
+ALLOW = (
+    {
+        'rule': 'console-error',
+        'selector': 'console',
+        'why': '검색대 뒤에 마운트된 보드 견본이 외부 초상화 주소를 불러 이름 풀이에 실패한다. 검색대와 무관한 기존 견본 자원이다.',
+    },
+    {
+        'rule': 'contrast',
+        'selector': '[data-testid="user-message-text"]',
+        'why': '대화의 사용자 말풍선은 흰 글자와 accent 바탕을 쓰는 기존 UserMessage 조합이다. 이 카드에서 말풍선 색을 바꾸지 않는다.',
+    },
+    {
+        'rule': 'contrast',
+        'selector': '[data-testid="search-session-row"] [style*="ionicons"]',
+        'why': '행 발췌 앞의 원천 아이콘 글리프다. 글자가 아닌 아이콘이며 공통 textMuted 색으로 3:1을 넘는다(기존 SessionSearchRow 표현을 바꾸지 않는다).',
+    },
+)
+MODAL_OVERLAY_ALLOW = (
+    {
+        'rule': 'contrast',
+        'selector': '#root :not([data-testid="app-modal-viewport"] *)',
+        'why': '필터 창이나 근거 시트의 막이 뒤 검색대를 덮어 화소 대비가 실제 글자색과 다르게 잡힌다. 창 자체의 글자와 단추는 시나리오가 따로 확인한다.',
+    },
+    {
+        'rule': 'overlap',
+        'selector': '#root :not([data-testid="app-modal-viewport"] *)',
+        'why': '필터 창과 근거 시트가 뒤 검색대 위에 놓여 감사가 겹침으로 잡는다(운영과 같은 모달 오버레이).',
+    },
+)
+SHEET_CHECK_ALLOW = (
+    {
+        'rule': 'contrast',
+        'selector': '[data-testid="search-band-evidence-check"]',
+        'why': '지금 일치 선택 표시로 쓰는 체크 아이콘이다. 글자가 아니라 아이콘이며 공통 accent 색으로 3:1을 넘는다.',
+    },
+)
+BOARD_ALLOW = tuple(
+    {
+        'rule': rule,
+        'selector': '#root, #root *',
+        'why': '검색대를 닫은 뒤의 원래 보드·서랍 화면이다. 이 화면은 검색대 카드가 바꾸는 표면이 아니며, 떠 있는 세션 입력창이 보드 카드 위를 지나는 운영과 같은 오버레이와 그 아래 반투명 유리 때문에 화소 대비가 낮게 잡힌다(휴대폰 검색 화면 검수에서도 같은 이유로 허용한다).',
+    }
+    for rule in ('contrast', 'overlap', 'row-mismatch')
+)
+
+
+def load_shell(page, ctx, sample='1'):
+    page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
+    theme = '&theme=dark' if ctx['theme'] == 'dark' else ''
+    page.goto(
+        f"{ctx['base_url']}/assets/ios-components/index.html?{ENTRY}&searchSample={sample}{theme}",
+        wait_until='load',
+    )
+    page.wait_for_timeout(2600)
+    page.evaluate('async () => { await document.fonts.ready; }')
+
+
+def enter_desk(page, query=QUERY, wait_rows=True):
+    entry = page.get_by_test_id('session-search-input').filter(visible=True).first
+    expect(entry).to_be_visible(timeout=15000)
+    entry.click()
+    field = page.get_by_test_id('session-search-input').filter(visible=True).first
+    expect(field).to_be_visible(timeout=10000)
+    field.fill(query)
+    if query and wait_rows:
+        page.wait_for_timeout(1800)
+    return field
+
+
+def open_desk(page, ctx, sample='1', query=QUERY, wait_rows=True):
+    load_shell(page, ctx, sample)
+    return enter_desk(page, query, wait_rows)
+
+
+def box(node):
+    value = node.bounding_box()
+    assert value, node
+    return value
+
+
+def panel(page, test_id):
+    return page.get_by_test_id(test_id).filter(visible=True).first
+
+
+def desk_chat(page):
+    """검색대 오른쪽 칸의 대화. 1210에는 폴더 작업면의 채팅 칸도 DOM에 있어 칸 안으로 좁힌다."""
+    return page.get_by_test_id('search-conversation-panel').get_by_test_id('tablet-chat-header')
+
+
+def rows(page):
+    return page.get_by_test_id('search-session-row').filter(visible=True)
+
+
+def row(page, title):
+    return rows(page).filter(has_text=title).first
+
+
+def assert_desk(page, ctx):
+    desk = box(panel(page, 'search-desk'))
+    left = box(panel(page, 'search-list-panel'))
+    right = box(panel(page, 'search-conversation-panel'))
+    assert desk['x'] >= 11 and desk['x'] + desk['width'] <= ctx['width'] - 11, desk
+    assert abs(left['y'] - right['y']) <= 1, (left, right)
+    assert abs(left['height'] - right['height']) <= 1, (left, right)
+    assert left['width'] >= 280 and right['width'] >= 300, (left, right)
+    assert left['x'] + left['width'] <= right['x'] + 2, (left, right)
+    assert right['x'] + right['width'] <= ctx['width'] - 11, (left, right)
+    assert page.evaluate('document.scrollingElement.scrollWidth') <= ctx['width'] + 1, '문서 가로 넘침'
+    return desk, left, right
+
+
+def assert_headers(page):
+    left = box(panel(page, 'search-list-header'))
+    chat = desk_chat(page).filter(visible=True)
+    right = box(chat.first if chat.count() else panel(page, 'search-preview-header'))
+    assert abs(left['y'] - right['y']) <= 1, (left, right)
+    assert abs(left['height'] - right['height']) <= 1, (left, right)
+
+
+def assert_controls(page):
+    conversation_open = desk_chat(page).filter(visible=True).count() > 0
+    test_ids = ('search-desk-close',) if conversation_open else ('search-desk-close', 'search-preview-open')
+    for test_id in test_ids:
+        control = box(panel(page, test_id))
+        assert control['height'] >= 44, (test_id, control)
+    assert panel(page, 'session-search-input').is_editable()
+    for label in ('이름과 폴더 검색', '대화 내용 검색'):
+        assert page.get_by_role('tab', name=label, exact=True).filter(visible=True).count() == 1, label
+
+
+def assert_preview(page, ctx, title, matches=None):
+    desk, left, right = assert_desk(page, ctx)
+    assert left['width'] >= 320 and right['width'] >= 320, (left, right)
+    assert_headers(page)
+    assert_controls(page)
+    expect(panel(page, 'search-preview-title')).to_have_text(title)
+    assert box(panel(page, 'search-preview-title'))['x'] >= right['x'] - 1
+    assert box(panel(page, 'search-preview-meta'))['x'] >= right['x'] - 1
+    open_button = box(panel(page, 'search-preview-open'))
+    assert open_button['y'] + open_button['height'] <= right['y'] + right['height'] - 11, (open_button, right)
+    if matches is not None:
+        found = page.get_by_test_id('search-preview-match').filter(visible=True)
+        assert found.count() == matches, (found.count(), matches)
+        for index in range(found.count()):
+            item = box(found.nth(index))
+            assert item['x'] >= right['x'] - 1 and item['x'] + item['width'] <= right['x'] + right['width'] + 1, (index, item)
+    assert page.get_by_test_id('search-preview-empty').filter(visible=True).count() == 0
+    return desk, left, right
+
+
+def assert_overlay_closed(page):
+    overlay = page.get_by_test_id('task-workspace-overlay').first
+    assert overlay.evaluate('el => getComputedStyle(el).pointerEvents') == 'none'
+    assert overlay.get_attribute('aria-modal') != 'true'
+
+
+def empty_input(page, ctx):
+    open_desk(page, ctx, query='', wait_rows=False)
+    desk, left, _ = assert_desk(page, ctx)
+    expect(panel(page, 'search-preview-empty')).to_have_text('세션을 선택하세요.')
+    assert page.get_by_test_id('search-preview-title').filter(visible=True).count() == 0
+    assert page.evaluate('document.activeElement && document.activeElement.tagName') == 'INPUT'
+    return None
+
+
+def loading(page, ctx):
+    open_desk(page, ctx, sample='loading', wait_rows=False)
+    page.wait_for_timeout(900)
+    assert_desk(page, ctx)
+    expect(panel(page, 'search-preview-empty')).to_have_text('세션을 선택하세요.')
+    return None
+
+
+def results(page, ctx):
+    open_desk(page, ctx)
+    assert_preview(page, ctx, '담당 카드에 연결된 공개 세션', matches=3)
+    assert rows(page).count() >= 7
+    assert rows(page).filter(has=page.get_by_text('담당 카드에 연결된 공개 세션', exact=True)).count() == 1
+    return None
+
+
+def select_second(page, ctx):
+    open_desk(page, ctx)
+    listing = panel(page, 'session-search-results')
+    before = listing.evaluate('el => el.scrollTop')
+    row(page, '검토가 필요한 공개 세션').click()
+    page.wait_for_timeout(700)
+    assert_preview(page, ctx, '검토가 필요한 공개 세션', matches=1)
+    assert desk_chat(page).filter(visible=True).count() == 0
+    assert_overlay_closed(page)
+    after = listing.evaluate('el => el.scrollTop')
+    assert abs(after - before) <= 2, (before, after)
+    return None
+
+
+def expand(page, ctx):
+    open_desk(page, ctx)
+    target = row(page, '담당 카드에 연결된 공개 세션')
+    target.get_by_test_id('search-session-row-expand').click()
+    page.wait_for_timeout(700)
+    assert page.get_by_test_id('search-session-match').filter(visible=True).count() == 3
+    assert_preview(page, ctx, '담당 카드에 연결된 공개 세션', matches=3)
+    return None
+
+
+def scope_name(page, ctx):
+    open_desk(page, ctx)
+    page.get_by_role('tab', name='이름과 폴더 검색', exact=True).filter(visible=True).click()
+    page.wait_for_timeout(1500)
+    assert_desk(page, ctx)
+    assert page.get_by_role('tab', name='이름과 폴더 검색', exact=True).filter(visible=True).count() == 1
+    assert rows(page).count() >= 1
+    return None
+
+
+def many_matches(page, ctx):
+    open_desk(page, ctx, sample='band12')
+    expect(panel(page, 'search-preview-title')).to_have_text(BAND_FIRST)
+    assert_preview(page, ctx, BAND_FIRST, matches=6)
+    assert page.get_by_test_id('search-preview-source').filter(visible=True).count() == 6
+    return None
+
+
+def empty_results(page, ctx):
+    open_desk(page, ctx, sample='empty')
+    expect(page.get_by_text('검색 결과가 없습니다', exact=True).filter(visible=True)).to_be_visible(timeout=15000)
+    assert_desk(page, ctx)
+    expect(panel(page, 'search-preview-empty')).to_have_text('세션을 선택하세요.')
+    return None
+
+
+def error(page, ctx):
+    open_desk(page, ctx, sample='error')
+    expect(page.get_by_text('검색하지 못했습니다', exact=True).filter(visible=True)).to_be_visible(timeout=15000)
+    assert_desk(page, ctx)
+    expect(panel(page, 'search-preview-empty')).to_have_text('세션을 선택하세요.')
+    return None
+
+
+def filter_window(page, ctx):
+    open_desk(page, ctx)
+    page.get_by_label('검색 필터', exact=True).filter(visible=True).first.click()
+    surface = page.get_by_test_id('search-filter-surface').filter(visible=True).first
+    expect(surface).to_be_visible(timeout=5000)
+    page.wait_for_timeout(700)
+    viewport = page.evaluate('({width: window.innerWidth, height: window.innerHeight})')
+    for label in ('검색 필터 초기화', '검색 필터 적용'):
+        control = box(surface.get_by_label(label, exact=True))
+        assert control['y'] >= -1 and control['y'] + control['height'] <= viewport['height'] + 1, (label, control)
+        assert control['x'] >= -1 and control['x'] + control['width'] <= viewport['width'] + 1, (label, control)
+    surface.get_by_label('검색 필터 적용', exact=True).click()
+    page.wait_for_timeout(700)
+    expect(page.get_by_test_id('search-filter-surface').filter(visible=True)).to_have_count(0)
+    for key in ('Escape', 'Enter'):
+        page.get_by_label('검색 필터', exact=True).filter(visible=True).first.click()
+        expect(page.get_by_test_id('search-filter-surface').filter(visible=True)).to_have_count(1)
+        page.wait_for_timeout(700)
+        page.keyboard.press(key)
+        page.wait_for_timeout(500)
+        expect(page.get_by_test_id('search-filter-surface').filter(visible=True)).to_have_count(0)
+        active = page.evaluate('''() => {
+            const el = document.activeElement;
+            return el && el.getAttribute('aria-label');
+        }''')
+        assert active == '검색 필터', (key, active)
+    return None
+
+
+def source_dialog(page, ctx):
+    open_desk(page, ctx)
+    page.get_by_test_id('search-preview-source').filter(visible=True).first.click()
+    dialog = panel(page, 'search-arrival-record-full')
+    expect(dialog).to_be_visible(timeout=8000)
+    page.wait_for_timeout(700)
+    assert '원문 보기 예시 본문 sample' in dialog.inner_text()
+    page.get_by_test_id('search-arrival-close-record').filter(visible=True).click()
+    page.wait_for_timeout(500)
+    expect(page.get_by_test_id('search-arrival-record-full').filter(visible=True)).to_have_count(0)
+    assert_desk(page, ctx)
+    page.get_by_test_id('search-preview-source').filter(visible=True).first.click()
+    expect(page.get_by_test_id('search-arrival-record-full').filter(visible=True)).to_have_count(1)
+    page.wait_for_timeout(700)
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(500)
+    expect(page.get_by_test_id('search-arrival-record-full').filter(visible=True)).to_have_count(0)
+    assert page.evaluate('''() => {
+        const el = document.activeElement;
+        return el && el.getAttribute('data-testid');
+    }''') == 'search-preview-source'
+    return None
+
+
+def open_conversation(page, ctx):
+    open_desk(page, ctx, sample='band12')
+    expect(panel(page, 'search-preview-title')).to_have_text(BAND_FIRST)
+    panel(page, 'search-preview-open').click()
+    expect(desk_chat(page).filter(visible=True).first).to_be_visible(timeout=15000)
+    page.wait_for_timeout(1800)
+    expect(page.get_by_test_id('search-conversation-panel').get_by_test_id('tablet-chat-title').filter(visible=True).first).to_have_text(BAND_FIRST)
+    assert rows(page).count() >= 6
+    assert_overlay_closed(page)
+    return None
+
+
+def arrival_bubble(page):
+    return page.locator('[data-testid="user-message-bubble"]').filter(visible=True).filter(
+        has_text=f'{BAND_FIRST}의 도착 지점입니다',
+    ).first
+
+
+def assert_highlighted(bubble):
+    border = bubble.evaluate(
+        '''el => ({
+            width: getComputedStyle(el).borderTopWidth,
+            color: getComputedStyle(el).borderTopColor,
+            style: getComputedStyle(el).borderTopStyle,
+        })'''
+    )
+    assert border['width'] == '2px', border
+    assert border['style'] == 'solid', border
+    assert border['color'] not in ('rgba(0, 0, 0, 0)', 'transparent'), border
+
+
+def conversation_arrival(page, ctx):
+    open_conversation(page, ctx)
+    bubble = arrival_bubble(page)
+    expect(bubble).to_be_visible(timeout=8000)
+    assert_highlighted(bubble)
+    assert_desk(page, ctx)
+    chat = box(panel(page, 'search-conversation-panel'))
+    bubble_box = box(bubble)
+    assert bubble_box['x'] >= chat['x'] - 1 and bubble_box['x'] + bubble_box['width'] <= chat['x'] + chat['width'] + 1, (chat, bubble_box)
+    assert_headers(page)
+    evidence = panel(page, 'search-desk-evidence')
+    expect(evidence).to_be_visible()
+    assert evidence.inner_text().strip() in ('근거 1/6', '1/6'), evidence.inner_text()
+    assert box(evidence)['height'] >= 44
+    return None
+
+
+def evidence_sheet(page, ctx):
+    open_conversation(page, ctx)
+    panel(page, 'search-desk-evidence').click()
+    sheet = page.get_by_test_id('search-band-evidence-match').filter(visible=True)
+    expect(sheet.first).to_be_visible(timeout=5000)
+    page.wait_for_timeout(700)
+    assert sheet.count() == 6, sheet.count()
+    viewport = page.evaluate('({width: window.innerWidth, height: window.innerHeight})')
+    for index in range(sheet.count()):
+        item = box(sheet.nth(index))
+        assert item['x'] >= -1 and item['x'] + item['width'] <= viewport['width'] + 1, (index, item)
+    page.get_by_test_id('search-band-evidence-close').filter(visible=True).click()
+    page.wait_for_timeout(500)
+    expect(page.get_by_test_id('search-band-evidence-match').filter(visible=True)).to_have_count(0)
+    expect(panel(page, 'tablet-chat-header')).to_be_visible()
+    panel(page, 'search-desk-evidence').click()
+    expect(page.get_by_test_id('search-band-evidence-match').filter(visible=True)).to_have_count(6)
+    page.wait_for_timeout(700)
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(500)
+    expect(page.get_by_test_id('search-band-evidence-match').filter(visible=True)).to_have_count(0)
+    assert page.evaluate('''() => {
+        const el = document.activeElement;
+        return el && el.getAttribute('data-testid');
+    }''') == 'search-desk-evidence'
+    return None
+
+
+def conversation_then_row(page, ctx):
+    open_conversation(page, ctx)
+    expect(arrival_bubble(page)).to_be_visible(timeout=8000)
+    row(page, BAND_SECOND).click()
+    page.wait_for_timeout(900)
+    assert desk_chat(page).filter(visible=True).count() == 0
+    assert_preview(page, ctx, BAND_SECOND, matches=1)
+    assert page.get_by_test_id('search-conversation-panel').get_by_test_id('user-message-bubble').filter(
+        has_text=f'{BAND_FIRST}의 도착 지점입니다',
+    ).count() == 0
+    return None
+
+
+def splitter(page, target, ctx, expect_left=None):
+    handle = panel(page, 'splitter-touch-zone')
+    handle_box = box(handle)
+    y = handle_box['y'] + handle_box['height'] / 2
+    page.mouse.move(handle_box['x'] + handle_box['width'] / 2, y)
+    page.mouse.down()
+    page.mouse.move(target, y)
+    page.mouse.up()
+    page.wait_for_timeout(800)
+    desk, left, right = assert_desk(page, ctx)
+    assert_headers(page)
+    if expect_left == 'narrow':
+        assert left['width'] <= 340, left
+    if expect_left == 'wide':
+        assert right['width'] <= 380, right
+    return None
+
+
+def splitter_left(page, ctx):
+    open_desk(page, ctx)
+    splitter(page, 20, ctx, expect_left='narrow')
+    return None
+
+
+def splitter_right(page, ctx):
+    open_desk(page, ctx)
+    splitter(page, ctx['width'] - 20, ctx, expect_left='wide')
+    return None
+
+
+def keyboard_preview(page, ctx):
+    open_desk(page, ctx)
+    field = panel(page, 'session-search-input')
+    field.click()
+    field.fill(QUERY)
+    height = KEYBOARD_HEIGHTS[ctx['width']]
+    page.set_viewport_size({'width': ctx['width'], 'height': height})
+    page.wait_for_timeout(700)
+    open_button = box(panel(page, 'search-preview-open'))
+    assert open_button['y'] + open_button['height'] <= height - 1, open_button
+    assert box(panel(page, 'search-list-header'))['y'] >= -1
+    return None
+
+
+def keyboard_conversation(page, ctx):
+    open_conversation(page, ctx)
+    composer = page.get_by_test_id('search-conversation-panel').get_by_test_id(
+        'chat-composer-text-input').filter(visible=True).first
+    expect(composer).to_be_visible(timeout=8000)
+    composer.click()
+    page.keyboard.type('검색대 대화 입력')
+    height = KEYBOARD_HEIGHTS[ctx['width']]
+    page.set_viewport_size({'width': ctx['width'], 'height': height})
+    page.wait_for_timeout(700)
+    composer_box = box(composer)
+    assert composer_box['y'] + composer_box['height'] <= height - 1, composer_box
+    expect(panel(page, 'search-desk-evidence')).to_be_visible()
+    return None
+
+
+def focus_return(page, ctx):
+    load_shell(page, ctx)
+    entry = page.get_by_test_id('session-search-input').filter(visible=True).first
+    expect(entry).to_be_visible(timeout=15000)
+    entry.click()
+    expect(panel(page, 'search-desk')).to_be_visible(timeout=10000)
+    page.wait_for_timeout(600)
+    opened = page.evaluate(
+        '''() => ({testid: document.activeElement && document.activeElement.getAttribute('data-testid')})'''
+    )
+    assert opened['testid'] == 'session-search-input', opened
+    page.keyboard.press('Tab')
+    page.wait_for_timeout(200)
+    tabbed = page.evaluate('''() => {
+        const el = document.activeElement;
+        return {
+            inDesk: !!el && !!el.closest('[data-testid="search-desk"]'),
+            inOrigin: !!el && !!el.closest('[data-testid="search-desk-origin"]'),
+        };
+    }''')
+    assert tabbed['inDesk'] and not tabbed['inOrigin'], tabbed
+    page.get_by_test_id('search-desk-close').click()
+    page.wait_for_timeout(900)
+    expect(page.get_by_test_id('search-desk').filter(visible=True)).to_have_count(0)
+    back = page.evaluate('''() => {
+        const el = document.activeElement;
+        return {
+            testid: el && el.getAttribute('data-testid'),
+            visible: !!(el && el.getClientRects().length),
+            inDesk: !!el && !!el.closest('[data-testid="search-desk"]'),
+        };
+    }''')
+    assert back['testid'] == 'session-search-input' and back['visible'] and not back['inDesk'], back
+    expect(page.get_by_test_id('search-desk').filter(visible=True)).to_have_count(0)
+    return None
+
+
+def rotate(page, ctx):
+    open_desk(page, ctx)
+    row(page, '보관된 공개 세션').click()
+    page.wait_for_timeout(700)
+    expect(panel(page, 'search-preview-title')).to_have_text('보관된 공개 세션')
+    other = 1210 if ctx['width'] == 834 else 834
+    rotated = {**ctx, 'width': other}
+    page.set_viewport_size({'width': other, 'height': HEIGHTS[other]})
+    page.wait_for_timeout(1800)
+    assert panel(page, 'session-search-input').input_value() == QUERY
+    assert_preview(page, rotated, '보관된 공개 세션', matches=1)
+    panel(page, 'search-preview-open').click()
+    expect(desk_chat(page).filter(visible=True).first).to_be_visible(timeout=15000)
+    page.wait_for_timeout(1500)
+    page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
+    page.wait_for_timeout(1800)
+    assert_desk(page, ctx)
+    assert panel(page, 'session-search-input').input_value() == QUERY
+    expect(desk_chat(page).filter(visible=True).first).to_be_visible()
+    assert page.get_by_test_id('search-preview-title').filter(visible=True).count() == 0
+    return None
+
+
+def closed_scroll(page, ctx):
+    load_shell(page, ctx)
+    board = page.get_by_test_id('card-board').filter(visible=True).first
+    expect(board).to_be_visible(timeout=15000)
+    board.evaluate('el => { el.scrollLeft = 240; }')
+    page.wait_for_timeout(300)
+    before = board.evaluate('el => el.scrollLeft')
+    assert before > 0, before
+    enter_desk(page)
+    expect(panel(page, 'search-desk')).to_be_visible()
+    panel(page, 'search-desk-close').click()
+    page.wait_for_timeout(900)
+    expect(page.get_by_test_id('search-desk').filter(visible=True)).to_have_count(0)
+    board = page.get_by_test_id('card-board').filter(visible=True).first
+    after = board.evaluate('el => el.scrollLeft')
+    assert after > 0 and abs(after - before) <= 16, (before, after)
+    assert page.get_by_test_id('tablet-main-title').filter(visible=True).count() >= 1
+    return None
+
+
+def auth(context, ctx):
+    context.route(AUTH_ROUTE, lambda route: route.fulfill(json={'authenticated': True}))
+
+
+def scenario(probe):
+    probe.serve(ROOT / 'unified-dashboard/dist')
+    probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
+    probe.before_page(auth)
+    probe.state('empty-input', empty_input, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('loading', loading, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('results', results, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('select-second', select_second, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('expand', expand, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('scope-name', scope_name, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('many-matches', many_matches, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('empty-results', empty_results, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('error', error, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('filter', filter_window, widths=WIDTHS, themes=THEMES, allow=ALLOW + MODAL_OVERLAY_ALLOW)
+    probe.state('source-dialog', source_dialog, widths=WIDTHS, themes=['light'], allow=ALLOW + MODAL_OVERLAY_ALLOW)
+    probe.state('conversation-arrival', conversation_arrival, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('evidence-sheet', evidence_sheet, widths=WIDTHS, themes=['light'], allow=ALLOW + MODAL_OVERLAY_ALLOW + SHEET_CHECK_ALLOW)
+    probe.state('conversation-then-row', conversation_then_row, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('splitter-left', splitter_left, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('splitter-right', splitter_right, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('keyboard-preview', keyboard_preview, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('keyboard-conversation', keyboard_conversation, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('focus-return', focus_return, widths=WIDTHS, themes=['light'], allow=ALLOW + BOARD_ALLOW)
+    probe.state('rotate', rotate, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('closed-scroll', closed_scroll, widths=WIDTHS, themes=['light'], allow=ALLOW + BOARD_ALLOW)

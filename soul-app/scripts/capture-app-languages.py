@@ -289,8 +289,6 @@ def verify_shell(page, base, output, results):
             label = f"r5-{lang}-ipad-{width}"
             sidebar = page.get_by_test_id("sidebar-main-list")
             menu = page.get_by_test_id("tablet-main-header").get_by_role("button", name=TABLET_MENU[lang], exact=True)
-            feed_header = page.get_by_test_id("tablet-feed-header")
-            search_button = feed_header.get_by_role("button", name=SEARCH_PLACEHOLDER[lang], exact=True)
             if width == 834:
                 page.screenshot(path=output / f"{label}-main.png")
                 menu.click()
@@ -306,21 +304,21 @@ def verify_shell(page, base, output, results):
             field = page.get_by_test_id("session-search-input")
             if width == 834:
                 daily.click()
-                no_hangul(search_button)
-                search_button.click()
+                field = page.get_by_test_id("session-search-input").filter(visible=True).first
             expect(field).to_be_visible()
             expect(field).to_have_attribute("aria-label", search[lang])
             expect(field).to_have_attribute("placeholder", SEARCH_PLACEHOLDER[lang])
-            if width == 1210:
-                expect(search_button).to_have_count(0)
-                field.click()
-            close = feed_header.get_by_role("button", name=close_search[lang], exact=True)
-            no_hangul(feed_header)
+            no_hangul(field)
+            field.click()
+            desk_field = page.get_by_test_id("session-search-input").filter(visible=True).first
+            expect(desk_field).to_have_attribute("aria-label", search[lang])
+            close = page.get_by_test_id("search-desk-close")
+            no_hangul(page.get_by_test_id("search-list-header"))
             if lang == "en" and width == 834:
-                search_checks["capture_feed_search"](page, feed_header, field, output / "r7-10b-en-ipad-834-feed-search-header.png")
+                search_checks["capture_feed_search"](page, page.get_by_test_id("search-list-header"), desk_field, output / "r7-10b-en-ipad-834-feed-search-header.png")
             results[label] = {"title": card[lang], "newFolder": create, "search": search[lang], "close": close_search[lang]}
             if width == 834:
-                field.screenshot(path=output / f"{label}-search.png")
+                desk_field.screenshot(path=output / f"{label}-search.png")
             close.click()
             if lang == "en":
                 if width == 834:
@@ -334,7 +332,9 @@ def verify_shell(page, base, output, results):
                 expect(sidebar.get_by_text(empty["zh-Hans"], exact=True)).to_have_count(1)
                 if width == 834:
                     page.get_by_test_id("settings-modal-close").click()
-                    feed_header.get_by_role("button", name=SEARCH_PLACEHOLDER["zh-Hans"], exact=True).click()
+                    daily.click()
+                    page.get_by_test_id("session-search-input").filter(visible=True).first.click()
+                    field = page.get_by_test_id("session-search-input").filter(visible=True).first
                 expect(field).to_have_attribute("aria-label", search["zh-Hans"])
                 results[f"r5-ipad-live-{width}"] = True
 

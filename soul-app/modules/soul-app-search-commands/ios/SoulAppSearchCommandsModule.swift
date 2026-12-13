@@ -7,12 +7,22 @@ public final class SoulAppSearchCommandsModule: Module {
 
     View(SoulAppSearchCommandsView.self) {
       Events("onCommand")
+      Prop("resultKeysEnabled") { (view: SoulAppSearchCommandsView, enabled: Bool) in
+        view.resultKeysEnabled = enabled
+      }
     }
   }
 }
 
 public final class SoulAppSearchCommandsView: ExpoView {
   let onCommand = EventDispatcher()
+  var resultKeysEnabled = true {
+    didSet {
+      if oldValue != resultKeysEnabled {
+        reloadKeyCommands()
+      }
+    }
+  }
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -23,14 +33,27 @@ public final class SoulAppSearchCommandsView: ExpoView {
   }
 
   public override var keyCommands: [UIKeyCommand]? {
-    [
+    var commands = [
       makeCommand("k", modifiers: .command, title: "세션 검색"),
       makeCommand("f", modifiers: .command, title: "세션 검색"),
+    ]
+    guard resultKeysEnabled else {
+      return commands
+    }
+    commands.append(contentsOf: [
       makeCommand(UIKeyCommand.inputUpArrow, title: "이전 검색 결과"),
       makeCommand(UIKeyCommand.inputDownArrow, title: "다음 검색 결과"),
       makeCommand("\r", title: "검색 결과 열기"),
       makeCommand(UIKeyCommand.inputEscape, title: "검색 닫기"),
-    ]
+    ])
+    return commands
+  }
+
+  private func reloadKeyCommands() {
+    guard isFirstResponder else {
+      return
+    }
+    reloadInputViews()
   }
 
   public override func didMoveToWindow() {

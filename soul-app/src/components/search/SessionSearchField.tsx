@@ -20,6 +20,7 @@ export const SessionSearchField = forwardRef<TextInput, {
   autoFocus?: boolean;
   onSubmitEditing?: TextInputProps['onSubmitEditing'];
   onFocus?: TextInputProps['onFocus'];
+  onBlur?: TextInputProps['onBlur'];
   placeholder?: string;
   testID?: string;
   accessibilityLabel?: string;
@@ -33,6 +34,7 @@ export const SessionSearchField = forwardRef<TextInput, {
   autoFocus = false,
   onSubmitEditing,
   onFocus,
+  onBlur,
   placeholder,
   testID = 'session-search-input',
   accessibilityLabel,
@@ -65,6 +67,7 @@ export const SessionSearchField = forwardRef<TextInput, {
           onChangeText={onChangeText}
           onSubmitEditing={onSubmitEditing}
           onFocus={onFocus}
+          onBlur={onBlur}
         />
         {value && !onFilterPress ? (
           <GlassButton

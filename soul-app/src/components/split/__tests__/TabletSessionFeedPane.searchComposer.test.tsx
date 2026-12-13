@@ -3,6 +3,7 @@ jest.mock('../../../hooks/useSessionSearch', () => ({ useSessionSearch: () => mo
 
 import { act, render, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
+import { DuoSideBandContext } from '../../../navigation/tabContract';
 import { SearchScreen } from '../../../screens/SearchScreen';
 import { useSearchStore } from '../../../store/searchStore';
 import { useUIStore } from '../../../store/uiStore';
@@ -29,10 +30,14 @@ function prepare({ query, hasRows }: (typeof states)[number]) {
   useUIStore.setState({ floatingComposerBottomInset: 140 });
 }
 
-test.each(states)('태블릿 오른쪽 판의 검색은 $name 화면의 목록 끝에 입력창 여백을 그린다', async (state) => {
+test.each(states)('듀오 오른쪽 판의 검색은 $name 화면의 목록 끝에 입력창 여백을 그린다', async (state) => {
   prepare(state);
   useSearchStore.getState().openTabletSearch();
-  const screen = render(<TabletSessionFeedPane />);
+  const screen = render(
+    <DuoSideBandContext.Provider value={true}>
+      <TabletSessionFeedPane />
+    </DuoSideBandContext.Provider>,
+  );
 
   const spacer = within(screen.getByTestId('session-search-results')).getByTestId('search-home-composer-spacer');
   expect(StyleSheet.flatten(spacer.props.style)).toMatchObject({ height: 140 });

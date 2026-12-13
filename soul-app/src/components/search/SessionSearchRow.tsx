@@ -37,6 +37,7 @@ export function SessionSearchRowView({
   expanded = false,
   titlePending = false,
   onOpen,
+  onSelect,
   onToggleExpanded,
   onOpenSource,
 }: {
@@ -50,6 +51,8 @@ export function SessionSearchRowView({
   expanded?: boolean;
   titlePending?: boolean;
   onOpen(match: SessionSearchMatch | null): void;
+  /** 행 자체를 눌렀을 때. 없으면 대표 일치를 바로 연다. */
+  onSelect?: () => void;
   onToggleExpanded(): void;
   onOpenSource(match: SessionSearchMatch): void;
 }) {
@@ -92,7 +95,7 @@ export function SessionSearchRowView({
         accessibilityRole="button"
         accessibilityLabel={display.accessibilityLabel}
         accessibilityState={{ selected }}
-        onPress={() => onOpen(display.representative ?? null)}
+        onPress={onSelect ?? (() => onOpen(display.representative ?? null))}
         style={styles.pressable}
       >
         <View style={styles.row}>

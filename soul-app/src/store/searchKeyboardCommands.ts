@@ -1,8 +1,23 @@
+import { useUIStore } from './uiStore';
 import { useSearchStore } from './searchStore';
 
 export interface SearchKeyboardCommand {
   input: string;
   command: boolean;
+}
+
+/** 결과 키(위아래, Enter, Esc)를 받아도 되는 상태. ⌘K·⌘F는 언제나 듣는다. */
+export function searchResultKeysEnabled(input: {
+  tabletActive: boolean;
+  filterModalOpen: boolean;
+  searchInputFocused: boolean;
+  conversationOpen: boolean;
+  overlayVisible: boolean;
+}): boolean {
+  return input.tabletActive
+    && !input.filterModalOpen
+    && !input.overlayVisible
+    && !(input.conversationOpen && !input.searchInputFocused);
 }
 
 export function applySearchKeyboardCommand(
@@ -14,7 +29,16 @@ export function applySearchKeyboardCommand(
     store.requestSearchFocus();
     return;
   }
-  if (!store.tabletActive) return;
+  const overlays = useUIStore.getState();
+  if (!searchResultKeysEnabled({
+    tabletActive: store.tabletActive,
+    filterModalOpen: store.filterModalOpen,
+    searchInputFocused: store.searchInputFocused,
+    conversationOpen: store.conversation !== null,
+    overlayVisible: overlays.folderOverlayVisible || overlays.settingsVisible,
+  })) {
+    return;
+  }
   if (event.input === 'ArrowDown' || event.input === 'ArrowUp') {
     const sessionIds = store.resultSessionIds;
     if (sessionIds.length === 0) return;

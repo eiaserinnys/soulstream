@@ -65,7 +65,7 @@ export const MainListPane = forwardRef<MainListPaneHandle, {
   const folderHeaderFilled = useTabletHeaderSlotFilled(folderHeaderSlot);
   const insets = useSafeAreaInsets();
   const activeSection = useUIStore((state) => state.activeSection);
-  const effectiveShowSearch = !duo && showSearch && activeSection.kind !== 'daily';
+  const effectiveShowSearch = !duo && showSearch;
   const views = useUIStore(state => state.mainPaneViews);
   const setMainPaneView = useUIStore(state => state.setMainPaneView);
   const scope = useAuthScopeGeneration();
