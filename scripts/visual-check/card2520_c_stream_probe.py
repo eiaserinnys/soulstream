@@ -86,7 +86,7 @@ def detail_for(mode):
             "createdAt": at(6, 2), "updatedAt": at(0, 3),
             "request": "첫 요청입니다. 물류 목록의 정렬 기준을 서버와 맞춰 주세요.\n둘째 줄은 접힌 장 머리에 나오면 안 됩니다."}
     if mode == "request-only":
-        card.update({"createdAt": at(0, 1), "request": "새 카드의 원래 요청만 있습니다."})
+        card.update({"createdAt": at(1, 1), "request": "새 카드의 원래 요청만 있습니다."})
         return {"card": card, "reports": [], "questions": [], "comments": [], "nowHistory": [],
                 "sessions": [session(OWNER, "새마음", "running", card["createdAt"], None)]}
     value = {

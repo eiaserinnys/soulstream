@@ -70,8 +70,10 @@ MANY = item(7, "그림 일곱 장과 확인 체크가 함께 있는 항목", "re
 PADDING_DOING = item(41, "진행 중인 확인 항목의 제목", "doing", check="eye", result="작업을 하는 중입니다.")
 PADDING_REPORTED = item(42, "보고된 확인 항목의 제목", "reported", check="taste", result="보고 결과입니다.")
 PADDING_TODO = item(43, "아직 시작하지 않은 항목", "todo")
-PADDING_CONFIRMED = [item(44 + n, f"이미 확인한 항목 {n}", "confirmed", confirmed={"at": ago(5), "rev": 1},
-                          result="확인했습니다.") for n in (1, 2, 3)]
+PADDING_CONFIRMED = [item(44 + n, f"이미 확인한 항목 {n}", "confirmed",
+                          confirmed={"at": ago(5), "rev": 1}, result="확인했습니다.",
+                          **({"machinePassed": True} if n == 2 else {}))
+                     for n in (1, 2, 3)]
 
 
 def prepare(page, ctx, items):
@@ -648,6 +650,7 @@ PADDING_MEASURE = '''el => {
   const px = name => parseFloat(root.getPropertyValue(name));
   const pane = el.closest('.v3-card-detail');
   const expected = (pane ? pane.clientWidth : 0) < 560 ? px('--v3-space-3') : px('--v3-space-4');
+  const checkSize = px('--v3-space-5');
   const rect = node => { const b = node.getBoundingClientRect();
     return {left: b.left, right: b.right, top: b.top, bottom: b.bottom, center: b.left + b.width / 2}; };
   const rowsOf = scope => [...scope.querySelectorAll('.v3-chronicle-item-row')].map(row => {
@@ -656,14 +659,19 @@ PADDING_MEASURE = '''el => {
     const borderLeft = parseFloat(style.borderLeftWidth), borderRight = parseFloat(style.borderRightWidth);
     const grade = rect(row.querySelector('.v3-chronicle-item-grade'));
     const main = rect(row.querySelector('.v3-chronicle-item-main'));
-    const check = rect(row.querySelector('.v3-chronicle-item-check'));
+    const control = row.querySelector('.v3-chronicle-item-check [data-slot="checkbox"], .v3-chronicle-item-check .v3-chronicle-item-readonly');
+    const controlBox = control ? rect(control) : null;
+    const visibleRight = controlBox ? controlBox.center + checkSize / 2 : null;
     const body = row.querySelector('.v3-chronicle-item-body');
     const bodyStyle = body ? getComputedStyle(body) : null;
     const result = body ? body.querySelector('.v3-chronicle-item-result') : null;
     return {id: row.dataset.itemId, display: row.dataset.itemDisplay,
       left: box.left + borderLeft, right: box.right - borderRight,
-      leftInset: grade.left - (box.left + borderLeft), rightInset: (box.right - borderRight) - check.right,
-      gradeLeft: grade.left, gradeCenter: grade.center, titleLeft: main.left, checkRight: check.right,
+      leftInset: grade.left - (box.left + borderLeft),
+      rightInset: controlBox ? (box.right - borderRight) - visibleRight : null,
+      gradeLeft: grade.left, gradeCenter: grade.center, titleLeft: main.left,
+      checkRight: visibleRight, checkCenter: controlBox ? controlBox.center : null,
+      readonly: control ? control.classList.contains('v3-chronicle-item-readonly') : false,
       body: body ? {left: rect(body).left, right: rect(body).right,
         paddingLeft: parseFloat(bodyStyle.paddingLeft), paddingRight: parseFloat(bodyStyle.paddingRight),
         textLeft: result ? rect(result).left : null} : null};
@@ -673,11 +681,30 @@ PADDING_MEASURE = '''el => {
   const toggleBox = toggle ? toggle.getBoundingClientRect() : null;
   const label = toggle ? toggle.children[1] : null;
   const icon = toggle ? toggle.children[0] : null;
-  return {expected, avatar: px('--v3-session-avatar-size'), gap: px('--v3-space-3'),
+  const chevron = toggle ? toggle.children[2] : null;
+  return {expected, checkSize, avatar: px('--v3-session-avatar-size'), gap: px('--v3-space-3'),
     section: {left: section.left, right: section.right},
     rows: rowsOf(el),
     toggle: toggle ? {left: toggleBox.left, right: toggleBox.right, expanded: toggle.getAttribute('aria-expanded'),
-      labelLeft: label.getBoundingClientRect().left, iconCenter: icon.getBoundingClientRect().left + icon.getBoundingClientRect().width / 2} : null};
+      labelLeft: label.getBoundingClientRect().left, iconCenter: icon.getBoundingClientRect().left + icon.getBoundingClientRect().width / 2,
+      chevronCenter: chevron ? chevron.getBoundingClientRect().left + chevron.getBoundingClientRect().width / 2 : null} : null};
+}'''
+
+
+PADDING_FOCUS = '''el => {
+  const row = el.closest('.v3-chronicle-item-row').getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+  const before = getComputedStyle(el, '::before');
+  const rootStyle = getComputedStyle(el.closest('.v3-shell') || document.documentElement);
+  const size = parseFloat(rootStyle.getPropertyValue('--v3-space-5'));
+  const width = parseFloat(before.outlineWidth) || 0;
+  const offset = parseFloat(before.outlineOffset) || 0;
+  const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+  return {focusVisible: el.matches(':focus-visible'), outlineStyle: before.outlineStyle,
+    outlineWidth: width, outlineOffset: offset,
+    row: {left: row.left, right: row.right, top: row.top, bottom: row.bottom},
+    ring: {left: cx - size / 2 - offset - width, right: cx + size / 2 + offset + width,
+      top: cy - size / 2 - offset - width, bottom: cy + size / 2 + offset + width}};
 }'''
 
 
@@ -701,6 +728,18 @@ def padding_state(page, ctx):
     first = collapsed["rows"][0]
     assert abs(collapsed["toggle"]["labelLeft"] - first["titleLeft"]) <= 1, (collapsed["toggle"], first)
     assert abs(collapsed["toggle"]["iconCenter"] - first["gradeCenter"]) <= 1, (collapsed["toggle"], first)
+    assert abs(collapsed["toggle"]["chevronCenter"] - first["checkCenter"]) <= 1, (collapsed["toggle"], first)
+    todo_check = row(items, 43).locator('.v3-chronicle-item-check [data-slot="checkbox"]')
+    page.keyboard.press("Tab")
+    todo_check.focus()
+    page.wait_for_timeout(60)
+    focus = todo_check.evaluate(PADDING_FOCUS)
+    assert focus["focusVisible"], focus
+    assert focus["outlineStyle"] == "solid" and focus["outlineWidth"] >= 2, focus
+    assert focus["ring"]["left"] >= focus["row"]["left"] - 0.5, focus
+    assert focus["ring"]["right"] <= focus["row"]["right"] + 0.5, focus
+    assert focus["ring"]["top"] >= focus["row"]["top"] - 0.5, focus
+    assert focus["ring"]["bottom"] <= focus["row"]["bottom"] + 0.5, focus
     body = next(value["body"] for value in collapsed["rows"] if value["body"])
     assert abs(body["paddingLeft"] - (collapsed["avatar"] + collapsed["gap"])) <= 1, body
     assert body["paddingRight"] == 0, body
@@ -714,9 +753,14 @@ def padding_state(page, ctx):
     assert len(confirmed) == 3, expanded
     confirmed_lefts = grade_lefts + [value["gradeLeft"] for value in confirmed]
     assert max(confirmed_lefts) - min(confirmed_lefts) <= 1, confirmed_lefts
+    readonly_seen = False
     for value in confirmed:
         assert abs(value["leftInset"] - expected_inset) <= 1, (value, expected_inset)
         assert abs(value["rightInset"] - expected_inset) <= 1, (value, expected_inset)
+        assert value["checkCenter"] is not None and abs(value["checkCenter"] - first["checkCenter"]) <= 1, (value, first)
+        readonly_seen = readonly_seen or value["readonly"]
+    assert readonly_seen, confirmed
+    assert abs(expanded["toggle"]["chevronCenter"] - first["checkCenter"]) <= 1, (expanded["toggle"], first)
     items.locator(".v3-card-confirmed-group .v3-folded-toggle").click()
     expect(items.locator(".v3-card-confirmed-group .v3-folded-toggle")).to_have_attribute("aria-expanded", "false")
     page.wait_for_timeout(200)
@@ -733,7 +777,7 @@ def padding_state(page, ctx):
     border = row(items, 41).evaluate("el => getComputedStyle(el).borderTopColor")
     assert border != "rgba(0, 0, 0, 0)", border
     note(ctx, padding={"expected": expected_inset, "collapsed": collapsed["rows"], "toggle": collapsed["toggle"],
-                       "confirmed": confirmed, "seen": seen, "doing_border": border})
+                       "confirmed": confirmed, "focus": focus, "seen": seen, "doing_border": border})
     return page.get_by_test_id("v3-card-workspace")
 
 
