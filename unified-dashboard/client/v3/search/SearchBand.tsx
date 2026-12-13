@@ -206,7 +206,7 @@ export function SearchBand() {
         size="icon-sm"
         data-search-band-prev=""
         aria-label={t("admin.search.bandPreviousSession")}
-        title={t("admin.search.bandPreviousSession")}
+        title={t("admin.search.bandPreviousSessionTitle")}
         disabled={!canPrev}
         onClick={() => { void openContext(moveSearchSession(exploration.context, "previous")); }}
       >
@@ -233,7 +233,7 @@ export function SearchBand() {
         size="icon-sm"
         data-search-band-next=""
         aria-label={t("admin.search.bandNextSession")}
-        title={t("admin.search.bandNextSession")}
+        title={t("admin.search.bandNextSessionTitle")}
         disabled={!canNext}
         onClick={() => { void openContext(moveSearchSession(exploration.context, "next")); }}
       >
