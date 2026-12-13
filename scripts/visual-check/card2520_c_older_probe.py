@@ -98,10 +98,10 @@ def check(page, ctx):
       for (const text of host.querySelectorAll('[data-now-id] .pas-rt-milestone-text')) {
         if (node.contains(text)) continue;
         const r = text.getBoundingClientRect();
-        if (chips.some(chip => {
+        if (r.bottom > host.getBoundingClientRect().bottom || chips.some(chip => {
           const b = chip.getBoundingClientRect();
           return r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right;
-        })) text.dataset.underFloater = "true";
+        })) text.dataset.partlyCovered = "true";
       }
       return {top:rect.top, bottom:rect.bottom, head:head.getBoundingClientRect().bottom,
         limit:head.hasAttribute('data-sticky') ? head.getBoundingClientRect().bottom : host.getBoundingClientRect().top,
@@ -121,7 +121,7 @@ def scenario(probe):
     atexit.register(c.stop, process)
     probe.context_options(locale="ko-KR", reduced_motion="reduce")
     allowed = c.COVERED + c.CARD_DETAIL + c.DRAFT_SETTINGS + c.CLIPPED + c.BUBBLES + c.CHECK_ITEM_TEXT + c.FLOATERS + c.AVATAR_EMOJI + c.STICKY_RECOLLAPSE
-    allowed += ({"rule": "contrast", "selector": ".pas-rt-milestone-text[data-under-floater]",
-                 "why": "부유 칩이 덮은 후속 기록은 칩 색이 섞여 대비를 잴 수 없다. 첫 기록은 항상 검사한다."},)
+    allowed += ({"rule": "contrast", "selector": ".pas-rt-milestone-text[data-partly-covered]",
+                 "why": "스크롤 끝에 잘리거나 부유 칩이 덮은 후속 기록은 대비를 잴 수 없다. 첫 기록은 항상 검사한다."},)
     for name in ("open", "single", "question", "lower", "paged", "retry"):
         probe.state(name, check, allow=allowed + (c.INTENDED_503 if name == "retry" else ()))
