@@ -393,6 +393,7 @@
 }
 
 .constellation-hud .readout em {
+  font-weight: 700;
   font-style: normal;
   margin-right: var(--cst-space-0-5);
 }
