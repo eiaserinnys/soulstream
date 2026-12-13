@@ -1,0 +1,306 @@
+import { ease, type Quat } from "../math";
+import type { SystemModel } from "../systems";
+import { TweenClock } from "../tween";
+import type { ConstellationState, HudText } from "../types";
+import { el, retire, svg } from "./dom";
+import { changeWire as changeWireOf } from "./callouts";
+import { readout, type HudState, type OrbitTag, type SpringTag } from "./state";
+import { instrument, readMetrics, type Instrument, type ScreenPoint } from "./instrument";
+import { arrangeSessions } from "./arrange";
+import { annotateHud } from "./annotate";
+
+export interface HudOptions {
+  text: HudText;
+  onSelect?: (card: number, session: number) => void;
+  onHover?: (card: number, session: number) => void;
+}
+
+export class Hud implements HudState {
+  readonly overlay: SVGSVGElement;
+  readonly labelsHost: HTMLDivElement;
+  readonly clock = new TweenClock();
+  readonly metrics;
+  readonly text: HudText;
+  reduced: boolean;
+  width = 0;
+  height = 0;
+  leftEdge = 0;
+  rightEdge = 0;
+  selected = -1;
+  planet = -1;
+  hotMoon = -1;
+  hover = -1;
+  points: ScreenPoint[] = [];
+  moons: ScreenPoint[] = [];
+  basis = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  focal = 1;
+  landmarks: { x: number; y: number; z: number; i: number; rx: number; ry: number }[] = [];
+  lens = { x: 0, y: 0, z: 0, unit: 1 };
+  q: Quat = [0, 0, 0, 1];
+  zoom = 1;
+  centerOffsetX = 0;
+  originY = 0;
+  time = 0;
+  enteredAt = 0;
+  lockStart = -Infinity;
+  nextJitter = 0;
+  sequence = 0;
+  hudPulse = 0;
+  sensor: SVGPathElement;
+  sensorView = "";
+  sensorBounds = "";
+  priorView = "";
+  protectRoutes = 0;
+  flightProgress: number | null = null;
+  models: SystemModel[] = [];
+  states: ConstellationState[] = [];
+  event: { index: number; kind: string; u: number } | null = null;
+  labels: HTMLElement[] = [];
+  springs: SpringTag[] = [];
+  orbits: OrbitTag[] = [];
+  private cardIds = "";
+  private readonly options: HudOptions;
+  private readonly cardStates: ConstellationState[] = [];
+  private readonly cardTitles: string[] = [];
+  private readonly cardNumbers: (number | undefined)[] = [];
+  private orbitCleanups: (() => void)[] = [];
+
+  constructor(host: HTMLElement, options: HudOptions) {
+    this.options = options;
+    this.text = options.text;
+    this.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.metrics = readMetrics();
+    this.nextJitter = this.metrics.jitterPeriod;
+    this.overlay = svg(host, "svg", "leaders") as SVGSVGElement;
+    this.overlay.setAttribute("width", "100%");
+    this.overlay.setAttribute("height", "100%");
+    this.sensor = svg(this.overlay, "path", "sensor") as SVGPathElement;
+    this.labelsHost = el("div", host, "labels");
+  }
+
+  setModels(models: SystemModel[], states: ConstellationState[]): void {
+    this.models = models;
+    this.states = states;
+    const cards = models.map((m) => m.system.cardId).join("|");
+    if (cards !== this.cardIds) this.rebuild(models);
+    this.cardIds = cards;
+    models.forEach((model, i) => {
+      const b = this.labels[i];
+      if (!b) return;
+      const state = model.system.state;
+      const mark = b.firstElementChild;
+      if (mark) mark.className = `mark is-${state}`;
+      b.style.setProperty("--tag", `var(--st-${state})`);
+      b.classList.toggle("is-on", true);
+      const title = model.system.title.replace(/^소울스트림 /, "");
+      const label = `#${model.system.no ?? ""} ${title}`;
+      b.setAttribute("aria-label", label);
+      const line = b.querySelector(".lines");
+      if (line) {
+        const num = line.querySelector(".num");
+        if (num) num.textContent = `#${model.system.no ?? ""} `;
+        const textNode = [...line.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
+        const short = title.length > 23 ? `${title.slice(0, 22).trimEnd()}…` : title;
+        if (textNode) textNode.textContent = short;
+        else line.append(short);
+      }
+    });
+  }
+
+  private rebuild(models: SystemModel[]): void {
+    for (const b of this.labels) retire(b, this.reduced);
+    for (const spring of this.springs) retire(spring.frame, this.reduced);
+    for (const spring of this.springs) spring.line.remove();
+    this.labels = [];
+    this.springs = [];
+    this.selected = -1;
+    this.orbits = [];
+    for (let i = 0; i < models.length; i++) {
+      const model = models[i]!;
+      const b = el("button", this.labelsHost, "lbl is-on");
+      b.type = "button";
+      b.hidden = true;
+      b.dataset.i = String(i);
+      const mark = el("span", b, `mark is-${model.system.state}`, "");
+      const line = el("span", b, "lines", "");
+      el("span", line, "num mono", `#${model.system.no ?? ""} `);
+      const title = model.system.title.replace(/^소울스트림 /, "");
+      line.append(title.length > 23 ? `${title.slice(0, 22).trimEnd()}…` : title);
+      b.setAttribute("aria-label", `#${model.system.no ?? ""} ${model.system.title}`);
+      b.style.setProperty("--tag", `var(--st-${model.system.state})`);
+      this.labels.push(b);
+      this.bindTag(b);
+      this.springs.push({
+        ...this.instrumentFor(b, "star", `var(--st-${model.system.state})`),
+        i,
+        no: model.system.no ?? 0,
+        active: false,
+        x: 0, y: 0, ax: 0, ay: 0, sx: 0, sy: 0, vx: 0, vy: 0, fx: 0, fy: 0, rx: 0, ry: 0, priority: 0,
+      });
+      void mark;
+    }
+  }
+
+  instrumentFor(b: HTMLElement, kind: string, tone: string): Instrument {
+    return instrument(this.overlay, b, kind, tone);
+  }
+
+  bindTag(b: HTMLElement): void {
+    b.onclick = () => {
+      const i = Number(b.dataset.i);
+      if (Number.isFinite(i)) this.activate(i);
+      else if (b.dataset.j !== undefined && this.selected >= 0) {
+        this.options.onSelect?.(this.selected, Number(b.dataset.j));
+        this.lockStart = performance.now();
+      }
+    };
+    b.onmouseenter = () => {
+      if (b.dataset.j !== undefined) {
+        this.hotMoon = Number(b.dataset.j);
+        this.options.onHover?.(this.selected, this.hotMoon);
+      } else {
+        this.hover = Number(b.dataset.i);
+        this.options.onHover?.(this.hover, -1);
+      }
+    };
+    b.onmouseleave = () => {
+      this.hotMoon = -1;
+      this.hover = -1;
+      this.options.onHover?.(-1, -1);
+    };
+  }
+
+  activate(i: number): void {
+    this.options.onSelect?.(i, -1);
+    this.lockStart = performance.now();
+  }
+
+  select(index: number): void {
+    if (this.selected === index) return;
+    if (this.selected >= 0 && this.labels[this.selected]) this.changeFace(this.selected, false);
+    this.removeOrbits();
+    this.selected = index;
+    this.planet = -1;
+    this.hotMoon = -1;
+    this.labels.forEach((b, i) => {
+      b.classList.toggle("is-sel", i === index);
+      b.classList.toggle("picked", false);
+    });
+    if (index >= 0 && this.models[index]) {
+      this.changeFace(index, true);
+      this.bindSessions(index);
+    }
+    this.lockStart = performance.now();
+  }
+
+  private bindSessions(index: number): void {
+    this.enteredAt = this.time;
+    this.removeOrbits();
+    const model = this.models[index]!;
+    for (let n = 0; n < model.flat.length; n++) {
+      const node = model.flat[n]!;
+      const s = node.session;
+      const b = el("button", this.labelsHost, "lbl orb is-on");
+      b.type = "button";
+      b.hidden = true;
+      b.dataset.j = String(node.index);
+      readout(b, s, "", this.text);
+      const tone = s.status === "running" ? "var(--gem-amber)" : s.status === "error" ? "var(--gem-ruby)" : "var(--ar-ice)";
+      const a = this.instrumentFor(b, node.depth > 1 ? "moon" : "planet", tone);
+      a.frame.dataset.j = String(node.index);
+      b.onmouseenter = () => {
+        this.hotMoon = node.index;
+        this.options.onHover?.(index, node.index);
+      };
+      b.onmouseleave = () => {
+        this.hotMoon = -1;
+        this.options.onHover?.(index, -1);
+      };
+      b.onclick = () => {
+        this.options.onSelect?.(index, node.index);
+        this.lockStart = performance.now();
+      };
+      this.orbits.push({
+        ...a,
+        j: node.index,
+        node,
+        x: 0, y: 0, ax: 0, ay: 0, sx: 0, sy: 0, vx: 0, vy: 0, fx: 0, fy: 0, rx: 0, ry: 0, priority: 0,
+      });
+    }
+  }
+
+  removeOrbits(): void {
+    for (const cleanup of this.orbitCleanups) cleanup();
+    this.orbitCleanups = [];
+    for (const a of this.orbits) {
+      this.showLabel(a, false);
+      a.frame.classList.add("absent");
+      const remove = () => {
+        retire(a.frame, this.reduced);
+        retire(a.line, this.reduced);
+        retire(a.b, this.reduced);
+      };
+      this.orbitCleanups.push(remove);
+      Promise.allSettled([...a.frame.getAnimations(), ...a.b.getAnimations()].map((animation) => animation.finished)).then(remove);
+    }
+    this.orbits = [];
+  }
+
+  changeFace(index: number, owned: boolean): void {
+    const a = this.springs[index];
+    const old = this.labels[index];
+    if (!a || !old) return;
+    let b = old;
+    if (!old.hidden && !this.reduced) {
+      b = old.cloneNode(true) as HTMLElement;
+      b.hidden = true;
+      old.before(b);
+      this.labels[index] = b;
+      b.onclick = old.onclick;
+      this.bindTag(b);
+      retire(old, this.reduced);
+      if (a.line.classList.contains("linked")) this.changeWire(a);
+      getComputedStyle(b).opacity;
+    }
+    b.classList.toggle("is-sel", owned);
+    b.classList.toggle("owned", owned);
+    b.querySelector(".readout")?.remove();
+    b.setAttribute("aria-label", `#${this.cardNumbers[index] ?? ""} ${this.cardTitles[index] ?? ""}`);
+    a.b = b;
+  }
+
+  changeWire(a: Instrument): void {
+    changeWireOf(this, a);
+  }
+
+  showLabel(a: SpringTag | OrbitTag, visible: boolean, linked = false): void {
+    if (!visible || !linked) {
+      a.corridor = null;
+      a.tail?.el.remove();
+      a.tail = null;
+    }
+    a.b.hidden = !visible;
+    a.line.classList.toggle("linked", visible && linked);
+  }
+
+  annotate(obstacles: { x: number; y: number; rx: number; ry: number }[]): void {
+    this.models.forEach((model, i) => {
+      this.cardStates[i] = model.system.state;
+      this.cardTitles[i] = model.system.title;
+      this.cardNumbers[i] = model.system.no;
+    });
+    annotateHud(this, obstacles.map((o) => ({ ...o, opaque: true })));
+  }
+
+  arrange(obstacles: { x: number; y: number; rx: number; ry: number }[]): void {
+    arrangeSessions(this, obstacles, []);
+  }
+
+  pulse(now: number): void {
+    this.clock.step(now);
+    const u = Math.min(1, Math.max(0, (now - this.lockStart) / (this.metrics.lockMs || 140)));
+    const pulse = 0.68 * ease(u / 0.3) * (1 - ease((u - 0.3) / 0.7));
+    this.hudPulse = this.reduced ? 0 : Math.max(this.hudPulse * 0.7, pulse);
+    if (this.reduced) this.hudPulse = 0;
+  }
+}

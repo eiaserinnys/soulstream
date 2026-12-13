@@ -1,0 +1,175 @@
+import { clamp } from "../math";
+import { isMassive } from "../systems";
+import { arrangeSessions, drift, overlaps } from "./arrange";
+import { callouts } from "./callouts";
+import { track } from "./instrument";
+import { sightLines } from "./sight";
+import type { HudState, Obstacle, OrbitTag, SpringTag, TagBase } from "./state";
+
+export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
+  hud.sensorBounds = hud.sensorBounds || "";
+  sightLines(hud, obstacles);
+  const mobile = hud.width < 768;
+  const inside = ([x, y, z]: number[]) => z! > 0 && x! > 0 && x! < hud.width && y! > 0 && y! < hud.height;
+  hud.landmarks = hud.points
+    .concat(hud.moons)
+    .map(([x, y, z], i) => ({ x: x!, y: y!, z: z!, i, rx: 4, ry: 4 }))
+    .filter((o) => inside([o.x, o.y, o.z]));
+
+  for (const a of hud.orbits) {
+    const pos = hud.moons[a.j]!;
+    const satellite = a.node.depth > 1;
+    const radiusFromScale = Math.min(hud.metrics.planetRadius * 3, focalSize(hud, pos) * 0.23);
+    const compact = isMassive(hud.models[hud.selected]!.system) && a.j !== hud.planet && a.j !== hud.hotMoon;
+    a.frame.classList.toggle("minor", compact);
+    track(hud.clock, hud.reduced, hud.metrics, hud.selected, a, pos, inside(pos), a.j === hud.planet || a.j === hud.hotMoon, false, compact ? (satellite ? 2 : 4) : Math.max(satellite ? hud.metrics.key : hud.metrics.planetRadius, radiusFromScale + (satellite ? hud.metrics.pin : hud.metrics.tick)));
+  }
+
+  const active: SpringTag[] = [];
+  const reserved: { x: number; y: number; rx: number; ry: number; i?: number }[] = [];
+  const warm = hud.priorView !== `${hud.width},${hud.height}`;
+  hud.priorView = `${hud.width},${hud.height}`;
+  if (warm || hud.selected >= 0) hud.protectRoutes = 0;
+  const protectedLines: (OrbitTag | SpringTag)[] = hud.protectRoutes ? [...hud.orbits, ...hud.springs] : hud.orbits;
+  if (hud.protectRoutes) hud.protectRoutes--;
+  for (const a of protectedLines) {
+    const line = a.corridor?.points;
+    if (!line) continue;
+    for (let k = 1; k < line.length; k++) {
+      const [x, y] = line[k - 1]!;
+      const [u, v] = line[k]!;
+      reserved.push({ x: (x! + u!) / 2, y: (y! + v!) / 2, rx: Math.abs(x! - u!) / 2, ry: Math.abs(y! - v!) / 2, i: "i" in a ? a.i : undefined });
+    }
+  }
+
+  for (const a of hud.springs) {
+    const { b, i } = a;
+    if (a.drawn && b.hidden && getComputedStyle(b).visibility === "hidden") a.drawn = null;
+    if (a.drawn && !warm) reserved.push(a.drawn);
+    const [x, y] = hud.points[i]!;
+    const covered = obstacles.some((o) => o.opaque && Math.abs(x! - o.x) < o.rx && Math.abs(y! - o.y) < o.ry);
+    const scale = focalSize(hud, hud.points[i]!);
+    const size = Math.min(hud.metrics.starRadius * 3, Math.max(mobile ? hud.metrics.planetRadius : hud.metrics.starRadius, scale * 0.016));
+    const locked = hud.selected === i || hud.hover === i;
+    const state = hud.states[i]!;
+    track(hud.clock, hud.reduced, hud.metrics, hud.selected, a, hud.points[i]!, inside(hud.points[i]!) && (!covered || locked), locked, hud.selected < 0 && ["block", "ask", "run"].includes(state), size);
+    const birthHide = hud.event?.index === i && hud.event.kind === "birth" && hud.event.u < 0.28;
+    const coveredHide = covered && i !== hud.selected;
+    const mobileHide = mobile && (x! < 32 || x! > hud.width - 32 || y! < 130);
+    if (birthHide || !inside(hud.points[i]!) || (hud.selected >= 0 && i !== hud.selected && mobileHide) || coveredHide) {
+      hud.showLabel(a, false);
+      a.active = false;
+      a.transfer = null;
+      continue;
+    }
+    active.push(a);
+  }
+  for (const a of active) {
+    const { i, b } = a;
+    const [x, y, z] = hud.points[i]!;
+    const bounds = b.getBoundingClientRect();
+    a.rx = bounds.width / 2;
+    a.ry = bounds.height / 2;
+    const dx = x! - hud.centerOffsetX;
+    const dy = y! - hud.height / 2;
+    const r = Math.max(1, Math.hypot(dx, dy));
+    const focus = i === hud.selected;
+    const central = focus;
+    const gap = focus ? (mobile ? Math.max(126, hud.height * 0.151) : Math.min(161, hud.height * 0.204)) : Math.min(hud.height * 0.22, hud.width * 0.33);
+    const below = mobile && focus ? Math.min(gap, hud.height * 0.15 - 2 * a.ry - 14) : gap;
+    a.ax = central ? x! : x! + (dx / r) * (a.rx + 32);
+    a.ay = central ? y! + below + a.ry : y! + (dy / r) * (a.ry + (mobile ? 48 : 32));
+    if (focus) {
+      const [ddx, ddy] = drift(hud.reduced, hud.time, hud.models[i]!.system.no ?? 0, hud.enteredAt);
+      a.ax += ddx;
+      a.ay += ddy;
+    }
+    if (!a.active || warm) {
+      a.x = a.ax;
+      a.y = a.ay;
+      a.vx = a.vy = 0;
+      a.transfer = null;
+    } else {
+      a.x += x! - a.sx;
+      a.y += y! - a.sy;
+      if (a.transfer) {
+        const k = hud.flightProgress ?? 1;
+        const delta = k - a.transfer.progress;
+        a.x += delta * (a.ax - x! - a.transfer.dx);
+        a.y += delta * (a.ay - y! - a.transfer.dy);
+        a.transfer.progress = k;
+        if (k === 1) a.transfer = null;
+      }
+    }
+    if (focus && mobile) a.y = Math.min(a.y, hud.height - 72 - a.ry - 10);
+    a.sx = x!;
+    a.sy = y!;
+    a.active = true;
+    a.priority = focus ? 10 : ["ask", "block"].includes(hud.states[i]!) ? 3 : 1;
+    void z;
+  }
+  relaxHud(hud, active, obstacles, warm ? 32 : 5);
+  const placed: (SpringTag | OrbitTag)[] = [];
+  let arranged = false;
+  for (const a of [...active].sort((left, right) => right.priority - left.priority)) {
+    if (!arranged && a.priority < 10) {
+      arrangeSessions(hud, obstacles, placed);
+      arranged = true;
+    }
+    const { i, x, y, rx, ry, sx, sy } = a;
+    if (a.priority < 10 && (Math.hypot(x - sx, y - sy) > (mobile ? 162 : 196) || hud.landmarks.some((o) => overlaps(a, o, 6)))) {
+      hud.showLabel(a, false);
+      continue;
+    }
+    const occupied = a.priority < 9 && reserved.some((o) => o.i !== i && overlaps(a, o, hud.protectRoutes && a.b.hidden ? 7 : 1));
+    if (obstacles.some((o) => overlaps(a, o, 2)) || occupied || placed.some((o) => overlaps(a, o, 3))) {
+      hud.showLabel(a, false);
+      continue;
+    }
+    placed.push(a);
+    a.drawn = { i, x, y, rx, ry };
+    a.b.style.translate = `${x - a.b.offsetWidth / 2}px ${y - a.b.offsetHeight / 2}px`;
+    a.b.hidden = false;
+  }
+  if (!arranged) arrangeSessions(hud, obstacles, placed);
+  callouts(hud, placed, obstacles);
+}
+
+export function relaxHud(hud: HudState, active: SpringTag[], obstacles: Obstacle[], steps: number): void {
+  const repel = (a: TagBase, b: { x: number; y: number; rx: number; ry: number }, gain: number, weight: number) => {
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    const x = a.rx + b.rx + gain - Math.abs(dx);
+    const y = a.ry + b.ry + gain - Math.abs(dy);
+    if (x <= 0 || y <= 0) return;
+    if (x < y) a.fx += (dx < 0 ? -x : x) * weight;
+    else a.fy += (dy < 0 ? -y : y) * weight;
+  };
+  for (let k = 0; k < steps; k++) {
+    for (const a of active) {
+      const pull = a.i === hud.selected ? 0.22 : 0.042;
+      const tag = a as TagBase & { fx: number; fy: number };
+      tag.fx = (a.ax - a.x) * pull;
+      tag.fy = (a.ay - a.y) * pull;
+      if (a.priority < 9) for (const b of active) if (a !== b) repel(a, b, 13, b.priority >= 9 ? 0.58 : 0.25);
+      for (const o of obstacles) repel(a, o, 10, 0.63);
+      if (a.priority < 9) for (const o of hud.landmarks) repel(a, o, o.i === a.i ? 18 : 13, 0.44);
+    }
+    for (const a of active) {
+      const tag = a as TagBase & { fx: number; fy: number };
+      const vx = 0.24 * a.vx + 0.54 * tag.fx;
+      const vy = 0.24 * a.vy + 0.54 * tag.fy;
+      const speed = Math.hypot(vx, vy);
+      const limit = steps > 5 ? 14 : 0.8;
+      const scale = speed > limit ? limit / speed : 1;
+      a.vx = vx * scale;
+      a.vy = vy * scale;
+      a.x = clamp(a.x + a.vx, a.rx + 7, hud.width - a.rx - 7);
+      a.y = clamp(a.y + a.vy, a.ry + 7, hud.height - a.ry - 7);
+    }
+  }
+}
+
+export function focalSize(hud: HudState, point: number[]): number {
+  return hud.focal / Math.max(0.001, point[2]!);
+}

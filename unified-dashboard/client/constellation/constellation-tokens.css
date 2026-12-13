@@ -1,0 +1,68 @@
+:root {
+  --ar-tick: 6px;
+  --ar-node: 3px;
+  --ar-key: 5px;
+  --ar-planet: 10px;
+  --ar-star: 14px;
+  --ar-lock: 140ms;
+  --ar-interval: 5000ms;
+  --ar-flash: 100ms;
+}
+
+.constellation-review {
+  color-scheme: dark;
+  --cst-bg: #020308;
+  --cst-chrome: rgb(10 13 12 / 80%);
+  --cst-chrome-solid: #0c100e;
+  --cst-ink: #e8eae6;
+  --cst-ink-2: #b4b9b3;
+  --cst-ink-3: #8a908a;
+  --cst-rule: #273029;
+  --cst-rule-strong: #e8eae6;
+  --cst-accent: #4fd69c;
+  --cst-accent-soft: rgb(79 214 156 / 12%);
+  --cst-label-bg: rgb(5 8 15 / 78%);
+  --cst-shadow: #020308;
+  --cst-ar-ice: #b6deee;
+  --cst-ar-hot: #ff6652;
+  --cst-ar-cold: #54cbe2;
+  --cst-ar-frost: rgb(173 218 237 / 42%);
+  --cst-ar-dim: rgb(173 218 237 / 25%);
+  --cst-ar-scan: rgb(175 217 238 / 2.4%);
+  --cst-gem-amber: #ee9f3e;
+  --cst-gem-ruby: #e66a7c;
+  --cst-st-ask: #ee9f3e;
+  --cst-st-block: #e66a7c;
+  --cst-st-review: #5cc49c;
+  --cst-st-queue: #6e93e6;
+  --cst-st-run: #f4f8ff;
+  --cst-st-draft: #9c978e;
+  --cst-line: 1px;
+  --cst-line-strong: 2px;
+  --cst-edge: 1.2px;
+  --cst-negative: -1.2px;
+  --cst-space-0-5: 4px;
+  --cst-space-1: 8px;
+  --cst-space-1-5: 12px;
+  --cst-space-2: 16px;
+  --cst-space-3: 24px;
+  --cst-space-4: 32px;
+  --cst-space-5: 48px;
+  --cst-space-6: 64px;
+  --cst-blur: 16px;
+  --cst-float: 28px;
+  --cst-label-w: 156px;
+  --cst-session-w: 188px;
+  --cst-session-h: 64px;
+  --cst-session-line: 18px;
+  --cst-tap: 40px;
+  --cst-type-meta: 13px;
+  --cst-type-small: 14px;
+  --cst-radius-round: 50%;
+  --cst-radius-pill: 9999px;
+  --cst-fade-in: 140ms ease-in-out;
+  --cst-fade-out: 110ms ease-in-out;
+  --cst-control-time: 180ms ease-in-out;
+  --cst-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
+  --cst-mono: "IBM Plex Mono", "Pretendard Variable", Pretendard, ui-monospace, monospace;
+}

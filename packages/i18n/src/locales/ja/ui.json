@@ -330,5 +330,44 @@
   "theme": {
     "switchToLight": "ライトモードに切り替え",
     "switchToDark": "ダークモードに切り替え"
+  },
+  "constellationReview": {
+    "title": "Constellation 検収",
+    "loading": "シーンを準備しています",
+    "addCard": "カードを追加",
+    "start": "実行にする",
+    "complete": "完了にする",
+    "remove": "削除",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "reset": "視点を初期化",
+    "failure": "WebGL 2 を開けませんでした。この画面には WebGL 2 が必要です。",
+    "retry": "再試行",
+    "caption": "星系 {{systems}} · セッション {{sessions}}",
+    "selected": "選択: {{title}}",
+    "sampleTitle": "見本星系 {{n}}",
+    "sampleSession": "見本セッション {{n}}",
+    "sampleMessage": "最後の作業 {{n}}",
+    "sampleAgent": "見本エージェント",
+    "sampleNode": "node-a",
+    "sampleModel": "Sonnet",
+    "state": {
+      "draft": "下書き",
+      "queue": "待機",
+      "run": "実行",
+      "block": "保留",
+      "ask": "質問",
+      "review": "検収"
+    },
+    "role": {
+      "owner": "主星",
+      "planet": "惑星",
+      "moon": "衛星"
+    },
+    "status": {
+      "completed": "完了",
+      "running": "実行中",
+      "error": "エラー"
+    }
   }
 }

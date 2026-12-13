@@ -1,0 +1,136 @@
+import type { Quat } from "../math";
+import type { OrbitNode, SystemModel } from "../systems";
+import type { TweenClock } from "../tween";
+import type { ConstellationState, HudText, SessionSnapshot, SessionStatus } from "../types";
+import { el } from "./dom";
+import type { Instrument, ScreenPoint } from "./instrument";
+import type { RouteTag } from "./router";
+
+export interface TagBase extends Instrument {
+  x: number;
+  y: number;
+  ax: number;
+  ay: number;
+  sx: number;
+  sy: number;
+  vx: number;
+  vy: number;
+  fx: number;
+  fy: number;
+  rx: number;
+  ry: number;
+  priority: number;
+  slot?: { x: number; y: number; angle: number };
+  layoutKey?: string;
+  biasX?: number;
+  biasY?: number;
+  angle?: number;
+  transfer?: { dx: number; dy: number; progress: number } | null;
+  drawn?: { i: number; x: number; y: number; rx: number; ry: number } | null;
+  small?: boolean;
+}
+
+export interface SpringTag extends TagBase {
+  i: number;
+  no: number;
+  active: boolean;
+}
+
+export interface OrbitTag extends TagBase {
+  j: number;
+  node: OrbitNode;
+}
+
+export interface Obstacle {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+  opaque: boolean;
+}
+
+export interface HudState {
+  overlay: SVGSVGElement;
+  labelsHost: HTMLElement;
+  clock: TweenClock;
+  metrics: import("./instrument").HudMetrics;
+  text: HudText;
+  reduced: boolean;
+  width: number;
+  height: number;
+  leftEdge: number;
+  rightEdge: number;
+  selected: number;
+  planet: number;
+  hotMoon: number;
+  hover: number;
+  points: ScreenPoint[];
+  moons: ScreenPoint[];
+  basis: number[][];
+  focal: number;
+  landmarks: { x: number; y: number; z: number; i: number; rx: number; ry: number }[];
+  lens: { x: number; y: number; z: number; unit: number };
+  q: Quat;
+  zoom: number;
+  centerOffsetX: number;
+  originY: number;
+  time: number;
+  enteredAt: number;
+  lockStart: number;
+  nextJitter: number;
+  sequence: number;
+  hudPulse: number;
+  sensor: SVGPathElement;
+  sensorView: string;
+  sensorBounds: string;
+  priorView: string;
+  protectRoutes: number;
+  flightProgress: number | null;
+  models: SystemModel[];
+  states: ConstellationState[];
+  event: { index: number; kind: string; u: number } | null;
+  labels: HTMLElement[];
+  springs: SpringTag[];
+  orbits: OrbitTag[];
+  removeOrbits(): void;
+  changeFace(i: number, owned: boolean): void;
+  changeWire(a: Instrument): void;
+  showLabel(a: TagBase, visible: boolean, linked?: boolean): void;
+  bindTag(b: HTMLElement): void;
+  instrumentFor(b: HTMLElement, kind: string, tone: string): Instrument;
+  activate(i: number): void;
+}
+
+export const sessionName = (s: SessionSnapshot) => s.displayName || s.agentName;
+export const sessionMeta = (s: SessionSnapshot) => [s.agentName, s.node, s.modelLabel].join(" · ");
+export const roleOf = (s: SessionSnapshot, text: HudText) => (s.parentId ? (text.roles.planet ?? "") : text.roles.owner);
+export const statusOf = (s: SessionSnapshot, text: HudText) => text.sessionStatus[s.status];
+
+export function readout(button: HTMLElement, s: SessionSnapshot, heading: string, text: HudText): void {
+  const block = el("span", button, "readout", "");
+  const head = el("span", block, "", "");
+  el("em", head, s.status, statusOf(s, text));
+  if (s.parentId) el("i", head, "", text.roles.moon);
+  el("b", head, "", heading || sessionName(s));
+  el("span", block, "who", sessionMeta(s));
+  el("span", block, "last", s.message);
+  const role = s.parentId ? text.roles.planet : text.roles.owner;
+  button.setAttribute("aria-label", [heading, role, statusOf(s, text), sessionName(s), sessionMeta(s), s.message].join(" "));
+}
+
+export function labelKinds(s: SessionSnapshot): { kind: string; tone: string } {
+  const kind = s.parentId ? "moon" : "planet";
+  const tone = s.status === "running" ? "var(--gem-amber)" : s.status === "error" ? "var(--gem-ruby)" : "var(--ar-ice)";
+  return { kind, tone };
+}
+
+export function routeTagOf(a: SpringTag | OrbitTag, source: ScreenPoint): RouteTag {
+  const b = a.b.getBoundingClientRect();
+  const rect: [number, number, number, number] = [b.left, b.top, b.right, b.bottom];
+  const anchor = "i" in a ? { i: a.i } : { j: a.j, node: a.node };
+  return { a: anchor, source, radius: a.radius, rect, prev: a.line.corridor as never };
+}
+
+export function statusTone(status: SessionStatus): string {
+  return status === "running" ? "var(--gem-amber)" : status === "error" ? "var(--gem-ruby)" : "var(--ar-ice)";
+}

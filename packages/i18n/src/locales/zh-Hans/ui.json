@@ -330,5 +330,44 @@
   "theme": {
     "switchToLight": "切换到浅色模式",
     "switchToDark": "切换到深色模式"
+  },
+  "constellationReview": {
+    "title": "Constellation 验收",
+    "loading": "正在准备场景",
+    "addCard": "添加卡片",
+    "start": "设为运行",
+    "complete": "设为完成",
+    "remove": "删除",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "reset": "重置视角",
+    "failure": "无法打开 WebGL 2。此画面需要 WebGL 2。",
+    "retry": "重试",
+    "caption": "星系 {{systems}} · 会话 {{sessions}}",
+    "selected": "已选: {{title}}",
+    "sampleTitle": "示例星系 {{n}}",
+    "sampleSession": "示例会话 {{n}}",
+    "sampleMessage": "最后任务 {{n}}",
+    "sampleAgent": "示例代理",
+    "sampleNode": "node-a",
+    "sampleModel": "Sonnet",
+    "state": {
+      "draft": "草稿",
+      "queue": "排队",
+      "run": "运行",
+      "block": "阻塞",
+      "ask": "提问",
+      "review": "验收"
+    },
+    "role": {
+      "owner": "主星",
+      "planet": "行星",
+      "moon": "卫星"
+    },
+    "status": {
+      "completed": "已完成",
+      "running": "运行中",
+      "error": "错误"
+    }
   }
 }
