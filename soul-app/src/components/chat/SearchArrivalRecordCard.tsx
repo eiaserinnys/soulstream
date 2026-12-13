@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as Clipboard from 'expo-clipboard';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { SessionEvent } from '../../api/types';
 import { AppGlassCard } from '../AppGlassCard';
-import { AppModalSurface } from '../AppModalSurface';
 import { DisclosureIcon } from '../DisclosureIcon';
 import { GlassButton } from '../GlassSurface';
+import {
+  SearchRecordDialog,
+  sessionEventText,
+} from '../search/SearchRecordDialog';
 import { useTokens, type DesignTokens } from '../../theme';
 import { SearchMarkedText } from './searchHighlight';
 
@@ -62,10 +64,6 @@ export function SearchArrivalRecordCard({
   }, [expanded, load, record]);
 
   const toggle = useCallback(() => setExpanded((value) => !value), []);
-  const copyRecord = useCallback(() => {
-    if (!record) return;
-    void Clipboard.setStringAsync(sessionEventText(record)).catch(() => undefined);
-  }, [record]);
 
   const recordText = record ? sessionEventText(record) : '';
   const excerpt = recordText ? excerptAroundMatch(recordText, query) : '';
@@ -142,46 +140,12 @@ export function SearchArrivalRecordCard({
           </View>
         </View>
       ) : null}
-      <AppModalSurface
+      <SearchRecordDialog
         visible={modalVisible}
-        variant="compact"
-        modalId="modal_search_filter"
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View style={styles.modal}>
-          <Text style={styles.modalTitle}>{translate('app-chat:searchArrival.recordTitle')}</Text>
-          <ScrollView style={styles.modalBody} contentContainerStyle={styles.modalBodyContent}>
-            <SearchMarkedText
-              testID="search-arrival-record-full"
-              text={recordText}
-              query={query}
-              style={styles.record}
-              selectable
-            />
-          </ScrollView>
-          <View style={styles.actions}>
-            <GlassButton
-              size="compact"
-              variant="primary"
-              accessibilityLabel={translate('app-chat:searchArrival.copy')}
-              testID="search-arrival-copy-record"
-              onPress={copyRecord}
-              disabled={recordText.length === 0}
-            >
-              <Text style={styles.actionTextPrimary}>{translate('app-chat:searchArrival.copy')}</Text>
-            </GlassButton>
-            <GlassButton
-              size="compact"
-              variant="secondary"
-              accessibilityLabel={translate('app-chat:searchArrival.close')}
-              testID="search-arrival-close-record"
-              onPress={() => setModalVisible(false)}
-            >
-              <Text style={styles.actionTextSecondary}>{translate('app-chat:searchArrival.close')}</Text>
-            </GlassButton>
-          </View>
-        </View>
-      </AppModalSurface>
+        text={recordText}
+        query={query}
+        onClose={() => setModalVisible(false)}
+      />
     </AppGlassCard>
   );
 }
@@ -218,24 +182,6 @@ function sliceAtWord(text: string, start: number, end: number, matchStart = 0, m
   return `${prefix}${text.slice(from, to).trim()}${suffix}`;
 }
 
-function sessionEventText(event: SessionEvent): string {
-  const data = event.data as any;
-  const raw = data?.text
-    ?? data?.content
-    ?? data?.message
-    ?? data?.result
-    ?? data?.output
-    ?? data?.tool_input
-    ?? data?.input;
-  if (typeof raw === 'string') return raw;
-  if (raw == null) return '';
-  try {
-    return JSON.stringify(raw, null, 2);
-  } catch {
-    return String(raw);
-  }
-}
-
 function makeStyles(t: DesignTokens) {
   return StyleSheet.create({
     card: {
@@ -267,9 +213,5 @@ function makeStyles(t: DesignTokens) {
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm },
     actionTextSecondary: { color: t.colors.textPrimary, ...t.foundation.typography.body },
     actionTextPrimary: { color: t.colors.accentText, ...t.foundation.typography.body },
-    modal: { padding: t.uiSpacing.lg, gap: t.uiSpacing.md, flexShrink: 1, minHeight: 0 },
-    modalTitle: { color: t.colors.textPrimary, ...t.foundation.typography.navigation },
-    modalBody: { flexShrink: 1, minHeight: 0 },
-    modalBodyContent: { paddingBottom: t.spacing.xs },
   });
 }

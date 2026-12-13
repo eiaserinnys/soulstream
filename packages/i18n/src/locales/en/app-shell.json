@@ -92,8 +92,6 @@
     "noSearchHistoryYet": "No search history yet.",
     "recentSearchValue1": "Recent search, {{value1}}",
     "recentlyViewedSessions": "Recently viewed sessions",
-    "searchInFolder": "Search in folder",
-    "searchOnlyInValue1": "Search only in {{value1}}",
     "loadMoreSearchResults": "Load more search results",
     "searchMoreBroadly": "Search more broadly"
   },

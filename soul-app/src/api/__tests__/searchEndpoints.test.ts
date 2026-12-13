@@ -15,6 +15,46 @@ function jsonResponse(body: unknown): Response {
   } as Response;
 }
 
+function serverSessionResult() {
+  return {
+    session_id: 'session-9',
+    card_id: 'card-9',
+    card_number: 2527,
+    card_title: '검색대 계약',
+    card_status: 'running',
+    folder_id: 'folder-9',
+    node_id: 'node-9',
+    status: 'completed',
+    created_at: '2026-07-01T00:00:00.000Z',
+    backend: 'claude',
+    agent_name: 'utonium',
+    review_required: true,
+    title: '세션 제목',
+    excerpt: '요약 발췌',
+    updated_at: '2026-07-02T00:00:00.000Z',
+    folder_name: '소울스트림',
+    parent_session_id: null,
+    best_match: {
+      event_id: 42,
+      match_source: 'message',
+      excerpt: '일치 발췌',
+      event_type: 'assistant_message',
+    },
+    evidence: [{
+      source: 'message',
+      event_id: 42,
+      excerpt: '첫 근거',
+      event_type: 'assistant_message',
+    }, {
+      source: 'tool',
+      event_id: 43,
+      excerpt: '둘째 근거',
+      event_type: 'tool_result',
+    }],
+    session_url: '/?session=session-9&event=42',
+  };
+}
+
 beforeEach(() => {
   useAuthStore.setState({ jwt: 'search-jwt' });
   (global as any).fetch = jest.fn()
@@ -39,22 +79,7 @@ beforeEach(() => {
         score: 0.9,
         match_source: 'turn_summary',
       }],
-      navigation_results: [{
-        kind: 'folder',
-        id: 'folder-a',
-        title: 'Alpha task',
-        folder_id: 'folder-a',
-        project_page_id: 'project-page-a',
-      }],
-      session_results: [{
-        session_id: 'session-1',
-        title: 'Alpha work',
-        excerpt: 'Alpha answer',
-        folder_id: 'folder-a',
-        folder_name: 'Alpha task',
-        best_match: { event_id: 42, match_source: 'message', excerpt: 'Alpha answer' },
-        session_url: '/?session=session-1&event=42',
-      }],
+      session_results: [serverSessionResult()],
       search_status: {
         search: {
           status: 'partial',
@@ -99,23 +124,17 @@ test('세션 메타 검색과 본문 BM25 검색을 같은 인증·취소 계약
       backends: ['codex'],
       updatedAfter: '2026-09-16T00:00:00.000Z',
     },
-  }, controller.signal)).resolves.toMatchObject({
+  }, controller.signal)).resolves.toEqual({
+    session_results: [serverSessionResult()],
     results: [{
-      sessionId: 'session-1',
-      eventId: 42,
-      matchSource: 'turn_summary',
+      session_id: 'session-1',
+      event_id: 42,
+      score: 0.9,
+      preview: 'Alpha answer',
+      event_type: 'assistant_message',
+      match_source: 'turn_summary',
     }],
-    navigationResults: [{ kind: 'folder', id: 'folder-a' }],
-    sessionResults: [{
-      sessionId: 'session-1',
-      title: 'Alpha work',
-      excerpt: 'Alpha answer',
-      folderId: 'folder-a',
-      folderName: 'Alpha task',
-      bestMatch: { eventId: 42, matchSource: 'message', excerpt: 'Alpha answer' },
-      sessionUrl: '/?session=session-1&event=42',
-    }],
-    searchStatus: {
+    search_status: {
       search: {
         status: 'partial',
         stage: 'lexical',
@@ -145,96 +164,25 @@ test('세션 메타 검색과 본문 BM25 검색을 같은 인증·취소 계약
   }
 });
 
-test('서버 세션 결과 행의 카드·에이전트·검토·근거 계약 필드를 변환한다', async () => {
+test('서버 세션 결과 행을 계약 그대로(snake_case) 돌려준다', async () => {
   (global.fetch as jest.Mock).mockReset().mockResolvedValueOnce(jsonResponse({
     results: [],
-    navigation_results: [],
-    session_results: [{
-      session_id: 'session-9',
-      card_id: 'card-9',
-      card_number: 2527,
-      card_title: '검색대 계약',
-      card_status: 'running',
-      folder_id: 'folder-9',
-      node_id: 'node-9',
-      status: 'completed',
-      created_at: '2026-07-01T00:00:00.000Z',
-      backend: 'claude',
-      agent_name: 'utonium',
-      review_required: true,
-      title: '세션 제목',
-      excerpt: '요약 발췌',
-      updated_at: '2026-07-02T00:00:00.000Z',
-      folder_name: '소울스트림',
-      parent_session_id: null,
-      best_match: {
-        event_id: 42,
-        match_source: 'message',
-        excerpt: '일치 발췌',
-        event_type: 'assistant_message',
-      },
-      evidence: [{
-        source: 'message',
-        event_id: 42,
-        excerpt: '첫 근거',
-        event_type: 'assistant_message',
-      }, {
-        source: 'tool',
-        event_id: 43,
-        excerpt: '둘째 근거',
-        event_type: 'tool_result',
-      }],
-      session_url: '/?session=session-9&event=42',
-    }],
+    session_results: [serverSessionResult()],
+    search_status: null,
   }));
   const api = createApiClient(BASE);
 
   const response = await api.searchSessionMessages({ query: '검색대' });
 
-  expect(response.sessionResults).toEqual([{
-    sessionId: 'session-9',
-    title: '세션 제목',
-    excerpt: '요약 발췌',
-    folderId: 'folder-9',
-    folderName: '소울스트림',
-    nodeId: 'node-9',
-    status: 'completed',
-    backend: 'claude',
-    updatedAt: '2026-07-02T00:00:00.000Z',
-    parentSessionId: null,
-    cardNumber: 2527,
-    cardTitle: '검색대 계약',
-    cardStatus: 'running',
-    agentName: 'utonium',
-    reviewRequired: true,
-    bestMatch: {
-      eventId: 42,
-      matchSource: 'message',
-      excerpt: '일치 발췌',
-      eventType: 'assistant_message',
-    },
-    evidence: [
-      {
-        source: 'message',
-        eventId: 42,
-        eventType: 'assistant_message',
-        excerpt: '첫 근거',
-      },
-      {
-        source: 'tool',
-        eventId: 43,
-        eventType: 'tool_result',
-        excerpt: '둘째 근거',
-      },
-    ],
-    sessionUrl: '/?session=session-9&event=42',
-  }]);
+  expect(response.session_results).toEqual([serverSessionResult()]);
+  expect(response.session_results[0]).not.toHaveProperty('sessionId');
+  expect(response.results).toEqual([]);
 });
 
 test('선택한 포함 범위만 새 검색 플래그로 보낸다', async () => {
   (global.fetch as jest.Mock).mockReset().mockResolvedValueOnce(jsonResponse({
     results: [],
-    navigation_results: [],
+    session_results: [],
   }));
   const api = createApiClient(BASE);
 
@@ -253,7 +201,6 @@ test('선택한 포함 범위만 새 검색 플래그로 보낸다', async () =>
 test('세션 projection 검색 단계를 query 계약으로 명시한다', async () => {
   (global.fetch as jest.Mock).mockReset().mockResolvedValueOnce(jsonResponse({
     results: [],
-    navigation_results: [],
     session_results: [],
   }));
   const api = createApiClient(BASE);
@@ -278,7 +225,6 @@ test('구서버가 새 플래그와 match_source를 지원하지 않아도 기�
       preview: 'legacy answer',
       score: 0.9,
     }],
-    navigation_results: [],
   }));
   const api = createApiClient(BASE);
 
@@ -288,10 +234,12 @@ test('구서버가 새 플래그와 match_source를 지원하지 않아도 기�
     includeHighlight: true,
     includeStory: true,
   })).resolves.toMatchObject({
+    session_results: [],
     results: [{
-      eventId: 42,
-      matchSource: 'message',
+      event_id: 42,
+      match_source: 'message',
     }],
+    search_status: null,
   });
 });
 

@@ -12,7 +12,6 @@ import { useSearchStore } from '../../store/searchStore';
 import { useUIStore } from '../../store/uiStore';
 import { LiquidGlassButton } from '../LiquidGlassButton';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { recordUiUsageEvent } from '../../lib/ui-usage-events';
 import { useDuoBandOwnsPanelActions } from '../../navigation/duoSideBand';
 
 /**
@@ -82,20 +81,6 @@ export function TabletSessionFeedPane({ width, onOpenSession, searchEntry = fals
                 'search',
               )
             }
-            onOpenFolder={(result) => {
-              recordUiUsageEvent({
-                type: 'view_open',
-                target: { kind: 'folder', id: result.folderId },
-                from: { kind: 'view', id: 'search' },
-                entry: 'search',
-              });
-              useUIStore.getState().setActiveSection({
-                kind: 'project',
-                folderId: result.folderId,
-                projectPageId: result.projectPageId,
-              });
-              useSearchStore.getState().closeTabletSearch();
-            }}
           />
         ) : (
           <SessionFeedScreen

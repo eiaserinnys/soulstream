@@ -8,12 +8,14 @@ import {
   DEFAULT_SEARCH_FILTERS,
   type SearchFilters,
   type SearchPeriod,
+  type SearchScope,
 } from '../../../../packages/search-contract/src/search_model';
 import { useTokens, type DesignTokens } from '../../theme';
 import { AppModalSurface } from '../AppModalSurface';
 import { AppGlassPressable } from '../AppGlassCard';
 import { GlassButton } from '../GlassSurface';
 import { SESSION_STATUS_KEYS } from '../../lib/session-status-keys';
+import { SearchContentScopeToggles } from './SearchContentScopeToggles';
 
 const STATUS_VALUES = ['running', 'idle', 'completed', 'error'] as const;
 export const PERIOD_KEYS: Array<[SearchPeriod, string]> = [
@@ -25,25 +27,30 @@ export const PERIOD_KEYS: Array<[SearchPeriod, string]> = [
 const EVENT_KEYS: Array<[SearchEventCategory, string]> = [
   ['messages', 'ui:chat.message'],
   ['responses', 'app-sessions:search.response'],
-  ['thinking', 'app-sessions:search.thinking'],
+  ['thinking', 'app-sessions:search.thinkingRecords'],
+  ['tools', 'app-sessions:search.toolRecords'],
 ];
 
 export function SearchFilterModal({
   visible,
   tablet,
   filters,
+  scope,
   folders,
   nodeIds,
   backends,
+  retentionNotice = null,
   onChange,
   onClose,
 }: {
   visible: boolean;
   tablet: boolean;
   filters: SearchFilters;
+  scope: SearchScope;
   folders: Folder[];
   nodeIds: string[];
   backends: string[];
+  retentionNotice?: string | null;
   onChange(filters: Partial<SearchFilters>): void;
   onClose(): void;
 }) {
@@ -112,28 +119,52 @@ export function SearchFilterModal({
           onChange={(period) => onChange({ period: period as SearchPeriod })}
           styles={styles}
         />
-        <MultiChoice
-          title={translate('app-sessions:search.utteranceTypes')}
-          values={filters.eventCategories}
-          options={EVENT_KEYS.map(([category, key]) => [category, translate(key)] as const)}
-          onChange={(eventCategories) => onChange({ eventCategories })}
-          styles={styles}
-        />
+        {scope !== 'sessions' ? (
+          <View style={styles.section}>
+            <MultiChoice
+              title={translate('app-sessions:search.utteranceTypes')}
+              values={filters.eventCategories}
+              options={EVENT_KEYS.map(([category, key]) => [category, translate(key)] as const)}
+              onChange={(eventCategories) => onChange({ eventCategories })}
+              styles={styles}
+            />
+            {retentionNotice !== null ? (
+              <Text testID="search-filter-retention-notice" style={styles.retentionNotice}>
+                {retentionNotice}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        {scope !== 'sessions' ? (
+          <View style={styles.section}>
+            <SearchContentScopeToggles
+              includeTurnSummaries={filters.includeTurnSummaries}
+              includeHighlight={filters.includeHighlight}
+              includeStory={filters.includeStory}
+              onChange={onChange}
+            />
+          </View>
+        ) : null}
       </ScrollView>
       <View style={styles.footer}>
         <GlassButton
           accessibilityLabel={translate('app-sessions:search.resetFilters')}
           onPress={() => onChange({ ...DEFAULT_SEARCH_FILTERS })}
           style={styles.reset}
+          contentStyle={styles.action}
         >
           <Text style={styles.resetText}>{translate('app-sessions:search.reset')}</Text>
         </GlassButton>
         <GlassButton
           accessibilityLabel={translate('app-sessions:search.applyFilters')}
           onPress={onClose}
+          variant="primary"
           style={styles.apply}
+          contentStyle={styles.action}
         >
-          <Text style={styles.applyText}>{translate('app-sessions:search.apply')}</Text>
+          {({ contentColor }) => (
+            <Text style={[styles.applyText, { color: contentColor }]}>{translate('app-sessions:search.apply')}</Text>
+          )}
         </GlassButton>
       </View>
     </AppModalSurface>
@@ -283,6 +314,10 @@ function makeStyles(t: DesignTokens) {
       gap: t.spacing.lg,
     },
     section: { gap: t.spacing.sm },
+    retentionNotice: {
+      color: t.colors.textMuted,
+      ...t.foundation.typography.label,
+    },
     sectionTitle: {
       color: t.colors.textSecondary,
       ...t.foundation.typography.label,
@@ -314,26 +349,15 @@ function makeStyles(t: DesignTokens) {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: t.colors.border,
     },
-    reset: {
-      flex: 1,
-      minHeight: t.foundation.minHeight.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    apply: {
-      flex: 2,
-      minHeight: t.foundation.minHeight.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: t.colors.accent,
-    },
+    reset: { flex: 1 },
+    apply: { flex: 2 },
+    action: { minHeight: t.foundation.minHeight.primary },
     resetText: {
       color: t.colors.textSecondary,
       ...t.foundation.typography.body,
       fontWeight: '600',
     },
     applyText: {
-      color: t.colors.accentText,
       ...t.foundation.typography.body,
       fontWeight: '700',
     },

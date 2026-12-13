@@ -92,8 +92,6 @@
     "noSearchHistoryYet": "아직 검색 기록이 없습니다.",
     "recentSearchValue1": "최근 검색, {{value1}}",
     "recentlyViewedSessions": "최근 본 세션",
-    "searchInFolder": "폴더에서 찾기",
-    "searchOnlyInValue1": "{{value1}} 폴더로 검색 범위 제한",
     "loadMoreSearchResults": "검색 결과 더 불러오기",
     "searchMoreBroadly": "더 넓게 검색"
   },

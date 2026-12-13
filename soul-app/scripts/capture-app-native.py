@@ -135,18 +135,18 @@ def capture_search(browser, site, output, results, failures):
         context, page = open_page(browser, site, scenes["SEARCH"], lang, 375)
         scenes["open_search"](page, lang)
         page.get_by_test_id("session-search-input").first.fill("sample", timeout=20000)
-        expect(page.get_by_test_id("search-message-result").first).to_be_visible(timeout=20000)
+        expect(page.get_by_test_id("search-session-row").first).to_be_visible(timeout=20000)
         page.wait_for_timeout(1200)
         page.evaluate("document.activeElement && document.activeElement.blur()")
         page.screenshot(path=output / f"{lang}-search-375.png", animations="disabled")
         states = [{"width": 375, "value": search_value(page),
-                   "results": page.get_by_test_id("search-message-result").filter(visible=True).count()}]
+                   "results": page.get_by_test_id("search-session-row").filter(visible=True).count()}]
         for step, (width, height) in enumerate(((1210, 834), (375, 812)), start=1):
             page.set_viewport_size({"width": width, "height": height})
             page.wait_for_timeout(2000)
             page.screenshot(path=output / f"{lang}-search-after{step}-{width}.png", animations="disabled")
             states.append({"width": width, "value": search_value(page),
-                           "results": page.get_by_test_id("search-message-result").filter(visible=True).count(),
+                           "results": page.get_by_test_id("search-session-row").filter(visible=True).count(),
                            "overflow": horizontal_overflow(page)})
         results.setdefault("search", {})[lang] = states
         if any(state["value"] != "sample" or not state["results"] for state in states):
@@ -155,9 +155,7 @@ def capture_search(browser, site, output, results, failures):
 
 
 TABLET_SEARCH_ENDS = {
-    "results": '[data-testid="search-message-result"], [data-testid="search-navigation-result"], '
-               '[data-testid="search-session-projection-result"]',
-    "recents": '[aria-label$="폴더로 검색 범위 제한"]',
+    "results": '[data-testid="search-session-row"]',
 }
 COMPOSER_CLEARANCE = """(list, selector) => {
   const rows = [...list.querySelectorAll(selector)].filter(node => node.checkVisibility());
@@ -244,13 +242,13 @@ def measure_operations(browser, site, selected, results):
         context, page = open_page(browser, site, scenes["SEARCH"], lang, 375)
         scenes["open_search"](page, lang)
         page.get_by_test_id("session-search-input").first.fill("sample", timeout=20000)
-        first = page.get_by_test_id("search-message-result").first
+        first = page.get_by_test_id("search-session-row").first
         expect(first).to_be_visible(timeout=20000)
         page.wait_for_timeout(1000)
         steps["searchScrollBefore"] = page.evaluate(SCROLLER, [first.element_handle(), 120])
         page.wait_for_timeout(500)
         resize_cycle(page)
-        after = page.get_by_test_id("search-message-result").filter(visible=True)
+        after = page.get_by_test_id("search-session-row").filter(visible=True)
         steps["searchScrollAfter"] = page.evaluate(SCROLLER, [after.first.element_handle(), None]) if after.count() else None
         steps["searchValueAfter"] = search_value(page)
         results[lang] = steps

@@ -2,27 +2,48 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import type { Folder } from '../../api/types';
-import {
-  DEFAULT_SEARCH_FILTERS,
-  type SearchFilters,
+import type {
+  SearchFilters,
+  SearchScope,
 } from '../../../../packages/search-contract/src/search_model';
+import type { SearchEventCategory } from '../../../../packages/search-contract/src/search_core';
 import { useTokens, type DesignTokens } from '../../theme';
 import { AppGlassPressable } from '../AppGlassCard';
 import { PERIOD_KEYS } from './SearchFilterModal';
 
+const CATEGORY_CHIPS: ReadonlyArray<readonly [SearchEventCategory, string]> = [
+  ['thinking', 'app-sessions:search.thinkingRecords'],
+  ['tools', 'app-sessions:search.toolRecords'],
+];
+
 export function SearchFilterChips({
   filters,
   folders,
+  scope = 'all',
   onChange,
 }: {
   filters: SearchFilters;
   folders: Folder[];
+  scope?: SearchScope;
   onChange(filters: Partial<SearchFilters>): void;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const folder = folders.find((item) => item.id === filters.folderId);
+  const categoryChips = scope === 'sessions'
+    ? []
+    : CATEGORY_CHIPS.flatMap(([category, labelKey]) => (
+      filters.eventCategories.includes(category)
+        ? [{
+            key: `category-${category}`,
+            label: translate(labelKey),
+            clear: () => onChange({
+              eventCategories: filters.eventCategories.filter((item) => item !== category),
+            }),
+          }]
+        : []
+    ));
   const chips = [
     folder
       ? { key: 'folder', label: `${translate('cards:folder')} · ${folder.name}`, clear: () => onChange({ folderId: null }) }
@@ -39,18 +60,7 @@ export function SearchFilterChips({
     filters.period !== 'all'
       ? { key: 'period', label: `${translate('app-sessions:search.period')} · ${translate(Object.fromEntries(PERIOD_KEYS)[filters.period])}`, clear: () => onChange({ period: 'all' }) }
       : null,
-    !sameValues(
-      filters.eventCategories,
-      DEFAULT_SEARCH_FILTERS.eventCategories,
-    )
-      ? {
-          key: 'events',
-          label: `${translate('app-sessions:search.utterance')} ${filters.eventCategories.length}`,
-          clear: () => onChange({
-            eventCategories: [...DEFAULT_SEARCH_FILTERS.eventCategories],
-          }),
-        }
-      : null,
+    ...categoryChips,
   ].filter((chip): chip is NonNullable<typeof chip> => chip !== null);
   if (chips.length === 0) return null;
   return (
@@ -72,11 +82,6 @@ export function SearchFilterChips({
       ))}
     </ScrollView>
   );
-}
-
-function sameValues(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length &&
-    left.every((value) => right.includes(value));
 }
 
 function makeStyles(t: DesignTokens) {

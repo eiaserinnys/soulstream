@@ -91,7 +91,6 @@ const entryShellReviewApi = createReviewApi('normal', { home: true, entryShell: 
     onCardMutation: (mutation) => entryShellMutationLog.push(mutation) });
 const entryShellApi = {
   ...entryShellReviewApi,
-  ...searchSampleApi(),
   getCardProgress: async (cardId: string) => {
     const params = typeof window === 'undefined' ? null : new URLSearchParams(window.location?.search ?? '');
     const recovered = typeof window !== 'undefined' && (window as Window & { __cardProgressRecovered?: boolean }).__cardProgressRecovered;
@@ -140,6 +139,7 @@ const entryShellApi = {
   getStarredFolders: getEntryShellStarredFolders,
   getResumeAfterLimit: async () => ({ eligible: false, reason: null, resets_at: null, schedule: null }),
   catalogStreamUrl: reviewFeedStreamUrl, nodeStreamUrl: () => '',
+  ...searchSampleApi(),
 };
 
 function reviewStarredFolders() {

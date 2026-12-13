@@ -5,7 +5,6 @@ import {
   type BottomTabBarButtonProps,
   type BottomTabBarProps,
   createBottomTabNavigator,
-  type BottomTabNavigationProp,
   type BottomTabScreenProps,
 } from '@react-navigation/bottom-tabs';
 import { getDefaultHeaderHeight, PlatformPressable } from '@react-navigation/elements';
@@ -494,7 +493,6 @@ function PhoneSearchScreen({
   const duo = useDuoSideBand();
   const focused = useIsFocused();
   useRegisterDuoRailOverride('search', duo && focused, [{ id: 'back', label: translate('app-shell:tabNavigation.back'), icon: 'chevron-back', onPress: () => navigation.goBack() }]);
-  const tabs = navigation.getParent<BottomTabNavigationProp<RootTabParamList>>();
   useLayoutEffect(() => {
     useSearchStore.getState().setQuery(route.params?.initialQuery ?? '');
   }, [route.params?.initialQuery]);
@@ -522,16 +520,6 @@ function PhoneSearchScreen({
           eventId,
           storyOpenRequestId,
         )
-      }
-      onOpenFolder={(result) =>
-        tabs?.navigate('FolderTab', {
-          screen: 'FolderWorkspace',
-          params: {
-            folderPageId: result.projectPageId,
-            folderTitle: result.title,
-            folderId: result.folderId,
-          },
-        })
       }
     /></DuoSafeTop>
   );

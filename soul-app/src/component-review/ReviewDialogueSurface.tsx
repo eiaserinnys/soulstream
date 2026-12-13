@@ -89,7 +89,7 @@ export function ReviewDialogueSurface({ opened, onClose, onResult, preview = fal
       {opened === 'session-create' ? <SessionSuccessionSheet visible api={api} folder={dialogueFolder} predecessorSessionId="public-idle" onClose={close} onCreated={id => setResult('메모리 세션: ' + id)} /> : null}
       {opened === 'session-diagnostic' ? <SessionSuccessionDiagnosticFallback visible api={api} folder={dialogueFolder} predecessorSessionId="public-idle" onClose={close} onCreated={id => saved('메모리 진단 세션: ' + id)}
         failure={createSessionSuccessionFailureRecord({ folderId: 'public-project', folderPageId: 'public-page', projectPageId: 'public-page', phase: 'render', error: new Error('공개 예시: 새 세션 화면을 열지 못했습니다.'), visible: true, predecessorSessionId: 'public-idle', folderBlockCount: 0, folderSessionCount: 1 })} /> : null}
-      {opened === 'search-filter' ? <SearchFilterModal visible tablet={tablet} filters={filters} folders={dialogueFolders} nodeIds={['public-node']} backends={['codex', 'claude']}
+      {opened === 'search-filter' ? <SearchFilterModal visible tablet={tablet} filters={filters} scope="all" folders={dialogueFolders} nodeIds={['public-node']} backends={['codex', 'claude']}
         onChange={value => { setFilters(current => ({ ...current, ...value })); setResult('검색 필터 변경'); }} onClose={close} /> : null}
       {opened === 'settings-target' ? <SettingsOptionRow selected="public-node-1" label="실행 노드" emptyLabel="노드 없음" options={Array.from({ length: 8 }, (_, index) => ({ id: `public-node-${index + 1}`, label: `public-node-${index + 1}` }))} onSelect={id => saved('선택: ' + id)}/> : null}
       {opened === 'settings' ? <SettingsModal visible onClose={close} /> : null}
