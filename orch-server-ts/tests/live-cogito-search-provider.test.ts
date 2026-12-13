@@ -28,10 +28,11 @@ describe("live Cogito search provider", () => {
     });
 
     expect(response).not.toHaveProperty("timing");
+    expect(response.search_status?.search).toBeUndefined();
     expect(response.search_status?.query_expansion).toEqual({ status: "skipped", latency_ms: 0 });
     expect(response.search_status?.session_sources).toMatchObject({
       session_document: { status: "complete" },
-      rerank: { status: "partial", reason: "error" },
+      rerank: { status: "skipped", latency_ms: 0 },
     });
     expect(observations).toHaveLength(1);
     expect(observations[0]).toEqual(expect.objectContaining({
@@ -40,12 +41,37 @@ describe("live Cogito search provider", () => {
       semanticSqlMs: expect.any(Number),
       projectionMs: expect.any(Number),
       totalMs: expect.any(Number),
-      status: "partial",
-      partialStage: "semantic",
-      partialReason: "error",
+      status: "complete",
       documentIndexInitialized: true,
       sessionResultCount: 0,
     }));
+  });
+
+  it("reports an optional request-token lookup failure on that source only", async () => {
+    const harness = createSqlHarness((text) => {
+      if (text.includes("indexed_prompt_candidates")) throw new Error("request-token lookup failed");
+      return [];
+    });
+    const provider = createLiveCogitoSearchProvider({
+      searchDbConnectionFactory: connectionFactoryFor(harness.sql),
+    });
+
+    const response = await provider.search({
+      q: "independent",
+      top_k: 5,
+      search_session_id: true,
+      include_turn_summaries: false,
+      include_highlight: false,
+      include_story: false,
+      include_session_results: true,
+      session_search_mode: "expanded",
+    });
+
+    expect(response.search_status?.search).toBeUndefined();
+    expect(response.search_status?.session_sources).toMatchObject({
+      metadata_prompt_tokens: { status: "partial", reason: "error" },
+      session_document: { status: "complete" },
+    });
   });
 
   it("keeps A0 title results when document hydration reaches the search deadline", async () => {

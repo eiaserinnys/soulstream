@@ -884,7 +884,7 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     });
     expect(expandedPrompt.session_results?.[0]?.session_id).toBe("fuzzy-prompt-omission");
     expect(expandedPrompt.search_status?.session_sources?.metadata_prompt_tokens)
-      .toEqual({ status: "deferred" });
+      .toBeUndefined();
 
     const manyTermPrompt = await expandedPromptProvider.search({
       q: "하나 둘 셋 넷 다섯 여섯 일곱 여덟 아홉",
@@ -922,6 +922,43 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     expect(postposition.search_status?.session_sources?.original_body)
       .toEqual({ status: "deferred" });
   }, 30_000);
+
+  it("finds a running session by a single word in its request without a reranker", async () => {
+    await sql`
+      INSERT INTO sessions (session_id, folder_id, status, session_type, prompt)
+      VALUES
+        ('running-request-match', 'folder-allowed', 'running', 'claude',
+          repeat('context ', 60) || 'Independent review'),
+        ('restricted-request-match', 'folder-denied', 'running', 'claude',
+          repeat('context ', 60) || 'Independent review')
+    `;
+    const provider = createLiveCogitoSearchProvider({
+      searchDbConnectionFactory: createLiveSearchDbConnectionFactory({ databaseUrl }),
+    });
+    const params = {
+      top_k: 10,
+      search_session_id: false,
+      include_turn_summaries: false,
+      include_highlight: false,
+      include_story: false,
+      include_session_results: true,
+      session_search_mode: "expanded" as const,
+      allowedFolderIds: ["folder-allowed"],
+    };
+    const result = await provider.search({ ...params, q: "independent" });
+
+    expect(result.search_status?.search).toBeUndefined();
+    expect(result.session_results).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        session_id: "running-request-match",
+        best_match: expect.objectContaining({ match_source: "prompt" }),
+      }),
+    ]));
+    expect(result.session_results?.map((row) => row.session_id)).not.toContain("restricted-request-match");
+
+    const unrelated = await provider.search({ ...params, q: "龘靐" });
+    expect(unrelated.session_results).toEqual([]);
+  });
 
   it("keeps event-only content deferred in expanded product search", async () => {
     const lexicalProvider = createLiveCogitoSearchProvider({
@@ -969,8 +1006,8 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     expect(expanded.search_status?.session_sources?.semantic_body).toEqual({ status: "deferred" });
     expect(expanded.search_status?.session_sources?.session_document).toEqual({ status: "complete" });
     expect(expanded.search_status?.session_sources?.rerank).toMatchObject({
-      status: "partial",
-      reason: "error",
+      status: "skipped",
+      latency_ms: 0,
     });
   });
 

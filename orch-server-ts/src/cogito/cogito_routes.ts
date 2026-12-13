@@ -74,7 +74,7 @@ export type CogitoSearchResponse = {
       semantic_body: { status: "complete" | "partial" | "deferred"; reason?: "timeout" | "cancelled" | "error" };
       session_document?: { status: "complete" | "partial"; reason?: "timeout" | "cancelled" | "error" };
       rerank?: {
-        status: "complete" | "partial";
+        status: "complete" | "partial" | "skipped";
         reason?: "timeout" | "error";
         latency_ms: number;
       };

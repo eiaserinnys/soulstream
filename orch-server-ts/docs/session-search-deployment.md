@@ -4,7 +4,7 @@ Expanded session search uses title metadata candidates plus an in-memory session
 
 ## Runtime configuration
 
-Set `TYPESAFE_API_KEY` in the Orch service environment to enable Jev reranking. It is optional at startup. If absent, expanded search returns the RRF order with `relevance: null` and `search_status.search = { status: "partial", stage: "semantic", reason: "error" }`. Orch emits one startup warning. Do not place the key in a Codex child process environment.
+Set `TYPESAFE_API_KEY` in the Orch service environment to enable Jev reranking. It is optional at startup. If absent, expanded search returns locally ranked results with `relevance: null` and `search_status.session_sources.rerank.status = "skipped"`. Zero-score document candidates are excluded and metadata matches are kept. Orch emits one startup warning. Do not place the key in a Codex child process environment.
 
 The request payload uses `jev-latest` at `https://api.typesafe.ai/v1/systemone`. It contains the frozen N prompt and C3 cards. Requests time out after 8 seconds and are not retried. If the JSON state exceeds 50,000 UTF-8 bytes or the body exceeds 100,000 bytes, the pool is split into exactly two concurrent requests.
 

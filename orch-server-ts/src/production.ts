@@ -508,7 +508,7 @@ export async function createLiveProductionApplication(
 
   warnWhenProductionHasNoLogin(config, context.warn);
   if (!config.typesafe_api_key) {
-    context.warn("TYPESAFE_API_KEY is not configured; expanded session search will return partial results.");
+    context.warn("TYPESAFE_API_KEY is not configured; expanded session search will use local ranking.");
   }
   const dbCatalogRepository = createLiveDbCatalogRepository({
     systemTimezone: installationSettings.systemTimezone,
