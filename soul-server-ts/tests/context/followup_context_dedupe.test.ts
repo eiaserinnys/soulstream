@@ -45,7 +45,13 @@ describe("follow-up context deduplication", () => {
     const s = setup();
     s.task.replyLanguage = language;
     const input = await s.initial();
-    if (name) expect(input.prompt).toContain(`language setting is ${name}`);
+    if (name) {
+      expect(input.prompt).toContain(`language setting is ${name}`);
+      expect(input.prompt).toContain("If the user explicitly requests a language, reply in that language. Otherwise, reply in the language the user writes in.");
+      expect(input.prompt).toContain(`Use ${name} when the message's language is unclear`);
+      expect(input.prompt).toContain("not a reply to their message");
+      expect(input.prompt).toContain("artifacts with their own language format keep their existing or required language");
+    }
     else expect(input.prompt).not.toContain("<reply_language>");
   });
 

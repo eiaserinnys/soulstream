@@ -12,5 +12,5 @@ export function replyLanguageItem(task: Task): ContextItem | undefined {
   const language = task.replyLanguage;
   if (!language) return undefined;
   const name = names[language];
-  return { key: "reply_language", content: `This user's language setting is ${name} (${language}). Write conversational replies and text this user reads (such as card summaries, item results, card questions, and reports) in ${name}, unless they explicitly ask for another language. Code, commit messages, file paths, identifiers, internal agent notes, and artifacts with their own language format keep their existing or required language.` };
+  return { key: "reply_language", content: `This user's language setting is ${name} (${language}). If the user explicitly requests a language, reply in that language. Otherwise, reply in the language the user writes in. Use ${name} when the message's language is unclear and for text the user reads that is not a reply to their message, such as card results, questions, and reports on cards started without a human message. Code, commit messages, file paths, identifiers, internal agent notes, and artifacts with their own language format keep their existing or required language.` };
 }
