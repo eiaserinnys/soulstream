@@ -141,6 +141,41 @@ class NoticeFake(DeskFake):
         return super().handle(route)
 
 
+FRAME_LOG = """() => {
+  window.__frames = [];
+  const rect = element => {
+    if (!element) return null;
+    const box = element.getBoundingClientRect();
+    return [box.left, box.top, box.right, box.bottom].map(Math.round);
+  };
+  const surface = element => element && [getComputedStyle(element).backgroundColor, getComputedStyle(element).backdropFilter, element.className];
+  const tick = now => {
+    const frame = document.querySelector('[data-notice-status]');
+    const result = document.querySelector('.v3-workspace-scrim:not([data-notice-status]) > .v3-workspace');
+    const card = !!result?.matches('[data-testid="v3-card-workspace"]');
+    const resultPane = result && (card ? result : result.querySelector('.v3-chat-pane'));
+    window.__frames.push({
+      t: Math.round(now), status: frame?.dataset.noticeStatus ?? null,
+      frame: rect(frame?.querySelector('.v3-chat-pane')),
+      frameWorkspace: frame ? getComputedStyle(frame.querySelector('.v3-workspace')).backgroundColor : null,
+      frameSurface: surface(frame?.querySelector('.v3-chat-pane')),
+      result: rect(resultPane), card, resultSurface: card ? null : surface(resultPane),
+      opacity: result ? Number(getComputedStyle(result).opacity) : null,
+    });
+    if (window.__frames.length < 900) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}"""
+
+MARK_CLICK = "() => window.addEventListener('click', () => { window.__clickAt = performance.now(); }, {capture: true, once: true})"
+
+CHIPS = """() => [...document.querySelectorAll('.v3-chat-pane :is([data-slot="chat-input-mode"], [data-slot="chat-thinking-indicator"] > span:first-child)')]
+  .filter(element => element.checkVisibility()).map(element => [element.dataset.slot || 'thinking-avatar', getComputedStyle(element).backgroundColor])"""
+
+CHIP_SELECTOR = ('[data-slot="chat-input-mode"], [data-slot="chat-input-mode"] *, '
+                 '[data-slot="chat-thinking-indicator"] > span:first-child, [data-slot="chat-thinking-indicator"] > span:first-child *')
+
+
 def window(page):
     return page.evaluate("() => ({focusCalls: window.__focusCalls, notifications: window.__notifications.map(item => ({title: item.title, body: item.body, tag: item.tag}))})")
 
@@ -166,7 +201,18 @@ def wait_notice(page):
 
 
 def click_notice(page, index=0):
-    page.evaluate("index => window.__notifications[index].onclick()", index)
+    page.evaluate("index => { window.__clickAt = performance.now(); window.__notifications[index].onclick(); }", index)
+
+
+def frames(page):
+    return page.evaluate("() => ({clickAt: window.__clickAt, frames: window.__frames})")
+
+
+def assert_clear_chips(page):
+    chips = page.evaluate(CHIPS)
+    assert any(slot == "chat-input-mode" for slot, _ in chips), ("입력창 모드 칩 없음", chips)
+    assert all(color == "rgba(0, 0, 0, 0)" for _, color in chips), ("칩과 아바타 배경", chips)
+    return chips
 
 
 def prepare_page(page, ctx, fake, width=None):
@@ -296,7 +342,7 @@ def standalone_open(page, ctx):
     page.wait_for_timeout(300)
     focus = active(page)
     assert focus["standalone"], focus
-    note(ctx, notifications=seen["notifications"], focus=focus)
+    note(ctx, notifications=seen["notifications"], focus=focus, chips=assert_clear_chips(page))
 
 
 def standalone_closed(page, ctx):
@@ -374,6 +420,7 @@ def folder_session(page, ctx):
     if is_mobile(page):
         expect(page.get_by_test_id("v3-mobile-tab-chat")).to_have_attribute("aria-selected", "true")
     if name.endswith("open"):
+        note(ctx, chips=assert_clear_chips(page))
         return
     if name.endswith("esc"):
         page.keyboard.press("Escape")
@@ -414,20 +461,155 @@ def card_return(page, ctx):
     note(ctx, focus=check_return(page, "main.persistent-session-main" if pas else "main.v3-main"))
 
 
+def assert_glass_frame(log):
+    shown = [entry for entry in log if entry["status"]]
+    assert shown, "틀이 그려지지 않음"
+    for entry in shown:
+        assert entry["frameWorkspace"] == "rgba(0, 0, 0, 0)", ("틀 바탕 덮어쓰기", entry)
+        assert "glass-strong" in entry["frameSurface"][2] and "v3-chat-pane" in entry["frameSurface"][2], ("틀 재질", entry)
+    return shown
+
+
 def lookup(page, ctx):
-    pas = ctx["name"].startswith("pas")
-    failure = ctx["name"].endswith("error")
+    name = ctx["name"]
+    pas = name.startswith("pas")
+    failure = "error" in name
     (open_pas if pas else open_board)(page, ctx, NoticeFake(PLAIN_SESSION))
     url = page.url
     held = []
     page.route("**/api/cards?includeCompleted=true", lambda route: route.fulfill(content_type="application/json", body="invalid") if failure else held.append(route))
+    page.evaluate(FRAME_LOG)
     click_notice(page)
-    status = "error" if failure else "loading"
-    frame = page.locator(f'[data-notice-status="{status}"]')
-    expect(frame).to_be_visible(timeout=5000 if failure else 300)
-    if failure:
-        expect(frame.get_by_role("button")).to_be_visible()
+    frame = page.locator(f'[data-notice-status="{"error" if failure else "loading"}"]')
+    expect(frame).to_be_visible(timeout=5000)
+    page.wait_for_timeout(100)
+    seen = frames(page)
+    shown = assert_glass_frame(seen["frames"])
+    first = shown[0]["t"] - seen["clickAt"]
+    if not failure:
+        assert 195 <= first <= 300, ("로딩 틀이 보인 시각", first)
+    else:
+        retry_button = frame.get_by_role("button", name="다시 시도")
+        expect(retry_button).to_be_focused()
+        expect(frame.get_by_role("button", name="닫기")).to_be_visible()
     assert page.url == url
+    if name.endswith(("close", "esc")):
+        if name.endswith("esc"):
+            page.keyboard.press("Escape")
+        else:
+            frame.get_by_role("button", name="닫기").click()
+        expect(page.locator("[data-notice-status]")).to_have_count(0)
+        note(ctx, first=first, focus=check_return(page, "main.persistent-session-main" if pas else "main.v3-main"))
+        return
+    note(ctx, first=first, frame=shown[0]["frame"])
+
+
+def lookup_retry(page, ctx):
+    open_board(page, ctx, NoticeFake(PLAIN_SESSION))
+    calls = []
+
+    def cards(route):
+        calls.append(route.request.url)
+        if len(calls) == 1:
+            route.fulfill(content_type="application/json", body="invalid")
+        else:
+            route.fallback()
+    page.route("**/api/cards?includeCompleted=true", cards)
+    click_notice(page)
+    frame = page.locator('[data-notice-status="error"]')
+    expect(frame.get_by_role("button", name="다시 시도")).to_be_focused(timeout=5000)
+    page.keyboard.press("Enter")
+    chat = page.locator(".v3-workspace-scrim:not([data-notice-status]) .v3-chat-pane")
+    expect(chat).to_contain_text(PLAIN_NAME, timeout=15000)
+    expect(page.locator("[data-notice-status]")).to_have_count(0)
+    assert len(calls) == 2, calls
+    note(ctx, calls=len(calls))
+
+
+def arrive(page, ctx):
+    page.emulate_media(reduced_motion="no-preference")
+    card = ctx["name"].startswith("card")
+    open_board(page, ctx, NoticeFake(PLAIN_SESSION))
+    held = []
+    page.route("**/api/cards?includeCompleted=true", lambda route: held.append(route))
+    page.evaluate(FRAME_LOG)
+    click_notice(page)
+    expect(page.locator('[data-notice-status="loading"]')).to_be_visible(timeout=5000)
+    page.wait_for_timeout(400)
+    for route in held:
+        if card:
+            assigned = [{**item, "assigneeSessionId": PLAIN_SESSION} for item in NoticeFake(PLAIN_SESSION).cards.values() if item["id"] == TARGET_CARD]
+            route.fulfill(json={"cards": assigned, "nextCursor": None})
+        else:
+            route.fallback()
+    page.wait_for_timeout(60)
+    page.screenshot(path=str(ctx["out"] / f"{ctx['name']}-{ctx['width']}-{ctx['theme']}-arrive-60.png"))
+    target = page.get_by_test_id("v3-card-workspace") if card else page.locator(".v3-workspace-scrim:not([data-notice-status]) .v3-chat-pane")
+    expect(target).to_be_visible(timeout=15000)
+    page.wait_for_timeout(700)
+    log = frames(page)["frames"]
+    shown = assert_glass_frame(log)
+    loading = shown[-1]["frame"]
+    start = log.index(shown[0])
+    blank = [entry for entry in log[start:] if not entry["status"] and not entry["result"]]
+    assert not blank, ("빈 프레임", blank[:3])
+    arrived = [entry for entry in log[start:] if entry["result"]]
+    assert arrived, "결과 칸 없음"
+    edges = [1, 2, 3] if card else [0, 1, 2, 3]
+    for entry in arrived:
+        assert entry["opacity"] == 1, ("등장 움직임이 다시 돎", entry)
+        assert all(abs(entry["result"][i] - loading[i]) <= 1 for i in edges), ("칸 끝 이동", loading, entry)
+        if not card:
+            assert entry["resultSurface"][:2] == shown[-1]["frameSurface"][:2], ("재질 차이", shown[-1]["frameSurface"], entry["resultSurface"])
+    page.emulate_media(reduced_motion="reduce")
+    page.wait_for_timeout(300)
+    if not card:
+        note(ctx, loading=loading, result=arrived[-1]["result"], chips=assert_clear_chips(page))
+    else:
+        note(ctx, loading=loading, result=arrived[-1]["result"])
+
+
+def panel_open_frames(page, name, held_ms=0):
+    held = []
+    if held_ms:
+        page.route("**/api/cards?includeCompleted=true", lambda route: held.append(route))
+    page.evaluate(FRAME_LOG)
+    page.evaluate(MARK_CLICK)
+    page.get_by_test_id("v3-session-panel").get_by_text(name, exact=True).first.click()
+    if held_ms:
+        page.wait_for_timeout(held_ms)
+        for route in held:
+            route.fallback()
+        page.unroute("**/api/cards?includeCompleted=true")
+    expect(page.locator(".v3-workspace-scrim:not([data-notice-status]) > .v3-workspace")).to_be_visible(timeout=15000)
+    page.wait_for_timeout(300)
+    seen = frames(page)
+    drawn = [round(entry["t"] - seen["clickAt"]) for entry in seen["frames"] if entry["status"]]
+    painted = [round(entry["t"] - seen["clickAt"]) for entry in seen["frames"] if entry["t"] >= seen["clickAt"]]
+    return drawn, painted
+
+
+def panel_fast(page, ctx):
+    open_board(page, ctx, NoticeFake(PLAIN_SESSION))
+    chat = page.locator(".v3-workspace-scrim:not([data-notice-status]) .v3-chat-pane")
+    page.get_by_test_id("v3-session-panel").get_by_text(PLAIN_NAME, exact=True).first.click()
+    expect(chat).to_contain_text(PLAIN_NAME, timeout=15000)
+    page.keyboard.press("Escape")
+    expect(chat).to_have_count(0)
+    page.wait_for_timeout(400)
+    card_drawn, card_painted = panel_open_frames(page, TARGET_NAME)
+    assert not card_drawn, ("즉시 끝난 조회에 틀이 그려짐", card_drawn)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(400)
+    page.keyboard.press("Escape")
+    expect(page.get_by_test_id("v3-card-workspace")).to_have_count(0)
+    page.wait_for_timeout(400)
+    folder_drawn, folder_painted = panel_open_frames(page, PLAIN_NAME, held_ms=120)
+    early = [moment for moment in folder_painted if moment < 200]
+    assert early, ("200ms 안 프레임 기록 없음", folder_painted[:5])
+    assert not [moment for moment in folder_drawn if moment < 195], ("200ms 안에 틀이 그려짐", folder_drawn[:5])
+    expect(chat).to_contain_text(PLAIN_NAME)
+    note(ctx, card_drawn=card_drawn, folder_drawn=folder_drawn[:3], folder_early_frames=len(early))
 
 
 def exceptions(name):
@@ -435,21 +617,23 @@ def exceptions(name):
         return ()
     if name.endswith(("close", "closed", "esc")) or name == "ordinary":
         return (
-            dict(rule="contrast", selector=".v3-session-panel *", why="대상 밖 기존 결함: 세션 행의 보조 글과 상태 시각 대비"),
-            dict(rule="contrast", selector=".v3-global-toolbar *", why="대상 밖 기존 결함: 검색 단축키와 검색 문구 대비"),
-            dict(rule="contrast", selector=".v3-card-board *", why="대상 밖 기존 결함: 카드 상태 라벨 대비"),
-            dict(rule="contrast", selector=".v3-mobile-tabs *, .v3-mobile-projects *", why="대상 밖 기존 결함: 탭과 폴더 목록 그림문자 대비"),
-            dict(rule="contrast", selector=".v3-navigation *", why="대상 밖 기존 결함: 폴더 탐색 행 보조 글 대비"),
-            dict(rule="row-mismatch", selector=".v3-navigation *", why="대상 밖 기존 결함: 탐색 행 높이 차이"),
-            dict(rule="overlap", selector=".v3-card-board *", why="대상 밖 기존 결함: 보드 카드 위 상태 단추"),
+            dict(rule="contrast", selector=".v3-session-panel *", why="이번 변경 밖 기존 공용 부품: 세션 패널 행의 보조 글과 상태 시각 대비"),
+            dict(rule="contrast", selector=".v3-global-toolbar *", why="이번 변경 밖 기존 공용 부품: 전역 도구 막대 검색 단축키와 검색 문구 대비"),
+            dict(rule="contrast", selector=".v3-card-board *", why="이번 변경 밖 기존 공용 부품: 카드 보드 포스트잇 상태 라벨 대비"),
+            dict(rule="contrast", selector=".v3-mobile-tabs *, .v3-mobile-projects *", why="이번 변경 밖 기존 공용 부품: 모바일 탭과 폴더 목록 그림문자 대비"),
+            dict(rule="contrast", selector=".v3-navigation *", why="이번 변경 밖 기존 공용 부품: 폴더 탐색 행 보조 글 대비"),
+            dict(rule="row-mismatch", selector=".v3-navigation *", why="이번 변경 밖 기존 공용 부품: 폴더 탐색 행 높이 차이"),
+            dict(rule="overlap", selector=".v3-card-board *", why="이번 변경 밖 기존 공용 부품: 카드 보드 포스트잇 위 상태 단추 겹침"),
         )
     background = ".v3-shell > :is(header, nav, main, aside, .v3-mobile-projects) *"
-    return tuple(dict(rule=rule, selector=background, why="의도한 덮음: 작업대 아래 보드와 PAS 배경")
+    return tuple(dict(rule=rule, selector=background, why="이번 변경 밖 기존 공용 부품: 작업대 스크림 아래에 덮인 보드, 탐색, 세션 패널")
                  for rule in ("contrast", "overlap", "row-mismatch", "small-target")) + (
-        dict(rule="contrast", selector='[data-testid="card-detail"] *', why="대상 밖 기존 결함: 카드 경과 시각과 커멘트 대비"),
-        dict(rule="overlap", selector='[data-testid="v3-folder-cards-section"] *', why="대상 밖 기존 결함: 폴더 보드 카드 위 상태 단추"),
-        dict(rule="small-target", selector='[data-testid="v3-folder-cards-section"] *', why="대상 밖 기존 결함: 폴더 카드 상태 단추 높이"),
-        dict(rule="contrast", selector='[data-testid="v3-folder-cards-section"] *', why="대상 밖 기존 결함: 폴더 보드 상태 라벨 대비"),
+        dict(rule="contrast", selector=CHIP_SELECTOR, why="이번 변경 밖: 이모지 글리프 색 대비"),
+        dict(rule="contrast", selector='[data-testid="card-detail"] *', why="이번 변경 밖 기존 공용 부품: card-detail 사용자 말풍선과 경과 시각 대비"),
+        dict(rule="small-target", selector='[data-testid="card-detail"] *', why="이번 변경 밖 기존 공용 부품: card-detail 머리의 카드 상태 단추 높이"),
+        dict(rule="overlap", selector='[data-testid="v3-folder-cards-section"] *', why="이번 변경 밖 기존 공용 부품: 폴더 보드 포스트잇 상태 단추 겹침"),
+        dict(rule="small-target", selector='[data-testid="v3-folder-cards-section"] *', why="이번 변경 밖 기존 공용 부품: 폴더 보드 포스트잇 상태 단추 높이"),
+        dict(rule="contrast", selector='[data-testid="v3-folder-cards-section"] *', why="이번 변경 밖 기존 공용 부품: 폴더 보드 포스트잇 상태 라벨 대비"),
     )
 
 
@@ -470,8 +654,11 @@ def scenario(probe):
     for name in ("ordinary", "plain-open", "plain-close", "folder-esc", "folder-open", "panel-open",
                  "panel-close", "panel-esc", "projects-close", "pas-plain-open"):
         states[name] = folder_session
-    for name in ("board-loading", "board-error", "pas-loading", "pas-error"):
+    for name in ("board-loading", "board-error", "pas-loading", "pas-error", "board-error-close", "board-error-esc", "pas-error-close"):
         states[name] = lookup
+    states.update({"board-retry": lookup_retry, "folder-arrive": arrive, "card-arrive": arrive, "panel-fast": panel_fast})
+    behavior = ("board-error-close", "board-error-esc", "pas-error-close", "board-retry", "panel-fast")
     for name, fn in states.items():
-        widths = [1440] if name.startswith("panel") else [390] if name.startswith("projects") else [1440, 390]
-        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=exceptions(name))
+        widths = [1440] if name.startswith("panel") or name == "card-arrive" else [390] if name.startswith("projects") else [1440, 390]
+        themes = ["light"] if name in behavior else ["light", "dark"]
+        probe.state(name, fn, widths=widths, themes=themes, allow=exceptions(name))

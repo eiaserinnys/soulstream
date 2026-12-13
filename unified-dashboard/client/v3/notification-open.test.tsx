@@ -47,6 +47,7 @@ function CardBoardHarness({ target, folderOpen: initialFolderOpen }: { target: S
   const screen = folderOpen ? "folder" : cardId ? "card-overlay" : chatOpen && activeSessionKey ? "session-chat" : "card-board";
   return (
     <div>
+      {noticeOpen.feedback}
       <span data-testid="screen">{screen}</span>
       <span data-testid="card">{cardId ?? ""}</span>
       <span data-testid="initial-session">{initialSessionId ?? ""}</span>
@@ -72,6 +73,7 @@ function PersistentHarness({ target }: { target: SessionSummary }) {
     mobileMode: false,
     setMobileTab: () => undefined,
     showCard: (cardId, sessionId) => setShown(`${cardId}:${sessionId}`),
+    focusMain: () => undefined,
   });
   useBrowserNoticeOpener(noticeOpen.openNotice);
   return (
@@ -162,4 +164,21 @@ it("shows a lookup error in PAS without navigating away", async () => {
   await press("notice");
   expect(window.location.pathname).toBe("/persistent");
   expect(view.container.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+});
+
+it("retries the same lookup after a failure and opens the target when it succeeds", async () => {
+  cardRequest.mockRejectedValueOnce(new Error("조회 실패"));
+  cardRequest.mockResolvedValueOnce({ cards: [{ id: "card-2", assigneeSessionId: "owner" }] });
+  await view.render(<CardBoardHarness target={owner} folderOpen={false} />);
+  await press("notice");
+  expect(view.container.querySelector('[role="alert"]')?.textContent).toBe("조회 실패");
+  expect(text("screen")).toBe("card-board");
+  const retry = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "다시 시도");
+  await act(async () => { retry?.click(); });
+  await settleTicks(3);
+  expect(cardRequest).toHaveBeenCalledTimes(2);
+  expect(view.container.querySelector('[role="alert"]')).toBeNull();
+  expect(text("screen")).toBe("card-overlay");
+  expect(text("card")).toBe("card-2");
+  expect(text("initial-session")).toBe("owner");
 });

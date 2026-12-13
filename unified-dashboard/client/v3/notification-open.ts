@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNoticeFeedback } from "./notification-open-feedback";
+import { useNoticeLookup } from "./notification-open-feedback";
 import { useDashboardStore, type BrowserNoticeTarget, type SessionSummary } from "@seosoyoung/soul-ui";
 import { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -78,10 +78,10 @@ export interface CardBoardNoticeOpenOptions {
 }
 
 export function useCardBoardNoticeOpen(options: CardBoardNoticeOpenOptions) {
-  const { feedback, setStatus } = useNoticeFeedback();
   const trigger = useRef<HTMLElement | null>(null);
   const optionsRef = useRef(options);
   useEffect(() => { optionsRef.current = options; });
+  const { feedback, track } = useNoticeLookup((lookupTrigger) => optionsRef.current.focusMain(lookupTrigger));
   const returnTabRef = useRef<{ tab: MobilePlannerTab; restoreFolder?: () => void } | null>(null);
   const noticeTargetRef = useRef<{ cardId: string | null; sessionId: string } | null>(null);
   const [focusSequence, setFocusSequence] = useState(0);
@@ -138,38 +138,34 @@ export function useCardBoardNoticeOpen(options: CardBoardNoticeOpenOptions) {
     return () => window.removeEventListener("keydown", escape);
   }, [closeSession]);
 
-  const openNotice = useCallback(async (target: BrowserNoticeTarget) => {
+  const openTarget = useCallback(async (target: BrowserNoticeTarget) => {
     const current = optionsRef.current;
-    setStatus("loading");
-    try {
-      const session = await resolveNoticeSession(target.sessionId);
-      if (!session) return setStatus("error");
-      const cardId = await findSessionCardId(session);
-      if (!cardId) {
-        useCardNavigation.getState().close();
-        if (!await optionsRef.current.openSession(session)) return setStatus("error");
-        useDashboardStore.getState().setFocusEventId(null, session.agentSessionId);
-        markSession(session, null, current);
-        setStatus(null);
-        return;
-      }
-      setStatus(null);
-      rememberReturnTab(current);
-      const store = useDashboardStore.getState();
-      current.clearFolder();
-      activateRunSession(session, store);
-      store.setFocusEventId(null, session.agentSessionId);
-      useCardNavigation.getState().open(cardId, "overlay", null, session.agentSessionId);
-      current.setChatOpen(true);
-      if (current.mobileMode) current.setMobileTab("chat");
-      noticeTargetRef.current = { cardId, sessionId: session.agentSessionId };
-      setFocusSequence((value) => value + 1);
-    } catch {
-      setStatus("error");
+    const session = await resolveNoticeSession(target.sessionId);
+    if (!session) return false;
+    const cardId = await findSessionCardId(session);
+    if (!cardId) {
+      useCardNavigation.getState().close();
+      if (!await optionsRef.current.openSession(session)) return false;
+      useDashboardStore.getState().setFocusEventId(null, session.agentSessionId);
+      markSession(session, null, current);
+      return true;
     }
-  }, [markSession, rememberReturnTab, setStatus]);
+    rememberReturnTab(current);
+    const store = useDashboardStore.getState();
+    current.clearFolder();
+    activateRunSession(session, store);
+    store.setFocusEventId(null, session.agentSessionId);
+    useCardNavigation.getState().open(cardId, "overlay", null, session.agentSessionId);
+    current.setChatOpen(true);
+    if (current.mobileMode) current.setMobileTab("chat");
+    noticeTargetRef.current = { cardId, sessionId: session.agentSessionId };
+    setFocusSequence((value) => value + 1);
+    return true;
+  }, [markSession, rememberReturnTab]);
 
-  return { sessionOpen: noticeTargetRef.current?.cardId === null, openNotice, markSession, closeSession, consumeReturnTab, focusSequence, takeNoticeClose, feedback, setStatus };
+  const openNotice = useCallback((target: BrowserNoticeTarget) => track(() => openTarget(target)), [openTarget, track]);
+
+  return { sessionOpen: noticeTargetRef.current?.cardId === null, openNotice, markSession, closeSession, consumeReturnTab, focusSequence, takeNoticeClose, feedback, trackLookup: track };
 }
 
 export interface PersistentNoticeOpenOptions {
@@ -178,12 +174,13 @@ export interface PersistentNoticeOpenOptions {
   mobileMode: boolean;
   setMobileTab(tab: MobilePlannerTab): void;
   showCard(cardId: string, sessionId: string): void;
+  focusMain(): void;
 }
 
 export function usePersistentNoticeOpen(options: PersistentNoticeOpenOptions) {
-  const { feedback, setStatus } = useNoticeFeedback();
   const optionsRef = useRef(options);
   useEffect(() => { optionsRef.current = options; });
+  const { feedback, track } = useNoticeLookup(() => optionsRef.current.focusMain());
   const noticeTargetRef = useRef<{ cardId: string; sessionId: string } | null>(null);
   const [focusSequence, setFocusSequence] = useState(0);
 
@@ -194,34 +191,28 @@ export function usePersistentNoticeOpen(options: PersistentNoticeOpenOptions) {
     return true;
   }, []);
 
-  const openNotice = useCallback(async (target: BrowserNoticeTarget) => {
+  const openTarget = useCallback(async (target: BrowserNoticeTarget) => {
+    const session = await resolveNoticeSession(target.sessionId);
+    if (!session) return false;
+    const cardId = await findSessionCardId(session);
     const current = optionsRef.current;
-    setStatus("loading");
-    let session: SessionSummary | null = null;
-    let cardId: string | undefined;
-    try {
-      session = await resolveNoticeSession(target.sessionId);
-      if (session) cardId = await findSessionCardId(session);
-    } catch {
-      return setStatus("error");
-    }
-    if (!session) return setStatus("error");
-    setStatus(null);
-
     if (cardId) {
       current.showCard(cardId, target.sessionId);
       noticeTargetRef.current = { cardId, sessionId: target.sessionId };
       setFocusSequence((value) => value + 1);
       if (current.mobileMode) current.setMobileTab("chat");
-      return;
+      return true;
     }
     if (current.persistentSessionIds.has(target.sessionId)) {
       if (target.sessionId !== current.sessionId) navigateDashboard(`/persistent/${encodeURIComponent(target.sessionId)}`);
-      return;
+      return true;
     }
     requestCardBoardSessionOpen(target.sessionId);
     navigateDashboard("/");
-  }, [setStatus]);
+    return true;
+  }, []);
+
+  const openNotice = useCallback((target: BrowserNoticeTarget) => track(() => openTarget(target)), [openTarget, track]);
 
   return { openNotice, focusSequence, takeNoticeClose, feedback };
 }

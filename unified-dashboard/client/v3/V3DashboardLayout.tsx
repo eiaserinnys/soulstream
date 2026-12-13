@@ -296,9 +296,10 @@ function V3DashboardContent() {
     notify,
     openCard: cardNavigation.open,
     clearCard: cardNavigation.close,
-    onStandaloneSessionOpened: (session) => noticeOpen.markSession(session,
-      sessionPanel.panelRef.current?.querySelector<HTMLElement>(`[data-session-id="${CSS.escape(session.agentSessionId)}"] .v3-run-open`) ?? null),
+    onStandaloneSessionOpened: (session) => noticeOpen.markSession(session, panelRow(session)),
   });
+  const panelRow = (session: SessionSummary) =>
+    sessionPanel.panelRef.current?.querySelector<HTMLElement>(`[data-session-id="${CSS.escape(session.agentSessionId)}"] .v3-run-open`) ?? null;
   const dashboardLinkOpeners = useMemo(() => ({
     session: (target: InternalLinkTarget) => {
       if (target.kind !== "session") return false;
@@ -790,12 +791,8 @@ function V3DashboardContent() {
       <div className="v3-session-panel-resize" data-testid="v3-session-panel-resize-handle" aria-hidden="true">
         <DragHandle onDrag={resizeSessionPanel} widthPx={V3_PANEL_GAP_PX} />
       </div>
-      <V3SessionPanel ref={sessionPanel.panelRef} sessions={panelSessions} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} activeSessionId={activeSessionKey} acknowledgedReviewIds={acknowledgedReviewIds} onOpenSession={async (session) => {
-        noticeOpen.setStatus("loading");
-        const opened = await sessionPanel.openFeedSession(session);
-        noticeOpen.setStatus(opened ? null : "error");
-        return opened;
-      }} onAcknowledged={acknowledgeReview} />
+      <V3SessionPanel ref={sessionPanel.panelRef} sessions={panelSessions} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} activeSessionId={activeSessionKey} acknowledgedReviewIds={acknowledgedReviewIds}
+        onOpenSession={(session) => noticeOpen.trackLookup(() => sessionPanel.openFeedSession(session), panelRow(session))} onAcknowledged={acknowledgeReview} />
       {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession} onExpandSession={session=>{cardNavigation.close();openSession(session);setFocusExpandedChat(true);}}
         mobileMode={mobileMode} mobileTab={mobileTab} activeSession={chatOpen?activeSession:undefined}
         chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled}

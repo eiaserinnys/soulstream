@@ -485,13 +485,5 @@
 
 .v3-main:focus { outline: initial; }
 
-[data-notice-status] > .v3-workspace {
-  animation: none;
-  display: flex;
-  background: var(--background);
-}
-
-.v3-workspace .v3-chat-pane :is([data-slot="chat-input-mode"], [data-slot="chat-thinking-indicator"] > span:first-child) {
-  background-color: var(--color-slate-900);
-  border-radius: var(--radius-floor);
-}
+[data-notice-status] > .v3-workspace { animation: none; }
+[data-notice-status] .v3-chat-pane { grid-column: 3; }

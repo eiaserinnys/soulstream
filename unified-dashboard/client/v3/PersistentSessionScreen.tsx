@@ -251,18 +251,19 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
     setSelectedCardId(cardId);
     setOverlaySessionSelection({ cardId, sessionId: targetSessionId });
   }, []);
+  const focusMain = useCallback(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })));
+  }, []);
   const persistentNotice = usePersistentNoticeOpen({
     persistentSessionIds,
     sessionId: sessionId ?? '',
     mobileMode,
     setMobileTab,
     showCard: showNoticeCard,
+    focusMain,
   });
   useBrowserNoticeOpener(persistentNotice.openNotice);
   useNotification(true);
-  const focusMain = useCallback(() => {
-    requestAnimationFrame(() => requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })));
-  }, []);
   const resolveNoticeFocus = useCallback((): HTMLElement | null => {
     if (!mobileMode || mobileTab !== 'chat') return null;
     const workspace = document.querySelector<HTMLElement>('[data-testid="persistent-session-screen"] [data-testid="v3-card-workspace"]');
