@@ -340,6 +340,7 @@
 }
 
 .constellation-hud .lbl:is(.orb, .owned) {
+  background: var(--chrome-solid);
   line-height: var(--cst-session-line);
   display: flex;
   flex-direction: column;
