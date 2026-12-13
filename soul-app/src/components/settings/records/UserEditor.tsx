@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Text, View } from 'react-native';
+import { AccessibilityInfo, Alert, findNodeHandle, Platform, Text, View } from 'react-native';
 
 import { createApiClient } from '../../../api/client';
 import type { AdminUsers, DashboardUser } from '../../../api/recordsSettingsEndpoints';
@@ -30,6 +30,14 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
   const form = useSettingsFormStyles();
   const reveal = useSettingsReveal();
   const emailField = useRef<View>(null);
+  const editorRef = useRef<View>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (Platform.OS === 'web') (editorRef.current as unknown as HTMLElement | null)?.focus();
+      else { const node = findNodeHandle(editorRef.current); if (node != null) AccessibilityInfo.setAccessibilityFocus(node); }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const user = email === undefined ? undefined : data.users.find(item => item.email === email);
   const [edit, setEdit] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
@@ -74,7 +82,7 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
     allowedFolderIds: draft.allowedFolderIds.includes(id) ? draft.allowedFolderIds.filter(item => item !== id) : [...draft.allowedFolderIds, id],
   });
 
-  return <View testID="user-editor">
+  return <View ref={editorRef} focusable testID="user-editor" accessibilityLabel={translate(user ? 'admin:users.edit' : 'admin:users.create')}>
     <SettingsSection id="user-editor" title={translate('settings:tabs.users.label')} flattened={flattened} fullWidthChildIndexes={[0, 1]}>
       <SettingsFormGroup title={translate(user ? 'admin:users.edit' : 'admin:users.create')}>
         <View ref={emailField} style={styles.field}>

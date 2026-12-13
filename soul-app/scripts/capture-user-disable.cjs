@@ -22,6 +22,7 @@ const server = http.createServer(async (req, res) => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) }).catch(error => { server.close(); throw error; });
   const measurements = [];
+  const operations = [];
   try {
     for (const [name, width, height] of [['phone', 375, 812], ['tablet', 1024, 768]]) {
       const page = await browser.newPage({ viewport: { width, height }, locale: 'en-US' });
@@ -38,12 +39,41 @@ const server = http.createServer(async (req, res) => {
         measurements.push({ name, width, state, checked, overflow: await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) });
       }
       await page.getByTestId('settings-scope-save').click();
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'user-row-sample.member@example.com', null, { timeout: 3000 });
+      const focusAfterSave = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
       await page.getByTestId('user-row-sample.member@example.com').click();
       const saved = await page.getByTestId('user-disabled').evaluate(el => el.getAttribute('aria-checked') === 'true' || !!el.querySelector('input:checked'));
       if (!saved) throw new Error(`${name}: disabled state did not persist`);
       measurements.push({ name, saved });
+      const initialFocus = await page.evaluate(() => ({ tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') }));
+      await page.keyboard.press('Tab');
+      const tabFocus = await page.evaluate(() => ({ tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') }));
+      await page.getByLabel('Back to users').click();
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'user-row-sample.member@example.com', null, { timeout: 3000 });
+      const focusAfterCancel = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+      await page.getByTestId('user-row-sample.member@example.com').click();
+      await page.setViewportSize({ width: 360, height: 812 });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      const retainedAfterResize = await page.getByTestId('user-disabled').evaluate(el => el.getAttribute('aria-checked') === 'true' || !!el.querySelector('input:checked'));
+      await page.keyboard.press('Escape');
+      const closedByEscape = await page.getByTestId('user-editor').waitFor({ state: 'hidden', timeout: 3000 }).then(() => true, () => false);
+      await page.waitForTimeout(100);
+      const focusAfterClose = await page.evaluate(() => ({ tag: document.activeElement?.tagName, id: document.activeElement?.getAttribute('data-testid') }));
+      const openerPresentAfterEscape = await page.getByTestId('user-row-sample.member@example.com').count() > 0;
+      operations.push({ name, initialFocus, tabFocus, focusAfterSave, focusAfterCancel, closedByEscape, focusAfterClose, openerPresentAfterEscape, overflow, retainedAfterResize });
       await page.close();
     }
+    const page = await browser.newPage({ viewport: { width: 375, height: 812 }, locale: 'en-US' });
+    await page.goto(`http://127.0.0.1:${server.address().port}${prefix}index.html?section=nativeSettings&entry=modal&lang=en&state=users-save-error`);
+    await page.getByTestId('settings-category-users').click();
+    await page.getByTestId('user-row-sample.member@example.com').click();
+    await page.getByTestId('user-disabled').click();
+    await page.getByTestId('settings-scope-save').click();
+    const error = await page.getByTestId('user-editor-result').innerText();
+    await page.screenshot({ path: path.join(output, 'error.png'), animations: 'disabled' });
+    operations.push({ error });
+    await page.close();
     await fs.writeFile(path.join(output, 'metrics.json'), JSON.stringify(measurements, null, 2));
+    await fs.writeFile(path.join(output, 'operations.json'), JSON.stringify(operations, null, 2));
   } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
