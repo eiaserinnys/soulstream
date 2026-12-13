@@ -22,6 +22,7 @@ function projection(
     reviewRequired?: boolean;
     eventType?: string;
     evidence?: EvidenceSample[];
+    nameOnly?: boolean;
   } = {},
 ) {
   const folder = entryShellFolders[folderIndex];
@@ -35,10 +36,10 @@ function projection(
     backend: 'codex', updated_at: '2026-11-30T02:00:00Z', folder_name: folder.name, parent_session_id: null,
     agent_name: details.agentName ?? null,
     review_required: details.reviewRequired === true,
-    best_match: {
-      event_id: 11, match_source: 'message', excerpt, event_type: eventType,
-    },
-    evidence: details.evidence ?? [{
+    best_match: details.nameOnly
+      ? { event_id: null, match_source: 'name', excerpt, event_type: null }
+      : { event_id: 11, match_source: 'message', excerpt, event_type: eventType },
+    evidence: details.nameOnly ? [] : details.evidence ?? [{
       source: 'message', event_id: 11, excerpt, event_type: eventType,
     }],
     session_url: `/?session=${sessionId}&event=11`,
@@ -49,8 +50,23 @@ function sampleSession(id: string, displayName: string, overrides: Partial<Sessi
   return { ...entryShellSessions[0], agentSessionId: id, displayName, ...overrides };
 }
 
+const BAND_SESSION_COUNT = 120;
+
+function bandSessionId(index: number): string {
+  return `public-band-${String(index + 1).padStart(3, '0')}`;
+}
+
+function bandSessionTitle(index: number): string {
+  return `공개 띠 세션 ${index + 1}`;
+}
+
+const bandSessions: Session[] = Array.from({ length: BAND_SESSION_COUNT }, (_, index) =>
+  sampleSession(bandSessionId(index), bandSessionTitle(index), { folderId: entryShellFolders[0].id }),
+);
+
 const sampleSearchSessions: Session[] = [
   ...entryShellSessions,
+  ...bandSessions,
   sampleSession('public-search-untitled', '', { folderId: entryShellFolders[1].id }),
   sampleSession('public-search-archived', '보관된 공개 세션', {
     folderId: entryShellFolders[1].id,
@@ -129,6 +145,43 @@ function latePayload() {
   };
 }
 
+function bandEvidence(index: number): EvidenceSample[] {
+  if (index === 0) {
+    return [
+      { source: 'message', event_id: 41, excerpt: '공개 띠 첫 세션의 sample 대화', event_type: 'user_message' },
+      { source: 'message', event_id: 42, excerpt: 'sample에 대한 공개 띠 첫 세션의 응답입니다. 발췌가 길어 두 줄로 접히는지 확인하는 문장이 이어집니다.', event_type: 'assistant_message' },
+      { source: 'tool', event_id: 43, excerpt: 'sample 도구 실행 기록 https://example.invalid/very/long/path/with/many/segments/that/keeps/going/and/going/sample.txt', event_type: 'tool_result' },
+      { source: 'message', event_id: 44, excerpt: 'sample 생각의 갈래에서 이어진 공개 띠 첫 세션의 발췌', event_type: 'thinking' },
+      { source: 'message', event_id: 45, excerpt: 'sample 요약 글에서 가져온 공개 띠 첫 세션의 발췌', event_type: 'assistant_message' },
+    ];
+  }
+  if (index === 2) {
+    return [
+      { source: 'message', event_id: 61, excerpt: '공개 띠 셋째 세션의 sample 대화', event_type: 'user_message' },
+    ];
+  }
+  return [];
+}
+
+function bandPayload() {
+  const sample = matchPayload();
+  return {
+    ...sample,
+    session_results: Array.from({ length: BAND_SESSION_COUNT }, (_, index) => {
+      const nameOnly = index === 5;
+      return projection(
+        bandSessionId(index),
+        bandSessionTitle(index),
+        nameOnly ? '이름으로만 찾은 공개 세션' : `공개 띠 발췌 ${index + 1}에서 찾은 sample`,
+        0,
+        'completed',
+        { nameOnly, evidence: bandEvidence(index) },
+      );
+    }),
+    results: [],
+  };
+}
+
 function titleLayoutPayload() {
   const sample = matchPayload();
   return {
@@ -157,6 +210,7 @@ export function searchSampleApi() {
     && scenario !== 'error'
     && scenario !== 'late'
     && scenario !== 'loading'
+    && scenario !== 'band'
   ) {
     return {};
   }
@@ -185,9 +239,11 @@ export function searchSampleApi() {
       const expanded = request.searchParams.get('session_search_mode') === 'expanded';
       const payload = titleLayout
         ? titleLayoutPayload()
-        : scenario === 'late' && expanded
-          ? latePayload()
-          : matchPayload();
+        : scenario === 'band'
+          ? bandPayload()
+          : scenario === 'late' && expanded
+            ? latePayload()
+            : matchPayload();
       if (scenario === 'late' && expanded) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }

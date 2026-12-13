@@ -352,7 +352,15 @@
     "clearQuery": "검색어 지우기",
     "reviewRequired": "검토 필요",
     "archived": "보관됨",
-    "filterExcluded": "{{label}} 제외"
+    "filterExcluded": "{{label}} 제외",
+    "bandLabel": "검색 결과 띠",
+    "bandList": "목록",
+    "bandPreviousSession": "이전 세션",
+    "bandNextSession": "다음 세션",
+    "bandSessionPosition": "세션 {{current}}/{{total}}",
+    "bandMatchPosition": "근거 {{current}}/{{total}}",
+    "bandMatchesHeading": "이 세션의 일치",
+    "bandClose": "탐색 닫기"
   },
   "connection": {
     "disconnectedTitle": "소울스트림 오케스트레이터와의\n연결이 끊겼습니다.",

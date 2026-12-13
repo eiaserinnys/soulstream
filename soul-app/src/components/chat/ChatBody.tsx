@@ -461,6 +461,7 @@ export function ChatBody({
         focusEventId ?? '',
         arrival?.eventId ?? '',
         arrival?.query ?? '',
+        arrival?.requestId ?? '',
         findMoreToken,
       ].join(':');
   if (focusSearchRef.current.key !== focusKey) {

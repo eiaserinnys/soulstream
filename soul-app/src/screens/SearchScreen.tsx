@@ -32,15 +32,12 @@ import { useUIStore } from '../store/uiStore';
 import { useTokens } from '../theme';
 import { makeSearchScreenStyles } from './SearchScreen.styles';
 import { MAX_RECENT_SESSIONS, SearchEmpty, SearchRecents } from './SearchScreenSupport';
-import { recordUiUsageEvent } from '../lib/ui-usage-events';
-import { resolveSearchChatFocus } from '../../../packages/search-contract/src/search_focus';
+import { openSearchMatch } from '../lib/searchOpen';
 import { countActiveSearchFilters } from '../../../packages/search-contract/src/search_model';
 import type {
   SessionSearchMatch,
   SessionSearchRow,
 } from '../../../packages/search-contract/src/session_search_rows';
-
-let nextStoryOpenRequestId = 0;
 
 export function SearchScreen({
   tablet = false,
@@ -209,47 +206,21 @@ export function SearchScreen({
   const openMatch = useCallback((
     sessionId: string,
     match: SessionSearchMatch | null,
+    options?: { startExploration?: boolean },
   ) => {
-    const store = useSearchStore.getState();
-    store.rememberQuery(store.query);
-    store.rememberSession(sessionId);
-    store.selectRowSession(sessionId);
-    const rank = rows.findIndex((row) => row.session_id === sessionId);
-    if (searchFlowId && rank >= 0) {
-      recordUiUsageEvent({
-        type: 'search_result_open',
-        target: { kind: 'session', id: sessionId },
-        from: { kind: 'view', id: 'search' },
-        entry: 'search',
-        flowId: searchFlowId,
-        attrs: { rank, resultKind: 'session' },
-      });
-    }
-    if (!match) {
-      store.clearArrival();
-      onOpenSession(sessionId);
-      return;
-    }
-    if (match.source === 'highlight' || match.source === 'story') {
-      nextStoryOpenRequestId += 1;
-      store.clearArrival();
-      onOpenSession(sessionId, undefined, nextStoryOpenRequestId);
-      return;
-    }
-    if (match.event_type === null) {
-      store.clearArrival();
-      onOpenSession(sessionId, match.event_id ?? undefined);
-      return;
-    }
-    const focus = resolveSearchChatFocus(match.event_id, match.event_type);
-    store.setArrival({
+    openSearchMatch({
       sessionId,
-      eventId: focus.eventId,
-      eventType: match.event_type,
-      query: store.query,
-    });
-    onOpenSession(sessionId, focus.eventId ?? undefined);
-  }, [onOpenSession, rows, searchFlowId]);
+      match,
+      rows,
+      query: useSearchStore.getState().query,
+      flowId: searchFlowId,
+      startExploration: !tablet && options?.startExploration !== false,
+    }, onOpenSession);
+  }, [onOpenSession, rows, searchFlowId, tablet]);
+
+  useEffect(() => {
+    useSearchStore.getState().reconcileSearchExploration(rows);
+  }, [rows]);
 
   const openSource = useCallback(async (
     sessionId: string,
@@ -567,7 +538,8 @@ export function SearchScreen({
                 useSearchStore.getState().setFilters({ folderId });
                 requestAnimationFrame(() => inputRef.current?.focus());
               }}
-              onOpenSession={(sessionId) => openMatch(sessionId, null)}
+              onOpenSession={(sessionId) =>
+                openMatch(sessionId, null, { startExploration: false })}
             />
           )
         }

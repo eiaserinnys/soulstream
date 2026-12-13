@@ -71,6 +71,10 @@
     "search-arrival-record": {
       "label": "검색 도착 원문",
       "source": "search/SearchRecordDialog.tsx"
+    },
+    "search-band-evidence": {
+      "label": "검색 결과 근거",
+      "source": "search/SearchMatchSheet.tsx"
     }
   },
   "details": {
@@ -130,7 +134,8 @@
         "board-expanded",
         "image-viewer",
         "attachment-preview",
-        "search-arrival-record"
+        "search-arrival-record",
+        "search-band-evidence"
       ]
     },
     {

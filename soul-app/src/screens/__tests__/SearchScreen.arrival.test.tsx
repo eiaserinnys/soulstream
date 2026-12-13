@@ -78,7 +78,7 @@ test('thinking 결과는 세션만 열고 나머지 결과는 해석된 eventId�
 
   fireEvent.press(screen.getByTestId('search-session-row'));
   expect(onOpenSession).toHaveBeenLastCalledWith('session-1', undefined);
-  expect(useSearchStore.getState().arrival).toEqual({
+  expect(useSearchStore.getState().arrival).toMatchObject({
     sessionId: 'session-1',
     eventId: null,
     eventType: 'thinking',

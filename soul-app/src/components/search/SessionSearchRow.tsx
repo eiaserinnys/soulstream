@@ -213,14 +213,7 @@ export function SessionSearchRowView({
                 onPress={() => onOpen(match)}
                 style={styles.matchBody}
               >
-                <Text style={styles.matchSource} numberOfLines={1}>
-                  {searchMatchSourceLabel(match)}
-                </Text>
-                <SearchMarkedText
-                  text={match.excerpt}
-                  query={query}
-                  style={styles.matchText}
-                />
+                <SessionSearchMatchContent match={match} query={query} />
               </Pressable>
               <GlassButton
                 size="compact"
@@ -239,6 +232,30 @@ export function SessionSearchRowView({
         </View>
       ) : null}
     </AppGlassCard>
+  );
+}
+
+/** 검색 목록 펼친 일치와 결과 띠의 근거 시트가 함께 쓰는 일치 내용. */
+export function SessionSearchMatchContent({
+  match,
+  query,
+}: {
+  match: SessionSearchMatch;
+  query: string;
+}) {
+  const t = useTokens();
+  const styles = useMemo(() => makeMatchStyles(t), [t]);
+  return (
+    <>
+      <Text style={styles.source} numberOfLines={1}>
+        {searchMatchSourceLabel(match)}
+      </Text>
+      <SearchMarkedText
+        text={match.excerpt}
+        query={query}
+        style={styles.text}
+      />
+    </>
   );
 }
 
@@ -277,6 +294,19 @@ export function SessionSearchRowSkeleton({
       ))}
     </View>
   );
+}
+
+function makeMatchStyles(t: DesignTokens) {
+  return StyleSheet.create({
+    source: {
+      color: t.colors.textMuted,
+      ...t.foundation.typography.label,
+    },
+    text: {
+      color: t.colors.textPrimary,
+      ...t.foundation.typography.body,
+    },
+  });
 }
 
 function makeStyles(t: DesignTokens) {
@@ -386,14 +416,6 @@ function makeStyles(t: DesignTokens) {
     },
     match: { flexDirection: 'row', alignItems: 'flex-start', gap: t.spacing.sm },
     matchBody: { flex: 1, minWidth: 0, gap: t.spacing.xxs, minHeight: t.hitTarget.min },
-    matchSource: {
-      color: t.colors.textMuted,
-      ...t.foundation.typography.label,
-    },
-    matchText: {
-      color: t.colors.textPrimary,
-      ...t.foundation.typography.body,
-    },
     sourceText: {
       color: t.colors.textPrimary,
       ...t.foundation.typography.label,
