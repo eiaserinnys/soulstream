@@ -10,7 +10,7 @@ import {
   type AuthUserPayloadExtra,
 } from "../auth/auth_routes.js";
 import { resolveTailscaleIdentity } from "../auth/tailscale_identity.js";
-import { resolveDashboardLoginMode } from "../auth/login_mode.js";
+import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import {
   serviceBearerFailure,
   verifyServiceBearerAuthorization,
@@ -27,8 +27,6 @@ import {
   type LiveDashboardTokenVerifier,
 } from "./live_authenticated_user_resolver.js";
 
-const USER_CACHE_TTL_MS = 30_000;
-const USER_CACHE_MAX_ENTRIES = 256;
 
 export type DashboardAccess = {
   readonly restricted: boolean;
@@ -36,6 +34,8 @@ export type DashboardAccess = {
 };
 
 export type DashboardUserRecord = {
+  readonly id?: string;
+  readonly disabled?: boolean;
   readonly email: string;
   readonly isAdmin: boolean;
   readonly allowedFolderIds: readonly string[];
@@ -102,13 +102,13 @@ export function createLiveDashboardAccessProvider(
     throw new Error("repository is required");
   }
   const repository = options.repository;
-  const findUser = cachedUserLookup(repository, options.cacheTtlMs ?? USER_CACHE_TTL_MS);
+  const findUser = async (email: string) => await repository.findUserByEmail(email);
   const cookieName = options.cookieName ?? AUTH_COOKIE_NAME;
 
   return {
     async isAdminEmail(email) {
       const user = await findUser(normalizeDashboardEmail(email));
-      return user?.isAdmin === true;
+      return user?.isAdmin === true && !user.disabled;
     },
     async resolveAccess(
       request: FastifyRequest | ServiceCaller,
@@ -146,21 +146,6 @@ export function createLiveDashboardAccessProvider(
   };
 }
 
-function cachedUserLookup(repository: DashboardUserRepository, ttlMs: number) {
-  const found = new Map<string, { user: DashboardUserRecord; expiresAt: number }>();
-  return async (email: string): Promise<DashboardUserRecord | null> => {
-    const cached = found.get(email);
-    if (cached !== undefined && Date.now() < cached.expiresAt) return cached.user;
-    found.delete(email);
-    const user = await repository.findUserByEmail(email);
-    if (user !== null && ttlMs > 0) {
-      found.set(email, { user, expiresAt: Date.now() + ttlMs });
-      if (found.size > USER_CACHE_MAX_ENTRIES) found.delete(found.keys().next().value!);
-    }
-    return user;
-  };
-}
-
 export function normalizeDashboardEmail(value: string | null | undefined): string {
   return (value ?? "").trim().toLowerCase();
 }
@@ -180,7 +165,7 @@ async function resolveAccessIdentity(input: {
   const configuredBearer = optionalConfigString(snapshot, "auth_bearer_token");
   const environment = requiredSnapshotString(snapshot, "environment");
   const googleClientId = requiredSnapshotString(snapshot, "google_client_id");
-  const loginMode = resolveDashboardLoginMode({
+  const loginMethods = resolveEnabledLoginMethods({
     google_client_id: googleClientId,
     tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
     dashboard_admin_password:
@@ -190,7 +175,7 @@ async function resolveAccessIdentity(input: {
     ? input.accessEmail
     : extractAccessEmail(input.request);
 
-  if (loginMode !== "none" && loginMode !== "tailscale") {
+  if (loginMethods.includes("google") || loginMethods.includes("password")) {
     const cookieToken = extractDashboardJwtCookieToken(input.request, input.cookieName);
     if (cookieToken) {
       const payload = await verifyDashboardToken({ ...input, request: input.request }, cookieToken);
@@ -205,17 +190,16 @@ async function resolveAccessIdentity(input: {
     configuredBearer ?? "",
     environment,
     input.nodeCredentials,
-    loginMode === "password" || loginMode === "tailscale",
+    loginMethods.includes("password") || loginMethods.includes("tailscale"),
   );
   if (bearer.ok) return { mode: "service_token", accessEmail };
 
-  if (loginMode === "tailscale") {
+  if (loginMethods.includes("tailscale")) {
     const email = resolveTailscaleIdentity(input.request.headers, optionalConfigString(snapshot, "tailscale_allowed_login") ?? "");
     if (email) return { mode: "dashboard", email };
-    throw new DashboardAccessError("AUTHENTICATION_REQUIRED", bearer.detail, bearer.statusCode ?? 401);
   }
 
-  if (loginMode === "google") {
+  if (loginMethods.includes("google")) {
     const dashboardToken = extractDashboardBearerToken(input.request);
     if (dashboardToken) {
       const payload = await verifyDashboardToken({ ...input, request: input.request }, dashboardToken);
@@ -249,6 +233,7 @@ async function verifyDashboardToken(
 }
 
 function accessForUser(user: DashboardUserRecord | null): DashboardAccess {
+  if (user?.disabled) throw new DashboardAccessError("AUTHENTICATION_REQUIRED", "User is disabled", 401);
   if (user === null) return restrictedAccess([]);
   if (user.isAdmin || user.allowedFolderIds.length === 0) return unrestrictedAccess();
   return restrictedAccess(user.allowedFolderIds);

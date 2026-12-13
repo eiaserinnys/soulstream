@@ -1,4 +1,4 @@
-import { resolveDashboardLoginMode } from "./login_mode.js";
+import { resolveEnabledLoginMethods } from "./login_mode.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 
 export const LOCAL_OWNER_EMAIL = "owner@local";
@@ -37,7 +37,7 @@ export function warnWhenProductionHasNoLogin(
   warn: (message: string) => void,
 ): void {
   if (isDevelopmentEnvironment(settings.environment)) return;
-  if (resolveDashboardLoginMode(settings) !== "none") return;
+  if (!resolveEnabledLoginMethods(settings).includes("none")) return;
   warn(NO_LOGIN_WARNING);
 }
 
@@ -53,11 +53,11 @@ export function isDevelopmentNoLoginRequest(
   if (headers.authorization !== undefined) return false;
   if (typeof snapshot.environment !== "string" || !isDevelopmentEnvironment(snapshot.environment)) return false;
   if (typeof snapshot.auth_bearer_token === "string" && snapshot.auth_bearer_token.length > 0) return false;
-  return resolveDashboardLoginMode({
+  return resolveEnabledLoginMethods({
     google_client_id: stringOrEmpty(snapshot.google_client_id),
     dashboard_admin_password: stringOrEmpty(snapshot.dashboard_admin_password),
     tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
-  }) === "none";
+  }).includes("none");
 }
 
 function stringOrEmpty(value: unknown): string {

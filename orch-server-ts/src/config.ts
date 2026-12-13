@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { resolveDashboardLoginMode } from "./auth/login_mode.js";
 import { loadExternalIngressEnvironment, EXTERNAL_INGRESS_ENVIRONMENT_VARIABLES, type ExternalIngressEnvironmentConfig } from "./config_external_ingress.js";
 
 import {
@@ -171,11 +170,7 @@ export function loadOrchServerEnvironment(
     throw new Error("HOST must be loopback in Tailscale mode");
   }
   if (
-    resolveDashboardLoginMode({
-      google_client_id: googleClientId,
-      dashboard_admin_password: dashboardAdminPassword,
-      tailscale_auth_enabled: tailscaleEnabled,
-    }) === "password" &&
+    dashboardAdminPassword.length > 0 && !googleClientId && !tailscaleEnabled &&
     jwtSecret.trim().length === 0
   ) {
     throw new Error(

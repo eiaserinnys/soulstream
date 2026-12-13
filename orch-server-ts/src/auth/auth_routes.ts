@@ -17,6 +17,7 @@ export const DEV_DEFAULT_AVATAR_URL_TEMPLATE =
 
 export type AuthRouteConfig = {
   loginMode: DashboardLoginMode;
+  loginMethods?: readonly DashboardLoginMode[];
   tailscaleAllowedLogin?: string;
   devModeEnabled: boolean;
   /** SHA-256 hex digest of DASHBOARD_ADMIN_PASSWORD; empty outside password mode. */
@@ -27,6 +28,10 @@ export type AuthRouteConfig = {
   jwtSecretConfigured: boolean;
   cookieName?: string;
 };
+
+function hasLogin(config: AuthRouteConfig, mode: DashboardLoginMode): boolean {
+  return (config.loginMethods ?? [config.loginMode]).includes(mode);
+}
 
 export type AuthRouteConfigProvider = {
   getConfig: () => AuthRouteConfig | Promise<AuthRouteConfig>;
@@ -49,6 +54,7 @@ export type AuthUserPayload = {
 
 export type AuthJwtPayload = {
   sub?: string;
+  uid?: string;
   email: string;
   name?: string;
   picture?: string;
@@ -117,6 +123,7 @@ export type AuthRouteOptions = {
   userPayloadExtra?: AuthUserPayloadExtra;
   ensureLocalOwner?: AuthLocalOwnerEnsurer;
   resolveNoLoginUser?: AuthNoLoginUserResolver;
+  resolveAuthenticatedUser?: AuthNoLoginUserResolver;
 };
 
 export const authRouteAuthRequirements = {
@@ -148,7 +155,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
       return routeError(reply, access.statusCode ?? 401, access.detail);
     }
     const authConfig = await options.configProvider.getConfig();
-    const token = (authConfig.loginMode === "tailscale" ? undefined : extractCookieToken(request, cookieName(authConfig)))
+    const token = (hasLogin(authConfig, "google") || hasLogin(authConfig, "password") ? extractCookieToken(request, cookieName(authConfig)) : undefined)
       ?? extractBearerToken(request.headers.authorization);
     if (!token) return routeError(reply, 401, "No auth token in session");
     return { token };
@@ -156,7 +163,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
 
   app.post("/api/auth/google/native", async (request, reply) => {
     const authConfig = await options.configProvider.getConfig();
-    if (authConfig.loginMode !== "google") {
+    if (!hasLogin(authConfig, "google")) {
       return routeError(reply, 404, "Google login not available");
     }
     const body = parseObjectBody(request.body);
@@ -194,10 +201,10 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
   app.get("/api/auth/config", async () => {
     const authConfig = await options.configProvider.getConfig();
     return {
-      authEnabled: authConfig.loginMode !== "none",
+      authEnabled: !hasLogin(authConfig, "none"),
       devModeEnabled: authConfig.devModeEnabled,
-      passwordLoginEnabled: authConfig.loginMode === "password",
-      ...(authConfig.loginMode === "tailscale" ? { tailscaleAuthEnabled: true } : {}),
+      passwordLoginEnabled: hasLogin(authConfig, "password"),
+      ...(hasLogin(authConfig, "tailscale") ? { tailscaleAuthEnabled: true } : {}),
     };
   });
 
@@ -205,7 +212,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     "/api/auth/google",
     async (request, reply) => {
       const authConfig = await options.configProvider.getConfig();
-      if (authConfig.loginMode !== "google") {
+      if (!hasLogin(authConfig, "google")) {
         return routeError(
           reply,
           404,
@@ -251,9 +258,9 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
 
   app.get("/api/auth/status", async (request) => {
     const authConfig = await options.configProvider.getConfig();
-    if (authConfig.loginMode === "none") {
+    if (hasLogin(authConfig, "none")) {
       const defaultUser = await options.resolveNoLoginUser?.(request);
-      if (!defaultUser) return { authenticated: true, user: null };
+      if (!defaultUser) return { authenticated: options.resolveNoLoginUser === undefined, user: null };
       const payloadExtra = await options.userPayloadExtra?.(defaultUser);
       return {
         authenticated: true,
@@ -266,8 +273,8 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
       };
     }
 
-    if (authConfig.loginMode === "tailscale") {
-      const email = resolveTailscaleIdentity(request.headers, authConfig.tailscaleAllowedLogin ?? "");
+    if (hasLogin(authConfig, "tailscale") && (!(hasLogin(authConfig, "password") || hasLogin(authConfig, "google")) || (!extractCookieToken(request, cookieName(authConfig)) && !extractBearerToken(request.headers.authorization)))) {
+      const email = options.resolveAuthenticatedUser ? (await options.resolveAuthenticatedUser(request))?.email : resolveTailscaleIdentity(request.headers, authConfig.tailscaleAllowedLogin ?? "");
       if (!email) return { authenticated: false, user: null };
       const payload = { email, name: email };
       const payloadExtra = await options.userPayloadExtra?.(payload);
@@ -283,9 +290,10 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     let payload = cookieToken
       ? await options.jwt.verifyToken(cookieToken)
       : null;
-    if (!payload && authConfig.loginMode === "google" && bearerToken && bearerToken !== cookieToken) {
+    if (!payload && hasLogin(authConfig, "google") && bearerToken && bearerToken !== cookieToken) {
       payload = await options.jwt.verifyToken(bearerToken);
     }
+    if (options.resolveAuthenticatedUser) payload = await options.resolveAuthenticatedUser(request);
     if (!payload) return { authenticated: false, user: null };
 
     const payloadExtra = await options.userPayloadExtra?.(payload);
@@ -342,7 +350,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
 
   app.post("/api/auth/password-login", async (request, reply) => {
     const authConfig = await options.configProvider.getConfig();
-    if (authConfig.loginMode !== "password") {
+    if (!hasLogin(authConfig, "password")) {
       return routeError(reply, 404, "Password login not available");
     }
     if (!authConfig.jwtSecretConfigured) {
@@ -360,6 +368,8 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
 
     const user = { email: LOCAL_OWNER_EMAIL, name: LOCAL_OWNER_NAME, picture: "" };
     await options.ensureLocalOwner?.();
+    const authError = await authorizeUser(options, user);
+    if (authError) return routeError(reply, 403, authError);
     const token = await options.jwt.issueToken(user);
     return reply
       .header(
@@ -383,7 +393,6 @@ async function handleGoogleCallback(
   if (errorCode) return reply.redirect(`/?error=${encodeURIComponent(errorCode)}`);
 
   const authConfig = await options.configProvider.getConfig();
-  if (authConfig.loginMode === "tailscale") return reply.redirect("/?error=auth_failed");
   const state = normalizeOptionalString(request.query.state);
   const expectedState = parseCookies(request.headers.cookie)[OAUTH_STATE_COOKIE_NAME];
   if (!expectedState || state !== expectedState) {
@@ -392,7 +401,7 @@ async function handleGoogleCallback(
   const code = normalizeOptionalString(request.query.code);
   if (!code) return reply.redirect("/?error=auth_failed");
 
-  if (authConfig.loginMode !== "google") {
+  if (!hasLogin(authConfig, "google")) {
     return reply.redirect("/?error=auth_failed");
   }
   try {

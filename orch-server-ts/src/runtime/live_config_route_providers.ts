@@ -4,7 +4,7 @@ import {
   AUTH_COOKIE_NAME,
   type AuthRouteConfigProvider,
 } from "../auth/auth_routes.js";
-import { resolveDashboardLoginMode } from "../auth/login_mode.js";
+import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import { createAtomPublicUrlResolver } from "../atom/atom_public_url.js";
 import type { AtomRouteConfigProvider } from "../atom/atom_routes.js";
 import type { PublicStatusRouteConfigProvider } from "../public/public_status_routes.js";
@@ -108,14 +108,16 @@ async function authRouteConfig(configProvider: LiveConfigProviderBoundary) {
     "dashboard_admin_password",
   ) ?? "";
 
-  const loginMode = resolveDashboardLoginMode({
+  const loginMethods = resolveEnabledLoginMethods({
     google_client_id: googleClientId,
     dashboard_admin_password: dashboardAdminPassword,
     tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
   });
+  const loginMode = loginMethods[0]!;
   return {
     loginMode,
-    ...(loginMode === "tailscale" ? { tailscaleAllowedLogin: String(snapshot.tailscale_allowed_login) } : {}),
+    ...(loginMethods.length > 1 ? { loginMethods } : {}),
+    ...(loginMethods.includes("tailscale") ? { tailscaleAllowedLogin: String(snapshot.tailscale_allowed_login) } : {}),
     devModeEnabled: loginMode !== "tailscale" && (environment.toLowerCase() === "development" ||
       environment.toLowerCase() === "dev"),
     dashboardAdminPasswordSha256: dashboardAdminPassword.length === 0
@@ -150,11 +152,11 @@ async function publicStatusRouteConfig(
 
   return {
     nodeName: optionalString(snapshot, route, "node_name"),
-    authEnabled: resolveDashboardLoginMode({
+    authEnabled: !resolveEnabledLoginMethods({
       google_client_id: googleClientId,
       dashboard_admin_password: dashboardAdminPassword,
       tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
-    }) !== "none",
+    }).includes("none"),
     atomEnabled,
     atomPublicUrl: resolveAtomPublicUrl({
       atomEnabled,

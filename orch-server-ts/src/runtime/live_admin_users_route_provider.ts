@@ -162,6 +162,41 @@ export function createLiveAdminUsersRouteProvider(
   };
 }
 
+/** Extends the existing user repository with the identity fields introduced by migration 015. */
+export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdminUsersRepositoryOptions): LiveAdminUsersRepository {
+  const base = createLiveAdminUsersRepository(options);
+  const state = async (email: string) => {
+    const rows = await (await options.sqlResolver.resolveSql())`SELECT id, disabled FROM users WHERE email = ${normalizeEmailOrEmpty(email)}`;
+    return rows[0] ? { id: String(rows[0].id), disabled: rows[0].disabled === true } : null;
+  };
+  const withState = async <T extends { email: string }>(user: T): Promise<T & { id: string; disabled: boolean }> => {
+    const identity = await state(user.email);
+    if (!identity) throw userNotFoundError();
+    return { ...user, ...identity };
+  };
+  return {
+    ...base,
+    async findUserByEmail(email) {
+      const user = await base.findUserByEmail(email);
+      return user ? await withState(user) : null;
+    },
+    async listUsers() { return await Promise.all((await base.listUsers()).map(withState)); },
+    async createUser(input) { return await withState(await base.createUser(input)); },
+    async updateUser(email, update) {
+      const { disabled, ...other } = update;
+      const user = await base.updateUser(email, other);
+      if (disabled !== undefined) {
+        await (await options.sqlResolver.resolveSql())`UPDATE users SET disabled = ${disabled} WHERE email = ${normalizeEmailOrEmpty(email)}`;
+      }
+      return await withState(user);
+    },
+    async canRemoveAdmin(email) {
+      const rows = await (await options.sqlResolver.resolveSql())`SELECT COUNT(*) AS count FROM users WHERE is_admin = TRUE AND disabled = FALSE AND email <> ${normalizeEmailOrEmpty(email)}`;
+      return numberValue(rows[0]?.count) >= 1;
+    },
+  };
+}
+
 function adminUserFromRow(row: Record<string, unknown>): AdminDashboardUser {
   return {
     email: normalizeEmailOrEmpty(row.email),

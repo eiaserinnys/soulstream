@@ -13,10 +13,10 @@ import { SettingsSection } from '../SettingsSection';
 import { useSettingsSaveScope } from '../SettingsWorkspaceContext';
 import { useRecordsStyles } from './recordsStyles';
 
-interface Draft { email: string; displayName: string; isAdmin: boolean; allowedFolderIds: string[] }
+interface Draft { email: string; displayName: string; isAdmin: boolean; disabled: boolean; allowedFolderIds: string[] }
 
 const toDraft = (user?: DashboardUser): Draft => ({
-  email: user?.email ?? '', displayName: user?.displayName ?? '', isAdmin: user?.isAdmin ?? false, allowedFolderIds: user?.allowedFolderIds ?? [],
+  email: user?.email ?? '', displayName: user?.displayName ?? '', isAdmin: user?.isAdmin ?? false, disabled: (user as (DashboardUser & { disabled?: boolean }) | undefined)?.disabled ?? false, allowedFolderIds: user?.allowedFolderIds ?? [],
 });
 
 const outcome = (errors: string[]) => ({ errors, conflict: false, saved: false, reload: () => undefined });
@@ -54,7 +54,7 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
   }
   function save() {
     if (!user && !draft.email.trim()) { setEmailMissing(true); return; }
-    const body = { displayName: draft.displayName.trim() || null, isAdmin: draft.isAdmin, allowedFolderIds: draft.allowedFolderIds };
+    const body = { displayName: draft.displayName.trim() || null, isAdmin: draft.isAdmin, allowedFolderIds: draft.allowedFolderIds, ...(user && draft.disabled !== saved.disabled ? { disabled: draft.disabled } : {}) };
     const api = createApiClient(serverUrl);
     return run('save', () => user ? api.updateAdminUser(user.email, body) : api.createAdminUser({ email: draft.email.trim(), ...body }), setErrors);
   }
@@ -86,6 +86,8 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
         <SettingsInput testID="user-name" label={translate('admin:users.name')} value={draft.displayName} onChangeText={displayName => change({ displayName })} />
         <SettingsToggleRow testID="user-admin" label={translate('app-settings:recordsSettings.admin')} value={draft.isAdmin} divider={false}
           onValueChange={isAdmin => change({ isAdmin })} />
+        {user ? <SettingsToggleRow testID="user-disabled" label={translate('admin:users.disabled', { defaultValue: 'Disabled' })} value={draft.disabled} divider={false}
+          onValueChange={disabled => change({ disabled })} /> : null}
         <SettingsField label={translate('admin:users.folders')}>
           <Text testID="user-folder-access" style={styles.meta}>{translate(`admin:users.${access}`)}</Text>
           {data.folders.length ? <View testID="user-folders">
