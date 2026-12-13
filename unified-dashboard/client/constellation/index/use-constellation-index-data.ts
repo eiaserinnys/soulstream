@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAuth, useDashboardStore, useInitialCatalogLoad } from "@seosoyoung/soul-ui";
+import {
+  useAuth,
+  useDashboardStore,
+  useInitialCatalogLoad,
+  type CatalogFolder,
+  type SessionSummary,
+} from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
-import type { CatalogFolder, SessionSummary } from "@seosoyoung/soul-ui";
 import { useCardMembership } from "../../v3/use-card-membership";
 import { useV3LiveDataPlane } from "../../v3/use-v3-live-data-plane";
 import { createPersistentSessionsApi, type PersistentSession, type PersistentSessionList } from "../../lib/persistent-sessions";
