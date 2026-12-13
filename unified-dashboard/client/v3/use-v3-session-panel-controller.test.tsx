@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
-import { act } from "react";
+import { useCardBoardNoticeOpen } from "./notification-open";
+import { act, useState } from "react";
 import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
@@ -16,13 +17,20 @@ vi.mock("@seosoyoung/soul-ui/cards/card-api", () => ({ cardRequest }));
 const owner:SessionSummary={agentSessionId:"owner",displayName:"담당 세션",status:"completed",eventCount:1,folderId:"folder-1"};
 const linked:SessionSummary={agentSessionId:"linked",displayName:"소속 세션",status:"completed",eventCount:1,folderId:"folder-1",cardId:"card-1"};
 const folder={folderId:"folder-1"} as never;
-const openCard=vi.fn(),clearCard=vi.fn(),selectFolder=vi.fn(async()=>undefined),clearFolder=vi.fn(),setChatOpen=vi.fn(),notify=vi.fn();
+const openCard=vi.fn(),clearCard=vi.fn(),selectFolder=vi.fn(async(_task: unknown)=>undefined),clearFolder=vi.fn(),setChatOpen=vi.fn(),notify=vi.fn();
 let host:HTMLDivElement,root:Root;
 
 function Harness({session}:{session:SessionSummary}){
+  const [opened, setOpened] = useState(false);
+  const clear = () => { clearFolder(); setOpened(false); };
+  const notice = useCardBoardNoticeOpen({
+    mobileMode: false, mobileTab: "today", setMobileTab: vi.fn(), setChatOpen,
+    clearFolder: clear, focusMain: vi.fn(), openSession: (target): Promise<boolean> => controller.openSession(target),
+  });
   const controller=useV3SessionPanelController({api:{} as never,catalog:{sessionList:[session]} as never,currentFolderEntries:[folder],acknowledgedReviewIds:new Set(),
-    onSelectFolder:selectFolder,onClearFolder:clearFolder,setChatOpen,notify,openCard,clearCard});
-  return <button onClick={()=>void controller.openFeedSession(session)}>select feed row</button>;
+    onSelectFolder:async task => { await selectFolder(task); setOpened(true); },onClearFolder:clear,onStandaloneSessionOpened:target => notice.markSession(target,null),setChatOpen,notify,openCard,clearCard});
+  return opened ? <button onClick={notice.closeSession}>폴더 대화 닫기</button> :
+    <button onClick={()=>void controller.openFeedSession(session)}>카드 보드</button>;
 }
 
 async function click(session:SessionSummary){await act(()=>root.render(<Harness session={session}/>));await act(()=>host.querySelector("button")!.click());}
@@ -104,15 +112,19 @@ it.each(["folder","catalog"] as const)("falls back during and after %s changes r
   expect(cardRequest.mock.calls.filter(call=>call[0]==="/api/cards?includeCompleted=true")).toHaveLength(2);
 });
 
-it("opens a card-less session as the standalone chat on the card board instead of its folder",async()=>{
+it("opens a card-less session in its folder",async()=>{
   cardRequest.mockResolvedValue({cards:[]});
   await click(owner);
   expect(clearCard).toHaveBeenCalledTimes(1);
-  expect(selectFolder).not.toHaveBeenCalled();
-  expect(clearFolder).toHaveBeenCalledTimes(1);
+  expect(selectFolder).toHaveBeenCalledWith(folder);
+  expect(clearFolder).not.toHaveBeenCalled();
   expect(openCard).not.toHaveBeenCalled();
   expect(useDashboardStore.getState().activeSessionKey).toBe("owner");
   expect(setChatOpen).toHaveBeenCalledWith(true);
+  expect(host.textContent).toBe("폴더 대화 닫기");
+  await act(() => host.querySelector("button")!.click());
+  expect(host.textContent).toBe("카드 보드");
+  expect(useDashboardStore.getState().activeSessionKey).toBeNull();
 });
 
 it("reports card-list failure without treating it as a no-card session",async()=>{

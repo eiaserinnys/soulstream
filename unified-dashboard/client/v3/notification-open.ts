@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useNoticeFeedback } from "./notification-open-feedback";
 import { useDashboardStore, type BrowserNoticeTarget, type SessionSummary } from "@seosoyoung/soul-ui";
 import { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -9,7 +9,7 @@ import { orchestratorSessionProvider } from "../providers";
 import { useCardNavigation } from "./card-navigation";
 import { activateRunSession } from "./folder-workspace-run-model";
 import type { MobilePlannerTab } from "./mobile-planner-state";
-import { errorText } from "./v3-dashboard-utils";
+
 import { getV3InvalidationSnapshot, selectV3InvalidationKey } from "./v3-live-invalidation-plane";
 import { resolveSessionForOpen } from "./v3-session-workspace";
 
@@ -49,10 +49,6 @@ export async function findSessionCardId(session: SessionSummary): Promise<string
   )).cards.find((card) => card.assigneeSessionId === session.agentSessionId)?.id;
 }
 
-function cardBoardReturnTab(tab: MobilePlannerTab): MobilePlannerTab {
-  return tab === "chat" || tab === "task" ? "today" : tab;
-}
-
 export function useNoticeTargetFocus(sequence: number, resolve: () => HTMLElement | null): void {
   const resolveRef = useRef(resolve);
   useEffect(() => { resolveRef.current = resolve; });
@@ -76,73 +72,104 @@ export interface CardBoardNoticeOpenOptions {
   setMobileTab(tab: MobilePlannerTab): void;
   setChatOpen(open: boolean): void;
   clearFolder(): void;
-  notify(message: string): void;
+  restoreFolder?(): void;
+  openSession(session: SessionSummary): Promise<boolean>;
+  focusMain(trigger?: HTMLElement | null): void;
 }
 
 export function useCardBoardNoticeOpen(options: CardBoardNoticeOpenOptions) {
-  const { t } = useTranslation();
+  const { feedback, setStatus } = useNoticeFeedback();
+  const trigger = useRef<HTMLElement | null>(null);
   const optionsRef = useRef(options);
   useEffect(() => { optionsRef.current = options; });
-  const returnTabRef = useRef<MobilePlannerTab | null>(null);
+  const returnTabRef = useRef<{ tab: MobilePlannerTab; restoreFolder?: () => void } | null>(null);
   const noticeTargetRef = useRef<{ cardId: string | null; sessionId: string } | null>(null);
   const [focusSequence, setFocusSequence] = useState(0);
 
-  const rememberReturnTab = useCallback((tab: MobilePlannerTab) => {
-    if (returnTabRef.current === null) returnTabRef.current = cardBoardReturnTab(tab);
+  const rememberReturnTab = useCallback(({ mobileMode, mobileTab, restoreFolder }: CardBoardNoticeOpenOptions) => {
+    if (!mobileMode || returnTabRef.current) return;
+    returnTabRef.current = {
+      tab: mobileTab === "chat" ? "today" : mobileTab,
+      restoreFolder: mobileTab === "task" ? restoreFolder : undefined,
+    };
   }, []);
 
   const consumeReturnTab = useCallback((fallback: MobilePlannerTab) => {
     const remembered = returnTabRef.current;
     returnTabRef.current = null;
-    return remembered ?? fallback;
+    remembered?.restoreFolder?.();
+    return remembered?.tab ?? fallback;
   }, []);
 
   const takeNoticeClose = useCallback((cardId: string | null | undefined, sessionId: string | null | undefined) => {
     const target = noticeTargetRef.current;
+    if (!target || target.sessionId !== sessionId || target.cardId !== (cardId ?? null)) return false;
     noticeTargetRef.current = null;
-    return Boolean(target && sessionId && target.sessionId === sessionId && target.cardId === (cardId ?? null));
+    return true;
   }, []);
+
+  const markSession = useCallback((session: SessionSummary, row: HTMLElement | null, origin = optionsRef.current) => {
+    rememberReturnTab(origin);
+    trigger.current = row;
+    noticeTargetRef.current = { cardId: null, sessionId: session.agentSessionId };
+    if (optionsRef.current.mobileMode) optionsRef.current.setMobileTab("chat");
+    setFocusSequence((value) => value + 1);
+  }, [rememberReturnTab]);
+
+  const closeSession = useCallback(() => {
+    const store = useDashboardStore.getState();
+    if (!takeNoticeClose(null, store.activeSessionKey)) return false;
+    const current = optionsRef.current;
+    current.setChatOpen(false);
+    current.clearFolder();
+    store.setActiveSessionSummary(null);
+    store.setActiveSession(null);
+    current.setMobileTab(consumeReturnTab("today"));
+    current.focusMain(trigger.current);
+    return true;
+  }, [consumeReturnTab, takeNoticeClose]);
+
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing &&
+          noticeTargetRef.current?.cardId === null && closeSession()) event.preventDefault();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [closeSession]);
 
   const openNotice = useCallback(async (target: BrowserNoticeTarget) => {
     const current = optionsRef.current;
-    let session: SessionSummary | null;
+    setStatus("loading");
     try {
-      session = await resolveNoticeSession(target.sessionId);
-    } catch (error) {
-      current.notify(t("sessions.openSessionError", { detail: errorText(error) }));
-      return;
+      const session = await resolveNoticeSession(target.sessionId);
+      if (!session) return setStatus("error");
+      const cardId = await findSessionCardId(session);
+      if (!cardId) {
+        useCardNavigation.getState().close();
+        if (!await optionsRef.current.openSession(session)) return setStatus("error");
+        useDashboardStore.getState().setFocusEventId(null, session.agentSessionId);
+        markSession(session, null, current);
+        setStatus(null);
+        return;
+      }
+      setStatus(null);
+      rememberReturnTab(current);
+      const store = useDashboardStore.getState();
+      current.clearFolder();
+      activateRunSession(session, store);
+      store.setFocusEventId(null, session.agentSessionId);
+      useCardNavigation.getState().open(cardId, "overlay", null, session.agentSessionId);
+      current.setChatOpen(true);
+      if (current.mobileMode) current.setMobileTab("chat");
+      noticeTargetRef.current = { cardId, sessionId: session.agentSessionId };
+      setFocusSequence((value) => value + 1);
+    } catch {
+      setStatus("error");
     }
-    if (!session) {
-      current.notify(t("sessions.selectedSessionMissing"));
-      return;
-    }
-    let cardId: string | undefined;
-    try {
-      cardId = await findSessionCardId(session);
-    } catch (error) {
-      current.notify(t("sessions.linkedCardError", { detail: errorText(error) }));
-      return;
-    }
+  }, [markSession, rememberReturnTab, setStatus]);
 
-    rememberReturnTab(current.mobileTab);
-    const store = useDashboardStore.getState();
-    useCardNavigation.getState().close();
-    current.clearFolder();
-    current.setChatOpen(false);
-    activateRunSession(session, {
-      setActiveSessionSummary: store.setActiveSessionSummary,
-      setActiveSession: store.setActiveSession,
-      setActiveTab: store.setActiveTab,
-    });
-    store.setFocusEventId(null, session.agentSessionId);
-    if (cardId) useCardNavigation.getState().open(cardId, "overlay", null, session.agentSessionId);
-    current.setChatOpen(true);
-    if (current.mobileMode) current.setMobileTab("chat");
-    noticeTargetRef.current = { cardId: cardId ?? null, sessionId: session.agentSessionId };
-    setFocusSequence((value) => value + 1);
-  }, [rememberReturnTab, t]);
-
-  return { openNotice, rememberReturnTab, consumeReturnTab, focusSequence, takeNoticeClose };
+  return { sessionOpen: noticeTargetRef.current?.cardId === null, openNotice, markSession, closeSession, consumeReturnTab, focusSequence, takeNoticeClose, feedback, setStatus };
 }
 
 export interface PersistentNoticeOpenOptions {
@@ -154,6 +181,7 @@ export interface PersistentNoticeOpenOptions {
 }
 
 export function usePersistentNoticeOpen(options: PersistentNoticeOpenOptions) {
+  const { feedback, setStatus } = useNoticeFeedback();
   const optionsRef = useRef(options);
   useEffect(() => { optionsRef.current = options; });
   const noticeTargetRef = useRef<{ cardId: string; sessionId: string } | null>(null);
@@ -161,35 +189,39 @@ export function usePersistentNoticeOpen(options: PersistentNoticeOpenOptions) {
 
   const takeNoticeClose = useCallback((cardId: string | null | undefined, sessionId: string | null | undefined) => {
     const target = noticeTargetRef.current;
+    if (!target || target.sessionId !== sessionId || target.cardId !== (cardId ?? null)) return false;
     noticeTargetRef.current = null;
-    return Boolean(target && sessionId && target.sessionId === sessionId && target.cardId === (cardId ?? null));
+    return true;
   }, []);
 
   const openNotice = useCallback(async (target: BrowserNoticeTarget) => {
     const current = optionsRef.current;
+    setStatus("loading");
     let session: SessionSummary | null = null;
     let cardId: string | undefined;
     try {
       session = await resolveNoticeSession(target.sessionId);
       if (session) cardId = await findSessionCardId(session);
     } catch {
-      session = null;
+      return setStatus("error");
     }
+    if (!session) return setStatus("error");
+    setStatus(null);
 
-    if (session && cardId) {
+    if (cardId) {
       current.showCard(cardId, target.sessionId);
       noticeTargetRef.current = { cardId, sessionId: target.sessionId };
       setFocusSequence((value) => value + 1);
       if (current.mobileMode) current.setMobileTab("chat");
       return;
     }
-    if (session && current.persistentSessionIds.has(target.sessionId)) {
+    if (current.persistentSessionIds.has(target.sessionId)) {
       if (target.sessionId !== current.sessionId) navigateDashboard(`/persistent/${encodeURIComponent(target.sessionId)}`);
       return;
     }
     requestCardBoardSessionOpen(target.sessionId);
     navigateDashboard("/");
-  }, []);
+  }, [setStatus]);
 
-  return { openNotice, focusSequence, takeNoticeClose };
+  return { openNotice, focusSequence, takeNoticeClose, feedback };
 }

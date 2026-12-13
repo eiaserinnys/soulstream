@@ -13,6 +13,7 @@ vi.mock("@seosoyoung/soul-ui/cards/card-api", () => ({ cardRequest }));
 
 const linked: SessionSummary = { agentSessionId: "linked", displayName: "카드 세션", status: "running", eventCount: 1, cardId: "card-1" };
 const owner: SessionSummary = { agentSessionId: "owner", displayName: "일반 세션", status: "completed", eventCount: 1 };
+const grouped = { ...owner, agentSessionId: "grouped", folderId: "group" };
 const persistent: SessionSummary = { agentSessionId: "persistent-1", displayName: "영구 세션", status: "running", eventCount: 1 };
 
 let view: DomView;
@@ -39,7 +40,8 @@ function CardBoardHarness({ target, folderOpen: initialFolderOpen }: { target: S
     setMobileTab,
     setChatOpen,
     clearFolder: () => setFolderOpen(false),
-    notify: vi.fn(),
+    openSession: async (session) => { setFolderOpen(Boolean(session.folderId)); useDashboardStore.getState().setActiveSession(session.agentSessionId); setChatOpen(true); return true; },
+    focusMain: vi.fn(),
   });
   useBrowserNoticeOpener(noticeOpen.openNotice);
   const screen = folderOpen ? "folder" : cardId ? "card-overlay" : chatOpen && activeSessionKey ? "session-chat" : "card-board";
@@ -52,6 +54,7 @@ function CardBoardHarness({ target, folderOpen: initialFolderOpen }: { target: S
       <button data-testid="notice" onClick={() => openBrowserNoticeTarget({ sessionId: target.agentSessionId })}>알림</button>
       <button data-testid="close-overlay" onClick={() => { useCardNavigation.getState().close(); setChatOpen(false); setMobileTab(noticeOpen.consumeReturnTab("today")); }}>닫기</button>
       <button data-testid="close-chat" onClick={() => {
+        if (noticeOpen.closeSession()) return;
         setChatOpen(false);
         useDashboardStore.getState().setActiveSessionSummary(null);
         useDashboardStore.getState().setActiveSession(null);
@@ -73,6 +76,7 @@ function PersistentHarness({ target }: { target: SessionSummary }) {
   useBrowserNoticeOpener(noticeOpen.openNotice);
   return (
     <div>
+      {noticeOpen.feedback}
       <span data-testid="shown">{shown}</span>
       <button data-testid="notice" onClick={() => openBrowserNoticeTarget({ sessionId: target.agentSessionId })}>알림</button>
     </div>
@@ -88,7 +92,7 @@ beforeEach(() => {
     pendingNotifications: [],
     activeSessionKey: null,
     activeSessionSummary: null,
-    catalog: { sessionList: [linked, owner, persistent] } as never,
+    catalog: { sessionList: [linked, owner, grouped, persistent] } as never,
   });
   useCardStore.getState().reset();
   useCardNavigation.getState().close();
@@ -139,4 +143,23 @@ it("moves PAS to the persistent session path for a persistent target", async () 
   await press("notice");
   expect(text("shown")).toBe("");
   expect(window.location.pathname).toBe("/persistent/persistent-1");
+});
+
+it.each(["button", "Escape"])("opens the session folder and returns to the board via %s", async (method) => {
+  await view.render(<CardBoardHarness target={grouped} folderOpen={false} />);
+  await press("notice");
+  expect(text("screen")).toBe("folder");
+  expect(text("session")).toBe("grouped");
+  if (method === "button") await press("close-chat");
+  else await act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+  expect(text("screen")).toBe("card-board");
+});
+
+it("shows a lookup error in PAS without navigating away", async () => {
+  window.history.replaceState(null, "", "/persistent");
+  cardRequest.mockRejectedValue(new Error("조회 실패"));
+  await view.render(<PersistentHarness target={owner} />);
+  await press("notice");
+  expect(window.location.pathname).toBe("/persistent");
+  expect(view.container.querySelector('[role="alert"]')?.textContent).toBeTruthy();
 });

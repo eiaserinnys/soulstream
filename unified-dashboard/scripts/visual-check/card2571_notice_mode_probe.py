@@ -15,7 +15,8 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "visual-check"))
 from playwright.sync_api import expect
-from card2120_desk_fixtures import EMAIL, DeskFake, ago, desk_cards
+from folders_i18n import EMPTY_PAGE, snapshot
+from card2120_desk_fixtures import FOLDER, EMAIL, DeskFake, ago, desk_cards
 from card2120_desk_page import NO_SERVICE_WORKER, NO_TRANSITIONS, note
 from settings_i18n import start_vite
 from settings_toolbar_fakes import SESSION_ID
@@ -68,6 +69,7 @@ def sessions():
         raw_session("desk-session-2120", "카드 2120 세션", card="desk-2120"),
         raw_session(TARGET_SESSION, TARGET_NAME, card=TARGET_CARD),
         raw_session(PLAIN_SESSION, PLAIN_NAME),
+        {**raw_session("unfiled", "독립 대화"), "folder_id": None},
         raw_session(PAS_TARGET, PAS_NAME, persistent=True),
     ]
 
@@ -98,6 +100,16 @@ class NoticeFake(DeskFake):
 
     def handle(self, route):
         path = urlsplit(route.request.url).path
+        folder = {**FOLDER, "projectPageId": "desk-page"}
+        if path == "/api/folders":
+            return route.fulfill(json={"folders": [folder], "sessions": {}})
+        if path == "/api/planner/folders/desk-folder":
+            return route.fulfill(json={**snapshot(folder), "folder": folder, "cards": [],
+                                       "sessions": EMPTY_PAGE, "subfolders": EMPTY_PAGE})
+        if path == "/api/pages/desk-page":
+            return route.fulfill(json=snapshot(folder))
+        if path == "/api/pages/desk-page/session-defaults":
+            return route.fulfill(body="null", content_type="application/json")
         if path == "/api/sessions/stream":
             return route.fulfill(content_type="text/event-stream", body=stream_body(self.target_session))
         if path == "/api/sessions":
@@ -274,12 +286,12 @@ def card_closed(page, ctx):
 
 
 def standalone_open(page, ctx):
-    fake = NoticeFake(PLAIN_SESSION)
+    fake = NoticeFake("unfiled")
     seen = open_board(page, ctx, fake)
     click_notice(page)
     chat = page.get_by_test_id("v3-standalone-session-chat")
     expect(chat).to_be_visible(timeout=120000)
-    expect(chat).to_contain_text(PLAIN_NAME)
+    expect(chat).to_contain_text("독립 대화")
     page.wait_for_function("""() => !!document.activeElement?.closest('[data-testid="v3-standalone-session-chat"]')""", timeout=120000)
     page.wait_for_timeout(300)
     focus = active(page)
@@ -288,7 +300,7 @@ def standalone_open(page, ctx):
 
 
 def standalone_closed(page, ctx):
-    fake = NoticeFake(PLAIN_SESSION)
+    fake = NoticeFake("unfiled")
     open_board(page, ctx, fake)
     click_notice(page)
     chat = page.get_by_test_id("v3-standalone-session-chat")
@@ -302,7 +314,7 @@ def pas_card(page, ctx):
     fake = NoticeFake(TARGET_SESSION)
     seen = open_pas(page, ctx, fake)
     click_notice(page)
-    focus = assert_card_target(page, ctx, "pas-card")
+    focus = assert_card_target(page, ctx, "pas-card", reveal=False)
     assert page.url.rstrip("/").endswith(f"/persistent/{SESSION_ID}"), page.url
     note(ctx, notifications=seen["notifications"], focus=focus, url=page.url)
 
@@ -316,23 +328,129 @@ def pas_persistent(page, ctx):
     note(ctx, notifications=seen["notifications"], url=page.url)
 
 
-BACKGROUND = (
-    ".v3-shell > header, .v3-shell > header *",
-    ".v3-shell > nav, .v3-shell > nav *",
-    ".v3-shell > main, .v3-shell > main *",
-    ".v3-shell > aside, .v3-shell > aside *",
-    '[data-testid="v3-session-panel"], [data-testid="v3-session-panel"] *',
-    '[id^="base-ui-"], [id^="base-ui-"] *',
-)
-CHAT = ('[data-testid="v3-card-session-chat"] *, [data-testid="v3-standalone-session-chat"] *',)
+def open_folder(page):
+    if is_mobile(page):
+        page.get_by_test_id("v3-mobile-tab-projects").click()
+    page.get_by_text("가상 프로젝트", exact=True).locator("visible=true").first.click()
+    page.wait_for_timeout(650)
 
 
-def overlaid(why="의도한 덮음: 알림으로 연 작업대가 덮은 배경 화면, 대상 밖 기존 결함"):
-    return (tuple({"rule": rule, "selector": selector, "why": why}
-                  for rule in ("overlap", "contrast", "row-mismatch", "small-target")
-                  for selector in BACKGROUND + CHAT)
-            + ({"rule": "contrast", "selector": '[data-testid="card-detail"], [data-testid="card-detail"] *',
-                "why": "대상 밖 기존 결함: 카드 상세 경과의 시각과 커멘트 글자"},))
+def check_return(page, selector):
+    page.wait_for_function("s => document.activeElement.matches(s)", arg=selector, timeout=5000)
+    focus = page.evaluate("""() => {
+        const e = document.activeElement;
+        return [e.className, e.checkVisibility(), getComputedStyle(e).outlineStyle];
+    }""")
+    assert page.locator(selector).evaluate("e => e === document.activeElement"), focus
+    assert focus[1], focus
+    if selector.startswith("main"):
+        assert focus[2] == "none", focus
+        page.keyboard.press("Tab")
+        assert page.locator(selector).evaluate("e => e.contains(document.activeElement)"), active(page)
+        page.locator(selector).focus()
+    return focus
+
+
+def folder_session(page, ctx):
+    name = ctx["name"]
+    panel = name.startswith("panel")
+    (open_pas if name.startswith("pas") else open_board)(page, ctx, NoticeFake(PLAIN_SESSION))
+    if name.startswith("folder-") or name == "ordinary":
+        open_folder(page)
+        if name == "ordinary":
+            return
+    if name.startswith("projects"):
+        page.get_by_test_id("v3-mobile-tab-projects").click()
+    if panel:
+        page.get_by_test_id("v3-session-panel").get_by_text(PLAIN_NAME, exact=True).first.click()
+    else:
+        click_notice(page)
+    chat = page.locator(".v3-workspace .v3-chat-pane")
+    expect(chat).to_be_visible(timeout=15000)
+    expect(chat).to_contain_text(PLAIN_NAME)
+    expect(page.get_by_test_id("v3-standalone-session-chat")).to_have_count(0)
+    page.wait_for_function("() => document.activeElement.closest('.v3-workspace .v3-chat-pane')", timeout=5000)
+    assert chat.evaluate("e => e.contains(document.activeElement)"), active(page)
+    if is_mobile(page):
+        expect(page.get_by_test_id("v3-mobile-tab-chat")).to_have_attribute("aria-selected", "true")
+    if name.endswith("open"):
+        return
+    if name.endswith("esc"):
+        page.keyboard.press("Escape")
+    else:
+        chat.get_by_role("button", name="채팅 닫기").click()
+    expect(chat).to_have_count(0)
+    projects = name.startswith("projects")
+    task = is_mobile(page) and name.startswith("folder-")
+    if task:
+        expect(page.get_by_test_id("v3-folder-cards-section")).to_be_visible()
+    elif not projects:
+        expect(page.get_by_test_id("card-home")).to_be_visible()
+    if is_mobile(page):
+        tab = "projects" if projects else "task" if task else "today"
+        expect(page.get_by_test_id("v3-mobile-tab-" + tab)).to_have_attribute("aria-selected", "true")
+    selector = ".v3-session-panel .v3-run-open:focus" if panel else ".v3-mobile-tab.is-active" if projects else "main.v3-main"
+    note(ctx, focus=check_return(page, selector))
+
+
+def card_return(page, ctx):
+    pas = ctx["name"].startswith("pas")
+    (open_pas if pas else open_board)(page, ctx, NoticeFake(TARGET_SESSION))
+    if not pas:
+        open_folder(page)
+    click_notice(page)
+    assert_card_target(page, ctx, ctx["name"], reveal=False)
+    if ctx["name"].endswith("open"):
+        return
+    reveal_card_detail(page)
+    if is_mobile(page):
+        page.locator("[data-card-close]").first.click()
+    else:
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+        page.keyboard.press("Escape")
+    if not pas and is_mobile(page):
+        expect(page.get_by_test_id("v3-mobile-tab-task")).to_have_attribute("aria-selected", "true")
+    note(ctx, focus=check_return(page, "main.persistent-session-main" if pas else "main.v3-main"))
+
+
+def lookup(page, ctx):
+    pas = ctx["name"].startswith("pas")
+    failure = ctx["name"].endswith("error")
+    (open_pas if pas else open_board)(page, ctx, NoticeFake(PLAIN_SESSION))
+    url = page.url
+    held = []
+    page.route("**/api/cards?includeCompleted=true", lambda route: route.fulfill(content_type="application/json", body="invalid") if failure else held.append(route))
+    click_notice(page)
+    status = "error" if failure else "loading"
+    frame = page.locator(f'[data-notice-status="{status}"]')
+    expect(frame).to_be_visible(timeout=5000 if failure else 300)
+    if failure:
+        expect(frame.get_by_role("button")).to_be_visible()
+    assert page.url == url
+
+
+def exceptions(name):
+    if name == "pas-persistent":
+        return ()
+    if name.endswith(("close", "closed", "esc")) or name == "ordinary":
+        return (
+            dict(rule="contrast", selector=".v3-session-panel *", why="대상 밖 기존 결함: 세션 행의 보조 글과 상태 시각 대비"),
+            dict(rule="contrast", selector=".v3-global-toolbar *", why="대상 밖 기존 결함: 검색 단축키와 검색 문구 대비"),
+            dict(rule="contrast", selector=".v3-card-board *", why="대상 밖 기존 결함: 카드 상태 라벨 대비"),
+            dict(rule="contrast", selector=".v3-mobile-tabs *, .v3-mobile-projects *", why="대상 밖 기존 결함: 탭과 폴더 목록 그림문자 대비"),
+            dict(rule="contrast", selector=".v3-navigation *", why="대상 밖 기존 결함: 폴더 탐색 행 보조 글 대비"),
+            dict(rule="row-mismatch", selector=".v3-navigation *", why="대상 밖 기존 결함: 탐색 행 높이 차이"),
+            dict(rule="overlap", selector=".v3-card-board *", why="대상 밖 기존 결함: 보드 카드 위 상태 단추"),
+        )
+    background = ".v3-shell > :is(header, nav, main, aside, .v3-mobile-projects) *"
+    return tuple(dict(rule=rule, selector=background, why="의도한 덮음: 작업대 아래 보드와 PAS 배경")
+                 for rule in ("contrast", "overlap", "row-mismatch", "small-target")) + (
+        dict(rule="contrast", selector='[data-testid="card-detail"] *', why="대상 밖 기존 결함: 카드 경과 시각과 커멘트 대비"),
+        dict(rule="overlap", selector='[data-testid="v3-folder-cards-section"] *', why="대상 밖 기존 결함: 폴더 보드 카드 위 상태 단추"),
+        dict(rule="small-target", selector='[data-testid="v3-folder-cards-section"] *', why="대상 밖 기존 결함: 폴더 카드 상태 단추 높이"),
+        dict(rule="contrast", selector='[data-testid="v3-folder-cards-section"] *', why="대상 밖 기존 결함: 폴더 보드 상태 라벨 대비"),
+    )
 
 
 def stop(process):
@@ -346,12 +464,14 @@ def scenario(probe):
     probe.base_url = probe.base_url or base
     probe.context_options(locale="ko-KR", reduced_motion="reduce")
     probe.before_page(lambda context, ctx: context.add_init_script(NOTICE_SCRIPT))
-    widths = [1440, 390]
-    themes = ["light", "dark"]
-    allow = overlaid()
-    probe.state("card-open", card_open, widths=widths, themes=themes, allow=allow)
-    probe.state("card-closed", card_closed, widths=widths, themes=themes, allow=allow)
-    probe.state("standalone-open", standalone_open, widths=widths, themes=themes, allow=allow)
-    probe.state("standalone-closed", standalone_closed, widths=widths, themes=themes, allow=allow)
-    probe.state("pas-card", pas_card, widths=widths, themes=themes, allow=allow)
-    probe.state("pas-persistent", pas_persistent, widths=widths, themes=themes, allow=allow)
+    states = {"card-open": card_open, "card-closed": card_closed, "standalone-open": standalone_open,
+              "standalone-closed": standalone_closed, "pas-card": pas_card, "pas-persistent": pas_persistent,
+              "from-folder-open": card_return, "from-folder-closed": card_return, "pas-card-closed": card_return}
+    for name in ("ordinary", "plain-open", "plain-close", "folder-esc", "folder-open", "panel-open",
+                 "panel-close", "panel-esc", "projects-close", "pas-plain-open"):
+        states[name] = folder_session
+    for name in ("board-loading", "board-error", "pas-loading", "pas-error"):
+        states[name] = lookup
+    for name, fn in states.items():
+        widths = [1440] if name.startswith("panel") else [390] if name.startswith("projects") else [1440, 390]
+        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=exceptions(name))

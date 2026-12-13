@@ -142,13 +142,23 @@ function V3DashboardContent() {
   useNotification(true);
   useNodes(handleStreamConnectionError);
   const mobileMode = useMobilePlannerMode();
+  const focusMain = useCallback((trigger?: HTMLElement | null) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const main = mainRef.current;
+      const target = trigger?.offsetWidth ? trigger : main?.offsetWidth ? main :
+        document.querySelector<HTMLElement>(".v3-mobile-tab.is-active");
+      target?.focus({ preventScroll: true });
+    }));
+  }, []);
   const noticeOpen = useCardBoardNoticeOpen({
     mobileMode,
     mobileTab,
     setMobileTab,
     setChatOpen,
     clearFolder: clearProject,
-    notify,
+    restoreFolder: () => { if (selectedFolder) void selectFolder(selectedFolder, selectedFolderEntry ?? undefined); },
+    focusMain,
+    openSession: (session): Promise<boolean> => sessionPanel.openSession(session),
   });
   useBrowserNoticeOpener(noticeOpen.openNotice);
   useEffect(() => {
@@ -156,9 +166,6 @@ function V3DashboardContent() {
     const sessionId = takeCardBoardSessionOpen();
     if (sessionId) void noticeOpen.openNotice({ sessionId });
   }, [authLoading, isAuthenticated, noticeOpen.openNotice]);
-  const focusMain = useCallback(() => {
-    requestAnimationFrame(() => requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })));
-  }, []);
   const resolveNoticeFocus = useCallback((): HTMLElement | null => {
     const workspace = document.querySelector<HTMLElement>('[data-testid="v3-card-workspace"]');
     if (workspace) {
@@ -166,7 +173,7 @@ function V3DashboardContent() {
       return workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] textarea:not(:disabled)')
         ?? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] button');
     }
-    const chat = document.querySelector<HTMLElement>('[data-testid="v3-standalone-session-chat"]');
+    const chat = document.querySelector<HTMLElement>('.v3-workspace .v3-chat-pane');
     if (!chat) return null;
     return chat.querySelector<HTMLElement>("textarea:not(:disabled)") ?? chat.querySelector<HTMLElement>("button");
   }, [mobileMode, mobileTab]);
@@ -178,11 +185,6 @@ function V3DashboardContent() {
     setMobileTab(noticeOpen.consumeReturnTab(selectedFolderId ? "projects" : "today"));
     if (fromNotice) focusMain();
   }, [cardNavigation.cardId, cardNavigation.close, cardNavigation.initialSessionId, focusMain, noticeOpen.consumeReturnTab, noticeOpen.takeNoticeClose, selectedFolderId]);
-  const openStandaloneFromPanel = useCallback(() => {
-    if (!mobileMode) return;
-    noticeOpen.rememberReturnTab(mobileTab);
-    setMobileTab("chat");
-  }, [mobileMode, mobileTab, noticeOpen.rememberReturnTab]);
   const catalog = useDashboardCatalog();
   const catalogSessions = catalog?.sessionList ?? [];
   useEffect(() => {
@@ -291,7 +293,8 @@ function V3DashboardContent() {
     notify,
     openCard: cardNavigation.open,
     clearCard: cardNavigation.close,
-    onStandaloneSessionOpened: openStandaloneFromPanel,
+    onStandaloneSessionOpened: (session) => noticeOpen.markSession(session,
+      sessionPanel.panelRef.current?.querySelector<HTMLElement>(`[data-session-id="${CSS.escape(session.agentSessionId)}"] .v3-run-open`) ?? null),
   });
   const dashboardLinkOpeners = useMemo(() => ({
     session: (target: InternalLinkTarget) => {
@@ -760,7 +763,12 @@ function V3DashboardContent() {
       <div className="v3-session-panel-resize" data-testid="v3-session-panel-resize-handle" aria-hidden="true">
         <DragHandle onDrag={resizeSessionPanel} widthPx={V3_PANEL_GAP_PX} />
       </div>
-      <V3SessionPanel ref={sessionPanel.panelRef} sessions={panelSessions} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} activeSessionId={activeSessionKey} acknowledgedReviewIds={acknowledgedReviewIds} onOpenSession={sessionPanel.openFeedSession} onAcknowledged={acknowledgeReview} />
+      <V3SessionPanel ref={sessionPanel.panelRef} sessions={panelSessions} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} activeSessionId={activeSessionKey} acknowledgedReviewIds={acknowledgedReviewIds} onOpenSession={async (session) => {
+        noticeOpen.setStatus("loading");
+        const opened = await sessionPanel.openFeedSession(session);
+        noticeOpen.setStatus(opened ? null : "error");
+        return opened;
+      }} onAcknowledged={acknowledgeReview} />
       {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession} onExpandSession={session=>{cardNavigation.close();openSession(session);setFocusExpandedChat(true);}}
         mobileMode={mobileMode} mobileTab={mobileTab} activeSession={chatOpen?activeSession:undefined}
         chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled}
@@ -798,16 +806,16 @@ function V3DashboardContent() {
           reconnectSession={reconnectSession}
           onChatVisibilityChange={setDetailChatVisible}
           folderMoveTargets={currentFolderEntries}
-          onReturnToToday={returnToPlanner}
+          showChatClose={noticeOpen.sessionOpen}
+          onReturnToToday={() => { if (!noticeOpen.closeSession()) returnToPlanner(); }}
           onCloseWorkspace={() => {
-            const fromNotice = noticeOpen.takeNoticeClose(null, activeSessionKey);
+            if (noticeOpen.closeSession()) return;
             setChatOpen(false);
             setActiveSessionSummary(null);
             setActiveSession(null);
             if (!workspaceFolderEntry) {
               closeWorkspace();
               if (mobileMode) setMobileTab(noticeOpen.consumeReturnTab("today"));
-              if (fromNotice) focusMain();
             }
           }}
           onCloseChat={() => { if (mobileMode) switchMobileTab("task"); else setChatOpen(false); }}
@@ -822,6 +830,7 @@ function V3DashboardContent() {
           onMarkdownDocumentEditorClosed={() => setMarkdownDocumentsRevision((current) => current + 1)}
         />
       ) : null}
+      {noticeOpen.feedback}
       <AskQuestionBanner
         treeEnabled={detailActive}
         onOpenDetail={() => {

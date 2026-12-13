@@ -133,13 +133,9 @@ export function useV3SessionPanelController({
         return true;
       }
       clearCard();
-      if (requestSequence !== openRequestSequence.current) return false;
-      activateRunSession(session, { setActiveSessionSummary, setActiveSession, setActiveTab });
+      const opened = await openSessionForRequest(session, requestSequence);
+      if (!opened || requestSequence !== openRequestSequence.current) return false;
       setFocusEventId(null, session.agentSessionId);
-      onClearFolder();
-      setWorkspaceFolderError(null);
-      setFocusRequest(null);
-      setChatOpen(true);
       onStandaloneSessionOpened?.(session);
       return true;
     } catch (error) {
@@ -147,7 +143,7 @@ export function useV3SessionPanelController({
       notify(t("sessions.linkedCardError", { detail: errorText(error) }));
       return false;
     }
-  }, [t, clearCard, notify, onClearFolder, onStandaloneSessionOpened, openCard, setActiveSession, setActiveSessionSummary, setActiveTab, setChatOpen, setFocusEventId]);
+  }, [t, clearCard, notify, openSessionForRequest, onStandaloneSessionOpened, openCard, setActiveSession, setActiveSessionSummary, setActiveTab, setChatOpen, setFocusEventId]);
 
   const openSessionById = useCallback(async (
     sessionId: string,

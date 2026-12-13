@@ -63,6 +63,7 @@ export function FolderWorkspace({
   onChatVisibilityChange,
   folderMoveTargets,
   onReturnToToday,
+  showChatClose,
   onCloseWorkspace,
   onCloseChat,
   onOpenSession,
@@ -106,6 +107,7 @@ export function FolderWorkspace({
   onChatVisibilityChange(visible: boolean): void;
   folderMoveTargets: readonly PlannerFolder[];
   onReturnToToday(): void;
+  showChatClose?: boolean;
   onCloseWorkspace(): void;
   onCloseChat(): void;
   onOpenSession(session: SessionSummary): void;
@@ -296,7 +298,7 @@ export function FolderWorkspace({
               aria-label={t("folders.workspace.sessionChat")}
             >
               <SessionPanelHeader session={activeSession} streamActive={sessionStreamActive}
-                connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} filesOpen={files.open} onToggleFiles={files.toggle}/>
+                connectionStatus={sessionConnectionStatus} reconnect={reconnectSession} filesOpen={files.open} onToggleFiles={files.toggle} onClose={showChatClose ? onCloseWorkspace : undefined}/>
               {activeSession ? <V3SessionReviewBanner session={activeSession} onAcknowledged={onAcknowledgedReview} /> : null}
               <div className="v3-chat-content">
                 {activeSession ? (
