@@ -47,6 +47,33 @@ describe("live Cogito search provider", () => {
     }));
   });
 
+  it("reports an optional request-token lookup failure on that source only", async () => {
+    const harness = createSqlHarness((text) => {
+      if (text.includes("indexed_prompt_candidates")) throw new Error("request-token lookup failed");
+      return [];
+    });
+    const provider = createLiveCogitoSearchProvider({
+      searchDbConnectionFactory: connectionFactoryFor(harness.sql),
+    });
+
+    const response = await provider.search({
+      q: "independent",
+      top_k: 5,
+      search_session_id: true,
+      include_turn_summaries: false,
+      include_highlight: false,
+      include_story: false,
+      include_session_results: true,
+      session_search_mode: "expanded",
+    });
+
+    expect(response.search_status?.search).toBeUndefined();
+    expect(response.search_status?.session_sources).toMatchObject({
+      metadata_prompt_tokens: { status: "partial", reason: "error" },
+      session_document: { status: "complete" },
+    });
+  });
+
   it("keeps A0 title results when document hydration reaches the search deadline", async () => {
     const harness = createSqlHarness((text) => {
       if (text.includes("WITH requested AS")) {

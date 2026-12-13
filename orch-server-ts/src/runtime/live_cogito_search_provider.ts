@@ -153,16 +153,7 @@ export function createLiveCogitoSearchProvider(
         ) {
           metadataPromptTokensSource = result.promptTokenStatus;
         }
-        if (promptTokens) {
-          if (result.status === "partial") {
-            incompleteSearch ??= {
-              status: "partial",
-              stage,
-              reason: result.reason ?? "error",
-            };
-          }
-          return;
-        }
+        if (promptTokens) return;
         if (result.status === "partial") {
           const reason = result.reason ?? "error";
           if (!metadataAttempted || metadataSource.status === "complete") {
@@ -182,12 +173,12 @@ export function createLiveCogitoSearchProvider(
         const reason = sourceFailureReason(error, signal, deadlineAt, deadlineExpired);
         if (promptTokens) {
           metadataPromptTokensSource = { status: "partial", reason };
-        } else {
-          if (!metadataAttempted || metadataSource.status === "complete") {
-            metadataSource = { status: "partial", reason };
-          }
-          metadataAttempted = true;
+          return;
         }
+        if (!metadataAttempted || metadataSource.status === "complete") {
+          metadataSource = { status: "partial", reason };
+        }
+        metadataAttempted = true;
         incompleteSearch ??= { status: "partial", stage, reason };
       };
       let navigationRows: readonly Record<string, unknown>[] = [];
@@ -309,7 +300,8 @@ export function createLiveCogitoSearchProvider(
                 50,
               );
               expandedSessionResults = finalizeSessionResults(titleOnlyPool, null);
-              const documentHits = documentSearch.index.search(params.q, 300);
+              const documentHits = documentSearch.index.search(params.q, 300)
+                .filter((hit) => options.typesafeApiKey || hit.score > 0);
               const documentById = new Map(documentHits.map((hit) => [hit.session_id, hit]));
               const documentQueryStartedAt = Date.now();
               const documentRows = await loadSessionDocumentCandidateRows({

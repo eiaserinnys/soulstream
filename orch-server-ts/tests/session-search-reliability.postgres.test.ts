@@ -935,17 +935,17 @@ describePostgres("session search reliability PostgreSQL integration", () => {
     const provider = createLiveCogitoSearchProvider({
       searchDbConnectionFactory: createLiveSearchDbConnectionFactory({ databaseUrl }),
     });
-    const result = await provider.search({
-      q: "independent",
+    const params = {
       top_k: 10,
       search_session_id: false,
       include_turn_summaries: false,
       include_highlight: false,
       include_story: false,
       include_session_results: true,
-      session_search_mode: "expanded",
+      session_search_mode: "expanded" as const,
       allowedFolderIds: ["folder-allowed"],
-    });
+    };
+    const result = await provider.search({ ...params, q: "independent" });
 
     expect(result.search_status?.search).toBeUndefined();
     expect(result.session_results).toEqual(expect.arrayContaining([
@@ -955,6 +955,9 @@ describePostgres("session search reliability PostgreSQL integration", () => {
       }),
     ]));
     expect(result.session_results?.map((row) => row.session_id)).not.toContain("restricted-request-match");
+
+    const unrelated = await provider.search({ ...params, q: "龘靐" });
+    expect(unrelated.session_results).toEqual([]);
   });
 
   it("keeps event-only content deferred in expanded product search", async () => {

@@ -319,8 +319,10 @@ export async function loadSessionMetadataCandidateRows(
                'session_metadata'::text AS event_type,
                COALESCE(candidate.prompt, '') AS searchable_text,
                candidate.updated_at AS created_at,
-               (1.0 + candidate.overlap_count::double precision
-                 / NULLIF(cardinality(candidate.query_terms), 0))::double precision AS score,
+               CASE WHEN cardinality(candidate.query_terms) = 1 THEN 0.5
+                 ELSE 1.0 + candidate.overlap_count::double precision
+                   / NULLIF(cardinality(candidate.query_terms), 0)
+               END::double precision AS score,
                'prompt'::text AS match_source,
                'prompt'::text AS relevance_source
         FROM ranked_prompt_candidates candidate
