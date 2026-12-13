@@ -175,7 +175,6 @@ def prepare(page, ctx, mode="full"):
     expect(detail(page).locator('[data-chapter]').first).to_be_visible()
     page.wait_for_load_state("networkidle")
     page.wait_for_function(IMAGES_READY)
-    page.wait_for_timeout(300)
     return fake
 
 
@@ -632,6 +631,21 @@ STICKY_RECOLLAPSE = ({"rule": "small-target", "selector": "[data-chapter-recolla
                       "why": "대상 밖 기존 결함: 지난 장 머리의 「다시 접기」 글자 단추(43×18px)가 아래 의사결정 독 단추와 12px 안에 붙어 보이는 기존 배치(base 커밋에서도 같음)"},)
 
 
+def with_portraits_ready(state):
+    def capture(page, ctx):
+        target = state(page, ctx)
+        page.wait_for_function("""() => {
+          const root = document.querySelector('[data-testid="card-detail"]');
+          if (!root) return false;
+          const images = [...root.querySelectorAll('img')];
+          const avatars = [...root.querySelectorAll('span.w-8.h-8')];
+          return images.length > 0 && images.every(image => image.complete && image.naturalWidth > 0)
+            && !avatars.some(avatar => avatar.textContent.trim() === '🤖');
+        }""", timeout=15000)
+        return target
+    return capture
+
+
 def scenario(probe):
     process, base = start_vite()
     PID_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -660,7 +674,7 @@ def scenario(probe):
         ("progress-loading", progress_loading, [1440], ()),
         ("detail-loading", detail_loading, [1440], ()),
     ]:
-        probe.state(name, fn, widths=widths, themes=["light", "dark"], allow=allowed + extra)
+        probe.state(name, with_portraits_ready(fn), widths=widths, themes=["light", "dark"], allow=allowed + extra)
 
 
 def stop(process):
