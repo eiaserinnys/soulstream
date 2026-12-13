@@ -97,14 +97,14 @@ with sync_playwright() as pw:
    page.keyboard.press('Enter')
 
   def run():
+   checks=runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))
    if mode=='--resize':
-    runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['resize'](frame,page,report,shot,width)
+    checks['resize'](frame,page,report,shot,width)
     return
    if mode=='--panels':
-    panels=runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['panels']
     for motion in ('reduce','no-preference'):
      page.emulate_media(reduced_motion=motion)
-     panels(frame,page,report.setdefault(motion,{}),shot,width)
+     checks['panels'](frame,page,report.setdefault(motion,{}),shot,width)
     return
    if mode=='--blocked':
     frame.get_by_text('WebGL 2 화면을 열 수 없습니다.').wait_for()
@@ -128,9 +128,13 @@ with sync_playwright() as pw:
    loc('.stage canvas').wait_for(state='attached')
    frame.wait_for_function('!!window.__constellationProbe',timeout=40000)
    if mode=='--motion':
-    frame.wait_for_function('window.__constellationProbe.time>0')
-    click('정지')
-    report['playing']=js('window.__constellationProbe.time')
+    report['playing']=frame.wait_for_function("""()=>{
+      const time=window.__constellationProbe.time
+      const pause=document.querySelector('#tools [aria-label="정지"]:enabled')
+      if(time>0 && pause){pause.click();return time}
+    }""").json_value()
+    loc('#tools [aria-label="재생"]').wait_for()
+    report['actions'].append('정지')
    js('window.__constellationClock(1)')
    js('document.fonts.ready')
    if published:
@@ -140,7 +144,7 @@ with sync_playwright() as pw:
    report['frameWidth']=js('innerWidth')
    assert report['frameWidth']==width
    if mode=='--chat':
-    runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['chat'](frame,page,report,shot)
+    checks['chat'](frame,page,report,shot)
     return
    if width<=820:
     report['metadata']=loc('.ledger small').evaluate_all('''rows=>rows.map(e=>{
@@ -149,7 +153,7 @@ with sync_playwright() as pw:
     })''')
     assert report['metadata'] and all(h==line and style=='ellipsis' and wrap=='nowrap' for h,line,style,wrap in report['metadata'])
    if mode=='--fixes':
-    runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['fixes'](frame,page,report,shot)
+    checks['fixes'](frame,page,report,shot)
     return
    if mode in ('--settings','--review'):
     click('PAS 선택')
@@ -173,11 +177,21 @@ with sync_playwright() as pw:
    assert report['float'][0] and min(report['float'][1:5])>=12 and 'gradient' in report['float'][5]
    capture('overview')
    if mode=='--overview':return
-   if mode=='--review':
+   if mode in ('--review','--search'):
+    checks['search_width'](frame,report,'overview',lambda:capture('search'))
     click('카드 패널')
     capture('tasks')
+    checks['search_width'](frame,report,'default',lambda:capture('panel-search'))
     loc('[data-card-id="star-5"]').first.click()
     capture('detail')
+    checks['search_width'](frame,report,'detail')
+    checks['check_search_widths'](report)
+    if mode=='--search':return
+    loc('.pas-chat textarea').click()
+    loc('.pas-chat.is-open').wait_for()
+    capture('panel-chat')
+    page.keyboard.press('Escape')
+    loc('.pas-chat.is-open').wait_for(state='detached')
     loc('[data-chronicle-tree-toggle]').click()
     loc('[data-chronicle-session="5-0"]').click()
     capture('session')
@@ -186,7 +200,7 @@ with sync_playwright() as pw:
     loc('.conversation').get_by_text('추가 지시를 받았습니다.',exact=False).first.wait_for()
     return
    if mode=='--motion':
-    runpy.run_path(str(Path(__file__).with_name('verify_fixes.py')))['chat'](frame,page,report,shot)
+    checks['chat'](frame,page,report,shot)
     report['frames']=[js(measure,1+n*.1) for n in range(16)]
     loc('.ledger .entry').first.click()
     page.wait_for_timeout(700)

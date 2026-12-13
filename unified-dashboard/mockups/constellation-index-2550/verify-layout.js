@@ -13,6 +13,10 @@
       .filter((t) => overlap(rect(e), rect(t)))
       .map((t) => [e.className, t.className]),
   );
+  const headerBottom = Math.max(...["#tools", ".search-box"].map((s) => rect(document.querySelector(s)).bottom));
+  for (const e of document.querySelectorAll(".sensor,.lbl:not([hidden]),.pas-chat.is-open")) {
+    if (getComputedStyle(e).visibility === "visible" && rect(e).top < headerBottom) pairs.push(["header", e.getAttribute("class")]);
+  }
   const lines = document.querySelectorAll(".route");
   const rows = [...document.querySelectorAll(".hud .lbl")].flatMap((e, i) => {
     if (e.hidden) return [];

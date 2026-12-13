@@ -1,10 +1,54 @@
+def search_width(frame, report, state, screenshot=None):
+    field = frame.locator(".search-box input")
+    field.fill("세션")
+    frame.locator(".matches button").first.wait_for()
+    report.setdefault("searchWidths", {})[state] = frame.evaluate("""()=>{
+      const get=s=>document.querySelector(s), rect=e=>e.getBoundingClientRect()
+      const box=rect(get('.search-box')), tools=rect(get('#tools')), menu=get('.matches'), list=rect(menu)
+      const overlaps=[...document.querySelectorAll('.ledger,.fold,.tasks,#tools,.pas-chat.is-open,#pages-review button#toggle')]
+        .filter(e=>[box,list].some(a=>{
+          const b=rect(e)
+          return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top
+        })).map(e=>e.id||e.className)
+      const rows=[...menu.querySelectorAll('button')]
+      return {viewport:innerWidth,box:box.width,list:list.width,left:list.left-box.left,
+        stacked:tools.top>box.top,overlaps,overflow:menu.scrollWidth-menu.clientWidth,
+        rows:rows.map(e=>e.innerText.split('　')[0]),inside:list.left>=0&&list.right<=innerWidth&&list.bottom<=innerHeight}
+    }""")
+    if screenshot:
+        screenshot()
+    field.press("Escape")
+    frame.locator(".matches").wait_for(state="detached")
+
+
+def check_search_widths(report):
+    for state, r in report["searchWidths"].items():
+        w = r["viewport"]
+        assert r["inside"] and not r["overlaps"] and not r["overflow"], (state, r)
+        assert abs(r["left"]) < 1 and abs(r["list"] - r["box"]) < 1, (state, r)
+        assert set(r["rows"]) == {"카드", "세션"}, r
+        if w >= 1920 or (w == 1440 and state == "overview"):
+            assert not r["stacked"], (state, r)
+        if w == 1440 and state == "default":
+            assert r["stacked"], r
+        if w >= 1440:
+            minimum = 540 if state in ("overview", "default", "detail") else (440 if w >= 1920 else 400)
+        elif w == 820:
+            minimum = 530 if state == "overview" else 320
+        else:
+            minimum = 450 if w >= 1280 else 380
+        assert r["box"] >= minimum, (state, r)
+
+
 def panels(frame, page, report, shot, width):
     loc = frame.locator
+    search_width(frame, report, "overview")
     loc('[aria-label="카드 패널"]').click()
     results = report["panels"] = {}
 
     def record(label):
         page.wait_for_timeout(120)
+        search_width(frame, report, label)
         results[label] = frame.evaluate("""()=>{
           const get=s=>document.querySelector(s), rect=e=>e.getBoundingClientRect()
           const parts=['.ledger','.fold','.tasks','#tools','.search-box','.pas-chat form'].filter(s=>get(s)?.offsetWidth)
@@ -50,6 +94,7 @@ def panels(frame, page, report, shot, width):
         page.set_viewport_size({"width": width, "height": page.viewport_size["height"]})
         record("narrowed")
     loc('[aria-label="카드 패널"]').click()
+    check_search_widths(report)
     for name, r in results.items():
         assert not r["overlaps"] and r["search"] >= r["needed"] and not r["overflow"], (name, r)
         sizes = r["sizes"]
@@ -191,6 +236,10 @@ def chat(frame, page, r, shot):
             loc(selector).click()
             loc(".pas-chat.is-open").wait_for()
             data["opened"], data["edge"] = labels()
+            data["headerGap"] = js("""()=>{
+              const rect=s=>document.querySelector(s).getBoundingClientRect()
+              return Math.min(rect('.pas-chat').top-8,rect('.sensor').top)-Math.max(rect('#tools').bottom,rect('.search-box').bottom)
+            }""")
             frame.wait_for_function("window.formTops.length===21")
             data["tops"] = js("[...new Set(window.formTops)]")
             data["ticks"] = bool(ticks) and ticks == loc(".sensor").get_attribute("d")
@@ -214,7 +263,7 @@ def chat(frame, page, r, shot):
             data["restored"] = labels()[0]
             assert data["opened"] and data["opened"] == data["redrawn"] and not data["edge"], data
             assert expected is None or len(data["opened"]) == expected, data
-            assert data["ticks"], data
+            assert data["ticks"] and data["headerGap"] >= 0, data
             assert len(data["tops"]) == 1 and data["closed"] == data["restored"], data
             log = data["scroll"]
             assert log["selectable"] and (log["scrolled"] if log["overflow"] else log["fits"]), data
