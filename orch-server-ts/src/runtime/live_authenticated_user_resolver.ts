@@ -124,7 +124,13 @@ export function createLiveAuthenticatedUserResolvers(
       dashboard_admin_password: typeof config.dashboard_admin_password === "string" ? config.dashboard_admin_password : "",
       tailscale_auth_enabled: config.tailscale_auth_enabled === true,
     });
-    const acceptsJwt = !methods || methods.includes("password") || methods.includes("google");
+    let noLoginChecked = false;
+    if (config && methods?.includes("none") && isDevelopmentNoLoginRequest(config, headers) && options.isNoLoginAllowed) {
+      await ensureDevelopmentOwner();
+      if (!await options.isNoLoginAllowed()) return null;
+      noLoginChecked = true;
+    }
+    const acceptsJwt = !methods || !methods.includes("tailscale") || methods.includes("password") || methods.includes("google");
     const cookieToken = extractDashboardJwtCookieTokenFromHeader(
       headers.cookie,
       cookieName,
@@ -145,7 +151,7 @@ export function createLiveAuthenticatedUserResolvers(
     }
     if (config && isDevelopmentNoLoginRequest(config, headers)) {
       await ensureDevelopmentOwner();
-      if (options.isNoLoginAllowed && !await options.isNoLoginAllowed()) return null;
+      if (!noLoginChecked && options.isNoLoginAllowed && !await options.isNoLoginAllowed()) return null;
       return {
         payload: { email: LOCAL_OWNER_EMAIL, name: LOCAL_OWNER_NAME, picture: "" },
         carrier: "development",

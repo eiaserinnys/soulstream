@@ -190,6 +190,7 @@ export function createLiveAuthTokenResolver(
     if (loginMethods.includes("tailscale") && !options.resolveDashboardUser) {
       const login = optionalConfigString(snapshot, "tailscale_allowed_login") ?? "";
       if (resolveTailscaleIdentity(request.headers, login)) return { ok: true };
+      if (!loginMethods.includes("password")) return bearer;
     }
     if (loginMode !== "none") {
       const payload = options.resolveDashboardUser === undefined
@@ -343,7 +344,7 @@ function verifyJwt(
   nowSeconds: number,
 ): AuthJwtPayload | null {
   const payload = verifySignedJwt(token, secret, nowSeconds);
-  if (!payload) return null;
+  if (!payload || Object.hasOwn(payload, "purpose")) return null;
   const email = typeof payload.email === "string" ? payload.email : payload.sub;
   return typeof email === "string" ? { ...payload, email } as AuthJwtPayload : null;
 }

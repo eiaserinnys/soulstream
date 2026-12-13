@@ -66,6 +66,18 @@ describe("active dashboard users", () => {
     expect((await resolver.resolveUser({ headers: { cookie: `soul_dashboard_auth=${token}` } } as FastifyRequest))?.email).toBe("legacy@example.test");
   });
 
+  it("does not accept a purpose-bound token as a dashboard credential", async () => {
+    const configProvider = configWith({ environment: "production", jwt_secret: "secret", dashboard_admin_password: "pass" });
+    const jwt = createLiveAuthJwtHelper({ configProvider });
+    for (const payload of [
+      { sub: "legacy@example.test", purpose: "session_attachment_upload" },
+      { sub: "legacy@example.test", email: "legacy@example.test", uid: "user-id", purpose: "other" },
+    ]) {
+      const token = signJwt({ ...payload, exp: Math.floor(Date.now() / 1000) + 60 }, "secret");
+      expect(await jwt.verifyToken(token)).toBeNull();
+    }
+  });
+
   it("refuses to disable the last active administrator", async () => {
     await db.sql`UPDATE users SET disabled = false WHERE email = 'owner@local'`;
     const repo = createIdentityAwareAdminUsersRepository({ sqlResolver: { resolveSql: async () => db.sql } as never });
@@ -79,10 +91,12 @@ describe("active dashboard users", () => {
   });
 
   it("rejects development no-login once more than one user exists", async () => {
-    const configProvider = configWith({ environment: "development", google_client_id: "", dashboard_admin_password: "", auth_bearer_token: "" });
+    const configProvider = configWith({ environment: "development", google_client_id: "", dashboard_admin_password: "", auth_bearer_token: "", jwt_secret: "secret" });
     const jwt = createLiveAuthJwtHelper({ configProvider });
     const resolver = createLiveAuthenticatedUserResolvers({ configProvider, jwt, isNoLoginAllowed: async () => (await db.sql`SELECT email FROM users`).length <= 1 });
     expect(await resolver.resolveUser({ headers: {} } as FastifyRequest)).toBeNull();
+    const cookie = await jwt.issueToken({ email: "owner@local" });
+    expect(await resolver.resolveUser({ headers: { cookie: `soul_dashboard_auth=${cookie}` } } as FastifyRequest)).toBeNull();
   });
 
   it("rechecks OAuth subjects on each request", async () => {

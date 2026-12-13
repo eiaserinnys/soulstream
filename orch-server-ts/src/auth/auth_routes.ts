@@ -259,6 +259,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
   app.get("/api/auth/status", async (request) => {
     const authConfig = await options.configProvider.getConfig();
     if (hasLogin(authConfig, "none")) {
+      if (!authConfig.devModeEnabled) return { authenticated: false, user: null };
       const defaultUser = await options.resolveNoLoginUser?.(request);
       if (!defaultUser) return { authenticated: options.resolveNoLoginUser === undefined, user: null };
       const payloadExtra = await options.userPayloadExtra?.(defaultUser);
