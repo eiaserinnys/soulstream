@@ -28,7 +28,7 @@ import {
   createLiveAuthJwtHelper,
   createLiveAuthNativeVerifier,
   createLiveAuthTokenResolver,
-  createLiveAuthUserAuthorizer,
+  createActiveAuthUserAuthorizer,
   signJwt,
 } from "./live_auth_route_provider.js";
 import {
@@ -89,7 +89,7 @@ import {
   createLiveSystemConfigRouteProviders,
   type LiveSystemConfigRouteProviderBundle,
 } from "./live_system_config_route_provider.js";
-import type { AuthRouteOptions, AuthUserAuthorizer } from "../auth/auth_routes.js";
+import type { AuthRouteOptions } from "../auth/auth_routes.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { createOAuthAccessTokenResolver, type OAuthAccessTokenResolver } from "../oauth/oauth_access.js";
 import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
@@ -269,17 +269,7 @@ export function createLiveOrchestratorProviderBundle(
       return user && !user.disabled ? user.id ?? null : null;
     },
   });
-  const authorizeConfiguredUser = createLiveAuthUserAuthorizer({
-    configProvider: configProvider,
-  });
-  const authorizeUser: AuthUserAuthorizer = async user => {
-    const snapshot = await configProvider.getConfig();
-    const passwordOwner = user.email === "owner@local" && typeof snapshot.dashboard_admin_password === "string" && snapshot.dashboard_admin_password.length > 0;
-    const error = passwordOwner ? null : await authorizeConfiguredUser(user);
-    if (error) return error;
-    const account = await dbCatalogRepository.adminUsersRepository.findUserByEmail(user.email);
-    return account && !account.disabled ? null : "no_user";
-  };
+  const authorizeUser = createActiveAuthUserAuthorizer(configProvider, dbCatalogRepository.adminUsersRepository);
   let oauthAccessTokenResolver: OAuthAccessTokenResolver | undefined;
   const resolveOAuthToken: OAuthAccessTokenResolver | undefined = dbSqlResolver === undefined
     ? undefined

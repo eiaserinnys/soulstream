@@ -16,6 +16,7 @@ import {
   type LiveAuthenticatedUserResolver,
 } from "./live_authenticated_user_resolver.js";
 import type { LiveConfigProviderBoundary } from "./live_provider_dependencies.js";
+import type { DashboardUserRepository } from "./live_dashboard_access_provider.js";
 
 export type LiveAuthHttpClientFetch = (
   input: string,
@@ -233,6 +234,22 @@ export function createLiveAuthUserAuthorizer(
     if (!allowedEmail) return null;
     const email = user.email.trim().toLowerCase();
     return email === allowedEmail ? null : "no_user";
+  };
+}
+
+/** Legacy login may issue a session only for an existing active account. */
+export function createActiveAuthUserAuthorizer(
+  configProvider: LiveConfigProviderBoundary,
+  repository: DashboardUserRepository,
+): AuthUserAuthorizer {
+  const configured = createLiveAuthUserAuthorizer({ configProvider });
+  return async user => {
+    const snapshot = await configProvider.getConfig();
+    const passwordOwner = user.email === "owner@local" && typeof snapshot.dashboard_admin_password === "string" && snapshot.dashboard_admin_password.length > 0;
+    const error = passwordOwner ? null : await configured(user);
+    if (error) return error;
+    const account = await repository.findUserByEmail(user.email);
+    return account && !account.disabled ? null : "no_user";
   };
 }
 
