@@ -1,4 +1,4 @@
-import math,json,sys,threading
+import math,json,sys,threading,runpy
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from functools import partial
@@ -77,22 +77,13 @@ with sync_playwright() as pw:
     offset:pt.index>=0?Math.abs(pt.points[pt.index][0]-box.width/2):0,
     heads:Array.from(document.querySelectorAll('.head,.v3-chronicle-toolbar'),e=>[r(e).top,r(e).bottom])}
    }""")
+  colors=Path(__file__).with_name('verify-colors.js').read_text()
+  def inspect(selector):
+   return js(colors,selector)
   def audit(name):
-   report[name]=js(r"""()=>{
-    const small=new Set,blue=new Set,rounded=new Set,shadow=new Set
-    for(const e of document.querySelectorAll('body *')){
-     if(!e.getClientRects().length)continue
-     const c=getComputedStyle(e),k=e.tagName+'.'+String(e.className).split(' ').slice(0,2).join('.')
-     if(parseFloat(c.fontSize)<13&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))small.add(k)
-     if(parseFloat(c.borderTopLeftRadius)>0)rounded.add(k)
-     if(c.boxShadow!=='none')shadow.add(k)
-     if(e.closest('[data-state=draft],[data-item-display=reported],[role=checkbox]'))continue
-     for(const m of (c.color+' '+c.backgroundColor+' '+c.backgroundImage).matchAll(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/g)){
-      if((m[4]===undefined||+m[4]>.05)&&+m[3]>+m[1]+25&&+m[3]>+m[2]+12)blue.add(k+' '+m[0])
-     }
-    }
-    return {small:[...small],blue:[...blue],rounded:[...rounded],shadow:[...shadow]}
-   }""")
+   result=inspect('body')
+   result.pop('minimum')
+   report[name]=result
   def popup(name,el):
    el.wait_for(state='visible')
    page.wait_for_timeout(250)
@@ -226,15 +217,20 @@ with sync_playwright() as pw:
    frame.wait_for_function('!!window.__constellationClock',timeout=40000)
    js('window.__constellationClock(1)')
    js('document.fonts.ready')
+   if published:
+    frame.wait_for_selector('#pages-review button#toggle')
+    report['frameWidth']=js('innerWidth')
+    assert report['frameWidth']==width
+   if mode=='--settings':
+    scan=runpy.run_path(str(Path(__file__).with_name('verify_settings.py')))['inspect_settings']
+    scan(frame,page,report,out,('published' if published else 'settings')+'-'+str(width),inspect)
+    return
    report['canvas']=loc('canvas').count()
    report['overview']=layout()
    report['overflow']=js('document.body.scrollWidth-innerWidth')
    report['swap']=js('Array.from(document.fonts).filter(f=>f.family==="Pretendard").map(f=>f.display)')
    if not resume:
     if published:
-     frame.wait_for_selector('#pages-review button#toggle')
-     report['frameWidth']=js('innerWidth')
-     if tablet:assert report['frameWidth']==820
      if not tablet:click('카드 패널')
      report['chatClosed']=center(loc('.dock [data-testid=send-button]'))
      shot('published-'+str(width)+'-closed')

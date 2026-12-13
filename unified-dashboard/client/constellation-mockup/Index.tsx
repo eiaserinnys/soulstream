@@ -22,7 +22,8 @@ import { PersistentSessionTaskList } from "../v3/PersistentSessionTaskList";
 import { PersistentSessionWeeklyUsage } from "../v3/PersistentSessionWeeklyUsage";
 import { SessionPicker } from "./SessionPicker";
 import { ConfigModal } from "../components/ConfigModal";
-import { createDialoguesApi, dialoguesFolders } from "../v3/dialogues-api";
+import { createSettings } from "./settings";
+import { dialoguesFolders } from "../v3/dialogues-api";
 import { CardDetailPane } from "../v3/CardDetailPane";
 import { Chat } from "./Chat";
 import { DesktopOnly, Divider } from "./Layout";
@@ -35,7 +36,7 @@ const sessions = systems.flatMap((s) => s.sessions);
 const narrow = () => window.innerWidth < 1100;
 export function Index(){return <DesktopOnly><Desktop/></DesktopOnly>}
 function Desktop() {
-  const [config] = useState(() => createDialoguesApi().config);
+  const [config] = useState(createSettings);
   const [retry, restart] = useState(0),
     [phase, status] = useState<"loading" | "ready" | "failed">("loading");
   const [cursor, move] = useState(0);

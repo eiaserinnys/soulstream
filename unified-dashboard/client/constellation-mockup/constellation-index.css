@@ -399,8 +399,8 @@ body:has(#pages-review) .starIndex .tasks{padding-bottom:var(--safe-bottom)}
 .starIndex dialog[aria-label="검색"]{margin-block:var(--dialog-top) auto}
 .starIndex dialog>.head{padding-inline:0}
 .starIndex dialog>input:not([type=checkbox]){width:100%;margin-inline:0}
-.starIndex [role=switch]{background:var(--ink-3)}
-.starIndex [role=switch][aria-checked=true]{background:var(--index-accent)}
+html[data-design=index] :is(.starIndex,.config-dialog) [role=switch]{background:var(--ink-3)}
+html[data-design=index] :is(.starIndex,.config-dialog) [role=switch][aria-checked=true]{background:var(--index-accent)}
 @media(max-width:1099px){.starIndex .tasks{max-width:54vw}.starIndex .ledger{max-width:45vw}}
 
 .starIndex .hud button i{color:inherit;font-style:normal}
@@ -415,8 +415,11 @@ html[data-design=index] [role=dialog]:not(dialog)::after,
 html[data-design=index] .liquid-glass-card__layer{display:none!important}
 html[data-design=index] .sessionPicker [aria-current=true]{color:var(--index-accent)!important}
 html[data-design=index] :is(.config-dialog,.sessionPicker) button:focus-visible{outline:var(--active);outline-offset:calc(-1 * var(--xs))}
-html[data-design=index] .config-dialog{--primary:var(--index-accent);--border:var(--rule);--control-surface:var(--surface-2);--muted:var(--surface-2)}
+html[data-design=index] .config-dialog{--font-size-xs:var(--font-min);--primary:var(--index-accent);--border:var(--rule);--control-surface:var(--surface-2);--muted:var(--surface-2)}
 html[data-design=index] .config-dialog .config-layout{grid-template-columns:minmax(220px,1fr) minmax(0,3fr)}
 html[data-design=index] .config-dialog .config-category-item span{white-space:normal;overflow-wrap:anywhere}
 html[data-design=index] .config-dialog :is(.text-xs,.text-xs *, .font-mono){font-size:var(--font-min)!important}
 html[data-design=index] .config-dialog [data-wallpaper=bokeh] .wallpaper-swatch{background:linear-gradient(135deg,#e4b9b9,#a2c2b5)}
+html[data-design=index] [data-settings-list-row][aria-current=true]{background:var(--index-accent-soft)!important}
+html[data-design=index] .config-dialog input:is([type=checkbox],[type=radio],[type=range]){accent-color:var(--index-accent)}
+html[data-design=index] .config-dialog{--usage-stats-provider-1:var(--index-accent);--usage-stats-project-1:var(--index-accent)}
