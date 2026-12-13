@@ -98,7 +98,7 @@ describe("soul-server-ts affected CI gate", () => {
     }))).toEqual([
       {
         name: "soul-server-ts.yml",
-        jobs: ["soul-server-ts", "runner-kernel-lock-windows"],
+        jobs: ["soul-server-ts", "upgrade-worker-windows", "runner-kernel-lock-windows"],
       },
       {
         name: "workspace-validation.yml",
