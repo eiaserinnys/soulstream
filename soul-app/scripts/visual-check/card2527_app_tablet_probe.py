@@ -180,6 +180,32 @@ def composer_input(page):
         'chat-composer-text-input').filter(visible=True).first
 
 
+def header_surface_by_label(page, label):
+    frame = page.get_by_test_id('search-conversation-panel').get_by_label(label, exact=True).filter(visible=True).first
+    value = frame.evaluate('''el => {
+        const child = el.firstElementChild ?? el;
+        return child.getBoundingClientRect().toJSON();
+    }''')
+    assert value['width'] > 8 and value['height'] > 8, (label, value)
+    return value
+
+
+def assert_header_surface_gaps(page):
+    surfaces = [
+        box(panel(page, 'search-desk-evidence-surface')),
+        header_surface_by_label(page, '세션 파일'),
+        header_surface_by_label(page, '세션 메뉴'),
+        box(panel(page, 'tablet-chat-close-surface')),
+    ]
+    surfaces.sort(key=lambda value: value['x'])
+    gaps = [
+        surfaces[index + 1]['x'] - (surfaces[index]['x'] + surfaces[index]['width'])
+        for index in range(len(surfaces) - 1)
+    ]
+    assert all(abs(gap - 16) <= 1 for gap in gaps), gaps
+    assert max(gaps) - min(gaps) <= 1, gaps
+
+
 def assert_conversation_header(page, expect_evidence=True):
     pane = box(panel(page, 'search-conversation-panel'))
     title = conversation_title(page)
@@ -196,6 +222,7 @@ def assert_conversation_header(page, expect_evidence=True):
     assert abs(evidence_surface['height'] - close_surface['height']) <= 1, (evidence_surface, close_surface)
     assert evidence_surface['x'] >= pane['x'] - 1, (evidence_surface, pane)
     assert evidence_surface['x'] + evidence_surface['width'] <= pane['x'] + pane['width'] + 1, (evidence_surface, pane)
+    assert_header_surface_gaps(page)
 
 
 def assert_composer_hint(page):
@@ -373,24 +400,40 @@ def error(page, ctx):
     return None
 
 
-def filter_window(page, ctx):
-    open_desk(page, ctx)
-    page.get_by_label('검색 필터', exact=True).filter(visible=True).first.click()
+def assert_filter_window(page):
     surface = page.get_by_test_id('search-filter-surface').filter(visible=True).first
     expect(surface).to_be_visible(timeout=5000)
     page.wait_for_timeout(700)
     field = box(panel(page, 'search-desk-field'))
     surface_box = box(surface)
     left = box(panel(page, 'search-list-panel'))
-    assert surface_box['y'] >= field['y'] + field['height'] - 1, (surface_box, field)
+    expected_width = min(360, field['width'])
+    assert abs(surface_box['y'] - (field['y'] + field['height'] + 4)) <= 1, (surface_box, field)
     assert abs((surface_box['x'] + surface_box['width']) - (field['x'] + field['width'])) <= 1, (surface_box, field)
+    assert abs(surface_box['width'] - expected_width) <= 1, (surface_box, field, expected_width)
+    assert surface_box['x'] >= field['x'] - 1, (surface_box, field)
     assert surface_box['x'] >= left['x'] - 1, (surface_box, left)
     assert surface_box['x'] + surface_box['width'] <= left['x'] + left['width'] + 1, (surface_box, left)
+    overflow = surface.evaluate('el => el.scrollWidth - el.clientWidth')
+    assert overflow <= 1, overflow
+    controls = surface.get_by_role('button')
+    assert controls.count() > 0
+    for index in range(controls.count()):
+        control = box(controls.nth(index))
+        assert control['x'] >= surface_box['x'] - 1, (index, control, surface_box)
+        assert control['x'] + control['width'] <= surface_box['x'] + surface_box['width'] + 1, (index, control, surface_box)
     viewport = page.evaluate('({width: window.innerWidth, height: window.innerHeight})')
     for label in ('검색 필터 초기화', '검색 필터 적용'):
         control = box(surface.get_by_label(label, exact=True))
         assert control['y'] >= -1 and control['y'] + control['height'] <= viewport['height'] + 1, (label, control)
         assert control['x'] >= -1 and control['x'] + control['width'] <= viewport['width'] + 1, (label, control)
+    return surface
+
+
+def filter_window(page, ctx):
+    open_desk(page, ctx)
+    page.get_by_label('검색 필터', exact=True).filter(visible=True).first.click()
+    surface = assert_filter_window(page)
     surface.get_by_label('검색 필터 적용', exact=True).click()
     page.wait_for_timeout(700)
     expect(page.get_by_test_id('search-filter-surface').filter(visible=True)).to_have_count(0)
@@ -406,6 +449,14 @@ def filter_window(page, ctx):
             return el && el.getAttribute('aria-label');
         }''')
         assert active == '검색 필터', (key, active)
+    return None
+
+
+def filter_left(page, ctx):
+    open_desk(page, ctx)
+    splitter(page, 20, ctx, expect_left='narrow')
+    page.get_by_label('검색 필터', exact=True).filter(visible=True).first.click()
+    assert_filter_window(page)
     return None
 
 
@@ -821,6 +872,7 @@ def scenario(probe):
     probe.state('empty-results', empty_results, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('error', error, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('filter', filter_window, widths=WIDTHS, themes=THEMES, allow=ALLOW + MODAL_OVERLAY_ALLOW)
+    probe.state('filter-left', filter_left, widths=WIDTHS, themes=THEMES, allow=ALLOW + MODAL_OVERLAY_ALLOW)
     probe.state('source-dialog', source_dialog, widths=WIDTHS, themes=['light'], allow=ALLOW + MODAL_OVERLAY_ALLOW)
     probe.state('conversation-arrival', conversation_arrival, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('arrival-thirty', arrival_thirty, widths=WIDTHS, themes=['light'], allow=ALLOW)
@@ -830,7 +882,7 @@ def scenario(probe):
     probe.state('splitter-left', splitter_left, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('splitter-right', splitter_right, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('splitter-left-conversation', splitter_left_conversation, widths=WIDTHS, themes=['light'], allow=ALLOW)
-    probe.state('splitter-right-conversation', splitter_right_conversation, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('splitter-right-conversation', splitter_right_conversation, widths=WIDTHS, themes=THEMES, allow=ALLOW)
     probe.state('splitter-middle', splitter_middle, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('keyboard-preview', keyboard_preview, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('keyboard-conversation', keyboard_conversation, widths=WIDTHS, themes=['light'], allow=ALLOW)

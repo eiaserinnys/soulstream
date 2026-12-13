@@ -109,7 +109,7 @@ export function AppModalSurface({
   const compact = variant === 'compact';
   const popover = variant === 'popover';
   const board = variant === 'board';
-  const anchoredPopover = popover ? resolvePopoverOffset(popoverAnchor, windowWidth) : null;
+  const anchoredPopover = popover ? resolvePopoverOffset(popoverAnchor, windowWidth, t.uiSpacing.xs) : null;
   const Layer = board ? GlassSurfaceBoundary : React.Fragment;
   const presentation = resolveAppModalPresentation(variant, presentationStyle);
   const surfaceRole = createSurfaceRoles(t)[presentation.surfaceRole];
@@ -220,11 +220,16 @@ function SideBandFrame({ width, children }: { width: number; children: React.Rea
 function resolvePopoverOffset(
   anchor: AppModalPopoverAnchor | null | undefined,
   windowWidth: number,
-): { position: 'absolute'; top: number; left: number } | null {
+  gap: number,
+): { position: 'absolute'; top: number; left: number; width: number } | null {
   if (!anchor) return null;
-  const surfaceWidth = Math.min(POPOVER_WIDTH, windowWidth * POPOVER_MAX_WIDTH_RATIO);
-  const left = Math.max(0, Math.min(anchor.x + anchor.width - surfaceWidth, windowWidth - surfaceWidth));
-  return { position: 'absolute', top: anchor.y + anchor.height, left };
+  const surfaceWidth = Math.min(POPOVER_WIDTH, anchor.width, windowWidth * POPOVER_MAX_WIDTH_RATIO);
+  return {
+    position: 'absolute',
+    top: anchor.y + anchor.height + gap,
+    left: Math.min(anchor.x + anchor.width - surfaceWidth, windowWidth - surfaceWidth),
+    width: surfaceWidth,
+  };
 }
 
 export function resolveAppModalPresentation(

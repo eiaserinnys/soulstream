@@ -64,6 +64,7 @@ export function SearchDeskConversation({
         headerActions={matches.length > 1 ? (
           <CompactTouchTarget
             testID="search-desk-evidence"
+            frameStyle={styles.evidenceFrame}
             accessibilityRole="button"
             accessibilityLabel={evidenceLabel}
             onPress={() => setSheetVisible(true)}
@@ -100,6 +101,9 @@ export function SearchDeskConversation({
 
 function makeStyles(t: DesignTokens) {
   return StyleSheet.create({
+    evidenceFrame: {
+      paddingHorizontal: (t.hitTarget.min - t.foundation.iconFrame.compact) / 2,
+    },
     evidencePill: {
       height: t.foundation.iconFrame.compact,
       justifyContent: 'center',
