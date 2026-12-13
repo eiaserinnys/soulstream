@@ -663,7 +663,14 @@ def scenario(probe):
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
     probe.before_page(auth)
     for ordinal, label in [(13, "front"), (14, "middle"), (15, "end"), (16, "missing")]:
-        probe.state(f"answer-{label}", answer_arrival(ordinal), widths=WIDTHS, themes=["light"], allow=ALLOW)
+        allow = ALLOW
+        if label == 'front':
+            allow += ({
+                'rule': 'contrast',
+                'selector': '[data-testid="assistant-message-bubble"] p',
+                'why': '기존 답변 문단의 화면 경계에서 잘린 줄이 360에서 3.72로 잡힌다. 본문 캡처의 글자는 검정, 바탕은 #e1eaf2다.',
+            },)
+        probe.state(f'answer-{label}', answer_arrival(ordinal), widths=WIDTHS, themes=['light'], allow=allow)
     for ordinal, label in [(4, "30"), (5, "12"), (8, "85"), (9, "long")]:
         for via in ["list", "next"]:
             widths = [390, 360, 834] if ordinal == 4 and via == "list" else [390]
