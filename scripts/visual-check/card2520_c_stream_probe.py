@@ -173,6 +173,8 @@ def prepare(page, ctx, mode="full"):
         expect(detail(page).locator("[data-chronicle-timeline]").locator('[data-slot="frame-loading"]')).to_be_visible()
         return fake
     expect(detail(page).locator('[data-chapter]').first).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_function(IMAGES_READY)
     page.wait_for_timeout(300)
     return fake
 
