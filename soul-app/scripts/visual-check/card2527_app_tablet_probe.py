@@ -106,7 +106,11 @@ def box(node):
 
 
 def accent_pixels(page, ctx, clip):
-    """2배 배율로 clip을 찍어 강조색(파랑) 화소 수를 센다."""
+    """clip을 찍어 강조색(파랑) 화소 수를 센다.
+
+    이 하니스의 캡처는 1배(19x33)로 나온다. iPad의 0.5 바깥 이동은 Chromium이 창 자리를 정수로 붙여 그려
+    잡지 못하므로, iPad 두께의 모서리는 리포 단위 시험이 지킨다.
+    """
     session = page.context.new_cdp_session(page)
     try:
         session.send('Emulation.setDeviceMetricsOverride', {

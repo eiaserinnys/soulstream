@@ -46,6 +46,8 @@ export type AppModalPopoverAnchor = {
 const POPOVER_WIDTH = 360;
 const POPOVER_MAX_WIDTH_RATIO = 0.92;
 const POPOVER_MAX_HEIGHT_RATIO = 0.78;
+/** 창 바깥 끝이 칸 시작선보다 나가야 하는 값. 창 곡률 24가 같은 시작선에서 8 아래 시작하는 곡률 12 부품 모서리를 덮으려면 0.69 이상이 필요하다. 테두리 두께(웹 1, iPad 0.5)와 무관하므로 고정한다. */
+const POPOVER_EDGE_SHIFT = 1;
 
 type AppModalSurfaceCommonProps = {
   visible: boolean;
@@ -120,12 +122,7 @@ export function AppModalSurface({
   const presentation = resolveAppModalPresentation(variant, presentationStyle);
   const surfaceRole = createSurfaceRoles(t)[presentation.surfaceRole];
   const anchoredPopover = popover
-    ? resolvePopoverOffset(
-        popoverAnchor,
-        { width: windowWidth, height: windowHeight },
-        t.uiSpacing.xs,
-        surfaceRole.tokenStyle.borderWidth ?? 0,
-      )
+    ? resolvePopoverOffset(popoverAnchor, { width: windowWidth, height: windowHeight }, t.uiSpacing.xs)
     : null;
   const Layer = board ? GlassSurfaceBoundary : React.Fragment;
   const diagnosticVariant = board ? 'expanded' : variant;
@@ -232,14 +229,13 @@ function SideBandFrame({ width, children }: { width: number; children: React.Rea
   return width ? <View style={{ flex: 1, paddingRight: width }}>{children}</View> : <>{children}</>;
 }
 
-function resolvePopoverOffset(
+export function resolvePopoverOffset(
   anchor: AppModalPopoverAnchor | null | undefined,
   window: { width: number; height: number },
   gap: number,
-  borderWidth: number,
 ): { position: 'absolute'; top: number; left: number; width: number; maxHeight: number } | null {
   if (!anchor) return null;
-  const surfaceWidth = Math.min(POPOVER_WIDTH, anchor.width + borderWidth, window.width * POPOVER_MAX_WIDTH_RATIO);
+  const surfaceWidth = Math.min(POPOVER_WIDTH, anchor.width + POPOVER_EDGE_SHIFT, window.width * POPOVER_MAX_WIDTH_RATIO);
   const top = anchor.y + anchor.height + gap;
   const maxBottom = anchor.maxBottom ?? window.height;
   return {
