@@ -1,5 +1,5 @@
-import { resolveLanguage } from "@soulstream/i18n";
-import { useEffect, useMemo, useRef } from "react";
+import { isLanguage } from "@soulstream/i18n";
+import { useEffect, useMemo, useReducer, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   dataUrlToBlob,
@@ -25,7 +25,6 @@ export function useUserPreferencesSync(email: string | null | undefined): void {
   const { i18n } = useTranslation();
   const i18nRef = useRef(i18n);
   i18nRef.current = i18n;
-  const language = resolveLanguage(i18n.resolvedLanguage, []);
   const accountKey = useMemo(() => normalizeEmail(email), [email]);
   const [appearance] = useAppearancePreference();
   const wallpaper = useDashboardStore((state) => state.wallpaper);
@@ -38,15 +37,20 @@ export function useUserPreferencesSync(email: string | null | undefined): void {
   const hydratedAccountRef = useRef<string | null>(null);
   const appliedSnapshotKeyRef = useRef<string | null>(null);
   const saveSeqRef = useRef(0);
+  const savedLanguageRef = useRef<UserPreferencesSnapshot["language"]>(undefined);
+  const [languageRevision, recordLanguageChange] = useReducer((revision: number) => revision + 1, 0);
 
   useEffect(() => {
     hydratedAccountRef.current = null;
     appliedSnapshotKeyRef.current = null;
+    savedLanguageRef.current = undefined;
+    saveSeqRef.current += 1;
     if (!accountKey) return;
 
     let cancelled = false;
     const cached = readCachedUserPreferences(accountKey);
     if (cached) {
+      savedLanguageRef.current = cached.language;
       applySnapshot(cached, setWallpaper, setLiquidGlass, setChatFontSize, appliedSnapshotKeyRef, i18nRef.current);
       hydratedAccountRef.current = accountKey;
     }
@@ -55,6 +59,7 @@ export function useUserPreferencesSync(email: string | null | undefined): void {
       .then((response) => {
         if (cancelled) return;
         setUploadedBackgroundUrl(response.backgroundUrl);
+        savedLanguageRef.current = response.preferences.language;
         applySnapshot(response.preferences, setWallpaper, setLiquidGlass, setChatFontSize, appliedSnapshotKeyRef, i18nRef.current);
         writeCachedUserPreferences(accountKey, response.preferences);
         hydratedAccountRef.current = accountKey;
@@ -71,11 +76,25 @@ export function useUserPreferencesSync(email: string | null | undefined): void {
   }, [accountKey, setChatFontSize, setLiquidGlass, setUploadedBackgroundUrl, setWallpaper]);
 
   useEffect(() => {
+    if (!accountKey) return;
+
+    // A selection can emit even when it matches the displayed browser locale.
+    const onLanguageChanged = (language: string) => {
+      if (hydratedAccountRef.current !== accountKey || !isLanguage(language)) return;
+      if (savedLanguageRef.current === language) return;
+      savedLanguageRef.current = language;
+      recordLanguageChange();
+    };
+    i18n.on("languageChanged", onLanguageChanged);
+    return () => { i18n.off("languageChanged", onLanguageChanged); };
+  }, [accountKey, i18n]);
+
+  useEffect(() => {
     if (!accountKey || hydratedAccountRef.current !== accountKey) return;
 
     const snapshot = normalizeUserPreferences({
       appearance,
-      language,
+      ...(savedLanguageRef.current ? { language: savedLanguageRef.current } : {}),
       wallpaper: wallpaperForServer(wallpaper),
       glass: liquidGlass,
       chatFontSize,
@@ -90,6 +109,7 @@ export function useUserPreferencesSync(email: string | null | undefined): void {
       persistSnapshot(snapshot)
         .then((response) => {
           if (saveSeqRef.current !== saveSeq) return;
+          savedLanguageRef.current = response.preferences.language;
           setUploadedBackgroundUrl(response.backgroundUrl);
           applySnapshot(response.preferences, setWallpaper, setLiquidGlass, setChatFontSize, appliedSnapshotKeyRef, i18nRef.current);
           writeCachedUserPreferences(accountKey, response.preferences);
@@ -100,7 +120,7 @@ export function useUserPreferencesSync(email: string | null | undefined): void {
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [accountKey, appearance, chatFontSize, language, liquidGlass, wallpaper, setChatFontSize, setLiquidGlass, setUploadedBackgroundUrl, setWallpaper]);
+  }, [accountKey, appearance, chatFontSize, languageRevision, liquidGlass, wallpaper, setChatFontSize, setLiquidGlass, setUploadedBackgroundUrl, setWallpaper]);
 }
 
 async function persistSnapshot(snapshot: UserPreferencesSnapshot) {
@@ -127,7 +147,7 @@ function applySnapshot(
   appliedSnapshotKeyRef: { current: string | null },
   i18n: ReturnType<typeof import("@soulstream/i18n").createI18n>,
 ) {
-  const normalized = normalizeUserPreferences({ ...snapshot, language: snapshot.language ?? resolveLanguage(i18n.resolvedLanguage, []) });
+  const normalized = normalizeUserPreferences(snapshot);
   if (snapshot.language && snapshot.language !== i18n.resolvedLanguage) void i18n.changeLanguage(snapshot.language);
   appliedSnapshotKeyRef.current = stableSnapshotKey(normalized);
   setAppearancePreference(normalized.appearance);
