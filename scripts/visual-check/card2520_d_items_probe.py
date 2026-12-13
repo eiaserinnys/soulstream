@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from playwright.sync_api import expect
 from card2120_desk_fixtures import LONG_NOW, LONG_TITLE, ago, desk_cards, detail_of
-from card2120_desk_page import UNREAD, detail, note, open_task_list, prepare as prepare_desk, settled, task_list
+from card2120_desk_page import IMAGES_READY, UNREAD, detail, note, open_task_list, prepare as prepare_desk, settled, task_list
 from card2120_desk_probe import CARD_DETAIL, CHAT_EDGE, COVERED, DRAWER
 from settings_i18n import start_vite
 from settings_toolbar_fakes import SESSION_ID, SUMMARY
@@ -105,6 +105,8 @@ def prepare(page, ctx, items):
     open_task_list(page)
     task_list(page).locator('[data-card-id="desk-2120"]').click()
     settled(page)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_function(IMAGES_READY)
     section = detail(page).locator("[data-chronicle-items]")
     expect(section.locator("[data-item-id]").first).to_be_visible()
     page.wait_for_timeout(400)
@@ -794,6 +796,8 @@ def scenario(probe):
         {"rule": "contrast", "selector": ".v3-card-notes .v3-detail-empty", "why": "대상 밖 기존 결함: 노트의 빈 상태 문구"},
         {"rule": "small-target", "selector": '.v3-chronicle-head-meta .v3-postit-status-trigger',
          "why": "대상 밖 기존 결함: 카드 머리 검수 대기 단추 높이 21px"},
+        {"rule": "contrast", "selector": "span[class*='w-8'][class*='h-8'][class*='rounded-']",
+         "why": "대상 밖 기존 결함: 공용 ProfileAvatar의 장식용 이모지 대체 그림(32px 초상 자리). base 커밋에서도 초상 로드 전 1.77~4.11:1로 측정되는 기존 대비"},
     )
     # The stacked evidence thumbnails overlap on purpose: each later thumbnail is drawn behind and inset.
     intended = ({"rule": "overlap", "selector": ".v3-chronicle-item-stack-tile",
