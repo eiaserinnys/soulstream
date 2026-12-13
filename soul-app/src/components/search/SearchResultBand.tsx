@@ -13,9 +13,9 @@ import { SearchMatchSheet } from './SearchMatchSheet';
 import {
   canMoveSearchSession,
   moveSearchSession,
+  type SearchResultContext,
 } from '../../../../packages/search-contract/src/search_result_context';
 import { resolveSearchChatFocus } from '../../../../packages/search-contract/src/search_focus';
-import type { SearchResultContext } from '../../../../packages/search-contract/src/search_result_context';
 import {
   createSearchStoryOpenRequestId,
   openSearchMatch,
