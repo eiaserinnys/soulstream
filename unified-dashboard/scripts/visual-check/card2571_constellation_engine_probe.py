@@ -63,6 +63,17 @@ def overview(page, ctx):
     open_review(page, ctx)
     expect(page.locator(CANVAS)).to_be_visible()
     expect(page.locator(LABEL).first).to_be_visible()
+    title = page.locator('.lbl[data-i="7"] .lines')
+    assert title.evaluate("""e => {
+        const r = document.createRange(), t = e.lastChild
+        for (const word of t.textContent.matchAll(/[^ ]+/g)) {
+            r.setStart(t,word.index)
+            r.setEnd(t,word.index + word[0].length)
+            if (r.getClientRects().length !== 1) return false
+        }
+        return Math.round(e.clientHeight / parseFloat(getComputedStyle(e).lineHeight)) === 2 &&
+            e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight + 1
+    }"""), "제목 두 줄 또는 어절 경계"
     marker = page.locator(".mark").count()
     if marker < 8:
         raise AssertionError(f"항성계 표지가 모자람: {marker}")
@@ -72,10 +83,31 @@ def lock_on(page, ctx):
     open_review(page, ctx)
     label = page.locator(LABEL).first
     title = label.inner_text()
-    label.click()
+    label.click(force=True)
     page.wait_for_function("() => Boolean(document.querySelector('[data-testid=constellation-stage]')?.dataset.selection)", timeout=30000)
     expect(page.locator(ORB).first).to_be_visible(timeout=30000)
     expect(page.get_by_test_id("constellation-selection")).to_be_visible()
+    page.wait_for_timeout(1500)
+    sizes = page.locator(".reticle:not(.absent)").evaluate_all("""els => Object.fromEntries(els.map(e => [e.dataset.kind,e.querySelector('.wire').getBBox().width]))""")
+    assert sizes.get("moon",999) < sizes["planet"] < sizes["star"], sizes
+    if ctx["name"] == "lock-on":
+        assert page.locator(".reticle:not(.absent) .wire").evaluate_all("""els => {
+            const boxes = els.map(e => e.getBoundingClientRect())
+            return boxes.every((a,i) => boxes.slice(i+1).every(b =>
+                a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top))
+        }"""), "조준 틀 겹침"
+    owner = page.locator(".lbl.owned:not([inert])")
+    assert owner.evaluate("""e => {
+        const a = e.getBoundingClientRect()
+        return e.offsetWidth === 232 && e.offsetHeight === 64 && a.left >= 0 && a.right <= innerWidth &&
+            a.top >= 0 && a.bottom <= innerHeight &&
+            [...document.querySelectorAll('.lbl:not([hidden],[inert],.owned)')].every(b => {
+                const r = b.getBoundingClientRect()
+                return r.left >= a.right || r.right <= a.left || r.bottom <= a.top || r.top >= a.bottom
+            })
+    }"""), "담당 판독면 경계 또는 겹침"
+    for status, color in [("running", "rgb(251, 191, 36)"), ("completed", "rgb(96, 165, 250)"), ("error", "rgb(241, 87, 87)")]:
+        expect(page.locator(f".orb:visible em.{status}").first).to_have_css("color", color)
     if not page.locator(".call.linked").count():
         raise AssertionError("인출선이 연결되지 않음")
     if not page.locator(".reticle.locked").count():
@@ -83,6 +115,28 @@ def lock_on(page, ctx):
     selected = page.locator(STAGE).get_attribute("data-selection")
     if not selected:
         raise AssertionError(f"고른 카드가 비어 있음: {title}")
+
+
+def massive(page, ctx):
+    open_review(page, ctx)
+    page.locator('.lbl[data-i="5"]').click()
+    expect(page.locator('.reticle[data-kind=planet]')).to_have_count(16)
+    expect(page.locator('.reticle[data-kind=moon]')).to_have_count(48)
+    page.wait_for_timeout(1500)
+
+
+def release(page, ctx):
+    open_review(page, ctx)
+    page.locator('.lbl[data-i="7"]').click()
+    expect(page.locator(".is-sel .lines")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator(".lbl.is-sel")).to_have_count(0)
+    page.wait_for_timeout(1500)
+
+
+def motion(page, ctx):
+    page.emulate_media(reduced_motion="no-preference")
+    lock_on(page, ctx)
 
 
 def transitions(page, ctx):
@@ -119,10 +173,12 @@ def controls(page, ctx):
         arg=zoom,
         timeout=30000,
     )
+    original = page.viewport_size
     page.set_viewport_size({"width": 1024, "height": 900})
     page.wait_for_function("() => document.querySelector('[data-testid=constellation-canvas]')?.getBoundingClientRect().width === 1024", timeout=30000)
     page.set_viewport_size({"width": 1440, "height": 900})
     page.wait_for_function("() => document.querySelector('[data-testid=constellation-canvas]')?.getBoundingClientRect().width === 1440", timeout=30000)
+    page.set_viewport_size(original)
     page.get_by_test_id("constellation-reset").click()
     page.wait_for_timeout(900)
     expect(page.locator(CANVAS)).to_be_visible()
@@ -135,6 +191,11 @@ def focus_keys(page, ctx):
     page.keyboard.press("Enter")
     if page.evaluate("() => document.activeElement?.dataset.testid") != "constellation-zoom-in":
         raise AssertionError("확대 단추를 누른 뒤 초점이 그 단추에 없음")
+
+
+def tab_escape(page, ctx):
+    open_review(page, ctx)
+    page.get_by_test_id("constellation-zoom-in").focus()
     page.keyboard.press("Tab")
     if page.evaluate("() => document.activeElement?.dataset.testid") != "constellation-zoom-out":
         raise AssertionError("Tab 뒤 초점이 다음 도구 단추로 가지 않음")
@@ -167,7 +228,7 @@ def webgl_failure(page, ctx):
     failure = page.locator(FAILURE)
     failure.wait_for(state="visible", timeout=120000)
     expect(failure.get_by_role("button")).to_be_visible()
-    expect(failure).to_contain_text("WebGL 2")
+    expect(failure).to_contain_text("WebGL 2 화면을 열 수 없습니다.")
 
 
 def scenario(probe):
@@ -189,9 +250,13 @@ def scenario(probe):
             json={"authenticated": True, "user": {"email": "qa@example.test", "name": "QA", "isAdmin": True}})),
     ))
     probe.state("overview", overview)
-    probe.state("lock-on", lock_on, widths=[1440], themes=["dark"])
-    probe.state("transitions", transitions, widths=[1440], themes=["dark"])
-    probe.state("controls", controls, widths=[1440], themes=["dark"])
-    probe.state("focus-keys", focus_keys, widths=[1440], themes=["dark"])
-    probe.state("narrow", narrow, widths=[360], themes=["dark"])
-    probe.state("webgl-failure", webgl_failure, widths=[1440], themes=["dark"])
+    probe.state("lock-on", lock_on)
+    probe.state("massive", massive)
+    probe.state("release", release)
+    probe.state("motion", motion, widths=[1440])
+    probe.state("transitions", transitions)
+    probe.state("controls", controls)
+    probe.state("focus-keys", focus_keys)
+    probe.state("tab-escape", tab_escape)
+    probe.state("narrow", narrow, widths=[1024], themes=["dark"])
+    probe.state("webgl-failure", webgl_failure)

@@ -365,16 +365,6 @@ export class ConstellationEngine {
     this.hud.reduced = this.reduced;
     this.hud.event = this.event ? { index: this.event.kind === "death" ? this.models.length : this.event.index, kind: this.event.kind, u: this.event.u } : null;
     this.hud.protectRoutes = this.camera.protectRoutes;
-    this.hud.pulse(now);
-    updateFx(this.models, this.starFx, this.nodeFx, {
-      selected: this.selected,
-      hover: this.hud.hover,
-      planet: this.hud.planet,
-      hotMoon: this.hud.hotMoon,
-      points: this.points,
-      clock: this.hud.clock,
-    }, this.reduced);
-    this.frame!.hudPulse = this.hud.hudPulse;
     const busy = !this.paused || this.event || this.dirty || this.camera.busy() || moving || this.hud.clock.active || this.hud.hudPulse > 0 || now - this.hud.lockStart < this.hud.metrics.lockMs;
     if (busy) {
       this.dirty = false;
@@ -435,6 +425,15 @@ export class ConstellationEngine {
     const renderPoints = allWorld.map(project);
     const model = this.models[this.selected];
     this.moons = model ? sessionPositions(model, this.world[this.selected]!, this.time).map((point) => project(point)) : [];
+    this.hud.pulse(now);
+    updateFx(this.models, this.starFx, this.nodeFx, {
+      selected: this.selected,
+      hover: this.hud.hover,
+      planet: this.hud.planet,
+      hotMoon: this.hud.hotMoon,
+      points: this.points,
+      clock: this.hud.clock,
+    }, this.reduced);
     const systems: SceneSystem[] = this.models.map((item) => {
       const fx = this.starFx.get(item.system.cardId) ?? { starGlow: 0, starStrength: 1, largeLevel: 0 };
       return { ...fx, model: item, nodes: item.flat.map((node) => this.nodeFx.get(`${item.system.cardId}|${node.id}`) ?? { litLevel: 0, orbitLevel: 1 }) };

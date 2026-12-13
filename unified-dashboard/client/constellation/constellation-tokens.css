@@ -52,6 +52,10 @@
   --cst-blur: 16px;
   --cst-float: 28px;
   --cst-label-w: 156px;
+  --cst-owner-w: 232px;
+  --cst-running: #fbbf24;
+  --cst-completed: #60a5fa;
+  --cst-error: #f15757;
   --cst-session-w: 188px;
   --cst-session-h: 64px;
   --cst-session-line: 18px;

@@ -63,8 +63,8 @@ export interface SceneFrame {
 }
 
 export const PALETTE: Record<ConstellationState, number[]> = {
-  draft: [0.096, 0.284, 1.21],
-  queue: [0.56, 0.59, 0.56],
+  draft: [0.29, 0.29, 0.30],
+  queue: [0.096, 0.284, 1.21],
   run: [1, 0.99, 0.97],
   block: [0.9, 0.34, 0.26],
   ask: [1, 0.62, 0.19],

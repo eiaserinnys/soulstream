@@ -19,7 +19,7 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
   for (const a of hud.orbits) {
     const pos = hud.moons[a.j]!;
     const satellite = a.node.depth > 1;
-    const radiusFromScale = Math.min(hud.metrics.planetRadius * 3, focalSize(hud, pos) * 0.23);
+    const radiusFromScale = Math.min(hud.metrics.planetRadius * 3, a.node.size * focalSize(hud, pos) * 0.23);
     const compact = isMassive(hud.models[hud.selected]!.system) && a.j !== hud.planet && a.j !== hud.hotMoon;
     a.frame.classList.toggle("minor", compact);
     track(hud.clock, hud.reduced, hud.metrics, hud.selected, a, pos, inside(pos), a.j === hud.planet || a.j === hud.hotMoon, false, compact ? (satellite ? 2 : 4) : Math.max(satellite ? hud.metrics.key : hud.metrics.planetRadius, radiusFromScale + (satellite ? hud.metrics.pin : hud.metrics.tick)));

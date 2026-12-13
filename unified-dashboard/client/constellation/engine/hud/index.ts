@@ -60,9 +60,6 @@ export class Hud implements HudState {
   orbits: OrbitTag[] = [];
   private cardIds = "";
   private readonly options: HudOptions;
-  private readonly cardStates: ConstellationState[] = [];
-  private readonly cardTitles: string[] = [];
-  private readonly cardNumbers: (number | undefined)[] = [];
   private orbitCleanups: (() => void)[] = [];
 
   constructor(host: HTMLElement, options: HudOptions) {
@@ -93,18 +90,17 @@ export class Hud implements HudState {
       b.style.setProperty("--tag", `var(--st-${state})`);
       b.classList.toggle("is-on", true);
       const title = model.system.title.replace(/^소울스트림 /, "");
-      const label = `#${model.system.no ?? ""} ${title}`;
-      b.setAttribute("aria-label", label);
+      this.setFace(b, i, i === this.selected);
       const line = b.querySelector(".lines");
       if (line) {
         const num = line.querySelector(".num");
         if (num) num.textContent = `#${model.system.no ?? ""} `;
         const textNode = [...line.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
-        const short = title.length > 23 ? `${title.slice(0, 22).trimEnd()}…` : title;
-        if (textNode) textNode.textContent = short;
-        else line.append(short);
+        if (textNode) textNode.textContent = title;
+        else line.append(title);
       }
     });
+    if (this.selected >= 0) this.bindSessions(this.selected);
   }
 
   private rebuild(models: SystemModel[]): void {
@@ -125,7 +121,7 @@ export class Hud implements HudState {
       const line = el("span", b, "lines", "");
       el("span", line, "num mono", `#${model.system.no ?? ""} `);
       const title = model.system.title.replace(/^소울스트림 /, "");
-      line.append(title.length > 23 ? `${title.slice(0, 22).trimEnd()}…` : title);
+      line.append(title);
       b.setAttribute("aria-label", `#${model.system.no ?? ""} ${model.system.title}`);
       b.style.setProperty("--tag", `var(--st-${model.system.state})`);
       this.labels.push(b);
@@ -262,11 +258,18 @@ export class Hud implements HudState {
       if (a.line.classList.contains("linked")) this.changeWire(a);
       getComputedStyle(b).opacity;
     }
-    b.classList.toggle("is-sel", owned);
-    b.classList.toggle("owned", owned);
-    b.querySelector(".readout")?.remove();
-    b.setAttribute("aria-label", `#${this.cardNumbers[index] ?? ""} ${this.cardTitles[index] ?? ""}`);
+    this.setFace(b, index, owned);
     a.b = b;
+  }
+
+  private setFace(b: HTMLElement, index: number, selected: boolean): void {
+    const { owner, no, title } = this.models[index]!.system;
+    const heading = `#${no ?? ""} ${title}`;
+    b.classList.toggle("is-sel", selected);
+    b.classList.toggle("owned", selected && !!owner);
+    b.querySelector(".readout")?.remove();
+    if (selected && owner) readout(b, owner, heading, this.text);
+    else b.setAttribute("aria-label", heading);
   }
 
   changeWire(a: Instrument): void {
@@ -284,11 +287,6 @@ export class Hud implements HudState {
   }
 
   annotate(obstacles: { x: number; y: number; rx: number; ry: number }[]): void {
-    this.models.forEach((model, i) => {
-      this.cardStates[i] = model.system.state;
-      this.cardTitles[i] = model.system.title;
-      this.cardNumbers[i] = model.system.no;
-    });
     annotateHud(this, obstacles.map((o) => ({ ...o, opaque: true })));
   }
 

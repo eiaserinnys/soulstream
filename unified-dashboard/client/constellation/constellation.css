@@ -295,11 +295,15 @@
 }
 
 .constellation-hud .lines {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   overflow: hidden;
   line-height: 1.32;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .constellation-hud .num {
@@ -332,7 +336,8 @@
   border-color: var(--ar-frost);
 }
 
-.constellation-hud .orb {
+.constellation-hud .lbl:is(.orb, .owned) {
+  line-height: var(--cst-session-line);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -340,6 +345,15 @@
   max-width: var(--cst-session-w);
   height: var(--cst-session-h);
   white-space: normal;
+}
+
+.constellation-hud .lbl.owned {
+  width: var(--cst-owner-w);
+  max-width: var(--cst-owner-w);
+}
+
+.constellation-hud .owned > :is(.mark, .lines) {
+  display: none;
 }
 
 .constellation-hud .readout {
@@ -376,9 +390,12 @@
 
 .constellation-hud .readout em {
   font-style: normal;
-  color: var(--cst-gem-amber);
   margin-right: var(--cst-space-0-5);
 }
+
+.constellation-hud .readout .running { color: var(--cst-running); }
+.constellation-hud .readout .completed { color: var(--cst-completed); }
+.constellation-hud .readout .error { color: var(--cst-error); }
 
 .constellation-hud .readout i {
   font-style: normal;
@@ -402,10 +419,6 @@
   background: var(--chrome);
   border: var(--cst-line) solid var(--rule);
   backdrop-filter: blur(var(--cst-blur));
-}
-
-.constellation-review .constellation-tools button + button {
-  border-left: var(--cst-line) solid var(--rule);
 }
 
 .constellation-review .constellation-caption {

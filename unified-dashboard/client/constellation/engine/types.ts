@@ -19,6 +19,7 @@ export interface SystemSnapshot {
   no?: number;
   title: string;
   state: ConstellationState;
+  owner?: SessionSnapshot | null;
   sessions: SessionSnapshot[];
 }
 

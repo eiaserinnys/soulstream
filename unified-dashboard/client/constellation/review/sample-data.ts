@@ -11,20 +11,20 @@ export interface SampleText {
 
 const STATES: ConstellationState[] = ["draft", "queue", "run", "block", "ask", "review", "run", "review"];
 const COUNTS = [3, 5, 2, 8, 4, 64, 6, 7];
-const STATUSES: SessionStatus[] = ["completed", "running", "completed", "error", "completed", "running"];
+const STATUSES: SessionStatus[] = ["running", "error", "completed"];
 const TITLES = [101, 102, 103, 104, 105, 106, 107, 108];
 
 function sessions(total: number, base: number, text: SampleText): SessionSnapshot[] {
-  const root = `sample-${base}-0`;
+  const roots = total === 64 ? 16 : 1;
   return Array.from({ length: total }, (_, index) => ({
     id: `sample-${base}-${index}`,
-    parentId: index === 0 ? null : index < 7 ? root : `sample-${base}-${(index % 6) + 1}`,
+    parentId: index < roots ? null : `sample-${base}-${index % roots}`,
     displayName: text.session(base * 100 + index + 1),
     agentName: text.agent,
     node: text.node,
     modelLabel: text.model,
     message: text.message(base * 100 + index + 1),
-    status: index === 0 ? "running" : STATUSES[index % STATUSES.length]!,
+    status: STATUSES[index % STATUSES.length]!,
   }));
 }
 
@@ -34,6 +34,7 @@ function system(number: number, state: ConstellationState, count: number, text: 
     no: number,
     title: text.title(number),
     state,
+    owner: number === 108 ? null : { ...sessions(1, number, text)[0]!, id: `owner-${number}`, status: state === "run" ? "running" : "completed" },
     sessions: sessions(count, number, text),
   };
 }
@@ -52,7 +53,7 @@ export function markNextRunning(systems: SystemSnapshot[]): SystemSnapshot[] {
   if (index < 0) return systems;
   return systems.map((item, at) =>
     at === index
-      ? { ...item, state: "run", sessions: item.sessions.map((session) => ({ ...session, status: "running" as const })) }
+      ? { ...item, state: "run", owner: item.owner && { ...item.owner, status: "running" }, sessions: item.sessions.map((session) => ({ ...session, status: "running" as const })) }
       : item,
   );
 }
@@ -62,7 +63,7 @@ export function markNextComplete(systems: SystemSnapshot[]): SystemSnapshot[] {
   if (index < 0) return systems;
   return systems.map((item, at) =>
     at === index
-      ? { ...item, state: "review", sessions: item.sessions.map((session) => ({ ...session, status: "completed" as const })) }
+      ? { ...item, state: "review", owner: item.owner && { ...item.owner, status: "completed" }, sessions: item.sessions.map((session) => ({ ...session, status: "completed" as const })) }
       : item,
   );
 }

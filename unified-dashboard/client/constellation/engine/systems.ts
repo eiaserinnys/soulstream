@@ -70,7 +70,7 @@ export function makeSystem(system: SystemSnapshot): SystemModel {
       return node;
     });
   }
-  const roots = branch(null, 0);
+  const roots = branch(null, 1);
   return { system, roots, flat };
 }
 

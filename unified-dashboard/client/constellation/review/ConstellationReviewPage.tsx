@@ -16,7 +16,7 @@ export function ConstellationReviewPage() {
   const hudRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<ConstellationEngine | null>(null);
   const texts = useMemo<SampleText>(() => ({
-    title: (n) => t("ui.constellationReview.sampleTitle", { n }),
+    title: (n) => n === 108 ? t("ui.constellationReview.longTitle") : t("ui.constellationReview.sampleTitle", { n }),
     session: (n) => t("ui.constellationReview.sampleSession", { n }),
     message: (n) => t("ui.constellationReview.sampleMessage", { n }),
     agent: t("ui.constellationReview.sampleAgent"),
