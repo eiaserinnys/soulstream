@@ -22,7 +22,7 @@ const internalSettings = { mode: "internal" as const, retentionDays: 10, runAt: 
 const offSettings = { mode: "off" as const, retentionDays: 10, runAt: "03:00" };
 const keptEventIds = [1, 2, 3, 4, 7, 10, 11];
 
-describe("archive tools", () => {
+describe("archive tools", { timeout: 60_000 }, () => {
   let db: FullSchemaPostgresHarness;
   let runner: ReturnType<FullSchemaPostgresHarness["connect"]>;
   let root: string;
@@ -31,7 +31,7 @@ describe("archive tools", () => {
   let app: ReturnType<typeof Fastify>;
 
   beforeAll(async () => {
-    db = await createFullSchemaPostgresHarness();
+    db = await createFullSchemaPostgresHarness({ serialKey: "archive-run" });
     runner = postgres({ ...db.sql.options, max: 3 } as unknown as postgres.Options<{}>);
     root = await mkdtemp(join(tmpdir(), "archive-tools-"));
     storage = createArchiveStorageSettings(async () => db.sql);
@@ -44,7 +44,7 @@ describe("archive tools", () => {
       isAdminEmail: async () => true,
       ...service,
     });
-  }, 60_000);
+  }, 300_000);
 
   afterAll(async () => {
     await app?.close();
@@ -62,7 +62,7 @@ describe("archive tools", () => {
     }
     await db.sql`INSERT INTO session_statistics_daily_batches(day, aggregation_version, computed_at, source_max_event_id, ready)
       VALUES ('2026-01-01', ${SESSION_STATISTICS_DAILY_AGGREGATION_VERSION}, now(), 100, true)`;
-  });
+  }, 60_000);
 
   async function setRunSettings(value: typeof internalSettings | typeof offSettings): Promise<void> {
     const current = await service.getSettings();

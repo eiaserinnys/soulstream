@@ -33,6 +33,8 @@
     "selectSession": "请选择会话。",
     "searchMissing": "在对话中找不到搜索结果对应的事件。",
     "searchMore": "最近 {{pages}} 页中未找到搜索结果。加载更多历史对话后即可跳转。",
+    "searchOriginalTitle": "最近 {{pages}} 页里没有找到位置",
+    "searchOriginalFailed": "无法加载原文",
     "loading": "正在加载对话",
     "emptyAfterError": "会话因错误结束，没有留下对话记录。",
     "waiting": "正在等待对话",

@@ -19,13 +19,13 @@ describe("archive run", () => {
   let root: string;
   let settings: ReturnType<typeof createArchiveStorageSettings>;
   beforeAll(async () => {
-    db = await createFullSchemaPostgresHarness();
+    db = await createFullSchemaPostgresHarness({ serialKey: "archive-run" });
     runner = postgres({ ...db.sql.options, max: 3 } as unknown as postgres.Options<{}>);
     root = await mkdtemp(join(tmpdir(), "archive-run-"));
     settings = createArchiveStorageSettings(async () => db.sql);
     const current = await settings.getSettings();
     await settings.updateSettings({ kind: "local_fs", rootPath: root }, current.version, "fixture");
-  }, 60_000);
+  }, 300_000);
   afterAll(async () => { await runner?.end(); await db?.cleanup(); if (root) await rm(root, { recursive: true, force: true }); });
   beforeEach(async () => {
     await resetArchiveTables(db.sql);

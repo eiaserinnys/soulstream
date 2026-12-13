@@ -27,7 +27,7 @@ describe("archive run triggers", () => {
   let service: ReturnType<typeof createArchiveRunService>;
   let app: ReturnType<typeof Fastify>;
   beforeAll(async () => {
-    db = await createFullSchemaPostgresHarness();
+    db = await createFullSchemaPostgresHarness({ serialKey: "archive-run" });
     runner = postgres({ ...db.sql.options, max: 3 } as unknown as postgres.Options<{}>);
     cliSql = db.connect();
     root = await mkdtemp(join(tmpdir(), "archive-trigger-"));
@@ -37,7 +37,7 @@ describe("archive run triggers", () => {
     service = createArchiveRunService({ sql: runner, storage, systemTimezone: () => "UTC", now: () => later });
     app = Fastify();
     registerArchiveRunRoutes(app, { currentEmail: async () => "admin@example.test", isAdminEmail: async () => true, ...service });
-  }, 60_000);
+  }, 300_000);
   afterAll(async () => {
     await app?.close();
     await runner?.end({ timeout: 2 });
