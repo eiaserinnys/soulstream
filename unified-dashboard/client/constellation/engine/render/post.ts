@@ -7,6 +7,7 @@ export interface Post {
   lensed: RenderTarget | null;
   resize(cssWidth: number, cssHeight: number): number;
   draw(frame: SceneFrame, uniforms: UniformFrame): void;
+  dispose(): void;
 }
 
 export function createPost(gl: WebGL2RenderingContext): Post {
@@ -66,6 +67,18 @@ export function createPost(gl: WebGL2RenderingContext): Post {
       gl.uniform1i(pass.bloom!, 2);
       gl.uniform1f(pass.pulse!, frame.hudPulse);
       screenQuad(gl);
+    },
+    dispose() {
+      for (const item of [self.scene, self.lensed, ...glow]) {
+        if (!item) continue;
+        gl.deleteTexture(item.tex);
+        gl.deleteFramebuffer(item.fbo);
+      }
+      self.scene = null;
+      self.lensed = null;
+      glow = [];
+      blur.dispose();
+      finish.dispose();
     },
   };
   return self;

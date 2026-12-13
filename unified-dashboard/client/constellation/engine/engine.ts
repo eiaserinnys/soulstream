@@ -109,8 +109,16 @@ export class ConstellationEngine {
 
   retry(): void {
     if (this.disposed) return;
-    this.renderer = null;
+    this.releaseRenderer();
     this.mount();
+  }
+
+  private releaseRenderer(): void {
+    const renderer = this.renderer;
+    if (!renderer) return;
+    renderer.dispose(this.fence);
+    this.fence = null;
+    this.renderer = null;
   }
 
   update(snapshot: ConstellationSnapshot): void {
@@ -235,6 +243,7 @@ export class ConstellationEngine {
     cancelAnimationFrame(this.raf);
     this.abort.abort();
     this.resizeObserver?.disconnect();
+    this.releaseRenderer();
     this.hud.overlay.remove();
     this.hud.labelsHost.remove();
     this.failure.dispose();

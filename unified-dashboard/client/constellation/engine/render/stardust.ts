@@ -5,6 +5,7 @@ import type { SceneFrame } from "../scene";
 
 export interface Stardust {
   draw(frame: SceneFrame, uniforms: UniformFrame, side: number): void;
+  dispose(): void;
 }
 
 export function createStardust(gl: WebGL2RenderingContext, random: SeededRandom): Stardust {
@@ -21,6 +22,10 @@ export function createStardust(gl: WebGL2RenderingContext, random: SeededRandom)
       mesh.bind();
       gl.drawArrays(gl.POINTS, 0, count);
       gl.bindVertexArray(null);
+    },
+    dispose() {
+      program.dispose();
+      mesh.dispose();
     },
   };
 }

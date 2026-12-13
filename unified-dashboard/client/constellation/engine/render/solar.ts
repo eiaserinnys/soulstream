@@ -8,6 +8,7 @@ type Segment = [number, number];
 
 export interface Solar {
   draw(frame: SceneFrame, uniforms: UniformFrame, side: number): void;
+  dispose(): void;
 }
 
 export function createSolar(gl: WebGL2RenderingContext): Solar {
@@ -89,6 +90,10 @@ export function createSolar(gl: WebGL2RenderingContext): Solar {
       for (const [start, vertexCount] of segments) gl.drawArrays(gl.LINE_STRIP, start, vertexCount);
       gl.drawArrays(gl.POINTS, first, count);
       gl.bindVertexArray(null);
+    },
+    dispose() {
+      program.dispose();
+      mesh.dispose();
     },
   };
 }

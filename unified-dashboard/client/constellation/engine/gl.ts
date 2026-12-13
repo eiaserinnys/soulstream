@@ -30,6 +30,10 @@ export class Program {
     this.uniforms = uniforms;
   }
 
+  dispose(): void {
+    this.gl.deleteProgram(this.raw);
+  }
+
   use(frame: UniformFrame): Uniforms {
     const gl = this.gl;
     const o = this.uniforms;
@@ -83,6 +87,7 @@ export function createProgram(
 
 export interface Mesh {
   bind(data?: number[]): void;
+  dispose(): void;
 }
 
 export function createMesh(gl: WebGL2RenderingContext, stride: number): Mesh {
@@ -102,6 +107,10 @@ export function createMesh(gl: WebGL2RenderingContext, stride: number): Mesh {
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
       }
+    },
+    dispose() {
+      gl.deleteVertexArray(vao);
+      gl.deleteBuffer(buffer);
     },
   };
 }
@@ -141,17 +150,19 @@ export function target(gl: WebGL2RenderingContext, dest: RenderTarget | null, so
 
 export const screenQuad = (gl: WebGL2RenderingContext) => gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-export function buildNoiseTexture(gl: WebGL2RenderingContext, random: () => number): void {
+export function buildNoiseTexture(gl: WebGL2RenderingContext, random: () => number): WebGLTexture | null {
   const data = Uint8Array.from({ length: 64 ** 3 }, () => random() * 256);
+  const tex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
+  gl.bindTexture(gl.TEXTURE_3D, tex);
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, 64, 64, 64, 0, gl.RED, gl.UNSIGNED_BYTE, data);
   gl.generateMipmap(gl.TEXTURE_3D);
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.activeTexture(gl.TEXTURE0);
+  return tex;
 }
 
-export function buildGrainTexture(gl: WebGL2RenderingContext, generate: Program, frame: UniformFrame, size = 1024): void {
+export function buildGrainTexture(gl: WebGL2RenderingContext, generate: Program, frame: UniformFrame, size = 1024): WebGLTexture | null {
   const fbo = gl.createFramebuffer();
   const tex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE3);
@@ -171,4 +182,5 @@ export function buildGrainTexture(gl: WebGL2RenderingContext, generate: Program,
   gl.deleteFramebuffer(fbo);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.activeTexture(gl.TEXTURE0);
+  return tex;
 }

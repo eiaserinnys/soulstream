@@ -15,8 +15,8 @@ function session(id: string, status: "completed" | "running" = "completed") {
   };
 }
 
-function system(cardId: string, state: SystemSnapshot["state"] = "queue"): SystemSnapshot {
-  return { cardId, title: cardId, state, sessions: [session(`${cardId}-s`) ] };
+function system(cardId: string, state: SystemSnapshot["state"] = "queue", status: "completed" | "running" = "completed"): SystemSnapshot {
+  return { cardId, title: cardId, state, sessions: [session(`${cardId}-s`, status)] };
 }
 
 const first = system("card-a");
@@ -39,19 +39,20 @@ describe("constellation snapshot transitions", () => {
   });
 
   it.each([
-    ["run", "run"],
-    ["done", "draft"],
-  ] as const)("reports the %s state change as its own event", (_label, target) => {
-    const running = { ...first, state: "queue" as const };
-    const plan = planTransitions([running], [{ ...running, state: target }]);
+    { label: "run", from: "queue", to: "run", before: "completed", after: "running" },
+    { label: "done", from: "run", to: "review", before: "running", after: "completed" },
+  ] as const)("reports the $label state change as its own event", ({ from, to, before, after }) => {
+    const previous = system("card-a", from, before);
+    const next = { ...previous, state: to, sessions: [session("card-a-s", after)] };
+    const plan = planTransitions([previous], [next]);
     expect(plan.transitions).toHaveLength(1);
     expect(plan.transitions[0]).toMatchObject({
       kind: "state",
       cardId: "card-a",
-      from: "queue",
-      to: target,
+      from,
+      to,
     });
-    expect(plan.transitions[0].statuses).toEqual(["completed"]);
+    expect(plan.transitions[0].statuses).toEqual([before]);
   });
 
   it("reports a death event for a removed card", () => {

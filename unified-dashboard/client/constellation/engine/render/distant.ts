@@ -9,6 +9,7 @@ export const REMOTE_COUNT = 24;
 export interface DistantGalaxies {
   fieldStars: number[][];
   draw(frame: SceneFrame, uniforms: UniformFrame): void;
+  dispose(): void;
 }
 
 export function createDistant(gl: WebGL2RenderingContext, random: SeededRandom): DistantGalaxies {
@@ -37,6 +38,10 @@ export function createDistant(gl: WebGL2RenderingContext, random: SeededRandom):
       mesh.bind();
       gl.drawArrays(gl.POINTS, 0, REMOTE_COUNT);
       gl.bindVertexArray(null);
+    },
+    dispose() {
+      program.dispose();
+      mesh.dispose();
     },
   };
 }

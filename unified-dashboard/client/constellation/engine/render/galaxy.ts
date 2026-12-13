@@ -25,6 +25,7 @@ export interface Galaxy {
   matter: MatterCloud[];
   starCount: number;
   draw(frame: SceneFrame, uniforms: UniformFrame, scene: RenderTarget): void;
+  dispose(): void;
 }
 
 export function createGalaxy(gl: WebGL2RenderingContext, random: SeededRandom, distant: DistantGalaxies): Galaxy {
@@ -143,6 +144,13 @@ export function createGalaxy(gl: WebGL2RenderingContext, random: SeededRandom, d
       gl.drawArrays(gl.POINTS, starCount, data.length / 8 - starCount);
       gl.bindVertexArray(null);
       gl.disable(gl.BLEND);
+    },
+    dispose() {
+      sky.dispose();
+      cloud.dispose();
+      warp.dispose();
+      particles.dispose();
+      trails.dispose();
     },
   };
 }

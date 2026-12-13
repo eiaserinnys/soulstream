@@ -9,6 +9,7 @@ const RAD_BINS = 96;
 
 export interface Eruption {
   draw(frame: SceneFrame, uniforms: UniformFrame): void;
+  dispose(): void;
 }
 
 export function createEruption(gl: WebGL2RenderingContext, matter: MatterCloud[]): Eruption {
@@ -81,6 +82,11 @@ export function createEruption(gl: WebGL2RenderingContext, matter: MatterCloud[]
       gl.drawArrays(gl.TRIANGLE_FAN, 0, 194);
       setup(plasma);
       screenQuad(gl);
+    },
+    dispose() {
+      disc.dispose();
+      plasma.dispose();
+      gl.deleteTexture(map);
     },
   };
 }
