@@ -47,7 +47,7 @@ import { AgentProfileEditorTab } from "./AgentProfileEditorTab";
 import { ContextBundleSettingsTab } from "./ContextBundleSettingsTab";
 import { SkillCatalogTab } from "./guides/SkillCatalogTab";
 import { resetGuideSession } from "../lib/skill-guides";
-import { SettingFieldWidget, SettingSelectRow } from "./config/SettingFieldWidget";
+import { SettingFieldWidget } from "./config/SettingFieldWidget";
 import { CatalogSelectionField } from "./CatalogSelectionField";
 import { ConfigCategoryNav } from "./config/ConfigCategoryNav";
 import { DEFAULT_CONFIG_TAB_ID, visibleConfigTabs } from "./config/configTabs";
@@ -196,18 +196,20 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 <WallpaperPicker local={Boolean(api)} />
                 <LanguageSettings />
                 <ChatTypographyTab preference={api ? {value:localChat,set:setLocalChat} : undefined}/>
-                {userEmail ? <SettingSelectRow label={t("settings.startScreen")}>{triggerId => <CatalogSelectionField
-                  triggerId={triggerId}
-                  label={t("settings.startScreen")}
-                  ariaLabel={t("settings.startScreen")}
-                  value={pasDevicePreferences.startScreen}
-                  selectedLabel={t(startScreenLabelKey(pasDevicePreferences.startScreen))}
-                  options={(["board", "pas", "constellation"] as const).map(value => ({ value, label: t(startScreenLabelKey(value)) }))}
-                  onValueChange={(value) => {
-                    if (value !== "board" && value !== "pas" && value !== "constellation") return;
-                    setPasDevicePreferences(setPersistentSessionStartScreen(userEmail, value));
-                  }}
-                />}</SettingSelectRow> : null}
+                {userEmail ? <section className="space-y-4 rounded-floor border border-[var(--lg-line)] bg-muted/20 px-4 py-4">
+                  <CatalogSelectionField
+                    label={t("settings.startScreen")}
+                    ariaLabel={t("settings.startScreen")}
+                    labelClassName="block text-sm font-semibold text-foreground"
+                    value={pasDevicePreferences.startScreen}
+                    selectedLabel={t(startScreenLabelKey(pasDevicePreferences.startScreen))}
+                    options={(["board", "pas", "constellation"] as const).map(value => ({ value, label: t(startScreenLabelKey(value)) }))}
+                    onValueChange={(value) => {
+                      if (value !== "board" && value !== "pas" && value !== "constellation") return;
+                      setPasDevicePreferences(setPersistentSessionStartScreen(userEmail, value));
+                    }}
+                  />
+                </section> : null}
                 <details className="config-advanced"><summary>{t("settings.glassDetails")}<span>{t("settings.advanced")}</span></summary><LiquidGlassTab preference={api ? {value:localGlass,set:patch=>setLocalGlass(value=>({...value,...patch}))} : undefined}/></details>
               </div> : selectedDefinition?.id === "nodes" ? (
                 // 구역 틀 테두리는 두지 않는다. 노드 카드와 사용량 행이 이미 테두리를 가진다.
