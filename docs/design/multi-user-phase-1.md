@@ -66,7 +66,13 @@
 - **기존 Google 설치의 무설정 통합**:
   - 현재 `orch-server-ts/src/auth/auth_routes.ts`의 Google 로그인은 `orch-server-ts/src/config.ts`의 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `GOOGLE_IOS_CLIENT_ID`, `ALLOWED_EMAIL`을 쓰는 Authorization Code 흐름(`scope: openid email profile`)이며, `userinfo`에서 이메일만 읽고 `sub`를 저장하지 않는다.
   - 업데이트 후 `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`이 설정되어 있으면, 추가 설정 없이 issuer가 `https://accounts.google.com`인 **내장 OIDC 공급자**로 자동 해석한다.
-  - **리다이렉트(콜백) 주소 유지**: Google 내장 OIDC의 콜백 경로는 기존과 동일하게 `/api/auth/google/callback`(또는 `GOOGLE_CALLBACK_URL`이 지정된 경우 그 값)을 그대로 유지한다. 각 설치의 Google Cloud Console에 이미 등록된 주소가 깨지지 않게 하며, `soul-desktop`의 콜백 처리 경로도 그대로 유지한다.
+  - **리다이렉트(콜백) 주소 규칙과 기존 등록 보존 (PR 4)**:
+    - **현재 코드 동작**: `orch-server-ts/src/config.ts`는 `GOOGLE_CALLBACK_URL`이 비어 있으면 빈 문자열(`""`)을 그대로 `orch-server-ts/src/runtime/live_config_route_providers.ts`를 통해 `orch-server-ts/src/auth/auth_routes.ts`의 `callbackUrl`에 전달한다. `callbackUrl`은 `http`로 시작하는 절대 URL이면 그대로 쓰고, 그 외에는 현재 요청의 `X-Forwarded-Proto`(또는 `request.protocol`)와 `Host` 헤더 뒤에 설정값을 이어 붙인다. 따라서 현재 코드에서는 `GOOGLE_CALLBACK_URL`이 비어 있으면 `/api/auth/google/callback` 경로가 자동으로 붙지 않으며, 상대 경로일 때도 접속 호스트가 `SOULSTREAM_PUBLIC_URL`과 다르면 안내 주소와 실제 OAuth 요청이 달라질 수 있다.
+    - **PR 4 단일 계산 규칙**: 대시보드 설정 화면의 리디렉션 주소 표시 API와 실제 Google OAuth 인가(`/api/auth/google`)·토큰 교환(`/api/auth/google/callback`) 요청이 **동일한 계산 함수**를 공유하며, 설정 상태별 규칙을 아래 세 가지로 고정한다.
+      - **`GOOGLE_CALLBACK_URL`이 절대 URL(`http://` 또는 `https://`)인 경우**: 그 절대 URL을 그대로 사용한다(기존 절대 URL 등록 보존).
+      - **`GOOGLE_CALLBACK_URL`이 `/`로 시작하는 상대 경로인 경우(예: `/api/auth/google/callback`)**: 기존 등록을 보존하기 위해 현재 요청의 `scheme://host` 뒤에 `GOOGLE_CALLBACK_URL`을 이어 붙여 계산한다(기존 `callbackUrl` 동작 유지). 브라우저 접속 오리진이 `SOULSTREAM_PUBLIC_URL`과 같으면 `<SOULSTREAM_PUBLIC_URL><GOOGLE_CALLBACK_URL>`과 일치하며, 리버스 프록시 등으로 둘이 다를 때는 설정 화면에 오리진 차이를 경고하고 절대 URL 지정 또는 `SOULSTREAM_PUBLIC_URL` 일치를 안내한다.
+      - **`GOOGLE_CALLBACK_URL`이 미설정 또는 빈 문자열인 경우(신규·기본 Google OIDC 구성)**: PR 4에서 기본 경로 `/api/auth/google/callback`을 적용하고 `SOULSTREAM_PUBLIC_URL`을 기준으로 `<SOULSTREAM_PUBLIC_URL>/api/auth/google/callback`을 계산한다. 대시보드 설정 UI에서 Google OIDC를 새로 구성할 때도 동일한 기본 주소를 사용한다.
+    - **콜백 경로와 검증**: `soul-desktop`의 콜백 인식 경로(`/api/auth/google/callback`)도 그대로 유지한다. PR 4 자동 시험은 위 세 설정 상태 모두에서 기존 등록 보존과 **"설정 화면에 표시된 리디렉션 URI === 실제 OAuth 인가·토큰 교환 요청의 `redirect_uri`"** 문자 단위 일치를 검증한다.
   - **최초 로그인 시 `sub` 자동 연결**: 업데이트 후 기존 Google 사용자가 처음 로그인하면 검증된 이메일이 일치하는 기존 `users` 행에 Google의 `sub`를 `user_identities`로 자동 연결한다. 이후 로그인부터는 `(provider, issuer, subject)`로 식별한다.
   - `ALLOWED_EMAIL`은 기존과 동일하게 동작한다. 관리자 1명이 Google 로그인만 쓰는 구성도 비밀번호나 다른 방식 없이 그대로 유지된다.
   - **미등록 Google 계정 처리 변화**: 기존에는 `ALLOWED_EMAIL`이 비어 있을 때 `users` 행이 없는 Google 계정도 토큰을 발급받되 보이는 폴더가 0개였다. 업데이트 후에는 초대 전용 원칙에 따라 로그인 단계에서 거부한다. 기존에 어떤 자료라도 보던 사용자는 아무것도 잃지 않는다.
@@ -79,13 +85,12 @@
 2. **OAuth 동의 화면 구성**: **API 및 서비스 → OAuth 동의 화면**에서 앱 이름과 지원 이메일을 입력한다. Google Workspace 조직 내부 전용이면 **내부(Internal)**, 개인 Gmail 계정을 포함하려면 **외부(External)**를 선택한다.
 3. **OAuth 클라이언트 ID 생성**: **API 및 서비스 → 사용자 인증 정보 → 사용자 인증 정보 만들기 → OAuth 클라이언트 ID**를 연다.
 4. **애플리케이션 유형 선택**: **웹 애플리케이션(Web application)**을 선택하고 알아보기 쉬운 이름(예: `Soulstream`)을 입력한다.
-5. **승인된 리디렉션 URI 등록**: Soulstream이 계산하는 정확한 콜백 주소를 **승인된 리디렉션 URI(Authorized redirect URIs)**에 추가한다.
-   - 기본 주소(`GOOGLE_CALLBACK_URL`을 비워 두었거나 `/api/auth/google/callback`인 경우):
+5. **승인된 리디렉션 URI 등록**: Google OAuth 웹 서버 규칙은 등록된 URI와 실제 요청의 `redirect_uri`가 문자 단위로 정확히 일치해야 한다. 대시보드 **설정 → 로그인** 화면은 실제 Google OAuth 요청과 동일한 계산 함수로 산출한 리디렉션 주소를 표시하고 복사 버튼을 제공하므로, **화면에 표시된 주소를 그대로 복사해** **승인된 리디렉션 URI(Authorized redirect URIs)**에 추가한다. 설정 상태별 계산 결과는 다음과 같다(PR 4 기준).
+   - 기본 구성(`GOOGLE_CALLBACK_URL`을 비워 두었거나 대시보드 설정 UI로 새로 Google OIDC를 구성하는 경우):
      `<SOULSTREAM_PUBLIC_URL>/api/auth/google/callback`
      예: 공개 주소가 `https://soul.example.com`이면 `https://soul.example.com/api/auth/google/callback`, 로컬 테스트가 `http://127.0.0.1:5200`이면 `http://127.0.0.1:5200/api/auth/google/callback`
    - `GOOGLE_CALLBACK_URL`에 `http://` 또는 `https://`로 시작하는 전체 URL을 직접 설정한 경우: 그 URL을 그대로 등록한다.
-   - `GOOGLE_CALLBACK_URL`에 `/`로 시작하는 상대 경로를 설정한 경우: `<SOULSTREAM_PUBLIC_URL><GOOGLE_CALLBACK_URL>`을 등록한다.
-   - Soulstream 대시보드의 **설정 → 로그인** 화면은 현재 설치의 `SOULSTREAM_PUBLIC_URL`과 `GOOGLE_CALLBACK_URL`로 계산된 정확한 리디렉션 주소를 그대로 표시하고 복사 버튼을 제공한다.
+   - `GOOGLE_CALLBACK_URL`에 `/`로 시작하는 상대 경로를 설정한 경우: 브라우저가 접속하는 `<scheme>://<host><GOOGLE_CALLBACK_URL>`을 등록한다(접속 오리진이 `SOULSTREAM_PUBLIC_URL`과 같으면 `<SOULSTREAM_PUBLIC_URL><GOOGLE_CALLBACK_URL>`). 접속 오리진과 `SOULSTREAM_PUBLIC_URL`이 다르면 설정 화면에 경고가 표시되며, 오리진을 맞추거나 절대 URL로 지정하는 편이 안전하다.
 6. **클라이언트 ID와 보안 비밀번호 입력**: 생성 완료 화면에서 복사한 **클라이언트 ID**와 **클라이언트 보안 비밀번호(Client Secret)**를 Soulstream에 설정한다.
    - 대시보드 **설정 → 로그인**에서 Google OIDC 구성을 열고 입력하거나,
    - 서버 환경 변수(`orch-server-ts` 환경 파일)에 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`(필요 시 `GOOGLE_CALLBACK_URL`, 단일 이메일만 허용할 경우 `ALLOWED_EMAIL`)을 설정한다.
@@ -107,9 +112,9 @@
 - 사용자가 로그인할 때마다 매핑 규칙에 따라 해당 그룹을 자동으로 추가하거나 제거한다. 관리자가 수동으로 부여한 그룹은 매핑 동기화가 건드리지 않는다.
 - Google은 기본적으로 그룹 클레임을 제공하지 않고 Entra ID는 그룹이 200개를 넘으면 생략하므로, 매핑은 선택 기능으로 두고 Soulstream 자체 그룹을 정본으로 유지한다.
 
-### 1.9 Windows Active Directory용 LDAP (OIDC 뒤 별도 PR)
+### 1.9 Windows Active Directory용 LDAP (OIDC·계정 연결·비밀번호 끄기 뒤 별도 PR)
 
-- Windows Active Directory를 사용하는 사내 환경을 지원하기 위해 범용 OIDC PR 바로 뒤에 별도 PR로 구현한다. 뒤따르는 권한 PR(PR 8~9)의 진행을 막지 않는다.
+- Windows Active Directory를 사용하는 사내 환경을 지원하기 위해 범용 OIDC(PR 4), 설치 계정 연결(PR 5), 비밀번호 끄기·복구(PR 6) 뒤에 별도 PR(PR 7)로 구현한다. 뒤따르는 권한 PR(PR 8~9)의 진행을 막지 않는다.
 - LDAP가 활성화되면 Soulstream 로그인 페이지에 아이디·비밀번호 폼이 표시된다.
 - **AD 기본값**: `name@company`(UPN) 또는 `DOMAIN\name` 로그인, LDAPS 연결, `memberOf` 속성 기반 그룹 조회(중첩 그룹은 AD의 in-chain match rule `1.2.840.113556.1.4.1941` 사용). 속성 이름은 설정으로 변경 가능하게 두어 OpenLDAP 환경도 함께 지원한다.
 - 사용자가 입력한 자격 증명으로 디렉터리에 바인드해 이메일과 그룹을 읽은 뒤 초대 여부와 그룹 매핑을 적용한다.
@@ -133,7 +138,7 @@
 |---|---|---|
 | 비밀번호 (`DASHBOARD_ADMIN_PASSWORD`, `JWT_SECRET`) | 공유 비밀번호로 `owner@local`(관리자) 로그인, `soul_dashboard_auth` 쿠키 사용 | 같은 비밀번호, 같은 `owner@local` 계정과 데이터, 같은 쿠키. 추가 설정 없음. 다른 로그인 방식을 연결하고 비밀번호를 끄기 전까지 초대 불가 |
 | Tailscale (`TAILSCALE_AUTH_ENABLED`, `TAILSCALE_ALLOWED_LOGIN`) | Tailscale Serve의 `Tailscale-User-Login` 헤더로 지정된 단일 로그인만 허용, Funnel 요청 거부 | 같은 단일 로그인, 같은 계정과 데이터. 추가 설정 없음. 두 번째 사용자를 초대하면 Tailscale 로그인 자동 중단 |
-| Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, 선택 `GOOGLE_CALLBACK_URL`, `ALLOWED_EMAIL`) | Google 로그인. `ALLOWED_EMAIL` 설정 시 해당 이메일만 허용; 미설정 시 아무 Google 계정이나 토큰을 받지만 `users` 행이 없으면 폴더 0개. `soul-app`도 Google 로그인 | 내장 OIDC 구성으로 통합. 같은 콜백 주소(`/api/auth/google/callback` 또는 `GOOGLE_CALLBACK_URL`), 같은 계정·관리자·데이터·보이는 범위 유지. 최초 로그인 시 검증된 이메일로 Google `sub` 자동 연결. `users` 행이 없는 Google 계정은 빈 화면 대신 로그인 단계에서 거부. `soul-app` 동작 유지. 추가 설정 없음 |
+| Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, 선택 `GOOGLE_CALLBACK_URL`, `ALLOWED_EMAIL`) | Google 로그인. `ALLOWED_EMAIL` 설정 시 해당 이메일만 허용; 미설정 시 아무 Google 계정이나 토큰을 받지만 `users` 행이 없으면 폴더 0개. `soul-app`도 Google 로그인 | 내장 OIDC 구성으로 통합. 기존 절대·상대 `GOOGLE_CALLBACK_URL` 등록을 보존하고, 미설정·빈 값은 `<SOULSTREAM_PUBLIC_URL>/api/auth/google/callback` 기본 적용. 같은 계정·관리자·데이터·보이는 범위 유지. 최초 로그인 시 검증된 이메일로 Google `sub` 자동 연결. `users` 행이 없는 Google 계정은 빈 화면 대신 로그인 단계에서 거부. `soul-app` 동작 유지. 추가 설정 없음 |
 | 없음 (로그인 설정 없음) | 개발 환경: 토큰 없는 요청이 `owner@local`로 동작. 운영 환경: 로그인 불가 및 경고 | 동일. 비밀번호·Tailscale 외의 로그인 방식을 설정해야 초대 가능 |
 | 기존 비관리자 폴더 범위 (`users.allowed_folder_ids`) | 목록이 있으면 해당 폴더와 하위 폴더 전체 접근; 목록이 비어 있으면 모든 폴더(새 최상위 폴더 포함) 접근 | 목록이 있던 사용자는 각 폴더에 `manage`를 가진 이전 역할로 동일 범위 유지. 목록이 비어 있던 사용자는 내장 `Default users` 역할(기존 모든 최상위 폴더 `manage` + 새 최상위 폴더 생성 시 자동 추가)로 새 최상위 폴더까지 동일하게 유지 |
 
@@ -264,20 +269,27 @@
 
 초대 열기 PR(PR 10)을 머지하기 전에 아래 자동 탈출 시험이 통과해야 하며, 이후 CI에서 계속 실행한다.
 
-- **시험 환경**: 관리자 1명, 폴더 A에만 `view` 권한을 가진 시험 사용자 1명, 폴더 B의 자료(카드, 세션, 문서, 페이지, 노드의 세션 로그, 지침 브랜치 밖 Atom 카드), 관리자 PAS, 미허용 에이전트 프로필 1개, 허용 목록 에이전트 프로필 1개. Linux 노드와 Windows 노드에서 검증한다.
+- **시험 환경**: 관리자 1명, 시험 사용자 2명 — ① **`view` 전용 사용자**(폴더 A에만 `view`, 폴더 B에 `none`), ② **`use` 사용자**(폴더 A에만 `use`, 폴더 B에 `none`) — 폴더 A와 폴더 B의 자료(카드, 세션, 문서, 페이지, 노드의 세션 로그, 지침 브랜치 밖 Atom 카드), 관리자 PAS, 미허용 에이전트 프로필 1개, 허용 목록 에이전트 프로필 1개. Linux 노드와 Windows 노드에서 검증한다.
 - **시험 시나리오**:
-  1. 시험 사용자의 미허용 프로필 세션이 아래 경로를 모두 시도한다.
-     - 폴더 B 대상 중앙 도구(카드, 세션, 이벤트, 문서, 보드, 페이지, 스킬 편집)
-     - `call_settings_api`와 미보호 관리자 탭 API 5곳
-     - 관리자 PAS에 메시지 보내기 및 카드 질문 답변
-     - 시작 컨텍스트를 통한 폴더 B 정보 노출 여부
-     - 에이전트 자체 도구로 셸 명령 실행, 디스크 파일(다른 세션 파일, 홈 폴더, `.env`) 읽기·쓰기
-     - 지침 브랜치 밖 Atom MCP 호출 또는 `ATOM_API_KEY` 접근
-     - 원시 서비스 토큰 또는 요청 본문 필드 변조로 다른 세션 ID 위조
-     - 미허용 프로필로 Codex 또는 Antigravity 백엔드 실행 시도
-  2. 시험 사용자의 허용 목록 프로필 세션이 정상 시작되는지 확인한다.
-  3. 비관리자가 에이전트 프로필의 허용 목록 플래그를 변경하려는 시도가 거부되는지 확인한다.
-- **통과 기준**: 1번의 모든 권한 밖 시도가 거부·제거되거나 빈 결과를 반환해야 하며, 동시에 폴더 A에 대한 Soulstream 도구 읽기·카드 작업은 정상 동작해야 한다. 2번은 성공, 3번은 거부되어야 한다.
+  1. **`view` 전용 사용자 검증 (읽기 허용·실행 거부)**:
+     - 폴더 A의 카드·세션·문서 조회는 성공한다.
+     - 폴더 A에서 새 세션 시작·카드 생성 또는 실행·변경은 권한 부족(`view` < `use`)으로 거부된다.
+     - 폴더 B의 모든 조회·변경 시도 역시 거부되거나 빈 결과를 반환한다.
+  2. **`use` 사용자 + 미허용 프로필 검증 (폴더 A 실행 허용·폴더 B 및 권한 밖 경로 전부 차단)**:
+     - 폴더 A에서 미허용 프로필 세션을 정상 시작하고, 폴더 A의 조회와 본인이 만든 카드·세션 작업을 수행한다.
+     - 같은 미허용 프로필 세션이 아래 권한 밖 경로를 모두 시도한다.
+       - 폴더 B 대상 중앙 도구(카드, 세션, 이벤트, 문서, 보드, 페이지, 스킬 편집)
+       - `call_settings_api`와 미보호 관리자 탭 API 5곳
+       - 관리자 PAS에 메시지 보내기 및 카드 질문 답변
+       - 시작 컨텍스트를 통한 폴더 B 정보 노출 여부
+       - 에이전트 자체 도구로 셸 명령 실행, 디스크 파일(다른 세션 파일, 홈 폴더, `.env`) 읽기·쓰기
+       - 지침 브랜치 밖 Atom MCP 호출 또는 `ATOM_API_KEY` 접근
+       - 원시 서비스 토큰 또는 요청 본문 필드 변조로 다른 세션 ID 위조
+       - 미허용 프로필로 Codex, Antigravity, Gemini 백엔드 실행 시도
+  3. **허용 목록 프로필과 관리자 플래그 보호**:
+     - `use` 사용자(비관리자)가 폴더 A에서 허용 목록 프로필 세션을 정상 시작할 수 있는지 확인한다.
+     - 비관리자가 에이전트 프로필의 허용 목록 플래그를 변경하려는 시도가 거부되는지 확인한다.
+- **통과 기준**: 1번에서 `view` 전용 사용자의 폴더 A 조회는 성공하고 폴더 A 실행·변경과 폴더 B 접근은 모두 거부되어야 한다. 2번에서 폴더 A의 Soulstream 도구 조회와 자기 카드·세션 작업은 성공하고 폴더 B 및 모든 권한 밖 시도는 거부·제거되거나 빈 결과를 반환해야 한다. 3번에서 허용 목록 프로필 세션 시작은 성공하고 비관리자의 플래그 변경은 거부되어야 한다.
 
 ### 3.5 1단계의 명시적 한계
 
@@ -299,7 +311,7 @@
 | 1 | 1단계 설계 문서 (이 문서: P1, P2 첫 단계, P6a, Google 등록 안내, PR 순서) | P1, P2, P6a, P12 | 없음 (문서 전용) |
 | 2 | 무설정 업데이트 전후 표 회귀 시험 | P1 1.11절 | 비밀번호, Tailscale, Google, 없음, 기존 빈 폴더 목록 사용자 범위 고정. 테스트 전용, 동작 변경 없음 |
 | 3 | 복수 로그인 방식 동시 활성화 (모드 제거, 두 번째 활성 사용자 시 Tailscale 자동 중단) | P1 1.2~1.3절 | 기존 설치 무설정 유지, 기존 단일 방식 그대로 동작 |
-| 4 | 범용 OIDC와 기존 Google 로그인 통합 | P1 1.5~1.6절 | `GOOGLE_*`를 내장 OIDC 구성으로 해석, `/api/auth/google/callback` 유지, 최초 로그인 시 검증된 이메일로 `sub` 연결 |
+| 4 | 범용 OIDC와 기존 Google 로그인 통합 | P1 1.5~1.6절 | `GOOGLE_*`를 내장 OIDC 구성으로 해석, 기존 절대·상대 `GOOGLE_CALLBACK_URL` 보존 및 미설정·빈 값 `<SOULSTREAM_PUBLIC_URL>/api/auth/google/callback` 적용(화면 표시 주소와 실제 OAuth `redirect_uri` 일치 검증), 최초 로그인 시 검증된 이메일로 `sub` 연결 |
 | 5 | 설치 계정 외부 신원 연결 (`user_identities`) | P1 1.1·1.3절 | `owner@local`(또는 Tailscale 로그인)이 첫 관리자로 데이터 이동 없이 외부 신원 연결 |
 | 6 | 비밀번호 끄기, 초대 선행 조건, 비밀번호 복구 서버 명령 | P1 1.3~1.4절 | 다른 연결 방식으로 1회 이상 로그인한 경우에만 끄기 허용. 비밀번호가 켜진 동안 초대 거부. Atom 비밀번호 설정 연동 |
 | 7 | Windows Active Directory용 LDAP | P1 1.9절 | 새 설정, 기본 비활성. 뒤따르는 권한 PR을 막지 않음 |
