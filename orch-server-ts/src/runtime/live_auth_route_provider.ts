@@ -54,6 +54,7 @@ export type CreateLiveAuthTokenResolverOptions = {
   readonly jwt?: AuthJwtHelper;
   readonly cookieName?: string;
   readonly resolveDashboardUser?: LiveAuthenticatedUserResolver;
+  readonly isNoLoginAllowed?: () => Promise<boolean>;
   /** Node pairing credentials; `null` is explicit outside production composition. */
   readonly nodeCredentials: NodeCredentialResolver | null;
 };
@@ -181,7 +182,8 @@ export function createLiveAuthTokenResolver(
       loginMethods.includes("password") || loginMethods.includes("tailscale"),
     );
     if (bearer.ok) {
-      if (loginMode === "none" && request.headers.authorization === undefined && options.resolveDashboardUser) {
+      if (loginMode === "none" && !configuredBearer && environment.toLowerCase() !== "production" && options.resolveDashboardUser) {
+        if (options.isNoLoginAllowed && !await options.isNoLoginAllowed()) return { ok: false, detail: "Authentication required", statusCode: 401 };
         return await options.resolveDashboardUser(request) ? { ok: true } : { ok: false, detail: "Authentication required", statusCode: 401 };
       }
       return { ok: true };

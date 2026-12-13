@@ -97,6 +97,9 @@ describe("active dashboard users", () => {
     expect(await resolver.resolveUser({ headers: {} } as FastifyRequest)).toBeNull();
     const cookie = await jwt.issueToken({ email: "owner@local" });
     expect(await resolver.resolveUser({ headers: { cookie: `soul_dashboard_auth=${cookie}` } } as FastifyRequest)).toBeNull();
+    const guard = createLiveAuthTokenResolver({ configProvider, jwt, resolveDashboardUser: resolver.resolveUser, isNoLoginAllowed: async () => (await db.sql`SELECT email FROM users`).length <= 1, nodeCredentials: null });
+    expect(await guard({ headers: { authorization: `Bearer ${cookie}` } } as FastifyRequest)).toMatchObject({ ok: false, statusCode: 401 });
+    expect(await guard({ headers: { authorization: "Bearer arbitrary" } } as FastifyRequest)).toMatchObject({ ok: false, statusCode: 401 });
   });
 
   it("rechecks OAuth subjects on each request", async () => {

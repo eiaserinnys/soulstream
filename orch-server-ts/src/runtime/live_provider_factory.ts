@@ -281,13 +281,14 @@ export function createLiveOrchestratorProviderBundle(
   const ensureLocalOwner = dbSqlResolver === undefined
     ? undefined
     : createLocalOwnerEnsurer(dbSqlResolver);
+  const isNoLoginAllowed = async () => (await dbCatalogRepository.adminUsersRepository.listUsers()).length <= 1;
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
     jwt: authJwt,
     isActiveUser: async (email, uid) => {
       const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
       return user !== null && !user.disabled && (uid === undefined || user.id === uid);
     },
-    isNoLoginAllowed: async () => (await dbCatalogRepository.adminUsersRepository.listUsers()).length <= 1,
+    isNoLoginAllowed,
     resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),
     configProvider: configProvider,
     ...(ensureLocalOwner === undefined ? {} : { ensureLocalOwner }),
@@ -598,6 +599,7 @@ export function createLiveOrchestratorProviderBundle(
         configProvider: configProvider,
         jwt: authJwt,
         resolveDashboardUser: authenticatedUserResolvers.resolveUser,
+        isNoLoginAllowed,
         nodeCredentials: options.nodeCredentials,
       }),
       authorizeUser,
