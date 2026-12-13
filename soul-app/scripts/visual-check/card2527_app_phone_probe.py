@@ -8,8 +8,10 @@ THEMES = ['light', 'dark']
 HEIGHTS = {390: 844, 360: 780}
 ENTRY = 'section=entryShell&safeArea=fixture'
 SCENARIO = 'band'
+SAMPLE12 = 'band12'
 QUERY = 'sample'
 TOTAL = 120
+BAND12 = 12
 AUTH_ROUTE = '**/api/auth/status'
 FIRST = '공개 띠 세션 1'
 SECOND = '공개 띠 세션 2'
@@ -75,14 +77,19 @@ ALLOW = (
         'selector': 'console',
         'why': '피드 견본이 외부 초상화 주소를 불러 이름 풀이에 실패한다. 결과 띠와 무관한 기존 견본 자원이다.',
     },
+    {
+        'rule': 'contrast',
+        'selector': '[data-testid="user-message-text"]',
+        'why': '대상 밖 기존 결함: 사용자 말풍선은 흰 글자와 accent 바탕을 쓰는 기존 UserMessage 조합이다. 이 카드에서 말풍선 색을 바꾸지 않는다.',
+    },
 )
 
 
-def open_search(page, ctx, query=QUERY):
+def open_search(page, ctx, query=QUERY, sample=SCENARIO):
     page.set_viewport_size({'width': ctx['width'], 'height': HEIGHTS[ctx['width']]})
     theme = '&theme=dark' if ctx['theme'] == 'dark' else ''
     page.goto(
-        f"{ctx['base_url']}/assets/ios-components/index.html?{ENTRY}&searchSample={SCENARIO}{theme}",
+        f"{ctx['base_url']}/assets/ios-components/index.html?{ENTRY}&searchSample={sample}{theme}",
         wait_until='load',
     )
     page.wait_for_timeout(2600)
@@ -123,8 +130,8 @@ def find_row(page, title, to_end=False):
     raise AssertionError(f'행을 찾지 못했습니다: {title}')
 
 
-def open_band(page, ctx, title, to_end=False):
-    open_search(page, ctx)
+def open_band(page, ctx, title, to_end=False, sample=SCENARIO):
+    open_search(page, ctx, sample=sample)
     for attempt in range(4):
         target = find_row(page, title, to_end=to_end and attempt == 0)
         try:
@@ -222,50 +229,138 @@ def assert_band(page, ctx, band):
     assert clipped == [], clipped
 
 
+def arrival_bubble(page, ordinal):
+    return page.locator('[data-testid="user-message-bubble"]').filter(
+        visible=True,
+    ).filter(has_text=f'공개 띠 세션 {ordinal}의 도착 지점입니다').first
+
+
+def assert_highlighted(bubble):
+    border = bubble.evaluate(
+        '''el => ({
+            width: getComputedStyle(el).borderTopWidth,
+            color: getComputedStyle(el).borderTopColor,
+            style: getComputedStyle(el).borderTopStyle,
+        })'''
+    )
+    assert border['width'] == '2px', border
+    assert border['style'] == 'solid', border
+    assert border['color'] not in ('rgba(0, 0, 0, 0)', 'transparent'), border
+
+
+def assert_marked_query(bubble):
+    marked = bubble.evaluate(
+        '''el => [...el.querySelectorAll('*')]
+            .filter(node => node.children.length === 0 && node.textContent.trim() === 'sample')
+            .filter(node => getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)')
+            .map(node => node.textContent)'''
+    )
+    assert marked, '도착한 말풍선에 검색어 표시가 없습니다.'
+
+
+def chat_composer_top(page):
+    composer = page.get_by_test_id('chat-composer-text-input').filter(visible=True).first
+    expect(composer).to_be_visible(timeout=8000)
+    box = composer.bounding_box()
+    assert box, box
+    return box['y']
+
+
+def assert_bubble_in_chat(page, band, bubble, label):
+    expect(bubble).to_be_visible(timeout=8000)
+    box = bubble.bounding_box()
+    band_box = band.bounding_box()
+    composer_top = chat_composer_top(page)
+    assert box and band_box, (label, box, band_box)
+    assert box['y'] >= band_box['y'] + band_box['height'] - 1, (label, box, band_box)
+    assert box['y'] + box['height'] <= composer_top + 1, (label, box, composer_top)
+
+
+def chat_scroll_top(bubble):
+    return bubble.evaluate(
+        '''el => {
+            let node = el
+            while (node) {
+                if (node.scrollHeight > node.clientHeight + 1) return node.scrollTop
+                node = node.parentElement
+            }
+            return null
+        }'''
+    )
+
+
+def scroll_chat(page, band, delta=1400):
+    band_box = band.bounding_box()
+    assert band_box, band_box
+    composer_top = chat_composer_top(page)
+    page.mouse.move(ctx_width(page) / 2, (band_box['y'] + band_box['height'] + composer_top) / 2)
+    page.mouse.wheel(0, delta)
+    page.wait_for_timeout(900)
+
+
+def ctx_width(page):
+    return page.evaluate('window.innerWidth')
+
+
+def assert_no_missing_record(page):
+    assert page.get_by_text('최근 3쪽에서 위치를 찾지 못했어요').filter(visible=True).count() == 0
+    assert page.get_by_text('위치를 찾지 못했어요').filter(visible=True).count() == 0
+
+
 def arrival(page, ctx):
-    open_band(page, ctx, FIRST)
-    band = page.get_by_test_id('search-result-band').filter(visible=True).first
+    band = open_band(page, ctx, FIRST, sample=SAMPLE12)
     assert_band(page, ctx, band)
-    assert position_matches(band, 1), band_label(band, 'search-band-position')
+    assert position_matches(band, 1, BAND12), band_label(band, 'search-band-position')
     assert evidence_matches(band, 1, 6), band_label(band, 'search-band-evidence')
-    return band
+    bubble = arrival_bubble(page, 1)
+    assert_bubble_in_chat(page, band, bubble, '도착 말풍선')
+    assert_highlighted(bubble)
+    assert_marked_query(bubble)
+    assert_no_missing_record(page)
+    return None
 
 
 def first(page, ctx):
-    open_band(page, ctx, FIRST)
-    band = page.get_by_test_id('search-result-band').filter(visible=True).first
+    band = open_band(page, ctx, FIRST, sample=SAMPLE12)
     assert_band(page, ctx, band)
+    assert position_matches(band, 1, BAND12), band_label(band, 'search-band-position')
     expect(band.get_by_test_id('search-band-previous')).to_have_attribute('aria-disabled', 'true')
     assert band.get_by_test_id('search-band-next').get_attribute('aria-disabled') != 'true'
-    return band
+    return None
 
 
 def last(page, ctx):
-    open_band(page, ctx, LAST, to_end=True)
-    band = page.get_by_test_id('search-result-band').filter(visible=True).first
+    band = open_band(page, ctx, LAST, to_end=True)
     assert_band(page, ctx, band)
     assert position_matches(band, TOTAL), band_label(band, 'search-band-position')
     assert band.get_by_test_id('search-band-previous').get_attribute('aria-disabled') != 'true'
     expect(band.get_by_test_id('search-band-next')).to_have_attribute('aria-disabled', 'true')
-    return band
+    return None
 
 
 def next_session(page, ctx):
-    open_band(page, ctx, THIRD)
-    band = page.get_by_test_id('search-result-band').filter(visible=True).first
-    assert position_matches(band, 3), band_label(band, 'search-band-position')
+    band = open_band(page, ctx, THIRD, sample=SAMPLE12)
+    assert position_matches(band, 3, BAND12), band_label(band, 'search-band-position')
     band.get_by_test_id('search-band-next').click()
     page.wait_for_timeout(1500)
     band = page.get_by_test_id('search-result-band').filter(visible=True).first
     assert_band(page, ctx, band)
-    assert position_matches(band, 4), band_label(band, 'search-band-position')
+    assert position_matches(band, 4, BAND12), band_label(band, 'search-band-position')
     expect(page.get_by_test_id('phone-chat-title').filter(visible=True).first).to_contain_text(FOURTH)
-    return band
+    bubble = arrival_bubble(page, 4)
+    assert_bubble_in_chat(page, band, bubble, '다음 세션 첫 일치')
+    assert_highlighted(bubble)
+    page.get_by_test_id('chat-back-button').click()
+    page.wait_for_timeout(1500)
+    field = page.get_by_test_id('session-search-input').filter(visible=True).first
+    expect(field).to_be_visible()
+    expect(field).to_have_value(QUERY)
+    expect(page.get_by_test_id('search-result-band').filter(visible=True)).to_have_count(0)
+    return None
 
 
 def evidence(page, ctx):
-    open_band(page, ctx, FIRST)
-    band = page.get_by_test_id('search-result-band').filter(visible=True).first
+    band = open_band(page, ctx, FIRST, sample=SAMPLE12)
     band.get_by_test_id('search-band-evidence').click()
     sheet = page.get_by_test_id('search-band-evidence-match').filter(visible=True)
     expect(sheet.first).to_be_visible(timeout=5000)
@@ -291,7 +386,7 @@ def evidence(page, ctx):
     for index in range(sheet.count()):
         box = sheet.nth(index).bounding_box()
         assert box and box['x'] >= -1 and box['x'] + box['width'] <= viewport['width'] + 1, (index, box)
-    return page.get_by_test_id('app-modal-viewport').filter(visible=True).last
+    return None
 
 
 def focus_inside_modal(page):
@@ -306,8 +401,7 @@ def focus_inside_modal(page):
 
 
 def sheet_keys(page, ctx):
-    open_band(page, ctx, FIRST)
-    band = page.get_by_test_id('search-result-band').filter(visible=True).first
+    band = open_band(page, ctx, FIRST, sample=SAMPLE12)
     band.get_by_test_id('search-band-evidence').click()
     sheet = page.get_by_test_id('search-band-evidence-match').filter(visible=True)
     expect(sheet.first).to_be_visible(timeout=5000)
@@ -326,12 +420,11 @@ def sheet_keys(page, ctx):
         }'''
     )
     assert restored, page.evaluate('document.activeElement && document.activeElement.outerHTML.slice(0, 160)')
-    return band
+    return None
 
 
 def evidence_select(page, ctx):
-    open_band(page, ctx, FIRST)
-    band = page.get_by_test_id('search-result-band').filter(visible=True).first
+    band = open_band(page, ctx, FIRST, sample=SAMPLE12)
     assert evidence_matches(band, 1, 6), band_label(band, 'search-band-evidence')
     band.get_by_test_id('search-band-evidence').click()
     sheet = page.get_by_test_id('search-band-evidence-match').filter(visible=True)
@@ -341,50 +434,68 @@ def evidence_select(page, ctx):
     expect(page.get_by_test_id('search-band-evidence-match').filter(visible=True)).to_have_count(0)
     band = page.get_by_test_id('search-result-band').filter(visible=True).first
     assert evidence_matches(band, 3, 6), band_label(band, 'search-band-evidence')
-    return band
+    bubble = page.locator('[data-testid="assistant-message-bubble"]').filter(
+        visible=True,
+    ).filter(has_text='공개 띠 첫 세션의 응답입니다').first
+    assert_bubble_in_chat(page, band, bubble, '근거 셋째 일치 말풍선')
+    assert_highlighted(bubble)
+    return None
 
 
 def single(page, ctx):
-    band_element = open_band(page, ctx, SECOND)
+    band_element = open_band(page, ctx, SECOND, sample=SAMPLE12)
     assert band_element.get_by_test_id('search-band-evidence').count() == 0
-    assert position_matches(band_element, 2), band_label(band_element, 'search-band-position')
+    assert position_matches(band_element, 2, BAND12), band_label(band_element, 'search-band-position')
     assert_band(page, ctx, band_element)
-    return band_element
+    return None
 
 
 def name_only(page, ctx):
-    band_element = open_band(page, ctx, SIXTH)
+    band_element = open_band(page, ctx, SIXTH, sample=SAMPLE12)
     position = band_element.get_by_test_id('search-band-position')
     assert position.get_attribute('role') is None, position.get_attribute('role')
     assert position.get_attribute('aria-label') is None, position.get_attribute('aria-label')
-    assert position_matches(band_element, 6), band_label(band_element, 'search-band-position')
+    assert position_matches(band_element, 6, BAND12), band_label(band_element, 'search-band-position')
     assert band_element.get_by_test_id('search-band-evidence').count() == 0
     assert_band(page, ctx, band_element)
-    return band_element
+    return None
 
 
 def two_digit(page, ctx):
     band_element = open_band(page, ctx, TWELFTH)
     assert position_matches(band_element, 12), band_label(band_element, 'search-band-position')
     assert_band(page, ctx, band_element)
-    return band_element
+    return None
 
 
 def shift_free(page, ctx):
-    first_band = first(page, ctx)
-    before = button_boxes(first_band)
-    last_band = last(page, ctx)
-    after = button_boxes(last_band)
+    band = open_band(page, ctx, FIRST)
+    assert_band(page, ctx, band)
+    before = button_boxes(band)
+    band = open_band(page, ctx, LAST, to_end=True)
+    assert_band(page, ctx, band)
+    after = button_boxes(band)
     assert_no_shift(before, after)
+    return None
 
 
 def closed(page, ctx):
-    band_element = open_band(page, ctx, FIRST)
-    band_element.get_by_test_id('search-band-close').click()
-    page.wait_for_timeout(800)
+    band = open_band(page, ctx, FIRST, sample=SAMPLE12)
+    bubble = arrival_bubble(page, 1)
+    assert_bubble_in_chat(page, band, bubble, '닫기 전 도착 말풍선')
+    before = chat_scroll_top(bubble)
+    band.get_by_test_id('search-band-close').click()
+    page.wait_for_timeout(900)
     expect(page.get_by_test_id('search-result-band').filter(visible=True)).to_have_count(0)
     expect(page.get_by_test_id('phone-chat-header').filter(visible=True).first).to_be_visible()
-    return page.get_by_test_id('phone-chat-header').filter(visible=True).first
+    bubble = arrival_bubble(page, 1)
+    after = chat_scroll_top(bubble)
+    assert before is not None and after is not None, (before, after)
+    assert abs(after - before) <= 2, (before, after)
+    border = bubble.evaluate('el => getComputedStyle(el).borderTopWidth')
+    assert border != '2px', border
+    assert_no_missing_record(page)
+    return None
 
 
 def back_list(page, ctx):
@@ -415,7 +526,7 @@ def back_list(page, ctx):
 
 
 def keyboard(page, ctx):
-    band_element = open_band(page, ctx, FIRST)
+    band_element = open_band(page, ctx, FIRST, sample=SAMPLE12)
     composer = page.get_by_test_id('chat-composer-text-input').filter(visible=True).first
     expect(composer).to_be_visible(timeout=5000)
     composer.focus()
@@ -425,7 +536,43 @@ def keyboard(page, ctx):
     box = band_element.bounding_box()
     assert box and box['y'] + box['height'] <= HEIGHTS[ctx['width']] + 1, box
     assert_band(page, ctx, band_element)
-    return band_element
+    return None
+
+
+def words(page, ctx):
+    band = open_band(page, ctx, THIRD, sample=SAMPLE12)
+    assert_band(page, ctx, band)
+    assert position_matches(band, 3, BAND12), band_label(band, 'search-band-position')
+    assert evidence_matches(band, 1, 6), band_label(band, 'search-band-evidence')
+    if ctx['width'] == 390:
+        position = band_label(band, 'search-band-position')
+        evidence_label = band_label(band, 'search-band-evidence')
+        assert '세션' in position, position
+        assert '근거' in evidence_label, evidence_label
+    return None
+
+
+def rescroll(page, ctx):
+    band = open_band(page, ctx, FIRST, sample=SAMPLE12)
+    bubble = arrival_bubble(page, 1)
+    assert_bubble_in_chat(page, band, bubble, '재스크롤 전 도착 말풍선')
+    scroll_chat(page, band, 1400)
+    band.get_by_test_id('search-band-position').click()
+    page.wait_for_timeout(1500)
+    bubble = arrival_bubble(page, 1)
+    assert_bubble_in_chat(page, band, bubble, '스크롤 뒤 도착 말풍선')
+    page.get_by_test_id('phone-tab-FolderTab').filter(visible=True).first.click()
+    page.wait_for_timeout(900)
+    page.get_by_test_id('phone-tab-FeedTab').filter(visible=True).first.click()
+    page.wait_for_timeout(1500)
+    band = page.get_by_test_id('search-result-band').filter(visible=True).first
+    expect(band).to_be_visible(timeout=8000)
+    band.get_by_test_id('search-band-position').click()
+    page.wait_for_timeout(1500)
+    bubble = arrival_bubble(page, 1)
+    assert_bubble_in_chat(page, band, bubble, '다른 탭 뒤 도착 말풍선')
+    assert_highlighted(bubble)
+    return None
 
 
 def auth(context, ctx):
@@ -445,8 +592,10 @@ def scenario(probe):
     probe.state('band-evidence-select', evidence_select, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('band-single', single, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('band-name-only', name_only, widths=[390], themes=['light'], allow=ALLOW)
-    probe.state('band-two-digit', two_digit, widths=[390], themes=['light'], allow=ALLOW)
+    probe.state('band-two-digit', two_digit, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('band-shift-free', shift_free, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('band-closed', closed, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('band-back-list', back_list, widths=[390], themes=['light'], allow=ALLOW)
     probe.state('band-keyboard', keyboard, widths=[390], themes=['light'], allow=ALLOW)
+    probe.state('band-words', words, widths=WIDTHS, themes=THEMES, allow=ALLOW)
+    probe.state('band-rescroll', rescroll, widths=[390], themes=['light'], allow=ALLOW)

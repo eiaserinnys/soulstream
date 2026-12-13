@@ -73,10 +73,17 @@ export function ChatScreen({ route, navigation }: Props) {
   const focusEventId = route.params?.focusEventId ?? null;
   const focusTargetRef = useRef({ sessionId, eventId: focusEventId });
   focusTargetRef.current = { sessionId, eventId: focusEventId };
-  const handleFocusEventHandled = useCallback((handledSessionId: string, handledEventId: number) => {
+  const handleFocusEventHandled = useCallback((handledSessionId: string) => {
     const current = focusTargetRef.current;
-    if (current.sessionId !== handledSessionId || current.eventId !== handledEventId) return;
+    if (current.sessionId !== handledSessionId || current.eventId == null) return;
     navigation.setParams({ focusEventId: undefined });
+  }, [navigation]);
+  const handleCloseSearchBand = useCallback(() => {
+    useSearchStore.getState().endSearchExploration();
+    useSearchStore.getState().clearArrival();
+    if (focusTargetRef.current.eventId != null) {
+      navigation.setParams({ focusEventId: undefined });
+    }
   }, [navigation]);
   const storyOpenRequestId = route.params?.storyOpenRequestId ?? null;
   const [storyExpanded, setStoryExpanded] = React.useState(false);
@@ -157,6 +164,7 @@ export function ChatScreen({ route, navigation }: Props) {
       <SearchResultBand
         sessionId={sessionId}
         onBackToList={() => openPreviousPhonePanel(navigation, resolveReturnTab())}
+        onClose={handleCloseSearchBand}
         onOpenSession={(targetSessionId, eventId, storyOpenRequestId) => {
           openPhoneChat(navigation, targetSessionId, eventId, storyOpenRequestId);
         }}

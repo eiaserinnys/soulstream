@@ -26,6 +26,7 @@ import { useSearchStore } from '../../store/searchStore';
 interface SearchResultBandProps {
   sessionId: string;
   onBackToList(): void;
+  onClose(): void;
   onOpenSession: SearchOpenSession;
 }
 
@@ -36,14 +37,13 @@ interface SearchResultBandProps {
 export function SearchResultBand({
   sessionId,
   onBackToList,
+  onClose,
   onOpenSession,
 }: SearchResultBandProps) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const exploration = useSearchStore((state) => state.searchExploration);
-  const endSearchExploration = useSearchStore((state) => state.endSearchExploration);
-  const clearArrival = useSearchStore((state) => state.clearArrival);
   const setArrival = useSearchStore((state) => state.setArrival);
   const [evidenceVisible, setEvidenceVisible] = useState(false);
   const [bandWidth, setBandWidth] = useState<number | null>(null);
@@ -90,7 +90,7 @@ export function SearchResultBand({
   const slotFor = (textWidth: number | undefined) =>
     textWidth === undefined
       ? undefined
-      : Math.max(t.hitTarget.min, textWidth + textButtonExtra);
+      : Math.max(t.hitTarget.min, Math.ceil(textWidth + textButtonExtra) + 1);
   const listWidth = measured.list;
   const fullPositionSlot = slotFor(measured.positionFull);
   const fullEvidenceSlot = slotFor(measured.evidenceFull);
@@ -141,9 +141,8 @@ export function SearchResultBand({
 
   const closeBand = useCallback(() => {
     setEvidenceVisible(false);
-    endSearchExploration();
-    clearArrival();
-  }, [clearArrival, endSearchExploration]);
+    onClose();
+  }, [onClose]);
 
   const selectMatch = useCallback((matchIndex: number) => {
     if (exploration === null || context === null) return;

@@ -1,14 +1,16 @@
 import { createApiRequestContext } from '../api/clientCore';
 import { createSearchEndpoints } from '../api/searchEndpoints';
 import type { Session } from '../api/types';
+import {
+  BAND12_SESSION_COUNT,
+  BAND_SESSION_COUNT,
+  bandEvidence,
+  bandSessionId,
+  bandSessionTitle,
+} from './band-search-fixtures';
 import { entryShellFolders, entryShellSessions } from './fixtures';
 
-type EvidenceSample = {
-  source: string;
-  event_id: number | null;
-  excerpt: string;
-  event_type: string | null;
-};
+type EvidenceSample = ReturnType<typeof bandEvidence>[number];
 
 function projection(
   sessionId: string,
@@ -48,16 +50,6 @@ function projection(
 
 function sampleSession(id: string, displayName: string, overrides: Partial<Session> = {}): Session {
   return { ...entryShellSessions[0], agentSessionId: id, displayName, ...overrides };
-}
-
-const BAND_SESSION_COUNT = 120;
-
-function bandSessionId(index: number): string {
-  return `public-band-${String(index + 1).padStart(3, '0')}`;
-}
-
-function bandSessionTitle(index: number): string {
-  return `공개 띠 세션 ${index + 1}`;
 }
 
 const bandSessions: Session[] = Array.from({ length: BAND_SESSION_COUNT }, (_, index) =>
@@ -145,29 +137,11 @@ function latePayload() {
   };
 }
 
-function bandEvidence(index: number): EvidenceSample[] {
-  if (index === 0) {
-    return [
-      { source: 'message', event_id: 41, excerpt: '공개 띠 첫 세션의 sample 대화', event_type: 'user_message' },
-      { source: 'message', event_id: 42, excerpt: 'sample에 대한 공개 띠 첫 세션의 응답입니다. 발췌가 길어 두 줄로 접히는지 확인하는 문장이 이어집니다.', event_type: 'assistant_message' },
-      { source: 'tool', event_id: 43, excerpt: 'sample 도구 실행 기록 https://example.invalid/very/long/path/with/many/segments/that/keeps/going/and/going/sample.txt', event_type: 'tool_result' },
-      { source: 'message', event_id: 44, excerpt: 'sample 생각의 갈래에서 이어진 공개 띠 첫 세션의 발췌', event_type: 'thinking' },
-      { source: 'message', event_id: 45, excerpt: 'sample 요약 글에서 가져온 공개 띠 첫 세션의 발췌', event_type: 'assistant_message' },
-    ];
-  }
-  if (index === 2) {
-    return [
-      { source: 'message', event_id: 61, excerpt: '공개 띠 셋째 세션의 sample 대화', event_type: 'user_message' },
-    ];
-  }
-  return [];
-}
-
-function bandPayload() {
+function bandPayload(sessionCount: number) {
   const sample = matchPayload();
   return {
     ...sample,
-    session_results: Array.from({ length: BAND_SESSION_COUNT }, (_, index) => {
+    session_results: Array.from({ length: sessionCount }, (_, index) => {
       const nameOnly = index === 5;
       return projection(
         bandSessionId(index),
@@ -175,7 +149,7 @@ function bandPayload() {
         nameOnly ? '이름으로만 찾은 공개 세션' : `공개 띠 발췌 ${index + 1}에서 찾은 sample`,
         0,
         'completed',
-        { nameOnly, evidence: bandEvidence(index) },
+        { nameOnly, eventType: 'user_message', evidence: bandEvidence(index) },
       );
     }),
     results: [],
@@ -211,6 +185,7 @@ export function searchSampleApi() {
     && scenario !== 'late'
     && scenario !== 'loading'
     && scenario !== 'band'
+    && scenario !== 'band12'
   ) {
     return {};
   }
@@ -240,10 +215,12 @@ export function searchSampleApi() {
       const payload = titleLayout
         ? titleLayoutPayload()
         : scenario === 'band'
-          ? bandPayload()
-          : scenario === 'late' && expanded
-            ? latePayload()
-            : matchPayload();
+          ? bandPayload(BAND_SESSION_COUNT)
+          : scenario === 'band12'
+            ? bandPayload(BAND12_SESSION_COUNT)
+            : scenario === 'late' && expanded
+              ? latePayload()
+              : matchPayload();
       if (scenario === 'late' && expanded) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }

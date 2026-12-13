@@ -164,7 +164,7 @@ export function ChatBody({
     agentSessionId, nodeId, agentName, agentPortraitUrl, displayName: displayName ?? null, userName, userPortraitUrl,
   }, [agentSessionId, nodeId, agentName, agentPortraitUrl, displayName, userName, userPortraitUrl]);
   const [snapshotGeneration, setSnapshotGeneration] = useState(0);
-  const [focusExhausted, setFocusExhausted] = useState(false);
+  const [exhaustedFocusKey, setExhaustedFocusKey] = useState<string | null>(null);
   const [findMoreToken, setFindMoreToken] = useState(0);
   const [visibleItemKeys, setVisibleItemKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -202,7 +202,7 @@ export function ChatBody({
     setVisibleItemKeys(new Set(keys));
   }, []);
   const handleFindMore = useCallback(() => {
-    setFocusExhausted(false);
+    setExhaustedFocusKey(null);
     setFindMoreToken((token) => token + 1);
   }, []);
   const appForeground = useAppForegroundLifecycle();
@@ -467,6 +467,7 @@ export function ChatBody({
   if (focusSearchRef.current.key !== focusKey) {
     focusSearchRef.current = { key: focusKey, pages: 0, startedAt: Date.now() };
   }
+  const focusExhausted = focusKey !== null && exhaustedFocusKey === focusKey;
   const showJumpToMatch = highlightedItemKey !== null
     && focusEventIndex >= 0
     && !visibleItemKeys.has(highlightedItemKey);
@@ -527,14 +528,14 @@ export function ChatBody({
       || hasFetchError
     ) return;
     if (reachedTop) {
-      setFocusExhausted(true);
+      setExhaustedFocusKey(focusKey);
       return;
     }
     // 검색 결과를 여는 것은 명시적인 과거 탐색이다. 한 번에 3쪽, 3초까지만
     // 더 불러오고 네트워크 오류는 기존 재시도 UI에 맡긴다.
     const search = focusSearchRef.current;
     if (search.pages >= 3 || Date.now() - search.startedAt >= 3000) {
-      setFocusExhausted(true);
+      setExhaustedFocusKey(focusKey);
       return;
     }
     search.pages += 1;
@@ -560,13 +561,14 @@ export function ChatBody({
       0,
       3000 - (Date.now() - focusSearchRef.current.startedAt),
     );
-    const timer = setTimeout(() => setFocusExhausted(true), remaining);
+    const timer = setTimeout(() => setExhaustedFocusKey(focusKey), remaining);
     return () => clearTimeout(timer);
   }, [
     effectiveFocusEventId,
     findMoreToken,
     focusEventIndex,
     focusExhausted,
+    focusKey,
   ]);
 
   useEffect(() => {

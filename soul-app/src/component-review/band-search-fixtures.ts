@@ -1,0 +1,75 @@
+import type { HistoricalMessage } from '../api/historyTypes';
+
+export type EvidenceSample = {
+  source: string;
+  event_id: number | null;
+  excerpt: string;
+  event_type: string | null;
+};
+
+export const BAND_SESSION_COUNT = 120;
+export const BAND12_SESSION_COUNT = 12;
+
+export function bandSessionId(index: number): string {
+  return `public-band-${String(index + 1).padStart(3, '0')}`;
+}
+
+export function bandSessionTitle(index: number): string {
+  return `공개 띠 세션 ${index + 1}`;
+}
+
+const LONG_URL = 'https://example.invalid/very/long/path/with/many/segments/that/keeps/going/and/going/sample.txt';
+
+function evidenceSamples(label: string): EvidenceSample[] {
+  return [
+    { source: 'message', event_id: 9, excerpt: `${label}의 sample 대화`, event_type: 'user_message' },
+    { source: 'message', event_id: 8, excerpt: `sample에 대한 ${label}의 응답입니다. 발췌가 길어 두 줄로 접히는지 확인하는 문장이 이어집니다.`, event_type: 'assistant_message' },
+    { source: 'message', event_id: 7, excerpt: `sample 도구 실행 기록 ${LONG_URL}`, event_type: 'user_message' },
+    { source: 'message', event_id: 6, excerpt: `sample 생각의 갈래에서 이어진 ${label}의 발췌`, event_type: 'assistant_message' },
+    { source: 'message', event_id: 5, excerpt: `sample 요약 글에서 가져온 ${label}의 발췌`, event_type: 'user_message' },
+  ];
+}
+
+const FIRST_EVIDENCE = evidenceSamples('공개 띠 첫 세션');
+const THIRD_EVIDENCE = evidenceSamples('공개 띠 셋째 세션');
+
+export function bandEvidence(index: number): EvidenceSample[] {
+  if (index === 0) return FIRST_EVIDENCE;
+  if (index === 2) return THIRD_EVIDENCE;
+  return [];
+}
+
+const BAND_DIALOGUE_IDS = Array.from({ length: 11 }, (_, index) => index + 1);
+const BAND_SESSION_ID = /^public-band-(\d{3})$/;
+
+function dialogueEventType(id: number): string {
+  return id === 11 || id % 2 === 1 ? 'user_message' : 'assistant_message';
+}
+
+function dialogueText(ordinal: number, id: number): string {
+  return id === 11
+    ? `공개 띠 세션 ${ordinal}의 도착 지점입니다. sample 낱말이 이 대화에 있습니다.`
+    : `공개 띠 세션 ${ordinal}의 ${id}번째 대화입니다. 앞뒤 대화가 화면 한 장을 넘는지 확인합니다.`;
+}
+
+/** 결과 띠가 여는 표본 세션의 대화. 일치 이벤트와 앞뒤 대화를 함께 둔다. */
+export function bandDialogueMessages(sessionId: string): HistoricalMessage[] | null {
+  const matched = BAND_SESSION_ID.exec(sessionId);
+  if (matched === null) return null;
+  const ordinal = Number(matched[1]);
+  const evidence = new Map(
+    bandEvidence(ordinal - 1).map((sample) => [sample.event_id, sample]),
+  );
+  return [...BAND_DIALOGUE_IDS].sort((left, right) => right - left).map((id) => {
+    const sample = evidence.get(id);
+    return {
+      id,
+      parent_event_id: id === 1 ? null : id - 1,
+      event_type: sample?.event_type ?? dialogueEventType(id),
+      payload: {
+        text: sample?.excerpt ?? dialogueText(ordinal, id),
+      },
+      created_at: `2026-11-30T02:${String(id % 60).padStart(2, '0')}:00Z`,
+    };
+  });
+}
