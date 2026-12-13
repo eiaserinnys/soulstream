@@ -23,7 +23,7 @@ import { V3GlobalToolbar } from './V3GlobalToolbar';
 import { PersistentSessionChoiceRow, PersistentSessionSwitch } from './PersistentSessionEntry';
 import { PersistentSessionTaskList, groupPersistentSessionTasks } from './PersistentSessionTaskList';
 import { useCardDeskList } from './use-card-desk-list';
-import { usePersistentNoticeOpen } from './notification-open';
+import { useNoticeTargetFocus, usePersistentNoticeOpen } from './notification-open';
 import { PersistentCardNotice } from './PersistentCardNotice';
 import { PersistentSessionWeeklyUsage } from './PersistentSessionWeeklyUsage';
 import { useUsageSummary } from '../hooks/useUsageSummary';
@@ -261,29 +261,16 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   useBrowserNoticeOpener(persistentNotice.openNotice);
   useNotification(true);
   const focusMain = useCallback(() => {
-    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })));
   }, []);
-  useEffect(() => {
-    if (!selectedCardId) return;
-    let frame = 0;
-    let attempts = 0;
-    const focus = () => {
-      const workspace = document.querySelector<HTMLElement>('[data-testid="persistent-session-screen"] [data-testid="v3-card-workspace"]');
-      if (!workspace) {
-        if (++attempts < 60) frame = requestAnimationFrame(focus);
-        return;
-      }
-      const chatView = mobileMode && mobileTab === 'chat';
-      const target = chatView
-        ? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] textarea:not(:disabled)')
-          ?? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] button')
-        : workspace.querySelector<HTMLElement>('[data-card-close]');
-      if (target) { target.focus({ preventScroll: true }); return; }
-      if (++attempts < 60) frame = requestAnimationFrame(focus);
-    };
-    frame = requestAnimationFrame(focus);
-    return () => cancelAnimationFrame(frame);
-  }, [selectedCardId, mobileMode, mobileTab]);
+  const resolveNoticeFocus = useCallback((): HTMLElement | null => {
+    if (!mobileMode || mobileTab !== 'chat') return null;
+    const workspace = document.querySelector<HTMLElement>('[data-testid="persistent-session-screen"] [data-testid="v3-card-workspace"]');
+    if (!workspace) return null;
+    return workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] textarea:not(:disabled)')
+      ?? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] button');
+  }, [mobileMode, mobileTab]);
+  useNoticeTargetFocus(persistentNotice.focusSequence, resolveNoticeFocus);
   const { membership, unreadIds, markSeen, markAllSeen, openCard: openTaskCard, openNotice: openNoticeCard } = useCardDeskList(user?.email, selectedCardId, showCard);
   const taskListUnread = groupPersistentSessionTasks(membership.cards, t).some(group => group.cards.some(card => unreadIds.has(card.id)));
   const dashboardLinkOpeners = useMemo(() => ({
@@ -295,12 +282,13 @@ function PersistentSessionContent({ sessionId }: { sessionId?: string }) {
   }), [openTaskCard]);
   useRegisterDashboardLinkOpeners(dashboardLinkOpeners);
   const closeCardWorkspace = useCallback(() => {
+    const fromNotice = persistentNotice.takeNoticeClose(selectedCardId, overlaySessionId);
     setSelectedCardId(null);
     setOverlaySessionSelection(null);
     setResolvedOverlaySession(null);
     setMobileTab('today');
-    focusMain();
-  }, [focusMain]);
+    if (fromNotice) focusMain();
+  }, [focusMain, overlaySessionId, persistentNotice.takeNoticeClose, selectedCardId]);
   const selectOverlaySession = useCallback((summary: SessionSummary, selection?: CardSessionSelection) => {
     if (!selectedCardId) return;
     setOverlaySessionSelection({ cardId: selectedCardId, sessionId: summary.agentSessionId });

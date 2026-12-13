@@ -50,7 +50,7 @@ import { useV3LiveDataPlane } from "./use-v3-live-data-plane";
 import { useV3DashboardMutations } from "./use-v3-dashboard-mutations";
 import { useV3MutationProjection } from "./use-v3-mutation-projection";
 import { useV3SessionPanelController } from "./use-v3-session-panel-controller";
-import { takeCardBoardSessionOpen, useCardBoardNoticeOpen } from "./notification-open";
+import { takeCardBoardSessionOpen, useCardBoardNoticeOpen, useNoticeTargetFocus } from "./notification-open";
 import { useV3MainColumns } from "./use-v3-main-columns";
 import { useSessionNodeConnectivity } from "./use-session-node-connectivity";
 import { useProjectNavigationMutations } from "./use-project-navigation-mutations";
@@ -157,53 +157,27 @@ function V3DashboardContent() {
     if (sessionId) void noticeOpen.openNotice({ sessionId });
   }, [authLoading, isAuthenticated, noticeOpen.openNotice]);
   const focusMain = useCallback(() => {
-    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })));
   }, []);
-  useEffect(() => {
-    if (!cardNavigation.cardId) return;
-    let frame = 0;
-    let attempts = 0;
-    const focus = () => {
-      const workspace = document.querySelector<HTMLElement>('[data-testid="v3-card-workspace"]');
-      if (!workspace) {
-        if (++attempts < 60) frame = requestAnimationFrame(focus);
-        return;
-      }
-      const chatView = mobileMode && mobileTab === "chat";
-      const target = chatView
-        ? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] textarea:not(:disabled)')
-          ?? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] button')
-        : workspace.querySelector<HTMLElement>("[data-card-close]");
-      if (target) { target.focus({ preventScroll: true }); return; }
-      if (++attempts < 60) frame = requestAnimationFrame(focus);
-    };
-    frame = requestAnimationFrame(focus);
-    return () => cancelAnimationFrame(frame);
-  }, [cardNavigation.cardId, mobileMode, mobileTab]);
-  useEffect(() => {
-    if (cardNavigation.cardId || !chatOpen) return;
-    let frame = 0;
-    let attempts = 0;
-    const focus = () => {
-      const chat = document.querySelector<HTMLElement>('[data-testid="v3-standalone-session-chat"]');
-      if (!chat) {
-        if (++attempts < 60) frame = requestAnimationFrame(focus);
-        return;
-      }
-      if (chat.contains(document.activeElement)) return;
-      const target = chat.querySelector<HTMLElement>("textarea:not(:disabled)")
-        ?? chat.querySelector<HTMLElement>("button");
-      target?.focus({ preventScroll: true });
-    };
-    frame = requestAnimationFrame(focus);
-    return () => cancelAnimationFrame(frame);
-  }, [cardNavigation.cardId, chatOpen]);
+  const resolveNoticeFocus = useCallback((): HTMLElement | null => {
+    const workspace = document.querySelector<HTMLElement>('[data-testid="v3-card-workspace"]');
+    if (workspace) {
+      if (!mobileMode || mobileTab !== "chat") return null;
+      return workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] textarea:not(:disabled)')
+        ?? workspace.querySelector<HTMLElement>('[data-testid="v3-card-session-chat"] button');
+    }
+    const chat = document.querySelector<HTMLElement>('[data-testid="v3-standalone-session-chat"]');
+    if (!chat) return null;
+    return chat.querySelector<HTMLElement>("textarea:not(:disabled)") ?? chat.querySelector<HTMLElement>("button");
+  }, [mobileMode, mobileTab]);
+  useNoticeTargetFocus(noticeOpen.focusSequence, resolveNoticeFocus);
   const closeCardWorkspace = useCallback(() => {
+    const fromNotice = noticeOpen.takeNoticeClose(cardNavigation.cardId, cardNavigation.initialSessionId);
     cardNavigation.close();
     setChatOpen(false);
     setMobileTab(noticeOpen.consumeReturnTab(selectedFolderId ? "projects" : "today"));
-    focusMain();
-  }, [cardNavigation.close, focusMain, noticeOpen.consumeReturnTab, selectedFolderId]);
+    if (fromNotice) focusMain();
+  }, [cardNavigation.cardId, cardNavigation.close, cardNavigation.initialSessionId, focusMain, noticeOpen.consumeReturnTab, noticeOpen.takeNoticeClose, selectedFolderId]);
   const openStandaloneFromPanel = useCallback(() => {
     if (!mobileMode) return;
     noticeOpen.rememberReturnTab(mobileTab);
@@ -826,13 +800,14 @@ function V3DashboardContent() {
           folderMoveTargets={currentFolderEntries}
           onReturnToToday={returnToPlanner}
           onCloseWorkspace={() => {
+            const fromNotice = noticeOpen.takeNoticeClose(null, activeSessionKey);
             setChatOpen(false);
             setActiveSessionSummary(null);
             setActiveSession(null);
             if (!workspaceFolderEntry) {
               closeWorkspace();
               if (mobileMode) setMobileTab(noticeOpen.consumeReturnTab("today"));
-              focusMain();
+              if (fromNotice) focusMain();
             }
           }}
           onCloseChat={() => { if (mobileMode) switchMobileTab("task"); else setChatOpen(false); }}
