@@ -96,13 +96,21 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const [latestVisible,setLatestVisible]=useState(false);
  const [newReports,setNewReports]=useState(0);
  const [floatersHost,setFloatersHost]=useState<HTMLElement|null>(null);
- const openWorkGroups=useRef(new Set<string>()).current;
+ const [openWorkGroups,setOpenWorkGroups]=useState<ReadonlySet<string>>(()=>new Set());
+ const toggleWorkGroup=useCallback((id:string)=>setOpenWorkGroups(current=>{
+  const next=new Set(current);
+  if(next.has(id))next.delete(id);else next.add(id);
+  return next;
+ }),[]);
+ const workGroupMembers=useRef(new Map<string,readonly string[]>());
  const openedReferences=useRef<readonly CardAttachmentReference[]>([]);
  const imageTrigger=useRef<HTMLElement|null>(null);
  const attachmentRequest=useRef<AbortController|null>(null);
  const scrollHost=useRef<HTMLElement|null>(null);
  const chapterScroll=useRef<{key:string;top:number}|null>(null);
- const seamAnchor=useRef<{element:HTMLElement;top:number;received:number}|null>(null);
+ const releasePosition=useRef<(()=>void)|null>(null);
+ useLayoutEffect(()=>()=>releasePosition.current?.(),[card.id]);
+ const seamAnchor=useRef<{top:number;received:number;ids:ReadonlySet<string>}|null>(null);
  const reportsAndAnswers=(detail?.reports.length??0)+(detail?.comments??[]).filter(comment=>comment.kind!=="note"&&comment.authorKind==="agent").length;
  const lastActivity=useRef(reportsAndAnswers);
  const origin=typeof window==="undefined"?"http://localhost":window.location.origin;
@@ -230,7 +238,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   if(item.kind==="error-session")return [{id:item.id,kind:"error-session" as const,at:new Date(item.at).toISOString(),session:item.session}];
   if(item.kind==="milestone"){
    const delegated=sessions.find(session=>item.id===`session:${session.sessionId}`);
-   return [{id:item.id,kind:"special",at:new Date(item.at).toISOString(),body:delegated?<CardSessionLine session={delegated} onOpen={onOpenSessionById}/>:<p className="pas-rt-milestone" data-tone={item.tone}><span className="pas-rt-milestone-dot"/><span className="pas-rt-milestone-text">{item.text}</span></p>}];
+   return [{id:item.id,kind:"special",at:new Date(item.at).toISOString(),body:delegated?<CardSessionLine session={delegated} onOpen={onOpenSessionById}/>:<p className="pas-rt-milestone" data-tone={item.tone} data-now-id={item.id}><span className="pas-rt-milestone-dot"/><span className="pas-rt-milestone-text">{item.text}</span></p>}];
   }
   if(item.kind==="progress"){
    const markdownForEntry=(text:string)=>{
@@ -244,12 +252,18 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   const ids=item.kind==="request"?["request"]:item.kind==="comments"?item.comments.map(comment=>comment.id):item.kind==="report"?[item.report.id]:[`q-${item.question.id}`];
   return ids.flatMap(id=>byId.get(id)??[]);
  };
- const rendered=grouped.flatMap<StreamEntry>(item=>item.kind==="work-group"?[{id:item.id,kind:"special" as const,at:new Date(item.items[0]!.at).toISOString(),body:<CardWorkGroup id={item.id} openIds={openWorkGroups} count={item.items.length} earlier={item.earlier}>{item.items.flatMap(renderItem).map(entry=><div key={entry.id}>{entry.kind==="special"?entry.body:null}</div>)}</CardWorkGroup>}]:renderItem(item));
+ const workGroupMembersById=new Map<string,readonly string[]>();
+ const rendered=grouped.flatMap<StreamEntry>(item=>{
+  if(item.kind!=="work-group")return renderItem(item);
+  workGroupMembersById.set(item.id,item.items.map(entry=>entry.id));
+  return [{id:item.id,kind:"special" as const,at:new Date(item.items[0]!.at).toISOString(),body:<CardWorkGroup open={openWorkGroups.has(item.id)} onToggle={()=>toggleWorkGroup(item.id)} count={item.items.length} earlier={item.earlier}>{item.items.flatMap(renderItem).map(entry=><div key={entry.id}>{entry.kind==="special"?entry.body:null}</div>)}</CardWorkGroup>}];
+ });
+ workGroupMembers.current=workGroupMembersById;
  const included=new Set(rendered.map(entry=>entry.id));
  const lateAnswers=entries.filter(entry=>entry.kind==="answer"&&!included.has(entry.id));
  const timeOf=(entry:StreamEntry)=>Date.parse(entry.kind!=="special"&&entry.kind!=="error-session"&&entry.shownAt?entry.shownAt:entry.at)||0;
  return [...rendered,...lateAnswers].sort((a,b)=>timeOf(a)-timeOf(b));
- },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,activeQuestionId,onAppendQuestion,t,onOpenSessionById]);
+ },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,activeQuestionId,onAppendQuestion,t,onOpenSessionById,openWorkGroups,toggleWorkGroup]);
 
  const chapters=useMemo(()=>buildChapters(entries,card.title),[entries,card.title]);
  useEffect(()=>{setChapterOverrides(new Map());},[card.id]);
@@ -335,13 +349,78 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   const anchor=seamAnchor.current;
   if(!anchor)return;
   if(olderHistory?.status==="loading")return;
-  const received=detail?.nowHistory?.length??0;
-  if(olderHistory?.status==="error"||received===anchor.received){seamAnchor.current=null;return;}
+  const history=detail?.nowHistory??[];
+  if(olderHistory?.status==="error"||history.length===anchor.received){seamAnchor.current=null;return;}
   seamAnchor.current=null;
-  const element=timeline.current?.closest<HTMLElement>("[data-chronicle-scroll]");
-  if(!element||!anchor.element.isConnected)return;
-  const delta=anchor.element.getBoundingClientRect().top-anchor.top;
-  if(delta)element.scrollTop+=delta;
+  const newIds=new Set(history.filter(entry=>!anchor.ids.has(entry.id)).map(entry=>entry.id));
+  const members=workGroupMembers.current;
+  const affected=chapters.filter(chapter=>chapter.entries.some(entry=>newIds.has(entry.id)||(members.get(entry.id)??[]).some(id=>newIds.has(id))));
+  if(!affected.length)return;
+  const topChapter=affected[0]!;
+  const groupIds=new Set<string>();
+  for(const chapter of affected)for(const entry of chapter.entries){
+   const memberIds=members.get(entry.id);
+   if(memberIds?.some(id=>newIds.has(id)))groupIds.add(entry.id);
+  }
+  setChapterOverrides(current=>{
+   const next=new Map(current);
+   for(const chapter of affected)next.set(chapter.key,true);
+   return next;
+  });
+  if(groupIds.size)setOpenWorkGroups(current=>{
+   const next=new Set(current);
+   for(const id of groupIds)next.add(id);
+   return next;
+  });
+  const firstNewId=history.filter(entry=>newIds.has(entry.id)).sort((a,b)=>(Date.parse(a.at)||0)-(Date.parse(b.at)||0))[0]!.id;
+  const frame=requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   const host=timeline.current?.closest<HTMLElement>("[data-chronicle-scroll]");
+   if(!host||!timeline.current)return;
+   const hostRect=host.getBoundingClientRect();
+   const section=[...timeline.current.querySelectorAll<HTMLElement>("[data-chapter]")].find(node=>node.dataset.chapter===topChapter.key);
+   if(!section)return;
+   const start=host.scrollTop;
+   let target=start+section.getBoundingClientRect().top-anchor.top;
+   const seam=timeline.current.querySelector<HTMLElement>("[data-stream-seam]");
+   if(seam)target=Math.min(target,start+seam.getBoundingClientRect().top-hostRect.top);
+   const node=[...section.querySelectorAll<HTMLElement>("[data-now-id]")].find(element=>element.dataset.nowId===firstNewId);
+   if(node){
+    const sticky=section.querySelector<HTMLElement>("[data-chapter-open-head][data-sticky]");
+    const visibleTop=hostRect.top+(sticky?.offsetHeight??0);
+    const slot=host.querySelector<HTMLElement>("[data-chronicle-floaters-slot]");
+    const styles=getComputedStyle(slot??host);
+    const chipHeight=slot?.offsetHeight||parseFloat(styles.getPropertyValue("--v3-space-8"));
+    const visibleBottom=hostRect.bottom-chipHeight-parseFloat(styles.bottom);
+    const rect=node.getBoundingClientRect();
+    const projectedTop=start+rect.top-target;
+    if(projectedTop<visibleTop||projectedTop+rect.height>visibleBottom){
+     const group=node.closest(".pas-rt-notes")??node;
+     target=start+group.getBoundingClientRect().top-visibleTop;
+    }
+   }
+   host.scrollTop=Math.max(0,Math.min(target,host.scrollHeight-host.clientHeight));
+   if(!node||!host.firstElementChild||typeof ResizeObserver==="undefined")return;
+   const offset=()=>node.getBoundingClientRect().top-host.getBoundingClientRect().top;
+   const initial=offset();
+   let position=host.scrollTop;
+   const observer=new ResizeObserver(()=>{
+    if(!node.isConnected||Math.abs(host.scrollTop-position)>1)return release();
+    const shift=offset()-initial;
+    if(!shift)return;
+    host.scrollTop+=shift;
+    position=host.scrollTop;
+   });
+   const interactions=["pointerdown","keydown"];
+   const release=()=>{
+    observer.disconnect();
+    for(const type of interactions)host.removeEventListener(type,release,true);
+    releasePosition.current=null;
+   };
+   releasePosition.current=release;
+   for(const type of interactions)host.addEventListener(type,release,true);
+   observer.observe(host.firstElementChild);
+  }));
+  return ()=>cancelAnimationFrame(frame);
  },[detail?.nowHistory,olderHistory?.status]);
  useLayoutEffect(()=>{
   const bodies=[...timeline.current!.querySelectorAll<HTMLElement>('[data-fold-preview]')];
@@ -386,10 +465,9 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const received=detail?.nowHistory?.length??0;
  const remaining=olderHistory&&olderHistory.total!=null?olderHistory.total-received:0;
  const seam=olderHistory&&olderHistory.total!=null&&olderHistory.cursor!=null&&remaining>0?<StreamSeam remaining={remaining} status={olderHistory.status} onLoad={()=>{
-  const element=timeline.current?.closest<HTMLElement>("[data-chronicle-scroll]");
-  const viewTop=element?.getBoundingClientRect().top??0;
-  const anchor=timeline.current?[...timeline.current.querySelectorAll<HTMLElement>("[data-chapter]")].find(node=>node.getBoundingClientRect().bottom>viewTop+1):undefined;
-  seamAnchor.current=element&&anchor?{element:anchor,top:anchor.getBoundingClientRect().top,received}:null;
+  releasePosition.current?.();
+  const seamElement=timeline.current?.querySelector<HTMLElement>("[data-stream-seam]");
+  seamAnchor.current=seamElement?{top:seamElement.getBoundingClientRect().top,received,ids:new Set((detail?.nowHistory??[]).map(entry=>entry.id))}:null;
   olderHistory.onLoad();
  }}/>:null;
  const chapterBodies=chapters.map((chapter,index)=>{
@@ -416,9 +494,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  <CardImageViewer image={image} attachments={imageAttachments} attachmentStatus={viewerStatuses} returnFocus={imageTrigger.current} onClose={closeImage}/></>;
 }
 
-function CardWorkGroup({id,openIds,count,earlier,children}:{id:string;openIds:Set<string>;count:number;earlier?:boolean;children:ReactNode}) {
+function CardWorkGroup({open,onToggle,count,earlier,children}:{open:boolean;onToggle():void;count:number;earlier?:boolean;children:ReactNode}) {
  const {t}=useTranslation();
- const [open,setOpen]=useState(()=>openIds.has(id));
- const toggle=()=>{if(open)openIds.delete(id);else openIds.add(id);setOpen(!open);};
- return <div className="pas-rt-notes"><button type="button" className="pas-rt-notes-toggle" aria-expanded={open} onClick={toggle}>{t(earlier?"cards.earlierWorkCount":"cards.intermediateWorkCount",{count})}{open?<ChevronUp className="size-4" aria-hidden="true"/>:<ChevronDown className="size-4" aria-hidden="true"/>}</button>{open?<div className="v3-card-work-items">{children}</div>:null}</div>;
+ return <div className="pas-rt-notes"><button type="button" className="pas-rt-notes-toggle" aria-expanded={open} onClick={onToggle}>{t(earlier?"cards.earlierWorkCount":"cards.intermediateWorkCount",{count})}{open?<ChevronUp className="size-4" aria-hidden="true"/>:<ChevronDown className="size-4" aria-hidden="true"/>}</button>{open?<div className="v3-card-work-items">{children}</div>:null}</div>;
 }
