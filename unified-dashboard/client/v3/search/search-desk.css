@@ -555,6 +555,11 @@
 }
 
 @container (max-width: 320px) {
+  .search-band [data-search-band-list] {
+    aspect-ratio: 1;
+    padding-inline: 0;
+  }
+
   .search-band [data-search-band-list] span {
     display: none;
   }
@@ -566,7 +571,11 @@
 
 @container (max-width: 280px) {
   .search-band {
-    padding-inline: 0;
+    padding-inline: var(--v3-space-1);
+  }
+
+  .search-band [data-search-band-evidence] {
+    margin-inline-start: var(--v3-space-1);
   }
 
   .search-band button {
@@ -583,19 +592,21 @@
 }
 
 @container (max-width: 200px) {
-  .search-band .search-band-position {
-    flex-shrink: 1;
-    min-width: var(--v3-space-6);
-    border-inline: 0;
-    font: var(--v3-type-badge) var(--v3-font-family);
+  .search-band {
+    flex-wrap: wrap;
+    row-gap: var(--v3-space-1);
   }
 
-  .search-band-position > span {
-    display: inline-block;
-    flex: none;
+  .search-band::after {
+    content: "";
+    flex-basis: 100%;
+    order: 1;
   }
 
-  .search-band-position > [data-long-position] {
-    transform: scaleX(0.7);
+  .search-band [data-search-band-prev],
+  .search-band [data-search-band-position],
+  .search-band [data-search-band-next],
+  .search-band [data-search-band-close] {
+    order: 2;
   }
 }

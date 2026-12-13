@@ -522,7 +522,9 @@ def scenario(probe):
             const r = el.getBoundingClientRect();
             return {width: r.width, height: r.height, left: r.left, right: r.right,
                     top: r.top, bottom: r.bottom, radius: parseFloat(getComputedStyle(el).borderRadius),
-                    icon: el.hasAttribute('data-search-band-prev') || el.hasAttribute('data-search-band-next') || el.hasAttribute('data-search-band-close'),
+                    icon: el.matches('[data-search-band-prev], [data-search-band-next], [data-search-band-close]') ||
+                          (el.hasAttribute('data-search-band-list') && !!el.querySelector('svg')?.getClientRects().length),
+                    navigation: el.matches('[data-search-band-prev], [data-search-band-position], [data-search-band-next], [data-search-band-close]'),
                     disabled: el.disabled};
           });
           const query = band.querySelector('[data-search-band-query]');
@@ -562,8 +564,12 @@ def scenario(probe):
         buttons = m["buttons"]
         require(buttons, "띠에 단추가 없음")
         heights = [button["height"] for button in buttons]
-        require(max(heights) - min(heights) <= 0.6, f"한 줄 단추 높이 {heights}")
+        require(max(heights) - min(heights) <= 0.6, f"띠 단추 높이 {heights}")
+        compact = m["host"]["width"] <= 200
         center = (m["band"]["top"] + m["band"]["bottom"]) / 2
+        offset = (buttons[-1]["top"] - buttons[0]["top"]) / 2 if compact else 0
+        if compact:
+            require(buttons[-1]["top"] >= buttons[0]["bottom"], "띠 두 줄이 겹침")
         require(m["band"]["scrollWidth"] <= m["band"]["clientWidth"],
                 f"띠 가로 넘침 {m['band']}")
         for index, button in enumerate(buttons):
@@ -571,10 +577,11 @@ def scenario(probe):
                     f"단추가 0폭으로 줄음 {button}")
             require(button["left"] >= m["band"]["left"] - 1 and button["right"] <= m["band"]["right"] + 1,
                     f"단추가 띠 밖으로 밀림 {button}")
-            if index > 0:
+            if index > 0 and not (compact and button["navigation"] != buttons[index - 1]["navigation"]):
                 require(button["left"] >= buttons[index - 1]["right"] - 0.6,
                         f"단추가 겹침 {buttons[index - 1]} {button}")
-            require(abs((button["top"] + button["bottom"]) / 2 - center) <= 0.6,
+            row_center = center + (offset if button["navigation"] else -offset)
+            require(abs((button["top"] + button["bottom"]) / 2 - row_center) <= 0.6,
                     f"단추 세로 중심 {button}")
             if button["icon"]:
                 require(abs(button["width"] - button["height"]) <= 0.6,
@@ -1301,8 +1308,24 @@ def scenario(probe):
 
     def localized(page, ctx):
         locale = {360: "en", 1440: "ja"}.get(ctx["width"], "ko")
-        count = 118 if locale == "en" else 6
+        count = 118 if ctx["width"] in (1180, 820, 769, 360) else 6
         samples(page, ctx, count, count-2, locale)
+        metrics = band(page).evaluate("""b => {
+          const list = b.querySelector('[data-search-band-list]').getBoundingClientRect();
+          const numbers = [...b.querySelectorAll('.search-band-position > span')];
+          const range = document.createRange();
+          range.selectNodeContents(numbers[0].lastChild);
+          return {
+            hostWidth: b.parentElement.getBoundingClientRect().width,
+            inset: list.left - b.getBoundingClientRect().left,
+            gap: range.getBoundingClientRect().left - list.right,
+            styles: numbers.map(n => [parseFloat(getComputedStyle(n).fontSize), getComputedStyle(n).transform])
+          };
+        }""")
+        require(len(metrics["styles"]) == 2 and all(size >= 12 and transform == "none"
+                for size, transform in metrics["styles"]), f"번호 크기 또는 압축 {metrics['styles']}")
+        if metrics["hostWidth"] <= 280:
+            require(min(metrics["inset"], metrics["gap"]) >= 4, f"목록 여백 부족 {metrics}")
         m = check_layout(page, ctx)
         require(len(m["buttons"]) == 6, "여섯 단추가 모두 필요함")
         expect(band(page).locator("[data-search-band-evidence]")).to_contain_text("1/12")
@@ -1335,7 +1358,7 @@ def scenario(probe):
     for index in range(4):
         probe.state(f"depth-{index}", depth(index), allow=BASE_ALLOW, widths=[1440, 390], themes=["light"])
     probe.state("mobile-move", mobile_move, allow=BASE_ALLOW, widths=[390], themes=["light"])
-    probe.state("op16-localized", localized, allow=BASE_ALLOW, widths=[1440, 1024, 769, 360], themes=["light"])
+    probe.state("op16-localized", localized, allow=BASE_ALLOW, widths=[1440, 1180, 1024, 820, 769, 360], themes=["light"])
     probe.state("steady", steady, allow=BASE_ALLOW, widths=[1440], themes=["light"])
     probe.state("back", back, allow=BASE_ALLOW, widths=[1440], themes=["light"])
     probe.state("band-search-again", search_again, allow=BASE_ALLOW, widths=[1440, 390], themes=["light"])
