@@ -127,3 +127,28 @@ it("opens the work group inside an already open chapter", async () => {
   const toggle = host.querySelector<HTMLButtonElement>(".pas-rt-notes-toggle")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
 });
+
+it("does not follow the bottom when older records grow the timeline immediately after opening", async () => {
+  const observers: ResizeObserverCallback[] = [];
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: ResizeObserverCallback) { observers.push(callback); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  page.mockResolvedValue({ items: olderRecords(2), nextCursor: null });
+  await act(() => root.render(<CardDetailPane cardId="seam" folders={[]} onClose={vi.fn()} onOpenSession={vi.fn()} />));
+  await settle();
+  const scroll = host.querySelector<HTMLElement>("[data-chronicle-scroll]")!;
+  let height = 1000;
+  Object.defineProperty(scroll, "scrollHeight", { get: () => height });
+  const resize = () => act(() => observers.forEach(callback => callback([], {} as ResizeObserver)));
+  await resize();
+  expect(scroll.scrollTop).toBe(height);
+  await act(() => loadButton(host).click());
+  await settle();
+  expect(host.querySelector("[data-stream-seam]")).toBeNull();
+  height = 2000;
+  await resize();
+  expect(scroll.scrollTop).toBeLessThan(height);
+});

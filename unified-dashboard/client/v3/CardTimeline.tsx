@@ -355,7 +355,6 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   const affected=chapters.filter(chapter=>chapter.entries.some(entry=>newIds.has(entry.id)||(members.get(entry.id)??[]).some(id=>newIds.has(id))));
   if(!affected.length)return;
   const topChapter=affected[0]!;
-  const wasOpen=openState[chapters.indexOf(topChapter)]??false;
   const groupIds=new Set<string>();
   for(const chapter of affected)for(const entry of chapter.entries){
    const memberIds=members.get(entry.id);
@@ -377,18 +376,26 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    if(!host||!timeline.current)return;
    const hostRect=host.getBoundingClientRect();
    const section=[...timeline.current.querySelectorAll<HTMLElement>("[data-chapter]")].find(node=>node.dataset.chapter===topChapter.key);
-   const head=section?.querySelector<HTMLElement>("[data-chapter-open-head]")??null;
-   const headHeight=head?.offsetHeight??0;
-   let target=host.scrollTop;
-   if(wasOpen){
-    const node=[...timeline.current.querySelectorAll<HTMLElement>("[data-now-id]")].find(element=>element.dataset.nowId===firstNewId);
-    if(node){
-     const rect=node.getBoundingClientRect(),visibleTop=hostRect.top+headHeight;
-     if(rect.top<visibleTop||rect.bottom>hostRect.bottom)target=host.scrollTop+rect.top-visibleTop;
-    }else if(head){const rect=head.getBoundingClientRect();target=host.scrollTop+rect.top-anchor.top;}
-   }else if(head){const rect=head.getBoundingClientRect();target=host.scrollTop+rect.top-anchor.top;}
+   if(!section)return;
+   const start=host.scrollTop;
+   let target=start+section.getBoundingClientRect().top-anchor.top;
    const seam=timeline.current.querySelector<HTMLElement>("[data-stream-seam]");
-   if(seam){const rect=seam.getBoundingClientRect();target=Math.min(target,host.scrollTop+rect.top-hostRect.top);}
+   if(seam)target=Math.min(target,start+seam.getBoundingClientRect().top-hostRect.top);
+   const node=[...section.querySelectorAll<HTMLElement>("[data-now-id]")].find(element=>element.dataset.nowId===firstNewId);
+   if(node){
+    const sticky=section.querySelector<HTMLElement>("[data-chapter-open-head][data-sticky]");
+    const visibleTop=hostRect.top+(sticky?.offsetHeight??0);
+    const slot=host.querySelector<HTMLElement>("[data-chronicle-floaters-slot]");
+    const styles=getComputedStyle(slot??host);
+    const chipHeight=slot?.offsetHeight||parseFloat(styles.getPropertyValue("--v3-space-8"));
+    const visibleBottom=hostRect.bottom-chipHeight-parseFloat(styles.bottom);
+    const rect=node.getBoundingClientRect();
+    const projectedTop=start+rect.top-target;
+    if(projectedTop<visibleTop||projectedTop+rect.height>visibleBottom){
+     const group=node.closest(".pas-rt-notes")??node;
+     target=start+group.getBoundingClientRect().top-visibleTop;
+    }
+   }
    host.scrollTop=Math.max(0,Math.min(target,host.scrollHeight-host.clientHeight));
   }));
   return ()=>cancelAnimationFrame(frame);
