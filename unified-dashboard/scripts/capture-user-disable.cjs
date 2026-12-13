@@ -52,6 +52,28 @@ const output = path.resolve(process.argv[2] || '.local/artifacts/user-disable-we
     await page.screenshot({ path: path.join(output, 'error.png'), animations: 'disabled' });
     operations.push({ error });
     await page.close();
+    const login = await browser.newPage({ viewport: { width: 900, height: 800 }, locale: 'en-US' });
+    let authenticated = false;
+    let postedPassword = false;
+    await login.route('**/api/**', route => route.fulfill({ json: {} }));
+    await login.route('**/api/health', route => route.fulfill({ json: { healthy: true, ready: true, draining: false, build_id: 'dev' } }));
+    await login.route('**/api/auth/config', route => route.fulfill({ json: { authEnabled: true, devModeEnabled: false, passwordLoginEnabled: true, tailscaleAuthEnabled: true } }));
+    await login.route('**/api/auth/status', route => route.fulfill({ json: { authenticated, user: authenticated ? { email: 'owner@local', name: 'Owner' } : null } }));
+    await login.route('**/api/auth/password-login', route => {
+      postedPassword = route.request().method() === 'POST' && route.request().postDataJSON().password === 'fixture-password';
+      authenticated = postedPassword;
+      return route.fulfill({ json: { success: true } });
+    });
+    await login.goto('http://127.0.0.1:4179/');
+    await login.getByTestId('password-login-input').waitFor({ state: 'visible' });
+    if (!(await login.locator('body').innerText()).includes('Tailscale')) throw new Error('Tailscale notice missing');
+    await login.screenshot({ path: path.join(output, 'login-both.png'), animations: 'disabled' });
+    await login.getByTestId('password-login-input').fill('fixture-password');
+    await login.getByTestId('password-login-button').click();
+    await login.waitForFunction(() => !document.querySelector('[data-testid="login-page"]'));
+    if (!postedPassword) throw new Error('password login was not sent');
+    operations.push({ bothMethods: true, passwordLogin: postedPassword });
+    await login.close();
     await fs.writeFile(path.join(output, 'operations.json'), JSON.stringify(operations, null, 2));
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

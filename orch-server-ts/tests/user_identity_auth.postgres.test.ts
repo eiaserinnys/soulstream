@@ -43,7 +43,8 @@ describe("active dashboard users", () => {
     try {
       const login = await app.inject({ method: "POST", url: "/api/auth/password-login", payload: { password: "pass" } });
       expect(login.statusCode).toBe(200);
-      const cookie = { cookie: `soul_dashboard_auth=${token}` };
+      const setCookie = login.headers['set-cookie'];
+      const cookie = { cookie: (Array.isArray(setCookie) ? setCookie[0] : setCookie)!.split(';')[0]! };
       const tailscale = { "tailscale-user-login": "tail@example.test" };
       const first = await app.inject({ url: "/api/sessions", headers: cookie });
       expect(first.statusCode, first.body).toBe(200);

@@ -120,7 +120,7 @@ export function Login({ title = "Dashboard" }: LoginProps) {
         {tailscaleAuthEnabled && <p className="text-sm text-muted-foreground">{t("auth.tailscale")}</p>}
 
         {/* 설치 비밀번호 로그인 (password 모드) */}
-        {passwordLoginEnabled && !tailscaleAuthEnabled && (
+        {passwordLoginEnabled && (
           <form onSubmit={handlePasswordLogin} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="password-login" className="text-sm text-muted-foreground">
