@@ -97,15 +97,25 @@ export function SearchDeskList({
   const [filterVisible, setFilterVisible] = useState(false);
   const [filterAnchor, setFilterAnchor] = useState<AppModalPopoverAnchor | null>(null);
   const fieldRef = useRef<View>(null);
+  const containerRef = useRef<View>(null);
   const openFilter = useCallback(() => {
-    const node = fieldRef.current;
-    if (!node) {
+    const field = fieldRef.current;
+    const container = containerRef.current;
+    if (!field || !container) {
       setFilterVisible(true);
       return;
     }
-    node.measureInWindow((x, y, width, height) => {
-      setFilterAnchor({ x, y, width, height });
-      setFilterVisible(true);
+    field.measureInWindow((x, y, width, height) => {
+      container.measureInWindow((containerX, containerY, _containerWidth, containerHeight) => {
+        setFilterAnchor({
+          x,
+          y,
+          width,
+          height,
+          maxBottom: containerY + containerHeight - (x - containerX),
+        });
+        setFilterVisible(true);
+      });
     });
   }, []);
   const [recentCardTitles, setRecentCardTitles] = useState<Record<string, string | null | undefined>>({});
@@ -285,7 +295,7 @@ export function SearchDeskList({
   ) : null;
 
   return (
-    <View style={styles.container}>
+    <View ref={containerRef} style={styles.container} collapsable={false}>
       <TabletPaneHeader testID="search-list-header">
         <View style={styles.title}>
           <Text accessibilityRole="header" style={styles.titleText} numberOfLines={1}>

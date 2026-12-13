@@ -34,10 +34,18 @@ type NativeSheetPresentationStyle = Extract<
   'pageSheet' | 'formSheet'
 >;
 
-export type AppModalPopoverAnchor = { x: number; y: number; width: number; height: number };
+export type AppModalPopoverAnchor = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** 창이 연 칸의 안쪽 바닥. 주면 창 높이를 이 선 안으로 줄인다. */
+  maxBottom?: number;
+};
 
 const POPOVER_WIDTH = 360;
 const POPOVER_MAX_WIDTH_RATIO = 0.92;
+const POPOVER_MAX_HEIGHT_RATIO = 0.78;
 
 type AppModalSurfaceCommonProps = {
   visible: boolean;
@@ -104,15 +112,22 @@ export function AppModalSurface({
 }: AppModalSurfaceProps) {
   const t = useTokens();
   const { t: translate } = useTranslation();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const previousVisible = useRef(false);
   const compact = variant === 'compact';
   const popover = variant === 'popover';
   const board = variant === 'board';
-  const anchoredPopover = popover ? resolvePopoverOffset(popoverAnchor, windowWidth, t.uiSpacing.xs) : null;
-  const Layer = board ? GlassSurfaceBoundary : React.Fragment;
   const presentation = resolveAppModalPresentation(variant, presentationStyle);
   const surfaceRole = createSurfaceRoles(t)[presentation.surfaceRole];
+  const anchoredPopover = popover
+    ? resolvePopoverOffset(
+        popoverAnchor,
+        { width: windowWidth, height: windowHeight },
+        t.uiSpacing.xs,
+        surfaceRole.tokenStyle.borderWidth ?? 0,
+      )
+    : null;
+  const Layer = board ? GlassSurfaceBoundary : React.Fragment;
   const diagnosticVariant = board ? 'expanded' : variant;
   useEffect(() => {
     if (previousVisible.current !== visible) {
@@ -219,16 +234,20 @@ function SideBandFrame({ width, children }: { width: number; children: React.Rea
 
 function resolvePopoverOffset(
   anchor: AppModalPopoverAnchor | null | undefined,
-  windowWidth: number,
+  window: { width: number; height: number },
   gap: number,
-): { position: 'absolute'; top: number; left: number; width: number } | null {
+  borderWidth: number,
+): { position: 'absolute'; top: number; left: number; width: number; maxHeight: number } | null {
   if (!anchor) return null;
-  const surfaceWidth = Math.min(POPOVER_WIDTH, anchor.width, windowWidth * POPOVER_MAX_WIDTH_RATIO);
+  const surfaceWidth = Math.min(POPOVER_WIDTH, anchor.width + borderWidth, window.width * POPOVER_MAX_WIDTH_RATIO);
+  const top = anchor.y + anchor.height + gap;
+  const maxBottom = anchor.maxBottom ?? window.height;
   return {
     position: 'absolute',
-    top: anchor.y + anchor.height + gap,
-    left: Math.min(anchor.x + anchor.width - surfaceWidth, windowWidth - surfaceWidth),
+    top,
+    left: Math.min(anchor.x + anchor.width - surfaceWidth, window.width - surfaceWidth),
     width: surfaceWidth,
+    maxHeight: Math.min(window.height * POPOVER_MAX_HEIGHT_RATIO, Math.max(0, maxBottom - top)),
   };
 }
 
@@ -285,7 +304,7 @@ const styles = StyleSheet.create({
   popoverSurface: {
     width: POPOVER_WIDTH,
     maxWidth: `${POPOVER_MAX_WIDTH_RATIO * 100}%`,
-    maxHeight: '78%',
+    maxHeight: `${POPOVER_MAX_HEIGHT_RATIO * 100}%`,
     flexShrink: 1,
     overflow: 'hidden',
   },

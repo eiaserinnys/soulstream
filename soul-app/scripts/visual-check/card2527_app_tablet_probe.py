@@ -1,7 +1,9 @@
 """카드 #2527 아이패드 검색대: 834x1210과 1210x834에서 두 칸, 미리보기, 대화를 캡처하고 화면이 섰는지 본다."""
 import json
+from io import BytesIO
 from pathlib import Path
 
+from PIL import Image
 from playwright.sync_api import expect
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -101,6 +103,24 @@ def box(node):
     value = node.bounding_box()
     assert value, node
     return value
+
+
+def accent_pixels(page, ctx, clip):
+    """2배 배율로 clip을 찍어 강조색(파랑) 화소 수를 센다."""
+    session = page.context.new_cdp_session(page)
+    try:
+        session.send('Emulation.setDeviceMetricsOverride', {
+            'width': ctx['width'],
+            'height': HEIGHTS[ctx['width']],
+            'deviceScaleFactor': 2,
+            'mobile': False,
+        })
+        png = page.screenshot(clip=clip, scale='device')
+    finally:
+        session.send('Emulation.clearDeviceMetricsOverride')
+        session.detach()
+    image = Image.open(BytesIO(png)).convert('RGB')
+    return sum(1 for red, _green, blue in image.getdata() if blue > red + 40 and blue > 150)
 
 
 def assert_not_truncated(node, label):
@@ -400,7 +420,7 @@ def error(page, ctx):
     return None
 
 
-def assert_filter_window(page):
+def assert_filter_window(page, ctx):
     surface = page.get_by_test_id('search-filter-surface').filter(visible=True).first
     expect(surface).to_be_visible(timeout=5000)
     page.wait_for_timeout(700)
@@ -414,6 +434,18 @@ def assert_filter_window(page):
     assert surface_box['x'] >= field['x'] - 1, (surface_box, field)
     assert surface_box['x'] >= left['x'] - 1, (surface_box, left)
     assert surface_box['x'] + surface_box['width'] <= left['x'] + left['width'] + 1, (surface_box, left)
+    bottom_gap = (left['y'] + left['height']) - (surface_box['y'] + surface_box['height'])
+    right_gap = (left['x'] + left['width']) - (surface_box['x'] + surface_box['width'])
+    assert bottom_gap >= right_gap - 1, (surface_box, left, bottom_gap, right_gap)
+    if ctx['theme'] == 'light' and abs(surface_box['x'] - field['x']) <= 1:
+        clip = {
+            'x': surface_box['x'] - 6,
+            'y': surface_box['y'] - 5,
+            'width': 19,
+            'height': 33,
+        }
+        accents = accent_pixels(page, ctx, clip)
+        assert accents == 0, (surface_box, field, accents)
     overflow = surface.evaluate('el => el.scrollWidth - el.clientWidth')
     assert overflow <= 1, overflow
     controls = surface.get_by_role('button')
@@ -425,6 +457,8 @@ def assert_filter_window(page):
     viewport = page.evaluate('({width: window.innerWidth, height: window.innerHeight})')
     for label in ('검색 필터 초기화', '검색 필터 적용'):
         control = box(surface.get_by_label(label, exact=True))
+        assert control['y'] >= surface_box['y'] - 1, (label, control, surface_box)
+        assert control['y'] + control['height'] <= surface_box['y'] + surface_box['height'] + 1, (label, control, surface_box)
         assert control['y'] >= -1 and control['y'] + control['height'] <= viewport['height'] + 1, (label, control)
         assert control['x'] >= -1 and control['x'] + control['width'] <= viewport['width'] + 1, (label, control)
     return surface
@@ -433,7 +467,7 @@ def assert_filter_window(page):
 def filter_window(page, ctx):
     open_desk(page, ctx)
     page.get_by_label('검색 필터', exact=True).filter(visible=True).first.click()
-    surface = assert_filter_window(page)
+    surface = assert_filter_window(page, ctx)
     surface.get_by_label('검색 필터 적용', exact=True).click()
     page.wait_for_timeout(700)
     expect(page.get_by_test_id('search-filter-surface').filter(visible=True)).to_have_count(0)
@@ -456,7 +490,7 @@ def filter_left(page, ctx):
     open_desk(page, ctx)
     splitter(page, 20, ctx, expect_left='narrow')
     page.get_by_label('검색 필터', exact=True).filter(visible=True).first.click()
-    assert_filter_window(page)
+    assert_filter_window(page, ctx)
     return None
 
 
