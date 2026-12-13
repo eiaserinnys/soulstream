@@ -56,7 +56,7 @@ describe("start prompt version at the three launch boundaries", () => {
     const createSession = vi.fn((payload: any) => ({ node: { nodeId: "node" }, command: { payload }, modelPresetId: "model" }));
     const owner = createSessionOwnerResolver({ getSession: async sid => (await h.sql`SELECT * FROM sessions WHERE session_id=${sid}`)[0] ?? null,
       findUserByEmail: async () => null, findExternalAgent: async () => null });
-    const runtime = await createCardDispatchRuntime({ defaultExecutionNodeId: ()=>"node", sqlResolver: { resolveSql: async () => h.liveSql, close: async () => {} },
+    const runtime = await createCardDispatchRuntime({ resolveAccountLanguage: async () => undefined, defaultExecutionNodeId: ()=>"node", sqlResolver: { resolveSql: async () => h.liveSql, close: async () => {} },
       router: { selectNodeForCreate: () => ({ nodeId: "node", profileId: "worker", modelPresetId: "model" }), createSession, waitForCreatedSession: async () => true } as any,
       bridge: { sendPendingCommand: async (routed: any) => { const p = routed.command.payload; await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,model_preset) VALUES(${p.agentSessionId},'node','worker','initializing',${id},'model')`; await recordWorkReceipt(h,p.agentSessionId,"running",proof); return { type: "session_created", agentSessionId: p.agentSessionId, status: "ok" }; } } as any,
       availability: { resolveForNode: () => ({ available: true }), requireAvailable: () => undefined } as any,

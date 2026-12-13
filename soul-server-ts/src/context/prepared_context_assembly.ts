@@ -129,6 +129,11 @@ export function assemblePreparedContext(args: PreparedContextAssemblyInput): Pre
 
   const combinedContextItems: ContextItem[] = [soulstreamItem];
   const contextParts: Array<InputMaterialPartV1[] | null> = [null];
+  const languageItem = replyLanguageItem(args.task);
+  if (languageItem) {
+    combinedContextItems.push(languageItem);
+    contextParts.push(null);
+  }
   if (args.persistentReportItem) {
     combinedContextItems.push(args.persistentReportItem);
     contextParts.push(null);
@@ -209,3 +214,4 @@ export function assemblePreparedContext(args: PreparedContextAssemblyInput): Pre
       : {}),
   };
 }
+import { replyLanguageItem } from "./reply_language.js";

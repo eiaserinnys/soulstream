@@ -280,6 +280,7 @@ export function createLiveOrchestratorProviderBundle(
     : createLocalOwnerEnsurer(dbSqlResolver);
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
     jwt: authJwt,
+    resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),
     configProvider: configProvider,
     ...(ensureLocalOwner === undefined ? {} : { ensureLocalOwner }),
     ...(resolveOAuthToken === undefined ? {} : { resolveOAuthToken }),
@@ -795,3 +796,4 @@ function queryNumber(query: unknown, key: string): number | undefined {
   if (typeof raw !== "string" || raw.length === 0) return undefined;
   return coercedNumberOrUndefined(raw);
 }
+import { resolveAccountLanguage } from "../user/account_language.js";
