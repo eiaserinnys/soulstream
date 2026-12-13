@@ -30,6 +30,7 @@ export const MODEL_REASONING_EFFORTS = [
   "xhigh",
   "max",
   "ultra",
+  "persistent",
 ] as const;
 
 export const AgentBackendSchema = z.enum(MODEL_BACKENDS);

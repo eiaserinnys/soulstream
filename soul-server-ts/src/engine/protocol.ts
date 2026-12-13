@@ -48,8 +48,9 @@ export type BackendId = AgentBackend;
 /**
  * Accept-set for reasoning effort (D10a): every value the wire, DB and resume
  * paths must be able to READ. `minimal` is retained purely for legacy rows and
- * older clients — no current model advertises it. `max`/`ultra` are advertised
- * by real models (Claude max; Codex max/ultra) and are therefore accepted.
+ * older clients — no current model advertises it. `max`/`ultra`/`persistent`
+ * are advertised by real models (Claude max; Codex max/ultra/persistent) and
+ * are therefore accepted.
  *
  * This is deliberately NOT the set a new session may be created with. New
  * requests are validated against the selected preset's advertised
