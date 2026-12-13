@@ -4,7 +4,8 @@ import { StyleSheet, Text } from 'react-native';
 import { useSearchStore } from '../../store/searchStore';
 import { useUIStore } from '../../store/uiStore';
 import { useTokens, type DesignTokens } from '../../theme';
-import { GlassButton } from '../GlassSurface';
+import { CompactTouchTarget } from '../CompactTouchTarget';
+import { GlassSurface } from '../GlassSurface';
 import { ChatPane } from '../split/ChatPane';
 import { SearchMatchSheet } from './SearchMatchSheet';
 import type {
@@ -59,19 +60,25 @@ export function SearchDeskConversation({
         storyOpenRequestId={storyOpenRequestId}
         onClose={useSearchStore.getState().closeSearchConversation}
         ownsSessionConnection={!sameSessionOverlay}
-        compactHeader
+        titleLines={2}
         headerActions={matches.length > 1 ? (
-          <GlassButton
-            size="compact"
-            variant="secondary"
+          <CompactTouchTarget
             testID="search-desk-evidence"
+            accessibilityRole="button"
             accessibilityLabel={evidenceLabel}
             onPress={() => setSheetVisible(true)}
           >
-            <Text numberOfLines={1} style={styles.evidenceText}>
-              {evidenceLabel}
-            </Text>
-          </GlassButton>
+            <GlassSurface
+              role="chrome"
+              testID="search-desk-evidence-surface"
+              cornerRadius={t.foundation.radius.capsule}
+              style={styles.evidencePill}
+            >
+              <Text numberOfLines={1} style={styles.evidenceText}>
+                {evidenceLabel}
+              </Text>
+            </GlassSurface>
+          </CompactTouchTarget>
         ) : null}
       />
       <SearchMatchSheet
@@ -79,6 +86,7 @@ export function SearchDeskConversation({
         matches={matches}
         selectedIndex={selectedIndex}
         query={query}
+        closeButtonWidth="content"
         onSelect={(index) => {
           setSheetVisible(false);
           const match = matches[index];
@@ -92,6 +100,12 @@ export function SearchDeskConversation({
 
 function makeStyles(t: DesignTokens) {
   return StyleSheet.create({
+    evidencePill: {
+      height: t.foundation.iconFrame.compact,
+      justifyContent: 'center',
+      paddingHorizontal: t.spacing.sm,
+      borderRadius: t.foundation.radius.capsule,
+    },
     evidenceText: {
       color: t.colors.textPrimary,
       ...t.foundation.typography.label,

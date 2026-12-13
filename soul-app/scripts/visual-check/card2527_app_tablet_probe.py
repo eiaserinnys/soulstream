@@ -103,6 +103,26 @@ def box(node):
     return value
 
 
+def assert_not_truncated(node, label):
+    size = node.evaluate('el => ({scrollWidth: el.scrollWidth, clientWidth: el.clientWidth})')
+    assert size['scrollWidth'] <= size['clientWidth'] + 1, (label, size)
+
+
+def assert_single_line_text(node, label):
+    count = node.evaluate('''el => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        const rects = []
+        for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+            if (!current.data.trim()) continue
+            const range = document.createRange()
+            range.selectNodeContents(current)
+            rects.push(...range.getClientRects())
+        }
+        return rects.length
+    }''')
+    assert count == 1, (label, count)
+
+
 def panel(page, test_id):
     return page.get_by_test_id(test_id).filter(visible=True).first
 
@@ -127,11 +147,15 @@ def assert_desk(page, ctx):
     assert desk['x'] >= 11 and desk['x'] + desk['width'] <= ctx['width'] - 11, desk
     assert abs(left['y'] - right['y']) <= 1, (left, right)
     assert abs(left['height'] - right['height']) <= 1, (left, right)
-    assert left['width'] >= 280 and right['width'] >= 300, (left, right)
+    assert left['width'] >= 360 and right['width'] >= 370, (left, right)
     assert left['x'] + left['width'] <= right['x'] + 2, (left, right)
     assert right['x'] + right['width'] <= ctx['width'] - 11, (left, right)
     assert page.evaluate('document.scrollingElement.scrollWidth') <= ctx['width'] + 1, '문서 가로 넘침'
     return desk, left, right
+
+
+def conversation_open(page):
+    return desk_chat(page).filter(visible=True).count() > 0
 
 
 def assert_headers(page):
@@ -139,7 +163,76 @@ def assert_headers(page):
     chat = desk_chat(page).filter(visible=True)
     right = box(chat.first if chat.count() else panel(page, 'search-preview-header'))
     assert abs(left['y'] - right['y']) <= 1, (left, right)
-    assert abs(left['height'] - right['height']) <= 1, (left, right)
+    if not chat.count():
+        assert abs(left['height'] - right['height']) <= 1, (left, right)
+        return
+    controls = box(panel(page, 'panel-header-controls'))
+    assert abs((controls['y'] + controls['height'] / 2) - (left['y'] + left['height'] / 2)) <= 1, (controls, left)
+
+
+def conversation_title(page):
+    return page.get_by_test_id('search-conversation-panel').get_by_test_id(
+        'tablet-chat-title').filter(visible=True).first
+
+
+def composer_input(page):
+    return page.get_by_test_id('search-conversation-panel').get_by_test_id(
+        'chat-composer-text-input').filter(visible=True).first
+
+
+def assert_conversation_header(page, expect_evidence=True):
+    pane = box(panel(page, 'search-conversation-panel'))
+    title = conversation_title(page)
+    title_box = box(title)
+    assert title_box['width'] > 8 and title_box['height'] > 8, title_box
+    assert_not_truncated(title, '대화 머리 이름')
+    close_surface = box(panel(page, 'tablet-chat-close-surface'))
+    assert close_surface['x'] + close_surface['width'] <= pane['x'] + pane['width'] - 19, (close_surface, pane)
+    if not expect_evidence:
+        return
+    evidence = box(panel(page, 'search-desk-evidence'))
+    assert evidence['height'] >= 44, evidence
+    evidence_surface = box(panel(page, 'search-desk-evidence-surface'))
+    assert abs(evidence_surface['height'] - close_surface['height']) <= 1, (evidence_surface, close_surface)
+    assert evidence_surface['x'] >= pane['x'] - 1, (evidence_surface, pane)
+    assert evidence_surface['x'] + evidence_surface['width'] <= pane['x'] + pane['width'] + 1, (evidence_surface, pane)
+
+
+def assert_composer_hint(page):
+    value = composer_input(page).evaluate('''el => {
+        const style = getComputedStyle(el);
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        return {
+            width: el.clientWidth - padding,
+            text: context.measureText(el.getAttribute('placeholder') || '').width,
+            placeholder: el.getAttribute('placeholder'),
+        };
+    }''')
+    assert value['width'] >= value['text'] + 1, value
+
+
+def assert_conversation_edges(page, expect_evidence=True):
+    assert_conversation_header(page, expect_evidence)
+    composer = box(composer_input(page))
+    assert composer['width'] >= 110, composer
+    assert_composer_hint(page)
+
+
+def assert_scope_single_line(page):
+    tablist = page.get_by_role('tablist').filter(visible=True).first
+    tabs = tablist.get_by_role('tab')
+    assert tabs.count() == 3, tabs.count()
+    for index in range(tabs.count()):
+        assert_single_line_text(tabs.nth(index), f'범위 분절 {index}')
+
+
+def assert_row_title_width(page, title, minimum):
+    text = find_row_title(page, title).get_by_text(title, exact=True).first
+    value = box(text)
+    assert value['width'] >= minimum, (title, value)
 
 
 def assert_controls(page):
@@ -155,17 +248,27 @@ def assert_controls(page):
 
 def assert_preview(page, ctx, title, matches=None):
     desk, left, right = assert_desk(page, ctx)
-    assert left['width'] >= 320 and right['width'] >= 320, (left, right)
+    assert left['width'] >= 360 and right['width'] >= 370, (left, right)
     assert_headers(page)
     assert_controls(page)
-    expect(panel(page, 'search-preview-title')).to_have_text(title)
-    assert box(panel(page, 'search-preview-title'))['x'] >= right['x'] - 1
-    assert box(panel(page, 'search-preview-meta'))['x'] >= right['x'] - 1
+    title_node = panel(page, 'search-preview-title')
+    expect(title_node).to_have_text(title)
+    title_box = box(title_node)
+    assert title_box['x'] >= right['x'] - 1, (title_box, right)
+    header = box(panel(page, 'search-preview-header'))
+    meta = box(panel(page, 'search-preview-meta'))
+    assert meta['y'] >= header['y'] - 1 and meta['y'] + meta['height'] <= header['y'] + header['height'] + 1, (meta, header)
+    assert meta['y'] - (title_box['y'] + title_box['height']) < 16, (title_box, meta)
     open_button = box(panel(page, 'search-preview-open'))
     assert open_button['y'] + open_button['height'] <= right['y'] + right['height'] - 11, (open_button, right)
+    assert abs(open_button['x'] - title_box['x']) <= 1, (open_button, title_box)
+    assert open_button['width'] <= right['width'] * 0.6, (open_button, right)
     if matches is not None:
         found = page.get_by_test_id('search-preview-match').filter(visible=True)
         assert found.count() == matches, (found.count(), matches)
+        first = box(found.first)
+        assert first['y'] - (meta['y'] + meta['height']) >= 12, (meta, first)
+        assert first['y'] - (meta['y'] + meta['height']) > meta['y'] - (title_box['y'] + title_box['height']), (title_box, meta, first)
         for index in range(found.count()):
             item = box(found.nth(index))
             assert item['x'] >= right['x'] - 1 and item['x'] + item['width'] <= right['x'] + right['width'] + 1, (index, item)
@@ -192,7 +295,9 @@ def loading(page, ctx):
     open_desk(page, ctx, sample='loading', wait_rows=False)
     page.wait_for_timeout(900)
     assert_desk(page, ctx)
-    expect(panel(page, 'search-preview-empty')).to_have_text('세션을 선택하세요.')
+    expect(panel(page, 'search-preview-skeleton')).to_be_visible()
+    assert page.get_by_test_id('search-preview-empty').filter(visible=True).count() == 0
+    assert page.get_by_test_id('search-preview-title').filter(visible=True).count() == 0
     return None
 
 
@@ -246,11 +351,17 @@ def many_matches(page, ctx):
     return None
 
 
+def assert_preview_blank(page):
+    assert page.get_by_test_id('search-preview-empty').filter(visible=True).count() == 0
+    assert page.get_by_test_id('search-preview-title').filter(visible=True).count() == 0
+    assert page.get_by_test_id('search-preview-skeleton').filter(visible=True).count() == 0
+
+
 def empty_results(page, ctx):
     open_desk(page, ctx, sample='empty')
     expect(page.get_by_text('검색 결과가 없습니다', exact=True).filter(visible=True)).to_be_visible(timeout=15000)
     assert_desk(page, ctx)
-    expect(panel(page, 'search-preview-empty')).to_have_text('세션을 선택하세요.')
+    assert_preview_blank(page)
     return None
 
 
@@ -258,7 +369,7 @@ def error(page, ctx):
     open_desk(page, ctx, sample='error')
     expect(page.get_by_text('검색하지 못했습니다', exact=True).filter(visible=True)).to_be_visible(timeout=15000)
     assert_desk(page, ctx)
-    expect(panel(page, 'search-preview-empty')).to_have_text('세션을 선택하세요.')
+    assert_preview_blank(page)
     return None
 
 
@@ -268,6 +379,13 @@ def filter_window(page, ctx):
     surface = page.get_by_test_id('search-filter-surface').filter(visible=True).first
     expect(surface).to_be_visible(timeout=5000)
     page.wait_for_timeout(700)
+    field = box(panel(page, 'search-desk-field'))
+    surface_box = box(surface)
+    left = box(panel(page, 'search-list-panel'))
+    assert surface_box['y'] >= field['y'] + field['height'] - 1, (surface_box, field)
+    assert abs((surface_box['x'] + surface_box['width']) - (field['x'] + field['width'])) <= 1, (surface_box, field)
+    assert surface_box['x'] >= left['x'] - 1, (surface_box, left)
+    assert surface_box['x'] + surface_box['width'] <= left['x'] + left['width'] + 1, (surface_box, left)
     viewport = page.evaluate('({width: window.innerWidth, height: window.innerHeight})')
     for label in ('검색 필터 초기화', '검색 필터 적용'):
         control = box(surface.get_by_label(label, exact=True))
@@ -356,6 +474,7 @@ def conversation_arrival(page, ctx):
     bubble_box = box(bubble)
     assert bubble_box['x'] >= chat['x'] - 1 and bubble_box['x'] + bubble_box['width'] <= chat['x'] + chat['width'] + 1, (chat, bubble_box)
     assert_headers(page)
+    assert_conversation_header(page)
     evidence = panel(page, 'search-desk-evidence')
     expect(evidence).to_be_visible()
     assert evidence.inner_text().strip() in ('근거 1/6', '1/6'), evidence.inner_text()
@@ -526,21 +645,51 @@ def splitter(page, target, ctx, expect_left=None):
     desk, left, right = assert_desk(page, ctx)
     assert_headers(page)
     if expect_left == 'narrow':
-        assert left['width'] <= 340, left
+        assert 360 <= left['width'] <= 372, left
     if expect_left == 'wide':
-        assert right['width'] <= 380, right
+        assert 370 <= right['width'] <= 382, right
     return None
+
+
+def assert_left_edge(page):
+    assert_scope_single_line(page)
+    assert_row_title_width(page, '보관된 공개 세션', 44)
 
 
 def splitter_left(page, ctx):
     open_desk(page, ctx)
     splitter(page, 20, ctx, expect_left='narrow')
+    assert_left_edge(page)
     return None
 
 
 def splitter_right(page, ctx):
     open_desk(page, ctx)
     splitter(page, ctx['width'] - 20, ctx, expect_left='wide')
+    return None
+
+
+def splitter_left_conversation(page, ctx):
+    open_desk(page, ctx)
+    select_row_title(page, '보관된 공개 세션')
+    open_selected_conversation(page)
+    splitter(page, 20, ctx, expect_left='narrow')
+    assert_conversation_edges(page, expect_evidence=False)
+    assert_left_edge(page)
+    return None
+
+
+def splitter_right_conversation(page, ctx):
+    open_conversation(page, ctx)
+    splitter(page, ctx['width'] - 20, ctx, expect_left='wide')
+    assert_conversation_edges(page)
+    return None
+
+
+def splitter_middle(page, ctx):
+    open_conversation(page, ctx)
+    splitter(page, ctx['width'] / 2, ctx)
+    assert_conversation_edges(page)
     return None
 
 
@@ -680,6 +829,9 @@ def scenario(probe):
     probe.state('conversation-then-row', conversation_then_row, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('splitter-left', splitter_left, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('splitter-right', splitter_right, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('splitter-left-conversation', splitter_left_conversation, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('splitter-right-conversation', splitter_right_conversation, widths=WIDTHS, themes=['light'], allow=ALLOW)
+    probe.state('splitter-middle', splitter_middle, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('keyboard-preview', keyboard_preview, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('keyboard-conversation', keyboard_conversation, widths=WIDTHS, themes=['light'], allow=ALLOW)
     probe.state('focus-return', focus_return, widths=WIDTHS, themes=['light'], allow=ALLOW + BOARD_ALLOW)

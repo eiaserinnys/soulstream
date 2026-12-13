@@ -4,6 +4,7 @@ import {
   Modal,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
   type ModalProps,
 } from 'react-native';
@@ -33,6 +34,11 @@ type NativeSheetPresentationStyle = Extract<
   'pageSheet' | 'formSheet'
 >;
 
+export type AppModalPopoverAnchor = { x: number; y: number; width: number; height: number };
+
+const POPOVER_WIDTH = 360;
+const POPOVER_MAX_WIDTH_RATIO = 0.92;
+
 type AppModalSurfaceCommonProps = {
   visible: boolean;
   modalId: ModalDiagnosticSource;
@@ -46,6 +52,8 @@ type AppModalSurfaceCommonProps = {
   sideBandWidth?: number;
   bottomInsetOwner?: 'surface' | 'content';
   topInsetOwner?: 'surface' | 'content';
+  /** popover를 연 요소의 창 좌표. 주면 그 요소 쪽에 내용 폭으로 열고, 없으면 오른쪽 위에 뜬다. */
+  popoverAnchor?: AppModalPopoverAnchor | null;
 };
 
 type AppModalSurfaceProps = AppModalSurfaceCommonProps & (
@@ -92,13 +100,16 @@ export function AppModalSurface({
   sideBandWidth = 0,
   bottomInsetOwner = 'surface',
   topInsetOwner = 'surface',
+  popoverAnchor,
 }: AppModalSurfaceProps) {
   const t = useTokens();
   const { t: translate } = useTranslation();
+  const { width: windowWidth } = useWindowDimensions();
   const previousVisible = useRef(false);
   const compact = variant === 'compact';
   const popover = variant === 'popover';
   const board = variant === 'board';
+  const anchoredPopover = popover ? resolvePopoverOffset(popoverAnchor, windowWidth) : null;
   const Layer = board ? GlassSurfaceBoundary : React.Fragment;
   const presentation = resolveAppModalPresentation(variant, presentationStyle);
   const surfaceRole = createSurfaceRoles(t)[presentation.surfaceRole];
@@ -128,7 +139,7 @@ export function AppModalSurface({
           compact
             ? styles.compactViewport
             : popover
-              ? styles.popoverViewport
+              ? anchoredPopover ? styles.anchoredPopoverViewport : styles.popoverViewport
               : board
                 ? styles.boardViewport
                 : styles.expandedViewport,
@@ -159,7 +170,7 @@ export function AppModalSurface({
               compact
                 ? styles.compactSurface
                 : popover
-                  ? styles.popoverSurface
+                  ? [styles.popoverSurface, anchoredPopover ?? null]
                   : styles.expandedSurface
             }
           >
@@ -206,6 +217,16 @@ function SideBandFrame({ width, children }: { width: number; children: React.Rea
   return width ? <View style={{ flex: 1, paddingRight: width }}>{children}</View> : <>{children}</>;
 }
 
+function resolvePopoverOffset(
+  anchor: AppModalPopoverAnchor | null | undefined,
+  windowWidth: number,
+): { position: 'absolute'; top: number; left: number } | null {
+  if (!anchor) return null;
+  const surfaceWidth = Math.min(POPOVER_WIDTH, windowWidth * POPOVER_MAX_WIDTH_RATIO);
+  const left = Math.max(0, Math.min(anchor.x + anchor.width - surfaceWidth, windowWidth - surfaceWidth));
+  return { position: 'absolute', top: anchor.y + anchor.height, left };
+}
+
 export function resolveAppModalPresentation(
   variant: 'compact' | 'expanded' | 'popover' | 'board',
   presentationStyle?: NativeSheetPresentationStyle,
@@ -239,6 +260,10 @@ const styles = StyleSheet.create({
     paddingTop: DESIGN_SPACING.xxxl + DESIGN_SPACING.xxl,
     paddingRight: DESIGN_SPACING.lg,
   },
+  anchoredPopoverViewport: {
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
+  },
   backdrop: {
     ...StyleSheet.absoluteFill,
     minWidth: DESIGN_HIT_TARGET.min,
@@ -253,8 +278,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   popoverSurface: {
-    width: 360,
-    maxWidth: '92%',
+    width: POPOVER_WIDTH,
+    maxWidth: `${POPOVER_MAX_WIDTH_RATIO * 100}%`,
     maxHeight: '78%',
     flexShrink: 1,
     overflow: 'hidden',

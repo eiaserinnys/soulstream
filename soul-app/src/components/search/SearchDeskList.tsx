@@ -21,6 +21,7 @@ import { useUIStore } from '../../store/uiStore';
 import { useTokens, type DesignTokens } from '../../theme';
 import { makeSearchScreenStyles } from '../../screens/SearchScreen.styles';
 import { MAX_RECENT_SESSIONS, SearchEmpty, SearchRecents } from '../../screens/SearchScreenSupport';
+import type { AppModalPopoverAnchor } from '../AppModalSurface';
 import { GlassButton } from '../GlassSurface';
 import { PanelHeaderButton, TabletPaneHeader } from '../split/TabletPaneHeader';
 import { SearchFilterChips } from './SearchFilterChips';
@@ -94,6 +95,19 @@ export function SearchDeskList({
     authScope,
   );
   const [filterVisible, setFilterVisible] = useState(false);
+  const [filterAnchor, setFilterAnchor] = useState<AppModalPopoverAnchor | null>(null);
+  const fieldRef = useRef<View>(null);
+  const openFilter = useCallback(() => {
+    const node = fieldRef.current;
+    if (!node) {
+      setFilterVisible(true);
+      return;
+    }
+    node.measureInWindow((x, y, width, height) => {
+      setFilterAnchor({ x, y, width, height });
+      setFilterVisible(true);
+    });
+  }, []);
   const [recentCardTitles, setRecentCardTitles] = useState<Record<string, string | null | undefined>>({});
   const [recentTitlePendingIds, setRecentTitlePendingIds] = useState<string[]>([]);
   const inputRef = useRef<TextInput>(null);
@@ -290,21 +304,23 @@ export function SearchDeskList({
       </TabletPaneHeader>
       <View style={styles.body}>
         <View style={styles.controls}>
-          <SessionSearchField
-            ref={inputRef}
-            value={query}
-            autoFocus
-            filterActive={hasFilter}
-            filterCount={activeFilterCount}
-            placeholder={translate('sessions:sessionSearch')}
-            onChangeText={useSearchStore.getState().setQuery}
-            onSubmitEditing={() =>
-              useSearchStore.getState().rememberQuery(query)
-            }
-            onFocus={() => useSearchStore.getState().setSearchInputFocused(true)}
-            onBlur={() => useSearchStore.getState().setSearchInputFocused(false)}
-            onFilterPress={() => setFilterVisible(true)}
-          />
+          <View ref={fieldRef} testID="search-desk-field" collapsable={false}>
+            <SessionSearchField
+              ref={inputRef}
+              value={query}
+              autoFocus
+              filterActive={hasFilter}
+              filterCount={activeFilterCount}
+              placeholder={translate('sessions:sessionSearch')}
+              onChangeText={useSearchStore.getState().setQuery}
+              onSubmitEditing={() =>
+                useSearchStore.getState().rememberQuery(query)
+              }
+              onFocus={() => useSearchStore.getState().setSearchInputFocused(true)}
+              onBlur={() => useSearchStore.getState().setSearchInputFocused(false)}
+              onFilterPress={openFilter}
+            />
+          </View>
           <SearchScopeSegment
             value={scope}
             onChange={useSearchStore.getState().setScope}
@@ -428,6 +444,7 @@ export function SearchDeskList({
         nodeIds={nodeIds}
         backends={backends}
         retentionNotice={retentionNotice}
+        popoverAnchor={filterAnchor}
         onChange={useSearchStore.getState().setFilters}
         onClose={() => setFilterVisible(false)}
       />

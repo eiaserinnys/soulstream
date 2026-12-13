@@ -29,7 +29,7 @@ export const ChatPaneMinimumBottomPaddingContext = createContext<number | undefi
 /**
  * 우측 채팅 패널 — 상단 인라인 헤더(상태 도트 + 세션 이름) + ChatBody.
  */
-export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose, ownsSessionConnection = true, headerLeading, headerActions, focusEventId: focusEventIdOverride, storyOpenRequestId: storyOpenRequestIdOverride, presentation = 'default', cardSessionCount, compactHeader = false }: {
+export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose, ownsSessionConnection = true, headerLeading, headerActions, focusEventId: focusEventIdOverride, storyOpenRequestId: storyOpenRequestIdOverride, presentation = 'default', cardSessionCount, titleLines = 3 }: {
   active?: boolean; sessionId?: string | null; onClose?: () => void; ownsSessionConnection?: boolean;
   /** 헤더 왼쪽에 붙는 슬롯. 좁은 단일 열에서 상세로 돌아가는 버튼이 들어온다. */
   headerLeading?: React.ReactNode;
@@ -40,8 +40,8 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
   storyOpenRequestId?: number | null;
   presentation?: 'default' | 'manuscript';
   cardSessionCount?: number;
-  /** 검색대처럼 옆 칸과 머리 높이를 맞춰야 하는 한 줄 머리를 쓴다. */
-  compactHeader?: boolean;
+  /** 두 줄 머리에서 이름이 차지할 수 있는 줄 수. */
+  titleLines?: number;
 }) {
   const t = useTokens();
   const { t: translate } = useTranslation();
@@ -91,7 +91,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
     onFocusEventHandled={independentSession ? undefined : clearFocusEventId}
     onStoryOpenRequestHandled={independentSession ? undefined : clearStoryOpenRequestId} />;
 
-  const headerTitle = sessionId ? <Text testID="tablet-chat-title" style={styles.title} numberOfLines={compactHeader ? 1 : 3} lineBreakStrategyIOS="hangul-word" ellipsizeMode="tail">{getSessionDisplayName(session, sessionId)}</Text>
+  const headerTitle = sessionId ? <Text testID="tablet-chat-title" style={styles.title} numberOfLines={titleLines} lineBreakStrategyIOS="hangul-word" ellipsizeMode="tail">{getSessionDisplayName(session, sessionId)}</Text>
     : <Text style={styles.titleEmpty}>{translate('folders:mobile.chat')}</Text>;
   const headerActionButtons = sessionId ? <>            {headerActions}{presentation === 'manuscript' ? <PanelHeaderButton icon="list-outline" color={showDetails ? t.colors.secondaryActionText : t.colors.textSecondary} accessibilityLabel={translate('sessions:workDetails')} accessibilityState={{ selected: showDetails }} style={showDetails ? { backgroundColor: t.colors.secondaryAction, borderColor: t.colors.textMuted } : undefined} onPress={() => setDetails({ sessionId, visible: !showDetails })} /> : null}
             <PanelHeaderButton icon="folder-open-outline" color={t.colors.textSecondary} accessibilityLabel={translate('sessions:sessionFiles')} onPress={() => setFilesOpen(true)} />
@@ -103,6 +103,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
             </View>
             {!duo ? <PanelHeaderButton icon="close" color={t.colors.textMuted}
               testID="tablet-chat-close"
+              surfaceTestID="tablet-chat-close-surface"
               onPress={onClose ?? (() => useUIStore.getState().setActiveSessionId(null))}
               accessibilityLabel={translate('app-cards:folder.closeChat')}
             /> : null}
@@ -113,11 +114,6 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
       {filesOpen && sessionId ? <TabletPaneHeader testID="tablet-chat-header" style={styles.headerSurface}>
         <LiquidGlassButton iconOnly variant="plain" accessibilityLabel={translate('app-planner:split.backToChat')} onPress={() => setFilesOpen(false)}><Ionicons name="arrow-back" size={t.iconSize.navigation} color={t.colors.textPrimary} /></LiquidGlassButton>
         <FilesTitle header={filesHeader} /><View style={styles.spacer} /><RefreshButton header={filesHeader} />
-      </TabletPaneHeader> : compactHeader ? <TabletPaneHeader testID="tablet-chat-header" style={styles.headerSurface}>
-        {!duo ? headerLeading : null}
-        {session?.status ? <StatusDot status={session.status} /> : null}
-        <View style={styles.compactTitle}>{headerTitle}</View>
-        {headerActionButtons}
       </TabletPaneHeader> : <TabletPaneHeader testID="tablet-chat-header" style={styles.headerSurface} twoLine={{
         leading: !duo ? headerLeading : null,
         chips: session?.status ? <StatusDot status={session.status} /> : null,
@@ -159,7 +155,6 @@ function makeStyles(t: DesignTokens) {
       fontSize: t.fontSize.rowTitle,
       fontWeight: '500',
     },
-    compactTitle: { flex: 1, minWidth: 0 },
     spacer: { flex: 1 },
   });
 }

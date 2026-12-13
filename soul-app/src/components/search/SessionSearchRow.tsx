@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Session } from '../../api/types';
 import { useAuthStore } from '../../store/authStore';
@@ -257,6 +257,7 @@ export function SessionSearchMatchContent({
         text={match.excerpt}
         query={query}
         style={styles.text}
+        lineBreakStrategyIOS="hangul-word"
       />
     </>
   );
@@ -308,6 +309,9 @@ function makeMatchStyles(t: DesignTokens) {
     text: {
       color: t.colors.textPrimary,
       ...t.foundation.typography.body,
+      ...(Platform.OS === 'web'
+        ? ({ wordBreak: 'keep-all', overflowWrap: 'anywhere' } as TextStyle)
+        : null),
     },
   });
 }

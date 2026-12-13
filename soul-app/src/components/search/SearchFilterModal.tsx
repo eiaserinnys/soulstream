@@ -11,7 +11,7 @@ import {
   type SearchScope,
 } from '../../../../packages/search-contract/src/search_model';
 import { useTokens, type DesignTokens } from '../../theme';
-import { AppModalSurface } from '../AppModalSurface';
+import { AppModalSurface, type AppModalPopoverAnchor } from '../AppModalSurface';
 import { AppGlassPressable } from '../AppGlassCard';
 import { GlassButton } from '../GlassSurface';
 import { SESSION_STATUS_KEYS } from '../../lib/session-status-keys';
@@ -42,6 +42,7 @@ export function SearchFilterModal({
   retentionNotice = null,
   onChange,
   onClose,
+  popoverAnchor = null,
 }: {
   visible: boolean;
   tablet: boolean;
@@ -53,6 +54,7 @@ export function SearchFilterModal({
   retentionNotice?: string | null;
   onChange(filters: Partial<SearchFilters>): void;
   onClose(): void;
+  popoverAnchor?: AppModalPopoverAnchor | null;
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -63,6 +65,7 @@ export function SearchFilterModal({
       variant={tablet ? 'popover' : 'compact'}
       modalId="modal_search_filter"
       surfaceTestID="search-filter-surface"
+      popoverAnchor={popoverAnchor}
       onRequestClose={onClose}
     >
       <View style={styles.header}>

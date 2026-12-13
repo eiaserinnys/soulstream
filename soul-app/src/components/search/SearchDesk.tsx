@@ -11,7 +11,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { useTokens, type DesignTokens } from '../../theme';
 import { Splitter } from '../split/Splitter';
 import { SplitPanelSurface } from '../split/SplitPanelSurface';
-import { calculateTwoPaneWidths, clampTwoPaneMiddleDrag } from '../split/paneWidths';
+import { calculateTwoPaneWidths, resolveSearchDeskListWidth } from '../split/paneWidths';
 import { SearchDeskConversation } from './SearchDeskConversation';
 import { SearchDeskList } from './SearchDeskList';
 import { SearchDeskPreview } from './SearchDeskPreview';
@@ -47,11 +47,14 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
   } | null>(null);
   const recordRequestRef = useRef(0);
 
-  const initialWidth = Math.min(
-    calculateTwoPaneWidths(rowWidth, panelGap).middle,
-    rowWidth / 2 - panelGap,
+  const initialWidth = resolveSearchDeskListWidth(
+    Math.min(
+      calculateTwoPaneWidths(rowWidth, panelGap).middle,
+      rowWidth / 2 - panelGap,
+    ),
+    { rowWidth, panelGap },
   );
-  const paneWidth = clampTwoPaneMiddleDrag(dragWidth ?? initialWidth, {
+  const paneWidth = resolveSearchDeskListWidth(dragWidth ?? initialWidth, {
     rowWidth,
     panelGap,
   });
@@ -162,7 +165,7 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
       </SplitPanelSurface>
       <Splitter
         initialWidth={paneWidth}
-        onWidthChange={(width) => setDragWidth(clampTwoPaneMiddleDrag(width, {
+        onWidthChange={(width) => setDragWidth(resolveSearchDeskListWidth(width, {
           rowWidth,
           panelGap,
         }))}
@@ -171,6 +174,7 @@ export function SearchDesk({ rowWidth }: { rowWidth: number }) {
         {conversation === null ? (
           <SearchDeskPreview
             row={selectedRow}
+            loading={search.loading}
             onOpenMatch={openMatch}
             onOpenSource={openSource}
           />

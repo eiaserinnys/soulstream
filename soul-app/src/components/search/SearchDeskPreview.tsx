@@ -17,10 +17,12 @@ import type {
 /** 검색대 오른쪽 칸의 미리보기. 일치 목록만 스크롤되고 「대화 열기」는 아래에 고정된다. */
 export function SearchDeskPreview({
   row,
+  loading,
   onOpenMatch,
   onOpenSource,
 }: {
   row: SessionSearchRow | null;
+  loading: boolean;
   onOpenMatch(sessionId: string, match: SessionSearchMatch | null): void;
   onOpenSource(sessionId: string, match: SessionSearchMatch): void;
 }) {
@@ -34,10 +36,17 @@ export function SearchDeskPreview({
   const folders = useSessionStore((state) => state.catalog.folders);
 
   if (row === null) {
+    if (!query.trim()) {
+      return (
+        <View testID="search-preview-empty" style={styles.empty}>
+          <Text style={styles.choose}>{translate('sessions:chooseSession')}</Text>
+        </View>
+      );
+    }
     return (
-      <View testID="search-preview-empty" style={styles.empty}>
-        <Text style={styles.choose}>{translate('sessions:chooseSession')}</Text>
-      </View>
+      <AppKeyboardAvoidingView behavior="padding" style={styles.container}>
+        {loading ? <SearchPreviewSkeleton /> : <View testID="search-preview-blank" style={styles.container} />}
+      </AppKeyboardAvoidingView>
     );
   }
 
@@ -59,21 +68,23 @@ export function SearchDeskPreview({
   return (
     <AppKeyboardAvoidingView behavior="padding" style={styles.container}>
       <TabletPaneHeader testID="search-preview-header">
-        <Text
-          testID="search-preview-title"
-          accessibilityRole="header"
-          numberOfLines={2}
-          lineBreakStrategyIOS="hangul-word"
-          ellipsizeMode="tail"
-          style={styles.title}
-        >
-          {display.title ?? translate('app-sessions:search.titleLoading')}
-        </Text>
+        <View style={styles.headerText}>
+          <Text
+            testID="search-preview-title"
+            accessibilityRole="header"
+            numberOfLines={2}
+            lineBreakStrategyIOS="hangul-word"
+            ellipsizeMode="tail"
+            style={styles.title}
+          >
+            {display.title ?? translate('app-sessions:search.titleLoading')}
+          </Text>
+          <Text testID="search-preview-meta" numberOfLines={1} ellipsizeMode="tail" style={styles.meta}>
+            {display.meta}
+          </Text>
+        </View>
       </TabletPaneHeader>
       <View style={styles.details}>
-        <Text testID="search-preview-meta" numberOfLines={1} ellipsizeMode="tail" style={styles.meta}>
-          {display.meta}
-        </Text>
         <ScrollView
           testID="search-preview-matches"
           style={styles.matches}
@@ -131,6 +142,34 @@ export function SearchDeskPreview({
   );
 }
 
+function SearchPreviewSkeleton() {
+  const t = useTokens();
+  const styles = useMemo(() => makeStyles(t), [t]);
+  return (
+    <View testID="search-preview-skeleton" style={styles.container}>
+      <TabletPaneHeader>
+        <View style={styles.headerText}>
+          <View testID="search-preview-skeleton-title" style={[styles.skeletonBar, styles.skeletonTitle]} />
+          <View testID="search-preview-skeleton-meta" style={[styles.skeletonBar, styles.skeletonMeta]} />
+        </View>
+      </TabletPaneHeader>
+      <View style={styles.details}>
+        <View style={styles.skeletonMatches}>
+          {[0, 1, 2].map((index) => (
+            <View key={index} style={styles.skeletonMatch}>
+              <View style={[styles.skeletonBar, styles.skeletonLabel]} />
+              <View style={[styles.skeletonBar, index === 2 ? styles.skeletonExcerptShort : styles.skeletonExcerpt]} />
+            </View>
+          ))}
+        </View>
+      </View>
+      <View style={styles.footer}>
+        <View testID="search-preview-skeleton-open" style={[styles.skeletonBar, styles.skeletonOpen]} />
+      </View>
+    </View>
+  );
+}
+
 function makeStyles(t: DesignTokens) {
   return StyleSheet.create({
     container: { flex: 1, minWidth: 0, minHeight: 0 },
@@ -147,6 +186,7 @@ function makeStyles(t: DesignTokens) {
       ...t.foundation.typography.body,
       textAlign: 'center',
     },
+    headerText: { flex: 1, minWidth: 0, gap: t.spacing.xxs },
     title: {
       color: t.colors.textPrimary,
       ...t.foundation.typography.navigation,
@@ -157,7 +197,6 @@ function makeStyles(t: DesignTokens) {
       minHeight: 0,
       paddingHorizontal: t.tabletShell.header.paddingHorizontal,
       paddingTop: t.spacing.md,
-      gap: t.spacing.sm,
     },
     meta: {
       color: t.colors.textSecondary,
@@ -172,12 +211,29 @@ function makeStyles(t: DesignTokens) {
       ...t.foundation.typography.label,
     },
     footer: {
+      alignItems: 'flex-start',
       paddingHorizontal: t.tabletShell.header.paddingHorizontal,
       paddingVertical: t.tabletShell.header.paddingVertical,
     },
     openText: {
       ...t.foundation.typography.body,
       fontWeight: '600',
+    },
+    skeletonBar: {
+      backgroundColor: t.colors.border,
+      borderRadius: t.radius.mark,
+    },
+    skeletonTitle: { width: '42%', height: t.foundation.typography.navigation.fontSize },
+    skeletonMeta: { width: '62%', height: t.foundation.typography.label.fontSize },
+    skeletonMatches: { gap: t.spacing.lg },
+    skeletonMatch: { gap: t.spacing.xxs },
+    skeletonLabel: { width: '26%', height: t.foundation.typography.label.fontSize },
+    skeletonExcerpt: { width: '92%', height: t.foundation.typography.body.fontSize },
+    skeletonExcerptShort: { width: '68%', height: t.foundation.typography.body.fontSize },
+    skeletonOpen: {
+      width: '34%',
+      height: t.foundation.minHeight.primary,
+      borderRadius: t.foundation.radius.capsule,
     },
   });
 }

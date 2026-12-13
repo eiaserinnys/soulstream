@@ -17,6 +17,7 @@ export function SearchMatchSheet({
   query,
   onSelect,
   onClose,
+  closeButtonWidth = 'fill',
 }: {
   visible: boolean;
   matches: readonly SessionSearchMatch[];
@@ -24,6 +25,7 @@ export function SearchMatchSheet({
   query: string;
   onSelect(index: number): void;
   onClose(): void;
+  closeButtonWidth?: 'fill' | 'content';
 }) {
   const { t: translate } = useTranslation();
   const t = useTokens();
@@ -66,6 +68,7 @@ export function SearchMatchSheet({
           accessibilityLabel={translate('app-chat:searchArrival.close')}
           testID="search-band-evidence-close"
           onPress={onClose}
+          style={closeButtonWidth === 'content' ? styles.closeContent : undefined}
         >
           <Text style={styles.closeText}>{translate('app-chat:searchArrival.close')}</Text>
         </GlassButton>
@@ -99,6 +102,7 @@ function makeStyles(t: DesignTokens) {
     },
     selectedRow: { backgroundColor: t.colors.accentTint },
     rowBody: { flex: 1, minWidth: 0, gap: t.spacing.xxs },
+    closeContent: { alignSelf: 'flex-start' },
     closeText: {
       color: t.colors.textPrimary,
       ...t.foundation.typography.body,
