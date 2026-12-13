@@ -50,9 +50,7 @@ export function selectMobilePlannerTab(
   }
 
   const folderChanged = selectedFolderEntry.folderId !== state.selectedFolderId;
-  const selectedRunId = folderChanged || !selectedFolderEntry.runIds.includes(state.selectedRunId ?? "")
-    ? null
-    : state.selectedRunId;
+  const selectedRunId = folderChanged ? null : state.selectedRunId;
   return {
     activeTab: target,
     selectedFolderId: selectedFolderEntry.folderId,

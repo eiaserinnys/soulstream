@@ -10,13 +10,16 @@ import { useCardNavigation } from "./card-navigation";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { CatalogState } from "@shared/types";
-import { AskQuestionBanner, DragHandle, FrameLoading, FrameNotice, LiquidGlassCanvas, LiquidGlassProvider, WallpaperLayer, fetchFolderSnapshot, initTheme, useAuth, useDashboardStore, useInitialCatalogLoad, useNotification, useReadPositionSync, useSessionProvider, useAgentPortraitSync, useGlassSurface, useUserPreferencesSync, type CatalogFolder, type InternalLinkTarget, type SessionSummary } from "@seosoyoung/soul-ui";
+import { AskQuestionBanner, DragHandle, FrameLoading, FrameNotice, LiquidGlassCanvas, LiquidGlassProvider, WallpaperLayer, fetchFolderSnapshot, initTheme, useAuth, useDashboardStore, useInitialCatalogLoad, useNotification, useReadPositionSync, useSessionProvider, useAgentPortraitSync, useGlassSurface, useUiEventEntryMarker, useUiEventTracker, useUserPreferencesSync, type CatalogFolder, type InternalLinkTarget, type SessionSummary } from "@seosoyoung/soul-ui";
 import { V3ErrorNotice } from "./V3ErrorNotice";
 import { createPageApiClient } from "@seosoyoung/soul-ui/page";
 import { V3_CARD_GAP_PX, V3_CONTENT_MAX_WIDTH_PX, V3_OUTER_INSET_PX, V3_PANEL_GAP_PX } from "./v3-layout-metrics";
 import { V3_MAIN_COLUMNS_OUTER_MARGIN_PX } from "./v3-main-columns";
 import { useNodes } from "../hooks/useNodes";
 import { V3SearchModal } from "./V3SearchModal";
+import { SearchBandProvider, type SearchBandActions } from "./search/SearchBand";
+import { useSearchExplorationLifecycle } from "./search/use-search-exploration-lifecycle";
+import { useSearchSessionStore } from "../lib/search-session-store";
 import { orchestratorSessionProvider } from "../providers";
 import { CardHome } from "./CardHome";
 import { MobilePlannerTabs, useMobilePlannerMode } from "./MobilePlannerTabs";
@@ -282,6 +285,29 @@ function V3DashboardContent() {
     },
   }), [t, cardNavigation.open, catalog?.folders, notify, selectFolder, sessionPanel.openSessionById]);
   useRegisterDashboardLinkOpeners(dashboardLinkOpeners);
+
+  useSearchExplorationLifecycle(activeSessionKey);
+  const trackUiEvent = useUiEventTracker();
+  const markEntry = useUiEventEntryMarker();
+  const openSearchList = useCallback(() => setSearchOpen(true), []);
+  const searchBandActions = useMemo<SearchBandActions>(() => ({
+    openSessionById: async (...args) => {
+      const opened = await sessionPanel.openSessionById(...args);
+      if (opened && mobileMode) setMobileTab("chat");
+      return opened;
+    },
+    openSearchList,
+    trackUiEvent,
+    markEntry,
+  }), [markEntry, mobileMode, openSearchList, sessionPanel.openSessionById, trackUiEvent]);
+  const handleSearchOpenChange = useCallback((open: boolean) => {
+    setSearchOpen(open);
+    if (open) return;
+    window.setTimeout(() => {
+      if (useSearchSessionStore.getState().exploration === null) return;
+      document.querySelector<HTMLElement>("[data-search-band-list]")?.focus();
+    }, 0);
+  }, []);
 
   const attemptedDashboardIntent = useRef<string | null>(null);
   // `?session=` 지정을 아직 읽는 중인가. 지정이 끝나기 전(인증 대기 포함)에 누른
@@ -647,6 +673,7 @@ function V3DashboardContent() {
   return (
     <SessionMenuProvider sessions={sessions} onRename={plannerActions.renameSession}
       onDelete={plannerActions.deleteSessions} onMove={plannerActions.moveSession} onCreated={sessionPanel.openSession}>
+    <SearchBandProvider value={searchBandActions}>
     <div className="v3-shell isolate font-sans" data-mobile-tab={mobileTab} data-mobile-project-open={selectedFolderId ? "true" : "false"} style={shellStyle}>
       <WallpaperLayer />
       <LiquidGlassCanvas />
@@ -806,11 +833,12 @@ function V3DashboardContent() {
       />
       <MobilePlannerTabs activeTab={mobileTab} onSelect={switchMobileTab} />
       {configRequested.current ? <Suspense fallback={null}><ConfigModal open={configOpen} onOpenChange={setConfigOpen} /></Suspense> : null}
-      <V3SearchModal open={searchOpen} onOpenChange={setSearchOpen} sessions={sessions} onOpenSession={sessionPanel.openSessionById}
+      <V3SearchModal open={searchOpen} onOpenChange={handleSearchOpenChange} sessions={sessions} onOpenSession={sessionPanel.openSessionById}
         onOpened={() => { if (mobileMode) setMobileTab("chat"); }} />
       <V3Toast message={toast} />
       <InternalLinkViewers />
     </div>
+    </SearchBandProvider>
     </SessionMenuProvider>
   );
 }

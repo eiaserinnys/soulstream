@@ -24,7 +24,10 @@ const searchHarness = vi.hoisted(() => ({
   search: vi.fn(),
   clear: vi.fn(),
   invalidate: vi.fn(),
-  supplementSessions: vi.fn(async () => []),
+  supplementSessions: vi.fn<(
+    ids: readonly string[],
+    known: ReadonlySet<string>,
+  ) => Promise<Array<Record<string, unknown>>>>(async () => []),
 }));
 
 vi.mock("@seosoyoung/soul-ui", async (importOriginal) => {
@@ -157,6 +160,7 @@ function loadStore(state: {
     context: state.selected
       ? selectSearchResult(context, state.selected[0], state.selected[1])
       : context,
+    exploration: null,
   });
 }
 
@@ -747,5 +751,26 @@ describe("search desk window", () => {
     searchHarness.pending = true;
     act(() => useSearchSessionStore.getState().setRows([]));
     expect(dialog()?.textContent).not.toContain("검색 결과가 없습니다");
+  });
+
+  it("fills the card name of a recent session that is already in the session list", async () => {
+    searchHarness.supplementSessions.mockResolvedValueOnce([{
+      agent_session_id: "session-a",
+      display_name: "이미 아는 세션",
+      card_title: "카드 이름",
+      status: "running",
+      event_count: 1,
+    }]);
+    loadStore({ recentSessionIds: ["session-a"] });
+    view = renderDesk({ sessions: [summary("session-a", "이미 아는 세션")] });
+    await settle(3);
+
+    const call = searchHarness.supplementSessions.mock.calls
+      .find(([ids]) => (ids as string[]).includes("session-a"));
+    expect(call).toBeDefined();
+    expect((call![1] as Set<string>).has("session-a")).toBe(false);
+    const recent = document.querySelector<HTMLElement>("[data-search-recent-session]");
+    expect(recent?.textContent).toContain("카드 이름");
+    expect(recent?.textContent).toContain("이미 아는 세션");
   });
 });

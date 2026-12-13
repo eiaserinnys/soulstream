@@ -76,6 +76,9 @@ export function toSessionSummary(raw: Record<string, unknown>): SessionSummary {
       : {}),
     metadata: (raw.metadata as MetadataEntry[] | undefined) ?? [],
     cardId: (raw.card_id ?? raw.cardId ?? null) as string | null,
+    ...(raw.card_title !== undefined || raw.cardTitle !== undefined
+      ? { cardTitle: (raw.card_title ?? raw.cardTitle ?? null) as string | null }
+      : {}),
     folderId: (raw.folder_id ?? raw.folderId) as string | null | undefined,
     lastEventId: (raw.last_event_id ?? raw.lastEventId ?? 0) as number,
     ...(feedLastEventId === undefined ? {} : { feedLastEventId }),

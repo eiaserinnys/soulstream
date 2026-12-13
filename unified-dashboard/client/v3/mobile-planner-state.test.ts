@@ -92,6 +92,30 @@ describe("mobile planner tab selection", () => {
     });
   });
 
+  it("keeps a session that is not in the folder's read list when returning to the chat tab", () => {
+    const chat = selectMobilePlannerTab(state({
+      activeTab: "projects",
+      selectedFolderId: "task-a",
+      selectedRunId: "run-unlisted",
+      workspaceOpen: true,
+      chatOpen: false,
+    }), "chat", tasks);
+    expect(chat).toEqual({
+      activeTab: "chat",
+      selectedFolderId: "task-a",
+      selectedRunId: "run-unlisted",
+      workspaceOpen: true,
+      chatOpen: true,
+    });
+    expect(selectMobilePlannerTab(state({
+      activeTab: "task",
+      selectedFolderId: "task-a",
+      selectedRunId: "run-unlisted",
+      workspaceOpen: true,
+      chatOpen: false,
+    }), "chat", tasks).selectedRunId).toBe("run-unlisted");
+  });
+
   it("preserves the current task and run when returning to today", () => {
     expect(selectMobilePlannerTab(state({
       activeTab: "chat",
