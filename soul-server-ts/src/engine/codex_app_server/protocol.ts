@@ -314,6 +314,13 @@ export type AppServerThreadItem =
       [key: string]: unknown;
     }
   | {
+      type: "sleep";
+      id: string;
+      durationMs: number;
+      status?: string;
+      [key: string]: unknown;
+    }
+  | {
       type: "plan";
       id: string;
       text?: string;

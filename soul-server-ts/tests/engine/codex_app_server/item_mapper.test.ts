@@ -32,3 +32,40 @@ describe("mapItemCompleted contextCompaction", () => {
     expect(mapItemStarted({ type: "contextCompaction", id: "item-1" }, context)).toEqual([]);
   });
 });
+
+describe("sleep item mapping", () => {
+  const sleep = { type: "sleep" as const, id: "sleep-1", durationMs: 3_600_000 };
+
+  it("maps start and completion to one tool call with the same tool_use_id", () => {
+    expect(
+      mapItemStarted(sleep, { ...context, method: "item/started" }),
+    ).toEqual([
+      {
+        type: "tool_start",
+        tool_use_id: "sleep-1",
+        tool_name: "sleep",
+        tool_input: { duration_ms: 3_600_000 },
+        timestamp: 123.5,
+        raw_event_type: "item/started",
+        thread_id: "thread-1",
+        turn_id: "turn-1",
+      },
+    ]);
+
+    expect(
+      mapItemCompleted({ ...sleep, status: "completed" }, context),
+    ).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "sleep-1",
+        tool_name: "sleep",
+        result: "slept",
+        is_error: false,
+        timestamp: 123.5,
+        raw_event_type: "item/completed",
+        thread_id: "thread-1",
+        turn_id: "turn-1",
+      },
+    ]);
+  });
+});

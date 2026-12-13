@@ -996,7 +996,8 @@
             "high",
             "xhigh",
             "max",
-            "ultra"
+            "ultra",
+            "persistent"
           ],
           "type": "string"
         }

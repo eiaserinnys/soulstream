@@ -20,6 +20,7 @@ export const REASONING_EFFORT_ACCEPT_SET = [
   "xhigh",
   "max",
   "ultra",
+  "persistent",
 ] as const;
 
 export type ReasoningEffort = (typeof REASONING_EFFORT_ACCEPT_SET)[number];

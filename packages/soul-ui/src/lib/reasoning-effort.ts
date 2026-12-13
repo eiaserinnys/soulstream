@@ -48,6 +48,7 @@ const REASONING_EFFORT_LABELS: Readonly<Record<string, string>> = {
   xhigh: "X High",
   max: "Max",
   ultra: "Ultra",
+  persistent: "Persistent",
 };
 
 export function reasoningEffortLabel(value: string): string {

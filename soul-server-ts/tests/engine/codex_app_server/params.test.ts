@@ -418,4 +418,21 @@ describe("Codex app-server parameter builders", () => {
       effort: "xhigh",
     });
   });
+
+  it("passes persistent through to the turn/start effort", () => {
+    expect(
+      buildTurnStartParams(
+        "thread-1",
+        {
+          prompt: "wait for the next step",
+          model: "gpt-5.5",
+          reasoningEffort: "persistent",
+        },
+        "/work",
+      ),
+    ).toMatchObject({
+      model: "gpt-5.5",
+      effort: "persistent",
+    });
+  });
 });

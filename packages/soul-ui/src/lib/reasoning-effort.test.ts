@@ -6,6 +6,7 @@ import {
   isEffortSupported,
   presetSupportsEffort,
   reasoningEffortForSubmit,
+  reasoningEffortLabel,
 } from "./reasoning-effort";
 
 const claudeOpus = {
@@ -63,5 +64,9 @@ describe("reasoning effort UI helper", () => {
 
   it("keeps a stale legacy value visible as unsupported", () => {
     expect(isEffortSupported(claudeOpus, "minimal")).toBe(false);
+  });
+
+  it("labels persistent", () => {
+    expect(reasoningEffortLabel("persistent")).toBe("Persistent");
   });
 });

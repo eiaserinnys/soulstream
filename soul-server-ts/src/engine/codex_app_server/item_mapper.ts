@@ -94,6 +94,18 @@ export function mapItemStarted(
         } as SSEEventPayload,
       ];
 
+    case "sleep":
+      return [
+        {
+          type: "tool_start",
+          ...toolUseId(item),
+          tool_name: "sleep",
+          tool_input: { duration_ms: item.durationMs },
+          timestamp: context.timestamp,
+          ...rawContext(context.method, context),
+        } as SSEEventPayload,
+      ];
+
     default:
       return [];
   }
@@ -204,6 +216,19 @@ export function mapItemCompleted(
           ...toolUseId(item),
           tool_name: "web_search",
           ...mappedToolResult(item, null),
+          is_error: item.status === "failed",
+          timestamp: context.timestamp,
+          ...rawContext(context.method, context),
+        } as SSEEventPayload,
+      ];
+
+    case "sleep":
+      return [
+        {
+          type: "tool_result",
+          ...toolUseId(item),
+          tool_name: "sleep",
+          result: "slept",
           is_error: item.status === "failed",
           timestamp: context.timestamp,
           ...rawContext(context.method, context),

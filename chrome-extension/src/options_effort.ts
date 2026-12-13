@@ -43,6 +43,7 @@ const EFFORT_LABELS: Record<ReasoningEffort, string> = {
   xhigh: "X High",
   max: "Max",
   ultra: "Ultra",
+  persistent: "Persistent",
 };
 
 /**

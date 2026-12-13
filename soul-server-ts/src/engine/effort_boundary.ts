@@ -10,8 +10,8 @@ import type { ReasoningEffort } from "./protocol.js";
  * Claude SDK union, because it must also be able to *read* legacy rows and
  * forward values the Codex app-server transport accepts:
  *
- *   internal : minimal low medium high xhigh max ultra
- *   Claude   :         low medium high xhigh max          (no minimal/ultra)
+ *   internal : minimal low medium high xhigh max ultra persistent
+ *   Claude   :         low medium high xhigh max          (no minimal/ultra/persistent)
  *   Codex app-server: free-form string advertised by the model (accepts all)
  *
  * The converter makes the narrowing explicit instead of casting. It only
