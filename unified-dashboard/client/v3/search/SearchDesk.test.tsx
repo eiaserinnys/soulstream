@@ -38,7 +38,7 @@ vi.mock("@seosoyoung/soul-ui", async (importOriginal) => {
 
 vi.mock("../../hooks/useSessionSearch", () => ({
   useSessionSearch: () => ({
-    searchedFor: searchHarness.query ? { ...useSearchSessionStore.getState(), query: searchHarness.query } : undefined,
+    searchedFor: searchHarness.query ? { ...useSearchSessionStore.getState(), query: searchHarness.query } : useSearchSessionStore.getState(),
     results: [],
     navigationResults: [],
     sessionResults: [],

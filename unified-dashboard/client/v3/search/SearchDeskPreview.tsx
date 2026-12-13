@@ -21,6 +21,7 @@ export function SearchDeskPreview({
   query,
   scope,
   known,
+  namePending,
   folderName,
   matchIndex,
   source,
@@ -31,6 +32,7 @@ export function SearchDeskPreview({
   query: string;
   scope: SearchScope;
   known: SessionSummary | undefined;
+  namePending: boolean;
   folderName: string | undefined;
   matchIndex: number;
   source: SourceState;
@@ -38,7 +40,7 @@ export function SearchDeskPreview({
   onViewSource(): void;
 }) {
   const { t } = useTranslation();
-  const title = rowTitle(row, known, t("admin.search.untitled"));
+  const title = rowTitle(row, known, t(namePending ? "admin.search.loadingName" : "admin.search.untitled"));
   const matches = visibleMatches(row, scope);
   const selected = matches[matchIndex] ?? matches[0];
   const meta = [row.session?.folder_name ?? folderName, row.session?.agent_name ?? known?.agentName]

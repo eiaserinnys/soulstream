@@ -75,6 +75,7 @@ export function SearchResultRow({
   query,
   scope,
   known,
+  namePending,
   folderName,
   showFolder,
   active,
@@ -90,6 +91,7 @@ export function SearchResultRow({
   query: string;
   scope: SearchScope;
   known: SessionSummary | undefined;
+  namePending: boolean;
   folderName: string | undefined;
   showFolder: boolean;
   active: boolean;
@@ -102,7 +104,7 @@ export function SearchResultRow({
 }) {
   const { t, i18n } = useTranslation();
   const matches = visibleMatches(row, scope);
-  const title = rowTitle(row, known, t("admin.search.untitled"));
+  const title = rowTitle(row, known, t(namePending ? "admin.search.loadingName" : "admin.search.untitled"));
   const meta = rowMeta(row, known, folderName, showFolder);
   const excerpt = rowExcerpt(row, scope);
   const sourceMatch = matches[0];
@@ -123,14 +125,14 @@ export function SearchResultRow({
           role="assistant"
           hasPortrait={Boolean(known?.agentPortraitUrl)}
           portraitUrl={known?.agentPortraitUrl}
-          fallbackEmoji={avatarName.slice(0, 1) || "S"}
+          fallbackEmoji={namePending ? "…" : avatarName.slice(0, 1) || "S"}
         />}
         title={<>
           <strong>{title}</strong>
           {row.session?.review_required ? <Badge variant="outline" size="sm">{t("admin.search.reviewRequired")}</Badge> : null}
           {known?.historyArchived ? <Badge variant="outline" size="sm">{t("admin.search.archived")}</Badge> : null}
         </>}
-        agentLine={meta ? <span>{meta}</span> : null}
+        agentLine={meta || namePending ? <span>{meta || <>&nbsp;</>}</span> : null}
         cardTurn={excerpt
           ? <span className="search-desk-excerpt-line">
             {sourceMatch ? <MatchSourceIcon match={sourceMatch} /> : null}
@@ -143,7 +145,7 @@ export function SearchResultRow({
         actions={matches.length > 1 && scope !== "sessions" ? [{
           kind: "disclosure" as const,
           expanded,
-          label: t("admin.search.moreMatches", { count: matches.length - 1 }),
+          label: expanded ? t("admin.search.collapseMatches") : t("admin.search.moreMatches", { count: matches.length - 1 }),
           onAction: () => onToggleExpanded(row.session_id),
         }] : undefined}
         openLabel={title}
@@ -172,17 +174,19 @@ export function SearchResultRow({
 
 export function RecentSessionRow({
   session,
+  namePending,
   index,
   folderName,
   onOpen,
 }: {
   session: SessionSummary;
+  namePending: boolean;
   index: number;
   folderName: string | undefined;
   onOpen(session: SessionSummary): void;
 }) {
   const { t } = useTranslation();
-  const title = session.displayName?.trim() || t("admin.search.untitled");
+  const title = session.displayName?.trim() || t(namePending ? "admin.search.loadingName" : "admin.search.untitled");
   const meta = [session.agentName, folderName].filter(
     (part): part is string => typeof part === "string" && part.length > 0,
   ).join(" / ");
@@ -193,10 +197,10 @@ export function RecentSessionRow({
           role="assistant"
           hasPortrait={Boolean(session.agentPortraitUrl)}
           portraitUrl={session.agentPortraitUrl}
-          fallbackEmoji={(session.agentName ?? title).slice(0, 1) || "S"}
+          fallbackEmoji={namePending ? "…" : (session.agentName ?? title).slice(0, 1) || "S"}
         />}
         title={<strong>{title}</strong>}
-        agentLine={meta ? <span>{meta}</span> : null}
+        agentLine={meta || namePending ? <span>{meta || <>&nbsp;</>}</span> : null}
         status={{ label: "", tone: session.status }}
         showStatus={false}
         openLabel={title}

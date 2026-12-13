@@ -14,6 +14,7 @@ import {
 
 vi.mock("../../hooks/useSessionSearch", () => ({
   useSessionSearch: () => ({
+    searchedFor: useSearchSessionStore.getState(),
     results: [],
     navigationResults: [],
     sessionResults: [],

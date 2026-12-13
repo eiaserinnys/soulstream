@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -104,7 +104,7 @@ export function V3SearchModal({
   const [expandedSessions, setExpandedSessions] = useState<readonly string[]>([]);
   const [source, setSource] = useState<SourceState>({ status: "idle" });
   const [split, setSplit] = useState(0);
-  const [supplemented, setSupplemented] = useState<Record<string, SessionSummary>>({});
+  const [supplemented, setSupplemented] = useState<Record<string, SessionSummary | null | undefined>>({});
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const sourceSequence = useRef(0);
@@ -127,7 +127,7 @@ export function V3SearchModal({
 
   const knownSessions = useMemo(() => {
     const map = new Map<string, SessionSummary>();
-    for (const session of Object.values(supplemented)) map.set(session.agentSessionId, session);
+    for (const session of Object.values(supplemented)) if (session) map.set(session.agentSessionId, session);
     for (const session of catalog?.sessionList ?? []) map.set(session.agentSessionId, session);
     for (const session of sessions) map.set(session.agentSessionId, session);
     for (const [sessionId, assignment] of Object.entries(catalog?.sessions ?? {})) {
@@ -141,7 +141,8 @@ export function V3SearchModal({
     return map;
   }, [catalog, sessions, supplemented]);
 
-  const stale = searchedFor && (searchedFor.query !== query || searchedFor.scope !== scope || searchedFor.filters !== filters);
+  const queryChanged = searchedFor?.query !== query;
+  const stale = !searchedFor || queryChanged || searchedFor.scope !== scope || searchedFor.filters !== filters;
   const waiting = stale || loading || (expansionPending && !context.rows.length);
   const selectedRow = waiting || error || !query.trim() ? undefined : context.rows[context.rowIndex];
   const retry = () => { void search(query, filters, 20, "typing", scope); };
@@ -152,32 +153,21 @@ export function V3SearchModal({
     || searchStatus?.search?.status === "partial"
     || searchStatus?.query_expansion?.status === "partial";
 
-  const searchedState = useRef({ query, filters, scope });
-  const latestSearch = useRef(search);
-  latestSearch.current = search;
+  const runSearch = useEffectEvent(() => {
+    void search(query, filters, 20, queryChanged ? "typing" : "filter", scope);
+  });
 
   useEffect(() => {
-    const previous = searchedState.current;
-    const queryChanged = previous.query !== query;
-    const filtersChanged = previous.filters !== filters;
-    const scopeChanged = previous.scope !== scope;
-    if (!open || (!queryChanged && !filtersChanged && !scopeChanged)) return;
-    invalidate();
+    if (!open || !stale) return;
     setExpandedSessions([]);
     if (listRef.current) listRef.current.scrollTop = 0;
     setDeskScrollTop(0);
-    if (!query.trim()) {
-      searchedState.current = { query, filters, scope };
-      return clear();
-    }
-    const run = () => {
-      searchedState.current = { query, filters, scope };
-      void latestSearch.current(query, filters, 20, queryChanged ? "typing" : "filter", scope);
-    };
-    if (!queryChanged) return run();
-    const timer = setTimeout(run, 300);
+    if (!query.trim()) return clear();
+    invalidate();
+    if (!queryChanged) return runSearch();
+    const timer = setTimeout(() => runSearch(), 300);
     return () => clearTimeout(timer);
-  }, [open, query, filters, scope]);
+  }, [open, query, filters, scope, stale, queryChanged, clear, invalidate, setDeskScrollTop]);
 
   useEffect(() => {
     if (!open) {
@@ -277,6 +267,7 @@ export function V3SearchModal({
     }
   };
 
+  const namePending = (id: string) => !knownSessions.has(id) && supplemented[id] === undefined;
   const recentSessions = recentSessionIds.slice(0, 5).map((sessionId) => (
     knownSessions.get(sessionId)
     ?? { agentSessionId: sessionId, status: "unknown", eventCount: 0 } satisfies SessionSummary
@@ -284,27 +275,32 @@ export function V3SearchModal({
 
   const showRecents = query.trim().length === 0;
   const supplementRequested = useRef(new Set<string>());
-  useEffect(() => {
-    if (!open) return;
+  const requestMissing = useEffectEvent((candidates: readonly string[]) => {
     const knownIds = new Set(knownSessions.keys());
-    const candidates = showRecents
-      ? recentSessionIds
-      : context.rows.filter((row) => row.session === null).map((row) => row.session_id);
-    const missing = candidates.filter(
-      (sessionId) => !knownIds.has(sessionId) && !supplementRequested.current.has(sessionId),
-    );
+    const missing = candidates.filter(id => !knownIds.has(id) && !supplementRequested.current.has(id));
     if (missing.length === 0) return;
     for (const sessionId of missing) supplementRequested.current.add(sessionId);
+    if (missing.some(id => supplemented[id] === null)) {
+      setSupplemented(current => ({ ...current, ...Object.fromEntries(missing.map(id => [id, undefined])) }));
+    }
+    const next: Record<string, SessionSummary | null> = Object.fromEntries(missing.map(id => [id, null]));
     void supplementSessions(missing, knownIds).then((records) => {
-      const next: Record<string, SessionSummary> = {};
       for (const record of records) {
         const summary = toSessionSummary(record);
         if (typeof summary.agentSessionId !== "string" || summary.agentSessionId.length === 0) continue;
         next[summary.agentSessionId] = summary;
       }
-      if (Object.keys(next).length > 0) setSupplemented((current) => ({ ...current, ...next }));
-    }).catch(() => {});
-  }, [open, showRecents, recentSessionIds, context.rows, knownSessions, supplementSessions]);
+    }).catch(() => {
+      for (const id of missing) supplementRequested.current.delete(id);
+    }).finally(() => setSupplemented(current => ({ ...current, ...next })));
+  });
+  useEffect(() => {
+    if (!open) return;
+    const candidates = showRecents
+      ? recentSessionIds
+      : context.rows.filter((row) => row.session === null).map((row) => row.session_id);
+    requestMissing(candidates);
+  }, [open, showRecents, recentSessionIds, context.rows]);
   const folderNameOf = (session: SessionSummary | undefined): string | undefined =>
     catalog?.folders.find((folder) => folder.id === session?.folderId)?.name;
   const currentFolder = catalog?.folders.find((folder) => folder.id === selectedFolderId);
@@ -402,6 +398,7 @@ export function V3SearchModal({
                 <SearchDeskRecents
                   recentQueries={recentQueries}
                   recentSessions={recentSessions}
+                  namePending={namePending}
                   currentFolder={currentFolder}
                   folderId={filters.folderId}
                   folderNameOf={folderNameOf}
@@ -428,6 +425,7 @@ export function V3SearchModal({
                     query={query}
                     scope={scope}
                     known={knownSessions.get(row.session_id)}
+                    namePending={row.session === null && namePending(row.session_id)}
                     folderName={folderNameOf(knownSessions.get(row.session_id))}
                     showFolder={filters.folderId === null}
                     active={index === context.rowIndex}
@@ -482,6 +480,7 @@ export function V3SearchModal({
                   query={query}
                   scope={scope}
                   known={knownSessions.get(selectedRow.session_id)}
+                  namePending={selectedRow.session === null && namePending(selectedRow.session_id)}
                   folderName={folderNameOf(knownSessions.get(selectedRow.session_id))}
                   matchIndex={context.matchIndex}
                   source={source}

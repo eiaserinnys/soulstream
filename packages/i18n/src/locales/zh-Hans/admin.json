@@ -316,6 +316,8 @@
     "sourceEmpty": "没有可显示的正文",
     "untitled": "无标题",
     "listWidth": "搜索结果列表宽度",
+    "loadingName": "加载中…",
+    "collapseMatches": "收起匹配项",
     "moreMatches": "+{{count}}",
     "filter": "搜索筛选",
     "filterActive": "搜索筛选，已启用 {{count}} 项",

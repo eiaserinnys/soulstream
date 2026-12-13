@@ -7,6 +7,7 @@ import "./search-desk.css";
 export function SearchDeskRecents({
   recentQueries,
   recentSessions,
+  namePending,
   currentFolder,
   folderId,
   folderNameOf,
@@ -17,6 +18,7 @@ export function SearchDeskRecents({
 }: {
   recentQueries: readonly string[];
   recentSessions: readonly SessionSummary[];
+  namePending(id: string): boolean;
   currentFolder: { id: string; name: string } | undefined;
   folderId: string | null;
   folderNameOf(session: SessionSummary): string | undefined;
@@ -54,6 +56,7 @@ export function SearchDeskRecents({
             <RecentSessionRow
               key={session.agentSessionId}
               session={session}
+              namePending={namePending(session.agentSessionId)}
               index={index}
               folderName={folderNameOf(session)}
               onOpen={onOpenSession}

@@ -118,6 +118,7 @@ def matches_expanded(page, ctx):
     search(dialog)
     first = dialog.locator('[data-search-row-index="0"]')
     first.get_by_role("button", name="+2").click()
+    expect(first.get_by_role("button", name="일치 접기")).to_be_visible()
     expect(first.locator("[data-search-match]")).to_have_count(2)
     expect(first).to_contain_text("사고 일치")
     expect(first).to_contain_text("사고 기록")

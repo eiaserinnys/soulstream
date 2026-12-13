@@ -380,10 +380,17 @@ def interactions(page, ctx):
     box.press("ArrowDown")
     box.press("ArrowUp")
     page.wait_for_timeout(300)
+    rows.last.locator("strong").click()
+    expect(rows.last.locator("strong")).to_have_text("불러오는 중…")
+    expect(d.locator("[data-search-preview-title]")).to_have_text("불러오는 중…")
+    height = rows.last.bounding_box()["height"]
+    d.screenshot(path=str(ctx["out"] / "loading-name-1440-light.png"), animations="disabled")
     fake.release("supplement")
     expect(rows.last).to_contain_text("이벤트로만 찾은 세션")
     expect(rows.last).to_contain_text("가상 담당")
     expect(rows.last).to_contain_text("예제 작업실")
+    expect(d.locator("[data-search-preview-title]")).to_have_text("이벤트로만 찾은 세션")
+    assert abs(rows.last.bounding_box()["height"] - height) <= 1
     assert d.locator(".search-desk-list").evaluate("el=>el.scrollTop") == 0
     d.get_by_role("button", name="이름과 폴더").click()
     expect(rows).to_have_count(2)

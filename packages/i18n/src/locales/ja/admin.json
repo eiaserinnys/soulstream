@@ -316,6 +316,8 @@
     "sourceEmpty": "表示する本文がありません",
     "untitled": "タイトルなし",
     "listWidth": "検索一覧の幅",
+    "loadingName": "読み込み中…",
+    "collapseMatches": "一致箇所を折りたたむ",
     "moreMatches": "+{{count}}",
     "filter": "検索フィルター",
     "filterActive": "検索フィルター、有効 {{count}}件",

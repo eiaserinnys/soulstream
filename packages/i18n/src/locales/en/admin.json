@@ -316,6 +316,8 @@
     "sourceEmpty": "No body to show",
     "untitled": "Untitled",
     "listWidth": "Result list width",
+    "loadingName": "Loading…",
+    "collapseMatches": "Collapse matches",
     "moreMatches": "+{{count}}",
     "filter": "Search filters",
     "filterActive": "Search filters, {{count}} active",

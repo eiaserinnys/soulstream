@@ -316,6 +316,8 @@
     "sourceEmpty": "표시할 본문이 없습니다",
     "untitled": "제목 없음",
     "listWidth": "검색 목록 폭",
+    "loadingName": "불러오는 중…",
+    "collapseMatches": "일치 접기",
     "moreMatches": "+{{count}}",
     "filter": "검색 필터",
     "filterActive": "검색 필터, 활성 {{count}}개",
