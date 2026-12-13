@@ -352,7 +352,15 @@
     "clearQuery": "Clear search",
     "reviewRequired": "Review needed",
     "archived": "Archived",
-    "filterExcluded": "{{label}} excluded"
+    "filterExcluded": "{{label}} excluded",
+    "bandLabel": "Search result band",
+    "bandList": "List",
+    "bandPreviousSession": "Previous session",
+    "bandNextSession": "Next session",
+    "bandSessionPosition": "Session {{current}}/{{total}}",
+    "bandMatchPosition": "Match {{current}}/{{total}}",
+    "bandMatchesHeading": "Matches in this session",
+    "bandClose": "Close exploration"
   },
   "connection": {
     "disconnectedTitle": "Lost connection to the Soulstream orchestrator",

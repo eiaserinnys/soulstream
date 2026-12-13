@@ -40,7 +40,7 @@ export interface UseChatHistoryPaginationDeps {
   mergeEvents: (sessionId: string, events: SessionEvent[], lastEventId?: string) => void;
   /** chatStore.setLastEventId — 같은 이유로 어댑터. */
   setLastEventId: (sessionId: string, id: string) => void;
-  /** FlatList ref — 첫 페이지 응답 시 scrollToOffset(0) + onScroll clamp 시 사용. */
+  arrivalSession?: React.RefObject<string | undefined>;
   flatListRef: React.RefObject<FlatList<ChatRenderItem> | null>;
   /**
    * F-B 큐 — historyLoading 중 라이브 SSE를 적재. 본 훅의 loadHistoryPage finally에서
@@ -95,6 +95,7 @@ export function useChatHistoryPagination(
     mergeEvents,
     setLastEventId,
     flatListRef,
+    arrivalSession,
     pendingLiveQueueRef,
     isCatchingUpRef,
     triggerAnimation,
@@ -288,7 +289,8 @@ export function useChatHistoryPagination(
           initialScrollFrameRef.current = requestAnimationFrame(() => {
             initialScrollFrameRef.current = null;
             if (
-              ownerKeyRef.current !== requestOwnerKey
+              arrivalSession?.current === requestSessionId
+              || ownerKeyRef.current !== requestOwnerKey
               || controller?.signal.aborted
               || !isAuthScopeCurrent(requestAuthScope)
             ) return;

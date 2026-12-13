@@ -1,14 +1,17 @@
 import { createApiRequestContext } from '../api/clientCore';
 import { createSearchEndpoints } from '../api/searchEndpoints';
 import type { Session } from '../api/types';
+import {
+  BAND12_SESSION_COUNT,
+  BAND_SESSION_COUNT,
+  bandEvidence,
+  bandMatchType,
+  bandSessionId,
+  bandSessionTitle,
+} from './band-search-fixtures';
 import { entryShellFolders, entryShellSessions } from './fixtures';
 
-type EvidenceSample = {
-  source: string;
-  event_id: number | null;
-  excerpt: string;
-  event_type: string | null;
-};
+type EvidenceSample = ReturnType<typeof bandEvidence>[number];
 
 function projection(
   sessionId: string,
@@ -22,6 +25,7 @@ function projection(
     reviewRequired?: boolean;
     eventType?: string;
     evidence?: EvidenceSample[];
+    nameOnly?: boolean;
   } = {},
 ) {
   const folder = entryShellFolders[folderIndex];
@@ -35,10 +39,10 @@ function projection(
     backend: 'codex', updated_at: '2026-11-30T02:00:00Z', folder_name: folder.name, parent_session_id: null,
     agent_name: details.agentName ?? null,
     review_required: details.reviewRequired === true,
-    best_match: {
-      event_id: 11, match_source: 'message', excerpt, event_type: eventType,
-    },
-    evidence: details.evidence ?? [{
+    best_match: details.nameOnly
+      ? { event_id: null, match_source: 'name', excerpt, event_type: null }
+      : { event_id: 11, match_source: 'message', excerpt, event_type: eventType },
+    evidence: details.nameOnly ? [] : details.evidence ?? [{
       source: 'message', event_id: 11, excerpt, event_type: eventType,
     }],
     session_url: `/?session=${sessionId}&event=11`,
@@ -49,8 +53,13 @@ function sampleSession(id: string, displayName: string, overrides: Partial<Sessi
   return { ...entryShellSessions[0], agentSessionId: id, displayName, ...overrides };
 }
 
+const bandSessions: Session[] = Array.from({ length: BAND_SESSION_COUNT }, (_, index) =>
+  sampleSession(bandSessionId(index), bandSessionTitle(index), { folderId: entryShellFolders[0].id }),
+);
+
 const sampleSearchSessions: Session[] = [
   ...entryShellSessions,
+  ...bandSessions,
   sampleSession('public-search-untitled', '', { folderId: entryShellFolders[1].id }),
   sampleSession('public-search-archived', '보관된 공개 세션', {
     folderId: entryShellFolders[1].id,
@@ -129,6 +138,25 @@ function latePayload() {
   };
 }
 
+function bandPayload(sessionCount: number) {
+  const sample = matchPayload();
+  return {
+    ...sample,
+    session_results: Array.from({ length: sessionCount }, (_, index) => {
+      const nameOnly = index === 5;
+      return projection(
+        bandSessionId(index),
+        bandSessionTitle(index),
+        nameOnly ? '이름으로만 찾은 공개 세션' : `공개 띠 발췌 ${index + 1}에서 찾은 sample`,
+        0,
+        'completed',
+        { nameOnly, eventType: bandMatchType(index + 1), evidence: bandEvidence(index) },
+      );
+    }),
+    results: [],
+  };
+}
+
 function titleLayoutPayload() {
   const sample = matchPayload();
   return {
@@ -157,6 +185,8 @@ export function searchSampleApi() {
     && scenario !== 'error'
     && scenario !== 'late'
     && scenario !== 'loading'
+    && scenario !== 'band'
+    && scenario !== 'band12'
   ) {
     return {};
   }
@@ -185,9 +215,13 @@ export function searchSampleApi() {
       const expanded = request.searchParams.get('session_search_mode') === 'expanded';
       const payload = titleLayout
         ? titleLayoutPayload()
-        : scenario === 'late' && expanded
-          ? latePayload()
-          : matchPayload();
+        : scenario === 'band'
+          ? bandPayload(BAND_SESSION_COUNT)
+          : scenario === 'band12'
+            ? bandPayload(BAND12_SESSION_COUNT)
+            : scenario === 'late' && expanded
+              ? latePayload()
+              : matchPayload();
       if (scenario === 'late' && expanded) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }

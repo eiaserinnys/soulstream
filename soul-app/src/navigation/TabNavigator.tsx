@@ -40,7 +40,7 @@ import { FolderWorkspace } from '../components/planner/FolderWorkspace';
 import { createApiClient } from '../api/client';
 import { useSettingsStore } from '../store/settingsStore';
 import { createSurfaceRoles } from '../theme/surfaceRoles';
-import { openPhoneChat, openPhoneSearchSession } from './phoneSessionNavigation';
+import { openPhoneChat } from './phoneSessionNavigation';
 import { useSearchStore } from '../store/searchStore';
 import { LiquidGlassButton } from '../components/LiquidGlassButton';
 import { PhoneCardDetail, PhonePersistentCardDetail, PhoneMarkdownDocument, type MarkdownDocumentRouteParams } from './PhoneContentScreens';
@@ -513,14 +513,9 @@ function PhoneSearchScreen({
   );
   return (
     <DuoSafeTop><SearchScreen
-      onOpenSession={(sessionId, eventId, storyOpenRequestId) =>
-        void openPhoneSearchSession(
-          navigation,
-          sessionId,
-          eventId,
-          storyOpenRequestId,
-        )
-      }
+      onOpenSession={(sessionId, eventId, storyOpenRequestId) => {
+        openPhoneChat(navigation, sessionId, eventId, storyOpenRequestId);
+      }}
     /></DuoSafeTop>
   );
 }

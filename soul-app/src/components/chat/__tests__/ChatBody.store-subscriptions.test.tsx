@@ -337,6 +337,49 @@ function commitInitialPage() {
 }
 
 describe('ChatBody store subscription boundary', () => {
+  test('검색 도착을 재시도하고 늦은 첫 쪽과 끌기를 구분한다', async () => {
+    jest.useFakeTimers();
+    const history = mockUseChatHistoryPagination.getMockImplementation()!;
+    const real = jest.requireActual('../useChatHistoryPagination').useChatHistoryPagination;
+    const timeline = jest.fn();
+    Object.assign(mockApiClient, { getTimeline: timeline });
+    mockUseChatHistoryPagination.mockImplementation(real);
+    try {
+      for (const mode of ['retry', 'drag', 'ordinary']) {
+        let finish!: () => void;
+        timeline.mockReturnValue(new Promise(resolve => {
+          finish = () => resolve({ messages: [], next_cursor: null });
+        }));
+        useChatStore.getState().mergeEvents(SID, [
+          { id: '42', type: 'user_message', data: { text: '일치' } },
+        ]);
+        const handled = jest.fn();
+        const view = render(<ChatBody sessionId={SID} focusEventId={mode === 'ordinary' ? null : 42} onFocusEventHandled={handled} />);
+        const props = () => mockRenderChatEventList.mock.calls.at(-1)![0];
+        const scrollToOffset = jest.fn();
+        const scrollToIndex = jest.fn().mockImplementationOnce(({ index }) => {
+          props().onScrollToIndexFailed({ index, averageItemLength: 80 });
+          if (mode === 'drag') props().onScrollBeginDrag();
+        });
+        props().flatListRef.current = { scrollToIndex, scrollToOffset };
+        await act(async () => { jest.advanceTimersByTime(600); });
+        expect(scrollToIndex).toHaveBeenCalledTimes(mode === 'retry' ? 2 : mode === 'drag' ? 1 : 0);
+        if (mode === 'retry') {
+          expect(handled).toHaveBeenCalledWith(SID, 42);
+          view.rerender(<ChatBody sessionId={SID} />);
+        }
+        scrollToOffset.mockClear();
+        await act(async () => { finish(); });
+        await act(async () => { jest.advanceTimersByTime(100); });
+        expect(scrollToOffset).toHaveBeenCalledTimes(mode === 'ordinary' ? 1 : 0);
+        view.unmount();
+      }
+    } finally {
+      mockUseChatHistoryPagination.mockImplementation(history);
+      jest.useRealTimers();
+    }
+  });
+
   afterEach(() => {
     jest.useRealTimers();
   });

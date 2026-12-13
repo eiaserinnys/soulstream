@@ -2,7 +2,7 @@ import { Alert } from 'react-native';
 import {
   openPhoneChat,
   openPhoneSearch,
-  openPhoneSearchSession,
+  openPhoneSearchSessionFromRoot,
   cancelPhoneSearchSessionOpen,
 } from '../phoneSessionNavigation';
 import { resolvePlannerSessionFolder } from '../../lib/planner-folder-workspace';
@@ -46,12 +46,12 @@ test('검색 진입은 새 탭이 아니라 Feed stack의 Search 화면을 연�
 
 test('linked phone search result preserves task context and exact event in chat', async () => {
   const navigate = jest.fn();
-  const navigation = { getParent: () => ({ navigate }) };
+  const navigation = { navigate };
   (resolvePlannerSessionFolder as jest.Mock).mockResolvedValueOnce({
     page: { id: 'resolved-task-page', title: 'Resolved task' },
   });
 
-  await expect(openPhoneSearchSession(navigation, 'session-1', 42))
+  await expect(openPhoneSearchSessionFromRoot(navigation, 'session-1', 42))
     .resolves.toBe(true);
 
   expect(navigate).toHaveBeenNthCalledWith(1, 'FolderTab', {
@@ -69,10 +69,10 @@ test('linked phone search result preserves task context and exact event in chat'
 
 test('unlinked phone search result opens the exact session without a task route', async () => {
   const navigate = jest.fn();
-  const navigation = { getParent: () => ({ navigate }) };
+  const navigation = { navigate };
   (resolvePlannerSessionFolder as jest.Mock).mockResolvedValueOnce(null);
 
-  await expect(openPhoneSearchSession(navigation, 'session-2'))
+  await expect(openPhoneSearchSessionFromRoot(navigation, 'session-2'))
     .resolves.toBe(true);
 
   expect(navigate).toHaveBeenCalledTimes(1);
@@ -84,14 +84,14 @@ test('unlinked phone search result opens the exact session without a task route'
 
 test('latest phone search selection wins while earlier task hydration is pending', async () => {
   const navigate = jest.fn();
-  const navigation = { getParent: () => ({ navigate }) };
+  const navigation = { navigate };
   let finishFirst!: (folder: { page: { id: string; title: string } }) => void;
   (resolvePlannerSessionFolder as jest.Mock)
     .mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }))
     .mockResolvedValueOnce(null);
 
-  const first = openPhoneSearchSession(navigation, 'session-first');
-  await expect(openPhoneSearchSession(navigation, 'session-latest'))
+  const first = openPhoneSearchSessionFromRoot(navigation, 'session-first');
+  await expect(openPhoneSearchSessionFromRoot(navigation, 'session-latest'))
     .resolves.toBe(true);
   finishFirst({ page: { id: 'stale-task', title: 'Stale task' } });
 
@@ -105,17 +105,16 @@ test('latest phone search selection wins while earlier task hydration is pending
 
 test('root session intent cancels a phone search still resolving its linked task', async () => {
   const navigate = jest.fn();
-  const navigation = { getParent: () => ({ navigate }) };
+  const navigation = { navigate };
   const onResolutionFailure = jest.fn();
   let finishResolution!: (folder: { page: { id: string; title: string } }) => void;
   (resolvePlannerSessionFolder as jest.Mock).mockReturnValueOnce(new Promise((resolve) => {
     finishResolution = resolve;
   }));
 
-  const opening = openPhoneSearchSession(
+  const opening = openPhoneSearchSessionFromRoot(
     navigation,
     'session-stale',
-    undefined,
     undefined,
     onResolutionFailure,
   );
@@ -129,15 +128,14 @@ test('root session intent cancels a phone search still resolving its linked task
 
 test('root can own retry UI for a linked-task resolution failure', async () => {
   const navigate = jest.fn();
-  const navigation = { getParent: () => ({ navigate }) };
+  const navigation = { navigate };
   const onResolutionFailure = jest.fn();
   const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   (resolvePlannerSessionFolder as jest.Mock).mockRejectedValueOnce(new Error('offline'));
 
-  await expect(openPhoneSearchSession(
+  await expect(openPhoneSearchSessionFromRoot(
     navigation,
     'session-failed',
-    undefined,
     undefined,
     onResolutionFailure,
   )).resolves.toBe(false);

@@ -15,6 +15,11 @@ import {
   isSearchEventCategory,
   type SearchEventCategory,
 } from '../../../packages/search-contract/src/search_core';
+import {
+  reconcileSearchResults,
+  type SearchResultContext,
+} from '../../../packages/search-contract/src/search_result_context';
+import type { SessionSearchRow } from '../../../packages/search-contract/src/session_search_rows';
 import { isRecord } from '../../../packages/wire-schema/src/json_record';
 
 const SEARCH_STORE_VERSION = 2;
@@ -25,6 +30,14 @@ export interface SearchArrival {
   eventId: number | null;
   eventType: string;
   query: string;
+  requestId: number;
+}
+
+/** 검색 결과를 눌러 대화에 들어온 뒤, 그 검색의 결과 목록 위에서 움직이는 상태. 저장하지 않는다. */
+export interface SearchExploration {
+  query: string;
+  flowId: string | null;
+  context: SearchResultContext;
 }
 
 interface SearchState {
@@ -41,6 +54,8 @@ interface SearchState {
   resultSessionIds: string[];
   scrollSelectionRequestId: number;
   arrival: SearchArrival | null;
+  arrivalRequestId: number;
+  searchExploration: SearchExploration | null;
   setQuery(query: string): void;
   setScope(scope: SearchScope): void;
   setFilters(filters: Partial<SearchFilters>): void;
@@ -57,7 +72,10 @@ interface SearchState {
   requestSelectionScroll(): void;
   toggleRowSessionExpanded(sessionId: string): void;
   setResultSessionIds(sessionIds: string[]): void;
-  setArrival(arrival: SearchArrival): void;
+  startSearchExploration(exploration: SearchExploration): void;
+  reconcileSearchExploration(rows: readonly SessionSearchRow[]): void;
+  endSearchExploration(): void;
+  setArrival(arrival: Omit<SearchArrival, 'requestId'>): void;
   clearArrival(sessionId?: string): void;
   reset(): void;
 }
@@ -78,6 +96,8 @@ const runtimeInitial = {
   resultSessionIds: [] as string[],
   scrollSelectionRequestId: 0,
   arrival: null as SearchArrival | null,
+  arrivalRequestId: 0,
+  searchExploration: null as SearchExploration | null,
 };
 
 export function migrateSearchPersistedState(
@@ -164,7 +184,27 @@ export const useSearchStore = create<SearchState>()(
           : [...state.expandedRowSessionIds, sessionId],
       })),
       setResultSessionIds: (resultSessionIds) => set({ resultSessionIds }),
-      setArrival: (arrival) => set({ arrival }),
+      startSearchExploration: (searchExploration) => set({ searchExploration }),
+      reconcileSearchExploration: (rows) => set((state) => {
+        const exploration = state.searchExploration;
+        if (exploration === null) return state;
+        const currentSessionId =
+          exploration.context.rows[exploration.context.rowIndex]?.session_id;
+        if (!rows.some((row) => row.session_id === currentSessionId)) {
+          return state;
+        }
+        return {
+          searchExploration: {
+            ...exploration,
+            context: reconcileSearchResults(exploration.context, rows),
+          },
+        };
+      }),
+      endSearchExploration: () => set({ searchExploration: null }),
+      setArrival: (arrival) => set((state) => ({
+        arrival: { ...arrival, requestId: state.arrivalRequestId + 1 },
+        arrivalRequestId: state.arrivalRequestId + 1,
+      })),
       clearArrival: (sessionId) => set((state) => (
         sessionId !== undefined && state.arrival?.sessionId !== sessionId
           ? state
@@ -201,6 +241,7 @@ subscribeAuthScope(() => {
     selectedRowSessionId: null,
     expandedRowSessionIds: [],
     arrival: null,
+    searchExploration: null,
   });
 });
 

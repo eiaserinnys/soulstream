@@ -1,3 +1,4 @@
+import { bandDialogueMessages } from './band-search-fixtures';
 import type { ApiClient } from '../api/client';
 import type { CardStatus } from '../../../packages/wire-schema/generated/typescript/index';
 import type { CardCheckItem, CardDto, CardPatch } from '../api/cardTypes';
@@ -235,8 +236,14 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
   };
   const api: Pick<ApiClient, 'sessionEventsUrl' | 'getTimeline' | 'uploadAttachment' | 'getPage' | 'getPlannerFolder' | 'getFolderSnapshot' | 'getPlannerFolderSessions' | 'getPlannerFolderSubfolders' | 'getFolderBoardItems' | 'listCards' | 'listCompletedCards' | 'getCard' | 'getCardProgress' | 'createCard' | 'executeCard' | 'updateCard' | 'getCardExecution' | 'saveCardExecutionSettings' | 'getSessionsByIds' | 'setCardStatus' | 'getStarredFolders' | 'listNodes' | 'listNodeAgents' | 'listModelPresets'> = {
     sessionEventsUrl: reviewSessionEventsUrl,
-    // Entry-shell chat receives its public messages through actual SSE parsing.
-    getTimeline: async () => {
+    getTimeline: async (id, params) => {
+      const history = bandDialogueMessages(id);
+      if (history) {
+        const before = params?.before;
+        const remaining = history.filter(message => !before || message.id < Number(before));
+        const messages = remaining.slice(0, 100);
+        return read({ messages, next_cursor: remaining.length > 100 ? String(messages[99].id) : null });
+      }
       const sample = typeof window === 'undefined'
         ? null
         : new URLSearchParams(window.location?.search ?? '').get('timelineSample');
