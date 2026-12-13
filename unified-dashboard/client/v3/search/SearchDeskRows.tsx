@@ -75,6 +75,7 @@ export function SearchResultRow({
   query,
   scope,
   known,
+  cardTitle,
   namePending,
   folderName,
   showFolder,
@@ -91,6 +92,7 @@ export function SearchResultRow({
   query: string;
   scope: SearchScope;
   known: SessionSummary | undefined;
+  cardTitle: string | null | undefined;
   namePending: boolean;
   folderName: string | undefined;
   showFolder: boolean;
@@ -105,7 +107,7 @@ export function SearchResultRow({
   const { t, i18n } = useTranslation();
   const matches = visibleMatches(row, scope);
   const title = rowTitle(row, known, t(namePending ? "admin.search.loadingName" : "admin.search.untitled"));
-  const meta = rowMeta(row, known, folderName, showFolder);
+  const meta = rowMeta(row, known, folderName, showFolder, cardTitle);
   const excerpt = rowExcerpt(row, scope);
   const sourceMatch = matches[0];
   const updatedAt = row.session?.updated_at ?? known?.updatedAt;
@@ -174,12 +176,14 @@ export function SearchResultRow({
 
 export function RecentSessionRow({
   session,
+  cardTitle,
   namePending,
   index,
   folderName,
   onOpen,
 }: {
   session: SessionSummary;
+  cardTitle: string | null | undefined;
   namePending: boolean;
   index: number;
   folderName: string | undefined;
@@ -187,7 +191,7 @@ export function RecentSessionRow({
 }) {
   const { t } = useTranslation();
   const title = session.displayName?.trim() || t(namePending ? "admin.search.loadingName" : "admin.search.untitled");
-  const meta = [session.agentName, folderName].filter(
+  const meta = [cardTitle, session.agentName, folderName].filter(
     (part): part is string => typeof part === "string" && part.length > 0,
   ).join(" / ");
   return (

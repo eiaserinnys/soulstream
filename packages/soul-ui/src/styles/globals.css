@@ -938,6 +938,11 @@ pre[data-markdown-code-layout="document"] {
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent-amber) 44%, transparent);
   }
 
+  ::highlight(search-result) {
+    background: color-mix(in srgb, var(--color-accent-amber) 34%, var(--background));
+    color: var(--foreground);
+  }
+
   .chat-focus-ring[data-chat-tool-item] {
     padding: var(--v3-space-1) var(--v3-space-2);
     margin-inline-start: calc(-1 * var(--v3-space-2));

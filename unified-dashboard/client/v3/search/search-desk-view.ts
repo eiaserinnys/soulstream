@@ -29,9 +29,10 @@ export function rowMeta(
   known?: SessionSummary,
   folderName?: string,
   includeFolder = true,
+  cardTitle?: string | null,
 ): string {
   return [
-    row.session?.card_title,
+    cardTitle ?? row.session?.card_title,
     row.session?.agent_name ?? known?.agentName,
     includeFolder ? row.session?.folder_name ?? folderName : null,
   ]

@@ -11,7 +11,7 @@ import { EventTruncationMetadata } from "./EventTruncationMetadata";
 import { stripEventTruncationSuffix } from "../../lib/event-truncation-display";
 
 /** 그룹 내 개별 tool call 항목 (truncation lazy load 포함) */
-const ToolCallItem = memo(function ToolCallItem({
+export const ToolCallItem = memo(function ToolCallItem({
   msg,
   presentation = "default",
   sessionId,
@@ -170,7 +170,7 @@ const ToolCallItem = memo(function ToolCallItem({
   );
 });
 
-function isToolFocusTarget(msg: ChatMessage, focusEventId?: number): boolean {
+export function isToolFocusTarget(msg: ChatMessage, focusEventId?: number): boolean {
   if (focusEventId === undefined) return false;
   return msg.eventId === focusEventId
     || (msg.treeNodeId?.endsWith(`-${focusEventId}`) ?? false);

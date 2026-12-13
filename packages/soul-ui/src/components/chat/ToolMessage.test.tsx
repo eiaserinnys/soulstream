@@ -19,6 +19,38 @@ describe("ToolMessage truncation attachment", () => {
     host = null;
   });
 
+  it("expands a single tool row that search arrived at and keeps the user's collapse", async () => {
+    const msg = {
+      id: "single-focus",
+      role: "tool",
+      content: "Read",
+      eventId: 1001,
+      treeNodeId: "tool-1001",
+      treeNodeType: "tool",
+      toolName: "Read",
+      toolInput: { file_path: "/tmp/a" },
+      toolResult: "read 결과",
+    } as unknown as ChatMessage;
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root?.render(
+      <ChatMessageItem msg={msg} sessionId="session-one" toolFocusEventId={1001} toolFocusRequestId={7} />,
+    ));
+
+    const row = host.querySelector<HTMLElement>("[data-slot='chat-tool-row']")!;
+    const toggle = row.querySelector<HTMLButtonElement>("[data-slot='tool-call-item-toggle']")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const bodies = row.querySelectorAll("[data-slot='chat-tool-body']");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].textContent).toContain("/tmp/a");
+    expect(bodies[1].textContent).toContain("read 결과");
+
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(row.querySelectorAll("[data-slot='chat-tool-body']")).toHaveLength(0);
+  });
+
   it("opens a single tool result attachment and returns focus to its link", async () => {
     const msg = {
       id: "single-tool",
