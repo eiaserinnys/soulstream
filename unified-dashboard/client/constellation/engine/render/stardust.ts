@@ -1,6 +1,5 @@
 import { createMesh, createProgram, type UniformFrame } from "../gl";
-import { SHAFTS } from "../glsl";
-import { STARDUST_FRAGMENT, STARDUST_VERTEX } from "../glsl";
+import { SHAFTS, STARDUST_FRAGMENT, STARDUST_VERTEX } from "../glsl";
 import type { SeededRandom } from "../random";
 import type { SceneFrame } from "../scene";
 

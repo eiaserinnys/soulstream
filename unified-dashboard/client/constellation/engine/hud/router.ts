@@ -1,5 +1,4 @@
-import type { Quat } from "../math";
-import { clamp } from "../math";
+import { clamp, type Quat } from "../math";
 import { displacement, reshaped, type ScreenPoint } from "./instrument";
 
 export type Rect = [number, number, number, number];

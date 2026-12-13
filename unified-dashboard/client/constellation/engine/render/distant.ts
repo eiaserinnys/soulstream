@@ -1,9 +1,8 @@
-import { createMesh, createProgram, type Program } from "../gl";
+import { createMesh, createProgram, type Program, type UniformFrame } from "../gl";
 import { DISTANT_FRAGMENT, DISTANT_VERTEX } from "../glsl";
 import { INITIAL_Q, rotate, unit } from "../math";
 import type { SeededRandom } from "../random";
 import type { SceneFrame } from "../scene";
-import type { UniformFrame } from "../gl";
 
 export const REMOTE_COUNT = 24;
 

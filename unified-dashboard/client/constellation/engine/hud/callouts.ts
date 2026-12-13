@@ -1,5 +1,4 @@
-import { square } from "./dom";
-import { retire } from "./dom";
+import { retire, square } from "./dom";
 import { displacement, reshaped, type Instrument } from "./instrument";
 import { arcRoute, routeLeaders, type Rect, type RouteTag } from "./router";
 import { routeTagOf, type HudState, type OrbitTag, type SpringTag } from "./state";
