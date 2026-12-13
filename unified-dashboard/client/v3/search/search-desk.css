@@ -566,15 +566,14 @@
 
 @container (max-width: 280px) {
   .search-band {
-    --band-button-size: var(--v3-space-6);
     padding-inline: 0;
   }
 
   .search-band button {
     padding-inline: 0;
-    min-width: 0;
-    width: var(--band-button-size);
-    height: var(--band-button-size);
+    min-width: var(--v3-space-6);
+    width: var(--v3-space-6);
+    height: var(--v3-space-6);
   }
 
   .search-band .search-band-position {
@@ -584,11 +583,19 @@
 }
 
 @container (max-width: 200px) {
-  .search-band {
-    --band-button-size: calc(var(--v3-space-5) - var(--v3-space-1) / 2);
+  .search-band .search-band-position {
+    flex-shrink: 1;
+    min-width: var(--v3-space-6);
+    border-inline: 0;
+    font: var(--v3-type-badge) var(--v3-font-family);
   }
 
-  .search-band .search-band-position {
-    font: var(--v3-type-badge) var(--v3-font-family);
+  .search-band-position > span {
+    display: inline-block;
+    flex: none;
+  }
+
+  .search-band-position > [data-long-position] {
+    transform: scaleX(0.7);
   }
 }

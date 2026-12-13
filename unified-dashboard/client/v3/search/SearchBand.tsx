@@ -42,7 +42,12 @@ export const SearchBandProvider = SearchBandContext.Provider;
 
 function positionText(label: string) {
   const numberStart = label.lastIndexOf(" ") + 1;
-  return <span><span className="search-band-prefix">{label.slice(0, numberStart)}</span>{label.slice(numberStart)}</span>;
+  const numbers = label.slice(numberStart);
+  return (
+    <span data-long-position={numbers.length > 5 || undefined}>
+      <span className="search-band-prefix">{label.slice(0, numberStart)}</span>{numbers}
+    </span>
+  );
 }
 
 export function SearchBand() {
