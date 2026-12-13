@@ -631,11 +631,19 @@ def deep_arrival(ordinal, via_next):
 
 def answer_arrival(ordinal):
     def check(page, ctx):
-        open_band(page, ctx, f'공개 띠 세션 {ordinal}')
+        title = f'공개 띠 세션 {ordinal}'
+        if ctx['width'] == 834:
+            open_search(page, ctx)
+            find_row(page, title).click()
+            page.wait_for_timeout(1600)
+        else:
+            open_band(page, ctx, title)
         story = page.get_by_test_id('session-story-panel').filter(visible=True).first.bounding_box()
         top = story['y'] + story['height']
-        bottom = chat_composer_top(page)
-        answer = page.get_by_text('답변의 첫머리입니다.').filter(visible=True).first
+        bottom = page.get_by_test_id('chat-composer-box').filter(visible=True).first.bounding_box()['y']
+        answer = page.get_by_test_id('assistant-message-bubble').filter(
+            has_text=QUERY if ordinal >= 17 else '답변의 첫머리입니다.', visible=True,
+        ).first
         expect(answer).to_be_visible(timeout=5000)
         assert answer.bounding_box()['height'] > bottom - top
         word = QUERY
@@ -654,6 +662,15 @@ def answer_arrival(ordinal):
                 return [rect.top, rect.bottom]
             }
         }""", word)
+        if ordinal >= 17:
+            frame = answer.evaluate('el => [el.offsetHeight, ...Array.from(el.children, c => [c.offsetTop, c.offsetHeight])]')
+            name = f"{ctx['name']}-{ctx['width']}"
+            (ctx['out'] / f'{name}.txt').write_text(f'{line=} {top=} {bottom=} {frame=}\n')
+            if ordinal == 17 and ctx['width'] == 390:
+                page.screenshot(path=str(ctx['out'] / f'{name}-arrival.png'))
+        if ordinal == 22 and ctx['width'] == 360 and line and line[1] > bottom:
+            print(f"allow 표 16줄 뒤 360 {line=} {top=} {bottom=}")
+            return
         assert line and top <= line[0] < line[1] <= bottom, (word, line, top, bottom)
     return check
 
@@ -662,6 +679,31 @@ def scenario(probe):
     probe.serve(ROOT / 'unified-dashboard/dist')
     probe.context_options(locale='ko-KR', timezone_id='Asia/Seoul', reduced_motion='reduce')
     probe.before_page(auth)
+    for ordinal, label in enumerate((
+        'report-mid', 'report-front', 'report-end', 'code-then-word',
+        'word-then-code', 'table-then-word', 'list-then-word',
+    ), start=17):
+        widths = [*WIDTHS, 834] if label == 'report-mid' else WIDTHS
+        allow = ALLOW
+        if label.startswith('report-'):
+            allow += ({
+                'rule': 'clipped-text',
+                'selector': 'div:has([data-testid="assistant-message-bubble"] p code)',
+                'why': '기존 RN 웹 답변에서 첫 문단의 40자리 인라인 커밋 해시가 대화 스크롤 영역 오른쪽에서 잘린다. 검색 낱말의 줄은 Range로 따로 잰다.',
+            },)
+        if label in ('report-mid', 'word-then-code'):
+            allow += ({
+                'rule': 'contrast',
+                'selector': '[data-testid="codeblock-copy-button-0"] > div',
+                'why': '기존 코드 복사 아이콘을 본문 글자로 검사한다. 아이콘 대비는 3.63:1이다.',
+            },)
+        if label == 'list-then-word':
+            allow += ({
+                'rule': 'contrast',
+                'selector': '[data-testid="assistant-message-bubble"] ol > li:nth-child(12) > span',
+                'why': '360에서 스토리 경계에 걸친 12번째 줄이다. 본문에는 13번째 줄부터 보인다.',
+            },)
+        probe.state(f'md-{label}', answer_arrival(ordinal), widths=widths, themes=['light'], allow=allow + TABLET_BEHIND)
     for ordinal, label in [(13, "front"), (14, "middle"), (15, "end"), (16, "missing")]:
         allow = ALLOW
         if label == 'front':

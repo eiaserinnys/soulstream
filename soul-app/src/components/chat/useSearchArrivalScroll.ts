@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlatList, View } from 'react-native';
+import type { ArrivalSegment } from './searchArrivalSegment';
 import type { ChatRenderItem } from './groupChatEvents';
 import { extractEventCopyText } from '../events/eventActions';
 
@@ -27,7 +28,9 @@ export function useSearchArrivalScroll({
   list, sessionId, eventId, request, index, item, query, suspend, handled,
 }: Options) {
   const position = invertedPosition(item, query);
-  const arrivalRef = useRef<View>(null);
+  const cellRef = useRef<View>(null);
+  const segmentRef = useRef<ArrivalSegment | null>(null);
+  const arrivalRef = useMemo(() => ({ cell: cellRef, segment: segmentRef }), []);
   const offset = useRef(0);
   const bounds = useRef<{ low: number; high: number } | null>(null);
   const [outside, setOutside] = useState<boolean>();
@@ -66,7 +69,7 @@ export function useSearchArrivalScroll({
     function align() {
       if (pending.current !== job) return;
       const viewport = list.current?.getNativeScrollRef?.();
-      const cell = arrivalRef.current;
+      const cell = cellRef.current;
       if (!cell || !viewport) {
         job.attempt();
         return;
@@ -78,12 +81,23 @@ export function useSearchArrivalScroll({
       viewport.measureInWindow((_, top, __, height) => {
         cell.measureInWindow((_, y, __, size) => {
           if (pending.current !== job) return;
-          const fraction = size > height ? 1 - position : 0.5;
-          const point = offset.current + top + height - y - size * fraction;
-          bounds.current = { low: point - height, high: point };
-          setOutside(false);
-          list.current?.scrollToOffset({ offset: Math.max(0, point - height / 2), animated: false });
-          finish();
+          const center = (anchor: number) => {
+            if (pending.current !== job) return;
+            const point = offset.current + top + height - anchor;
+            bounds.current = { low: point - height, high: point };
+            setOutside(false);
+            list.current?.scrollToOffset({ offset: Math.max(0, point - height / 2), animated: false });
+            finish();
+          };
+          const fallback = y + size * (size > height ? 1 - position : 0.5);
+          const segment = segmentRef.current;
+          if (!segment || size <= height) {
+            center(fallback);
+            return;
+          }
+          segment.view.measureInWindow((_, start, __, length) => {
+            center(length > 0 ? start + length * (length > height ? segment.fraction : 0.5) : fallback);
+          });
         });
       });
     }

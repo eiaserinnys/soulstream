@@ -34,6 +34,7 @@ import { CollapsibleCaption, CollapsibleCaptionLine } from './CollapsibleCaption
 import { LabeledDivider } from './LabeledDivider';
 import { ChatUiEventContextMenu } from '../chat-ui/ChatUiEventContextMenu';
 import { readChatUiPublication } from '../chat-ui/chatUiPublication';
+import { SearchArrivalSegment, type ArrivalRefs } from './searchArrivalSegment';
 import { SearchMarkedText } from './searchHighlight';
 
 // FlatList onEndReachedThreshold 시맨틱: remainingLength / viewportLength.
@@ -82,7 +83,7 @@ interface Props {
   retryFromError: () => void;
   retryArchiveFromStart: () => void;
   mvcpEnabled: boolean;
-  arrivalRef?: React.RefObject<View | null>;
+  arrivalRef?: ArrivalRefs;
   highlightedItemKey?: string | null;
   /** 포커스된 행의 일치 단어 강조 검색어. */
   highlightQuery?: string;
@@ -183,7 +184,15 @@ export const ChatEventList = memo(function ChatEventList({
         selectText={selectText} closeSelection={closeSelection}
         presentation={presentation} narration={narration} />
     );
-    return highlighted ? <View collapsable={false} ref={arrivalRef}>{row}</View> : row;
+    if (!highlighted) return row;
+    const target = arrivalRef && highlightQuery && item.kind === 'event' && item.event.type === 'assistant_message'
+      ? { query: highlightQuery, segment: arrivalRef.segment }
+      : null;
+    return (
+      <View collapsable={false} ref={arrivalRef?.cell}>
+        <SearchArrivalSegment.Provider value={target}>{row}</SearchArrivalSegment.Provider>
+      </View>
+    );
   }, [arrivalRef, items, session, sessionId, api, onRetryPending, onRestorePending, onRetryFailedDelivery, onRestoreFailedDelivery, onOpenReportCard, activeSelection, highlightedItemKey, highlightQuery, focusedToolEventId, selectText, closeSelection, presentation]);
 
   const list = (

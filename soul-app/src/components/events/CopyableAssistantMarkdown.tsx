@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AccessibilityInfo,
@@ -13,6 +13,7 @@ import {
   EnrichedMarkdownText,
   type MarkdownStyle,
 } from 'react-native-enriched-markdown';
+import { SearchArrivalSegment } from '../chat/searchArrivalSegment';
 import { chatImageSource } from '../../lib/chat-image-source';
 import { segmentCardReportImages, type CardReportSegment } from '../../lib/card-report-images';
 import { ChatRefinedImageGallery, getChatAttachmentFilename, useChatImageMetadata } from '../AttachmentImage';
@@ -58,69 +59,86 @@ export function CopyableAssistantMarkdown({
   let codeBlockIndex = 0;
   let imageIndex = 0;
 
-  return (
-    <>
-      {segments.map((segment, segmentIndex) => {
-        if (segment.kind === 'blockquote') {
-          const currentQuoteIndex = quoteIndex;
-          quoteIndex += 1;
-          return (
-            <CopyableBlockquote
-              key={`blockquote-${segmentIndex}`}
-              index={currentQuoteIndex}
-              markdown={segment.markdown}
-              plainText={segment.plainText}
-              markdownStyle={markdownStyle}
-              onLinkPress={onLinkPress}
-            />
-          );
-        }
+  const target = useContext(SearchArrivalSegment);
+  const rendered = segments.map((segment, segmentIndex) => {
+    if (segment.kind === 'blockquote') {
+      const currentQuoteIndex = quoteIndex;
+      quoteIndex += 1;
+      return (
+        <CopyableBlockquote
+          key={`blockquote-${segmentIndex}`}
+          index={currentQuoteIndex}
+          markdown={segment.markdown}
+          plainText={segment.plainText}
+          markdownStyle={markdownStyle}
+          onLinkPress={onLinkPress}
+        />
+      );
+    }
 
-        if (segment.kind === 'codeBlock') {
-          const currentCodeBlockIndex = codeBlockIndex;
-          codeBlockIndex += 1;
-          return (
-            <CopyableCodeBlock
-              key={`codeblock-${segmentIndex}`}
-              index={currentCodeBlockIndex}
-              markdown={segment.markdown}
-              copyText={segment.copyText}
-              markdownStyle={markdownStyle}
-              onLinkPress={onLinkPress}
-              selectable={false}
-            />
-          );
-        }
+    if (segment.kind === 'codeBlock') {
+      const currentCodeBlockIndex = codeBlockIndex;
+      codeBlockIndex += 1;
+      return (
+        <CopyableCodeBlock
+          key={`codeblock-${segmentIndex}`}
+          index={currentCodeBlockIndex}
+          markdown={segment.markdown}
+          copyText={segment.copyText}
+          markdownStyle={markdownStyle}
+          onLinkPress={onLinkPress}
+          selectable={false}
+        />
+      );
+    }
 
-        if (segment.kind === 'images') {
-          const startIndex = imageIndex;
-          imageIndex += segment.images.length;
-          return <ChatRefinedImageGallery
-            key={`images-${segmentIndex}`}
-            testID={`assistant-image-gallery-${segmentIndex}`}
-            role="assistant"
-            images={galleryImagesWithMetadata.slice(startIndex, imageIndex)}
-            viewerImages={galleryImagesWithMetadata}
-            startIndex={startIndex}
-          />;
-        }
+    if (segment.kind === 'images') {
+      const startIndex = imageIndex;
+      imageIndex += segment.images.length;
+      return <ChatRefinedImageGallery
+        key={`images-${segmentIndex}`}
+        testID={`assistant-image-gallery-${segmentIndex}`}
+        role="assistant"
+        images={galleryImagesWithMetadata.slice(startIndex, imageIndex)}
+        viewerImages={galleryImagesWithMetadata}
+        startIndex={startIndex}
+      />;
+    }
 
-        if (!segment.markdown.trim()) return null;
-        return (
-          <EnrichedMarkdownText
-      enableLinkPreview={false}
-            key={`markdown-${segmentIndex}`}
-            testID={segments.length === 1 ? 'assistant-markdown' : `assistant-markdown-${segmentIndex}`}
-            markdown={segment.markdown}
-            flavor="github"
-            markdownStyle={markdownStyle}
-            selectable={false}
-            onLinkPress={onLinkPress}
-          />
-        );
-      })}
-    </>
-  );
+    if (!segment.markdown.trim()) return null;
+    return (
+      <EnrichedMarkdownText
+        enableLinkPreview={false}
+        key={`markdown-${segmentIndex}`}
+        testID={segments.length === 1 ? 'assistant-markdown' : `assistant-markdown-${segmentIndex}`}
+        markdown={segment.markdown}
+        flavor="github"
+        markdownStyle={markdownStyle}
+        selectable={false}
+        onLinkPress={onLinkPress}
+      />
+    );
+  });
+  if (target) {
+    const query = target.query.toLowerCase();
+    for (const [index, part] of segments.entries()) {
+      if (part.kind === 'images') continue;
+      const start = part.markdown.toLowerCase().indexOf(query);
+      if (start < 0) continue;
+      const fraction = (start + query.length / 2) / part.markdown.length;
+      rendered[index] = (
+        <View
+          key={`arrival-${index}`}
+          collapsable={false}
+          ref={view => { target.segment.current = view ? { view, fraction } : null; }}
+        >
+          {rendered[index]}
+        </View>
+      );
+      break;
+    }
+  }
+  return <>{rendered}</>;
 }
 
 export type AssistantMarkdownImagePart =
