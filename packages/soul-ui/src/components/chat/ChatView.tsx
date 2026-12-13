@@ -849,11 +849,13 @@ function ChatViewContent({
     );
     if (el && scroller && isRowInScrollViewport(el, scroller)) {
       attachFocusRing(el, eventId);
+      if (focusEventId !== null) return;
     }
     scheduleFocusAlignment();
   }, [
     activeFocusEventId,
     attachFocusRing,
+    focusEventId,
     scheduleFocusAlignment,
     scrollerRef,
     timelineItems,
