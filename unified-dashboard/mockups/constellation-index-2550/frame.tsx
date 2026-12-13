@@ -32,7 +32,7 @@ mockApi({
     ),
   },
 });
-mockImages([{ pattern: /^\/api\/(attachments|agents|agent-portraits)/, file: "icon-512.png" }]);
+mockImages([{ pattern: /^\/api\/(attachments|agents|agent-portraits)/, file: "system-portrait.png" }]);
 Object.assign(document.documentElement.dataset, { design: "index", look: "obsidian" });
 setAppearancePreference("dark", { persist: false });
 document.documentElement.classList.add("dark");

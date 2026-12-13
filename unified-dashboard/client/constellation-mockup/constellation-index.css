@@ -35,7 +35,6 @@ html[data-design="index"] {
   --mono: "IBM Plex Mono", monospace;
   --body: 400 14px/21px var(--sans);
 
-  --tag: 132px;
   --sheet: 440px;
 
   --dot: 6px;
@@ -49,11 +48,11 @@ html[data-design="index"] {
   --chat-size:15px;
   --chip:20px;
   --dialog-top:12vh;
-  --pas-width:320px;
   --dock-open:min(40vh,360px);
   --accent:var(--surface-2);
   --accent-foreground:var(--ink);
   --color-accent:var(--surface-2);
+  --ring:var(--index-accent);
   --primary:var(--index-accent);
   --primary-foreground:var(--bg);
   --v3-complete:var(--index-complete);
@@ -147,7 +146,7 @@ html[data-design=index] *,html[data-design=index] *::before,html[data-design=ind
 .starIndex :is([role=banner],.ledger) code,
 .starIndex .entry time,
 .starIndex .hud output,
-.starIndex .hud button,
+.starIndex .hud button i,
 .starIndex .v3-card-summary-number,
 .starIndex .persistent-session-weekly-usage strong {
   font: var(--meta) var(--mono);
@@ -293,7 +292,6 @@ html[data-design=index] *,html[data-design=index] *::before,html[data-design=ind
   pointer-events: auto;
   top: 0;
   left: 0;
-  width: var(--tag);
 }
 .starIndex .hud output {
   left: var(--space);
@@ -370,22 +368,18 @@ html[data-design=index] .v3-persistent-task-tooltip>.v3-surface{max-width:calc(1
 .starIndex .tasks .v3-chronicle-toolbar{height:var(--top)!important;min-height:var(--top)!important;padding:var(--zero) var(--space)!important}
 .starIndex .v3-chronicle-toolbar .dashboard-icon-cap{width:var(--cap)!important;height:var(--cap)!important;min-height:var(--cap)!important;min-width:var(--cap)!important}
 .starIndex .tasks :is(.v3-detail-gutter,.v3-card-composer-slot){padding-inline:var(--space)!important}
-.starIndex .tasks .v3-card-composer-slot:has(textarea:focus),.starIndex .dock [data-slot=chat-input-editor]:focus-within{outline:var(--active);outline-offset:var(--zero)}
 .starIndex textarea:focus{outline:none!important}
 .starIndex .tasks :is(.v3-card-summary-row,.v3-persistent-task-group-toggle){margin-inline:0;width:100%;padding-inline:0}
-.starIndex dialog [data-settings-list-row] .text-xs,.starIndex .tasks :is(.v3-detail-section-head>span,.v3-chronicle-badges *,[class*="text-xs"],[data-slot=badge],.v3-chronicle-item-grade *,[class*="text-[12px]"]){font-size:var(--font-min)!important}
-.starIndex :is(.v3-card-summary-avatar,.v3-chronicle-avatar,.v3-card-session-avatar,[data-settings-list-row]) img{background:var(--chrome-solid);object-fit:cover;clip-path:inset(5%);transform:scale(1.11)}
+.sessionPicker [data-settings-list-row] .text-xs,.starIndex .tasks :is(.v3-detail-section-head>span,.v3-chronicle-badges *,[class*="text-xs"],[data-slot=badge],.v3-chronicle-item-grade *,[class*="text-[12px]"]){font-size:var(--font-min)!important}
 .starIndex .taskList:not([hidden]){display:flex;flex-direction:column;min-height:0;flex:1}
 .starIndex .taskList[hidden]{display:none}
-.starIndex dialog[aria-label="PAS 선택"] [data-settings-list-row][aria-current=true]{color:var(--index-accent)!important}
-.starIndex :is(.tasks,dialog) :has(>img[src$="icon-512.png"]){background-color:var(--chrome-solid)!important}
 body:has(#pages-review) .starIndex .tasks{padding-bottom:var(--safe-bottom)}
 .starIndex >main>aside{position:relative;flex:none}
 .starIndex .ledger>.v3-edge-resizer{right:calc(-1 * var(--xs))}
 .starIndex .tasks>.v3-edge-resizer{left:calc(-1 * var(--xs))}
 .starIndex .v3-edge-resizer{z-index:3}
 .starIndex .hud svg{position:absolute;inset:0;width:100%;height:100%;stroke:var(--ink-3)}
-.starIndex .hud button{height:var(--top);text-align:left;padding:var(--xs) var(--sm);color:var(--ink-2)}
+.starIndex .hud button{font:var(--badge) var(--sans);white-space:nowrap;text-align:left;padding:var(--xs) var(--sm);color:var(--ink-2)}
 .starIndex .hud button span{display:block;font:var(--meta) var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 .starIndex .hud button[data-state=ask]{color:var(--index-question)}
 .starIndex .hud button[data-state=block]{color:var(--index-block)}
@@ -396,20 +390,33 @@ body:has(#pages-review) .starIndex .tasks{padding-bottom:var(--safe-bottom)}
 .v3-shell.compact{height:100dvh;word-break:keep-all}
 .starIndex .stageMessage button,.compact a{border:var(--line);padding:var(--sm) var(--space);color:var(--index-accent)}
 .starIndex .controls button:disabled{opacity:.4}
-.starIndex .dock{display:flex;flex-direction:column;padding-bottom:var(--xs)}
+.starIndex .dock{display:flex;flex-direction:column}
 .starIndex .dock[data-expanded=true]{height:var(--dock-open)}
 .starIndex .dock [data-slot=chat-root]{height:auto;padding-block:0;flex:auto;--chat-font-size:var(--chat-size)}
 .starIndex .dock :is(textarea,[data-chat-item-key] p,[data-tree-node-id]){font-size:var(--chat-size)!important}
 .starIndex .dock .preview svg,.starIndex .dock [data-testid=send-button] svg{width:var(--chip);height:var(--chip)}
 .starIndex .dock .preview svg{margin-right:calc(var(--dot))}
 .starIndex dialog[aria-label="검색"]{margin-block:var(--dialog-top) auto}
-.starIndex dialog[aria-label="PAS 선택"]{position:fixed;inset:var(--top) auto auto max(var(--space),calc(var(--anchor) - var(--pas-width)));margin:0;width:var(--pas-width)}
 .starIndex dialog>.head{padding-inline:0}
 .starIndex dialog>input:not([type=checkbox]){width:100%;margin-inline:0}
-.starIndex dialog[aria-label="PAS 선택"] button:not(.dashboard-icon-cap){padding-inline:0!important;background:var(--chrome-solid)!important;color:var(--ink)!important}
-.starIndex dialog[aria-label="PAS 선택"] button:is([aria-selected=true],[aria-pressed=true],[data-selected=true]){color:var(--index-accent)!important}
-.starIndex .preferences h3{margin-top:var(--space);color:var(--ink-2)}
-.starIndex .preferences>div{display:flex;align-items:center;justify-content:space-between;padding:var(--sm) var(--zero)}
 .starIndex [role=switch]{background:var(--ink-3)}
 .starIndex [role=switch][aria-checked=true]{background:var(--index-accent)}
-@media(max-width:1099px){.starIndex .tasks{max-width:54vw}.starIndex .ledger{max-width:45vw}.starIndex .dock{padding-inline:var(--sm)}}
+@media(max-width:1099px){.starIndex .tasks{max-width:54vw}.starIndex .ledger{max-width:45vw}}
+
+.starIndex .hud button i{color:inherit;font-style:normal}
+.starIndex .hud button b{font:inherit}
+.starIndex .hud button span[hidden]{display:none}
+.starIndex .tasks [data-slot=chat-input-composer]:focus-within,
+.starIndex .tasks [data-slot=chat-input-composer] button:last-child{border-color:var(--index-accent)!important}
+body:has(#pages-review) .starIndex main:not(:has(.tasks)) .dock{padding-bottom:var(--safe-bottom)}
+html[data-design=index] [role=dialog]:not(dialog){background:var(--chrome-solid)!important;border:var(--line)!important}
+html[data-design=index] [role=dialog]:not(dialog)::before,
+html[data-design=index] [role=dialog]:not(dialog)::after,
+html[data-design=index] .liquid-glass-card__layer{display:none!important}
+html[data-design=index] .sessionPicker [aria-current=true]{color:var(--index-accent)!important}
+html[data-design=index] :is(.config-dialog,.sessionPicker) button:focus-visible{outline:var(--active);outline-offset:calc(-1 * var(--xs))}
+html[data-design=index] .config-dialog{--primary:var(--index-accent);--border:var(--rule);--control-surface:var(--surface-2);--muted:var(--surface-2)}
+html[data-design=index] .config-dialog .config-layout{grid-template-columns:minmax(220px,1fr) minmax(0,3fr)}
+html[data-design=index] .config-dialog .config-category-item span{white-space:normal;overflow-wrap:anywhere}
+html[data-design=index] .config-dialog :is(.text-xs,.text-xs *, .font-mono){font-size:var(--font-min)!important}
+html[data-design=index] .config-dialog [data-wallpaper=bokeh] .wallpaper-swatch{background:linear-gradient(135deg,#e4b9b9,#a2c2b5)}

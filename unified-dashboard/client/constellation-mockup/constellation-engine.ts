@@ -28,15 +28,16 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
   try {
     draw = renderer(canvas, scene);
   } catch {
-    fail();
+    draw = undefined;
   }
   if (!draw) fail();
-  const overlay = labels(hud, select);
-  const { meter } = overlay;
+  const overlay = draw ? labels(hud, select) : null;
+  let hover = -1;
   let points: number[][] = [];
   let ready = false;
   function render(now: number) {
-    if (lost || !draw) return;
+    if (lost || !draw || !overlay) return;
+    const { meter } = overlay;
     cancelAnimationFrame(raf);
     if (!paused && last) time += Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -46,7 +47,7 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
       status("ready");
       ready = true;
     }
-    Object.assign(window, { __constellationProbe: { index, moon, time, count: result.rendered, zoom, points } });
+    Object.assign(window, { __constellationProbe: { index, moon, time, count: result.rendered, zoom, points, moons: result.moons } });
     meter.textContent = "AZ " + Math.round(az * 57.3) + "°   EL " + Math.round(el * 57.3) + "°   " + zoom.toFixed(1) + "×";
     if (moon >= 0 && result.moons[moon]) {
       const [x, y] = result.moons[moon];
@@ -55,13 +56,31 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
       hud.style.setProperty("--planet-y", y + "px");
     }
     hud.classList.toggle("tracked", moon >= 0);
-    overlay.layout(points, result.moons, index, moon, states);
+    overlay.layout(points, result.moons, index, moon, states, hover);
     if (!paused || flight > now) raf = requestAnimationFrame(render);
   }
   const refresh = () => render(performance.now());
   const observer = new ResizeObserver(refresh);
   observer.observe(canvas);
+  function nearest(e: MouseEvent) {
+    let hit = -1, distance = 18;
+    points.forEach(([x, y, z], i) => {
+      const d = Math.hypot(x - e.offsetX, y - e.offsetY);
+      if (z > 0 && d < distance) {
+        hit = i;
+        distance = d;
+      }
+    });
+    return hit;
+  }
+  function highlight(i: number) {
+    if (hover === i) return;
+    hover = i;
+    refresh();
+  }
+  canvas.onpointerleave = () => highlight(-1);
   canvas.onpointermove = (e) => {
+    if (!e.buttons && index < 0) highlight(nearest(e));
     if (e.buttons) {
       moved += Math.hypot(e.movementX, e.movementY);
       az -= e.movementX * 0.006;
@@ -75,8 +94,8 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
   };
   canvas.onclick = (e) => {
     if (lost || moved > 5) return;
-    const hits = points.map(([x, y, z], i) => ({ i, d: z > 0 ? Math.hypot(x - e.offsetX, y - e.offsetY) : Infinity })).sort((a, b) => a.d - b.d);
-    if (hits[0]?.d <= 18) select(hits[0].i, -1);
+    const hit = nearest(e);
+    if (hit >= 0) select(hit, -1);
   };
   canvas.onwheel = (e) => {
     e.preventDefault();
@@ -89,6 +108,7 @@ export function start(canvas: HTMLCanvasElement, hud: HTMLElement, select: (i: n
       refresh();
     },
     focus(i: number, j = -1) {
+      hover = -1;
       index = i;
       moon = j;
       flight = paused ? 0 : performance.now() + 500;

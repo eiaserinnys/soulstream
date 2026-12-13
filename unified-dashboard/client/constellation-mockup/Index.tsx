@@ -7,7 +7,6 @@ import {
   Settings,
   PanelLeft,
   PanelRight,
-  ArrowLeftRight,
   Atom,
   CheckCheck,
   X,
@@ -21,11 +20,13 @@ import { DashboardIconCap as Cap } from "@seosoyoung/soul-ui";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { PersistentSessionTaskList } from "../v3/PersistentSessionTaskList";
 import { PersistentSessionWeeklyUsage } from "../v3/PersistentSessionWeeklyUsage";
-import { PersistentSessionChoiceRow } from "../v3/PersistentSessionEntry";
+import { SessionPicker } from "./SessionPicker";
+import { ConfigModal } from "../components/ConfigModal";
+import { createDialoguesApi, dialoguesFolders } from "../v3/dialogues-api";
 import { CardDetailPane } from "../v3/CardDetailPane";
 import { Chat } from "./Chat";
 import { DesktopOnly, Divider } from "./Layout";
-import { FrameLoading, Switch } from "@seosoyoung/soul-ui";
+import { FrameLoading, useDashboardStore } from "@seosoyoung/soul-ui";
 import { sessionPanelGroups } from "../v3/v3-session-panel-model";
 import { mockApi } from "../../mockups/_shell/mock-env";
 import { start } from "./constellation-engine";
@@ -34,6 +35,7 @@ const sessions = systems.flatMap((s) => s.sessions);
 const narrow = () => window.innerWidth < 1100;
 export function Index(){return <DesktopOnly><Desktop/></DesktopOnly>}
 function Desktop() {
+  const [config] = useState(() => createDialoguesApi().config);
   const [retry, restart] = useState(0),
     [phase, status] = useState<"loading" | "ready" | "failed">("loading");
   const [cursor, move] = useState(0);
@@ -121,7 +123,7 @@ function Desktop() {
   }, [left, right]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (dialog.current?.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (dialog.current?.open || document.querySelector("[role=dialog]") || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key === "k")) {
         e.preventDefault();
         M("검색");
@@ -140,10 +142,9 @@ function Desktop() {
     };
   }, []);
   useEffect(() => {
-    if (modal) {
+    if (modal === "설정") useDashboardStore.getState().setCatalog({ folders: dialoguesFolders, sessions: {} });
+    if (modal === "검색") {
       move(0);
-      const trigger = document.querySelector('[aria-label="PAS 선택"]')!.getBoundingClientRect();
-      dialog.current?.style.setProperty("--anchor", trigger.right + "px");
       dialog.current?.showModal();
       dialog.current?.querySelector("input")?.focus();
     }
@@ -229,17 +230,22 @@ function Desktop() {
         <code>CONSTELLATION</code>
         <span>{names[pas]}</span>
         <div role="toolbar" className="bar">
-          {[ArrowLeftRight, House, MessageSquare, Search, Gauge, Atom, Settings, PanelRight].map((Icon, i) => {
-            const label = ["PAS 선택", "홈", "PAS 뷰", "검색", "사용량", "Atom", "설정", "카드 패널"][i];
+          <SessionPicker pas={pas} choose={(i) => {
+            switchPas(i);
+            F("");
+            select(-1);
+          }} />
+          {[House, MessageSquare, Search, Gauge, Atom, Settings, PanelRight].map((Icon, i) => {
+            const label = ["홈", "PAS 뷰", "검색", "사용량", "Atom", "설정", "카드 패널"][i];
             return (
               <Cap
                 key={label}
                 label={label}
-                aria-pressed={i === 4 ? usage : i === 7 ? right : i === 0 ? modal === label : undefined}
+                aria-pressed={i === 3 ? usage : i === 6 ? right : undefined}
                 onClick={() => {
-                  if ([0, 3, 6].includes(i)) M(label);
-                  else if (i === 4) toggleUsage();
-                  else if (i === 7) {
+                  if (i === 2 || i === 5) M(label);
+                  else if (i === 3) toggleUsage();
+                  else if (i === 6) {
                     R(!right);
                     if (narrow()) L(false);
                   } else T(label + " 이동은 통합 후 사용할 수 있습니다.");
@@ -404,7 +410,7 @@ function Desktop() {
           }
         }}
         className="v3-surface"
-        aria-label={modal}
+        aria-label="검색"
         onClose={() => {
           M("");
           Q("");
@@ -416,40 +422,7 @@ function Desktop() {
             <X />
           </Cap>
         </div>
-        {modal === "PAS 선택" ? (
-          names.map((name, i) => (
-            <PersistentSessionChoiceRow
-              key={name}
-              selected={pas === i}
-              session={{
-                session_id: "pas-" + i,
-                node_id: nodes[i],
-                folder_id: null,
-                persistent: true,
-                settings: {
-                  default_model: { model_preset: null, reasoning_effort: null },
-                  fallback_models: [],
-                  show_generation_separator: false,
-                  show_character: false,
-                  show_jev_candidates: false,
-                  animate_character: false,
-                  turn_usage_mode: "hidden",
-                  show_turn_usage: false,
-                },
-                runtime: { current_model: { model: null, model_preset: null, reasoning_effort: null }, pending: null },
-                display_name: name,
-                agent_name: ["Aria", "Lumi", "Nova"][i],
-                agent_id: ["aria", "lumi", "nova"][i],
-              }}
-              onSelect={() => {
-                switchPas(i);
-                F("");
-                select(-1);
-                dialog.current?.close();
-              }}
-            />
-          ))
-        ) : modal === "검색" ? (
+        {modal === "검색" && (
           <>
             <input
               placeholder="카드 제목 또는 번호"
@@ -479,21 +452,14 @@ function Desktop() {
               </button>
             ))}
           </>
-        ) : (
-          <section className="preferences">
-            <h3>표시</h3>
-            <div>
-              사용량 <Switch aria-label="사용량 표시" checked={usage} onCheckedChange={toggleUsage} />
-            </div>
-            <h3>연결 노드</h3>
-            {nodes.map((n, i) => (
-              <button key={n} className="entry" aria-current={node === i} onClick={() => N(i)}>
-                {n}
-              </button>
-            ))}
-          </section>
         )}
       </dialog>
+      {modal === "설정" && <ConfigModal open api={config} onOpenChange={(open) => {
+        if (!open) {
+          M("");
+          focus('[aria-label="설정"]');
+        }
+      }} />}
     </div>
   );
 }
