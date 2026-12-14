@@ -69,7 +69,9 @@ async function main() {
   // from. Without it the invariant is already firing on an empty table and the
   // mutation can only report inconclusive.
   await query(`
-    WITH seeded AS (
+    WITH fixture_owner AS (
+      INSERT INTO users (email, is_admin) VALUES ('lab@example.test', true) ON CONFLICT DO NOTHING
+    ), seeded AS (
       INSERT INTO node_release_activation_receipts (
         node_id, manifest_id, release_cohort_id, source_commit,
         prewarmed_at, activated_at, verification, registration_idempotency_key

@@ -86,9 +86,9 @@ it("keeps user form errors inside the dialog and refreshes only after one succes
   });
   await render(<UserManagementTab request={request} />);
   await click("추가");
-  const email = document.querySelector<HTMLInputElement>('input')!;
+  const email = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
   expect(document.activeElement).toBe(email);
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain("전체 폴더");
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain("직접 할당된 역할");
   await input(email, "person@example.test");
   await act(async () => { button("저장").click(); button("저장").click(); });
   expect(writes).toBe(1);

@@ -289,7 +289,7 @@ exports[`folder object orchestrator MCP roundtrip > preserves get_folder for {"f
   "content": [
     {
       "type": "text",
-      "text": "{\\n  \\"folder\\": {\\n    \\"id\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"settings\\": {},\\n    \\"name\\": \\"기존 폴더\\",\\n    \\"sortOrder\\": 0,\\n    \\"parentFolderId\\": null,\\n    \\"projectPageId\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"archived\\": false,\\n    \\"status\\": \\"open\\",\\n    \\"version\\": 1,\\n    \\"createdSessionId\\": \\"header-session\\",\\n    \\"createdEventId\\": 1,\\n    \\"completedKind\\": null,\\n    \\"completedSessionId\\": null,\\n    \\"completedEventId\\": null,\\n    \\"completedUserId\\": null,\\n    \\"completedAt\\": null,\\n    \\"updatedAt\\": \\"<time>\\",\\n    \\"createdAt\\": \\"<time>\\"\\n  },\\n  \\"cards\\": []\\n}"
+      "text": "{\\n  \\"folder\\": {\\n    \\"id\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"settings\\": {},\\n    \\"name\\": \\"기존 폴더\\",\\n    \\"sortOrder\\": 0,\\n    \\"parentFolderId\\": null,\\n    \\"projectPageId\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"archived\\": false,\\n    \\"status\\": \\"open\\",\\n    \\"version\\": 1,\\n    \\"createdSessionId\\": \\"header-session\\",\\n    \\"createdEventId\\": 1,\\n    \\"completedKind\\": null,\\n    \\"completedSessionId\\": null,\\n    \\"completedEventId\\": null,\\n    \\"completedUserId\\": null,\\n    \\"completedAt\\": null,\\n    \\"updatedAt\\": \\"<time>\\",\\n    \\"createdAt\\": \\"<time>\\",\\n    \\"createdByUserId\\": \\"10000000-0000-4000-8000-000000000001\\"\\n  },\\n  \\"cards\\": []\\n}"
     }
   ],
   "structuredContent": {
@@ -311,7 +311,8 @@ exports[`folder object orchestrator MCP roundtrip > preserves get_folder for {"f
       "completedUserId": null,
       "completedAt": null,
       "updatedAt": "<time>",
-      "createdAt": "<time>"
+      "createdAt": "<time>",
+      "createdByUserId": "10000000-0000-4000-8000-000000000001"
     },
     "cards": []
   }
@@ -337,7 +338,7 @@ exports[`folder object orchestrator MCP roundtrip > preserves list_child_folders
   "content": [
     {
       "type": "text",
-      "text": "{\\n  \\"items\\": [\\n    {\\n      \\"id\\": \\"00000000-0000-4000-8000-000000000001\\",\\n      \\"settings\\": {},\\n      \\"name\\": \\"기존 폴더\\",\\n      \\"sortOrder\\": 0,\\n      \\"parentFolderId\\": null,\\n      \\"projectPageId\\": \\"00000000-0000-4000-8000-000000000001\\",\\n      \\"archived\\": false,\\n      \\"status\\": \\"open\\",\\n      \\"version\\": 1,\\n      \\"createdSessionId\\": \\"header-session\\",\\n      \\"createdEventId\\": 1,\\n      \\"completedKind\\": null,\\n      \\"completedSessionId\\": null,\\n      \\"completedEventId\\": null,\\n      \\"completedUserId\\": null,\\n      \\"completedAt\\": null,\\n      \\"updatedAt\\": \\"<time>\\",\\n      \\"createdAt\\": \\"<time>\\"\\n    }\\n  ],\\n  \\"nextCursor\\": null\\n}"
+      "text": "{\\n  \\"items\\": [\\n    {\\n      \\"id\\": \\"00000000-0000-4000-8000-000000000001\\",\\n      \\"settings\\": {},\\n      \\"name\\": \\"기존 폴더\\",\\n      \\"sortOrder\\": 0,\\n      \\"parentFolderId\\": null,\\n      \\"projectPageId\\": \\"00000000-0000-4000-8000-000000000001\\",\\n      \\"archived\\": false,\\n      \\"status\\": \\"open\\",\\n      \\"version\\": 1,\\n      \\"createdSessionId\\": \\"header-session\\",\\n      \\"createdEventId\\": 1,\\n      \\"completedKind\\": null,\\n      \\"completedSessionId\\": null,\\n      \\"completedEventId\\": null,\\n      \\"completedUserId\\": null,\\n      \\"completedAt\\": null,\\n      \\"updatedAt\\": \\"<time>\\",\\n      \\"createdAt\\": \\"<time>\\",\\n      \\"createdByUserId\\": \\"10000000-0000-4000-8000-000000000001\\"\\n    }\\n  ],\\n  \\"nextCursor\\": null\\n}"
     }
   ],
   "structuredContent": {
@@ -360,7 +361,8 @@ exports[`folder object orchestrator MCP roundtrip > preserves list_child_folders
         "completedUserId": null,
         "completedAt": null,
         "updatedAt": "<time>",
-        "createdAt": "<time>"
+        "createdAt": "<time>",
+        "createdByUserId": "10000000-0000-4000-8000-000000000001"
       }
     ],
     "nextCursor": null
@@ -530,7 +532,7 @@ exports[`folder object orchestrator MCP roundtrip > preserves set_folder_status 
   "content": [
     {
       "type": "text",
-      "text": "{\\n  \\"folder\\": {\\n    \\"id\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"settings\\": {},\\n    \\"name\\": \\"기존 폴더\\",\\n    \\"sortOrder\\": 0,\\n    \\"parentFolderId\\": null,\\n    \\"projectPageId\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"archived\\": false,\\n    \\"status\\": \\"completed\\",\\n    \\"version\\": 2,\\n    \\"createdSessionId\\": \\"header-session\\",\\n    \\"createdEventId\\": 1,\\n    \\"completedKind\\": \\"agent\\",\\n    \\"completedSessionId\\": \\"header-session\\",\\n    \\"completedEventId\\": 1,\\n    \\"completedUserId\\": null,\\n    \\"completedAt\\": \\"<time>\\",\\n    \\"updatedAt\\": \\"<time>\\",\\n    \\"createdAt\\": \\"<time>\\"\\n  },\\n  \\"operation\\": {\\n    \\"id\\": \\"<random-id>\\",\\n    \\"folderId\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"targetKind\\": \\"folder\\",\\n    \\"targetId\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"operationType\\": \\"set_folder_status\\",\\n    \\"actorKind\\": \\"agent\\",\\n    \\"actorSessionId\\": \\"header-session\\",\\n    \\"actorEventId\\": 1,\\n    \\"actorUserId\\": null,\\n    \\"idempotencyKey\\": \\"tool-change\\",\\n    \\"payloadJson\\": {\\n      \\"status\\": \\"completed\\"\\n    },\\n    \\"reason\\": null,\\n    \\"createdAt\\": \\"<time>\\"\\n  },\\n  \\"idempotent\\": false\\n}"
+      "text": "{\\n  \\"folder\\": {\\n    \\"id\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"settings\\": {},\\n    \\"name\\": \\"기존 폴더\\",\\n    \\"sortOrder\\": 0,\\n    \\"parentFolderId\\": null,\\n    \\"projectPageId\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"archived\\": false,\\n    \\"status\\": \\"completed\\",\\n    \\"version\\": 2,\\n    \\"createdSessionId\\": \\"header-session\\",\\n    \\"createdEventId\\": 1,\\n    \\"completedKind\\": \\"agent\\",\\n    \\"completedSessionId\\": \\"header-session\\",\\n    \\"completedEventId\\": 1,\\n    \\"completedUserId\\": null,\\n    \\"completedAt\\": \\"<time>\\",\\n    \\"updatedAt\\": \\"<time>\\",\\n    \\"createdAt\\": \\"<time>\\",\\n    \\"createdByUserId\\": \\"10000000-0000-4000-8000-000000000001\\"\\n  },\\n  \\"operation\\": {\\n    \\"id\\": \\"<random-id>\\",\\n    \\"folderId\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"targetKind\\": \\"folder\\",\\n    \\"targetId\\": \\"00000000-0000-4000-8000-000000000001\\",\\n    \\"operationType\\": \\"set_folder_status\\",\\n    \\"actorKind\\": \\"agent\\",\\n    \\"actorSessionId\\": \\"header-session\\",\\n    \\"actorEventId\\": 1,\\n    \\"actorUserId\\": null,\\n    \\"idempotencyKey\\": \\"tool-change\\",\\n    \\"payloadJson\\": {\\n      \\"status\\": \\"completed\\"\\n    },\\n    \\"reason\\": null,\\n    \\"createdAt\\": \\"<time>\\"\\n  },\\n  \\"idempotent\\": false\\n}"
     }
   ],
   "structuredContent": {
@@ -552,7 +554,8 @@ exports[`folder object orchestrator MCP roundtrip > preserves set_folder_status 
       "completedUserId": null,
       "completedAt": "<time>",
       "updatedAt": "<time>",
-      "createdAt": "<time>"
+      "createdAt": "<time>",
+      "createdByUserId": "10000000-0000-4000-8000-000000000001"
     },
     "operation": {
       "id": "<random-id>",

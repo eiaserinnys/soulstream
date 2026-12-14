@@ -277,8 +277,9 @@ describe("apply-schema.mjs", () => {
         )
       `;
       await sql`
-        INSERT INTO sessions (session_id, session_type, status)
-        VALUES ('schema-agent-session', 'codex', 'completed')
+        WITH owner AS (INSERT INTO users (email) VALUES ('schema@example.test') RETURNING id)
+        INSERT INTO sessions (session_id, session_type, status, created_by_user_id)
+        SELECT 'schema-agent-session', 'codex', 'completed', id FROM owner
       `;
       await sql`
         INSERT INTO events (session_id, id, event_type)
