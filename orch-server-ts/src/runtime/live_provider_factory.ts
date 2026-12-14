@@ -28,7 +28,6 @@ import type { NodeCredentialResolver } from "../node_credentials/types.js";
 import {
   createLiveAuthHttpClient,
   createLiveAuthJwtHelper,
-  createLiveAuthNativeVerifier,
   createLiveAuthTokenResolver,
   createActiveAuthUserAuthorizer,
   signJwt,
@@ -160,7 +159,6 @@ export type LiveOrchestratorProviderBundle = {
     | "configProvider"
     | "httpClient"
     | "jwt"
-    | "nativeVerifier"
     | "resolveTokenAccess"
     | "authorizeUser"
     | "userPayloadExtra"
@@ -272,7 +270,7 @@ export function createLiveOrchestratorProviderBundle(
       return user && !user.disabled ? user.id ?? null : null;
     },
   });
-  const authorizeUser = createActiveAuthUserAuthorizer(configProvider, dbCatalogRepository.adminUsersRepository);
+  const authorizeUser = createActiveAuthUserAuthorizer(dbCatalogRepository.adminUsersRepository);
   let oauthAccessTokenResolver: OAuthAccessTokenResolver | undefined;
   const resolveOAuthToken: OAuthAccessTokenResolver | undefined = dbSqlResolver === undefined
     ? undefined
@@ -600,9 +598,6 @@ export function createLiveOrchestratorProviderBundle(
       configProvider: configProviders.authRoutes.configProvider,
       httpClient: createLiveAuthHttpClient(),
       jwt: authJwt,
-      nativeVerifier: createLiveAuthNativeVerifier({
-        configProvider: configProvider,
-      }),
       resolveTokenAccess: createLiveAuthTokenResolver({
         hasOidc,
         configProvider: configProvider,

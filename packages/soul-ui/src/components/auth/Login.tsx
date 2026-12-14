@@ -22,7 +22,9 @@ export function buildOidcAuthUrl(
   providerId: string,
   location: Pick<Location, "pathname" | "search" | "hash">,
 ): string {
-  const returnTo = `${location.pathname}${location.search}${location.hash}`;
+  const requestedReturn = new URLSearchParams(location.search).get("return_to");
+  const returnTo = requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") && !requestedReturn.includes("\\")
+    ? requestedReturn : `${location.pathname}${location.search}${location.hash}`;
   const start = `/api/auth/oidc/${encodeURIComponent(providerId)}/start`;
   return returnTo && returnTo !== "/"
     ? `${start}?return_to=${encodeURIComponent(returnTo)}`
@@ -59,6 +61,8 @@ export function Login({ title = "Dashboard" }: LoginProps) {
     setError(null);
     try {
       await passwordLogin(password);
+      const returnTo = new URLSearchParams(window.location.search).get("return_to");
+      if (returnTo?.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\")) window.location.assign(returnTo);
       // 성공 시 AuthProvider가 isAuthenticated: true로 전환 → AuthGate에서 App 렌더링
     } catch (err) {
       if (err instanceof ServerHttpError) {

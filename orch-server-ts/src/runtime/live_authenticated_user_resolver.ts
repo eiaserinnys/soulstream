@@ -121,7 +121,6 @@ export function createLiveAuthenticatedUserResolvers(
   ): Promise<AuthenticatedDashboardUser | null> => {
     const config = await options.configProvider?.getConfig();
     const methods = config && resolveEnabledLoginMethods({
-      google_client_id: typeof config.google_client_id === "string" ? config.google_client_id : "",
       dashboard_admin_password: typeof config.dashboard_admin_password === "string" ? config.dashboard_admin_password : "",
       tailscale_auth_enabled: config.tailscale_auth_enabled === true,
     });
@@ -132,7 +131,7 @@ export function createLiveAuthenticatedUserResolvers(
       if (!await options.isNoLoginAllowed()) return null;
       noLoginChecked = true;
     }
-    const acceptsJwt = oidcEnabled || !methods || !methods.includes("tailscale") || methods.includes("password") || methods.includes("google");
+    const acceptsJwt = oidcEnabled || !methods || !methods.includes("tailscale") || methods.includes("password");
     const cookieToken = extractDashboardJwtCookieTokenFromHeader(
       headers.cookie,
       cookieName,

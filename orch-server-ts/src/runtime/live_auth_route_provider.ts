@@ -1,8 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { OAuth2Client } from "google-auth-library";
-
-import { type AuthHttpClient, type AuthHttpGetRequest, type AuthJwtHelper, type AuthJwtPayload, type AuthNativeProfile, type AuthNativeVerifier, type AuthHttpPostRequest, type AuthHttpResponse, type AuthTokenResolver, type AuthUserAuthorizer, AUTH_COOKIE_NAME } from "../auth/auth_routes.js";
+import { type AuthHttpClient, type AuthHttpGetRequest, type AuthJwtHelper, type AuthJwtPayload, type AuthHttpPostRequest, type AuthHttpResponse, type AuthTokenResolver, type AuthUserAuthorizer, AUTH_COOKIE_NAME } from "../auth/auth_routes.js";
 import { resolveTailscaleIdentity } from "../auth/tailscale_identity.js";
 import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import {
@@ -33,20 +31,6 @@ export type CreateLiveAuthJwtHelperOptions = {
   readonly resolveUserId?: (email: string) => Promise<string | null>;
   readonly now?: () => Date;
   readonly expiresDays?: number;
-};
-
-export type LiveGoogleIdTokenClient = {
-  readonly verifyIdToken: (options: {
-    readonly idToken: string;
-    readonly audience: string | string[];
-  }) => Promise<{
-    readonly getPayload: () => AuthNativeProfile | undefined;
-  }>;
-};
-
-export type CreateLiveAuthNativeVerifierOptions = {
-  readonly configProvider: LiveConfigProviderBoundary;
-  readonly googleClient?: LiveGoogleIdTokenClient;
 };
 
 export type CreateLiveAuthTokenResolverOptions = {
@@ -125,35 +109,6 @@ export function createLiveAuthJwtHelper(
   };
 }
 
-export function createLiveAuthNativeVerifier(
-  options: CreateLiveAuthNativeVerifierOptions,
-): AuthNativeVerifier {
-  const googleClient = options.googleClient ?? createDefaultGoogleIdTokenClient();
-  return async (idToken) => {
-    const audience = await requireNonEmptyConfigString(
-      options.configProvider,
-      "google_ios_client_id",
-    );
-    const ticket = await googleClient.verifyIdToken({ idToken, audience });
-    return ticket.getPayload() ?? {};
-  };
-}
-
-function createDefaultGoogleIdTokenClient(): LiveGoogleIdTokenClient {
-  const client = new OAuth2Client();
-  return {
-    verifyIdToken: async (options) => {
-      const ticket = await client.verifyIdToken(options);
-      return {
-        getPayload: () => {
-          const payload = ticket.getPayload();
-          return payload === undefined ? undefined : { ...payload };
-        },
-      };
-    },
-  };
-}
-
 export function createLiveAuthTokenResolver(
   options: CreateLiveAuthTokenResolverOptions,
 ): AuthTokenResolver {
@@ -166,9 +121,7 @@ export function createLiveAuthTokenResolver(
     const snapshot = await options.configProvider.getConfig();
     const configuredBearer = optionalConfigString(snapshot, "auth_bearer_token");
     const environment = requiredSnapshotString(snapshot, "environment");
-    const googleClientId = requiredSnapshotString(snapshot, "google_client_id");
     const loginMethods = resolveEnabledLoginMethods({
-      google_client_id: googleClientId,
       tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
       dashboard_admin_password:
         optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
@@ -198,7 +151,7 @@ export function createLiveAuthTokenResolver(
     }
     if (oidcEnabled || loginMode !== "none") {
       const payload = options.resolveDashboardUser === undefined
-        ? await verifyDashboardToken(request, cookieName, jwt, loginMethods.includes("google"))
+        ? await verifyDashboardToken(request, cookieName, jwt, oidcEnabled)
         : await options.resolveDashboardUser(request);
       if (payload) return { ok: true };
       if (request.headers.cookie || request.headers["tailscale-user-login"]) {
@@ -222,37 +175,11 @@ async function verifyDashboardToken(
   return dashboardToken ? await jwt.verifyToken(dashboardToken) : null;
 }
 
-export function createLiveAuthUserAuthorizer(
-  options: CreateLiveAuthUserAuthorizerOptions,
-): AuthUserAuthorizer {
-  return async (user) => {
-    const snapshot = await options.configProvider.getConfig();
-    const loginMethods = resolveEnabledLoginMethods({
-      google_client_id: optionalConfigString(snapshot, "google_client_id") ?? "",
-      dashboard_admin_password:
-        optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
-    });
-    if (!loginMethods.includes("google")) return null;
-    const allowedEmail = optionalConfigString(snapshot, "allowed_email")
-      ?.trim()
-      .toLowerCase();
-    if (!allowedEmail) return null;
-    const email = user.email.trim().toLowerCase();
-    return email === allowedEmail ? null : "no_user";
-  };
-}
-
 /** Legacy login may issue a session only for an existing active account. */
 export function createActiveAuthUserAuthorizer(
-  configProvider: LiveConfigProviderBoundary,
   repository: DashboardUserRepository,
 ): AuthUserAuthorizer {
-  const configured = createLiveAuthUserAuthorizer({ configProvider });
   return async user => {
-    const snapshot = await configProvider.getConfig();
-    const passwordOwner = user.email === "owner@local" && typeof snapshot.dashboard_admin_password === "string" && snapshot.dashboard_admin_password.length > 0;
-    const error = passwordOwner ? null : await configured(user);
-    if (error) return error;
     const account = await repository.findUserByEmail(user.email);
     return account && !account.disabled ? null : "no_user";
   };

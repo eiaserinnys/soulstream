@@ -168,9 +168,7 @@ async function resolveAccessIdentity(input: {
   const configuredBearer = optionalConfigString(snapshot, "auth_bearer_token");
   const environment = requiredSnapshotString(snapshot, "environment");
   const oidcEnabled = await input.hasOidc?.() ?? false;
-  const googleClientId = requiredSnapshotString(snapshot, "google_client_id");
   const loginMethods = resolveEnabledLoginMethods({
-    google_client_id: googleClientId,
     tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
     dashboard_admin_password:
       optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
@@ -179,7 +177,7 @@ async function resolveAccessIdentity(input: {
     ? input.accessEmail
     : extractAccessEmail(input.request);
 
-  if (oidcEnabled || loginMethods.includes("google") || loginMethods.includes("password")) {
+  if (oidcEnabled || loginMethods.includes("password")) {
     const cookieToken = extractDashboardJwtCookieToken(input.request, input.cookieName);
     if (cookieToken) {
       const payload = await verifyDashboardToken({ ...input, request: input.request }, cookieToken);
@@ -203,7 +201,7 @@ async function resolveAccessIdentity(input: {
     if (email) return { mode: "dashboard", email };
   }
 
-  if (oidcEnabled || loginMethods.includes("google")) {
+  if (oidcEnabled) {
     const dashboardToken = extractDashboardBearerToken(input.request);
     if (dashboardToken) {
       const payload = await verifyDashboardToken({ ...input, request: input.request }, dashboardToken);
