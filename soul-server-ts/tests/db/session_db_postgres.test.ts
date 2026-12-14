@@ -47,6 +47,7 @@ describePostgres("SessionDB PostgreSQL integration", () => {
   beforeAll(async () => {
     harness = await createHarness();
     await applyCurrentSchema(harness.sql);
+    await harness.sql`INSERT INTO users (email, is_admin) VALUES ('harness-owner@example.test', TRUE)`;
     db = new SessionDB();
     configureTestSessionDataHost(db, harness.sql);
     db.configureSessionPageBindingHost(
@@ -516,7 +517,6 @@ async function applyCurrentSchema(sql: SqlClient): Promise<void> {
     "utf8",
   );
   await sql.unsafe(schemaSql);
-  await sql`INSERT INTO users (email, is_admin) VALUES ('harness-owner@example.test', TRUE)`;
 }
 
 async function assertSafeExternalDatabase(url: string): Promise<void> {
