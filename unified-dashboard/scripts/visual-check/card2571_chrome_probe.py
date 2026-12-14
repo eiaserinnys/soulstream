@@ -332,6 +332,37 @@ def overlap(a, b, pad=0.5):
     return a["left"] < b["right"] - pad and a["right"] > b["left"] + pad and a["top"] < b["bottom"] - pad and a["bottom"] > b["top"] + pad
 
 
+def wait_camera_settled(page, quiet_ms=600, timeout=20000):
+    page.wait_for_function("""quiet => {
+      const text = document.querySelector('.ci-dial')?.textContent ?? '';
+      if (!text.includes('×')) return false;
+      const now = performance.now();
+      const state = window.__probeCamera || (window.__probeCamera = {text, since: now});
+      if (state.text !== text) { state.text = text; state.since = now; return false; }
+      return now - state.since >= quiet;
+    }""", arg=quiet_ms, timeout=timeout)
+
+
+def wait_detail_callouts(page, quiet_ms=500, timeout=20000):
+    page.wait_for_function("""quiet => {
+      const visible = el => {
+        if (!el || el.hidden) return false;
+        const style = getComputedStyle(el);
+        if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      const selected = document.querySelector('.constellation-hud .labels button.lbl.is-sel');
+      const orbits = [...document.querySelectorAll('.constellation-hud .labels button.lbl.orb[data-j]')];
+      const ok = visible(selected) && orbits.some(visible);
+      const now = performance.now();
+      const state = window.__probeCallouts || (window.__probeCallouts = {ok: false, since: now});
+      if (!ok) { state.ok = false; state.since = now; return false; }
+      if (!state.ok) { state.ok = true; state.since = now; return false; }
+      return now - state.since >= quiet;
+    }""", arg=quiet_ms, timeout=timeout)
+
+
 def wait_log_text(page, needle, timeout=30000):
     page.wait_for_function("""needle => {
       const scroller = document.querySelector('[data-testid="ci-pas-dock"] [data-chat-scroller="true"]');
@@ -687,7 +718,12 @@ def detail_dock(page, ctx):
     session_row(page, CARD_SESSION).click()
     expect(page.get_by_test_id("ci-card-detail")).to_be_visible(timeout=60000)
     width = page.evaluate("() => innerWidth")
-    page.wait_for_timeout(1500 if width >= 1024 else 500)
+    if width >= 1024:
+        wait_camera_settled(page)
+        wait_detail_callouts(page)
+        page.wait_for_timeout(300)
+    else:
+        page.wait_for_timeout(500)
     seen = dock_boxes(page)
     state = dock_state(page)
     card_detail = page.get_by_test_id("constellation-index").get_attribute("data-card-detail")
