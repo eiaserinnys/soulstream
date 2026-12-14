@@ -82,7 +82,11 @@
       "sha256": "320669670c89e61553e2c8d905eff8be8a922a3e70b7c5e9bcf79bb508f75eec"
     },
     {
-      "id": "021_role_cutover.sql",
+      "id": "021_directory.sql",
+      "sha256": "7bb62983b049865da7c12e03056f6dac008dfca2edde78cd84aa47f44fee4af9"
+    },
+    {
+      "id": "022_role_cutover.sql",
       "sha256": "0d8500f497e1d4045c2e2db648048452792f04332f390027a49c67e46e8a62d1"
     }
   ]

@@ -47,6 +47,8 @@ export interface AuthContextValue {
   /** dev-login 사용 가능 여부 (서버 플래그 기반) */
   devModeEnabled: boolean;
   /** 설치 비밀번호 로그인 사용 가능 여부 (서버 플래그 기반) */
+  ldapLoginEnabled?: boolean;
+  ldapLogin?: (username:string,password:string)=>Promise<void>;
   passwordLoginEnabled: boolean;
   tailscaleAuthEnabled: boolean;
   oidcProviders: Array<{ id: string; name: string }>;
@@ -113,6 +115,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [authEnabled, setAuthEnabled] = useState(false);
   const [devModeEnabled, setDevModeEnabled] = useState(false);
+  const [ldapLoginEnabled,setLdapLoginEnabled] = useState(false);
   const [passwordLoginEnabled, setPasswordLoginEnabled] = useState(false);
   const [tailscaleAuthEnabled, setTailscaleAuthEnabled] = useState(false);
   const [oidcProviders, setOidcProviders] = useState<Array<{ id: string; name: string }>>([]);
@@ -188,6 +191,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [refreshAuthStatus],
   );
 
+  const ldapLogin = useCallback(async (username:string,password:string) => {
+    const res = await orchestratorFetch(fetch,"/api/auth/ldap-login", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({username,password}), credentials:"same-origin",
+    });
+    if (!res.ok) throw new ServerHttpError(res.status,readServerError(await res.json().catch(()=>null)));
+    await refreshAuthStatus();
+  },[refreshAuthStatus]);
+
   const passwordLogin = useCallback(
     async (password: string) => {
       const res = await orchestratorFetch(fetch,"/api/auth/password-login", {
@@ -237,6 +249,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
         setAuthEnabled(config.authEnabled);
         setDevModeEnabled(config.devModeEnabled ?? false);
+        setLdapLoginEnabled(config.ldapLoginEnabled === true);
         setPasswordLoginEnabled(config.passwordLoginEnabled ?? false);
         setTailscaleAuthEnabled(config.tailscaleAuthEnabled ?? false);
         setOidcProviders(config.oidcProviders ?? []);
@@ -293,6 +306,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         isLoading,
         authEnabled,
         devModeEnabled,
+        ldapLoginEnabled,
+        ldapLogin,
         passwordLoginEnabled,
         tailscaleAuthEnabled,
         oidcProviders,

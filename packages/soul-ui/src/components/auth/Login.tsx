@@ -33,7 +33,7 @@ export function buildOidcAuthUrl(
 
 export function Login({ title = "Dashboard" }: LoginProps) {
   const { t } = useTranslation();
-  const { devModeEnabled, passwordLoginEnabled, tailscaleAuthEnabled, oidcProviders, devLogin, passwordLogin } = useAuth();
+  const { ldapLoginEnabled, ldapLogin, devModeEnabled, passwordLoginEnabled, tailscaleAuthEnabled, oidcProviders, devLogin, passwordLogin } = useAuth();
   const [devEmail, setDevEmail] = useState("");
   const [devName, setDevName] = useState("");
   const [password, setPassword] = useState("");
@@ -151,6 +151,31 @@ export function Login({ title = "Dashboard" }: LoginProps) {
           </form>
         )}
 
+        {ldapLoginEnabled && ldapLogin && (
+          <form className="flex flex-col gap-3" onSubmit={async event => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            setIsSubmitting(true);
+            setError(null);
+            try { await ldapLogin(String(data.get("username")), String(data.get("password"))); }
+            catch { setError(t("auth.loginFailed")); }
+            finally { setIsSubmitting(false); }
+          }}>
+            <label className="flex flex-col gap-1.5 text-sm text-muted-foreground">
+              {t("auth.directory.username")}
+              <input name="username" placeholder={t("auth.directory.placeholder")} autoComplete="username" required
+                className="bg-input border border-border rounded-floor py-1.5 px-3 text-sm text-foreground focus:border-accent-blue" />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm text-muted-foreground">
+              {t("auth.directory.password")}
+              <input type="password" name="password" autoComplete="current-password" required
+                className="bg-input border border-border rounded-floor py-1.5 px-3 text-sm text-foreground focus:border-accent-blue" />
+            </label>
+            <button disabled={isSubmitting} className="w-full py-2 bg-accent-blue text-white rounded-full text-sm font-medium hover:bg-accent-blue/90 disabled:opacity-50">
+              {t("auth.directory.signIn")}
+            </button>
+          </form>
+        )}
         {(oidcProviders ?? []).map((provider) => (
         <button
           key={provider.id}

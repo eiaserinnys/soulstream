@@ -8,6 +8,15 @@ it("preserves owners but takes current assignments and grants at cutover", async
     await sql`insert into cards(id,folder_id,position_key,title,assignee_user_id)
       select k,'yes',k,k,'limited@test' from unnest(array['changed','cleared','unknown']) k`;
     await migrate();
+    await sql.unsafe(
+      readFileSync(
+        new URL(
+          "../../packages/db-schema/sql/migrations/021_directory.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
     await sql.unsafe(`
       update cards set assignee_user_id=case id when 'changed' then 'linked@test' when 'unknown' then 'missing@test' end;
       update sessions set metadata=null where session_id='object';
@@ -26,6 +35,11 @@ it("preserves owners but takes current assignments and grants at cutover", async
       insert into external_access_grants(id,kind,owner_email,label,target_session_id,auth_mode,key_hash)
         values(gen_random_uuid(),'link','linked@test','late','late','key',repeat('a',64));
       insert into roles(name) values('custom');
+      insert into groups(name) values('Directory team');
+      insert into directory_group_mappings(source_kind,issuer,external_group,group_id)
+        select 'ldap','test','Team',id from groups where name='Directory team';
+      insert into directory_matches(user_id,mapping_id)
+        select u.id,m.id from users u cross join directory_group_mappings m where u.email='limited@test';
       insert into role_assignments(role_id,principal_kind,principal_id)
         select r.id,'user',u.id from roles r,users u where r.name='custom' and u.email='limited@test';
       update users set allowed_folder_ids='{yes,late}' where email='limited@test';
@@ -34,12 +48,15 @@ it("preserves owners but takes current assignments and grants at cutover", async
     `);
     const migration = readFileSync(
       new URL(
-        "../../packages/db-schema/sql/migrations/021_role_cutover.sql",
+        "../../packages/db-schema/sql/migrations/022_role_cutover.sql",
         import.meta.url,
       ),
       "utf8",
     );
     await sql.begin((tx) => tx.unsafe(migration));
+    expect(
+      await sql`select g.name from directory_matches d join directory_group_mappings m on m.id=d.mapping_id join groups g on g.id=m.group_id`,
+    ).toEqual([{ name: "Directory team" }]);
     expect(
       await sql`select c.id,u.email from cards c left join users u on u.id=c.assignee_user_id where c.id!='card' order by c.id`,
     ).toEqual([
