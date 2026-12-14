@@ -162,17 +162,17 @@ export function Login({ title = "Dashboard" }: LoginProps) {
             finally { setIsSubmitting(false); }
           }}>
             <label className="flex flex-col gap-1.5 text-sm text-muted-foreground">
-              Directory username
-              <input name="username" placeholder="name@company or DOMAIN\name" autoComplete="username" required
+              {t("auth.directory.username")}
+              <input name="username" placeholder={t("auth.directory.placeholder")} autoComplete="username" required
                 className="bg-input border border-border rounded-floor py-1.5 px-3 text-sm text-foreground focus:border-accent-blue" />
             </label>
             <label className="flex flex-col gap-1.5 text-sm text-muted-foreground">
-              Directory password
+              {t("auth.directory.password")}
               <input type="password" name="password" autoComplete="current-password" required
                 className="bg-input border border-border rounded-floor py-1.5 px-3 text-sm text-foreground focus:border-accent-blue" />
             </label>
             <button disabled={isSubmitting} className="w-full py-2 bg-accent-blue text-white rounded-full text-sm font-medium hover:bg-accent-blue/90 disabled:opacity-50">
-              Sign in with LDAP
+              {t("auth.directory.signIn")}
             </button>
           </form>
         )}

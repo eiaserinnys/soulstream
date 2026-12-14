@@ -1,3 +1,11 @@
+import { useTranslation } from "react-i18next";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../../../packages/soul-ui/src/components/ui/select";
 import { useState } from "react";
 import {
   Button,
@@ -12,21 +20,14 @@ import {
   Switch,
 } from "@seosoyoung/soul-ui";
 
-const fields = {
-  url: "LDAPS URL",
-  base: "Search base DN",
-  upn: "Username (UPN)",
-  account: "Account name",
-  mail: "Email",
-  subject: "Stable user ID",
-  memberOf: "Group membership",
-};
-type Config = Record<keyof typeof fields, string> & { enabled: boolean; chain: boolean };
+const fields = ["url", "base", "upn", "account", "mail", "subject", "memberOf"] as const;
+type Config = Record<(typeof fields)[number], string> & { enabled: boolean; chain: boolean };
 type Mapping = { source_kind: string; issuer: string; external_group: string; group_id: string };
 type Data = { config: Config; mappings: Mapping[]; groups: { id: string; name: string }[] };
 const endpoint = "/api/admin/auth/directory";
 
 export function DirectorySettings({ request }: { request: typeof fetch }) {
+  const { t } = useTranslation();
   const [data, setData] = useState<Data>();
   const [rules, setRules] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,7 @@ export function DirectorySettings({ request }: { request: typeof fetch }) {
       if (!res.ok) throw Error();
       setData(await res.json());
     } catch {
-      setError("Could not load directory settings.");
+      setError(t("auth.directory.loadError"));
     } finally {
       setBusy(false);
     }
@@ -55,16 +56,12 @@ export function DirectorySettings({ request }: { request: typeof fetch }) {
         body: JSON.stringify(data),
       });
       if (!res.ok) {
-        setError(
-          res.status === 409
-            ? "Enable password login before changing LDAP settings."
-            : "Check the LDAPS URL, attribute names and mapping rules.",
-        );
+        setError(res.status === 409 ? t("auth.directory.passwordRequired") : t("auth.directory.invalid"));
         return;
       }
       setData(undefined);
     } catch {
-      setError("Could not save directory settings.");
+      setError(t("auth.directory.saveError"));
     } finally {
       setBusy(false);
     }
@@ -74,13 +71,13 @@ export function DirectorySettings({ request }: { request: typeof fetch }) {
   }
   return (
     <section className="space-y-3">
-      <h3 className="text-sm font-semibold">Directory access</h3>
+      <h3 className="text-sm font-semibold">{t("auth.directory.title")}</h3>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={busy} onClick={() => void load(false)}>
-          LDAP settings
+          {t("auth.directory.settings")}
         </Button>
         <Button variant="outline" disabled={busy} onClick={() => void load(true)}>
-          Group mappings
+          {t("auth.directory.mappings")}
         </Button>
       </div>
       {!data && error && (
@@ -100,11 +97,9 @@ export function DirectorySettings({ request }: { request: typeof fetch }) {
         >
           <DialogPopup className="approved-dialog max-w-xl">
             <DialogHeader>
-              <DialogTitle>{rules ? "Group mappings" : "LDAP settings"}</DialogTitle>
+              <DialogTitle>{rules ? t("auth.directory.mappings") : t("auth.directory.settings")}</DialogTitle>
               <DialogDescription>
-                {rules
-                  ? "Match a directory group on each sign-in. Manual memberships stay unchanged."
-                  : "Only active accounts with matching email addresses can sign in."}
+                {rules ? t("auth.directory.mappingDescription") : t("auth.directory.description")}
               </DialogDescription>
             </DialogHeader>
             <DialogPanel>
@@ -121,30 +116,37 @@ export function DirectorySettings({ request }: { request: typeof fetch }) {
                     {data.mappings.map((m, i) => (
                       <fieldset key={i} className="space-y-3 rounded-floor border border-border p-3">
                         <div className="flex items-center justify-between gap-2">
-                          <select
-                            aria-label="Source"
-                            className="rounded-floor border border-border bg-input px-3 py-2"
+                          <Select
+                            modal={false}
                             value={m.source_kind}
-                            onChange={(e) =>
-                              patch(i, {
-                                source_kind: e.target.value,
-                                issuer: e.target.value === "ldap" ? data.config.url : "",
-                              })
-                            }
+                            onValueChange={(source) => {
+                              if (source && source !== m.source_kind)
+                                patch(i, {
+                                  source_kind: source,
+                                  issuer: source === "ldap" ? data.config.url : "",
+                                });
+                            }}
                           >
-                            <option value="ldap">LDAP</option>
-                            <option value="oidc">OIDC</option>
-                          </select>
+                            <SelectTrigger aria-label={t("auth.directory.source")} className="w-auto">
+                              <SelectValue>
+                                {m.source_kind === "ldap" ? t("auth.directory.ldap") : t("auth.directory.oidc")}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectPopup>
+                              <SelectItem value="ldap">{t("auth.directory.ldap")}</SelectItem>
+                              <SelectItem value="oidc">{t("auth.directory.oidc")}</SelectItem>
+                            </SelectPopup>
+                          </Select>
                           <Button
                             type="button"
                             variant="ghost"
                             onClick={() => setData({ ...data, mappings: data.mappings.filter((_, j) => j !== i) })}
                           >
-                            Remove
+                            {t("auth.directory.remove")}
                           </Button>
                         </div>
                         <label className="block space-y-1.5">
-                          {m.source_kind === "ldap" ? "LDAPS URL" : "OIDC issuer"}
+                          {m.source_kind === "ldap" ? t("auth.directory.url") : t("auth.directory.issuer")}
                           <Input
                             required
                             value={m.issuer}
@@ -152,32 +154,39 @@ export function DirectorySettings({ request }: { request: typeof fetch }) {
                           />
                         </label>
                         <label className="block space-y-1.5">
-                          {m.source_kind === "ldap" ? "Group DN" : "Group claim value"}
+                          {m.source_kind === "ldap" ? t("auth.directory.groupDn") : t("auth.directory.claim")}
                           <Input
                             required
                             value={m.external_group}
                             onChange={(e) => patch(i, { external_group: e.target.value })}
                           />
                         </label>
-                        <label className="flex flex-col gap-1.5">
-                          Soulstream group
-                          <select
+                        <div className="flex flex-col gap-1.5">
+                          <label htmlFor={`directory-group-${i}`}>{t("auth.directory.group")}</label>
+                          <Select
+                            modal={false}
                             required
-                            className="rounded-floor border border-border bg-input px-3 py-2"
-                            value={m.group_id}
-                            onChange={(e) => patch(i, { group_id: e.target.value })}
+                            name={`group-${i}`}
+                            value={m.group_id || null}
+                            onValueChange={(id) => patch(i, { group_id: id ?? "" })}
                           >
-                            <option value="">Select a group</option>
-                            {data.groups.map((g) => (
-                              <option key={g.id} value={g.id}>
-                                {g.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                            <SelectTrigger id={`directory-group-${i}`}>
+                              <SelectValue placeholder={t("auth.directory.choose")}>
+                                {data.groups.find((g) => g.id === m.group_id)?.name}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectPopup>
+                              {data.groups.map((g) => (
+                                <SelectItem key={g.id} value={g.id}>
+                                  {g.name}
+                                </SelectItem>
+                              ))}
+                            </SelectPopup>
+                          </Select>
+                        </div>
                       </fieldset>
                     ))}
-                    {!data.groups.length && <p>Create a Soulstream group before adding a rule.</p>}
+                    {!data.groups.length && <p>{t("auth.directory.empty")}</p>}
                     <Button
                       type="button"
                       variant="outline"
@@ -192,7 +201,7 @@ export function DirectorySettings({ request }: { request: typeof fetch }) {
                         })
                       }
                     >
-                      Add rule
+                      {t("auth.directory.add")}
                     </Button>
                   </>
                 ) : (
@@ -202,15 +211,15 @@ export function DirectorySettings({ request }: { request: typeof fetch }) {
                         checked={data.config.enabled}
                         onCheckedChange={(enabled) => setData({ ...data, config: { ...data.config, enabled } })}
                       />
-                      LDAP login
+                      {t("auth.directory.enabled")}
                     </label>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {(Object.keys(fields) as (keyof typeof fields)[]).map((k) => (
+                      {fields.map((k) => (
                         <label
                           key={k}
                           className={k === "base" || k === "url" ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"}
                         >
-                          {fields[k]}
+                          {k === "mail" ? t("auth.email") : t(`auth.directory.${k}`)}
                           <Input
                             required={data.config.enabled}
                             value={data.config[k]}
@@ -224,7 +233,7 @@ export function DirectorySettings({ request }: { request: typeof fetch }) {
                         checked={data.config.chain}
                         onCheckedChange={(chain) => setData({ ...data, config: { ...data.config, chain } })}
                       />
-                      Include nested Active Directory groups
+                      {t("auth.directory.chain")}
                     </label>
                   </>
                 )}
@@ -244,10 +253,10 @@ export function DirectorySettings({ request }: { request: typeof fetch }) {
                   setError("");
                 }}
               >
-                Cancel
+                {t("auth.providers.cancel")}
               </Button>
               <Button disabled={busy} type="submit" form="directory-form">
-                Save
+                {t("auth.providers.save")}
               </Button>
             </DialogFooter>
           </DialogPopup>

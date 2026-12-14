@@ -178,7 +178,7 @@ test("directory login is opt-in and admins can edit LDAP and group rules", async
   await settings.route("**/api/admin/auth/directory", route=>route.fulfill({json:{
     config:{enabled:true,url,base:"DC=example,DC=com",upn:"userPrincipalName",account:"sAMAccountName",subject:"objectGUID",mail:"mail",memberOf:"memberOf",chain:true},
     mappings:[{source_kind:"ldap",issuer:url,external_group:"CN=Design,OU=Teams,DC=example,DC=com",group_id:"1"}],
-    groups:[{id:"1",name:"Design"}],
+    groups:[{id:"1",name:"Design"},{id:"2",name:"Engineering"}],
   }}));
   await settings.goto("/");
   await settings.getByRole("button",{name:"Settings"}).click();
@@ -187,7 +187,21 @@ test("directory login is opt-in and admins can edit LDAP and group rules", async
     await settings.getByRole("button",{name,exact:true}).click();
     await expect(settings.getByRole("button",{name:"Save",exact:true}).last()).toBeVisible();
     await settings.screenshot({path:resolve(output,file+".png"),animations:"disabled"});
-    await settings.getByRole("button",{name:"Cancel",exact:true}).last().click();
+    if (file === "ldap-mappings") {
+      const dialog = settings.getByRole("dialog").last();
+      await dialog.getByRole("combobox",{name:"Source"}).click();
+      await settings.getByRole("option",{name:"OIDC"}).click();
+      await dialog.getByLabel("OIDC issuer").fill("https://login.example.com");
+      await dialog.getByRole("combobox",{name:"Soulstream group"}).click();
+      await settings.getByRole("option",{name:"Engineering"}).click();
+      const saved = settings.waitForRequest(req=>req.method()==="PUT" && req.url().endsWith("/api/admin/auth/directory"));
+      await dialog.getByRole("button",{name:"Save",exact:true}).click();
+      expect((await saved).postDataJSON().mappings[0]).toMatchObject({
+        source_kind:"oidc",issuer:"https://login.example.com",group_id:"2",
+      });
+    } else {
+      await settings.getByRole("button",{name:"Cancel",exact:true}).last().click();
+    }
   }
   await settings.close();
 });
