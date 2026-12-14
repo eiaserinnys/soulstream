@@ -129,3 +129,19 @@ The one-line Linux installer installs the `beta` branch of both the Soulstream a
    The assertions are: each candidate is an ancestor of `origin/main`; an existing `origin/beta` is an ancestor of the candidate and equals the previous `beta` used in step 3; and the record files show the candidate as `current_sha`. The VMs are already deleted at this point, so the script reads the records, not a server. `origin/beta` already equal to the candidate means an earlier run of this script already moved that repository, so its update assertions are skipped. If the second push fails, run the same script again. The first push is then a no-op and the second one completes the move. Do not use `--force` or a `+` refspec.
 6. **Fix forward.** `beta` never moves backward, and the repository rules block deleting it or rewriting it. To fix a bad `beta`, put the fix on `main`, run steps 1 to 5 again, and move `beta` forward to the fixed commit.
 7. **Delete each VM as soon as its check ends.** Delete the instance; do not just shut it down.
+
+## Before migration 020
+
+For Haniel-managed central installs, stop all writers and take a whole-database backup before applying 020. Keep writers stopped through the migration. The Linux and Windows installers already use a custom-format dump. For Haniel, run the equivalent step manually against the central database with PostgreSQL client credentials configured. Use a new private backup path outside the checkout.
+
+```sh
+umask 077
+pg_dump -Fc --no-password -d soulstream -f "$BACKUP_DIR/pre-020.dump" &&
+  pg_restore --list "$BACKUP_DIR/pre-020.dump" >/dev/null
+```
+
+Stop the upgrade on any error. Test the archive by restoring it into an empty isolated database. Keep the prior release, deployment configuration and Haniel journal alongside the protected backup. The dump includes accounts, identities, aliases, folder scopes, sessions, timers, webhooks and the migration ledger.
+
+For rollback, stop services, recreate an empty database and run
+`pg_restore --exit-on-error --no-owner -d soulstream "$BACKUP_DIR/pre-020.dump"`.
+Use the database owner and recreate required extensions and grants as appropriate. Restoring the snapshot discards later writes. Have Haniel run the failed upgrade's recovery phase for `database-release.json`, then preflight before starting the prior version. Verify ledger head 019, user UUIDs, linked identities, exact folder lists, effective session and automation owners, and foreign keys. Check admin login and verify that a restricted account can see an allowed folder and gets HTTP 403 for an excluded folder.

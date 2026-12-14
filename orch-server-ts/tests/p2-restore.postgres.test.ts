@@ -1,0 +1,168 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import postgres from "postgres";
+import { it, expect } from "vitest";
+import {
+  runDatabaseRelease,
+  databaseReleaseJournalPath,
+} from "../../packages/db-schema/scripts/release-executor.mjs";
+import { createSessionOwnerResolver } from "../src/session/session_owner.js";
+import { fixture, owners } from "./p2_fixture.js";
+
+// Same Haniel evidence as release_executor.postgres.test.ts.
+function environment(directory: string, operation = "upgrade") {
+  return {
+    HANIEL_BACKUP_DIR: directory,
+    HANIEL_SERVICE_ENV_FILE: join(directory, "isolated.env"),
+    HANIEL_DATABASE_OPERATION: operation,
+    HANIEL_DATABASE_AFFECTED_SERVICES: '["writer"]',
+    HANIEL_DEPLOY_REPO: "soulstream",
+    HANIEL_DEPLOYMENT_JOURNAL: join(directory, "haniel-deployment.json"),
+    HANIEL_DATABASE_CONTRACT_DIGEST: "b".repeat(64),
+    HANIEL_MANIFEST_DIGEST: "a".repeat(64),
+    HANIEL_PREVIOUS_HEAD: "1".repeat(40),
+    HANIEL_RELEASE_ID: "release-1",
+    HANIEL_REQUEST_ID: "request-1",
+    HANIEL_TARGET_HEAD: "2".repeat(40),
+  };
+}
+async function writeReceipt(env: ReturnType<typeof environment>) {
+  const receiptPath = join(env.HANIEL_BACKUP_DIR, "quiescence.json");
+  const receipt = {
+    request_id: env.HANIEL_REQUEST_ID,
+    repo: "soulstream",
+    target_head: env.HANIEL_TARGET_HEAD,
+    owner_instance: "owner-1",
+    quiescence_nonce: "nonce-1",
+    stopped_services: ["writer"],
+    already_stopped_services: [],
+    quiesced_services: ["writer"],
+  };
+  await writeFile(receiptPath, JSON.stringify(receipt), "utf8");
+  await writeFile(
+    env.HANIEL_DEPLOYMENT_JOURNAL,
+    JSON.stringify({
+      repo: env.HANIEL_DEPLOY_REPO,
+      request_id: env.HANIEL_REQUEST_ID,
+      target_head: env.HANIEL_TARGET_HEAD,
+      operation: "upgrade",
+      expected_operation: "upgrade",
+      manifest_digest: env.HANIEL_MANIFEST_DIGEST,
+      database_journal_path: databaseReleaseJournalPath(env),
+      state: "backing_up",
+      quiescence_receipt: receipt,
+    }),
+    "utf8",
+  );
+  return { ...env, HANIEL_QUIESCENCE_RECEIPT: receiptPath };
+}
+
+async function setHanielState(
+  env: ReturnType<typeof environment>,
+  state: string,
+) {
+  const journal = JSON.parse(
+    readFileSync(env.HANIEL_DEPLOYMENT_JOURNAL, "utf8"),
+  );
+  await writeFile(
+    env.HANIEL_DEPLOYMENT_JOURNAL,
+    JSON.stringify({ ...journal, state }),
+    "utf8",
+  );
+}
+
+async function snapshot(sql: postgres.Sql) {
+  return {
+    users: [
+      ...(await sql`select id,email,is_admin,allowed_folder_ids from users order by email`),
+    ],
+    links: [
+      ...(await sql`select provider,issuer,subject,user_id from user_identities order by subject`),
+    ],
+    sessions: await owners(sql, createSessionOwnerResolver),
+    jobs: [...(await sql`select job_id,owner_email from recurring_jobs`)],
+    hooks: [...(await sql`select id,owner_email from webhook_subscriptions`)],
+  };
+}
+
+it("restores the prior database and recovers the release journal", async () => {
+  const { sql, url, container, cleanup } = await fixture();
+  const dir = mkdtempSync(join(tmpdir(), "p2-restore-"));
+  const restoredUrl = url.replace(/before$/, "restored");
+  const restored = postgres(restoredUrl, { max: 1 });
+  const docker = (...args: string[]) =>
+    execFileSync("docker", ["exec", container.containerId, ...args]);
+  try {
+    const before = await snapshot(sql);
+    const env = {
+      ...(await writeReceipt(environment(dir))),
+      DATABASE_URL: url,
+      TEST_DATABASE_URL: url,
+    };
+    expect(await runDatabaseRelease("preflight", { env })).toMatchObject({
+      pending_additive_only: false,
+    });
+    docker(
+      "pg_dump",
+      "-U",
+      "tester",
+      "-Fc",
+      "-f",
+      "/tmp/before.dump",
+      "before",
+    );
+    docker("pg_restore", "--list", "/tmp/before.dump");
+    await setHanielState(env, "migrating");
+    await runDatabaseRelease("apply", { env });
+    expect(
+      (await sql`select max(ordinal) as head from schema_migrations`)[0]?.head,
+    ).toBe(20);
+    await sql`create database restored`;
+    docker(
+      "pg_restore",
+      "-U",
+      "tester",
+      "--exit-on-error",
+      "--no-owner",
+      "-d",
+      "restored",
+      "/tmp/before.dump",
+    );
+    expect(
+      (await restored`select max(ordinal) as head from schema_migrations`)[0]
+        ?.head,
+    ).toBe(19);
+    expect(await snapshot(restored)).toEqual(before);
+    await expect(
+      restored`insert into user_identities(user_id,provider,issuer,subject) values(gen_random_uuid(),'test','issuer','orphan')`,
+    ).rejects.toMatchObject({ code: "23503" });
+    await setHanielState(env, "recovering");
+    const target = {
+      DATABASE_URL: restoredUrl,
+      TEST_DATABASE_URL: restoredUrl,
+    };
+    expect(
+      await runDatabaseRelease("recover", {
+        env: {
+          ...env,
+          ...target,
+          HANIEL_DATABASE_OPERATION: "recovery",
+          HANIEL_FAILED_DATABASE_OPERATION: "upgrade",
+        },
+      }),
+    ).toMatchObject({ recovered: true });
+    const next = mkdtempSync(join(dir, "retry-"));
+    expect(
+      await runDatabaseRelease("preflight", {
+        env: { ...(await writeReceipt(environment(next))), ...target },
+      }),
+    ).toMatchObject({ pending_count: 1 });
+  } finally {
+    await restored.end();
+    await cleanup();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60000);
