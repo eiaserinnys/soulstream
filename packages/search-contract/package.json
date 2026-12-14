@@ -12,6 +12,6 @@
     "test": "vitest run --minWorkers=1 --maxWorkers=2 --testTimeout=60000"
   },
   "devDependencies": {
-    "vitest": "2.1.9"
+    "vitest": "^3.2.4"
   }
 }

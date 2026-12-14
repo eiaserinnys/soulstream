@@ -5,6 +5,7 @@ const postgres = postgresVitestOptions();
 
 export default defineConfig({
   test: {
+    pool: "threads",
     environment: "node",
     include: ["tests/**/*.test.ts"],
     exclude: [...configDefaults.exclude, ...postgres.exclude],

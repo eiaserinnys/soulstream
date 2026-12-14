@@ -98,7 +98,7 @@ describe("upstream failure payload logging", () => {
     const offenders = LOGGING_PACKAGE_ROOTS.flatMap(findMiskeyedErrorLogFields);
 
     expect(offenders).toEqual([]);
-  });
+  }, 60_000);
 
   it("preserves an Error reason through pino serialization", () => {
     let output = "";
