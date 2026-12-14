@@ -68,8 +68,15 @@ export interface HistoryCursorSnapshot {
   sessionId: string;
   historyResetVersion: number;
   nextCursor: string | null;
+  newerCursor?: string | null;
   initialPageLoaded: boolean;
   reachedTop: boolean;
+}
+
+/** 검색 도착이 before 크롤 대신 표적 주변 창(around)을 보여 주는 동안의 대화 모드. */
+export interface ChatAnchorMode {
+  sessionId: string;
+  eventId: number;
 }
 
 // === Desktop Left Navigation ===
@@ -132,6 +139,12 @@ export interface DashboardState {
 
   /** Current session's history cursor so a remounted chat view can continue pagination. */
   historyCursor: HistoryCursorSnapshot | null;
+
+  /**
+   * 표적 주변 창을 보는 동안의 앵커 모드. 세션을 떠나면 사라진다.
+   * 켜져 있는 동안 라이브 이벤트는 대화에 붙지 않고 자동 따라가기도 멈춘다.
+   */
+  chatAnchorMode: ChatAnchorMode | null;
 
   /** 모든 세션의 정규화된 브라우저 알림 큐. */
   pendingNotifications: SessionNotice[];
@@ -311,6 +324,7 @@ export interface DashboardActions {
    */
   processHistoryEvents: (
     events: Array<{ event: SoulSSEEvent; eventId: number }>,
+    direction?: "older" | "newer" | "around",
   ) => { addedCount: number };
 
   // 낙관적 세션 추가 + 활성 세션 설정 (세션 생성 직후 즉시 목록 반영)
@@ -370,6 +384,7 @@ export interface DashboardActions {
   /** 진행 중 요청과 지속 고리를 함께 지운다. */
   clearFocusHighlight: () => void;
   setHistoryCursor: (snapshot: HistoryCursorSnapshot | null) => void;
+  setChatAnchorMode: (mode: ChatAnchorMode | null) => void;
 
   // 폴더 워크스페이스
   openFolderWorkspace: (folderId: string, parentFolderId?: string | null) => void;

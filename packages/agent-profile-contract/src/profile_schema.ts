@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentBackendSchema } from "@soulstream/model-catalog";
+import { AgentBackendSchema, MODEL_REASONING_EFFORTS } from "@soulstream/model-catalog";
 export { AgentBackendSchema } from "@soulstream/model-catalog";
 export const CLAUDE_PERMISSION_MODES = [
   "default",
@@ -233,6 +233,7 @@ export const AgentProfileSchema = z.object({
     .trim()
     .min(1, "agent.default_preset must not be empty")
     .optional(),
+  reasoning_effort: z.enum(MODEL_REASONING_EFFORTS).optional(),
   model: z.string().trim().min(1, "agent.model must not be empty").optional(),
   workspace_dir: z.string().min(1, "agent.workspace_dir required"),
   max_turns: z.number().int().positive().optional(),
@@ -285,6 +286,7 @@ export const AgentProfilePatchSchema = z.object({
 export type AgentProfilePatch = z.infer<typeof AgentProfilePatchSchema>;
 
 export const AgentProfileExecutionFields = {
+  reasoning_effort: AgentProfileSchema.shape.reasoning_effort.unwrap().nullable().optional(),
   backend: AgentProfileSchema.shape.backend.nullable().optional(),
   model: AgentProfileSchema.shape.model.unwrap().nullable().optional(),
   max_turns: AgentProfileSchema.shape.max_turns.unwrap().nullable().optional(),

@@ -4,6 +4,8 @@ import type { Session } from '../api/types';
 import {
   BAND12_SESSION_COUNT,
   BAND_SESSION_COUNT,
+  LONG_BAND_INDEX,
+  LONG_BAND_TARGET_ID,
   bandEvidence,
   bandMatchType,
   bandSessionId,
@@ -24,12 +26,14 @@ function projection(
     agentName?: string;
     reviewRequired?: boolean;
     eventType?: string;
+    bestMatchEventId?: number;
     evidence?: EvidenceSample[];
     nameOnly?: boolean;
   } = {},
 ) {
   const folder = entryShellFolders[folderIndex];
   const eventType = details.eventType ?? 'assistant_message';
+  const bestMatchEventId = details.bestMatchEventId ?? 11;
   return {
     session_id: sessionId, card_id: details.card ? 'public-search-card' : null,
     card_number: details.card?.number ?? null,
@@ -41,11 +45,11 @@ function projection(
     review_required: details.reviewRequired === true,
     best_match: details.nameOnly
       ? { event_id: null, match_source: 'name', excerpt, event_type: null }
-      : { event_id: 11, match_source: 'message', excerpt, event_type: eventType },
+      : { event_id: bestMatchEventId, match_source: 'message', excerpt, event_type: eventType },
     evidence: details.nameOnly ? [] : details.evidence ?? [{
-      source: 'message', event_id: 11, excerpt, event_type: eventType,
+      source: 'message', event_id: bestMatchEventId, excerpt, event_type: eventType,
     }],
-    session_url: `/?session=${sessionId}&event=11`,
+    session_url: `/?session=${sessionId}&event=${bestMatchEventId}`,
   };
 }
 
@@ -144,13 +148,21 @@ function bandPayload(sessionCount: number) {
     ...sample,
     session_results: Array.from({ length: sessionCount }, (_, index) => {
       const nameOnly = index === 5;
+      const long = index === LONG_BAND_INDEX;
       return projection(
         bandSessionId(index),
         bandSessionTitle(index),
-        nameOnly ? '이름으로만 찾은 공개 세션' : `공개 띠 발췌 ${index + 1}에서 찾은 sample`,
+        nameOnly ? '이름으로만 찾은 공개 세션'
+          : long ? '긴 공개 세션 발췌 60에서 찾은 sample'
+            : `공개 띠 발췌 ${index + 1}에서 찾은 sample`,
         0,
         'completed',
-        { nameOnly, eventType: bandMatchType(index + 1), evidence: bandEvidence(index) },
+        {
+          nameOnly,
+          eventType: long ? 'user_message' : bandMatchType(index + 1),
+          bestMatchEventId: long ? LONG_BAND_TARGET_ID : undefined,
+          evidence: bandEvidence(index),
+        },
       );
     }),
     results: [],

@@ -9,6 +9,8 @@ export interface HistoricalMessage {
 export interface MessagesResponse {
   messages: HistoricalMessage[];
   next_cursor: string | null;
+  /** around/after 응답에서 새 쪽으로 이어 받을 커서. null이면 가장 새 쪽이다. */
+  newer_cursor?: string | null;
   /** 보관 기록을 되살리는 중이면 SESSION_ARCHIVE_THAWING(HTTP 202). */
   code?: string;
   retryAfterMs?: number;

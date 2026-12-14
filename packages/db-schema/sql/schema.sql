@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
     context_bundles JSONB NOT NULL DEFAULT '[]'::jsonb,
     atom_contexts JSONB NOT NULL DEFAULT '[]'::jsonb,
     default_preset TEXT,
+    reasoning_effort TEXT,
     aliases JSONB NOT NULL DEFAULT '[]'::jsonb,
     allowed_tools JSONB,
     disallowed_tools JSONB,

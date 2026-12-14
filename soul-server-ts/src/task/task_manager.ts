@@ -360,6 +360,7 @@ export class TaskManager {
     const reasoningEffort = resolveReasoningEffortForCreate(
       effortPreset,
       canonicalParams.reasoningEffort,
+      (canonicalParams.agentProfileSnapshot ?? agent)?.reasoning_effort,
     );
     const paramsWithEffort: CreateTaskParams = {
       ...canonicalParams,

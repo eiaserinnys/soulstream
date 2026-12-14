@@ -1,4 +1,4 @@
-import { bandDialogueMessages } from './band-search-fixtures';
+import { LONG_BAND_SESSION_ID, bandDialogueMessages } from './band-search-fixtures';
 import type { ApiClient } from '../api/client';
 import type { CardStatus } from '../../../packages/wire-schema/generated/typescript/index';
 import type { CardCheckItem, CardDto, CardPatch } from '../api/cardTypes';
@@ -239,6 +239,54 @@ export function createReviewApi(state: FixtureState = 'normal', options: { assig
     getTimeline: async (id, params) => {
       const history = bandDialogueMessages(id);
       if (history) {
+        const anchorSample = typeof window === 'undefined'
+          ? null
+          : new URLSearchParams(window.location?.search ?? '').get('anchorSample');
+        const longSession = id === LONG_BAND_SESSION_ID;
+        const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+        if (params?.around !== undefined) {
+          if (longSession && anchorSample === 'not-found') {
+            throw new Error('공개 예시: 앵커 표적을 찾지 못했습니다.');
+          }
+          if (longSession && anchorSample === 'around-hang') return new Promise<never>(() => {});
+          const newestId = history[0].id;
+          const upper = Math.min(newestId, params.around + 49);
+          const lower = Math.max(1, params.around - 50);
+          let messages = history.filter(message => message.id >= lower && message.id <= upper);
+          if (messages.length === 0) throw new Error('공개 예시: 앵커 표적이 없습니다.');
+          // 창의 새 쪽 끝 tool_start 의 짝 result 가 창 밖이면 서버가 보충한다.
+          const edge = messages[0];
+          const edgeToolId = edge.payload.tool_use_id;
+          if (edge.event_type === 'tool_start' && typeof edgeToolId === 'string') {
+            const pair = history.find(message => message.id === edge.id + 1
+              && message.event_type === 'tool_result'
+              && message.payload.tool_use_id === edgeToolId);
+            if (pair) messages = [pair, ...messages];
+          }
+          return read({
+            messages,
+            next_cursor: lower > 1 ? String(lower) : null,
+            newer_cursor: upper < newestId ? String(upper) : null,
+          });
+        }
+        if (params?.after !== undefined) {
+          if (longSession && anchorSample === 'after-hang') return new Promise<never>(() => {});
+          if (longSession && anchorSample === 'after-slow') await delay(2500);
+          if (longSession && anchorSample === 'after-error') {
+            throw new Error('공개 예시: 새 쪽 메시지를 불러오지 못했습니다.');
+          }
+          const remaining = history.filter(message => message.id > Number(params.after));
+          const messages = remaining.slice(-100);
+          const newestId = history[0].id;
+          const newestInPage = messages[0]?.id;
+          return read({
+            messages,
+            next_cursor: null,
+            newer_cursor: newestInPage !== undefined && newestInPage < newestId
+              ? String(newestInPage)
+              : null,
+          });
+        }
         const before = params?.before;
         const remaining = history.filter(message => !before || message.id < Number(before));
         const messages = remaining.slice(0, 100);

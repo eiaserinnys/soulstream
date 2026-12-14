@@ -1,5 +1,23 @@
 import type { ChatRenderItem } from './groupChatEvents';
 import type { ChatFocusTarget } from '../../../../packages/search-contract/src/search_focus';
+import type { SessionEvent } from '../../api/types';
+
+/**
+ * 이미 불러온 대화 안에 표적의 보이는 행이 있는지 본다. 채팅을 처음 열 때
+ * 최신 쪽만 불러온 store에는 아주 오래된 표적이 없으므로 앵커 창을 받아야 한다.
+ */
+export function isChatFocusPresent(
+  events: readonly SessionEvent[],
+  eventId: number,
+  target: ChatFocusTarget,
+): boolean {
+  if (target === 'session') return true;
+  if (events.some((event) => Number(event.id) === eventId)) return true;
+  if (target !== 'assistant_turn') return false;
+  return events.some(
+    (event) => event.type === 'assistant_message' && Number(event.id) < eventId,
+  );
+}
 
 export function findChatRenderItemKeyForEvent(
   items: ChatRenderItem[],

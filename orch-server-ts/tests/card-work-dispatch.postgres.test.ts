@@ -525,7 +525,7 @@ describe("card work dispatch transaction contracts", () => {
     expect(marked[0]!.delivered_at).not.toBeNull();
   }, 60000);
 
-  it("reopens a question-blocked followup card and syncs its PAS state after the outer commit", async () => {
+  it("delivers an agent followup while keeping both owner questions open", async () => {
     const stack = createStack();
     const made = await stack.cards.createCard({
       actorKind:"user",actorSessionId:null,actorUserId:"user",folderId:"work",title:"후속 지시 재개",request:"요청",
@@ -536,20 +536,27 @@ describe("card work dispatch transaction contracts", () => {
       VALUES ('followup-owner','node-a','owner-agent','completed',${cardId},'work','owner-model')`;
     await h.sql`UPDATE cards SET assignee_kind='session',assignee_agent_id=NULL,assignee_session_id='followup-owner' WHERE id=${cardId}`;
     await stack.cards.askQuestion({actorKind:'agent',actorSessionId:'followup-owner',cardId,text:'결정이 필요합니다',options:['진행']});
-    const questionId = String((await stack.cards.getCard(cardId))!.questions[0]!.id);
-    const sync = vi.fn(async () => {
-      expect((await h.concurrentSql`SELECT status FROM cards WHERE id=${cardId}`)[0]!.status).toBe("running");
-      expect((await h.concurrentSql`SELECT withdrawn_at,withdrawal_reason FROM card_questions WHERE id=${questionId}`)[0])
-        .toMatchObject({withdrawn_at:expect.any(Date),withdrawal_reason:"사용자가 커멘트로 답해 서버가 닫았습니다"});
-    });
-    (stack.cards as any).syncReportsAfterCommit = sync;
+    await stack.cards.askQuestion({actorKind:'agent',actorSessionId:'followup-owner',cardId,text:'별도 결정이 필요합니다',options:['진행']});
+    const openQuestions = () => h.sql`SELECT id,answer,withdrawn_at,withdrawal_reason FROM card_questions WHERE card_id=${cardId} ORDER BY id`;
+    const before = await openQuestions();
+    expect(before).toHaveLength(2);
+    for (const row of before) expect(row).toMatchObject({answer:null,withdrawn_at:null,withdrawal_reason:null});
 
     const receipt = await stack.service.accept({kind:"followup",cardId,request:"이어 진행",idempotencyKey:"followup-resume"},actor);
 
     expect(receipt.work).toMatchObject({kind:"delivery",sessionId:"followup-owner"});
+    expect((await stack.cards.getCard(cardId))!.card).toMatchObject({status:"blocked",blocked_kind:"question"});
+    expect(await openQuestions()).toEqual(before);
+    await stack.service.kick(receipt);
+    expect(stack.optionsForService.sendDelivery).toHaveBeenCalledWith(expect.objectContaining({
+      target_session_id:"followup-owner",source_session_id:"caller-session",
+    }));
+
+    await stack.cards.addComment({actorKind:"user",actorSessionId:null,actorUserId:"user",cardId,body:"둘 다 진행해 주세요"});
     expect((await stack.cards.getCard(cardId))!.card).toMatchObject({status:"running",blocked_kind:null});
-    expect(sync).toHaveBeenCalledOnce();
-    expect(sync).toHaveBeenCalledWith(cardId,expect.objectContaining({previousStatus:"blocked",questionChanged:true}));
+    for (const row of await openQuestions()) expect(row).toMatchObject({
+      withdrawn_at:expect.any(Date),withdrawal_reason:"사용자가 커멘트로 답해 서버가 닫았습니다",
+    });
   },60000);
 
   it("broadcasts a dependent when followup resumes its blocked predecessor", async () => {
@@ -561,7 +568,7 @@ describe("card work dispatch transaction contracts", () => {
       VALUES ('dependency-followup-owner','node-a','owner-agent','completed',${first},'work','owner-model')`;
     await stack.cards.patchCard({ actorKind:"user", actorSessionId:null, cardId:first,
       assignee:{kind:"session",sessionId:"dependency-followup-owner"} });
-    await stack.cards.askQuestion({ actorKind:"agent",actorSessionId:"dependency-followup-owner",cardId:first,text:"결정",options:["진행"] });
+    await h.sql`UPDATE cards SET status='blocked',blocked_kind=NULL WHERE id=${first}`;
     const follower = (await stack.cards.createCard({ actorKind:"user",actorSessionId:null,folderId:"work",title:"뒤",request:"",dependsOn:[first] })).operation.target_id;
     broadcast.mockClear();
     await stack.service.accept({kind:"followup",cardId:first,request:"계속",idempotencyKey:"dependency-followup"},actor);

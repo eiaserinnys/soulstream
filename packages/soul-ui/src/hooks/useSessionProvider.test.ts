@@ -456,6 +456,80 @@ describe("useSessionProvider", () => {
     ]);
   });
 
+  it("앵커 모드 동안 실시간 이벤트와 커서를 진행시키지 않고 마커만 통과시킨다", async () => {
+    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+    vi.useFakeTimers();
+    const provider = new FakeSessionProvider();
+    const latest = await mountProbe(provider);
+
+    provider.emitUser("before anchor", 11);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(treeContents()).toEqual(["before anchor"]);
+    expect(provider.cursor()).toBe(11);
+    const lastEventId = useDashboardStore.getState().lastEventId;
+
+    flushSync(() => {
+      useDashboardStore.getState().setChatAnchorMode({ sessionId: "sess-1", eventId: 5 });
+    });
+    provider.emitUser("during anchor", 12);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(treeContents()).toEqual(["before anchor"]);
+    expect(provider.cursor()).toBe(11);
+    expect(useDashboardStore.getState().lastEventId).toBe(lastEventId);
+
+    await act(async () => {
+      provider.emitHistorySync(13);
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(latest()?.synchronizedSessionKey).toBe("sess-1");
+    expect(provider.cursor()).toBe(11);
+    expect(useDashboardStore.getState().lastEventId).toBe(lastEventId);
+    expect(useDashboardStore.getState().historyResetVersion).toBe(0);
+
+    provider.emitHistoryReset(14);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(useDashboardStore.getState().historyResetVersion).toBe(0);
+
+    flushSync(() => {
+      useDashboardStore.getState().setChatAnchorMode(null);
+    });
+    provider.emitUser("after anchor", 15);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(treeContents()).toEqual(["before anchor", "after anchor"]);
+    expect(provider.cursor()).toBe(15);
+  });
+
+  it("앵커 모드의 트리는 세션을 떠날 때 캐시하지 않고 돌아오면 최신을 다시 읽는다", async () => {
+    reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+    vi.useFakeTimers();
+    const provider = new FakeSessionProvider();
+    // treeCache는 모듈 수명이므로 앞 시험이 남긴 sess-a/sess-b 항목과 섞이지 않게 새 키를 쓴다.
+    provider.commitCursor("anchor-a", 10);
+    provider.commitCursor("anchor-b", 20);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(timelinePage(101, "A first"))
+      .mockResolvedValueOnce(timelinePage(201, "B first"))
+      .mockResolvedValueOnce(timelinePage(102, "A back"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await renderHistoryProbe(provider, "anchor-a");
+    await synchronize(provider, 10);
+    expect(treeContents()).toEqual(["A first"]);
+
+    flushSync(() => {
+      useDashboardStore.getState().setChatAnchorMode({ sessionId: "anchor-a", eventId: 50 });
+    });
+
+    await renderHistoryProbe(provider, "anchor-b");
+    await synchronize(provider, 20);
+    expect(treeContents()).toEqual(["B first"]);
+
+    await renderHistoryProbe(provider, "anchor-a");
+    await synchronize(provider, 10);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(treeContents()).toEqual(["A back"]);
+  });
+
   it("rehydrates the REST timeline after the detail owner unmounts and reopens with a cached cursor", async () => {
     reactTestEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
     vi.useFakeTimers();

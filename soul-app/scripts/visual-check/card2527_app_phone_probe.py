@@ -303,8 +303,8 @@ def ctx_width(page):
 
 
 def assert_no_missing_record(page):
-    assert page.get_by_text('최근 3쪽에서 위치를 찾지 못했어요').filter(visible=True).count() == 0
-    assert page.get_by_text('위치를 찾지 못했어요').filter(visible=True).count() == 0
+    assert page.get_by_text('대화에서 자리를 찾지 못했어요').filter(visible=True).count() == 0
+    assert page.get_by_text('자리를 찾지 못했어요').filter(visible=True).count() == 0
 
 
 def arrival(page, ctx):
