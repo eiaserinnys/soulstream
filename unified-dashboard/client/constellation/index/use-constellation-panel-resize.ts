@@ -1,5 +1,4 @@
-import { useCallback, useRef } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useStoredPreference } from "../../v3/useCardChatColumn";
 import {
   readConstellationLeftWidth,
