@@ -42,6 +42,7 @@ import { SearchMarkedText } from './searchHighlight';
 // 으로 한 화면 더 가기 전에 다음 페이지가 도착하도록 하여 사용자 스크롤 시 보충 로딩이
 // 시각적으로 노출되지 않게 한다. (사용자 의도: "여유 있게 미리 요청")
 const PREFETCH_THRESHOLD = 1.0;
+const INITIAL_NUM_TO_RENDER = 15;
 
 export function isManuscriptNarration(
   item: ChatRenderItem,
@@ -83,6 +84,14 @@ interface Props {
   retryFromError: () => void;
   retryArchiveFromStart: () => void;
   mvcpEnabled: boolean;
+  /** 검색 표적 앞뒤 창을 읽는 동안. 아래(새 쪽) 받기 표시와 「최신으로」 단추를 켠다. */
+  anchorMode?: boolean;
+  /** 앵커 첫 창의 행 수. 앵커 모드 동안 이만큼은 가상화하지 않고 그려 잰다. */
+  anchorWindowSize?: number;
+  newerLoading?: boolean;
+  newerError?: boolean;
+  onRetryNewer?: () => void;
+  onPressLatest?: () => void;
   arrivalRef?: ArrivalRefs;
   highlightedItemKey?: string | null;
   /** 포커스된 행의 일치 단어 강조 검색어. */
@@ -128,6 +137,12 @@ export const ChatEventList = memo(function ChatEventList({
   retryFromError,
   retryArchiveFromStart,
   mvcpEnabled,
+  anchorMode = false,
+  anchorWindowSize = 0,
+  newerLoading = false,
+  newerError = false,
+  onRetryNewer,
+  onPressLatest,
   arrivalRef,
   highlightedItemKey = null,
   highlightQuery,
@@ -195,6 +210,27 @@ export const ChatEventList = memo(function ChatEventList({
     );
   }, [arrivalRef, items, session, sessionId, api, onRetryPending, onRestorePending, onRetryFailedDelivery, onRestoreFailedDelivery, onOpenReportCard, activeSelection, highlightedItemKey, highlightQuery, focusedToolEventId, selectText, closeSelection, presentation]);
 
+  // 앵커 모드의 「최신으로」와 검색 일치의 「일치 위치로」는 목록 아래에 떠 있다. 떠 있는 동안
+  // 목록 끝 행(받기 표시, 실패 행, 생각 중)이 단추에 가리지 않도록 단추 줄 자리를 비운다.
+  // 일치 단추는 스크롤마다 켜지고 꺼지므로 일치가 잡혀 있는 동안 자리를 유지해 목록이 튀지 않게 한다.
+  const reserveFloating = (anchorMode && !!onPressLatest)
+    || (!!onJumpToMatch && (highlightedItemKey !== null || showJumpToMatch));
+  const newerRow = anchorMode && newerLoading ? (
+    <View testID="chat-newer-loading" style={styles.footerLoader}>
+      <ActivityIndicator color={accentColor} />
+    </View>
+  ) : anchorMode && newerError && onRetryNewer ? (
+    <HistoryFetchError testID="chat-newer-error" onRetry={onRetryNewer} />
+  ) : null;
+  const listHeader = newerRow || reserveFloating ? (
+    <>
+      {newerRow}
+      {reserveFloating ? (
+        <View testID="chat-floating-reserve" style={{ height: t.hitTarget.min + t.spacing.sm }} />
+      ) : null}
+    </>
+  ) : null;
+
   const list = (
     <FlatList
       key={sessionId}
@@ -209,7 +245,7 @@ export const ChatEventList = memo(function ChatEventList({
       }}
       contentContainerStyle={styles.listContent}
       style={styles.list}
-      onEndReached={requestOlder}
+      onEndReached={anchorMode ? undefined : requestOlder}
       onEndReachedThreshold={PREFETCH_THRESHOLD}
       // F-H-1: onScroll 핸들러는 useChatHistoryPagination 훅이 제공 — frontier 너머 진입 시
       // 동기적 scrollToOffset(frontier, animated=false) clamp. scrollEventThrottle=16
@@ -219,7 +255,9 @@ export const ChatEventList = memo(function ChatEventList({
       onViewableItemsChanged={handleViewableItemsChanged}
       viewabilityConfig={viewabilityConfig}
       scrollEventThrottle={16}
-      initialNumToRender={15}
+      initialNumToRender={anchorMode
+        ? Math.max(INITIAL_NUM_TO_RENDER, anchorWindowSize)
+        : INITIAL_NUM_TO_RENDER}
       maxToRenderPerBatch={20}
       windowSize={11}
       removeClippedSubviews={false}
@@ -229,12 +267,15 @@ export const ChatEventList = memo(function ChatEventList({
       overScrollMode="never"
       maintainVisibleContentPosition={
         mvcpEnabled
-          ? { minIndexForVisible: 0, autoscrollToTopThreshold: 10 }
+          ? anchorMode
+            ? { minIndexForVisible: 0 }
+            : { minIndexForVisible: 0, autoscrollToTopThreshold: 10 }
           : undefined
       }
       onContentSizeChange={(_w, h) => onContentSizeChange(h)}
       onLayout={event => onLayout?.(event.nativeEvent.layout.height)}
       onScrollToIndexFailed={onScrollToIndexFailed}
+      ListHeaderComponent={listHeader}
       ListFooterComponent={
         historyLoading && !reachedTop ? (
           <View style={styles.footerLoader}>
@@ -257,7 +298,8 @@ export const ChatEventList = memo(function ChatEventList({
     />
   );
   const showFloatingActions =
-    (presentation === 'manuscript' && showNewMessage && !!onPressNewMessage)
+    (anchorMode && !!onPressLatest)
+    || (presentation === 'manuscript' && showNewMessage && !!onPressNewMessage && !anchorMode)
     || (showJumpToMatch && !!onJumpToMatch);
   return (
     <View style={{ flex: 1 }}>
@@ -274,7 +316,8 @@ export const ChatEventList = memo(function ChatEventList({
           gap: t.spacing.sm,
         }}>
           {showJumpToMatch && onJumpToMatch ? <ChatJumpToMatchButton onPress={onJumpToMatch} /> : null}
-          {presentation === 'manuscript' && showNewMessage && onPressNewMessage ? (
+          {anchorMode && onPressLatest ? <ChatNewMessageButton onPress={onPressLatest} /> : null}
+          {!anchorMode && presentation === 'manuscript' && showNewMessage && onPressNewMessage ? (
             <ChatNewMessageButton onPress={onPressNewMessage} />
           ) : null}
         </View>

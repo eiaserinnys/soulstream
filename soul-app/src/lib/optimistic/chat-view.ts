@@ -7,23 +7,30 @@ import { readLruCache, writeLruCache } from './async-storage-adapter';
 const CHAT_TAIL_EVENTS = 50;
 const NO_MESSAGES: PendingOptimisticEvent[] = [];
 
-export function useCachedChatTail(sessionId: string | undefined, events: SessionEvent[]): SessionEvent[] {
+export function useCachedChatTail(
+  sessionId: string | undefined,
+  events: SessionEvent[],
+  options?: { disabled?: boolean },
+): SessionEvent[] {
+  const disabled = options?.disabled === true;
   const [cached, setCached] = useState<{ sessionId: string; events: SessionEvent[] }>();
   useEffect(() => {
-    if (!sessionId) return;
+    if (disabled || !sessionId) return;
     let active = true;
     void readLruCache<SessionEvent[]>('chat_tail', sessionId).then((tail) => {
       if (active && tail?.length) setCached({ sessionId, events: tail });
     });
     return () => { active = false; };
-  }, [sessionId]);
+  }, [sessionId, disabled]);
   useEffect(() => {
-    if (sessionId && events.length > 0) {
+    if (disabled || !sessionId) return;
+    if (events.length > 0) {
       writeLruCache('chat_tail', sessionId, events.slice(-CHAT_TAIL_EVENTS));
     }
-  }, [sessionId, events]);
+  }, [sessionId, events, disabled]);
   const liveSession = useRef<string | undefined>(undefined);
   if (events.length > 0) liveSession.current = sessionId;
+  if (disabled) return events;
   return liveSession.current !== sessionId && cached && cached.sessionId === sessionId ? cached.events : events;
 }
 

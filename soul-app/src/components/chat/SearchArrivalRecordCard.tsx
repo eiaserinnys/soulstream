@@ -73,7 +73,7 @@ export function SearchArrivalRecordCard({
       <GlassButton
         size="compact"
         variant="secondary"
-        accessibilityLabel={translate('app-chat:searchArrival.notFound')}
+        accessibilityLabel={translate('ui:chat.searchOriginalTitle')}
         accessibilityState={{ expanded }}
         frameStyle={styles.toggleFrame}
         testID="search-arrival-record-toggle"
@@ -82,7 +82,7 @@ export function SearchArrivalRecordCard({
         <View style={styles.toggleContent}>
           <DisclosureIcon expanded={expanded} color={t.colors.textPrimary} size={t.iconSize.compact} />
           <Text style={styles.toggleText} numberOfLines={2}>
-            {translate('app-chat:searchArrival.notFound')}
+            {translate('ui:chat.searchOriginalTitle')}
           </Text>
         </View>
       </GlassButton>
