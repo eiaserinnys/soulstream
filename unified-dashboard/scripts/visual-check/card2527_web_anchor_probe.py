@@ -877,6 +877,9 @@ BASE_ALLOW = tuple(
      "why": OLD + "맨 아래 사용자 메시지 아바타가 최신으로 단추에 가려짐(이번 변경 밖)"},
     {"rule": "row-mismatch", "selector": "nav button",
      "why": OLD + "프로젝트 탐색 단추의 한 줄 높이 차이(이번 변경 밖)"},
+    {"rule": "row-mismatch", "selector": '[data-slot="chat-follow-toggle"]',
+     "why": "합류 뒤 바닥에 앉은 채 실시간 글이 오면 평소 모드대로 새 메시지 알약이 뜬다. 가운데 알약과"
+            " 오른쪽 자동 스크롤 원형 단추는 다른 종류 조작부로 세로 중심만 맞추며 높이가 2px 다르다"},
     {"rule": "contrast", "selector": '[data-slot="chat-pending-message"] *',
      "why": OLD + "보내는 중 말풍선이 공용 사용자 파랑 위 흰 글자를 씀(이번 변경 밖)"},
     {"rule": "small-target", "selector": f"{ORIGINAL} {ORIGINAL_TOGGLE}",
