@@ -62,3 +62,20 @@ it("rechecks an external owner's view grant after revocation", async () => {
   expect(await read()).toMatchObject({ structuredContent: { folderId: folder } });
   expect(await read()).toMatchObject({ isError: true, content: [{ text: "Folder access denied" }] });
 });
+
+it("allows tools in the caller's use folder and only its own deliveries", async () => {
+  const policy = evaluateFolders("owner", [{ id: folder, parent_folder_id: null }],
+    [{ role_id: "r", resource_id: folder, level: "use" }]);
+  const host = { ...options, resolveOwnerAccess: async () => ({ restricted: true, policy, allowedFolderIds: [folder] }),
+    skills: { enabled: true, nodeId: folder, catalogsNodeId: doc, serverUrl: "https://atom.example.test", apiKey: "fixture", logger: { warn: vi.fn() },
+      httpClient: { get: async () => ({ statusCode: 200, body: { markdown: "## test\ndescription: Example.\nbody_node_id: " + doc + "\n" } }) } } as unknown as McpHostOptions["skills"],
+    deliveries: { get: async (id: string) => ({ source_session_id: id, target_session_id: "other" }), list: async () => [] } };
+  const call = (name: Parameters<typeof executeMcpTool>[1], args: Record<string, unknown>) =>
+    executeMcpTool(host, name, args, actor);
+  expect((await call("search_skills", { query: "test" })).isError).toBeFalsy();
+  expect((await call("list_external_llm_recipients", {})).isError).toBeFalsy();
+  expect((await call("get_delivery", { delivery_id: "sender" })).isError).toBeFalsy();
+  expect((await call("get_delivery", { delivery_id: "another" })).isError).toBe(true);
+  expect((await call("list_deliveries", { source_session_id: "sender" })).isError).toBeFalsy();
+  expect((await call("list_deliveries", { source_session_id: "another" })).isError).toBe(true);
+});

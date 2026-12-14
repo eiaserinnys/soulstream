@@ -80,6 +80,23 @@ export async function authorizeTool(
     check(view?.boardItem.folderId, name === "get_custom_view" ? "view" : "edit");
   }
   switch (name) {
+    case "search_skills":
+    case "load_skill":
+    case "match_skill_catalogs":
+    case "list_node_agents":
+    case "list_node_model_presets":
+    case "reply_to_external_request":
+    case "list_external_llm_recipients":
+    case "send_to_external_llm":
+    case "close_request":
+    case "get_delivery":
+    case "list_deliveries":
+    case "send_message_to_coordinator": {
+      await session(context.callerSessionId, "use");
+      if (name === "list_deliveries" && !args.open_requests &&
+          (args.source_session_id ?? args.target_session_id) !== context.callerSessionId) deny();
+      break;
+    }
     case "send_message_to_session":
       return turn(String(args.target_session_id));
     case "set_session_name":

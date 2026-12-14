@@ -336,7 +336,9 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerProductionAuthGuard(app, { ...options.productionAuth, externalMcpPath: options.externalIngress?.path });
   }
 
-  if (options.adminUsersRoutes) registerAdminSurfaces(app, options.adminUsersRoutes.provider);
+  if (options.adminUsersRoutes) registerAdminSurfaces(app, options.adminUsersRoutes.provider, {
+    configuredToken: options.config.authBearerToken, nodeCredentials: options.productionAuth?.nodeCredentials ?? null,
+  });
   if (options.exposeLocalHealthRoute) {
     app.get("/__orch_server_ts/health", async () => ({
       ok: true,

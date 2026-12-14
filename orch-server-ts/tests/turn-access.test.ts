@@ -66,3 +66,19 @@ it("lets an editor interrupt but reserves turns and answers for owner, Admin and
     for (const user of ["owner", "admin"]) await expect(submit(user, route)).resolves.toBeDefined();
   }
 });
+
+it("accepts worker relays only on intervene with matching node identity", async () => {
+  const guard = createTurnAccess({
+    auth: { configuredToken: "service", nodeCredentials: { resolve: () => ({ node_id: "n" }) } },
+    read, access: { resolveAccess: async () => edit("editor") },
+  } as unknown as Parameters<typeof createTurnAccess>[0]);
+  const send = (token: string, node: string, action: string) => guard({
+    method: "POST", routeOptions: { url: "/api/sessions/:session_id/" + action },
+    headers: { authorization: "Bearer " + token, "x-soulstream-node-id": node },
+  } as unknown as FastifyRequest, "target");
+  for (const token of ["service", "paired"]) {
+    await expect(send(token, "n", "intervene")).resolves.toBeDefined();
+    await expect(send(token, "n", "message")).rejects.toMatchObject({ statusCode: 403 });
+  }
+  await expect(send("paired", "other", "intervene")).rejects.toMatchObject({ statusCode: 403 });
+});

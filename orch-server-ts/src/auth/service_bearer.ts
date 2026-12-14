@@ -106,3 +106,10 @@ function constantTimeStringEqual(left: string, right: string): boolean {
   const rightDigest = createHash("sha256").update(right).digest();
   return timingSafeEqual(leftDigest, rightDigest);
 }
+
+export function isWorkerRequest(headers: import("node:http").IncomingHttpHeaders, credential: ServiceBearerVerification) {
+  const node = headers["x-soulstream-node-id"];
+  return credential.ok && !credential.developmentBypass && headers["x-soulstream-agent-session-id"] === undefined
+    && typeof node === "string" && node.trim() !== ""
+    && (!credential.principal || credential.principal.node_id === node);
+}

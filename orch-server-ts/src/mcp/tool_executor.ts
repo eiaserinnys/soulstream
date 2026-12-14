@@ -61,10 +61,11 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
       : objectSchema.parse(args);
     options = await ownerScope(options, context);
     await authorizeTool(options, name, input, context);
-    if (options.resolveOwnerAccess && (await options.cards.resolveAccess()).restricted &&
-        (name in pageHandlers || name in skillHandlers || name in nodePairingHandlers || name in deliveryHandlers ||
-         name in clusterHandlers && name !== "create_remote_agent_session" || name in externalLlmHandlers || name in externalAccessHandlers))
-      return errorResult("Folder access denied");
+    if (options.resolveOwnerAccess && (await options.cards.resolveAccess()).restricted) {
+      if (name === "put_skill_lint_report" || name in pageHandlers || name in nodePairingHandlers ||
+          (name in clusterHandlers && !["create_remote_agent_session", "list_node_agents", "list_node_model_presets"].includes(name)))
+        return errorResult("Folder access denied");
+    }
     return await mcpToolHandlers[name](options, input, context);
   } catch (error) { return errorResult(error instanceof Error ? error.message : String(error)); }
 }

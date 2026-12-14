@@ -1,3 +1,4 @@
+import { isWorkerRequest, verifyServiceBearerAuthorization, type ServiceBearerOptions } from "../auth/service_bearer.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 export type AdminAccessProvider = {
@@ -33,9 +34,11 @@ function normalizedEmail(value: unknown): string | undefined {
 }
 
 // Match the registered route template, including parameterized and nested routes.
-export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider) {
+export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider, auth?: ServiceBearerOptions) {
   const surface = /^\/api\/(?:agent-profiles|context-bundles|claude-auth\/central|nodes\/(?:[^/]+\/)?claude-auth|skill-guides|pages|planner|atom)(?:\/|$)/;
   app.addHook("onRequest", async (request, reply) => {
+    if (auth && request.method === "GET" && request.routeOptions.url === "/api/agent-profiles/runtime"
+      && isWorkerRequest(request.headers, verifyServiceBearerAuthorization(request.headers.authorization, auth))) return;
     if (surface.test(request.routeOptions.url ?? "") && !await requireAdmin(request, reply, provider)) return reply;
   });
 }

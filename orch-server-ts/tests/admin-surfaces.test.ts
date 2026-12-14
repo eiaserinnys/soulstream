@@ -43,3 +43,18 @@ it("checks Admin before dispatch across dashboard surfaces", async () => {
     await app.close();
   }
 });
+
+it("allows authenticated worker runtime reads only", async () => {
+  const app = Fastify();
+  registerAdminSurfaces(app, { currentEmail: () => "member", isAdminEmail: () => false },
+    { configuredToken: "service", nodeCredentials: { onRevoked: () => () => {}, resolve: token => token === "paired" ? { node_id: "n", credential_id: "c", company_pc: false } : null } });
+  const url = "/api/agent-profiles/runtime";
+  app.get(url, async () => "ok");
+  app.get("/api/agent-profiles", async () => "ok");
+  for (const token of ["service", "paired", "invalid"]) {
+    const headers = { authorization: "Bearer " + token, "x-soulstream-node-id": "n" };
+    expect((await app.inject({ url, headers })).statusCode).toBe(token === "invalid" ? 403 : 200);
+    expect((await app.inject({ url: "/api/agent-profiles", headers })).statusCode).toBe(403);
+  }
+  await app.close();
+});

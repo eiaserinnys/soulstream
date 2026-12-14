@@ -1,6 +1,6 @@
 import { isCallerChainRecipient } from "@soulstream/mcp-contract";
 import type { FastifyRequest } from "fastify";
-import { verifyServiceBearerAuthorization, type ServiceBearerOptions } from "../auth/service_bearer.js";
+import { isWorkerRequest, verifyServiceBearerAuthorization, type ServiceBearerOptions } from "../auth/service_bearer.js";
 import { SERVICE_CALLER } from "../auth/service_caller.js";
 import { folderPolicy, type BoardAccess } from "../board/board_access.js";
 import type { SessionReadRepository } from "../control_plane/repositories/session_read_repository.js";
@@ -34,6 +34,9 @@ export function createTurnAccess(options: {
     let callerId: string | undefined;
     let email: string | undefined;
     if (credential.ok && !credential.developmentBypass) {
+      if (request.method === "POST" && request.routeOptions.url === "/api/sessions/:session_id/intervene" && isWorkerRequest(request.headers, credential)) {
+        return { access: { restricted: false, allowedFolderIds: [] }, email: undefined };
+      }
       const id = request.headers["x-soulstream-agent-session-id"];
       if (
         !credential.principal ||

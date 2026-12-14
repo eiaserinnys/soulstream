@@ -1,3 +1,4 @@
+import { requireTurn } from "../session/turn_access.js";
 import { randomUUID } from "node:crypto";
 import { buildCanonicalDeliveryPayload } from "@soulstream/wire-schema/delivery";
 import { executeInterveneCommand } from "../session/session_action_command_errors.js";
@@ -23,6 +24,13 @@ export const deliveryHandlers = {
     const lookup = deliveryLookup(options);
     const target = await lookup?.coordinatorSessionId?.();
     if (!target) return errorResult("coordinator_setting_missing: 조율 영구 세션이 설정되어 있지 않습니다");
+    if (options.resolveOwnerAccess) {
+      const access = await options.cards.resolveAccess();
+      if (access.restricted) {
+        if (!options.sessions) return errorResult("Folder access denied");
+        await requireTurn(access, (await options.sessions.repositoryProvider()).sessionReads, target, context.callerSessionId);
+      }
+    }
     const dispatch = options.sessionMessages;
     if (!dispatch?.deliveryRepositoryProvider) return errorResult("delivery_registration_unavailable");
 
@@ -61,11 +69,14 @@ export const deliveryHandlers = {
     return closed ? jsonResult({ ok: true, delivery_id: deliveryId })
       : errorResult("request_not_closable: 처리 완료로 표시할 수 있는 요청이 아닙니다");
   },
-  get_delivery: async (options, args) => {
+  get_delivery: async (options, args, context) => {
     const lookup = deliveryLookup(options);
     if (!lookup) return errorResult("delivery_lookup_unavailable");
     const deliveryId = String(args.delivery_id);
     const record = await lookup.get(deliveryId);
+    if (options.resolveOwnerAccess && (await options.cards.resolveAccess()).restricted &&
+        (!context.callerSessionId || !record || (record.source_session_id !== context.callerSessionId && record.target_session_id !== context.callerSessionId)))
+      return errorResult("Folder access denied");
     if (record === null) return jsonResult({ ok: false, error: `전달을 찾을 수 없습니다: ${deliveryId}` });
     return jsonResult(record);
   },
