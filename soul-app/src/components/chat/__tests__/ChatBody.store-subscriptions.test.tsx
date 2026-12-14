@@ -848,7 +848,7 @@ describe('ChatBody store subscription boundary', () => {
     };
     const view = await mountChat(<ChatBody sessionId={SID} focusEventId={42} />);
 
-    expect(view.getByText('최근 3쪽에서 위치를 찾지 못했어요')).toBeTruthy();
+    expect(view.getByText('대화에서 자리를 찾지 못했어요')).toBeTruthy();
     expect(mockRequestOlder).not.toHaveBeenCalled();
     view.unmount();
   });
@@ -877,7 +877,7 @@ describe('ChatBody store subscription boundary', () => {
     const failedRequest = latestHistoryOptions().anchorRequest;
     expect(failedRequest).toEqual(expect.objectContaining({ sessionId: SID, eventId: 42 }));
 
-    fireEvent.press(view.getByText('최근 3쪽에서 위치를 찾지 못했어요'));
+    fireEvent.press(view.getByText('대화에서 자리를 찾지 못했어요'));
     await flushInAct();
     expect(mockApiClient.getSessionEvent).toHaveBeenCalledWith(SID, 42);
     expect(view.getByText('원문 전문')).toBeTruthy();

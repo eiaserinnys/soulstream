@@ -302,7 +302,7 @@ test('완료 일치로 도착한 뒤 X를 누르면 다시 찾지 않고, 못 �
 
   expect(mockRenderChatEventList.mock.calls.at(-1)?.[0].highlightedItemKey).toBeNull();
   expect(mockRequestOlder).not.toHaveBeenCalled();
-  expect(screen.queryByText('최근 3쪽에서 위치를 찾지 못했어요')).toBeNull();
+  expect(screen.queryByText('대화에서 자리를 찾지 못했어요')).toBeNull();
   expect(navigation.setParams).toHaveBeenLastCalledWith({ focusEventId: undefined });
 
   mockHistoryState.current.reachedTop = true;
@@ -322,12 +322,12 @@ test('완료 일치로 도착한 뒤 X를 누르면 다시 찾지 않고, 못 �
   });
   rerenderChat(screen, 'session-c', navigation, { focusEventId: 999 });
   await flushInAct();
-  expect(screen.getByText('최근 3쪽에서 위치를 찾지 못했어요')).toBeTruthy();
+  expect(screen.getByText('대화에서 자리를 찾지 못했어요')).toBeTruthy();
 
   fireEvent.press(screen.getByLabelText('탐색 닫기'));
   await flushInAct();
   expect(navigation.setParams).toHaveBeenLastCalledWith({ focusEventId: undefined });
-  expect(screen.queryByText('최근 3쪽에서 위치를 찾지 못했어요')).toBeNull();
+  expect(screen.queryByText('대화에서 자리를 찾지 못했어요')).toBeNull();
 
   mockHistoryState.current.reachedTop = false;
   mockRequestOlder.mockClear();
@@ -338,6 +338,6 @@ test('완료 일치로 도착한 뒤 X를 누르면 다시 찾지 않고, 못 �
   expect(mockHistoryOptions.mock.calls.at(-1)?.[0].anchorRequest).toEqual(
     expect.objectContaining({ sessionId: 'session-d', eventId: 200 }),
   );
-  expect(screen.queryByText('최근 3쪽에서 위치를 찾지 못했어요')).toBeNull();
+  expect(screen.queryByText('대화에서 자리를 찾지 못했어요')).toBeNull();
   expect(mockRenderChatEventList.mock.calls.at(-1)?.[0].highlightedItemKey).toBeNull();
 });
