@@ -54,8 +54,13 @@ it("reuses the normal relay ledger row on replay and rejects a restricted sender
         caller_info: { source: "agent", caller_session_id: "restricted-sender", restricted_messaging: false },
       },
     }, deliveries, sessions, warn)).toBe("rejected");
+    const isolatedId = randomUUID();
+    expect(await registerDeferredAgentMessage({ ...event, payload: { delivery_id: isolatedId, text: "isolated",
+      caller_info: { source: "agent", caller_session_id: "sender", restricted_messaging: true },
+    } }, deliveries, sessions, warn)).toBe("rejected");
     expect(warn.mock.calls).toEqual([
       [{ delivery_id: rejectedId, reason: "recipient_denied" }, "Deferred agent message rejected"],
+      [{ delivery_id: isolatedId, reason: "recipient_denied" }, "Deferred agent message rejected"],
     ]);
     expect(await db.sql`SELECT delivery_id, state FROM session_deliveries`).toEqual([
       { delivery_id: deliveryId, state: "pending" },

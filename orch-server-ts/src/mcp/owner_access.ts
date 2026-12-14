@@ -18,10 +18,19 @@ export async function ownerScope(options: McpHostOptions, context: McpCallContex
   const access = await options.resolveOwnerAccess(email);
   if (access.restricted && !folderPolicy(access)) deny();
   const resolveAccess = () => access;
+  const cogito = options.sessions?.cogito;
   return {
     ...options,
     cards: { ...options.cards, resolveAccess },
-    ...(options.sessions && { sessions: { ...options.sessions, resolveAccess } }),
+    ...(options.sessions && { sessions: {
+      ...options.sessions, resolveAccess,
+      ...(cogito && { cogito: { ...cogito, accessProvider: {
+        ...cogito.accessProvider,
+        resolveAccess: () => access.restricted
+          ? { restricted: true, allowedFolderIds: folderPolicy(access)!.visible }
+          : { restricted: false },
+      } } }),
+    } }),
   };
 }
 

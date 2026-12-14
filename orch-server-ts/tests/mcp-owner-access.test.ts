@@ -1,3 +1,4 @@
+import { createLiveCogitoSearchAccessProvider } from "../src/runtime/live_cogito_search_access_provider.js";
 import { expect, it, vi } from "vitest";
 import { evaluateFolders } from "../src/board/folder_policy.js";
 import { executeMcpTool } from "../src/mcp/tool_executor.js";
@@ -78,4 +79,18 @@ it("allows tools in the caller's use folder and only its own deliveries", async 
   expect((await call("get_delivery", { delivery_id: "another" })).isError).toBe(true);
   expect((await call("list_deliveries", { source_session_id: "sender" })).isError).toBeFalsy();
   expect((await call("list_deliveries", { source_session_id: "another" })).isError).toBe(true);
+});
+
+it("rechecks Cogito results with the live owner's folder scope", async () => {
+  const grant = evaluateFolders("owner", [{ id: folder, parent_folder_id: null }],
+    [{ role_id: "r", resource_id: folder, level: "view" }]);
+  const search = vi.fn(async () => ({ results: [], navigation_results: [], session_results: [{session_id:"visible", folder_id:folder}, {session_id:"hidden", folder_id:doc}] }));
+  const host = { ...options, sessions: { cogito: { searchProvider: { search },
+    accessProvider: createLiveCogitoSearchAccessProvider({ accessProvider: { resolveAccess: async () => ({ restricted: true, allowedFolderIds: [] }) } as never, repository: { listFoldersForAccess: async () => [] } as never }) } },
+    resolveOwnerAccess: async () => ({ restricted: true, policy: grant, allowedFolderIds: [folder] }),
+  } as unknown as McpHostOptions;
+  const result = await executeMcpTool(host, "search_sessions", { query: "member" }, actor);
+  expect(result.isError, JSON.stringify(result)).not.toBe(true);
+  expect(search).toHaveBeenCalledWith(expect.objectContaining({ allowedFolderIds: [folder] }));
+  expect(result).toMatchObject({ structuredContent: { results: [{ session_id: "visible" }] } });
 });

@@ -38,6 +38,7 @@ export { compareRuntimeFollowupCandidates } from
 export async function registerSessionDelivery(
   sql: SqlClient,
   params: RegisterSessionDeliveryRequest,
+  authenticatedWorkerDelivery = false,
 ): Promise<RegisterSessionDeliveryResult> {
   return await withTransaction(sql, async (transaction) => {
     const runtimeFollowup = readRuntimeFollowupCandidate(params);
@@ -58,7 +59,8 @@ export async function registerSessionDelivery(
          FROM sessions source JOIN users u ON u.id=source.created_by_user_id AND NOT u.disabled
          JOIN sessions target ON target.session_id=${params.targetSessionId}
          WHERE source.session_id=${sender}`;
-      await assertMessageRecipient(transaction, owner ? sender : null, params.targetSessionId, !owner?.allowed);
+      const restricted = !owner?.allowed || (authenticatedWorkerDelivery && caller.restricted_messaging === true);
+      await assertMessageRecipient(transaction, owner ? sender : null, params.targetSessionId, restricted);
     }
     let consumption: SessionDeliveryRelationConsumptionRow | undefined;
     if (isChildCompletionRelation(params)) {

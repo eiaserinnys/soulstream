@@ -62,8 +62,9 @@ export class SessionDeliveryRepository {
 
   async register(
     params: RegisterSessionDeliveryRequest,
+    authenticatedWorkerDelivery = false,
   ): Promise<RegisterSessionDeliveryResult> {
-    return await registerSessionDelivery(this.sql, params);
+    return await registerSessionDelivery(this.sql, params, authenticatedWorkerDelivery);
   }
 
   async get(deliveryId: string): Promise<SessionDeliveryRow | null> {

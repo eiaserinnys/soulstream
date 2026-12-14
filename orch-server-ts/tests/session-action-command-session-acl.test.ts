@@ -144,8 +144,8 @@ function createProductionProviders(
 // Exercise production worker authentication with a member who cannot see the target.
 function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
   const policy = {
-    resolveAccess: async (request: FastifyRequest | ServiceCaller) => {
-      if (isServiceCaller(request)) return { restricted: false, allowedFolderIds: [] };
+    resolveAccess: async (request: FastifyRequest | ServiceCaller, context?: { accessEmail?: string | null }) => {
+      if (isServiceCaller(request)) return { restricted: true, allowedFolderIds: context?.accessEmail === "member@example.com" ? ["folder-allowed"] : [] };
       const email = callerInfoEmail(request);
       if (email === "allowed@example.com") {
         return { restricted: true, allowedFolderIds: ["folder-allowed"] };
@@ -175,6 +175,7 @@ function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
     type: "intervene_ack",
     status: "ok",
   }));
+  const register = vi.fn(async () => ({ conflict: false }));
   const nodeCredentials: NodeCredentialResolver = {
     resolve: (token) => (token === "node-token"
       ? { credential_id: "credential-1", node_id: "node-1", company_pc: false }
@@ -188,10 +189,11 @@ function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
       router: { routeExistingSessionPendingCommand, respond } as never,
       bridge: { sendPendingCommand } as never,
     }),
+    resolveMcpSessionOwner: async id => id === "member" ? { ownerEmail: "member@example.com", callerInfo: {} } : null,
     persistenceRepositoryProvider: async () => ({
-      sessionReads: { getSession: async (id: string) => ({ session_id: id, folder_id: "folder-other", created_by_user_id: "owner" }) },
+      sessionReads: { getSession: async (id: string) => ({ session_id: id, node_id: "node-1", folder_id: "folder-other", created_by_user_id: "owner" }) },
       persistentReports: { acceptReply: async () => ({ action: "none" }) },
-      deliveries: { register: async () => ({ conflict: false }) },
+      deliveries: { register },
     }) as never,
     usageSummary: {} as never,
     nodeCredentials,
@@ -205,7 +207,7 @@ function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
     sessionBackgroundScheduleRoutes: options.sessionBackgroundScheduleRoutes,
     sessionCommandRoutes: options.sessionCommandRoutes,
   });
-  return { app, routeExistingSessionPendingCommand, respond, options };
+  return { app, routeExistingSessionPendingCommand, respond, options, register };
 }
 
 function callerInfoEmail(request: FastifyRequest): string | null {
@@ -380,7 +382,7 @@ describe("session folder ACL on session action, background, and respond routes",
   });
 
   it("allows only authenticated worker relays regardless of body email", async () => {
-    const { app, routeExistingSessionPendingCommand, respond } = createEmailAclApp();
+    const { app, routeExistingSessionPendingCommand, respond, register } = createEmailAclApp();
 
     const serviceIntervene = await app.inject({
       method: "POST",
@@ -413,6 +415,9 @@ describe("session folder ACL on session action, background, and respond routes",
 
     expect(serviceIntervene.statusCode).toBe(200);
     expect(nodeIntervene.statusCode).toBe(200);
+    expect(register).toHaveBeenCalledTimes(2);
+    expect(register).toHaveBeenNthCalledWith(1, expect.anything(), true);
+    expect(register).toHaveBeenNthCalledWith(2, expect.anything(), true);
     const missingNode = await app.inject({ method: "POST", url: "/api/sessions/sess-denied/intervene",
       headers: { authorization: SERVICE_AUTHORIZATION }, payload: { text: "done" } });
     for (const denied of [serviceInterrupt, serviceRespond, missingNode]) {
@@ -438,4 +443,18 @@ describe("session folder ACL on session action, background, and respond routes",
 
     await app.close();
   });
+});
+
+it("resolves first-turn card access from the stored session owner", async () => {
+  const { app, options } = createEmailAclApp();
+  const access = (id: string, token: string) => options.folderRoutes!.accessProvider.resolveAccess({
+    method: "GET", routeOptions: { url: "/api/cards/:id" },
+    headers: { authorization: token, "x-soulstream-agent-session-id": id },
+    query: { access_email: "admin@example.com" },
+  } as unknown as FastifyRequest);
+  for (const token of [SERVICE_AUTHORIZATION, "Bearer node-token"]) {
+    await expect(access("member", token)).resolves.toMatchObject({ restricted: true, allowedFolderIds: ["folder-allowed"] });
+    await expect(access("missing", token)).resolves.toMatchObject({ restricted: true, allowedFolderIds: [] });
+  }
+  await app.close();
 });

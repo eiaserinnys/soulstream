@@ -24,7 +24,7 @@ import { closeNodeSocketsForHandover } from "./websocket_plugin.js";
 import { createConversationMessagePorts } from "./conversation/conversation_message_ports.js";
 import { ConversationService } from "./conversation/conversation_service.js";
 import { ConversationCatalog } from "./conversation/conversation_catalog.js";
-import { verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
+import { isWorkerRequest, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
 import { SqlOwnedAgentRepository } from "./owned-agents/repository.js";
 import type { PublishPersistentReports } from "./session/persistent_report_service.js";
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
@@ -2168,6 +2168,25 @@ export function buildProductionRouteOptions({
     } : {}),
     folderRoutes: {
       ...providers.folderRoutes,
+      accessProvider: {
+        async resolveAccess(request) {
+          const id = request.headers["x-soulstream-agent-session-id"];
+          if (request.method === "GET" && request.routeOptions.url === "/api/cards/:id" && typeof id === "string" && id.trim()) {
+            const auth = verifyServiceBearerAuthorization(request.headers.authorization, {
+              configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+            });
+            if (auth.ok && !auth.developmentBypass) {
+              const sessionId = id.trim();
+              if (auth.principal && (await (await persistenceRepositoryProvider()).sessionReads.getSession(sessionId))?.node_id !== auth.principal.node_id)
+                return { restricted: true, allowedFolderIds: [] };
+              const owner = await resolveMcpSessionOwner?.(sessionId);
+              if (!owner) return { restricted: true, allowedFolderIds: [] };
+              return sessionAccessProvider.resolveAccess({ request: SERVICE_CALLER, accessEmail: owner.ownerEmail });
+            }
+          }
+          return providers.folderRoutes.accessProvider.resolveAccess(request);
+        },
+      },
       ...(conversationSql && { questionAccess: async (request, cardId, questionId) => {
         const [question] = await conversationSql<{session_id:string|null}[]>
           `SELECT session_id FROM card_questions WHERE card_id=${cardId} AND id=${questionId}`;
@@ -2246,6 +2265,10 @@ export function buildProductionRouteOptions({
       onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtime.sessionBroadcaster),
     },
     sessionActionCommandRoutes: {
+      isWorkerRelay: request => request.routeOptions.url === "/api/sessions/:session_id/intervene" &&
+        isWorkerRequest(request.headers, verifyServiceBearerAuthorization(request.headers.authorization, {
+          configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+        })),
       ...providers.runtime.sessionActionCommandRoutes,
       accessProvider: sessionRequestAccess,
       ...(uploadInlineAttachment === undefined ? {} : { uploadInlineAttachment }),
