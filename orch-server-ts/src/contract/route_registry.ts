@@ -24,6 +24,8 @@ export const EXPECTED_PUBLIC_ROUTE_KEYS = [
   "GET /api/auth/config",
   "GET /api/auth/google",
   "GET /api/auth/google/callback",
+  "GET /api/auth/oidc/:providerId/start",
+  "GET /api/auth/oidc/:providerId/callback",
   "GET /api/auth/status",
   "GET /api/config",
   "GET /api/health",

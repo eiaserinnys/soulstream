@@ -134,6 +134,12 @@ export const authRouteAuthRequirements = {
   "GET /api/auth/config": false,
   "GET /api/auth/google": false,
   "GET /api/auth/google/callback": false,
+  "GET /api/auth/oidc/:providerId/start": false,
+  "GET /api/auth/oidc/:providerId/callback": false,
+  "GET /api/admin/oidc-providers": true,
+  "POST /api/admin/oidc-providers": true,
+  "PATCH /api/admin/oidc-providers/:providerId": true,
+  "DELETE /api/admin/oidc-providers/:providerId": true,
   "GET /api/auth/status": false,
   "POST /api/auth/logout": false,
   "POST /api/auth/dev-login": false,
@@ -158,7 +164,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
       return routeError(reply, access.statusCode ?? 401, access.detail);
     }
     const authConfig = await options.configProvider.getConfig();
-    const token = (hasLogin(authConfig, "google") || hasLogin(authConfig, "password") ? extractCookieToken(request, cookieName(authConfig)) : undefined)
+    const token = (hasLogin(authConfig, "google") || hasLogin(authConfig, "password") || options.oidc ? extractCookieToken(request, cookieName(authConfig)) : undefined)
       ?? extractBearerToken(request.headers.authorization);
     if (!token) return routeError(reply, 401, "No auth token in session");
     return { token };
@@ -263,7 +269,8 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
 
   app.get("/api/auth/status", async (request) => {
     const authConfig = await options.configProvider.getConfig();
-    if (hasLogin(authConfig, "none")) {
+    const oidcEnabled = (await options.oidc?.providers.list() ?? []).some(provider => provider.enabled);
+    if (hasLogin(authConfig, "none") && !oidcEnabled) {
       if (!authConfig.devModeEnabled) return { authenticated: false, user: null };
       const defaultUser = await options.resolveNoLoginUser?.(request);
       if (!defaultUser) return { authenticated: options.resolveNoLoginUser === undefined, user: null };
@@ -279,7 +286,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
       };
     }
 
-    if (hasLogin(authConfig, "tailscale") && (!(hasLogin(authConfig, "password") || hasLogin(authConfig, "google")) || (!extractCookieToken(request, cookieName(authConfig)) && !extractBearerToken(request.headers.authorization)))) {
+    if (hasLogin(authConfig, "tailscale") && (!(hasLogin(authConfig, "password") || hasLogin(authConfig, "google") || oidcEnabled) || (!extractCookieToken(request, cookieName(authConfig)) && !extractBearerToken(request.headers.authorization)))) {
       const email = options.resolveAuthenticatedUser ? (await options.resolveAuthenticatedUser(request))?.email : resolveTailscaleIdentity(request.headers, authConfig.tailscaleAllowedLogin ?? "");
       if (!email) return { authenticated: false, user: null };
       const payload = { email, name: email };
@@ -296,7 +303,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     let payload = cookieToken
       ? await options.jwt.verifyToken(cookieToken)
       : null;
-    if (!payload && hasLogin(authConfig, "google") && bearerToken && bearerToken !== cookieToken) {
+    if (!payload && (hasLogin(authConfig, "google") || oidcEnabled) && bearerToken && bearerToken !== cookieToken) {
       payload = await options.jwt.verifyToken(bearerToken);
     }
     if (options.resolveAuthenticatedUser) payload = await options.resolveAuthenticatedUser(request);

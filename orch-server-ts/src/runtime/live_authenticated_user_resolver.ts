@@ -31,6 +31,7 @@ export type CreateLiveAuthenticatedUserResolversOptions = {
   readonly resolveAccountLanguage?: (email: string) => Promise<"ko" | "en" | "ja" | "zh-Hans" | undefined>;
   readonly isActiveUser?: (email: string, uid?: string) => Promise<boolean>;
   readonly isNoLoginAllowed?: () => Promise<boolean>;
+  readonly hasOidc?: () => Promise<boolean>;
 };
 
 export type LiveAuthenticatedUserResolver = (
@@ -124,13 +125,14 @@ export function createLiveAuthenticatedUserResolvers(
       dashboard_admin_password: typeof config.dashboard_admin_password === "string" ? config.dashboard_admin_password : "",
       tailscale_auth_enabled: config.tailscale_auth_enabled === true,
     });
+    const oidcEnabled = await options.hasOidc?.() ?? false;
     let noLoginChecked = false;
-    if (config && methods?.includes("none") && isDevelopmentNoLoginRequest(config, headers) && options.isNoLoginAllowed) {
+    if (config && !oidcEnabled && methods?.includes("none") && isDevelopmentNoLoginRequest(config, headers) && options.isNoLoginAllowed) {
       await ensureDevelopmentOwner();
       if (!await options.isNoLoginAllowed()) return null;
       noLoginChecked = true;
     }
-    const acceptsJwt = !methods || !methods.includes("tailscale") || methods.includes("password") || methods.includes("google");
+    const acceptsJwt = oidcEnabled || !methods || !methods.includes("tailscale") || methods.includes("password") || methods.includes("google");
     const cookieToken = extractDashboardJwtCookieTokenFromHeader(
       headers.cookie,
       cookieName,
@@ -149,7 +151,7 @@ export function createLiveAuthenticatedUserResolvers(
       const email = resolveTailscaleIdentity(headers, typeof config.tailscale_allowed_login === "string" ? config.tailscale_allowed_login : "");
       if (email) return { payload: { email, name: email }, carrier: "tailscale" };
     }
-    if (config && isDevelopmentNoLoginRequest(config, headers)) {
+    if (config && !oidcEnabled && isDevelopmentNoLoginRequest(config, headers)) {
       await ensureDevelopmentOwner();
       if (!noLoginChecked && options.isNoLoginAllowed && !await options.isNoLoginAllowed()) return null;
       return {

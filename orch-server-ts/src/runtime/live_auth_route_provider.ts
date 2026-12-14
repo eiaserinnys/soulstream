@@ -50,6 +50,7 @@ export type CreateLiveAuthNativeVerifierOptions = {
 };
 
 export type CreateLiveAuthTokenResolverOptions = {
+  readonly hasOidc?: () => Promise<boolean>;
   readonly configProvider: LiveConfigProviderBoundary;
   readonly jwt?: AuthJwtHelper;
   readonly cookieName?: string;
@@ -173,16 +174,17 @@ export function createLiveAuthTokenResolver(
         optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
     });
     const loginMode = loginMethods[0]!;
+    const oidcEnabled = await options.hasOidc?.() ?? false;
 
     const bearer = verifyServiceBearer(
       request,
       configuredBearer ?? "",
       environment,
       options.nodeCredentials,
-      loginMethods.includes("password") || loginMethods.includes("tailscale"),
+      oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale"),
     );
     if (bearer.ok) {
-      if (loginMode === "none" && !configuredBearer && environment.toLowerCase() !== "production" && options.resolveDashboardUser) {
+      if (!oidcEnabled && loginMode === "none" && !configuredBearer && environment.toLowerCase() !== "production" && options.resolveDashboardUser) {
         if (options.isNoLoginAllowed && !await options.isNoLoginAllowed()) return { ok: false, detail: "Authentication required", statusCode: 401 };
         return await options.resolveDashboardUser(request) ? { ok: true } : { ok: false, detail: "Authentication required", statusCode: 401 };
       }
@@ -194,7 +196,7 @@ export function createLiveAuthTokenResolver(
       if (resolveTailscaleIdentity(request.headers, login)) return { ok: true };
       if (!loginMethods.includes("password")) return bearer;
     }
-    if (loginMode !== "none") {
+    if (oidcEnabled || loginMode !== "none") {
       const payload = options.resolveDashboardUser === undefined
         ? await verifyDashboardToken(request, cookieName, jwt, loginMethods.includes("google"))
         : await options.resolveDashboardUser(request);

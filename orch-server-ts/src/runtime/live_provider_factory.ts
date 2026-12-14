@@ -285,7 +285,10 @@ export function createLiveOrchestratorProviderBundle(
     ? undefined
     : createLocalOwnerEnsurer(dbSqlResolver);
   const isNoLoginAllowed = async () => (await dbCatalogRepository.adminUsersRepository.listUsers()).length <= 1;
+  const oidcProviders = dbSqlResolver ? createOidcProviderRepository(dbSqlResolver) : undefined;
+  const hasOidc = async () => (await oidcProviders?.list() ?? []).some(provider => provider.enabled);
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
+    hasOidc,
     jwt: authJwt,
     isActiveUser: async (email, uid) => {
       const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
@@ -592,7 +595,7 @@ export function createLiveOrchestratorProviderBundle(
     ...(agentAttachmentRoutes === undefined ? {} : { agentAttachmentRoutes }),
     ...(workerAttachmentRoutes === undefined ? {} : { workerAttachmentRoutes }),
     authRoutes: {
-      ...(dbSqlResolver ? { oidc: { providers: createOidcProviderRepository(dbSqlResolver), identities: createOidcIdentityRepository(dbSqlResolver), jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail } } } : {}),
+      ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail } } } : {}),
       configProvider: configProviders.authRoutes.configProvider,
       httpClient: createLiveAuthHttpClient(),
       jwt: authJwt,
@@ -600,6 +603,7 @@ export function createLiveOrchestratorProviderBundle(
         configProvider: configProvider,
       }),
       resolveTokenAccess: createLiveAuthTokenResolver({
+        hasOidc,
         configProvider: configProvider,
         jwt: authJwt,
         resolveDashboardUser: authenticatedUserResolvers.resolveUser,
