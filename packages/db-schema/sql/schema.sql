@@ -3561,6 +3561,17 @@ CREATE TABLE IF NOT EXISTS user_identities (
     UNIQUE (provider, issuer, subject)
 );
 
+CREATE TABLE IF NOT EXISTS oidc_providers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL,
+    issuer TEXT NOT NULL UNIQUE,
+    client_id TEXT NOT NULL,
+    client_secret TEXT NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- PostgreSQL-owned global settings. Policy writers use version as a CAS token.
 CREATE TABLE IF NOT EXISTS system_settings (
     setting_key TEXT PRIMARY KEY,
