@@ -5,6 +5,7 @@ export interface BootstrapAuth {
     authEnabled: boolean;
     devModeEnabled?: boolean;
     passwordLoginEnabled?: boolean;
+    ldapLoginEnabled?: boolean;
     oidcProviders?: Array<{ id: string; name: string }>;
     tailscaleAuthEnabled?: boolean;
   };

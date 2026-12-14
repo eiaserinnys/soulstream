@@ -118,8 +118,11 @@ it("restores the prior database and recovers the release journal", async () => {
     await setHanielState(env, "migrating");
     await runDatabaseRelease("apply", { env });
     expect(
-      (await sql`select max(ordinal) as head from schema_migrations`)[0]?.head,
-    ).toBe(20);
+      [...(await sql`select ordinal, migration_id from schema_migrations where ordinal > 19 order by ordinal`)],
+    ).toEqual([
+      { ordinal: 20, migration_id: "020_permissions.sql" },
+      { ordinal: 21, migration_id: "021_directory.sql" },
+    ]);
     await sql`create database restored`;
     docker(
       "pg_restore",
@@ -159,7 +162,7 @@ it("restores the prior database and recovers the release journal", async () => {
       await runDatabaseRelease("preflight", {
         env: { ...(await writeReceipt(environment(next))), ...target },
       }),
-    ).toMatchObject({ pending_count: 1 });
+    ).toMatchObject({ pending_count: 2 });
   } finally {
     await restored.end();
     await cleanup();

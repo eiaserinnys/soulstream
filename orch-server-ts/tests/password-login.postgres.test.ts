@@ -32,6 +32,7 @@ describe("password login switch", () => {
     const put = () => app.inject({ method: "PUT", url: "/api/admin/auth/password-login", headers: { cookie: "admin" }, payload: { password_login_enabled: false } });
     try {
       expect(await settings.enabled()).toBe(true);
+      expect((await app.inject({method:"POST",url:"/api/auth/ldap-login",payload:{}})).statusCode).toBe(404);
       await expect(requirePasswordLoginDisabled(settings)).rejects.toThrow("먼저 비밀번호 로그인을 꺼 주세요");
       expect((await put()).statusCode).toBe(409);
       await db.sql`INSERT INTO oidc_providers (name, issuer, client_id, client_secret, enabled) VALUES ('example', 'https://example.test', 'client', 'secret', true)`;

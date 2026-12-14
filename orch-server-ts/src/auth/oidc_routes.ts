@@ -11,6 +11,7 @@ import { parseObjectBody } from "../http/route_validation.js";
 import { EmailInUseError, EmailUnverifiedError, UserNotFoundError, type createUserEmailRepository } from "./user_email_repository.js";
 
 export type OidcRouteOptions = {
+  syncGroups?: (email:string,kind:"oidc",issuer:string,groups:string[])=>Promise<void>;
   canChangeProvider?: (actorEmail: string, providerId: string) => Promise<boolean>;
   providers: ReturnType<typeof createOidcProviderRepository>;
   identities: Pick<ReturnType<typeof createOidcIdentityRepository>, "login"> & Partial<Pick<ReturnType<typeof createOidcIdentityRepository>, "link">>;
@@ -193,6 +194,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
       }
       const email = await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
       if (!email) return reply.redirect("/?error=no_user");
+      await options.syncGroups?.(email,"oidc",provider.issuer,claims.groups);
       const token = await options.jwt.issueToken({ email, name: claims.name ?? "" });
       const nativeChallenge = cookies[nativeChallengeCookie];
       if (nativeChallenge && /^[A-Za-z0-9_-]{43}$/.test(nativeChallenge)) {
