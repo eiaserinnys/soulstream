@@ -1,4 +1,6 @@
 import { createAttachmentPosterService } from "../attachments/attachment_poster_service.js";
+import { createOidcProviderRepository } from "../auth/oidc_provider_repository.js";
+import { createOidcIdentityRepository } from "../auth/oidc_identity_repository.js";
 // Provider option types and bundle assembly stay together as one runtime wiring boundary.
 import type { FastifyRequest } from "fastify";
 import type { AdminUsersRouteOptions } from "../admin/admin_users_routes.js";
@@ -154,6 +156,7 @@ export type LiveOrchestratorProviderBundle = {
   readonly workerAttachmentRoutes?: WorkerAttachmentRouteOptions;
   readonly authRoutes: Pick<
     AuthRouteOptions,
+    | "oidc"
     | "configProvider"
     | "httpClient"
     | "jwt"
@@ -589,6 +592,7 @@ export function createLiveOrchestratorProviderBundle(
     ...(agentAttachmentRoutes === undefined ? {} : { agentAttachmentRoutes }),
     ...(workerAttachmentRoutes === undefined ? {} : { workerAttachmentRoutes }),
     authRoutes: {
+      ...(dbSqlResolver ? { oidc: { providers: createOidcProviderRepository(dbSqlResolver), identities: createOidcIdentityRepository(dbSqlResolver), jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail } } } : {}),
       configProvider: configProviders.authRoutes.configProvider,
       httpClient: createLiveAuthHttpClient(),
       jwt: authJwt,

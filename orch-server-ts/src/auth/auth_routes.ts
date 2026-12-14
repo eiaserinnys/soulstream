@@ -8,6 +8,7 @@ import { deleteCookie, extractCookieToken, parseCookies, serializeCookie } from 
 import { resolveTailscaleIdentity } from "./tailscale_identity.js";
 import { extractBearerToken } from "./service_bearer.js";
 import { LOCAL_OWNER_EMAIL, LOCAL_OWNER_NAME } from "./first_login_access.js";
+import { registerOidcRoutes, type OidcRouteOptions } from "./oidc_routes.js";
 
 export const AUTH_COOKIE_NAME = "soul_dashboard_auth";
 export const OAUTH_STATE_COOKIE_NAME = "soul_oauth_state";
@@ -113,6 +114,7 @@ export type AuthNoLoginUserResolver = (
 ) => Promise<AuthJwtPayload | null>;
 
 export type AuthRouteOptions = {
+  oidc?: OidcRouteOptions;
   configProvider: AuthRouteConfigProvider;
   resolveTokenAccess: AuthTokenResolver;
   nativeVerifier: AuthNativeVerifier;
@@ -149,6 +151,7 @@ type CallbackQuery = {
 };
 
 export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptions): void {
+  if (options.oidc) registerOidcRoutes(app, options.oidc);
   app.get("/api/auth/token", async (request, reply) => {
     const access = await options.resolveTokenAccess(request);
     if (!access.ok) {
@@ -200,10 +203,12 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
 
   app.get("/api/auth/config", async () => {
     const authConfig = await options.configProvider.getConfig();
+    const providers = (await options.oidc?.providers.list() ?? []).filter(provider => provider.enabled).map(({ id, name }) => ({ id, name }));
     return {
-      authEnabled: !hasLogin(authConfig, "none"),
+      authEnabled: providers.length > 0 || !hasLogin(authConfig, "none"),
       devModeEnabled: authConfig.devModeEnabled,
       passwordLoginEnabled: hasLogin(authConfig, "password"),
+      oidcProviders: providers,
       ...(hasLogin(authConfig, "tailscale") ? { tailscaleAuthEnabled: true } : {}),
     };
   });
