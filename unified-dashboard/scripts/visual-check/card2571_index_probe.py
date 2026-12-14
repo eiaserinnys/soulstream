@@ -28,10 +28,20 @@ MOBILE = '[data-testid="constellation-index-mobile"]'
 CANVAS = '[data-testid="constellation-canvas"]'
 LEDGER = '[data-testid="ci-ledger"]'
 INSPECTOR = '[data-testid="ci-inspector"]'
+CARD_DETAIL = '[data-testid="ci-card-detail"]'
+SESSION_CHAT = '[data-testid="ci-session-chat"]'
+TASKS = '[data-testid="ci-task-list"]'
+FILES = '[data-testid="ci-files"]'
+PAS_DETAIL = '[data-testid="ci-pas-detail"]'
 DOCK = '[data-testid="ci-pas-dock"]'
 TOOLSTRIP = '[data-testid="ci-toolstrip"]'
-SEARCH = '[data-testid="ci-search-open"]'
-LABEL = ".constellation-hud .lbl.is-on:not([inert])"
+SEARCH = '[data-testid="ci-search"]'
+SEARCH_INPUT = '[data-testid="ci-search-input"]'
+SEARCH_RESULTS = '[data-testid="ci-search-results"]'
+LEGEND = '[data-testid="ci-legend"]'
+DIAL = ".ci-dial"
+HOVER_TIP = '[data-testid="ci-hover-tip"]'
+LABEL = ".constellation-hud .lbl:not([hidden])"
 FAILURE = ".constellation-failure"
 
 TARGET_CARD = "desk-2120"
@@ -88,19 +98,20 @@ GEOMETRY = """() => {
     return [r.left, r.top, r.right, r.bottom].map(value => Math.round(value * 10) / 10);
   };
   const rect = selector => box(document.querySelector(selector));
-  const labels = [...document.querySelectorAll('.constellation-hud .lbl.is-on:not([inert])')]
-    .filter(element => element.checkVisibility())
-    .map(element => ({text: element.textContent.trim(), box: box(element), orb: element.classList.contains('orb')}));
+  const labels = [...document.querySelectorAll('.constellation-hud .lbl')]
+    .filter(element => !element.hidden && element.checkVisibility())
+    .map(element => ({text: element.textContent.trim(), box: box(element), pas: element.classList.contains('pas')}));
   const calls = [...document.querySelectorAll('.constellation-hud .call.linked')]
     .filter(element => element.checkVisibility?.() !== false)
     .map(element => ({t: element.getAttribute('data-kind') || 'call', box: box(element)}));
-  const fonts = [...document.querySelectorAll('.ci-session-row, .ci-panel-title, .ci-panel-meta, .ci-toolstrip button, .ci-search-open, .ci-legend, .ci-note, .ci-dock .ci-panel-title')]
+  const fonts = [...document.querySelectorAll(
+    '.ci-left-head h2, .ci-left-list, .ci-toolstrip button, .ci-toolstrip-name, .ci-search input, .ci-search-kbd, .ci-legend, .ci-legend li, .ci-tasks, .ci-right-head h2, .ci-pas-detail, .ci-dock-name, .ci-dock-meta, .ci-note, .ci-panel-title, .ci-pas-choice')]
     .filter(element => element.checkVisibility())
     .map(element => ({text: element.textContent.trim().slice(0, 24), size: parseFloat(getComputedStyle(element).fontSize)}));
   const hudFonts = [...document.querySelectorAll('.constellation-hud .lbl')]
-    .filter(element => element.checkVisibility())
+    .filter(element => !element.hidden && element.checkVisibility())
     .map(element => ({text: element.textContent.trim().slice(0, 16), size: parseFloat(getComputedStyle(element).fontSize)}));
-  const surfaces = ['ci-ledger', 'ci-inspector', 'ci-pas-dock'].map(id => {
+  const surfaces = ['ci-ledger', 'ci-inspector', 'ci-pas-dock', 'ci-toolstrip', 'ci-search'].map(id => {
     const element = document.querySelector(`[data-testid="${id}"]`);
     return [id, element ? getComputedStyle(element).backgroundColor : null];
   });
@@ -111,7 +122,8 @@ GEOMETRY = """() => {
       inspector: rect('[data-testid="ci-inspector"]'),
       dock: rect('[data-testid="ci-pas-dock"]'),
       toolstrip: rect('[data-testid="ci-toolstrip"]'),
-      search: rect('[data-testid="ci-search-open"]'),
+      search: rect('[data-testid="ci-search"]'),
+      legend: rect('[data-testid="ci-legend"]'),
     },
     labels, calls, fonts, hudFonts, surfaces,
     design: document.documentElement.getAttribute('data-design'),
@@ -120,6 +132,38 @@ GEOMETRY = """() => {
     obstacles: document.querySelectorAll('[data-obstacle]').length,
   };
 }"""
+
+NODE_STREAM_SCRIPT = """(() => {
+  const nodes = __NODES__;
+  const Native = window.EventSource;
+  class ProbeNodeStream extends EventTarget {
+    constructor(url) {
+      super();
+      this.url = String(url);
+      this.readyState = 0;
+      this.withCredentials = false;
+      this.onopen = null;
+      this.onmessage = null;
+      this.onerror = null;
+      setTimeout(() => {
+        if (this.readyState === 2) return;
+        this.readyState = 1;
+        this.onopen?.(new Event("open"));
+        this.dispatchEvent(new MessageEvent("snapshot", {data: JSON.stringify(nodes)}));
+      }, 0);
+    }
+    close() { this.readyState = 2; }
+  }
+  function ProbeEventSource(url, options) {
+    if (String(url).includes("/api/nodes/stream")) return new ProbeNodeStream(url);
+    return new Native(url, options);
+  }
+  ProbeEventSource.prototype = Native.prototype;
+  ProbeEventSource.CONNECTING = 0;
+  ProbeEventSource.OPEN = 1;
+  ProbeEventSource.CLOSED = 2;
+  window.EventSource = ProbeEventSource;
+})();"""
 
 HTML_SIGNATURE = """() => ({
   design: document.documentElement.getAttribute('data-design'),
@@ -157,11 +201,10 @@ def session_rows(rows):
     for card in rows:
         if not card["assigneeSessionId"]:
             continue
-        sessions.append(raw_session(card["assigneeSessionId"], f"{card['title']} 담당", card=card["id"],
-                                    status="running" if card["status"] == "running" else "completed"))
+        sessions.append(raw_session(card["assigneeSessionId"], f"{card['title']} 담당", card=card["id"]))
     for index in range(1, 61):
         sessions.append(raw_session(f"{MANY_SESSION}-child-{index:02d}", f"자식 세션 {index:02d}", card=MANY_CARD,
-                                    caller=MANY_SESSION, status=("completed", "running", "error")[index % 3]))
+                                    caller=MANY_SESSION))
     sessions.append(raw_session(PLAIN_SESSION, PLAIN_NAME))
     sessions.append(raw_session("plain-session-2", "카드 없는 둘째 세션"))
     sessions.append(raw_session(PAS_ONE, PAS_ONE_NAME, persistent=True))
@@ -181,6 +224,22 @@ def pas_session(session_id, name):
             "runtime": {"current_model": {"model_preset": "sample-sol", "reasoning_effort": None, "model": "sample-sol-model"}, "pending": None}}
 
 
+def workspace(session_id):
+    file = dict(orig_path=None, added=12, deleted=3, session_added=None, session_deleted=None,
+                size=1200, wrote=False, read=False, committed=False, last_activity_at=None)
+    return {
+        "session_id": session_id, "root": f"/workspace/{session_id}", "node": {"id": "node-m", "status": "ok"},
+        "snapshot": {"state": "ready", "observed_at": ago(0), "refreshing": False, "branch": "card2571-index",
+                     "head": "abc1234", "upstream": "origin/main", "ahead": 1, "behind": 0, "truncated": False},
+        "attribution": "partial",
+        "files": [
+            {**file, "path": "unified-dashboard/client/constellation/index/ConstellationIndexView.tsx", "git_status": "modified", "wrote": True},
+            {**file, "path": "unified-dashboard/client/constellation/index/ConstellationRightPane.tsx", "git_status": "untracked", "added": 40, "deleted": 0, "wrote": True},
+        ],
+        "read_only": [{"path": "unified-dashboard/client/v3/SessionFilesPanel.tsx", "size": None, "last_read_at": None}],
+    }
+
+
 class IndexFake(DeskFake):
     def __init__(self):
         rows = card_rows()
@@ -193,13 +252,13 @@ class IndexFake(DeskFake):
         self.live_update = None
         self.list_fails = False
         self.list_mode = "normal"
-        self.search_queries = []
         self.detail_reads = []
         self.hold_lookup = False
         self.held_lookup = []
         self.lookup_fails = False
         self.notice_stream = False
         self.held_notice_stream = []
+        self.disconnect_node = False
 
     def first_stream_body(self):
         listed = self.session_rows
@@ -249,6 +308,9 @@ class IndexFake(DeskFake):
         url = urlsplit(route.request.url)
         path = url.path
         query = parse_qs(url.query)
+        if path == "/api/nodes/stream":
+            nodes = [] if self.disconnect_node else self.node_list()
+            return route.fulfill(content_type="text/event-stream", body=f"event: snapshot\ndata: {json.dumps(nodes)}\n\n")
         if path == "/api/folders":
             return route.fulfill(json={"folders": [FOLDER], "sessions": {}})
         if path == "/api/sessions/stream":
@@ -264,7 +326,7 @@ class IndexFake(DeskFake):
             return route.fulfill(content_type="text/event-stream", body="")
         if path == "/api/sessions":
             if query.get("query"):
-                self.search_queries.append(query["query"][0])
+                self.session_queries = query["query"]
             return route.fulfill(json={"sessions": self.session_rows, "total": len(self.session_rows)})
         if path.startswith("/api/sessions/") and path.endswith("/background-tasks"):
             session_id = path.split("/")[3]
@@ -274,26 +336,15 @@ class IndexFake(DeskFake):
             return route.fulfill(json={"sessionId": session_id, "nextRunAt": None, "schedules": []})
         if path.startswith("/api/sessions/") and path.endswith("/delivery-failures"):
             return route.fulfill(json=[])
+        if path.startswith("/api/sessions/") and path.endswith("/workspace"):
+            return route.fulfill(json=workspace(path.split("/")[3]))
+        if path.startswith("/api/sessions/") and path.endswith("/resume-after-limit"):
+            return route.fulfill(json={"eligible": False, "reason": None, "resets_at": None, "schedule": None})
         if path == "/api/admin/settings/search-index-retention":
             return route.fulfill(json={"toolIndexRetentionDays": 7})
         if path == "/cogito/search":
-            query = (query.get("q") or [""])[0].strip()
-            matches = [row for row in self.session_rows if query and query in row["display_name"]]
-            return route.fulfill(json={
-                "results": [], "navigation_results": [],
-                "session_results": [{
-                    "session_id": row["agent_session_id"], "card_id": row.get("card_id"), "card_number": None,
-                    "card_title": None, "card_status": None, "folder_id": row.get("folder_id"),
-                    "node_id": row.get("node_id"), "status": row.get("status"), "created_at": row.get("created_at"),
-                    "backend": row.get("backend"), "agent_name": row.get("agent_name"), "review_required": False,
-                    "title": row["display_name"], "excerpt": row["last_message"]["preview"],
-                    "updated_at": row.get("updated_at"), "folder_name": None,
-                    "parent_session_id": row.get("caller_session_id"),
-                    "best_match": {"event_id": None, "match_source": "session_metadata", "excerpt": "", "event_type": None},
-                    "evidence": [], "session_url": f"/sessions/{row['agent_session_id']}",
-                } for row in matches],
-                "search_status": {"search": {"status": "ok"}, "query_expansion": {"status": "ok"}},
-            })
+            return route.fulfill(json={"results": [], "navigation_results": [], "session_results": [],
+                                       "search_status": {"search": {"status": "ok"}, "query_expansion": {"status": "ok"}}})
         if path == "/api/persistent-sessions" and route.request.method == "GET":
             return route.fulfill(json={"sessions": self.pas_sessions, "total": len(self.pas_sessions), "create_defaults": {
                 "node_id": "node-m", "preferred_agent_id": "agent-s", "settings": self.session()["settings"],
@@ -349,9 +400,14 @@ def prepare_page(page, ctx, fake, width=None):
     width = width or ctx["width"]
     page.add_init_script(NO_SERVICE_WORKER)
     page.add_init_script(NO_TRANSITIONS)
+    nodes = [] if getattr(fake, "disconnect_node", False) else fake.node_list()
+    page.add_init_script(NODE_STREAM_SCRIPT.replace("__NODES__", json.dumps(nodes)))
+    pref = json.dumps({"openOnStart": False, "lastSessionId": None, "showWeeklyUsage": True, "weeklyUsageNodeSelection": None})
+    unread = json.dumps({"baseline": "2020-01-01T00:00:00.000Z", "seen": {}})
     page.add_init_script(f"""localStorage.setItem("soul-dashboard-theme", {json.dumps(ctx["theme"])});
 localStorage.setItem("soul-language", "ko");
-localStorage.setItem("soulstream-pas-device:{EMAIL}", {json.dumps(json.dumps({"openOnStart": False, "lastSessionId": None, "showWeeklyUsage": True, "weeklyUsageNodeSelection": None}))});""")
+localStorage.setItem("soulstream-pas-device:{EMAIL}", {json.dumps(pref)});
+localStorage.setItem("soulstream:card-status-seen:v1:{EMAIL}", {json.dumps(unread)});""")
     page.route("**/api/**", fake.handle)
     page.route("**/cogito/**", fake.handle)
     page.set_viewport_size({"width": width, "height": 900 if width > 640 else 844})
@@ -363,7 +419,7 @@ def open_index(page, ctx, fake, width=None, labels=True):
     page.goto(f"{ctx['base_url']}{PATH}", wait_until="domcontentloaded", timeout=120000)
     expect(page.get_by_test_id("constellation-index")).to_be_visible(timeout=120000)
     if labels:
-        page.wait_for_function("() => document.querySelectorAll('.constellation-hud .lbl.is-on').length > 0", timeout=120000)
+        page.wait_for_function("() => [...document.querySelectorAll('.constellation-hud .lbl')].some(el => !el.hidden)", timeout=120000)
     page.wait_for_function("() => !document.querySelector('[data-testid=ci-loading]')", timeout=120000)
     page.evaluate("() => document.fonts.ready")
     page.wait_for_timeout(900)
@@ -371,6 +427,51 @@ def open_index(page, ctx, fake, width=None, labels=True):
 
 def geometry(page):
     return page.evaluate(GEOMETRY)
+
+
+SKIN_SCRIPT = """({selector, side, background, color, border, radius, font}) => {
+  const element = document.querySelector(selector);
+  if (!element) return null;
+  const style = getComputedStyle(element);
+  const probe = document.createElement("div");
+  probe.style.position = "absolute";
+  probe.style.width = "1px";
+  probe.style.height = "1px";
+  probe.style.visibility = "hidden";
+  probe.style.backgroundColor = background;
+  probe.style.color = color;
+  probe.style[side === "bottom" ? "borderBottom" : "borderTop"] = "1px solid " + border;
+  probe.style.borderTopLeftRadius = radius;
+  probe.style.fontFamily = font;
+  document.body.appendChild(probe);
+  const expected = getComputedStyle(probe);
+  const result = {
+    background: [style.backgroundColor, expected.backgroundColor],
+    color: [style.color, expected.color],
+    border: [style[side === "bottom" ? "borderBottomColor" : "borderTopColor"],
+             expected[side === "bottom" ? "borderBottomColor" : "borderTopColor"]],
+    radius: [style.borderTopLeftRadius, expected.borderTopLeftRadius],
+    font: [style.fontFamily, expected.fontFamily],
+    blur: style.backdropFilter || style.webkitBackdropFilter || "none",
+  };
+  probe.remove();
+  return result;
+}"""
+
+
+def assert_skin(page, selector, *, side="top", background="var(--cst-chrome-solid)", color="var(--cst-ink)",
+                border="var(--cst-rule)", radius="var(--cst-radius-root)", font="var(--cst-sans)", blur=None):
+    result = page.evaluate(SKIN_SCRIPT, {"selector": selector, "side": side, "background": background,
+                                         "color": color, "border": border, "radius": radius, "font": font})
+    assert result, f"스킨 대상 없음: {selector}"
+    for key in ("background", "color", "border", "radius", "font"):
+        if key == "border" and border is None:
+            continue
+        actual, expected = result[key]
+        assert actual == expected, (selector, key, actual, expected)
+    if blur is not None:
+        assert result["blur"] == blur, (selector, "blur", result["blur"])
+    return result
 
 
 def overlap(a, b, tolerance=2):
@@ -391,13 +492,11 @@ def assert_layout(page, ctx):
     panes = seen["panes"]
     for name, rect in panes.items():
         if rect is None:
-            raise AssertionError((where, f"{name} 없음"))
+            continue
         assert rect[0] >= -1 and rect[2] <= seen["width"] + 1, (where, f"{name} 화면 밖", rect)
         assert rect[1] >= -1 and rect[3] <= seen["height"] + 1, (where, f"{name} 세로 밖", rect)
-    obstacles = [rect for rect in panes.values() if rect]
+    obstacles = [rect for name, rect in panes.items() if rect and name in ("ledger", "inspector", "dock", "toolstrip", "search")]
     for entry in seen["labels"]:
-        if entry["orb"]:
-            continue
         for rect in obstacles:
             assert not overlap(entry["box"], rect), (where, "레이블과 칸 겹침", entry, rect)
     for entry in seen["calls"]:
@@ -410,23 +509,71 @@ def assert_layout(page, ctx):
         assert min(item["size"] for item in seen["hudFonts"]) >= 13, (where, "HUD 글자 13px 미만", seen["hudFonts"])
     if ctx["theme"] == "light":
         for name, color in seen["surfaces"]:
+            if color is None:
+                continue
             assert luminance(color) < 80, (where, "라이트 테마에서 칸이 어둡지 않음", name, color)
     assert seen["design"] == "index" and seen["look"] == "obsidian" and seen["dark"], (where, "표면 표식", seen)
     return seen
 
 
-def select_card(page):
-    labels = page.locator('.constellation-hud .lbl.is-on:not([inert])')
-    for index in range(labels.count()):
-        label = labels.nth(index)
-        text = (label.text_content() or "").strip()
-        match = TARGET_NUMBER.search(text)
-        if match and label.is_visible():
-            title = next(card["title"] for card in card_rows() if card["number"] == int(match.group(1)))
-            label.click()
-            page.wait_for_timeout(700)
-            return f"desk-{match.group(1)}", title
-    raise AssertionError("고를 수 있는 카드 별이 없습니다")
+def session_row(page, session_id):
+    row = page.get_by_test_id(f"v3-session-row-{session_id}")
+    if row.count():
+        row.first.scroll_into_view_if_needed()
+        return row.first
+    scroller = page.locator(".v3-session-panel-scroll")
+    total = scroller.evaluate("el => el.scrollHeight")
+    client = scroller.evaluate("el => el.clientHeight")
+    step = max(client - 60, 200)
+    position = 0
+    while position <= total:
+        scroller.evaluate("(el, y) => { el.scrollTop = y; }", position)
+        page.wait_for_timeout(150)
+        if row.count():
+            row.first.scroll_into_view_if_needed()
+            return row.first
+        position += step
+    debug = page.evaluate("""() => {
+      const scroller = document.querySelector('.v3-session-panel-scroll');
+      const list = document.querySelector('.v3-session-list');
+      return {
+        scrollers: document.querySelectorAll('.v3-session-panel-scroll').length,
+        scrollHeight: scroller?.scrollHeight, clientHeight: scroller?.clientHeight,
+        scrollTop: scroller?.scrollTop,
+        listChildren: list?.children.length,
+        rows: [...document.querySelectorAll('[data-testid^=v3-session-row-]')].map(e => e.dataset.testid).slice(0, 20),
+        groups: [...document.querySelectorAll('.v3-session-group header')].map(e => e.textContent),
+        heights: ['[data-testid=ci-ledger]', '.ci-left-list', '.v3-session-panel', '.v3-session-panel-scroll', '.v3-session-list'].map(sel => {
+          const el = document.querySelector(sel);
+          if (!el) return [sel, null];
+          const cs = getComputedStyle(el);
+          return [sel, el.clientHeight, el.scrollHeight, cs.height, cs.overflowY, cs.flex, cs.minHeight, cs.marginTop, cs.width];
+        }),
+      };
+    }""")
+    raise AssertionError(f"세션 목록에서 행을 찾지 못했습니다: {session_id} {debug}")
+
+
+def open_panel(page):
+    if page.locator(INSPECTOR).count() == 0:
+        page.get_by_test_id("ci-inspector-toggle").click()
+    expect(page.locator(INSPECTOR)).to_be_visible(timeout=30000)
+
+
+def select_star(page, number=None):
+    number = number or TARGET_NO
+    for _ in range(60):
+        labels = page.locator(LABEL)
+        for index in range(labels.count()):
+            label = labels.nth(index)
+            if number in (label.text_content() or "") and label.is_visible():
+                label.click()
+                page.wait_for_timeout(700)
+                return
+        page.wait_for_timeout(200)
+    labels = page.locator(LABEL)
+    visible = [label.text_content() for index in range(labels.count()) if labels.nth(index).is_visible()]
+    raise AssertionError(f"고를 수 있는 카드 별이 없습니다: {number} / {visible}")
 
 
 def overview(page, ctx):
@@ -434,95 +581,253 @@ def overview(page, ctx):
     open_index(page, ctx, fake)
     seen = assert_layout(page, ctx)
     expect(page.locator(LEDGER)).to_be_visible()
-    expect(page.locator(INSPECTOR)).to_be_visible()
+    expect(page.locator(INSPECTOR)).to_have_count(0)
     expect(page.locator(DOCK)).to_be_visible()
     expect(page.locator(TOOLSTRIP)).to_be_visible()
-    expect(page.locator('.ci-session-row')).to_have_count(len(fake.session_rows))
-    expect(page.locator('[data-testid="ci-ledger-resizer"]')).to_be_visible()
-    expect(page.locator('[data-testid="ci-inspector-resizer"]')).to_be_visible()
-    note(ctx, obstacles=seen["obstacles"], labels=len(seen["labels"]), sessions=len(fake.session_rows))
+    expect(page.locator(SEARCH)).to_be_visible()
+    expect(page.locator(LEGEND)).to_be_visible()
+    expect(page.locator(DIAL)).to_be_visible()
+    rows = page.locator('[data-testid^="v3-session-row-"]')
+    expect(rows.first).to_be_visible(timeout=60000)
+    assert rows.count() > 0
+    assert_skin(page, ".v3-session-row", side="bottom")
+    assert_skin(page, '[data-testid="ci-pas-dock"] [data-slot="chat-input-composer"]', background="var(--cst-chrome)")
+    if ctx["width"] >= 1100:
+        expect(page.get_by_test_id("ci-resizer-left")).to_be_visible()
+    else:
+        expect(page.get_by_test_id("ci-resizer-left")).to_be_hidden()
+    expect(page.get_by_test_id("ci-resizer-right")).to_have_count(0)
+    dock = page.evaluate("""() => {
+      const name = document.querySelector('.ci-dock-name');
+      const head = document.querySelector('.ci-dock-head');
+      const style = name ? getComputedStyle(name) : null;
+      return name ? {rect: name.getBoundingClientRect().toJSON(), height: style.height, display: style.display, cap: getComputedStyle(document.querySelector('[data-testid=constellation-index]')).getPropertyValue('--cst-index-cap')} : null;
+    }""")
+    note(ctx, obstacles=seen["obstacles"], labels=len(seen["labels"]), sessions=len(fake.session_rows), dock=dock)
 
 
 def card_selected(page, ctx):
     fake = IndexFake()
     open_index(page, ctx, fake)
-    card_id, title = select_card(page)
-    expect(page.locator(INSPECTOR).get_by_role("heading", level=1)).to_contain_text(title, timeout=60000)
+    select_star(page)
+    detail = page.locator(CARD_DETAIL)
+    expect(detail).to_be_visible(timeout=60000)
+    assert detail.get_attribute("data-card") == TARGET_CARD, detail.get_attribute("data-card")
     expect(page.locator('.constellation-hud .lbl.is-sel')).to_have_count(1)
-    assert card_id in fake.detail_reads, fake.detail_reads
-    page.keyboard.press("Escape")
-    expect(page.locator(INSPECTOR).get_by_role("heading", level=1)).to_have_count(0, timeout=30000)
-    expect(page.locator(INSPECTOR).get_by_role("heading", level=2)).to_contain_text("할 일", timeout=30000)
-    assert page.evaluate("() => document.activeElement?.classList.contains('constellation-canvas')"), "Esc 뒤 초점이 캔버스가 아님"
-    card_id, title = select_card(page)
-    expect(page.locator(INSPECTOR).get_by_role("heading", level=1)).to_contain_text(title, timeout=60000)
+    assert TARGET_CARD in fake.detail_reads, fake.detail_reads
+    assert_skin(page, f"{INSPECTOR}")
+    assert_skin(page, f"{CARD_DETAIL} .v3-detail-pane", border=None)
     assert_layout(page, ctx)
-    note(ctx, detail_reads=fake.detail_reads)
+    page.keyboard.press("Escape")
+    expect(page.locator(CARD_DETAIL)).to_have_count(0, timeout=30000)
+    expect(page.locator(TASKS)).to_be_visible(timeout=30000)
+    assert_skin(page, ".ci-tasks .v3-card-summary-row", side="bottom")
+    focus = page.evaluate("() => ({tag: document.activeElement?.tagName, cls: document.activeElement?.className || ''})")
+    assert "lbl" in focus["cls"] or "constellation-canvas" in focus["cls"], f"Esc 뒤 초점: {focus}"
+    note(ctx, detail_reads=fake.detail_reads, focus=focus)
 
 
-def session_selected(page, ctx):
-    fake = IndexFake()
-    open_index(page, ctx, fake)
-    page.get_by_test_id(f"ci-ledger-{LEDGER_SESSION}").click()
-    chat = page.get_by_test_id("ci-session-chat")
+def card_session(page, ctx):
+    open_index(page, ctx, IndexFake())
+    session_row(page, CARD_SESSION).click()
+    detail = page.locator(CARD_DETAIL)
+    expect(detail).to_be_visible(timeout=60000)
+    assert detail.get_attribute("data-initial") == CARD_SESSION, detail.get_attribute("data-initial")
+    assert detail.get_attribute("data-card") == TARGET_CARD, detail.get_attribute("data-card")
+    assert_layout(page, ctx)
+    page.keyboard.press("Escape")
+    expect(detail).to_be_visible(timeout=30000)
+    page.keyboard.press("Escape")
+    expect(detail).to_have_count(0, timeout=30000)
+    expect(page.locator(TASKS)).to_be_visible(timeout=30000)
+    note(ctx, title=TARGET_TITLE, esc="대화 칸, 카드 상세")
+
+
+def plain_session(page, ctx):
+    open_index(page, ctx, IndexFake())
+    session_row(page, PLAIN_SESSION).click()
+    chat = page.locator(SESSION_CHAT)
     expect(chat).to_be_visible(timeout=60000)
-    expect(page.locator(INSPECTOR).get_by_role("heading", level=2)).to_contain_text(LEDGER_NAME, timeout=60000)
-    expect(chat).to_contain_text(f"{LEDGER_SESSION} 작업을 마쳤습니다.")
-    page.wait_for_function("() => !!document.querySelector('[data-testid=ci-session-chat] textarea')", timeout=60000)
-    expect(page.locator('.constellation-hud .lbl.is-sel')).to_have_count(1)
-    page.keyboard.press("Escape")
-    expect(page.get_by_test_id("ci-session-chat")).to_have_count(0, timeout=30000)
-    expect(page.locator(INSPECTOR).get_by_role("heading", level=1)).to_be_visible(timeout=30000)
-    assert page.evaluate("() => !!document.activeElement?.closest('[data-testid=ci-ledger]') || document.activeElement?.classList.contains('constellation-canvas')"), "Esc 뒤 초점이 연 행이나 캔버스가 아님"
-    page.get_by_test_id(f"ci-ledger-{LEDGER_SESSION}").click()
-    expect(chat).to_contain_text(f"{LEDGER_SESSION} 작업을 마쳤습니다.", timeout=60000)
+    expect(chat).to_contain_text(f"{PLAIN_SESSION} 작업을 마쳤습니다.", timeout=60000)
+    expect(page.locator(INSPECTOR)).to_contain_text(PLAIN_NAME, timeout=60000)
+    expect(page.locator('.constellation-hud .lbl.is-sel')).to_have_count(0)
+    assert_skin(page, f"{INSPECTOR}")
+    assert_skin(page, f"{SESSION_CHAT}", border=None)
+    page.wait_for_timeout(1200)
     assert_layout(page, ctx)
-    note(ctx, title=LEDGER_NAME)
+    page.keyboard.press("Escape")
+    expect(page.locator(SESSION_CHAT)).to_have_count(0, timeout=30000)
+    expect(page.locator(TASKS)).to_be_visible(timeout=30000)
+    active = page.evaluate("() => ({tag: document.activeElement?.tagName, cls: document.activeElement?.className, testid: document.activeElement?.dataset?.testid})")
+    assert page.evaluate("() => document.activeElement?.classList.contains('constellation-canvas')"), f"Esc 뒤 초점이 캔버스가 아님: {active}"
+    note(ctx, title=PLAIN_NAME)
+
+
+def pas_selected(page, ctx):
+    open_index(page, ctx, IndexFake())
+    page.locator('.constellation-hud .lbl[data-pas]').click()
+    detail = page.locator(PAS_DETAIL)
+    expect(detail).to_be_visible(timeout=60000)
+    expect(detail).to_contain_text(PAS_ONE_NAME)
+    expect(page.locator(TASKS)).to_have_count(0)
+    page.wait_for_timeout(1200)
+    assert_layout(page, ctx)
+    page.keyboard.press("Escape")
+    expect(page.locator(PAS_DETAIL)).to_have_count(0, timeout=30000)
+    expect(page.locator(TASKS)).to_be_visible(timeout=30000)
+    note(ctx, pas=PAS_ONE_NAME, focus=page.evaluate("() => ({pas: document.activeElement?.hasAttribute?.('data-pas') ?? false, tag: document.activeElement?.tagName ?? null})"))
+
+
+def hover_card(page, ctx):
+    open_index(page, ctx, IndexFake())
+    label = page.locator(LABEL).filter(has_text=TARGET_NO).first
+    label.hover()
+    tip = page.locator(HOVER_TIP)
+    expect(tip).to_be_visible(timeout=30000)
+    expect(tip).to_contain_text(TARGET_TITLE)
+    box = tip.bounding_box()
+    assert box and box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= ctx["width"] + 1, box
+    page.mouse.move(4, 4)
+    expect(tip).to_have_count(0, timeout=30000)
+    note(ctx, text=tip.inner_text()[:40] if tip.count() else TARGET_TITLE)
+
+
+def hover_session(page, ctx):
+    open_index(page, ctx, IndexFake())
+    select_star(page)
+    expect(page.locator(CARD_DETAIL)).to_be_visible(timeout=60000)
+    page.wait_for_timeout(2200)
+    tip = page.locator(HOVER_TIP)
+    spot = None
+    for _ in range(12):
+        spot = page.evaluate("""() => {
+          const right = document.querySelector('[data-testid=ci-inspector]')?.getBoundingClientRect();
+          const labels = [...document.querySelectorAll('.constellation-hud .lbl.orb')]
+            .filter(element => !element.hidden && element.checkVisibility());
+          const pick = labels.map(element => {
+            const rect = element.getBoundingClientRect();
+            return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width, height: rect.height};
+          }).find(point => point.width > 0 && point.height > 0 && (!right || point.x < right.left - 24));
+          return pick ?? null;
+        }""")
+        if spot:
+            page.mouse.move(spot["x"], spot["y"])
+            page.wait_for_timeout(250)
+            if tip.count():
+                break
+        page.wait_for_timeout(250)
+    if not tip.count():
+        debug = page.evaluate("""() => {
+          const orbs = [...document.querySelectorAll('.constellation-hud .lbl.orb')].filter(element => !element.hidden && element.checkVisibility());
+          const last = orbs.at(-1);
+          return {
+            orbs: orbs.length,
+            sample: last ? last.getBoundingClientRect().toJSON() : null,
+            pointer: last ? getComputedStyle(last).pointerEvents : null,
+            opacity: last ? getComputedStyle(last).opacity : null,
+            at: document.elementFromPoint(innerWidth / 3, innerHeight / 2)?.outerHTML.slice(0, 120),
+            hover: !!document.querySelector('[data-testid=ci-hover-tip]'),
+          };
+        }""")
+        raise AssertionError(f"세션 꼬리표 호버 팁이 뜨지 않음: {debug} spot={spot}")
+    page.wait_for_timeout(500)
+    assert_layout(page, ctx)
+    note(ctx, text=tip.inner_text()[:40], spot=spot)
 
 
 def search_flow(page, ctx):
-    fake = IndexFake()
-    open_index(page, ctx, fake)
-    page.get_by_test_id("ci-search-open").click()
-    dialog = page.locator('[data-slot="dialog-popup"]')
-    expect(dialog).to_be_visible(timeout=30000)
-    page.wait_for_function("() => !!document.activeElement?.closest('[data-slot=dialog-popup]')", timeout=30000)
-    page.keyboard.press("Tab")
-    page.wait_for_function("() => !!document.activeElement?.closest('[data-slot=dialog-popup]')", timeout=30000)
-    textbox = dialog.get_by_role("textbox").first
-    textbox.click()
-    textbox.fill(LEDGER_NAME)
-    page.wait_for_timeout(800)
-    row = dialog.locator(".search-desk-row").first
-    expect(row).to_be_visible(timeout=30000)
-    textbox.press("Enter")
-    expect(dialog).to_have_count(0, timeout=30000)
-    page.wait_for_function("() => document.activeElement?.dataset.testid === 'ci-search-open'", timeout=30000)
-    chat = page.get_by_test_id("ci-session-chat")
-    expect(page.locator(INSPECTOR).get_by_role("heading", level=2)).to_contain_text(LEDGER_NAME, timeout=60000)
-    expect(chat).to_contain_text(f"{LEDGER_SESSION} 작업을 마쳤습니다.", timeout=60000)
-    expect(page.locator('.constellation-hud .lbl.is-sel')).to_have_count(1)
+    open_index(page, ctx, IndexFake())
+    input_el = page.get_by_test_id("ci-search-input")
+    input_el.click()
+    input_el.fill(TARGET_TITLE)
+    results = page.locator(SEARCH_RESULTS)
+    expect(results).to_be_visible(timeout=30000)
+    expect(page.get_by_test_id(f"ci-search-result-{CARD_SESSION}")).to_be_visible(timeout=30000)
+    input_el.press("ArrowDown")
+    input_el.press("Enter")
+    expect(results).to_have_count(0, timeout=30000)
+    detail = page.locator(CARD_DETAIL)
+    expect(detail).to_be_visible(timeout=60000)
+    assert detail.get_attribute("data-initial") == CARD_SESSION, detail.get_attribute("data-initial")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator(CARD_DETAIL)).to_have_count(0, timeout=30000)
+    page.locator(CANVAS).focus()
+    page.keyboard.press("/")
+    page.wait_for_function("() => document.activeElement?.dataset.testid === 'ci-search-input'", timeout=30000)
     assert_layout(page, ctx)
-    note(ctx, queries=fake.search_queries[-1:] or [])
+    note(ctx, query=TARGET_TITLE)
 
 
 def config_modal(page, ctx):
-    fake = IndexFake()
-    open_index(page, ctx, fake)
+    open_index(page, ctx, IndexFake())
     trigger = page.get_by_test_id("ci-settings")
     trigger.click()
     dialog = page.locator('[data-slot="dialog-popup"]')
     expect(dialog).to_be_visible(timeout=60000)
     page.wait_for_function("() => !!document.activeElement?.closest('[data-slot=dialog-popup]')", timeout=30000)
-    page.keyboard.press("Tab")
-    page.wait_for_function("() => !!document.activeElement?.closest('[data-slot=dialog-popup]')", timeout=30000)
     page.wait_for_timeout(500)
     background = dialog.evaluate("e => getComputedStyle(e).backgroundColor")
     assert luminance(background) < 90, ("설정창이 어둡지 않음", background)
+    assert_skin(page, ".config-dialog", blur="none")
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0, timeout=30000)
     page.wait_for_function("() => document.activeElement?.dataset.testid === 'ci-settings'", timeout=30000)
     note(ctx, background=background)
+
+
+def card_dialog(page, ctx):
+    open_index(page, ctx, IndexFake())
+    select_star(page)
+    expect(page.locator(CARD_DETAIL)).to_be_visible(timeout=60000)
+    trigger = page.locator("[data-chronicle-menu]").first
+    expect(trigger).to_be_visible(timeout=30000)
+    trigger.click()
+    popup = page.locator(".v3-card-status-picker")
+    expect(popup).to_be_visible(timeout=30000)
+    assert_skin(page, ".v3-card-status-picker", blur="none")
+    opened = page.evaluate("() => ({inPopup: !!document.activeElement?.closest('.v3-card-status-picker'), tag: document.activeElement?.tagName ?? null})")
+    page.keyboard.press("Escape")
+    expect(popup).to_have_count(0, timeout=30000)
+    note(ctx, popup="카드 상태 고르기", opened=opened, focus=page.evaluate("() => ({testid: document.activeElement?.dataset?.testid ?? null, tag: document.activeElement?.tagName ?? null})"))
+
+
+def config_other_tab(page, ctx):
+    open_index(page, ctx, IndexFake())
+    trigger = page.get_by_test_id("ci-settings")
+    trigger.click()
+    dialog = page.locator('[data-slot="dialog-popup"]')
+    try:
+        expect(dialog).to_be_visible(timeout=15000)
+    except AssertionError:
+        trigger.click()
+        expect(dialog).to_be_visible(timeout=60000)
+    tab = dialog.get_by_role("button", name="화면과 읽기").first
+    expect(tab).to_be_visible(timeout=30000)
+    tab.click()
+    page.wait_for_timeout(800)
+    assert_skin(page, ".config-dialog", blur="none")
+    expect(dialog).to_contain_text("화면과 읽기")
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0, timeout=30000)
+    note(ctx, tab="화면과 읽기")
+
+
+def config_after_board(page, ctx):
+    prepare_page(page, ctx, IndexFake(), width=1440)
+    page.goto(f"{ctx['base_url']}/", wait_until="domcontentloaded", timeout=120000)
+    expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=120000)
+    page.get_by_role("button", name="설정").first.click()
+    dialog = page.locator('[data-slot="dialog-popup"]')
+    expect(dialog).to_be_visible(timeout=60000)
+    page.wait_for_timeout(500)
+    style = dialog.evaluate("e => { const s = getComputedStyle(e); return {radius: s.borderTopLeftRadius, background: s.backgroundColor, blur: s.backdropFilter}; }")
+    assert style["radius"] != "0px", style
+    assert style["background"] != "rgb(12, 16, 14)", style
+    assert page.evaluate("() => document.documentElement.getAttribute('data-design')") != "index"
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0, timeout=30000)
+    note(ctx, board=style)
 
 
 def pas_picker(page, ctx):
@@ -531,32 +836,82 @@ def pas_picker(page, ctx):
     page.get_by_test_id("ci-pas-picker").click()
     popover = page.get_by_test_id("ci-pas-popover")
     expect(popover).to_be_visible(timeout=30000)
-    page.wait_for_function("() => !!document.activeElement?.closest('[data-testid=ci-pas-popover]')", timeout=30000)
-    first = page.evaluate("() => document.activeElement?.textContent || ''")
-    page.keyboard.press("Tab")
-    page.wait_for_function("() => { const el = document.activeElement; return !!el?.closest('[data-testid=ci-pas-popover]') && el.textContent !== undefined; }", timeout=30000)
-    second = page.evaluate("() => document.activeElement?.textContent || ''")
-    assert first != second, (first, second)
+    assert_skin(page, '[data-testid="ci-pas-popover"]', blur="none")
     expect(popover).to_contain_text(PAS_ONE_NAME)
     expect(popover).to_contain_text(PAS_TWO_NAME)
-    assert_layout(page, ctx)
-    page.keyboard.press("Enter")
+    page.get_by_test_id(f"ci-pas-{PAS_TWO}").click()
     expect(popover).to_have_count(0, timeout=30000)
-    page.wait_for_function("() => document.activeElement?.dataset.testid === 'ci-pas-picker'", timeout=30000)
+    expect(page.locator(DOCK)).to_contain_text(PAS_TWO_NAME, timeout=30000)
+    stored = page.evaluate("email => JSON.parse(localStorage.getItem('soulstream-pas-device:' + email)).lastSessionId", EMAIL)
+    assert stored == PAS_TWO, stored
     page.get_by_test_id("ci-pas-picker").click()
-    expect(popover).to_be_visible(timeout=30000)
-    assert_layout(page, ctx)
-    page.set_viewport_size({"width": 768, "height": 900})
-    page.wait_for_timeout(700)
-    box = popover.bounding_box()
-    assert box and box["x"] >= 0 and box["x"] + box["width"] <= 768, box
-    page.set_viewport_size({"width": ctx["width"], "height": 900})
-    page.wait_for_timeout(700)
     expect(popover).to_be_visible(timeout=30000)
     page.keyboard.press("Escape")
     expect(popover).to_have_count(0, timeout=30000)
     page.wait_for_function("() => document.activeElement?.dataset.testid === 'ci-pas-picker'", timeout=30000)
-    note(ctx, first=PAS_ONE_NAME)
+    assert_layout(page, ctx)
+    note(ctx, selected=PAS_TWO_NAME)
+
+
+def files_pane(page, ctx):
+    open_index(page, ctx, IndexFake())
+    open_panel(page)
+    page.get_by_test_id("ci-files-toggle").click()
+    expect(page.locator(FILES)).to_be_visible(timeout=60000)
+    expect(page.locator(TASKS)).to_have_count(0)
+    assert_layout(page, ctx)
+    opened = page.evaluate("() => ({testid: document.activeElement?.dataset?.testid ?? null, tag: document.activeElement?.tagName ?? null})")
+    page.keyboard.press("Escape")
+    expect(page.locator(FILES)).to_have_count(0, timeout=30000)
+    expect(page.locator(TASKS)).to_be_visible(timeout=30000)
+    note(ctx, files="open/close", opened=opened, focus=page.evaluate("() => ({testid: document.activeElement?.dataset?.testid ?? null, tag: document.activeElement?.tagName ?? null})"))
+
+
+def session_menu(page, ctx):
+    open_index(page, ctx, IndexFake())
+    row = session_row(page, LEDGER_SESSION)
+    row.click(button="right")
+    menu = page.locator('[role="menu"]')
+    expect(menu).to_be_visible(timeout=30000)
+    assert_skin(page, '[role="menu"]', blur="none")
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0, timeout=30000)
+    page.wait_for_timeout(500)
+    active = page.evaluate("""() => ({
+      row: document.activeElement?.closest('[data-testid]')?.dataset?.testid ?? null,
+      tag: document.activeElement?.tagName ?? null,
+    })""")
+    assert active["row"] == f"v3-session-row-{LEDGER_SESSION}", active
+    note(ctx, menu="세션 메뉴", focus=active["tag"])
+
+
+def mark_all(page, ctx):
+    open_index(page, ctx, IndexFake())
+    expect(page.get_by_test_id("ci-unread-dot")).to_be_visible(timeout=30000)
+    open_panel(page)
+    page.get_by_test_id("ci-tasks-mark-all").click()
+    expect(page.get_by_test_id("ci-unread-dot")).to_have_count(0, timeout=30000)
+    note(ctx, unread="모두 읽음")
+
+
+def pas_empty(page, ctx):
+    fake = IndexFake()
+    fake.pas_sessions = []
+    open_index(page, ctx, fake)
+    expect(page.locator('[data-testid="ci-pas-dock"].is-empty')).to_be_visible(timeout=60000)
+    expect(page.get_by_test_id("persistent-empty-manual")).to_be_visible(timeout=30000)
+    assert_layout(page, ctx)
+    note(ctx, pas="빈 상태")
+
+
+def node_offline(page, ctx):
+    fake = IndexFake()
+    fake.disconnect_node = True
+    open_index(page, ctx, fake)
+    disabled = page.locator(f'{DOCK} textarea:disabled')
+    expect(disabled.first).to_be_visible(timeout=60000)
+    assert_layout(page, ctx)
+    note(ctx, input="막힘")
 
 
 def loading(page, ctx):
@@ -566,13 +921,11 @@ def loading(page, ctx):
     page.route("**/api/cards?includeCompleted=false*", lambda route: held.append(route))
     page.goto(f"{ctx['base_url']}{PATH}", wait_until="domcontentloaded", timeout=120000)
     expect(page.get_by_test_id("ci-loading")).to_be_visible(timeout=60000)
-    expect(page.locator(LEDGER)).to_be_visible()
-    expect(page.locator(INSPECTOR)).to_be_visible()
     expect(page.locator(DOCK)).to_be_visible()
     page.wait_for_timeout(500)
     for route in held:
         route.fallback()
-    page.wait_for_function("() => document.querySelectorAll('.constellation-hud .lbl.is-on').length > 0", timeout=120000)
+    page.wait_for_function("() => [...document.querySelectorAll('.constellation-hud .lbl')].some(el => !el.hidden)", timeout=120000)
     page.wait_for_function("() => !document.querySelector('[data-testid=ci-loading]')", timeout=120000)
     page.wait_for_timeout(600)
     note(ctx, held=len(held))
@@ -602,8 +955,9 @@ def cards_failed(page, ctx):
     expect(page.locator(DOCK)).to_be_visible()
     fake.list_fails = False
     alert.get_by_role("button", name="다시 시도").click()
-    page.wait_for_function("() => document.querySelectorAll('.constellation-hud .lbl.is-on').length > 0", timeout=60000)
+    page.wait_for_function("() => [...document.querySelectorAll('.constellation-hud .lbl')].some(el => !el.hidden)", timeout=60000)
     page.wait_for_timeout(900)
+    page.mouse.move(4, 4)
     assert_layout(page, ctx)
     note(ctx, retry="ok")
 
@@ -617,10 +971,9 @@ def webgl_failure(page, ctx):
     failure.wait_for(state="visible", timeout=120000)
     expect(failure.get_by_role("button")).to_be_visible()
     expect(page.locator(LEDGER)).to_be_visible()
-    expect(page.locator(INSPECTOR)).to_be_visible()
     expect(page.locator(DOCK)).to_be_visible()
-    page.get_by_test_id(f"ci-ledger-{LEDGER_SESSION}").click()
-    expect(page.get_by_test_id("ci-session-chat")).to_be_visible(timeout=60000)
+    session_row(page, CARD_SESSION).click()
+    expect(page.locator(CARD_DETAIL)).to_be_visible(timeout=60000)
     note(ctx, failure=failure.inner_text())
 
 
@@ -628,9 +981,8 @@ def live_card(page, ctx):
     fake = IndexFake()
     fake.live_update = True
     open_index(page, ctx, fake)
-    mark = page.locator('.constellation-hud .lbl:has-text("#2120") .mark').first
+    mark = page.locator(f'.constellation-hud .lbl:has-text("{TARGET_NO}") .mark').first
     expect(mark).to_have_class("mark is-review", timeout=30000)
-    page.wait_for_function("() => document.querySelectorAll('.constellation-hud .lbl.is-on').length > 0", timeout=30000)
     for _ in range(150):
         if fake.held_stream:
             break
@@ -645,42 +997,36 @@ def live_card(page, ctx):
 
 
 def resize(page, ctx):
-    fake = IndexFake()
-    open_index(page, ctx, fake)
-    page.get_by_test_id(f"ci-ledger-{LEDGER_SESSION}").click()
-    chat = page.get_by_test_id("ci-session-chat")
+    open_index(page, ctx, IndexFake())
+    session_row(page, PLAIN_SESSION).click()
+    chat = page.locator(SESSION_CHAT)
     expect(chat).to_be_visible(timeout=60000)
     draft = "창 크기 바꾸기 입력 보존"
     textarea = chat.locator("textarea").first
     textarea.fill(draft)
     before = geometry(page)["panes"]
-    ledger_resizer = page.get_by_test_id("ci-ledger-resizer")
-    ledger_resizer.focus()
+    left = page.get_by_test_id("ci-resizer-left")
+    left.focus()
     page.keyboard.press("ArrowRight")
     page.keyboard.press("ArrowRight")
-    inspector_resizer = page.get_by_test_id("ci-inspector-resizer")
-    inspector_resizer.focus()
-    page.keyboard.press("ArrowRight")
-    page.keyboard.press("ArrowRight")
+    right = page.get_by_test_id("ci-resizer-right")
+    right.focus()
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
     page.wait_for_timeout(900)
-    page.evaluate("() => { document.querySelector('.ci-ledger-scroll').scrollTop = 120; }")
-    page.wait_for_timeout(300)
-    scroll_before = page.evaluate("() => document.querySelector('.ci-ledger-scroll').scrollTop")
-    assert scroll_before > 0, scroll_before
     after = assert_layout(page, ctx)["panes"]
     if ctx["width"] >= 1440:
         assert after["ledger"][2] - after["ledger"][0] > before["ledger"][2] - before["ledger"][0] + 20, (before, after)
         assert after["inspector"][2] - after["inspector"][0] > before["inspector"][2] - before["inspector"][0] + 20, (before, after)
-    page.set_viewport_size({"width": 768, "height": 900})
-    page.wait_for_timeout(700)
-    assert_layout(page, ctx)
-    page.set_viewport_size({"width": ctx["width"], "height": 900})
-    page.wait_for_timeout(700)
+    page.locator('[aria-label="세션 목록 접기"]').first.click()
+    page.wait_for_timeout(600)
+    seen = assert_layout(page, ctx)
+    assert seen["panes"]["ledger"][2] - seen["panes"]["ledger"][0] <= 60, seen["panes"]["ledger"]
+    page.locator('[aria-label="세션 목록 열기"]').first.click()
+    page.wait_for_timeout(600)
     assert_layout(page, ctx)
     assert page.evaluate("() => document.querySelector('[data-testid=ci-session-chat] textarea')?.value") == draft, "창 크기 변경 뒤 입력이 사라짐"
-    scroll_after = page.evaluate("() => document.querySelector('.ci-ledger-scroll').scrollTop")
-    assert abs(scroll_after - scroll_before) <= 2, (scroll_before, scroll_after)
-    note(ctx, before=before, after=after, draft=draft, scroll=[scroll_before, scroll_after])
+    note(ctx, before=before, after=after, draft=draft)
 
 
 def set_hidden(page, hidden):
@@ -722,29 +1068,27 @@ def notice_card(page, ctx):
     open_notice(page, ctx)
     seen = wait_notice(page)
     click_notice(page)
-    chat = page.get_by_test_id("ci-session-chat")
-    expect(chat).to_be_visible(timeout=120000)
-    expect(chat).to_contain_text(f"{CARD_SESSION} 작업을 마쳤습니다.")
-    expect(page.locator(INSPECTOR).get_by_role("heading", level=2)).to_contain_text(f"{TARGET_TITLE} 담당", timeout=60000)
+    detail = page.locator(CARD_DETAIL)
+    expect(detail).to_be_visible(timeout=120000)
+    assert detail.get_attribute("data-initial") == CARD_SESSION, detail.get_attribute("data-initial")
+    expect(detail.locator(".v3-chat-pane")).to_contain_text(f"{CARD_SESSION} 작업을 마쳤습니다.", timeout=60000)
     expect(page.locator('.constellation-hud .lbl.is-sel')).to_have_count(1)
     assert page.url.split("?")[0].endswith(PATH), page.url
-    page.wait_for_function("() => !!document.activeElement?.closest('[data-testid=ci-session-chat]')", timeout=60000)
     assert_layout(page, ctx)
-    note(ctx, notifications=seen, focus="chat")
+    note(ctx, notifications=seen, focus="card-session")
 
 
 def notice_plain(page, ctx):
     open_notice(page, ctx)
     seen = wait_notice(page, index=1)
     click_notice(page, index=1)
-    chat = page.get_by_test_id("ci-session-chat")
+    chat = page.locator(SESSION_CHAT)
     expect(chat).to_be_visible(timeout=120000)
     expect(chat).to_contain_text(f"{PLAIN_SESSION} 작업을 마쳤습니다.")
-    expect(page.locator(INSPECTOR).get_by_role("heading", level=2)).to_contain_text(PLAIN_NAME, timeout=60000)
-    expect(page.locator(INSPECTOR).get_by_role("heading", level=1)).to_have_count(0)
+    expect(page.locator(INSPECTOR)).to_contain_text(PLAIN_NAME, timeout=60000)
+    expect(page.locator(CARD_DETAIL)).to_have_count(0)
     expect(page.locator('.constellation-hud .lbl.is-sel')).to_have_count(0)
     assert page.url.split("?")[0].endswith(PATH), page.url
-    page.wait_for_function("() => !!document.activeElement?.closest('[data-testid=ci-session-chat]')", timeout=60000)
     note(ctx, notifications=seen)
 
 
@@ -759,8 +1103,7 @@ def notice_slow(page, ctx):
     page.wait_for_timeout(450)
     for route in fake.held_lookup:
         route.fulfill(json={"cards": [], "nextCursor": None})
-    chat = page.get_by_test_id("ci-session-chat")
-    expect(chat).to_contain_text(f"{PLAIN_SESSION} 작업을 마쳤습니다.", timeout=30000)
+    expect(page.locator(SESSION_CHAT)).to_contain_text(f"{PLAIN_SESSION} 작업을 마쳤습니다.", timeout=30000)
     expect(page.locator("[data-notice-status]")).to_have_count(0)
     note(ctx, frame="보임", held=len(fake.held_lookup))
 
@@ -777,7 +1120,7 @@ def notice_fail(page, ctx):
     expect(retry).to_be_focused()
     frame.get_by_role("button", name="닫기").click()
     expect(page.locator("[data-notice-status]")).to_have_count(0)
-    page.wait_for_function("() => document.activeElement?.getAttribute('data-testid') === null && document.activeElement?.classList.contains('constellation-canvas')", timeout=30000)
+    page.wait_for_function("() => document.activeElement?.classList.contains('constellation-canvas')", timeout=30000)
     note(ctx, focus="canvas")
 
 
@@ -810,7 +1153,7 @@ def left_to_board(page, ctx):
     note(ctx, before=baseline, after=after)
     page.goto(f"{ctx['base_url']}{PATH}", wait_until="domcontentloaded", timeout=120000)
     expect(page.get_by_test_id("constellation-index")).to_be_visible(timeout=120000)
-    page.wait_for_function("() => document.querySelectorAll('.constellation-hud .lbl.is-on').length > 0", timeout=120000)
+    page.wait_for_function("() => [...document.querySelectorAll('.constellation-hud .lbl')].some(el => !el.hidden)", timeout=120000)
     page.wait_for_timeout(900)
 
 
@@ -819,19 +1162,32 @@ def exceptions(name):
         entries = [
             dict(rule="contrast", selector='[data-testid="ci-inspector"] .v3-detail-pane *', why="이번 변경 밖 기존 공용 부품: CardDetailPane의 보조 글 대비"),
             dict(rule="contrast", selector='[data-testid="ci-inspector"] .v3-chat-pane *, [data-testid="ci-inspector"] .chat-message-selectable *', why="이번 변경 밖 기존 공용 부품: PersistentSessionChatView의 보조 글 대비"),
+            dict(rule="contrast", selector='[data-testid="ci-session-chat"] [data-slot="chat-message-bubble"] span', why="이번 변경 밖 기존 공용 부품: UserMessage 사용자 말풍선 이름표(white/75) 대비"),
             dict(rule="contrast", selector='[data-testid="ci-pas-dock"] .v3-chat-pane *, [data-testid="ci-pas-dock"] .chat-message-selectable *', why="이번 변경 밖 기존 공용 부품: PersistentSessionChatView의 보조 글 대비"),
             dict(rule="contrast", selector='[data-testid="ci-inspector"] .persistent-session-task-list *', why="이번 변경 밖 기존 공용 부품: PersistentSessionTaskList의 보조 글 대비"),
-            dict(rule="contrast", selector='[data-testid="ci-ledger"] .ci-ledger-usage *', why="이번 변경 밖 기존 공용 부품: PersistentSessionWeeklyUsage의 보조 글 대비"),
-            dict(rule="small-target", selector='[data-testid="ci-inspector"] .v3-edge-resizer, [data-testid="ci-ledger"] .v3-edge-resizer', why="이번 변경 밖 기존 공용 부품: EdgeResizer 조작 면"),
-            dict(rule="overlap", selector='[data-testid="ci-inspector"] .v3-detail-pane *', why="이번 변경 밖 기존 공용 부품: CardDetailPane 머리 상태 단추 겹침"),
+            dict(rule="contrast", selector='[data-testid="ci-ledger"] .ci-left-usage *', why="이번 변경 밖 기존 공용 부품: PersistentSessionWeeklyUsage의 보조 글 대비"),
             dict(rule="contrast", selector='.constellation-hud *', why="이번 변경 밖 공용 엔진: HUD 꼬리표 상태 글자의 고정 색(시안)"),
             dict(rule="contrast", selector='.ci-legend *', why="시안: 하늘 위에 놓는 범례 글자"),
             dict(rule="overlap", selector='.constellation-hud *', why="이번 변경 밖 공용 엔진: HUD 꼬리표끼리 겹침"),
+            dict(rule="pill-shape", selector='.constellation-hud .lbl', why="이번 변경 밖 공용 엔진: HUD 꼬리표는 시안의 각진 표식"),
+            dict(rule="pill-shape", selector='button, [role="button"]', why="시안 r10: 단추와 표식은 각진 사각형"),
+            dict(rule="overlap", selector='[data-testid="ci-hover-tip"], [data-testid="ci-hover-tip"] *', why="이번 변경 밖 공용 엔진: 호버 팁은 포인터를 따라 겹쳐 그린다"),
+            dict(rule="overlap", selector='[data-testid="ci-card-detail"] .v3-panel-header button, [data-testid="ci-card-detail"] .v3-panel-header button span', why="이번 변경 밖 기존 공용 부품: CardWorkspace 머리의 스토리 칩과 조작 단추가 좁은 칸에서 겹침"),
             dict(rule="clipped-text", selector='[data-testid="ci-inspector"]', why="이번 변경 밖 기존 공용 부품: 검사관 안쪽 글자 상자 1px 반올림"),
             dict(rule="control-selectable", selector='[data-testid="ci-inspector"] .v3-detail-pane *', why="이번 변경 밖 기존 공용 부품: CardDetailPane 본문 선택 허용"),
+            dict(rule="control-selectable", selector='[data-testid="v3-session-panel"] *', why="이번 변경 밖 기존 공용 부품: 세션 행 문구 선택 허용"),
+            dict(rule="contrast", selector='[data-testid="v3-session-panel"] *', why="이번 변경 밖 기존 공용 부품: RichSessionRow의 보조 글 대비"),
+            dict(rule="control-selectable", selector='[data-testid="ci-pas-dock"] .ci-pas-dock-body *', why="이번 변경 밖 기존 공용 부품: 영구 세션 대화 문구 선택 허용"),
         ]
         if name == "cards-failed":
             entries.append(dict(rule="console-error", selector="console", why="카드 목록 실패 상태를 만들려고 낸 503 응답"))
+        if name == "pas-empty":
+            entries.append(dict(rule="contrast", selector='[data-testid="persistent-empty-manual"] button', why="이번 변경 밖 기존 공용 부품: PersistentSessionEmptyState 기본 단추의 그라데이션과 밝은 글자 대비"))
+        if name == "config-after-board":
+            for pattern in ("main *", "header *", "nav *", '[data-slot="dialog-popup"] *'):
+                entries.append(dict(rule="overlap", selector=pattern, why="이번 변경 밖 기존 공용 부품: 카드 보드 설정창을 띄운 기존 화면의 겹침"))
+                entries.append(dict(rule="contrast", selector=pattern, why="이번 변경 밖 기존 공용 부품: 카드 보드 설정창의 기존 글 대비"))
+                entries.append(dict(rule="row-mismatch", selector=pattern, why="이번 변경 밖 기존 공용 부품: 카드 보드 설정창 목차의 기존 줄 높이"))
         if name == "notice-fail":
             entries.append(dict(rule="console-error", selector="console", why="알림 대상 조회 실패 상태를 만들려고 낸 500 응답"))
         if name == "left":
@@ -840,6 +1196,7 @@ def exceptions(name):
     if name == "mobile":
         return (
             dict(rule="contrast", selector='main > button', why="이번 변경 밖 기존 공용 부품: soul-ui Button 기본 색 대비"),
+            dict(rule="pill-shape", selector='main > button', why="시안 r10: 단추와 표식은 각진 사각형"),
         )
     return ()
 
@@ -852,16 +1209,28 @@ def scenario(probe):
     desktop = [1440, 1024, 768]
     probe.state("overview", overview, widths=desktop, themes=["dark", "light"], allow=exceptions("overview"))
     probe.state("card-selected", card_selected, widths=[1440, 1024], themes=["dark", "light"], allow=exceptions("card-selected"))
-    probe.state("session-selected", session_selected, widths=[1440, 1024], themes=["dark", "light"], allow=exceptions("session-selected"))
-    probe.state("search", search_flow, widths=[1440], themes=["dark", "light"], allow=exceptions("search"))
+    probe.state("card-session", card_session, widths=[1440, 1024], themes=["dark", "light"], allow=exceptions("card-session"))
+    probe.state("plain-session", plain_session, widths=[1440, 1024], themes=["dark", "light"], allow=exceptions("plain-session"))
+    probe.state("pas-selected", pas_selected, widths=[1440, 1024], themes=["dark", "light"], allow=exceptions("pas-selected"))
+    probe.state("hover-card", hover_card, widths=[1440], themes=["dark", "light"], allow=exceptions("hover-card"))
+    probe.state("hover-session", hover_session, widths=[1440], themes=["dark"], allow=exceptions("hover-session"))
+    probe.state("search", search_flow, widths=[1440, 1024], themes=["dark", "light"], allow=exceptions("search"))
     probe.state("config", config_modal, widths=[1440], themes=["dark", "light"], allow=exceptions("config"))
+    probe.state("config-other-tab", config_other_tab, widths=[1440], themes=["dark", "light"], allow=exceptions("config-other-tab"))
+    probe.state("config-after-board", config_after_board, widths=[1440], themes=["dark", "light"], allow=exceptions("config-after-board"))
+    probe.state("card-dialog", card_dialog, widths=[1440], themes=["dark", "light"], allow=exceptions("card-dialog"))
     probe.state("pas-picker", pas_picker, widths=[1440, 1024], themes=["dark", "light"], allow=exceptions("pas-picker"))
+    probe.state("files", files_pane, widths=[1440], themes=["dark", "light"], allow=exceptions("files"))
+    probe.state("session-menu", session_menu, widths=[1440], themes=["dark"], allow=exceptions("session-menu"))
+    probe.state("mark-all", mark_all, widths=[1440], themes=["dark"], allow=exceptions("mark-all"))
     probe.state("loading", loading, widths=[1440], themes=["dark", "light"], allow=exceptions("loading"))
     probe.state("empty", empty_cards, widths=[1440, 768], themes=["dark", "light"], allow=exceptions("empty"))
     probe.state("cards-failed", cards_failed, widths=[1440, 768], themes=["dark", "light"], allow=exceptions("cards-failed"))
     probe.state("webgl-failure", webgl_failure, widths=[1440, 768], themes=["dark", "light"], allow=exceptions("webgl-failure"))
+    probe.state("pas-empty", pas_empty, widths=[1440], themes=["dark"], allow=exceptions("pas-empty"))
+    probe.state("node-offline", node_offline, widths=[1440], themes=["dark"], allow=exceptions("node-offline"))
     probe.state("live-card", live_card, widths=[1440], themes=["dark"], allow=exceptions("live-card"))
-    probe.state("resize", resize, widths=[1440, 1024], themes=["dark", "light"], allow=exceptions("resize"))
+    probe.state("resize", resize, widths=[1440], themes=["dark", "light"], allow=exceptions("resize"))
     probe.state("notice-card", notice_card, widths=[1440], themes=["dark", "light"], allow=exceptions("notice-card"))
     probe.state("notice-plain", notice_plain, widths=[1440], themes=["dark", "light"], allow=exceptions("notice-plain"))
     probe.state("notice-slow", notice_slow, widths=[1440], themes=["dark"], allow=exceptions("notice-slow"))

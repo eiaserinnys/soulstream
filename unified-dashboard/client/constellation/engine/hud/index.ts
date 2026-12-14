@@ -34,6 +34,8 @@ export class Hud implements HudState {
   moons: ScreenPoint[] = [];
   basis = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   focal = 1;
+  baseFocal = 1;
+  distance = 1;
   landmarks: { x: number; y: number; z: number; i: number; rx: number; ry: number }[] = [];
   lens = { x: 0, y: 0, z: 0, unit: 1 };
   q: Quat = [0, 0, 0, 1];
@@ -58,6 +60,9 @@ export class Hud implements HudState {
   labels: HTMLElement[] = [];
   springs: SpringTag[] = [];
   orbits: OrbitTag[] = [];
+  pasLabel: HTMLButtonElement | null = null;
+  pasSelected = false;
+  dial: HTMLElement | null = null;
   private cardIds = "";
   private readonly options: HudOptions;
   private orbitCleanups: (() => void)[] = [];
@@ -73,6 +78,33 @@ export class Hud implements HudState {
     this.overlay.setAttribute("height", "100%");
     this.sensor = svg(this.overlay, "path", "sensor") as SVGPathElement;
     this.labelsHost = el("ul", host, "labels");
+    const pas = el("button", el("li", this.labelsHost), "lbl pas is-on", "");
+    pas.type = "button";
+    pas.hidden = true;
+    pas.dataset.pas = "";
+    pas.textContent = "PAS";
+    pas.setAttribute("aria-label", "PAS");
+    pas.onclick = () => {
+      this.options.onSelect?.(this.models.length, -1);
+      this.lockStart = performance.now();
+    };
+    pas.onmouseenter = () => {
+      this.hover = this.models.length;
+      this.options.onHover?.(this.models.length, -1);
+    };
+    pas.onmouseleave = () => {
+      this.hover = -1;
+      this.options.onHover?.(-1, -1);
+    };
+    this.pasLabel = pas;
+    this.dial = el("div", host, "ci-dial", "");
+    this.dial.dataset.obstacle = "";
+    this.dial.setAttribute("aria-hidden", "true");
+  }
+
+  selectPas(selected: boolean): void {
+    this.pasSelected = selected;
+    this.pasLabel?.classList.toggle("is-sel", selected);
   }
 
   setModels(models: SystemModel[], states: ConstellationState[]): void {

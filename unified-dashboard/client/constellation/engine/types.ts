@@ -38,6 +38,9 @@ export interface Rect {
 export interface SpotlightTarget {
   cardId: string | null;
   sessionId: string | null;
+  pas?: boolean;
+  x?: number;
+  y?: number;
 }
 
 export interface CameraState {

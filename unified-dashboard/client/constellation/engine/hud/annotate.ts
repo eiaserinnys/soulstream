@@ -1,4 +1,4 @@
-import { clamp } from "../math";
+import { SPAN, clamp } from "../math";
 import { isMassive } from "../systems";
 import { arrangeSessions, drift, overlaps } from "./arrange";
 import { callouts } from "./callouts";
@@ -133,6 +133,35 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
   }
   if (!arranged) arrangeSessions(hud, obstacles, placed);
   callouts(hud, placed, obstacles);
+  placePas(hud, inside);
+  placeDial(hud);
+}
+
+function placePas(hud: HudState, inside: (point: number[]) => boolean): void {
+  const label = hud.pasLabel;
+  if (!label) return;
+  const point = hud.points[hud.models.length];
+  if (!point || !inside(point)) {
+    label.hidden = true;
+    return;
+  }
+  label.hidden = false;
+  const width = label.offsetWidth || 40;
+  label.style.translate = `${point[0]! - width / 2}px ${point[1]! + 18}px`;
+}
+
+function placeDial(hud: HudState): void {
+  const dial = hud.dial;
+  if (!dial) return;
+  const az = Math.atan2(hud.basis[2]![0]!, hud.basis[2]![2]!);
+  const el = Math.asin(Math.max(-1, Math.min(1, hud.basis[2]![1]!)));
+  const azDeg = String((Math.round(az * 180 / Math.PI) + 360) % 360).padStart(3, "0");
+  const scale = Math.min(hud.width * 0.396, (hud.rightEdge - hud.leftEdge) * 0.421, (hud.height - 112) * 0.448);
+  const mult = hud.baseFocal / Math.max(0.001, hud.distance) * SPAN / Math.max(1, scale);
+  let text = `AZ ${azDeg}°  EL ${Math.round(el * 180 / Math.PI)}°  ×${mult.toFixed(2)}`;
+  if (!hud.reduced) text += `  ${hud.event ? hud.event.kind : `φ ${String(Math.floor(hud.time * 4) % 360).padStart(3, "0")}`}`;
+  if (dial.textContent !== text) dial.textContent = text;
+  dial.style.setProperty("--level", String(Math.min(1, Math.max(hud.hudPulse, hud.event ? Math.sin(hud.event.u * Math.PI) ** 2 : 0))));
 }
 
 export function relaxHud(hud: HudState, active: SpringTag[], obstacles: Obstacle[], steps: number): void {

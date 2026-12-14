@@ -43,6 +43,7 @@ export interface SceneFrame {
   basis: number[][];
   eye: number[];
   focal: number;
+  baseFocal: number;
   distance: number;
   originY: number;
   centerOffsetX: number;

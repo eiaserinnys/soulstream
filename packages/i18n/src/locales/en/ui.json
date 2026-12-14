@@ -403,6 +403,14 @@
     "tasksTitle": "Tasks",
     "closeInspector": "Close the right pane",
     "resizeLedger": "Resize the session ledger",
-    "resizeInspector": "Resize the right pane"
+    "resizeInspector": "Resize the right pane",
+    "searchClear": "Clear search",
+    "searchEmpty": "No results.",
+    "files": "Files",
+    "node": "Node",
+    "status": "Status",
+    "cards": "Cards",
+    "showSessions": "Show sessions",
+    "hideSessions": "Hide sessions"
   }
 }

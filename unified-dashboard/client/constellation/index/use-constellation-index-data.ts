@@ -11,7 +11,9 @@ import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { useCardMembership } from "../../v3/use-card-membership";
 import { useV3LiveDataPlane } from "../../v3/use-v3-live-data-plane";
-import { createPersistentSessionsApi, type PersistentSession, type PersistentSessionList } from "../../lib/persistent-sessions";
+import { useNodes } from "../../hooks/useNodes";
+import { useSessionNodeConnectivity } from "../../v3/use-session-node-connectivity";
+import { createPersistentSessionsApi, type PersistentCreateDefaults, type PersistentSession, type PersistentSessionList, type PersistentSessionsApi } from "../../lib/persistent-sessions";
 import {
   readPersistentSessionDevicePreferences,
   setPersistentSessionLastSessionId,
@@ -25,6 +27,8 @@ export interface ConstellationPasListing {
   loading: boolean;
   error: string | null;
   retry(): void;
+  api: PersistentSessionsApi;
+  defaults: PersistentCreateDefaults | null;
 }
 
 export interface ConstellationIndexData {
@@ -40,6 +44,8 @@ export interface ConstellationIndexData {
   selectedPasId: string | null;
   onSelectPas(sessionId: string): void;
   email: string | null;
+  isAdmin: boolean;
+  nodeConnectivity: ReturnType<typeof useSessionNodeConnectivity>["nodeConnectivity"];
   onConnectionError(): void;
 }
 
@@ -52,6 +58,8 @@ export function useConstellationIndexData(): ConstellationIndexData {
   }, [refreshAuthStatus]);
 
   useInitialCatalogLoad(true);
+  useNodes(onConnectionError);
+  const { nodeConnectivity } = useSessionNodeConnectivity();
   const live = useV3LiveDataPlane({ sessionIds: [], onConnectionError });
   const membership = useCardMembership(undefined, [], true, true);
   const sessionList = useDashboardStore((state) => state.catalog?.sessionList);
@@ -113,10 +121,14 @@ export function useConstellationIndexData(): ConstellationIndexData {
       loading: pasLoading,
       error: pasError,
       retry: retryPas,
+      api,
+      defaults: listing?.create_defaults ?? null,
     },
     selectedPasId,
     onSelectPas: selectPas,
     email,
+    isAdmin: user?.isAdmin === true,
+    nodeConnectivity,
     onConnectionError,
   };
 }

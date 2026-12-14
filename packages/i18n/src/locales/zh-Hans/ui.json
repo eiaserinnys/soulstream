@@ -403,6 +403,14 @@
     "tasksTitle": "任务",
     "closeInspector": "关闭右侧面板",
     "resizeLedger": "调整会话记录宽度",
-    "resizeInspector": "调整右侧面板宽度"
+    "resizeInspector": "调整右侧面板宽度",
+    "searchClear": "清除搜索",
+    "searchEmpty": "没有搜索结果。",
+    "files": "文件",
+    "node": "节点",
+    "status": "状态",
+    "cards": "卡片",
+    "showSessions": "显示会话列表",
+    "hideSessions": "隐藏会话列表"
   }
 }

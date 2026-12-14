@@ -68,6 +68,11 @@ export interface HudState {
   moons: ScreenPoint[];
   basis: number[][];
   focal: number;
+  baseFocal: number;
+  distance: number;
+  pasLabel: HTMLButtonElement | null;
+  pasSelected: boolean;
+  dial: HTMLElement | null;
   landmarks: { x: number; y: number; z: number; i: number; rx: number; ry: number }[];
   lens: { x: number; y: number; z: number; unit: number };
   q: Quat;

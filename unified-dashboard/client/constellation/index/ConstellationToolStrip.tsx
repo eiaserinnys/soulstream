@@ -1,9 +1,10 @@
 import { forwardRef } from "react";
 import { useTranslation } from "react-i18next";
-import { DashboardIconCap } from "@seosoyoung/soul-ui";
-import { ArrowLeftRight, Crosshair, Gauge, Home, MessageSquare, Minus, PanelRight, Pause, Play, Plus, Settings } from "lucide-react";
+import { DashboardIconCap, useAtomPublicUrl } from "@seosoyoung/soul-ui";
+import { ArrowLeftRight, Crosshair, FolderOpen, Gauge, House, MessageSquare, Minus, PanelRight, Pause, Play, Plus, Settings } from "lucide-react";
+import { AtomDashboardButton } from "../../v3/AtomDashboardButton";
 
-const iconProps = { className: "size-4", strokeWidth: 1.4, absoluteStrokeWidth: true, "aria-hidden": true } as const;
+const iconProps = { className: "size-[18px]", strokeWidth: 1.4, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
 export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   pasLabel: string;
@@ -11,6 +12,8 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   onTogglePasPicker(): void;
   onHome(): void;
   onOpenPas(): void;
+  onOpenFiles(): void;
+  filesOpen: boolean;
   onOpenSettings(): void;
   showUsage: boolean;
   onToggleUsage(): void;
@@ -21,12 +24,15 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   onZoomIn(): void;
   onZoomOut(): void;
   onReset(): void;
+  unread: boolean;
 }>(function ConstellationToolStrip({
   pasLabel,
   pasPickerOpen,
   onTogglePasPicker,
   onHome,
   onOpenPas,
+  onOpenFiles,
+  filesOpen,
   onOpenSettings,
   showUsage,
   onToggleUsage,
@@ -37,37 +43,48 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   onZoomIn,
   onZoomOut,
   onReset,
+  unread,
 }, ref) {
   const { t } = useTranslation();
+  const atomUrl = useAtomPublicUrl();
   return (
     <div className="ci-toolstrip" data-obstacle data-testid="ci-toolstrip" role="toolbar" aria-label={t("ui.constellationIndex.title")}>
+      <button type="button" className="ci-toolstrip-name" title={pasLabel} onClick={onTogglePasPicker} aria-expanded={pasPickerOpen} aria-haspopup="dialog">
+        {pasLabel}
+      </button>
       <DashboardIconCap ref={ref} appearance="bare" size="small" label={t("ui.constellationIndex.pasPicker")} aria-expanded={pasPickerOpen} aria-haspopup="dialog" data-testid="ci-pas-picker" onClick={onTogglePasPicker}>
         <ArrowLeftRight {...iconProps} />
       </DashboardIconCap>
-      <span className="ci-toolstrip-name" title={pasLabel}>{pasLabel}</span>
       <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.home")} data-testid="ci-home" onClick={onHome}>
-        <Home {...iconProps} />
+        <House {...iconProps} />
       </DashboardIconCap>
-      <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.pas")} data-testid="ci-open-pas" onClick={onOpenPas}>
-        <MessageSquare {...iconProps} />
+      <DashboardIconCap appearance="bare" size="small" label={t("persistent.session.files")} aria-pressed={filesOpen} data-testid="ci-files-toggle" onClick={onOpenFiles}>
+        <FolderOpen {...iconProps} />
       </DashboardIconCap>
       <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.usageToggle")} aria-pressed={showUsage} data-testid="ci-usage-toggle" onClick={onToggleUsage}>
         <Gauge {...iconProps} />
       </DashboardIconCap>
+      <AtomDashboardButton url={atomUrl} appearance="bare" />
       <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.settings")} data-testid="ci-settings" onClick={onOpenSettings}>
         <Settings {...iconProps} />
       </DashboardIconCap>
+      <span className="ci-toolstrip-rule" aria-hidden="true" />
+      <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.pas")} data-testid="ci-open-pas" onClick={onOpenPas}>
+        <MessageSquare {...iconProps} />
+      </DashboardIconCap>
       <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.inspectorToggle")} aria-pressed={inspectorOpen} data-testid="ci-inspector-toggle" onClick={onToggleInspector}>
         <PanelRight {...iconProps} />
+        {unread && <span className="v3-card-unread-dot" data-testid="ci-unread-dot" role="img" aria-label={t("persistent.rail.unread")} />}
       </DashboardIconCap>
-      <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.zoomIn")} data-testid="ci-zoom-in" onClick={onZoomIn}>
-        <Plus {...iconProps} />
+      <span className="ci-toolstrip-rule" aria-hidden="true" />
+      <DashboardIconCap appearance="bare" size="small" label={paused ? t("ui.constellationIndex.resume") : t("ui.constellationIndex.pause")} aria-pressed={paused} data-testid="ci-pause" onClick={onTogglePause}>
+        {paused ? <Play {...iconProps} /> : <Pause {...iconProps} />}
       </DashboardIconCap>
       <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.zoomOut")} data-testid="ci-zoom-out" onClick={onZoomOut}>
         <Minus {...iconProps} />
       </DashboardIconCap>
-      <DashboardIconCap appearance="bare" size="small" label={paused ? t("ui.constellationIndex.resume") : t("ui.constellationIndex.pause")} aria-pressed={paused} data-testid="ci-pause" onClick={onTogglePause}>
-        {paused ? <Play {...iconProps} /> : <Pause {...iconProps} />}
+      <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.zoomIn")} data-testid="ci-zoom-in" onClick={onZoomIn}>
+        <Plus {...iconProps} />
       </DashboardIconCap>
       <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.reset")} data-testid="ci-reset" onClick={onReset}>
         <Crosshair {...iconProps} />

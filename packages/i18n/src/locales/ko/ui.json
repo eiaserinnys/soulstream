@@ -403,6 +403,14 @@
     "tasksTitle": "할 일",
     "closeInspector": "오른쪽 칸 닫기",
     "resizeLedger": "세션 장부 폭 조절",
-    "resizeInspector": "오른쪽 칸 폭 조절"
+    "resizeInspector": "오른쪽 칸 폭 조절",
+    "searchClear": "검색 지우기",
+    "searchEmpty": "검색 결과가 없습니다.",
+    "files": "파일",
+    "node": "노드",
+    "status": "상태",
+    "cards": "카드",
+    "showSessions": "세션 목록 열기",
+    "hideSessions": "세션 목록 접기"
   }
 }

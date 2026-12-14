@@ -403,6 +403,14 @@
     "tasksTitle": "タスク",
     "closeInspector": "右ペインを閉じる",
     "resizeLedger": "セッション台帳の幅を調整",
-    "resizeInspector": "右ペインの幅を調整"
+    "resizeInspector": "右ペインの幅を調整",
+    "searchClear": "検索を消去",
+    "searchEmpty": "検索結果がありません。",
+    "files": "ファイル",
+    "node": "ノード",
+    "status": "状態",
+    "cards": "カード",
+    "showSessions": "セッション一覧を開く",
+    "hideSessions": "セッション一覧を閉じる"
   }
 }

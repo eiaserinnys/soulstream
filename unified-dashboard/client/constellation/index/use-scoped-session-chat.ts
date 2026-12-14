@@ -1,6 +1,13 @@
 import { useEffect, useMemo } from "react";
-import { createChatSessionStore, useSessionProvider, type ChatSessionStoreScope, type SessionSummary } from "@seosoyoung/soul-ui";
+import { createChatSessionStore, useSessionProvider, type ChatSessionStoreScope, type SessionProviderConnectionStatus, type SessionSummary } from "@seosoyoung/soul-ui";
 import { orchestratorSessionProvider } from "../../providers";
+
+export interface ScopedSessionChat {
+  scope: ChatSessionStoreScope;
+  status: SessionProviderConnectionStatus;
+  synchronizedSessionKey: string | null;
+  reconnect(): void;
+}
 
 export function useScopedSessionChat({
   sessionId,
@@ -12,13 +19,13 @@ export function useScopedSessionChat({
   summary: SessionSummary | null;
   email: string | null;
   onConnectionError?: () => void;
-}): ChatSessionStoreScope | null {
+}): ScopedSessionChat | null {
   const scope = useMemo(() => sessionId ? createChatSessionStore(sessionId) : null, [sessionId]);
   useEffect(() => {
     if (!scope || !summary || summary.agentSessionId !== sessionId) return;
     scope.store.getState().setActiveSessionSummary(summary);
   }, [scope, sessionId, summary]);
-  useSessionProvider({
+  const stream = useSessionProvider({
     sessionKey: sessionId,
     store: scope?.store,
     active: Boolean(scope),
@@ -26,5 +33,11 @@ export function useScopedSessionChat({
     cursorScope: `${window.location.origin}|${email ?? "anonymous"}`,
     onConnectionError,
   });
-  return scope;
+  if (!scope) return null;
+  return {
+    scope,
+    status: stream.status,
+    synchronizedSessionKey: stream.synchronizedSessionKey ?? null,
+    reconnect: stream.reconnect,
+  };
 }
