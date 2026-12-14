@@ -12,6 +12,7 @@ export function createPasswordLoginSettings(resolver: LiveDbSqlResolver, passwor
   }
   return {
     enabled,
+    configured: passwordConfigured,
     async set(enabled: boolean, actorEmail: string): Promise<boolean> {
       const sql = await resolver.resolveSql();
       if (!enabled) {

@@ -47,7 +47,12 @@ describe("password login switch", () => {
       const [provider] = await db.sql`SELECT id FROM oidc_providers`;
       await db.sql`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by) VALUES ('password_login_enabled', ${db.sql.json({ enabled: true })}, 1, NOW(), 'test') ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value`;
       passwordConfigured = false;
-      expect((await app.inject({ method: "GET", url: "/api/admin/auth/password-login", headers: { cookie: "admin" } })).json()).toEqual({ password_login_enabled: false });
+      expect((await app.inject({ method: "GET", url: "/api/admin/auth/password-login", headers: { cookie: "admin" } })).json()).toEqual({ password_login_enabled: false, password_configured: false });
+      const beforeSetting = await db.sql`SELECT value FROM system_settings WHERE setting_key = 'password_login_enabled'`;
+      const enable = await app.inject({ method: "PUT", url: "/api/admin/auth/password-login", headers: { cookie: "admin" }, payload: { password_login_enabled: true } });
+      expect(enable.statusCode).toBe(409);
+      expect(enable.json().detail).toContain("DASHBOARD_ADMIN_PASSWORD");
+      expect(await db.sql`SELECT value FROM system_settings WHERE setting_key = 'password_login_enabled'`).toEqual(beforeSetting);
       expect((await app.inject({ method: "GET", url: "/api/internal/auth/password-status", headers: { authorization: "Bearer service-secret" } })).json()).toEqual({ password_login_enabled: false });
       expect((await app.inject({ method: "DELETE", url: `/api/admin/oidc-providers/${provider!.id}`, headers: { cookie: "admin" } })).statusCode).toBe(409);
       passwordConfigured = true;

@@ -100,7 +100,7 @@ export type AuthNoLoginUserResolver = (
 ) => Promise<AuthJwtPayload | null>;
 
 export type AuthRouteOptions = {
-  passwordSettings?: { enabled(): Promise<boolean>; set(enabled: boolean, actorEmail: string): Promise<boolean>; admin: AdminAccessProvider; serviceAuthorized(request: FastifyRequest): Promise<boolean> };
+  passwordSettings?: { enabled(): Promise<boolean>; configured(): Promise<boolean>; set(enabled: boolean, actorEmail: string): Promise<boolean>; admin: AdminAccessProvider; serviceAuthorized(request: FastifyRequest): Promise<boolean> };
   oidc?: OidcRouteOptions;
   configProvider: AuthRouteConfigProvider;
   resolveTokenAccess: AuthTokenResolver;
@@ -143,13 +143,14 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     });
     app.get("/api/admin/auth/password-login", async (request, reply) => {
       if (!await requireAdmin(request, reply, settings.admin)) return reply;
-      return { password_login_enabled: await settings.enabled() };
+      return { password_login_enabled: await settings.enabled(), password_configured: await settings.configured() };
     });
     app.put("/api/admin/auth/password-login", async (request, reply) => {
       const actor = await requireAdmin(request, reply, settings.admin);
       if (!actor) return reply;
       const body = parseObjectBody(request.body);
       if (!body.ok || typeof body.value.password_login_enabled !== "boolean") return reply.code(400).send({ detail: "Expected password_login_enabled" });
+      if (body.value.password_login_enabled && !await settings.configured()) return reply.code(409).send({ detail: "Set DASHBOARD_ADMIN_PASSWORD to use password login.", code: "password_not_configured" });
       if (!await settings.set(body.value.password_login_enabled, actor)) return reply.code(409).send({ detail: "먼저 외부 로그인으로 로그인해 주세요" });
       return { password_login_enabled: await settings.enabled() };
     });

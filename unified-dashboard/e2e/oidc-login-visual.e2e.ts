@@ -13,7 +13,7 @@ async function mockApi(page: Page, authenticated: boolean) {
     if (path === "/api/bootstrap") return route.fulfill({ json: { auth, minCacheSchemaVersion: 1, folders: { folders: [] } } });
     if (path === "/api/auth/config") return route.fulfill({ json: auth.config });
     if (path === "/api/auth/status") return route.fulfill({ json: auth.status });
-    if (path === "/api/admin/auth/password-login") return route.request().method() === "PUT" ? route.fulfill({ status: 409, json: { detail: "External login required" } }) : route.fulfill({ json: { password_login_enabled: true } });
+    if (path === "/api/admin/auth/password-login") return route.request().method() === "PUT" ? route.fulfill({ status: 409, json: { detail: "External login required" } }) : route.fulfill({ json: { password_login_enabled: true, password_configured: true } });
     if (path === "/api/admin/oidc-providers/new") return route.fulfill({ json: { id: "11111111-1111-4111-8111-111111111111", callbackUrl: callback } });
     if (path === "/api/admin/oidc-providers") return route.fulfill({ json: { providers: [] } });
     return route.fulfill({ json: { items: [], folders: [], nodes: [], sessions: [], cards: [], settings: {}, categories: [], create_defaults: { bootstrap_enabled: false, settings: { default_model: {} } } } });

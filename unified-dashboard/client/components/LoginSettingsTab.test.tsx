@@ -6,11 +6,27 @@ import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
 enableReactAct();
 
+it("disables password login and explains when no password is configured", async () => {
+  const request = vi.fn(async (input: RequestInfo | URL) => String(input).endsWith("/password-login")
+    ? Response.json({ password_login_enabled: false, password_configured: false })
+    : Response.json({ providers: [] }));
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<LoginSettingsTab request={request as typeof fetch} />));
+    const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(toggle.hasAttribute("data-disabled")).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(container.textContent).toContain("DASHBOARD_ADMIN_PASSWORD");
+    await act(async () => toggle.click());
+    expect(request.mock.calls).toHaveLength(2);
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
 it("shows a callback URL before credentials are entered and preserves it when saved", async () => {
   const id = "11111111-1111-4111-8111-111111111111";
   const callback = `https://soul.example/api/auth/oidc/${id}/callback`;
   const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).endsWith("/password-login")) return Response.json({ password_login_enabled: true });
+    if (String(input).endsWith("/password-login")) return Response.json({ password_login_enabled: true, password_configured: true });
     if (String(input).endsWith("/new")) return Response.json({ id, callbackUrl: callback });
     if (init?.method === "POST") return Response.json({ id, callbackUrl: callback });
     return Response.json({ providers: [] });
@@ -34,7 +50,7 @@ it("shows a callback URL before credentials are entered and preserves it when sa
 
 it("offers retry instead of an empty list when provider loading fails", async () => {
   let fail = true;
-  const request = (async (input: RequestInfo | URL) => String(input).endsWith("/password-login") ? Response.json({ password_login_enabled: true }) : fail ? new Response(null, { status: 500 }) : Response.json({ providers: [] })) as typeof fetch;
+  const request = (async (input: RequestInfo | URL) => String(input).endsWith("/password-login") ? Response.json({ password_login_enabled: true, password_configured: true }) : fail ? new Response(null, { status: 500 }) : Response.json({ providers: [] })) as typeof fetch;
   const { container, root } = createDomView();
   try {
     await act(async () => root.render(<LoginSettingsTab request={request} />));
@@ -51,7 +67,7 @@ it("offers retry instead of an empty list when provider loading fails", async ()
 it("keeps password login on and displays the refusal when no external login exists", async () => {
   vi.stubGlobal("PointerEvent", MouseEvent);
   const request = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).endsWith("/password-login")) return init?.method === "PUT" ? new Response(null, { status: 409 }) : Response.json({ password_login_enabled: true });
+    if (String(input).endsWith("/password-login")) return init?.method === "PUT" ? new Response(null, { status: 409 }) : Response.json({ password_login_enabled: true, password_configured: true });
     return Response.json({ providers: [] });
   }) as typeof fetch;
   const { container, root } = createDomView();
