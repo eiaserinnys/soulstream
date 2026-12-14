@@ -154,6 +154,7 @@ export async function applyUsersAndSchemaBlocks(
   );
   await sql.unsafe(`
       CREATE TABLE IF NOT EXISTS users (
+        id UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),
         email TEXT PRIMARY KEY,
         display_name TEXT,
         is_admin BOOLEAN NOT NULL DEFAULT FALSE,
@@ -164,5 +165,6 @@ export async function applyUsersAndSchemaBlocks(
     `);
   for (const block of blocks) {
     await sql.unsafe(extractSchemaBlock(schemaSql, SCHEMA_BLOCKS[block]));
+    if (block === "externalAccessGrants") await sql.unsafe("ALTER TABLE external_access_grants ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id)");
   }
 }

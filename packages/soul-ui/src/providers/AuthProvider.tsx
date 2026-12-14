@@ -27,7 +27,8 @@ import { clearBootstrapCache, consumeBootstrapSection, fetchBootstrap } from "..
 
 export interface DashboardAccess {
   restricted: boolean;
-  allowedFolderIds: string[];
+  /** Exact effective scope for this response. Never expand descendants on the client. */
+  allowedFolderIds: readonly string[];
 }
 
 export interface AuthUser {

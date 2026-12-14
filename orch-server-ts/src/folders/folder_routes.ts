@@ -160,12 +160,12 @@ export function registerFolderRoutes(
     const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
     const folders = [...(await options.provider.listFolders())];
     for (const item of items.value) {
-      if (!isBoardFolderAllowed(access, folders, item.id)) return folderAccessDenied(reply);
+      if (!isBoardFolderAllowed(access, folders, item.id,"manage")) return folderAccessDenied(reply);
       const systemGuard = rejectSystemFolderMutation(item.id, "moved or reordered");
       if (systemGuard !== null) return badRequest(reply, systemGuard);
       if (
         hasOwn(item, "parentFolderId") &&
-        !isBoardFolderAllowed(access, folders, item.parentFolderId ?? null)
+        !isBoardFolderAllowed(access, folders, item.parentFolderId ?? null,"edit")
       ) {
         return folderAccessDenied(reply);
       }

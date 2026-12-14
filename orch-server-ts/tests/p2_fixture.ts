@@ -41,7 +41,9 @@ export async function fixture() {
     }
     const migrations = JSON.parse(read("migration-manifest.json")).migrations;
     await sql.unsafe(
-      read("sql/schema.sql").split("-- Phase 1 permissions")[0]!,
+      read("sql/schema.sql").split("-- Phase 1 permissions")[0]!
+        .replace("    is_admin BOOLEAN NOT NULL DEFAULT FALSE,", "    is_admin BOOLEAN NOT NULL DEFAULT FALSE, allowed_folder_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],")
+        .replace("assignee_user_id     UUID REFERENCES users(id) ON DELETE RESTRICT,", "assignee_user_id TEXT,"),
     );
     await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS schema_migrations (

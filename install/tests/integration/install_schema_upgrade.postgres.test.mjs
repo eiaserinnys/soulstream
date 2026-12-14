@@ -59,8 +59,8 @@ const NEXT_MIGRATION_SQL = 'DROP TABLE installer_legacy_store;\n';
 const USER_ROWS = `SET ROLE soulstream;
 CREATE TABLE installer_legacy_store (id BIGSERIAL PRIMARY KEY, entry JSONB NOT NULL);
 INSERT INTO installer_legacy_store (entry) VALUES ('{}'::jsonb);
-INSERT INTO folders (id, name) VALUES ('installer-folder', 'Installer folder');
-INSERT INTO cards (id, folder_id, position_key, title) VALUES ('installer-card', 'installer-folder', 'a0', 'Installer card');
+INSERT INTO folders (id, name, created_by_user_id) VALUES ('installer-folder', 'Installer folder', (SELECT id FROM users WHERE email = 'owner@local'));
+INSERT INTO cards (id, folder_id, position_key, title, created_by_user_id) VALUES ('installer-card', 'installer-folder', 'a0', 'Installer card', (SELECT id FROM users WHERE email = 'owner@local'));
 `;
 
 let server, pgBin, work, ownsRole = false;

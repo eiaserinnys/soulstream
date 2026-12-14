@@ -39,7 +39,7 @@ function createApp() {
   const sql: any = (strings: TemplateStringsArray) => {
     const query = strings.join("?").replace(/\s+/g, " ").trim();
     return Promise.resolve(query.startsWith("SELECT * FROM cards WHERE id=")
-      || query.startsWith("SELECT id,folder_id,assignee_session_id,node_id FROM cards") ? [card] : []);
+      || query.startsWith("SELECT id,folder_id,assignee_session_id,node_id,created_by_user_id FROM cards") ? [card] : []);
   };
   sql.json = (value: unknown) => value;
   sql.array = (value: unknown) => value;

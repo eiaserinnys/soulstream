@@ -172,8 +172,8 @@ describe("SessionMutationRepository", () => {
       "session-a", "node-a", "agent-q", null, "claude", "inspect", null,
       "running", now, now, null, true, true, "not_required", null,
       "claude-sigma", "claude-opus-4-6",
-      // Appended last so pre-existing 17-argument callers keep resolving.
-      null,
+      // Reasoning effort and actor email are optional trailing arguments.
+      null, null,
     ]);
   });
 

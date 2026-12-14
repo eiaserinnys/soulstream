@@ -55,7 +55,7 @@ async function runLifecycle(harness: FullSchemaPostgresHarness) {
     results.push(await snapshot(harness));
   };
   const longRandom = Array.from({ length: 30 }, (_, i) => createHash("sha256").update(String(i)).digest("hex")).join("");
-  await sql`INSERT INTO sessions (session_id, status) VALUES ('write-a', 'idle'), ('write-b', 'idle')`;
+  await sql`INSERT INTO sessions (created_by_user_id, session_id, status) VALUES (creation_owner(NULL, NULL), 'write-a', 'idle'), (creation_owner(NULL, NULL), 'write-b', 'idle')`;
   await sql`INSERT INTO events (session_id, id, event_type, searchable_text, created_at) VALUES
     ('write-a', 1, 'user_message', 'alpha 디스크 디스크', '2026-10-28T00:00:00Z'),
     ('write-a', 2, 'assistant_message', '', NULL),

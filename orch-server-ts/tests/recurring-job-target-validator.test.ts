@@ -1,3 +1,5 @@
+import {evaluateFolders} from "../src/board/folder_policy.js";
+const useRole=(id:string)=>evaluateFolders("member",[{id,parent_folder_id:null}],[{role_id:"r",resource_id:id,level:"use"}]);
 import { describe, expect, it, vi } from "vitest";
 
 import { InMemoryNodeRegistry } from "../src/node/registry.js";
@@ -21,7 +23,7 @@ describe("recurring job target validator", () => {
     const chooseUsablePreset = vi.fn(() => "fallback");
     const validator = createRecurringJobTargetValidator({ registry: nodes, modelPresetAvailability: { requireAvailable, chooseUsablePreset },
       listFolders: async () => [{ id: "allowed-folder" }],
-      findUserByEmail: async () => ({ email: actor.ownerEmail, isAdmin: false, allowedFolderIds: ["allowed-folder"] }) });
+      findUserByEmail: async () => ({ email: actor.ownerEmail, isAdmin: false, policy:useRole("allowed-folder"), allowedFolderIds: ["allowed-folder"] }) });
     const withFallback = { ...target("allowed-folder"), modelPresetFallbacks: ["fallback"] };
     await validator({ actor, target: withFallback, purpose: "settings" });
     expect(requireAvailable).toHaveBeenCalledWith("node-a", "fallback", { allowLimitRejected: true });
@@ -44,7 +46,7 @@ describe("recurring job target validator", () => {
       findUserByEmail: async () => ({
         email: "member@example.com",
         isAdmin: false,
-        allowedFolderIds: ["allowed-folder"],
+        policy:useRole("allowed-folder"), allowedFolderIds: ["allowed-folder"],
       }),
     });
 
@@ -79,7 +81,7 @@ describe("recurring job target validator", () => {
       findUserByEmail: async () => ({
         email: "member@example.com",
         isAdmin: false,
-        allowedFolderIds: ["allowed-folder"],
+        policy:useRole("allowed-folder"), allowedFolderIds: ["allowed-folder"],
       }),
     });
 
@@ -103,7 +105,7 @@ describe("recurring job target validator", () => {
       findUserByEmail: async () => ({
         email: "member@example.com",
         isAdmin: false,
-        allowedFolderIds: allowed ? ["allowed-folder"] : ["other-folder"],
+        policy:useRole(allowed?"allowed-folder":"other-folder"), allowedFolderIds: allowed ? ["allowed-folder"] : ["other-folder"],
       }),
     });
     const taskTarget = {
@@ -128,7 +130,7 @@ describe("recurring job target validator", () => {
       findUserByEmail: async () => ({
         email: "member@example.com",
         isAdmin: false,
-        allowedFolderIds: ["allowed-folder"],
+        policy:useRole("allowed-folder"), allowedFolderIds: ["allowed-folder"],
       }),
     });
 

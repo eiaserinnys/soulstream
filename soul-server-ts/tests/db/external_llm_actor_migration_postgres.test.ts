@@ -21,19 +21,19 @@ describePostgres("external LLM actor provenance PostgreSQL", () => {
 
   it("keeps agent and system custom view provenance and accepts llm actors", async () => {
     await harness.sql`
-      INSERT INTO folders (id, name, sort_order)
-      VALUES ('folder-llm-actor', 'LLM actor', 1)
+      INSERT INTO folders (created_by_user_id, id, name, sort_order)
+      VALUES (creation_owner(NULL, NULL), 'folder-llm-actor', 'LLM actor', 1)
     `;
     await harness.sql`
-      INSERT INTO sessions (session_id, node_id, status, session_type, folder_id)
-      VALUES ('sess-llm-actor', 'node-test', 'completed', 'codex', 'folder-llm-actor')
+      INSERT INTO sessions (created_by_user_id, session_id, node_id, status, session_type, folder_id)
+      VALUES (creation_owner(NULL, NULL), 'sess-llm-actor', 'node-test', 'completed', 'codex', 'folder-llm-actor')
     `;
     await harness.sql`
-      INSERT INTO board_items (id, folder_id, membership_kind, item_type, item_id)
+      INSERT INTO board_items (created_by_user_id, id, folder_id, membership_kind, item_type, item_id)
       VALUES
-        ('item-view-agent', 'folder-llm-actor', 'primary', 'custom_view', 'view-agent'),
-        ('item-view-system', 'folder-llm-actor', 'primary', 'custom_view', 'view-system'),
-        ('item-view-llm', 'folder-llm-actor', 'primary', 'custom_view', 'view-llm')
+        (creation_owner(NULL, NULL), 'item-view-agent', 'folder-llm-actor', 'primary', 'custom_view', 'view-agent'),
+        (creation_owner(NULL, NULL), 'item-view-system', 'folder-llm-actor', 'primary', 'custom_view', 'view-system'),
+        (creation_owner(NULL, NULL), 'item-view-llm', 'folder-llm-actor', 'primary', 'custom_view', 'view-llm')
     `;
     await harness.sql`
       INSERT INTO board_custom_views (
@@ -71,8 +71,8 @@ describePostgres("external LLM actor provenance PostgreSQL", () => {
     ]);
 
     await expect(harness.sql`
-      INSERT INTO board_items (id, folder_id, membership_kind, item_type, item_id)
-      VALUES ('item-view-bogus', 'folder-llm-actor', 'primary', 'custom_view', 'view-bogus')
+      INSERT INTO board_items (created_by_user_id, id, folder_id, membership_kind, item_type, item_id)
+      VALUES (creation_owner(NULL, NULL), 'item-view-bogus', 'folder-llm-actor', 'primary', 'custom_view', 'view-bogus')
     `).resolves.toBeDefined();
     await expect(harness.sql`
       INSERT INTO board_custom_views (id, board_item_id, created_actor_kind)
@@ -82,8 +82,8 @@ describePostgres("external LLM actor provenance PostgreSQL", () => {
 
   it("accepts llm actors on operation logs while still rejecting unknown actors", async () => {
     await harness.sql`
-      INSERT INTO folders (id, name, sort_order)
-      VALUES ('folder-llm-operation', 'LLM operation', 2)
+      INSERT INTO folders (created_by_user_id, id, name, sort_order)
+      VALUES (creation_owner(NULL, NULL), 'folder-llm-operation', 'LLM operation', 2)
     `;
     await expect(harness.sql`
       INSERT INTO folder_operations (

@@ -1,3 +1,4 @@
+import { seedContextOwner } from "./board_yjs_postgres_harness.js";
 import type { FastifyInstance } from "fastify";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -30,6 +31,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     const db = await openIsolatedPostgres({ max: 4 });
     sql = db.sql;
     stopContainer = db.cleanup;
+    await seedContextOwner(sql);
     app = await buildPersistentSettingsApp(sql, state);
   }, 90_000);
 

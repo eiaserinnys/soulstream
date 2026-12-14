@@ -87,7 +87,10 @@ describe("folder object orchestrator MCP roundtrip", () => {
     const tables = await h.sql<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`;
     await h.sql.unsafe(`TRUNCATE ${tables.map(t => '"' + t.tablename.replaceAll('"', '""') + '"').join(",")} RESTART IDENTITY CASCADE`);
     await h.sql`ALTER SEQUENCE cards_number_seq RESTART WITH 1`;
-    await h.sql`INSERT INTO sessions(session_id) VALUES ('header-session'), ('argument-session')`;
+    await h.sql`INSERT INTO users(id,email) VALUES ('10000000-0000-4000-8000-000000000001','caller@example.test')`;
+    await h.sql`INSERT INTO sessions(session_id,created_by_user_id)
+      SELECT session_id, id FROM users CROSS JOIN (VALUES ('header-session'), ('argument-session')) AS s(session_id)
+      WHERE email = 'caller@example.test'`;
     sequence = 0; operationSequence = 0;
     await identity.create({ name: "기존 폴더", actor: { actorKind: "agent", actorSessionId: "header-session" }, idempotencyKey: "seed" });
   }

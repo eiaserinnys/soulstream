@@ -161,7 +161,7 @@ export async function loadCandidateRows(
         ) matches
         WHERE matches.position > 0
           AND (${allowedFolderIds}::text[] IS NULL
-            OR digest_session.folder_id = ANY(${allowedFolderIds}::text[]))
+            OR COALESCE(digest_session.folder_id,'') = ANY(${allowedFolderIds}::text[]))
           AND (${sessionFilters?.node_id ?? null}::text IS NULL
             OR digest_session.node_id = ${sessionFilters?.node_id ?? null}::text)
           AND (${sessionFilters?.statuses?.length ? sessionFilters.statuses : null}::text[] IS NULL

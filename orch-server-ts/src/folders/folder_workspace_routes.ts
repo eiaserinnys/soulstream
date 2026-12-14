@@ -31,7 +31,7 @@ export function registerFolderWorkspaceRoutes(app: FastifyInstance, options: Fol
       try {
         const body = request.body as Record<string, unknown> | undefined;
         const folderId = request.params.folder_id;
-        if (!await allowed(request, options, folderId ?? (body?.parentFolderId as string | null) ?? null)) {
+        if (!await allowed(request, options, folderId ?? (body?.parentFolderId as string | null) ?? null, operation==="archive_folder" || (folderId && body && Object.hasOwn(body,"parentFolderId")) ? "manage":"edit")) {
           return failure(reply, 403, "FOLDER_ACCESS_DENIED", "Folder access denied");
         }
         if (body && Object.hasOwn(body, "parentFolderId") &&
@@ -83,7 +83,7 @@ export function registerFolderWorkspaceRoutes(app: FastifyInstance, options: Fol
         const offset = z.coerce.number().int().nonnegative().parse(request.query.cursor ?? 0);
         const includeArchived = z.enum(["true", "false"]).parse(request.query.includeArchived ?? "false") === "true";
         if (kind === "children") {
-          const rows = await service.listFolders({ folderId, limit: limit + 1, offset, includeArchived });
+          const rows = await service.listFolders({ folderId, visibleIds:await requesterFolderIds(request,options,folders), limit: limit + 1, offset, includeArchived });
           return reply.send({ items: rows.slice(0, limit).map(serializeFolder), nextCursor: rows.length > limit ? String(offset + limit) : null });
         }
         const rows = await service.listOperations(folderId, limit + 1, offset);
@@ -98,8 +98,8 @@ async function requesterFolderIds(request: FastifyRequest, options: FolderRouteO
   return access.restricted ? filterFolders(access, folders).map((folder) => folder.id) : null;
 }
 
-async function allowed(request: FastifyRequest, options: FolderRouteOptions, folderId: string | null) {
-  return isBoardFolderAllowed(normalizeBoardAccess(await options.accessProvider.resolveAccess(request)), await options.provider.listFolders(), folderId);
+async function allowed(request: FastifyRequest, options: FolderRouteOptions, folderId: string | null, action:"edit"|"manage"="edit") {
+  return isBoardFolderAllowed(normalizeBoardAccess(await options.accessProvider.resolveAccess(request)), await options.provider.listFolders(), folderId,action);
 }
 
 export async function dashboardFolderActor(request: FastifyRequest, options: Pick<FolderRouteOptions, "resolveDashboardUserId">): Promise<FolderActorParams> {

@@ -1,3 +1,4 @@
+import { evaluateFolders } from "../src/board/folder_policy.js";
 import Fastify from "fastify";
 import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import { createPagePostgresHarness, type PagePostgresHarness } from "./page/page_postgres_harness.js";
@@ -143,7 +144,7 @@ describe("central owned agents through REST and real MCP HTTP", () => {
     const modelCheck = vi.fn();
     const recurring = new RecurringJobService({ repository: jobs, validateTarget: createRecurringJobTargetValidator({ registry,
       modelPresetAvailability: { requireAvailable: modelCheck, chooseUsablePreset: vi.fn() }, listFolders: () => [{ id: "allowed" }, { id: "private" }],
-      findUserByEmail: async email => ({ email, isAdmin: false, allowedFolderIds: ["allowed"] }),
+      findUserByEmail: async email => ({ email, isAdmin: false, allowedFolderIds: ["allowed"], policy: evaluateFolders(email, [{id:"allowed",parent_folder_id:null}], [{role_id:"r",resource_id:"allowed",level:"use"}]) }),
     }) });
     const agent = await service.create(owner, "Reservation MCP"), stranger = await service.create(other, "Other MCP");
     const issued = await service.issue(owner, agent.id), foreign = await service.issue(other, stranger.id);

@@ -21,8 +21,8 @@ describePostgres("session delete actor history PostgreSQL", () => {
 
   it("preserves agent operation history when deleting its actor session", async () => {
     await harness.sql`
-      INSERT INTO sessions (session_id, session_type, status)
-      VALUES ('delete-actor-session', 'codex', 'completed')
+      INSERT INTO sessions (created_by_user_id, session_id, session_type, status)
+      VALUES (creation_owner(NULL, NULL), 'delete-actor-session', 'codex', 'completed')
     `;
     await harness.sql`
       INSERT INTO events (session_id, id, event_type, payload)

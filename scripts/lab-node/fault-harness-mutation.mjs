@@ -44,8 +44,8 @@ const MUTATIONS = [
     async inject(context) {
       const sessionId = context.id("unanswered");
       await context.sql(`
-        INSERT INTO sessions (session_id, status, node_id, session_type, created_at, updated_at)
-        VALUES ('${sessionId}', 'completed', 'soulstream-lab', 'claude', NOW(), NOW())
+        INSERT INTO sessions (session_id, status, node_id, session_type, created_by_user_id, created_at, updated_at)
+        VALUES ('${sessionId}', 'completed', 'soulstream-lab', 'claude', creation_owner(NULL, NULL), NOW(), NOW())
       `);
       await context.sql(`
         INSERT INTO events (session_id, id, event_type, payload, created_at)
@@ -69,8 +69,8 @@ const MUTATIONS = [
       async inject(context) {
         const sessionId = context.id("covered-control");
         await context.sql(`
-          INSERT INTO sessions (session_id, status, node_id, session_type, created_at, updated_at)
-          VALUES ('${sessionId}', 'completed', 'soulstream-lab', 'claude', NOW(), NOW())
+          INSERT INTO sessions (session_id, status, node_id, session_type, created_by_user_id, created_at, updated_at)
+          VALUES ('${sessionId}', 'completed', 'soulstream-lab', 'claude', creation_owner(NULL, NULL), NOW(), NOW())
         `);
         await context.sql(`
           INSERT INTO events (session_id, id, event_type, payload, created_at) VALUES
@@ -102,8 +102,8 @@ const MUTATIONS = [
       // turn-aware contract, and a red cannot come from extremal last-id logic.
       const sessionId = context.id("covered");
       await context.sql(`
-        INSERT INTO sessions (session_id, status, node_id, session_type, created_at, updated_at)
-        VALUES ('${sessionId}', 'completed', 'soulstream-lab', 'claude', NOW(), NOW())
+        INSERT INTO sessions (session_id, status, node_id, session_type, created_by_user_id, created_at, updated_at)
+        VALUES ('${sessionId}', 'completed', 'soulstream-lab', 'claude', creation_owner(NULL, NULL), NOW(), NOW())
       `);
       await context.sql(`
         INSERT INTO events (session_id, id, event_type, payload, created_at) VALUES
@@ -145,8 +145,8 @@ const MUTATIONS = [
     async inject(context) {
       const sessionId = context.id("unregistered");
       await context.sql(`
-        INSERT INTO sessions (session_id, status, node_id, session_type, created_at, updated_at)
-        VALUES ('${sessionId}', 'running', 'soulstream-lab', 'claude', NOW(), NOW())
+        INSERT INTO sessions (session_id, status, node_id, session_type, created_by_user_id, created_at, updated_at)
+        VALUES ('${sessionId}', 'running', 'soulstream-lab', 'claude', creation_owner(NULL, NULL), NOW(), NOW())
       `);
       return { sessionId };
     },
@@ -163,12 +163,12 @@ const MUTATIONS = [
       await context.sql(`
         INSERT INTO sessions (
           session_id, status, node_id, session_type,
-          execution_registration_id, execution_command_id,
+          execution_registration_id, execution_command_id, created_by_user_id,
           created_at, updated_at
         ) VALUES (
           '${sessionId}', 'running', 'soulstream-lab', 'claude',
           'registration-${PREFIX}', 'command-${PREFIX}',
-          NOW(), NOW()
+          creation_owner(NULL, NULL), NOW(), NOW()
         )
       `);
       // A complete registration makes this a terminal projection mismatch

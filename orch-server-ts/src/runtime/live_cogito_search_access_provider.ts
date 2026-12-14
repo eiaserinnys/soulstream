@@ -41,7 +41,7 @@ export function createLiveCogitoSearchAccessProvider(
       ): CogitoSearchResult | null => {
         const sessionId = resultSessionId(result);
         const folderId = resultFolderId(result);
-        if (sessionId === null || folderId === null || !allowedFolderIds.has(folderId)) {
+        if (sessionId === null || !allowedFolderIds.has(folderId ?? "")) {
           return null;
         }
         if (includeFolderId) return result;

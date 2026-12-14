@@ -82,6 +82,7 @@ export const boardHandlers = {
     const service = services(o, c);
     const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id, title, body, x, y, document_id }) => {
       const result = await service.catalog.createMarkdownDocument({
+        actorSessionId:c.callerSessionId??null,
         documentId: document_id,
         folderId: folder_id,
         title,

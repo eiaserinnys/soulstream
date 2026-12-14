@@ -127,6 +127,7 @@ export async function createBoardRoundtripHarness() {
     // Only the disposable harness-owned schema is cleared; no environment DATABASE_URL is used.
     const tables = await h.sql<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname=current_schema()`;
     await h.sql.unsafe(`TRUNCATE ${tables.map(t => '"' + t.tablename.replaceAll('"', '""') + '"').join(",")} RESTART IDENTITY CASCADE`);
+    await h.sql`INSERT INTO users(email,is_admin) VALUES ('board@example.test',true)`;
     const actor = { actorKind: "system" as const, actorSessionId: null, actorUserId: null };
     for (const [id, name, parentFolderId] of [
       ["00000000-0000-4000-8000-000000000001", "A", null],

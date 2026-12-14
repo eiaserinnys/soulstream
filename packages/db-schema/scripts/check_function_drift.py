@@ -82,7 +82,7 @@ def signature(statement: str):
         elif statement[end] == ")":
             depth -= 1
         end += 1
-    raw_args = statement[match.end():end - 1]
+    raw_args = re.sub(r"--[^\n]*", "", statement[match.end():end - 1])
     args = []
     for arg in re.split(r",\s*(?![^()]*\))", raw_args):
         arg = re.split(r"\s+(?:DEFAULT|=)\s*", arg.strip(), maxsplit=1, flags=re.I)[0]
@@ -197,8 +197,16 @@ async def check_drift(
         await conn.execute(f'SET search_path TO "{names[1]}"')
         for name, arguments in sorted(removed):
             await conn.execute(f'DROP FUNCTION IF EXISTS "{name}"({", ".join(arguments)})')
-        for statement in latest.values():
-            await conn.execute(statement)
+        for (name, arguments), statement in latest.items():
+            try:
+                await conn.execute(statement)
+            except asyncpg.InvalidFunctionDefinitionError as exc:
+                # The reference may predate a parameter rename. PostgreSQL
+                # requires a drop before replaying that older definition.
+                if "cannot change name of input parameter" not in str(exc):
+                    raise
+                await conn.execute(f'DROP FUNCTION "{name}"({", ".join(arguments)})')
+                await conn.execute(statement)
         after = await definitions(conn, names[1])
         return [f"function differs: {key}" for key in sorted(before.keys() | after.keys()) if before.get(key) != after.get(key)]
     finally:

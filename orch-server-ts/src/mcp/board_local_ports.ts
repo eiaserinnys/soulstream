@@ -1,3 +1,4 @@
+import {folderPolicy} from "../board/board_access.js";
 import { executeFolderHostOperation } from "../folders/folder_control_plane_host_route.js";
 import { describeFolderOperationError } from "../folders/folder_workspace_routes.js";
 import type { McpHostOptions } from "./types.js";
@@ -28,10 +29,17 @@ export function createBoardLocalPorts(options: McpHostOptions) {
 
   const host = options.board.host;
 
+  const scope=async()=>{
+    const access=await options.cards.resolveAccess();
+    return access.restricted ? folderPolicy(access) : undefined;
+  };
   const store: BoardMcpStore = {
-    getAllFolders: () => folderRead("get_all", async () =>
-      await (await options.folders.serviceProvider()).getAllFolders()),
+    getAllFolders: () => folderRead("get_all", async () => {
+      const policy=await scope();
+      return (await (await options.folders.serviceProvider()).getAllFolders()).filter(f=>!policy||policy.allows(f.id,"view"));
+    }),
     getFolderById: async folderId => {
+      if((await scope())?.allows(folderId,"view")===false)return null;
       try {
         return await folderRead("get_folder", async () =>
           await (await options.folders.serviceProvider()).getFolderById(folderId));
@@ -43,7 +51,7 @@ export function createBoardLocalPorts(options: McpHostOptions) {
     getSessionAssignmentsByIds: sessionIds => folderRead("get_session_assignments", async () =>
       await (await options.folders.serviceProvider()).getSessionAssignmentsByIds(sessionIds)),
     getSession: async id => wire(await options.board.getSession(id)),
-    listFolderItems: params => host.reads.listFolderItems(params),
+    listFolderItems: async params => host.reads.listFolderItems(params,(await scope())?.visible),
     getBoardItemsByFolder: folderId => host.reads.getBoardItemsByFolder(folderId),
     getBoardItemById: boardItemId => host.reads.getBoardItemById(boardItemId),
     getPrimarySessionBoardItem: sessionId => host.reads.getPrimarySessionBoardItem(sessionId),

@@ -58,8 +58,8 @@ describePostgres("omit inline image data backfill", () => {
 
     try {
       await harness.sql`
-        INSERT INTO sessions (session_id, session_type, status)
-        VALUES (${SESSION_ID}, 'codex', 'running')
+        INSERT INTO sessions (created_by_user_id, session_id, session_type, status)
+        VALUES (creation_owner(NULL, NULL), ${SESSION_ID}, 'codex', 'running')
       `;
       await harness.sql`
         INSERT INTO events (session_id, id, event_type, payload, searchable_text)

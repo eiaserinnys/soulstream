@@ -2,7 +2,7 @@ import type { ServiceCaller } from "../auth/service_caller.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 import {
-  isBoardFolderAllowed,
+  isBoardFolderAllowed, folderPolicy,
   normalizeBoardAccess,
   visibleBoardFolderIds,
   type BoardAccess,
@@ -21,6 +21,7 @@ export type SessionAccessPolicyProvider = {
 };
 
 export type SessionAccessRecord = {
+  readonly creator?:string;
   readonly sessionId: string;
   readonly folderId: string | null;
   readonly sessionType?: string | null;
@@ -46,6 +47,7 @@ export type SessionResourceSessionAccessInput = SessionResourceAccessInput & {
 };
 
 export type SessionResourceFolderAccessInput = SessionResourceAccessInput & {
+  readonly action?:"use"|"edit";
   readonly folderId: string | null;
 };
 
@@ -117,7 +119,16 @@ export function createSessionResourceAccessProvider(
         );
       }
       const folders = await options.repository.listFoldersForAccess();
-      requireAllowedFolder(access, folders, session.folderId);
+      const policy=folderPolicy(access);
+      const req=input.request as FastifyRequest;
+      const route=req.routeOptions?.url ?? "";
+      const write=req.method && !["GET","HEAD"].includes(req.method);
+      const move=route.endsWith("/folder") || (req.body && typeof req.body==="object" && Object.hasOwn(req.body,"folderId"));
+      const own=policy && policy.userId===session.creator;
+      if (policy && write && !own && /\/(messages?|respond|intervene|tool-approvals|realtime)(\/|$)/.test(route))
+        throw new SessionResourceAccessError("SESSION_ACCESS_DENIED","Only the session owner may submit a turn",403);
+      requireAllowedFolder(access,folders,session.folderId,!write || route.endsWith("/read-position") ? "view"
+        : req.method==="DELETE" || move ? "manage" : own ? "use":"edit");
     },
     async requireFolderAccess(input) {
       const access = normalizeBoardAccess(
@@ -127,7 +138,7 @@ export function createSessionResourceAccessProvider(
       );
       if (!access.restricted) return;
       const folders = await options.repository.listFoldersForAccess();
-      requireAllowedFolder(access, folders, input.folderId);
+      requireAllowedFolder(access, folders, input.folderId,input.action);
     },
   };
 }
@@ -182,8 +193,9 @@ function requireAllowedFolder(
   access: Required<BoardAccess>,
   folders: readonly BoardAccessFolderRecord[],
   folderId: string | null,
+  action:"view"|"use"|"edit"|"manage"="view",
 ): void {
-  if (!isBoardFolderAllowed(access, folders, folderId)) {
+  if (!isBoardFolderAllowed(access, folders, folderId,action)) {
     throw new SessionResourceAccessError(
       "SESSION_ACCESS_DENIED",
       "Folder access denied",

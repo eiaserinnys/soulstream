@@ -162,6 +162,8 @@ async def test_db(test_database_url: str) -> AsyncIterator[object]:
 
     try:
         await pool.execute(schema_path.read_text(encoding="utf-8"))
+        await pool.execute((Path(__file__).parent / "fixtures" / "owner.sql").read_text(encoding="utf-8"))
+        await pool.execute("SELECT fixture_owner()")
         yield pool
     finally:
         await pool.execute(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE')

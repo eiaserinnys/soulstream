@@ -8,7 +8,7 @@ import type {
   CardCommentAttachmentUploadResult,
   FolderRouteOptions,
 } from "../folders/folder_routes.js";
-import { isBoardFolderAllowed, normalizeBoardAccess, type BoardAccess } from "../board/board_access.js";
+import { folderPolicy, isBoardFolderAllowed, normalizeBoardAccess, type BoardAccess } from "../board/board_access.js";
 import { filterFolders } from "../folders/folder_route_access.js";
 import { serializeCardRow } from "../folders/folder_contracts.js";
 import { describeFolderOperationError } from "../folders/folder_workspace_routes.js";
@@ -97,14 +97,18 @@ export async function mutateCardRouteBody(options: CardRouteBodyOptions, operati
   const folderAccess = () => loading ??= loadFolderAccess(options, resolveAccess);
   const assertBodyFolder = async () => {
     const folderId = z.string().min(1).parse(body.folderId);
-    assertCardFolder(await folderAccess(), folderId);
+    assertCardFolder(await folderAccess(), folderId,operation==="create_card" && !body.assignee ? "use":"edit");
   };
   let target: CardTarget | null = null;
   if (operation === "create_card") await assertBodyFolder();
   else {
     target = await readCardTarget(service, cardId!);
     if (!target) throw new CardNotFoundError();
-    assertCardFolder(await folderAccess(), target.folder_id);
+    const scope = await folderAccess();
+    const own = !!target.created_by_user_id && target.created_by_user_id===folderPolicy(scope.access)?.userId;
+    if (operation==="answer_card_question" && scope.access.restricted && !own) throw folderAccessDeniedError();
+    const control = ["set_card_status","answer_card_question","add_card_comment","start_card_work"].includes(operation);
+    assertCardFolder(scope,target.folder_id,operation==="move_card" || body.archived===true ? "manage" : own && control ? "use":"edit");
   }
   if (operation === "move_card") await assertBodyFolder();
   // Laziness preserves the existing request's access checks before actor authentication.
@@ -189,11 +193,11 @@ function allowedFolderIdsOf({ access, folders }: FolderAccess): readonly string[
   return access.restricted ? filterFolders(access, folders).map(folder => folder.id) : null;
 }
 const folderAccessDeniedError = () => Object.assign(new Error("Folder access denied"), { statusCode: 403, code: "FOLDER_ACCESS_DENIED" });
-export async function allowed(options: CardRouteBodyOptions, resolveAccess: ResolveAccess, folderId: string) {
-  assertCardFolder(await loadFolderAccess(options, resolveAccess), folderId);
+export async function allowed(options: CardRouteBodyOptions, resolveAccess: ResolveAccess, folderId: string,action:"view"|"use"|"edit"|"manage"="view") {
+  assertCardFolder(await loadFolderAccess(options, resolveAccess), folderId,action);
 }
-function assertCardFolder({ access, folders }: FolderAccess, folderId: string) {
-  if (!isBoardFolderAllowed(access, folders, folderId)) throw folderAccessDeniedError();
+function assertCardFolder({ access, folders }: FolderAccess, folderId: string,action:"view"|"use"|"edit"|"manage"="view") {
+  if (!isBoardFolderAllowed(access, folders, folderId,action)) throw folderAccessDeniedError();
   if (folderId === "claude" || folderId === "llm")
     throw Object.assign(new Error("System folders cannot own cards"), { statusCode: 403 });
 }

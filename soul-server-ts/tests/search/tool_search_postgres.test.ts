@@ -32,10 +32,10 @@ describePostgres("tool event PostgreSQL search integration", () => {
     configureTestSessionDataHost(db, harness.sql);
     await harness.sql`
       INSERT INTO sessions (
-        session_id, display_name, status, session_type, agent_id,
+        created_by_user_id, session_id, display_name, status, session_type, agent_id,
         created_at, updated_at
       ) VALUES (
-        'tool-search-session', 'Tool Search', 'completed', 'llm',
+        creation_owner(NULL, NULL), 'tool-search-session', 'Tool Search', 'completed', 'llm',
         'agent-q_codex', NOW(), NOW()
       )
     `;
@@ -170,11 +170,11 @@ describePostgres("tool event PostgreSQL search integration", () => {
     const query = "cn-characters cn-followups cn-support cn-synopsis glossary-zh-fill glossary-mirror-from-shay retire-glossary-gsheet-sync cn-term-alignment";
     await harness!.sql`
       INSERT INTO sessions (
-        session_id, display_name, status, session_type, agent_id,
+        created_by_user_id, session_id, display_name, status, session_type, agent_id,
         created_at, updated_at
       ) VALUES
-        ('9e75020a-efce-4e45-bc95-0f50e4ae9fe4', 'MCP search work', 'completed', 'llm', 'agent-q_codex', NOW(), NOW()),
-        ('fe465d6b-ed53-4df0-a092-5ed1256e237f', 'MCP search diagnostic', 'completed', 'llm', 'agent-q_codex', NOW(), NOW())
+        (creation_owner(NULL, NULL), '9e75020a-efce-4e45-bc95-0f50e4ae9fe4', 'MCP search work', 'completed', 'llm', 'agent-q_codex', NOW(), NOW()),
+        (creation_owner(NULL, NULL), 'fe465d6b-ed53-4df0-a092-5ed1256e237f', 'MCP search diagnostic', 'completed', 'llm', 'agent-q_codex', NOW(), NOW())
     `;
     await appendTestEvent(harness!.sql, {
       sessionId: "9e75020a-efce-4e45-bc95-0f50e4ae9fe4",

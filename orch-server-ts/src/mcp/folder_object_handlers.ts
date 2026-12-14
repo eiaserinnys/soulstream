@@ -13,15 +13,15 @@ export const folderObjectHandlers = {
     parentFolderId: a.parent_folder_id, name: a.name, description: a.description,
     initialContext: a.initial_context, sortOrder: a.sort_order, idempotencyKey: a.idempotency_key,
   }),
-  list_child_folders: (o, a) => query(o.folders, "list_child_folders", {
-    folderId: a.folder_id ?? null, includeArchived: a.include_archived, limit: a.limit, cursor: a.cursor,
+  list_child_folders: async (o, a) => query(o.folders, "list_child_folders", {
+    visibleFolderIds:await cardAllowedFolderIds(o.cards,o.cards.resolveAccess), folderId: a.folder_id ?? null, includeArchived: a.include_archived, limit: a.limit, cursor: a.cursor,
   }),
   get_folder: async (o, a) => {
     const allowedFolderIds = await cardAllowedFolderIds(o.cards,o.cards.resolveAccess);
     if (allowedFolderIds !== null && !allowedFolderIds.includes(String(a.folder_id)))
       return errorResult("Folder access denied");
     return query(o.folders, "get_folder", {
-      folderId: a.folder_id, view: a.view, cardId: a.card_id, allowedFolderIds,
+      folderId: a.folder_id, view: a.view, cardId: a.card_id, visibleFolderIds:allowedFolderIds,
       includeArchived: a.include_archived, limit: a.limit, cursor: a.cursor,
     });
   },

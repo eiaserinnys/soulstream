@@ -187,7 +187,7 @@ async function resolveScope(
     }
     const allFolders = await options.folderProvider.listFolders();
     const visibleFolders = filterFolders(access, allFolders);
-    if (access.restricted && visibleFolders.length === 0) {
+    if (access.restricted && visibleFolders.length === 0 && !access.allowedFolderIds.includes("")) {
       reply.code(403).send(ACCESS_DENIED);
       return null;
     }

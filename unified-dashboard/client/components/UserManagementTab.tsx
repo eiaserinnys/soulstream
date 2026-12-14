@@ -1,3 +1,4 @@
+import {RolesAndGroups,saveAssignments,type Catalog} from "./RolesAndGroups";
 import { useTranslation } from "react-i18next";
 import { adminTranslation, type AdminTranslate } from "./config/admin-translation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -28,11 +29,12 @@ import {
 } from "@seosoyoung/soul-ui";
 
 interface DashboardUser {
+  id:string;
   disabled: boolean;
   email: string;
   displayName: string | null;
   isAdmin: boolean;
-  allowedFolderIds: string[];
+  roleIds: string[];
   createdAt: string;
   createdBy: string | null;
 }
@@ -43,7 +45,7 @@ interface FolderSummary {
   parentFolderId?: string | null;
 }
 
-interface UsersResponse {
+interface UsersResponse extends Catalog {
   users: DashboardUser[];
   folders: FolderSummary[];
 }
@@ -53,7 +55,7 @@ interface UserFormState {
   email: string;
   displayName: string;
   isAdmin: boolean;
-  allowedFolderIds: string[];
+  roleIds: string[];
 }
 
 const EMPTY_FORM: UserFormState = {
@@ -61,7 +63,7 @@ const EMPTY_FORM: UserFormState = {
   email: "",
   displayName: "",
   isAdmin: false,
-  allowedFolderIds: [],
+  roleIds: [],
 };
 
 export function UserManagementTab({ request = fetch, initialEditor }: { initialEditor?: "create" | "edit"; request?: typeof fetch } = {}) {
@@ -70,6 +72,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
   const saveInFlight = useRef(false);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [users, setUsers] = useState<DashboardUser[]>([]);
+  const [catalog,setCatalog]=useState<Catalog>({roles:[],groups:[],assignments:[]});
   const [folders, setFolders] = useState<FolderSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -80,8 +83,8 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
   const [form, setForm] = useState<UserFormState>(EMPTY_FORM);
 
   const folderById = useMemo(
-    () => new Map(folders.map((folder) => [folder.id, folder])),
-    [folders],
+    () => new Map(catalog.roles.map((folder) => [folder.id, folder])),
+    [catalog.roles],
   );
 
   const load = async () => {
@@ -92,7 +95,8 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
       const res = await request("/api/admin/users", { credentials: "same-origin" });
       if (!res.ok) throw new Error(await readError(res));
       const data = (await res.json()) as UsersResponse;
-      setUsers(data.users ?? []);
+      setCatalog({roles:data.roles??[],groups:data.groups??[],assignments:data.assignments??[]});
+      setUsers((data.users??[]).map(user=>({...user,roleIds:user.roleIds??[]})));
       setFolders(data.folders ?? []);
     } catch (err) {
       setLoadError(err instanceof Error ? { detail: err.message } : {});
@@ -120,7 +124,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
       displayName: user.displayName ?? "",
       isAdmin: user.isAdmin,
       disabled: user.disabled ?? false,
-      allowedFolderIds: user.allowedFolderIds,
+      roleIds: user.roleIds,
     });
     setEditorOpen(true);
   };
@@ -137,7 +141,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
         email: form.email.trim(),
         displayName: form.displayName.trim() || null,
         isAdmin: form.isAdmin,
-        allowedFolderIds: form.allowedFolderIds,
+
       };
       const url = editingEmail
         ? `/api/admin/users/${encodeURIComponent(editingEmail)}`
@@ -150,10 +154,16 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
           displayName: body.displayName,
           isAdmin: body.isAdmin,
           disabled: form.disabled,
-          allowedFolderIds: body.allowedFolderIds,
+
         } : body),
       });
       if (!res.ok) throw new Error(await readError(res));
+      const {user}=await res.json();
+      const previous=users.find(u=>u.email===editingEmail)?.roleIds??[];
+      if (JSON.stringify(previous)!==JSON.stringify(form.roleIds)) {
+        setEditingEmail(user.email);
+        await saveAssignments(request,"user",user.id,form.roleIds,t("admin.users.saveRolesError"));
+      }
       setEditorOpen(false);
       await load();
     } catch (err) {
@@ -180,10 +190,10 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
 
   const toggleFolder = (folderId: string) => {
     setForm((current) => {
-      const next = new Set(current.allowedFolderIds);
+      const next = new Set(current.roleIds);
       if (next.has(folderId)) next.delete(folderId);
       else next.add(folderId);
-      return { ...current, allowedFolderIds: Array.from(next) };
+      return { ...current, roleIds: Array.from(next) };
     });
   };
 
@@ -200,6 +210,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
         </Button>
       </div>
 
+      <RolesAndGroups catalog={catalog} folders={folders} users={users} request={request} reload={load}/>
       {error && (
         <div data-v3-selectable-content="true" className="rounded-floor border border-accent-red/40 bg-accent-red/10 px-3 py-2 text-sm text-destructive-foreground">
           {error}
@@ -215,7 +226,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
             <TableRow>
               <TableHead>{t("admin.users.email")}</TableHead>
               <TableHead className="w-24">{t("admin.users.permissions")}</TableHead>
-              <TableHead>{t("admin.users.folders")}</TableHead>
+              <TableHead>{t("admin.users.directLabel")}</TableHead>
               <TableHead className="w-24 text-right">{t("admin.users.actions")}</TableHead>
             </TableRow>
           </TableHeader>
@@ -306,25 +317,25 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
                   onCheckedChange={(checked) => setForm((current) => ({ ...current, disabled: Boolean(checked) }))} />
               </div>}
               <div className={cn("space-y-2", form.isAdmin && "opacity-50")}>
-                <div className="text-sm font-medium text-muted-foreground">{t("admin.users.folders")}</div>
-                <p className="text-sm text-muted-foreground">{form.isAdmin ? t("admin.users.adminAccess") : form.allowedFolderIds.length === 0 ? t("admin.users.allAccess") : t("admin.users.selectedAccess")}</p>
+                <div className="text-sm font-medium text-muted-foreground">{t("admin.users.directLabel")}</div>
+                <p className="text-sm text-muted-foreground">{form.isAdmin ? t("admin.users.adminAccess") : t("admin.users.directRoles")}</p>
                 <ScrollArea className="h-48 rounded-floor border border-border">
                   <div className="space-y-1 p-2">
-                    {folders.map((folder) => (
+                    {catalog.roles.map((folder) => (
                       <label
                         key={folder.id}
                         className="flex cursor-pointer items-center gap-2 rounded-floor px-2 py-1.5 text-sm hover:bg-muted/40"
                       >
                         <Checkbox
-                          checked={form.allowedFolderIds.includes(folder.id)}
+                          checked={form.roleIds.includes(folder.id)}
                           disabled={saving || form.isAdmin}
                           onCheckedChange={() => toggleFolder(folder.id)}
                         />
                         <span className="min-w-0 truncate">{folder.name}</span>
                       </label>
                     ))}
-                    {folders.length === 0 && (
-                      <div className="py-8 text-center text-sm text-muted-foreground">{t("admin.users.noFolders")}</div>
+                    {catalog.roles.length === 0 && (
+                      <div className="py-8 text-center text-sm text-muted-foreground">{t("admin.users.noRoles")}</div>
                     )}
                   </div>
                 </ScrollArea>
@@ -353,16 +364,16 @@ function FolderBadges({
   folderById: Map<string, FolderSummary>;
 }) {
   const { t } = useTranslation();
-  if (user.isAdmin || user.allowedFolderIds.length === 0) {
-    return <span className="text-xs text-muted-foreground">{t("admin.users.all")}</span>;
+  if (user.isAdmin || user.roleIds.length === 0) {
+    return <span className="text-xs text-muted-foreground">{user.isAdmin ? t("admin.users.all") : t("admin.users.noDirectRoles")}</span>;
   }
   return (
     <div className="flex flex-wrap gap-1">
-      {user.allowedFolderIds.map((folderId) => {
+      {user.roleIds.map((folderId) => {
         const folder = folderById.get(folderId);
         return (
           <Badge key={folderId} variant={folder ? "secondary" : "outline"} size="sm">
-            {folder?.name ?? t("admin.users.deletedFolder")}
+            {folder?.name ?? t("admin.users.removedRole")}
           </Badge>
         );
       })}

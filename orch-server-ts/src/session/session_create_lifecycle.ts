@@ -1,3 +1,4 @@
+import {folderPolicy} from "../board/board_access.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import type { ServiceCaller } from "../auth/service_caller.js";
 import type { FastifyRequest } from "fastify";
@@ -93,13 +94,14 @@ async function prepareSessionCreate(
   });
   if (access.restricted) {
     let folderId = nonEmptyStringOrNull(payload.folderId);
-    if (folderId === null) {
+    if (folderId === null && !folderPolicy(access)) {
       folderId = firstAllowedSessionFolderId(access, await options.boardItems.listFolders());
       if (folderId !== null) payload.folderId = folderId;
     }
     await options.access.requireFolderAccess({
       request: input.request,
       accessEmail,
+      action:"use",
       folderId,
     });
   }

@@ -13,10 +13,10 @@ import { SettingsSection } from '../SettingsSection';
 import { useSettingsSaveScope } from '../SettingsWorkspaceContext';
 import { useRecordsStyles } from './recordsStyles';
 
-interface Draft { email: string; displayName: string; isAdmin: boolean; disabled: boolean; allowedFolderIds: string[] }
+interface Draft { email: string; displayName: string; isAdmin: boolean; disabled: boolean; roleIds: string[] }
 
 const toDraft = (user?: DashboardUser): Draft => ({
-  email: user?.email ?? '', displayName: user?.displayName ?? '', isAdmin: user?.isAdmin ?? false, disabled: (user as (DashboardUser & { disabled?: boolean }) | undefined)?.disabled ?? false, allowedFolderIds: user?.allowedFolderIds ?? [],
+  email: user?.email ?? '', displayName: user?.displayName ?? '', isAdmin: user?.isAdmin ?? false, disabled: (user as (DashboardUser & { disabled?: boolean }) | undefined)?.disabled ?? false, roleIds: user?.roleIds ?? [],
 });
 
 const outcome = (errors: string[]) => ({ errors, conflict: false, saved: false, reload: () => undefined });
@@ -62,9 +62,15 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
   }
   function save() {
     if (!user && !draft.email.trim()) { setEmailMissing(true); return; }
-    const body = { displayName: draft.displayName.trim() || null, isAdmin: draft.isAdmin, allowedFolderIds: draft.allowedFolderIds, ...(user && draft.disabled !== saved.disabled ? { disabled: draft.disabled } : {}) };
+    const body = { displayName: draft.displayName.trim() || null, isAdmin: draft.isAdmin, ...(user && draft.disabled !== saved.disabled ? { disabled: draft.disabled } : {}) };
     const api = createApiClient(serverUrl);
-    return run('save', () => user ? api.updateAdminUser(user.email, body) : api.createAdminUser({ email: draft.email.trim(), ...body }), setErrors);
+    return run('save', async () => {
+      const rolesChanged = JSON.stringify(saved.roleIds) !== JSON.stringify(draft.roleIds);
+      const profileChanged = draft.displayName !== saved.displayName || draft.isAdmin !== saved.isAdmin || draft.disabled !== saved.disabled;
+      const target = user ?? (await api.createAdminUser({ email: draft.email.trim(), ...body })).user;
+      if (user && profileChanged) await api.updateAdminUser(user.email, body);
+      if (rolesChanged) await api.assignUserRoles(target.id, draft.roleIds);
+    }, setErrors);
   }
   const confirmRemove = (target: string) => Alert.alert(translate('app-settings:recordsSettings.deleteUser'), translate('admin:users.confirmRemove', { email: target }), [
     { text: translate('ui:common.cancel'), style: 'cancel' },
@@ -77,9 +83,8 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
   });
 
   if (email !== undefined && !user) return <SettingsNotice text={translate('admin:users.empty')} />;
-  const access = draft.isAdmin ? 'adminAccess' : draft.allowedFolderIds.length ? 'selectedAccess' : 'allAccess';
   const toggle = (id: string) => change({
-    allowedFolderIds: draft.allowedFolderIds.includes(id) ? draft.allowedFolderIds.filter(item => item !== id) : [...draft.allowedFolderIds, id],
+    roleIds: draft.roleIds.includes(id) ? draft.roleIds.filter(item => item !== id) : [...draft.roleIds, id],
   });
 
   return <View ref={editorRef} focusable testID="user-editor" accessibilityLabel={translate(user ? 'admin:users.edit' : 'admin:users.create')}>
@@ -96,13 +101,13 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
           onValueChange={isAdmin => change({ isAdmin })} />
         {user ? <SettingsToggleRow testID="user-disabled" label={translate('admin:users.disabled', { defaultValue: 'Disabled' })} value={draft.disabled} divider={false}
           onValueChange={disabled => change({ disabled })} /> : null}
-        <SettingsField label={translate('admin:users.folders')}>
-          <Text testID="user-folder-access" style={styles.meta}>{translate(`admin:users.${access}`)}</Text>
-          {data.folders.length ? <View testID="user-folders">
-            {data.folders.map((folder, index) => <SettingsCheckRow key={folder.id} testID={`user-folder-${folder.id}`} label={folder.name}
-              checked={draft.allowedFolderIds.includes(folder.id)} disabled={draft.isAdmin}
-              divider={index < data.folders.length - 1} onPress={() => toggle(folder.id)} />)}
-          </View> : <SettingsNotice text={translate('admin:users.noFolders')} />}
+        <SettingsField label={translate('admin:users.roles')}>
+          <Text testID="user-role-access" style={styles.meta}>{draft.isAdmin ? translate('admin:users.adminAccess') : translate('admin:users.directRoles')}</Text>
+          {data.roles.length ? <View testID="user-roles">
+            {data.roles.map((folder, index) => <SettingsCheckRow key={folder.id} testID={`user-role-${folder.id}`} label={folder.name}
+              checked={draft.roleIds.includes(folder.id)} disabled={draft.isAdmin}
+              divider={index < data.roles.length - 1} onPress={() => toggle(folder.id)} />)}
+          </View> : <SettingsNotice text={translate('admin:users.noRoles')} />}
         </SettingsField>
         <SettingsSaveResult setting={outcome(errors)} testID="user-editor" />
       </SettingsFormGroup>

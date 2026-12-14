@@ -19,6 +19,7 @@ let harness: FullSchemaPostgresHarness;
 
 beforeEach(async () => {
   harness = await createFullSchemaPostgresHarness();
+  await harness.sql`INSERT INTO users(email) VALUES ('owner@example.com')`;
 });
 
 afterEach(async () => {

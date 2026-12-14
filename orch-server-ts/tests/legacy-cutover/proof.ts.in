@@ -1,0 +1,176 @@
+import Fastify, { type FastifyRequest } from "fastify";
+import { expect, it } from "vitest";
+import postgres from "postgres";
+import { startPostgresTestContainer } from "../../../packages/db-schema/scripts/postgres-test-container.mjs";
+import { readFileSync } from "node:fs";
+import { registerAdminUsersRoutes } from "./legacy-admin.js";
+import {
+  createLiveAdminUsersRepository,
+  createLiveAdminUsersRouteProvider,
+} from "./legacy-provider.js";
+import { createIdentityAwareAdminUsersRepository } from "../../src/runtime/live_admin_users_route_provider.js";
+import { createLiveDashboardAccessProvider } from "../../src/runtime/live_dashboard_access_provider.js";
+import { registerFolderRoutes } from "../../src/folders/folder_routes.js";
+import { configWith } from "../orch_test_config.js";
+import { folderPolicy } from "../../src/board/board_access.js";
+it("#899 legacy admin routes on 020 and HTTP access after 022", async () => {
+  const container = startPostgresTestContainer({
+    user: "tester",
+    password: "tester",
+    database: "cutover_test",
+  });
+  const sql = postgres(
+    "postgres://tester:tester@127.0.0.1:" + container.port + "/cutover_test",
+    { max: 1, onnotice: () => {} },
+  );
+  const cleanup = async () => {
+    await sql.end();
+    container.stop();
+  };
+  const old = Fastify(),
+    app = Fastify();
+  try {
+    for (let i = 0; ; i++) {
+      try {
+        await sql`select 1`;
+        break;
+      } catch (e) {
+        if (i >= 50) throw e;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }
+    await sql.unsafe(
+      readFileSync(new URL("./020.sql", import.meta.url), "utf8"),
+    );
+    await sql`insert into users(email,is_admin) values('admin@test',true),('limited@test',false)`;
+    await sql`insert into folders(id,name) values('F1','F1'),('F2','F2'),('F3','F3')`;
+    await sql`insert into users(email,is_admin,allowed_folder_ids) values('u@example.test',false,'{F1,F2}'),('v@example.test',false,'{}'),('w@example.test',true,'{}')`;
+    await sql.unsafe(`
+ insert into sessions(session_id,metadata,created_by_user_id) select 'array','{"caller_info":{"source":"browser","email":"limited@test"}}',id from users where email='limited@test';
+ insert into roles(name,migration_owner_user_id) select 'Migrated folders: u@example.test',id from users where email='u@example.test';
+ insert into role_entries(role_id,resource_kind,resource_id,level) select r.id,'folder',f.id,'manage' from roles r cross join folders f where r.migration_owner_user_id is not null and f.id in ('F1','F2');
+ insert into role_assignments(role_id,principal_kind,principal_id) select id,'user',migration_owner_user_id from roles where migration_owner_user_id is not null;
+ `);
+    expect(
+      await sql`select resource_id from role_entries where resource_id='F2'`,
+    ).toEqual([{ resource_id: "F2" }]);
+    await sql.unsafe(
+      readFileSync(
+        new URL(
+          "../../../packages/db-schema/sql/migrations/021_directory.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    const sqlResolver = { resolveSql: async () => sql } as never;
+    const [custom] =
+      await sql`insert into roles(name) values('custom') returning *`;
+    registerAdminUsersRoutes(old, {
+      provider: createLiveAdminUsersRouteProvider({
+        repository: createLiveAdminUsersRepository({ sqlResolver }),
+        currentEmail: () => "admin@test",
+        isAdminEmail: () => true,
+        listFolders: () => [],
+        broadcastAccessChange: () => {},
+      }),
+    });
+    for (const [who, payload] of [
+      ["u", { allowedFolderIds: ["F1", "F3"] }],
+      ["v", { isAdmin: true }],
+      ["w", { isAdmin: false, allowedFolderIds: ["F1"] }],
+    ] as const) {
+      const r = await old.inject({
+        method: "PATCH",
+        url: "/api/admin/users/" + who + "@example.test",
+        payload,
+      });
+      expect(r.statusCode, r.body).toBe(200);
+    }
+    await sql`INSERT INTO sessions(session_id,predecessor_session_id) VALUES ('post020','array')`;
+    await sql.begin((tx) =>
+      tx.unsafe(
+        readFileSync(
+          new URL(
+            "../../../packages/db-schema/sql/migrations/022_role_cutover.sql",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      ),
+    );
+    await sql`update sessions set folder_id='F1' where session_id='post020'`;
+    await sql`select board_seed_items('F1')`;
+    expect(
+      await sql`select u.email from board_items i join users u on u.id=i.created_by_user_id where item_id='post020'`,
+    ).toEqual([{ email: "limited@test" }]);
+    expect(
+      await sql`select pronargs from pg_proc where proname='session_register_with_model_preset' and pronamespace=current_schema()::regnamespace`,
+    ).toEqual([{ pronargs: 19 }]);
+    expect(await sql`select * from roles where name='custom'`).toEqual([
+      custom,
+    ]);
+    expect(
+      await sql`select email from sessions join users on users.id=created_by_user_id where session_id='post020'`,
+    ).toEqual([{ email: "limited@test" }]);
+    const repository = createIdentityAwareAdminUsersRepository({ sqlResolver });
+    let who = "u";
+    const accessProvider = createLiveDashboardAccessProvider({
+      repository,
+      nodeCredentials: null,
+      configProvider: configWith({
+        environment: "production",
+        dashboard_admin_password: "password",
+      }),
+      jwt: {
+        issueToken: async () => "",
+        verifyToken: async () => ({ email: who + "@example.test" }),
+      },
+    });
+    const ids = ["F1", "F2", "F3"],
+      headers = { cookie: "soul_dashboard_auth=fixture" };
+    registerFolderRoutes(app, {
+      accessProvider,
+      nodeCredentials: null,
+      provider: {
+        listFolders: async () => ids.map((id) => ({ id, name: id })),
+        listSessionAssignments: async () => ({}),
+      },
+      cardServiceProvider: async () =>
+        ({
+          getFolder: async (id: string) => ({ folder: { id }, cards: [] }),
+        }) as never,
+    });
+    for (const [user, expected] of [
+      ["u", ["F1", "F3"]],
+      ["v", ids],
+      ["w", ["F1"]],
+    ] as const) {
+      who = user;
+      const access = await accessProvider.resolveAccess({
+        headers,
+      } as FastifyRequest);
+      expect(await accessProvider.isAdminEmail(user + "@example.test")).toBe(
+        user === "v",
+      );
+      expect(
+        (await app.inject({ url: "/api/folders", headers }))
+          .json()
+          .folders.map((f: { id: string }) => f.id),
+      ).toEqual(expected);
+      for (const id of ids) {
+        const ok = (expected as readonly string[]).includes(id);
+        expect(
+          !access.restricted || folderPolicy(access)!.allows(id, "manage"),
+        ).toBe(ok);
+        expect(
+          (await app.inject({ url: "/api/folders/" + id, headers })).statusCode,
+        ).toBe(ok ? 200 : 403);
+      }
+    }
+  } finally {
+    await old.close();
+    await app.close();
+    await cleanup();
+  }
+}, 60000);

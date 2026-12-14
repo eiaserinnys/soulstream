@@ -139,7 +139,7 @@ export function createPersistentContextService(options: {
         const sessionSearchCandidates = uniqueSessionCandidates(
           (searched.session_results ?? []).filter((session) => {
             const folderId = stringField(session, "folder_id", "folderId");
-            return folderId !== null && raw.allowedFolderIds.includes(folderId);
+            return raw.allowedFolderIds.includes(folderId ?? "");
           }),
           input.sessionId,
         ).slice(0, 15);

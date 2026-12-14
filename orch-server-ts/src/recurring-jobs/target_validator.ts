@@ -1,6 +1,4 @@
 import {
-  isBoardFolderAllowed,
-  normalizeBoardAccess,
   type BoardAccessFolderRecord,
 } from "../board/board_access.js";
 import {
@@ -86,14 +84,8 @@ export function createRecurringJobTargetValidator(
       throw new RecurringJobError("ARCHIVED", "Target folder is archived.", 409);
     }
     const user = await options.findUserByEmail(actor.ownerEmail);
-    const access = normalizeBoardAccess(
-      user === null
-        ? { restricted: true, allowedFolderIds: [] }
-        : user.isAdmin || user.allowedFolderIds.length === 0
-          ? { restricted: false }
-          : { restricted: true, allowedFolderIds: user.allowedFolderIds },
-    );
-    if (!isBoardFolderAllowed(access, folders, target.folderId)) {
+
+    if (user?.disabled || !(user?.isAdmin || user?.policy?.allows(target.folderId,"use"))) {
       throw new RecurringJobError("FORBIDDEN", "Target folder access is not allowed.", 403);
     }
 

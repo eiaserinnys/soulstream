@@ -89,7 +89,7 @@ describe("bulk_set_card_status", () => {
 
   it("keeps the other cards moving when one card is refused", async () => {
     const first = await queuedCard("첫 카드");
-    const refused = await queuedCard("사람 담당 카드", { kind: "human", userId: "director" });
+    const refused = await queuedCard("사람 담당 카드", { kind: "human", userId: (await h.sql`SELECT id FROM users WHERE is_admin LIMIT 1`)[0]!.id });
     const last = await queuedCard("마지막 카드", { kind: "session", sessionId: "spare" });
     const ids = [first, refused, last].map(card => card.operation.target_id);
 

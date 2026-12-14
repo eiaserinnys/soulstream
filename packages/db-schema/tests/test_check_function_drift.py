@@ -96,3 +96,11 @@ DROP FUNCTION IF EXISTS obsolete(integer);
     definitions, removed = drift.migration_effects(migrations)
     assert ("renamed", ("text",)) in definitions
     assert removed == {("f", ("text",)), ("obsolete", ("integer",))}
+
+
+def test_drop_matches_signature_with_commas_in_parameter_comments():
+    migrations = ["""CREATE FUNCTION f(p_id text,
+        -- Optional, appended last, to keep old callers working.
+        p_actor text DEFAULT NULL) RETURNS text AS $$ SELECT p_id $$ LANGUAGE sql;
+        DROP FUNCTION f(text, text);"""]
+    assert drift.latest_functions(migrations) == {}

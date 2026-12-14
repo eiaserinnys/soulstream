@@ -27,24 +27,30 @@ it("refuses deletion of owners and assignees but deletes an unreferenced user", 
       }),
     });
     await sql`insert into users(email) values
-      ('creator@example.test'), ('assigned@example.test'), ('free@example.test')`;
+      ('creator@example.test'), ('assigned@example.test'), ('free@example.test'), ('session@example.test'), ('card@example.test')`;
     await sql`insert into folders(id,name,created_by_user_id)
       select 'f','Folder',id from users where email='creator@example.test'`;
-    await sql`insert into cards(id,folder_id,position_key,title,assignee_user_uuid)
-      select 'c','f','a','Card',id from users where email='assigned@example.test'`;
+    await sql`insert into cards(id,folder_id,position_key,title,assignee_user_id,created_by_user_id)
+      select 'c','f','a','Card',id,(select id from users where email='creator@example.test') from users where email='assigned@example.test'`;
+    await sql`insert into sessions(session_id,created_by_user_id)
+      select 'owned',id from users where email='session@example.test'`;
+    await sql`insert into cards(id,folder_id,position_key,title,created_by_user_id)
+      select 'owned','f','b','Owned',id from users where email='card@example.test'`;
     const references = () => sql`
       select creator.email as owner, assigned.email as assignee from folders f
       join cards c on c.folder_id=f.id join users creator on creator.id=f.created_by_user_id
-      join users assigned on assigned.id=c.assignee_user_uuid where c.id='c'`;
+      join users assigned on assigned.id=c.assignee_user_id where c.id='c'`;
     const remove = (name: string) => app.inject({
       method: "DELETE", url: `/api/admin/users/${name}@example.test`,
     });
-    for (const name of ["creator", "assigned"]) {
+    for (const name of ["creator", "assigned", "session", "card"]) {
       const response = await remove(name);
       expect(response.statusCode).toBe(409);
       expect(response.json()).toEqual({
         detail: "This user is still referenced by existing records. Disable the user instead.",
       });
+      expect(await sql`select session_id from sessions where session_id='owned'`).toHaveLength(1);
+      expect(await sql`select id from cards where id='owned'`).toHaveLength(1);
       expect(await references()).toEqual([
         { owner: "creator@example.test", assignee: "assigned@example.test" },
       ]);

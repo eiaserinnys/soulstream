@@ -138,7 +138,8 @@ export class SessionMutationRepository {
           ${review.reviewState},
           ${sanitizedInput.predecessorSessionId},
           ${sanitizedInput.modelPreset ?? null}, ${sanitizedInput.model ?? null},
-          ${sanitizedInput.reasoningEffort ?? null}
+          ${sanitizedInput.reasoningEffort ?? null},
+            ${sanitizedInput.callerInfo?.email ?? null}::text
         )
       `;
       if (sanitizedInput.cardId !== undefined) await sql`UPDATE sessions SET card_id=${sanitizedInput.cardId} WHERE session_id=${sanitizedInput.sessionId}`;
@@ -243,7 +244,8 @@ export class SessionMutationRepository {
             ${review.reviewRequired}, ${review.reviewState},
             ${sanitizedInput.predecessorSessionId},
             ${sanitizedInput.modelPreset ?? null}, ${sanitizedInput.model ?? null},
-            ${sanitizedInput.reasoningEffort ?? null}
+            ${sanitizedInput.reasoningEffort ?? null},
+            ${sanitizedInput.callerInfo?.email ?? null}::text
           )
         `;
         await sql`

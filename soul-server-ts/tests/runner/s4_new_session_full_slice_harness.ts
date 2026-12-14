@@ -177,9 +177,9 @@ export class ProductionFullSliceHarness {
     if (this.scenario === "S8") {
       await this.postgres.sql`
         INSERT INTO sessions (
-          session_id, node_id, session_type, status, agent_id
+          created_by_user_id, session_id, node_id, session_type, status, agent_id
         ) VALUES (
-          ${CALLER_SESSION_ID}, 'full-slice-offline-node', 'codex',
+          creation_owner(NULL, NULL), ${CALLER_SESSION_ID}, 'full-slice-offline-node', 'codex',
           'completed', 'full-slice-caller'
         )
       `;

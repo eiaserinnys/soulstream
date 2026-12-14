@@ -194,11 +194,11 @@ async function runCase(
     assertObservation(await harness.run(async sessionId => {
       // Initial input has no cards. Stage independently defined current data only
       // after its execute probe, so reusing that initial snapshot is observable.
-      await postgres.sql`INSERT INTO folders(id,name) VALUES ('snapshot-folder','현황 fixture')`;
-      await postgres.sql`INSERT INTO sessions(session_id,status) VALUES ('other-card-owner','running')`;
-      await postgres.sql`INSERT INTO cards(id,folder_id,position_key,title,request,status,version,assignee_session_id) VALUES
-        ('current-card','snapshot-folder','1','최신 카드','최신 지시','running',17,${sessionId}),
-        ('foreign-card','snapshot-folder','2','다른 담당 비공개','다른 담당 지시','running',91,'other-card-owner')`;
+      await postgres.sql`INSERT INTO folders(created_by_user_id, id,name) VALUES (creation_owner(NULL, NULL), 'snapshot-folder','현황 fixture')`;
+      await postgres.sql`INSERT INTO sessions(created_by_user_id, session_id,status) VALUES (creation_owner(NULL, NULL), 'other-card-owner','running')`;
+      await postgres.sql`INSERT INTO cards(created_by_user_id, id,folder_id,position_key,title,request,status,version,assignee_session_id) VALUES
+        (creation_owner(NULL, NULL), 'current-card','snapshot-folder','1','최신 카드','최신 지시','running',17,${sessionId}),
+        (creation_owner(NULL, NULL), 'foreign-card','snapshot-folder','2','다른 담당 비공개','다른 담당 지시','running',91,'other-card-owner')`;
       if (scenario === 'S6') await postgres.sql`UPDATE cards SET status='done',version=18 WHERE id='current-card'`;
     }));
   }, [() => harness?.cleanup(), () => postgres.cleanup()]);

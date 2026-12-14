@@ -118,14 +118,14 @@ async function dispatchWorkspace(options: FolderControlPlaneHostRouteOptions, op
     body.view as string | undefined,
     true,
     { includeArchived: body.include_archived, limit: body.limit, cursor: body.cursor,
-      allowedFolderIds: body.allowed_folder_ids == null ? null : stringArray(body, "allowed_folder_ids") },
+      allowedFolderIds: body.visible_folder_ids == null ? null : stringArray(body, "visible_folder_ids") },
   );
   if (operation === "list_child_folders" || operation === "list_folder_operations") {
     const limit = z.number().int().min(1).max(200).parse(body.limit ?? 50);
     const offset = z.coerce.number().int().nonnegative().parse(body.cursor ?? 0);
     const folderId = operation === "list_child_folders" ? nullableString(body, "folder_id") : requiredControlPlaneString(body, "folder_id");
     const rows = operation === "list_child_folders"
-      ? await service.listFolders({ folderId, includeArchived: body.include_archived === true, limit: limit + 1, offset })
+      ? await service.listFolders({ folderId, ...(body.visible_folder_ids==null?{}:{visibleIds:stringArray(body,"visible_folder_ids")}), includeArchived: body.include_archived === true, limit: limit + 1, offset })
       : await service.listOperations(folderId!, limit + 1, offset);
     return { items: rows.slice(0, limit).map(serializeCardRow), nextCursor: rows.length > limit ? String(offset + limit) : null };
   }

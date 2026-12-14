@@ -3,7 +3,7 @@ import { collectDecisionReads } from './card-decision-evidence.js';
 import { readLimitAutoResumeAt } from '../src/cards/card_limit_auto_resume.js';
 import { claimableCardSessions } from '../src/cards/card_assignee.js';
 import { createFolderContentSqlAdapter } from '../src/board/folder_content_sql.js';
-import type { CardMachineWorld } from './card-machine-world.js';
+import { directorId, type CardMachineWorld } from './card-machine-world.js';
 
 const methods = ['createCard', 'setCardStatus', 'requestCardReview', 'resumeBlockedCardOnHumanInput',
   'askQuestion', 'answerQuestion', 'withdrawQuestion', 'addComment', 'startCardWork',
@@ -97,6 +97,7 @@ export function normalizeDecisionObservation(r: DecisionObservation) {
     : Object.values(command).some(v => stamp(v) === stamp(value)) ? 'command.time' : base ? 'new.time' : 'time';
   const session = (v: unknown) => v == null ? null : ids.get(String(v)) ?? 'other.session';
   const walk = (v: any, key = '', base: Base = null): any => {
+    if (v === directorId) return 'director'; // The pinned observations predate UUID assignees.
     const previous = base ?? {};
     if (v == null) return v;
     if (key === 'now' && typeof v === 'number') return 'command.clock';
@@ -105,6 +106,8 @@ export function normalizeDecisionObservation(r: DecisionObservation) {
       // The baseline predates cards.outcome. Migration gives these rows a null outcome.
       const fields = key === 'card' ? { outcome: null, verification_condition: null, verification_generation: null, ...v } : v;
       return Object.fromEntries(Object.entries(fields)
+        // Only the known fixture owner or an unowned legacy row can match the old evidence.
+        .filter(([k, value]) => k !== 'created_by_user_id' || (value !== null && value !== directorId))
         .filter(([k, value]) => k !== 'termination_detail' || value !== null)
         .map(([k, value]) => [k, walk(value, k, base)]));
     }

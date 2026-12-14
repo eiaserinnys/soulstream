@@ -89,10 +89,10 @@ describe("Wave 3 execution registration projection", () => {
   it("R2 uses the current schema to record, fence, hydrate, and clear a registration", async () => {
     await postgres.sql`
       INSERT INTO sessions (
-        session_id, session_type, status, agent_id, node_id, review_state,
+        created_by_user_id, session_id, session_type, status, agent_id, node_id, review_state,
         termination_reason, termination_detail, termination_event_id, last_event_id
       ) VALUES (
-        ${SESSION_ID}, 'codex', 'initializing', 'agent-w3',
+        creation_owner(NULL, NULL), ${SESSION_ID}, 'codex', 'initializing', 'agent-w3',
         ${OWNERLESS_NODE_ID}, 'not_required', NULL, NULL, NULL, 0
       )
     `;
@@ -182,10 +182,10 @@ describe("Wave 3 execution registration projection", () => {
 
     await postgres.sql`
       INSERT INTO sessions (
-        session_id, session_type, status, agent_id, node_id, review_state,
+        created_by_user_id, session_id, session_type, status, agent_id, node_id, review_state,
         execution_registration_id, execution_command_id
       ) VALUES (
-        'w3-post-085b-terminal', 'codex', 'running', 'agent-w3',
+        creation_owner(NULL, NULL), 'w3-post-085b-terminal', 'codex', 'running', 'agent-w3',
         ${OWNERLESS_NODE_ID}, 'not_required', 'registration-final', 'command-final'
       )
     `;

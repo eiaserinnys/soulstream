@@ -14,6 +14,7 @@ export function readCurrentSchemaSql(): string {
 
 export async function installCurrentSchema(sql: TestSql): Promise<void> {
   await sql.unsafe(readCurrentSchemaSql());
+  await installFixtureOwner(sql);
 }
 
 function escapeRegExp(text: string): string {
@@ -65,4 +66,8 @@ export async function upsertSystemSetting(
     INSERT INTO system_settings(setting_key, value, updated_by)
     VALUES (${key}, ${sql.json(value as Parameters<typeof sql.json>[0])}, 'test')
     ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by`;
+}
+
+export async function installFixtureOwner(sql: TestSql) {
+  await sql.unsafe(readFileSync(new URL("../tests/fixtures/owner.sql", SCHEMA_URL), "utf8"));
 }

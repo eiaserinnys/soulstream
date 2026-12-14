@@ -13,8 +13,10 @@ import type { CardStatus } from "@soulstream/wire-schema";
 const human={actorKind:"user" as const,actorSessionId:null,actorUserId:"director"};
 const execution={registrationId:"machine-registration",executionCommandId:"machine-command"};
 const metadata=(enabled:boolean)=>[{type:"persistent_session",value:{enabled}}];
+export const directorId = "00000000-0000-4000-8000-000000000916";
 export async function createCardMachineWorld() {
   const h=await createPagePostgresHarness();
+  await h.sql`UPDATE users SET id=${directorId},email='director@example.test' WHERE email='fixture@example.test'`;
   expect(Number((await h.sql`SELECT COUNT(*) AS n FROM sessions`)[0]!.n)).toBe(0);
   await prepareCardWorkSchema(h);
   await h.sql.unsafe(currentFunctionDdl("session_apply_metadata_entry"));
@@ -62,7 +64,7 @@ export async function createCardMachineWorld() {
       case "BOARD_ONE":case "BOARD_FULL":case "BOARD_ROOM":case "BOARD_OTHER_REMOVED":await reports.syncBoard("pas");return;
       case "ASSIGN_SESSION":await h.sql`UPDATE sessions SET card_id=${cardId} WHERE session_id='owner'`;await cards.patchCard({...human,cardId,assignee:{kind:"session",sessionId:"owner"}});return;
       case "ASSIGN_AGENT":await cards.updateUnstartedCard({actorKind:"agent",actorSessionId:"other",cardId,agentId:"worker",nodeId:"node",idempotencyKey:`settings-${Date.now()}`},async()=>{});return;
-      case "ASSIGN_HUMAN":await cards.patchCard({...human,cardId,assignee:{kind:"human",userId:"director"}});return;
+      case "ASSIGN_HUMAN":await cards.patchCard({...human,cardId,assignee:{kind:"human",userId:directorId}});return;
       case "REPLACE_LIVE":case "REPLACE_LIMITED":{
         const replacement=`replacement-${Date.now()}-${Math.random()}`;
         await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,model_preset,status,metadata,card_id) VALUES(${replacement},'node','worker','model','running','[]',${cardId})`;

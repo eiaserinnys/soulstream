@@ -18,6 +18,7 @@ describe("delivery.failed outbound webhook over PostgreSQL", () => {
 
   beforeAll(async () => {
     harness = await createFullSchemaPostgresHarness();
+  await harness.sql`INSERT INTO users(email) VALUES ('owner@example.com')`;
     deliveries = new SessionDeliveryRepository(harness.sql as unknown as SqlClient);
     await harness.sql`
       INSERT INTO sessions (session_id, last_event_id)

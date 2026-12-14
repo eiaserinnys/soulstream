@@ -246,6 +246,7 @@ export class CatalogService {
   }
 
   async createMarkdownDocument(params: {
+    actorSessionId?:string|null;
     documentId?: string;
     folderId: string;
     title: string;

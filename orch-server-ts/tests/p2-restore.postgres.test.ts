@@ -122,6 +122,7 @@ it("restores the prior database and recovers the release journal", async () => {
     ).toEqual([
       { ordinal: 20, migration_id: "020_permissions.sql" },
       { ordinal: 21, migration_id: "021_directory.sql" },
+      { ordinal: 22, migration_id: "022_role_cutover.sql" },
     ]);
     await sql`create database restored`;
     docker(
@@ -162,7 +163,7 @@ it("restores the prior database and recovers the release journal", async () => {
       await runDatabaseRelease("preflight", {
         env: { ...(await writeReceipt(environment(next))), ...target },
       }),
-    ).toMatchObject({ pending_count: 2 });
+    ).toMatchObject({ pending_count: 3 });
   } finally {
     await restored.end();
     await cleanup();

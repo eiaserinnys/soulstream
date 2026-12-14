@@ -54,11 +54,12 @@ describe("production orchestrator entrypoint", () => {
         nodeCredentialQueries.push(statement);
         return [];
       }
+      if (statement.includes("FROM role_entries") || statement.includes("SELECT id,parent_folder_id FROM folders")) return [];
       if (statement.includes("FROM users")) {
         return [{
           email: "dashboard@example.com",
           is_admin: true,
-          allowed_folder_ids: [],
+          id: "00000000-0000-4000-8000-000000000001",
           created_at: new Date("2026-07-10T00:00:00.000Z"),
         }];
       }

@@ -257,10 +257,10 @@ describe("R16 terminal status full slice", () => {
   ): Promise<void> {
     await postgres.sql`
       INSERT INTO sessions (
-        session_id, session_type, status, agent_id, node_id, review_state,
+        created_by_user_id, session_id, session_type, status, agent_id, node_id, review_state,
         termination_reason, termination_detail, termination_event_id, last_event_id
       ) VALUES (
-        ${sessionId}, 'codex', ${status}, 'agent-ownerless-red',
+        creation_owner(NULL, NULL), ${sessionId}, 'codex', ${status}, 'agent-ownerless-red',
         ${OWNERLESS_NODE_ID}, 'not_required',
         ${status === "completed" ? "completed_ok" : null},
         ${status === "completed" ? "completed" : null},

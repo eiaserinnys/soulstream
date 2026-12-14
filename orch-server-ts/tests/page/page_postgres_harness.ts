@@ -598,6 +598,14 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     tables: ["file_assets", "attachment_legacy_aliases", "card_execution_requests", "card_dependencies", "system_settings"],
     indexes: ["uq_card_execution_pending", "idx_card_dependencies_on"],
   });
+  await installCurrentObjects(sql,{tables:["users","user_email_aliases"]});
+  await sql.unsafe(`
+    INSERT INTO users(email,is_admin) VALUES('fixture@example.test',true);
+    ALTER TABLE sessions ADD COLUMN created_by_user_id UUID REFERENCES users(id);
+    ALTER TABLE folders ADD COLUMN created_by_user_id UUID REFERENCES users(id);
+    ALTER TABLE cards ADD COLUMN created_by_user_id UUID REFERENCES users(id);
+  `);
+  await installCurrentObjects(sql,{functions:["creation_owner"]});
   for (const file of ["006_card_links.sql", "007_verification_conditions.sql"])
     await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/" + file, import.meta.url), "utf8"));
 }

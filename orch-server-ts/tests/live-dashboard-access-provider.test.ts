@@ -1,3 +1,4 @@
+import {evaluateFolders} from "../src/board/folder_policy.js";
 import { SERVICE_CALLER } from "../src/auth/service_caller.js";
 import type { FastifyRequest } from "fastify";
 import { describe, expect, it, vi } from "vitest";
@@ -60,10 +61,8 @@ describe("live dashboard DB access provider", () => {
       restricted: false,
       allowedFolderIds: [],
     });
-    await expect(provider.resolveAccess(cookieRequest("unrestricted-token"))).resolves.toEqual({
-      restricted: false,
-      allowedFolderIds: [],
-    });
+    const defaults=await provider.resolveAccess(cookieRequest("unrestricted-token"));
+    expect(defaults).toEqual({restricted:true,allowedFolderIds:["","folder-a","folder-secret"],policy:expect.objectContaining({userId:"default"})});
     await expect(provider.resolveAccess(cookieRequest("restricted-token"))).resolves.toEqual({
       restricted: true,
       allowedFolderIds: ["folder-a"],
@@ -240,6 +239,7 @@ function createProviderHarness() {
     }],
     ["unrestricted@example.com", {
       email: "unrestricted@example.com",
+      policy:evaluateFolders("default",["folder-a","folder-secret"].map(id=>({id,parent_folder_id:null})),[{role_id:"default_users",resource_id:null,level:"manage"}]),
       isAdmin: false,
       allowedFolderIds: [],
     }],

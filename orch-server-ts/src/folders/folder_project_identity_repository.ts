@@ -69,11 +69,12 @@ export class SqlFolderProjectIdentityRepository implements FolderProjectIdentity
       const pageCommit = await commitPage(transaction, input);
       await transaction`
         INSERT INTO folders (
-          id, name, sort_order, settings, parent_folder_id, project_page_id, archived, created_session_id, created_event_id
+          id, name, sort_order, settings, parent_folder_id, project_page_id, archived, created_session_id, created_event_id, created_by_user_id
         ) VALUES (
           ${input.id}, ${input.name}, ${input.sortOrder}, ${transaction.json(input.settings)}::jsonb,
           ${input.parentFolderId}, ${input.pageId}, FALSE,
-          ${input.actor.actorSessionId ?? null}, ${pageCommit.operation.actor_event_id ?? null}
+          ${input.actor.actorSessionId ?? null}, ${pageCommit.operation.actor_event_id ?? null},
+          creation_owner(${input.actor.actorUserId ?? null},${input.actor.actorSessionId ?? null})
         )
       `;
       const mounts = await reconcileFolderParentMounts(transaction, {

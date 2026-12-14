@@ -155,6 +155,7 @@ describeWithPostgres.sequential("delivery attempt terminology current schema", (
     sql = postgres(database.url, { max: 1, idle_timeout: 1 });
     await sql.unsafe("CREATE SCHEMA fresh; SET search_path TO fresh");
     await sql.unsafe(readFileSync(SCHEMA_PATH, "utf8"));
+    await sql`INSERT INTO users (email, is_admin) VALUES ('harness-owner@example.test', TRUE)`;
   }, 45_000);
 
   afterAll(async () => {
@@ -196,17 +197,17 @@ describeWithPostgres.sequential("delivery attempt terminology current schema", (
   it("supersedes an unconsumed delivery attempt on running and registration transitions", async () => {
     await sql`
       INSERT INTO sessions (
-        session_id, status, termination_reason, termination_detail,
+        created_by_user_id, session_id, status, termination_reason, termination_detail,
         review_state, last_assistant_text, termination_event_id,
         execution_registration_id, execution_command_id, updated_at, last_event_id
       ) VALUES (
-        'source-1', 'completed', 'completed', 'done',
+        creation_owner(NULL, NULL), 'source-1', 'completed', 'completed', 'done',
         'not_required', 'finished', 7,
         NULL, NULL, '2030-01-03T00:00:00.000Z', 7
       )
     `;
     await sql`
-      INSERT INTO sessions (session_id, status) VALUES ('target-1', 'running')
+      INSERT INTO sessions (created_by_user_id, session_id, status) VALUES (creation_owner(NULL, NULL), 'target-1', 'running')
     `;
     await sql`
       INSERT INTO session_deliveries (

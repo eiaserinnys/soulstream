@@ -20,15 +20,15 @@ export class MarkdownDocumentService {
     this.resolver = new FolderContentSqlResolver(resolver);
   }
 
-  async create(input: { documentId?: string; folderId: string; title: string; body: string; x?: number; y?: number }):
+  async create(input: { actorSessionId?:string|null; createdByUserId?: string; documentId?: string; folderId: string; title: string; body: string; x?: number; y?: number }):
     Promise<{ document: MarkdownDocumentRow; boardItem: CatalogBoardItemRow }> {
     const id = input.documentId ?? randomUUID();
     if (!id.trim() || id.length > 200) throw Object.assign(new Error("Invalid documentId"), { statusCode: 422 });
     const sql = await this.resolver.resolveSql();
     const result = await sql.begin(async tx => {
       const inserted = await tx<readonly MarkdownDbRow[]>`
-        INSERT INTO markdown_documents (id, folder_id, title, body)
-        VALUES (${id}, ${input.folderId}, ${input.title}, ${input.body})
+        INSERT INTO markdown_documents (id, folder_id, title, body, created_by_user_id)
+        VALUES (${id}, ${input.folderId}, ${input.title}, ${input.body}, COALESCE(${input.createdByUserId ?? null}::uuid,creation_owner(NULL,${input.actorSessionId??null})))
         ON CONFLICT (id) DO NOTHING RETURNING *
       `;
       const rows = inserted.length ? inserted : await tx<readonly MarkdownDbRow[]>`
@@ -40,9 +40,9 @@ export class MarkdownDocumentService {
       }
       if (inserted.length) {
         await tx`
-          INSERT INTO board_items (id, folder_id, membership_kind, item_type, item_id, x, y, metadata)
+          INSERT INTO board_items (id, folder_id, membership_kind, item_type, item_id, x, y, metadata, created_by_user_id)
           VALUES (${'markdown:' + id}, ${input.folderId}, 'primary', 'markdown', ${id}, 0, 0,
-            ${tx.json({ title: input.title, preview: preview(input.body), version: Number(doc.version) })}::jsonb)
+            ${tx.json({ title: input.title, preview: preview(input.body), version: Number(doc.version) })}::jsonb, (SELECT created_by_user_id FROM markdown_documents WHERE id=${id}))
         `;
       }
       const items = await tx<readonly BoardItemDbRow[]>`
@@ -122,9 +122,9 @@ export class MarkdownDocumentService {
         `;
         if (!items[0]) {
           items = await tx<readonly BoardItemDbRow[]>`
-            INSERT INTO board_items (id, folder_id, membership_kind, item_type, item_id, x, y, metadata)
+            INSERT INTO board_items (id, folder_id, membership_kind, item_type, item_id, x, y, metadata, created_by_user_id)
             VALUES (${'markdown:' + id}, ${folderId}, 'primary', 'markdown', ${id}, 0, 0,
-              ${tx.json({ title: docs[0].title, preview: preview(docs[0].body), version: Number(docs[0].version) })}::jsonb)
+              ${tx.json({ title: docs[0].title, preview: preview(docs[0].body), version: Number(docs[0].version) })}::jsonb, (SELECT created_by_user_id FROM markdown_documents WHERE id=${id}))
             RETURNING *
           `;
         }

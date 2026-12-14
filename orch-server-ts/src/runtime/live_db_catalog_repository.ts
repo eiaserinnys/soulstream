@@ -6,7 +6,7 @@ import {
 } from "@soulstream/page-model";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import {
-  isBoardFolderAllowed,
+  isBoardFolderAllowed, folderPolicy,
   normalizeBoardAccess,
   visibleBoardFolderIds,
   type BoardAccess,
@@ -307,9 +307,9 @@ export function createLiveDbCatalogRepository(
         ? await sessionResourceAccessRepository.listFoldersForAccess()
         : [];
       const allowedFolderIds = access.restricted
-        ? accessFolders
+        ? (isBoardFolderAllowed(access,accessFolders,null)?[""]:[]).concat(accessFolders
             .filter((folder) => isBoardFolderAllowed(access, accessFolders, folder.id))
-            .map((folder) => folder.id)
+            .map((folder) => folder.id))
         : null;
       const countRows = await sql`
         SELECT COUNT(*)::int AS count
@@ -320,7 +320,7 @@ export function createLiveDbCatalogRepository(
           AND (s.status = 'running' OR s.review_state = 'needs_review')
           AND (
             ${allowedFolderIds}::text[] IS NULL
-            OR s.folder_id = ANY(${allowedFolderIds}::text[])
+            OR COALESCE(s.folder_id,'') = ANY(${allowedFolderIds}::text[])
           )
       `;
       const pageLimit = limit ?? 30;
@@ -334,7 +334,7 @@ export function createLiveDbCatalogRepository(
           AND (s.status = 'running' OR s.review_state = 'needs_review')
           AND (
             ${allowedFolderIds}::text[] IS NULL
-            OR s.folder_id = ANY(${allowedFolderIds}::text[])
+            OR COALESCE(s.folder_id,'') = ANY(${allowedFolderIds}::text[])
           )
         ORDER BY (s.status = 'running') DESC,
           COALESCE(
@@ -611,11 +611,12 @@ function createSessionResourceAccessRepository(
   return {
     async getSessionAccessRecord(sessionId) {
       const rows = await (await sqlResolver.resolveSql())`
-        SELECT session_id, folder_id, session_type FROM session_get(${sessionId}) LIMIT 1
+        SELECT session_id, folder_id, session_type,created_by_user_id FROM session_get(${sessionId}) LIMIT 1
       `;
       const row = rows[0];
       if (row === undefined) return null;
       return {
+        creator:String(row.created_by_user_id),
         sessionId: String(row.session_id ?? sessionId),
         folderId: nonEmptyStringOrNull(row.folder_id),
         sessionType: nonEmptyStringOrNull(row.session_type),
@@ -672,6 +673,8 @@ async function sessionSnapshotFilters(
   const access = normalizeBoardAccess(input.access);
   if (!access.restricted) return filters;
 
+  const policy=folderPolicy(access);
+  if(policy) return {...filters,visible_folder_ids:policy.visible};
   const folders = await repository.listFoldersForAccess();
   const folderId = firstAllowedSessionFolderId(access, folders);
   if (folderId === null) return null;

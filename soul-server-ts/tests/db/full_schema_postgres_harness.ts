@@ -77,6 +77,7 @@ async function connect(
     "utf8",
   );
   await sql.unsafe(schemaSql);
+  await sql`INSERT INTO users (email, is_admin) VALUES ('harness-owner@example.test', TRUE)`;
   const scopedUrl = new URL(url);
   scopedUrl.searchParams.set("options", `-csearch_path=${schema}`);
   return {
