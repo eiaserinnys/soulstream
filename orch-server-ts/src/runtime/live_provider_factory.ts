@@ -321,6 +321,7 @@ export function createLiveOrchestratorProviderBundle(
     },
   });
   const dashboardAccessProvider = createLiveDashboardAccessProvider({
+    hasOidc,
     configProvider: configProvider,
     jwt: authJwt,
     repository: dbCatalogRepository.adminUsersRepository,
