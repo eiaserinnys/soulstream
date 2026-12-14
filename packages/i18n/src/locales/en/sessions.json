@@ -214,5 +214,7 @@
   "deleteErrorRejected": "The node rejected the request to delete the session.",
   "deleteErrorRequiresStop": "Stop the session before deleting it.",
   "deleteErrorNodeConnecting": "Try again once the node connects.",
-  "deleteErrorHttp": "Could not delete the session ({{status}})."
+  "deleteErrorHttp": "Could not delete the session ({{status}}).",
+  "constellation": "Constellation",
+  "constellationMode": "Constellation mode"
 }
