@@ -29,7 +29,7 @@ export const COMMAND_RULES:Partial<Record<CardDecisionCommand,string>>={
  RESUME_VERIFICATION:'기록한 검증 시각과 담당이 일치하면 예약을 지우고 재개한다. 도래 선별과 실제 깨우기는 호출부가 한다.',
  PATCH_CARD_CONTROL:'명시한 담당과 보관만 바꾼다. 담당 교체와 보관 또는 한도 탈출은 한도 예약을 함께 지운다. 명시적 status 쓰기가 없으면 검증 예약은 보존한다.',
  RELEASE_RESERVATION:'한도 재개 예약을 지우고 지금 한 줄에 담당 교체 안내를 남긴다. 상태, 막힘 종류, 담당, 보관과 검증 예약은 바꾸지 않는다.',
- CONFIRM_EXECUTION:'요청 세션을 담당으로 연결한다. 요청 이후 상태가 바뀐 뒤늦은 확인은 상태와 완료 정보를 보존한다.',
+ CONFIRM_EXECUTION:'요청 세션을 담당으로 연결한다. 요청 이후 상태가 바뀐 뒤늦은 확인은 상태와 완료 정보를 보존한다. 이미 실행 중이고 담당이 같은 세션이며 지울 칸이 모두 비어 있으면 카드를 쓰지 않는다.',
 };
 export const effects:Record<string,Record<string,any[]>>=Object.fromEntries(['status','question','reservation','assignee','archive'].map(r=>[r,{}]));
 export const verdictExtras:Record<string,DecisionAction[]>=Object.fromEntries(Object.keys(CARD_FACT_VALUES).map(c=>[c,[]]));

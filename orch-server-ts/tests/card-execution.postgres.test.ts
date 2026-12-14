@@ -509,4 +509,50 @@ describe("user card execution transport",()=>{
     await expect(cards.recordDispatch({cardId:f.cardId,sessionId:'automatic-competing',nodeId:'node',expectedVersion:(await cards.getCard(f.cardId))!.card.version})).rejects.toThrow('확인');
     await expect(cards.saveExecutionSettings({...input(f.cardId,"pending-write"),expectedVersion:(await cards.getCard(f.cardId))!.card.version,folderId:"target",nodeId:"next",agentId:"profile",modelPreset:"new"})).rejects.toThrow("확인");
   });
+  it("keeps a running owner's card row and version on a late execution confirmation",async()=>{
+    const f=await fixture("pending");
+    const started=await f.service.execute(input(f.cardId,"late-confirmation"));
+    await recordWorkReceipt(h,started.execution.sessionId,"running",f.proof);
+    await cards.startCardWork({actorKind:"agent",actorSessionId:started.execution.sessionId,cardId:f.cardId,
+      expectedVersion:(await cards.getCard(f.cardId))!.card.version,idempotencyKey:"late-start",execution:f.proof});
+    await cards.setCardItems({actorKind:"agent",actorSessionId:started.execution.sessionId,cardId:f.cardId,
+      expectedVersion:(await cards.getCard(f.cardId))!.card.version,idempotencyKey:"late-items",items:["항목 하나"]});
+    const before=(await cards.getCard(f.cardId))!.card;
+    expect(before).toMatchObject({status:"running",assignee_kind:"session",assignee_session_id:started.execution.sessionId});
+    const checked=await f.service.observe(f.cardId,started.execution.requestId,actor);
+    expect(checked.execution.state).toBe("started");
+    const after=(await cards.getCard(f.cardId))!.card;
+    expect(after.version).toBe(before.version);
+    expect(after.status).toBe(before.status);
+    expect(after.assignee_kind).toBe(before.assignee_kind);
+    expect(after.assignee_session_id).toBe(before.assignee_session_id);
+  });
+  it("still starts a todo card and bumps its version on execution confirmation",async()=>{
+    const f=await fixture("pending");
+    const started=await f.service.execute(input(f.cardId,"early-confirmation"));
+    await recordWorkReceipt(h,started.execution.sessionId,"running",f.proof);
+    const before=(await cards.getCard(f.cardId))!.card;
+    expect(before.status).toBe("todo");
+    const checked=await f.service.observe(f.cardId,started.execution.requestId,actor);
+    expect(checked.execution.state).toBe("started");
+    const after=(await cards.getCard(f.cardId))!.card;
+    expect(after.status).toBe("running");
+    expect(after.version).toBe(before.version+1);
+  });
+  it("assigns the requesting session when execution confirmation changes the assignee",async()=>{
+    const made=await cards.createCard({actorKind:"user",actorSessionId:null,folderId:"work",title:"담당 교체",request:"요청",
+      assignee:{kind:"agent",agentId:"profile"},nodeId:"node",modelPreset:"model"});
+    const cardId=made.operation.target_id;
+    const sessionId=`confirm-${cardId}`;
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,model_preset) VALUES(${sessionId},'node','profile','running',${cardId},'model')`;
+    const before=(await cards.getCard(cardId))!.card;
+    expect(before.assignee_kind).toBe("agent");
+    await cards.recordExecution({actorKind:"system",actorSessionId:null,cardId,sessionId,requestId:"confirm-request",
+      execution:{registrationId:"confirm-registration",executionCommandId:"confirm-command"},idempotencyKey:"confirm-assignee"});
+    const after=(await cards.getCard(cardId))!.card;
+    expect(after.assignee_kind).toBe("session");
+    expect(after.assignee_session_id).toBe(sessionId);
+    expect(after.status).toBe("running");
+    expect(after.version).toBe(before.version+1);
+  });
 });
