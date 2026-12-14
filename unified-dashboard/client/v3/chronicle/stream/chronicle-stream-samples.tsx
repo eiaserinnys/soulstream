@@ -78,12 +78,12 @@ const itemReport = (id: number, title: string, reportedAt: string, evidence: Car
 const itemDetail: CardDetail = {
   ...detail,
   card: { ...card, items: [
-    itemReport(1, "빠른 이동 줄의 상태 칩", "2026-10-02T09:10:00Z",
-      [picture("/image-viewer-screen.png", "화면"), picture("/system-portrait.png", "초상"), picture("/icon-512.png", "아이콘"), picture("/image-viewer-screen.png", "화면")],
-      [{ rev: 1, result: "첫 판 결과입니다.", evidence: [picture("/icon-192.png", "아이콘")], caveat: null, reportedAt: "2026-10-02T08:40:00Z" }]),
-    itemReport(2, "항목 보고 줄의 증거 띠", "2026-10-02T09:11:00Z",
-      [picture("/system-portrait.png", "초상"), picture("/image-viewer-screen.png", "화면")]),
-    itemReport(3, "확인 항목으로 돌아가기", "2026-10-02T09:40:00Z", [picture("/icon-512.png", "아이콘")]),
+    itemReport(1, "빠른 이동 줄의 상태 칩", "2026-10-02T09:10:00Z", // i18n-ignore: 검토 페이지 표본 자료
+      [picture("/image-viewer-screen.png", "화면"), picture("/system-portrait.png", "초상"), picture("/icon-512.png", "아이콘"), picture("/image-viewer-screen.png", "화면")], // i18n-ignore: 검토 페이지 표본 자료
+      [{ rev: 1, result: "첫 판 결과입니다.", evidence: [picture("/icon-192.png", "아이콘")], caveat: null, reportedAt: "2026-10-02T08:40:00Z" }]), // i18n-ignore: 검토 페이지 표본 자료
+    itemReport(2, "항목 보고 줄의 증거 띠", "2026-10-02T09:11:00Z", // i18n-ignore: 검토 페이지 표본 자료
+      [picture("/system-portrait.png", "초상"), picture("/image-viewer-screen.png", "화면")]), // i18n-ignore: 검토 페이지 표본 자료
+    itemReport(3, "확인 항목으로 돌아가기", "2026-10-02T09:40:00Z", [picture("/icon-512.png", "아이콘")]), // i18n-ignore: 검토 페이지 표본 자료
   ] },
 };
 
