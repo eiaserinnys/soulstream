@@ -3,13 +3,13 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import { parseObjectBody } from "../http/route_validation.js";
 import type { DashboardLoginMode } from "./login_mode.js";
-import { deleteCookie, extractCookieToken, serializeCookie } from "./auth_cookie.js";
+import { AUTH_COOKIE_NAME, deleteCookie, extractCookieToken, serializeCookie } from "./auth_cookie.js";
 import { resolveTailscaleIdentity } from "./tailscale_identity.js";
 import { extractBearerToken } from "./service_bearer.js";
 import { LOCAL_OWNER_EMAIL, LOCAL_OWNER_NAME } from "./first_login_access.js";
 import { registerOidcRoutes, type OidcRouteOptions } from "./oidc_routes.js";
 
-export const AUTH_COOKIE_NAME = "soul_dashboard_auth";
+export { AUTH_COOKIE_NAME } from "./auth_cookie.js";
 export const OAUTH_STATE_COOKIE_NAME = "soul_oauth_state";
 export const RETURN_TO_COOKIE_NAME = "soul_return_to";
 export const DEV_DEFAULT_AVATAR_URL_TEMPLATE =

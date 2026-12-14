@@ -544,15 +544,37 @@ for (const width of [1440, 390]) {
   });
 }
 
+for (const width of [1280, 390]) {
+  test(`OIDC provider actions remain visible with a long issuer at ${width}`, async ({ page }) => {
+    await prepare(page, width);
+    await page.goto("/components");
+    const sample = page.locator('[data-component="LoginSettingsTab"]');
+    await sample.scrollIntoViewIfNeeded();
+    const issuer = sample.locator('td[title^="https://login.microsoftonline.com/"]');
+    await expect(issuer).toBeVisible();
+    const table = sample.locator("table");
+    const bounds = await table.evaluate(element => ({ left: element.getBoundingClientRect().left, right: element.getBoundingClientRect().right }));
+    for (const button of await sample.locator("td button").all()) {
+      const box = await button.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(bounds.left);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(bounds.right);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    }
+    expect(await issuer.getAttribute("title")).toContain("/v2.0");
+    await capture(page, `oidc-provider-${width}`);
+  });
+}
+
 test("components inherits the login boundary before authenticated entry", async ({ page }) => {
   await prepare(page, 390);
   await page.route("**/api/auth/config", route => route.fulfill({ contentType: "application/json",
-    body: JSON.stringify({ authEnabled: true, devModeEnabled: false }) }));
+    body: JSON.stringify({ authEnabled: true, devModeEnabled: false, oidcProviders: [{ id: "example", name: "Example" }] }) }));
   let authenticated = false;
   await page.route("**/api/auth/status", route => route.fulfill({ contentType: "application/json",
     body: JSON.stringify({ authenticated, user: authenticated ? { email: "qa@example.test", name: "QA" } : null }) }));
   await page.goto("/components");
-  await expect(page.getByRole("button", { name: /Google/ })).toBeVisible();
+  await expect(page.getByTestId("oidc-login-button")).toContainText("Example");
   await expect(page.getByTestId("components-review")).toHaveCount(0);
   await capture(page, "login-390");
   authenticated = true;

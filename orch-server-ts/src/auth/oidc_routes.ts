@@ -1,8 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { DiscoveryRequestOptions } from "openid-client";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { parseCookies, serializeCookie, deleteCookie } from "./auth_cookie.js";
-import { AUTH_COOKIE_NAME, type AuthJwtHelper } from "./auth_routes.js";
+import { AUTH_COOKIE_NAME, parseCookies, serializeCookie, deleteCookie } from "./auth_cookie.js";
+import type { AuthJwtHelper } from "./auth_routes.js";
 import { finishOidcLogin, oidcCallbackUrl, startOidcLogin } from "./oidc_client.js";
 import type { createOidcProviderRepository } from "./oidc_provider_repository.js";
 import type { createOidcIdentityRepository } from "./oidc_identity_repository.js";
