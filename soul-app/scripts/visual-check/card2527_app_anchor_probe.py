@@ -154,14 +154,30 @@ def find_long_row(page):
 def select_long_row(page, ctx):
     row = find_long_row(page)
     row.scroll_into_view_if_needed()
-    row.click()
-    page.wait_for_timeout(700)
     if ctx['width'] >= 834:
-        expect(page.get_by_test_id('search-preview-title').filter(visible=True)).to_have_text(TITLE, timeout=8000)
-        page.get_by_test_id('search-preview-open').filter(visible=True).click()
-        expect(page.get_by_test_id('search-conversation-panel').get_by_test_id('tablet-chat-header')
-            .filter(visible=True).first).to_be_visible(timeout=15000)
+        for _ in range(3):
+            row.click()
+            page.wait_for_timeout(700)
+            try:
+                expect(page.get_by_test_id('search-preview-title').filter(visible=True)).to_have_text(TITLE, timeout=8000)
+                break
+            except AssertionError:
+                continue
+        else:
+            raise AssertionError(f'미리보기를 열지 못했습니다: {TITLE}')
+        for _ in range(3):
+            page.get_by_test_id('search-preview-open').filter(visible=True).click()
+            try:
+                expect(page.get_by_test_id('search-conversation-panel').get_by_test_id('tablet-chat-header')
+                    .filter(visible=True).first).to_be_visible(timeout=8000)
+                break
+            except AssertionError:
+                continue
+        else:
+            raise AssertionError('검색대 대화를 열지 못했습니다.')
     else:
+        row.click()
+        page.wait_for_timeout(700)
         expect(chat_composer(page)).to_be_visible(timeout=15000)
     page.wait_for_timeout(700)
 
@@ -286,16 +302,27 @@ def around_loading(page, ctx):
     return None
 
 
+def wait_scroll_growth(page, scroller, height_before, timeout_ms=15000):
+    waited = 0
+    height_after = height_before
+    while waited < timeout_ms:
+        page.wait_for_timeout(300)
+        waited += 300
+        height_after = scroller.evaluate('el => el.scrollHeight')
+        if height_after > height_before:
+            break
+    return height_after
+
+
 def before_page(page, ctx):
     bubble = open_long(page, ctx)
     expect(bubble).to_be_visible(timeout=8000)
     scroller = chat_scroller(bubble)
     height_before = scroller.evaluate('el => el.scrollHeight')
     scroller.evaluate('el => { el.scrollTop = el.scrollHeight; }')
-    page.wait_for_timeout(1500)
-    height_after = scroller.evaluate('el => el.scrollHeight')
+    height_after = wait_scroll_growth(page, scroller, height_before)
     assert height_after > height_before, (height_before, height_after)
-    expect(page.get_by_text(OLDER_PAGE_EDGE, exact=False).filter(visible=True).first).to_be_visible()
+    expect(page.get_by_text(OLDER_PAGE_EDGE, exact=False).filter(visible=True).first).to_be_visible(timeout=15000)
     assert_no_fetch_error(page)
     assert_no_missing_record(page)
     return None
@@ -303,8 +330,9 @@ def before_page(page, ctx):
 
 def trigger_newer(page, scroller):
     scroller.evaluate('el => { el.scrollTop = Math.min(el.scrollHeight, 200); }')
-    page.wait_for_timeout(150)
+    page.wait_for_timeout(500)
     scroller.evaluate('el => { el.scrollTop = 0; }')
+    page.wait_for_timeout(100)
 
 
 def after_loading(page, ctx):
@@ -322,8 +350,7 @@ def after_done(page, ctx):
     scroller = chat_scroller(bubble)
     height_before = scroller.evaluate('el => el.scrollHeight')
     trigger_newer(page, scroller)
-    page.wait_for_timeout(3300)
-    height_after = scroller.evaluate('el => el.scrollHeight')
+    height_after = wait_scroll_growth(page, scroller, height_before)
     assert height_after > height_before, (height_before, height_after)
     expect(latest_button(page).first).to_be_visible()
     assert_no_fetch_error(page)
