@@ -138,12 +138,21 @@ describe("durable card status reminders", () => {
     expect(messages.mock.calls.filter(([sessionId, text]) => sessionId === "pas" && String(text).startsWith("[카드 막힘]"))).toHaveLength(1);
     expect(warn).not.toHaveBeenCalled();
   });
-  it("blocks after a later comment delivery when the stalled reminder was consumed", async () => {
+  it("uses owner silent after a later comment delivery follows the stalled reminder", async () => {
     const id = await seed(); await consumedStalledTurn(id);
     await deliveredComment(id, "Please continue", "later-comment");
+    await h.sql`UPDATE session_deliveries SET created_at=${new Date(now)},consumed_at=${new Date(now)} WHERE delivery_id LIKE ${`card:${id}:comment:%`}`;
     await cards.updateCardNow({ actorKind: "agent", actorSessionId: "root", cardId: id, now: "Checking the comment", turn: "agent" });
     now += 1000; await receipt("root", "completed", 0);
-    await dispatcher.sessionEnded("root"); await unchanged(id, "blocked");
+    await dispatcher.sessionEnded("root"); await unchanged(id, "running");
+    now += 31 * 60000; await dispatcher.tick(); await dispatcher.drain();
+    expect(ownerSilentCalls()).toHaveLength(1);
+    await consume(); now += 1000; await receipt("root", "completed", 0); await dispatcher.sessionEnded("root");
+    now += 31 * 60000; await dispatcher.tick(); await dispatcher.drain();
+    const card = (await cards.getCard(id))!.card;
+    expect(card.status).toBe("blocked");
+    expect(card.now?.system).toEqual({ code: "ownerSilent" });
+    expect(warn).not.toHaveBeenCalled();
   });
   it("gives a transferred root its own stalled reminder", async () => {
     const id = await seed(); await consumedStalledTurn(id);

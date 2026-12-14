@@ -78,12 +78,12 @@ export function buildStalledAction(facts: CardReminderFacts): CardOwnerSilentAct
   if (!isTerminalRoot(facts) || facts.pendingModelFallback || !isRunningStatus(facts.cardStatus)
     || facts.activeTree || facts.activeBackgroundTasks || facts.pendingDeliveries
     || facts.unregisteredCompletions || !facts.rootEndedAfterStatus) return null;
-  if (facts.stalledReminderConsumed && !facts.pendingExecution) return {
+  const reminder = buildCardStatusReminder(facts, false);
+  if (facts.stalledReminderConsumed && !facts.pendingExecution && facts.latestRootDeliveryId === reminder?.deliveryId) return {
     kind: "block", blockedDetail: facts.unclaimed
       ? "실행 세션이 카드 착수 확인 요청을 받은 뒤에도 담당을 맡지 않고 종료했습니다."
       : "담당 세션이 상태 확인 요청을 받은 뒤에도 카드 상태를 바꾸지 않고 턴을 마쳤습니다.",
   };
-  const reminder = buildCardStatusReminder(facts, false);
   return reminder ? { kind: "wake", reminder } : null;
 }
 
