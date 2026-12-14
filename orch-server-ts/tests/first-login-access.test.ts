@@ -102,7 +102,7 @@ describe("development default user without a login", () => {
   it("reports the default user from /api/auth/status only in development", async () => {
     for (const [environment, expected] of [
       ["development", { authenticated: true, user: { email: "owner@local", name: "Owner", picture: "" } }],
-      ["production", { authenticated: true, user: null }],
+      ["production", { authenticated: false, user: null }],
     ] as const) {
       const { resolvers } = createResolvers({ ...noLoginSnapshot, environment });
       const app = createApp({

@@ -300,7 +300,9 @@ function createFactoryDependencies(repository: AttachmentReadRepository): LivePr
   const catalog: Record<string, unknown> = {
     attachmentReadRepository: repository,
     attachmentCommitRepository: {},
-    adminUsersRepository: { findUserByEmail: async () => null },
+    adminUsersRepository: { findUserByEmail: async (email: string) => email === "owner@example.test"
+      ? { email, id: "00000000-0000-4000-8000-000000000001", disabled: false, isAdmin: true, allowedFolderIds: [] }
+      : null },
     folderRouteProvider: {
       listFolders: async () => [], listSessionAssignments: async () => ({}),
       listSessionAssignmentsByIds: async () => ({}), listBoardItemIdsForSessionDeletion: async () => [],

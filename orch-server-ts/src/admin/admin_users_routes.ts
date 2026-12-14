@@ -20,6 +20,8 @@ import {
 export { requireAdmin, type AdminAccessProvider } from "./admin_access.js";
 
 export type AdminDashboardUser = {
+  id?: string;
+  disabled?: boolean;
   email: string;
   displayName: string | null;
   isAdmin: boolean;
@@ -37,6 +39,7 @@ export type AdminUserCreateInput = {
 };
 
 export type AdminUserUpdateInput = {
+  disabled?: boolean;
   displayName?: string | null;
   isAdmin?: boolean | null;
   allowedFolderIds?: string[] | null;
@@ -137,6 +140,13 @@ export function registerAdminUsersRoutes(
       const update = parsePatchBody(body.value);
       if (!update.ok) return badRequest(reply, update.message);
 
+      if (update.value.disabled === true || (update.value.isAdmin === false && targetEmail.value !== adminEmail)) {
+        const target = (await options.provider.listUsers()).find(user => user.email === targetEmail.value);
+        if (target?.isAdmin && !target.disabled && !(await options.provider.canRemoveAdmin(targetEmail.value))) {
+          return reply.code(400).send({ detail: LAST_ADMIN_DETAIL });
+        }
+      }
+
       if (
         targetEmail.value === adminEmail &&
         hasOwn(body.value, "isAdmin") &&
@@ -228,6 +238,10 @@ function parsePatchBody(
     const isAdmin = optionalBooleanOrNull(body, "isAdmin");
     if (!isAdmin.ok) return isAdmin;
     update.isAdmin = isAdmin.value ?? null;
+  }
+  if (hasOwn(body, "disabled")) {
+    if (typeof body.disabled !== "boolean") return { ok: false, message: "disabled must be a boolean" };
+    update.disabled = body.disabled;
   }
   if (hasOwn(body, "allowedFolderIds")) {
     const allowedFolderIds = optionalFolderIds(body, "allowedFolderIds", undefined);

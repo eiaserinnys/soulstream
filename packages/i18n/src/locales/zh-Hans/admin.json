@@ -106,6 +106,7 @@
     "loadMore": "查看更多"
   },
   "users": {
+    "disabled": "已禁用",
     "loadDetail": "无法加载用户列表。",
     "saveError": "无法保存。",
     "title": "用户",

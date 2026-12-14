@@ -28,7 +28,7 @@ import {
   createLiveAuthJwtHelper,
   createLiveAuthNativeVerifier,
   createLiveAuthTokenResolver,
-  createLiveAuthUserAuthorizer,
+  createActiveAuthUserAuthorizer,
   signJwt,
 } from "./live_auth_route_provider.js";
 import {
@@ -163,6 +163,7 @@ export type LiveOrchestratorProviderBundle = {
     | "userPayloadExtra"
     | "ensureLocalOwner"
     | "resolveNoLoginUser"
+    | "resolveAuthenticatedUser"
   >;
   readonly folderRoutes: Pick<
     FolderRouteOptions,
@@ -263,10 +264,12 @@ export function createLiveOrchestratorProviderBundle(
   );
   const authJwt = createLiveAuthJwtHelper({
     configProvider: configProvider,
+    resolveUserId: async email => {
+      const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
+      return user && !user.disabled ? user.id ?? null : null;
+    },
   });
-  const authorizeUser = createLiveAuthUserAuthorizer({
-    configProvider: configProvider,
-  });
+  const authorizeUser = createActiveAuthUserAuthorizer(configProvider, dbCatalogRepository.adminUsersRepository);
   let oauthAccessTokenResolver: OAuthAccessTokenResolver | undefined;
   const resolveOAuthToken: OAuthAccessTokenResolver | undefined = dbSqlResolver === undefined
     ? undefined
@@ -278,8 +281,14 @@ export function createLiveOrchestratorProviderBundle(
   const ensureLocalOwner = dbSqlResolver === undefined
     ? undefined
     : createLocalOwnerEnsurer(dbSqlResolver);
+  const isNoLoginAllowed = async () => (await dbCatalogRepository.adminUsersRepository.listUsers()).length <= 1;
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
     jwt: authJwt,
+    isActiveUser: async (email, uid) => {
+      const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
+      return user !== null && !user.disabled && (uid === undefined || user.id === uid);
+    },
+    isNoLoginAllowed,
     resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),
     configProvider: configProvider,
     ...(ensureLocalOwner === undefined ? {} : { ensureLocalOwner }),
@@ -590,12 +599,14 @@ export function createLiveOrchestratorProviderBundle(
         configProvider: configProvider,
         jwt: authJwt,
         resolveDashboardUser: authenticatedUserResolvers.resolveUser,
+        isNoLoginAllowed,
         nodeCredentials: options.nodeCredentials,
       }),
       authorizeUser,
       userPayloadExtra: dashboardAccessProvider.userPayloadExtra,
       ...(ensureLocalOwner === undefined ? {} : { ensureLocalOwner }),
       resolveNoLoginUser: authenticatedUserResolvers.resolveUser,
+      resolveAuthenticatedUser: authenticatedUserResolvers.resolveUser,
     },
     folderRoutes: {
       provider: dbCatalogRepository.folderRouteProvider,

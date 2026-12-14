@@ -4,7 +4,7 @@ import { OAuth2Client } from "google-auth-library";
 
 import { type AuthHttpClient, type AuthHttpGetRequest, type AuthJwtHelper, type AuthJwtPayload, type AuthNativeProfile, type AuthNativeVerifier, type AuthHttpPostRequest, type AuthHttpResponse, type AuthTokenResolver, type AuthUserAuthorizer, AUTH_COOKIE_NAME } from "../auth/auth_routes.js";
 import { resolveTailscaleIdentity } from "../auth/tailscale_identity.js";
-import { resolveDashboardLoginMode } from "../auth/login_mode.js";
+import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import {
   serviceBearerFailure,
   verifyServiceBearerAuthorization,
@@ -16,6 +16,7 @@ import {
   type LiveAuthenticatedUserResolver,
 } from "./live_authenticated_user_resolver.js";
 import type { LiveConfigProviderBoundary } from "./live_provider_dependencies.js";
+import type { DashboardUserRepository } from "./live_dashboard_access_provider.js";
 
 export type LiveAuthHttpClientFetch = (
   input: string,
@@ -29,6 +30,7 @@ export type CreateLiveAuthHttpClientOptions = {
 
 export type CreateLiveAuthJwtHelperOptions = {
   readonly configProvider: LiveConfigProviderBoundary;
+  readonly resolveUserId?: (email: string) => Promise<string | null>;
   readonly now?: () => Date;
   readonly expiresDays?: number;
 };
@@ -52,6 +54,7 @@ export type CreateLiveAuthTokenResolverOptions = {
   readonly jwt?: AuthJwtHelper;
   readonly cookieName?: string;
   readonly resolveDashboardUser?: LiveAuthenticatedUserResolver;
+  readonly isNoLoginAllowed?: () => Promise<boolean>;
   /** Node pairing credentials; `null` is explicit outside production composition. */
   readonly nodeCredentials: NodeCredentialResolver | null;
 };
@@ -103,6 +106,11 @@ export function createLiveAuthJwtHelper(
         name: user.name ?? "",
         exp,
       };
+      if (options.resolveUserId) {
+        const uid = await options.resolveUserId(user.email);
+        if (!uid) throw new Error("User is missing or disabled");
+        payload.uid = uid;
+      }
       if (user.picture) payload.picture = user.picture;
       return signJwt(payload, secret);
     },
@@ -158,31 +166,42 @@ export function createLiveAuthTokenResolver(
     const configuredBearer = optionalConfigString(snapshot, "auth_bearer_token");
     const environment = requiredSnapshotString(snapshot, "environment");
     const googleClientId = requiredSnapshotString(snapshot, "google_client_id");
-    const loginMode = resolveDashboardLoginMode({
+    const loginMethods = resolveEnabledLoginMethods({
       google_client_id: googleClientId,
       tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
       dashboard_admin_password:
         optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
     });
+    const loginMode = loginMethods[0]!;
 
     const bearer = verifyServiceBearer(
       request,
       configuredBearer ?? "",
       environment,
       options.nodeCredentials,
-      loginMode === "password" || loginMode === "tailscale",
+      loginMethods.includes("password") || loginMethods.includes("tailscale"),
     );
-    if (bearer.ok) return { ok: true };
+    if (bearer.ok) {
+      if (loginMode === "none" && !configuredBearer && environment.toLowerCase() !== "production" && options.resolveDashboardUser) {
+        if (options.isNoLoginAllowed && !await options.isNoLoginAllowed()) return { ok: false, detail: "Authentication required", statusCode: 401 };
+        return await options.resolveDashboardUser(request) ? { ok: true } : { ok: false, detail: "Authentication required", statusCode: 401 };
+      }
+      return { ok: true };
+    }
 
-    if (loginMode === "tailscale") {
+    if (loginMethods.includes("tailscale") && !options.resolveDashboardUser) {
       const login = optionalConfigString(snapshot, "tailscale_allowed_login") ?? "";
-      return resolveTailscaleIdentity(request.headers, login) ? { ok: true } : bearer;
+      if (resolveTailscaleIdentity(request.headers, login)) return { ok: true };
+      if (!loginMethods.includes("password")) return bearer;
     }
     if (loginMode !== "none") {
       const payload = options.resolveDashboardUser === undefined
-        ? await verifyDashboardToken(request, cookieName, jwt, loginMode === "google")
+        ? await verifyDashboardToken(request, cookieName, jwt, loginMethods.includes("google"))
         : await options.resolveDashboardUser(request);
       if (payload) return { ok: true };
+      if (request.headers.cookie || request.headers["tailscale-user-login"]) {
+        return { ok: false, detail: "Authentication required", statusCode: 401 };
+      }
     }
 
     return bearer;
@@ -206,18 +225,34 @@ export function createLiveAuthUserAuthorizer(
 ): AuthUserAuthorizer {
   return async (user) => {
     const snapshot = await options.configProvider.getConfig();
-    const loginMode = resolveDashboardLoginMode({
+    const loginMethods = resolveEnabledLoginMethods({
       google_client_id: optionalConfigString(snapshot, "google_client_id") ?? "",
       dashboard_admin_password:
         optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
     });
-    if (loginMode !== "google") return null;
+    if (!loginMethods.includes("google")) return null;
     const allowedEmail = optionalConfigString(snapshot, "allowed_email")
       ?.trim()
       .toLowerCase();
     if (!allowedEmail) return null;
     const email = user.email.trim().toLowerCase();
     return email === allowedEmail ? null : "no_user";
+  };
+}
+
+/** Legacy login may issue a session only for an existing active account. */
+export function createActiveAuthUserAuthorizer(
+  configProvider: LiveConfigProviderBoundary,
+  repository: DashboardUserRepository,
+): AuthUserAuthorizer {
+  const configured = createLiveAuthUserAuthorizer({ configProvider });
+  return async user => {
+    const snapshot = await configProvider.getConfig();
+    const passwordOwner = user.email === "owner@local" && typeof snapshot.dashboard_admin_password === "string" && snapshot.dashboard_admin_password.length > 0;
+    const error = passwordOwner ? null : await configured(user);
+    if (error) return error;
+    const account = await repository.findUserByEmail(user.email);
+    return account && !account.disabled ? null : "no_user";
   };
 }
 
@@ -311,7 +346,9 @@ function verifyJwt(
   nowSeconds: number,
 ): AuthJwtPayload | null {
   const payload = verifySignedJwt(token, secret, nowSeconds);
-  return payload && typeof payload.email === "string" ? payload as AuthJwtPayload : null;
+  if (!payload || Object.hasOwn(payload, "purpose")) return null;
+  const email = typeof payload.email === "string" ? payload.email : payload.sub;
+  return typeof email === "string" ? { ...payload, email } as AuthJwtPayload : null;
 }
 
 export function verifySignedJwt(token: string, secret: string, nowSeconds: number): Record<string, unknown> | null {

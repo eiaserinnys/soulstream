@@ -61,7 +61,7 @@ import {
 import { createLiveUserPreferencesRepository } from "./live_user_preferences_repository.js";
 import type { UserBackgroundRepository } from "../user/user_background_routes.js";
 import {
-  createLiveAdminUsersRepository,
+  createIdentityAwareAdminUsersRepository,
   type LiveAdminUsersRepository,
 } from "./live_admin_users_route_provider.js";
 import { createLiveSessionReviewRepository } from "./live_session_review_repository.js";
@@ -195,7 +195,7 @@ export function createLiveDbCatalogRepository(
         throw new Error("searchDbConnectionFactory is required");
       },
     };
-  const adminUsersRepository = createLiveAdminUsersRepository({ sqlResolver });
+  const adminUsersRepository = createIdentityAwareAdminUsersRepository({ sqlResolver });
   const agentPortraitRepository = createLiveAgentPortraitRepository(sqlResolver, options.warn);
   const agentPortraitUrl: AgentPortraitUrlResolver = (agentId) =>
     agentPortraitUrlFor(agentPortraitRepository, agentId);

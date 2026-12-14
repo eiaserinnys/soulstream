@@ -6,7 +6,7 @@ import { createLocalOwnerEnsurer, warnWhenProductionHasNoLogin } from "../src/au
 import { registerAuthRoutes } from "../src/auth/auth_routes.js";
 import { registerPageBrowserRoutes } from "../src/page/page_browser_routes.js";
 import { createLiveAuthenticatedUserResolvers } from "../src/runtime/live_authenticated_user_resolver.js";
-import { createLiveAuthJwtHelper, createLiveAuthTokenResolver } from "../src/runtime/live_auth_route_provider.js";
+import { createActiveAuthUserAuthorizer, createLiveAuthJwtHelper, createLiveAuthTokenResolver } from "../src/runtime/live_auth_route_provider.js";
 import { registerProductionAuthGuard } from "../src/runtime/production_auth_guard.js";
 import { registerFolderRoutes } from "../src/folders/folder_routes.js";
 import { registerMarkdownDocumentRoutes } from "../src/board/markdown_document_routes.js";
@@ -31,12 +31,34 @@ const upgradeMatrix = {
   },
   noLogin: { setup: ["development", "production"], request: {}, expected: ["owner@local", null] },
   google: { setup: "google", request: "/api/auth/google/callback?code=code&state=test-state", expected: "google@example.test" },
+  googleNoRow: { install: "Google with only owner@local", before: "login succeeds with empty restricted access", after: "login refused with no_user", recovery: "temporarily disable legacy Google, configure password and JWT, sign in as owner@local and add the user, or register Google as OIDC after PR 4" },
   folders: { setup: [["parent"], []], request: ["parent", "child", "other"], expected: [[true, true, false], [true, true, true]] },
   pagesAndWorker: { setup: "pages@example.test", request: "/api/pages", expected: "existing-page" },
 } as const;
 
 describe("existing dashboard login and Pages", () => {
   const rows = [upgradeMatrix.password, upgradeMatrix.google];
+
+  it("refuses a Google email without a user row and issues no cookie", async () => {
+    const isolated = await openIsolatedPostgres();
+    const app = Fastify();
+    try {
+      await isolated.sql`INSERT INTO users (email, is_admin) VALUES ('owner@local', true)`;
+      const repository = createLiveAdminUsersRepository({ sqlResolver: { resolveSql: async () => isolated.sql } as never });
+      const configProvider = configWith({ environment: "production", google_client_id: "client", allowed_email: "missing@example.test", jwt_secret: "test-secret" });
+      const jwt = createLiveAuthJwtHelper({ configProvider });
+      registerAuthRoutes(app, {
+        configProvider: { getConfig: () => ({ loginMode: "google", devModeEnabled: false, dashboardAdminPasswordSha256: "", googleClientId: "client", googleClientSecret: "secret", callbackUrl: "/api/auth/google/callback", jwtSecretConfigured: true }) },
+        jwt, authorizeUser: createActiveAuthUserAuthorizer(configProvider, repository), resolveTokenAccess: async () => ({ ok: true }),
+        nativeVerifier: async () => ({}), httpClient: { post: async () => ({ statusCode: 200, body: { access_token: "test" } }), get: async () => ({ statusCode: 200, body: { email: "missing@example.test" } }) },
+      });
+      const response = await app.inject({ url: "/api/auth/google/callback?code=code&state=test-state", headers: { cookie: "soul_oauth_state=test-state" } });
+      expect(response.statusCode).toBe(302);
+      expect(response.headers.location).toContain("error=no_user");
+      expect(response.headers["set-cookie"]).toBeUndefined();
+      expect((await isolated.sql`SELECT email FROM users`)).toEqual([{ email: "owner@local" }]);
+    } finally { await app.close(); await isolated.cleanup(); }
+  }, 60_000);
 
   it.each(rows)("$setup login keeps its identity", async ({ setup, request, expected }) => {
     if (setup === "password") await database.sql`DELETE FROM users WHERE email = 'owner@local'`;

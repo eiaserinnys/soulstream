@@ -1,5 +1,5 @@
 import { resolveTailscaleIdentity } from "../auth/tailscale_identity.js";
-import { resolveDashboardLoginMode } from "../auth/login_mode.js";
+import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import type { LiveConfigProviderBoundary } from "./live_provider_dependencies.js";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import type { FastifyRequest } from "fastify";
@@ -29,6 +29,8 @@ export type CreateLiveAuthenticatedUserResolversOptions = {
   /** Guarantees the users row of the development default user (owner@local). */
   readonly ensureLocalOwner?: EnsureLocalOwner;
   readonly resolveAccountLanguage?: (email: string) => Promise<"ko" | "en" | "ja" | "zh-Hans" | undefined>;
+  readonly isActiveUser?: (email: string, uid?: string) => Promise<boolean>;
+  readonly isNoLoginAllowed?: () => Promise<boolean>;
 };
 
 export type LiveAuthenticatedUserResolver = (
@@ -117,30 +119,39 @@ export function createLiveAuthenticatedUserResolvers(
     request?: FastifyRequest,
   ): Promise<AuthenticatedDashboardUser | null> => {
     const config = await options.configProvider?.getConfig();
-    if (config && resolveDashboardLoginMode({
+    const methods = config && resolveEnabledLoginMethods({
       google_client_id: typeof config.google_client_id === "string" ? config.google_client_id : "",
       dashboard_admin_password: typeof config.dashboard_admin_password === "string" ? config.dashboard_admin_password : "",
       tailscale_auth_enabled: config.tailscale_auth_enabled === true,
-    }) === "tailscale") {
-      if (request && await options.isServiceBearer?.(request)) return null;
-      const email = resolveTailscaleIdentity(headers, typeof config.tailscale_allowed_login === "string" ? config.tailscale_allowed_login : "");
-      return email ? { payload: { email, name: email }, carrier: "tailscale" } : null;
+    });
+    let noLoginChecked = false;
+    if (config && methods?.includes("none") && isDevelopmentNoLoginRequest(config, headers) && options.isNoLoginAllowed) {
+      await ensureDevelopmentOwner();
+      if (!await options.isNoLoginAllowed()) return null;
+      noLoginChecked = true;
     }
+    const acceptsJwt = !methods || !methods.includes("tailscale") || methods.includes("password") || methods.includes("google");
     const cookieToken = extractDashboardJwtCookieTokenFromHeader(
       headers.cookie,
       cookieName,
     );
-    if (cookieToken !== undefined) {
+    if (acceptsJwt && cookieToken !== undefined) {
       const payload = await verify(cookieToken);
       if (payload !== null) return { payload, carrier: "cookie" };
     }
     const bearerToken = extractBearerToken(headers.authorization);
-    if (bearerToken !== undefined && bearerToken !== cookieToken) {
+    if (acceptsJwt && bearerToken !== undefined && bearerToken !== cookieToken) {
       const payload = await verify(bearerToken);
       if (payload !== null) return { payload, carrier: "bearer" };
     }
+    if (config && methods?.includes("tailscale")) {
+      if (request && await options.isServiceBearer?.(request)) return null;
+      const email = resolveTailscaleIdentity(headers, typeof config.tailscale_allowed_login === "string" ? config.tailscale_allowed_login : "");
+      if (email) return { payload: { email, name: email }, carrier: "tailscale" };
+    }
     if (config && isDevelopmentNoLoginRequest(config, headers)) {
       await ensureDevelopmentOwner();
+      if (!noLoginChecked && options.isNoLoginAllowed && !await options.isNoLoginAllowed()) return null;
       return {
         payload: { email: LOCAL_OWNER_EMAIL, name: LOCAL_OWNER_NAME, picture: "" },
         carrier: "development",
@@ -154,17 +165,22 @@ export function createLiveAuthenticatedUserResolvers(
       (token) => verifyToken(request, token),
       request,
     );
+    if (authenticated && options.isActiveUser && !await options.isActiveUser(authenticated.payload.email, typeof authenticated.payload.uid === "string" ? authenticated.payload.uid : undefined)) return null;
     return authenticated;
   };
-  const resolveHeadersWithoutRequest = (headers: DashboardAuthHeaders) =>
-    resolveUserFromHeaders(headers, (token) => Promise.resolve(options.jwt.verifyToken(token)));
+  const resolveHeadersWithoutRequest = async (headers: DashboardAuthHeaders) => {
+    const user = await resolveUserFromHeaders(headers, (token) => Promise.resolve(options.jwt.verifyToken(token)));
+    if (user && options.isActiveUser && !await options.isActiveUser(user.payload.email, typeof user.payload.uid === "string" ? user.payload.uid : undefined)) return null;
+    return user;
+  };
   const resolveOAuthAccess = async (request: FastifyRequest): Promise<OAuthResourceAccess | null> => {
     const cached = oauthVerificationCache.get(request);
     if (cached !== undefined) return await cached;
     const token = extractBearerToken(request.headers.authorization);
     if (token === undefined || options.resolveOAuthToken === undefined) return null;
     if (await options.isServiceBearer?.(request) || await resolveAuthenticatedUser(request)) return null;
-    const verification = options.resolveOAuthToken(token);
+    const verification = options.resolveOAuthToken(token).then(async access =>
+      access && options.isActiveUser && !await options.isActiveUser(access.email) ? null : access);
     oauthVerificationCache.set(request, verification);
     return await verification;
   };
