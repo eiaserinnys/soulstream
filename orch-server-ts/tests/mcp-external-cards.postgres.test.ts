@@ -313,6 +313,15 @@ describe("external MCP card writes", () => {
     expect((await h.sql`SELECT actor_kind,actor_session_id FROM folder_operations`)[0])
       .toMatchObject({ actor_kind: "llm", actor_session_id: null });
   });
+  it.each(["blocked", "on_hold"] as const)("stores the external %s reason as an agent note", async status => {
+    const reason = `외부 사유 ${status}`;
+    const result = await call("set_card_status", { card_id: "card", status, reason,
+      expected_version: 1, idempotency_key: `llm-${status}-reason` });
+    expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+    expect((await cards.getCard("card"))!.card.status).toBe(status);
+    expect(await h.sql`SELECT author_kind,kind,body FROM card_comments WHERE card_id='card' AND kind='note'`)
+      .toEqual([{ author_kind: "agent", kind: "note", body: reason }]);
+  });
   it("returns a version that the next real card mutation can use", async () => {
     const brief = await call("update_card_brief", { card_id: "card", brief: "닷 경과" });
     expect(brief.isError).not.toBe(true);
