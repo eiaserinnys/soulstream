@@ -411,10 +411,6 @@
     "resizeInspector": "右ペインの幅を調整",
     "searchClear": "検索を消去",
     "searchEmpty": "検索結果がありません。",
-    "files": "ファイル",
-    "node": "ノード",
-    "status": "状態",
-    "cards": "カード",
     "showSessions": "セッション一覧を開く",
     "hideSessions": "セッション一覧を閉じる",
     "tipAssigneeSession": "セッション",
@@ -425,6 +421,10 @@
     "tipItems": "確認項目 {{done}}/{{total}}",
     "turnUser": "ユーザーの番",
     "turnAgent": "エージェント進行中",
-    "turnOutside": "外部待ち"
+    "turnOutside": "外部待ち",
+    "connectedNodes": "接続ノード {{count}}",
+    "nodeConnected": "接続中",
+    "nodeDisconnected": "切断",
+    "cardCount": "カード {{count}}枚"
   }
 }

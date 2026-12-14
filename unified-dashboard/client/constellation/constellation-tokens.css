@@ -23,6 +23,7 @@ html[data-design="index"] {
   --cst-index-mask: #000;
   --cst-index-tool-w: 450px;
   --cst-index-tool-h: 42px;
+  --cst-index-corner-w: 208px;
   --cst-index-cap: 32px;
   --cst-index-glyph: 18px;
   --cst-index-chat-size: 15px;

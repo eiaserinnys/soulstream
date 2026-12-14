@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Search, X } from "lucide-react";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { SessionSummary } from "@seosoyoung/soul-ui";
+import type { HudText } from "../engine";
+import { mapCardState } from "./adapter";
 
 export interface SearchPick {
   cardId: string | null;
@@ -17,8 +19,9 @@ interface Entry {
   meta: string;
 }
 
-export function ConstellationSearch({ cards, sessions, sessionCardId, onPick }: {
+export function ConstellationSearch({ cards, sessions, sessionCardId, onPick, text }: {
   cards: readonly CardRow[];
+  text: HudText;
   sessions: readonly SessionSummary[];
   sessionCardId(session: SessionSummary): string | null;
   onPick(pick: SearchPick): void;
@@ -39,13 +42,16 @@ export function ConstellationSearch({ cards, sessions, sessionCardId, onPick }: 
     if (!open) return [];
     const needle = query.trim().toLocaleLowerCase();
     const matches = (...values: (string | null | undefined)[]) => !needle || values.some((value) => value?.toLocaleLowerCase().includes(needle));
-    const sessionEntry = (session: SessionSummary, cardId: string | null, meta: string): Entry => ({
-      key: session.agentSessionId,
-      cardId,
-      sessionId: session.agentSessionId,
-      title: session.displayName || session.agentName || session.agentSessionId,
-      meta,
-    });
+    const sessionEntry = (session: SessionSummary, card: CardRow | null): Entry => {
+      const status = session.status === "running" ? "running" : session.status === "error" ? "error" : "completed";
+      return {
+        key: session.agentSessionId,
+        cardId: card?.id ?? null,
+        sessionId: session.agentSessionId,
+        title: session.displayName || session.agentName || session.agentSessionId,
+        meta: [card ? `#${card.number}` : null, session.agentName, session.nodeId, session.modelLabel, text.sessionStatus[status]].filter(Boolean).join(" · "),
+      };
+    };
     const byCard = new Map<string, SessionSummary[]>();
     const loose: SessionSummary[] = [];
     const cardIds = new Set(cards.map((card) => card.id));
@@ -57,16 +63,18 @@ export function ConstellationSearch({ cards, sessions, sessionCardId, onPick }: 
     const rows: Entry[] = [];
     for (const card of [...cards].reverse()) {
       const label = `#${card.number} ${card.title}`;
-      if (matches(label)) rows.push({ key: `card-${card.id}`, cardId: card.id, sessionId: null, title: card.title, meta: `#${card.number}` });
-      for (const session of byCard.get(card.id) ?? []) {
-        if (matches(session.displayName, session.agentName, session.agentSessionId, card.title)) rows.push(sessionEntry(session, card.id, label));
+      const cardSessions = byCard.get(card.id) ?? [];
+      const state = text.states[mapCardState(card.status, card.blockedKind)];
+      if (matches(label)) rows.push({ key: `card-${card.id}`, cardId: card.id, sessionId: null, title: label, meta: `${state} · ${t("ui.constellationIndex.tipSessions", { count: cardSessions.length })}` });
+      for (const session of cardSessions) {
+        if (matches(session.displayName, session.agentName, session.agentSessionId, card.title)) rows.push(sessionEntry(session, card));
       }
     }
     for (const session of loose) {
-      if (matches(session.displayName, session.agentName, session.agentSessionId)) rows.push(sessionEntry(session, sessionCardId(session), t("ui.constellationIndex.ledgerTitle")));
+      if (matches(session.displayName, session.agentName, session.agentSessionId)) rows.push(sessionEntry(session, null));
     }
     return rows;
-  }, [cards, open, query, sessionCardId, sessions, t]);
+  }, [cards, open, query, sessionCardId, sessions, t, text]);
 
   useEffect(() => setActiveIndex(0), [query, open, setActiveIndex]);
   useEffect(() => {

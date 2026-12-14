@@ -1,8 +1,9 @@
 import { forwardRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCheck, ChevronRight, X } from "lucide-react";
-import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { CatalogFolder, SessionReviewAcknowledgeResult, SessionSummary } from "@seosoyoung/soul-ui";
+import type { HudText } from "../engine";
 import type { useCardMembership } from "../../v3/use-card-membership";
 import type { PersistentSession } from "../../lib/persistent-sessions";
 import { CardWorkspace } from "../../v3/CardWorkspace";
@@ -13,6 +14,7 @@ import { usePersistentTranscriptFallback } from "../../v3/use-persistent-session
 import type { usePersistentSessionCard } from "../../v3/use-persistent-session-card";
 import type { usePersistentSessionFiles } from "../../v3/use-persistent-session-screen-parts";
 import { useScopedSessionChat } from "./use-scoped-session-chat";
+import { ConstellationPasDetail, ConstellationPasHead } from "./ConstellationPasDetail";
 
 interface TaskControl {
   membership: ReturnType<typeof useCardMembership>;
@@ -29,10 +31,11 @@ export interface ConstellationRightPaneProps {
   selectedCardId: string | null;
   selectedSessionId: string | null;
   selectedSessionSummary: SessionSummary | null;
-  selectedCardDetail: CardDetail | null;
   pasSelected: boolean;
   activePas: PersistentSession | null;
   cards: readonly CardRow[];
+  sessions: readonly SessionSummary[];
+  hudText: HudText;
   folders: readonly CatalogFolder[];
   email: string | null;
   onConnectionError(): void;
@@ -51,11 +54,18 @@ export interface ConstellationRightPaneProps {
 
 const IDLE_STREAM = { status: "disconnected", synchronizedSessionKey: null, reconnect: () => undefined };
 
+export function escapeCardWorkspace(pane: HTMLElement | null): boolean {
+  const workspace = pane?.querySelector<HTMLElement>(".ci-card-detail .v3-workspace-scrim");
+  if (!workspace || workspace.contains(document.activeElement)) return false;
+  workspace.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  return true;
+}
+
 export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRightPaneProps>(function ConstellationRightPane(props, ref) {
   const { t } = useTranslation();
   const {
-    open, onToggleOpen, closeRef, selectedCardId, selectedSessionId, selectedSessionSummary, selectedCardDetail,
-    pasSelected, activePas, cards, folders, email, onConnectionError, isNodeConnected, card,
+    open, onToggleOpen, closeRef, selectedCardId, selectedSessionId, selectedSessionSummary,
+    pasSelected, activePas, cards, sessions, hudText, folders, email, onConnectionError, isNodeConnected, card,
     onCloseSession, onCloseCard, onAcknowledged, tasks, taskListUnread, onMarkAllRead,
     filesOpen, filesPaneProps, showRuntimeStrips,
   } = props;
@@ -83,21 +93,14 @@ export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRight
 
   return (
     <aside ref={ref} className="ci-right" data-camera-guard data-obstacle data-testid="ci-inspector" aria-label={t("ui.constellationIndex.inspector")}>
-      <div className="ci-right-head">
-        {selectedCardId ? (
-          <button type="button" className="ci-right-title" onClick={onCloseCard}>
-            <ChevronRight size={14} aria-hidden="true" />
-            <span>{selectedCardDetail?.card.title ?? t("ui.constellationIndex.tasksTitle")}</span>
-          </button>
-        ) : pasSelected ? (
-          <h2>{activePas?.display_name ?? activePas?.session_id ?? t("ui.constellationIndex.pasSection")}</h2>
+      {!selectedCardId && !(filesOpen && !pasSelected && !selectedSessionId) && <div className="ci-right-head">
+        {pasSelected ? (
+          <ConstellationPasHead activePas={activePas} sessions={sessions} />
         ) : selectedSessionId ? (
           <button type="button" className="ci-right-title" onClick={onCloseSession}>
             <ChevronRight size={14} aria-hidden="true" />
             <span>{selectedSessionSummary?.displayName || selectedSessionSummary?.agentName || selectedSessionId}</span>
           </button>
-        ) : filesOpen ? (
-          <h2>{t("ui.constellationIndex.files")}</h2>
         ) : (
           <h2>{t("ui.constellationIndex.tasksTitle")}</h2>
         )}
@@ -111,7 +114,7 @@ export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRight
             <X size={16} aria-hidden="true" />
           </button>
         </div>
-      </div>
+      </div>}
 
       {selectedCardId && (
         <div className="ci-right-body ci-card-detail" data-testid="ci-card-detail" data-card={selectedCardId} data-initial={selectedSessionId ?? ""}>
@@ -143,15 +146,7 @@ export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRight
       )}
 
       {!selectedCardId && pasSelected && (
-        <div className="ci-right-body ci-pas-detail" data-testid="ci-pas-detail">
-          <p className="ci-pas-chip">{t("ui.constellationIndex.pasSection")}</p>
-          <strong>{activePas?.display_name ?? activePas?.session_id ?? t("ui.constellationIndex.emptyPas")}</strong>
-          <dl>
-            <div><dt>{t("ui.constellationIndex.node")}</dt><dd>{activePas?.node_id ?? "—"}</dd></div>
-            <div><dt>{t("ui.constellationIndex.status")}</dt><dd>{activePas?.runtime?.current_model?.model ?? "—"}</dd></div>
-            <div><dt>{t("ui.constellationIndex.cards")}</dt><dd>{cards.length}</dd></div>
-          </dl>
-        </div>
+        <ConstellationPasDetail activePas={activePas} cards={cards} sessions={sessions} hudText={hudText} isNodeConnected={isNodeConnected} />
       )}
 
       {scopedSessionId && (

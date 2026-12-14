@@ -56,6 +56,8 @@ PLAIN_NAME = "카드 없는 대상 세션"
 MANY_CARD = "desk-2170"
 MANY_SESSION = "desk-session-2170"
 NO_OWNER_CARD = "desk-2159"
+DONE_CARD = "desk-2133"
+CANCELLED_CARD = "desk-2077"
 PAS_ONE = "components-session-2"
 PAS_TWO = "components-session-3"
 PAS_ONE_NAME = "둘째 영구 세션"
@@ -98,6 +100,10 @@ GEOMETRY = """() => {
     return [r.left, r.top, r.right, r.bottom].map(value => Math.round(value * 10) / 10);
   };
   const rect = selector => box(document.querySelector(selector));
+  const shown = selector => {
+    const element = document.querySelector(selector);
+    return element && element.checkVisibility({visibilityProperty: true}) ? box(element) : null;
+  };
   const labels = [...document.querySelectorAll('.constellation-hud .lbl')]
     .filter(element => !element.hidden && element.checkVisibility())
     .map(element => ({text: element.textContent.trim(), box: box(element), pas: element.classList.contains('pas')}));
@@ -123,7 +129,8 @@ GEOMETRY = """() => {
       dock: rect('[data-testid="ci-pas-dock"]'),
       toolstrip: rect('[data-testid="ci-toolstrip"]'),
       search: rect('[data-testid="ci-search"]'),
-      legend: rect('[data-testid="ci-legend"]'),
+      corner: shown('[data-testid="ci-corner"]'),
+      notice: shown('[data-testid="ci-notice-slot"]'),
     },
     labels, calls, fonts, hudFonts, surfaces,
     design: document.documentElement.getAttribute('data-design'),
@@ -282,6 +289,13 @@ class IndexFake(DeskFake):
         patch = {**card, "status": "running", "version": card["version"] + 1,
                  "statusChangedAt": ago(0), "updatedAt": ago(0)}
         return {"type": "card_updated", "cardId": TARGET_CARD, "folderId": card["folderId"],
+                "version": patch["version"], "changeScopes": ["summary"], "card": patch}
+
+    def done_event(self):
+        card = self.cards[DONE_CARD]
+        patch = {**card, "status": "done", "version": card["version"] + 1,
+                 "statusChangedAt": ago(0), "updatedAt": ago(0)}
+        return {"type": "card_updated", "cardId": DONE_CARD, "folderId": card["folderId"],
                 "version": patch["version"], "changeScopes": ["summary"], "card": patch}
 
     def detail(self, card):
@@ -496,7 +510,7 @@ def assert_layout(page, ctx):
             continue
         assert rect[0] >= -1 and rect[2] <= seen["width"] + 1, (where, f"{name} 화면 밖", rect)
         assert rect[1] >= -1 and rect[3] <= seen["height"] + 1, (where, f"{name} 세로 밖", rect)
-    obstacles = [rect for name, rect in panes.items() if rect and name in ("ledger", "inspector", "dock", "toolstrip", "search")]
+    obstacles = [rect for name, rect in panes.items() if rect and name in ("ledger", "inspector", "dock", "toolstrip", "search", "corner", "notice")]
     for entry in seen["labels"]:
         for rect in obstacles:
             assert not overlap(entry["box"], rect), (where, "레이블과 칸 겹침", entry, rect)
@@ -514,6 +528,316 @@ def assert_layout(page, ctx):
                 continue
             assert luminance(color) < 80, (where, "라이트 테마에서 칸이 어둡지 않음", name, color)
     assert seen["design"] == "index" and seen["look"] == "obsidian" and seen["dark"], (where, "표면 표식", seen)
+    return seen
+
+
+FRAME = """() => {
+  const box = element => {
+    if (!element) return null;
+    const r = element.getBoundingClientRect();
+    return [r.left, r.top, r.right, r.bottom].map(value => Math.round(value * 10) / 10);
+  };
+  const seen = element => !!element && element.checkVisibility({visibilityProperty: true});
+  const q = selector => document.querySelector(selector);
+  const shown = selector => seen(q(selector)) ? box(q(selector)) : null;
+  const strip = q('[data-testid=ci-toolstrip]');
+  const name = q('.ci-toolstrip-name');
+  const nameText = name?.querySelector('span');
+  const right = q('[data-testid=ci-inspector]');
+  const top = right ? right.getBoundingClientRect().top : 0;
+  const heads = right ? [...right.querySelectorAll('.ci-right-head, .v3-panel-header')]
+    .filter(element => seen(element) && element.getBoundingClientRect().top < top + 160) : [];
+  const headBottom = heads.length ? Math.max(...heads.map(element => element.getBoundingClientRect().bottom)) : top;
+  const closes = right ? [...right.querySelectorAll('button')]
+    .filter(element => seen(element) && /닫기/.test(element.getAttribute('aria-label') || '') && element.getBoundingClientRect().top < headBottom)
+    .map(element => element.getAttribute('aria-label')) : [];
+  const dial = q('.ci-dial');
+  const amber = (() => {
+    const probe = document.createElement('i');
+    probe.style.color = 'var(--cst-gem-amber)';
+    (q('[data-testid=constellation-index]') || document.body).appendChild(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  })();
+  return {
+    width: innerWidth,
+    ledger: shown('[data-testid=ci-ledger]'), right: shown('[data-testid=ci-inspector]'),
+    notice: shown('[data-testid=ci-notice-slot]'), noticeFrame: shown('[data-notice-status]'),
+    dock: shown('[data-testid=ci-pas-dock]'), corner: shown('[data-testid=ci-corner]'),
+    dial: shown('.ci-dial'), legend: shown('[data-testid=ci-legend]'),
+    dialImage: dial ? getComputedStyle(dial).backgroundImage : null, amber,
+    strip: box(strip),
+    buttons: strip ? [...strip.querySelectorAll('button')].filter(seen).map(element => ({id: element.dataset.testid || element.className.toString().slice(0, 24), box: box(element)})) : [],
+    toggle: shown('[data-testid=ci-inspector-toggle]'), dot: shown('[data-testid=ci-unread-dot]'),
+    name: nameText ? {sw: nameText.scrollWidth, cw: nameText.clientWidth, overflow: getComputedStyle(nameText).textOverflow, title: name.title, text: nameText.textContent} : null,
+    heads: heads.map(element => ({cls: String(element.className).slice(0, 40), box: box(element)})),
+    closes,
+  };
+}"""
+
+WORKSPACE = """() => {
+  const host = document.querySelector('[data-testid=ci-card-detail]');
+  if (!host) return null;
+  const box = element => {
+    if (!element) return null;
+    const r = element.getBoundingClientRect();
+    return [r.left, r.top, r.right, r.bottom].map(value => Math.round(value * 10) / 10);
+  };
+  const seen = element => !!element && element.checkVisibility({visibilityProperty: true});
+  const pair = host.querySelector('.v3-card-workspace-pair');
+  const chat = host.querySelector('.v3-card-workspace-pair > .v3-chat-pane');
+  const heading = host.querySelector('.v3-chronicle-head h1');
+  let title = null;
+  if (heading) {
+    const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const text = walker.currentNode;
+      const offset = text.textContent.search(/\\S/);
+      if (offset < 0) continue;
+      const range = document.createRange();
+      range.setStart(text, offset);
+      range.setEnd(text, offset + 1);
+      title = Math.round(range.getBoundingClientRect().left * 10) / 10;
+      break;
+    }
+  }
+  const scroll = Object.fromEntries([['host', host], ['pair', pair], ['workspace', host.querySelector('.v3-workspace')],
+    ['detail', host.querySelector('.v3-card-detail')]].filter(([, element]) => element).map(([key, element]) => [key, [element.scrollWidth, element.clientWidth]]));
+  return {host: box(host), pair: box(pair), chat: seen(chat) ? box(chat) : null, title, scroll,
+          drawer: seen(host.querySelector('.v3-card-rail-drawer')) ? box(host.querySelector('.v3-card-rail-drawer')) : null};
+}"""
+
+NOTE = """() => {
+  const element = [...document.querySelectorAll('.ci-loading, .ci-canvas-note, .constellation-failure')].find(item => item.checkVisibility({visibilityProperty: true}));
+  if (!element) return null;
+  const rgba = color => {
+    const parts = color.match(/[\\d.]+/g).map(Number);
+    return [parts[0], parts[1], parts[2], parts.length > 3 ? parts[3] : 1];
+  };
+  const luminance = ([r, g, b]) => {
+    const channel = value => { value /= 255; return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  };
+  const ratio = (a, b) => {
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return Math.round((high + 0.05) / (low + 0.05) * 100) / 100;
+  };
+  const style = getComputedStyle(element);
+  const background = rgba(style.backgroundColor);
+  const texts = [element, ...element.querySelectorAll('p, span')].filter(item => item.textContent.trim() && !item.closest('button'));
+  const button = element.querySelector('button');
+  const box = item => { const r = item.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(value => Math.round(value * 10) / 10); };
+  return {
+    text: element.innerText.trim().slice(0, 40), box: box(element), background,
+    textRatio: Math.min(...texts.map(item => ratio(rgba(getComputedStyle(item).color), background))),
+    button: button ? {box: box(button), border: ratio(rgba(getComputedStyle(button).borderTopColor), background),
+                      label: ratio(rgba(getComputedStyle(button).color), background)} : null,
+  };
+}"""
+
+USAGE = """root => {
+  const host = document.querySelector(root + ' .persistent-session-weekly-usage');
+  if (!host) return null;
+  const box = element => {
+    if (!element) return null;
+    const r = element.getBoundingClientRect();
+    return [r.left, r.top, r.right, r.bottom].map(value => Math.round(value * 10) / 10);
+  };
+  const labels = host.querySelector('.persistent-session-weekly-usage-row:not(.is-placeholder) .persistent-session-weekly-usage-labels');
+  const parts = labels ? [...labels.children].filter(element => element.checkVisibility()).map(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return {text: element.textContent.trim(), box: box(range)};
+  }) : [];
+  const track = host.querySelector('.persistent-session-weekly-usage-row:not(.is-placeholder) .persistent-session-weekly-usage-track');
+  const node = host.querySelector('button.persistent-session-weekly-usage-node');
+  return {
+    host: box(host), parts, track: box(track), fill: box(track?.querySelector('i')),
+    trackColor: track ? getComputedStyle(track).backgroundColor : null,
+    fillColor: track?.querySelector('i') ? getComputedStyle(track.querySelector('i')).backgroundColor : null,
+    node: box(node), nodeText: box(node?.querySelector('span')), chevron: box(node?.querySelector('.persistent-session-weekly-usage-chevron')),
+  };
+}"""
+
+LEDGER_ROWS = """() => [...document.querySelectorAll('[data-testid=ci-ledger] .v3-run-row')].filter(row => {
+  const r = row.getBoundingClientRect();
+  return row.checkVisibility() && r.top >= 0 && r.bottom <= innerHeight;
+}).slice(0, 8).map(row => {
+  const box = element => {
+    if (!element) return null;
+    const r = element.getBoundingClientRect();
+    return [r.left, r.top, r.right, r.bottom].map(value => Math.round(value * 10) / 10);
+  };
+  const fit = element => element ? {sw: element.scrollWidth, cw: element.clientWidth, overflow: getComputedStyle(element).textOverflow, box: box(element)} : null;
+  const line = row.querySelector('.v3-run-agent-line');
+  const lineBox = line?.getBoundingClientRect();
+  return {
+    id: row.querySelector('[data-testid^=v3-session-row-]')?.dataset.testid ?? row.dataset.testid ?? null,
+    row: box(row.querySelector('.v3-run-open') || row),
+    name: fit(row.querySelector('.v3-run-title-line > strong')),
+    status: fit(row.querySelector('.v3-run-trailing .v3-status-label')),
+    avatar: row.querySelector('.v3-run-avatar')?.checkVisibility() ?? false,
+    line: line ? box(line) : null,
+    words: line ? [...line.children].filter(element => element.checkVisibility()).map(element => ({text: element.textContent.trim(), box: box(element)}))
+      .filter(item => item.box[1] < lineBox.bottom - 1) : [],
+  };
+})"""
+
+
+def frame(page):
+    return page.evaluate(FRAME)
+
+
+def inside(inner, outer, tolerance=1):
+    return (inner[0] >= outer[0] - tolerance and inner[2] <= outer[2] + tolerance
+            and inner[1] >= outer[1] - tolerance and inner[3] <= outer[3] + tolerance)
+
+
+def where_of(ctx, tag=""):
+    return f"{ctx['name']}-{ctx['width']}-{ctx['theme']}{tag}"
+
+
+def assert_strip(page, ctx, seen=None):
+    seen = seen or frame(page)
+    where = where_of(ctx)
+    strip = seen["strip"]
+    assert strip and seen["buttons"], (where, "R2 도구 띠 없음", seen)
+    for item in seen["buttons"]:
+        assert item["box"][0] >= strip[0] - 0.5 and item["box"][2] <= strip[2] + 0.5, (where, "R2 띠 밖 단추", item, strip)
+    if seen["dot"]:
+        toggle, dot = seen["toggle"], seen["dot"]
+        assert inside(dot, toggle, 0.5) and dot[2] >= toggle[2] - 10 and dot[1] <= toggle[1] + 10, (where, "R2 안 읽음 점 자리", dot, toggle)
+    name = seen["name"]
+    assert name, (where, "R2 PAS 이름 없음")
+    assert name["sw"] <= name["cw"] + 1 or (name["overflow"] == "ellipsis" and name["title"] == name["text"]), (where, "R2 PAS 이름 잘림", name)
+    for key in ("ledger", "right", "notice", "dock"):
+        if seen[key]:
+            assert not overlap(strip, seen[key], 0), (where, "R3 띠와 칸 겹침", key, strip, seen[key])
+    return seen
+
+
+def assert_head(page, ctx, close):
+    seen = frame(page)
+    where = where_of(ctx)
+    assert len(seen["heads"]) == 1, (where, "R11 머리 수", seen["heads"])
+    assert seen["closes"] == [close], (where, "R11 머리의 닫기", seen["closes"])
+    return seen
+
+
+def assert_workspace(page, ctx, chat=False):
+    seen = frame(page)
+    ws = page.evaluate(WORKSPACE)
+    where = where_of(ctx)
+    right = seen["right"]
+    assert ws and right, (where, "R1 작업대 없음", ws, right)
+    for key in ("host", "pair"):
+        assert inside(ws[key], right), (where, "R1 작업대가 칸 밖", key, ws[key], right)
+    for key, (scroll, client) in ws["scroll"].items():
+        assert scroll <= client + 1, (where, "R1 가로 넘침", key, scroll, client)
+    assert ws["title"] is not None and ws["title"] >= right[0] + 8, (where, "R1 카드 제목 시작", ws["title"], right)
+    if chat:
+        assert ws["chat"], (where, "R1 대화 칸 없음", ws)
+    if ws["chat"]:
+        assert inside(ws["chat"], right), (where, "R1 대화 칸이 칸 밖", ws["chat"], right)
+    if ws["drawer"]:
+        assert inside(ws["drawer"], right), (where, "R1 서랍이 칸 밖", ws["drawer"], right)
+    return ws
+
+
+def assert_note(page, ctx, tag=""):
+    note_seen = page.evaluate(NOTE)
+    seen = frame(page)
+    where = where_of(ctx, tag)
+    assert note_seen, (where, "R5 안내 없음")
+    assert note_seen["background"][3] == 1, (where, "R5 안내 판이 비침", note_seen)
+    assert note_seen["textRatio"] >= 4.5, (where, "R5 글자 대비", note_seen)
+    boxes = [note_seen["box"]]
+    if note_seen["button"]:
+        assert note_seen["button"]["border"] >= 3 and note_seen["button"]["label"] >= 4.5, (where, "R5 단추 대비", note_seen)
+        boxes.append(note_seen["button"]["box"])
+    for rect in boxes:
+        for key in ("ledger", "right", "strip", "dock"):
+            if seen[key]:
+                assert not overlap(rect, seen[key], 0), (where, "R5 안내와 칸 겹침", key, rect, seen[key])
+    return note_seen
+
+
+def assert_corner(page, ctx, visible):
+    seen = frame(page)
+    where = where_of(ctx)
+    if not visible:
+        assert seen["corner"] is None and seen["dial"] is None, (where, "R10 칸이 열렸는데 계기판 틀이 보임", seen["corner"])
+        return seen
+    corner, dial, legend = seen["corner"], seen["dial"], seen["legend"]
+    assert corner and dial and legend, (where, "R10 계기판 틀", corner, dial, legend)
+    assert inside(dial, corner) and inside(legend, corner), (where, "R10 계기판과 범례가 틀 밖", corner, dial, legend)
+    assert abs(dial[0] - legend[0]) <= 1, (where, "R10 왼쪽 시작선", dial, legend)
+    assert seen["amber"] in (seen["dialImage"] or ""), (where, "R10 막대 색", seen["dialImage"], seen["amber"])
+    return seen
+
+
+def assert_usage(page, ctx, root):
+    usage = page.evaluate(USAGE, root)
+    where = where_of(ctx, f" {root}")
+    assert usage and len(usage["parts"]) >= 3, (where, "R4 사용량 묶음", usage)
+    for left, right in zip(usage["parts"], usage["parts"][1:]):
+        assert right["box"][0] - left["box"][2] >= 3, (where, "R4 이름, 남은 날, 퍼센트 사이 간격", left, right)
+    track, fill = usage["track"], usage["fill"]
+    assert track and track[3] - track[1] >= 2 and fill and fill[2] - fill[0] > 0, (where, "R4 막대", track, fill)
+    assert usage["fillColor"] != usage["trackColor"], (where, "R4 막대 색", usage)
+    text, chevron = usage["nodeText"], usage["chevron"]
+    assert text and chevron and abs((text[1] + text[3]) / 2 - (chevron[1] + chevron[3]) / 2) <= 4 and chevron[0] >= text[2], (where, "R4 꺾쇠 줄", text, chevron)
+    return usage
+
+
+def assert_rows(page, ctx):
+    rows = page.evaluate(LEDGER_ROWS)
+    where = where_of(ctx)
+    assert rows, (where, "R12 장부 행 없음")
+    for row in rows:
+        assert not row["avatar"], (where, "R12 아바타", row)
+        for key in ("name", "status"):
+            part = row[key]
+            assert part, (where, f"R12 {key} 없음", row)
+            assert inside(part["box"], row["row"]), (where, f"R12 {key}가 행 밖", row)
+            assert part["sw"] <= part["cw"] + 1 or part["overflow"] == "ellipsis", (where, f"R12 {key} 잘림", row)
+        assert row["words"], (where, "R12 메타 줄 비어 있음", row)
+        for word in row["words"]:
+            assert word["box"][2] <= row["line"][2] + 0.5, (where, "R12 메타 낱말이 잘림", word, row["line"])
+    return rows
+
+
+def card_stars(page):
+    return page.locator('.constellation-hud .lbl:not([data-pas])[aria-label^="#"]').count()
+
+
+def legend_total(page, scope=LEGEND):
+    return sum(int(text) for text in page.locator(f"{scope} li b").all_inner_texts())
+
+
+def assert_stars(page, ctx):
+    stars, total = card_stars(page), legend_total(page)
+    assert stars and stars == total, (where_of(ctx), "R7 범례 합계와 별 수", total, stars)
+    return stars
+
+
+def right_box(page):
+    open_panel(page)
+    box = frame(page)["right"]
+    page.get_by_test_id("ci-inspector-toggle").click()
+    expect(page.locator(INSPECTOR)).to_have_count(0, timeout=30000)
+    return box
+
+
+def assert_notice_frame(page, ctx, expected):
+    seen = frame(page)
+    where = where_of(ctx)
+    assert same_box(seen["notice"], expected), (where, "R6 틀 상자와 칸 상자", seen["notice"], expected)
+    assert seen["noticeFrame"] and inside(seen["noticeFrame"], expected), (where, "R6 틀 내용", seen["noticeFrame"], expected)
+    assert seen["corner"] is None and seen["dial"] is None, (where, "R6 틀이 선 동안 계기판 틀이 보임", seen["corner"])
+    for key in ("strip", "dock"):
+        assert not overlap(seen[key], expected, 0), (where, "R6 틀과 겹침", key, seen[key], expected)
     return seen
 
 
@@ -597,13 +921,19 @@ def overview(page, ctx):
     else:
         expect(page.get_by_test_id("ci-resizer-left")).to_be_hidden()
     expect(page.get_by_test_id("ci-resizer-right")).to_have_count(0)
+    assert_strip(page, ctx)
+    assert_corner(page, ctx, True)
+    usage = assert_usage(page, ctx, ".constellation-index")
+    rows = assert_rows(page, ctx)
+    stars = assert_stars(page, ctx)
     dock = page.evaluate("""() => {
       const name = document.querySelector('.ci-dock-name');
       const head = document.querySelector('.ci-dock-head');
       const style = name ? getComputedStyle(name) : null;
       return name ? {rect: name.getBoundingClientRect().toJSON(), height: style.height, display: style.display, cap: getComputedStyle(document.querySelector('[data-testid=constellation-index]')).getPropertyValue('--cst-index-cap')} : null;
     }""")
-    note(ctx, obstacles=seen["obstacles"], labels=len(seen["labels"]), sessions=len(fake.session_rows), dock=dock)
+    note(ctx, obstacles=seen["obstacles"], labels=len(seen["labels"]), sessions=len(fake.session_rows), dock=dock,
+         stars=stars, usage=usage, rows=rows[:2])
 
 
 def card_selected(page, ctx):
@@ -618,6 +948,11 @@ def card_selected(page, ctx):
     assert_skin(page, f"{INSPECTOR}")
     assert_skin(page, f"{CARD_DETAIL} .v3-detail-pane", border=None)
     assert_layout(page, ctx)
+    page.wait_for_timeout(700)
+    workspace_seen = assert_workspace(page, ctx)
+    assert_head(page, ctx, "카드 닫기")
+    assert_strip(page, ctx)
+    assert_corner(page, ctx, False)
     page.keyboard.press("Escape")
     expect(page.locator(CARD_DETAIL)).to_have_count(0, timeout=30000)
     expect(page.locator(TASKS)).to_be_visible(timeout=30000)
@@ -626,7 +961,7 @@ def card_selected(page, ctx):
     assert "lbl" in focus["cls"] or "constellation-canvas" in focus["cls"], f"Esc 뒤 초점: {focus}"
     select_star(page)
     page.wait_for_timeout(700)
-    note(ctx, detail_reads=fake.detail_reads, focus=focus)
+    note(ctx, detail_reads=fake.detail_reads, focus=focus, workspace=workspace_seen)
 
 
 def card_session(page, ctx):
@@ -637,6 +972,10 @@ def card_session(page, ctx):
     assert detail.get_attribute("data-initial") == CARD_SESSION, detail.get_attribute("data-initial")
     assert detail.get_attribute("data-card") == TARGET_CARD, detail.get_attribute("data-card")
     assert_layout(page, ctx)
+    page.wait_for_timeout(700)
+    workspace_seen = assert_workspace(page, ctx, chat=True)
+    assert_head(page, ctx, "채팅 닫기")
+    assert_strip(page, ctx)
     page.keyboard.press("Escape")
     expect(detail).to_be_visible(timeout=30000)
     page.keyboard.press("Escape")
@@ -645,7 +984,7 @@ def card_session(page, ctx):
     reopen_session(page, CARD_SESSION)
     expect(detail).to_be_visible(timeout=60000)
     page.wait_for_timeout(700)
-    note(ctx, title=TARGET_TITLE, esc="대화 칸, 카드 상세")
+    note(ctx, title=TARGET_TITLE, esc="대화 칸, 카드 상세", workspace=workspace_seen)
 
 
 def plain_session(page, ctx):
@@ -660,6 +999,8 @@ def plain_session(page, ctx):
     assert_skin(page, f"{SESSION_CHAT}", border=None)
     page.wait_for_timeout(1200)
     assert_layout(page, ctx)
+    assert_head(page, ctx, "오른쪽 칸 열기와 닫기")
+    assert_strip(page, ctx)
     page.keyboard.press("Escape")
     expect(page.locator(SESSION_CHAT)).to_have_count(0, timeout=30000)
     expect(page.locator(TASKS)).to_be_visible(timeout=30000)
@@ -667,6 +1008,8 @@ def plain_session(page, ctx):
     assert page.evaluate("() => document.activeElement?.classList.contains('constellation-canvas')"), f"Esc 뒤 초점이 캔버스가 아님: {active}"
     reopen_session(page, PLAIN_SESSION)
     expect(chat).to_contain_text(f"{PLAIN_SESSION} 작업을 마쳤습니다.", timeout=60000)
+    page.mouse.move(4, 4)
+    expect(page.locator(HOVER_TIP)).to_have_count(0, timeout=30000)
     note(ctx, title=PLAIN_NAME)
 
 
@@ -679,13 +1022,38 @@ def pas_selected(page, ctx):
     expect(page.locator(TASKS)).to_have_count(0)
     page.wait_for_timeout(1200)
     assert_layout(page, ctx)
+    pas_seen = assert_pas_detail(page, ctx)
+    assert_head(page, ctx, "오른쪽 칸 열기와 닫기")
+    assert_corner(page, ctx, False)
     page.keyboard.press("Escape")
     expect(page.locator(PAS_DETAIL)).to_have_count(0, timeout=30000)
     expect(page.locator(TASKS)).to_be_visible(timeout=30000)
     focus = page.evaluate("() => ({pas: document.activeElement?.hasAttribute?.('data-pas') ?? false, tag: document.activeElement?.tagName ?? null})")
     page.locator('.constellation-hud .lbl[data-pas]').click()
     expect(detail).to_be_visible(timeout=60000)
-    note(ctx, pas=PAS_ONE_NAME, focus=focus)
+    note(ctx, pas=PAS_ONE_NAME, focus=focus, detail=pas_seen)
+
+
+def assert_pas_detail(page, ctx, connected=True):
+    where = where_of(ctx)
+    head = page.locator(".ci-pas-head")
+    for text in ("PAS", "영구 세션", "KST"):
+        expect(head).to_contain_text(text)
+    detail = page.locator(PAS_DETAIL)
+    expect(detail.locator(".ci-pas-title")).to_have_text(PAS_ONE_NAME)
+    expect(detail.locator("p").first).to_contain_text(" / ")
+    expect(detail).to_contain_text("연결 노드 1")
+    node_item = detail.locator(".ci-pas-nodes li").first
+    expect(node_item).to_have_attribute("data-connected", "true" if connected else "false")
+    expect(node_item).to_contain_text("연결됨" if connected else "연결 끊김")
+    stars = card_stars(page)
+    cards = detail.get_by_test_id("ci-pas-cards")
+    expect(cards).to_have_attribute("data-count", str(stars))
+    expect(cards).to_contain_text(f"카드 {stars}장")
+    assert legend_total(page, f"{PAS_DETAIL} .ci-legend") == stars, (where, "R7 P 상세 범례 합계", stars)
+    fit = detail.evaluate("e => ({sh: e.scrollHeight, ch: e.clientHeight, last: e.lastElementChild.getBoundingClientRect().bottom, bottom: e.getBoundingClientRect().bottom})")
+    assert fit["sh"] <= fit["ch"] + 1 and fit["last"] <= fit["bottom"] + 1, (where, "R9 P 상세가 다 보이지 않음", fit)
+    return {"stars": stars, "fit": fit, "node": node_item.inner_text()}
 
 
 def hover_card(page, ctx):
@@ -774,7 +1142,16 @@ def search_flow(page, ctx):
     page.wait_for_function("() => document.activeElement?.dataset.testid === 'ci-search-input'", timeout=30000)
     expect(results).to_be_visible(timeout=30000)
     assert_layout(page, ctx)
-    note(ctx, query=TARGET_TITLE)
+    expect(page.get_by_test_id(f"ci-search-result-card-{CANCELLED_CARD}")).to_have_count(0)
+    legend_text = page.locator(LEGEND).inner_text()
+    card_meta = page.get_by_test_id(f"ci-search-result-card-{TARGET_CARD}").locator("small").inner_text()
+    state, sessions = card_meta.split(" · ")
+    assert state and state in legend_text and re.fullmatch(r"세션 \d+.*", sessions), ("R8 카드 행", card_meta)
+    session_meta = page.get_by_test_id(f"ci-search-result-{CARD_SESSION}").locator("small").inner_text()
+    for part in (TARGET_NO, "새마음", "node-m", "Sonnet 4.5", "실행 중"):
+        assert part in session_meta, ("R8 세션 행", part, session_meta)
+    assert TARGET_TITLE not in session_meta, ("R8 세션 행에 카드 제목", session_meta)
+    note(ctx, query=TARGET_TITLE, card=card_meta, session=session_meta)
 
 
 def config_modal(page, ctx):
@@ -880,6 +1257,7 @@ def files_pane(page, ctx):
     expect(page.locator(FILES)).to_be_visible(timeout=60000)
     expect(page.locator(TASKS)).to_have_count(0)
     assert_layout(page, ctx)
+    assert_head(page, ctx, "파일 닫기")
     opened = page.evaluate("() => ({testid: document.activeElement?.dataset?.testid ?? null, tag: document.activeElement?.tagName ?? null})")
     page.keyboard.press("Escape")
     expect(page.locator(FILES)).to_have_count(0, timeout=30000)
@@ -916,6 +1294,7 @@ def mark_all(page, ctx):
     open_index(page, ctx, IndexFake())
     expect(page.get_by_test_id("ci-unread-dot")).to_be_visible(timeout=30000)
     open_panel(page)
+    assert_head(page, ctx, "오른쪽 칸 열기와 닫기")
     page.get_by_test_id("ci-tasks-mark-all").click()
     expect(page.get_by_test_id("ci-unread-dot")).to_have_count(0, timeout=30000)
     note(ctx, unread="모두 읽음")
@@ -938,6 +1317,10 @@ def node_offline(page, ctx):
     disabled = page.locator(f'{DOCK} textarea:disabled')
     expect(disabled.first).to_be_visible(timeout=60000)
     assert_layout(page, ctx)
+    page.locator('.constellation-hud .lbl[data-pas]').click()
+    expect(page.locator(PAS_DETAIL)).to_be_visible(timeout=60000)
+    page.wait_for_timeout(600)
+    assert_pas_detail(page, ctx, connected=False)
     note(ctx, input="막힘")
 
 
@@ -949,13 +1332,24 @@ def loading(page, ctx):
     page.goto(f"{ctx['base_url']}{PATH}", wait_until="domcontentloaded", timeout=120000)
     expect(page.get_by_test_id("ci-loading")).to_be_visible(timeout=60000)
     expect(page.locator(DOCK)).to_be_visible()
+    page.evaluate("() => document.fonts.ready")
     page.wait_for_timeout(500)
-    for route in held:
-        route.fallback()
-    page.wait_for_function("() => [...document.querySelectorAll('.constellation-hud .lbl')].some(el => !el.hidden)", timeout=120000)
-    page.wait_for_function("() => !document.querySelector('[data-testid=ci-loading]')", timeout=120000)
-    page.wait_for_timeout(600)
-    note(ctx, held=len(held))
+    seen = assert_note(page, ctx)
+    expect(page.get_by_test_id("ci-loading")).to_be_visible()
+    note(ctx, held=len(held), loading=seen)
+
+
+def note_with_pane(page, ctx):
+    closed = assert_note(page, ctx)
+    open_panel(page)
+    page.wait_for_timeout(500)
+    opened = assert_note(page, ctx, " 칸 열림")
+    assert_strip(page, ctx)
+    page.get_by_test_id("ci-inspector-toggle").click()
+    expect(page.locator(INSPECTOR)).to_have_count(0, timeout=30000)
+    page.mouse.move(4, 4)
+    page.wait_for_timeout(500)
+    return closed, opened
 
 
 def empty_cards(page, ctx):
@@ -967,8 +1361,9 @@ def empty_cards(page, ctx):
     expect(note_el).to_contain_text("열린 카드가 없습니다")
     expect(page.locator(LEDGER)).to_be_visible()
     expect(page.locator(DOCK)).to_be_visible()
+    closed, opened = note_with_pane(page, ctx)
     assert_layout(page, ctx)
-    note(ctx, text=note_el.inner_text())
+    note(ctx, text=note_el.inner_text(), closed=closed, opened=opened)
 
 
 def cards_failed(page, ctx):
@@ -983,10 +1378,16 @@ def cards_failed(page, ctx):
     fake.list_fails = False
     alert.get_by_role("button", name="다시 시도").click()
     page.wait_for_function("() => [...document.querySelectorAll('.constellation-hud .lbl')].some(el => !el.hidden)", timeout=60000)
-    page.wait_for_timeout(900)
+    fake.list_fails = True
+    page.reload(wait_until="domcontentloaded", timeout=120000)
+    expect(alert).to_be_visible(timeout=60000)
+    page.evaluate("() => document.fonts.ready")
     page.mouse.move(4, 4)
+    page.wait_for_timeout(600)
+    closed, opened = note_with_pane(page, ctx)
+    expect(alert).to_be_visible()
     assert_layout(page, ctx)
-    note(ctx, retry="ok")
+    note(ctx, retry="ok", closed=closed, opened=opened)
 
 
 def webgl_failure(page, ctx):
@@ -999,9 +1400,15 @@ def webgl_failure(page, ctx):
     expect(failure.get_by_role("button")).to_be_visible()
     expect(page.locator(LEDGER)).to_be_visible()
     expect(page.locator(DOCK)).to_be_visible()
+    page.evaluate("() => document.fonts.ready")
+    closed = assert_note(page, ctx)
     session_row(page, CARD_SESSION).click()
     expect(page.locator(CARD_DETAIL)).to_be_visible(timeout=60000)
-    note(ctx, failure=failure.inner_text())
+    page.wait_for_timeout(800)
+    opened = assert_note(page, ctx, " 칸 열림")
+    workspace_seen = assert_workspace(page, ctx, chat=True)
+    assert_strip(page, ctx)
+    note(ctx, failure=failure.inner_text(), closed=closed, opened=opened, workspace=workspace_seen)
 
 
 def live_card(page, ctx):
@@ -1015,12 +1422,17 @@ def live_card(page, ctx):
             break
         page.wait_for_timeout(200)
     assert fake.held_stream, "두 번째 스트림 연결이 오지 않음"
-    fake.held_stream.pop().fulfill(content_type="text/event-stream",
-                                   body=f"event: card_updated\ndata: {json.dumps(fake.live_event())}\n\n")
+    before = assert_stars(page, ctx)
+    body = "".join(f"event: card_updated\ndata: {json.dumps(event)}\n\n" for event in (fake.live_event(), fake.done_event()))
+    fake.held_stream.pop().fulfill(content_type="text/event-stream", body=body)
     expect(mark).to_have_class("mark is-run", timeout=60000)
+    page.wait_for_function("count => document.querySelectorAll('.constellation-hud .lbl:not([data-pas])[aria-label^=\"#\"]').length === count",
+                           arg=before - 1, timeout=60000)
     page.wait_for_timeout(800)
+    after = assert_stars(page, ctx)
+    assert after == before - 1, ("R7 실시간 완료", before, after)
     assert_layout(page, ctx)
-    note(ctx, streams=fake.stream_calls)
+    note(ctx, streams=fake.stream_calls, stars=[before, after])
 
 
 def resize(page, ctx):
@@ -1102,21 +1514,36 @@ def notice_card(page, ctx):
     expect(page.locator('.constellation-hud .lbl.is-sel')).to_have_count(1)
     assert page.url.split("?")[0].endswith(PATH), page.url
     assert_layout(page, ctx)
-    note(ctx, notifications=seen, focus="card-session")
+    page.wait_for_timeout(700)
+    workspace_seen = assert_workspace(page, ctx, chat=True)
+    assert_head(page, ctx, "채팅 닫기")
+    note(ctx, notifications=seen, focus="card-session", workspace=workspace_seen)
+
+
+def same_box(actual, expected):
+    return actual is not None and all(abs(a - b) <= 0.5 for a, b in zip(actual, expected))
 
 
 def notice_plain(page, ctx):
     open_notice(page, ctx)
     seen = wait_notice(page, index=1)
+    expected = right_box(page)
     click_notice(page, index=1)
     chat = page.locator(SESSION_CHAT)
     expect(chat).to_be_visible(timeout=120000)
-    expect(chat).to_contain_text(f"{PLAIN_SESSION} 작업을 마쳤습니다.")
+    done = f"{PLAIN_SESSION} 작업을 마쳤습니다."
+    expect(chat).to_contain_text(done)
+    expect(chat.get_by_text(done).last).to_be_visible(timeout=60000)
     expect(page.locator(INSPECTOR)).to_contain_text(PLAIN_NAME, timeout=60000)
     expect(page.locator(CARD_DETAIL)).to_have_count(0)
     expect(page.locator('.constellation-hud .lbl.is-sel')).to_have_count(0)
     assert page.url.split("?")[0].endswith(PATH), page.url
-    note(ctx, notifications=seen)
+    page.wait_for_timeout(1000)
+    expect(chat.get_by_text(done).last).to_be_visible()
+    actual = frame(page)["right"]
+    assert same_box(actual, expected), ("R6 칸 내용으로 바뀐 뒤 자리", actual, expected)
+    assert_head(page, ctx, "오른쪽 칸 열기와 닫기")
+    note(ctx, notifications=seen, right=actual)
 
 
 def notice_slow(page, ctx):
@@ -1124,15 +1551,14 @@ def notice_slow(page, ctx):
     fake.hold_lookup = True
     open_notice(page, ctx, fake)
     wait_notice(page, index=1)
+    expected = right_box(page)
     click_notice(page, index=1)
-    frame = page.locator('[data-notice-status="loading"]')
-    expect(frame).to_be_visible(timeout=5000)
+    frame_el = page.locator('[data-notice-status="loading"]')
+    expect(frame_el).to_be_visible(timeout=5000)
     page.wait_for_timeout(450)
-    for route in fake.held_lookup:
-        route.fulfill(json={"cards": [], "nextCursor": None})
-    expect(page.locator(SESSION_CHAT)).to_contain_text(f"{PLAIN_SESSION} 작업을 마쳤습니다.", timeout=30000)
-    expect(page.locator("[data-notice-status]")).to_have_count(0)
-    note(ctx, frame="보임", held=len(fake.held_lookup))
+    seen = assert_notice_frame(page, ctx, expected)
+    expect(frame_el).to_be_visible()
+    note(ctx, frame="보임", held=len(fake.held_lookup), notice=seen["notice"], expected=expected)
 
 
 def notice_fail(page, ctx):
@@ -1140,15 +1566,91 @@ def notice_fail(page, ctx):
     fake.lookup_fails = True
     open_notice(page, ctx, fake)
     wait_notice(page, index=1)
+    expected = right_box(page)
     click_notice(page, index=1)
-    frame = page.locator('[data-notice-status="error"]')
-    expect(frame).to_be_visible(timeout=30000)
-    retry = frame.get_by_role("button", name="다시 시도")
+    frame_el = page.locator('[data-notice-status="error"]')
+    expect(frame_el).to_be_visible(timeout=30000)
+    retry = frame_el.get_by_role("button", name="다시 시도")
     expect(retry).to_be_focused()
-    frame.get_by_role("button", name="닫기").click()
+    expect(frame_el.get_by_role("button", name="닫기")).to_have_count(1)
+    frame_el.get_by_role("button", name="닫기").click()
     expect(page.locator("[data-notice-status]")).to_have_count(0)
     page.wait_for_function("() => document.activeElement?.classList.contains('constellation-canvas')", timeout=30000)
-    note(ctx, focus="canvas")
+    click_notice(page, index=1)
+    expect(frame_el).to_be_visible(timeout=30000)
+    page.wait_for_timeout(300)
+    seen = assert_notice_frame(page, ctx, expected)
+    note(ctx, focus="canvas", notice=seen["notice"], expected=expected)
+
+
+def card_pane_range(page, ctx):
+    open_index(page, ctx, IndexFake())
+    session_row(page, CARD_SESSION).click()
+    detail = page.locator(CARD_DETAIL)
+    expect(detail).to_be_visible(timeout=60000)
+    page.wait_for_timeout(700)
+    handle = page.get_by_test_id("ci-resizer-right")
+    widths = {}
+    for label, key, presses in (("max", "ArrowLeft", 10), ("min", "ArrowRight", 16)):
+        handle.focus()
+        for _ in range(presses):
+            page.keyboard.press(key)
+        page.wait_for_timeout(800)
+        box = frame(page)["right"]
+        widths[label] = round(box[2] - box[0])
+        assert_workspace(page, ctx, chat=True)
+        assert_head(page, ctx, "채팅 닫기")
+        assert_strip(page, ctx)
+    assert abs(widths["max"] - 520) <= 2 and abs(widths["min"] - 340) <= 2, ("R1 칸 폭 조절 끝", widths)
+    detail.get_by_role("button", name="채팅 닫기").click()
+    page.wait_for_timeout(800)
+    workspace_seen = assert_workspace(page, ctx)
+    assert_head(page, ctx, "카드 닫기")
+    assert_layout(page, ctx)
+    note(ctx, widths=widths, workspace=workspace_seen)
+
+
+def any_card_selected(page, ctx):
+    open_index(page, ctx, IndexFake())
+    page.locator(f'{LABEL}:not([inert]):not([data-pas])[aria-label^="#"]').first.click()
+    expect(page.locator(CARD_DETAIL)).to_be_visible(timeout=60000)
+    page.wait_for_timeout(900)
+    assert_layout(page, ctx)
+    workspace_seen = assert_workspace(page, ctx)
+    assert_head(page, ctx, "카드 닫기")
+    assert_strip(page, ctx)
+    assert_corner(page, ctx, False)
+    note(ctx, card=page.locator(CARD_DETAIL).get_attribute("data-card"), workspace=workspace_seen)
+
+
+def at_width(fn, width):
+    def run(page, ctx):
+        ctx["width"] = width
+        return fn(page, ctx)
+    return run
+
+
+def usage_flow(page, ctx):
+    fake = IndexFake()
+    prepare_page(page, ctx, fake)
+    page.goto(f"{ctx['base_url']}/persistent", wait_until="domcontentloaded", timeout=120000)
+    page.get_by_role("button", name=re.compile(PAS_ONE_NAME)).first.click(timeout=120000)
+    pas_usage = page.locator(".persistent-session-screen .persistent-session-weekly-usage")
+    expect(pas_usage.locator("button.persistent-session-weekly-usage-node")).to_be_visible(timeout=120000)
+    page.evaluate("() => document.fonts.ready")
+    page.wait_for_timeout(800)
+    pas_seen = assert_usage(page, ctx, ".persistent-session-screen")
+    pas_usage.screenshot(path=str(Path(ctx["out"]) / f"usage-pas-screen-{ctx['width']}-{ctx['theme']}.png"))
+    page.goto(f"{ctx['base_url']}{PATH}", wait_until="domcontentloaded", timeout=120000)
+    expect(page.get_by_test_id("constellation-index")).to_be_visible(timeout=120000)
+    page.wait_for_function("() => [...document.querySelectorAll('.constellation-hud .lbl')].some(el => !el.hidden)", timeout=120000)
+    index_usage = page.locator(".constellation-index .persistent-session-weekly-usage")
+    expect(index_usage.locator("button.persistent-session-weekly-usage-node")).to_be_visible(timeout=60000)
+    page.mouse.move(4, 4)
+    page.wait_for_timeout(900)
+    index_seen = assert_usage(page, ctx, ".constellation-index")
+    note(ctx, pas=pas_seen, index=index_seen)
+    return index_usage
 
 
 def mobile(page, ctx):
@@ -1248,8 +1750,15 @@ STATE = {
     "card-dialog": (allow("pill-shape", '.v3-card-status-picker-content button[data-slot="menu-trigger"]', SQUARE),),
     "webgl-failure": (allow("pill-shape", ".constellation-failure > button", SQUARE),),
     "pas-empty": (allow("pill-shape", ".persistent-empty-state > button.bg-gradient-to-b", SQUARE),),
-    "cards-failed": (allow("console-error", "console", "카드 목록 실패 상태를 만들려고 낸 503 응답"),),
-    "notice-fail": (allow("console-error", "console", "알림 대상 조회 실패 상태를 만들려고 낸 500 응답"),),
+    "cards-failed": (
+        allow("console-error", "console", "카드 목록 실패 상태를 만들려고 낸 503 응답"),
+        allow("pill-shape", '.ci-canvas-note[role="alert"] > button', SQUARE),
+    ),
+    "notice-fail": (
+        allow("console-error", "console", "알림 대상 조회 실패 상태를 만들려고 낸 500 응답"),
+        allow("pill-shape", '[data-notice-status="error"] [role="alert"] + div > button:first-child', SQUARE),
+        allow("pill-shape", '[data-notice-status="error"] [role="alert"] + div > button:last-child', SQUARE),
+    ),
     "left": (allow("console-error", "console", LEAVE_LOG),),
 }
 
@@ -1284,7 +1793,7 @@ def scenario(probe):
     probe.state("files", files_pane, widths=[1440], themes=["dark", "light"], allow=exceptions("files"))
     probe.state("session-menu", session_menu, widths=[1440], themes=["dark"], allow=exceptions("session-menu"))
     probe.state("mark-all", mark_all, widths=[1440], themes=["dark"], allow=exceptions("mark-all"))
-    probe.state("loading", loading, widths=[1440], themes=["dark", "light"], allow=exceptions("loading"))
+    probe.state("loading", loading, widths=[1440, 768], themes=["dark", "light"], allow=exceptions("loading"))
     probe.state("empty", empty_cards, widths=[1440, 768], themes=["dark", "light"], allow=exceptions("empty"))
     probe.state("cards-failed", cards_failed, widths=[1440, 768], themes=["dark", "light"], allow=exceptions("cards-failed"))
     probe.state("webgl-failure", webgl_failure, widths=[1440, 768], themes=["dark", "light"], allow=exceptions("webgl-failure"))
@@ -1298,3 +1807,7 @@ def scenario(probe):
     probe.state("notice-fail", notice_fail, widths=[1440], themes=["dark"], allow=exceptions("notice-fail"))
     probe.state("mobile", mobile, widths=[360, 390], themes=["dark", "light"], allow=exceptions("mobile"))
     probe.state("left", left_to_board, widths=[1440], themes=["dark", "light"], allow=exceptions("left"))
+    probe.state("card-pane-range", card_pane_range, widths=[1440], themes=["dark"], allow=exceptions("card-pane-range"))
+    probe.state("usage", usage_flow, widths=[1440], themes=["dark"], allow=exceptions("usage"))
+    for name, fn in (("overview", overview), ("card-selected", any_card_selected), ("card-session", card_session)):
+        probe.state(f"w1200-{name}", at_width(fn, 1200), widths=[1440], themes=["dark"], allow=exceptions(name))

@@ -1,0 +1,48 @@
+.constellation-index .ci-pas-detail {
+  gap: var(--cst-space-1);
+  padding: var(--cst-space-2) var(--cst-space-1-5);
+  overflow-y: auto;
+  color: var(--cst-ink-2);
+  font-size: var(--cst-type-small);
+}
+
+.constellation-index .ci-pas-head time {
+  color: var(--cst-ink-3);
+  font-family: var(--cst-mono);
+  font-weight: 400;
+}
+
+.constellation-index .ci-pas-chip {
+  padding-inline: var(--cst-space-0-5);
+  color: var(--cst-gem-amber);
+  border: var(--cst-line) solid currentColor;
+  font-family: var(--cst-mono);
+}
+
+.constellation-index .ci-pas-detail :is(h3, h4, p, ul) {
+  margin: 0;
+}
+
+.constellation-index .ci-pas-title {
+  color: var(--cst-ink);
+  font-size: var(--cst-index-chat-size);
+  font-weight: 600;
+}
+
+.constellation-index .ci-pas-detail h4 {
+  margin-top: var(--cst-space-1-5);
+  color: var(--cst-ink);
+  font-size: var(--cst-type-small);
+  font-weight: 600;
+}
+
+.constellation-index .ci-pas-nodes {
+  display: grid;
+  gap: var(--cst-space-0-5);
+  padding: 0;
+  list-style: none;
+}
+
+.constellation-index .ci-pas-nodes li[data-connected="false"] {
+  color: var(--cst-index-block);
+}

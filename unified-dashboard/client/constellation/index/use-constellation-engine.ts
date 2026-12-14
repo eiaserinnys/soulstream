@@ -51,7 +51,7 @@ export interface ConstellationEngineHost {
 }
 
 export function useConstellationEngine({
-  isMobile, hudText, host, rootRef, leftRef, rightRef, canvasRef, hudRef, ready, cards, sessions, details, selection, layoutKey,
+  isMobile, hudText, host, rootRef, leftRef, rightRef, canvasRef, hudRef, dialRef, ready, cards, sessions, details, selection, layoutKey,
 }: {
   isMobile: boolean;
   hudText: HudText;
@@ -61,6 +61,7 @@ export function useConstellationEngine({
   rightRef: RefObject<HTMLElement | null>;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   hudRef: RefObject<HTMLDivElement | null>;
+  dialRef: RefObject<HTMLDivElement | null>;
   ready: boolean;
   cards: readonly CardRow[];
   sessions: readonly SessionSummary[];
@@ -87,6 +88,7 @@ export function useConstellationEngine({
     const engine = new ConstellationEngine({
       canvas,
       hud,
+      dialHost: dialRef.current ?? undefined,
       text: hudText,
       failure: failureText,
       getObstacles: () => Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-obstacle]") ?? [])

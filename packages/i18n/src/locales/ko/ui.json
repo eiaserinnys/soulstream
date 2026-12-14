@@ -411,10 +411,6 @@
     "resizeInspector": "오른쪽 칸 폭 조절",
     "searchClear": "검색 지우기",
     "searchEmpty": "검색 결과가 없습니다.",
-    "files": "파일",
-    "node": "노드",
-    "status": "상태",
-    "cards": "카드",
     "showSessions": "세션 목록 열기",
     "hideSessions": "세션 목록 접기",
     "tipAssigneeSession": "세션",
@@ -425,6 +421,10 @@
     "tipItems": "확인 항목 {{done}}/{{total}}",
     "turnUser": "사용자 차례",
     "turnAgent": "에이전트 진행",
-    "turnOutside": "외부 대기"
+    "turnOutside": "외부 대기",
+    "connectedNodes": "연결 노드 {{count}}",
+    "nodeConnected": "연결됨",
+    "nodeDisconnected": "연결 끊김",
+    "cardCount": "카드 {{count}}장"
   }
 }

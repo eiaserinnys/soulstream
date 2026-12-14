@@ -11,6 +11,7 @@ import { annotateHud } from "./annotate";
 
 export interface HudOptions {
   text: HudText;
+  dialHost?: HTMLElement;
   onSelect?: (card: number, session: number) => void;
   onHover?: (card: number, session: number, x?: number, y?: number) => void;
 }
@@ -96,7 +97,7 @@ export class Hud implements HudState {
       return [this.hover, -1];
     });
     this.pasSpring = { ...this.instrumentFor(pas, "pas", "var(--gem-amber)"), ...restingTag(), i: 0, no: 0, active: false };
-    this.dial = el("div", host, "ci-dial", "");
+    this.dial = el("div", options.dialHost ?? host, "ci-dial", "");
     this.dial.dataset.obstacle = "";
     this.dial.setAttribute("aria-hidden", "true");
   }

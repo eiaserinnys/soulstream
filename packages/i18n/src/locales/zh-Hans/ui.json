@@ -411,10 +411,6 @@
     "resizeInspector": "调整右侧面板宽度",
     "searchClear": "清除搜索",
     "searchEmpty": "没有搜索结果。",
-    "files": "文件",
-    "node": "节点",
-    "status": "状态",
-    "cards": "卡片",
     "showSessions": "显示会话列表",
     "hideSessions": "隐藏会话列表",
     "tipAssigneeSession": "会话",
@@ -425,6 +421,10 @@
     "tipItems": "检查项 {{done}}/{{total}}",
     "turnUser": "轮到用户",
     "turnAgent": "代理进行中",
-    "turnOutside": "等待外部"
+    "turnOutside": "等待外部",
+    "connectedNodes": "已连接节点 {{count}}",
+    "nodeConnected": "已连接",
+    "nodeDisconnected": "已断开",
+    "cardCount": "卡片 {{count}} 张"
   }
 }

@@ -25,7 +25,7 @@ const TURN_KEYS = {
   outside: "ui.constellationIndex.turnOutside",
 } as const;
 
-function formatUpdated(value: string | undefined): string {
+export function formatUpdated(value: string | undefined): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";

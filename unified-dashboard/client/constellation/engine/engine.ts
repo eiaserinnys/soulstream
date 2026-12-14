@@ -17,6 +17,7 @@ import type { CameraState, ConstellationSnapshot, EngineStatus, HudText, Rect, S
 export interface ConstellationEngineOptions {
   canvas: HTMLCanvasElement;
   hud: HTMLElement;
+  dialHost?: HTMLElement;
   text: HudText;
   failure: { message: string; retry: string };
   getObstacles?: () => Rect[];
@@ -82,6 +83,7 @@ export class ConstellationEngine {
     this.failure = new FailureNote(options.canvas, options.failure, () => this.retry());
     this.hud = new Hud(options.hud, {
       text: options.text,
+      dialHost: options.dialHost,
       onSelect: (card, session) => this.selectIndex(card, session, true),
       onHover: (card, session, x, y) => this.emitHover(card, session, x, y),
     });

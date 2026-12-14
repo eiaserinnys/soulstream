@@ -411,10 +411,6 @@
     "resizeInspector": "Resize the right pane",
     "searchClear": "Clear search",
     "searchEmpty": "No results.",
-    "files": "Files",
-    "node": "Node",
-    "status": "Status",
-    "cards": "Cards",
     "showSessions": "Show sessions",
     "hideSessions": "Hide sessions",
     "tipAssigneeSession": "Session",
@@ -425,6 +421,10 @@
     "tipItems": "Checklist {{done}}/{{total}}",
     "turnUser": "Your turn",
     "turnAgent": "Agent working",
-    "turnOutside": "Waiting outside"
+    "turnOutside": "Waiting outside",
+    "connectedNodes": "Connected nodes {{count}}",
+    "nodeConnected": "connected",
+    "nodeDisconnected": "disconnected",
+    "cardCount": "{{count}} cards"
   }
 }

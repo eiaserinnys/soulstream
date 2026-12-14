@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Button,
   useIsMobile,
   type SessionReviewAcknowledgeResult,
   type SessionSummary,
@@ -20,13 +19,15 @@ import { usePersistentSessionFiles, usePersistentSessionUnread } from "../../v3/
 import type { SpotlightTarget } from "../engine";
 import { ConstellationSearch, type SearchPick } from "./ConstellationSearch";
 import { ConstellationSessionPane } from "./ConstellationSessionPane";
-import { ConstellationRightPane } from "./ConstellationRightPane";
+import { ConstellationRightPane, escapeCardWorkspace } from "./ConstellationRightPane";
 import { ConstellationPasDock } from "./ConstellationPasDock";
 import { ConstellationPasPicker } from "./ConstellationPasPicker";
 import { ConstellationResizer } from "./ConstellationResizer";
 import { ConstellationHoverTip, type ConstellationHoverTipHandle, type HoverInfo } from "./ConstellationHoverTip";
 import { ConstellationToolStrip } from "./ConstellationToolStrip";
-import { ConstellationLegend } from "./ConstellationLegend";
+import { ConstellationCorner } from "./ConstellationLegend";
+import { ConstellationCanvasNote } from "./ConstellationCanvasNote";
+import { isConstellationCard } from "./adapter";
 import { ConstellationMobile } from "./ConstellationMobile";
 import { useConstellationNoticeOpen } from "./use-constellation-notice-open";
 import { usePasChat } from "./use-pas-chat";
@@ -63,9 +64,10 @@ function clamp(value: number, min: number, max: number): number {
 export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const { t } = useTranslation();
   const {
-    ready, membership, cards, sessions, details, folders, pas, selectedPasId, onSelectPas,
+    ready, membership, sessions, details, folders, pas, selectedPasId, onSelectPas,
     email, onConnectionError, sessionsError, onRetrySessions,
   } = props;
+  const cards = useMemo(() => props.cards.filter(isConstellationCard), [props.cards]);
   const nodeConnectivity = props.nodeConnectivity ?? OFFLINE;
   const isAdmin = props.isAdmin === true;
   const isNodeConnected = useCallback((nodeId: string) => nodeConnectivity.connectedNodeIds.has(nodeId), [nodeConnectivity.connectedNodeIds]);
@@ -77,6 +79,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const rightCloseRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
+  const dialRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<ConstellationHoverTipHandle>(null);
   const pasTriggerRef = useRef<HTMLButtonElement>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
@@ -257,6 +260,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         if (pasPickerOpen) { closePasPicker(); return true; }
         if (config) { closeConfig(); return true; }
         if (dockExpanded) { setDockExpanded(false); return true; }
+        if (escapeCardWorkspace(rightRef.current)) return true;
         if (selectedCardId || selectedSessionId || pasSelected) {
           clearSelection();
           canvasRef.current?.focus({ preventScroll: true });
@@ -277,6 +281,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     rightRef,
     canvasRef,
     hudRef,
+    dialRef,
     ready,
     cards,
     sessions,
@@ -324,17 +329,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
 
   if (isMobile) return <ConstellationMobile />;
 
-  const canvasNote = membership.error
-    ? <div className="ci-canvas-note" role="alert"><p>{t("ui.constellationIndex.cardsFailed")}</p><Button variant="outline" onClick={membership.retry}>{t("ui.constellationIndex.retry")}</Button></div>
-    : sessionsError
-      ? <div className="ci-canvas-note" role="alert"><p>{t("ui.constellationIndex.sessionsFailed")}</p>{onRetrySessions && <Button variant="outline" onClick={onRetrySessions}>{t("ui.constellationIndex.retry")}</Button>}</div>
-      : systems && systems.length === 0
-        ? <div className="ci-canvas-note"><p>{t("ui.constellationIndex.emptyCards")}</p></div>
-        : null;
-  const rootStyle = {
-    "--ci-left-px": `${leftWidth}px`,
-    "--ci-right-px": `${rightWidth}px`,
-  } as CSSProperties;
+  const rootStyle = { "--ci-left-px": `${leftWidth}px`, "--ci-right-px": `${rightWidth}px` } as CSSProperties;
   const filesVisible = inspectorOpen && files.open && !selectedCardId && !selectedSessionId && !pasSelected;
   const closeCard = () => {
     clearSelection();
@@ -365,13 +360,19 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         data-surface={SURFACE}
         data-testid="constellation-index"
         data-left={leftCollapsed ? "false" : "true"}
-        data-right={inspectorOpen ? "true" : "false"}
+        data-right={inspectorOpen || notice.feedback ? "true" : "false"}
       >
         <div className="constellation-stage">
           <canvas ref={canvasRef} className="constellation-canvas" data-testid="constellation-canvas" tabIndex={0} aria-label={t("ui.constellationIndex.title")} />
           <div ref={hudRef} className="constellation-hud" />
-          {!ready && <div className="ci-loading" data-testid="ci-loading">{t("ui.constellationIndex.loading")}</div>}
-          {ready && canvasNote}
+          <ConstellationCanvasNote
+            ready={ready}
+            cardsFailed={Boolean(membership.error)}
+            onRetryCards={membership.retry}
+            sessionsFailed={Boolean(sessionsError)}
+            onRetrySessions={onRetrySessions}
+            empty={Boolean(systems && systems.length === 0)}
+          />
         </div>
 
         <ConstellationSearch
@@ -379,6 +380,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           sessions={sessions}
           sessionCardId={sessionCardId}
           onPick={pickSearch}
+          text={hudText}
         />
 
         <ConstellationToolStrip
@@ -441,10 +443,11 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           selectedCardId={selectedCardId}
           selectedSessionId={selectedSessionId}
           selectedSessionSummary={selectedSessionSummary}
-          selectedCardDetail={selectedCardId ? details[selectedCardId] ?? null : null}
           pasSelected={pasSelected}
           activePas={activePas}
           cards={cards}
+          sessions={sessions}
+          hudText={hudText}
           folders={folders}
           email={email}
           onConnectionError={onConnectionError}
@@ -484,12 +487,12 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           onOpenCodingAgents={() => setConfig({ tab: "coding_agents", sessionId: null })}
         />
 
-        <ConstellationLegend cards={cards} text={hudText} />
+        <ConstellationCorner ref={dialRef} cards={cards} text={hudText} />
 
         <ConstellationHoverTip ref={tipRef} text={hudText} resolve={resolveHover} />
         {config && <Suspense fallback={null}><ConfigModal open initialTab={config.tab} initialPersistentSessionId={config.sessionId} onPersistentSessionSaved={pas.applySaved} onOpenChange={(open) => { if (!open) closeConfig(); }} /></Suspense>}
         <InternalLinkViewers />
-        {notice.feedback}
+        {notice.feedback && <div className="ci-notice-slot" data-camera-guard data-testid="ci-notice-slot">{notice.feedback}</div>}
       </div>
     </SessionMenuProvider>
   );

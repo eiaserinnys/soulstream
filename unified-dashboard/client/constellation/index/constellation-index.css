@@ -2,7 +2,9 @@
   --ci-float: var(--cst-float);
   --ci-gap: var(--cst-space-1-5);
   --ci-tool-base: var(--cst-index-tool-w);
-  --ci-tool-w: var(--ci-tool-base);
+  --ci-tool-full: calc(var(--cst-index-cap) * 12 + var(--cst-space-0-5) * 6 + var(--cst-line) * 4);
+  --ci-tool-room: calc(100vw - var(--ci-l) - var(--ci-r) - var(--ci-gap));
+  --ci-tool-w: min(var(--ci-tool-base), var(--ci-tool-room));
   --ci-tool-h: var(--cst-index-tool-h);
   --ci-left-cap: 380px;
   --ci-right-cap: 520px;
@@ -10,13 +12,15 @@
   --ci-right-w: clamp(340px, var(--ci-right-px, 420px), var(--ci-right-cap));
   --ci-l: calc(var(--ci-float) + var(--ci-left-w));
   --ci-r: var(--ci-float);
+  --ci-corner-w: var(--cst-index-corner-w);
+  --ci-dock-r: calc(var(--ci-float) + var(--ci-corner-w) + var(--ci-gap));
   --ci-line: var(--cst-line) solid var(--cst-rule);
   --ci-panel: var(--cst-chrome-solid);
   --ci-surface: var(--cst-chrome);
   --ci-search-start: max(var(--ci-l), calc(var(--ci-float) + 86px));
   --ci-search-end: calc(var(--ci-r) + var(--ci-tool-w));
-  --ci-chat-w: min(44vw, 620px, calc(100vw - var(--ci-l) - var(--ci-r) - var(--cst-space-4)));
-  --ci-chat-x: calc(50vw + (var(--ci-l) - var(--ci-r) + var(--cst-space-1-5)) / 2);
+  --ci-chat-w: min(44vw, 620px, calc(100vw - var(--ci-l) - var(--ci-dock-r) - var(--cst-space-4)));
+  --ci-chat-x: calc(50vw + (var(--ci-l) - var(--ci-dock-r) + var(--cst-space-1-5)) / 2);
   --st-draft: var(--cst-index-complete);
   --st-queue: var(--cst-ink-2);
   --st-run: var(--cst-accent);
@@ -34,6 +38,7 @@
 
 .constellation-index[data-right="true"] {
   --ci-r: calc(var(--ci-float) + var(--ci-right-w) + var(--cst-space-1-5));
+  --ci-dock-r: var(--ci-r);
 }
 
 .constellation-index .constellation-stage {
@@ -173,15 +178,23 @@
   font-size: var(--cst-type-meta);
 }
 
-.constellation-index .ci-toolstrip {
+.constellation-index .ci-toolstrip-slot {
   position: fixed;
   top: var(--ci-float);
   right: var(--ci-r);
   z-index: 4;
   display: flex;
+  justify-content: flex-end;
+  width: var(--ci-tool-w);
+  container: ci-tools / inline-size;
+  pointer-events: none;
+}
+
+.constellation-index .ci-toolstrip {
+  display: flex;
   align-items: center;
   gap: 0;
-  width: var(--ci-tool-w);
+  width: 100%;
   height: var(--ci-tool-h);
   padding: var(--cst-space-0-5);
   color: var(--cst-ink-2);
@@ -189,6 +202,17 @@
   border: var(--ci-line);
   backdrop-filter: blur(var(--cst-blur));
   overflow: hidden;
+  pointer-events: auto;
+}
+
+@container ci-tools (width < 412px) {
+  .constellation-index .ci-tool-fold {
+    display: none;
+  }
+
+  .constellation-index .ci-toolstrip {
+    width: auto;
+  }
 }
 
 .constellation-index .ci-toolstrip .dashboard-icon-cap {
@@ -211,18 +235,33 @@
   border-bottom: var(--cst-line-strong) solid var(--cst-accent);
 }
 
+.constellation-index .ci-toolstrip [data-testid="ci-inspector-toggle"] {
+  position: relative;
+}
+
+.constellation-index .ci-toolstrip [data-testid="ci-unread-dot"] {
+  top: var(--cst-space-0-5);
+  right: var(--cst-space-0-5);
+}
+
 .constellation-index .ci-toolstrip-name {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
+  min-width: 0;
   max-width: 180px;
   height: var(--cst-index-cap);
   margin-right: auto;
   padding-inline: var(--cst-space-0-5) var(--cst-space-1);
-  overflow: hidden;
   color: var(--cst-ink-2);
   background: none;
   border: 0;
   font-size: var(--cst-type-meta);
+}
+
+.constellation-index .ci-toolstrip-name > span {
+  min-width: 0;
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -437,46 +476,4 @@
 .constellation-index .ci-files,
 .constellation-index .ci-session-chat {
   min-width: 0;
-}
-
-.constellation-index .ci-pas-detail {
-  gap: var(--cst-space-1);
-  padding: var(--cst-space-2) var(--cst-space-1-5);
-  overflow-y: auto;
-}
-
-.constellation-index .ci-pas-chip {
-  margin: 0;
-  color: var(--cst-ink-3);
-  font-family: var(--cst-mono);
-  font-size: var(--cst-type-meta);
-}
-
-.constellation-index .ci-pas-detail strong {
-  color: var(--cst-ink);
-  font-size: var(--cst-type-small);
-}
-
-.constellation-index .ci-pas-detail dl {
-  display: grid;
-  gap: var(--cst-space-0-5);
-  margin: 0;
-}
-
-.constellation-index .ci-pas-detail dl div {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--cst-space-1);
-  padding-block: var(--cst-space-0-5);
-  border-bottom: var(--ci-line);
-}
-
-.constellation-index .ci-pas-detail dt {
-  color: var(--cst-ink-3);
-}
-
-.constellation-index .ci-pas-detail dd {
-  margin: 0;
-  color: var(--cst-ink-2);
-  font-family: var(--cst-mono);
 }

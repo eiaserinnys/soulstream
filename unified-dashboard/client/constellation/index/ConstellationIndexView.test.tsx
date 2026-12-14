@@ -169,6 +169,7 @@ vi.mock("@seosoyoung/soul-ui", async (importOriginal) => {
 });
 
 import { ConstellationIndexView, type ConstellationIndexViewProps } from "./ConstellationIndexView";
+import { buildSystems } from "./adapter";
 
 const NOW = "2026-12-13T12:00:00Z";
 
@@ -672,6 +673,36 @@ describe("ConstellationIndexView", () => {
 
     await view.dispose();
     expect(openBrowserNoticeTarget({ sessionId: "s-card-b" })).toBe(false);
+  });
+
+  it("별 아닌 카드 제외: 완료와 취소 카드는 범례 합계, P 상세 카드 수, 검색 결과에 들지 않는다", async () => {
+    const mixed = [
+      ...cards,
+      card({ id: "card-done", number: 3, title: "끝난 일", status: "done" }),
+      card({ id: "card-cancelled", number: 4, title: "접은 일", status: "cancelled" }),
+    ];
+    const stars = buildSystems(mixed, sessions, {}).length;
+    await render(<ConstellationIndexView {...props({ cards: mixed })} />);
+
+    const legendTotal = [...view.container.querySelectorAll('[data-testid="ci-legend"] li b')]
+      .reduce((sum, element) => sum + Number(element.textContent), 0);
+    expect(legendTotal).toBe(stars);
+
+    const input = view.container.querySelector<HTMLInputElement>('[data-testid="ci-search-input"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      input.focus();
+      setValue.call(input, "일");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(view.container.querySelector('[data-testid="ci-search-results"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-search-result-card-card-done"]')).toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-search-result-card-card-cancelled"]')).toBeNull();
+    await press("Escape", input);
+
+    const pas = view.container.querySelector<HTMLButtonElement>('.constellation-hud .labels button[data-pas]');
+    await act(async () => pas!.click());
+    expect(view.container.querySelector('[data-testid="ci-pas-cards"]')?.getAttribute("data-count")).toBe(String(stars));
   });
 
   it("화면을 떠나면 html 표식과 테마 클래스가 들어오기 전과 같고 활성 PAS 세션이 비워진다", async () => {
