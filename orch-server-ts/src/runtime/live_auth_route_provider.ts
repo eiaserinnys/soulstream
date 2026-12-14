@@ -147,7 +147,7 @@ export function createLiveAuthTokenResolver(
     if (loginMethods.includes("tailscale") && !options.resolveDashboardUser) {
       const login = optionalConfigString(snapshot, "tailscale_allowed_login") ?? "";
       if (resolveTailscaleIdentity(request.headers, login)) return { ok: true };
-      if (!loginMethods.includes("password")) return bearer;
+      if (!loginMethods.includes("password") && !oidcEnabled) return bearer;
     }
     if (oidcEnabled || loginMode !== "none") {
       const payload = options.resolveDashboardUser === undefined

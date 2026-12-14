@@ -126,6 +126,7 @@ describe("live dashboard DB access provider", () => {
     );
     const provider = createLiveDashboardAccessProvider({
       nodeCredentials: null,
+      hasOidc: async () => true,
       configProvider: configWith({
         auth_bearer_token: "service-token",
         google_client_id: "google-client",
@@ -259,6 +260,7 @@ function createProviderHarness() {
   };
   const provider = createLiveDashboardAccessProvider({
     nodeCredentials: null,
+    hasOidc: async () => true,
     configProvider: configWith({
       auth_bearer_token: "service-token",
       google_client_id: "google-client",

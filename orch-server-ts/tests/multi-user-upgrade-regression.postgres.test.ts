@@ -9,6 +9,8 @@ import { createLiveAuthenticatedUserResolvers } from "../src/runtime/live_authen
 import { createLiveAuthJwtHelper, createLiveAuthTokenResolver } from "../src/runtime/live_auth_route_provider.js";
 import { createOidcProviderRepository } from "../src/auth/oidc_provider_repository.js";
 import { createOidcIdentityRepository } from "../src/auth/oidc_identity_repository.js";
+import { SqlOwnedAgentRepository } from "../src/owned-agents/repository.js";
+import { OwnedAgentService } from "../src/owned-agents/service.js";
 import { registerProductionAuthGuard } from "../src/runtime/production_auth_guard.js";
 import { registerFolderRoutes } from "../src/folders/folder_routes.js";
 import { registerMarkdownDocumentRoutes } from "../src/board/markdown_document_routes.js";
@@ -37,7 +39,7 @@ const upgradeMatrix = {
     expected: ["owner@example.test", null, null],
   },
   noLogin: { setup: ["development", "production"], request: {}, expected: ["owner@local", null] },
-  google: { setup: "oidc", request: "/api/auth/oidc/provider/callback?code=code&state=test-state", expected: "google@example.test" },
+  google: { setup: "oidc", request: "/api/auth/oidc/provider/callback?code=code&state=test-state", expected: "google@example.test", clients: ["web", "mobile", "desktop", "personal-token"] },
   googleNoRow: { install: "Google with only owner@local", after: "OIDC login refuses unknown email", recovery: "register provider and link a verified existing email" },
   folders: { setup: [["parent"], []], request: ["parent", "child", "other"], expected: [[true, true, false], [true, true, true]] },
   pagesAndWorker: { setup: "pages@example.test", request: "/api/pages", expected: "existing-page" },
@@ -45,6 +47,29 @@ const upgradeMatrix = {
 
 describe("existing dashboard login and Pages", () => {
   const rows = [upgradeMatrix.password, upgradeMatrix.google];
+
+  it("accepts password, Tailscale and OIDC logins together", async () => {
+    await database.sql`INSERT INTO users (email, is_admin) VALUES ('owner@local', true), ('tail@example.test', false), ('google@example.test', true) ON CONFLICT (email) DO UPDATE SET disabled = false`;
+    const resolver = { resolveSql: async () => database.sql } as never;
+    const providers = createOidcProviderRepository(resolver);
+    const identities = createOidcIdentityRepository(resolver);
+    const provider = (await providers.list()).find(item => item.issuer === "https://accounts.google.com") ?? await providers.create({ name: "Google", issuer: "https://accounts.google.com", clientId: "client", clientSecret: "secret", enabled: true });
+    const configProvider = configWith({ jwt_secret: "test-secret", environment: "production", dashboard_admin_password: "password", tailscale_auth_enabled: true, tailscale_allowed_login: "tail@example.test" });
+    const jwt = createLiveAuthJwtHelper({ configProvider });
+    const users = createLiveAuthenticatedUserResolvers({ configProvider, jwt, hasOidc: async () => true });
+    const app = Fastify();
+    registerAuthRoutes(app, { configProvider: { getConfig: () => ({ loginMode: "tailscale", loginMethods: ["tailscale", "password"], tailscaleAllowedLogin: "tail@example.test", devModeEnabled: false, dashboardAdminPasswordSha256: createHash("sha256").update("password").digest("hex"), jwtSecretConfigured: true }) }, jwt,
+      oidc: { providers, identities, jwt, admin: { currentEmail: () => null, isAdminEmail: () => false } }, resolveAuthenticatedUser: users.resolveUser,
+      resolveTokenAccess: async () => ({ ok: true }), httpClient: { post: async () => ({ statusCode: 500, body: {} }), get: async () => ({ statusCode: 500, body: {} }) } });
+    try {
+      const password = await app.inject({ method: "POST", url: "/api/auth/password-login", payload: { password: "password" } });
+      expect(password.statusCode).toBe(200);
+      expect((await app.inject({ url: "/api/auth/status", headers: { cookie: String(password.headers["set-cookie"]) } })).json().user.email).toBe("owner@local");
+      expect((await app.inject({ url: "/api/auth/status", headers: { "tailscale-user-login": "tail@example.test" } })).json().user.email).toBe("tail@example.test");
+      const oidc = await app.inject({ url: `/api/auth/oidc/${provider.id}/callback?code=code&state=test-state`, headers: { cookie: "soul_oidc_state=test-state; soul_oidc_verifier=test-verifier" } });
+      expect((await app.inject({ url: "/api/auth/status", headers: { cookie: String(oidc.headers["set-cookie"]) } })).json().user.email).toBe("google@example.test");
+    } finally { await app.close(); }
+  });
 
   it("refuses a Google email without a user row and issues no cookie", async () => {
     const isolated = await openIsolatedPostgres();
@@ -70,7 +95,10 @@ describe("existing dashboard login and Pages", () => {
 
   it.each(rows)("$setup login keeps its identity", async ({ setup, request, expected }) => {
     if (setup === "password") await database.sql`DELETE FROM users WHERE email = 'owner@local'`;
-    else await database.sql`INSERT INTO users (email, is_admin) VALUES (${expected}, true) ON CONFLICT (email) DO NOTHING`;
+    else {
+      await database.sql`INSERT INTO users (email, is_admin) VALUES (${expected}, true) ON CONFLICT (email) DO NOTHING`;
+      await database.sql`DELETE FROM user_identities WHERE provider = 'oidc' AND issuer = 'https://accounts.google.com'`;
+    }
     const repository = createLiveAdminUsersRepository({ sqlResolver: { resolveSql: async () => database.sql } as never });
     const configProvider = configWith({ jwt_secret: "test-secret", environment: "production", dashboard_admin_password: setup === "password" ? "password" : "" });
     const jwt = createLiveAuthJwtHelper({ configProvider });
@@ -81,7 +109,11 @@ describe("existing dashboard login and Pages", () => {
     registerProductionAuthGuard(app, { resolveTokenAccess: createLiveAuthTokenResolver({ configProvider, jwt, nodeCredentials: null, hasOidc }) });
     const providers = createOidcProviderRepository({ resolveSql: async () => database.sql } as never);
     const identities = createOidcIdentityRepository({ resolveSql: async () => database.sql } as never);
-    const provider = setup === "oidc" ? await providers.create({ name: "Google", issuer: "https://accounts.google.com", clientId: "client", clientSecret: "secret", enabled: true }) : null;
+    const provider = setup === "oidc" ? (await providers.list()).find(item => item.issuer === "https://accounts.google.com") ?? await providers.create({ name: "Google", issuer: "https://accounts.google.com", clientId: "client", clientSecret: "secret", enabled: true }) : null;
+    const beforeUser = provider ? (await database.sql`SELECT id FROM users WHERE email = ${expected}`)[0] : null;
+    const personalAgents = new OwnedAgentService(new SqlOwnedAgentRepository({ resolveSql: async () => database.sql as never, close: async () => {} }), repository.findUserByEmail);
+    const personalAgent = provider ? await personalAgents.create(expected, "Existing agent") : null;
+    const personalToken = personalAgent ? (await personalAgents.issue(expected, personalAgent.id)).token : null;
     registerAuthRoutes(app, {
       configProvider: { getConfig: () => ({ loginMode: setup === "password" ? "password" : "none", devModeEnabled: false,
         dashboardAdminPasswordSha256: createHash("sha256").update("password").digest("hex"),
@@ -115,6 +147,18 @@ describe("existing dashboard login and Pages", () => {
       const cookie = cookies.find(value => value.startsWith("soul_dashboard_auth="))!.split(";")[0]!;
       const user = await users.resolveUser({ headers: { cookie } } as FastifyRequest);
       expect(user?.email).toBe(expected);
+      if (provider && personalToken) {
+        expect(personalToken).toMatch(/^ss_agent_/);
+        expect((await database.sql`SELECT id FROM users WHERE email = ${expected}`)[0]?.id).toBe(beforeUser?.id);
+        expect(await personalAgents.authenticate(personalToken)).toMatchObject({ ownerEmail: expected });
+        const verifier = "mobile-verifier".repeat(4);
+        const challenge = createHash("sha256").update(verifier).digest("base64url");
+        const native = await app.inject({ method: "GET", url: request.replace("/provider/", `/${provider.id}/`), headers: { cookie: `soul_oidc_state=test-state; soul_oidc_verifier=test-verifier; soul_oidc_native_challenge=${challenge}` } });
+        const code = new URL(String(native.headers.location)).searchParams.get("code");
+        const exchanged = await app.inject({ method: "POST", url: "/api/auth/oidc/native/exchange", payload: { code, verifier } });
+        expect(exchanged.statusCode).toBe(200);
+        expect((await users.resolveUser({ headers: { authorization: `Bearer ${exchanged.json().token}` } } as FastifyRequest))?.email).toBe(expected);
+      }
       expect(await access.userPayloadExtra({ email: expected })).toMatchObject({ isAdmin: true });
       if (setup === "password") {
         for (const url of ["/api/folders", "/api/sessions", "/api/cards", "/api/markdown-documents", "/api/admin/settings/session-review-policy"]) {

@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { DiscoveryRequestOptions } from "openid-client";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { parseCookies, serializeCookie, deleteCookie } from "./auth_cookie.js";
 import { AUTH_COOKIE_NAME, type AuthJwtHelper } from "./auth_routes.js";
@@ -14,6 +15,7 @@ export type OidcRouteOptions = {
   jwt: AuthJwtHelper;
   admin: AdminAccessProvider;
   publicOrigin?: () => Promise<string>;
+  clientOptions?: DiscoveryRequestOptions;
 };
 type Params = { providerId: string };
 const stateCookie = "soul_oidc_state";
@@ -104,7 +106,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     const provider = await options.providers.getCredentials(request.params.providerId);
     if (!provider?.enabled) return reply.code(404).send({ detail: "Provider not available" });
     const callback = oidcCallbackUrl(base, provider.id);
-    const login = await startOidcLogin(provider, callback);
+    const login = await startOidcLogin(provider, callback, options.clientOptions);
     const cookieOptions = { httpOnly: true, sameSite: "Lax" as const, secure: origin(request).startsWith("https:"), maxAge: 600 };
     const returnTo = request.query.return_to;
     const nativeChallenge = request.query.native_challenge;
@@ -113,7 +115,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     return reply.header("set-cookie", [
       serializeCookie(stateCookie, login.state, cookieOptions),
       serializeCookie(verifierCookie, login.verifier, cookieOptions),
-      serializeCookie(returnCookie, safeReturn, cookieOptions),
+      serializeCookie(returnCookie, encodeURIComponent(safeReturn), cookieOptions),
       ...(nativeChallenge ? [serializeCookie(nativeChallengeCookie, nativeChallenge, cookieOptions)] : [deleteCookie(nativeChallengeCookie)]),
     ]).redirect(login.url);
   });
@@ -125,7 +127,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     try {
       const base = await callbackOrigin(request);
       const callback = oidcCallbackUrl(base, provider.id);
-      const claims = await finishOidcLogin(provider, callback, new URL(request.url, base), cookies[verifierCookie], cookies[stateCookie]);
+      const claims = await finishOidcLogin(provider, callback, new URL(request.url, base), cookies[verifierCookie], cookies[stateCookie], options.clientOptions);
       const email = await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
       if (!email) return reply.redirect("/?error=no_user");
       const token = await options.jwt.issueToken({ email, name: claims.name ?? "" });
@@ -138,7 +140,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
         return reply.header("set-cookie", [deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(returnCookie), deleteCookie(nativeChallengeCookie)])
           .redirect(`soulstream://oauth?code=${encodeURIComponent(code)}`);
       }
-      const returnTo = cookies[returnCookie];
+      const returnTo = cookies[returnCookie] ? decodeURIComponent(cookies[returnCookie]) : undefined;
       const safeReturn = returnTo?.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/";
       return reply.header("set-cookie", [
         serializeCookie(AUTH_COOKIE_NAME, token, { httpOnly: true, sameSite: "Lax", secure: origin(request).startsWith("https:"), maxAge: 604800 }),

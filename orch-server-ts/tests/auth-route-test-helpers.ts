@@ -3,7 +3,6 @@ import { vi } from "vitest";
 import {
   type AuthHttpClient,
   type AuthJwtHelper,
-  type AuthNativeVerifier,
   type AuthRouteConfig,
   type AuthRouteOptions,
   type AuthTokenResolver,
@@ -34,18 +33,6 @@ export function createJwtHelper(): AuthJwtHelper {
       return null;
     }),
   };
-}
-
-export function createNativeVerifier(): AuthNativeVerifier {
-  return vi.fn(async (idToken) => {
-    if (idToken === "bad-token") throw new Error("Wrong issuer");
-    if (idToken === "no-email") return { name: "No Email" };
-    return {
-      email: "native@example.com",
-      name: "Native User",
-      picture: "https://example.com/native.png",
-    };
-  });
 }
 
 export function createHttpClient(): AuthHttpClient {

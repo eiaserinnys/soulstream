@@ -64,17 +64,6 @@ export type AuthJwtHelper = {
   verifyToken: (token: string) => AuthJwtPayload | null | Promise<AuthJwtPayload | null>;
 };
 
-export type AuthNativeProfile = {
-  email?: string | null;
-  name?: string | null;
-  picture?: string | null;
-  [key: string]: unknown;
-};
-
-export type AuthNativeVerifier = (
-  idToken: string,
-) => AuthNativeProfile | Promise<AuthNativeProfile>;
-
 export type AuthHttpPostRequest = {
   url: string;
   data: Record<string, string>;

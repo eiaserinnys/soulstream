@@ -10,6 +10,7 @@ type LoginSettings = {
   readonly environment: string;
   readonly dashboard_admin_password?: string;
   readonly tailscale_auth_enabled?: boolean;
+  readonly oidc_enabled?: boolean;
 };
 
 const NO_LOGIN_WARNING =
@@ -36,6 +37,7 @@ export function warnWhenProductionHasNoLogin(
   warn: (message: string) => void,
 ): void {
   if (isDevelopmentEnvironment(settings.environment)) return;
+  if (settings.oidc_enabled) return;
   if (!resolveEnabledLoginMethods(settings).includes("none")) return;
   warn(NO_LOGIN_WARNING);
 }

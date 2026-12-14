@@ -18,7 +18,7 @@ it("shows a callback URL before credentials are entered and preserves it when sa
     await act(async () => root.render(<LoginSettingsTab request={request as typeof fetch} />));
     const add = Array.from(container.querySelectorAll("button")).find(button => button.textContent?.includes("제공자 추가"));
     await act(async () => { add!.click(); await Promise.resolve(); });
-    expect((document.querySelector('input[readonly]') as HTMLInputElement).value).toBe(callback);
+    expect(document.querySelector('[data-testid="oidc-callback-url"]')?.textContent).toBe(callback);
     const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('#oidc-provider-form input:not([readonly])'));
     for (const [input, value] of inputs.map((input, index) => [input, ["Example", "https://issuer.example", "client", "secret"][index]!] as const)) {
       await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });

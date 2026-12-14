@@ -506,7 +506,10 @@ export async function createLiveProductionApplication(
   const folderProjectIdentityRepository = new SqlFolderProjectIdentityRepository(sqlResolver);
   const plannerRepository = new PlannerRepository(sqlResolver);
 
-  warnWhenProductionHasNoLogin(config, context.warn);
+  if (!config.dashboard_admin_password && !config.tailscale_auth_enabled && !["dev", "development"].includes(config.environment.toLowerCase())) {
+    const providers = await (await sqlResolver.resolveSql())`SELECT 1 FROM oidc_providers WHERE enabled = TRUE LIMIT 1`;
+    warnWhenProductionHasNoLogin({ ...config, oidc_enabled: providers.length > 0 }, context.warn);
+  }
   if (!config.typesafe_api_key) {
     context.warn("TYPESAFE_API_KEY is not configured; expanded session search will use local ranking.");
   }

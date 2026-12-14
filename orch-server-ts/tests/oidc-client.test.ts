@@ -10,6 +10,7 @@ describe("OIDC authorization code flow", () => {
     const provider = { id: "provider-id", name: "Example", issuer, clientId: "client", clientSecret: "secret", enabled: true };
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     let tokenBody: URLSearchParams | undefined;
+    let tokenAuthorization: string | null = null;
     const fetcher: typeof fetch = async (input, init) => {
       const url = String(input);
       if (url.endsWith("/.well-known/openid-configuration")) {
@@ -17,6 +18,7 @@ describe("OIDC authorization code flow", () => {
       }
       if (url === `${issuer}/token`) {
         tokenBody = new URLSearchParams(String(init?.body));
+        tokenAuthorization = new Headers(init?.headers).get("authorization");
         const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
         const now = Math.floor(Date.now() / 1000);
         const data = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ iss: issuer, sub: "subject", aud: "client", iat: now, exp: now + 600, email: "alice@example.com", email_verified: true })}`;
@@ -34,5 +36,6 @@ describe("OIDC authorization code flow", () => {
     expect(result).toMatchObject({ subject: "subject", email: "alice@example.com", emailVerified: true });
     expect(tokenBody?.get("redirect_uri")).toBe(callback);
     expect(tokenBody?.get("code_verifier")).toBe(start.verifier);
+    expect(tokenAuthorization).toBe(`Basic ${Buffer.from("client:secret").toString("base64")}`);
   });
 });

@@ -6,7 +6,7 @@ export function oidcCallbackUrl(origin: string, providerId: string): string {
 }
 
 async function configuration(provider: OidcProviderCredentials, options?: oidc.DiscoveryRequestOptions): Promise<oidc.Configuration> {
-  return oidc.discovery(new URL(provider.issuer), provider.clientId, provider.clientSecret, undefined, options);
+  return oidc.discovery(new URL(provider.issuer), provider.clientId, provider.clientSecret, oidc.ClientSecretBasic(provider.clientSecret), options);
 }
 
 export async function startOidcLogin(provider: OidcProviderCredentials, callbackUrl: string, options?: oidc.DiscoveryRequestOptions) {

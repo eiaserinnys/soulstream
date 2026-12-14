@@ -165,6 +165,7 @@ describe("startup warning for a deployment without a login", () => {
     const warn = vi.fn();
     warnWhenProductionHasNoLogin({ ...base, environment: "development" }, warn);
     warnWhenProductionHasNoLogin({ ...base, environment: "production", dashboard_admin_password: "x" }, warn);
+    warnWhenProductionHasNoLogin({ ...base, environment: "production", oidc_enabled: true }, warn);
     warnWhenProductionHasNoLogin({ ...base, environment: "production", tailscale_auth_enabled: true }, warn);
     expect(warn).not.toHaveBeenCalled();
   });

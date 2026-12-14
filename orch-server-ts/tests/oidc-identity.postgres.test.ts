@@ -3,6 +3,8 @@ import { createOidcIdentityRepository } from "../src/auth/oidc_identity_reposito
 import { createOidcProviderRepository } from "../src/auth/oidc_provider_repository.js";
 import type { LiveDbSqlResolver, LivePostgresSql } from "../src/runtime/live_db_sql.js";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
+import Fastify from "fastify";
+import { registerSystemConfigRoutes } from "../src/system/system_config_routes.js";
 
 describe("OIDC identity and provider storage", () => {
   let db: IsolatedPostgres;
@@ -34,6 +36,15 @@ describe("OIDC identity and provider storage", () => {
     const created = await providers.create({ name: "Example", issuer: "https://example.com", clientId: "client", clientSecret: "private-value", enabled: true });
     expect(JSON.stringify(created)).not.toContain("private-value");
     expect(JSON.stringify(await providers.list())).not.toContain("private-value");
+    const genericSettings = await db.sql`SELECT * FROM system_settings`;
+    expect(JSON.stringify(genericSettings)).not.toContain("private-value");
+    const app = Fastify();
+    registerSystemConfigRoutes(app, { provider: { getSystemPortrait: async () => undefined, listConnectedNodes: () => [] }, httpClient: async () => ({ statusCode: 404 }) });
+    try {
+      const response = await app.inject({ method: "GET", url: "/api/config/settings" });
+      expect(response.statusCode).toBe(200);
+      expect(response.body).not.toContain("private-value");
+    } finally { await app.close(); }
     expect((await providers.getCredentials(created.id))?.clientSecret).toBe("private-value");
   });
 });
