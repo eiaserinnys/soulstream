@@ -321,7 +321,7 @@ def canvas_point(page):
     }""")
 
 
-def drag(page, steps=6, step_ms=16):
+def drag(page, steps=36, step_ms=16):
     point = canvas_point(page)
     page.mouse.move(point["x"], point["y"])
     page.mouse.down()
@@ -365,7 +365,7 @@ def r22_canvas_point(page):
     }""")
 
 
-def drag_r22(page, steps=6, step_ms=16):
+def drag_r22(page, steps=36, step_ms=16):
     point = r22_canvas_point(page)
     page.mouse.move(point["x"], point["y"])
     page.mouse.down()
