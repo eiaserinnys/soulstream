@@ -131,7 +131,7 @@ Configure agent profiles in the dashboard's Agent Profiles settings or through t
 
 Profiles can set `default_preset`, `max_turns`, `allowed_tools`, `disallowed_tools`, `always_load_tools`, `claude_permission_mode`, `context_scope`, `claude_auto_memory_enabled`, `mcp_profile`, `atom_contexts`, and `env`. Without a default preset, the backend uses its default model. `context_scope` defaults to `full`; `minimal` omits folder-inherited context. Setting `claude_auto_memory_enabled` to `false` disables Claude's automatic memory. The `model` field is deprecated; use `default_preset` instead. For Claude sessions, the runner adds `Monitor` to `disallowed_tools`.
 
-Set a profile’s optional `reasoning_effort` using `update_central_agent_profile` or the profile file. An explicit launch effort takes precedence. If the selected preset does not support the profile’s value, the session uses the preset default. Send `null` to clear the central profile setting.
+Set a profile’s optional `reasoning_effort` using the `update_central_agent_profile` MCP tool or the central profile API (`PUT /api/agent-profiles/:agent_id`). An explicit launch effort takes precedence. If the selected preset does not support the profile’s value, the session uses the preset default. Send `null` to clear the central profile setting.
 
 ### Default agents created by the installers
 
