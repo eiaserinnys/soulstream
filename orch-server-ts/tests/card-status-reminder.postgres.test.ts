@@ -75,7 +75,7 @@ describe("durable card status reminders", () => {
     const comment = await cards.addComment({ ...human, cardId, body, idempotencyKey });
     const id = String(comment.id);
     await cards.markCommentDelivered(cardId, id);
-    await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed' WHERE delivery_id LIKE ${`card:${cardId}:comment:%`}`;
+    await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed',consumed_at=${new Date(now)} WHERE delivery_id LIKE ${`card:${cardId}:comment:%`}`;
     return { id };
   }
   async function tick() { now += 60000; await dispatcher.tick(); await dispatcher.drain(); }
@@ -86,8 +86,11 @@ describe("durable card status reminders", () => {
   async function unchanged(id: string, status: string) { expect((await cards.getCard(id))!.card.status).toBe(status); expect(warn).not.toHaveBeenCalled(); }
   const ownerSilentCalls = () => messages.mock.calls.filter(([, , delivery]) => delivery?.deliveryId?.includes(":owner_silent:"));
   async function consume(deliveryId?: string) {
-    if (deliveryId) await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed' WHERE delivery_id=${deliveryId}`;
-    else await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed'`;
+    if (deliveryId) await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed',consumed_at=${new Date(now)} WHERE delivery_id=${deliveryId}`;
+    else await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed',consumed_at=${new Date(now)} WHERE aggregate_state='pending'`;
+  }
+  async function abandonStalled(id: string) {
+    await h.sql`UPDATE session_deliveries SET state='uncertain',aggregate_state='dead_letter' WHERE delivery_id LIKE ${`card-reminder:${id}:stalled:%`}`;
   }
   const ownerSilentText = (number: number, id: string, lastTurnEnd: string) => `[카드 상태 확인] 카드 #${number} 「원문」(${id})는 진행 중인데 담당 세션이 30분 넘게 턴을 마친 채이고, 돌고 있는 하위 세션도 예약된 깨움도 없습니다. 마지막 턴 종료: ${lastTurnEnd}. 기다리는 것이 있으면 무엇인지와 그것이 실제로 올 수 있는지 확인하세요. 끝난 하위 세션은 스스로 다시 보고하지 않습니다(완료 알림에 「이어서 다시 보고합니다」가 있던 경우만 예외). 올 수 없으면 결과를 직접 확인해 이어 가고, 정한 시각에 다시 볼 일이면 검증 대기(깨울 시각과 기다리는 것)로, 남이 풀어 줄 일이면 막힘으로 옮기세요. 이대로 30분이 더 지나면 카드를 막힘으로 옮깁니다.`;
   async function consumedStalledTurn(id: string) {
@@ -417,7 +420,7 @@ describe("durable card status reminders", () => {
   });
   it("consumption, brief, same status, a resumed root and dispatcher restart never repeat the same reminder", async () => {
     const id = await seed(); await tick(); expect(messages).toHaveBeenCalledTimes(1);
-    await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed'`;
+    await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed',consumed_at=${new Date(now)}`;
     await cards.patchCard({ ...human, cardId: id, brief: "경과" }); await cards.setCardStatus({ ...human, cardId: id, status: "running" });
     await receipt("root"); await dispatcher.sessionEnded("root"); dispatcher = makeDispatcher(); await tick();
     expect(messages).toHaveBeenCalledTimes(1); await unchanged(id, "running");
@@ -445,14 +448,14 @@ describe("durable card status reminders", () => {
       if (step === "tick") await tick();
     }
     expect(messages).not.toHaveBeenCalled();
-    await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed' WHERE delivery_id='notice'`;
+    await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed',consumed_at=${new Date(now)} WHERE delivery_id='notice'`;
     await tick(); await tick(); expect(messages).toHaveBeenCalledTimes(1); expect(messages.mock.calls[0]![0]).toBe("root"); await unchanged(id, "running");
   });
   it("wakes a silent owner once after thirty minutes and never twice for the same turn end", async () => {
     const id = await seed();
     await tick();                                            // 기존 stalled가 상태 세대마다 한 번 나간다
     expect(ownerSilentCalls()).toHaveLength(0);
-    await consume();
+    await abandonStalled(id);
     const turnEnd = await receipt("root", "completed", 0);   // 담당이 턴을 마쳤다
     await dispatcher.sessionEnded("root");
     now += 29 * 60000; await dispatcher.tick(); await dispatcher.drain();
@@ -469,7 +472,7 @@ describe("durable card status reminders", () => {
   it("keeps the owner-silent wake out while a runtime background task is open and sends after its notification", async () => {
     const id = await seed();
     await tick();
-    await consume();
+    await abandonStalled(id);
     const sentBefore = messages.mock.calls.length;
     await runtimeTaskEvent("root", 500, "claude_runtime_task_started", { task_id: "task-1" });
     const turnEnd = await receipt("root", "completed", 0);
@@ -494,7 +497,7 @@ describe("durable card status reminders", () => {
     changes.length = 0;
 
     await tick();
-    await h.sql`UPDATE session_deliveries SET state='uncertain',aggregate_state='dead_letter' WHERE delivery_id LIKE ${`card-reminder:${id}:stalled:%`}`; // stalled was not consumed
+    await abandonStalled(id); // stalled was not consumed
     await receipt("root", "completed", 0); await dispatcher.sessionEnded("root");
     now += 31 * 60000; await dispatcher.tick(); await dispatcher.drain();
     expect(ownerSilentCalls()).toHaveLength(1);
@@ -518,7 +521,7 @@ describe("durable card status reminders", () => {
   });
   it("starts again from the wake when a different delivery woke the owner", async () => {
     const id = await seed();
-    await tick(); await consume();
+    await tick(); await abandonStalled(id);
     await receipt("root", "completed", 0); await dispatcher.sessionEnded("root");
     now += 31 * 60000; await dispatcher.tick(); await dispatcher.drain();
     expect(ownerSilentCalls()).toHaveLength(1);
