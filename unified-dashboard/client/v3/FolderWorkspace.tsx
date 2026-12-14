@@ -31,6 +31,7 @@ import type { MobilePlannerTab } from "./mobile-planner-state";
 import { PersistentSessionChatView } from "./PersistentSessionChatView";
 
 export function FolderWorkspace({
+  memberFolder,
   task,
   folderSections,
   parentFolder,
@@ -75,6 +76,7 @@ export function FolderWorkspace({
   markdownDocumentsRevision,
   onMarkdownDocumentEditorClosed,
 }: {
+  memberFolder?: ReactNode;
   task: PlannerFolder | null;
   folderSections: ReactNode;
   parentFolder: CatalogFolder | null;
@@ -216,7 +218,8 @@ export function FolderWorkspace({
           data-mobile-files={mobileMode && mobileTab === "chat" && files.open ? "true" : undefined}
           style={!mobileMode ? { gridTemplateColumns: `minmax(0, calc(${splitPercent}% - 8px)) 16px minmax(0, 1fr)` } : undefined}
         >
-          <div className={files.open && activeSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}><section className="v3-detail-pane border border-glass-border glass-strong glass-chrome lg-rim" data-testid="v3-standalone-task-empty" aria-label={t("folders.workspace.emptyWindow")}>
+          <div className={files.open && activeSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}>
+            <section className="v3-detail-pane border border-glass-border glass-strong glass-chrome lg-rim" data-testid={memberFolder ? "v3-member-folder" : "v3-standalone-task-empty"} aria-label={memberFolder ? t("folders.common.folder") : t("folders.workspace.emptyWindow")}>
             <header className="v3-workspace-toolbar">
               <strong>{t("folders.common.folder")}</strong>
               <span className="v3-spacer" />
@@ -224,12 +227,12 @@ export function FolderWorkspace({
                 <X className="h-4 w-4" aria-hidden="true" />
               </DashboardIconCap>
             </header>
-            <div className="v3-chat-empty">
+            {memberFolder ? <div className="v3-detail-scroll">{memberFolder}</div> : <div className="v3-chat-empty">
               <strong>{folderResolutionError ?? t("folders.workspace.noFolder")}</strong>
               <p>{folderResolutionError
                 ? t("folders.workspace.checkFolder")
                 : t("folders.workspace.chatAvailable")}</p>
-            </div>
+            </div>}
           </section></div>
           {files.open && activeSession && <SessionFilesPane sessionId={activeSession.agentSessionId} onClose={files.close} scrollTop={files.readScroll(activeSession.agentSessionId)} onScroll={position=>files.saveScroll(activeSession.agentSessionId,position)} initiallyExpanded={files.readExpanded(activeSession.agentSessionId)} onExpandedChange={value=>files.saveExpanded(activeSession.agentSessionId,value)} initiallySessionOpen={files.readSection(activeSession.agentSessionId, "session")} initiallyOtherOpen={files.readSection(activeSession.agentSessionId, "other")} onSectionChange={(section,value)=>files.saveSection(activeSession.agentSessionId,section,value)}/>}
           {divider(t("folders.workspace.resizeFolder"))}

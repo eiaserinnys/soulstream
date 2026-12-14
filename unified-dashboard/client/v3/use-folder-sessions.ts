@@ -1,7 +1,7 @@
 import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { SessionSummary } from "@seosoyoung/soul-ui";
+import { toSessionSummary, type SessionSummary } from "@seosoyoung/soul-ui";
 
 import { OPTIMISTIC_SESSION_ID_PREFIX } from "../lib/session-create";
 import { loadFolderSessionPage, type PlannerDataDependencies, type PlannerPage } from "./planner-data";
@@ -16,9 +16,25 @@ interface FolderSessionsState {
   firstSliceIds: ReadonlySet<string>;
 }
 
-export function useFolderSessions({ dependencies, folderId, initial, notify }: {
+export async function loadMemberSessions(dependencies: PlannerDataDependencies, folderId: string, cursor?: string) {
+  const params = new URLSearchParams({ folderId, limit: "50", omitLegacySessionList: "true" });
+  if (cursor) params.set("cursor", cursor);
+  const page = await dependencies.fetchPlanner(`/api/sessions?${params}`) as {
+    sessions: Record<string, unknown>[];
+    nextCursor?: string | null;
+    total: number;
+  };
+  return {
+    items: page.sessions.map(toSessionSummary).filter(session => session.folderId === folderId),
+    nextCursor: page.nextCursor ?? null,
+    total: page.total,
+  };
+}
+
+export function useFolderSessions({ dependencies, folderId, initial, notify, member = false }: {
   dependencies: PlannerDataDependencies;
   folderId: string | null;
+  member?: boolean;
   initial: PlannerPage<SessionSummary> | null;
   notify(message: string): void;
 }) {
@@ -46,7 +62,8 @@ export function useFolderSessions({ dependencies, folderId, initial, notify }: {
     inFlightFolderRef.current = current.folderId;
     setState({ ...current, loadingMore: true, loadFailed: false });
     try {
-      const page = await loadFolderSessionPage(dependencies, current.folderId, current.nextCursor ?? undefined);
+      const loadPage = member ? loadMemberSessions : loadFolderSessionPage;
+      const page = await loadPage(dependencies, current.folderId, current.nextCursor ?? undefined);
       setState((latest) => latest?.folderId === current.folderId ? {
         ...latest,
         items: mergeSessions(latest.items, page.items),
@@ -62,7 +79,7 @@ export function useFolderSessions({ dependencies, folderId, initial, notify }: {
     } finally {
       if (inFlightFolderRef.current === current.folderId) inFlightFolderRef.current = null;
     }
-  }, [t, dependencies, folderId, notify, state]);
+  }, [t, dependencies, folderId, member, notify, state]);
 
   const removeSessions = useCallback((sessionIds: readonly string[]) => {
     const removed = new Set(sessionIds);

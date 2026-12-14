@@ -4,7 +4,7 @@ import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionSummary } from "@seosoyoung/soul-ui";
 import type { PlannerDataDependencies, PlannerPage } from "./planner-data";
-import { useFolderSessions } from "./use-folder-sessions";
+import { loadMemberSessions, useFolderSessions } from "./use-folder-sessions";
 import { createDomView } from "../tests/dom_test_helpers";
 
 const session = (id: string) => ({ agentSessionId: id, status: "completed", eventCount: 0 }) as SessionSummary;
@@ -18,6 +18,25 @@ describe("useFolderSessions", () => {
   afterEach(() => {
     flushSync(() => root.unmount());
     container.remove();
+  });
+
+  it("loads member history beyond the catalog through the folder cursor without Planner", async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({ agent_session_id: String(i), folder_id: "folder/a" }));
+    const fetchPlanner = vi.fn(async (path: string) => {
+      const offset = Number(new URL(path, "https://example.test").searchParams.get("cursor"));
+      return { sessions: rows.slice(offset, offset + 50), total: 60, nextCursor: offset ? null : "50" };
+    });
+    const dependencies = { fetchPlanner };
+    const initial = await loadMemberSessions(dependencies, "folder/a");
+    expect(initial.items).toHaveLength(50);
+    flushSync(() => root.render(<Harness member dependencies={dependencies} folderId="folder/a" initial={initial} />));
+    container.querySelector<HTMLButtonElement>("button")!.click();
+    await vi.waitFor(() => expect(container.querySelector("[data-testid=sessions]")?.textContent)
+      .toBe(rows.map(row => row.agent_session_id).join(",")));
+    expect(fetchPlanner.mock.calls.map(([url]) => url)).toEqual([
+      "/api/sessions?folderId=folder%2Fa&limit=50&omitLegacySessionList=true",
+      "/api/sessions?folderId=folder%2Fa&limit=50&omitLegacySessionList=true&cursor=50",
+    ]);
   });
 
   it("uses the aggregate first slice and appends only the next cursor page", async () => {
@@ -94,12 +113,13 @@ describe("useFolderSessions", () => {
 
 });
 
-function Harness({ dependencies, folderId, initial }: {
+function Harness({ dependencies, folderId, initial, member }: {
+  member?: boolean;
   dependencies: PlannerDataDependencies;
   folderId: string;
   initial: PlannerPage<SessionSummary>;
 }) {
-  const controller = useFolderSessions({ dependencies, folderId, initial, notify: vi.fn() });
+  const controller = useFolderSessions({ member, dependencies, folderId, initial, notify: vi.fn() });
   return <div>
     <span data-testid="sessions" data-failed={controller.state?.loadFailed}>{controller.state?.items.map((item) => item.agentSessionId).join(",")}</span>
     <button type="button" onClick={() => { void controller.loadMore(); }}>더 보기</button>

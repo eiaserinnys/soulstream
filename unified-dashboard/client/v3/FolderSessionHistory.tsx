@@ -6,6 +6,10 @@ import { SessionRunList } from "./SessionRunList";
 import { RunHistoryAutoLoader } from "./RunHistoryAutoLoader";
 import "./v3-run-history.css";
 
+function countRuns(tree: readonly RunTreeNode[]): number {
+  return tree.reduce((count, node) => count + 1 + countRuns(node.children), 0);
+}
+
 export function FolderSessionHistory({
   tree,
   runHistoryTotal,
@@ -25,6 +29,7 @@ export function FolderSessionHistory({
   onLoadMoreRuns(): Promise<void>;
   onOpenSession(session: SessionSummary): void;
 }) {
+  const shown = countRuns(tree);
   const { t, i18n } = useTranslation();
   const number = new Intl.NumberFormat(i18n.resolvedLanguage);
   const openSessionMenu = useSessionMenu();
@@ -35,9 +40,9 @@ export function FolderSessionHistory({
   return (
     <section className="v3-detail-section v3-runs">
       <div className="v3-detail-section-head">
-        <h3>{t("folders.session.history")}</h3><span>{runHistoryTotal > tree.length ? t("folders.session.partialRuns", { shown: number.format(tree.length), total: number.format(runHistoryTotal) }) : t("folders.session.runs", { count: tree.length })}</span>
+        <h3>{t("folders.session.history")}</h3><span>{runHistoryTotal > shown ? t("folders.session.partialRuns", { shown: number.format(shown), total: number.format(runHistoryTotal) }) : t("folders.session.runs", { count: shown })}</span>
       </div>
-      {tree.length === 0 ? <p className="v3-detail-empty">{t("folders.session.noRuns")}</p> : null}
+      {shown === 0 ? <p className="v3-detail-empty">{t("folders.session.noRuns")}</p> : null}
       <SessionRunList tree={tree} activeSessionId={activeSessionId}
         onOpenSession={onOpenSession} onContextMenu={openRunContextMenu} />
       <RunHistoryAutoLoader hasMore={runHistoryHasMore} loading={runHistoryLoading}
