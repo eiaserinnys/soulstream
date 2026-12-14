@@ -9,6 +9,25 @@ import { cardChangeIntervenePayload, sendCardChangeOnce } from "../src/cards/car
 import { SessionDeliveryRepository } from "../src/control_plane/repositories/session_delivery_repository.js";
 import { replayPendingImmediateDeliveriesForNode } from "../src/production.js";
 
+import { selectCardBoardNotice } from "../src/cards/card_board_notice.js";
+import type { CardRow } from "../src/cards/control_plane/card_types.js";
+
+it.each([
+  ["agent", "running", "blocked", null, false, "blocked"],
+  ["agent", "blocked", "blocked", null, false, null],
+  ["agent", "running", "on_hold", null, false, null],
+  ["agent", "running", "blocked", null, true, null],
+  ["system", "running", "blocked", "limit", false, "blocked"],
+  ["system", "running", "blocked", "no_report", false, "blocked"],
+  ["system", "running", "blocked", null, false, null],
+  ["user", "running", "blocked", null, false, null],
+] as const)("selects a notice for %s changing %s to %s (%s, archived: %s)", (actorKind, previousStatus, status, blocked_kind, archived, expected) => {
+  expect(selectCardBoardNotice({
+    operationType: "set_card_status", actorKind, previousStatus,
+    committed: { status, blocked_kind, archived } as CardRow,
+  })).toBe(expected);
+});
+
 type LedgerRow = { delivery_id: string; target_session_id: string | null; state: string; source: string; intent: string; producer_id: string | null; payload: { text: string } };
 
 describe("card notices are written to the delivery ledger in the card transaction", () => {
@@ -66,6 +85,36 @@ describe("card notices are written to the delivery ledger in the card transactio
   }
 
   const createInput = () => ({ ...human, folderId: "notice-folder", title: "새 카드", request: "", idempotencyKey: key() });
+
+  it("stores manual block and hold reasons once and notifies only the supervisor", async () => {
+    await configureCoordinator();
+    const owner = { actorKind: "agent" as const, actorSessionId: "owner" };
+    const created = await cards.createCard({
+      ...createInput(), ...owner, actorUserId: null, assignee: { kind: "session", sessionId: "owner" },
+    });
+    const cardId = created.operation.target_id;
+    // Both the assignee and supervisor are connected persistent sessions.
+    await sql`UPDATE sessions SET metadata=(SELECT metadata FROM sessions WHERE session_id='coordinator') WHERE session_id='owner'`;
+    await sql`UPDATE cards SET created_session_id='coordinator',created_event_id=NULL WHERE id=${cardId}`;
+    const block = { ...owner, cardId, status: "blocked" as const, reason: "  Waiting for input  ", idempotencyKey: key() };
+    await cards.setCardStatus(block);
+    expect((await cards.setCardStatus(block)).idempotent).toBe(true);
+    expect((await cards.mcpRead.getCard(cardId, {}, null)).card).toMatchObject({
+      status: "blocked", blockedKind: null, blockedDetail: "Waiting for input",
+    });
+    const notices = await sql<LedgerRow[]>`SELECT * FROM session_deliveries
+      WHERE delivery_id LIKE ${`card-blocked:${cardId}:%`}`;
+    expect(notices.map(notice => notice.target_session_id)).toEqual(["coordinator"]);
+    expect(notices[0]!.payload.text).toContain("사유: Waiting for input.");
+    expect(notices[0]!.payload.text).not.toContain("(null)");
+
+    const hold = { ...owner, cardId, status: "on_hold" as const, reason: "  Paused this week  ", idempotencyKey: key() };
+    await cards.setCardStatus(hold);
+    expect((await cards.setCardStatus(hold)).idempotent).toBe(true);
+    expect((await cards.getCard(cardId))!.notes.map(note => note.body).sort())
+      .toEqual(["Paused this week", "Waiting for input"]);
+    expect(changes.at(-1)?.deliveries).toEqual([]);
+  });
 
   it("stores one card-created notice with the card and rolls both back together", async () => {
     await configureCoordinator();
