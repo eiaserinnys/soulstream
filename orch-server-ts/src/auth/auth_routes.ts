@@ -306,6 +306,8 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
   app.post("/api/auth/ldap-login", async (request,reply) => {
     const directory = options.directory;
     if (!directory || !(await directory.config()).enabled) return routeError(reply,404,"LDAP unavailable");
+    const config = await options.configProvider.getConfig();
+    if (!config.jwtSecretConfigured) return routeError(reply, 500, "JWT_SECRET not configured");
     const body = parseObjectBody(request.body);
     if (!body.ok || typeof body.value.username !== "string" || typeof body.value.password !== "string")
       return routeError(reply,400,"Credentials required");
@@ -315,7 +317,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     const error = await authorizeUser(options,user);
     if (error) return routeError(reply,403,error);
     const token = await options.jwt.issueToken(user);
-    return reply.header("set-cookie",serializeCookie(cookieName(await options.configProvider.getConfig()),token,{
+    return reply.header("set-cookie",serializeCookie(cookieName(config),token,{
       httpOnly:true,sameSite:"Lax",maxAge:7*24*3600,
     })).send({success:true});
   });
