@@ -75,7 +75,11 @@ reject('SAVE_EXECUTION_SETTINGS','pending','pending',fact('pending'));reject('SA
 reject('REGISTER_REPLACEMENT','owner','replacementOwner',not(fact('previousOwnerMatch')));
 for(const c of Object.keys(CARD_FACT_VALUES))decisionGuards[`permitted.${c}`]=not(or(rejections[c]!.map(r=>r.guard)));
 decisionGuards.humanResumable=resumable;
-decisionGuards.commentResumable=and([resumable,not(fact('reply')),not(fact('hasQuestion'))]);
+// Agent followups have their own delivery and cannot resolve an owner question.
+decisionGuards.commentResumable=and([
+ resumable,not(fact('reply')),not(fact('hasQuestion')),
+ not(and([inside('s_question'),fact('entrance','followup'),agent])),
+]);
 decisionGuards.lastQuestion=and([inside('s_question'),not(fact('otherOpen'))]);
 decisionGuards.claiming=and([agent,fact('claim')]);
 export const permitted=(c:CardDecisionCommand,...conditions:any[])=>and([`permitted.${c}`,...conditions]);
