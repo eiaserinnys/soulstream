@@ -29,3 +29,49 @@ it.each(levels)("enforces %s at every rung", (level) => {
         levels.indexOf(action) <= levels.indexOf(level),
       );
 });
+
+import Fastify from "fastify";
+import { registerBoardItemRoutes } from "../src/board/board_item_routes.js";
+it("requires manage at source, edit at target and access to the moved subfolder", async () => {
+  const app = Fastify();
+  const folders = ["source", "target", "hidden"].map((id) => ({
+    id,
+    parent_folder_id: null,
+  }));
+  let policy = evaluateFolders("u", folders, []);
+  registerBoardItemRoutes(app, {
+    accessProvider: { resolveAccess: () => ({ restricted: true, policy }) },
+    provider: {
+      listFolders: () => folders,
+      getBoardItemById: async (id: string) => ({
+        id,
+        folderId: "source",
+        itemType: id,
+        itemId: "hidden",
+      }),
+    } as never,
+    host: { moveBoardItem: async () => ({}) } as never,
+  });
+  try {
+    for (const [source, target, expected] of [
+      ["edit", "edit", 403],
+      ["manage", "use", 403],
+      ["manage", "edit", 200],
+    ] as const) {
+      policy = evaluateFolders("u", folders, [
+        { role_id: "r", resource_id: "source", level: source },
+        { role_id: "r", resource_id: "target", level: target },
+      ]);
+      const move = (id: string) =>
+        app.inject({
+          method: "PATCH",
+          url: "/api/board-items/" + id + "/folder",
+          payload: { folderId: "target", idempotencyKey: "move" },
+        });
+      expect((await move("markdown")).statusCode).toBe(expected);
+      expect((await move("subfolder")).statusCode).toBe(403);
+    }
+  } finally {
+    await app.close();
+  }
+});

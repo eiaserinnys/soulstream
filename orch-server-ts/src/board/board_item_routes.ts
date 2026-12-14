@@ -90,7 +90,8 @@ export function registerBoardItemRoutes(
       const boardItems = await options.provider.listBoardItems(query.value);
       const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
       if (boardItems.some((item) => (
-        !isBoardFolderAllowed(access, folders, stringOrNull(item.folderId))
+        !isBoardFolderAllowed(access, folders, stringOrNull(item.folderId)) ||
+        (item.itemType === "subfolder" && !isBoardFolderAllowed(access, folders, String(item.itemId)))
       ))) {
         return folderAccessDenied(reply);
       }
@@ -113,7 +114,8 @@ export function registerBoardItemRoutes(
       const folders = access.restricted ? await options.provider.listFolders() : [];
       const boardItem = await options.provider.getBoardItemById(boardItemId);
       if (boardItem === null) return boardItemNotFound(reply);
-      if (!isBoardFolderAllowed(access, folders, stringOrNull(boardItem.folderId),"manage")) {
+      if (!isBoardFolderAllowed(access, folders, stringOrNull(boardItem.folderId), "manage") ||
+          (boardItem.itemType === "subfolder" && !isBoardFolderAllowed(access, folders, String(boardItem.itemId), "manage"))) {
         return folderAccessDenied(reply);
       }
 
