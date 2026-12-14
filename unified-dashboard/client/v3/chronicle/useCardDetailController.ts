@@ -194,7 +194,7 @@ export function useCardDetailController(props:CardDetailPaneProps){
   element.scrollTop=Math.max(0,element.scrollTop+target.getBoundingClientRect().top-element.getBoundingClientRect().top);
  };
  const followLatest=followSent;
- const revealItem=(itemId:number)=>setRevealItemRequest(current=>({id:itemId,token:(current?.token??0)+1}));
+ const revealItem=useCallback((itemId:number)=>setRevealItemRequest(current=>({id:itemId,token:(current?.token??0)+1})),[]);
  const openQuestions=useMemo(()=>openQuestionsInOrder(detail?.questions),[detail?.questions]);
  const openQuestion=openQuestions.find(question=>question.id===selectedQuestionId)??openQuestions[0];
  useEffect(()=>{
