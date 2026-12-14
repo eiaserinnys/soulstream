@@ -28,7 +28,13 @@ export function createLocalOwnerEnsurer(
 ): EnsureLocalOwner {
   return async () => {
     const sql = await options.resolveSql();
-    await sql`INSERT INTO users (email, display_name, is_admin) VALUES (${LOCAL_OWNER_EMAIL}, ${LOCAL_OWNER_NAME}, TRUE) ON CONFLICT (email) DO NOTHING`;
+    await sql`INSERT INTO users (email, display_name, is_admin)
+      SELECT ${LOCAL_OWNER_EMAIL}, ${LOCAL_OWNER_NAME}, TRUE
+      WHERE NOT EXISTS (SELECT 1 FROM user_identities WHERE provider = 'password' AND issuer = 'local' AND subject = 'installation-owner')
+      ON CONFLICT (email) DO NOTHING`;
+    await sql`INSERT INTO user_identities (user_id, provider, issuer, subject)
+      SELECT id, 'password', 'local', 'installation-owner' FROM users WHERE email = ${LOCAL_OWNER_EMAIL}
+      ON CONFLICT (provider, issuer, subject) DO NOTHING`;
   };
 }
 

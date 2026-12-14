@@ -1,6 +1,7 @@
 import { createAttachmentPosterService } from "../attachments/attachment_poster_service.js";
 import { createOidcProviderRepository } from "../auth/oidc_provider_repository.js";
 import { createOidcIdentityRepository } from "../auth/oidc_identity_repository.js";
+import { createUserEmailRepository } from "../auth/user_email_repository.js";
 // Provider option types and bundle assembly stay together as one runtime wiring boundary.
 import type { FastifyRequest } from "fastify";
 import type { AdminUsersRouteOptions } from "../admin/admin_users_routes.js";
@@ -272,6 +273,10 @@ export function createLiveOrchestratorProviderBundle(
       const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
       return user && !user.disabled ? user.id ?? null : null;
     },
+    ...(dbSqlResolver ? { resolveUserEmail: async (id: string) => {
+      const rows = await (await dbSqlResolver.resolveSql())`SELECT email FROM users WHERE id = ${id} AND disabled = FALSE`;
+      return rows[0] ? String(rows[0].email) : null;
+    } } : {}),
   });
   const authorizeUser = createActiveAuthUserAuthorizer(dbCatalogRepository.adminUsersRepository);
   let oauthAccessTokenResolver: OAuthAccessTokenResolver | undefined;
@@ -285,9 +290,11 @@ export function createLiveOrchestratorProviderBundle(
   const ensureLocalOwner = dbSqlResolver === undefined
     ? undefined
     : createLocalOwnerEnsurer(dbSqlResolver);
+  const resolveOwnerAlias = dbSqlResolver ? createUserEmailRepository(dbSqlResolver).resolveOwnerEmail : undefined;
   const isNoLoginAllowed = async () => (await dbCatalogRepository.adminUsersRepository.listUsers()).length <= 1;
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
     hasOidc,
+    ...(resolveOwnerAlias ? { resolveOwnerAlias } : {}),
     jwt: authJwt,
     isActiveUser: async (email, uid) => {
       const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
@@ -321,6 +328,7 @@ export function createLiveOrchestratorProviderBundle(
   });
   const dashboardAccessProvider = createLiveDashboardAccessProvider({
     hasOidc,
+    ...(resolveOwnerAlias ? { resolveOwnerAlias } : {}),
     configProvider: configProvider,
     jwt: authJwt,
     repository: dbCatalogRepository.adminUsersRepository,
@@ -595,7 +603,11 @@ export function createLiveOrchestratorProviderBundle(
     ...(agentAttachmentRoutes === undefined ? {} : { agentAttachmentRoutes }),
     ...(workerAttachmentRoutes === undefined ? {} : { workerAttachmentRoutes }),
     authRoutes: {
-      ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
+      ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), emails: createUserEmailRepository(dbSqlResolver), resolveUser: authenticatedUserResolvers.resolveUser, resolveUserId: async (email: string) => (await dbCatalogRepository.adminUsersRepository.findUserByEmail(email))?.id ?? null, jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
+      ...(dbSqlResolver ? { resolvePasswordOwnerEmail: async () => {
+        const rows = await (await dbSqlResolver.resolveSql())`SELECT users.email FROM user_identities JOIN users ON users.id = user_identities.user_id WHERE provider = 'password' AND issuer = 'local' AND subject = 'installation-owner' AND users.disabled = FALSE`;
+        return rows[0] ? String(rows[0].email) : null;
+      } } : {}),
       configProvider: configProviders.authRoutes.configProvider,
       httpClient: createLiveAuthHttpClient(),
       jwt: authJwt,

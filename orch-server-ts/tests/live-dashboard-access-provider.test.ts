@@ -13,6 +13,10 @@ import {
 } from "../src/index.js";
 
 describe("live dashboard DB access provider", () => {
+  it("applies the renamed Tailscale user's access", async () => {
+    const provider = createLiveDashboardAccessProvider({ nodeCredentials: null, repository: { findUserByEmail: async email => email === "renamed@example.com" ? { email, isAdmin: true, allowedFolderIds: [] } : null }, resolveOwnerAlias: async email => email === "owner@example.com" ? "renamed@example.com" : null, jwt: { issueToken: async () => "", verifyToken: async () => null }, configProvider: configWith({ auth_bearer_token: "service-token", environment: "production", tailscale_auth_enabled: true, tailscale_allowed_login: "owner@example.com" }) });
+    await expect(provider.resolveAccess(requestWith({ "tailscale-user-login": "owner@example.com" }))).resolves.toEqual({ restricted: false, allowedFolderIds: [] });
+  });
   it("accepts OIDC cookies and bearer tokens with Tailscale enabled", async () => {
     const provider = createLiveDashboardAccessProvider({
       nodeCredentials: null,

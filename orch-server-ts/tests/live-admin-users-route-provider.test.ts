@@ -49,7 +49,8 @@ describe("live admin users repository", () => {
   });
 
   it("creates a normalized user with the Python INSERT and RETURNING contract", async () => {
-    const harness = createSequentialSqlHarness([[userRow]]);
+    const harness = createSequentialSqlHarness([[], [], [userRow]]);
+    Object.assign(harness.sql, { begin: async (fn: (sql: LivePostgresSql) => Promise<unknown>) => fn(harness.sql) });
     const repository = createLiveAdminUsersRepository({
       sqlResolver: resolverFor(harness.sql),
     });
@@ -62,7 +63,7 @@ describe("live admin users repository", () => {
       createdBy: " Admin@Example.COM ",
     })).resolves.toMatchObject({ email: "user@example.com" });
 
-    const sql = normalizeSql(harness.calls[0]?.text);
+    const sql = normalizeSql(harness.calls[2]?.text);
     expect(sql).toContain(
       "INSERT INTO users (email, display_name, is_admin, allowed_folder_ids, created_by)",
     );
@@ -70,7 +71,7 @@ describe("live admin users repository", () => {
     expect(sql).toContain(
       "RETURNING email, display_name, is_admin, allowed_folder_ids, created_at, created_by",
     );
-    expect(harness.calls[0]?.values).toEqual([
+    expect(harness.calls[2]?.values).toEqual([
       "user@example.com",
       "User",
       false,
@@ -81,9 +82,11 @@ describe("live admin users repository", () => {
 
   it("maps Postgres duplicate email to the Python validation error", async () => {
     const error = Object.assign(new Error("duplicate key"), { code: "23505" });
-    const sql = vi.fn(async () => {
-      throw error;
+    const sql = vi.fn(async (strings: TemplateStringsArray) => {
+      if (strings.join('').includes('INSERT INTO users')) throw error;
+      return [];
     }) as unknown as LivePostgresSql;
+    Object.assign(sql, { begin: async (fn: (tx: LivePostgresSql) => Promise<unknown>) => fn(sql) });
     const repository = createLiveAdminUsersRepository({
       sqlResolver: resolverFor(sql),
     });

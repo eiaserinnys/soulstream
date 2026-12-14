@@ -92,7 +92,8 @@ interface ConfigModalProps {
 
 export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, initialPersistentSessionId, onPersistentSessionSaved }: ConfigModalProps) {
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const { user, refreshAuthStatus } = useAuth();
+  const isAdmin = Boolean(api || user?.isAdmin);
   const popupRef = useRef<HTMLDivElement>(null);
   const setPopupRef = useCallback((popup: HTMLDivElement | null) => {
     popupRef.current = popup;
@@ -111,7 +112,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
     hasChanges,
     updateField,
     save,
-  } = useConfigSettings(open, api?.request);
+  } = useConfigSettings(open && isAdmin, api?.request);
 
   const [localChat, setLocalChat] = useState<import("@seosoyoung/soul-ui").ChatFontSize>(14);
   const [localGlass, setLocalGlass] = useState(DEFAULT_LIQUID_GLASS_SETTINGS);
@@ -131,7 +132,6 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
     saveInFlight.current = true;
     try { await save(); } finally { saveInFlight.current = false; }
   };
-  const isAdmin = Boolean(api || user?.isAdmin);
   const tabs = useMemo(() => visibleConfigTabs(isAdmin, t), [isAdmin, t]);
 
   useEffect(() => {
@@ -254,7 +254,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               ) : selectedDefinition?.id === "users" ? (
                 <UserManagementTab request={api?.request} initialEditor={userEditor} />
               ) : selectedDefinition?.id === "login" ? (
-                <LoginSettingsTab request={api?.request} />
+                <LoginSettingsTab request={api?.request} userEmail={userEmail ?? undefined} isAdmin={isAdmin} onEmailChanged={refreshAuthStatus} />
               ) : activeCategory ? (
                 <div className="space-y-2">
                   {activeCategory.fields.map((field) => (

@@ -3550,6 +3550,12 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE INDEX IF NOT EXISTS idx_users_is_admin ON users(is_admin);
 
+CREATE TABLE IF NOT EXISTS user_email_aliases (
+    email TEXT PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS user_identities (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -3557,6 +3563,7 @@ CREATE TABLE IF NOT EXISTS user_identities (
     issuer TEXT NOT NULL,
     subject TEXT NOT NULL,
     email_at_link TEXT,
+    email_verified BOOLEAN NOT NULL DEFAULT FALSE,
     last_login_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (provider, issuer, subject)

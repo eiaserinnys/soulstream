@@ -29,6 +29,7 @@ import type { PublishPersistentReports } from "./session/persistent_report_servi
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
 import { OwnedAgentService } from "./owned-agents/service.js";
 import { createSessionOwnerResolver, type SessionOwnerResolver } from "./session/session_owner.js";
+import { createUserEmailRepository } from "./auth/user_email_repository.js";
 import { ExternalEventsService, credentialOwner } from "./external_events/service.js";
 import type { McpHostOptions } from "./mcp/types.js";
 import {DashboardBuildInfo,OrchestratorLifecycle} from "./runtime/orchestrator_lifecycle.js";
@@ -967,6 +968,7 @@ export async function createLiveProductionApplication(
   const resolveSessionOwner = createSessionOwnerResolver({
     getSession: async id => (await persistenceRepositoryProvider()).sessionReads.getSession(id),
     findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
+    resolveOwnerAlias: createUserEmailRepository(sqlResolver).resolveOwnerEmail,
     findExternalAgent: ownedAgentService.findAgent,
     findCardExecutionUser: id => cardExecutionOwnerRepository.cardExecutionActorUser(id),
   });

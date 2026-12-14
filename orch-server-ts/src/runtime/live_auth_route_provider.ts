@@ -29,6 +29,7 @@ export type CreateLiveAuthHttpClientOptions = {
 export type CreateLiveAuthJwtHelperOptions = {
   readonly configProvider: LiveConfigProviderBoundary;
   readonly resolveUserId?: (email: string) => Promise<string | null>;
+  readonly resolveUserEmail?: (id: string) => Promise<string | null>;
   readonly now?: () => Date;
   readonly expiresDays?: number;
 };
@@ -104,7 +105,10 @@ export function createLiveAuthJwtHelper(
         options.configProvider,
         "jwt_secret",
       );
-      return verifyJwt(token, secret, Math.floor(now().getTime() / 1000));
+      const payload = verifyJwt(token, secret, Math.floor(now().getTime() / 1000));
+      if (!payload || !payload.uid || !options.resolveUserEmail) return payload;
+      const email = await options.resolveUserEmail(payload.uid);
+      return email ? { ...payload, email } : null;
     },
   };
 }

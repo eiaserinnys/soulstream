@@ -5,7 +5,7 @@ import { Button, Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPa
 type Provider = { id: string; name: string; issuer: string; clientId: string; enabled: boolean; callbackUrl: string };
 type Form = Provider & { clientSecret: string };
 
-export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }) {
+export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, onEmailChanged }: { request?: typeof fetch; userEmail?: string; isAdmin?: boolean; onEmailChanged?: () => Promise<void> }) {
   const { t } = useTranslation();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [form, setForm] = useState<Form | null>(null);
@@ -15,16 +15,41 @@ export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [email, setEmail] = useState(userEmail ?? "");
+  const [emailSaving, setEmailSaving] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailSaved, setEmailSaved] = useState(false);
+  const [availableProviders, setAvailableProviders] = useState<Array<{ id: string; name: string }>>([]);
+  useEffect(() => { setEmail(userEmail ?? ""); }, [userEmail]);
 
   const load = async () => {
     setLoading(true);
     setLoadFailed(false);
     try {
-      const response = await request("/api/admin/oidc-providers", { credentials: "same-origin" });
+      const response = await request(isAdmin ? "/api/admin/oidc-providers" : "/api/auth/config", { credentials: "same-origin" });
       if (!response.ok) throw new Error(t("auth.providers.error"));
-      setProviders((await response.json()).providers);
+      const data = await response.json();
+      if (isAdmin) {
+        const rows = data.providers as Provider[];
+        setProviders(rows);
+        setAvailableProviders(rows.filter(provider => provider.enabled));
+      } else setAvailableProviders(data.oidcProviders ?? []);
     } catch (cause) { setLoadFailed(true); setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
     finally { setLoading(false); }
+  };
+  const changeEmail = async (event: FormEvent) => {
+    event.preventDefault();
+    if (emailSaving) return;
+    setEmailSaving(true); setEmailError(null); setEmailSaved(false);
+    try {
+      const response = await request("/api/auth/me/email", { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+      if (!response.ok) throw new Error(t(response.status === 409 ? "auth.account.emailInUse" : response.status === 422 ? "auth.account.emailUnverified" : "auth.account.emailError"));
+      const result = await response.json();
+      setEmail(result.email);
+      await onEmailChanged?.();
+      setEmailSaved(true);
+    } catch (cause) { setEmailError(cause instanceof Error ? cause.message : t("auth.account.emailError")); }
+    finally { setEmailSaving(false); }
   };
   useEffect(() => { void load(); }, []);
 
@@ -63,6 +88,16 @@ export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
   };
   return <div className="flex min-h-[420px] flex-col gap-3">
+    {userEmail && <section className="space-y-3" aria-label={t("auth.account.title")}>
+      <h3 className="text-sm font-semibold">{t("auth.account.title")}</h3>
+      <form onSubmit={event => void changeEmail(event)} className="space-y-2">
+        <label htmlFor="account-email" className="block text-sm font-medium">{t("auth.account.email")}</label><div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center"><Input id="account-email" className="min-w-0" type="email" autoComplete="email" required value={email} disabled={emailSaving} onChange={event => { setEmail(event.target.value); setEmailSaved(false); }} /><Button type="submit" variant="outline" className="self-end" disabled={emailSaving}>{t("auth.account.changeEmail")}</Button></div>
+        {emailError && <p role="alert" className="text-sm text-destructive-foreground">{emailError}</p>}
+        {emailSaved && <p role="status" className="text-sm">{t("auth.account.emailSaved")}</p>}
+      </form>
+      {availableProviders.map(provider => <div key={provider.id} className="flex items-center justify-between gap-2"><span className="text-sm">{provider.name}</span><Button variant="outline" onClick={() => window.location.assign(`/api/auth/link/oidc/${encodeURIComponent(provider.id)}/start`)}>{t("auth.account.link")}</Button></div>)}
+    </section>}
+    {isAdmin && <>
     <div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">{t("auth.providers.title")}</h3><p className="text-xs text-muted-foreground">{t("auth.providers.description")}</p></div><Button size="sm" onClick={() => void create()}>{t("auth.providers.add")}</Button></div>
     {error && <div role="alert" className="text-sm text-destructive-foreground">{error}{loadFailed && <Button size="sm" variant="ghost" onClick={() => { setError(null); void load(); }}>{t("auth.providers.retry")}</Button>}</div>}
     <div className="rounded-floor border border-border"><Table className="table-auto"><TableHeader><TableRow><TableHead className="w-full sm:w-1/3">{t("auth.providers.name")}</TableHead><TableHead className="hidden sm:table-cell">{t("auth.providers.issuer")}</TableHead><TableHead className="hidden sm:table-cell">{t("auth.providers.enabled")}</TableHead><TableHead className="w-px" /></TableRow></TableHeader><TableBody>
@@ -77,5 +112,6 @@ export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }
         <label className="flex items-center gap-2"><Switch checked={form.enabled} onCheckedChange={enabled => setForm({ ...form, enabled })} />{t("auth.providers.enabled")}</label>
       </form>}
     </DialogPanel><DialogFooter><Button variant="outline" onClick={() => setForm(null)} disabled={saving}>{t("auth.providers.cancel")}</Button><Button type="submit" form="oidc-provider-form" disabled={saving}>{t("auth.providers.save")}</Button></DialogFooter></DialogPopup></Dialog>
+    </>}
   </div>;
 }
