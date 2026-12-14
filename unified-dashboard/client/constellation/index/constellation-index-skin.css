@@ -78,7 +78,7 @@ html[data-design="index"] :is([role="menuitem"], [role="menuitemradio"], [role="
   color: var(--cst-ink) !important;
 }
 
-html[data-design="index"] :is([role="dialog"], [role="menu"]) button.bg-gradient-to-b {
+html[data-design="index"] :is([role="dialog"], [role="menu"], .ci-pas-dock, .ci-mobile-card) button.bg-gradient-to-b {
   color: var(--cst-bg) !important;
   background: var(--cst-accent) !important;
   border-color: var(--cst-accent) !important;
@@ -104,6 +104,10 @@ html[data-design="index"] .config-dialog {
   color: var(--cst-ink);
   background: var(--cst-chrome-solid) !important;
   border: 1px solid var(--cst-rule) !important;
+}
+
+html[data-design="index"] [class*="text-muted-foreground/"] {
+  color: var(--cst-ink-3);
 }
 
 html[data-design="index"] .config-dialog :is(.text-xs, .text-xs *, .font-mono) {
@@ -140,6 +144,11 @@ html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
 
 .constellation-index .ci-card-detail .v3-card-workspace-pair[data-card-chat="cover"] > .v3-chat-pane {
   grid-column: 1 / -1;
+}
+
+.constellation-index .ci-card-detail .v3-card-decide-row [data-card-complete] {
+  color: var(--cst-bg);
+  background: var(--cst-accent);
 }
 
 .constellation-index .constellation-failure button {

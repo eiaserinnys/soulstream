@@ -46,6 +46,7 @@ export interface ConstellationRightPaneProps {
   onMarkAllRead(): void;
   filesOpen: boolean;
   filesPaneProps: ReturnType<typeof usePersistentSessionFiles>["paneProps"];
+  showRuntimeStrips: boolean;
 }
 
 const IDLE_STREAM = { status: "disconnected", synchronizedSessionKey: null, reconnect: () => undefined };
@@ -56,7 +57,7 @@ export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRight
     open, onToggleOpen, closeRef, selectedCardId, selectedSessionId, selectedSessionSummary, selectedCardDetail,
     pasSelected, activePas, cards, folders, email, onConnectionError, isNodeConnected, card,
     onCloseSession, onCloseCard, onAcknowledged, tasks, taskListUnread, onMarkAllRead,
-    filesOpen, filesPaneProps,
+    filesOpen, filesPaneProps, showRuntimeStrips,
   } = props;
 
   const scopedSessionId = !selectedCardId && !pasSelected && selectedSessionId ? selectedSessionId : null;
@@ -162,7 +163,7 @@ export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRight
             fileUploadUrl={!scopedDisabled && scopedNodeId ? `/api/attachments/sessions?nodeId=${encodeURIComponent(scopedNodeId)}` : undefined}
             historyEnabled={scoped?.synchronizedSessionKey === scopedSessionId}
             loadDisplaySettings
-            showRuntimeStrips
+            showRuntimeStrips={showRuntimeStrips}
             {...scopedFallback}
           />
         </div>

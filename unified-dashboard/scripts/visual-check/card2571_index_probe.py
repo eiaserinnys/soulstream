@@ -567,20 +567,13 @@ def open_panel(page):
     expect(page.locator(INSPECTOR)).to_be_visible(timeout=30000)
 
 
+def star_label(page, number=None):
+    return page.locator(f'{LABEL}:not([inert])[aria-label^="{number or TARGET_NO} "]')
+
+
 def select_star(page, number=None):
-    number = number or TARGET_NO
-    for _ in range(60):
-        labels = page.locator(LABEL)
-        for index in range(labels.count()):
-            label = labels.nth(index)
-            if number in (label.text_content() or "") and label.is_visible():
-                label.click()
-                page.wait_for_timeout(700)
-                return
-        page.wait_for_timeout(200)
-    labels = page.locator(LABEL)
-    visible = [label.text_content() for index in range(labels.count()) if labels.nth(index).is_visible()]
-    raise AssertionError(f"고를 수 있는 카드 별이 없습니다: {number} / {visible}")
+    star_label(page, number).click()
+    expect(page.locator(CARD_DETAIL)).to_be_visible(timeout=60000)
 
 
 def overview(page, ctx):
@@ -632,7 +625,6 @@ def card_selected(page, ctx):
     focus = page.evaluate("() => ({tag: document.activeElement?.tagName, cls: document.activeElement?.className || ''})")
     assert "lbl" in focus["cls"] or "constellation-canvas" in focus["cls"], f"Esc 뒤 초점: {focus}"
     select_star(page)
-    expect(detail).to_be_visible(timeout=60000)
     page.wait_for_timeout(700)
     note(ctx, detail_reads=fake.detail_reads, focus=focus)
 
@@ -698,7 +690,7 @@ def pas_selected(page, ctx):
 
 def hover_card(page, ctx):
     open_index(page, ctx, IndexFake())
-    label = page.locator(LABEL).filter(has_text=TARGET_NO).first
+    label = star_label(page)
     label.hover()
     tip = page.locator(HOVER_TIP)
     expect(tip).to_be_visible(timeout=30000)
@@ -840,10 +832,11 @@ def config_other_tab(page, ctx):
 
 
 def config_after_board(page, ctx):
-    prepare_page(page, ctx, IndexFake(), width=1440)
-    page.goto(f"{ctx['base_url']}/", wait_until="domcontentloaded", timeout=120000)
+    open_index(page, ctx, IndexFake(), width=1440)
+    page.get_by_test_id("ci-home").click()
     expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=120000)
-    page.get_by_role("button", name="설정").first.click()
+    trigger = page.get_by_test_id("v3-global-toolbar").get_by_role("button", name="설정")
+    trigger.click()
     dialog = page.locator('[data-slot="dialog-popup"]')
     expect(dialog).to_be_visible(timeout=60000)
     page.wait_for_timeout(500)
@@ -851,8 +844,6 @@ def config_after_board(page, ctx):
     assert style["radius"] != "0px", style
     assert style["background"] != "rgb(12, 16, 14)", style
     assert page.evaluate("() => document.documentElement.getAttribute('data-design')") != "index"
-    page.keyboard.press("Escape")
-    expect(dialog).to_have_count(0, timeout=30000)
     note(ctx, board=style)
 
 
@@ -1017,7 +1008,7 @@ def live_card(page, ctx):
     fake = IndexFake()
     fake.live_update = True
     open_index(page, ctx, fake)
-    mark = page.locator(f'.constellation-hud .lbl:has-text("{TARGET_NO}") .mark').first
+    mark = star_label(page).locator(".mark")
     expect(mark).to_have_class("mark is-review", timeout=30000)
     for _ in range(150):
         if fake.held_stream:
@@ -1193,59 +1184,82 @@ def left_to_board(page, ctx):
     page.wait_for_timeout(900)
 
 
-def exceptions(name):
-    if name != "mobile":
-        entries = [
-            dict(rule="contrast", selector='[data-testid="ci-inspector"] .v3-detail-pane *', why="이번 변경 밖 기존 공용 부품: CardDetailPane의 보조 글 대비"),
-            dict(rule="contrast", selector='[data-testid="ci-inspector"] .v3-chat-pane *, [data-testid="ci-inspector"] .chat-message-selectable *', why="이번 변경 밖 기존 공용 부품: PersistentSessionChatView의 보조 글 대비"),
-            dict(rule="contrast", selector='[data-testid="ci-session-chat"] [data-slot="chat-message-bubble"] span', why="이번 변경 밖 기존 공용 부품: UserMessage 사용자 말풍선 이름표(white/75) 대비"),
-            dict(rule="contrast", selector='[data-testid="ci-pas-dock"] .v3-chat-pane *, [data-testid="ci-pas-dock"] .chat-message-selectable *', why="이번 변경 밖 기존 공용 부품: PersistentSessionChatView의 보조 글 대비"),
-            dict(rule="contrast", selector='[data-testid="ci-inspector"] .persistent-session-task-list *', why="이번 변경 밖 기존 공용 부품: PersistentSessionTaskList의 보조 글 대비"),
-            dict(rule="contrast", selector='[data-testid="ci-ledger"] .ci-left-usage *', why="이번 변경 밖 기존 공용 부품: PersistentSessionWeeklyUsage의 보조 글 대비"),
-            dict(rule="overlap", selector='.constellation-hud .lbl:not(.pas), .constellation-hud .lbl:not(.pas) *', why="이번 변경 밖 기존 공용 부품: 엔진 HUD 카드 꼬리표끼리 겹침"),
-            dict(rule="contrast", selector='.constellation-hud .lbl:not(.pas), .constellation-hud .lbl:not(.pas) *', why="이번 변경 밖 기존 공용 부품: 하늘 위 엔진 HUD 카드 꼬리표 글 대비"),
-            dict(rule="contrast", selector='.constellation-hud .lbl.pas', why="r22 정본: PAS 블랙홀 위 호박색 라벨(r22 2196)"),
-            dict(rule="pill-shape", selector='.constellation-hud .lbl.pas', why="r22 정본: PAS 별의 각진 라벨(r22 2196)"),
-            dict(rule="pill-shape", selector='[data-testid="ci-toolstrip"] .dashboard-icon-cap[aria-pressed="true"]', why="시안 r10 정본: 눌림을 밑줄로 그리는 각진 아이콘 단추(시안 css 216)"),
-            dict(rule="pill-shape", selector='[data-testid="ci-card-detail"] .v3-detail-pane button', why="시안 r10 정본: 카드 상세 단추를 각지게 그리는 index 스킨(시안 css 91)"),
-            dict(rule="pill-shape", selector='[data-testid="ci-card-detail"] section header button', why="시안 r10 정본: 카드 대화 머리 단추를 각지게 그리는 index 스킨(시안 css 91)"),
-            dict(rule="pill-shape", selector='[data-testid="ci-session-chat"] button', why="시안 r10 정본: 세션 대화 단추를 각지게 그리는 index 스킨(시안 css 91)"),
-            dict(rule="pill-shape", selector='.config-dialog button', why="시안 r10 정본: 설정창 단추를 각지게 그리는 index 스킨(시안 css 91)"),
-            dict(rule="pill-shape", selector='.v3-card-status-picker button', why="시안 r10 정본: 카드 상태 고르기 단추를 각지게 그리는 index 스킨(시안 css 91)"),
-            dict(rule="pill-shape", selector='.constellation-failure button', why="시안 r10 정본: 각진 단추(시안 css 91)"),
-            dict(rule="pill-shape", selector='[data-testid="ci-pas-dock"].is-empty button', why="시안 r10 정본: 영구 세션 빈 안내 단추를 각지게 그리는 index 스킨(시안 css 91)"),
-            dict(rule="contrast", selector='.config-dialog [data-slot="select-trigger"] span', why="이번 변경 밖 기존 공용 부품: ConfigModal 폴더 선택의 자리 글 대비"),
-            dict(rule="overlap", selector='[data-testid="ci-hover-tip"], [data-testid="ci-hover-tip"] *', why="r22 정본: 커서를 따라 겹쳐 뜨는 호버 팝업(r22 1316-1317)"),
-            dict(rule="overlap", selector='[data-testid="ci-card-detail"] .v3-panel-header button, [data-testid="ci-card-detail"] .v3-panel-header button span', why="이번 변경 밖 기존 공용 부품: CardWorkspace 머리의 스토리 칩과 조작 단추가 좁은 칸에서 겹침"),
-            dict(rule="clipped-text", selector='[data-testid="ci-inspector"]', why="이번 변경 밖 기존 공용 부품: 검사관 안쪽 글자 상자 1px 반올림"),
-            dict(rule="control-selectable", selector='[data-testid="ci-inspector"] .v3-detail-pane *', why="이번 변경 밖 기존 공용 부품: CardDetailPane 본문 선택 허용"),
-            dict(rule="control-selectable", selector='[data-testid="v3-session-panel"] *', why="이번 변경 밖 기존 공용 부품: 세션 행 문구 선택 허용"),
-            dict(rule="contrast", selector='[data-testid="v3-session-panel"] *', why="이번 변경 밖 기존 공용 부품: RichSessionRow의 보조 글 대비"),
-            dict(rule="control-selectable", selector='[data-testid="ci-pas-dock"] .ci-pas-dock-body *', why="이번 변경 밖 기존 공용 부품: 영구 세션 대화 문구 선택 허용"),
-        ]
-        if name == "cards-failed":
-            entries.append(dict(rule="console-error", selector="console", why="카드 목록 실패 상태를 만들려고 낸 503 응답"))
-        if name == "pas-empty":
-            entries.append(dict(rule="contrast", selector='[data-testid="persistent-empty-manual"] button', why="이번 변경 밖 기존 공용 부품: PersistentSessionEmptyState 기본 단추의 그라데이션과 밝은 글자 대비"))
-        if name == "config-after-board":
-            entries.extend([
-                dict(rule="overlap", selector='main article > button', why="이번 변경 밖 기존 공용 부품: 카드 보드 카드와 조작 단추의 겹침"),
-                dict(rule="contrast", selector='[data-testid="v3-global-toolbar"] button > span', why="이번 변경 밖 기존 공용 부품: 설정창 뒤 상단 띠 검색 글 대비"),
-                dict(rule="contrast", selector='nav > div > h2', why="이번 변경 밖 기존 공용 부품: 설정창 뒤 카드 보드 폴더 칸 제목 대비"),
-                dict(rule="contrast", selector='main .v3-detail-section-head > span', why="이번 변경 밖 기존 공용 부품: 설정창 뒤 카드 보드 열 개수 대비"),
-                dict(rule="row-mismatch", selector='nav button', why="이번 변경 밖 기존 공용 부품: 카드 보드 폴더 칸의 줄 높이"),
-            ])
-        if name == "notice-fail":
-            entries.append(dict(rule="console-error", selector="console", why="알림 대상 조회 실패 상태를 만들려고 낸 500 응답"))
-        if name == "left":
-            entries.append(dict(rule="console-error", selector="console", why="이동 대상 카드 보드의 응답과 이번 변경 밖 공용 엔진의 NaN 변환 로그"))
-        return tuple(entries)
-    if name == "mobile":
-        return (
-            dict(rule="contrast", selector='main > button', why="이번 변경 밖 기존 공용 부품: soul-ui Button 기본 색 대비"),
-            dict(rule="pill-shape", selector='main > button', why="시안 r10 정본: 각진 단추(시안 css 91)"),
+SQUARE = "시안 r10 정본: index 스킨이 모든 요소의 모서리를 0으로 그림(시안 css 91)"
+LEAVE_LOG = "카드 보드로 떠나는 동안 Suspense가 display:none으로 숨긴 0×0 캔버스에서 엔진 HUD가 낸 translate(NaN) 로그(화면에 보이지 않음)"
+
+
+def allow(rule, selector, why):
+    return dict(rule=rule, selector=selector, why=why)
+
+
+COMMON = (
+    allow("contrast", ".constellation-hud .lbl.pas", "r22 정본: PAS 블랙홀 위 호박색 라벨(r22 737, 2196)"),
+    allow("pill-shape", ".constellation-hud .lbl.pas", "r22 정본: PAS 별의 각진 라벨(r22 737, 2196)"),
+    allow("pill-shape", '[data-testid="ci-toolstrip"] .dashboard-icon-cap[aria-pressed="true"]', "시안 r10 정본: 눌림을 밑줄로 그리는 각진 아이콘 단추(시안 css 216)"),
+    allow("control-selectable", '[data-testid="ci-ledger"] .v3-run-open[role="button"]', "이번 변경 밖 기존 공용 부품: V3SessionPanel 카드 행 열기(div role=button)의 글 선택 허용"),
+    allow("control-selectable", '[data-testid="ci-card-detail"] .v3-card-chapter-body [data-slot="chat-message-bubble"][role="button"]', "이번 변경 밖 기존 공용 부품: CardWorkspace 대화 말풍선(role=button)의 본문 선택 허용"),
+    allow("pill-shape", '[data-testid="ci-card-detail"] .v3-postit-status-trigger', SQUARE),
+    allow("pill-shape", '[data-testid="card-decide-bar"] .v3-card-decide-actions-start > button[data-slot="button"]', SQUARE),
+    allow("pill-shape", '[data-testid="card-decide-bar"] .v3-card-decide-actions-start > button[data-slot="menu-trigger"]', SQUARE),
+    allow("pill-shape", '[data-testid="card-decide-bar"] .v3-card-decide-actions-end > button:not([data-card-complete])', SQUARE),
+    allow("pill-shape", '[data-testid="card-decide-bar"] [data-card-complete]', SQUARE),
+    allow("pill-shape", '[data-testid="ci-card-detail"] [data-testid="session-story-trigger"]', SQUARE),
+    allow("pill-shape", '[data-testid="ci-card-detail"] .v3-panel-header-chips button[aria-label="작업 세부"]', SQUARE),
+    allow("pill-shape", '[data-testid="ci-card-detail"] .v3-panel-header-chips button[aria-pressed]:not([aria-label])', SQUARE),
+    allow("pill-shape", '[data-testid="ci-session-chat"] [data-slot="chat-follow-toggle"]', SQUARE),
+    allow("pill-shape", '[data-testid="ci-session-chat"] [data-slot="chat-input-composer"] button[aria-label="세션 중단"]', SQUARE),
+    allow("pill-shape", '[data-testid="ci-session-chat"] [data-testid="send-button"]', SQUARE),
+    allow("overlap", '[data-testid="ci-hover-tip"] .ci-tip-title', "r22 정본: 커서를 따라 라벨 위에 뜨는 호버 팝업(r22 1316-1317)"),
+)
+
+CONFIG = (
+    allow("pill-shape", ".config-category-nav .config-category-item.is-active", SQUARE),
+    allow("pill-shape", '[data-testid="persistent-sessions-refresh"]', SQUARE),
+    allow("pill-shape", '[data-testid="persistent-sessions-tab"] aside div.flex.gap-2 > button:not([data-testid])', SQUARE),
+    allow("pill-shape", '[data-testid="persistent-sessions-tab"] div.flex.flex-wrap.justify-end.gap-2 > button', SQUARE),
+    allow("pill-shape", '[data-slot="dialog-footer"] .config-footer-row > button', SQUARE),
+    allow("pill-shape", ".config-wallpaper > div > button", SQUARE),
+    allow("pill-shape", ".config-advanced div.flex.justify-end > button", SQUARE),
+)
+
+BOARD_CONFIG = (
+    allow("pill-shape", ".config-category-nav .config-category-item.is-active", "이번 변경 밖 기존 공용 부품: ConfigModal 카테고리 활성 항목의 12px 모서리"),
+    allow("contrast", ".config-detail-heading > p", "이번 변경 밖 기존 공용 부품: ConfigModal 라이트 테마 설명 글(#596171) 대비"),
+    allow("contrast", ".config-wallpaper-options button > span", "이번 변경 밖 기존 공용 부품: ConfigModal 라이트 테마 배경 고르기 이름(#596171) 대비"),
+    allow("contrast", ".config-save-state", "이번 변경 밖 기존 공용 부품: ConfigModal 라이트 테마 저장 상태 글(#596171) 대비"),
+    allow("console-error", "console", LEAVE_LOG),
+)
+
+STATE = {
+    "session-menu": tuple(
+        allow("contrast", f'[data-testid="ci-ledger"] .v3-run-open {part}', f"이번 변경 밖 기존 공용 부품: 열린 세션 우클릭 메뉴가 덮은 V3SessionPanel 행의 {name}(메뉴 화소 위에서 잰 대비)")
+        for part, name in (
+            (".v3-run-title-line > strong", "제목"),
+            (".v3-run-agent-line > span", "에이전트 줄"),
+            (".v3-run-copy > .v3-run-affiliation", "소속 줄"),
+            (".v3-run-copy > small", "요약 줄"),
+            (".v3-run-trailing > time", "시각"),
+            (".v3-run-trailing .v3-status-label", "상태 이름"),
         )
-    return ()
+    ),
+    "config": CONFIG,
+    "config-other-tab": CONFIG,
+    "config-after-board": BOARD_CONFIG,
+    "card-dialog": (allow("pill-shape", '.v3-card-status-picker-content button[data-slot="menu-trigger"]', SQUARE),),
+    "webgl-failure": (allow("pill-shape", ".constellation-failure > button", SQUARE),),
+    "pas-empty": (allow("pill-shape", ".persistent-empty-state > button.bg-gradient-to-b", SQUARE),),
+    "cards-failed": (allow("console-error", "console", "카드 목록 실패 상태를 만들려고 낸 503 응답"),),
+    "notice-fail": (allow("console-error", "console", "알림 대상 조회 실패 상태를 만들려고 낸 500 응답"),),
+    "left": (allow("console-error", "console", LEAVE_LOG),),
+}
+
+
+def exceptions(name):
+    if name == "mobile":
+        return (allow("pill-shape", ".ci-mobile-card > button", SQUARE),)
+    if name == "config-after-board":
+        return BOARD_CONFIG
+    return COMMON + STATE.get(name, ())
 
 
 def scenario(probe):

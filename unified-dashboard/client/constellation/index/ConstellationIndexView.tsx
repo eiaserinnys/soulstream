@@ -458,6 +458,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           onMarkAllRead={markAllRead}
           filesOpen={files.open}
           filesPaneProps={files.paneProps}
+          showRuntimeStrips={pasChat.chatProps.showRuntimeStrips}
         />
         {inspectorOpen && (
           <ConstellationResizer
