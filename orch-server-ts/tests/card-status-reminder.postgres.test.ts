@@ -90,6 +90,86 @@ describe("durable card status reminders", () => {
     else await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed'`;
   }
   const ownerSilentText = (number: number, id: string, lastTurnEnd: string) => `[카드 상태 확인] 카드 #${number} 「원문」(${id})는 진행 중인데 담당 세션이 30분 넘게 턴을 마친 채이고, 돌고 있는 하위 세션도 예약된 깨움도 없습니다. 마지막 턴 종료: ${lastTurnEnd}. 기다리는 것이 있으면 무엇인지와 그것이 실제로 올 수 있는지 확인하세요. 끝난 하위 세션은 스스로 다시 보고하지 않습니다(완료 알림에 「이어서 다시 보고합니다」가 있던 경우만 예외). 올 수 없으면 결과를 직접 확인해 이어 가고, 정한 시각에 다시 볼 일이면 검증 대기(깨울 시각과 기다리는 것)로, 남이 풀어 줄 일이면 막힘으로 옮기세요. 이대로 30분이 더 지나면 카드를 막힘으로 옮깁니다.`;
+  async function consumedStalledTurn(id: string) {
+    await dispatcher.sessionEnded("root");
+    await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed',consumed_at=${new Date(now)} WHERE delivery_id LIKE ${`card-reminder:${id}:stalled:%`}`;
+    now += 1000;
+    await receipt("root", "completed", 0);
+  }
+  it.each(["root running", "independent member", "unknown member", "background task", "pending delivery", "child completion", "pending execution", "model fallback", "late consumption"])("keeps a consumed reminder running with %s", async condition => {
+    const id = await seed();
+    await consumedStalledTurn(id);
+    if (condition === "root running") await h.sql`UPDATE sessions SET status='running' WHERE session_id='root'`;
+    if (condition === "independent member" || condition === "unknown member") await h.sql`UPDATE sessions SET card_id=${id},status=${condition === "unknown member" ? "unknown" : "running"} WHERE session_id='child'`;
+    if (condition === "background task") await runtimeTaskEvent("root", 500, "claude_runtime_task_started", { task_id: "pending-task" });
+    if (condition === "pending delivery") await notice(123);
+    if (condition === "child completion") {
+      await h.sql`UPDATE sessions SET caller_session_id='root' WHERE session_id='child'`;
+      await receipt("child", "completed", 0);
+    }
+    if (condition === "pending execution") await h.sql`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,state) VALUES ('req','req','[]',${id},'root','resume','{}','running','pending')`;
+    if (condition === "model fallback") await h.sql`UPDATE sessions SET metadata=${h.sql.json([{ type: "persistent_generation", value: { pending: { reason: "session_model_fallback" } } }])} WHERE session_id='root'`;
+    if (condition === "late consumption") await h.sql`UPDATE session_deliveries SET consumed_at=${new Date(now + 1000)} WHERE delivery_id LIKE ${`card-reminder:${id}:stalled:%`}`;
+    await dispatcher.tick(); await dispatcher.drain();
+    await unchanged(id, "running");
+  });
+  it("blocks a claimed card after the consumed stalled reminder", async () => {
+    const id = await seed();
+    await consumedStalledTurn(id);
+    await dispatcher.sessionEnded("root");
+    const card = (await cards.getCard(id))!.card;
+    expect(card).toMatchObject({ status: "blocked", blocked_kind: "no_report", blocked_detail: "담당 세션이 상태 확인 요청을 받은 뒤에도 카드 상태를 바꾸지 않고 턴을 마쳤습니다.", now: { system: { code: "stalledNoReport" } } });
+    expect(warn).not.toHaveBeenCalled();
+  });
+  it("sends a supervising board notice for a consumed stalled reminder", async () => {
+    const changes: CardMutationChange[] = [];
+    cards = new CardControlPlaneService(sql, { appendEventTx: appendCardEventTx }, undefined, change => changes.push(change));
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,metadata) VALUES ('pas','node','agent-q','completed',${h.sql.json([{ type: "persistent_session", value: { enabled: true } }])})`;
+    const id = (await cards.createCard({ actorKind: "agent", actorSessionId: "pas", actorUserId: null, folderId: "f", title: "원문", request: "요청", assignee: { kind: "session", sessionId: "root" } })).operation.target_id;
+    await h.sql`UPDATE cards SET status='running',status_changed_at=${new Date(now - 3600000)} WHERE id=${id}`;
+    await receipt("root"); changes.length = 0;
+    await consumedStalledTurn(id); await dispatcher.sessionEnded("root");
+    expect((await cards.getCard(id))!.card.now?.system).toEqual({ code: "stalledNoReport" });
+    for (const change of changes) if (change.result.operation.operation_type === "set_card_status") dispatcher.acceptMutation(change);
+    await dispatcher.drain();
+    expect(messages.mock.calls.filter(([sessionId, text]) => sessionId === "pas" && String(text).startsWith("[카드 막힘]"))).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+  it("blocks after a later comment delivery when the stalled reminder was consumed", async () => {
+    const id = await seed(); await consumedStalledTurn(id);
+    await deliveredComment(id, "Please continue", "later-comment");
+    await cards.updateCardNow({ actorKind: "agent", actorSessionId: "root", cardId: id, now: "Checking the comment", turn: "agent" });
+    now += 1000; await receipt("root", "completed", 0);
+    await dispatcher.sessionEnded("root"); await unchanged(id, "blocked");
+  });
+  it("gives a transferred root its own stalled reminder", async () => {
+    const id = await seed(); await consumedStalledTurn(id);
+    await cards.patchCard({ ...human, cardId: id, assignee: { kind: "session", sessionId: "child" } });
+    await receipt("child", "completed", 0);
+    await dispatcher.sessionEnded("child");
+    expect(messages.mock.calls.some(([sessionId, , delivery]) => sessionId === "child" && delivery?.deliveryId?.includes(":stalled:"))).toBe(true);
+    await unchanged(id, "running");
+  });
+  it("prunes a direct member below another card's active owner", async () => {
+    const id = await seed(); await consumedStalledTurn(id);
+    await h.sql`UPDATE sessions SET caller_session_id='child', card_id=${id}, status='running' WHERE session_id='grand'`;
+    await cards.createCard({ ...human, folderId: "f", title: "Other", request: "", assignee: { kind: "session", sessionId: "child" } });
+    await dispatcher.sessionEnded("root"); await unchanged(id, "blocked");
+  });
+  it("uses the claimed detail when the worker starts the card after its reminder", async () => {
+    const id = await seed();
+    await cards.patchCard({ ...human, cardId: id, assignee: { kind: "agent", agentId: "agent-q" } });
+    await h.sql`UPDATE sessions SET card_id=${id} WHERE session_id='root'`;
+    await dispatcher.sessionEnded("root");
+    await h.sql`UPDATE session_deliveries SET state='consumed',aggregate_state='consumed',consumed_at=${new Date(now)} WHERE delivery_id LIKE ${`card-reminder:${id}:stalled:%`}`;
+    const execution = { registrationId: "registration", executionCommandId: "command" };
+    await recordWorkReceipt(h, "root", "running", execution);
+    const version = (await cards.getCard(id))!.card.version;
+    await cards.startCardWork({ actorKind: "agent", actorSessionId: "root", cardId: id, expectedVersion: version, idempotencyKey: "claim-after-reminder", execution });
+    now += 1000; await receipt("root", "completed", 0); await dispatcher.sessionEnded("root");
+    expect((await cards.getCard(id))!.card).toMatchObject({ status: "blocked", blocked_detail: "담당 세션이 상태 확인 요청을 받은 뒤에도 카드 상태를 바꾸지 않고 턴을 마쳤습니다." });
+    expect(warn).not.toHaveBeenCalled();
+  });
   it("recovers an interrupted card once and blocks it after a second shutdown", async () => {
     const id = await seed("on_hold", undefined, "interrupted", "killed");
     await h.sql`UPDATE sessions SET termination_detail='node_disconnect_timeout' WHERE session_id='root'`;
@@ -225,7 +305,8 @@ describe("durable card status reminders", () => {
   it.each(["completed"])("stalled sends to a %s root after its status clock", async status => {
     const id = await seed("running", undefined, status); await dispatcher.sessionEnded("root");
     expect(messages).toHaveBeenCalledTimes(1);
-    expect(messages.mock.calls[0]![1]).toBe(`[카드 상태 확인] 카드 ${id}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다.`);
+    expect(messages.mock.calls[0]![1]).toContain(`[카드 상태 확인] 카드 ${id}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다.`);
+    expect(messages.mock.calls[0]![1]).toContain("자동으로 막힘(no_report)");
     expect(messages.mock.calls[0]![2]!.deliveryId).toContain(":stalled:"); await unchanged(id, "running");
   });
   it("blocks an unclaimed dispatch after its worker finishes the stalled reminder turn", async () => {
@@ -249,6 +330,7 @@ describe("durable card status reminders", () => {
     await unchanged(id, "running");
 
     await consume();
+    await h.sql`UPDATE session_deliveries SET consumed_at=${new Date(now)} WHERE delivery_id LIKE ${`card-reminder:${id}:stalled:%`}`;
     now += 1000;
     await receipt(sessionId, "completed", 0);
     await dispatcher.sessionEnded(sessionId);
@@ -283,7 +365,7 @@ describe("durable card status reminders", () => {
     await runtimeTaskEvent("root", 502, "claude_runtime_task_completed", { task_id: "task-1", subject: "작업" });
     await tick();
     expect(messages).toHaveBeenCalledTimes(1);
-    expect(messages.mock.calls[0]![1]).toBe(`[카드 상태 확인] 카드 ${id}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다.`);
+    expect(messages.mock.calls[0]![1]).toContain(`[카드 상태 확인] 카드 ${id}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다.`);
     await unchanged(id, "running");
   });
   it("keeps stalled out while a child session's runtime background task is open", async () => {
@@ -411,7 +493,8 @@ describe("durable card status reminders", () => {
     await receipt("root", "completed", 60000);
     changes.length = 0;
 
-    await tick(); await consume();                           // 기존 stalled를 받아 갔고 깨움은 아직이다
+    await tick();
+    await h.sql`UPDATE session_deliveries SET state='uncertain',aggregate_state='dead_letter' WHERE delivery_id LIKE ${`card-reminder:${id}:stalled:%`}`; // stalled was not consumed
     await receipt("root", "completed", 0); await dispatcher.sessionEnded("root");
     now += 31 * 60000; await dispatcher.tick(); await dispatcher.drain();
     expect(ownerSilentCalls()).toHaveLength(1);
