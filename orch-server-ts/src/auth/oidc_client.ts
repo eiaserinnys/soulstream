@@ -39,8 +39,8 @@ export async function finishOidcLogin(provider: OidcProviderCredentials, callbac
   }
   return {
     subject: claims.sub,
-    email: typeof userInfo?.email === "string" ? userInfo.email : typeof claims.email === "string" ? claims.email : undefined,
-    emailVerified: userInfo ? userInfo.email_verified === true : claims.email_verified === true,
+    email: typeof claims.email === "string" ? claims.email : undefined,
+    emailVerified: claims.email_verified === true || (claims.iss.startsWith("https://login.microsoftonline.com/") && claims.xms_edov === true),
     name: typeof userInfo?.name === "string" ? userInfo.name : typeof claims.name === "string" ? claims.name : undefined,
   };
 }
