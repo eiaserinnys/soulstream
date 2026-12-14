@@ -414,7 +414,7 @@ describe("MCP SDK client smoke", () => {
     registerMcpHostRoutes(orch, { ...unusedClusterDependencies, authBearerToken: "smoke-token", nodeCredentials: null, folders: {
       authBearerToken: "smoke-token", nodeCredentials: null, serviceProvider: async () => new FolderControlPlaneService(smokeSql as never),
       cardServiceProvider: async () => cards, identity: { create: vi.fn(), mutateFromFolder: renameFolder as unknown as NonNullable<NonNullable<Parameters<typeof registerMcpHostRoutes>[1]["folders"]>["identity"]>["mutateFromFolder"] },
-    }, cards: undefined as never, board: { host: { reads: smokeProjection } as never,
+    }, cards: { provider: { listFolders: () => [], listSessionAssignments: () => ({}) }, resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) }, board: { host: { reads: smokeProjection } as never,
       getSession: async () => null, listAgentProfiles: async () => ({ "codex-default": { name: "Codex" } }),
       broadcaster: { append: () => {} } as never, catalogFolderProvider: {} as never,
     } });

@@ -26,11 +26,11 @@ describePostgres("terminal target delivery settlement", () => {
     await harness.sql`DELETE FROM sessions`;
     await harness.sql`
       INSERT INTO sessions (
-        session_id, node_id, session_type, status, agent_id,
+        created_by_user_id, session_id, node_id, session_type, status, agent_id,
         termination_event_id
       ) VALUES
-        ('terminal-parent', 'node-test', 'claude', 'completed', 'caller', 77),
-        ('child-session', 'node-test', 'claude', 'completed', 'child', 42)
+        (creation_owner(NULL, NULL), 'terminal-parent', 'node-test', 'claude', 'completed', 'caller', 77),
+        (creation_owner(NULL, NULL), 'child-session', 'node-test', 'claude', 'completed', 'child', 42)
     `;
   });
 

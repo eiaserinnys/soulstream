@@ -47,10 +47,10 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
     await harness.sql`DELETE FROM session_deliveries`;
     await harness.sql`DELETE FROM sessions`;
     await harness.sql`
-      INSERT INTO sessions (session_id, node_id, session_type, status, agent_id)
+      INSERT INTO sessions (created_by_user_id, session_id, node_id, session_type, status, agent_id)
       VALUES
-        ('caller-session', 'node-test', 'claude', 'completed', 'caller'),
-        ('child-session', 'node-test', 'claude', 'completed', 'worker')
+        (creation_owner(NULL, NULL), 'caller-session', 'node-test', 'claude', 'completed', 'caller'),
+        (creation_owner(NULL, NULL), 'child-session', 'node-test', 'claude', 'completed', 'worker')
     `;
     await harness.sql`
       UPDATE sessions
@@ -683,7 +683,7 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
     ]);
 
     await harness.sql`
-      INSERT INTO sessions (session_id) VALUES ('upgrade-target')
+      INSERT INTO sessions (created_by_user_id, session_id) VALUES (creation_owner(NULL, NULL), 'upgrade-target')
     `;
     await harness.sql`
       INSERT INTO session_deliveries (
@@ -761,8 +761,8 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
 
   it("reconciles only transcript-proven startup success and never periodically replays held input", async () => {
     await harness.sql`
-      INSERT INTO sessions (session_id, node_id, session_type, status, agent_id)
-      VALUES ('other-node-target', 'node-other', 'claude', 'running', 'other')
+      INSERT INTO sessions (created_by_user_id, session_id, node_id, session_type, status, agent_id)
+      VALUES (creation_owner(NULL, NULL), 'other-node-target', 'node-other', 'claude', 'running', 'other')
     `;
     const crashBoundaries = [
       { deliveryId: "delivery-after-dispatching", relation: "after-dispatching" },
@@ -1686,10 +1686,10 @@ describePostgres("session delivery recovery PostgreSQL integration", () => {
 
   it("claims notification rows only on the target session owner node", async () => {
     await harness.sql`
-      INSERT INTO sessions (session_id, node_id, session_type, status, agent_id)
+      INSERT INTO sessions (created_by_user_id, session_id, node_id, session_type, status, agent_id)
       VALUES
-        ('other-caller-session', 'node-other', 'claude', 'completed', 'caller'),
-        ('ownerless-caller-session', NULL, 'claude', 'completed', 'caller')
+        (creation_owner(NULL, NULL), 'other-caller-session', 'node-other', 'claude', 'completed', 'caller'),
+        (creation_owner(NULL, NULL), 'ownerless-caller-session', NULL, 'claude', 'completed', 'caller')
     `;
     for (const [deliveryId, relationKey, targetSessionId, worker] of [
       ["delivery-node-local", "relation-node-local", "caller-session", "worker-local"],

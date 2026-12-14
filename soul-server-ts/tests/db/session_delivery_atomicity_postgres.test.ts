@@ -45,12 +45,12 @@ describePostgres("session delivery atomicity PostgreSQL integration", () => {
     await harness.sql`DELETE FROM session_deliveries`;
     await harness.sql`DELETE FROM sessions`;
     await harness.sql`
-      INSERT INTO sessions (session_id, session_type, status, agent_id)
+      INSERT INTO sessions (created_by_user_id, session_id, session_type, status, agent_id)
       VALUES
-        ('caller-old', 'claude', 'completed', 'agent-k'),
-        ('caller-mid', 'claude', 'completed', 'agent-k'),
-        ('caller-new', 'claude', 'completed', 'agent-k'),
-        ('child-session', 'claude', 'completed', 'worker')
+        (creation_owner(NULL, NULL), 'caller-old', 'claude', 'completed', 'agent-k'),
+        (creation_owner(NULL, NULL), 'caller-mid', 'claude', 'completed', 'agent-k'),
+        (creation_owner(NULL, NULL), 'caller-new', 'claude', 'completed', 'agent-k'),
+        (creation_owner(NULL, NULL), 'child-session', 'claude', 'completed', 'worker')
     `;
     await harness.sql`
       UPDATE sessions

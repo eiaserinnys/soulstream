@@ -45,9 +45,9 @@ describePostgres("child completion observation PostgreSQL integration", () => {
     );
     await harness.sql`
       INSERT INTO sessions (
-        session_id, node_id, session_type, status, agent_id, caller_session_id
+        created_by_user_id, session_id, node_id, session_type, status, agent_id, caller_session_id
       ) VALUES
-        ('caller-session', 'node-test', 'claude', 'completed', 'caller', NULL)
+        (creation_owner(NULL, NULL), 'caller-session', 'node-test', 'claude', 'completed', 'caller', NULL)
     `;
 
     const consumptionRecorder = new ChildCompletionConsumptionRecorder(
@@ -325,9 +325,9 @@ describePostgres("child completion observation PostgreSQL integration", () => {
   ): Promise<number> {
     await harness.sql`
       INSERT INTO sessions (
-        session_id, node_id, session_type, status, agent_id, caller_session_id
+        created_by_user_id, session_id, node_id, session_type, status, agent_id, caller_session_id
       ) VALUES (
-        ${sessionId}, 'node-test', 'claude', 'running', 'child',
+        creation_owner(NULL, NULL), ${sessionId}, 'node-test', 'claude', 'running', 'child',
         'caller-session'
       )
     `;

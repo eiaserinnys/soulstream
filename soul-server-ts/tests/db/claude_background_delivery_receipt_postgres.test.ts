@@ -37,8 +37,8 @@ describePostgres("Claude background delivery receipt PostgreSQL integration", ()
     await harness.sql`DELETE FROM claude_background_tasks`;
     await harness.sql`DELETE FROM sessions`;
     await harness.sql`
-      INSERT INTO sessions (session_id, node_id, session_type, status, agent_id)
-      VALUES ('caller-session', 'node-test', 'claude', 'completed', 'worker')
+      INSERT INTO sessions (created_by_user_id, session_id, node_id, session_type, status, agent_id)
+      VALUES (creation_owner(NULL, NULL), 'caller-session', 'node-test', 'claude', 'completed', 'worker')
     `;
   });
 

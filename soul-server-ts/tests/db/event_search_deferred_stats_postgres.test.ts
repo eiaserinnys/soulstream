@@ -49,7 +49,7 @@ async function waitForLockWait(monitor: Sql, queryPattern: string) {
 }
 
 async function addSessions(sql: Sql, ...ids: string[]) {
-  for (const id of ids) await sql`INSERT INTO sessions (session_id, status) VALUES (${id}, 'idle')`;
+  for (const id of ids) await sql`INSERT INTO sessions (created_by_user_id, session_id, status) VALUES (creation_owner(NULL, NULL), ${id}, 'idle')`;
 }
 
 async function drainOutbox(sql: Sql) {

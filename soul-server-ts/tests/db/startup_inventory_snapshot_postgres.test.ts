@@ -66,20 +66,20 @@ describe("server-request startup inventory snapshot", () => {
   it("cleans unchanged absences, but excludes later creation, revision changes and new registrations", async () => {
     const nodeId = "node-revisions";
     await harness.sql`
-      INSERT INTO sessions(session_id, node_id, session_type, status, updated_at,
+      INSERT INTO sessions(created_by_user_id, session_id, node_id, session_type, status, updated_at,
                            execution_registration_id, execution_command_id)
       VALUES
-        ('unchanged', ${nodeId}, 'claude', 'initializing', '2026-10-01 00:00:00.123456+00', NULL, NULL),
-        ('changed', ${nodeId}, 'claude', 'running', '2026-10-01 00:00:00.123456+00', NULL, NULL),
-        ('registered', ${nodeId}, 'claude', 'running', '2026-10-01 00:00:00.123+00', 'old-reg', 'old-command')
+        (creation_owner(NULL, NULL), 'unchanged', ${nodeId}, 'claude', 'initializing', '2026-10-01 00:00:00.123456+00', NULL, NULL),
+        (creation_owner(NULL, NULL), 'changed', ${nodeId}, 'claude', 'running', '2026-10-01 00:00:00.123456+00', NULL, NULL),
+        (creation_owner(NULL, NULL), 'registered', ${nodeId}, 'claude', 'running', '2026-10-01 00:00:00.123+00', 'old-reg', 'old-command')
     `;
     const repository = new SessionMutationRepository(harness.sql);
     const targets = await repository.captureNodeStartupTargets(nodeId);
     expect(targets.find((target) => target.sessionId === "unchanged")?.updatedAt).toContain(".123456");
     await harness.sql`UPDATE sessions SET updated_at = '2026-10-01 00:00:00.123457+00' WHERE session_id = 'changed'`;
     await harness.sql`
-      INSERT INTO sessions(session_id, node_id, session_type, status)
-      VALUES ('later-created', ${nodeId}, 'claude', 'initializing')
+      INSERT INTO sessions(created_by_user_id, session_id, node_id, session_type, status)
+      VALUES (creation_owner(NULL, NULL), 'later-created', ${nodeId}, 'claude', 'initializing')
     `;
     // Same status and exact timestamp: registration identity must independently fence the snapshot.
     const registration = await harness.sql`
@@ -103,10 +103,10 @@ describe("server-request startup inventory snapshot", () => {
   it("uses unsolicited inventory only for the existing receipt-free active restoration", async () => {
     const nodeId = "node-unsolicited";
     await harness.sql`
-      INSERT INTO sessions(session_id, node_id, session_type, status, termination_reason, termination_detail, updated_at)
+      INSERT INTO sessions(created_by_user_id, session_id, node_id, session_type, status, termination_reason, termination_detail, updated_at)
       VALUES
-        ('absent-unrequested', ${nodeId}, 'claude', 'initializing', NULL, NULL, '2026-10-01'),
-        ('live-unrequested', ${nodeId}, 'claude', 'interrupted', 'killed', 'node_disconnect', '2026-10-01')
+        (creation_owner(NULL, NULL), 'absent-unrequested', ${nodeId}, 'claude', 'initializing', NULL, NULL, '2026-10-01'),
+        (creation_owner(NULL, NULL), 'live-unrequested', ${nodeId}, 'claude', 'interrupted', 'killed', 'node_disconnect', '2026-10-01')
     `;
     const repository = new SessionMutationRepository(harness.sql);
     const result = await repository.reconcileNodeStartup(nodeId, ['live-unrequested'], new Date("2026-10-02"));

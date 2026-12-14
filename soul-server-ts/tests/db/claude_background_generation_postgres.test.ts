@@ -52,8 +52,8 @@ describePostgres("Claude background generation PostgreSQL contract", () => {
     await harness.sql`DELETE FROM claude_background_tasks`;
     await harness.sql`DELETE FROM sessions`;
     await harness.sql`
-      INSERT INTO sessions (session_id, session_type, status, agent_id)
-      VALUES ('caller-session', 'claude', 'running', 'worker')
+      INSERT INTO sessions (created_by_user_id, session_id, session_type, status, agent_id)
+      VALUES (creation_owner(NULL, NULL), 'caller-session', 'claude', 'running', 'worker')
     `;
   });
 
@@ -396,8 +396,8 @@ describePostgres("Claude background generation PostgreSQL contract", () => {
 
   it("rejects a preconsumed runtime relation when its caller is not the target session", async () => {
     await harness.sql`
-      INSERT INTO sessions (session_id, session_type, status, agent_id)
-      VALUES ('other-session', 'claude', 'running', 'worker')
+      INSERT INTO sessions (created_by_user_id, session_id, session_type, status, agent_id)
+      VALUES (creation_owner(NULL, NULL), 'other-session', 'claude', 'running', 'worker')
     `;
     const input = generation("toolu-caller-bound");
     await new SessionDeliveryRepository(harness.sql).recordRelationConsumed({

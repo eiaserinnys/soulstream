@@ -36,8 +36,8 @@ describePostgres("Claude background lifecycle PostgreSQL integration", () => {
     await harness.sql`DELETE FROM claude_background_tasks`;
     await harness.sql`DELETE FROM sessions`;
     await harness.sql`
-      INSERT INTO sessions (session_id, session_type, status, agent_id)
-      VALUES ('caller-session', 'claude', 'completed', 'worker')
+      INSERT INTO sessions (created_by_user_id, session_id, session_type, status, agent_id)
+      VALUES (creation_owner(NULL, NULL), 'caller-session', 'claude', 'completed', 'worker')
     `;
   });
 
