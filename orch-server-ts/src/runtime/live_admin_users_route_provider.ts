@@ -122,12 +122,23 @@ export function createLiveAdminUsersRepository(
       return adminUserFromRow(rows[0]);
     },
     async deleteUser(email) {
-      const rows = await (await options.sqlResolver.resolveSql())`
-        DELETE FROM users
-        WHERE email = ${normalizeEmailOrEmpty(email)}
-        RETURNING email
-      `;
-      if (rows[0] === undefined) throw userNotFoundError();
+      try {
+        const rows = await (await options.sqlResolver.resolveSql())`
+          DELETE FROM users
+          WHERE email = ${normalizeEmailOrEmpty(email)}
+          RETURNING email
+        `;
+        if (rows[0] === undefined) throw userNotFoundError();
+      } catch (error) {
+        if (postgresErrorCode(error) === "23503") {
+          throw new AdminUsersRouteError(
+            "USER_IN_USE",
+            "This user is still referenced by existing records. Disable the user instead.",
+            409,
+          );
+        }
+        throw error;
+      }
     },
     async canRemoveAdmin(email) {
       const rows = await (await options.sqlResolver.resolveSql())`

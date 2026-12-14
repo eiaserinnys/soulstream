@@ -49,7 +49,7 @@ it("matches the live resolver and preserves folder grants", async () => {
   }
 }, 60000);
 
-it("uses dashboard creators and keeps owned rows when the user is deleted", async () => {
+it("uses dashboard creators and blocks deletion of owners", async () => {
   const { sql, cleanup, migrate } = await fixture();
   try {
     await sql`insert into folder_operations
@@ -67,8 +67,8 @@ it("uses dashboard creators and keeps owned rows when the user is deleted", asyn
     expect(await ownership()).toEqual([{ folder_owner: id, card_owner: id, session_owner: id }]);
     expect(await sql`select email from folders f join users u on u.id=f.created_by_user_id where f.id='no'`)
       .toEqual([{ email: "admin@test" }]);
-    await sql`delete from users where id=${id}`;
-    expect(await ownership()).toEqual([{ folder_owner: null, card_owner: null, session_owner: null }]);
+    await expect(sql`delete from users where id=${id}`).rejects.toMatchObject({ code: "23503" });
+    expect(await ownership()).toEqual([{ folder_owner: id, card_owner: id, session_owner: id }]);
   } finally {
     await cleanup();
   }
