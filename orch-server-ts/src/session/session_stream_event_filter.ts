@@ -2,6 +2,7 @@ import type { FastifyRequest } from "fastify";
 
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import {
+  folderPolicy,
   isBoardFolderAllowed,
   normalizeBoardAccess,
   visibleBoardFolderIds,
@@ -137,6 +138,27 @@ async function filterCatalogUpdatedEvent(
     const scopedFolders = visibleFolderIds
       ? filterFoldersByVisibleIds(folders, visibleFolderIds)
       : folders;
+    const items = filterCatalogDeltaEntries(event.board_items_delta, assignmentFolderId, visibleFolderIds, feedExcludedFolderIds);
+    if (visibleFolderIds) {
+      const targets = [];
+      for (const [key, item] of Object.entries(items)) {
+        if (!isRecord(item)) continue;
+        const kind = stringOrNull(item.itemType) ?? stringOrNull(item.item_type);
+        const id = stringOrNull(item.itemId) ?? stringOrNull(item.item_id);
+        if (!kind && !id && !folderPolicy(access)) continue;
+        if (!kind || !id) items[key] = null;
+        else if (kind === "subfolder") {
+          if (!visibleFolderIds.has(id)) items[key] = null;
+        } else targets.push({key, kind, id});
+      }
+      if (targets.length) {
+        const folders = await repository.boardTargetFolders?.(targets);
+        for (const {key} of targets) {
+          const target = folders?.get(key);
+          if (!target || !visibleFolderIds.has(target)) items[key] = null;
+        }
+      }
+    }
     return {
       ...event,
       folders: scopedFolders,
@@ -146,12 +168,7 @@ async function filterCatalogUpdatedEvent(
         visibleFolderIds,
         feedExcludedFolderIds,
       ),
-      board_items_delta: filterCatalogDeltaEntries(
-        event.board_items_delta,
-        (value) => assignmentFolderId(value),
-        visibleFolderIds,
-        feedExcludedFolderIds,
-      ),
+      board_items_delta: items,
     };
   }
 

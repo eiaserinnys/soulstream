@@ -28,6 +28,7 @@ export type SessionAccessRecord = {
 };
 
 export type SessionResourceAccessRepository = {
+  readonly boardTargetFolders?: (targets: {key:string; kind:string; id:string}[]) => Promise<Map<string,string | null>>;
   readonly getSessionAccessRecord: (
     sessionId: string,
   ) => Promise<SessionAccessRecord | null>;

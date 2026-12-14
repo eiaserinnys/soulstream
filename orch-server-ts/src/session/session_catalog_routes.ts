@@ -1,3 +1,5 @@
+import type { FolderPolicy } from "../board/folder_policy.js";
+import { moveFolderPolicy } from "../board/board_access.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import {
@@ -58,11 +60,13 @@ export type SessionCatalogProvider = {
     sessionIds: string[],
     folderId: string | null,
     callerInfo?: SessionCatalogCallerInfo,
+    policy?: FolderPolicy,
   ) => Promise<void | MoveSessionsResult>;
   updateSessionCatalog: (
     sessionId: string,
     update: SessionCatalogUpdateInput,
     callerInfo?: SessionCatalogCallerInfo,
+    policy?: FolderPolicy,
   ) => Promise<void | MoveSessionsResult>;
   getSessionDeleteTarget: (
     sessionId: string,
@@ -180,6 +184,7 @@ export function registerSessionCatalogRoutes(
           sessionParams(request).session_id,
           update.value,
           callerInfo.value,
+          hasOwn(update.value, "folderId") ? await movePolicy(options, request, callerInfo.value) : undefined,
         );
       } catch (error) {
         return sendProviderError(reply, error);
@@ -288,6 +293,13 @@ export function normalizeSessionEventCards(
   });
 }
 
+async function movePolicy(options: SessionCatalogRouteOptions, request: FastifyRequest, callerInfo: SessionCatalogCallerInfo) {
+  if (!options.accessProvider) return undefined;
+  return moveFolderPolicy(await options.accessProvider.resolveAccess({
+    request, accessEmail: accessEmailFromCallerInfo(callerInfo),
+  }));
+}
+
 async function batchMoveFolder(
   request: FastifyRequest,
   reply: FastifyReply,
@@ -317,6 +329,7 @@ async function batchMoveFolder(
       sessionIds.value,
       folderId.value ?? null,
       callerInfo.value,
+      await movePolicy(options, request, callerInfo.value),
     );
     return reply.send({
       success: true,

@@ -25,13 +25,13 @@ export function withSessionCatalogMutationBroadcasts(
       await provider.renameSession(sessionId, displayName, callerInfo);
       await broadcastSessions([sessionId]);
     },
-    async moveSessionsToFolder(sessionIds, folderId, callerInfo) {
-      const result = await provider.moveSessionsToFolder(sessionIds, folderId, callerInfo);
+    async moveSessionsToFolder(sessionIds, folderId, callerInfo, policy) {
+      const result = await provider.moveSessionsToFolder(sessionIds, folderId, callerInfo, policy);
       if (result?.didCommit !== false) await broadcastSessions(result?.sessionIds ?? sessionIds);
       return result;
     },
-    async updateSessionCatalog(sessionId, update, callerInfo) {
-      const result = await provider.updateSessionCatalog(sessionId, update, callerInfo);
+    async updateSessionCatalog(sessionId, update, callerInfo, policy) {
+      const result = await provider.updateSessionCatalog(sessionId, update, callerInfo, policy);
       if (result?.didCommit !== false) await broadcastSessions(result?.sessionIds ?? [sessionId]);
       return result;
     },

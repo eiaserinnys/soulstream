@@ -1,12 +1,12 @@
 import {folderPolicy} from "../board/board_access.js";
 import { executeFolderHostOperation } from "../folders/folder_control_plane_host_route.js";
 import { describeFolderOperationError } from "../folders/folder_workspace_routes.js";
-import type { McpHostOptions } from "./types.js";
+import type { McpCallContext, McpHostOptions } from "./types.js";
 import type { BoardMcpMutationPort, BoardMcpStore } from "./board_catalog_types.js";
 
 const wire = <T>(value: T): T => JSON.parse(JSON.stringify(value ?? null)) as T;
 
-export function createBoardLocalPorts(options: McpHostOptions) {
+export function createBoardLocalPorts(options: McpHostOptions, context: McpCallContext) {
   async function folder<T>(operation: string, input: Record<string, unknown>): Promise<T> {
     const body = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)
       .map(([key, value]) => [key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`), value]));
@@ -60,7 +60,22 @@ export function createBoardLocalPorts(options: McpHostOptions) {
   };
 
   const mutations: BoardMcpMutationPort = {
-    moveSessionsToFolder: (sessionIds, folderId) => host.sessions.moveSessionsToFolder(sessionIds, folderId),
+    async moveSessionsToFolder(sessionIds, folderId) {
+      let policy;
+      if (options.board.resolveMoveAccess) {
+        const owner = context.ownedAgent ?? (context.callerSessionId
+          ? await options.resolveSessionOwner?.(context.callerSessionId) : null);
+        if (!owner?.ownerEmail) throw new Error("Folder access denied");
+        const access = await options.board.resolveMoveAccess(owner.ownerEmail);
+        if (access.restricted) {
+          policy = folderPolicy(access);
+          if (!policy) throw new Error("Folder access denied");
+        }
+      } else {
+        policy = await scope();
+      }
+      return host.sessions.moveSessionsToFolder(sessionIds, folderId, policy);
+    },
     createMarkdownDocument: input => host.documents.create(input),
     updateMarkdownDocument: (documentId, fields) => host.documents.update(documentId, fields),
     deleteMarkdownDocument: documentId => host.documents.delete(documentId),

@@ -1,3 +1,4 @@
+import type { FolderPolicy } from "../board/folder_policy.js";
 export interface MovedAssignedCard { cardId: string; sourceFolderId: string; folderId: string; }
 export interface SessionTreeMoveCommit { cards: readonly MovedAssignedCard[]; folderIds: readonly string[]; }
 
@@ -6,6 +7,7 @@ interface SessionFolderMoveRepositoryPort {
   areSessionAssignmentsInFolder(sessionIds: readonly string[], folderId: string | null): Promise<boolean>;
   commitSessionMove(input: {
     sessionId: string;
+    policy?: FolderPolicy;
     sessionIds: readonly string[];
     folderId: string | null;
   }): Promise<SessionTreeMoveCommit>;
@@ -20,11 +22,11 @@ export class SessionFolderMoveService {
     onCardsMoveCommitted?: (cards: readonly MovedAssignedCard[]) => Promise<void>;
   }) {}
 
-  async moveSessionToFolder(sessionId: string, folderId: string | null): Promise<void> {
-    await this.moveSessionsToFolder([sessionId], folderId);
+  async moveSessionToFolder(sessionId: string, folderId: string | null, policy?: FolderPolicy): Promise<void> {
+    await this.moveSessionsToFolder([sessionId], folderId, policy);
   }
 
-  async moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null):
+  async moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null, policy?: FolderPolicy):
     Promise<{ count: number; sessionIds: string[]; didCommit: boolean }> {
     if (!sessionIds.length) return { count: 0, sessionIds: [], didCommit: false };
     const tree = await this.config.repository.listSessionMoveTree(sessionIds);
@@ -33,7 +35,7 @@ export class SessionFolderMoveService {
       if (!tree.length || await this.config.repository.areSessionAssignmentsInFolder(tree, folderId)) {
         return { count: tree.length, sessionIds: tree, didCommit: false };
       }
-      const committed = await this.config.repository.commitSessionMove({ sessionId: sessionIds[0]!, sessionIds: tree, folderId });
+      const committed = await this.config.repository.commitSessionMove({ sessionId: sessionIds[0]!, sessionIds: tree, folderId, policy });
       await this.config.onCardsMoveCommitted?.(committed.cards);
       await this.config.onFoldersMoveCommitted?.(committed.folderIds);
       return { count: tree.length, sessionIds: tree, didCommit: true };
