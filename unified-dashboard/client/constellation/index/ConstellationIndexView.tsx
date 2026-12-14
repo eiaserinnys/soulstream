@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useIsMobile,
@@ -15,6 +15,7 @@ import { deleteSessions as deleteSessionRecords } from "../../lib/delete-session
 import { moveSessionTree } from "../../lib/move-sessions";
 import type { FolderMoveTarget } from "../../v3/folder-move-targets";
 import { usePersistentSessionCard } from "../../v3/use-persistent-session-card";
+import { ConstellationIndexResizers } from "./ConstellationIndexResizers";
 import { usePersistentSessionFiles, usePersistentSessionUnread } from "../../v3/use-persistent-session-screen-parts";
 import type { SpotlightTarget } from "../engine";
 import { ConstellationSearch, type SearchPick } from "./ConstellationSearch";
@@ -22,7 +23,6 @@ import { ConstellationSessionPane } from "./ConstellationSessionPane";
 import { ConstellationRightPane, escapeCardWorkspace } from "./ConstellationRightPane";
 import { ConstellationPasDock } from "./ConstellationPasDock";
 import { ConstellationPasPicker } from "./ConstellationPasPicker";
-import { ConstellationResizer } from "./ConstellationResizer";
 import { ConstellationHoverTip, type ConstellationHoverTipHandle, type HoverInfo } from "./ConstellationHoverTip";
 import { ConstellationToolStrip } from "./ConstellationToolStrip";
 import { ConstellationCorner } from "./ConstellationLegend";
@@ -44,9 +44,6 @@ import "./constellation-index-skin.css";
 
 const ConfigModal = lazy(() => import("../../components/ConfigModal").then((mod) => ({ default: mod.ConfigModal })));
 const SURFACE = "constellation-index-surface";
-const DEFAULT_LEFT = 300;
-const DEFAULT_RIGHT = 420;
-const [MIN_LEFT, MAX_LEFT, MIN_RIGHT, MAX_RIGHT] = [250, 380, 340, 520];
 const NARROW_LAYOUT = "(max-width: 1099px)";
 const OFFLINE: SessionNodeConnectivity = { ready: false, connectedNodeIds: new Set() };
 
@@ -56,10 +53,6 @@ export type ConstellationIndexViewProps = Omit<ConstellationIndexData, "nodeConn
   sessionsError?: string | null;
   onRetrySessions?: () => void;
 };
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
 
 export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const { t } = useTranslation();
@@ -93,13 +86,20 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [dockExpanded, setDockExpanded] = useState(false);
   const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [leftWidth, setLeftWidth] = useState(DEFAULT_LEFT);
-  const [rightWidth, setRightWidth] = useState(DEFAULT_RIGHT);
   const [acknowledgedReviewIds, setAcknowledgedReviewIds] = useState<ReadonlySet<string>>(() => new Set());
 
   const activePas = pas.sessions.find((session) => session.session_id === selectedPasId) ?? null;
   const pasChat = usePasChat({ resource: isMobile ? null : activePas, email, onConnectionError, isNodeConnected, isMobile });
   const { usage, showUsage, toggleUsage, nextUsageNode } = useConstellationUsage(email, activePas?.node_id ?? null);
+  const sessionUsage = useMemo(() => ({
+    summary: usage.summary,
+    node: usage.node,
+    gauges: usage.gauges,
+    loading: usage.loading,
+    loadState: usage.loadState,
+    evaluatedAtMs: usage.evaluatedAtMs,
+    retry: usage.retry,
+  }), [usage.summary, usage.node, usage.gauges, usage.loading, usage.loadState, usage.evaluatedAtMs, usage.retry]);
 
   const sessionsByCard = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -287,7 +287,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     sessions,
     details,
     selection: { cardId: selectedCardId, sessionId: selectedSessionId, pas: pasSelected },
-    layoutKey: `${inspectorOpen}|${files.open}|${leftCollapsed}|${leftWidth}|${rightWidth}`,
+    layoutKey: `${inspectorOpen}|${files.open}|${leftCollapsed}`,
   });
 
   const onAcknowledged = useCallback((result: SessionReviewAcknowledgeResult) => {
@@ -320,16 +320,9 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     });
   }, [engineRef]);
 
-  const resizeLeft = useCallback((delta: number) => {
-    setLeftWidth((current) => clamp(current + delta, MIN_LEFT, MAX_LEFT));
-  }, []);
-  const resizeRight = useCallback((delta: number) => {
-    setRightWidth((current) => clamp(current - delta, MIN_RIGHT, MAX_RIGHT));
-  }, []);
-
   if (isMobile) return <ConstellationMobile />;
 
-  const rootStyle = { "--ci-left-px": `${leftWidth}px`, "--ci-right-px": `${rightWidth}px` } as CSSProperties;
+  const rightOpen = inspectorOpen || Boolean(notice.feedback);
   const filesVisible = inspectorOpen && files.open && !selectedCardId && !selectedSessionId && !pasSelected;
   const closeCard = () => {
     clearSelection();
@@ -356,11 +349,11 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
       <div
         ref={rootRef}
         className="constellation-index v3-surface"
-        style={rootStyle}
         data-surface={SURFACE}
         data-testid="constellation-index"
         data-left={leftCollapsed ? "false" : "true"}
-        data-right={inspectorOpen || notice.feedback ? "true" : "false"}
+        data-right={rightOpen ? "true" : "false"}
+        data-card-detail={selectedCardId ? "true" : "false"}
       >
         <div className="constellation-stage">
           <canvas ref={canvasRef} className="constellation-canvas" data-testid="constellation-canvas" tabIndex={0} aria-label={t("ui.constellationIndex.title")} />
@@ -420,20 +413,12 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           onOpenSession={onSessionPanelOpen}
           collapsed={leftCollapsed}
           onToggleCollapsed={toggleLeft}
-          usage={usage}
+          usage={sessionUsage}
           showUsage={showUsage}
           onRetryUsage={usage.retry}
           onNextUsageNode={nextUsageNode}
         />
-        <ConstellationResizer
-          side="left"
-          value={leftWidth}
-          min={MIN_LEFT}
-          max={MAX_LEFT}
-          onResize={resizeLeft}
-          onKey={(delta) => setLeftWidth((current) => clamp(current + delta, MIN_LEFT, MAX_LEFT))}
-          label={t("ui.constellationIndex.resizeLedger")}
-        />
+        <ConstellationIndexResizers inspectorOpen={inspectorOpen} />
 
         <ConstellationRightPane
           ref={rightRef}
@@ -463,23 +448,13 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           filesPaneProps={files.paneProps}
           showRuntimeStrips={pasChat.chatProps.showRuntimeStrips}
         />
-        {inspectorOpen && (
-          <ConstellationResizer
-            side="right"
-            value={rightWidth}
-            min={MIN_RIGHT}
-            max={MAX_RIGHT}
-            onResize={resizeRight}
-            onKey={(delta) => setRightWidth((current) => clamp(current - delta, MIN_RIGHT, MAX_RIGHT))}
-            label={t("ui.constellationIndex.resizeInspector")}
-          />
-        )}
-
         <ConstellationPasDock
           resource={activePas}
           listing={pas}
           chat={pasChat}
           expanded={dockExpanded}
+          rightOpen={rightOpen}
+          cardDetailOpen={Boolean(selectedCardId)}
           onExpandedChange={setDockExpanded}
           onPick={() => setPasPickerOpen(true)}
           isAdmin={isAdmin}

@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, memo } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { V3SessionPanel } from "../../v3/V3SessionPanel";
@@ -23,7 +23,7 @@ export interface ConstellationSessionPaneProps {
   onNextUsageNode(): void;
 }
 
-export const ConstellationSessionPane = forwardRef<HTMLElement, ConstellationSessionPaneProps>(function ConstellationSessionPane({
+export const ConstellationSessionPane = memo(forwardRef<HTMLElement, ConstellationSessionPaneProps>(function ConstellationSessionPane({
   sessions,
   folders,
   nodeConnectivity,
@@ -82,4 +82,4 @@ export const ConstellationSessionPane = forwardRef<HTMLElement, ConstellationSes
       )}
     </aside>
   );
-});
+}));
