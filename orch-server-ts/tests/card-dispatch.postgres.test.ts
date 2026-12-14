@@ -111,12 +111,22 @@ describe("card dispatch and session lifecycle", () => {
         await dispatcher.drain();
         expect(blockedNotices()).toHaveLength(1);
     });
-    it.each(['question','agent'] as const)("does not send a PAS notice for %s blocks", async kind => {
+    it("does not send a PAS notice for question blocks", async () => {
         const id = await makeNoticeCard();
-        const actor = kind === 'agent' ? {actorKind:'agent' as const,actorSessionId:'worker'} : {actorKind:'system' as const,actorSessionId:null};
-        await cards.setCardStatus({...actor,cardId:id,status:'blocked',blockedKind:kind === 'agent' ? 'no_report' : 'question'});
+        await cards.setCardStatus({actorKind:'system',actorSessionId:null,cardId:id,status:'blocked',blockedKind:'question'});
         await dispatcher.drain();
         expect(blockedNotices()).toHaveLength(0);
+    });
+    it("sends the agent block once to the connected PAS", async () => {
+        const id = await makeNoticeCard();
+        const result = await cards.setCardStatus({actorKind:'agent',actorSessionId:'worker',cardId:id,status:'blocked',blockedKind:'no_report'});
+        await dispatcher.drain();
+        const card = (await cards.getCard(id))!.card;
+        expect(blockedNotices()).toEqual([['pas',`[카드 막힘] 맡긴 카드 #${card.number} 「맡긴 작업」(${id})가 막혔습니다. 사유: 없음(no_report). 담당 세션 worker, 노드 worker-node, 에이전트 agent-q, 모델 worker-model. 담당이 이어 가지 못하는 막힘입니다. 다른 모델이나 노드로 담당을 바꿔 이어 가려면 dispatch_work에 card_id와 replace_assignee=true를 보내세요.`,
+            expect.objectContaining({deliveryId:`card-blocked:${id}:${result.operation.id}:pas`,actorKind:'system',actorSessionId:null})]]);
+        dispatcher.acceptMutation(changes.find(item => item.result.operation.id === result.operation.id)!);
+        await dispatcher.drain();
+        expect(blockedNotices()).toHaveLength(1);
     });
     it("does not send a PAS notice for an unconnected card", async () => {
         const id = await makeNoticeCard(false);

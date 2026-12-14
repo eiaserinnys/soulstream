@@ -401,7 +401,7 @@ export class CardControlPlaneService {
       await this.patchDecisionWrites(sql,card,writes,params,eventId,params.outcome);
       if (reason && card.status !== params.status && (params.status === "blocked" || params.status === "on_hold")) {
         await sql`INSERT INTO card_comments(id,card_id,author_kind,author_id,session_id,kind,body,attachment_refs)
-          VALUES(${randomUUID()},${card.id},${params.actorKind},${params.actorUserId ?? null},${params.actorSessionId},'note',${reason},${sql.json([])})`;
+          VALUES(${randomUUID()},${card.id},${params.actorKind === "user" ? "user" : "agent"},${params.actorUserId ?? null},${params.actorSessionId},'note',${reason},${sql.json([])})`;
       }
       if(report!==null) await this.insertReportCommentTx(sql,card,params,writes,reportCommentId!,report);
     });
