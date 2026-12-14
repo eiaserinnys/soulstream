@@ -27,7 +27,9 @@ AVATAR_EMOJI = ({"rule": "contrast",
                  "why": "대상 밖 기존 결함: 공용 ProfileAvatar의 장식용 이모지 대체 그림(32px 초상 자리). base 커밋에서도 스크롤 위치에 따라 1.77~4.11:1로 측정되는 기존 대비"},)
 CHECK_ITEM_TEXT = ({"rule": "contrast",
                     "selector": ".v3-card-check-item-body, .v3-card-check-item-body *",
-                    "why": "대상 밖 기존 결함: 확인 항목 본문의 기존 흐린 글자(확인 항목은 단위 D 몫)"},)
+                    "why": "대상 밖 기존 결함: 확인 항목 본문의 기존 흐린 글자(확인 항목은 단위 D 몫)"},
+                   {"rule": "contrast", "selector": ".v3-chronicle-item-title",
+                    "why": "대상 밖 기존 결함: 확인 항목 제목의 기존 흐린 글자(카드 #2619는 확인 항목 구역 모양을 바꾸지 않는다)"},)
 FLOATERS = ({"rule": "overlap",
              "selector": "[data-chronicle-scroll] [data-chapter], [data-chronicle-scroll] [data-chapter] *, "
                          "[data-chronicle-scroll] .v3-card-check-item-row, [data-chronicle-scroll] .v3-card-check-item-row *, "
@@ -204,7 +206,7 @@ def pane_box(page):
 
 
 def chip_rects(page):
-    return detail(page).locator(".v3-card-stream-chip").evaluate_all(
+    return detail(page).locator("[data-stream-floaters] .v3-card-stream-chip").evaluate_all(
         "els => els.map(el => { const r = el.getBoundingClientRect(); return {text: el.innerText, left: r.left, right: r.right, top: r.top, bottom: r.bottom}; })")
 
 
@@ -452,9 +454,10 @@ def floaters(page, ctx):
     expand(page, "오류가 난 수행자")
     state = pane(page).evaluate("el => { el.scrollTop = Math.min(320, el.scrollHeight - el.clientHeight - 200); return el.scrollTop; }")
     assert state > 240, state
-    latest = detail(page).locator("[data-stream-latest]")
+    latest = detail(page).locator("[data-jump-latest]")
     collapse_all = detail(page).locator("[data-stream-collapse-all]")
     expect(latest).to_be_visible()
+    expect(latest).to_contain_text("최신")
     expect(collapse_all).to_be_visible()
     chips = assert_chips_in_view(page)
     rail = pseudo_before(detail(page).locator("[data-stream-floaters]"))
@@ -476,7 +479,7 @@ def floaters(page, ctx):
     collapse_all.click()
     expect(chapter(page, "오류가 난 수행자")).to_have_attribute("data-open", "false")
     expect(detail(page).locator("[data-stream-collapse-all]")).to_have_count(0)
-    note(ctx, scroll_top=state, floaters=["최신으로", "모두 접기"], bottom=position, chips=chips, rail=rail)
+    note(ctx, scroll_top=state, floaters=["모두 접기"], jump=latest.inner_text(), bottom=position, chips=chips, rail=rail)
 
 
 def floaters_in_chat(page, ctx):
@@ -487,7 +490,7 @@ def floaters_in_chat(page, ctx):
     page.wait_for_timeout(300)
     pane(page).evaluate("el => { el.scrollTop = Math.min(320, el.scrollHeight - el.clientHeight - 200); }")
     page.wait_for_timeout(250)
-    expect(detail(page).locator("[data-stream-latest]")).to_be_visible()
+    expect(detail(page).locator("[data-jump-latest]")).to_be_visible()
     chips = assert_chips_in_view(page)
     note(ctx, floaters=chips, pane=pane_box(page), chat="3패널")
 
@@ -501,16 +504,19 @@ def new_report(page, ctx):
     EXTRA_REPORT = True
     try:
         page.evaluate("() => { for (const es of window.__es || []) es.dispatchEvent(new MessageEvent('card_updated', {data: JSON.stringify({type: 'card_updated', cardId: 'desk-2120', folderId: 'f'})})); }")
-        chip = detail(page).locator("[data-stream-new-reports]")
-        expect(chip).to_be_visible(timeout=8000)
-        chips = assert_chips_in_view(page)
-        assert any("새 보고 1" in item["text"] for item in chips), chips
+        chip = detail(page).locator("[data-jump-latest]")
+        expect(chip).to_contain_text("새 보고 1", timeout=8000)
+        expect(chip).to_be_in_viewport()
+        assert "새 보고 1" in chip.inner_text(), chip.inner_text()
         chip.click()
         page.wait_for_timeout(250)
         position = scroll_state(page)
         assert position["total"] - position["height"] - position["top"] <= 1, position
-        expect(chip).to_have_count(0)
-        note(ctx, chips=chips, bottom=position)
+        expect(chip).to_contain_text("최신")
+        assert "새 보고" not in chip.inner_text(), chip.inner_text()
+        page.mouse.move(4, 4)
+        page.wait_for_timeout(150)
+        note(ctx, chip=chip.inner_text(), bottom=position)
     finally:
         EXTRA_REPORT = False
 
@@ -590,8 +596,13 @@ def long_card(page, ctx):
     assert count >= 19, count
     pane(page).evaluate("el => { el.scrollTop = Math.min(320, el.scrollHeight - el.clientHeight - 200); }")
     page.wait_for_timeout(250)
-    chips = assert_chips_in_view(page)
-    note(ctx, chapters=count, gap=gap, chips=chips)
+    bar = detail(page).locator('[data-testid="chronicle-jump"]')
+    expect(bar).to_be_visible()
+    latest = bar.locator("[data-jump-latest]")
+    expect(latest).to_be_visible()
+    expect(latest).to_contain_text("최신")
+    assert bar.bounding_box()["y"] < pane_box(page)["top"] + 1, (bar.bounding_box(), pane_box(page))
+    note(ctx, chapters=count, gap=gap, latest=latest.inner_text())
 
 
 def late_answer(page, ctx):

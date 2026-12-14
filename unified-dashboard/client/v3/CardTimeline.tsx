@@ -24,6 +24,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { buildChapters, htmlImageCount, markdownImageCount } from "./chronicle/stream/chapter-model";
 import { ChapterSection, DateDivider, ErrorSessionRow, dayOf } from "./chronicle/stream/chapter-view";
 import { StreamFloaters, StreamSeam } from "./chronicle/stream/stream-floaters";
+import { ItemReportBlock, mergeItemReports } from "./chronicle/stream/item-report-entries";
 import { RequestPreview, ReportPreview, contextualizeMarkdownAttachmentUrls, ensureReference, legacyAttachmentReference, loadCardAttachmentReference, markdownAttachmentReferences, occurrenceReference, placeholderReference, referenceFromUrl, sourceLinkComponent, type CardAttachmentReference } from "./chronicle/stream/entry-previews";
 import "./v3-card-timeline.css";
 import { isLongList, VirtualRows } from "./SessionRunList";
@@ -51,7 +52,7 @@ type TimelineEntry = {
  sessions?:readonly string[];
  questionOpen?:boolean;
 };
-type SpecialEntry = { id:string; kind:"special"; at:string; body:ReactNode; sessions?:readonly string[] };
+type SpecialEntry = { id:string; kind:"special"; at:string; body:ReactNode; evidence?:number; sessions?:readonly string[] };
 type ErrorEntry = { id:string; kind:"error-session"; at:string; session:CardLinkedSession };
 type StreamEntry = TimelineEntry | SpecialEntry | ErrorEntry;
 
@@ -60,7 +61,7 @@ type CardTimelineProps = {
  detailQuestions?:boolean;
  initialImage?:{src:string;alt:string};
  card:CardRow;detail?:CardDetail;portraitUrl:string|null;userPortraitUrl?:string|null;
- onAnswer?(questionId:string,answer:string):boolean|void|Promise<boolean|void>;onOpenSessionById?(sessionId:string):void;pending?:boolean;
+ onAnswer?(questionId:string,answer:string):boolean|void|Promise<boolean|void>;onOpenSessionById?(sessionId:string):void;onRevealItem?(itemId:number):void;pending?:boolean;
  activeQuestionId?:string|null;onAppendQuestion?(questionId:string):void;jumpRequest?:{id:string;token:number}|null;
  olderHistory?:{total:number|null|undefined;cursor:string|null|undefined;status:"idle"|"loading"|"error";onLoad():void};
 };
@@ -74,15 +75,17 @@ export function CardTimeline(props:CardTimelineProps) {
 }
 const MemoTimeline=memo(CardTimelineBody,(a,b)=>{
  const x=a.card,y=b.card;
- const itemTitles=(items:CardRow["items"])=>JSON.stringify(items?.map(item=>[item.id,item.title]));
- const sameCard=x.id===y.id&&x.assigneeSessionId===y.assigneeSessionId&&x.title===y.title&&x.request===y.request&&x.createdAt===y.createdAt&&x.attachments===y.attachments&&x.now===y.now&&itemTitles(x.items)===itemTitles(y.items);
+ const itemSignature=(items:CardRow["items"])=>JSON.stringify(items?.map(item=>[item.id,item.title,item.rev,item.reportedAt,item.state,item.display,
+  item.evidence.map(entry=>[entry.type,entry.url,entry.label,entry.attachment_id??"",entry.previewUrl??"",entry.availability??""]),
+  (item.revisions??[]).map(revision=>[revision.rev,revision.reportedAt,revision.evidence.map(entry=>[entry.type,entry.url,entry.label,entry.attachment_id??"",entry.previewUrl??"",entry.availability??""])])]));
+ const sameCard=x.id===y.id&&x.assigneeSessionId===y.assigneeSessionId&&x.title===y.title&&x.request===y.request&&x.createdAt===y.createdAt&&x.attachments===y.attachments&&x.now===y.now&&itemSignature(x.items)===itemSignature(y.items);
  const d=a.detail,e=b.detail;
- const sameDetail=d===e||Boolean(d&&e&&itemTitles(d.card.items)===itemTitles(e.card.items)&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.descendantSessions===e.descendantSessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory&&d.progress===e.progress);
+ const sameDetail=d===e||Boolean(d&&e&&itemSignature(d.card.items)===itemSignature(e.card.items)&&d.reports===e.reports&&d.questions===e.questions&&d.sessions===e.sessions&&d.descendantSessions===e.descendantSessions&&d.comments===e.comments&&d.notes===e.notes&&d.nowHistory===e.nowHistory&&d.statusHistory===e.statusHistory&&d.progress===e.progress);
  const xo=a.olderHistory,yo=b.olderHistory;
  const sameOlder=xo===yo||Boolean(xo&&yo&&xo.total===yo.total&&xo.cursor===yo.cursor&&xo.status===yo.status);
- return sameCard&&sameDetail&&sameOlder&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&a.detailQuestions===b.detailQuestions&&a.activeQuestionId===b.activeQuestionId&&a.jumpRequest===b.jumpRequest&&a.onAppendQuestion===b.onAppendQuestion&&a.onOpenSessionById===b.onOpenSessionById;
+ return sameCard&&sameDetail&&sameOlder&&a.portraitUrl===b.portraitUrl&&a.userPortraitUrl===b.userPortraitUrl&&a.pending===b.pending&&a.commentsOnly===b.commentsOnly&&a.initialImage===b.initialImage&&a.detailQuestions===b.detailQuestions&&a.activeQuestionId===b.activeQuestionId&&a.jumpRequest===b.jumpRequest&&a.onAppendQuestion===b.onAppendQuestion&&a.onOpenSessionById===b.onOpenSessionById&&a.onRevealItem===b.onRevealItem;
 });
-function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,detailQuestions=false,activeQuestionId,onAppendQuestion,jumpRequest,olderHistory,internalLinkClick,onOpenSessionById}:CardTimelineProps & {onAnswer:NonNullable<CardTimelineProps["onAnswer"]>;internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
+function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pending,initialImage,commentsOnly=false,detailQuestions=false,activeQuestionId,onAppendQuestion,jumpRequest,olderHistory,internalLinkClick,onOpenSessionById,onRevealItem}:CardTimelineProps & {onAnswer:NonNullable<CardTimelineProps["onAnswer"]>;internalLinkClick:React.MouseEventHandler<HTMLAnchorElement>}) {
  const {t,i18n}=useTranslation();
  const {chatTypographyStyle}=useChatTypography();
  const timeline=useRef<HTMLDivElement>(null);
@@ -93,8 +96,6 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const [attachmentStates,setAttachmentStates]=useState<Record<string,AttachmentLoadResult["status"]>>({});
  const [renderedRange,setRenderedRange]=useState("");
  const [chapterOverrides,setChapterOverrides]=useState<ReadonlyMap<string,boolean>>(()=>new Map());
- const [latestVisible,setLatestVisible]=useState(false);
- const [newReports,setNewReports]=useState(0);
  const [floatersHost,setFloatersHost]=useState<HTMLElement|null>(null);
  const [openWorkGroups,setOpenWorkGroups]=useState<ReadonlySet<string>>(()=>new Set());
  const toggleWorkGroup=useCallback((id:string)=>setOpenWorkGroups(current=>{
@@ -106,13 +107,10 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const openedReferences=useRef<readonly CardAttachmentReference[]>([]);
  const imageTrigger=useRef<HTMLElement|null>(null);
  const attachmentRequest=useRef<AbortController|null>(null);
- const scrollHost=useRef<HTMLElement|null>(null);
  const chapterScroll=useRef<{key:string;top:number}|null>(null);
  const releasePosition=useRef<(()=>void)|null>(null);
  useLayoutEffect(()=>()=>releasePosition.current?.(),[card.id]);
  const seamAnchor=useRef<{top:number;received:number;ids:ReadonlySet<string>}|null>(null);
- const reportsAndAnswers=(detail?.reports.length??0)+(detail?.comments??[]).filter(comment=>comment.kind!=="note"&&comment.authorKind==="agent").length;
- const lastActivity=useRef(reportsAndAnswers);
  const origin=typeof window==="undefined"?"http://localhost":window.location.origin;
 
  const openImage=useCallback((src:string,alt:string,trigger?:HTMLElement)=>{
@@ -262,8 +260,9 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
  const included=new Set(rendered.map(entry=>entry.id));
  const lateAnswers=entries.filter(entry=>entry.kind==="answer"&&!included.has(entry.id));
  const timeOf=(entry:StreamEntry)=>Date.parse(entry.kind!=="special"&&entry.kind!=="error-session"&&entry.shownAt?entry.shownAt:entry.at)||0;
- return [...rendered,...lateAnswers].sort((a,b)=>timeOf(a)-timeOf(b));
- },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,activeQuestionId,onAppendQuestion,t,onOpenSessionById,openWorkGroups,toggleWorkGroup]);
+ const stream=[...rendered,...lateAnswers].sort((a,b)=>timeOf(a)-timeOf(b));
+ return mergeItemReports(stream, detail?.card.items??card.items, rows=><ItemReportBlock rows={rows} onRevealItem={onRevealItem}/>);
+ },[card,detail,commentsOnly,expanded,overflowingPreviews,pending,onAnswer,openImage,openReference,origin,internalLinkClick,detailQuestions,activeQuestionId,onAppendQuestion,t,onOpenSessionById,onRevealItem,openWorkGroups,toggleWorkGroup]);
 
  const chapters=useMemo(()=>buildChapters(entries,card.title),[entries,card.title]);
  useEffect(()=>{setChapterOverrides(new Map());},[card.id]);
@@ -314,37 +313,11 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   }));
   return ()=>cancelAnimationFrame(frame);
  },[jumpRequest,card.id]);
- const scrollToLatest=()=>{
-  setLatestVisible(false);
-  setNewReports(0);
-  const element=scrollHost.current;
-  if(element)element.scrollTop=element.scrollHeight;
- };
- useEffect(()=>{setLatestVisible(false);setNewReports(0);},[card.id]);
  useEffect(()=>{
   if(commentsOnly)return;
   const element=timeline.current?.closest<HTMLElement>("[data-chronicle-scroll]")??null;
-  scrollHost.current=element;
   setFloatersHost(element?.querySelector<HTMLElement>("[data-chronicle-floaters-slot]")??null);
-  if(!element)return;
-  const measure=()=>{
-   const distance=element.scrollHeight-element.clientHeight-element.scrollTop;
-   setLatestVisible(distance>160&&element.scrollTop>240);
-   if(distance<=40)setNewReports(0);
-  };
-  measure();
-  element.addEventListener("scroll",measure,{passive:true});
-  return ()=>element.removeEventListener("scroll",measure);
  },[commentsOnly,card.id]);
- useEffect(()=>{
-  const previous=lastActivity.current;
-  lastActivity.current=reportsAndAnswers;
-  if(commentsOnly||reportsAndAnswers<=previous)return;
-  const element=scrollHost.current;
-  if(!element)return;
-  const distance=element.scrollHeight-element.clientHeight-element.scrollTop;
-  if(distance>40)setNewReports(current=>current+reportsAndAnswers-previous);
- },[reportsAndAnswers,commentsOnly]);
  useLayoutEffect(()=>{
   const anchor=seamAnchor.current;
   if(!anchor)return;
@@ -393,7 +366,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
     const visibleBottom=hostRect.bottom-chipHeight-parseFloat(styles.bottom);
     const rect=node.getBoundingClientRect();
     const projectedTop=start+rect.top-target;
-    if(projectedTop<visibleTop||projectedTop+rect.height>visibleBottom){
+    if(projectedTop<visibleTop||projectedTop>=visibleBottom){
      const group=node.closest(".pas-rt-notes")??node;
      target=start+group.getBoundingClientRect().top-visibleTop;
     }
@@ -481,7 +454,7 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
    return {entry:entry as StreamEntry,divider,shownAt};
   })};
  });
- const floaters=<StreamFloaters latest={latestVisible} newReports={newReports} collapsible={collapsibleKeys.length>0} onLatest={scrollToLatest} onCollapseAll={collapseAll}/>;
+ const floaters=<StreamFloaters collapsible={collapsibleKeys.length>0} onCollapseAll={collapseAll}/>;
  return <><LinkSessionProvider sessionId={card.assigneeSessionId}><div ref={timeline} className={commentsOnly&&isLongList(entries.length)?"v3-chat-surface":"v3-card-timeline v3-chat-surface"} style={chatTypographyStyle}>
   {commentsOnly
    ? <VirtualRows items={entries} itemKey={entry=>entry.id} virtualClassName="v3-card-timeline" onRangeChange={setRenderedRange}>{renderEntry}</VirtualRows>

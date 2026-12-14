@@ -1,5 +1,6 @@
 import { reviewDetail, reviewNow, reviewSession, reviewTitle } from "./components-review-fixtures";
 import { ChronicleNow } from "./chronicle/ChronicleNow";
+import { ChronicleJumpBar } from "./chronicle/ChronicleJumpBar";
 import { ChronicleTitle } from "./chronicle/ChronicleTitle";
 
 export function ChronicleNowSamples(){
@@ -13,5 +14,7 @@ export function ChronicleNowSamples(){
   <ChronicleNow detail={{...base,questions:[openQuestion]}}/>
   <div className="v3-chronicle-head"><ChronicleTitle title={reviewTitle} onRename={async()=>{}}/></div>
   <ChronicleNow detail={{...base,card:{...base.card,title:reviewTitle,now:{...reviewNow,text:reviewTitle.repeat(2)}}}}/>
+  <ChronicleJumpBar card={base.card} detail={base} newReports={0} sessionsOpen={false} onStatus={()=>{}} onSessions={()=>{}} onNow={()=>{}} onLatest={()=>{}}/>
+  <ChronicleJumpBar card={{...base.card,status:"review"}} detail={{...base,questions:[openQuestion]}} newReports={2} sessionsOpen onStatus={()=>{}} onSessions={()=>{}} onNow={()=>{}} onLatest={()=>{}}/>
  </div>;
 }

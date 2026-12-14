@@ -11,6 +11,7 @@ import type { CardStatusControl, CardStatusHandle } from "../CardStatusPicker";
 import { cardQuestionDetailView } from "../CardQuestionBlock";
 import { cardCommentDraftKey } from "../CardCommentInput";
 import { openQuestionsInOrder } from "./question/question-view";
+import { collectItemReports } from "./stream/item-report-model";
 import { cardDetailTargetScope, cardQuestionTargetGeneration, clearCardQuestionTarget, setCardQuestionTarget, useCardQuestionTarget } from "../card-question-target";
 import type { CardColor } from "../../../../packages/wire-schema/src/card_colors";
 import type { CardComment, CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
@@ -51,6 +52,9 @@ export function useCardDetailController(props:CardDetailPaneProps){
  const [targetItemId,setTargetItemId]=useState<number|null>(null);
  const [selectedQuestionId,setSelectedQuestionId]=useState<string|null>(null);
  const [jumpRequest,setJumpRequest]=useState<{id:string;token:number}|null>(null);
+ const [newReports,setNewReports]=useState(0);
+ const [sessionsOpen,setSessionsOpen]=useState(false);
+ const [revealItemRequest,setRevealItemRequest]=useState<{id:number;token:number}|null>(null);
  const [sentNotice,setSentNotice]=useState(false);
  const [noticeVersion,setNoticeVersion]=useState(0);
  const [focusRequest,setFocusRequest]=useState(()=>({cardId,value:0}));
@@ -111,8 +115,11 @@ export function useCardDetailController(props:CardDetailPaneProps){
  useEffect(()=>{if(!sampleDetail)void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined);},[cardId,sampleDetail,t]);
  useEffect(()=>()=>clearCardQuestionTarget(questionScope),[questionScope]);
  useEffect(()=>{if(questionTarget.target&&detail&&!detail.questions.some(question=>question.id===questionTarget.target!.questionId))clearCardQuestionTarget(questionScope);},[detail,questionScope,questionTarget.target]);
- useEffect(()=>{setTargetItemId(null);setSelectedQuestionId(null);setJumpRequest(null);setSentNotice(false);setFocusRequest({cardId,value:0});},[cardId]);
+ useEffect(()=>{setTargetItemId(null);setSelectedQuestionId(null);setJumpRequest(null);setSentNotice(false);setNewReports(0);setSessionsOpen(false);setRevealItemRequest(null);setFocusRequest({cardId,value:0});},[cardId]);
  const cardAvailable=Boolean(card),questionCount=detail?.questions.length??0,reportCount=detail?.reports.length??0,commentCount=detail?.comments?.filter(comment=>comment.kind!=="note").length??0;
+ const agentCommentCount=detail?.comments?.filter(comment=>comment.kind!=="note"&&comment.authorKind==="agent").length??0;
+ const itemReportCount=collectItemReports(card?.items).length;
+ const reportCounters=useRef<{cardId:string;reports:number;comments:number;items:number}|null>(null);
  useEffect(()=>{
   if(!scroll.current)return;
   const previous=previousTimeline.current;
@@ -121,6 +128,13 @@ export function useCardDetailController(props:CardDetailPaneProps){
   if(entering||followTimeline.current&&(questionCount>previous!.questions||reportCount>previous!.reports||commentCount>previous!.comments))scroll.current.scrollTop=scroll.current.scrollHeight;
   previousTimeline.current={cardId,questions:questionCount,reports:reportCount,comments:commentCount};
  },[cardId,cardAvailable,questionCount,reportCount,commentCount]);
+ useEffect(()=>{
+  const previous=reportCounters.current;
+  reportCounters.current={cardId,reports:reportCount,comments:agentCommentCount,items:itemReportCount};
+  if(!previous||previous.cardId!==cardId||followTimeline.current)return;
+  const added=Math.max(0,reportCount-previous.reports)+Math.max(0,agentCommentCount-previous.comments)+Math.max(0,itemReportCount-previous.items);
+  if(added>0)setNewReports(current=>current+added);
+ },[cardId,reportCount,agentCommentCount,itemReportCount]);
  useLayoutEffect(()=>{
   const element=scroll.current;
   if(!element||typeof ResizeObserver==="undefined")return;
@@ -149,7 +163,7 @@ export function useCardDetailController(props:CardDetailPaneProps){
  const trackScroll=(element:HTMLElement)=>{
   const {scrollTop:top,scrollHeight:height,clientHeight:viewport}=element;
   const previous=scrollGeometry.current;
-  if(height-viewport-top<=1)followTimeline.current=true;
+  if(height-viewport-top<=1){followTimeline.current=true;setNewReports(current=>current===0?current:0);}
   else if(previous.height===height&&previous.viewport===viewport&&height-viewport-top>FOLLOW_DISTANCE)followTimeline.current=false;
   scrollGeometry.current={height,viewport};
  };
@@ -164,8 +178,23 @@ export function useCardDetailController(props:CardDetailPaneProps){
  },[]);
  const followSent=()=>{
   followTimeline.current=true;
+  setNewReports(0);
   if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;
  };
+ const jumpToStart=()=>{
+  followTimeline.current=false;
+  if(scroll.current)scroll.current.scrollTop=0;
+ };
+ const jumpToNow=(expandSessions:boolean)=>{
+  followTimeline.current=false;
+  if(expandSessions)setSessionsOpen(true);
+  const element=scroll.current;
+  const target=element?.querySelector<HTMLElement>('[data-testid="chronicle-now"]');
+  if(!element||!target)return;
+  element.scrollTop=Math.max(0,element.scrollTop+target.getBoundingClientRect().top-element.getBoundingClientRect().top);
+ };
+ const followLatest=followSent;
+ const revealItem=(itemId:number)=>setRevealItemRequest(current=>({id:itemId,token:(current?.token??0)+1}));
  const openQuestions=useMemo(()=>openQuestionsInOrder(detail?.questions),[detail?.questions]);
  const openQuestion=openQuestions.find(question=>question.id===selectedQuestionId)??openQuestions[0];
  useEffect(()=>{
@@ -269,5 +298,5 @@ export function useCardDetailController(props:CardDetailPaneProps){
   changeColor:async(latest,color:CardColor)=>{if(sampleDetail)updateSample(current=>({...current,card:{...current.card,color,version:latest.version+1}}));else await useCardStore.getState().mutate(cardId,"",{color},"PATCH",t);},
  };
 
- return {ready:true as const,t,cardId,card,detail,olderHistory,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,openQuestionEntries,hasQuestionDraft,selectQuestion,appendQuestion,jumpToQuestion,jumpRequest,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations,dockHeight};
+ return {ready:true as const,t,cardId,card,detail,olderHistory,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,openQuestionEntries,hasQuestionDraft,selectQuestion,appendQuestion,jumpToQuestion,jumpRequest,newReports,sessionsOpen,setSessionsOpen,revealItemRequest,jumpToStart,jumpToNow,followLatest,revealItem,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations,dockHeight};
 }

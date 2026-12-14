@@ -157,24 +157,6 @@ it("shows a load failure at the seam and retries without dropping the records al
   expect(onLoad).toHaveBeenCalledTimes(1);
 });
 
-it("shows a new-report chip when a report arrives while scrolled away and clears it on press", async () => {
-  const value = detail({ nowHistory: [now("n1", "2026-10-01T01:00:00Z")] });
-  const page = (reports: CardReport[]) => <div data-chronicle-scroll><CardTimeline card={value.card} detail={{ ...value, reports }} portraitUrl={null} pending={false} /></div>;
-  await act(() => root.render(page([])));
-  const scroll = host.querySelector<HTMLElement>("[data-chronicle-scroll]")!;
-  Object.defineProperty(scroll, "scrollHeight", { configurable: true, get: () => 1000 });
-  Object.defineProperty(scroll, "clientHeight", { configurable: true, get: () => 300 });
-  scroll.scrollTop = 100;
-  await act(() => scroll.dispatchEvent(new Event("scroll")));
-
-  await act(() => root.render(page([report("r1", "2026-10-01T05:00:00Z")])));
-  const chip = host.querySelector<HTMLButtonElement>("[data-stream-new-reports]")!;
-  expect(chip.textContent).toBe("새 보고 1");
-  await act(() => chip.click());
-  expect(scroll.scrollTop).toBe(1000);
-  expect(host.querySelector("[data-stream-new-reports]")).toBeNull();
-});
-
 it("opens the chapter that holds an unanswered question even when it is not the last chapter", async () => {
   const value = detail({
     card: card({ request: "원래 요청" }),
