@@ -20,14 +20,14 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
     const resolver = { resolveSql: async () => db.sql } as never;
     const providers = createOidcProviderRepository(resolver);
     const identities = createOidcIdentityRepository(resolver);
-    const issuer = "https://issuer.example";
+    const issuer = "https://accounts.google.com";
     const provider = await providers.create({ name: "Example", issuer, clientId: "client", clientSecret: "secret", enabled: true });
     const entraIssuer = "https://login.microsoftonline.com/tenant/v2.0";
     const entra = await providers.create({ name: "Entra", issuer: entraIssuer, clientId: "client", clientSecret: "secret", enabled: true });
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const callbacks: string[] = [];
     const fetcher: typeof fetch = async (input, init) => {
-      const issuer = String(input).startsWith(entraIssuer) ? entraIssuer : "https://issuer.example";
+      const issuer = String(input).startsWith(entraIssuer) ? entraIssuer : "https://accounts.google.com";
       if (String(input).endsWith("/.well-known/openid-configuration")) return Response.json({ issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, userinfo_endpoint: `${issuer}/userinfo`, jwks_uri: `${issuer}/jwks`, response_types_supported: ["code"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"] });
       if (String(input) === `${issuer}/userinfo`) return new Response("unavailable", { status: 503 });
       if (String(input) !== `${issuer}/token`) throw new Error("unexpected issuer request");
