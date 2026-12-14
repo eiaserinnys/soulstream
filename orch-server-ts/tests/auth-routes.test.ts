@@ -6,7 +6,6 @@ import {
   AUTH_COOKIE_NAME,
   authRouteAuthRequirements,
   createApp,
-  createLiveConfigRouteProviders,
   loadContractFixtures,
   type AuthJwtHelper,
 } from "../src/index.js";

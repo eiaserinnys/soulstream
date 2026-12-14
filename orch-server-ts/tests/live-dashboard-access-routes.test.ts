@@ -298,6 +298,7 @@ function createPasswordRouteApp(options: { development?: boolean; productionGuar
 
 function createRouteApp() {
   const accessProvider = createLiveDashboardAccessProvider({
+    hasOidc: async () => true,
     nodeCredentials: null,
     configProvider: configWith({
       auth_bearer_token: "service-token",
@@ -312,7 +313,7 @@ function createRouteApp() {
     authRoutes: {
       configProvider: {
         getConfig: vi.fn(async () => ({
-          loginMode: "google" as const,
+          loginMode: "none" as const,
           devModeEnabled: false,
           dashboardAdminPasswordSha256: "",
           googleClientId: "google-client",
@@ -324,6 +325,11 @@ function createRouteApp() {
       },
       httpClient: { post: vi.fn(), get: vi.fn() },
       jwt: createJwt(),
+      oidc: {
+        providers: { list: async () => [{ id: "provider", name: "Example", issuer: "https://example.com", clientId: "client", enabled: true }], getCredentials: async () => null, create: vi.fn(), update: vi.fn(), delete: vi.fn() },
+        identities: { login: vi.fn() }, jwt: createJwt(),
+        admin: { currentEmail: () => null, isAdminEmail: () => false },
+      },
       resolveTokenAccess: vi.fn(async () => ({ ok: true as const })),
       userPayloadExtra: accessProvider.userPayloadExtra,
     },

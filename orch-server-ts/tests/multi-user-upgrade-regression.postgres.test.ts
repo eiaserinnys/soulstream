@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import Fastify, { type FastifyRequest } from "fastify";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isBoardFolderAllowed, normalizeBoardAccess } from "../src/board/board_access.js";
 import { createLocalOwnerEnsurer, warnWhenProductionHasNoLogin } from "../src/auth/first_login_access.js";
 import { registerAuthRoutes } from "../src/auth/auth_routes.js";
 import { registerPageBrowserRoutes } from "../src/page/page_browser_routes.js";
 import { createLiveAuthenticatedUserResolvers } from "../src/runtime/live_authenticated_user_resolver.js";
-import { createActiveAuthUserAuthorizer, createLiveAuthJwtHelper, createLiveAuthTokenResolver } from "../src/runtime/live_auth_route_provider.js";
+import { createLiveAuthJwtHelper, createLiveAuthTokenResolver } from "../src/runtime/live_auth_route_provider.js";
+import { createOidcProviderRepository } from "../src/auth/oidc_provider_repository.js";
+import { createOidcIdentityRepository } from "../src/auth/oidc_identity_repository.js";
 import { registerProductionAuthGuard } from "../src/runtime/production_auth_guard.js";
 import { registerFolderRoutes } from "../src/folders/folder_routes.js";
 import { registerMarkdownDocumentRoutes } from "../src/board/markdown_document_routes.js";
@@ -16,6 +18,11 @@ import { createLiveAdminUsersRepository } from "../src/runtime/live_admin_users_
 import { createLiveDashboardAccessProvider } from "../src/runtime/live_dashboard_access_provider.js";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
 import { configWith } from "./orch_test_config.js";
+
+vi.mock("../src/auth/oidc_client.js", async load => ({
+  ...(await load<typeof import("../src/auth/oidc_client.js")>()),
+  finishOidcLogin: async () => ({ subject: "google-subject", email: "google@example.test", emailVerified: true, name: "Google User" }),
+}));
 
 let database: IsolatedPostgres;
 beforeAll(async () => { database = await openIsolatedPostgres(); }, 60_000);
@@ -30,8 +37,8 @@ const upgradeMatrix = {
     expected: ["owner@example.test", null, null],
   },
   noLogin: { setup: ["development", "production"], request: {}, expected: ["owner@local", null] },
-  google: { setup: "google", request: "/api/auth/google/callback?code=code&state=test-state", expected: "google@example.test" },
-  googleNoRow: { install: "Google with only owner@local", before: "login succeeds with empty restricted access", after: "login refused with no_user", recovery: "temporarily disable legacy Google, configure password and JWT, sign in as owner@local and add the user, or register Google as OIDC after PR 4" },
+  google: { setup: "oidc", request: "/api/auth/oidc/provider/callback?code=code&state=test-state", expected: "google@example.test" },
+  googleNoRow: { install: "Google with only owner@local", after: "OIDC login refuses unknown email", recovery: "register provider and link a verified existing email" },
   folders: { setup: [["parent"], []], request: ["parent", "child", "other"], expected: [[true, true, false], [true, true, true]] },
   pagesAndWorker: { setup: "pages@example.test", request: "/api/pages", expected: "existing-page" },
 } as const;
@@ -44,15 +51,16 @@ describe("existing dashboard login and Pages", () => {
     const app = Fastify();
     try {
       await isolated.sql`INSERT INTO users (email, is_admin) VALUES ('owner@local', true)`;
-      const repository = createLiveAdminUsersRepository({ sqlResolver: { resolveSql: async () => isolated.sql } as never });
-      const configProvider = configWith({ environment: "production", google_client_id: "client", allowed_email: "missing@example.test", jwt_secret: "test-secret" });
-      const jwt = createLiveAuthJwtHelper({ configProvider });
+      const identities = createOidcIdentityRepository({ resolveSql: async () => isolated.sql } as never);
+      const providers = createOidcProviderRepository({ resolveSql: async () => isolated.sql } as never);
+      const provider = await providers.create({ name: "Google", issuer: "https://accounts.google.com", clientId: "client", clientSecret: "secret", enabled: true });
+      const jwt = createLiveAuthJwtHelper({ configProvider: configWith({ jwt_secret: "test-secret" }) });
       registerAuthRoutes(app, {
-        configProvider: { getConfig: () => ({ loginMode: "google", devModeEnabled: false, dashboardAdminPasswordSha256: "", googleClientId: "client", googleClientSecret: "secret", callbackUrl: "/api/auth/google/callback", jwtSecretConfigured: true }) },
-        jwt, authorizeUser: createActiveAuthUserAuthorizer(configProvider, repository), resolveTokenAccess: async () => ({ ok: true }),
-        nativeVerifier: async () => ({}), httpClient: { post: async () => ({ statusCode: 200, body: { access_token: "test" } }), get: async () => ({ statusCode: 200, body: { email: "missing@example.test" } }) },
+        configProvider: { getConfig: () => ({ loginMode: "none", devModeEnabled: false, dashboardAdminPasswordSha256: "", jwtSecretConfigured: true }) },
+        oidc: { providers, identities, jwt, admin: { currentEmail: () => null, isAdminEmail: () => false } },
+        jwt, resolveTokenAccess: async () => ({ ok: true }), httpClient: { post: async () => ({ statusCode: 500, body: {} }), get: async () => ({ statusCode: 500, body: {} }) },
       });
-      const response = await app.inject({ url: "/api/auth/google/callback?code=code&state=test-state", headers: { cookie: "soul_oauth_state=test-state" } });
+      const response = await app.inject({ url: `/api/auth/oidc/${provider.id}/callback?code=code&state=test-state`, headers: { cookie: "soul_oidc_state=test-state; soul_oidc_verifier=test-verifier" } });
       expect(response.statusCode).toBe(302);
       expect(response.headers.location).toContain("error=no_user");
       expect(response.headers["set-cookie"]).toBeUndefined();
@@ -64,20 +72,25 @@ describe("existing dashboard login and Pages", () => {
     if (setup === "password") await database.sql`DELETE FROM users WHERE email = 'owner@local'`;
     else await database.sql`INSERT INTO users (email, is_admin) VALUES (${expected}, true) ON CONFLICT (email) DO NOTHING`;
     const repository = createLiveAdminUsersRepository({ sqlResolver: { resolveSql: async () => database.sql } as never });
-    const configProvider = configWith({ jwt_secret: "test-secret", environment: "production", google_client_id: setup === "google" ? "client" : "", dashboard_admin_password: setup === "password" ? "password" : "" });
+    const configProvider = configWith({ jwt_secret: "test-secret", environment: "production", dashboard_admin_password: setup === "password" ? "password" : "" });
     const jwt = createLiveAuthJwtHelper({ configProvider });
-    const users = createLiveAuthenticatedUserResolvers({ configProvider, jwt });
-    const access = createLiveDashboardAccessProvider({ configProvider, jwt, repository, nodeCredentials: null });
+    const hasOidc = async () => setup === "oidc";
+    const users = createLiveAuthenticatedUserResolvers({ configProvider, jwt, hasOidc });
+    const access = createLiveDashboardAccessProvider({ configProvider, jwt, repository, nodeCredentials: null, hasOidc });
     const app = Fastify();
-    registerProductionAuthGuard(app, { resolveTokenAccess: createLiveAuthTokenResolver({ configProvider, jwt, nodeCredentials: null }) });
+    registerProductionAuthGuard(app, { resolveTokenAccess: createLiveAuthTokenResolver({ configProvider, jwt, nodeCredentials: null, hasOidc }) });
+    const providers = createOidcProviderRepository({ resolveSql: async () => database.sql } as never);
+    const identities = createOidcIdentityRepository({ resolveSql: async () => database.sql } as never);
+    const provider = setup === "oidc" ? await providers.create({ name: "Google", issuer: "https://accounts.google.com", clientId: "client", clientSecret: "secret", enabled: true }) : null;
     registerAuthRoutes(app, {
-      configProvider: { getConfig: () => ({ loginMode: setup, devModeEnabled: false,
+      configProvider: { getConfig: () => ({ loginMode: setup === "password" ? "password" : "none", devModeEnabled: false,
         dashboardAdminPasswordSha256: createHash("sha256").update("password").digest("hex"),
-        googleClientId: "client", googleClientSecret: "secret", callbackUrl: "/api/auth/google/callback", jwtSecretConfigured: true }) },
+        jwtSecretConfigured: true }) },
+      ...(provider ? { oidc: { providers, identities, jwt, admin: { currentEmail: () => null, isAdminEmail: () => false } } } : {}),
       jwt, ensureLocalOwner: createLocalOwnerEnsurer({ resolveSql: async () => database.sql } as never),
       userPayloadExtra: access.userPayloadExtra,
       authorizeUser: async user => await repository.findUserByEmail(user.email) ? null : "no_user",
-      resolveTokenAccess: async () => ({ ok: true }), nativeVerifier: async () => ({}),
+      resolveTokenAccess: async () => ({ ok: true }),
       httpClient: { post: async () => ({ statusCode: 200, body: { access_token: "test" } }),
         get: async () => ({ statusCode: 200, body: { email: "google@example.test" } }) },
     });
@@ -95,7 +108,7 @@ describe("existing dashboard login and Pages", () => {
     try {
       const response = setup === "password"
         ? await app.inject({ method: "POST", url: request, payload: { password: "password" } })
-        : await app.inject({ method: "GET", url: request, headers: { cookie: "soul_oauth_state=test-state" } });
+        : await app.inject({ method: "GET", url: request.replace("/provider/", `/${provider!.id}/`), headers: { cookie: "soul_oidc_state=test-state; soul_oidc_verifier=test-verifier" } });
       expect(response.statusCode).toBe(setup === "password" ? 200 : 302);
       const setCookie = response.headers["set-cookie"];
       const cookies = Array.isArray(setCookie) ? setCookie : [setCookie ?? ""];
@@ -114,7 +127,7 @@ describe("existing dashboard login and Pages", () => {
   it("allows an existing non-admin to list Pages", async () => {
     const { setup, request, expected } = upgradeMatrix.pagesAndWorker;
     await database.sql`INSERT INTO users (email, is_admin) VALUES (${setup}, false) ON CONFLICT (email) DO NOTHING`;
-    const configProvider = configWith({ jwt_secret: "test-secret", environment: "production", google_client_id: "client" });
+    const configProvider = configWith({ jwt_secret: "test-secret", environment: "production", dashboard_admin_password: "password" });
     const jwt = createLiveAuthJwtHelper({ configProvider });
     const users = createLiveAuthenticatedUserResolvers({ configProvider, jwt });
     const repository = createLiveAdminUsersRepository({ sqlResolver: { resolveSql: async () => database.sql } as never });
@@ -183,7 +196,7 @@ describe("existing non-admin folder access", () => {
     });
     const provider = createLiveDashboardAccessProvider({
       repository, nodeCredentials: null, cacheTtlMs: 0,
-      configProvider: configWith({ environment: "production", google_client_id: "test-client" }),
+      configProvider: configWith({ environment: "production", dashboard_admin_password: "password" }),
       jwt: { issueToken: async () => "unused", verifyToken: async () => ({ email: "member@example.test" }) },
     });
     const access = await provider.resolveAccess({ headers: { cookie: "soul_dashboard_auth=test" } } as FastifyRequest);
