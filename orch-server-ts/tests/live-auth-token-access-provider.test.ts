@@ -36,7 +36,6 @@ describe("live auth token access resolver", () => {
       configProvider: configWith({
         auth_bearer_token: "service-token",
         environment: "production",
-        google_client_id: "google-client",
         jwt_secret: "jwt-secret",
       }),
       jwt,
@@ -54,7 +53,6 @@ describe("live auth token access resolver", () => {
       configProvider: configWith({
         auth_bearer_token: "",
         environment: "production",
-        google_client_id: "google-client",
         jwt_secret: "jwt-secret",
       }),
       jwt: jwtVerifier(),
@@ -64,7 +62,6 @@ describe("live auth token access resolver", () => {
       configProvider: configWith({
         auth_bearer_token: "",
         environment: "development",
-        google_client_id: "google-client",
         jwt_secret: "jwt-secret",
       }),
       jwt: jwtVerifier(),
@@ -110,10 +107,10 @@ describe("live auth token access resolver", () => {
     const jwt = jwtVerifier("dashboard-jwt");
     const resolver = createLiveAuthTokenResolver({
       nodeCredentials: null,
+      hasOidc: async () => true,
       configProvider: configWith({
         auth_bearer_token: "service-token",
         environment: "production",
-        google_client_id: "google-client",
         jwt_secret: "jwt-secret",
       }),
       jwt,
@@ -135,10 +132,10 @@ describe("live auth token access resolver", () => {
     }));
     const resolver = createLiveAuthTokenResolver({
       nodeCredentials: null,
+      hasOidc: async () => true,
       configProvider: configWith({
         auth_bearer_token: "service-token",
         environment: "production",
-        google_client_id: "google-client",
         jwt_secret: "jwt-secret",
       }),
       jwt,
@@ -157,10 +154,10 @@ describe("live auth token access resolver", () => {
     const jwt = jwtVerifier("dashboard-jwt");
     const resolver = createLiveAuthTokenResolver({
       nodeCredentials: null,
+      hasOidc: async () => true,
       configProvider: configWith({
         auth_bearer_token: "",
         environment: "production",
-        google_client_id: "google-client",
         jwt_secret: "jwt-secret",
       }),
       jwt,
@@ -176,7 +173,7 @@ describe("live auth token access resolver", () => {
     expect(jwt.verifyToken).toHaveBeenCalledTimes(1);
   });
 
-  it("accepts the password login cookie in password mode and keeps Bearer for Google mode", async () => {
+  it("accepts the password login cookie and keeps service Bearer authorization", async () => {
     const jwt = jwtVerifier("dashboard-jwt");
     const resolver = createLiveAuthTokenResolver({
       nodeCredentials: null,

@@ -7,10 +7,11 @@ import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 enableReactAct();
 
 it("shows a callback URL before credentials are entered and preserves it when saved", async () => {
-  const callback = "https://soul.example/api/auth/oidc/123/callback";
+  const id = "11111111-1111-4111-8111-111111111111";
+  const callback = `https://soul.example/api/auth/oidc/${id}/callback`;
   const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).endsWith("/new")) return Response.json({ id: "123", callbackUrl: callback });
-    if (init?.method === "POST") return Response.json({ id: "123", callbackUrl: callback });
+    if (String(input).endsWith("/new")) return Response.json({ id, callbackUrl: callback });
+    if (init?.method === "POST") return Response.json({ id, callbackUrl: callback });
     return Response.json({ providers: [] });
   });
   const { container, root } = createDomView();
@@ -25,7 +26,7 @@ it("shows a callback URL before credentials are entered and preserves it when sa
     }
     await act(async () => document.querySelector<HTMLFormElement>("#oidc-provider-form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     const sent = JSON.parse(String(request.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body));
-    expect(sent.id).toBe("123");
+    expect(sent.id).toBe(id);
     expect(sent.callbackUrl).toBe(callback);
   } finally { await act(async () => root.unmount()); container.remove(); }
 });

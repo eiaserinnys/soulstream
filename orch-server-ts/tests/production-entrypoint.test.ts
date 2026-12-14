@@ -48,6 +48,7 @@ describe("production orchestrator entrypoint", () => {
     const schemaQuery = vi.fn(async (strings: TemplateStringsArray, ...args: unknown[]) => {
       const statement = strings.join(" ");
       if (statement.includes("FROM schema_migrations")) return [databaseSchema];
+      if (statement.includes("FROM oidc_providers")) return [];
       if (statement.includes("FROM node_credentials")) {
         nodeCredentialQueries.push(statement);
         return [];

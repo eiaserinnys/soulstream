@@ -55,9 +55,12 @@ export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }
   };
   const remove = async (provider: Provider) => {
     if (!window.confirm(t("auth.providers.deleteConfirm"))) return;
-    const response = await request(`/api/admin/oidc-providers/${encodeURIComponent(provider.id)}`, { method: "DELETE", credentials: "same-origin" });
-    if (!response.ok) { setError(t("auth.providers.error")); return; }
-    await load();
+    setError(null);
+    try {
+      const response = await request(`/api/admin/oidc-providers/${encodeURIComponent(provider.id)}`, { method: "DELETE", credentials: "same-origin" });
+      if (!response.ok) throw new Error(t("auth.providers.error"));
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
   };
   return <div className="flex min-h-[420px] flex-col gap-3">
     <div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">{t("auth.providers.title")}</h3><p className="text-xs text-muted-foreground">{t("auth.providers.description")}</p></div><Button size="sm" onClick={() => void create()}>{t("auth.providers.add")}</Button></div>

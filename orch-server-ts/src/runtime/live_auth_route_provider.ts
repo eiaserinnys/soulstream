@@ -127,15 +127,17 @@ export function createLiveAuthTokenResolver(
         optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
     });
     const loginMode = loginMethods[0]!;
+    const service = verifyServiceBearerAuthorization(request.headers.authorization, { configuredToken: configuredBearer ?? "", environment, nodeCredentials: options.nodeCredentials });
+    if (environment.toLowerCase() === "production" && !request.headers.authorization && !request.headers.cookie && !request.headers["tailscale-user-login"]) {
+      return service.ok ? { ok: true } : serviceBearerFailure(service);
+    }
+    if (service.ok && !service.developmentBypass) return { ok: true };
     const oidcEnabled = await options.hasOidc?.() ?? false;
-
-    const bearer = verifyServiceBearer(
-      request,
-      configuredBearer ?? "",
-      environment,
-      options.nodeCredentials,
-      oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale"),
-    );
+    const bearer: AuthTokenAccessResult = service.ok
+      ? oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale")
+        ? serviceBearerFailure({ ok: false, reason: "missing", statusCode: 401 })
+        : { ok: true }
+      : serviceBearerFailure(service);
     if (bearer.ok) {
       if (!oidcEnabled && loginMode === "none" && !configuredBearer && environment.toLowerCase() !== "production" && options.resolveDashboardUser) {
         if (options.isNoLoginAllowed && !await options.isNoLoginAllowed()) return { ok: false, detail: "Authentication required", statusCode: 401 };
@@ -323,27 +325,6 @@ function constantTimeStringEqual(left: string, right: string): boolean {
   const rightBuffer = Buffer.from(right);
   if (leftBuffer.length !== rightBuffer.length) return false;
   return timingSafeEqual(leftBuffer, rightBuffer);
-}
-
-function verifyServiceBearer(
-  request: Parameters<AuthTokenResolver>[0],
-  configuredBearer: string,
-  environment: string,
-  nodeCredentials: NodeCredentialResolver | null,
-  rejectDevelopmentBypass: boolean,
-): AuthTokenAccessResult {
-  const verification = verifyServiceBearerAuthorization(
-    request.headers.authorization,
-    {
-      configuredToken: configuredBearer,
-      environment,
-      nodeCredentials,
-    },
-  );
-  if (verification.ok && verification.developmentBypass && rejectDevelopmentBypass) {
-    return serviceBearerFailure({ ok: false, reason: "missing", statusCode: 401 });
-  }
-  return verification.ok ? { ok: true } : serviceBearerFailure(verification);
 }
 
 type AuthTokenAccessResult = Awaited<ReturnType<AuthTokenResolver>>;
