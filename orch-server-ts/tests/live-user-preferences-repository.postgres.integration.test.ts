@@ -15,9 +15,6 @@ describe("live user preferences repository PostgreSQL integration", () => {
   beforeAll(async () => {
     harness = await createPagePostgresHarness();
     await harness.sql.unsafe(`
-      CREATE TABLE users (
-        email TEXT PRIMARY KEY
-      );
       CREATE TABLE user_preferences (
         email TEXT PRIMARY KEY REFERENCES users(email) ON DELETE CASCADE,
         prefs JSONB NOT NULL DEFAULT '{}'::jsonb,
