@@ -3,6 +3,18 @@ import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 /** Resolve an existing identity first; email is used only for the first link. */
 export function createOidcIdentityRepository(sqlResolver: LiveDbSqlResolver) {
   return {
+    async link(userId: string, issuer: string, subject: string, email: string | undefined): Promise<boolean> {
+      const sql = await sqlResolver.resolveSql();
+      const rows = await sql`
+        INSERT INTO user_identities (user_id, provider, issuer, subject, email_at_link, last_login_at)
+        SELECT id, 'oidc', ${issuer}, ${subject}, ${email ?? null}, NOW()
+        FROM users WHERE id = ${userId} AND disabled = FALSE
+        ON CONFLICT (provider, issuer, subject) DO UPDATE SET last_login_at = NOW()
+        WHERE user_identities.user_id = EXCLUDED.user_id
+        RETURNING user_id
+      `;
+      return rows.length > 0;
+    },
     async login(issuer: string, subject: string, email: string | undefined, emailVerified: boolean): Promise<string | null> {
       const sql = await sqlResolver.resolveSql();
       const existing = await sql`
