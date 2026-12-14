@@ -12,7 +12,8 @@ from card2120_desk_fixtures import desk_cards
 from card2120_desk_page import IMAGES_READY, UNREAD, detail, note, open_task_list, prepare as prepare_desk, settled, task_list
 from card2120_desk_probe import CARD_DETAIL, COVERED
 from card2520_c_stream_probe import (BUBBLES, CAPTURE_ES, CHECK_ITEM_TEXT, CLIPPED, FLOATERS, OLDER, RECENT,
-                                     STICKY_RECOLLAPSE, chapter, comment, expand, pane, report, scroll_state, session)
+                                     STICKY_RECOLLAPSE, chapter, comment, expect_task_list_ready, expand, pane, report,
+                                     scroll_state, session)
 from settings_i18n import start_vite
 from settings_toolbar_fakes import SESSION_ID, SUMMARY
 
@@ -125,7 +126,7 @@ def prepare(page, ctx, mode="full"):
                  for entry in detail_for(mode)["sessions"]]
     page.route("**/api/sessions?**", lambda route: route.fulfill(json={"sessions": summaries, "total": len(summaries)}))
     page.goto(f"{ctx['base_url']}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
-    expect(page.get_by_role("button", name="작업 목록", exact=True)).to_be_enabled(timeout=120000)
+    expect_task_list_ready(page)
     open_task_list(page)
     task_list(page).locator(f'[data-card-id="{CARD}"]').click()
     settled(page)

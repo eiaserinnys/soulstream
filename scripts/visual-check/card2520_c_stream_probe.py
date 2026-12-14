@@ -135,6 +135,17 @@ def detail_for(mode):
     return value
 
 
+def expect_task_list_ready(page):
+    button = page.get_by_role("button", name="작업 목록", exact=True)
+    try:
+        expect(button).to_be_enabled(timeout=60000)
+    except AssertionError:
+        page.reload()
+        page.wait_for_load_state("networkidle")
+        expect(button).to_be_enabled(timeout=120000)
+    return button
+
+
 def prepare(page, ctx, mode="full"):
     fake = prepare_desk(page, ctx, desk_cards(), UNREAD, ctx["width"])
     fake.older_fail = False
@@ -164,7 +175,7 @@ def prepare(page, ctx, mode="full"):
                  for item in detail_for(mode)["sessions"]]
     page.route("**/api/sessions?**", lambda route: route.fulfill(json={"sessions": summaries, "total": len(summaries)}))
     page.goto(f"{ctx['base_url']}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
-    expect(page.get_by_role("button", name="작업 목록", exact=True)).to_be_enabled(timeout=120000)
+    expect_task_list_ready(page)
     open_task_list(page)
     task_list(page).locator(f'[data-card-id="{CARD}"]').click()
     if mode == "detail-loading":
