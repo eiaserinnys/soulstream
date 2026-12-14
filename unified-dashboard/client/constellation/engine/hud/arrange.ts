@@ -25,7 +25,7 @@ export function arrangeSessions(hud: HudState, obstacles: { x: number; y: number
   const cx = hud.centerOffsetX;
   const cy = hud.originY;
   const half = Math.min(cx - hud.leftEdge, hud.rightEdge - cx);
-  const rx = small ? Math.floor((half - 28) / 2) : Math.min(118, Math.floor((half - 155) / 2));
+  const rx = small ? Math.floor((half - 28) / 2) : Math.min(118, Math.max(52, Math.floor((half - 155) / 2)));
   const ry = hud.orbits[0]!.b.offsetHeight / 2;
   const dx = half - rx - 14;
   const slots: Slot[] = [];

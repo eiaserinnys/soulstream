@@ -239,8 +239,17 @@ PERF_SCRIPT = """(() => {
 })();"""
 
 
-def prepare(page, ctx, fake, *, width=1440, height=900):
+PAS_NATIVE_SCRIPT = """(() => { const Probe = window.EventSource; const N = window.__NativeES;
+  function ES(url, o) { if (String(url).includes('perf-pas-')) return new N(url, o); return new Probe(url, o); }
+  ES.prototype = N.prototype; ES.CONNECTING = 0; ES.OPEN = 1; ES.CLOSED = 2; window.EventSource = ES; })();"""
+
+
+def prepare(page, ctx, fake, *, width=1440, height=900, pas_native=False):
+    if pas_native:
+        page.add_init_script("window.__NativeES = window.EventSource;")
     page.add_init_script(PERF_SCRIPT)
+    if pas_native:
+        page.add_init_script(PAS_NATIVE_SCRIPT)
     from card2571_index_probe import NODE_STREAM_SCRIPT
     from card2120_desk_page import NO_SERVICE_WORKER
     page.add_init_script(NO_SERVICE_WORKER)
@@ -258,8 +267,8 @@ localStorage.setItem("soulstream:card-status-seen:v1:qa@example.test", {json.dum
     page.emulate_media(color_scheme="dark", reduced_motion="no-preference")
 
 
-def open_app(page, ctx, fake, *, width=1440, height=900):
-    prepare(page, ctx, fake, width=width, height=height)
+def open_app(page, ctx, fake, *, width=1440, height=900, pas_native=False):
+    prepare(page, ctx, fake, width=width, height=height, pas_native=pas_native)
     page.goto(f"{ctx['base_url']}/constellation", wait_until="domcontentloaded", timeout=120000)
     page.wait_for_selector(INDEX, timeout=120000)
     page.wait_for_function("() => window.__perf && window.__perf.catalog.length > 0", timeout=120000)

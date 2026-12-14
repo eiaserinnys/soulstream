@@ -4,12 +4,12 @@
 python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run \
     unified-dashboard/scripts/visual-check/card2571_perf_shots.py \
     --out .local/tmp/card2571/card2571-perf/shots/probe-a \
-    --widths 1440,1024 --themes dark --only overview,detail99,detail400
+    --widths 1440,1280,1024 --themes dark --only overview,detail99,detail400
 
 python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run \
     unified-dashboard/scripts/visual-check/card2571_perf_shots.py \
     --out .local/tmp/card2571/card2571-perf/shots/probe-b \
-    --widths 1440,1024 --themes dark --only detail400-updated,detail400-outside,paused-card
+    --widths 1440,1280,1024 --themes dark --only detail99-max,detail400-updated,detail400-outside,paused-card
 """
 from __future__ import annotations
 
@@ -50,8 +50,6 @@ ALLOW = [
      "why": "카드(spring) 레이블이 상단 툴스트립·검색 위로 그려지는 것은 r22 장면 배치상 성능 변경 전부터의 동작. 위성 레이블(.lbl.orb) 겹침은 measure에서 0으로 확인. 대상 밖 기존 결함."},
     {"rule": "overlap", "selector": ".constellation-hud .lbl *",
      "why": "위와 같은 카드 레이블 내부 글자. 대상 밖 기존 결함."},
-    {"rule": "overlap", "selector": ".v3-frame-loading-label",
-     "why": "카드 상세·정지 상태의 접힌 PAS 도크 본문 불러오기 안내가 은하 카드 레이블 뒤에 있다. 도크(chrome #2929)는 열려 있지 않을 때 pointer-events: none이라 screen_probe의 elementsFromPoint가 도크를 건너뛰고, 도크 아래 가려진 레이블을 가림 원인으로 보고한다(캡처에는 도크 위에 안내 글자만 보임). 대상 밖 기존 결함."},
 ]
 
 SERVER = None
@@ -76,6 +74,7 @@ METRICS = """() => {
     shown: visible.map(label => label.dataset.sid).filter(Boolean),
     legendOverlaps: legendBox ? visible.filter(label => hit(box(label), legendBox)).map(label => label.dataset.sid) : [],
     labels: visible.map(label => {
+      const rect = label.getBoundingClientRect();
       const content = label.querySelector('.readout') || label;
       const last = label.querySelector('.last');
       const lineHeight = last ? parseFloat(getComputedStyle(last).lineHeight) : 0;
@@ -83,7 +82,8 @@ METRICS = """() => {
       return {
         sid: label.dataset.sid || null,
         box: box(label),
-        overflow: Math.round((content.getBoundingClientRect().bottom - label.getBoundingClientRect().bottom) * 10) / 10,
+        width: Math.round(rect.width * 10) / 10,
+        overflow: Math.round((content.getBoundingClientRect().bottom - rect.bottom) * 10) / 10,
         lastLines: lastBox && lineHeight ? Math.round((lastBox.height / lineHeight) * 10) / 10 : null,
       };
     }),
@@ -98,6 +98,7 @@ def scenario(probe):
 
     probe.state("overview", overview, widths=[1440, 1024], themes=["dark"], allow=ALLOW)
     probe.state("detail99", detail99, widths=[1440, 1024], themes=["dark"], allow=ALLOW)
+    probe.state("detail99-max", detail99_max, widths=[1280], themes=["dark"], allow=ALLOW)
     probe.state("detail400", detail400, widths=[1440, 1024], themes=["dark"], allow=ALLOW)
     probe.state("detail400-updated", detail400_updated, widths=[1440, 1024], themes=["dark"], allow=ALLOW)
     probe.state("detail400-outside", detail400_outside, widths=[1440, 1024], themes=["dark"], allow=ALLOW)
@@ -107,7 +108,8 @@ def scenario(probe):
 def open_shape(page, ctx, shape, *, pause=False):
     fake = PerfFake(shape)
     page.set_viewport_size({"width": ctx["width"], "height": 900})
-    P.open_app(page, {"base_url": URL, "theme": ctx["theme"]}, fake, width=ctx["width"], height=900)
+    P.open_app(page, {"base_url": URL, "theme": ctx["theme"]}, fake, width=ctx["width"], height=900, pas_native=True)
+    page.wait_for_timeout(2500)
     if pause:
         P.pause(page)
         page.wait_for_timeout(600)
@@ -143,6 +145,7 @@ def measure(page, ctx, *, orbits=None, selected=None):
     for item in metrics["labels"]:
         for rect in obstacles:
             assert not overlap(item["box"], rect), (where, "위성 레이블과 칸 겹침", item, rect)
+        assert item["width"] >= 104, (where, "위성 레이블 폭 104px 미만", item)
         assert item["overflow"] <= 0.5, (where, "레이블 내용이 상자 아래로 넘침", item)
         assert item["lastLines"] is not None and item["lastLines"] <= 1, (where, "메시지 줄이 한 줄이 아님", item)
     if orbits is not None:
@@ -163,6 +166,31 @@ def detail99(page, ctx):
     open_shape(page, ctx, "R", pause=True)
     P.select_card(page, *CARDS["R"])
     page.wait_for_timeout(1000)
+    measure(page, ctx)
+
+
+def drag_handle(page, testid, dx):
+    handle = page.get_by_test_id(testid)
+    box = handle.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for index in range(1, 13):
+        page.mouse.move(x + dx * index / 12, y)
+        page.wait_for_timeout(16)
+    page.mouse.up()
+
+
+def detail99_max(page, ctx):
+    open_shape(page, ctx, "R", pause=True)
+    P.select_card(page, *CARDS["R"])
+    page.wait_for_timeout(1500)
+    drag_handle(page, "ci-resizer-left", 200)
+    drag_handle(page, "ci-resizer-right", -300)
+    page.mouse.move(4, 4)
+    page.wait_for_timeout(1500)
+    assert page.get_by_test_id("ci-resizer-left").get_attribute("aria-valuenow") == "380", "왼쪽 칸 최대 폭 미달"
+    assert page.get_by_test_id("ci-resizer-right").get_attribute("aria-valuenow") == "520", "오른쪽 칸 최대 폭 미달"
     measure(page, ctx)
 
 
