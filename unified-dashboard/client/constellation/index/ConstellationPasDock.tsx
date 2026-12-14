@@ -15,6 +15,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
   listing,
   chat,
   expanded,
+  rightOpen,
   cardDetailOpen,
   onExpandedChange,
   onPick,
@@ -26,6 +27,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
   listing: ConstellationPasListing;
   chat: PasChatState;
   expanded: boolean;
+  rightOpen: boolean;
   cardDetailOpen: boolean;
   onExpandedChange(expanded: boolean): void;
   onPick(): void;
@@ -70,7 +72,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [expanded]);
+  }, [expanded, rightOpen, cardDetailOpen]);
 
   useLayoutEffect(() => {
     if (expanded || !cardDetailOpen) {
@@ -121,7 +123,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
       data-expanded={expanded ? "true" : "false"}
       aria-label={t("ui.constellationIndex.pasSection")}
       style={expanded && expandedTop !== null ? { top: `${expandedTop}px` } : undefined}
-      onFocusCapture={() => onExpandedChange(true)}
+      onFocusCapture={listing.error ? undefined : () => onExpandedChange(true)}
     >
       {expanded && <div className="ci-dock-obstacle is-full" data-obstacle aria-hidden="true" />}
       <header className="ci-dock-head" data-camera-guard data-obstacle onClick={() => onExpandedChange(true)}>

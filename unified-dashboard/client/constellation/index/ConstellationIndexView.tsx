@@ -322,6 +322,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
 
   if (isMobile) return <ConstellationMobile />;
 
+  const rightOpen = inspectorOpen || Boolean(notice.feedback);
   const filesVisible = inspectorOpen && files.open && !selectedCardId && !selectedSessionId && !pasSelected;
   const closeCard = () => {
     clearSelection();
@@ -351,7 +352,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         data-surface={SURFACE}
         data-testid="constellation-index"
         data-left={leftCollapsed ? "false" : "true"}
-        data-right={inspectorOpen || notice.feedback ? "true" : "false"}
+        data-right={rightOpen ? "true" : "false"}
         data-card-detail={selectedCardId ? "true" : "false"}
       >
         <div className="constellation-stage">
@@ -452,6 +453,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           listing={pas}
           chat={pasChat}
           expanded={dockExpanded}
+          rightOpen={rightOpen}
           cardDetailOpen={Boolean(selectedCardId)}
           onExpandedChange={setDockExpanded}
           onPick={() => setPasPickerOpen(true)}

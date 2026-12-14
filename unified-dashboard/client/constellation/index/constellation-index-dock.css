@@ -62,6 +62,7 @@
   pointer-events: none;
 }
 
+.constellation-index .ci-pas-dock.ci-dock:not(.is-open) .ci-dock-body > .ci-note,
 .constellation-index .ci-pas-dock.ci-dock:not(.is-open) .ci-dock-head,
 .constellation-index .ci-pas-dock.ci-dock:not(.is-open) .ci-dock-body [data-slot="chat-composer-anchor"] {
   pointer-events: auto;

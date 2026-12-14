@@ -817,6 +817,57 @@ def log_align(page, ctx):
     return page.get_by_test_id("ci-pas-dock")
 
 
+def expanded_panel(page, ctx, via_row):
+    open_index(page, ctx, IndexFake())
+    before = expand_by_input(page)
+    if via_row:
+        session_row(page, CARD_SESSION).click()
+        expect(page.get_by_test_id("ci-card-detail")).to_be_visible(timeout=60000)
+    else:
+        open_right(page)
+    seen = dock_boxes(page)
+    floor = tool_floor(page, seen["dock"])
+    hit = picker_hit(page)
+    gap = seen["dock"]["top"] - floor
+    print(f"MEASURE expanded-panel {ctx['width']} row={via_row} gap={gap} picker={hit}")
+    assert seen["expanded"] == "true" and gap >= 24 and hit["hit"], (gap, hit)
+    assert seen["dock"]["bottom"] == before["dock"]["bottom"]
+    page.mouse.move(4, 4)
+
+
+def pas_note(page, ctx, state):
+    page.add_init_script("""
+      const request = window.fetch;
+      window.pasCalls = 0;
+      window.pasState = '%s';
+      window.fetch = async (input, init) => {
+        const url = new URL(input.url ?? input, location.href);
+        if (url.pathname === '/api/persistent-sessions' && (init?.method ?? input.method ?? 'GET') === 'GET') {
+          window.pasCalls++;
+          if (window.pasState === 'loading') return new Promise(() => {});
+          if (window.pasState === 'error') return Response.json({detail: 'boom'}, {status: 500});
+        }
+        return request(input, init);
+      };
+    """ % state)
+    open_index(page, ctx, IndexFake())
+    note = page.locator(f"{DOCK} .ci-note")
+    target = note.locator("button") if state == "error" else note
+    expect(target).to_be_visible(timeout=20000)
+    assert target.evaluate("""el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }"""), target.evaluate("el => getComputedStyle(el).pointerEvents")
+    if state == "error":
+        before = page.evaluate("window.pasCalls")
+        page.evaluate("window.pasState = 'ready'")
+        target.click()
+        expect(page.locator(f'{DOCK} [data-slot="chat-input-composer"]')).to_be_visible()
+        wait_dock_messages(page, minimum=1)
+        assert page.evaluate("window.pasCalls") == before + 1, (before, page.evaluate("window.pasCalls"))
+        print(f"MEASURE pas-error {ctx['width']} calls={before}->{before + 1}")
+
+
 def scenario(probe):
     if probe.base_url is None:
         process, base = start_vite()
@@ -824,6 +875,11 @@ def scenario(probe):
         probe.base_url = base
     probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce")
     desktop = [1440, 1024, 768]
+    for name, action in [("expanded-via-toggle", lambda p, c: expanded_panel(p, c, False)),
+                         ("expanded-via-row", lambda p, c: expanded_panel(p, c, True)),
+                         ("pas-error", lambda p, c: pas_note(p, c, "error")),
+                         ("pas-loading", lambda p, c: pas_note(p, c, "loading"))]:
+        probe.state(name, action, widths=desktop, themes=["dark"], allow=CHROME)
     probe.state("overview", overview, widths=desktop, themes=["dark"], allow=CHROME)
     probe.state("left-max", left_max, widths=[1440], themes=["dark"], allow=CHROME)
     probe.state("left-min", left_min, widths=[1440], themes=["dark"], allow=CHROME)
