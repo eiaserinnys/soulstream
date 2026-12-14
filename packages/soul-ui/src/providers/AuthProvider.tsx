@@ -48,6 +48,7 @@ export interface AuthContextValue {
   /** 설치 비밀번호 로그인 사용 가능 여부 (서버 플래그 기반) */
   passwordLoginEnabled: boolean;
   tailscaleAuthEnabled: boolean;
+  oidcProviders: Array<{ id: string; name: string }>;
   /** 인증 완료 여부 */
   isAuthenticated: boolean;
   /** 현재 사용자 정보 */
@@ -113,6 +114,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [devModeEnabled, setDevModeEnabled] = useState(false);
   const [passwordLoginEnabled, setPasswordLoginEnabled] = useState(false);
   const [tailscaleAuthEnabled, setTailscaleAuthEnabled] = useState(false);
+  const [oidcProviders, setOidcProviders] = useState<Array<{ id: string; name: string }>>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const isAuthenticatedRef = useRef(false);
@@ -236,6 +238,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setDevModeEnabled(config.devModeEnabled ?? false);
         setPasswordLoginEnabled(config.passwordLoginEnabled ?? false);
         setTailscaleAuthEnabled(config.tailscaleAuthEnabled ?? false);
+        setOidcProviders(config.oidcProviders ?? []);
 
         if (config.authEnabled) {
           const status = boot?.status ?? await readAuthJson("/api/auth/status", "Status");
@@ -291,6 +294,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         devModeEnabled,
         passwordLoginEnabled,
         tailscaleAuthEnabled,
+        oidcProviders,
         isAuthenticated,
         user,
         refreshAuthStatus,

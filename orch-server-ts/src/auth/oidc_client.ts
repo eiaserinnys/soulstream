@@ -32,10 +32,14 @@ export async function finishOidcLogin(provider: OidcProviderCredentials, callbac
   }, { redirect_uri: callbackUrl });
   const claims = tokens.claims();
   if (!claims?.sub) throw new Error("OIDC ID token has no subject");
+  const userInfo = (!claims.email || claims.email_verified === undefined) && tokens.access_token
+    && config.serverMetadata().userinfo_endpoint
+    ? await oidc.fetchUserInfo(config, tokens.access_token, claims.sub)
+    : undefined;
   return {
     subject: claims.sub,
-    email: typeof claims.email === "string" ? claims.email : undefined,
-    emailVerified: claims.email_verified === true,
-    name: typeof claims.name === "string" ? claims.name : undefined,
+    email: typeof userInfo?.email === "string" ? userInfo.email : typeof claims.email === "string" ? claims.email : undefined,
+    emailVerified: userInfo ? userInfo.email_verified === true : claims.email_verified === true,
+    name: typeof userInfo?.name === "string" ? userInfo.name : typeof claims.name === "string" ? claims.name : undefined,
   };
 }
