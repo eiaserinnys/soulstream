@@ -79,6 +79,31 @@ describe("folder-board-custom-view MCP roundtrip", () => {
       if (name === "browse_folder") expect(items(next).find(item => item.agent_session_id === "header-session")?.agent?.name).toBe("라온빈");
     } finally { h.distinguishRemoteNames(false); }
   });
+  it("creates documents with an exact ID and replays identical requests", async () => {
+    await h.seed();
+    const args = {
+      folder_id: "00000000-0000-4000-8000-000000000001",
+      document_id: "decision:example",
+      title: "Decision",
+      body: "Original content",
+    };
+    const create = (input: Record<string, unknown>) => h.call("create_markdown_document", input, context);
+    const first = await create(args);
+    expect(first.structuredContent).toMatchObject({
+      document: { id: args.document_id, body: args.body },
+      boardItem: { itemId: args.document_id },
+    });
+    expect((await create(args)).structuredContent).toEqual(first.structuredContent);
+    const conflict = await create({ ...args, body: "Different content" });
+    expect(conflict.isError).toBe(true);
+    expect(JSON.stringify(conflict.content)).toContain("Document ID already exists with different contents");
+
+    const generated = await create({ ...args, document_id: undefined });
+    expect(generated.structuredContent).toMatchObject({
+      document: { id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) },
+    });
+  });
+
   it("moves markdown documents together and preserves their IDs", async () => {
     await h.seed();
     const source = "00000000-0000-4000-8000-000000000001";

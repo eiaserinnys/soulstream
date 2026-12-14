@@ -80,8 +80,9 @@ export const boardHandlers = {
   },
   create_markdown_document: async (o, a, c) => {
     const service = services(o, c);
-    const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id, title, body, x, y }) => {
+    const call: (input: Args) => Promise<CallToolResult> = async ({ folder_id, title, body, x, y, document_id }) => {
       const result = await service.catalog.createMarkdownDocument({
+        documentId: document_id,
         folderId: folder_id,
         title,
         body: body ?? "",
