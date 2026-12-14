@@ -48,3 +48,28 @@ it("matches the live resolver and preserves folder grants", async () => {
     await cleanup();
   }
 }, 60000);
+
+it("uses dashboard creators and keeps owned rows when the user is deleted", async () => {
+  const { sql, cleanup, migrate } = await fixture();
+  try {
+    await sql`insert into folder_operations
+      (id, folder_id, target_kind, target_id, operation_type, actor_kind, actor_user_id)
+      values ('f','yes','folder','yes','create_folder','user','linked@test'),
+             ('c','yes','card','card','create_card','user',' LINKED@test '),
+             ('e','no','folder','no','rename_folder','user','linked@test')`;
+    await migrate();
+    const ownership = () => sql`
+      select f.created_by_user_id as folder_owner, c.created_by_user_id as card_owner,
+             s.created_by_user_id as session_owner
+      from folders f join cards c on c.folder_id=f.id cross join sessions s
+      where f.id='yes' and c.id='card' and s.session_id='object'`;
+    const id = (await sql`select id from users where email='linked@test'`)[0]!.id;
+    expect(await ownership()).toEqual([{ folder_owner: id, card_owner: id, session_owner: id }]);
+    expect(await sql`select email from folders f join users u on u.id=f.created_by_user_id where f.id='no'`)
+      .toEqual([{ email: "admin@test" }]);
+    await sql`delete from users where id=${id}`;
+    expect(await ownership()).toEqual([{ folder_owner: null, card_owner: null, session_owner: null }]);
+  } finally {
+    await cleanup();
+  }
+}, 60000);

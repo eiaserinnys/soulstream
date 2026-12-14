@@ -19,7 +19,8 @@ describe("user identity migration", () => {
   it("upgrades existing users and cascades email updates", async () => {
     await db.sql.unsafe(`DROP TABLE user_email_aliases;
       DROP TABLE user_identities;
-      ALTER TABLE users DROP COLUMN id, DROP COLUMN disabled;
+      -- Remove the later UUID foreign keys from this isolated pre-015 fixture only.
+      ALTER TABLE users DROP COLUMN id CASCADE, DROP COLUMN disabled;
       ALTER TABLE user_preferences DROP CONSTRAINT user_preferences_email_fkey;
       ALTER TABLE user_preferences ADD CONSTRAINT user_preferences_email_fkey FOREIGN KEY (email) REFERENCES users(email) ON DELETE CASCADE;
       ALTER TABLE ui_events DROP CONSTRAINT ui_events_user_email_fkey;

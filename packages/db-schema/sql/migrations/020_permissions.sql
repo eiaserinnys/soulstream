@@ -36,16 +36,16 @@ CREATE TABLE IF NOT EXISTS role_assignments (
 CREATE UNIQUE INDEX IF NOT EXISTS role_root ON role_entries(role_id) WHERE resource_kind='folder_root';
 CREATE UNIQUE INDEX IF NOT EXISTS role_folder ON role_entries(role_id,resource_id) WHERE resource_kind='folder';
 
-ALTER TABLE sessions ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id);
-ALTER TABLE folders ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id);
-ALTER TABLE cards ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id);
-ALTER TABLE markdown_documents ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id);
-ALTER TABLE board_items ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id);
-ALTER TABLE recurring_jobs ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id);
-ALTER TABLE webhook_subscriptions ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id);
-ALTER TABLE external_agents ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id);
-ALTER TABLE external_access_grants ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id);
-ALTER TABLE cards ADD COLUMN IF NOT EXISTS assignee_user_uuid UUID REFERENCES users(id);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE folders ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE markdown_documents ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE board_items ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE recurring_jobs ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE webhook_subscriptions ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE external_agents ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE external_access_grants ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS assignee_user_uuid UUID REFERENCES users(id) ON DELETE SET NULL;
 
 INSERT INTO roles(name,system_key) VALUES ('admin','admin'),('default_users','default_users')
 ON CONFLICT (system_key) DO NOTHING;
@@ -135,9 +135,19 @@ UPDATE external_access_grants SET owner_user_id=coalesce(
 UPDATE cards SET assignee_user_uuid=(SELECT user_id FROM p2_emails WHERE email=lower(btrim(assignee_user_id)));
 UPDATE folders SET created_by_user_id=coalesce(
     (SELECT s.created_by_user_id FROM sessions s WHERE s.session_id=folders.created_session_id),
+    (SELECT e.user_id FROM folder_operations op
+     JOIN p2_emails e ON e.email=lower(btrim(op.actor_user_id))
+     WHERE op.target_kind='folder' AND op.target_id=folders.id
+       AND op.operation_type='create_folder' AND op.actor_kind='user'
+     ORDER BY op.created_at,op.id LIMIT 1),
     (SELECT id FROM p2_admin));
 UPDATE cards SET created_by_user_id=coalesce(
     (SELECT s.created_by_user_id FROM sessions s WHERE s.session_id=cards.created_session_id),
+    (SELECT e.user_id FROM folder_operations op
+     JOIN p2_emails e ON e.email=lower(btrim(op.actor_user_id))
+     WHERE op.target_kind='card' AND op.target_id=cards.id
+       AND op.operation_type='create_card' AND op.actor_kind='user'
+     ORDER BY op.created_at,op.id LIMIT 1),
     (SELECT id FROM p2_admin));
 UPDATE markdown_documents SET created_by_user_id=(SELECT id FROM p2_admin);
 UPDATE board_items SET created_by_user_id=(SELECT id FROM p2_admin);
