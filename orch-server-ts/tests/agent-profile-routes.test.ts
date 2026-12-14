@@ -150,6 +150,7 @@ describe("agent profile DB routes", () => {
         name: profile.name,
         atom_contexts: profile.atomContexts,
         default_preset: profile.defaultPreset,
+        reasoning_effort: null,
         aliases: profile.aliases,
         allowed_tools: null,
         disallowed_tools: null,
