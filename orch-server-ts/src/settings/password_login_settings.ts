@@ -8,7 +8,7 @@ export function createPasswordLoginSettings(resolver: LiveDbSqlResolver, passwor
     if (!rows[0]) return await passwordConfigured();
     const value = rows[0].value;
     if (typeof value !== "object" || value === null || typeof (value as { enabled?: unknown }).enabled !== "boolean") throw new Error("Invalid password login setting");
-    return (value as { enabled: boolean }).enabled;
+    return (value as { enabled: boolean }).enabled && await passwordConfigured();
   }
   return {
     enabled,

@@ -88,6 +88,7 @@ export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }
   };
   return <div className="flex min-h-[420px] flex-col gap-3">
     <label className="flex items-center gap-2"><Switch checked={passwordEnabled ?? false} disabled={passwordSaving || passwordEnabled === null} onCheckedChange={enabled => void changePassword(enabled)} />{t("auth.passwordSettings.title")}</label>
+    <p className="text-sm text-muted-foreground">{t("auth.passwordSettings.scope")}</p>
     {passwordError && <div role="alert" className="text-sm text-destructive-foreground">{passwordError}{passwordEnabled === null && <Button size="sm" variant="ghost" onClick={() => void loadPassword()}>{t("auth.providers.retry")}</Button>}</div>}
     <div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">{t("auth.providers.title")}</h3><p className="text-xs text-muted-foreground">{t("auth.providers.description")}</p></div><Button size="sm" onClick={() => void create()}>{t("auth.providers.add")}</Button></div>
     {error && <div role="alert" className="text-sm text-destructive-foreground">{error}{loadFailed && <Button size="sm" variant="ghost" onClick={() => { setError(null); void load(); }}>{t("auth.providers.retry")}</Button>}</div>}

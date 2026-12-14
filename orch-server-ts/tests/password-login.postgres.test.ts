@@ -17,7 +17,8 @@ describe("password login switch", () => {
   afterAll(async () => { if (db) await db.cleanup(); }, 30000);
   it("guards the acting administrator, service status, invitations and recovery", async () => {
     const resolver = { resolveSql: async () => db.sql as unknown as LivePostgresSql, close: async () => {} };
-    const settings = createPasswordLoginSettings(resolver, async () => true);
+    let passwordConfigured = true;
+    const settings = createPasswordLoginSettings(resolver, async () => passwordConfigured);
     await db.sql`INSERT INTO users (email, disabled) VALUES ('admin@example.com', false), ('other@example.com', false)`;
     const app = Fastify();
     registerAuthRoutes(app, {
@@ -44,6 +45,13 @@ describe("password login switch", () => {
       await db.sql`UPDATE oidc_providers SET enabled = true`;
       expect((await put()).statusCode).toBe(200);
       const [provider] = await db.sql`SELECT id FROM oidc_providers`;
+      await db.sql`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by) VALUES ('password_login_enabled', ${db.sql.json({ enabled: true })}, 1, NOW(), 'test') ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value`;
+      passwordConfigured = false;
+      expect((await app.inject({ method: "GET", url: "/api/admin/auth/password-login", headers: { cookie: "admin" } })).json()).toEqual({ password_login_enabled: false });
+      expect((await app.inject({ method: "GET", url: "/api/internal/auth/password-status", headers: { authorization: "Bearer service-secret" } })).json()).toEqual({ password_login_enabled: false });
+      expect((await app.inject({ method: "DELETE", url: `/api/admin/oidc-providers/${provider!.id}`, headers: { cookie: "admin" } })).statusCode).toBe(409);
+      passwordConfigured = true;
+      await put();
       expect(await settings.canChangeProvider('admin@example.com', String(provider!.id))).toBe(false);
       expect((await app.inject({ method: "DELETE", url: `/api/admin/oidc-providers/${provider!.id}`, headers: { cookie: "admin" } })).statusCode).toBe(409);
       await expect(requirePasswordLoginDisabled(settings)).resolves.toBeUndefined();
@@ -53,7 +61,8 @@ describe("password login switch", () => {
       const beforeUsers = await db.sql`SELECT * FROM users ORDER BY email`;
       const beforeIdentities = await db.sql`SELECT * FROM user_identities ORDER BY subject`;
       const root = fileURLToPath(new URL("../..", import.meta.url));
-      const output = execFileSync("corepack", ["pnpm", "--filter", "orch-server-ts", "auth:enable-password"], { cwd: root, env: { ...process.env, DATABASE_URL: db.url }, encoding: "utf8" });
+      expect(() => execFileSync("corepack", ["pnpm", "--filter", "orch-server-ts", "auth:enable-password"], { cwd: root, env: { ...process.env, DATABASE_URL: db.url, DASHBOARD_ADMIN_PASSWORD: "", SOULSTREAM_ENV_FILE: "/nonexistent" }, encoding: "utf8", stdio: "pipe" })).toThrow(/DASHBOARD_ADMIN_PASSWORD must be configured/);
+      const output = execFileSync("corepack", ["pnpm", "--filter", "orch-server-ts", "auth:enable-password"], { cwd: root, env: { ...process.env, DATABASE_URL: db.url, DASHBOARD_ADMIN_PASSWORD: "secret" }, encoding: "utf8" });
       expect(output).toContain("Password login enabled.");
       expect(await settings.enabled()).toBe(true);
       expect((await app.inject({ method: "GET", url: "/api/internal/auth/password-status", headers: { authorization: "Bearer service-secret" } })).json()).toEqual({ password_login_enabled: true });
