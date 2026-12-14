@@ -34,9 +34,35 @@ function evidenceSamples(label: string): EvidenceSample[] {
 const FIRST_EVIDENCE = evidenceSamples('공개 띠 첫 세션');
 const THIRD_EVIDENCE = evidenceSamples('공개 띠 셋째 세션');
 
+/** 약 3,000건 긴 세션 표본. 최신에서 2,500건쯤 전의 표적과 먼 일치 둘을 둔다. */
+export const LONG_BAND_INDEX = 59;
+export const LONG_BAND_SESSION_ID = bandSessionId(LONG_BAND_INDEX);
+export const LONG_BAND_MESSAGE_COUNT = 3000;
+export const LONG_BAND_TARGET_ID = 500;
+export const LONG_BAND_TOOL_START_ID = 549;
+export const LONG_BAND_TOOL_RESULT_ID = 550;
+export const LONG_BAND_EVIDENCE: EvidenceSample[] = [
+  {
+    source: 'message', event_id: LONG_BAND_TARGET_ID,
+    excerpt: '긴 공개 세션의 오래된 도착 지점입니다. sample 낱말이 이 대화에 있습니다.',
+    event_type: 'user_message',
+  },
+  {
+    source: 'message', event_id: 1400,
+    excerpt: '긴 공개 세션의 먼 일치 1400입니다. sample 낱말이 이 대화에 있습니다.',
+    event_type: 'assistant_message',
+  },
+  {
+    source: 'message', event_id: 2600,
+    excerpt: '긴 공개 세션의 먼 일치 2600입니다. sample 낱말이 이 대화에 있습니다.',
+    event_type: 'user_message',
+  },
+];
+
 export function bandEvidence(index: number): EvidenceSample[] {
   if (index === 0) return FIRST_EVIDENCE;
   if (index === 2) return THIRD_EVIDENCE;
+  if (index === LONG_BAND_INDEX) return LONG_BAND_EVIDENCE;
   return [];
 }
 
@@ -74,11 +100,63 @@ function dialogueText(ordinal: number, id: number): string {
     : `공개 띠 세션 ${ordinal}의 ${id}번째 대화입니다. 앞뒤 대화가 화면 한 장을 넘는지 확인합니다.`;
 }
 
+const LONG_BAND_TIME_BASE = Date.parse('2026-11-30T03:00:00Z');
+const LONG_BAND_TEXT = '앞뒤 문맥을 살펴보는 긴 공개 세션의 대화입니다. '.repeat(4);
+
+function longBandMessages(): HistoricalMessage[] {
+  return Array.from({ length: LONG_BAND_MESSAGE_COUNT }, (_, index) => {
+    const id = LONG_BAND_MESSAGE_COUNT - index;
+    const created_at = new Date(LONG_BAND_TIME_BASE + id * 1000).toISOString();
+    if (id === LONG_BAND_TARGET_ID) {
+      return {
+        id, parent_event_id: id - 1, event_type: 'user_message',
+        payload: { text: '긴 공개 세션의 오래된 도착 지점입니다. sample 낱말이 이 대화에 있습니다.' },
+        created_at,
+      };
+    }
+    if (id === 1400) {
+      return {
+        id, parent_event_id: id - 1, event_type: 'assistant_message',
+        payload: { text: '긴 공개 세션의 먼 일치 1400입니다. sample 낱말이 이 대화에 있습니다.' },
+        created_at,
+      };
+    }
+    if (id === 2600) {
+      return {
+        id, parent_event_id: id - 1, event_type: 'user_message',
+        payload: { text: '긴 공개 세션의 먼 일치 2600입니다. sample 낱말이 이 대화에 있습니다.' },
+        created_at,
+      };
+    }
+    if (id === LONG_BAND_TOOL_START_ID) {
+      return {
+        id, parent_event_id: id - 1, event_type: 'tool_start',
+        payload: { tool_use_id: 'public-long-tool', tool_name: 'Bash', tool_input: { command: 'echo sample' } },
+        created_at,
+      };
+    }
+    if (id === LONG_BAND_TOOL_RESULT_ID) {
+      return {
+        id, parent_event_id: id - 1, event_type: 'tool_result',
+        payload: { tool_use_id: 'public-long-tool', tool_name: 'Bash', result: 'sample' },
+        created_at,
+      };
+    }
+    return {
+      id, parent_event_id: id === 1 ? null : id - 1,
+      event_type: id % 2 === 1 ? 'user_message' : 'assistant_message',
+      payload: { text: `${id}번째 긴 대화입니다. ${LONG_BAND_TEXT}` },
+      created_at,
+    };
+  });
+}
+
 /** 결과 띠가 여는 표본 세션의 대화. 일치 이벤트와 앞뒤 대화를 함께 둔다. */
 export function bandDialogueMessages(sessionId: string): HistoricalMessage[] | null {
   const matched = BAND_SESSION_ID.exec(sessionId);
   if (matched === null) return null;
   const ordinal = Number(matched[1]);
+  if (ordinal - 1 === LONG_BAND_INDEX) return longBandMessages();
   const evidence = new Map(
     bandEvidence(ordinal - 1).map((sample) => [sample.event_id, sample]),
   );

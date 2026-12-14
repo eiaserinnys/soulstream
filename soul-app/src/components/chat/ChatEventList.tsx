@@ -83,6 +83,12 @@ interface Props {
   retryFromError: () => void;
   retryArchiveFromStart: () => void;
   mvcpEnabled: boolean;
+  /** 검색 표적 앞뒤 창을 읽는 동안. 아래(새 쪽) 받기 표시와 「최신으로」 단추를 켠다. */
+  anchorMode?: boolean;
+  newerLoading?: boolean;
+  newerError?: boolean;
+  onRetryNewer?: () => void;
+  onPressLatest?: () => void;
   arrivalRef?: ArrivalRefs;
   highlightedItemKey?: string | null;
   /** 포커스된 행의 일치 단어 강조 검색어. */
@@ -128,6 +134,11 @@ export const ChatEventList = memo(function ChatEventList({
   retryFromError,
   retryArchiveFromStart,
   mvcpEnabled,
+  anchorMode = false,
+  newerLoading = false,
+  newerError = false,
+  onRetryNewer,
+  onPressLatest,
   arrivalRef,
   highlightedItemKey = null,
   highlightQuery,
@@ -229,12 +240,23 @@ export const ChatEventList = memo(function ChatEventList({
       overScrollMode="never"
       maintainVisibleContentPosition={
         mvcpEnabled
-          ? { minIndexForVisible: 0, autoscrollToTopThreshold: 10 }
+          ? anchorMode
+            ? { minIndexForVisible: 0 }
+            : { minIndexForVisible: 0, autoscrollToTopThreshold: 10 }
           : undefined
       }
       onContentSizeChange={(_w, h) => onContentSizeChange(h)}
       onLayout={event => onLayout?.(event.nativeEvent.layout.height)}
       onScrollToIndexFailed={onScrollToIndexFailed}
+      ListHeaderComponent={
+        anchorMode && newerLoading ? (
+          <View style={styles.footerLoader}>
+            <ActivityIndicator color={accentColor} />
+          </View>
+        ) : anchorMode && newerError && onRetryNewer ? (
+          <HistoryFetchError testID="chat-newer-error" onRetry={onRetryNewer} />
+        ) : null
+      }
       ListFooterComponent={
         historyLoading && !reachedTop ? (
           <View style={styles.footerLoader}>
@@ -257,7 +279,8 @@ export const ChatEventList = memo(function ChatEventList({
     />
   );
   const showFloatingActions =
-    (presentation === 'manuscript' && showNewMessage && !!onPressNewMessage)
+    (anchorMode && !!onPressLatest)
+    || (presentation === 'manuscript' && showNewMessage && !!onPressNewMessage && !anchorMode)
     || (showJumpToMatch && !!onJumpToMatch);
   return (
     <View style={{ flex: 1 }}>
@@ -274,7 +297,8 @@ export const ChatEventList = memo(function ChatEventList({
           gap: t.spacing.sm,
         }}>
           {showJumpToMatch && onJumpToMatch ? <ChatJumpToMatchButton onPress={onJumpToMatch} /> : null}
-          {presentation === 'manuscript' && showNewMessage && onPressNewMessage ? (
+          {anchorMode && onPressLatest ? <ChatNewMessageButton onPress={onPressLatest} /> : null}
+          {!anchorMode && presentation === 'manuscript' && showNewMessage && onPressNewMessage ? (
             <ChatNewMessageButton onPress={onPressNewMessage} />
           ) : null}
         </View>

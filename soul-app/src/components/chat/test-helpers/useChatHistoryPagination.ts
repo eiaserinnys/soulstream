@@ -72,6 +72,8 @@ export function makeDeps(opts: {
   onAsyncCommitError?: jest.Mock;
   authScope?: AuthScopeSnapshot;
   timelineEventTypes?: string[];
+  anchorRequest?: { sessionId: string; eventId: number; key: string } | null;
+  clearSession?: jest.Mock;
 }) {
   const refs = opts.refs ?? makeRefs();
   return {
@@ -81,6 +83,8 @@ export function makeDeps(opts: {
     active: opts.active ?? true,
     authScope: opts.authScope ?? captureAuthScope(),
     timelineEventTypes: opts.timelineEventTypes,
+    anchorRequest: opts.anchorRequest ?? null,
+    clearSession: opts.clearSession ?? jest.fn(),
     mergeEvents: opts.mergeEvents ?? jest.fn(),
     setLastEventId: opts.setLastEventId ?? jest.fn(),
     flatListRef: opts.flatListRef ?? makeFlatListRef(),

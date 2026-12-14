@@ -91,6 +91,7 @@ const entryShellReviewApi = createReviewApi('normal', { home: true, entryShell: 
     onCardMutation: (mutation) => entryShellMutationLog.push(mutation) });
 const entryShellApi = {
   ...entryShellReviewApi,
+  intervene: async () => ({ delivered: true, outcome: 'delivered' as const }),
   getCardProgress: async (cardId: string) => {
     const params = typeof window === 'undefined' ? null : new URLSearchParams(window.location?.search ?? '');
     const recovered = typeof window !== 'undefined' && (window as Window & { __cardProgressRecovered?: boolean }).__cardProgressRecovered;

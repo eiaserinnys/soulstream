@@ -5,6 +5,7 @@ jest.mock('expo-crypto', () => {
 const mockOpenSessionMenu = jest.fn();
 const mockRenderChatEventList = jest.fn();
 const mockRequestOlder = jest.fn();
+const mockHistoryOptions = jest.fn();
 const mockHistoryState = {
   current: {
     historyLoading: false,
@@ -107,13 +108,16 @@ jest.mock('../../hooks/useChatAttachments', () => ({
   }),
 }));
 jest.mock('../../components/chat/useChatHistoryPagination', () => ({
-  useChatHistoryPagination: () => ({
-    ...mockHistoryState.current,
-    retryFromError: jest.fn(),
-    requestOlder: mockRequestOlder,
-    onScroll: jest.fn(),
-    historyLoadingRef: { current: false },
-  }),
+  useChatHistoryPagination: (options: unknown) => {
+    mockHistoryOptions(options);
+    return {
+      ...mockHistoryState.current,
+      retryFromError: jest.fn(),
+      requestOlder: mockRequestOlder,
+      onScroll: jest.fn(),
+      historyLoadingRef: { current: false },
+    };
+  },
 }));
 jest.mock('../../components/chat/useChatSendFlow', () => ({
   useChatSendFlow: () => ({ sending: false, sendError: null, handleSend: jest.fn() }),
@@ -226,6 +230,7 @@ beforeEach(() => {
   mockOpenSessionMenu.mockClear();
   mockRenderChatEventList.mockClear();
   mockRequestOlder.mockClear();
+  mockHistoryOptions.mockClear();
   mockHistoryState.current = {
     historyLoading: false,
     reachedTop: false,
@@ -329,7 +334,10 @@ test('완료 일치로 도착한 뒤 X를 누르면 다시 찾지 않고, 못 �
   rerenderChat(screen, 'session-d', navigation, { focusEventId: 200 });
   await flushInAct();
 
-  expect(mockRequestOlder).toHaveBeenCalled();
+  expect(mockRequestOlder).not.toHaveBeenCalled();
+  expect(mockHistoryOptions.mock.calls.at(-1)?.[0].anchorRequest).toEqual(
+    expect.objectContaining({ sessionId: 'session-d', eventId: 200 }),
+  );
   expect(screen.queryByText('최근 3쪽에서 위치를 찾지 못했어요')).toBeNull();
   expect(mockRenderChatEventList.mock.calls.at(-1)?.[0].highlightedItemKey).toBeNull();
 });

@@ -36,12 +36,19 @@ const mockUseChatSendFlow = jest.fn((_options?: unknown) => ({
 }));
 const mockHistoryLoadingRef = { current: false };
 const mockRequestOlder = jest.fn();
+const mockRequestNewer = jest.fn();
+const mockReturnToLatest = jest.fn();
 const mockHistoryState = {
   current: {
     historyLoading: false,
     reachedTop: true,
     mvcpEnabled: true,
     hasFetchError: false,
+    anchorMode: false,
+    anchorFailedEventId: null as number | null,
+    newerCursor: undefined as string | null | undefined,
+    newerLoading: false,
+    newerError: false,
   },
 };
 const mockUseChatHistoryPagination = jest.fn((_options: unknown) => ({
@@ -50,6 +57,8 @@ const mockUseChatHistoryPagination = jest.fn((_options: unknown) => ({
   requestOlder: mockRequestOlder,
   onScroll: jest.fn(),
   historyLoadingRef: mockHistoryLoadingRef,
+  requestNewer: mockRequestNewer,
+  returnToLatest: mockReturnToLatest,
 }));
 
 jest.mock('../ChatEventList', () => {
@@ -401,6 +410,11 @@ describe('ChatBody store subscription boundary', () => {
       reachedTop: true,
       mvcpEnabled: true,
       hasFetchError: false,
+      anchorMode: false,
+      anchorFailedEventId: null,
+      newerCursor: undefined,
+      newerLoading: false,
+      newerError: false,
     };
     mockHistoryLoadingRef.current = false;
     resetStores();
@@ -753,36 +767,31 @@ describe('ChatBody store subscription boundary', () => {
     view.unmount();
   });
 
-  test('검색 이벤트를 찾을 때까지 과거 페이지를 요청하고 찾으면 강조한다', async () => {
+  test('표적이 불러온 범위에 없으면 과거 크롤 없이 앵커 창을 요청하고 도착하면 강조한다', async () => {
     mockHistoryState.current = {
-      historyLoading: false,
+      ...mockHistoryState.current,
       reachedTop: false,
-      mvcpEnabled: true,
-      hasFetchError: false,
     };
     const view = await mountChat(<ChatBody sessionId={SID} focusEventId={42} />);
 
-    expect(mockRequestOlder).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      useChatStore.getState().mergeEvents(SID, [
-        { id: '900', type: 'user_message', data: { text: 'older page' } },
-      ]);
-    });
-    await flushInAct();
-    expect(mockRequestOlder).toHaveBeenCalledTimes(2);
+    const anchorRequest = latestHistoryOptions().anchorRequest;
+    expect(anchorRequest).toEqual(expect.objectContaining({ sessionId: SID, eventId: 42 }));
+    expect(anchorRequest.key).toContain('42:focus:42');
+    expect(mockRequestOlder).not.toHaveBeenCalled();
 
     act(() => {
       useChatStore.getState().mergeEvents(SID, [
         { id: '42', type: 'user_message', data: { text: 'search result' } },
       ]);
+      mockHistoryState.current = { ...mockHistoryState.current, anchorMode: true };
     });
     await flushInAct();
 
     const latestProps = mockRenderChatEventList.mock.calls.at(-1)?.[0];
     expect(latestProps.items.some((item: any) => item.key.includes('42'))).toBe(true);
     expect(latestProps.highlightedItemKey).not.toBeNull();
-    expect(mockRequestOlder).toHaveBeenCalledTimes(2);
+    expect(latestProps.anchorMode).toBe(true);
+    expect(mockRequestOlder).not.toHaveBeenCalled();
     view.unmount();
   });
 
@@ -832,7 +841,11 @@ describe('ChatBody store subscription boundary', () => {
     cancelFrame.mockRestore();
   });
 
-  test('검색 이벤트가 과거 기록에도 없으면 접힌 원문 카드를 보인다', async () => {
+  test('around가 실패하면 접힌 원문 카드를 보이고 크롤은 하지 않는다', async () => {
+    mockHistoryState.current = {
+      ...mockHistoryState.current,
+      anchorFailedEventId: 42,
+    };
     const view = await mountChat(<ChatBody sessionId={SID} focusEventId={42} />);
 
     expect(view.getByText('최근 3쪽에서 위치를 찾지 못했어요')).toBeTruthy();
@@ -840,7 +853,7 @@ describe('ChatBody store subscription boundary', () => {
     view.unmount();
   });
 
-  test('검색 도착이 3쪽 안에 없으면 이전 쪽 요청을 3번에서 멈추고 펼치면 단건 조회 원문을 보인다', async () => {
+  test('원문 카드를 펼치면 단건 조회를 읽고 「더 찾기」는 같은 표적으로 앵커를 다시 부른다', async () => {
     useSearchStore.getState().reset();
     useSearchStore.getState().setQuery('도착 검색어');
     useSearchStore.getState().setArrival({
@@ -855,30 +868,118 @@ describe('ChatBody store subscription boundary', () => {
       data: { text: '원문 전문' },
     });
     mockHistoryState.current = {
-      historyLoading: false,
-      reachedTop: false,
-      mvcpEnabled: true,
-      hasFetchError: false,
+      ...mockHistoryState.current,
+      anchorFailedEventId: 42,
     };
-    const view = await mountChat(<ChatBody sessionId={SID} focusEventId={42} />);
+    const view = await mountChat(<ChatBody sessionId={SID} />);
 
-    expect(mockRequestOlder).toHaveBeenCalledTimes(1);
-    for (let index = 0; index < 4; index += 1) {
-      act(() => {
-        useChatStore.getState().mergeEvents(SID, [{
-          id: `${900 + index}`,
-          type: 'user_message',
-          data: { text: `older page ${index}` },
-        }]);
-      });
-      await flushInAct();
-    }
+    expect(mockRequestOlder).not.toHaveBeenCalled();
+    const failedRequest = latestHistoryOptions().anchorRequest;
+    expect(failedRequest).toEqual(expect.objectContaining({ sessionId: SID, eventId: 42 }));
 
-    expect(mockRequestOlder).toHaveBeenCalledTimes(3);
     fireEvent.press(view.getByText('최근 3쪽에서 위치를 찾지 못했어요'));
     await flushInAct();
     expect(mockApiClient.getSessionEvent).toHaveBeenCalledWith(SID, 42);
     expect(view.getByText('원문 전문')).toBeTruthy();
+
+    fireEvent.press(view.getByTestId('search-arrival-find-more'));
+    await flushInAct();
+    const retriedRequest = latestHistoryOptions().anchorRequest;
+    expect(retriedRequest).toEqual(expect.objectContaining({ sessionId: SID, eventId: 42 }));
+    expect(retriedRequest.key).not.toBe(failedRequest.key);
+    view.unmount();
+  });
+
+  test('앵커 모드 동안 실시간 연결과 자동 따라가기를 끄고 바닥에서 한 번만 after를 요청한다', async () => {
+    mockHistoryState.current = {
+      ...mockHistoryState.current,
+      reachedTop: false,
+      anchorMode: true,
+      newerCursor: 'c,44',
+    };
+    const view = await mountChat(<ChatBody sessionId={SID} />);
+
+    expect((useSSEStream as jest.Mock).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ enabled: false }),
+    );
+    const latestProps = mockRenderChatEventList.mock.calls.at(-1)?.[0];
+    expect(latestProps.anchorMode).toBe(true);
+    expect(latestProps.showNewMessage).toBe(false);
+
+    act(() => {
+      latestProps.onScroll({ nativeEvent: { contentOffset: { y: 0 } } });
+      latestProps.onScroll({ nativeEvent: { contentOffset: { y: 4 } } });
+    });
+    expect(mockRequestNewer).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      latestProps.onScroll({ nativeEvent: { contentOffset: { y: 120 } } });
+      latestProps.onScroll({ nativeEvent: { contentOffset: { y: 0 } } });
+    });
+    expect(mockRequestNewer).toHaveBeenCalledTimes(2);
+    view.unmount();
+  });
+
+  test('앵커 모드가 풀리면 실시간 연결을 다시 켠다', async () => {
+    mockHistoryState.current = {
+      ...mockHistoryState.current,
+      anchorMode: true,
+    };
+    const view = await mountChat(<ChatBody sessionId={SID} />);
+    expect((useSSEStream as jest.Mock).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ enabled: false }),
+    );
+
+    act(() => {
+      mockHistoryState.current = { ...mockHistoryState.current, anchorMode: false };
+    });
+    view.rerender(<View><ChatBody sessionId={SID} /></View>);
+    await flushInAct();
+
+    expect((useSSEStream as jest.Mock).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ enabled: true }),
+    );
+    view.unmount();
+  });
+
+  test('앵커 모드에서는 맨 아래 이동 단추가 늘 보이고 누르면 최신으로 돌아간다', async () => {
+    await preparePersistentChatDrafts();
+    mockRealChatEventList = true;
+    mockHistoryState.current = {
+      ...mockHistoryState.current,
+      anchorMode: true,
+    };
+    const view = await renderSettled();
+
+    fireEvent.press(view.getByTestId('chat-new-message-button'));
+    expect(mockReturnToLatest).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  test('앵커 모드에서 보내면 최신으로 돌아간 뒤 보낸다', async () => {
+    await preparePersistentChatDrafts();
+    mockHistoryState.current = {
+      ...mockHistoryState.current,
+      anchorMode: true,
+    };
+    mockApiClient.intervene.mockResolvedValue({ delivered: true, outcome: 'delivered' });
+    mockUseChatSendFlow.mockImplementation(((options: any) => realUseChatSendFlow(options)) as any);
+    const view = await mountChat(<ChatBody sessionId={SID} />);
+
+    fireEvent.changeText(view.getByTestId('chat-composer-input'), '앵커에서 보낸 글');
+    await act(async () => {
+      fireEvent.press(view.getByTestId('chat-send-button'));
+      await mockSendPromise;
+    });
+
+    expect(mockReturnToLatest).toHaveBeenCalled();
+    expect(mockApiClient.intervene).toHaveBeenCalledWith(
+      SID,
+      '앵커에서 보낸 글',
+      undefined,
+      undefined,
+      expect.any(String),
+    );
     view.unmount();
   });
 

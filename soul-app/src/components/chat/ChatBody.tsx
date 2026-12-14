@@ -35,7 +35,7 @@ import { useChatRenderItems } from './useChatRenderItems';
 import { useChatSseStream } from './useChatSseStream';
 import { captureAuthScope, useAuthScopeGeneration } from '../../lib/auth-scope';
 import { AppKeyboardAvoidingView } from '../AppKeyboardAvoidingView';
-import { findChatFocusAnchor, resolveChatFocusEventId } from './chatSearchAnchor';
+import { findChatFocusAnchor, isChatFocusPresent, resolveChatFocusEventId } from './chatSearchAnchor';
 import { resolveSearchChatFocus } from '../../../../packages/search-contract/src/search_focus';
 import { useSearchStore } from '../../store/searchStore';
 import { SearchArrivalRecordCard } from './SearchArrivalRecordCard';
@@ -134,7 +134,6 @@ export function ChatBody({
   const storedEvents = useChatStore((s) =>
     sessionId ? s.eventsBySession[sessionId] ?? EMPTY_EVENTS : EMPTY_EVENTS,
   );
-  const events = useCachedChatTail(sessionId, storedEvents);
   const streamingSlots = useChatStore((s) =>
     sessionId ? s.streamingSlotsBySession[sessionId] : undefined,
   );
@@ -165,7 +164,7 @@ export function ChatBody({
     agentSessionId, nodeId, agentName, agentPortraitUrl, displayName: displayName ?? null, userName, userPortraitUrl,
   }, [agentSessionId, nodeId, agentName, agentPortraitUrl, displayName, userName, userPortraitUrl]);
   const [snapshotGeneration, setSnapshotGeneration] = useState(0);
-  const [exhaustedFocusKey, setExhaustedFocusKey] = useState<string | null>(null);
+  const [latestFocusKey, setLatestFocusKey] = useState<string | null>(null);
   const [findMoreToken, setFindMoreToken] = useState(0);
   const [visibleItemKeys, setVisibleItemKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -180,16 +179,10 @@ export function ChatBody({
     : null;
   const arrivalSession = useRef<string | undefined>(undefined);
   if (arrivalSession.current !== sessionId) arrivalSession.current = undefined;
-  const focusSearchRef = useRef({
-    key: null as string | null,
-    pages: 0,
-    startedAt: 0,
-  });
   const handleViewableItemsChanged = useCallback((keys: string[]) => {
     setVisibleItemKeys(new Set(keys));
   }, []);
   const handleFindMore = useCallback(() => {
-    setExhaustedFocusKey(null);
     setFindMoreToken((token) => token + 1);
   }, []);
   const appForeground = useAppForegroundLifecycle();
@@ -297,6 +290,36 @@ export function ChatBody({
     detailStreamFailureRef.current(error);
   }, []);
 
+  // 검색 표적이 지금 store에 있으면 지금처럼 그 자리로 가고, 없으면 크롤 대신
+  // 서버의 around 창을 받는다. 「최신으로」를 누른 뒤에는 같은 표적으로 다시
+  // 앵커하지 않도록 키를 잠근다.
+  const anchorTarget = sessionId === undefined
+    ? null
+    : arrival !== null && arrivalBelongs
+      ? (arrivalValid && arrivalFocus?.eventId != null
+        ? {
+            eventId: arrivalFocus.eventId,
+            target: arrivalFocus.target,
+            requestKey: `arrival:${arrival.eventId}:${arrival.query}:${arrival.requestId}`,
+          }
+        : null)
+      : focusEventId != null
+        ? { eventId: focusEventId, target: 'event' as const, requestKey: `focus:${focusEventId}` }
+        : null;
+  const anchorKey = anchorTarget === null || sessionId === undefined
+    ? null
+    : [sessionId, anchorTarget.eventId, anchorTarget.requestKey, findMoreToken].join(':');
+  const anchorPresent = anchorTarget === null
+    ? true
+    : isChatFocusPresent(storedEvents, anchorTarget.eventId, anchorTarget.target);
+  const anchorRequest = sessionId !== undefined
+    && anchorTarget !== null
+    && anchorKey !== null
+    && !anchorPresent
+    && latestFocusKey !== anchorKey
+    ? { sessionId, eventId: anchorTarget.eventId, key: anchorKey }
+    : null;
+
   // history pagination 책임을 훅에 위임 (F-A·F-B·F-D·F-H 가드 포함).
   // 본 훅의 useEffect[sessionId, api, authScope]는 본 컴포넌트의 useEffect보다 *먼저* 발화한다
   // (훅 등록이 컴포넌트 effect 등록보다 앞서기 때문). 기존 events는 유지하고 fetch 응답은
@@ -313,6 +336,13 @@ export function ChatBody({
     requestOlder,
     onScroll,
     historyLoadingRef,
+    anchorMode,
+    anchorFailedEventId,
+    newerCursor,
+    newerLoading,
+    newerError,
+    requestNewer,
+    returnToLatest,
   } = useChatHistoryPagination({
     api,
     sessionId,
@@ -333,6 +363,12 @@ export function ChatBody({
     applyStateOnlyEvent: applyClaudeRuntimeEvent,
     onInitialPageCommitted: commitPendingSnapshotBaseline,
     onAsyncCommitError: failDetailStream,
+    anchorRequest,
+    clearSession,
+  });
+  // 앵커 창은 저장 꼬리(chat_tail)로 남기지 않는다. 합류한 뒤에만 다시 쓴다.
+  const events = useCachedChatTail(sessionId, storedEvents, {
+    disabled: anchorMode || anchorRequest !== null,
   });
 
   const resetToSnapshot = useCallback((
@@ -395,6 +431,7 @@ export function ChatBody({
     api,
     sessionId,
     active: detailedNetworkActive,
+    anchorMode,
     ownsSessionConnection,
     scopeGeneration,
     isCatchingUpRef,
@@ -415,9 +452,10 @@ export function ChatBody({
 
   const { reversedItems: renderedItems, bottomFollowItemKey } = useChatRenderItems({
     events,
-    pendingOptimistic: outbox.first,
-    streamingSlots,
-    sessionStatus: session?.status,
+    // 앵커 창 끝에는 생각 중 표시·스트리밍 슬롯·보내는 중 말풍선을 그리지 않는다.
+    pendingOptimistic: anchorMode ? undefined : outbox.first,
+    streamingSlots: anchorMode ? undefined : streamingSlots,
+    sessionStatus: anchorMode ? undefined : session?.status,
     persistentDisplaySettings,
     presentation,
     hideCardStatusTimelineRows,
@@ -425,8 +463,12 @@ export function ChatBody({
     turnUsageMode,
   });
   const reversedItems = useMemo(
-    () => withQueuedMessages(renderedItems, outbox.first, outbox.queued),
-    [renderedItems, outbox],
+    () => withQueuedMessages(
+      renderedItems,
+      anchorMode ? undefined : outbox.first,
+      anchorMode ? [] : outbox.queued,
+    ),
+    [anchorMode, renderedItems, outbox],
   );
   const effectiveFocusEventId = arrival !== null && arrivalBelongs
     ? arrivalValid && arrivalFocus?.eventId != null
@@ -452,10 +494,13 @@ export function ChatBody({
         arrival?.requestId ?? '',
         findMoreToken,
       ].join(':');
-  if (focusSearchRef.current.key !== focusKey) {
-    focusSearchRef.current = { key: focusKey, pages: 0, startedAt: Date.now() };
-  }
-  const focusExhausted = focusKey !== null && exhaustedFocusKey === focusKey;
+  // around 조회가 실패해 최신으로 물러난 표적만 원문 카드로 대신한다. 「최신으로」를
+  // 눌러 같은 표적의 앵커를 그만둔 뒤에는 카드도 띄우지 않는다.
+  const focusExhausted = focusKey !== null
+    && anchorTarget !== null
+    && anchorFailedEventId != null
+    && anchorFailedEventId === anchorTarget.eventId
+    && latestFocusKey !== anchorKey;
   const outsideList = highlightedItemKey !== null
     && focusEventIndex >= 0
     && !visibleItemKeys.has(highlightedItemKey);
@@ -481,6 +526,7 @@ export function ChatBody({
     bottomItemKey: bottomFollowItemKey,
     presentation,
     ready: !historyLoading,
+    followEnabled: !anchorMode,
   });
 
   useEffect(() => {
@@ -488,6 +534,11 @@ export function ChatBody({
       clearArrival(sessionId);
     }
   }, [arrival, arrivalBelongs, clearArrival, searchQuery, sessionId]);
+
+  // 표적이 사라지면(도착 처리·검색어 변경·다른 세션) 「최신으로」 잠금도 푼다.
+  useEffect(() => {
+    if (anchorKey === null) setLatestFocusKey(null);
+  }, [anchorKey]);
 
   useEffect(() => {
     if (!active && sessionId) clearArrival(sessionId);
@@ -497,59 +548,6 @@ export function ChatBody({
     if (!sessionId) return;
     return () => { useSearchStore.getState().clearArrival(sessionId); };
   }, [sessionId]);
-
-  useEffect(() => {
-    if (
-      !sessionId
-      || effectiveFocusEventId == null
-      || focusEventIndex >= 0
-      || !detailedNetworkActive
-      || historyLoading
-      || hasFetchError
-    ) return;
-    if (reachedTop) {
-      setExhaustedFocusKey(focusKey);
-      return;
-    }
-    // 검색 결과를 여는 것은 명시적인 과거 탐색이다. 한 번에 3쪽, 3초까지만
-    // 더 불러오고 네트워크 오류는 기존 재시도 UI에 맡긴다.
-    const search = focusSearchRef.current;
-    if (search.pages >= 3 || Date.now() - search.startedAt >= 3000) {
-      setExhaustedFocusKey(focusKey);
-      return;
-    }
-    search.pages += 1;
-    requestOlder();
-  }, [
-    detailedNetworkActive,
-    effectiveFocusEventId,
-    events.length,
-    focusEventIndex,
-    focusKey,
-    findMoreToken,
-    hasFetchError,
-    historyLoading,
-    reachedTop,
-    requestOlder,
-    sessionId,
-  ]);
-
-  useEffect(() => {
-    if (effectiveFocusEventId == null || focusEventIndex >= 0) return;
-    if (focusExhausted) return;
-    const remaining = Math.max(
-      0,
-      3000 - (Date.now() - focusSearchRef.current.startedAt),
-    );
-    const timer = setTimeout(() => setExhaustedFocusKey(focusKey), remaining);
-    return () => clearTimeout(timer);
-  }, [
-    effectiveFocusEventId,
-    findMoreToken,
-    focusEventIndex,
-    focusExhausted,
-    focusKey,
-  ]);
 
   const {
     arrivalRef, onOffset, outside,
@@ -566,13 +564,50 @@ export function ChatBody({
     handled: onFocusEventHandled,
   });
 
+  const handleReturnToLatest = useCallback(() => {
+    if (anchorKey !== null) setLatestFocusKey(anchorKey);
+    clearArrival(sessionId);
+    if (sessionId && effectiveFocusEventId != null) {
+      onFocusEventHandled?.(sessionId, effectiveFocusEventId);
+    }
+    // 첫 쪽을 받은 뒤 바닥으로 가도록 검색 도착 소유를 놓아 준다.
+    arrivalSession.current = undefined;
+    returnToLatest();
+  }, [
+    anchorKey,
+    clearArrival,
+    effectiveFocusEventId,
+    onFocusEventHandled,
+    returnToLatest,
+    sessionId,
+  ]);
+
+  const handleComposerBottomFollow = useCallback(() => {
+    if (anchorMode) handleReturnToLatest();
+    else requestBottomFollow();
+  }, [anchorMode, handleReturnToLatest, requestBottomFollow]);
+
+  // inverted 목록의 시각적 바닥(offset 0)은 새 쪽 끝이다. 한 번 받은 뒤에는 사용자가
+  // 위로 물러났다가 다시 내려올 때만 다음 페이지를 받아 연쇄 수신을 막는다.
+  const newerArmedRef = useRef(true);
+  useEffect(() => {
+    newerArmedRef.current = true;
+  }, [anchorMode, newerCursor]);
   const handleListScroll = useCallback((
     event: NativeSyntheticEvent<NativeScrollEvent>,
   ) => {
-    onOffset(event.nativeEvent.contentOffset.y);
-    onScrollOffsetChange(event.nativeEvent.contentOffset.y);
+    const offset = event.nativeEvent.contentOffset.y;
+    onOffset(offset);
+    onScrollOffsetChange(offset);
     onScroll(event);
-  }, [onOffset, onScroll, onScrollOffsetChange]);
+    if (!anchorMode) return;
+    if (offset > 24) {
+      newerArmedRef.current = true;
+    } else if (offset <= 10 && newerArmedRef.current) {
+      newerArmedRef.current = false;
+      requestNewer();
+    }
+  }, [anchorMode, onOffset, onScroll, onScrollOffsetChange, requestNewer]);
 
   if (!sessionId) {
     return (
@@ -639,6 +674,11 @@ export function ChatBody({
             retryFromError={retryFromError}
             retryArchiveFromStart={retryArchiveFromStart}
             mvcpEnabled={mvcpEnabled}
+            anchorMode={anchorMode}
+            newerLoading={newerLoading}
+            newerError={newerError}
+            onRetryNewer={requestNewer}
+            onPressLatest={handleReturnToLatest}
             highlightedItemKey={highlightedItemKey}
             highlightQuery={arrivalValid && arrival ? arrival.query : undefined}
             focusedToolEventId={focusedToolEventId}
@@ -671,7 +711,7 @@ export function ChatBody({
         detailedNetworkActive={composerActive}
         appForeground={appForeground}
         minimumBottomPadding={minimumBottomPadding}
-        requestBottomFollow={requestBottomFollow}
+        requestBottomFollow={handleComposerBottomFollow}
         presentation={presentation}
         onComposerLayout={onComposerLayout}
       />

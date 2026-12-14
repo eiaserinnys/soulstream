@@ -29,7 +29,7 @@ export const ChatPaneMinimumBottomPaddingContext = createContext<number | undefi
 /**
  * 우측 채팅 패널 — 상단 인라인 헤더(상태 도트 + 세션 이름) + ChatBody.
  */
-export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose, ownsSessionConnection = true, headerLeading, headerActions, focusEventId: focusEventIdOverride, storyOpenRequestId: storyOpenRequestIdOverride, presentation = 'default', cardSessionCount, titleLines = 3 }: {
+export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose, ownsSessionConnection = true, headerLeading, headerActions, focusEventId: focusEventIdOverride, storyOpenRequestId: storyOpenRequestIdOverride, onFocusEventHandled: onFocusEventHandledOverride, presentation = 'default', cardSessionCount, titleLines = 3 }: {
   active?: boolean; sessionId?: string | null; onClose?: () => void; ownsSessionConnection?: boolean;
   /** 헤더 왼쪽에 붙는 슬롯. 좁은 단일 열에서 상세로 돌아가는 버튼이 들어온다. */
   headerLeading?: React.ReactNode;
@@ -38,6 +38,8 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
   /** sessionId를 직접 넘겨 연 대화에서만 쓰는 선택 인자. */
   focusEventId?: number | null;
   storyOpenRequestId?: number | null;
+  /** 표적 도착을 처리한 뒤 초점을 놓아 달라고 부모에게 알린다. 직접 넘긴 초점의 소유자가 준다. */
+  onFocusEventHandled?: (sessionId: string, eventId: number) => void;
   presentation?: 'default' | 'manuscript';
   cardSessionCount?: number;
   /** 두 줄 머리에서 이름이 차지할 수 있는 줄 수. */
@@ -88,7 +90,7 @@ export function ChatPane({ active = true, sessionId: sessionIdOverride, onClose,
     showWorkDetails={presentation === 'manuscript' ? showDetails : undefined} active={active}
     ownsSessionConnection={ownsSessionConnection} minimumBottomPadding={minimumBottomPadding}
     focusEventId={focusEventId ?? undefined} storyOpenRequestId={storyOpenRequestId ?? undefined}
-    onFocusEventHandled={independentSession ? undefined : clearFocusEventId}
+    onFocusEventHandled={onFocusEventHandledOverride ?? (independentSession ? undefined : clearFocusEventId)}
     onStoryOpenRequestHandled={independentSession ? undefined : clearStoryOpenRequestId} />;
 
   const headerTitle = sessionId ? <Text testID="tablet-chat-title" style={styles.title} numberOfLines={titleLines} lineBreakStrategyIOS="hangul-word" ellipsizeMode="tail">{getSessionDisplayName(session, sessionId)}</Text>
