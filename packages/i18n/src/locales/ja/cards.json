@@ -7,6 +7,7 @@
     "merged": "カード{{cardLabel}}に統合したため閉じました。",
     "verificationWait": "{{waitingFor}}。{{time, datetime}}に再確認します。",
     "ownerSilent": "担当のターン終了から30分後に再開を促しましたが、その後30分間動きがありませんでした。",
+    "stalledNoReport": "状態確認後にカードを更新せず全セッションがターンを終えたため、ブロックされました。",
     "assigneeError": "担当セッションがエラーで終了したため停止しました。"
   },
   "attachmentLoadError": "添付ファイルを読み込めませんでした。",

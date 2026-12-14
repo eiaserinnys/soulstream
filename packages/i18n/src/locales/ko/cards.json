@@ -7,6 +7,7 @@
     "merged": "{{cardLabel}} 카드에 합쳐 닫았습니다",
     "verificationWait": "{{waitingFor}}, {{time, datetime}}에 다시 확인",
     "ownerSilent": "담당이 턴을 마친 채 30분이 지나 깨웠지만, 그 뒤 30분 동안 움직임이 없음",
+    "stalledNoReport": "상태 확인 뒤 카드 갱신 없이 모든 세션이 턴을 마쳐 막힘",
     "assigneeError": "담당 세션이 오류로 끝나 멈췄습니다"
   },
   "attachmentLoadError": "첨부를 불러오지 못했습니다.",
