@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { registerOidcRoutes, type OidcRouteOptions } from "../src/auth/oidc_routes.js";
 
@@ -31,6 +32,17 @@ describe("OIDC login routes", () => {
     expect(valid.headers.location).toBe("/api/oauth/interaction/123");
     expect(String(valid.headers["set-cookie"])).toContain("soul_dashboard_auth=dashboard-token");
     expect(options.identities.login).toHaveBeenCalledWith(provider.issuer, "subject", "alice@example.com", true);
+    const verifier = "v".repeat(64);
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const mobileStart = await app.inject({ method: "GET", url: `/api/auth/oidc/provider/start?native_challenge=${challenge}` });
+    const mobileCookies = (mobileStart.headers["set-cookie"] as string[]).map(value => value.split(";")[0]).join("; ");
+    const mobileCallback = await app.inject({ method: "GET", url: "/api/auth/oidc/provider/callback?code=code&state=state", headers: { cookie: mobileCookies } });
+    const code = new URL(String(mobileCallback.headers.location)).searchParams.get("code");
+    expect(code).toBeTruthy();
+    const exchange = (candidate: string) => app.inject({ method: "POST", url: "/api/auth/oidc/native/exchange", payload: { code, verifier: candidate } });
+    expect((await exchange("wrong")).statusCode).toBe(400);
+    expect((await exchange(verifier)).json()).toEqual({ token: "dashboard-token" });
+    expect((await exchange(verifier)).statusCode).toBe(400);
     await app.close();
   });
 });

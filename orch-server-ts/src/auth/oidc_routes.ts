@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { parseCookies, serializeCookie, deleteCookie } from "./auth_cookie.js";
 import { AUTH_COOKIE_NAME, type AuthJwtHelper } from "./auth_routes.js";
 import { finishOidcLogin, oidcCallbackUrl, startOidcLogin } from "./oidc_client.js";
@@ -17,6 +18,7 @@ type Params = { providerId: string };
 const stateCookie = "soul_oidc_state";
 const verifierCookie = "soul_oidc_verifier";
 const returnCookie = "soul_oidc_return_to";
+const nativeChallengeCookie = "soul_oidc_native_challenge";
 
 function origin(request: FastifyRequest): string {
   const forwarded = request.headers["x-forwarded-proto"];
@@ -25,6 +27,21 @@ function origin(request: FastifyRequest): string {
 }
 
 export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptions): void {
+  const nativeCodes = new Map<string, { token: string; challenge: string; expires: number }>();
+  app.post("/api/auth/oidc/native/exchange", async (request, reply) => {
+    const body = parseObjectBody(request.body);
+    if (!body.ok || typeof body.value.code !== "string" || typeof body.value.verifier !== "string") return reply.code(400).send({ detail: "Code and verifier are required" });
+    const entry = nativeCodes.get(body.value.code);
+    if (!entry || entry.expires <= Date.now()) {
+      nativeCodes.delete(body.value.code);
+      return reply.code(400).send({ detail: "Invalid or expired code" });
+    }
+    const actual = createHash("sha256").update(body.value.verifier).digest();
+    const expected = Buffer.from(entry.challenge, "base64url");
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return reply.code(400).send({ detail: "Invalid code verifier" });
+    nativeCodes.delete(body.value.code);
+    return { token: entry.token };
+  });
   app.get("/api/admin/oidc-providers", async (request, reply) => {
     if (!await requireAdmin(request, reply, options.admin)) return reply;
     const providers = await options.providers.list();
@@ -72,18 +89,21 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     }
   });
 
-  app.get<{ Params: Params; Querystring: { return_to?: string } }>("/api/auth/oidc/:providerId/start", async (request, reply) => {
+  app.get<{ Params: Params; Querystring: { return_to?: string; native_challenge?: string } }>("/api/auth/oidc/:providerId/start", async (request, reply) => {
     const provider = await options.providers.getCredentials(request.params.providerId);
     if (!provider?.enabled) return reply.code(404).send({ detail: "Provider not available" });
     const callback = oidcCallbackUrl(origin(request), provider.id);
     const login = await startOidcLogin(provider, callback);
     const cookieOptions = { httpOnly: true, sameSite: "Lax" as const, secure: origin(request).startsWith("https:"), maxAge: 600 };
     const returnTo = request.query.return_to;
+    const nativeChallenge = request.query.native_challenge;
+    if (nativeChallenge !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(nativeChallenge)) return reply.code(400).send({ detail: "Invalid native challenge" });
     const safeReturn = typeof returnTo === "string" && returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/";
     return reply.header("set-cookie", [
       serializeCookie(stateCookie, login.state, cookieOptions),
       serializeCookie(verifierCookie, login.verifier, cookieOptions),
       serializeCookie(returnCookie, safeReturn, cookieOptions),
+      ...(nativeChallenge ? [serializeCookie(nativeChallengeCookie, nativeChallenge, cookieOptions)] : [deleteCookie(nativeChallengeCookie)]),
     ]).redirect(login.url);
   });
 
@@ -97,6 +117,15 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
       const email = await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
       if (!email) return reply.redirect("/?error=no_user");
       const token = await options.jwt.issueToken({ email, name: claims.name ?? "" });
+      const nativeChallenge = cookies[nativeChallengeCookie];
+      if (nativeChallenge && /^[A-Za-z0-9_-]{43}$/.test(nativeChallenge)) {
+        const now = Date.now();
+        for (const [code, entry] of nativeCodes) if (entry.expires <= now) nativeCodes.delete(code);
+        const code = randomBytes(32).toString("base64url");
+        nativeCodes.set(code, { token, challenge: nativeChallenge, expires: now + 60_000 });
+        return reply.header("set-cookie", [deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(returnCookie), deleteCookie(nativeChallengeCookie)])
+          .redirect(`soulstream://oauth?code=${encodeURIComponent(code)}`);
+      }
       const returnTo = cookies[returnCookie];
       const safeReturn = returnTo?.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/";
       return reply.header("set-cookie", [

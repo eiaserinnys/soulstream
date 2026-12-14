@@ -13,8 +13,7 @@ interface AuthState {
 /**
  * 네이티브 JWT 저장소.
  *
- * - LoginScreen이 PKCE OAuth로 받은 Google id_token을 백엔드
- *   /api/auth/google/native에 POST하여 받은 JWT를 여기에 저장한다.
+ * - LoginScreen stores the JWT issued after the generic OIDC handoff.
  * - api/client.ts의 authFetch가 jwt를 읽어 Authorization 헤더에 자동 주입.
  * - 현재 인증 scope의 401은 jwt를 지우고 일시 authRejected 신호를 세워
  *   설정 조회가 실패했더라도 RootNavigator가 LoginScreen으로 복귀하게 한다.

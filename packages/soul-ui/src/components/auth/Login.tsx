@@ -159,7 +159,7 @@ export function Login({ title = "Dashboard" }: LoginProps) {
           data-testid="oidc-login-button"
           className="flex items-center justify-center gap-3 w-full px-4 py-2.5 bg-white text-gray-700 border border-gray-300 rounded-full hover:bg-gray-50 transition-colors duration-150 font-medium text-sm"
         >
-          Sign in with {provider.name}
+          {t("auth.signInWithProvider", { provider: provider.name })}
         </button>
         ))}
 

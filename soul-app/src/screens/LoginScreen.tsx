@@ -2,9 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useState, useMemo } from 'react';
 import { Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Google from 'expo-auth-session/providers/google';
+import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
-import Constants from 'expo-constants';
 import { useSettingsStore } from '../store/settingsStore';
 import { useAuthStore } from '../store/authStore';
 import { useTokens, type DesignTokens } from '../theme';
@@ -13,123 +12,71 @@ import { GlassButton } from '../components/GlassSurface';
 
 WebBrowser.maybeCompleteAuthSession();
 
-const IOS_CLIENT_ID = (
-  Constants.expoConfig?.extra as { iosOauthClientId?: string } | undefined
-)?.iosOauthClientId;
+type Provider = { id: string; name: string };
+const redirectUrl = 'soulstream://oauth';
 
-/**
- * PKCE OAuth 로그인 화면.
- *
- * - expo-auth-session의 `useIdTokenAuthRequest`로 SFSafariViewController 기반 OAuth 진행.
- * - Google에서 받은 id_token을 백엔드 `/api/auth/google/native`로 POST → JWT 수신.
- * - 받은 JWT를 `useAuthStore.setJwt`로 저장 → RootNavigator가 jwt === non-null 파생으로
- *   TabNavigator로 자동 전환한다.
- *
- * iOS 클라이언트 ID는 `app.json`의 `extra.iosOauthClientId`에서 읽어 쓰며, 누락 시
- * 안내 화면을 노출한다 (명시적 실패 — 환경 누락은 조용히 넘어가지 않는다).
- */
-export function LoginScreen({ clientId = IOS_CLIENT_ID }: { clientId?: string } = {}) {
+export function LoginScreen({ previewProviders }: { previewProviders?: Provider[] } = {}) {
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useMemo(() => makeStyles(t), [t]);
   const serverUrl = useSettingsStore((s) => s.serverUrl);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [configLoading, setConfigLoading] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    iosClientId: clientId,
-  });
-
   useEffect(() => {
-    if (!response) return;
-    // expo-auth-session: response.type 으로 분기
-    // ('success' | 'error' | 'dismiss' | 'cancel' | 'locked')
-    if (response.type === 'success') {
-      const idToken = response.params?.id_token;
-      if (idToken) {
-        handleIdToken(idToken);
-      } else {
-        setError(translate('app-shell:login.theResponseIsMissingAnIdToken'));
-        setLoading(false);
-      }
-    } else if (response.type === 'error') {
-      setError(
-        translate('app-shell:login.googleSignInFailed') + " " + (response.error?.message ?? '')
-      );
-      setLoading(false);
-    } else if (response.type === 'dismiss' || response.type === 'cancel') {
-      setLoading(false);
-    } else if (response.type === 'locked') {
-      setError(translate('app-shell:login.anotherSignInIsInProgressTry'));
-      setLoading(false);
+    let active = true;
+    if (previewProviders) {
+      setProviders(previewProviders);
+      setConfigLoading(false);
+      return () => { active = false; };
     }
-  }, [response]);
+    setConfigLoading(true);
+    fetch(`${serverUrl}/api/auth/config`).then(async response => {
+      if (!response.ok) throw new Error(translate('auth:authFailed'));
+      return response.json();
+    }).then(config => { if (active) setProviders(config.oidcProviders ?? []); })
+      .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : translate('auth:authFailed')); })
+      .finally(() => { if (active) setConfigLoading(false); });
+    return () => { active = false; };
+  }, [serverUrl, previewProviders]);
 
-  async function handleIdToken(idToken: string) {
-    try {
-      const res = await fetch(`${serverUrl}/api/auth/google/native`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id_token: idToken }),
-      });
-      if (!res.ok) {
-        const detail = await res.json().catch(() => null);
-        throw new Error(detail?.detail || translate('app-shell:login.serverErrorValue1', { value1: res.status }));
-      }
-      const { token } = await res.json();
-      useAuthStore.getState().setJwt(token);
-      // → authDone === true → RootNavigator가 TabNavigator로 자동 전환
-    } catch (e: any) {
-      setError(e.message || translate('auth:authFailed'));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleLogin() {
+  async function handleLogin(provider: Provider) {
     setLoading(true);
     setError(null);
     try {
-      await promptAsync();
+      const verifier = Crypto.randomUUID().replace(/-/g, '') + Crypto.randomUUID().replace(/-/g, '');
+      const hash = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 });
+      const challenge = hash.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+      const start = `${serverUrl}/api/auth/oidc/${encodeURIComponent(provider.id)}/start?native_challenge=${encodeURIComponent(challenge)}`;
+      const result = await WebBrowser.openAuthSessionAsync(start, redirectUrl);
+      if (result.type !== 'success') return;
+      const callback = new URL(result.url);
+      if (callback.protocol !== 'soulstream:' || callback.hostname !== 'oauth') throw new Error(translate('auth:authFailed'));
+      const code = callback.searchParams.get('code');
+      if (!code) throw new Error(translate('auth:authFailed'));
+      const response = await fetch(`${serverUrl}/api/auth/oidc/native/exchange`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier }) });
+      if (!response.ok) throw new Error(translate('auth:authFailed'));
+      const data = await response.json();
+      if (typeof data.token !== 'string' || !data.token) throw new Error(translate('auth:authFailed'));
+      useAuthStore.getState().setJwt(data.token);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : translate('app-shell:login.couldntOpenTheSignInScreen'));
-      setLoading(false);
-    }
-  }
-
-  if (!clientId) {
-    return (
-      <SafeAreaView testID="login-safe-area" style={styles.container}>
-        <Text style={styles.title}>{translate('app-shell:login.missingConfiguration')}</Text>
-        <Text style={styles.error} accessibilityRole="alert">
-          {translate('app-shell:login.setExtraIosoauthclientidInAppJson')}
-        </Text>
-      </SafeAreaView>
-    );
+      setError(cause instanceof Error ? cause.message : translate('auth:authFailed'));
+    } finally { setLoading(false); }
   }
 
   return (
     <SafeAreaView testID="login-safe-area" style={styles.container}>
       <Text style={styles.title}>Soulstream</Text>
       <Text style={styles.subtitle}>{translate('app-shell:login.signInToSoulstream')}</Text>
-
-      <GlassButton
-        variant="primary"
-        testID="login-action"
-        surfaceTestID="login-action-surface"
-        style={styles.btn}
-        contentStyle={styles.buttonContent}
-        onPress={() => void handleLogin()}
-        disabled={!request}
-        busy={loading}
-      >
-        {({ contentColor }) => (loading ? (
-          <ActivityIndicator color={contentColor} />
-        ) : (
-          <Text style={[styles.btnText, { color: contentColor }]}>{translate('app-shell:login.signInWithGoogle')}</Text>
-        ))}
-      </GlassButton>
-
+      {configLoading && <ActivityIndicator />}
+      {providers.map(provider => (
+        <GlassButton key={provider.id} variant="primary" testID="login-action" surfaceTestID="login-action-surface" style={styles.btn} contentStyle={styles.buttonContent} onPress={() => void handleLogin(provider)} disabled={loading} busy={loading}>
+          {({ contentColor }) => loading ? <ActivityIndicator color={contentColor} /> : <Text style={[styles.btnText, { color: contentColor }]}>{translate('auth:signInWithProvider', { provider: provider.name })}</Text>}
+        </GlassButton>
+      ))}
+      {!configLoading && providers.length === 0 && !error && <Text style={styles.error}>{translate('auth:noProviders')}</Text>}
       {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
     </SafeAreaView>
   );
