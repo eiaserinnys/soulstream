@@ -59,6 +59,9 @@ describe("Auth route harness", () => {
       "POST /api/auth/logout": false,
       "POST /api/auth/dev-login": false,
       "POST /api/auth/password-login": false,
+      "GET /api/admin/auth/password-login": true,
+      "PUT /api/admin/auth/password-login": true,
+      "GET /api/internal/auth/password-status": true,
     });
 
     expect(

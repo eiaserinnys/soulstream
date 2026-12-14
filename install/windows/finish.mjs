@@ -100,6 +100,12 @@ export async function waitAndCreateWorkspace(ctx) {
     const nodes = await httpRequest(`${orchUrl(ctx)}/api/nodes`, { headers: bearer, timeoutMs: 3000 });
     return (nodes.json?.nodes ?? []).some((node) => node.nodeId === 'local' && node.connected === true);
   }, { timeoutMs: 180000 }));
+  const passwordStatus = await httpRequest(`${orchUrl(ctx)}/api/internal/auth/password-status`, { headers: bearer, timeoutMs: 3000 });
+  if (passwordStatus.status !== 200 || typeof passwordStatus.json?.password_login_enabled !== 'boolean') throw fail('Could not read password login status.');
+  if (!passwordStatus.json.password_login_enabled) {
+    log('Password login is off; skipping first-run workspace setup.');
+    return;
+  }
   const session = await adminSession(ctx);
   if ((await folderCount(ctx, session, workspaceFolder)) === 0) {
     const created = await httpRequest(`${orchUrl(ctx)}/api/folders`, {

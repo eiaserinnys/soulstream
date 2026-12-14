@@ -1526,7 +1526,7 @@ register_daily_review_job() {
   return 0
 }
 wait_and_create_workspace() {
-  local root=$1 header cookie deadline status count worker_port workspace_folder workspace_body
+  local root=$1 header cookie deadline status count worker_port workspace_folder workspace_body password_enabled
   workspace_folder=$(jq -er '.workspaceFolder' "$(installer_text_path)") || return 1
   workspace_body=$(jq -n --arg name "$workspace_folder" '{name: $name, idempotencyKey: "clean-install-default-workspace"}') || return 1
   worker_port=$(read_env_value "$root/.env.soul-server-ts" PORT) || return 1
@@ -1556,6 +1556,16 @@ wait_and_create_workspace() {
     [[ "$status" == 401 ]]
     status=$(curl -s -o /dev/null -w '%{http_code}' -H "Tailscale-User-Login: ${TAILSCALE_USER}.other" http://127.0.0.1:5200/api/folders)
     [[ "$status" == 401 || "$status" == 403 ]]
+    rm -f "$header" "$cookie"
+    return 0
+  fi
+  if ! password_enabled=$(set -o pipefail; curl --max-time 3 -fsS -H "@$header" http://127.0.0.1:5200/api/internal/auth/password-status | jq -esr 'if length == 1 and (.[0].password_login_enabled | type) == "boolean" then .[0].password_login_enabled | tostring else error("invalid password status") end'); then
+    printf 'Could not read password login status.\n' >&2
+    rm -f "$header" "$cookie"
+    return 1
+  fi
+  if [[ "$password_enabled" == false ]]; then
+    printf 'Password login is off; skipping first-run workspace setup.\n'
     rm -f "$header" "$cookie"
     return 0
   fi
