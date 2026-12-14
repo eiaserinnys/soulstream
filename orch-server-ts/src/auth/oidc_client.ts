@@ -5,8 +5,20 @@ export function oidcCallbackUrl(origin: string, providerId: string): string {
   return new URL(`/api/auth/oidc/${encodeURIComponent(providerId)}/callback`, origin).href;
 }
 
+function clientAuth(clientSecret: string): oidc.ClientAuth {
+  const post = oidc.ClientSecretPost(clientSecret);
+  const basic = oidc.ClientSecretBasic(clientSecret);
+  return (as, client, body, headers) => {
+    const methods = as.token_endpoint_auth_methods_supported;
+    const basicOnly = Array.isArray(methods)
+      && !methods.includes("client_secret_post")
+      && methods.includes("client_secret_basic");
+    return (basicOnly ? basic : post)(as, client, body, headers);
+  };
+}
+
 async function configuration(provider: OidcProviderCredentials, options?: oidc.DiscoveryRequestOptions): Promise<oidc.Configuration> {
-  return oidc.discovery(new URL(provider.issuer), provider.clientId, provider.clientSecret, oidc.ClientSecretBasic(provider.clientSecret), options);
+  return oidc.discovery(new URL(provider.issuer), provider.clientId, provider.clientSecret, clientAuth(provider.clientSecret), options);
 }
 
 export async function startOidcLogin(provider: OidcProviderCredentials, callbackUrl: string, options?: oidc.DiscoveryRequestOptions) {
