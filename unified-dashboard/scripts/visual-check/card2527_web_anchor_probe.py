@@ -271,6 +271,12 @@ class Server:
         self.held_posts = []
         self.fail_intervene = False
         self.search_calls = 0
+        # 가짜 대화 스트림은 본문을 보내고 끊기므로 앱이 3초마다 다시 붙고, 그때마다 머리 줄의
+        # 연결 칩이 잠깐 사라져 좁은 폭에서 목록 높이가 흔들린다. 아래 끝 자리를 재는 장면은
+        # 두 번째 연결부터 붙잡아 머리 줄을 멈춘다.
+        self.hold_stream_reconnect = False
+        self.stream_calls = 0
+        self.stream_routes = []
 
     def stream(self, route, body):
         route.fulfill(status=200, content_type="text/event-stream",
@@ -327,6 +333,10 @@ class Server:
         if path == f"/api/sessions/{SESSION}":
             return route.fulfill(json={"session": SUMMARY, "eventCount": TOTAL})
         if path == f"/api/sessions/{SESSION}/events":
+            self.stream_calls += 1
+            if self.hold_stream_reconnect and self.stream_calls > 1:
+                self.stream_routes.append(route)
+                return None
             body = sse("history_sync", {
                 "type": "history_sync", "last_event_id": LIVE_ID if self.live else LATEST,
                 "is_live": True, "status": "running"})
@@ -519,6 +529,15 @@ def scenario(probe):
             inner = geo["lastTop"] - geo["noticeBottom"]
             require(gap > inner, f"묶음 사이 {gap:.1f}px가 묶음 안 {inner:.1f}px보다 넓지 않음")
 
+    def hold_header_still(page, server):
+        """대화 스트림 재연결이 붙잡혀 머리 줄 연결 칩이 더 바뀌지 않을 때까지 기다린다."""
+        for _ in range(100):
+            if server.stream_routes:
+                break
+            page.wait_for_timeout(100)
+        require(server.stream_routes, "대화 스트림 재연결이 붙잡히지 않음")
+        page.wait_for_timeout(300)
+
     def require_no_banner(page):
         require(chat_root(page).get_by_text("새 메시지", exact=False).count() == 0, "새 메시지 배너가 뜸")
 
@@ -553,6 +572,7 @@ def scenario(probe):
 
     def newer_loading(page, ctx):
         server = server_of(page)
+        server.hold_stream_reconnect = True
         server.hold_after_after = 0
         open_anchor(page, ctx)
         ring_at(page, ANSWER)
@@ -563,6 +583,7 @@ def scenario(probe):
             page.wait_for_timeout(100)
         require(server.after_calls >= 1, "아래 받기(after) 요청이 없음")
         require(server.after_routes, "after 요청이 붙잡히지 않음")
+        hold_header_still(page, server)
         scroll_to_bottom(page)
         chat_root(page).get_by_text("이후 대화를 불러오는 중").first.wait_for(timeout=30000)
         require(chat_root(page).get_by_text("이전 대화를 불러오는 중").count() == 0,
@@ -594,6 +615,7 @@ def scenario(probe):
 
     def newer_failed(page, ctx):
         server = server_of(page)
+        server.hold_stream_reconnect = True
         server.fail_after = True
         open_anchor(page, ctx)
         ring_at(page, ANSWER)
@@ -603,7 +625,7 @@ def scenario(probe):
             scroll_to_bottom(page)
             page.wait_for_timeout(100)
         require(server.after_calls >= 1, "아래 받기(after) 요청이 없음")
-        page.wait_for_timeout(500)
+        hold_header_still(page, server)
         scroll_to_bottom(page)
         chat_root(page).get_by_text("이후 대화를 불러오지 못했습니다.").first.wait_for(timeout=30000)
         require(chat_root(page).get_by_text("이전 대화를 불러오지 못했습니다.").count() == 0,
