@@ -1,4 +1,6 @@
 import { claimableCardSessions } from "./card_assignee.js";
+import { ACTIVE_SESSION_STATUSES } from "./card_capacity.js";
+import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
 import type { CardRow, SqlClient } from "./control_plane/card_types.js";
 import { BACKGROUND_TASK_RETENTION_CEILING_MS, PENDING_DELIVERY_FAILURE_CEILING_MS, COMPLETION_REGISTRATION_FAILURE_CEILING_MS, type CardReminderFacts } from "./card_status_reminder.js";
 
@@ -14,9 +16,14 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
   for (const card of cards) {
     const root = card.assignee_session_id ?? (await claimableCardSessions(sql, card.id))[0]?.session_id;
     if (!root || endedRootId && root !== endedRootId) continue;
-    const rows = await sql<CardReminderFacts[]>`
-      WITH RECURSIVE tree AS (
-        SELECT session_id FROM sessions WHERE session_id=${root}
+    const rows = await sql<(CardReminderFacts & { rootMetadata: unknown })[]>`
+      WITH RECURSIVE foreign_tree AS (
+        SELECT assignee_session_id AS session_id FROM cards WHERE id<>${card.id} AND NOT archived AND assignee_session_id IS NOT NULL
+        UNION
+        SELECT child.session_id FROM sessions child JOIN foreign_tree parent ON child.caller_session_id=parent.session_id
+      ), tree AS (
+        SELECT session_id FROM sessions WHERE session_id=${root} OR (card_id=${card.id}
+          AND session_id NOT IN (SELECT session_id FROM foreign_tree))
         UNION
         SELECT child.session_id FROM sessions child JOIN tree parent ON child.caller_session_id=parent.session_id
         WHERE NOT EXISTS (SELECT 1 FROM cards other WHERE other.assignee_session_id=child.session_id
@@ -27,11 +34,11 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
         c.assignee_kind='agent' AND c.assignee_session_id IS NULL AS "unclaimed",
         (EXTRACT(EPOCH FROM c.status_changed_at)*1000000)::bigint::text AS "statusEpochUs",
         r.session_id AS "rootSessionId",r.status AS "rootStatus",r.termination_reason AS "rootTerminationReason",
-        r.termination_detail AS "rootTerminationDetail", r.termination_event_id AS "rootTerminationEventId",
+        r.termination_detail AS "rootTerminationDetail", r.termination_event_id AS "rootTerminationEventId", r.metadata AS "rootMetadata",
         EXISTS(SELECT 1 FROM tree t JOIN sessions s USING(session_id)
-          WHERE s.session_id<>r.session_id AND s.status IN ('initializing','running')) AS "activeDescendants",
+          WHERE s.session_id<>r.session_id AND s.status = ANY(${sql.array(ACTIVE_SESSION_STATUSES)}::text[])) AS "activeDescendants",
         EXISTS(SELECT 1 FROM tree t JOIN sessions s USING(session_id)
-          WHERE s.status IN ('initializing','running')) AS "activeTree",
+          WHERE s.status = ANY(${sql.array(ACTIVE_SESSION_STATUSES)}::text[])) AS "activeTree",
         EXISTS(SELECT 1 FROM events bg JOIN tree t ON t.session_id=bg.session_id
           WHERE bg.event_type IN ('claude_runtime_task_started','claude_runtime_task_created')
             AND bg.created_at>${new Date(now - BACKGROUND_TASK_RETENTION_CEILING_MS)}
@@ -67,6 +74,11 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
         EXISTS(SELECT 1 FROM event_ingress_receipts receipt WHERE receipt.session_id=r.session_id
           AND receipt.event_id=r.termination_event_id AND receipt.created_at>c.status_changed_at) AS "rootEndedAfterStatus",
         EXISTS(SELECT 1 FROM card_execution_requests request WHERE request.card_id=c.id AND request.state='pending') AS "pendingExecution",
+        EXISTS(SELECT 1 FROM session_deliveries d WHERE d.target_session_id=r.session_id
+          AND d.delivery_id='card-reminder:'||c.id||':stalled:'||(EXTRACT(EPOCH FROM c.status_changed_at)*1000000)::bigint::text||':'||r.session_id
+          AND d.aggregate_state='consumed' AND d.consumed_at IS NOT NULL
+          AND d.consumed_at <= (SELECT receipt.created_at FROM event_ingress_receipts receipt
+            WHERE receipt.session_id=r.session_id AND receipt.event_id=r.termination_event_id ORDER BY receipt.created_at DESC LIMIT 1)) AS "stalledReminderConsumed",
         (SELECT receipt.created_at FROM event_ingress_receipts receipt WHERE receipt.session_id=r.session_id
           AND receipt.event_id=r.termination_event_id ORDER BY receipt.created_at DESC LIMIT 1) AS "lastRootTurnEndedAt",
         latest_delivery.delivery_id AS "latestRootDeliveryId",
@@ -81,7 +93,7 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
           ORDER BY delivery.created_at DESC,delivery.enqueue_sequence DESC LIMIT 1
       ) latest_delivery ON TRUE
       WHERE c.id=${card.id} AND NOT c.archived`;
-    if (rows[0]) result.push(rows[0]);
+    if (rows[0]) result.push({ ...rows[0], pendingModelFallback: hasPendingSessionModelFallback(rows[0].rootMetadata) });
   }
   return result;
 }

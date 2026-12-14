@@ -11,6 +11,7 @@ export function cardNowText(now: CardNowText, t: ReturnType<typeof useTranslatio
     case "limitResumed":
     case "verificationResumed":
     case "ownerSilent":
+    case "stalledNoReport":
     case "assigneeError":
       return t(`cards.systemNow.${system.code}`);
     case "merged":

@@ -6,7 +6,7 @@ import { cardAttachmentPaths } from "./card_attachment_paths.js";
 import { blockAssigneeError, isAssigneeError, isRecoverableAssigneeInterruption } from "./card_assignee_error.js";
 import { cardQuestionDeliveryTarget, type CardChangeDelivery } from "./card_change_notification.js";
 import type { CardNoticeKind, RegisteredCardNotice } from "./card_notice_registration.js";
-import { buildCardStatusReminder, buildOwnerSilentAction, MAX_REMINDERS_PER_TICK, type CardReminderFacts } from "./card_status_reminder.js";
+import { buildCardStatusReminder, buildStalledAction, buildOwnerSilentAction, STALLED_BLOCK_TARGET, MAX_REMINDERS_PER_TICK, type CardReminderFacts } from "./card_status_reminder.js";
 import { type LimitResumeOwner } from "./card_limit_auto_resume.js";
 import { randomUUID } from "node:crypto";
 import type { NodeRegistryEvent } from "../node/registry_types.js";
@@ -176,26 +176,29 @@ export class CardDispatcher {
             termination_detail: facts.rootTerminationDetail, termination_event_id: facts.rootTerminationEventId,
         })) return false;
         const reminder = buildCardStatusReminder(facts, rootEnded);
-        if (facts.unclaimed && !facts.pendingExecution && reminder?.deliveryId.startsWith(`card-reminder:${facts.cardId}:stalled:`)
-            && facts.latestRootDeliveryConsumed && facts.latestRootDeliveryId === reminder.deliveryId) {
-            return await this.blockSilentOwner(facts, "실행 세션이 카드 착수 확인 요청을 받은 뒤에도 담당을 맡지 않고 종료했습니다.");
-        }
-        if (reminder && !(await this.options.deliveryExists(reminder.deliveryId))) {
+        if (reminder && !reminder.deliveryId.includes(":stalled:") && !(await this.options.deliveryExists(reminder.deliveryId))) {
             await this.options.sendMessage(reminder.sessionId, reminder.text, reminder);
             return true;
         }
+        const stalled = buildStalledAction(facts);
+        if (stalled?.kind === "block") return await this.blockSilentOwner(facts, stalled.blockedDetail, "stalledNoReport");
+        if (stalled?.kind === "wake" && !(await this.options.deliveryExists(stalled.reminder.deliveryId))) {
+            await this.options.sendMessage(stalled.reminder.sessionId, stalled.reminder.text, stalled.reminder);
+            return true;
+        }
+        if (facts.pendingModelFallback) return false;
         const ownerSilent = buildOwnerSilentAction(facts, now, this.options.systemTimezone?.() ?? "UTC");
         if (!ownerSilent) return false;
-        if (ownerSilent.kind === "block") return await this.blockSilentOwner(facts, ownerSilent.blockedDetail);
+        if (ownerSilent.kind === "block") return await this.blockSilentOwner(facts, ownerSilent.blockedDetail, "ownerSilent");
         if (await this.options.deliveryExists(ownerSilent.reminder.deliveryId)) return false;
         await this.options.sendMessage(ownerSilent.reminder.sessionId, ownerSilent.reminder.text, ownerSilent.reminder);
         return true;
     }
-    private async blockSilentOwner(facts: CardReminderFacts, blockedDetail: string): Promise<boolean> {
+    private async blockSilentOwner(facts: CardReminderFacts, blockedDetail: string, code: "ownerSilent" | "stalledNoReport"): Promise<boolean> {
         const cards = await this.options.cards();
         try {
-            await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: facts.cardId, status: "blocked",
-                blockedKind: "no_report", blockedDetail, expectedVersion: facts.cardVersion });
+            await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: facts.cardId, ...STALLED_BLOCK_TARGET,
+                blockedDetail, expectedVersion: facts.cardVersion });
         } catch (error) {
             // expectedVersion이 어긋나면 이번 주기는 건너뛰고 다음 주기에 다시 판정한다.
             this.options.warn(`card ${facts.cardId} owner silent block skipped: ${String(error)}`);
@@ -203,7 +206,7 @@ export class CardDispatcher {
         }
         try {
             await cards.updateCardNow({ actorKind: "system", actorSessionId: null, cardId: facts.cardId,
-                now: blockedDetail, turn: "outside", system: { code: "ownerSilent" } });
+                now: blockedDetail, turn: "outside", system: { code } });
         } catch (error) { this.options.warn(`card ${facts.cardId} owner silent board reason failed: ${String(error)}`); }
         return true;
     }
