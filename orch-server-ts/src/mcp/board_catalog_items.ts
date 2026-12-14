@@ -16,7 +16,7 @@ export class CatalogBoardItemService {
     return await this.host.moveSessionsToFolder(sessionIds, folderId);
   }
 
-  async createMarkdownDocument(params: { folderId: string; title: string; body?: string; x?: number; y?: number }) {
+  async createMarkdownDocument(params: { documentId?: string; folderId: string; title: string; body?: string; x?: number; y?: number }) {
     return await this.host.createMarkdownDocument({ ...params, body: params.body ?? "" });
   }
 

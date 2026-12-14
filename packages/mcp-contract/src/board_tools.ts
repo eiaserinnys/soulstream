@@ -43,8 +43,9 @@ export const boardTools = {
       },
     }, audience: "all" },
   create_markdown_document: { name: "create_markdown_document", timeoutMs: 60000, config: {
-      description: "폴더에 마크다운 문서를 생성.",
+      description: "폴더에 마크다운 문서를 생성. document_id로 문서 ID를 지정할 수 있다.",
       inputSchema: {
+        document_id: z.string().max(200).refine(value => value.trim().length > 0).optional(),
         folder_id: z.string().min(1),
         title: z.string().min(1),
         body: z.string().default(""),
