@@ -701,6 +701,13 @@ function createSessionCatalogProvider(
   sessionDeletion: SessionDeletionPort | undefined,
   sessionMoves: CreateLiveDbCatalogRepositoryOptions["sessionMoves"],
 ): SessionCatalogProvider {
+  const move: NonNullable<typeof sessionMoves>["moveSessionsToFolder"] = async (sessionIds, folderId, policy) => {
+    if (!sessionMoves) throw new Error("session board move service is required");
+    return policy === undefined
+      ? sessionMoves.moveSessionsToFolder(sessionIds, folderId)
+      : sessionMoves.moveSessionsToFolder(sessionIds, folderId, policy);
+  };
+
   return {
     async renameSession(sessionId, displayName) {
       const sql = await sqlResolver.resolveSql();
@@ -708,15 +715,13 @@ function createSessionCatalogProvider(
         SELECT session_rename(${sessionId}, ${displayName})
       `;
     },
-    async moveSessionsToFolder(sessionIds, folderId, _caller, policy) {
-      if (!sessionMoves) throw new Error("session board move service is required");
-      return await sessionMoves.moveSessionsToFolder(sessionIds, folderId, policy);
+    moveSessionsToFolder(sessionIds, folderId, _caller, policy) {
+      return move(sessionIds, folderId, policy);
     },
     async updateSessionCatalog(sessionId, update, _caller, policy) {
       let moved: MoveSessionsResult | undefined;
       if (hasOwn(update, "folderId")) {
-        if (!sessionMoves) throw new Error("session board move service is required");
-        moved = await sessionMoves.moveSessionsToFolder([sessionId], update.folderId ?? null, policy);
+        moved = await move([sessionId], update.folderId ?? null, policy);
       }
       if (hasOwn(update, "displayName")) {
         const sql = await sqlResolver.resolveSql();

@@ -4,6 +4,7 @@ import {
   createApp,
   createLiveDbCatalogRepository,
 } from "../src/index.js";
+import { evaluateFolders } from "../src/board/folder_policy.js";
 import { createTestOrchConfig } from "./orch_test_config.js";
 import { createSqlHarness } from "./sql_test_helpers.js";
 
@@ -53,6 +54,21 @@ describe("live DB session catalog provider", () => {
       [["sess-3"], null],
     ]);
     expect(deleteSession).toHaveBeenCalledWith("sess-4");
+  });
+
+  it("forwards an explicit folder policy for direct moves and catalog updates", async () => {
+    const moveSessionsToFolder = vi.fn().mockResolvedValue({ count: 1, sessionIds: ["sess-1"] });
+    const { sessionCatalogProvider } = createLiveDbCatalogRepository({
+      sql: createSqlHarness().sql,
+      sessionMoves: { moveSessionsToFolder },
+    });
+    const policy = evaluateFolders("user-1", [], []);
+    await sessionCatalogProvider.moveSessionsToFolder(["sess-1"], "folder-1", undefined, policy);
+    await sessionCatalogProvider.updateSessionCatalog("sess-1", { folderId: null }, undefined, policy);
+    expect(moveSessionsToFolder.mock.calls).toEqual([
+      [["sess-1"], "folder-1", policy],
+      [["sess-1"], null, policy],
+    ]);
   });
 
   it("normalizes the newest bounded event rows for session cards through the route", async () => {

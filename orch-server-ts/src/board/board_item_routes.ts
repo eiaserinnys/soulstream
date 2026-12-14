@@ -1,9 +1,9 @@
-import { moveFolderPolicy } from "./board_access.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import { z } from "zod";
 import {
   isBoardFolderAllowed,
+  moveFolderPolicy,
   normalizeBoardAccess,
   type BoardAccess,
   type BoardAccessFolderRecord,
