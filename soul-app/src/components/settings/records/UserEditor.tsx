@@ -101,13 +101,13 @@ export function UserEditor({ flattened, serverUrl, email, data, onDone }: {
           onValueChange={isAdmin => change({ isAdmin })} />
         {user ? <SettingsToggleRow testID="user-disabled" label={translate('admin:users.disabled', { defaultValue: 'Disabled' })} value={draft.disabled} divider={false}
           onValueChange={disabled => change({ disabled })} /> : null}
-        <SettingsField label={translate('admin:users.roles', {defaultValue:'Roles'})}>
-          <Text testID="user-role-access" style={styles.meta}>{draft.isAdmin ? translate('admin:users.adminAccess') : translate('admin:users.directRoles', {defaultValue:'Direct roles supplement group access.'})}</Text>
+        <SettingsField label={translate('admin:users.roles')}>
+          <Text testID="user-role-access" style={styles.meta}>{draft.isAdmin ? translate('admin:users.adminAccess') : translate('admin:users.directRoles')}</Text>
           {data.roles.length ? <View testID="user-roles">
             {data.roles.map((folder, index) => <SettingsCheckRow key={folder.id} testID={`user-role-${folder.id}`} label={folder.name}
               checked={draft.roleIds.includes(folder.id)} disabled={draft.isAdmin}
               divider={index < data.roles.length - 1} onPress={() => toggle(folder.id)} />)}
-          </View> : <SettingsNotice text={translate('admin:users.noRoles', {defaultValue:'No roles available'})} />}
+          </View> : <SettingsNotice text={translate('admin:users.noRoles')} />}
         </SettingsField>
         <SettingsSaveResult setting={outcome(errors)} testID="user-editor" />
       </SettingsFormGroup>

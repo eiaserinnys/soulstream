@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { CatalogSelectionField } from "./CatalogSelectionField";
 import { useState } from "react";
 import { Button, Checkbox, Input } from "@seosoyoung/soul-ui";
 
@@ -13,18 +15,16 @@ export async function saveAssignments(
   principalKind: "user" | "group",
   principalId: string,
   roleIds: string[],
+  fallback: string,
 ) {
   const res = await request("/api/admin/role-assignments", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ principalId, principalKind, roleIds }),
   });
-  if (!res.ok)
-    throw new Error((await res.json()).detail ?? "Could not save roles");
+  if (!res.ok) throw new Error(fallback);
 }
 
-const selectStyle =
-  "h-9 rounded-floor border border-border bg-background px-2 text-sm";
 export function RolesAndGroups({
   catalog,
   folders,
@@ -38,6 +38,7 @@ export function RolesAndGroups({
   request: typeof fetch;
   reload: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [group, setGroup] = useState(false);
   const [id, setId] = useState("");
   const [name, setName] = useState("");
@@ -79,12 +80,23 @@ export function RolesAndGroups({
         },
       );
       const data = await result.json();
-      if (!result.ok) throw new Error(data.detail ?? "Could not save changes");
+      if (!result.ok) throw new Error(t("admin.users.saveChangesError"));
       setId(data.id);
-      if (group) await saveAssignments(request, "group", data.id, roles);
+      if (group)
+        await saveAssignments(
+          request,
+          "group",
+          data.id,
+          roles,
+          t("admin.users.saveRolesError"),
+        );
       await reload();
     } catch (e) {
-      setError(String(e));
+      setError(
+        e instanceof Error && e.message === t("admin.users.saveRolesError")
+          ? e.message
+          : t("admin.users.saveChangesError"),
+      );
     } finally {
       setBusy(false);
     }
@@ -119,7 +131,7 @@ export function RolesAndGroups({
   return (
     <section className="space-y-4 rounded-floor border border-border p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto font-semibold">Roles &amp; Groups</h3>
+        <h3 className="mr-auto font-semibold">{t("admin.users.titleRoles")}</h3>
         {[false, true].map((g) => (
           <Button
             key={String(g)}
@@ -128,28 +140,39 @@ export function RolesAndGroups({
             variant={g === group ? "default" : "outline"}
             onClick={() => select(g, "")}
           >
-            {g ? "Groups" : "Roles"}
+            {t(g ? "admin.users.groups" : "admin.users.roles")}
           </Button>
         ))}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <select
-          className={selectStyle}
-          aria-label="Edit or create"
+        <CatalogSelectionField
+          labelClassName="sr-only"
+          label={t("admin.users.choose")}
+          ariaLabel={t("admin.users.choose")}
           value={id}
           disabled={busy}
-          onChange={(e) => select(group, e.target.value)}
-        >
-          <option value="">New {group ? "group" : "role"}</option>
-          {(group ? catalog.groups : catalog.roles).map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
+          selectedLabel={
+            (group ? catalog.groups : catalog.roles).find((r) => r.id === id)
+              ?.name ??
+            t(group ? "admin.users.newGroup" : "admin.users.newRole")
+          }
+          options={[
+            {
+              value: "",
+              label: t(group ? "admin.users.newGroup" : "admin.users.newRole"),
+            },
+            ...(group ? catalog.groups : catalog.roles).map((r) => ({
+              value: r.id,
+              label: r.name,
+            })),
+          ]}
+          onValueChange={(key) => select(group, key)}
+        />
         <Input
-          placeholder={group ? "Group name" : "Role name"}
-          aria-label="Name"
+          placeholder={t(
+            group ? "admin.users.groupName" : "admin.users.roleName",
+          )}
+          aria-label={t("admin.users.name")}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -157,47 +180,61 @@ export function RolesAndGroups({
       {group ? (
         <div className="grid gap-4 sm:grid-cols-2">
           {choices(
-            "Members",
+            t("admin.users.members"),
             users.map((u) => ({ id: u.id, name: u.email })),
             members,
             setMembers,
           )}
-          {choices("Assigned roles", catalog.roles, roles, setRoles)}
+          {choices(t("admin.users.assigned"), catalog.roles, roles, setRoles)}
         </div>
       ) : (
         <>
           <p className="text-muted-foreground">
-            Inherit uses the nearest parent entry. Other roles can grant more
-            access.
+            {t("admin.users.inheritHint")}
           </p>
           <div className="max-h-64 divide-y divide-border overflow-auto">
-            {[
-              { id: null, name: "All folders and folderless sessions" },
-              ...folders,
-            ].map((f) => (
-              <label
-                className="flex items-center justify-between gap-2 py-2"
-                key={f.id ?? "root"}
-              >
-                <span className="truncate">{f.name}</span>
-                <select
-                  className={selectStyle}
-                  value={entries.find((e) => e.folderId === f.id)?.level ?? ""}
-                  onChange={(event) => {
-                    const level = event.target.value;
-                    setEntries((prev) => [
-                      ...prev.filter((e) => e.folderId !== f.id),
-                      ...(level ? [{ folderId: f.id, level }] : []),
-                    ]);
-                  }}
-                >
-                  <option value="">{f.id ? "Inherit" : "No entry"}</option>
-                  {["none", "view", "use", "edit", "manage"].map((level) => (
-                    <option key={level}>{level}</option>
-                  ))}
-                </select>
-              </label>
-            ))}
+            {[{ id: null, name: t("admin.users.root") }, ...folders].map(
+              (f) => {
+                const value =
+                  entries.find((e) => e.folderId === f.id)?.level ?? "";
+                const options = [
+                  {
+                    value: "",
+                    label: t(
+                      f.id ? "admin.users.inherit" : "admin.users.noEntry",
+                    ),
+                  },
+                  ...["none", "view", "use", "edit", "manage"].map((level) => ({
+                    value: level,
+                    label: t("admin.users.levels." + level),
+                  })),
+                ];
+                return (
+                  <div
+                    className="flex items-center justify-between gap-2 py-2"
+                    key={f.id ?? "root"}
+                  >
+                    <span className="truncate">{f.name}</span>
+                    <CatalogSelectionField
+                      labelClassName="sr-only"
+                      label={f.name}
+                      ariaLabel={f.name}
+                      value={value}
+                      options={options}
+                      selectedLabel={
+                        options.find((o) => o.value === value)?.label
+                      }
+                      onValueChange={(level) => {
+                        setEntries((prev) => [
+                          ...prev.filter((e) => e.folderId !== f.id),
+                          ...(level ? [{ folderId: f.id, level }] : []),
+                        ]);
+                      }}
+                    />
+                  </div>
+                );
+              },
+            )}
           </div>
         </>
       )}
@@ -211,7 +248,7 @@ export function RolesAndGroups({
         disabled={busy || !name.trim()}
         onClick={() => void save()}
       >
-        Save {group ? "group" : "role"}
+        {t(group ? "admin.users.saveGroup" : "admin.users.saveRole")}
       </Button>
     </section>
   );

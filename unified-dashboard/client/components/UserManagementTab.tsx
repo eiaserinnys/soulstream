@@ -162,7 +162,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
       const previous=users.find(u=>u.email===editingEmail)?.roleIds??[];
       if (JSON.stringify(previous)!==JSON.stringify(form.roleIds)) {
         setEditingEmail(user.email);
-        await saveAssignments(request,"user",user.id,form.roleIds);
+        await saveAssignments(request,"user",user.id,form.roleIds,t("admin.users.saveRolesError"));
       }
       setEditorOpen(false);
       await load();
@@ -202,7 +202,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold">{t("admin.users.title")}</h3>
-          <p className="text-xs text-muted-foreground">{"Edit a user to assign roles directly, or manage access through groups."}</p>
+          <p className="text-xs text-muted-foreground">{t("admin.users.description")}</p>
         </div>
         <Button size="sm" className="gap-1.5" onClick={openCreate}>
           <Plus className="h-4 w-4" />
@@ -226,7 +226,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
             <TableRow>
               <TableHead>{t("admin.users.email")}</TableHead>
               <TableHead className="w-24">{t("admin.users.permissions")}</TableHead>
-              <TableHead>{"Direct roles"}</TableHead>
+              <TableHead>{t("admin.users.directLabel")}</TableHead>
               <TableHead className="w-24 text-right">{t("admin.users.actions")}</TableHead>
             </TableRow>
           </TableHeader>
@@ -317,8 +317,8 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
                   onCheckedChange={(checked) => setForm((current) => ({ ...current, disabled: Boolean(checked) }))} />
               </div>}
               <div className={cn("space-y-2", form.isAdmin && "opacity-50")}>
-                <div className="text-sm font-medium text-muted-foreground">{"Direct roles"}</div>
-                <p className="text-sm text-muted-foreground">{form.isAdmin ? t("admin.users.adminAccess") : "Group memberships may grant additional access."}</p>
+                <div className="text-sm font-medium text-muted-foreground">{t("admin.users.directLabel")}</div>
+                <p className="text-sm text-muted-foreground">{form.isAdmin ? t("admin.users.adminAccess") : t("admin.users.directRoles")}</p>
                 <ScrollArea className="h-48 rounded-floor border border-border">
                   <div className="space-y-1 p-2">
                     {catalog.roles.map((folder) => (
@@ -335,7 +335,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
                       </label>
                     ))}
                     {catalog.roles.length === 0 && (
-                      <div className="py-8 text-center text-sm text-muted-foreground">{"No roles available"}</div>
+                      <div className="py-8 text-center text-sm text-muted-foreground">{t("admin.users.noRoles")}</div>
                     )}
                   </div>
                 </ScrollArea>
@@ -365,7 +365,7 @@ function FolderBadges({
 }) {
   const { t } = useTranslation();
   if (user.isAdmin || user.roleIds.length === 0) {
-    return <span className="text-xs text-muted-foreground">{user.isAdmin ? t("admin.users.all") : "No direct roles"}</span>;
+    return <span className="text-xs text-muted-foreground">{user.isAdmin ? t("admin.users.all") : t("admin.users.noDirectRoles")}</span>;
   }
   return (
     <div className="flex flex-wrap gap-1">
@@ -373,7 +373,7 @@ function FolderBadges({
         const folder = folderById.get(folderId);
         return (
           <Badge key={folderId} variant={folder ? "secondary" : "outline"} size="sm">
-            {folder?.name ?? "Removed role"}
+            {folder?.name ?? t("admin.users.removedRole")}
           </Badge>
         );
       })}

@@ -71,7 +71,7 @@ function UserList({ flattened, setting, data, onOpen }: { flattened: boolean; se
   const duo = useDuoSideBand();
   const roles = new Map(data?.roles.map(role => [role.id, role.name]));
   const summary = (user: DashboardUser) => user.isAdmin ? translate('admin:users.adminAccess')
-    : user.roleIds.map(id => roles.get(id)).join(', ') || translate('admin:users.noDirectRoles',{defaultValue:'No direct roles'});
+    : user.roleIds.map(id => roles.get(id)).join(', ') || translate('admin:users.noDirectRoles');
 
   return <SettingsSection id="users" title={translate('settings:tabs.users.label')} flattened={flattened} fullWidthChildIndexes={[0]}>
     <SettingsFormGroup>
