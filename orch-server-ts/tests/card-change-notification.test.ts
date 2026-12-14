@@ -28,10 +28,15 @@ describe("committed card reference notifications",()=>{
       result:{operation:{id:"op",target_id:"card",operation_type:"resume_card",actor_kind:"system",actor_session_id:null,payload_json:{session_id:"owner"}},snapshot:{folder:{id:"folder-1"},card:null}}});
     expect(buildCardChangeNotification(c)).toBeNull();
   });
-  it("still notifies the owner about a system block that is not a quota limit",()=>{
+  it("does not wake the owner for a system no-report block",()=>{
     const c=change({previousStatus:"running",committedCard:{id:"card",title:"작업",status:"blocked",blocked_kind:"no_report",assignee_session_id:"owner"}});
     c.result.operation.actor_kind="system";
-    expect(buildCardChangeNotification(c)).toMatchObject({sessionId:"owner",text:"시스템가 카드 「작업」(card)를 실행 중→막힘으로 변경했습니다"});
+    expect(buildCardChangeNotification(c)).toBeNull();
+  });
+  it.each(["user","agent"] as const)("still notifies the owner about a no-report block by %s",actor=>{
+    const c=change({previousStatus:"running",committedCard:{id:"card",title:"작업",status:"blocked",blocked_kind:"no_report",assignee_session_id:"owner"}});
+    c.result.operation.actor_kind=actor;
+    expect(buildCardChangeNotification(c)).toMatchObject({sessionId:"owner",text:expect.stringContaining("실행 중→막힘")});
   });
   it("labels the verification wait and keeps the wake resume and board notice silent",()=>{
     const enter=change({previousStatus:"running",committedCard:{id:"card",title:"작업",status:"awaiting_verification",assignee_session_id:"owner"}});
