@@ -338,10 +338,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const filesVisible = inspectorOpen && files.open && !selectedCardId && !selectedSessionId && !pasSelected;
   const closeCard = () => {
     clearSelection();
-    requestAnimationFrame(() => {
-      const active = document.activeElement;
-      if (!active || active === document.body || active.closest(".ci-card-detail")) canvasRef.current?.focus({ preventScroll: true });
-    });
+    canvasRef.current?.focus({ preventScroll: true });
   };
   const toggleFiles = () => {
     if (filesVisible) {
