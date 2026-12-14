@@ -5,10 +5,10 @@ import { resolve } from "node:path";
 const output = process.env.OIDC_VISUAL_OUTPUT ?? resolve(process.cwd(), "../../..", ".local/artifacts/oidc-visual");
 const callback = "https://soul.example/api/auth/oidc/11111111-1111-4111-8111-111111111111/callback";
 
-async function mockApi(page: Page, authenticated: boolean) {
+async function mockApi(page: Page, authenticated: boolean, isAdmin = true) {
   await page.route("**/api/**", route => {
     const path = new URL(route.request().url()).pathname;
-    const auth = { config: { authEnabled: true, passwordLoginEnabled: true, oidcProviders: [{ id: "example", name: "Example SSO" }] }, status: { authenticated, user: authenticated ? { email: "owner@example.com", name: "Owner", isAdmin: true } : null } };
+    const auth = { config: { authEnabled: true, passwordLoginEnabled: true, oidcProviders: [{ id: "example", name: "Example SSO" }] }, status: { authenticated, user: authenticated ? { email: "owner@example.com", name: "Owner", isAdmin } : null } };
     if (path === "/api/health") return route.fulfill({ json: { healthy: true, ready: true, draining: false, build_id: "dev" } });
     if (path === "/api/bootstrap") return route.fulfill({ json: { auth, minCacheSchemaVersion: 1, folders: { folders: [] } } });
     if (path === "/api/auth/config") return route.fulfill({ json: auth.config });
@@ -102,4 +102,58 @@ test("login and provider settings render and operate at desktop and phone widths
   await expect(failure.getByText("No providers configured.")).toBeVisible();
   await failure.close();
   await writeFile(resolve(output, "operations.md"), `# OIDC login visual operations\n\n| Check | Result | Evidence |\n| --- | --- | --- |\n| 14 Focus | Pass | Add opens the name input; Escape returns focus to Add. |\n| 15 Tab and Escape | Pass | Tab moves from Name to Issuer; Escape closes the dialog. |\n| 16 Narrow width | Pass | 390px viewport has no document overflow; callback wraps. |\n| 17 Errors | Pass | The password switch remains enabled after refusal; loading and retry are captured. |\n| 18 Resize | Pass | Name remains after resize from 1280px to 390px. |\n\n| Dialog | Open | Initial focus | Enter | Escape | Return focus |\n| --- | --- | --- | --- | --- | --- |\n| Provider editor | Add provider | Name | Submits | Close | Add provider |\n\nCommand: CHROME_PATH=/usr/bin/google-chrome node node_modules/@playwright/test/cli.js test --config playwright.oidc.config.ts\n`);
+});
+
+test("account controls change email and start linking at desktop and phone widths", async ({ browser }) => {
+  await mkdir(output, { recursive: true });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await mockApi(page, true);
+  await page.route("**/api/admin/oidc-providers", route => route.fulfill({ json: { providers: [{ id: "example", name: "Example SSO", issuer: "https://issuer.example", enabled: true }] } }));
+  await page.route("**/api/auth/me/email", route => route.fulfill({ json: { email: "new@example.com" } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Login", exact: true }).click();
+  const section = page.getByRole("region", { name: "Your account" });
+  const email = section.getByLabel("Email");
+  const link = section.getByRole("button", { name: "Link account" });
+  await expect(email).toHaveValue("owner@example.com");
+  await expect(link).toBeVisible();
+  await page.screenshot({ path: resolve(output, "account-wide.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: resolve(output, "account-phone.png") });
+  await email.fill("new@example.com");
+  await email.press("Enter");
+  await expect(section.getByRole("status")).toHaveText("Email updated.");
+  await page.route("**/api/auth/link/oidc/**", route => route.fulfill({ status: 200, contentType: "text/plain", body: "link start" }));
+  await link.click();
+  await expect(page).toHaveURL(/\/api\/auth\/link\/oidc\/example\/start/);
+  await writeFile(resolve(output, "account-operations.md"), `# Account controls visual operations
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| 14 Focus | Pass | Email field accepts focus and typed text. |
+| 15 Keyboard | Pass | Enter submits email change. |
+| 16 Narrow width | Pass | 390px viewport has no document overflow. |
+| 17 Feedback | Pass | Successful update announces its result. |
+| 18 Resize | Pass | Controls remain visible after resizing to 390px. |
+
+| Dialog or inline editor | Open | Initial focus | Enter | Escape | Return focus |
+| --- | --- | --- | --- | --- | --- |
+| Inline email | Settings → Login | User selects email | Submits | Not applicable | Not applicable |
+
+Command: CHROME_PATH=/usr/bin/google-chrome corepack pnpm --filter @seosoyoung/unified-dashboard exec playwright test --config playwright.oidc.config.ts
+`);
+  await page.close();
+});
+
+test("non-admin users can open their account controls", async ({ page }) => {
+  await mockApi(page, true, false);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Login", exact: true }).click();
+  const account = page.getByRole("region", { name: "Your account" });
+  await expect(account.getByLabel("Email")).toHaveValue("owner@example.com");
+  await expect(account.getByRole("button", { name: "Link account" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add provider" })).toHaveCount(0);
 });

@@ -49,6 +49,7 @@ export type DashboardUserRepository = {
 };
 
 export type CreateLiveDashboardAccessProviderOptions = {
+  readonly resolveOwnerAlias?: (email: string) => Promise<string | null>;
   readonly hasOidc?: () => Promise<boolean>;
   readonly configProvider: LiveConfigProviderBoundary;
   readonly jwt: AuthJwtHelper;
@@ -125,6 +126,7 @@ export function createLiveDashboardAccessProvider(
         accessEmail: context?.accessEmail,
         nodeCredentials: options.nodeCredentials,
         hasOidc: options.hasOidc,
+        resolveOwnerAlias: options.resolveOwnerAlias,
       });
       if (identity.mode === "service_token" && identity.accessEmail === null) {
         return serviceTokenAccessWithoutEmail();
@@ -153,6 +155,7 @@ export function normalizeDashboardEmail(value: string | null | undefined): strin
 }
 
 async function resolveAccessIdentity(input: {
+  readonly resolveOwnerAlias?: (email: string) => Promise<string | null>;
   readonly hasOidc?: () => Promise<boolean>;
   readonly request: FastifyRequest | ServiceCaller;
   readonly configProvider: LiveConfigProviderBoundary;
@@ -198,7 +201,7 @@ async function resolveAccessIdentity(input: {
 
   if (loginMethods.includes("tailscale")) {
     const email = resolveTailscaleIdentity(input.request.headers, optionalConfigString(snapshot, "tailscale_allowed_login") ?? "");
-    if (email) return { mode: "dashboard", email };
+    if (email) return { mode: "dashboard", email: await input.resolveOwnerAlias?.(email) ?? email };
   }
 
   if (oidcEnabled) {

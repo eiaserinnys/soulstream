@@ -50,7 +50,7 @@ export const CONFIG_TAB_GROUPS: ReadonlyArray<{ id: ConfigTabGroupId; label: str
 /** 설정창 칸의 정본. 배열 순서가 묶음 안 순서이고, 목차와 본문이 모두 이 정의를 읽는다. */
 export const CONFIG_TABS: readonly ConfigTabDefinition[] = [
   { id: "appearance", label: "settings.tabs.appearance.label", description: "settings.tabs.appearance.description", group: "personal", adminOnly: false, icon: Monitor },
-  { id: "login", label: "settings.tabs.login.label", description: "settings.tabs.login.description", group: "personal", adminOnly: true, icon: KeyRound },
+  { id: "login", label: "settings.tabs.login.label", description: "settings.tabs.login.description", group: "personal", adminOnly: false, icon: KeyRound },
   { id: "owned_agents", label: "settings.tabs.owned_agents.label", description: "settings.tabs.owned_agents.description", group: "personal", adminOnly: false, icon: KeyRound },
   { id: "access_links", label: "settings.tabs.access_links.label", description: "settings.tabs.access_links.description", group: "personal", adminOnly: false, icon: Link },
   { id: "webhooks", label: "settings.tabs.webhooks.label", description: "settings.tabs.webhooks.description", group: "personal", adminOnly: false, icon: Webhook },

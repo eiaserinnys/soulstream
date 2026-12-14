@@ -80,3 +80,35 @@ it("keeps password login on and displays the refusal when no external login exis
     expect(container.textContent).toContain("외부 로그인으로 로그인해 주세요");
   } finally { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); }
 });
+
+it("lets a non-admin change their email and see linkable providers", async () => {
+  const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PATCH") return Response.json({ email: "new@example.com" });
+    expect(String(input)).toBe("/api/auth/config");
+    return Response.json({ oidcProviders: [{ id: "example", name: "Example SSO" }] });
+  });
+  const refresh = vi.fn(async () => {});
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<LoginSettingsTab request={request as typeof fetch} userEmail="owner@local" isAdmin={false} onEmailChanged={refresh} />));
+    expect(container.textContent).toContain("Example SSO");
+    expect(container.textContent).not.toContain("제공자 추가");
+    const input = container.querySelector<HTMLInputElement>('input[type="email"]')!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "new@example.com"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(request.mock.calls.find(([, init]) => init?.method === "PATCH")?.[0]).toBe("/api/auth/me/email");
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+it("explains when the requested email is not verified by a linked login", async () => {
+  const request = (async (_input: RequestInfo | URL, init?: RequestInit) => init?.method === "PATCH"
+    ? new Response(null, { status: 422 }) : Response.json({ oidcProviders: [] })) as typeof fetch;
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<LoginSettingsTab request={request} userEmail="owner@local" isAdmin={false} />));
+    await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("연결된 로그인에서 인증한 이메일을 사용하세요.");
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});

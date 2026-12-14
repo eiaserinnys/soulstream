@@ -19,9 +19,6 @@ import type { EventTreeNode } from "../../shared/tree-nodes";
 /** virtuoso 권장 패턴: 큰 시작 인덱스에서 prepend 때마다 차감 */
 export const START_INDEX = 10_000;
 
-/** A search jump reads at most three older pages, and only while its three-second window is open. */
-export const MAX_SEARCH_FOCUS_HISTORY_PAGES = 3;
-
 /**
  * virtuoso `firstItemIndex`로 전달할 값.
  * prepend된 누적 개수만큼 `START_INDEX`에서 차감한다.

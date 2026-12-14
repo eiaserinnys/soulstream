@@ -13,6 +13,16 @@ import type {
   SessionSearchRow,
 } from '../../../../packages/search-contract/src/session_search_rows';
 
+/** 표적에 도착했으니 이 대화의 초점을 놓는다. 「최신으로」를 누른 뒤 같은 표적으로 다시 앵커하지 않게 한다. */
+function clearConversationFocus(sessionId: string, eventId: number) {
+  useSearchStore.setState((state) => {
+    if (state.conversation === null) return state;
+    if (state.conversation.sessionId !== sessionId) return state;
+    if (state.conversation.focusEventId !== eventId) return state;
+    return { conversation: { ...state.conversation, focusEventId: null } };
+  });
+}
+
 /** 검색대 오른쪽 칸에 열린 대화. 머리에 「근거 n/m」과 일치 시트를 둔다. */
 export function SearchDeskConversation({
   sessionId,
@@ -58,6 +68,7 @@ export function SearchDeskConversation({
         sessionId={sessionId}
         focusEventId={focusEventId}
         storyOpenRequestId={storyOpenRequestId}
+        onFocusEventHandled={clearConversationFocus}
         onClose={useSearchStore.getState().closeSearchConversation}
         ownsSessionConnection={!sameSessionOverlay}
         titleLines={2}

@@ -72,4 +72,21 @@ describePostgres("agent profile node overrides (PostgreSQL)", () => {
     expect((await put({ expected_version: 3, node_bindings: [{ ...nodeA, overrides: {} }] })).statusCode).toBe(200);
     expect((await get()).node_bindings).toEqual([{ ...nodeA, overrides: {} }]);
   });
+
+  it("stores, retains, and clears the default effort through the central profile tool", async () => {
+    const context = { principal: "internal", callerSessionId: "session-a", nodeId: "node-a", callerInfo: { source: "agent" } } as McpCallContext;
+    const update = (patch: object) => executeMcpTool(options, "update_central_agent_profile",
+      { agent_id: "agent-a", ...patch }, context);
+
+    expect(await update({ expected_version: 4, reasoning_effort: "low" }))
+      .toMatchObject({ structuredContent: { reasoning_effort: "low" } });
+    expect(await get()).toMatchObject({ reasoning_effort: "low" });
+    expect(await runtime("node-a")).toMatchObject({ reasoning_effort: "low" });
+
+    expect(await update({ expected_version: 5, name: "Agent A renamed" }))
+      .toMatchObject({ structuredContent: { reasoning_effort: "low" } });
+    expect(await update({ expected_version: 6, reasoning_effort: null }))
+      .toMatchObject({ structuredContent: { reasoning_effort: null } });
+    expect(await runtime("node-a")).toMatchObject({ reasoning_effort: null });
+  });
 });

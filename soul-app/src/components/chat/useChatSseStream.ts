@@ -47,6 +47,8 @@ interface UseChatSseStreamOptions {
   api: ApiClient | null;
   sessionId: string | undefined;
   active: boolean;
+  /** 표적 앞뒤 창을 읽는 동안에는 실시간 연결도, 커서 전진도 하지 않는다. */
+  anchorMode?: boolean;
   ownsSessionConnection?: boolean;
   scopeGeneration: string;
   isCatchingUpRef: MutableRefObject<boolean>;
@@ -93,6 +95,7 @@ export function useChatSseStream({
   api,
   sessionId,
   active,
+  anchorMode = false,
   ownsSessionConnection = true,
   scopeGeneration,
   isCatchingUpRef,
@@ -112,6 +115,8 @@ export function useChatSseStream({
 }: UseChatSseStreamOptions): void {
   const ownsSessionConnectionRef = useRef(ownsSessionConnection);
   ownsSessionConnectionRef.current = ownsSessionConnection;
+  const anchorModeRef = useRef(anchorMode);
+  anchorModeRef.current = anchorMode;
   const generationRef = useRef(0);
   const framePhaseRef = useRef<SessionSseFramePhase>('replay');
   const streamingDeltaBufferRef = useRef(createStreamingDeltaBuffer());
@@ -185,6 +190,7 @@ export function useChatSseStream({
     acceptedEid: string,
   ): void => {
     if (!sessionId) return;
+    if (anchorModeRef.current) return;
     if (!shouldAcceptSessionSsePayload(sessionId, acceptedData)) return;
 
     const pendingResetRecovery = pendingResetRecoveryRef.current;
@@ -479,7 +485,7 @@ export function useChatSseStream({
     connectionKey: sessionId,
     scopeGeneration,
     eventTypes: [...SESSION_EVENT_TYPES],
-    enabled: active && !!api && !!sessionId,
+    enabled: active && !anchorMode && !!api && !!sessionId,
     consumerFailureRef: streamFailureRef,
     onSuspending: suspendStreamState,
     onOpen: () => {

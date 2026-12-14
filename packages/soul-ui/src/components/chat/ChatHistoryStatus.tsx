@@ -5,6 +5,8 @@ import { Button } from "../ui/button";
 import type { HistoryLoadBlockReason } from "./useMessageHistoryBuffer";
 
 interface ChatHistoryStatusProps {
+  /** 위(과거)로 받는지, 앵커 창 아래(이후)로 받는지. 문구만 달라진다. */
+  direction?: "older" | "newer";
   loading: boolean;
   blockedReason: HistoryLoadBlockReason | null;
   thawing?: boolean;
@@ -44,6 +46,7 @@ function HistoryRetryButton({
  * 오류에서만 사용자 재시도 버튼을 표시한다.
  */
 export function ChatHistoryStatus({
+  direction = "older",
   loading,
   blockedReason,
   thawing = false,
@@ -55,7 +58,7 @@ export function ChatHistoryStatus({
     return (
       <div className={STATUS_SEAT_CLASS}>
         <p data-slot="chat-history-notice" className={NOTICE_CLASS}>
-          {t("ui.chat.historyFailed")}
+          {t(direction === "newer" ? "ui.chat.newerFailed" : "ui.chat.historyFailed")}
         </p>
         <HistoryRetryButton loading={loading} label={t("ui.chat.historyRetry")} onRetry={onRetry} />
       </div>
@@ -78,7 +81,7 @@ export function ChatHistoryStatus({
   }
 
   if (loading) {
-    return <FrameLoading inline label={t("ui.chat.historyLoading")} />;
+    return <FrameLoading inline label={t(direction === "newer" ? "ui.chat.newerLoading" : "ui.chat.historyLoading")} />;
   }
 
   return null;

@@ -2,27 +2,32 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { DiscoveryRequestOptions } from "openid-client";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { AUTH_COOKIE_NAME, parseCookies, serializeCookie, deleteCookie } from "./auth_cookie.js";
-import type { AuthJwtHelper } from "./auth_routes.js";
+import type { AuthJwtHelper, AuthJwtPayload } from "./auth_routes.js";
 import { finishOidcLogin, oidcCallbackUrl, startOidcLogin } from "./oidc_client.js";
 import type { createOidcProviderRepository } from "./oidc_provider_repository.js";
 import type { createOidcIdentityRepository } from "./oidc_identity_repository.js";
 import { requireAdmin, type AdminAccessProvider } from "../admin/admin_access.js";
 import { parseObjectBody } from "../http/route_validation.js";
+import { EmailInUseError, EmailUnverifiedError, UserNotFoundError, type createUserEmailRepository } from "./user_email_repository.js";
 
 export type OidcRouteOptions = {
   canChangeProvider?: (actorEmail: string, providerId: string) => Promise<boolean>;
   providers: ReturnType<typeof createOidcProviderRepository>;
-  identities: ReturnType<typeof createOidcIdentityRepository>;
+  identities: Pick<ReturnType<typeof createOidcIdentityRepository>, "login"> & Partial<Pick<ReturnType<typeof createOidcIdentityRepository>, "link">>;
   jwt: AuthJwtHelper;
   admin: AdminAccessProvider;
   publicOrigin?: () => Promise<string>;
   clientOptions?: DiscoveryRequestOptions;
+  resolveUser?: (request: FastifyRequest) => Promise<AuthJwtPayload | null>;
+  resolveUserId?: (email: string) => Promise<string | null>;
+  emails?: ReturnType<typeof createUserEmailRepository>;
 };
 type Params = { providerId: string };
 const stateCookie = "soul_oidc_state";
 const verifierCookie = "soul_oidc_verifier";
 const returnCookie = "soul_oidc_return_to";
 const nativeChallengeCookie = "soul_oidc_native_challenge";
+const linkCookie = "soul_oidc_link";
 
 function origin(request: FastifyRequest): string {
   const forwarded = request.headers["x-forwarded-proto"];
@@ -33,6 +38,49 @@ function origin(request: FastifyRequest): string {
 export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptions): void {
   const callbackOrigin = async (request: FastifyRequest) => options.publicOrigin ? await options.publicOrigin() : origin(request);
   const nativeCodes = new Map<string, { token: string; challenge: string; expires: number }>();
+  const linkStates = new Map<string, { uid: string; expires: number }>();
+  const currentUserId = async (request: FastifyRequest) => {
+    const user = await options.resolveUser?.(request);
+    return user ? user.uid ?? await options.resolveUserId?.(user.email) ?? null : null;
+  };
+  const rename = async (request: FastifyRequest, reply: import("fastify").FastifyReply, id: string, requireVerified: boolean) => {
+    const body = parseObjectBody(request.body);
+    const email = body.ok && typeof body.value.email === "string" ? body.value.email.trim().toLowerCase() : "";
+    if (!email || !/^[^\s@]+@[^\s@]+$/.test(email)) return reply.code(400).send({ detail: "Valid email required" });
+    try {
+      return { email: await options.emails!.rename(id, email, { requireVerified }) };
+    } catch (error) {
+      if (error instanceof EmailInUseError) return reply.code(409).send({ detail: "Email already in use" });
+      if (error instanceof EmailUnverifiedError) return reply.code(422).send({ detail: "Email must be verified by a linked identity" });
+      if (error instanceof UserNotFoundError) return reply.code(404).send({ detail: "User not found" });
+      throw error;
+    }
+  };
+  if (options.resolveUser && options.emails) {
+    app.patch("/api/auth/me/email", async (request, reply) => {
+      const uid = await currentUserId(request);
+      if (!uid) return reply.code(401).send({ detail: "Sign in required" });
+      return rename(request, reply, uid, true);
+    });
+    app.patch<{ Params: { id: string } }>("/api/admin/users/:id/email", async (request, reply) => {
+      if (!await requireAdmin(request, reply, options.admin)) return reply;
+      if (!/^[0-9a-f-]{36}$/i.test(request.params.id)) return reply.code(400).send({ detail: "Invalid user id" });
+      return rename(request, reply, request.params.id, false);
+    });
+    app.get<{ Params: Params }>("/api/auth/link/oidc/:providerId/start", async (request, reply) => {
+      const uid = await currentUserId(request);
+      if (!uid) return reply.code(401).send({ detail: "Sign in required" });
+      const base = await callbackOrigin(request);
+      if (origin(request) !== base) return reply.redirect(new URL(request.url, base).href);
+      const provider = await options.providers.getCredentials(request.params.providerId);
+      if (!provider?.enabled) return reply.code(404).send({ detail: "Provider not available" });
+      const login = await startOidcLogin(provider, oidcCallbackUrl(base, provider.id), options.clientOptions);
+      for (const [state, entry] of linkStates) if (entry.expires <= Date.now()) linkStates.delete(state);
+      linkStates.set(login.state, { uid, expires: Date.now() + 600_000 });
+      const cookieOptions = { httpOnly: true, sameSite: "Lax" as const, secure: origin(request).startsWith("https:"), maxAge: 600 };
+      return reply.header("set-cookie", [serializeCookie(stateCookie, login.state, cookieOptions), serializeCookie(verifierCookie, login.verifier, cookieOptions), serializeCookie(linkCookie, "1", cookieOptions)]).redirect(login.url);
+    });
+  }
   app.post("/api/auth/oidc/native/exchange", async (request, reply) => {
     const body = parseObjectBody(request.body);
     if (!body.ok || typeof body.value.code !== "string" || typeof body.value.verifier !== "string") return reply.code(400).send({ detail: "Code and verifier are required" });
@@ -121,6 +169,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
       serializeCookie(stateCookie, login.state, cookieOptions),
       serializeCookie(verifierCookie, login.verifier, cookieOptions),
       serializeCookie(returnCookie, encodeURIComponent(safeReturn), cookieOptions),
+      deleteCookie(linkCookie),
       ...(nativeChallenge ? [serializeCookie(nativeChallengeCookie, nativeChallenge, cookieOptions)] : [deleteCookie(nativeChallengeCookie)]),
     ]).redirect(login.url);
   });
@@ -128,11 +177,20 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
   app.get<{ Params: Params }>("/api/auth/oidc/:providerId/callback", async (request, reply) => {
     const cookies = parseCookies(request.headers.cookie);
     const provider = await options.providers.getCredentials(request.params.providerId);
-    if (!provider?.enabled || !cookies[stateCookie] || !cookies[verifierCookie]) return reply.redirect("/?error=auth_failed");
+    if (!provider?.enabled || !cookies[stateCookie] || !cookies[verifierCookie]) return reply.redirect(cookies[linkCookie] ? "/?account_link=failed" : "/?error=auth_failed");
     try {
       const base = await callbackOrigin(request);
       const callback = oidcCallbackUrl(base, provider.id);
       const claims = await finishOidcLogin(provider, callback, new URL(request.url, base), cookies[verifierCookie], cookies[stateCookie], options.clientOptions, error => request.log.warn({ err: error }, "OIDC userinfo failed"));
+      const link = linkStates.get(cookies[stateCookie]);
+      if (cookies[linkCookie] && !link) return reply.redirect("/?account_link=failed");
+      if (link) {
+        linkStates.delete(cookies[stateCookie]);
+        const current = await currentUserId(request);
+        if (link.expires <= Date.now() || current !== link.uid) return reply.redirect("/?account_link=failed");
+        const linked = await options.identities.link?.(link.uid, provider.issuer, claims.subject, claims.email, claims.emailVerified);
+        return reply.header("set-cookie", [deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(linkCookie)]).redirect(linked ? "/?account_link=success" : "/?account_link=in_use");
+      }
       const email = await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
       if (!email) return reply.redirect("/?error=no_user");
       const token = await options.jwt.issueToken({ email, name: claims.name ?? "" });
@@ -153,7 +211,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
       ]).redirect(safeReturn);
     } catch (error) {
       request.log.warn({ err: error }, "OIDC login failed");
-      return reply.redirect("/?error=auth_failed");
+      return reply.redirect(cookies[linkCookie] ? "/?account_link=failed" : "/?error=auth_failed");
     }
   });
 }

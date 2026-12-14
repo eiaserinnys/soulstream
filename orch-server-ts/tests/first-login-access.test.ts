@@ -44,6 +44,15 @@ function createResolvers(snapshot: Record<string, unknown>) {
 }
 
 describe("development default user without a login", () => {
+  it("resolves a renamed local owner through its installation alias", async () => {
+    const resolvers = createLiveAuthenticatedUserResolvers({ jwt, configProvider: configWith({ ...noLoginSnapshot, environment: "development" }), ensureLocalOwner: async () => {}, resolveOwnerAlias: async email => email === "owner@local" ? "renamed@example.com" : null, isActiveUser: async email => email === "renamed@example.com" });
+    await expect(resolvers.resolveEmail(requestWith())).resolves.toBe("renamed@example.com");
+  });
+
+  it("resolves a renamed Tailscale user through the same identity", async () => {
+    const resolvers = createLiveAuthenticatedUserResolvers({ jwt, configProvider: configWith({ ...noLoginSnapshot, environment: "production", tailscale_auth_enabled: true, tailscale_allowed_login: "owner@example.com" }), resolveOwnerAlias: async email => email === "owner@example.com" ? "renamed@example.com" : null, isActiveUser: async email => email === "renamed@example.com" });
+    await expect(resolvers.resolveEmail(requestWith({ "tailscale-user-login": "owner@example.com" }))).resolves.toBe("renamed@example.com");
+  });
   it("resolves a tokenless request as owner@local and guarantees the users row", async () => {
     const { resolvers, ensureLocalOwner } = createResolvers({
       ...noLoginSnapshot,
@@ -141,9 +150,10 @@ describe("local owner row", () => {
     await createLocalOwnerEnsurer({ resolveSql: async () => sql })();
 
     expect(statements).toEqual([
-      "INSERT INTO users (email, display_name, is_admin) VALUES (?, ?, TRUE) ON CONFLICT (email) DO NOTHING",
+      "INSERT INTO users (email, display_name, is_admin) SELECT ?, ?, TRUE WHERE NOT EXISTS (SELECT 1 FROM user_identities WHERE provider = 'password' AND issuer = 'local' AND subject = 'installation-owner') ON CONFLICT (email) DO NOTHING",
+      "INSERT INTO user_identities (user_id, provider, issuer, subject) SELECT id, 'password', 'local', 'installation-owner' FROM users WHERE email = ? ON CONFLICT (provider, issuer, subject) DO NOTHING",
     ]);
-    expect(values).toEqual([["owner@local", "Owner"]]);
+    expect(values).toEqual([["owner@local", "Owner"], ["owner@local"]]);
   });
 });
 

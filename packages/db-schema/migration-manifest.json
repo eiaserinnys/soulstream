@@ -64,6 +64,18 @@
     {
       "id": "016_oidc_providers.sql",
       "sha256": "f05503b090cdbbb7d9fffe909ceab8d12efd754adf0600c31ed2cfe56acf40a3"
+    },
+    {
+      "id": "017_agent_profile_reasoning_effort.sql",
+      "sha256": "4be6346b0f7e5026558908731eaa6e05b96a90372865ca1912b75868cb8d242e"
+    },
+    {
+      "id": "018_user_email_aliases.sql",
+      "sha256": "b91db128a0cbe27559e59f4c277afa9476db5c88a288663cd902e1605a230d9d"
+    },
+    {
+      "id": "019_identity_email_verification.sql",
+      "sha256": "7e6eb01e4c24ec5f6b8ca6f65c684cffb55a2ba81a57fa7876f9413b31c370e8"
     }
   ]
 }

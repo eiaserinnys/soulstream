@@ -212,6 +212,21 @@ describe('the installer schema step on PostgreSQL', { skip }, () => {
     assert.equal(c.systemctlCalls(), '');
   });
 
+  test('a rerun does not recreate the local owner after an email rename', async () => {
+    const c = newCase('renamed-owner');
+    const target = c.head();
+    const first = await c.run('first', '', target);
+    assert.equal(first.status, 0, c.fd3('first') + c.log('first'));
+    sql('soulstream', `INSERT INTO user_identities (user_id, provider, issuer, subject)
+      SELECT id, 'password', 'local', 'installation-owner' FROM users WHERE email = 'owner@local';
+      INSERT INTO user_email_aliases (email, user_id) SELECT email, id FROM users WHERE email = 'owner@local';
+      UPDATE users SET email = 'renamed@example.test' WHERE email = 'owner@local';`);
+    const again = await c.run('renamed', target, target);
+    assert.equal(again.status, 0, c.fd3('renamed') + c.log('renamed'));
+    assert.equal(sql('soulstream', "SELECT count(*) FROM users WHERE is_admin;"), '1');
+    assert.equal(sql('soulstream', "SELECT email FROM users WHERE is_admin;"), 'renamed@example.test');
+  });
+
   test('a non-additive upgrade dumps soulstream once, restores from that dump, and a same-target rerun adds none', async () => {
     const c = newCase('upgrade');
     const previous = await installedAtBaseline(c);

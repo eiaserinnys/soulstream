@@ -7,11 +7,12 @@ const secondSample = { ...sample, id: "22222222-2222-4222-8222-222222222222", na
 const request: typeof fetch = async (input, init) => {
   if (String(input).endsWith("/password-login")) return init?.method === "PUT" ? Response.json({ detail: "External login required" }, { status: 409 }) : Response.json({ password_login_enabled: true, password_configured: true });
   if (String(input).endsWith("/new")) return Response.json({ id, callbackUrl });
+  if (String(input) === "/api/auth/me/email") return new Response(null, { status: 422 });
   if (init?.method === "POST" || init?.method === "PATCH") return Response.json(sample);
   if (init?.method === "DELETE") return new Response(null, { status: 204 });
   return Response.json({ providers: [sample, secondSample] });
 };
 
 export function LoginSettingsReviewSample() {
-  return <LoginSettingsTab request={request} />;
+  return <LoginSettingsTab request={request} userEmail="owner@local" isAdmin onEmailChanged={async () => {}} />;
 }

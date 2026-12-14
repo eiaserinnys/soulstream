@@ -23,7 +23,7 @@ export function createLiveAgentProfileRepository(
     async list() {
       await portraits.ready();
       const rows = await optionalRead(async () => (await sqlResolver.resolveSql())`
-        SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.aliases,
+        SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.reasoning_effort, p.aliases,
           p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope,
           p.claude_auto_memory_enabled, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
           p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
@@ -38,7 +38,7 @@ export function createLiveAgentProfileRepository(
     async get(agentId) {
       await portraits.ready();
       const rows = await optionalRead(async () => (await sqlResolver.resolveSql())`
-        SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.aliases,
+        SELECT p.agent_id, p.name, p.context_bundles, p.atom_contexts, p.default_preset, p.reasoning_effort, p.aliases,
           p.allowed_tools, p.disallowed_tools, p.claude_permission_mode, p.backend, p.model, p.max_turns, p.context_scope,
           p.claude_auto_memory_enabled, p.requires_trusted_execution, p.env, p.mcp_profile, p.agents_sdk, p.always_load_tools,
           p.version, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('node_id', b.node_id, 'workspace_dir', b.workspace_dir, 'overrides', b.overrides) ORDER BY b.node_id)
@@ -83,16 +83,16 @@ export function createLiveAgentProfileRepository(
 
 async function insertProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
   return sql`
-    INSERT INTO agent_profiles (agent_id, name, context_bundles, atom_contexts, default_preset, aliases,
+    INSERT INTO agent_profiles (agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases,
       allowed_tools, disallowed_tools, claude_permission_mode, backend, model, max_turns, context_scope,
       claude_auto_memory_enabled, requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools)
     VALUES (${input.agentId}, ${input.name}, ${sql.json(input.contextBundles)}, ${sql.json(input.atomContexts)},
-      ${input.defaultPreset}, ${sql.json(input.aliases)}, ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
+      ${input.defaultPreset}, ${input.reasoning_effort ?? null}, ${sql.json(input.aliases)}, ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
       ${input.disallowedTools === null ? null : sql.json(input.disallowedTools)}, ${input.claudePermissionMode},
       ${input.backend}, ${input.model}, ${input.max_turns}, ${input.context_scope}, ${input.claude_auto_memory_enabled},
       ${input.requires_trusted_execution}, ${input.env === null ? null : sql.json(input.env)}, ${input.mcp_profile},
       ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)}, ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)})
-    ON CONFLICT (agent_id) DO NOTHING RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, aliases, allowed_tools, disallowed_tools,
+    ON CONFLICT (agent_id) DO NOTHING RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases, allowed_tools, disallowed_tools,
       claude_permission_mode, backend, model, max_turns, context_scope, claude_auto_memory_enabled,
       requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, version, created_at, updated_at
   `;
@@ -101,7 +101,7 @@ async function insertProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
 async function updateProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
   return sql`
     UPDATE agent_profiles SET name = ${input.name}, context_bundles = ${sql.json(input.contextBundles)},
-      atom_contexts = ${sql.json(input.atomContexts)}, default_preset = ${input.defaultPreset}, aliases = ${sql.json(input.aliases)},
+      atom_contexts = ${sql.json(input.atomContexts)}, default_preset = ${input.defaultPreset}, reasoning_effort = ${input.reasoning_effort ?? null}, aliases = ${sql.json(input.aliases)},
       allowed_tools = ${input.allowedTools === null ? null : sql.json(input.allowedTools)},
       disallowed_tools = ${input.disallowedTools === null ? null : sql.json(input.disallowedTools)},
       claude_permission_mode = ${input.claudePermissionMode}, backend = ${input.backend}, model = ${input.model},
@@ -110,7 +110,7 @@ async function updateProfile(sql: LivePostgresSql, input: AgentProfileWrite) {
       mcp_profile = ${input.mcp_profile}, agents_sdk = ${input.agents_sdk === null ? null : sql.json(input.agents_sdk)},
       always_load_tools = ${input.always_load_tools === null ? null : sql.json(input.always_load_tools)},
       version = version + 1, updated_at = NOW()
-    WHERE agent_id = ${input.agentId} AND version = ${input.expectedVersion} RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, aliases, allowed_tools, disallowed_tools,
+    WHERE agent_id = ${input.agentId} AND version = ${input.expectedVersion} RETURNING agent_id, name, context_bundles, atom_contexts, default_preset, reasoning_effort, aliases, allowed_tools, disallowed_tools,
       claude_permission_mode, backend, model, max_turns, context_scope, claude_auto_memory_enabled,
       requires_trusted_execution, env, mcp_profile, agents_sdk, always_load_tools, version, created_at, updated_at
   `;
@@ -121,6 +121,7 @@ function mapProfile(row: Record<string, unknown>): AgentProfileRecord {
     agentId: String(row.agent_id), name: String(row.name),
     contextBundles: arrayValue(row.context_bundles) as AgentProfileRecord["contextBundles"],
     atomContexts: arrayValue(row.atom_contexts) as AgentProfileRecord["atomContexts"],
+    reasoning_effort: (row.reasoning_effort ?? null) as AgentProfileRecord["reasoning_effort"],
     defaultPreset: typeof row.default_preset === "string" ? row.default_preset : null,
     aliases: arrayValue(row.aliases) as AgentProfileRecord["aliases"],
     allowedTools: nullableArrayValue(row.allowed_tools) as AgentProfileRecord["allowedTools"],

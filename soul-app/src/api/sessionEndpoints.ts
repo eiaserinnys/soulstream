@@ -150,7 +150,15 @@ export function createSessionEndpoints({
     // 기본 timeline은 비가시 이벤트를 제외하고, debugKinds가 있으면 서버가 고른 debug 이벤트를 더한다.
     getTimeline: (
       sessionId: string,
-      params?: { before?: string; limit?: number; signal?: AbortSignal; eventTypes?: string[]; debugKinds?: string[] },
+      params?: {
+        before?: string;
+        after?: string;
+        around?: number;
+        limit?: number;
+        signal?: AbortSignal;
+        eventTypes?: string[];
+        debugKinds?: string[];
+      },
     ): Promise<MessagesResponse> => {
       const { signal, eventTypes, debugKinds, ...queryParams } = params ?? {};
       const query = {

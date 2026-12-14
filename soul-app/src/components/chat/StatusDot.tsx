@@ -49,11 +49,13 @@ export function StatusDot({ status }: Props) {
             toValue: 0.3,
             duration: 800,
             useNativeDriver: true,
+            isInteraction: false,
           }),
           Animated.timing(opacity, {
             toValue: 1,
             duration: 800,
             useNativeDriver: true,
+            isInteraction: false,
           }),
         ])
       );

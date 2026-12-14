@@ -68,7 +68,13 @@ export function createLiveAdminUsersRepository(
     },
     async createUser(input) {
       try {
-        const rows = await (await options.sqlResolver.resolveSql())`
+        const sql = await options.sqlResolver.resolveSql();
+        if (!sql.begin) throw new Error("Database transactions are required");
+        const rows = await sql.begin(async tx => {
+          await tx`SELECT pg_advisory_xact_lock(hashtext('user_email_rename'))`;
+          const aliases = await tx`SELECT email FROM user_email_aliases WHERE email = ${normalizeEmailOrEmpty(input.email)}`;
+          if (aliases.length) throw new AdminUsersRouteError("USER_VALIDATION", "User already exists", 400);
+          return await tx`
           INSERT INTO users (email, display_name, is_admin, allowed_folder_ids, created_by)
           VALUES (
             ${normalizeEmailOrEmpty(input.email)},
@@ -79,6 +85,7 @@ export function createLiveAdminUsersRepository(
           )
           RETURNING email, display_name, is_admin, allowed_folder_ids, created_at, created_by
         `;
+        });
         return requiredAdminUser(rows[0], "user create did not return a row");
       } catch (error) {
         if (postgresErrorCode(error) === "23505") {

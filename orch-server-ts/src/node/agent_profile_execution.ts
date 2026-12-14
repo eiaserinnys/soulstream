@@ -27,6 +27,7 @@ export function parseProfileExecution(body: unknown): AtomContextsParse<AgentPro
 
 export function resolveProfileExecution(patch: AgentProfileExecutionPatch, current: Partial<AgentProfileExecution> | null): AgentProfileExecution {
   return {
+    reasoning_effort: patch.reasoning_effort === undefined ? current?.reasoning_effort ?? null : patch.reasoning_effort,
     backend: patch.backend === undefined ? current?.backend ?? null : patch.backend,
     model: patch.model === undefined ? current?.model ?? null : patch.model,
     max_turns: patch.max_turns === undefined ? current?.max_turns ?? null : patch.max_turns,

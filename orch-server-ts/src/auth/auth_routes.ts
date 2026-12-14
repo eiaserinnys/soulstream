@@ -110,6 +110,7 @@ export type AuthRouteOptions = {
   authorizeUser?: AuthUserAuthorizer;
   userPayloadExtra?: AuthUserPayloadExtra;
   ensureLocalOwner?: AuthLocalOwnerEnsurer;
+  resolvePasswordOwnerEmail?: () => Promise<string | null>;
   resolveNoLoginUser?: AuthNoLoginUserResolver;
   resolveAuthenticatedUser?: AuthNoLoginUserResolver;
 };
@@ -119,6 +120,9 @@ export const authRouteAuthRequirements = {
   "GET /api/auth/config": false,
   "GET /api/auth/oidc/:providerId/start": false,
   "GET /api/auth/oidc/:providerId/callback": false,
+  "GET /api/auth/link/oidc/:providerId/start": true,
+  "PATCH /api/auth/me/email": true,
+  "PATCH /api/admin/users/:id/email": true,
   "POST /api/auth/oidc/native/exchange": false,
   "GET /api/admin/oidc-providers": true,
   "GET /api/admin/oidc-providers/new": true,
@@ -292,8 +296,10 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
       return reply.code(401).send({ detail: "비밀번호가 맞지 않습니다", code: "invalid_password" });
     }
 
-    const user = { email: LOCAL_OWNER_EMAIL, name: LOCAL_OWNER_NAME, picture: "" };
     await options.ensureLocalOwner?.();
+    const email = options.resolvePasswordOwnerEmail ? await options.resolvePasswordOwnerEmail() : LOCAL_OWNER_EMAIL;
+    if (!email) return routeError(reply, 403, "no_user");
+    const user = { email, name: LOCAL_OWNER_NAME, picture: "" };
     const authError = await authorizeUser(options, user);
     if (authError) return routeError(reply, 403, authError);
     const token = await options.jwt.issueToken(user);
