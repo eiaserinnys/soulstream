@@ -108,7 +108,7 @@
   mask-repeat: no-repeat;
 }
 
-.constellation-index[data-right="true"] .ci-pas-dock:not(.is-open) .ci-dock-body [data-chat-scroller="true"] {
+.constellation-index[data-card-detail="true"] .ci-pas-dock:not(.is-open) .ci-dock-body [data-chat-scroller="true"] {
   visibility: hidden;
 }
 

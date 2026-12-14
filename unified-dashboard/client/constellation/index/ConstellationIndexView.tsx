@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useIsMobile,
@@ -15,8 +15,7 @@ import { deleteSessions as deleteSessionRecords } from "../../lib/delete-session
 import { moveSessionTree } from "../../lib/move-sessions";
 import type { FolderMoveTarget } from "../../v3/folder-move-targets";
 import { usePersistentSessionCard } from "../../v3/use-persistent-session-card";
-import { EdgeResizer } from "../../v3/EdgeResizer";
-import { MAX_LEFT, MAX_RIGHT, MIN_LEFT, MIN_RIGHT, useConstellationPanelResize } from "./use-constellation-panel-resize";
+import { ConstellationIndexResizers } from "./ConstellationIndexResizers";
 import { usePersistentSessionFiles, usePersistentSessionUnread } from "../../v3/use-persistent-session-screen-parts";
 import type { SpotlightTarget } from "../engine";
 import { ConstellationSearch, type SearchPick } from "./ConstellationSearch";
@@ -87,7 +86,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [dockExpanded, setDockExpanded] = useState(false);
   const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const { leftWidth, rightWidth, leftResize, rightResize } = useConstellationPanelResize();
   const [acknowledgedReviewIds, setAcknowledgedReviewIds] = useState<ReadonlySet<string>>(() => new Set());
 
   const activePas = pas.sessions.find((session) => session.session_id === selectedPasId) ?? null;
@@ -289,7 +287,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     sessions,
     details,
     selection: { cardId: selectedCardId, sessionId: selectedSessionId, pas: pasSelected },
-    layoutKey: `${inspectorOpen}|${files.open}|${leftCollapsed}|${leftWidth}|${rightWidth}`,
+    layoutKey: `${inspectorOpen}|${files.open}|${leftCollapsed}`,
   });
 
   const onAcknowledged = useCallback((result: SessionReviewAcknowledgeResult) => {
@@ -324,7 +322,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
 
   if (isMobile) return <ConstellationMobile />;
 
-  const rootStyle = { "--ci-left-px": `${leftWidth}px`, "--ci-right-px": `${rightWidth}px` } as CSSProperties;
   const filesVisible = inspectorOpen && files.open && !selectedCardId && !selectedSessionId && !pasSelected;
   const closeCard = () => {
     clearSelection();
@@ -351,11 +348,11 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
       <div
         ref={rootRef}
         className="constellation-index v3-surface"
-        style={rootStyle}
         data-surface={SURFACE}
         data-testid="constellation-index"
         data-left={leftCollapsed ? "false" : "true"}
         data-right={inspectorOpen || notice.feedback ? "true" : "false"}
+        data-card-detail={selectedCardId ? "true" : "false"}
       >
         <div className="constellation-stage">
           <canvas ref={canvasRef} className="constellation-canvas" data-testid="constellation-canvas" tabIndex={0} aria-label={t("ui.constellationIndex.title")} />
@@ -420,13 +417,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           onRetryUsage={usage.retry}
           onNextUsageNode={nextUsageNode}
         />
-        <EdgeResizer
-          className="ci-resizer ci-resizer-left"
-          testId="ci-resizer-left"
-          label={t("ui.constellationIndex.resizeLedger")}
-          values={{ "aria-valuenow": leftWidth, "aria-valuemin": MIN_LEFT, "aria-valuemax": MAX_LEFT }}
-          {...leftResize}
-        />
+        <ConstellationIndexResizers inspectorOpen={inspectorOpen} />
 
         <ConstellationRightPane
           ref={rightRef}
@@ -456,16 +447,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           filesPaneProps={files.paneProps}
           showRuntimeStrips={pasChat.chatProps.showRuntimeStrips}
         />
-        {inspectorOpen && (
-          <EdgeResizer
-            className="ci-resizer ci-resizer-right"
-            testId="ci-resizer-right"
-            label={t("ui.constellationIndex.resizeInspector")}
-            values={{ "aria-valuenow": rightWidth, "aria-valuemin": MIN_RIGHT, "aria-valuemax": MAX_RIGHT }}
-            {...rightResize}
-          />
-        )}
-
         <ConstellationPasDock
           resource={activePas}
           listing={pas}

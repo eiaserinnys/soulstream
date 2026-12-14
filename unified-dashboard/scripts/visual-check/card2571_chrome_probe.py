@@ -332,7 +332,10 @@ def dock_two_panes(page, ctx):
     open_right(page)
     seen = dock_state(page)
     assert_dock_clearance(page, seen, panel(page, LEFT), panel(page, RIGHT))
-    assert seen["scrollerVisibility"] == "hidden", seen
+    card_detail = page.get_by_test_id("constellation-index").get_attribute("data-card-detail")
+    assert card_detail == "false", card_detail
+    assert seen["scrollerVisibility"] == "visible", seen
+    print(f"MEASURE dock-two-panes card-detail={card_detail} scroller={seen['scrollerVisibility']}")
     assert seen["input"] is not None, seen
     assert seen["input"]["bottom"] <= seen["dock"]["bottom"] + 1, seen
     assert_no_plate(seen)
@@ -372,7 +375,10 @@ def dock_detail(page, ctx):
     expect(page.get_by_test_id("ci-card-detail")).to_be_visible(timeout=60000)
     page.wait_for_timeout(400)
     seen = dock_state(page)
+    card_detail = page.get_by_test_id("constellation-index").get_attribute("data-card-detail")
+    assert card_detail == "true", card_detail
     assert seen["scrollerVisibility"] == "hidden", seen
+    print(f"MEASURE dock-detail card-detail={card_detail} scroller={seen['scrollerVisibility']}")
     assert seen["input"] is not None and seen["input"]["height"] > 20, seen
     assert seen["dock"]["bottom"] <= page.evaluate("() => innerHeight") - 27, seen
     assert_no_plate(seen)
