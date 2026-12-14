@@ -28,6 +28,8 @@ const SELF_AUTHENTICATED_PUBLIC_ROUTE_KEYS = [
   "GET /api/oauth/interaction/{uid}",
   "POST /api/oauth/interaction/{uid}",
   "POST /api/oauth/token",
+  "POST /api/oauth/desktop/ticket",
+  "GET /api/oauth/desktop/redeem",
   "POST /api/oauth/revoke",
   "GET /api/oauth/jwks",
   "POST /api/hooks/{grant_id}",
@@ -181,7 +183,7 @@ function createAllOptInRouteApp() {
   const inert = {} as Record<string, unknown>;
   return createApp({
     config,
-    oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never },
+    oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never, dashboardAuth: inert as never },
     agentProfileRoutes: inert,
     agentPortraitRoutes: inert,
     agentCharacterRoutes: { directory: null },

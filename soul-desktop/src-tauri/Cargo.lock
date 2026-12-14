@@ -3107,8 +3107,10 @@ dependencies = [
 name = "soul-desktop"
 version = "0.2.7"
 dependencies = [
+ "base64 0.22.1",
  "open",
  "reqwest",
+ "ring",
  "rustls",
  "serde",
  "serde_json",
@@ -3118,6 +3120,7 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-store",
  "tauri-plugin-updater",
+ "tokio",
  "url",
 ]
 

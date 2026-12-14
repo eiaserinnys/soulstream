@@ -2,7 +2,7 @@
 //!
 //! `is_external_http`는 webview의 navigation/new-window 핸들러가 호출하는 순수 함수다.
 //! HTTP(S) scheme이면서 등록된 dashboard origin과 다른 origin인 경우 `true`를 반환한다.
-//! 호출자가 `true`를 받으면 navigation을 취소하고 `open::that(url)`로 OS 기본 브라우저에
+//! 호출자가 `true`를 받으면 navigation을 취소하고 `open::that_detached(url)`로 OS 기본 브라우저에
 //! 위임한다. 비-HTTP(S) scheme(about/javascript/mailto/tel/blob 등)은 `false`로 분류되며,
 //! 호출자는 별도 정책으로 처리한다.
 
@@ -13,19 +13,7 @@ pub enum NavigationAction {
     Allow,
     OpenExternal,
     Block,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AuthFlowTransition {
-    None,
-    Start,
-    Complete,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NavigationDecision {
-    pub action: NavigationAction,
-    pub auth_transition: AuthFlowTransition,
+    StartLogin,
 }
 
 /// 외부 HTTP(S) navigation인지 판단한다.
@@ -45,63 +33,22 @@ pub fn is_external_http(url: &Url, allowed_origins: &[Url]) -> bool {
         .any(|allowed| same_origin(url, allowed))
 }
 
-/// main webview navigation을 어떻게 처리할지 판단한다.
-///
-/// OIDC redirects remain in the webview during login so the resulting cookie is
-/// stored in the app. The interim policy allows HTTPS redirects while active.
-pub fn classify_navigation(
-    url: &Url,
-    allowed_origins: &[Url],
-    auth_flow_active: bool,
-) -> NavigationDecision {
+pub fn classify_navigation(url: &Url, allowed_origins: &[Url]) -> NavigationAction {
     if is_tauri_app_url(url) {
-        return allow(AuthFlowTransition::None);
+        NavigationAction::Allow
+    } else if !matches!(url.scheme(), "http" | "https") {
+        NavigationAction::Block
+    } else if is_external_http(url, allowed_origins) {
+        NavigationAction::OpenExternal
+    } else if is_oidc_start(url) {
+        NavigationAction::StartLogin
+    } else {
+        NavigationAction::Allow
     }
-    if !matches!(url.scheme(), "http" | "https") {
-        return block();
-    }
-    if is_dashboard_oidc_url(url, allowed_origins, "start") {
-        return allow(AuthFlowTransition::Start);
-    }
-    if is_dashboard_oidc_url(url, allowed_origins, "callback") {
-        return allow(AuthFlowTransition::Complete);
-    }
-    if auth_flow_active && url.scheme() == "https" && !is_dashboard_origin(url, allowed_origins) {
-        return allow(AuthFlowTransition::None);
-    }
-    if auth_flow_active && is_dashboard_origin(url, allowed_origins) {
-        // 사용자가 인증을 취소하고 dashboard 내부로 돌아온 경우 stale auth state를 남기지 않는다.
-        return allow(AuthFlowTransition::Complete);
-    }
-    if is_external_http(url, allowed_origins) {
-        return NavigationDecision {
-            action: NavigationAction::OpenExternal,
-            auth_transition: AuthFlowTransition::None,
-        };
-    }
-    allow(AuthFlowTransition::None)
 }
 
-/// `target=_blank`/`window.open` URL을 OS 브라우저로 열어도 되는지 판단한다.
-///
-/// New windows normally open in the OS browser; active OIDC URLs do not.
-pub fn should_open_new_window_in_external_browser(
-    url: &Url,
-    allowed_origins: &[Url],
-    auth_flow_active: bool,
-) -> bool {
-    if !matches!(url.scheme(), "http" | "https") || is_tauri_app_url(url) {
-        return false;
-    }
-    if is_dashboard_oidc_url(url, allowed_origins, "start")
-        || is_dashboard_oidc_url(url, allowed_origins, "callback")
-    {
-        return false;
-    }
-    if auth_flow_active && url.scheme() == "https" && !is_dashboard_origin(url, allowed_origins) {
-        return false;
-    }
-    true
+pub fn should_open_new_window_in_external_browser(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https") && !is_tauri_app_url(url)
 }
 
 /// Tauri가 번들 React app을 로드할 때 쓰는 내부 URL인지 판단한다.
@@ -135,36 +82,12 @@ pub fn same_origin(a: &Url, b: &Url) -> bool {
         && a.port_or_known_default() == b.port_or_known_default()
 }
 
-fn allow(auth_transition: AuthFlowTransition) -> NavigationDecision {
-    NavigationDecision {
-        action: NavigationAction::Allow,
-        auth_transition,
-    }
-}
-
-fn block() -> NavigationDecision {
-    NavigationDecision {
-        action: NavigationAction::Block,
-        auth_transition: AuthFlowTransition::None,
-    }
-}
-
-fn is_dashboard_oidc_url(url: &Url, allowed_origins: &[Url], action: &str) -> bool {
-    let Some(segments) = url.path_segments() else {
+fn is_oidc_start(url: &Url) -> bool {
+    let Some(path) = url.path().strip_prefix("/api/auth/oidc/") else {
         return false;
     };
-    let parts: Vec<_> = segments.filter(|part| !part.is_empty()).collect();
-    is_dashboard_origin(url, allowed_origins)
-        && parts.len() == 5
-        && parts[0..3] == ["api", "auth", "oidc"]
-        && !parts[3].is_empty()
-        && parts[4] == action
-}
-
-fn is_dashboard_origin(url: &Url, allowed_origins: &[Url]) -> bool {
-    allowed_origins
-        .iter()
-        .any(|allowed| same_origin(url, allowed))
+    path.strip_suffix("/start")
+        .is_some_and(|provider| !provider.is_empty() && !provider.contains('/'))
 }
 
 #[cfg(test)]
@@ -254,99 +177,54 @@ mod tests {
     }
 
     #[test]
-    fn dashboard_oidc_auth_start_allows_navigation_and_marks_auth_flow() {
-        let allowed = vec![url("https://soul.example.me")];
-
-        let decision = classify_navigation(
-            &url("https://soul.example.me/api/auth/oidc/provider/start?return_to=%2Fsessions"),
-            &allowed,
-            false,
-        );
-
-        assert_eq!(decision.action, NavigationAction::Allow);
-        assert_eq!(decision.auth_transition, AuthFlowTransition::Start);
+    fn provider_navigation_and_popups_open_externally() {
+        let allowed = [url("https://soul.example.me")];
+        for target in [
+            "https://identity.example.com/authorize",
+            "http://identity.example.com/authorize",
+        ] {
+            let provider = url(target);
+            assert_eq!(
+                classify_navigation(&provider, &allowed),
+                NavigationAction::OpenExternal
+            );
+            assert!(should_open_new_window_in_external_browser(&provider));
+        }
     }
 
     #[test]
-    fn https_provider_stays_internal_only_during_auth_flow() {
-        let allowed = vec![url("https://soul.example.me")];
-        let provider = url("https://identity.example.com/authorize");
-
-        assert_eq!(
-            classify_navigation(&provider, &allowed, false).action,
-            NavigationAction::OpenExternal,
-        );
-        assert_eq!(
-            classify_navigation(&provider, &allowed, true).action,
-            NavigationAction::Allow,
-        );
+    fn login_and_password_return_stay_in_webview() {
+        let allowed = [url("https://soul.example.me")];
+        for path in ["/?return_to=%2Fsessions", "/sessions"] {
+            assert_eq!(
+                classify_navigation(&allowed[0].join(path).unwrap(), &allowed),
+                NavigationAction::Allow
+            );
+        }
     }
 
     #[test]
-    fn non_https_external_navigation_is_not_admitted_during_auth_flow() {
-        let allowed = vec![url("https://soul.example.me")];
+    fn tailscale_dashboard_stays_in_webview() {
+        for host in ["https://dashboard.example.ts.net", "http://100.64.1.2:8080"] {
+            let allowed = [url(host)];
+            assert_eq!(
+                classify_navigation(&allowed[0].join("/sessions").unwrap(), &allowed),
+                NavigationAction::Allow
+            );
+        }
+    }
+
+    #[test]
+    fn only_dashboard_oidc_start_launches_login() {
+        let allowed = [url("https://soul.example.me")];
+        let path = "/api/auth/oidc/provider/start";
         assert_eq!(
-            classify_navigation(
-                &url("http://identity.example.com/authorize"),
-                &allowed,
-                true
-            )
-            .action,
+            classify_navigation(&allowed[0].join(path).unwrap(), &allowed),
+            NavigationAction::StartLogin
+        );
+        assert_eq!(
+            classify_navigation(&url("https://other.example").join(path).unwrap(), &allowed),
             NavigationAction::OpenExternal
         );
-        assert_eq!(
-            classify_navigation(&url("https://unconfigured.example/"), &allowed, false).action,
-            NavigationAction::OpenExternal
-        );
-    }
-
-    #[test]
-    fn dashboard_oidc_auth_callback_allows_navigation_and_completes_auth_flow() {
-        let allowed = vec![url("https://soul.example.me")];
-
-        let decision = classify_navigation(
-            &url("https://soul.example.me/api/auth/oidc/provider/callback?code=abc&state=xyz"),
-            &allowed,
-            true,
-        );
-
-        assert_eq!(decision.action, NavigationAction::Allow);
-        assert_eq!(decision.auth_transition, AuthFlowTransition::Complete);
-    }
-
-    #[test]
-    fn same_origin_navigation_clears_stale_auth_flow_state() {
-        let allowed = vec![url("https://soul.example.me")];
-
-        let decision = classify_navigation(&url("https://soul.example.me/"), &allowed, true);
-
-        assert_eq!(decision.action, NavigationAction::Allow);
-        assert_eq!(decision.auth_transition, AuthFlowTransition::Complete);
-    }
-
-    #[test]
-    fn new_window_routing_keeps_auth_urls_out_of_external_browser() {
-        let allowed = vec![url("https://soul.example.me")];
-
-        assert!(!should_open_new_window_in_external_browser(
-            &url("https://soul.example.me/api/auth/oidc/provider/start"),
-            &allowed,
-            false,
-        ));
-        assert!(!should_open_new_window_in_external_browser(
-            &url("https://soul.example.me/api/auth/oidc/provider/callback?code=abc&state=xyz"),
-            &allowed,
-            true,
-        ));
-        assert!(!should_open_new_window_in_external_browser(
-            &url("https://identity.example.com/authorize"),
-            &allowed,
-            true,
-        ));
-        assert!(should_open_new_window_in_external_browser(
-            &url("https://github.com/eiaserinnys/soulstream"),
-            &allowed,
-            false,
-        ));
     }
 }

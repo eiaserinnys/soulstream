@@ -4,15 +4,19 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import middie from "@fastify/middie";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { errors, Provider, type Configuration } from "oidc-provider";
-import { AUTH_COOKIE_NAME, type AuthRouteOptions } from "../auth/auth_routes.js";
+import { AUTH_COOKIE_NAME, registerDesktopHandoff, type AuthRouteOptions } from "../auth/auth_routes.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { oauthAdapter } from "./oauth_adapter.js";
 import { oauthScopes, persistOAuthProfile } from "./oauth_access.js";
 
+const desktopId = "soul-desktop";
+const desktopName = "Soulstream Desktop";
 const scopeSet = new Set<string>(oauthScopes);
 export const oauthRouteAuthRequirements = {
   "GET /.well-known/oauth-authorization-server": false,
   "GET /.well-known/oauth-protected-resource": false,
+  "POST /api/oauth/desktop/ticket": false,
+  "GET /api/oauth/desktop/redeem": false,
   "POST /api/oauth/register": false,
   "GET /api/oauth/authorize": false,
   "GET /api/oauth/authorize/{uid}": false,
@@ -44,6 +48,7 @@ function validateClient(_ctx: unknown, _key: string, _value: unknown, metadata: 
   if (metadata.sector_identifier_uri || metadata.jwks_uri) {
     throw new errors.InvalidClientMetadata("remote client metadata is not supported");
   }
+  if (metadata.client_id === desktopId && metadata.scope === "desktop") return;
   if (metadata.scope === undefined) metadata.scope = oauthScopes.join(" ");
   if (typeof metadata.scope !== "string" || metadata.scope.split(" ").some(scope => !scopeSet.has(scope))) {
     throw new errors.InvalidClientMetadata("unsupported scope");
@@ -67,6 +72,21 @@ export function registerOAuthRoutes(app: FastifyInstance, options: OAuthRouteOpt
     throw error;
   });
   app.register(async scoped => {
+    if (options.dashboardAuth) {
+      registerDesktopHandoff(scoped, options.dashboardAuth, async token => {
+        const rows = await options.sql<{ email: string }[]>`
+          DELETE FROM oauth_entities WHERE kind = 'AccessToken' AND id = ${token}
+            AND payload->>'clientId' = ${desktopId} AND payload->>'scope' = 'desktop'
+            AND expires_at > now() AND consumed_at IS NULL
+          RETURNING payload->>'accountId' AS email
+        `;
+        const email = rows[0]?.email;
+        if (!email) return undefined;
+        const profile = await oauthAdapter(options.sql)("OAuthProfile").find(email.trim().toLowerCase());
+        return { email, name: typeof profile?.name === "string" ? profile.name : email,
+          picture: typeof profile?.picture === "string" ? profile.picture : "" };
+      });
+    }
     await scoped.register(middie);
     scoped.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_request, body, done) => {
       done(null, Object.fromEntries(new URLSearchParams(body.toString())));
@@ -215,12 +235,13 @@ async function interactionConsentView(
   email: string,
 ): Promise<InteractionConsentView> {
   const clientId = typeof details.params.client_id === "string" ? details.params.client_id : "";
-  const client = await oauthAdapter(options.sql)("Client").find(clientId) as { client_name?: unknown } | undefined;
+  const client = clientId === desktopId ? { client_name: desktopName } : await oauthAdapter(options.sql)("Client").find(clientId) as { client_name?: unknown } | undefined;
   if (typeof client?.client_name !== "string" || client.client_name.length === 0) {
     throw new Error("OAuth client name is unavailable");
   }
   const requestedScopes = typeof details.params.scope === "string" ? details.params.scope.split(" ") : [];
   const permissions = [
+    ...(clientId === desktopId ? ["Desktop dashboard sign-in"] : []),
     ...(requestedScopes.includes("conversations") ? ["작업 대화"] : []),
     ...(requestedScopes.includes("cards:read") || requestedScopes.includes("folders:read") ? ["카드와 폴더 읽기"] : []),
     ...(requestedScopes.includes("folders:write") ? ["폴더 만들기와 변경"] : []),
@@ -299,7 +320,12 @@ async function createProvider(options: OAuthRouteOptions): Promise<Provider> {
     adapter: oauthAdapter(options.sql),
     jwks: secrets.jwks,
     cookies: { keys: secrets.cookieKeys },
-    scopes: oauthScopes,
+    clients: [{
+      client_id: desktopId, client_name: desktopName, application_type: "native",
+      token_endpoint_auth_method: "none", redirect_uris: ["http://127.0.0.1/callback"],
+      grant_types: ["authorization_code"], response_types: ["code"], scope: "desktop",
+    }],
+    scopes: [...oauthScopes, "desktop"],
     clientAuthMethods: ["none"],
     clientDefaults: { application_type: "native", token_endpoint_auth_method: "none" },
     responseTypes: ["code"],

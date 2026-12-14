@@ -456,6 +456,61 @@ describe("OAuth dashboard login, consent, and scoped resource access", () => {
     dependencies = await startDashboardOAuthServer(state);
   });
 
+  it("rejects desktop handoff requests without the required credentials", async () => {
+    const issue = await fetch(issuer + "/api/oauth/desktop/ticket", { method: "POST" });
+    expect(issue.status).toBe(401);
+    const redeem = await fetch(issuer + "/api/oauth/desktop/redeem", { redirect: "manual" });
+    expect(redeem.status).toBe(401);
+    expect(redeem.headers.has("set-cookie")).toBe(false);
+  });
+
+  it("binds a one-use desktop ticket to the authorized account for at most 60 seconds", async () => {
+    const issue = async () => {
+      const flow = await loginThroughOidc("soul-desktop", new Map(), "desktop");
+      expect(flow.view?.clientName).toBe("Soulstream Desktop");
+      const accepted = await fetchWithCookies(flow.interactionPath, flow.cookies, {
+        method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ csrf: String(flow.view?.csrf), action: "allow" }),
+      });
+      const callback = await followInteractionRedirects(accepted, flow.cookies);
+      const token = await codeToken("soul-desktop", callback.searchParams.get("code")!, "http://127.0.0.1:10002/callback");
+      expect(token.response.status).toBe(200);
+      return () => fetch(issuer + "/api/oauth/desktop/ticket", {
+        method: "POST", headers: { authorization: "Bearer " + token.data.access_token },
+      });
+    };
+    const redeem = (ticket: string) => fetch(issuer + "/api/oauth/desktop/redeem?ticket=" + ticket + "&email=other@example.test", { redirect: "manual" });
+    const jwt = vi.spyOn(dependencies.jwt, "issueToken");
+    try {
+      const first = await issue();
+      const { ticket } = await (await first()).json() as { ticket: string };
+      expect(ticket).toBeTruthy();
+      expect((await fetch(issuer + "/api/oauth/desktop/redeem?ticket=" + ticket, { headers: { "sec-fetch-site": "cross-site" }, redirect: "manual" })).status).toBe(403);
+      const response = await redeem(ticket);
+      expect(response.status).toBe(302);
+      expect(response.headers.get("set-cookie")).toContain("soul_dashboard_auth=fake-dashboard-session");
+      expect(jwt).toHaveBeenLastCalledWith(expect.objectContaining({ email: account }));
+      expect((await redeem(ticket)).status).toBe(401);
+      expect((await first()).status).toBe(401);
+      const second = await issue();
+      const expired = await (await second()).json() as { ticket: string };
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.advanceTimersByTime(60_000);
+      expect((await redeem(expired.ticket)).status).toBe(401);
+      vi.useRealTimers();
+      const third = await issue();
+      const fourth = await issue();
+      const pending = await (await third()).json() as { ticket: string };
+      state.allowedEmail = "other@example.test";
+      expect((await fourth()).status).toBe(403);
+      expect((await redeem(pending.ticket)).status).toBe(403);
+    } finally {
+      state.allowedEmail = account;
+      vi.useRealTimers();
+      jwt.mockRestore();
+    }
+  }, 30_000);
+
   it("returns an opaque token that reads cards and folders through the signed-in account ACL", async () => {
     const { data: client } = await register();
     const flow = await loginThroughOidc(client.client_id!);
