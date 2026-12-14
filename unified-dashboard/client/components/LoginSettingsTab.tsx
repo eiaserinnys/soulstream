@@ -15,6 +15,30 @@ export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [passwordEnabled, setPasswordEnabled] = useState<boolean | null>(null);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const loadPassword = async () => {
+    try {
+      const response = await request("/api/admin/auth/password-login", { credentials: "same-origin" });
+      if (!response.ok) throw new Error();
+      const value = (await response.json()).password_login_enabled;
+      if (typeof value !== "boolean") throw new Error();
+      setPasswordEnabled(value);
+      setPasswordError(null);
+    } catch { setPasswordError(t("auth.passwordSettings.error")); }
+  };
+  const changePassword = async (enabled: boolean) => {
+    setPasswordSaving(true); setPasswordError(null);
+    try {
+      const response = await request("/api/admin/auth/password-login", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password_login_enabled: enabled }) });
+      if (response.status === 409) throw new Error(t("auth.passwordSettings.needsExternal"));
+      if (!response.ok) throw new Error(t("auth.passwordSettings.error"));
+      setPasswordEnabled((await response.json()).password_login_enabled);
+    } catch (cause) { setPasswordError(cause instanceof Error ? cause.message : t("auth.passwordSettings.error")); }
+    finally { setPasswordSaving(false); }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -26,7 +50,7 @@ export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }
     } catch (cause) { setLoadFailed(true); setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
     finally { setLoading(false); }
   };
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); void loadPassword(); }, []);
 
   const create = async () => {
     setError(null);
@@ -63,6 +87,8 @@ export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
   };
   return <div className="flex min-h-[420px] flex-col gap-3">
+    <label className="flex items-center gap-2"><Switch checked={passwordEnabled ?? false} disabled={passwordSaving || passwordEnabled === null} onCheckedChange={enabled => void changePassword(enabled)} />{t("auth.passwordSettings.title")}</label>
+    {passwordError && <div role="alert" className="text-sm text-destructive-foreground">{passwordError}{passwordEnabled === null && <Button size="sm" variant="ghost" onClick={() => void loadPassword()}>{t("auth.providers.retry")}</Button>}</div>}
     <div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">{t("auth.providers.title")}</h3><p className="text-xs text-muted-foreground">{t("auth.providers.description")}</p></div><Button size="sm" onClick={() => void create()}>{t("auth.providers.add")}</Button></div>
     {error && <div role="alert" className="text-sm text-destructive-foreground">{error}{loadFailed && <Button size="sm" variant="ghost" onClick={() => { setError(null); void load(); }}>{t("auth.providers.retry")}</Button>}</div>}
     <div className="rounded-floor border border-border"><Table className="table-auto"><TableHeader><TableRow><TableHead className="w-full sm:w-1/3">{t("auth.providers.name")}</TableHead><TableHead className="hidden sm:table-cell">{t("auth.providers.issuer")}</TableHead><TableHead className="hidden sm:table-cell">{t("auth.providers.enabled")}</TableHead><TableHead className="w-px" /></TableRow></TableHeader><TableBody>

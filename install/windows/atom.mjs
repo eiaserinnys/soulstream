@@ -38,11 +38,13 @@ export function atomEnvLines(ctx, secrets, dashboard) {
     ...(dashboard ? [`DASHBOARD_DIR=${join(ctx.atomDir, 'dashboard', 'dist')}`] : []),
     `FRONTEND_URL=${ctx.atomPublicUrl || readEnvValue(envFile, 'FRONTEND_URL') || atomUrl(ctx)}`,
     `DASHBOARD_ADMIN_PASSWORD=${secrets.adminPassword}`,
+    `SOULSTREAM_ORCH_URL=http://127.0.0.1:${ctx.ports.orch}`,
+    `AUTH_BEARER_TOKEN=${secrets.bearer}`,
   ];
 }
 
 export function initAtom(ctx, secrets, dashboard) {
-  mergeEnv(join(ctx.atomDir, '.env'), atomEnvLines(ctx, secrets, dashboard), 'NODE_ENV API_HOST API_PORT DATABASE_URL JWT_SECRET DASHBOARD_ADMIN_PASSWORD DASHBOARD_DIR FRONTEND_URL'.split(' '), ctx.platform === 'win32');
+  mergeEnv(join(ctx.atomDir, '.env'), atomEnvLines(ctx, secrets, dashboard), 'NODE_ENV API_HOST API_PORT DATABASE_URL JWT_SECRET DASHBOARD_ADMIN_PASSWORD DASHBOARD_DIR FRONTEND_URL SOULSTREAM_ORCH_URL AUTH_BEARER_TOKEN'.split(' '), ctx.platform === 'win32');
   run('npm', ['--prefix', ctx.atomDir, 'run', 'migrate']);
   if (!atomSchemaReady(ctx)) throw fail('The atom schema is not complete after the migration.');
 }

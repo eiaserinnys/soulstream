@@ -13,6 +13,7 @@ async function mockApi(page: Page, authenticated: boolean) {
     if (path === "/api/bootstrap") return route.fulfill({ json: { auth, minCacheSchemaVersion: 1, folders: { folders: [] } } });
     if (path === "/api/auth/config") return route.fulfill({ json: auth.config });
     if (path === "/api/auth/status") return route.fulfill({ json: auth.status });
+    if (path === "/api/admin/auth/password-login") return route.request().method() === "PUT" ? route.fulfill({ status: 409, json: { detail: "External login required" } }) : route.fulfill({ json: { password_login_enabled: true } });
     if (path === "/api/admin/oidc-providers/new") return route.fulfill({ json: { id: "11111111-1111-4111-8111-111111111111", callbackUrl: callback } });
     if (path === "/api/admin/oidc-providers") return route.fulfill({ json: { providers: [] } });
     return route.fulfill({ json: { items: [], folders: [], nodes: [], sessions: [], cards: [], settings: {}, categories: [], create_defaults: { bootstrap_enabled: false, settings: { default_model: {} } } } });
@@ -38,6 +39,16 @@ test("login and provider settings render and operate at desktop and phone widths
   await settings.goto("/");
   await settings.getByRole("button", { name: "Settings" }).click();
   await settings.getByRole("button", { name: "Login", exact: true }).click();
+  const passwordSwitch = settings.getByRole("switch", { name: "Password login" });
+  await expect(passwordSwitch).toBeChecked();
+  await settings.screenshot({ path: resolve(output, "password-toggle-wide.png"), animations: "disabled" });
+  await passwordSwitch.click();
+  await expect(settings.getByText("Sign in with an enabled external provider before turning off password login.")).toBeVisible();
+  await expect(passwordSwitch).toBeChecked();
+  await settings.screenshot({ path: resolve(output, "password-refusal-wide.png") });
+  await settings.setViewportSize({ width: 390, height: 844 });
+  await settings.screenshot({ path: resolve(output, "password-refusal-phone.png") });
+  await settings.setViewportSize({ width: 1280, height: 900 });
   const add = settings.getByRole("button", { name: "Add provider" });
   await add.click();
   const dialog = settings.getByRole("dialog", { name: "Add provider" });
@@ -90,5 +101,5 @@ test("login and provider settings render and operate at desktop and phone widths
   await failure.getByRole("button", { name: "Retry" }).click();
   await expect(failure.getByText("No providers configured.")).toBeVisible();
   await failure.close();
-  await writeFile(resolve(output, "operations.md"), `# OIDC login visual operations\n\n| Check | Result | Evidence |\n| --- | --- | --- |\n| 14 Focus | Pass | Add opens the name input; Escape returns focus to Add. |\n| 15 Tab and Escape | Pass | Tab moves from Name to Issuer; Escape closes the dialog. |\n| 16 Narrow width | Pass | 390px viewport has no document overflow; callback wraps. |\n| 17 Errors | Pass | Loading and error screenshots captured; retry restores the empty list. |\n| 18 Resize | Pass | Name remains after resize from 1280px to 390px. |\n\n| Dialog | Open | Initial focus | Enter | Escape | Return focus |\n| --- | --- | --- | --- | --- | --- |\n| Provider editor | Add provider | Name | Submits | Close | Add provider |\n\nCommand: CHROME_PATH=/usr/bin/google-chrome corepack pnpm --filter @seosoyoung/unified-dashboard exec playwright test --config playwright.oidc.config.ts\n`);
+  await writeFile(resolve(output, "operations.md"), `# OIDC login visual operations\n\n| Check | Result | Evidence |\n| --- | --- | --- |\n| 14 Focus | Pass | Add opens the name input; Escape returns focus to Add. |\n| 15 Tab and Escape | Pass | Tab moves from Name to Issuer; Escape closes the dialog. |\n| 16 Narrow width | Pass | 390px viewport has no document overflow; callback wraps. |\n| 17 Errors | Pass | The password switch remains enabled after refusal; loading and retry are captured. |\n| 18 Resize | Pass | Name remains after resize from 1280px to 390px. |\n\n| Dialog | Open | Initial focus | Enter | Escape | Return focus |\n| --- | --- | --- | --- | --- | --- |\n| Provider editor | Add provider | Name | Submits | Close | Add provider |\n\nCommand: CHROME_PATH=/usr/bin/google-chrome node node_modules/@playwright/test/cli.js test --config playwright.oidc.config.ts\n`);
 });

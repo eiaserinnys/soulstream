@@ -10,6 +10,7 @@ it("shows a callback URL before credentials are entered and preserves it when sa
   const id = "11111111-1111-4111-8111-111111111111";
   const callback = `https://soul.example/api/auth/oidc/${id}/callback`;
   const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/password-login")) return Response.json({ password_login_enabled: true });
     if (String(input).endsWith("/new")) return Response.json({ id, callbackUrl: callback });
     if (init?.method === "POST") return Response.json({ id, callbackUrl: callback });
     return Response.json({ providers: [] });
@@ -33,7 +34,7 @@ it("shows a callback URL before credentials are entered and preserves it when sa
 
 it("offers retry instead of an empty list when provider loading fails", async () => {
   let fail = true;
-  const request = (async () => fail ? new Response(null, { status: 500 }) : Response.json({ providers: [] })) as typeof fetch;
+  const request = (async (input: RequestInfo | URL) => String(input).endsWith("/password-login") ? Response.json({ password_login_enabled: true }) : fail ? new Response(null, { status: 500 }) : Response.json({ providers: [] })) as typeof fetch;
   const { container, root } = createDomView();
   try {
     await act(async () => root.render(<LoginSettingsTab request={request} />));
@@ -45,4 +46,21 @@ it("offers retry instead of an empty list when provider loading fails", async ()
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.textContent).toContain("등록된 제공자가 없습니다.");
   } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+it("keeps password login on and displays the refusal when no external login exists", async () => {
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  const request = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/password-login")) return init?.method === "PUT" ? new Response(null, { status: 409 }) : Response.json({ password_login_enabled: true });
+    return Response.json({ providers: [] });
+  }) as typeof fetch;
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<LoginSettingsTab request={request} />));
+    const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    await act(async () => { toggle.click(); await Promise.resolve(); });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(container.textContent).toContain("외부 로그인으로 로그인해 주세요");
+  } finally { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); }
 });

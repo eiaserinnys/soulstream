@@ -1,6 +1,7 @@
 import { createAttachmentPosterService } from "../attachments/attachment_poster_service.js";
 import { createOidcProviderRepository } from "../auth/oidc_provider_repository.js";
 import { createOidcIdentityRepository } from "../auth/oidc_identity_repository.js";
+import { createPasswordLoginSettings } from "../settings/password_login_settings.js";
 // Provider option types and bundle assembly stay together as one runtime wiring boundary.
 import type { FastifyRequest } from "fastify";
 import type { AdminUsersRouteOptions } from "../admin/admin_users_routes.js";
@@ -156,6 +157,7 @@ export type LiveOrchestratorProviderBundle = {
   readonly authRoutes: Pick<
     AuthRouteOptions,
     | "oidc"
+    | "passwordSettings"
     | "configProvider"
     | "httpClient"
     | "jwt"
@@ -246,6 +248,10 @@ export function createLiveOrchestratorProviderBundle(
   const { registry, sessionBridge } = options.runtimeServices;
   const { dbSqlResolver } = options;
   const oidcProviders = dbSqlResolver ? createOidcProviderRepository(dbSqlResolver) : undefined;
+  const passwordSettings = dbSqlResolver ? createPasswordLoginSettings(dbSqlResolver, async () => {
+    const config = await configProvider.getConfig();
+    return typeof config.dashboard_admin_password === "string" && config.dashboard_admin_password.length > 0;
+  }) : undefined;
   const hasOidc = async () => (await oidcProviders?.list() ?? []).some(provider => provider.enabled);
 
   const systemConfigProviders = createLiveSystemConfigRouteProviders({
@@ -595,7 +601,16 @@ export function createLiveOrchestratorProviderBundle(
     ...(agentAttachmentRoutes === undefined ? {} : { agentAttachmentRoutes }),
     ...(workerAttachmentRoutes === undefined ? {} : { workerAttachmentRoutes }),
     authRoutes: {
-      ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
+      ...(passwordSettings ? { passwordSettings: {
+        ...passwordSettings,
+        admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail },
+        serviceAuthorized: async (request: import("fastify").FastifyRequest) => {
+          const config = await configProvider.getConfig();
+          const token = config.auth_bearer_token;
+          return typeof token === "string" && token.length > 0 && verifyServiceBearerAuthorization(request.headers.authorization, { configuredToken: token, nodeCredentials: null }).ok;
+        },
+      } } : {}),
+      ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, canChangeProvider: passwordSettings?.canChangeProvider, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
       configProvider: configProviders.authRoutes.configProvider,
       httpClient: createLiveAuthHttpClient(),
       jwt: authJwt,
