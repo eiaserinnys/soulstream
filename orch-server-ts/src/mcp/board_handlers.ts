@@ -175,7 +175,7 @@ function actor(args: Args, context: McpCallContext) {
   return { actorKind: "agent" as const, actorSessionId };
 }
 function services(options: McpHostOptions, context: McpCallContext) {
-  const local = createBoardLocalPorts(options);
+  const local = createBoardLocalPorts(options, context);
   const emit = (data: Record<string, unknown>) => {
     dispatchNodeRegistryEventsToSessionBroadcaster([{
       type: "node_session_event", nodeId: context.nodeId, data,

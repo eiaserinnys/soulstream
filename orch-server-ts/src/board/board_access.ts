@@ -58,6 +58,10 @@ export function visibleBoardFolderIds(
   return visible;
 }
 
+export function moveFolderPolicy(access: BoardAccess) {
+  return access.restricted ? folderPolicy(access) : undefined;
+}
+
 export function folderPolicy(access: BoardAccess) {
   return (access as BoardAccess & {policy?:FolderPolicy}).policy;
 }

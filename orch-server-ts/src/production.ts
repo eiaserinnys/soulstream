@@ -2019,8 +2019,8 @@ export function buildProductionRouteOptions({
     }),
     create: (request, body, id, logger) => executeCreateSessionRoute(providers.runtime.sessionCommandRoutes, request, body, logger, id),
     waitForCreatedSession: (id, nodeId) => providers.runtime.sessionCommandRoutes.router.waitForCreatedSession(id, nodeId),
-    moveSessionToFolder: async (sessionId, folderId) => {
-      await providers.sessionCatalogRoutes.provider.moveSessionsToFolder([sessionId], folderId);
+    moveSessionToFolder: async (sessionId, folderId, policy) => {
+      await providers.sessionCatalogRoutes.provider.moveSessionsToFolder([sessionId], folderId, undefined, policy);
     },
   }) : undefined;
   const conversationPorts = conversationSql ? createConversationMessagePorts(conversationSql, providers.attachmentRoutes, {
@@ -2114,6 +2114,7 @@ export function buildProductionRouteOptions({
           }),
         },
         board: {
+          resolveMoveAccess: accessEmail => sessionAccessProvider.resolveAccess({request: SERVICE_CALLER, accessEmail}),
           host: providers.runtime.flatFolderContentRoutes.host,
           getSession: async id => (await persistenceRepositoryProvider()).sessionReads.getSession(id),
           listAgentProfiles: nodeId => providers.nodeAgentProfileRoutes.provider.listAgentProfiles(nodeId),

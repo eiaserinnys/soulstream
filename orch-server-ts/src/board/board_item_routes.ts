@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
   isBoardFolderAllowed,
+  moveFolderPolicy,
   normalizeBoardAccess,
   type BoardAccess,
   type BoardAccessFolderRecord,
@@ -121,7 +122,9 @@ export function registerBoardItemRoutes(
 
       if (!isBoardFolderAllowed(access, folders, body.value.folderId,"edit")) return folderAccessDenied(reply);
       try {
-        const moved = await options.host.moveBoardItem(boardItemId, body.value.folderId, body.value.idempotencyKey);
+        const policy = moveFolderPolicy(access);
+        const moved = await options.host.moveBoardItem(boardItemId, body.value.folderId, body.value.idempotencyKey,
+          ...policy ? [policy] as const : []);
         return reply.send({ ok: true, boardItem: moved });
       } catch (error) {
         const status = typeof error === "object" && error !== null && "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : 500;

@@ -101,6 +101,7 @@ export interface McpHostOptions {
     workDispatchServiceProvider?: (authorizeFolder: (folderId: string, actor: DispatchWorkActor) => Promise<void>) => Promise<CardWorkDispatchService>;
     runConfirm?: { intervalMs: number; timeoutMs: number } };
   board: {
+    resolveMoveAccess?: (email: string) => Promise<BoardAccess>;
     host: FlatFolderContentHost;
     getSession: (id: string) => Promise<{ folder_id: string | null } | null>;
     listAgentProfiles: NodeAgentProfileProvider["listAgentProfiles"];

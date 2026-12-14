@@ -1,3 +1,4 @@
+import { moveFolderPolicy } from "../board/board_access.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyRequest } from "fastify";
 import { PendingNodeCommandTimeoutError } from "../node/pending_commands.js";
@@ -18,14 +19,14 @@ import { ConversationError, type AdoptableCandidate, type Binding, type Conversa
 type Caller = FastifyRequest;
 type Deps = {
   sql: SqlClient;
-  access: Pick<SessionResourceAccessProvider, "requireFolderAccess" | "requireSessionAccess">;
+  access: Partial<Pick<SessionResourceAccessProvider, 'resolveAccess'>> & Pick<SessionResourceAccessProvider, "requireFolderAccess" | "requireSessionAccess">;
   reads: () => Promise<{ getSession(id: string): Promise<HostSessionRow | null> }>;
   persistent: Pick<PersistentSessionSettingsService, "get" | "update" | "list" | "listInstructions" | "addInstruction" | "updateInstruction">;
   catalog: ConversationCatalog;
   create: (request: Caller, body: Record<string, unknown>, id: string, logger: Pick<Caller["log"], "warn">) => Promise<SessionCreateRouteResponse>;
   waitForCreatedSession: (id: string, nodeId: string) => Promise<boolean>;
   /** PATCH /api/sessions/folder와 같은 세션 폴더 이동 서비스를 쓴다. */
-  moveSessionToFolder?: (sessionId: string, folderId: string | null) => Promise<void>;
+  moveSessionToFolder?: (sessionId: string, folderId: string | null, policy?: import('../board/folder_policy.js').FolderPolicy) => Promise<void>;
   responseTimeoutMs?: number;
 };
 
@@ -364,7 +365,17 @@ export class ConversationService {
     if (patch.collection !== undefined) {
       const move = this.deps.moveSessionToFolder;
       if (move === undefined) throw new ConversationError(503, "unavailable", "Folder move unavailable");
-      await move(id, patch.collection);
+      const access = await this.deps.access.resolveAccess?.({request});
+      const policy = access && moveFolderPolicy(access);
+      try {
+        if (policy) await move(id, patch.collection, policy);
+        else await move(id, patch.collection);
+      } catch (error) {
+        if (error instanceof SessionResourceAccessError) {
+          throw new ConversationError(error.statusCode, error.code, error.message);
+        }
+        throw error;
+      }
     }
     return { thread: await this.thread(request, await this.requireBinding(account, threadId)) };
     });

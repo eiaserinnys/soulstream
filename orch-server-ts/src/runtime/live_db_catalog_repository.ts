@@ -165,6 +165,7 @@ export type CreateLiveDbCatalogRepositoryOptions = {
     moveSessionsToFolder(
       sessionIds: readonly string[],
       folderId: string | null,
+      policy?: import("../board/folder_policy.js").FolderPolicy,
     ): Promise<{ count: number; sessionIds: string[]; didCommit?: boolean }>;
   };
 };
@@ -609,6 +610,19 @@ function createSessionResourceAccessRepository(
   sqlResolver: LiveDbSqlResolver,
 ): SessionResourceAccessRepository {
   return {
+    async boardTargetFolders(targets) {
+      const sql = await sqlResolver.resolveSql();
+      const rows = await sql`
+        SELECT t.key, CASE t.kind
+          WHEN 'session' THEN (SELECT folder_id FROM sessions WHERE session_id=t.id)
+          WHEN 'markdown' THEN (SELECT folder_id FROM markdown_documents WHERE id=t.id)
+          WHEN 'card' THEN (SELECT folder_id FROM cards WHERE id=t.id)
+          ELSE (SELECT folder_id FROM board_items WHERE item_type=t.kind AND item_id=t.id AND membership_kind='primary' LIMIT 1)
+        END AS folder_id
+        FROM jsonb_to_recordset(${JSON.stringify(targets)}::text::jsonb) AS t(key text, kind text, id text)
+      `;
+      return new Map(rows.map(row => [String(row.key), nonEmptyStringOrNull(row.folder_id)]));
+    },
     async getSessionAccessRecord(sessionId) {
       const rows = await (await sqlResolver.resolveSql())`
         SELECT session_id, folder_id, session_type,created_by_user_id FROM session_get(${sessionId}) LIMIT 1
@@ -687,6 +701,13 @@ function createSessionCatalogProvider(
   sessionDeletion: SessionDeletionPort | undefined,
   sessionMoves: CreateLiveDbCatalogRepositoryOptions["sessionMoves"],
 ): SessionCatalogProvider {
+  const move: NonNullable<typeof sessionMoves>["moveSessionsToFolder"] = async (sessionIds, folderId, policy) => {
+    if (!sessionMoves) throw new Error("session board move service is required");
+    return policy === undefined
+      ? sessionMoves.moveSessionsToFolder(sessionIds, folderId)
+      : sessionMoves.moveSessionsToFolder(sessionIds, folderId, policy);
+  };
+
   return {
     async renameSession(sessionId, displayName) {
       const sql = await sqlResolver.resolveSql();
@@ -694,15 +715,13 @@ function createSessionCatalogProvider(
         SELECT session_rename(${sessionId}, ${displayName})
       `;
     },
-    async moveSessionsToFolder(sessionIds, folderId) {
-      if (!sessionMoves) throw new Error("session board move service is required");
-      return await sessionMoves.moveSessionsToFolder(sessionIds, folderId);
+    moveSessionsToFolder(sessionIds, folderId, _caller, policy) {
+      return move(sessionIds, folderId, policy);
     },
-    async updateSessionCatalog(sessionId, update) {
+    async updateSessionCatalog(sessionId, update, _caller, policy) {
       let moved: MoveSessionsResult | undefined;
       if (hasOwn(update, "folderId")) {
-        if (!sessionMoves) throw new Error("session board move service is required");
-        moved = await sessionMoves.moveSessionsToFolder([sessionId], update.folderId ?? null);
+        moved = await move([sessionId], update.folderId ?? null, policy);
       }
       if (hasOwn(update, "displayName")) {
         const sql = await sqlResolver.resolveSql();

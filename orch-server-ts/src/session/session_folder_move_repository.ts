@@ -1,3 +1,5 @@
+import type { FolderPolicy } from "../board/folder_policy.js";
+import { SessionResourceAccessError } from "./session_resource_access.js";
 import { randomUUID } from "node:crypto";
 import { applyCardMoveTx } from "../cards/control_plane/card_move.js";
 import type { CardRow } from "../cards/control_plane/card_types.js";
@@ -45,6 +47,7 @@ export class SessionFolderMoveRepository {
 
   async commitSessionMove(input: {
     sessionId: string;
+    policy?: FolderPolicy;
     sessionIds: readonly string[];
     folderId: string | null;
   }): Promise<SessionTreeMoveCommit> {
@@ -58,6 +61,13 @@ export class SessionFolderMoveRepository {
         SELECT * FROM cards WHERE assignee_session_id = ANY(${transaction.array(input.sessionIds)}::text[])
         ORDER BY id FOR UPDATE
       `;
+      // Check the locked source rows before the first assignment or card write.
+      const { policy } = input;
+      if (policy && (!policy.allows(input.folderId, "edit") ||
+          sessions.some(row => !policy.allows(row.folder_id, "manage")) ||
+          cards.some(row => !policy.allows(row.folder_id, "manage")))) {
+        throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Folder access denied", 403);
+      }
       if (cards.length && input.folderId === null) {
         throw Object.assign(new Error("Assigned cards require a destination folder"), { statusCode: 422 });
       }

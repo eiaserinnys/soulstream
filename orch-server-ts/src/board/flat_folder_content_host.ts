@@ -1,3 +1,4 @@
+import type { FolderPolicy } from "../board/folder_policy.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import type { SessionFolderMoveService } from "../session/session_folder_move_service.js";
 import { CustomViewProjectionRepository } from "./custom_view_repository.js";
@@ -21,7 +22,7 @@ export class FlatFolderContentHost {
     this.sqlResolver = new FolderContentSqlResolver(resolver);
   }
 
-  async moveBoardItem(boardItemId: string, targetFolderId: string, idempotencyKey: string): Promise<CatalogBoardItemRow> {
+  async moveBoardItem(boardItemId: string, targetFolderId: string, idempotencyKey: string, policy?: FolderPolicy): Promise<CatalogBoardItemRow> {
     const item = await this.reads.getBoardItemById(boardItemId);
     if (!item) throw Object.assign(new Error("Board item not found"), { statusCode: 404 });
     if ((item.membershipKind ?? "primary") !== "primary") throw Object.assign(new Error("Only primary membership can be moved"), { statusCode: 422 });
@@ -30,7 +31,7 @@ export class FlatFolderContentHost {
     let moved: CatalogBoardItemRow;
     let sessionIds: readonly string[] | undefined;
     if (item.itemType === "session") {
-      const result = await this.sessions.moveSessionsToFolder([item.itemId], targetFolderId);
+      const result = await this.sessions.moveSessionsToFolder([item.itemId], targetFolderId, policy);
       sessionIds = result.sessionIds;
       moved = { ...item, folderId: targetFolderId };
     } else if (item.itemType === "subfolder") {
