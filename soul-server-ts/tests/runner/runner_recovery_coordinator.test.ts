@@ -2137,7 +2137,7 @@ describe("RunnerRecoveryCoordinator exception matrix", () => {
     await subject.coordinator.scanOnce();
 
     expect(subject.logger.error).toHaveBeenCalledWith(
-      { directory: "/runner/a", err: error },
+      { directory: "/runner/a", err: new Error("database or disk is full") },
       "runner registration is unreadable",
     );
     expect(subject.recoverRegisteredRunner).not.toHaveBeenCalled();

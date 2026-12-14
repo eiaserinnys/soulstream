@@ -105,6 +105,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await view.dispose();
+  await new Promise((resolve) => setTimeout(resolve, 250));
   vi.restoreAllMocks();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
 });
