@@ -31,8 +31,6 @@ UPDATES = 50
 UPDATED_SESSION = "perf-l-3100-run-3"
 OUTSIDE_SESSION = "perf-l-3100-old"
 
-OUTSIDE_PANES = ("ledger", "inspector", "dock", "toolstrip", "search", "corner", "notice")
-
 ALLOW = [
     {"rule": "contrast", "selector": ".constellation-hud .lbl span",
      "why": "HUD 레이블 글자 대비는 #2571 chrome 스킨의 기존 색(성능 변경 전). 대상 밖 기존 결함."},
@@ -52,6 +50,8 @@ ALLOW = [
      "why": "카드(spring) 레이블이 상단 툴스트립·검색 위로 그려지는 것은 r22 장면 배치상 성능 변경 전부터의 동작. 위성 레이블(.lbl.orb) 겹침은 measure에서 0으로 확인. 대상 밖 기존 결함."},
     {"rule": "overlap", "selector": ".constellation-hud .lbl *",
      "why": "위와 같은 카드 레이블 내부 글자. 대상 밖 기존 결함."},
+    {"rule": "overlap", "selector": ".v3-frame-loading-label",
+     "why": "카드 상세·정지 상태의 접힌 PAS 도크 본문 불러오기 안내가 은하 카드 레이블 뒤에 있다. 도크(chrome #2929)는 열려 있지 않을 때 pointer-events: none이라 screen_probe의 elementsFromPoint가 도크를 건너뛰고, 도크 아래 가려진 레이블을 가림 원인으로 보고한다(캡처에는 도크 위에 안내 글자만 보임). 대상 밖 기존 결함."},
 ]
 
 SERVER = None
@@ -70,6 +70,9 @@ METRICS = """() => {
   const legendBox = legend && shown(legend) ? box(legend) : null;
   return {
     orbits: labels.length,
+    obstacles: [...document.querySelectorAll('[data-obstacle]')]
+      .filter(element => element.checkVisibility({visibilityProperty: true}))
+      .map(box),
     shown: visible.map(label => label.dataset.sid).filter(Boolean),
     legendOverlaps: legendBox ? visible.filter(label => hit(box(label), legendBox)).map(label => label.dataset.sid) : [],
     labels: visible.map(label => {
@@ -127,16 +130,16 @@ def measure(page, ctx, *, orbits=None, selected=None):
         assert min(item["size"] for item in seen["hudFonts"]) >= 13, (where, "HUD 글자 13px 미만", seen["hudFonts"])
     assert seen["design"] == "index" and seen["look"] == "obsidian" and seen["dark"], (where, "표면 표식", seen)
 
-    obstacles = [rect for name, rect in seen["panes"].items() if rect and name in OUTSIDE_PANES]
+    metrics = page.evaluate(METRICS)
+    obstacles = metrics["obstacles"]
     for entry in seen["calls"]:
         box = entry["box"]
         for rect in obstacles:
             inside = rect[0] <= box[0] and box[2] <= rect[2] and rect[1] <= box[1] and box[3] <= rect[3]
             deep = box[0] < rect[2] - 2 and rect[0] < box[2] - 2 and box[1] < rect[3] - 2 and rect[1] < box[3] - 2
             if not inside:
-                assert not deep, (where, "인출선과 칸 겹침", entry, rect)
+                assert not deep, (where, "인출선과 장애물 겹침", entry, rect)
 
-    metrics = page.evaluate(METRICS)
     for item in metrics["labels"]:
         for rect in obstacles:
             assert not overlap(item["box"], rect), (where, "위성 레이블과 칸 겹침", item, rect)
