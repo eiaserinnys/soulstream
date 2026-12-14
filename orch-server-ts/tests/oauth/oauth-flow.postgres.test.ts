@@ -456,6 +456,14 @@ describe("OAuth dashboard login, consent, and scoped resource access", () => {
     dependencies = await startDashboardOAuthServer(state);
   });
 
+  it("rejects desktop handoff requests without the required credentials", async () => {
+    const issue = await fetch(issuer + "/api/oauth/desktop/ticket", { method: "POST" });
+    expect(issue.status).toBe(401);
+    const redeem = await fetch(issuer + "/api/oauth/desktop/redeem", { redirect: "manual" });
+    expect(redeem.status).toBe(401);
+    expect(redeem.headers.has("set-cookie")).toBe(false);
+  });
+
   it("binds a one-use desktop ticket to the authorized account for at most 60 seconds", async () => {
     const issue = async () => {
       const flow = await loginThroughOidc("soul-desktop", new Map(), "desktop");

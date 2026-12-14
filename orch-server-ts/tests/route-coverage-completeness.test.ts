@@ -28,6 +28,8 @@ const SELF_AUTHENTICATED_PUBLIC_ROUTE_KEYS = [
   "GET /api/oauth/interaction/{uid}",
   "POST /api/oauth/interaction/{uid}",
   "POST /api/oauth/token",
+  "POST /api/oauth/desktop/ticket",
+  "GET /api/oauth/desktop/redeem",
   "POST /api/oauth/revoke",
   "GET /api/oauth/jwks",
   "POST /api/hooks/{grant_id}",
