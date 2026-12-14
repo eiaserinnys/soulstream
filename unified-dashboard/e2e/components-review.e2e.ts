@@ -563,6 +563,10 @@ for (const width of [1280, 390]) {
     }
     expect(await issuer.getAttribute("title")).toContain("/v2.0");
     await capture(page, `oidc-provider-${width}`);
+    await sample.locator("td button").first().click();
+    await expect(page.getByRole("dialog").locator('input[type="url"]')).toHaveValue(/login\.microsoftonline\.com/);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 }
 

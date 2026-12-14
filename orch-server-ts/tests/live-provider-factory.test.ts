@@ -41,9 +41,7 @@ function createSessionStatisticsRepositoryProvider() {
 
 const liveProviderConfig: Record<string, unknown> = {
   node_name: "orch-live",
-  google_client_id: "google-client",
-  google_client_secret: "google-secret",
-  google_callback_url: "/api/auth/google/callback",
+  dashboard_admin_password: "test-password",
   jwt_secret: "jwt-secret",
   databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
   environment: "production",
@@ -391,11 +389,9 @@ describe("live provider factory boundary", () => {
     await expect(
       bundle.authRoutes.configProvider.getConfig(),
     ).resolves.toMatchObject({
-      loginMode: "google",
+      loginMode: "password",
       devModeEnabled: false,
-      googleClientId: "google-client",
-      googleClientSecret: "google-secret",
-      callbackUrl: "/api/auth/google/callback",
+      dashboardAdminPasswordSha256: expect.any(String),
       jwtSecretConfigured: true,
     });
     expect(bundle.authRoutes.httpClient.post).toEqual(expect.any(Function));
