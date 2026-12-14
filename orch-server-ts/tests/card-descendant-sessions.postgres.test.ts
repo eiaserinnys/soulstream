@@ -124,7 +124,7 @@ it("returns the same linked and descendant sessions as the unindexed definition"
     expect(await repo.getCardPrimarySession(cardId), cardId).toEqual(linked[0]
       ? { session_id: linked[0].session_id, node_id: linked[0].node_id } : null);
   }
-  expect(await repo.getCardAccessMeta("eq-a")).toEqual({ id: "eq-a", folder_id: "f", assignee_session_id: "eq-elsewhere", node_id: null });
+  expect(await repo.getCardAccessMeta("eq-a")).toEqual({ created_by_user_id: (await h.sql`SELECT id FROM users WHERE is_admin`)[0]!.id, id: "eq-a", folder_id: "f", assignee_session_id: "eq-elsewhere", node_id: null });
   expect(await repo.getCardAccessMeta("missing")).toBeNull();
 });
 

@@ -1,3 +1,4 @@
+import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
@@ -61,6 +62,7 @@ async function connectWithSchema(
     await bootstrap.unsafe(`CREATE SCHEMA ${schema}`);
     await bootstrap.unsafe(`SET search_path TO ${schema}`);
     await bootstrap.unsafe(readFileSync(fileURLToPath(SCHEMA_SQL_URL), "utf8"));
+    await installFixtureOwner(bootstrap);
   } catch (error) {
     await dropSchema(baseUrl, schema);
     throw error;

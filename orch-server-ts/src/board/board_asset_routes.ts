@@ -114,8 +114,8 @@ export function registerBoardAssetRoutes(
       if (!body.ok) return validationError(reply, body);
 
       const folderId = folderAssetParams(request).folder_id;
-      const accessDenied = await ensureFolderAccess(options, request, folderId);
-      if (accessDenied !== undefined) return accessDenied(reply);
+      const access = await resolveFolderAccess(options, request, folderId);
+      if (!access) return folderAccessDenied(reply);
 
       try {
         const result = await options.provider.initFileAsset({
@@ -138,14 +138,14 @@ export function registerBoardAssetRoutes(
       if (!body.ok) return validationError(reply, body);
 
       const params = folderAssetCommitParams(request);
-      const accessDenied = await ensureFolderAccess(options, request, params.folder_id);
-      if (accessDenied !== undefined) return accessDenied(reply);
+      const access = await resolveFolderAccess(options, request, params.folder_id);
+      if (!access) return folderAccessDenied(reply);
 
       try {
         const result = await options.provider.commitFileAsset({
           folderId: params.folder_id,
           assetId: params.asset_id,
-          createdByUserId:folderPolicy(await options.accessProvider.resolveAccess(request))?.userId,
+          createdByUserId: folderPolicy(access)?.userId,
           ...body.value,
         });
         return reply.send(result);
@@ -230,17 +230,17 @@ function parseParts(value: unknown): Validation<readonly BoardAssetCommitPart[]>
   return { ok: true, value: parts };
 }
 
-async function ensureFolderAccess(
+async function resolveFolderAccess(
   options: BoardAssetRouteOptions,
   request: FastifyRequest,
   folderId: string,
-): Promise<((reply: FastifyReply) => FastifyReply) | undefined> {
+) {
   const folders = await options.provider.listFolders();
   const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
-  if (!isBoardFolderAllowed(access, folders, folderId,"edit")) {
-    return folderAccessDenied;
+  if (!isBoardFolderAllowed(access, folders, folderId, "edit")) {
+    return null;
   }
-  return undefined;
+  return access;
 }
 
 export function requiredBoardInteger(

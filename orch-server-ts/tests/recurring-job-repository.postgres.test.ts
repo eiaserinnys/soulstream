@@ -18,6 +18,7 @@ describe("SqlRecurringJobRepository PostgreSQL integration", () => {
 
   beforeAll(async () => {
     harness = await createPagePostgresHarness({ currentSchema: true });
+    await harness.sql`INSERT INTO users(email) VALUES ('owner@example.com'),('owner-a@example.com'),('owner-b@example.com')`;
     const atomContexts = [{ node_id: "11111111-2222-3333-4444-555555555555" }];
     await harness.sql`
       INSERT INTO agent_profiles (agent_id, name, atom_contexts)

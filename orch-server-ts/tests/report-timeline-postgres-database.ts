@@ -1,3 +1,4 @@
+import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
 import { startPostgresTestContainer } from "../../packages/db-schema/scripts/postgres-test-container.mjs";
@@ -51,6 +52,7 @@ async function connectWithSchema(url: string, stopContainer?: () => void): Promi
     await bootstrap.unsafe(readFileSync(
       new URL("../../packages/db-schema/sql/schema.sql", import.meta.url), "utf8",
     ));
+    await installFixtureOwner(bootstrap);
   } catch (error) {
     await dropSchema(url, schema);
     stopContainer?.();

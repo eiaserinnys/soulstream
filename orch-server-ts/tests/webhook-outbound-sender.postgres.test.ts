@@ -18,6 +18,7 @@ let post: ReturnType<typeof vi.fn<WebhookPost>>;
 
 beforeEach(async () => {
   harness = await createFullSchemaPostgresHarness();
+  await harness.sql`INSERT INTO users(email) VALUES ('owner@example.com')`;
   clock = T0;
   post = vi.fn<WebhookPost>(async () => ({ status: 200, body: "", retryAfter: null }));
 });

@@ -1,3 +1,4 @@
+import { installFixtureOwner } from "./helpers/schema_test_setup.js";
 import { TEST_SCHEMA_PATTERN } from "../../packages/db-schema/scripts/postgres-test-policy.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -52,6 +53,7 @@ async function connect(
         new URL("../../packages/db-schema/sql/schema.sql", import.meta.url),
       ), "utf8");
       await bootstrap.unsafe(schemaSql);
+      await installFixtureOwner(bootstrap);
     } catch (error) {
       await dropSchema(url, schema);
       throw error;

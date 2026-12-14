@@ -344,6 +344,7 @@ describe("live DB board asset route provider", () => {
         height: 480,
         durationSeconds: null,
       }),
+      null, "folder-a",
     ]);
   });
   it("does not commit an attachment-purpose ID as a board asset", async () => {

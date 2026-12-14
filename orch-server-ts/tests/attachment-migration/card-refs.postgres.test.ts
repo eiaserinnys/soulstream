@@ -17,7 +17,7 @@ describe("migrated card attachment refs PostgreSQL read contract", () => {
   let harness: PagePostgresHarness;
 
   beforeAll(async () => {
-    harness = await createPagePostgresHarness();
+    harness = await createPagePostgresHarness({ currentSchema: true });
     await harness.sql`INSERT INTO folders (id, name) VALUES
       ('card-ref-folder', '첨부 ref 검증'), ('card-ref-other-folder', '다른 권한 폴더')`;
     await harness.sql`

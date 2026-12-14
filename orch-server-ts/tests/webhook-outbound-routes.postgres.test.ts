@@ -31,6 +31,7 @@ let logLines: string[];
 
 beforeEach(async () => {
   harness = await createFullSchemaPostgresHarness();
+  await harness.sql`INSERT INTO users(email) VALUES (${OWNER}), (${OTHER})`;
   logLines = [];
   post = vi.fn<WebhookPost>(async (_url, body) => {
     const parsed: unknown = JSON.parse(body);

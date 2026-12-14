@@ -22,7 +22,7 @@ describe("migrated message attachment refs PostgreSQL read contract", () => {
   let harness: PagePostgresHarness;
 
   beforeAll(async () => {
-    harness = await createPagePostgresHarness();
+    harness = await createPagePostgresHarness({ currentSchema: true });
     await harness.sql`INSERT INTO folders (id, name) VALUES
       ('message-ref-folder', '메시지 첨부 권한'), ('message-ref-other-folder', '다른 권한 폴더')`;
     await harness.sql`
