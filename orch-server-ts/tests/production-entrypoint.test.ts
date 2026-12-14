@@ -49,6 +49,7 @@ describe("production orchestrator entrypoint", () => {
       const statement = strings.join(" ");
       if (statement.includes("FROM schema_migrations")) return [databaseSchema];
       if (statement.includes("FROM oidc_providers")) return [];
+      if (statement === "SELECT config FROM ldap_config") return [];
       if (statement.includes("FROM node_credentials")) {
         nodeCredentialQueries.push(statement);
         return [];
