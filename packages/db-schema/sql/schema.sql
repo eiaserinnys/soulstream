@@ -5144,3 +5144,58 @@ CREATE TABLE IF NOT EXISTS archive_runs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_archive_runs_kind_started_at ON archive_runs (kind, started_at DESC);
+
+-- Phase 1 permissions
+CREATE TABLE IF NOT EXISTS roles (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    system_key TEXT UNIQUE,
+    migration_owner_user_id UUID UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+
+CREATE TABLE IF NOT EXISTS role_entries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    role_id UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    resource_kind TEXT NOT NULL CHECK (resource_kind IN ('folder', 'folder_root')),
+    resource_id TEXT REFERENCES folders(id) ON DELETE CASCADE,
+    level TEXT NOT NULL CHECK (level IN ('none', 'view', 'use', 'edit', 'manage')),
+    CHECK ((resource_kind = 'folder_root' AND resource_id IS NULL) OR (resource_kind = 'folder' AND resource_id IS NOT NULL)));
+
+CREATE TABLE IF NOT EXISTS groups (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+
+CREATE TABLE IF NOT EXISTS group_members (
+    group_id UUID NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'directory')),
+    PRIMARY KEY (group_id, user_id));
+
+CREATE TABLE IF NOT EXISTS role_assignments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    role_id UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    principal_kind TEXT NOT NULL CHECK (principal_kind IN ('user', 'group')),
+    principal_id UUID NOT NULL,
+    UNIQUE (role_id, principal_kind, principal_id));
+CREATE UNIQUE INDEX IF NOT EXISTS role_root ON role_entries(role_id) WHERE resource_kind='folder_root';
+CREATE UNIQUE INDEX IF NOT EXISTS role_folder ON role_entries(role_id,resource_id) WHERE resource_kind='folder';
+
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id);
+ALTER TABLE folders ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id);
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id);
+ALTER TABLE markdown_documents ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id);
+ALTER TABLE board_items ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id);
+ALTER TABLE recurring_jobs ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id);
+ALTER TABLE webhook_subscriptions ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id);
+ALTER TABLE external_agents ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id);
+ALTER TABLE external_access_grants ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id);
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS assignee_user_uuid UUID REFERENCES users(id);
+
+INSERT INTO roles(name,system_key) VALUES ('admin','admin'),('default_users','default_users')
+ON CONFLICT (system_key) DO NOTHING;
+INSERT INTO role_entries(role_id,resource_kind,level)
+SELECT id,'folder_root','manage' FROM roles WHERE system_key='default_users'
+ON CONFLICT DO NOTHING;

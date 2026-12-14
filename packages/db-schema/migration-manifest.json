@@ -76,6 +76,10 @@
     {
       "id": "019_identity_email_verification.sql",
       "sha256": "7e6eb01e4c24ec5f6b8ca6f65c684cffb55a2ba81a57fa7876f9413b31c370e8"
+    },
+    {
+      "id": "020_permissions.sql",
+      "sha256": "282bcaa7a150bb4b1f55c009814a7fd124682079081f4ef203a689b03443c82c"
     }
   ]
 }
