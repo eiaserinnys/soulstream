@@ -379,6 +379,15 @@ def wait_log_text(page, needle, timeout=30000):
     }""", arg=needle, timeout=timeout)
 
 
+def wait_dock_messages(page, minimum=3, timeout=10000):
+    page.wait_for_function("""minimum => {
+      const dock = document.querySelector('[data-testid="ci-pas-dock"]');
+      const scroller = dock && dock.querySelector('[data-chat-scroller="true"]');
+      if (!scroller) return false;
+      return scroller.querySelectorAll('[data-slot="chat-manuscript-message"], [data-chat-manuscript-user-row]').length >= minimum;
+    }""", arg=minimum, timeout=timeout)
+
+
 def text_line(page, needle):
     return page.evaluate("""needle => {
       const scroller = document.querySelector('[data-testid="ci-pas-dock"] [data-chat-scroller="true"]');
@@ -627,6 +636,7 @@ def dock_expanded(page, ctx):
 
 def dock_mask(page, ctx):
     open_index(page, ctx, ManyFake())
+    wait_dock_messages(page)
     seen = dock_state(page)
     assert seen["messages"] >= 3, seen
     assert seen["scroller"]["height"] > 40, seen
