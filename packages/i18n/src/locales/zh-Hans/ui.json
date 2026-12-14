@@ -17,6 +17,8 @@
     "awaySummary": "※ 摘要：",
     "historyLoading": "正在加载历史对话",
     "historyFailed": "无法加载历史对话。",
+    "newerLoading": "正在加载后续对话",
+    "newerFailed": "无法加载后续对话。",
     "historyRetry": "重试",
     "archiveThawing": "正在加载归档记录",
     "archiveUnavailable": "无法加载归档的工具记录。对话仍照常显示。",

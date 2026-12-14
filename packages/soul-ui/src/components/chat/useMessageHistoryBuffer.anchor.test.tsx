@@ -229,18 +229,26 @@ describe("useMessageHistoryBuffer 앵커 모드", () => {
     expect(timelineContents()).toEqual(["message-4999", "message-5000"]);
   });
 
-  it("around가 404면 앵커 시도를 실패로 남기고 앵커 모드를 끝낸다", async () => {
+  it("around가 404면 앵커 시도를 실패로 남기고 앵커 모드를 끝낸 뒤 최신 첫 쪽으로 곧바로 다시 채운다", async () => {
     await renderSession("sess-anchor", root);
     aroundResponse = () => new Response(JSON.stringify({ code: "SESSION_EVENT_NOT_FOUND" }), {
       status: 404,
       headers: { "content-type": "application/json" },
     });
+    const callsBefore = fetchMock.mock.calls.length;
 
     await runAnchor(2550, 7);
 
     expect(latest?.anchorAttempt).toMatchObject({ requestId: 7, eventId: 2550, status: "failed" });
     expect(useDashboardStore.getState().chatAnchorMode).toBeNull();
-    expect(timelineContents()).toHaveLength(0);
+    // around 한 번, 이어서 최신 첫 쪽 한 번. 비운 대화가 빈 채로 남지 않는다.
+    expect(fetchMock.mock.calls.length).toBe(callsBefore + 2);
+    const refill = calledUrls().at(-1)!;
+    expect(refill.searchParams.has("before")).toBe(false);
+    expect(refill.searchParams.has("around")).toBe(false);
+    expect(refill.searchParams.has("after")).toBe(false);
+    expect(timelineContents()).toEqual(["message-4999", "message-5000"]);
+    expect(latest?.loading).toBe(false);
   });
 
   it("앵커 모드에서 다른 세션으로 갔다 돌아오면 최신부터 다시 시작한다", async () => {

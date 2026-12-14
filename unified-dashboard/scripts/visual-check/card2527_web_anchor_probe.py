@@ -501,6 +501,24 @@ def scenario(probe):
         marker = chat_root(page).get_attribute("data-chat-presentation")
         require(marker is None, f"기본 화면이 원고형으로 표시됨: {marker}")
 
+    def require_footer_clear_of_jump(page, last_selector_text):
+        """아래 끝 상태 묶음과 떠 있는 「최신으로」 단추 사이가 묶음 안 간격보다 넓게 떨어져 있다."""
+        geo = page.evaluate("""(lastText) => {
+          const root = [...document.querySelectorAll('[data-slot="chat-root"]')].find(el => el.getClientRects().length > 0);
+          const pill = root.querySelector('[data-slot="chat-jump-latest"]').getBoundingClientRect();
+          const all = [...root.querySelectorAll('p, span, button')].filter(el => el.getClientRects().length > 0);
+          const last = all.filter(el => el.textContent.trim() === lastText).map(el => el.getBoundingClientRect()).at(-1);
+          const notice = root.querySelector('[data-slot="chat-history-notice"]')?.getBoundingClientRect() ?? null;
+          return { pillTop: pill.top, lastTop: last?.top ?? null, lastBottom: last?.bottom ?? null,
+                   noticeBottom: notice?.bottom ?? null };
+        }""", last_selector_text)
+        require(geo["lastBottom"] is not None, f"아래 끝 상태 「{last_selector_text}」를 찾지 못함")
+        gap = geo["pillTop"] - geo["lastBottom"]
+        require(gap >= 16, f"아래 끝 상태와 최신으로 단추 사이 {gap:.1f}px(16 미만이라 한 묶음처럼 붙어 보임)")
+        if geo["noticeBottom"] is not None:
+            inner = geo["lastTop"] - geo["noticeBottom"]
+            require(gap > inner, f"묶음 사이 {gap:.1f}px가 묶음 안 {inner:.1f}px보다 넓지 않음")
+
     def require_no_banner(page):
         require(chat_root(page).get_by_text("새 메시지", exact=False).count() == 0, "새 메시지 배너가 뜸")
 
@@ -546,9 +564,12 @@ def scenario(probe):
         require(server.after_calls >= 1, "아래 받기(after) 요청이 없음")
         require(server.after_routes, "after 요청이 붙잡히지 않음")
         scroll_to_bottom(page)
-        chat_root(page).get_by_text("이전 대화를 불러오는 중").first.wait_for(timeout=30000)
+        chat_root(page).get_by_text("이후 대화를 불러오는 중").first.wait_for(timeout=30000)
+        require(chat_root(page).get_by_text("이전 대화를 불러오는 중").count() == 0,
+                "아래로 받는 중인데 이전 대화 문구를 씀")
         require_jump(page)
         require_no_banner(page)
+        require_footer_clear_of_jump(page, "이후 대화를 불러오는 중")
 
     def newer_loaded(page, ctx):
         server = server_of(page)
@@ -584,10 +605,13 @@ def scenario(probe):
         require(server.after_calls >= 1, "아래 받기(after) 요청이 없음")
         page.wait_for_timeout(500)
         scroll_to_bottom(page)
-        chat_root(page).get_by_text("이전 대화를 불러오지 못했습니다.").first.wait_for(timeout=30000)
+        chat_root(page).get_by_text("이후 대화를 불러오지 못했습니다.").first.wait_for(timeout=30000)
+        require(chat_root(page).get_by_text("이전 대화를 불러오지 못했습니다.").count() == 0,
+                "아래 받기 실패인데 이전 대화 문구를 씀")
         require(chat_root(page).get_by_role("button", name="다시 시도").first.is_visible(),
                 "아래 받기 실패 자리에 다시 시도 단추가 없음")
         require_jump(page)
+        require_footer_clear_of_jump(page, "다시 시도")
 
     def joined_live(page, ctx):
         server = server_of(page)
@@ -602,7 +626,13 @@ def scenario(probe):
         server.live = [{"id": LIVE_ID, "type": "assistant_message",
                         "payload": {"type": "assistant_message", "content": LIVE_TEXT,
                                     "timestamp": LIVE_ID}}]
-        chat_root(page).get_by_text(LIVE_TEXT).first.wait_for(timeout=30000)
+        # 합류 순간 화면은 읽던 자리에 머문다(좁은 폭에서는 끝보다 수십 행 위). 바닥으로 내려
+        # 실시간 말풍선이 그려진 행에 붙는지 본다.
+        for _ in range(30):
+            scroll_to_bottom(page)
+            if chat_root(page).get_by_text(LIVE_TEXT).count():
+                break
+        chat_root(page).get_by_text(LIVE_TEXT).first.wait_for(timeout=10000)
         scroll_to_bottom(page)
         page.wait_for_timeout(400)
         require_at_bottom(page)
@@ -673,6 +703,16 @@ def scenario(probe):
         open_anchor(page, ctx, event_id=MISSING, wait_text=None)
         card = chat_root(page).locator(ORIGINAL).filter(visible=True).first
         card.wait_for(timeout=30000)
+        # around가 404면 비운 대화를 기다리지 않고 최신 첫 쪽으로 다시 채운다. 원문 카드가 뜰 때는
+        # 이미 첫 진입의 최신 요청에 이어 재요청이 나가 있어야 한다(전에는 다른 계기가 올 때까지 빈 대화).
+        server = server_of(page)
+        for _ in range(6):
+            if server.latest_calls >= 2:
+                break
+            page.wait_for_timeout(50)
+        require(server.latest_calls >= 2,
+                f"404 뒤 최신 첫 쪽을 곧바로 다시 받지 않음(latest {server.latest_calls}회)")
+        chat_root(page).get_by_text("최신 응답 3000").first.wait_for(timeout=5000)
         header = card.locator(ORIGINAL_TOGGLE).first
         require("대화에서 자리를 찾지 못했어요" in header.text_content(), "원문 카드 대체 문구가 아님")
         require(ring(page).count() == 0, "404인데 도착 고리가 붙음")
@@ -827,8 +867,6 @@ BASE_ALLOW = tuple(
      "why": "앵커 모드의 최신으로 단추 자체가 맨 아래 말풍선 위에 뜨는 자리"},
     {"rule": "small-target", "selector": f'{JUMP}',
      "why": "앵커 모드에서 늘 보이는 최신으로 단추로, 누름 영역은 공용 pill 한 줄"},
-    {"rule": "contrast", "selector": f'{JUMP}',
-     "why": OLD + "최신으로 단추가 공용 muted 글자색을 씀"},
     {"rule": "contrast", "selector": '.persistent-session-main *',
      "why": OLD + "PAS 화면 머리와 주변 글자(이번 변경은 대화 창 도착과 최신으로 단추만 고침)"},
     {"rule": "overlap", "selector": '.persistent-session-main *',

@@ -103,6 +103,11 @@ export interface ChatViewProps {
   onFocusRingTarget?: (el: HTMLElement | null) => void;
 }
 
+// 맨 아래에 떠서 말풍선 위에 놓이는 「최신으로」·「새 메시지」 알약. 반투명 유리는 파란 말풍선이나
+// 흰 말풍선 위에서 글자 대비와 가장자리를 잃으므로 outline 단추와 같은 불투명 표면 토큰을 쓴다.
+const FLOATING_PILL_CLASS =
+  "pointer-events-auto col-start-2 justify-self-center rounded-full border border-input bg-popover shadow-xs px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground";
+
 function isGenerationDivider(item: ChatTimelineItem): boolean {
   return item.type === "single" && item.msg.treeNodeType === "generation_started";
 }
@@ -1211,14 +1216,15 @@ function ChatViewContent({
   const renderHistoryFooter = useCallback(
     () => {
       const status = <ChatHistoryStatus
+        direction="newer"
         loading={history.newerLoading}
         blockedReason={history.newerBlockedReason}
         onRetry={() => history.requestNewer("manual")}
       />;
       const occupied = history.newerLoading || history.newerBlockedReason !== null;
       // 앵커 모드의 「최신으로」 단추가 목록 아래 끝에 떠 있어 상태 줄과 겹친다. 상태가
-      // 있는 동안만 그만큼 아래를 비워 두 단추와 글이 서로를 가리지 않게 한다.
-      return anchorActive && occupied ? <div className="pb-12">{status}</div> : status;
+      // 있는 동안만 아래를 비워, 상태 묶음과 단추 사이가 묶음 안 간격보다 넓게 떨어지게 한다.
+      return anchorActive && occupied ? <div className="pb-16">{status}</div> : status;
     },
     [anchorActive, history.newerBlockedReason, history.newerLoading, history.requestNewer],
   );
@@ -1461,7 +1467,7 @@ function ChatViewContent({
                 <button
                   data-slot="chat-jump-latest"
                   onClick={jumpToLatest}
-                  className="pointer-events-auto col-start-2 justify-self-center rounded-full border border-glass-border glass glass-shadow-xs px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  className={FLOATING_PILL_CLASS}
                 >
                   {"\u2193"} {t("ui.chat.jumpToLatest")}
                 </button>
@@ -1479,7 +1485,7 @@ function ChatViewContent({
               ) : (
                 <button
                   onClick={scrollToBottom}
-                  className="pointer-events-auto col-start-2 justify-self-center rounded-full border border-glass-border glass glass-shadow-xs px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  className={FLOATING_PILL_CLASS}
                 >
                   {"\u2193"} {t("ui.chat.newMessages")}
                 </button>

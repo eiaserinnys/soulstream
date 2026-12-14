@@ -538,6 +538,9 @@ export function useMessageHistoryBuffer(
     setLoading(true);
 
     void (async () => {
+      // around가 404거나 실패하면 비워 둔 대화를 최신 첫 쪽으로 곧바로 다시 채운다.
+      // 원문 카드 대체는 실패한 시도(anchorAttempt)가 그대로 띄운다.
+      let restoreLatest = false;
       try {
         const page = await fetchPageWaitingForArchive(
           generation,
@@ -585,6 +588,7 @@ export function useMessageHistoryBuffer(
         newerCursorRef.current = null;
         setCanLoadNewer(false);
         chatStore.getState().setChatAnchorMode(null);
+        restoreLatest = true;
         diag("history", "search anchor failed", {
           sessionId: generation.sessionId,
           eventId,
@@ -596,12 +600,15 @@ export function useMessageHistoryBuffer(
           if (isActiveGeneration(generation)) {
             setLoading(false);
             setThawing(false);
+            // 첫 쪽 요청이 동기로 loading을 다시 올리므로 빈 대화가 로딩 표시 없이 남지 않는다.
+            if (restoreLatest) beginFillRun(generation, "initial");
           }
         }
       }
     })();
   }, [
     activationTarget,
+    beginFillRun,
     chatStore,
     fetchPageWaitingForArchive,
     isActiveGeneration,
