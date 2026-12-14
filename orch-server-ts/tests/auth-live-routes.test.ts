@@ -77,4 +77,3 @@ describe("auth routes with live providers", () => {
     await app.close();
   });
 });
-
