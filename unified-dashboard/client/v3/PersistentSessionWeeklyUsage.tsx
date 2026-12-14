@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { DashboardIconCap, weeklyUsedPercent, type UsageSummaryGauge } from "@seosoyoung/soul-ui";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import type { UseUsageSummaryResult } from "../hooks/useUsageSummary";
+import "./persistent-session-weekly-usage.css";
 
 type Props = Pick<UseUsageSummaryResult, "node" | "gauges" | "loading" | "loadState" | "evaluatedAtMs"> & {
   onRetry: () => void;

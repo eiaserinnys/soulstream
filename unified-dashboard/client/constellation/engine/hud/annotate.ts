@@ -1,4 +1,4 @@
-import { clamp } from "../math";
+import { SPAN, clamp } from "../math";
 import { isMassive } from "../systems";
 import { arrangeSessions, drift, overlaps } from "./arrange";
 import { callouts } from "./callouts";
@@ -30,7 +30,10 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
   const warm = hud.priorView !== `${hud.width},${hud.height}`;
   hud.priorView = `${hud.width},${hud.height}`;
   if (warm || hud.selected >= 0) hud.protectRoutes = 0;
-  const protectedLines: (OrbitTag | SpringTag)[] = hud.protectRoutes ? [...hud.orbits, ...hud.springs] : hud.orbits;
+  const pas = hud.models.length;
+  const selected = hud.pasSelected ? pas : hud.selected;
+  const tags = hud.tags();
+  const protectedLines: (OrbitTag | SpringTag)[] = hud.protectRoutes ? [...hud.orbits, ...tags] : hud.orbits;
   if (hud.protectRoutes) hud.protectRoutes--;
   for (const a of protectedLines) {
     const line = a.corridor?.points;
@@ -42,21 +45,29 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
     }
   }
 
-  for (const a of hud.springs) {
+  for (const a of tags) {
     const { b, i } = a;
+    const point = hud.points[i];
+    if (!point) {
+      hud.showLabel(a, false);
+      continue;
+    }
     if (a.drawn && b.hidden && getComputedStyle(b).visibility === "hidden") a.drawn = null;
     if (a.drawn && !warm) reserved.push(a.drawn);
-    const [x, y] = hud.points[i]!;
+    const [x, y] = point;
     const covered = obstacles.some((o) => o.opaque && Math.abs(x! - o.x) < o.rx && Math.abs(y! - o.y) < o.ry);
-    const scale = focalSize(hud, hud.points[i]!);
-    const size = Math.min(hud.metrics.starRadius * 3, Math.max(mobile ? hud.metrics.planetRadius : hud.metrics.starRadius, scale * 0.016));
-    const locked = hud.selected === i || hud.hover === i;
-    const state = hud.states[i]!;
-    track(hud.clock, hud.reduced, hud.metrics, hud.selected, a, hud.points[i]!, inside(hud.points[i]!) && (!covered || locked), locked, hud.selected < 0 && ["block", "ask", "run"].includes(state), size);
+    const scale = focalSize(hud, point);
+    const size = i === pas
+      ? Math.max(hud.metrics.starRadius, scale * 0.048 * SPAN)
+      : Math.min(hud.metrics.starRadius * 3, Math.max(mobile ? hud.metrics.planetRadius : hud.metrics.starRadius, scale * 0.016));
+    const locked = selected === i || hud.hover === i;
+    const primary = i === pas || (selected < 0 && ["block", "ask", "run"].includes(hud.states[i]!));
+    track(hud.clock, hud.reduced, hud.metrics, selected, a, point, inside(point) && (!covered || locked || i === pas), locked, primary, size);
     const birthHide = hud.event?.index === i && hud.event.kind === "birth" && hud.event.u < 0.28;
-    const coveredHide = covered && i !== hud.selected;
+    const coveredHide = covered && i !== selected && i !== pas;
+    const smallArea = i === pas && (y! - size < hud.toolsBottom + hud.metrics.tick || x! - size < hud.leftEdge || x! + size > hud.rightEdge);
     const mobileHide = mobile && (x! < 32 || x! > hud.width - 32 || y! < 130);
-    if (birthHide || !inside(hud.points[i]!) || (hud.selected >= 0 && i !== hud.selected && mobileHide) || coveredHide) {
+    if (birthHide || !inside(point) || (hud.selected >= 0 && i !== selected && (smallArea || mobileHide)) || coveredHide) {
       hud.showLabel(a, false);
       a.active = false;
       a.transfer = null;
@@ -68,18 +79,20 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
     const { i, b } = a;
     const [x, y, z] = hud.points[i]!;
     const bounds = b.getBoundingClientRect();
-    a.rx = bounds.width / 2;
-    a.ry = bounds.height / 2;
+    if (bounds.width > 0) a.rx = bounds.width / 2;
+    if (bounds.height > 0) a.ry = bounds.height / 2;
     const dx = x! - hud.centerOffsetX;
     const dy = y! - hud.height / 2;
     const r = Math.max(1, Math.hypot(dx, dy));
-    const focus = i === hud.selected;
-    const central = focus;
-    const gap = focus ? (mobile ? Math.max(126, hud.height * 0.151) : Math.min(161, hud.height * 0.204)) : Math.min(hud.height * 0.22, hud.width * 0.33);
+    const focus = i === selected;
+    const central = focus || i === pas;
+    let gap = Math.min(hud.height * 0.22, hud.width * 0.33);
+    if (i === pas) gap = Math.max(24, (0.088 * hud.focal) / z! * (focus ? SPAN : 1));
+    else if (focus) gap = mobile ? Math.max(126, hud.height * 0.151) : Math.min(161, hud.height * 0.204);
     const below = mobile && focus ? Math.min(gap, hud.height * 0.15 - 2 * a.ry - 14) : gap;
     a.ax = central ? x! : x! + (dx / r) * (a.rx + 32);
     a.ay = central ? y! + below + a.ry : y! + (dy / r) * (a.ry + (mobile ? 48 : 32));
-    if (focus) {
+    if (focus && i !== pas) {
       const [ddx, ddy] = drift(hud.reduced, hud.time, hud.models[i]!.system.no ?? 0, hud.enteredAt);
       a.ax += ddx;
       a.ay += ddy;
@@ -105,8 +118,7 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
     a.sx = x!;
     a.sy = y!;
     a.active = true;
-    a.priority = focus ? 10 : ["ask", "block"].includes(hud.states[i]!) ? 3 : 1;
-    void z;
+    a.priority = focus ? 10 : i === pas ? (hud.selected >= 0 && y! > hud.height / 2 ? 8 : 9) : ["ask", "block"].includes(hud.states[i]!) ? 3 : 1;
   }
   relaxHud(hud, active, obstacles, warm ? 32 : 5);
   const placed: (SpringTag | OrbitTag)[] = [];
@@ -117,7 +129,7 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
       arranged = true;
     }
     const { i, x, y, rx, ry, sx, sy } = a;
-    if (a.priority < 10 && (Math.hypot(x - sx, y - sy) > (mobile ? 162 : 196) || hud.landmarks.some((o) => overlaps(a, o, 6)))) {
+    if (a.priority < 9 && (Math.hypot(x - sx, y - sy) > (mobile ? 162 : 196) || hud.landmarks.some((o) => overlaps(a, o, 6)))) {
       hud.showLabel(a, false);
       continue;
     }
@@ -133,6 +145,26 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
   }
   if (!arranged) arrangeSessions(hud, obstacles, placed);
   callouts(hud, placed, obstacles);
+  placeDial(hud);
+}
+
+function placeDial(hud: HudState): void {
+  const dial = hud.dial;
+  if (!dial) return;
+  const az = Math.atan2(hud.basis[2]![0]!, hud.basis[2]![2]!);
+  const el = Math.asin(Math.max(-1, Math.min(1, hud.basis[2]![1]!)));
+  const azDeg = String((Math.round(az * 180 / Math.PI) + 360) % 360).padStart(3, "0");
+  const scale = Math.min(hud.width * 0.396, (hud.rightEdge - hud.leftEdge) * 0.421, (hud.height - 112) * 0.448);
+  const mult = hud.baseFocal / Math.max(0.001, hud.distance) * SPAN / Math.max(1, scale);
+  let text = `AZ ${azDeg}°  EL ${Math.round(el * 180 / Math.PI)}°  ×${mult.toFixed(2)}`;
+  if (!hud.reduced) text += `  ${hud.event ? `${hud.text.events[hud.event.kind]}  ` : `φ ${String(Math.floor(hud.time * 4) % 360).padStart(3, "0")}`}`;
+  if (dial.textContent !== text) dial.textContent = text;
+  dial.style.setProperty("--level", String(dialLevel(hud)));
+}
+
+export function dialLevel(hud: Pick<HudState, "reduced" | "warpSpeed" | "hudPulse" | "event" | "speed" | "time">): number {
+  if (hud.reduced) return 0;
+  return Math.min(1, Math.max(hud.warpSpeed, hud.hudPulse, hud.event?.power ?? 0, hud.speed * 0.24, 0.2 + 0.12 * Math.cos(hud.time * 0.7)));
 }
 
 export function relaxHud(hud: HudState, active: SpringTag[], obstacles: Obstacle[], steps: number): void {
@@ -147,7 +179,7 @@ export function relaxHud(hud: HudState, active: SpringTag[], obstacles: Obstacle
   };
   for (let k = 0; k < steps; k++) {
     for (const a of active) {
-      const pull = a.i === hud.selected ? 0.22 : 0.042;
+      const pull = a.i === hud.selected || a.i === hud.models.length ? 0.22 : 0.042;
       const tag = a as TagBase & { fx: number; fy: number };
       tag.fx = (a.ax - a.x) * pull;
       tag.fy = (a.ay - a.y) * pull;

@@ -5,9 +5,11 @@ export interface FailureText {
 
 export class FailureNote {
   private readonly canvas: HTMLCanvasElement;
-  private readonly text: FailureText;
+  private text: FailureText;
   private readonly onRetry: () => void;
   private el: HTMLDivElement | null = null;
+  private messageEl: HTMLParagraphElement | null = null;
+  private buttonEl: HTMLButtonElement | null = null;
 
   constructor(canvas: HTMLCanvasElement, text: FailureText, onRetry: () => void) {
     this.canvas = canvas;
@@ -27,6 +29,8 @@ export class FailureNote {
       button.type = "button";
       button.textContent = this.text.retry;
       button.onclick = () => this.onRetry();
+      this.messageEl = message;
+      this.buttonEl = button;
       this.el.append(message, button);
       host.append(this.el);
     }
@@ -39,8 +43,16 @@ export class FailureNote {
     this.canvas.hidden = false;
   }
 
+  setText(text: FailureText): void {
+    this.text = text;
+    if (this.messageEl) this.messageEl.textContent = text.message;
+    if (this.buttonEl) this.buttonEl.textContent = text.retry;
+  }
+
   dispose(): void {
     this.el?.remove();
     this.el = null;
+    this.messageEl = null;
+    this.buttonEl = null;
   }
 }

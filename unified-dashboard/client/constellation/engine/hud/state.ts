@@ -1,10 +1,13 @@
 import type { Quat } from "../math";
+import type { SceneEvent } from "../scene";
 import type { OrbitNode, SystemModel } from "../systems";
 import type { TweenClock } from "../tween";
 import type { ConstellationState, HudText, SessionSnapshot, SessionStatus } from "../types";
 import { el } from "./dom";
 import type { Instrument, ScreenPoint } from "./instrument";
 import type { RouteTag } from "./router";
+
+type SceneEventKind = SceneEvent["kind"];
 
 export interface TagBase extends Instrument {
   x: number;
@@ -41,6 +44,8 @@ export interface OrbitTag extends TagBase {
   node: OrbitNode;
 }
 
+export const restingTag = () => ({ x: 0, y: 0, ax: 0, ay: 0, sx: 0, sy: 0, vx: 0, vy: 0, fx: 0, fy: 0, rx: 0, ry: 0, priority: 0 });
+
 export interface Obstacle {
   x: number;
   y: number;
@@ -68,6 +73,14 @@ export interface HudState {
   moons: ScreenPoint[];
   basis: number[][];
   focal: number;
+  baseFocal: number;
+  distance: number;
+  pasSpring: SpringTag;
+  pasSelected: boolean;
+  toolsBottom: number;
+  warpSpeed: number;
+  speed: number;
+  dial: HTMLElement | null;
   landmarks: { x: number; y: number; z: number; i: number; rx: number; ry: number }[];
   lens: { x: number; y: number; z: number; unit: number };
   q: Quat;
@@ -88,10 +101,11 @@ export interface HudState {
   flightProgress: number | null;
   models: SystemModel[];
   states: ConstellationState[];
-  event: { index: number; kind: string; u: number } | null;
+  event: { index: number; kind: SceneEventKind; u: number; power: number } | null;
   labels: HTMLElement[];
   springs: SpringTag[];
   orbits: OrbitTag[];
+  tags(): SpringTag[];
   removeOrbits(): void;
   changeFace(i: number, owned: boolean): void;
   changeWire(a: Instrument): void;

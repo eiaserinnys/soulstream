@@ -51,6 +51,11 @@ export function ConstellationReviewPage() {
         running: t("ui.constellationReview.status.running"),
         error: t("ui.constellationReview.status.error"),
       },
+      events: {
+        birth: t("ui.constellationReview.event.birth"),
+        run: t("ui.constellationReview.event.run"),
+        death: t("ui.constellationReview.event.death"),
+      },
     };
     const engine = new ConstellationEngine({
       canvas,

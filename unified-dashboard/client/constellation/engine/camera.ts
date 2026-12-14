@@ -5,6 +5,7 @@ import {
   add,
   axis,
   clamp,
+  dot,
   ease,
   mix,
   mul,
@@ -18,6 +19,7 @@ export interface CameraView {
   width: number;
   height: number;
   selected: number;
+  pas?: boolean;
   world: number[][];
   reduced: boolean;
   now: number;
@@ -29,6 +31,7 @@ export interface CameraSnapshot {
   basis: number[][];
   eye: number[];
   focal: number;
+  baseFocal: number;
   originY: number;
   centerOffsetX: number;
   distance: number;
@@ -65,6 +68,8 @@ const IDENTITY_BASIS = [
 export class Camera {
   q: Quat = INITIAL_Q;
   zoom = 1;
+  zoomLimit = 5;
+  pas = false;
   az = 0;
   el = -0.72;
   centerOffsetX: number | null = null;
@@ -76,6 +81,7 @@ export class Camera {
   travel: number[] = ZERO;
   distance = 0;
   focal = 0;
+  baseFocal = 0;
   originY = 0;
   basis: number[][] = IDENTITY_BASIS;
   eye: number[] = ZERO;
@@ -84,6 +90,8 @@ export class Camera {
   private zoomGoal: number | null = null;
   private zoomSpeed = 0;
   private inputAt = 0;
+  private now = 0;
+  private returnQ: Quat | null = null;
   private turnGoal: [number, number] = [0, 0];
   private turnSpeed: [number, number] = [0, 0];
   private reduced = false;
@@ -94,22 +102,34 @@ export class Camera {
   }
 
   fly(reset = false): void {
-    const now = performance.now();
+    let to = reset ? INITIAL_Q : null;
+    if (this.pas) {
+      this.returnQ ??= this.q;
+      to = this.orientation(Math.atan2(this.basis[2]![0]!, this.basis[2]![2]!), -16 * Math.PI / 180, -0.092);
+    } else if (this.returnQ) {
+      to = reset ? INITIAL_Q : this.returnQ;
+      this.returnQ = null;
+    }
+    const goal = to && Math.sign(dot(this.q, to) || 1) < 0 ? mul(to, -1) as Quat : to;
     this.pan = null;
     this.flight = {
-      start: now + (this.reduced ? 0 : 0),
+      start: this.now,
       cx: this.centerOffsetX ?? 0,
       cy: this.originY,
       from: this.center,
       dist: this.distance,
       q: this.q,
-      to: reset ? INITIAL_Q : null,
+      to: goal,
       progress: 0,
     };
     this.cancelInput();
     this.velocity = [0, 0];
     this.zoom = 1;
     this.dirty = true;
+  }
+
+  private orientation(yaw: number, pitch: number, roll: number): Quat {
+    return unit(product(product(axis(1, yaw), axis(0, pitch)), axis(2, roll))) as Quat;
   }
 
   cancelInput(): void {
@@ -126,7 +146,7 @@ export class Camera {
   }
 
   magnify(k: number, direct = this.reduced): void {
-    const goal = clamp((direct ? this.zoom : (this.zoomGoal ?? this.zoom)) * k, 0.29, 5);
+    const goal = clamp((direct ? this.zoom : (this.zoomGoal ?? this.zoom)) * k, 0.29, this.zoomLimit);
     if (direct) {
       this.cancelInput();
       this.zoom = goal;
@@ -147,6 +167,7 @@ export class Camera {
   }
 
   update(now: number, view: CameraView): CameraSnapshot {
+    this.now = now;
     this.reduced = view.reduced;
     this.stepInput(now);
     const size = Math.min(view.width, view.height);
@@ -163,8 +184,13 @@ export class Camera {
     }
     this.warpSpeed = 0;
     let focal = Math.max(size * 0.99, Math.max(view.width, view.height) * 0.63);
+    this.baseFocal = focal;
     const room = Math.min(view.height, view.rightEdge - view.leftEdge);
-    const scale = view.selected >= 0 ? room * 2.18 : Math.min(view.width * 0.396, (view.rightEdge - view.leftEdge) * 0.421, (view.height - 112) * 0.448);
+    const scale = view.pas
+      ? room * 2.09
+      : view.selected >= 0
+        ? room * 2.18
+        : Math.min(view.width * 0.396, (view.rightEdge - view.leftEdge) * 0.421, (view.height - 112) * 0.448);
     const target = view.world[view.selected] ?? ZERO;
     const goal = (focal * (view.selected < 0 ? SPAN : 1)) / (scale * this.zoom);
     if (this.flight) {
@@ -195,6 +221,7 @@ export class Camera {
       basis: this.basis,
       eye: this.eye,
       focal,
+      baseFocal: this.baseFocal,
       originY: this.originY,
       centerOffsetX: this.centerOffsetX ?? goalX,
       distance: this.distance,

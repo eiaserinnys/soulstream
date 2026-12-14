@@ -38,6 +38,9 @@ export interface Rect {
 export interface SpotlightTarget {
   cardId: string | null;
   sessionId: string | null;
+  pas?: boolean;
+  x?: number;
+  y?: number;
 }
 
 export interface CameraState {
@@ -50,6 +53,7 @@ export interface HudText {
   states: Record<ConstellationState, string>;
   roles: { owner: string; planet: string; moon: string };
   sessionStatus: Record<SessionStatus, string>;
+  events: Record<"birth" | "run" | "death", string>;
 }
 
 export interface EngineStatus {

@@ -50,6 +50,7 @@ export class ConstellationRenderer {
       basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
       eye: ZERO,
       focal: 1,
+      baseFocal: 1,
       distance: 1,
       originY: 512,
       centerOffsetX: 512,

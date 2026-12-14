@@ -1,0 +1,75 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button, useDashboardStore } from "@seosoyoung/soul-ui";
+import { SettingsAlert } from "../../components/config/SettingsListDetail";
+import type { PersistentSession } from "../../lib/persistent-sessions";
+import { orchestratorSessionProvider } from "../../providers";
+import { resolveSessionForOpen } from "../../v3/v3-session-workspace";
+import { activateRunSession } from "../../v3/folder-workspace-run-model";
+import { usePersistentSessionChat, usePersistentSessionFrame } from "../../v3/use-persistent-session-chat";
+
+export type PasChatState = ReturnType<typeof usePersistentSessionChat>;
+
+export function usePasChat({ resource, email, onConnectionError, isNodeConnected, isMobile }: {
+  resource: PersistentSession | null;
+  email: string | null;
+  onConnectionError?: () => void;
+  isNodeConnected(nodeId: string): boolean;
+  isMobile: boolean;
+}): PasChatState {
+  const { t } = useTranslation();
+  const sessionId = resource?.persistent ? resource.session_id : undefined;
+  const resourceRef = useRef(resource);
+  resourceRef.current = resource;
+  usePersistentSessionFrame(resource);
+  const [activatedId, setActivatedId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let current = true;
+    setError(null);
+    setActivatedId(null);
+    const state = useDashboardStore.getState();
+    const known = state.activeSessionSummary?.agentSessionId === sessionId
+      ? state.activeSessionSummary
+      : state.catalog?.sessionList?.find((session) => session.agentSessionId === sessionId);
+    void resolveSessionForOpen({
+      sessionId,
+      knownSession: known,
+      fetchSessions: (options) => orchestratorSessionProvider.fetchSessions(options),
+    }).then((summary) => {
+      if (!current) return;
+      if (!summary) throw new Error(t("persistent.session.chatError"));
+      activateRunSession(summary, useDashboardStore.getState());
+      const settings = resourceRef.current?.settings;
+      if (settings) useDashboardStore.getState().setPersistentSessionDisplaySettings(sessionId, settings);
+      setActivatedId(sessionId);
+    }).catch((caught: unknown) => {
+      if (current) setError(caught instanceof Error ? caught.message : String(caught));
+    });
+    return () => { current = false; };
+  }, [sessionId, retry, t]);
+
+  useEffect(() => () => {
+    const state = useDashboardStore.getState();
+    if (sessionId && state.activeSessionKey === sessionId) {
+      state.setActiveSessionSummary(null);
+      state.setActiveSession(null);
+    }
+  }, [sessionId]);
+
+  const retryOpen = useCallback(() => setRetry((value) => value + 1), []);
+  return usePersistentSessionChat({
+    sessionId,
+    activated: activatedId === sessionId,
+    error: Boolean(error),
+    errorContent: error ? <SettingsAlert>{error}<div className="flex gap-2"><Button data-testid="persistent-retry" onClick={retryOpen}>{t("persistent.retry")}</Button></div></SettingsAlert> : null,
+    loadingLabel: t("persistent.session.chatLoading"),
+    cursorScope: `${window.location.origin}|${email ?? "anonymous"}`,
+    onConnectionError,
+    isNodeConnected,
+    isMobile,
+  });
+}

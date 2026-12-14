@@ -9,11 +9,40 @@
   --ar-flash: 100ms;
 }
 
-.constellation-review {
+.constellation-index,
+html[data-design="index"] {
+  --cst-font-min: 13px;
+  --cst-body: 400 14px/21px var(--cst-sans);
+  --cst-meta: 500 13px/18px var(--cst-sans);
+  --cst-badge: 600 13px/18px var(--cst-sans);
+  --cst-index-complete: #368fe8;
+  --cst-index-review: #ecbade;
+  --cst-index-block: #ff938e;
+  --cst-index-question: #ffce80;
+  --cst-index-accent-soft: rgb(79 214 156 / 10%);
+  --cst-index-mask: #000;
+  --cst-index-tool-w: 450px;
+  --cst-index-tool-h: 42px;
+  --cst-index-corner-w: 208px;
+  --cst-index-cap: 32px;
+  --cst-index-glyph: 18px;
+  --cst-index-chat-size: 15px;
+  --cst-index-dot: 6px;
+  --cst-index-level: 2px;
+  --radius-pill: 0px;
+  --radius-root: 0px;
+  --radius-floor: 0px;
+  --radius-mark: 0px;
+}
+
+.constellation-review,
+.constellation-index,
+html[data-design="index"] {
   color-scheme: dark;
   --cst-bg: #020308;
   --cst-chrome: rgb(10 13 12 / 80%);
   --cst-chrome-solid: #0c100e;
+  --cst-surface-2: #121715;
   --cst-ink: #e8eae6;
   --cst-ink-2: #b4b9b3;
   --cst-ink-3: #8a908a;
@@ -69,4 +98,89 @@
   --cst-control-time: 180ms ease-in-out;
   --cst-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
   --cst-mono: "IBM Plex Mono", "Pretendard Variable", Pretendard, ui-monospace, monospace;
+}
+
+html[data-design="index"] {
+  --bg: var(--cst-bg);
+  --chrome-solid: var(--cst-chrome-solid);
+  --chrome: var(--cst-chrome);
+  --surface-2: var(--cst-surface-2);
+  --ink: var(--cst-ink);
+  --ink-2: var(--cst-ink-2);
+  --ink-3: var(--cst-ink-3);
+  --rule: var(--cst-rule);
+  --rule-strong: var(--cst-rule-strong);
+  --index-accent: var(--cst-accent);
+  --index-accent-soft: var(--cst-index-accent-soft);
+  --zero: 0px;
+  --line: 1px solid var(--cst-rule);
+  --strong: 2px solid var(--cst-rule-strong);
+  --active: 2px solid var(--cst-accent);
+  --space: var(--cst-space-2);
+  --sm: var(--cst-space-1);
+  --md: var(--cst-space-1-5);
+  --xs: var(--cst-space-0-5);
+  --top: var(--cst-index-tool-h);
+  --cap: var(--cst-index-cap);
+  --glyph: var(--cst-index-glyph);
+  --meta: var(--cst-meta);
+  --badge: var(--cst-badge);
+  --body: var(--cst-body);
+  --sans: var(--cst-sans);
+  --mono: var(--cst-mono);
+  --font-min: var(--cst-font-min);
+  --chat-size: var(--cst-index-chat-size);
+
+  --foreground: var(--cst-ink);
+  --background: var(--cst-chrome-solid);
+  --card: var(--cst-chrome-solid);
+  --card-foreground: var(--cst-ink);
+  --popover: var(--cst-chrome-solid);
+  --popover-foreground: var(--cst-ink);
+  --muted: var(--cst-surface-2);
+  --muted-foreground: var(--cst-ink-3);
+  --border: var(--cst-rule);
+  --input: var(--cst-rule);
+  --primary: var(--cst-accent);
+  --primary-foreground: var(--cst-bg);
+  --secondary: var(--cst-surface-2);
+  --secondary-foreground: var(--cst-ink);
+  --accent: var(--cst-surface-2);
+  --accent-foreground: var(--cst-ink);
+  --color-accent: var(--cst-surface-2);
+  --ring: var(--cst-accent);
+  --radius: 0px;
+  --radius-root: 0px;
+  --radius-floor: 0px;
+  --radius-mark: 0px;
+  --radius-pill: 0px;
+  --v3-complete: var(--cst-index-complete);
+}
+
+html[data-design="index"] :is(.v3-shell, .v3-surface, .approved-dialog, .v3-frame-seat) {
+  --v3-complete: var(--cst-index-complete);
+  --accent: var(--cst-surface-2);
+  --radius-root: 0px;
+  --radius-floor: 0px;
+  --radius-mark: 0px;
+  --radius-pill: 0px;
+  --v3-accent: var(--cst-accent);
+  --v3-type-meta: var(--cst-meta);
+  --v3-type-badge: var(--cst-badge);
+  --v3-font-family: var(--cst-sans);
+  --v3-text-primary: var(--cst-ink);
+  --v3-text-secondary: var(--cst-ink-2);
+  --muted-foreground: var(--cst-ink-3);
+  --foreground: var(--cst-ink);
+  --background: var(--cst-chrome-solid);
+  --persistent-session-line: var(--cst-rule);
+  --persistent-session-paper: var(--cst-chrome-solid);
+  --v3-outer-inset: 0px;
+  --v3-card-gap: var(--cst-space-1);
+  font: var(--cst-body);
+  color: var(--cst-ink);
+  background: var(--cst-chrome-solid);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }

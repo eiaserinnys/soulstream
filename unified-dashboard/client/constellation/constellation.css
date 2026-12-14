@@ -1,4 +1,5 @@
-.constellation-review {
+.constellation-review,
+.constellation-index {
   --ink: var(--cst-ink);
   --ink-2: var(--cst-ink-2);
   --ink-3: var(--cst-ink-3);
@@ -240,8 +241,15 @@
   background-color: var(--chrome-solid);
 }
 
+.constellation-hud .lbl.pas { color: var(--gem-amber); font-family: var(--cst-mono); }
+
+@layer base {
+  .constellation-hud .lbl[hidden] {
+    display: flex !important;
+  }
+}
+
 .constellation-hud .lbl[hidden] {
-  display: flex;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -440,7 +448,8 @@
   color: var(--ink-3);
 }
 
-.constellation-review .constellation-failure {
+.constellation-review .constellation-failure,
+.constellation-index .constellation-failure {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -454,17 +463,21 @@
 }
 
 .constellation-review .constellation-failure[hidden],
-.constellation-review .constellation-loading[hidden] {
+.constellation-review .constellation-loading[hidden],
+.constellation-index .constellation-failure[hidden],
+.constellation-index .constellation-loading[hidden] {
   display: none;
 }
 
-.constellation-review .constellation-failure button {
+.constellation-review .constellation-failure button,
+.constellation-index .constellation-failure button {
   justify-self: center;
   min-height: var(--cst-tap);
   padding: 0 var(--cst-space-2);
   color: var(--accent);
   background: none;
   border: var(--cst-line) solid currentColor;
+  border-radius: var(--cst-radius-pill);
 }
 
 .constellation-review .constellation-loading {
@@ -481,7 +494,10 @@
 @media (prefers-reduced-motion: reduce) {
   .constellation-review *,
   .constellation-review *::before,
-  .constellation-review *::after {
+  .constellation-review *::after,
+  .constellation-index *,
+  .constellation-index *::before,
+  .constellation-index *::after {
     transition: none;
     animation: none;
   }
