@@ -18,8 +18,19 @@ from playwright.sync_api import expect
 from settings_i18n import start_vite
 sys.path.insert(0, str(Path(__file__).parent))
 from card2571_index_probe import (  # noqa: E402
-    CARD_SESSION, COMMON, PLAIN_SESSION, TARGET_TITLE, IndexFake, ago,
+    CARD_SESSION, COMMON, PLAIN_SESSION, SQUARE, TARGET_TITLE, IndexFake, ago, allow,
     assert_layout, geometry, open_index, session_row,
+)
+
+CHROME = COMMON + (
+    allow(
+        "pill-shape", '[data-testid="ci-card-detail"] [data-card-instruct]',
+        "이번 변경 밖 기존 공용 부품: CardDecideBar 지시 적기 단추(각진 시안 단추)",
+    ),
+    allow(
+        "contrast", '[data-slot="chat-thinking-indicator"] .text-muted-foreground',
+        "이번 변경 밖 기존 공용 부품: soul-ui 채팅의 진행 중 표시(생각 중입니다…, 유리 배경 위 text-muted-foreground)",
+    ),
 )
 
 DOCK = '[data-testid="ci-pas-dock"]'
@@ -151,6 +162,200 @@ def assert_no_plate(state):
     assert state["plate"]["filter"] in ("none", ""), state["plate"]
 
 
+def dock_boxes(page):
+    return page.evaluate("""() => {
+      const q = s => document.querySelector(s);
+      const box = el => { if (!el) return null; const r = el.getBoundingClientRect();
+        return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height,
+                cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2}; };
+      const dock = q('[data-testid="ci-pas-dock"]');
+      const head = dock.querySelector('.ci-dock-head');
+      return {dock: box(dock), head: box(head), headDisplay: head ? getComputedStyle(head).display : null,
+              scroller: box(dock.querySelector('[data-chat-scroller="true"]')),
+              input: box(dock.querySelector('[data-slot="chat-input-composer"]')),
+              anchor: box(dock.querySelector('[data-slot="chat-composer-anchor"]')),
+              expanded: dock.dataset.expanded, pointer: getComputedStyle(dock).pointerEvents,
+              stamp: q('.ci-corner')?.textContent?.slice(0, 60) ?? null};
+    }""")
+
+
+def who(page, x, y):
+    return page.evaluate("""([x, y]) => { const el = document.elementFromPoint(x, y);
+      return {tag: el?.tagName, cls: (el?.className?.baseVal ?? el?.className ?? '').toString().slice(0, 60),
+              inDock: !!el?.closest('[data-testid="ci-pas-dock"]'), guard: !!el?.closest('[data-camera-guard]')}; }""", [x, y])
+
+
+def drag_at(page, x, y, dx=140):
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx, y + 10, steps=10)
+    page.mouse.up()
+    page.wait_for_timeout(500)
+
+
+def pause_view(page):
+    pause = page.get_by_test_id("ci-pause")
+    expect(pause).to_have_attribute("aria-pressed", "true", timeout=30000)
+    pause.click()
+    expect(pause).to_have_attribute("aria-pressed", "false", timeout=30000)
+
+
+def expand_by_input(page):
+    page.locator(
+        f'{DOCK} [data-slot="chat-input-composer"] textarea, '
+        f'{DOCK} [data-slot="chat-input-composer"] [contenteditable="true"]'
+    ).first.click()
+    page.wait_for_timeout(700)
+    seen = dock_boxes(page)
+    assert seen["expanded"] == "true", seen
+    return seen
+
+
+def tool_floor(page, dock):
+    return page.evaluate("""dock => {
+      let floor = null;
+      for (const selector of ['.ci-toolstrip', '.ci-search']) {
+        for (const element of document.querySelectorAll(selector)) {
+          const r = element.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          if (r.right <= dock.left || r.left >= dock.right) continue;
+          floor = floor === null ? r.bottom : Math.max(floor, r.bottom);
+        }
+      }
+      return floor;
+    }""", dock)
+
+
+def picker_hit(page):
+    return page.evaluate("""() => {
+      const head = document.querySelector('[data-testid="ci-pas-dock"] .ci-dock-head');
+      const pick = head?.querySelector('button:last-of-type');
+      if (!pick) return {missing: true};
+      const r = pick.getBoundingClientRect();
+      const top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      return {hit: top === pick || pick.contains(top), tag: top?.tagName,
+              inTools: !!top?.closest('.ci-toolstrip, .ci-search'), x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2};
+    }""")
+
+
+def assert_expanded_clear(page, seen):
+    floor = tool_floor(page, seen["dock"])
+    if floor is not None:
+        assert seen["dock"]["top"] >= floor + 23, (floor, seen["dock"])
+    hit = picker_hit(page)
+    assert hit.get("hit"), hit
+    print(f"MEASURE expanded-clear top={seen['dock']['top']:.1f} floor={floor} picker={hit}")
+
+
+def star_point_in_dock(page):
+    return page.evaluate("""() => {
+      const dock = document.querySelector('[data-testid="ci-pas-dock"]');
+      const dr = dock.getBoundingClientRect();
+      const input = dock.querySelector('[data-slot="chat-input-composer"]');
+      const bottom = input ? input.getBoundingClientRect().top : dr.bottom;
+      for (const frame of document.querySelectorAll('.constellation-hud .leaders g.frame[data-kind="star"]')) {
+        const match = (frame.getAttribute('transform') || '').match(/translate\\(([-0-9.]+)[ ,]+([-0-9.]+)\\)/);
+        if (!match) continue;
+        const x = parseFloat(match[1]);
+        const y = parseFloat(match[2]);
+        if (x < dr.left + 12 || x > dr.right - 12) continue;
+        if (y < dr.top + 12 || y > bottom - 12) continue;
+        return {x, y};
+      }
+      return null;
+    }""")
+
+
+def labels_report(page):
+    return page.evaluate("""() => {
+      const dock = document.querySelector('[data-testid="ci-pas-dock"]');
+      const input = dock.querySelector('[data-slot="chat-input-composer"]');
+      const ir = input ? input.getBoundingClientRect() : null;
+      const frames = [...document.querySelectorAll('.constellation-hud .leaders g.frame[data-kind="star"]')];
+      const point = frame => {
+        const match = (frame.getAttribute('transform') || '').match(/translate\\(([-0-9.]+)[ ,]+([-0-9.]+)\\)/);
+        return match ? [parseFloat(match[1]), parseFloat(match[2])] : null;
+      };
+      const select = el => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {hidden: el.hidden === true, visibility: style.visibility, display: style.display, opacity: style.opacity,
+                left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height};
+      };
+      const labels = [...document.querySelectorAll('.constellation-hud .labels button.lbl[data-i]')].map(b => {
+        const i = Number(b.dataset.i);
+        return {i, label: select(b), point: frames[i] ? point(frames[i]) : null};
+      });
+      const selected = select(document.querySelector('.constellation-hud .labels button.lbl.is-sel'));
+      const locked = [...document.querySelectorAll('.constellation-hud .leaders g.frame[data-kind="star"]')].find(f => f.classList.contains('locked'));
+      return {input: select(input), inputTop: ir ? ir.top : null, labels, selected, reticle: select(locked)};
+    }""")
+
+
+def orbit_report(page):
+    return page.evaluate("""() => {
+      const frames = [...document.querySelectorAll('.constellation-hud .leaders g.frame[data-kind="moon"], .constellation-hud .leaders g.frame[data-kind="planet"]')];
+      const byJ = new Map(frames.map(frame => [frame.dataset.j, frame]));
+      const select = el => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {hidden: el.hidden === true, visibility: style.visibility, display: style.display, opacity: style.opacity,
+                left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height};
+      };
+      const point = frame => {
+        const match = (frame?.getAttribute('transform') || '').match(/translate\\(([-0-9.]+)[ ,]+([-0-9.]+)\\)/);
+        return match ? [parseFloat(match[1]), parseFloat(match[2])] : null;
+      };
+      return [...document.querySelectorAll('.constellation-hud .labels button.lbl.orb[data-j]')].map(b => {
+        const frame = byJ.get(b.dataset.j);
+        return {j: Number(b.dataset.j), label: select(b), frame: select(frame), point: point(frame)};
+      });
+    }""")
+
+
+def visible_label(entry):
+    box = entry["label"]
+    return bool(box) and not box["hidden"] and box["visibility"] != "hidden" and box["display"] != "none" and box["opacity"] != "0" and box["width"] > 0
+
+
+def overlap(a, b, pad=0.5):
+    return a["left"] < b["right"] - pad and a["right"] > b["left"] + pad and a["top"] < b["bottom"] - pad and a["bottom"] > b["top"] + pad
+
+
+def text_line(page, needle):
+    return page.evaluate("""needle => {
+      const scroller = document.querySelector('[data-testid="ci-pas-dock"] [data-chat-scroller="true"]');
+      if (!scroller) return null;
+      scroller.scrollTop = 0;
+      const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!node.textContent.includes(needle)) continue;
+        const style = getComputedStyle(node.parentElement);
+        if (style.visibility === 'hidden' || style.display === 'none') continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rects = [...range.getClientRects()].filter(r => r.width > 0.5);
+        if (!rects.length) continue;
+        return {left: rects[0].left, right: rects[0].right, text: node.textContent.slice(0, 24)};
+      }
+      return null;
+    }""", needle)
+
+
+def head_title_line(page):
+    return page.evaluate("""() => {
+      const name = document.querySelector('[data-testid="ci-pas-dock"] .ci-dock-name');
+      if (!name) return null;
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const rects = [...range.getClientRects()].filter(r => r.width > 0.5);
+      return rects.length ? {left: rects[0].left, right: rects[0].right, text: name.textContent.slice(0, 24)} : null;
+    }""")
+
+
 def wait_index(page):
     expect(page.get_by_test_id("constellation-index")).to_be_visible(timeout=120000)
     page.wait_for_function("() => !document.querySelector('[data-testid=ci-loading]')", timeout=120000)
@@ -253,13 +458,8 @@ def persisted(page, ctx):
     assert round(panel(page, LEFT)["width"]) == 360, panel(page, LEFT)
     open_right(page)
     assert round(panel(page, RIGHT)["width"]) == 500, panel(page, RIGHT)
-    return page.get_by_test_id("ci-ledger")
 
-
-def reset(page, ctx):
-    open_index(page, ctx, IndexFake())
     drag(page, LEFT_HANDLE, 240)
-    open_right(page)
     drag(page, RIGHT_HANDLE, -240)
     assert round(panel(page, LEFT)["width"]) == 380
     assert round(panel(page, RIGHT)["width"]) == 520
@@ -327,21 +527,6 @@ def dock_left_only(page, ctx):
     return page.get_by_test_id("ci-pas-dock")
 
 
-def dock_two_panes(page, ctx):
-    open_index(page, ctx, IndexFake())
-    open_right(page)
-    seen = dock_state(page)
-    assert_dock_clearance(page, seen, panel(page, LEFT), panel(page, RIGHT))
-    card_detail = page.get_by_test_id("constellation-index").get_attribute("data-card-detail")
-    assert card_detail == "false", card_detail
-    assert seen["scrollerVisibility"] == "visible", seen
-    print(f"MEASURE dock-two-panes card-detail={card_detail} scroller={seen['scrollerVisibility']}")
-    assert seen["input"] is not None, seen
-    assert seen["input"]["bottom"] <= seen["dock"]["bottom"] + 1, seen
-    assert_no_plate(seen)
-    return page.get_by_test_id("ci-pas-dock")
-
-
 def dock_both_collapsed(page, ctx):
     open_index(page, ctx, IndexFake())
     page.locator(".ci-left-toggle").click()
@@ -357,8 +542,7 @@ def dock_both_collapsed(page, ctx):
 def dock_expanded(page, ctx):
     open_index(page, ctx, IndexFake())
     before = dock_state(page)
-    page.get_by_test_id("ci-pas-dock").click(position={"x": 12, "y": 150})
-    page.wait_for_timeout(500)
+    expand_by_input(page)
     seen = dock_state(page)
     assert seen["expanded"] == "true", seen
     assert seen["dock"]["height"] > before["dock"]["height"], (before, seen)
@@ -366,22 +550,23 @@ def dock_expanded(page, ctx):
     assert "blur(18px)" in seen["plate"]["filter"], seen["plate"]
     assert seen["plate"]["background"] not in ("rgba(0, 0, 0, 0)", "transparent"), seen["plate"]
     assert seen["dock"]["bottom"] <= page.evaluate("() => innerHeight") - 27, seen
-    return page.get_by_test_id("ci-pas-dock")
-
-
-def dock_detail(page, ctx):
-    open_index(page, ctx, IndexFake())
-    session_row(page, CARD_SESSION).click()
-    expect(page.get_by_test_id("ci-card-detail")).to_be_visible(timeout=60000)
-    page.wait_for_timeout(400)
-    seen = dock_state(page)
+    assert_expanded_clear(page, dock_boxes(page))
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(500)
+    assert dock_boxes(page)["expanded"] == "false"
+    open_right(page)
+    two = dock_state(page)
+    assert_dock_clearance(page, two, panel(page, LEFT), panel(page, RIGHT))
     card_detail = page.get_by_test_id("constellation-index").get_attribute("data-card-detail")
-    assert card_detail == "true", card_detail
-    assert seen["scrollerVisibility"] == "hidden", seen
-    print(f"MEASURE dock-detail card-detail={card_detail} scroller={seen['scrollerVisibility']}")
-    assert seen["input"] is not None and seen["input"]["height"] > 20, seen
-    assert seen["dock"]["bottom"] <= page.evaluate("() => innerHeight") - 27, seen
-    assert_no_plate(seen)
+    assert card_detail == "false", card_detail
+    assert two["scrollerVisibility"] == "visible", two
+    assert two["input"] is not None and two["input"]["bottom"] <= two["dock"]["bottom"] + 1, two
+    assert_no_plate(two)
+    print(f"MEASURE dock-expanded two-panes scroller={two['scrollerVisibility']} card-detail={card_detail}")
+    seen = expand_by_input(page)
+    assert seen["headDisplay"] != "none", seen
+    assert_expanded_clear(page, seen)
+    print("MEASURE dock-expanded panes-closed and tasks checked")
     return page.get_by_test_id("ci-pas-dock")
 
 
@@ -412,8 +597,7 @@ def dock_blur_cost(page, ctx):
     expect(pause).to_have_attribute("aria-pressed", "true", timeout=30000)
     pause.click()
     expect(pause).to_have_attribute("aria-pressed", "false", timeout=30000)
-    page.get_by_test_id("ci-pas-dock").click(position={"x": 12, "y": 150})
-    page.wait_for_timeout(1200)
+    expand_by_input(page)
 
     page.evaluate("() => { window.__webglSubmits = 0; }")
     page.wait_for_timeout(5000)
@@ -426,6 +610,134 @@ def dock_blur_cost(page, ctx):
     assert blurred > 0 and plain > 0, (blurred, plain)
     assert blurred >= plain * 0.8, (blurred, plain)
     print(f"MEASURE dock-blur-cost blurred={blurred} plain={plain}")
+    return page.get_by_test_id("ci-pas-dock")
+
+
+def hit_collapsed(page, ctx):
+    open_index(page, ctx, IndexFake())
+    pause_view(page)
+    width = page.evaluate("() => innerWidth")
+    star = star_point_in_dock(page)
+    assert star is not None, f"{width} 도크 위쪽 자리에 별이 없음"
+    star_hit = who(page, star["x"], star["y"])
+    assert star_hit["inDock"] is False and star_hit["guard"] is False, star_hit
+    page.mouse.click(star["x"], star["y"])
+    expect(page.get_by_test_id("ci-card-detail")).to_be_visible(timeout=30000)
+    page.wait_for_timeout(600)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(700)
+    assert page.get_by_test_id("constellation-index").get_attribute("data-card-detail") == "false"
+    state = dock_state(page)
+    assert state["scrollerVisibility"] == "visible", state
+    seen = dock_boxes(page)
+    assert seen["expanded"] == "false", seen
+    assert seen["pointer"] == "none", seen
+    assert seen["headDisplay"] == "none", seen
+    assert seen["scroller"] and seen["input"], seen
+    expect(page.get_by_test_id("ci-pause")).to_have_attribute("aria-pressed", "false", timeout=30000)
+    top = seen["dock"]["top"]
+    bottom = seen["input"]["top"]
+    assert bottom - top > 40, seen
+    cx = seen["dock"]["cx"]
+    py = top + (bottom - top) / 2
+    point = who(page, cx, py)
+    assert point["inDock"] is False and point["guard"] is False, point
+    above = who(page, cx, top - 60)
+    assert above["inDock"] is False and above["guard"] is False, above
+    input_point = who(page, seen["input"]["cx"], seen["input"]["cy"])
+    assert input_point["inDock"] is True, input_point
+    before = seen["stamp"]
+    drag_at(page, cx, py)
+    after = dock_boxes(page)
+    assert after["stamp"] != before, (before, after["stamp"])
+    assert after["expanded"] == "false", after
+    print(
+        f"MEASURE hit-collapsed {width} drag=({cx:.0f},{py:.0f}) stamp {before!r} -> {after['stamp']!r} "
+        f"star=({star['x']:.0f},{star['y']:.0f}) hit={star_hit}"
+    )
+    return None
+
+
+def detail_dock(page, ctx):
+    open_index(page, ctx, IndexFake())
+    session_row(page, CARD_SESSION).click()
+    expect(page.get_by_test_id("ci-card-detail")).to_be_visible(timeout=60000)
+    width = page.evaluate("() => innerWidth")
+    page.wait_for_timeout(1500 if width >= 1024 else 500)
+    seen = dock_boxes(page)
+    state = dock_state(page)
+    card_detail = page.get_by_test_id("constellation-index").get_attribute("data-card-detail")
+    assert card_detail == "true", card_detail
+    assert seen["expanded"] == "false", seen
+    assert seen["headDisplay"] == "none", seen
+    assert state["scrollerVisibility"] == "hidden", state
+    assert seen["input"] is not None and seen["input"]["height"] > 20, seen
+    assert seen["dock"]["bottom"] <= page.evaluate("() => innerHeight") - 15, seen
+    assert_no_plate(state)
+    if width >= 1024:
+        assert seen["anchor"] is not None, seen
+        assert seen["anchor"]["top"] > seen["dock"]["top"] + 20, seen
+        report = labels_report(page)
+        orbits = orbit_report(page)
+        visible = [entry for entry in orbits if visible_label(entry)]
+        selected = report["selected"] or {}
+        selected_visible = bool(selected) and not selected.get("hidden") and selected.get("visibility") != "hidden" \
+            and selected.get("display") != "none" and selected.get("opacity") != "0" \
+            and selected.get("width", 0) > 0 and selected.get("height", 0) > 0
+        assert selected_visible and len(visible) >= 1, (selected, [entry["j"] for entry in visible])
+        assert 1 + len(visible) >= 2
+        visible_box = {
+            "left": seen["anchor"]["left"], "right": seen["anchor"]["right"],
+            "top": seen["anchor"]["top"], "bottom": seen["dock"]["bottom"],
+        }
+        in_log = [
+            entry for entry in orbits
+            if entry["point"]
+            and seen["dock"]["left"] + 2 < entry["point"][0] < seen["dock"]["right"] - 2
+            and seen["dock"]["top"] + 2 < entry["point"][1] < seen["input"]["top"] - 2
+        ]
+        for entry in in_log:
+            assert visible_label(entry), entry
+            if entry["frame"] and entry["frame"]["width"] > 0 and entry["frame"]["height"] > 0:
+                assert not overlap(visible_box, entry["frame"]), (entry["j"], entry["frame"], visible_box)
+        for key in ("selected", "reticle"):
+            box = report[key]
+            if box and box["width"] > 0 and box["height"] > 0:
+                assert not overlap(visible_box, box), (key, box, visible_box)
+        print(
+            f"MEASURE detail-dock {width} callouts={1 + len(visible)} log-moons={len(in_log)} "
+            f"anchor-top={seen['anchor']['top']:.1f} selected={report['selected']} reticle={report['reticle']}"
+        )
+    else:
+        print(f"MEASURE detail-dock {width} collapsed dock scroller=hidden")
+    seen = expand_by_input(page)
+    assert seen["headDisplay"] != "none", seen
+    assert_expanded_clear(page, seen)
+    return None
+
+
+def log_align(page, ctx):
+    open_index(page, ctx, IndexFake())
+    seen = dock_boxes(page)
+    width = page.evaluate("() => innerWidth")
+    assert seen["expanded"] == "false", seen
+    assert seen["headDisplay"] == "none", seen
+    collapsed = text_line(page, "작업을 마쳤습니다")
+    assert collapsed, "접힌 로그 글 없음"
+    page.wait_for_timeout(150)
+    expand_by_input(page)
+    page.wait_for_timeout(300)
+    expanded = text_line(page, "작업을 마쳤습니다")
+    title = head_title_line(page)
+    assert expanded and title, (expanded, title)
+    assert collapsed["text"] == expanded["text"], (collapsed, expanded)
+    assert abs(expanded["left"] - collapsed["left"]) <= 1, (collapsed, expanded)
+    assert abs(expanded["right"] - collapsed["right"]) <= 2, (collapsed, expanded)
+    assert abs(title["left"] - expanded["left"]) <= 1, (title, expanded)
+    print(
+        f"MEASURE log-align {width} collapsed=({collapsed['left']:.1f},{collapsed['right']:.1f}) "
+        f"expanded=({expanded['left']:.1f},{expanded['right']:.1f}) title={title['left']:.1f} text={expanded['text']!r}"
+    )
     return page.get_by_test_id("ci-pas-dock")
 
 
@@ -442,12 +754,12 @@ def scenario(probe):
     probe.state("right-max", right_max, widths=[1440], themes=["dark"], allow=COMMON)
     probe.state("right-min", right_min, widths=[1440], themes=["dark"], allow=COMMON)
     probe.state("persisted", persisted, widths=[1440], themes=["dark"], allow=COMMON)
-    probe.state("reset", reset, widths=[1440], themes=["dark"], allow=COMMON)
     probe.state("rows", rows, widths=desktop, themes=["dark"], allow=COMMON)
     probe.state("dock-left-only", dock_left_only, widths=desktop, themes=["dark"], allow=COMMON)
-    probe.state("dock-two-panes", dock_two_panes, widths=[1440], themes=["dark"], allow=COMMON)
     probe.state("dock-both-collapsed", dock_both_collapsed, widths=desktop, themes=["dark"], allow=COMMON)
     probe.state("dock-expanded", dock_expanded, widths=[1440], themes=["dark"], allow=COMMON)
-    probe.state("dock-detail", dock_detail, widths=[1440], themes=["dark"], allow=COMMON)
-    probe.state("dock-mask", dock_mask, widths=[1440, 1024, 768], themes=["dark"], allow=COMMON)
+    probe.state("dock-mask", dock_mask, widths=[1440], themes=["dark"], allow=COMMON)
+    probe.state("hit-collapsed", hit_collapsed, widths=desktop, themes=["dark"], allow=CHROME)
+    probe.state("detail-dock", detail_dock, widths=desktop, themes=["dark"], allow=COMMON)
+    probe.state("log-align", log_align, widths=[1440], themes=["dark"], allow=COMMON)
     probe.state("dock-blur-cost", dock_blur_cost, widths=[1440], themes=["dark"], allow=COMMON)

@@ -58,6 +58,34 @@
   font-size: var(--cst-index-chat-size);
 }
 
+.constellation-index .ci-pas-dock.ci-dock:not(.is-open) {
+  pointer-events: none;
+}
+
+.constellation-index .ci-pas-dock.ci-dock:not(.is-open) .ci-dock-head,
+.constellation-index .ci-pas-dock.ci-dock:not(.is-open) .ci-dock-body [data-slot="chat-composer-anchor"] {
+  pointer-events: auto;
+}
+
+.constellation-index .ci-pas-dock.ci-dock:not(.is-open) .ci-dock-head {
+  display: none;
+}
+
+.constellation-index .ci-pas-dock .ci-dock-obstacle {
+  position: absolute;
+  pointer-events: none;
+}
+
+.constellation-index .ci-pas-dock .ci-dock-obstacle.is-full,
+.constellation-index .ci-pas-dock .ci-dock-obstacle.is-body {
+  inset: 0;
+}
+
+.constellation-index .ci-pas-dock .ci-dock-obstacle.is-input {
+  right: 0;
+  left: 0;
+}
+
 .constellation-index .ci-dock-head {
   display: flex;
   align-items: center;
@@ -100,6 +128,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  padding-inline: var(--cst-space-1-5);
   overflow: hidden;
 }
 

@@ -452,6 +452,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           listing={pas}
           chat={pasChat}
           expanded={dockExpanded}
+          cardDetailOpen={Boolean(selectedCardId)}
           onExpandedChange={setDockExpanded}
           onPick={() => setPasPickerOpen(true)}
           isAdmin={isAdmin}

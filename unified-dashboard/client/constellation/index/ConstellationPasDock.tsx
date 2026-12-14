@@ -1,4 +1,4 @@
-import { memo, useRef } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
 import { ArrowLeftRight, RefreshCw } from "lucide-react";
@@ -8,11 +8,14 @@ import { PersistentSessionEmptyState } from "../../v3/PersistentSessionEmptyStat
 import type { PasChatState } from "./use-pas-chat";
 import type { ConstellationPasListing } from "./use-constellation-index-data";
 
+const TOP_GAP = 24;
+
 export const ConstellationPasDock = memo(function ConstellationPasDock({
   resource,
   listing,
   chat,
   expanded,
+  cardDetailOpen,
   onExpandedChange,
   onPick,
   isAdmin,
@@ -23,6 +26,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
   listing: ConstellationPasListing;
   chat: PasChatState;
   expanded: boolean;
+  cardDetailOpen: boolean;
   onExpandedChange(expanded: boolean): void;
   onPick(): void;
   isAdmin: boolean;
@@ -30,7 +34,70 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
   onOpenCodingAgents(): void;
 }) {
   const { t } = useTranslation();
+  const dockRef = useRef<HTMLElement>(null);
   const composerAnchorRef = useRef<HTMLDivElement>(null);
+  const [expandedTop, setExpandedTop] = useState<number | null>(null);
+  const [inputBox, setInputBox] = useState<{ top: number; height: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!expanded) {
+      setExpandedTop(null);
+      return;
+    }
+    const dock = dockRef.current;
+    if (!dock) return;
+    const measure = () => {
+      const box = dock.getBoundingClientRect();
+      let bottom = 0;
+      for (const selector of [".ci-toolstrip", ".ci-search"]) {
+        for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+          const rect = element.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          if (rect.right <= box.left || rect.left >= box.right) continue;
+          bottom = Math.max(bottom, rect.bottom);
+        }
+      }
+      if (bottom <= 0) return;
+      const next = Math.round(bottom + TOP_GAP);
+      setExpandedTop((current) => (current === next ? current : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    for (const element of document.querySelectorAll<HTMLElement>(".ci-toolstrip, .ci-search")) observer.observe(element);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [expanded]);
+
+  useLayoutEffect(() => {
+    if (expanded || !cardDetailOpen) {
+      setInputBox(null);
+      return;
+    }
+    const dock = dockRef.current;
+    const anchor = composerAnchorRef.current;
+    if (!dock || !anchor) return;
+    const measure = () => {
+      const dockBox = dock.getBoundingClientRect();
+      const anchorBox = anchor.getBoundingClientRect();
+      const top = Math.round(anchorBox.top - dockBox.top);
+      const height = Math.round(anchorBox.height);
+      if (top < 0 || height <= 0) return;
+      setInputBox((current) => (current?.top === top && current.height === height ? current : { top, height }));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    observer.observe(anchor);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [expanded, cardDetailOpen, resource?.session_id]);
 
   if (!listing.loading && !listing.error && listing.sessions.length === 0 && listing.defaults) {
     return (
@@ -48,16 +115,16 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
 
   return (
     <section
+      ref={dockRef}
       className={`ci-pas-dock ci-dock${expanded ? " is-open" : ""}`}
-      data-camera-guard
-      data-obstacle
       data-testid="ci-pas-dock"
       data-expanded={expanded ? "true" : "false"}
       aria-label={t("ui.constellationIndex.pasSection")}
-      onClick={() => onExpandedChange(true)}
+      style={expanded && expandedTop !== null ? { top: `${expandedTop}px` } : undefined}
       onFocusCapture={() => onExpandedChange(true)}
     >
-      <header className="ci-dock-head">
+      {expanded && <div className="ci-dock-obstacle is-full" data-obstacle aria-hidden="true" />}
+      <header className="ci-dock-head" data-camera-guard data-obstacle onClick={() => onExpandedChange(true)}>
         <button type="button" className="ci-dock-name" onClick={onPick} title={t("ui.constellationIndex.pasPicker")}>
           {resource?.display_name ?? resource?.session_id ?? t("ui.constellationIndex.pasSection")}
         </button>
@@ -66,7 +133,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
           <ArrowLeftRight className="size-4" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
         </DashboardIconCap>
       </header>
-      <div className="ci-dock-body">
+      <div className="ci-dock-body" data-camera-guard onClick={() => onExpandedChange(true)}>
         {listing.loading ? (
           <p className="ci-note">{t("ui.constellationIndex.loadingPas")}</p>
         ) : listing.error ? (
@@ -88,6 +155,11 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
           />
         )}
       </div>
+      {!expanded && !cardDetailOpen && <div className="ci-dock-obstacle is-body" data-obstacle aria-hidden="true" />}
+      {!expanded && cardDetailOpen && inputBox && (
+        <div className="ci-dock-obstacle is-input" data-obstacle aria-hidden="true"
+          style={{ top: inputBox.top, height: inputBox.height }} />
+      )}
     </section>
   );
 });
