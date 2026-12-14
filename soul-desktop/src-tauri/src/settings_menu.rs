@@ -117,7 +117,7 @@ mod tests {
     fn assert_allowed_as_bundled_app(target: &Url) {
         let remote_dashboard = vec![url("https://soul.example.com")];
         assert_eq!(
-            classify_navigation(target, &remote_dashboard, false).action,
+            classify_navigation(target, &remote_dashboard),
             NavigationAction::Allow,
             "{target} must be allowed by the navigation guard"
         );

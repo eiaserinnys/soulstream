@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import { parseObjectBody } from "../http/route_validation.js";
@@ -321,4 +321,41 @@ function passwordMatches(password: string, configuredDigestHex: string): boolean
 
 function devDefaultAvatarUrl(email: string): string {
   return DEV_DEFAULT_AVATAR_URL_TEMPLATE.replace("{seed}", encodeURIComponent(email));
+}
+
+type DesktopAuth = Pick<AuthRouteOptions, "configProvider" | "jwt" | "authorizeUser">;
+
+/** Only orch writes the dashboard session. A ticket leaves the map before any await. */
+export function registerDesktopHandoff(
+  app: FastifyInstance,
+  auth: DesktopAuth,
+  consumeAccess: (token: string) => Promise<AuthUserPayload | undefined>,
+): void {
+  const tickets = new Map<string, { user: AuthUserPayload; expires: number }>();
+  app.post("/api/oauth/desktop/ticket", async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    const bearer = extractBearerToken(request.headers.authorization);
+    const user = bearer && await consumeAccess(bearer);
+    if (!user) return reply.code(401).send();
+    if (await auth.authorizeUser?.(user)) return reply.code(403).send();
+    const ticket = randomBytes(32).toString("base64url");
+    tickets.set(ticket, { user, expires: Date.now() + 60_000 });
+    setTimeout(() => tickets.delete(ticket), 60_000).unref();
+    return { ticket };
+  });
+  app.get<{ Querystring: { ticket?: string } }>("/api/oauth/desktop/redeem", async (request, reply) => {
+    reply.header("cache-control", "no-store").header("referrer-policy", "no-referrer");
+    if (request.headers["sec-fetch-site"] === "cross-site") return reply.code(403).send();
+    const ticket = request.query.ticket;
+    const entry = ticket && tickets.get(ticket);
+    if (!entry) return reply.code(401).send();
+    tickets.delete(ticket);
+    if (entry.expires <= Date.now()) return reply.code(401).send();
+    if (await auth.authorizeUser?.(entry.user)) return reply.code(403).send();
+    const config = await auth.configProvider.getConfig();
+    const token = await auth.jwt.issueToken(entry.user);
+    return reply.header("set-cookie", serializeCookie(cookieName(config), token, {
+      httpOnly: true, sameSite: "Lax", maxAge: 7 * 24 * 3600, secure: request.protocol === "https",
+    })).redirect("/");
+  });
 }
