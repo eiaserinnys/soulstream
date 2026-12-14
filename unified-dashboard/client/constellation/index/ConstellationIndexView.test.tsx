@@ -827,4 +827,27 @@ describe("ConstellationIndexView", () => {
     expect(view.container.querySelector('[data-testid="ci-pas-dock"]')?.getAttribute("data-expanded")).toBe("true");
     expect(invalidate).toHaveBeenCalled();
   });
+
+  it("정지 중 등록된 장애물의 크기가 바뀌었다고 관찰되면 다시 그리기가 불린다", async () => {
+    const observed = new Map<Element, ResizeObserverCallback>();
+    vi.stubGlobal("ResizeObserver", class {
+      private callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+      observe(target: Element) { observed.set(target, this.callback); }
+      unobserve(target: Element) { observed.delete(target); }
+      disconnect() { observed.clear(); }
+    });
+    const update = vi.spyOn(ConstellationEngine.prototype, "update");
+    const invalidate = vi.spyOn(ConstellationEngine.prototype, "invalidate");
+    await render(<ConstellationIndexView {...props()} />);
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-pause"]')!.click());
+    invalidate.mockClear();
+    const ledger = view.container.querySelector<HTMLElement>('[data-testid="ci-ledger"]');
+    expect(ledger).not.toBeNull();
+    const notify = observed.get(ledger!);
+    expect(notify).toBeDefined();
+    await act(async () => notify!([], {} as ResizeObserver));
+    expect(invalidate).toHaveBeenCalled();
+  });
 });

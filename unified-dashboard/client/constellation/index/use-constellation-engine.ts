@@ -105,7 +105,9 @@ export function useConstellationEngine({
       escape: () => latest.current.escape(),
     });
     engineRef.current = engine;
+    const stopObserving = obstacles.onResize(() => engine.invalidate());
     return () => {
+      stopObserving();
       engineRef.current = null;
       engine.dispose();
     };

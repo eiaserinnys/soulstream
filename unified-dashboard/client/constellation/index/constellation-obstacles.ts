@@ -11,28 +11,43 @@ export interface ObstacleRegistry {
   add(node: HTMLElement): void;
   remove(node: HTMLElement): void;
   rects(): ObstacleRect[];
+  onResize(listener: () => void): () => void;
 }
 
 export function createObstacleRegistry(): ObstacleRegistry {
   const nodes = new Set<HTMLElement>();
+  const listeners = new Set<() => void>();
+  const observer = new ResizeObserver(() => {
+    for (const listener of listeners) listener();
+  });
   return {
     add(node) {
+      if (nodes.has(node)) return;
       nodes.add(node);
+      observer.observe(node);
     },
     remove(node) {
-      nodes.delete(node);
+      if (!nodes.delete(node)) return;
+      observer.unobserve(node);
     },
     rects() {
       const rects: ObstacleRect[] = [];
       for (const node of nodes) {
         if (!node.isConnected) {
           nodes.delete(node);
+          observer.unobserve(node);
           continue;
         }
         const rect = node.getBoundingClientRect();
         rects.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
       }
       return rects;
+    },
+    onResize(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }
