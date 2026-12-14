@@ -595,7 +595,7 @@ export function createLiveOrchestratorProviderBundle(
     ...(agentAttachmentRoutes === undefined ? {} : { agentAttachmentRoutes }),
     ...(workerAttachmentRoutes === undefined ? {} : { workerAttachmentRoutes }),
     authRoutes: {
-      ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail } } } : {}),
+      ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
       configProvider: configProviders.authRoutes.configProvider,
       httpClient: createLiveAuthHttpClient(),
       jwt: authJwt,

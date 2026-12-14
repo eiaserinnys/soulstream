@@ -1,4 +1,5 @@
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
+import { randomUUID } from "node:crypto";
 
 export type OidcProvider = {
   id: string;
@@ -9,7 +10,7 @@ export type OidcProvider = {
 };
 
 export type OidcProviderCredentials = OidcProvider & { clientSecret: string };
-export type OidcProviderInput = Omit<OidcProviderCredentials, "id">;
+export type OidcProviderInput = Omit<OidcProviderCredentials, "id"> & { id?: string };
 
 function provider(row: Record<string, unknown>): OidcProvider {
   return {
@@ -38,8 +39,8 @@ export function createOidcProviderRepository(sqlResolver: LiveDbSqlResolver) {
     async create(input: OidcProviderInput): Promise<OidcProvider> {
       const sql = await sqlResolver.resolveSql();
       const rows = await sql`
-        INSERT INTO oidc_providers (name, issuer, client_id, client_secret, enabled)
-        VALUES (${input.name}, ${input.issuer}, ${input.clientId}, ${input.clientSecret}, ${input.enabled})
+        INSERT INTO oidc_providers (id, name, issuer, client_id, client_secret, enabled)
+        VALUES (${input.id ?? randomUUID()}, ${input.name}, ${input.issuer}, ${input.clientId}, ${input.clientSecret}, ${input.enabled})
         RETURNING id, name, issuer, client_id, enabled
       `;
       return provider(rows[0]!);

@@ -130,6 +130,7 @@ export const authRouteAuthRequirements = {
   "GET /api/auth/oidc/:providerId/callback": false,
   "POST /api/auth/oidc/native/exchange": false,
   "GET /api/admin/oidc-providers": true,
+  "GET /api/admin/oidc-providers/new": true,
   "POST /api/admin/oidc-providers": true,
   "PATCH /api/admin/oidc-providers/:providerId": true,
   "DELETE /api/admin/oidc-providers/:providerId": true,

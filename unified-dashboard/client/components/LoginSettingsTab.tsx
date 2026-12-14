@@ -1,0 +1,75 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { Button, Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle, FrameLoading, Input, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@seosoyoung/soul-ui";
+
+type Provider = { id: string; name: string; issuer: string; clientId: string; enabled: boolean; callbackUrl: string };
+type Form = Provider & { clientSecret: string };
+
+export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }) {
+  const { t } = useTranslation();
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [form, setForm] = useState<Form | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const response = await request("/api/admin/oidc-providers", { credentials: "same-origin" });
+      if (!response.ok) throw new Error(t("auth.providers.error"));
+      setProviders((await response.json()).providers);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, []);
+
+  const create = async () => {
+    setError(null);
+    try {
+      const response = await request("/api/admin/oidc-providers/new", { credentials: "same-origin" });
+      if (!response.ok) throw new Error(t("auth.providers.error"));
+      const draft = await response.json();
+      setEditing(false);
+      setCopied(false);
+      setForm({ id: draft.id, callbackUrl: draft.callbackUrl, name: "", issuer: "", clientId: "", clientSecret: "", enabled: true });
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
+  };
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!form || saving) return;
+    setSaving(true); setError(null);
+    try {
+      const response = await request(editing ? `/api/admin/oidc-providers/${encodeURIComponent(form.id)}` : "/api/admin/oidc-providers", {
+        method: editing ? "PATCH" : "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form),
+      });
+      if (!response.ok) throw new Error(t("auth.providers.error"));
+      setForm(null);
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
+    finally { setSaving(false); }
+  };
+  const remove = async (provider: Provider) => {
+    if (!window.confirm(t("auth.providers.deleteConfirm"))) return;
+    const response = await request(`/api/admin/oidc-providers/${encodeURIComponent(provider.id)}`, { method: "DELETE", credentials: "same-origin" });
+    if (!response.ok) { setError(t("auth.providers.error")); return; }
+    await load();
+  };
+  return <div className="flex min-h-[420px] flex-col gap-3">
+    <div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">{t("auth.providers.title")}</h3><p className="text-xs text-muted-foreground">{t("auth.providers.description")}</p></div><Button size="sm" onClick={() => void create()}>{t("auth.providers.add")}</Button></div>
+    {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
+    <div className="overflow-x-auto rounded-floor border border-border"><Table><TableHeader><TableRow><TableHead>{t("auth.providers.name")}</TableHead><TableHead>{t("auth.providers.issuer")}</TableHead><TableHead>{t("auth.providers.enabled")}</TableHead><TableHead /></TableRow></TableHeader><TableBody>
+      {loading ? <TableRow><TableCell colSpan={4}><FrameLoading inline label={t("auth.providers.loading")} /></TableCell></TableRow> : providers.length === 0 ? <TableRow><TableCell colSpan={4}>{t("auth.providers.empty")}</TableCell></TableRow> : providers.map(provider => <TableRow key={provider.id}><TableCell>{provider.name}</TableCell><TableCell>{provider.issuer}</TableCell><TableCell>{provider.enabled ? "✓" : "—"}</TableCell><TableCell><Button variant="ghost" size="sm" onClick={() => { setEditing(true); setCopied(false); setForm({ ...provider, clientSecret: "" }); }}>{t("auth.providers.edit")}</Button><Button variant="ghost" size="sm" onClick={() => void remove(provider)}>{t("auth.providers.delete")}</Button></TableCell></TableRow>)}
+    </TableBody></Table></div>
+    <Dialog open={form !== null} onOpenChange={open => { if (!open && !saving) setForm(null); }}><DialogPopup className="approved-dialog max-w-xl"><DialogHeader><DialogTitle>{t(editing ? "auth.providers.edit" : "auth.providers.add")}</DialogTitle><DialogDescription>{t("auth.providers.description")}</DialogDescription></DialogHeader><DialogPanel>
+      {form && <form id="oidc-provider-form" onSubmit={event => void save(event)} className="space-y-4">
+        {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
+        {(["name", "issuer", "clientId", "clientSecret"] as const).map(field => <label key={field} className="block space-y-1.5"><span className="text-sm font-medium text-muted-foreground">{t(`auth.providers.${field}`)}</span><Input type={field === "clientSecret" ? "password" : field === "issuer" ? "url" : "text"} value={form[field]} required={field !== "clientSecret" || !editing} onChange={event => setForm({ ...form, [field]: event.target.value })} />{field === "clientSecret" && editing && <span className="text-xs text-muted-foreground">{t("auth.providers.secretHelp")}</span>}</label>)}
+        <label className="block space-y-1.5"><span className="text-sm font-medium text-muted-foreground">{t("auth.providers.callback")}</span><span className="flex gap-2"><Input readOnly value={form.callbackUrl} /><Button type="button" variant="outline" onClick={() => { void navigator.clipboard.writeText(form.callbackUrl).then(() => setCopied(true)).catch(() => setError(t("auth.providers.error"))); }}>{t(copied ? "auth.providers.copied" : "auth.providers.copy")}</Button></span></label>
+        <label className="flex items-center gap-2"><Switch checked={form.enabled} onCheckedChange={enabled => setForm({ ...form, enabled })} />{t("auth.providers.enabled")}</label>
+      </form>}
+    </DialogPanel><DialogFooter><Button variant="outline" onClick={() => setForm(null)} disabled={saving}>{t("auth.providers.cancel")}</Button><Button type="submit" form="oidc-provider-form" disabled={saving}>{t("auth.providers.save")}</Button></DialogFooter></DialogPopup></Dialog>
+  </div>;
+}

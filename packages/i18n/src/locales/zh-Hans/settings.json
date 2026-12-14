@@ -2,6 +2,7 @@
   "language": "语言",
   "languageHelp": "界面语言将保存到账户。",
   "tabs": {
+    "login": { "label": "登录", "description": "管理登录提供商。" },
     "appearance": {
       "label": "外观与阅读",
       "description": "选择适合阅读的背景和聊天字号。"

@@ -39,6 +39,7 @@ import {
 import { NodePanel } from "./NodePanel";
 import { V3_CARD_GAP_PX } from "../v3/v3-layout-metrics";
 import { UserManagementTab } from "./UserManagementTab";
+import { LoginSettingsTab } from "./LoginSettingsTab";
 import { OwnedAgentsTab } from "./OwnedAgentsTab";
 import { AccessLinksTab } from "./AccessLinksTab";
 import { WebhooksTab } from "./WebhooksTab";
@@ -252,6 +253,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 open && !mobileIndex ? <WebhooksTab request={api?.request} /> : null
               ) : selectedDefinition?.id === "users" ? (
                 <UserManagementTab request={api?.request} initialEditor={userEditor} />
+              ) : selectedDefinition?.id === "login" ? (
+                <LoginSettingsTab request={api?.request} />
               ) : activeCategory ? (
                 <div className="space-y-2">
                   {activeCategory.fields.map((field) => (

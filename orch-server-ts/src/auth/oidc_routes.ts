@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { parseCookies, serializeCookie, deleteCookie } from "./auth_cookie.js";
 import { AUTH_COOKIE_NAME, type AuthJwtHelper } from "./auth_routes.js";
 import { finishOidcLogin, oidcCallbackUrl, startOidcLogin } from "./oidc_client.js";
@@ -13,6 +13,7 @@ export type OidcRouteOptions = {
   identities: ReturnType<typeof createOidcIdentityRepository>;
   jwt: AuthJwtHelper;
   admin: AdminAccessProvider;
+  publicOrigin?: () => Promise<string>;
 };
 type Params = { providerId: string };
 const stateCookie = "soul_oidc_state";
@@ -27,6 +28,7 @@ function origin(request: FastifyRequest): string {
 }
 
 export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptions): void {
+  const callbackOrigin = async (request: FastifyRequest) => options.publicOrigin ? await options.publicOrigin() : origin(request);
   const nativeCodes = new Map<string, { token: string; challenge: string; expires: number }>();
   app.post("/api/auth/oidc/native/exchange", async (request, reply) => {
     const body = parseObjectBody(request.body);
@@ -45,20 +47,27 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
   app.get("/api/admin/oidc-providers", async (request, reply) => {
     if (!await requireAdmin(request, reply, options.admin)) return reply;
     const providers = await options.providers.list();
-    return { providers: providers.map(item => ({ ...item, callbackUrl: oidcCallbackUrl(origin(request), item.id) })) };
+    const base = await callbackOrigin(request);
+    return { providers: providers.map(item => ({ ...item, callbackUrl: oidcCallbackUrl(base, item.id) })) };
+  });
+
+  app.get("/api/admin/oidc-providers/new", async (request, reply) => {
+    if (!await requireAdmin(request, reply, options.admin)) return reply;
+    const id = randomUUID();
+    return { id, callbackUrl: oidcCallbackUrl(await callbackOrigin(request), id) };
   });
 
   app.post("/api/admin/oidc-providers", async (request, reply) => {
     if (!await requireAdmin(request, reply, options.admin)) return reply;
     const body = parseObjectBody(request.body);
     if (!body.ok) return reply.code(400).send({ detail: body.message });
-    const { name, issuer, clientId, clientSecret, enabled } = body.value;
-    if (typeof name !== "string" || !name.trim() || typeof issuer !== "string" || typeof clientId !== "string" || !clientId.trim() || typeof clientSecret !== "string" || !clientSecret) return reply.code(400).send({ detail: "Provider fields are required" });
+    const { id, name, issuer, clientId, clientSecret, enabled } = body.value;
+    if ((id !== undefined && (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) || typeof name !== "string" || !name.trim() || typeof issuer !== "string" || typeof clientId !== "string" || !clientId.trim() || typeof clientSecret !== "string" || !clientSecret) return reply.code(400).send({ detail: "Provider fields are required" });
     try {
       const url = new URL(issuer);
       if (url.protocol !== "https:" || url.search || url.hash) throw new Error("invalid issuer");
-      const created = await options.providers.create({ name: name.trim(), issuer, clientId: clientId.trim(), clientSecret, enabled: enabled !== false });
-      return reply.code(201).send({ ...created, callbackUrl: oidcCallbackUrl(origin(request), created.id) });
+      const created = await options.providers.create({ ...(typeof id === "string" ? { id } : {}), name: name.trim(), issuer, clientId: clientId.trim(), clientSecret, enabled: enabled !== false });
+      return reply.code(201).send({ ...created, callbackUrl: oidcCallbackUrl(await callbackOrigin(request), created.id) });
     } catch (error) {
       request.log.warn({ err: error }, "OIDC provider creation failed");
       return reply.code(400).send({ detail: "Invalid or duplicate provider" });
@@ -82,7 +91,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
       const url = new URL(issuer);
       if (url.protocol !== "https:" || url.search || url.hash) throw new Error("invalid issuer");
       const updated = await options.providers.update(existing.id, { name: name.trim(), issuer, clientId: clientId.trim(), clientSecret: clientSecret || existing.clientSecret, enabled });
-      return updated ? { ...updated, callbackUrl: oidcCallbackUrl(origin(request), updated.id) } : reply.code(404).send({ detail: "Provider not found" });
+      return updated ? { ...updated, callbackUrl: oidcCallbackUrl(await callbackOrigin(request), updated.id) } : reply.code(404).send({ detail: "Provider not found" });
     } catch (error) {
       request.log.warn({ err: error }, "OIDC provider update failed");
       return reply.code(400).send({ detail: "Invalid or duplicate provider" });
@@ -90,9 +99,11 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
   });
 
   app.get<{ Params: Params; Querystring: { return_to?: string; native_challenge?: string } }>("/api/auth/oidc/:providerId/start", async (request, reply) => {
+    const base = await callbackOrigin(request);
+    if (origin(request) !== base) return reply.redirect(new URL(request.url, base).href);
     const provider = await options.providers.getCredentials(request.params.providerId);
     if (!provider?.enabled) return reply.code(404).send({ detail: "Provider not available" });
-    const callback = oidcCallbackUrl(origin(request), provider.id);
+    const callback = oidcCallbackUrl(base, provider.id);
     const login = await startOidcLogin(provider, callback);
     const cookieOptions = { httpOnly: true, sameSite: "Lax" as const, secure: origin(request).startsWith("https:"), maxAge: 600 };
     const returnTo = request.query.return_to;
@@ -112,8 +123,9 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     const provider = await options.providers.getCredentials(request.params.providerId);
     if (!provider?.enabled || !cookies[stateCookie] || !cookies[verifierCookie]) return reply.redirect("/?error=auth_failed");
     try {
-      const callback = oidcCallbackUrl(origin(request), provider.id);
-      const claims = await finishOidcLogin(provider, callback, new URL(request.url, origin(request)), cookies[verifierCookie], cookies[stateCookie]);
+      const base = await callbackOrigin(request);
+      const callback = oidcCallbackUrl(base, provider.id);
+      const claims = await finishOidcLogin(provider, callback, new URL(request.url, base), cookies[verifierCookie], cookies[stateCookie]);
       const email = await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
       if (!email) return reply.redirect("/?error=no_user");
       const token = await options.jwt.issueToken({ email, name: claims.name ?? "" });

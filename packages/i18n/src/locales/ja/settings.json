@@ -2,6 +2,7 @@
   "language": "言語",
   "languageHelp": "画面の表示言語をアカウントに保存します。",
   "tabs": {
+    "login": { "label": "ログイン", "description": "ログインプロバイダーを管理します。" },
     "appearance": {
       "label": "画面と文字",
       "description": "背景とチャットの文字サイズを選べます。"
