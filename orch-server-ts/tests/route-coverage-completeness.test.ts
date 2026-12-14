@@ -183,7 +183,7 @@ function createAllOptInRouteApp() {
   const inert = {} as Record<string, unknown>;
   return createApp({
     config,
-    oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never },
+    oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never, dashboardAuth: inert as never },
     agentProfileRoutes: inert,
     agentPortraitRoutes: inert,
     agentCharacterRoutes: { directory: null },
