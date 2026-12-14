@@ -17,6 +17,9 @@ OLDER_PAGE_EDGE = '450번째 긴 대화입니다'
 NOT_FOUND = '최근 3쪽에서 위치를 찾지 못했어요'
 FETCH_FAILED = '메시지를 불러오지 못했어요'
 COMPOSER_PLACEHOLDER = '메시지 입력...'
+NEWER_FIRST = '551번째 긴 대화입니다'
+FLOATING = '[data-testid="chat-new-message-button"], [data-testid="search-jump-to-match"]'
+LOADER = '[role="progressbar"]'
 AUTH_ROUTE = '**/api/auth/status'
 FEED_BEHIND = (
     '[data-testid^="card-board"], [data-testid^="card-board"] *, '
@@ -47,17 +50,12 @@ ALLOW = (
     {
         'rule': 'overlap',
         'selector': '[data-testid="user-message-bubble"] *, [data-testid="assistant-message-bubble"] *',
-        'why': '앵커 모드에서 늘 떠 있는 「새 메시지로 이동」 단추가 목록 위를 지나며 맨 아래 말풍선 글자를 덮는다(운영과 같은 오버레이). 단추가 입력창을 덮지 않고 누름 높이 44 이상인지는 arrival 상태가 단추 상자와 입력창 위를 맞대어 따로 확인한다.',
+        'why': '목록 가운데를 읽는 동안 떠 있는 「일치 위치로」·「새 메시지로 이동」 단추가 스크롤되는 말풍선 위에 놓인다(운영과 같은 오버레이). 목록 끝 행은 단추 줄 자리를 비운 위에 서는지 after-loading, after-error, joined 상태가 assert_clear_of_floating으로 따로 잰다.',
     },
     {
         'rule': 'overlap',
         'selector': '[data-testid="tool-event-header-visual"] *',
         'why': '도구 행은 전체 행을 덮는 tool-event-header-touch 단추로 펼친다. 글자 위에 놓이는 기존 누름 영역이라 감사가 겹침으로 잡는다.',
-    },
-    {
-        'rule': 'overlap',
-        'selector': '[data-testid="chat-newer-error"] *, [data-testid="typing-indicator-bubble"] *',
-        'why': '앵커 모드에서 늘 떠 있는 「일치 위치로」·「새 메시지로 이동」 단추가 목록 맨 아래 행 위를 지난다(운영과 같은 오버레이). 새 쪽 실패 행의 「다시 시도」는 after-error 상태가 단추 중심 누름을 따로 확인한다.',
     },
     {
         'rule': 'contrast',
@@ -221,6 +219,41 @@ def assert_no_fetch_error(page):
     assert page.get_by_text(FETCH_FAILED).filter(visible=True).count() == 0
 
 
+def floating_boxes(page):
+    boxes = []
+    buttons = page.locator(FLOATING).filter(visible=True)
+    for index in range(buttons.count()):
+        box = buttons.nth(index).bounding_box()
+        if box:
+            boxes.append(box)
+    return boxes
+
+
+def assert_clear_of_floating(page, locator, label):
+    """목록 끝 행(받기 표시, 실패 행, 생각 중)이 떠 있는 단추의 누름 상자와 겹치지 않는다."""
+    expect(locator.first).to_be_visible(timeout=8000)
+    floating = floating_boxes(page)
+    assert floating, (label, '떠 있는 단추가 없습니다.')
+    for index in range(locator.count()):
+        row = locator.nth(index).bounding_box()
+        if not row:
+            continue
+        for box in floating:
+            overlap_x = min(row['x'] + row['width'], box['x'] + box['width']) - max(row['x'], box['x'])
+            overlap_y = min(row['y'] + row['height'], box['y'] + box['height']) - max(row['y'], box['y'])
+            assert overlap_x <= 0 or overlap_y <= 0, (f'{label}이 떠 있는 단추에 가립니다.', row, box)
+
+
+def wait_loader_gone(page, timeout_ms=10000):
+    waited = 0
+    while waited < timeout_ms:
+        if page.locator(LOADER).filter(visible=True).count() == 0:
+            return
+        page.wait_for_timeout(200)
+        waited += 200
+    raise AssertionError('새 쪽 받기 표시가 사라지지 않았습니다.')
+
+
 def chat_composer(page):
     return page.get_by_placeholder(COMPOSER_PLACEHOLDER)
 
@@ -298,6 +331,7 @@ def around_loading(page, ctx):
     page.wait_for_timeout(900)
     expect(latest_button(page).first).to_be_visible()
     assert arrival_bubble(page).count() == 0, '앵커 창을 받는 동안 표적이 먼저 그려졌습니다.'
+    assert_clear_of_floating(page, page.locator(LOADER).filter(visible=True), '앵커 창 받기 표시')
     assert_no_fetch_error(page)
     return None
 
@@ -341,6 +375,7 @@ def after_loading(page, ctx):
     trigger_newer(page, scroller)
     page.wait_for_timeout(700)
     expect(latest_button(page).first).to_be_visible()
+    assert_clear_of_floating(page, page.locator(LOADER).filter(visible=True), '새 쪽 받기 표시')
     assert_no_fetch_error(page)
     return None
 
@@ -348,10 +383,19 @@ def after_loading(page, ctx):
 def after_done(page, ctx):
     bubble = open_long(page, ctx, anchor='after-slow')
     scroller = chat_scroller(bubble)
-    height_before = scroller.evaluate('el => el.scrollHeight')
     trigger_newer(page, scroller)
-    height_after = wait_scroll_growth(page, scroller, height_before)
-    assert height_after > height_before, (height_before, height_after)
+    page.wait_for_timeout(600)
+    expect(page.locator(LOADER).filter(visible=True).first).to_be_visible(timeout=4000)
+    wait_loader_gone(page)
+    page.wait_for_timeout(600)
+    # 받기 표시가 붙은 쪽으로 바뀌고 다음 쪽을 연쇄로 받지 않는다. 보던 말풍선의 자리 유지는 네이티브
+    # FlatList의 maintainVisibleContentPosition이 맡는다. react-native-web 0.21에는 그 기능이 없어
+    # 이 번들에서는 붙은 쪽의 끝이 보이므로 자리는 재지 않는다(operations.md 「실기기 미확인」).
+    assert page.get_by_text(NEWER_FIRST, exact=False).count() > 0, '새 쪽이 붙지 않았습니다.'
+    height_done = scroller.evaluate('el => el.scrollHeight')
+    page.wait_for_timeout(1500)
+    assert page.locator(LOADER).filter(visible=True).count() == 0, '받은 뒤 다음 쪽을 연쇄로 받습니다.'
+    assert scroller.evaluate('el => el.scrollHeight') == height_done, '받은 뒤 다음 쪽을 연쇄로 받습니다.'
     expect(latest_button(page).first).to_be_visible()
     assert_no_fetch_error(page)
     assert_no_missing_record(page)
@@ -374,6 +418,7 @@ def after_error(page, ctx):
     }''', [box['x'] + box['width'] / 2, box['y'] + box['height'] / 2])
     assert center_hits_retry, ('「다시 시도」 중심이 다른 단추에 덮였습니다.', box)
     expect(latest_button(page).first).to_be_visible()
+    assert_clear_of_floating(page, page.get_by_test_id('chat-newer-error').filter(visible=True), '새 쪽 실패 행')
     return None
 
 
@@ -387,6 +432,10 @@ def joined(page, ctx):
         page.wait_for_timeout(450)
     assert latest_button(page).count() == 0, '새 쪽 끝에 닿았는데도 「최신으로」 단추가 남아 있습니다.'
     expect(page.get_by_text(NEWEST, exact=False).filter(visible=True).first).to_be_visible(timeout=8000)
+    scroller.evaluate('el => { el.scrollTop = 0; }')
+    page.wait_for_timeout(400)
+    if page.locator(FLOATING).filter(visible=True).count():
+        assert_clear_of_floating(page, page.get_by_test_id('typing-indicator-bubble').filter(visible=True), '생각 중 표시')
     assert_no_fetch_error(page)
     return None
 

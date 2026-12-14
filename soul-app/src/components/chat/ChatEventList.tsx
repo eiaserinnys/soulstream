@@ -210,6 +210,27 @@ export const ChatEventList = memo(function ChatEventList({
     );
   }, [arrivalRef, items, session, sessionId, api, onRetryPending, onRestorePending, onRetryFailedDelivery, onRestoreFailedDelivery, onOpenReportCard, activeSelection, highlightedItemKey, highlightQuery, focusedToolEventId, selectText, closeSelection, presentation]);
 
+  // 앵커 모드의 「최신으로」와 검색 일치의 「일치 위치로」는 목록 아래에 떠 있다. 떠 있는 동안
+  // 목록 끝 행(받기 표시, 실패 행, 생각 중)이 단추에 가리지 않도록 단추 줄 자리를 비운다.
+  // 일치 단추는 스크롤마다 켜지고 꺼지므로 일치가 잡혀 있는 동안 자리를 유지해 목록이 튀지 않게 한다.
+  const reserveFloating = (anchorMode && !!onPressLatest)
+    || (!!onJumpToMatch && (highlightedItemKey !== null || showJumpToMatch));
+  const newerRow = anchorMode && newerLoading ? (
+    <View testID="chat-newer-loading" style={styles.footerLoader}>
+      <ActivityIndicator color={accentColor} />
+    </View>
+  ) : anchorMode && newerError && onRetryNewer ? (
+    <HistoryFetchError testID="chat-newer-error" onRetry={onRetryNewer} />
+  ) : null;
+  const listHeader = newerRow || reserveFloating ? (
+    <>
+      {newerRow}
+      {reserveFloating ? (
+        <View testID="chat-floating-reserve" style={{ height: t.hitTarget.min + t.spacing.sm }} />
+      ) : null}
+    </>
+  ) : null;
+
   const list = (
     <FlatList
       key={sessionId}
@@ -254,15 +275,7 @@ export const ChatEventList = memo(function ChatEventList({
       onContentSizeChange={(_w, h) => onContentSizeChange(h)}
       onLayout={event => onLayout?.(event.nativeEvent.layout.height)}
       onScrollToIndexFailed={onScrollToIndexFailed}
-      ListHeaderComponent={
-        anchorMode && newerLoading ? (
-          <View style={styles.footerLoader}>
-            <ActivityIndicator color={accentColor} />
-          </View>
-        ) : anchorMode && newerError && onRetryNewer ? (
-          <HistoryFetchError testID="chat-newer-error" onRetry={onRetryNewer} />
-        ) : null
-      }
+      ListHeaderComponent={listHeader}
       ListFooterComponent={
         historyLoading && !reachedTop ? (
           <View style={styles.footerLoader}>
