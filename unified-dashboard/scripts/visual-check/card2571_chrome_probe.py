@@ -664,17 +664,22 @@ def dock_blur_cost(page, ctx):
     expect(pause).to_have_attribute("aria-pressed", "false", timeout=30000)
     expand_by_input(page)
 
-    page.evaluate("() => { window.__webglSubmits = 0; }")
-    page.wait_for_timeout(10000)
-    blurred = page.evaluate("() => window.__webglSubmits")
-    handle = page.add_style_tag(content=".constellation-index .ci-pas-dock.is-open::before{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}")
-    page.evaluate("() => { window.__webglSubmits = 0; }")
-    page.wait_for_timeout(10000)
-    plain = page.evaluate("() => window.__webglSubmits")
-    handle.evaluate("node => node.remove()")
+    plain_pairs = []
+    blurred_pairs = []
+    for _ in range(3):
+        handle = page.add_style_tag(content=".constellation-index .ci-pas-dock.is-open::before{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}")
+        page.evaluate("() => { window.__webglSubmits = 0; }")
+        page.wait_for_timeout(5000)
+        plain_pairs.append(page.evaluate("() => window.__webglSubmits"))
+        handle.evaluate("node => node.remove()")
+        page.evaluate("() => { window.__webglSubmits = 0; }")
+        page.wait_for_timeout(5000)
+        blurred_pairs.append(page.evaluate("() => window.__webglSubmits"))
+    plain = sum(plain_pairs)
+    blurred = sum(blurred_pairs)
     assert blurred > 0 and plain > 0, (blurred, plain)
     assert blurred >= plain * 0.8, (blurred, plain)
-    print(f"MEASURE dock-blur-cost blurred={blurred} plain={plain}")
+    print(f"MEASURE dock-blur-cost blurred={blurred} plain={plain} blurred_pairs={blurred_pairs} plain_pairs={plain_pairs}")
     return page.get_by_test_id("ci-pas-dock")
 
 
