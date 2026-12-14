@@ -19,9 +19,15 @@ export type DraftSlice = Pick<DashboardState,
   | "highlightedEventSessionId"
   | "highlightedEventTarget"
   | "highlightedEventRequestId"
+  | "chatAnchorMode"
 > &
   Pick<DashboardActions,
-    "setDraft" | "clearDraft" | "setFocusEventId" | "settleFocusHighlight" | "clearFocusHighlight"
+    | "setDraft"
+    | "clearDraft"
+    | "setFocusEventId"
+    | "settleFocusHighlight"
+    | "clearFocusHighlight"
+    | "setChatAnchorMode"
   >;
 
 export const createDraftSlice: StateCreator<
@@ -40,6 +46,7 @@ export const createDraftSlice: StateCreator<
   highlightedEventSessionId: null,
   highlightedEventTarget: null,
   highlightedEventRequestId: null,
+  chatAnchorMode: null,
 
   setDraft: (key, text) => {
     // 빈 문자열은 저장하지 않고 삭제 — localStorage 무한 누적 방지
@@ -85,6 +92,8 @@ export const createDraftSlice: StateCreator<
       focusEventSessionId: null,
     };
   }),
+
+  setChatAnchorMode: (chatAnchorMode) => set({ chatAnchorMode }),
 
   clearFocusHighlight: () => set((state) => ({
     focusEventId: null,

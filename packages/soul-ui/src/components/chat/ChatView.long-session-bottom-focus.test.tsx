@@ -10,17 +10,24 @@ import type { SoulSSEEvent } from "@shared/types";
 import { mountTestRoot, type TestMount } from "../../hooks/tests/render-session.test-fixture";
 import { createChatSessionStore, useDashboardStore } from "../../stores/dashboard-store";
 import { ChatView } from "./ChatView";
-import { MAX_SEARCH_FOCUS_HISTORY_PAGES } from "./ChatView.reverse-helpers";
 import { ReportTimelineRowProvider } from "./ReportTimelineRowSlot";
+import type { AnchorAttempt } from "./useMessageHistoryBuffer";
 
 const virtuosoMock = vi.hoisted(() => ({
   scrollToIndex: vi.fn(),
   requestOlder: vi.fn(),
+  requestAnchor: vi.fn(),
+  requestNewer: vi.fn(),
+  returnToLatest: vi.fn(),
   notifyViewportGeometry: vi.fn(),
   blockedReason: null as "error" | null,
   canLoadOlder: false,
   historyLoading: false,
   reachedTop: false,
+  anchorAttempt: null as AnchorAttempt | null,
+  canLoadNewer: false,
+  newerLoading: false,
+  newerBlockedReason: null as "error" | null,
   props: null as Record<string, unknown> | null,
 }));
 const chatInputMock = vi.hoisted(() => ({
@@ -92,6 +99,13 @@ vi.mock("./useMessageHistoryBuffer", () => ({
     blockedReason: virtuosoMock.blockedReason,
     requestOlder: virtuosoMock.requestOlder,
     notifyViewportGeometry: virtuosoMock.notifyViewportGeometry,
+    anchorAttempt: virtuosoMock.anchorAttempt,
+    canLoadNewer: virtuosoMock.canLoadNewer,
+    newerLoading: virtuosoMock.newerLoading,
+    newerBlockedReason: virtuosoMock.newerBlockedReason,
+    requestAnchor: virtuosoMock.requestAnchor,
+    requestNewer: virtuosoMock.requestNewer,
+    returnToLatest: virtuosoMock.returnToLatest,
   }),
 }));
 
@@ -271,7 +285,7 @@ function findDataIndexByKey(key: React.Key): number {
   return virtuosoData().findIndex((_, index) => itemKeyAt(index) === key);
 }
 
-function fireVirtuoso(name: "itemsRendered" | "totalListHeightChanged" | "startReached"): void {
+function fireVirtuoso(name: "itemsRendered" | "totalListHeightChanged" | "startReached" | "endReached"): void {
   const callback = virtuosoMock.props?.[name] as (() => void) | undefined;
   if (!callback) throw new Error(`Virtuoso ${name} callback이 없습니다.`);
   callback();
@@ -436,11 +450,18 @@ describe("ChatView long-session initial bottom focus", () => {
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
     virtuosoMock.scrollToIndex.mockClear();
     virtuosoMock.requestOlder.mockClear();
+    virtuosoMock.requestAnchor.mockClear();
+    virtuosoMock.requestNewer.mockClear();
+    virtuosoMock.returnToLatest.mockClear();
     virtuosoMock.notifyViewportGeometry.mockClear();
     virtuosoMock.blockedReason = null;
     virtuosoMock.canLoadOlder = false;
     virtuosoMock.historyLoading = false;
     virtuosoMock.reachedTop = false;
+    virtuosoMock.anchorAttempt = null;
+    virtuosoMock.canLoadNewer = false;
+    virtuosoMock.newerLoading = false;
+    virtuosoMock.newerBlockedReason = null;
     virtuosoMock.props = null;
     chatInputMock.props = null;
     chatInputMock.activeSessionKey = null;
@@ -1561,22 +1582,22 @@ describe("ChatView long-session initial bottom focus", () => {
     }
   });
 
-  it("검색 focus는 현재 기록에 없는 이벤트를 찾을 때까지 과거 페이지를 불러온다", async () => {
+  it("검색 focus는 현재 기록에 없으면 과거 페이지 대신 around를 한 번 요청한다", async () => {
     virtuosoMock.canLoadOlder = true;
     await mountChat([
       makeUserMessage(1000),
       makeAssistantMessage(1001),
     ]);
     virtuosoMock.scrollToIndex.mockClear();
+    const requestId = useDashboardStore.getState().focusEventRequestId + 1;
 
     await focusEvent(42);
-    expect(virtuosoMock.requestOlder).toHaveBeenCalledWith("manual");
+    expect(virtuosoMock.requestAnchor).toHaveBeenCalledTimes(1);
+    expect(virtuosoMock.requestAnchor).toHaveBeenCalledWith(42, requestId);
+    expect(virtuosoMock.requestOlder).not.toHaveBeenCalled();
     expect(virtuosoMock.scrollToIndex).not.toHaveBeenCalled();
 
-    await commitHistory([makeUserMessage(900)]);
-    expect(virtuosoMock.requestOlder).toHaveBeenCalledTimes(2);
-
-    await commitHistory([makeUserMessage(42)]);
+    await commitHistory([makeAssistantMessage(41), makeUserMessage(42), makeAssistantMessage(43)]);
 
     const targetIndex = findDataIndexByKey("user-msg-42");
     expect(targetIndex).toBeGreaterThanOrEqual(0);
@@ -1584,37 +1605,80 @@ describe("ChatView long-session initial bottom focus", () => {
       index: targetIndex,
       align: "center",
     });
-    expect(virtuosoMock.requestOlder).toHaveBeenCalledTimes(2);
+    expect(virtuosoMock.requestOlder).not.toHaveBeenCalled();
   });
 
-  it("검색 focus 이벤트가 대화 기록에 없으면 기록 끝에서 명시적으로 알린다", async () => {
-    virtuosoMock.reachedTop = true;
+  it("앵커 시도가 실패하면 원문 카드로 자리를 알린다", async () => {
     const container = await mountChat([makeUserMessage(1000)]);
+    virtuosoMock.anchorAttempt = {
+      sessionId: "sess-long",
+      requestId: useDashboardStore.getState().focusEventRequestId + 1,
+      eventId: 42,
+      status: "failed",
+    };
 
     await focusEvent(42);
 
     expect(container.querySelector('[data-slot="chat-search-original"]')?.textContent)
-      .toContain("최근 3쪽에서 위치를 찾지 못했어요");
+      .toContain("대화에서 자리를 찾지 못했어요");
     expect(virtuosoMock.requestOlder).not.toHaveBeenCalled();
   });
 
-  it("검색 focus는 자동으로 과거 페이지를 제한된 수만큼 요청한다", async () => {
-    virtuosoMock.canLoadOlder = true;
+  it("앵커 모드의 아래 끝은 after로 받고 자동 따라가기와 새 메시지 배너를 켜지 않는다", async () => {
+    const container = await mountChat([
+      makeUserMessage(1000),
+      makeAssistantMessage(1001),
+    ]);
+    await commit(() => {
+      useDashboardStore.getState().setChatAnchorMode({ sessionId: "sess-long", eventId: 1000 });
+    });
+    virtuosoMock.canLoadNewer = true;
+    virtuosoMock.returnToLatest.mockImplementation(() => {
+      useDashboardStore.getState().setChatAnchorMode(null);
+    });
+
+    const firstItemIndex = virtuosoMock.props?.firstItemIndex;
+    fireVirtuoso("endReached");
+    expect(virtuosoMock.requestNewer).toHaveBeenCalledWith("automatic");
+    expect(virtuosoMock.props?.firstItemIndex).toBe(firstItemIndex);
+
+    await settleAtBottom();
+    expect(virtuosoMock.props?.followOutput).toBe(false);
+
+    await addLiveUserMessage(2000);
+    const latestButton = container.querySelector<HTMLElement>('[data-slot="chat-jump-latest"]');
+    expect(latestButton?.textContent).toContain("최신으로");
+    expect(container.textContent).not.toContain("새 메시지");
+    expect(virtuosoMock.requestNewer).toHaveBeenCalledWith("automatic");
+
+    await commit(() => latestButton?.click());
+    expect(virtuosoMock.returnToLatest).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-slot="chat-jump-latest"]')).toBeNull();
+  });
+
+  it("앵커 모드에서 보내기를 시작하면 먼저 최신으로 돌아간다", async () => {
     const container = await mountChat([makeUserMessage(1000)]);
+    await commit(() => {
+      useDashboardStore.getState().setChatAnchorMode({ sessionId: "sess-long", eventId: 1000 });
+    });
+    virtuosoMock.returnToLatest.mockImplementation(() => {
+      useDashboardStore.getState().setChatAnchorMode(null);
+    });
 
-    await focusEvent(42, "sess-long");
-    expect(virtuosoMock.requestOlder).toHaveBeenCalledTimes(1);
+    await commit(() => {
+      useDashboardStore.getState().setPendingChatSend("sess-long", {
+        id: "pending-anchor-send",
+        status: "sending",
+        text: "앵커에서 보낸 메시지",
+        messageText: "앵커에서 보낸 메시지",
+        attachmentPaths: [],
+        attachments: [],
+        mode: "intervention",
+      });
+    });
 
-    for (let pageIndex = 1; pageIndex < MAX_SEARCH_FOCUS_HISTORY_PAGES; pageIndex += 1) {
-      await commitHistory([makeUserMessage(1000 - pageIndex * 100)]);
-    }
-    expect(virtuosoMock.requestOlder).toHaveBeenCalledTimes(MAX_SEARCH_FOCUS_HISTORY_PAGES);
-
-    await commitHistory([makeUserMessage(400)]);
-
-    expect(virtuosoMock.requestOlder).toHaveBeenCalledTimes(MAX_SEARCH_FOCUS_HISTORY_PAGES);
-    expect(container.querySelector('[data-slot="chat-search-original"]')?.textContent)
-      .toContain(`최근 ${MAX_SEARCH_FOCUS_HISTORY_PAGES}쪽`);
+    expect(virtuosoMock.returnToLatest).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-slot="chat-jump-latest"]')).toBeNull();
   });
 
   it("검색 focus 이동은 아직 소비되지 않은 history 탐색 의도를 취소한다", async () => {
