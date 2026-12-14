@@ -1,4 +1,3 @@
-import { buildRunTree } from "./folder-workspace-run-model";
 import { FolderSessionHistory } from "./FolderSessionHistory";
 import { FolderCardSection } from "./FolderCardSection";
 import { useTranslation } from "react-i18next";
@@ -45,7 +44,7 @@ import { reduceMobilePlannerEscape, resolveSessionIntentTabPress, revealAttentio
 import { useFolderStarChanges } from "./folder-star-store";
 import { createPlannerDataDependencies, isPlannerFolder, starredFolderPage, type PlannerFolder } from "./planner-data";
 import { fetchPageSessionDefaults, type PageSessionDefaults } from "./folder-workspace-page-api";
-import { activateRunSession, resolveRunSessions } from "./folder-workspace-run-model";
+import { activateRunSession, buildRunTree, resolveRunSessions } from "./folder-workspace-run-model";
 import { buildMobileFolderOptions, errorText } from "./v3-dashboard-utils";
 import { usePlannerCollections } from "./use-v3-planner-reads";
 import { useProjectFolderController } from "./use-project-folder-controller";
