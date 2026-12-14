@@ -23,6 +23,8 @@ const logger = createLogger("silent");
 
 beforeAll(async () => {
   db = await openIsolatedPostgres();
+  await db.sql`INSERT INTO users(email,is_admin) VALUES ('admin@example.test',true)`;
+  await db.sql`INSERT INTO users(email) VALUES ('restricted@example.test')`;
   await db.sql`INSERT INTO folders(id,name) VALUES ('messaging','Messaging')`;
   await db.sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,metadata,caller_session_id)
     VALUES ('parent','messaging','node-a','worker','running','[]',NULL),
@@ -33,6 +35,9 @@ beforeAll(async () => {
            ('persistent','messaging','node-b','worker','running','[{"type":"persistent_session","value":{"enabled":true}}]',NULL),
            ('disabled','messaging','node-b','worker','running','[{"type":"persistent_session","value":{"enabled":false}}]',NULL),
            ('coordinator','messaging','node-b','worker','running','[{"type":"persistent_session","value":{"enabled":true}}]',NULL)`;
+  await db.sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,metadata,caller_session_id,created_by_user_id)
+    SELECT 'restricted-sender','messaging','node-a','worker','running','[]','parent',id FROM users WHERE email='restricted@example.test'`;
+  await db.sql`UPDATE sessions SET caller_session_id='restricted-sender' WHERE session_id='sender'`;
 }, 90_000);
 
 afterAll(async () => db?.cleanup());
@@ -66,7 +71,7 @@ function send(node: SessionDeliveryHostClient, recipient: string, restricted = f
   return node.register({
     deliveryId: id, targetSessionId: recipient, relationKey: `user_message:${recipient}:${id}`,
     completionId: `message:${id}`, intent: "human_live_steer", source: "user_message", payloadHash: id,
-    payload: { text: "hello", caller_info: { source: "agent", caller_session_id: "sender", restricted_messaging: restricted } },
+    payload: { text: "hello", caller_info: { source: "agent", caller_session_id: restricted ? "restricted-sender" : "sender", restricted_messaging: !restricted } },
   });
 }
 

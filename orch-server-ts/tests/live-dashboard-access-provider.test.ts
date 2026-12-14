@@ -74,14 +74,14 @@ describe("live dashboard DB access provider", () => {
     expect(repository.findUserByEmail).toHaveBeenNthCalledWith(1, "admin@example.com");
   });
 
-  it("keeps service token requests unrestricted unless access_email is supplied", async () => {
+  it("accepts service access email only from trusted server context", async () => {
     const { provider, repository } = createProviderHarness();
 
     await expect(
       provider.resolveAccess(requestWith({
         authorization: "Bearer service-token",
       })),
-    ).resolves.toEqual({ restricted: false, allowedFolderIds: [] });
+    ).resolves.toEqual({ restricted: true, allowedFolderIds: [] });
     expect(repository.findUserByEmail).not.toHaveBeenCalled();
 
     await expect(
@@ -89,7 +89,9 @@ describe("live dashboard DB access provider", () => {
         authorization: "Bearer service-token",
         query: { access_email: " Restricted@Example.COM " },
       })),
-    ).resolves.toEqual({ restricted: true, allowedFolderIds: ["folder-a"] });
+    ).resolves.toEqual({ restricted: true, allowedFolderIds: [] });
+    await expect(provider.resolveAccess(SERVICE_CALLER, { accessEmail: " Restricted@Example.COM " }))
+      .resolves.toEqual({ restricted: true, allowedFolderIds: ["folder-a"] });
     expect(repository.findUserByEmail).toHaveBeenCalledWith("restricted@example.com");
   });
 
@@ -188,7 +190,7 @@ describe("live dashboard DB access provider", () => {
     ).rejects.toMatchObject({ statusCode: 401 });
     await expect(
       provider.resolveAccess(requestWith({ authorization: "Bearer service-token" })),
-    ).resolves.toEqual({ restricted: false, allowedFolderIds: [] });
+    ).resolves.toEqual({ restricted: true, allowedFolderIds: [] });
     await expect(provider.resolveAccess(requestWith())).rejects.toMatchObject({
       statusCode: 401,
     });

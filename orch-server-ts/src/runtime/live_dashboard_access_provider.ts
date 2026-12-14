@@ -1,5 +1,4 @@
 import type {FolderPolicy} from "../board/folder_policy.js";
-import { asRecord } from "@soulstream/wire-schema/json-record";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import type { FastifyRequest } from "fastify";
 
@@ -132,7 +131,7 @@ export function createLiveDashboardAccessProvider(
         resolveOwnerAlias: options.resolveOwnerAlias,
       });
       if (identity.mode === "service_token" && identity.accessEmail === null) {
-        return serviceTokenAccessWithoutEmail();
+        return restrictedAccess([]);
       }
       const email = identity.mode === "service_token"
         ? identity.accessEmail
@@ -179,9 +178,7 @@ async function resolveAccessIdentity(input: {
     dashboard_admin_password:
       optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
   });
-  const accessEmail = input.accessEmail !== undefined
-    ? input.accessEmail
-    : extractAccessEmail(input.request);
+  const accessEmail = input.accessEmail ?? null;
 
   if (oidcEnabled || loginMethods.includes("password")) {
     const cookieToken = extractDashboardJwtCookieToken(input.request, input.cookieName);
@@ -259,30 +256,11 @@ function unrestrictedAccess(): DashboardAccess {
   return { restricted: false, allowedFolderIds: [] };
 }
 
-/** Access for the worker service identity, which supplies no access email. */
-export function serviceTokenAccessWithoutEmail(): DashboardAccess {
-  return unrestrictedAccess();
-}
 
 function restrictedAccess(allowedFolderIds: readonly string[]): DashboardAccess {
   return { restricted: true, allowedFolderIds: [...allowedFolderIds] };
 }
 
-function extractAccessEmail(request: FastifyRequest): string | null {
-  for (const value of [
-    asRecord(request.query)?.access_email,
-    asRecord(request.query)?.accessEmail,
-    asRecord(request.body)?.access_email,
-    asRecord(request.body)?.accessEmail,
-    asRecord(asRecord(request.body)?.caller_info)?.email,
-    asRecord(asRecord(request.body)?.caller_info)?.callerEmail,
-    asRecord(asRecord(request.body)?.callerInfo)?.email,
-    asRecord(asRecord(request.body)?.callerInfo)?.callerEmail,
-  ]) {
-    if (typeof value === "string") return value;
-  }
-  return null;
-}
 
 function verifyServiceBearer(
   request: FastifyRequest,

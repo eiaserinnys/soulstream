@@ -90,7 +90,7 @@ export async function readCardRouteBody(options: CardRouteBodyOptions, cardId: s
 export async function mutateCardRouteBody(options: CardRouteBodyOptions, operation: CardOperation,
   cardId: string | undefined, input: unknown, resolveAccess: ResolveAccess,
   resolveActor: () => FolderActorParams | Promise<FolderActorParams>, questionId?: string, itemIdPath?: string | number,
-  uploadCommentAttachment?: BoundCommentAttachmentUpload, userFields = false) {
+  uploadCommentAttachment?: BoundCommentAttachmentUpload, userFields = false, verifiedAnswer = false) {
   const service = await options.cardServiceProvider!();
   const body = z.record(z.string(), z.unknown()).parse(input);
   let loading: Promise<FolderAccess> | undefined;
@@ -105,7 +105,8 @@ export async function mutateCardRouteBody(options: CardRouteBodyOptions, operati
     target = await readCardTarget(service, cardId!);
     if (!target) throw new CardNotFoundError();
     const scope = await folderAccess();
-    const own = !!target.created_by_user_id && target.created_by_user_id===folderPolicy(scope.access)?.userId;
+    const own = (operation === "answer_card_question" && verifiedAnswer) ||
+      (!!target.created_by_user_id && target.created_by_user_id === folderPolicy(scope.access)?.userId);
     if (operation==="answer_card_question" && scope.access.restricted && !own) throw folderAccessDeniedError();
     const control = ["set_card_status","answer_card_question","add_card_comment","start_card_work"].includes(operation);
     assertCardFolder(scope,target.folder_id,operation==="move_card" || body.archived===true ? "manage" : own && control ? "use":"edit");

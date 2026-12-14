@@ -12,6 +12,8 @@ it("reuses the normal relay ledger row on replay and rejects a restricted sender
   const db = await createPagePostgresHarness({ currentSchema: true });
   try {
     await db.sql`INSERT INTO sessions(session_id, status) VALUES ('sender', 'running'), ('recipient', 'running')`;
+    await db.sql`INSERT INTO users(email) VALUES ('restricted@example.test')`;
+    await db.sql`INSERT INTO sessions(session_id,status,created_by_user_id) SELECT 'restricted-sender','running',id FROM users WHERE email='restricted@example.test'`;
     const deliveries = new SessionDeliveryRepository(db.sql);
     const sessions = new SessionReadRepository(db.sql);
     const deliveryId = randomUUID();
@@ -49,7 +51,7 @@ it("reuses the normal relay ledger row on replay and rejects a restricted sender
       payload: {
         delivery_id: rejectedId,
         text: "forbidden",
-        caller_info: { source: "agent", caller_session_id: "sender", restricted_messaging: true },
+        caller_info: { source: "agent", caller_session_id: "restricted-sender", restricted_messaging: false },
       },
     }, deliveries, sessions, warn)).toBe("rejected");
     expect(warn.mock.calls).toEqual([

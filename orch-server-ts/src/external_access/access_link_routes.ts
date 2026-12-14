@@ -147,8 +147,7 @@ async function requireEmail(
 
 /**
  * The same access judgment `resolveGrant` makes before serving a link: the
- * service caller path with the login email as the access email. A missing
- * `accessEmail` would make the service-token path unrestricted.
+ * service caller path carries the signed-in owner email explicitly.
  */
 async function requireTargetSessionAccess(
   options: AccessLinkRouteOptions,

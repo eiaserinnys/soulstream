@@ -10,8 +10,8 @@ const key = (r: Row): AgentCredential => ({ id: String(r.id), agentId: String(r.
   lastUsedAt: nullableDate(r.last_used_at), revokedAt: nullableDate(r.revoked_at) });
 async function credential(sql: FolderContentQuerySql, hash: string): Promise<CredentialRecord | null> {
   const rows = await sql`SELECT c.id,c.agent_id,c.created_at,c.last_used_at,c.revoked_at,
-    a.owner_email,a.name,a.enabled,a.created_at AS agent_created_at,a.updated_at AS agent_updated_at
-    FROM external_agent_credentials c JOIN external_agents a ON a.id=c.agent_id WHERE c.token_hash=${hash}`;
+    u.email AS owner_email,a.name,(a.enabled AND NOT u.disabled) AS enabled,a.created_at AS agent_created_at,a.updated_at AS agent_updated_at
+    FROM external_agent_credentials c JOIN external_agents a ON a.id=c.agent_id JOIN users u ON u.id=a.owner_user_id WHERE c.token_hash=${hash}`;
   const r = rows[0];
   return r ? { ...key(r), agent: agent({ ...r, id: r.agent_id, created_at: r.agent_created_at, updated_at: r.agent_updated_at }) } : null;
 }

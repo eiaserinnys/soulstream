@@ -3,5 +3,6 @@ import type { McpHostOptions } from "../src/mcp/types.js";
 const unused = new Proxy({}, { get() { throw new Error("Cluster dependency not used by this fixture"); } });
 export const unusedClusterDependencies = {
   recurringJobs: unused as McpHostOptions["recurringJobs"],
-  cluster: unused as McpHostOptions["cluster"],
+  cluster: { readSession: async () => ({ node_id: "node", agent_id: "worker" }) } as unknown as McpHostOptions["cluster"],
+  resolveSessionOwner: async () => ({ownerEmail:"owner@example.com",callerInfo:{}}),
 };

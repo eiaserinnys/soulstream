@@ -66,6 +66,8 @@ export type CardCommentAttachmentUploader = (
 ) => Promise<CardCommentAttachmentUploadResult>;
 
 export type FolderRouteOptions = {
+  questionAccess?: (request: FastifyRequest, cardId: string, questionId: string) =>
+    Promise<{access: BoardAccess; email?: string} | null>;
   provider: FolderRouteProvider;
   accessProvider: FolderAccessProvider;
   resolveDashboardUserId?: (

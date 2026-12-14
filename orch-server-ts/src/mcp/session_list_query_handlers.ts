@@ -41,15 +41,17 @@ export const sessionListQueryHandlers = {
         const c = cursor ?? 0;
         const l = Math.min(limit ?? 20, 100);
 
+        const access = await options.cards.resolveAccess();
         let resolvedFolderId = folder_id ?? null;
         if (folder_name && !folder_id) {
           const folders = await runtime.db.getAllFolders();
-          const matched = folders.find((f) => f.name === folder_name);
+          const matched = folders.find((f) => f.name === folder_name && (!access.restricted || access.allowedFolderIds?.includes(f.id)));
           resolvedFolderId = matched ? matched.id : null;
         }
         const resolvedNodeId = node_id ?? node_name ?? null;
 
         const { sessions, total } = await runtime.db.listSessionsSummary({
+          ...(access.restricted && {allowedFolderIds: access.allowedFolderIds ?? []}),
           search: search ?? null,
           limit: l,
           offset: c,

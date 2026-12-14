@@ -14,6 +14,7 @@ import { RecurringJobError, type RecurringJobActor } from "./types.js";
 
 export type RecurringJobHostRouteOptions = {
   readonly service: RecurringJobService;
+  readonly resolveActor?: (id: string, node: string) => Promise<RecurringJobActor | null>;
   readonly authBearerToken: string;
   readonly environment?: string;
   readonly nodeCredentials: NodeCredentialResolver | null;
@@ -31,9 +32,8 @@ const operations = new Set([
 ]);
 
 /**
- * Internal callers may carry an agent-derived actor envelope, but only after
- * the service bearer boundary. The user-facing routes and this host boundary
- * both call the same service; neither accepts an owner embedded in a job.
+ * Production resolves the actor from the paired node and its persisted session.
+ * The in-process MCP adapter passes its verified actor directly to dispatch.
  */
 export function registerRecurringJobHostRoutes(
   app: FastifyInstance,
@@ -51,7 +51,15 @@ export function registerRecurringJobHostRoutes(
         },
       );
       if (!authorization.ok) return hostError(reply, authorization.statusCode, "UNAUTHORIZED", `bearer token is ${authorization.reason}`);
-      const result = await executeRecurringJobHostOperation(options.service, request.params.operation, request.body);
+      let input = request.body;
+      if (options.resolveActor) {
+        const caller = request.headers["x-soulstream-agent-session-id"];
+        const actor = authorization.principal && typeof caller === "string"
+          ? await options.resolveActor(caller, authorization.principal.node_id) : null;
+        if (!actor) return hostError(reply, 403, "FORBIDDEN", "Verified session required");
+        input = { ...asRecord(input), actor };
+      }
+      const result = await executeRecurringJobHostOperation(options.service, request.params.operation, input);
       if ("error" in result) request.log.error({ err: result.error, operation: request.params.operation }, "Recurring job host operation failed");
       return reply.code(result.status).send(result.body);
     },

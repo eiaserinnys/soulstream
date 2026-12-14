@@ -99,6 +99,10 @@ describe("session activity period repositories", () => {
     await insertEvent("z-old", 1, "assistant_message", "2026-10-05T12:00:00Z");
 
     const sessions = new SessionReadRepository(sql as never);
+    for (const period of [undefined, PERIOD]) {
+      const hidden = await sessions.listSessionsSummary({ limit: 2, offset: 0, period, allowedFolderIds: [] });
+      expect(hidden).toMatchObject({ sessions: [], total: 0 });
+    }
     const firstPage = await sessions.listSessionsSummary({ limit: 2, offset: 0, period: PERIOD });
     const secondPage = await sessions.listSessionsSummary({ limit: 2, offset: 2, period: PERIOD });
     expect.soft(firstPage.sessions.map((row) => row.session_id)).toEqual(["m-no-summary", "b-node-two"]);

@@ -14,8 +14,7 @@ export async function requireAdmin(
   provider: AdminAccessProvider,
 ): Promise<string | undefined> {
   const actor = await provider.agentActor?.(request);
-  if (actor) return actor;
-  const email = normalizedEmail(await provider.currentEmail(request));
+  const email = normalizedEmail(actor ?? await provider.currentEmail(request));
   if (!email) {
     reply.code(401).send({ detail: "Authentication required" });
     return undefined;
@@ -31,4 +30,12 @@ function normalizedEmail(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const email = value.trim().toLowerCase();
   return email || undefined;
+}
+
+// Match the registered route template, including parameterized and nested routes.
+export function registerAdminSurfaces(app: import("fastify").FastifyInstance, provider: AdminAccessProvider) {
+  const surface = /^\/api\/(?:agent-profiles|context-bundles|claude-auth\/central|nodes\/(?:[^/]+\/)?claude-auth|skill-guides|pages|planner|atom)(?:\/|$)/;
+  app.addHook("onRequest", async (request, reply) => {
+    if (surface.test(request.routeOptions.url ?? "") && !await requireAdmin(request, reply, provider)) return reply;
+  });
 }

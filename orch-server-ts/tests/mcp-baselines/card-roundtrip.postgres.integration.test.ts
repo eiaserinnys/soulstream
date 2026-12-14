@@ -9,7 +9,7 @@ import { appendCardEventTx, prepareCardWorkSchema } from "../../../orch-server-t
 import { asExternal, createResultSerializer, normalizeToolResult, type CaseContext as McpRequestContext } from "../../../soul-server-ts/tests/helpers/mcp_roundtrip_cases.js";
 import { executeMcpTool } from "../../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../../src/mcp/types.js";
-import { createLiveDashboardAccessProvider, serviceTokenAccessWithoutEmail } from "../../../orch-server-ts/src/runtime/live_dashboard_access_provider.js";
+import { createLiveDashboardAccessProvider } from "../../../orch-server-ts/src/runtime/live_dashboard_access_provider.js";
 
 const context: McpRequestContext = { callerSessionId: "header-session" };
 const external = asExternal(context);
@@ -33,7 +33,7 @@ describe("card orchestrator MCP roundtrip", () => {
       authBearerToken: "service-token" };
     app = Fastify();
     executionOptions = { ...unusedClusterDependencies, board: undefined as never, authBearerToken: options.authBearerToken,
-      cards: { ...options, resolveAccess: serviceTokenAccessWithoutEmail }, folders: {
+      cards: { ...options, resolveAccess: () => ({ restricted:false, allowedFolderIds:[] }) }, folders: {
       authBearerToken: options.authBearerToken, serviceProvider: async () => { throw new Error("unused folder host"); },
     } } as unknown as McpHostOptions;
     registerMcpHostRoutes(app, executionOptions);

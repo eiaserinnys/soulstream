@@ -1,3 +1,4 @@
+import { registerAdminSurfaces } from "./admin/admin_access.js";
 import { registerInstallationSettingsRoutes, type InstallationSettingsRoutes } from "./admin/installation_settings_routes.js";
 import { registerBootstrapRoutes } from "./bootstrap/bootstrap_routes.js";
 import { registerModelCatalogRoutes, type ModelCatalogRoutes } from "./admin/model_catalog_routes.js";
@@ -335,6 +336,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     registerProductionAuthGuard(app, { ...options.productionAuth, externalMcpPath: options.externalIngress?.path });
   }
 
+  if (options.adminUsersRoutes) registerAdminSurfaces(app, options.adminUsersRoutes.provider);
   if (options.exposeLocalHealthRoute) {
     app.get("/__orch_server_ts/health", async () => ({
       ok: true,
@@ -413,6 +415,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   }
   if (options.mcpHostRoutes) {
     const mcpOptions: McpHostOptions & DeliveryLookupHostOptions = { ...options.mcpHostRoutes,
+    isAdminEmail: options.adminUsersRoutes?.provider.isAdminEmail ?? options.mcpHostRoutes.isAdminEmail,
     ...(options.deliveryRoutes ? { deliveries: options.deliveryRoutes.lookup } : {}),
     ...(options.persistentDefaultsRoutes ? { persistentDefaults: options.persistentDefaultsRoutes } : {}),
     ownedAgents: options.ownedAgentRoutes?.service, resolveSessionOwner: options.resolveSessionOwner ?? options.mcpHostRoutes.resolveSessionOwner, environment: options.config.environment,

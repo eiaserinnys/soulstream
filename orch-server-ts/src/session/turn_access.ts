@@ -1,0 +1,64 @@
+import { isCallerChainRecipient } from "@soulstream/mcp-contract";
+import type { FastifyRequest } from "fastify";
+import { verifyServiceBearerAuthorization, type ServiceBearerOptions } from "../auth/service_bearer.js";
+import { SERVICE_CALLER } from "../auth/service_caller.js";
+import { folderPolicy, type BoardAccess } from "../board/board_access.js";
+import type { SessionReadRepository } from "../control_plane/repositories/session_read_repository.js";
+import type { SessionOwnerResolver } from "./session_owner.js";
+import { SessionResourceAccessError, type SessionResourceAccessProvider } from "./session_resource_access.js";
+
+type Reads = Pick<SessionReadRepository, "getSession" | "getSessionCallerChain">;
+function denied(): never {
+  throw new SessionResourceAccessError("SESSION_ACCESS_DENIED", "Session access denied", 403);
+}
+
+export async function requireTurn(access: BoardAccess, reads: Reads, targetId: string, callerId?: string) {
+  if (!access.restricted) return;
+  const policy = folderPolicy(access);
+  const target = await reads.getSession(targetId);
+  if (!target || !policy?.allows(target.folder_id, "use")) denied();
+  if (target.created_by_user_id === policy.userId) return;
+  if (!callerId || !(await isCallerChainRecipient((id) => reads.getSessionCallerChain(id), callerId, targetId)))
+    denied();
+}
+
+export function createTurnAccess(options: {
+  auth: ServiceBearerOptions;
+  read: () => Promise<Reads>;
+  access: SessionResourceAccessProvider;
+  resolveOwner?: SessionOwnerResolver;
+}) {
+  return async (request: FastifyRequest, targetId: string, interrupt = false) => {
+    const reads = await options.read();
+    const credential = verifyServiceBearerAuthorization(request.headers.authorization, options.auth);
+    let callerId: string | undefined;
+    let email: string | undefined;
+    if (credential.ok && !credential.developmentBypass) {
+      const id = request.headers["x-soulstream-agent-session-id"];
+      if (
+        !credential.principal ||
+        typeof id !== "string" ||
+        !id ||
+        (await reads.getSession(id))?.node_id !== credential.principal.node_id
+      )
+        denied();
+      callerId = id;
+      email = (await options.resolveOwner?.(id))?.ownerEmail;
+      if (!email) denied();
+    }
+    const access = await options.access.resolveAccess({
+      request: email ? SERVICE_CALLER : request,
+      accessEmail: email ?? null,
+    });
+    if (interrupt && access.restricted) {
+      const target = await reads.getSession(targetId);
+      const policy = folderPolicy(access);
+      if (
+        !target ||
+        !policy?.allows(target.folder_id, policy.userId === target.created_by_user_id ? "use" : "edit")
+      )
+        denied();
+    } else await requireTurn(access, reads, targetId, callerId);
+    return { access, email };
+  };
+}

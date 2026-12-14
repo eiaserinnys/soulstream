@@ -43,6 +43,13 @@ describe("V3Navigation frame contract", () => {
     document.body.replaceChildren();
   });
 
+  it("keeps folders and cards available without planner navigation", () => {
+    const html = renderToStaticMarkup(navigation({ showPlanner: false, onSelectHome: vi.fn() }));
+    expect(html).not.toContain("v3-starred-tasks");
+    expect(html).toContain("v3-all-projects");
+    expect(html).toContain("▦");
+  });
+
   it("keeps a dedicated scroll body and removes legacy navigation decoration", () => {
     const html = renderToStaticMarkup(navigation({ folders: [folder("project-a", "프로젝트 A")] }));
 

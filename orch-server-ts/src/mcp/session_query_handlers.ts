@@ -1,3 +1,4 @@
+import { visibleSessionResults } from "./owner_access.js";
 import { z } from "zod";
 import { ARCHIVE_THAW_WAIT_MS, sessionTools, errorResult, jsonResult, serializeSessionStoryView, serializeSessionStoryTurnSummary, type SessionStoryView } from "@soulstream/mcp-contract";
 import { searchSessionEvents, SessionHistorySearchDeadlineError as RequestDeadlineError } from "@soulstream/search-contract";
@@ -70,7 +71,9 @@ export const sessionQueryHandlers = {
       const c = cursor ?? 0;
       const l = limit ?? 100;
       const maxChars = max_text_chars ?? 2000;
+      const access = await options.cards.resolveAccess();
       const { rows, total } = await runtime.db.listUserMessages({
+        ...(access.restricted && {allowedFolderIds:access.allowedFolderIds ?? []}),
         since: sinceDate,
         until: untilDate,
         sources: sources ?? null,
@@ -210,7 +213,7 @@ export const sessionQueryHandlers = {
           && !session_ids?.includes(callerSessionId)
           ? [callerSessionId]
           : undefined;
-        const results = await searchSessionEvents(runtime.db, {
+        const matches = await searchSessionEvents(runtime.db, {
           query,
           sessionIds: session_ids ?? null,
           excludeSessionIds,
@@ -223,6 +226,7 @@ export const sessionQueryHandlers = {
           signal: requestSignal,
         });
         assertRequestActive(requestSignal);
+        const results = await visibleSessionResults(options, matches);
         const sessionIds = [...new Set(results.map((result) => result.session_id))];
         const metadata = await runtime.db.getSessionSearchMetadata(sessionIds);
         assertRequestActive(requestSignal);

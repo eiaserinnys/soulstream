@@ -1,3 +1,4 @@
+import { visibleSessionResults } from "./owner_access.js";
 import { createHash } from "node:crypto";
 import { STATUS_CODES } from "node:http";
 import { errorResult, jsonResult, readOrchErrorEnvelopeText } from "@soulstream/mcp-contract";
@@ -75,7 +76,8 @@ const sessionSearchHandlers = {
       search_status?: { search?: { status?: string; reason?: string } } };
     const search = data.search_status?.search;
     const isPartial = search?.status === "partial";
-    const results = callerSessionId ? data.session_results.filter(r => r.session_id !== callerSessionId).slice(0, limit) : data.session_results;
+    const visible = await visibleSessionResults(options, data.session_results);
+    const results = callerSessionId ? visible.filter(r => r.session_id !== callerSessionId).slice(0, limit) : visible;
     return jsonResult({ query: args.query, status: isPartial ? "partial" : "complete", partial_reason: isPartial ? search.reason ?? null : null,
       results: results.map(result => ({ session_id: result.session_id, title: result.title, agent_name: result.agent_name,
         node_id: result.node_id, status: result.status, created_at: result.created_at, updated_at: result.updated_at,

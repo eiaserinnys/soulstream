@@ -41,6 +41,7 @@ type MenuState =
   | { target: V3ContextMenuTarget; kind: "folder"; folder: CatalogFolder };
 
 export function V3Navigation({
+  showPlanner = true,
   onSelectHome,
   homeSelected=false,
   folders,
@@ -62,6 +63,7 @@ export function V3Navigation({
   onReorderProjects,
   projectHasContents,
 }: {
+  showPlanner?: boolean;
   onSelectHome?():void;
   homeSelected?:boolean;
   folders: readonly CatalogFolder[];
@@ -201,10 +203,11 @@ export function V3Navigation({
       ref={surfaceRef}
       className="v3-navigation border border-glass-border glass-strong glass-chrome lg-rim"
       data-liquid-glass-webgl={webglActive ? "true" : undefined}
-      aria-label={t("sessions.plannerNavigation")}
+      aria-label={t(showPlanner ? "sessions.plannerNavigation" : "sessions.allFolders")}
     >
       <div className="v3-navigation-scroll" data-testid="v3-navigation-scroll">
       {onSelectHome?<><h2>{t("sessions.cards")}</h2><div className="v3-nav-list"><button type="button" className={homeSelected?"is-active":""} onClick={onSelectHome}><span className="v3-emoji" aria-hidden="true">▦</span><span>{t("sessions.allCards")}</span></button></div></>:null}
+      {showPlanner && <>
       <h2>{t("sessions.importantWork")}</h2>
       <DashboardDndProvider
         collisionDetection={pointerFirstCollisionDetection}
@@ -245,6 +248,7 @@ export function V3Navigation({
           ) : null}
         </div>
       </DashboardDndProvider>
+      </>}
 
       <h2>{t("sessions.allFolders")}</h2>
       <div className="v3-nav-list" data-testid="v3-all-projects">

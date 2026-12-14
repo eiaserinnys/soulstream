@@ -96,7 +96,7 @@ export const cardHandlers = {
         const authorizeFolder = async (folderId: string, suppliedActor: import("../cards/card_work_dispatch_service.js").DispatchWorkActor) => {
           if (suppliedActor.actorKind !== "agent" || suppliedActor.actorSessionId !== c.callerSessionId)
             throw Object.assign(new Error("Authenticated dispatch actor mismatch"), { statusCode: 403 });
-          await allowed(o.cards, o.cards.resolveAccess, folderId);
+          await allowed(o.cards, o.cards.resolveAccess, folderId, "edit");
         };
         if (hasCard && a.replace_assignee !== true && ["folder_id", "agent_id", "model_preset", "node_id"].some(key => translated[key] !== undefined))
           throw new Error("folder_id, agent_id, model_preset, node_id는 새 카드 생성에만 지정할 수 있습니다.");

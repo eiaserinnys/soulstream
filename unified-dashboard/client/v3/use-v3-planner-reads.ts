@@ -46,6 +46,7 @@ function bootSeededDependencies(dependencies: PlannerDataDependencies): PlannerD
 }
 
 export function usePlannerCollections({
+  enabled = true,
   api,
   dependencies,
   selectedProject,
@@ -54,6 +55,7 @@ export function usePlannerCollections({
   refreshKeys,
   notify,
 }: {
+  enabled?: boolean;
   api: PageApiClient;
   dependencies: PlannerDataDependencies;
   selectedProject: PageDto | null;
@@ -100,6 +102,7 @@ export function usePlannerCollections({
   ]);
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     const refreshKey = refreshKeys.starred;
     const orderRevision = starredOrderRevisionRef.current;
@@ -169,9 +172,10 @@ export function usePlannerCollections({
       }
     });
     return () => { active = false; };
-  }, [t, dependencies, notify, refreshKeys.starred]);
+  }, [enabled, t, dependencies, notify, refreshKeys.starred]);
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     setTodayData(beginPlannerLoad);
     void trackRead(loadTodayPlanner(dependencies)).then((data) => {
@@ -180,7 +184,7 @@ export function usePlannerCollections({
       if (active) setTodayData((current) => failPlannerLoad(current, folderErrorText(t, error)));
     });
     return () => { active = false; };
-  }, [t, dependencies, refreshKeys.daily, trackRead]);
+  }, [enabled, t, dependencies, refreshKeys.daily, trackRead]);
 
   const projects = useMemo(() => selectedProject ? [selectedProject] : [], [selectedProject]);
   const starredFolders = useMemo(() => {
@@ -197,15 +201,17 @@ export function usePlannerCollections({
   }, [selectedFolderId]);
 
   useEffect(() => {
+    if (!enabled) return;
     const data = project.data;
     if (!data) return;
     const recentFolders = recentFoldersRef.current;
     recentFolders.delete(data.folder.id);
     recentFolders.set(data.folder.id, data);
     if (recentFolders.size > RECENT_FOLDER_LIMIT) recentFolders.delete(recentFolders.keys().next().value!);
-  }, [project.data]);
+  }, [enabled, project.data]);
 
   useEffect(() => {
+    if (!enabled) return;
     if (!selectedProject || !selectedFolderId) return;
     let active = true;
     setSubfoldersLoadingMore(false);
@@ -225,7 +231,7 @@ export function usePlannerCollections({
       if (active) setProject((current) => failPlannerLoad(current, folderErrorText(t, error)));
     });
     return () => { active = false; };
-  }, [t, api, dependencies, mutationRefresh.project, projectPageRefreshKey, refreshKeys.project, selectedFolderId, selectedProject]);
+  }, [enabled, t, api, dependencies, mutationRefresh.project, projectPageRefreshKey, refreshKeys.project, selectedFolderId, selectedProject]);
 
   const { starredFoldersReordering, reorderStarredFolders } = useStarredFolderReorder({
     dependencies,
