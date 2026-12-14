@@ -69,6 +69,8 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLElement>(null);
   const rightRef = useRef<HTMLElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const pasDockRef = useRef<HTMLElement>(null);
   const rightCloseRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
@@ -276,9 +278,10 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         return false;
       },
     },
-    rootRef,
     leftRef,
     rightRef,
+    stripRef,
+    pasDockRef,
     canvasRef,
     hudRef,
     dialRef,
@@ -378,6 +381,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
 
         <ConstellationToolStrip
           ref={pasTriggerRef}
+          stripRef={stripRef}
           pasLabel={activePas?.display_name ?? activePas?.session_id ?? t("ui.constellationIndex.pasSection")}
           pasPickerOpen={pasPickerOpen}
           onTogglePasPicker={() => setPasPickerOpen((current) => !current)}
@@ -449,6 +453,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           showRuntimeStrips={pasChat.chatProps.showRuntimeStrips}
         />
         <ConstellationPasDock
+          ref={pasDockRef}
           resource={activePas}
           listing={pas}
           chat={pasChat}

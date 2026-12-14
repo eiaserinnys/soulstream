@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
 import { ArrowLeftRight, RefreshCw } from "lucide-react";
@@ -22,7 +22,9 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
   isAdmin,
   onCreate,
   onOpenCodingAgents,
+  ref,
 }: {
+  ref?: Ref<HTMLElement>;
   resource: PersistentSession | null;
   listing: ConstellationPasListing;
   chat: PasChatState;
@@ -103,7 +105,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
 
   if (!listing.loading && !listing.error && listing.sessions.length === 0 && listing.defaults) {
     return (
-      <div className="ci-pas-dock is-empty" data-camera-guard data-obstacle data-testid="ci-pas-dock" data-expanded="false">
+      <div ref={ref as Ref<HTMLDivElement>} className="ci-pas-dock is-empty" data-camera-guard data-obstacle data-testid="ci-pas-dock" data-expanded="false">
         <PersistentSessionEmptyState
           api={listing.api}
           defaults={listing.defaults}
@@ -117,7 +119,11 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
 
   return (
     <section
-      ref={dockRef}
+      ref={(node) => {
+        dockRef.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) ref.current = node;
+      }}
       className={`ci-pas-dock ci-dock${expanded ? " is-open" : ""}`}
       data-testid="ci-pas-dock"
       data-expanded={expanded ? "true" : "false"}

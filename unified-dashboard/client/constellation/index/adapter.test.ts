@@ -161,6 +161,38 @@ describe("constellation snapshot adapter", () => {
     expect(systems[0]!.sessions.find((session) => session.id === "s3")?.status).toBe("running");
   });
 
+  it("세션 400개 카드의 위성은 99개이고 실행·오류·고른 세션을 남기며 원래 순서를 지킨다", () => {
+    const sessions: SessionSummary[] = [];
+    for (let index = 0; index < 5; index += 1) {
+      sessions.push(summary(`run-${index}`, { cardId: "card-a", status: "running" }));
+    }
+    for (let index = 0; index < 2; index += 1) {
+      sessions.push(summary(`err-${index}`, { cardId: "card-a", status: "error" }));
+    }
+    const base = Date.UTC(2026, 11, 13, 12, 0, 0);
+    for (let index = 0; index < 393; index += 1) {
+      sessions.push(summary(`done-${index}`, { cardId: "card-a", updatedAt: new Date(base - index * 60_000).toISOString() }));
+    }
+    const selected = "done-300";
+
+    const systems = buildSystems(
+      [card({ id: "card-a" })],
+      sessions,
+      {},
+      { selectedSessionId: selected },
+    );
+    const ids = systems[0]!.sessions.map((session) => session.id);
+
+    expect(ids).toHaveLength(99);
+    expect(ids.filter((id) => id.startsWith("run-"))).toHaveLength(5);
+    expect(ids.filter((id) => id.startsWith("err-"))).toHaveLength(2);
+    expect(ids).toContain(selected);
+
+    const order = new Map(sessions.map((session, index) => [session.agentSessionId, index]));
+    const positions = ids.map((id) => order.get(id)!);
+    expect(positions).toEqual([...positions].sort((left, right) => left - right));
+  });
+
   it("첫 스냅샷과 상세로 늘어난 세션은 조용히 넘기고 카드 변화만 살아 있는 갱신으로 본다", () => {
     const base = buildSystems([card({ id: "a" })], [summary("s1", { cardId: "a" })], {});
     expect(classifySnapshotChange(null, base)).toBe("initial");

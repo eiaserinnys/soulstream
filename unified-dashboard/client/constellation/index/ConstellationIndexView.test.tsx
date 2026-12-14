@@ -420,6 +420,20 @@ describe("ConstellationIndexView", () => {
     expect(view.container.querySelector(".ci-loading")).toBeNull();
   });
 
+  it("카드 없는 세션의 글만 바뀐 갱신은 엔진을 다시 갱신하지 않는다", async () => {
+    const update = vi.spyOn(ConstellationEngine.prototype, "update");
+    await render(<ConstellationIndexView {...props()} />);
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+
+    const changed = sessions.map((session) => (
+      session.agentSessionId === "s-none"
+        ? { ...session, lastMessage: { type: "assistant_message" as const, preview: "카드 없는 새 글", timestamp: NOW } }
+        : session
+    ));
+    await rerender(<ConstellationIndexView {...props({ sessions: changed })} />);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
   it("상세로 늘어난 세션은 전환 없이 더하고, 뒤따르는 카드 변화는 등장 효과를 낸다", async () => {
     const update = vi.spyOn(ConstellationEngine.prototype, "update");
     await render(<ConstellationIndexView {...props()} />);

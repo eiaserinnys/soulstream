@@ -38,6 +38,17 @@ interface Exiting {
 
 const DURATION = 2400;
 
+function sameStructure(before: SystemSnapshot, after: SystemSnapshot): boolean {
+  if (before.sessions.length !== after.sessions.length) return false;
+  for (let index = 0; index < after.sessions.length; index += 1) {
+    const left = before.sessions[index]!;
+    const right = after.sessions[index]!;
+    if (left.id !== right.id) return false;
+    if ((left.parentId ?? null) !== (right.parentId ?? null)) return false;
+  }
+  return true;
+}
+
 export class ConstellationEngine {
   private readonly options: ConstellationEngineOptions;
   private readonly canvas: HTMLCanvasElement;
@@ -134,6 +145,7 @@ export class ConstellationEngine {
   update(snapshot: ConstellationSnapshot): void {
     const previous = this.snapshot;
     const plan = planTransitions(previous, snapshot.systems, { silent: !!snapshot.reconnect });
+    let sceneChanged = plan.transitions.length > 0;
     const oldWorld = new Map<string, number[]>();
     for (const model of this.models) {
       const slot = this.slots.get(model.system.cardId);
@@ -160,14 +172,26 @@ export class ConstellationEngine {
     }
 
     this.slots.update(snapshot.systems, this.time);
-    this.models = snapshot.systems.map(makeSystem);
+    const previousByCard = new Map((previous ?? []).map((system) => [system.cardId, system]));
+    const previousModels = new Map(this.models.map((model) => [model.system.cardId, model]));
+    this.models = snapshot.systems.map((system) => {
+      const model = previousModels.get(system.cardId);
+      const before = previousByCard.get(system.cardId);
+      if (model && before && sameStructure(before, system)) {
+        for (const node of model.flat) node.session = system.sessions[node.index]!;
+        model.system = system;
+        return model;
+      }
+      sceneChanged = true;
+      return makeSystem(system);
+    });
     this.snapshot = snapshot.systems;
     syncFx(this.models, this.starFx, this.nodeFx, this.exiting);
     this.hud.setModels(this.models, this.models.map((model) => model.system.state));
 
     if (this.selectedCardId) {
       const index = this.models.findIndex((model) => model.system.cardId === this.selectedCardId);
-      if (index < 0) this.selectIndex(-1, -1, false);
+      if (index < 0) this.selectIndex(-1, null, false);
       else this.selected = index;
     }
     if (this.selected >= 0 && this.hud.selected !== this.selected) this.hud.select(this.selected);
@@ -189,16 +213,15 @@ export class ConstellationEngine {
       this.eventCardId = transition.cardId;
       break;
     }
-    this.dirty = true;
+    this.dirty = sceneChanged || this.dirty;
   }
 
   select(cardId: string | null, sessionId: string | null = null, pas = false): void {
     const index = cardId ? this.models.findIndex((model) => model.system.cardId === cardId) : -1;
-    const session = index >= 0 && sessionId ? this.models[index]!.flat.findIndex((node) => node.id === sessionId) : -1;
-    this.selectIndex(pas ? this.models.length : index, session, false);
+    this.selectIndex(pas ? this.models.length : index, sessionId, false);
   }
 
-  private selectIndex(index: number, session: number, notify: boolean): void {
+  private selectIndex(index: number, sessionId: string | null, notify: boolean): void {
     const pas = index === this.models.length;
     const next = pas ? -1 : index >= 0 && index < this.models.length ? index : -1;
     const changed = next !== this.selected || pas !== this.pasSelected;
@@ -217,8 +240,11 @@ export class ConstellationEngine {
       this.hud.select(this.selected);
       this.hud.selectPas(pas);
     }
-    if (this.selected >= 0 && session >= 0) {
-      this.hud.planet = session;
+    const node = this.selected >= 0 && sessionId
+      ? this.models[this.selected]!.flat.find((item) => item.id === sessionId)
+      : undefined;
+    if (node) {
+      this.hud.planet = node.index;
       this.hud.lockStart = performance.now();
     }
     this.dirty = true;
@@ -226,23 +252,29 @@ export class ConstellationEngine {
       const model = this.models[this.selected];
       this.options.onSelect?.({
         cardId: model?.system.cardId ?? null,
-        sessionId: model && session >= 0 ? model.flat[session]!.id : null,
+        sessionId: node ? sessionId : null,
         pas,
       });
     }
   }
 
-  private emitHover(card: number, session: number, x?: number, y?: number): void {
+  private sessionIdAt(card: number, moon: number): string | null {
+    if (moon < 0) return null;
+    return this.models[card]?.flat.find((node) => node.index === moon)?.id ?? null;
+  }
+
+  private emitHover(card: number, sessionId: string | null, x?: number, y?: number): void {
+    const model = this.models[card];
+    const node = model && sessionId ? model.flat.find((item) => item.id === sessionId) : undefined;
     this.hud.hover = card;
-    this.hud.hotMoon = session;
+    this.hud.hotMoon = node ? node.index : -1;
     if (x !== undefined && y !== undefined) this.hoverAt = { x, y };
-    const key = `${card}|${session}`;
+    const key = `${card}|${sessionId}`;
     if (key !== this.hoverKey) this.dirty = true;
     this.hoverKey = key;
-    const model = this.models[card];
     this.options.onHover?.({
       cardId: model?.system.cardId ?? null,
-      sessionId: model && session >= 0 ? model.flat[session]!.id : null,
+      sessionId: node ? sessionId : null,
       pas: card === this.models.length,
       x: this.hoverAt?.x,
       y: this.hoverAt?.y,
@@ -255,7 +287,7 @@ export class ConstellationEngine {
   }
 
   resetView(): void {
-    this.selectIndex(-1, -1, true);
+    this.selectIndex(-1, null, true);
     this.camera.pas = false;
     this.camera.fly(true);
     this.dirty = true;
@@ -305,15 +337,15 @@ export class ConstellationEngine {
       hit: (event) => this.hit(event),
       hover: (i, j, x, y) => {
         this.hoverAt = x === undefined || y === undefined ? null : { x, y };
-        this.setHover(i, j);
+        this.setHover(i, this.sessionIdAt(i, j), x, y);
       },
-      select: (i, j) => this.selectIndex(i, j, true),
+      select: (i, j) => this.selectIndex(i, this.sessionIdAt(i, j), true),
       clear: () => {
         if (this.options.onEmptyClick?.()) {
           this.dirty = true;
           return;
         }
-        this.selectIndex(-1, -1, true);
+        this.selectIndex(-1, null, true);
       },
       onEmptyClick: this.options.onEmptyClick,
       hasSelection: () => this.selected >= 0,
@@ -339,9 +371,9 @@ export class ConstellationEngine {
     this.canvas.addEventListener("webglcontextrestored", () => this.retry(), { signal: this.abort.signal });
   }
 
-  private setHover(i: number, j: number): void {
-    if (i < 0 && this.hud.hover === i && this.hud.hotMoon === j) return;
-    this.emitHover(i, j);
+  private setHover(i: number, sessionId: string | null, x?: number, y?: number): void {
+    if (i < 0 && this.hud.hover === i && this.hud.hotMoon === -1) return;
+    this.emitHover(i, sessionId, x, y);
   }
 
   private hit(event: PointerEvent): { i: number; j: number } | null {
@@ -400,35 +432,31 @@ export class ConstellationEngine {
     if (!this.paused) this.time += dt;
     this.advance(now);
     const moving = this.camera.applyInertia(dt);
-
-    renderer.resize(this.canvas.clientWidth, this.canvas.clientHeight);
-    this.updateFrame(now);
-    this.hud.width = this.canvas.clientWidth;
-    this.hud.height = this.canvas.clientHeight;
-    this.hud.centerOffsetX = this.frame!.centerOffsetX;
-    this.hud.originY = this.frame!.originY;
-    this.hud.focal = this.frame!.focal;
-    this.hud.baseFocal = this.frame!.baseFocal;
-    this.hud.distance = this.frame!.distance;
-    this.hud.time = this.time;
-    this.hud.q = this.camera.q;
-    this.hud.basis = this.frame!.basis;
-    this.hud.zoom = this.camera.zoom;
-    const edges = this.options.getEdges?.();
-    this.hud.leftEdge = edges?.left ?? 0;
-    this.hud.rightEdge = edges?.right ?? this.hud.width;
-    this.hud.toolsBottom = edges?.top ?? 0;
-    this.hud.warpSpeed = this.frame!.warpSpeed;
-    this.hud.speed = Math.hypot(...this.camera.velocity);
-    this.hud.points = this.points;
-    this.hud.moons = this.moons;
-    this.hud.lens = this.frame!.lens;
-    this.hud.reduced = this.reduced;
-    this.hud.event = this.event ? { index: this.event.kind === "death" ? this.models.length : this.event.index, kind: this.event.kind, u: this.event.u, power: this.event.power } : null;
-    this.hud.protectRoutes = this.camera.protectRoutes;
+    this.hud.pulse(now);
     const busy = !this.paused || this.event || this.dirty || this.camera.busy() || moving || this.hud.clock.active || this.hud.hudPulse > 0 || now - this.hud.lockStart < this.hud.metrics.lockMs;
     if (busy) {
       this.dirty = false;
+      renderer.resize(this.canvas.clientWidth, this.canvas.clientHeight);
+      this.updateFrame(now);
+      this.hud.width = this.canvas.clientWidth;
+      this.hud.height = this.canvas.clientHeight;
+      this.hud.centerOffsetX = this.frame!.centerOffsetX;
+      this.hud.originY = this.frame!.originY;
+      this.hud.focal = this.frame!.focal;
+      this.hud.baseFocal = this.frame!.baseFocal;
+      this.hud.distance = this.frame!.distance;
+      this.hud.time = this.time;
+      this.hud.q = this.camera.q;
+      this.hud.basis = this.frame!.basis;
+      this.hud.zoom = this.camera.zoom;
+      this.hud.warpSpeed = this.frame!.warpSpeed;
+      this.hud.speed = Math.hypot(...this.camera.velocity);
+      this.hud.points = this.points;
+      this.hud.moons = this.moons;
+      this.hud.lens = this.frame!.lens;
+      this.hud.reduced = this.reduced;
+      this.hud.event = this.event ? { index: this.event.kind === "death" ? this.models.length : this.event.index, kind: this.event.kind, u: this.event.u, power: this.event.power } : null;
+      this.hud.protectRoutes = this.camera.protectRoutes;
       renderer.draw(this.frame!);
       this.hud.annotate(this.obstacles());
       this.camera.protectRoutes = this.hud.protectRoutes;
@@ -456,6 +484,9 @@ export class ConstellationEngine {
     const edges = this.options.getEdges?.();
     const leftEdge = edges?.left ?? 0;
     const rightEdge = edges?.right ?? width;
+    this.hud.leftEdge = leftEdge;
+    this.hud.rightEdge = rightEdge;
+    this.hud.toolsBottom = edges?.top ?? 0;
     const pasIndex = this.models.length;
     const selected = this.pasSelected ? pasIndex : this.selected;
     this.camera.pas = this.pasSelected;
@@ -475,7 +506,6 @@ export class ConstellationEngine {
     const renderPoints = allWorld.map(project);
     const model = this.models[this.selected];
     this.moons = model ? sessionPositions(model, this.world[this.selected]!, this.time).map((point) => project(point)) : [];
-    this.hud.pulse(now);
     updateFx(this.models, this.starFx, this.nodeFx, {
       selected: this.selected,
       hover: this.hud.hover,
@@ -528,7 +558,13 @@ export class ConstellationEngine {
   }
 
   private obstacles(): { x: number; y: number; rx: number; ry: number }[] {
-    return (this.options.getObstacles?.() ?? []).map((rect) => ({
+    const rects = [...(this.options.getObstacles?.() ?? [])];
+    const dial = this.hud.dial;
+    if (dial?.isConnected) {
+      const rect = dial.getBoundingClientRect();
+      rects.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+    }
+    return rects.map((rect) => ({
       x: (rect.left + rect.right) / 2,
       y: (rect.top + rect.bottom) / 2,
       rx: (rect.right - rect.left) / 2,

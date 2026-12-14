@@ -132,6 +132,38 @@ export function readout(button: HTMLElement, s: SessionSnapshot, heading: string
   button.setAttribute("aria-label", [heading, role, statusOf(s, text), sessionName(s), sessionMeta(s), s.message].join(" "));
 }
 
+const writeText = (node: Element | null | undefined, value: string) => {
+  if (!node) return;
+  const first = node.firstChild;
+  if (first && node.childNodes.length === 1 && first.nodeType === Node.TEXT_NODE) {
+    if (first.nodeValue !== value) first.nodeValue = value;
+    return;
+  }
+  if (node.textContent !== value) node.textContent = value;
+};
+
+export function refreshReadout(button: HTMLElement, s: SessionSnapshot, heading: string, text: HudText): void {
+  const block = button.querySelector(".readout");
+  if (!block) {
+    readout(button, s, heading, text);
+    return;
+  }
+  const head = block.firstElementChild;
+  const mark = head?.querySelector("em");
+  if (mark) {
+    if (mark.className !== s.status) mark.className = s.status;
+    writeText(mark, statusOf(s, text));
+  }
+  const name = heading || sessionName(s);
+  writeText(head?.querySelector("b"), name);
+  const meta = sessionMeta(s);
+  writeText(block.querySelector(".who"), meta);
+  writeText(block.querySelector(".last"), s.message);
+  const role = s.parentId ? text.roles.planet : text.roles.owner;
+  const aria = [heading, role, statusOf(s, text), sessionName(s), meta, s.message].join(" ");
+  if (button.getAttribute("aria-label") !== aria) button.setAttribute("aria-label", aria);
+}
+
 export function labelKinds(s: SessionSnapshot): { kind: string; tone: string } {
   const kind = s.parentId ? "moon" : "planet";
   const tone = s.status === "running" ? "var(--gem-amber)" : s.status === "error" ? "var(--gem-ruby)" : "var(--ar-ice)";

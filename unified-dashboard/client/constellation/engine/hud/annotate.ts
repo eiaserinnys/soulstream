@@ -36,7 +36,7 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
   const protectedLines: (OrbitTag | SpringTag)[] = hud.protectRoutes ? [...hud.orbits, ...tags] : hud.orbits;
   if (hud.protectRoutes) hud.protectRoutes--;
   for (const a of protectedLines) {
-    const line = a.corridor?.points;
+    const line = a.line.corridor?.points;
     if (!line) continue;
     for (let k = 1; k < line.length; k++) {
       const [x, y] = line[k - 1]!;
@@ -140,8 +140,9 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
     }
     placed.push(a);
     a.drawn = { i, x, y, rx, ry };
-    a.b.style.translate = `${x - a.b.offsetWidth / 2}px ${y - a.b.offsetHeight / 2}px`;
-    a.b.hidden = false;
+    const translate = `${x - a.b.offsetWidth / 2}px ${y - a.b.offsetHeight / 2}px`;
+    if (a.b.style.translate !== translate) a.b.style.translate = translate;
+    if (a.b.hidden) a.b.hidden = false;
   }
   if (!arranged) arrangeSessions(hud, obstacles, placed);
   callouts(hud, placed, obstacles);
@@ -159,7 +160,8 @@ function placeDial(hud: HudState): void {
   let text = `AZ ${azDeg}°  EL ${Math.round(el * 180 / Math.PI)}°  ×${mult.toFixed(2)}`;
   if (!hud.reduced) text += `  ${hud.event ? `${hud.text.events[hud.event.kind]}  ` : `φ ${String(Math.floor(hud.time * 4) % 360).padStart(3, "0")}`}`;
   if (dial.textContent !== text) dial.textContent = text;
-  dial.style.setProperty("--level", String(dialLevel(hud)));
+  const level = String(dialLevel(hud));
+  if (dial.style.getPropertyValue("--level") !== level) dial.style.setProperty("--level", level);
 }
 
 export function dialLevel(hud: Pick<HudState, "reduced" | "warpSpeed" | "hudPulse" | "event" | "speed" | "time">): number {

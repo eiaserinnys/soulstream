@@ -1,10 +1,10 @@
 import { ease, type Quat } from "../math";
-import type { SystemModel } from "../systems";
+import type { OrbitNode, SystemModel } from "../systems";
 import { TweenClock } from "../tween";
 import type { ConstellationState, HudText } from "../types";
 import { el, retire, svg } from "./dom";
 import { changeWire as changeWireOf } from "./callouts";
-import { readout, restingTag, type HudState, type OrbitTag, type SpringTag } from "./state";
+import { readout, refreshReadout, restingTag, statusTone, type HudState, type OrbitTag, type SpringTag } from "./state";
 import { instrument, readMetrics, type Instrument, type ScreenPoint } from "./instrument";
 import { arrangeSessions } from "./arrange";
 import { annotateHud } from "./annotate";
@@ -12,8 +12,8 @@ import { annotateHud } from "./annotate";
 export interface HudOptions {
   text: HudText;
   dialHost?: HTMLElement;
-  onSelect?: (card: number, session: number) => void;
-  onHover?: (card: number, session: number, x?: number, y?: number) => void;
+  onSelect?: (card: number, session: string | null) => void;
+  onHover?: (card: number, session: string | null, x?: number, y?: number) => void;
 }
 
 export class Hud implements HudState {
@@ -68,6 +68,7 @@ export class Hud implements HudState {
   speed = 0;
   dial: HTMLElement | null = null;
   private cardIds = "";
+  private orbitCardId: string | null = null;
   private readonly options: HudOptions;
   private orbitCleanups: (() => void)[] = [];
 
@@ -89,12 +90,12 @@ export class Hud implements HudState {
     pas.textContent = "PAS";
     pas.setAttribute("aria-label", "PAS");
     pas.onclick = () => {
-      this.options.onSelect?.(this.models.length, -1);
+      this.options.onSelect?.(this.models.length, null);
       this.lockStart = performance.now();
     };
     this.bindHover(pas, () => {
       this.hover = this.models.length;
-      return [this.hover, -1];
+      return [this.hover, null];
     });
     this.pasSpring = { ...this.instrumentFor(pas, "pas", "var(--gem-amber)"), ...restingTag(), i: 0, no: 0, active: false };
     this.dial = el("div", options.dialHost ?? host, "ci-dial", "");
@@ -111,14 +112,14 @@ export class Hud implements HudState {
     return [...this.springs, this.pasSpring];
   }
 
-  private bindHover(b: HTMLElement, enter: () => [number, number]): void {
+  private bindHover(b: HTMLElement, enter: () => [number, string | null]): void {
     const report = (event: MouseEvent) => this.options.onHover?.(...enter(), event.clientX, event.clientY);
     b.onmouseenter = report;
     b.onpointermove = report;
     b.onmouseleave = () => {
       this.hotMoon = -1;
       this.hover = -1;
-      this.options.onHover?.(-1, -1);
+      this.options.onHover?.(-1, null);
     };
   }
 
@@ -134,21 +135,25 @@ export class Hud implements HudState {
       if (!b) return;
       const state = model.system.state;
       const mark = b.firstElementChild;
-      if (mark) mark.className = `mark is-${state}`;
-      b.style.setProperty("--tag", `var(--st-${state})`);
+      const markClass = `mark is-${state}`;
+      if (mark && mark.className !== markClass) mark.className = markClass;
+      const tone = `var(--st-${state})`;
+      if (b.style.getPropertyValue("--tag") !== tone) b.style.setProperty("--tag", tone);
       b.classList.toggle("is-on", true);
       const title = model.system.title.replace(/^소울스트림 /, "");
       this.setFace(b, i, i === this.selected);
       const line = b.querySelector(".lines");
       if (line) {
         const num = line.querySelector(".num");
-        if (num) num.textContent = `#${model.system.no ?? ""} `;
+        const number = `#${model.system.no ?? ""} `;
+        if (num && num.textContent !== number) num.textContent = number;
         const textNode = [...line.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
-        if (textNode) textNode.textContent = title;
-        else line.append(title);
+        if (textNode) {
+          if (textNode.textContent !== title) textNode.textContent = title;
+        } else line.append(title);
       }
     });
-    if (this.selected >= 0) this.bindSessions(this.selected);
+    if (this.selected >= 0 && this.models[this.selected]) this.bindSessions(this.selected);
   }
 
   private rebuild(models: SystemModel[]): void {
@@ -193,23 +198,15 @@ export class Hud implements HudState {
     b.onclick = () => {
       const i = Number(b.dataset.i);
       if (Number.isFinite(i)) this.activate(i);
-      else if (b.dataset.j !== undefined && this.selected >= 0) {
-        this.options.onSelect?.(this.selected, Number(b.dataset.j));
-        this.lockStart = performance.now();
-      }
     };
     this.bindHover(b, () => {
-      if (b.dataset.j !== undefined) {
-        this.hotMoon = Number(b.dataset.j);
-        return [this.selected, this.hotMoon];
-      }
       this.hover = Number(b.dataset.i);
-      return [this.hover, -1];
+      return [this.hover, null];
     });
   }
 
   activate(i: number): void {
-    this.options.onSelect?.(i, -1);
+    this.options.onSelect?.(i, null);
     this.lockStart = performance.now();
   }
 
@@ -232,35 +229,69 @@ export class Hud implements HudState {
   }
 
   private bindSessions(index: number): void {
-    this.enteredAt = this.time;
-    this.removeOrbits();
-    const model = this.models[index]!;
-    for (let n = 0; n < model.flat.length; n++) {
-      const node = model.flat[n]!;
-      const s = node.session;
-      const b = el("button", el("li", this.labelsHost), "lbl orb is-on");
-      b.type = "button";
-      b.hidden = true;
-      b.dataset.j = String(node.index);
-      readout(b, s, "", this.text);
-      const tone = s.status === "running" ? "var(--gem-amber)" : s.status === "error" ? "var(--gem-ruby)" : "var(--ar-ice)";
-      const a = this.instrumentFor(b, node.depth > 1 ? "moon" : "planet", tone);
-      a.frame.dataset.j = String(node.index);
-      this.bindHover(b, () => {
-        this.hotMoon = node.index;
-        return [index, node.index];
-      });
-      b.onclick = () => {
-        this.options.onSelect?.(index, node.index);
-        this.lockStart = performance.now();
-      };
-      this.orbits.push({
-        ...a,
-        j: node.index,
-        node,
-        ...restingTag(),
-      });
+    const model = this.models[index];
+    if (!model) return;
+    if (this.orbitCardId !== model.system.cardId) {
+      this.removeOrbits();
+      this.orbitCardId = model.system.cardId;
     }
+    this.enteredAt = this.time;
+    this.syncSessions(model, index);
+  }
+
+  private syncSessions(model: SystemModel, cardIndex: number): void {
+    const wanted = new Set(model.flat.map((node) => node.id));
+    for (const a of [...this.orbits]) {
+      if (wanted.has(a.node.id)) continue;
+      this.orbits = this.orbits.filter((item) => item !== a);
+      this.showLabel(a, false);
+      a.frame.classList.add("absent");
+      retire(a.frame, this.reduced);
+      retire(a.line, this.reduced);
+      retire(a.b.parentElement, this.reduced);
+    }
+    const existing = new Map(this.orbits.map((a) => [a.node.id, a]));
+    for (const node of model.flat) {
+      const a = existing.get(node.id);
+      if (!a) {
+        this.orbits.push(this.createOrbit(cardIndex, node));
+        continue;
+      }
+      a.node = node;
+      if (a.j !== node.index) {
+        a.j = node.index;
+        a.b.dataset.j = String(node.index);
+        a.frame.dataset.j = String(node.index);
+      }
+      this.setOrbitFace(a, node);
+    }
+  }
+
+  private createOrbit(cardIndex: number, node: OrbitNode): OrbitTag {
+    const s = node.session;
+    const b = el("button", el("li", this.labelsHost), "lbl orb is-on");
+    b.type = "button";
+    b.hidden = true;
+    b.dataset.j = String(node.index);
+    b.dataset.sid = s.id;
+    readout(b, s, "", this.text);
+    const a = this.instrumentFor(b, node.depth > 1 ? "moon" : "planet", statusTone(s.status));
+    a.frame.dataset.j = String(node.index);
+    this.bindHover(b, () => {
+      this.hotMoon = node.index;
+      return [cardIndex, s.id];
+    });
+    b.onclick = () => {
+      this.options.onSelect?.(cardIndex, s.id);
+      this.lockStart = performance.now();
+    };
+    return { ...a, j: node.index, node, ...restingTag() };
+  }
+
+  private setOrbitFace(a: OrbitTag, node: OrbitNode): void {
+    const tone = statusTone(node.session.status);
+    if (a.b.style.getPropertyValue("--tag") !== tone) a.b.style.setProperty("--tag", tone);
+    refreshReadout(a.b, node.session, "", this.text);
   }
 
   removeOrbits(): void {
@@ -278,6 +309,7 @@ export class Hud implements HudState {
       Promise.allSettled([...a.frame.getAnimations(), ...a.b.getAnimations()].map((animation) => animation.finished)).then(remove);
     }
     this.orbits = [];
+    this.orbitCardId = null;
   }
 
   changeFace(index: number, owned: boolean): void {
@@ -305,9 +337,13 @@ export class Hud implements HudState {
     const heading = `#${no ?? ""} ${title}`;
     b.classList.toggle("is-sel", selected);
     b.classList.toggle("owned", selected && !!owner);
-    b.querySelector(".readout")?.remove();
-    if (selected && owner) readout(b, owner, heading, this.text);
-    else b.setAttribute("aria-label", heading);
+    if (selected && owner) {
+      if (b.querySelector(".readout")) refreshReadout(b, owner, heading, this.text);
+      else readout(b, owner, heading, this.text);
+    } else {
+      b.querySelector(".readout")?.remove();
+      if (b.getAttribute("aria-label") !== heading) b.setAttribute("aria-label", heading);
+    }
   }
 
   changeWire(a: Instrument): void {
@@ -316,11 +352,11 @@ export class Hud implements HudState {
 
   showLabel(a: SpringTag | OrbitTag, visible: boolean, linked = false): void {
     if (!visible || !linked) {
-      a.corridor = null;
+      a.line.corridor = null;
       a.tail?.el.remove();
       a.tail = null;
     }
-    a.b.hidden = !visible;
+    if (a.b.hidden !== !visible) a.b.hidden = !visible;
     a.line.classList.toggle("linked", visible && linked);
   }
 
@@ -334,9 +370,11 @@ export class Hud implements HudState {
 
   pulse(now: number): void {
     this.clock.step(now);
+    if (this.reduced) {
+      this.hudPulse = 0;
+      return;
+    }
     const u = Math.min(1, Math.max(0, (now - this.lockStart) / (this.metrics.lockMs || 140)));
-    const pulse = 0.68 * ease(u / 0.3) * (1 - ease((u - 0.3) / 0.7));
-    this.hudPulse = this.reduced ? 0 : Math.max(this.hudPulse * 0.7, pulse);
-    if (this.reduced) this.hudPulse = 0;
+    this.hudPulse = 0.68 * ease(u / 0.3) * (1 - ease((u - 0.3) / 0.7));
   }
 }

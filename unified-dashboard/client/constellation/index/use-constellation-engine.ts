@@ -51,14 +51,15 @@ export interface ConstellationEngineHost {
 }
 
 export function useConstellationEngine({
-  isMobile, hudText, host, rootRef, leftRef, rightRef, canvasRef, hudRef, dialRef, ready, cards, sessions, details, selection, layoutKey,
+  isMobile, hudText, host, leftRef, rightRef, stripRef, pasDockRef, canvasRef, hudRef, dialRef, ready, cards, sessions, details, selection, layoutKey,
 }: {
   isMobile: boolean;
   hudText: HudText;
   host: ConstellationEngineHost;
-  rootRef: RefObject<HTMLDivElement | null>;
   leftRef: RefObject<HTMLElement | null>;
   rightRef: RefObject<HTMLElement | null>;
+  stripRef: RefObject<HTMLElement | null>;
+  pasDockRef: RefObject<HTMLElement | null>;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   hudRef: RefObject<HTMLDivElement | null>;
   dialRef: RefObject<HTMLDivElement | null>;
@@ -84,20 +85,20 @@ export function useConstellationEngine({
     const canvas = canvasRef.current;
     const hud = hudRef.current;
     if (!canvas || !hud) return;
-    const rectOf = (selector: string) => rootRef.current?.querySelector(selector)?.getBoundingClientRect();
     const engine = new ConstellationEngine({
       canvas,
       hud,
       dialHost: dialRef.current ?? undefined,
       text: hudText,
       failure: failureText,
-      getObstacles: () => Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-obstacle]") ?? [])
+      getObstacles: () => [leftRef.current, stripRef.current, pasDockRef.current]
+        .filter((element): element is HTMLElement => !!element && element.isConnected)
         .map((element) => element.getBoundingClientRect())
         .map((rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })),
       getEdges: () => ({
         left: leftRef.current?.getBoundingClientRect().right ?? 0,
         right: rightRef.current?.getBoundingClientRect().left ?? document.documentElement.clientWidth,
-        top: rectOf(".ci-toolstrip")?.bottom ?? 0,
+        top: stripRef.current?.getBoundingClientRect().bottom ?? 0,
       }),
       onSelect: (target) => latest.current.onSelect(target),
       onHover: (target) => latest.current.onHover(target),
@@ -118,10 +119,14 @@ export function useConstellationEngine({
     engineRef.current?.setText(hudText, failureText);
   }, [failureText, hudText]);
 
-  const systems = useMemo(() => (ready ? buildSystems(cards, sessions, details) : null), [ready, cards, sessions, details]);
+  const systems = useMemo(() => (
+    ready
+      ? buildSystems(cards, sessions, details, { selectedSessionId: selection.sessionId, previous: previousSystems.current })
+      : null
+  ), [ready, cards, sessions, details, selection.sessionId]);
   useEffect(() => {
     const engine = engineRef.current;
-    if (!engine || !systems) return;
+    if (!engine || !systems || systems === previousSystems.current) return;
     engine.update(snapshotFor(systems, previousSystems.current));
     previousSystems.current = systems;
   }, [systems]);
@@ -133,34 +138,6 @@ export function useConstellationEngine({
   useEffect(() => {
     engineRef.current?.invalidate();
   }, [layoutKey]);
-
-  useEffect(() => {
-    if (isMobile) return;
-    const root = rootRef.current;
-    if (!root) return;
-    const sizes = new ResizeObserver(() => engineRef.current?.invalidate());
-    const observed = new Set<Element>();
-    const sync = () => {
-      const current = new Set(root.querySelectorAll("[data-obstacle]"));
-      for (const element of current) {
-        if (observed.has(element)) continue;
-        sizes.observe(element);
-        observed.add(element);
-      }
-      for (const element of observed) {
-        if (current.has(element)) continue;
-        sizes.unobserve(element);
-        observed.delete(element);
-      }
-    };
-    sync();
-    const mutations = new MutationObserver(sync);
-    mutations.observe(root, { childList: true, subtree: true });
-    return () => {
-      mutations.disconnect();
-      sizes.disconnect();
-    };
-  }, [isMobile, rootRef]);
 
   return { engineRef, systems };
 }
