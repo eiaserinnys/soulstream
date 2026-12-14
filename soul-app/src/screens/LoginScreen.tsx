@@ -22,6 +22,8 @@ export function LoginScreen({ previewProviders }: { previewProviders?: Provider[
   const serverUrl = useSettingsStore((s) => s.serverUrl);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [configLoading, setConfigLoading] = useState(true);
+  const [configAttempt, setConfigAttempt] = useState(0);
+  const [configFailed, setConfigFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,14 +35,16 @@ export function LoginScreen({ previewProviders }: { previewProviders?: Provider[
       return () => { active = false; };
     }
     setConfigLoading(true);
+    setConfigFailed(false);
+    setProviders([]);
     fetch(`${serverUrl}/api/auth/config`).then(async response => {
       if (!response.ok) throw new Error(translate('auth:authFailed'));
       return response.json();
     }).then(config => { if (active) setProviders(config.oidcProviders ?? []); })
-      .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : translate('auth:authFailed')); })
+      .catch(cause => { if (active) { setConfigFailed(true); setError(cause instanceof Error ? cause.message : translate('auth:authFailed')); } })
       .finally(() => { if (active) setConfigLoading(false); });
     return () => { active = false; };
-  }, [serverUrl, previewProviders]);
+  }, [serverUrl, previewProviders, configAttempt]);
 
   async function handleLogin(provider: Provider) {
     setLoading(true);
@@ -78,6 +82,9 @@ export function LoginScreen({ previewProviders }: { previewProviders?: Provider[
       ))}
       {!configLoading && providers.length === 0 && !error && <Text style={styles.error}>{translate('auth:noProviders')}</Text>}
       {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+      {configFailed && <GlassButton variant="primary" style={styles.btn} contentStyle={styles.buttonContent} onPress={() => { setError(null); setConfigAttempt(value => value + 1); }}>
+        {({ contentColor }) => <Text style={[styles.btnText, { color: contentColor }]}>{translate('auth:providers.retry')}</Text>}
+      </GlassButton>}
     </SafeAreaView>
   );
 }

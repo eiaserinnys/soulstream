@@ -1,0 +1,94 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdir, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+const output = process.env.OIDC_VISUAL_OUTPUT ?? resolve(process.cwd(), "../../..", ".local/artifacts/oidc-visual");
+const callback = "https://soul.example/api/auth/oidc/11111111-1111-4111-8111-111111111111/callback";
+
+async function mockApi(page: Page, authenticated: boolean) {
+  await page.route("**/api/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    const auth = { config: { authEnabled: true, passwordLoginEnabled: true, oidcProviders: [{ id: "example", name: "Example SSO" }] }, status: { authenticated, user: authenticated ? { email: "owner@example.com", name: "Owner", isAdmin: true } : null } };
+    if (path === "/api/health") return route.fulfill({ json: { healthy: true, ready: true, draining: false, build_id: "dev" } });
+    if (path === "/api/bootstrap") return route.fulfill({ json: { auth, minCacheSchemaVersion: 1, folders: { folders: [] } } });
+    if (path === "/api/auth/config") return route.fulfill({ json: auth.config });
+    if (path === "/api/auth/status") return route.fulfill({ json: auth.status });
+    if (path === "/api/admin/oidc-providers/new") return route.fulfill({ json: { id: "11111111-1111-4111-8111-111111111111", callbackUrl: callback } });
+    if (path === "/api/admin/oidc-providers") return route.fulfill({ json: { providers: [] } });
+    return route.fulfill({ json: { items: [], folders: [], nodes: [], sessions: [], cards: [], settings: {}, categories: [], create_defaults: { bootstrap_enabled: false, settings: { default_model: {} } } } });
+  });
+}
+
+test("login and provider settings render and operate at desktop and phone widths", async ({ browser }) => {
+  await mkdir(output, { recursive: true });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mockApi(page, false);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Sign in with Example SSO" })).toBeVisible();
+  await page.screenshot({ path: resolve(output, "login-wide.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Sign in with Example SSO" })).toBeVisible();
+  await page.screenshot({ path: resolve(output, "login-phone.png") });
+  await page.close();
+
+  const settings = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await settings.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mockApi(settings, true);
+  await settings.goto("/");
+  await settings.getByRole("button", { name: "Settings" }).click();
+  await settings.getByRole("button", { name: "Login", exact: true }).click();
+  const add = settings.getByRole("button", { name: "Add provider" });
+  await add.click();
+  const dialog = settings.getByRole("dialog", { name: "Add provider" });
+  await expect(dialog.getByTestId("oidc-callback-url")).toHaveText(callback);
+  await expect(dialog.getByLabel("Name", { exact: true })).toBeFocused();
+  await settings.keyboard.press("Tab");
+  await expect(dialog.getByLabel("Issuer URL", { exact: true })).toBeFocused();
+  await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+  expect(await settings.evaluate(() => navigator.clipboard.readText())).toBe(callback);
+  await settings.screenshot({ path: resolve(output, "settings-wide.png") });
+  await dialog.getByLabel("Name", { exact: true }).fill("Provider with a long descriptive name");
+  await settings.setViewportSize({ width: 390, height: 844 });
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Provider with a long descriptive name");
+  await expect.poll(() => settings.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await dialog.getByTestId("oidc-callback-url").evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Array.from(range.getClientRects()).every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1);
+  })).toBe(true);
+  await settings.screenshot({ path: resolve(output, "settings-phone.png") });
+  await settings.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
+  await add.click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Example");
+  await dialog.getByLabel("Issuer URL", { exact: true }).fill("https://issuer.example");
+  await dialog.getByLabel("Client ID", { exact: true }).fill("client");
+  await dialog.getByLabel("Client secret", { exact: true }).fill("secret");
+  await dialog.getByLabel("Client secret", { exact: true }).press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
+  await settings.close();
+
+  const failure = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await mockApi(failure, true);
+  let attempts = 0;
+  await failure.route("**/api/admin/oidc-providers", async route => {
+    attempts++;
+    if (attempts === 1) { await new Promise(resolveDelay => setTimeout(resolveDelay, 1200)); return route.fulfill({ status: 500 }); }
+    return route.fulfill({ json: { providers: [] } });
+  });
+  await failure.goto("/");
+  await failure.getByRole("button", { name: "Settings" }).click();
+  await failure.getByRole("button", { name: "Login", exact: true }).click();
+  await expect(failure.getByText("Loading providers…")).toBeVisible();
+  await failure.screenshot({ path: resolve(output, "settings-loading.png") });
+  await expect(failure.getByRole("button", { name: "Retry" })).toBeVisible();
+  await failure.screenshot({ path: resolve(output, "settings-error.png") });
+  await failure.getByRole("button", { name: "Retry" }).click();
+  await expect(failure.getByText("No providers configured.")).toBeVisible();
+  await failure.close();
+  await writeFile(resolve(output, "operations.md"), `# OIDC login visual operations\n\n| Check | Result | Evidence |\n| --- | --- | --- |\n| 14 Focus | Pass | Add opens the name input; Escape returns focus to Add. |\n| 15 Tab and Escape | Pass | Tab moves from Name to Issuer; Escape closes the dialog. |\n| 16 Narrow width | Pass | 390px viewport has no document overflow; callback wraps. |\n| 17 Errors | Pass | Loading and error screenshots captured; retry restores the empty list. |\n| 18 Resize | Pass | Name remains after resize from 1280px to 390px. |\n\n| Dialog | Open | Initial focus | Enter | Escape | Return focus |\n| --- | --- | --- | --- | --- | --- |\n| Provider editor | Add provider | Name | Submits | Close | Add provider |\n\nCommand: CHROME_PATH=/usr/bin/google-chrome corepack pnpm --filter @seosoyoung/unified-dashboard exec playwright test --config playwright.oidc.config.ts\n`);
+});

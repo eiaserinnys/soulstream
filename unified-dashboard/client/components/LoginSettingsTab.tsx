@@ -11,17 +11,19 @@ export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }
   const [form, setForm] = useState<Form | null>(null);
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const load = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const response = await request("/api/admin/oidc-providers", { credentials: "same-origin" });
       if (!response.ok) throw new Error(t("auth.providers.error"));
       setProviders((await response.json()).providers);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
+    } catch (cause) { setLoadFailed(true); setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
@@ -59,9 +61,9 @@ export function LoginSettingsTab({ request = fetch }: { request?: typeof fetch }
   };
   return <div className="flex min-h-[420px] flex-col gap-3">
     <div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">{t("auth.providers.title")}</h3><p className="text-xs text-muted-foreground">{t("auth.providers.description")}</p></div><Button size="sm" onClick={() => void create()}>{t("auth.providers.add")}</Button></div>
-    {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
+    {error && <div role="alert" className="text-sm text-destructive-foreground">{error}{loadFailed && <Button size="sm" variant="ghost" onClick={() => { setError(null); void load(); }}>{t("auth.providers.retry")}</Button>}</div>}
     <div className="overflow-x-auto rounded-floor border border-border"><Table><TableHeader><TableRow><TableHead>{t("auth.providers.name")}</TableHead><TableHead>{t("auth.providers.issuer")}</TableHead><TableHead>{t("auth.providers.enabled")}</TableHead><TableHead /></TableRow></TableHeader><TableBody>
-      {loading ? <TableRow><TableCell colSpan={4}><FrameLoading inline label={t("auth.providers.loading")} /></TableCell></TableRow> : providers.length === 0 ? <TableRow><TableCell colSpan={4}>{t("auth.providers.empty")}</TableCell></TableRow> : providers.map(provider => <TableRow key={provider.id}><TableCell>{provider.name}</TableCell><TableCell>{provider.issuer}</TableCell><TableCell>{provider.enabled ? "✓" : "—"}</TableCell><TableCell><Button variant="ghost" size="sm" onClick={() => { setEditing(true); setCopied(false); setForm({ ...provider, clientSecret: "" }); }}>{t("auth.providers.edit")}</Button><Button variant="ghost" size="sm" onClick={() => void remove(provider)}>{t("auth.providers.delete")}</Button></TableCell></TableRow>)}
+      {loading ? <TableRow><TableCell colSpan={4}><FrameLoading inline label={t("auth.providers.loading")} /></TableCell></TableRow> : loadFailed ? null : providers.length === 0 ? <TableRow><TableCell colSpan={4}>{t("auth.providers.empty")}</TableCell></TableRow> : providers.map(provider => <TableRow key={provider.id}><TableCell>{provider.name}</TableCell><TableCell>{provider.issuer}</TableCell><TableCell>{provider.enabled ? "✓" : "—"}</TableCell><TableCell><Button variant="ghost" size="sm" onClick={() => { setEditing(true); setCopied(false); setForm({ ...provider, clientSecret: "" }); }}>{t("auth.providers.edit")}</Button><Button variant="ghost" size="sm" onClick={() => void remove(provider)}>{t("auth.providers.delete")}</Button></TableCell></TableRow>)}
     </TableBody></Table></div>
     <Dialog open={form !== null} onOpenChange={open => { if (!open && !saving) setForm(null); }}><DialogPopup className="approved-dialog max-w-xl"><DialogHeader><DialogTitle>{t(editing ? "auth.providers.edit" : "auth.providers.add")}</DialogTitle><DialogDescription>{t("auth.providers.description")}</DialogDescription></DialogHeader><DialogPanel>
       {form && <form id="oidc-provider-form" onSubmit={event => void save(event)} className="space-y-4">

@@ -46,6 +46,17 @@ test('shows a retryable browser error', async () => {
   expect(screen.getByTestId('login-action').props.accessibilityState.disabled).toBe(false);
 });
 
+test('retries loading providers after a server error', async () => {
+  const fetchMock = jest.fn()
+    .mockResolvedValueOnce({ ok: false })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ oidcProviders: [{ id: 'provider', name: 'Example' }] }) });
+  global.fetch = fetchMock;
+  const screen = render(<LoginScreen />);
+  fireEvent.press(await screen.findByText('다시 시도'));
+  expect(await screen.findByTestId('login-action')).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
 test.each([
   ['phone/fontScale1', { width: 390, height: 844, scale: 3, fontScale: 1 }, 44],
   ['iPad/fontScale2', { width: 1024, height: 1366, scale: 2, fontScale: 2 }, 48],

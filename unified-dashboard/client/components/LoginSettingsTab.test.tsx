@@ -29,3 +29,19 @@ it("shows a callback URL before credentials are entered and preserves it when sa
     expect(sent.callbackUrl).toBe(callback);
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
+
+it("offers retry instead of an empty list when provider loading fails", async () => {
+  let fail = true;
+  const request = (async () => fail ? new Response(null, { status: 500 }) : Response.json({ providers: [] })) as typeof fetch;
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<LoginSettingsTab request={request} />));
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("등록된 제공자가 없습니다.");
+    fail = false;
+    const retry = Array.from(container.querySelectorAll("button")).find(button => button.textContent?.includes("다시 시도"));
+    await act(async () => { retry!.click(); await Promise.resolve(); });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain("등록된 제공자가 없습니다.");
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
