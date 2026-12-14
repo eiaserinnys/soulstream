@@ -1,4 +1,4 @@
-import { forwardRef, memo } from "react";
+import { forwardRef, memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { V3SessionPanel } from "../../v3/V3SessionPanel";
@@ -6,6 +6,7 @@ import { PersistentSessionWeeklyUsage } from "../../v3/PersistentSessionWeeklyUs
 import type { CatalogFolder, SessionReviewAcknowledgeResult, SessionSummary } from "@seosoyoung/soul-ui";
 import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
 import type { useUsageSummary } from "../../hooks/useUsageSummary";
+import { mergeRefs, useObstacleRef } from "./constellation-obstacles";
 
 export interface ConstellationSessionPaneProps {
   sessions: readonly SessionSummary[];
@@ -39,9 +40,11 @@ export const ConstellationSessionPane = memo(forwardRef<HTMLElement, Constellati
   onNextUsageNode,
 }, ref) {
   const { t } = useTranslation();
+  const obstacleRef = useObstacleRef<HTMLElement>();
+  const attach = useMemo(() => mergeRefs(ref, obstacleRef), [obstacleRef, ref]);
   return (
     <aside
-      ref={ref}
+      ref={attach}
       className={`ci-left${collapsed ? " is-collapsed" : ""}`}
       data-camera-guard
       data-obstacle

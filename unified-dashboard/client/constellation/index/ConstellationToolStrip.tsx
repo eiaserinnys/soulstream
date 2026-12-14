@@ -1,8 +1,9 @@
-import { forwardRef, type Ref } from "react";
+import { forwardRef, useMemo, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { DashboardIconCap, useAtomPublicUrl } from "@seosoyoung/soul-ui";
 import { ArrowLeftRight, Crosshair, FolderOpen, Gauge, House, MessageSquare, Minus, PanelRight, Pause, Play, Plus, Settings } from "lucide-react";
 import { AtomDashboardButton } from "../../v3/AtomDashboardButton";
+import { mergeRefs, useObstacleRef } from "./constellation-obstacles";
 
 const iconProps = { className: "size-[18px]", strokeWidth: 1.4, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
@@ -49,9 +50,11 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
 }, ref) {
   const { t } = useTranslation();
   const atomUrl = useAtomPublicUrl();
+  const obstacleRef = useObstacleRef<HTMLDivElement>();
+  const attachStrip = useMemo(() => mergeRefs(stripRef, obstacleRef), [obstacleRef, stripRef]);
   return (
     <div className="ci-toolstrip-slot">
-    <div ref={stripRef} className="ci-toolstrip" data-obstacle data-testid="ci-toolstrip" role="toolbar" aria-label={t("ui.constellationIndex.title")}>
+    <div ref={attachStrip} className="ci-toolstrip" data-obstacle data-testid="ci-toolstrip" role="toolbar" aria-label={t("ui.constellationIndex.title")}>
       <button type="button" className="ci-toolstrip-name" title={pasLabel} onClick={onTogglePasPicker} aria-expanded={pasPickerOpen} aria-haspopup="dialog">
         <span>{pasLabel}</span>
       </button>

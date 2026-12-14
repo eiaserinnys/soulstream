@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
 import { ArrowLeftRight, RefreshCw } from "lucide-react";
@@ -7,6 +7,7 @@ import { PersistentSessionChatView } from "../../v3/PersistentSessionChatView";
 import { PersistentSessionEmptyState } from "../../v3/PersistentSessionEmptyState";
 import type { PasChatState } from "./use-pas-chat";
 import type { ConstellationPasListing } from "./use-constellation-index-data";
+import { mergeRefs, useObstacleRef } from "./constellation-obstacles";
 
 const TOP_GAP = 24;
 
@@ -42,6 +43,13 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
   const composerAnchorRef = useRef<HTMLDivElement>(null);
   const [expandedTop, setExpandedTop] = useState<number | null>(null);
   const [inputBox, setInputBox] = useState<{ top: number; height: number } | null>(null);
+  const attachDock = useMemo(() => mergeRefs(dockRef, ref), [ref]);
+  const emptyObstacleRef = useObstacleRef<HTMLDivElement>();
+  const attachEmpty = useMemo(() => mergeRefs(ref, emptyObstacleRef), [emptyObstacleRef, ref]);
+  const headerObstacleRef = useObstacleRef<HTMLElement>();
+  const fullObstacleRef = useObstacleRef<HTMLDivElement>();
+  const bodyObstacleRef = useObstacleRef<HTMLDivElement>();
+  const inputObstacleRef = useObstacleRef<HTMLDivElement>();
 
   useLayoutEffect(() => {
     if (!expanded) {
@@ -105,7 +113,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
 
   if (!listing.loading && !listing.error && listing.sessions.length === 0 && listing.defaults) {
     return (
-      <div ref={ref as Ref<HTMLDivElement>} className="ci-pas-dock is-empty" data-camera-guard data-obstacle data-testid="ci-pas-dock" data-expanded="false">
+      <div ref={attachEmpty as Ref<HTMLDivElement>} className="ci-pas-dock is-empty" data-camera-guard data-obstacle data-testid="ci-pas-dock" data-expanded="false">
         <PersistentSessionEmptyState
           api={listing.api}
           defaults={listing.defaults}
@@ -119,11 +127,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
 
   return (
     <section
-      ref={(node) => {
-        dockRef.current = node;
-        if (typeof ref === "function") ref(node);
-        else if (ref) ref.current = node;
-      }}
+      ref={attachDock}
       className={`ci-pas-dock ci-dock${expanded ? " is-open" : ""}`}
       data-testid="ci-pas-dock"
       data-expanded={expanded ? "true" : "false"}
@@ -131,8 +135,8 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
       style={expanded && expandedTop !== null ? { top: `${expandedTop}px` } : undefined}
       onFocusCapture={listing.error ? undefined : () => onExpandedChange(true)}
     >
-      {expanded && <div className="ci-dock-obstacle is-full" data-obstacle aria-hidden="true" />}
-      <header className="ci-dock-head" data-camera-guard data-obstacle onClick={() => onExpandedChange(true)}>
+      {expanded && <div ref={fullObstacleRef} className="ci-dock-obstacle is-full" data-obstacle aria-hidden="true" />}
+      <header ref={headerObstacleRef} className="ci-dock-head" data-camera-guard data-obstacle onClick={() => onExpandedChange(true)}>
         <button type="button" className="ci-dock-name" onClick={onPick} title={t("ui.constellationIndex.pasPicker")}>
           {resource?.display_name ?? resource?.session_id ?? t("ui.constellationIndex.pasSection")}
         </button>
@@ -163,9 +167,9 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
           />
         )}
       </div>
-      {!expanded && !cardDetailOpen && <div className="ci-dock-obstacle is-body" data-obstacle aria-hidden="true" />}
+      {!expanded && !cardDetailOpen && <div ref={bodyObstacleRef} className="ci-dock-obstacle is-body" data-obstacle aria-hidden="true" />}
       {!expanded && cardDetailOpen && inputBox && (
-        <div className="ci-dock-obstacle is-input" data-obstacle aria-hidden="true"
+        <div ref={inputObstacleRef} className="ci-dock-obstacle is-input" data-obstacle aria-hidden="true"
           style={{ top: inputBox.top, height: inputBox.height }} />
       )}
     </section>

@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
 import { PersistentSessionChoiceRow } from "../../v3/PersistentSessionEntry";
 import type { ConstellationPasListing } from "./use-constellation-index-data";
+import { mergeRefs, useObstacleRef } from "./constellation-obstacles";
 
 export function ConstellationPasPicker({ listing, selectedPasId, onPick, onClose }: {
   listing: ConstellationPasListing;
@@ -12,6 +13,8 @@ export function ConstellationPasPicker({ listing, selectedPasId, onPick, onClose
 }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
+  const obstacleRef = useObstacleRef<HTMLDivElement>();
+  const attach = useMemo(() => mergeRefs(ref, obstacleRef), [obstacleRef]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -29,7 +32,7 @@ export function ConstellationPasPicker({ listing, selectedPasId, onPick, onClose
   }, [listing.loading, listing.sessions.length]);
 
   return (
-    <div ref={ref} className="ci-pas-popover" data-obstacle data-testid="ci-pas-popover" role="dialog" aria-label={t("ui.constellationIndex.pasPicker")}>
+    <div ref={attach} className="ci-pas-popover" data-obstacle data-testid="ci-pas-popover" role="dialog" aria-label={t("ui.constellationIndex.pasPicker")}>
       <h2 className="ci-panel-title">{t("ui.constellationIndex.pasSection")}</h2>
       {listing.loading ? <p className="ci-note">{t("ui.constellationIndex.loadingPas")}</p>
         : listing.error ? <div className="ci-note" role="alert"><p>{t("ui.constellationIndex.pasFailed")}</p><Button variant="outline" onClick={listing.retry}>{t("ui.constellationIndex.retry")}</Button></div>

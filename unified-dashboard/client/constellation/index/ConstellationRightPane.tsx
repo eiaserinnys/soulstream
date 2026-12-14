@@ -1,4 +1,4 @@
-import { forwardRef, memo, type RefObject } from "react";
+import { forwardRef, memo, useMemo, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCheck, ChevronRight, X } from "lucide-react";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -15,6 +15,7 @@ import type { usePersistentSessionCard } from "../../v3/use-persistent-session-c
 import type { usePersistentSessionFiles } from "../../v3/use-persistent-session-screen-parts";
 import { useScopedSessionChat } from "./use-scoped-session-chat";
 import { ConstellationPasDetail, ConstellationPasHead } from "./ConstellationPasDetail";
+import { mergeRefs, useObstacleRef } from "./constellation-obstacles";
 
 interface TaskControl {
   membership: ReturnType<typeof useCardMembership>;
@@ -63,6 +64,8 @@ export function escapeCardWorkspace(pane: HTMLElement | null): boolean {
 
 export const ConstellationRightPane = memo(forwardRef<HTMLElement, ConstellationRightPaneProps>(function ConstellationRightPane(props, ref) {
   const { t } = useTranslation();
+  const obstacleRef = useObstacleRef<HTMLElement>();
+  const attach = useMemo(() => mergeRefs(ref, obstacleRef), [obstacleRef, ref]);
   const {
     open, onToggleOpen, closeRef, selectedCardId, selectedSessionId, selectedSessionSummary,
     pasSelected, activePas, cards, sessions, hudText, folders, email, onConnectionError, isNodeConnected, card,
@@ -92,7 +95,7 @@ export const ConstellationRightPane = memo(forwardRef<HTMLElement, Constellation
   if (!open) return null;
 
   return (
-    <aside ref={ref} className="ci-right" data-camera-guard data-obstacle data-testid="ci-inspector" aria-label={t("ui.constellationIndex.inspector")}>
+    <aside ref={attach} className="ci-right" data-camera-guard data-obstacle data-testid="ci-inspector" aria-label={t("ui.constellationIndex.inspector")}>
       {!selectedCardId && !(filesOpen && !pasSelected && !selectedSessionId) && <div className="ci-right-head">
         {pasSelected ? (
           <ConstellationPasHead activePas={activePas} sessions={sessions} />

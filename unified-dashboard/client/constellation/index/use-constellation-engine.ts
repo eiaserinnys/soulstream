@@ -4,6 +4,7 @@ import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { SessionSummary } from "@seosoyoung/soul-ui";
 import { ConstellationEngine, type HudText, type SpotlightTarget, type SystemSnapshot } from "../engine";
 import { buildSystems, snapshotFor } from "./adapter";
+import type { ObstacleRegistry } from "./constellation-obstacles";
 
 const OVERLAY = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],dialog[open]';
 
@@ -51,7 +52,7 @@ export interface ConstellationEngineHost {
 }
 
 export function useConstellationEngine({
-  isMobile, hudText, host, leftRef, rightRef, stripRef, pasDockRef, canvasRef, hudRef, dialRef, ready, cards, sessions, details, selection, layoutKey,
+  isMobile, hudText, host, leftRef, rightRef, stripRef, obstacles, canvasRef, hudRef, dialRef, ready, cards, sessions, details, selection, layoutKey,
 }: {
   isMobile: boolean;
   hudText: HudText;
@@ -59,7 +60,7 @@ export function useConstellationEngine({
   leftRef: RefObject<HTMLElement | null>;
   rightRef: RefObject<HTMLElement | null>;
   stripRef: RefObject<HTMLElement | null>;
-  pasDockRef: RefObject<HTMLElement | null>;
+  obstacles: ObstacleRegistry;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   hudRef: RefObject<HTMLDivElement | null>;
   dialRef: RefObject<HTMLDivElement | null>;
@@ -91,10 +92,7 @@ export function useConstellationEngine({
       dialHost: dialRef.current ?? undefined,
       text: hudText,
       failure: failureText,
-      getObstacles: () => [leftRef.current, stripRef.current, pasDockRef.current]
-        .filter((element): element is HTMLElement => !!element && element.isConnected)
-        .map((element) => element.getBoundingClientRect())
-        .map((rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })),
+      getObstacles: () => obstacles.rects(),
       getEdges: () => ({
         left: leftRef.current?.getBoundingClientRect().right ?? 0,
         right: rightRef.current?.getBoundingClientRect().left ?? document.documentElement.clientWidth,
@@ -111,7 +109,6 @@ export function useConstellationEngine({
       engineRef.current = null;
       engine.dispose();
     };
-    // The engine is rebuilt only when the desktop/mobile boundary changes; text updates in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMobile]);
 

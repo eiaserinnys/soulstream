@@ -798,4 +798,33 @@ describe("ConstellationIndexView", () => {
     expect(useDashboardStore.getState().activeSessionKey).toBeNull();
     expect(useDashboardStore.getState().activeSessionSummary).toBeNull();
   });
+
+  it("PAS 고르기 창을 열면 장애물에 그 창 사각형이 더해지고 닫으면 빠지며, 정지 중 PAS 도크를 펼치면 다시 그리기가 불린다", async () => {
+    const update = vi.spyOn(ConstellationEngine.prototype, "update");
+    const invalidate = vi.spyOn(ConstellationEngine.prototype, "invalidate");
+    await render(<ConstellationIndexView {...props()} />);
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    const engine = update.mock.instances[0] as unknown as {
+      options: { getObstacles(): Array<{ left: number; top: number; right: number; bottom: number }> };
+    };
+    expect(invalidate).toHaveBeenCalled();
+
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-pas-picker"]')!.click());
+    const popover = view.container.querySelector<HTMLElement>('[data-testid="ci-pas-popover"]');
+    expect(popover).not.toBeNull();
+    vi.spyOn(popover!, "getBoundingClientRect").mockReturnValue({
+      left: 11, top: 22, right: 33, bottom: 44, width: 22, height: 22, x: 11, y: 22, toJSON: () => ({}),
+    } as DOMRect);
+    expect(engine.options.getObstacles()).toContainEqual({ left: 11, top: 22, right: 33, bottom: 44 });
+
+    await press("Escape");
+    expect(view.container.querySelector('[data-testid="ci-pas-popover"]')).toBeNull();
+    expect(engine.options.getObstacles()).not.toContainEqual({ left: 11, top: 22, right: 33, bottom: 44 });
+
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-pause"]')!.click());
+    invalidate.mockClear();
+    await act(async () => view.container.querySelector<HTMLElement>('[data-testid="ci-pas-dock"]')!.click());
+    expect(view.container.querySelector('[data-testid="ci-pas-dock"]')?.getAttribute("data-expanded")).toBe("true");
+    expect(invalidate).toHaveBeenCalled();
+  });
 });
