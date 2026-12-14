@@ -1,3 +1,4 @@
+import { SHELL_COMMAND_DENY_SOURCE } from "./command_deny_source.js";
 import { SHELL_COMMAND_ALLOW_SOURCE } from "./command_allow_source.js";
 import { PROCESS_KILL_DENIAL_SOURCE } from "./process_kill_denial.js";
 
@@ -27,41 +28,7 @@ ${SHELL_COMMAND_ALLOW_SOURCE}
 
 ${PROCESS_KILL_DENIAL_SOURCE}
 
-function stripPrefixes(segment) {
-  let rest = segment.trimStart();
-  for (;;) {
-    const match = rest.match(/^(?:sudo|env)(?:\s+-\S*)*(?=\s|$)/)
-      ?? rest.match(/^[A-Za-z_][A-Za-z0-9_]*\+?=(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s'"\\])*(?=\s|$)/)
-      ?? rest.match(/^(?:command|exec|nohup|time|!)(?=\s|$)/);
-    if (!match) return rest;
-    rest = rest.slice(match[0].length).trimStart();
-  }
-}
-
-function deniedRule(rules, text) {
-  for (const segment of withoutHeredocBodies(text).split(/\n|\r|&&|\|\||\$\(|[;|&\u0060()]/)) {
-    const rest = stripPrefixes(segment);
-    const nested = rest.match(/^(?:bash|sh|zsh)\s+-[a-z]*c\s+(['"])([\s\S]*)$/);
-    if (nested) {
-      const end = nested[2].lastIndexOf(nested[1]);
-      const rule = deniedRule(rules, end < 0 ? nested[2] : nested[2].slice(0, end));
-      if (rule) return rule;
-    }
-    const command = rest.replace(/\s+/g, " ").trim();
-    const normalizedGit = rest.replace(
-      /^git(?:\s+(?:-[Cc]\s+|--(?:git-dir|work-tree)=)(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s'"\\])+|\s+(?:--no-pager|-P)(?=\s|$))+(?=\s|$)/,
-      "git",
-    ).replace(/\s+/g, " ").trim();
-    if (!command) continue;
-    const candidates = [command, normalizedGit].flatMap(value => [value, value.replace(/["']+$/, "").trimEnd()]);
-    for (const rule of rules) {
-      if (candidates.some(value => value === rule.command || (rule.prefix && value.startsWith(rule.command + " ")))) {
-        return rule;
-      }
-    }
-  }
-  return undefined;
-}
+${SHELL_COMMAND_DENY_SOURCE}
 
 try {
   const policy = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));

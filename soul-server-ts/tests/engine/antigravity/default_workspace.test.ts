@@ -60,6 +60,42 @@ function runRawHook(command: string, input: string) {
 function hookInput(name: string, args: object) { return { toolCall: { name, args } }; }
 
 describe("Antigravity default workspace", () => {
+  it("enforces tool and Bash denials without a restricted allowlist", async () => {
+    const f = fixture();
+    await run(f.engine, { disallowedTools: ["Edit", "Write", "NotebookEdit", "Bash(crontab:*)", "Bash(echo blocked)"] });
+    expect(existsSync(join(f.overlay, "policy.json"))).toBe(true);
+    const gate = config(f.overlay, "hooks.json")["soulstream-session"].PreToolUse[0].hooks[0].command;
+    for (const tool of ["write_file", "write_to_file", "edit_file", "replace_file_content", "multi_replace_file_content", "notebook_edit"]) {
+      expect(runHook(gate, hookInput(tool, { Path: "/tmp/example" })).decision).toBe("deny");
+    }
+    for (const command of ["crontab -l", "echo ok && (crontab -l)", "bash -c 'echo blocked'"]) {
+      expect(runHook(gate, hookInput("run_command", { CommandLine: command })).decision).toBe("deny");
+    }
+    expect(runHook(gate, hookInput("run_command", { CommandLine: "echo blocked later" })).decision).toBe("allow");
+    expect(runHook(gate, hookInput("view_file", { Path: "/tmp/example" })).decision).toBe("allow");
+    expect(runHook(gate, hookInput("call_mcp_tool", { ServerName: "soulstream", ToolName: "get_card" })).decision).toBe("allow");
+    await f.engine.close();
+  });
+
+  it.each([["Bash(crontab:*)", "allow"], ["Bash", "deny"]])(
+    "applies %s to shell calls in a restricted workspace", async (rule, unrelatedDecision) => {
+      const f = fixture(true);
+      await run(f.engine, { allowedTools: ["Bash"], disallowedTools: [rule] });
+      const gate = config(f.overlay, "hooks.json")["soulstream-session"].PreToolUse[0].hooks[0].command;
+      expect(runHook(gate, hookInput("run_command", { CommandLine: "crontab -l" })).decision).toBe("deny");
+      expect(runHook(gate, hookInput("run_command", { CommandLine: "echo ok" })).decision).toBe(unrelatedDecision);
+      await f.engine.close();
+    },
+  );
+
+  it("leaves MCP-only denials to the gateway in unrestricted sessions", async () => {
+    const f = fixture();
+    await run(f.engine, { disallowedTools: ["mcp__soulstream__get_card"] });
+    expect(config(f.overlay, "hooks.json")["soulstream-session"].PreToolUse).toBeUndefined();
+    expect(existsSync(join(f.overlay, "policy.json"))).toBe(false);
+    await f.engine.close();
+  });
+
   it("orders the workspace outside representative profile trees and falls back for late CWDs", () => {
     const state = "/home/user/migration/prod-state/runner/session";
     for (const cwd of ["/home/user/workspace", "/home/user/migration/production-staging/config/agent-workspaces/agent-u", "/home/user/workspace/.projects/worktree"]) {

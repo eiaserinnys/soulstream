@@ -106,7 +106,7 @@ export async function writeAntigravityDefaultWorkspace(options: WorkspaceOptions
   const internalServerName = (options.resolvedMcpServers ?? []).find(
     server => isSoulstreamInternalMcpServer({ name: server.name, type: server.type }),
   )?.name;
-  const policy = options.allowedTools && computeAntigravityToolPolicy({
+  const policy = computeAntigravityToolPolicy({
     allowedTools: options.allowedTools, disallowedTools: options.disallowedTools, agentId: options.agentId,
     internalServerName,
   });
@@ -114,7 +114,7 @@ export async function writeAntigravityDefaultWorkspace(options: WorkspaceOptions
     const match = /^Agent\(([^)]+)\)$/.exec(item.trim());
     return match ? [match[1]!] : [];
   }));
-  const subagents = policy?.definitionTools.includes("invoke_subagent")
+  const subagents = policy.definitionTools.includes("invoke_subagent")
     ? (await readClaudeSubagentDefinitions(options.profileWorkspaceDir, options.logger)).filter(agent => !deniedAgents.has(agent.name))
     : [];
   const listings = subagents.map(agent => ({ name: agent.name, description: agent.description }));
@@ -141,10 +141,10 @@ export async function writeAntigravityDefaultWorkspace(options: WorkspaceOptions
   await privateFile(startPath, START_HOOK);
   const hookConfig = JSON.stringify({ parentConversationFile: options.parentConversationFile, chunks: files, subagents: subagentFiles });
   const hooks: Record<string, unknown> = { SessionStart: [{ type: "command", command: command(process.execPath, startPath, hookConfig), timeout: 10 }] };
-  if (policy) {
+  if (options.allowedTools || policy.gate.deniedTools.length || policy.gate.deniedCommands.length) {
     const policyPath = join(directory, "policy.json");
     const gatePath = join(directory, "tool-gate.cjs");
-    await privateFile(policyPath, JSON.stringify({ ...policy.gate, allowedTools: policy.definitionTools,
+    await privateFile(policyPath, JSON.stringify({ ...policy.gate, allowedTools: options.allowedTools ? policy.definitionTools : undefined,
       subagents: listings.map(entry => entry.name), parentConversationFile: options.parentConversationFile,
       protectedPaths: options.protectedPaths,
       subagentTools: [...new Set(subagents.flatMap(agent => antigravitySubagentTools(agent.tools)))] }, null, 2));
