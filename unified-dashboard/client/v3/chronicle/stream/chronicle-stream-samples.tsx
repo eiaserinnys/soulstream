@@ -1,4 +1,4 @@
-import type { CardComment, CardDetail, CardLinkedSession, CardNowHistoryEntry, CardQuestion, CardReport, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import type { CardCheckItem, CardComment, CardDetail, CardLinkedSession, CardItemEvidence, CardNowHistoryEntry, CardQuestion, CardReport, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardTimeline } from "../../CardTimeline";
 import { reviewCard } from "../../components-review-fixtures";
 
@@ -69,6 +69,24 @@ const detail: CardDetail = {
   ],
 };
 
+const picture = (url: string, label: string): CardItemEvidence => ({ type: "image", url, label }); // i18n-ignore: 검토 페이지 표본 자료
+const itemReport = (id: number, title: string, reportedAt: string, evidence: CardItemEvidence[], revisions: CardCheckItem["revisions"] = []): CardCheckItem => ({
+  id, title, state: "done", result: "확인한 결과를 두 줄까지 보여 줍니다. 긴 결과는 여기서 줄임 처리됩니다.", // i18n-ignore: 검토 페이지 표본 자료
+  evidence, caveat: null, rev: revisions.length + 1, confirmed: null, fixOpen: 0, reopened: null, from: null,
+  createdAt: "2026-10-02T08:00:00Z", reportedAt, display: "reported", revisions,
+});
+const itemDetail: CardDetail = {
+  ...detail,
+  card: { ...card, items: [
+    itemReport(1, "빠른 이동 줄의 상태 칩", "2026-10-02T09:10:00Z", // i18n-ignore: 검토 페이지 표본 자료
+      [picture("/image-viewer-screen.png", "화면"), picture("/system-portrait.png", "초상"), picture("/icon-512.png", "아이콘"), picture("/image-viewer-screen.png", "화면")], // i18n-ignore: 검토 페이지 표본 자료
+      [{ rev: 1, result: "첫 판 결과입니다.", evidence: [picture("/icon-192.png", "아이콘")], caveat: null, reportedAt: "2026-10-02T08:40:00Z" }]), // i18n-ignore: 검토 페이지 표본 자료
+    itemReport(2, "항목 보고 줄의 증거 띠", "2026-10-02T09:11:00Z", // i18n-ignore: 검토 페이지 표본 자료
+      [picture("/system-portrait.png", "초상"), picture("/image-viewer-screen.png", "화면")]), // i18n-ignore: 검토 페이지 표본 자료
+    itemReport(3, "확인 항목으로 돌아가기", "2026-10-02T09:40:00Z", [picture("/icon-512.png", "아이콘")]), // i18n-ignore: 검토 페이지 표본 자료
+  ] },
+};
+
 const statuses: Array<{ label: string; status: "idle" | "loading" | "error" }> = [
   { label: "이전 기록 남음", status: "idle" }, // i18n-ignore: 검토 페이지 표본 자료
   { label: "이전 기록 불러오는 중", status: "loading" }, // i18n-ignore: 검토 페이지 표본 자료
@@ -84,5 +102,12 @@ export function ChronicleStreamSamples() {
           olderHistory={{ total: detail.nowHistory!.length + 7, cursor: "stream-sample-cursor", status, onLoad() {} }}/>
       </div>
     </section>)}
+    <section className="v3-chronicle-stream-samples" data-stream-sample="item-report">
+      <div className="v3-chronicle-stream-samples-label">{/* i18n-ignore: 검토 페이지 표본 자료 */}항목 보고 줄</div>
+      <div className="v3-chronicle-stream-samples-scroll" data-chronicle-scroll>
+        <CardTimeline card={itemDetail.card} detail={itemDetail} portraitUrl="/system-portrait.png" userPortraitUrl={null} pending={false}
+          onRevealItem={()=>{}}/>
+      </div>
+    </section>
   </div>;
 }

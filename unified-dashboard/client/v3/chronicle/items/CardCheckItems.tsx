@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { memo, useCallback, useEffect, useRef, useState, type MouseEventHandler } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEventHandler } from "react";
 import { Check } from "lucide-react";
 import { useInternalLinkClick } from "@seosoyoung/soul-ui";
 import type { CardCheckItem, CardItemEvidence } from "@seosoyoung/soul-ui/cards/card-types";
@@ -15,10 +15,11 @@ import { comparisonPair, itemRevisions, selectedRevision } from "./chronicle-ite
 import "../../v3-card-check-items.css";
 import "../../v3-card-chronicle-items.css";
 
-export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChange, onTargetItem, onOpenImage, readOnly = false }: {
+export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChange, onTargetItem, onOpenImage, readOnly = false, revealRequest }: {
   items?: readonly CardCheckItem[] | null; pendingConfirmations?: Readonly<Record<number, boolean>>;
   onConfirmChange(itemId: number, confirmed: boolean): void | Promise<void>; onTargetItem(itemId: number): void;
   onOpenImage?(src: string, alt: string, attachment?: ChatAttachmentItem): void; readOnly?: boolean;
+  revealRequest?: { id: number; token: number } | null;
 }) {
   const { t } = useTranslation();
   const internalLinkClick = useInternalLinkClick();
@@ -32,7 +33,10 @@ export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChan
   const [groupExpanded, setGroupExpanded] = useState(false);
   const [lightbox, setLightbox] = useState<{ itemId: number; rev: number } | null>(null);
   const [lightboxCompare, setLightboxCompare] = useState(false);
+  const [revealTick, setRevealTick] = useState(0);
+  const pendingReveal = useRef<number | null>(null);
   const { openSelections, close, image, attachments } = useCardEvidenceViewer();
+  const root = useRef<HTMLDivElement>(null);
   const latest = useRef({ items: current, onConfirmChange, onTargetItem, onOpenImage, expandedIds, internalLinkClick });
   latest.current = { items: current, onConfirmChange, onTargetItem, onOpenImage, expandedIds, internalLinkClick };
   const summary = summarizeCardItems(current, pendingConfirmations);
@@ -42,6 +46,31 @@ export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChan
     setInitialConfirmedIds(new Set(current.filter(item => item.display === "confirmed").map(item => item.id)));
     setExpandedIds(new Set(current.filter(isInitiallyExpanded).map(item => item.id)));
   }, [current]);
+  useEffect(() => {
+    if (!revealRequest) return;
+    const { id } = revealRequest;
+    setExcludedFromGroup(existing => existing.has(id) ? new Set([...existing].filter(value => value !== id)) : existing);
+    setGroupExpanded(true);
+    setExpandedIds(existing => existing.has(id) ? existing : new Set(existing).add(id));
+    pendingReveal.current = id;
+    setRevealTick(current => current + 1);
+  }, [revealRequest]);
+  useLayoutEffect(() => {
+    const id = pendingReveal.current;
+    if (id === null) return;
+    pendingReveal.current = null;
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => {
+      const row = root.current?.querySelector<HTMLElement>(`[data-item-id="${id}"]`);
+      if (!row) return;
+      row.querySelector<HTMLElement>(".v3-chronicle-item-title")?.focus({ preventScroll: true });
+      const scroller = row.closest<HTMLElement>("[data-chronicle-scroll]");
+      if (!scroller) { row.scrollIntoView?.({ block: "center" }); return; }
+      const hostRect = scroller.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      scroller.scrollTop += rect.top - hostRect.top - (scroller.clientHeight - rect.height) / 2;
+    }));
+    return () => cancelAnimationFrame(frame);
+  }, [revealTick]);
   useEffect(() => {
     const reopened = current.filter(item => initialConfirmedIds.has(item.id) && item.display !== "confirmed" && !excludedFromGroup.has(item.id));
     if (!reopened.length) return;
@@ -111,7 +140,7 @@ export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChan
       onOpenEvidence={(rev, entry) => openEvidence(viewerItem.id, rev, entry)} />,
   } : undefined;
   return <>
-    <div className="v3-card-check-items" data-testid="card-check-items" data-active-count={summary.activeCount} data-confirmed-count={summary.confirmedCount}>
+    <div ref={root} className="v3-card-check-items" data-testid="card-check-items" data-active-count={summary.activeCount} data-confirmed-count={summary.confirmedCount}>
       {current.length === 0 ? <p className="v3-detail-empty">{t("cards.noCheckItems")}</p> : <>
         {current.filter(item => !groupedIds.has(item.id)).map(renderItem)}
         {grouped.length ? <section className="v3-card-confirmed-group" data-testid="confirmed-items-group">

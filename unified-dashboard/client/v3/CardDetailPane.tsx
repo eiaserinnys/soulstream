@@ -18,6 +18,7 @@ import { cardDependencyStatus } from "./CardActions";
 import { cardDependencyStopReason } from "../../../packages/wire-schema/src/card_dependency_display";
 import { useCardDetailController } from "./chronicle/useCardDetailController";
 import { ChronicleNow } from "./chronicle/ChronicleNow";
+import { ChronicleJumpBar } from "./chronicle/ChronicleJumpBar";
 import { ChronicleMenu } from "./chronicle/ChronicleMenu";
 import { ChronicleTitle } from "./chronicle/ChronicleTitle";
 import type { CardDetail } from "@seosoyoung/soul-ui/cards/card-types";
@@ -35,7 +36,7 @@ export type CardDetailPaneProps={cardId:string;folders:readonly CatalogFolder[];
 export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneProps) {
  const model=useCardDetailController(props);
  if(!model.ready)return model.error?<div className="v3-detail-section v3-card-detail-error" role="alert">{model.error}<Button variant="outline" onClick={()=>void useCardStore.getState().loadCard(model.cardId,model.t).catch(()=>undefined)}>{model.t("cards.retry")}</Button></div>:<div className="v3-detail-pane v3-card-detail border border-glass-border glass-strong glass-chrome lg-rim"><FrameLoading label={model.t("cards.loadingCards")}/></div>;
- const {t,cardId,card,detail,olderHistory,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,openQuestionEntries,hasQuestionDraft,selectQuestion,appendQuestion,jumpToQuestion,jumpRequest,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations}=model;
+ const {t,cardId,card,detail,olderHistory,error,execution,scroll,trackScroll,stopFollowing,dock,surface,webglActive,stopFollowingOnInteraction,sampleDetail,sampleUpload,uploadUrl,upload,nodeId,portrait,user,sessionIds,initialSessionId,onOpenSession,openQuestions,openQuestion,openQuestionEntries,hasQuestionDraft,selectQuestion,appendQuestion,jumpToQuestion,jumpRequest,newReports,sessionsOpen,setSessionsOpen,revealItemRequest,jumpToStart,jumpToNow,followLatest,revealItem,decideQuestion,folders,statusPicker,statusControl,decision,pending,allChecked,startable,actionLabel,confirmItem,chooseTargetItem,updateSample,decide,snooze,composer,targetItemId,setTargetItemId,targetItem,validTarget,clearQuestionTarget,questionTarget,focusRequestForCard,requestFocus,sentNotice,followSent,submit,pendingConfirmations}=model;
  const dependencies=card.dependsOn??[];
  const dependencyRows=(met:boolean)=>dependencies.filter(dep=>dep.met===met).map(dep=><Button key={dep.id} variant="outline" className="v3-card-dependency-row" data-unmet={!dep.met||undefined} data-stopped={cardDependencyStopReason(dep)!==null||undefined} onClick={()=>props.onOpenCard?.(dep.id)}><span className="v3-card-dependency-number">{dep.number==null?"":`#${dep.number}`}</span><span className="v3-card-dependency-title">{dep.title}</span><StatusChip tone={cardDependencyStatus(dep,t).tone} label={cardDependencyStatus(dep,t).label}/><ChevronRight className="h-4 w-4" aria-hidden="true"/></Button>);
  const targetPosition=validTarget?openQuestions.findIndex(question=>question.id===validTarget.questionId):-1;
@@ -54,6 +55,8 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
     <ChronicleMenu key={cardId} card={card} detail={detail} control={statusControl} sampleExecution={props.sampleExecution} sessionIds={sessionIds} initialSessionId={initialSessionId} onOpenSession={onOpenSession} onSnooze={snooze} portrait={portrait} userPortrait={user?.picture}/>
    </div>
   </header>
+  <ChronicleJumpBar card={card} detail={detail} newReports={newReports} sessionsOpen={sessionsOpen}
+    onStatus={jumpToStart} onSessions={()=>jumpToNow(true)} onNow={()=>jumpToNow(false)} onLatest={followLatest}/>
   {execution&&execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error" data-v3-selectable-content="true">{execution.message}</p>:null}
   {error&&detail?<div role="alert" className="v3-card-error v3-card-detail-error" data-v3-selectable-content="true">{error}</div>:null}
   <div className="v3-detail-scroll v3-card-panel-scroll v3-detail-gutter" ref={scroll} data-chronicle-scroll
@@ -73,14 +76,14 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
      </details>:null}
      {!card.assigneeSessionId?<CardExecutionSettings assignment={sampleDetail?dialoguesAssignment:undefined} card={card} folders={folders} onSave={statusControl.saveSettings}/>:null}
     </header>
-    {detail?<ChronicleNow key={cardId} detail={detail} onOpenSession={props.onOpenSessionById}/>:<section className="v3-chronicle-now" data-testid="chronicle-now">
+    {detail?<ChronicleNow key={cardId} detail={detail} onOpenSession={props.onOpenSessionById} expanded={sessionsOpen} onExpandedChange={setSessionsOpen}/>:<section className="v3-chronicle-now" data-testid="chronicle-now">
      {error?<div role="alert" className="v3-chronicle-load-error">
       <span data-v3-selectable-content="true">{error}</span>
       <Button variant="outline" onClick={()=>void useCardStore.getState().loadCard(cardId,t).catch(()=>undefined)}>{t("cards.retry")}</Button>
      </div>:<FrameLoading inline label={t("cards.loadingCards")}/>}
     </section>}
-    <section className="v3-detail-section" data-chronicle-items><div className="v3-detail-section-head"><h2>{t("cards.checkItems")}</h2><span>{card.items?.length??0}</span></div><CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem}/></section>
-    <section className="v3-detail-section" data-chronicle-timeline><div className="v3-detail-section-head"><h2>{t("cards.chronicleProgress")}</h2></div>{detail?.progressLoading?<FrameLoading label={t("cards.loadingCards")}/>:<CardTimeline key={cardId} card={card} detail={detail} olderHistory={olderHistory} portraitUrl={portrait} userPortraitUrl={user?.picture??""} onOpenSessionById={props.onOpenSessionById} detailQuestions activeQuestionId={openQuestion?.id??null} onAppendQuestion={appendQuestion} jumpRequest={jumpRequest}/>}</section>
+    <section className="v3-detail-section" data-chronicle-items><div className="v3-detail-section-head"><h2>{t("cards.checkItems")}</h2><span>{card.items?.length??0}</span></div><CardCheckItems key={cardId} items={card.items} pendingConfirmations={pendingConfirmations} onConfirmChange={confirmItem} onTargetItem={chooseTargetItem} revealRequest={revealItemRequest}/></section>
+    <section className="v3-detail-section" data-chronicle-timeline><div className="v3-detail-section-head"><h2>{t("cards.chronicleProgress")}</h2></div>{detail?.progressLoading?<FrameLoading label={t("cards.loadingCards")}/>:<CardTimeline key={cardId} card={card} detail={detail} olderHistory={olderHistory} portraitUrl={portrait} userPortraitUrl={user?.picture??""} onOpenSessionById={props.onOpenSessionById} onRevealItem={revealItem} detailQuestions activeQuestionId={openQuestion?.id??null} onAppendQuestion={appendQuestion} jumpRequest={jumpRequest}/>}</section>
     <div className="v3-chronicle-floaters-slot" data-chronicle-floaters-slot/>
    </div>
   </div>

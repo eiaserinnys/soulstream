@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, NodeBadge, ProfileAvatar, SessionModelPresetBadge, StatusChip, getSessionStatusLabel, useAgentPortraitUrlResolver } from "@seosoyoung/soul-ui";
 import type { CardDetail, CardLinkedSession } from "@seosoyoung/soul-ui/cards/card-types";
-import { ChevronDown, UserRound } from "lucide-react";
+import { ChevronDown, ChevronUp, UserRound } from "lucide-react";
 import { isOpenCardQuestion } from "../CardQuestionBlock";
 
 type Node = { session: CardLinkedSession; children: Node[] };
@@ -19,9 +19,11 @@ function sessionTree(detail:CardDetail):Node[] {
  roots.sort((a,b)=>Number(b.session.sessionId===root)-Number(a.session.sessionId===root));
  return roots;
 }
-export function ChronicleNow({detail,onOpenSession}:{detail:CardDetail;onOpenSession?(id:string):void}) {
+export function ChronicleNow({detail,onOpenSession,expanded:expandedProp,onExpandedChange}:{detail:CardDetail;onOpenSession?(id:string):void;expanded?:boolean;onExpandedChange?(open:boolean):void}) {
  const {t}=useTranslation();
- const [expanded,setExpanded]=useState(false);
+ const [internalExpanded,setInternalExpanded]=useState(false);
+ const expanded=expandedProp??internalExpanded;
+ const toggleExpanded=()=>{const next=!expanded;if(expandedProp===undefined)setInternalExpanded(next);onExpandedChange?.(next);};
  const resolvePortrait=useAgentPortraitUrlResolver();
  const tree=useMemo(()=>sessionTree(detail),[detail]);
  const sessions=[...detail.sessions,...(detail.descendantSessions??[])];
@@ -50,7 +52,7 @@ export function ChronicleNow({detail,onOpenSession}:{detail:CardDetail;onOpenSes
  </div>);
  return <section className="v3-chronicle-now" data-testid="chronicle-now" data-my-turn={hasQuestion||undefined}>
   <div className="v3-chronicle-now-line">{hasRunning?<span className="v3-chronicle-live" aria-label={t("cards.status.running")}/>:null}<strong data-chronicle-now-label>{t(hasQuestion?"cards.chronicleMyTurn":"cards.now")}</strong><span className="v3-chronicle-now-text" data-v3-selectable-content="true">{detail.card.now?.text}</span></div>
-  {count?<button type="button" className="v3-chronicle-who" data-chronicle-tree-toggle aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}><span className="v3-chronicle-identity">{identity(head)}</span><span className="v3-chronicle-more">{count>1?t("cards.chronicleOthers",{count:count-1}):t("cards.chronicleTree")}<ChevronDown className="size-4" aria-hidden="true"/></span></button>
+  {count?<button type="button" className="v3-chronicle-who" data-chronicle-tree-toggle aria-expanded={expanded} onClick={toggleExpanded}><span className="v3-chronicle-identity">{identity(head)}</span><span className="v3-chronicle-more">{count>1?t("cards.chronicleOthers",{count:count-1}):t("cards.chronicleTree")}{expanded?<ChevronUp className="size-4" aria-hidden="true"/>:<ChevronDown className="size-4" aria-hidden="true"/>}</span></button>
     :<div className="v3-chronicle-who"><span className="v3-chronicle-identity">{identity(head)}</span></div>}
   {expanded&&tree.length?<div className="v3-chronicle-tree" role="group" aria-label={t("cards.chronicleTree")}>{render(tree)}</div>:null}
  </section>;

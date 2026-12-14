@@ -13,19 +13,13 @@ export function StreamSeam({ remaining, status, onLoad }: { remaining: number; s
   </div>;
 }
 
-export function StreamFloaters({ latest, newReports, collapsible, onLatest, onCollapseAll }: {
-  latest: boolean;
-  newReports: number;
+export function StreamFloaters({ collapsible, onCollapseAll }: {
   collapsible: boolean;
-  onLatest(): void;
   onCollapseAll(): void;
 }) {
   const { t } = useTranslation();
-  if (!latest && newReports === 0 && !collapsible) return null;
+  if (!collapsible) return null;
   return <div className="v3-card-stream-floaters" data-stream-floaters>
-    {newReports > 0
-      ? <button type="button" className="v3-card-stream-chip" data-stream-new-reports onClick={onLatest}>{t("cards.chronicleStreamNewReports", { count: newReports })}</button>
-      : latest ? <button type="button" className="v3-card-stream-chip" data-stream-latest onClick={onLatest}>{t("cards.chronicleStreamLatest")}</button> : null}
-    {collapsible ? <button type="button" className="v3-card-stream-chip" data-stream-collapse-all aria-expanded="true" onClick={onCollapseAll}>{t("cards.chronicleStreamCollapseAll")}</button> : null}
+    <button type="button" className="v3-card-stream-chip" data-stream-collapse-all aria-expanded="true" onClick={onCollapseAll}>{t("cards.chronicleStreamCollapseAll")}</button>
   </div>;
 }
