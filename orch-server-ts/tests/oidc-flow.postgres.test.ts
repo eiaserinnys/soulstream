@@ -68,9 +68,10 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
       for (const code of ["unverified", "unknown", "disabled"]) expect((await login(code)).headers.location).toBe("/?error=no_user");
       expect(String((await login("verified")).headers["set-cookie"])).toContain("token:alice@example.com");
       expect(String((await login("later")).headers["set-cookie"])).toContain("token:alice@example.com");
-      const rows = await db.sql`SELECT last_login_at FROM user_identities WHERE issuer = ${issuer} AND subject = 'alice'`;
+      const rows = await db.sql`SELECT last_login_at, user_id FROM user_identities WHERE issuer = ${issuer} AND subject = 'alice'`;
       expect(rows).toHaveLength(1);
       expect(rows[0]?.last_login_at).toBeTruthy();
+      expect(rows[0]?.user_id).toBe(String(alice!.id));
       expect(callbacks).toEqual(Array(5).fill(callback));
       for (const code of ["edovFalse", "edovMissing"]) expect((await login(code, entra)).headers.location).toBe("/?error=no_user");
       expect((await login("edov")).headers.location).toBe("/?error=no_user");
@@ -82,8 +83,8 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
         const cookies = (start.headers['set-cookie'] as string[]).map(value => value.split(';')[0]).join('; ');
         return app.inject({ url: `/api/auth/oidc/${provider.id}/callback?code=${code}&state=${authorize.searchParams.get('state')}`, headers: { ...headers, cookie: `${headers.cookie}; ${cookies}` } });
       };
-      expect((await link('second', 'verified')).headers.location).toBe('/?error=identity_in_use');
-      expect((await link('second', 'explicit')).headers.location).toBe('/?account_linked=1');
+      expect((await link('second', 'verified')).headers.location).toBe('/?account_link=in_use');
+      expect((await link('second', 'explicit')).headers.location).toBe('/?account_link=success');
       expect((await db.sql`SELECT user_id FROM user_identities WHERE subject = 'explicit'`)[0]?.user_id).toBe(String(second!.id));
     } finally { await app.close(); }
   });

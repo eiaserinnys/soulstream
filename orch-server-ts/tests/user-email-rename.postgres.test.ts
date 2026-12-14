@@ -10,6 +10,8 @@ import { createSessionOwnerResolver } from "../src/session/session_owner.js";
 import Fastify from "fastify";
 import { registerOidcRoutes } from "../src/auth/oidc_routes.js";
 import { createOidcProviderRepository } from "../src/auth/oidc_provider_repository.js";
+import { createLiveAuthenticatedUserResolvers } from "../src/runtime/live_authenticated_user_resolver.js";
+import type { FastifyRequest } from "fastify";
 
 describe("email rename ownership", () => {
   let db: IsolatedPostgres;
@@ -55,6 +57,11 @@ describe("email rename ownership", () => {
     expect((await db.sql`SELECT owner_email FROM recurring_jobs`)[0]?.owner_email).toBe('first@example.com');
     expect((await db.sql`SELECT owner_email FROM webhook_subscriptions`)[0]?.owner_email).toBe('first@example.com');
     expect((await jwt.verifyToken(token))?.email).toBe('first@example.com');
+    const authenticated = createLiveAuthenticatedUserResolvers({ jwt, isActiveUser: async (email, uid) => {
+      const rows = await db.sql`SELECT id FROM users WHERE email = ${email} AND disabled = false`;
+      return !!rows[0] && String(rows[0].id) === uid;
+    } });
+    expect((await authenticated.resolveUser({ headers: { cookie: `soul_dashboard_auth=${token}` } } as FastifyRequest))?.email).toBe('first@example.com');
     const resolveOwner = createSessionOwnerResolver({
       getSession: async () => ({ metadata: { caller_info: { source: 'browser', email: 'owner@local' } } }),
       resolveOwnerAlias: emails.resolveOwnerEmail,

@@ -12,5 +12,5 @@ const request: typeof fetch = async (input, init) => {
 };
 
 export function LoginSettingsReviewSample() {
-  return <LoginSettingsTab request={request} />;
+  return <LoginSettingsTab request={request} userEmail="owner@local" isAdmin onEmailChanged={async () => {}} />;
 }
