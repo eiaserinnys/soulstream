@@ -23,7 +23,7 @@ export async function startOidcLogin(provider: OidcProviderCredentials, callback
   return { url: url.href, verifier, state };
 }
 
-export async function finishOidcLogin(provider: OidcProviderCredentials, callbackUrl: string, currentUrl: URL, verifier: string, state: string, options?: oidc.DiscoveryRequestOptions) {
+export async function finishOidcLogin(provider: OidcProviderCredentials, callbackUrl: string, currentUrl: URL, verifier: string, state: string, options?: oidc.DiscoveryRequestOptions, onUserInfoError?: (error: unknown) => void) {
   const config = await configuration(provider, options);
   const tokens = await oidc.authorizationCodeGrant(config, currentUrl, {
     pkceCodeVerifier: verifier,
@@ -32,10 +32,11 @@ export async function finishOidcLogin(provider: OidcProviderCredentials, callbac
   }, { redirect_uri: callbackUrl });
   const claims = tokens.claims();
   if (!claims?.sub) throw new Error("OIDC ID token has no subject");
-  const userInfo = (!claims.email || claims.email_verified === undefined) && tokens.access_token
-    && config.serverMetadata().userinfo_endpoint
-    ? await oidc.fetchUserInfo(config, tokens.access_token, claims.sub)
-    : undefined;
+  let userInfo: Awaited<ReturnType<typeof oidc.fetchUserInfo>> | undefined;
+  if ((!claims.email || claims.email_verified === undefined) && tokens.access_token && config.serverMetadata().userinfo_endpoint) {
+    try { userInfo = await oidc.fetchUserInfo(config, tokens.access_token, claims.sub); }
+    catch (error) { onUserInfoError?.(error); }
+  }
   return {
     subject: claims.sub,
     email: typeof userInfo?.email === "string" ? userInfo.email : typeof claims.email === "string" ? claims.email : undefined,

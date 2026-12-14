@@ -22,7 +22,8 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const callbacks: string[] = [];
     const fetcher: typeof fetch = async (input, init) => {
-      if (String(input).endsWith("/.well-known/openid-configuration")) return Response.json({ issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/jwks`, response_types_supported: ["code"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"] });
+      if (String(input).endsWith("/.well-known/openid-configuration")) return Response.json({ issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, userinfo_endpoint: `${issuer}/userinfo`, jwks_uri: `${issuer}/jwks`, response_types_supported: ["code"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"] });
+      if (String(input) === `${issuer}/userinfo`) return new Response("unavailable", { status: 503 });
       if (String(input) !== `${issuer}/token`) throw new Error("unexpected issuer request");
       const body = new URLSearchParams(String(init?.body));
       callbacks.push(body.get("redirect_uri") ?? "");

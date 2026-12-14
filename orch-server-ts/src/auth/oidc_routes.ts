@@ -127,7 +127,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     try {
       const base = await callbackOrigin(request);
       const callback = oidcCallbackUrl(base, provider.id);
-      const claims = await finishOidcLogin(provider, callback, new URL(request.url, base), cookies[verifierCookie], cookies[stateCookie], options.clientOptions);
+      const claims = await finishOidcLogin(provider, callback, new URL(request.url, base), cookies[verifierCookie], cookies[stateCookie], options.clientOptions, error => request.log.warn({ err: error }, "OIDC userinfo failed"));
       const email = await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
       if (!email) return reply.redirect("/?error=no_user");
       const token = await options.jwt.issueToken({ email, name: claims.name ?? "" });
