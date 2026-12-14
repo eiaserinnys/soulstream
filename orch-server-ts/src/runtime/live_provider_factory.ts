@@ -273,11 +273,10 @@ export function createLiveOrchestratorProviderBundle(
       const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
       return user && !user.disabled ? user.id ?? null : null;
     },
-    resolveUserEmail: async id => {
-      if (!dbSqlResolver) return null;
+    ...(dbSqlResolver ? { resolveUserEmail: async (id: string) => {
       const rows = await (await dbSqlResolver.resolveSql())`SELECT email FROM users WHERE id = ${id} AND disabled = FALSE`;
       return rows[0] ? String(rows[0].email) : null;
-    },
+    } } : {}),
   });
   const authorizeUser = createActiveAuthUserAuthorizer(dbCatalogRepository.adminUsersRepository);
   let oauthAccessTokenResolver: OAuthAccessTokenResolver | undefined;

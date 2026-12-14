@@ -558,10 +558,10 @@ for (const width of [1280, 1440, 390]) {
     const container = sample.locator('[data-slot="table-container"]');
     expect(await container.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     if (width === 390) {
-      await expect(sample.getByText("Example SSO")).toBeVisible();
-      await expect(sample.getByText("Entra Company")).toBeVisible();
+      await expect(table.getByText("Example SSO")).toBeVisible();
+      await expect(table.getByText("Entra Company")).toBeVisible();
       for (const name of ["Example SSO", "Entra Company"]) {
-        expect(await sample.getByText(name).evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await table.getByText(name).evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       }
       expect((await issuer.boundingBox())!.width).toBeGreaterThan(80);
     }

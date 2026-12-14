@@ -7,11 +7,10 @@ import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres
 import { createLiveAuthJwtHelper } from "../src/runtime/live_auth_route_provider.js";
 import { configWith } from "./orch_test_config.js";
 import { createSessionOwnerResolver } from "../src/session/session_owner.js";
-import Fastify from "fastify";
+import Fastify, { type FastifyRequest } from "fastify";
 import { registerOidcRoutes } from "../src/auth/oidc_routes.js";
 import { createOidcProviderRepository } from "../src/auth/oidc_provider_repository.js";
 import { createLiveAuthenticatedUserResolvers } from "../src/runtime/live_authenticated_user_resolver.js";
-import type { FastifyRequest } from "fastify";
 
 describe("email rename ownership", () => {
   let db: IsolatedPostgres;

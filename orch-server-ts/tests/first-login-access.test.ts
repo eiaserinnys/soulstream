@@ -141,9 +141,10 @@ describe("local owner row", () => {
     await createLocalOwnerEnsurer({ resolveSql: async () => sql })();
 
     expect(statements).toEqual([
-      "INSERT INTO users (email, display_name, is_admin) VALUES (?, ?, TRUE) ON CONFLICT (email) DO NOTHING",
+      "INSERT INTO users (email, display_name, is_admin) SELECT ?, ?, TRUE WHERE NOT EXISTS (SELECT 1 FROM user_identities WHERE provider = 'password' AND issuer = 'local' AND subject = 'installation-owner') ON CONFLICT (email) DO NOTHING",
+      "INSERT INTO user_identities (user_id, provider, issuer, subject) SELECT id, 'password', 'local', 'installation-owner' FROM users WHERE email = ? ON CONFLICT (provider, issuer, subject) DO NOTHING",
     ]);
-    expect(values).toEqual([["owner@local", "Owner"]]);
+    expect(values).toEqual([["owner@local", "Owner"], ["owner@local"]]);
   });
 });
 
