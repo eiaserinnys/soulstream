@@ -411,6 +411,12 @@
     "status": "状态",
     "cards": "卡片",
     "showSessions": "显示会话列表",
-    "hideSessions": "隐藏会话列表"
+    "hideSessions": "隐藏会话列表",
+    "tipAssigneeSession": "会话",
+    "tipAssigneeHuman": "用户",
+    "tipAssigneeNone": "未分配",
+    "tipSessions": "会话 {{count}}",
+    "tipNoRequest": "没有请求内容",
+    "tipItems": "检查项 {{done}}/{{total}}"
   }
 }

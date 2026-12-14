@@ -411,6 +411,12 @@
     "status": "状態",
     "cards": "カード",
     "showSessions": "セッション一覧を開く",
-    "hideSessions": "セッション一覧を閉じる"
+    "hideSessions": "セッション一覧を閉じる",
+    "tipAssigneeSession": "セッション",
+    "tipAssigneeHuman": "ユーザー",
+    "tipAssigneeNone": "未割り当て",
+    "tipSessions": "セッション {{count}}",
+    "tipNoRequest": "リクエスト内容がありません",
+    "tipItems": "確認項目 {{done}}/{{total}}"
   }
 }

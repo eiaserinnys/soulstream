@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { SessionSummary } from "@seosoyoung/soul-ui";
 import type { HudText, SpotlightTarget } from "../engine";
@@ -36,6 +37,7 @@ function stateOf(card: CardRow): keyof HudText["states"] {
 
 export function ConstellationHoverTip({ info, text }: { info: HoverInfo; text: HudText }) {
   const ref = useRef<HTMLDivElement>(null);
+  const { t } = useTranslation();
   const { target, card, session, detail, sessionCount } = info;
 
   const content = useMemo(() => {
@@ -43,14 +45,15 @@ export function ConstellationHoverTip({ info, text }: { info: HoverInfo; text: H
     if (card) {
       const items = detail?.card.items ?? [];
       const done = items.filter((item) => item.state === "done").length;
+      const assignee = card.assigneeKind === "session" ? t("ui.constellationIndex.tipAssigneeSession") : card.assigneeKind === "human" ? t("ui.constellationIndex.tipAssigneeHuman") : t("ui.constellationIndex.tipAssigneeNone");
       return (
         <>
           <strong className="ci-tip-title">#{card.number} {card.title}</strong>
           <span className="ci-tip-chip" data-state={stateOf(card)}>{text.states[stateOf(card)]}</span>
-          <span className="ci-tip-row">{card.assigneeKind === "session" ? "세션" : card.assigneeKind === "human" ? "사용자" : "미배정"} · 세션 {sessionCount}</span>
-          <span className="ci-tip-now">{card.request || "요청 내용이 없습니다"}</span>
+          <span className="ci-tip-row">{assignee} · {t("ui.constellationIndex.tipSessions", { count: sessionCount })}</span>
+          <span className="ci-tip-now">{card.request || t("ui.constellationIndex.tipNoRequest")}</span>
           {questions.length > 0 && <span className="ci-tip-questions">{questions.map((question) => question.text).join(" / ")}</span>}
-          <span className="ci-tip-meta">확인 항목 {done}/{items.length} · {formatUpdated(card.updatedAt)} KST</span>
+          <span className="ci-tip-meta">{t("ui.constellationIndex.tipItems", { done, total: items.length })} · {formatUpdated(card.updatedAt)} KST</span>
         </>
       );
     }
@@ -69,7 +72,7 @@ export function ConstellationHoverTip({ info, text }: { info: HoverInfo; text: H
       );
     }
     return null;
-  }, [card, detail?.card.items, detail?.questions, session, sessionCount, text]);
+  }, [card, detail?.card.items, detail?.questions, session, sessionCount, t, text]);
 
   useLayoutEffect(() => {
     const element = ref.current;

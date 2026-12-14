@@ -411,6 +411,12 @@
     "status": "상태",
     "cards": "카드",
     "showSessions": "세션 목록 열기",
-    "hideSessions": "세션 목록 접기"
+    "hideSessions": "세션 목록 접기",
+    "tipAssigneeSession": "세션",
+    "tipAssigneeHuman": "사용자",
+    "tipAssigneeNone": "미배정",
+    "tipSessions": "세션 {{count}}",
+    "tipNoRequest": "요청 내용이 없습니다",
+    "tipItems": "확인 항목 {{done}}/{{total}}"
   }
 }

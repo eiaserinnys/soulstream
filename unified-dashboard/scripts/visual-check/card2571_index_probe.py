@@ -220,7 +220,7 @@ def notice(session_id, title="세션 완료", body="세션 작업이 끝났습�
 def pas_session(session_id, name):
     return {"session_id": session_id, "display_name": name, "node_id": "node-m", "folder_id": None,
             "agent_id": "agent-s", "agent_name": "새마음", "persistent": True,
-            "settings": {"show_character": True, "animate_character": False},
+            "settings": {"default_model": {"model_preset": "sample-sol", "reasoning_effort": None}, "fallback_models": [], "show_character": True, "animate_character": False},
             "runtime": {"current_model": {"model_preset": "sample-sol", "reasoning_effort": None, "model": "sample-sol-model"}, "pending": None}}
 
 
@@ -422,6 +422,7 @@ def open_index(page, ctx, fake, width=None, labels=True):
         page.wait_for_function("() => [...document.querySelectorAll('.constellation-hud .lbl')].some(el => !el.hidden)", timeout=120000)
     page.wait_for_function("() => !document.querySelector('[data-testid=ci-loading]')", timeout=120000)
     page.evaluate("() => document.fonts.ready")
+    page.mouse.move(4, 4)
     page.wait_for_timeout(900)
 
 
@@ -794,22 +795,30 @@ def card_dialog(page, ctx):
 
 def config_other_tab(page, ctx):
     open_index(page, ctx, IndexFake())
-    trigger = page.get_by_test_id("ci-settings")
-    trigger.click()
     dialog = page.locator('[data-slot="dialog-popup"]')
-    try:
-        expect(dialog).to_be_visible(timeout=15000)
-    except AssertionError:
-        trigger.click()
-        expect(dialog).to_be_visible(timeout=60000)
-    tab = dialog.get_by_role("button", name="화면과 읽기").first
-    expect(tab).to_be_visible(timeout=30000)
+    tab = None
+    for _ in range(3):
+        try:
+            page.get_by_test_id("ci-settings").click(timeout=15000)
+            expect(dialog).to_be_visible(timeout=15000)
+            tab = dialog.get_by_role("button", name="화면과 읽기").first
+            expect(tab).to_be_visible(timeout=20000)
+            break
+        except Exception:
+            tab = None
+            page.keyboard.press("Escape")
+            page.reload(wait_until="domcontentloaded", timeout=120000)
+            expect(page.get_by_test_id("constellation-index")).to_be_visible(timeout=120000)
+            page.wait_for_function("() => !document.querySelector('[data-testid=ci-loading]')", timeout=120000)
+            page.mouse.move(4, 4)
+    assert tab is not None, "설정창의 화면과 읽기 탭이 서지 않음"
     tab.click()
     page.wait_for_timeout(800)
     assert_skin(page, ".config-dialog", blur="none")
     expect(dialog).to_contain_text("화면과 읽기")
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0, timeout=30000)
+    page.mouse.move(4, 4)
     note(ctx, tab="화면과 읽기")
 
 

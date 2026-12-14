@@ -411,6 +411,12 @@
     "status": "Status",
     "cards": "Cards",
     "showSessions": "Show sessions",
-    "hideSessions": "Hide sessions"
+    "hideSessions": "Hide sessions",
+    "tipAssigneeSession": "Session",
+    "tipAssigneeHuman": "User",
+    "tipAssigneeNone": "Unassigned",
+    "tipSessions": "Sessions {{count}}",
+    "tipNoRequest": "No request text",
+    "tipItems": "Checklist {{done}}/{{total}}"
   }
 }
