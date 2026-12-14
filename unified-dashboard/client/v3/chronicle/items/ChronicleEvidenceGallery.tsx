@@ -31,7 +31,6 @@ export function ChronicleEvidenceGallery({ evidence, onOpenEvidence, onInternalL
   const visible = maxPictures === undefined ? pictures : pictures.slice(0, maxPictures);
   const overflow = maxPictures !== undefined && pictures.length > maxPictures ? pictures[maxPictures]! : null;
   const rest = overflow && maxPictures !== undefined ? pictures.length - maxPictures : 0;
-  const cells = strip ? Math.min(4, Math.max(1, pictures.length)) : undefined;
   const markFailed = (src: string) => setFailed(current => current.has(src) ? current : new Set(current).add(src));
   const openLink = (_src: string, _alt: string, attachment?: ChatAttachmentItem) => {
     const entry = links.find(value => {
@@ -41,7 +40,7 @@ export function ChronicleEvidenceGallery({ evidence, onOpenEvidence, onInternalL
     if (entry) onOpenEvidence(entry);
   };
   return <>
-    {images.length ? <div className="v3-chronicle-item-gallery" data-evidence-type="image" data-strip={strip || undefined} data-cells={cells}>
+    {images.length ? <div className="v3-chronicle-item-gallery" data-evidence-type="image" data-strip={strip || undefined}>
       {visible.map(({ entry, src }, index) => failed.has(src) ? null : <button type="button" key={entry.attachment_id ? `${entry.attachment_id}:${index}` : `${entry.url}:${index}`}
         className="v3-chronicle-evidence-tile" title={entry.label} aria-label={t("cards.chronicleItemOpenEvidence", { label: entry.label })}
         onClick={() => onOpenEvidence(entry)}>

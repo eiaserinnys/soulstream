@@ -30,7 +30,7 @@ button.v3-card-chapter-head:hover { background: color-mix(in srgb, var(--muted) 
 .v3-card-chapter-head:focus-visible { outline: calc(var(--v3-space-1) / 2) solid transparent; box-shadow: 0 0 0 var(--v3-space-1) var(--ring); }
 .v3-card-chapter-head[data-sticky] {
   position: sticky;
-  top: 0;
+  top: calc(-1 * var(--v3-space-4));
   z-index: 2;
   background: var(--background);
   border-block-end: 1px solid var(--v3-stroke-default);

@@ -62,6 +62,7 @@ export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChan
     const frame = requestAnimationFrame(() => requestAnimationFrame(() => {
       const row = root.current?.querySelector<HTMLElement>(`[data-item-id="${id}"]`);
       if (!row) return;
+      row.querySelector<HTMLElement>(".v3-chronicle-item-title")?.focus({ preventScroll: true });
       const scroller = row.closest<HTMLElement>("[data-chronicle-scroll]");
       if (!scroller) { row.scrollIntoView?.({ block: "center" }); return; }
       const hostRect = scroller.getBoundingClientRect();

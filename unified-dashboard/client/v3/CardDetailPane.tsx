@@ -55,8 +55,8 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
     <ChronicleMenu key={cardId} card={card} detail={detail} control={statusControl} sampleExecution={props.sampleExecution} sessionIds={sessionIds} initialSessionId={initialSessionId} onOpenSession={onOpenSession} onSnooze={snooze} portrait={portrait} userPortrait={user?.picture}/>
    </div>
   </header>
-  {detail?<ChronicleJumpBar card={card} detail={detail} newReports={newReports} sessionsOpen={sessionsOpen}
-    onStatus={jumpToStart} onSessions={()=>jumpToNow(true)} onNow={()=>jumpToNow(false)} onLatest={followLatest}/>:null}
+  <ChronicleJumpBar card={card} detail={detail} newReports={newReports} sessionsOpen={sessionsOpen}
+    onStatus={jumpToStart} onSessions={()=>jumpToNow(true)} onNow={()=>jumpToNow(false)} onLatest={followLatest}/>
   {execution&&execution.phase!=="pending"?<p role={execution.phase==="error"?"alert":"status"} className="v3-card-error" data-v3-selectable-content="true">{execution.message}</p>:null}
   {error&&detail?<div role="alert" className="v3-card-error v3-card-detail-error" data-v3-selectable-content="true">{error}</div>:null}
   <div className="v3-detail-scroll v3-card-panel-scroll v3-detail-gutter" ref={scroll} data-chronicle-scroll

@@ -179,7 +179,7 @@ def prepare(page, ctx, mode="full"):
     open_task_list(page)
     task_list(page).locator(f'[data-card-id="{CARD}"]').click()
     if mode == "detail-loading":
-        expect(detail(page).locator('[data-slot="frame-loading"]')).to_be_visible()
+        expect(detail(page).locator('[data-slot="frame-loading"]').first).to_be_visible()
         return fake
     settled(page)
     if mode == "progress-loading":

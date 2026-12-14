@@ -153,15 +153,36 @@ def bar_layout(page):
       const header = root.querySelector('header.v3-chronicle-toolbar');
       const head = root.querySelector('.v3-chronicle-head');
       const scroll = root.querySelector('[data-chronicle-scroll]');
-      const chips = [...bar.querySelectorAll('button')].map(el => {
+      const barStyle = getComputedStyle(bar);
+      const ruler = document.createElement('span');
+      ruler.className = 'v3-chronicle-jump-ruler';
+      ruler.textContent = '……';
+      bar.appendChild(ruler);
+      const ellipsis = ruler.getBoundingClientRect().width / 2;
+      ruler.remove();
+      const statusChip = bar.querySelector('[data-jump-status]');
+      const dot = statusChip?.querySelector('.v3-status-dot');
+      const headDot = root.querySelector('.v3-chronicle-head [data-slot="status-chip"] .v3-status-dot');
+      const liveDot = bar.querySelector('[data-jump-live]');
+      const dotBox = dot?.getBoundingClientRect(), statusBox = statusChip?.getBoundingClientRect(), liveBox = liveDot?.getBoundingClientRect();
+      const chips = [...bar.querySelectorAll('.v3-chronicle-jump-chip')].map(el => {
         const r = el.getBoundingClientRect();
         const text = el.querySelector('.v3-chronicle-jump-text');
+        const label = el.querySelector('.v3-chronicle-jump-label');
+        const labelBox = label?.getBoundingClientRect();
         return {text: el.innerText.trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom,
           scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
           textScroll: text ? text.scrollWidth : null, textClient: text ? text.clientWidth : null,
-          textOverflow: text ? getComputedStyle(text).textOverflow : null};
+          textOverflow: text ? getComputedStyle(text).textOverflow : null,
+          textHidden: text ? getComputedStyle(text).display === 'none' || text.getBoundingClientRect().width <= 0.5 : null,
+          label: labelBox ? {right: labelBox.right, width: labelBox.width} : null,
+          paddingRight: parseFloat(getComputedStyle(el).paddingRight)};
       });
       return {bar: box(bar), header: box(header), head: box(head), scroll: box(scroll), chips,
+        gap: parseFloat(barStyle.columnGap) || 0, ellipsis,
+        dot: dot ? {color: getComputedStyle(dot).backgroundColor, head: headDot ? getComputedStyle(headDot).backgroundColor : null,
+          width: dotBox.width, height: dotBox.height, center: dotBox.top + dotBox.height / 2,
+          chipCenter: statusBox.top + statusBox.height / 2, live: liveBox ? liveBox.width : null} : null,
         page: [document.documentElement.scrollWidth, innerWidth],
         detail: [root.scrollWidth, root.clientWidth],
         barScroll: [bar.scrollWidth, bar.clientWidth],
@@ -172,27 +193,42 @@ def bar_layout(page):
 
 
 def check_bar(seen, width):
-    assert len(seen["chips"]) == 4, seen["chips"]
+    chips = seen["chips"]
+    assert len(chips) == 4, chips
     assert abs(seen["bar"]["left"] - seen["header"]["left"]) <= 1, (seen["bar"], seen["header"])
     assert abs(seen["bar"]["right"] - seen["header"]["right"]) <= 1, (seen["bar"], seen["header"])
     assert seen["bar"]["bottom"] <= seen["scroll"]["top"] + 1, (seen["bar"], seen["scroll"])
-    assert abs(seen["chips"][0]["left"] - seen["head"]["left"]) <= 1, (seen["chips"][0], seen["head"])
-    assert abs(seen["chips"][3]["right"] - seen["head"]["right"]) <= 1, (seen["chips"][3], seen["head"])
-    tops = [chip["top"] for chip in seen["chips"]]
-    bottoms = [chip["bottom"] for chip in seen["chips"]]
-    assert max(tops) - min(tops) <= 1, seen["chips"]
-    assert max(bottoms) - min(bottoms) <= 1, seen["chips"]
+    assert abs(chips[0]["left"] - seen["head"]["left"]) <= 1, (chips[0], seen["head"])
+    assert abs(chips[3]["right"] - seen["head"]["right"]) <= 1, (chips[3], seen["head"])
+    tops = [chip["top"] for chip in chips]
+    bottoms = [chip["bottom"] for chip in chips]
+    assert max(tops) - min(tops) <= 1, chips
+    assert max(bottoms) - min(bottoms) <= 1, chips
     assert seen["barScroll"][0] <= seen["barScroll"][1] + 1, seen["barScroll"]
     assert seen["page"][0] <= seen["page"][1] + 1, seen["page"]
     assert seen["detail"][0] <= seen["detail"][1] + 1, seen["detail"]
-    for chip in seen["chips"]:
+    for chip in chips:
         assert seen["bar"]["left"] - 0.5 <= chip["left"] and chip["right"] <= seen["bar"]["right"] + 0.5, (seen["bar"], chip)
-    for chip in (seen["chips"][0], seen["chips"][1], seen["chips"][3]):
         assert chip["scrollWidth"] <= chip["clientWidth"] + 1, chip
-    if width <= 500:
-        now = seen["chips"][2]
-        assert now["textOverflow"] == "ellipsis", now
-        assert now["textScroll"] > now["textClient"] + 1, now
+    gap = 8 if width > 600 else 4
+    for previous, chip in zip(chips, chips[1:]):
+        assert chip["left"] - previous["right"] >= gap - 1, (previous, chip, gap)
+    assert abs(chips[1]["left"] - chips[0]["right"] - gap) <= 1, (chips[0], chips[1], gap)
+    assert abs(chips[2]["left"] - chips[1]["right"] - gap) <= 1, (chips[1], chips[2], gap)
+    now = chips[2]
+    assert now["label"], now
+    assert now["label"]["right"] + now["paddingRight"] <= now["right"] + 0.5, now
+    dot = seen["dot"]
+    assert dot and dot["head"], dot
+    assert dot["color"] == dot["head"], (dot, "카드 머리 상태 칩과 같은 상태 점 색")
+    assert abs(dot["center"] - dot["chipCenter"]) <= 1, dot
+    if dot["live"] is not None:
+        assert abs(dot["width"] - dot["live"]) <= 0.5, dot
+    if width <= 500 and now["textClient"] is not None:
+        assert now["textHidden"] or now["textClient"] >= seen["ellipsis"] * 2 - 0.5, (now, seen["ellipsis"])
+        if not now["textHidden"]:
+            assert now["textOverflow"] == "ellipsis", now
+            assert now["textScroll"] > now["textClient"] + 1, now
 
 
 def scroll_away(page, distance=320):
@@ -234,6 +270,10 @@ def jump(page, ctx):
     now_box = detail(page).get_by_test_id("chronicle-now")
     expect(now_box).to_be_visible()
     expect(now_box.locator('[role="group"][aria-label="계보"]')).to_be_visible()
+    arrows = page.evaluate("""() => ({
+      chip: Boolean(document.querySelector('[data-jump-sessions] svg.lucide-chevron-up')),
+      tree: Boolean(document.querySelector('[data-chronicle-tree-toggle] svg.lucide-chevron-up'))})""")
+    assert arrows == {"chip": True, "tree": True}, arrows
     shot(page, ctx, "jump-sessions")
     now_at_sessions = abs(now_box.bounding_box()["y"] - pane(page).bounding_box()["y"])
     assert now_at_sessions <= 2, now_at_sessions
@@ -270,7 +310,7 @@ def jump(page, ctx):
     page.wait_for_timeout(150)
     note(ctx, chips=[chip["text"] for chip in seen["chips"]], bar=seen["bar"], head=seen["head"],
          top=top, now_sessions=now_at_sessions, now_chip=now_at_now, bottom=position,
-         user_select=seen["userSelect"], selection=selection, focus=focus, expanded=seen["expanded"])
+         user_select=seen["userSelect"], selection=selection, focus=focus, expanded=seen["expanded"], arrows=arrows)
 
 
 def turn(page, ctx):
@@ -279,6 +319,19 @@ def turn(page, ctx):
     check_bar(seen, ctx["width"])
     assert seen["chips"][2]["text"].startswith("내 차례"), seen["chips"]
     assert NOW_TEXT in seen["chips"][2]["text"], seen["chips"]
+    assert page.evaluate("() => document.querySelector('[data-jump-now]').hasAttribute('data-my-turn')")
+    if ctx["width"] > 500:
+        viewport = page.viewport_size
+        page.set_viewport_size({"width": 360, "height": viewport["height"]})
+        page.wait_for_timeout(350)
+        narrow = bar_layout(page)
+        check_bar(narrow, 360)
+        page.screenshot(path=str(ctx["out"] / f"turn-narrow360-{ctx['theme']}.png"))
+        page.set_viewport_size(viewport)
+        page.wait_for_timeout(300)
+        note(ctx, now_chip=seen["chips"][2]["text"], narrow_text=narrow["chips"][2]["text"],
+             narrow_hidden=narrow["chips"][2]["textHidden"])
+        return
     note(ctx, now_chip=seen["chips"][2]["text"])
 
 
@@ -312,6 +365,93 @@ def block(page, text):
     return detail(page).locator("[data-item-report]").filter(has_text=text).first
 
 
+def gallery_layout(gallery):
+    return gallery.evaluate("""el => { const s = getComputedStyle(el); const tile = el.querySelector('button');
+      const caption = el.querySelector('.v3-chronicle-evidence-caption'); const c = caption ? getComputedStyle(caption) : null;
+      return {tracks: s.gridTemplateColumns.split(' ').filter(Boolean).length, left: el.getBoundingClientRect().left,
+        scroll: el.scrollWidth, client: el.clientWidth, tile: tile ? tile.getBoundingClientRect().width : null,
+        captionHeight: caption ? caption.getBoundingClientRect().height : null, line: c ? parseFloat(c.lineHeight) : null}; }""")
+
+
+def newchip(page, ctx):
+    page.add_init_script(CAPTURE_ES)
+    prepare(page, ctx)
+    state = scroll_away(page)
+    global EXTRA_REPORT
+    EXTRA_REPORT = True
+    try:
+        page.evaluate("() => { for (const es of window.__es || []) es.dispatchEvent(new MessageEvent('card_updated', {data: JSON.stringify({type: 'card_updated', cardId: 'desk-2120', folderId: 'f'})})); }")
+        chip = detail(page).locator("[data-jump-latest]")
+        expect(chip).to_contain_text("새 보고 1", timeout=8000)
+        expect(chip).to_be_in_viewport()
+        assert page.evaluate("() => document.querySelector('[data-jump-latest]').hasAttribute('data-new-reports')")
+        seen = bar_layout(page)
+        check_bar(seen, ctx["width"])
+        after = scroll_state(page)
+        assert abs(after["top"] - state["top"]) <= 1, (state, after)
+        narrow = None
+        if ctx["width"] > 500:
+            viewport = page.viewport_size
+            page.set_viewport_size({"width": 360, "height": viewport["height"]})
+            page.wait_for_timeout(350)
+            narrow = bar_layout(page)
+            check_bar(narrow, 360)
+            page.screenshot(path=str(ctx["out"] / f"newchip-narrow360-{ctx['theme']}.png"))
+            page.set_viewport_size(viewport)
+            page.wait_for_timeout(300)
+        page.mouse.move(4, 4)
+        page.wait_for_timeout(120)
+        note(ctx, before=state, after=after, chip=chip.inner_text(),
+             narrow_text=narrow["chips"][2]["text"] if narrow else None,
+             narrow_hidden=narrow["chips"][2]["textHidden"] if narrow else None)
+    finally:
+        EXTRA_REPORT = False
+
+
+def detail_loading(page, ctx):
+    rows = desk_cards()
+    rows[0] = {**rows[0], **detail_for("full")["card"]}
+    fake = prepare_desk(page, ctx, rows, UNREAD, ctx["width"])
+    original = fake.card
+    held = []
+
+    def card(route, tail):
+        if tail == [CARD]:
+            return held.append(route)
+        if tail == [CARD, "now-history"]:
+            return route.fulfill(json={"items": OLDER, "nextCursor": None})
+        return original(route, tail)
+    fake.card = card
+    page.goto(f"{ctx['base_url']}/persistent/{SESSION_ID}", wait_until="domcontentloaded")
+    expect_task_list_ready(page)
+    open_task_list(page)
+    task_list(page).locator(f'[data-card-id="{CARD}"]').click()
+    expect(detail(page)).to_be_visible()
+    bar = page.locator("[data-testid='chronicle-jump']")
+    expect(bar).to_be_visible()
+    expect(bar.locator("[data-jump-loading] [data-slot='frame-loading']")).to_be_visible()
+    page.wait_for_timeout(800)
+    assert held, "상세 요청 보류"
+    pane(page).evaluate("el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll', {bubbles: false})); }")
+    page.wait_for_timeout(200)
+    measure = """(root) => { const s = root.querySelector('[data-chronicle-scroll]'); const h = root.querySelector('.v3-chronicle-head');
+      const bar = root.querySelector('[data-testid="chronicle-jump"]');
+      return {top: s ? Math.round(s.getBoundingClientRect().top) : null, head: h ? Math.round(h.getBoundingClientRect().top) : null,
+              bar: Boolean(bar), loading: Boolean(bar && bar.querySelector('[data-jump-loading]'))}; }"""
+    before = detail(page).evaluate(measure)
+    page.screenshot(path=str(ctx["out"] / f"loading-before-{ctx['width']}-{ctx['theme']}.png"))
+    held[0].fulfill(json=detail_for("full"))
+    expect(bar.locator("[data-jump-sessions]")).to_contain_text("세션 3", timeout=8000)
+    page.wait_for_timeout(400)
+    after = detail(page).evaluate(measure)
+    page.screenshot(path=str(ctx["out"] / f"loading-{ctx['width']}-{ctx['theme']}.png"))
+    assert before["bar"] and after["bar"], (before, after)
+    assert before["loading"] and not after["loading"], (before, after)
+    assert abs(before["top"] - after["top"]) <= 1, (before, after)
+    assert abs(before["head"] - after["head"]) <= 1, (before, after)
+    note(ctx, before=before, after=after)
+
+
 def reports(page, ctx):
     prepare(page, ctx)
     first_head = chapter(page, "물류 목록의 정렬 기준을 먼저").locator("[data-chapter-head]").inner_text()
@@ -338,6 +478,12 @@ def reports(page, ctx):
     merged.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
     page.wait_for_timeout(300)
     merged.locator("img").first.wait_for()
+    sticky = detail(page).evaluate("""root => { const s = root.querySelector('[data-chronicle-scroll]');
+      const heads = [...root.querySelectorAll('[data-chapter-open-head][data-sticky]')];
+      const top = s.getBoundingClientRect().top;
+      return heads.map(head => Math.round((head.getBoundingClientRect().top - top) * 10) / 10); }""")
+    assert sticky, "붙은 장 머리"
+    assert any(abs(value) <= 1 for value in sticky), sticky
     shot(page, ctx, "merged")
     plain = block(page, "증거 없이 결과만 남깁니다")
     expect(plain).to_be_visible()
@@ -363,11 +509,40 @@ def reports(page, ctx):
     assert row.locator(".v3-chronicle-item-title").get_attribute("aria-expanded") == "true", "펼침"
     after = scroll_state(page)["top"]
     assert after < before, (before, after)
+    focused = page.evaluate("""() => ({title: Boolean(document.activeElement?.classList.contains('v3-chronicle-item-title')),
+      row: document.activeElement?.closest('[data-item-id]')?.getAttribute('data-item-id') ?? null})""")
+    assert focused == {"title": True, "row": "3"}, focused
     box = row.bounding_box()
     scroller = pane(page).bounding_box()
     assert scroller["y"] - 0.5 <= box["y"] and box["y"] + box["height"] <= scroller["y"] + scroller["height"] + 0.5, (box, scroller)
+    merged_gallery = merged.locator("[data-strip]")
+    single_gallery = block(page, "문서를 갱신했습니다").locator("[data-strip]")
+    merged_strip = gallery_layout(merged_gallery)
+    single_strip = gallery_layout(single_gallery)
+    assert merged_strip["tracks"] == 4, merged_strip
+    assert single_strip["tracks"] == 4, single_strip
+    assert abs(single_strip["tile"] - merged_strip["tile"]) <= 1, (single_strip, merged_strip)
+    assert abs(single_strip["left"] - single_gallery.bounding_box()["x"]) <= 1, single_strip
+    assert single_strip["scroll"] <= single_strip["client"] + 1, single_strip
+    assert merged_strip["scroll"] <= merged_strip["client"] + 1, merged_strip
+    narrow_strip = None
+    if ctx["width"] > 500:
+        viewport = page.viewport_size
+        page.set_viewport_size({"width": 360, "height": viewport["height"]})
+        page.wait_for_timeout(350)
+        narrow_merged = gallery_layout(merged_gallery)
+        narrow_single = gallery_layout(single_gallery)
+        for gallery in (narrow_merged, narrow_single):
+            assert gallery["tracks"] == 4, gallery
+            assert gallery["scroll"] <= gallery["client"] + 1, gallery
+            assert gallery["captionHeight"] is None or gallery["captionHeight"] <= gallery["line"] * 2 + 1, gallery
+        assert abs(narrow_single["tile"] - narrow_merged["tile"]) <= 1, (narrow_single, narrow_merged)
+        narrow_strip = [narrow_single, narrow_merged]
+        page.set_viewport_size(viewport)
+        page.wait_for_timeout(300)
     note(ctx, first=first.inner_text()[:120], sources=sources, badges=badges, merged_head=merged_head,
-         first_head=first_head, plain=plain.inner_text()[:120], attached=attached, clamp=style, reveal=[before, after])
+         first_head=first_head, plain=plain.inner_text()[:120], attached=attached, clamp=style, reveal=[before, after],
+         focused=focused, sticky=sticky, strips=[single_strip, merged_strip], narrow_strip=narrow_strip)
 
 
 def report_evidence(page, ctx):
@@ -418,6 +593,8 @@ def scenario(probe):
         ("jump", jump, [1440, 390, 360]),
         ("turn", turn, [1440, 390]),
         ("hold", hold, [1440, 390]),
+        ("newchip", newchip, [1440, 390]),
+        ("loading", detail_loading, [1440, 390]),
         ("reports", reports, [1440, 390]),
         ("report-evidence", report_evidence, [1440]),
     ]:
