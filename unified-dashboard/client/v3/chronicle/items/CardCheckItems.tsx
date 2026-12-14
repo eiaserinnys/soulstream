@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { memo, useCallback, useEffect, useRef, useState, type MouseEventHandler } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEventHandler } from "react";
 import { Check } from "lucide-react";
 import { useInternalLinkClick } from "@seosoyoung/soul-ui";
 import type { CardCheckItem, CardItemEvidence } from "@seosoyoung/soul-ui/cards/card-types";
@@ -33,6 +33,8 @@ export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChan
   const [groupExpanded, setGroupExpanded] = useState(false);
   const [lightbox, setLightbox] = useState<{ itemId: number; rev: number } | null>(null);
   const [lightboxCompare, setLightboxCompare] = useState(false);
+  const [revealTick, setRevealTick] = useState(0);
+  const pendingReveal = useRef<number | null>(null);
   const { openSelections, close, image, attachments } = useCardEvidenceViewer();
   const root = useRef<HTMLDivElement>(null);
   const latest = useRef({ items: current, onConfirmChange, onTargetItem, onOpenImage, expandedIds, internalLinkClick });
@@ -50,6 +52,13 @@ export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChan
     setExcludedFromGroup(existing => existing.has(id) ? new Set([...existing].filter(value => value !== id)) : existing);
     setGroupExpanded(true);
     setExpandedIds(existing => existing.has(id) ? existing : new Set(existing).add(id));
+    pendingReveal.current = id;
+    setRevealTick(current => current + 1);
+  }, [revealRequest]);
+  useLayoutEffect(() => {
+    const id = pendingReveal.current;
+    if (id === null) return;
+    pendingReveal.current = null;
     const frame = requestAnimationFrame(() => requestAnimationFrame(() => {
       const row = root.current?.querySelector<HTMLElement>(`[data-item-id="${id}"]`);
       if (!row) return;
@@ -60,7 +69,7 @@ export function CardCheckItems({ items, pendingConfirmations = {}, onConfirmChan
       scroller.scrollTop += rect.top - hostRect.top - (scroller.clientHeight - rect.height) / 2;
     }));
     return () => cancelAnimationFrame(frame);
-  }, [revealRequest]);
+  }, [revealTick]);
   useEffect(() => {
     const reopened = current.filter(item => initialConfirmedIds.has(item.id) && item.display !== "confirmed" && !excludedFromGroup.has(item.id));
     if (!reopened.length) return;
