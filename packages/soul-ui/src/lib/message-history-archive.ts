@@ -47,12 +47,25 @@ export interface HistoricalMessage {
   created_at: string;
 }
 
-interface TimelineResponse {
+export interface TimelineResponse {
   messages: HistoricalMessage[];
   /** 다음 페이지 커서 (ISO timestamp). null이면 더 이상 과거 메시지 없음 */
   next_cursor: string | null;
+  /** 더 새로운 쪽 커서. 이어 읽기(after)로만 생기며, null이면 최신 끝. */
+  newer_cursor?: string | null;
   archive?: { state?: string };
 }
+
+/**
+ * timeline 한 쪽 요청의 의도.
+ * - older: 앞선 페이지(prepend)
+ * - newer: 표적 창 아래쪽 잇기
+ * - around: 표적 주변 창을 한 번에 받기
+ */
+export type HistoryPageQuery =
+  | { direction: "older"; before: string | null }
+  | { direction: "newer"; after: string }
+  | { direction: "around"; eventId: number };
 
 export type HistoryPageResult =
   | { kind: "page"; page: TimelineResponse; archiveUnavailable: boolean }
@@ -83,9 +96,9 @@ export function waitForArchiveRetry(ms: number, signal?: AbortSignal): Promise<v
   });
 }
 
-export function buildHistoryPageUrl(
+export function buildTimelinePageUrl(
   sessionId: string,
-  before: string | null,
+  query: HistoryPageQuery,
   includeTurnUsage = false,
 ): string {
   const eventTypes = includeTurnUsage
@@ -95,17 +108,31 @@ export function buildHistoryPageUrl(
     limit: String(HISTORY_PAGE_SIZE),
     event_types: eventTypes.join(","),
   });
-  if (before !== null) qs.set("before", before);
+  if (query.direction === "older") {
+    if (query.before !== null) qs.set("before", query.before);
+  } else if (query.direction === "newer") {
+    qs.set("after", query.after);
+  } else {
+    qs.set("around", String(query.eventId));
+  }
   return `/api/sessions/${encodeURIComponent(sessionId)}/timeline?${qs}`;
+}
+
+export function buildHistoryPageUrl(
+  sessionId: string,
+  before: string | null,
+  includeTurnUsage = false,
+): string {
+  return buildTimelinePageUrl(sessionId, { direction: "older", before }, includeTurnUsage);
 }
 
 export async function fetchHistoryPage(
   sessionId: string,
-  before: string | null,
+  query: HistoryPageQuery,
   signal: AbortSignal,
   includeTurnUsage: boolean,
 ): Promise<HistoryPageResult> {
-  const response = await fetch(buildHistoryPageUrl(sessionId, before, includeTurnUsage), {
+  const response = await fetch(buildTimelinePageUrl(sessionId, query, includeTurnUsage), {
     credentials: "include",
     signal,
   });
