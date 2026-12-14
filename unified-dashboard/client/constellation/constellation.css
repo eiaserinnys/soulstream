@@ -241,6 +241,8 @@
   background-color: var(--chrome-solid);
 }
 
+.constellation-hud .lbl.pas { color: var(--gem-amber); font-family: var(--cst-mono); }
+
 .constellation-hud .lbl[hidden] {
   display: flex;
   opacity: 0;

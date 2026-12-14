@@ -369,6 +369,11 @@
       "completed": "Completed",
       "running": "Running",
       "error": "Error"
+    },
+    "event": {
+      "birth": "Born",
+      "run": "Run",
+      "death": "Done"
     }
   },
   "constellationIndex": {
@@ -417,6 +422,9 @@
     "tipAssigneeNone": "Unassigned",
     "tipSessions": "Sessions {{count}}",
     "tipNoRequest": "No request text",
-    "tipItems": "Checklist {{done}}/{{total}}"
+    "tipItems": "Checklist {{done}}/{{total}}",
+    "turnUser": "Your turn",
+    "turnAgent": "Agent working",
+    "turnOutside": "Waiting outside"
   }
 }

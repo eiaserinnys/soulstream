@@ -105,7 +105,7 @@ GEOMETRY = """() => {
     .filter(element => element.checkVisibility?.() !== false)
     .map(element => ({t: element.getAttribute('data-kind') || 'call', box: box(element)}));
   const fonts = [...document.querySelectorAll(
-    '.ci-left-head h2, .ci-left-list, .ci-toolstrip button, .ci-toolstrip-name, .ci-search input, .ci-search-kbd, .ci-legend, .ci-legend li, .ci-tasks, .ci-right-head h2, .ci-pas-detail, .ci-dock-name, .ci-dock-meta, .ci-note, .ci-panel-title, .ci-pas-choice')]
+    '.ci-left-head h2, .ci-left-list, .ci-toolstrip button, .ci-toolstrip-name, .ci-search input, .ci-search-kbd, .ci-legend, .ci-legend li, .ci-tasks, .ci-right-head h2, .ci-pas-detail, .ci-dock-name, .ci-dock-meta, .ci-note, .ci-panel-title')]
     .filter(element => element.checkVisibility())
     .map(element => ({text: element.textContent.trim().slice(0, 24), size: parseFloat(getComputedStyle(element).fontSize)}));
   const hudFonts = [...document.querySelectorAll('.constellation-hud .lbl')]
@@ -555,6 +555,12 @@ def session_row(page, session_id):
     raise AssertionError(f"세션 목록에서 행을 찾지 못했습니다: {session_id} {debug}")
 
 
+def reopen_session(page, session_id):
+    if page.locator(".ci-left.is-collapsed").count():
+        page.locator(".ci-left-toggle").click()
+    session_row(page, session_id).click()
+
+
 def open_panel(page):
     if page.locator(INSPECTOR).count() == 0:
         page.get_by_test_id("ci-inspector-toggle").click()
@@ -625,6 +631,9 @@ def card_selected(page, ctx):
     assert_skin(page, ".ci-tasks .v3-card-summary-row", side="bottom")
     focus = page.evaluate("() => ({tag: document.activeElement?.tagName, cls: document.activeElement?.className || ''})")
     assert "lbl" in focus["cls"] or "constellation-canvas" in focus["cls"], f"Esc 뒤 초점: {focus}"
+    select_star(page)
+    expect(detail).to_be_visible(timeout=60000)
+    page.wait_for_timeout(700)
     note(ctx, detail_reads=fake.detail_reads, focus=focus)
 
 
@@ -641,6 +650,9 @@ def card_session(page, ctx):
     page.keyboard.press("Escape")
     expect(detail).to_have_count(0, timeout=30000)
     expect(page.locator(TASKS)).to_be_visible(timeout=30000)
+    reopen_session(page, CARD_SESSION)
+    expect(detail).to_be_visible(timeout=60000)
+    page.wait_for_timeout(700)
     note(ctx, title=TARGET_TITLE, esc="대화 칸, 카드 상세")
 
 
@@ -661,6 +673,8 @@ def plain_session(page, ctx):
     expect(page.locator(TASKS)).to_be_visible(timeout=30000)
     active = page.evaluate("() => ({tag: document.activeElement?.tagName, cls: document.activeElement?.className, testid: document.activeElement?.dataset?.testid})")
     assert page.evaluate("() => document.activeElement?.classList.contains('constellation-canvas')"), f"Esc 뒤 초점이 캔버스가 아님: {active}"
+    reopen_session(page, PLAIN_SESSION)
+    expect(chat).to_contain_text(f"{PLAIN_SESSION} 작업을 마쳤습니다.", timeout=60000)
     note(ctx, title=PLAIN_NAME)
 
 
@@ -676,7 +690,10 @@ def pas_selected(page, ctx):
     page.keyboard.press("Escape")
     expect(page.locator(PAS_DETAIL)).to_have_count(0, timeout=30000)
     expect(page.locator(TASKS)).to_be_visible(timeout=30000)
-    note(ctx, pas=PAS_ONE_NAME, focus=page.evaluate("() => ({pas: document.activeElement?.hasAttribute?.('data-pas') ?? false, tag: document.activeElement?.tagName ?? null})"))
+    focus = page.evaluate("() => ({pas: document.activeElement?.hasAttribute?.('data-pas') ?? false, tag: document.activeElement?.tagName ?? null})")
+    page.locator('.constellation-hud .lbl[data-pas]').click()
+    expect(detail).to_be_visible(timeout=60000)
+    note(ctx, pas=PAS_ONE_NAME, focus=focus)
 
 
 def hover_card(page, ctx):
@@ -688,9 +705,12 @@ def hover_card(page, ctx):
     expect(tip).to_contain_text(TARGET_TITLE)
     box = tip.bounding_box()
     assert box and box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= ctx["width"] + 1, box
+    text = tip.inner_text()[:40]
     page.mouse.move(4, 4)
     expect(tip).to_have_count(0, timeout=30000)
-    note(ctx, text=tip.inner_text()[:40] if tip.count() else TARGET_TITLE)
+    label.hover()
+    expect(tip).to_be_visible(timeout=30000)
+    note(ctx, text=text)
 
 
 def hover_session(page, ctx):
@@ -743,8 +763,12 @@ def search_flow(page, ctx):
     input_el.fill(TARGET_TITLE)
     results = page.locator(SEARCH_RESULTS)
     expect(results).to_be_visible(timeout=30000)
-    expect(page.get_by_test_id(f"ci-search-result-{CARD_SESSION}")).to_be_visible(timeout=30000)
-    input_el.press("ArrowDown")
+    chosen = page.get_by_test_id(f"ci-search-result-{CARD_SESSION}")
+    expect(chosen).to_be_attached(timeout=30000)
+    for _ in range(results.get_by_role("option").count()):
+        if chosen.get_attribute("aria-selected") == "true":
+            break
+        input_el.press("ArrowDown")
     input_el.press("Enter")
     expect(results).to_have_count(0, timeout=30000)
     detail = page.locator(CARD_DETAIL)
@@ -756,6 +780,7 @@ def search_flow(page, ctx):
     page.locator(CANVAS).focus()
     page.keyboard.press("/")
     page.wait_for_function("() => document.activeElement?.dataset.testid === 'ci-search-input'", timeout=30000)
+    expect(results).to_be_visible(timeout=30000)
     assert_layout(page, ctx)
     note(ctx, query=TARGET_TITLE)
 
@@ -774,6 +799,9 @@ def config_modal(page, ctx):
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0, timeout=30000)
     page.wait_for_function("() => document.activeElement?.dataset.testid === 'ci-settings'", timeout=30000)
+    trigger.click()
+    expect(dialog).to_be_visible(timeout=60000)
+    page.wait_for_timeout(500)
     note(ctx, background=background)
 
 
@@ -790,35 +818,24 @@ def card_dialog(page, ctx):
     opened = page.evaluate("() => ({inPopup: !!document.activeElement?.closest('.v3-card-status-picker'), tag: document.activeElement?.tagName ?? null})")
     page.keyboard.press("Escape")
     expect(popup).to_have_count(0, timeout=30000)
-    note(ctx, popup="카드 상태 고르기", opened=opened, focus=page.evaluate("() => ({testid: document.activeElement?.dataset?.testid ?? null, tag: document.activeElement?.tagName ?? null})"))
+    focus = page.evaluate("() => ({testid: document.activeElement?.dataset?.testid ?? null, tag: document.activeElement?.tagName ?? null})")
+    trigger.click()
+    expect(popup).to_be_visible(timeout=30000)
+    page.wait_for_timeout(300)
+    note(ctx, popup="카드 상태 고르기", opened=opened, focus=focus)
 
 
 def config_other_tab(page, ctx):
     open_index(page, ctx, IndexFake())
+    page.get_by_test_id("ci-settings").click()
     dialog = page.locator('[data-slot="dialog-popup"]')
-    tab = None
-    for _ in range(3):
-        try:
-            page.get_by_test_id("ci-settings").click(timeout=15000)
-            expect(dialog).to_be_visible(timeout=15000)
-            tab = dialog.get_by_role("button", name="화면과 읽기").first
-            expect(tab).to_be_visible(timeout=20000)
-            break
-        except Exception:
-            tab = None
-            page.keyboard.press("Escape")
-            page.reload(wait_until="domcontentloaded", timeout=120000)
-            expect(page.get_by_test_id("constellation-index")).to_be_visible(timeout=120000)
-            page.wait_for_function("() => !document.querySelector('[data-testid=ci-loading]')", timeout=120000)
-            page.mouse.move(4, 4)
-    assert tab is not None, "설정창의 화면과 읽기 탭이 서지 않음"
+    expect(dialog).to_be_visible(timeout=60000)
+    tab = dialog.get_by_role("button", name="화면과 읽기").first
+    expect(tab).to_be_visible(timeout=60000)
     tab.click()
     page.wait_for_timeout(800)
     assert_skin(page, ".config-dialog", blur="none")
     expect(dialog).to_contain_text("화면과 읽기")
-    page.keyboard.press("Escape")
-    expect(dialog).to_have_count(0, timeout=30000)
-    page.mouse.move(4, 4)
     note(ctx, tab="화면과 읽기")
 
 
@@ -848,7 +865,7 @@ def pas_picker(page, ctx):
     assert_skin(page, '[data-testid="ci-pas-popover"]', blur="none")
     expect(popover).to_contain_text(PAS_ONE_NAME)
     expect(popover).to_contain_text(PAS_TWO_NAME)
-    page.get_by_test_id(f"ci-pas-{PAS_TWO}").click()
+    popover.locator(f'[data-pas-choice="{PAS_TWO}"] > *').click()
     expect(popover).to_have_count(0, timeout=30000)
     expect(page.locator(DOCK)).to_contain_text(PAS_TWO_NAME, timeout=30000)
     stored = page.evaluate("email => JSON.parse(localStorage.getItem('soulstream-pas-device:' + email)).lastSessionId", EMAIL)
@@ -859,6 +876,9 @@ def pas_picker(page, ctx):
     expect(popover).to_have_count(0, timeout=30000)
     page.wait_for_function("() => document.activeElement?.dataset.testid === 'ci-pas-picker'", timeout=30000)
     assert_layout(page, ctx)
+    page.get_by_test_id("ci-pas-picker").click()
+    expect(popover).to_be_visible(timeout=30000)
+    expect(popover.locator('[data-pas-choice]')).to_have_count(2)
     note(ctx, selected=PAS_TWO_NAME)
 
 
@@ -873,7 +893,11 @@ def files_pane(page, ctx):
     page.keyboard.press("Escape")
     expect(page.locator(FILES)).to_have_count(0, timeout=30000)
     expect(page.locator(TASKS)).to_be_visible(timeout=30000)
-    note(ctx, files="open/close", opened=opened, focus=page.evaluate("() => ({testid: document.activeElement?.dataset?.testid ?? null, tag: document.activeElement?.tagName ?? null})"))
+    page.wait_for_function("() => document.activeElement?.dataset.testid === 'ci-files-toggle'", timeout=30000)
+    focus = page.evaluate("() => ({testid: document.activeElement?.dataset?.testid ?? null, tag: document.activeElement?.tagName ?? null})")
+    page.get_by_test_id("ci-files-toggle").click()
+    expect(page.locator(FILES)).to_be_visible(timeout=60000)
+    note(ctx, files="open/close", opened=opened, focus=focus)
 
 
 def session_menu(page, ctx):
@@ -891,6 +915,9 @@ def session_menu(page, ctx):
       tag: document.activeElement?.tagName ?? null,
     })""")
     assert active["row"] == f"v3-session-row-{LEDGER_SESSION}", active
+    row.click(button="right")
+    expect(menu).to_be_visible(timeout=30000)
+    page.wait_for_timeout(300)
     note(ctx, menu="세션 메뉴", focus=active["tag"])
 
 
@@ -1175,12 +1202,20 @@ def exceptions(name):
             dict(rule="contrast", selector='[data-testid="ci-pas-dock"] .v3-chat-pane *, [data-testid="ci-pas-dock"] .chat-message-selectable *', why="이번 변경 밖 기존 공용 부품: PersistentSessionChatView의 보조 글 대비"),
             dict(rule="contrast", selector='[data-testid="ci-inspector"] .persistent-session-task-list *', why="이번 변경 밖 기존 공용 부품: PersistentSessionTaskList의 보조 글 대비"),
             dict(rule="contrast", selector='[data-testid="ci-ledger"] .ci-left-usage *', why="이번 변경 밖 기존 공용 부품: PersistentSessionWeeklyUsage의 보조 글 대비"),
-            dict(rule="contrast", selector='.constellation-hud *', why="이번 변경 밖 공용 엔진: HUD 꼬리표 상태 글자의 고정 색(시안)"),
-            dict(rule="contrast", selector='.ci-legend *', why="시안: 하늘 위에 놓는 범례 글자"),
-            dict(rule="overlap", selector='.constellation-hud *', why="이번 변경 밖 공용 엔진: HUD 꼬리표끼리 겹침"),
-            dict(rule="pill-shape", selector='.constellation-hud .lbl', why="이번 변경 밖 공용 엔진: HUD 꼬리표는 시안의 각진 표식"),
-            dict(rule="pill-shape", selector='button, [role="button"]', why="시안 r10: 단추와 표식은 각진 사각형"),
-            dict(rule="overlap", selector='[data-testid="ci-hover-tip"], [data-testid="ci-hover-tip"] *', why="이번 변경 밖 공용 엔진: 호버 팁은 포인터를 따라 겹쳐 그린다"),
+            dict(rule="overlap", selector='.constellation-hud .lbl:not(.pas), .constellation-hud .lbl:not(.pas) *', why="이번 변경 밖 기존 공용 부품: 엔진 HUD 카드 꼬리표끼리 겹침"),
+            dict(rule="contrast", selector='.constellation-hud .lbl:not(.pas), .constellation-hud .lbl:not(.pas) *', why="이번 변경 밖 기존 공용 부품: 하늘 위 엔진 HUD 카드 꼬리표 글 대비"),
+            dict(rule="contrast", selector='.constellation-hud .lbl.pas', why="r22 정본: PAS 블랙홀 위 호박색 라벨(r22 2196)"),
+            dict(rule="pill-shape", selector='.constellation-hud .lbl.pas', why="r22 정본: PAS 별의 각진 라벨(r22 2196)"),
+            dict(rule="pill-shape", selector='[data-testid="ci-toolstrip"] .dashboard-icon-cap[aria-pressed="true"]', why="시안 r10 정본: 눌림을 밑줄로 그리는 각진 아이콘 단추(시안 css 216)"),
+            dict(rule="pill-shape", selector='[data-testid="ci-card-detail"] .v3-detail-pane button', why="시안 r10 정본: 카드 상세 단추를 각지게 그리는 index 스킨(시안 css 91)"),
+            dict(rule="pill-shape", selector='[data-testid="ci-card-detail"] section header button', why="시안 r10 정본: 카드 대화 머리 단추를 각지게 그리는 index 스킨(시안 css 91)"),
+            dict(rule="pill-shape", selector='[data-testid="ci-session-chat"] button', why="시안 r10 정본: 세션 대화 단추를 각지게 그리는 index 스킨(시안 css 91)"),
+            dict(rule="pill-shape", selector='.config-dialog button', why="시안 r10 정본: 설정창 단추를 각지게 그리는 index 스킨(시안 css 91)"),
+            dict(rule="pill-shape", selector='.v3-card-status-picker button', why="시안 r10 정본: 카드 상태 고르기 단추를 각지게 그리는 index 스킨(시안 css 91)"),
+            dict(rule="pill-shape", selector='.constellation-failure button', why="시안 r10 정본: 각진 단추(시안 css 91)"),
+            dict(rule="pill-shape", selector='[data-testid="ci-pas-dock"].is-empty button', why="시안 r10 정본: 영구 세션 빈 안내 단추를 각지게 그리는 index 스킨(시안 css 91)"),
+            dict(rule="contrast", selector='.config-dialog [data-slot="select-trigger"] span', why="이번 변경 밖 기존 공용 부품: ConfigModal 폴더 선택의 자리 글 대비"),
+            dict(rule="overlap", selector='[data-testid="ci-hover-tip"], [data-testid="ci-hover-tip"] *', why="r22 정본: 커서를 따라 겹쳐 뜨는 호버 팝업(r22 1316-1317)"),
             dict(rule="overlap", selector='[data-testid="ci-card-detail"] .v3-panel-header button, [data-testid="ci-card-detail"] .v3-panel-header button span', why="이번 변경 밖 기존 공용 부품: CardWorkspace 머리의 스토리 칩과 조작 단추가 좁은 칸에서 겹침"),
             dict(rule="clipped-text", selector='[data-testid="ci-inspector"]', why="이번 변경 밖 기존 공용 부품: 검사관 안쪽 글자 상자 1px 반올림"),
             dict(rule="control-selectable", selector='[data-testid="ci-inspector"] .v3-detail-pane *', why="이번 변경 밖 기존 공용 부품: CardDetailPane 본문 선택 허용"),
@@ -1193,10 +1228,13 @@ def exceptions(name):
         if name == "pas-empty":
             entries.append(dict(rule="contrast", selector='[data-testid="persistent-empty-manual"] button', why="이번 변경 밖 기존 공용 부품: PersistentSessionEmptyState 기본 단추의 그라데이션과 밝은 글자 대비"))
         if name == "config-after-board":
-            for pattern in ("main *", "header *", "nav *", '[data-slot="dialog-popup"] *'):
-                entries.append(dict(rule="overlap", selector=pattern, why="이번 변경 밖 기존 공용 부품: 카드 보드 설정창을 띄운 기존 화면의 겹침"))
-                entries.append(dict(rule="contrast", selector=pattern, why="이번 변경 밖 기존 공용 부품: 카드 보드 설정창의 기존 글 대비"))
-                entries.append(dict(rule="row-mismatch", selector=pattern, why="이번 변경 밖 기존 공용 부품: 카드 보드 설정창 목차의 기존 줄 높이"))
+            entries.extend([
+                dict(rule="overlap", selector='main article > button', why="이번 변경 밖 기존 공용 부품: 카드 보드 카드와 조작 단추의 겹침"),
+                dict(rule="contrast", selector='[data-testid="v3-global-toolbar"] button > span', why="이번 변경 밖 기존 공용 부품: 설정창 뒤 상단 띠 검색 글 대비"),
+                dict(rule="contrast", selector='nav > div > h2', why="이번 변경 밖 기존 공용 부품: 설정창 뒤 카드 보드 폴더 칸 제목 대비"),
+                dict(rule="contrast", selector='main .v3-detail-section-head > span', why="이번 변경 밖 기존 공용 부품: 설정창 뒤 카드 보드 열 개수 대비"),
+                dict(rule="row-mismatch", selector='nav button', why="이번 변경 밖 기존 공용 부품: 카드 보드 폴더 칸의 줄 높이"),
+            ])
         if name == "notice-fail":
             entries.append(dict(rule="console-error", selector="console", why="알림 대상 조회 실패 상태를 만들려고 낸 500 응답"))
         if name == "left":
@@ -1205,7 +1243,7 @@ def exceptions(name):
     if name == "mobile":
         return (
             dict(rule="contrast", selector='main > button', why="이번 변경 밖 기존 공용 부품: soul-ui Button 기본 색 대비"),
-            dict(rule="pill-shape", selector='main > button', why="시안 r10: 단추와 표식은 각진 사각형"),
+            dict(rule="pill-shape", selector='main > button', why="시안 r10 정본: 각진 단추(시안 css 91)"),
         )
     return ()
 

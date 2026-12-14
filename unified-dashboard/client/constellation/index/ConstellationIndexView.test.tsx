@@ -51,7 +51,8 @@ vi.mock("../../v3/SessionMenuProvider", () => ({
   ),
 }));
 
-vi.mock("../../v3/PersistentSessionTaskList", () => ({
+vi.mock("../../v3/PersistentSessionTaskList", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../v3/PersistentSessionTaskList")>(),
   PersistentSessionTaskList: ({ membership, onOpenCard }: {
     membership?: { cards: readonly CardRow[] };
     onOpenCard(cardId: string): void;
@@ -282,6 +283,7 @@ function props(over: Partial<ConstellationIndexViewProps> = {}): ConstellationIn
       retry: vi.fn(),
       api: {} as ConstellationIndexViewProps["pas"]["api"],
       defaults: null,
+      applySaved: vi.fn(),
     },
     selectedPasId: "pas-1",
     onSelectPas: vi.fn(),
@@ -512,10 +514,77 @@ describe("ConstellationIndexView", () => {
     expect(turn).not.toHaveBeenCalled();
     expect(nudge).not.toHaveBeenCalled();
 
+    const magnify = vi.spyOn(Camera.prototype, "magnify");
+    await press("+", sessionRow);
+    await press("-", sessionRow);
+    expect(magnify).not.toHaveBeenCalled();
+
+    const dockName = view.container.querySelector<HTMLButtonElement>(".ci-dock-name")!;
+    await act(async () => dockName.focus());
+    await press("ArrowRight", dockName);
+    await press("+", dockName);
+    expect(turn).not.toHaveBeenCalled();
+    expect(nudge).not.toHaveBeenCalled();
+    expect(magnify).not.toHaveBeenCalled();
+
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.click());
+    const taskRow = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-task-card-a"]')!;
+    await act(async () => taskRow.focus());
+    await press("ArrowDown", taskRow);
+    await press("+", taskRow);
+    expect(nudge).not.toHaveBeenCalled();
+    expect(magnify).not.toHaveBeenCalled();
+
     const canvas = view.container.querySelector<HTMLCanvasElement>(".constellation-canvas")!;
+    for (const role of ["menu", "listbox", "dialog"]) {
+      const overlay = document.createElement("div");
+      overlay.setAttribute("role", role);
+      document.body.append(overlay);
+      await act(async () => canvas.focus());
+      await press("ArrowUp", canvas);
+      await press("+", canvas);
+      expect(nudge, role).not.toHaveBeenCalled();
+      expect(magnify, role).not.toHaveBeenCalled();
+      overlay.remove();
+    }
+
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-settings"]')!.click());
+    await vi.waitFor(() => expect(view.container.querySelector('[data-testid="ci-config"]')).not.toBeNull());
+    await press("ArrowUp", canvas);
+    await press("+", canvas);
+    expect(nudge).not.toHaveBeenCalled();
+    expect(magnify).not.toHaveBeenCalled();
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-config"] button')!.click());
+
     await act(async () => canvas.focus());
     await press("ArrowUp", canvas);
     expect(nudge.mock.calls.length + turn.mock.calls.length).toBeGreaterThan(0);
+  });
+
+  it("PAS 기능 동일: 목록에 없는 카드만 안 읽음이면 점이 없다", async () => {
+    desk.unread = ["card-not-listed"];
+    await render(<ConstellationIndexView {...props()} />);
+    expect(view.container.querySelector('[data-testid="ci-unread-dot"]')).toBeNull();
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.click());
+    expect(view.container.querySelector('[data-testid="ci-tasks-mark-all"]')).toBeNull();
+  });
+
+  it("화면에서 P를 고르면 확대 상한이 2이고, 고름을 풀면 5로 돌아온다", async () => {
+    motionMedia(true);
+    const magnify = vi.spyOn(Camera.prototype, "magnify");
+    await render(<ConstellationIndexView {...props()} />);
+    const zoomIn = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-zoom-in"]')!;
+    const zoomMany = async () => {
+      for (let n = 0; n < 12; n += 1) await act(async () => zoomIn.click());
+    };
+    await act(async () => view.container.querySelector<HTMLButtonElement>('.constellation-hud .labels button[data-pas]')!.click());
+    await zoomMany();
+    const camera = magnify.mock.contexts.at(-1) as unknown as Camera;
+    expect(camera.zoom).toBe(2);
+
+    await press("Escape");
+    await zoomMany();
+    expect(camera.zoom).toBe(5);
   });
 
   it("PAS 기능 동일: 안 읽음 점과 모두 읽음, 노드가 끊긴 영구 세션 입력 막힘, 세션 메뉴 제공자", async () => {

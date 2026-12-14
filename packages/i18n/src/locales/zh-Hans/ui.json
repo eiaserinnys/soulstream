@@ -369,6 +369,11 @@
       "completed": "已完成",
       "running": "运行中",
       "error": "错误"
+    },
+    "event": {
+      "birth": "诞生",
+      "run": "运行",
+      "death": "完成"
     }
   },
   "constellationIndex": {
@@ -417,6 +422,9 @@
     "tipAssigneeNone": "未分配",
     "tipSessions": "会话 {{count}}",
     "tipNoRequest": "没有请求内容",
-    "tipItems": "检查项 {{done}}/{{total}}"
+    "tipItems": "检查项 {{done}}/{{total}}",
+    "turnUser": "轮到用户",
+    "turnAgent": "代理进行中",
+    "turnOutside": "等待外部"
   }
 }

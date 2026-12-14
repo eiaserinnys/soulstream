@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCheck, ChevronRight, X } from "lucide-react";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -9,8 +9,10 @@ import { CardWorkspace } from "../../v3/CardWorkspace";
 import { PersistentSessionTaskList } from "../../v3/PersistentSessionTaskList";
 import { PersistentSessionChatView } from "../../v3/PersistentSessionChatView";
 import { SessionFilesPane } from "../../v3/SessionFilesPanel";
+import { usePersistentTranscriptFallback } from "../../v3/use-persistent-session-chat";
+import type { usePersistentSessionCard } from "../../v3/use-persistent-session-card";
+import type { usePersistentSessionFiles } from "../../v3/use-persistent-session-screen-parts";
 import { useScopedSessionChat } from "./use-scoped-session-chat";
-import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
 
 interface TaskControl {
   membership: ReturnType<typeof useCardMembership>;
@@ -23,6 +25,7 @@ interface TaskControl {
 export interface ConstellationRightPaneProps {
   open: boolean;
   onToggleOpen(): void;
+  closeRef: RefObject<HTMLButtonElement | null>;
   selectedCardId: string | null;
   selectedSessionId: string | null;
   selectedSessionSummary: SessionSummary | null;
@@ -33,42 +36,46 @@ export interface ConstellationRightPaneProps {
   folders: readonly CatalogFolder[];
   email: string | null;
   onConnectionError(): void;
-  nodeConnectivity: SessionNodeConnectivity;
-  onOpenSession(session: SessionSummary): void;
+  isNodeConnected(nodeId: string): boolean;
+  card: ReturnType<typeof usePersistentSessionCard>;
   onCloseSession(): void;
   onCloseCard(): void;
   onAcknowledged(result: SessionReviewAcknowledgeResult): void;
   tasks: TaskControl;
+  taskListUnread: boolean;
+  onMarkAllRead(): void;
   filesOpen: boolean;
-  onCloseFiles(): void;
-  chatInputDisabled: boolean;
+  filesPaneProps: ReturnType<typeof usePersistentSessionFiles>["paneProps"];
 }
+
+const IDLE_STREAM = { status: "disconnected", synchronizedSessionKey: null, reconnect: () => undefined };
 
 export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRightPaneProps>(function ConstellationRightPane(props, ref) {
   const { t } = useTranslation();
   const {
-    open, onToggleOpen, selectedCardId, selectedSessionId, selectedSessionSummary, selectedCardDetail,
-    pasSelected, activePas, cards, folders, email, onConnectionError, nodeConnectivity,
-    onOpenSession, onCloseSession, onCloseCard, onAcknowledged, tasks,
-    filesOpen, onCloseFiles, chatInputDisabled,
+    open, onToggleOpen, closeRef, selectedCardId, selectedSessionId, selectedSessionSummary, selectedCardDetail,
+    pasSelected, activePas, cards, folders, email, onConnectionError, isNodeConnected, card,
+    onCloseSession, onCloseCard, onAcknowledged, tasks, taskListUnread, onMarkAllRead,
+    filesOpen, filesPaneProps,
   } = props;
 
   const scopedSessionId = !selectedCardId && !pasSelected && selectedSessionId ? selectedSessionId : null;
   const scoped = useScopedSessionChat({
     sessionId: scopedSessionId,
-    summary: selectedSessionId === scopedSessionId ? selectedSessionSummary : null,
+    summary: scopedSessionId ? selectedSessionSummary : null,
     email,
     onConnectionError,
   });
-  const cardChat = useScopedSessionChat({
-    sessionId: selectedCardId ? selectedSessionId : null,
-    summary: selectedCardId ? selectedSessionSummary : null,
-    email,
-    onConnectionError,
+  const scopedFallback = usePersistentTranscriptFallback({
+    sessionId: scopedSessionId,
+    ready: Boolean(scoped),
+    activeKey: scopedSessionId,
+    stream: scoped ?? IDLE_STREAM,
+    error: false,
+    loadingLabel: t("persistent.session.chatLoading"),
   });
-  const cardSessionNode = selectedCardDetail?.sessions.find((session) => session.sessionId === selectedSessionId);
-  const cardNodeId = cardSessionNode?.nodeId ?? selectedSessionSummary?.nodeId ?? null;
-  const cardChatDisabled = !cardSessionNode || !nodeConnectivity.ready || !nodeConnectivity.connectedNodeIds.has(cardNodeId ?? "");
+  const scopedNodeId = scopedSessionId ? selectedSessionSummary?.nodeId : undefined;
+  const scopedDisabled = !scopedNodeId || !isNodeConnected(scopedNodeId);
   const filesSessionId = activePas?.session_id ?? null;
 
   if (!open) return null;
@@ -94,12 +101,12 @@ export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRight
           <h2>{t("ui.constellationIndex.tasksTitle")}</h2>
         )}
         <div className="ci-right-actions">
-          {!selectedCardId && !pasSelected && !selectedSessionId && !filesOpen && tasks.unreadIds.size > 0 && (
-            <button type="button" data-testid="ci-tasks-mark-all" aria-label={t("persistent.rail.markAllRead")} onClick={tasks.markAllSeen}>
+          {!selectedCardId && !pasSelected && !selectedSessionId && !filesOpen && taskListUnread && (
+            <button type="button" data-testid="ci-tasks-mark-all" aria-label={t("persistent.rail.markAllRead")} onClick={onMarkAllRead}>
               <CheckCheck size={16} aria-hidden="true" />
             </button>
           )}
-          <button type="button" data-testid="ci-right-close" aria-label={t("ui.constellationIndex.inspectorToggle")} onClick={onToggleOpen}>
+          <button ref={closeRef} type="button" data-testid="ci-right-close" aria-label={t("ui.constellationIndex.inspectorToggle")} onClick={onToggleOpen}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
@@ -120,36 +127,16 @@ export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRight
               onMarkAllSeen: tasks.markAllSeen,
             }}
             folders={folders}
-            initialSessionId={selectedSessionId}
             onClose={onCloseCard}
             onCloseChat={onCloseSession}
-            onOpenSession={onOpenSession}
+            onOpenSession={card.selectSession}
             mobileMode={false}
             mobileTab="today"
-            activeSession={selectedSessionSummary ?? undefined}
-            storeScope={cardChat?.scope ?? undefined}
-            onSessionChange={(nextSessionId) => {
-              if (!nextSessionId) return;
-              const known = selectedCardDetail?.sessions.find((session) => session.sessionId === nextSessionId);
-              if (known) {
-                onOpenSession({
-                  agentSessionId: known.sessionId,
-                  displayName: known.displayName,
-                  nodeId: known.nodeId,
-                  agentName: known.agentName ?? undefined,
-                  status: known.status,
-                  cardId: known.cardId,
-                } as unknown as SessionSummary);
-              }
+            {...card.workspaceProps}
+            onAcknowledgedReview={(result) => {
+              card.workspaceProps.onAcknowledgedReview(result);
+              onAcknowledged(result);
             }}
-            chatInputDisabled={cardChatDisabled}
-            fileUploadUrl={!cardChatDisabled && cardNodeId ? `/api/attachments/sessions?nodeId=${encodeURIComponent(cardNodeId)}` : undefined}
-            historyEnabled={Boolean(cardChat?.scope)}
-            loadDisplaySettings={Boolean(selectedSessionId)}
-            sessionStreamActive={cardChat?.status === "connected"}
-            sessionConnectionStatus={cardChat?.status ?? "disconnected"}
-            reconnectSession={() => cardChat?.reconnect()}
-            onAcknowledgedReview={onAcknowledged}
           />
         </div>
       )}
@@ -171,19 +158,19 @@ export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRight
           <PersistentSessionChatView
             sessionId={scopedSessionId}
             storeScope={scoped?.scope ?? undefined}
-            chatInputDisabled={chatInputDisabled}
-            fileUploadUrl={!chatInputDisabled && selectedSessionSummary?.nodeId ? `/api/attachments/sessions?nodeId=${encodeURIComponent(selectedSessionSummary.nodeId)}` : undefined}
-            historyEnabled={Boolean(scoped?.scope)}
+            chatInputDisabled={scopedDisabled}
+            fileUploadUrl={!scopedDisabled && scopedNodeId ? `/api/attachments/sessions?nodeId=${encodeURIComponent(scopedNodeId)}` : undefined}
+            historyEnabled={scoped?.synchronizedSessionKey === scopedSessionId}
             loadDisplaySettings
             showRuntimeStrips
-            transcriptFallbackLayout="fill"
+            {...scopedFallback}
           />
         </div>
       )}
 
       {!selectedCardId && !pasSelected && !scopedSessionId && filesOpen && filesSessionId && (
         <div className="ci-right-body ci-files" data-testid="ci-files">
-          <SessionFilesPane sessionId={filesSessionId} onClose={onCloseFiles} />
+          <SessionFilesPane {...filesPaneProps(filesSessionId)} />
         </div>
       )}
 

@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Search, X } from "lucide-react";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -9,10 +9,6 @@ export interface SearchPick {
   sessionId: string | null;
 }
 
-export interface ConstellationSearchHandle {
-  focus(): void;
-}
-
 interface Entry {
   key: string;
   cardId: string | null;
@@ -21,86 +17,105 @@ interface Entry {
   meta: string;
 }
 
-export const ConstellationSearch = forwardRef<ConstellationSearchHandle, {
+export function ConstellationSearch({ cards, sessions, sessionCardId, onPick }: {
   cards: readonly CardRow[];
   sessions: readonly SessionSummary[];
   sessionCardId(session: SessionSummary): string | null;
   onPick(pick: SearchPick): void;
-}>(function ConstellationSearch({ cards, sessions, sessionCardId, onPick }, forwardedRef) {
+}) {
   const { t } = useTranslation();
+  const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [focused, setFocused] = useState(false);
-  const [active, setActive] = useState(-1);
-  const activeRef = useRef(-1);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const activeRef = useRef(0);
   const setActiveIndex = useCallback((next: number) => {
     activeRef.current = next;
     setActive(next);
   }, []);
 
   const entries = useMemo<Entry[]>(() => {
+    if (!open) return [];
     const needle = query.trim().toLocaleLowerCase();
-    if (!needle) return [];
-    const cardTitles = new Map(cards.map((card) => [card.id, `#${card.number} ${card.title}`]));
-    const sessionRows = sessions
-      .filter((session) => {
-        const cardId = sessionCardId(session);
-        const card = cardId ? cards.find((item) => item.id === cardId) : undefined;
-        return [session.displayName, session.agentName, session.agentSessionId, card?.title]
-          .some((value) => value?.toLocaleLowerCase().includes(needle));
-      })
-      .map((session) => {
-        const cardId = sessionCardId(session);
-        return {
-          key: session.agentSessionId,
-          cardId,
-          sessionId: session.agentSessionId,
-          title: session.displayName || session.agentName || session.agentSessionId,
-          meta: cardId ? cardTitles.get(cardId) ?? "" : t("ui.constellationIndex.ledgerTitle"),
-        };
-      });
-    const cardRows = cards
-      .filter((card) => `#${card.number} ${card.title}`.toLocaleLowerCase().includes(needle))
-      .map((card) => ({
-        key: `card-${card.id}`,
-        cardId: card.id,
-        sessionId: null,
-        title: card.title,
-        meta: `#${card.number}`,
-      }));
-    return [...sessionRows, ...cardRows];
-  }, [cards, query, sessionCardId, sessions, t]);
+    const matches = (...values: (string | null | undefined)[]) => !needle || values.some((value) => value?.toLocaleLowerCase().includes(needle));
+    const sessionEntry = (session: SessionSummary, cardId: string | null, meta: string): Entry => ({
+      key: session.agentSessionId,
+      cardId,
+      sessionId: session.agentSessionId,
+      title: session.displayName || session.agentName || session.agentSessionId,
+      meta,
+    });
+    const byCard = new Map<string, SessionSummary[]>();
+    const loose: SessionSummary[] = [];
+    const cardIds = new Set(cards.map((card) => card.id));
+    for (const session of sessions) {
+      const cardId = sessionCardId(session);
+      if (cardId && cardIds.has(cardId)) byCard.set(cardId, [...(byCard.get(cardId) ?? []), session]);
+      else loose.push(session);
+    }
+    const rows: Entry[] = [];
+    for (const card of [...cards].reverse()) {
+      const label = `#${card.number} ${card.title}`;
+      if (matches(label)) rows.push({ key: `card-${card.id}`, cardId: card.id, sessionId: null, title: card.title, meta: `#${card.number}` });
+      for (const session of byCard.get(card.id) ?? []) {
+        if (matches(session.displayName, session.agentName, session.agentSessionId, card.title)) rows.push(sessionEntry(session, card.id, label));
+      }
+    }
+    for (const session of loose) {
+      if (matches(session.displayName, session.agentName, session.agentSessionId)) rows.push(sessionEntry(session, sessionCardId(session), t("ui.constellationIndex.ledgerTitle")));
+    }
+    return rows;
+  }, [cards, open, query, sessionCardId, sessions, t]);
 
-  const show = focused && query.trim().length > 0;
-  useEffect(() => setActiveIndex(-1), [query, setActiveIndex]);
+  useEffect(() => setActiveIndex(0), [query, open, setActiveIndex]);
+  useEffect(() => {
+    if (open) boxRef.current?.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [active, open]);
 
-  useImperativeHandle(forwardedRef, () => ({
-    focus: () => {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const shortcut = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
+      if (!shortcut) {
+        if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (target?.closest("input,textarea,select,[contenteditable='true']")) return;
+      }
+      event.preventDefault();
       inputRef.current?.focus();
-      setFocused(true);
-    },
-  }), []);
+      setOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const pick = useCallback((entry: Entry) => {
     onPick({ cardId: entry.cardId, sessionId: entry.sessionId });
     setQuery("");
-    setFocused(false);
+    setOpen(false);
     inputRef.current?.blur();
-    setActiveIndex(-1);
-  }, [onPick, setActiveIndex]);
+  }, [onPick]);
 
   useEffect(() => {
-    if (!show) return;
-    const onDown = (event: PointerEvent) => {
-      if (inputRef.current?.closest(".ci-search")?.contains(event.target as Node)) return;
-      setFocused(false);
+    if (!open) return;
+    const outside = (event: Event) => {
+      if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
     };
-    window.addEventListener("pointerdown", onDown);
-    return () => window.removeEventListener("pointerdown", onDown);
-  }, [show]);
+    window.addEventListener("pointerdown", outside);
+    window.addEventListener("focusin", outside);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("focusin", outside);
+    };
+  }, [open]);
+
+  const step = (delta: number) => {
+    if (!open) setOpen(true);
+    else if (entries.length) setActiveIndex((activeRef.current + delta + entries.length) % entries.length);
+  };
 
   return (
-    <div className="ci-search" data-obstacle data-testid="ci-search">
+    <div ref={boxRef} className="ci-search" data-camera-guard data-obstacle data-testid="ci-search">
       <Search className="ci-search-icon" size={18} strokeWidth={1.4} aria-hidden="true" />
       <input
         ref={inputRef}
@@ -109,24 +124,25 @@ export const ConstellationSearch = forwardRef<ConstellationSearchHandle, {
         value={query}
         placeholder={t("ui.constellationIndex.search")}
         aria-label={t("ui.constellationIndex.search")}
-        onChange={(event) => setQuery(event.target.value)}
-        onFocus={() => setFocused(true)}
+        onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === "ArrowDown") {
             event.preventDefault();
-            setActiveIndex(entries.length ? (activeRef.current + 1) % entries.length : -1);
+            step(1);
           } else if (event.key === "ArrowUp") {
             event.preventDefault();
-            setActiveIndex(entries.length ? (activeRef.current <= 0 ? entries.length - 1 : activeRef.current - 1) : -1);
+            step(-1);
           } else if (event.key === "Enter") {
             event.preventDefault();
-            const entry = entries[activeRef.current >= 0 ? activeRef.current : 0];
+            const entry = entries[activeRef.current];
             if (entry) pick(entry);
           } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            setFocused(false);
+            setOpen(false);
             inputRef.current?.blur();
           }
         }}
@@ -144,7 +160,7 @@ export const ConstellationSearch = forwardRef<ConstellationSearchHandle, {
           <X size={14} strokeWidth={1.4} aria-hidden="true" />
         </button>
       )}
-      {show && (
+      {open && (
         <div className="ci-search-results" data-testid="ci-search-results" role="listbox">
           {entries.length === 0
             ? <p className="ci-search-empty">{t("ui.constellationIndex.searchEmpty")}</p>
@@ -165,7 +181,7 @@ export const ConstellationSearch = forwardRef<ConstellationSearchHandle, {
             ))}
         </div>
       )}
-      <span className="ci-search-kbd" aria-hidden="true">/</span>
+      {!query && <span className="ci-search-kbd" aria-hidden="true">/</span>}
     </div>
   );
-});
+}

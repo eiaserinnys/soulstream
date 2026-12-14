@@ -5,6 +5,7 @@ import { HORIZON } from "./glsl";
 import { Hud } from "./hud";
 import type { ScreenPoint } from "./hud/instrument";
 import { bindInput } from "./input";
+import { lensProject } from "./lens";
 import { ZERO, add, clamp, dot, mul } from "./math";
 import { ConstellationRenderer } from "./renderer";
 import type { SceneEvent, SceneFrame, SceneNodeFx, SceneSystem } from "./scene";
@@ -19,13 +20,13 @@ export interface ConstellationEngineOptions {
   text: HudText;
   failure: { message: string; retry: string };
   getObstacles?: () => Rect[];
-  getEdges?: () => { left: number; right: number };
+  getEdges?: () => { left: number; right: number; top?: number };
   onSelect?: (target: SpotlightTarget) => void;
   onHover?: (target: SpotlightTarget) => void;
   onEmptyClick?: () => boolean;
   onCamera?: (camera: CameraState) => void;
   onStatus?: (status: EngineStatus) => void;
-  isBlocked?: () => boolean;
+  isBlocked?: (target: EventTarget | null) => boolean;
   escape?: () => boolean;
 }
 
@@ -54,6 +55,7 @@ export class ConstellationEngine {
   private pasSelected = false;
   private selectedCardId: string | null = null;
   private hoverAt: { x: number; y: number } | null = null;
+  private hoverKey = "-1|-1";
   private event: SceneEvent | null = null;
   private eventCardId: string | null = null;
   private reduced = false;
@@ -81,7 +83,7 @@ export class ConstellationEngine {
     this.hud = new Hud(options.hud, {
       text: options.text,
       onSelect: (card, session) => this.selectIndex(card, session, true),
-      onHover: (card, session) => this.emitHover(card, session),
+      onHover: (card, session, x, y) => this.emitHover(card, session, x, y),
     });
     this.bindInput();
     this.resizeObserver = new ResizeObserver(() => {
@@ -205,8 +207,11 @@ export class ConstellationEngine {
     this.hud.hotMoon = -1;
     if (changed) {
       this.camera.pas = pas;
+      this.camera.zoomLimit = pas ? 2 : 5;
       if (this.camera.distance > 0) this.camera.fly();
-      for (const a of this.hud.springs) if (a.active && a.i === this.selected) a.transfer = { dx: a.x - a.sx, dy: a.y - a.sy, progress: 0 };
+      for (const a of this.hud.tags()) {
+        if (a.active && (a.i === this.selected || a.priority === 10)) a.transfer = { dx: a.x - a.sx, dy: a.y - a.sy, progress: 0 };
+      }
       this.hud.select(this.selected);
       this.hud.selectPas(pas);
     }
@@ -225,9 +230,13 @@ export class ConstellationEngine {
     }
   }
 
-  private emitHover(card: number, session: number): void {
+  private emitHover(card: number, session: number, x?: number, y?: number): void {
     this.hud.hover = card;
     this.hud.hotMoon = session;
+    if (x !== undefined && y !== undefined) this.hoverAt = { x, y };
+    const key = `${card}|${session}`;
+    if (key !== this.hoverKey) this.dirty = true;
+    this.hoverKey = key;
     const model = this.models[card];
     this.options.onHover?.({
       cardId: model?.system.cardId ?? null,
@@ -236,7 +245,6 @@ export class ConstellationEngine {
       x: this.hoverAt?.x,
       y: this.hoverAt?.y,
     });
-    this.dirty = true;
   }
 
   zoomBy(factor: number): void {
@@ -260,6 +268,7 @@ export class ConstellationEngine {
     this.hud.text.states = text.states;
     this.hud.text.roles = text.roles;
     this.hud.text.sessionStatus = text.sessionStatus;
+    this.hud.text.events = text.events;
     if (failure) this.failure.setText(failure);
     this.hud.setModels(this.models, this.models.map((model) => model.system.state));
     this.dirty = true;
@@ -329,7 +338,7 @@ export class ConstellationEngine {
   }
 
   private setHover(i: number, j: number): void {
-    if (this.hud.hover === i && this.hud.hotMoon === j) return;
+    if (i < 0 && this.hud.hover === i && this.hud.hotMoon === j) return;
     this.emitHover(i, j);
   }
 
@@ -406,11 +415,14 @@ export class ConstellationEngine {
     const edges = this.options.getEdges?.();
     this.hud.leftEdge = edges?.left ?? 0;
     this.hud.rightEdge = edges?.right ?? this.hud.width;
+    this.hud.toolsBottom = edges?.top ?? 0;
+    this.hud.warpSpeed = this.frame!.warpSpeed;
+    this.hud.speed = Math.hypot(...this.camera.velocity);
     this.hud.points = this.points;
     this.hud.moons = this.moons;
     this.hud.lens = this.frame!.lens;
     this.hud.reduced = this.reduced;
-    this.hud.event = this.event ? { index: this.event.kind === "death" ? this.models.length : this.event.index, kind: this.event.kind, u: this.event.u } : null;
+    this.hud.event = this.event ? { index: this.event.kind === "death" ? this.models.length : this.event.index, kind: this.event.kind, u: this.event.u, power: this.event.power } : null;
     this.hud.protectRoutes = this.camera.protectRoutes;
     const busy = !this.paused || this.event || this.dirty || this.camera.busy() || moving || this.hud.clock.active || this.hud.hudPulse > 0 || now - this.hud.lockStart < this.hud.metrics.lockMs;
     if (busy) {
@@ -454,28 +466,9 @@ export class ConstellationEngine {
     };
     const lensPoint = project(ZERO);
     const lens = { x: lensPoint[0]!, y: lensPoint[1]!, z: lensPoint[2]!, unit: lensPoint[2]! > 0 ? (view.focal * HORIZON) / lensPoint[2]! : 0 };
-    const lensProject = (point: ScreenPoint, i: number): ScreenPoint => {
-      if (i === pasIndex || (!this.pasSelected && i === this.selected) || !(point[2]! > lens.z && lens.z > 0)) return point;
-      const dx = point[0]! - lens.x;
-      const dy = point[1]! - lens.y;
-      const d = Math.hypot(dx, dy);
-      const beta = d / lens.unit;
-      if (beta >= 34) return point;
-      let lo = beta;
-      let hi = (beta + Math.sqrt(beta * beta + 4 * 32)) / 2;
-      for (let k = 0; k < 16; k++) {
-        const m = (lo + hi) / 2;
-        const u = clamp((m - 20) / 14, 0, 1);
-        if (m - (32 * (1 - u * u * (3 - 2 * u))) / m < beta) lo = m;
-        else hi = m;
-      }
-      const theta = Math.atan2(dy, dx);
-      const r = hi * lens.unit;
-      const image = [lens.x + r * Math.cos(theta), lens.y + r * Math.sin(theta), point[2]!] as ScreenPoint;
-      image.bend = { theta, amount: clamp((r - d) / r, 0, 0.7), delta: r - d };
-      return image;
-    };
-    this.points = this.world.map(project).map(lensProject);
+    this.points = this.world.map(project).map((point, i) => (
+      i === pasIndex || (!this.pasSelected && i === this.selected) ? point : lensProject(lens, point)
+    ));
     this.hud.flightProgress = view.flight?.progress ?? null;
     const renderPoints = allWorld.map(project);
     const model = this.models[this.selected];

@@ -16,7 +16,7 @@ export interface InputHost {
   invalidate: () => void;
   pauseLoop: () => void;
   restart: () => void;
-  isBlocked?: () => boolean;
+  isBlocked?: (target: EventTarget | null) => boolean;
   escape?: () => boolean;
   onEmptyClick?: () => boolean;
 }
@@ -90,7 +90,7 @@ export function bindInput(host: InputHost): void {
   }, { passive: false, signal });
 
   window.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.isComposing || host.isBlocked?.()) return;
+    if (event.defaultPrevented || event.isComposing || host.isBlocked?.(event.target)) return;
     if (event.key === "Escape") {
       if (!host.escape?.()) host.clear();
       return;

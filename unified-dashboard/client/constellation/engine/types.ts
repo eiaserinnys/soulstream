@@ -53,6 +53,7 @@ export interface HudText {
   states: Record<ConstellationState, string>;
   roles: { owner: string; planet: string; moon: string };
   sessionStatus: Record<SessionStatus, string>;
+  events: Record<"birth" | "run" | "death", string>;
 }
 
 export interface EngineStatus {

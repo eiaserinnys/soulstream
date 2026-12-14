@@ -369,6 +369,11 @@
       "completed": "完了",
       "running": "実行中",
       "error": "エラー"
+    },
+    "event": {
+      "birth": "誕生",
+      "run": "実行",
+      "death": "完了"
     }
   },
   "constellationIndex": {
@@ -417,6 +422,9 @@
     "tipAssigneeNone": "未割り当て",
     "tipSessions": "セッション {{count}}",
     "tipNoRequest": "リクエスト内容がありません",
-    "tipItems": "確認項目 {{done}}/{{total}}"
+    "tipItems": "確認項目 {{done}}/{{total}}",
+    "turnUser": "ユーザーの番",
+    "turnAgent": "エージェント進行中",
+    "turnOutside": "外部待ち"
   }
 }

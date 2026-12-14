@@ -13,6 +13,7 @@ import { useCardMembership } from "../../v3/use-card-membership";
 import { useV3LiveDataPlane } from "../../v3/use-v3-live-data-plane";
 import { useNodes } from "../../hooks/useNodes";
 import { useSessionNodeConnectivity } from "../../v3/use-session-node-connectivity";
+import { usePersistentSessionSaved } from "../../v3/use-persistent-session-screen-parts";
 import { createPersistentSessionsApi, type PersistentCreateDefaults, type PersistentSession, type PersistentSessionList, type PersistentSessionsApi } from "../../lib/persistent-sessions";
 import {
   readPersistentSessionDevicePreferences,
@@ -29,6 +30,7 @@ export interface ConstellationPasListing {
   retry(): void;
   api: PersistentSessionsApi;
   defaults: PersistentCreateDefaults | null;
+  applySaved(saved: PersistentSession): void;
 }
 
 export interface ConstellationIndexData {
@@ -82,6 +84,7 @@ export function useConstellationIndexData(): ConstellationIndexData {
     return () => { current = false; };
   }, [api, pasRetry]);
   const retryPas = useCallback(() => setPasRetry((value) => value + 1), []);
+  const applySaved = usePersistentSessionSaved(setListing);
 
   const pasSessions = listing?.sessions ?? [];
   const [selectedPasId, setSelectedPasId] = useState<string | null>(null);
@@ -123,6 +126,7 @@ export function useConstellationIndexData(): ConstellationIndexData {
       retry: retryPas,
       api,
       defaults: listing?.create_defaults ?? null,
+      applySaved,
     },
     selectedPasId,
     onSelectPas: selectPas,

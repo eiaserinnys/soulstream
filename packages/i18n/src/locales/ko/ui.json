@@ -369,6 +369,11 @@
       "completed": "완료",
       "running": "실행 중",
       "error": "오류"
+    },
+    "event": {
+      "birth": "탄생",
+      "run": "실행",
+      "death": "완료"
     }
   },
   "constellationIndex": {
@@ -417,6 +422,9 @@
     "tipAssigneeNone": "미배정",
     "tipSessions": "세션 {{count}}",
     "tipNoRequest": "요청 내용이 없습니다",
-    "tipItems": "확인 항목 {{done}}/{{total}}"
+    "tipItems": "확인 항목 {{done}}/{{total}}",
+    "turnUser": "사용자 차례",
+    "turnAgent": "에이전트 진행",
+    "turnOutside": "외부 대기"
   }
 }

@@ -18,7 +18,6 @@ export function ConstellationPasDock({
   isAdmin,
   onCreate,
   onOpenCodingAgents,
-  chatInputDisabled,
 }: {
   resource: PersistentSession | null;
   listing: ConstellationPasListing;
@@ -29,14 +28,13 @@ export function ConstellationPasDock({
   isAdmin: boolean;
   onCreate(): void;
   onOpenCodingAgents(): void;
-  chatInputDisabled: boolean;
 }) {
   const { t } = useTranslation();
   const composerAnchorRef = useRef<HTMLDivElement>(null);
 
   if (!listing.loading && !listing.error && listing.sessions.length === 0 && listing.defaults) {
     return (
-      <div className="ci-pas-dock is-empty" data-obstacle data-testid="ci-pas-dock" data-expanded="false">
+      <div className="ci-pas-dock is-empty" data-camera-guard data-obstacle data-testid="ci-pas-dock" data-expanded="false">
         <PersistentSessionEmptyState
           api={listing.api}
           defaults={listing.defaults}
@@ -51,6 +49,7 @@ export function ConstellationPasDock({
   return (
     <section
       className={`ci-pas-dock ci-dock${expanded ? " is-open" : ""}`}
+      data-camera-guard
       data-obstacle
       data-testid="ci-pas-dock"
       data-expanded={expanded ? "true" : "false"}
@@ -85,12 +84,7 @@ export function ConstellationPasDock({
             hideCardStatusTimelineRows
             noticeInputLines
             composerAnchorRef={composerAnchorRef}
-            chatInputDisabled={chatInputDisabled}
-            fileUploadUrl={!chatInputDisabled && resource.node_id ? `/api/attachments/sessions?nodeId=${encodeURIComponent(resource.node_id)}` : undefined}
-            historyEnabled={chat.chatReady && chat.streamStatus === "connected"}
-            loadDisplaySettings={chat.chatReady}
-            transcriptFallbackLayout="fill"
-            showRuntimeStrips
+            {...chat.chatProps}
           />
         )}
       </div>
