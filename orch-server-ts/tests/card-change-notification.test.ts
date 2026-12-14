@@ -33,7 +33,7 @@ describe("committed card reference notifications",()=>{
     c.result.operation.actor_kind="system";
     expect(buildCardChangeNotification(c)).toBeNull();
   });
-  it.each(["user","agent"])("still notifies the owner about a no-report block by %s",actor=>{
+  it.each(["user","agent"] as const)("still notifies the owner about a no-report block by %s",actor=>{
     const c=change({previousStatus:"running",committedCard:{id:"card",title:"작업",status:"blocked",blocked_kind:"no_report",assignee_session_id:"owner"}});
     c.result.operation.actor_kind=actor;
     expect(buildCardChangeNotification(c)).toMatchObject({sessionId:"owner",text:expect.stringContaining("실행 중→막힘")});
