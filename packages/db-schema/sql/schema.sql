@@ -5151,7 +5151,7 @@ CREATE TABLE IF NOT EXISTS roles (
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     system_key TEXT UNIQUE,
-    migration_owner_user_id UUID UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
+    migration_owner_user_id UUID UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 
 CREATE TABLE IF NOT EXISTS role_entries (
@@ -5170,7 +5170,7 @@ CREATE TABLE IF NOT EXISTS groups (
 
 CREATE TABLE IF NOT EXISTS group_members (
     group_id UUID NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'directory')),
     PRIMARY KEY (group_id, user_id));
 

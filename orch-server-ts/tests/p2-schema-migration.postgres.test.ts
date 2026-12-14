@@ -73,3 +73,29 @@ it("uses dashboard creators and blocks deletion of owners", async () => {
     await cleanup();
   }
 }, 60000);
+
+it("deletes a restricted user with only a migrated role and group membership", async () => {
+  const { sql, cleanup, migrate } = await fixture();
+  try {
+    const [user] = await sql`insert into users(email, is_admin, allowed_folder_ids)
+      values ('roles-only@test', false, '{yes}') returning id`;
+    await migrate();
+    const [role] = await sql`select r.id from roles r
+      join role_entries e on e.role_id=r.id
+      join role_assignments a on a.role_id=r.id
+      where r.migration_owner_user_id=${user!.id} and e.resource_id='yes'
+        and a.principal_kind='user' and a.principal_id=${user!.id}`;
+    expect(role).toBeDefined();
+    const [group] = await sql`insert into groups(name) values ('team') returning id`;
+    await sql`insert into group_members(group_id, user_id) values (${group!.id}, ${user!.id})`;
+
+    expect(await sql`delete from users where id=${user!.id} returning id`).toEqual([user]);
+    expect(await sql`select id from roles where id=${role!.id}`).toHaveLength(0);
+    expect(await sql`select id from role_entries where role_id=${role!.id}`).toHaveLength(0);
+    expect(await sql`select id from role_assignments where role_id=${role!.id}`).toHaveLength(0);
+    expect(await sql`select user_id from group_members where user_id=${user!.id}`).toHaveLength(0);
+    expect(await sql`select id from groups where id=${group!.id}`).toEqual([group]);
+  } finally {
+    await cleanup();
+  }
+}, 60000);
