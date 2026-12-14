@@ -39,7 +39,8 @@ describe("OAuth resource scopes", () => {
     const users = createLiveAuthenticatedUserResolvers({ jwt, resolveOAuthToken, isServiceBearer });
     const accessProvider = createLiveDashboardAccessProvider({
       nodeCredentials: null,
-      configProvider: { getConfig: async () => ({ auth_bearer_token: "service-token", environment: "production", google_client_id: "client" }), requireConfig: async (key: string) => key },
+      configProvider: { getConfig: async () => ({ auth_bearer_token: "service-token", environment: "production" }), requireConfig: async (key: string) => key },
+      hasOidc: async () => true,
       jwt, verifyDashboardToken: users.verifyToken, resolveOAuthAccess: users.resolveOAuthAccess,
       repository: { findUserByEmail: async () => ({ email: access.email, isAdmin: false, allowedFolderIds: ["allowed"] }) },
     });
