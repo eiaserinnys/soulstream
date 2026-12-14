@@ -11,6 +11,7 @@ import type { SessionParams } from "./session_action_command_payloads.js";
 import {
   SessionHistoryReadService,
   type SessionHistoryProvider,
+  type SessionTimelineWindow,
 } from "./session_history_service.js";
 import {
   buildSessionHistoryInitialState,
@@ -171,16 +172,30 @@ export function registerSessionHistoryRoutes(
     if (!eventTypes.ok) return sendInvalidQuery(reply, eventTypes);
     const debugKinds = parseTimelineDebugKindsQuery(queryValues(request.query, "debug_kinds"));
     if (!debugKinds.ok) return sendInvalidQuery(reply, debugKinds);
+    const windowQuery = timelineWindowQuery(request.query);
+    if (!windowQuery.ok) return sendInvalidQuery(reply, windowQuery);
 
     const archive = await prepareArchiveRead(options, request, reply);
     if (archive === "blocked") return;
     const page = await service.readTimelinePage(
       sessionParams(request).session_id,
-      nonEmptyStringOrNull(queryValue(request.query, "before")),
+      windowQuery.before,
       limit.value,
       eventTypes.value,
       debugKinds.value,
+      windowQuery.value,
     );
+    if (page === null) {
+      const missingEventId = windowQuery.value !== undefined && "around" in windowQuery.value
+        ? windowQuery.value.around
+        : 0;
+      return sendCodedError(
+        reply,
+        404,
+        "SESSION_EVENT_NOT_FOUND",
+        `event를 찾을 수 없습니다: ${missingEventId}`,
+      );
+    }
     return archive === "unavailable" ? { ...page, archive: { state: "unavailable" } } : page;
   });
 
@@ -255,6 +270,64 @@ function limitQuery(query: unknown): QueryParseResult<number> {
     };
   }
   return parsed;
+}
+
+type TimelineWindowQueryResult =
+  | {
+      ok: true;
+      before: string | null;
+      value: SessionTimelineWindow | undefined;
+    }
+  | QueryParseError;
+
+const TIMELINE_AFTER_CURSOR =
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})),(\d+)$/;
+
+function timelineWindowQuery(query: unknown): TimelineWindowQueryResult {
+  const before = nonEmptyStringOrNull(queryValue(query, "before"));
+  const rawAround = queryValue(query, "around");
+  const rawAfter = queryValue(query, "after");
+  let around: number | undefined;
+  if (rawAround !== undefined) {
+    const parsed = positiveIntegerQueryValue(rawAround, "around");
+    if (!parsed.ok) return parsed;
+    around = parsed.value;
+  }
+  let after: string | undefined;
+  if (rawAfter !== undefined) {
+    if (!isTimelineAfterCursor(rawAfter)) {
+      return { ok: false, field: "after", message: 'after must be "<iso>,<integer>"' };
+    }
+    after = rawAfter;
+  }
+  const provided =
+    (around === undefined ? 0 : 1) +
+    (before === null ? 0 : 1) +
+    (after === undefined ? 0 : 1);
+  if (provided > 1) {
+    return {
+      ok: false,
+      field: around !== undefined ? "around" : "after",
+      message: "only one of around, before, after is allowed",
+    };
+  }
+  return {
+    ok: true,
+    before,
+    value: around !== undefined
+      ? { around }
+      : after !== undefined
+        ? { after }
+        : undefined,
+  };
+}
+
+function isTimelineAfterCursor(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = TIMELINE_AFTER_CURSOR.exec(value);
+  if (match === null) return false;
+  const id = Number.parseInt(match[2] ?? "", 10);
+  return Number.isSafeInteger(id) && id > 0;
 }
 
 function positiveIntegerQueryValue(value: unknown, field: string): QueryParseResult<number> {
