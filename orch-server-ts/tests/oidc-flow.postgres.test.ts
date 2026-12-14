@@ -19,21 +19,27 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
     const identities = createOidcIdentityRepository(resolver);
     const issuer = "https://issuer.example";
     const provider = await providers.create({ name: "Example", issuer, clientId: "client", clientSecret: "secret", enabled: true });
+    const entraIssuer = "https://login.microsoftonline.com/tenant/v2.0";
+    const entra = await providers.create({ name: "Entra", issuer: entraIssuer, clientId: "client", clientSecret: "secret", enabled: true });
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const callbacks: string[] = [];
     const fetcher: typeof fetch = async (input, init) => {
+      const issuer = String(input).startsWith(entraIssuer) ? entraIssuer : "https://issuer.example";
       if (String(input).endsWith("/.well-known/openid-configuration")) return Response.json({ issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, userinfo_endpoint: `${issuer}/userinfo`, jwks_uri: `${issuer}/jwks`, response_types_supported: ["code"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"] });
       if (String(input) === `${issuer}/userinfo`) return new Response("unavailable", { status: 503 });
       if (String(input) !== `${issuer}/token`) throw new Error("unexpected issuer request");
       const body = new URLSearchParams(String(init?.body));
       callbacks.push(body.get("redirect_uri") ?? "");
       const code = body.get("code");
-      const profiles: Record<string, { sub: string; email?: string; email_verified?: boolean }> = {
+      const profiles: Record<string, { sub: string; email?: string; email_verified?: boolean; xms_edov?: boolean }> = {
         verified: { sub: "alice", email: "alice@example.com", email_verified: true },
         later: { sub: "alice" },
         unverified: { sub: "unverified", email: "alice@example.com", email_verified: false },
         unknown: { sub: "unknown", email: "unknown@example.com", email_verified: true },
         disabled: { sub: "disabled", email: "disabled@example.com", email_verified: true },
+        edov: { sub: "edov", email: "alice@example.com", xms_edov: true },
+        edovFalse: { sub: "edovFalse", email: "alice@example.com", xms_edov: false },
+        edovMissing: { sub: "edovMissing", email: "alice@example.com" },
       };
       const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
       const now = Math.floor(Date.now() / 1000);
@@ -46,13 +52,14 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
     registerOidcRoutes(app, { providers, identities, jwt, publicOrigin: async () => "https://soul.example", clientOptions: { [customFetch]: fetcher }, admin: { currentEmail: () => "admin@example.com", isAdminEmail: () => true } });
     try {
       const listed = await app.inject({ url: "/api/admin/oidc-providers", headers: { host: "alias.example" } });
-      const callback = listed.json().providers[0].callbackUrl;
-      const login = async (code: string) => {
-        const start = await app.inject({ url: `/api/auth/oidc/${provider.id}/start`, headers: { host: "soul.example", "x-forwarded-proto": "https" } });
+      const callback = listed.json().providers.find((entry: { id: string }) => entry.id === provider.id).callbackUrl;
+      const login = async (code: string, selected = provider) => {
+        const start = await app.inject({ url: `/api/auth/oidc/${selected.id}/start`, headers: { host: "soul.example", "x-forwarded-proto": "https" } });
         const authorize = new URL(String(start.headers.location));
-        expect(authorize.searchParams.get("redirect_uri")).toBe(callback);
+        const selectedCallback = `https://soul.example/api/auth/oidc/${selected.id}/callback`;
+        expect(authorize.searchParams.get("redirect_uri")).toBe(selectedCallback);
         const cookies = (start.headers["set-cookie"] as string[]).map(value => value.split(";")[0]).join("; ");
-        return app.inject({ url: `/api/auth/oidc/${provider.id}/callback?code=${code}&state=${authorize.searchParams.get("state")}`, headers: { host: "soul.example", "x-forwarded-proto": "https", cookie: cookies } });
+        return app.inject({ url: `/api/auth/oidc/${selected.id}/callback?code=${code}&state=${authorize.searchParams.get("state")}`, headers: { host: "soul.example", "x-forwarded-proto": "https", cookie: cookies } });
       };
       for (const code of ["unverified", "unknown", "disabled"]) expect((await login(code)).headers.location).toBe("/?error=no_user");
       expect(String((await login("verified")).headers["set-cookie"])).toContain("token:alice@example.com");
@@ -61,6 +68,9 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]?.last_login_at).toBeTruthy();
       expect(callbacks).toEqual(Array(5).fill(callback));
+      for (const code of ["edovFalse", "edovMissing"]) expect((await login(code, entra)).headers.location).toBe("/?error=no_user");
+      expect((await login("edov")).headers.location).toBe("/?error=no_user");
+      expect(String((await login("edov", entra)).headers["set-cookie"])).toContain("token:alice@example.com");
     } finally { await app.close(); }
   });
 });
