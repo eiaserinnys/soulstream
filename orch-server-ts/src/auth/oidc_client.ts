@@ -5,12 +5,12 @@ export function oidcCallbackUrl(origin: string, providerId: string): string {
   return new URL(`/api/auth/oidc/${encodeURIComponent(providerId)}/callback`, origin).href;
 }
 
-async function configuration(provider: OidcProviderCredentials): Promise<oidc.Configuration> {
-  return oidc.discovery(new URL(provider.issuer), provider.clientId, provider.clientSecret);
+async function configuration(provider: OidcProviderCredentials, options?: oidc.DiscoveryRequestOptions): Promise<oidc.Configuration> {
+  return oidc.discovery(new URL(provider.issuer), provider.clientId, provider.clientSecret, undefined, options);
 }
 
-export async function startOidcLogin(provider: OidcProviderCredentials, callbackUrl: string) {
-  const config = await configuration(provider);
+export async function startOidcLogin(provider: OidcProviderCredentials, callbackUrl: string, options?: oidc.DiscoveryRequestOptions) {
+  const config = await configuration(provider, options);
   const verifier = oidc.randomPKCECodeVerifier();
   const state = oidc.randomState();
   const url = oidc.buildAuthorizationUrl(config, {
@@ -23,8 +23,8 @@ export async function startOidcLogin(provider: OidcProviderCredentials, callback
   return { url: url.href, verifier, state };
 }
 
-export async function finishOidcLogin(provider: OidcProviderCredentials, callbackUrl: string, currentUrl: URL, verifier: string, state: string) {
-  const config = await configuration(provider);
+export async function finishOidcLogin(provider: OidcProviderCredentials, callbackUrl: string, currentUrl: URL, verifier: string, state: string, options?: oidc.DiscoveryRequestOptions) {
+  const config = await configuration(provider, options);
   const tokens = await oidc.authorizationCodeGrant(config, currentUrl, {
     pkceCodeVerifier: verifier,
     expectedState: state,

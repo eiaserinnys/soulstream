@@ -16,6 +16,7 @@ export type OidcRouteOptions = {
 type Params = { providerId: string };
 const stateCookie = "soul_oidc_state";
 const verifierCookie = "soul_oidc_verifier";
+const returnCookie = "soul_oidc_return_to";
 
 function origin(request: FastifyRequest): string {
   const forwarded = request.headers["x-forwarded-proto"];
@@ -71,15 +72,18 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     }
   });
 
-  app.get<{ Params: Params }>("/api/auth/oidc/:providerId/start", async (request, reply) => {
+  app.get<{ Params: Params; Querystring: { return_to?: string } }>("/api/auth/oidc/:providerId/start", async (request, reply) => {
     const provider = await options.providers.getCredentials(request.params.providerId);
     if (!provider?.enabled) return reply.code(404).send({ detail: "Provider not available" });
     const callback = oidcCallbackUrl(origin(request), provider.id);
     const login = await startOidcLogin(provider, callback);
     const cookieOptions = { httpOnly: true, sameSite: "Lax" as const, secure: origin(request).startsWith("https:"), maxAge: 600 };
+    const returnTo = request.query.return_to;
+    const safeReturn = typeof returnTo === "string" && returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/";
     return reply.header("set-cookie", [
       serializeCookie(stateCookie, login.state, cookieOptions),
       serializeCookie(verifierCookie, login.verifier, cookieOptions),
+      serializeCookie(returnCookie, safeReturn, cookieOptions),
     ]).redirect(login.url);
   });
 
@@ -93,10 +97,12 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
       const email = await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
       if (!email) return reply.redirect("/?error=no_user");
       const token = await options.jwt.issueToken({ email, name: claims.name ?? "" });
+      const returnTo = cookies[returnCookie];
+      const safeReturn = returnTo?.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/";
       return reply.header("set-cookie", [
         serializeCookie(AUTH_COOKIE_NAME, token, { httpOnly: true, sameSite: "Lax", secure: origin(request).startsWith("https:"), maxAge: 604800 }),
-        deleteCookie(stateCookie), deleteCookie(verifierCookie),
-      ]).redirect("/");
+        deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(returnCookie),
+      ]).redirect(safeReturn);
     } catch (error) {
       request.log.warn({ err: error }, "OIDC login failed");
       return reply.redirect("/?error=auth_failed");
