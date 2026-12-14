@@ -8,7 +8,7 @@ import type { createOidcProviderRepository } from "./oidc_provider_repository.js
 import type { createOidcIdentityRepository } from "./oidc_identity_repository.js";
 import { requireAdmin, type AdminAccessProvider } from "../admin/admin_access.js";
 import { parseObjectBody } from "../http/route_validation.js";
-import { EmailInUseError, UserNotFoundError, type createUserEmailRepository } from "./user_email_repository.js";
+import { EmailInUseError, EmailUnverifiedError, UserNotFoundError, type createUserEmailRepository } from "./user_email_repository.js";
 
 export type OidcRouteOptions = {
   providers: ReturnType<typeof createOidcProviderRepository>;
@@ -42,14 +42,15 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     const user = await options.resolveUser?.(request);
     return user ? user.uid ?? await options.resolveUserId?.(user.email) ?? null : null;
   };
-  const rename = async (request: FastifyRequest, reply: import("fastify").FastifyReply, id: string) => {
+  const rename = async (request: FastifyRequest, reply: import("fastify").FastifyReply, id: string, requireVerified: boolean) => {
     const body = parseObjectBody(request.body);
     const email = body.ok && typeof body.value.email === "string" ? body.value.email.trim().toLowerCase() : "";
     if (!email || !/^[^\s@]+@[^\s@]+$/.test(email)) return reply.code(400).send({ detail: "Valid email required" });
     try {
-      return { email: await options.emails!.rename(id, email) };
+      return { email: await options.emails!.rename(id, email, { requireVerified }) };
     } catch (error) {
       if (error instanceof EmailInUseError) return reply.code(409).send({ detail: "Email already in use" });
+      if (error instanceof EmailUnverifiedError) return reply.code(422).send({ detail: "Email must be verified by a linked identity" });
       if (error instanceof UserNotFoundError) return reply.code(404).send({ detail: "User not found" });
       throw error;
     }
@@ -58,12 +59,12 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     app.patch("/api/auth/me/email", async (request, reply) => {
       const uid = await currentUserId(request);
       if (!uid) return reply.code(401).send({ detail: "Sign in required" });
-      return rename(request, reply, uid);
+      return rename(request, reply, uid, true);
     });
     app.patch<{ Params: { id: string } }>("/api/admin/users/:id/email", async (request, reply) => {
       if (!await requireAdmin(request, reply, options.admin)) return reply;
       if (!/^[0-9a-f-]{36}$/i.test(request.params.id)) return reply.code(400).send({ detail: "Invalid user id" });
-      return rename(request, reply, request.params.id);
+      return rename(request, reply, request.params.id, false);
     });
     app.get<{ Params: Params }>("/api/auth/link/oidc/:providerId/start", async (request, reply) => {
       const uid = await currentUserId(request);
@@ -182,7 +183,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
         linkStates.delete(cookies[stateCookie]);
         const current = await currentUserId(request);
         if (link.expires <= Date.now() || current !== link.uid) return reply.redirect("/?account_link=failed");
-        const linked = await options.identities.link?.(link.uid, provider.issuer, claims.subject, claims.email);
+        const linked = await options.identities.link?.(link.uid, provider.issuer, claims.subject, claims.email, claims.emailVerified);
         return reply.header("set-cookie", [deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(linkCookie)]).redirect(linked ? "/?account_link=success" : "/?account_link=in_use");
       }
       const email = await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);

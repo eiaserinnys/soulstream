@@ -1406,7 +1406,11 @@ setup_schema() {
   local owner=owner@local display_name=Owner
   if [[ "$TAILSCALE" == true ]]; then owner=$TAILSCALE_USER; display_name=$owner; fi
   sudo -u postgres psql -d soulstream -v ON_ERROR_STOP=1 -v "owner=$owner" -v "display_name=$display_name" >/dev/null <<'SQL'
-INSERT INTO users (email, display_name, is_admin) VALUES (:'owner', :'display_name', TRUE) ON CONFLICT (email) DO NOTHING;
+INSERT INTO users (email, display_name, is_admin)
+SELECT :'owner', :'display_name', TRUE
+WHERE NOT EXISTS (SELECT 1 FROM user_email_aliases WHERE email = :'owner')
+  AND (:'owner' <> 'owner@local' OR NOT EXISTS (SELECT 1 FROM user_identities WHERE provider = 'password' AND issuer = 'local' AND subject = 'installation-owner'))
+ON CONFLICT (email) DO NOTHING;
 SQL
 }
 install_units() {

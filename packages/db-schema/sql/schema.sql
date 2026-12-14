@@ -3563,6 +3563,7 @@ CREATE TABLE IF NOT EXISTS user_identities (
     issuer TEXT NOT NULL,
     subject TEXT NOT NULL,
     email_at_link TEXT,
+    email_verified BOOLEAN NOT NULL DEFAULT FALSE,
     last_login_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (provider, issuer, subject)

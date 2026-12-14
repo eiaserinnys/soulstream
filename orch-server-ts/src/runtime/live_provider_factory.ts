@@ -290,9 +290,11 @@ export function createLiveOrchestratorProviderBundle(
   const ensureLocalOwner = dbSqlResolver === undefined
     ? undefined
     : createLocalOwnerEnsurer(dbSqlResolver);
+  const resolveOwnerAlias = dbSqlResolver ? createUserEmailRepository(dbSqlResolver).resolveOwnerEmail : undefined;
   const isNoLoginAllowed = async () => (await dbCatalogRepository.adminUsersRepository.listUsers()).length <= 1;
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
     hasOidc,
+    ...(resolveOwnerAlias ? { resolveOwnerAlias } : {}),
     jwt: authJwt,
     isActiveUser: async (email, uid) => {
       const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
@@ -326,6 +328,7 @@ export function createLiveOrchestratorProviderBundle(
   });
   const dashboardAccessProvider = createLiveDashboardAccessProvider({
     hasOidc,
+    ...(resolveOwnerAlias ? { resolveOwnerAlias } : {}),
     configProvider: configProvider,
     jwt: authJwt,
     repository: dbCatalogRepository.adminUsersRepository,

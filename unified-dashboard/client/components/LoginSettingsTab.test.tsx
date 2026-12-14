@@ -67,3 +67,14 @@ it("lets a non-admin change their email and see linkable providers", async () =>
     expect(container.querySelector('[role="status"]')).not.toBeNull();
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
+
+it("explains when the requested email is not verified by a linked login", async () => {
+  const request = (async (_input: RequestInfo | URL, init?: RequestInit) => init?.method === "PATCH"
+    ? new Response(null, { status: 422 }) : Response.json({ oidcProviders: [] })) as typeof fetch;
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<LoginSettingsTab request={request} userEmail="owner@local" isAdmin={false} />));
+    await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("연결된 로그인에서 인증한 이메일을 사용하세요.");
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});

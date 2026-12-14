@@ -6,6 +6,7 @@ const sample = { id, callbackUrl, name: "Example SSO", issuer: "https://login.mi
 const secondSample = { ...sample, id: "22222222-2222-4222-8222-222222222222", name: "Entra Company", issuer: "https://login.microsoftonline.com/87654321-4321-4321-4321-210987654321/v2.0" };
 const request: typeof fetch = async (input, init) => {
   if (String(input).endsWith("/new")) return Response.json({ id, callbackUrl });
+  if (String(input) === "/api/auth/me/email") return new Response(null, { status: 422 });
   if (init?.method === "POST" || init?.method === "PATCH") return Response.json(sample);
   if (init?.method === "DELETE") return new Response(null, { status: 204 });
   return Response.json({ providers: [sample, secondSample] });

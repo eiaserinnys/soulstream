@@ -72,6 +72,10 @@
     {
       "id": "018_user_email_aliases.sql",
       "sha256": "b91db128a0cbe27559e59f4c277afa9476db5c88a288663cd902e1605a230d9d"
+    },
+    {
+      "id": "019_identity_email_verification.sql",
+      "sha256": "7e6eb01e4c24ec5f6b8ca6f65c684cffb55a2ba81a57fa7876f9413b31c370e8"
     }
   ]
 }

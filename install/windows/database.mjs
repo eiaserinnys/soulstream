@@ -156,6 +156,6 @@ export function setupSchema(ctx, secrets) {
   psql(ctx, [], {
     db: 'soulstream',
     vars: ['owner=owner@local', 'display_name=Owner'],
-    input: "INSERT INTO users (email, display_name, is_admin) VALUES (:'owner', :'display_name', TRUE) ON CONFLICT (email) DO NOTHING;\n",
+    input: "INSERT INTO users (email, display_name, is_admin) SELECT :'owner', :'display_name', TRUE WHERE NOT EXISTS (SELECT 1 FROM user_email_aliases WHERE email = :'owner') AND (:'owner' <> 'owner@local' OR NOT EXISTS (SELECT 1 FROM user_identities WHERE provider = 'password' AND issuer = 'local' AND subject = 'installation-owner')) ON CONFLICT (email) DO NOTHING;\n",
   });
 }

@@ -43,7 +43,7 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
     setEmailSaving(true); setEmailError(null); setEmailSaved(false);
     try {
       const response = await request("/api/auth/me/email", { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
-      if (!response.ok) throw new Error(t(response.status === 409 ? "auth.account.emailInUse" : "auth.account.emailError"));
+      if (!response.ok) throw new Error(t(response.status === 409 ? "auth.account.emailInUse" : response.status === 422 ? "auth.account.emailUnverified" : "auth.account.emailError"));
       const result = await response.json();
       setEmail(result.email);
       await onEmailChanged?.();
