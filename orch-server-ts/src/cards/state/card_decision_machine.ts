@@ -2,7 +2,7 @@ import { SERVER_EVIDENCE_LABELS } from './card_server_command.js';
 import { CARD_COMMAND_SOURCES, CARD_COMMAND_ENTRANCES, CARD_COMMAND_CALLERS, CARD_COMMENT_ENTRY_ACTORS } from './card_decision_inventory.js';
 import { setup, not, and } from 'xstate';
 import { CARD_FACT_VALUES, type DecisionEvent } from './card_decision_facts.js';
-import { decisionGuards, rejections } from './card_decision_guards.js';
+import { decisionGuards, rejections, inside, fact } from './card_decision_guards.js';
 import { effects, verdictExtras, COMMAND_LABELS, COMMAND_RULES } from './card_decision_effects.js';
 const leaf=(id:string,description:string)=>({id,description});
 const statusLeaf=(id:string,description:string)=>leaf(`s_${id}`,description);
@@ -12,6 +12,7 @@ decisionGuards['noop.ADD_COMMENT']=and([not('commentResumable'),({event}:{event:
  const facts=event.facts;
  return !(facts.hasItem&&!facts.reply)&&!(facts.reply&&facts.claim&&!facts.hasQuestion);
 }]);
+decisionGuards['noop.CONFIRM_EXECUTION']=and([inside('s_running'),fact('assignmentChanged',false),fact('clearFieldsEmpty')]);
 for(const c of Object.keys(CARD_FACT_VALUES))verdict[c]=[
  ...rejections[c]!.map(r=>({guard:r.guard,actions:r.stage?{type:'needsEvidence',params:{evidenceStage:r.stage}}:{type:'reject',params:{failure:r.failure,guard:r.guard}},description:r.stage?`${COMMAND_LABELS[c as keyof typeof COMMAND_LABELS]}: ${SERVER_EVIDENCE_LABELS[r.stage]} 증거를 읽는다`:COMMAND_LABELS[c as keyof typeof COMMAND_LABELS],meta:{command:c,evidenceStage:r.stage,label:r.stage?`${SERVER_EVIDENCE_LABELS[r.stage]} 증거를 읽는다`:COMMAND_LABELS[c as keyof typeof COMMAND_LABELS],rule:COMMAND_RULES[c as keyof typeof COMMAND_RULES]??COMMAND_LABELS[c as keyof typeof COMMAND_LABELS],entryActors:c==='ADD_COMMENT'?CARD_COMMENT_ENTRY_ACTORS:undefined,callers:CARD_COMMAND_CALLERS[c as keyof typeof CARD_COMMAND_CALLERS],sources:CARD_COMMAND_SOURCES[c as keyof typeof CARD_COMMAND_SOURCES],entrances:CARD_COMMAND_ENTRANCES[c as keyof typeof CARD_COMMAND_ENTRANCES]}})),
  ...(decisionGuards[`noop.${c}`]?[{guard:`noop.${c}`,actions:{type:'noop'},description:COMMAND_LABELS[c as keyof typeof COMMAND_LABELS],meta:{command:c,label:COMMAND_LABELS[c as keyof typeof COMMAND_LABELS],rule:COMMAND_RULES[c as keyof typeof COMMAND_RULES]??COMMAND_LABELS[c as keyof typeof COMMAND_LABELS],entryActors:c==='ADD_COMMENT'?CARD_COMMENT_ENTRY_ACTORS:undefined,callers:CARD_COMMAND_CALLERS[c as keyof typeof CARD_COMMAND_CALLERS],sources:CARD_COMMAND_SOURCES[c as keyof typeof CARD_COMMAND_SOURCES],entrances:CARD_COMMAND_ENTRANCES[c as keyof typeof CARD_COMMAND_ENTRANCES]}}]:[]),
