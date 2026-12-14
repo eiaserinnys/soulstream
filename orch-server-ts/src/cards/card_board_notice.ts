@@ -15,8 +15,9 @@ export function selectCardBoardNotice({operationType, actorKind, previousStatus,
   if (committed.archived) return null;
   if (operationType === "ask_card_question") return payload?.is_update === true ? null : "question";
   if (operationType !== "set_card_status") return null;
-  if (actorKind === "system" && previousStatus !== "blocked" && committed.status === "blocked"
-      && (committed.blocked_kind === "limit" || committed.blocked_kind === "no_report")) return "blocked";
+  if (previousStatus !== "blocked" && committed.status === "blocked"
+      && (actorKind === "agent" || (actorKind === "system"
+        && (committed.blocked_kind === "limit" || committed.blocked_kind === "no_report")))) return "blocked";
   if (previousStatus !== committed.status && (committed.status === "review" || committed.status === "supervisor_review")) return "review";
   if (previousStatus !== "done" && committed.status === "done") return "done";
   return null;
@@ -29,7 +30,12 @@ export function buildCardBlockedNotice(
   const node = card.assignee_session_id ? owner?.node_id : card.node_id;
   const agent = card.assignee_session_id ? owner?.agent_id : card.assignee_agent_id;
   const model = card.assignee_session_id ? owner?.model_preset : card.model_preset;
-  return `${CARD_NOTICE_TAGS[0]}${CARD_NOTICE_LEAD}${card.number} 「${card.title}」(${card.id})가 막혔습니다. 사유: ${card.blocked_detail ?? "없음"}(${card.blocked_kind}). 담당 세션 ${card.assignee_session_id ?? "없음"}, 노드 ${node ?? "?"}, 에이전트 ${agent ?? "?"}, 모델 ${model ?? "?"}. 담당이 이어 가지 못하는 막힘입니다. 다른 모델이나 노드로 담당을 바꿔 이어 가려면 dispatch_work에 card_id와 replace_assignee=true를 보내세요.`;
+  const reason = card.blocked_detail ?? "없음";
+  const kind = card.blocked_kind ? `(${card.blocked_kind})` : "";
+  const recovery = card.blocked_kind
+    ? " 담당이 이어 가지 못하는 막힘입니다. 다른 모델이나 노드로 담당을 바꿔 이어 가려면 dispatch_work에 card_id와 replace_assignee=true를 보내세요."
+    : "";
+  return `${CARD_NOTICE_TAGS[0]}${CARD_NOTICE_LEAD}${card.number} 「${card.title}」(${card.id})가 막혔습니다. 사유: ${reason}${kind}. 담당 세션 ${card.assignee_session_id ?? "없음"}, 노드 ${node ?? "?"}, 에이전트 ${agent ?? "?"}, 모델 ${model ?? "?"}.${recovery}`;
 }
 
 export function buildCardQuestionNotice(card: NoticeCard, text: string, options: string[], questionId?: string): string {

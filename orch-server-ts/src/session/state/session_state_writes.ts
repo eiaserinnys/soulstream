@@ -281,7 +281,7 @@ export const SESSION_STATUS_LITERAL_ALLOWLIST: SessionStatusLiteralFile[] = [
   { file: "src/cards/card_dispatcher.ts", comparisons: 9, lists: 0, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_execution_service.ts", comparisons: 3, lists: 2, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_interruption_recovery.ts", comparisons: 1, lists: 0, sql: 0, note: "자동 재개 직전에 카드가 여전히 진행 중인지 확인한다." },
-  { file: "src/cards/card_status_reminder_repository.ts", comparisons: 0, lists: 0, sql: 4, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
+  { file: "src/cards/card_status_reminder_repository.ts", comparisons: 0, lists: 0, sql: 2, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_status_reminder.ts", comparisons: 1, lists: 1, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_work_dispatch_service.ts", comparisons: 1, lists: 1, sql: 0, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },
   { file: "src/cards/card_work_error_delivery.ts", comparisons: 1, lists: 0, sql: 2, note: "카드 흐름이 카드 상태나 연결 세션 상태를 읽는다." },

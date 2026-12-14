@@ -6,19 +6,21 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { V3GlobalToolbar } from "./V3GlobalToolbar";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-const atom = vi.hoisted(() => ({ url: null as string | null }));
+const mocks = vi.hoisted(() => ({ atom: null as string | null, mobile: false, navigate: vi.fn() }));
 vi.mock("@seosoyoung/soul-ui", async () => {
   const actual = await vi.importActual<typeof import("@seosoyoung/soul-ui")>("@seosoyoung/soul-ui");
   return {
     ...actual,
-    useAtomPublicUrl: () => atom.url,
+    useAtomPublicUrl: () => mocks.atom,
+    useIsMobile: () => mocks.mobile,
     ThemeToggle: () => <button aria-label="테마 전환" />,
     useGlassSurface: () => false,
     useLiquidLens: () => undefined,
   };
 });
 vi.mock("../components/ConfigButton", () => ({ ConfigButton: () => <button aria-label="설정" /> }));
-vi.mock("./PersistentSessionEntry", () => ({ PersistentSessionEntry: () => null }));
+vi.mock("./PersistentSessionEntry", () => ({ PersistentSessionEntry: () => <button aria-label="PAS 열기" data-testid="persistent-session-entry-stub" /> }));
+vi.mock("../dashboard-navigation", () => ({ navigateDashboard: (...args: unknown[]) => mocks.navigate(...args) }));
 
 enableReactAct();
 
@@ -26,7 +28,9 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  atom.url = null;
+  mocks.atom = null;
+  mocks.mobile = false;
+  mocks.navigate.mockClear();
   ({ container: host, root } = createDomView());
 });
 
@@ -48,7 +52,9 @@ const minimalToolbar = (onToggleUsage = vi.fn()) => (
     onOpenConfig={() => undefined}
   />
 );
+const defaultToolbar = () => <V3GlobalToolbar onOpenConfig={() => undefined} onOpenSearch={() => undefined} />;
 const actionLabels = () => [...host.querySelector(".dashboard-toolbar-actions")!.children].map(element => element.getAttribute("aria-label"));
+const constellationButton = () => host.querySelector<HTMLButtonElement>('[data-testid="constellation-entry"]');
 
 it("uses the actual agent name in the minimal PAS header and keeps a stable usage toggle", () => {
   const onToggleUsage = vi.fn();
@@ -58,7 +64,7 @@ it("uses the actual agent name in the minimal PAS header and keeps a stable usag
   expect(brand.textContent).toContain("소울스트림");
   expect(brand.textContent).toContain("새마음 (PAS)");
   expect(brand.textContent).not.toContain("대화 제목");
-  expect(actionLabels()).toEqual(["영구 세션 바꾸기", "홈", "테마 전환", "주간 사용량", "설정"]);
+  expect(actionLabels()).toEqual(["영구 세션 바꾸기", "홈", "Constellation", "테마 전환", "주간 사용량", "설정"]);
 
   const toggle = host.querySelector<HTMLButtonElement>(".persistent-session-weekly-usage-toggle")!;
   expect(toggle).not.toBeNull();
@@ -69,15 +75,46 @@ it("uses the actual agent name in the minimal PAS header and keeps a stable usag
   expect(onToggleUsage).toHaveBeenCalledOnce();
 });
 
-it("puts the atom button right before the settings button in the minimal toolbar when atom is connected", () => {
-  atom.url = "https://atom.example.test";
+it("puts the constellation entry right after the home button in the minimal toolbar", () => {
   act(() => root.render(minimalToolbar()));
-  expect(actionLabels()).toEqual(["영구 세션 바꾸기", "홈", "테마 전환", "주간 사용량", "atom 열기", "설정"]);
+  const constellation = constellationButton()!;
+  const home = host.querySelector<HTMLButtonElement>('[aria-label="홈"]')!;
+  expect(constellation).not.toBeNull();
+  expect(home.nextElementSibling).toBe(constellation);
+  expect(constellation.getAttribute("aria-label")).toBe("Constellation");
+  expect(constellation.getAttribute("title")).toBe("Constellation 모드");
+  act(() => constellation.click());
+  expect(mocks.navigate).toHaveBeenCalledWith("/constellation");
+});
+
+it("puts the constellation entry right after the PAS entry in the default toolbar and pushes its path", () => {
+  act(() => root.render(defaultToolbar()));
+  const constellation = constellationButton()!;
+  const pasEntry = host.querySelector('[data-testid="persistent-session-entry-stub"]')!;
+  expect(constellation).not.toBeNull();
+  expect(pasEntry.nextElementSibling).toBe(constellation);
+  expect(actionLabels()).toEqual(["PAS 열기", "Constellation", "설정", "테마 전환"]);
+  act(() => constellation.click());
+  expect(mocks.navigate).toHaveBeenCalledWith("/constellation");
+});
+
+it("hides the constellation entry in both toolbars below 768px", () => {
+  mocks.mobile = true;
+  act(() => root.render(defaultToolbar()));
+  expect(constellationButton()).toBeNull();
+  act(() => root.render(minimalToolbar()));
+  expect(constellationButton()).toBeNull();
+});
+
+it("puts the atom button right before the settings button in the minimal toolbar when atom is connected", () => {
+  mocks.atom = "https://atom.example.test";
+  act(() => root.render(minimalToolbar()));
+  expect(actionLabels()).toEqual(["영구 세션 바꾸기", "홈", "Constellation", "테마 전환", "주간 사용량", "atom 열기", "설정"]);
   expect(host.querySelector('[data-testid="atom-dashboard-button"]')?.getAttribute("aria-label")).toBe("atom 열기");
 });
 
 it("opens the atom dashboard in a new tab without an opener", () => {
-  atom.url = "https://atom.example.test";
+  mocks.atom = "https://atom.example.test";
   const open = vi.spyOn(window, "open").mockReturnValue(null);
   try {
     act(() => root.render(minimalToolbar()));
@@ -104,13 +141,12 @@ it("leaves the default toolbar brand, search, and actions intact", () => {
   expect(host.querySelector(".persistent-session-weekly-usage-toggle")).toBeNull();
 });
 
-it("shows the atom button in the default toolbar between the PAS entry and settings, and hides it without an address", () => {
-  const defaultToolbar = () => <V3GlobalToolbar onOpenConfig={() => undefined} onOpenSearch={() => undefined} />;
+it("shows the atom button in the default toolbar between the constellation entry and settings, and hides it without an address", () => {
   act(() => root.render(defaultToolbar()));
   expect(host.querySelector('[data-testid="atom-dashboard-button"]')).toBeNull();
-  expect(actionLabels()).toEqual(["설정", "테마 전환"]);
+  expect(actionLabels()).toEqual(["PAS 열기", "Constellation", "설정", "테마 전환"]);
 
-  atom.url = "https://atom.example.test";
+  mocks.atom = "https://atom.example.test";
   act(() => root.render(defaultToolbar()));
-  expect(actionLabels()).toEqual(["atom 열기", "설정", "테마 전환"]);
+  expect(actionLabels()).toEqual(["PAS 열기", "Constellation", "atom 열기", "설정", "테마 전환"]);
 });

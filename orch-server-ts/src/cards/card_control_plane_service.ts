@@ -365,6 +365,10 @@ export class CardControlPlaneService {
     const waitingFor = params.waitingFor === undefined ? null : params.waitingFor.trim();
     const condition = params.verificationCondition;
     if (condition && params.status !== "awaiting_verification") throw invalid("검증 대기 상태에서만 조건을 줄 수 있습니다");
+    const reason = params.reason?.trim();
+    const blockedDetail = params.blockedDetail === undefined && params.status === "blocked"
+      ? reason || null
+      : params.blockedDetail;
     const report=reportCommentText(params.report);
     const reportCommentId=report===null?null:await this.reportCommentId(params);
     return this.mutateCard(params,"set_card_status",{
@@ -389,12 +393,16 @@ export class CardControlPlaneService {
       if (condition && !(await readCardDependencies(sql, [card.id])).get(card.id)?.length)
         throw invalid("선행 카드가 하나 이상 필요합니다");
       const verificationGeneration = condition ? randomUUID() : null;
-      const {writes}=await this.humanDecision(sql,card,{...params,verificationGeneration,type:'SET_STATUS',wakeAt:wakeAt?.toISOString(),waitingFor:waitingFor??undefined},params,eventId,[],
+      const {writes}=await this.humanDecision(sql,card,{...params,blockedDetail,verificationGeneration,type:'SET_STATUS',wakeAt:wakeAt?.toISOString(),waitingFor:waitingFor??undefined},params,eventId,[],
         {...humanCardEvidence(candidates,params.actorSessionId,false),supervises},{lazy:{'formatted.verification':()=>verificationWaitNow(waitingFor!,wakeAt!,new Date(),params.actorSessionId,this.control?.systemTimezone?.() ?? 'UTC'),
           'formatted.promotion':()=>reviewCardNowFromCheckedAsk(card.now??null,card.now?.ask ?? undefined,new Date().toISOString(),params.actorSessionId),
           'formatted.supervisorReview':()=>card.now?{...card.now,turn:'outside'}:null}});
       if(writes.some(write=>write.fields.assignee_session_id===params.actorSessionId))payload.claimed_assignee=true;
       await this.patchDecisionWrites(sql,card,writes,params,eventId,params.outcome);
+      if (reason && card.status !== params.status && (params.status === "blocked" || params.status === "on_hold")) {
+        await sql`INSERT INTO card_comments(id,card_id,author_kind,author_id,session_id,kind,body,attachment_refs)
+          VALUES(${randomUUID()},${card.id},${params.actorKind === "user" ? "user" : "agent"},${params.actorUserId ?? null},${params.actorSessionId},'note',${reason},${sql.json([])})`;
+      }
       if(report!==null) await this.insertReportCommentTx(sql,card,params,writes,reportCommentId!,report);
     });
   }

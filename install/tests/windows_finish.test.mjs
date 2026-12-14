@@ -13,7 +13,7 @@ const SEED_NODE = '00000000-aaaa-4bbb-8ccc-000000000001';
 const SEED_MAP = seedNodes({ common_rules: SEED_NODE });
 const BACKEND_AGENTS = ['/api/agent-profiles/claude-default', '/api/agent-profiles/codex-default'];
 
-async function startFakeOrch({ profileStatus, existing = [], jobStatuses = [] } = {}) {
+async function startFakeOrch({ profileStatus, existing = [], jobStatuses = [], passwordEnabled = true, passwordStatusCode = 200 } = {}) {
   const requests = [];
   const folders = [];
   const profiles = new Map(existing.map((id) => [id, {}]));
@@ -27,7 +27,8 @@ async function startFakeOrch({ profileStatus, existing = [], jobStatuses = [] } 
     const send = (status, payload, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(payload)); };
     if (req.method === 'GET' && (path === '/api/health' || path === '/health')) return send(200, { ok: true });
     if (req.method === 'GET' && path === '/api/nodes') return send(200, { nodes: [{ nodeId: 'local', connected: true }] });
-    if (req.method === 'POST' && path === '/api/auth/password-login') return send(200, { ok: true }, { 'set-cookie': `${COOKIE}; Path=/; HttpOnly` });
+    if (req.method === 'GET' && path === '/api/internal/auth/password-status') return req.headers.authorization === 'Bearer bearer' ? send(passwordStatusCode, { password_login_enabled: passwordEnabled }) : send(401, {});
+    if (req.method === 'POST' && path === '/api/auth/password-login') return passwordEnabled ? send(200, { ok: true }, { 'set-cookie': `${COOKIE}; Path=/; HttpOnly` }) : send(404, {});
     if (req.headers.cookie !== COOKIE) return send(401, {});
     if (path === '/api/folders') {
       if (req.method === 'POST') { folders.push({ id: 'folder-work-1', name: '작업실' }); return send(201, {}); }
@@ -68,6 +69,26 @@ const writes = (orch) => orch.requests.filter((request) => request.method !== 'G
 const agentWrites = (ctx) => expectedAgentWrites({ platform: 'win32', backends: ctx.backends, nodes: SEED_MAP, workspace: ctx.workspace });
 const profilePaths = (ctx) => [...BACKEND_AGENTS, ...agentWrites(ctx).filter((write) => !write.path.endsWith('/portrait')).map((write) => write.path)];
 const PROFILE_COUNT = BACKEND_AGENTS.length + eligibleAgents({ platform: 'win32', backends: ['claude', 'codex'], nodes: SEED_MAP }).length;
+
+test('an upgrade with password login off waits for health and skips password-dependent setup', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
+  const orch = await startFakeOrch({ passwordEnabled: false });
+  try {
+    await waitAndCreateWorkspace(context(dir, orch.port));
+    assert.ok(orch.requests.some((request) => request.path === '/api/internal/auth/password-status'));
+    assert.ok(!orch.requests.some((request) => request.path === '/api/auth/password-login'));
+    assert.deepEqual(writes(orch), []);
+  } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('an unreadable password status stops the finish step', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));
+  const orch = await startFakeOrch({ passwordStatusCode: 503 });
+  try {
+    await assert.rejects(waitAndCreateWorkspace(context(dir, orch.port)), /Could not read password login status/);
+    assert.ok(!orch.requests.some((request) => request.path === '/api/auth/password-login'));
+  } finally { await orch.close(); rmSync(dir, { recursive: true, force: true }); }
+});
 
 test('finish creates the workspace folder, the backend agents, the default agent set and the paused daily review job, and a rerun writes nothing over them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'windows-finish-'));

@@ -15,6 +15,36 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [passwordEnabled, setPasswordEnabled] = useState<boolean | null>(null);
+  const [passwordConfigured, setPasswordConfigured] = useState<boolean | null>(null);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const loadPassword = async () => {
+    try {
+      const response = await request("/api/admin/auth/password-login", { credentials: "same-origin" });
+      if (!response.ok) throw new Error();
+      const { password_login_enabled: value, password_configured: configured } = await response.json();
+      if (typeof value !== "boolean" || typeof configured !== "boolean") throw new Error();
+      setPasswordEnabled(value);
+      setPasswordConfigured(configured);
+      setPasswordError(null);
+    } catch { setPasswordError(t("auth.passwordSettings.error")); }
+  };
+  const changePassword = async (enabled: boolean) => {
+    setPasswordSaving(true); setPasswordError(null);
+    try {
+      const response = await request("/api/admin/auth/password-login", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password_login_enabled: enabled }) });
+      if (response.status === 409) {
+        const body = await response.json().catch(() => ({}));
+        if (body.code === "password_not_configured") { setPasswordConfigured(false); setPasswordEnabled(false); throw new Error(t("auth.passwordSettings.notConfigured")); }
+        throw new Error(t("auth.passwordSettings.needsExternal"));
+      }
+      if (!response.ok) throw new Error(t("auth.passwordSettings.error"));
+      setPasswordEnabled((await response.json()).password_login_enabled);
+    } catch (cause) { setPasswordError(cause instanceof Error ? cause.message : t("auth.passwordSettings.error")); }
+    finally { setPasswordSaving(false); }
+  };
   const [email, setEmail] = useState(userEmail ?? "");
   const [emailSaving, setEmailSaving] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -51,7 +81,7 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
     } catch (cause) { setEmailError(cause instanceof Error ? cause.message : t("auth.account.emailError")); }
     finally { setEmailSaving(false); }
   };
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); if (isAdmin) void loadPassword(); }, []);
 
   const create = async () => {
     setError(null);
@@ -98,6 +128,10 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
       {availableProviders.map(provider => <div key={provider.id} className="flex items-center justify-between gap-2"><span className="text-sm">{provider.name}</span><Button variant="outline" onClick={() => window.location.assign(`/api/auth/link/oidc/${encodeURIComponent(provider.id)}/start`)}>{t("auth.account.link")}</Button></div>)}
     </section>}
     {isAdmin && <>
+    <label className="flex items-center gap-2"><Switch checked={passwordEnabled ?? false} disabled={passwordSaving || passwordEnabled === null || !passwordConfigured} onCheckedChange={enabled => void changePassword(enabled)} />{t("auth.passwordSettings.title")}</label>
+    <p className="text-sm text-muted-foreground">{t("auth.passwordSettings.scope")}</p>
+    {passwordConfigured === false && <p className="text-sm text-muted-foreground">{t("auth.passwordSettings.notConfigured")}</p>}
+    {passwordError && <div role="alert" className="text-sm text-destructive-foreground">{passwordError}{passwordEnabled === null && <Button size="sm" variant="ghost" onClick={() => void loadPassword()}>{t("auth.providers.retry")}</Button>}</div>}
     <div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">{t("auth.providers.title")}</h3><p className="text-xs text-muted-foreground">{t("auth.providers.description")}</p></div><Button size="sm" onClick={() => void create()}>{t("auth.providers.add")}</Button></div>
     {error && <div role="alert" className="text-sm text-destructive-foreground">{error}{loadFailed && <Button size="sm" variant="ghost" onClick={() => { setError(null); void load(); }}>{t("auth.providers.retry")}</Button>}</div>}
     <div className="rounded-floor border border-border"><Table className="table-auto"><TableHeader><TableRow><TableHead className="w-full sm:w-1/3">{t("auth.providers.name")}</TableHead><TableHead className="hidden sm:table-cell">{t("auth.providers.issuer")}</TableHead><TableHead className="hidden sm:table-cell">{t("auth.providers.enabled")}</TableHead><TableHead className="w-px" /></TableRow></TableHeader><TableBody>

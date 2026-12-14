@@ -1,0 +1,479 @@
+.constellation-index {
+  --ci-float: var(--cst-float);
+  --ci-gap: var(--cst-space-1-5);
+  --ci-tool-base: var(--cst-index-tool-w);
+  --ci-tool-full: calc(var(--cst-index-cap) * 12 + var(--cst-space-0-5) * 6 + var(--cst-line) * 4);
+  --ci-tool-room: calc(100vw - var(--ci-l) - var(--ci-r) - var(--ci-gap));
+  --ci-tool-w: min(var(--ci-tool-base), var(--ci-tool-room));
+  --ci-tool-h: var(--cst-index-tool-h);
+  --ci-left-cap: 380px;
+  --ci-right-cap: 520px;
+  --ci-left-w: clamp(250px, var(--ci-left-px, 300px), var(--ci-left-cap));
+  --ci-right-w: clamp(340px, var(--ci-right-px, 420px), var(--ci-right-cap));
+  --ci-l: calc(var(--ci-float) + var(--ci-left-w));
+  --ci-r: var(--ci-float);
+  --ci-corner-w: var(--cst-index-corner-w);
+  --ci-dock-r: calc(var(--ci-float) + var(--ci-corner-w) + var(--ci-gap));
+  --ci-line: var(--cst-line) solid var(--cst-rule);
+  --ci-panel: var(--cst-chrome-solid);
+  --ci-surface: var(--cst-chrome);
+  --ci-search-start: max(var(--ci-l), calc(var(--ci-float) + 86px));
+  --ci-search-end: calc(var(--ci-r) + var(--ci-tool-w));
+  --ci-chat-w: min(44vw, 620px, calc(100vw - var(--ci-l) - var(--ci-dock-r) - var(--cst-space-4)));
+  --ci-chat-x: calc(50vw + (var(--ci-l) - var(--ci-dock-r) + var(--cst-space-1-5)) / 2);
+  --st-draft: var(--cst-index-complete);
+  --st-queue: var(--cst-ink-2);
+  --st-run: var(--cst-accent);
+  --st-block: var(--cst-index-block);
+  --st-ask: var(--cst-index-question);
+  --st-review: var(--cst-index-review);
+  font-family: var(--cst-sans);
+  color: var(--cst-ink);
+}
+
+.constellation-index[data-left="false"] {
+  --ci-left-w: var(--ci-tool-h);
+  --ci-l: calc(var(--ci-float) + var(--ci-tool-h));
+}
+
+.constellation-index[data-right="true"] {
+  --ci-r: calc(var(--ci-float) + var(--ci-right-w) + var(--cst-space-1-5));
+  --ci-dock-r: var(--ci-r);
+}
+
+.constellation-index .constellation-stage {
+  z-index: 0;
+}
+
+.constellation-index .constellation-canvas:focus-visible {
+  outline: var(--cst-line-strong) solid var(--cst-accent);
+  outline-offset: calc(-1 * var(--cst-space-1));
+}
+
+.constellation-index button,
+.constellation-index .ci-legend,
+.constellation-index .ci-dial,
+.constellation-index .constellation-hud .lbl {
+  user-select: none;
+}
+
+.constellation-index button {
+  cursor: pointer;
+  color: inherit;
+  font-family: inherit;
+}
+
+.constellation-index button:focus-visible {
+  outline: var(--cst-line-strong) solid var(--cst-accent);
+  outline-offset: calc(-1 * var(--cst-space-0-5));
+}
+
+.constellation-index .ci-search {
+  position: fixed;
+  top: var(--ci-float);
+  left: calc((100vw + var(--ci-search-start) - var(--ci-search-end)) / 2);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--cst-space-1);
+  width: min(540px, calc(100vw - var(--ci-search-start) - var(--ci-search-end) - var(--cst-space-3)));
+  height: var(--ci-tool-h);
+  padding-inline: var(--cst-space-1-5);
+  translate: -50% 0;
+  color: var(--cst-ink-2);
+  background: var(--ci-surface);
+  border: var(--ci-line);
+  backdrop-filter: blur(var(--cst-blur));
+}
+
+.constellation-index .ci-search:focus-within {
+  border-color: var(--cst-accent);
+}
+
+.constellation-index .ci-search-icon {
+  flex: none;
+}
+
+.constellation-index .ci-search input {
+  flex: 1;
+  min-width: 0;
+  color: var(--cst-ink);
+  background: none;
+  border: 0;
+  font-size: var(--cst-type-small);
+}
+
+.constellation-index .ci-search input::placeholder {
+  color: var(--cst-ink-3);
+}
+
+.constellation-index .ci-search-kbd {
+  flex: none;
+  padding-inline: var(--cst-space-0-5);
+  color: var(--cst-ink-2);
+  border: var(--ci-line);
+  font-family: var(--cst-mono);
+  font-size: var(--cst-type-meta);
+}
+
+.constellation-index .ci-search-clear {
+  display: grid;
+  place-items: center;
+  width: var(--cst-space-3);
+  height: var(--cst-space-3);
+  flex: none;
+  color: var(--cst-ink-2);
+  background: none;
+  border: 0;
+}
+
+.constellation-index .ci-search-results {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: -1px;
+  left: -1px;
+  z-index: 1;
+  max-height: 52vh;
+  overflow-y: auto;
+  background: var(--ci-panel);
+  border: var(--ci-line);
+}
+
+.constellation-index .ci-search-results button {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cst-space-0-5);
+  width: 100%;
+  padding: var(--cst-space-1) var(--cst-space-1-5);
+  color: var(--cst-ink-2);
+  background: transparent;
+  border: 0;
+  border-bottom: var(--ci-line);
+  font-size: var(--cst-type-meta);
+  text-align: left;
+}
+
+.constellation-index .ci-search-results button span,
+.constellation-index .ci-search-results button small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.constellation-index .ci-search-results button small {
+  color: var(--cst-ink-3);
+  font-size: var(--cst-type-meta);
+}
+
+.constellation-index .ci-search-results button:hover,
+.constellation-index .ci-search-results button.is-active {
+  color: var(--cst-ink);
+  background: var(--cst-index-accent-soft);
+}
+
+.constellation-index .ci-search-empty {
+  margin: 0;
+  padding: var(--cst-space-1-5);
+  color: var(--cst-ink-3);
+  font-size: var(--cst-type-meta);
+}
+
+.constellation-index .ci-toolstrip-slot {
+  position: fixed;
+  top: var(--ci-float);
+  right: var(--ci-r);
+  z-index: 4;
+  display: flex;
+  justify-content: flex-end;
+  width: var(--ci-tool-w);
+  container: ci-tools / inline-size;
+  pointer-events: none;
+}
+
+.constellation-index .ci-toolstrip {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  height: var(--ci-tool-h);
+  padding: var(--cst-space-0-5);
+  color: var(--cst-ink-2);
+  background: var(--ci-surface);
+  border: var(--ci-line);
+  backdrop-filter: blur(var(--cst-blur));
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+@container ci-tools (width < 412px) {
+  .constellation-index .ci-tool-fold {
+    display: none;
+  }
+
+  .constellation-index .ci-toolstrip {
+    width: auto;
+  }
+}
+
+.constellation-index .ci-toolstrip .dashboard-icon-cap {
+  width: var(--cst-index-cap);
+  height: var(--cst-index-cap);
+  min-width: var(--cst-index-cap);
+  min-height: var(--cst-index-cap);
+  color: var(--cst-ink-2);
+  background: transparent;
+  border: 0;
+}
+
+.constellation-index .ci-toolstrip .dashboard-icon-cap:hover {
+  color: var(--cst-accent);
+  background: var(--cst-index-accent-soft);
+}
+
+.constellation-index .ci-toolstrip .dashboard-icon-cap[aria-pressed="true"] {
+  color: var(--cst-accent);
+  border-bottom: var(--cst-line-strong) solid var(--cst-accent);
+}
+
+.constellation-index .ci-toolstrip [data-testid="ci-inspector-toggle"] {
+  position: relative;
+}
+
+.constellation-index .ci-toolstrip [data-testid="ci-unread-dot"] {
+  top: var(--cst-space-0-5);
+  right: var(--cst-space-0-5);
+}
+
+.constellation-index .ci-toolstrip-name {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 180px;
+  height: var(--cst-index-cap);
+  margin-right: auto;
+  padding-inline: var(--cst-space-0-5) var(--cst-space-1);
+  color: var(--cst-ink-2);
+  background: none;
+  border: 0;
+  font-size: var(--cst-type-meta);
+}
+
+.constellation-index .ci-toolstrip-name > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.constellation-index .ci-toolstrip-rule {
+  flex: none;
+  width: var(--cst-line);
+  height: 22px;
+  margin-inline: var(--cst-space-0-5);
+  background: var(--cst-rule);
+}
+
+.constellation-index .ci-left,
+.constellation-index .ci-right,
+.constellation-index .ci-pas-popover {
+  color: var(--cst-ink);
+  background: var(--ci-panel);
+  border: var(--ci-line);
+  font-size: var(--cst-type-meta);
+}
+
+.constellation-index .ci-left {
+  position: fixed;
+  top: var(--ci-float);
+  bottom: var(--ci-float);
+  left: var(--ci-float);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: var(--ci-left-w);
+  min-height: 0;
+  background: var(--ci-surface);
+  backdrop-filter: blur(var(--cst-blur));
+}
+
+.constellation-index .ci-left.is-collapsed {
+  width: var(--ci-tool-h);
+}
+
+.constellation-index .ci-left-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cst-space-1);
+  flex: none;
+  height: var(--ci-tool-h);
+  padding-inline: var(--cst-space-1);
+  border-bottom: var(--ci-line);
+}
+
+.constellation-index .ci-left-toggle {
+  display: grid;
+  place-items: center;
+  width: var(--cst-space-3);
+  height: var(--cst-space-3);
+  flex: none;
+  color: var(--cst-ink-2);
+  background: none;
+  border: 0;
+}
+
+.constellation-index .ci-left-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--cst-space-1);
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--cst-ink-2);
+  font-size: var(--cst-type-meta);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.constellation-index .ci-left-head h2 span {
+  color: var(--cst-ink-3);
+  font-family: var(--cst-mono);
+  font-weight: 400;
+}
+
+.constellation-index .ci-left-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.constellation-index .ci-left-list > .v3-session-panel {
+  display: block;
+  flex: 1;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-floor);
+  backdrop-filter: none;
+}
+
+.constellation-index .ci-left-usage {
+  flex: none;
+  max-height: 42%;
+  overflow-y: auto;
+  padding: var(--cst-space-1-5);
+  border-top: var(--ci-line);
+}
+
+.constellation-index .ci-right {
+  position: fixed;
+  top: var(--ci-float);
+  right: var(--ci-float);
+  bottom: var(--ci-float);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: var(--ci-right-w);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.constellation-index .ci-right-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cst-space-1);
+  flex: none;
+  height: var(--ci-tool-h);
+  padding-inline: var(--cst-space-1-5);
+  border-bottom: var(--ci-line);
+}
+
+.constellation-index .ci-right-head h2,
+.constellation-index .ci-right-title {
+  display: flex;
+  align-items: center;
+  gap: var(--cst-space-0-5);
+  min-width: 0;
+  height: var(--cst-index-cap);
+  margin: 0;
+  overflow: hidden;
+  color: var(--cst-ink-2);
+  background: none;
+  border: 0;
+  font-size: var(--cst-type-meta);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.constellation-index .ci-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: none;
+}
+
+.constellation-index .ci-right-actions button {
+  display: grid;
+  place-items: center;
+  width: var(--cst-index-cap);
+  height: var(--cst-index-cap);
+  color: var(--cst-ink-2);
+  background: none;
+  border: 0;
+}
+
+.constellation-index .ci-right-actions button:hover {
+  color: var(--cst-accent);
+  background: var(--cst-index-accent-soft);
+}
+
+.constellation-index .ci-right-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.constellation-index .ci-card-detail {
+  position: relative;
+}
+
+.constellation-index .ci-card-detail .v3-panel-header :is(button, span) {
+  white-space: nowrap;
+}
+
+.constellation-index .ci-card-detail .v3-workspace-scrim {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: none;
+  pointer-events: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.constellation-index .ci-card-detail .v3-workspace-scrim > .v3-workspace {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  pointer-events: auto;
+}
+
+.constellation-index .ci-tasks {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--cst-space-1) var(--cst-space-1-5);
+}
+
+.constellation-index .ci-files,
+.constellation-index .ci-session-chat {
+  min-width: 0;
+}

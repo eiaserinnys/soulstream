@@ -872,7 +872,7 @@
     "name": "create_folder"
   },
   {
-    "description": "폴더에 마크다운 문서를 생성.",
+    "description": "폴더에 마크다운 문서를 생성. document_id로 문서 ID를 지정할 수 있다.",
     "execution": {
       "taskSupport": "forbidden"
     },
@@ -881,6 +881,10 @@
       "properties": {
         "body": {
           "default": "",
+          "type": "string"
+        },
+        "document_id": {
+          "maxLength": 200,
           "type": "string"
         },
         "folder_id": {

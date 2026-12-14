@@ -214,5 +214,7 @@
   "deleteErrorRejected": "ノードがセッションの削除を拒否しました。",
   "deleteErrorRequiresStop": "セッションを停止してから削除してください。",
   "deleteErrorNodeConnecting": "ノードの接続後にもう一度お試しください。",
-  "deleteErrorHttp": "セッションを削除できませんでした（{{status}}）。"
+  "deleteErrorHttp": "セッションを削除できませんでした（{{status}}）。",
+  "constellation": "Constellation",
+  "constellationMode": "Constellation モード"
 }

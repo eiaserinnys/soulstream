@@ -4,6 +4,7 @@ import {
   antigravityInternalServerName,
 } from "./mcp_gateway.js";
 import { SHELL_COMMAND_ALLOW_SOURCE } from "../shell_rules/command_allow_source.js";
+import { SHELL_COMMAND_DENY_SOURCE, shellCommandDenyRule, type ShellCommandDenyRule } from "../shell_rules/command_deny_source.js";
 import { PROCESS_KILL_DENIAL_SOURCE } from "../shell_rules/process_kill_denial.js";
 
 /**
@@ -76,6 +77,9 @@ export interface AntigravityGatePolicy {
   edit: AntigravityGatePathPolicy;
   command: AntigravityGateCommandPolicy;
   mcp: AntigravityGateMcpPolicy;
+  deniedTools: string[];
+  deniedCommands: ShellCommandDenyRule[];
+  denyOnly: boolean;
   allowedTools?: string[];
   subagents?: string[];
 }
@@ -86,7 +90,7 @@ export interface AntigravityToolPolicy {
 }
 
 export interface AntigravityToolPolicyInput {
-  allowedTools: readonly string[];
+  allowedTools?: readonly string[];
   disallowedTools?: readonly string[];
   agentId: string;
   internalServerName?: string;
@@ -106,7 +110,7 @@ export function computeAntigravityToolPolicy(input: AntigravityToolPolicyInput):
     toolSeparator: ANTIGRAVITY_GATEWAY_TOOL_SEPARATOR,
   };
 
-  for (const item of input.allowedTools) {
+  for (const item of input.allowedTools ?? []) {
     if (item.startsWith("mcp__")) {
       mcp.allow.push(item);
       continue;
@@ -136,6 +140,7 @@ export function computeAntigravityToolPolicy(input: AntigravityToolPolicyInput):
   }
 
   const denied = new Set<string>();
+  const deniedCommands: ShellCommandDenyRule[] = [];
   for (const item of input.disallowedTools ?? []) {
     if (item.startsWith("mcp__")) {
       mcp.deny.push(item);
@@ -143,8 +148,11 @@ export function computeAntigravityToolPolicy(input: AntigravityToolPolicyInput):
     }
     const parsed = parseClaudeToolItem(item);
     if (parsed?.name === "Agent" && parsed.parameter !== undefined) continue;
-    const base = item.split("(")[0] ?? item;
-    for (const name of DEFINITION_TOOLS_BY_CLAUDE_NAME[base] ?? []) denied.add(name);
+    if (parsed?.name === "Bash" && parsed.parameter !== undefined) {
+      deniedCommands.push(shellCommandDenyRule(item, parsed.parameter));
+      continue;
+    }
+    if (parsed) addDefinitionTools(denied, parsed.name);
   }
 
   const definitionTools = ANTIGRAVITY_RESTRICTED_TOOL_ORDER
@@ -152,7 +160,9 @@ export function computeAntigravityToolPolicy(input: AntigravityToolPolicyInput):
   // finish는 언제나 넣는다.
   if (!definitionTools.includes("finish")) definitionTools.push("finish");
 
-  return { definitionTools: [...definitionTools], gate: { write, edit, command, mcp } };
+  return { definitionTools: [...definitionTools], gate: {
+    write, edit, command, mcp, deniedTools: [...denied], deniedCommands, denyOnly: input.allowedTools === undefined,
+  } };
 }
 
 /**
@@ -224,13 +234,15 @@ if (!toolCall || typeof toolCall !== "object" || typeof toolCall.name !== "strin
 const name = toolCall.name;
 const args = toolCall.args && typeof toolCall.args === "object" ? toolCall.args : {};
 
+const aliases = { read_file: "view_file", write_file: "write_to_file", edit_file: "replace_file_content" };
+const canonical = Object.hasOwn(aliases, name) ? aliases[name] : name;
+if (policy.deniedTools?.includes(canonical)) deny("tool denied");
+
 let isSubagent = false;
 if (policy.allowedTools) {
   let parentConversation = "";
   try { parentConversation = fs.readFileSync(policy.parentConversationFile, "utf8").trim(); } catch (error) {}
   isSubagent = typeof input.conversationId === "string" && parentConversation !== "" && input.conversationId !== parentConversation;
-  const aliases = { read_file: "view_file", write_file: "write_to_file", edit_file: "replace_file_content" };
-  const canonical = aliases[name] || name;
   const tools = isSubagent ? policy.subagentTools : policy.allowedTools;
   if (name !== "call_mcp_tool" && tools.indexOf(canonical) < 0) deny("tool not allowed");
   if (!isSubagent && name === "invoke_subagent") {
@@ -291,6 +303,8 @@ ${SHELL_COMMAND_ALLOW_SOURCE}
 
 ${PROCESS_KILL_DENIAL_SOURCE}
 
+${SHELL_COMMAND_DENY_SOURCE}
+
 function wildcard(pattern, value) {
   const parts = pattern.split("*");
   if (parts.length === 1) return value === pattern;
@@ -311,13 +325,16 @@ if (WRITE_TOOLS.indexOf(name) >= 0 || EDIT_TOOLS.indexOf(name) >= 0) {
     ? args.Path
     : (args.TargetFile !== undefined ? args.TargetFile : args.AbsolutePath);
   try {
-    if (!protectedPath(value) && pathAllowed(family, value)) allow();
+    if (!protectedPath(value) && (policy.denyOnly || pathAllowed(family, value))) allow();
   } catch (error) {}
   deny("path not allowed");
 }
 
 if (name === "run_command") {
   const command = typeof args.CommandLine === "string" ? args.CommandLine.trim() : "";
+  const rule = deniedRule(policy.deniedCommands || [], command);
+  if (rule) deny("disallowed_tools has " + rule.item);
+  if (policy.denyOnly) allow();
   const processKill = processKillDenial(command);
   if (processKill) deny(processKill);
   if (isSubagent) allow();
@@ -342,6 +359,7 @@ if (name === "call_mcp_tool") {
   for (const pattern of policy.mcp.deny) {
     if (wildcard(pattern, target)) deny("mcp tool denied");
   }
+  if (policy.denyOnly) allow();
   for (const pattern of policy.mcp.allow) {
     if (wildcard(pattern, target)) allow();
   }

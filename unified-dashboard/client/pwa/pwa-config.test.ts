@@ -7,5 +7,7 @@ describe("dashboard PWA entry contract", () => {
     expect(DASHBOARD_PWA_OPTIONS.manifest.start_url).toBe("/");
     expect(DASHBOARD_PWA_OPTIONS.workbox?.runtimeCaching).toHaveLength(1);
     expect(DASHBOARD_PWA_OPTIONS.workbox?.globIgnores).toContain("**/ConstellationReviewPage-*.js");
+    expect(DASHBOARD_PWA_OPTIONS.workbox?.globIgnores).toContain("**/ConstellationIndexPage-*.js");
+    expect(DASHBOARD_PWA_OPTIONS.workbox?.globIgnores).toContain("**/constellation-*.js");
   });
 });

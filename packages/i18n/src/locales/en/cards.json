@@ -7,6 +7,7 @@
     "merged": "Closed after merging into card {{cardLabel}}.",
     "verificationWait": "{{waitingFor}}. Check again at {{time, datetime}}.",
     "ownerSilent": "The assignee was prompted 30 minutes after their turn ended and remained inactive for another 30 minutes.",
+    "stalledNoReport": "Blocked: all sessions ended their turns without updating the card after a status check.",
     "assigneeError": "Paused because the assignee’s session ended with an error."
   },
   "attachmentLoadError": "Couldn’t load the attachment.",

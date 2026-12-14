@@ -49,6 +49,7 @@ import { ContextBundleSettingsTab } from "./ContextBundleSettingsTab";
 import { SkillCatalogTab } from "./guides/SkillCatalogTab";
 import { resetGuideSession } from "../lib/skill-guides";
 import { SettingFieldWidget } from "./config/SettingFieldWidget";
+import { CatalogSelectionField } from "./CatalogSelectionField";
 import { ConfigCategoryNav } from "./config/ConfigCategoryNav";
 import { DEFAULT_CONFIG_TAB_ID, visibleConfigTabs } from "./config/configTabs";
 import { ConfigResultMessage } from "./config/ConfigResultMessage";
@@ -57,7 +58,9 @@ import { SettingsDraftContext, useSettingsDraftHost } from "./config/settings-dr
 import { useConfigSettings } from "../hooks/useConfigSettings";
 import {
   readPersistentSessionDevicePreferences,
-  setPersistentSessionOpenOnStart,
+  setPersistentSessionStartScreen,
+  type PersistentSessionDevicePreferences,
+  type PersistentSessionStartScreen,
 } from "../lib/persistent-session-device-preferences";
 import { LiquidGlassTab } from "./LiquidGlassTab";
 import { ChatTypographyTab } from "./ChatTypographyTab";
@@ -120,9 +123,9 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
   const [mcpProfileTarget, setMcpProfileTarget] = useState<string | undefined>();
   const [agentMcpTarget, setAgentMcpTarget] = useState<{ agentId: string; nodeId: string } | undefined>();
   const userEmail = typeof user?.email === "string" ? user.email : null;
-  const [pasDevicePreferences, setPasDevicePreferences] = useState(() => userEmail
+  const [pasDevicePreferences, setPasDevicePreferences] = useState<PersistentSessionDevicePreferences>(() => userEmail
     ? readPersistentSessionDevicePreferences(userEmail)
-    : { openOnStart: false, lastSessionId: null });
+    : { startScreen: "pas", lastSessionId: null, showWeeklyUsage: false, weeklyUsageNodeSelection: null });
   const [mobileIndex, setMobileIndex] = useState(() => !initialTab && narrowSettingsViewport());
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const saveInFlight = useRef(false);
@@ -194,15 +197,20 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                 <WallpaperPicker local={Boolean(api)} />
                 <LanguageSettings />
                 <ChatTypographyTab preference={api ? {value:localChat,set:setLocalChat} : undefined}/>
-                {userEmail ? <SettingFieldWidget
-                  className="config-pas-open-on-start"
-                  field={{ key: "pas_open_on_start", field_name: "pas_open_on_start", label: t("settings.openPersistent"), description: "", value: pasDevicePreferences.openOnStart, value_type: "bool", sensitive: false, hot_reloadable: true, read_only: false }}
-                  value={String(pasDevicePreferences.openOnStart)}
-                  onChange={(value) => {
-                    const next = setPersistentSessionOpenOnStart(userEmail, value === "true");
-                    setPasDevicePreferences(next);
-                  }}
-                /> : null}
+                {userEmail ? <section className="space-y-4 rounded-floor border border-[var(--lg-line)] bg-muted/20 px-4 py-4">
+                  <CatalogSelectionField
+                    label={t("settings.startScreen")}
+                    ariaLabel={t("settings.startScreen")}
+                    labelClassName="block text-sm font-semibold text-foreground"
+                    value={pasDevicePreferences.startScreen}
+                    selectedLabel={t(startScreenLabelKey(pasDevicePreferences.startScreen))}
+                    options={(["board", "pas", "constellation"] as const).map(value => ({ value, label: t(startScreenLabelKey(value)) }))}
+                    onValueChange={(value) => {
+                      if (value !== "board" && value !== "pas" && value !== "constellation") return;
+                      setPasDevicePreferences(setPersistentSessionStartScreen(userEmail, value));
+                    }}
+                  />
+                </section> : null}
                 <details className="config-advanced"><summary>{t("settings.glassDetails")}<span>{t("settings.advanced")}</span></summary><LiquidGlassTab preference={api ? {value:localGlass,set:patch=>setLocalGlass(value=>({...value,...patch}))} : undefined}/></details>
               </div> : selectedDefinition?.id === "nodes" ? (
                 // 구역 틀 테두리는 두지 않는다. 노드 카드와 사용량 행이 이미 테두리를 가진다.
@@ -293,6 +301,10 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
 
 function narrowSettingsViewport(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(max-width: 40rem)").matches;
+}
+
+function startScreenLabelKey(value: PersistentSessionStartScreen): string {
+  return value === "board" ? "settings.startScreenBoard" : value === "constellation" ? "settings.startScreenConstellation" : "settings.startScreenPas";
 }
 
 const WALLPAPER_STYLES: Array<{ mode: Exclude<WallpaperMode, "photo">; label: string }> = [

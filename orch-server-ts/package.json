@@ -9,6 +9,7 @@
   "scripts": {
     "build": "tsup && npm run verify:bundle",
     "start": "node dist/production_main.js",
+    "auth:enable-password": "tsx scripts/auth-enable-password.ts",
     "plan:page-yjs-snapshot-repair": "tsx scripts/plan-page-yjs-snapshot-repair.ts",
     "archive:run": "tsx scripts/archive-run.ts",
     "archive:verify": "tsx scripts/archive-verify.ts",

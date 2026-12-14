@@ -8,7 +8,7 @@ export interface InputHost {
   isReduced: () => boolean;
   setReduced: (reduced: boolean) => void;
   hit: (event: PointerEvent) => { i: number; j: number } | null;
-  hover: (i: number, j: number) => void;
+  hover: (i: number, j: number, x?: number, y?: number) => void;
   select: (i: number, j: number) => void;
   clear: () => void;
   hasSelection: () => boolean;
@@ -16,6 +16,9 @@ export interface InputHost {
   invalidate: () => void;
   pauseLoop: () => void;
   restart: () => void;
+  isBlocked?: (target: EventTarget | null) => boolean;
+  escape?: () => boolean;
+  onEmptyClick?: () => boolean;
 }
 
 export function bindInput(host: InputHost): void {
@@ -42,7 +45,7 @@ export function bindInput(host: InputHost): void {
       if (event.pointerType !== "mouse") return;
       const aim = host.hit(event);
       canvas.style.cursor = aim ? "pointer" : "grab";
-      host.hover(aim?.i ?? -1, aim?.j ?? -1);
+      host.hover(aim?.i ?? -1, aim?.j ?? -1, event.clientX, event.clientY);
       return;
     }
     if (!pointers.has(event.pointerId)) return;
@@ -71,7 +74,7 @@ export function bindInput(host: InputHost): void {
     if (!drag.moved && event.type === "pointerup") {
       const aim = host.hit(event);
       if (aim) host.select(aim.i, aim.j);
-      else if (host.hasSelection()) host.clear();
+      else host.clear();
     }
     drag = null;
     host.invalidate();
@@ -87,13 +90,13 @@ export function bindInput(host: InputHost): void {
   }, { passive: false, signal });
 
   window.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.isComposing) return;
-    const target = event.target as HTMLElement | null;
-    if (target?.matches("input,textarea")) return;
+    if (event.defaultPrevented || event.isComposing || host.isBlocked?.(event.target)) return;
     if (event.key === "Escape") {
-      host.clear();
+      if (!host.escape?.()) host.clear();
       return;
     }
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest("input,textarea,select,[contenteditable='true'],[data-camera-guard]")) return;
     const arrow = ({ ArrowUp: [0, -0.12], ArrowDown: [0, 0.12], ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0] } as Record<string, [number, number]>)[event.key];
     if (arrow) {
       event.preventDefault();

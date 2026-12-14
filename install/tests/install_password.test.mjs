@@ -193,7 +193,7 @@ test('the value rule: allowed values are kept byte for byte, everything else is 
 }));
 
 // A fake Soulstream orchestrator on an ephemeral port. Only what wait_and_create_workspace calls.
-async function startFakeOrch(password, { profileStatus, existing = [], jobStatuses = [] } = {}) {
+async function startFakeOrch(password, { profileStatus, existing = [], jobStatuses = [], passwordEnabled = true, passwordStatusCode = 200 } = {}) {
   const requests = [];
   const COOKIE = 'soul_dashboard_auth=fake-orch-session';
   const folders = [];
@@ -208,7 +208,9 @@ async function startFakeOrch(password, { profileStatus, existing = [], jobStatus
     const send = (status, payload, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(payload)); };
     if (req.method === 'GET' && (path === '/api/health' || path === '/health')) return send(200, { ok: true });
     if (req.method === 'GET' && path === '/api/nodes') return send(200, { nodes: [{ nodeId: 'local', connected: true }] });
+    if (req.method === 'GET' && path === '/api/internal/auth/password-status') return req.headers.authorization?.startsWith('Bearer ') ? send(passwordStatusCode, { password_login_enabled: passwordEnabled }) : send(401, {});
     if (req.method === 'POST' && path === '/api/auth/password-login') {
+      if (!passwordEnabled) return send(404, {});
       let parsed;
       try { parsed = JSON.parse(body); } catch { return send(400, {}); }
       return parsed.password === password ? send(200, { ok: true }, { 'set-cookie': `${COOKIE}; Path=/; HttpOnly` }) : send(401, {});
@@ -320,6 +322,18 @@ ${'wait_and_create_workspace "$ROOT"\n'.repeat(runs)}`, { PW_FILE: pwFile, ...or
   return { t, orch, result, writes, agentWrites, cleanup: async () => { await orch.close(); t.cleanup(); } };
 }
 const profileWrites = (run) => [...backendAgents, ...run.agentWrites().filter((write) => !write.path.endsWith('/portrait')).map(writeLine)];
+
+test('an upgrade with password login off waits for health and skips password-dependent setup', () => withFixture(() => finishInstall({ passwordEnabled: false }), async (run) => {
+  assert.equal(run.result.status, 0, run.result.stderr);
+  assert.ok(run.orch.requests.some((request) => request.path === '/api/internal/auth/password-status'));
+  assert.ok(!run.orch.requests.some((request) => request.path === '/api/auth/password-login'));
+  assert.deepEqual(run.writes, []);
+}));
+
+test('an unreadable password status stops the finish step', () => withFixture(() => finishInstall({ passwordStatusCode: 503 }), async (run) => {
+  assert.notEqual(run.result.status, 0);
+  assert.ok(!run.orch.requests.some((request) => request.path === '/api/auth/password-login'));
+}));
 
 test('an install against an empty orchestrator creates the backend agents, the default agent set with portraits and the paused daily review job', () => withFixture(() => finishInstall({ jobStatuses: [404] }), async (run) => {
   assert.equal(run.result.status, 0, run.result.stderr);

@@ -4,15 +4,16 @@ import { TweenClock } from "../tween";
 import type { ConstellationState, HudText } from "../types";
 import { el, retire, svg } from "./dom";
 import { changeWire as changeWireOf } from "./callouts";
-import { readout, type HudState, type OrbitTag, type SpringTag } from "./state";
+import { readout, restingTag, type HudState, type OrbitTag, type SpringTag } from "./state";
 import { instrument, readMetrics, type Instrument, type ScreenPoint } from "./instrument";
 import { arrangeSessions } from "./arrange";
 import { annotateHud } from "./annotate";
 
 export interface HudOptions {
   text: HudText;
+  dialHost?: HTMLElement;
   onSelect?: (card: number, session: number) => void;
-  onHover?: (card: number, session: number) => void;
+  onHover?: (card: number, session: number, x?: number, y?: number) => void;
 }
 
 export class Hud implements HudState {
@@ -34,6 +35,8 @@ export class Hud implements HudState {
   moons: ScreenPoint[] = [];
   basis = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   focal = 1;
+  baseFocal = 1;
+  distance = 1;
   landmarks: { x: number; y: number; z: number; i: number; rx: number; ry: number }[] = [];
   lens = { x: 0, y: 0, z: 0, unit: 1 };
   q: Quat = [0, 0, 0, 1];
@@ -54,10 +57,16 @@ export class Hud implements HudState {
   flightProgress: number | null = null;
   models: SystemModel[] = [];
   states: ConstellationState[] = [];
-  event: { index: number; kind: string; u: number } | null = null;
+  event: HudState["event"] = null;
   labels: HTMLElement[] = [];
   springs: SpringTag[] = [];
   orbits: OrbitTag[] = [];
+  readonly pasSpring: SpringTag;
+  pasSelected = false;
+  toolsBottom = 0;
+  warpSpeed = 0;
+  speed = 0;
+  dial: HTMLElement | null = null;
   private cardIds = "";
   private readonly options: HudOptions;
   private orbitCleanups: (() => void)[] = [];
@@ -73,11 +82,50 @@ export class Hud implements HudState {
     this.overlay.setAttribute("height", "100%");
     this.sensor = svg(this.overlay, "path", "sensor") as SVGPathElement;
     this.labelsHost = el("ul", host, "labels");
+    const pas = el("button", el("li", this.labelsHost), "lbl pas is-on", "");
+    pas.type = "button";
+    pas.hidden = true;
+    pas.dataset.pas = "";
+    pas.textContent = "PAS";
+    pas.setAttribute("aria-label", "PAS");
+    pas.onclick = () => {
+      this.options.onSelect?.(this.models.length, -1);
+      this.lockStart = performance.now();
+    };
+    this.bindHover(pas, () => {
+      this.hover = this.models.length;
+      return [this.hover, -1];
+    });
+    this.pasSpring = { ...this.instrumentFor(pas, "pas", "var(--gem-amber)"), ...restingTag(), i: 0, no: 0, active: false };
+    this.dial = el("div", options.dialHost ?? host, "ci-dial", "");
+    this.dial.dataset.obstacle = "";
+    this.dial.setAttribute("aria-hidden", "true");
+  }
+
+  selectPas(selected: boolean): void {
+    this.pasSelected = selected;
+    this.pasSpring.b.classList.toggle("is-sel", selected);
+  }
+
+  tags(): SpringTag[] {
+    return [...this.springs, this.pasSpring];
+  }
+
+  private bindHover(b: HTMLElement, enter: () => [number, number]): void {
+    const report = (event: MouseEvent) => this.options.onHover?.(...enter(), event.clientX, event.clientY);
+    b.onmouseenter = report;
+    b.onpointermove = report;
+    b.onmouseleave = () => {
+      this.hotMoon = -1;
+      this.hover = -1;
+      this.options.onHover?.(-1, -1);
+    };
   }
 
   setModels(models: SystemModel[], states: ConstellationState[]): void {
     this.models = models;
     this.states = states;
+    this.pasSpring.i = models.length;
     const cards = models.map((m) => m.system.cardId).join("|");
     if (cards !== this.cardIds) this.rebuild(models);
     this.cardIds = cards;
@@ -128,10 +176,10 @@ export class Hud implements HudState {
       this.bindTag(b);
       this.springs.push({
         ...this.instrumentFor(b, "star", `var(--st-${model.system.state})`),
+        ...restingTag(),
         i,
         no: model.system.no ?? 0,
         active: false,
-        x: 0, y: 0, ax: 0, ay: 0, sx: 0, sy: 0, vx: 0, vy: 0, fx: 0, fy: 0, rx: 0, ry: 0, priority: 0,
       });
       void mark;
     }
@@ -150,20 +198,14 @@ export class Hud implements HudState {
         this.lockStart = performance.now();
       }
     };
-    b.onmouseenter = () => {
+    this.bindHover(b, () => {
       if (b.dataset.j !== undefined) {
         this.hotMoon = Number(b.dataset.j);
-        this.options.onHover?.(this.selected, this.hotMoon);
-      } else {
-        this.hover = Number(b.dataset.i);
-        this.options.onHover?.(this.hover, -1);
+        return [this.selected, this.hotMoon];
       }
-    };
-    b.onmouseleave = () => {
-      this.hotMoon = -1;
-      this.hover = -1;
-      this.options.onHover?.(-1, -1);
-    };
+      this.hover = Number(b.dataset.i);
+      return [this.hover, -1];
+    });
   }
 
   activate(i: number): void {
@@ -204,14 +246,10 @@ export class Hud implements HudState {
       const tone = s.status === "running" ? "var(--gem-amber)" : s.status === "error" ? "var(--gem-ruby)" : "var(--ar-ice)";
       const a = this.instrumentFor(b, node.depth > 1 ? "moon" : "planet", tone);
       a.frame.dataset.j = String(node.index);
-      b.onmouseenter = () => {
+      this.bindHover(b, () => {
         this.hotMoon = node.index;
-        this.options.onHover?.(index, node.index);
-      };
-      b.onmouseleave = () => {
-        this.hotMoon = -1;
-        this.options.onHover?.(index, -1);
-      };
+        return [index, node.index];
+      });
       b.onclick = () => {
         this.options.onSelect?.(index, node.index);
         this.lockStart = performance.now();
@@ -220,7 +258,7 @@ export class Hud implements HudState {
         ...a,
         j: node.index,
         node,
-        x: 0, y: 0, ax: 0, ay: 0, sx: 0, sy: 0, vx: 0, vy: 0, fx: 0, fy: 0, rx: 0, ry: 0, priority: 0,
+        ...restingTag(),
       });
     }
   }

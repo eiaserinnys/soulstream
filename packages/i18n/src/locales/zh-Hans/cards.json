@@ -7,6 +7,7 @@
     "merged": "已合并到卡片 {{cardLabel}} 并关闭。",
     "verificationWait": "{{waitingFor}}，将在 {{time, datetime}} 再次检查。",
     "ownerSilent": "负责人结束轮次 30 分钟后收到唤醒提醒，此后 30 分钟内没有活动。",
+    "stalledNoReport": "状态检查后所有会话均结束轮次且未更新卡片，卡片已阻塞。",
     "assigneeError": "负责人的会话因错误结束，工作已暂停。"
   },
   "attachmentLoadError": "无法加载附件。",

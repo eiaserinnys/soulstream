@@ -130,7 +130,6 @@
   "done": "Done",
   "saving": "Saving…",
   "save": "Save changes",
-  "openPersistent": "Open persistent session on startup",
   "glassDetails": "Adjust glass effect",
   "advanced": "Advanced",
   "background": "Background",
@@ -161,5 +160,9 @@
     "misty-forest": "Misty forest",
     "moonlit-sea": "Moonlit sea",
     "milky-way": "Milky way"
-  }
+  },
+  "startScreen": "First screen",
+  "startScreenBoard": "Card board",
+  "startScreenPas": "PAS",
+  "startScreenConstellation": "Constellation"
 }

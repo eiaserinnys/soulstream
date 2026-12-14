@@ -11,6 +11,7 @@ export const MAX_REMINDERS_PER_TICK = 2;
 /** 담당이 턴을 마친 뒤 이만큼 조용하면 한 번 깨운다. 상태 세대가 아니라 턴 종료마다 센다. */
 export const OWNER_SILENT_CEILING_MS = 30 * 60 * 1000;
 export const OWNER_SILENT_BLOCKED_DETAIL = "담당이 턴을 마친 채 30분이 지나 깨웠지만, 그 뒤 30분 동안 움직임이 없음";
+export const STALLED_BLOCK_TARGET = { status: "blocked", blockedKind: "no_report" } as const;
 /** 이보다 오래된 백그라운드 작업 시작 이벤트는 잔여 작업으로 보지 않는다. */
 export const BACKGROUND_TASK_RETENTION_CEILING_MS = 60 * 60 * 1000;
 
@@ -36,6 +37,8 @@ export type CardReminderFacts = {
   unregisteredCompletions: boolean;
   rootEndedAfterStatus: boolean;
   pendingExecution: boolean;
+  stalledReminderConsumed: boolean;
+  pendingModelFallback: boolean;
   lastRootTurnEndedAt: Date | null;
   latestRootDeliveryId: string | null;
   latestRootDeliveryConsumed: boolean | null;
@@ -62,13 +65,26 @@ export function buildCardStatusReminder(facts: CardReminderFacts, rootEnded: boo
   } else {
     if (facts.activeTree || Boolean(facts.activeBackgroundTasks) || facts.pendingDeliveries || facts.unregisteredCompletions || !facts.rootEndedAfterStatus) return null;
     kind = "stalled";
-    text = `[카드 상태 확인] 카드 ${facts.cardId}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다.`;
+    text = `[카드 상태 확인] 카드 ${facts.cardId}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다. 남은 일이 있으면 계속 진행하고, 끝났으면 검수를 요청하세요. 사용자 판단이 필요하면 ask_card_question으로 묻고, 정해진 시각에 다시 확인할 일이면 wake_at과 waiting_for를 지정해 awaiting_verification으로, 다른 사람이 풀어야 하면 이유와 함께 막힘으로 옮기세요. 진행 중인 상태로 턴을 마치고 활성 작업이 없으면 카드는 자동으로 막힘(no_report)이 됩니다.`;
     if (facts.unclaimed) text += " 이 실행을 맡으려면 get_card로 현재 판을 확인하고 start_card_work를 호출하세요.";
   }
   return { sessionId: facts.rootSessionId, text, actorKind: "system", actorSessionId: null,
     deliveryId: kind === "comment_unhandled"
       ? `card-reminder:${facts.cardId}:${kind}:${facts.unhandledCommentId}:${facts.rootSessionId}`
       : `card-reminder:${facts.cardId}:${kind}:${facts.statusEpochUs}:${facts.rootSessionId}` };
+}
+
+export function buildStalledAction(facts: CardReminderFacts): CardOwnerSilentAction | null {
+  if (!isTerminalRoot(facts) || facts.pendingModelFallback || !isRunningStatus(facts.cardStatus)
+    || facts.activeTree || facts.activeBackgroundTasks || facts.pendingDeliveries
+    || facts.unregisteredCompletions || !facts.rootEndedAfterStatus) return null;
+  const reminder = buildCardStatusReminder(facts, false);
+  if (facts.stalledReminderConsumed && !facts.pendingExecution && facts.latestRootDeliveryId === reminder?.deliveryId) return {
+    kind: "block", blockedDetail: facts.unclaimed
+      ? "실행 세션이 카드 착수 확인 요청을 받은 뒤에도 담당을 맡지 않고 종료했습니다."
+      : "담당 세션이 상태 확인 요청을 받은 뒤에도 카드 상태를 바꾸지 않고 턴을 마쳤습니다.",
+  };
+  return reminder ? { kind: "wake", reminder } : null;
 }
 
 export type CardOwnerSilentAction =

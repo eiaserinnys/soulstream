@@ -29,7 +29,7 @@ export function callouts(hud: HudState, placed: (SpringTag | OrbitTag)[], obstac
   const fits = routeLeaders(tags, walls, hud.leftEdge, hud.rightEdge, hud.height, {
     compact: mobile && hud.selected >= 0,
     mobile,
-    selected: hud.selected,
+    selected: hud.pasSelected ? hud.models.length : hud.selected,
     q: hud.q,
     zoom: hud.zoom,
     time: hud.time,
@@ -84,7 +84,8 @@ export function callouts(hud: HudState, placed: (SpringTag | OrbitTag)[], obstac
         changedAt: changed ? hud.time : prev?.changedAt,
         lockUntil: changed ? performance.now() + 2000 : prev?.lockUntil,
       };
-      item.route.setAttribute("points", arcRoute(tag, tags, walls, hud.lens, hud.leftEdge, hud.rightEdge, hud.height).join(" "));
+      const points = item === hud.pasSpring ? path : arcRoute(tag, tags, walls, hud.lens, hud.leftEdge, hud.rightEdge, hud.height);
+      item.route.setAttribute("points", points.join(" "));
       const pin = hud.metrics.pin;
       item.joints.setAttribute("d", square(path[0]![0]!, path[0]![1]!, pin) + path.slice(1, -1).map((p) => square(p[0]!, p[1]!, 2)).join(""));
     }

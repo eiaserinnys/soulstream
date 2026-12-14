@@ -1,5 +1,7 @@
+export type PersistentSessionStartScreen = 'board' | 'pas' | 'constellation';
+
 export type PersistentSessionDevicePreferences = {
-  openOnStart: boolean;
+  startScreen: PersistentSessionStartScreen;
   lastSessionId: string | null;
   showWeeklyUsage: boolean;
   weeklyUsageNodeSelection: PersistentSessionWeeklyUsageNodeSelection | null;
@@ -13,11 +15,13 @@ export type PersistentSessionWeeklyUsageNodeSelection = {
 type PreferenceStorage = Pick<Storage, "getItem" | "setItem">;
 
 const defaults: PersistentSessionDevicePreferences = {
-  openOnStart: true,
+  startScreen: 'pas',
   lastSessionId: null,
   showWeeklyUsage: false,
   weeklyUsageNodeSelection: null,
 };
+
+type StoredPreferences = Partial<PersistentSessionDevicePreferences> & { openOnStart?: unknown };
 
 export function persistentSessionDevicePreferenceKey(email: string): string {
   const normalizedEmail = email.trim().toLowerCase();
@@ -33,9 +37,9 @@ export function readPersistentSessionDevicePreferences(
   const serialized = storage.getItem(persistentSessionDevicePreferenceKey(email));
   if (!serialized) return { ...defaults };
   try {
-    const value = JSON.parse(serialized) as Partial<PersistentSessionDevicePreferences>;
+    const value = JSON.parse(serialized) as StoredPreferences;
     return {
-      openOnStart: typeof value.openOnStart === "boolean" ? value.openOnStart : defaults.openOnStart,
+      startScreen: normalizeStartScreen(value),
       lastSessionId: typeof value.lastSessionId === "string" ? value.lastSessionId : defaults.lastSessionId,
       showWeeklyUsage: typeof value.showWeeklyUsage === "boolean" ? value.showWeeklyUsage : defaults.showWeeklyUsage,
       weeklyUsageNodeSelection: normalizeWeeklyUsageNodeSelection(value.weeklyUsageNodeSelection),
@@ -45,12 +49,12 @@ export function readPersistentSessionDevicePreferences(
   }
 }
 
-export function setPersistentSessionOpenOnStart(
+export function setPersistentSessionStartScreen(
   email: string,
-  openOnStart: boolean,
+  startScreen: PersistentSessionStartScreen,
   storage: PreferenceStorage | undefined = localStorageForBrowser(),
 ): PersistentSessionDevicePreferences {
-  return write(email, { ...readPersistentSessionDevicePreferences(email, storage), openOnStart }, storage);
+  return write(email, { ...readPersistentSessionDevicePreferences(email, storage), startScreen }, storage);
 }
 
 export function setPersistentSessionLastSessionId(
@@ -75,6 +79,12 @@ export function setPersistentSessionWeeklyUsageNodeSelection(
   storage: PreferenceStorage | undefined = localStorageForBrowser(),
 ): PersistentSessionDevicePreferences {
   return write(email, { ...readPersistentSessionDevicePreferences(email, storage), weeklyUsageNodeSelection }, storage);
+}
+
+function normalizeStartScreen(value: StoredPreferences): PersistentSessionStartScreen {
+  if (value.startScreen === 'board' || value.startScreen === 'pas' || value.startScreen === 'constellation') return value.startScreen;
+  if (typeof value.openOnStart === 'boolean') return value.openOnStart ? 'pas' : 'board';
+  return defaults.startScreen;
 }
 
 function normalizeWeeklyUsageNodeSelection(value: unknown): PersistentSessionWeeklyUsageNodeSelection | null {
