@@ -544,16 +544,27 @@ for (const width of [1440, 390]) {
   });
 }
 
-for (const width of [1280, 390]) {
+for (const width of [1280, 1440, 390]) {
   test(`OIDC provider actions remain visible with a long issuer at ${width}`, async ({ page }) => {
     await prepare(page, width);
     await page.goto("/components");
     const sample = page.locator('[data-component="LoginSettingsTab"]');
+    if (width === 390) await sample.evaluate(element => { element.style.maxWidth = "306px"; });
     await sample.scrollIntoViewIfNeeded();
-    const issuer = sample.locator('td[title^="https://login.microsoftonline.com/"]');
+    const issuer = sample.locator('[title^="https://login.microsoftonline.com/"]:visible').first();
     await expect(issuer).toBeVisible();
     const table = sample.locator("table");
     const bounds = await table.evaluate(element => ({ left: element.getBoundingClientRect().left, right: element.getBoundingClientRect().right }));
+    const container = sample.locator('[data-slot="table-container"]');
+    expect(await container.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    if (width === 390) {
+      await expect(sample.getByText("Example SSO")).toBeVisible();
+      await expect(sample.getByText("Entra Company")).toBeVisible();
+      for (const name of ["Example SSO", "Entra Company"]) {
+        expect(await sample.getByText(name).evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+      }
+      expect((await issuer.boundingBox())!.width).toBeGreaterThan(80);
+    }
     for (const button of await sample.locator("td button").all()) {
       const box = await button.boundingBox();
       expect(box).not.toBeNull();
