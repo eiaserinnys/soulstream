@@ -823,7 +823,7 @@ describe("ConstellationIndexView", () => {
 
     await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-pause"]')!.click());
     invalidate.mockClear();
-    await act(async () => view.container.querySelector<HTMLElement>('[data-testid="ci-pas-dock"]')!.click());
+    await act(async () => view.container.querySelector<HTMLElement>('[data-testid="ci-pas-dock"] .ci-dock-head')!.click());
     expect(view.container.querySelector('[data-testid="ci-pas-dock"]')?.getAttribute("data-expanded")).toBe("true");
     expect(invalidate).toHaveBeenCalled();
   });
