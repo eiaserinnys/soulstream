@@ -30,6 +30,7 @@ Board and attachment Cloudflare R2 storage settings are managed in the central P
 - `CLAUDE_OAUTH_CALLBACK_URL`: optional OAuth callback URL registered with the Claude OAuth application. Set it together with the client ID.
 - `JWT_SECRET`: optional signing secret for dashboard authentication tokens.
 - `DASHBOARD_ADMIN_PASSWORD`: administrator password for dashboard password login (requires `JWT_SECRET`). On a Linux one-line installation, `/home/soulstream/soulstream/.admin-password` is the canonical password file shared with atom; change it by re-running the installer with `--set-admin-password` or `--admin-password-file <path>`.
+  To recover Soulstream password login, configure this password and run `corepack pnpm --filter orch-server-ts auth:enable-password` on the server.
 
 Administrators can add OpenID Connect providers in Settings > Login. Enter the provider's HTTPS issuer, client ID and client secret, and register the callback URL shown in the form with the provider. Set `SOULSTREAM_PUBLIC_URL` to the public origin used to reach Soulstream so the callback points to the right address. Existing Google clients can be registered as an OIDC provider with the new callback URL.
 

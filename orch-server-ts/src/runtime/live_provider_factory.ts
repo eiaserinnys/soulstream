@@ -1,6 +1,7 @@
 import { createAttachmentPosterService } from "../attachments/attachment_poster_service.js";
 import { createOidcProviderRepository } from "../auth/oidc_provider_repository.js";
 import { createOidcIdentityRepository } from "../auth/oidc_identity_repository.js";
+import { createPasswordLoginSettings } from "../settings/password_login_settings.js";
 import { createUserEmailRepository } from "../auth/user_email_repository.js";
 // Provider option types and bundle assembly stay together as one runtime wiring boundary.
 import type { FastifyRequest } from "fastify";
@@ -157,6 +158,7 @@ export type LiveOrchestratorProviderBundle = {
   readonly authRoutes: Pick<
     AuthRouteOptions,
     | "oidc"
+    | "passwordSettings"
     | "configProvider"
     | "httpClient"
     | "jwt"
@@ -247,6 +249,10 @@ export function createLiveOrchestratorProviderBundle(
   const { registry, sessionBridge } = options.runtimeServices;
   const { dbSqlResolver } = options;
   const oidcProviders = dbSqlResolver ? createOidcProviderRepository(dbSqlResolver) : undefined;
+  const passwordSettings = dbSqlResolver ? createPasswordLoginSettings(dbSqlResolver, async () => {
+    const config = await configProvider.getConfig();
+    return typeof config.dashboard_admin_password === "string" && config.dashboard_admin_password.length > 0;
+  }) : undefined;
   const hasOidc = async () => (await oidcProviders?.list() ?? []).some(provider => provider.enabled);
 
   const systemConfigProviders = createLiveSystemConfigRouteProviders({
@@ -603,7 +609,18 @@ export function createLiveOrchestratorProviderBundle(
     ...(agentAttachmentRoutes === undefined ? {} : { agentAttachmentRoutes }),
     ...(workerAttachmentRoutes === undefined ? {} : { workerAttachmentRoutes }),
     authRoutes: {
-      ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), emails: createUserEmailRepository(dbSqlResolver), resolveUser: authenticatedUserResolvers.resolveUser, resolveUserId: async (email: string) => (await dbCatalogRepository.adminUsersRepository.findUserByEmail(email))?.id ?? null, jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
+      ...(passwordSettings ? { passwordSettings: {
+        ...passwordSettings,
+        admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail },
+        serviceAuthorized: async (request: import("fastify").FastifyRequest) => {
+          const config = await configProvider.getConfig();
+          const token = config.auth_bearer_token;
+          if (typeof token !== "string" || token.length === 0) return false;
+          const verification = verifyServiceBearerAuthorization(request.headers.authorization, { configuredToken: token, nodeCredentials: options.nodeCredentials });
+          return verification.ok && !verification.principal;
+        },
+      } } : {}),
+      ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), emails: createUserEmailRepository(dbSqlResolver), resolveUser: authenticatedUserResolvers.resolveUser, resolveUserId: async (email: string) => (await dbCatalogRepository.adminUsersRepository.findUserByEmail(email))?.id ?? null, jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, canChangeProvider: passwordSettings?.canChangeProvider, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
       ...(dbSqlResolver ? { resolvePasswordOwnerEmail: async () => {
         const rows = await (await dbSqlResolver.resolveSql())`SELECT users.email FROM user_identities JOIN users ON users.id = user_identities.user_id WHERE provider = 'password' AND issuer = 'local' AND subject = 'installation-owner' AND users.disabled = FALSE`;
         return rows[0] ? String(rows[0].email) : null;

@@ -249,6 +249,8 @@ test('the atom env lines use the option, else the FRONTEND_URL already in atom .
     const atomDir = join(dir, 'atom');
     mkdirSync(atomDir);
     const ctx = { atomDir, ports: PORTS };
+    assert.ok(atomEnvLines(ctx, { bearer: 'test-bearer' }, true).includes('AUTH_BEARER_TOKEN=test-bearer'));
+    assert.ok(atomEnvLines(ctx, { bearer: 'test-bearer' }, true).includes(`SOULSTREAM_ORCH_URL=http://127.0.0.1:${PORTS.orch}`));
     const secrets = { dbPassword: 'd', atomJwt: 'j', adminPassword: 'adminpass1' };
     const frontend = (c) => atomEnvLines(c, secrets, true).find((line) => line.startsWith('FRONTEND_URL='));
     assert.equal(frontend(ctx), 'FRONTEND_URL=http://127.0.0.1:4200');

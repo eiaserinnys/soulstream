@@ -8,6 +8,7 @@ import { resolveTailscaleIdentity } from "./tailscale_identity.js";
 import { extractBearerToken } from "./service_bearer.js";
 import { LOCAL_OWNER_EMAIL, LOCAL_OWNER_NAME } from "./first_login_access.js";
 import { registerOidcRoutes, type OidcRouteOptions } from "./oidc_routes.js";
+import { requireAdmin, type AdminAccessProvider } from "../admin/admin_access.js";
 
 export { AUTH_COOKIE_NAME } from "./auth_cookie.js";
 export const OAUTH_STATE_COOKIE_NAME = "soul_oauth_state";
@@ -99,6 +100,7 @@ export type AuthNoLoginUserResolver = (
 ) => Promise<AuthJwtPayload | null>;
 
 export type AuthRouteOptions = {
+  passwordSettings?: { enabled(): Promise<boolean>; configured(): Promise<boolean>; set(enabled: boolean, actorEmail: string): Promise<boolean>; admin: AdminAccessProvider; serviceAuthorized(request: FastifyRequest): Promise<boolean> };
   oidc?: OidcRouteOptions;
   configProvider: AuthRouteConfigProvider;
   resolveTokenAccess: AuthTokenResolver;
@@ -131,9 +133,32 @@ export const authRouteAuthRequirements = {
   "POST /api/auth/logout": false,
   "POST /api/auth/dev-login": false,
   "POST /api/auth/password-login": false,
+  "GET /api/admin/auth/password-login": true,
+  "PUT /api/admin/auth/password-login": true,
+  "GET /api/internal/auth/password-status": true,
 } as const;
 
 export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptions): void {
+  if (options.passwordSettings) {
+    const settings = options.passwordSettings;
+    app.get("/api/internal/auth/password-status", async (request, reply) => {
+      if (!await settings.serviceAuthorized(request)) return reply.code(401).send({ detail: "Authentication required" });
+      return { password_login_enabled: await settings.enabled() };
+    });
+    app.get("/api/admin/auth/password-login", async (request, reply) => {
+      if (!await requireAdmin(request, reply, settings.admin)) return reply;
+      return { password_login_enabled: await settings.enabled(), password_configured: await settings.configured() };
+    });
+    app.put("/api/admin/auth/password-login", async (request, reply) => {
+      const actor = await requireAdmin(request, reply, settings.admin);
+      if (!actor) return reply;
+      const body = parseObjectBody(request.body);
+      if (!body.ok || typeof body.value.password_login_enabled !== "boolean") return reply.code(400).send({ detail: "Expected password_login_enabled" });
+      if (body.value.password_login_enabled && !await settings.configured()) return reply.code(409).send({ detail: "Set DASHBOARD_ADMIN_PASSWORD to use password login.", code: "password_not_configured" });
+      if (!await settings.set(body.value.password_login_enabled, actor)) return reply.code(409).send({ detail: "먼저 외부 로그인으로 로그인해 주세요" });
+      return { password_login_enabled: await settings.enabled() };
+    });
+  }
   if (options.oidc) registerOidcRoutes(app, options.oidc);
   app.get("/api/auth/token", async (request, reply) => {
     const access = await options.resolveTokenAccess(request);
@@ -153,7 +178,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     return {
       authEnabled: providers.length > 0 || !hasLogin(authConfig, "none"),
       devModeEnabled: authConfig.devModeEnabled,
-      passwordLoginEnabled: hasLogin(authConfig, "password"),
+      passwordLoginEnabled: hasLogin(authConfig, "password") && (await options.passwordSettings?.enabled() ?? true),
       oidcProviders: providers,
       ...(hasLogin(authConfig, "tailscale") ? { tailscaleAuthEnabled: true } : {}),
     };
@@ -255,7 +280,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
 
   app.post("/api/auth/password-login", async (request, reply) => {
     const authConfig = await options.configProvider.getConfig();
-    if (!hasLogin(authConfig, "password")) {
+    if (!hasLogin(authConfig, "password") || !(await options.passwordSettings?.enabled() ?? true)) {
       return routeError(reply, 404, "Password login not available");
     }
     if (!authConfig.jwtSecretConfigured) {

@@ -11,6 +11,7 @@ import { parseObjectBody } from "../http/route_validation.js";
 import { EmailInUseError, EmailUnverifiedError, UserNotFoundError, type createUserEmailRepository } from "./user_email_repository.js";
 
 export type OidcRouteOptions = {
+  canChangeProvider?: (actorEmail: string, providerId: string) => Promise<boolean>;
   providers: ReturnType<typeof createOidcProviderRepository>;
   identities: Pick<ReturnType<typeof createOidcIdentityRepository>, "login"> & Partial<Pick<ReturnType<typeof createOidcIdentityRepository>, "link">>;
   jwt: AuthJwtHelper;
@@ -125,12 +126,16 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
   });
 
   app.delete<{ Params: Params }>("/api/admin/oidc-providers/:providerId", async (request, reply) => {
-    if (!await requireAdmin(request, reply, options.admin)) return reply;
+    const actor = await requireAdmin(request, reply, options.admin);
+    if (!actor) return reply;
+    if (options.canChangeProvider && !await options.canChangeProvider(actor, request.params.providerId)) return reply.code(409).send({ detail: "Enable password login before changing your last login provider" });
     return (await options.providers.delete(request.params.providerId)) ? reply.code(204).send() : reply.code(404).send({ detail: "Provider not found" });
   });
 
   app.patch<{ Params: Params }>("/api/admin/oidc-providers/:providerId", async (request, reply) => {
-    if (!await requireAdmin(request, reply, options.admin)) return reply;
+    const actor = await requireAdmin(request, reply, options.admin);
+    if (!actor) return reply;
+    if (options.canChangeProvider && !await options.canChangeProvider(actor, request.params.providerId)) return reply.code(409).send({ detail: "Enable password login before changing your last login provider" });
     const body = parseObjectBody(request.body);
     if (!body.ok) return reply.code(400).send({ detail: body.message });
     const existing = await options.providers.getCredentials(request.params.providerId);

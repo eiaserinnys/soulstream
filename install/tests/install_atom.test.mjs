@@ -204,13 +204,15 @@ test('atom/.env is private and FRONTEND_URL follows the access mode', async () =
   for (const [mode, url] of [['false', 'http://127.0.0.1:4200'], ['true', 'https://node.tailnet.ts.net:8443']]) {
     const t = setup();
     try {
-      const result = await t.run('parse_args\nTAILSCALE=$MODE; TAILSCALE_DNS=node.tailnet.ts.net\nsetup_secrets "$ROOT" "$ATOM_ROOT"\ninit_atom "$ATOM_ROOT"\n', { MODE: mode });
+      const result = await t.run('parse_args\nTAILSCALE=$MODE; TAILSCALE_DNS=node.tailnet.ts.net\nsetup_secrets "$ROOT" "$ATOM_ROOT"\nBEARER=test-service-bearer\ninit_atom "$ATOM_ROOT"\n', { MODE: mode });
       assert.equal(result.status, 0, result.stderr);
       const file = join(t.atomRoot, '.env');
       assert.equal(statSync(file).mode & 0o777, 0o600);
       const atom = env(file);
       assert.equal(atom.FRONTEND_URL, url);
-      assert.deepEqual(Object.keys(atom).sort(), ['API_HOST', 'API_PORT', 'DASHBOARD_ADMIN_PASSWORD', 'DASHBOARD_DIR', 'DATABASE_URL', 'FRONTEND_URL', 'JWT_SECRET', 'NODE_ENV']);
+      assert.deepEqual(Object.keys(atom).sort(), ['API_HOST', 'API_PORT', 'AUTH_BEARER_TOKEN', 'DASHBOARD_ADMIN_PASSWORD', 'DASHBOARD_DIR', 'DATABASE_URL', 'FRONTEND_URL', 'JWT_SECRET', 'NODE_ENV', 'SOULSTREAM_ORCH_URL']);
+      assert.equal(atom.AUTH_BEARER_TOKEN, 'test-service-bearer');
+      assert.equal(atom.SOULSTREAM_ORCH_URL, 'http://127.0.0.1:5200');
       assert.equal(atom.DASHBOARD_DIR, `${t.atomRoot}/dashboard/dist`);
       assert.match(atom.DATABASE_URL, /^postgresql:\/\/soulstream:[0-9a-f]{64}@127\.0\.0\.1:5432\/atom$/);
       assert.match(atom.JWT_SECRET, /^[0-9a-f]{64}$/);
