@@ -49,6 +49,7 @@ export type DashboardUserRepository = {
 };
 
 export type CreateLiveDashboardAccessProviderOptions = {
+  readonly hasOidc?: () => Promise<boolean>;
   readonly configProvider: LiveConfigProviderBoundary;
   readonly jwt: AuthJwtHelper;
   readonly repository: DashboardUserRepository;
@@ -123,6 +124,7 @@ export function createLiveDashboardAccessProvider(
         cookieName,
         accessEmail: context?.accessEmail,
         nodeCredentials: options.nodeCredentials,
+        hasOidc: options.hasOidc,
       });
       if (identity.mode === "service_token" && identity.accessEmail === null) {
         return serviceTokenAccessWithoutEmail();
@@ -151,6 +153,7 @@ export function normalizeDashboardEmail(value: string | null | undefined): strin
 }
 
 async function resolveAccessIdentity(input: {
+  readonly hasOidc?: () => Promise<boolean>;
   readonly request: FastifyRequest | ServiceCaller;
   readonly configProvider: LiveConfigProviderBoundary;
   readonly jwt: AuthJwtHelper;
@@ -164,9 +167,8 @@ async function resolveAccessIdentity(input: {
   const snapshot = await input.configProvider.getConfig();
   const configuredBearer = optionalConfigString(snapshot, "auth_bearer_token");
   const environment = requiredSnapshotString(snapshot, "environment");
-  const googleClientId = requiredSnapshotString(snapshot, "google_client_id");
+  const oidcEnabled = await input.hasOidc?.() ?? false;
   const loginMethods = resolveEnabledLoginMethods({
-    google_client_id: googleClientId,
     tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
     dashboard_admin_password:
       optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
@@ -175,7 +177,7 @@ async function resolveAccessIdentity(input: {
     ? input.accessEmail
     : extractAccessEmail(input.request);
 
-  if (loginMethods.includes("google") || loginMethods.includes("password")) {
+  if (oidcEnabled || loginMethods.includes("password")) {
     const cookieToken = extractDashboardJwtCookieToken(input.request, input.cookieName);
     if (cookieToken) {
       const payload = await verifyDashboardToken({ ...input, request: input.request }, cookieToken);
@@ -190,7 +192,7 @@ async function resolveAccessIdentity(input: {
     configuredBearer ?? "",
     environment,
     input.nodeCredentials,
-    loginMethods.includes("password") || loginMethods.includes("tailscale"),
+    oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale"),
   );
   if (bearer.ok) return { mode: "service_token", accessEmail };
 
@@ -199,7 +201,7 @@ async function resolveAccessIdentity(input: {
     if (email) return { mode: "dashboard", email };
   }
 
-  if (loginMethods.includes("google")) {
+  if (oidcEnabled) {
     const dashboardToken = extractDashboardBearerToken(input.request);
     if (dashboardToken) {
       const payload = await verifyDashboardToken({ ...input, request: input.request }, dashboardToken);

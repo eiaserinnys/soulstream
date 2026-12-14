@@ -242,7 +242,7 @@ function Gallery() {
     backgroundColor: t.colors.background,
   }), [t]);
   if (typeof window !== 'undefined' && new URLSearchParams(window.location?.search).get('section') === 'globalError') return <ReviewGlobalError />;
-  if (section === 'login') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><LoginScreen clientId="component-review" /></View>;
+  if (section === 'login') return <View style={{ flex: 1, backgroundColor: t.colors.background }}><LoginScreen previewProviders={[{ id: 'example', name: 'Example' }]} /></View>;
   if (section === 'sessionFiles') return <ReviewSessionFiles />;
   if (section === 'docLinks') return <ReviewDocLinks />;
   if (section === 'cardQuestion') return <ReviewCardQuestion />;

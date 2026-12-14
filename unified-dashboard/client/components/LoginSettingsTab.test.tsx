@@ -1,0 +1,48 @@
+/** @vitest-environment jsdom */
+import { act } from "react";
+import { expect, it, vi } from "vitest";
+import { LoginSettingsTab } from "./LoginSettingsTab";
+import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
+
+enableReactAct();
+
+it("shows a callback URL before credentials are entered and preserves it when saved", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const callback = `https://soul.example/api/auth/oidc/${id}/callback`;
+  const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/new")) return Response.json({ id, callbackUrl: callback });
+    if (init?.method === "POST") return Response.json({ id, callbackUrl: callback });
+    return Response.json({ providers: [] });
+  });
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<LoginSettingsTab request={request as typeof fetch} />));
+    const add = Array.from(container.querySelectorAll("button")).find(button => button.textContent?.includes("제공자 추가"));
+    await act(async () => { add!.click(); await Promise.resolve(); });
+    expect(document.querySelector('[data-testid="oidc-callback-url"]')?.textContent).toBe(callback);
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('#oidc-provider-form input:not([readonly])'));
+    for (const [input, value] of inputs.map((input, index) => [input, ["Example", "https://issuer.example", "client", "secret"][index]!] as const)) {
+      await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    }
+    await act(async () => document.querySelector<HTMLFormElement>("#oidc-provider-form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    const sent = JSON.parse(String(request.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body));
+    expect(sent.id).toBe(id);
+    expect(sent.callbackUrl).toBe(callback);
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+it("offers retry instead of an empty list when provider loading fails", async () => {
+  let fail = true;
+  const request = (async () => fail ? new Response(null, { status: 500 }) : Response.json({ providers: [] })) as typeof fetch;
+  const { container, root } = createDomView();
+  try {
+    await act(async () => root.render(<LoginSettingsTab request={request} />));
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("등록된 제공자가 없습니다.");
+    fail = false;
+    const retry = Array.from(container.querySelectorAll("button")).find(button => button.textContent?.includes("다시 시도"));
+    await act(async () => { retry!.click(); await Promise.resolve(); });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain("등록된 제공자가 없습니다.");
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});

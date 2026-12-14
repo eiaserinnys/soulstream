@@ -40,18 +40,18 @@
     "@soulstream/search-contract": "workspace:*",
     "@soulstream/wire-schema": "workspace:*",
     "fastify": "^5.1.0",
-    "google-auth-library": "10.9.0",
     "ipaddr.js": "2.5.0",
     "oidc-provider": "9.12.2",
     "openai": "6.37.0",
+    "openid-client": "^6.9.1",
     "postgres": "3.4.9",
     "simple-icons": "16.38.1",
     "standardwebhooks": "1.1.1",
+    "xstate": "5.33.4",
     "y-protocols": "1.0.6",
     "yaml": "^2.9.0",
     "yjs": "13.6.27",
-    "zod": "^4.3.6",
-    "xstate": "5.33.4"
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.2.0",

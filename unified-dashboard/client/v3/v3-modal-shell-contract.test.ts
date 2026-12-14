@@ -27,6 +27,7 @@ const sharedV3DialogConsumers = [
   "../components/AntigravityConsentDialog.tsx",
   "../components/ConfigModal.tsx",
   "../components/InboundWebhooksSection.tsx",
+  "../components/LoginSettingsTab.tsx",
   "../components/OutboundWebhooksSection.tsx",
   "../components/OwnedAgentsTab.tsx",
   "../components/UserManagementTab.tsx",

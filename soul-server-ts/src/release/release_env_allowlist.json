@@ -11,7 +11,6 @@
     "LOG_LEVEL": { "owner": "logging", "kind": "non_secret", "identity_scope": "deployment", "normalization": "string" },
     "DASH_USER_NAME": { "owner": "catalog", "kind": "non_secret", "identity_scope": "deployment", "normalization": "string" },
     "DASH_USER_PORTRAIT": { "owner": "catalog", "kind": "non_secret", "identity_scope": "deployment", "normalization": "path" },
-    "GOOGLE_CLIENT_ID": { "owner": "auth", "kind": "non_secret", "identity_scope": "deployment", "normalization": "string" },
     "JWT_SECRET": { "owner": "auth", "kind": "credential", "identity_scope": "deployment", "normalization": "presence" },
     "LLM_OPENAI_API_KEY": { "owner": "llm", "kind": "credential", "identity_scope": "deployment", "normalization": "presence" },
     "LLM_ANTHROPIC_API_KEY": { "owner": "llm", "kind": "credential", "identity_scope": "deployment", "normalization": "presence" },

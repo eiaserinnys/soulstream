@@ -57,8 +57,7 @@
     "extra": {
       "eas": {
         "projectId": "3a6b83e0-d367-4571-8802-df633a68908a"
-      },
-      "iosOauthClientId": "1035574355261-ps4imehqnd5l6bi6l3pu8liuno0f2nd6.apps.googleusercontent.com"
+      }
     },
     "owner": "eiaserinnys",
     "plugins": [

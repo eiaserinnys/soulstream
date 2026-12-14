@@ -61,6 +61,7 @@ export class LiveConfigProviderError extends Error {
 
 export function createLiveConfigRouteProviders(
   configProvider: LiveConfigProviderBoundary,
+  hasOidc: () => Promise<boolean> = async () => false,
 ): LiveConfigRouteProviderBundle {
   const resolveAtomPublicUrl = createAtomPublicUrlResolver();
   return {
@@ -76,7 +77,7 @@ export function createLiveConfigRouteProviders(
     },
     publicStatusRoutes: {
       configProvider: {
-        getConfig: () => publicStatusRouteConfig(configProvider, resolveAtomPublicUrl),
+        getConfig: () => publicStatusRouteConfig(configProvider, resolveAtomPublicUrl, hasOidc),
       },
     },
   };
@@ -89,16 +90,10 @@ async function authRouteConfig(configProvider: LiveConfigProviderBoundary) {
   } as const;
   const [
     snapshot,
-    googleClientId,
-    googleClientSecret,
-    callbackUrl,
     jwtSecret,
     environment,
   ] = await Promise.all([
     configProvider.getConfig(),
-    requireString(configProvider, route, "google_client_id"),
-    requireString(configProvider, route, "google_client_secret"),
-    requireString(configProvider, route, "google_callback_url"),
     requireString(configProvider, route, "jwt_secret"),
     requireString(configProvider, route, "environment"),
   ]);
@@ -109,7 +104,6 @@ async function authRouteConfig(configProvider: LiveConfigProviderBoundary) {
   ) ?? "";
 
   const loginMethods = resolveEnabledLoginMethods({
-    google_client_id: googleClientId,
     dashboard_admin_password: dashboardAdminPassword,
     tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
   });
@@ -123,9 +117,6 @@ async function authRouteConfig(configProvider: LiveConfigProviderBoundary) {
     dashboardAdminPasswordSha256: dashboardAdminPassword.length === 0
       ? ""
       : createHash("sha256").update(dashboardAdminPassword, "utf8").digest("hex"),
-    googleClientId,
-    googleClientSecret,
-    callbackUrl,
     jwtSecretConfigured: jwtSecret.length > 0,
     cookieName: AUTH_COOKIE_NAME,
   };
@@ -134,14 +125,14 @@ async function authRouteConfig(configProvider: LiveConfigProviderBoundary) {
 async function publicStatusRouteConfig(
   configProvider: LiveConfigProviderBoundary,
   resolveAtomPublicUrl: ReturnType<typeof createAtomPublicUrlResolver>,
+  hasOidc: () => Promise<boolean>,
 ) {
   const route = {
     owner: "public.status",
     path: "publicStatusRoutes.configProvider",
   } as const;
-  const [snapshot, googleClientId, atomEnabled] = await Promise.all([
+  const [snapshot, atomEnabled] = await Promise.all([
     configProvider.getConfig(),
-    requireString(configProvider, route, "google_client_id"),
     requireBoolean(configProvider, route, "atom_enabled"),
   ]);
   const dashboardAdminPassword = optionalString(
@@ -152,8 +143,7 @@ async function publicStatusRouteConfig(
 
   return {
     nodeName: optionalString(snapshot, route, "node_name"),
-    authEnabled: !resolveEnabledLoginMethods({
-      google_client_id: googleClientId,
+    authEnabled: await hasOidc() || !resolveEnabledLoginMethods({
       dashboard_admin_password: dashboardAdminPassword,
       tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
     }).includes("none"),

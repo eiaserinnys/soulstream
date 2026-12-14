@@ -22,13 +22,13 @@ export type RouteKey = `${RouteMethod} ${string}`;
 
 export const EXPECTED_PUBLIC_ROUTE_KEYS = [
   "GET /api/auth/config",
-  "GET /api/auth/google",
-  "GET /api/auth/google/callback",
+  "GET /api/auth/oidc/:providerId/start",
+  "GET /api/auth/oidc/:providerId/callback",
+  "POST /api/auth/oidc/native/exchange",
   "GET /api/auth/status",
   "GET /api/config",
   "GET /api/health",
   "POST /api/auth/dev-login",
-  "POST /api/auth/google/native",
   "POST /api/auth/logout",
   "WEBSOCKET /ws/node",
 ] as const satisfies readonly RouteKey[];

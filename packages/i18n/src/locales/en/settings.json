@@ -2,6 +2,7 @@
   "language": "Language",
   "languageHelp": "Save the display language to your account.",
   "tabs": {
+    "login": { "label": "Login", "description": "Manage sign-in providers." },
     "appearance": {
       "label": "Appearance",
       "description": "Choose the display language, background, and chat text size."

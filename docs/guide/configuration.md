@@ -28,13 +28,10 @@ Board and attachment Cloudflare R2 storage settings are managed in the central P
 - `CORS_ALLOWED_ORIGINS`: explicit allowed CORS origins. Required in `production`. The Linux installer writes the mode's default origins plus the `--public-url` address, and keeps the value in the file when it runs again in password mode without `--public-url`.
 - `CLAUDE_OAUTH_CLIENT_ID`: optional OAuth client ID for browser-initiated Claude account connection. Empty turns off only that browser flow.
 - `CLAUDE_OAUTH_CALLBACK_URL`: optional OAuth callback URL registered with the Claude OAuth application. Set it together with the client ID.
-- `GOOGLE_CLIENT_ID`: optional Google OAuth client ID for dashboard login.
-- `GOOGLE_CLIENT_SECRET`: optional Google OAuth client secret.
-- `GOOGLE_CALLBACK_URL`: optional Google OAuth callback URL.
-- `GOOGLE_IOS_CLIENT_ID`: optional Google OAuth client ID for the iOS app.
-- `ALLOWED_EMAIL`: optional email allowlist for Google authentication.
 - `JWT_SECRET`: optional signing secret for dashboard authentication tokens.
-- `DASHBOARD_ADMIN_PASSWORD`: administrator password for dashboard password login (used when neither `GOOGLE_CLIENT_ID` nor `TAILSCALE_AUTH_ENABLED=true` is active; requires `JWT_SECRET`). On a Linux one-line installation, `/home/soulstream/soulstream/.admin-password` is the canonical password file shared with atom; change it by re-running the installer with `--set-admin-password` or `--admin-password-file <path>`.
+- `DASHBOARD_ADMIN_PASSWORD`: administrator password for dashboard password login (requires `JWT_SECRET`). On a Linux one-line installation, `/home/soulstream/soulstream/.admin-password` is the canonical password file shared with atom; change it by re-running the installer with `--set-admin-password` or `--admin-password-file <path>`.
+
+Administrators can add OpenID Connect providers in Settings > Login. Enter the provider's HTTPS issuer, client ID and client secret, and register the callback URL shown in the form with the provider. Set `SOULSTREAM_PUBLIC_URL` to the public origin used to reach Soulstream so the callback points to the right address. Existing Google clients can be registered as an OIDC provider with the new callback URL.
 
 The OAuth authorization server stores its signing and cookie keys in PostgreSQL.
 They persist across restarts and must be preserved with the database. Its interaction

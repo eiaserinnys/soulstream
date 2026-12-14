@@ -8,9 +8,6 @@
 
 use url::Url;
 
-const DASHBOARD_GOOGLE_AUTH_START_PATH: &str = "/api/auth/google";
-const DASHBOARD_GOOGLE_AUTH_CALLBACK_PATH: &str = "/api/auth/google/callback";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NavigationAction {
     Allow,
@@ -50,10 +47,8 @@ pub fn is_external_http(url: &Url, allowed_origins: &[Url]) -> bool {
 
 /// main webview navigation을 어떻게 처리할지 판단한다.
 ///
-/// Google dashboard login은 `/api/auth/google`에서 시작해 `accounts.google.com`을 거쳐
-/// `/api/auth/google/callback`으로 돌아온다. 이 provider redirect까지 일반 외부 링크처럼
-/// OS 브라우저로 보내면 JWT 쿠키가 app webview가 아닌 OS 브라우저에 저장되어 앱 로그인 완료가
-/// 불가능해진다.
+/// OIDC redirects remain in the webview during login so the resulting cookie is
+/// stored in the app. The interim policy allows HTTPS redirects while active.
 pub fn classify_navigation(
     url: &Url,
     allowed_origins: &[Url],
@@ -65,13 +60,13 @@ pub fn classify_navigation(
     if !matches!(url.scheme(), "http" | "https") {
         return block();
     }
-    if is_dashboard_google_auth_start_url(url, allowed_origins) {
+    if is_dashboard_oidc_url(url, allowed_origins, "start") {
         return allow(AuthFlowTransition::Start);
     }
-    if is_dashboard_google_auth_callback_url(url, allowed_origins) {
+    if is_dashboard_oidc_url(url, allowed_origins, "callback") {
         return allow(AuthFlowTransition::Complete);
     }
-    if auth_flow_active && is_google_oauth_provider_url(url) {
+    if auth_flow_active && url.scheme() == "https" && !is_dashboard_origin(url, allowed_origins) {
         return allow(AuthFlowTransition::None);
     }
     if auth_flow_active && is_dashboard_origin(url, allowed_origins) {
@@ -89,9 +84,7 @@ pub fn classify_navigation(
 
 /// `target=_blank`/`window.open` URL을 OS 브라우저로 열어도 되는지 판단한다.
 ///
-/// 기존 정책은 HTTP(S) new-window를 origin과 무관하게 OS 브라우저로 위임한다. 단, dashboard
-/// Google auth URL과 진행 중인 Google OAuth provider URL은 앱 로그인 쿠키를 잃지 않도록
-/// 외부 브라우저로 보내지 않는다.
+/// New windows normally open in the OS browser; active OIDC URLs do not.
 pub fn should_open_new_window_in_external_browser(
     url: &Url,
     allowed_origins: &[Url],
@@ -100,12 +93,12 @@ pub fn should_open_new_window_in_external_browser(
     if !matches!(url.scheme(), "http" | "https") || is_tauri_app_url(url) {
         return false;
     }
-    if is_dashboard_google_auth_start_url(url, allowed_origins)
-        || is_dashboard_google_auth_callback_url(url, allowed_origins)
+    if is_dashboard_oidc_url(url, allowed_origins, "start")
+        || is_dashboard_oidc_url(url, allowed_origins, "callback")
     {
         return false;
     }
-    if auth_flow_active && is_google_oauth_provider_url(url) {
+    if auth_flow_active && url.scheme() == "https" && !is_dashboard_origin(url, allowed_origins) {
         return false;
     }
     true
@@ -117,8 +110,7 @@ pub fn should_open_new_window_in_external_browser(
 /// v2 custom protocol host인 `tauri.localhost`를 함께 내부로 본다.
 pub fn is_tauri_app_url(url: &Url) -> bool {
     if url.scheme() == "tauri"
-        || (matches!(url.scheme(), "http" | "https")
-            && url.host_str() == Some("tauri.localhost"))
+        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"))
     {
         return true;
     }
@@ -157,47 +149,22 @@ fn block() -> NavigationDecision {
     }
 }
 
-fn is_dashboard_google_auth_start_url(url: &Url, allowed_origins: &[Url]) -> bool {
-    is_dashboard_origin(url, allowed_origins) && matches_path(url, DASHBOARD_GOOGLE_AUTH_START_PATH)
-}
-
-fn is_dashboard_google_auth_callback_url(url: &Url, allowed_origins: &[Url]) -> bool {
+fn is_dashboard_oidc_url(url: &Url, allowed_origins: &[Url], action: &str) -> bool {
+    let Some(segments) = url.path_segments() else {
+        return false;
+    };
+    let parts: Vec<_> = segments.filter(|part| !part.is_empty()).collect();
     is_dashboard_origin(url, allowed_origins)
-        && matches_path(url, DASHBOARD_GOOGLE_AUTH_CALLBACK_PATH)
+        && parts.len() == 5
+        && parts[0..3] == ["api", "auth", "oidc"]
+        && !parts[3].is_empty()
+        && parts[4] == action
 }
 
 fn is_dashboard_origin(url: &Url, allowed_origins: &[Url]) -> bool {
     allowed_origins
         .iter()
         .any(|allowed| same_origin(url, allowed))
-}
-
-fn is_google_oauth_provider_url(url: &Url) -> bool {
-    if url.scheme() != "https" {
-        return false;
-    }
-    let Some(host) = url.host_str() else {
-        return false;
-    };
-    if host == "google.com"
-        || host.ends_with(".google.com")
-        || matches!(host, "accounts.youtube.com" | "accounts.googleusercontent.com")
-    {
-        return true;
-    }
-    let Some(country_domain) = host.strip_prefix("accounts.google.") else {
-        return false;
-    };
-    let country_code = country_domain
-        .strip_prefix("co.")
-        .or_else(|| country_domain.strip_prefix("com."))
-        .unwrap_or(country_domain);
-    country_code.len() == 2 && country_code.bytes().all(|byte| byte.is_ascii_lowercase())
-}
-
-fn matches_path(url: &Url, expected: &str) -> bool {
-    let path = url.path();
-    path == expected || path.strip_suffix('/') == Some(expected)
 }
 
 #[cfg(test)]
@@ -287,11 +254,11 @@ mod tests {
     }
 
     #[test]
-    fn dashboard_google_auth_start_allows_navigation_and_marks_auth_flow() {
+    fn dashboard_oidc_auth_start_allows_navigation_and_marks_auth_flow() {
         let allowed = vec![url("https://soul.example.me")];
 
         let decision = classify_navigation(
-            &url("https://soul.example.me/api/auth/google?return_to=%2Fsessions"),
+            &url("https://soul.example.me/api/auth/oidc/provider/start?return_to=%2Fsessions"),
             &allowed,
             false,
         );
@@ -301,11 +268,9 @@ mod tests {
     }
 
     #[test]
-    fn google_oauth_provider_stays_internal_only_during_auth_flow() {
+    fn https_provider_stays_internal_only_during_auth_flow() {
         let allowed = vec![url("https://soul.example.me")];
-        let provider = url(
-            "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fsoul.example.me%2Fapi%2Fauth%2Fgoogle%2Fcallback",
-        );
+        let provider = url("https://identity.example.com/authorize");
 
         assert_eq!(
             classify_navigation(&provider, &allowed, false).action,
@@ -318,66 +283,29 @@ mod tests {
     }
 
     #[test]
-    fn youtube_sso_navigation_stays_internal_during_auth_flow() {
+    fn non_https_external_navigation_is_not_admitted_during_auth_flow() {
         let allowed = vec![url("https://soul.example.me")];
-        let sso = url("https://accounts.youtube.com/accounts/SetSID?continue=example");
         assert_eq!(
-            classify_navigation(&sso, &allowed, true).action,
-            NavigationAction::Allow,
+            classify_navigation(
+                &url("http://identity.example.com/authorize"),
+                &allowed,
+                true
+            )
+            .action,
+            NavigationAction::OpenExternal
+        );
+        assert_eq!(
+            classify_navigation(&url("https://unconfigured.example/"), &allowed, false).action,
+            NavigationAction::OpenExternal
         );
     }
 
     #[test]
-    fn country_google_sso_navigation_stays_internal_during_auth_flow() {
-        let allowed = vec![url("https://soul.example.me")];
-        let sso = url("https://accounts.google.co.kr/accounts/SetSID?continue=example");
-        assert_eq!(
-            classify_navigation(&sso, &allowed, true).action,
-            NavigationAction::Allow,
-        );
-    }
-
-    #[test]
-    fn google_guidance_navigation_stays_internal_during_auth_flow() {
-        let allowed = vec![url("https://soul.example.me")];
-        let guidance = url("https://gds.google.com/web/chip?continue=example");
-        assert_eq!(
-            classify_navigation(&guidance, &allowed, true).action,
-            NavigationAction::Allow,
-        );
-    }
-
-    #[test]
-    fn disguised_google_hosts_open_externally_during_auth_flow() {
-        let allowed = vec![url("https://soul.example.me")];
-        for host in [
-            "https://accounts.google.com.evil.example/",
-            "https://accounts.youtube.com.evil.example/",
-            "https://evilgoogle.com/",
-        ] {
-            assert_eq!(
-                classify_navigation(&url(host), &allowed, true).action,
-                NavigationAction::OpenExternal,
-            );
-        }
-    }
-
-    #[test]
-    fn youtube_sso_navigation_opens_externally_outside_auth_flow() {
-        let allowed = vec![url("https://soul.example.me")];
-        let sso = url("https://accounts.youtube.com/accounts/SetSID?continue=example");
-        assert_eq!(
-            classify_navigation(&sso, &allowed, false).action,
-            NavigationAction::OpenExternal,
-        );
-    }
-
-    #[test]
-    fn dashboard_google_auth_callback_allows_navigation_and_completes_auth_flow() {
+    fn dashboard_oidc_auth_callback_allows_navigation_and_completes_auth_flow() {
         let allowed = vec![url("https://soul.example.me")];
 
         let decision = classify_navigation(
-            &url("https://soul.example.me/api/auth/google/callback?code=abc&state=xyz"),
+            &url("https://soul.example.me/api/auth/oidc/provider/callback?code=abc&state=xyz"),
             &allowed,
             true,
         );
@@ -401,24 +329,24 @@ mod tests {
         let allowed = vec![url("https://soul.example.me")];
 
         assert!(!should_open_new_window_in_external_browser(
-            &url("https://soul.example.me/api/auth/google"),
+            &url("https://soul.example.me/api/auth/oidc/provider/start"),
             &allowed,
             false,
         ));
         assert!(!should_open_new_window_in_external_browser(
-            &url("https://soul.example.me/api/auth/google/callback?code=abc&state=xyz"),
+            &url("https://soul.example.me/api/auth/oidc/provider/callback?code=abc&state=xyz"),
             &allowed,
             true,
         ));
         assert!(!should_open_new_window_in_external_browser(
-            &url("https://accounts.google.com/signin/oauth"),
+            &url("https://identity.example.com/authorize"),
             &allowed,
             true,
         ));
         assert!(should_open_new_window_in_external_browser(
             &url("https://github.com/eiaserinnys/soulstream"),
             &allowed,
-            true,
+            false,
         ));
     }
 }

@@ -390,7 +390,7 @@ describe("AuthProvider refresh boundary", () => {
       vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         if (url === "/api/auth/config") {
-          return Response.json({ authEnabled: true, devModeEnabled: false });
+          return Response.json({ authEnabled: true, devModeEnabled: false, oidcProviders: [{ id: "example", name: "Example" }] });
         }
         if (url === "/api/auth/status") {
           statusReads += 1;
@@ -417,7 +417,7 @@ describe("AuthProvider refresh boundary", () => {
       await vi.waitFor(() => {
         expect(statusReads).toBe(2);
         expect(container.querySelector("[data-testid=dashboard]")).toBeNull();
-        expect(container.querySelector("[data-testid=google-login-button]")).not.toBeNull();
+        expect(container.querySelector("[data-testid=oidc-login-button]")?.textContent).toContain("Example");
       });
     },
   );
@@ -453,7 +453,7 @@ describe("AuthProvider refresh boundary", () => {
 
     expect(statusReads).toBe(1);
     expect(container.querySelector("[data-testid=dashboard]")).not.toBeNull();
-    expect(container.querySelector("[data-testid=google-login-button]")).toBeNull();
+    expect(container.querySelector("[data-testid=login-page]")).toBeNull();
   });
 
   it.each([
@@ -499,7 +499,7 @@ describe("AuthProvider refresh boundary", () => {
     await vi.waitFor(() => expect(statusReads).toBe(2));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(container.querySelector("[data-testid=dashboard]")).not.toBeNull();
-    expect(container.querySelector("[data-testid=google-login-button]")).toBeNull();
+    expect(container.querySelector("[data-testid=login-page]")).toBeNull();
     expect(eventSource.close).toHaveBeenCalledOnce();
   });
 
@@ -522,7 +522,7 @@ describe("AuthProvider refresh boundary", () => {
       root.render(createElement(AuthProvider, null, createElement(AuthGateProbe)));
     });
     await vi.waitFor(() => {
-      expect(container.querySelector("[data-testid=google-login-button]")).not.toBeNull();
+      expect(container.querySelector("[data-testid=login-page]")).not.toBeNull();
     });
 
     expect(container.querySelector("[data-testid=dashboard]")).toBeNull();

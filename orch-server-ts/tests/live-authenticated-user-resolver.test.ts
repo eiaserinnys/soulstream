@@ -7,7 +7,6 @@ it("selects the highest priority login mode and validates Serve headers", () => 
   expect(resolveDashboardLoginMode({})).toBe("none");
   expect(resolveDashboardLoginMode({ dashboard_admin_password: "pw" })).toBe("password");
   expect(resolveDashboardLoginMode({ tailscale_auth_enabled: true, dashboard_admin_password: "pw" })).toBe("tailscale");
-  expect(resolveDashboardLoginMode({ google_client_id: "google", tailscale_auth_enabled: true, dashboard_admin_password: "pw" })).toBe("google");
   const allowed = "owner@example.com";
   expect(resolveTailscaleIdentity({ "tailscale-user-login": " Owner@Example.com " }, allowed)).toBe(allowed);
   for (const headers of [{}, { "tailscale-user-login": "" }, { "tailscale-user-login": "other" },
