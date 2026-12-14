@@ -42,6 +42,8 @@ html[data-design="index"] {
   --cst-bg: #020308;
   --cst-chrome: rgb(10 13 12 / 80%);
   --cst-chrome-solid: #0c100e;
+  --cst-dock-scrim: rgb(8 12 18 / 28%);
+  --cst-dock-mask: linear-gradient(to bottom, transparent, rgb(0 0 0 / 14%) 12%, rgb(0 0 0 / 30%) 24%, rgb(0 0 0 / 54%) 36%, rgb(0 0 0 / 78%) 48%, var(--cst-index-mask) 60%);
   --cst-surface-2: #121715;
   --cst-ink: #e8eae6;
   --cst-ink-2: #b4b9b3;

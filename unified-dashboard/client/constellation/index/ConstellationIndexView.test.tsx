@@ -325,6 +325,7 @@ beforeEach(() => {
   });
   Object.defineProperty(Element.prototype, "setPointerCapture", { configurable: true, writable: true, value: () => undefined });
   Object.defineProperty(Element.prototype, "releasePointerCapture", { configurable: true, writable: true, value: () => undefined });
+  Object.defineProperty(Element.prototype, "hasPointerCapture", { configurable: true, writable: true, value: () => false });
   Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, writable: true, value: () => undefined });
   vi.stubGlobal("fetch", vi.fn(async () => ({
     ok: true,
@@ -375,6 +376,29 @@ async function emptyCanvasClick() {
     canvas!.dispatchEvent(new MouseEvent("pointerdown", { clientX: 40, clientY: 640, bubbles: true }));
     canvas!.dispatchEvent(new MouseEvent("pointerup", { clientX: 40, clientY: 640, bubbles: true }));
   });
+}
+
+async function dragResizer(side: "left" | "right", fromX: number, toX: number) {
+  const resizer = view.container.querySelector<HTMLElement>(`[data-testid="ci-resizer-${side}"]`);
+  expect(resizer).not.toBeNull();
+  await act(async () => {
+    resizer!.dispatchEvent(new MouseEvent("pointerdown", { clientX: fromX, clientY: 400, bubbles: true }));
+    resizer!.dispatchEvent(new MouseEvent("pointermove", { clientX: toX, clientY: 400, bubbles: true }));
+    resizer!.dispatchEvent(new MouseEvent("pointerup", { clientX: toX, clientY: 400, bubbles: true }));
+  });
+}
+
+async function dblclickResizer(side: "left" | "right") {
+  const resizer = view.container.querySelector<HTMLElement>(`[data-testid="ci-resizer-${side}"]`);
+  expect(resizer).not.toBeNull();
+  await act(async () => {
+    resizer!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  });
+}
+
+function columnPx(name: "--ci-left-px" | "--ci-right-px"): string {
+  const root = view.container.querySelector<HTMLElement>('[data-testid="constellation-index"]')!;
+  return root.style.getPropertyValue(name);
 }
 
 describe("ConstellationIndexView", () => {
@@ -703,6 +727,41 @@ describe("ConstellationIndexView", () => {
     const pas = view.container.querySelector<HTMLButtonElement>('.constellation-hud .labels button[data-pas]');
     await act(async () => pas!.click());
     expect(view.container.querySelector('[data-testid="ci-pas-cards"]')?.getAttribute("data-count")).toBe(String(stars));
+  });
+
+  it("좌우 칸 경계를 끌면 폭이 바뀌고 범위를 지키며, 다시 붙여도 폭을 기억하고 두 번 누르면 기본 폭으로 돌아온다", async () => {
+    const defineWidth = () => Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 1440 });
+    defineWidth();
+    try {
+      await render(<ConstellationIndexView {...props()} />);
+      expect(columnPx("--ci-left-px")).toBe("300px");
+
+      await dragResizer("left", 300, 360);
+      expect(columnPx("--ci-left-px")).toBe("360px");
+      await dragResizer("left", 360, 900);
+      expect(columnPx("--ci-left-px")).toBe("380px");
+
+      await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.click());
+      expect(columnPx("--ci-right-px")).toBe("420px");
+      await dragResizer("right", 1000, 940);
+      expect(columnPx("--ci-right-px")).toBe("480px");
+      await dragResizer("right", 940, 200);
+      expect(columnPx("--ci-right-px")).toBe("520px");
+
+      await view.dispose();
+      view = createDomView();
+      await render(<ConstellationIndexView {...props()} />);
+      expect(columnPx("--ci-left-px")).toBe("380px");
+      await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.click());
+      expect(columnPx("--ci-right-px")).toBe("520px");
+
+      await dblclickResizer("right");
+      expect(columnPx("--ci-right-px")).toBe("420px");
+      await dblclickResizer("left");
+      expect(columnPx("--ci-left-px")).toBe("300px");
+    } finally {
+      delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+    }
   });
 
   it("화면을 떠나면 html 표식과 테마 클래스가 들어오기 전과 같고 활성 PAS 세션이 비워진다", async () => {

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
 import { ArrowLeftRight, RefreshCw } from "lucide-react";
@@ -8,7 +8,7 @@ import { PersistentSessionEmptyState } from "../../v3/PersistentSessionEmptyStat
 import type { PasChatState } from "./use-pas-chat";
 import type { ConstellationPasListing } from "./use-constellation-index-data";
 
-export function ConstellationPasDock({
+export const ConstellationPasDock = memo(function ConstellationPasDock({
   resource,
   listing,
   chat,
@@ -90,4 +90,4 @@ export function ConstellationPasDock({
       </div>
     </section>
   );
-}
+});

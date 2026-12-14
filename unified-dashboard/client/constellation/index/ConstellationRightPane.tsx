@@ -1,4 +1,4 @@
-import { forwardRef, type RefObject } from "react";
+import { forwardRef, memo, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCheck, ChevronRight, X } from "lucide-react";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -61,7 +61,7 @@ export function escapeCardWorkspace(pane: HTMLElement | null): boolean {
   return true;
 }
 
-export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRightPaneProps>(function ConstellationRightPane(props, ref) {
+export const ConstellationRightPane = memo(forwardRef<HTMLElement, ConstellationRightPaneProps>(function ConstellationRightPane(props, ref) {
   const { t } = useTranslation();
   const {
     open, onToggleOpen, closeRef, selectedCardId, selectedSessionId, selectedSessionSummary,
@@ -179,4 +179,4 @@ export const ConstellationRightPane = forwardRef<HTMLElement, ConstellationRight
       )}
     </aside>
   );
-});
+}));

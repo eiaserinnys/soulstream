@@ -13,14 +13,15 @@
   --ci-l: calc(var(--ci-float) + var(--ci-left-w));
   --ci-r: var(--ci-float);
   --ci-corner-w: var(--cst-index-corner-w);
-  --ci-dock-r: calc(var(--ci-float) + var(--ci-corner-w) + var(--ci-gap));
   --ci-line: var(--cst-line) solid var(--cst-rule);
   --ci-panel: var(--cst-chrome-solid);
   --ci-surface: var(--cst-chrome);
   --ci-search-start: max(var(--ci-l), calc(var(--ci-float) + 86px));
   --ci-search-end: calc(var(--ci-r) + var(--ci-tool-w));
-  --ci-chat-w: min(44vw, 620px, calc(100vw - var(--ci-l) - var(--ci-dock-r) - var(--cst-space-4)));
-  --ci-chat-x: calc(50vw + (var(--ci-l) - var(--ci-dock-r) + var(--cst-space-1-5)) / 2);
+  --ci-chat-l: var(--ci-l);
+  --ci-chat-r: 0px;
+  --ci-chat-w: min(620px, 44vw, calc(100vw - var(--ci-chat-l) - var(--ci-chat-r) - var(--cst-space-4)));
+  --ci-chat-x: clamp(calc(var(--ci-chat-l) + var(--cst-space-2) + var(--ci-chat-w) / 2), 50vw, calc(100vw - var(--ci-chat-r) - var(--cst-space-2) - var(--ci-chat-w) / 2));
   --st-draft: var(--cst-index-complete);
   --st-queue: var(--cst-ink-2);
   --st-run: var(--cst-accent);
@@ -34,11 +35,12 @@
 .constellation-index[data-left="false"] {
   --ci-left-w: var(--ci-tool-h);
   --ci-l: calc(var(--ci-float) + var(--ci-tool-h));
+  --ci-chat-l: 0px;
 }
 
 .constellation-index[data-right="true"] {
   --ci-r: calc(var(--ci-float) + var(--ci-right-w) + var(--cst-space-1-5));
-  --ci-dock-r: var(--ci-r);
+  --ci-chat-r: var(--ci-r);
 }
 
 .constellation-index .constellation-stage {

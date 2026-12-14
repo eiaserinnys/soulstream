@@ -178,13 +178,12 @@ html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
 
 .constellation-index .ci-left .v3-run-row .v3-run-open {
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
   column-gap: var(--cst-space-1);
   padding: var(--cst-space-1) var(--cst-space-1-5);
 }
 
 .constellation-index .ci-left .v3-run-avatar,
-.constellation-index .ci-left .v3-run-copy > :not(.v3-run-identity) {
+.constellation-index .ci-left .v3-run-row:not([data-row-variant="session"]) .v3-run-copy > :not(.v3-run-identity) {
   display: none;
 }
 
@@ -194,6 +193,15 @@ html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
 
 .constellation-index .ci-left .v3-run-trailing {
   grid-column: 2;
+}
+
+.constellation-index .ci-left .v3-run-affiliation,
+.constellation-index .ci-left .v3-run-open small {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--cst-type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .constellation-index .ci-left .v3-run-agent-line {
