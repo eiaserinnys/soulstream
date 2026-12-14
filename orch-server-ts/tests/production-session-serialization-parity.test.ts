@@ -1,3 +1,4 @@
+import { dashboardAdmin, dashboardHeaders } from "./helpers/dashboard-member-fixture.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -80,13 +81,13 @@ describe("production session serialization parity", () => {
     const catalogController = new AbortController();
     let ws: TestWebSocket | undefined;
     try {
-      const authHeaders = { authorization: "Bearer production-service-token" };
+      const authHeaders = await dashboardHeaders(minimalEnvironment());
       ws = await (application.app as typeof application.app & {
         injectWS: (
           path: string,
           options: { headers: Record<string, string> },
         ) => Promise<TestWebSocket>;
-      }).injectWS("/ws/node", { headers: authHeaders });
+      }).injectWS("/ws/node", { headers: { authorization: "Bearer production-service-token" } });
       ws.send(JSON.stringify({
         type: "node_register",
         node_id: "node-a",
@@ -164,6 +165,7 @@ function sessionRow(): Record<string, unknown> {
 function createFakeSql(row: Record<string, unknown>): LivePostgresSql {
   const query = vi.fn(async (strings: TemplateStringsArray) => {
     const text = strings.join("?");
+    if (text.includes("FROM users")) return [dashboardAdmin];
     if (text.includes("FROM system_settings") && text.includes("model_catalog")) return [{ value: catalog.snapshot(), version: 1 }];
     if (text.includes("FROM agent_portraits")) {
       return [{

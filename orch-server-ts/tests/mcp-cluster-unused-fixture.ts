@@ -6,3 +6,13 @@ export const unusedClusterDependencies = {
   cluster: { readSession: async () => ({ node_id: "node", agent_id: "worker" }) } as unknown as McpHostOptions["cluster"],
   resolveSessionOwner: async () => ({ownerEmail:"owner@example.com",callerInfo:{}}),
 };
+
+export function workerSessionFixture(nodeId: string) {
+  return {
+    ...unusedClusterDependencies,
+    cluster: {
+      ...unusedClusterDependencies.cluster,
+      readSession: async () => ({ node_id: nodeId, agent_id: "worker" }),
+    },
+  };
+}

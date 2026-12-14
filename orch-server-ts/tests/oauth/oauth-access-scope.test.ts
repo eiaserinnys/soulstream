@@ -61,7 +61,7 @@ describe("OAuth resource scopes", () => {
       expect(response.statusCode).toBe(200);
       expect(resolveOAuthToken).not.toHaveBeenCalled();
       expect(response.json().access).toEqual(token === "service-token"
-        ? { restricted: false, allowedFolderIds: [] }
+        ? { restricted: true, allowedFolderIds: [] }
         : { restricted: true, allowedFolderIds: ["allowed"] });
     }
     const oauth = await app.inject({ method: "GET", url: "/api/cards", headers: { authorization: "Bearer oauth-token" } });

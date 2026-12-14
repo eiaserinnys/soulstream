@@ -59,8 +59,10 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
     const input = "strictInputSchema" in definition && definition.strictInputSchema
       ? objectSchema.strict().parse(args)
       : objectSchema.parse(args);
-    options = await ownerScope(options, context);
-    await authorizeTool(options, name, input, context);
+    if (options.resolveOwnerAccess) {
+      options = await ownerScope(options, context);
+      await authorizeTool(options, name, input, context);
+    }
     if (options.resolveOwnerAccess && (await options.cards.resolveAccess()).restricted) {
       if (name === "put_skill_lint_report" || name in pageHandlers || name in nodePairingHandlers ||
           (name in clusterHandlers && !["create_remote_agent_session", "list_node_agents", "list_node_model_presets"].includes(name)))

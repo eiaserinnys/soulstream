@@ -1,5 +1,5 @@
 import { toolResult } from "./typecheck-helpers.js";
-import { unusedClusterDependencies } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
+import { workerSessionFixture } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import Fastify from "fastify";
@@ -73,7 +73,7 @@ describe("folder object orchestrator MCP roundtrip", () => {
       resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }),
     } as unknown as McpHostOptions["cards"];
     app = Fastify();
-    registerMcpHostRoutes(app, { ...unusedClusterDependencies, board: undefined as never, nodeCredentials: null, authBearerToken: options.authBearerToken, folders: options, cards: cardHostOptions });
+    registerMcpHostRoutes(app, { ...workerSessionFixture("test-node"), board: undefined as never, nodeCredentials: null, authBearerToken: options.authBearerToken, folders: options, cards: cardHostOptions });
     const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const orch = { baseUrl, headers: { authorization: "Bearer service-token" } };
     const logger = { warn: vi.fn() } as never;

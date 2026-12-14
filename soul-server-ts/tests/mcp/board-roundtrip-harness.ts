@@ -1,3 +1,4 @@
+import { workerSessionFixture } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -98,7 +99,7 @@ export async function createBoardRoundtripHarness() {
   registerFolderControlPlaneHostRoute(app, folders);
   registerFlatFolderContentRoutes(app, { nodeCredentials: null, host, authBearerToken: "service-token" });
   registerPersistenceHostRoutes(app, { nodeCredentials: null, authBearerToken: "service-token", repositoryProvider: async () => ({ sessionReads }) as never });
-  const executionOptions = { authBearerToken: "service-token", folders,
+  const executionOptions = { ...workerSessionFixture("test-node"), authBearerToken: "service-token", folders,
     cards: { cardServiceProvider: folders.cardServiceProvider, provider: { listFolders: () => [], listSessionAssignments: () => ({}) },
       resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) },
     board: { host, getSession: (id: string) => sessionReads.getSession(id),

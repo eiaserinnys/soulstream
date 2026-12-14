@@ -57,6 +57,7 @@ describe("node-advertised model presets", () => {
     f.advertise();
     const sessions = [{ session_id: "session-b", model_preset: "preset-b", created_at: new Date(), updated_at: new Date() }];
     const result = await sessionListQueryHandlers.list_sessions({
+      cards: { resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) },
       sessions: { repositoryProvider: async () => ({ sessionReads: {
         listSessionsSummary: async () => ({ sessions, total: sessions.length }),
       } }) },

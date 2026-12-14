@@ -1,6 +1,6 @@
 import {folderPolicy} from "../board/board_access.js";
 import { isRecord } from "@soulstream/wire-schema/json-record";
-import type { ServiceCaller } from "../auth/service_caller.js";
+import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import type { FastifyRequest } from "fastify";
 
 import type {
@@ -87,7 +87,7 @@ async function prepareSessionCreate(
     if (inherited !== null) payload.folderId = inherited;
   }
 
-  const accessEmail = callerInfoEmail(bodyCallerInfo);
+  const accessEmail = isServiceCaller(input.request) ? callerInfoEmail(bodyCallerInfo) : null;
   const access = await options.access.resolveAccess({
     request: input.request,
     accessEmail,

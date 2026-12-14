@@ -159,7 +159,7 @@ describe("production orchestrator entrypoint", () => {
     const statisticsDay = await application.app.inject({
       method: "GET",
       url: "/api/session-statistics/days/2000-01-01?period=week&anchor=2000-01-01",
-      headers: { authorization: "Bearer production-service-token" },
+      headers: { cookie: `${AUTH_COOKIE_NAME}=${jwtToken}` },
     });
     expect(statisticsDay.statusCode).toBe(200);
 

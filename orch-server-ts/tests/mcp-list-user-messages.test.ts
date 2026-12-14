@@ -28,6 +28,7 @@ describe("list_user_messages MCP response", () => {
       total: 1,
     }));
     const options = {
+      cards: { resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) },
       sessions: { repositoryProvider: async () => ({ eventReads: { listUserMessages } }) },
     } as unknown as McpHostOptions;
 

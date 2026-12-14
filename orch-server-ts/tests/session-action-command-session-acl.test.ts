@@ -141,11 +141,7 @@ function createProductionProviders(
   } as unknown as LiveOrchestratorProviderBundle;
 }
 
-/**
- * Mirrors the live dashboard access provider: it resolves the user ACL from the
- * body caller_info.email, so a service-token completion notification carrying
- * an unregistered email would be denied without the service-bearer bypass.
- */
+// Exercise production worker authentication with a member who cannot see the target.
 function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
   const policy = {
     resolveAccess: async (request: FastifyRequest | ServiceCaller) => {
@@ -193,6 +189,7 @@ function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
       bridge: { sendPendingCommand } as never,
     }),
     persistenceRepositoryProvider: async () => ({
+      sessionReads: { getSession: async (id: string) => ({ session_id: id, folder_id: "folder-other", created_by_user_id: "owner" }) },
       persistentReports: { acceptReply: async () => ({ action: "none" }) },
       deliveries: { register: async () => ({ conflict: false }) },
     }) as never,
@@ -260,7 +257,7 @@ describe("session folder ACL on session action, background, and respond routes",
     await app.close();
   });
 
-  it("allows a restricted account inside its folders and the service token everywhere", async () => {
+  it("allows members inside their folders and limits worker turns to relays", async () => {
     const { app, routeExistingSessionPendingCommand, respond } = createAclApp();
 
     const intervene = await app.inject({
@@ -292,18 +289,21 @@ describe("session folder ACL on session action, background, and respond routes",
     expect(background.statusCode).toBe(200);
     expect(respondAllowed.statusCode).toBe(200);
 
-    const serviceIntervene = await app.inject({
+    expect(routeExistingSessionPendingCommand).toHaveBeenCalledTimes(3);
+    expect(respond).toHaveBeenCalledTimes(1);
+    const worker = createEmailAclApp();
+    const serviceIntervene = await worker.app.inject({
       method: "POST",
       url: "/api/sessions/sess-denied/intervene",
-      headers: { authorization: SERVICE_AUTHORIZATION },
+      headers: { "x-soulstream-node-id": "node-1", authorization: SERVICE_AUTHORIZATION },
       payload: { text: "hello" },
     });
-    const serviceBackground = await app.inject({
+    const serviceBackground = await worker.app.inject({
       method: "GET",
       url: "/api/sessions/sess-denied/schedules",
       headers: { authorization: SERVICE_AUTHORIZATION },
     });
-    const serviceRespond = await app.inject({
+    const serviceRespond = await worker.app.inject({
       method: "POST",
       url: "/api/sessions/sess-denied/respond",
       headers: { authorization: SERVICE_AUTHORIZATION },
@@ -312,9 +312,11 @@ describe("session folder ACL on session action, background, and respond routes",
 
     expect(serviceIntervene.statusCode).toBe(200);
     expect(serviceBackground.statusCode).toBe(200);
-    expect(serviceRespond.statusCode).toBe(200);
-    expect(routeExistingSessionPendingCommand).toHaveBeenCalledTimes(5);
-    expect(respond).toHaveBeenCalledTimes(2);
+    expect(serviceRespond.statusCode).toBe(403);
+    expect(serviceRespond.json()).toMatchObject({ error: { code: "SESSION_ACCESS_DENIED" } });
+    expect(worker.routeExistingSessionPendingCommand).toHaveBeenCalledTimes(2);
+    expect(worker.respond).not.toHaveBeenCalled();
+    await worker.app.close();
 
     await app.close();
   });
@@ -377,19 +379,19 @@ describe("session folder ACL on session action, background, and respond routes",
     expect(runtimeCommand).not.toHaveProperty("accessProvider");
   });
 
-  it("lets service-token and node-credential callers through with a body email", async () => {
+  it("allows only authenticated worker relays regardless of body email", async () => {
     const { app, routeExistingSessionPendingCommand, respond } = createEmailAclApp();
 
     const serviceIntervene = await app.inject({
       method: "POST",
       url: "/api/sessions/sess-denied/intervene",
-      headers: { authorization: SERVICE_AUTHORIZATION },
+      headers: { "x-soulstream-node-id": "node-1", authorization: SERVICE_AUTHORIZATION },
       payload: { text: "done", caller_info: { email: "stranger@example.com" } },
     });
     const nodeIntervene = await app.inject({
       method: "POST",
       url: "/api/sessions/sess-denied/intervene",
-      headers: { authorization: "Bearer node-token" },
+      headers: { "x-soulstream-node-id": "node-1", authorization: "Bearer node-token" },
       payload: { text: "done", caller_info: { email: "restricted@example.com" } },
     });
     const serviceInterrupt = await app.inject({
@@ -411,8 +413,12 @@ describe("session folder ACL on session action, background, and respond routes",
 
     expect(serviceIntervene.statusCode).toBe(200);
     expect(nodeIntervene.statusCode).toBe(200);
-    expect(serviceInterrupt.statusCode).toBe(200);
-    expect(serviceRespond.statusCode).toBe(200);
+    const missingNode = await app.inject({ method: "POST", url: "/api/sessions/sess-denied/intervene",
+      headers: { authorization: SERVICE_AUTHORIZATION }, payload: { text: "done" } });
+    for (const denied of [serviceInterrupt, serviceRespond, missingNode]) {
+      expect(denied.statusCode).toBe(403);
+      expect(denied.json()).toMatchObject({ error: { code: "SESSION_ACCESS_DENIED" } });
+    }
 
     // The same body email without a service identity still goes through the
     // email-derived user ACL (this is the completion-notifier regression).
@@ -427,8 +433,8 @@ describe("session folder ACL on session action, background, and respond routes",
       error: { code: "SESSION_ACCESS_DENIED" },
     });
 
-    expect(routeExistingSessionPendingCommand).toHaveBeenCalledTimes(3);
-    expect(respond).toHaveBeenCalledTimes(1);
+    expect(routeExistingSessionPendingCommand).toHaveBeenCalledTimes(2);
+    expect(respond).not.toHaveBeenCalled();
 
     await app.close();
   });

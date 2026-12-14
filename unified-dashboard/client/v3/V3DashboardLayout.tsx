@@ -1,3 +1,5 @@
+import { buildRunTree } from "./folder-workspace-run-model";
+import { FolderSessionHistory } from "./FolderSessionHistory";
 import { FolderCardSection } from "./FolderCardSection";
 import { useTranslation } from "react-i18next";
 import {flushSync} from "react-dom";
@@ -487,13 +489,19 @@ function V3DashboardContent() {
     patchProjectTitle: projectSelection.patchProjectTitle,
     clearProject,
   });
+  const memberSessionIds = useMemo(() => {
+    if (showPlanner || !selectedFolderId) return [];
+    return catalogSessions.filter(session => (catalog?.sessions[session.agentSessionId]?.folderId ?? session.folderId) === selectedFolderId)
+      .map(session => session.agentSessionId);
+  }, [showPlanner, selectedFolderId, catalogSessions, catalog?.sessions]);
   const plannerSessionIds = useMemo(
     () => [...new Set([
+      ...memberSessionIds,
       ...currentFolderEntries.flatMap((task) => task.sessionIds),
       ...(todayData.data?.reviewSessionIds ?? []),
       ...(folderSessions.state?.items.map((session) => session.agentSessionId) ?? []),
     ])].sort(),
-    [currentFolderEntries, todayData.data?.reviewSessionIds, folderSessions.state?.items],
+    [memberSessionIds, currentFolderEntries, todayData.data?.reviewSessionIds, folderSessions.state?.items],
   );
   const {
     sessions: targetedRunSessions,
@@ -749,7 +757,21 @@ function V3DashboardContent() {
           data-liquid-glass-webgl={plannerWebglActive ? "true" : undefined}
         >
           <div ref={plannerScrollRef} className="v3-planner-scroll" data-testid="v3-planner-scroll">
-            {selectedFolderId && !showPlanner ? <FolderCardSection folderId={selectedFolderId} folders={catalog?.folders ?? []}/> : selectedFolderId ? (workspaceFolderEntry && selectedFolder ? <FolderDetailPane
+            {selectedFolderId && !showPlanner ? <div className="v3-task-detail-content">
+              <FolderCardSection folderId={selectedFolderId} folders={catalog?.folders ?? []}/>
+              <div data-task-section="sessions">
+                <FolderSessionHistory
+                  tree={buildRunTree(memberSessionIds, sessions, runSessionResolution.loadStateById)}
+                  runHistoryTotal={memberSessionIds.length}
+                  runHistoryHasMore={Boolean(folderSessions.state?.nextCursor)}
+                  runHistoryLoading={Boolean(folderSessions.state?.loadingMore)}
+                  runHistoryFailed={Boolean(folderSessions.state?.loadFailed)}
+                  activeSessionId={activeSessionKey}
+                  onLoadMoreRuns={folderSessions.loadMore}
+                  onOpenSession={openSession}
+                />
+              </div>
+            </div> : selectedFolderId ? (workspaceFolderEntry && selectedFolder ? <FolderDetailPane
               placement="inline"
               scrollContainerRef={plannerScrollRef}
               task={workspaceFolderEntry}

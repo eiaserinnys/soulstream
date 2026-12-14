@@ -79,7 +79,7 @@ exports[`cluster MCP roundtrip > preserves recurring external query > result 1`]
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote external > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_info":{"source":"llm","agent_node":"worker-node","display_name":"External","user_id":null,"avatar_url":null},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote external > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_info":{"source":"llm","agent_node":"worker-node","display_name":"External","user_id":null,"avatar_url":null,"email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote external > recurring actors 1`] = `"[]"`;
 
@@ -96,6 +96,25 @@ exports[`cluster MCP roundtrip > preserves remote external > result 1`] = `
     "nodeId": "node-a",
     "prompt": "수행"
   }
+}"
+`;
+
+exports[`cluster MCP roundtrip > preserves remote external unowned > node commands 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves remote external unowned > recurring actors 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves remote external unowned > result 1`] = `
+"{
+  "content": [
+    {
+      "type": "text",
+      "text": "orch POST /api/sessions failed: 403 Forbidden Folder access denied"
+    }
+  ],
+  "structuredContent": {
+    "error": "orch POST /api/sessions failed: 403 Forbidden Folder access denied"
+  },
+  "isError": true
 }"
 `;
 

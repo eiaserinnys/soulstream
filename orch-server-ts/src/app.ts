@@ -417,7 +417,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   }
   if (options.mcpHostRoutes) {
     const mcpOptions: McpHostOptions & DeliveryLookupHostOptions = { ...options.mcpHostRoutes,
-    isAdminEmail: options.adminUsersRoutes?.provider.isAdminEmail ?? options.mcpHostRoutes.isAdminEmail,
+    isAdminEmail: options.adminUsersRoutes?.provider?.isAdminEmail ?? options.mcpHostRoutes.isAdminEmail,
     ...(options.deliveryRoutes ? { deliveries: options.deliveryRoutes.lookup } : {}),
     ...(options.persistentDefaultsRoutes ? { persistentDefaults: options.persistentDefaultsRoutes } : {}),
     ownedAgents: options.ownedAgentRoutes?.service, resolveSessionOwner: options.resolveSessionOwner ?? options.mcpHostRoutes.resolveSessionOwner, environment: options.config.environment,
