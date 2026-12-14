@@ -179,12 +179,12 @@ test('PERSISTENT_SESSION_BOOTSTRAP is written as true and a rerun refreshes an e
 test('user lines survive in .env.orch and atom/.env while managed keys change and secrets persist', async () => {
   const t = setup();
   try {
-    writeFileSync(join(t.root, '.env.orch'), 'GOOGLE_CLIENT_ID=x\nATOM_ENABLED=false\nDEFAULT_PAS_AGENT_ID=agent-a\n');
+    writeFileSync(join(t.root, '.env.orch'), 'CUSTOM_LEGACY_SETTING=x\nATOM_ENABLED=false\nDEFAULT_PAS_AGENT_ID=agent-a\n');
     writeFileSync(join(t.atomRoot, '.env'), 'CUSTOM_SETTING=kept\nAPI_PORT=9999\nJWT_SECRET=existing-atom-jwt\nDASHBOARD_ADMIN_PASSWORD=existing-admin-password\n');
     const result = await t.run('parse_args --backends claude\nsetup_secrets "$ROOT" "$ATOM_ROOT"\ninit_atom "$ATOM_ROOT"\nrender_config "$HOME_DIR" "$ROOT"\n');
     assert.equal(result.status, 0, result.stderr);
     const orch = env(join(t.root, '.env.orch')), atom = env(join(t.atomRoot, '.env'));
-    assert.equal(orch.GOOGLE_CLIENT_ID, 'x');
+    assert.equal(orch.CUSTOM_LEGACY_SETTING, 'x');
     assert.equal(orch.ATOM_ENABLED, 'true');
     assert.equal(orch.DEFAULT_PAS_AGENT_ID, PAS.agent_id);
     assert.equal(atom.CUSTOM_SETTING, 'kept');

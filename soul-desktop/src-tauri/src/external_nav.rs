@@ -110,8 +110,7 @@ pub fn should_open_new_window_in_external_browser(
 /// v2 custom protocol host인 `tauri.localhost`를 함께 내부로 본다.
 pub fn is_tauri_app_url(url: &Url) -> bool {
     if url.scheme() == "tauri"
-        || (matches!(url.scheme(), "http" | "https")
-            && url.host_str() == Some("tauri.localhost"))
+        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"))
     {
         return true;
     }
@@ -151,7 +150,9 @@ fn block() -> NavigationDecision {
 }
 
 fn is_dashboard_oidc_url(url: &Url, allowed_origins: &[Url], action: &str) -> bool {
-    let Some(segments) = url.path_segments() else { return false };
+    let Some(segments) = url.path_segments() else {
+        return false;
+    };
     let parts: Vec<_> = segments.filter(|part| !part.is_empty()).collect();
     is_dashboard_origin(url, allowed_origins)
         && parts.len() == 5
@@ -269,9 +270,7 @@ mod tests {
     #[test]
     fn https_provider_stays_internal_only_during_auth_flow() {
         let allowed = vec![url("https://soul.example.me")];
-        let provider = url(
-            "https://identity.example.com/authorize",
-        );
+        let provider = url("https://identity.example.com/authorize");
 
         assert_eq!(
             classify_navigation(&provider, &allowed, false).action,
@@ -286,8 +285,19 @@ mod tests {
     #[test]
     fn non_https_external_navigation_is_not_admitted_during_auth_flow() {
         let allowed = vec![url("https://soul.example.me")];
-        assert_eq!(classify_navigation(&url("http://identity.example.com/authorize"), &allowed, true).action, NavigationAction::OpenExternal);
-        assert_eq!(classify_navigation(&url("https://unconfigured.example/"), &allowed, false).action, NavigationAction::OpenExternal);
+        assert_eq!(
+            classify_navigation(
+                &url("http://identity.example.com/authorize"),
+                &allowed,
+                true
+            )
+            .action,
+            NavigationAction::OpenExternal
+        );
+        assert_eq!(
+            classify_navigation(&url("https://unconfigured.example/"), &allowed, false).action,
+            NavigationAction::OpenExternal
+        );
     }
 
     #[test]

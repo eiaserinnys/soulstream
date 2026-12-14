@@ -40,6 +40,10 @@ it("validates Tailscale identity and loopback only when that mode wins", () => {
 });
 
 describe("orch-server-ts config scaffold", () => {
+  it("ignores retired dashboard Google settings", () => {
+    const legacy = { ...minimalEnvironment(), GOOGLE_CLIENT_ID: "retired", GOOGLE_CLIENT_SECRET: "retired", GOOGLE_CALLBACK_URL: "https://example.test", GOOGLE_IOS_CLIENT_ID: "retired" };
+    expect(loadOrchServerEnvironment(legacy)).toEqual(loadOrchServerEnvironment(minimalEnvironment()));
+  });
   it("accepts explicit test config without reading production env", () => {
     expect(parseOrchServerConfig(explicitTestConfig)).toEqual({
       ...explicitTestConfig,

@@ -72,6 +72,9 @@ function startupSideIdentity(
 }
 
 describe("deployment env identity", () => {
+  it("ignores the retired dashboard GOOGLE_CLIENT_ID", () => {
+    expect(startupSideIdentity({ ...DECLARED_ENV }, { GOOGLE_CLIENT_ID: "retired" })).toBe(startupSideIdentity({ ...DECLARED_ENV }, {}));
+  });
   it("ignores the retired disabled external ingress line at build and startup", () => {
     const declared = { ...DECLARED_ENV, MCP_EXTERNAL_INGRESS_ENABLED: "false" };
     expect(parseEnv(declared)).toEqual(parseEnv(DECLARED_ENV));
