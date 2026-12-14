@@ -31,6 +31,14 @@ CHROME = COMMON + (
         "contrast", '[data-slot="chat-thinking-indicator"] .text-muted-foreground',
         "이번 변경 밖 기존 공용 부품: soul-ui 채팅의 진행 중 표시(생각 중입니다…, 유리 배경 위 text-muted-foreground)",
     ),
+    allow(
+        "contrast", ".constellation-hud .lbl .lines",
+        "r22 정본: 은하 위 반투명 라벨(뒤 별·성운 화소에 따라 잰 대비가 흔들림)",
+    ),
+    allow(
+        "contrast", ".constellation-hud .lbl .num",
+        "r22 정본: 은하 위 반투명 라벨의 번호 줄(뒤 별·성운 화소에 따라 잰 대비가 흔들림)",
+    ),
 )
 
 DOCK = '[data-testid="ci-pas-dock"]'
@@ -322,6 +330,22 @@ def visible_label(entry):
 
 def overlap(a, b, pad=0.5):
     return a["left"] < b["right"] - pad and a["right"] > b["left"] + pad and a["top"] < b["bottom"] - pad and a["bottom"] > b["top"] + pad
+
+
+def wait_log_text(page, needle, timeout=30000):
+    page.wait_for_function("""needle => {
+      const scroller = document.querySelector('[data-testid="ci-pas-dock"] [data-chat-scroller="true"]');
+      if (!scroller) return false;
+      const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!node.textContent.includes(needle)) continue;
+        const style = getComputedStyle(node.parentElement);
+        if (style.visibility === 'hidden' || style.display === 'none') continue;
+        return true;
+      }
+      return false;
+    }""", arg=needle, timeout=timeout)
 
 
 def text_line(page, needle):
@@ -722,6 +746,7 @@ def log_align(page, ctx):
     width = page.evaluate("() => innerWidth")
     assert seen["expanded"] == "false", seen
     assert seen["headDisplay"] == "none", seen
+    wait_log_text(page, "작업을 마쳤습니다")
     collapsed = text_line(page, "작업을 마쳤습니다")
     assert collapsed, "접힌 로그 글 없음"
     page.wait_for_timeout(150)
