@@ -607,7 +607,9 @@ export function createLiveOrchestratorProviderBundle(
         serviceAuthorized: async (request: import("fastify").FastifyRequest) => {
           const config = await configProvider.getConfig();
           const token = config.auth_bearer_token;
-          return typeof token === "string" && token.length > 0 && verifyServiceBearerAuthorization(request.headers.authorization, { configuredToken: token, nodeCredentials: null }).ok;
+          if (typeof token !== "string" || token.length === 0) return false;
+          const verification = verifyServiceBearerAuthorization(request.headers.authorization, { configuredToken: token, nodeCredentials: options.nodeCredentials });
+          return verification.ok && !verification.principal;
         },
       } } : {}),
       ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, canChangeProvider: passwordSettings?.canChangeProvider, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
