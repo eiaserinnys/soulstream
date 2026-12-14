@@ -47,6 +47,21 @@ export type SessionHistoryEventRecord = {
   event: unknown;
 };
 
+export type SessionTimelineWindow =
+  | { readonly around: number }
+  | { readonly after: string };
+
+export type SessionTimelineProviderPage =
+  | [unknown[], string | null]
+  | [unknown[], string | null, string | null];
+
+export class SessionTimelineAnchorNotFoundError extends Error {
+  constructor(readonly eventId: number) {
+    super(`timeline anchor event not found: ${eventId}`);
+    this.name = "SessionTimelineAnchorNotFoundError";
+  }
+}
+
 const REQUESTED_TIMELINE_EVENT_TYPE_SET = new Set<string>([
   ...SESSION_TIMELINE_EVENT_TYPES,
   "complete",
@@ -100,7 +115,8 @@ export type SessionHistoryProvider = {
     limit: number,
     eventTypes?: readonly RequestedTimelineEventType[],
     debugKinds?: readonly RequestedTimelineDebugKind[],
-  ) => Promise<[unknown[], string | null]>;
+    window?: SessionTimelineWindow,
+  ) => Promise<SessionTimelineProviderPage>;
   readTimelineTrace: (sessionId: string, timelineId: string) => Promise<unknown | null | undefined>;
   readStory: (sessionId: string) => Promise<SessionStoryViewResponse>;
   readTurnSummaries: (
@@ -126,6 +142,10 @@ export type SessionHistoryProvider = {
 export type SessionHistoryPageResponse = {
   messages: unknown[];
   next_cursor: string | null;
+};
+
+export type SessionHistoryWindowPageResponse = SessionHistoryPageResponse & {
+  newer_cursor: string | null;
 };
 
 export type SessionHistoryReadServiceOptions = {
@@ -173,13 +193,56 @@ export class SessionHistoryReadService {
     limit: number,
     eventTypes?: readonly RequestedTimelineEventType[],
     debugKinds?: readonly RequestedTimelineDebugKind[],
-  ): Promise<SessionHistoryPageResponse> {
-    const [messages, nextCursor] = debugKinds === undefined
-      ? eventTypes === undefined
-        ? await this.provider.readTimeline(sessionId, before, limit)
-        : await this.provider.readTimeline(sessionId, before, limit, eventTypes)
-      : await this.provider.readTimeline(sessionId, before, limit, eventTypes, debugKinds);
-    return { messages, next_cursor: nextCursor };
+    window?: SessionTimelineWindow,
+  ): Promise<SessionHistoryPageResponse | SessionHistoryWindowPageResponse | null> {
+    const page = await this.readTimelineProviderPage(
+      sessionId,
+      before,
+      limit,
+      eventTypes,
+      debugKinds,
+      window,
+    );
+    if (page === null) return null;
+    const [messages, nextCursor, newerCursor] = page;
+    if (window === undefined) return { messages, next_cursor: nextCursor };
+    return {
+      messages,
+      next_cursor: nextCursor,
+      newer_cursor: newerCursor ?? null,
+    };
+  }
+
+  private async readTimelineProviderPage(
+    sessionId: string,
+    before: string | null,
+    limit: number,
+    eventTypes?: readonly RequestedTimelineEventType[],
+    debugKinds?: readonly RequestedTimelineDebugKind[],
+    window?: SessionTimelineWindow,
+  ): Promise<SessionTimelineProviderPage | null> {
+    if (window !== undefined) {
+      try {
+        return await this.provider.readTimeline(
+          sessionId,
+          before,
+          limit,
+          eventTypes,
+          debugKinds,
+          window,
+        );
+      } catch (error) {
+        if (error instanceof SessionTimelineAnchorNotFoundError) return null;
+        throw error;
+      }
+    }
+    if (debugKinds !== undefined) {
+      return this.provider.readTimeline(sessionId, before, limit, eventTypes, debugKinds);
+    }
+    if (eventTypes !== undefined) {
+      return this.provider.readTimeline(sessionId, before, limit, eventTypes);
+    }
+    return this.provider.readTimeline(sessionId, before, limit);
   }
 
   readTimelineTrace(sessionId: string, timelineId: string): Promise<unknown | null | undefined> {
