@@ -7,6 +7,7 @@ import { AUTH_COOKIE_NAME, deleteCookie, extractCookieToken, serializeCookie } f
 import { resolveTailscaleIdentity } from "./tailscale_identity.js";
 import { extractBearerToken } from "./service_bearer.js";
 import { LOCAL_OWNER_EMAIL, LOCAL_OWNER_NAME } from "./first_login_access.js";
+import { directorySettings, type createDirectory } from "./directory.js";
 import { registerOidcRoutes, type OidcRouteOptions } from "./oidc_routes.js";
 import { requireAdmin, type AdminAccessProvider } from "../admin/admin_access.js";
 
@@ -101,6 +102,7 @@ export type AuthNoLoginUserResolver = (
 
 export type AuthRouteOptions = {
   passwordSettings?: { enabled(): Promise<boolean>; configured(): Promise<boolean>; set(enabled: boolean, actorEmail: string): Promise<boolean>; admin: AdminAccessProvider; serviceAuthorized(request: FastifyRequest): Promise<boolean> };
+  directory?: ReturnType<typeof createDirectory>;
   oidc?: OidcRouteOptions;
   configProvider: AuthRouteConfigProvider;
   resolveTokenAccess: AuthTokenResolver;
@@ -132,6 +134,9 @@ export const authRouteAuthRequirements = {
   "GET /api/auth/status": false,
   "POST /api/auth/logout": false,
   "POST /api/auth/dev-login": false,
+  "POST /api/auth/ldap-login": false,
+  "GET /api/admin/auth/directory": true,
+  "PUT /api/admin/auth/directory": true,
   "POST /api/auth/password-login": false,
   "GET /api/admin/auth/password-login": true,
   "PUT /api/admin/auth/password-login": true,
@@ -141,6 +146,24 @@ export const authRouteAuthRequirements = {
 export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptions): void {
   if (options.passwordSettings) {
     const settings = options.passwordSettings;
+    const directory = options.directory;
+    if (directory) {
+      app.get("/api/admin/auth/directory", async (request,reply) => {
+        if (!await requireAdmin(request,reply,settings.admin)) return reply;
+        return directory.read();
+      });
+      app.put("/api/admin/auth/directory", async (request,reply) => {
+        const actor = await requireAdmin(request,reply,settings.admin);
+        if (!actor) return reply;
+        const parsed = directorySettings.safeParse(request.body);
+        if (!parsed.success) return routeError(reply,400,"Invalid directory settings");
+        const current = await directory.config();
+        if (current.enabled && !await settings.enabled() && Object.entries(current).some(([k,v]) => parsed.data.config[k as keyof typeof current] !== v))
+          return routeError(reply,409,"Enable password login before changing LDAP settings");
+        await directory.save(parsed.data);
+        return directory.read();
+      });
+    }
     app.get("/api/internal/auth/password-status", async (request, reply) => {
       if (!await settings.serviceAuthorized(request)) return reply.code(401).send({ detail: "Authentication required" });
       return { password_login_enabled: await settings.enabled() };
@@ -174,9 +197,11 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
 
   app.get("/api/auth/config", async () => {
     const authConfig = await options.configProvider.getConfig();
+    const ldapLoginEnabled = (await options.directory?.config())?.enabled ?? false;
     const providers = (await options.oidc?.providers.list() ?? []).filter(provider => provider.enabled).map(({ id, name }) => ({ id, name }));
     return {
-      authEnabled: providers.length > 0 || !hasLogin(authConfig, "none"),
+      ...(ldapLoginEnabled ? {ldapLoginEnabled:true} : {}),
+      authEnabled: ldapLoginEnabled || providers.length > 0 || !hasLogin(authConfig, "none"),
       devModeEnabled: authConfig.devModeEnabled,
       passwordLoginEnabled: hasLogin(authConfig, "password") && (await options.passwordSettings?.enabled() ?? true),
       oidcProviders: providers,
@@ -186,7 +211,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
 
   app.get("/api/auth/status", async (request) => {
     const authConfig = await options.configProvider.getConfig();
-    const oidcEnabled = (await options.oidc?.providers.list() ?? []).some(provider => provider.enabled);
+    const oidcEnabled = (await options.directory?.config())?.enabled || (await options.oidc?.providers.list() ?? []).some(provider => provider.enabled);
     if (hasLogin(authConfig, "none") && !oidcEnabled) {
       if (!authConfig.devModeEnabled) return { authenticated: false, user: null };
       const defaultUser = await options.resolveNoLoginUser?.(request);
@@ -276,6 +301,23 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
         }),
       )
       .send({ success: true });
+  });
+
+  app.post("/api/auth/ldap-login", async (request,reply) => {
+    const directory = options.directory;
+    if (!directory || !(await directory.config()).enabled) return routeError(reply,404,"LDAP unavailable");
+    const body = parseObjectBody(request.body);
+    if (!body.ok || typeof body.value.username !== "string" || typeof body.value.password !== "string")
+      return routeError(reply,400,"Credentials required");
+    const email = await directory.login(body.value.username,body.value.password);
+    if (!email) return routeError(reply,401,"Directory login failed");
+    const user = { email, name:"", picture:"" };
+    const error = await authorizeUser(options,user);
+    if (error) return routeError(reply,403,error);
+    const token = await options.jwt.issueToken(user);
+    return reply.header("set-cookie",serializeCookie(cookieName(await options.configProvider.getConfig()),token,{
+      httpOnly:true,sameSite:"Lax",maxAge:7*24*3600,
+    })).send({success:true});
   });
 
   app.post("/api/auth/password-login", async (request, reply) => {

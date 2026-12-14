@@ -41,6 +41,7 @@ const SELF_AUTHENTICATED_PUBLIC_ROUTE_KEYS = [
   "GET /x/{key}/history",
   "POST /x/{key}/stop",
   "POST /api/auth/password-login",
+  "POST /api/auth/ldap-login",
   "POST /api/node-pair/start",
   "POST /api/node-pair/poll",
   "WEBSOCKET /ws/node/control",
@@ -203,7 +204,7 @@ function createAllOptInRouteApp() {
     archiveRunRoutes: inert,
     mcpCentralRoutes: { service: inert as never, provider: inert as never },
     atomRoutes: inert,
-    authRoutes: { ...inert, oidc: { ...inert, resolveUser: async () => null, emails: inert }, passwordSettings: inert },
+    authRoutes: { ...inert, directory: inert, oidc: { ...inert, resolveUser: async () => null, emails: inert }, passwordSettings: inert },
     attachmentRoutes: { assetRead: inert, multipart: inert },
     agentAttachmentRoutes: { authBearerToken: "test-token", environment: "test", register: inert },
     workerAttachmentRoutes: {

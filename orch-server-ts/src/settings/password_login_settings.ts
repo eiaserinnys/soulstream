@@ -10,6 +10,13 @@ export function createPasswordLoginSettings(resolver: LiveDbSqlResolver, passwor
     if (typeof value !== "object" || value === null || typeof (value as { enabled?: unknown }).enabled !== "boolean") throw new Error("Invalid password login setting");
     return (value as { enabled: boolean }).enabled && await passwordConfigured();
   }
+  async function ldapAccess(actor:string) {
+    const sql = await resolver.resolveSql();
+    const rows = await sql`SELECT 1 FROM users u JOIN user_identities i ON i.user_id=u.id
+      JOIN ldap_config l ON l.config->>'url'=i.issuer AND l.config->>'enabled'='true'
+      WHERE u.email=${actor} AND u.disabled=false AND i.provider='ldap' AND i.last_login_at IS NOT NULL`;
+    return rows.length > 0;
+  }
   return {
     enabled,
     configured: passwordConfigured,
@@ -20,7 +27,7 @@ export function createPasswordLoginSettings(resolver: LiveDbSqlResolver, passwor
           JOIN oidc_providers p ON p.issuer = i.issuer AND p.enabled = TRUE
           WHERE u.email = ${actorEmail} AND u.disabled = FALSE AND i.provider = 'oidc'
             AND i.last_login_at IS NOT NULL LIMIT 1`;
-        if (!eligible.length) return false;
+        if (!eligible.length && !await ldapAccess(actorEmail)) return false;
       }
       await sql`INSERT INTO system_settings (setting_key, value, version, updated_at, updated_by)
         VALUES ('password_login_enabled', ${sql.json({ enabled })}, 1, NOW(), ${actorEmail})
@@ -35,7 +42,7 @@ export function createPasswordLoginSettings(resolver: LiveDbSqlResolver, passwor
         JOIN oidc_providers p ON p.issuer = i.issuer AND p.enabled = TRUE
         WHERE u.email = ${actorEmail} AND u.disabled = FALSE AND i.provider = 'oidc'
           AND i.last_login_at IS NOT NULL`;
-      return !rows.some(row => String(row.id) === providerId) || rows.some(row => String(row.id) !== providerId);
+      return await ldapAccess(actorEmail) || !rows.some(row => String(row.id) === providerId) || rows.some(row => String(row.id) !== providerId);
     },
   };
 }

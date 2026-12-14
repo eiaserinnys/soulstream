@@ -157,3 +157,37 @@ test("non-admin users can open their account controls", async ({ page }) => {
   await expect(account.getByRole("button", { name: "Link account" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add provider" })).toHaveCount(0);
 });
+
+test("directory login is opt-in and admins can edit LDAP and group rules", async ({ browser }) => {
+  await mkdir(output, { recursive: true });
+  const page = await browser.newPage({ viewport: {width:1280,height:900} });
+  await mockApi(page,false);
+  await page.goto("/");
+  await expect(page.getByRole("button",{name:"Sign in with Example SSO"})).toBeVisible();
+  await expect(page.getByLabel("Directory username")).toHaveCount(0);
+  const config={authEnabled:true,ldapLoginEnabled:true,passwordLoginEnabled:false};
+  await page.route("**/api/auth/config", route=>route.fulfill({json:config}));
+  await page.route("**/api/bootstrap", route=>route.fulfill({json:{auth:{config,status:{authenticated:false,user:null}},minCacheSchemaVersion:1}}));
+  await page.reload();
+  await expect(page.getByLabel("Directory username")).toBeVisible();
+  await page.screenshot({path:resolve(output,"ldap-login.png")});
+  await page.close();
+  const settings=await browser.newPage({viewport:{width:1280,height:900}});
+  await mockApi(settings,true);
+  const url="ldaps://dc.example.com";
+  await settings.route("**/api/admin/auth/directory", route=>route.fulfill({json:{
+    config:{enabled:true,url,base:"DC=example,DC=com",upn:"userPrincipalName",account:"sAMAccountName",subject:"objectGUID",mail:"mail",memberOf:"memberOf",chain:true},
+    mappings:[{source_kind:"ldap",issuer:url,external_group:"CN=Design,OU=Teams,DC=example,DC=com",group_id:"1"}],
+    groups:[{id:"1",name:"Design"}],
+  }}));
+  await settings.goto("/");
+  await settings.getByRole("button",{name:"Settings"}).click();
+  await settings.getByRole("button",{name:"Login",exact:true}).click();
+  for(const [name,file] of [["LDAP settings","ldap-settings"],["Group mappings","ldap-mappings"]] as const) {
+    await settings.getByRole("button",{name,exact:true}).click();
+    await expect(settings.getByRole("button",{name:"Save",exact:true}).last()).toBeVisible();
+    await settings.screenshot({path:resolve(output,file+".png"),animations:"disabled"});
+    await settings.getByRole("button",{name:"Cancel",exact:true}).last().click();
+  }
+  await settings.close();
+});
