@@ -13,6 +13,19 @@ import {
 } from "../src/index.js";
 
 describe("live dashboard DB access provider", () => {
+  it("accepts OIDC cookies and bearer tokens with Tailscale enabled", async () => {
+    const provider = createLiveDashboardAccessProvider({
+      nodeCredentials: null,
+      hasOidc: async () => true,
+      repository: { findUserByEmail: async email => ({ email, isAdmin: false, allowedFolderIds: ["folder-a"] }) },
+      jwt: { issueToken: async () => "", verifyToken: async token => token === "oidc-token" ? { email: "user@example.com" } : null },
+      configProvider: configWith({ auth_bearer_token: "service-token", environment: "production", google_client_id: "", tailscale_auth_enabled: true, tailscale_allowed_login: "owner@example.com" }),
+    });
+    const access = { restricted: true, allowedFolderIds: ["folder-a"] };
+    await expect(provider.resolveAccess(cookieRequest("oidc-token"))).resolves.toEqual(access);
+    await expect(provider.resolveAccess(requestWith({ authorization: "Bearer oidc-token" }))).resolves.toEqual(access);
+    await expect(provider.resolveAccess(requestWith({ "tailscale-user-login": "owner@example.com" }))).resolves.toEqual(access);
+  });
   it("resolves the permitted Serve user through the users repository", async () => {
     const repository = { findUserByEmail: vi.fn(async (email: string) => email === "owner@example.com" ? { email, isAdmin: true, allowedFolderIds: [] } : null) };
     const provider = createLiveDashboardAccessProvider({ nodeCredentials: null, repository, cacheTtlMs: 0,
@@ -113,6 +126,7 @@ describe("live dashboard DB access provider", () => {
     );
     const provider = createLiveDashboardAccessProvider({
       nodeCredentials: null,
+      hasOidc: async () => true,
       configProvider: configWith({
         auth_bearer_token: "service-token",
         google_client_id: "google-client",
@@ -246,6 +260,7 @@ function createProviderHarness() {
   };
   const provider = createLiveDashboardAccessProvider({
     nodeCredentials: null,
+    hasOidc: async () => true,
     configProvider: configWith({
       auth_bearer_token: "service-token",
       google_client_id: "google-client",

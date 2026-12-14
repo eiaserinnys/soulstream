@@ -710,7 +710,7 @@ test('a failing step inside merge_env keeps the target and leaves no temporary f
 });
 
 test('a failed write while rendering configuration leaves both env files and the temporary directory as they were', () => withFixture(setup, async (t) => {
-  seedFiles(t, { orch: 'GOOGLE_CLIENT_ID=x\n' });
+  seedFiles(t, { orch: 'CUSTOM_LEGACY_SETTING=x\n' });
   writeFileSync(join(t.root, '.env.soul-server-ts'), 'CUSTOM=kept\n');
   const before = [t.read(t.root, '.env.orch'), t.read(t.root, '.env.soul-server-ts')];
   // setup_secrets needs mv too, so it runs first without the failing command.

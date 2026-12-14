@@ -11,37 +11,37 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthProvider } from "../../providers/AuthProvider";
 import { AuthGate } from "./AuthGate";
-import { buildGoogleAuthUrl } from "./Login";
+import { buildOidcAuthUrl } from "./Login";
 
-describe("buildGoogleAuthUrl", () => {
+describe("buildOidcAuthUrl", () => {
   it("uses the main dashboard as the default OAuth return", () => {
-    expect(buildGoogleAuthUrl({ pathname: "/", search: "", hash: "" })).toBe(
-      "/api/auth/google",
+    expect(buildOidcAuthUrl("provider", { pathname: "/", search: "", hash: "" })).toBe(
+      "/api/auth/oidc/provider/start",
     );
   });
 
   it("returns to the main dashboard and preserves its hash deep link", () => {
-    expect(buildGoogleAuthUrl({ pathname: "/", search: "", hash: "#/feed/sess-1" })).toBe(
-      "/api/auth/google?return_to=%2F%23%2Ffeed%2Fsess-1",
+    expect(buildOidcAuthUrl("provider", { pathname: "/", search: "", hash: "#/feed/sess-1" })).toBe(
+      "/api/auth/oidc/provider/start?return_to=%2F%23%2Ffeed%2Fsess-1",
     );
   });
 
   it("preserves encoded root session and optional event queries through OAuth", () => {
-    expect(buildGoogleAuthUrl({
+    expect(buildOidcAuthUrl("provider", {
       pathname: "/",
       search: "?session=session%2Fwith%20space&event=42",
       hash: "",
     })).toBe(
-      "/api/auth/google?return_to=%2F%3Fsession%3Dsession%252Fwith%2520space%26event%3D42",
+      "/api/auth/oidc/provider/start?return_to=%2F%3Fsession%3Dsession%252Fwith%2520space%26event%3D42",
     );
-    expect(buildGoogleAuthUrl({ pathname: "/", search: "?session=sess-1", hash: "" })).toBe(
-      "/api/auth/google?return_to=%2F%3Fsession%3Dsess-1",
+    expect(buildOidcAuthUrl("provider", { pathname: "/", search: "?session=sess-1", hash: "" })).toBe(
+      "/api/auth/oidc/provider/start?return_to=%2F%3Fsession%3Dsess-1",
     );
   });
 
   it("keeps retired routes for the app-level replace redirect", () => {
-    expect(buildGoogleAuthUrl({ pathname: "/v3", search: "", hash: "" })).toBe(
-      "/api/auth/google?return_to=%2Fv3",
+    expect(buildOidcAuthUrl("provider", { pathname: "/v3", search: "", hash: "" })).toBe(
+      "/api/auth/oidc/provider/start?return_to=%2Fv3",
     );
   });
 });
@@ -106,7 +106,7 @@ describe("Login password mode", () => {
       expect(container.querySelector("[data-testid=password-login-input]")).not.toBeNull();
     });
     expect(container.querySelector("[data-testid=password-login-button]")).not.toBeNull();
-    expect(container.querySelector("[data-testid=google-login-button]")).toBeNull();
+    expect(container.querySelector("[data-testid=oidc-login-button]")).toBeNull();
     expect(
       container.querySelector<HTMLInputElement>("[data-testid=password-login-input]")?.type,
     ).toBe("password");
@@ -179,10 +179,10 @@ describe("Login password mode", () => {
     expect(container.querySelector("[data-testid=dashboard]")).toBeNull();
   });
 
-  it("keeps the Google button and hides the password field in Google mode", async () => {
+  it("shows configured providers alongside the password field", async () => {
     renderGate(async (input) => {
       const url = String(input);
-      if (url === "/api/auth/config") return configResponse(false);
+      if (url === "/api/auth/config") return Response.json({ authEnabled: true, passwordLoginEnabled: true, oidcProviders: [{ id: "provider", name: "Example" }] });
       if (url === "/api/auth/status") {
         return Response.json({ authenticated: false, user: null });
       }
@@ -190,9 +190,9 @@ describe("Login password mode", () => {
     });
 
     await vi.waitFor(() => {
-      expect(container.querySelector("[data-testid=google-login-button]")).not.toBeNull();
+      expect(container.querySelector("[data-testid=oidc-login-button]")?.textContent).toContain("Example");
     });
-    expect(container.querySelector("[data-testid=password-login-input]")).toBeNull();
+    expect(container.querySelector("[data-testid=password-login-input]")).not.toBeNull();
   });
 
   it("shows only the Tailscale guidance for a rejected identity", async () => {
@@ -202,7 +202,7 @@ describe("Login password mode", () => {
       throw new Error(`Unexpected request: ${String(input)}`);
     });
     await vi.waitFor(() => expect(container.textContent).toContain("Tailscale에 허용된 계정으로 로그인한 기기에서 이 서버의 Serve 주소로 접속하세요."));
-    expect(container.querySelector("[data-testid=google-login-button]")).toBeNull();
+    expect(container.querySelector("[data-testid=oidc-login-button]")).toBeNull();
     expect(container.querySelector("[data-testid=password-login-input]")).toBeNull();
   });
 });

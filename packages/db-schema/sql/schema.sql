@@ -3538,6 +3538,8 @@ CREATE INDEX IF NOT EXISTS idx_push_tokens_email ON push_tokens(user_email);
 -- Dashboard users and folder visibility policy (orch-server).
 CREATE TABLE IF NOT EXISTS users (
     email TEXT PRIMARY KEY,
+    id UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+    disabled BOOLEAN NOT NULL DEFAULT FALSE,
     display_name TEXT,
     is_admin BOOLEAN NOT NULL DEFAULT FALSE,
     allowed_folder_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
@@ -3546,6 +3548,29 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_is_admin ON users(is_admin);
+
+CREATE TABLE IF NOT EXISTS user_identities (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    issuer TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    email_at_link TEXT,
+    last_login_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (provider, issuer, subject)
+);
+
+CREATE TABLE IF NOT EXISTS oidc_providers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL,
+    issuer TEXT NOT NULL UNIQUE,
+    client_id TEXT NOT NULL,
+    client_secret TEXT NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- PostgreSQL-owned global settings. Policy writers use version as a CAS token.
 CREATE TABLE IF NOT EXISTS system_settings (
@@ -3581,7 +3606,7 @@ ON CONFLICT (setting_key) DO NOTHING;
 -- Account-scoped dashboard preferences (orch-server).
 -- prefs JSONB stores appearance, wallpaper, liquid glass, and chat font-size settings.
 CREATE TABLE IF NOT EXISTS user_preferences (
-    email TEXT PRIMARY KEY REFERENCES users(email) ON DELETE CASCADE,
+    email TEXT PRIMARY KEY REFERENCES users(email) ON UPDATE CASCADE ON DELETE CASCADE,
     prefs JSONB NOT NULL DEFAULT '{}'::JSONB,
     background_blob BYTEA,
     background_mime TEXT,
@@ -4150,7 +4175,7 @@ CREATE INDEX IF NOT EXISTS idx_node_release_activation_receipts_manifest
 CREATE TABLE IF NOT EXISTS ui_events (
     event_id           UUID PRIMARY KEY,
     schema_version     TEXT NOT NULL,
-    user_email         TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
+    user_email         TEXT NOT NULL REFERENCES users(email) ON UPDATE CASCADE ON DELETE CASCADE,
     client_kind        TEXT NOT NULL CHECK (client_kind IN ('browser', 'soul-app')),
     install_id         TEXT NOT NULL CHECK (length(btrim(install_id)) > 0),
     client_session_key TEXT NOT NULL CHECK (length(btrim(client_session_key)) > 0),
@@ -4504,7 +4529,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_card_execution_pending ON card_execution_re
 
 CREATE TABLE IF NOT EXISTS external_agents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    owner_email TEXT NOT NULL REFERENCES users(email),
+    owner_email TEXT NOT NULL REFERENCES users(email) ON UPDATE CASCADE,
     name TEXT NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -4515,7 +4540,7 @@ CREATE TABLE IF NOT EXISTS external_agent_credentials (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     agent_id UUID NOT NULL REFERENCES external_agents(id),
     token_hash TEXT NOT NULL UNIQUE CHECK (token_hash ~ '^[a-f0-9]{64}$'),
-    created_by TEXT NOT NULL REFERENCES users(email),
+    created_by TEXT NOT NULL REFERENCES users(email) ON UPDATE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_used_at TIMESTAMPTZ,
     revoked_at TIMESTAMPTZ
@@ -4759,7 +4784,7 @@ CREATE INDEX IF NOT EXISTS idx_events_failed_result
 CREATE TABLE IF NOT EXISTS external_access_grants (
     id UUID PRIMARY KEY,
     kind TEXT NOT NULL,
-    owner_email TEXT NOT NULL REFERENCES users(email),
+    owner_email TEXT NOT NULL REFERENCES users(email) ON UPDATE CASCADE,
     label TEXT NOT NULL,
     target_session_id TEXT NOT NULL,
     permissions TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],

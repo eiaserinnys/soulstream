@@ -12,6 +12,7 @@ import { jwtDecode } from 'jwt-decode';
  */
 export interface SoulJwtPayload {
   sub: string;
+  uid?: string;
   email: string;
   name: string;
   picture: string;

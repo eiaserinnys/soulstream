@@ -106,6 +106,7 @@
     "loadMore": "もっと見る"
   },
   "users": {
+    "disabled": "無効",
     "loadDetail": "ユーザー一覧を読み込めませんでした。",
     "saveError": "保存できませんでした。",
     "title": "ユーザー",

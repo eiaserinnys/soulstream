@@ -1,10 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { OAuth2Client } from "google-auth-library";
-
-import { type AuthHttpClient, type AuthHttpGetRequest, type AuthJwtHelper, type AuthJwtPayload, type AuthNativeProfile, type AuthNativeVerifier, type AuthHttpPostRequest, type AuthHttpResponse, type AuthTokenResolver, type AuthUserAuthorizer, AUTH_COOKIE_NAME } from "../auth/auth_routes.js";
+import { type AuthHttpClient, type AuthHttpGetRequest, type AuthJwtHelper, type AuthJwtPayload, type AuthHttpPostRequest, type AuthHttpResponse, type AuthTokenResolver, type AuthUserAuthorizer, AUTH_COOKIE_NAME } from "../auth/auth_routes.js";
 import { resolveTailscaleIdentity } from "../auth/tailscale_identity.js";
-import { resolveDashboardLoginMode } from "../auth/login_mode.js";
+import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import {
   serviceBearerFailure,
   verifyServiceBearerAuthorization,
@@ -16,6 +14,7 @@ import {
   type LiveAuthenticatedUserResolver,
 } from "./live_authenticated_user_resolver.js";
 import type { LiveConfigProviderBoundary } from "./live_provider_dependencies.js";
+import type { DashboardUserRepository } from "./live_dashboard_access_provider.js";
 
 export type LiveAuthHttpClientFetch = (
   input: string,
@@ -29,29 +28,18 @@ export type CreateLiveAuthHttpClientOptions = {
 
 export type CreateLiveAuthJwtHelperOptions = {
   readonly configProvider: LiveConfigProviderBoundary;
+  readonly resolveUserId?: (email: string) => Promise<string | null>;
   readonly now?: () => Date;
   readonly expiresDays?: number;
 };
 
-export type LiveGoogleIdTokenClient = {
-  readonly verifyIdToken: (options: {
-    readonly idToken: string;
-    readonly audience: string | string[];
-  }) => Promise<{
-    readonly getPayload: () => AuthNativeProfile | undefined;
-  }>;
-};
-
-export type CreateLiveAuthNativeVerifierOptions = {
-  readonly configProvider: LiveConfigProviderBoundary;
-  readonly googleClient?: LiveGoogleIdTokenClient;
-};
-
 export type CreateLiveAuthTokenResolverOptions = {
+  readonly hasOidc?: () => Promise<boolean>;
   readonly configProvider: LiveConfigProviderBoundary;
   readonly jwt?: AuthJwtHelper;
   readonly cookieName?: string;
   readonly resolveDashboardUser?: LiveAuthenticatedUserResolver;
+  readonly isNoLoginAllowed?: () => Promise<boolean>;
   /** Node pairing credentials; `null` is explicit outside production composition. */
   readonly nodeCredentials: NodeCredentialResolver | null;
 };
@@ -103,6 +91,11 @@ export function createLiveAuthJwtHelper(
         name: user.name ?? "",
         exp,
       };
+      if (options.resolveUserId) {
+        const uid = await options.resolveUserId(user.email);
+        if (!uid) throw new Error("User is missing or disabled");
+        payload.uid = uid;
+      }
       if (user.picture) payload.picture = user.picture;
       return signJwt(payload, secret);
     },
@@ -112,35 +105,6 @@ export function createLiveAuthJwtHelper(
         "jwt_secret",
       );
       return verifyJwt(token, secret, Math.floor(now().getTime() / 1000));
-    },
-  };
-}
-
-export function createLiveAuthNativeVerifier(
-  options: CreateLiveAuthNativeVerifierOptions,
-): AuthNativeVerifier {
-  const googleClient = options.googleClient ?? createDefaultGoogleIdTokenClient();
-  return async (idToken) => {
-    const audience = await requireNonEmptyConfigString(
-      options.configProvider,
-      "google_ios_client_id",
-    );
-    const ticket = await googleClient.verifyIdToken({ idToken, audience });
-    return ticket.getPayload() ?? {};
-  };
-}
-
-function createDefaultGoogleIdTokenClient(): LiveGoogleIdTokenClient {
-  const client = new OAuth2Client();
-  return {
-    verifyIdToken: async (options) => {
-      const ticket = await client.verifyIdToken(options);
-      return {
-        getPayload: () => {
-          const payload = ticket.getPayload();
-          return payload === undefined ? undefined : { ...payload };
-        },
-      };
     },
   };
 }
@@ -157,32 +121,44 @@ export function createLiveAuthTokenResolver(
     const snapshot = await options.configProvider.getConfig();
     const configuredBearer = optionalConfigString(snapshot, "auth_bearer_token");
     const environment = requiredSnapshotString(snapshot, "environment");
-    const googleClientId = requiredSnapshotString(snapshot, "google_client_id");
-    const loginMode = resolveDashboardLoginMode({
-      google_client_id: googleClientId,
+    const loginMethods = resolveEnabledLoginMethods({
       tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
       dashboard_admin_password:
         optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
     });
-
-    const bearer = verifyServiceBearer(
-      request,
-      configuredBearer ?? "",
-      environment,
-      options.nodeCredentials,
-      loginMode === "password" || loginMode === "tailscale",
-    );
-    if (bearer.ok) return { ok: true };
-
-    if (loginMode === "tailscale") {
-      const login = optionalConfigString(snapshot, "tailscale_allowed_login") ?? "";
-      return resolveTailscaleIdentity(request.headers, login) ? { ok: true } : bearer;
+    const loginMode = loginMethods[0]!;
+    const service = verifyServiceBearerAuthorization(request.headers.authorization, { configuredToken: configuredBearer ?? "", environment, nodeCredentials: options.nodeCredentials });
+    if (environment.toLowerCase() === "production" && !request.headers.authorization && !request.headers.cookie && !request.headers["tailscale-user-login"]) {
+      return service.ok ? { ok: true } : serviceBearerFailure(service);
     }
-    if (loginMode !== "none") {
+    if (service.ok && !service.developmentBypass) return { ok: true };
+    const oidcEnabled = await options.hasOidc?.() ?? false;
+    const bearer: AuthTokenAccessResult = service.ok
+      ? oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale")
+        ? serviceBearerFailure({ ok: false, reason: "missing", statusCode: 401 })
+        : { ok: true }
+      : serviceBearerFailure(service);
+    if (bearer.ok) {
+      if (!oidcEnabled && loginMode === "none" && !configuredBearer && environment.toLowerCase() !== "production" && options.resolveDashboardUser) {
+        if (options.isNoLoginAllowed && !await options.isNoLoginAllowed()) return { ok: false, detail: "Authentication required", statusCode: 401 };
+        return await options.resolveDashboardUser(request) ? { ok: true } : { ok: false, detail: "Authentication required", statusCode: 401 };
+      }
+      return { ok: true };
+    }
+
+    if (loginMethods.includes("tailscale") && !options.resolveDashboardUser) {
+      const login = optionalConfigString(snapshot, "tailscale_allowed_login") ?? "";
+      if (resolveTailscaleIdentity(request.headers, login)) return { ok: true };
+      if (!loginMethods.includes("password") && !oidcEnabled) return bearer;
+    }
+    if (oidcEnabled || loginMode !== "none") {
       const payload = options.resolveDashboardUser === undefined
-        ? await verifyDashboardToken(request, cookieName, jwt, loginMode === "google")
+        ? await verifyDashboardToken(request, cookieName, jwt, oidcEnabled)
         : await options.resolveDashboardUser(request);
       if (payload) return { ok: true };
+      if (request.headers.cookie || request.headers["tailscale-user-login"]) {
+        return { ok: false, detail: "Authentication required", statusCode: 401 };
+      }
     }
 
     return bearer;
@@ -201,23 +177,13 @@ async function verifyDashboardToken(
   return dashboardToken ? await jwt.verifyToken(dashboardToken) : null;
 }
 
-export function createLiveAuthUserAuthorizer(
-  options: CreateLiveAuthUserAuthorizerOptions,
+/** Legacy login may issue a session only for an existing active account. */
+export function createActiveAuthUserAuthorizer(
+  repository: DashboardUserRepository,
 ): AuthUserAuthorizer {
-  return async (user) => {
-    const snapshot = await options.configProvider.getConfig();
-    const loginMode = resolveDashboardLoginMode({
-      google_client_id: optionalConfigString(snapshot, "google_client_id") ?? "",
-      dashboard_admin_password:
-        optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
-    });
-    if (loginMode !== "google") return null;
-    const allowedEmail = optionalConfigString(snapshot, "allowed_email")
-      ?.trim()
-      .toLowerCase();
-    if (!allowedEmail) return null;
-    const email = user.email.trim().toLowerCase();
-    return email === allowedEmail ? null : "no_user";
+  return async user => {
+    const account = await repository.findUserByEmail(user.email);
+    return account && !account.disabled ? null : "no_user";
   };
 }
 
@@ -311,7 +277,9 @@ function verifyJwt(
   nowSeconds: number,
 ): AuthJwtPayload | null {
   const payload = verifySignedJwt(token, secret, nowSeconds);
-  return payload && typeof payload.email === "string" ? payload as AuthJwtPayload : null;
+  if (!payload || Object.hasOwn(payload, "purpose")) return null;
+  const email = typeof payload.email === "string" ? payload.email : payload.sub;
+  return typeof email === "string" ? { ...payload, email } as AuthJwtPayload : null;
 }
 
 export function verifySignedJwt(token: string, secret: string, nowSeconds: number): Record<string, unknown> | null {
@@ -357,27 +325,6 @@ function constantTimeStringEqual(left: string, right: string): boolean {
   const rightBuffer = Buffer.from(right);
   if (leftBuffer.length !== rightBuffer.length) return false;
   return timingSafeEqual(leftBuffer, rightBuffer);
-}
-
-function verifyServiceBearer(
-  request: Parameters<AuthTokenResolver>[0],
-  configuredBearer: string,
-  environment: string,
-  nodeCredentials: NodeCredentialResolver | null,
-  rejectDevelopmentBypass: boolean,
-): AuthTokenAccessResult {
-  const verification = verifyServiceBearerAuthorization(
-    request.headers.authorization,
-    {
-      configuredToken: configuredBearer,
-      environment,
-      nodeCredentials,
-    },
-  );
-  if (verification.ok && verification.developmentBypass && rejectDevelopmentBypass) {
-    return serviceBearerFailure({ ok: false, reason: "missing", statusCode: 401 });
-  }
-  return verification.ok ? { ok: true } : serviceBearerFailure(verification);
 }
 
 type AuthTokenAccessResult = Awaited<ReturnType<AuthTokenResolver>>;

@@ -37,10 +37,13 @@ it("validates Tailscale identity and loopback only when that mode wins", () => {
   expect(() => loadOrchServerEnvironment({ ...base, TAILSCALE_ALLOWED_LOGIN: "a b" })).toThrow(/TAILSCALE_ALLOWED_LOGIN/);
   expect(() => loadOrchServerEnvironment({ ...base, HOST: "0.0.0.0" })).toThrow(/HOST/);
   expect(loadOrchServerEnvironment({ ...base, HOST: "::1" }).host).toBe("::1");
-  expect(loadOrchServerEnvironment({ ...base, HOST: "0.0.0.0", GOOGLE_CLIENT_ID: "google", TAILSCALE_ALLOWED_LOGIN: "" }).google_client_id).toBe("google");
 });
 
 describe("orch-server-ts config scaffold", () => {
+  it("ignores retired dashboard Google settings", () => {
+    const legacy = { ...minimalEnvironment(), ENVIRONMENT: "test", GOOGLE_CLIENT_ID: "retired", GOOGLE_CLIENT_SECRET: "retired", GOOGLE_CALLBACK_URL: "https://example.test", GOOGLE_IOS_CLIENT_ID: "retired" };
+    expect(loadOrchServerEnvironment(legacy)).toEqual(loadOrchServerEnvironment(minimalEnvironment()));
+  });
   it("accepts explicit test config without reading production env", () => {
     expect(parseOrchServerConfig(explicitTestConfig)).toEqual({
       ...explicitTestConfig,
@@ -76,10 +79,6 @@ describe("orch-server-ts config scaffold", () => {
       ATOM_ROOT_NODE_ID: "root-node",
       AUTH_BEARER_TOKEN: "bearer-token",
       CORS_ALLOWED_ORIGINS: "https://one.example, https://two.example",
-      GOOGLE_CLIENT_ID: "google-client",
-      GOOGLE_CLIENT_SECRET: "google-secret",
-      GOOGLE_CALLBACK_URL: "https://example.com/auth/callback",
-      GOOGLE_IOS_CLIENT_ID: "google-ios-client",
       ALLOWED_EMAIL: "user@example.com",
       JWT_SECRET: "jwt-secret",
       DASHBOARD_ADMIN_PASSWORD: "install-password",
@@ -118,10 +117,6 @@ describe("orch-server-ts config scaffold", () => {
       domain_catalog_node_id: "",
       auth_bearer_token: "bearer-token",
       cors_allowed_origins: ["https://one.example", "https://two.example"],
-      google_client_id: "google-client",
-      google_client_secret: "google-secret",
-      google_callback_url: "https://example.com/auth/callback",
-      google_ios_client_id: "google-ios-client",
       allowed_email: "user@example.com",
       jwt_secret: "jwt-secret",
       dashboard_admin_password: "install-password",
@@ -185,7 +180,6 @@ describe("orch-server-ts config scaffold", () => {
       domain_catalog_node_id: "",
       auth_bearer_token: "",
       cors_allowed_origins: [],
-      google_client_id: "",
       jwt_secret: "",
       dashboard_admin_password: "",
       turn_summary_openai_key: "",
@@ -209,7 +203,6 @@ describe("orch-server-ts config scaffold", () => {
   it("requires JWT_SECRET exactly when the install password enables login", () => {
     expect(() => loadOrchServerEnvironment({
       ...minimalEnvironment(),
-      GOOGLE_CLIENT_ID: "",
       DASHBOARD_ADMIN_PASSWORD: "hunter2",
     })).toThrow(/JWT_SECRET/);
 
@@ -219,11 +212,6 @@ describe("orch-server-ts config scaffold", () => {
       JWT_SECRET: "jwt-secret",
     }).dashboard_admin_password).toBe("hunter2");
 
-    expect(loadOrchServerEnvironment({
-      ...minimalEnvironment(),
-      GOOGLE_CLIENT_ID: "google-client",
-      DASHBOARD_ADMIN_PASSWORD: "hunter2",
-    }).google_client_id).toBe("google-client");
   });
 
   it("reads an optional default PAS agent id", () => {

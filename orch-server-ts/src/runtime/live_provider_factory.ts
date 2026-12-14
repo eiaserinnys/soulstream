@@ -1,4 +1,6 @@
 import { createAttachmentPosterService } from "../attachments/attachment_poster_service.js";
+import { createOidcProviderRepository } from "../auth/oidc_provider_repository.js";
+import { createOidcIdentityRepository } from "../auth/oidc_identity_repository.js";
 // Provider option types and bundle assembly stay together as one runtime wiring boundary.
 import type { FastifyRequest } from "fastify";
 import type { AdminUsersRouteOptions } from "../admin/admin_users_routes.js";
@@ -26,9 +28,8 @@ import type { NodeCredentialResolver } from "../node_credentials/types.js";
 import {
   createLiveAuthHttpClient,
   createLiveAuthJwtHelper,
-  createLiveAuthNativeVerifier,
   createLiveAuthTokenResolver,
-  createLiveAuthUserAuthorizer,
+  createActiveAuthUserAuthorizer,
   signJwt,
 } from "./live_auth_route_provider.js";
 import {
@@ -154,15 +155,16 @@ export type LiveOrchestratorProviderBundle = {
   readonly workerAttachmentRoutes?: WorkerAttachmentRouteOptions;
   readonly authRoutes: Pick<
     AuthRouteOptions,
+    | "oidc"
     | "configProvider"
     | "httpClient"
     | "jwt"
-    | "nativeVerifier"
     | "resolveTokenAccess"
     | "authorizeUser"
     | "userPayloadExtra"
     | "ensureLocalOwner"
     | "resolveNoLoginUser"
+    | "resolveAuthenticatedUser"
   >;
   readonly folderRoutes: Pick<
     FolderRouteOptions,
@@ -243,6 +245,8 @@ export function createLiveOrchestratorProviderBundle(
   const { dbCatalogRepository, configProvider } = options.dependencies;
   const { registry, sessionBridge } = options.runtimeServices;
   const { dbSqlResolver } = options;
+  const oidcProviders = dbSqlResolver ? createOidcProviderRepository(dbSqlResolver) : undefined;
+  const hasOidc = async () => (await oidcProviders?.list() ?? []).some(provider => provider.enabled);
 
   const systemConfigProviders = createLiveSystemConfigRouteProviders({
     registry,
@@ -251,6 +255,7 @@ export function createLiveOrchestratorProviderBundle(
   });
   const configProviders = createLiveConfigRouteProviders(
     configProvider,
+    hasOidc,
   );
   const nodeClaudeAuthProviders = createLiveNodeClaudeAuthRouteProviders({
     configProvider: configProvider,
@@ -263,10 +268,12 @@ export function createLiveOrchestratorProviderBundle(
   );
   const authJwt = createLiveAuthJwtHelper({
     configProvider: configProvider,
+    resolveUserId: async email => {
+      const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
+      return user && !user.disabled ? user.id ?? null : null;
+    },
   });
-  const authorizeUser = createLiveAuthUserAuthorizer({
-    configProvider: configProvider,
-  });
+  const authorizeUser = createActiveAuthUserAuthorizer(dbCatalogRepository.adminUsersRepository);
   let oauthAccessTokenResolver: OAuthAccessTokenResolver | undefined;
   const resolveOAuthToken: OAuthAccessTokenResolver | undefined = dbSqlResolver === undefined
     ? undefined
@@ -278,8 +285,15 @@ export function createLiveOrchestratorProviderBundle(
   const ensureLocalOwner = dbSqlResolver === undefined
     ? undefined
     : createLocalOwnerEnsurer(dbSqlResolver);
+  const isNoLoginAllowed = async () => (await dbCatalogRepository.adminUsersRepository.listUsers()).length <= 1;
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
+    hasOidc,
     jwt: authJwt,
+    isActiveUser: async (email, uid) => {
+      const user = await dbCatalogRepository.adminUsersRepository.findUserByEmail(email);
+      return user !== null && !user.disabled && (uid === undefined || user.id === uid);
+    },
+    isNoLoginAllowed,
     resolveAccountLanguage: email => resolveAccountLanguage(dbCatalogRepository.userPreferencesRepository, email),
     configProvider: configProvider,
     ...(ensureLocalOwner === undefined ? {} : { ensureLocalOwner }),
@@ -306,6 +320,7 @@ export function createLiveOrchestratorProviderBundle(
     },
   });
   const dashboardAccessProvider = createLiveDashboardAccessProvider({
+    hasOidc,
     configProvider: configProvider,
     jwt: authJwt,
     repository: dbCatalogRepository.adminUsersRepository,
@@ -580,22 +595,23 @@ export function createLiveOrchestratorProviderBundle(
     ...(agentAttachmentRoutes === undefined ? {} : { agentAttachmentRoutes }),
     ...(workerAttachmentRoutes === undefined ? {} : { workerAttachmentRoutes }),
     authRoutes: {
+      ...(dbSqlResolver && oidcProviders ? { oidc: { providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
       configProvider: configProviders.authRoutes.configProvider,
       httpClient: createLiveAuthHttpClient(),
       jwt: authJwt,
-      nativeVerifier: createLiveAuthNativeVerifier({
-        configProvider: configProvider,
-      }),
       resolveTokenAccess: createLiveAuthTokenResolver({
+        hasOidc,
         configProvider: configProvider,
         jwt: authJwt,
         resolveDashboardUser: authenticatedUserResolvers.resolveUser,
+        isNoLoginAllowed,
         nodeCredentials: options.nodeCredentials,
       }),
       authorizeUser,
       userPayloadExtra: dashboardAccessProvider.userPayloadExtra,
       ...(ensureLocalOwner === undefined ? {} : { ensureLocalOwner }),
       resolveNoLoginUser: authenticatedUserResolvers.resolveUser,
+      resolveAuthenticatedUser: authenticatedUserResolvers.resolveUser,
     },
     folderRoutes: {
       provider: dbCatalogRepository.folderRouteProvider,

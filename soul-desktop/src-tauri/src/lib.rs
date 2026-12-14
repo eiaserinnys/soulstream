@@ -124,8 +124,7 @@ pub fn run() {
             //  - 그 외 비-HTTP(S) scheme: `on_navigation`은 차단,
             //    `on_new_window`는 모두 `Deny` only(`open::that` 호출 없음) — about:blank/javascript:
             //    같은 사전작업 URL이 OS 브라우저에 빈 창을 띄우는 결함을 차단한다.
-            //  - dashboard Google login flow(`/api/auth/google` → `accounts.google.com` →
-            //    `/api/auth/google/callback`)는 app webview 안에 남겨 app 쿠키 정본으로 완료한다.
+            //  - OIDC login remains in the webview until the provider callback.
             //  - 그 외 HTTP(S) external origin: 두 핸들러 모두 `open::that(url)`로 OS 기본 브라우저에
             //    위임 + (`on_navigation`은 navigation 취소).
             //  - HTTP(S) internal origin: `on_navigation` 허용, `on_new_window`도 OS 위임

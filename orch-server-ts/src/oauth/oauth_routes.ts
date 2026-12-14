@@ -134,7 +134,7 @@ async function handleDashboardInteractionGet(
   const principal = await dashboardPrincipal(request, options);
   if (!principal) {
     const returnTo = `/api/oauth/interaction/${encodeURIComponent(request.params.uid)}`;
-    return void reply.redirect(`/api/auth/google?return_to=${encodeURIComponent(returnTo)}`);
+    return void reply.redirect(`/?return_to=${encodeURIComponent(returnTo)}`);
   }
   if (await dashboardAuth.authorizeUser?.({ email: principal.email, name: principal.name ?? "", picture: principal.picture ?? "" })) {
     return void finishOAuthAccessDenied(provider, request, reply);

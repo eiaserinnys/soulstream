@@ -33,14 +33,14 @@ test('configuration rendering preserves secrets and unmanaged lines across backe
   for (const k of keys) assert.ok(initial[k]);
   assert.match(initial.AUTH_BEARER_TOKEN,/^[0-9a-f]{64}$/); assert.match(initial.JWT_SECRET,/^[0-9a-f]{64}$/);
   assert.equal(readFileSync(passwordPath,'utf8').trim(),initial.DASHBOARD_ADMIN_PASSWORD);
-  appendFileSync(orchPath,'GOOGLE_CLIENT_ID=x\n');
+  appendFileSync(orchPath,'CUSTOM_LEGACY_SETTING=x\n');
   // An env file from an earlier install points the PAS at a backend agent; a rerun replaces it.
   writeFileSync(orchPath,readFileSync(orchPath,'utf8').replace(/^DEFAULT_PAS_AGENT_ID=.*$/m,'DEFAULT_PAS_AGENT_ID=claude-default'));
   for (const backends of ['claude,codex,antigravity','codex','claude','antigravity','claude,codex,antigravity']) {
     run=render(home,root,backends,fake); assert.equal(run.status,0,run.stderr);
     const orch=env(orchPath), worker=env(workerPath);
     for (const k of keys) { assert.equal(orch[k],initial[k]); assert.ok(!(run.stdout+run.stderr).includes(initial[k])); }
-    assert.equal(orch.GOOGLE_CLIENT_ID,'x'); assert.equal(readFileSync(passwordPath,'utf8').trim(),orch.DASHBOARD_ADMIN_PASSWORD);
+    assert.equal(orch.CUSTOM_LEGACY_SETTING,'x'); assert.equal(readFileSync(passwordPath,'utf8').trim(),orch.DASHBOARD_ADMIN_PASSWORD);
     for (const k of keys) assert.equal(readFileSync(orchPath,'utf8').split('\n').filter(x=>x.startsWith(k+'=')).length,1);
     const selected=backends.split(','); assert.equal(orch.DEFAULT_PAS_AGENT_ID,PAS.agent_id); assert.equal(worker.SOULSTREAM_BACKENDS,backends);
     assert.equal(Boolean(worker.CLAUDE_AUTH_TOKEN_PATH),selected.includes('claude')); assert.equal(worker.CODEX_ADAPTER_MODE,selected.includes('codex')?'app-server':undefined);

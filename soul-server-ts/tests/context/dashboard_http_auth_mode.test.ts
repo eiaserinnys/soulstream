@@ -8,11 +8,12 @@ import {
 } from "../../src/context/dashboard_http_auth.js";
 
 describe("resolveDashboardAuthEnabled", () => {
-  it("GOOGLE_CLIENT_ID만 있으면 켠다", () => {
-    expect(resolveDashboardAuthEnabled({
-      ENVIRONMENT: "production",
+  it("ignores legacy GOOGLE_CLIENT_ID", () => {
+    const env = {
+      ENVIRONMENT: "production" as const,
       GOOGLE_CLIENT_ID: "google-client",
-    })).toBe(true);
+    };
+    expect(resolveDashboardAuthEnabled(env)).toBe(false);
   });
 
   it("production에서 JWT_SECRET만 있으면 켠다", () => {

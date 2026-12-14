@@ -126,7 +126,7 @@ describe("ConfigModal layout", () => {
     ({ container, root } = renderModal());
     await settleConfigModal();
     const names = [...document.querySelectorAll('[data-testid="config-category-nav"] button')].map(button => button.textContent);
-    expect(CONFIG_TABS).toHaveLength(24);
+    expect(CONFIG_TABS).toHaveLength(25);
     expect(names.indexOf('MCP')).toBeGreaterThanOrEqual(0);
     expect(names.slice(names.indexOf('에이전트'), names.indexOf('MCP') + 1)).toEqual(['에이전트', '컨텍스트 번들', 'MCP']);
   });
@@ -216,7 +216,7 @@ describe("ConfigModal layout", () => {
     expect(nav?.querySelectorAll("section")).toHaveLength(5);
     expect([...nav!.querySelectorAll("h3")].map(el => el.textContent)).toEqual(["개인 환경", "세션과 작업", "에이전트", "노드와 연결", "기록과 관리"]);
     expect([...nav!.querySelectorAll("section")].map(section => [...section.querySelectorAll("button")].map(button => button.textContent))).toEqual([
-      ["화면과 읽기", "외부 에이전트", "접속 링크", "웹훅"],
+      ["화면과 읽기", "로그인", "외부 에이전트", "접속 링크", "웹훅"],
       ["영구 에이전트 세션", "영구 세션 기본 모델", "요약", "카드 실행", "반복 작업"],
       ["에이전트", "컨텍스트 번들", "MCP", "스킬과 카탈로그", "모델 카탈로그"],
       ["노드", "노드 배치와 격리", "AI 연결과 사용량", "Git과 저장소", "설치 환경"],
@@ -231,7 +231,7 @@ describe("ConfigModal layout", () => {
     await settleConfigModal();
     const personal = document.querySelector('[data-testid="config-category-nav"] section')!;
     const names = [...personal.querySelectorAll('button')].map(button => button.textContent);
-    expect(names.slice(0, 3)).toEqual(['화면과 읽기', '외부 에이전트', '접속 링크']);
+    expect(names.slice(0, 4)).toEqual(['화면과 읽기', '로그인', '외부 에이전트', '접속 링크']);
     clickConfigTab('접속 링크');
     await settleConfigModal();
     expect(document.body.textContent).toContain('각 항목의 버튼으로 변경을 적용합니다');
@@ -243,7 +243,7 @@ describe("ConfigModal layout", () => {
     await settleConfigModal();
     const personal = document.querySelector('[data-testid="config-category-nav"] section')!;
     const names = [...personal.querySelectorAll('button')].map(button => button.textContent);
-    expect(names.slice(0, 4)).toEqual(['화면과 읽기', '외부 에이전트', '접속 링크', '웹훅']);
+    expect(names.slice(0, 5)).toEqual(['화면과 읽기', '로그인', '외부 에이전트', '접속 링크', '웹훅']);
     clickConfigTab('웹훅');
     await settleConfigModal();
     expect(document.body.textContent).toContain('들어오는 웹훅');

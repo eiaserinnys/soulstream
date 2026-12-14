@@ -106,6 +106,7 @@
     "loadMore": "Show more"
   },
   "users": {
+    "disabled": "Disabled",
     "loadDetail": "Couldn't load users",
     "saveError": "Couldn't save user",
     "title": "Users",

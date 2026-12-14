@@ -28,6 +28,7 @@ import {
 } from "@seosoyoung/soul-ui";
 
 interface DashboardUser {
+  disabled: boolean;
   email: string;
   displayName: string | null;
   isAdmin: boolean;
@@ -48,6 +49,7 @@ interface UsersResponse {
 }
 
 interface UserFormState {
+  disabled: boolean;
   email: string;
   displayName: string;
   isAdmin: boolean;
@@ -55,6 +57,7 @@ interface UserFormState {
 }
 
 const EMPTY_FORM: UserFormState = {
+  disabled: false,
   email: "",
   displayName: "",
   isAdmin: false,
@@ -116,6 +119,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
       email: user.email,
       displayName: user.displayName ?? "",
       isAdmin: user.isAdmin,
+      disabled: user.disabled ?? false,
       allowedFolderIds: user.allowedFolderIds,
     });
     setEditorOpen(true);
@@ -145,6 +149,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
         body: JSON.stringify(editingEmail ? {
           displayName: body.displayName,
           isAdmin: body.isAdmin,
+          disabled: form.disabled,
           allowedFolderIds: body.allowedFolderIds,
         } : body),
       });
@@ -295,6 +300,11 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
                   onCheckedChange={(checked) => setForm((current) => ({ ...current, isAdmin: Boolean(checked) }))}
                 />
               </div>
+              {editingEmail && <div className="flex items-center justify-between rounded-floor border border-border px-3 py-2">
+                <span id="user-disabled-label" className="text-sm font-medium">{t("admin.users.disabled", { defaultValue: "Disabled" })}</span>
+                <Switch aria-labelledby="user-disabled-label" disabled={saving} checked={form.disabled}
+                  onCheckedChange={(checked) => setForm((current) => ({ ...current, disabled: Boolean(checked) }))} />
+              </div>}
               <div className={cn("space-y-2", form.isAdmin && "opacity-50")}>
                 <div className="text-sm font-medium text-muted-foreground">{t("admin.users.folders")}</div>
                 <p className="text-sm text-muted-foreground">{form.isAdmin ? t("admin.users.adminAccess") : form.allowedFolderIds.length === 0 ? t("admin.users.allAccess") : t("admin.users.selectedAccess")}</p>

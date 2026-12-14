@@ -106,6 +106,7 @@
     "loadMore": "더 보기"
   },
   "users": {
+    "disabled": "비활성화",
     "loadDetail": "사용자 목록을 불러오지 못했습니다",
     "saveError": "저장하지 못했습니다",
     "title": "사용자",

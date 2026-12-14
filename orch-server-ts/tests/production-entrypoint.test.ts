@@ -48,6 +48,7 @@ describe("production orchestrator entrypoint", () => {
     const schemaQuery = vi.fn(async (strings: TemplateStringsArray, ...args: unknown[]) => {
       const statement = strings.join(" ");
       if (statement.includes("FROM schema_migrations")) return [databaseSchema];
+      if (statement.includes("FROM oidc_providers")) return [];
       if (statement.includes("FROM node_credentials")) {
         nodeCredentialQueries.push(statement);
         return [];
@@ -492,7 +493,7 @@ function minimalEnvironment(): Record<string, string> {
     DASHBOARD_DIR: fileURLToPath(new URL("./fixtures/dashboard-build", import.meta.url)),
     CORS_ALLOWED_ORIGINS: "http://127.0.0.1",
     AUTH_BEARER_TOKEN: "production-service-token",
-    GOOGLE_CLIENT_ID: "dashboard-google-client",
+    DASHBOARD_ADMIN_PASSWORD: "test-password",
     JWT_SECRET: "production-jwt-secret",
     CLAUDE_OAUTH_CLIENT_ID: "test-client",
     CLAUDE_OAUTH_CALLBACK_URL: "http://127.0.0.1/claude/callback",

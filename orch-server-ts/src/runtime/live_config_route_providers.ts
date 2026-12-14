@@ -4,7 +4,7 @@ import {
   AUTH_COOKIE_NAME,
   type AuthRouteConfigProvider,
 } from "../auth/auth_routes.js";
-import { resolveDashboardLoginMode } from "../auth/login_mode.js";
+import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import { createAtomPublicUrlResolver } from "../atom/atom_public_url.js";
 import type { AtomRouteConfigProvider } from "../atom/atom_routes.js";
 import type { PublicStatusRouteConfigProvider } from "../public/public_status_routes.js";
@@ -61,6 +61,7 @@ export class LiveConfigProviderError extends Error {
 
 export function createLiveConfigRouteProviders(
   configProvider: LiveConfigProviderBoundary,
+  hasOidc: () => Promise<boolean> = async () => false,
 ): LiveConfigRouteProviderBundle {
   const resolveAtomPublicUrl = createAtomPublicUrlResolver();
   return {
@@ -76,7 +77,7 @@ export function createLiveConfigRouteProviders(
     },
     publicStatusRoutes: {
       configProvider: {
-        getConfig: () => publicStatusRouteConfig(configProvider, resolveAtomPublicUrl),
+        getConfig: () => publicStatusRouteConfig(configProvider, resolveAtomPublicUrl, hasOidc),
       },
     },
   };
@@ -89,16 +90,10 @@ async function authRouteConfig(configProvider: LiveConfigProviderBoundary) {
   } as const;
   const [
     snapshot,
-    googleClientId,
-    googleClientSecret,
-    callbackUrl,
     jwtSecret,
     environment,
   ] = await Promise.all([
     configProvider.getConfig(),
-    requireString(configProvider, route, "google_client_id"),
-    requireString(configProvider, route, "google_client_secret"),
-    requireString(configProvider, route, "google_callback_url"),
     requireString(configProvider, route, "jwt_secret"),
     requireString(configProvider, route, "environment"),
   ]);
@@ -108,22 +103,20 @@ async function authRouteConfig(configProvider: LiveConfigProviderBoundary) {
     "dashboard_admin_password",
   ) ?? "";
 
-  const loginMode = resolveDashboardLoginMode({
-    google_client_id: googleClientId,
+  const loginMethods = resolveEnabledLoginMethods({
     dashboard_admin_password: dashboardAdminPassword,
     tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
   });
+  const loginMode = loginMethods[0]!;
   return {
     loginMode,
-    ...(loginMode === "tailscale" ? { tailscaleAllowedLogin: String(snapshot.tailscale_allowed_login) } : {}),
+    ...(loginMethods.length > 1 ? { loginMethods } : {}),
+    ...(loginMethods.includes("tailscale") ? { tailscaleAllowedLogin: String(snapshot.tailscale_allowed_login) } : {}),
     devModeEnabled: loginMode !== "tailscale" && (environment.toLowerCase() === "development" ||
       environment.toLowerCase() === "dev"),
     dashboardAdminPasswordSha256: dashboardAdminPassword.length === 0
       ? ""
       : createHash("sha256").update(dashboardAdminPassword, "utf8").digest("hex"),
-    googleClientId,
-    googleClientSecret,
-    callbackUrl,
     jwtSecretConfigured: jwtSecret.length > 0,
     cookieName: AUTH_COOKIE_NAME,
   };
@@ -132,14 +125,14 @@ async function authRouteConfig(configProvider: LiveConfigProviderBoundary) {
 async function publicStatusRouteConfig(
   configProvider: LiveConfigProviderBoundary,
   resolveAtomPublicUrl: ReturnType<typeof createAtomPublicUrlResolver>,
+  hasOidc: () => Promise<boolean>,
 ) {
   const route = {
     owner: "public.status",
     path: "publicStatusRoutes.configProvider",
   } as const;
-  const [snapshot, googleClientId, atomEnabled] = await Promise.all([
+  const [snapshot, atomEnabled] = await Promise.all([
     configProvider.getConfig(),
-    requireString(configProvider, route, "google_client_id"),
     requireBoolean(configProvider, route, "atom_enabled"),
   ]);
   const dashboardAdminPassword = optionalString(
@@ -150,11 +143,10 @@ async function publicStatusRouteConfig(
 
   return {
     nodeName: optionalString(snapshot, route, "node_name"),
-    authEnabled: resolveDashboardLoginMode({
-      google_client_id: googleClientId,
+    authEnabled: await hasOidc() || !resolveEnabledLoginMethods({
       dashboard_admin_password: dashboardAdminPassword,
       tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
-    }) !== "none",
+    }).includes("none"),
     atomEnabled,
     atomPublicUrl: resolveAtomPublicUrl({
       atomEnabled,

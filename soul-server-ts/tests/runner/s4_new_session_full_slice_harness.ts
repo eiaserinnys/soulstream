@@ -163,7 +163,7 @@ export class ProductionFullSliceHarness {
         )),
         CORS_ALLOWED_ORIGINS: "http://127.0.0.1",
         AUTH_BEARER_TOKEN: AUTH_TOKEN,
-        GOOGLE_CLIENT_ID: "full-slice-google-client",
+        DASHBOARD_ADMIN_PASSWORD: "test-password",
         JWT_SECRET: "full-slice-jwt-secret",
         CLAUDE_OAUTH_CLIENT_ID: "full-slice-claude-client",
         CLAUDE_OAUTH_CALLBACK_URL: "http://127.0.0.1/claude/callback",

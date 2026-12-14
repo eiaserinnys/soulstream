@@ -41,9 +41,7 @@ function createSessionStatisticsRepositoryProvider() {
 
 const liveProviderConfig: Record<string, unknown> = {
   node_name: "orch-live",
-  google_client_id: "google-client",
-  google_client_secret: "google-secret",
-  google_callback_url: "/api/auth/google/callback",
+  dashboard_admin_password: "test-password",
   jwt_secret: "jwt-secret",
   databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
   environment: "production",
@@ -391,18 +389,15 @@ describe("live provider factory boundary", () => {
     await expect(
       bundle.authRoutes.configProvider.getConfig(),
     ).resolves.toMatchObject({
-      loginMode: "google",
+      loginMode: "password",
       devModeEnabled: false,
-      googleClientId: "google-client",
-      googleClientSecret: "google-secret",
-      callbackUrl: "/api/auth/google/callback",
+      dashboardAdminPasswordSha256: expect.any(String),
       jwtSecretConfigured: true,
     });
     expect(bundle.authRoutes.httpClient.post).toEqual(expect.any(Function));
     expect(bundle.authRoutes.httpClient.get).toEqual(expect.any(Function));
     expect(bundle.authRoutes.jwt.issueToken).toEqual(expect.any(Function));
     expect(bundle.authRoutes.jwt.verifyToken).toEqual(expect.any(Function));
-    expect(bundle.authRoutes.nativeVerifier).toEqual(expect.any(Function));
     expect(bundle.authRoutes.resolveTokenAccess).toEqual(expect.any(Function));
     expect(bundle.authRoutes.authorizeUser).toEqual(expect.any(Function));
     expect(bundle.authRoutes.userPayloadExtra).toEqual(expect.any(Function));
@@ -865,7 +860,9 @@ function createOwnedUploadHarness(options: {
       adminUsersRepository: {
         ...baseDependencies.dbCatalogRepository.adminUsersRepository,
         findUserByEmail: vi.fn(async (email) => email === "writer@example.com"
-          ? { email, isAdmin: false, allowedFolderIds: ["folder-a"] }
+          ? { email, id: "00000000-0000-4000-8000-000000000005", disabled: false, isAdmin: false, allowedFolderIds: ["folder-a"] }
+          : email === "reader@example.com"
+            ? { email, id: "00000000-0000-4000-8000-000000000003", disabled: false, isAdmin: false, allowedFolderIds: [] }
           : null),
       },
       sessionResourceAccessRepository: {
@@ -988,11 +985,15 @@ function createLiveDependencies(): LiveProviderDependencies {
         delete: vi.fn(async () => false),
       },
       adminUsersRepository: {
-        findUserByEmail: vi.fn(async (email) =>
-          email === "admin@example.com"
-            ? { email, isAdmin: true, allowedFolderIds: [] }
-            : null
-        ),
+        findUserByEmail: vi.fn(async (email) => {
+          const ids: Record<string, string> = {
+            "admin@example.com": "00000000-0000-4000-8000-000000000001",
+            "attachment@example.com": "00000000-0000-4000-8000-000000000002",
+            "reader@example.com": "00000000-0000-4000-8000-000000000003",
+            "push@example.com": "00000000-0000-4000-8000-000000000004",
+          };
+          return ids[email] ? { email, id: ids[email], disabled: false, isAdmin: email === "admin@example.com", allowedFolderIds: [] } : null;
+        }),
         listUsers: vi.fn(async () => [{
           email: "admin@example.com",
           displayName: "Admin",

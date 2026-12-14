@@ -55,9 +55,10 @@ describe('N5 settings and adaptive overlay contract', () => {
     const login = read('screens/LoginScreen.tsx');
     const push = read('services/pushNotifications.ts');
 
-    expect(login).toContain("response.type === 'locked'");
-    expect(login).toContain('await promptAsync();');
+    expect(login).toContain('await WebBrowser.openAuthSessionAsync(start, redirectUrl)');
+    expect(login).toContain("result.type !== 'success'");
     expect(login).toContain('} catch (cause) {');
+    expect(login).toContain('finally { setLoading(false); }');
     expect(push).toContain("console.warn('[push] registration skipped:'");
     const registerIndex = push.indexOf(
       'await api.registerPushToken({ token: newToken, deviceId });',

@@ -2,6 +2,7 @@
   "language": "언어",
   "languageHelp": "화면 문구의 언어를 계정에 저장합니다.",
   "tabs": {
+    "login": { "label": "로그인", "description": "로그인 제공자를 관리합니다." },
     "appearance": {
       "label": "화면과 읽기",
       "description": "나에게 편안한 배경과 대화 글자 크기를 고릅니다."

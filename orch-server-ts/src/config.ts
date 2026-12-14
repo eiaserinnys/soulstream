@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { resolveDashboardLoginMode } from "./auth/login_mode.js";
 import { loadExternalIngressEnvironment, EXTERNAL_INGRESS_ENVIRONMENT_VARIABLES, type ExternalIngressEnvironmentConfig } from "./config_external_ingress.js";
 
 import {
@@ -49,10 +48,6 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly system_timezone?: string;
   readonly auth_bearer_token: string;
   readonly cors_allowed_origins: readonly string[];
-  readonly google_client_id: string;
-  readonly google_client_secret: string;
-  readonly google_callback_url: string;
-  readonly google_ios_client_id: string;
   readonly allowed_email: string;
   readonly jwt_secret: string;
   readonly dashboard_admin_password: string;
@@ -96,10 +91,6 @@ export const ORCH_SERVER_ENVIRONMENT_VARIABLES = [
   "DOMAIN_CATALOG_NODE_ID",
   "SYSTEM_TIMEZONE",
   "AUTH_BEARER_TOKEN",
-  "GOOGLE_CLIENT_ID",
-  "GOOGLE_CLIENT_SECRET",
-  "GOOGLE_CALLBACK_URL",
-  "GOOGLE_IOS_CLIENT_ID",
   "ALLOWED_EMAIL",
   "JWT_SECRET",
   "DASHBOARD_ADMIN_PASSWORD",
@@ -155,11 +146,10 @@ export function loadOrchServerEnvironment(
   if (isProduction && authBearerToken.trim().length === 0) {
     throw new Error("AUTH_BEARER_TOKEN must be set in production");
   }
-  const googleClientId = env.GOOGLE_CLIENT_ID ?? "";
   const dashboardAdminPassword = env.DASHBOARD_ADMIN_PASSWORD ?? "";
   const jwtSecret = env.JWT_SECRET ?? "";
   const tailscaleEnabled = parseBoolean(env.TAILSCALE_AUTH_ENABLED, "TAILSCALE_AUTH_ENABLED", false);
-  const tailscaleMode = !googleClientId && tailscaleEnabled;
+  const tailscaleMode = tailscaleEnabled;
   const tailscaleLogin = (env.TAILSCALE_ALLOWED_LOGIN ?? "").trim().toLowerCase();
   const host = requiredEnvString(env, "HOST");
   const atomPublicUrl = optionalNonEmptyString(env.ATOM_PUBLIC_URL);
@@ -171,11 +161,7 @@ export function loadOrchServerEnvironment(
     throw new Error("HOST must be loopback in Tailscale mode");
   }
   if (
-    resolveDashboardLoginMode({
-      google_client_id: googleClientId,
-      dashboard_admin_password: dashboardAdminPassword,
-      tailscale_auth_enabled: tailscaleEnabled,
-    }) === "password" &&
+    dashboardAdminPassword.length > 0 &&
     jwtSecret.trim().length === 0
   ) {
     throw new Error(
@@ -209,10 +195,6 @@ export function loadOrchServerEnvironment(
     system_timezone: env.SYSTEM_TIMEZONE,
     auth_bearer_token: authBearerToken,
     cors_allowed_origins: corsAllowedOrigins,
-    google_client_id: googleClientId,
-    google_client_secret: env.GOOGLE_CLIENT_SECRET ?? "",
-    google_callback_url: env.GOOGLE_CALLBACK_URL ?? "",
-    google_ios_client_id: env.GOOGLE_IOS_CLIENT_ID ?? "",
     allowed_email: env.ALLOWED_EMAIL ?? "",
     jwt_secret: jwtSecret,
     dashboard_admin_password: dashboardAdminPassword,

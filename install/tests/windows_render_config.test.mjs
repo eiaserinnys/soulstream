@@ -69,10 +69,10 @@ test('a second render keeps what you edited and the secrets', () => {
     writeFileSync(join(root, '.atom-api-key'), 'test-atom-api-key\n');
     const options = { platform: 'linux', home, root, backends: ['claude', 'codex'], ports: PORTS, secrets: { bearer: 'b', jwt: 'j', dbPassword: 'd', adminPassword: 'adminpass1' } };
     renderConfig(options);
-    writeFileSync(join(root, '.env.orch'), `${readFileSync(join(root, '.env.orch'), 'utf8')}GOOGLE_CLIENT_ID=x\n`);
+    writeFileSync(join(root, '.env.orch'), `${readFileSync(join(root, '.env.orch'), 'utf8')}CUSTOM_LEGACY_SETTING=x\n`);
     writeFileSync(join(root, 'config', 'mcp-profiles.yaml'), 'profiles: []\n');
     const second = renderConfig(options);
-    assert.equal(envValue(join(root, '.env.orch'), 'GOOGLE_CLIENT_ID'), 'x');
+    assert.equal(envValue(join(root, '.env.orch'), 'CUSTOM_LEGACY_SETTING'), 'x');
     assert.equal(readFileSync(join(root, '.env.orch'), 'utf8').split('\n').filter((l) => l.startsWith('PORT=')).length, 1);
     assert.equal(readFileSync(join(root, 'config', 'mcp-profiles.yaml'), 'utf8'), 'profiles: []\n');
     assert.ok(existsSync(join(root, 'config', 'mcp-profiles.yaml.installer-new')));

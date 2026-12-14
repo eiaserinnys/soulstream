@@ -203,7 +203,7 @@ export function createEventProcessingSlice(
   // 쓰면 연속 tool 그룹 병합 시 grouped는 0개 늘었는데 firstItemIndex는 N만큼 줄어
   // 좌표가 어긋난다 (flashing + 끝 도달 실패의 원인).
   // (eventId dedup은 processEventsBatch 내부에서 처리됨)
-  processHistoryEvents: (events) => {
+  processHistoryEvents: (events, direction = "older") => {
     if (events.length === 0) return { addedCount: 0 };
 
     const state = get();
@@ -262,6 +262,10 @@ export function createEventProcessingSlice(
         : beforeGrouped;
       addedGrouped = afterGrouped - beforeGrouped;
 
+      // 앞(prepend)으로 붙는 쪽만 firstItemIndex 좌표를 민다. 아래로 잇는 쪽은
+      // 기존 행 인덱스를 그대로 둬야 보던 말풍선이 밀리지 않는다.
+      const prependsRows = direction === "older" || direction === "around";
+
       set({
         ...(pendingChatSends ? { pendingChatSends } : {}),
         ...(result.updated
@@ -270,15 +274,20 @@ export function createEventProcessingSlice(
               treeVersion: state.treeVersion + 1,
               // tree와 같은 set() 안에서 atomic 갱신 — Zustand subscribe 1회로
               // ChatView 1렌더 사이클 정합 보장 (async batching 무의존).
-              chatPrependedCount: state.chatPrependedCount + addedGrouped,
+              ...(prependsRows
+                ? { chatPrependedCount: state.chatPrependedCount + addedGrouped }
+                : {}),
             }
           : {}),
         ...(nextClaudeRuntime !== state.claudeRuntime
           ? { claudeRuntime: nextClaudeRuntime }
           : {}),
-        // history prepend의 result.maxEventId는 과거 ID라 작을 수 있다. 라이브 SSE의
+        // older 페이지의 result.maxEventId는 과거 ID라 작을 수 있다. 라이브 SSE의
         // 큰 lastEventId가 prepend로 줄어들면 이후 라이브 dedup이 무력화되므로 max로 보호.
-        lastEventId: Math.max(state.lastEventId, result.maxEventId),
+        // around/newer 창은 라이브 위치가 아니므로 커서를 진행시키지 않는다.
+        ...(direction === "older"
+          ? { lastEventId: Math.max(state.lastEventId, result.maxEventId) }
+          : {}),
       });
     } finally {
       // 라이브 SSE 텍스트 스트림 보존을 위해 항상 복원.

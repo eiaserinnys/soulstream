@@ -39,3 +39,4 @@ export function serializeCookie(
 export function deleteCookie(name: string): string {
   return serializeCookie(name, "", { maxAge: 0 });
 }
+export const AUTH_COOKIE_NAME = "soul_dashboard_auth";
