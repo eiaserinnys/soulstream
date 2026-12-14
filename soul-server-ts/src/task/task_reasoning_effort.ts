@@ -47,7 +47,7 @@ export class UnsupportedReasoningEffortError extends Error {
 /**
  * Single canonical decision for a *new* session's effort (D6/D7).
  *
- * Order: explicit request > preset `default_effort` > undefined (backend default).
+ * Order: explicit request > supported profile effort > preset `default_effort` > undefined (backend default).
  *
  * Validation uses the preset's advertised `supported_efforts` — the accept-set in
  * `engine/protocol.ts` is only about what older rows and wire consumers may still
@@ -56,10 +56,14 @@ export class UnsupportedReasoningEffortError extends Error {
 export function resolveReasoningEffortForCreate(
   preset: ReasoningEffortPreset | undefined,
   requested: ReasoningEffort | undefined,
+  profileEffort?: ReasoningEffort,
 ): ReasoningEffort | undefined {
-  if (requested === undefined) return preset?.default_effort;
-
   const supported = preset?.supported_efforts;
+  if (requested === undefined) {
+    return profileEffort !== undefined && supported?.includes(profileEffort)
+      ? profileEffort
+      : preset?.default_effort;
+  }
   if (!supported || !supported.includes(requested)) {
     throw new UnsupportedReasoningEffortError(requested, preset?.id, supported);
   }

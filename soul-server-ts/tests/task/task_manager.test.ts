@@ -620,6 +620,22 @@ describe("TaskManager.createTask", () => {
     });
 
     expect(task.reasoningEffort).toBe("high");
+
+    const inheritedTask = await tm.createTask({
+      agentSessionId: "s-profile-effort",
+      prompt: "x",
+      profileId: "a",
+      modelPreset: "p",
+      agentProfileSnapshot: {
+        id: "a",
+        name: "Agent A",
+        backend: "codex",
+        workspace_dir: "/workspace",
+        reasoning_effort: "low",
+      },
+    });
+
+    expect(inheritedTask.reasoningEffort).toBe("low");
   });
 
   it("지원 목록을 확인할 수 없으면 명시 effort를 거절한다", async () => {

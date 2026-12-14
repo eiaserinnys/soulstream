@@ -51,6 +51,12 @@ describe("resolveReasoningEffortForCreate", () => {
     expect(resolveReasoningEffortForCreate(astra, undefined)).toBe("medium");
   });
 
+  it("uses a supported profile default unless the launch specifies effort", () => {
+    expect(resolveReasoningEffortForCreate(astra, undefined, "low")).toBe("low");
+    expect(resolveReasoningEffortForCreate(astra, "high", "low")).toBe("high");
+    expect(resolveReasoningEffortForCreate(astra, undefined, "persistent")).toBe("medium");
+  });
+
   it("lets an explicit supported value win over the preset default", () => {
     expect(resolveReasoningEffortForCreate(opus, "low")).toBe("low");
     expect(resolveReasoningEffortForCreate(astra, "max")).toBe("max");
