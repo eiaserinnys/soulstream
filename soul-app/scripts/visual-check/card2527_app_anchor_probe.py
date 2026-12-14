@@ -272,7 +272,7 @@ def open_long(page, ctx, anchor=None, arrival=True):
     if not arrival:
         return None
     bubble = arrival_bubble(page)
-    expect(bubble).to_be_visible(timeout=15000)
+    expect(bubble).to_be_in_viewport(timeout=15000)
     return bubble
 
 

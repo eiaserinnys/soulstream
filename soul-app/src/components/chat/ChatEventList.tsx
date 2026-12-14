@@ -42,6 +42,7 @@ import { SearchMarkedText } from './searchHighlight';
 // 으로 한 화면 더 가기 전에 다음 페이지가 도착하도록 하여 사용자 스크롤 시 보충 로딩이
 // 시각적으로 노출되지 않게 한다. (사용자 의도: "여유 있게 미리 요청")
 const PREFETCH_THRESHOLD = 1.0;
+const INITIAL_NUM_TO_RENDER = 15;
 
 export function isManuscriptNarration(
   item: ChatRenderItem,
@@ -85,6 +86,8 @@ interface Props {
   mvcpEnabled: boolean;
   /** 검색 표적 앞뒤 창을 읽는 동안. 아래(새 쪽) 받기 표시와 「최신으로」 단추를 켠다. */
   anchorMode?: boolean;
+  /** 앵커 첫 창의 행 수. 앵커 모드 동안 이만큼은 가상화하지 않고 그려 잰다. */
+  anchorWindowSize?: number;
   newerLoading?: boolean;
   newerError?: boolean;
   onRetryNewer?: () => void;
@@ -135,6 +138,7 @@ export const ChatEventList = memo(function ChatEventList({
   retryArchiveFromStart,
   mvcpEnabled,
   anchorMode = false,
+  anchorWindowSize = 0,
   newerLoading = false,
   newerError = false,
   onRetryNewer,
@@ -220,7 +224,7 @@ export const ChatEventList = memo(function ChatEventList({
       }}
       contentContainerStyle={styles.listContent}
       style={styles.list}
-      onEndReached={requestOlder}
+      onEndReached={anchorMode ? undefined : requestOlder}
       onEndReachedThreshold={PREFETCH_THRESHOLD}
       // F-H-1: onScroll 핸들러는 useChatHistoryPagination 훅이 제공 — frontier 너머 진입 시
       // 동기적 scrollToOffset(frontier, animated=false) clamp. scrollEventThrottle=16
@@ -230,7 +234,9 @@ export const ChatEventList = memo(function ChatEventList({
       onViewableItemsChanged={handleViewableItemsChanged}
       viewabilityConfig={viewabilityConfig}
       scrollEventThrottle={16}
-      initialNumToRender={15}
+      initialNumToRender={anchorMode
+        ? Math.max(INITIAL_NUM_TO_RENDER, anchorWindowSize)
+        : INITIAL_NUM_TO_RENDER}
       maxToRenderPerBatch={20}
       windowSize={11}
       removeClippedSubviews={false}

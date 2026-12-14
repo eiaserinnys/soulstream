@@ -101,6 +101,8 @@ export interface UseChatHistoryPaginationResult {
   anchorMode: boolean;
   /** 지금 앵커 창의 표적 이벤트 id. */
   anchorEventId: number | null;
+  /** 앵커 첫 창(around)의 메시지 수. 앵커 모드 동안 목록은 이만큼을 가상화하지 않고 그려 잰다. */
+  anchorWindowSize: number;
   /** around 조회가 실패해 최신 첫 쪽으로 물러난 표적 id. */
   anchorFailedEventId: number | null;
   /** 아래(새 쪽)로 이어 받을 커서. null이면 가장 새 쪽에 닿았다. */
@@ -151,6 +153,7 @@ export function useChatHistoryPagination(
   const [archiveUnavailable, setArchiveUnavailable] = useState(false);
   const [anchorMode, setAnchorMode] = useState(false);
   const [anchorEventId, setAnchorEventId] = useState<number | null>(null);
+  const [anchorWindowSize, setAnchorWindowSize] = useState(0);
   const [anchorFailedEventId, setAnchorFailedEventId] = useState<number | null>(null);
   const [newerCursor, setNewerCursor] = useState<string | null | undefined>(undefined);
   const [newerLoading, setNewerLoading] = useState(false);
@@ -631,6 +634,7 @@ export function useChatHistoryPagination(
           issuedHistoryCursorsRef.current.add(res.next_cursor);
         }
         commitAnchorPage(requestSessionId, res.messages);
+        setAnchorWindowSize(res.messages.length);
         initialPageCommittedRef.current = true;
         setHistoryCursor(res.next_cursor);
         if (res.next_cursor === null) setReachedTop(true);
@@ -1104,6 +1108,7 @@ export function useChatHistoryPagination(
     historyCursor,
     anchorMode,
     anchorEventId,
+    anchorWindowSize,
     anchorFailedEventId,
     newerCursor,
     newerLoading,

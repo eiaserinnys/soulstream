@@ -337,7 +337,9 @@ export function ChatBody({
     onScroll,
     historyLoadingRef,
     anchorMode,
+    anchorWindowSize,
     anchorFailedEventId,
+    historyCursor,
     newerCursor,
     newerLoading,
     newerError,
@@ -587,12 +589,17 @@ export function ChatBody({
     else requestBottomFollow();
   }, [anchorMode, handleReturnToLatest, requestBottomFollow]);
 
-  // inverted 목록의 시각적 바닥(offset 0)은 새 쪽 끝이다. 한 번 받은 뒤에는 사용자가
-  // 위로 물러났다가 다시 내려올 때만 다음 페이지를 받아 연쇄 수신을 막는다.
+  // 앵커 모드는 위아래 끝을 같은 onScroll 거리로 잡는다. inverted 목록의 offset 0은 새 쪽 끝,
+  // 콘텐츠 끝은 옛 쪽 끝이다. 한 번 받은 뒤에는 끝에서 물러났다가 다시 올 때만 다음 페이지를 받아
+  // 연쇄 수신을 막는다.
   const newerArmedRef = useRef(true);
   useEffect(() => {
     newerArmedRef.current = true;
   }, [anchorMode, newerCursor]);
+  const olderArmedRef = useRef(true);
+  useEffect(() => {
+    olderArmedRef.current = true;
+  }, [anchorMode, historyCursor]);
   const handleListScroll = useCallback((
     event: NativeSyntheticEvent<NativeScrollEvent>,
   ) => {
@@ -607,7 +614,15 @@ export function ChatBody({
       newerArmedRef.current = false;
       requestNewer();
     }
-  }, [anchorMode, onOffset, onScroll, onScrollOffsetChange, requestNewer]);
+    const { contentSize, layoutMeasurement } = event.nativeEvent;
+    const fromOldest = contentSize.height - layoutMeasurement.height - offset;
+    if (fromOldest > layoutMeasurement.height) {
+      olderArmedRef.current = true;
+    } else if (olderArmedRef.current) {
+      olderArmedRef.current = false;
+      requestOlder();
+    }
+  }, [anchorMode, onOffset, onScroll, onScrollOffsetChange, requestNewer, requestOlder]);
 
   if (!sessionId) {
     return (
@@ -675,6 +690,7 @@ export function ChatBody({
             retryArchiveFromStart={retryArchiveFromStart}
             mvcpEnabled={mvcpEnabled}
             anchorMode={anchorMode}
+            anchorWindowSize={anchorWindowSize}
             newerLoading={newerLoading}
             newerError={newerError}
             onRetryNewer={requestNewer}

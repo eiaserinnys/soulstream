@@ -906,15 +906,18 @@ describe('ChatBody store subscription boundary', () => {
     expect(latestProps.anchorMode).toBe(true);
     expect(latestProps.showNewMessage).toBe(false);
 
+    const scrollTo = (y: number) => latestProps.onScroll({
+      nativeEvent: { contentOffset: { y }, contentSize: { height: 5000 }, layoutMeasurement: { height: 600 } },
+    });
     act(() => {
-      latestProps.onScroll({ nativeEvent: { contentOffset: { y: 0 } } });
-      latestProps.onScroll({ nativeEvent: { contentOffset: { y: 4 } } });
+      scrollTo(0);
+      scrollTo(4);
     });
     expect(mockRequestNewer).toHaveBeenCalledTimes(1);
 
     act(() => {
-      latestProps.onScroll({ nativeEvent: { contentOffset: { y: 120 } } });
-      latestProps.onScroll({ nativeEvent: { contentOffset: { y: 0 } } });
+      scrollTo(120);
+      scrollTo(0);
     });
     expect(mockRequestNewer).toHaveBeenCalledTimes(2);
     view.unmount();
