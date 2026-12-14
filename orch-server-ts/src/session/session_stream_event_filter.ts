@@ -191,7 +191,7 @@ function filterCatalogDeltaEntries(
     const folderId = resolveFolderId(value);
     if (
       (visibleFolderIds !== undefined
-        && (folderId === null || !visibleFolderIds.has(folderId)))
+        && !visibleFolderIds.has(folderId ?? ""))
       || (folderId !== null && feedExcludedFolderIds?.has(folderId) === true)
     ) {
       return [id, null];

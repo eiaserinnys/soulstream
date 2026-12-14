@@ -69,10 +69,9 @@ function UserList({ flattened, setting, data, onOpen }: { flattened: boolean; se
   const addRef = useRef<View>(null);
   const rowRefs = useRef<Record<string, View | null>>({});
   const duo = useDuoSideBand();
-  const folders = new Map(data?.folders.map(folder => [folder.id, folder.name]));
-  const summary = (user: DashboardUser) => `${translate('admin:users.folders')} · ${user.isAdmin || !user.allowedFolderIds.length
-    ? translate('admin:users.all')
-    : user.allowedFolderIds.map(id => folders.get(id) ?? translate('admin:users.deletedFolder')).join(', ')}`;
+  const roles = new Map(data?.roles.map(role => [role.id, role.name]));
+  const summary = (user: DashboardUser) => user.isAdmin ? translate('admin:users.adminAccess')
+    : user.roleIds.map(id => roles.get(id)).join(', ') || translate('admin:users.noDirectRoles',{defaultValue:'No direct roles'});
 
   return <SettingsSection id="users" title={translate('settings:tabs.users.label')} flattened={flattened} fullWidthChildIndexes={[0]}>
     <SettingsFormGroup>

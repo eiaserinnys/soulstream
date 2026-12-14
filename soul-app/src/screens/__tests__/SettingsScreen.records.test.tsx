@@ -32,8 +32,8 @@ const logEvent = (eventId: string, extra: Record<string, unknown> = {}) => ({
 });
 
 const users = {
-  users: [{ email: 'sample.user@example.com', displayName: 'Sample User', isAdmin: false, allowedFolderIds: ['folder-a'], createdAt: '2026-01-01T00:00:00Z', createdBy: null }],
-  folders: [{ id: 'folder-a', name: 'Sample Folder A' }, { id: 'folder-b', name: 'Sample Folder B' }],
+  users: [{ id:'user-a', email: 'sample.user@example.com', displayName: 'Sample User', isAdmin: false, roleIds: ['role-a'], createdAt: '2026-01-01T00:00:00Z', createdBy: null }],
+  roles: [{ id: 'role-a', name: 'Sample Role A' }, { id: 'role-b', name: 'Sample Role B' }],
 };
 
 const storage = (extra: Record<string, unknown> = {}) => ({
@@ -125,14 +125,16 @@ test('세션 대상 행을 누르면 설정을 닫고 링크를 열며, card 대
   expect(mockOpenLink).toHaveBeenCalledWith('/?session=sample-session-0001');
 });
 
-test('사용자 새로 만들기와 편집의 요청 본문, 관리자 켜기의 폴더 잠금, 서버 detail 표시', async () => {
-  routes['POST /api/admin/users'] = () => ({ status: 201, body: { user: {} } });
+test('사용자 새로 만들기와 편집의 요청 본문, 관리자 켜기의 역할 잠금, 서버 detail 표시', async () => {
+  routes['POST /api/admin/users'] = () => ({ status: 201, body: { user: { id: 'new-user' } } });
+  routes['PUT /api/admin/role-assignments'] = () => ({ body: {success:true} });
   const screen = await open('users');
   await press(screen, 'user-add');
   await type(screen, 'user-email', 'new.sample@example.com');
-  await press(screen, 'user-folder-folder-b');
+  await press(screen, 'user-role-role-b');
   await save(screen);
-  expect(sent('POST /api/admin/users')[0].body).toEqual({ email: 'new.sample@example.com', displayName: null, isAdmin: false, allowedFolderIds: ['folder-b'] });
+  expect(sent('POST /api/admin/users')[0].body).toEqual({ email: 'new.sample@example.com', displayName: null, isAdmin: false });
+  expect(sent('PUT /api/admin/role-assignments')[0].body).toEqual({ principalKind:'user',principalId:'new-user',roleIds:['role-b'] });
   expect(sent('GET /api/admin/users').length).toBeGreaterThan(1);
 
   const path = `PATCH /api/admin/users/${encodeURIComponent('sample.user@example.com')}`;
@@ -140,10 +142,11 @@ test('사용자 새로 만들기와 편집의 요청 본문, 관리자 켜기의
   expect(screen.queryByTestId('user-email')).toBeNull();
   await press(screen, 'user-row-sample.user@example.com');
   await flip(screen, 'user-admin', true);
-  expect(screen.getByTestId('user-folder-folder-b').props.accessibilityState).toMatchObject({ checked: false, disabled: true });
-  await press(screen, 'user-folder-folder-b');
+  expect(screen.getByTestId('user-role-role-b').props.accessibilityState).toMatchObject({ checked: false, disabled: true });
+  await press(screen, 'user-role-role-b');
   await save(screen);
-  expect(sent(path)[0].body).toEqual({ displayName: 'Sample User', isAdmin: true, allowedFolderIds: ['folder-a'] });
+  expect(sent(path)[0].body).toEqual({ displayName: 'Sample User', isAdmin: true });
+  expect(sent('PUT /api/admin/role-assignments')).toHaveLength(1);
   expect(within(screen.getByTestId('user-editor-result')).getByText('At least one admin user is required')).toBeTruthy();
 });
 
@@ -207,4 +210,13 @@ test.each([
   await press(screen, 'storage-board-check');
   expect(sent(`POST ${BOARD}/check`)).toHaveLength(1);
   expect(within(screen.getByTestId('storage-board-result')).getByText(text)).toBeTruthy();
+});
+
+test('사용자에게 직접 부여한 역할을 제거한다', async () => {
+  routes['PUT /api/admin/role-assignments'] = () => ({ body: {success:true} });
+  const screen = await open('users');
+  await press(screen, 'user-row-sample.user@example.com');
+  await press(screen, 'user-role-role-a');
+  await save(screen);
+  expect(sent('PUT /api/admin/role-assignments')[0].body).toEqual({ principalKind:'user',principalId:'user-a',roleIds:[] });
 });

@@ -350,6 +350,7 @@ async function requireFolderAccess(
   await options.accessProvider?.requireFolderAccess({
     request,
     folderId,
+    action:"edit",
     accessEmail: accessEmailFromCallerInfo(callerInfo),
   });
 }

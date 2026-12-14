@@ -41,10 +41,10 @@ export class OutboundWebhookRepository {
     const at = this.now();
     const rows = await sql<WebhookSubscriptionRow[]>`
       INSERT INTO webhook_subscriptions (
-        id, owner_email, label, target_session_id, event_types, url, signing_secret,
+        id, owner_user_id, owner_email, label, target_session_id, event_types, url, signing_secret,
         cursor_event_id, created_at, updated_at
       ) VALUES (
-        ${randomUUID()}, ${input.ownerEmail}, ${input.label}, ${input.targetSessionId},
+        ${randomUUID()}, (SELECT id FROM users WHERE email=${input.ownerEmail}), ${input.ownerEmail}, ${input.label}, ${input.targetSessionId},
         ${sql.array([...input.eventTypes])}::text[], ${input.url}, ${input.signingSecret},
         COALESCE(
           (SELECT last_event_id FROM sessions WHERE session_id = ${input.targetSessionId}), 0

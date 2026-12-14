@@ -49,10 +49,10 @@ const folders = () => state() === 'users-many-folders' ? manyFolders() : [
 ];
 let users: DashboardUser[] | null = null;
 const userList = (): DashboardUser[] => users ??= [
-  { email: 'sample.admin@example.com', displayName: '공개 예시 관리자', isAdmin: true, allowedFolderIds: [] },
-  { email: state() === 'users-long' ? `${longToken}@example.com` : 'sample.member@example.com',
-    displayName: state() === 'users-long' ? longToken : '공개 예시 구성원', isAdmin: false, allowedFolderIds: ['sample-folder-design', 'sample-folder-build', 'sample-folder-removed'] },
-  { email: 'sample.guest@example.com', displayName: null, isAdmin: false, allowedFolderIds: [] },
+  { id: 'sample-3001', email: 'sample.admin@example.com', displayName: '공개 예시 관리자', isAdmin: true, roleIds: [] },
+  { id:'sample-member', email: state() === 'users-long' ? `${longToken}@example.com` : 'sample.member@example.com',
+    displayName: state() === 'users-long' ? longToken : '공개 예시 구성원', isAdmin: false, roleIds: ['sample-folder-design', 'sample-folder-build', 'sample-folder-removed'] },
+  { id: 'sample-3362', email: 'sample.guest@example.com', displayName: null, isAdmin: false, roleIds: [] },
 ];
 
 const stored: Record<StoragePurpose, StorageSettings> = {
@@ -75,8 +75,9 @@ export const recordsSettingsFixtures = {
   getAdminUsers: async (): Promise<AdminUsers> => {
     await read('users');
     failOnce('users-error', () => detail(403, 'Admin access required'));
-    return { users: state() === 'users-empty' ? [] : userList(), folders: folders() };
+    return { users: state() === 'users-empty' ? [] : userList(), roles: folders() };
   },
+  assignUserRoles: async (id:string, roleIds:string[]) => { users=userList().map(u=>u.id===id?{...u,roleIds}:u); return {success:true}; },
   createAdminUser: async (input: DashboardUser) => {
     if (state() === 'users-save-error') throw detail(400, 'User already exists');
     users = [...userList(), input];
@@ -84,7 +85,7 @@ export const recordsSettingsFixtures = {
   },
   updateAdminUser: async (email: string, input: DashboardUserWrite) => {
     if (state() === 'users-save-error') throw detail(400, 'At least one admin user is required');
-    users = userList().map(item => item.email === email ? { email, ...input } : item);
+    users = userList().map(item => item.email === email ? { ...item, ...input } : item);
     return { user: { email, ...input } };
   },
   deleteAdminUser: async (email: string) => {

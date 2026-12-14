@@ -164,10 +164,10 @@ export class ExternalAccessGrantRepository {
     const key = buildExternalAccessKey(id, input.kind);
     const rows = await this.options.sql<ExternalAccessGrantSummary[]>`
       INSERT INTO external_access_grants (
-        id, kind, owner_email, label, target_session_id, permissions,
+        id, kind, owner_user_id, owner_email, label, target_session_id, permissions,
         auth_mode, key_hash, signing_secret, preamble, expires_at, created_at
       ) VALUES (
-        ${id}, ${input.kind}, ${input.ownerEmail}, ${input.label},
+        ${id}, ${input.kind}, (SELECT id FROM users WHERE email=${input.ownerEmail}), ${input.ownerEmail}, ${input.label},
         ${input.targetSessionId}, ${[...input.permissions]}::TEXT[],
         'key', ${hashExternalAccessKey(key)}, NULL, ${input.preamble ?? null},
         ${expiresAt}, ${now}
@@ -216,10 +216,10 @@ export class ExternalAccessGrantRepository {
       : null;
     const rows = await this.options.sql<ExternalAccessGrantSummary[]>`
       INSERT INTO external_access_grants (
-        id, kind, owner_email, label, target_session_id, permissions,
+        id, kind, owner_user_id, owner_email, label, target_session_id, permissions,
         auth_mode, key_hash, signing_secret, preamble, expires_at, created_at
       ) VALUES (
-        ${id}, 'inbound_webhook', ${input.ownerEmail}, ${input.label},
+        ${id}, 'inbound_webhook', (SELECT id FROM users WHERE email=${input.ownerEmail}), ${input.ownerEmail}, ${input.label},
         ${input.targetSessionId}, ${["send", "read_own"]}::TEXT[],
         ${input.authMode}, ${key === null ? null : hashExternalAccessKey(key)},
         ${signingSecret}, ${storedPreamble}, ${expiresAt}, ${now}

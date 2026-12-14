@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import Fastify, { type FastifyRequest } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { isBoardFolderAllowed, normalizeBoardAccess } from "../src/board/board_access.js";
+import { folderPolicy, isBoardFolderAllowed, normalizeBoardAccess } from "../src/board/board_access.js";
 import { createLocalOwnerEnsurer, warnWhenProductionHasNoLogin } from "../src/auth/first_login_access.js";
 import { registerAuthRoutes } from "../src/auth/auth_routes.js";
 import { registerPageBrowserRoutes } from "../src/page/page_browser_routes.js";
@@ -233,8 +233,17 @@ describe("existing non-admin folder access", () => {
 
   it.each(rows)("preserves allowed folders $setup", async ({ setup, request, expected }) => {
     await database.sql`DELETE FROM users WHERE email = 'member@example.test'`;
-    await database.sql`INSERT INTO users (email, is_admin, allowed_folder_ids)
-      VALUES ('member@example.test', false, ${setup}::text[])`;
+    await database.sql`INSERT INTO users (email) VALUES ('member@example.test')`;
+    for (const f of folders) await database.sql`INSERT INTO folders(id,name,parent_folder_id,created_by_user_id)
+      SELECT ${f.id},${f.name},${f.parentFolderId},id FROM users WHERE email='owner@local' ON CONFLICT DO NOTHING`;
+    if (setup.length) {
+      await database.sql`INSERT INTO roles(name,migration_owner_user_id) SELECT 'Migrated',id FROM users WHERE email='member@example.test'`;
+      await database.sql`INSERT INTO role_entries(role_id,resource_kind,resource_id,level)
+        SELECT id,'folder',${setup[0]!},'manage' FROM roles WHERE name='Migrated'`;
+    }
+    await database.sql`INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT r.id,'user',u.id FROM users u, roles r WHERE u.email='member@example.test'
+        AND (r.migration_owner_user_id=u.id OR (${!setup.length} AND r.system_key='default_users'))`;
     const repository = createLiveAdminUsersRepository({
       sqlResolver: { resolveSql: async () => database.sql } as never,
     });
@@ -244,6 +253,8 @@ describe("existing non-admin folder access", () => {
       jwt: { issueToken: async () => "unused", verifyToken: async () => ({ email: "member@example.test" }) },
     });
     const access = await provider.resolveAccess({ headers: { cookie: "soul_dashboard_auth=test" } } as FastifyRequest);
+    expect(folderPolicy(access)?.allows("parent","manage")).toBe(true);
+    expect(folderPolicy(access)?.allows(null,"manage")).toBe(!setup.length);
     expect(request.map(id => isBoardFolderAllowed(normalizeBoardAccess(access), folders, id))).toEqual(expected);
     const app = Fastify();
     registerFolderRoutes(app, { nodeCredentials: null, accessProvider: provider,

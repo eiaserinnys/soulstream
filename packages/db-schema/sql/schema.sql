@@ -1524,74 +1524,12 @@ SET total_docs = EXCLUDED.total_docs,
 -- NOTE: 인자 시그니처 변경 시 기존 overload를 DROP하지 않으면 운영 DB에 구시그니처가 남는다.
 DROP FUNCTION IF EXISTS session_register(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TEXT);
 DROP FUNCTION IF EXISTS session_register(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TEXT, BOOLEAN);
-CREATE OR REPLACE FUNCTION session_register(
-    p_session_id        TEXT,
-    p_node_id           TEXT,
-    p_agent_id          TEXT,
-    p_claude_session_id TEXT,
-    p_session_type      TEXT,
-    p_prompt            TEXT,
-    p_client_id         TEXT,
-    p_status            TEXT,
-    p_created_at        TIMESTAMPTZ,
-    p_updated_at        TIMESTAMPTZ,
-    p_caller_session_id TEXT DEFAULT NULL,
-    p_notify_completion BOOLEAN DEFAULT TRUE
-) RETURNS void LANGUAGE sql AS $$
-    INSERT INTO sessions (
-        session_id, node_id, agent_id, claude_session_id,
-        session_type, prompt, client_id, status,
-        created_at, updated_at, caller_session_id, notify_completion
-    ) VALUES (
-        p_session_id, p_node_id, p_agent_id, p_claude_session_id,
-        p_session_type, p_prompt, p_client_id, p_status,
-        p_created_at, p_updated_at, p_caller_session_id, COALESCE(p_notify_completion, TRUE)
-    );
-$$;
 
 
--- Additive model-preset-aware registration. The trailing DEFAULT keeps older
--- 17-argument positional callers resolving against this single signature.
+
 DROP FUNCTION IF EXISTS session_register_with_model_preset(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TEXT, BOOLEAN, BOOLEAN, TEXT, TEXT, TEXT, TEXT);
 DROP FUNCTION IF EXISTS session_register_with_model_preset(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TEXT, BOOLEAN, BOOLEAN, TEXT, TEXT, TEXT, TEXT, TEXT);
-CREATE OR REPLACE FUNCTION session_register_with_model_preset(
-    p_session_id             TEXT,
-    p_node_id                TEXT,
-    p_agent_id               TEXT,
-    p_claude_session_id      TEXT,
-    p_session_type           TEXT,
-    p_prompt                 TEXT,
-    p_client_id              TEXT,
-    p_status                 TEXT,
-    p_created_at             TIMESTAMPTZ,
-    p_updated_at             TIMESTAMPTZ,
-    p_caller_session_id      TEXT,
-    p_notify_completion      BOOLEAN,
-    p_review_required        BOOLEAN,
-    p_review_state           TEXT,
-    p_predecessor_session_id TEXT,
-    p_model_preset           TEXT,
-    p_model                  TEXT,
-    -- Appended last, with a default, so pre-existing 17-argument callers keep
-    -- working during a rolling deploy.
-    p_reasoning_effort       TEXT DEFAULT NULL
-) RETURNS void LANGUAGE sql AS $$
-    INSERT INTO sessions (
-        session_id, node_id, agent_id, claude_session_id,
-        session_type, prompt, client_id, status,
-        created_at, updated_at, caller_session_id, notify_completion,
-        review_required, review_state, predecessor_session_id,
-        model_preset, model, reasoning_effort
-    ) VALUES (
-        p_session_id, p_node_id, p_agent_id, p_claude_session_id,
-        p_session_type, p_prompt, p_client_id, p_status,
-        p_created_at, p_updated_at, p_caller_session_id,
-        COALESCE(p_notify_completion, TRUE),
-        COALESCE(p_review_required, FALSE),
-        COALESCE(p_review_state, 'not_required'),
-        p_predecessor_session_id, p_model_preset, p_model, p_reasoning_effort
-    );
-$$;
+
 
 CREATE OR REPLACE FUNCTION session_acknowledge_review(
     p_session_id TEXT,
@@ -1995,6 +1933,10 @@ BEGIN
     IF p_filters IS NOT NULL AND p_filters ? 'session_type' THEN
         q := q || ' AND session_type = ' || quote_literal(p_filters->>'session_type');
     END IF;
+    IF p_filters ? 'visible_folder_ids' THEN
+        q := q || format(' AND COALESCE(s.folder_id, '''') = ANY(%L::text[])',
+          ARRAY(SELECT jsonb_array_elements_text(p_filters->'visible_folder_ids')));
+    END IF;
     IF p_filters IS NOT NULL AND p_filters ? 'folder_id' THEN
         q := q || ' AND s.folder_id = ' || quote_literal(p_filters->>'folder_id');
     END IF;
@@ -2083,6 +2025,10 @@ DECLARE
 BEGIN
     IF p_filters IS NOT NULL AND p_filters ? 'session_type' THEN
         q := q || ' AND session_type = ' || quote_literal(p_filters->>'session_type');
+    END IF;
+    IF p_filters ? 'visible_folder_ids' THEN
+        q := q || format(' AND COALESCE(s.folder_id, '''') = ANY(%L::text[])',
+          ARRAY(SELECT jsonb_array_elements_text(p_filters->'visible_folder_ids')));
     END IF;
     IF p_filters IS NOT NULL AND p_filters ? 'folder_id' THEN
         q := q || ' AND s.folder_id = ' || quote_literal(p_filters->>'folder_id');
@@ -2628,7 +2574,7 @@ CREATE OR REPLACE FUNCTION event_search(
     p_session_ids TEXT[] DEFAULT NULL,
     p_limit       INTEGER DEFAULT 50,
     p_event_types TEXT[] DEFAULT NULL,
-    p_allowed_folder_ids TEXT[] DEFAULT NULL,
+    p_visible_folder_ids TEXT[] DEFAULT NULL,
     p_per_session_limit INTEGER DEFAULT NULL,
     p_prefix_limit INTEGER DEFAULT 0,
     p_node_id TEXT DEFAULT NULL,
@@ -2689,8 +2635,8 @@ CREATE OR REPLACE FUNCTION event_search(
         JOIN sessions scoped_session ON scoped_session.session_id = e.session_id
         WHERE p_session_ids IS NOT NULL
           AND e.session_id = ANY(p_session_ids)
-          AND (p_allowed_folder_ids IS NULL
-               OR scoped_session.folder_id = ANY(p_allowed_folder_ids))
+          AND (p_visible_folder_ids IS NULL
+               OR COALESCE(scoped_session.folder_id, '') = ANY(p_visible_folder_ids))
           AND (p_node_id IS NULL OR scoped_session.node_id = p_node_id)
           AND (p_statuses IS NULL OR scoped_session.status = ANY(p_statuses))
           AND (p_updated_after IS NULL OR scoped_session.updated_at >= p_updated_after)
@@ -2824,8 +2770,8 @@ CREATE OR REPLACE FUNCTION event_search(
         FROM scored_postings posting
         JOIN sessions scoped_session ON scoped_session.session_id=posting.session_id
         WHERE TRUE
-          AND (p_allowed_folder_ids IS NULL
-               OR scoped_session.folder_id = ANY(p_allowed_folder_ids))
+          AND (p_visible_folder_ids IS NULL
+               OR COALESCE(scoped_session.folder_id, '') = ANY(p_visible_folder_ids))
           AND (p_node_id IS NULL OR scoped_session.node_id = p_node_id)
           AND (p_statuses IS NULL OR scoped_session.status = ANY(p_statuses))
           AND (p_updated_after IS NULL OR scoped_session.updated_at >= p_updated_after)
@@ -2914,8 +2860,8 @@ CREATE OR REPLACE FUNCTION event_search(
         FROM global_prefix_postings posting
         JOIN sessions scoped_session ON scoped_session.session_id=posting.session_id
         WHERE TRUE
-          AND (p_allowed_folder_ids IS NULL
-               OR scoped_session.folder_id = ANY(p_allowed_folder_ids))
+          AND (p_visible_folder_ids IS NULL
+               OR COALESCE(scoped_session.folder_id, '') = ANY(p_visible_folder_ids))
           AND (p_node_id IS NULL OR scoped_session.node_id = p_node_id)
           AND (p_statuses IS NULL OR scoped_session.status = ANY(p_statuses))
           AND (p_updated_after IS NULL OR scoped_session.updated_at >= p_updated_after)
@@ -2980,7 +2926,7 @@ CREATE OR REPLACE FUNCTION session_id_search(
     p_query       TEXT,
     p_event_types TEXT[] DEFAULT NULL,
     p_limit       INTEGER DEFAULT 50,
-    p_allowed_folder_ids TEXT[] DEFAULT NULL,
+    p_visible_folder_ids TEXT[] DEFAULT NULL,
     p_node_id TEXT DEFAULT NULL,
     p_statuses TEXT[] DEFAULT NULL,
     p_updated_after TIMESTAMPTZ DEFAULT NULL,
@@ -2999,8 +2945,8 @@ CREATE OR REPLACE FUNCTION session_id_search(
         SELECT s.session_id
         FROM sessions s
         WHERE s.session_id ILIKE '%' || p_query || '%'
-          AND (p_allowed_folder_ids IS NULL
-               OR s.folder_id = ANY(p_allowed_folder_ids))
+          AND (p_visible_folder_ids IS NULL
+               OR COALESCE(s.folder_id, '') = ANY(p_visible_folder_ids))
           AND (p_node_id IS NULL OR s.node_id = p_node_id)
           AND (p_statuses IS NULL OR s.status = ANY(p_statuses))
           AND (p_updated_after IS NULL OR s.updated_at >= p_updated_after)
@@ -3042,15 +2988,7 @@ $$;
 -- 폴더 도메인 ----------------------------------------------------
 
 -- 22. folder_create
-CREATE OR REPLACE FUNCTION folder_create(
-    p_id         TEXT,
-    p_name       TEXT,
-    p_sort_order INTEGER DEFAULT 0,
-    p_parent_folder_id TEXT DEFAULT NULL
-) RETURNS void LANGUAGE sql AS $$
-    INSERT INTO folders (id, name, sort_order, parent_folder_id)
-    VALUES (p_id, p_name, p_sort_order, p_parent_folder_id);
-$$;
+
 
 -- 23. folder_update
 CREATE OR REPLACE FUNCTION folder_update(
@@ -3320,135 +3258,7 @@ $$;
 -- 29b. board_seed_items
 DROP FUNCTION IF EXISTS board_seed_items();
 DROP FUNCTION IF EXISTS board_seed_items(TEXT, TEXT);
-CREATE OR REPLACE FUNCTION board_seed_items(p_folder_id TEXT)
-RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-    IF NULLIF(BTRIM(p_folder_id), '') IS NULL THEN
-        RAISE EXCEPTION 'board container id must not be empty';
-    END IF;
 
-    PERFORM pg_advisory_xact_lock(hashtext('soulstream:board_items')::bigint);
-
-    -- Reconcile primary membership against the folder owner.
-    DELETE FROM board_items bi
-    WHERE bi.item_type = 'session'
-      AND bi.folder_id = p_folder_id
-      AND (
-          NOT EXISTS (
-              SELECT 1 FROM sessions s
-              WHERE s.session_id = bi.item_id
-          )
-          OR (
-              bi.membership_kind = 'primary'
-              AND NOT EXISTS (
-                  SELECT 1 FROM sessions s
-                  WHERE s.session_id = bi.item_id
-                    AND s.folder_id = bi.folder_id
-              )
-          )
-      );
-
-    DELETE FROM board_items bi
-    WHERE bi.item_type = 'subfolder' AND bi.membership_kind = 'primary'
-      AND bi.folder_id = p_folder_id
-      AND NOT EXISTS (
-          SELECT 1 FROM folders f
-          WHERE f.id = bi.item_id
-            AND f.parent_folder_id = bi.folder_id
-      );
-
-    DELETE FROM board_items bi
-    WHERE bi.item_type = 'markdown'
-      AND bi.folder_id = p_folder_id
-      AND NOT EXISTS (
-          SELECT 1 FROM markdown_documents d
-          WHERE d.id = bi.item_id
-      );
-
-    DELETE FROM board_items bi
-    WHERE bi.item_type = 'asset'
-      AND bi.folder_id = p_folder_id
-      AND NOT EXISTS (
-          SELECT 1 FROM file_assets fa
-          WHERE fa.id = bi.item_id
-      );
-
-    DELETE FROM board_items bi
-    WHERE bi.item_type = 'custom_view'
-      AND bi.folder_id = p_folder_id
-      AND NOT EXISTS (
-          SELECT 1 FROM board_custom_views cv
-          WHERE cv.id = bi.item_id
-      );
-
-    WITH candidates AS (
-        SELECT
-            s.folder_id AS folder_id,
-            'session'::TEXT AS item_type,
-            s.session_id AS item_id,
-            ('session:' || s.session_id)::TEXT AS board_item_id,
-            COALESCE(
-                CASE
-                    WHEN s.last_message ? 'timestamp' AND s.last_message->>'timestamp' <> ''
-                    THEN (s.last_message->>'timestamp')::TIMESTAMPTZ
-                    ELSE NULL
-                END,
-                s.updated_at,
-                s.created_at,
-                NOW()
-            ) AS activity_at,
-            s.session_id AS tie_breaker
-        FROM sessions s
-        WHERE s.folder_id = p_folder_id
-          AND NOT EXISTS (
-              SELECT 1 FROM board_items existing_primary
-              WHERE existing_primary.item_type = 'session'
-                AND existing_primary.item_id = s.session_id
-                AND existing_primary.membership_kind = 'primary'
-          )
-        UNION ALL
-        SELECT
-            f.parent_folder_id AS folder_id,
-            'subfolder'::TEXT AS item_type,
-            f.id AS item_id,
-            ('subfolder:' || f.id)::TEXT AS board_item_id,
-            COALESCE(f.created_at, NOW()) AS activity_at,
-            f.name AS tie_breaker
-        FROM folders f
-        WHERE f.parent_folder_id = p_folder_id AND f.archived = FALSE
-    ),
-    numbered AS (
-        SELECT
-            *,
-            ROW_NUMBER() OVER (
-                PARTITION BY folder_id
-                ORDER BY activity_at DESC, item_type ASC, tie_breaker ASC
-            ) - 1 AS item_index
-        FROM candidates
-    )
-    INSERT INTO board_items (
-        id,
-        folder_id,
-        membership_kind,
-        item_type,
-        item_id,
-        x,
-        y,
-        metadata
-    )
-    SELECT
-        board_item_id,
-        folder_id,
-        'primary'::TEXT,
-        item_type,
-        item_id,
-        ((item_index % 4) * 280)::DOUBLE PRECISION,
-        (FLOOR(item_index / 4) * 160)::DOUBLE PRECISION,
-        '{}'::jsonb
-    FROM numbered
-    ON CONFLICT DO NOTHING;
-END;
-$$;
 
 -- 29c. board_item_get_all
 -- RETURNS TABLE 시그니처가 바뀌면 CREATE OR REPLACE가 기존 DB에서 실패한다
@@ -3543,7 +3353,6 @@ CREATE TABLE IF NOT EXISTS users (
     disabled BOOLEAN NOT NULL DEFAULT FALSE,
     display_name TEXT,
     is_admin BOOLEAN NOT NULL DEFAULT FALSE,
-    allowed_folder_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by TEXT
 );
@@ -3653,7 +3462,7 @@ CREATE TABLE IF NOT EXISTS cards (
     assignee_kind        TEXT CHECK (assignee_kind IN ('agent','human','session')),
     assignee_agent_id    TEXT,
     assignee_session_id  TEXT REFERENCES sessions(session_id) ON DELETE SET NULL,
-    assignee_user_id     TEXT,
+    assignee_user_id     UUID REFERENCES users(id) ON DELETE RESTRICT,
     status               TEXT NOT NULL DEFAULT 'todo'
                            CHECK (status IN ('todo','queued','blocked','running','awaiting_verification','supervisor_review','review','on_hold','done','cancelled')),
     status_changed_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -5183,19 +4992,255 @@ CREATE TABLE IF NOT EXISTS role_assignments (
 CREATE UNIQUE INDEX IF NOT EXISTS role_root ON role_entries(role_id) WHERE resource_kind='folder_root';
 CREATE UNIQUE INDEX IF NOT EXISTS role_folder ON role_entries(role_id,resource_id) WHERE resource_kind='folder';
 
-ALTER TABLE sessions ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE folders ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE cards ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE markdown_documents ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE board_items ADD COLUMN IF NOT EXISTS created_by_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE recurring_jobs ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE webhook_subscriptions ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE external_agents ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE external_access_grants ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE cards ADD COLUMN IF NOT EXISTS assignee_user_uuid UUID REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS created_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE folders ADD COLUMN IF NOT EXISTS created_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS created_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE markdown_documents ADD COLUMN IF NOT EXISTS created_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE board_items ADD COLUMN IF NOT EXISTS created_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE recurring_jobs ADD COLUMN IF NOT EXISTS owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE webhook_subscriptions ADD COLUMN IF NOT EXISTS owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE external_agents ADD COLUMN IF NOT EXISTS owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE external_access_grants ADD COLUMN IF NOT EXISTS owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT;
 
 INSERT INTO roles(name,system_key) VALUES ('admin','admin'),('default_users','default_users')
 ON CONFLICT (system_key) DO NOTHING;
 INSERT INTO role_entries(role_id,resource_kind,level)
 SELECT id,'folder_root','manage' FROM roles WHERE system_key='default_users'
 ON CONFLICT DO NOTHING;
+
+-- Non-interactive creation may have only a calling session or predecessor.
+CREATE OR REPLACE FUNCTION creation_owner(actor_email TEXT, caller TEXT, predecessor TEXT DEFAULT NULL)
+RETURNS UUID LANGUAGE sql STABLE AS $$
+  SELECT COALESCE(
+    (SELECT user_id FROM user_email_aliases WHERE email=lower(btrim(actor_email))),
+    (SELECT id FROM users WHERE email=lower(btrim(actor_email))),
+    (SELECT created_by_user_id FROM sessions WHERE session_id=caller),
+    (SELECT created_by_user_id FROM sessions WHERE session_id=predecessor),
+    (SELECT id FROM users WHERE is_admin ORDER BY created_at,id LIMIT 1)
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION session_register(
+    p_session_id        TEXT,
+    p_node_id           TEXT,
+    p_agent_id          TEXT,
+    p_claude_session_id TEXT,
+    p_session_type      TEXT,
+    p_prompt            TEXT,
+    p_client_id         TEXT,
+    p_status            TEXT,
+    p_created_at        TIMESTAMPTZ,
+    p_updated_at        TIMESTAMPTZ,
+    p_caller_session_id TEXT DEFAULT NULL,
+    p_notify_completion BOOLEAN DEFAULT TRUE
+) RETURNS void LANGUAGE sql AS $$
+    INSERT INTO sessions (
+        session_id, node_id, agent_id, claude_session_id,
+        session_type, prompt, client_id, status,
+        created_at, updated_at, caller_session_id, notify_completion, created_by_user_id
+    ) VALUES (
+        p_session_id, p_node_id, p_agent_id, p_claude_session_id,
+        p_session_type, p_prompt, p_client_id, p_status,
+        p_created_at, p_updated_at, p_caller_session_id, COALESCE(p_notify_completion, TRUE), creation_owner(NULL,p_caller_session_id)
+    );
+$$;
+DROP FUNCTION IF EXISTS session_register_with_model_preset(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TEXT, BOOLEAN, BOOLEAN, TEXT, TEXT, TEXT, TEXT, TEXT);
+
+CREATE OR REPLACE FUNCTION session_register_with_model_preset(
+    p_session_id             TEXT,
+    p_node_id                TEXT,
+    p_agent_id               TEXT,
+    p_claude_session_id      TEXT,
+    p_session_type           TEXT,
+    p_prompt                 TEXT,
+    p_client_id              TEXT,
+    p_status                 TEXT,
+    p_created_at             TIMESTAMPTZ,
+    p_updated_at             TIMESTAMPTZ,
+    p_caller_session_id      TEXT,
+    p_notify_completion      BOOLEAN,
+    p_review_required        BOOLEAN,
+    p_review_state           TEXT,
+    p_predecessor_session_id TEXT,
+    p_model_preset           TEXT,
+    p_model                  TEXT,
+    -- Appended last, with a default, so pre-existing 17-argument callers keep
+    -- working during a rolling deploy.
+    p_reasoning_effort       TEXT DEFAULT NULL,
+    p_actor_email            TEXT DEFAULT NULL
+) RETURNS void LANGUAGE sql AS $$
+    INSERT INTO sessions (
+        session_id, node_id, agent_id, claude_session_id,
+        session_type, prompt, client_id, status,
+        created_at, updated_at, caller_session_id, notify_completion,
+        review_required, review_state, predecessor_session_id,
+        model_preset, model, reasoning_effort, created_by_user_id
+    ) VALUES (
+        p_session_id, p_node_id, p_agent_id, p_claude_session_id,
+        p_session_type, p_prompt, p_client_id, p_status,
+        p_created_at, p_updated_at, p_caller_session_id,
+        COALESCE(p_notify_completion, TRUE),
+        COALESCE(p_review_required, FALSE),
+        COALESCE(p_review_state, 'not_required'),
+        p_predecessor_session_id, p_model_preset, p_model, p_reasoning_effort,
+        creation_owner(p_actor_email,p_caller_session_id,p_predecessor_session_id)
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION folder_create(
+    p_id         TEXT,
+    p_name       TEXT,
+    p_sort_order INTEGER DEFAULT 0,
+    p_parent_folder_id TEXT DEFAULT NULL
+) RETURNS void LANGUAGE sql AS $$
+    INSERT INTO folders (id, name, sort_order, parent_folder_id, created_by_user_id)
+    VALUES (p_id, p_name, p_sort_order, p_parent_folder_id, creation_owner(NULL,NULL));
+$$;
+
+CREATE OR REPLACE FUNCTION board_seed_items(p_folder_id TEXT)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    IF NULLIF(BTRIM(p_folder_id), '') IS NULL THEN
+        RAISE EXCEPTION 'board container id must not be empty';
+    END IF;
+
+    PERFORM pg_advisory_xact_lock(hashtext('soulstream:board_items')::bigint);
+
+    -- Reconcile primary membership against the folder owner.
+    DELETE FROM board_items bi
+    WHERE bi.item_type = 'session'
+      AND bi.folder_id = p_folder_id
+      AND (
+          NOT EXISTS (
+              SELECT 1 FROM sessions s
+              WHERE s.session_id = bi.item_id
+          )
+          OR (
+              bi.membership_kind = 'primary'
+              AND NOT EXISTS (
+                  SELECT 1 FROM sessions s
+                  WHERE s.session_id = bi.item_id
+                    AND s.folder_id = bi.folder_id
+              )
+          )
+      );
+
+    DELETE FROM board_items bi
+    WHERE bi.item_type = 'subfolder' AND bi.membership_kind = 'primary'
+      AND bi.folder_id = p_folder_id
+      AND NOT EXISTS (
+          SELECT 1 FROM folders f
+          WHERE f.id = bi.item_id
+            AND f.parent_folder_id = bi.folder_id
+      );
+
+    DELETE FROM board_items bi
+    WHERE bi.item_type = 'markdown'
+      AND bi.folder_id = p_folder_id
+      AND NOT EXISTS (
+          SELECT 1 FROM markdown_documents d
+          WHERE d.id = bi.item_id
+      );
+
+    DELETE FROM board_items bi
+    WHERE bi.item_type = 'asset'
+      AND bi.folder_id = p_folder_id
+      AND NOT EXISTS (
+          SELECT 1 FROM file_assets fa
+          WHERE fa.id = bi.item_id
+      );
+
+    DELETE FROM board_items bi
+    WHERE bi.item_type = 'custom_view'
+      AND bi.folder_id = p_folder_id
+      AND NOT EXISTS (
+          SELECT 1 FROM board_custom_views cv
+          WHERE cv.id = bi.item_id
+      );
+
+    WITH candidates AS (
+        SELECT
+            s.folder_id AS folder_id, s.created_by_user_id,
+            'session'::TEXT AS item_type,
+            s.session_id AS item_id,
+            ('session:' || s.session_id)::TEXT AS board_item_id,
+            COALESCE(
+                CASE
+                    WHEN s.last_message ? 'timestamp' AND s.last_message->>'timestamp' <> ''
+                    THEN (s.last_message->>'timestamp')::TIMESTAMPTZ
+                    ELSE NULL
+                END,
+                s.updated_at,
+                s.created_at,
+                NOW()
+            ) AS activity_at,
+            s.session_id AS tie_breaker
+        FROM sessions s
+        WHERE s.folder_id = p_folder_id
+          AND NOT EXISTS (
+              SELECT 1 FROM board_items existing_primary
+              WHERE existing_primary.item_type = 'session'
+                AND existing_primary.item_id = s.session_id
+                AND existing_primary.membership_kind = 'primary'
+          )
+        UNION ALL
+        SELECT
+            f.parent_folder_id AS folder_id, f.created_by_user_id,
+            'subfolder'::TEXT AS item_type,
+            f.id AS item_id,
+            ('subfolder:' || f.id)::TEXT AS board_item_id,
+            COALESCE(f.created_at, NOW()) AS activity_at,
+            f.name AS tie_breaker
+        FROM folders f
+        WHERE f.parent_folder_id = p_folder_id AND f.archived = FALSE
+    ),
+    numbered AS (
+        SELECT
+            *,
+            ROW_NUMBER() OVER (
+                PARTITION BY folder_id
+                ORDER BY activity_at DESC, item_type ASC, tie_breaker ASC
+            ) - 1 AS item_index
+        FROM candidates
+    )
+    INSERT INTO board_items (
+        id,
+        folder_id,
+        membership_kind,
+        item_type,
+        item_id,
+        x,
+        y,
+        metadata, created_by_user_id
+    )
+    SELECT
+        board_item_id,
+        folder_id,
+        'primary'::TEXT,
+        item_type,
+        item_id,
+        ((item_index % 4) * 280)::DOUBLE PRECISION,
+        (FLOOR(item_index / 4) * 160)::DOUBLE PRECISION,
+        '{}'::jsonb, created_by_user_id
+    FROM numbered
+    ON CONFLICT DO NOTHING;
+END;
+$$;
+
+-- Keep the protected Admin assignment consistent with existing admin controls
+-- and the installation owner's first login.
+CREATE OR REPLACE FUNCTION sync_admin_assignment() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.is_admin THEN
+    INSERT INTO role_assignments(role_id,principal_kind,principal_id)
+      SELECT id,'user',NEW.id FROM roles WHERE system_key='admin'
+      ON CONFLICT DO NOTHING;
+  ELSE
+    DELETE FROM role_assignments a USING roles r
+      WHERE r.id=a.role_id AND r.system_key='admin' AND a.principal_kind='user' AND a.principal_id=NEW.id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE OR REPLACE TRIGGER sync_admin_assignment AFTER INSERT OR UPDATE OF is_admin ON users
+FOR EACH ROW EXECUTE FUNCTION sync_admin_assignment();

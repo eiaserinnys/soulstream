@@ -966,6 +966,7 @@ export async function createLiveProductionApplication(
   const cardExecutionOwnerResolver = new FolderContentSqlResolver(sqlResolver);
   const cardExecutionOwnerRepository = new CardDispatchRepository(() => cardExecutionOwnerResolver.resolveSql());
   const resolveSessionOwner = createSessionOwnerResolver({
+    findOwnerEmail: async id => (await (await sqlResolver.resolveSql())<{email:string}[]>`SELECT email FROM users WHERE id=${id}`)[0]?.email ?? null,
     getSession: async id => (await persistenceRepositoryProvider()).sessionReads.getSession(id),
     findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
     resolveOwnerAlias: createUserEmailRepository(sqlResolver).resolveOwnerEmail,
@@ -2152,11 +2153,13 @@ export function buildProductionRouteOptions({
       ...(cardServiceProvider ? {
         uploadCardCommentAttachment: createCardCommentAttachmentUploader(
           providers.attachmentRoutes, { defaultNodeId: defaultExecutionNodeId }),
-        sendCardSessionMessage: (request, sessionId, body) =>
-          executeSessionIntervention({
+        sendCardSessionMessage: async (request, sessionId, body) => {
+          await sessionRequestAccess.requireSessionAccess({request,sessionId});
+          return executeSessionIntervention({
             ...providers.runtime.sessionActionCommandRoutes,
             ...(uploadInlineAttachment === undefined ? {} : { uploadInlineAttachment }),
-          }, request, sessionId, body),
+          }, request, sessionId, body);
+        },
       } : {}),
       authBearerToken: config.authBearerToken,
       ...(folderProjectIdentityService

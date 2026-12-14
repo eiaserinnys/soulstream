@@ -27,7 +27,6 @@ const adaUser: AdminDashboardUser = {
   email: "ada@example.com",
   displayName: "Ada",
   isAdmin: true,
-  allowedFolderIds: ["folder-a"],
   createdAt: "2026-07-09T00:00:00.000Z",
   createdBy: "init_admin",
 };
@@ -36,7 +35,6 @@ const bobUser: AdminDashboardUser = {
   email: "bob@example.com",
   displayName: null,
   isAdmin: false,
-  allowedFolderIds: [],
   createdAt: "2026-07-09T00:00:01.000Z",
   createdBy: "ada@example.com",
 };
@@ -67,7 +65,6 @@ function createProvider(overrides: Partial<AdminUsersRouteProvider> = {}) {
         email: input.email,
         displayName: input.displayName ?? null,
         isAdmin: input.isAdmin,
-        allowedFolderIds: input.allowedFolderIds,
         createdBy: input.createdBy,
       };
     },
@@ -79,7 +76,6 @@ function createProvider(overrides: Partial<AdminUsersRouteProvider> = {}) {
         displayName:
           update.displayName !== undefined ? update.displayName : bobUser.displayName,
         isAdmin: update.isAdmin ?? bobUser.isAdmin,
-        allowedFolderIds: update.allowedFolderIds ?? bobUser.allowedFolderIds,
       };
     },
     async deleteUser(email) {
@@ -139,6 +135,9 @@ describe("admin users route harness", () => {
     expect(adminUsersRouteAuthRequirements).toEqual({
       "GET /api/admin/settings/session-review-policy": true,
       "PUT /api/admin/settings/session-review-policy": true,
+      "GET /api/admin/roles": true, "POST /api/admin/roles": true,
+      "GET /api/admin/groups": true, "POST /api/admin/groups": true,
+      "GET /api/admin/role-assignments": true, "PUT /api/admin/role-assignments": true,
       "GET /api/admin/users": true,
       "POST /api/admin/users": true,
       "PATCH /api/admin/users/:email": true,
@@ -240,7 +239,6 @@ describe("admin users route harness", () => {
       payload: {
         email: " New.User@Example.COM ",
         displayName: "New User",
-        allowedFolderIds: [" folder-a ", "folder-a", "", "folder-b"],
       },
     });
 
@@ -251,7 +249,6 @@ describe("admin users route harness", () => {
         email: "new.user@example.com",
         displayName: "New User",
         isAdmin: false,
-        allowedFolderIds: ["folder-a", "folder-b"],
       },
     });
     expect(calls).toEqual([
@@ -263,7 +260,6 @@ describe("admin users route harness", () => {
           email: "new.user@example.com",
           displayName: "New User",
           isAdmin: false,
-          allowedFolderIds: ["folder-a", "folder-b"],
           createdBy: "ada@example.com",
         },
       ],
@@ -282,7 +278,6 @@ describe("admin users route harness", () => {
       url: "/api/admin/users/Bob@Example.COM",
       payload: {
         displayName: null,
-        allowedFolderIds: [" folder-b ", "folder-b", "folder-c"],
       },
     });
 
@@ -292,7 +287,6 @@ describe("admin users route harness", () => {
         ...bobUser,
         email: "bob@example.com",
         displayName: null,
-        allowedFolderIds: ["folder-b", "folder-c"],
       },
     });
     expect(calls).toEqual([
@@ -303,7 +297,6 @@ describe("admin users route harness", () => {
         "bob@example.com",
         {
           displayName: null,
-          allowedFolderIds: ["folder-b", "folder-c"],
         },
       ],
       ["broadcast"],

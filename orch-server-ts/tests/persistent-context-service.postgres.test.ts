@@ -6,11 +6,12 @@ import { SessionStoryReadRepository } from "../src/control_plane/repositories/se
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { createLiveCogitoSearchProvider } from "../src/runtime/live_cogito_search_provider.js";
 import type { LiveSearchDbConnectionFactory, LiveSearchSql } from "../src/runtime/live_db_sql.js";
-import { createFullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
+import { createFullSchemaPostgresHarness, seedContextOwner } from "./board_yjs_postgres_harness.js";
 
 describe("persistent context lexical SQL in PostgreSQL", () => {
   it("uses real lexical SQL scoped to visible folders and removes the current session", async () => {
     const db = await createFullSchemaPostgresHarness();
+    await seedContextOwner(db.sql);
     try {
       await db.sql`
         INSERT INTO folders (id, name, archived, settings) VALUES

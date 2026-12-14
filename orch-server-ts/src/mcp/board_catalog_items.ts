@@ -3,7 +3,7 @@ import type { BoardMcpStore } from "./board_catalog_types.js";
 
 export interface CatalogFolderContentPort {
   moveSessionsToFolder(sessionIds: readonly string[], folderId: string | null): Promise<{ sessionIds: string[]; didCommit: boolean }>;
-  createMarkdownDocument(input: { folderId: string; title: string; body: string; x?: number; y?: number; documentId?: string }):
+  createMarkdownDocument(input: { actorSessionId?:string|null; folderId: string; title: string; body: string; x?: number; y?: number; documentId?: string }):
     Promise<{ document: MarkdownDocumentRow; boardItem: CatalogBoardItemRow }>;
   updateMarkdownDocument(documentId: string, fields: { title?: string; body?: string; expectedVersion: number }): Promise<MarkdownDocumentRow | null>;
   deleteMarkdownDocument(documentId: string): Promise<void>;
@@ -16,7 +16,7 @@ export class CatalogBoardItemService {
     return await this.host.moveSessionsToFolder(sessionIds, folderId);
   }
 
-  async createMarkdownDocument(params: { documentId?: string; folderId: string; title: string; body?: string; x?: number; y?: number }) {
+  async createMarkdownDocument(params: { actorSessionId?:string|null; documentId?: string; folderId: string; title: string; body?: string; x?: number; y?: number }) {
     return await this.host.createMarkdownDocument({ ...params, body: params.body ?? "" });
   }
 

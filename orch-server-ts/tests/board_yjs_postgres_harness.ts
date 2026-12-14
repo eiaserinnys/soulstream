@@ -175,3 +175,10 @@ async function dropSchema(url: string, schema: string): Promise<void> {
     await sql.end({ timeout: 2 });
   }
 }
+
+/** Supply the owning user for pre-cutover fixture rows in context tests. */
+export async function seedContextOwner(sql:FullSchemaPostgresHarness["sql"]) {
+  await sql`INSERT INTO users(email,is_admin) VALUES('context@example.test',true)`;
+  for(const table of ["sessions","folders","cards","markdown_documents","board_items"])
+    await sql`ALTER TABLE ${sql(table)} ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL)`;
+}

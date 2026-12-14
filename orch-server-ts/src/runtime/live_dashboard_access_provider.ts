@@ -1,3 +1,4 @@
+import type {FolderPolicy} from "../board/folder_policy.js";
 import { asRecord } from "@soulstream/wire-schema/json-record";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import type { FastifyRequest } from "fastify";
@@ -30,6 +31,7 @@ import {
 
 export type DashboardAccess = {
   readonly restricted: boolean;
+  readonly policy?: FolderPolicy;
   readonly allowedFolderIds: readonly string[];
 };
 
@@ -38,6 +40,7 @@ export type DashboardUserRecord = {
   readonly disabled?: boolean;
   readonly email: string;
   readonly isAdmin: boolean;
+  readonly policy?: FolderPolicy;
   readonly allowedFolderIds: readonly string[];
 };
 
@@ -240,7 +243,8 @@ async function verifyDashboardToken(
 function accessForUser(user: DashboardUserRecord | null): DashboardAccess {
   if (user?.disabled) throw new DashboardAccessError("AUTHENTICATION_REQUIRED", "User is disabled", 401);
   if (user === null) return restrictedAccess([]);
-  if (user.isAdmin || user.allowedFolderIds.length === 0) return unrestrictedAccess();
+  if (user.isAdmin) return {...unrestrictedAccess(),policy:user.policy};
+  if (user.policy) return {restricted:true,policy:user.policy,allowedFolderIds:user.policy.visible};
   return restrictedAccess(user.allowedFolderIds);
 }
 

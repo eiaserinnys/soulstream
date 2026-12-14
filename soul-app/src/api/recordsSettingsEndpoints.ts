@@ -17,10 +17,11 @@ export interface DashboardUser {
   email: string;
   displayName: string | null;
   isAdmin: boolean;
-  allowedFolderIds: string[];
+  id: string;
+  roleIds: string[];
 }
-export interface AdminUsers { users: DashboardUser[]; folders: { id: string; name: string }[] }
-export type DashboardUserWrite = Omit<DashboardUser, 'email'>;
+export interface AdminUsers { users: DashboardUser[]; roles: { id: string; name: string }[] }
+export type DashboardUserWrite = Pick<DashboardUser, 'displayName' | 'isAdmin'>;
 
 export type StoragePurpose = 'board' | 'attachment';
 export interface StorageSettings {
@@ -53,7 +54,9 @@ export function createRecordsSettingsEndpoints({ base, authFetch, readJson, buil
     listUiEventInstalls: ({ from, to }: Pick<UiEventQuery, 'from' | 'to'>) =>
       read<{ installs: UiEventInstall[] }>(`/api/ui-events/installs?${buildQuery({ from, to })}`, 'listUiEventInstalls'),
     getAdminUsers: () => read<AdminUsers>(users, 'getAdminUsers'),
-    createAdminUser: (input: DashboardUser) => write<{ user: DashboardUser }>('POST', users, 'createAdminUser', input),
+    assignUserRoles: (principalId: string, roleIds: string[]) =>
+      write<{ success: boolean }>('PUT', '/api/admin/role-assignments', 'assignUserRoles', { principalKind:'user', principalId, roleIds }),
+    createAdminUser: (input: DashboardUserWrite & {email: string}) => write<{ user: DashboardUser }>('POST', users, 'createAdminUser', input),
     updateAdminUser: (email: string, input: DashboardUserWrite) => write<{ user: DashboardUser }>('PATCH', user(email), 'updateAdminUser', input),
     deleteAdminUser: (email: string) => read<{ success: boolean }>(user(email), 'deleteAdminUser', { method: 'DELETE' }),
     getStorageSettings: (purpose: StoragePurpose) => read<StorageSettings>(storage(purpose), 'getStorageSettings'),

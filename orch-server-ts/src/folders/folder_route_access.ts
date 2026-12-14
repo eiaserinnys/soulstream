@@ -33,7 +33,7 @@ export function filterSessionAssignments(
   return Object.fromEntries(
     Object.entries(assignments).filter(([, assignment]) => {
       const folderId = assignment.folderId;
-      return typeof folderId === "string" && ids.has(folderId);
+      return ids.has(folderId ?? "");
     }),
   );
 }

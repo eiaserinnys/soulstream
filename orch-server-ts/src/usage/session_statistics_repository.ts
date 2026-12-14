@@ -187,12 +187,13 @@ async function readAuthorizedSessions(
   input: SessionStatisticsReadRequest,
 ): Promise<SessionStatisticsScopeSession[]> {
   const visibleFolderIds = [...new Set(input.visibleFolders.map((folder) => folder.id))];
+  if(input.access.allowedFolderIds.includes("")) visibleFolderIds.push("");
   const rows = await sql<readonly SessionSqlRow[]>`
     WITH authorized_sessions AS (
       SELECT session_id, folder_id, card_id
       FROM sessions
       WHERE (NOT ${input.access.restricted}
-        OR folder_id = ANY(${sql.array(visibleFolderIds)}::text[]))
+        OR COALESCE(folder_id,'') = ANY(${sql.array(visibleFolderIds)}::text[]))
     )
     SELECT s.session_id, s.folder_id, s.card_id,
       card.folder_id AS card_folder_id
@@ -265,11 +266,12 @@ async function readAuthorizedEarliest(
   input: SessionStatisticsReadRequest,
 ): Promise<string | null> {
   const visibleFolderIds = [...new Set(input.visibleFolders.map((folder) => folder.id))];
+  if(input.access.allowedFolderIds.includes("")) visibleFolderIds.push("");
   const rows = await sql<readonly EarliestSqlRow[]>`
     SELECT min(created_at) AS earliest_created_at
     FROM sessions
     WHERE (NOT ${input.access.restricted}
-      OR folder_id = ANY(${sql.array(visibleFolderIds)}::text[]))
+      OR COALESCE(folder_id,'') = ANY(${sql.array(visibleFolderIds)}::text[]))
       AND created_at < ${input.asOf}::timestamptz
   `;
   const value = rows[0]?.earliest_created_at ?? null;

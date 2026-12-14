@@ -1,3 +1,4 @@
+import {readFolderPolicy} from "../board/folder_policy.js";
 import { cardNowHistoryPage } from "./card_now_history.js";
 import { readRemainingCardDecision } from './card_remaining_evidence_reader.js';
 import type { CardCommand } from './state/card_decision_facts.js';
@@ -285,12 +286,19 @@ export class CardControlPlaneService {
     if (!assignee) throw invalidCard("Creating session must have an agent_id");
     return {...params,assignee,nodeId:params.nodeId ?? creator?.node_id,modelPreset:params.modelPreset ?? creator?.model_preset};
   }
+  private async validateAssignee(sql:RepositorySql,folderId:string,userId:string|null|undefined) {
+    if(!userId) return;
+    const [user]=await sql<{id:string;is_admin:boolean}[]>`SELECT id,is_admin FROM users WHERE id::text=${userId} AND NOT disabled`;
+    if (!user || (!user.is_admin && !(await readFolderPolicy(sql,user.id)).allows(folderId,"use")))
+      throw invalidCard("The assignee needs at least use access to this folder.");
+  }
   private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null):FolderMutateParams {
     const assignee=assigneeToFields(params.assignee);
     return { folderId:params.folderId,targetKind:"card",targetId:id,operationType:"create_card",actor:params,
       idempotencyKey:params.idempotencyKey,payload:{ title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
       apply:async (sql,eventId) => {
         await this.lockFolder(sql,params.folderId);
+        await this.validateAssignee(sql,params.folderId,assignee.assignee_user_id);
         const position=await cardPositionTx(sql,params.folderId,null);
         const {writes}=await this.humanDecision(sql,null,{...params,type:'CREATE'},params,eventId,[],{},
           {values:{'command.assignment':assignee}});
@@ -306,10 +314,11 @@ export class CardControlPlaneService {
           legacyRefs);
         const [card]=await sql<Pick<CardRow, "id" | "number" | "title">[]>`INSERT INTO cards(id,folder_id,position_key,queue_position_key,title,request,brief,attachments,attachment_refs,status,
           assignee_kind,assignee_agent_id,assignee_session_id,assignee_user_id,node_id,model_preset,
-          created_session_id,created_event_id,updated_session_id,updated_event_id,close_when)
+          created_session_id,created_event_id,updated_session_id,updated_event_id,close_when,created_by_user_id)
           VALUES(${id},${params.folderId},${position},${queuePosition},${params.title},${params.request},${params.brief ?? ""},${sql.json(params.attachments ?? [])},${sql.json(refs)},${initial.status},
           ${initial.assignee_kind},${initial.assignee_agent_id},${initial.assignee_session_id},${initial.assignee_user_id},${params.nodeId ?? null},${params.modelPreset ?? null},
-          ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"}) RETURNING id,number,title`;
+          ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"},
+          creation_owner(${params.actorUserId ?? null},${params.actorSessionId})) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
         await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
       } };
@@ -327,6 +336,7 @@ export class CardControlPlaneService {
     return this.mutateCard(params,"update_card",{ title:params.title,brief:params.brief,archived:params.archived,
       ...(Object.hasOwn(params,"assignee") ? assigneeToFields(params.assignee) : {}),node_id:params.nodeId,model_preset:params.modelPreset,color:params.color,snoozed_until:params.snoozedUntil },
     async (sql,card,eventId,payload) => {
+      await this.validateAssignee(sql,card.folder_id,assigneeToFields(params.assignee).assignee_user_id);
       const {writes}=await this.humanDecision(sql,card,{...params,type:'PATCH_CARD_CONTROL'},params,eventId,[],{}, {values:{'command.control':payload}});
       await this.patchDecisionWrites(sql,card,writes,params,eventId);
     });

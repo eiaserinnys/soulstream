@@ -8,7 +8,7 @@ import { readCardDependencies } from "../card_dependencies.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isRetryableTransactionError } from "../../node/event_ingress_retry_policy.js";
 
-export type CardAccessMeta = Pick<CardRow, "id" | "folder_id" | "assignee_session_id" | "node_id">;
+export type CardAccessMeta = {created_by_user_id?:string} & Pick<CardRow, "id" | "folder_id" | "assignee_session_id" | "node_id">;
 export type CardPrimarySession = { session_id: string; node_id: string | null };
 
 const TRANSACTION_RETRY_DELAYS_MS = [25, 75, 150];
@@ -54,9 +54,10 @@ export class CardRepositoryRead {
     if (!card || card.folder_id !== folderId) return { folder, card: null };
     return { folder, card: (await this.projectCards([card]))[0] as ProjectedCard };
   }
-  async listFolders(params: { folderId: string | null; includeArchived?: boolean; limit?: number; offset?: number }) {
+  async listFolders(params: { visibleIds?:readonly string[]|null; folderId: string | null; includeArchived?: boolean; limit?: number; offset?: number }) {
     return await this.sql<FolderRow[]>`SELECT * FROM folders
       WHERE parent_folder_id IS NOT DISTINCT FROM ${params.folderId}
+        AND (${params.visibleIds ?? null}::text[] IS NULL OR id=ANY(${params.visibleIds ?? null}::text[]))
         AND (${params.includeArchived ?? false} OR archived=FALSE) AND id NOT IN ('claude','llm')
       ORDER BY sort_order,name,id LIMIT ${params.limit ?? 100} OFFSET ${params.offset ?? 0}`;
   }
@@ -124,7 +125,7 @@ export class CardRepositoryRead {
     return (await this.sql<CardRow[]>`SELECT * FROM cards WHERE id=${cardId}`)[0] ?? null;
   }
   async getCardAccessMeta(cardId: string): Promise<CardAccessMeta | null> {
-    return (await this.sql<CardAccessMeta[]>`SELECT id,folder_id,assignee_session_id,node_id FROM cards WHERE id=${cardId}`)[0] ?? null;
+    return (await this.sql<CardAccessMeta[]>`SELECT id,folder_id,assignee_session_id,node_id,created_by_user_id FROM cards WHERE id=${cardId}`)[0] ?? null;
   }
   async projectCards(cards: readonly CardRow[], allowedFolderIds: readonly string[] | null = null) {
     const [withActivity, projected, dependencies] = await Promise.all([

@@ -30,12 +30,12 @@ it("refuses deletion of owners and assignees but deletes an unreferenced user", 
       ('creator@example.test'), ('assigned@example.test'), ('free@example.test')`;
     await sql`insert into folders(id,name,created_by_user_id)
       select 'f','Folder',id from users where email='creator@example.test'`;
-    await sql`insert into cards(id,folder_id,position_key,title,assignee_user_uuid)
-      select 'c','f','a','Card',id from users where email='assigned@example.test'`;
+    await sql`insert into cards(id,folder_id,position_key,title,assignee_user_id,created_by_user_id)
+      select 'c','f','a','Card',id,(select id from users where email='creator@example.test') from users where email='assigned@example.test'`;
     const references = () => sql`
       select creator.email as owner, assigned.email as assignee from folders f
       join cards c on c.folder_id=f.id join users creator on creator.id=f.created_by_user_id
-      join users assigned on assigned.id=c.assignee_user_uuid where c.id='c'`;
+      join users assigned on assigned.id=c.assignee_user_id where c.id='c'`;
     const remove = (name: string) => app.inject({
       method: "DELETE", url: `/api/admin/users/${name}@example.test`,
     });

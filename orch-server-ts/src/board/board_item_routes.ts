@@ -99,7 +99,7 @@ export function registerBoardItemRoutes(
     const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
     if (!isBoardFolderAllowed(access, folders, query.value.folderId)) return folderAccessDenied(reply);
     const boardItems = await options.provider.listBoardItems(query.value);
-    return reply.send({ boardItems });
+    return reply.send({ boardItems:boardItems.filter(item=>item.itemType!=="subfolder" || isBoardFolderAllowed(access,folders,String(item.itemId))) });
   });
 
   app.patch<{ Params: BoardItemParams }>(
@@ -113,11 +113,11 @@ export function registerBoardItemRoutes(
       const folders = access.restricted ? await options.provider.listFolders() : [];
       const boardItem = await options.provider.getBoardItemById(boardItemId);
       if (boardItem === null) return boardItemNotFound(reply);
-      if (!isBoardFolderAllowed(access, folders, stringOrNull(boardItem.folderId))) {
+      if (!isBoardFolderAllowed(access, folders, stringOrNull(boardItem.folderId),"manage")) {
         return folderAccessDenied(reply);
       }
 
-      if (!isBoardFolderAllowed(access, folders, body.value.folderId)) return folderAccessDenied(reply);
+      if (!isBoardFolderAllowed(access, folders, body.value.folderId,"edit")) return folderAccessDenied(reply);
       try {
         const moved = await options.host.moveBoardItem(boardItemId, body.value.folderId, body.value.idempotencyKey);
         return reply.send({ ok: true, boardItem: moved });

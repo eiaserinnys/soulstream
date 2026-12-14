@@ -49,6 +49,7 @@ export class FlatFolderContentHost {
   }
 
   async upsertCustomViewBoardItem(input: {
+    actorSessionId?:string|null;
     folderId: string; boardItemId: string; customViewId: string; title: string; html: string;
     revision: number; x: number; y: number; metadata?: Record<string, unknown>;
   }) {
@@ -56,8 +57,8 @@ export class FlatFolderContentHost {
     const metadata = { ...input.metadata, title: input.title,
       preview: input.html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180), revision: input.revision };
     const rows = await sql<readonly BoardItemDbRow[]>`
-      INSERT INTO board_items (id, folder_id, item_type, item_id, x, y, metadata)
-      VALUES (${input.boardItemId}, ${input.folderId}, 'custom_view', ${input.customViewId}, ${input.x}, ${input.y}, ${sql.json(metadata)}::jsonb)
+      INSERT INTO board_items (id, folder_id, item_type, item_id, x, y, metadata, created_by_user_id)
+      VALUES (${input.boardItemId}, ${input.folderId}, 'custom_view', ${input.customViewId}, ${input.x}, ${input.y}, ${sql.json(metadata)}::jsonb, creation_owner(NULL,${input.actorSessionId??null}))
       ON CONFLICT (id) DO UPDATE SET metadata = EXCLUDED.metadata, updated_at = NOW() RETURNING *
     `;
     return toCatalogBoardItemRow(rows[0]!);

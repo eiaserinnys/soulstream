@@ -19,7 +19,7 @@ export async function loadPlannerFolders(sql: LivePostgresSql, folderIds: string
       FROM status_counts GROUP BY folder_id
     ), preferred AS (
       SELECT DISTINCT ON (c.folder_id) c.folder_id,
-        COALESCE(c.assignee_agent_id, c.assignee_user_id,
+        COALESCE(c.assignee_agent_id, c.assignee_user_id::text,
           CASE WHEN c.assignee_session_id IS NOT NULL THEN '세션 담당' END) AS assignee
       FROM cards c JOIN selected f ON f.id = c.folder_id
       WHERE NOT c.archived

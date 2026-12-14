@@ -286,12 +286,12 @@ async function commitAssetTransaction(
     const itemRows = await tx`
       INSERT INTO board_items (
         id, folder_id, membership_kind,
-        item_type, item_id, x, y, metadata
+        item_type, item_id, x, y, metadata, created_by_user_id
       )
       VALUES (
         ${`asset:${input.assetId}`}, ${input.folderId},
         'primary', 'asset', ${input.assetId}, ${snap(input.x)}, ${snap(input.y)},
-        ${JSON.stringify(metadata)}::jsonb
+        ${JSON.stringify(metadata)}::jsonb, COALESCE(${input.createdByUserId??null}::uuid,(SELECT created_by_user_id FROM folders WHERE id=${input.folderId}))
       )
       ON CONFLICT (id) DO UPDATE
       SET folder_id = EXCLUDED.folder_id,

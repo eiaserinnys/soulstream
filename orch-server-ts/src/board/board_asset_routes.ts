@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import {
-  isBoardFolderAllowed,
+  isBoardFolderAllowed,folderPolicy,
   normalizeBoardAccess,
   type BoardAccess,
 } from "./board_access.js";
@@ -47,6 +47,7 @@ export type BoardAssetInitInput = {
 };
 
 export type BoardAssetCommitInput = {
+  createdByUserId?:string;
   folderId: string;
   assetId: string;
   x: number;
@@ -144,6 +145,7 @@ export function registerBoardAssetRoutes(
         const result = await options.provider.commitFileAsset({
           folderId: params.folder_id,
           assetId: params.asset_id,
+          createdByUserId:folderPolicy(await options.accessProvider.resolveAccess(request))?.userId,
           ...body.value,
         });
         return reply.send(result);
@@ -235,7 +237,7 @@ async function ensureFolderAccess(
 ): Promise<((reply: FastifyReply) => FastifyReply) | undefined> {
   const folders = await options.provider.listFolders();
   const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
-  if (!isBoardFolderAllowed(access, folders, folderId)) {
+  if (!isBoardFolderAllowed(access, folders, folderId,"edit")) {
     return folderAccessDenied;
   }
   return undefined;

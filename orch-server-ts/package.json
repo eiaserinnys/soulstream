@@ -24,6 +24,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@casl/ability": "^6.8.4",
     "@fastify/middie": "9.3.3",
     "@fastify/websocket": "11.2.0",
     "@hocuspocus/extension-database": "3.4.4",

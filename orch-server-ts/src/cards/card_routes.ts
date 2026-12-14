@@ -1,3 +1,4 @@
+import {folderPolicy} from "../board/board_access.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { MESSAGE_BODY_LIMIT } from "../conversation/conversation_messages.js";
@@ -42,13 +43,16 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
         const service=await options.cardServiceProvider!();
         const detail=await service.getCard(request.params.id);
         if(!detail)throw Object.assign(new Error("Card not found"),{statusCode:404});
-        await allowed(options,()=>options.accessProvider.resolveAccess(request),detail.card.folder_id);
+        const access=await options.accessProvider.resolveAccess(request);
+        const own=folderPolicy(access)?.userId===detail.card.created_by_user_id;
+        await allowed(options,()=>access,detail.card.folder_id,operation==="execution"?"view":operation==="execute" && own?"use":"edit");
         const {input,clientMutationId}=readClientMutationId(request.body,request.headers["x-client-mutation-id"]);
         const actor=await cardActor(request,options,clientMutationId);
         if(actor.actorKind!=='user')throw Object.assign(new Error("사용자 실행 경로입니다."),{statusCode:403});
         if(operation==='execution-settings'){
           const body=settings.parse(input);
-          await allowed(options,()=>options.accessProvider.resolveAccess(request),body.folderId);
+          if (body.folderId!==detail.card.folder_id) await allowed(options,()=>access,detail.card.folder_id,"manage");
+          await allowed(options,()=>access,body.folderId,"edit");
           await service.saveExecutionSettings({...body,...actor,cardId:request.params.id});
           return echoClientMutationId({card:serializeCardRow((await service.getCard(request.params.id,await cardAllowedFolderIds(options,()=>options.accessProvider.resolveAccess(request))))!.card)},clientMutationId);
         }

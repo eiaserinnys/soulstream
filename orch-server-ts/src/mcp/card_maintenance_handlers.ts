@@ -112,7 +112,7 @@ async function resolveBulkReference(options: Options, input: string): Promise<st
 function authorizeFolder(options: Options): AuthorizeFolder {
   return async folderId => {
     try {
-      await allowed(options, options.resolveAccess, folderId);
+      await allowed(options, options.resolveAccess, folderId,"edit");
     } catch (error) {
       if ((error as { code?: unknown }).code === "FOLDER_ACCESS_DENIED")
         throw Object.assign(new Error("카드가 속한 폴더에 접근할 수 없습니다."), { statusCode: 403, code: "FOLDER_ACCESS_DENIED" });

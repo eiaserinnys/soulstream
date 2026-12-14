@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 import {
   isBoardFolderAllowed,
-  normalizeBoardAccess,
+  normalizeBoardAccess, folderPolicy,
   visibleBoardFolderIds,
   type BoardAccess,
 } from "./board_access.js";
@@ -127,11 +127,12 @@ export function registerMarkdownDocumentRoutes(
 
     const folders = await options.provider.listFolders();
     const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
-    if (!isBoardFolderAllowed(access, folders, body.value.folderId)) {
+    if (!isBoardFolderAllowed(access, folders, body.value.folderId,"edit")) {
       return folderAccessDenied(reply);
     }
 
     const payload: {
+      createdByUserId?:string;
       folderId: string;
       title: string;
       body: string;
@@ -139,6 +140,7 @@ export function registerMarkdownDocumentRoutes(
       y?: number;
       documentId?: string;
     } = {
+      createdByUserId:folderPolicy(access)?.userId,
       folderId: body.value.folderId,
       title: body.value.title,
       body: body.value.body,
@@ -199,7 +201,7 @@ export function registerMarkdownDocumentRoutes(
       }
       const folders = await options.provider.listFolders();
       const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
-      if (!isBoardFolderAllowed(access, folders, documentFolderId(existing))) {
+      if (!isBoardFolderAllowed(access, folders, documentFolderId(existing),"edit")) {
         return folderAccessDenied(reply);
       }
 
@@ -222,7 +224,7 @@ export function registerMarkdownDocumentRoutes(
       }
       const folders = await options.provider.listFolders();
       const access = normalizeBoardAccess(await options.accessProvider.resolveAccess(request));
-      if (!isBoardFolderAllowed(access, folders, documentFolderId(existing))) {
+      if (!isBoardFolderAllowed(access, folders, documentFolderId(existing),"manage")) {
         return folderAccessDenied(reply);
       }
 

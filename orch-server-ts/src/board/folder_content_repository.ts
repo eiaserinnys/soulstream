@@ -199,7 +199,7 @@ export class FolderContentRepository {
   }
 
   async listFolderItems(
-    params: ListFolderItemsParams,
+    params: ListFolderItemsParams, visibleIds?: readonly string[],
   ): Promise<ListFolderItemsResult> {
     const sql = await this.sqlResolver.resolveSql();
     const itemTypes = params.itemTypes ?? [];
@@ -225,6 +225,7 @@ export class FolderContentRepository {
         SELECT 'subfolder:' || f.id, f.parent_folder_id, 'primary'::text, 'subfolder'::text,
           f.id, 0::float8, 0::float8, '{}'::jsonb, f.created_at, f.updated_at
         FROM folders f WHERE f.parent_folder_id = ${params.folderId}
+        AND (${visibleIds===undefined} OR f.id=ANY(${sql.array(visibleIds??[])}::text[]))
         UNION ALL
         SELECT b.id, b.folder_id, b.membership_kind, b.item_type, b.item_id, b.x, b.y,
           b.metadata, b.created_at, b.updated_at

@@ -86,12 +86,12 @@ export class SqlRecurringJobRepository implements RecurringJobRepository {
     const sql = await this.resolveSql();
     const rows = await sql<Row[]>`
       INSERT INTO recurring_jobs (
-        job_id, owner_email, execution_caller, name, prompt, schedule_expressions,
+        job_id, owner_user_id, owner_email, execution_caller, name, prompt, schedule_expressions,
         schedule_kind, run_at, event_trigger, event_last_fired_at, timezone, node_id, agent_id, model_preset, model_preset_fallbacks,
         folder_id, enabled, archived_at, late_run_window_seconds, next_run_at,
         version, created_idempotency_key, created_by, updated_by, created_at, updated_at
       ) VALUES (
-        ${input.jobId}, ${input.ownerEmail}, ${sql.json(input.executionCaller)},
+        ${input.jobId}, (SELECT id FROM users WHERE email=${input.ownerEmail}), ${input.ownerEmail}, ${sql.json(input.executionCaller)},
         ${input.name}, ${input.prompt}, ${sql.json(input.scheduleExpressions)},
         ${input.scheduleKind}, ${input.runAt},
         ${input.eventTrigger == null ? null : sql.json(input.eventTrigger)}, ${input.eventLastFiredAt ?? null},

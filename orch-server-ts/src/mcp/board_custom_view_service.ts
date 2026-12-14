@@ -15,6 +15,7 @@ export interface CustomViewDbPort {
 
 export interface CustomViewFolderContentPort extends Pick<BoardProjectionHost, "getCustomView" | "listCustomViews" | "createCustomViewRecord" | "patchCustomViewRecord"> {
   upsertCustomViewBoardItem(input: {
+    actorSessionId?:string|null;
     folderId: string;
     boardItemId: string;
     customViewId: string;
@@ -76,6 +77,7 @@ export class CustomViewService {
     const html = params.html;
     const boardItemId = `custom_view:${customViewId}`;
     const boardItem = await this.folderContentHost.upsertCustomViewBoardItem({
+      actorSessionId:params.actorSessionId,
       folderId: params.folderId,
       boardItemId,
       customViewId,
@@ -132,6 +134,7 @@ export class CustomViewService {
     });
 
     const boardItem = await this.folderContentHost.upsertCustomViewBoardItem({
+      actorSessionId:params.actorSessionId,
       folderId: existing.boardItem.folderId,
       boardItemId: existing.boardItem.id,
       customViewId: customView.id,

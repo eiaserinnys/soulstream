@@ -4,6 +4,7 @@ import type { DashboardUserRepository } from "../runtime/live_dashboard_access_p
 export type SessionOwner = { ownerEmail: string; callerInfo: Record<string, unknown> };
 export type SessionOwnerResolver = (sessionId: string) => Promise<SessionOwner | null>;
 export function createSessionOwnerResolver(options: {
+  findOwnerEmail?: (userId: string) => Promise<string | null>;
   getSession(id: string): Promise<Record<string, unknown> | null>;
   findUserByEmail: DashboardUserRepository["findUserByEmail"];
   resolveOwnerAlias?: (email: string) => Promise<string | null>;
@@ -17,6 +18,10 @@ export function createSessionOwnerResolver(options: {
       visited.add(id);
       const session = await options.getSession(id);
       if (!session) return null;
+      if (typeof session.created_by_user_id === "string" && options.findOwnerEmail) {
+        const email = await options.findOwnerEmail(session.created_by_user_id);
+        return email ? {ownerEmail:email,callerInfo:{source:"browser",email}} : null;
+      }
       const metadata = session.metadata;
       const callers = Array.isArray(metadata)
         ? metadata.filter(isRecord).filter(e => e.type === "caller_info").map(e => e.value)

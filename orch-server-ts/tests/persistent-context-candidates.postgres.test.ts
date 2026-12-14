@@ -6,11 +6,12 @@ import type { CogitoSearchProvider } from "../src/cogito/cogito_routes.js";
 import type { LiveSearchDbConnectionFactory, LiveSearchSql } from "../src/runtime/live_db_sql.js";
 import type { SqlClient } from "../src/control_plane/control_plane_types.js";
 import { SessionStoryReadRepository } from "../src/control_plane/repositories/session_story_read_repository.js";
-import { createFullSchemaPostgresHarness } from "./board_yjs_postgres_harness.js";
+import { createFullSchemaPostgresHarness, seedContextOwner } from "./board_yjs_postgres_harness.js";
 
 describe("persistent context candidates in PostgreSQL", () => {
   it("orders recent completions by terminal time when event ids and session updates disagree", async () => {
     const db = await createFullSchemaPostgresHarness();
+    await seedContextOwner(db.sql);
     try {
       await db.sql`INSERT INTO folders (id, name, archived, settings) VALUES ('jev-time-visible', 'Visible', false, '{}')`;
       await db.sql`
@@ -67,6 +68,7 @@ describe("persistent context candidates in PostgreSQL", () => {
 
   it("bounds visible cards and completed sessions and reads only pre-input summaries", async () => {
     const db = await createFullSchemaPostgresHarness();
+    await seedContextOwner(db.sql);
     try {
       await db.sql`
         INSERT INTO folders (id, name, archived, settings) VALUES

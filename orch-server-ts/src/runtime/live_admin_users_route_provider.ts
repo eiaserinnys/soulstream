@@ -1,10 +1,10 @@
+import { readFolderPolicy } from "../board/folder_policy.js";
 import {
   AdminUsersRouteError,
   type AdminDashboardUser,
   type AdminUsersRouteProvider,
 } from "../admin/admin_users_routes.js";
 import type {
-  DashboardUserRecord,
   DashboardUserRepository,
 } from "./live_dashboard_access_provider.js";
 import { postgresErrorCode, type LiveDbSqlResolver } from "./live_db_sql.js";
@@ -17,6 +17,7 @@ import { anyStringOrNull, normalizeEmailOrEmpty } from "../http/input_helpers.js
 
 export type LiveAdminUsersRepository = DashboardUserRepository & Pick<
   AdminUsersRouteProvider,
+  | "roleSql"
   | "listUsers"
   | "createUser"
   | "updateUser"
@@ -45,7 +46,7 @@ export function createLiveAdminUsersRepository(
     const normalizedEmail = normalizeEmailOrEmpty(email);
     if (!normalizedEmail) return null;
     const rows = await (await options.sqlResolver.resolveSql())`
-      SELECT email, display_name, is_admin, allowed_folder_ids, created_at, created_by
+      SELECT id, email, display_name, is_admin, created_at, created_by
       FROM users
       WHERE email = ${normalizedEmail}
       LIMIT 1
@@ -54,13 +55,16 @@ export function createLiveAdminUsersRepository(
   }
 
   return {
+    roleSql: async()=>options.sqlResolver.resolveSql(),
     async findUserByEmail(email) {
       const user = await findAdminUser(email);
-      return user === null ? null : dashboardUserFromAdminUser(user);
+      if (!user?.id) return null;
+      const policy = await readFolderPolicy(await options.sqlResolver.resolveSql(), user.id);
+      return {id:user.id,email:user.email,isAdmin:user.isAdmin,policy,allowedFolderIds:policy.visible};
     },
     async listUsers() {
       const rows = await (await options.sqlResolver.resolveSql())`
-        SELECT email, display_name, is_admin, allowed_folder_ids, created_at, created_by
+        SELECT id, email, display_name, is_admin, created_at, created_by
         FROM users
         ORDER BY email
       `;
@@ -75,15 +79,14 @@ export function createLiveAdminUsersRepository(
           const aliases = await tx`SELECT email FROM user_email_aliases WHERE email = ${normalizeEmailOrEmpty(input.email)}`;
           if (aliases.length) throw new AdminUsersRouteError("USER_VALIDATION", "User already exists", 400);
           return await tx`
-          INSERT INTO users (email, display_name, is_admin, allowed_folder_ids, created_by)
+          INSERT INTO users (email, display_name, is_admin, created_by)
           VALUES (
             ${normalizeEmailOrEmpty(input.email)},
             ${cleanDisplayName(input.displayName)},
             ${input.isAdmin},
-            ${normalizeFolderIds(input.allowedFolderIds)}::TEXT[],
             ${normalizeEmailOrEmpty(input.createdBy)}
           )
-          RETURNING email, display_name, is_admin, allowed_folder_ids, created_at, created_by
+          RETURNING id, email, display_name, is_admin, created_at, created_by
         `;
         });
         return requiredAdminUser(rows[0], "user create did not return a row");
@@ -107,16 +110,12 @@ export function createLiveAdminUsersRepository(
       const isAdmin = update.isAdmin === undefined
         ? existing.isAdmin
         : update.isAdmin === true;
-      const allowedFolderIds = update.allowedFolderIds === undefined
-        ? existing.allowedFolderIds
-        : normalizeFolderIds(update.allowedFolderIds ?? []);
       const rows = await (await options.sqlResolver.resolveSql())`
         UPDATE users
         SET display_name = ${displayName},
-            is_admin = ${isAdmin},
-            allowed_folder_ids = ${allowedFolderIds}::TEXT[]
+            is_admin = ${isAdmin}
         WHERE email = ${existing.email}
-        RETURNING email, display_name, is_admin, allowed_folder_ids, created_at, created_by
+        RETURNING id, email, display_name, is_admin, created_at, created_by
       `;
       if (rows[0] === undefined) throw userNotFoundError();
       return adminUserFromRow(rows[0]);
@@ -166,6 +165,7 @@ export function createLiveAdminUsersRouteProvider(
   options: CreateLiveAdminUsersRouteProviderOptions,
 ): AdminUsersRouteProvider {
   return {
+    roleSql:options.repository.roleSql,
     currentEmail: options.currentEmail,
     isAdminEmail: options.isAdminEmail,
     listUsers: options.repository.listUsers,
@@ -220,21 +220,12 @@ function adminUserFromRow(row: Record<string, unknown>): AdminDashboardUser {
     email: normalizeEmailOrEmpty(row.email),
     displayName: anyStringOrNull(row.display_name ?? row.displayName),
     isAdmin: row.is_admin === true || row.isAdmin === true,
-    allowedFolderIds: normalizeFolderIds(
-      row.allowed_folder_ids ?? row.allowedFolderIds,
-    ),
+    id: String(row.id),
     createdAt: timestampString(row.created_at ?? row.createdAt),
     createdBy: anyStringOrNull(row.created_by ?? row.createdBy),
   };
 }
 
-function dashboardUserFromAdminUser(user: AdminDashboardUser): DashboardUserRecord {
-  return {
-    email: user.email,
-    isAdmin: user.isAdmin,
-    allowedFolderIds: [...user.allowedFolderIds],
-  };
-}
 
 function requiredAdminUser(
   row: Record<string, unknown> | undefined,
@@ -250,18 +241,6 @@ function cleanDisplayName(value: string | null | undefined): string | null {
   return text.length === 0 ? null : text;
 }
 
-function normalizeFolderIds(value: unknown): string[] {
-  const values = Array.isArray(value) ? value : [];
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const item of values) {
-    const folderId = String(item).trim();
-    if (!folderId || seen.has(folderId)) continue;
-    seen.add(folderId);
-    result.push(folderId);
-  }
-  return result;
-}
 
 function timestampString(value: unknown): string {
   if (value instanceof Date) return value.toISOString();

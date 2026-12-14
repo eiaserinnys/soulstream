@@ -5,7 +5,7 @@ import type { MarkdownDocumentRecord } from "./markdown_document_routes.js";
 
 export async function createLocalMarkdownDocument(
   reply: FastifyReply, service: MarkdownDocumentService,
-  input: { folderId: string; title: string; body: string; documentId?: string; x?: number; y?: number },
+  input: { createdByUserId?:string; folderId: string; title: string; body: string; documentId?: string; x?: number; y?: number },
 ): Promise<FastifyReply> {
   try { return reply.code(201).send(await service.create(input)); }
   catch (error) { return sendError(reply, error); }

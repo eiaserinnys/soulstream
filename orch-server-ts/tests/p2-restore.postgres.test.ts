@@ -119,7 +119,9 @@ it("restores the prior database and recovers the release journal", async () => {
     await runDatabaseRelease("apply", { env });
     expect(
       (await sql`select max(ordinal) as head from schema_migrations`)[0]?.head,
-    ).toBe(20);
+    ).toBe(21);
+    expect(await sql`select migration_id from schema_migrations where ordinal=20`).toEqual([{migration_id:"020_permissions.sql"}]);
+    expect(await sql`select migration_id from schema_migrations where ordinal=21`).toEqual([{migration_id:"021_role_cutover.sql"}]);
     await sql`create database restored`;
     docker(
       "pg_restore",
@@ -159,7 +161,7 @@ it("restores the prior database and recovers the release journal", async () => {
       await runDatabaseRelease("preflight", {
         env: { ...(await writeReceipt(environment(next))), ...target },
       }),
-    ).toMatchObject({ pending_count: 1 });
+    ).toMatchObject({ pending_count: 2 });
   } finally {
     await restored.end();
     await cleanup();
