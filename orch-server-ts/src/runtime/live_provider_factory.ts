@@ -245,6 +245,8 @@ export function createLiveOrchestratorProviderBundle(
   const { dbCatalogRepository, configProvider } = options.dependencies;
   const { registry, sessionBridge } = options.runtimeServices;
   const { dbSqlResolver } = options;
+  const oidcProviders = dbSqlResolver ? createOidcProviderRepository(dbSqlResolver) : undefined;
+  const hasOidc = async () => (await oidcProviders?.list() ?? []).some(provider => provider.enabled);
 
   const systemConfigProviders = createLiveSystemConfigRouteProviders({
     registry,
@@ -253,6 +255,7 @@ export function createLiveOrchestratorProviderBundle(
   });
   const configProviders = createLiveConfigRouteProviders(
     configProvider,
+    hasOidc,
   );
   const nodeClaudeAuthProviders = createLiveNodeClaudeAuthRouteProviders({
     configProvider: configProvider,
@@ -283,8 +286,6 @@ export function createLiveOrchestratorProviderBundle(
     ? undefined
     : createLocalOwnerEnsurer(dbSqlResolver);
   const isNoLoginAllowed = async () => (await dbCatalogRepository.adminUsersRepository.listUsers()).length <= 1;
-  const oidcProviders = dbSqlResolver ? createOidcProviderRepository(dbSqlResolver) : undefined;
-  const hasOidc = async () => (await oidcProviders?.list() ?? []).some(provider => provider.enabled);
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
     hasOidc,
     jwt: authJwt,

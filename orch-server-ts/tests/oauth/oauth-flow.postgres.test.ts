@@ -119,7 +119,7 @@ type DashboardOAuthTestState = { allowedEmail: string; googleEmail: string };
 function dashboardOAuthTestDependencies(state: DashboardOAuthTestState) {
   const configProvider = {
     getConfig: async () => ({
-      loginMode: "google" as const,
+      loginMode: "password" as const,
       devModeEnabled: false,
       dashboardAdminPasswordSha256: "",
       googleClientId: "fake-google-client",
@@ -147,7 +147,6 @@ function dashboardOAuthTestDependencies(state: DashboardOAuthTestState) {
     jwt,
     authorizeUser,
     resolveTokenAccess: async () => ({ ok: true as const }),
-    nativeVerifier: async () => ({}),
     httpClient: {
       post: async () => ({ statusCode: 200, body: { access_token: "fake-google-access-token" } }),
       get: async () => ({ statusCode: 200, body: { email: state.googleEmail, name: "Director", picture: "https://example.test/director.png" } }),

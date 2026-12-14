@@ -402,7 +402,6 @@ describe("live provider factory boundary", () => {
     expect(bundle.authRoutes.httpClient.get).toEqual(expect.any(Function));
     expect(bundle.authRoutes.jwt.issueToken).toEqual(expect.any(Function));
     expect(bundle.authRoutes.jwt.verifyToken).toEqual(expect.any(Function));
-    expect(bundle.authRoutes.nativeVerifier).toEqual(expect.any(Function));
     expect(bundle.authRoutes.resolveTokenAccess).toEqual(expect.any(Function));
     expect(bundle.authRoutes.authorizeUser).toEqual(expect.any(Function));
     expect(bundle.authRoutes.userPayloadExtra).toEqual(expect.any(Function));

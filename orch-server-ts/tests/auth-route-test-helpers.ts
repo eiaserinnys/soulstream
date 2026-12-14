@@ -13,12 +13,9 @@ import { createTestOrchConfig } from "./orch_test_config.js";
 export const config = createTestOrchConfig();
 
 export const enabledConfig: AuthRouteConfig = {
-  loginMode: "google",
+  loginMode: "password",
   devModeEnabled: true,
   dashboardAdminPasswordSha256: "",
-  googleClientId: "google-client-id",
-  googleClientSecret: "google-client-secret",
-  callbackUrl: "/api/auth/google/callback",
   jwtSecretConfigured: true,
 };
 
@@ -78,7 +75,6 @@ export function createAuthRouteOptions(
   return {
     configProvider: { getConfig: vi.fn(async () => enabledConfig) },
     resolveTokenAccess: createTokenResolver(),
-    nativeVerifier: createNativeVerifier(),
     jwt: createJwtHelper(),
     httpClient: createHttpClient(),
     generateState: () => "state-1",

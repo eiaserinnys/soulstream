@@ -37,7 +37,7 @@ describe("active dashboard users", () => {
     const app = Fastify();
     registerProductionAuthGuard(app, { resolveTokenAccess: createLiveAuthTokenResolver({ configProvider, jwt, resolveDashboardUser: users.resolveUser, nodeCredentials: null }) });
     registerAuthRoutes(app, { configProvider: { getConfig: () => ({ loginMode: "tailscale", loginMethods: ["tailscale", "password"], tailscaleAllowedLogin: "tail@example.test", devModeEnabled: false, dashboardAdminPasswordSha256: createHash("sha256").update("pass").digest("hex"), googleClientId: "", googleClientSecret: "", callbackUrl: "", jwtSecretConfigured: true }) }, jwt,
-      resolveTokenAccess: async () => ({ ok: true }), nativeVerifier: async () => ({}), httpClient: { post: async () => ({ statusCode: 500, body: {} }), get: async () => ({ statusCode: 500, body: {} }) } });
+      resolveTokenAccess: async () => ({ ok: true }), httpClient: { post: async () => ({ statusCode: 500, body: {} }), get: async () => ({ statusCode: 500, body: {} }) } });
     app.get("/api/sessions", async () => ({ ok: true }));
     registerSseReplayRoutes(app, { session: { broadcaster: new InMemorySseReplayBroadcaster(), loadSnapshot: async () => ({ sessions: [] }) }, replayOnlyForTests: true });
     try {

@@ -61,6 +61,7 @@ export class LiveConfigProviderError extends Error {
 
 export function createLiveConfigRouteProviders(
   configProvider: LiveConfigProviderBoundary,
+  hasOidc: () => Promise<boolean> = async () => false,
 ): LiveConfigRouteProviderBundle {
   const resolveAtomPublicUrl = createAtomPublicUrlResolver();
   return {
@@ -76,7 +77,7 @@ export function createLiveConfigRouteProviders(
     },
     publicStatusRoutes: {
       configProvider: {
-        getConfig: () => publicStatusRouteConfig(configProvider, resolveAtomPublicUrl),
+        getConfig: () => publicStatusRouteConfig(configProvider, resolveAtomPublicUrl, hasOidc),
       },
     },
   };
@@ -124,6 +125,7 @@ async function authRouteConfig(configProvider: LiveConfigProviderBoundary) {
 async function publicStatusRouteConfig(
   configProvider: LiveConfigProviderBoundary,
   resolveAtomPublicUrl: ReturnType<typeof createAtomPublicUrlResolver>,
+  hasOidc: () => Promise<boolean>,
 ) {
   const route = {
     owner: "public.status",
@@ -141,7 +143,7 @@ async function publicStatusRouteConfig(
 
   return {
     nodeName: optionalString(snapshot, route, "node_name"),
-    authEnabled: !resolveEnabledLoginMethods({
+    authEnabled: await hasOidc() || !resolveEnabledLoginMethods({
       dashboard_admin_password: dashboardAdminPassword,
       tailscale_auth_enabled: snapshot.tailscale_auth_enabled === true,
     }).includes("none"),

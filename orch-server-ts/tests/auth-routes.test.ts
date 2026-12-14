@@ -4,8 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   AUTH_COOKIE_NAME,
-  OAUTH_STATE_COOKIE_NAME,
-  RETURN_TO_COOKIE_NAME,
   authRouteAuthRequirements,
   createApp,
   createLiveConfigRouteProviders,
@@ -15,9 +13,7 @@ import {
 import {
   config,
   createAuthRouteOptions,
-  createHttpClient,
   createJwtHelper,
-  createNativeVerifier,
   createTokenResolver,
   enabledConfig,
   setCookieHeaders,
@@ -51,10 +47,13 @@ describe("Auth route harness", () => {
   it("registers Python auth contract rows for route inventory order 101-108", () => {
     expect(authRouteAuthRequirements).toEqual({
       "GET /api/auth/token": true,
-      "POST /api/auth/google/native": false,
       "GET /api/auth/config": false,
-      "GET /api/auth/google": false,
-      "GET /api/auth/google/callback": false,
+      "GET /api/auth/oidc/:providerId/start": false,
+      "GET /api/auth/oidc/:providerId/callback": false,
+      "GET /api/admin/oidc-providers": true,
+      "POST /api/admin/oidc-providers": true,
+      "PATCH /api/admin/oidc-providers/:providerId": true,
+      "DELETE /api/admin/oidc-providers/:providerId": true,
       "GET /api/auth/status": false,
       "POST /api/auth/logout": false,
       "POST /api/auth/dev-login": false,
@@ -137,67 +136,13 @@ describe("Auth route harness", () => {
     await missing.close();
   });
 
-  it("verifies native Google ID tokens through injected verifier and JWT issuer", async () => {
-    const nativeVerifier = createNativeVerifier();
-    const jwt = createJwtHelper();
-    const app = createApp({
-      config,
-      authRoutes: createAuthRouteOptions({ nativeVerifier, jwt }),
-    });
-
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/auth/google/native",
-      payload: { id_token: "google-id-token" },
-    });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ token: "jwt:native@example.com:https://example.com/native.png" });
-    expect(nativeVerifier).toHaveBeenCalledWith("google-id-token");
-    expect(jwt.issueToken).toHaveBeenCalledWith({
-      email: "native@example.com",
-      name: "Native User",
-      picture: "https://example.com/native.png",
-    });
-
-    await app.close();
-  });
-
-  it("keeps native Google validation errors explicit", async () => {
-    const app = createApp({ config, authRoutes: createAuthRouteOptions() });
-
-    expect((await app.inject({
-      method: "POST",
-      url: "/api/auth/google/native",
-      payload: {},
-    })).statusCode).toBe(422);
-
-    const invalid = await app.inject({
-      method: "POST",
-      url: "/api/auth/google/native",
-      payload: { id_token: "bad-token" },
-    });
-    expect(invalid.statusCode).toBe(400);
-    expect(invalid.json()).toEqual({ detail: "Invalid ID token: Wrong issuer" });
-
-    const noEmail = await app.inject({
-      method: "POST",
-      url: "/api/auth/google/native",
-      payload: { id_token: "no-email" },
-    });
-    expect(noEmail.statusCode).toBe(400);
-    expect(noEmail.json()).toEqual({ detail: "ID token missing email" });
-
-    await app.close();
-  });
-
   it("returns Tailscale status only for the permitted Serve identity", async () => {
     const jwt = createJwtHelper();
     const app = createApp({ config, authRoutes: createAuthRouteOptions({ jwt,
       configProvider: { getConfig: () => ({ ...enabledConfig, loginMode: "tailscale", devModeEnabled: false, tailscaleAllowedLogin: "owner@example.com" }) },
       userPayloadExtra: async () => ({ isAdmin: true, dashboardAccess: { restricted: false, allowedFolderIds: [] } }),
     }) });
-    expect((await app.inject("/api/auth/config")).json()).toEqual({ authEnabled: true, devModeEnabled: false, passwordLoginEnabled: false, tailscaleAuthEnabled: true });
+    expect((await app.inject("/api/auth/config")).json()).toEqual({ authEnabled: true, devModeEnabled: false, passwordLoginEnabled: false, tailscaleAuthEnabled: true, oidcProviders: [] });
     expect((await app.inject({ method: "GET", url: "/api/auth/status", headers: { "tailscale-user-login": "OWNER@example.com" } })).json()).toEqual({
       authenticated: true, user: { email: "owner@example.com", name: "owner@example.com", picture: "", isAdmin: true, dashboardAccess: { restricted: false, allowedFolderIds: [] } },
     });
@@ -208,159 +153,17 @@ describe("Auth route harness", () => {
     await app.close();
   });
 
-  it("ignores a Serve identity when Google mode takes priority", async () => {
-    const snapshot: Readonly<Record<string, unknown>> = {
-      google_client_id: "google-client", google_client_secret: "secret", google_callback_url: "/api/auth/google/callback",
-      jwt_secret: "jwt-secret", environment: "production", tailscale_auth_enabled: true, tailscale_allowed_login: "owner@example.com",
-    };
-    const providers = createLiveConfigRouteProviders({ getConfig: () => snapshot, requireConfig: async (key) => snapshot[key] });
-    const app = createApp({ config, authRoutes: createAuthRouteOptions({ configProvider: providers.authRoutes.configProvider }) });
-    expect((await app.inject({ method: "GET", url: "/api/auth/status", headers: { "tailscale-user-login": "owner@example.com" } })).json()).toEqual({ authenticated: false, user: null });
-    expect((await app.inject({ method: "POST", url: "/api/auth/password-login", payload: { password: "x" } })).statusCode).toBe(404);
-    await app.close();
-  });
-
-  it("returns OAuth config and redirects Google auth with safe state and return_to cookies", async () => {
-    const app = createApp({ config, authRoutes: createAuthRouteOptions() });
-
-    const configResponse = await app.inject({ method: "GET", url: "/api/auth/config" });
-    expect(configResponse.json()).toEqual({
-      authEnabled: true,
-      devModeEnabled: true,
-      passwordLoginEnabled: false,
-    });
-
-    const google = await app.inject({
-      method: "GET",
-      url: "/api/auth/google?return_to=/folder/a",
-    });
-    expect(google.statusCode).toBe(302);
-    const location = new URL(String(google.headers.location));
-    expect(location.origin).toBe("https://accounts.google.com");
-    expect(location.searchParams.get("client_id")).toBe("google-client-id");
-    expect(location.searchParams.get("state")).toBe("state-1");
-    const googleCookies = setCookieHeaders(google);
-    expect(googleCookies.some((header) => header.startsWith(`${OAUTH_STATE_COOKIE_NAME}=state-1;`))).toBe(true);
-    expect(googleCookies.find((header) => header.startsWith(`${OAUTH_STATE_COOKIE_NAME}=state-1;`))).toContain("Path=/");
-    expect(googleCookies.some((header) => header.startsWith(`${RETURN_TO_COOKIE_NAME}=/folder/a;`))).toBe(true);
-    expect(googleCookies.find((header) => header.startsWith(`${RETURN_TO_COOKIE_NAME}=/folder/a;`))).toContain("Path=/");
-
-    const unsafe = await app.inject({
-      method: "GET",
-      url: "/api/auth/google?return_to=//evil.example/path",
-    });
-    expect(setCookieHeaders(unsafe).some((header) => header.startsWith(`${RETURN_TO_COOKIE_NAME}=`))).toBe(false);
-
-    await app.close();
-  });
-
-  it("keeps OAuth disabled Google auth as 404", async () => {
-    const app = createApp({
-      config,
-      authRoutes: createAuthRouteOptions({
-        configProvider: {
-          getConfig: vi.fn(async () => ({ ...enabledConfig, loginMode: "none" as const })),
-        },
-      }),
-    });
-
-    const response = await app.inject({ method: "GET", url: "/api/auth/google" });
-
-    expect(response.statusCode).toBe(404);
-    expect(response.json()).toEqual({ detail: "Auth not enabled" });
-
-    await app.close();
-  });
-
-  it("maps OAuth callback failure and authorization failure to Python redirect wire", async () => {
-    const app = createApp({
-      config,
-      authRoutes: createAuthRouteOptions({
-        authorizeUser: vi.fn(async () => "no_user"),
-      }),
-    });
-
-    const stateMismatch = await app.inject({
-      method: "GET",
-      url: "/api/auth/google/callback?code=c&state=bad",
-      headers: { cookie: `${OAUTH_STATE_COOKIE_NAME}=state-1` },
-    });
-    expect(stateMismatch.statusCode).toBe(302);
-    expect(stateMismatch.headers.location).toBe("/?error=auth_failed");
-
-    const denied = await app.inject({
-      method: "GET",
-      url: "/api/auth/google/callback?code=c&state=state-1",
-      headers: { cookie: `${OAUTH_STATE_COOKIE_NAME}=state-1` },
-    });
-    expect(denied.statusCode).toBe(302);
-    expect(denied.headers.location).toBe("/?error=no_user");
-
-    const providerError = await app.inject({
-      method: "GET",
-      url: "/api/auth/google/callback?error=access_denied&state=state-1",
-      headers: { cookie: `${OAUTH_STATE_COOKIE_NAME}=state-1` },
-    });
-    expect(providerError.headers.location).toBe("/?error=access_denied");
-
-    await app.close();
-  });
-
-  it("exchanges OAuth callback code through injected HTTP client and sets JWT cookie", async () => {
-    const httpClient = createHttpClient();
-    const jwt = createJwtHelper();
-    const app = createApp({
-      config,
-      authRoutes: createAuthRouteOptions({ httpClient, jwt }),
-    });
-
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/auth/google/callback?code=auth-code&state=state-1",
-      headers: {
-        host: "orch.example.com",
-        cookie: `${OAUTH_STATE_COOKIE_NAME}=state-1; ${RETURN_TO_COOKIE_NAME}=/after-login`,
-      },
-    });
-
-    expect(response.statusCode).toBe(302);
-    expect(response.headers.location).toBe("/after-login");
-    expect(httpClient.post).toHaveBeenCalledWith({
-      url: "https://oauth2.googleapis.com/token",
-      data: {
-        code: "auth-code",
-        client_id: "google-client-id",
-        client_secret: "google-client-secret",
-        redirect_uri: "http://orch.example.com/api/auth/google/callback",
-        grant_type: "authorization_code",
-      },
-    });
-    expect(httpClient.get).toHaveBeenCalledWith({
-      url: "https://www.googleapis.com/oauth2/v2/userinfo",
-      headers: { Authorization: "Bearer google-access-token" },
-    });
-    expect(jwt.issueToken).toHaveBeenCalledWith({
-      email: "oauth@example.com",
-      name: "OAuth User",
-      picture: "https://example.com/oauth.png",
-    });
-    const cookies = setCookieHeaders(response);
-    expect(cookies.some((header) => header.startsWith(`${AUTH_COOKIE_NAME}=jwt:oauth@example.com:`))).toBe(true);
-    expect(cookies.find((header) => header.startsWith(`${AUTH_COOKIE_NAME}=jwt:oauth@example.com:`))).toContain("Path=/");
-    expect(cookies.some((header) => header.startsWith(`${OAUTH_STATE_COOKIE_NAME}=;`))).toBe(true);
-    expect(cookies.find((header) => header.startsWith(`${OAUTH_STATE_COOKIE_NAME}=;`))).toContain("Path=/");
-    expect(cookies.some((header) => header.startsWith(`${RETURN_TO_COOKIE_NAME}=;`))).toBe(true);
-    expect(cookies.find((header) => header.startsWith(`${RETURN_TO_COOKIE_NAME}=;`))).toContain("Path=/");
-
-    await app.close();
-  });
-
   it("returns auth status from injected JWT verifier and keeps disabled auth permissive", async () => {
     const jwt = createJwtHelper();
     const app = createApp({
       config,
       authRoutes: createAuthRouteOptions({
         jwt,
+        oidc: {
+          providers: { list: async () => [{ id: "provider", name: "Example", issuer: "https://example.com", clientId: "client", enabled: true }], getCredentials: async () => null, create: vi.fn(), update: vi.fn(), delete: vi.fn() },
+          identities: { login: vi.fn() }, jwt,
+          admin: { currentEmail: () => null, isAdminEmail: () => false },
+        },
         userPayloadExtra: (payload) => ({ dashboardAccess: payload.dashboardAccess }),
       }),
     });
@@ -511,105 +314,6 @@ describe("Auth route harness", () => {
     await noSecret.close();
   });
 
-  it("does not let static auth routes match the wrong Google handler", async () => {
-    const app = createApp({ config, authRoutes: createAuthRouteOptions() });
-
-    const native = await app.inject({
-      method: "POST",
-      url: "/api/auth/google/native",
-      payload: { id_token: "google-id-token" },
-    });
-    const callback = await app.inject({
-      method: "GET",
-      url: "/api/auth/google/callback?code=c&state=bad",
-    });
-    const google = await app.inject({ method: "GET", url: "/api/auth/google" });
-
-    expect(native.statusCode).toBe(200);
-    expect(callback.headers.location).toBe("/?error=auth_failed");
-    expect(String(google.headers.location)).toContain("https://accounts.google.com");
-
-    await app.close();
-  });
-
-  it.each([
-    ["Google only", ""],
-    ["Google and install password", sha256Hex("hunter2")],
-  ])("keeps the Google mode wire unchanged: %s", async (_label, digest) => {
-    const httpClient = createHttpClient();
-    const jwt = createJwtHelper();
-    const app = createApp({
-      config,
-      authRoutes: createAuthRouteOptions({
-        httpClient,
-        jwt,
-        configProvider: {
-          getConfig: vi.fn(async () => ({
-            ...enabledConfig,
-            dashboardAdminPasswordSha256: digest,
-          })),
-        },
-      }),
-    });
-
-    expect((await app.inject({ method: "GET", url: "/api/auth/config" })).json()).toEqual({
-      authEnabled: true,
-      devModeEnabled: true,
-      passwordLoginEnabled: false,
-    });
-
-    const google = await app.inject({
-      method: "GET",
-      url: "/api/auth/google?return_to=/folder/a",
-    });
-    expect(google.statusCode).toBe(302);
-    const location = new URL(String(google.headers.location));
-    expect(location.origin).toBe("https://accounts.google.com");
-    expect(location.searchParams.get("client_id")).toBe("google-client-id");
-    expect(location.searchParams.get("state")).toBe("state-1");
-
-    const callback = await app.inject({
-      method: "GET",
-      url: "/api/auth/google/callback?code=auth-code&state=state-1",
-      headers: {
-        host: "orch.example.com",
-        cookie: `${OAUTH_STATE_COOKIE_NAME}=state-1; ${RETURN_TO_COOKIE_NAME}=/after-login`,
-      },
-    });
-    expect(callback.statusCode).toBe(302);
-    expect(callback.headers.location).toBe("/after-login");
-    expect(httpClient.post).toHaveBeenCalledWith({
-      url: "https://oauth2.googleapis.com/token",
-      data: {
-        code: "auth-code",
-        client_id: "google-client-id",
-        client_secret: "google-client-secret",
-        redirect_uri: "http://orch.example.com/api/auth/google/callback",
-        grant_type: "authorization_code",
-      },
-    });
-    expect(setCookieHeaders(callback)).toContain(
-      `${AUTH_COOKIE_NAME}=jwt:oauth@example.com:https://example.com/oauth.png; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`,
-    );
-
-    const native = await app.inject({
-      method: "POST",
-      url: "/api/auth/google/native",
-      payload: { id_token: "google-id-token" },
-    });
-    expect(native.statusCode).toBe(200);
-    expect(native.json()).toEqual({ token: "jwt:native@example.com:https://example.com/native.png" });
-
-    const passwordLogin = await app.inject({
-      method: "POST",
-      url: "/api/auth/password-login",
-      payload: { password: "hunter2" },
-    });
-    expect(passwordLogin.statusCode).toBe(404);
-
-    await app.close();
-  });
-
   it("logs in with the install password only in password mode", async () => {
     const jwt: AuthJwtHelper = {
       issueToken: vi.fn(async (user) => `jwt:${user.email}:${user.picture}`),
@@ -637,6 +341,7 @@ describe("Auth route harness", () => {
       authEnabled: true,
       devModeEnabled: true,
       passwordLoginEnabled: true,
+      oidcProviders: [],
     });
 
     const wrong = await app.inject({
@@ -688,12 +393,10 @@ describe("Auth route harness", () => {
 
     const google = await app.inject({ method: "GET", url: "/api/auth/google" });
     expect(google.statusCode).toBe(404);
-    expect(google.json()).toEqual({ detail: "Google login not available" });
     expect((await app.inject({
       method: "GET",
       url: "/api/auth/google/callback?code=c&state=state-1",
-      headers: { cookie: `${OAUTH_STATE_COOKIE_NAME}=state-1` },
-    })).headers.location).toBe("/?error=auth_failed");
+    })).statusCode).toBe(404);
     expect((await app.inject({
       method: "POST",
       url: "/api/auth/google/native",
