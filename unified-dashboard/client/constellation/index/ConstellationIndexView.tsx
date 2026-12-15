@@ -230,19 +230,19 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const rightPaneOpen = inspectorOpen && hasRightContent;
   const rightOpen = rightPaneOpen || Boolean(notice.feedback);
   const panels = useConstellationPanelResize(rightOpen, manual, rightPaneOpen && selectedCardId ? chatWidth : null, keepLeft);
-  const leftCollapsed = panels.collapsed || (rightOpen && window.matchMedia(NARROW_LAYOUT).matches);
+  const leftCollapsed = panels.collapsed || (rightPaneOpen && window.matchMedia(NARROW_LAYOUT).matches);
   const toggleLeft = useCallback(() => {
     if (!leftCollapsed) {
       setLeftCollapsed(true);
       return;
     }
-    if (rightOpen && window.matchMedia(NARROW_LAYOUT).matches) {
+    if (rightPaneOpen && window.matchMedia(NARROW_LAYOUT).matches) {
       setInspectorOpen(false);
       clearSelection();
     }
     setKeepLeft(chatWidth !== null);
     setLeftCollapsed(false);
-  }, [clearSelection, rightOpen, leftCollapsed, chatWidth]);
+  }, [clearSelection, rightPaneOpen, leftCollapsed, chatWidth]);
 
   const onEngineSelect = useCallback((target: SpotlightTarget) => {
     if (target.pas) {

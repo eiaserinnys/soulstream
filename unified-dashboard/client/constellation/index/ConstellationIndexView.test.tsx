@@ -5,6 +5,7 @@ import type { CardDetail, CardLinkedSession, CardRow } from "@seosoyoung/soul-ui
 import type { SessionSummary } from "@seosoyoung/soul-ui/shared/session-types";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { openBrowserNoticeTarget, useDashboardStore } from "@seosoyoung/soul-ui";
+import { orchestratorSessionProvider } from "../../providers";
 import { Camera } from "../engine/camera";
 import { ConstellationEngine } from "../engine";
 import { planTransitions } from "../engine/transitions";
@@ -481,6 +482,22 @@ describe("ConstellationIndexView", () => {
     await act(async () => view.container.querySelector<HTMLButtonElement>('.labels button[data-i="0"]')!.click());
     await press("Escape");
     expect(view.container.querySelector(".ci-left.is-collapsed")).not.toBeNull();
+  });
+
+  it("좁은 화면에서 알림 안내만 보일 때 카드 목록을 접고 다시 펼 수 있다", async () => {
+    motionMedia(false, true);
+    await render(<ConstellationIndexView {...props()} />);
+    vi.mocked(orchestratorSessionProvider.fetchSessions).mockRejectedValueOnce(new Error("조회 실패"));
+    await act(async () => { openBrowserNoticeTarget({ sessionId: "missing-session" }); });
+    expect(view.container.querySelector('[data-notice-status="error"]')).not.toBeNull();
+    expect(view.container.querySelector(".ci-right")).toBeNull();
+    const toggle = view.container.querySelector<HTMLButtonElement>(".ci-left-toggle")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(view.container.querySelector(".v3-card-rail-row")).not.toBeNull();
   });
 
   it("라벨에서 행으로 바로 이동하면 마지막 mouseleave 뒤에도 행과 별이 점등된다", async () => {

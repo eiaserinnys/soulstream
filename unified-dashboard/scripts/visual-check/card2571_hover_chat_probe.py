@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import card2571_panels_probe as panels
-from card2571_index_probe import HOVER_TIP, click_notice, open_notice, star_label, wait_notice
+from card2571_index_probe import HOVER_TIP, STATE, click_notice, open_notice, star_label, wait_notice
 from playwright.sync_api import expect
 
 
@@ -158,13 +158,33 @@ def close_card(page, ctx):
 
 def notice(page, ctx):
     fake = panels.IndexFake()
-    fake.hold_lookup = True
+    fake.lookup_fails = ctx["name"] == "notice-fail"
+    fake.hold_lookup = not fake.lookup_fails
     open_notice(page, panels.index_ctx(ctx), fake)
     wait_notice(page, index=1)
     click_notice(page, index=1)
-    expect(page.locator('[data-notice-status="loading"]')).to_be_visible()
-    expect(page.locator(".ci-left.is-collapsed")).to_be_visible()
-    assert page.get_by_test_id("ci-ledger").bounding_box()["width"] == 42
+    status = "error" if fake.lookup_fails else "loading"
+    frame = page.locator(f'[data-notice-status="{status}"]')
+    expect(frame).to_be_visible(timeout=30000)
+    toggle = page.locator(".ci-left-toggle")
+    ledger = page.get_by_test_id("ci-ledger")
+    for step, expanded in enumerate([True, False, True]):
+        if step:
+            toggle.click()
+        expect(toggle).to_have_attribute("aria-expanded", str(expanded).lower())
+        expect(frame).to_be_visible()
+        left = ledger.bounding_box()
+        dock = page.get_by_test_id("ci-pas-dock").bounding_box()
+        slot = page.get_by_test_id("ci-notice-slot").bounding_box()
+        edges = [(round(r["x"]), round(r["x"] + r["width"])) for r in (left, dock, slot)]
+        print("NOTICE", status, step, edges, flush=True)
+        assert left["x"] + left["width"] <= dock["x"]
+        assert dock["x"] + dock["width"] <= slot["x"]
+        if expanded:
+            expect(ledger.locator(".v3-card-rail-row").first).to_be_visible()
+            assert edges == [(16, 282), (298, 550), (578, 1008)], edges
+        else:
+            expect(ledger.locator(".v3-card-rail-row")).to_have_count(0)
 
 
 def scenario(probe):
@@ -178,3 +198,4 @@ def scenario(probe):
         ("minimum", chat, [1024]), ("keys", keys, [1024]), ("resize", resize, [1920]),
     ]:
         probe.state(name, action, widths=widths, themes=["dark"], allow=panels.PANELS_ALLOW)
+    probe.state("notice-fail", notice, widths=[1024], themes=["dark"], allow=panels.PANELS_ALLOW + STATE["notice-fail"])
