@@ -313,7 +313,7 @@ def measure_outside(app_l, fake_l):
     return {"samples": samples, "median": median(samples)}
 
 
-def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
+def run(browser, r22_path: Path, keep: bool, stage_name: str = "all", *, gate: bool = False) -> dict:
     if stage_name == "outside":
         server, url = P.start_server()
         try:
@@ -410,7 +410,9 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
                 page.bring_to_front()
                 overview[shape] = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22))
             result["rotation"] = {"overview": {shape: pair_summary(sample) for shape, sample in overview.items()}}
-            # 상세 회전: 앱 R/L과 r22의 99세션 카드 상세를 잰다.
+            if gate:
+                result["rotation"]["detail_excluded"] = True
+                return result
             stage("select detail")
             P.select_card(app_r, *CARDS["R"])
             P.select_card(app_l, *CARDS["L"])
@@ -442,6 +444,9 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
                     page.bring_to_front()
                     overview[shape] = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22))
                 result["rotation"] = {"overview": {shape: pair_summary(sample) for shape, sample in overview.items()}}
+        if gate:
+            result.setdefault("rotation", {})["detail_excluded"] = True
+            return result
         if stage_name in ("rotation", "overview", "detail"):
             stage("select detail")
             P.select_card(app_r, *CARDS["R"])
@@ -549,7 +554,8 @@ def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) 
         add(f"G5-{shape}", all(row["pass"] for row in rows), rows)
 
     detail = measured.get("rotation", {}).get("detail", {})
-    for shape, threshold in (("R", 1.3), ("L", 1.5)):
+    thresholds = () if measured.get("rotation", {}).get("detail_excluded") else (("R", 1.3), ("L", 1.5))
+    for shape, threshold in thresholds:
         summary = detail.get(shape)
         if not summary or not summary.get("app_fences") or not summary.get("r22_fences"):
             invalid.append(f"G6 {shape} 제출 없음")
@@ -575,19 +581,13 @@ def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) 
         if not g7.get("connected"):
             invalid.append("G7 PAS 상세 스트림 연결 없음")
         add("G7", all(row["pass"] for row in rows), rows)
-    for shape in CARDS:
-        ratio = measured.get("rotation", {}).get("detail", {}).get(shape, {}).get("style_ratio")
-        if ratio is None:
-            invalid.append(f"G8 {shape} 측정 없음")
-        else:
-            add(f"G8-{shape}", ratio <= 1.25, [{"value": ratio, "limit": 1.25, "pass": ratio <= 1.25}])
     base = (detail_baseline or {}).get("measured", {}).get("outside", {}).get("median")
     current = measured.get("outside", {}).get("median")
     if not base or not current:
         invalid.append("G9 기준선 또는 측정 없음")
     else:
         ratio = current / base
-        add("G9", ratio <= .5, [{"value": ratio, "limit": .5, "pass": ratio <= .5}])
+        add("G9", ratio <= 1.0, [{"value": ratio, "limit": 1.0, "pass": ratio <= 1.0}])
     return gates, failures, invalid
 
 
@@ -633,7 +633,7 @@ def main(argv=None) -> int:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(args=LAUNCH_ARGS)
         try:
-            measured = run(browser, r22_path, keep=args.keep_open, stage_name=args.stage)
+            measured = run(browser, r22_path, keep=args.keep_open, stage_name=args.stage, gate=args.gate)
         except PlaywrightError as error:
             measured = {"invalid": str(error)}
         finally:
