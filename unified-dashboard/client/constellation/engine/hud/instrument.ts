@@ -18,7 +18,6 @@ export interface Instrument {
   joints: SVGPathElement;
   radius: number;
   channels?: Record<string, TweenChannel>;
-  corridor?: import("./router").Corridor | null;
   tail?: { el: SVGElement; prev: import("./router").Corridor } | null;
 }
 
@@ -87,10 +86,14 @@ export function track(
   const { frame, wire, inner, edges, key, line } = a;
   const [x, y] = point as [number, number];
   const warp = strain(point, 0.84);
-  a.b.style.transformOrigin = "center";
-  a.b.style.transform = strain(point, 0.13);
+  if (a.b.style.transformOrigin !== "center") a.b.style.transformOrigin = "center";
+  const strainText = strain(point, 0.13);
+  if (a.b.style.transform !== strainText) a.b.style.transform = strainText;
   frame.classList.toggle("absent", !visible);
-  if (point[2]! > 0) frame.setAttribute("transform", `translate(${x} ${y}) ${warp}`);
+  if (point[2]! > 0) {
+    const transform = `translate(${x} ${y}) ${warp}`;
+    if (frame.getAttribute("transform") !== transform) frame.setAttribute("transform", transform);
+  }
   if (!visible) return;
   frame.classList.toggle("locked", locked);
   frame.classList.toggle("primary", primary);

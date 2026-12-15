@@ -349,6 +349,8 @@
 
 .constellation-hud .lbl:is(.orb, .owned) {
   background: var(--chrome-solid);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   font-size: var(--cst-type-meta);
   font-weight: normal;
   line-height: var(--cst-session-line);
@@ -390,11 +392,10 @@
 }
 
 .constellation-hud .readout .last {
-  display: -webkit-box;
-  white-space: normal;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ink-2);
 }
 

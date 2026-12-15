@@ -1,0 +1,196 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const renderer = vi.hoisted(() => ({ draws: 0, instances: [] as unknown[] }));
+
+vi.mock("./renderer", () => ({
+  ConstellationRenderer: class {
+    dpr = 1;
+    gl = {
+      SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
+      TIMEOUT_EXPIRED: 0x9119,
+      fenceSync: () => {
+        renderer.draws += 1;
+        return {};
+      },
+      clientWaitSync: () => 0,
+      deleteSync: () => undefined,
+      flush: () => undefined,
+    };
+    constructor() {
+      renderer.instances.push(this);
+    }
+    resize() {}
+    draw() {}
+    dispose() {}
+  },
+}));
+
+import { ConstellationEngine, type CameraState, type HudText, type SpotlightTarget, type SystemSnapshot } from "./index";
+
+const text: HudText = {
+  states: { draft: "초안", queue: "대기", run: "진행", block: "막힘", ask: "질문", review: "검토" },
+  roles: { owner: "담당", planet: "본성", moon: "위성" },
+  sessionStatus: { completed: "완료", running: "실행", error: "오류" },
+  events: { birth: "탄생", run: "실행", death: "소멸" },
+};
+
+const failure = { message: "실패", retry: "다시" };
+
+function session(id: string, message: string, parentId: string | null = null) {
+  return {
+    id,
+    parentId,
+    displayName: id,
+    agentName: "에이전트",
+    node: "node-1",
+    modelLabel: "opus",
+    message,
+    status: "completed" as const,
+    updatedAt: "2026-12-13T12:00:00Z",
+  };
+}
+
+function system(): SystemSnapshot {
+  return {
+    cardId: "card-a",
+    no: 7,
+    title: "카드",
+    state: "run",
+    owner: null,
+    sessions: [session("child", "자식 메시지", "parent"), session("parent", "부모 메시지"), session("other", "다른 뿌리 메시지")],
+  };
+}
+
+let frames: FrameRequestCallback[];
+let now: number;
+let camera: CameraState | null;
+let hosts: HTMLElement[];
+
+function step(count = 1): void {
+  for (let index = 0; index < count; index += 1) {
+    now += 16;
+    const pending = frames;
+    frames = [];
+    for (const callback of pending) callback(now);
+  }
+}
+
+function create(onSelect: (target: SpotlightTarget) => void = () => undefined) {
+  const canvas = document.createElement("canvas");
+  Object.defineProperty(canvas, "clientWidth", { configurable: true, value: 1200 });
+  Object.defineProperty(canvas, "clientHeight", { configurable: true, value: 800 });
+  Object.defineProperty(canvas, "setPointerCapture", { configurable: true, value: () => undefined });
+  Object.defineProperty(canvas, "releasePointerCapture", { configurable: true, value: () => undefined });
+  const hud = document.createElement("div");
+  hosts.push(canvas, hud);
+  const engine = new ConstellationEngine({
+    canvas,
+    hud,
+    text,
+    failure,
+    onSelect,
+    onCamera: (state) => {
+      camera = state;
+    },
+  });
+  return { engine, canvas, hud };
+}
+
+function label(hud: HTMLElement, title: string): HTMLElement {
+  const button = [...hud.querySelectorAll<HTMLElement>(".lbl.orb")]
+    .find((element) => element.textContent?.includes(title));
+  expect(button).toBeTruthy();
+  return button!;
+}
+
+beforeEach(() => {
+  frames = [];
+  now = 5000;
+  camera = null;
+  hosts = [];
+  renderer.draws = 0;
+  renderer.instances = [];
+  for (const [name, value] of Object.entries({ tick: 6, key: 10, node: 3, lock: 140, interval: 900, flash: 140, star: 18, planet: 9 })) {
+    document.documentElement.style.setProperty(`--ar-${name}`, String(value));
+  }
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.push(callback);
+    return frames.length;
+  });
+  vi.stubGlobal("cancelAnimationFrame", () => undefined);
+  vi.stubGlobal("ResizeObserver", class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: () => false,
+  }));
+  Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, writable: true, value: () => [] });
+  Object.defineProperty(Element.prototype, "animate", {
+    configurable: true,
+    writable: true,
+    value: () => ({ finished: Promise.resolve(), cancel() {} }),
+  });
+});
+
+afterEach(() => {
+  for (const host of hosts) host.remove();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("ConstellationEngine 위성 선택", () => {
+  it("목록이 [자식, 부모, 다른 뿌리]여도 각 위성 레이블을 누르면 그 세션이 골라진다", () => {
+    const selected: SpotlightTarget[] = [];
+    const { engine, hud } = create((target) => selected.push(target));
+    engine.update({ systems: [system()], reconnect: true });
+    hud.querySelector<HTMLElement>('button[data-i="0"]')!.click();
+
+    label(hud, "자식").click();
+    expect(selected.at(-1)?.sessionId).toBe("child");
+
+    label(hud, "부모").click();
+    expect(selected.at(-1)?.sessionId).toBe("parent");
+
+    label(hud, "다른 뿌리").click();
+    expect(selected.at(-1)?.sessionId).toBe("other");
+
+    engine.dispose();
+  });
+});
+
+describe("ConstellationEngine 정지", () => {
+  it("카드를 고른 뒤 정지하면 제출이 멈추고, 정지한 채 끌면 다시 그린다", () => {
+    const { engine, canvas, hud } = create();
+    engine.update({ systems: [system()], reconnect: true });
+    engine.select("card-a");
+    engine.setPaused(true);
+    step(150);
+
+    const settled = renderer.draws;
+    step(20);
+    expect(renderer.draws).toBe(settled);
+
+    const before = camera;
+    canvas.dispatchEvent(new MouseEvent("pointerdown", { clientX: 10, clientY: 10, bubbles: true }));
+    canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 60, clientY: 40, bubbles: true }));
+    step(2);
+
+    expect(renderer.draws).toBeGreaterThan(settled);
+    expect(camera).not.toBeNull();
+    expect(camera).not.toEqual(before);
+
+    engine.dispose();
+    expect(hud.querySelectorAll(".lbl.orb")).toHaveLength(0);
+  });
+});

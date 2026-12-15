@@ -61,6 +61,7 @@ export function bindInput(host: InputHost): void {
     const dx = (event.clientX - px) * 0.008;
     const dy = (event.clientY - py) * 0.008;
     camera.turn(dx, dy);
+    host.invalidate();
     drag.moved = true;
     velocity = mul([dx, dy], Math.min(6 / Math.hypot(dx, dy), 1000 / Math.max(1, event.timeStamp - drag.time))) as [number, number];
     drag.time = event.timeStamp;

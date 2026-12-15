@@ -85,9 +85,11 @@ export function callouts(hud: HudState, placed: (SpringTag | OrbitTag)[], obstac
         lockUntil: changed ? performance.now() + 2000 : prev?.lockUntil,
       };
       const points = item === hud.pasSpring ? path : arcRoute(tag, tags, walls, hud.lens, hud.leftEdge, hud.rightEdge, hud.height);
-      item.route.setAttribute("points", points.join(" "));
+      const route = points.join(" ");
+      if (item.route.getAttribute("points") !== route) item.route.setAttribute("points", route);
       const pin = hud.metrics.pin;
-      item.joints.setAttribute("d", square(path[0]![0]!, path[0]![1]!, pin) + path.slice(1, -1).map((p) => square(p[0]!, p[1]!, 2)).join(""));
+      const joints = square(path[0]![0]!, path[0]![1]!, pin) + path.slice(1, -1).map((p) => square(p[0]!, p[1]!, 2)).join("");
+      if (item.joints.getAttribute("d") !== joints) item.joints.setAttribute("d", joints);
     }
     hud.showLabel(item, !!path, !!path);
   }

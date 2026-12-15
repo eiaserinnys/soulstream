@@ -25,7 +25,7 @@ export function arrangeSessions(hud: HudState, obstacles: { x: number; y: number
   const cx = hud.centerOffsetX;
   const cy = hud.originY;
   const half = Math.min(cx - hud.leftEdge, hud.rightEdge - cx);
-  const rx = small ? Math.floor((half - 28) / 2) : Math.min(118, Math.floor((half - 155) / 2));
+  const rx = small ? Math.floor((half - 28) / 2) : Math.min(118, Math.max(52, Math.floor((half - 155) / 2)));
   const ry = hud.orbits[0]!.b.offsetHeight / 2;
   const dx = half - rx - 14;
   const slots: Slot[] = [];
@@ -120,9 +120,11 @@ export function arrangeSessions(hud: HudState, obstacles: { x: number; y: number
       const heading = b.querySelector("b");
       if (heading) heading.textContent = small ? `${node.session.agentName} · ${node.session.modelLabel}` : node.session.displayName || node.session.agentName;
     }
-    b.style.width = `${2 * rx}px`;
-    b.style.translate = `${a.x - rx}px ${a.y - ry}px`;
+    const width = `${2 * rx}px`;
+    const translate = `${a.x - rx}px ${a.y - ry}px`;
+    if (b.style.width !== width) b.style.width = width;
+    if (b.style.translate !== translate) b.style.translate = translate;
     placed.push(a);
-    b.hidden = false;
+    if (b.hidden) b.hidden = false;
   }
 }

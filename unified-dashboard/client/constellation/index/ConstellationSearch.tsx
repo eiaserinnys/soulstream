@@ -5,6 +5,7 @@ import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { SessionSummary } from "@seosoyoung/soul-ui";
 import type { HudText } from "../engine";
 import { mapCardState } from "./adapter";
+import { mergeRefs, useObstacleRef } from "./constellation-obstacles";
 
 export interface SearchPick {
   cardId: string | null;
@@ -28,6 +29,8 @@ export function ConstellationSearch({ cards, sessions, sessionCardId, onPick, te
 }) {
   const { t } = useTranslation();
   const boxRef = useRef<HTMLDivElement>(null);
+  const obstacleRef = useObstacleRef<HTMLDivElement>();
+  const attachBox = useMemo(() => mergeRefs(boxRef, obstacleRef), [obstacleRef]);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -123,7 +126,7 @@ export function ConstellationSearch({ cards, sessions, sessionCardId, onPick, te
   };
 
   return (
-    <div ref={boxRef} className="ci-search" data-camera-guard data-obstacle data-testid="ci-search">
+    <div ref={attachBox} className="ci-search" data-camera-guard data-obstacle data-testid="ci-search">
       <Search className="ci-search-icon" size={18} strokeWidth={1.4} aria-hidden="true" />
       <input
         ref={inputRef}

@@ -33,6 +33,7 @@ import { useConstellationNoticeOpen } from "./use-constellation-notice-open";
 import { usePasChat } from "./use-pas-chat";
 import { useConstellationUsage } from "./use-constellation-usage";
 import { overlayBlocksCamera, useConstellationEngine, useConstellationHudText, useIndexDesignAttributes } from "./use-constellation-engine";
+import { ObstacleRegistryContext, createObstacleRegistry } from "./constellation-obstacles";
 import type { ConstellationIndexData } from "./use-constellation-index-data";
 import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
 import "../../v3/v3-dashboard-styles";
@@ -69,6 +70,8 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLElement>(null);
   const rightRef = useRef<HTMLElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const pasDockRef = useRef<HTMLElement>(null);
   const rightCloseRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
@@ -87,6 +90,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const [dockExpanded, setDockExpanded] = useState(false);
   const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [acknowledgedReviewIds, setAcknowledgedReviewIds] = useState<ReadonlySet<string>>(() => new Set());
+  const obstacles = useMemo(createObstacleRegistry, []);
 
   const activePas = pas.sessions.find((session) => session.session_id === selectedPasId) ?? null;
   const pasChat = usePasChat({ resource: isMobile ? null : activePas, email, onConnectionError, isNodeConnected, isMobile });
@@ -276,9 +280,10 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         return false;
       },
     },
-    rootRef,
     leftRef,
     rightRef,
+    stripRef,
+    obstacles,
     canvasRef,
     hudRef,
     dialRef,
@@ -287,7 +292,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     sessions,
     details,
     selection: { cardId: selectedCardId, sessionId: selectedSessionId, pas: pasSelected },
-    layoutKey: `${inspectorOpen}|${files.open}|${leftCollapsed}`,
+    layoutKey: `${inspectorOpen}|${files.open}|${leftCollapsed}|${dockExpanded}|${pasPickerOpen}`,
   });
 
   const onAcknowledged = useCallback((result: SessionReviewAcknowledgeResult) => {
@@ -346,6 +351,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
       onMove={async (sessionId, target: FolderMoveTarget) => { await moveSessionTree(sessionId, target.folderId, t); }}
       onCreated={(session) => selectSession(session.agentSessionId, sessionCardId(session), session)}
     >
+      <ObstacleRegistryContext.Provider value={obstacles}>
       <div
         ref={rootRef}
         className="constellation-index v3-surface"
@@ -378,6 +384,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
 
         <ConstellationToolStrip
           ref={pasTriggerRef}
+          stripRef={stripRef}
           pasLabel={activePas?.display_name ?? activePas?.session_id ?? t("ui.constellationIndex.pasSection")}
           pasPickerOpen={pasPickerOpen}
           onTogglePasPicker={() => setPasPickerOpen((current) => !current)}
@@ -449,6 +456,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           showRuntimeStrips={pasChat.chatProps.showRuntimeStrips}
         />
         <ConstellationPasDock
+          ref={pasDockRef}
           resource={activePas}
           listing={pas}
           chat={pasChat}
@@ -469,6 +477,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         <InternalLinkViewers />
         {notice.feedback && <div className="ci-notice-slot" data-camera-guard data-testid="ci-notice-slot">{notice.feedback}</div>}
       </div>
+      </ObstacleRegistryContext.Provider>
     </SessionMenuProvider>
   );
 }

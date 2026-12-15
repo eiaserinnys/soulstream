@@ -420,6 +420,20 @@ describe("ConstellationIndexView", () => {
     expect(view.container.querySelector(".ci-loading")).toBeNull();
   });
 
+  it("카드 없는 세션의 글만 바뀐 갱신은 엔진을 다시 갱신하지 않는다", async () => {
+    const update = vi.spyOn(ConstellationEngine.prototype, "update");
+    await render(<ConstellationIndexView {...props()} />);
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+
+    const changed = sessions.map((session) => (
+      session.agentSessionId === "s-none"
+        ? { ...session, lastMessage: { type: "assistant_message" as const, preview: "카드 없는 새 글", timestamp: NOW } }
+        : session
+    ));
+    await rerender(<ConstellationIndexView {...props({ sessions: changed })} />);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
   it("상세로 늘어난 세션은 전환 없이 더하고, 뒤따르는 카드 변화는 등장 효과를 낸다", async () => {
     const update = vi.spyOn(ConstellationEngine.prototype, "update");
     await render(<ConstellationIndexView {...props()} />);
@@ -783,5 +797,57 @@ describe("ConstellationIndexView", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     expect(useDashboardStore.getState().activeSessionKey).toBeNull();
     expect(useDashboardStore.getState().activeSessionSummary).toBeNull();
+  });
+
+  it("PAS 고르기 창을 열면 장애물에 그 창 사각형이 더해지고 닫으면 빠지며, 정지 중 PAS 도크를 펼치면 다시 그리기가 불린다", async () => {
+    const update = vi.spyOn(ConstellationEngine.prototype, "update");
+    const invalidate = vi.spyOn(ConstellationEngine.prototype, "invalidate");
+    await render(<ConstellationIndexView {...props()} />);
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    const engine = update.mock.instances[0] as unknown as {
+      options: { getObstacles(): Array<{ left: number; top: number; right: number; bottom: number }> };
+    };
+    expect(invalidate).toHaveBeenCalled();
+
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-pas-picker"]')!.click());
+    const popover = view.container.querySelector<HTMLElement>('[data-testid="ci-pas-popover"]');
+    expect(popover).not.toBeNull();
+    vi.spyOn(popover!, "getBoundingClientRect").mockReturnValue({
+      left: 11, top: 22, right: 33, bottom: 44, width: 22, height: 22, x: 11, y: 22, toJSON: () => ({}),
+    } as DOMRect);
+    expect(engine.options.getObstacles()).toContainEqual({ left: 11, top: 22, right: 33, bottom: 44 });
+
+    await press("Escape");
+    expect(view.container.querySelector('[data-testid="ci-pas-popover"]')).toBeNull();
+    expect(engine.options.getObstacles()).not.toContainEqual({ left: 11, top: 22, right: 33, bottom: 44 });
+
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-pause"]')!.click());
+    invalidate.mockClear();
+    await act(async () => view.container.querySelector<HTMLElement>('[data-testid="ci-pas-dock"] .ci-dock-head')!.click());
+    expect(view.container.querySelector('[data-testid="ci-pas-dock"]')?.getAttribute("data-expanded")).toBe("true");
+    expect(invalidate).toHaveBeenCalled();
+  });
+
+  it("정지 중 등록된 장애물의 크기가 바뀌었다고 관찰되면 다시 그리기가 불린다", async () => {
+    const observed = new Map<Element, ResizeObserverCallback>();
+    vi.stubGlobal("ResizeObserver", class {
+      private callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+      observe(target: Element) { observed.set(target, this.callback); }
+      unobserve(target: Element) { observed.delete(target); }
+      disconnect() { observed.clear(); }
+    });
+    const update = vi.spyOn(ConstellationEngine.prototype, "update");
+    const invalidate = vi.spyOn(ConstellationEngine.prototype, "invalidate");
+    await render(<ConstellationIndexView {...props()} />);
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-pause"]')!.click());
+    invalidate.mockClear();
+    const ledger = view.container.querySelector<HTMLElement>('[data-testid="ci-ledger"]');
+    expect(ledger).not.toBeNull();
+    const notify = observed.get(ledger!);
+    expect(notify).toBeDefined();
+    await act(async () => notify!([], {} as ResizeObserver));
+    expect(invalidate).toHaveBeenCalled();
   });
 });
