@@ -3,9 +3,12 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { formatEnvFile } from "../../../portable-node/lib/config.mjs";
 import { readDeclaredEnvDocument } from "../../src/release/declared_env_document.js";
 import { makeTempDir } from "../helpers/temp_dir.js";
+
+const { formatEnvFile } = (await import("../../../portable-node/lib/config.mjs")) as unknown as {
+  formatEnvFile(env: Record<string, string>): string;
+};
 
 const ROUNDTRIP_VALUES: Readonly<Record<string, string>> = {
   RUNTIME_EXECUTABLE:
