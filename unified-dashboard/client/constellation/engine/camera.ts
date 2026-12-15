@@ -9,8 +9,10 @@ import {
   ease,
   mix,
   mul,
+  orientation,
   product,
   rotate,
+  slerp,
   unit,
   type Quat,
 } from "./math";
@@ -51,6 +53,8 @@ interface Flight {
   q: Quat;
   to: Quat | null;
   progress: number;
+  detail: boolean;
+  rotDuration: number | null;
 }
 
 interface Pan {
@@ -64,6 +68,9 @@ const IDENTITY_BASIS = [
   [0, 1, 0],
   [0, 0, 1],
 ];
+
+const IDENTITY_Q: Quat = [0, 0, 0, 1];
+const DETAIL_ELEVATION = 0;
 
 export class Camera {
   q: Quat = INITIAL_Q;
@@ -92,6 +99,9 @@ export class Camera {
   private inputAt = 0;
   private now = 0;
   private returnQ: Quat | null = null;
+  private detailReturnQ: Quat | null = null;
+  private detailTurn: Quat = IDENTITY_Q;
+  private detailIndex = -1;
   private turnGoal: [number, number] = [0, 0];
   private turnSpeed: [number, number] = [0, 0];
   private reduced = false;
@@ -101,13 +111,37 @@ export class Camera {
     this.el = -0.72;
   }
 
-  fly(reset = false): void {
-    let to = reset ? INITIAL_Q : null;
-    if (this.pas) {
-      this.returnQ ??= this.q;
+  fly(reset = false, detail = false): void {
+    let to: Quat | null = reset ? INITIAL_Q : null;
+    if (reset) {
+      this.returnQ = null;
+      this.detailReturnQ = null;
+      this.detailTurn = IDENTITY_Q;
+      this.detailIndex = -1;
+    } else if (detail) {
+      if (this.detailIndex < 0) {
+        this.detailReturnQ = this.returnQ ?? this.q;
+        this.returnQ = null;
+      }
+      this.detailTurn = IDENTITY_Q;
+      to = null;
+    } else if (this.pas) {
+      if (this.detailIndex >= 0) {
+        this.returnQ = this.detailReturnQ ?? this.returnQ ?? this.q;
+        this.detailReturnQ = null;
+        this.detailTurn = IDENTITY_Q;
+        this.detailIndex = -1;
+      } else {
+        this.returnQ ??= this.q;
+      }
       to = this.orientation(Math.atan2(this.basis[2]![0]!, this.basis[2]![2]!), -16 * Math.PI / 180, -0.092);
+    } else if (this.detailIndex >= 0) {
+      to = this.detailReturnQ ?? INITIAL_Q;
+      this.detailReturnQ = null;
+      this.detailTurn = IDENTITY_Q;
+      this.detailIndex = -1;
     } else if (this.returnQ) {
-      to = reset ? INITIAL_Q : this.returnQ;
+      to = this.returnQ;
       this.returnQ = null;
     }
     const goal = to && Math.sign(dot(this.q, to) || 1) < 0 ? mul(to, -1) as Quat : to;
@@ -121,6 +155,8 @@ export class Camera {
       q: this.q,
       to: goal,
       progress: 0,
+      detail: detail && !reset,
+      rotDuration: null,
     };
     this.cancelInput();
     this.velocity = [0, 0];
@@ -132,6 +168,24 @@ export class Camera {
     return unit(product(product(axis(1, yaw), axis(0, pitch)), axis(2, roll))) as Quat;
   }
 
+  private detailPoint(view: CameraView): number[] | null {
+    if (view.pas || view.selected < 0) return null;
+    const point = view.world[view.selected];
+    return point && point.length === 3 && Math.hypot(point[0]!, point[1]!, point[2]!) > 1e-4 ? point : null;
+  }
+
+  private detailGoal(point: readonly number[]): Quat {
+    const radius = Math.hypot(point[0]!, point[1]!, point[2]!);
+    const yaw = Math.atan2(point[0]!, point[2]!);
+    const pitch = -(Math.asin(clamp(point[1]! / radius, -1, 1)) + DETAIL_ELEVATION);
+    const base = orientation(yaw, pitch, 0);
+    return unit(product(base, this.detailTurn)) as Quat;
+  }
+
+  private align(q: Quat, reference: readonly number[]): Quat {
+    return dot(q, reference) < 0 ? mul(q, -1) as Quat : q;
+  }
+
   cancelInput(): void {
     this.zoomGoal = null;
     this.zoomSpeed = 0;
@@ -140,7 +194,9 @@ export class Camera {
   }
 
   turn(x: number, y: number): void {
-    this.q = unit(product(this.q, product(axis(1, -x), axis(0, -y)))) as Quat;
+    const delta = product(axis(1, -x), axis(0, -y));
+    if (this.detailIndex >= 0) this.detailTurn = unit(product(this.detailTurn, delta)) as Quat;
+    this.q = unit(product(this.q, delta)) as Quat;
     this.protectRoutes = 31;
     this.dirty = true;
   }
@@ -193,6 +249,18 @@ export class Camera {
         : Math.min(view.width * 0.396, (view.rightEdge - view.leftEdge) * 0.421, (view.height - 112) * 0.448);
     const target = view.world[view.selected] ?? ZERO;
     const goal = (focal * (view.selected < 0 ? SPAN : 1)) / (scale * this.zoom);
+    const point = this.detailPoint(view);
+    if (point) {
+      if (this.detailIndex !== view.selected) {
+        if (this.detailIndex < 0) this.detailReturnQ ??= this.q;
+        this.detailIndex = view.selected;
+        this.detailTurn = IDENTITY_Q;
+      }
+    } else if (this.detailIndex >= 0) {
+      this.detailIndex = -1;
+      this.detailTurn = IDENTITY_Q;
+    }
+    const detailQ = point ? this.detailGoal(point) : null;
     if (this.flight) {
       const u = view.reduced ? 1 : clamp((now - this.flight.start) / 520, 0, 1);
       const k = u ** 3 * (10 + u * (6 * u - 15));
@@ -204,13 +272,25 @@ export class Camera {
       this.travel = add(add(target, mul(this.flight.from, -1)), mul(rotate(this.q, [0, 0, 1]), goal - this.flight.dist));
       this.center = mix(this.flight.from, target, k);
       this.distance = this.flight.dist * (1 - k) + goal * k;
-      if (this.flight.to) this.q = unit(mix(this.flight.q, this.flight.to, k)) as Quat;
-      if (u === 1) this.flight = null;
+      let rotationDone = true;
+      if (this.flight.detail && detailQ) {
+        const detailTo = this.align(detailQ, this.flight.q);
+        if (this.flight.rotDuration === null) {
+          const theta = 2 * Math.acos(clamp(Math.abs(dot(this.flight.q, detailTo)), 0, 1)) * 180 / Math.PI;
+          this.flight.rotDuration = Math.max(520, theta * 3.75);
+        }
+        const uRot = view.reduced ? 1 : clamp((now - this.flight.start) / this.flight.rotDuration, 0, 1);
+        const kr = uRot ** 3 * (10 + uRot * (6 * uRot - 15));
+        this.q = unit(slerp(this.flight.q, detailTo, kr)) as Quat;
+        rotationDone = uRot === 1;
+      } else if (this.flight.to) this.q = unit(mix(this.flight.q, this.flight.to, k)) as Quat;
+      if (u === 1 && rotationDone) this.flight = null;
     } else {
       this.center = target;
       this.distance = goal;
       this.travel = ZERO;
       if (view.reduced) this.centerOffsetX = goalX;
+      if (detailQ) this.q = this.align(detailQ, this.q);
     }
     this.basis = IDENTITY_BASIS.map((v) => rotate(this.q, v));
     this.eye = [...this.center.map((v, i) => v + this.basis[2]![i]! * this.distance)];

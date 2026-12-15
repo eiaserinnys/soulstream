@@ -233,7 +233,7 @@ export class ConstellationEngine {
     if (changed) {
       this.camera.pas = pas;
       this.camera.zoomLimit = pas ? 2 : 5;
-      if (this.camera.distance > 0) this.camera.fly();
+      if (this.camera.distance > 0) this.camera.fly(false, !pas && next >= 0);
       for (const a of this.hud.tags()) {
         if (a.active && (a.i === this.selected || a.priority === 10)) a.transfer = { dx: a.x - a.sx, dy: a.y - a.sy, progress: 0 };
       }

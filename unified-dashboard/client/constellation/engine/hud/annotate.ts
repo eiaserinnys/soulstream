@@ -47,6 +47,14 @@ export function annotateHud(hud: HudState, obstacles: Obstacle[]): void {
 
   for (const a of tags) {
     const { b, i } = a;
+    if (i === pas && hud.selected >= 0 && !hud.pasSelected) {
+      hud.showLabel(a, false);
+      a.frame.classList.add("absent");
+      a.drawn = null;
+      a.active = false;
+      a.transfer = null;
+      continue;
+    }
     const point = hud.points[i];
     if (!point) {
       hud.showLabel(a, false);
