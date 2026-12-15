@@ -1,0 +1,55 @@
+name: Session permissions
+
+env:
+  PNPM_VERSION: '10.32.1'
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  escape:
+    name: Permission escape (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install repository dependencies
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+      # Linux uses the harness's postgres:16-alpine container.
+      - name: Start isolated PostgreSQL on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bin = Get-ChildItem "$env:ProgramFiles\PostgreSQL\*\bin\initdb.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty DirectoryName
+          $data = "$env:RUNNER_TEMP\escape-pg"
+          & "$bin\initdb.exe" -D $data -U postgres -A trust -E UTF8 --locale=C
+          & "$bin\pg_ctl.exe" -D $data -l "$data\server.log" -o "-p 55432 -h 127.0.0.1" -w start
+          & "$bin\createdb.exe" -h 127.0.0.1 -p 55432 -U postgres escape_test
+          "TEST_DATABASE_URL=postgres://postgres@127.0.0.1:55432/escape_test" >> $env:GITHUB_ENV
+      - name: Test owner and folder permissions
+        run: >-
+          corepack pnpm --dir orch-server-ts exec vitest run --maxWorkers=1
+          tests/permission-escape.postgres.test.ts tests/worker-scope.postgres.test.ts
+          tests/worker_scope.test.ts tests/mcp-owner-access.test.ts tests/mcp-host-identity.test.ts
+          tests/admin-surfaces.test.ts tests/mcp-agent-settings-access.test.ts tests/turn-access.test.ts
+      - name: Test worker and backend permissions
+        run: >-
+          corepack pnpm --dir soul-server-ts exec vitest run --maxWorkers=1
+          tests/mcp/permission-escape.test.ts tests/host-access.test.ts tests/context/catalog_bearer.test.ts
+          tests/engine/claude_sdk_options_auto_memory.test.ts tests/mcp/session_profile_tool_filter.test.ts

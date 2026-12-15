@@ -12,10 +12,11 @@ import { makeTaskFixture } from "../helpers/task_fixture.js";
 const runShell = promisify(exec);
 
 /** A deterministic SDK substitute; the worker still resolves and forwards the real profile policy. */
-export async function runScriptedWorker(agent: AgentProfile, file: string, decision?: HostDecision) {
+export async function runScriptedWorker(agent: AgentProfile, file: string, decision?: HostDecision, observe?: (options: ClaudeRunOptions) => void) {
   const observations: string[] = [];
   const client: ClaudeClient = {
     async *runPersistent(options: ClaudeRunOptions) {
+      observe?.(options);
       yield { type: "session", sessionId: "scripted-worker" };
       const permitted = (tool: string) =>
         !options.disallowedTools?.includes(tool)
@@ -31,7 +32,7 @@ export async function runScriptedWorker(agent: AgentProfile, file: string, decis
     async interrupt() { return true; },
     async close() {},
   };
-  const engine = new ClaudeEngineAdapter({ workspaceDir: agent.workspace_dir, agentId: agent.id, processEnv: {}, client }, pino({ level: "silent" }));
+  const engine = new ClaudeEngineAdapter({ workspaceDir: agent.workspace_dir, agentId: agent.id, processEnv: observe ? { ATOM_API_KEY: "fixture" } : {}, client }, pino({ level: "silent" }));
   const runtime = createInProcessTaskRunnerRuntime(engine);
   const task = makeTaskFixture({ agentSessionId: "scripted-worker", prompt: "run scripted baseline", createdAt: new Date("2026-01-01T00:00:00Z"), callerInfo: { source: "browser", email: "pages@example.test" } });
   if (decision) {
