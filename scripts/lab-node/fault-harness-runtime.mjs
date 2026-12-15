@@ -46,7 +46,8 @@ export class LabRuntime {
     this.container = requireEnv(env, "LAB_POSTGRES_CONTAINER");
     this.database = requireEnv(env, "LAB_POSTGRES_DB");
     this.databaseUser = requireEnv(env, "LAB_POSTGRES_USER");
-    this.bearerToken = requireEnv(env, "LAB_AUTH_BEARER_TOKEN");
+    this.nodeListToken = requireEnv(env, "LAB_AUTH_BEARER_TOKEN");
+    this.bearerToken = requireEnv(env, "LAB_SYSTEM_BEARER_TOKEN");
     this.modelPreset = requireEnv(env, "LAB_MODEL_PRESET");
     this.interventionAcceptanceTimeoutMs = requirePositiveInteger(
       env,
@@ -54,6 +55,7 @@ export class LabRuntime {
     );
     this.labSecrets = [
       this.bearerToken,
+      this.nodeListToken,
       env.LAB_POSTGRES_PASSWORD,
       env.LAB_JWT_SECRET,
     ].filter(Boolean);
@@ -213,7 +215,7 @@ export class LabRuntime {
 
   async getJson(path, timeoutMs = 30_000) {
     const response = await fetch(`${this.apiBase}${path}`, {
-      headers: { authorization: `Bearer ${this.bearerToken}` },
+      headers: { authorization: `Bearer ${path === "/api/nodes" ? this.nodeListToken : this.bearerToken}` },
       signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await response.text();

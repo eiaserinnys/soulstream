@@ -12,7 +12,7 @@ export function sanitizeChildProcessEnv(
   input: NodeJS.ProcessEnv | Readonly<Record<string, string | undefined>>,
 ): Record<string, string> {
   const blocked = new Set<string>(
-    BLOCKED_CHILD_PROCESS_API_KEYS,
+    [...BLOCKED_CHILD_PROCESS_API_KEYS, "SYSTEM_BEARER_TOKEN", "LAB_SYSTEM_BEARER_TOKEN"],
   );
   const output: Record<string, string> = {};
   for (const [key, value] of Object.entries(input)) {

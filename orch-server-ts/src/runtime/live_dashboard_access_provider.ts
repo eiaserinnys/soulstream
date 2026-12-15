@@ -13,6 +13,7 @@ import { resolveTailscaleIdentity } from "../auth/tailscale_identity.js";
 import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import {
   isLegacySystemRequest,
+  systemBearer,
   serviceBearerFailure,
   verifyServiceBearerAuthorization,
 } from "../auth/service_bearer.js";
@@ -85,7 +86,7 @@ export type LiveDashboardAccessProvider =
   };
 
 type AccessIdentity =
-  | { readonly mode: "service_token"; readonly legacySystem?: boolean; readonly accessEmail: string | null }
+  | { readonly mode: "service_token"; readonly systemCaller?: boolean; readonly accessEmail: string | null }
   | { readonly mode: "dashboard"; readonly email: string };
 
 export class DashboardAccessError extends Error {
@@ -132,7 +133,7 @@ export function createLiveDashboardAccessProvider(
         resolveOwnerAlias: options.resolveOwnerAlias,
       });
       if (identity.mode === "service_token" && identity.accessEmail === null) {
-        return identity.legacySystem ? unrestrictedAccess() : restrictedAccess([]);
+        return identity.systemCaller ? unrestrictedAccess() : restrictedAccess([]);
       }
       const email = identity.mode === "service_token"
         ? identity.accessEmail
@@ -171,6 +172,9 @@ async function resolveAccessIdentity(input: {
 }): Promise<AccessIdentity> {
   if (isServiceCaller(input.request)) return { mode: "service_token", accessEmail: input.accessEmail ?? null };
   const snapshot = await input.configProvider.getConfig();
+  const system = systemBearer(input.request, snapshot.system_bearer_token);
+  if (system === "denied") throw new DashboardAccessError("AUTHENTICATION_REQUIRED", "System token cannot act as a session", 403);
+  if (system) return { mode: "service_token", accessEmail: null, systemCaller: true };
   const configuredBearer = optionalConfigString(snapshot, "auth_bearer_token");
   const environment = requiredSnapshotString(snapshot, "environment");
   const oidcEnabled = await input.hasOidc?.() ?? false;
@@ -199,7 +203,7 @@ async function resolveAccessIdentity(input: {
     snapshot.legacy_service_access,
     oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale"),
   );
-  if (bearer.ok) return { mode: "service_token", accessEmail, legacySystem: bearer.legacySystem };
+  if (bearer.ok) return { mode: "service_token", accessEmail, systemCaller: bearer.systemCaller };
 
   if (loginMethods.includes("tailscale")) {
     const email = resolveTailscaleIdentity(input.request.headers, optionalConfigString(snapshot, "tailscale_allowed_login") ?? "");
@@ -271,7 +275,7 @@ function verifyServiceBearer(
   nodeCredentials: NodeCredentialResolver | null,
   legacyMode: unknown,
   rejectDevelopmentBypass: boolean,
-): AuthTokenAccessResult & { legacySystem?: boolean } {
+): AuthTokenAccessResult & { systemCaller?: boolean } {
   const verification = verifyServiceBearerAuthorization(
     request.headers.authorization,
     {
@@ -283,7 +287,9 @@ function verifyServiceBearer(
   if (verification.ok && verification.developmentBypass && rejectDevelopmentBypass) {
     return serviceBearerFailure({ ok: false, reason: "missing", statusCode: 401 });
   }
-  return verification.ok ? { ok: true, legacySystem: isLegacySystemRequest(request, verification, legacyMode) } : serviceBearerFailure(verification);
+  return verification.ok
+    ? { ok: true, systemCaller: isLegacySystemRequest(request, verification, legacyMode) }
+    : serviceBearerFailure(verification);
 }
 
 function requiredSnapshotString(

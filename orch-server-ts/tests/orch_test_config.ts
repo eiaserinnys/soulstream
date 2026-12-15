@@ -8,7 +8,7 @@ export function createTestOrchConfig(
 ): OrchServerTsConfig {
   return parseOrchServerConfig({
     environment: "test",
-    legacyServiceAccess: "off",
+    systemBearerToken: "system",
     databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
     authBearerToken: "test-token",
     ...overrides,
@@ -16,7 +16,6 @@ export function createTestOrchConfig(
 }
 
 export function configWith(values: Record<string, unknown>): LiveConfigProviderBoundary {
-  values = { legacy_service_access: "off", ...values };
   return {
     getConfig: vi.fn(async () => values),
     requireConfig: vi.fn(async (key: string) => {

@@ -783,6 +783,8 @@ describe("turn summary model chain", () => {
 describe("turn summary child process env", () => {
   it("removes every billing-switch key and preserves OAuth discovery variables", () => {
     const env = sanitizeChildProcessEnv({
+      SYSTEM_BEARER_TOKEN: "system",
+      LAB_SYSTEM_BEARER_TOKEN: "lab-system",
       HOME: "/oauth-home",
       CODEX_HOME: "/codex-home",
       PATH: "/bin",

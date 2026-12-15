@@ -44,6 +44,11 @@ if [[ ! -f "$LAB_ENV_FILE" ]]; then
   chmod 600 "$LAB_ENV_FILE"
 fi
 
+if ! grep -q '^LAB_SYSTEM_BEARER_TOKEN=' "$LAB_ENV_FILE"; then
+  system_token="$(openssl rand -hex 32)"
+  printf 'LAB_SYSTEM_BEARER_TOKEN=%s\n' "$system_token" >>"$LAB_ENV_FILE"
+fi
+
 load_lab_env
 require_value LAB_MODEL_PRESET
 ensure_main_fetch_refspec "$LAB_REPO"

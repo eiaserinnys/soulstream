@@ -1982,6 +1982,7 @@ export function buildProductionRouteOptions({
   }
   const turnAccess = createTurnAccess({
     legacyServiceAccess: config.legacyServiceAccess,
+    systemBearerToken: config.systemBearerToken,
     auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
     read: async () => (await persistenceRepositoryProvider()).sessionReads,
     access: sessionAccessProvider,
@@ -2099,6 +2100,7 @@ export function buildProductionRouteOptions({
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
         legacyServiceAccess: config.legacyServiceAccess,
+        systemBearerToken: config.systemBearerToken,
         resolveOwnerAccess: accessEmail => sessionAccessProvider.resolveAccess({ request: SERVICE_CALLER, accessEmail }),
         systemTimezone,
         ...(conversationSql === undefined ? {} : {

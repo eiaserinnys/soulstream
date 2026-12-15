@@ -31,7 +31,7 @@ import type {
 
 export interface McpCallContext {
   /** Assigned only by the authenticated host, never parsed from tool arguments. */
-  legacySystem?: true;
+  systemCaller?: true;
   signal?: AbortSignal;
   principal: "internal" | "external";
   callerSessionId: string | null;
@@ -44,7 +44,8 @@ export interface McpCallContext {
 }
 
 export interface McpHostOptions {
-  legacyServiceAccess?: "on" | "off";
+  legacyServiceAccess?: "on" | "off" | undefined;
+  systemBearerToken?: string | undefined;
   systemTimezone?: () => string;
   app?: import("fastify").FastifyInstance;
   resolveOwnerAccess?: (email: string) => Promise<BoardAccess>;

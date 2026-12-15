@@ -149,7 +149,8 @@ test("intervention acceptance uses the explicit 60 second deadline", async () =>
     LAB_POSTGRES_CONTAINER: "soulstream-lab-postgres",
     LAB_POSTGRES_DB: "soulstream_lab",
     LAB_POSTGRES_USER: "soulstream_lab",
-    LAB_AUTH_BEARER_TOKEN: "test-token",
+    LAB_AUTH_BEARER_TOKEN: "worker-token",
+    LAB_SYSTEM_BEARER_TOKEN: "test-token",
     LAB_MODEL_PRESET: "claude-tango",
     LAB_INTERVENTION_ACCEPTANCE_TIMEOUT_MS: "60000",
   });
