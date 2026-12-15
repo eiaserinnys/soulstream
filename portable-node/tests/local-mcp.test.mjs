@@ -75,7 +75,7 @@ test("soulstream MCP 구성에 실제 내부 포트와 노드 토큰 헤더 값�
     const line = envFile
       .split("\n")
       .find((entry) => entry.startsWith("PORTABLE_LOCAL_MCP_AUTHORIZATION="));
-    assert.equal(line, `PORTABLE_LOCAL_MCP_AUTHORIZATION="${expected}"`);
+    assert.equal(line, `PORTABLE_LOCAL_MCP_AUTHORIZATION='${expected}'`);
 
     assert.equal(handle.output.includes(TOKEN), false, "노드 토큰이 로그에 찍히면 안 됩니다.");
   } finally {

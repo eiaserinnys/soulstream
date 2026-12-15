@@ -70,17 +70,21 @@ export async function writeConfigGeneration({ templatesDir, configRoot, hostPort
   return { dir, files, generation };
 }
 
-/**
- * dotenv 형식(.env.soul-server-ts)으로 고정 순서로 쓴다.
- * 값에 공백·특수문자가 있으면 큰따옴표로 감싸고 개행은 \n으로 적는다.
- */
+function quoteEnvValue(key, value) {
+  const hasNewline = value.includes("\n") || value.includes("\r");
+  if (!hasNewline && !value.includes("'")) return `'${value}'`;
+  if (!hasNewline && !value.includes("`")) return `\`${value}\``;
+  if (hasNewline && !value.includes("\\") && !value.includes('"')) {
+    return `"${value.replace(/\n/g, "\\n").replace(/\r/g, "\\r")}"`;
+  }
+  throw new Error(`${key} 값을 dotenv 형식으로 원문 그대로 쓸 수 없습니다.`);
+}
+
 export function formatEnvFile(env) {
   const lines = [];
   for (const key of Object.keys(env).sort()) {
-    let value = String(env[key] ?? "");
-    if (value === "" || /[\s"'\\#]/.test(value)) {
-      value = `"${value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/"/g, '\\"')}"`;
-    }
+    const raw = String(env[key] ?? "");
+    const value = raw === "" || /[\s"'\\#`]/.test(raw) ? quoteEnvValue(key, raw) : raw;
     lines.push(`${key}=${value}`);
   }
   return `${lines.join("\n")}\n`;
