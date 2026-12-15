@@ -576,7 +576,8 @@ def row_content(page, card_id):
         return {text: element.textContent, top: r.top, bottom: r.bottom, left: r.left, right: r.right,
                 height: r.height, font: parseFloat(style.fontSize), line: parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5,
                 inside: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1,
-                overflow: style.textOverflow, whiteSpace: style.whiteSpace, sw: element.scrollWidth, cw: element.clientWidth};
+                overflow: style.textOverflow, whiteSpace: style.whiteSpace, sw: element.scrollWidth, cw: element.clientWidth,
+                aria: element.getAttribute('aria-label'), title: element.getAttribute('title')};
       };
       const avatar = pick('.v3-card-rail-avatar');
       return {box: {top: box.top, bottom: box.bottom, left: box.left, right: box.right, width: box.width},

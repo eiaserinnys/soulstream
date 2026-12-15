@@ -195,7 +195,7 @@ html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
 
 .constellation-index .ci-left .v3-card-rail-groups {
   gap: 0;
-  padding: 0 0 var(--cst-space-1-5);
+  padding: 0;
 }
 
 .constellation-index .ci-left .v3-card-rail-group {
