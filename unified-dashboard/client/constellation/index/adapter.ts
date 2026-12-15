@@ -24,7 +24,7 @@ function sessionStatus(session: SessionRecord): SessionSnapshot["status"] {
 }
 
 export function isConstellationCard(card: Pick<CardRow, "status">): boolean {
-  return card.status !== "done" && card.status !== "cancelled";
+  return card.status !== "done" && card.status !== "cancelled" && card.status !== "on_hold";
 }
 
 export function mapCardState(status: CardRow["status"], blockedKind: CardRow["blockedKind"]): ConstellationState {
@@ -144,13 +144,14 @@ function buildSystem(
   previousSessions: ReadonlyMap<string, SessionSnapshot>,
 ): SystemSnapshot {
   const records = cardSessions(card.id, catalog, detail);
-  const orbit = orbitSessions(records, selectedSessionId);
+  const ownerId = card.assigneeSessionId;
+  const ownerRecord = ownerId
+    ? records.find((session) => sessionId(session) === ownerId) ?? all.get(ownerId)
+    : undefined;
+  const orbitRecords = ownerId ? records.filter((session) => sessionId(session) !== ownerId) : records;
+  const orbit = orbitSessions(orbitRecords, selectedSessionId);
   const ids = new Set(orbit.map(sessionId));
   const sessions = orbit.map((session) => reuseSession(toSession(session, ids), previousSessions));
-  const ownerRecord = card.assigneeSessionId
-    ? records.find((session) => sessionId(session) === card.assigneeSessionId)
-      ?? all.get(card.assigneeSessionId)
-    : undefined;
   return {
     cardId: card.id,
     no: card.number ?? undefined,

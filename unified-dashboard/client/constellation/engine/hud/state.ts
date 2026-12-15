@@ -117,19 +117,21 @@ export interface HudState {
 
 export const sessionName = (s: SessionSnapshot) => s.displayName || s.agentName;
 export const sessionMeta = (s: SessionSnapshot) => [s.agentName, s.node, s.modelLabel].join(" · ");
-export const roleOf = (s: SessionSnapshot, text: HudText) => (s.parentId ? (text.roles.planet ?? "") : text.roles.owner);
 export const statusOf = (s: SessionSnapshot, text: HudText) => text.sessionStatus[s.status];
 
-export function readout(button: HTMLElement, s: SessionSnapshot, heading: string, text: HudText): void {
+export type SessionRole = "owner" | "planet" | "moon";
+
+const roleText = (role: SessionRole, text: HudText) => (role === "owner" ? text.roles.owner : text.roles[role]);
+
+export function readout(button: HTMLElement, s: SessionSnapshot, heading: string, text: HudText, role: SessionRole): void {
   const block = el("span", button, "readout", "");
   const head = el("span", block, "", "");
   el("em", head, s.status, statusOf(s, text));
-  if (s.parentId) el("i", head, "", text.roles.moon);
+  if (role !== "owner") el("i", head, "", roleText(role, text));
   el("b", head, "", heading || sessionName(s));
   el("span", block, "who", sessionMeta(s));
   el("span", block, "last", s.message);
-  const role = s.parentId ? text.roles.planet : text.roles.owner;
-  button.setAttribute("aria-label", [heading, role, statusOf(s, text), sessionName(s), sessionMeta(s), s.message].join(" "));
+  button.setAttribute("aria-label", [heading, roleText(role, text), statusOf(s, text), sessionName(s), sessionMeta(s), s.message].join(" "));
 }
 
 const writeText = (node: Element | null | undefined, value: string) => {
@@ -142,10 +144,10 @@ const writeText = (node: Element | null | undefined, value: string) => {
   if (node.textContent !== value) node.textContent = value;
 };
 
-export function refreshReadout(button: HTMLElement, s: SessionSnapshot, heading: string, text: HudText): void {
+export function refreshReadout(button: HTMLElement, s: SessionSnapshot, heading: string, text: HudText, role: SessionRole): void {
   const block = button.querySelector(".readout");
   if (!block) {
-    readout(button, s, heading, text);
+    readout(button, s, heading, text, role);
     return;
   }
   const head = block.firstElementChild;
@@ -154,13 +156,21 @@ export function refreshReadout(button: HTMLElement, s: SessionSnapshot, heading:
     if (mark.className !== s.status) mark.className = s.status;
     writeText(mark, statusOf(s, text));
   }
+  const roleLabel = roleText(role, text);
+  const roleMark = head?.querySelector("i");
+  if (role === "owner") roleMark?.remove();
+  else if (roleMark) writeText(roleMark, roleLabel);
+  else {
+    const label = document.createElement("i");
+    label.textContent = roleLabel;
+    head?.querySelector("b")?.before(label);
+  }
   const name = heading || sessionName(s);
   writeText(head?.querySelector("b"), name);
   const meta = sessionMeta(s);
   writeText(block.querySelector(".who"), meta);
   writeText(block.querySelector(".last"), s.message);
-  const role = s.parentId ? text.roles.planet : text.roles.owner;
-  const aria = [heading, role, statusOf(s, text), sessionName(s), meta, s.message].join(" ");
+  const aria = [heading, roleLabel, statusOf(s, text), sessionName(s), meta, s.message].join(" ");
   if (button.getAttribute("aria-label") !== aria) button.setAttribute("aria-label", aria);
 }
 
