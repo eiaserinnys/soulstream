@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/cn";
-import { memo, useEffect, useRef, type ReactNode, type HTMLAttributes } from "react";
+import { memo, useRef, type ReactNode, type HTMLAttributes } from "react";
 import type { ChatMessage } from "../../lib/flatten-tree";
 import type { ChatAttachmentItem } from "../../lib/chat-attachment-model";
 import type { AttachmentReadContext } from "@soulstream/wire-schema/attachments";
@@ -16,7 +16,7 @@ import { stripEventTruncationSuffix } from "../../lib/event-truncation-display";
 import { useGlassSurface } from "../LiquidGlassProvider";
 import type { LlmContext } from "./hooks";
 import { EventTruncationMetadata } from "./EventTruncationMetadata";
-import { StreamingMarkdown, preloadStreamingMarkdown } from "./StreamingMarkdown";
+import { StreamingMarkdown } from "./StreamingMarkdown";
 
 /** text 노드: 일반 텍스트 표시 */
 export const AssistantMessage = memo(function AssistantMessage({
@@ -52,11 +52,6 @@ export const AssistantMessage = memo(function AssistantMessage({
   const bubbleRef = useRef<HTMLDivElement>(null);
   const manuscript = presentation === "manuscript";
 
-  // 채팅 본문이 화면에 올라오면 스트리밍용 words 모듈을 미리 받아 둔다.
-  // 스트리밍이 시작된 뒤에 받기 시작하면 첫 부분이 평문으로 보인다.
-  useEffect(() => {
-    void preloadStreamingMarkdown();
-  }, []);
   const webglActive = useGlassSurface(bubbleRef, { enabled: !manuscript });
   const activeSession = useChatStore((s) => s.activeSessionSummary);
 

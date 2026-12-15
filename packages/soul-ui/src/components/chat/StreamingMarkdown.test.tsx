@@ -2,18 +2,14 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { StreamingMarkdown, preloadStreamingMarkdown } from "./StreamingMarkdown";
+import { afterEach, describe, expect, it } from "vitest";
+import { StreamingMarkdown } from "./StreamingMarkdown";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
   .IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
-
-beforeAll(async () => {
-  await preloadStreamingMarkdown();
-});
 
 afterEach(() => {
   if (root !== null) act(() => root?.unmount());
@@ -34,6 +30,17 @@ async function render(content: string): Promise<HTMLDivElement> {
 }
 
 describe("StreamingMarkdown", () => {
+  it("미리 받기를 기다리지 않은 첫 렌더에서도 제목, 굵은 글, 목록을 마크다운 요소로 그린다", async () => {
+    const element = await render("# 제목\n\n**굵게**\n\n- 항목 하나");
+
+    expect(element.querySelector("h1")?.textContent).toBe("제목");
+    expect(element.querySelector("strong")?.textContent).toBe("굵게");
+    expect(element.querySelector("li")?.textContent).toBe("항목 하나");
+    expect(element.querySelector('[data-markdown="root"]')).not.toBeNull();
+    expect(element.querySelector('[data-slot="chat-body"]')?.getAttribute("class") ?? "")
+      .not.toContain("whitespace-pre-wrap");
+  });
+
   it("완성되지 않은 강조도 요소로 그린다", async () => {
     const element = await render("이건 **굵");
 

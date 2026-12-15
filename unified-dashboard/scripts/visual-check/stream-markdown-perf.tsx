@@ -5,10 +5,7 @@ import "../../client/globals.css";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import {
-  StreamingMarkdown,
-  preloadStreamingMarkdown,
-} from "@seosoyoung/soul-ui/components/chat/StreamingMarkdown";
+import { StreamingMarkdown } from "@seosoyoung/soul-ui/components/chat/StreamingMarkdown";
 
 interface StreamPerfResult {
   durations: number[];
@@ -46,7 +43,6 @@ function nextFrame(): Promise<void> {
 }
 
 window.__streamPerfRun = async (markdown, step) => {
-  await preloadStreamingMarkdown();
   await nextFrame();
   const durations: number[] = [];
   for (let end = step; end <= markdown.length; end += step) {
@@ -70,8 +66,6 @@ window.__streamPerfRun = async (markdown, step) => {
 };
 
 createRoot(document.getElementById("root")!).render(<PerfHarness />);
-void preloadStreamingMarkdown().then(() => {
-  requestAnimationFrame(() => {
-    window.__streamPerfReady = true;
-  });
+requestAnimationFrame(() => {
+  window.__streamPerfReady = true;
 });

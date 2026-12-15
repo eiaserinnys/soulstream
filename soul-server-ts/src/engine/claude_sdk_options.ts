@@ -148,7 +148,7 @@ export function buildClaudeSdkOptions({
       ? { settings: { autoMemoryEnabled: options.autoMemoryEnabled } }
       : {}),
     promptSuggestions: true,
-    includePartialMessages: false,
+    includePartialMessages: true,
     toolConfig: { askUserQuestion: { previewFormat: "markdown" } },
     canUseTool: toolPermissionController.makeCanUseTool(output, options),
     hooks: buildClaudeSdkHooks({

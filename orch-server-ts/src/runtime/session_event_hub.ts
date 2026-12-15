@@ -535,7 +535,7 @@ function isLiveTextEvent(
 
 function liveTextIdentity(
   payload: Record<string, unknown>,
-): { id: string; source: "codex_sdk" | "codex_app_server" | "antigravity" } | null {
+): { id: string; source: "codex_sdk" | "codex_app_server" | "antigravity" | "claude" } | null {
   const itemId = nonEmptyStringOrNull(
     payload.item_id ?? payload.itemId ?? payload.tool_use_id ?? payload.toolUseId,
   );
@@ -544,12 +544,13 @@ function liveTextIdentity(
   const threadId = nonEmptyStringOrNull(payload.thread_id ?? payload.threadId);
   const turnId = nonEmptyStringOrNull(payload.turn_id ?? payload.turnId);
   const source = rawType.startsWith("antigravity/") ? "antigravity" as const
+    : rawType.startsWith("claude/") ? "claude" as const
     : rawType.includes("/") || threadId !== null || turnId !== null
       ? "codex_app_server" as const
       : "codex_sdk" as const;
-  const parts = source !== "codex_sdk"
-    ? [threadId ?? "", turnId ?? "", itemId]
-    : [itemId];
+  const parts = source === "codex_sdk" || source === "claude"
+    ? [itemId]
+    : [threadId ?? "", turnId ?? "", itemId];
   return {
     source,
     id: `${source}:${parts.map(base64Url).join(":")}`,

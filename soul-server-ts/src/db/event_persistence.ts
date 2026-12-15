@@ -308,7 +308,11 @@ export class EventPersistence extends EventTransitionPublisher {
       if (eventType === "text_delta") {
         const text = (event as { text?: unknown }).text;
         if (typeof text === "string") {
-          if ((event as { raw_event_type?: unknown }).raw_event_type === "item/agentMessage/delta") {
+          const rawEventType = (event as { raw_event_type?: unknown }).raw_event_type;
+          const appendDelta = rawEventType === "item/agentMessage/delta"
+            || (typeof rawEventType === "string"
+              && (rawEventType.startsWith("claude/") || rawEventType.startsWith("antigravity/")));
+          if (appendDelta) {
             task.lastAssistantText = `${task.lastAssistantText ?? ""}${text}`;
           } else {
             task.lastAssistantText = text;

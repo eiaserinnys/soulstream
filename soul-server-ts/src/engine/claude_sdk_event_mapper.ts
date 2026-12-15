@@ -36,9 +36,14 @@ import type { ModelCatalogConfig } from "@soulstream/model-catalog";
 /** Latest catalogue snapshot, read once per terminal result message. */
 export type ModelCatalogGetter = () => ModelCatalogConfig;
 
+const CLAUDE_LIVE_STREAM_RAW_EVENT_TYPE = "claude/stream_event";
+const CLAUDE_LIVE_FINAL_RAW_EVENT_TYPE = "claude/assistant_message";
+
 export class ClaudeSdkEventMapper {
   private readonly runtimeState: ClaudeRuntimeState;
   private readonly toolNamesById = new Map<string, string>();
+  private readonly pendingLiveTextItemIds: string[] = [];
+  private readonly liveTextItemIdByIndex = new Map<number, string>();
   private readonly parentIngressScopes = new ClaudeParentIngressScopeTracker();
   private readonly emittedToolResultIds = new Set<string>();
   private readonly interceptedScheduleToolUseIds = new Set<string>();
@@ -65,6 +70,8 @@ export class ClaudeSdkEventMapper {
 
   clearPerRunState(): void {
     this.toolNamesById.clear();
+    this.pendingLiveTextItemIds.length = 0;
+    this.liveTextItemIdByIndex.clear();
     this.parentIngressScopes.clear();
     this.emittedToolResultIds.clear();
     this.emittedSubagentStartIds.clear();
@@ -132,10 +139,60 @@ export class ClaudeSdkEventMapper {
         break;
       case "rate_limit_event":
         return this.mapRateLimit(msg);
+      case "stream_event":
+        return this.mapStreamEvent(msg);
       default:
         return [];
     }
     return this.withSdkMessageDedupe(events, msg);
+  }
+
+  mapStreamEvent(message: Record<string, unknown>): ClaudeClientEvent[] {
+    if (typeof message.parent_tool_use_id === "string") return [];
+    const event = asRecord(message.event);
+    const eventType = asString(event?.type);
+    if (!event || !eventType) return [];
+    switch (eventType) {
+      case "message_start":
+        this.liveTextItemIdByIndex.clear();
+        return [];
+      case "content_block_start": {
+        const index = asNumber(event.index);
+        if (index !== undefined) this.liveTextItemIdByIndex.delete(index);
+        return [];
+      }
+      case "message_stop":
+        this.liveTextItemIdByIndex.clear();
+        return [];
+      case "content_block_delta": {
+        const index = asNumber(event.index);
+        const delta = asRecord(event.delta);
+        if (index === undefined || !delta || asString(delta.type) !== "text_delta") return [];
+        const text = asString(delta.text);
+        if (!text) return [];
+        let itemId = this.liveTextItemIdByIndex.get(index);
+        const events: ClaudeClientEvent[] = [];
+        if (itemId === undefined) {
+          itemId = randomUUID();
+          this.liveTextItemIdByIndex.set(index, itemId);
+          this.pendingLiveTextItemIds.push(itemId);
+          events.push({
+            type: "text_start",
+            itemId,
+            rawEventType: CLAUDE_LIVE_STREAM_RAW_EVENT_TYPE,
+          });
+        }
+        events.push({
+          type: "text_delta",
+          itemId,
+          rawEventType: CLAUDE_LIVE_STREAM_RAW_EVENT_TYPE,
+          text,
+        });
+        return events;
+      }
+      default:
+        return [];
+    }
   }
 
   mapSystemMessage(message: Record<string, unknown>): ClaudeClientEvent[] {
@@ -187,7 +244,8 @@ export class ClaudeSdkEventMapper {
   mapAssistantMessage(message: Record<string, unknown>): ClaudeClientEvent[] {
     const events: ClaudeClientEvent[] = [];
     const nestedMessage = asRecord(message.message);
-    if (typeof message.parent_tool_use_id !== "string") {
+    const isTopLevel = typeof message.parent_tool_use_id !== "string";
+    if (isTopLevel) {
       const usage = nestedMessage?.usage;
       if (usage !== undefined && hasPositiveIterationUsage(usage)) {
         this.firstIterationUsage ??= usage;
@@ -226,7 +284,25 @@ export class ClaudeSdkEventMapper {
 
       if (record.type === "text") {
         const text = asString(record.text);
-        if (text) events.push({ type: "text", text });
+        if (text) {
+          const liveItemId = isTopLevel ? this.pendingLiveTextItemIds.shift() : undefined;
+          if (liveItemId !== undefined) {
+            events.push({
+              type: "text",
+              text,
+              itemId: liveItemId,
+              rawEventType: CLAUDE_LIVE_FINAL_RAW_EVENT_TYPE,
+              finalForLiveStream: true,
+            });
+            events.push({
+              type: "text_end",
+              itemId: liveItemId,
+              rawEventType: CLAUDE_LIVE_FINAL_RAW_EVENT_TYPE,
+            });
+          } else {
+            events.push({ type: "text", text });
+          }
+        }
         continue;
       }
       if (record.type === "thinking") {
@@ -298,6 +374,7 @@ export class ClaudeSdkEventMapper {
   }
 
   mapResultMessage(message: Record<string, unknown>): ClaudeClientEvent[] {
+    const closingEvents = this.closeOpenLiveTextBlocks();
     const events = mapClaudeResultMessage(message, {
       latestIterationModel: this.latestIterationModel,
       firstIterationUsage: this.firstIterationUsage,
@@ -314,7 +391,18 @@ export class ClaudeSdkEventMapper {
     this.latestIterationModel = undefined;
     this.turnFirstAssistantUuid = undefined;
     this.turnLastAssistantUuid = undefined;
-    return events;
+    return [...closingEvents, ...events];
+  }
+
+  private closeOpenLiveTextBlocks(): ClaudeClientEvent[] {
+    const closing = this.pendingLiveTextItemIds.map((itemId): ClaudeClientEvent => ({
+      type: "text_end",
+      itemId,
+      rawEventType: CLAUDE_LIVE_STREAM_RAW_EVENT_TYPE,
+    }));
+    this.pendingLiveTextItemIds.length = 0;
+    this.liveTextItemIdByIndex.clear();
+    return closing;
   }
 
   mapPromptSuggestion(message: Record<string, unknown>): ClaudeClientEvent[] {

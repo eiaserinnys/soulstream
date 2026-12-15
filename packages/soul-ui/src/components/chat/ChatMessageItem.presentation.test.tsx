@@ -88,7 +88,7 @@ describe("ChatMessageItem presentation", () => {
     expect(manuscriptHtml.match(/ms-12/g)).toHaveLength(2);
     const userHtml = renderToStaticMarkup(createElement(ChatMessageItem, { msg: messages[0]!, presentation: "manuscript" }));
     expect(userHtml).not.toContain("whitespace-pre-wrap");
-    expect(manuscriptHtml).toContain("animate-caret-blink");
+    expect(manuscriptHtml).toContain('data-streaming="true"');
     expect(manuscriptHtml).toContain("text-muted-foreground");
   });
 

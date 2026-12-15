@@ -527,7 +527,7 @@ describe("ClaudeSdkClient", () => {
       allowDangerouslySkipPermissions: true,
       settingSources: ["project"],
       promptSuggestions: true,
-      includePartialMessages: false,
+      includePartialMessages: true,
       model: "claude-sonnet-4.5",
       systemPrompt: [
         "atom rules",
