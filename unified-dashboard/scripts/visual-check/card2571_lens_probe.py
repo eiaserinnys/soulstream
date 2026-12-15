@@ -163,22 +163,22 @@ def open_page(browser, url, fake, width, height):
     except Exception:
         pass
     for _ in range(240):
-        if page.evaluate(MOUNT_JS):
+        if page.evaluate(MOUNT_JS) and page.evaluate(ENGINE_JS) and page.evaluate(
+                "() => Boolean(window.__lensEngine && window.__lensEngine.models && window.__lensEngine.models.length > 0)"):
             break
         page.clock.run_for(16)
     else:
-        return page, "은하 인덱스가 제 시간에 뜨지 않았다"
-    if not page.evaluate(ENGINE_JS):
-        return page, "Constellation 엔진을 찾지 못했다"
-    if not page.evaluate(WEBGL_JS):
-        return page, "WebGL을 만들지 못했다"
+        return page, "Constellation이 제 시간에 뜨지 않았다"
+    page.clock.run_for(16)
+    if not page.evaluate(WEBGL_JS): return page, "WebGL을 만들지 못했다"
+    pause_engine(page)
+    page.evaluate("() => { const e = window.__lensEngine; e.time = 0; e.dirty = true; }")
+    page.clock.run_for(16)
     return page, None
 
-def read_state(page):
-    return page.evaluate(STATE_JS)
+def read_state(page): return page.evaluate(STATE_JS)
 
-def is_paused(page):
-    return bool(page.evaluate("() => Boolean(window.__lensEngine && window.__lensEngine.paused)"))
+def is_paused(page): return bool(page.evaluate("() => Boolean(window.__lensEngine && window.__lensEngine.paused)"))
 
 def pause_engine(page):
     if not is_paused(page):
