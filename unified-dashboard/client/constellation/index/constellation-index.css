@@ -1,7 +1,7 @@
 .constellation-index {
   --ci-float: var(--cst-float);
   --ci-gap: var(--cst-space-1-5);
-  --ci-tool-base: var(--cst-index-tool-w);
+  --ci-tool-base: var(--ci-tool-full);
   --ci-tool-full: calc(var(--cst-index-cap) * 12 + var(--cst-space-0-5) * 6 + var(--cst-line) * 4);
   --ci-tool-room: calc(100vw - var(--ci-l) - var(--ci-r) - var(--ci-gap));
   --ci-tool-w: min(var(--ci-tool-base), var(--ci-tool-room));

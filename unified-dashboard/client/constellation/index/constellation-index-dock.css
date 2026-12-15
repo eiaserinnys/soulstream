@@ -441,10 +441,6 @@ html[data-design="index"] .constellation-index :is(textarea, input) {
 }
 
 @media (max-width: 1207px) {
-  .constellation-index {
-    --ci-tool-base: var(--ci-tool-full);
-  }
-
   .constellation-index .ci-toolstrip-slot {
     top: calc(var(--ci-float) + 50px);
   }

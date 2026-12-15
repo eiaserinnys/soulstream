@@ -915,10 +915,20 @@ TOOL_STRIP_JS = """() => {
             hit: Boolean(hit && (hit === button || button.contains(hit)))};
   });
   const reset = strip.querySelector('[data-testid="ci-reset"]');
-  return {slotWidth: slr.width, stripRight: sr.right, slotRight: slr.right,
+  const resetBox = reset ? reset.getBoundingClientRect() : null;
+  const search = document.querySelector('[data-testid="ci-search"]');
+  const ledger = document.querySelector('[data-testid="ci-ledger"]');
+  const root = document.querySelector('.constellation-index');
+  const srch = search ? search.getBoundingClientRect() : null;
+  const led = ledger ? ledger.getBoundingClientRect() : null;
+  const sameRow = Boolean(srch && sr.top < srch.bottom && srch.top < sr.bottom);
+  return {slotWidth: slr.width, slotLeft: slr.left, stripLeft: sr.left, stripRight: sr.right, slotRight: slr.right,
           firstGap: buttons.length ? buttons[0].left - sr.left : null,
           lastGap: buttons.length ? sr.right - buttons[buttons.length - 1].right : null,
-          resetRight: reset ? reset.getBoundingClientRect().right : null,
+          resetRight: resetBox && resetBox.width > 0 && resetBox.height > 0 ? resetBox.right : null,
+          sameRow, leftExpanded: Boolean(root && root.getAttribute('data-left') !== 'false' && led),
+          paneToSearch: sameRow && led ? srch.left - led.right : null,
+          searchToStrip: sameRow && srch ? sr.left - srch.right : null,
           nameCount: document.querySelectorAll('.ci-toolstrip-name').length, buttons};
 }"""
 
@@ -937,16 +947,61 @@ def assert_tool_strip(page, where):
     return seen
 
 
-def set_tool_slot(page, width, target):
-    margin = 28 if width > 1350 else 16
-    for _ in range(4):
-        h = handles(page)
-        want_left = width - 2 * margin - h["right"]["now"] - (target + 24)
-        dx = want_left - h["left"]["now"]
-        if abs(dx) < 1:
-            break
-        drag_handle(page, "ci-resizer-left", dx, steps=8)
-        page.wait_for_timeout(250)
+def assert_tool_align(page, where):
+    seen = page.evaluate(TOOL_STRIP_JS)
+    assert seen, (where, "도구 띠 없음")
+    assert abs(seen["stripLeft"] - seen["slotLeft"]) <= 1, (where, "도구 띠 왼쪽 끝-띠 자리 왼쪽 끝", seen)
+    if seen["sameRow"] and seen["leftExpanded"]:
+        assert seen["paneToSearch"] is not None and seen["searchToStrip"] is not None, (where, "검색 칸 여백 없음", seen)
+        assert abs(seen["paneToSearch"] - seen["searchToStrip"]) <= 1, (where, "검색 칸 좌우 여백", seen)
+    print(f"MEASURE tools-align {where} slot={seen['slotWidth']:.1f} ghost={seen['stripLeft'] - seen['slotLeft']:.1f} sameRow={seen['sameRow']} paneToSearch={seen['paneToSearch']} searchToStrip={seen['searchToStrip']}")
+    return seen
+
+
+def tool_align_steps(page, where):
+    assert_tool_align(page, f"{where} 기본")
+    drag_handle(page, "ci-resizer-left", 800)
+    page.wait_for_timeout(400)
+    assert_tool_align(page, f"{where} 왼쪽 최대")
+    double_click_handle(page, "ci-resizer-left")
+    page.wait_for_timeout(300)
+    card_row(page, TARGET_CARD).click()
+    expect(page.locator(CARD_DETAIL)).to_be_visible(timeout=60000)
+    page.wait_for_timeout(800)
+    assert_tool_align(page, f"{where} 카드 열기")
+
+
+def tools_align(page, ctx):
+    where = f"{ctx['name']}-{ctx['width']}-{ctx['theme']}"
+    open_panels(page, ctx)
+    if ctx["width"] != 1440:
+        tool_align_steps(page, where)
+        freeze_scene(page)
+        return None
+    assert_tool_align(page, f"{where} 기본")
+    drag_handle(page, "ci-resizer-left", 800)
+    page.wait_for_timeout(400)
+    assert_tool_align(page, f"{where} 왼쪽 최대")
+    double_click_handle(page, "ci-resizer-left")
+    page.wait_for_timeout(300)
+    page.set_viewport_size({"width": 1220, "height": 900})
+    page.wait_for_timeout(700)
+    narrow = f"{ctx['name']}-1220-{ctx['theme']}"
+    assert_tool_align(page, f"{narrow} 기본")
+    drag_handle(page, "ci-resizer-left", 800)
+    page.wait_for_timeout(400)
+    assert_tool_align(page, f"{narrow} 왼쪽 최대")
+    double_click_handle(page, "ci-resizer-left")
+    page.wait_for_timeout(300)
+    card_row(page, TARGET_CARD).click()
+    expect(page.locator(CARD_DETAIL)).to_be_visible(timeout=60000)
+    page.wait_for_timeout(800)
+    assert_tool_align(page, f"{narrow} 카드 열기")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.wait_for_timeout(700)
+    assert_tool_align(page, f"{where} 카드 열기")
+    freeze_scene(page)
+    return None
 
 
 def tools_strip(page, ctx):
@@ -957,29 +1012,41 @@ def tools_strip(page, ctx):
     page.wait_for_timeout(700)
     if ctx["width"] == 1220:
         seen = assert_tool_strip(page, f"{where} 1220 기본")
-        assert abs(seen["slotWidth"] - 444) <= 1, (where, "1220 기본 칸 폭", seen)
-        print(f"MEASURE tools-strip {where} slot={seen['slotWidth']} name={seen['nameCount']} stripRight={seen['stripRight']:.1f}")
+        assert seen["resetRight"] is not None, (where, "원점 단추 없음", seen)
+        gap = seen["stripRight"] - seen["resetRight"]
+        print(f"MEASURE tools-strip {where} slot={seen['slotWidth']:.1f} name={seen['nameCount']} stripRight={seen['stripRight']:.1f} resetGap={gap:.1f}")
         freeze_scene(page)
         return None
+    samples = {}
+
+    def measure(tag):
+        seen = assert_tool_strip(page, f"{where} {tag}")
+        assert seen["resetRight"] is not None, (where, tag, "원점 단추 없음", seen)
+        gap = seen["stripRight"] - seen["resetRight"]
+        assert abs(gap - seen["lastGap"]) <= 0.5, (where, tag, "원점 단추가 마지막 단추가 아님", seen)
+        samples[tag] = (seen["slotWidth"], gap)
+        print(f"MEASURE tools-strip {where} {tag} slot={seen['slotWidth']:.1f} name={seen['nameCount']} stripRight={seen['stripRight']:.1f} firstGap={seen['firstGap']:.1f} lastGap={seen['lastGap']:.1f} resetGap={gap:.1f}")
+        return seen
+
+    measure("1440 기본")
+    drag_handle(page, "ci-resizer-left", 800)
+    page.wait_for_timeout(400)
+    measure("1440 왼쪽 최대")
+    double_click_handle(page, "ci-resizer-left")
+    page.wait_for_timeout(300)
     page.set_viewport_size({"width": 1220, "height": 900})
     page.wait_for_timeout(700)
-    default = assert_tool_strip(page, f"{where} 1220 기본")
-    assert abs(default["slotWidth"] - 444) <= 1, (where, "1220 기본 칸 폭", default)
-    print(f"MEASURE tools-strip {where} slot=444 name={default['nameCount']} stripRight={default['stripRight']:.1f}")
-    page.set_viewport_size({"width": 1440, "height": 900})
+    measure("1220 기본")
+    page.set_viewport_size({"width": 768, "height": 900})
     page.wait_for_timeout(700)
-    reset_rights = {}
-    for target in (450, 449, 436, 412):
-        if target == 450:
-            double_click_handle(page, "ci-resizer-left")
-            page.wait_for_timeout(300)
-        else:
-            set_tool_slot(page, 1440, target)
-        seen = assert_tool_strip(page, f"{where} {target}")
-        assert abs(seen["slotWidth"] - target) <= 1, (where, f"{target} 칸 폭", seen)
-        reset_rights[target] = seen["resetRight"]
-        print(f"MEASURE tools-strip {where} slot={target} name={seen['nameCount']} stripRight={seen['stripRight']:.1f} firstGap={seen['firstGap']:.1f} lastGap={seen['lastGap']:.1f} resetRight={seen['resetRight']:.1f}")
-    assert abs(reset_rights[449] - reset_rights[450]) <= 0.5, (where, "449/450 원점 단추 이동", reset_rights)
+    folded = assert_tool_strip(page, f"{where} 768")
+    assert folded["resetRight"] is None, (where, "768 원점 단추 접힘 아님", folded)
+    samples["768"] = (folded["slotWidth"], folded["lastGap"])
+    print(f"MEASURE tools-strip {where} 768 slot={folded['slotWidth']:.1f} name={folded['nameCount']} stripRight={folded['stripRight']:.1f} firstGap={folded['firstGap']:.1f} lastGap={folded['lastGap']:.1f}")
+    distinct = {round(width) for width, _ in samples.values()}
+    assert len(distinct) >= 2, (where, "띠 자리 폭 표본 둘 미만", samples)
+    gaps = [gap for _, gap in samples.values()]
+    assert max(gaps) - min(gaps) <= 1, (where, "띠 오른쪽 끝-원점 단추 거리", samples)
     freeze_scene(page)
     return None
 
@@ -1079,6 +1146,7 @@ def scenario(probe):
     probe.state("hidden-return", hidden_return, widths=[1440], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("galaxy-pick-up", galaxy_pick_up, widths=[1440], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("tools-strip", tools_strip, widths=[1440, 1220], themes=["dark"], allow=PANELS_ALLOW)
+    probe.state("tools-align", tools_align, widths=[1920, 1440, 1280], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("card-list-loading", card_list_loading, widths=[1440], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("card-list-error", card_list_error, widths=[1440], themes=["dark"], allow=CARD_LIST_ERROR_ALLOW)
     probe.state("card-list-empty", card_list_empty, widths=[1440], themes=["dark"], allow=CARD_LIST_NOTE_ALLOW)
