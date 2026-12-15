@@ -1,4 +1,3 @@
-import type { SessionResourceAccessProvider } from "../src/session/session_resource_access.js";
 import Fastify, { type FastifyInstance } from "fastify";
 import type postgres from "postgres";
 import { vi } from "vitest";
@@ -9,7 +8,7 @@ import { ModelPresetAvailabilityService } from "../src/model/model_preset_availa
 import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
 import { registerPersistentSessionSettingsRoutes } from "../src/session/persistent_session_settings_routes.js";
 import { executeCreateSessionRoute } from "../src/session/session_command_routes.js";
-import { SessionResourceAccessError } from "../src/session/session_resource_access.js";
+import { SessionResourceAccessError, type SessionResourceAccessProvider } from "../src/session/session_resource_access.js";
 import { createHarnessCore } from "./session-action-command-test-helpers.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
