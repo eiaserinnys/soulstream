@@ -593,6 +593,111 @@ def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) 
     return gates, failures, invalid
 
 
+def trace_summary(path):
+    from collections import Counter
+    from bisect import bisect_right
+
+    events = json.loads(path.read_text())["traceEvents"]
+    updates = [e for e in events if e["name"] == "UpdateLayoutTree"]
+    frames = sorted(e["ts"] for e in events if e["name"] == "DrawFrame")
+    buckets = [{"count": 0, "ms": 0, "elements": 0} for _ in frames]
+    calls, times, changes = Counter(), Counter(), Counter()
+
+    def source(data):
+        stack = data.get("stackTrace")
+        if not stack:
+            return ""
+        top = stack[0]
+        return f"{top.get('functionName') or '익명'} {top.get('url')}:{top.get('lineNumber')}:{top.get('columnNumber')}"
+
+    for event in updates:
+        args = event["args"]
+        ms = event["dur"] / 1000
+        index = bisect_right(frames, event["ts"])
+        if 0 < index < len(frames):
+            bucket = buckets[index]
+            bucket["count"] += 1
+            bucket["ms"] += ms
+            bucket["elements"] += args["elementCount"]
+        key = source(args["beginData"])
+        if key:
+            calls[key] += 1
+            times[key] += ms
+
+    reasons = {}
+    writers = Counter()
+    for event in events:
+        if event["name"] not in ("StyleRecalcInvalidationTracking", "StyleInvalidatorInvalidationTracking",
+                                 "ScheduleStyleInvalidationTracking"):
+            continue
+        data = event["args"]["data"]
+        reason = {k: v for k, v in data.items() if v and (
+            k.startswith("changed") or k in ("reason", "extraData", "selector", "selectorPart", "invalidatedSelectorId")
+        )}
+        if data.get("selectors"):
+            reason["selectors"] = sorted({s["selector"] for s in data["selectors"]})
+        key = (event["name"], data.get("nodeName"), json.dumps(reason, sort_keys=True, ensure_ascii=False))
+        changes[key] += 1
+        reasons[key] = reason
+        if source(data):
+            writers[key, source(data)] += 1
+
+    invalidations = [
+        dict(event=key[0], node=key[1], reason=reasons[key], count=count,
+             writers={fn: n for (group, fn), n in writers.items() if group == key})
+        for key, count in changes.most_common()
+    ]
+    buckets = buckets[1:]
+    active = [b for b in buckets if b["count"]]
+    return dict(frames=buckets, active=len(active),
+                active_mean={k: statistics.mean(b[k] for b in active) for k in buckets[0]}, mean={k: statistics.mean(b[k] for b in buckets) for k in buckets[0]},
+                forced=[dict(source=k, count=calls[k], ms=v) for k, v in times.most_common(10)],
+                invalidations=invalidations)
+
+
+def save_style(out):
+    folder = out / "trace"
+    results = {}
+    for shape in (*CARDS, "r22"):
+        row = trace_summary(folder / f"{shape}.json")
+        row["rotation"] = json.loads((folder / f"{shape}-metrics.json").read_text())
+        if shape in CARDS:
+            row["conditions"] = json.loads((folder / f"{shape}-conditions.json").read_text())
+        results[shape] = row
+    (out / "style-diagnose.json").write_text(json.dumps(results, ensure_ascii=False, indent=2))
+
+
+def style_trace(browser, path, out):
+    folder = out / "trace"
+    folder.mkdir(exist_ok=True)
+    server, url = P.start_server()
+    try:
+        for shape in (*CARDS, "r22"):
+            stage(f"스타일 추적 {shape}")
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            demo = shape == "r22"
+            if demo:
+                P.open_r22(page, path)
+                number, sessions = P.r22_largest_card(path)
+                P.r22_select_card(page, number)
+            else:
+                P.open_app(page, {"base_url": url, "theme": "dark"}, PerfFake(shape))
+                P.select_card(page, *CARDS[shape])
+            page.wait_for_timeout(2500)
+            cdp = page.context.new_cdp_session(page)
+            row = P.style_rotation(page, cdp, demo, folder / f"{shape}.json")
+            if demo:
+                row.update(number=number, sessions=sessions)
+            else:
+                conditions = P.diagnose(page, lambda: P.style_rotation(page, cdp, False))
+                (folder / f"{shape}-conditions.json").write_text(json.dumps(conditions, ensure_ascii=False))
+            (folder / f"{shape}-metrics.json").write_text(json.dumps(row, ensure_ascii=False))
+            page.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="카드 #2571 Constellation 성능 프로브")
     parser.add_argument("--record", action="store_true")
@@ -602,6 +707,7 @@ def main(argv=None) -> int:
     parser.add_argument("--out", required=True)
     parser.add_argument("--stage", default="all", choices=["outside", "all", "updates", "g2", "g4", "overview", "detail", "rotation"])
     parser.add_argument("--keep-open", action="store_true")
+    parser.add_argument("--style-trace", action="store_true")
     parser.add_argument("--diagnose", action="store_true")
     parser.add_argument("--record-detail", action="store_true")
     parser.add_argument("--detail-baseline", type=Path)
@@ -635,8 +741,14 @@ def main(argv=None) -> int:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(args=LAUNCH_ARGS)
         try:
+            if args.style_trace:
+                style_trace(browser, r22_path, out)
+                save_style(out)
+                return 0
             measured = run(browser, r22_path, keep=args.keep_open, stage_name=args.stage, gate=args.gate)
         except PlaywrightError as error:
+            if args.style_trace:
+                raise
             measured = {"invalid": str(error)}
         finally:
             browser.close()
