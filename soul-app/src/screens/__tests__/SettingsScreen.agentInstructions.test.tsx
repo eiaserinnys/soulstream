@@ -44,6 +44,7 @@ const profile = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 const savedBody = (overrides: Record<string, unknown> = {}) => ({
+  allow_host_and_knowledge: false,
   name: '견본 작성자', atom_contexts: [], context_bundles: [], default_preset: null, aliases: [],
   allowed_tools: null, disallowed_tools: null, always_load_tools: [], claude_permission_mode: 'plan',
   backend: null, max_turns: null, context_scope: null,

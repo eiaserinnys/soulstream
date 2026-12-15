@@ -1,3 +1,5 @@
+import { withoutAtomKey } from "../security/host_access.js";
+import { isSoulstreamInternalMcpServer } from "../engine/soulstream_internal_mcp.js";
 import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
 import type {
@@ -149,6 +151,7 @@ export interface ClaudeRunOptions {
    */
   systemPromptBlocks?: string[];
   /** Python `agent profile.allowed_tools` → Claude SDK `ClaudeAgentOptions.allowedTools`. */
+  explicitTools?: string[];
   allowedTools?: string[];
   /** Python `agent profile.disallowed_tools` → Claude SDK `disallowedTools`. */
   disallowedTools?: string[];
@@ -1181,7 +1184,10 @@ export class ClaudeEngineAdapter
       ...(params.claudeSystemPromptBlocks?.length
         ? { systemPromptBlocks: params.claudeSystemPromptBlocks }
         : {}),
-      ...(params.allowedTools !== undefined ? { allowedTools: params.allowedTools } : {}),
+      ...(params.explicitTools ? {
+        explicitTools: params.explicitTools,
+        allowedTools: params.explicitTools.map(name => "mcp__soulstream__" + name),
+      } : params.allowedTools !== undefined ? { allowedTools: params.allowedTools } : {}),
       ...(params.disallowedTools !== undefined ? { disallowedTools: params.disallowedTools } : {}),
       ...(params.maxTurns !== undefined ? { maxTurns: params.maxTurns } : {}),
       ...(params.useMcp !== undefined ? { useMcp: params.useMcp } : {}),
@@ -1195,7 +1201,10 @@ export class ClaudeEngineAdapter
       ...(params.claudeAutoMemoryEnabled !== undefined
         ? { autoMemoryEnabled: params.claudeAutoMemoryEnabled }
         : {}),
-      env,
+      ...(params.explicitTools ? {
+        env: withoutAtomKey(env),
+        resolvedMcpServers: (this.resolvedMcpServers ?? []).filter(isSoulstreamInternalMcpServer),
+      } : { env }),
       ...(params.scheduleToolUseEnabled && params.agentSessionId && channel && signal
         ? {
             runnerRequest: (frame: Extract<RunnerEventFrame, { kind: "request" }>) =>

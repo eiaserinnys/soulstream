@@ -1,3 +1,4 @@
+import * as host from "../../src/control_plane/persistence_host_transport.js";
 /**
  * 세션 에이전트 프로필 금지 도구의 서버 쪽 거름.
  *
@@ -61,6 +62,7 @@ const openServers: Harness[] = [];
 async function startServer(options: {
   stateless?: boolean;
   taskProfile?: AgentProfile;
+  explicitTools?: string[];
   restricted?: boolean;
 } = {}): Promise<Harness> {
   const db = new SessionDB();
@@ -68,12 +70,13 @@ async function startServer(options: {
   const sessionProfile = options.taskProfile;
   const runtime = {
     nodeId: "test-node",
+    orch: { baseUrl: "http://orch.invalid", headers: {} },
     agentsConfigPath: "/tmp/agents.yaml",
     db,
     taskManager: {
       listTasks: () => [],
       getTask: (sessionId: string) => sessionProfile && sessionId === SESSION_A
-        ? { agentSessionId: sessionId, agentProfileSnapshot: sessionProfile }
+        ? { agentSessionId: sessionId, agentProfileSnapshot: sessionProfile, explicitTools: options.explicitTools }
         : undefined,
     },
     taskExecutor: {},
@@ -313,4 +316,17 @@ describe("session profile tool filtering", () => {
     expect(names).not.toContain("get_session_name");
     expect(await alwaysLoadedToolNames(harness.baseUrl, FULL, sessionId)).toEqual(["set_session_name"]);
   });
+});
+
+it.each([FULL, RESTRICTED])("only lists and dispatches marked tools for unlisted profiles", async token => {
+  const harness = await startServer({ taskProfile: profile(), restricted: token === RESTRICTED, explicitTools: ["load_skill"] });
+  const id = await initialize(harness.baseUrl, token);
+  expect(await toolNames(harness.baseUrl, token, id)).toEqual(["load_skill"]);
+  const forward = vi.spyOn(host, "fetchOrchResponse").mockResolvedValueOnce(Response.json({ content: [{ type: "text", text: "skill body" }] }));
+  try {
+    const loaded = await callTool(harness.baseUrl, token, id, "load_skill", { name: "example" });
+    expect(loaded.result.content[0].text).toBe("skill body");
+    expect(forward.mock.calls[0]?.[2]).toBe("/api/mcp/host/load_skill");
+  } finally { forward.mockRestore(); }
+  expect((await callTool(harness.baseUrl, token, id, "search_sessions")).result.isError).toBe(true);
 });

@@ -180,6 +180,7 @@ export interface EngineExecuteParams {
    * agent profile의 `allowed_tools` — Claude SDK `ClaudeAgentOptions.allowedTools`로 forward.
    * Codex 어댑터는 무시 (Codex CLI에 turn-level 권한 표면 없음).
    */
+  explicitTools?: string[];
   allowedTools?: string[];
   /**
    * Claude SDK `disallowedTools`로 forward. Codex는 `mcp__<서버>__<도구>` 항목을

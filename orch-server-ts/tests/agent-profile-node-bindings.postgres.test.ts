@@ -23,6 +23,16 @@ describePostgres("central profile persistence (PostgreSQL)", () => {
     registerAgentProfileRoutes(app, { repository, bundleRepository: { list: async () => [] } as never, portraits: createFakeAgentPortraits() });
   }, 120_000);
   afterAll(async () => { await app?.close(); await harness?.cleanup(); });
+  it("persists an explicit allow-list entry across unrelated edits", async () => {
+    const url = "/api/agent-profiles/listed";
+    const headers = { authorization: "Bearer service" };
+    const put = (payload: object) => app.inject({ method: "PUT", url, headers, payload });
+    expect((await put({ name: "Listed", expected_version: null })).json().allow_host_and_knowledge).toBe(false);
+    expect((await put({ allow_host_and_knowledge: true, expected_version: 1 })).statusCode).toBe(200);
+    expect((await put({ name: "Renamed", expected_version: 2 })).json().allow_host_and_knowledge).toBe(true);
+    expect((await app.inject({ url, headers })).json().allow_host_and_knowledge).toBe(true);
+    await harness.sql`DELETE FROM agent_profiles WHERE agent_id = 'listed'`;
+  });
   it("persists fields and per-node bindings together with version conflicts", async () => {
     const put = (payload: object) => app.inject({ method: "PUT", url: "/api/agent-profiles/agent-a", headers: { authorization: "Bearer service" }, payload });
     const get = async () => (await app.inject({ url: "/api/agent-profiles/agent-a", headers: { authorization: "Bearer service" } })).json();

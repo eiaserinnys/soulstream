@@ -263,7 +263,12 @@
     "list_worktrees": {
       "category": "allow"
     },
+    "read_atom_rule": {
+      "category": "allow",
+      "unlisted": true
+    },
     "load_skill": {
+      "unlisted": true,
       "category": "allow"
     },
     "match_skill_catalogs": {
@@ -367,6 +372,7 @@
       "category": "allow"
     },
     "search_skills": {
+      "unlisted": true,
       "category": "allow"
     },
     "send_message_to_coordinator": {

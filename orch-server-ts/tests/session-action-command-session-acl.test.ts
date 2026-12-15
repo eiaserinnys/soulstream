@@ -183,16 +183,36 @@ function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>, legacyS
       : null),
     onRevoked: () => () => {},
   };
+  const providers = createProductionProviders(accessProvider, {
+    router: { routeExistingSessionPendingCommand, respond } as never,
+    bridge: { sendPendingCommand } as never,
+  });
+  const executeNew = vi.fn(async () => ({ body: "created" }));
+  const executeResume = vi.fn(async () => ({ body: "resumed" }));
   const options = buildProductionRouteOptions({
     config: appConfig,
     runtime: RUNTIME_STUB,
-    providers: createProductionProviders(accessProvider, {
-      router: { routeExistingSessionPendingCommand, respond } as never,
-      bridge: { sendPendingCommand } as never,
-    }),
-    resolveMcpSessionOwner: async id => id === "member" ? { ownerEmail: "member@example.com", callerInfo: {} } : null,
+    providers: {
+      ...providers,
+      executeProxyRoutes: { provider: { executeNew, executeResume } },
+      authenticatedUserResolvers: {
+        ...providers.authenticatedUserResolvers,
+        resolveUserOrOAuthEmail: async request =>
+          isServiceCaller(request) || request.headers.cookie !== RESTRICTED_COOKIE
+            ? null : { email: "allowed@example.com" },
+      },
+      adminUsersRoutes: { ...providers.adminUsersRoutes, provider: {
+        ...providers.adminUsersRoutes.provider,
+        isAdminEmail: async email => email === "admin@example.com",
+      } },
+      agentProfileRoutes: { repository: { get: async (id: string) => ({
+        allow_host_and_knowledge: id === "allow-listed",
+      }) } } as never,
+    },
+    resolveMcpSessionOwner: async id => id === "member" || id === "admin"
+      ? { ownerEmail: `${id}@example.com`, callerInfo: {} } : null,
     persistenceRepositoryProvider: async () => ({
-      sessionReads: { getSession: async (id: string) => ({ session_id: id, node_id: "node-1", folder_id: "folder-other", created_by_user_id: "owner" }) },
+      sessionReads: { getSession: async (id: string) => ({ session_id: id, node_id: "node-1", folder_id: "folder-other", created_by_user_id: "owner", agent_id: id === "member" ? "allow-listed" : "default" }) },
       persistentReports: { acceptReply: async () => ({ action: "none" }) },
       deliveries: { register },
     }) as never,
@@ -207,8 +227,9 @@ function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>, legacyS
     sessionActionCommandRoutes: options.sessionActionCommandRoutes,
     sessionBackgroundScheduleRoutes: options.sessionBackgroundScheduleRoutes,
     sessionCommandRoutes: options.sessionCommandRoutes,
+    executeProxyRoutes: options.executeProxyRoutes,
   });
-  return { app, routeExistingSessionPendingCommand, respond, options, register };
+  return { app, routeExistingSessionPendingCommand, respond, options, register, executeNew, executeResume };
 }
 
 function callerInfoEmail(request: FastifyRequest): string | null {
@@ -221,6 +242,66 @@ function callerInfoEmail(request: FastifyRequest): string | null {
 }
 
 describe("session folder ACL on session action, background, and respond routes", () => {
+  it("classifies admin, non-admin and ownerless turns from the stored session", async () => {
+    const { app, options } = createEmailAclApp();
+    try {
+      const decide = options.agentProfileRoutes!.turnAccess!;
+      await expect(decide("admin", "node-1")).resolves.toEqual({ nonAdminOwner: false, profileAllowListed: false });
+      await expect(decide("member", "node-1")).resolves.toEqual({ nonAdminOwner: true, profileAllowListed: true });
+      await expect(decide("ownerless", "node-1")).resolves.toEqual({ nonAdminOwner: true, profileAllowListed: false });
+      await expect(decide("admin", "other-node")).rejects.toThrow("Session unavailable for turn access");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("attributes execute creation to the login and checks access before resume", async () => {
+    const { app, options, executeNew, executeResume } = createEmailAclApp();
+    try {
+      const request = {
+        headers: { cookie: RESTRICTED_COOKIE },
+        method: "POST",
+        routeOptions: { url: "/api/execute" },
+        body: { caller_info: { email: "allowed@example.com" } },
+      } as FastifyRequest;
+      const provider = options.executeProxyRoutes!.provider;
+      await provider.executeNew({
+        prompt: "start", profile: "default", folderId: "folder-allowed",
+        caller_info: { email: "spoofed@example.com", external_agent_id: "spoofed" },
+      }, request);
+      expect(executeNew).toHaveBeenCalledWith(expect.objectContaining({
+        caller_info: { source: "execute-proxy", email: "allowed@example.com" },
+      }), request);
+      await expect(provider.executeResume({ agent_session_id: "other", prompt: "continue" }, request))
+        .rejects.toMatchObject({ statusCode: 403 });
+      expect(executeResume).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("preserves execute ownership metadata only for a verified service bearer", async () => {
+    const { app, options, executeNew } = createEmailAclApp();
+    try {
+      const provider = options.executeProxyRoutes!.provider;
+      const payload = {
+        prompt: "start",
+        profile: "default",
+        caller_info: { source: "slack", email: "member@example.com", external_agent_id: "bot" },
+      };
+      const service = { headers: { authorization: SERVICE_AUTHORIZATION } } as FastifyRequest;
+      const unverified = { headers: { authorization: "Bearer incorrect" } } as FastifyRequest;
+      await provider.executeNew(payload, service);
+      expect(executeNew).toHaveBeenNthCalledWith(1, payload, service);
+      await provider.executeNew(payload, unverified);
+      expect(executeNew).toHaveBeenNthCalledWith(2, {
+        ...payload, caller_info: { source: "slack" },
+      }, unverified);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("resumes another blocked assigned card after recording a direct message", async () => {
     const current = { id: "current", version: 2, archived: false, status: "running", assignee_kind: "session", assignee_session_id: "owner" };
     const blocked = { id: "blocked", version: 7, archived: false, status: "blocked", blocked_kind: "question", assignee_kind: "session", assignee_session_id: "owner" };

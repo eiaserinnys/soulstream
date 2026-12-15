@@ -88,6 +88,10 @@
     {
       "id": "022_role_cutover.sql",
       "sha256": "0d8500f497e1d4045c2e2db648048452792f04332f390027a49c67e46e8a62d1"
+    },
+    {
+      "id": "023_profile_host_and_knowledge.sql",
+      "sha256": "8f933cb3c99626816ed04c4c3c24471ea27465ef71f55c44bb1d318470fd534c"
     }
   ]
 }

@@ -40,6 +40,8 @@ import {
   type PageContextResolver,
 } from "./page_context_resolver.js";
 import { extractAtomContextSourceSpecs } from "./session_context_sources.js";
+import { isAtomRuleNode } from "./atom_rules.js";
+import type { AtomContextSpec } from "./atom_context.js";
 import { buildPredecessorSummaryContextItem } from "./predecessor_summary_context.js";
 import { buildOriginalRequestContextItem } from "./original_request_context.js";
 import { fetchCardAssigneeReplacementContextItem } from "./session_folder_context.js";
@@ -84,6 +86,7 @@ export interface AtomConfig {
   enabled: boolean;
   serverUrl: string;
   apiKey: string;
+  ruleRootIds?: readonly string[];
 }
 
 export interface ContextBuilderConfig {
@@ -243,7 +246,7 @@ export class ExecutionContextBuilder {
       db: this.db, logger: this.logger, task, agent, nodeId: this.cfg.nodeId, folderId,
     });
     const agentAtomMarkdown = (await compileAtomContext(
-      this.cfg.atom, extractAgentAtomContextSpecs(agent), this.logger, filterParameters,
+      this.cfg.atom, await this.scopeAtomSpecs(task, extractAgentAtomContextSpecs(agent)), this.logger, filterParameters,
     )).assembled;
     const parts = { agentAtomMarkdown, folderPrompt, taskSystemPrompt: task.systemPrompt };
     return {
@@ -254,6 +257,16 @@ export class ExecutionContextBuilder {
 
   async build(task: Task, agent: AgentProfile, inputId?: string | null): Promise<PreparedContext> {
     return await this._buildContext(task, agent, inputId, false);
+  }
+
+  private async scopeAtomSpecs(task: Task, specs: AtomContextSpec[]): Promise<AtomContextSpec[]> {
+    if (task.explicitTools === undefined) return specs;
+    const scoped = await Promise.all(specs.map(async spec => {
+      const permitted = await isAtomRuleNode(this.cfg.atom, spec.nodeId).catch(() => false);
+      if (!permitted) return [];
+      return [{ ...spec, mode: undefined, depth: 0 }];
+    }));
+    return scoped.flat();
   }
 
   async buildGenerationContext(
@@ -319,7 +332,8 @@ export class ExecutionContextBuilder {
     const minimal = isMinimalContextScope(agent);
     const pageContext = await timer.measure("pageContextMs", async (): Promise<PageContextResolution> => minimal || member
       ? { kind: "no-page-anchor" }
-      : await this.pageContextResolver.resolve(task, agent, this.cfg.atom, {
+      : await this.pageContextResolver.resolve(task, agent,
+        task.explicitTools === undefined ? this.cfg.atom : undefined, {
           pageIds: folder.projectPageIds,
           excludedAtomNodeIds: sessionAtomSpecs.map((spec) => spec.nodeId),
         }));
@@ -341,9 +355,9 @@ export class ExecutionContextBuilder {
       runningSessions,
     ] = await timer.measure("parallelSourcesMs", () => Promise.all([
       timer.measure("atomMs", () => Promise.all([
-        compileAtomContext(this.cfg.atom, atomSources.agent, this.logger, filterParameters),
-        compileAtomContext(this.cfg.atom, atomSources.folder, this.logger, filterParameters),
-        compileAtomContext(this.cfg.atom, atomSources.session, this.logger, filterParameters),
+        this.scopeAtomSpecs(task, atomSources.agent).then(specs => compileAtomContext(this.cfg.atom, specs, this.logger, filterParameters)),
+        this.scopeAtomSpecs(task, atomSources.folder).then(specs => compileAtomContext(this.cfg.atom, specs, this.logger, filterParameters)),
+        this.scopeAtomSpecs(task, atomSources.session).then(specs => compileAtomContext(this.cfg.atom, specs, this.logger, filterParameters)),
       ])),
       timer.measure("boardMs", () => omitWorkspaceLists
         ? null

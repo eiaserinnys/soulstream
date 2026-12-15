@@ -1,0 +1,1 @@
+ALTER TABLE agent_profiles ADD COLUMN IF NOT EXISTS allow_host_and_knowledge BOOLEAN NOT NULL DEFAULT FALSE;

@@ -147,6 +147,7 @@ function makeBuilder(
   pageContextResolver?: PageContextResolver,
   nodeResources?: NodeResourcesContextConfig,
   logger = silentLogger,
+  ruleRootIds?: readonly string[],
 ): ExecutionContextBuilder {
   const getSession = vi.fn().mockResolvedValue(null);
   const getFolderById = vi.fn().mockResolvedValue(null);
@@ -164,6 +165,7 @@ function makeBuilder(
         enabled: atomEnabled,
         serverUrl: atomEnabled ? "https://atom.test" : "",
         apiKey: atomEnabled ? "k" : "",
+        ruleRootIds,
       },
       ...(cogito ? { cogito } : {}),
       ...(nodeResources ? { nodeResources } : {}),
@@ -1390,6 +1392,35 @@ describe("ExecutionContextBuilder.build — atom_context fetch", () => {
     expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toContain(
       "/api/tree/node-a/compile?depth=3",
     );
+  });
+
+  it("compiles only scoped rule nodes at depth zero for restricted session context", async () => {
+    const fetch = vi.mocked(globalThis.fetch).mockImplementation(async input => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/outline")) return Response.json({
+        canonical_node_id: "rules",
+        nodes: [
+          { id: "rule", children: [] },
+          { id: "alias", is_symlink: true, children: [] },
+        ],
+      });
+      if (url.pathname.endsWith("/rule/compile") && url.searchParams.get("depth") === "0") {
+        return Response.json({ markdown: "permitted rule" });
+      }
+      throw new Error(`Unexpected Atom fetch: ${url}`);
+    });
+    const cb = makeBuilder({}, undefined, true, undefined, undefined, undefined, silentLogger, ["rules"]);
+    const ctx = await cb.build(makeTask({
+      explicitTools: [],
+      contextItems: [{
+        key: "atom_context_sources",
+        content: { nodes: ["rule", "alias", "private"].map(node_id => ({ node_id, depth: 3, titles_only: false })) },
+      }],
+    }), codexAgent);
+    expect(ctx.combinedContextItems.find(item => item.key === "session_atom_context")?.content)
+      .toContain("permitted rule");
+    expect(fetch.mock.calls.map(([url]) => String(url)).filter(url => url.includes("/compile")))
+      .toEqual([expect.stringContaining("/rule/compile?depth=0")]);
   });
 
   it("현재 폴더의 직접 자식만 board_workspace context item에 최소 필드로 주입", async () => {

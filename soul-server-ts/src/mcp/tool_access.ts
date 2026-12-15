@@ -37,6 +37,7 @@ const REGISTERED_TOOL_NAMES_BY_RUNTIME = new WeakMap<McpRuntime, Set<string>>();
  * - 프로필 조회를 미뤘거나 조회가 실패한 요청은 `profileCall`로 tools/call 하나만 닫는다.
  */
 export interface McpToolAccess {
+  explicitTools?: readonly string[];
   principal: McpPrincipal;
   /** restricted principal의 격리 도구 정책. full principal에는 없다. */
   policy?: IsolationPolicy;
@@ -115,6 +116,7 @@ function restrictedPolicyAccess(access: McpToolAccess | undefined): RestrictedPo
 
 /** 세션 프로필 금지 도구와 restricted 정책을 모두 통과해야 도구가 남는다. */
 function isToolAllowed(access: McpToolAccess, toolName: string): boolean {
+  if (access.explicitTools && !access.explicitTools.includes(toolName)) return false;
   if (access.disallowedTools?.has(toolName)) return false;
   if (access.policy) return isAllowedForRestricted(access.policy, toolName);
   return true;

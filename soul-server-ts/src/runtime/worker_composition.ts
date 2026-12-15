@@ -1,3 +1,4 @@
+import { readAtomRule } from "../context/atom_rules.js";
 import { startupScope } from "../mcp/worker_scope.js";
 import path from "node:path";
 import { antigravityEnvironment } from "../engine/antigravity_env.js";
@@ -147,6 +148,12 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     logger,
   );
   const nodeContextConfig = { baseUrl: orchProxyConfig.baseUrl, headers: orchProxyConfig.headers, ...DEFAULT_COGITO_CONTEXT_LIMITS };
+  const atom = {
+    enabled: Boolean(env.ATOM_ENABLED),
+    serverUrl: env.ATOM_SERVER_URL ?? "",
+    apiKey: env.ATOM_API_KEY ?? "",
+    ruleRootIds: env.ATOM_RULE_ROOT_IDS,
+  };
   const contextBuilder = new ExecutionContextBuilder(
     db,
     agentRegistry,
@@ -154,11 +161,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
       nodeId: env.SOULSTREAM_NODE_ID,
       ownerScope: (id, startup) => startupScope(orchProxyConfig, env.SOULSTREAM_NODE_ID, id, startup),
       captureAssignedCardContext: createAssignedCardSnapshotRecorder(persistence, logger),
-      atom: {
-        enabled: Boolean(env.ATOM_ENABLED),
-        serverUrl: env.ATOM_SERVER_URL ?? "",
-        apiKey: env.ATOM_API_KEY ?? "",
-      },
+      atom,
       cogito: nodeContextConfig,
       nodeResources: nodeContextConfig,
     },
@@ -324,6 +327,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   );
   const llm = composeLlmRoute({ env, db, taskManager, persistence, broadcaster, logger });
   const mcpRuntime: McpRuntime = {
+    readAtomRule: id => readAtomRule(atom, id, logger),
     ...attachmentRuntime.mcpRuntime,
     nodeId: env.SOULSTREAM_NODE_ID,
     agentsConfigPath: path.resolve(env.AGENTS_CONFIG_PATH),

@@ -1,4 +1,5 @@
 import { createTurnAccess, requireTurn } from "./session/turn_access.js";
+import { ExecuteProxyRouteError } from "./execute/execute_proxy_routes.js";
 import { InstallationSettings } from "./settings/installation_settings.js";
 import { ModelCatalogSettings } from "./settings/model_catalog_settings.js";
 import { isDirectHumanSessionInput, recordDirectHumanSessionInput } from "./cards/card_human_session_input.js";
@@ -24,7 +25,7 @@ import { closeNodeSocketsForHandover } from "./websocket_plugin.js";
 import { createConversationMessagePorts } from "./conversation/conversation_message_ports.js";
 import { ConversationService } from "./conversation/conversation_service.js";
 import { ConversationCatalog } from "./conversation/conversation_catalog.js";
-import { isWorkerRequest, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
+import { isWorkerRequest, systemBearer, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
 import { SqlOwnedAgentRepository } from "./owned-agents/repository.js";
 import type { PublishPersistentReports } from "./session/persistent_report_service.js";
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
@@ -49,7 +50,7 @@ import { createApp, type CreateAppOptions } from "./app.js";
 import { FlatFolderContentHost } from "./board/flat_folder_content_host.js";
 import { MarkdownDocumentService } from "./board/markdown_document_service.js";
 import { SessionFolderMoveRepository } from "./session/session_folder_move_repository.js";
-import type { SessionRequestAccessGuard } from "./session/session_resource_access.js";
+import { SessionResourceAccessError, type SessionRequestAccessGuard } from "./session/session_resource_access.js";
 import { SessionFolderMoveService } from "./session/session_folder_move_service.js";
 import { broadcastCatalogDelta } from "./runtime/catalog_delta_broadcaster.js";
 import { PageRepository } from "./page/page_repository.js";
@@ -2095,7 +2096,47 @@ export function buildProductionRouteOptions({
     flatFolderContentRoutes: providers.runtime.flatFolderContentRoutes,
     pageYjsRoutes: runtime.routeOptions.pageYjsRoutes,
     cogitoRoutes: providers.cogitoRoutes,
-    executeProxyRoutes: providers.executeProxyRoutes,
+    executeProxyRoutes: {
+      provider: {
+        async executeNew(payload, request) {
+          const user = request && await providers.authenticatedUserResolvers.resolveUserOrOAuthEmail(request);
+          if (request && !user) {
+            const bearer = verifyServiceBearerAuthorization(request.headers.authorization, {
+              configuredToken: config.authBearerToken,
+              environment: config.environment,
+              nodeCredentials,
+            });
+            const verifiedService = bearer.ok && !bearer.developmentBypass && !bearer.principal;
+            if (verifiedService || systemBearer(request, config.systemBearerToken) === "system") {
+              return providers.executeProxyRoutes.provider.executeNew(payload, request);
+            }
+          }
+          const { email: _email, external_agent_id: _externalAgent, ...caller } = payload.caller_info;
+          if (user && request) {
+            try {
+              await sessionAccessProvider.requireFolderAccess({ request, folderId: payload.folderId ?? null, action: "use" });
+            } catch (error) {
+              if (error instanceof SessionResourceAccessError) throw new ExecuteProxyRouteError(error.statusCode, error.message);
+              throw error;
+            }
+          }
+          return providers.executeProxyRoutes.provider.executeNew({
+            ...payload,
+            caller_info: user ? { ...caller, source: "execute-proxy", email: user.email } : caller,
+          }, request);
+        },
+        async executeResume(payload, request) {
+          if (!request) throw new ExecuteProxyRouteError(401, "Authentication required");
+          try {
+            await turnAccess(request, payload.agent_session_id);
+          } catch (error) {
+            if (error instanceof SessionResourceAccessError) throw new ExecuteProxyRouteError(error.statusCode, error.message);
+            throw error;
+          }
+          return providers.executeProxyRoutes.provider.executeResume(payload, request);
+        },
+      },
+    },
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
@@ -2226,7 +2267,19 @@ export function buildProductionRouteOptions({
       serviceProvider: () => providers.runtime.flatFolderContentRoutes.host.documents,
     },
     nodeAgentProfileRoutes: providers.nodeAgentProfileRoutes,
-    agentProfileRoutes: providers.agentProfileRoutes,
+    agentProfileRoutes: {
+      ...providers.agentProfileRoutes,
+      async turnAccess(id, nodeId) {
+        const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
+        if (!session || (nodeId && session.node_id !== nodeId)) throw new Error("Session unavailable for turn access");
+        const owner = await resolveMcpSessionOwner?.(id);
+        const profile = typeof session.agent_id === "string" ? await providers.agentProfileRoutes.repository.get(session.agent_id) : null;
+        return {
+          nonAdminOwner: !owner || !await adminAccess.isAdminEmail(owner.ownerEmail),
+          profileAllowListed: profile?.allow_host_and_knowledge === true,
+        };
+      },
+    },
     agentPortraitRoutes: providers.agentPortraitRoutes,
     contextBundleRoutes: providers.contextBundleRoutes,
     nodeClaudeAuthRoutes: {

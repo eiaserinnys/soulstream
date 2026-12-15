@@ -10,6 +10,13 @@ import { requireMcpMutationActor } from "./caller_session.js";
 import { readSkillLintReportFile, SkillLintReportFileError } from "./skill_lint_report_file.js";
 
 export function registerSkillsTools(server: McpServer, runtime: McpRuntime): void {
+  server.registerTool("read_atom_rule", {
+    annotations: { readOnlyHint: true },
+    inputSchema: { node_id: z.string().uuid() },
+  }, async ({ node_id }) => {
+    const text = await runtime.readAtomRule?.(node_id);
+    return text ? { content: [{ type: "text" as const, text }] } : errorResult("ATOM_RULE_UNAVAILABLE");
+  });
   registerOrchestratorTools(
     server,
     runtime,

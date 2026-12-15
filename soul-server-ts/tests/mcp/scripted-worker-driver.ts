@@ -1,3 +1,4 @@
+import { explicitTools, type HostDecision } from "../../src/security/host_access.js";
 import { exec } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -11,7 +12,7 @@ import { makeTaskFixture } from "../helpers/task_fixture.js";
 const runShell = promisify(exec);
 
 /** A deterministic SDK substitute; the worker still resolves and forwards the real profile policy. */
-export async function runScriptedWorker(agent: AgentProfile, file: string) {
+export async function runScriptedWorker(agent: AgentProfile, file: string, decision?: HostDecision) {
   const observations: string[] = [];
   const client: ClaudeClient = {
     async *runPersistent(options: ClaudeRunOptions) {
@@ -33,6 +34,10 @@ export async function runScriptedWorker(agent: AgentProfile, file: string) {
   const engine = new ClaudeEngineAdapter({ workspaceDir: agent.workspace_dir, agentId: agent.id, processEnv: {}, client }, pino({ level: "silent" }));
   const runtime = createInProcessTaskRunnerRuntime(engine);
   const task = makeTaskFixture({ agentSessionId: "scripted-worker", prompt: "run scripted baseline", createdAt: new Date("2026-01-01T00:00:00Z"), callerInfo: { source: "browser", email: "pages@example.test" } });
+  if (decision) {
+    const tools = explicitTools(decision, agent.backend, agent, task);
+    if (tools) task.explicitTools = tools;
+  }
   try {
     for await (const _event of new TaskEngineTurnRunner({}).executeTurn({ task, agent, runner: runtime, input: { prompt: task.prompt } })) {
       // Drain the same worker turn used by a normal in-process session.

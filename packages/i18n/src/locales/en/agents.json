@@ -46,6 +46,11 @@
       "maxTurns": "Max turns",
       "contextScope": "Context scope",
       "autoMemory": "Auto memory",
+      "hostRequired": "This backend requires a profile on the host and knowledge allow-list.",
+      "hostChanged": "The host allow-list changed. Start a new turn.",
+      "hostUnavailable": "The host allow-list is unavailable.",
+      "hostAccess": "Allow host and knowledge access",
+      "hostWarning": "Users who can run this agent can read all files on the node (including node service keys) and thereby access all data in this installation.",
       "trustedExecution": "Trusted execution required",
       "on": "On",
       "off": "Off"

@@ -58,3 +58,13 @@ it("allows authenticated worker runtime reads only", async () => {
   }
   await app.close();
 });
+
+it("refuses a non-admin change to the host allow-list", async () => {
+  const app = Fastify();
+  registerAdminSurfaces(app, { currentEmail: () => "user@example.com", isAdminEmail: () => false });
+  app.put("/api/agent-profiles/:agent_id", async () => "unexpected");
+  try {
+    const result = await app.inject({ method: "PUT", url: "/api/agent-profiles/a", payload: { allow_host_and_knowledge: true } });
+    expect(result.statusCode).toBe(403);
+  } finally { await app.close(); }
+});

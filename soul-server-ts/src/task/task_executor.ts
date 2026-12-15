@@ -1,3 +1,4 @@
+import { explicitTools, hostMessages } from "../security/host_access.js";
 /**
  * TaskExecutor — Task 실행 흐름 (Phase B-3).
  * 500줄 예외: turn state machine의 단일 제어 경로를 보존한다. 이벤트 발행·종료 등
@@ -338,6 +339,7 @@ interface PersistentDecisionRuntime {
 }
 
 export interface TaskExecutorOptions {
+  turnAccess?: (sessionId: string) => Promise<import("../security/host_access.js").HostDecision>;
   engineFactory: EngineFactory;
   db: SessionDB;
   persistence: EventPersistence;
@@ -976,9 +978,17 @@ export class TaskExecutor {
     backend: BackendId,
     retainedRunner: TaskRunnerRuntime | undefined,
   ): Promise<TaskRunnerRuntime> {
+    const previousTools = task.explicitTools;
+    if (this.options.turnAccess) {
+      const decision = await this.options.turnAccess(task.agentSessionId);
+      const tools = explicitTools(decision, backend, agent, task);
+      if (tools) task.explicitTools = tools;
+      else delete task.explicitTools;
+    }
     const desiredIsolation = await this.resolveRunnerIsolation(task);
     let reusableRunner = retainedRunner;
     if (reusableRunner && (
+      JSON.stringify(previousTools) !== JSON.stringify(task.explicitTools) ||
       reusableRunner.engine.backendId !== backend
       || !runnerIsolationAllowsReuse(reusableRunner.isolation, desiredIsolation)
       || task.activeGenerationRollover?.reason === SESSION_MODEL_FALLBACK_REASON
@@ -2043,6 +2053,7 @@ export class TaskExecutor {
           runner,
           initialTurnInput,
           endedTurnReceipts,
+          true,
         );
       } else {
         if (initialTurnInput?.interventions?.length) {
@@ -2071,8 +2082,10 @@ export class TaskExecutor {
     runner: TaskRunnerRuntime,
     initialTurnInput: TaskTurnInput,
     endedTurnReceipts: TaskDeliveryTurnReceipt[],
+    checkedAtLaunch = false,
   ): Promise<void> {
     let turnInput = initialTurnInput;
+    let firstTurn = checkedAtLaunch;
     const prepareFollowup = (interventions: InterventionMessage[]): Promise<TaskTurnInput> =>
       this.turnInputBuilder.prepareFollowupTurnInput(task, agent, interventions);
     const replayedUnconsumedRuntimeFollowups = new Set<string | InterventionMessage>();
@@ -2090,6 +2103,14 @@ export class TaskExecutor {
           task.claudeBackendRolloverReason ?? "prompt_too_long",
         );
       }
+      if (!firstTurn && this.options.turnAccess) {
+        const decision = await this.options.turnAccess(task.agentSessionId);
+        const next = explicitTools(decision, runner.engine.backendId, agent, task);
+        if (JSON.stringify(next) !== JSON.stringify(task.explicitTools)) {
+          throw new Error(hostMessages(task.replyLanguage).hostChanged);
+        }
+      }
+      firstTurn = false;
       const rolloverCycleFromForTurn = turnInput.generationRollover
         ? undefined
         : task.claudeBackendRolloverCycleFrom ?? turnInput.backendSessionRolloverFrom;

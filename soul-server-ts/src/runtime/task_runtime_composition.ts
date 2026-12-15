@@ -1,3 +1,5 @@
+import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
+import { hostMessages } from "../security/host_access.js";
 import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
@@ -197,6 +199,26 @@ export function composeTaskRuntime(
       }
     : undefined;
   taskExecutor = new TaskExecutor({
+    async turnAccess(sessionId) {
+      await persistence.waitForSessionAck(sessionId);
+      const path = `/api/agent-profiles/runtime?turn_session=${encodeURIComponent(sessionId)}`;
+      const fetchDecision = () => fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs: 2000 });
+      let response = await fetchDecision().catch(() => undefined);
+      if (!response || response.status >= 500) {
+        await new Promise(resolve => setTimeout(resolve, 250));
+        response = await fetchDecision().catch(() => undefined);
+      }
+      if (!response?.ok) throw new Error(hostMessages().hostUnavailable);
+      const { nonAdminOwner, profileAllowListed, profiles } = await response.json() as Record<string, unknown>;
+      // Older orchestrators return the normal catalog for an unknown query parameter.
+      if (nonAdminOwner === undefined && profileAllowListed === undefined && Array.isArray(profiles)) {
+        return { nonAdminOwner: true, profileAllowListed: false };
+      }
+      if (typeof nonAdminOwner !== "boolean" || typeof profileAllowListed !== "boolean") {
+        throw new Error(hostMessages().hostUnavailable);
+      }
+      return { nonAdminOwner, profileAllowListed };
+    },
     engineFactory,
     db,
     persistence,

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft } from "lucide-react";
-import { Button, FrameNotice } from "@seosoyoung/soul-ui";
+import { Button, FrameNotice, Switch } from "@seosoyoung/soul-ui";
 
 import { AgentProfileExecutionFields } from "../AgentProfileExecutionFields";
 import { AgentProfileToolLimitFields } from "../AgentProfileToolLimitFields";
@@ -78,6 +78,11 @@ export function AgentDetail({ editor, union, request, onEditMcpProfile, onOpenBu
             <AgentFormRow label={t("agents.profile.execution.model")} scope={scope("default_preset")}>
               <ModelPresetPicker label={t("agents.profile.execution.model")} value={draft.default_preset ?? ""} emptyLabel={t("agents.unassigned")}
                 union={union} onChange={(presetId) => editor.change({ default_preset: presetId || null })} />
+            </AgentFormRow>
+            <AgentFormRow label={t("agents.profile.execution.hostAccess")} htmlFor="agent-host-access">
+              <Switch aria-label={t("agents.profile.execution.hostAccess")} id="agent-host-access" checked={draft.allow_host_and_knowledge === true}
+                onCheckedChange={enabled => editor.change({ allow_host_and_knowledge: enabled })} />
+              {draft.allow_host_and_knowledge && <p role="alert" className="agent-dialog-text mt-2">{t("agents.profile.execution.hostWarning")}</p>}
             </AgentFormRow>
             <AgentProfileExecutionFields value={draft} scope={scope} onChange={editor.change} />
           </>

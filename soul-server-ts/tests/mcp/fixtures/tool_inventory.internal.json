@@ -3943,6 +3943,29 @@
     "name": "put_skill_lint_report"
   },
   {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "node_id": {
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id"
+      ],
+      "type": "object"
+    },
+    "name": "read_atom_rule"
+  },
+  {
     "description": "아웃바운드 구독의 전달 기록 하나를 지금 다시 보내고 그 결과(outcome)를 돌려준다. 꺼진 구독은 다시 보내지 않는다. 소유자는 호출 세션의 소유자이고, 그 사람의 설정 화면 웹훅 탭에 같은 목록으로 보인다.",
     "execution": {
       "taskSupport": "forbidden"
@@ -5694,6 +5717,9 @@
             ]
           },
           "type": "array"
+        },
+        "allow_host_and_knowledge": {
+          "type": "boolean"
         },
         "allowed_tools": {
           "anyOf": [

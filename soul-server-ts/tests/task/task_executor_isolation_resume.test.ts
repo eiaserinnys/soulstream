@@ -15,6 +15,7 @@ import type {
 import { composeSessionIsolation } from
   "../../src/runtime/session_isolation_composition.js";
 import { composeTaskRuntime } from "../../src/runtime/task_runtime_composition.js";
+import * as orchTransport from "../../src/control_plane/persistence_host_transport.js";
 import { engineEventFrame } from "../../src/runner/frame_protocol.js";
 import { prepareRecoveredTask } from "../../src/runner/runner_recovery_task.js";
 import {
@@ -246,7 +247,7 @@ const emptyCentralDocument = {
 describe("recovered isolated execution workspace", () => {
   it.each([
     { name: "user message", runtimeFollowup: false },
-    { name: "runtime followup", runtimeFollowup: true },
+    { name: "runtime followup during an orchestrator restart", runtimeFollowup: true },
   ])(
     "resumes a $name on the profile workspace and the attached worktree",
     async ({ runtimeFollowup }) => {
@@ -337,6 +338,12 @@ describe("recovered isolated execution workspace", () => {
         logger: silentLogger,
         persistence: mocks.persistence,
       });
+      const turnAccess = vi.spyOn(orchTransport, "fetchOrchResponse").mockImplementation(async (_config, method, path) => {
+        expect(method).toBe("GET");
+        expect(path).toBe(`/api/agent-profiles/runtime?turn_session=${task.agentSessionId}`);
+        return Response.json({ nonAdminOwner: false, profileAllowListed: false });
+      });
+      if (runtimeFollowup) turnAccess.mockResolvedValueOnce(new Response(null, { status: 503 }));
 
       try {
         if (runtimeFollowup) {
@@ -349,7 +356,9 @@ describe("recovered isolated execution workspace", () => {
         await task.executionPromise;
         await flushDrain();
         await preparations[0];
+        expect(turnAccess).toHaveBeenCalledTimes(runtimeFollowup ? 2 : 1);
       } finally {
+        turnAccess.mockRestore();
         composition.scheduleDispatcher.stop();
       }
 

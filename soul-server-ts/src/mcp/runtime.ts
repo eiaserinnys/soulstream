@@ -39,6 +39,7 @@ export interface ChatUiPublisher {
 }
 
 export interface McpRuntime {
+  readAtomRule?: (nodeId: string) => Promise<string | null>;
   producedAttachments?: ReturnType<typeof createProducedAttachmentRegistration>;
   attachmentMaterializer?: ReturnType<typeof createAttachmentMaterializer>;
   nodeId: string;

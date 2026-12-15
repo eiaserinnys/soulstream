@@ -1,12 +1,12 @@
 /**
  * @vitest-environment jsdom
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { jsonResponse } from "../../tests/dom_test_helpers";
 import {
   choiceText, chooseOption, click, connectNodes, disposeAgentSettings, field, openTab, renderEditor,
-  resetPortraits, save, setInput, stubEditorFetch,
+  resetPortraits, save, settle, setInput, stubEditorFetch,
 } from "./__tests__/agent-test-support";
 
 const executionProfile = {
@@ -85,4 +85,17 @@ describe("에이전트 실행 설정과 노드", () => {
     expect(writes).toHaveLength(1);
     expect(document.body.textContent).toContain("작업 폴더를 입력하세요");
   });
+});
+
+it("warns before saving host access", async () => {
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  const writes = stubExecutionProfile();
+  await renderEditor("실행");
+  const toggle = document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="호스트·지식 접근 허용"]')!;
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  toggle.click();
+  await settle();
+  expect(document.body.textContent).toContain("이 에이전트를 실행할 수 있는 사용자는 해당 노드의 모든 파일(노드 서비스 키 포함)을 읽을 수 있으며, 이를 통해 이 설치의 모든 자료에 접근할 수 있습니다.");
+  await save();
+  expect(writes[0]).toMatchObject({ allow_host_and_knowledge: true });
 });

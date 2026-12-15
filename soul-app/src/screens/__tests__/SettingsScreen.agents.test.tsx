@@ -35,7 +35,7 @@ const profile = (overrides: Record<string, unknown> = {}) => ({
   effective_atom_contexts: [], default_preset: 'sample-alpha', aliases: [{ id: 'writer', default_preset: 'sample-beta' }, 'scribe'],
   allowed_tools: ['SampleRead'], disallowed_tools: null, always_load_tools: [], claude_permission_mode: 'plan',
   backend: 'claude', max_turns: 30, context_scope: 'focused',
-  claude_auto_memory_enabled: true, requires_trusted_execution: false,
+  claude_auto_memory_enabled: true, requires_trusted_execution: false, allow_host_and_knowledge: false,
   node_bindings: [{ node_id: 'alpha-node', workspace_dir: '/sample/alpha', overrides: { backend: 'codex' } }],
   has_portrait: false, portrait: null, version: 7,
   created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
@@ -46,7 +46,7 @@ const savedBody = (overrides: Record<string, unknown> = {}) => ({
   context_bundles: ['sample-bundle'], default_preset: 'sample-alpha', aliases: [{ id: 'writer', default_preset: 'sample-beta' }, 'scribe'],
   allowed_tools: ['SampleRead'], disallowed_tools: null, always_load_tools: [], claude_permission_mode: 'plan',
   backend: 'claude', max_turns: 30, context_scope: 'focused',
-  claude_auto_memory_enabled: true, requires_trusted_execution: false,
+  claude_auto_memory_enabled: true, requires_trusted_execution: false, allow_host_and_knowledge: false,
   node_bindings: [{ node_id: 'alpha-node', workspace_dir: '/sample/alpha', overrides: {} }],
   expected_version: 7,
   ...overrides,
@@ -126,17 +126,18 @@ test('관리자에게만 「에이전트」 항목이 보이고, 고르면 개�
 
 test('백엔드만 바꿔 저장하면 나머지 칸이 읽은 값 그대로 실리고, 「미설정」으로 바꾼 칸은 null이다', async () => {
   let version = 7;
+  routes[`GET ${PROFILE_PATH}`] = () => ({ body: profile({ allow_host_and_knowledge: true }) });
   routes[`PUT ${PROFILE_PATH}`] = body => ({ body: profile({ ...body, version: ++version }) });
   const screen = await openAgent();
   await press(screen, 'settings-segment-agent-tab-execution');
   await pressLabel(screen, '백엔드: claude');
   await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'codex' })); });
   await press(screen, 'settings-scope-save');
-  expect(writes()).toEqual([{ method: 'PUT', path: PROFILE_PATH, body: savedBody({ backend: 'codex' }) }]);
+  expect(writes()).toEqual([{ method: 'PUT', path: PROFILE_PATH, body: savedBody({ backend: 'codex', allow_host_and_knowledge: true }) }]);
 
   await press(screen, 'settings-segment-agent-context-scope-unset');
   await press(screen, 'settings-scope-save');
-  expect(writes()[1].body).toEqual(savedBody({ backend: 'codex', context_scope: null, expected_version: 8 }));
+  expect(writes()[1].body).toEqual(savedBody({ backend: 'codex', context_scope: null, allow_host_and_knowledge: true, expected_version: 8 }));
 });
 
 test('새로 만들기에서 ID나 이름이 비면 요청 없이 문구가 보이고, 채우면 expected_version null로 PUT 한다', async () => {
