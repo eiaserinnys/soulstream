@@ -18,7 +18,7 @@ import type { CardComment, CardDetail } from "@seosoyoung/soul-ui/cards/card-typ
 import { summarizeCardItems } from "../card-item-summary";
 import { dialoguesAssignment } from "../dialogues-api";
 import { useLocalDialogueUpload } from "../use-local-dialogue-upload";
-import { useCardSessionPages, projectCardSessionHistory } from "../useCardSessionPages";
+import { useCardCatalogSessions, useCardSessionPages, projectCardSessionHistory } from "../useCardSessionPages";
 import type { CardDetailPaneProps } from "../CardDetailPane";
 
 const FOLLOW_DISTANCE = 40;
@@ -74,13 +74,13 @@ export function useCardDetailController(props:CardDetailPaneProps){
  const actionLabel=allChecked?t("cards.complete"):execution?.phase==='pending'?t("cards.starting"):execution?(execution.phase==='delayed'?t("cards.checkAgain"):t("cards.retry")):startable?t("cards.start"):t("cards.complete");
  const sessionIds=useMemo(()=>[...new Set([...(initialSessionId?[initialSessionId]:[]),...(card?.assigneeSessionId ? [card.assigneeSessionId]:[]),...(detail?.sessions.map(session=>session.sessionId)??[]),...(detail?.descendantSessions?.map(session=>session.sessionId)??[])])],[card?.assigneeSessionId,detail?.sessions,detail?.descendantSessions,initialSessionId]);
  const linkedSessions=useMemo(()=>[...(detail?.sessions??[]),...(detail?.descendantSessions??[])],[detail?.sessions,detail?.descendantSessions]);
- const catalogSessions=useDashboardStore(state=>state.catalog?.sessionList);
+ const catalogSessions=useCardCatalogSessions(sessionIds);
  const targeted=useCardSessionPages(sessionIds,linkedSessions);
  const initialChosen=useRef<{cardId:string;sessionId:string}|null>(null);
  useEffect(()=>{initialChosen.current=null;},[cardId]);
  useEffect(()=>{
   if(!initialSessionId||(initialChosen.current?.cardId===cardId&&initialChosen.current.sessionId===initialSessionId))return;
-  const resolved=projectCardSessionHistory(sessionIds,linkedSessions,catalogSessions??[],targeted);
+  const resolved=projectCardSessionHistory(sessionIds,linkedSessions,catalogSessions,targeted);
   const session=resolved.sessions.find(value=>value.agentSessionId===initialSessionId);
   if(session){initialChosen.current={cardId,sessionId:initialSessionId};onOpenSession(session,{source:"automatic"});}
  },[cardId,initialSessionId,sessionIds,linkedSessions,catalogSessions,targeted.sessions,targeted.loading,targeted.hasMore,onOpenSession]);

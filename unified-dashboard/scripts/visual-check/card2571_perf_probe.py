@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from playwright.sync_api import sync_playwright  # noqa: E402
+from playwright.sync_api import Error as PlaywrightError, sync_playwright  # noqa: E402
 import card2571_perf_page as P  # noqa: E402
 from card2571_perf_fixtures import PerfFake, message_of  # noqa: E402
 
@@ -204,6 +204,7 @@ def measure_rotation(page, cdp, r22: bool) -> dict:
         "per_submission": P.delta(before, after, "TaskDuration") / fences if fences else None,
         "script": P.delta(before, after, "ScriptDuration"), "style": P.delta(before, after, "RecalcStyleDuration"),
         "layout": P.delta(before, after, "LayoutDuration"),
+        "style_count": P.delta(before, after, "RecalcStyleCount"),
     }
 
 
@@ -224,6 +225,7 @@ def pairs(app_page, app_cdp, r22_page, r22_cdp, rounds=3) -> list[dict]:
 
 
 def pair_summary(sample: list[dict]) -> dict:
+    styles = []
     ratios = []
     counts = []
     for pair in sample:
@@ -231,8 +233,11 @@ def pair_summary(sample: list[dict]) -> dict:
         if not app["fences"] or not ref["fences"]:
             continue
         ratios.append((app["task"] / app["fences"]) / (ref["task"] / ref["fences"]))
+        if ref["style"]:
+            styles.append(app["style"] * ref["fences"] / ref["style"] / app["fences"])
         counts.append(app["fences"] / ref["fences"])
     return {
+        "style_ratio": median(styles) if len(styles) == 3 else None,
         "task_ratio": median(ratios), "submission_ratio": median(counts),
         "app_per_submission": median([pair["app"]["per_submission"] for pair in sample]),
         "r22_per_submission": median([pair["r22"]["per_submission"] for pair in sample]),
@@ -294,7 +299,51 @@ def stage(text: str):
     print(f"[probe] {time.strftime('%H:%M:%S')} {text}", flush=True)
 
 
+def measure_outside(app_l, fake_l):
+    stage("G9")
+    cdp = app_l.context.new_cdp_session(app_l)
+    plain = [sid for sid in fake_l.by_id if sid.startswith("perf-plain-")]
+    other = [sid for sid, row in fake_l.by_id.items() if row["card_id"] and row["card_id"] != CARDS["L"][0]]
+    samples = []
+    for i in range(50):
+        before = P.cdp_metrics(cdp)
+        emit(app_l, (plain if i % 2 == 0 else other)[i // 2], i, event_id=500+i)
+        app_l.wait_for_timeout(200)
+        samples.append(P.delta(before, P.cdp_metrics(cdp), "ScriptDuration"))
+    return {"samples": samples, "median": median(samples)}
+
+
 def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
+    if stage_name == "outside":
+        server, url = P.start_server()
+        try:
+            page = browser.new_page()
+            fake = PerfFake("L")
+            P.open_app(page, {"base_url": url, "theme": "dark"}, fake)
+            P.select_card(page, *CARDS["L"])
+            P.pause(page)
+            page.wait_for_timeout(2500)
+            return {"outside": measure_outside(page, fake)}
+        finally:
+            server.shutdown()
+            server.server_close()
+    if stage_name == "diagnose":
+        server, url = P.start_server()
+        try:
+            rows = {}
+            for shape in CARDS:
+                stage(f"진단 {shape}")
+                page = browser.new_page()
+                P.open_app(page, {"base_url": url, "theme": "dark"}, PerfFake(shape))
+                P.select_card(page, *CARDS[shape])
+                page.wait_for_timeout(2500)
+                cdp = page.context.new_cdp_session(page)
+                rows[shape] = P.diagnose(page, lambda: measure_rotation(page, cdp, False))
+                page.close()
+            return {"shapes": rows}
+        finally:
+            server.shutdown()
+            server.server_close()
     stage("open pages")
     server, app_r, fake_r, app_l, fake_l, r22 = open_pages(browser, r22_path)
     try:
@@ -317,6 +366,18 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
         P.select_card(app_l, *CARDS["L"])
         P.pause(app_l)
         app_l.wait_for_timeout(2500)
+        if stage_name in ("all", "record-detail"):
+            result["outside"] = measure_outside(app_l, fake_l)
+        if stage_name == "record-detail":
+            P.resume(app_r)
+            P.resume(app_l)
+            r22.bring_to_front()
+            P.r22_select_card(r22, r22_no)
+            result["rotation"] = {"detail": {}}
+            for shape, page in (("R", app_r), ("L", app_l)):
+                sample = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22))
+                result["rotation"]["detail"][shape] = pair_summary(sample)
+            return result
         if stage_name in ("all", "updates"):
             for shape, page, fake, cdp in (("R", app_r, fake_r, app_r.context.new_cdp_session(app_r)),
                                             ("L", app_l, fake_l, app_l.context.new_cdp_session(app_l))):
@@ -401,7 +462,7 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
             server.server_close()
 
 
-def evaluate_gates(measured: dict, baseline: dict | None) -> tuple[dict, list[str], list[str]]:
+def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) -> tuple[dict, list[str], list[str]]:
     gates, failures, invalid = {}, [], []
     shapes = measured.get("shapes", {})
     if measured.get("invalid"):
@@ -514,6 +575,19 @@ def evaluate_gates(measured: dict, baseline: dict | None) -> tuple[dict, list[st
         if not g7.get("connected"):
             invalid.append("G7 PAS 상세 스트림 연결 없음")
         add("G7", all(row["pass"] for row in rows), rows)
+    for shape in CARDS:
+        ratio = measured.get("rotation", {}).get("detail", {}).get(shape, {}).get("style_ratio")
+        if ratio is None:
+            invalid.append(f"G8 {shape} 측정 없음")
+        else:
+            add(f"G8-{shape}", ratio <= 1.25, [{"value": ratio, "limit": 1.25, "pass": ratio <= 1.25}])
+    base = (detail_baseline or {}).get("measured", {}).get("outside", {}).get("median")
+    current = measured.get("outside", {}).get("median")
+    if not base or not current:
+        invalid.append("G9 기준선 또는 측정 없음")
+    else:
+        ratio = current / base
+        add("G9", ratio <= .5, [{"value": ratio, "limit": .5, "pass": ratio <= .5}])
     return gates, failures, invalid
 
 
@@ -524,9 +598,21 @@ def main(argv=None) -> int:
     parser.add_argument("--r22", required=True)
     parser.add_argument("--baseline", required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--stage", default="all", choices=["all", "updates", "g2", "g4", "overview", "detail", "rotation"])
+    parser.add_argument("--stage", default="all", choices=["outside", "all", "updates", "g2", "g4", "overview", "detail", "rotation"])
     parser.add_argument("--keep-open", action="store_true")
+    parser.add_argument("--diagnose", action="store_true")
+    parser.add_argument("--record-detail", action="store_true")
+    parser.add_argument("--detail-baseline", type=Path)
     args = parser.parse_args(argv)
+    detail = None
+    if args.record_detail or args.gate:
+        if not args.detail_baseline or args.detail_baseline.resolve() == Path(args.baseline).resolve() or args.record:
+            print("별도 상세 기준선 경로가 필요합니다")
+            return 2
+    if args.record_detail and args.stage != "outside":
+        args.stage = "record-detail"
+    if args.diagnose:
+        args.stage = "diagnose"
     if not P.DIST.joinpath("index.html").exists():
         print(f"프로덕션 빌드 없음: {P.DIST}")
         return 2
@@ -537,6 +623,7 @@ def main(argv=None) -> int:
     baseline = None
     if args.gate:
         try:
+            detail = json.loads(args.detail_baseline.read_text())
             baseline = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
             print(f"기준선을 읽지 못했다: {error}")
@@ -547,18 +634,25 @@ def main(argv=None) -> int:
         browser = playwright.chromium.launch(args=LAUNCH_ARGS)
         try:
             measured = run(browser, r22_path, keep=args.keep_open, stage_name=args.stage)
+        except PlaywrightError as error:
+            measured = {"invalid": str(error)}
         finally:
             browser.close()
-    if args.record:
-        gates, failures, invalid = {}, [], []
+    if args.diagnose:
+        if measured.get("invalid"):
+            return 2
+        P.save_diagnosis(out.parent, measured["shapes"])
+        return 0
+    if args.record or args.record_detail:
+        gates, failures, invalid = {}, [], [measured["invalid"]] if measured.get("invalid") else []
     else:
-        gates, failures, invalid = evaluate_gates(measured, baseline)
+        gates, failures, invalid = evaluate_gates(measured, baseline, detail)
     report = {
-        "schema": 1, "mode": "record" if args.record else "gate", "generated_at": now_iso(),
+        "schema": 1, "mode": "record" if args.record or args.record_detail else "gate", "generated_at": now_iso(),
         "invalid": invalid, "failures": failures, "gates": gates, "measured": measured,
     }
-    if args.record:
-        baseline_path = Path(args.baseline)
+    if (args.record or args.record_detail) and not invalid:
+        baseline_path = args.detail_baseline if args.record_detail else Path(args.baseline)
         baseline_path.parent.mkdir(parents=True, exist_ok=True)
         baseline_path.write_text(json.dumps({**report, "mode": "baseline"}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (out / "run.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -29,8 +29,7 @@ export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSess
  const focus=useRef<"input"|"toggle"|null>(null);
  const ids=useMemo(()=>assigneeId?[assigneeId]:[],[assigneeId]);
  const targeted=useCardSessionPages(ids);
- const catalog=useDashboardStore(state=>state.catalog?.sessionList);
- const owner=catalog?.find(session=>session.agentSessionId===assigneeId)??targeted.sessions.find(session=>session.agentSessionId===assigneeId);
+ const owner=useDashboardStore(state=>state.catalog?.sessionList?.find(session=>session.agentSessionId===assigneeId))??targeted.sessions.find(session=>session.agentSessionId===assigneeId);
  const chosenId=choice?.cardId===cardId?choice.id:(intent?assigneeId:undefined);
  const active=activeSession?.agentSessionId===chosenId?activeSession:undefined;
  const target=choice?.cardId===cardId?(last.current.get(cardId)??owner):owner;
@@ -76,7 +75,7 @@ export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSess
   setIntent(true);
   onOpenSession(session,selection);
  },[cardId,onOpenSession,focusSelection]);
- const show=()=>{
+ const show=useCallback(()=>{
   const session=last.current.get(cardId)??owner;
   const id=session?.agentSessionId??assigneeId;
   if(!id)return;
@@ -85,7 +84,7 @@ export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSess
   focus.current="input";
   setIntent(true);
   if(session&&activeSession?.agentSessionId!==id)onOpenSession(session,{source:"automatic"});
- };
+ },[cardId,owner,assigneeId,activeSession,onOpenSession]);
  const close=()=>{focus.current="toggle";setIntent(false);};
  return {open,active,availableId,viewport,preference,latestPreference,select,show,close,setWidth};
 }
