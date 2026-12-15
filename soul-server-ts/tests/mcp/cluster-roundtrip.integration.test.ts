@@ -93,7 +93,8 @@ describe("cluster MCP roundtrip", () => {
   });
   it.each(cases.filter(([, name, , caller]) =>
     (caller?.callerSessionId === "other-caller" && name !== "list_recurring_jobs") || name === "preview_recurring_schedule" && caller === context
-  ))("requires a session owner for %s", async (_label, name, args) => {
+  ).map(([label, name, args]): [string, string, Record<string, unknown>] =>
+    [label, name, args]))("requires a session owner for %s", async (_label, name, args) => {
     fixture.seed();
     const result = await call(name, args, { callerSessionId: "no-email" });
     expect(result.isError).toBe(true);
