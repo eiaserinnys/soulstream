@@ -9,7 +9,7 @@
   --ci-left-cap: 720px;
   --ci-right-cap: 960px;
   --ci-left-w: clamp(250px, var(--ci-left-px, 300px), var(--ci-left-cap));
-  --ci-right-w: clamp(340px, var(--ci-right-px, 420px), var(--ci-right-cap));
+  --ci-right-w: var(--ci-right-px, 420px);
   --ci-l: calc(var(--ci-float) + var(--ci-left-w));
   --ci-r: var(--ci-float);
   --ci-corner-w: var(--cst-index-corner-w);

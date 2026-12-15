@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useConstellationPanelResize } from "./use-constellation-panel-resize";
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useIsMobile,
@@ -76,6 +77,18 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
   const dialRef = useRef<HTMLDivElement>(null);
+  const hotRow = useRef<HTMLElement | null>(null);
+  const hotId = useRef<string | null>(null);
+  const highlightRow = (id: string | null) => {
+    if (hotId.current === id) return;
+    hotId.current = id;
+    hotRow.current?.removeAttribute("data-hot");
+    const row = id && leftRef.current
+      ? Array.from(leftRef.current.querySelectorAll<HTMLElement>(".v3-card-rail-row")).find(el => el.dataset.cardId === id)
+      : null;
+    hotRow.current = row ?? null;
+    row?.setAttribute("data-hot", "true");
+  };
   const tipRef = useRef<ConstellationHoverTipHandle>(null);
   const pasTriggerRef = useRef<HTMLButtonElement>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
@@ -86,7 +99,13 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const [pasPickerOpen, setPasPickerOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const files = usePersistentSessionFiles();
-  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [manual, setLeftCollapsed] = useState(false);
+  const [keepLeft, setKeepLeft] = useState(false);
+  const [chatWidth, setChatWidth] = useState<number | null>(null);
+  const reportChat = useCallback((width: number | null) => {
+    setChatWidth(width);
+    if (width === null) setKeepLeft(false);
+  }, []);
   const [dockExpanded, setDockExpanded] = useState(false);
   const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const obstacles = useMemo(createObstacleRegistry, []);
@@ -100,7 +119,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     const row = rows ? Array.from(rows).find((element) => element.dataset.cardId === cardId) ?? null : null;
     const target = row ?? left?.querySelector<HTMLElement>(".ci-left-toggle");
     target?.focus({ preventScroll: true });
-  }, [selectedCardId, leftCollapsed]);
+  }, [selectedCardId, manual]);
 
   const activePas = pas.sessions.find((session) => session.session_id === selectedPasId) ?? null;
   const pasChat = usePasChat({ resource: isMobile ? null : activePas, email, onConnectionError, isNodeConnected, isMobile });
@@ -186,15 +205,8 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     onConnectionError,
   });
 
-  useEffect(() => {
-    const collapse = () => {
-      if (inspectorOpen && window.matchMedia(NARROW_LAYOUT).matches) setLeftCollapsed(true);
-    };
-    collapse();
-    window.addEventListener("resize", collapse);
-    return () => window.removeEventListener("resize", collapse);
-  }, [inspectorOpen]);
-
+  const panels = useConstellationPanelResize(inspectorOpen, manual, chatWidth, keepLeft);
+  const leftCollapsed = panels.collapsed || (inspectorOpen && window.matchMedia(NARROW_LAYOUT).matches);
   const toggleLeft = useCallback(() => {
     if (!leftCollapsed) {
       setLeftCollapsed(true);
@@ -204,8 +216,9 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
       setInspectorOpen(false);
       clearSelection();
     }
+    setKeepLeft(chatWidth !== null);
     setLeftCollapsed(false);
-  }, [clearSelection, inspectorOpen, leftCollapsed]);
+  }, [clearSelection, inspectorOpen, leftCollapsed, chatWidth]);
 
   const desk = useCardDeskList(email, selectedCardId, selectCard);
   const { unread: taskListUnread } = usePersistentSessionUnread({
@@ -280,7 +293,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     hudText,
     host: {
       onSelect: onEngineSelect,
-      onHover: (target) => tipRef.current?.hover(target),
+      onHover: (target) => { highlightRow(target.cardId); tipRef.current?.hover(target); },
       isBlocked: (target) => pasPickerOpen || Boolean(config) || overlayBlocksCamera(target),
       escape: () => {
         if (pasPickerOpen) { closePasPicker(); return true; }
@@ -441,6 +454,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
             selectedCardId: selectedCardId ?? "",
             error: desk.membership.error,
             onRetry: desk.membership.retry,
+            onHoverCard: id => { highlightRow(id); engineRef.current?.hoverCard(id); },
             onOpenCard: desk.openCard,
             onMarkSeen: desk.markSeen,
             onMarkAllSeen: desk.markAllSeen,
@@ -454,9 +468,13 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           onNextUsageNode={nextUsageNode}
           unread={taskListUnread}
         />
-        <ConstellationIndexResizers inspectorOpen={rightPaneOpen} rightOpen={rightOpen} leftCollapsed={leftCollapsed} />
+        <ConstellationIndexResizers panels={panels} inspectorOpen={rightPaneOpen} rightOpen={rightOpen} leftCollapsed={leftCollapsed} />
 
         <ConstellationRightPane
+          chatLayout={panels.layout}
+          chatWidth={panels.chatWidth}
+          chatMax={panels.chatMax}
+          reportChat={reportChat}
           ref={rightRef}
           closeRef={rightCloseRef}
           open={rightPaneOpen}

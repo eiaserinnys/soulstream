@@ -141,35 +141,20 @@ html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
 .constellation-index .ci-card-detail .v3-card-workspace-pair {
   width: 100% !important;
   margin-inline-start: 0;
+}
+
+.constellation-index .ci-card-detail .v3-card-workspace-pair:not([data-card-chat="column"]) {
   grid-template-columns: minmax(0, 1fr) !important;
   column-gap: 0;
 }
 
-.constellation-index .ci-card-detail .v3-card-workspace-pair > :is(.v3-edge-resizer, .v3-card-rail) {
+.constellation-index .ci-card-detail .v3-card-workspace-pair > :is(.v3-card-workspace-left-divider, .v3-card-rail) {
   display: none;
 }
 
 .constellation-index .ci-card-detail .v3-card-workspace-pair > .v3-files-detail-visible > .v3-detail-pane {
   grid-column: 1;
   grid-row: 1;
-}
-
-.constellation-index .ci-card-detail .v3-card-workspace-pair > .v3-chat-pane,
-.constellation-index .ci-card-detail .v3-card-workspace-pair > .v3-files-detail-visible > .v3-session-files-pane {
-  position: absolute;
-  inset: 0;
-  z-index: var(--v3-layer-panel);
-  grid-column: 1;
-  width: auto;
-}
-
-.constellation-index .ci-card-detail .v3-card-workspace-pair > .v3-files-detail-visible > .v3-session-files-pane {
-  z-index: calc(var(--v3-layer-panel) + 1);
-}
-
-.constellation-index .ci-card-detail .v3-card-workspace-pair:has(> .v3-chat-pane) > .v3-files-detail-visible > .v3-detail-pane,
-.constellation-index .ci-card-detail .v3-card-workspace-pair:has(.v3-session-files-pane) > .v3-chat-pane {
-  visibility: hidden;
 }
 
 .constellation-index .ci-card-detail .v3-card-workspace-pair .v3-card-rail-drawer {
@@ -295,6 +280,10 @@ html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
   border-top: 0;
 }
 
+.constellation-index .ci-left .v3-card-rail-row {
+  transition: background-color 180ms ease-in-out, border-color 180ms ease-in-out;
+}
+
 .constellation-index .ci-left .v3-card-rail-row:hover {
   background: var(--cst-surface-2);
 }
@@ -303,7 +292,7 @@ html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
   color: var(--cst-accent);
 }
 
-.constellation-index .ci-left .v3-card-rail-row[aria-current="true"] {
+.constellation-index .ci-left .v3-card-rail-row:is([aria-current="true"], [data-hot]) {
   border-left-color: var(--cst-accent);
   background: var(--cst-index-accent-soft);
 }

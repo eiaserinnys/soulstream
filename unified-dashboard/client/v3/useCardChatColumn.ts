@@ -14,7 +14,8 @@ export function useStoredPreference<T>(read:()=>T,write:(value:T)=>void){
  return [value,latest,set] as const;
 }
 
-export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSession,mobileMode,onOpenSession,workspace}: {
+export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSession,mobileMode,onOpenSession,workspace,focusSelection}: {
+ focusSelection?:boolean;
  cardId:string;assigneeId:string|null|undefined;initialSessionId?:string|null;activeSession?:SessionSummary;
  mobileMode:boolean;onOpenSession(session:SessionSummary,selection?:CardSessionSelection):void;workspace:RefObject<HTMLDivElement|null>;
 }) {
@@ -61,16 +62,20 @@ export function useCardChatColumn({cardId,assigneeId,initialSessionId,activeSess
    observer.observe(element,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});
    return ()=>observer.disconnect();
   } else if(focus.current==="toggle"&&!open){
-   const toggle=workspace.current?.querySelector<HTMLButtonElement>("[data-card-chat-toggle]");
+   const row=focusSelection&&choice?.cardId===cardId
+    ? Array.from(workspace.current?.querySelectorAll<HTMLButtonElement>("[data-chronicle-session]")??[]).find(button=>button.dataset.chronicleSession===choice.id)
+    : undefined;
+   const toggle=row??workspace.current?.querySelector<HTMLButtonElement>("[data-card-chat-toggle]");
    if(toggle){toggle.focus({preventScroll:true});focus.current=null;}
   }
- },[open,workspace,cardId,active]);
+ },[open,workspace,cardId,active,choice,focusSelection]);
  const select=useCallback((session:SessionSummary,selection?:CardSessionSelection)=>{
+  if(focusSelection)focus.current="input";
   last.current.set(cardId,session);
   setChoice({cardId,id:session.agentSessionId});
   setIntent(true);
   onOpenSession(session,selection);
- },[cardId,onOpenSession]);
+ },[cardId,onOpenSession,focusSelection]);
  const show=()=>{
   const session=last.current.get(cardId)??owner;
   const id=session?.agentSessionId??assigneeId;
