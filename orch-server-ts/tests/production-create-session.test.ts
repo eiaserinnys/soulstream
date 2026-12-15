@@ -58,12 +58,12 @@ describe("production create-session route", () => {
     }
   });
 
-  it("creates a system session for a bare service token during migration", async () => {
-    const harness = await createProductionHarness("on");
+  it.each([false, true])("creates a system session with node header %s", async (node) => {
+    const harness = await createProductionHarness();
     try {
       await connectNode(harness, { nodeId: "node-a", agents: [{ id: "agent-q_codex", backend: "claude" }], supportedBackends: ["claude"] });
-      const service = { ...harness, authHeaders: { authorization: "Bearer production-service-token" } };
-      const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex" });
+      const service = { ...harness, authHeaders: { authorization: "Bearer system", ...(node && { "x-soulstream-node-id": "node-a" }) } };
+      const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex", caller_info: { source: "agent" } });
       expect(result.response.statusCode).toBe(201);
       expect(result.command).toMatchObject({ caller_info: { source: "system" } });
     } finally {
@@ -71,11 +71,11 @@ describe("production create-session route", () => {
     }
   });
 
-  it("refuses an ownerless service bearer before session dispatch", async () => {
+  it.each([true, false])("refuses an ownerless service bearer with node header %s", async (node) => {
     const harness = await createProductionHarness();
     try {
       await connectNode(harness, { nodeId: "node-a", agents: [{ id: "agent-q_codex", backend: "claude" }], supportedBackends: ["claude"] });
-      const service = { ...harness, authHeaders: { authorization: "Bearer production-service-token" } };
+      const service = { ...harness, authHeaders: { authorization: "Bearer production-service-token", ...(node && { "x-soulstream-node-id": "node-a" }) } };
       for (const caller_info of [undefined, { email: dashboardAdmin.email }]) {
         const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex", caller_info });
         expect(result.response.statusCode).toBe(403);
@@ -361,7 +361,7 @@ describe("production create-session route", () => {
   });
 });
 
-async function createProductionHarness(mode: "on" | "off" = "off") {
+async function createProductionHarness() {
   const sql = Object.assign(
     vi.fn(async (strings: TemplateStringsArray) => strings.join(" ").includes("FROM users") ? [dashboardAdmin] : strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
       ? [{ value: catalog.snapshot(), version: 1 }] : []),
@@ -377,7 +377,7 @@ async function createProductionHarness(mode: "on" | "off" = "off") {
     close: vi.fn(async () => undefined),
   };
   const application = await createLiveProductionApplication(
-    loadOrchServerEnvironment({ ...minimalEnvironment(), LEGACY_SERVICE_ACCESS: mode }),
+    loadOrchServerEnvironment({ ...minimalEnvironment(), SYSTEM_BEARER_TOKEN: "system" }),
     { warn: vi.fn() },
     {
     sqlResolver },
@@ -536,7 +536,6 @@ function minimalEnvironment(): Record<string, string> {
     HOST: "127.0.0.1",
     SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
     DATABASE_URL: "postgres://unused@localhost/unused",
-    LEGACY_SERVICE_ACCESS: "off",
     ENVIRONMENT: "production",
     DASHBOARD_DIR: fileURLToPath(new URL("./fixtures/dashboard-build", import.meta.url)),
     CORS_ALLOWED_ORIGINS: "http://127.0.0.1",

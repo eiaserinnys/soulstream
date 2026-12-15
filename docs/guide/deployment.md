@@ -146,10 +146,8 @@ For rollback, stop services, recreate an empty database and run
 `pg_restore --exit-on-error --no-owner -d soulstream "$BACKUP_DIR/pre-020.dump"`.
 Use the database owner and recreate required extensions and grants as appropriate. Restoring the snapshot discards later writes. Have Haniel run the failed upgrade's recovery phase for `database-release.json`, then preflight before starting the prior version. Verify ledger head 019, user UUIDs, linked identities, exact folder lists, effective session and automation owners, and foreign keys. Check admin login and verify that a restricted account can see an allowed folder and gets HTTP 403 for an excluded folder.
 
-## Temporary service-token access
+## System calls after upgrade
 
-**Before a Haniel or manual deployment**, set `LEGACY_SERVICE_ACCESS=on` or `LEGACY_SERVICE_ACCESS=off` in the central server’s `.env.orch`. These deployment paths do not add the key. The orchestrator refuses to start if the key is missing or its value is anything other than `on` or `off`.
+The Linux and Windows installers generate and preserve `SYSTEM_BEARER_TOKEN` in the central server’s `.env.orch` and remove the old switch. For manual or Haniel upgrades, generate a separate secret with `openssl rand -hex 32`, set it there and restart the orchestrator.
 
-The Linux and Windows installers write `off` for a fresh install. When you rerun the installer to upgrade an existing installation, it adds `on` only if the key is missing from the existing `.env.orch`. It preserves an existing value.
-
-Choose `off` to require session or owner authorization for folder access. Choose `on` to preserve legacy service calls without a session. **With `on`, anyone holding the shared service token, including workers, can reach every folder.** Node credentials retain their route restrictions. Requests with a session header or an MCP caller session still require session validation. Restart the orchestrator after changing the setting. Unit 18 removes this setting.
+Before resuming ops crons, Haniel and evaluation scripts, change their bearer credential to this token. Verify both protection lists (cards and persistent sessions) before enabling cleanup. The shared worker token no longer grants folder access on its own. Without a system token, system calls fail. This secret grants access to every folder. Keep it out of worker and agent environments and omit session identifiers from system requests.

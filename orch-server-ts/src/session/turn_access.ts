@@ -1,6 +1,6 @@
 import { isCallerChainRecipient } from "@soulstream/mcp-contract";
 import type { FastifyRequest } from "fastify";
-import { isLegacySystemRequest, isWorkerRequest, verifyServiceBearerAuthorization, type ServiceBearerOptions } from "../auth/service_bearer.js";
+import { systemBearer, isWorkerRequest, verifyServiceBearerAuthorization, type ServiceBearerOptions } from "../auth/service_bearer.js";
 import { SERVICE_CALLER } from "../auth/service_caller.js";
 import { folderPolicy, type BoardAccess } from "../board/board_access.js";
 import type { SessionReadRepository } from "../control_plane/repositories/session_read_repository.js";
@@ -24,12 +24,15 @@ export async function requireTurn(access: BoardAccess, reads: Reads, targetId: s
 
 export function createTurnAccess(options: {
   auth: ServiceBearerOptions;
-  legacyServiceAccess?: "on" | "off";
+  systemBearerToken?: string | undefined;
   read: () => Promise<Reads>;
   access: SessionResourceAccessProvider;
   resolveOwner?: SessionOwnerResolver;
 }) {
   return async (request: FastifyRequest, targetId: string, interrupt = false) => {
+    const system = systemBearer(request, options.systemBearerToken);
+    if (system === "denied") denied();
+    if (system) return { access: { restricted: false, allowedFolderIds: [] }, email: undefined };
     const reads = await options.read();
     const credential = verifyServiceBearerAuthorization(request.headers.authorization, options.auth);
     let callerId: string | undefined;
@@ -37,7 +40,7 @@ export function createTurnAccess(options: {
     if (credential.ok && !credential.developmentBypass) {
       const relay = request.method === "POST" && request.routeOptions.url === "/api/sessions/:session_id/intervene"
         && isWorkerRequest(request.headers, credential);
-      if (relay || isLegacySystemRequest(request, credential, options.legacyServiceAccess)) {
+      if (relay) {
         return { access: { restricted: false, allowedFolderIds: [] }, email: undefined };
       }
       const id = request.headers["x-soulstream-agent-session-id"];

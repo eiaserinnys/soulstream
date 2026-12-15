@@ -51,6 +51,7 @@ import type {
   RunnerIdentityObservation,
 } from "./s4_new_session_full_slice_types.js";
 
+const SYSTEM_TOKEN = "full-slice-system-token";
 const AUTH_TOKEN = "full-slice-service-token";
 const NODE_ID = "full-slice-production-node";
 const AGENT_ID = "full-slice-agent";
@@ -153,7 +154,7 @@ export class ProductionFullSliceHarness {
     this.orch = await createProductionOrchestrator({
       config: loadOrchServerEnvironment({
         // publicCommand acts as a system caller for session creation and intervention.
-        LEGACY_SERVICE_ACCESS: "on",
+        SYSTEM_BEARER_TOKEN: SYSTEM_TOKEN,
         HOST: "127.0.0.1",
         SOULSTREAM_PUBLIC_URL: "http://127.0.0.1",
         PORT: "0",
@@ -518,7 +519,7 @@ export class ProductionFullSliceHarness {
     const response = await fetch(`${this.orchAddress}${path}`, {
       method: "POST",
       headers: {
-        authorization: `Bearer ${AUTH_TOKEN}`,
+        authorization: `Bearer ${SYSTEM_TOKEN}`,
         "content-type": "application/json",
       },
       body: JSON.stringify(body),
@@ -538,7 +539,7 @@ export class ProductionFullSliceHarness {
   ): Promise<NodeSnapshot> {
     return await this.poll("production node registration", async () => {
       const response = await fetch(`${this.orchAddress}/api/nodes`, {
-        headers: { authorization: `Bearer ${AUTH_TOKEN}` },
+        headers: { authorization: `Bearer ${SYSTEM_TOKEN}` },
       });
       if (!response.ok) return null;
       const body = await response.json() as { nodes?: NodeSnapshot[] };

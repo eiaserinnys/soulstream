@@ -177,7 +177,6 @@ describe("orchestrator lifecycle", () => {
         HOST: "127.0.0.1",
     SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
         PORT: "0",
-        LEGACY_SERVICE_ACCESS: "off",
         ENVIRONMENT: "test",
         DATABASE_URL: "postgres://unused/unused",
         CLAUDE_OAUTH_CLIENT_ID: "test",

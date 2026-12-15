@@ -4,12 +4,12 @@ import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
 import * as executor from "../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
 
-it.each(["on", "off"] as const)("binds the paired node and ignores caller claims (%s)", async legacyServiceAccess => {
+it("binds the paired node and ignores caller claims", async () => {
   const app = Fastify();
   const execute = vi.spyOn(executor, "executeMcpTool").mockResolvedValue({ content: [] });
   registerMcpHostRoutes(app, {
     authBearerToken: "service",
-    legacyServiceAccess,
+    systemBearerToken: "system",
     nodeCredentials: { resolve: (node_id: string) => ({ node_id }) },
     cluster: { readSession: async () => ({ node_id: "local", agent_id: "worker" }) },
     resolveSessionOwner: async () => ({ ownerEmail: "owner@example.com", callerInfo: {} }),
@@ -48,11 +48,11 @@ it.each(["on", "off"] as const)("binds the paired node and ignores caller claims
   }
 });
 
-it.each(["on", "off"] as const)("keeps body-bound calls under owner permissions (%s)", async legacyServiceAccess => {
+it.each([true, false])("keeps body-bound calls under owner permissions with node header %s", async (node) => {
   const app = Fastify();
   const resolveOwnerAccess = vi.fn(async () => ({ restricted: true, allowedFolderIds: [] }));
   registerMcpHostRoutes(app, {
-    legacyServiceAccess, authBearerToken: "service",
+    systemBearerToken: "system", authBearerToken: "service",
     nodeCredentials: { resolve: (token: string) => token === "paired" ? { node_id: "local" } : null },
     cluster: {
       nodes: { snapshotService: { listNodes: () => ({ nodes: [{ nodeId: "local" }] }) } },
@@ -63,8 +63,8 @@ it.each(["on", "off"] as const)("keeps body-bound calls under owner permissions 
   } as unknown as McpHostOptions);
   const call = (id: unknown, token = "service") => app.inject({
     method: "POST", url: "/api/mcp/host/list_nodes",
-    headers: { authorization: "Bearer " + token, "x-soulstream-node-id": "local" },
-    payload: { args: {}, context: { principal: "internal", node_id: "local", caller_session_id: id, legacySystem: true } },
+    headers: { authorization: "Bearer " + token, ...(node && { "x-soulstream-node-id": "local" }) },
+    payload: { args: {}, context: { principal: "internal", node_id: "local", caller_session_id: id, systemCaller: true } },
   });
   try {
     expect((await call("s")).json()).toMatchObject({ isError: true, content: [{ text: "Folder access denied" }] });
@@ -73,9 +73,10 @@ it.each(["on", "off"] as const)("keeps body-bound calls under owner permissions 
     expect((await call("missing")).statusCode).toBe(403);
     expect((await call(1)).statusCode).toBe(422);
     for (const response of [await call(null), await call(undefined, "paired")]) {
-      if (legacyServiceAccess === "off") expect(response.statusCode).toBe(403);
-      else expect(response.json().structuredContent).toMatchObject({ nodes: [{ nodeId: "local" }] });
+      expect(response.statusCode).toBe(403);
     }
+    expect((await call(null, "system")).json().structuredContent).toMatchObject({ nodes: [{ nodeId: "local" }] });
+    for (const id of ["s", "", 1]) expect((await call(id, "system")).statusCode).toBe(403);
   } finally {
     await app.close();
   }

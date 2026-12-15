@@ -1,6 +1,6 @@
 // Writes the configuration files of install.sh render_config (install.sh:654-787) from Node.
 // With platform "linux" and Linux paths the output is byte for byte what bash writes; the install tests keep it so.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
@@ -17,7 +17,7 @@ const ATOM_SEED_NAMES = [...new Set([
 ])];
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
-const ORCH_KEYS = 'ENVIRONMENT LEGACY_SERVICE_ACCESS HOST PORT DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP SOULSTREAM_INSTALL_LANGUAGE DATABASE_URL DASHBOARD_DIR SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS AUTH_BEARER_TOKEN JWT_SECRET DASHBOARD_ADMIN_PASSWORD TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN ATOM_ENABLED ATOM_SERVER_URL ATOM_PUBLIC_URL ATOM_API_KEY SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID AGY_CLI_PATH'.split(' ');
+const ORCH_KEYS = 'ENVIRONMENT SYSTEM_BEARER_TOKEN LEGACY_SERVICE_ACCESS LEGACY_SERVICE_TOKEN_ACCESS HOST PORT DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP SOULSTREAM_INSTALL_LANGUAGE DATABASE_URL DASHBOARD_DIR SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS AUTH_BEARER_TOKEN JWT_SECRET DASHBOARD_ADMIN_PASSWORD TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN ATOM_ENABLED ATOM_SERVER_URL ATOM_PUBLIC_URL ATOM_API_KEY SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID AGY_CLI_PATH'.split(' ');
 const WORKER_KEYS = 'ENVIRONMENT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL SOULSTREAM_BACKENDS AUTH_BEARER_TOKEN JWT_SECRET PORTABLE_LOCAL_MCP_AUTHORIZATION HOST PORT MCP_INTERNAL_PORT MCP_ENABLED MCP_PATH MCP_REQUIRE_AUTH MCP_ALLOWED_HOSTS AGENTS_CONFIG_PATH AGENT_COMMON_FILES_DIR EVENT_OUTBOX_DIR INCOMING_FILE_DIR SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_STATE_DIR SOUL_RUNNER_ARTIFACT_DIR SOUL_RUNNER_RELEASES_DIR WORKTREE_MCP_ENABLED WORKTREE_PROJECTS_ROOT SESSION_ISOLATION_MODE CLAUDE_ACCOUNT_POOL_ENABLED ATOM_ENABLED ATOM_SERVER_URL ATOM_API_KEY CLAUDE_AUTH_TOKEN_PATH CODEX_ADAPTER_MODE CLAUDE_CODE_EXECPATH CODEX_CLI_PATH AGY_CLI_PATH DISABLE_AUTOUPDATER'.split(' ');
 const WIN_AGENT_HOME_KEYS = ['CLAUDE_ACCOUNTS_DIR', 'CLAUDE_SHARED_HOME_DIR', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME'];
 
@@ -76,7 +76,7 @@ export function renderEnvFiles(o) {
     'ENVIRONMENT=production',
     'HOST=127.0.0.1',
     `PORT=${ports.orch}`,
-    `LEGACY_SERVICE_ACCESS=${kept.legacyAccess ?? 'off'}`,
+    `SYSTEM_BEARER_TOKEN=${kept.systemToken || secrets.systemToken || randomBytes(32).toString('hex')}`,
     'DEFAULT_EXECUTION_NODE_ID=local',
     `DEFAULT_PAS_AGENT_ID=${DEFAULT_AGENT_SET.default_pas_agent_id}`,
     'PERSISTENT_SESSION_BOOTSTRAP=true',
@@ -254,8 +254,7 @@ export function renderConfig(options) {
   syncCommonFiles(root, path);
   const orchEnv = path.join(root, '.env.orch');
   const kept = { url: readEnvValue(orchEnv, 'SOULSTREAM_PUBLIC_URL'), cors: readEnvValue(orchEnv, 'CORS_ALLOWED_ORIGINS'), atom: readEnvValue(orchEnv, 'ATOM_PUBLIC_URL') };
-  const upgrade = existsSync(orchEnv) && !/^LEGACY_SERVICE_ACCESS=/m.test(readFileSync(orchEnv, 'utf8'));
-  if (existsSync(orchEnv)) kept.legacyAccess = upgrade ? 'on' : readEnvValue(orchEnv, 'LEGACY_SERVICE_ACCESS');
+  kept.systemToken = readEnvValue(orchEnv, 'SYSTEM_BEARER_TOKEN');
   const o = { ...options, platform, path, workspace, nodes, atomApiKey, kept };
   const env = renderEnvFiles(o);
   const win = platform === 'win32';
@@ -285,7 +284,6 @@ export function renderConfig(options) {
     { file: agentsMdPath, content: AGENTS_MD },
   ]);
   warnings.push(...linkClaudeMd({ platform, workspace, path, previousAgentsMd }));
-  if (upgrade) warnings.push('Legacy service-token access is on until unit 18. Set LEGACY_SERVICE_ACCESS=off in .env.orch and restart the orchestrator to disable it.');
   return { warnings, seedWarnings };
 }
 

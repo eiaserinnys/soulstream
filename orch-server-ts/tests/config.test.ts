@@ -11,16 +11,10 @@ import {
   toOrchServerTsConfig,
 } from "../src/index.js";
 
-it("requires an explicit legacy service token access mode", () => {
+it("keeps system access optional and separate from worker access", () => {
   const env = minimalEnvironment();
-  delete env.LEGACY_SERVICE_ACCESS;
-  expect(() => loadOrchServerEnvironment(env)).toThrow("LEGACY_SERVICE_ACCESS");
-  for (const value of ["maybe", "ON", "", " on "]) {
-    expect(() => loadOrchServerEnvironment({ ...env, LEGACY_SERVICE_ACCESS: value })).toThrow("LEGACY_SERVICE_ACCESS");
-  }
-  for (const value of ["on", "off"]) {
-    expect(loadOrchServerEnvironment({ ...env, LEGACY_SERVICE_ACCESS: value }).legacy_service_access).toBe(value);
-  }
+  expect(loadOrchServerEnvironment(env).system_bearer_token).toBe("");
+  expect(() => loadOrchServerEnvironment({ ...env, AUTH_BEARER_TOKEN: "same", SYSTEM_BEARER_TOKEN: "same" })).toThrow("SYSTEM_BEARER_TOKEN");
 });
 
 const explicitTestConfig = {
@@ -94,7 +88,7 @@ describe("orch-server-ts config scaffold", () => {
       ALLOWED_EMAIL: "user@example.com",
       JWT_SECRET: "jwt-secret",
       DASHBOARD_ADMIN_PASSWORD: "install-password",
-      LEGACY_SERVICE_ACCESS: "off",
+      SYSTEM_BEARER_TOKEN: "system",
       ENVIRONMENT: "production",
       DEFAULT_PAS_AGENT_ID: "claude-default",
       CLAUDE_OAUTH_CLIENT_ID: "claude-client",
@@ -128,7 +122,7 @@ describe("orch-server-ts config scaffold", () => {
       atom_root_node_id: "root-node",
       skill_catalog_node_id: "",
       domain_catalog_node_id: "",
-      legacy_service_access: "off",
+      system_bearer_token: "system",
       auth_bearer_token: "bearer-token",
       cors_allowed_origins: ["https://one.example", "https://two.example"],
       allowed_email: "user@example.com",
@@ -160,7 +154,7 @@ describe("orch-server-ts config scaffold", () => {
     expect(toOrchServerTsConfig(config)).toEqual({
       environment: "production",
       databaseUrl: "postgres://orch@localhost/orch",
-      legacyServiceAccess: "off",
+      systemBearerToken: "system",
       authBearerToken: "bearer-token",
       trustProxy: "loopback",
     });
@@ -193,7 +187,7 @@ describe("orch-server-ts config scaffold", () => {
       atom_enabled: false,
       atom_root_node_id: null,
       domain_catalog_node_id: "",
-      legacy_service_access: "off",
+      system_bearer_token: "",
       auth_bearer_token: "",
       cors_allowed_origins: [],
       jwt_secret: "",
@@ -449,7 +443,6 @@ function minimalEnvironment(): Record<string, string> {
     SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
     HOST: "127.0.0.1",
     DATABASE_URL: "postgres://orch@localhost/orch",
-    LEGACY_SERVICE_ACCESS: "off",
     ENVIRONMENT: "test",
     CLAUDE_OAUTH_CLIENT_ID: "claude-client",
     CLAUDE_OAUTH_CALLBACK_URL: "https://example.com/claude/callback",

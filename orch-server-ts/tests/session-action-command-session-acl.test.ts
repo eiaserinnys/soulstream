@@ -142,8 +142,8 @@ function createProductionProviders(
 }
 
 // Exercise production worker authentication with a member who cannot see the target.
-function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>, legacyServiceAccess: "on" | "off" = "off") {
-  const appConfig = { ...config, legacyServiceAccess };
+function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
+  const appConfig = { ...config, systemBearerToken: "system" };
   const policy = {
     resolveAccess: async (request: FastifyRequest | ServiceCaller, context?: { accessEmail?: string | null }) => {
       if (isServiceCaller(request)) return { restricted: true, allowedFolderIds: context?.accessEmail === "member@example.com" ? ["folder-allowed"] : [] };
@@ -391,12 +391,12 @@ describe("session folder ACL on session action, background, and respond routes",
     expect(routeExistingSessionPendingCommand).not.toHaveBeenCalled();
   });
 
-  it("dispatches a bearer-only Haniel intervention once in legacy mode", async () => {
-    const { app, routeExistingSessionPendingCommand } = createEmailAclApp(undefined, "on");
+  it("dispatches a bearer-only Haniel intervention once with the system token", async () => {
+    const { app, routeExistingSessionPendingCommand } = createEmailAclApp();
     const response = await app.inject({
       method: "POST",
       url: "/api/sessions/sess-denied/intervene",
-      headers: { authorization: SERVICE_AUTHORIZATION },
+      headers: { authorization: "Bearer system" },
       payload: { text: "done" },
     });
     expect(response.statusCode).toBe(200);
