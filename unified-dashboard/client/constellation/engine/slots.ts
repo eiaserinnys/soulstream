@@ -28,11 +28,20 @@ export interface Slot {
 
 const fraction = (hash: number) => hash / 4294967296;
 
+const SPREAD_BANDS: Partial<Record<ConstellationState, { lower: number; upper: number }>> = {
+  draft: { lower: 0.30, upper: 0.40 },
+  queue: { lower: 0.42, upper: 0.52 },
+};
+
 export function slotFor(cardId: string, state: ConstellationState): Slot {
   const angle = fraction(hashText(`${cardId}|angle`)) * TAU;
-  const wobble = (fraction(hashText(`${cardId}|radius`)) - 0.5) * 0.068;
+  const roll = fraction(hashText(`${cardId}|radius`));
   const height = SPAN * 0.024 * Math.sin(fraction(hashText(`${cardId}|height`)) * TAU);
-  return { angle, radius: SPAN * (STATE_BANDS[state] + wobble), height, state };
+  const spread = SPREAD_BANDS[state];
+  const radius = spread
+    ? SPAN * (spread.lower + (spread.upper - spread.lower) * roll)
+    : SPAN * (STATE_BANDS[state] + (roll - 0.5) * 0.068);
+  return { angle, radius, height, state };
 }
 
 export function slotWorld(slot: Slot, time: number): number[] {

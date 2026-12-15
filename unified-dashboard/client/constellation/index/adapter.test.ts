@@ -97,7 +97,7 @@ describe("constellation snapshot adapter", () => {
     expect(mapCardState("supervisor_review", null)).toBe("review");
   });
 
-  it("카드 세션만 callerSessionId로 이어 붙이고 담당 세션은 owner로 채운다", () => {
+  it("카드 세션만 callerSessionId로 이어 붙이고 담당 세션은 궤도에서 빼며 owner로 채운다", () => {
     const owner = summary("s1", {
       cardId: "card-a",
       status: "running",
@@ -118,8 +118,8 @@ describe("constellation snapshot adapter", () => {
     );
 
     expect(systems).toHaveLength(1);
-    expect(systems[0]!.sessions.map((session) => session.id)).toEqual(["s1", "s2", "s3"]);
-    expect(systems[0]!.sessions.map((session) => session.parentId)).toEqual([null, "s1", null]);
+    expect(systems[0]!.sessions.map((session) => session.id)).toEqual(["s2", "s3"]);
+    expect(systems[0]!.sessions.map((session) => session.parentId)).toEqual([null, null]);
     expect(systems[0]!.owner).toMatchObject({
       id: "s1",
       status: "running",
@@ -131,13 +131,64 @@ describe("constellation snapshot adapter", () => {
     });
   });
 
-  it("담당 세션이 목록에 없으면 owner를 비운다", () => {
+  it("담당 A와 A가 띄운 B·C, B가 띄운 D, D가 띄운 E, 카드 밖 부모의 F를 새 계층으로 세운다", () => {
+    const systems = buildSystems(
+      [card({ id: "card-a", assigneeSessionId: "A" })],
+      [
+        summary("A", { cardId: "card-a", status: "running", displayName: "담당" }),
+        summary("B", { cardId: "card-a", callerSessionId: "A" }),
+        summary("C", { cardId: "card-a", callerSessionId: "A" }),
+        summary("D", { cardId: "card-a", callerSessionId: "B" }),
+        summary("E", { cardId: "card-a", callerSessionId: "D" }),
+        summary("F", { cardId: "card-a", callerSessionId: "outside" }),
+      ],
+      {},
+    );
+
+    expect(systems[0]!.sessions.map((session) => session.id)).toEqual(["B", "C", "D", "E", "F"]);
+    expect(systems[0]!.sessions.map((session) => session.parentId)).toEqual([null, null, "B", "D", null]);
+    expect(systems[0]!.owner).toMatchObject({ id: "A", parentId: null, displayName: "담당" });
+  });
+
+  it("담당 세션이 목록에 없으면 owner를 비우고 세션 계층은 지금 그대로 둔다", () => {
     const systems = buildSystems(
       [card({ id: "card-a", assigneeSessionId: "missing" })],
-      [summary("s1", { cardId: "card-a" })],
+      [summary("s1", { cardId: "card-a" }), summary("s2", { cardId: "card-a", callerSessionId: "s1" })],
       {},
     );
     expect(systems[0]!.owner).toBeNull();
+    expect(systems[0]!.sessions.map((session) => session.parentId)).toEqual([null, "s1"]);
+  });
+
+  it("세션 상한 99는 담당 세션을 빼고 세며 담당은 궤도에 없다", () => {
+    const sessions: SessionSummary[] = [summary("owner", { cardId: "card-a", status: "running" })];
+    const base = Date.UTC(2026, 11, 13, 12, 0, 0);
+    for (let index = 0; index < 150; index += 1) {
+      sessions.push(summary(`s-${index}`, { cardId: "card-a", updatedAt: new Date(base - index * 60_000).toISOString() }));
+    }
+    const systems = buildSystems([card({ id: "card-a", assigneeSessionId: "owner" })], sessions, {});
+    const ids = systems[0]!.sessions.map((session) => session.id);
+
+    expect(ids).toHaveLength(99);
+    expect(ids).not.toContain("owner");
+    expect(systems[0]!.owner?.id).toBe("owner");
+  });
+
+  it("보류 카드는 은하 항성에서 거르고 보류로 바뀌면 빠진다", () => {
+    const cards = [
+      card({ id: "todo", status: "todo" }),
+      card({ id: "hold", status: "on_hold" }),
+      card({ id: "done", status: "done" }),
+      card({ id: "cancelled", status: "cancelled" }),
+      card({ id: "queued", status: "queued" }),
+    ];
+    expect(cards.filter(isConstellationCard).map((item) => item.id)).toEqual(["todo", "queued"]);
+    expect(buildSystems(cards, [], {}).map((system) => system.cardId)).toEqual(["todo", "queued"]);
+
+    const before = buildSystems([card({ id: "card-a", status: "todo" })], [], {});
+    expect(before.map((system) => system.cardId)).toEqual(["card-a"]);
+    const after = buildSystems([card({ id: "card-a", status: "on_hold" })], [], {}, { previous: before });
+    expect(after.map((system) => system.cardId)).toEqual([]);
   });
 
   it("고른 카드 상세가 오면 그 카드 세션을 더하되 다른 카드 세션은 섞지 않는다", () => {

@@ -26,6 +26,9 @@ vi.mock("./renderer", () => ({
   },
 }));
 
+import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import type { SessionSummary } from "@seosoyoung/soul-ui/shared/session-types";
+import { buildSystems } from "../index/adapter";
 import { ConstellationEngine, type CameraState, type HudText, type SpotlightTarget, type SystemSnapshot } from "./index";
 
 const text: HudText = {
@@ -165,6 +168,60 @@ describe("ConstellationEngine 위성 선택", () => {
     label(hud, "다른 뿌리").click();
     expect(selected.at(-1)?.sessionId).toBe("other");
 
+    engine.dispose();
+  });
+});
+
+describe("ConstellationEngine 담당 세션 선택", () => {
+  it("담당 세션으로 고르면 그 카드 항성이 선택되고 담당 표시가 항성에 남는다", () => {
+    const now = "2026-12-13T12:00:00Z";
+    const card: CardRow = {
+      id: "card-a",
+      folderId: "folder-1",
+      title: "카드",
+      request: "",
+      brief: "",
+      attachments: [],
+      status: "running",
+      blockedKind: null,
+      blockedDetail: null,
+      positionKey: "card-a",
+      queuePositionKey: null,
+      assigneeKind: null,
+      assigneeAgentId: null,
+      assigneeUserId: null,
+      assigneeSessionId: "A",
+      nodeId: null,
+      modelPreset: null,
+      version: 1,
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
+      number: 7,
+    };
+    const summary = (id: string, callerSessionId: string | undefined = undefined): SessionSummary => ({
+      agentSessionId: id,
+      cardId: "card-a",
+      callerSessionId,
+      displayName: id,
+      status: id === "A" ? "running" : "completed",
+      eventCount: 1,
+      updatedAt: now,
+    });
+    const systems = buildSystems(
+      [card],
+      [summary("A"), summary("B", "A"), summary("C", "A"), summary("D", "B"), summary("E", "D"), summary("F", "outside")],
+      {},
+    );
+    const { engine, hud } = create();
+    engine.update({ systems, reconnect: true });
+
+    expect(() => engine.select("card-a", "A")).not.toThrow();
+
+    const star = hud.querySelector<HTMLElement>('button[data-i="0"]');
+    expect(star?.classList.contains("is-sel")).toBe(true);
+    expect(star?.getAttribute("aria-label")).toContain("담당");
+    expect([...hud.querySelectorAll<HTMLElement>(".lbl.orb")].map((button) => button.dataset.sid)).not.toContain("A");
     engine.dispose();
   });
 });

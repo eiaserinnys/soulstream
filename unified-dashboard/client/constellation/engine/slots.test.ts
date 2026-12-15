@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { SlotTable } from "./slots";
-import type { SystemSnapshot } from "./types";
+import { SPAN } from "./math";
+import { SlotTable, slotFor, slotWorld } from "./slots";
+import type { ConstellationState, SystemSnapshot } from "./types";
 
 function system(cardId: string, state: SystemSnapshot["state"] = "queue"): SystemSnapshot {
   return { cardId, title: cardId, state, sessions: [] };
@@ -14,6 +15,43 @@ const cards = [
   system("card-05", "block"),
   system("card-06", "draft"),
 ];
+
+function radiusOf(cardId: string, state: ConstellationState, time = 0): number {
+  const [x, , z] = slotWorld(slotFor(cardId, state), time);
+  return Math.hypot(x, z);
+}
+
+function idsFor(prefix: string): string[] {
+  return Array.from({ length: 40 }, (_, index) => `${prefix}-${String(index).padStart(2, "0")}`);
+}
+
+function spread(values: number[]): number {
+  return Math.max(...values) - Math.min(...values);
+}
+
+describe("constellation orbit bands", () => {
+  it("draft와 queue 항성을 각 띠 안에 펼치고 run 띠는 그대로 둔다", () => {
+    const draft = idsFor("draft").map((id) => radiusOf(id, "draft"));
+    for (const radius of draft) {
+      expect(radius).toBeGreaterThanOrEqual(SPAN * 0.30 - 1e-9);
+      expect(radius).toBeLessThanOrEqual(SPAN * 0.40 + 1e-9);
+    }
+    expect(spread(draft)).toBeGreaterThanOrEqual(SPAN * 0.06);
+
+    const queue = idsFor("queue").map((id) => radiusOf(id, "queue"));
+    for (const radius of queue) {
+      expect(radius).toBeGreaterThanOrEqual(SPAN * 0.42 - 1e-9);
+      expect(radius).toBeLessThanOrEqual(SPAN * 0.52 + 1e-9);
+    }
+    expect(spread(queue)).toBeGreaterThanOrEqual(SPAN * 0.06);
+
+    const run = idsFor("run").map((id) => radiusOf(id, "run"));
+    for (const radius of run) {
+      expect(radius).toBeGreaterThanOrEqual(SPAN * (0.568 - 0.034) - 1e-9);
+      expect(radius).toBeLessThanOrEqual(SPAN * (0.568 + 0.034) + 1e-9);
+    }
+  });
+});
 
 describe("fixed constellation slots", () => {
   it("keeps every card in the same slot when input order is shuffled", () => {

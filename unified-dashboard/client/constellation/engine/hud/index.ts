@@ -274,7 +274,7 @@ export class Hud implements HudState {
     b.hidden = true;
     b.dataset.j = String(node.index);
     b.dataset.sid = s.id;
-    readout(b, s, "", this.text);
+    readout(b, s, "", this.text, node.depth > 1 ? "moon" : "planet");
     const a = this.instrumentFor(b, node.depth > 1 ? "moon" : "planet", statusTone(s.status));
     a.frame.dataset.j = String(node.index);
     this.bindHover(b, () => {
@@ -291,7 +291,7 @@ export class Hud implements HudState {
   private setOrbitFace(a: OrbitTag, node: OrbitNode): void {
     const tone = statusTone(node.session.status);
     if (a.b.style.getPropertyValue("--tag") !== tone) a.b.style.setProperty("--tag", tone);
-    refreshReadout(a.b, node.session, "", this.text);
+    refreshReadout(a.b, node.session, "", this.text, node.depth > 1 ? "moon" : "planet");
   }
 
   removeOrbits(): void {
@@ -338,8 +338,8 @@ export class Hud implements HudState {
     b.classList.toggle("is-sel", selected);
     b.classList.toggle("owned", selected && !!owner);
     if (selected && owner) {
-      if (b.querySelector(".readout")) refreshReadout(b, owner, heading, this.text);
-      else readout(b, owner, heading, this.text);
+      if (b.querySelector(".readout")) refreshReadout(b, owner, heading, this.text, "owner");
+      else readout(b, owner, heading, this.text, "owner");
     } else {
       b.querySelector(".readout")?.remove();
       if (b.getAttribute("aria-label") !== heading) b.setAttribute("aria-label", heading);

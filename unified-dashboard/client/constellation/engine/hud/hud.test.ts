@@ -85,4 +85,77 @@ describe("Hud 위성 레이블", () => {
     expect(updated).toBe(target);
     expect(target!.querySelector(".last")?.textContent).toBe("새로 온 메시지");
   });
+
+  it("행성 이름표는 보이는 역할 표식이 없고 aria-label에 행성 문구를 두며, 위성 이름표에는 위성 표식을 붙이고 담당 문구는 항성에만 둔다", () => {
+    const hud = new Hud(host, { text });
+    const withParent = (id: string, message: string, parentId: string | null): SessionSnapshot => ({
+      ...session(id, message),
+      parentId,
+    });
+    const snapshot: SystemSnapshot = {
+      cardId: "card-a",
+      no: 12,
+      title: "카드",
+      state: "run",
+      owner: session("A", "담당 메시지"),
+      sessions: [
+        withParent("B", "B 메시지", null),
+        withParent("C", "C 메시지", null),
+        withParent("D", "D 메시지", "B"),
+        withParent("E", "E 메시지", "D"),
+        withParent("F", "F 메시지", null),
+      ],
+    };
+    hud.setModels([makeSystem(snapshot)], [snapshot.state]);
+    hud.select(0);
+
+    const labels = [...host.querySelectorAll<HTMLElement>(".lbl.orb")];
+    const labelOf = (title: string) => labels.find((button) => button.textContent?.includes(title))!;
+    for (const title of ["B 메시지", "C 메시지", "F 메시지"]) {
+      const button = labelOf(title);
+      expect(button.querySelector(".readout i")).toBeNull();
+      expect(button.textContent).not.toContain("본성");
+      expect(button.textContent).not.toContain("담당");
+      expect(button.getAttribute("aria-label")).toContain("본성");
+      expect(button.getAttribute("aria-label")).not.toContain("담당");
+    }
+    for (const title of ["D 메시지", "E 메시지"]) {
+      const button = labelOf(title);
+      expect(button.querySelector(".readout i")?.textContent).toBe("위성");
+      expect(button.getAttribute("aria-label")).toContain("위성");
+    }
+    const star = host.querySelector<HTMLElement>('button[data-i="0"]');
+    expect(star?.getAttribute("aria-label")).toContain("담당");
+  });
+
+  it("세션 깊이가 1에서 2로, 2에서 1로 바뀌면 같은 이름표 요소의 표식이 더해지고 지워진다", () => {
+    const hud = new Hud(host, { text });
+    const snapshot = (parentId: string | null): SystemSnapshot => ({
+      cardId: "card-a",
+      no: 12,
+      title: "카드",
+      state: "run",
+      owner: session("A", "담당 메시지"),
+      sessions: [{ ...session("P", "부모 메시지"), parentId: null }, { ...session("B", "B 메시지"), parentId }],
+    });
+    hud.setModels([makeSystem(snapshot(null))], ["run"]);
+    hud.select(0);
+    const findLabel = () => [...host.querySelectorAll<HTMLElement>(".lbl.orb")].find((button) => button.textContent?.includes("B 메시지"))!;
+    const label = findLabel();
+    expect(label.querySelector(".readout i")).toBeNull();
+    expect(label.getAttribute("aria-label")).toContain("본성");
+
+    hud.setModels([makeSystem(snapshot("P"))], ["run"]);
+    const deeper = findLabel();
+    expect(deeper).toBe(label);
+    expect(deeper.querySelector(".readout i")?.textContent).toBe("위성");
+    expect(deeper.getAttribute("aria-label")).toContain("위성");
+
+    hud.setModels([makeSystem(snapshot(null))], ["run"]);
+    const shallower = findLabel();
+    expect(shallower).toBe(label);
+    expect(shallower.querySelector(".readout i")).toBeNull();
+    expect(shallower.getAttribute("aria-label")).toContain("본성");
+    expect(shallower.getAttribute("aria-label")).not.toContain("담당");
+  });
 });
