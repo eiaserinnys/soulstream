@@ -20,7 +20,9 @@ interface Entry {
   meta: string;
 }
 
-export function ConstellationSearch({ cards, sessions, sessionCardId, onPick, text }: {
+export function ConstellationSearch({ open, setOpen, cards, sessions, sessionCardId, onPick, text }: {
+  open: boolean;
+  setOpen(open: boolean): void;
   cards: readonly CardRow[];
   text: HudText;
   sessions: readonly SessionSummary[];
@@ -33,7 +35,6 @@ export function ConstellationSearch({ cards, sessions, sessionCardId, onPick, te
   const attachBox = useMemo(() => mergeRefs(boxRef, obstacleRef), [obstacleRef]);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const activeRef = useRef(0);
   const setActiveIndex = useCallback((next: number) => {

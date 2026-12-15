@@ -7,6 +7,7 @@ export function changeWire(hud: HudState, a: Instrument): void {
   const oldWire = a.line;
   const line = oldWire.cloneNode(true) as SVGGElement;
   a.line = line;
+  a.drawing = undefined;
   const route = line.querySelector(".route") as SVGPolylineElement;
   route.id = `constellation-route-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   line.querySelectorAll("use").forEach((node) => node.setAttribute("href", `#${route.id}`));
@@ -45,11 +46,8 @@ export function callouts(hud: HudState, placed: (SpringTag | OrbitTag)[], obstac
       }
       const tracking = !!prev && (prev.q !== hud.q || prev.zoom !== hud.zoom || prev.cx !== hud.centerOffsetX);
       const changed = !!prev && !tag.reused && (reshaped(prev.points, path) > (tracking ? 40 : 12) || (!tracking && displacement(prev.points, path) > 12));
-      const fading = changed && item.line.getAnimations().some((animation) => {
-        if (animation instanceof CSSTransition) return false;
-        const progress = animation.effect?.getComputedTiming().progress;
-        return progress != null && progress < 1;
-      });
+      const progress = changed ? item.drawing?.effect?.getComputedTiming().progress : null;
+      const fading = progress != null && progress < 1;
       const reconnect = hud.flightProgress !== null && hud.selected >= 0 && (!prev || (!tag.reused && displacement(prev.points, path) > 12));
       if (!hud.reduced && reconnect) {
         if (+getComputedStyle(item.line).opacity > 0) changeWire(hud, item);
@@ -60,7 +58,7 @@ export function callouts(hud: HudState, placed: (SpringTag | OrbitTag)[], obstac
         hud.overlay.append(outgoing);
         item.tail = { el: outgoing, prev: prev! };
         outgoing.onanimationcancel = outgoing.onanimationend = () => outgoing.remove();
-        item.line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: hud.metrics.lockMs, easing: "ease-in-out" });
+        item.drawing = item.line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: hud.metrics.lockMs, easing: "ease-in-out" });
       }
       if (item.tail) {
         const { el, prev: from } = item.tail;

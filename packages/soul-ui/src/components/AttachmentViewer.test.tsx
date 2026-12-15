@@ -122,6 +122,15 @@ describe("AttachmentViewer", () => {
     expect(popup?.querySelector(".chat-image-viewer-image")).not.toBeNull();
     expect(popup?.querySelector(".chat-image-viewer-footer")).toBeNull();
     expect(popup?.textContent).toContain("one.png");
+    expect(popup?.hasAttribute("data-viewer-actions")).toBe(false);
+    const img = popup!.querySelector("img")!;
+    Object.defineProperties(img, { naturalWidth: { value: 480 }, naturalHeight: { value: 3200 } });
+    for (const probe of popup!.querySelectorAll(".attachment-viewer-probe")) {
+      vi.spyOn(probe, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 480, 720));
+    }
+    await act(async () => img.dispatchEvent(new Event("load")));
+    expect(popup?.querySelector(".attachment-viewer-actions")).not.toBeNull();
+    expect(popup?.hasAttribute("data-viewer-actions")).toBe(true);
   });
 
   it("keeps plain text as a React text child and keeps original save available", async () => {
@@ -134,6 +143,7 @@ describe("AttachmentViewer", () => {
     await act(async () => root.render(<ViewerHarness items={[attachment({ byteSize: new TextEncoder().encode(unsafeText).byteLength })]} />));
 
     const dialog = document.body.querySelector("[role=dialog]");
+    expect(dialog?.hasAttribute("data-viewer-footer")).toBe(true);
     const pre = dialog?.querySelector("pre");
     expect(pre?.textContent).toBe(unsafeText);
     expect(pre?.querySelector("script, strong, em, code")).toBeNull();
@@ -210,6 +220,7 @@ describe("AttachmentViewer", () => {
     const frame = dialog?.querySelector<HTMLIFrameElement>("iframe");
     expect(frame).not.toBeNull();
     expect(frame?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(dialog?.getAttribute("data-viewer-frame")).toBe("html");
     expect(frame?.title).toBe("보고서 시안.html");
     expect(dialog?.querySelector("pre")).toBeNull();
   });
@@ -362,6 +373,7 @@ describe("AttachmentViewer", () => {
 
     const video = document.body.querySelector<HTMLVideoElement>("video.chat-attachment-video-player");
     expect(video?.getAttribute("src")).toBe("/api/attachments/clip.mp4/playback?context_type=card&context_id=card-1");
+    expect(video?.closest(".chat-image-viewer-popup")?.getAttribute("data-viewer-frame")).toBe("media");
     expect(video?.controls).toBe(true);
     expect(video?.playsInline).toBe(true);
     expect(document.body.querySelector(".chat-attachment-media-frame")).not.toBeNull();

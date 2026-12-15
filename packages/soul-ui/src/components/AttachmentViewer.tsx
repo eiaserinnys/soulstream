@@ -244,6 +244,11 @@ export function AttachmentViewer({
       retryable: mediaRetryKey === previewKey,
     }
     : null;
+  const hasFooter = Boolean(multiItem || canSave || saveMessage);
+  const showMedia = mediaFormat !== null && !emptyMedia && !mediaFailure && (mediaSource !== undefined || !!localFile);
+  const frame = panelContent != null || !canPreview ? undefined
+    : textFormat === "html" && text?.state === "ready" && text.result.text.length ? "html"
+      : showMedia ? "media" : undefined;
   const extension = item.name?.includes(".") ? item.name.split(".").pop()!.toUpperCase() : "FILE";
   // The popup frame follows the content kind: documents read at the document
   // width, images and videos at their own size, HTML and audio keep the stable
@@ -332,6 +337,8 @@ export function AttachmentViewer({
         initialFocus={popupRef}
         className="v3-surface image-viewer-popup chat-image-viewer-popup"
         data-attachment-kind={contentKind}
+        data-viewer-frame={frame}
+        data-viewer-footer={hasFooter || undefined}
         {...(contentKind === "image" ? imageViewer.popupAttributes : {})}
         {...(contentKind === "image" ? { style: imageViewer.popupStyle } : {})}
         {...(bundleKind ? { "data-attachment-bundle": bundleKind } : {})}
@@ -492,7 +499,7 @@ export function AttachmentViewer({
             )
           ) : <div className="chat-attachment-state" role="status"><FileTypeIcon label={extension} /></div>)}
         </DialogPanel>
-        {(multiItem || canSave || saveMessage) && (
+        {hasFooter && (
           <DialogFooter className="chat-image-viewer-footer">
             {multiItem && (
               <div className="chat-image-viewer-navigation">

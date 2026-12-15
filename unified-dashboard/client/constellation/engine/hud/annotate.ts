@@ -167,7 +167,8 @@ function placeDial(hud: HudState): void {
   const mult = hud.baseFocal / Math.max(0.001, hud.distance) * SPAN / Math.max(1, scale);
   let text = `AZ ${azDeg}°  EL ${Math.round(el * 180 / Math.PI)}°  ×${mult.toFixed(2)}`;
   if (!hud.reduced) text += `  ${hud.event ? `${hud.text.events[hud.event.kind]}  ` : `φ ${String(Math.floor(hud.time * 4) % 360).padStart(3, "0")}`}`;
-  if (dial.textContent !== text) dial.textContent = text;
+  const value = dial.firstChild as Text;
+  if (value.data !== text) value.data = text;
   const level = String(dialLevel(hud));
   if (dial.style.getPropertyValue("--level") !== level) dial.style.setProperty("--level", level);
 }

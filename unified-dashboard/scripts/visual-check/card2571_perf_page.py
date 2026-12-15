@@ -487,6 +487,8 @@ def style_rotation(page, cdp, demo, trace=None):
             page.wait_for_timeout(50)
         trace.write_text(json.dumps({"traceEvents": events, "status": done[0]}, ensure_ascii=False))
     page.mouse.up()
+    if not fences:
+        raise ValueError("회전 제출 없음")
     return dict(elapsed=elapsed, steps=steps, fences=fences,
                 ms=delta(before, after, "RecalcStyleDuration") * 1000 / fences,
                 count=delta(before, after, "RecalcStyleCount") / fences)

@@ -313,7 +313,7 @@ def measure_outside(app_l, fake_l):
     return {"samples": samples, "median": median(samples)}
 
 
-def run(browser, r22_path: Path, keep: bool, stage_name: str = "all", *, gate: bool = False) -> dict:
+def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
     result = {}
     if stage_name in ("outside", "all", "record-detail"):
         server, url = P.start_server()
@@ -412,9 +412,6 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all", *, gate: b
                 page.bring_to_front()
                 overview[shape] = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22))
             result["rotation"] = {"overview": {shape: pair_summary(sample) for shape, sample in overview.items()}}
-            if gate:
-                result["rotation"]["detail_excluded"] = True
-                return result
             stage("select detail")
             P.select_card(app_r, *CARDS["R"])
             P.select_card(app_l, *CARDS["L"])
@@ -446,9 +443,6 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all", *, gate: b
                     page.bring_to_front()
                     overview[shape] = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22))
                 result["rotation"] = {"overview": {shape: pair_summary(sample) for shape, sample in overview.items()}}
-        if gate:
-            result.setdefault("rotation", {})["detail_excluded"] = True
-            return result
         if stage_name in ("rotation", "overview", "detail"):
             stage("select detail")
             P.select_card(app_r, *CARDS["R"])
@@ -556,8 +550,7 @@ def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) 
         add(f"G5-{shape}", all(row["pass"] for row in rows), rows)
 
     detail = measured.get("rotation", {}).get("detail", {})
-    thresholds = () if measured.get("rotation", {}).get("detail_excluded") else (("R", 1.3), ("L", 1.5))
-    for shape, threshold in thresholds:
+    for shape, threshold in (("R", 1.3), ("L", 1.5)):
         summary = detail.get(shape)
         if not summary or not summary.get("app_fences") or not summary.get("r22_fences"):
             invalid.append(f"G6 {shape} 제출 없음")
@@ -569,6 +562,22 @@ def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) 
              "pass": summary["submission_ratio"] is not None and summary["submission_ratio"] >= 0.8},
         ]
         add(f"G6-{shape}", all(row["pass"] for row in rows), rows)
+
+        ratio = summary["style_ratio"]
+        limit = 1.25 if shape == "R" else 1.5
+        if ratio is None:
+            invalid.append(f"G8 {shape} 유효한 상세 회전 3쌍 없음")
+        else:
+            ok = ratio <= limit
+            add(f"G8-{shape}", ok, [{"label": "제출당 스타일 재계산 시간 비율", "value": ratio, "limit": limit, "pass": ok}])
+
+    for shape in CARDS:
+        trace = measured.get("g10", {}).get(shape)
+        if not trace:
+            invalid.append(f"G10 {shape} 추적 없음")
+            continue
+        count = trace["matches"]
+        add(f"G10-{shape}", count == 0, [{"label": "button/img 태그 무효화", "value": count, "limit": 0, "pass": count == 0}])
 
     g7 = shapes.get("L", {}).get("g7")
     if not g7:
@@ -597,7 +606,10 @@ def trace_summary(path):
     from collections import Counter
     from bisect import bisect_right
 
-    events = json.loads(path.read_text())["traceEvents"]
+    raw = json.loads(path.read_text())
+    if raw["status"].get("dataLossOccurred"):
+        raise ValueError(f"{path.name} 추적 데이터 손실")
+    events = raw["traceEvents"]
     updates = [e for e in events if e["name"] == "UpdateLayoutTree"]
     frames = sorted(e["ts"] for e in events if e["name"] == "DrawFrame")
     buckets = [{"count": 0, "ms": 0, "elements": 0} for _ in frames]
@@ -649,8 +661,11 @@ def trace_summary(path):
     ]
     buckets = buckets[1:]
     active = [b for b in buckets if b["count"]]
+    if not active or not changes:
+        raise ValueError(f"{path.name} 재계산 또는 무효화 표본 없음")
     return dict(frames=buckets, active=len(active),
-                active_mean={k: statistics.mean(b[k] for b in active) for k in buckets[0]}, mean={k: statistics.mean(b[k] for b in buckets) for k in buckets[0]},
+                active_mean={k: statistics.mean(b[k] for b in active) for k in buckets[0]},
+                mean={k: statistics.mean(b[k] for b in buckets) for k in buckets[0]},
                 forced=[dict(source=k, count=calls[k], ms=v) for k, v in times.most_common(10)],
                 invalidations=invalidations)
 
@@ -667,12 +682,13 @@ def save_style(out):
     (out / "style-diagnose.json").write_text(json.dumps(results, ensure_ascii=False, indent=2))
 
 
-def style_trace(browser, path, out):
+def style_trace(browser, path, out, *, gate=False):
+    summaries = {}
     folder = out / "trace"
     folder.mkdir(exist_ok=True)
     server, url = P.start_server()
     try:
-        for shape in (*CARDS, "r22"):
+        for shape in (CARDS if gate else (*CARDS, "r22")):
             stage(f"스타일 추적 {shape}")
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             demo = shape == "r22"
@@ -686,13 +702,22 @@ def style_trace(browser, path, out):
             page.wait_for_timeout(2500)
             cdp = page.context.new_cdp_session(page)
             row = P.style_rotation(page, cdp, demo, folder / f"{shape}.json")
-            if demo:
+            if gate:
+                summary = trace_summary(folder / f"{shape}.json")
+                changes = summary["invalidations"]
+                matches = sum(change["count"] for change in changes
+                              if change["reason"].get("reason") == "Invalidation set matched tagName"
+                              and change["reason"].get("selectorPart") in ("button", "img"))
+                summaries[shape] = dict(matches=matches, rotation=row, forced=summary["forced"][:5],
+                                        invalidations=changes[:5])
+            elif demo:
                 row.update(number=number, sessions=sessions)
             else:
                 conditions = P.diagnose(page, lambda: P.style_rotation(page, cdp, False))
                 (folder / f"{shape}-conditions.json").write_text(json.dumps(conditions, ensure_ascii=False))
             (folder / f"{shape}-metrics.json").write_text(json.dumps(row, ensure_ascii=False))
             page.close()
+        return summaries
     finally:
         server.shutdown()
         server.server_close()
@@ -745,8 +770,12 @@ def main(argv=None) -> int:
                 style_trace(browser, r22_path, out)
                 save_style(out)
                 return 0
-            measured = run(browser, r22_path, keep=args.keep_open, stage_name=args.stage, gate=args.gate)
-        except PlaywrightError as error:
+            measured = run(browser, r22_path, keep=args.keep_open, stage_name=args.stage)
+            if args.gate and not measured.get("invalid"):
+                for context in browser.contexts:
+                    context.close()
+                measured["g10"] = style_trace(browser, r22_path, out, gate=True)
+        except (PlaywrightError, ValueError) as error:
             if args.style_trace:
                 raise
             measured = {"invalid": str(error)}
