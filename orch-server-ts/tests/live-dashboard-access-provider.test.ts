@@ -95,6 +95,21 @@ describe("live dashboard DB access provider", () => {
     expect(repository.findUserByEmail).toHaveBeenCalledWith("restricted@example.com");
   });
 
+  it.each(["/api/cards", "/api/persistent-sessions"])("until unit 18 (#1145) permits the configured service token only on GET %s", async url => {
+    const { provider } = createProviderHarness();
+    const read = (method: string, path: string, extra = {}) => {
+      const request = requestWith({ authorization: "Bearer service-token" });
+      Object.assign(request.headers, extra);
+      return provider.resolveAccess(Object.assign(request, { method, routeOptions: { url: path } }));
+    };
+    await expect(read("GET", url)).resolves.toMatchObject({ restricted: false });
+    for (const result of [read("POST", url), read("GET", url + "/:id"),
+      read("GET", url, { "x-soulstream-agent-session-id": "agent" }),
+      read("GET", url, { "x-soulstream-node-id": "node" })]) {
+      await expect(result).resolves.toEqual({ restricted: true, allowedFolderIds: [] });
+    }
+  });
+
   it("gives an authenticated transport caller the same identity as a service bearer without email", async () => {
     const { provider, repository } = createProviderHarness();
     const legacy = await provider.resolveAccess(requestWith({ authorization: "Bearer service-token" }));

@@ -381,7 +381,16 @@ describe("session folder ACL on session action, background, and respond routes",
     expect(runtimeCommand).not.toHaveProperty("accessProvider");
   });
 
-  it("allows only authenticated worker relays regardless of body email", async () => {
+  it("until unit 18 (#1145) accepts Haniel POST intervene with only the configured service token", async () => {
+    const { app, routeExistingSessionPendingCommand } = createEmailAclApp();
+    const send = (extra = {}) => app.inject({ method: "POST", url: "/api/sessions/sess-denied/intervene",
+      headers: { authorization: SERVICE_AUTHORIZATION, ...extra }, payload: { text: "done" } });
+    expect((await send()).statusCode).toBe(200);
+    expect((await send({ "x-soulstream-agent-session-id": "agent" })).statusCode).toBe(403);
+    expect(routeExistingSessionPendingCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows authenticated worker relays regardless of body email", async () => {
     const { app, routeExistingSessionPendingCommand, respond, register } = createEmailAclApp();
 
     const serviceIntervene = await app.inject({
@@ -419,7 +428,7 @@ describe("session folder ACL on session action, background, and respond routes",
     expect(register).toHaveBeenNthCalledWith(1, expect.anything(), true);
     expect(register).toHaveBeenNthCalledWith(2, expect.anything(), true);
     const missingNode = await app.inject({ method: "POST", url: "/api/sessions/sess-denied/intervene",
-      headers: { authorization: SERVICE_AUTHORIZATION }, payload: { text: "done" } });
+      headers: { authorization: "Bearer node-token" }, payload: { text: "done" } });
     for (const denied of [serviceInterrupt, serviceRespond, missingNode]) {
       expect(denied.statusCode).toBe(403);
       expect(denied.json()).toMatchObject({ error: { code: "SESSION_ACCESS_DENIED" } });
