@@ -145,7 +145,7 @@ export class CardControlPlaneService {
       afterCommit:(changes,dependencyCards)=>this.afterCommitMaintenance(changes,dependencyCards),
     });
   }
-  getAssignedCardContext(sessionId: string) { return readAssignedCardContext(this.repoSql,sessionId); }
+  getAssignedCardContext(sessionId: string, visible?: readonly string[]) { return readAssignedCardContext(this.repoSql, sessionId, visible); }
   getDirectInputCardId(sessionId: string) { return findDirectInputCardId(this.repoSql,sessionId); }
   getSupervisedCardContext(params: { sessionId: string; folderIds: string[] | null; cardLimit: number; questionLimit: number }): Promise<SupervisedCardSnapshot> {
     return readSupervisedCardContext(this.repoSql, params);

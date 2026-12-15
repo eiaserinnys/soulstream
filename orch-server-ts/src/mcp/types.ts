@@ -44,6 +44,7 @@ export interface McpCallContext {
 }
 
 export interface McpHostOptions {
+  workerRepositories?: () => Promise<Pick<import("../control_plane/persistence_host_runtime.js").PersistenceHostRepositories, "sessionReadComposites" | "sessionReads" | "worktrees">>;
   legacyServiceAccess?: "on" | "off" | undefined;
   systemBearerToken?: string | undefined;
   systemTimezone?: () => string;

@@ -129,3 +129,10 @@ function base64UrlEncode(value: Buffer): string {
     .replace(/\+/g, "-")
     .replace(/\//g, "_");
 }
+
+export function requireCatalogBearer({ requestHeaders, config }: DashboardHttpAuthInput): void {
+  const token = firstHeaderValue(requestHeaders.authorization)?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token || !config.authBearerToken || !constantTimeStringEqual(token, config.authBearerToken)) {
+    throw new Error("Service bearer required");
+  }
+}

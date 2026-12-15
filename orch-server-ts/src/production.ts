@@ -2099,6 +2099,7 @@ export function buildProductionRouteOptions({
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
+        workerRepositories: persistenceRepositoryProvider,
         legacyServiceAccess: config.legacyServiceAccess,
         systemBearerToken: config.systemBearerToken,
         resolveOwnerAccess: accessEmail => sessionAccessProvider.resolveAccess({ request: SERVICE_CALLER, accessEmail }),

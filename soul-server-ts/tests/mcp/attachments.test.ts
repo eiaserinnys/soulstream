@@ -1,3 +1,4 @@
+import "./admin_owner_fixture.js";
 import { toolResult } from "./typecheck-helpers.js";
 import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";

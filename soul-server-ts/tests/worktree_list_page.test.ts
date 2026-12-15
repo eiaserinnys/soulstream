@@ -154,6 +154,19 @@ async function pagedFixture() {
 }
 
 describe("WorktreeService.list paging and removed filtering", () => {
+  it("limits restricted discovery and its total to authorized managed worktrees", async () => {
+    const { service, host } = fixture();
+    for (const branch of ["visible", "hidden"]) {
+      await service.create({ actorSessionId: "owner", repoId: "demo", branch, mode: "new" });
+    }
+    const visible = [...host.records.values()].find(record => record.branch === "visible")!;
+    const result = await service.list({ actorSessionId: "owner", visibleWorktreeIds: [visible.id] });
+    expect(result).toMatchObject({
+      worktrees: [{ worktreeId: visible.id }],
+      nextCursor: null,
+      total: 1,
+    });
+  });
   it.each(["demo", undefined])("lists a linked base repository with repo id %s", async (repoId) => {
     const { repo, service } = fixture();
     const outsideRoot = mkdtempSync(join(tmpdir(), "worktree-linked-repo-"));

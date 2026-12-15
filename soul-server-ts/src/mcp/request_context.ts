@@ -8,6 +8,7 @@ export interface McpRequestContext {
   callerSessionId?: string;
   /** 인증 계층이 판정한 요청 principal. 없으면 full로 본다. */
   principal?: McpPrincipal;
+  visibleWorktreeIds?: readonly string[];
 }
 
 const storage = new AsyncLocalStorage<McpRequestContext>();
@@ -51,6 +52,14 @@ export function getCurrentMcpCallerSessionId(): string | undefined {
 
 export function getCurrentMcpPrincipal(): McpPrincipal {
   return storage.getStore()?.principal ?? { tier: "full" };
+}
+
+export function withVisibleWorktrees<T>(ids: readonly string[], run: () => T): T {
+  return storage.run({ ...storage.getStore(), visibleWorktreeIds: ids }, run);
+}
+
+export function getVisibleWorktreeIds(): readonly string[] | undefined {
+  return storage.getStore()?.visibleWorktreeIds;
 }
 
 function cleanSessionId(value: string | null | undefined): string | undefined {

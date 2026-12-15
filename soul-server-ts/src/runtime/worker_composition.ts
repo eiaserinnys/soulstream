@@ -1,3 +1,4 @@
+import { startupScope } from "../mcp/worker_scope.js";
 import path from "node:path";
 import { antigravityEnvironment } from "../engine/antigravity_env.js";
 import { composeAgentLoginService } from "../agent_login/index.js";
@@ -151,6 +152,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     agentRegistry,
     {
       nodeId: env.SOULSTREAM_NODE_ID,
+      ownerScope: (id, startup) => startupScope(orchProxyConfig, env.SOULSTREAM_NODE_ID, id, startup),
       captureAssignedCardContext: createAssignedCardSnapshotRecorder(persistence, logger),
       atom: {
         enabled: Boolean(env.ATOM_ENABLED),

@@ -122,3 +122,29 @@ describe("ExecutionContextBuilder with session_start_bundle", () => {
     await building;
   });
 });
+
+it.each([true, false])("scopes startup blocks by owner (admin=%s)", async admin => {
+  const hidden = { ...assignedCardContext.cards[0]!, id: "hidden-card", title: "hidden-card" };
+  const db = { ...individualReads(), getSessionStartBundle: async () => ({
+    ...bundle,
+    assignedCardContext: { ...assignedCardContext, cards: [hidden], total: 1 },
+    resumeContext: { ...resumeContext, runningSessions: { total: 2, sessions: [
+      { session_id: "allowed-session", folder_id: "folder-child" },
+      { session_id: "hidden-session", folder_id: "folder-grandchild" },
+    ] } },
+  }) };
+  const resolve = vi.fn().mockResolvedValue({ kind: "page-context", atomNodeIds: [], contextManifest: { sources: [], total_chars: 0, total_token_estimate: 0 },
+    contextItem: { key: "page_context", content: { items: [] } } });
+  const builder = new ExecutionContextBuilder(db as unknown as SessionDB, new AgentRegistry([agent]), {
+    nodeId: "node-A", atom: { enabled: false, serverUrl: "", apiKey: "" },
+    ownerScope: async () => admin ? { admin: true }
+      : { admin: false, visible: ["folder-child"], assigned: assignedCardContext,
+          bundle: await db.getSessionStartBundle() as unknown as import("../../src/control_plane/session_data_host_client.js").SessionStartBundle },
+  }, pino({ level: "silent" }), { resolve });
+  const { combinedContextItems } = await builder.build(task(), agent);
+  const content = JSON.stringify(combinedContextItems);
+  expect(content).toContain("allowed-session");
+  for (const value of ["hidden-session", "folder-grandchild", "hidden-card", "page_context"])
+    expect(content.includes(value), value).toBe(admin);
+  expect(resolve).toHaveBeenCalledTimes(admin ? 1 : 0);
+});

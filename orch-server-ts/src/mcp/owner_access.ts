@@ -1,10 +1,11 @@
 import { requireTurn } from "../session/turn_access.js";
+import { SessionResourceAccessError } from "../session/session_resource_access.js";
 import type { McpToolName } from "@soulstream/mcp-contract";
 import { folderPolicy } from "../board/board_access.js";
 import type { McpCallContext, McpHostOptions } from "./types.js";
 
 function deny(): never {
-  throw new Error("Folder access denied");
+  throw new SessionResourceAccessError("FOLDER_ACCESS_DENIED", "Folder access denied", 403);
 }
 
 /** Resolve the principal again for every tool and reference lookup, including long-lived MCP connections. */
@@ -36,9 +37,16 @@ export async function ownerScope(options: McpHostOptions, context: McpCallContex
 }
 
 type Action = "view" | "use" | "edit" | "manage";
+export const localWorkerTools = [
+  "create_agent_session", "send_message_to_session", "set_session_persistent",
+  "request_session_generation_rollover", "list_persistent_instructions",
+  "add_persistent_instruction", "update_persistent_instruction", "register_attachment",
+  "list_worktrees", "create_worktree", "remove_worktree", "delete_worktree_branch",
+] as const;
+type LocalWorkerTool = (typeof localWorkerTools)[number];
 export async function authorizeTool(
   options: McpHostOptions,
-  name: McpToolName,
+  name: McpToolName | LocalWorkerTool,
   args: Record<string, unknown>,
   context: McpCallContext,
 ) {
@@ -65,6 +73,24 @@ export async function authorizeTool(
       context.callerSessionId ?? undefined,
     );
   };
+  const worktrees = async (action: "view" | "use") => {
+    const callerId = context.callerSessionId ?? deny();
+    if (args.worktree_id !== undefined && typeof args.worktree_id !== "string") deny();
+    const repo = (await options.workerRepositories?.())?.worktrees ?? deny();
+    const records = await repo.list({
+      actorSessionId: callerId,
+      nodeId: context.nodeId,
+      worktreeId: args.worktree_id,
+      repoId: typeof args.repo_id === "string" ? args.repo_id : undefined,
+    });
+    const allowed = records.filter(record =>
+      typeof record.ownerFolderId === "string"
+        ? policy.allows(record.ownerFolderId, action)
+        : record.createdBySessionId === callerId,
+    );
+    if (args.worktree_id !== undefined && allowed.length === 0) deny();
+    return allowed.map(record => String(record.id));
+  };
   if (args.caller_session_id && args.caller_session_id !== context.callerSessionId) deny();
   if (args.folder_id !== undefined) check(args.folder_id, "view");
   if (name === "expand_session_turn" && !args.session_id) await session(context.callerSessionId, "view");
@@ -90,6 +116,52 @@ export async function authorizeTool(
     check(view?.boardItem.folderId, name === "get_custom_view" ? "view" : "edit");
   }
   switch (name) {
+    case "list_persistent_instructions":
+      await session(args.session_id, "use");
+      break;
+    case "set_session_persistent":
+    case "request_session_generation_rollover":
+    case "add_persistent_instruction":
+    case "update_persistent_instruction": {
+      const target = await session(args.session_id, "use");
+      const reads = (await options.workerRepositories?.())?.sessionReads;
+      if (!reads || typeof args.session_id !== "string") deny();
+      const row = await reads.getSession(args.session_id);
+      if (!row) deny();
+      if (row.created_by_user_id !== policy.userId) check(target.folder_id, "edit");
+      break;
+    }
+    case "create_agent_session": {
+      const caller = await session(context.callerSessionId, "use");
+      check(args.folder_id === undefined ? caller.folder_id : args.folder_id, "use");
+      if (args.predecessor_session_id !== undefined) await session(args.predecessor_session_id, "view");
+      if (args.worktree_id !== undefined) await worktrees("use");
+      if (args.card_id !== undefined) {
+        const service = await options.cards.cardServiceProvider?.();
+        const card = typeof args.card_id === "string" && await service?.getCardAccessMeta(args.card_id);
+        check(card ? card.folder_id : undefined, "use");
+      }
+      break;
+    }
+    case "register_attachment": {
+      const target = (args.target_scope as { id?: unknown } | undefined)?.id;
+      if (target === undefined) break;
+      const service = await options.cards.cardServiceProvider?.();
+      const card = typeof target === "string" && await service?.getCardAccessMeta(target);
+      check(card ? card.folder_id : undefined, "use");
+      break;
+    }
+    case "list_worktrees":
+      return worktrees("view");
+    case "create_worktree":
+      await session(context.callerSessionId, "use");
+      break;
+    case "remove_worktree":
+    case "delete_worktree_branch": {
+      if (typeof args.worktree_id !== "string") deny();
+      await worktrees("use");
+      break;
+    }
     case "search_skills":
     case "load_skill":
     case "match_skill_catalogs":

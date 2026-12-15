@@ -18,8 +18,8 @@ export async function findDirectInputCardId(sql: RepositorySql, sessionId: strin
   return rows[0]?.id ?? null;
 }
 
-/** One bounded server query, scoped by the trusted execution session, never by folder membership. */
-export async function readAssignedCardContext(sql: RepositorySql, sessionId: string): Promise<AssignedCardSnapshot> {
+/** One bounded server query, scoped by execution session and optional owner visibility. */
+export async function readAssignedCardContext(sql: RepositorySql, sessionId: string, visible?: readonly string[]): Promise<AssignedCardSnapshot> {
   const rows = await sql<Array<{
     id:string; title:string; status:string; total:number; has_items:boolean;
     latest_comment_at:Date|string|null; latest_report_at:Date|string|null;
@@ -28,6 +28,7 @@ export async function readAssignedCardContext(sql: RepositorySql, sessionId: str
       SELECT id,LEFT(title,161) AS title,status,jsonb_array_length(items)>0 AS has_items,
         count(*) OVER ()::int AS total
       FROM cards WHERE assignee_session_id=${sessionId} AND archived=FALSE
+        AND (${visible ?? null}::text[] IS NULL OR folder_id = ANY(${visible ?? null}::text[]))
       ORDER BY updated_at DESC,id COLLATE "C" LIMIT 12
     )
     SELECT c.id,c.title,c.status,c.total,c.has_items,
