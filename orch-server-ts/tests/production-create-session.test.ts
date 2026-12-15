@@ -58,6 +58,19 @@ describe("production create-session route", () => {
     }
   });
 
+  it("creates a system session for a bare service token during migration", async () => {
+    const harness = await createProductionHarness("on");
+    try {
+      await connectNode(harness, { nodeId: "node-a", agents: [{ id: "agent-q_codex", backend: "claude" }], supportedBackends: ["claude"] });
+      const service = { ...harness, authHeaders: { authorization: "Bearer production-service-token" } };
+      const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex" });
+      expect(result.response.statusCode).toBe(201);
+      expect(result.command).toMatchObject({ caller_info: { source: "system" } });
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
   it("refuses an ownerless service bearer before session dispatch", async () => {
     const harness = await createProductionHarness();
     try {
@@ -348,7 +361,7 @@ describe("production create-session route", () => {
   });
 });
 
-async function createProductionHarness() {
+async function createProductionHarness(mode: "on" | "off" = "off") {
   const sql = Object.assign(
     vi.fn(async (strings: TemplateStringsArray) => strings.join(" ").includes("FROM users") ? [dashboardAdmin] : strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
       ? [{ value: catalog.snapshot(), version: 1 }] : []),
@@ -364,7 +377,7 @@ async function createProductionHarness() {
     close: vi.fn(async () => undefined),
   };
   const application = await createLiveProductionApplication(
-    loadOrchServerEnvironment(minimalEnvironment()),
+    loadOrchServerEnvironment({ ...minimalEnvironment(), LEGACY_SERVICE_TOKEN_ACCESS: mode }),
     { warn: vi.fn() },
     {
     sqlResolver },
@@ -523,6 +536,7 @@ function minimalEnvironment(): Record<string, string> {
     HOST: "127.0.0.1",
     SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
     DATABASE_URL: "postgres://unused@localhost/unused",
+    LEGACY_SERVICE_TOKEN_ACCESS: "off",
     ENVIRONMENT: "production",
     DASHBOARD_DIR: fileURLToPath(new URL("./fixtures/dashboard-build", import.meta.url)),
     CORS_ALLOWED_ORIGINS: "http://127.0.0.1",

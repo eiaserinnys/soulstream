@@ -20,7 +20,7 @@ import { registerAdminSettingsRoutes } from "../src/admin/admin_settings_routes.
 import { createLiveAdminUsersRepository } from "../src/runtime/live_admin_users_route_provider.js";
 import { createLiveDashboardAccessProvider } from "../src/runtime/live_dashboard_access_provider.js";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
-import { configWith } from "./orch_test_config.js";
+import { configWith as testConfig } from "./orch_test_config.js";
 
 vi.mock("../src/auth/oidc_client.js", async load => ({
   ...(await load<typeof import("../src/auth/oidc_client.js")>()),
@@ -271,3 +271,7 @@ describe("existing non-admin folder access", () => {
     } finally { await app.close(); }
   });
 });
+
+function configWith(values: Record<string, unknown>) {
+  return testConfig({ ...values, legacy_service_token_access: "on" });
+}

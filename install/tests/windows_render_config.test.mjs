@@ -260,3 +260,17 @@ test('the atom env lines use the option, else the FRONTEND_URL already in atom .
     assert.equal(frontend({ ...ctx, atomPublicUrl: ATOM_PUBLIC }), `FRONTEND_URL=${ATOM_PUBLIC}`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('upgrade enables legacy access once and preserves an explicit choice', () => {
+  const { dir, orch, options } = publicUrlRoot('install-legacy-');
+  try {
+    renderConfig(options);
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_TOKEN_ACCESS'), 'off');
+    writeFileSync(orch, readFileSync(orch, 'utf8').replace(/^LEGACY_SERVICE_TOKEN_ACCESS=.*\n/m, ''));
+    assert.ok(renderConfig(options).warnings.some(line => line.includes('LEGACY_SERVICE_TOKEN_ACCESS=off')));
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_TOKEN_ACCESS'), 'on');
+    writeFileSync(orch, readFileSync(orch, 'utf8').replace('LEGACY_SERVICE_TOKEN_ACCESS=on', 'LEGACY_SERVICE_TOKEN_ACCESS=off'));
+    renderConfig(options);
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_TOKEN_ACCESS'), 'off');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

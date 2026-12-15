@@ -1,3 +1,4 @@
+import type { SessionResourceAccessProvider } from "../src/session/session_resource_access.js";
 import Fastify, { type FastifyInstance } from "fastify";
 import type postgres from "postgres";
 import { vi } from "vitest";
@@ -43,6 +44,7 @@ export function createPersistentSettingsState(): PersistentSettingsState {
 export async function buildPersistentSettingsApp(
   sql: ReturnType<typeof postgres>,
   state: PersistentSettingsState,
+  access?: SessionResourceAccessProvider,
 ): Promise<FastifyInstance> {
   const { metadataWrites, failOnce, createdByRuntime, tasks } = state;
     const worker = await loadWorker();
@@ -164,7 +166,7 @@ export async function buildPersistentSettingsApp(
     const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["node-m"],
       modelCatalog: catalog,
       reads: async () => new SessionReadRepository(sql as unknown as SqlClient),
-      access: {
+      access: access ?? {
         resolveAccess: async () => ({ restricted: false, allowedFolderIds: [] }) as never,
         requireSessionAccess: async ({ sessionId }) => denyHidden(await folderOf(sessionId)),
         requireFolderAccess: async ({ folderId }) => denyHidden(folderId),

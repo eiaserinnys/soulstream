@@ -95,18 +95,18 @@ describe("live dashboard DB access provider", () => {
     expect(repository.findUserByEmail).toHaveBeenCalledWith("restricted@example.com");
   });
 
-  it.each(["/api/cards", "/api/persistent-sessions"])("until unit 18 (#1145) permits the configured service token only on GET %s", async url => {
-    const { provider } = createProviderHarness();
-    const read = (method: string, path: string, extra = {}) => {
-      const request = requestWith({ authorization: "Bearer service-token" });
-      Object.assign(request.headers, extra);
-      return provider.resolveAccess(Object.assign(request, { method, routeOptions: { url: path } }));
-    };
-    await expect(read("GET", url)).resolves.toMatchObject({ restricted: false });
-    for (const result of [read("POST", url), read("GET", url + "/:id"),
-      read("GET", url, { "x-soulstream-agent-session-id": "agent" }),
-      read("GET", url, { "x-soulstream-node-id": "node" })]) {
-      await expect(result).resolves.toEqual({ restricted: true, allowedFolderIds: [] });
+  it.each(["on", "off"] as const)("applies %s only to service calls without a session", async mode => {
+    const { provider } = createProviderHarness(mode);
+    for (const url of ["/api/cards", "/api/persistent-sessions", "/api/folders"]) {
+      const read = (extra: Record<string, string | undefined>) => {
+        const req = requestWith({ authorization: "Bearer service-token" });
+        Object.assign(req.headers, extra);
+        return provider.resolveAccess(Object.assign(req, { method: "GET", routeOptions: { url } }));
+      };
+      for (const headers of [{}, { "x-soulstream-node-id": "node" }]) {
+        await expect(read(headers)).resolves.toMatchObject({ restricted: mode === "off" });
+      }
+      await expect(read({ "x-soulstream-agent-session-id": "s" })).resolves.toEqual({ restricted: true, allowedFolderIds: [] });
     }
   });
 
@@ -247,7 +247,7 @@ describe("live dashboard DB access provider", () => {
 
 });
 
-function createProviderHarness() {
+function createProviderHarness(mode: "on" | "off" = "off") {
   const users = new Map<string, DashboardUserRecord>([
     ["admin@example.com", {
       email: "admin@example.com",
@@ -285,6 +285,7 @@ function createProviderHarness() {
     configProvider: configWith({
       auth_bearer_token: "service-token",
       google_client_id: "google-client",
+      legacy_service_token_access: mode,
       environment: "production",
     }),
     jwt,

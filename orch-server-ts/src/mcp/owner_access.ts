@@ -14,8 +14,9 @@ export async function ownerScope(options: McpHostOptions, context: McpCallContex
     context.principal === "external"
       ? context.ownedAgent?.ownerEmail
       : context.callerSessionId && (await options.resolveSessionOwner?.(context.callerSessionId))?.ownerEmail;
-  if (!email) deny();
-  const access = await options.resolveOwnerAccess(email);
+  const access = context.legacySystem
+    ? { restricted: false, allowedFolderIds: [] }
+    : email ? await options.resolveOwnerAccess(email) : deny();
   if (access.restricted && !folderPolicy(access)) deny();
   const resolveAccess = () => access;
   const cogito = options.sessions?.cogito;

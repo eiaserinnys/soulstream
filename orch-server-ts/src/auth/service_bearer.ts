@@ -114,12 +114,16 @@ export function isWorkerRequest(headers: import("node:http").IncomingHttpHeaders
     && (!credential.principal || credential.principal.node_id === node);
 }
 
-// Remove with unit 18 when scheduled callers and Haniel have system identities.
-export function isLegacySystemRequest(request: import("fastify").FastifyRequest, credential: ServiceBearerVerification) {
-  if (!credential.ok || credential.developmentBypass || credential.principal ||
-      request.headers["x-soulstream-agent-session-id"] !== undefined ||
-      request.headers["x-soulstream-node-id"] !== undefined) return false;
-  const route = request.routeOptions?.url;
-  return (request.method === "GET" && (route === "/api/cards" || route === "/api/persistent-sessions"))
-    || (request.method === "POST" && route === "/api/sessions/:session_id/intervene");
+// Temporary compatibility for system calls until unit 18. An empty identifier
+// still claims a session and must go through session validation.
+export function isLegacySystemRequest(
+  request: import("fastify").FastifyRequest,
+  credential: ServiceBearerVerification,
+  mode: unknown,
+): boolean {
+  if (mode !== "on" || !credential.ok || credential.developmentBypass ||
+      request.headers["x-soulstream-agent-session-id"] !== undefined) return false;
+  if (request.routeOptions?.url !== "/api/mcp/host/:tool") return true;
+  const body = request.body as { context?: { caller_session_id?: unknown } } | undefined;
+  return body?.context?.caller_session_id == null;
 }

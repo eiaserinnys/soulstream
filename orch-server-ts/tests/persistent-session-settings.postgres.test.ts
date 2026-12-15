@@ -1,3 +1,8 @@
+import { registerFolderRoutes } from "../src/folders/folder_routes.js";
+import type { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
+import { createSessionResourceAccessProvider } from "../src/session/session_resource_access.js";
+import { createLiveDashboardAccessProvider } from "../src/runtime/live_dashboard_access_provider.js";
+import { configWith } from "./orch_test_config.js";
 import { seedContextOwner } from "./board_yjs_postgres_harness.js";
 import type { FastifyInstance } from "fastify";
 import postgres from "postgres";
@@ -254,6 +259,45 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     expect(retried.body.model_change).toBe("next_execution_start");
     expect(retried.body.session).toMatchObject({ runtime: { pending: { target_model_preset: "claude-tango" } } });
     expect(createdByRuntime).toHaveLength(0);
+  });
+
+  it("returns both protection lists to a legacy service with a node header", async () => {
+    const folders = [{ id: "a", parentId: null }, { id: "b", parentId: null }];
+    const cards = folders.map(({ id }) => ({ id: "card-" + id, folder_id: id, title: id }));
+    for (const { id } of folders) {
+      await sql`INSERT INTO folders (id, name, settings) VALUES (${id}, ${id}, '{}')`;
+      await seedSession({ id: "pas-" + id, folderId: id, createdAt: "2026-09-01T00:00:00Z", metadata: [persistentOn] });
+    }
+    const accessProvider = createLiveDashboardAccessProvider({
+      nodeCredentials: null,
+      configProvider: configWith({ environment: "production", auth_bearer_token: "service", legacy_service_token_access: "on" }),
+      jwt: { issueToken: async () => "unused", verifyToken: async () => null },
+      repository: { findUserByEmail: async () => null },
+    });
+    const access = createSessionResourceAccessProvider({ accessProvider, repository: {
+      listFoldersForAccess: async () => folders, getSessionAccessRecord: async () => null,
+    } });
+    const pas = await buildPersistentSettingsApp(sql, createPersistentSettingsState(), access);
+    const api = (await import("fastify")).default();
+    registerFolderRoutes(api, {
+      nodeCredentials: null, accessProvider,
+      provider: { listFolders: () => folders, listSessionAssignments: () => ({}) },
+      cardServiceProvider: async () => ({
+        listCards: async ({ allowedFolderIds }: { allowedFolderIds: string[] | null }) =>
+          cards.filter(row => allowedFolderIds === null || allowedFolderIds.includes(row.folder_id)),
+        projectCards: async (rows: typeof cards) => rows,
+      }) as unknown as CardControlPlaneService,
+    });
+    const headers = { authorization: "Bearer service", "x-soulstream-node-id": NODE_ID };
+    try {
+      const list = await pas.inject({ url: "/api/persistent-sessions", headers });
+      expect(list.json().sessions.map((row: Json) => row.session_id).sort()).toEqual(["pas-a", "pas-b"]);
+      const result = await api.inject({ url: "/api/cards", headers });
+      expect(result.json().cards.map((row: Json) => row.id)).toEqual(["card-a", "card-b"]);
+    } finally {
+      await pas.close();
+      await api.close();
+    }
   });
 
   it("lists every accessible PAS behind hundreds of ordinary sessions and reports the access and owner errors", async () => {

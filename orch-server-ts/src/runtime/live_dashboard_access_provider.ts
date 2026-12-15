@@ -196,6 +196,7 @@ async function resolveAccessIdentity(input: {
     configuredBearer ?? "",
     environment,
     input.nodeCredentials,
+    snapshot.legacy_service_token_access,
     oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale"),
   );
   if (bearer.ok) return { mode: "service_token", accessEmail, legacySystem: bearer.legacySystem };
@@ -268,6 +269,7 @@ function verifyServiceBearer(
   configuredBearer: string,
   environment: string,
   nodeCredentials: NodeCredentialResolver | null,
+  legacyMode: unknown,
   rejectDevelopmentBypass: boolean,
 ): AuthTokenAccessResult & { legacySystem?: boolean } {
   const verification = verifyServiceBearerAuthorization(
@@ -281,7 +283,7 @@ function verifyServiceBearer(
   if (verification.ok && verification.developmentBypass && rejectDevelopmentBypass) {
     return serviceBearerFailure({ ok: false, reason: "missing", statusCode: 401 });
   }
-  return verification.ok ? { ok: true, legacySystem: isLegacySystemRequest(request, verification) } : serviceBearerFailure(verification);
+  return verification.ok ? { ok: true, legacySystem: isLegacySystemRequest(request, verification, legacyMode) } : serviceBearerFailure(verification);
 }
 
 function requiredSnapshotString(

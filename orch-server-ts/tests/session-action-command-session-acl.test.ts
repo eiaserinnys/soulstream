@@ -381,13 +381,13 @@ describe("session folder ACL on session action, background, and respond routes",
     expect(runtimeCommand).not.toHaveProperty("accessProvider");
   });
 
-  it("until unit 18 (#1145) accepts Haniel POST intervene with only the configured service token", async () => {
+  it("denies headerless intervention in strict mode", async () => {
     const { app, routeExistingSessionPendingCommand } = createEmailAclApp();
     const send = (extra = {}) => app.inject({ method: "POST", url: "/api/sessions/sess-denied/intervene",
       headers: { authorization: SERVICE_AUTHORIZATION, ...extra }, payload: { text: "done" } });
-    expect((await send()).statusCode).toBe(200);
+    expect((await send()).statusCode).toBe(403);
     expect((await send({ "x-soulstream-agent-session-id": "agent" })).statusCode).toBe(403);
-    expect(routeExistingSessionPendingCommand).toHaveBeenCalledTimes(1);
+    expect(routeExistingSessionPendingCommand).not.toHaveBeenCalled();
   });
 
   it("allows authenticated worker relays regardless of body email", async () => {

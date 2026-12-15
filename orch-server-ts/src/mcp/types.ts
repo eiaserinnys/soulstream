@@ -30,6 +30,8 @@ import type {
 } from "../node/event_ingress_delivery_latency.js";
 
 export interface McpCallContext {
+  /** Assigned only by the authenticated host, never parsed from tool arguments. */
+  legacySystem?: true;
   signal?: AbortSignal;
   principal: "internal" | "external";
   callerSessionId: string | null;
@@ -42,6 +44,7 @@ export interface McpCallContext {
 }
 
 export interface McpHostOptions {
+  legacyServiceTokenAccess?: "on" | "off";
   systemTimezone?: () => string;
   app?: import("fastify").FastifyInstance;
   resolveOwnerAccess?: (email: string) => Promise<BoardAccess>;

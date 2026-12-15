@@ -29,7 +29,7 @@ const access: OAuthResourceAccess = {
 };
 
 describe("OAuth resource scopes", () => {
-  it("resolves service and dashboard credentials before querying OAuth (unit 18 #1145) across guard, caller and folder access", async () => {
+  it("resolves service and dashboard credentials before querying OAuth across guard, caller and folder access", async () => {
     const resolveOAuthToken = vi.fn(async (token: string) => token === "oauth-token" ? access : null);
     const jwt = {
       issueToken: async () => "dashboard-token",
@@ -61,7 +61,7 @@ describe("OAuth resource scopes", () => {
       expect(response.statusCode).toBe(200);
       expect(resolveOAuthToken).not.toHaveBeenCalled();
       expect(response.json().access).toEqual(token === "service-token"
-        ? { restricted: false, allowedFolderIds: [] }
+        ? { restricted: true, allowedFolderIds: [] }
         : { restricted: true, allowedFolderIds: ["allowed"] });
     }
     const oauth = await app.inject({ method: "GET", url: "/api/cards", headers: { authorization: "Bearer oauth-token" } });

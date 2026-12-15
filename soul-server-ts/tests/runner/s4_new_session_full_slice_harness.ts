@@ -152,6 +152,7 @@ export class ProductionFullSliceHarness {
       ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value`;
     this.orch = await createProductionOrchestrator({
       config: loadOrchServerEnvironment({
+        LEGACY_SERVICE_TOKEN_ACCESS: "off",
         HOST: "127.0.0.1",
         SOULSTREAM_PUBLIC_URL: "http://127.0.0.1",
         PORT: "0",
