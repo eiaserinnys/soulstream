@@ -299,6 +299,29 @@ describePostgres("session statistics facts projection", () => {
         ...zeroUsageEvent("statistics-projection-range", 2_000_002, "range-command"),
         createdAt: "2026-10-20T00:00:01.000Z",
       },
+      {
+        sessionId: "statistics-projection-legacy-result-fallback",
+        eventId: 2_100_001,
+        eventType: "result",
+        createdAt: "2026-10-19T12:00:00.000Z",
+        payload: {
+          type: "result",
+          success: true,
+          usage: {
+            input_tokens: 12,
+            cache_read_input_tokens: 3,
+            cache_creation_input_tokens: 1,
+            output_tokens: 4,
+          },
+        },
+      },
+      {
+        sessionId: "statistics-projection-legacy-result-fallback",
+        eventId: 2_100_002,
+        eventType: "complete",
+        createdAt: "2026-10-19T12:00:01.000Z",
+        payload: { type: "complete" },
+      },
     ];
     await seedSourceEvents(sql, fixtureEvents);
     const fixtureFacts = fixtureEvents.flatMap((event) => normalizeSessionStatisticsEvent(event, CATALOG).facts);
@@ -314,6 +337,16 @@ describePostgres("session statistics facts projection", () => {
     const allFacts = [...expectedBackfillFacts, ...normalizeSessionStatisticsEvent(lateLiveEvent, CATALOG).facts,
       ...normalizeSessionStatisticsEvent(malformed, CATALOG).facts, ...fixtureFacts];
     expect(describeSqlUsage(canonicalRows)).toEqual(describePureUsage(allFacts));
+    const legacyFallbackOwner = canonicalRows.find((row) => row.row_kind === "usage"
+      && row.session_id === "statistics-projection-legacy-result-fallback"
+      && String(row.owner_event_id) === "2100002");
+    expect(legacyFallbackOwner?.fact).toMatchObject({
+      input_total: 16,
+      output_total: 4,
+      total_tokens: 20,
+      cache_read: 3,
+      cache_write: 1,
+    });
     expect(canonicalRows.some((row) => row.row_kind === "usage"
       && row.accounting_key === "missing-complete-wins"
       && row.state === "missing"

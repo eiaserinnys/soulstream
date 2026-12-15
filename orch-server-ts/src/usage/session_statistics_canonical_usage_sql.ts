@@ -413,6 +413,26 @@ export function createSessionStatisticsUsageCtes(
          AND previous_boundary.position_event_id = selection.selection_event_id
       ) AS labeled
     ),
+    legacy_complete_fallbacks AS (
+      SELECT complete.session_id, complete.event_id, result.input_tokens + coalesce(result.cache_read, 0) + coalesce(result.cache_write, 0) AS input_total,
+        result.output_tokens AS output_total, coalesce(result.cache_read, 0) AS cache_read, coalesce(result.cache_write, 0) AS cache_write
+      FROM usage_profiles AS complete LEFT JOIN LATERAL (
+        SELECT CASE WHEN (u.usage ->> 'input_tokens') ~ '^[0-9]+$' THEN (u.usage ->> 'input_tokens')::numeric END AS input_tokens,
+          CASE WHEN (u.usage ->> 'output_tokens') ~ '^[0-9]+$' THEN (u.usage ->> 'output_tokens')::numeric END AS output_tokens,
+          CASE WHEN NOT (u.usage ? 'cache_read_input_tokens') THEN 0 WHEN (u.usage ->> 'cache_read_input_tokens') ~ '^[0-9]+$' THEN (u.usage ->> 'cache_read_input_tokens')::numeric END AS cache_read,
+          CASE WHEN NOT (u.usage ? 'cache_creation_input_tokens') THEN 0 WHEN (u.usage ->> 'cache_creation_input_tokens') ~ '^[0-9]+$' THEN (u.usage ->> 'cache_creation_input_tokens')::numeric END AS cache_write
+        FROM (
+          SELECT success.raw_numeric -> 'usage' AS usage FROM session_statistics_facts AS success JOIN authorized_sessions AS allowed_success USING (session_id)
+          WHERE success.session_id = complete.session_id AND success.fact_kind = 'usage' AND success.candidate_type = 'success_result'
+            AND NOT (success.quality @> '["identity_conflict"]'::jsonb) AND success.event_id < complete.event_id
+            AND success.event_id > coalesce((SELECT max(previous.event_id) FROM session_statistics_facts AS previous JOIN authorized_sessions AS allowed_previous USING (session_id)
+              WHERE previous.session_id = complete.session_id AND previous.fact_kind = 'usage' AND previous.accounting_key IS NULL
+                AND NOT (previous.quality @> '["identity_conflict"]'::jsonb) AND previous.candidate_type = 'complete' AND previous.event_id < complete.event_id), 0)
+          ORDER BY success.event_id DESC LIMIT 1) AS u
+      ) AS result ON true
+      WHERE complete.accounting_key IS NULL AND NOT complete.identity_conflict AND complete.candidate_type = 'complete'
+        AND result.input_tokens IS NOT NULL AND result.output_tokens IS NOT NULL AND result.cache_read IS NOT NULL AND result.cache_write IS NOT NULL
+    ),
     usage_rows AS (
       SELECT
         'usage'::text AS row_kind,
@@ -430,23 +450,11 @@ export function createSessionStatisticsUsageCtes(
         selection.owner_recorded_at,
         CASE WHEN fact.part_key IS NULL THEN NULL::jsonb
           WHEN selection.model_unverified AND fact.representation = 'aggregate' THEN (
-            SELECT jsonb_set(
-              jsonb_set(
-                jsonb_set(
-                  jsonb_set(
-                    jsonb_set(
-                      jsonb_set(to_jsonb(fact), '{model}', 'null'::jsonb, true),
-                      '{known_cost_usd}', 'null'::jsonb, true
-                    ),
-                    '{priced_tokens}', '0'::jsonb, true
-                  ),
-                  '{unpriced_tokens}',
-                  CASE WHEN fact.input_total IS NULL OR fact.output_total IS NULL
-                    THEN 'null'::jsonb ELSE to_jsonb(fact.input_total + fact.output_total) END,
-                  true
-                ),
-                '{pricing_complete}', 'false'::jsonb, true
-              ),
+            SELECT jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(resolved.fact_json,
+              '{model}', 'null'::jsonb, true), '{known_cost_usd}', 'null'::jsonb, true), '{priced_tokens}', '0'::jsonb, true),
+              '{unpriced_tokens}', CASE WHEN resolved.input_total IS NULL OR resolved.output_total IS NULL
+                THEN 'null'::jsonb ELSE to_jsonb(resolved.input_total + resolved.output_total) END, true),
+              '{pricing_complete}', 'false'::jsonb, true),
               '{quality}', (
                 SELECT jsonb_agg(quality_code ORDER BY quality_code)
                 FROM (
@@ -454,11 +462,9 @@ export function createSessionStatisticsUsageCtes(
                   FROM jsonb_array_elements_text(fact.quality)
                   UNION SELECT 'model_breakdown_unverified'
                 ) AS quality_values
-              ),
-              true
-            )
+              ), true)
           )
-          ELSE to_jsonb(fact) END AS fact
+          ELSE resolved.fact_json END AS fact
       FROM labeled_usage_selections AS selection
       LEFT JOIN LATERAL (
         SELECT selected_fact.*
@@ -480,6 +486,14 @@ export function createSessionStatisticsUsageCtes(
               AND NOT (selected_fact.quality @> '["identity_conflict"]'::jsonb))
           )
       ) AS fact ON true
+      LEFT JOIN legacy_complete_fallbacks AS fallback ON selection.accounting_key IS NULL AND selection.candidate_type = 'complete'
+        AND fallback.session_id = selection.session_id AND fallback.event_id = selection.owner_event_id AND fact.representation = 'aggregate' AND fact.input_total IS NULL AND fact.output_total IS NULL
+      LEFT JOIN LATERAL (
+        SELECT CASE WHEN fallback.input_total IS NULL THEN to_jsonb(fact) ELSE jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(to_jsonb(fact),
+          '{input_total}', to_jsonb(fallback.input_total), true), '{output_total}', to_jsonb(fallback.output_total), true), '{total_tokens}', to_jsonb(fallback.input_total + fallback.output_total), true),
+          '{cache_read}', to_jsonb(fallback.cache_read), true), '{cache_write}', to_jsonb(fallback.cache_write), true) END AS fact_json,
+          coalesce(fallback.input_total, fact.input_total) AS input_total, coalesce(fallback.output_total, fact.output_total) AS output_total
+      ) AS resolved ON true
     )
   `;
 }
