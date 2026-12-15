@@ -21,6 +21,7 @@ import { dashboardI18n } from '/client/components/config/admin-translation'
 import { setI18n } from 'react-i18next'
 import '/client/globals.css'
 import '/client/v3/v3-visual-system.css'
+import '/client/v3/v3-card-check-items.css'
 setI18n(dashboardI18n)
 const canvas = document.createElement('canvas')
 canvas.width = 480

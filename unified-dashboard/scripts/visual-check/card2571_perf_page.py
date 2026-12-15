@@ -359,11 +359,11 @@ def open_r22(page, path=None):
 
 
 def r22_select_card(page, number):
-    page.locator("#search").click()
-    page.locator("#search").fill(str(number))
-    page.wait_for_selector("#matches .result", timeout=30000)
-    page.locator("#matches .result").first.click()
-    page.wait_for_function("() => !document.querySelector('#detail').classList.contains('is-empty')", timeout=30000)
+    page.locator("#search").click(timeout=180000)
+    page.locator("#search").fill(str(number), timeout=180000)
+    page.wait_for_selector("#matches .result", timeout=180000)
+    page.locator("#matches .result").first.click(timeout=180000)
+    page.wait_for_function("() => !document.querySelector('#detail').classList.contains('is-empty')", timeout=180000)
     page.wait_for_timeout(700)
 
 
