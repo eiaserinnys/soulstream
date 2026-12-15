@@ -179,6 +179,9 @@ export const EnvSchema = z
       .optional(),
     ATOM_SERVER_URL: z.string().optional(),
     ATOM_API_KEY: z.string().optional(),
+    ATOM_RULE_ROOT_IDS: z.string().optional().transform(value =>
+      value?.split(",").map(id => id.trim()).filter(Boolean) ?? []
+    ).pipe(z.array(z.string().uuid())),
     /**
      * MCP Streamable HTTP 서버 활성화 플래그. Codex CLI 등 MCP 클라이언트용 진입점.
      * default false — 명시 활성화 필수. Python `/cogito-mcp/sse`와 *별개*(공존).

@@ -1,4 +1,6 @@
 import { createTurnAccess, requireTurn } from "./session/turn_access.js";
+import { ExecuteProxyRouteError } from "./execute/execute_proxy_routes.js";
+import { SessionResourceAccessError } from "./session/session_resource_access.js";
 import { InstallationSettings } from "./settings/installation_settings.js";
 import { ModelCatalogSettings } from "./settings/model_catalog_settings.js";
 import { isDirectHumanSessionInput, recordDirectHumanSessionInput } from "./cards/card_human_session_input.js";
@@ -2094,7 +2096,36 @@ export function buildProductionRouteOptions({
     flatFolderContentRoutes: providers.runtime.flatFolderContentRoutes,
     pageYjsRoutes: runtime.routeOptions.pageYjsRoutes,
     cogitoRoutes: providers.cogitoRoutes,
-    executeProxyRoutes: providers.executeProxyRoutes,
+    executeProxyRoutes: {
+      provider: {
+        async executeNew(payload, request) {
+          const user = request && await providers.authenticatedUserResolvers.resolveUserOrOAuthEmail(request);
+          const { email: _email, external_agent_id: _externalAgent, ...caller } = payload.caller_info;
+          if (user && request) {
+            try {
+              await sessionAccessProvider.requireFolderAccess({ request, folderId: payload.folderId ?? null, action: "use" });
+            } catch (error) {
+              if (error instanceof SessionResourceAccessError) throw new ExecuteProxyRouteError(error.statusCode, error.message);
+              throw error;
+            }
+          }
+          return providers.executeProxyRoutes.provider.executeNew({
+            ...payload,
+            caller_info: user ? { ...caller, source: "execute-proxy", email: user.email } : caller,
+          }, request);
+        },
+        async executeResume(payload, request) {
+          if (!request) throw new ExecuteProxyRouteError(401, "Authentication required");
+          try {
+            await turnAccess(request, payload.agent_session_id);
+          } catch (error) {
+            if (error instanceof SessionResourceAccessError) throw new ExecuteProxyRouteError(error.statusCode, error.message);
+            throw error;
+          }
+          return providers.executeProxyRoutes.provider.executeResume(payload, request);
+        },
+      },
+    },
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {

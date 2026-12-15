@@ -147,17 +147,19 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     logger,
   );
   const nodeContextConfig = { baseUrl: orchProxyConfig.baseUrl, headers: orchProxyConfig.headers, ...DEFAULT_COGITO_CONTEXT_LIMITS };
+  const atom = {
+    enabled: Boolean(env.ATOM_ENABLED),
+    serverUrl: env.ATOM_SERVER_URL ?? "",
+    apiKey: env.ATOM_API_KEY ?? "",
+    ruleRootIds: env.ATOM_RULE_ROOT_IDS,
+  };
   const contextBuilder = new ExecutionContextBuilder(
     db,
     agentRegistry,
     {
       nodeId: env.SOULSTREAM_NODE_ID,
       captureAssignedCardContext: createAssignedCardSnapshotRecorder(persistence, logger),
-      atom: {
-        enabled: Boolean(env.ATOM_ENABLED),
-        serverUrl: env.ATOM_SERVER_URL ?? "",
-        apiKey: env.ATOM_API_KEY ?? "",
-      },
+      atom,
       cogito: nodeContextConfig,
       nodeResources: nodeContextConfig,
     },
@@ -323,7 +325,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   );
   const llm = composeLlmRoute({ env, db, taskManager, persistence, broadcaster, logger });
   const mcpRuntime: McpRuntime = {
-    readAtomRule: id => readAtomRule({ enabled: Boolean(env.ATOM_ENABLED), serverUrl: env.ATOM_SERVER_URL ?? "", apiKey: env.ATOM_API_KEY ?? "" }, id, logger),
+    readAtomRule: id => readAtomRule(atom, id, logger),
     ...attachmentRuntime.mcpRuntime,
     nodeId: env.SOULSTREAM_NODE_ID,
     agentsConfigPath: path.resolve(env.AGENTS_CONFIG_PATH),

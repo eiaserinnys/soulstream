@@ -28,7 +28,7 @@ it.each(["codex", "antigravity", "gemini"])("rejects only unlisted non-admin lau
 it("keeps the Atom credential on the worker only and validates branch membership before compilation", async () => {
   const env = { ATOM_API_KEY: "test", OTHER: "kept" };
   expect(withoutAtomKey(env)).toEqual({ OTHER: "kept" });
-  const config = { enabled: true, apiKey: env.ATOM_API_KEY, serverUrl: "http://atom.invalid" };
+  const config = { enabled: true, apiKey: env.ATOM_API_KEY, serverUrl: "http://atom.invalid", ruleRootIds: ["root"] };
   vi.stubGlobal("fetch", async (url: URL) => Response.json({
     canonical_node_id: url.searchParams.get("node_id"), nodes: [{ id: "rule", children: [] }],
   }));
