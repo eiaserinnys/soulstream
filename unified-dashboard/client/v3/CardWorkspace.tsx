@@ -34,9 +34,10 @@ function focusNearRemovedOpener(openerTrail:readonly HTMLElement[]){
 }
 
 /** Card overlay uses the folder workspace's panel, split and mobile classes. */
-export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpenSession,onExpandSession,mobileMode,mobileTab,initialSessionId,sampleDetail,sampleExecution,onSampleChange,...chat}: {
+export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpenSession,onExpandSession,mobileMode,mobileTab,initialSessionId,sampleDetail,sampleExecution,onSampleChange,hideCardList=false,...chat}: {
  cardId:string;folders:ComponentProps<typeof CardDetailPane>["folders"];onClose():void;onCloseChat?():void;
  cardList:CardListControl;
+ hideCardList?:boolean;
  onOpenSession:ComponentProps<typeof CardDetailPane>["onOpenSession"];mobileMode:boolean;mobileTab:string;
  onExpandSession?(session:SessionSummary):void;
  initialSessionId?:ComponentProps<typeof CardDetailPane>["initialSessionId"];
@@ -86,8 +87,8 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const requestedChatPx=requestedChatWidth(chatColumn.preference);
  const railFor3=cardRailWidth(railPreference,cardSheetWidth(sheetPreference,clientWidthNow,workspaceWidth,railPreference));
  const railFits3=available>=railFor3+CARD_DETAIL_MIN_WIDTH+requestedChatPx+2*V3_PANEL_GAP_PX;
- const showList=columnFits&&(detailOnly||cover||(three&&railFits3));
- const showToggle=!showList;
+ const showList=!hideCardList&&columnFits&&(detailOnly||cover||(three&&railFits3));
+ const showToggle=!hideCardList&&!showList;
  const [drawerRequested,setDrawerRequested]=useState(false);
  if(drawerRequested&&!showToggle)setDrawerRequested(false);
  const drawerOpen=drawerRequested&&showToggle;

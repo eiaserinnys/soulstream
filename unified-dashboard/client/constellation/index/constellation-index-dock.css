@@ -461,6 +461,17 @@ html[data-design="index"] .constellation-index :is(textarea, input) {
   }
 }
 
+.constellation-index[data-tools-stacked="true"] .ci-toolstrip-slot {
+  top: calc(var(--ci-float) + 50px);
+}
+
+.constellation-index[data-tools-stacked="true"] .ci-search {
+  right: var(--ci-r);
+  left: auto;
+  width: min(540px, calc(100vw - var(--ci-search-start) - var(--ci-r) - var(--cst-space-1-5)));
+  translate: none;
+}
+
 @media (max-width: 1099px) {
   .constellation-index {
     --ci-left-w: clamp(250px, 26vw, var(--ci-left-cap));

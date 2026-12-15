@@ -1,21 +1,15 @@
-import { forwardRef, memo, useMemo } from "react";
+import { forwardRef, memo, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { V3SessionPanel } from "../../v3/V3SessionPanel";
+import { CheckCheck, ChevronLeft, ChevronRight } from "lucide-react";
+import { DashboardIconCap } from "@seosoyoung/soul-ui";
+import { CardRail, focusCardRail, type CardListControl } from "../../v3/CardRail";
 import { PersistentSessionWeeklyUsage } from "../../v3/PersistentSessionWeeklyUsage";
-import type { CatalogFolder, SessionReviewAcknowledgeResult, SessionSummary } from "@seosoyoung/soul-ui";
-import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
 import type { useUsageSummary } from "../../hooks/useUsageSummary";
 import { mergeRefs, useObstacleRef } from "./constellation-obstacles";
 
 export interface ConstellationSessionPaneProps {
-  sessions: readonly SessionSummary[];
-  folders: readonly CatalogFolder[];
-  nodeConnectivity: SessionNodeConnectivity;
-  activeSessionId: string | null;
-  acknowledgedReviewIds: ReadonlySet<string>;
-  onAcknowledged(result: SessionReviewAcknowledgeResult): void;
-  onOpenSession(session: SessionSummary): void;
+  cardList: CardListControl;
+  loading?: boolean;
   collapsed: boolean;
   onToggleCollapsed(): void;
   usage: ReturnType<typeof useUsageSummary>;
@@ -25,13 +19,8 @@ export interface ConstellationSessionPaneProps {
 }
 
 export const ConstellationSessionPane = memo(forwardRef<HTMLElement, ConstellationSessionPaneProps>(function ConstellationSessionPane({
-  sessions,
-  folders,
-  nodeConnectivity,
-  activeSessionId,
-  acknowledgedReviewIds,
-  onAcknowledged,
-  onOpenSession,
+  cardList,
+  loading = false,
   collapsed,
   onToggleCollapsed,
   usage,
@@ -39,9 +28,14 @@ export const ConstellationSessionPane = memo(forwardRef<HTMLElement, Constellati
   onRetryUsage,
   onNextUsageNode,
 }, ref) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const obstacleRef = useObstacleRef<HTMLElement>();
   const attach = useMemo(() => mergeRefs(ref, obstacleRef), [obstacleRef, ref]);
+  const listRef = useRef<HTMLDivElement>(null);
+  const count = cardList.cards.length;
+  const showList = count > 0 || Boolean(cardList.error);
+  const toggleLabel = collapsed ? t("ui.constellationIndex.showSessions") : t("ui.constellationIndex.hideSessions");
+  const numbers = new Intl.NumberFormat(i18n.language);
   return (
     <aside
       ref={attach}
@@ -55,26 +49,43 @@ export const ConstellationSessionPane = memo(forwardRef<HTMLElement, Constellati
         <button
           type="button"
           className="ci-left-toggle"
-          aria-label={collapsed ? t("ui.constellationIndex.showSessions") : t("ui.constellationIndex.hideSessions")}
+          aria-label={toggleLabel}
+          title={toggleLabel}
           aria-expanded={!collapsed}
           onClick={onToggleCollapsed}
         >
-          {collapsed ? <ChevronRight size={16} aria-hidden="true" /> : <ChevronLeft size={16} aria-hidden="true" />}
+          {collapsed ? <ChevronRight size={16} aria-hidden="true" /> : (
+            <>
+              <ChevronLeft size={16} aria-hidden="true" />
+              <span className="ci-left-toggle-label">{t("ui.constellationIndex.hideSessions")}</span>
+            </>
+          )}
         </button>
-        {!collapsed && <h2>{t("ui.constellationIndex.ledgerTitle")}<span>{sessions.length}</span></h2>}
+        {!collapsed && (
+          <h2>
+            <span className="ci-left-title">{t("ui.constellationIndex.ledgerTitle")}</span>
+            <span className="ci-left-count">{numbers.format(count)}</span>
+          </h2>
+        )}
+        {!collapsed && cardList.unreadIds.size > 0 && (
+          <DashboardIconCap
+            appearance="bare"
+            label={t("persistent.rail.markAllRead")}
+            onClick={() => {
+              cardList.onMarkAllSeen();
+              focusCardRail(listRef.current);
+            }}
+          >
+            <CheckCheck className="size-4" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+          </DashboardIconCap>
+        )}
       </div>
       {!collapsed && (
         <>
-          <div className="ci-left-list" data-testid="ci-session-panel-wrap">
-            <V3SessionPanel
-              sessions={sessions}
-              folders={folders}
-              nodeConnectivity={nodeConnectivity}
-              activeSessionId={activeSessionId}
-              acknowledgedReviewIds={acknowledgedReviewIds}
-              onOpenSession={onOpenSession}
-              onAcknowledged={onAcknowledged}
-            />
+          <div ref={listRef} className="ci-left-list" data-testid="ci-card-list-wrap">
+            {showList
+              ? <CardRail {...cardList} headless />
+              : <p className="ci-left-state" role="status">{loading ? t("ui.constellationIndex.loading") : t("persistent.tasks.empty")}</p>}
           </div>
           {showUsage && (
             <div className="ci-left-usage">

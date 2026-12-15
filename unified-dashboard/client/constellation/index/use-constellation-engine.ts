@@ -74,6 +74,8 @@ export function useConstellationEngine({
   const { t } = useTranslation();
   const engineRef = useRef<ConstellationEngine | null>(null);
   const previousSystems = useRef<readonly SystemSnapshot[] | null>(null);
+  const pendingSystems = useRef<readonly SystemSnapshot[] | null>(null);
+  const pendingSelection = useRef<{ cardId: string | null; sessionId: string | null; pas: boolean } | null>(null);
   const latest = useRef(host);
   latest.current = host;
   const failureText = useMemo(() => ({
@@ -126,13 +128,45 @@ export function useConstellationEngine({
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine || !systems || systems === previousSystems.current) return;
+    if (document.visibilityState === "hidden") {
+      pendingSystems.current = systems;
+      return;
+    }
     engine.update(snapshotFor(systems, previousSystems.current));
     previousSystems.current = systems;
+    pendingSystems.current = null;
   }, [systems]);
 
   useEffect(() => {
+    if (document.visibilityState === "hidden") {
+      pendingSelection.current = { cardId: selection.cardId, sessionId: selection.sessionId, pas: selection.pas };
+      return;
+    }
+    pendingSelection.current = null;
     engineRef.current?.select(selection.cardId, selection.sessionId, selection.pas);
   }, [selection.cardId, selection.sessionId, selection.pas]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") return;
+      const engine = engineRef.current;
+      if (!engine) return;
+      const pending = pendingSystems.current;
+      if (pending && pending !== previousSystems.current) {
+        engine.update(snapshotFor(pending, previousSystems.current));
+        previousSystems.current = pending;
+      }
+      pendingSystems.current = null;
+      const nextSelection = pendingSelection.current;
+      if (nextSelection) {
+        engine.select(nextSelection.cardId, nextSelection.sessionId, nextSelection.pas);
+        pendingSelection.current = null;
+      }
+      engine.invalidate();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
 
   useEffect(() => {
     engineRef.current?.invalidate();

@@ -1,13 +1,12 @@
 import { forwardRef, memo, useMemo, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckCheck, ChevronRight, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { CatalogFolder, SessionReviewAcknowledgeResult, SessionSummary } from "@seosoyoung/soul-ui";
 import type { HudText } from "../engine";
 import type { useCardMembership } from "../../v3/use-card-membership";
 import type { PersistentSession } from "../../lib/persistent-sessions";
 import { CardWorkspace } from "../../v3/CardWorkspace";
-import { PersistentSessionTaskList } from "../../v3/PersistentSessionTaskList";
 import { PersistentSessionChatView } from "../../v3/PersistentSessionChatView";
 import { SessionFilesPane } from "../../v3/SessionFilesPanel";
 import { usePersistentTranscriptFallback } from "../../v3/use-persistent-session-chat";
@@ -46,8 +45,6 @@ export interface ConstellationRightPaneProps {
   onCloseCard(): void;
   onAcknowledged(result: SessionReviewAcknowledgeResult): void;
   tasks: TaskControl;
-  taskListUnread: boolean;
-  onMarkAllRead(): void;
   filesOpen: boolean;
   filesPaneProps: ReturnType<typeof usePersistentSessionFiles>["paneProps"];
   showRuntimeStrips: boolean;
@@ -69,7 +66,7 @@ export const ConstellationRightPane = memo(forwardRef<HTMLElement, Constellation
   const {
     open, onToggleOpen, closeRef, selectedCardId, selectedSessionId, selectedSessionSummary,
     pasSelected, activePas, cards, sessions, hudText, folders, email, onConnectionError, isNodeConnected, card,
-    onCloseSession, onCloseCard, onAcknowledged, tasks, taskListUnread, onMarkAllRead,
+    onCloseSession, onCloseCard, onAcknowledged, tasks,
     filesOpen, filesPaneProps, showRuntimeStrips,
   } = props;
 
@@ -104,15 +101,8 @@ export const ConstellationRightPane = memo(forwardRef<HTMLElement, Constellation
             <ChevronRight size={14} aria-hidden="true" />
             <span>{selectedSessionSummary?.displayName || selectedSessionSummary?.agentName || selectedSessionId}</span>
           </button>
-        ) : (
-          <h2>{t("ui.constellationIndex.tasksTitle")}</h2>
-        )}
+        ) : null}
         <div className="ci-right-actions">
-          {!selectedCardId && !pasSelected && !selectedSessionId && !filesOpen && taskListUnread && (
-            <button type="button" data-testid="ci-tasks-mark-all" aria-label={t("persistent.rail.markAllRead")} onClick={onMarkAllRead}>
-              <CheckCheck size={16} aria-hidden="true" />
-            </button>
-          )}
           <button ref={closeRef} type="button" data-testid="ci-right-close" aria-label={t("ui.constellationIndex.inspectorToggle")} onClick={onToggleOpen}>
             <X size={16} aria-hidden="true" />
           </button>
@@ -123,6 +113,7 @@ export const ConstellationRightPane = memo(forwardRef<HTMLElement, Constellation
         <div className="ci-right-body ci-card-detail" data-testid="ci-card-detail" data-card={selectedCardId} data-initial={selectedSessionId ?? ""}>
           <CardWorkspace
             cardId={selectedCardId}
+            hideCardList
             cardList={{
               cards: tasks.membership.cards,
               unreadIds: tasks.unreadIds,
@@ -173,13 +164,6 @@ export const ConstellationRightPane = memo(forwardRef<HTMLElement, Constellation
         </div>
       )}
 
-      {!selectedCardId && !pasSelected && !selectedSessionId && !filesOpen && (
-        <div className="ci-right-body ci-tasks">
-          <div data-testid="ci-task-list">
-            <PersistentSessionTaskList membership={tasks.membership} unreadIds={tasks.unreadIds} onOpenCard={tasks.openCard} />
-          </div>
-        </div>
-      )}
     </aside>
   );
 }));

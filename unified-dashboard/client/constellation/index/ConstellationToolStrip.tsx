@@ -20,6 +20,7 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   showUsage: boolean;
   onToggleUsage(): void;
   inspectorOpen: boolean;
+  inspectorDisabled?: boolean;
   onToggleInspector(): void;
   paused: boolean;
   onTogglePause(): void;
@@ -40,6 +41,7 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   showUsage,
   onToggleUsage,
   inspectorOpen,
+  inspectorDisabled = false,
   onToggleInspector,
   paused,
   onTogglePause,
@@ -78,7 +80,7 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
       <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.pas")} data-testid="ci-open-pas" onClick={onOpenPas}>
         <MessageSquare {...iconProps} />
       </DashboardIconCap>
-      <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.inspectorToggle")} aria-pressed={inspectorOpen} data-testid="ci-inspector-toggle" onClick={onToggleInspector}>
+      <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.inspectorToggle")} aria-pressed={inspectorOpen} data-testid="ci-inspector-toggle" disabled={inspectorDisabled} onClick={onToggleInspector}>
         <PanelRight {...iconProps} />
         {unread && <span className="v3-card-unread-dot" data-testid="ci-unread-dot" role="img" aria-label={t("persistent.rail.unread")} />}
       </DashboardIconCap>

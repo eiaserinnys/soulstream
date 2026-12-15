@@ -54,7 +54,7 @@ export function readCollapsed(): CardRailGroupKey[] {
   return ["todo", "archived"];
 }
 
-export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onOpenCard, onMarkAllSeen, surface = "column", inert }: CardListControl & { surface?: "column" | "drawer"; inert?:boolean }) {
+export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onOpenCard, onMarkAllSeen, surface = "column", inert, headless = false }: CardListControl & { surface?: "column" | "drawer"; inert?:boolean; headless?: boolean }) {
   const { t, i18n } = useTranslation();
   const root = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -121,12 +121,12 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
   const numbers = new Intl.NumberFormat(i18n.language);
   return <section ref={root} inert={inert||undefined} className={column ? "v3-card-rail border border-glass-border glass-strong glass-chrome lg-rim" : "v3-card-rail v3-card-rail--drawer border border-glass-border"}
     data-liquid-glass-webgl={webglActive ? "true" : undefined} data-testid="v3-card-rail" aria-label={t("cards.rail.title")}>
-    <div className="v3-card-rail-head">
+    {!headless && <div className="v3-card-rail-head">
       <h2>{t("cards.rail.title")}</h2>
       {unreadIds.size > 0 ? <DashboardIconCap appearance="bare" label={t("persistent.rail.markAllRead")} onClick={() => { onMarkAllSeen(); focusCardRail(root.current?.querySelector<HTMLElement>(".v3-card-rail-groups") ?? null); }}>
         <CheckCheck className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
       </DashboardIconCap> : null}
-    </div>
+    </div>}
     <ScrollArea className="v3-card-rail-scroll" viewportRef={viewport}>
       <div className="v3-card-rail-groups">
         {error ? <div className="v3-persistent-task-list-error" role="alert">

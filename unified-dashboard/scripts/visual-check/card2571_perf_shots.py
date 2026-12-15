@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "visual-check"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import card2571_perf_page as P  # noqa: E402
-from card2571_index_probe import geometry, overlap  # noqa: E402
+from card2571_index_probe import COMMON, geometry, overlap  # noqa: E402
 from card2571_perf_fixtures import PerfFake  # noqa: E402
 from card2571_perf_probe import emit  # noqa: E402
 
@@ -31,26 +31,16 @@ UPDATES = 50
 UPDATED_SESSION = "perf-l-3100-run-3"
 OUTSIDE_SESSION = "perf-l-3100-old"
 
-ALLOW = [
-    {"rule": "contrast", "selector": ".constellation-hud .lbl span",
-     "why": "HUD 레이블 글자 대비는 #2571 chrome 스킨의 기존 색(성능 변경 전). 대상 밖 기존 결함."},
-    {"rule": "pill-shape", "selector": ".constellation-hud .lbl",
-     "why": "HUD PAS 칩 곡률은 기존 스킨 값. 대상 밖 기존 결함."},
-    {"rule": "pill-shape", "selector": "[data-testid=ci-toolstrip] button",
-     "why": "툴스트립 버튼 곡률은 기존 공용 v3 부품. 대상 밖 기존 결함."},
-    {"rule": "pill-shape", "selector": "[data-testid=ci-inspector] button",
-     "why": "v3 상세 패널 버튼 곡률은 기존 공용 v3 부품. 대상 밖 기존 결함."},
-    {"rule": "pill-shape", "selector": "[id^='base-ui-']",
-     "why": "v3 팝오버·툴팁 버튼 곡률은 기존 공용 v3 부품. 대상 밖 기존 결함."},
-    {"rule": "control-selectable", "selector": "[data-testid=ci-inspector] *",
-     "why": "v3 상세 패널 본문 글자의 user-select는 기존 v3 부품. 대상 밖 기존 결함."},
-    {"rule": "control-selectable", "selector": ".v3-run-open",
-     "why": "왼쪽 실행 목록 행(v3-run-open) 글자의 user-select는 기존 v3 부품. 대상 밖 기존 결함."},
-    {"rule": "overlap", "selector": ".constellation-hud .lbl",
-     "why": "카드(spring) 레이블이 상단 툴스트립·검색 위로 그려지는 것은 r22 장면 배치상 성능 변경 전부터의 동작. 위성 레이블(.lbl.orb) 겹침은 measure에서 0으로 확인. 대상 밖 기존 결함."},
-    {"rule": "overlap", "selector": ".constellation-hud .lbl *",
-     "why": "위와 같은 카드 레이블 내부 글자. 대상 밖 기존 결함."},
-]
+ALLOW = COMMON + (
+    {"rule": "contrast", "selector": ".constellation-hud .lbl .lines",
+     "why": "r22 정본: 은하 위 반투명 라벨(뒤 별·성운 화소에 따라 잰 대비가 흔들림)."},
+    {"rule": "contrast", "selector": ".constellation-hud .lbl .num",
+     "why": "r22 정본: 은하 위 반투명 라벨의 번호 줄(뒤 별·성운 화소에 따라 잰 대비가 흔들림)."},
+    {"rule": "contrast", "selector": '[data-testid="ci-ledger"] [data-rail-group="queued"] .v3-card-rail-group-head > span:first-child',
+     "why": "왼쪽 목록 스크롤 경계(780px)에 3px만 걸친 대기 묶음 머리 이름이 잘린 조각으로 잡힌 대비 오탐(묶음 머리는 스크롤 컨테이너 밖으로 잘려 보이지 않음)."},
+    {"rule": "contrast", "selector": '[data-testid="ci-ledger"] [data-rail-group="queued"] .v3-card-rail-group-head > .v3-card-rail-group-count',
+     "why": "왼쪽 목록 스크롤 경계(780px)에 3px만 걸친 대기 묶음 머리 수가 잘린 조각으로 잡힌 대비 오탐(묶음 머리는 스크롤 컨테이너 밖으로 잘려 보이지 않음)."},
+)
 
 SERVER = None
 URL = None
@@ -185,13 +175,21 @@ def detail99_max(page, ctx):
     open_shape(page, ctx, "R", pause=True)
     P.select_card(page, *CARDS["R"])
     page.wait_for_timeout(1500)
-    drag_handle(page, "ci-resizer-left", 200)
+    drag_handle(page, "ci-resizer-left", 100)
     drag_handle(page, "ci-resizer-right", -300)
     page.mouse.move(4, 4)
     page.wait_for_timeout(1500)
-    assert page.get_by_test_id("ci-resizer-left").get_attribute("aria-valuenow") == "380", "왼쪽 칸 최대 폭 미달"
-    assert page.get_by_test_id("ci-resizer-right").get_attribute("aria-valuenow") == "520", "오른쪽 칸 최대 폭 미달"
-    measure(page, ctx)
+    left = page.get_by_test_id("ci-resizer-left")
+    right = page.get_by_test_id("ci-resizer-right")
+    assert left.get_attribute("aria-valuenow") == "400", left.get_attribute("aria-valuenow")
+    assert right.get_attribute("aria-valuenow") == "488", right.get_attribute("aria-valuenow")
+    assert left.get_attribute("aria-valuemax") == "400", left.get_attribute("aria-valuemax")
+    assert right.get_attribute("aria-valuemax") == "488", right.get_attribute("aria-valuemax")
+    seen = measure(page, ctx)
+    ledger, inspector = seen["panes"]["ledger"], seen["panes"]["inspector"]
+    gap = seen["width"] - 16 * 2 - (ledger[2] - ledger[0]) - (inspector[2] - inspector[0])
+    assert abs(gap - 360) <= 1, ("은하 가운데 폭", gap)
+    print(f"MEASURE detail99-max {ctx['width']} left=400 right=488 center={gap:.1f}")
 
 
 def detail400(page, ctx):
