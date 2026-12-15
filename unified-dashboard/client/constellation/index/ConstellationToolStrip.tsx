@@ -9,7 +9,6 @@ const iconProps = { className: "size-[18px]", strokeWidth: 1.4, absoluteStrokeWi
 
 export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   stripRef?: Ref<HTMLDivElement>;
-  pasLabel: string;
   pasPickerOpen: boolean;
   onTogglePasPicker(): void;
   onHome(): void;
@@ -29,7 +28,6 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   onReset(): void;
 }>(function ConstellationToolStrip({
   stripRef,
-  pasLabel,
   pasPickerOpen,
   onTogglePasPicker,
   onHome,
@@ -55,9 +53,6 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   return (
     <div className="ci-toolstrip-slot">
     <div ref={attachStrip} className="ci-toolstrip" data-obstacle data-testid="ci-toolstrip" role="toolbar" aria-label={t("ui.constellationIndex.title")}>
-      <button type="button" className="ci-toolstrip-name" title={pasLabel} onClick={onTogglePasPicker} aria-expanded={pasPickerOpen} aria-haspopup="dialog">
-        <span>{pasLabel}</span>
-      </button>
       <DashboardIconCap ref={ref} appearance="bare" size="small" label={t("ui.constellationIndex.pasPicker")} aria-expanded={pasPickerOpen} aria-haspopup="dialog" data-testid="ci-pas-picker" onClick={onTogglePasPicker}>
         <ArrowLeftRight {...iconProps} />
       </DashboardIconCap>

@@ -200,7 +200,7 @@
   display: flex;
   align-items: center;
   gap: 0;
-  width: 100%;
+  width: auto;
   height: var(--ci-tool-h);
   padding: var(--cst-space-0-5);
   color: var(--cst-ink-2);
@@ -213,16 +213,6 @@
 
 @container ci-tools (width < 412px) {
   .constellation-index .ci-tool-fold {
-    display: none;
-  }
-
-  .constellation-index .ci-toolstrip {
-    width: auto;
-  }
-}
-
-@container ci-tools (width >= 412px) and (width < 450px) {
-  .constellation-index .ci-toolstrip .ci-toolstrip-name {
     display: none;
   }
 }
@@ -254,28 +244,6 @@
 .constellation-index .ci-toolstrip .dashboard-icon-cap:disabled:hover {
   color: var(--cst-ink-2);
   background: transparent;
-}
-
-.constellation-index .ci-toolstrip-name {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  min-width: 0;
-  max-width: 180px;
-  height: var(--cst-index-cap);
-  margin-right: auto;
-  padding-inline: var(--cst-space-0-5) var(--cst-space-1);
-  color: var(--cst-ink-2);
-  background: none;
-  border: 0;
-  font-size: var(--cst-type-meta);
-}
-
-.constellation-index .ci-toolstrip-name > span {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .constellation-index .ci-toolstrip-rule {

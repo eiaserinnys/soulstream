@@ -898,6 +898,92 @@ def galaxy_pick_up(page, ctx):
     return None
 
 
+TOOL_STRIP_JS = """() => {
+  const strip = document.querySelector('.ci-toolstrip');
+  const slot = document.querySelector('.ci-toolstrip-slot');
+  if (!strip || !slot) return null;
+  const sr = strip.getBoundingClientRect();
+  const slr = slot.getBoundingClientRect();
+  const buttons = [...strip.querySelectorAll('button')].filter(button => {
+    const r = button.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(button).display !== 'none';
+  }).map(button => {
+    const r = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return {testid: button.dataset.testid || button.className, left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+            inView: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1,
+            hit: Boolean(hit && (hit === button || button.contains(hit)))};
+  });
+  const reset = strip.querySelector('[data-testid="ci-reset"]');
+  return {slotWidth: slr.width, stripRight: sr.right, slotRight: slr.right,
+          firstGap: buttons.length ? buttons[0].left - sr.left : null,
+          lastGap: buttons.length ? sr.right - buttons[buttons.length - 1].right : null,
+          resetRight: reset ? reset.getBoundingClientRect().right : null,
+          nameCount: document.querySelectorAll('.ci-toolstrip-name').length, buttons};
+}"""
+
+
+def assert_tool_strip(page, where):
+    seen = page.evaluate(TOOL_STRIP_JS)
+    assert seen, (where, "도구 띠 없음")
+    assert seen["nameCount"] == 0, (where, "도구 띠 PAS 이름 남음", seen)
+    assert abs(seen["stripRight"] - seen["slotRight"]) <= 1, (where, "도구 띠 오른쪽 끝", seen)
+    assert seen["firstGap"] is not None and seen["lastGap"] is not None, (where, "도구 띠 단추 없음", seen)
+    assert abs(seen["firstGap"] - seen["lastGap"]) <= 1, (where, "도구 띠 좌우 여백", seen)
+    assert seen["buttons"], (where, "보이는 도구 띠 단추 없음", seen)
+    for button in seen["buttons"]:
+        assert button["inView"], (where, "도구 띠 단추 화면 밖", button)
+        assert button["hit"], (where, "도구 띠 단추 가운데 가림", button)
+    return seen
+
+
+def set_tool_slot(page, width, target):
+    margin = 28 if width > 1350 else 16
+    for _ in range(4):
+        h = handles(page)
+        want_left = width - 2 * margin - h["right"]["now"] - (target + 24)
+        dx = want_left - h["left"]["now"]
+        if abs(dx) < 1:
+            break
+        drag_handle(page, "ci-resizer-left", dx, steps=8)
+        page.wait_for_timeout(250)
+
+
+def tools_strip(page, ctx):
+    where = f"{ctx['name']}-{ctx['width']}-{ctx['theme']}"
+    open_panels(page, ctx)
+    card_row(page, TARGET_CARD).click()
+    expect(page.locator(CARD_DETAIL)).to_be_visible(timeout=60000)
+    page.wait_for_timeout(700)
+    if ctx["width"] == 1220:
+        seen = assert_tool_strip(page, f"{where} 1220 기본")
+        assert abs(seen["slotWidth"] - 444) <= 1, (where, "1220 기본 칸 폭", seen)
+        print(f"MEASURE tools-strip {where} slot={seen['slotWidth']} name={seen['nameCount']} stripRight={seen['stripRight']:.1f}")
+        freeze_scene(page)
+        return None
+    page.set_viewport_size({"width": 1220, "height": 900})
+    page.wait_for_timeout(700)
+    default = assert_tool_strip(page, f"{where} 1220 기본")
+    assert abs(default["slotWidth"] - 444) <= 1, (where, "1220 기본 칸 폭", default)
+    print(f"MEASURE tools-strip {where} slot=444 name={default['nameCount']} stripRight={default['stripRight']:.1f}")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.wait_for_timeout(700)
+    reset_rights = {}
+    for target in (450, 449, 436, 412):
+        if target == 450:
+            double_click_handle(page, "ci-resizer-left")
+            page.wait_for_timeout(300)
+        else:
+            set_tool_slot(page, 1440, target)
+        seen = assert_tool_strip(page, f"{where} {target}")
+        assert abs(seen["slotWidth"] - target) <= 1, (where, f"{target} 칸 폭", seen)
+        reset_rights[target] = seen["resetRight"]
+        print(f"MEASURE tools-strip {where} slot={target} name={seen['nameCount']} stripRight={seen['stripRight']:.1f} firstGap={seen['firstGap']:.1f} lastGap={seen['lastGap']:.1f} resetRight={seen['resetRight']:.1f}")
+    assert abs(reset_rights[449] - reset_rights[450]) <= 0.5, (where, "449/450 원점 단추 이동", reset_rights)
+    freeze_scene(page)
+    return None
+
+
 def card_list_loading(page, ctx):
     where = f"{ctx['name']}-{ctx['width']}-{ctx['theme']}"
     fake = IndexFake()
@@ -992,6 +1078,7 @@ def scenario(probe):
     probe.state("both-max-99", both_max_99, widths=[1920, 1440, 1280], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("hidden-return", hidden_return, widths=[1440], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("galaxy-pick-up", galaxy_pick_up, widths=[1440], themes=["dark"], allow=PANELS_ALLOW)
+    probe.state("tools-strip", tools_strip, widths=[1440, 1220], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("card-list-loading", card_list_loading, widths=[1440], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("card-list-error", card_list_error, widths=[1440], themes=["dark"], allow=CARD_LIST_ERROR_ALLOW)
     probe.state("card-list-empty", card_list_empty, widths=[1440], themes=["dark"], allow=CARD_LIST_NOTE_ALLOW)

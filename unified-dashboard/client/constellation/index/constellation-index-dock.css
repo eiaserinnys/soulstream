@@ -449,10 +449,6 @@ html[data-design="index"] .constellation-index :is(textarea, input) {
     top: calc(var(--ci-float) + 50px);
   }
 
-  .constellation-index .ci-toolstrip-name {
-    display: none;
-  }
-
   .constellation-index .ci-search {
     right: var(--ci-r);
     left: auto;
@@ -485,10 +481,6 @@ html[data-design="index"] .constellation-index :is(textarea, input) {
 
   .constellation-index .ci-resizer {
     display: none;
-  }
-
-  .constellation-index .ci-toolstrip-name {
-    letter-spacing: -0.4px;
   }
 }
 

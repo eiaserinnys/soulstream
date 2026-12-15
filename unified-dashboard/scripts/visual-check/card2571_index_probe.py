@@ -111,7 +111,7 @@ GEOMETRY = """() => {
     .filter(element => element.checkVisibility?.() !== false)
     .map(element => ({t: element.getAttribute('data-kind') || 'call', box: box(element)}));
   const fonts = [...document.querySelectorAll(
-    '.ci-left-head h2, .ci-left-list, .ci-toolstrip button, .ci-toolstrip-name, .ci-search input, .ci-search-kbd, .ci-legend, .ci-legend li, .ci-tasks, .ci-right-head h2, .ci-pas-detail, .ci-dock-name, .ci-dock-meta, .ci-note, .ci-panel-title')]
+    '.ci-left-head h2, .ci-left-list, .ci-toolstrip button, .ci-search input, .ci-search-kbd, .ci-legend, .ci-legend li, .ci-tasks, .ci-right-head h2, .ci-pas-detail, .ci-dock-name, .ci-dock-meta, .ci-note, .ci-panel-title')]
     .filter(element => element.checkVisibility())
     .map(element => ({text: element.textContent.trim().slice(0, 24), size: parseFloat(getComputedStyle(element).fontSize)}));
   const hudFonts = [...document.querySelectorAll('.constellation-hud .lbl')]
@@ -550,8 +550,6 @@ FRAME = """() => {
   const q = selector => document.querySelector(selector);
   const shown = selector => seen(q(selector)) ? box(q(selector)) : null;
   const strip = q('[data-testid=ci-toolstrip]');
-  const name = q('.ci-toolstrip-name');
-  const nameText = name?.querySelector('span');
   const right = q('[data-testid=ci-inspector]');
   const top = right ? right.getBoundingClientRect().top : 0;
   const heads = right ? [...right.querySelectorAll('.ci-right-head, .v3-panel-header')]
@@ -584,7 +582,7 @@ FRAME = """() => {
       const dot = toggle?.querySelector('[data-testid=ci-unread-dot]');
       return dot && seen(dot) ? box(dot) : null;
     })(),
-    name: nameText ? {sw: nameText.scrollWidth, cw: nameText.clientWidth, overflow: getComputedStyle(nameText).textOverflow, title: name.title, text: nameText.textContent} : null,
+    nameCount: document.querySelectorAll('.ci-toolstrip-name').length,
     heads: heads.map(element => ({cls: String(element.className).slice(0, 40), box: box(element)})),
     closes,
   };
@@ -727,14 +725,7 @@ def assert_strip(page, ctx, seen=None):
     if seen["dot"]:
         toggle, dot = seen["toggle"], seen["dot"]
         assert inside(dot, toggle, 0.5) and dot[2] >= toggle[2] - 10 and dot[1] <= toggle[1] + 10, (where, "R2 안 읽음 점 자리", dot, toggle)
-    name = seen["name"]
-    slot = seen.get("slot")
-    compact = bool(slot and 412 <= slot[2] - slot[0] < 450)
-    if compact:
-        assert name is None, (where, "R2 좁은 띠 PAS 이름 남음", name)
-    else:
-        assert name, (where, "R2 PAS 이름 없음")
-        assert name["sw"] <= name["cw"] + 1 or (name["overflow"] == "ellipsis" and name["title"] == name["text"]), (where, "R2 PAS 이름 잘림", name)
+    assert seen["nameCount"] == 0, (where, "R2 도구 띠 PAS 이름 남음", seen["nameCount"])
     for key in ("ledger", "right", "notice", "dock"):
         if seen[key]:
             assert not overlap(strip, seen[key], 0), (where, "R3 띠와 칸 겹침", key, strip, seen[key])

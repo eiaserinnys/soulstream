@@ -407,7 +407,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         <ConstellationToolStrip
           ref={pasTriggerRef}
           stripRef={stripRef}
-          pasLabel={activePas?.display_name ?? activePas?.session_id ?? t("ui.constellationIndex.pasSection")}
           pasPickerOpen={pasPickerOpen}
           onTogglePasPicker={() => setPasPickerOpen((current) => !current)}
           onHome={() => navigateDashboard("/")}
