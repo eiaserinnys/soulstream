@@ -355,7 +355,7 @@ def open_r22(page, path=None):
     page.goto(Path(path or R22).resolve().as_uri(), wait_until="load", timeout=120000)
     page.wait_for_selector("#gl", timeout=120000)
     page.wait_for_function("() => document.querySelectorAll('#labels .lbl').length > 0", timeout=120000)
-    page.wait_for_timeout(800)
+    page.wait_for_function("() => window.__r22.fences > 0", timeout=120000)
 
 
 def r22_select_card(page, number):
