@@ -20,6 +20,13 @@ export const unit = (a: readonly number[]) => mul(a, 1 / (Math.hypot(...a) || 1)
 export const mix = (a: readonly number[], b: readonly number[], k: number) =>
   add(mul(a, 1 - k), mul(b, k));
 
+export function slerp(a: readonly number[], b: readonly number[], k: number): number[] {
+  const angle = Math.acos(clamp(dot(a, b), -1, 1));
+  if (angle < 1e-6) return mix(a, b, k);
+  const sin = Math.sin(angle);
+  return add(mul(a, Math.sin((1 - k) * angle) / sin), mul(b, Math.sin(k * angle) / sin));
+}
+
 export const axis = (i: number, a: number): Quat => [
   i === 0 ? Math.sin(a / 2) : 0,
   i === 1 ? Math.sin(a / 2) : 0,

@@ -5,16 +5,16 @@ screen_probe 시나리오와 --record/--gate 단독 실행을 겸한다.
 
     python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run \
         unified-dashboard/scripts/visual-check/card2571_framing_probe.py \
-        --out /home/eias/haniel-root/workspace/.local/tmp/card2571/card2571-framing/shots/probe \
-        --widths 1440,1280,1024 --themes dark
+        --out <out> --widths 1440,1280,1024 --themes dark
 
-    python3 unified-dashboard/scripts/visual-check/card2571_framing_probe.py --record \
-        --baseline /home/eias/haniel-root/workspace/.local/tmp/card2571/card2571-framing/baseline \
-        --out /home/eias/haniel-root/workspace/.local/tmp/card2571/card2571-framing/shots/record
+    CARD2571_FRAMING_BASELINE=<baseline> python3 unified-dashboard/scripts/visual-check/card2571_framing_probe.py --record \
+        --out <out>
 
-    python3 unified-dashboard/scripts/visual-check/card2571_framing_probe.py --gate \
-        --baseline /home/eias/haniel-root/workspace/.local/tmp/card2571/card2571-framing/baseline \
-        --out /home/eias/haniel-root/workspace/.local/tmp/card2571/card2571-framing/shots/gate
+    CARD2571_FRAMING_BASELINE=<baseline> python3 unified-dashboard/scripts/visual-check/card2571_framing_probe.py --gate \
+        --out <out>
+
+기준선 폴더는 --baseline 인자로 받고, 없으면 환경 변수 CARD2571_FRAMING_BASELINE으로 받는다.
+둘 다 없으면 측정 무효(종료 2)다.
 
 종료 코드: 0 통과, 1 미달, 2 측정 무효.
 """
@@ -25,6 +25,7 @@ import atexit
 import io
 import json
 import math
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -43,11 +44,14 @@ import card2571_lens_probe as L
 import card2571_perf_page as P
 import card2571_perf_shots as S
 
-BASELINE = Path("/home/eias/haniel-root/workspace/.local/tmp/card2571/card2571-framing/baseline")
+BASELINE: Path | None = None
 WIDTHS = (1440, 1280, 1024)
 MEAN_LIMIT = 2.0
 RUN_CARD = ("c76e4a02-6f47-43c1-afc9-c510730dea05", 2571)
+EMPTY_CARD = ("desk-3001", 3001)
 MANY_CARD = ("desk-3018", 3018)
+OPPOSITE_PAIR = (("desk-3003", 3003), ("desk-3017", 3017))
+ROTATION_ANGLES = (0, 90, 135, 180)
 
 MODE = "gate"
 ALLOW = [
@@ -89,6 +93,61 @@ STATE_JS = """() => {
   };
 }"""
 
+TRACE_JS = """() => {
+  const e = window.__lensEngine;
+  if (!e || !e.camera) return null;
+  const c = e.camera;
+  const back = c.basis && c.basis[2] ? c.basis[2] : null;
+  return {
+    q: c.q ? [...c.q] : null,
+    forward: back ? [-back[0], -back[1], -back[2]] : null,
+    flight: c.flight ? { progress: c.flight.progress } : null,
+    selected: e.selected,
+    pas: e.pasSelected,
+    center: c.center ? [...c.center] : null,
+    distance: c.distance,
+  };
+}"""
+
+SET_ENTRY_JS = """([cardId, degrees]) => {
+  const e = window.__lensEngine;
+  const c = e.camera;
+  const index = e.models.findIndex(m => m.system.cardId === cardId);
+  if (index < 0 || !e.world[index]) return null;
+  const p = e.world[index];
+  const radius = Math.hypot(p[0], p[1], p[2]);
+  const yaw = Math.atan2(p[0], p[2]);
+  const pitch = -Math.asin(Math.max(-1, Math.min(1, p[1] / radius)));
+  const axis = (i, a) => { const v = [0, 0, 0]; v[i] = Math.sin(a / 2); return [...v, Math.cos(a / 2)]; };
+  const prod = (p, q) => {
+    const [x, y, z, s] = p; const [a, b, c, d] = q;
+    return [s*a + x*d + y*c - z*b, s*b + y*d + z*a - x*c, s*c + z*d + x*b - y*a, s*d - x*a - y*b - z*c];
+  };
+  const goal = prod(prod(axis(1, yaw), axis(0, pitch)), [0, 0, 0, 1]);
+  c.q = prod(axis(1, degrees * Math.PI / 180), goal);
+  c.dirty = true;
+  e.dirty = true;
+  return c.q;
+}"""
+
+CHIP_JS = """() => {
+  const shown = el => !!el && !el.hidden && (!el.checkVisibility || el.checkVisibility({visibilityProperty: true}));
+  const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  const hit = (a, b) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
+  const chip = document.querySelector('.constellation-hud .lbl.pas');
+  if (!shown(chip)) return {visible: false, overlaps: [], moons: 0, bracket: null, box: null};
+  const chipBox = box(chip);
+  const bracketPath = document.querySelector('.constellation-hud svg .frame.locked[data-kind="star"] .brackets');
+  const bracket = bracketPath ? box(bracketPath) : null;
+  const moons = [...document.querySelectorAll('.constellation-hud .lbl.orb')]
+    .filter(shown)
+    .map(el => ({box: box(el), text: (el.textContent || '').trim().slice(0, 24)}));
+  const overlaps = [];
+  if (bracket && hit(chipBox, bracket)) overlaps.push('selected-bracket');
+  for (const moon of moons) if (hit(chipBox, moon.box)) overlaps.push('moon:' + moon.text);
+  return {visible: true, overlaps, moons: moons.length, bracket, box: chipBox};
+}"""
+
 
 class Invalid(Exception):
     pass
@@ -111,7 +170,14 @@ def invalid(message):
     raise Invalid(message)
 
 
+def resolve_baseline(value=None):
+    raw = value or os.environ.get("CARD2571_FRAMING_BASELINE")
+    return Path(raw) if raw else None
+
+
 def baseline_path(name, width):
+    if BASELINE is None:
+        invalid("기준선 폴더가 없다")
     return BASELINE / f"{name}-{width}.png"
 
 
@@ -154,10 +220,17 @@ def finish(page):
     page.clock.resume()
 
 
+FORCE_FRAME_JS = """() => {
+  const e = window.__lensEngine;
+  if (e && e.frame) e.updateFrame(performance.now());
+}"""
+
+
 def sync_clock(page):
     for _ in range(4):
         page.evaluate("() => { const e = window.__lensEngine; if (e) e.dirty = true; }")
         page.clock.run_for(16)
+        page.evaluate(FORCE_FRAME_JS)
 
 
 def settle_detail(page):
@@ -194,7 +267,15 @@ def assert_baseline(page, name, width):
         raise AssertionError(f"기준선과 다르다 {path.name}: 평균 차 {mean:.3f} > {MEAN_LIMIT}")
 
 
+def assert_chip(page, name):
+    info = page.evaluate(CHIP_JS)
+    if info["visible"] and info["overlaps"]:
+        raise AssertionError(f"{name}: PAS 칩이 고른 별 괄호 또는 위성 레이블과 겹친다 {info['overlaps']}")
+    return info
+
+
 def measure_detail(page, ctx, name, *, distance=True):
+    assert_chip(page, name)
     state = read_state(page)
     if state is None:
         invalid(f"{name}: 엔진 상태를 읽지 못했다")
@@ -209,6 +290,51 @@ def measure_detail(page, ctx, name, *, distance=True):
             raise AssertionError(f"{name}: 고른 별과 렌즈 중심 거리 {star_distance:.2f}px > 2px")
     S.measure(page, ctx)
     return state, star_distance
+
+
+def angle_deg(a, b):
+    na = math.hypot(*a)
+    nb = math.hypot(*b)
+    if na <= 0 or nb <= 0:
+        raise Invalid("시선 각도를 잴 수 없다")
+    dot = sum(x * y for x, y in zip(a, b)) / (na * nb)
+    return math.degrees(math.acos(max(-1.0, min(1.0, dot))))
+
+
+def read_camera(page):
+    state = page.evaluate(TRACE_JS)
+    if state is None or state["forward"] is None:
+        invalid("카메라 상태를 읽지 못했다")
+    return state
+
+
+def wait_flight(page, card_id):
+    page.wait_for_function("""(id) => {
+      const e = window.__lensEngine;
+      if (!e || !e.camera) return false;
+      const index = e.models.findIndex(m => m.system.cardId === id);
+      return index >= 0 && e.selected === index && e.camera.flight !== null;
+    }""", arg=card_id, timeout=60000)
+
+
+def trace_rotation(page, label, limit=90):
+    previous = read_camera(page)
+    if previous["flight"] is None:
+        raise AssertionError(f"{label}: 비행이 시작되지 않았다")
+    worst = 0.0
+    for k in range(1, limit):
+        page.clock.run_for(16)
+        page.evaluate(FORCE_FRAME_JS)
+        current = read_camera(page)
+        worst = max(worst, angle_deg(previous["forward"], current["forward"]))
+        previous = current
+        if current["flight"] is None and k > 2:
+            break
+    else:
+        raise AssertionError(f"{label}: 비행이 끝나지 않았다")
+    if worst > 8:
+        raise AssertionError(f"{label}: 16ms 프레임당 시선 변화 {worst:.3f}도 > 8")
+    return worst
 
 
 def overview(page, ctx):
@@ -254,6 +380,7 @@ def flight_mid(page, ctx):
         raise AssertionError(f"비행 중간: 비행이 이미 끝났다 {state}")
     if not 0.35 <= state["flight"]["progress"] <= 0.9:
         raise AssertionError(f"비행 중간 진행률 {state['flight']['progress']}이 가운데가 아니다")
+    assert_chip(page, f"{ctx['name']}-{ctx['width']}")
     finish(page)
 
 
@@ -278,11 +405,74 @@ def detail_drag(page, ctx):
     finish(page)
 
 
+def detail_card(card, seconds, label):
+    def state(page, ctx):
+        open_app(page, ctx, L.RecordFake())
+        select_detail(page, card)
+        set_time(page, seconds)
+        measure_detail(page, ctx, f"{ctx['name']}-{ctx['width']}")
+        finish(page)
+    return state
+
+
 def detail_many(page, ctx):
     open_app(page, ctx, L.RecordFake())
     select_detail(page, MANY_CARD)
     set_time(page, 0)
     measure_detail(page, ctx, f"{ctx['name']}-{ctx['width']}")
+    finish(page)
+
+
+def entry_rotation(degrees):
+    def state(page, ctx):
+        open_app(page, ctx, FramingLensFake())
+        sync_clock(page)
+        if page.evaluate(SET_ENTRY_JS, [RUN_CARD[0], degrees]) is None:
+            invalid("진입 상대 방위를 걸 별의 세계 좌표를 찾지 못했다")
+        sync_clock(page)
+        page.evaluate(FORCE_FRAME_JS)
+        L.select_card(page, RUN_CARD[0], RUN_CARD[1])
+        wait_flight(page, RUN_CARD[0])
+        worst = trace_rotation(page, f"entry-{degrees}-{ctx['width']}")
+        measure_detail(page, ctx, f"entry-{degrees}-{ctx['width']}")
+        print(f"회전 연속 entry-{degrees} {ctx['width']} 최대 {worst:.3f}도", flush=True)
+        finish(page)
+    return state
+
+
+def switch_opposite(page, ctx):
+    open_app(page, ctx, L.RecordFake())
+    select_detail(page, OPPOSITE_PAIR[0])
+    sync_clock(page)
+    page.evaluate(FORCE_FRAME_JS)
+    L.select_card(page, OPPOSITE_PAIR[1][0], OPPOSITE_PAIR[1][1])
+    wait_flight(page, OPPOSITE_PAIR[1][0])
+    worst = trace_rotation(page, f"switch-opposite-{ctx['width']}")
+    measure_detail(page, ctx, f"switch-opposite-{ctx['width']}")
+    print(f"회전 연속 switch-opposite {ctx['width']} 최대 {worst:.3f}도", flush=True)
+    finish(page)
+
+
+def flight_opposite_mid(page, ctx):
+    open_app(page, ctx, FramingLensFake())
+    sync_clock(page)
+    if page.evaluate(SET_ENTRY_JS, [RUN_CARD[0], 180]) is None:
+        invalid("반대편 진입 상대 방위를 걸 별의 세계 좌표를 찾지 못했다")
+    sync_clock(page)
+    L.select_card(page, RUN_CARD[0], RUN_CARD[1])
+    wait_flight(page, RUN_CARD[0])
+    state = read_camera(page)
+    for _ in range(60):
+        page.clock.run_for(16)
+        page.evaluate(FORCE_FRAME_JS)
+        state = read_camera(page)
+        if state["flight"] is None or state["flight"]["progress"] >= 0.45:
+            break
+    if state["flight"] is None:
+        raise AssertionError(f"반대편 진입 비행 중간: 비행이 이미 끝났다 {state}")
+    if not 0.3 <= state["flight"]["progress"] <= 0.9:
+        raise AssertionError(f"반대편 진입 비행 중간 진행률 {state['flight']['progress']}이 가운데가 아니다")
+    assert_chip(page, f"{ctx['name']}-{ctx['width']}")
     finish(page)
 
 
@@ -324,6 +514,8 @@ def resize_detail(page, ctx):
 
 
 def record_baseline(browser, url, widths, out):
+    if BASELINE is None:
+        invalid("기준선 폴더가 없다")
     shots = {}
     for width in widths:
         for name, fn in (("overview", overview), ("pas", pas)):
@@ -369,9 +561,19 @@ def gate_all(browser, url, widths, out):
         ("detail-run-43-40s", detail_orbit(40), widths),
         ("detail-run-43-80s", detail_orbit(80), widths),
         ("detail-run-43-120s", detail_orbit(120), widths),
+        ("entry-0", entry_rotation(0), widths),
+        ("entry-90", entry_rotation(90), widths),
+        ("entry-135", entry_rotation(135), widths),
+        ("entry-180", entry_rotation(180), widths),
+        ("switch-opposite", switch_opposite, widths),
         ("flight-260ms", flight_mid, widths),
+        ("flight-opposite-mid", flight_opposite_mid, [1440]),
         ("detail-dragged", detail_drag, widths),
+        ("detail-3001-0s", detail_card(EMPTY_CARD, 0, "detail-3001-0s"), widths),
+        ("detail-3001-59.5s", detail_card(EMPTY_CARD, 59.5, "detail-3001-59.5s"), widths),
         ("detail-99", detail_many, widths),
+        ("detail-99-40s", detail_card(MANY_CARD, 40, "detail-99-40s"), widths),
+        ("detail-99-80s", detail_card(MANY_CARD, 80, "detail-99-80s"), widths),
         ("escape-detail", escape_detail, [1440]),
         ("resize-detail", resize_detail, [1440]),
     ]
@@ -412,22 +614,35 @@ def gate_all(browser, url, widths, out):
 
 
 def scenario(probe):
-    global SCREEN_PROBE, SERVER, URL
+    global BASELINE, SCREEN_PROBE, SERVER, URL
     SCREEN_PROBE = True
+    baseline = resolve_baseline()
+    if baseline is None:
+        invalid("기준선 폴더가 없다. --baseline 또는 CARD2571_FRAMING_BASELINE을 넘겨라")
+    BASELINE = baseline
     SERVER, URL = P.start_server()
     atexit.register(lambda: (SERVER.shutdown(), SERVER.server_close()))
     probe.base_url = probe.base_url or URL
     probe.context_options(locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="no-preference")
     allow = ALLOW
-    probe.state("overview", overview, widths=[1440, 1280, 1024], themes=["dark"], allow=allow)
-    probe.state("pas", pas, widths=[1440, 1280, 1024], themes=["dark"], allow=allow)
-    probe.state("detail-run-43-0s", detail_orbit(0), widths=[1440, 1280, 1024], themes=["dark"], allow=allow)
-    probe.state("detail-run-43-40s", detail_orbit(40), widths=[1440, 1280, 1024], themes=["dark"], allow=allow)
-    probe.state("detail-run-43-80s", detail_orbit(80), widths=[1440, 1280, 1024], themes=["dark"], allow=allow)
-    probe.state("detail-run-43-120s", detail_orbit(120), widths=[1440, 1280, 1024], themes=["dark"], allow=allow)
-    probe.state("flight-260ms", flight_mid, widths=[1440, 1280, 1024], themes=["dark"], allow=allow)
-    probe.state("detail-dragged", detail_drag, widths=[1440, 1280, 1024], themes=["dark"], allow=allow)
-    probe.state("detail-99", detail_many, widths=[1440, 1280, 1024], themes=["dark"], allow=allow)
+    full = [1440, 1280, 1024]
+    probe.state("overview", overview, widths=full, themes=["dark"], allow=allow)
+    probe.state("pas", pas, widths=full, themes=["dark"], allow=allow)
+    probe.state("detail-run-43-0s", detail_orbit(0), widths=full, themes=["dark"], allow=allow)
+    probe.state("detail-run-43-40s", detail_orbit(40), widths=full, themes=["dark"], allow=allow)
+    probe.state("detail-run-43-80s", detail_orbit(80), widths=full, themes=["dark"], allow=allow)
+    probe.state("detail-run-43-120s", detail_orbit(120), widths=full, themes=["dark"], allow=allow)
+    for degrees in ROTATION_ANGLES:
+        probe.state(f"entry-{degrees}", entry_rotation(degrees), widths=full, themes=["dark"], allow=allow)
+    probe.state("switch-opposite", switch_opposite, widths=full, themes=["dark"], allow=allow)
+    probe.state("flight-260ms", flight_mid, widths=full, themes=["dark"], allow=allow)
+    probe.state("flight-opposite-mid", flight_opposite_mid, widths=[1440], themes=["dark"], allow=allow)
+    probe.state("detail-dragged", detail_drag, widths=full, themes=["dark"], allow=allow)
+    probe.state("detail-3001-0s", detail_card(EMPTY_CARD, 0, "detail-3001-0s"), widths=full, themes=["dark"], allow=allow)
+    probe.state("detail-3001-59.5s", detail_card(EMPTY_CARD, 59.5, "detail-3001-59.5s"), widths=full, themes=["dark"], allow=allow)
+    probe.state("detail-99", detail_many, widths=full, themes=["dark"], allow=allow)
+    probe.state("detail-99-40s", detail_card(MANY_CARD, 40, "detail-99-40s"), widths=full, themes=["dark"], allow=allow)
+    probe.state("detail-99-80s", detail_card(MANY_CARD, 80, "detail-99-80s"), widths=full, themes=["dark"], allow=allow)
     probe.state("escape-detail", escape_detail, widths=[1440], themes=["dark"], allow=allow)
     probe.state("resize-detail", resize_detail, widths=[1440], themes=["dark"], allow=allow)
 
@@ -437,13 +652,17 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--record", action="store_true", help="전체 보기와 PAS 기준선을 기록한다")
     mode.add_argument("--gate", action="store_true", help="기준선과 카드 상세 구도를 검증한다")
-    parser.add_argument("--baseline", required=True)
+    parser.add_argument("--baseline", default=None, help="기준선 폴더(없으면 CARD2571_FRAMING_BASELINE)")
     parser.add_argument("--out", required=True)
     parser.add_argument("--widths", default=",".join(str(width) for width in WIDTHS))
     args = parser.parse_args(argv)
 
     global BASELINE, MODE, SCREEN_PROBE
-    BASELINE = Path(args.baseline)
+    baseline = resolve_baseline(args.baseline)
+    if baseline is None:
+        print("측정 무효: 기준선 폴더가 없다. --baseline 또는 CARD2571_FRAMING_BASELINE을 넘겨라")
+        return 2
+    BASELINE = baseline
     MODE = "record" if args.record else "gate"
     SCREEN_PROBE = False
     widths = [int(value) for value in args.widths.split(",") if value.strip()]

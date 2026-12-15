@@ -12,6 +12,7 @@ import {
   orientation,
   product,
   rotate,
+  slerp,
   unit,
   type Quat,
 } from "./math";
@@ -52,6 +53,8 @@ interface Flight {
   q: Quat;
   to: Quat | null;
   progress: number;
+  detail: boolean;
+  rotDuration: number | null;
 }
 
 interface Pan {
@@ -152,6 +155,8 @@ export class Camera {
       q: this.q,
       to: goal,
       progress: 0,
+      detail: detail && !reset,
+      rotDuration: null,
     };
     this.cancelInput();
     this.velocity = [0, 0];
@@ -267,11 +272,19 @@ export class Camera {
       this.travel = add(add(target, mul(this.flight.from, -1)), mul(rotate(this.q, [0, 0, 1]), goal - this.flight.dist));
       this.center = mix(this.flight.from, target, k);
       this.distance = this.flight.dist * (1 - k) + goal * k;
-      if (detailQ) {
+      let rotationDone = true;
+      if (this.flight.detail && detailQ) {
         const detailTo = this.align(detailQ, this.flight.q);
-        this.q = unit(mix(this.flight.q, detailTo, k)) as Quat;
+        if (this.flight.rotDuration === null) {
+          const theta = 2 * Math.acos(clamp(Math.abs(dot(this.flight.q, detailTo)), 0, 1)) * 180 / Math.PI;
+          this.flight.rotDuration = Math.max(520, theta * 3.75);
+        }
+        const uRot = view.reduced ? 1 : clamp((now - this.flight.start) / this.flight.rotDuration, 0, 1);
+        const kr = uRot ** 3 * (10 + uRot * (6 * uRot - 15));
+        this.q = unit(slerp(this.flight.q, detailTo, kr)) as Quat;
+        rotationDone = uRot === 1;
       } else if (this.flight.to) this.q = unit(mix(this.flight.q, this.flight.to, k)) as Quat;
-      if (u === 1) this.flight = null;
+      if (u === 1 && rotationDone) this.flight = null;
     } else {
       this.center = target;
       this.distance = goal;
