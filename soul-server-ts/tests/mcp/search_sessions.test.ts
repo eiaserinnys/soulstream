@@ -9,7 +9,7 @@ let provider = vi.fn();
 const hosts: Awaited<ReturnType<typeof startSessionTestHost>>[] = [];
 
 import type { McpRuntime } from "../../src/mcp/runtime.js";
-import { withMcpRequestContext } from "../../src/mcp/request_context.js";
+import { getCurrentMcpCallerSessionId, withMcpRequestContext } from "../../src/mcp/request_context.js";
 import { registerSessionQueryTools } from "../../src/mcp/tools/session_query.js";
 
 type InputSchema = Record<string, {
@@ -58,7 +58,14 @@ describe("search_sessions", () => {
     expect(fetch.mock.calls[0]?.[0].top_k).toBe(3);
   });
 
-  it("keeps the requested result count when the caller session is unknown", async () => {
+  it("refuses a missing caller before searching", async () => {
+    const { call } = register(false, null);
+    const result = await call({ query: "세션 검색" });
+    expect(result.structuredContent).toEqual({ error: "Caller session required" });
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("keeps the requested result count for a bound caller", async () => {
     const fetch = vi.fn().mockResolvedValue(response({
       search_status: { search: { status: "complete" } },
       session_results: [
@@ -74,7 +81,7 @@ describe("search_sessions", () => {
     expect((result.structuredContent?.results as Array<{ session_id: string }>).map(
       ({ session_id }) => session_id,
     )).toEqual(["session-1", "session-2"]);
-    expect(fetch.mock.calls[0]?.[0].top_k).toBe(2);
+    expect(fetch.mock.calls[0]?.[0].top_k).toBe(3);
   });
 
   it("maps session rows and sends the expanded search parameters", async () => {
@@ -126,7 +133,7 @@ describe("search_sessions", () => {
       }],
     });
     expect(fetch.mock.calls[0]?.[0]).toMatchObject({
-      q: "세션 검색", top_k: 4, include_session_results: true,
+      q: "세션 검색", top_k: 5, include_session_results: true,
       session_search_mode: "expanded", search_session_id: true,
       session_filters: { folder_id: "folder-1" },
     });
@@ -184,7 +191,7 @@ describe("search_sessions", () => {
 
     await call({ query: "query" });
 
-    expect(fetch.mock.calls[0]?.[0].top_k).toBe(10);
+    expect(fetch.mock.calls[0]?.[0].top_k).toBe(11);
     expect(fetch.mock.calls[0]?.[0].session_filters?.folder_id).toBeUndefined();
   });
 
@@ -243,7 +250,7 @@ describe("search_sessions", () => {
   });
 });
 
-function register(transportOnly = false) {
+function register(transportOnly = false, defaultCaller: string | null = "search-caller") {
   const registered = new Map<string, RegisteredTool>();
   const server = {
     registerTool(name: string, config: unknown, handler: unknown) {
@@ -266,7 +273,8 @@ function register(transportOnly = false) {
       }
       const tool = registered.get("search_sessions");
       if (!tool) throw new Error("missing tool: search_sessions");
-      return await tool.handler(input, { signal: new AbortController().signal });
+      return withMcpRequestContext({ callerSessionId: getCurrentMcpCallerSessionId() ?? defaultCaller ?? undefined },
+        () => tool.handler(input, { signal: new AbortController().signal }));
     },
   };
 }

@@ -105,7 +105,7 @@ describePostgres("tool event PostgreSQL search integration", () => {
     openServers.push(server);
     const baseUrl = await server.listen({ host: "127.0.0.1", port: 0 });
     const client = new Client({ name: "tool-search-postgres-test", version: "0.0.0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp/internal`)));
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp/internal`), { requestInit: { headers: { "x-soulstream-agent-session-id": "search-caller" } } }));
     openClients.push(client);
     return client;
   }

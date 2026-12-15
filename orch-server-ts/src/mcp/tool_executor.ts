@@ -1,3 +1,4 @@
+import { authorizeTool, ownerScope } from "./owner_access.js";
 import { sessionMessageHandlers } from "./session_message_handlers.js";
 import { externalAccessHandlers } from "./external_access_handlers.js";
 import { externalLlmHandlers } from "./external_llm_handlers.js";
@@ -58,6 +59,15 @@ export async function executeMcpTool(options: McpHostOptions, name: McpToolName,
     const input = "strictInputSchema" in definition && definition.strictInputSchema
       ? objectSchema.strict().parse(args)
       : objectSchema.parse(args);
+    if (options.resolveOwnerAccess) {
+      options = await ownerScope(options, context);
+      await authorizeTool(options, name, input, context);
+    }
+    if (options.resolveOwnerAccess && (await options.cards.resolveAccess()).restricted) {
+      if (name === "put_skill_lint_report" || name in pageHandlers || name in nodePairingHandlers ||
+          (name in clusterHandlers && !["create_remote_agent_session", "list_node_agents", "list_node_model_presets"].includes(name)))
+        return errorResult("Folder access denied");
+    }
     return await mcpToolHandlers[name](options, input, context);
   } catch (error) { return errorResult(error instanceof Error ? error.message : String(error)); }
 }

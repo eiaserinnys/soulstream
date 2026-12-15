@@ -1,5 +1,4 @@
 import type {FolderPolicy} from "../board/folder_policy.js";
-import { asRecord } from "@soulstream/wire-schema/json-record";
 import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import type { FastifyRequest } from "fastify";
 
@@ -13,6 +12,7 @@ import {
 import { resolveTailscaleIdentity } from "../auth/tailscale_identity.js";
 import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import {
+  isLegacySystemRequest,
   serviceBearerFailure,
   verifyServiceBearerAuthorization,
 } from "../auth/service_bearer.js";
@@ -85,7 +85,7 @@ export type LiveDashboardAccessProvider =
   };
 
 type AccessIdentity =
-  | { readonly mode: "service_token"; readonly accessEmail: string | null }
+  | { readonly mode: "service_token"; readonly legacySystem?: boolean; readonly accessEmail: string | null }
   | { readonly mode: "dashboard"; readonly email: string };
 
 export class DashboardAccessError extends Error {
@@ -132,7 +132,7 @@ export function createLiveDashboardAccessProvider(
         resolveOwnerAlias: options.resolveOwnerAlias,
       });
       if (identity.mode === "service_token" && identity.accessEmail === null) {
-        return serviceTokenAccessWithoutEmail();
+        return identity.legacySystem ? unrestrictedAccess() : restrictedAccess([]);
       }
       const email = identity.mode === "service_token"
         ? identity.accessEmail
@@ -179,9 +179,7 @@ async function resolveAccessIdentity(input: {
     dashboard_admin_password:
       optionalConfigString(snapshot, "dashboard_admin_password") ?? "",
   });
-  const accessEmail = input.accessEmail !== undefined
-    ? input.accessEmail
-    : extractAccessEmail(input.request);
+  const accessEmail = input.accessEmail ?? null;
 
   if (oidcEnabled || loginMethods.includes("password")) {
     const cookieToken = extractDashboardJwtCookieToken(input.request, input.cookieName);
@@ -198,9 +196,10 @@ async function resolveAccessIdentity(input: {
     configuredBearer ?? "",
     environment,
     input.nodeCredentials,
+    snapshot.legacy_service_access,
     oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale"),
   );
-  if (bearer.ok) return { mode: "service_token", accessEmail };
+  if (bearer.ok) return { mode: "service_token", accessEmail, legacySystem: bearer.legacySystem };
 
   if (loginMethods.includes("tailscale")) {
     const email = resolveTailscaleIdentity(input.request.headers, optionalConfigString(snapshot, "tailscale_allowed_login") ?? "");
@@ -259,38 +258,20 @@ function unrestrictedAccess(): DashboardAccess {
   return { restricted: false, allowedFolderIds: [] };
 }
 
-/** Access for the worker service identity, which supplies no access email. */
-export function serviceTokenAccessWithoutEmail(): DashboardAccess {
-  return unrestrictedAccess();
-}
 
 function restrictedAccess(allowedFolderIds: readonly string[]): DashboardAccess {
   return { restricted: true, allowedFolderIds: [...allowedFolderIds] };
 }
 
-function extractAccessEmail(request: FastifyRequest): string | null {
-  for (const value of [
-    asRecord(request.query)?.access_email,
-    asRecord(request.query)?.accessEmail,
-    asRecord(request.body)?.access_email,
-    asRecord(request.body)?.accessEmail,
-    asRecord(asRecord(request.body)?.caller_info)?.email,
-    asRecord(asRecord(request.body)?.caller_info)?.callerEmail,
-    asRecord(asRecord(request.body)?.callerInfo)?.email,
-    asRecord(asRecord(request.body)?.callerInfo)?.callerEmail,
-  ]) {
-    if (typeof value === "string") return value;
-  }
-  return null;
-}
 
 function verifyServiceBearer(
   request: FastifyRequest,
   configuredBearer: string,
   environment: string,
   nodeCredentials: NodeCredentialResolver | null,
+  legacyMode: unknown,
   rejectDevelopmentBypass: boolean,
-): AuthTokenAccessResult {
+): AuthTokenAccessResult & { legacySystem?: boolean } {
   const verification = verifyServiceBearerAuthorization(
     request.headers.authorization,
     {
@@ -302,7 +283,7 @@ function verifyServiceBearer(
   if (verification.ok && verification.developmentBypass && rejectDevelopmentBypass) {
     return serviceBearerFailure({ ok: false, reason: "missing", statusCode: 401 });
   }
-  return verification.ok ? { ok: true } : serviceBearerFailure(verification);
+  return verification.ok ? { ok: true, legacySystem: isLegacySystemRequest(request, verification, legacyMode) } : serviceBearerFailure(verification);
 }
 
 function requiredSnapshotString(

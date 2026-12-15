@@ -1,3 +1,4 @@
+import { dashboardAdmin, dashboardHeaders } from "./helpers/dashboard-member-fixture.js";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
@@ -94,13 +95,13 @@ describe("production live event fanout", () => {
     const catalogController = new AbortController();
     let ws: TestWebSocket | undefined;
     try {
-      const authHeaders = { authorization: "Bearer production-service-token" };
+      const authHeaders = await dashboardHeaders(minimalEnvironment());
       ws = await (application.app as typeof application.app & {
         injectWS: (
           path: string,
           options: { headers: Record<string, string> },
         ) => Promise<TestWebSocket>;
-      }).injectWS("/ws/node", { headers: authHeaders });
+      }).injectWS("/ws/node", { headers: { authorization: "Bearer production-service-token" } });
       ws.send(JSON.stringify({ type: "node_register", node_id: "node-a" }));
       ws.send(JSON.stringify({
         type: "sessions_update",
@@ -174,7 +175,7 @@ describe("production live event fanout", () => {
     const nodeController = new AbortController();
     let ws: TestWebSocket | undefined;
     try {
-      const authHeaders = { authorization: "Bearer production-service-token" };
+      const authHeaders = await dashboardHeaders(minimalEnvironment());
       const nodeStream = await connectSse(
         `${address}/api/nodes/stream`,
         authHeaders,
@@ -188,7 +189,7 @@ describe("production live event fanout", () => {
           options: { headers: Record<string, string> },
         ) => Promise<TestWebSocket>;
       }).injectWS("/ws/node", {
-        headers: authHeaders,
+        headers: { authorization: "Bearer production-service-token" },
       });
       ws.send(JSON.stringify({
         type: "node_register",
@@ -331,7 +332,7 @@ describe("production live event fanout", () => {
     const streamController = new AbortController();
     let ws: TestWebSocket | undefined;
     try {
-      const authHeaders = { authorization: "Bearer production-service-token" };
+      const authHeaders = await dashboardHeaders(minimalEnvironment());
       const realtime = await connectSse(
         `${application.app.listeningOrigin}/api/sessions/idle-session/events`,
         authHeaders,
@@ -348,7 +349,7 @@ describe("production live event fanout", () => {
           path: string,
           options: { headers: Record<string, string> },
         ) => Promise<TestWebSocket>;
-      }).injectWS("/ws/node", { headers: authHeaders });
+      }).injectWS("/ws/node", { headers: { authorization: "Bearer production-service-token" } });
       ws.send(JSON.stringify({ type: "node_register", node_id: "node-a" }));
       ws.send(JSON.stringify({
         type: "event",
@@ -404,7 +405,7 @@ describe("production live event fanout", () => {
     try {
       const catalog = await connectSse(
         `${application.app.listeningOrigin}/api/sessions/stream`,
-        { authorization: "Bearer production-service-token" },
+        await dashboardHeaders(minimalEnvironment()),
         catalogController.signal,
       );
       await catalog.next("session_list");
@@ -444,6 +445,7 @@ function createFakeSql(options: {
   const queries: string[] = [];
   const query = vi.fn(async (strings: TemplateStringsArray) => {
     const text = strings.join("?");
+    if (text.includes("FROM users")) return [dashboardAdmin];
     if (text.includes("FROM system_settings") && text.includes("model_catalog")) return [{ value: catalog.snapshot(), version: 1 }];
     queries.push(text.replace(/\s+/g, " ").trim());
     if (text.includes("SELECT session_type, review_required")) {
@@ -561,6 +563,7 @@ function minimalEnvironment(): Record<string, string> {
     HOST: "127.0.0.1",
     SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
     DATABASE_URL: "postgres://unused@localhost/unused",
+    LEGACY_SERVICE_ACCESS: "off",
     ENVIRONMENT: "production",
     DASHBOARD_DIR: fileURLToPath(new URL("./fixtures/dashboard-build", import.meta.url)),
     CORS_ALLOWED_ORIGINS: "http://127.0.0.1",

@@ -19,7 +19,7 @@ import { createLiveAuthenticatedUserResolvers } from "../../../orch-server-ts/sr
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 
 const now = "2026-10-02T00:00:00.000Z";
-const callerEmail = (id: string) => id === "limited" ? "limited@example.com" : id === "no-email" || id === "missing-session" ? undefined : "owner@example.com";
+const callerEmail = (id: string) => id === "other-caller" ? "other@example.com" : id === "limited" ? "limited@example.com" : id === "no-email" || id === "missing-session" ? undefined : "owner@example.com";
 
 // Reuses the in-memory repository contract in recurring-job-routes.test.ts. No live DB or node is used.
 function recurringFixture() {
@@ -100,11 +100,11 @@ export async function createClusterRoundtripFixture() {
   const snapshotService = new NodeSnapshotService({ registry });
   const nodes = { snapshotService, broadcaster: new InMemoryNodeStreamBroadcaster({ snapshotService }) };
   const folders = [{ id: "allowed-folder", parentId: null }, { id: "forbidden-folder", parentId: null }, { id: "inherited-folder", parentId: null }];
-  const jwt = { verifyToken: async () => null } as never;
-  const accessProvider = createLiveDashboardAccessProvider({ nodeCredentials: null, jwt, configProvider: { getConfig: async () => ({ auth_bearer_token: "service-token", environment: "production", google_client_id: "" }) } as never,
+  const jwt = { verifyToken: async (token: string) => token === "fixture-admin" ? { email: "owner@example.com" } : null } as never;
+  const accessProvider = createLiveDashboardAccessProvider({ nodeCredentials: null, jwt, configProvider: { getConfig: async () => ({ auth_bearer_token: "service-token", environment: "production", google_client_id: "", dashboard_admin_password: "fixture" }) } as never,
     repository: { findUserByEmail: async email => ({ email, isAdmin: email === "owner@example.com", allowedFolderIds: ["allowed-folder"] }) } });
   const access = createSessionResourceAccessProvider({ accessProvider, repository: { getSessionAccessRecord: async () => null, listFoldersForAccess: async () => folders } });
-  const readSession = vi.fn(async (id: string) => id === "missing-session" ? null : ({ folder_id: id === "limited" ? null : "inherited-folder" }));
+  const readSession = vi.fn(async (id: string) => id === "missing-session" ? null : ({ node_id: "worker-node", agent_id: "agent-q", folder_id: id === "limited" ? null : "inherited-folder" }));
   const boardItems: BoardItemRouteProvider = {
     listFolders: async () => folders,
     listBoardItems: async () => { throw new Error("unused listBoardItems"); },

@@ -1,3 +1,4 @@
+import { registerAdminSurfaces } from "../src/admin/admin_access.js";
 import { createHash } from "node:crypto";
 import Fastify, { type FastifyRequest } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -19,7 +20,7 @@ import { registerAdminSettingsRoutes } from "../src/admin/admin_settings_routes.
 import { createLiveAdminUsersRepository } from "../src/runtime/live_admin_users_route_provider.js";
 import { createLiveDashboardAccessProvider } from "../src/runtime/live_dashboard_access_provider.js";
 import { openIsolatedPostgres, type IsolatedPostgres } from "./isolated_postgres_harness.js";
-import { configWith } from "./orch_test_config.js";
+import { configWith as testConfig } from "./orch_test_config.js";
 
 vi.mock("../src/auth/oidc_client.js", async load => ({
   ...(await load<typeof import("../src/auth/oidc_client.js")>()),
@@ -168,7 +169,7 @@ describe("existing dashboard login and Pages", () => {
     } finally { await app.close(); }
   });
 
-  it("allows an existing non-admin to list Pages", async () => {
+  it("denies an existing non-admin access to Pages", async () => {
     const { setup, request, expected } = upgradeMatrix.pagesAndWorker;
     await database.sql`INSERT INTO users (email, is_admin) VALUES (${setup}, false) ON CONFLICT (email) DO NOTHING`;
     const configProvider = configWith({ jwt_secret: "test-secret", environment: "production", dashboard_admin_password: "password" });
@@ -179,12 +180,13 @@ describe("existing dashboard login and Pages", () => {
     const app = Fastify();
     registerProductionAuthGuard(app, { resolveTokenAccess: createLiveAuthTokenResolver({ configProvider, jwt, nodeCredentials: null }) });
     const service = { listPages: async () => ({ items: [{ id: expected }], next_cursor: null }) };
+    registerAdminSurfaces(app, { currentEmail: users.resolveEmail, isAdminEmail: async email => (await repository.findUserByEmail(email))?.isAdmin === true });
     registerPageBrowserRoutes(app, { service: service as never, reads: service as never, resolveUser: users.resolveUser });
     try {
       const cookie = `soul_dashboard_auth=${await jwt.issueToken({ email: setup })}`;
       const response = await app.inject({ method: "GET", url: request, headers: { cookie } });
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toMatchObject({ items: [{ id: expected }] });
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ detail: "Admin access required" });
     } finally { await app.close(); }
   });
 });
@@ -269,3 +271,7 @@ describe("existing non-admin folder access", () => {
     } finally { await app.close(); }
   });
 });
+
+function configWith(values: Record<string, unknown>) {
+  return testConfig({ ...values, legacy_service_access: "on" });
+}

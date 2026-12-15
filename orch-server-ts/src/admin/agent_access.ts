@@ -14,7 +14,7 @@ export function createAgentAccessProvider(options: {
       const sessionId = request.headers["x-soulstream-agent-session-id"];
       const verified = verifyServiceBearerAuthorization(request.headers.authorization, options.auth);
       if (typeof sessionId === "string" && sessionId.trim() && verified.ok && !verified.developmentBypass && !verified.principal) {
-        return (await options.resolveSessionOwner(sessionId.trim()))?.ownerEmail ?? `session:${sessionId.trim()}`;
+        return (await options.resolveSessionOwner(sessionId.trim()))?.ownerEmail ?? null;
       }
       return null;
     },

@@ -1,6 +1,6 @@
 import { isDirectHumanSessionInput } from "../cards/card_human_session_input.js";
 export { isDirectHumanSessionInput } from "../cards/card_human_session_input.js";
-import type { ServiceCaller } from "../auth/service_caller.js";
+import { isServiceCaller, type ServiceCaller } from "../auth/service_caller.js";
 import { randomUUID } from "node:crypto";
 
 import type { AttachmentPathBinding } from "@soulstream/wire-schema/attachments";
@@ -76,6 +76,7 @@ export type SessionActionInlineAttachmentUpload = (
 export type SessionActionCommandRouteOptions =
   SessionActionCommandDispatchOptions & {
     resolveCallerInfo?: SessionActionCallerInfoResolver;
+    isWorkerRelay?: (request: FastifyRequest) => boolean;
     admitAttachmentInput?: SessionActionAttachmentAdmission;
     uploadInlineAttachment?: SessionActionInlineAttachmentUpload;
     reviewAcknowledgeFallback?: SessionReviewAcknowledgeFallback;
@@ -330,7 +331,8 @@ export async function executeSessionIntervention(
   const admitted = await admitAttachmentInput(options, caller, payload.value);
   if ("response" in admitted) return admitted.response;
   await options.moveToPersistentRunNode?.(targetSessionId);
-  const durable = await admitDurableHumanIntervention(options, admitted.payload);
+  const workerRelay = !isServiceCaller(caller) && options.isWorkerRelay?.(caller) === true;
+  const durable = await admitDurableHumanIntervention(options, admitted.payload, workerRelay);
   if (durable.conflict) return { status: 409, body: { error: {
     code: "DELIVERY_IDENTITY_CONFLICT", message: `Delivery identity conflict: ${durable.deliveryId}`, deliveryId: durable.deliveryId,
   } } };

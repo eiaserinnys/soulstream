@@ -1,0 +1,82 @@
+import Fastify from "fastify";
+import { expect, it, vi } from "vitest";
+import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
+import * as executor from "../src/mcp/tool_executor.js";
+import type { McpHostOptions } from "../src/mcp/types.js";
+
+it.each(["on", "off"] as const)("binds the paired node and ignores caller claims (%s)", async legacyServiceAccess => {
+  const app = Fastify();
+  const execute = vi.spyOn(executor, "executeMcpTool").mockResolvedValue({ content: [] });
+  registerMcpHostRoutes(app, {
+    authBearerToken: "service",
+    legacyServiceAccess,
+    nodeCredentials: { resolve: (node_id: string) => ({ node_id }) },
+    cluster: { readSession: async () => ({ node_id: "local", agent_id: "worker" }) },
+    resolveSessionOwner: async () => ({ ownerEmail: "owner@example.com", callerInfo: {} }),
+  } as unknown as McpHostOptions);
+  const call = (token: string, restricted_messaging: boolean) =>
+    app.inject({
+      method: "POST",
+      url: "/api/mcp/host/list_folders",
+      headers: {
+        authorization: "Bearer " + token,
+        ...(token === "service" ? { "x-soulstream-agent-session-id": "s" } : {}),
+      },
+      payload: {
+        args: {},
+        context: {
+          principal: "internal",
+          node_id: "local",
+          caller_session_id: "s",
+          callerInfo: { email: "admin@example.com", restricted_messaging },
+          email: "admin@example.com",
+          restricted_messaging,
+        },
+      },
+    });
+  try {
+    expect((await call("service", false)).statusCode).toBe(403);
+    expect((await call("other", false)).statusCode).toBe(403);
+    expect(execute).not.toHaveBeenCalled();
+    for (const claim of [false, true]) expect((await call("local", claim)).statusCode).toBe(200);
+    const callers = execute.mock.calls.map((call) => call[3].callerInfo);
+    expect(callers[0]).toMatchObject({ email: "owner@example.com", source: "agent", agent_node: "local" });
+    expect(callers[1]).toEqual(callers[0]);
+  } finally {
+    execute.mockRestore();
+    await app.close();
+  }
+});
+
+it.each(["on", "off"] as const)("keeps body-bound calls under owner permissions (%s)", async legacyServiceAccess => {
+  const app = Fastify();
+  const resolveOwnerAccess = vi.fn(async () => ({ restricted: true, allowedFolderIds: [] }));
+  registerMcpHostRoutes(app, {
+    legacyServiceAccess, authBearerToken: "service",
+    nodeCredentials: { resolve: (token: string) => token === "paired" ? { node_id: "local" } : null },
+    cluster: {
+      nodes: { snapshotService: { listNodes: () => ({ nodes: [{ nodeId: "local" }] }) } },
+      readSession: async (id: string) => id === "s" ? { node_id: "local", agent_id: "agent" } : null,
+    },
+    resolveSessionOwner: async () => ({ ownerEmail: "member@example.com" }),
+    resolveOwnerAccess,
+  } as unknown as McpHostOptions);
+  const call = (id: unknown, token = "service") => app.inject({
+    method: "POST", url: "/api/mcp/host/list_nodes",
+    headers: { authorization: "Bearer " + token, "x-soulstream-node-id": "local" },
+    payload: { args: {}, context: { principal: "internal", node_id: "local", caller_session_id: id, legacySystem: true } },
+  });
+  try {
+    expect((await call("s")).json()).toMatchObject({ isError: true, content: [{ text: "Folder access denied" }] });
+    expect(resolveOwnerAccess).toHaveBeenCalledWith("member@example.com");
+    expect((await call("")).statusCode).toBe(403);
+    expect((await call("missing")).statusCode).toBe(403);
+    expect((await call(1)).statusCode).toBe(422);
+    for (const response of [await call(null), await call(undefined, "paired")]) {
+      if (legacyServiceAccess === "off") expect(response.statusCode).toBe(403);
+      else expect(response.json().structuredContent).toMatchObject({ nodes: [{ nodeId: "local" }] });
+    }
+  } finally {
+    await app.close();
+  }
+});

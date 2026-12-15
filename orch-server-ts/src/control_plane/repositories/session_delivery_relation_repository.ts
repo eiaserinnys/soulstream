@@ -38,6 +38,7 @@ export { compareRuntimeFollowupCandidates } from
 export async function registerSessionDelivery(
   sql: SqlClient,
   params: RegisterSessionDeliveryRequest,
+  authenticatedWorkerDelivery = false,
 ): Promise<RegisterSessionDeliveryResult> {
   return await withTransaction(sql, async (transaction) => {
     const runtimeFollowup = readRuntimeFollowupCandidate(params);
@@ -51,8 +52,15 @@ export async function registerSessionDelivery(
     const caller = params.payload.caller_info;
     if (params.intent === "human_live_steer" && params.source === "user_message"
       && isRecord(caller) && caller.source === "agent") {
-      await assertMessageRecipient(transaction, caller.caller_session_id,
-        params.targetSessionId, caller.restricted_messaging === true);
+      // Re-evaluate the relationship from stored identities, independent of forwarded flags.
+      const sender = typeof caller.caller_session_id === "string" ? caller.caller_session_id : null;
+      const [owner] = await transaction<{ allowed: boolean }[]>
+        `SELECT (u.is_admin OR u.id = target.created_by_user_id) AS allowed
+         FROM sessions source JOIN users u ON u.id=source.created_by_user_id AND NOT u.disabled
+         JOIN sessions target ON target.session_id=${params.targetSessionId}
+         WHERE source.session_id=${sender}`;
+      const restricted = !owner?.allowed || (authenticatedWorkerDelivery && caller.restricted_messaging === true);
+      await assertMessageRecipient(transaction, owner ? sender : null, params.targetSessionId, restricted);
     }
     let consumption: SessionDeliveryRelationConsumptionRow | undefined;
     if (isChildCompletionRelation(params)) {

@@ -169,7 +169,7 @@ describe("MCP central agent identity", () => {
     const app = createApp({ config, mcpCentralRoutes: { service: fakeService() as never, provider } });
     try {
       for (const [authorization, id, expected] of [
-        ["Bearer fake-secret-service", "admin", 200], ["Bearer fake-secret-service", "user", 200], ["Bearer fake-secret-service", "missing", 200],
+        ["Bearer fake-secret-service", "admin", 200], ["Bearer fake-secret-service", "user", 403], ["Bearer fake-secret-service", "missing", 401],
         ["Bearer fake-secret-service", undefined, 401], ["Bearer fake-secret-wrong", "admin", 401],
       ] as const) {
         const response = await app.inject({ method: "PUT", url: "/api/mcp/managed-nodes/n", headers: { authorization, ...(id ? { "x-soulstream-agent-session-id": id } : {}) } });

@@ -1,3 +1,4 @@
+import { ownerScope } from "./owner_access.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { mcpToolDefinitions, recurringJobTools, LIVE_CARD_RESOURCE, errorResult, callWithReferenceTranslation } from "@soulstream/mcp-contract";
 import { isBoardFolderAllowed, normalizeBoardAccess } from "../board/board_access.js";
@@ -33,7 +34,7 @@ export function buildExternalMcpServer(options: McpHostOptions, context: McpCall
     const config = definition.name in recurringJobTools
       ? { ...definition.config, inputSchema: Object.fromEntries(Object.entries(inputSchema).filter(([key]) => key !== "caller_session_id")) }
       : externalInputSchema ? { ...definition.config, inputSchema: externalInputSchema } : definition.config;
-    server.registerTool(definition.name, config, args => callWithReferenceTranslation(args, refs => resolveReferencesForExternal(options, refs),
+    server.registerTool(definition.name, config, args => callWithReferenceTranslation(args, async refs => resolveReferencesForExternal(await ownerScope(options, context), refs),
       translated => executeMcpTool(options, definition.name, translated, context)));
   }
   server.registerResource("soulstream-live-cards", LIVE_CARD_RESOURCE, {}, async () => ({ contents: [{

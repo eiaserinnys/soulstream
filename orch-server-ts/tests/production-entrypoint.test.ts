@@ -159,7 +159,7 @@ describe("production orchestrator entrypoint", () => {
     const statisticsDay = await application.app.inject({
       method: "GET",
       url: "/api/session-statistics/days/2000-01-01?period=week&anchor=2000-01-01",
-      headers: { authorization: "Bearer production-service-token" },
+      headers: { cookie: `${AUTH_COOKIE_NAME}=${jwtToken}` },
     });
     expect(statisticsDay.statusCode).toBe(200);
 
@@ -491,6 +491,7 @@ function minimalEnvironment(): Record<string, string> {
     HOST: "127.0.0.1",
     SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
     DATABASE_URL: "postgres://unused@localhost/unused",
+    LEGACY_SERVICE_ACCESS: "off",
     ENVIRONMENT: "production",
     DASHBOARD_DIR: fileURLToPath(new URL("./fixtures/dashboard-build", import.meta.url)),
     CORS_ALLOWED_ORIGINS: "http://127.0.0.1",

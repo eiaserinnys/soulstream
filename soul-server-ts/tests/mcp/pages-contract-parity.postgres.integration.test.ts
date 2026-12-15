@@ -1,3 +1,4 @@
+import { workerSessionFixture } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyRequest } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -83,7 +84,7 @@ describe("pages/live/skills MCP host roundtrip", () => {
     skillOptions = { enabled: true, serverUrl: "https://atom.test", apiKey: "atom", nodeId: "", typesafeApiKey: "typesafe", logger: { warn: vi.fn() }, httpClient: createLiveAtomHttpClient({ fetch: async (url, init) => fakeFetch(url, init) }) };
     app = Fastify();
     app.addHook("onRequest", async (request: FastifyRequest) => { if (request.url.startsWith("/api/mcp/host/")) hostCalls++; });
-    registerMcpHostRoutes(app, { authBearerToken: "token", pages: pageOptions, skills: skillOptions, cards, folders: {} } as never);
+    registerMcpHostRoutes(app, { ...workerSessionFixture("test"), authBearerToken: "token", pages: pageOptions, skills: skillOptions, cards, folders: {} } as never);
     const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const orch = { baseUrl, headers: { authorization: "Bearer token" } };
     const logger = { warn: vi.fn() } as never;

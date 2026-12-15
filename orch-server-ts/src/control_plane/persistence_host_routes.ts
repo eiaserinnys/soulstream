@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
-import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
+import { isWorkerRequest, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
 import type { NodeCredentialResolver } from "../node_credentials/types.js";
 import type { PersistenceHostRepositories } from "./persistence_host_runtime.js";
 import { transitionSessionRejection } from "./persistence_host_transition_guard.js";
@@ -227,6 +227,11 @@ function registerDomain(
       if (!args) {
         return sendTimed(request, reply, timing, 422, () =>
           errorReply(reply, 422, "INVALID_HOST_REQUEST", "retry delay must be a duration or absolute instant"));
+      }
+      if (domain === "session-deliveries" && request.params.operation === "register") {
+        // Only the transport can supply the worker provenance argument.
+        args.splice(1);
+        if (!authorization.developmentBypass && (authorization.principal || isWorkerRequest(request.headers, authorization))) args.push(true);
       }
       const routedArgs = request.params.operation === "claim_queued_after_node_restart"
         ? withRestartClaimCutoff(args, options.nodeConnectedAtMs)

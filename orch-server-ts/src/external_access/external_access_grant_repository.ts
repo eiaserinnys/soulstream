@@ -427,7 +427,6 @@ export class ExternalAccessGrantRepository {
       await this.options.requireSessionAccess({
         request: SERVICE_CALLER,
         sessionId: grant.target_session_id,
-        // Without the email the service-token path is unrestricted (design 2.1).
         accessEmail: grant.owner_email,
       });
     } catch (error) {

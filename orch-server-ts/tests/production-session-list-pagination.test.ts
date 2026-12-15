@@ -1,3 +1,4 @@
+import { dashboardAdmin, dashboardHeaders } from "./helpers/dashboard-member-fixture.js";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
@@ -223,6 +224,7 @@ async function createProductionHarness() {
   }));
   const query = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join("?").replace(/\s+/g, " ").trim();
+    if (text.includes("FROM users")) return [dashboardAdmin];
     if (text.includes("FROM system_settings") && text.includes("model_catalog")) return [{ value: catalog.snapshot(), version: 1 }];
     calls.push({ text, values });
     if (text.includes("s.review_state")) {
@@ -284,7 +286,7 @@ async function createProductionHarness() {
   return {
     application,
     calls,
-    authHeaders: { authorization: "Bearer production-service-token" },
+    authHeaders: await dashboardHeaders(minimalEnvironment()),
   };
 }
 
@@ -405,6 +407,7 @@ function minimalEnvironment(): Record<string, string> {
     HOST: "127.0.0.1",
     SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
     DATABASE_URL: "postgres://unused@localhost/unused",
+    LEGACY_SERVICE_ACCESS: "off",
     ENVIRONMENT: "production",
     DASHBOARD_DIR: fileURLToPath(new URL("./fixtures/dashboard-build", import.meta.url)),
     CORS_ALLOWED_ORIGINS: "http://127.0.0.1",

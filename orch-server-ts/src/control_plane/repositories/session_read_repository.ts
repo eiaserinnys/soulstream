@@ -195,6 +195,7 @@ export class SessionReadRepository {
     search?: string | null;
     limit: number;
     offset: number;
+    allowedFolderIds?: readonly string[];
     folderId?: string | null;
     nodeId?: string | null;
     period?: SessionReadPeriod;
@@ -232,6 +233,7 @@ export class SessionReadRepository {
               ${params.folderId ?? null}::text IS NULL
               OR s.folder_id = ${params.folderId ?? null}
             )
+            AND (${params.allowedFolderIds ?? null}::text[] IS NULL OR COALESCE(s.folder_id,'') = ANY(${params.allowedFolderIds ?? null}::text[]))
             AND (
               ${params.nodeId ?? null}::text IS NULL
               OR s.node_id = ${params.nodeId ?? null}
@@ -306,6 +308,7 @@ export class SessionReadRepository {
             ${params.folderId ?? null}::text IS NULL
             OR s.folder_id = ${params.folderId ?? null}
           )
+          AND (${params.allowedFolderIds ?? null}::text[] IS NULL OR COALESCE(s.folder_id,'') = ANY(${params.allowedFolderIds ?? null}::text[]))
           AND (
             ${params.nodeId ?? null}::text IS NULL
             OR s.node_id = ${params.nodeId ?? null}

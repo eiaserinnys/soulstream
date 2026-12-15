@@ -145,3 +145,11 @@ Stop the upgrade on any error. Test the archive by restoring it into an empty is
 For rollback, stop services, recreate an empty database and run
 `pg_restore --exit-on-error --no-owner -d soulstream "$BACKUP_DIR/pre-020.dump"`.
 Use the database owner and recreate required extensions and grants as appropriate. Restoring the snapshot discards later writes. Have Haniel run the failed upgrade's recovery phase for `database-release.json`, then preflight before starting the prior version. Verify ledger head 019, user UUIDs, linked identities, exact folder lists, effective session and automation owners, and foreign keys. Check admin login and verify that a restricted account can see an allowed folder and gets HTTP 403 for an excluded folder.
+
+## Temporary service-token access
+
+**Before a Haniel or manual deployment**, set `LEGACY_SERVICE_ACCESS=on` or `LEGACY_SERVICE_ACCESS=off` in the central server’s `.env.orch`. These deployment paths do not add the key. The orchestrator refuses to start if the key is missing or its value is anything other than `on` or `off`.
+
+The Linux and Windows installers write `off` for a fresh install. When you rerun the installer to upgrade an existing installation, it adds `on` only if the key is missing from the existing `.env.orch`. It preserves an existing value.
+
+Choose `off` to require session or owner authorization for folder access. Choose `on` to preserve legacy service calls without a session. **With `on`, anyone holding the shared service token, including workers, can reach every folder.** Node credentials retain their route restrictions. Requests with a session header or an MCP caller session still require session validation. Restart the orchestrator after changing the setting. Unit 18 removes this setting.

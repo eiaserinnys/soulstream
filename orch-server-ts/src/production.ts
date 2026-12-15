@@ -1,3 +1,4 @@
+import { createTurnAccess, requireTurn } from "./session/turn_access.js";
 import { InstallationSettings } from "./settings/installation_settings.js";
 import { ModelCatalogSettings } from "./settings/model_catalog_settings.js";
 import { isDirectHumanSessionInput, recordDirectHumanSessionInput } from "./cards/card_human_session_input.js";
@@ -23,7 +24,7 @@ import { closeNodeSocketsForHandover } from "./websocket_plugin.js";
 import { createConversationMessagePorts } from "./conversation/conversation_message_ports.js";
 import { ConversationService } from "./conversation/conversation_service.js";
 import { ConversationCatalog } from "./conversation/conversation_catalog.js";
-import { verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
+import { isWorkerRequest, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
 import { SqlOwnedAgentRepository } from "./owned-agents/repository.js";
 import type { PublishPersistentReports } from "./session/persistent_report_service.js";
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
@@ -33,7 +34,6 @@ import { createUserEmailRepository } from "./auth/user_email_repository.js";
 import { ExternalEventsService, credentialOwner } from "./external_events/service.js";
 import type { McpHostOptions } from "./mcp/types.js";
 import {DashboardBuildInfo,OrchestratorLifecycle} from "./runtime/orchestrator_lifecycle.js";
-import { serviceTokenAccessWithoutEmail } from "./runtime/live_dashboard_access_provider.js";
 import { createLiveAtomHttpClient } from "./runtime/live_atom_route_provider.js";
 import type { SqlClient } from "./control_plane/control_plane_types.js";
 // 500줄 예외: 프로덕션 composition root의 단일 조립 순서를 한 파일에서 검증한다.
@@ -966,7 +966,7 @@ export async function createLiveProductionApplication(
   const cardExecutionOwnerResolver = new FolderContentSqlResolver(sqlResolver);
   const cardExecutionOwnerRepository = new CardDispatchRepository(() => cardExecutionOwnerResolver.resolveSql());
   const resolveSessionOwner = createSessionOwnerResolver({
-    findOwnerEmail: async id => (await (await sqlResolver.resolveSql())<{email:string}[]>`SELECT email FROM users WHERE id=${id}`)[0]?.email ?? null,
+    findOwnerEmail: async id => (await (await sqlResolver.resolveSql())<{email:string}[]>`SELECT email FROM users WHERE id=${id} AND NOT disabled`)[0]?.email ?? null,
     getSession: async id => (await persistenceRepositoryProvider()).sessionReads.getSession(id),
     findUserByEmail: dbCatalogRepository.adminUsersRepository.findUserByEmail,
     resolveOwnerAlias: createUserEmailRepository(sqlResolver).resolveOwnerEmail,
@@ -1079,6 +1079,10 @@ export async function createLiveProductionApplication(
   // Fail closed: without the user authorizer, the session access provider, or the
   // public origin, neither the store nor the management routes are created.
   const accessLinkSessionAccess = providers.sessionCatalogRoutes.accessProvider;
+  const requireGrantAccess: SessionRequestAccessGuard["requireSessionAccess"] = async input => {
+    const access = await accessLinkSessionAccess!.resolveAccess(input);
+    await requireTurn(access, (await persistenceRepositoryProvider()).sessionReads, input.sessionId);
+  };
   const accessLinkAuthorizeUser = providers.authRoutes.authorizeUser;
   const accessLinkPublicUrl = config.soulstream_public_url?.trim() ?? "";
   const externalAccessGrants =
@@ -1088,7 +1092,7 @@ export async function createLiveProductionApplication(
       ? new ExternalAccessGrantRepository({
           sql: productionSql,
           authorizeUser: accessLinkAuthorizeUser,
-          requireSessionAccess: accessLinkSessionAccess.requireSessionAccess,
+          requireSessionAccess: requireGrantAccess,
         })
       : undefined;
   // Shared with the #1457 /x surface: one token bucket and one admission
@@ -1127,7 +1131,7 @@ export async function createLiveProductionApplication(
     : {
         grants: externalAccessGrants,
         requests: externalInputService,
-        requireSessionAccess: accessLinkSessionAccess.requireSessionAccess,
+        requireSessionAccess: requireGrantAccess,
         publicUrl: accessLinkPublicUrl,
       };
   const outboundWebhookManagement = {
@@ -1163,7 +1167,7 @@ export async function createLiveProductionApplication(
       accessLinkRoutes: {
         currentEmail: providers.adminUsersRoutes.provider.currentEmail,
         grants: externalAccessGrants,
-        requireSessionAccess: accessLinkSessionAccess.requireSessionAccess,
+        requireSessionAccess: requireGrantAccess,
         publicUrl: accessLinkPublicUrl,
       },
     }),
@@ -1299,7 +1303,15 @@ export async function createLiveProductionApplication(
       check: createR2StorageResolver(resolveSqlClient).check,
     },
     recurringJobRoutes: recurringJobWiring.routes,
-    recurringJobHostRoutes: recurringJobWiring.hostRoutes,
+    recurringJobHostRoutes: {
+      ...recurringJobWiring.hostRoutes,
+      resolveActor: async (id, node) => {
+        const session = await (await persistenceRepositoryProvider()).sessionReads.getSession(id);
+        if (!session || session.node_id !== node) return null;
+        const owner = await resolveSessionOwner(id);
+        return owner && {actorId:id, ownerEmail:owner.ownerEmail, callerInfo:owner.callerInfo, source:"agent"};
+      },
+    },
     skillGuidesRoutes: {
       store: new SkillLintReportStore(resolveSqlClient),
       skills: mcpSkills,
@@ -1783,7 +1795,7 @@ export async function replayPendingImmediateDeliveriesForNode(input: {
 export function recurringSessionCreateInput(
   job: Pick<
     RecurringJob,
-    "jobId" | "prompt" | "nodeId" | "agentId" | "modelPreset" | "modelPresetFallbacks" | "folderId" | "executionCaller"
+    "jobId" | "prompt" | "nodeId" | "agentId" | "modelPreset" | "modelPresetFallbacks" | "folderId" | "executionCaller" | "ownerEmail"
   >,
   run: Pick<RecurringJobRun, "runId" | "sessionId">,
 ): CreateRecurringSessionInput {
@@ -1797,6 +1809,7 @@ export function recurringSessionCreateInput(
     folderId: job.folderId,
     callerInfo: {
       ...job.executionCaller,
+      email: job.ownerEmail,
       scheduled_by: "recurring_job",
       recurring_job_id: job.jobId,
       recurring_run_id: run.runId,
@@ -1967,13 +1980,21 @@ export function buildProductionRouteOptions({
   if (sessionAccessProvider === undefined) {
     throw new Error("session access provider is required for persistent session settings routes");
   }
-  // Session HTTP routes run the folder ACL for user identities only. A shared
-  // service token or node credential is a service caller even when the body
-  // carries a user email (task completion notifications do this), and the
-  // dashboard access provider would otherwise resolve that email to a user ACL.
+  const turnAccess = createTurnAccess({
+    legacyServiceAccess: config.legacyServiceAccess,
+    auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
+    read: async () => (await persistenceRepositoryProvider()).sessionReads,
+    access: sessionAccessProvider,
+    resolveOwner: resolveMcpSessionOwner,
+  });
   const sessionRequestAccess: SessionRequestAccessGuard = {
     async requireSessionAccess(input) {
       if (isServiceCaller(input.request)) return;
+      const route = input.request.routeOptions?.url ?? "";
+      if (input.request.method === "POST" && /\/(intervene|message|messages|respond|interrupt)$/.test(route)) {
+        await turnAccess(input.request, input.sessionId, route.endsWith("/interrupt"));
+        return;
+      }
       const service = verifyServiceBearerAuthorization(
         input.request.headers.authorization,
         {
@@ -2077,6 +2098,8 @@ export function buildProductionRouteOptions({
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
+        legacyServiceAccess: config.legacyServiceAccess,
+        resolveOwnerAccess: accessEmail => sessionAccessProvider.resolveAccess({ request: SERVICE_CALLER, accessEmail }),
         systemTimezone,
         ...(conversationSql === undefined ? {} : {
           externalAccess: {
@@ -2093,7 +2116,7 @@ export function buildProductionRouteOptions({
         nodeCredentials,
         ...(nodePairing ? { nodePairing } : {}),
         ...(mcpSkills ? { skills: mcpSkills } : {}),
-        cards: { cardServiceProvider, provider: providers.folderRoutes.provider, resolveAccess: serviceTokenAccessWithoutEmail,
+        cards: { cardServiceProvider, provider: providers.folderRoutes.provider, resolveAccess: () => { throw new Error("MCP owner required"); },
           ...(cardExecutionServiceProvider ? { cardExecutionServiceProvider } : {}),
           ...(workDispatchServiceProvider ? { workDispatchServiceProvider } : {}) },
         cluster: {
@@ -2126,7 +2149,7 @@ export function buildProductionRouteOptions({
           archiveThaw,
           cogito: providers.cogitoRoutes,
           catalogProvider: providers.sessionCatalogRoutes.provider,
-          resolveAccess: serviceTokenAccessWithoutEmail,
+          resolveAccess: () => { throw new Error("MCP owner required"); },
           broadcastRename: sessionId => broadcastTargetedSessionCatalogDelta(
             {
               listFolders: () => providers.folderRoutes.provider.listFolders(),
@@ -2148,6 +2171,31 @@ export function buildProductionRouteOptions({
     } : {}),
     folderRoutes: {
       ...providers.folderRoutes,
+      accessProvider: {
+        async resolveAccess(request) {
+          const id = request.headers["x-soulstream-agent-session-id"];
+          if (request.method === "GET" && request.routeOptions.url === "/api/cards/:id" && typeof id === "string" && id.trim()) {
+            const auth = verifyServiceBearerAuthorization(request.headers.authorization, {
+              configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+            });
+            if (auth.ok && !auth.developmentBypass) {
+              const sessionId = id.trim();
+              if (auth.principal && (await (await persistenceRepositoryProvider()).sessionReads.getSession(sessionId))?.node_id !== auth.principal.node_id)
+                return { restricted: true, allowedFolderIds: [] };
+              const owner = await resolveMcpSessionOwner?.(sessionId);
+              if (!owner) return { restricted: true, allowedFolderIds: [] };
+              return sessionAccessProvider.resolveAccess({ request: SERVICE_CALLER, accessEmail: owner.ownerEmail });
+            }
+          }
+          return providers.folderRoutes.accessProvider.resolveAccess(request);
+        },
+      },
+      ...(conversationSql && { questionAccess: async (request, cardId, questionId) => {
+        const [question] = await conversationSql<{session_id:string|null}[]>
+          `SELECT session_id FROM card_questions WHERE card_id=${cardId} AND id=${questionId}`;
+        if (!question?.session_id) return null;
+        return turnAccess(request, question.session_id);
+      } }),
       nodeCredentials,
       ...(cardExecutionServiceProvider ? {cardExecutionServiceProvider} : {}),
       ...(cardServiceProvider ? { cardServiceProvider } : {}),
@@ -2220,6 +2268,10 @@ export function buildProductionRouteOptions({
       onSessionDeliveryFailed: sessionDeliveryFailedBroadcaster(runtime.sessionBroadcaster),
     },
     sessionActionCommandRoutes: {
+      isWorkerRelay: request => request.routeOptions.url === "/api/sessions/:session_id/intervene" &&
+        isWorkerRequest(request.headers, verifyServiceBearerAuthorization(request.headers.authorization, {
+          configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials,
+        })),
       ...providers.runtime.sessionActionCommandRoutes,
       accessProvider: sessionRequestAccess,
       ...(uploadInlineAttachment === undefined ? {} : { uploadInlineAttachment }),

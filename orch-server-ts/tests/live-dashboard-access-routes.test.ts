@@ -25,13 +25,15 @@ const folders = [
 ];
 
 describe("live dashboard access provider route wiring", () => {
-  it("filters folder list and payload through service token access_email", async () => {
+  it("filters by authenticated identity and denies bare service access", async () => {
     const { app } = createRouteApp();
 
+    const bare = await app.inject({ url: "/api/folders?access_email=admin@example.com", headers: { authorization: "Bearer service-token" } });
+    expect(bare.json()).toMatchObject({ folders: [], sessions: {}, access: { restricted: true, allowedFolderIds: [] } });
     const unrestricted = await app.inject({
       method: "GET",
       url: "/api/folders",
-      headers: { authorization: "Bearer service-token" },
+      headers: { cookie: `${AUTH_COOKIE_NAME}=admin-token` },
     });
     expect(unrestricted.statusCode).toBe(200);
     expect(unrestricted.json()).toMatchObject({
@@ -42,8 +44,8 @@ describe("live dashboard access provider route wiring", () => {
 
     const restricted = await app.inject({
       method: "GET",
-      url: "/api/folders?access_email=restricted@example.com",
-      headers: { authorization: "Bearer service-token" },
+      url: "/api/folders",
+      headers: { cookie: `${AUTH_COOKIE_NAME}=restricted-token` },
     });
     expect(restricted.statusCode).toBe(200);
     expect(restricted.json()).toMatchObject({

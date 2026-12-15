@@ -14,6 +14,7 @@ describe("list_sessions backend", () => {
       { ...row, session_id: "unknown", model_preset: "unknown-preset" },
     ];
     const options = {
+      cards: { resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) },
       sessions: { repositoryProvider: async () => ({ sessionReads: {
         listSessionsSummary: async () => ({ sessions, total: sessions.length }),
       } }) },

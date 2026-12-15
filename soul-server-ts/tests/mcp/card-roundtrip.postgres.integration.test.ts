@@ -1,4 +1,4 @@
-import { unusedClusterDependencies } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
+import { workerSessionFixture } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CardControlPlaneService } from "../../../orch-server-ts/src/cards/card_control_plane_service.js";
@@ -16,7 +16,7 @@ import { callThroughMcpClient, createResultSerializer } from "../helpers/mcp_rou
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 import { createInventoryMcpServer } from "../../src/mcp/tool_access.js";
 import { registerCardTools } from "../../src/mcp/tools/card_tools.js";
-import { createLiveDashboardAccessProvider, serviceTokenAccessWithoutEmail } from "../../../orch-server-ts/src/runtime/live_dashboard_access_provider.js";
+import { createLiveDashboardAccessProvider } from "../../../orch-server-ts/src/runtime/live_dashboard_access_provider.js";
 
 const context: McpRequestContext = { callerSessionId: "header-session" };
 const status = { card_id: "card-1", expected_version: 1, idempotency_key: "status-key" };
@@ -78,8 +78,8 @@ describe("card orchestrator MCP roundtrip", () => {
     // The folder host route is where the worker's number lookup lands; sessions back get_session_summary.
     registerFolderControlPlaneHostRoute(app, { nodeCredentials: null, authBearerToken: options.authBearerToken,
       serviceProvider: async () => ({}) as never, cardServiceProvider: async () => cards });
-    registerMcpHostRoutes(app, { ...unusedClusterDependencies, board: undefined as never, nodeCredentials: null, authBearerToken: options.authBearerToken,
-      cards: { ...options, resolveAccess: serviceTokenAccessWithoutEmail }, folders: {
+    registerMcpHostRoutes(app, { ...workerSessionFixture("test-node"), board: undefined as never, nodeCredentials: null, authBearerToken: options.authBearerToken,
+      cards: { ...options, resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) }, folders: {
       nodeCredentials: null, authBearerToken: options.authBearerToken, serviceProvider: async () => { throw new Error("unused folder host"); },
     }, sessions: { repositoryProvider: async () => ({
       sessionReads: { getSession: async (id: string) => (await h.sql`SELECT * FROM sessions WHERE session_id=${id}`)[0] ?? null },

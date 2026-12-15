@@ -30,6 +30,8 @@ import type {
 } from "../node/event_ingress_delivery_latency.js";
 
 export interface McpCallContext {
+  /** Assigned only by the authenticated host, never parsed from tool arguments. */
+  legacySystem?: true;
   signal?: AbortSignal;
   principal: "internal" | "external";
   callerSessionId: string | null;
@@ -42,8 +44,11 @@ export interface McpCallContext {
 }
 
 export interface McpHostOptions {
+  legacyServiceAccess?: "on" | "off";
   systemTimezone?: () => string;
   app?: import("fastify").FastifyInstance;
+  resolveOwnerAccess?: (email: string) => Promise<BoardAccess>;
+  isAdminEmail?: import("../admin/admin_access.js").AdminAccessProvider["isAdminEmail"];
   resolveSessionOwner?: import("../session/session_owner.js").SessionOwnerResolver;
   ownedAgents?: import("../owned-agents/service.js").OwnedAgentService;
   sessionMessages?: SessionActionCommandRouteOptions;
@@ -82,7 +87,7 @@ export interface McpHostOptions {
     };
     cogito: CogitoRouteOptions;
     sessions: SessionCommandRouteOptions;
-    readSession(sessionId: string): Promise<{ folder_id?: string | null } | null>;
+    readSession(sessionId: string): Promise<{ folder_id?: string | null; node_id?: string | null; agent_id?: string | null } | null>;
     /** event ingress 읽기 전용 조회 도구의 자리. 없는 host는 그 도구에서만 오류를 낸다. */
     eventIngress?: {
       listDeadLetters(input: EventIngressDeadLetterListInput): Promise<EventIngressDeadLetterListResult>;

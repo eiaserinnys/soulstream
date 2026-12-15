@@ -21,7 +21,7 @@ interface ResolutionInput {
   notify(message: string): void;
 }
 
-export function useProjectFolderController() {
+export function useProjectFolderController(showPlanner = true) {
   const { t } = useTranslation();
   const [resolution, setResolution] = useState<ProjectFolderResolution>({
     status: "idle",
@@ -34,6 +34,10 @@ export function useProjectFolderController() {
 
   const resolveFolder = useCallback(async (input: ResolutionInput) => {
     const generation = ++requestGeneration.current;
+    if (!showPlanner) {
+      setResolution({ status: "ready", folderId: input.folder.id, project: null, message: null });
+      return;
+    }
     setResolution({ status: "loading", folderId: input.folder.id, project: null, message: null });
     try {
       const project = await resolveProjectPage(input.api, input.folder, input.knownPages);
@@ -50,7 +54,7 @@ export function useProjectFolderController() {
       });
       input.notify(t("folders.errors.openFolder"));
     }
-  }, [t]);
+  }, [t, showPlanner]);
 
   const openFolder = useCallback(async (
     api: PageApiClient,

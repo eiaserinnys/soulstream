@@ -199,3 +199,22 @@ elif [[ "$1" == up ]]; then
   assert.throws(()=>statSync(readFileSync(state,'utf8')));
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
+
+test('legacy service access is orch-only and preserves the installed choice', () => {
+ const dir=mkdtempSync(join(tmpdir(),'install-legacy-')), home=join(dir,'home'), root=join(home,'soulstream');
+ try {
+  const fake=prepareRoot(dir,root), orch=join(root,'.env.orch'), worker=join(root,'.env.soul-server-ts');
+  const check=(value,upgrade=false)=>{
+   const run=render(home,root,'codex',fake);
+   assert.equal(run.status,0,run.stderr);
+   assert.equal(env(orch).LEGACY_SERVICE_ACCESS,value);
+   assert.equal(env(worker).LEGACY_SERVICE_ACCESS,undefined);
+   assert.equal(run.stdout.includes('Legacy service-token access is on until unit 18'),upgrade);
+  };
+  check('off');
+  check('off');
+  writeFileSync(orch,readFileSync(orch,'utf8').replace(/^LEGACY_SERVICE_ACCESS=.*\n/m,''));
+  check('on',true);
+  check('on');
+ } finally { rmSync(dir,{recursive:true,force:true}); }
+});

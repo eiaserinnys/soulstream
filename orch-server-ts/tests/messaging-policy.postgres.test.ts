@@ -23,6 +23,8 @@ const logger = createLogger("silent");
 
 beforeAll(async () => {
   db = await openIsolatedPostgres();
+  await db.sql`INSERT INTO users(email,is_admin) VALUES ('admin@example.test',true)`;
+  await db.sql`INSERT INTO users(email) VALUES ('restricted@example.test')`;
   await db.sql`INSERT INTO folders(id,name) VALUES ('messaging','Messaging')`;
   await db.sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,metadata,caller_session_id)
     VALUES ('parent','messaging','node-a','worker','running','[]',NULL),
@@ -33,6 +35,9 @@ beforeAll(async () => {
            ('persistent','messaging','node-b','worker','running','[{"type":"persistent_session","value":{"enabled":true}}]',NULL),
            ('disabled','messaging','node-b','worker','running','[{"type":"persistent_session","value":{"enabled":false}}]',NULL),
            ('coordinator','messaging','node-b','worker','running','[{"type":"persistent_session","value":{"enabled":true}}]',NULL)`;
+  await db.sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,metadata,caller_session_id,created_by_user_id)
+    SELECT 'restricted-sender','messaging','node-a','worker','running','[]','parent',id FROM users WHERE email='restricted@example.test'`;
+  await db.sql`UPDATE sessions SET caller_session_id='restricted-sender' WHERE session_id='sender'`;
 }, 90_000);
 
 afterAll(async () => db?.cleanup());
@@ -54,19 +59,19 @@ async function startOrchestrator(cards: CardControlPlaneService) {
     nodeCredentials: null,
   });
   const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
-  const connectNode = () => new SessionDeliveryHostClient({
-    orch: { baseUrl, headers: { authorization: "Bearer test-token" } },
+  const connectNode = (worker = true) => new SessionDeliveryHostClient({
+    orch: { baseUrl, headers: { authorization: "Bearer test-token", ...(worker ? { "x-soulstream-node-id": "node-a" } : {}) } },
     logger,
   });
   return { app, baseUrl, connectNode };
 }
 
-function send(node: SessionDeliveryHostClient, recipient: string, restricted = false) {
+function send(node: SessionDeliveryHostClient, recipient: string, restricted = false, sender = "sender") {
   const id = randomUUID();
   return node.register({
     deliveryId: id, targetSessionId: recipient, relationKey: `user_message:${recipient}:${id}`,
     completionId: `message:${id}`, intent: "human_live_steer", source: "user_message", payloadHash: id,
-    payload: { text: "hello", caller_info: { source: "agent", caller_session_id: "sender", restricted_messaging: restricted } },
+    payload: { text: "hello", caller_info: { source: "agent", caller_session_id: sender, restricted_messaging: restricted } },
   });
 }
 
@@ -86,6 +91,9 @@ it("keeps open sends, checks connected recipients and link editors, and persists
     const node = first.connectNode();
     await expect(send(node, "unrelated")).resolves.toMatchObject({ inserted: true });
     await expect(send(node, "unrelated", true)).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
+    await expect(send(node, "unrelated", false, "restricted-sender")).rejects.toMatchObject({ code: "MCP_POLICY_DENIED" });
+    await expect(send(node, "parent", false, "restricted-sender")).resolves.toMatchObject({ inserted: true });
+    await expect(send(first.connectNode(false), "persistent", true)).resolves.toMatchObject({ inserted: true });
     await db.sql`INSERT INTO system_settings(setting_key,value,updated_by)
       VALUES ('messaging_policy','{"mode":"connected"}','test'),
              ('coordinator','{"session_id":"coordinator"}','test')`;

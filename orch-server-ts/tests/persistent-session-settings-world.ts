@@ -8,7 +8,7 @@ import { ModelPresetAvailabilityService } from "../src/model/model_preset_availa
 import { PersistentSessionSettingsService } from "../src/session/persistent_session_settings_service.js";
 import { registerPersistentSessionSettingsRoutes } from "../src/session/persistent_session_settings_routes.js";
 import { executeCreateSessionRoute } from "../src/session/session_command_routes.js";
-import { SessionResourceAccessError } from "../src/session/session_resource_access.js";
+import { SessionResourceAccessError, type SessionResourceAccessProvider } from "../src/session/session_resource_access.js";
 import { createHarnessCore } from "./session-action-command-test-helpers.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
 
@@ -43,6 +43,7 @@ export function createPersistentSettingsState(): PersistentSettingsState {
 export async function buildPersistentSettingsApp(
   sql: ReturnType<typeof postgres>,
   state: PersistentSettingsState,
+  access?: SessionResourceAccessProvider,
 ): Promise<FastifyInstance> {
   const { metadataWrites, failOnce, createdByRuntime, tasks } = state;
     const worker = await loadWorker();
@@ -164,7 +165,7 @@ export async function buildPersistentSettingsApp(
     const service = new PersistentSessionSettingsService({ defaultExecutionNodeId:()=>"node-a", connectedNodeIds: () => ["node-m"],
       modelCatalog: catalog,
       reads: async () => new SessionReadRepository(sql as unknown as SqlClient),
-      access: {
+      access: access ?? {
         resolveAccess: async () => ({ restricted: false, allowedFolderIds: [] }) as never,
         requireSessionAccess: async ({ sessionId }) => denyHidden(await folderOf(sessionId)),
         requireFolderAccess: async ({ folderId }) => denyHidden(folderId),

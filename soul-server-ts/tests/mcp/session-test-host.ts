@@ -1,3 +1,4 @@
+import { workerSessionFixture } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import Fastify from "fastify";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
 import { registerMcpHostRoutes } from "../../../orch-server-ts/src/mcp/mcp_host_routes.js";
@@ -43,7 +44,11 @@ export async function startSessionTestHost(runtime: McpRuntime, searchProvider?:
     } },
   } as unknown as PersistenceHostRepositories;
   const app = Fastify();
+  const caller = workerSessionFixture(runtime.nodeId);
   registerMcpHostRoutes(app, {
+    ...caller,
+    cluster: { ...caller.cluster, logger: app.log },
+    cards: { resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) },
     authBearerToken: "test-token",
     folders: { serviceProvider: async () => ({ getAllFolders: () => db.getAllFolders() }) },
     sessions: { repositoryProvider: async () => scenarioRepositories,

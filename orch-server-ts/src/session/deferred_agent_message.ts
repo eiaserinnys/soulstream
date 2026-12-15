@@ -31,7 +31,7 @@ export async function registerDeferredAgentMessage(
   if (!await sessions.getSessionOwnerNode(event.session_id)) return reject("recipient_missing");
   try {
     const result = await registerDurableHumanIntervention(
-      params => deliveries.register(params),
+      params => deliveries.register(params, true),
       {
         agentSessionId: event.session_id,
         text: payload.text,

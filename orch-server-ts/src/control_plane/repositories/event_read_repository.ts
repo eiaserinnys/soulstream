@@ -47,6 +47,7 @@ export const DEFAULT_EXCLUDED_USER_MESSAGE_SOURCES = [
 ] as const;
 
 export interface UserMessageQuery {
+  allowedFolderIds?: readonly string[];
   since: Date;
   until: Date;
   /** 주면 caller_info.source가 이 목록에 있는 메시지만. null이면 excludedSources와 source 없는 메시지를 뺀다. */
@@ -225,6 +226,9 @@ export class EventReadRepository {
       WITH picked AS MATERIALIZED (
         SELECT session_id, id, created_at FROM events
         WHERE event_type = 'user_message'
+          AND (${query.allowedFolderIds ?? null}::text[] IS NULL OR session_id IN (
+            SELECT s.session_id FROM sessions s WHERE COALESCE(s.folder_id,'') = ANY(${query.allowedFolderIds ?? null}::text[])
+          ))
           AND created_at >= ${query.since}
           AND created_at < ${query.until}
       ), matched AS (

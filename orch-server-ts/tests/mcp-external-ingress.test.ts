@@ -110,7 +110,7 @@ describe("orchestrator dedicated external MCP ingress", () => {
     const app = createApp({ config: parseOrchServerConfig({ environment: "test", databaseUrl: "unused", authBearerToken: "internal" }),
       externalIngress: ingress,
       mcpHostRoutes: { ...unusedClusterDependencies, authBearerToken: "internal",
-        cluster: { ...unusedClusterDependencies.cluster, readSession: async () => null },
+        cluster: { ...unusedClusterDependencies.cluster, readSession: async () => ({ node_id: "other-node", agent_id: "worker" }) },
         board: { host: { reads: { getMarkdownDocument } } },
       } as unknown as McpHostOptions,
     });

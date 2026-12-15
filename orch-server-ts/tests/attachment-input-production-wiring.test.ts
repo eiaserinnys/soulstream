@@ -162,13 +162,14 @@ describe("live attachment input admission wiring", () => {
     const createSession = vi.fn((_payload: unknown) => routed);
     const job = {
       jobId: "job-1",
+      ownerEmail: "owner@example.test",
       prompt: "run",
       nodeId: "node-a",
       agentId: "agent-a",
       modelPreset: null,
       modelPresetFallbacks: [],
       folderId: "folder-a",
-      executionCaller: { source: "browser", email: "owner@example.test", user_id: "owner-user" },
+      executionCaller: { source: "browser", email: "stale@example.test", user_id: "owner-user" },
     };
     const run = { runId: "run-1", sessionId: input().sessionId };
 

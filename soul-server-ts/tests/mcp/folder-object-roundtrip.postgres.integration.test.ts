@@ -1,5 +1,5 @@
 import { toolResult } from "./typecheck-helpers.js";
-import { unusedClusterDependencies } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
+import { workerSessionFixture } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import Fastify from "fastify";
@@ -73,7 +73,7 @@ describe("folder object orchestrator MCP roundtrip", () => {
       resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }),
     } as unknown as McpHostOptions["cards"];
     app = Fastify();
-    registerMcpHostRoutes(app, { ...unusedClusterDependencies, board: undefined as never, nodeCredentials: null, authBearerToken: options.authBearerToken, folders: options, cards: cardHostOptions });
+    registerMcpHostRoutes(app, { ...workerSessionFixture("test-node"), board: undefined as never, nodeCredentials: null, authBearerToken: options.authBearerToken, folders: options, cards: cardHostOptions });
     const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const orch = { baseUrl, headers: { authorization: "Bearer service-token" } };
     const logger = { warn: vi.fn() } as never;
@@ -225,7 +225,8 @@ describe("folder object orchestrator MCP roundtrip", () => {
   }, 60_000);
   it("preserves the missing internal actor error", async () => {
     const result = await roundtrip("rename_folder", { ...mutation, name: "이름" }, {});
-    expect(result.content[0]).toMatchObject({ text: "폴더 변경 도구에는 caller_session_id가 필요합니다. 현재 세션의 soulstream_session.agent_session_id 값을 넘기세요." });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]).toMatchObject({ text: "Caller session required" });
   });
   it("prefers the trimmed argument session over the header", async () => {
     const result = await roundtrip("rename_folder", { ...mutation, name: "이름", caller_session_id: " argument-session " });

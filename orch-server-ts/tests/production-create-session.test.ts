@@ -1,3 +1,4 @@
+import { dashboardAdmin, dashboardHeaders } from "./helpers/dashboard-member-fixture.js";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
@@ -57,6 +58,34 @@ describe("production create-session route", () => {
     }
   });
 
+  it("creates a system session for a bare service token during migration", async () => {
+    const harness = await createProductionHarness("on");
+    try {
+      await connectNode(harness, { nodeId: "node-a", agents: [{ id: "agent-q_codex", backend: "claude" }], supportedBackends: ["claude"] });
+      const service = { ...harness, authHeaders: { authorization: "Bearer production-service-token" } };
+      const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex" });
+      expect(result.response.statusCode).toBe(201);
+      expect(result.command).toMatchObject({ caller_info: { source: "system" } });
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
+  it("refuses an ownerless service bearer before session dispatch", async () => {
+    const harness = await createProductionHarness();
+    try {
+      await connectNode(harness, { nodeId: "node-a", agents: [{ id: "agent-q_codex", backend: "claude" }], supportedBackends: ["claude"] });
+      const service = { ...harness, authHeaders: { authorization: "Bearer production-service-token" } };
+      for (const caller_info of [undefined, { email: dashboardAdmin.email }]) {
+        const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex", caller_info });
+        expect(result.response.statusCode).toBe(403);
+        expect(result.command).toBeUndefined();
+      }
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
   it("generates one immutable agentSessionId before dispatching create_session", async () => {
     const harness = await createProductionHarness();
     try {
@@ -82,11 +111,9 @@ describe("production create-session route", () => {
         profile: "agent-q_codex",
         folderId: "folder-a",
         caller_info: {
-          source: "system",
-          agent_node: "",
-          display_name: "Soulstream",
-          user_id: null,
-          avatar_url: "/api/system/portraits/system",
+          source: "browser",
+          display_name: "Dashboard User",
+          user_id: "dashboard@example.com",
         },
       });
       expect(result.command).not.toHaveProperty("agentId");
@@ -334,9 +361,9 @@ describe("production create-session route", () => {
   });
 });
 
-async function createProductionHarness() {
+async function createProductionHarness(mode: "on" | "off" = "off") {
   const sql = Object.assign(
-    vi.fn(async (strings: TemplateStringsArray) => strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
+    vi.fn(async (strings: TemplateStringsArray) => strings.join(" ").includes("FROM users") ? [dashboardAdmin] : strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
       ? [{ value: catalog.snapshot(), version: 1 }] : []),
     {
       listen: vi.fn(),
@@ -350,7 +377,7 @@ async function createProductionHarness() {
     close: vi.fn(async () => undefined),
   };
   const application = await createLiveProductionApplication(
-    loadOrchServerEnvironment(minimalEnvironment()),
+    loadOrchServerEnvironment({ ...minimalEnvironment(), LEGACY_SERVICE_ACCESS: mode }),
     { warn: vi.fn() },
     {
     sqlResolver },
@@ -358,9 +385,7 @@ async function createProductionHarness() {
   await application.app.ready();
   return {
     application,
-    authHeaders: {
-      authorization: "Bearer production-service-token",
-    },
+    authHeaders: await dashboardHeaders(minimalEnvironment()) as Record<string, string>,
     nodes: [] as RegisteredTestNode[],
   };
 }
@@ -377,7 +402,7 @@ async function connectNode(
 ): Promise<RegisteredTestNode> {
   const ws = await (
     harness.application.app as typeof harness.application.app & WebSocketInjectableApp
-  ).injectWS("/ws/node", { headers: harness.authHeaders });
+  ).injectWS("/ws/node", { headers: { authorization: "Bearer production-service-token" } });
   const node = { nodeId: registration.nodeId, ws };
   harness.nodes.push(node);
   ws.send(JSON.stringify({
@@ -511,6 +536,7 @@ function minimalEnvironment(): Record<string, string> {
     HOST: "127.0.0.1",
     SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
     DATABASE_URL: "postgres://unused@localhost/unused",
+    LEGACY_SERVICE_ACCESS: "off",
     ENVIRONMENT: "production",
     DASHBOARD_DIR: fileURLToPath(new URL("./fixtures/dashboard-build", import.meta.url)),
     CORS_ALLOWED_ORIGINS: "http://127.0.0.1",

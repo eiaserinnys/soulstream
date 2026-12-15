@@ -1,6 +1,8 @@
+import { FolderSessionHistory } from "./FolderSessionHistory";
+import { FolderCardSection } from "./FolderCardSection";
 import { useTranslation } from "react-i18next";
 import {flushSync} from "react-dom";
-import {useQueryClient} from "@tanstack/react-query";
+import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {useCardStore} from "@seosoyoung/soul-ui/cards/card-store";
 import { registerConnectionRecovery } from "@seosoyoung/soul-ui/lib/orchestrator-connection";
 import { SessionMenuProvider } from "./SessionMenuProvider";
@@ -42,7 +44,7 @@ import { reduceMobilePlannerEscape, resolveSessionIntentTabPress, revealAttentio
 import { useFolderStarChanges } from "./folder-star-store";
 import { createPlannerDataDependencies, isPlannerFolder, starredFolderPage, type PlannerFolder } from "./planner-data";
 import { fetchPageSessionDefaults, type PageSessionDefaults } from "./folder-workspace-page-api";
-import { activateRunSession, resolveRunSessions } from "./folder-workspace-run-model";
+import { activateRunSession, buildRunTree, resolveRunSessions } from "./folder-workspace-run-model";
 import { buildMobileFolderOptions, errorText } from "./v3-dashboard-utils";
 import { usePlannerCollections } from "./use-v3-planner-reads";
 import { useProjectFolderController } from "./use-project-folder-controller";
@@ -57,7 +59,7 @@ import { takeCardBoardSessionOpen, useCardBoardNoticeOpen, useNoticeTargetFocus 
 import { useV3MainColumns } from "./use-v3-main-columns";
 import { useSessionNodeConnectivity } from "./use-session-node-connectivity";
 import { useProjectNavigationMutations } from "./use-project-navigation-mutations";
-import { useFolderSessions } from "./use-folder-sessions";
+import { loadMemberSessions, useFolderSessions } from "./use-folder-sessions";
 import { InternalLinkViewers } from "./InternalLinkViewers";
 import {
   useDashboardInternalLinks,
@@ -85,7 +87,9 @@ function V3DashboardContent() {
   const queryClient = useQueryClient();
   const api = useMemo(() => createPageApiClient(), []);
   const dataDependencies = useMemo(() => createPlannerDataDependencies(), []);
-  const projectSelection = useProjectFolderController();
+  const { user, refreshAuthStatus, isLoading: authLoading, isAuthenticated } = useAuth();
+  const showPlanner = user?.isAdmin === true;
+  const projectSelection = useProjectFolderController(showPlanner);
   const { resolution, selectedFolderId, selectedProject, clearProject } = projectSelection;
   const workspaceOpen = selectedFolderId !== null;
   const selectedProjectId = selectedProject?.id ?? null;
@@ -127,7 +131,6 @@ function V3DashboardContent() {
   const mainRef = useRef<HTMLElement>(null);
   const plannerWebglActive = useGlassSurface(plannerSurfaceRef, { enabled: true });
   useEffect(() => { initTheme(); }, []);
-  const { user, refreshAuthStatus, isLoading: authLoading, isAuthenticated } = useAuth();
   const handleStreamConnectionError = useCallback(() => {
     void refreshAuthStatus().catch(() => undefined);
   }, [refreshAuthStatus]);
@@ -226,6 +229,7 @@ function V3DashboardContent() {
     refreshFolder,
     waitForReads,
   } = usePlannerCollections({
+    enabled: showPlanner,
     api,
     dependencies: dataDependencies,
     selectedProject,
@@ -245,10 +249,17 @@ function V3DashboardContent() {
   }), [cardNavigation.cardId, queryClient, waitForReads]);
 
   const folderAggregate = project.data?.folder.id === selectedFolderId ? project.data : null;
+  const memberPage = useQuery({
+    queryKey: ["member-folder-sessions", user?.email, selectedFolderId],
+    enabled: !showPlanner && !!selectedFolderId && !!user,
+    queryFn: () => loadMemberSessions(dataDependencies, selectedFolderId!),
+    gcTime: 0,
+  });
   const folderSessions = useFolderSessions({
+    member: !showPlanner,
     dependencies: dataDependencies,
     folderId: selectedFolderId,
-    initial: folderAggregate?.sessions ?? null,
+    initial: (showPlanner ? folderAggregate?.sessions : memberPage.data) ?? null,
     notify,
   });
   const currentFolderEntries = useMemo(
@@ -484,13 +495,21 @@ function V3DashboardContent() {
     patchProjectTitle: projectSelection.patchProjectTitle,
     clearProject,
   });
+  const memberSessionIds = useMemo(() => {
+    if (showPlanner || !selectedFolderId) return [];
+    const rows = folderSessions.state?.folderId === selectedFolderId ? folderSessions.state.items : [];
+    return [...new Set([...catalogSessions, ...rows]
+      .filter(session => (catalog?.sessions[session.agentSessionId]?.folderId ?? session.folderId) === selectedFolderId)
+      .map(session => session.agentSessionId))];
+  }, [showPlanner, selectedFolderId, catalogSessions, catalog?.sessions, folderSessions.state]);
   const plannerSessionIds = useMemo(
     () => [...new Set([
+      ...memberSessionIds,
       ...currentFolderEntries.flatMap((task) => task.sessionIds),
       ...(todayData.data?.reviewSessionIds ?? []),
       ...(folderSessions.state?.items.map((session) => session.agentSessionId) ?? []),
     ])].sort(),
-    [currentFolderEntries, todayData.data?.reviewSessionIds, folderSessions.state?.items],
+    [memberSessionIds, currentFolderEntries, todayData.data?.reviewSessionIds, folderSessions.state?.items],
   );
   const {
     sessions: targetedRunSessions,
@@ -710,6 +729,21 @@ function V3DashboardContent() {
     onMoveFolderToParent={folderParentMove.openFolder}
     onBlocksChanged={applyFolderBlocks}
   /> : null;
+  const memberFolder = selectedFolderId && !showPlanner ? <div className="v3-task-detail-content">
+    <FolderCardSection folderId={selectedFolderId} folders={catalog?.folders ?? []}/>
+    <div data-task-section="sessions">
+      <FolderSessionHistory
+        tree={buildRunTree(memberSessionIds, sessions, runSessionResolution.loadStateById)}
+        runHistoryTotal={folderSessions.state?.nextCursor ? memberPage.data?.total ?? memberSessionIds.length : memberSessionIds.length}
+        runHistoryHasMore={Boolean(folderSessions.state?.nextCursor)}
+        runHistoryLoading={Boolean(folderSessions.state?.loadingMore)}
+        runHistoryFailed={Boolean(folderSessions.state?.loadFailed)}
+        activeSessionId={activeSessionKey}
+        onLoadMoreRuns={folderSessions.loadMore}
+        onOpenSession={openSession}
+      />
+    </div>
+  </div> : null;
   const renameSelectedFolder = (title: string) => workspaceFolderEntry
     ? plannerActions.renameFolderPageTitle(workspaceFolderEntry, title)
     : Promise.reject(new Error(t("sessions.noLinkedFolder")));
@@ -725,6 +759,7 @@ function V3DashboardContent() {
         onOpenSearch={() => setSearchOpen(true)}
       />
       <V3Navigation
+        showPlanner={showPlanner}
         onSelectHome={returnToPlanner} homeSelected={!selectedFolderId} folders={catalog?.folders ?? []} catalogLoadError={catalogLoadError} selectedFolderId={selectedFolderId}
         starredFolders={starredFolders} starredFoldersHasMore={starredFoldersHasMore} starredFoldersLoading={starredFoldersLoading || starredFoldersLoadingMore || starredFoldersReordering}
         completedFolderIds={new Set(currentFolderEntries.filter((task) => task.status === "completed").map((task) => task.page.id))}
@@ -745,7 +780,7 @@ function V3DashboardContent() {
           data-liquid-glass-webgl={plannerWebglActive ? "true" : undefined}
         >
           <div ref={plannerScrollRef} className="v3-planner-scroll" data-testid="v3-planner-scroll">
-            {selectedFolderId ? (workspaceFolderEntry && selectedFolder ? <FolderDetailPane
+            {selectedFolderId && !showPlanner ? memberFolder : selectedFolderId ? (workspaceFolderEntry && selectedFolder ? <FolderDetailPane
               placement="inline"
               scrollContainerRef={plannerScrollRef}
               task={workspaceFolderEntry}
@@ -799,6 +834,7 @@ function V3DashboardContent() {
         sessionStreamActive={detailActive} sessionConnectionStatus={sessionConnectionStatus} reconnectSession={reconnectSession} onAcknowledgedReview={acknowledgeReview}/> : null}
       {!cardNavigation.cardId && chatOpen && activeSession ? (
         <FolderWorkspace
+          memberFolder={activeSession.folderId === selectedFolderId ? memberFolder : null}
           task={workspaceFolderEntry}
           folderSections={folderSections}
           parentFolder={parentFolder}

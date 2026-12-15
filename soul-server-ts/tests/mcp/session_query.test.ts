@@ -123,7 +123,7 @@ async function createClient(
   const client = new Client({ name: "session-query-test", version: "0.0.0" });
   await client.connect(new StreamableHTTPClientTransport(
     new URL(`${baseUrl}/mcp/internal`),
-    headers ? { requestInit: { headers } } : undefined,
+    { requestInit: { headers: { "x-soulstream-agent-session-id": "query-caller", ...headers } } },
   ));
   openClients.push(client);
   return client;
@@ -1204,7 +1204,7 @@ describe("search_session_history", () => {
     expect(searchEvents).toHaveBeenCalledWith(
       "hello",
       null,
-      10,
+      30,
       DEFAULT_READABLE_SEARCH_EVENT_TYPES,
       expect.any(AbortSignal),
     );
@@ -1265,7 +1265,7 @@ describe("search_session_history", () => {
     expect(searchEvents).toHaveBeenCalledWith(
       "search_cards",
       null,
-      10,
+      30,
       ["tool_start", "tool_result"],
       expect.any(AbortSignal),
     );
@@ -1300,14 +1300,14 @@ describe("search_session_history", () => {
     expect(searchEvents).toHaveBeenCalledWith(
       "hello",
       null,
-      10,
+      30,
       DEFAULT_READABLE_SEARCH_EVENT_TYPES,
       expect.any(AbortSignal),
     );
     expect(searchEventsBySessionId).toHaveBeenCalledWith(
       "hello",
       DEFAULT_READABLE_SEARCH_EVENT_TYPES,
-      10,
+      30,
       expect.any(AbortSignal),
     );
     expect(result.structuredContent).toEqual({
@@ -1351,7 +1351,7 @@ describe("search_session_history", () => {
     expect(searchSessionDigests).toHaveBeenCalledWith(
       "needle",
       null,
-      10,
+      30,
       true,
       true,
       expect.any(AbortSignal),

@@ -51,6 +51,9 @@ describe("central owned agents through REST and real MCP HTTP", () => {
       expect(stored.token_hash === agentTokenHash(token)).toBe(true);
       expect(stored.token_hash === token).toBe(false);
       expect(await service.authenticate(token)).toMatchObject({ agentId: id, ownerEmail: owner });
+      await h.sql`UPDATE users SET disabled=true WHERE email=${owner}`;
+      try { await expect(service.authenticate(token)).rejects.toMatchObject({ statusCode: 401 }); }
+      finally { await h.sql`UPDATE users SET disabled=false WHERE email=${owner}`; }
       const list = await request("GET", "/api/owned-agents");
       expect(list.body.includes(token)).toBe(false); expect(list.body.includes(String(stored.token_hash))).toBe(false);
       expect(list.json().agents.find((a: any) => a.id === id).keys[0].lastUsedAt).toBeTruthy();
@@ -123,6 +126,7 @@ describe("central owned agents through REST and real MCP HTTP", () => {
     const ownService = new OwnedAgentService(repository, users, "internal-bootstrap");
     const list = vi.fn(async () => []);
     const options = { ownedAgents: ownService, resolveSessionOwner: resolve, authBearerToken: "internal",
+      cluster: { readSession: async (id: string) => id === "child" ? { node_id: "node", agent_id: "worker" } : null },
       recurringJobs: { service: { list } } } as unknown as McpHostOptions;
     const app = Fastify(); registerMcpHostRoutes(app, options);
     const call = (tool: string, args: any, context: any) => app.inject({ method: "POST", url: `/api/mcp/host/${tool}`,

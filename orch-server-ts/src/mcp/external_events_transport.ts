@@ -87,6 +87,7 @@ export function registerExternalEventsRoutes(app: FastifyInstance, options: McpH
       if (!auth.ok || !token) throw new OwnedAgentError(auth.status ?? 401, "Unauthorized");
       if (config.ownedAgents) ownedAgent = await config.ownedAgents.authenticate(token) ?? undefined;
       else if (!checkMcpAuth(config.auth, request.headers).ok) throw new OwnedAgentError(401, "Unauthorized");
+      if (options.resolveOwnerAccess && !ownedAgent) throw new OwnedAgentError(401, "Registered owner required");
     } catch (error) {
       const status = error instanceof OwnedAgentError ? error.statusCode : 503;
       return reply.code(status).send({ jsonrpc: "2.0", id: null, error: { code: -32001,
