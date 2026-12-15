@@ -48,11 +48,15 @@ it("binds the paired node and ignores caller claims", async () => {
   }
 });
 
-it.each([true, false])("keeps body-bound calls under owner permissions with node header %s", async (node) => {
+it.each([
+  { node: true, mode: "on" },
+  { node: true, mode: "off" },
+  { node: false, mode: "off" },
+] as const)("keeps body-bound calls scoped with node header $node and switch $mode", async ({ node, mode }) => {
   const app = Fastify();
   const resolveOwnerAccess = vi.fn(async () => ({ restricted: true, allowedFolderIds: [] }));
   registerMcpHostRoutes(app, {
-    systemBearerToken: "system", authBearerToken: "service",
+    legacyServiceAccess: mode, systemBearerToken: "system", authBearerToken: "service",
     nodeCredentials: { resolve: (token: string) => token === "paired" ? { node_id: "local" } : null },
     cluster: {
       nodes: { snapshotService: { listNodes: () => ({ nodes: [{ nodeId: "local" }] }) } },
@@ -73,7 +77,8 @@ it.each([true, false])("keeps body-bound calls under owner permissions with node
     expect((await call("missing")).statusCode).toBe(403);
     expect((await call(1)).statusCode).toBe(422);
     for (const response of [await call(null), await call(undefined, "paired")]) {
-      expect(response.statusCode).toBe(403);
+      if (mode === "off") expect(response.statusCode).toBe(403);
+      else expect(response.json().structuredContent).toMatchObject({ nodes: [{ nodeId: "local" }] });
     }
     expect((await call(null, "system")).json().structuredContent).toMatchObject({ nodes: [{ nodeId: "local" }] });
     for (const id of ["s", "", 1]) expect((await call(id, "system")).statusCode).toBe(403);

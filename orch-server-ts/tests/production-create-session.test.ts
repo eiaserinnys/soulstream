@@ -58,12 +58,16 @@ describe("production create-session route", () => {
     }
   });
 
-  it.each([false, true])("creates a system session with node header %s", async (node) => {
-    const harness = await createProductionHarness();
+  it.each([
+    { node: false, token: "system", mode: "off" },
+    { node: true, token: "system", mode: "off" },
+    { node: false, token: "production-service-token", mode: "on" },
+  ] as const)("creates an unbound session with node header $node and switch $mode", async ({ node, token, mode }) => {
+    const harness = await createProductionHarness(mode);
     try {
       await connectNode(harness, { nodeId: "node-a", agents: [{ id: "agent-q_codex", backend: "claude" }], supportedBackends: ["claude"] });
-      const service = { ...harness, authHeaders: { authorization: "Bearer system", ...(node && { "x-soulstream-node-id": "node-a" }) } };
-      const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex", caller_info: { source: "agent" } });
+      const service = { ...harness, authHeaders: { authorization: "Bearer " + token, ...(node && { "x-soulstream-node-id": "node-a" }) } };
+      const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex", ...(token === "system" && { caller_info: { source: "agent" } }) });
       expect(result.response.statusCode).toBe(201);
       expect(result.command).toMatchObject({ caller_info: { source: "system" } });
     } finally {
@@ -361,7 +365,7 @@ describe("production create-session route", () => {
   });
 });
 
-async function createProductionHarness() {
+async function createProductionHarness(mode: "on" | "off" = "off") {
   const sql = Object.assign(
     vi.fn(async (strings: TemplateStringsArray) => strings.join(" ").includes("FROM users") ? [dashboardAdmin] : strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
       ? [{ value: catalog.snapshot(), version: 1 }] : []),
@@ -377,7 +381,7 @@ async function createProductionHarness() {
     close: vi.fn(async () => undefined),
   };
   const application = await createLiveProductionApplication(
-    loadOrchServerEnvironment({ ...minimalEnvironment(), SYSTEM_BEARER_TOKEN: "system" }),
+    loadOrchServerEnvironment({ ...minimalEnvironment(), LEGACY_SERVICE_ACCESS: mode, SYSTEM_BEARER_TOKEN: "system" }),
     { warn: vi.fn() },
     {
     sqlResolver },
@@ -536,6 +540,7 @@ function minimalEnvironment(): Record<string, string> {
     HOST: "127.0.0.1",
     SOULSTREAM_PUBLIC_URL: "https://dashboard.example.test",
     DATABASE_URL: "postgres://unused@localhost/unused",
+    LEGACY_SERVICE_ACCESS: "off",
     ENVIRONMENT: "production",
     DASHBOARD_DIR: fileURLToPath(new URL("./fixtures/dashboard-build", import.meta.url)),
     CORS_ALLOWED_ORIGINS: "http://127.0.0.1",

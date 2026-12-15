@@ -148,6 +148,8 @@ Use the database owner and recreate required extensions and grants as appropriat
 
 ## System calls after upgrade
 
-The Linux and Windows installers generate and preserve `SYSTEM_BEARER_TOKEN` in the central server’s `.env.orch` and remove the old switch. For manual or Haniel upgrades, generate a separate secret with `openssl rand -hex 32`, set it there and restart the orchestrator.
+The Linux and Windows installers generate and preserve `SYSTEM_BEARER_TOKEN` in the central server’s `.env.orch`. For manual or Haniel upgrades, generate a separate secret with `openssl rand -hex 32`, set it there and restart the orchestrator.
 
-Before resuming ops crons, Haniel and evaluation scripts, change their bearer credential to this token. Verify both protection lists (cards and persistent sessions) before enabling cleanup. The shared worker token no longer grants folder access on its own. Without a system token, system calls fail. This secret grants access to every folder. Keep it out of worker and agent environments and omit session identifiers from system requests.
+The installers preserve `LEGACY_SERVICE_ACCESS` on upgrade, choose `on` for an existing installation without the setting, and choose `off` for fresh installs. For manual or Haniel deployments, set the switch explicitly in `.env.orch`. With `on`, verified legacy service credentials retain their existing access for calls without a session, subject to node credential route restrictions. Session-bound calls still require session authorization.
+
+After deployment, migrate Haniel, ops crons and other system scripts to the new credential. Verify both protection lists (cards and persistent sessions) before enabling cleanup. Set `LEGACY_SERVICE_ACCESS=off` and restart the orchestrator once migration is complete. A follow-up release will remove the switch. This secret grants access to every folder. Keep it out of worker and agent environments and omit session identifiers from system requests.

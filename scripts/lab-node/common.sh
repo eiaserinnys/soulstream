@@ -384,6 +384,7 @@ start_orch() {
     env -i \
       HOME="$HOME" USER="${USER:-$(id -un)}" LOGNAME="${LOGNAME:-$(id -un)}" PATH="$PATH" \
       NODE_ENV=production ENVIRONMENT=production NODE_NAME=soulstream-lab-orch \
+      LEGACY_SERVICE_ACCESS=off \
       SYSTEM_BEARER_TOKEN="$LAB_SYSTEM_BEARER_TOKEN" \
       HOST=127.0.0.1 PORT="$LAB_ORCH_PORT" DATABASE_URL="$(lab_database_url)" \
       SOULSTREAM_PUBLIC_URL="http://127.0.0.1:$LAB_ORCH_PORT" \

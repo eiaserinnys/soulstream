@@ -1981,6 +1981,7 @@ export function buildProductionRouteOptions({
     throw new Error("session access provider is required for persistent session settings routes");
   }
   const turnAccess = createTurnAccess({
+    legacyServiceAccess: config.legacyServiceAccess,
     systemBearerToken: config.systemBearerToken,
     auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
     read: async () => (await persistenceRepositoryProvider()).sessionReads,
@@ -2098,6 +2099,7 @@ export function buildProductionRouteOptions({
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
+        legacyServiceAccess: config.legacyServiceAccess,
         systemBearerToken: config.systemBearerToken,
         resolveOwnerAccess: accessEmail => sessionAccessProvider.resolveAccess({ request: SERVICE_CALLER, accessEmail }),
         systemTimezone,

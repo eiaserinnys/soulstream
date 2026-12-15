@@ -44,6 +44,7 @@ export interface McpCallContext {
 }
 
 export interface McpHostOptions {
+  legacyServiceAccess?: "on" | "off" | undefined;
   systemBearerToken?: string | undefined;
   systemTimezone?: () => string;
   app?: import("fastify").FastifyInstance;

@@ -154,6 +154,7 @@ export class ProductionFullSliceHarness {
     this.orch = await createProductionOrchestrator({
       config: loadOrchServerEnvironment({
         // publicCommand acts as a system caller for session creation and intervention.
+        LEGACY_SERVICE_ACCESS: "off",
         SYSTEM_BEARER_TOKEN: SYSTEM_TOKEN,
         HOST: "127.0.0.1",
         SOULSTREAM_PUBLIC_URL: "http://127.0.0.1",

@@ -95,8 +95,8 @@ describe("live dashboard DB access provider", () => {
     expect(repository.findUserByEmail).toHaveBeenCalledWith("restricted@example.com");
   });
 
-  it("reserves unrestricted access for unbound system calls", async () => {
-    const { provider } = createProviderHarness();
+  it.each(["on", "off"] as const)("resolves system and legacy access with the switch %s", async mode => {
+    const { provider } = createProviderHarness(mode);
     for (const url of ["/api/cards", "/api/persistent-sessions", "/api/folders"]) {
       const read = (extra: Record<string, string | undefined>) => {
         const req = requestWith({ authorization: "Bearer service-token" });
@@ -105,7 +105,7 @@ describe("live dashboard DB access provider", () => {
       };
       for (const headers of [{}, { "x-soulstream-node-id": "node" }]) {
         await expect(read({ ...headers, authorization: "Bearer system" })).resolves.toMatchObject({ restricted: false });
-        await expect(read(headers)).resolves.toMatchObject({ restricted: true });
+        await expect(read(headers)).resolves.toMatchObject({ restricted: mode === "off" });
       }
       await expect(read({ authorization: "Bearer system", "x-soulstream-agent-session-id": "" })).rejects.toMatchObject({ statusCode: 403 });
       await expect(read({ "x-soulstream-agent-session-id": "s" })).resolves.toEqual({ restricted: true, allowedFolderIds: [] });
@@ -249,7 +249,7 @@ describe("live dashboard DB access provider", () => {
 
 });
 
-function createProviderHarness() {
+function createProviderHarness(mode: "on" | "off" = "off") {
   const users = new Map<string, DashboardUserRecord>([
     ["admin@example.com", {
       email: "admin@example.com",
@@ -287,6 +287,7 @@ function createProviderHarness() {
     configProvider: configWith({
       auth_bearer_token: "service-token",
       google_client_id: "google-client",
+      legacy_service_access: mode,
       system_bearer_token: "system",
       environment: "production",
     }),

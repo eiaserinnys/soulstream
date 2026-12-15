@@ -606,6 +606,14 @@ render_config() {
   default_pas=$(jq -er '.default_pas_agent_id' "$(default_agents_path)") || return 1
   mkdir -p "$root/config" "$home/workspace/.projects" "$home/workspace/.local/tmp" "$home/workspace/.local/artifacts" "$root/.local/agent-common"
   sync_common_files "$root" || return 1
+  local legacy_access=off
+  if [[ -f "$root/.env.orch" ]]; then
+    if grep -q '^LEGACY_SERVICE_ACCESS=' "$root/.env.orch"; then
+      legacy_access=$(read_env_value "$root/.env.orch" LEGACY_SERVICE_ACCESS) || return 1
+    else
+      legacy_access=on
+    fi
+  fi
   local system_token
   system_token=$(read_env_value "$root/.env.orch" SYSTEM_BEARER_TOKEN) || return 1
   if [[ -z "$system_token" ]]; then system_token=$(openssl rand -hex 32) || return 1; fi
@@ -620,6 +628,7 @@ ENVIRONMENT=production
 HOST=127.0.0.1
 PORT=5200
 SYSTEM_BEARER_TOKEN=$system_token
+LEGACY_SERVICE_ACCESS=$legacy_access
 DEFAULT_EXECUTION_NODE_ID=local
 DEFAULT_PAS_AGENT_ID=${default_pas}
 PERSISTENT_SESSION_BOOTSTRAP=true

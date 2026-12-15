@@ -280,16 +280,19 @@ test('the atom env lines use the option, else the FRONTEND_URL already in atom .
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('upgrade removes the switch and keeps the system token', () => {
+test('upgrade preserves the switch and keeps the system token', () => {
   const { dir, orch, options } = publicUrlRoot('install-legacy-');
   try {
     renderConfig(options);
     const token = envValue(orch, 'SYSTEM_BEARER_TOKEN');
     assert.match(token, /^[a-f0-9]{64}$/);
-    writeFileSync(orch, readFileSync(orch, 'utf8') + 'LEGACY_SERVICE_ACCESS=on\n');
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'off');
+    writeFileSync(orch, readFileSync(orch, 'utf8').replace(/^LEGACY_SERVICE_ACCESS=.*\n/m, ''));
     renderConfig(options);
     assert.equal(envValue(orch, 'SYSTEM_BEARER_TOKEN'), token);
-    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), undefined);
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'on');
+    renderConfig(options);
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'on');
     assert.equal(envValue(join(options.root, '.env.soul-server-ts'), 'SYSTEM_BEARER_TOKEN'), undefined);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

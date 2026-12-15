@@ -126,3 +126,17 @@ export function systemBearer(request: import("fastify").FastifyRequest, configur
   }
   return "system";
 }
+
+// Temporary compatibility for system calls during the system credential rollout. An empty identifier
+// still claims a session and must go through session validation.
+export function isLegacySystemRequest(
+  request: import("fastify").FastifyRequest,
+  credential: ServiceBearerVerification,
+  mode: unknown,
+): boolean {
+  if (mode !== "on" || !credential.ok || credential.developmentBypass ||
+      request.headers["x-soulstream-agent-session-id"] !== undefined) return false;
+  if (request.routeOptions?.url !== "/api/mcp/host/:tool") return true;
+  const body = request.body as { context?: { caller_session_id?: unknown } } | undefined;
+  return body?.context?.caller_session_id == null;
+}

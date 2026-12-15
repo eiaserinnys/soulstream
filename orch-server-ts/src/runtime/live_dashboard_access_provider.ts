@@ -12,6 +12,7 @@ import {
 import { resolveTailscaleIdentity } from "../auth/tailscale_identity.js";
 import { resolveEnabledLoginMethods } from "../auth/login_mode.js";
 import {
+  isLegacySystemRequest,
   systemBearer,
   serviceBearerFailure,
   verifyServiceBearerAuthorization,
@@ -199,9 +200,10 @@ async function resolveAccessIdentity(input: {
     configuredBearer ?? "",
     environment,
     input.nodeCredentials,
+    snapshot.legacy_service_access,
     oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale"),
   );
-  if (bearer.ok) return { mode: "service_token", accessEmail };
+  if (bearer.ok) return { mode: "service_token", accessEmail, systemCaller: bearer.systemCaller };
 
   if (loginMethods.includes("tailscale")) {
     const email = resolveTailscaleIdentity(input.request.headers, optionalConfigString(snapshot, "tailscale_allowed_login") ?? "");
@@ -271,8 +273,9 @@ function verifyServiceBearer(
   configuredBearer: string,
   environment: string,
   nodeCredentials: NodeCredentialResolver | null,
+  legacyMode: unknown,
   rejectDevelopmentBypass: boolean,
-): AuthTokenAccessResult {
+): AuthTokenAccessResult & { systemCaller?: boolean } {
   const verification = verifyServiceBearerAuthorization(
     request.headers.authorization,
     {
@@ -284,7 +287,9 @@ function verifyServiceBearer(
   if (verification.ok && verification.developmentBypass && rejectDevelopmentBypass) {
     return serviceBearerFailure({ ok: false, reason: "missing", statusCode: 401 });
   }
-  return verification.ok ? { ok: true } : serviceBearerFailure(verification);
+  return verification.ok
+    ? { ok: true, systemCaller: isLegacySystemRequest(request, verification, legacyMode) }
+    : serviceBearerFailure(verification);
 }
 
 function requiredSnapshotString(

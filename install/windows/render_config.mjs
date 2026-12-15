@@ -77,6 +77,7 @@ export function renderEnvFiles(o) {
     'HOST=127.0.0.1',
     `PORT=${ports.orch}`,
     `SYSTEM_BEARER_TOKEN=${kept.systemToken || secrets.systemToken || randomBytes(32).toString('hex')}`,
+    `LEGACY_SERVICE_ACCESS=${kept.legacyAccess ?? 'off'}`,
     'DEFAULT_EXECUTION_NODE_ID=local',
     `DEFAULT_PAS_AGENT_ID=${DEFAULT_AGENT_SET.default_pas_agent_id}`,
     'PERSISTENT_SESSION_BOOTSTRAP=true',
@@ -254,6 +255,8 @@ export function renderConfig(options) {
   syncCommonFiles(root, path);
   const orchEnv = path.join(root, '.env.orch');
   const kept = { url: readEnvValue(orchEnv, 'SOULSTREAM_PUBLIC_URL'), cors: readEnvValue(orchEnv, 'CORS_ALLOWED_ORIGINS'), atom: readEnvValue(orchEnv, 'ATOM_PUBLIC_URL') };
+  const upgrade = existsSync(orchEnv) && !/^LEGACY_SERVICE_ACCESS=/m.test(readFileSync(orchEnv, 'utf8'));
+  if (existsSync(orchEnv)) kept.legacyAccess = upgrade ? 'on' : readEnvValue(orchEnv, 'LEGACY_SERVICE_ACCESS');
   kept.systemToken = readEnvValue(orchEnv, 'SYSTEM_BEARER_TOKEN');
   const o = { ...options, platform, path, workspace, nodes, atomApiKey, kept };
   const env = renderEnvFiles(o);
