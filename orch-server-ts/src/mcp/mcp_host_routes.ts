@@ -1,6 +1,7 @@
+import { workerScope } from "./worker_scope.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { isLegacySystemRequest, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
+import { isWorkerRequest, isLegacySystemRequest, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
 import type { McpHostOptions } from "./types.js";
 import { executeMcpTool, findMcpTool } from "./tool_executor.js";
 
@@ -30,14 +31,17 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
     const parsed = requestSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(422).send({ detail: { error: { code: "INVALID_MCP_REQUEST", message: parsed.error.message } } });
     const definition = findMcpTool(request.params.tool);
-    if (!definition) return reply.code(404).send({ detail: { error: { code: "MCP_TOOL_NOT_FOUND", message: `unknown tool: ${request.params.tool}` } } });
+    const worker = request.params.tool === "worker_scope";
+    if (worker && (!isWorkerRequest(request.headers, authorization) || request.headers["x-soulstream-node-id"] !== parsed.data.context.node_id))
+      return reply.code(403).send({ detail: "Worker credential required" });
+    if (!definition && !worker) return reply.code(404).send({ detail: { error: { code: "MCP_TOOL_NOT_FOUND", message: `unknown tool: ${request.params.tool}` } } });
     const { args, context } = parsed.data;
     const legacy = isLegacySystemRequest(request, authorization, options.legacyServiceAccess);
     const sessionId = context.caller_session_id?.trim() ?? null;
     const header = request.headers["x-soulstream-agent-session-id"];
     const nodeId = authorization.principal?.node_id ?? context.node_id;
     let callerInfo: Record<string, unknown> = { source: "system" };
-    if (!legacy) {
+    if (worker || !legacy) {
       if (!sessionId || (header !== undefined && header !== sessionId))
         return reply.code(403).send({ isError: true, detail: "Caller session required" });
       const session = await options.cluster.readSession(sessionId);
@@ -45,8 +49,13 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
         return reply.code(403).send({ isError: true, detail: "Caller node mismatch" });
       const owner = await options.resolveSessionOwner?.(sessionId);
       if (!owner) return reply.code(403).send({ isError: true, detail: "Session owner required" });
+      if (worker) {
+        try { return reply.send(await workerScope(options, owner.ownerEmail, sessionId, args)); }
+        catch { return reply.code(403).send({ detail: "Worker access denied" }); }
+      }
       callerInfo = { source: "agent", agent_node: nodeId, agent_id: session.agent_id, email: owner.ownerEmail };
     }
+    if (!definition) return reply.code(404).send();
     const controller = new AbortController();
     const onAborted = () => controller.abort();
     const onClosed = () => { if (!reply.raw.writableFinished) controller.abort(); };

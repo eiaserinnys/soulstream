@@ -1,3 +1,4 @@
+import "./admin_owner_fixture.js";
 import { toolResult } from "./typecheck-helpers.js";
 import http from "node:http";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

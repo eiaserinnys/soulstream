@@ -52,7 +52,7 @@ export interface SessionStartSources {
   listFolders(): Promise<SessionStartFolderRow[]>;
   countSessionsByFolder(): Promise<Record<string, number>>;
   getCardRoleMeta(cardId: string): Promise<SessionStartCardRoleMeta | null>;
-  getAssignedCardContext(sessionId: string): Promise<AssignedCardSnapshot>;
+  getAssignedCardContext(sessionId: string, visible?: readonly string[]): Promise<AssignedCardSnapshot>;
 }
 
 export function createSessionStartSources(sql: FolderContentSql): SessionStartSources {
@@ -86,8 +86,8 @@ export function createSessionStartSources(sql: FolderContentSql): SessionStartSo
       `;
       return rows[0] ?? null;
     },
-    getAssignedCardContext: (sessionId) =>
-      readAssignedCardContext(sql as unknown as RepositorySql, sessionId),
+    getAssignedCardContext: (sessionId, visible) =>
+      readAssignedCardContext(sql as unknown as RepositorySql, sessionId, visible),
   };
 }
 
@@ -99,11 +99,11 @@ export class SessionReadCompositeRepository {
     private readonly startSources?: SessionStartSources,
   ) {}
 
-  async getSessionStartBundle(sessionId: string, limit: number) {
+  async getSessionStartBundle(sessionId: string, limit: number, visible?: readonly string[]) {
     const sources = this.startSources;
     if (!sources) throw new Error("session start sources are not configured");
     const resumeContextRead = this.getResumeContext(
-      sessionId, limit, Math.max(limit, SESSION_START_RUNNING_SESSION_LIMIT),
+      sessionId, limit, Math.max(limit, SESSION_START_RUNNING_SESSION_LIMIT), visible,
     );
     const [resumeContext, folders, folderSessionCounts, cardRoleMeta, assignedCardContext] =
       await Promise.all([
@@ -114,8 +114,19 @@ export class SessionReadCompositeRepository {
           const cardId = session?.card_id;
           return typeof cardId === "string" ? sources.getCardRoleMeta(cardId) : null;
         }),
-        sources.getAssignedCardContext(sessionId),
+        sources.getAssignedCardContext(sessionId, visible),
       ]);
+    if (visible) {
+      const allowed = new Set(visible);
+      const previous = resumeContext.predecessor;
+      return {
+        resumeContext: { ...resumeContext, predecessor: previous && allowed.has(previous.session.folder_id ?? "") ? previous : null },
+        folders: folders.filter(folder => allowed.has(folder.id)),
+        folderSessionCounts: Object.fromEntries(Object.entries(folderSessionCounts).filter(([id]) => allowed.has(id))),
+        cardRoleMeta: cardRoleMeta && allowed.has(cardRoleMeta.folder_id) ? cardRoleMeta : null,
+        assignedCardContext,
+      };
+    }
     return { resumeContext, folders, folderSessionCounts, cardRoleMeta, assignedCardContext };
   }
 
@@ -141,11 +152,12 @@ export class SessionReadCompositeRepository {
     };
   }
 
-  async getResumeContext(sessionId: string, limit: number, runningLimit = limit) {
+  async getResumeContext(sessionId: string, limit: number, runningLimit = limit, visible?: readonly string[]) {
     const [session, runningSessions] = await Promise.all([
       this.sessions.getSession(sessionId),
       this.sessions.listRunningSessionsSummary({
         limit: runningLimit,
+        ...(visible && { allowedFolderIds: visible }),
         excludeSessionId: sessionId,
       }),
     ]);

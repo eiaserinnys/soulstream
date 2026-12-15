@@ -261,8 +261,10 @@ export async function resolveFullRunningSessionsContext(
   currentSessionId: string,
   fallback?: SessionResumeContext["runningSessions"],
   preloadedSnapshot?: RunningSessionsSnapshot,
+  visible?: readonly string[],
 ): Promise<RunningSessionsContext> {
   const snapshot = preloadedSnapshot ?? await fetchRunningSessionsSnapshot(db, logger, currentSessionId);
+  if (visible) return memberRunningSessions(db, logger, currentSessionId, snapshot ?? fallback, visible);
   if (snapshot) {
     return fullRunningSessionsFromSnapshot(db, logger, currentSessionId, snapshot);
   }
@@ -282,7 +284,9 @@ export async function resolveFollowupRunningSessionsContext(
   logger: Logger,
   currentSessionId: string,
   previous: Record<string, string> | undefined,
+  scoped?: RunningSessionsSnapshot,
 ): Promise<RunningSessionsContext> {
+  if (scoped) return fullRunningSessionsFromSnapshot(db, logger, currentSessionId, scoped);
   const snapshot = await fetchRunningSessionsSnapshot(db, logger, currentSessionId);
   if (!snapshot) return { item: null };
   if (!previous) {
@@ -318,4 +322,15 @@ async function fetchBoardWorkspaceFolderSessions(
 async function countFolderSessions(db: SessionDB, folderId: string): Promise<number> {
   const result = await db.listSessionsSummary({ limit: 1, offset: 0, folderId });
   return result.total;
+}
+
+// A previous marker can retain titles after a grant is revoked. Rebuild from current access.
+async function memberRunningSessions(
+  db: SessionDB, logger: Logger, id: string, snapshot: RunningSessionsSnapshot | undefined,
+  visible: readonly string[],
+): Promise<RunningSessionsContext> {
+  if (!snapshot) return { item: null };
+  const allowed = new Set(visible);
+  const sessions = snapshot.sessions.filter(s => allowed.has(s.folder_id ?? ""));
+  return fullRunningSessionsFromSnapshot(db, logger, id, { sessions, total: sessions.length === snapshot.sessions.length ? snapshot.total : sessions.length });
 }
