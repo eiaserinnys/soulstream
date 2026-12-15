@@ -52,6 +52,39 @@ EMPTY_CARD = ("desk-3001", 3001)
 MANY_CARD = ("desk-3018", 3018)
 OPPOSITE_PAIR = (("desk-3003", 3003), ("desk-3017", 3017))
 ROTATION_ANGLES = (0, 90, 135, 180)
+JITTER_LENS_MIN_DEG = 3.0
+LENS_STAR_MIN_PX = 10.0
+CENTER_LIMIT_PX = 2.0
+REENTER_LIMIT_PX = 2.0
+TAU = 2 * math.pi
+
+
+def hash_text(text):
+    value = 0x811C9DC5
+    for code in (ord(ch) for ch in text):
+        value = ((value ^ code) * 0x01000193) & 0xFFFFFFFF
+    return value
+
+
+def jitter_for(card_id):
+    def sample(axis, sigma, limit):
+        u1 = (hash_text(f"{card_id}|jitter-{axis}-1") + 0.5) / 4294967296
+        u2 = (hash_text(f"{card_id}|jitter-{axis}-2") + 0.5) / 4294967296
+        z = math.sqrt(-2 * math.log(u1)) * math.cos(TAU * u2)
+        return max(-limit, min(limit, z * sigma))
+
+    return {
+        "yaw": sample("yaw", math.radians(5), math.radians(10)),
+        "pitch": sample("pitch", math.radians(8), math.radians(16)),
+        "roll": sample("roll", math.radians(8), math.radians(16)),
+    }
+
+
+def jitter_angle_deg(card_id):
+    if not card_id:
+        return 0.0
+    jitter = jitter_for(card_id)
+    return math.degrees(math.hypot(jitter["yaw"], jitter["pitch"], jitter["roll"]))
 
 MODE = "gate"
 ALLOW = [
@@ -79,6 +112,7 @@ STATE_JS = """() => {
   const lens = e.frame.lens, eye = e.frame.eye;
   const selected = e.selected;
   const star = selected >= 0 && e.frame.points ? e.frame.points[selected] : null;
+  const model = selected >= 0 && e.models && e.models[selected] ? e.models[selected] : null;
   return {
     time: e.time,
     paused: e.paused,
@@ -88,8 +122,10 @@ STATE_JS = """() => {
     cameraBusy: e.camera.busy(),
     lens: {x: lens.x, y: lens.y, z: lens.z, unit: lens.unit},
     eye: [eye[0], eye[1], eye[2]],
-    ratio: eye ? lens.z / Math.hypot(eye[0], eye[1], eye[2]) : null,
+    centerOffsetX: e.frame.centerOffsetX,
+    originY: e.frame.originY,
     star: star ? [star[0], star[1], star[2]] : null,
+    cardId: model ? model.system.cardId : null,
   };
 }"""
 
@@ -132,20 +168,30 @@ SET_ENTRY_JS = """([cardId, degrees]) => {
 
 CHIP_JS = """() => {
   const shown = el => !!el && !el.hidden && (!el.checkVisibility || el.checkVisibility({visibilityProperty: true}));
+  const chip = document.querySelector('.constellation-hud .lbl.pas');
+  return {visible: shown(chip)};
+}"""
+
+LABELS_JS = """() => {
+  const shown = el => !!el && !el.hidden && (!el.checkVisibility || el.checkVisibility({visibilityProperty: true}));
   const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
   const hit = (a, b) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
-  const chip = document.querySelector('.constellation-hud .lbl.pas');
-  if (!shown(chip)) return {visible: false, overlaps: [], moons: 0, bracket: null, box: null};
-  const chipBox = box(chip);
+  const labels = [...document.querySelectorAll('.constellation-hud .lbl.orb')].filter(shown)
+    .map(el => {
+      const r = el.getBoundingClientRect();
+      return {box: box(el), width: Math.round(r.width * 10) / 10, text: (el.textContent || '').trim().slice(0, 24)};
+    });
   const bracketPath = document.querySelector('.constellation-hud svg .frame.locked[data-kind="star"] .brackets');
-  const bracket = bracketPath ? box(bracketPath) : null;
-  const moons = [...document.querySelectorAll('.constellation-hud .lbl.orb')]
-    .filter(shown)
-    .map(el => ({box: box(el), text: (el.textContent || '').trim().slice(0, 24)}));
+  const bracket = bracketPath && shown(bracketPath) ? box(bracketPath) : null;
   const overlaps = [];
-  if (bracket && hit(chipBox, bracket)) overlaps.push('selected-bracket');
-  for (const moon of moons) if (hit(chipBox, moon.box)) overlaps.push('moon:' + moon.text);
-  return {visible: true, overlaps, moons: moons.length, bracket, box: chipBox};
+  for (let i = 0; i < labels.length; i++) {
+    if (labels[i].width < 104) overlaps.push('width:' + labels[i].text + ':' + labels[i].width.toFixed(1));
+    for (let j = i + 1; j < labels.length; j++) {
+      if (hit(labels[i].box, labels[j].box)) overlaps.push('label:' + labels[i].text + '|' + labels[j].text);
+    }
+    if (bracket && hit(labels[i].box, bracket)) overlaps.push('bracket:' + labels[i].text);
+  }
+  return {count: labels.length, overlaps, bracket};
 }"""
 
 
@@ -269,27 +315,40 @@ def assert_baseline(page, name, width):
 
 def assert_chip(page, name):
     info = page.evaluate(CHIP_JS)
-    if info["visible"] and info["overlaps"]:
-        raise AssertionError(f"{name}: PAS 칩이 고른 별 괄호 또는 위성 레이블과 겹친다 {info['overlaps']}")
+    if info["visible"]:
+        raise AssertionError(f"{name}: 카드 상세에서 PAS 칩이 그려졌다 {info}")
     return info
 
 
-def measure_detail(page, ctx, name, *, distance=True):
+def assert_labels(page, name):
+    info = page.evaluate(LABELS_JS)
+    if info["overlaps"]:
+        raise AssertionError(f"{name}: 위성 레이블 검사 실패 {info['overlaps'][:4]}")
+    return info
+
+
+def measure_detail(page, ctx, name, *, centered=True):
     assert_chip(page, name)
+    assert_labels(page, name)
     state = read_state(page)
     if state is None:
         invalid(f"{name}: 엔진 상태를 읽지 못했다")
     if state["selected"] < 0 or state["pas"]:
         raise AssertionError(f"{name}: 카드 상세 상태가 아니다 {state}")
-    if state["ratio"] is None or state["ratio"] < 0.99:
-        raise AssertionError(f"{name}: lens.z/|eye| {state['ratio']} < 0.99")
-    star_distance = None
-    if state["star"] is not None:
-        star_distance = math.hypot(state["star"][0] - state["lens"]["x"], state["star"][1] - state["lens"]["y"])
-        if distance and star_distance > 2:
-            raise AssertionError(f"{name}: 고른 별과 렌즈 중심 거리 {star_distance:.2f}px > 2px")
+    star = state["star"]
+    if star is None:
+        raise AssertionError(f"{name}: 고른 별의 화면 위치를 읽지 못했다")
+    center_distance = math.hypot(star[0] - state["centerOffsetX"], star[1] - state["originY"])
+    lens_distance = math.hypot(star[0] - state["lens"]["x"], star[1] - state["lens"]["y"])
+    jitter = jitter_angle_deg(state["cardId"])
+    if centered:
+        if center_distance > CENTER_LIMIT_PX:
+            raise AssertionError(f"{name}: 고른 별이 투영 가운데에서 {center_distance:.2f}px > {CENTER_LIMIT_PX}px")
+        if jitter >= JITTER_LENS_MIN_DEG and lens_distance <= LENS_STAR_MIN_PX:
+            raise AssertionError(
+                f"{name}: 흔들림 {jitter:.2f}도 카드 {state['cardId']}의 블랙홀 투영 위치가 고른 별에서 {lens_distance:.2f}px <= {LENS_STAR_MIN_PX}px")
     S.measure(page, ctx)
-    return state, star_distance
+    return state
 
 
 def angle_deg(a, b):
@@ -388,6 +447,9 @@ def detail_drag(page, ctx):
     open_app(page, ctx, FramingLensFake())
     select_detail(page, RUN_CARD)
     set_time(page, 0)
+    before = read_state(page)
+    if before is None:
+        invalid("끌기 전 엔진 상태를 읽지 못했다")
     point = P.free_point(page, P.CANVAS)
     if point is None:
         invalid("끌 지점을 찾지 못했다")
@@ -399,9 +461,10 @@ def detail_drag(page, ctx):
     page.mouse.up()
     page.evaluate("() => { const c = window.__lensEngine.camera; c.velocity = [0, 0]; c.cancelInput(); }")
     page.clock.run_for(600)
-    state, star_distance = measure_detail(page, ctx, f"{ctx['name']}-{ctx['width']}", distance=False)
-    if star_distance is not None and star_distance <= 2:
-        raise AssertionError(f"끌어 돌린 뒤에도 렌즈 중심이 별과 겹친다: {star_distance:.2f}px")
+    state = measure_detail(page, ctx, f"{ctx['name']}-{ctx['width']}", centered=False)
+    moved = math.hypot(state["lens"]["x"] - before["lens"]["x"], state["lens"]["y"] - before["lens"]["y"])
+    if moved <= 2:
+        raise AssertionError(f"끌어 돌린 뒤에도 블랙홀 투영 위치가 움직이지 않았다: {moved:.2f}px")
     finish(page)
 
 
@@ -497,6 +560,32 @@ def escape_detail(page, ctx):
     finish(page)
 
 
+def detail_reenter(page, ctx):
+    open_app(page, ctx, FramingLensFake())
+    select_detail(page, RUN_CARD)
+    set_time(page, 0)
+    first = measure_detail(page, ctx, f"{ctx['name']}-first")
+    for _ in range(3):
+        page.keyboard.press("Escape")
+        page.clock.run_for(120)
+        state = read_state(page)
+        if state is not None and state["selected"] < 0 and not state["pas"]:
+            break
+    else:
+        raise AssertionError("Esc를 눌러도 카드 상세 선택이 풀리지 않았다")
+    page.clock.fast_forward(1000)
+    page.clock.fast_forward(1000)
+    page.clock.run_for(600)
+    page.get_by_test_id("ci-search-input").fill("")
+    select_detail(page, RUN_CARD)
+    set_time(page, 0)
+    second = measure_detail(page, ctx, f"{ctx['name']}-second")
+    moved = math.hypot(second["lens"]["x"] - first["lens"]["x"], second["lens"]["y"] - first["lens"]["y"])
+    if moved > REENTER_LIMIT_PX:
+        raise AssertionError(f"{ctx['name']}-{ctx['width']}: 다시 들어온 블랙홀 투영 위치 {moved:.2f}px > {REENTER_LIMIT_PX}px")
+    finish(page)
+
+
 def resize_detail(page, ctx):
     open_app(page, ctx, FramingLensFake())
     select_detail(page, RUN_CARD)
@@ -507,7 +596,7 @@ def resize_detail(page, ctx):
     measure_detail(page, {**ctx, "width": 1024, "name": f"{ctx['name']}-narrow"}, f"{ctx['name']}-narrow")
     page.set_viewport_size({"width": ctx["width"], "height": 900})
     page.clock.run_for(600)
-    state, _ = measure_detail(page, ctx, f"{ctx['name']}-back")
+    state = measure_detail(page, ctx, f"{ctx['name']}-back")
     if state["selected"] < 0:
         raise AssertionError("창 크기를 바꾼 뒤 카드 상세 선택이 풀렸다")
     finish(page)
@@ -575,6 +664,7 @@ def gate_all(browser, url, widths, out):
         ("detail-99-40s", detail_card(MANY_CARD, 40, "detail-99-40s"), widths),
         ("detail-99-80s", detail_card(MANY_CARD, 80, "detail-99-80s"), widths),
         ("escape-detail", escape_detail, [1440]),
+        ("detail-reenter", detail_reenter, [1440]),
         ("resize-detail", resize_detail, [1440]),
     ]
     for name, fn, state_widths in states:
@@ -644,6 +734,7 @@ def scenario(probe):
     probe.state("detail-99-40s", detail_card(MANY_CARD, 40, "detail-99-40s"), widths=full, themes=["dark"], allow=allow)
     probe.state("detail-99-80s", detail_card(MANY_CARD, 80, "detail-99-80s"), widths=full, themes=["dark"], allow=allow)
     probe.state("escape-detail", escape_detail, widths=[1440], themes=["dark"], allow=allow)
+    probe.state("detail-reenter", detail_reenter, widths=[1440], themes=["dark"], allow=allow)
     probe.state("resize-detail", resize_detail, widths=[1440], themes=["dark"], allow=allow)
 
 
