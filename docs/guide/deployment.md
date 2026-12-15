@@ -148,4 +148,8 @@ Use the database owner and recreate required extensions and grants as appropriat
 
 ## Temporary service-token access
 
-Set `LEGACY_SERVICE_TOKEN_ACCESS` in `.env.orch` and restart the orchestrator. New installs use `off`, which requires session or owner authorization for folder access. Upgrades without this key use `on` to preserve service calls without a session. **With `on`, anyone holding the shared service token, including workers, can reach every folder.** Node credentials retain their route restrictions. Requests with a session header or an MCP caller session still require session validation. The orchestrator rejects missing or invalid values. Unit 18 removes this setting.
+**Before a Haniel or manual deployment**, set `LEGACY_SERVICE_TOKEN_ACCESS=on` or `LEGACY_SERVICE_TOKEN_ACCESS=off` in the central server’s `.env.orch`. These deployment paths do not add the key. The orchestrator refuses to start if the key is missing or its value is anything other than `on` or `off`.
+
+The Linux and Windows installers write `off` for a fresh install. When you rerun the installer to upgrade an existing installation, it adds `on` only if the key is missing from the existing `.env.orch`. It preserves an existing value.
+
+Choose `off` to require session or owner authorization for folder access. Choose `on` to preserve legacy service calls without a session. **With `on`, anyone holding the shared service token, including workers, can reach every folder.** Node credentials retain their route restrictions. Requests with a session header or an MCP caller session still require session validation. Restart the orchestrator after changing the setting. Unit 18 removes this setting.
