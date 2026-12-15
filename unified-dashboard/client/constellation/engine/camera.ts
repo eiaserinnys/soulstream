@@ -130,7 +130,6 @@ export class Camera {
   private zoomGoal: number | null = null;
   private zoomSpeed = 0;
   private inputAt = 0;
-  private now = 0;
   private returnQ: Quat | null = null;
   private detailReturnQ: Quat | null = null;
   private detailTurn: Quat = IDENTITY_Q;
@@ -180,7 +179,7 @@ export class Camera {
     const goal = to && Math.sign(dot(this.q, to) || 1) < 0 ? mul(to, -1) as Quat : to;
     this.pan = null;
     this.flight = {
-      start: this.now,
+      start: performance.now(),
       cx: this.centerOffsetX ?? 0,
       cy: this.originY,
       from: this.center,
@@ -257,7 +256,6 @@ export class Camera {
   }
 
   update(now: number, view: CameraView): CameraSnapshot {
-    this.now = now;
     this.reduced = view.reduced;
     this.stepInput(now);
     const size = Math.min(view.width, view.height);

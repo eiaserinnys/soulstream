@@ -1,8 +1,10 @@
-import { forwardRef, useCallback, useRef, type ComponentPropsWithoutRef } from "react";
+import { createContext, useContext, forwardRef, useCallback, useRef, type ComponentPropsWithoutRef } from "react";
 
 import { cn } from "../lib/cn";
 import { useLiquidLens } from "../lib/liquid-lens";
 import { useGlassSurface } from "./LiquidGlassProvider";
+
+export const LiquidLensEnabled = createContext(true);
 
 export interface DashboardIconCapProps
   extends Omit<ComponentPropsWithoutRef<"button">, "aria-label" | "title"> {
@@ -33,7 +35,8 @@ export const DashboardIconCap = forwardRef<HTMLButtonElement, DashboardIconCapPr
     else if (forwardedRef) forwardedRef.current = button;
   }, [forwardedRef]);
   const webglActive = useGlassSurface(ref, { enabled: !bare });
-  useLiquidLens(ref, { scale: 22, enabled: !bare && !webglActive });
+  const lensEnabled = useContext(LiquidLensEnabled);
+  useLiquidLens(ref, { scale: 22, enabled: lensEnabled && !bare && !webglActive });
 
   return (
     <button

@@ -159,3 +159,24 @@ describe("Hud 위성 레이블", () => {
     expect(shallower.getAttribute("aria-label")).not.toContain("담당");
   });
 });
+
+it("닫을 때 투명한 궤도는 즉시 없애고 보이는 궤도만 페이드한다", async () => {
+  const hud = new Hud(host, { text });
+  const card = system("첫째", "둘째");
+  hud.setModels([makeSystem(card)], [card.state]);
+  hud.select(0);
+  const hidden = hud.orbits[0]!.frame;
+  const visible = hud.orbits[1]!.frame;
+  hidden.style.opacity = "0";
+  visible.style.opacity = "1";
+  const skip = vi.spyOn(hidden, "animate");
+  const fade = vi.spyOn(visible, "animate");
+  hud.removeOrbits();
+  await Promise.resolve();
+  expect(skip).not.toHaveBeenCalled();
+  expect(hidden.isConnected).toBe(false);
+  expect(fade).toHaveBeenCalledOnce();
+  expect(visible.isConnected).toBe(true);
+  await Promise.resolve();
+  expect(visible.isConnected).toBe(false);
+});

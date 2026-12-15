@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { vi, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Camera, jitterFor } from "./camera";
 import { INITIAL_Q, axis, dot, orientation, product, unit } from "./math";
 
@@ -55,6 +55,11 @@ function jitteredGoal(point: readonly number[], cardId: string) {
 }
 
 describe("Camera", () => {
+  beforeEach(() => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
   it("칸 사이 가장자리가 바뀌면 카메라 중심을 그 중간으로 옮긴다", () => {
     const camera = new Camera();
     camera.update(0, view());
@@ -134,6 +139,7 @@ describe("Camera", () => {
     expect(Math.abs(separation(kept) - relative)).toBeLessThan(0.1);
 
     camera.cardId = OTHER_CARD;
+    vi.mocked(performance.now).mockReturnValue(now);
     camera.fly(false, true);
     let other = kept;
     while (camera.flight && now < 6000) {
@@ -144,6 +150,7 @@ describe("Camera", () => {
     expect(rotationAngle(other.q, jitteredGoal(OTHER_STAR, OTHER_CARD))).toBeLessThan(0.1);
     expect(angle(look(other), look(kept))).toBeGreaterThan(5);
 
+    vi.mocked(performance.now).mockReturnValue(now);
     camera.fly(false, false);
     let back = other;
     while (camera.flight && now < 9000) {
@@ -158,6 +165,7 @@ describe("Camera", () => {
     const camera = new Camera();
     camera.update(0, view());
     const enter = (cardId: string, star: number[], start: number, selected: number, world: number[][]) => {
+      vi.mocked(performance.now).mockReturnValue(start);
       camera.cardId = cardId;
       camera.fly(false, true);
       let now = start;
@@ -170,6 +178,7 @@ describe("Camera", () => {
       return { state, now };
     };
     const exit = (start: number) => {
+      vi.mocked(performance.now).mockReturnValue(start);
       camera.fly(false, false);
       let now = start;
       while (camera.flight && now < start + 3000) {
@@ -254,6 +263,7 @@ describe("Camera", () => {
     const SIDE_A = [0.7, 0, 0.3];
     const SIDE_B = [-0.7, 0, -0.3];
     const trace = (camera: Camera, world: number[][], selected: number, start: number, cardId: string) => {
+      vi.mocked(performance.now).mockReturnValue(start);
       camera.cardId = cardId;
       camera.fly(false, true);
       let previous = look(camera.update(start, view({ selected, world, now: start })));
@@ -295,6 +305,7 @@ describe("Camera", () => {
     const second = new Camera();
     second.cardId = STAR_CARD;
     second.update(0, view({ selected: 0, world: [SIDE_A, SIDE_B] }));
+    vi.mocked(performance.now).mockReturnValue(0);
     second.fly(false, true);
     let now = 0;
     while (second.flight && now < 2000) {
@@ -313,6 +324,7 @@ describe("Camera", () => {
     expect(rotationAngle(switched.final.q, jitteredGoal(SIDE_B, OTHER_CARD))).toBeLessThan(0.1);
     expect(separation(switched.final)).toBeGreaterThan(0.1);
 
+    vi.mocked(performance.now).mockReturnValue(now);
     second.fly(false, false);
     const back = second.update(now + 4000, view({ selected: -1, world: [SIDE_A, SIDE_B], now: now + 4000 }));
     expect(second.flight).toBeNull();
@@ -339,4 +351,20 @@ describe("Camera", () => {
     expect(rotationAngle(final.q, jitteredGoal(STAR, STAR_CARD))).toBeLessThan(0.1);
     expect(separation(final)).toBeGreaterThan(0.1);
   });
+});
+
+it("정지 5초 뒤 호출한 비행은 호출부터 520ms 동안 이어진다", () => {
+  const camera = new Camera();
+  camera.update(0, view());
+  const clock = vi.spyOn(performance, "now").mockReturnValue(5000);
+  try {
+    camera.fly(true);
+    const first = camera.update(5016, view()).flight;
+    expect(first?.progress).toBeGreaterThanOrEqual(0);
+    expect(first?.progress).toBeLessThan(1);
+    expect(camera.update(5519, view()).flight).not.toBeNull();
+    expect(camera.update(5520, view()).flight).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
 });

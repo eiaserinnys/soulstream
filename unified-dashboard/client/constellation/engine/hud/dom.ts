@@ -21,11 +21,11 @@ export function hudSize(name: string): number {
 
 export function retire(node: Element | null | undefined, reduced: boolean): void {
   if (!node) return;
-  if (reduced) {
+  const opacity = reduced ? "0" : getComputedStyle(node).opacity;
+  if (opacity === "0") {
     node.remove();
     return;
   }
-  const opacity = getComputedStyle(node).opacity;
   node.setAttribute("inert", "");
   node.setAttribute("aria-hidden", "true");
   const fade = (node as HTMLElement).animate([{ opacity }, { opacity: 0 }], { duration: 180, easing: "ease-in-out", fill: "forwards" });
