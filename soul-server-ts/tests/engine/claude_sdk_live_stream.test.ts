@@ -278,4 +278,29 @@ describe("Claude SDK live text streaming", () => {
     expect(nextTurn.map((payload) => payload.type)).toEqual(["text_start", "text_delta"]);
     expect(nextTurn[0]!.item_id).not.toBe(openItemId);
   });
+
+  it("keeps durable dedupe keys stable when a paired text block adds a live text_end", () => {
+    const assistantUuid = "assistant-dedupe-uuid-1";
+    const content = [
+      { type: "text", text: "본문" },
+      { type: "tool_use", id: "tool-dedupe-1", name: "Bash", input: { command: "ls" } },
+    ];
+    const streamed = textStream([
+      streamEvent({ type: "message_start", message: { id: "msg-dedupe" } }),
+      textDelta(0, "본문"),
+      assistantMessage(content, { uuid: assistantUuid }),
+    ]);
+    const plain = textStream([
+      assistantMessage(content, { uuid: assistantUuid }),
+    ]);
+    const durableKeys = (payloads: Payload[]) => payloads
+      .filter((payload) => payload._live_only !== true)
+      .map((payload) => payload._dedupe_key);
+
+    expect(durableKeys(streamed)).toEqual([
+      `claude-sdk:assistant:${assistantUuid}:0`,
+      `claude-sdk:assistant:${assistantUuid}:1`,
+    ]);
+    expect(durableKeys(streamed)).toEqual(durableKeys(plain));
+  });
 });

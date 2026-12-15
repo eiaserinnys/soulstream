@@ -452,12 +452,19 @@ export class ClaudeSdkEventMapper {
       asString(message.message_id) ??
       asString(asRecord(message.message)?.id) ??
       fallbackClaudeSdkMessageIdentity(message);
-    return events.map((event, index) => {
-      const copied = {
-        ...event,
-        sdkDedupeKey: `claude-sdk:${messageType}:${identity}:${index}`,
-      } as unknown as ClaudeClientEvent;
+    let durableIndex = 0;
+    return events.map((event) => {
+      const copied = isLiveOnlyClaudeEvent(event)
+        ? ({ ...event } as ClaudeClientEvent)
+        : ({
+            ...event,
+            sdkDedupeKey: `claude-sdk:${messageType}:${identity}:${durableIndex++}`,
+          } as unknown as ClaudeClientEvent);
       return copyClaudeSdkEventMetadata(event, copied, this.currentSdkSessionId);
     });
   }
+}
+
+function isLiveOnlyClaudeEvent(event: ClaudeClientEvent): boolean {
+  return event.type === "text_start" || event.type === "text_delta" || event.type === "text_end";
 }
