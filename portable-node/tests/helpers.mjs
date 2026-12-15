@@ -287,7 +287,13 @@ let projectsRoot;
 for (const line of envText.split("\\n")) {
   if (!line.startsWith("WORKTREE_PROJECTS_ROOT=")) continue;
   const raw = line.slice("WORKTREE_PROJECTS_ROOT=".length);
-  try { projectsRoot = raw.startsWith('"') ? JSON.parse(raw) : raw; } catch { projectsRoot = raw; }
+  const quote = raw[0];
+  let parsed = raw;
+  if ((quote === "'" || quote === "\`" || quote === '"') && raw.length >= 2 && raw.endsWith(quote)) {
+    parsed = raw.slice(1, -1);
+    if (quote === '"') parsed = parsed.replace(/\\\\n/g, "\\n").replace(/\\\\r/g, "\\r");
+  }
+  projectsRoot = parsed;
 }
 let projectsRootDirectory = false;
 if (projectsRoot && isAbsolute(projectsRoot)) {
