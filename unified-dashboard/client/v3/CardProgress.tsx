@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { LinkSessionProvider, MarkdownContent } from "@seosoyoung/soul-ui";
 import type { CardProgressEntry } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
 import { formatTime } from "./CardCheckItemRow";
+import { isTextSelectionClick } from "./text-selection-click";
 import "./v3-card-timeline.css";
 
 type ProgressMarkdown = Pick<ComponentProps<typeof MarkdownContent>, "content" | "sourceLinkComponent" | "onImageClick">;
@@ -29,7 +30,7 @@ function ProgressEntry({entry,markdownForEntry}:{entry:CardProgressEntry;markdow
  return <div {...(overflowing?{role:"button",tabIndex:0,"aria-expanded":expanded}:undefined)}
   onPointerDown={event=>{pointerStart.current={x:event.clientX,y:event.clientY};}}
   onMouseDown={event=>{if(overflowing&&event.detail>1)event.preventDefault();}}
-  onClick={event=>{const start=pointerStart.current;pointerStart.current=null;if(!overflowing||(event.target as Element).closest("a,button,input,iframe")||(event.detail!==0&&start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>4))return;setExpanded(value=>!value);}}
+  onClick={event=>{const start=pointerStart.current;pointerStart.current=null;if(!overflowing||(event.target as Element).closest("a,button,input,iframe")||(event.detail!==0&&start&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>4)||isTextSelectionClick(event))return;setExpanded(value=>!value);}}
   onKeyDown={event=>{if(overflowing&&event.currentTarget===event.target&&(event.key==="Enter"||event.key===" ")){event.preventDefault();setExpanded(value=>!value);}}}>
   <div className="pas-rt-progress-entry"><time dateTime={entry.at}>{formatTime(entry.at,i18n.language)}</time></div>
   <div className="pas-rt-progress-body" data-slot="chat-body" data-v3-selectable-content="true">

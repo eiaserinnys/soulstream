@@ -42,6 +42,33 @@ it("folds only overflowing Markdown and preserves links and drag selection", () 
  flushSync(()=>root.unmount());
 });
 
+it("keeps the fold when a click lands on selected progress text", () => {
+ vi.spyOn(HTMLElement.prototype,"scrollHeight","get").mockReturnValue(120);
+ vi.spyOn(HTMLElement.prototype,"clientHeight","get").mockReturnValue(60);
+ const { container: host, root } = createDomView();
+ flushSync(()=>root.render(<CardProgress entries={[{...base,eventId:1,text:"**긴 경과** [문서](https://example.com)"}]} markdownForEntry={markdownForEntry}/>));
+ const entry=host.querySelector<HTMLElement>('[role="button"]')!;
+ const paragraph=entry.querySelector(".pas-rt-progress-body p")!;
+ const range=document.createRange();
+ range.selectNodeContents(paragraph);
+ const selection=window.getSelection()!;
+ selection.removeAllRanges();
+ selection.addRange(range);
+ flushSync(()=>{
+  entry.dispatchEvent(new MouseEvent("pointerdown",{bubbles:true,clientX:0,clientY:0}));
+  entry.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1,clientX:0,clientY:0}));
+ });
+ expect(entry.getAttribute("aria-expanded")).toBe("false");
+ selection.removeAllRanges();
+ flushSync(()=>{
+  entry.dispatchEvent(new MouseEvent("pointerdown",{bubbles:true,clientX:0,clientY:0}));
+  entry.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1,clientX:0,clientY:0}));
+ });
+ expect(entry.getAttribute("aria-expanded")).toBe("true");
+ selection.removeAllRanges();
+ flushSync(()=>root.unmount());
+});
+
 it("keeps Markdown and the full text in one body when toggled", () => {
  vi.spyOn(HTMLElement.prototype,"scrollHeight","get").mockReturnValue(120);
  vi.spyOn(HTMLElement.prototype,"clientHeight","get").mockReturnValue(60);
