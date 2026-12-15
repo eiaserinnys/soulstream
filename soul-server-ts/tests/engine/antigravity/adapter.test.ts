@@ -35,7 +35,32 @@ const requested=args.includes('--conversation')?value('--conversation'):undefine
 const id=requested==='missing-conversation'?'replacement-conversation':requested??'fixture-conversation';
 emit({event:'init',conversation_id:id,init:{model}});
 emit({event:'step_update',step_update:{conversation_id:id,step_index:0,state:'DONE',step_type:'agent_response',text_delta:'한글',usage:{input_tokens:2,cache_read_tokens:3,output_tokens:4,thinking_tokens:1}}});
-if(model==='blocking'){
+const recordCall=()=>writeFileSync('calls.log',(requested===undefined?'new':requested)+'\\n',{flag:'a'});
+const emitSecondCall=()=>emit({event:'step_update',step_update:{conversation_id:id,step_index:1,state:'DONE',step_type:'agent_response',usage:{input_tokens:6,output_tokens:4}}});
+if(model==='invalid-arg-400-resume'){
+ recordCall();
+ if(requested===undefined){
+  emitSecondCall();
+  emit({event:'result',result:{status:'ERROR',error:'INVALID_ARGUMENT (code 400): Request contains an invalid argument.'}});
+ }else{
+  emit({event:'result',result:{status:'SUCCESS',response:prompt}});
+ }
+ setTimeout(()=>process.exit(0),30);
+}else if(model==='invalid-arg-400-always'){
+ recordCall();
+ emitSecondCall();
+ emit({event:'result',result:{status:'ERROR',error:'INVALID_ARGUMENT (code 400): Request contains an invalid argument.'}});
+ setTimeout(()=>process.exit(0),30);
+}else if(model==='invalid-arg-400-single'){
+ recordCall();
+ emit({event:'result',result:{status:'ERROR',error:'INVALID_ARGUMENT (code 400): Request contains an invalid argument.'}});
+ setTimeout(()=>process.exit(0),30);
+}else if(model==='quota-after-two-calls'){
+ recordCall();
+ emitSecondCall();
+ emit({event:'result',result:{status:'ERROR',error:'INVALID_ARGUMENT (code 400): Individual quota reached. Resets in 6m57s.'}});
+ setTimeout(()=>process.exit(0),30);
+}else if(model==='blocking'){
  process.on('SIGINT',()=>{emit({event:'result',result:{status:'ERROR',error:'interrupted'}});process.exit(1)});
  setInterval(()=>{},1000);
 }else if(model==='missing-result'){process.exit(0)}else{
@@ -270,6 +295,67 @@ describe("AntigravityEngineAdapter", () => {
     const engine=new AntigravityEngineAdapter({workspaceDir:dir,agentId:"test",sessionDirectory:join(dir,"state"),processEnv:{}},pino({level:"silent"}));
     expect((await collect(engine))[0]).toMatchObject({type:"error",fatal:true,message:expect.stringContaining("AGY_CLI_PATH")});
     expect(await engine.intervene({prompt:"x"})).toMatchObject({reason:"no_active_turn"});
+  });
+  it("resumes the same conversation once after INVALID_ARGUMENT 400 following two model calls", async () => {
+    const { engine, directory } = fixture();
+    try {
+      const events = await collect(engine, { ...input, model: "invalid-arg-400-resume" });
+      expect(events.filter(event => event.type === "error")).toEqual([]);
+      const progress = events.filter(event => event.type === "progress");
+      expect(progress).toHaveLength(1);
+      expect(progress[0]).toMatchObject({ type: "progress", text: "일시적 Gemini 400(INVALID_ARGUMENT) 오류로 같은 대화를 한 번 이어 갑니다" });
+      const complete = events.filter(event => event.type === "complete");
+      expect(complete).toHaveLength(1);
+      expect(complete[0]).toMatchObject({
+        result: "일시적 API 400 오류로 직전 응답이 중단되었습니다. 이미 끝낸 도구 작업은 반복하지 말고 직전 요청에 이어서 계속 진행하세요.",
+        usage: { input_tokens: 16, cached_input_tokens: 6, output_tokens: 12, reasoning_output_tokens: 2 },
+        first_call: { input_tokens: 5, cached_input_tokens: 3 },
+        generation_usage: { model_call_count: 3, context_growth_tokens: 1, context_growth_samples: 1 },
+      });
+      expect(readFileSync(join(directory, "calls.log"), "utf8")).toBe("new\nfixture-conversation\n");
+    } finally { await engine.close(); }
+  });
+  it("gives up with one fatal error when the resumed conversation also fails with INVALID_ARGUMENT 400", async () => {
+    const { engine, directory } = fixture();
+    try {
+      const events = await collect(engine, { ...input, model: "invalid-arg-400-always" });
+      expect(events.filter(event => event.type === "progress")).toHaveLength(1);
+      const errors = events.filter(event => event.type === "error");
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatchObject({
+        type: "error", fatal: true, message: expect.stringContaining("INVALID_ARGUMENT (code 400)"),
+        generation_usage: { model_call_count: 4 },
+      });
+      expect(events.filter(event => event.type === "complete")).toEqual([]);
+      expect(readFileSync(join(directory, "calls.log"), "utf8").trim().split("\n")).toHaveLength(2);
+    } finally { await engine.close(); }
+  });
+  it("does not resume INVALID_ARGUMENT 400 after only one model call", async () => {
+    const { engine, directory } = fixture();
+    try {
+      const events = await collect(engine, { ...input, model: "invalid-arg-400-single" });
+      expect(events.filter(event => event.type === "progress")).toEqual([]);
+      const errors = events.filter(event => event.type === "error");
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatchObject({ type: "error", fatal: true, message: expect.stringContaining("INVALID_ARGUMENT (code 400)") });
+      expect(events.filter(event => event.type === "complete")).toEqual([]);
+      expect(readFileSync(join(directory, "calls.log"), "utf8").trim().split("\n")).toHaveLength(1);
+    } finally { await engine.close(); }
+  });
+  it("keeps the quota credential alert and error without resuming", async () => {
+    const { engine, directory } = fixture();
+    try {
+      const events = await collect(engine, { ...input, model: "quota-after-two-calls" });
+      expect(events.filter(event => event.type === "progress")).toEqual([]);
+      const alerts = events.filter(event => event.type === "credential_alert");
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]).toMatchObject({ type: "credential_alert", status: "rejected" });
+      const errors = events.filter(event => event.type === "error");
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatchObject({ type: "error", fatal: true, error_code: "antigravity_quota_exceeded" });
+      expect(events.filter(event => event.type === "complete")).toEqual([]);
+      expect(readFileSync(join(directory, "calls.log"), "utf8").trim().split("\n")).toHaveLength(1);
+    } finally { await engine.close(); }
   });
 });
 

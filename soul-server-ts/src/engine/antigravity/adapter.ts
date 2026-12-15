@@ -21,6 +21,7 @@ import type {
 import { withScratchWorkspaceEnv } from "../scratch_workspace_env.js";
 import { antigravityMcpGatewayUpstreams, writeAntigravityMcpGatewayConfig } from "./agent_definition.js";
 import { antigravityTurnCostUsd } from "../list_price.js";
+import { ANTIGRAVITY_QUOTA_ERROR_CODE } from "../usage_limit_stop.js";
 import {
   addAntigravityUsage,
   AntigravityEventMapper,
@@ -34,6 +35,10 @@ import { isSoulstreamInternalMcpServer } from "../soulstream_internal_mcp.js";
 import { antigravityArguments, antigravityUserMessage } from "./params.js";
 import { launchAntigravityProcess } from "./process.js";
 import { antigravityWorkspacePaths, prepareAntigravityWorkspaceLink, writeAntigravityDefaultWorkspace } from "./default_workspace.js";
+
+const ANTIGRAVITY_INVALID_ARGUMENT_400 = /INVALID_ARGUMENT \(code 400\)/;
+const ANTIGRAVITY_CONTINUATION_PROMPT =
+  "일시적 API 400 오류로 직전 응답이 중단되었습니다. 이미 끝낸 도구 작업은 반복하지 말고 직전 요청에 이어서 계속 진행하세요.";
 
 export interface AntigravityAdapterOptions {
   workspaceDir: string;
@@ -109,6 +114,37 @@ export class AntigravityEngineAdapter implements EnginePort {
     if (this.closed) throw new Error("Antigravity engine is closed");
     if (this.executing) throw new Error("Antigravity engine already has an active turn");
     this.executing = true;
+    let attempt = this.executeAttempt(params, true);
+    try {
+      while (true) {
+        const next = await attempt.next();
+        if (!next.done) {
+          yield next.value;
+          continue;
+        }
+        const resumeSessionId = next.value;
+        if (resumeSessionId === undefined) return;
+        yield engineEventFrame({
+          type: "progress",
+          text: "일시적 Gemini 400(INVALID_ARGUMENT) 오류로 같은 대화를 한 번 이어 갑니다",
+        });
+        attempt = this.executeAttempt({
+          ...params,
+          resumeSessionId,
+          systemPrompt: undefined,
+          prompt: ANTIGRAVITY_CONTINUATION_PROMPT,
+        }, false);
+      }
+    } finally {
+      await attempt.return(undefined);
+      this.executing = false;
+    }
+  }
+
+  private async *executeAttempt(
+    params: EngineExecuteParams,
+    allowResume: boolean,
+  ): AsyncGenerator<RunnerEventFrame, string | undefined> {
     const resumeStructure = Boolean(params.resumeSessionId) && params.systemPrompt === undefined;
     const internalServerName = this.options.resolvedMcpServers?.find(
       server => isSoulstreamInternalMcpServer({ name: server.name, type: server.type }),
@@ -199,7 +235,14 @@ export class AntigravityEngineAdapter implements EnginePort {
       await cleanedUp;
       const terminalEvents = mapper.terminal(exit, process.interruptSignalled);
       const generationUsage = this.mergeGenerationUsage(mapper, resumeStructure);
-      if (terminalEvents.length > 0) {
+      const lastTerminal = terminalEvents.at(-1);
+      const resumable = allowResume && !process.interruptSignalled
+        && lastTerminal?.type === "error" && lastTerminal.fatal === true
+        && ANTIGRAVITY_INVALID_ARGUMENT_400.test(lastTerminal.message)
+        && lastTerminal.error_code !== ANTIGRAVITY_QUOTA_ERROR_CODE
+        && mapper.nativeSessionId !== undefined
+        && mapper.generationUsage.model_call_count >= 2;
+      if (terminalEvents.length > 0 && !resumable) {
         const usage = addAntigravityUsage(this.usageCarry, mapper.usage);
         const firstCall = this.firstCallCarry ?? mapper.firstCall ?? undefined;
         this.usageCarry = undefined;
@@ -234,6 +277,7 @@ export class AntigravityEngineAdapter implements EnginePort {
           this.resumeStructureCarry = resumeStructure;
         }
       }
+      return resumable ? mapper.nativeSessionId : undefined;
     } catch (error) {
       if (process) { process.interrupt(); await process.done; }
       const usage = addAntigravityUsage(this.usageCarry, mapper.usage);
@@ -253,11 +297,11 @@ export class AntigravityEngineAdapter implements EnginePort {
         ...(generationUsage ? { generation_usage: generationUsage } : {}),
         ...(turnCostUsd !== undefined ? { turn_cost_usd: turnCostUsd } : {}),
       });
+      return undefined;
     } finally {
       // If a frame consumer stops early, keep ownership until the CLI closes.
       if (process) { process.interrupt(); await process.done; }
       this.active = undefined;
-      this.executing = false;
     }
   }
 
