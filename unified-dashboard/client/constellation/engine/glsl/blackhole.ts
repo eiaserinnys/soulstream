@@ -6,8 +6,10 @@ export const HORIZON = 0.0145 * SPAN;
 export const LENS_FRAGMENT = `${AETHER}
 in vec2 uv;
 uniform vec4 gravity;
+uniform float strength;
 void main(){
- vec3 bg=texture(image,uv).rgb;
+ vec3 base=texture(image,uv).rgb;
+ vec3 bg=base;
  vec3 ray=basis*normalize(vec3((uv-.5-vec2(shift,shiftY)*.5)*res,-F));
  const float radiusScale=${HORIZON};
  vec3 ro=eye/radiusScale;
@@ -68,6 +70,7 @@ void main(){
   vec2 sampleUV=mix(imageUV,projected,nearRay);
   vec2 edge=min(sampleUV,1.-sampleUV);
   float valid=smoothstep(0.,.04,min(edge.x,edge.y))*mix(1.,smoothstep(0.,.13,-exitRay.z),nearRay);
+  valid=mix(1.,valid,cover);
   vec3 escaped=textureLod(image,clamp(sampleUV,.001,.999),0.).rgb;
   if(valid<1.){
    vec3 n=normalize(mix(basis*normalize(vec3((imageUV-.5-vec2(shift,shiftY)*.5)*res,-F)),normalize(dir),nearRay));
@@ -87,5 +90,5 @@ void main(){
  float secondary=exp(-abs(b-2.546)/(.005+.37*aa));
  light+=amber*(1.85*primary+.83*secondary+.22*exp(-ring*6.)+.048*exp(-ring*.85));
  light+=amber*.23*exp(-abs(deflect.y)*7.-b*.23)*smoothstep(2.5,2.8,b);
- outColor=vec4(light+bg*trans,1.);
+ outColor=vec4(mix(base,light+bg*trans,strength),1.);
 }`;

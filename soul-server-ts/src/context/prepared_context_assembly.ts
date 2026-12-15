@@ -51,6 +51,7 @@ export interface PreparedContext {
 }
 
 export interface PreparedContextAssemblyInput {
+  ownerRestricted?: boolean;
   nodeId: string;
   task: Task;
   agent: AgentProfile;
@@ -186,6 +187,7 @@ export function assemblePreparedContext(args: PreparedContextAssemblyInput): Pre
   for (const item of withoutSessionContextSourceMarkers(args.task.contextItems)
     .filter((entry) => (
       entry.key !== "assigned_cards"
+      && (!args.ownerRestricted || !["running_sessions", "board_workspace", "page_context"].includes(entry.key))
       && entry.key !== SYSTEM_ABORT_NOTICE_KEY
     ))) {
     combinedContextItems.push(item);

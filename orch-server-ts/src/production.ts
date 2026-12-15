@@ -25,7 +25,7 @@ import { closeNodeSocketsForHandover } from "./websocket_plugin.js";
 import { createConversationMessagePorts } from "./conversation/conversation_message_ports.js";
 import { ConversationService } from "./conversation/conversation_service.js";
 import { ConversationCatalog } from "./conversation/conversation_catalog.js";
-import { isWorkerRequest, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
+import { isWorkerRequest, systemBearer, verifyServiceBearerAuthorization } from "./auth/service_bearer.js";
 import { SqlOwnedAgentRepository } from "./owned-agents/repository.js";
 import type { PublishPersistentReports } from "./session/persistent_report_service.js";
 import { createReportTimelineAppender, type AppendReportTimeline } from "./session/report_timeline_publisher.js";
@@ -1983,6 +1983,7 @@ export function buildProductionRouteOptions({
   }
   const turnAccess = createTurnAccess({
     legacyServiceAccess: config.legacyServiceAccess,
+    systemBearerToken: config.systemBearerToken,
     auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
     read: async () => (await persistenceRepositoryProvider()).sessionReads,
     access: sessionAccessProvider,
@@ -2105,7 +2106,8 @@ export function buildProductionRouteOptions({
               environment: config.environment,
               nodeCredentials,
             });
-            if (bearer.ok && !bearer.developmentBypass && !bearer.principal) {
+            const verifiedService = bearer.ok && !bearer.developmentBypass && !bearer.principal;
+            if (verifiedService || systemBearer(request, config.systemBearerToken) === "system") {
               return providers.executeProxyRoutes.provider.executeNew(payload, request);
             }
           }
@@ -2138,7 +2140,9 @@ export function buildProductionRouteOptions({
     ...(ephemeralLlmRoutes === undefined ? {} : { ephemeralLlmRoutes }),
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
+        workerRepositories: persistenceRepositoryProvider,
         legacyServiceAccess: config.legacyServiceAccess,
+        systemBearerToken: config.systemBearerToken,
         resolveOwnerAccess: accessEmail => sessionAccessProvider.resolveAccess({ request: SERVICE_CALLER, accessEmail }),
         systemTimezone,
         ...(conversationSql === undefined ? {} : {

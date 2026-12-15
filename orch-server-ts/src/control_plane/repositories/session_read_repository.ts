@@ -414,6 +414,7 @@ export class SessionReadRepository {
   }
 
   async listRunningSessionsSummary(params: {
+    allowedFolderIds?: readonly string[];
     limit: number;
     excludeSessionId?: string | null;
   }): Promise<{ sessions: Array<Record<string, unknown>>; total: number }> {
@@ -435,6 +436,7 @@ export class SessionReadRepository {
         FROM sessions s
         LEFT JOIN folders f ON f.id = s.folder_id
         WHERE s.status = 'running'
+          AND (${params.allowedFolderIds ?? null}::text[] IS NULL OR COALESCE(s.folder_id,'') = ANY(${params.allowedFolderIds ?? null}::text[]))
           AND (
             ${params.excludeSessionId ?? null}::text IS NULL
             OR s.session_id <> ${params.excludeSessionId ?? null}

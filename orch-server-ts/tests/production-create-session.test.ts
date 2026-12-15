@@ -58,12 +58,16 @@ describe("production create-session route", () => {
     }
   });
 
-  it("creates a system session for a bare service token during migration", async () => {
-    const harness = await createProductionHarness("on");
+  it.each([
+    { node: false, token: "system", mode: "off" },
+    { node: true, token: "system", mode: "off" },
+    { node: false, token: "production-service-token", mode: "on" },
+  ] as const)("creates an unbound session with node header $node and switch $mode", async ({ node, token, mode }) => {
+    const harness = await createProductionHarness(mode);
     try {
       await connectNode(harness, { nodeId: "node-a", agents: [{ id: "agent-q_codex", backend: "claude" }], supportedBackends: ["claude"] });
-      const service = { ...harness, authHeaders: { authorization: "Bearer production-service-token" } };
-      const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex" });
+      const service = { ...harness, authHeaders: { authorization: "Bearer " + token, ...(node && { "x-soulstream-node-id": "node-a" }) } };
+      const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex", ...(token === "system" && { caller_info: { source: "agent" } }) });
       expect(result.response.statusCode).toBe(201);
       expect(result.command).toMatchObject({ caller_info: { source: "system" } });
     } finally {
@@ -71,11 +75,11 @@ describe("production create-session route", () => {
     }
   });
 
-  it("refuses an ownerless service bearer before session dispatch", async () => {
+  it.each([true, false])("refuses an ownerless service bearer with node header %s", async (node) => {
     const harness = await createProductionHarness();
     try {
       await connectNode(harness, { nodeId: "node-a", agents: [{ id: "agent-q_codex", backend: "claude" }], supportedBackends: ["claude"] });
-      const service = { ...harness, authHeaders: { authorization: "Bearer production-service-token" } };
+      const service = { ...harness, authHeaders: { authorization: "Bearer production-service-token", ...(node && { "x-soulstream-node-id": "node-a" }) } };
       for (const caller_info of [undefined, { email: dashboardAdmin.email }]) {
         const result = await requestCreateSession(service, { prompt: "hello", folderId: "folder-a", profile: "agent-q_codex", caller_info });
         expect(result.response.statusCode).toBe(403);
@@ -377,7 +381,7 @@ async function createProductionHarness(mode: "on" | "off" = "off") {
     close: vi.fn(async () => undefined),
   };
   const application = await createLiveProductionApplication(
-    loadOrchServerEnvironment({ ...minimalEnvironment(), LEGACY_SERVICE_ACCESS: mode }),
+    loadOrchServerEnvironment({ ...minimalEnvironment(), LEGACY_SERVICE_ACCESS: mode, SYSTEM_BEARER_TOKEN: "system" }),
     { warn: vi.fn() },
     {
     sqlResolver },

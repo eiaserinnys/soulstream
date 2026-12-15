@@ -46,6 +46,8 @@ interface ResolvedCreateWorktreeInput extends CreateWorktreeInput {
 
 export interface ListWorktreesInput {
   actorSessionId: string;
+  /** Orchestrator-authorized managed records for a restricted owner. */
+  visibleWorktreeIds?: readonly string[];
   repoId?: string;
   worktreeId?: string;
   /** true면 dbState가 removed인 기록도 목록에 넣는다. 기본은 뺀다. */
@@ -115,12 +117,13 @@ export class WorktreeService implements WorktreeExecutionResolver {
     const repositories = input.repoId
       ? [input.repoId]
       : this.options.git.listRepositoryIds();
-    const records = await this.options.host.list({
+    const visibleIds = input.visibleWorktreeIds && new Set(input.visibleWorktreeIds);
+    const records = (await this.options.host.list({
       actorSessionId: input.actorSessionId,
       nodeId: this.options.nodeId,
       ...(input.repoId ? { repoId: input.repoId } : {}),
       ...(input.worktreeId ? { worktreeId: input.worktreeId } : {}),
-    });
+    })).filter(record => !visibleIds || visibleIds.has(record.id));
     const byPath = new Map(records.map((record) => [record.canonicalPath, record]));
     const observedAt = new Date().toISOString();
     const entries: PendingListEntry[] = [];
@@ -128,6 +131,7 @@ export class WorktreeService implements WorktreeExecutionResolver {
     for (const repoId of repositories) {
       for (const discovered of await this.options.git.list(repoId)) {
         const record = byPath.get(discovered.path);
+        if (visibleIds && !record) continue;
         if (input.worktreeId && record?.id !== input.worktreeId) continue;
         if (record) discoveredRecordIds.add(record.id);
         const inspectDirty = discovered.kind !== "external" && discovered.kind !== "missing";

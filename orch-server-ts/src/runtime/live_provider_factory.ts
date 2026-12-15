@@ -96,7 +96,7 @@ import {
 import type { AuthRouteOptions } from "../auth/auth_routes.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { createOAuthAccessTokenResolver, type OAuthAccessTokenResolver } from "../oauth/oauth_access.js";
-import { verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
+import { systemBearer, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
 import { type LiveProviderDependencies, liveProviderDependencyCategories } from "./live_provider_dependencies.js";
 import {
   createSessionResourceAccessProvider,
@@ -316,6 +316,7 @@ export function createLiveOrchestratorProviderBundle(
     ...(resolveOAuthToken === undefined ? {} : { resolveOAuthToken }),
     isServiceBearer: async request => {
       const config = await configProvider.getConfig();
+      if (systemBearer(request, config.system_bearer_token) === "system") return true;
       const token = config.auth_bearer_token;
       return typeof token === "string" && token.length > 0 &&
         verifyServiceBearerAuthorization(request.headers.authorization, {

@@ -95,7 +95,13 @@ async function startServer(
     auth,
     ...(restricted ? { restricted } : {}),
   });
+  server.post("/api/mcp/host/worker_scope", async (req, reply) => {
+    const { context, args } = req.body as { context: { caller_session_id: string }, args: { caller_session_id: string } };
+    if (context.caller_session_id !== SESSION_A || args.caller_session_id !== SESSION_A) return reply.code(403).send();
+    return { admin: true };
+  });
   const baseUrl = await server.listen({ host: "127.0.0.1", port: 0 });
+  runtime.orch = { baseUrl, headers: {} };
   return { server, baseUrl, db, worktreeList };
 }
 

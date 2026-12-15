@@ -18,6 +18,7 @@ import { CardImageViewer, type CardAttachmentStatus } from "./CardImageViewer";
 import { unavailableItem, type AttachmentLoadResult } from "./attachment-asset-loader";
 import { buildThread } from "./card-thread-model";
 import { CardProgress } from "./CardProgress";
+import { isTextSelectionClick } from "./text-selection-click";
 import { CardSessionLine } from "./CardSessionLine";
 import { activeSessionTree, groupTimelineWork } from "@seosoyoung/soul-ui/lib/pas-report-thread-core";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -427,7 +428,8 @@ function CardTimelineBody({card,detail,portraitUrl,userPortraitUrl,onAnswer,pend
   const header=<div className="v3-card-bubble-kind">{entry.kind!=="comment"?<strong>{t(`cards.${labelKey}`,{defaultValue:dictionaries.ko.cards[labelKey]})}</strong>:null}{entry.spoken?<span>{t("cards.fromChat")}</span>:null}{entry.withdrawn?<span>{t("cards.withdrawn")}</span>:null}<time dateTime={entry.shownAt??entry.at}>{formatTime(entry.shownAt??entry.at,i18n.language)}</time></div>;
   const bubbleProps:HTMLAttributes<HTMLDivElement>|undefined=entry.collapsible?{
    role:"button",tabIndex:0,className:"outline-none focus-visible:ring-2 focus-visible:ring-ring","aria-expanded":expanded.has(entry.id),
-   onClick:event=>{if(!(event.target as Element).closest("a,button,input,iframe"))toggle(entry.id);},
+   onClick:event=>{if(!isTextSelectionClick(event)&&!(event.target as Element).closest("a,button,input,iframe"))toggle(entry.id);},
+   onMouseDown:event=>{if(event.detail>1)event.preventDefault();},
    onKeyDown:event=>{if(event.currentTarget===event.target&&(event.key==="Enter"||event.key===" ")){event.preventDefault();toggle(entry.id);}},
   }:undefined;
   return <div data-card-entry={dictionaries.ko.cards[labelKey]} data-card-role={entry.role}>

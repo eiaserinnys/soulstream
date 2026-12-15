@@ -273,5 +273,5 @@ describe("existing non-admin folder access", () => {
 });
 
 function configWith(values: Record<string, unknown>) {
-  return testConfig({ ...values, legacy_service_access: "on" });
+  return testConfig({ ...values, system_bearer_token: "system" });
 }

@@ -75,7 +75,7 @@ async function startServer(options: { stateless?: boolean; restricted?: boolean 
   const warn = vi.fn();
   const profiles = new Map<string, AgentProfile>();
   const worktreeList = vi.fn(async () => []);
-  const runtime = {
+  const runtime: McpRuntime = {
     nodeId: "test-node",
     agentsConfigPath: "/tmp/agents.yaml",
     db,
@@ -111,7 +111,24 @@ async function startServer(options: { stateless?: boolean; restricted?: boolean 
         }
       : {}),
   });
+  server.post<{
+    Body: {
+      context: { caller_session_id: string };
+      args: { tool: string; caller_session_id?: string };
+    };
+  }>("/api/mcp/host/worker_scope", async (request, reply) => {
+    const { context, args } = request.body;
+    if (
+      context.caller_session_id !== SESSION_A ||
+      args.tool !== "list_worktrees" ||
+      (args.caller_session_id !== undefined && args.caller_session_id !== SESSION_A)
+    ) {
+      return reply.code(403).send();
+    }
+    return { admin: true };
+  });
   const baseUrl = await server.listen({ host: "127.0.0.1", port: 0 });
+  runtime.orch = { baseUrl, headers: {} };
   const harness: Harness = {
     baseUrl,
     db,

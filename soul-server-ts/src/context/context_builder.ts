@@ -1,3 +1,4 @@
+import type { WorkerScope } from "../mcp/worker_scope.js";
 import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import type { InputMaterialPartV1, ContextItem } from "@soulstream/wire-schema";
 import { buildPersistentReportContext } from "./persistent_report_context.js";
@@ -89,6 +90,7 @@ export interface AtomConfig {
 }
 
 export interface ContextBuilderConfig {
+  ownerScope?: (id: string, startup: boolean) => Promise<WorkerScope>;
   nodeId: string;
   atom: AtomConfig;
   cogito?: CogitoContextConfig;
@@ -164,10 +166,12 @@ export class ExecutionContextBuilder {
       );
     }
 
+    const scope = await this.cfg.ownerScope?.(task.agentSessionId, false);
+    if (scope?.admin === false && !scope.running) throw new Error("Missing owner follow-up context");
     let runningSessionsMarkerUpdate: RunningSessionsMarkerUpdate | undefined;
     if (!omitsWorkspaceContextLists(agent)) {
       const running = await resolveFollowupRunningSessionsContext(
-        this.db, this.logger, task.agentSessionId, task.lastInjectedRunningSessions,
+        this.db, this.logger, task.agentSessionId, task.lastInjectedRunningSessions, scope?.admin === false ? scope.running : undefined,
       );
       if (running.item) contextItems.push(running.item);
       runningSessionsMarkerUpdate = running.markerUpdate;
@@ -176,9 +180,9 @@ export class ExecutionContextBuilder {
       this.db, this.cfg.nodeResources, task, undefined, this.logger,
     );
     if (nodeResourcesItem) contextItems.push(nodeResourcesItem);
-    const assignedCardItem = await this.buildAssignedCardContext(task, options.inputId);
+    const assignedCardItem = await this.formatAssignedCards(task, options.inputId, scope?.admin === false ? scope.assigned : undefined);
     if (assignedCardItem) contextItems.push(assignedCardItem);
-    const cardAssigneeReplacementItem = await fetchCardAssigneeReplacementContextItem(
+    const cardAssigneeReplacementItem = scope?.admin === false ? null : await fetchCardAssigneeReplacementContextItem(
       this.db,
       this.logger,
       task.agentSessionId,
@@ -190,7 +194,13 @@ export class ExecutionContextBuilder {
     };
   }
 
-  buildAssignedCardContext(task: Task, inputId?: string | null, preloaded?: AssignedCardContext) {
+  async buildAssignedCardContext(task: Task, inputId?: string | null) {
+    const scope = await this.cfg.ownerScope?.(task.agentSessionId, false);
+    if (scope?.admin === false && !scope.running) throw new Error("Missing owner follow-up context");
+    return this.formatAssignedCards(task, inputId, scope?.admin === false ? scope.assigned : undefined);
+  }
+
+  private formatAssignedCards(task: Task, inputId?: string | null, preloaded?: AssignedCardContext) {
     return fetchAssignedCardContextItem(this.db,this.logger,task.agentSessionId,
       this.cfg.captureAssignedCardContext ? snapshot=>this.cfg.captureAssignedCardContext!({
         source: "prepared_model_input", sessionId: task.agentSessionId,
@@ -286,10 +296,16 @@ export class ExecutionContextBuilder {
     generation: boolean,
   ): Promise<PreparedContext | GenerationPreparedContext> {
     const timer = createStageTimer();
+    const scope = await this.cfg.ownerScope?.(task.agentSessionId, true);
+    const member = scope?.admin === false ? scope : undefined;
     const omitWorkspaceLists = omitsWorkspaceContextLists(agent);
-    const startPromise = timer.measure("resumeContextMs", () => loadSessionStartContext(
-      this.db, this.logger, task.agentSessionId, BOARD_WORKSPACE_SESSION_LIMIT,
-    ));
+    const startPromise = timer.measure("resumeContextMs", async () => {
+      if (!member) return loadSessionStartContext(
+        this.db, this.logger, task.agentSessionId, BOARD_WORKSPACE_SESSION_LIMIT,
+      );
+      if (!member.bundle) throw new Error("Missing owner startup bundle");
+      return { bundle: member.bundle, resumeContext: member.bundle.resumeContext };
+    });
     const cogitoPromise = timer.measure("cogitoMs", () => omitWorkspaceLists ? null : this._fetchCogitoContext());
     const nodeResourcesFor = (session: Parameters<typeof resolvePasNodeResourcesContextItem>[3]) =>
       resolvePasNodeResourcesContextItem(this.db, this.cfg.nodeResources, task, session, this.logger);
@@ -297,8 +313,14 @@ export class ExecutionContextBuilder {
       ? nodeResourcesFor(null)
       : startPromise.then(({ resumeContext }) => nodeResourcesFor(resumeContext.session ?? null), () => null);
     const assignedCardPromise = startPromise.then(({ bundle }) => timer.measure("assignedCardMs",
-      () => this.buildAssignedCardContext(task, inputId, bundle?.assignedCardContext)), () => null);
-    const { resumeContext, bundle } = await startPromise;
+      () => this.formatAssignedCards(task, inputId, member?.assigned ?? bundle?.assignedCardContext)), () => null);
+    const { resumeContext, bundle: rawBundle } = await startPromise;
+    const bundle = member && rawBundle ? {
+      ...rawBundle,
+      folders: rawBundle.folders.filter(f => member.visible.includes(f.id)),
+      cardRoleMeta: rawBundle.cardRoleMeta && member.visible.includes(rawBundle.cardRoleMeta.folder_id)
+        ? rawBundle.cardRoleMeta : null,
+    } : rawBundle;
     const checkpoint = generation
       ? await loadPersistentCheckpointContext(this.db, this.logger, task)
       : null;
@@ -308,7 +330,7 @@ export class ExecutionContextBuilder {
     }));
     const sessionAtomSpecs = extractAtomContextSourceSpecs(task.contextItems);
     const minimal = isMinimalContextScope(agent);
-    const pageContext = await timer.measure("pageContextMs", async (): Promise<PageContextResolution> => minimal
+    const pageContext = await timer.measure("pageContextMs", async (): Promise<PageContextResolution> => minimal || member
       ? { kind: "no-page-anchor" }
       : await this.pageContextResolver.resolve(task, agent,
         task.explicitTools === undefined ? this.cfg.atom : undefined, {
@@ -346,7 +368,7 @@ export class ExecutionContextBuilder {
         ? null
         : resolveFullRunningSessionsContext(
             this.db, this.logger, task.agentSessionId, resumeContext.runningSessions,
-            bundle?.resumeContext.runningSessions,
+            bundle?.resumeContext.runningSessions, member?.visible,
           ),
     ]));
     const contextManifest = mergeContextManifests(
@@ -368,6 +390,7 @@ export class ExecutionContextBuilder {
     ]);
     const { workingDir, maxTurns } = resolveProfileRuntimeSettings(task, this.registry);
     const prepared = assemblePreparedContext({
+      ownerRestricted: Boolean(member),
       nodeId: this.cfg.nodeId,
       task,
       agent,

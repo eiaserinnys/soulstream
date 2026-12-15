@@ -1,3 +1,5 @@
+import { authorizeLocalTool } from "./worker_scope.js";
+import { withVisibleWorktrees } from "./request_context.js";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { callWithReferenceTranslation, type CallToolResult, errorResult } from "@soulstream/mcp-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -16,6 +18,13 @@ import type {
 
 const CONFIG_MUTATION_TOOL_NAMES = new Set([
   "set_folder_system_prompt",
+]);
+const ownerCheckedTools = new Set([
+  "create_agent_session", "send_message_to_session", "set_session_persistent",
+  "request_session_generation_rollover", "list_persistent_instructions",
+  "add_persistent_instruction", "update_persistent_instruction",
+  "list_worktrees", "create_worktree", "remove_worktree", "delete_worktree_branch",
+  "register_attachment",
 ]);
 const REGISTERED_TOOL_NAMES_BY_RUNTIME = new WeakMap<McpRuntime, Set<string>>();
 
@@ -63,9 +72,19 @@ export function createInventoryMcpServer(
       const destructive = isDestructiveMcpTool(name, config);
       const hinted = destructive ? withDestructiveHint(config) : config;
       const registeredConfig = access?.alwaysLoadTools?.has(name) ? withAlwaysLoad(hinted) : hinted;
+      const checked = ownerCheckedTools.has(name) ? async (args: unknown, extra: unknown) => {
+        const scope = isRecord(args) && await authorizeLocalTool(runtime, name, args);
+        if (!scope) {
+          return errorResult("Worker access denied");
+        }
+        if (name === "list_worktrees" && !scope.admin) {
+          return withVisibleWorktrees(scope.worktreeIds ?? [], () => handler(args, extra));
+        }
+        return handler(args, extra);
+      } : handler;
       const restricted = restrictedAccess
-        ? restrictedToolHandler(restrictedAccess, runtime, name, config, handler)
-        : handler;
+        ? restrictedToolHandler(restrictedAccess, runtime, name, config, checked)
+        : checked;
       const translated = translateCardReferences(runtime, config, restricted, destructive);
       const registered = target.registerTool(
         name,

@@ -3,7 +3,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import type { FastifyInstance } from "fastify";
 
 import {
-  authenticateDashboardHttpRequest,
+  requireCatalogBearer,
   type DashboardHttpAuthConfig,
 } from "../context/dashboard_http_auth.js";
 import { MarkdownDocumentVersionConflictError } from "@soulstream/wire-schema/catalog";
@@ -115,7 +115,7 @@ async function authorize(
   config: DashboardHttpAuthConfig,
 ): Promise<ReturnType<typeof errorDetail> | null> {
   try {
-    await authenticateDashboardHttpRequest({ requestHeaders, config });
+    requireCatalogBearer({ requestHeaders, config });
     return null;
   } catch (err) {
     return errorDetail(

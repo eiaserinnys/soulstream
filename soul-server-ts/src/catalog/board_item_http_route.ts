@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 
 import {
-  authenticateDashboardHttpRequest,
+  requireCatalogBearer,
   type DashboardHttpAuthConfig,
 } from "../context/dashboard_http_auth.js";
 import type { CatalogService } from "./catalog_service.js";
@@ -31,7 +31,7 @@ export function registerBoardItemHttpRoutes(
     Body: BoardItemFolderMoveBody;
   }>("/api/board-items/:boardItemId/folder", async (request, reply) => {
     try {
-      await authenticateDashboardHttpRequest({
+      requireCatalogBearer({
         requestHeaders: request.headers,
         config: config.auth,
       });

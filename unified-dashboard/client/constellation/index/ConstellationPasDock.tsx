@@ -1,10 +1,11 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, DashboardIconCap } from "@seosoyoung/soul-ui";
 import { ArrowLeftRight, RefreshCw } from "lucide-react";
 import type { PersistentSession } from "../../lib/persistent-sessions";
 import { PersistentSessionChatView } from "../../v3/PersistentSessionChatView";
 import { PersistentSessionEmptyState } from "../../v3/PersistentSessionEmptyState";
+import { isTextSelectionClick } from "../../v3/text-selection-click";
 import type { PasChatState } from "./use-pas-chat";
 import type { ConstellationPasListing } from "./use-constellation-index-data";
 import { mergeRefs, useObstacleRef } from "./constellation-obstacles";
@@ -40,6 +41,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
 }) {
   const { t } = useTranslation();
   const dockRef = useRef<HTMLElement>(null);
+  const pointerPress = useRef(false);
   const composerAnchorRef = useRef<HTMLDivElement>(null);
   const [expandedTop, setExpandedTop] = useState<number | null>(null);
   const [inputBox, setInputBox] = useState<{ top: number; height: number } | null>(null);
@@ -50,6 +52,18 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
   const fullObstacleRef = useObstacleRef<HTMLDivElement>();
   const bodyObstacleRef = useObstacleRef<HTMLDivElement>();
   const inputObstacleRef = useObstacleRef<HTMLDivElement>();
+
+  useEffect(() => {
+    const release = () => {
+      pointerPress.current = false;
+    };
+    window.addEventListener("pointerup", release, true);
+    window.addEventListener("pointercancel", release, true);
+    return () => {
+      window.removeEventListener("pointerup", release, true);
+      window.removeEventListener("pointercancel", release, true);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (!expanded) {
@@ -133,10 +147,14 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
       data-expanded={expanded ? "true" : "false"}
       aria-label={t("ui.constellationIndex.pasSection")}
       style={expanded && expandedTop !== null ? { top: `${expandedTop}px` } : undefined}
-      onFocusCapture={listing.error ? undefined : () => onExpandedChange(true)}
+      onPointerDownCapture={() => { pointerPress.current = true; }}
+      onFocusCapture={listing.error ? undefined : () => {
+        if (pointerPress.current) return;
+        onExpandedChange(true);
+      }}
     >
       {expanded && <div ref={fullObstacleRef} className="ci-dock-obstacle is-full" data-obstacle aria-hidden="true" />}
-      <header ref={headerObstacleRef} className="ci-dock-head" data-camera-guard data-obstacle onClick={() => onExpandedChange(true)}>
+      <header ref={headerObstacleRef} className="ci-dock-head" data-camera-guard data-obstacle onClick={(event) => { if (!isTextSelectionClick(event)) onExpandedChange(true); }}>
         <button type="button" className="ci-dock-name" onClick={onPick} title={t("ui.constellationIndex.pasPicker")}>
           {resource?.display_name ?? resource?.session_id ?? t("ui.constellationIndex.pasSection")}
         </button>
@@ -145,7 +163,7 @@ export const ConstellationPasDock = memo(function ConstellationPasDock({
           <ArrowLeftRight className="size-4" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
         </DashboardIconCap>
       </header>
-      <div className="ci-dock-body" data-camera-guard onClick={() => onExpandedChange(true)}>
+      <div className="ci-dock-body" data-camera-guard onClick={(event) => { if (!isTextSelectionClick(event)) onExpandedChange(true); }}>
         {listing.loading ? (
           <p className="ci-note">{t("ui.constellationIndex.loadingPas")}</p>
         ) : listing.error ? (
