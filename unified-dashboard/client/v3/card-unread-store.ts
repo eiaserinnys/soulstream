@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useMemo, useEffect, useSyncExternalStore } from "react";
 import { createCardUnread, isCardUnread, markAllCardsSeen, markCardSeen, type CardUnreadState } from "@seosoyoung/soul-ui/cards/card-unread";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { readCardUnread, writeCardUnread } from "../lib/card-unread-storage";
@@ -25,7 +25,7 @@ export function useCardUnread(userEmail: string | null | undefined, cards: reado
     if (selectedCardId && selectedStatusChangedAt) update(markCardSeen(state, selectedCardId, new Date().toISOString()));
   }, [selectedCardId, selectedStatusChangedAt]);
   return {
-    unreadIds: new Set(cards.filter(card => isCardUnread(card, snapshot)).map(card => card.id)),
+    unreadIds: useMemo(() => new Set(cards.filter(card => isCardUnread(card, snapshot)).map(card => card.id)), [cards, snapshot]),
     markSeen, markAllSeen,
   };
 }

@@ -355,7 +355,7 @@ def open_r22(page, path=None):
     page.goto(Path(path or R22).resolve().as_uri(), wait_until="load", timeout=120000)
     page.wait_for_selector("#gl", timeout=120000)
     page.wait_for_function("() => document.querySelectorAll('#labels .lbl').length > 0", timeout=120000)
-    page.wait_for_timeout(800)
+    page.wait_for_function("() => window.__r22.fences > 0", timeout=120000)
 
 
 def r22_select_card(page, number):
@@ -401,3 +401,53 @@ def pid_alive(pid):
         return True
     except OSError:
         return False
+
+
+def diagnose(page, measure):
+    conditions = {
+        "기본": "",
+        "오른쪽 숨김": ".ci-right",
+        "왼쪽 숨김": ".ci-left",
+        "오른쪽 애니메이션 중지": ".ci-right, .ci-right *",
+        "도크 애니메이션 중지": ".ci-pas-dock, .ci-pas-dock *",
+        "전체 애니메이션 중지": "*",
+        "HUD 숨김": ".constellation-hud .labels",
+    }
+    rows = {}
+    for name, selector in conditions.items():
+        style = None
+        if selector:
+            rule = "display:none"
+            if "애니메이션" in name:
+                selector = f":is({selector}), :is({selector})::before, :is({selector})::after"
+                rule = "animation:none"
+            style = page.add_style_tag(content=f"{selector} {{{rule}!important}}")
+        page.wait_for_timeout(500)
+        rows[name] = measure()
+        print(name, rows[name], flush=True)
+        if style:
+            style.evaluate("node => node.remove()")
+    return rows
+
+
+def save_diagnosis(folder, data):
+    path = folder / "diagnose.json"
+    runs = json.loads(path.read_text()) if path.exists() else []
+    runs.append(data)
+    path.write_text(json.dumps(runs, ensure_ascii=False, indent=2))
+    lines = []
+    for index, run in enumerate(runs):
+        lines.extend([f"## 진단 {index + 1}회", "", "|조건|R ms / 횟수 (차이)|L ms / 횟수 (차이)|", "|:--|--:|--:|"])
+        for name in run["R"]:
+            cells = [name]
+            for rows in run.values():
+                values = []
+                for key in ("style", "style_count"):
+                    def unit(row):
+                        return row[key] * (1000 if key == "style" else 1) / row["fences"]
+                    value = unit(rows[name])
+                    values.append(f"{value:.3f} ({value - unit(rows['기본']):+.3f})")
+                cells.append(" / ".join(values))
+            lines.append("|" + "|".join(cells) + "|")
+        lines.append("")
+    (folder / "diagnose.md").write_text("\n".join(lines))

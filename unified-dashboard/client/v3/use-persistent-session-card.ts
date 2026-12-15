@@ -16,16 +16,15 @@ export function usePersistentSessionCard({ pasSessionId, cardId, sessionId, onSe
   onConnectionError?: () => void;
 }) {
   const [resolved, setResolved] = useState<SessionSummary | null>(null);
-  const catalog = useDashboardStore(state => state.catalog);
   const activeSessionSummary = useDashboardStore(state => state.activeSessionSummary);
   const storeScope = useMemo(
     () => sessionId && sessionId !== pasSessionId ? createChatSessionStore(sessionId) : null,
     [sessionId, pasSessionId],
   );
   const idleStoreScope = useMemo(() => createChatSessionStore(null), []);
-  const catalogSession = sessionId
-    ? catalog?.sessionList?.find(session => session.agentSessionId === sessionId)
-    : undefined;
+  const catalogSession = useDashboardStore(state => sessionId
+    ? state.catalog?.sessionList?.find(session => session.agentSessionId === sessionId)
+    : undefined);
   const knownSession = sessionId === pasSessionId && activeSessionSummary?.agentSessionId === sessionId
     ? activeSessionSummary
     : catalogSession;
@@ -90,7 +89,7 @@ export function usePersistentSessionCard({ pasSessionId, cardId, sessionId, onSe
       scopedState.setActiveSessionSummary({ ...scopedState.activeSessionSummary, reviewState: result.reviewState });
     }
   }, [activeSessionSummary, catalogSession, storeScope, resolved, pasSessionId]);
-  return {
+  return useMemo(() => ({
     setResolved,
     selectSession,
     workspaceProps: {
@@ -107,5 +106,6 @@ export function usePersistentSessionCard({ pasSessionId, cardId, sessionId, onSe
       reconnectSession: stream.reconnect,
       onAcknowledgedReview: acknowledgeReview,
     },
-  };
+  }), [selectSession, sessionId, activeSession, pasSessionId, storeScope, continueSession, inputDisabled,
+    nodeId, ownStream.synchronizedSessionKey, stream.status, stream.reconnect, acknowledgeReview]);
 }

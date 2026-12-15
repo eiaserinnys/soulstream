@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardDetail, CardLinkedSession, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -12,6 +13,8 @@ import { planTransitions } from "../engine/transitions";
 import { createDomView, type DomView } from "../../tests/dom_test_helpers";
 
 const desk = vi.hoisted(() => ({
+  real: false,
+  commit: vi.fn(),
   cards: [] as CardRow[],
   unread: [] as string[],
   markAllSeen: (() => undefined) as () => void,
@@ -26,15 +29,27 @@ vi.mock("./ConstellationSessionPane", async importOriginal => {
   }};
 });
 
-vi.mock("../../v3/CardWorkspace", () => ({
-  CardWorkspace: ({ cardId, initialSessionId, onClose, hideCardList }: { cardId: string; initialSessionId?: string | null; onClose(): void; hideCardList?: boolean }) => {
+vi.mock("../../v3/CardDetailPane", async () => {
+  const { memo, Profiler } = await import("react");
+  const { CardDetailPane } = await vi.importActual<typeof import("../../v3/CardDetailPane")>("../../v3/CardDetailPane");
+  return {
+    CardDetailPane: memo((props: React.ComponentProps<typeof CardDetailPane>) =>
+      <Profiler id="detail" onRender={desk.commit}><CardDetailPane {...props} /></Profiler>),
+  };
+});
+
+vi.mock("../../v3/CardWorkspace", async () => {
+  const { CardWorkspace } = await vi.importActual<typeof import("../../v3/CardWorkspace")>("../../v3/CardWorkspace");
+  return { get CardWorkspace() { return desk.real ? CardWorkspace : MockWorkspace; } };
+});
+
+const MockWorkspace = ({ cardId, initialSessionId, onClose, hideCardList }: { cardId: string; initialSessionId?: string | null; onClose(): void; hideCardList?: boolean }) => {
     renders.right();
     return <div data-testid="ci-card-workspace-mock" data-card={cardId} data-initial={initialSessionId ?? ""} data-hide-card-list={hideCardList ? "true" : "false"}>
       {!hideCardList ? <div data-testid="workspace-card-list" /> : null}
       <button type="button" data-testid="ci-card-close" onClick={onClose}>close</button>
     </div>;
-  },
-}));
+};
 
 vi.mock("../../v3/SessionMenuProvider", () => ({
   SessionMenuProvider: ({ children, sessions }: { children: ReactNode; sessions: readonly SessionSummary[] }) => (
@@ -94,8 +109,10 @@ vi.mock("../../v3/PersistentSessionEntry", () => ({
 
 vi.mock("../../v3/use-card-desk-list", async () => {
   const React = await import("react");
+  const actual = await vi.importActual<typeof import("../../v3/use-card-desk-list")>("../../v3/use-card-desk-list");
   return {
     useCardDeskList: (_email: string | null | undefined, _selected: string | null, onSelect: (id: string) => void) => {
+      if (desk.real) return actual.useCardDeskList(_email, _selected, onSelect);
       const [unread, setUnread] = React.useState<ReadonlySet<string>>(() => new Set(desk.unread));
       const drop = (id: string) => setUnread((current) => {
         if (!current.has(id)) return current;
@@ -151,6 +168,7 @@ vi.mock("@seosoyoung/soul-ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@seosoyoung/soul-ui")>();
   return {
     ...actual,
+    useAuth: () => ({ user: null }),
     useSessionProvider: ({ sessionKey }: { sessionKey: string | null }) => ({
       status: "connected" as const,
       reconnect: vi.fn(),
@@ -323,6 +341,7 @@ beforeEach(() => {
     status: 200,
     json: async () => ({ cards: [] }),
   })));
+  desk.real = false;
   desk.cards = cards;
   desk.unread = [];
   desk.markAllSeen = () => undefined;
@@ -1118,5 +1137,53 @@ describe("ConstellationIndexView", () => {
     expect(notify).toBeDefined();
     await act(async () => notify!([], {} as ResizeObserver));
     expect(invalidate).toHaveBeenCalled();
+  });
+});
+
+describe("상세 갱신", () => {
+  const selected = { ...cards[0]!, assigneeSessionId: "s-card-a" };
+  const input = props();
+  const client = new QueryClient();
+  const screen = (rows: SessionSummary[]) => (
+    <QueryClientProvider client={client}><ConstellationIndexView {...input} sessions={rows} /></QueryClientProvider>
+  );
+  beforeEach(async () => {
+    desk.real = true;
+    const value = { ...detail(selected.id, [linked("s-card-a")]), card: selected };
+    useCardStore.setState({
+      byId: { [selected.id]: selected }, details: { [selected.id]: value },
+      loadCard: vi.fn(async () => value),
+    });
+    await render(screen(sessions));
+    await act(async () => view.container.querySelector<HTMLButtonElement>('.constellation-hud .labels button[data-i="0"]')!.click());
+    expect(view.container.querySelector('[data-testid="chronicle-now"]')).not.toBeNull();
+    await act(async () => { await vi.waitFor(() => expect(client.isFetching()).toBe(0)); });
+    expect(desk.commit).toHaveBeenCalled();
+    desk.commit.mockClear();
+  });
+
+  async function updateSession(id: string) {
+    const sessionList = sessions.map(row => row.agentSessionId === id ? { ...row, status: "running" as const } : row);
+    await act(async () => {
+      useDashboardStore.getState().setCatalog({ folders: [], sessions: {}, sessionList });
+      if (id === "s-card-a") {
+        const value = useCardStore.getState().details[selected.id]!;
+        useCardStore.setState({ details: { [selected.id]: { ...value, sessions: [linked(id, { status: "running" })] } } });
+      }
+      await rerender(screen(sessionList));
+    });
+  }
+
+  it("카드 없는 세션과 다른 카드의 갱신으로 상세를 다시 그리지 않는다", async () => {
+    await updateSession("s-none");
+    await updateSession("s-card-b");
+    expect(desk.commit).toHaveBeenCalledTimes(0);
+  });
+
+  it("담당 세션이 실행되면 상세에 표시한다", async () => {
+    const live = () => view.container.querySelector(".v3-chronicle-now .v3-chronicle-live");
+    expect(live()).toBeNull();
+    await updateSession("s-card-a");
+    expect(live()).not.toBeNull();
   });
 });

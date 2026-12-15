@@ -1,3 +1,4 @@
+import {useShallow} from "zustand/react/shallow";
 import {useMemo} from "react";
 import {useInfiniteQuery} from "@tanstack/react-query";
 import {useDashboardStore,toSessionSummary,type SessionSummary} from "@seosoyoung/soul-ui";
@@ -25,10 +26,15 @@ function fillMissingCatalogSessions(sessions:readonly SessionSummary[],signal:Ab
  store.setCatalog(mergeSessionAssignmentsFromSummaries(store.catalog,missing));
 }
 
+export function useCardCatalogSessions(sessionIds:readonly string[]) {
+ const ids=useMemo(()=>new Set(sessionIds),[sessionIds]);
+ return useDashboardStore(useShallow(state=>state.catalog?.sessionList?.filter(session=>ids.has(session.agentSessionId))??[]));
+}
+
 /** Pages consume requested IDs, including inaccessible IDs, rather than returned row counts. */
 export function useCardSessionPages(sessionIds:readonly string[],linkedSessions:readonly CardLinkedSession[]=[]) {
- const catalog=useDashboardStore(state=>state.catalog);
- const orderedIds=useMemo(()=>orderCardSessionIds(sessionIds,linkedSessions,catalog?.sessionList??[]),[sessionIds,linkedSessions,catalog?.sessionList]);
+ const catalog=useCardCatalogSessions(sessionIds);
+ const orderedIds=useMemo(()=>orderCardSessionIds(sessionIds,linkedSessions,catalog),[sessionIds,linkedSessions,catalog]);
  const query=useInfiniteQuery({
   // Keep the shared SSE dimensions; the last dimension separates card pagination.
   queryKey:["sessions","ids",null,orderedIds,"card-history"],

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useMemo, useEffect, useRef, useState } from "react";
 import { retainEqualValue } from "@seosoyoung/soul-ui/lib/structural-sharing";
 import { useShallow } from "zustand/react/shallow";
 import { cardRequest } from "@seosoyoung/soul-ui/cards/card-api";
@@ -115,6 +115,7 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
   },[createdKey,folderId]);
   const ids=membership&&membership.scope===folderId?membership.ids:null;
   const cards=useCardStore(useShallow(state=>(ids??[]).map(id=>state.byId[id])));
-  return {cards:cards.filter((card):card is CardRow=>Boolean(card)&&(includeRecentDone||card.status!=="done")&&(!folderId||card.folderId===folderId)),
-    loading:ids===null,error,retry:()=>refresh.current()};
+  const retry=useCallback(()=>refresh.current(),[]);
+  return useMemo(()=>({cards:cards.filter((card):card is CardRow=>Boolean(card)&&(includeRecentDone||card.status!=="done")&&(!folderId||card.folderId===folderId)),
+    loading:ids===null,error,retry}),[cards,includeRecentDone,folderId,ids,error,retry]);
 }
