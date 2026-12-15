@@ -1,4 +1,4 @@
-import { unusedClusterDependencies } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
+import { workerSessionFixture } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 /**
  * SDK Client smoke 테스트 — `@modelcontextprotocol/sdk/client/streamableHttp.js`로 실제 접속.
  *
@@ -411,7 +411,7 @@ describe("MCP SDK client smoke", () => {
     smokeRuntime = runtime;
     orch = Fastify();
     const cards = new CardControlPlaneService(createFolderContentSqlAdapter(smokeSql as never), { appendEventTx: async () => 1 }, { emitFolderUpdated: async () => {}, emitCardUpdated: async () => {} });
-    registerMcpHostRoutes(orch, { ...unusedClusterDependencies, authBearerToken: "smoke-token", nodeCredentials: null, folders: {
+    registerMcpHostRoutes(orch, { ...workerSessionFixture("test-node"), authBearerToken: "smoke-token", nodeCredentials: null, folders: {
       authBearerToken: "smoke-token", nodeCredentials: null, serviceProvider: async () => new FolderControlPlaneService(smokeSql as never),
       cardServiceProvider: async () => cards, identity: { create: vi.fn(), mutateFromFolder: renameFolder as unknown as NonNullable<NonNullable<Parameters<typeof registerMcpHostRoutes>[1]["folders"]>["identity"]>["mutateFromFolder"] },
     }, cards: { provider: { listFolders: () => [], listSessionAssignments: () => ({}) }, resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }) }, board: { host: { reads: smokeProjection } as never,
@@ -434,7 +434,7 @@ describe("MCP SDK client smoke", () => {
     url = new URL(`${baseUrl}/mcp/internal`);
 
     client = new Client({ name: "smoke-test", version: "0.0.0" });
-    const transport = new StreamableHTTPClientTransport(url);
+    const transport = new StreamableHTTPClientTransport(url, { requestInit: { headers: { "x-soulstream-agent-session-id": "smoke-session" } } });
     await client.connect(transport);
   });
 

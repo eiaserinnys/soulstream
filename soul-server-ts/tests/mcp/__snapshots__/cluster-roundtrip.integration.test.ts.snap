@@ -1,5 +1,230 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`cluster MCP roundtrip > preserves actual owner archive own job > node commands 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves actual owner archive own job > recurring actors 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves actual owner archive own job > result 1`] = `
+"{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\\n  \\"job\\": {\\n    \\"job_id\\": \\"job-other\\",\\n    \\"owner_email\\": \\"other@example.com\\",\\n    \\"created_by\\": \\"other@example.com\\",\\n    \\"updated_by\\": \\"other-caller\\",\\n    \\"name\\": \\"다른 소유자의 반복 작업\\",\\n    \\"prompt\\": \\"확인\\",\\n    \\"timezone\\": \\"Asia/Seoul\\",\\n    \\"schedule_kind\\": \\"recurring\\",\\n    \\"schedule_expressions\\": [\\n      \\"0 9 * * *\\"\\n    ],\\n    \\"schedule\\": {\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ]\\n    },\\n    \\"run_at\\": null,\\n    \\"event_trigger\\": null,\\n    \\"node_id\\": \\"node-a\\",\\n    \\"agent_id\\": \\"agent-q\\",\\n    \\"model_preset\\": null,\\n    \\"model_preset_fallbacks\\": [],\\n    \\"folder_id\\": \\"allowed-folder\\",\\n    \\"enabled\\": false,\\n    \\"archived_at\\": \\"<time>\\",\\n    \\"late_run_window_seconds\\": 1800,\\n    \\"next_run_at\\": \\"<time>\\",\\n    \\"version\\": 2,\\n    \\"created_at\\": \\"<time>\\",\\n    \\"updated_at\\": \\"<time>\\"\\n  }\\n}"
+    }
+  ],
+  "structuredContent": {
+    "job": {
+      "job_id": "job-other",
+      "owner_email": "other@example.com",
+      "created_by": "other@example.com",
+      "updated_by": "other-caller",
+      "name": "다른 소유자의 반복 작업",
+      "prompt": "확인",
+      "timezone": "Asia/Seoul",
+      "schedule_kind": "recurring",
+      "schedule_expressions": [
+        "0 9 * * *"
+      ],
+      "schedule": {
+        "timezone": "Asia/Seoul",
+        "schedule_expressions": [
+          "0 9 * * *"
+        ]
+      },
+      "run_at": null,
+      "event_trigger": null,
+      "node_id": "node-a",
+      "agent_id": "agent-q",
+      "model_preset": null,
+      "model_preset_fallbacks": [],
+      "folder_id": "allowed-folder",
+      "enabled": false,
+      "archived_at": "<time>",
+      "late_run_window_seconds": 1800,
+      "next_run_at": "<time>",
+      "version": 2,
+      "created_at": "<time>",
+      "updated_at": "<time>"
+    }
+  }
+}"
+`;
+
+exports[`cluster MCP roundtrip > preserves actual owner get own job > node commands 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves actual owner get own job > recurring actors 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves actual owner get own job > result 1`] = `
+"{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\\n  \\"job\\": {\\n    \\"job_id\\": \\"job-other\\",\\n    \\"owner_email\\": \\"other@example.com\\",\\n    \\"created_by\\": \\"other@example.com\\",\\n    \\"updated_by\\": \\"other@example.com\\",\\n    \\"name\\": \\"다른 소유자의 반복 작업\\",\\n    \\"prompt\\": \\"확인\\",\\n    \\"timezone\\": \\"Asia/Seoul\\",\\n    \\"schedule_kind\\": \\"recurring\\",\\n    \\"schedule_expressions\\": [\\n      \\"0 9 * * *\\"\\n    ],\\n    \\"schedule\\": {\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ]\\n    },\\n    \\"run_at\\": null,\\n    \\"event_trigger\\": null,\\n    \\"node_id\\": \\"node-a\\",\\n    \\"agent_id\\": \\"agent-q\\",\\n    \\"model_preset\\": null,\\n    \\"model_preset_fallbacks\\": [],\\n    \\"folder_id\\": \\"allowed-folder\\",\\n    \\"enabled\\": true,\\n    \\"archived_at\\": null,\\n    \\"late_run_window_seconds\\": 1800,\\n    \\"next_run_at\\": \\"<time>\\",\\n    \\"version\\": 1,\\n    \\"created_at\\": \\"<time>\\",\\n    \\"updated_at\\": \\"<time>\\"\\n  }\\n}"
+    }
+  ],
+  "structuredContent": {
+    "job": {
+      "job_id": "job-other",
+      "owner_email": "other@example.com",
+      "created_by": "other@example.com",
+      "updated_by": "other@example.com",
+      "name": "다른 소유자의 반복 작업",
+      "prompt": "확인",
+      "timezone": "Asia/Seoul",
+      "schedule_kind": "recurring",
+      "schedule_expressions": [
+        "0 9 * * *"
+      ],
+      "schedule": {
+        "timezone": "Asia/Seoul",
+        "schedule_expressions": [
+          "0 9 * * *"
+        ]
+      },
+      "run_at": null,
+      "event_trigger": null,
+      "node_id": "node-a",
+      "agent_id": "agent-q",
+      "model_preset": null,
+      "model_preset_fallbacks": [],
+      "folder_id": "allowed-folder",
+      "enabled": true,
+      "archived_at": null,
+      "late_run_window_seconds": 1800,
+      "next_run_at": "<time>",
+      "version": 1,
+      "created_at": "<time>",
+      "updated_at": "<time>"
+    }
+  }
+}"
+`;
+
+exports[`cluster MCP roundtrip > preserves actual owner list own runs > node commands 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves actual owner list own runs > recurring actors 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves actual owner list own runs > result 1`] = `
+"{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\\n  \\"runs\\": [\\n    {\\n      \\"run_id\\": \\"other-seed-run\\",\\n      \\"job_id\\": \\"job-other\\"\\n    }\\n  ]\\n}"
+    }
+  ],
+  "structuredContent": {
+    "runs": [
+      {
+        "run_id": "other-seed-run",
+        "job_id": "job-other"
+      }
+    ]
+  }
+}"
+`;
+
+exports[`cluster MCP roundtrip > preserves actual owner run own job > node commands 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves actual owner run own job > recurring actors 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves actual owner run own job > result 1`] = `
+"{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\\n  \\"run\\": {\\n    \\"run_id\\": \\"generated-1\\",\\n    \\"job_id\\": \\"job-other\\",\\n    \\"trigger\\": \\"manual\\",\\n    \\"scheduled_for\\": null,\\n    \\"session_id\\": \\"generated-2\\",\\n    \\"state\\": \\"queued\\",\\n    \\"reason_code\\": null,\\n    \\"reason_message\\": null,\\n    \\"job_snapshot\\": {\\n      \\"name\\": \\"다른 소유자의 반복 작업\\",\\n      \\"prompt\\": \\"확인\\",\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"scheduleKind\\": \\"recurring\\",\\n      \\"scheduleExpressions\\": [\\n        \\"0 9 * * *\\"\\n      ],\\n      \\"runAt\\": null,\\n      \\"eventTrigger\\": null,\\n      \\"nodeId\\": \\"node-a\\",\\n      \\"agentId\\": \\"agent-q\\",\\n      \\"modelPreset\\": null,\\n      \\"modelPresetFallbacks\\": [],\\n      \\"folderId\\": \\"allowed-folder\\",\\n      \\"executionCaller\\": {\\n        \\"source\\": \\"browser\\",\\n        \\"email\\": \\"other@example.com\\"\\n      },\\n      \\"lateRunWindowSeconds\\": 1800\\n    },\\n    \\"created_at\\": \\"<time>\\",\\n    \\"started_at\\": null,\\n    \\"finished_at\\": null,\\n    \\"updated_at\\": \\"<time>\\"\\n  }\\n}"
+    }
+  ],
+  "structuredContent": {
+    "run": {
+      "run_id": "generated-1",
+      "job_id": "job-other",
+      "trigger": "manual",
+      "scheduled_for": null,
+      "session_id": "generated-2",
+      "state": "queued",
+      "reason_code": null,
+      "reason_message": null,
+      "job_snapshot": {
+        "name": "다른 소유자의 반복 작업",
+        "prompt": "확인",
+        "timezone": "Asia/Seoul",
+        "scheduleKind": "recurring",
+        "scheduleExpressions": [
+          "0 9 * * *"
+        ],
+        "runAt": null,
+        "eventTrigger": null,
+        "nodeId": "node-a",
+        "agentId": "agent-q",
+        "modelPreset": null,
+        "modelPresetFallbacks": [],
+        "folderId": "allowed-folder",
+        "executionCaller": {
+          "source": "browser",
+          "email": "other@example.com"
+        },
+        "lateRunWindowSeconds": 1800
+      },
+      "created_at": "<time>",
+      "started_at": null,
+      "finished_at": null,
+      "updated_at": "<time>"
+    }
+  }
+}"
+`;
+
+exports[`cluster MCP roundtrip > preserves actual owner update own job > node commands 1`] = `"[]"`;
+
+exports[`cluster MCP roundtrip > preserves actual owner update own job > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"other@example.com","actorId":"other-caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"other@example.com"},"source":"agent"},"target":{"jobId":"job-other","ownerEmail":"other@example.com","executionCaller":{"source":"browser","email":"other@example.com"},"name":"Updated by ownerless","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":true,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":"2026-10-03T00:00:00.000Z","version":1,"createdIdempotencyKey":"other-seed","createdBy":"other@example.com","updatedBy":"other@example.com","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
+
+exports[`cluster MCP roundtrip > preserves actual owner update own job > result 1`] = `
+"{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\\n  \\"job\\": {\\n    \\"job_id\\": \\"job-other\\",\\n    \\"owner_email\\": \\"other@example.com\\",\\n    \\"created_by\\": \\"other@example.com\\",\\n    \\"updated_by\\": \\"other-caller\\",\\n    \\"name\\": \\"Updated by ownerless\\",\\n    \\"prompt\\": \\"확인\\",\\n    \\"timezone\\": \\"Asia/Seoul\\",\\n    \\"schedule_kind\\": \\"recurring\\",\\n    \\"schedule_expressions\\": [\\n      \\"0 9 * * *\\"\\n    ],\\n    \\"schedule\\": {\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ]\\n    },\\n    \\"run_at\\": null,\\n    \\"event_trigger\\": null,\\n    \\"node_id\\": \\"node-a\\",\\n    \\"agent_id\\": \\"agent-q\\",\\n    \\"model_preset\\": null,\\n    \\"model_preset_fallbacks\\": [],\\n    \\"folder_id\\": \\"allowed-folder\\",\\n    \\"enabled\\": true,\\n    \\"archived_at\\": null,\\n    \\"late_run_window_seconds\\": 1800,\\n    \\"next_run_at\\": \\"<time>\\",\\n    \\"version\\": 2,\\n    \\"created_at\\": \\"<time>\\",\\n    \\"updated_at\\": \\"<time>\\"\\n  }\\n}"
+    }
+  ],
+  "structuredContent": {
+    "job": {
+      "job_id": "job-other",
+      "owner_email": "other@example.com",
+      "created_by": "other@example.com",
+      "updated_by": "other-caller",
+      "name": "Updated by ownerless",
+      "prompt": "확인",
+      "timezone": "Asia/Seoul",
+      "schedule_kind": "recurring",
+      "schedule_expressions": [
+        "0 9 * * *"
+      ],
+      "schedule": {
+        "timezone": "Asia/Seoul",
+        "schedule_expressions": [
+          "0 9 * * *"
+        ]
+      },
+      "run_at": null,
+      "event_trigger": null,
+      "node_id": "node-a",
+      "agent_id": "agent-q",
+      "model_preset": null,
+      "model_preset_fallbacks": [],
+      "folder_id": "allowed-folder",
+      "enabled": true,
+      "archived_at": null,
+      "late_run_window_seconds": 1800,
+      "next_run_at": "<time>",
+      "version": 2,
+      "created_at": "<time>",
+      "updated_at": "<time>"
+    }
+  }
+}"
+`;
+
 exports[`cluster MCP roundtrip > preserves archive recurring > node commands 1`] = `"[]"`;
 
 exports[`cluster MCP roundtrip > preserves archive recurring > recurring actors 1`] = `"[]"`;
@@ -71,7 +296,7 @@ exports[`cluster MCP roundtrip > preserves archive_recurring_job absent resource
 
 exports[`cluster MCP roundtrip > preserves create cron > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves create cron > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"name":"새 작업","prompt":"수행","scheduleKind":"recurring","scheduleExpressions":["0 9 * * *"],"runAt":null,"eventTrigger":null,"timezone":"Asia/Seoul","nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","lateRunWindowSeconds":1800,"schedule":{"timezone":"Asia/Seoul","scheduleExpressions":["0 9 * * *"],"expressions":[{"source":"0 9 * * *","minute":{"wildcard":false},"hour":{"wildcard":false},"dayOfMonth":{"wildcard":true},"month":{"wildcard":true},"dayOfWeek":{"wildcard":true}}]}},"requireAvailableTarget":true,"purpose":"settings"}]]"`;
+exports[`cluster MCP roundtrip > preserves create cron > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"owner@example.com"},"source":"agent"},"target":{"name":"새 작업","prompt":"수행","scheduleKind":"recurring","scheduleExpressions":["0 9 * * *"],"runAt":null,"eventTrigger":null,"timezone":"Asia/Seoul","nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","lateRunWindowSeconds":1800,"schedule":{"timezone":"Asia/Seoul","scheduleExpressions":["0 9 * * *"],"expressions":[{"source":"0 9 * * *","minute":{"wildcard":false},"hour":{"wildcard":false},"dayOfMonth":{"wildcard":true},"month":{"wildcard":true},"dayOfWeek":{"wildcard":true}}]}},"requireAvailableTarget":true,"purpose":"settings"}]]"`;
 
 exports[`cluster MCP roundtrip > preserves create cron > result 1`] = `
 "{
@@ -122,7 +347,7 @@ exports[`cluster MCP roundtrip > preserves create cron > result 1`] = `
 
 exports[`cluster MCP roundtrip > preserves create once > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves create once > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"name":"새 작업","prompt":"수행","scheduleKind":"once","scheduleExpressions":[],"runAt":"2099-10-01T09:00:00+09:00","eventTrigger":null,"timezone":"Asia/Seoul","nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","lateRunWindowSeconds":1800,"schedule":null},"requireAvailableTarget":true,"purpose":"settings"}]]"`;
+exports[`cluster MCP roundtrip > preserves create once > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"owner@example.com"},"source":"agent"},"target":{"name":"새 작업","prompt":"수행","scheduleKind":"once","scheduleExpressions":[],"runAt":"2099-10-01T09:00:00+09:00","eventTrigger":null,"timezone":"Asia/Seoul","nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","lateRunWindowSeconds":1800,"schedule":null},"requireAvailableTarget":true,"purpose":"settings"}]]"`;
 
 exports[`cluster MCP roundtrip > preserves create once > result 1`] = `
 "{
@@ -467,182 +692,30 @@ exports[`cluster MCP roundtrip > preserves missing session cannot use ownerless 
   "content": [
     {
       "type": "text",
-      "text": "The trusted caller session has no verified owner email for recurring-job access."
+      "text": "Caller node mismatch"
     }
   ],
   "structuredContent": {
-    "error": "The trusted caller session has no verified owner email for recurring-job access."
+    "error": "Caller node mismatch"
   },
   "isError": true
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves ownerless archive another owner's job > node commands 1`] = `"[]"`;
+exports[`cluster MCP roundtrip > preserves other owner include archived > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves ownerless archive another owner's job > recurring actors 1`] = `"[]"`;
+exports[`cluster MCP roundtrip > preserves other owner include archived > recurring actors 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves ownerless archive another owner's job > result 1`] = `
+exports[`cluster MCP roundtrip > preserves other owner include archived > result 1`] = `
 "{
   "content": [
     {
       "type": "text",
-      "text": "{\\n  \\"job\\": {\\n    \\"job_id\\": \\"job-other\\",\\n    \\"owner_email\\": \\"other@example.com\\",\\n    \\"created_by\\": \\"other@example.com\\",\\n    \\"updated_by\\": \\"no-email\\",\\n    \\"name\\": \\"다른 소유자의 반복 작업\\",\\n    \\"prompt\\": \\"확인\\",\\n    \\"timezone\\": \\"Asia/Seoul\\",\\n    \\"schedule_kind\\": \\"recurring\\",\\n    \\"schedule_expressions\\": [\\n      \\"0 9 * * *\\"\\n    ],\\n    \\"schedule\\": {\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ]\\n    },\\n    \\"run_at\\": null,\\n    \\"event_trigger\\": null,\\n    \\"node_id\\": \\"node-a\\",\\n    \\"agent_id\\": \\"agent-q\\",\\n    \\"model_preset\\": null,\\n    \\"model_preset_fallbacks\\": [],\\n    \\"folder_id\\": \\"allowed-folder\\",\\n    \\"enabled\\": false,\\n    \\"archived_at\\": \\"<time>\\",\\n    \\"late_run_window_seconds\\": 1800,\\n    \\"next_run_at\\": \\"<time>\\",\\n    \\"version\\": 2,\\n    \\"created_at\\": \\"<time>\\",\\n    \\"updated_at\\": \\"<time>\\"\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "job": {
-      "job_id": "job-other",
-      "owner_email": "other@example.com",
-      "created_by": "other@example.com",
-      "updated_by": "no-email",
-      "name": "다른 소유자의 반복 작업",
-      "prompt": "확인",
-      "timezone": "Asia/Seoul",
-      "schedule_kind": "recurring",
-      "schedule_expressions": [
-        "0 9 * * *"
-      ],
-      "schedule": {
-        "timezone": "Asia/Seoul",
-        "schedule_expressions": [
-          "0 9 * * *"
-        ]
-      },
-      "run_at": null,
-      "event_trigger": null,
-      "node_id": "node-a",
-      "agent_id": "agent-q",
-      "model_preset": null,
-      "model_preset_fallbacks": [],
-      "folder_id": "allowed-folder",
-      "enabled": false,
-      "archived_at": "<time>",
-      "late_run_window_seconds": 1800,
-      "next_run_at": "<time>",
-      "version": 2,
-      "created_at": "<time>",
-      "updated_at": "<time>"
-    }
-  }
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves ownerless create denied > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves ownerless create denied > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves ownerless create denied > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "This session has no verified owner, so it cannot create a recurring job. Create it from a session with a verified owner; existing jobs can still be listed, updated, run and archived."
-    }
-  ],
-  "structuredContent": {
-    "error": "This session has no verified owner, so it cannot create a recurring job. Create it from a session with a verified owner; existing jobs can still be listed, updated, run and archived."
-  },
-  "isError": true
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves ownerless get another owner's job > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves ownerless get another owner's job > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves ownerless get another owner's job > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"job\\": {\\n    \\"job_id\\": \\"job-other\\",\\n    \\"owner_email\\": \\"other@example.com\\",\\n    \\"created_by\\": \\"other@example.com\\",\\n    \\"updated_by\\": \\"other@example.com\\",\\n    \\"name\\": \\"다른 소유자의 반복 작업\\",\\n    \\"prompt\\": \\"확인\\",\\n    \\"timezone\\": \\"Asia/Seoul\\",\\n    \\"schedule_kind\\": \\"recurring\\",\\n    \\"schedule_expressions\\": [\\n      \\"0 9 * * *\\"\\n    ],\\n    \\"schedule\\": {\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ]\\n    },\\n    \\"run_at\\": null,\\n    \\"event_trigger\\": null,\\n    \\"node_id\\": \\"node-a\\",\\n    \\"agent_id\\": \\"agent-q\\",\\n    \\"model_preset\\": null,\\n    \\"model_preset_fallbacks\\": [],\\n    \\"folder_id\\": \\"allowed-folder\\",\\n    \\"enabled\\": true,\\n    \\"archived_at\\": null,\\n    \\"late_run_window_seconds\\": 1800,\\n    \\"next_run_at\\": \\"<time>\\",\\n    \\"version\\": 1,\\n    \\"created_at\\": \\"<time>\\",\\n    \\"updated_at\\": \\"<time>\\"\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "job": {
-      "job_id": "job-other",
-      "owner_email": "other@example.com",
-      "created_by": "other@example.com",
-      "updated_by": "other@example.com",
-      "name": "다른 소유자의 반복 작업",
-      "prompt": "확인",
-      "timezone": "Asia/Seoul",
-      "schedule_kind": "recurring",
-      "schedule_expressions": [
-        "0 9 * * *"
-      ],
-      "schedule": {
-        "timezone": "Asia/Seoul",
-        "schedule_expressions": [
-          "0 9 * * *"
-        ]
-      },
-      "run_at": null,
-      "event_trigger": null,
-      "node_id": "node-a",
-      "agent_id": "agent-q",
-      "model_preset": null,
-      "model_preset_fallbacks": [],
-      "folder_id": "allowed-folder",
-      "enabled": true,
-      "archived_at": null,
-      "late_run_window_seconds": 1800,
-      "next_run_at": "<time>",
-      "version": 1,
-      "created_at": "<time>",
-      "updated_at": "<time>"
-    }
-  }
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves ownerless include archived > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves ownerless include archived > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves ownerless include archived > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"jobs\\": [\\n    {\\n      \\"job_id\\": \\"job-1\\",\\n      \\"owner_email\\": \\"owner@example.com\\",\\n      \\"created_by\\": \\"caller\\",\\n      \\"updated_by\\": \\"caller\\",\\n      \\"name\\": \\"정기 작업\\",\\n      \\"prompt\\": \\"확인\\",\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_kind\\": \\"recurring\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ],\\n      \\"schedule\\": {\\n        \\"timezone\\": \\"Asia/Seoul\\",\\n        \\"schedule_expressions\\": [\\n          \\"0 9 * * *\\"\\n        ]\\n      },\\n      \\"run_at\\": null,\\n      \\"event_trigger\\": null,\\n      \\"node_id\\": \\"node-a\\",\\n      \\"agent_id\\": \\"agent-q\\",\\n      \\"model_preset\\": null,\\n      \\"model_preset_fallbacks\\": [],\\n      \\"folder_id\\": \\"allowed-folder\\",\\n      \\"enabled\\": true,\\n      \\"archived_at\\": null,\\n      \\"late_run_window_seconds\\": 1800,\\n      \\"next_run_at\\": \\"<time>\\",\\n      \\"version\\": 1,\\n      \\"created_at\\": \\"<time>\\",\\n      \\"updated_at\\": \\"<time>\\"\\n    },\\n    {\\n      \\"job_id\\": \\"job-other\\",\\n      \\"owner_email\\": \\"other@example.com\\",\\n      \\"created_by\\": \\"other@example.com\\",\\n      \\"updated_by\\": \\"other@example.com\\",\\n      \\"name\\": \\"다른 소유자의 반복 작업\\",\\n      \\"prompt\\": \\"확인\\",\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_kind\\": \\"recurring\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ],\\n      \\"schedule\\": {\\n        \\"timezone\\": \\"Asia/Seoul\\",\\n        \\"schedule_expressions\\": [\\n          \\"0 9 * * *\\"\\n        ]\\n      },\\n      \\"run_at\\": null,\\n      \\"event_trigger\\": null,\\n      \\"node_id\\": \\"node-a\\",\\n      \\"agent_id\\": \\"agent-q\\",\\n      \\"model_preset\\": null,\\n      \\"model_preset_fallbacks\\": [],\\n      \\"folder_id\\": \\"allowed-folder\\",\\n      \\"enabled\\": true,\\n      \\"archived_at\\": null,\\n      \\"late_run_window_seconds\\": 1800,\\n      \\"next_run_at\\": \\"<time>\\",\\n      \\"version\\": 1,\\n      \\"created_at\\": \\"<time>\\",\\n      \\"updated_at\\": \\"<time>\\"\\n    },\\n    {\\n      \\"job_id\\": \\"job-archived\\",\\n      \\"owner_email\\": \\"other@example.com\\",\\n      \\"created_by\\": \\"other@example.com\\",\\n      \\"updated_by\\": \\"other@example.com\\",\\n      \\"name\\": \\"다른 소유자의 반복 작업\\",\\n      \\"prompt\\": \\"확인\\",\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_kind\\": \\"recurring\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ],\\n      \\"schedule\\": {\\n        \\"timezone\\": \\"Asia/Seoul\\",\\n        \\"schedule_expressions\\": [\\n          \\"0 9 * * *\\"\\n        ]\\n      },\\n      \\"run_at\\": null,\\n      \\"event_trigger\\": null,\\n      \\"node_id\\": \\"node-a\\",\\n      \\"agent_id\\": \\"agent-q\\",\\n      \\"model_preset\\": null,\\n      \\"model_preset_fallbacks\\": [],\\n      \\"folder_id\\": \\"allowed-folder\\",\\n      \\"enabled\\": false,\\n      \\"archived_at\\": \\"<time>\\",\\n      \\"late_run_window_seconds\\": 1800,\\n      \\"next_run_at\\": null,\\n      \\"version\\": 1,\\n      \\"created_at\\": \\"<time>\\",\\n      \\"updated_at\\": \\"<time>\\"\\n    }\\n  ]\\n}"
+      "text": "{\\n  \\"jobs\\": [\\n    {\\n      \\"job_id\\": \\"job-other\\",\\n      \\"owner_email\\": \\"other@example.com\\",\\n      \\"created_by\\": \\"other@example.com\\",\\n      \\"updated_by\\": \\"other@example.com\\",\\n      \\"name\\": \\"다른 소유자의 반복 작업\\",\\n      \\"prompt\\": \\"확인\\",\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_kind\\": \\"recurring\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ],\\n      \\"schedule\\": {\\n        \\"timezone\\": \\"Asia/Seoul\\",\\n        \\"schedule_expressions\\": [\\n          \\"0 9 * * *\\"\\n        ]\\n      },\\n      \\"run_at\\": null,\\n      \\"event_trigger\\": null,\\n      \\"node_id\\": \\"node-a\\",\\n      \\"agent_id\\": \\"agent-q\\",\\n      \\"model_preset\\": null,\\n      \\"model_preset_fallbacks\\": [],\\n      \\"folder_id\\": \\"allowed-folder\\",\\n      \\"enabled\\": true,\\n      \\"archived_at\\": null,\\n      \\"late_run_window_seconds\\": 1800,\\n      \\"next_run_at\\": \\"<time>\\",\\n      \\"version\\": 1,\\n      \\"created_at\\": \\"<time>\\",\\n      \\"updated_at\\": \\"<time>\\"\\n    },\\n    {\\n      \\"job_id\\": \\"job-archived\\",\\n      \\"owner_email\\": \\"other@example.com\\",\\n      \\"created_by\\": \\"other@example.com\\",\\n      \\"updated_by\\": \\"other@example.com\\",\\n      \\"name\\": \\"다른 소유자의 반복 작업\\",\\n      \\"prompt\\": \\"확인\\",\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_kind\\": \\"recurring\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ],\\n      \\"schedule\\": {\\n        \\"timezone\\": \\"Asia/Seoul\\",\\n        \\"schedule_expressions\\": [\\n          \\"0 9 * * *\\"\\n        ]\\n      },\\n      \\"run_at\\": null,\\n      \\"event_trigger\\": null,\\n      \\"node_id\\": \\"node-a\\",\\n      \\"agent_id\\": \\"agent-q\\",\\n      \\"model_preset\\": null,\\n      \\"model_preset_fallbacks\\": [],\\n      \\"folder_id\\": \\"allowed-folder\\",\\n      \\"enabled\\": false,\\n      \\"archived_at\\": \\"<time>\\",\\n      \\"late_run_window_seconds\\": 1800,\\n      \\"next_run_at\\": null,\\n      \\"version\\": 1,\\n      \\"created_at\\": \\"<time>\\",\\n      \\"updated_at\\": \\"<time>\\"\\n    }\\n  ]\\n}"
     }
   ],
   "structuredContent": {
     "jobs": [
-      {
-        "job_id": "job-1",
-        "owner_email": "owner@example.com",
-        "created_by": "caller",
-        "updated_by": "caller",
-        "name": "정기 작업",
-        "prompt": "확인",
-        "timezone": "Asia/Seoul",
-        "schedule_kind": "recurring",
-        "schedule_expressions": [
-          "0 9 * * *"
-        ],
-        "schedule": {
-          "timezone": "Asia/Seoul",
-          "schedule_expressions": [
-            "0 9 * * *"
-          ]
-        },
-        "run_at": null,
-        "event_trigger": null,
-        "node_id": "node-a",
-        "agent_id": "agent-q",
-        "model_preset": null,
-        "model_preset_fallbacks": [],
-        "folder_id": "allowed-folder",
-        "enabled": true,
-        "archived_at": null,
-        "late_run_window_seconds": 1800,
-        "next_run_at": "<time>",
-        "version": 1,
-        "created_at": "<time>",
-        "updated_at": "<time>"
-      },
       {
         "job_id": "job-other",
         "owner_email": "other@example.com",
@@ -714,34 +787,11 @@ exports[`cluster MCP roundtrip > preserves ownerless include archived > result 1
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves ownerless list another owner's runs > node commands 1`] = `"[]"`;
+exports[`cluster MCP roundtrip > preserves owned preview > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves ownerless list another owner's runs > recurring actors 1`] = `"[]"`;
+exports[`cluster MCP roundtrip > preserves owned preview > recurring actors 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves ownerless list another owner's runs > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"runs\\": [\\n    {\\n      \\"run_id\\": \\"other-seed-run\\",\\n      \\"job_id\\": \\"job-other\\"\\n    }\\n  ]\\n}"
-    }
-  ],
-  "structuredContent": {
-    "runs": [
-      {
-        "run_id": "other-seed-run",
-        "job_id": "job-other"
-      }
-    ]
-  }
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves ownerless preview > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves ownerless preview > recurring actors 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves ownerless preview > result 1`] = `
+exports[`cluster MCP roundtrip > preserves owned preview > result 1`] = `
 "{
   "content": [
     {
@@ -765,105 +815,22 @@ exports[`cluster MCP roundtrip > preserves ownerless preview > result 1`] = `
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves ownerless run another owner's job > node commands 1`] = `"[]"`;
+exports[`cluster MCP roundtrip > preserves ownerless create denied > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves ownerless run another owner's job > recurring actors 1`] = `"[]"`;
+exports[`cluster MCP roundtrip > preserves ownerless create denied > recurring actors 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves ownerless run another owner's job > result 1`] = `
+exports[`cluster MCP roundtrip > preserves ownerless create denied > result 1`] = `
 "{
   "content": [
     {
       "type": "text",
-      "text": "{\\n  \\"run\\": {\\n    \\"run_id\\": \\"generated-1\\",\\n    \\"job_id\\": \\"job-other\\",\\n    \\"trigger\\": \\"manual\\",\\n    \\"scheduled_for\\": null,\\n    \\"session_id\\": \\"generated-2\\",\\n    \\"state\\": \\"queued\\",\\n    \\"reason_code\\": null,\\n    \\"reason_message\\": null,\\n    \\"job_snapshot\\": {\\n      \\"name\\": \\"다른 소유자의 반복 작업\\",\\n      \\"prompt\\": \\"확인\\",\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"scheduleKind\\": \\"recurring\\",\\n      \\"scheduleExpressions\\": [\\n        \\"0 9 * * *\\"\\n      ],\\n      \\"runAt\\": null,\\n      \\"eventTrigger\\": null,\\n      \\"nodeId\\": \\"node-a\\",\\n      \\"agentId\\": \\"agent-q\\",\\n      \\"modelPreset\\": null,\\n      \\"modelPresetFallbacks\\": [],\\n      \\"folderId\\": \\"allowed-folder\\",\\n      \\"executionCaller\\": {\\n        \\"source\\": \\"browser\\",\\n        \\"email\\": \\"other@example.com\\"\\n      },\\n      \\"lateRunWindowSeconds\\": 1800\\n    },\\n    \\"created_at\\": \\"<time>\\",\\n    \\"started_at\\": null,\\n    \\"finished_at\\": null,\\n    \\"updated_at\\": \\"<time>\\"\\n  }\\n}"
+      "text": "Session owner required"
     }
   ],
   "structuredContent": {
-    "run": {
-      "run_id": "generated-1",
-      "job_id": "job-other",
-      "trigger": "manual",
-      "scheduled_for": null,
-      "session_id": "generated-2",
-      "state": "queued",
-      "reason_code": null,
-      "reason_message": null,
-      "job_snapshot": {
-        "name": "다른 소유자의 반복 작업",
-        "prompt": "확인",
-        "timezone": "Asia/Seoul",
-        "scheduleKind": "recurring",
-        "scheduleExpressions": [
-          "0 9 * * *"
-        ],
-        "runAt": null,
-        "eventTrigger": null,
-        "nodeId": "node-a",
-        "agentId": "agent-q",
-        "modelPreset": null,
-        "modelPresetFallbacks": [],
-        "folderId": "allowed-folder",
-        "executionCaller": {
-          "source": "browser",
-          "email": "other@example.com"
-        },
-        "lateRunWindowSeconds": 1800
-      },
-      "created_at": "<time>",
-      "started_at": null,
-      "finished_at": null,
-      "updated_at": "<time>"
-    }
-  }
-}"
-`;
-
-exports[`cluster MCP roundtrip > preserves ownerless update another owner's job > node commands 1`] = `"[]"`;
-
-exports[`cluster MCP roundtrip > preserves ownerless update another owner's job > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"other@example.com","actorId":"no-email","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait"},"source":"agent"},"target":{"jobId":"job-other","ownerEmail":"other@example.com","executionCaller":{"source":"browser","email":"other@example.com"},"name":"Updated by ownerless","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":true,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":"2026-10-03T00:00:00.000Z","version":1,"createdIdempotencyKey":"other-seed","createdBy":"other@example.com","updatedBy":"other@example.com","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
-
-exports[`cluster MCP roundtrip > preserves ownerless update another owner's job > result 1`] = `
-"{
-  "content": [
-    {
-      "type": "text",
-      "text": "{\\n  \\"job\\": {\\n    \\"job_id\\": \\"job-other\\",\\n    \\"owner_email\\": \\"other@example.com\\",\\n    \\"created_by\\": \\"other@example.com\\",\\n    \\"updated_by\\": \\"no-email\\",\\n    \\"name\\": \\"Updated by ownerless\\",\\n    \\"prompt\\": \\"확인\\",\\n    \\"timezone\\": \\"Asia/Seoul\\",\\n    \\"schedule_kind\\": \\"recurring\\",\\n    \\"schedule_expressions\\": [\\n      \\"0 9 * * *\\"\\n    ],\\n    \\"schedule\\": {\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ]\\n    },\\n    \\"run_at\\": null,\\n    \\"event_trigger\\": null,\\n    \\"node_id\\": \\"node-a\\",\\n    \\"agent_id\\": \\"agent-q\\",\\n    \\"model_preset\\": null,\\n    \\"model_preset_fallbacks\\": [],\\n    \\"folder_id\\": \\"allowed-folder\\",\\n    \\"enabled\\": true,\\n    \\"archived_at\\": null,\\n    \\"late_run_window_seconds\\": 1800,\\n    \\"next_run_at\\": \\"<time>\\",\\n    \\"version\\": 2,\\n    \\"created_at\\": \\"<time>\\",\\n    \\"updated_at\\": \\"<time>\\"\\n  }\\n}"
-    }
-  ],
-  "structuredContent": {
-    "job": {
-      "job_id": "job-other",
-      "owner_email": "other@example.com",
-      "created_by": "other@example.com",
-      "updated_by": "no-email",
-      "name": "Updated by ownerless",
-      "prompt": "확인",
-      "timezone": "Asia/Seoul",
-      "schedule_kind": "recurring",
-      "schedule_expressions": [
-        "0 9 * * *"
-      ],
-      "schedule": {
-        "timezone": "Asia/Seoul",
-        "schedule_expressions": [
-          "0 9 * * *"
-        ]
-      },
-      "run_at": null,
-      "event_trigger": null,
-      "node_id": "node-a",
-      "agent_id": "agent-q",
-      "model_preset": null,
-      "model_preset_fallbacks": [],
-      "folder_id": "allowed-folder",
-      "enabled": true,
-      "archived_at": null,
-      "late_run_window_seconds": 1800,
-      "next_run_at": "<time>",
-      "version": 2,
-      "created_at": "<time>",
-      "updated_at": "<time>"
-    }
-  }
+    "error": "Session owner required"
+  },
+  "isError": true
 }"
 `;
 
@@ -935,7 +902,7 @@ exports[`cluster MCP roundtrip > preserves recurring bad cron > result 1`] = `
 
 exports[`cluster MCP roundtrip > preserves recurring bad version > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves recurring bad version > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"jobId":"job-1","ownerEmail":"owner@example.com","executionCaller":{"source":"agent","email":"owner@example.com"},"name":"정기 작업","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":true,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":"2026-10-03T00:00:00.000Z","version":1,"createdIdempotencyKey":"seed","createdBy":"caller","updatedBy":"caller","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
+exports[`cluster MCP roundtrip > preserves recurring bad version > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"owner@example.com"},"source":"agent"},"target":{"jobId":"job-1","ownerEmail":"owner@example.com","executionCaller":{"source":"agent","email":"owner@example.com"},"name":"정기 작업","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":true,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":"2026-10-03T00:00:00.000Z","version":1,"createdIdempotencyKey":"seed","createdBy":"caller","updatedBy":"caller","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
 
 exports[`cluster MCP roundtrip > preserves recurring bad version > result 1`] = `
 "{
@@ -1003,79 +970,13 @@ exports[`cluster MCP roundtrip > preserves recurring no email > result 1`] = `
   "content": [
     {
       "type": "text",
-      "text": "{\\n  \\"jobs\\": [\\n    {\\n      \\"job_id\\": \\"job-1\\",\\n      \\"owner_email\\": \\"owner@example.com\\",\\n      \\"created_by\\": \\"caller\\",\\n      \\"updated_by\\": \\"caller\\",\\n      \\"name\\": \\"정기 작업\\",\\n      \\"prompt\\": \\"확인\\",\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_kind\\": \\"recurring\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ],\\n      \\"schedule\\": {\\n        \\"timezone\\": \\"Asia/Seoul\\",\\n        \\"schedule_expressions\\": [\\n          \\"0 9 * * *\\"\\n        ]\\n      },\\n      \\"run_at\\": null,\\n      \\"event_trigger\\": null,\\n      \\"node_id\\": \\"node-a\\",\\n      \\"agent_id\\": \\"agent-q\\",\\n      \\"model_preset\\": null,\\n      \\"model_preset_fallbacks\\": [],\\n      \\"folder_id\\": \\"allowed-folder\\",\\n      \\"enabled\\": true,\\n      \\"archived_at\\": null,\\n      \\"late_run_window_seconds\\": 1800,\\n      \\"next_run_at\\": \\"<time>\\",\\n      \\"version\\": 1,\\n      \\"created_at\\": \\"<time>\\",\\n      \\"updated_at\\": \\"<time>\\"\\n    },\\n    {\\n      \\"job_id\\": \\"job-other\\",\\n      \\"owner_email\\": \\"other@example.com\\",\\n      \\"created_by\\": \\"other@example.com\\",\\n      \\"updated_by\\": \\"other@example.com\\",\\n      \\"name\\": \\"다른 소유자의 반복 작업\\",\\n      \\"prompt\\": \\"확인\\",\\n      \\"timezone\\": \\"Asia/Seoul\\",\\n      \\"schedule_kind\\": \\"recurring\\",\\n      \\"schedule_expressions\\": [\\n        \\"0 9 * * *\\"\\n      ],\\n      \\"schedule\\": {\\n        \\"timezone\\": \\"Asia/Seoul\\",\\n        \\"schedule_expressions\\": [\\n          \\"0 9 * * *\\"\\n        ]\\n      },\\n      \\"run_at\\": null,\\n      \\"event_trigger\\": null,\\n      \\"node_id\\": \\"node-a\\",\\n      \\"agent_id\\": \\"agent-q\\",\\n      \\"model_preset\\": null,\\n      \\"model_preset_fallbacks\\": [],\\n      \\"folder_id\\": \\"allowed-folder\\",\\n      \\"enabled\\": true,\\n      \\"archived_at\\": null,\\n      \\"late_run_window_seconds\\": 1800,\\n      \\"next_run_at\\": \\"<time>\\",\\n      \\"version\\": 1,\\n      \\"created_at\\": \\"<time>\\",\\n      \\"updated_at\\": \\"<time>\\"\\n    }\\n  ]\\n}"
+      "text": "Session owner required"
     }
   ],
   "structuredContent": {
-    "jobs": [
-      {
-        "job_id": "job-1",
-        "owner_email": "owner@example.com",
-        "created_by": "caller",
-        "updated_by": "caller",
-        "name": "정기 작업",
-        "prompt": "확인",
-        "timezone": "Asia/Seoul",
-        "schedule_kind": "recurring",
-        "schedule_expressions": [
-          "0 9 * * *"
-        ],
-        "schedule": {
-          "timezone": "Asia/Seoul",
-          "schedule_expressions": [
-            "0 9 * * *"
-          ]
-        },
-        "run_at": null,
-        "event_trigger": null,
-        "node_id": "node-a",
-        "agent_id": "agent-q",
-        "model_preset": null,
-        "model_preset_fallbacks": [],
-        "folder_id": "allowed-folder",
-        "enabled": true,
-        "archived_at": null,
-        "late_run_window_seconds": 1800,
-        "next_run_at": "<time>",
-        "version": 1,
-        "created_at": "<time>",
-        "updated_at": "<time>"
-      },
-      {
-        "job_id": "job-other",
-        "owner_email": "other@example.com",
-        "created_by": "other@example.com",
-        "updated_by": "other@example.com",
-        "name": "다른 소유자의 반복 작업",
-        "prompt": "확인",
-        "timezone": "Asia/Seoul",
-        "schedule_kind": "recurring",
-        "schedule_expressions": [
-          "0 9 * * *"
-        ],
-        "schedule": {
-          "timezone": "Asia/Seoul",
-          "schedule_expressions": [
-            "0 9 * * *"
-          ]
-        },
-        "run_at": null,
-        "event_trigger": null,
-        "node_id": "node-a",
-        "agent_id": "agent-q",
-        "model_preset": null,
-        "model_preset_fallbacks": [],
-        "folder_id": "allowed-folder",
-        "enabled": true,
-        "archived_at": null,
-        "late_run_window_seconds": 1800,
-        "next_run_at": "<time>",
-        "version": 1,
-        "created_at": "<time>",
-        "updated_at": "<time>"
-      }
-    ]
-  }
+    "error": "Session owner required"
+  },
+  "isError": true
 }"
 `;
 
@@ -1088,11 +989,11 @@ exports[`cluster MCP roundtrip > preserves recurring no session > result 1`] = `
   "content": [
     {
       "type": "text",
-      "text": "A trusted Soulstream caller session is required for recurring-job tools."
+      "text": "Caller session required"
     }
   ],
   "structuredContent": {
-    "error": "A trusted Soulstream caller session is required for recurring-job tools."
+    "error": "Caller session required"
   },
   "isError": true
 }"
@@ -1143,7 +1044,7 @@ exports[`cluster MCP roundtrip > preserves reflect brief > result 1`] = `
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote administrator unrestricted > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"forbidden-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote administrator unrestricted > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"forbidden-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote administrator unrestricted > recurring actors 1`] = `"[]"`;
 
@@ -1163,7 +1064,7 @@ exports[`cluster MCP roundtrip > preserves remote administrator unrestricted > r
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote card > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","reasoningEffort":"high","folderId":"inherited-folder","cardId":"card-1","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote card > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","reasoningEffort":"high","folderId":"inherited-folder","cardId":"card-1","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote card > recurring actors 1`] = `"[]"`;
 
@@ -1183,7 +1084,7 @@ exports[`cluster MCP roundtrip > preserves remote card > result 1`] = `
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote explicit folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"forbidden-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote explicit folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"forbidden-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote explicit folder > recurring actors 1`] = `"[]"`;
 
@@ -1203,7 +1104,7 @@ exports[`cluster MCP roundtrip > preserves remote explicit folder > result 1`] =
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote inherited folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"inherited-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote inherited folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"inherited-folder","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote inherited folder > recurring actors 1`] = `"[]"`;
 
@@ -1242,7 +1143,7 @@ exports[`cluster MCP roundtrip > preserves remote limited forbidden > result 1`]
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote limited omitted > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_session_id":"limited","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"limited@example.com"},"folderId":"allowed-folder","profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote limited omitted > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_session_id":"limited","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"limited@example.com"},"folderId":"allowed-folder","profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote limited omitted > recurring actors 1`] = `"[]"`;
 
@@ -1271,11 +1172,11 @@ exports[`cluster MCP roundtrip > preserves remote missing caller > result 1`] = 
   "content": [
     {
       "type": "text",
-      "text": "create_remote_agent_session에는 caller_session_id가 필요합니다. 현재 세션의 soulstream_session.agent_session_id 값을 넘기세요."
+      "text": "Caller session required"
     }
   ],
   "structuredContent": {
-    "error": "create_remote_agent_session에는 caller_session_id가 필요합니다. 현재 세션의 soulstream_session.agent_session_id 값을 넘기세요."
+    "error": "Caller session required"
   },
   "isError": true
 }"
@@ -1300,7 +1201,7 @@ exports[`cluster MCP roundtrip > preserves remote missing preset > result 1`] = 
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote no notification > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"inherited-folder","notify_completion":false,"caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote no notification > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","folderId":"inherited-folder","notify_completion":false,"caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote no notification > recurring actors 1`] = `"[]"`;
 
@@ -1320,7 +1221,7 @@ exports[`cluster MCP roundtrip > preserves remote no notification > result 1`] =
 }"
 `;
 
-exports[`cluster MCP roundtrip > preserves remote null folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
+exports[`cluster MCP roundtrip > preserves remote null folder > node commands 1`] = `"[{"prompt":"수행","model_preset":"sol","caller_session_id":"caller","caller_info":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"owner@example.com"},"profile":"agent-q","type":"create_session","agentSessionId":"<session-id>","requestId":"fixed-create_session"}]"`;
 
 exports[`cluster MCP roundtrip > preserves remote null folder > recurring actors 1`] = `"[]"`;
 
@@ -1488,7 +1389,7 @@ exports[`cluster MCP roundtrip > preserves unavailable transport for list_recurr
 
 exports[`cluster MCP roundtrip > preserves update recurring > node commands 1`] = `"[]"`;
 
-exports[`cluster MCP roundtrip > preserves update recurring > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","user_id":"agent-q","agent_name":"라온빈","display_name":"라온빈","avatar_url":"/api/agents/agent-q/portrait","email":"owner@example.com"},"source":"agent"},"target":{"jobId":"job-1","ownerEmail":"owner@example.com","executionCaller":{"source":"agent","email":"owner@example.com"},"name":"정기 작업","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":false,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":null,"version":1,"createdIdempotencyKey":"seed","createdBy":"caller","updatedBy":"caller","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
+exports[`cluster MCP roundtrip > preserves update recurring > recurring actors 1`] = `"[[{"actor":{"ownerEmail":"owner@example.com","actorId":"caller","callerInfo":{"source":"agent","agent_node":"worker-node","agent_id":"agent-q","email":"owner@example.com"},"source":"agent"},"target":{"jobId":"job-1","ownerEmail":"owner@example.com","executionCaller":{"source":"agent","email":"owner@example.com"},"name":"정기 작업","prompt":"확인","timezone":"Asia/Seoul","scheduleKind":"recurring","runAt":null,"scheduleExpressions":["0 9 * * *"],"nodeId":"node-a","agentId":"agent-q","modelPreset":null,"modelPresetFallbacks":[],"folderId":"allowed-folder","enabled":false,"archivedAt":null,"lateRunWindowSeconds":1800,"nextRunAt":null,"version":1,"createdIdempotencyKey":"seed","createdBy":"caller","updatedBy":"caller","createdAt":"2026-10-02T00:00:00.000Z","updatedAt":"2026-10-02T00:00:00.000Z"},"requireAvailableTarget":false,"purpose":"settings"}]]"`;
 
 exports[`cluster MCP roundtrip > preserves update recurring > result 1`] = `
 "{

@@ -1,3 +1,4 @@
+import { workerSessionFixture } from "../../../orch-server-ts/tests/mcp-cluster-unused-fixture.js";
 import { createHash } from "node:crypto";
 import { TaskOwnedByAnotherNodeError } from "../../src/task/task_hydration_errors.js";
 import { FolderHostClient } from "../../src/folder/folder_host_client.js";
@@ -121,7 +122,8 @@ export async function createSessionRoundtripFixture() {
     } } };
   registerCogitoRoutes(app, cogito);
   const catalog = { deleteSession: async (id: string) => { delete sessions[id]; notifications.push({ deleted: id }); } };
-  const options = { authBearerToken: "token", folders: { authBearerToken: "token", serviceProvider: async () => folderService },
+  const caller = workerSessionFixture("local");
+  const options = { ...caller, cluster: { ...caller.cluster, logger: app.log }, authBearerToken: "token", folders: { authBearerToken: "token", serviceProvider: async () => folderService },
     cards: { resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }), provider: { listFolders: () => [], listSessionAssignments: () => ({}) } },
     sessions: { repositoryProvider: async () => repositories, cogito, catalogProvider: catalog,
       resolveAccess: () => ({ restricted: false, allowedFolderIds: [] }),
