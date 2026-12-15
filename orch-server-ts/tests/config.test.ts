@@ -23,6 +23,12 @@ it("requires an explicit legacy service token access mode", () => {
   }
 });
 
+it("keeps system access optional and separate from worker access", () => {
+  const env = minimalEnvironment();
+  expect(loadOrchServerEnvironment(env).system_bearer_token).toBe("");
+  expect(() => loadOrchServerEnvironment({ ...env, AUTH_BEARER_TOKEN: "same", SYSTEM_BEARER_TOKEN: "same" })).toThrow("SYSTEM_BEARER_TOKEN");
+});
+
 const explicitTestConfig = {
   environment: "test",
   databaseUrl: "postgres://soulstream_test@localhost/soulstream_test",
@@ -95,6 +101,7 @@ describe("orch-server-ts config scaffold", () => {
       JWT_SECRET: "jwt-secret",
       DASHBOARD_ADMIN_PASSWORD: "install-password",
       LEGACY_SERVICE_ACCESS: "off",
+      SYSTEM_BEARER_TOKEN: "system",
       ENVIRONMENT: "production",
       DEFAULT_PAS_AGENT_ID: "claude-default",
       CLAUDE_OAUTH_CLIENT_ID: "claude-client",
@@ -129,6 +136,7 @@ describe("orch-server-ts config scaffold", () => {
       skill_catalog_node_id: "",
       domain_catalog_node_id: "",
       legacy_service_access: "off",
+      system_bearer_token: "system",
       auth_bearer_token: "bearer-token",
       cors_allowed_origins: ["https://one.example", "https://two.example"],
       allowed_email: "user@example.com",
@@ -161,6 +169,7 @@ describe("orch-server-ts config scaffold", () => {
       environment: "production",
       databaseUrl: "postgres://orch@localhost/orch",
       legacyServiceAccess: "off",
+      systemBearerToken: "system",
       authBearerToken: "bearer-token",
       trustProxy: "loopback",
     });
@@ -194,6 +203,7 @@ describe("orch-server-ts config scaffold", () => {
       atom_root_node_id: null,
       domain_catalog_node_id: "",
       legacy_service_access: "off",
+      system_bearer_token: "",
       auth_bearer_token: "",
       cors_allowed_origins: [],
       jwt_secret: "",

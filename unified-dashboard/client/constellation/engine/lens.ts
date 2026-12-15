@@ -8,6 +8,12 @@ export interface Lens {
   unit: number;
 }
 
+export function lensStrength(depth: number, distance: number): number {
+  if (!(depth > 0) || !(distance > 0)) return 0;
+  const t = clamp((depth / distance - 0.5) / 0.3, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 export function lensProject(lens: Lens, point: ScreenPoint): ScreenPoint {
   if (!(point[2]! > lens.z && lens.z > 0)) return point;
   const dx = point[0]! - lens.x;

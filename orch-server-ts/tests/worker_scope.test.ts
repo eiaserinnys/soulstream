@@ -84,6 +84,7 @@ it("requires a session on the calling node even during legacy service access", a
   registerMcpHostRoutes(app, {
     ...options,
     authBearerToken: "service",
+    systemBearerToken: "test-system-bearer",
     legacyServiceAccess: "on",
     resolveSessionOwner: async () => ({ ownerEmail: "member", callerInfo: {} }),
     cluster: {
@@ -94,12 +95,13 @@ it("requires a session on the calling node even during legacy service access", a
     node_id: string,
     caller_session_id: string | null,
     folder_id: string,
+    token = "service",
   ) =>
     app.inject({
       method: "POST",
       url: "/api/mcp/host/worker_scope",
       headers: {
-        authorization: "Bearer service",
+        authorization: `Bearer ${token}`,
         "x-soulstream-node-id": node_id,
       },
       payload: {
@@ -109,6 +111,8 @@ it("requires a session on the calling node even during legacy service access", a
     });
   try {
     expect((await call("local", null, "A")).statusCode).toBe(403);
+    expect((await call("local", null, "A", "test-system-bearer")).statusCode).toBe(403);
+    expect((await call("local", "A", "A", "test-system-bearer")).statusCode).toBe(403);
     expect((await call("other", "A", "A")).statusCode).toBe(403);
     expect((await call("local", "A", "B")).statusCode).toBe(403);
     expect((await call("local", "A", "A")).statusCode).toBe(200);

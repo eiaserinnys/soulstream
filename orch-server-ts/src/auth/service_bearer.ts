@@ -114,7 +114,20 @@ export function isWorkerRequest(headers: import("node:http").IncomingHttpHeaders
     && (!credential.principal || credential.principal.node_id === node);
 }
 
-// Temporary compatibility for system calls until unit 18. An empty identifier
+// Kept separate from service verification so a system token cannot authenticate a worker.
+export function systemBearer(request: import("fastify").FastifyRequest, configured: unknown): "system" | "denied" | undefined {
+  if (typeof configured !== "string" || !configured) return;
+  const token = extractBearerToken(request.headers.authorization);
+  if (!token || !constantTimeStringEqual(token, configured)) return;
+  if (request.headers["x-soulstream-agent-session-id"] !== undefined) return "denied";
+  if (request.routeOptions?.url === "/api/mcp/host/:tool") {
+    const body = request.body as { context?: { caller_session_id?: unknown } } | undefined;
+    if (body?.context?.caller_session_id != null) return "denied";
+  }
+  return "system";
+}
+
+// Temporary compatibility for system calls during the system credential rollout. An empty identifier
 // still claims a session and must go through session validation.
 export function isLegacySystemRequest(
   request: import("fastify").FastifyRequest,

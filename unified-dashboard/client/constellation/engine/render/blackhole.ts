@@ -1,5 +1,6 @@
 import { createProgram, screenQuad, target, type RenderTarget, type UniformFrame } from "../gl";
 import { LENS_FRAGMENT } from "../glsl";
+import { lensStrength } from "../lens";
 import type { SceneFrame } from "../scene";
 
 export interface BlackHole {
@@ -14,7 +15,10 @@ export function createBlackHole(gl: WebGL2RenderingContext): BlackHole {
       target(gl, lensed, scene);
       gl.disable(gl.BLEND);
       const loc = program.use(uniforms);
-      gl.uniform4f(loc.gravity!, frame.lens.x * frame.dpr, (frame.height - frame.lens.y) * frame.dpr, frame.lens.unit * frame.dpr, 32);
+      const strength = lensStrength(frame.lens.z, Math.hypot(frame.eye[0]!, frame.eye[1]!, frame.eye[2]!));
+      gl.uniform4f(loc.gravity!, frame.lens.x * frame.dpr, (frame.height - frame.lens.y) * frame.dpr,
+        strength > 0 ? frame.lens.unit * frame.dpr : 0, 32);
+      gl.uniform1f(loc.strength!, strength);
       screenQuad(gl);
     },
     dispose() {

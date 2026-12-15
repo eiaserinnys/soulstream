@@ -200,21 +200,26 @@ elif [[ "$1" == up ]]; then
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
 
-test('legacy service access is orch-only and preserves the installed choice', () => {
+test('system token stays orch-only across new installs and upgrades', () => {
  const dir=mkdtempSync(join(tmpdir(),'install-legacy-')), home=join(dir,'home'), root=join(home,'soulstream');
  try {
   const fake=prepareRoot(dir,root), orch=join(root,'.env.orch'), worker=join(root,'.env.soul-server-ts');
-  const check=(value,upgrade=false)=>{
+  const check=(legacyAccess)=>{
    const run=render(home,root,'codex',fake);
    assert.equal(run.status,0,run.stderr);
-   assert.equal(env(orch).LEGACY_SERVICE_ACCESS,value);
-   assert.equal(env(worker).LEGACY_SERVICE_ACCESS,undefined);
-   assert.equal(run.stdout.includes('Legacy service-token access is on until unit 18'),upgrade);
+   const token=env(orch).SYSTEM_BEARER_TOKEN;
+   assert.match(token,/^[a-f0-9]{64}$/);
+   assert.notEqual(token,env(orch).AUTH_BEARER_TOKEN);
+   assert.equal(env(worker).SYSTEM_BEARER_TOKEN,undefined);
+   assert.ok(!readFileSync(worker,'utf8').includes(token));
+   assert.equal(env(orch).LEGACY_SERVICE_ACCESS,legacyAccess);
+   assert.equal(env(orch).LEGACY_SERVICE_TOKEN_ACCESS,undefined);
+   return token;
   };
-  check('off');
-  check('off');
-  writeFileSync(orch,readFileSync(orch,'utf8').replace(/^LEGACY_SERVICE_ACCESS=.*\n/m,''));
-  check('on',true);
-  check('on');
+  const fresh=check("off");
+  assert.equal(check("off"),fresh);
+  writeFileSync(orch,readFileSync(orch,'utf8').replace(/^SYSTEM_BEARER_TOKEN=.*\n/m,'').replace(/^LEGACY_SERVICE_ACCESS=.*/m,'LEGACY_SERVICE_TOKEN_ACCESS=off'));
+  const upgraded=check("on");
+  assert.equal(check("on"),upgraded);
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });

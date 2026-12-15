@@ -2,7 +2,7 @@ import { workerScope } from "./worker_scope.js";
 import { SessionResourceAccessError } from "../session/session_resource_access.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { isWorkerRequest, isLegacySystemRequest, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
+import { isLegacySystemRequest, isWorkerRequest, systemBearer, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
 import type { McpHostOptions } from "./types.js";
 import { executeMcpTool, findMcpTool } from "./tool_executor.js";
 
@@ -21,7 +21,9 @@ export function resolveMcpExecutionOptions(_app: FastifyInstance, options: McpHo
 export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOptions): void {
   const executionOptions = resolveMcpExecutionOptions(app, options);
   app.post<{ Params: { tool: string } }>("/api/mcp/host/:tool", async (request, reply) => {
-    const authorization = verifyServiceBearerAuthorization(request.headers.authorization, {
+    const system = systemBearer(request, options.systemBearerToken);
+    if (system === "denied") return reply.code(403).send({ isError: true, detail: "System token cannot act as a session" });
+    const authorization = system ? { ok: true as const, principal: undefined, developmentBypass: false } : verifyServiceBearerAuthorization(request.headers.authorization, {
       configuredToken: options.authBearerToken,
       environment: options.environment,
       nodeCredentials: options.nodeCredentials,
@@ -39,16 +41,16 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
       && Object.keys(parsed.data.args).length === 1
       && typeof parsed.data.args.startup === "boolean"
       && request.headers["x-soulstream-agent-session-id"] === undefined;
-    if (worker && ((!developmentScope && !isWorkerRequest(request.headers, authorization)) || request.headers["x-soulstream-node-id"] !== parsed.data.context.node_id))
+    if (worker && (system || (!developmentScope && !isWorkerRequest(request.headers, authorization)) || request.headers["x-soulstream-node-id"] !== parsed.data.context.node_id))
       return reply.code(403).send({ detail: "Worker credential required" });
     if (!definition && !worker) return reply.code(404).send({ detail: { error: { code: "MCP_TOOL_NOT_FOUND", message: `unknown tool: ${request.params.tool}` } } });
     const { args, context } = parsed.data;
-    const legacy = isLegacySystemRequest(request, authorization, options.legacyServiceAccess);
     const sessionId = context.caller_session_id?.trim() ?? null;
     const header = request.headers["x-soulstream-agent-session-id"];
     const nodeId = authorization.principal?.node_id ?? context.node_id;
     let callerInfo: Record<string, unknown> = { source: "system" };
-    if (worker || !legacy) {
+    const systemCaller = system === "system" || isLegacySystemRequest(request, authorization, options.legacyServiceAccess);
+    if (worker || !systemCaller) {
       if (!sessionId || (header !== undefined && header !== sessionId))
         return reply.code(403).send({ isError: true, detail: "Caller session required" });
       const session = await options.cluster.readSession(sessionId);
@@ -77,7 +79,7 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
       const execute = async () => await executeMcpTool(executionOptions, definition.name, args, {
         principal: context.principal, callerSessionId: sessionId, nodeId,
         execution: context.execution,
-        callerInfo, ...(legacy && { legacySystem: true as const }),
+        callerInfo, ...(systemCaller && { systemCaller: true as const }),
         signal: controller.signal,
       });
       const service = options.externalLlm?.service;

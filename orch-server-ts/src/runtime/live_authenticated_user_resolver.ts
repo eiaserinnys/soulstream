@@ -9,7 +9,7 @@ import {
   type AuthJwtHelper,
   type AuthJwtPayload,
 } from "../auth/auth_routes.js";
-import { extractBearerToken } from "../auth/service_bearer.js";
+import { extractBearerToken, systemBearer } from "../auth/service_bearer.js";
 import type { OAuthAccessTokenResolver, OAuthResourceAccess } from "../oauth/oauth_access.js";
 import {
   LOCAL_OWNER_EMAIL,
@@ -121,6 +121,7 @@ export function createLiveAuthenticatedUserResolvers(
     request?: FastifyRequest,
   ): Promise<AuthenticatedDashboardUser | null> => {
     const config = await options.configProvider?.getConfig();
+    if (request && systemBearer(request, config?.system_bearer_token)) return null;
     const methods = config && resolveEnabledLoginMethods({
       dashboard_admin_password: typeof config.dashboard_admin_password === "string" ? config.dashboard_admin_password : "",
       tailscale_auth_enabled: config.tailscale_auth_enabled === true,
@@ -210,6 +211,9 @@ export function createLiveAuthenticatedUserResolvers(
       return (await resolveOAuthAccess(request))?.email ?? null;
     },
     async resolveCallerInfo(request, bodyCallerInfo, systemNodeId) {
+      if (!isServiceCaller(request) && systemBearer(request, (await options.configProvider?.getConfig())?.system_bearer_token) === "system") {
+        return systemCallerInfo(systemNodeId);
+      }
       const authenticated = isServiceCaller(request) ? null : await resolveAuthenticatedUser(request);
       if (authenticated !== null && !isServiceCaller(request)) {
         // Cookies and Serve identities are browser callers; dashboard JWT
@@ -245,13 +249,7 @@ export function createLiveAuthenticatedUserResolvers(
         return bodyCallerInfo;
       }
       if (isServiceCaller(request) || await options.isServiceBearer?.(request)) {
-        return {
-          source: "system",
-          agent_node: systemNodeId,
-          display_name: "Soulstream",
-          user_id: null,
-          avatar_url: "/api/system/portraits/system",
-        };
+        return systemCallerInfo(systemNodeId);
       }
       const callerInfo: Record<string, unknown> = {
         source: "browser",
@@ -331,4 +329,14 @@ function parseCookies(header: string | undefined): Record<string, string> {
 
 function headerString(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+function systemCallerInfo(systemNodeId: string) {
+  return {
+    source: "system",
+    agent_node: systemNodeId,
+    display_name: "Soulstream",
+    user_id: null,
+    avatar_url: "/api/system/portraits/system",
+  };
 }

@@ -261,7 +261,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     expect(createdByRuntime).toHaveLength(0);
   });
 
-  it("returns both protection lists to a legacy service with a node header", async () => {
+  it.each([true, false])("returns both protection lists to system with node header %s", async (node) => {
     const folders = [{ id: "a", parentId: null }, { id: "b", parentId: null }];
     const cards = folders.map(({ id }) => ({ id: "card-" + id, folder_id: id, title: id }));
     for (const { id } of folders) {
@@ -270,7 +270,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     }
     const accessProvider = createLiveDashboardAccessProvider({
       nodeCredentials: null,
-      configProvider: configWith({ environment: "production", auth_bearer_token: "service", legacy_service_access: "on" }),
+      configProvider: configWith({ environment: "production", auth_bearer_token: "service", system_bearer_token: "system" }),
       jwt: { issueToken: async () => "unused", verifyToken: async () => null },
       repository: { findUserByEmail: async () => null },
     });
@@ -288,8 +288,11 @@ describePostgres("PAS settings API on PostgreSQL", () => {
         projectCards: async (rows: typeof cards) => rows,
       }) as unknown as CardControlPlaneService,
     });
-    const headers = { authorization: "Bearer service", "x-soulstream-node-id": NODE_ID };
+    const headers = { authorization: "Bearer system", ...(node && { "x-soulstream-node-id": NODE_ID }) };
     try {
+      const shared = { ...headers, authorization: "Bearer service" };
+      expect((await pas.inject({ url: "/api/persistent-sessions", headers: shared })).json().sessions).toEqual([]);
+      expect((await api.inject({ url: "/api/cards", headers: shared })).json().cards).toEqual([]);
       const list = await pas.inject({ url: "/api/persistent-sessions", headers });
       expect(list.json().sessions.map((row: Json) => row.session_id).sort()).toEqual(["pas-a", "pas-b"]);
       const result = await api.inject({ url: "/api/cards", headers });

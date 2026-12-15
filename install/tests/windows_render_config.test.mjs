@@ -24,13 +24,13 @@ function bashRender(home, root, backends, fake) {
   assert.equal(run.status, 0, run.stderr);
 }
 
-for (const mode of ['on', 'off']) {
-  test(`database preflight preserves installer fields with legacy access ${mode}`, () => {
-    const env = { LEGACY_SERVICE_ACCESS: mode, AUTH_BEARER_TOKEN: 'fixture-credential' };
+{
+  test(`database preflight preserves installer fields while redacting system access`, () => {
+    const env = { SYSTEM_BEARER_TOKEN: 'fixture-system-credential', AUTH_BEARER_TOKEN: 'fixture-credential' };
     const journalPath = 'geoffrey/database-release.json';
     const result = databaseReleaseSuccess(env, {
       operation: 'upgrade', phase: 'preflight', status: 'preflight_complete', journalPath,
-      extra: { pending_count: 1, pending_additive_only: true, diagnostic: env.AUTH_BEARER_TOKEN },
+      extra: { pending_count: 1, pending_additive_only: true, diagnostic: env.SYSTEM_BEARER_TOKEN },
     });
     const plan = JSON.parse(serializeDatabaseReleaseResult(result, env));
     assert.equal(plan.operation, 'upgrade');
@@ -61,6 +61,7 @@ test('the Node renderer writes the same bytes as bash render_config on linux', (
       const expected = snapshot(home, root);
       const orch = join(root, '.env.orch');
       const secrets = {
+        systemToken: envValue(orch, 'SYSTEM_BEARER_TOKEN'),
         bearer: envValue(orch, 'AUTH_BEARER_TOKEN'),
         jwt: envValue(orch, 'JWT_SECRET'),
         dbPassword: /^postgresql:\/\/soulstream:([^@]+)@/.exec(envValue(orch, 'DATABASE_URL'))[1],
@@ -279,16 +280,19 @@ test('the atom env lines use the option, else the FRONTEND_URL already in atom .
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('upgrade enables legacy access once and preserves an explicit choice', () => {
+test('upgrade preserves the switch and keeps the system token', () => {
   const { dir, orch, options } = publicUrlRoot('install-legacy-');
   try {
     renderConfig(options);
+    const token = envValue(orch, 'SYSTEM_BEARER_TOKEN');
+    assert.match(token, /^[a-f0-9]{64}$/);
     assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'off');
     writeFileSync(orch, readFileSync(orch, 'utf8').replace(/^LEGACY_SERVICE_ACCESS=.*\n/m, ''));
-    assert.ok(renderConfig(options).warnings.some(line => line.includes('LEGACY_SERVICE_ACCESS=off')));
-    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'on');
-    writeFileSync(orch, readFileSync(orch, 'utf8').replace('LEGACY_SERVICE_ACCESS=on', 'LEGACY_SERVICE_ACCESS=off'));
     renderConfig(options);
-    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'off');
+    assert.equal(envValue(orch, 'SYSTEM_BEARER_TOKEN'), token);
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'on');
+    renderConfig(options);
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'on');
+    assert.equal(envValue(join(options.root, '.env.soul-server-ts'), 'SYSTEM_BEARER_TOKEN'), undefined);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
