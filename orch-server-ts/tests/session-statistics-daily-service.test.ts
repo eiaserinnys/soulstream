@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionStatisticsDailyService, resetSessionStatisticsTimezone } from "../src/usage/session_statistics_daily_service.js";
 import { calculateSessionStatisticsDay, statisticsLiveDays, statisticsShiftDay, type QuietTickMemory } from "../src/usage/session_statistics_daily_calculator.js";
-import { createSessionStatisticsDailyState, type SessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
+import { createSessionStatisticsDailyState, SESSION_STATISTICS_DAILY_AGGREGATION_VERSION, type SessionStatisticsDailyState } from "../src/usage/session_statistics_daily_state.js";
 import type { SessionStatisticsReadRequest, SessionStatisticsReadResult } from "../src/usage/session_statistics_types.js";
 import { read, usageRow } from "./fixtures/session_statistics_aggregation.fixtures.js";
 import { sampleModelCatalogStore } from "./helpers/model_catalog.js";
@@ -66,7 +66,7 @@ describe("daily statistics scheduling and live cache", () => {
     f.repository.readMetadata.mockResolvedValue(metadata);
     const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(f.metadata.asOf));
     service.close();
-    f.daily.load.mockImplementation(async (_since, _before, version) => version === 4
+    f.daily.load.mockImplementation(async (_since, _before, version) => version === SESSION_STATISTICS_DAILY_AGGREGATION_VERSION
       ? dates.slice(-10).map(day => ({ ...f.saved, day })) : []);
     const actual = await service.getOverview({ ...f.input, query: { ...f.input.query, period } });
     expect(actual.totals.metrics.total_tokens).toBe(1200);
@@ -79,7 +79,7 @@ describe("daily statistics scheduling and live cache", () => {
     const dates = Array.from({ length: 10 }, (_, i) => statisticsShiftDay("2026-10-10", i));
     f.repository.readMetadata.mockResolvedValue({ ...f.metadata, range: { ...f.metadata.range,
       since: dates[0]!, effective_until: "2026-10-20", until: "2026-10-20" } });
-    f.daily.load.mockImplementation(async (_since, _before, version) => version === 4
+    f.daily.load.mockImplementation(async (_since, _before, version) => version === SESSION_STATISTICS_DAILY_AGGREGATION_VERSION
       ? dates.slice(0, readyCount).map(day => ({ ...f.saved, day })) : []);
     const service = new SessionStatisticsDailyService(async () => f.repository, catalog, () => new Date(f.metadata.asOf));
     service.close();

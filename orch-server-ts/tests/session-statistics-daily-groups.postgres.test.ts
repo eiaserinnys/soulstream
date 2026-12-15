@@ -62,10 +62,10 @@ describe("daily groups PostgreSQL membership and fallback", () => {
       new Map([[sessionStatisticsSourceKey("session-1", 20, "usage:aggregate"), "0.1"]]), sessions);
       return { ...createSessionStatisticsDailyState(source, day, CATALOG), version };
     };
-    await repository.daily.save(state("2026-10-17", 3, 240), "0");
-    await repository.daily.save(state("2026-10-18", 3, 240), "0");
-    await repository.daily.save(state("2026-10-18", 4, 120), "0");
-    await repository.daily.save(state("2026-10-19", 4, 360), "0");
+    await repository.daily.save(state("2026-10-17", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION - 1, 240), "0");
+    await repository.daily.save(state("2026-10-18", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION - 1, 240), "0");
+    await repository.daily.save(state("2026-10-18", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION, 120), "0");
+    await repository.daily.save(state("2026-10-19", SESSION_STATISTICS_DAILY_AGGREGATION_VERSION, 360), "0");
     const baseline = read([], {}, new Map(), sessions) as SessionStatisticsReadResult;
     const metadata = { ...baseline, query: input.query, asOf: input.asOf,
       visibleFolders: input.visibleFolders, range: { ...baseline.range, since: "2026-10-10", effective_until: "2026-10-20" } };
