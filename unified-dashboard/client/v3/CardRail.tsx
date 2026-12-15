@@ -18,6 +18,7 @@ export interface CardListControl {
   selectedCardId: string;
   error?: string | null;
   onRetry?(): void;
+  onHoverCard?(id: string | null): void;
   onOpenCard(cardId: string): void;
   onMarkSeen(cardId: string): void;
   onMarkAllSeen(): void;
@@ -54,7 +55,7 @@ export function readCollapsed(): CardRailGroupKey[] {
   return ["todo", "archived"];
 }
 
-export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onOpenCard, onMarkAllSeen, surface = "column", inert, headless = false, statusMark }: CardListControl & { surface?: "column" | "drawer"; inert?:boolean; headless?: boolean; statusMark?: (card: CardRow) => string }) {
+export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onHoverCard, onOpenCard, onMarkAllSeen, surface = "column", inert, headless = false, statusMark }: CardListControl & { surface?: "column" | "drawer"; inert?:boolean; headless?: boolean; statusMark?: (card: CardRow) => string }) {
   const { t, i18n } = useTranslation();
   const root = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -144,7 +145,7 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
             {expanded ? <VirtualRows items={group.cards} itemKey={card => card.id} virtualClassName="v3-card-rail-group"
               revealIndex={group.cards.findIndex(card => card.id === selectedCardId)} onRendered={onRowsRendered}>
               {card => <CardRailRow card={card} selected={card.id === selectedCardId} unread={unreadIds.has(card.id)}
-                dimmed={group.key === "archived"} onOpen={() => onOpenCard(card.id)} markState={statusMark?.(card)} />}
+                onHoverCard={onHoverCard} dimmed={group.key === "archived"} onOpen={() => onOpenCard(card.id)} markState={statusMark?.(card)} />}
             </VirtualRows> : null}
           </section>;
         })}
@@ -160,7 +161,7 @@ export function cardRailSituation(card: CardRow, t: ReturnType<typeof useTransla
   return !card.now ? "" : card.now.turn === "user" && card.now.ask?.trim() ? card.now.ask : cardNowText(card.now, t);
 }
 
-function CardRailRow({ card, selected, unread, dimmed, onOpen, markState }: { card: CardRow; selected: boolean; unread: boolean; dimmed: boolean; onOpen(): void; markState?: string }) {
+function CardRailRow({ card, selected, unread, dimmed, onOpen, markState, onHoverCard }: { onHoverCard?: CardListControl["onHoverCard"]; card: CardRow; selected: boolean; unread: boolean; dimmed: boolean; onOpen(): void; markState?: string }) {
   const { t, i18n } = useTranslation();
   const unreadId = useId();
   const resolvePortrait = useAgentPortraitUrlResolver();
@@ -169,6 +170,7 @@ function CardRailRow({ card, selected, unread, dimmed, onOpen, markState }: { ca
   const model = card.assigneeAgent?.modelLabel ?? card.modelPreset;
   const situation = cardRailSituation(card, t, i18n.language);
   return <button type="button" className="v3-card-rail-row outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    onMouseEnter={() => onHoverCard?.(card.id)} onMouseLeave={() => onHoverCard?.(null)}
     data-card-id={card.id} data-dimmed={dimmed ? "true" : undefined} aria-current={selected ? "true" : undefined} aria-label={t("cards.openNamedCard", { title: card.title })} aria-describedby={unread ? unreadId : undefined} onClick={onOpen}>
     <span className="v3-card-rail-avatar">
       <ProfileAvatar role="assistant" shape="circle" hasPortrait={Boolean(portrait)} portraitUrl={portrait} fallbackEmoji={card.assigneeKind === "human" ? "👤" : "🤖"} />

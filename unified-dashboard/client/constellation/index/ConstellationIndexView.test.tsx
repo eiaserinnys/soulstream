@@ -5,6 +5,7 @@ import type { CardDetail, CardLinkedSession, CardRow } from "@seosoyoung/soul-ui
 import type { SessionSummary } from "@seosoyoung/soul-ui/shared/session-types";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import { openBrowserNoticeTarget, useDashboardStore } from "@seosoyoung/soul-ui";
+import { orchestratorSessionProvider } from "../../providers";
 import { Camera } from "../engine/camera";
 import { ConstellationEngine } from "../engine";
 import { planTransitions } from "../engine/transitions";
@@ -16,13 +17,23 @@ const desk = vi.hoisted(() => ({
   markAllSeen: (() => undefined) as () => void,
 }));
 
+const renders = vi.hoisted(() => ({ left: vi.fn(), right: vi.fn() }));
+vi.mock("./ConstellationSessionPane", async importOriginal => {
+  const { ConstellationSessionPane: Pane } = await importOriginal<typeof import("./ConstellationSessionPane")>();
+  return { ConstellationSessionPane: (props: Parameters<typeof Pane>[0]) => {
+    renders.left();
+    return <Pane {...props} />;
+  }};
+});
+
 vi.mock("../../v3/CardWorkspace", () => ({
-  CardWorkspace: ({ cardId, initialSessionId, onClose, hideCardList }: { cardId: string; initialSessionId?: string | null; onClose(): void; hideCardList?: boolean }) => (
-    <div data-testid="ci-card-workspace-mock" data-card={cardId} data-initial={initialSessionId ?? ""} data-hide-card-list={hideCardList ? "true" : "false"}>
+  CardWorkspace: ({ cardId, initialSessionId, onClose, hideCardList }: { cardId: string; initialSessionId?: string | null; onClose(): void; hideCardList?: boolean }) => {
+    renders.right();
+    return <div data-testid="ci-card-workspace-mock" data-card={cardId} data-initial={initialSessionId ?? ""} data-hide-card-list={hideCardList ? "true" : "false"}>
       {!hideCardList ? <div data-testid="workspace-card-list" /> : null}
       <button type="button" data-testid="ci-card-close" onClick={onClose}>close</button>
-    </div>
-  ),
+    </div>;
+  },
 }));
 
 vi.mock("../../v3/SessionMenuProvider", () => ({
@@ -277,9 +288,9 @@ function props(over: Partial<ConstellationIndexViewProps> = {}): ConstellationIn
 
 let view: DomView;
 
-function motionMedia(reduced = false) {
+function motionMedia(reduced = false, narrow = false) {
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: reduced && query.includes("reduced-motion"),
+    matches: (reduced && query.includes("reduced-motion")) || (narrow && query === "(max-width: 1099px)"),
     media: query,
     onchange: null,
     addEventListener: vi.fn(),
@@ -455,6 +466,80 @@ describe("ConstellationIndexView", () => {
     const transitions = planTransitions(second.systems, third.systems, { silent: !!third.reconnect }).transitions;
     expect(transitions).toHaveLength(1);
     expect(transitions[0]).toMatchObject({ kind: "state", cardId: "card-a", to: "ask" });
+  });
+
+  it.each(["←", "Escape"])("좁은 화면에서 %s로 닫으면 목록과 카드 초점이 복원된다", async method => {
+    motionMedia(false, true);
+    await render(<ConstellationIndexView {...props()} />);
+    const row = () => view.container.querySelector<HTMLButtonElement>('.v3-card-rail-row[data-card-id="card-a"]');
+    await act(async () => row()!.click());
+    expect(view.container.querySelector(".ci-left.is-collapsed")).not.toBeNull();
+    if (method === "Escape") await press("Escape");
+    else await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-card-close"]')!.click());
+    expect(view.container.querySelector(".ci-left.is-collapsed")).toBeNull();
+    expect(document.activeElement).toBe(row());
+    await act(async () => view.container.querySelector<HTMLButtonElement>(".ci-left-toggle")!.click());
+    await act(async () => view.container.querySelector<HTMLButtonElement>('.labels button[data-i="0"]')!.click());
+    await press("Escape");
+    expect(view.container.querySelector(".ci-left.is-collapsed")).not.toBeNull();
+  });
+
+  it("좁은 화면에서 알림 안내만 보일 때 카드 목록을 접고 다시 펼 수 있다", async () => {
+    motionMedia(false, true);
+    await render(<ConstellationIndexView {...props()} />);
+    vi.mocked(orchestratorSessionProvider.fetchSessions).mockRejectedValueOnce(new Error("조회 실패"));
+    await act(async () => { openBrowserNoticeTarget({ sessionId: "missing-session" }); });
+    expect(view.container.querySelector('[data-notice-status="error"]')).not.toBeNull();
+    expect(view.container.querySelector(".ci-right")).toBeNull();
+    const toggle = view.container.querySelector<HTMLButtonElement>(".ci-left-toggle")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(view.container.querySelector(".v3-card-rail-row")).not.toBeNull();
+  });
+
+  it("라벨에서 행으로 바로 이동하면 마지막 mouseleave 뒤에도 행과 별이 점등된다", async () => {
+    await render(<ConstellationIndexView {...props()} />);
+    const label = view.container.querySelector<HTMLElement>('.labels button[data-i="0"]')!;
+    const row = view.container.querySelector<HTMLElement>('.v3-card-rail-row[data-card-id="card-a"]')!;
+    await act(async () => {
+      label.dispatchEvent(new MouseEvent("mouseenter"));
+      for (const type of ["pointerleave", "mouseout", "mouseleave"]) {
+        label.dispatchEvent(new MouseEvent(type, { bubbles: type === "mouseout", relatedTarget: row }));
+      }
+    });
+    expect(row.hasAttribute("data-hot")).toBe(true);
+    expect(label.classList.contains("is-hot")).toBe(true);
+  });
+
+  it.each(["label", "row"])("%s 호버는 해당 행과 라벨만 점등한다", async source => {
+    await render(<ConstellationIndexView {...props()} />);
+    const label = view.container.querySelector<HTMLElement>('.labels button[data-i="0"]')!;
+    const row = view.container.querySelector<HTMLElement>('.v3-card-rail-row[data-card-id="card-a"]')!;
+    const target = source === "label" ? label : row;
+    for (const hot of [true, false]) {
+      await act(async () => {
+        target.dispatchEvent(new MouseEvent(source === "label" ? hot ? "mouseenter" : "pointerleave" : hot ? "mouseover" : "mouseout", { bubbles: true }));
+      });
+      expect(row.hasAttribute("data-hot")).toBe(hot);
+      expect(label.classList.contains("is-hot")).toBe(hot);
+      expect(view.container.querySelectorAll(".v3-card-rail-row[data-hot]")).toHaveLength(Number(hot));
+    }
+  });
+
+  it("호버 전환은 양쪽 칸을 다시 그리지 않는다", async () => {
+    await render(<ConstellationIndexView {...props()} />);
+    await act(async () => view.container.querySelector<HTMLElement>('.labels button[data-i="0"]')!.click());
+    const counts = () => [renders.left.mock.calls.length, renders.right.mock.calls.length];
+    const before = counts();
+    for (const index of [1, 0, 1]) {
+      const label = view.container.querySelector<HTMLElement>(`.labels button[data-i="${index}"]`)!;
+      await act(async () => { label.dispatchEvent(new MouseEvent("mouseenter")); });
+      expect(label.classList.contains("is-hot")).toBe(true);
+    }
+    expect(counts()).toEqual(before);
   });
 
   it("아무것도 고르지 않으면 오른쪽 칸과 할 일 목록이 없고 단추가 막히며, 별이나 카드 행을 고르면 카드 작업대가 열리고 왼쪽 목록은 남는다", async () => {

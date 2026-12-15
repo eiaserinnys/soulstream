@@ -20,11 +20,11 @@ enableReactAct();
 let host:HTMLDivElement,root:Root;
 const details=[reviewSession.agentSessionId,session2.agentSessionId,null].map((id,i)=>({...reviewDetail,card:{...reviewDetail.card,id:`card-${i}`,title:`카드 ${i}`,assigneeKind:'session' as const,assigneeSessionId:id},sessions:id?[{...sessions[i],sessionId:id,cardId:`card-${i}`,callerSessionId:null}]:[]}));
 let close:ReturnType<typeof vi.fn>;
-function Harness({onExpandSession}:{onExpandSession?:(session:typeof reviewSession)=>void}={}){
+function Harness({onExpandSession,chatLayout}:{chatLayout?:"column"|"cover";onExpandSession?:(session:typeof reviewSession)=>void}={}){
  const [index,setIndex]=useState(0);
  const [active,setActive]=useState<typeof reviewSession|undefined>();
  const detail=details[index]!;
- return <><button data-choice="0" onClick={()=>setIndex(0)}>카드 0</button><button data-choice="1" onClick={()=>setIndex(1)}>카드 1</button><button data-choice="2" onClick={()=>setIndex(2)}>카드 2</button><CardWorkspace {...{onExpandSession}} cardId={detail.card.id} cardList={{cards:details.map(item=>item.card),unreadIds:new Set(),selectedCardId:detail.card.id,onOpenCard:id=>setIndex(details.findIndex(item=>item.card.id===id)),onMarkSeen:()=>{},onMarkAllSeen:()=>{}}} sampleDetail={detail as any} folders={reviewFolders} onClose={close} onOpenSession={setActive} mobileMode={false} mobileTab="today" activeSession={active} chatInputDisabled={false} historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/></>;
+ return <><button data-choice="0" onClick={()=>setIndex(0)}>카드 0</button><button data-choice="1" onClick={()=>setIndex(1)}>카드 1</button><button data-choice="2" onClick={()=>setIndex(2)}>카드 2</button><CardWorkspace {...{onExpandSession,chatLayout}} cardId={detail.card.id} cardList={{cards:details.map(item=>item.card),unreadIds:new Set(),selectedCardId:detail.card.id,onOpenCard:id=>setIndex(details.findIndex(item=>item.card.id===id)),onMarkSeen:()=>{},onMarkAllSeen:()=>{}}} sampleDetail={detail as any} folders={reviewFolders} onClose={close} onOpenSession={setActive} mobileMode={false} mobileTab="today" activeSession={active} chatInputDisabled={false} historyEnabled={false} sessionStreamActive={false} sessionConnectionStatus="disconnected" reconnectSession={()=>{}} onAcknowledgedReview={()=>{}}/></>;
 }
 function LoadingHarness(){
  const [index,setIndex]=useState(0);
@@ -107,4 +107,11 @@ it('marks the now line as my turn only while a question is open',async()=>{
  await act(async()=>root.render(<Harness/>));
  expect(host.querySelector('[data-chronicle-now-label]')?.textContent).toBe('내 차례');
  details[0]=original;
+});
+
+it.each([[960,"column"],[1920,"cover"]] as const)("uses the requested layout at %i",async(size,chatLayout)=>{
+ width(size);
+ await act(async()=>{window.dispatchEvent(new Event("resize"));root.render(<Harness chatLayout={chatLayout}/>);});
+ await open();
+ expect(host.querySelector(`[data-card-chat="${chatLayout}"]`)).not.toBeNull();
 });

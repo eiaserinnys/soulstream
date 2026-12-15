@@ -34,7 +34,8 @@ function focusNearRemovedOpener(openerTrail:readonly HTMLElement[]){
 }
 
 /** Card overlay uses the folder workspace's panel, split and mobile classes. */
-export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpenSession,onExpandSession,mobileMode,mobileTab,initialSessionId,sampleDetail,sampleExecution,onSampleChange,hideCardList=false,...chat}: {
+export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpenSession,onExpandSession,mobileMode,mobileTab,initialSessionId,sampleDetail,sampleExecution,onSampleChange,hideCardList=false,chatLayout,columnWidth,columnMax,onChatWidth,...chat}: {
+ chatLayout?:"cover"|"column";columnWidth?:number;columnMax?:number;onChatWidth?(width:number|null):void;
  cardId:string;folders:ComponentProps<typeof CardDetailPane>["folders"];onClose():void;onCloseChat?():void;
  cardList:CardListControl;
  hideCardList?:boolean;
@@ -59,7 +60,7 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const cardDetail=sampleDetail??storedDetail;
  const cardSessionCount=cardDetail?new Set([initialSessionId,cardDetail.card.assigneeSessionId,...cardDetail.sessions.map(session=>session.sessionId)].filter(Boolean)).size:undefined;
  const workspace=useRef<HTMLDivElement>(null);
- const chatColumn=useCardChatColumn({cardId,assigneeId:cardDetail?.card.assigneeSessionId,initialSessionId,activeSession:chat.activeSession,mobileMode,onOpenSession:activateSession,workspace});
+ const chatColumn=useCardChatColumn({cardId,assigneeId:cardDetail?.card.assigneeSessionId,initialSessionId,activeSession:chat.activeSession,mobileMode,onOpenSession:activateSession,workspace,focusSelection:!!chatLayout});
  const activeCardSession=chatColumn.active;
  const selectSession=chatColumn.select;
  const openDetailSessionById=useCallback((sessionId:string)=>{
@@ -79,8 +80,12 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const [sheetPreference,latestSheet,setSheet]=useStoredPreference<number|null>(readV3CardSheetWidth,writeV3CardSheetWidth);
  const columnFits=useCardRailColumnFits();
  const detailOnly=!chatColumn.open;
+ useLayoutEffect(()=>{
+  onChatWidth?.(detailOnly?null:chatColumn.preference??CARD_CHAT_DEFAULT_WIDTH);
+ },[onChatWidth,detailOnly,chatColumn.preference]);
+ useLayoutEffect(()=>()=>onChatWidth?.(null),[onChatWidth]);
  const clientWidthNow=chatColumn.viewport;
- const cover=!detailOnly&&!mobileMode&&clientWidthNow<CARD_CHAT_COVER_BELOW;
+ const cover=!detailOnly&&!mobileMode&&(chatLayout?chatLayout==="cover":clientWidthNow<CARD_CHAT_COVER_BELOW);
  const three=!detailOnly&&!mobileMode&&!cover;
  const available=Math.max(0,clientWidthNow-2*V3_PANEL_GAP_PX);
  const requestedChatWidth=(preference:number|null)=>Math.max(CARD_DETAIL_MIN_WIDTH,Math.min(preference??CARD_CHAT_DEFAULT_WIDTH,available-V3_PANEL_GAP_PX-CARD_DETAIL_MIN_WIDTH));
@@ -184,9 +189,9 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
  const sheetWidth=cardSheetWidth(sheetPreference,clientWidth,workspaceWidth,railPreference);
  const railWidth=cardRailWidth(railPreference,sheetWidth);
  const threeWidth=showList?Math.min(available,sheetWidth+V3_PANEL_GAP_PX+CARD_CHAT_DEFAULT_WIDTH):available;
- const chatMaximum=threeWidth-CARD_DETAIL_MIN_WIDTH-V3_PANEL_GAP_PX-(showList?railWidth+V3_PANEL_GAP_PX:0);
+ const chatMaximum=columnMax??threeWidth-CARD_DETAIL_MIN_WIDTH-V3_PANEL_GAP_PX-(showList?railWidth+V3_PANEL_GAP_PX:0);
  const fitChatWidth=(width:number)=>Math.max(CARD_DETAIL_MIN_WIDTH,Math.min(width,chatMaximum));
- const chatPx=fitChatWidth(requestedChatPx);
+ const chatPx=columnWidth??fitChatWidth(requestedChatPx);
  const moveRailEdge=(deltaPx:number)=>{
   const sheet=cardSheetWidth(latestSheet.current,clientWidth,workspaceWidth,latestRail.current);
   setRail(cardRailWidth(cardRailWidth(latestRail.current,sheet)+deltaPx,sheet));
@@ -212,7 +217,7 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
   const next=cardWorkspaceLayoutForKey(workspaceWidthRef.current,latestLayout.current,event.key,edge);
   if(next!==undefined)update(next);
  };
- const resizeChat=(deltaPx:number)=>chatColumn.setWidth(fitChatWidth(fitChatWidth(requestedChatWidth(chatColumn.latestPreference.current))-deltaPx));
+ const resizeChat=(deltaPx:number)=>chatColumn.setWidth(fitChatWidth((columnWidth??fitChatWidth(requestedChatWidth(chatColumn.latestPreference.current)))-deltaPx));
  const panes=<>
   <div inert={cover||undefined} className={files.open && activeCardSession ? "v3-files-detail-hidden" : "v3-files-detail-visible"}>{sessionError?.cardId===cardId?<p role="alert" className="v3-card-error">{sessionError.message}</p>:null}<CardDetailPane cardId={cardId} folders={folders} onClose={closeDetail} onOpenSession={chatColumn.select} onOpenSessionById={openDetailSessionById} initialSessionId={initialSessionId} sampleDetail={sampleDetail} sampleExecution={sampleExecution} onSampleChange={onSampleChange?changeSample:undefined} escapeRef={composerLayer} leadingAction={listToggle} trailingAction={!mobileMode&&chatColumn.availableId&&!chatColumn.open?<DashboardIconCap data-card-chat-toggle label={t("sessions.sessionChat")} onClick={chatColumn.show}><MessageSquare className="h-4 w-4" aria-hidden="true"/></DashboardIconCap>:undefined} planAdvance={planAdvance} planCompleteAdvance={planCompleteAdvance} onOpenCard={cardList.onOpenCard}/></div>
   {files.open && activeCardSession && <div className={cover?"v3-card-files-cover":"v3-files-detail-visible"}><SessionFilesPane sessionId={activeCardSession.agentSessionId} storeScope={chat.storeScope} onClose={files.close} scrollTop={files.readScroll(activeCardSession.agentSessionId)} onScroll={position=>files.saveScroll(activeCardSession.agentSessionId,position)} initiallyExpanded={files.readExpanded(activeCardSession.agentSessionId)} onExpandedChange={value=>files.saveExpanded(activeCardSession.agentSessionId,value)} initiallySessionOpen={files.readSection(activeCardSession.agentSessionId, "session")} initiallyOtherOpen={files.readSection(activeCardSession.agentSessionId, "other")} onSectionChange={(section,value)=>files.saveSection(activeCardSession.agentSessionId,section,value)}/></div>}
@@ -233,7 +238,7 @@ export function CardWorkspace({cardId,cardList,folders,onClose,onCloseChat,onOpe
   }}>
   <div ref={workspace} className="v3-workspace is-chat-open" data-testid="v3-card-workspace" data-placement="overlay" data-mobile-view={mobileMode?mobileTab:undefined} data-mobile-files={mobileMode && mobileTab === "chat" && files.open ? "true" : undefined} onMouseDown={dismissOutside}
    data-card-width-px={Math.round(resolved.cardWidth)} data-pair-width-px={Math.round(resolved.totalWidth)}>
-   <div className="v3-card-workspace-pair" data-card-list={showList||undefined} data-card-chat={three?"column":cover?"cover":undefined} style={mobileMode?{display:"contents"}:workspaceWidth<=0?undefined:three?{"--v3-card-sheet-width":`${threeWidth}px`,"--v3-card-rail-width":`${railWidth}px`,gridTemplateColumns:showList?`${railWidth}px minmax(0,1fr) ${chatPx}px`:`minmax(0,1fr) ${chatPx}px`,"--v3-card-chat-edge":`${threeWidth-chatPx-V3_PANEL_GAP_PX}px`} as CSSProperties:showList?{"--v3-card-sheet-width":`${sheetWidth}px`,"--v3-card-rail-width":`${railWidth}px`} as CSSProperties:{width:resolved.totalWidth,gridTemplateColumns:detailOnly?"minmax(0,1fr)":`${resolved.cardWidth}px ${resolved.gap}px minmax(0,1fr)`,"--v3-card-chat-edge":`${resolved.cardWidth}px`} as CSSProperties}
+   <div className="v3-card-workspace-pair" data-card-list={showList||undefined} data-card-chat={three?"column":cover?"cover":undefined} style={mobileMode?{display:"contents"}:workspaceWidth<=0?undefined:three?{"--v3-card-sheet-width":`${threeWidth}px`,"--v3-card-rail-width":`${railWidth}px`,gridTemplateColumns:showList?`${railWidth}px minmax(0,1fr) ${chatPx}px`:`minmax(0,1fr) ${chatPx}px`,"--v3-card-chat-edge":chatLayout?`calc(100% - ${chatPx+V3_PANEL_GAP_PX}px)`:`${threeWidth-chatPx-V3_PANEL_GAP_PX}px`} as CSSProperties:showList?{"--v3-card-sheet-width":`${sheetWidth}px`,"--v3-card-rail-width":`${railWidth}px`} as CSSProperties:{width:resolved.totalWidth,gridTemplateColumns:detailOnly?"minmax(0,1fr)":`${resolved.cardWidth}px ${resolved.gap}px minmax(0,1fr)`,"--v3-card-chat-edge":`${resolved.cardWidth}px`} as CSSProperties}
     onMouseDownCapture={event=>{if(drawerOpen&&!(event.target as Element).closest(".v3-card-rail-drawer-layer"))closeDrawer(false);}}>
     {!cover&&<EdgeResizer className="v3-card-workspace-left-divider" testId="v3-card-workspace-left-divider" label={t("cards.cardAndChatWidth")} values={{"aria-valuenow":showList?sheetWidth:resolved.totalWidth,"aria-valuemin":showList?sheetBounds.minimum:resolved.totalMinimum,"aria-valuemax":showList?sheetBounds.maximum:workspaceWidth,"aria-valuetext":t("cards.pixels",{width:Math.round(showList?sheetWidth:resolved.totalWidth)})}}
      onDrag={delta=>showList?moveSheetEdge(delta*clientWidth/100):drag(delta,"left")} onKeyDown={event=>showList?listEdgeKey(event,moveSheetEdge,()=>setSheet(null)):key(event,"left")} onReset={()=>showList?setSheet(null):update(null)}/>}

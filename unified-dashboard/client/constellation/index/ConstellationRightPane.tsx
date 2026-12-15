@@ -25,6 +25,10 @@ interface TaskControl {
 }
 
 export interface ConstellationRightPaneProps {
+  chatLayout: "column" | "cover";
+  chatWidth: number;
+  chatMax: number;
+  reportChat(width: number | null): void;
   open: boolean;
   onToggleOpen(): void;
   closeRef: RefObject<HTMLButtonElement | null>;
@@ -113,6 +117,10 @@ export const ConstellationRightPane = memo(forwardRef<HTMLElement, Constellation
         <div className="ci-right-body ci-card-detail" data-testid="ci-card-detail" data-card={selectedCardId} data-initial={selectedSessionId ?? ""}>
           <CardWorkspace
             cardId={selectedCardId}
+            chatLayout={props.chatLayout}
+            columnWidth={props.chatWidth}
+            columnMax={props.chatMax}
+            onChatWidth={props.reportChat}
             hideCardList
             cardList={{
               cards: tasks.membership.cards,

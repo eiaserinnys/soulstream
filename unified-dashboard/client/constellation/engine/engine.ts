@@ -264,10 +264,28 @@ export class ConstellationEngine {
     return this.models[card]?.flat.find((node) => node.index === moon)?.id ?? null;
   }
 
+  hoverCard(id: string | null): void {
+    const index = id === null ? -1 : this.models.findIndex(model => model.system.cardId === id);
+    this.highlight(index);
+    this.hud.hotMoon = -1;
+    this.dirty = true;
+  }
+
+  private hotLabel?: HTMLElement;
+
+  private highlight(index: number): void {
+    this.hud.hover = index;
+    const label = this.hud.labels[index];
+    if (this.hotLabel === label) return;
+    this.hotLabel?.classList.remove("is-hot");
+    label?.classList.add("is-hot");
+    this.hotLabel = label;
+  }
+
   private emitHover(card: number, sessionId: string | null, x?: number, y?: number): void {
     const model = this.models[card];
     const node = model && sessionId ? model.flat.find((item) => item.id === sessionId) : undefined;
-    this.hud.hover = card;
+    this.highlight(card);
     this.hud.hotMoon = node ? node.index : -1;
     if (x !== undefined && y !== undefined) this.hoverAt = { x, y };
     const key = `${card}|${sessionId}`;
