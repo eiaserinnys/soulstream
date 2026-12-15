@@ -196,7 +196,7 @@ async function resolveAccessIdentity(input: {
     configuredBearer ?? "",
     environment,
     input.nodeCredentials,
-    snapshot.legacy_service_token_access,
+    snapshot.legacy_service_access,
     oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale"),
   );
   if (bearer.ok) return { mode: "service_token", accessEmail, legacySystem: bearer.legacySystem };

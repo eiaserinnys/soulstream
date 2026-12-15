@@ -32,7 +32,7 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
     const definition = findMcpTool(request.params.tool);
     if (!definition) return reply.code(404).send({ detail: { error: { code: "MCP_TOOL_NOT_FOUND", message: `unknown tool: ${request.params.tool}` } } });
     const { args, context } = parsed.data;
-    const legacy = isLegacySystemRequest(request, authorization, options.legacyServiceTokenAccess);
+    const legacy = isLegacySystemRequest(request, authorization, options.legacyServiceAccess);
     const sessionId = context.caller_session_id?.trim() ?? null;
     const header = request.headers["x-soulstream-agent-session-id"];
     const nodeId = authorization.principal?.node_id ?? context.node_id;

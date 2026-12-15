@@ -608,8 +608,8 @@ render_config() {
   sync_common_files "$root" || return 1
   local legacy_access=off legacy_upgrade=false
   if [[ -f "$root/.env.orch" ]]; then
-    if grep -q '^LEGACY_SERVICE_TOKEN_ACCESS=' "$root/.env.orch"; then
-      legacy_access=$(read_env_value "$root/.env.orch" LEGACY_SERVICE_TOKEN_ACCESS) || return 1
+    if grep -q '^LEGACY_SERVICE_ACCESS=' "$root/.env.orch"; then
+      legacy_access=$(read_env_value "$root/.env.orch" LEGACY_SERVICE_ACCESS) || return 1
     else
       legacy_access=on
       legacy_upgrade=true
@@ -625,7 +625,7 @@ render_config() {
 ENVIRONMENT=production
 HOST=127.0.0.1
 PORT=5200
-LEGACY_SERVICE_TOKEN_ACCESS=$legacy_access
+LEGACY_SERVICE_ACCESS=$legacy_access
 DEFAULT_EXECUTION_NODE_ID=local
 DEFAULT_PAS_AGENT_ID=${default_pas}
 PERSISTENT_SESSION_BOOTSTRAP=true
@@ -691,14 +691,14 @@ ATOM_API_KEY=${atom_api_key}
 ENV
     { ! has_backend claude || printf 'CLAUDE_AUTH_TOKEN_PATH=%s/.claude/.credentials.json\n' "$home" >> "$fresh_worker"; } &&
     { ! has_backend codex || printf 'CODEX_ADAPTER_MODE=app-server\n' >> "$fresh_worker"; } &&
-    merge_env "$root/.env.orch" "$fresh_orch" 'ENVIRONMENT LEGACY_SERVICE_TOKEN_ACCESS HOST PORT DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP SOULSTREAM_INSTALL_LANGUAGE DATABASE_URL DASHBOARD_DIR SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS AUTH_BEARER_TOKEN JWT_SECRET DASHBOARD_ADMIN_PASSWORD TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN ATOM_ENABLED ATOM_SERVER_URL ATOM_PUBLIC_URL ATOM_API_KEY SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID AGY_CLI_PATH' &&
+    merge_env "$root/.env.orch" "$fresh_orch" 'ENVIRONMENT LEGACY_SERVICE_ACCESS HOST PORT DEFAULT_EXECUTION_NODE_ID DEFAULT_PAS_AGENT_ID PERSISTENT_SESSION_BOOTSTRAP SOULSTREAM_INSTALL_LANGUAGE DATABASE_URL DASHBOARD_DIR SOULSTREAM_PUBLIC_URL CORS_ALLOWED_ORIGINS AUTH_BEARER_TOKEN JWT_SECRET DASHBOARD_ADMIN_PASSWORD TAILSCALE_AUTH_ENABLED TAILSCALE_ALLOWED_LOGIN ATOM_ENABLED ATOM_SERVER_URL ATOM_PUBLIC_URL ATOM_API_KEY SKILL_CATALOG_NODE_ID DOMAIN_CATALOG_NODE_ID AGY_CLI_PATH' &&
     merge_env "$root/.env.soul-server-ts" "$fresh_worker" 'ENVIRONMENT SOULSTREAM_NODE_ID SOULSTREAM_UPSTREAM_URL SOULSTREAM_BACKENDS AUTH_BEARER_TOKEN JWT_SECRET PORTABLE_LOCAL_MCP_AUTHORIZATION HOST PORT MCP_INTERNAL_PORT MCP_ENABLED MCP_PATH MCP_REQUIRE_AUTH MCP_ALLOWED_HOSTS AGENTS_CONFIG_PATH AGENT_COMMON_FILES_DIR EVENT_OUTBOX_DIR INCOMING_FILE_DIR SOUL_RUNNER_PROCESS_ENABLED SOUL_RUNNER_STATE_DIR SOUL_RUNNER_ARTIFACT_DIR SOUL_RUNNER_RELEASES_DIR WORKTREE_MCP_ENABLED WORKTREE_PROJECTS_ROOT SESSION_ISOLATION_MODE CLAUDE_ACCOUNT_POOL_ENABLED ATOM_ENABLED ATOM_SERVER_URL ATOM_API_KEY CLAUDE_AUTH_TOKEN_PATH CODEX_ADAPTER_MODE CLAUDE_CODE_EXECPATH CODEX_CLI_PATH AGY_CLI_PATH DISABLE_AUTOUPDATER'
   }; then
     rm -f "$fresh_orch" "$fresh_worker"
     return 1
   fi
   if [[ "$legacy_upgrade" == true ]]; then
-    printf '%s\n' 'Legacy service-token access is on until unit 18. Set LEGACY_SERVICE_TOKEN_ACCESS=off in .env.orch and restart the orchestrator to disable it.'
+    printf '%s\n' 'Legacy service-token access is on until unit 18. Set LEGACY_SERVICE_ACCESS=off in .env.orch and restart the orchestrator to disable it.'
   fi
   rm -f "$fresh_orch" "$fresh_worker"
   work=$(mktemp -d)

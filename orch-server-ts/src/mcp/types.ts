@@ -44,7 +44,7 @@ export interface McpCallContext {
 }
 
 export interface McpHostOptions {
-  legacyServiceTokenAccess?: "on" | "off";
+  legacyServiceAccess?: "on" | "off";
   systemTimezone?: () => string;
   app?: import("fastify").FastifyInstance;
   resolveOwnerAccess?: (email: string) => Promise<BoardAccess>;

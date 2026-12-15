@@ -4,12 +4,12 @@ import { registerMcpHostRoutes } from "../src/mcp/mcp_host_routes.js";
 import * as executor from "../src/mcp/tool_executor.js";
 import type { McpHostOptions } from "../src/mcp/types.js";
 
-it.each(["on", "off"] as const)("binds the paired node and ignores caller claims (%s)", async legacyServiceTokenAccess => {
+it.each(["on", "off"] as const)("binds the paired node and ignores caller claims (%s)", async legacyServiceAccess => {
   const app = Fastify();
   const execute = vi.spyOn(executor, "executeMcpTool").mockResolvedValue({ content: [] });
   registerMcpHostRoutes(app, {
     authBearerToken: "service",
-    legacyServiceTokenAccess,
+    legacyServiceAccess,
     nodeCredentials: { resolve: (node_id: string) => ({ node_id }) },
     cluster: { readSession: async () => ({ node_id: "local", agent_id: "worker" }) },
     resolveSessionOwner: async () => ({ ownerEmail: "owner@example.com", callerInfo: {} }),
@@ -48,11 +48,11 @@ it.each(["on", "off"] as const)("binds the paired node and ignores caller claims
   }
 });
 
-it.each(["on", "off"] as const)("keeps body-bound calls under owner permissions (%s)", async legacyServiceTokenAccess => {
+it.each(["on", "off"] as const)("keeps body-bound calls under owner permissions (%s)", async legacyServiceAccess => {
   const app = Fastify();
   const resolveOwnerAccess = vi.fn(async () => ({ restricted: true, allowedFolderIds: [] }));
   registerMcpHostRoutes(app, {
-    legacyServiceTokenAccess, authBearerToken: "service",
+    legacyServiceAccess, authBearerToken: "service",
     nodeCredentials: { resolve: (token: string) => token === "paired" ? { node_id: "local" } : null },
     cluster: {
       nodes: { snapshotService: { listNodes: () => ({ nodes: [{ nodeId: "local" }] }) } },
@@ -73,7 +73,7 @@ it.each(["on", "off"] as const)("keeps body-bound calls under owner permissions 
     expect((await call("missing")).statusCode).toBe(403);
     expect((await call(1)).statusCode).toBe(422);
     for (const response of [await call(null), await call(undefined, "paired")]) {
-      if (legacyServiceTokenAccess === "off") expect(response.statusCode).toBe(403);
+      if (legacyServiceAccess === "off") expect(response.statusCode).toBe(403);
       else expect(response.json().structuredContent).toMatchObject({ nodes: [{ nodeId: "local" }] });
     }
   } finally {

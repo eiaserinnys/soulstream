@@ -142,7 +142,8 @@ function createProductionProviders(
 }
 
 // Exercise production worker authentication with a member who cannot see the target.
-function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
+function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>, legacyServiceAccess: "on" | "off" = "off") {
+  const appConfig = { ...config, legacyServiceAccess };
   const policy = {
     resolveAccess: async (request: FastifyRequest | ServiceCaller, context?: { accessEmail?: string | null }) => {
       if (isServiceCaller(request)) return { restricted: true, allowedFolderIds: context?.accessEmail === "member@example.com" ? ["folder-allowed"] : [] };
@@ -183,7 +184,7 @@ function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
     onRevoked: () => () => {},
   };
   const options = buildProductionRouteOptions({
-    config,
+    config: appConfig,
     runtime: RUNTIME_STUB,
     providers: createProductionProviders(accessProvider, {
       router: { routeExistingSessionPendingCommand, respond } as never,
@@ -201,7 +202,7 @@ function createEmailAclApp(cardServiceProvider?: () => Promise<unknown>) {
     defaultExecutionNodeId: () => "node-a",
   });
   const app = createApp({
-    config,
+    config: appConfig,
     productionAuth: options.productionAuth,
     sessionActionCommandRoutes: options.sessionActionCommandRoutes,
     sessionBackgroundScheduleRoutes: options.sessionBackgroundScheduleRoutes,
@@ -388,6 +389,19 @@ describe("session folder ACL on session action, background, and respond routes",
     expect((await send()).statusCode).toBe(403);
     expect((await send({ "x-soulstream-agent-session-id": "agent" })).statusCode).toBe(403);
     expect(routeExistingSessionPendingCommand).not.toHaveBeenCalled();
+  });
+
+  it("dispatches a bearer-only Haniel intervention once in legacy mode", async () => {
+    const { app, routeExistingSessionPendingCommand } = createEmailAclApp(undefined, "on");
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/sessions/sess-denied/intervene",
+      headers: { authorization: SERVICE_AUTHORIZATION },
+      payload: { text: "done" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(routeExistingSessionPendingCommand).toHaveBeenCalledTimes(1);
+    await app.close();
   });
 
   it("allows authenticated worker relays regardless of body email", async () => {

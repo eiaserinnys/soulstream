@@ -14,7 +14,7 @@ const ConfigSchema = z
     environment: z.string().min(1),
     databaseUrl: z.string().min(1),
     authBearerToken: z.string(),
-    legacyServiceTokenAccess: z.enum(["on", "off"]).optional(),
+    legacyServiceAccess: z.enum(["on", "off"]).optional(),
     trustProxy: z.literal(DEFAULT_TRUSTED_PROXY).default(DEFAULT_TRUSTED_PROXY),
   })
   .strict();
@@ -47,7 +47,7 @@ export type OrchServerEnvironmentConfig = Partial<ExternalIngressEnvironmentConf
   readonly skill_catalog_node_id: string;
   readonly domain_catalog_node_id: string;
   readonly system_timezone?: string;
-  readonly legacy_service_token_access: "on" | "off";
+  readonly legacy_service_access: "on" | "off";
   readonly auth_bearer_token: string;
   readonly cors_allowed_origins: readonly string[];
   readonly allowed_email: string;
@@ -93,7 +93,7 @@ export const ORCH_SERVER_ENVIRONMENT_VARIABLES = [
   "DOMAIN_CATALOG_NODE_ID",
   "SYSTEM_TIMEZONE",
   "AUTH_BEARER_TOKEN",
-  "LEGACY_SERVICE_TOKEN_ACCESS",
+  "LEGACY_SERVICE_ACCESS",
   "ALLOWED_EMAIL",
   "JWT_SECRET",
   "DASHBOARD_ADMIN_PASSWORD",
@@ -145,9 +145,9 @@ export function loadOrchServerEnvironment(
   if (isProduction && corsAllowedOrigins.length === 0) {
     throw new Error("CORS_ALLOWED_ORIGINS must be set in production");
   }
-  const legacy = env.LEGACY_SERVICE_TOKEN_ACCESS;
+  const legacy = env.LEGACY_SERVICE_ACCESS;
   if (legacy !== "on" && legacy !== "off") {
-    throw new Error("LEGACY_SERVICE_TOKEN_ACCESS must be on or off");
+    throw new Error("LEGACY_SERVICE_ACCESS must be on or off");
   }
   const authBearerToken = env.AUTH_BEARER_TOKEN ?? "";
   if (isProduction && authBearerToken.trim().length === 0) {
@@ -201,7 +201,7 @@ export function loadOrchServerEnvironment(
     domain_catalog_node_id: env.DOMAIN_CATALOG_NODE_ID ?? "",
     system_timezone: env.SYSTEM_TIMEZONE,
     auth_bearer_token: authBearerToken,
-    legacy_service_token_access: legacy,
+    legacy_service_access: legacy,
     cors_allowed_origins: corsAllowedOrigins,
     allowed_email: env.ALLOWED_EMAIL ?? "",
     jwt_secret: jwtSecret,
@@ -243,7 +243,7 @@ export function toOrchServerTsConfig(
     environment: config.environment,
     databaseUrl: config.database_url,
     authBearerToken: config.auth_bearer_token,
-    legacyServiceTokenAccess: config.legacy_service_token_access,
+    legacyServiceAccess: config.legacy_service_access,
     trustProxy: config.trusted_proxy,
   });
 }

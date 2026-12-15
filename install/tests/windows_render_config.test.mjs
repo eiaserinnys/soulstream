@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { databaseReleaseSuccess, serializeDatabaseReleaseResult } from '../../packages/db-schema/scripts/database-release-result.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,6 +22,23 @@ const envValue = (file, key) => readFileSync(file, 'utf8').split('\n').find((lin
 function bashRender(home, root, backends, fake) {
   const run = spawnSync('bash', ['-c', 'set -Eeuo pipefail; source "$1"; BACKENDS="$4"; setup_secrets "$3" "$2/atom"; render_config "$2" "$3"', 'bash', script, home, root, backends], { encoding: 'utf8', env: fake.env() });
   assert.equal(run.status, 0, run.stderr);
+}
+
+for (const mode of ['on', 'off']) {
+  test(`database preflight preserves installer fields with legacy access ${mode}`, () => {
+    const env = { LEGACY_SERVICE_ACCESS: mode, AUTH_BEARER_TOKEN: 'fixture-credential' };
+    const journalPath = 'geoffrey/database-release.json';
+    const result = databaseReleaseSuccess(env, {
+      operation: 'upgrade', phase: 'preflight', status: 'preflight_complete', journalPath,
+      extra: { pending_count: 1, pending_additive_only: true, diagnostic: env.AUTH_BEARER_TOKEN },
+    });
+    const plan = JSON.parse(serializeDatabaseReleaseResult(result, env));
+    assert.equal(plan.operation, 'upgrade');
+    assert.equal(plan.pending_additive_only, true);
+    assert.equal(plan.schema_version, 'soulstream.database-release.v1');
+    assert.equal(plan.journal_path, journalPath);
+    assert.equal(plan.diagnostic, '[redacted]');
+  });
 }
 
 function snapshot(home, root) {
@@ -265,12 +283,12 @@ test('upgrade enables legacy access once and preserves an explicit choice', () =
   const { dir, orch, options } = publicUrlRoot('install-legacy-');
   try {
     renderConfig(options);
-    assert.equal(envValue(orch, 'LEGACY_SERVICE_TOKEN_ACCESS'), 'off');
-    writeFileSync(orch, readFileSync(orch, 'utf8').replace(/^LEGACY_SERVICE_TOKEN_ACCESS=.*\n/m, ''));
-    assert.ok(renderConfig(options).warnings.some(line => line.includes('LEGACY_SERVICE_TOKEN_ACCESS=off')));
-    assert.equal(envValue(orch, 'LEGACY_SERVICE_TOKEN_ACCESS'), 'on');
-    writeFileSync(orch, readFileSync(orch, 'utf8').replace('LEGACY_SERVICE_TOKEN_ACCESS=on', 'LEGACY_SERVICE_TOKEN_ACCESS=off'));
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'off');
+    writeFileSync(orch, readFileSync(orch, 'utf8').replace(/^LEGACY_SERVICE_ACCESS=.*\n/m, ''));
+    assert.ok(renderConfig(options).warnings.some(line => line.includes('LEGACY_SERVICE_ACCESS=off')));
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'on');
+    writeFileSync(orch, readFileSync(orch, 'utf8').replace('LEGACY_SERVICE_ACCESS=on', 'LEGACY_SERVICE_ACCESS=off'));
     renderConfig(options);
-    assert.equal(envValue(orch, 'LEGACY_SERVICE_TOKEN_ACCESS'), 'off');
+    assert.equal(envValue(orch, 'LEGACY_SERVICE_ACCESS'), 'off');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

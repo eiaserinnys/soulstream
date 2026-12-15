@@ -24,7 +24,7 @@ export async function requireTurn(access: BoardAccess, reads: Reads, targetId: s
 
 export function createTurnAccess(options: {
   auth: ServiceBearerOptions;
-  legacyServiceTokenAccess?: "on" | "off";
+  legacyServiceAccess?: "on" | "off";
   read: () => Promise<Reads>;
   access: SessionResourceAccessProvider;
   resolveOwner?: SessionOwnerResolver;
@@ -37,7 +37,7 @@ export function createTurnAccess(options: {
     if (credential.ok && !credential.developmentBypass) {
       const relay = request.method === "POST" && request.routeOptions.url === "/api/sessions/:session_id/intervene"
         && isWorkerRequest(request.headers, credential);
-      if (relay || isLegacySystemRequest(request, credential, options.legacyServiceTokenAccess)) {
+      if (relay || isLegacySystemRequest(request, credential, options.legacyServiceAccess)) {
         return { access: { restricted: false, allowedFolderIds: [] }, email: undefined };
       }
       const id = request.headers["x-soulstream-agent-session-id"];

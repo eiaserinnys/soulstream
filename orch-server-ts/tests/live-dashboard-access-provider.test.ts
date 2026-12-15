@@ -285,7 +285,7 @@ function createProviderHarness(mode: "on" | "off" = "off") {
     configProvider: configWith({
       auth_bearer_token: "service-token",
       google_client_id: "google-client",
-      legacy_service_token_access: mode,
+      legacy_service_access: mode,
       environment: "production",
     }),
     jwt,

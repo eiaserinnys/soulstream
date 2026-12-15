@@ -270,7 +270,7 @@ describePostgres("PAS settings API on PostgreSQL", () => {
     }
     const accessProvider = createLiveDashboardAccessProvider({
       nodeCredentials: null,
-      configProvider: configWith({ environment: "production", auth_bearer_token: "service", legacy_service_token_access: "on" }),
+      configProvider: configWith({ environment: "production", auth_bearer_token: "service", legacy_service_access: "on" }),
       jwt: { issueToken: async () => "unused", verifyToken: async () => null },
       repository: { findUserByEmail: async () => null },
     });

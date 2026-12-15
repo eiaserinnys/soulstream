@@ -148,7 +148,7 @@ Use the database owner and recreate required extensions and grants as appropriat
 
 ## Temporary service-token access
 
-**Before a Haniel or manual deployment**, set `LEGACY_SERVICE_TOKEN_ACCESS=on` or `LEGACY_SERVICE_TOKEN_ACCESS=off` in the central server’s `.env.orch`. These deployment paths do not add the key. The orchestrator refuses to start if the key is missing or its value is anything other than `on` or `off`.
+**Before a Haniel or manual deployment**, set `LEGACY_SERVICE_ACCESS=on` or `LEGACY_SERVICE_ACCESS=off` in the central server’s `.env.orch`. These deployment paths do not add the key. The orchestrator refuses to start if the key is missing or its value is anything other than `on` or `off`.
 
 The Linux and Windows installers write `off` for a fresh install. When you rerun the installer to upgrade an existing installation, it adds `on` only if the key is missing from the existing `.env.orch`. It preserves an existing value.
 
