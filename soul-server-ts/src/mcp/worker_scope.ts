@@ -5,6 +5,13 @@ import type {
 import { getCurrentMcpPrincipal } from "./request_context.js";
 import { z } from "zod";
 import type { OrchProxyConfig } from "./runtime.js";
+import {
+  fetchOrchResponse,
+  ORCH_HOST_REQUEST_TIMEOUT_MS,
+  PersistenceHostRequestError,
+  requestHostOperationWithRetry,
+  SESSION_START_RESTART_WINDOW,
+} from "../control_plane/persistence_host_transport.js";
 
 const snapshot = z.object({
   capturedAt: z.string(),
@@ -41,27 +48,41 @@ const scopeSchema = z.discriminatedUnion("admin", [
 ]);
 export type WorkerScope = z.infer<typeof scopeSchema>;
 
-export async function requestWorkerScope(
+async function requestWorkerScope(
   orch: OrchProxyConfig,
   nodeId: string,
   id: string,
-  args: Record<string, unknown> = {},
+  args: Record<string, unknown>,
+  retryRestart: boolean,
 ) {
-  const response = await fetch(orch.baseUrl + "/api/mcp/host/worker_scope", {
-    method: "POST",
-    headers: { ...orch.headers, "content-type": "application/json" },
-    body: JSON.stringify({
-      context: {
-        principal: "internal",
-        node_id: nodeId,
-        caller_session_id: id,
-      },
-      args,
-    }),
-    signal: AbortSignal.timeout(10000),
+  const body = {
+    context: { principal: "internal", node_id: nodeId, caller_session_id: id },
+    args,
+  };
+  return requestHostOperationWithRetry<unknown>({
+    async request<T>(domain: string, operation: string, _args: unknown[], options?: { timeoutMs?: number; signal?: AbortSignal }) {
+      let response: Response;
+      try {
+        response = await fetchOrchResponse(orch, "POST", "/api/mcp/host/worker_scope", body, {
+          ...options,
+          fetchImpl: fetch,
+        });
+      } catch (cause) {
+        throw new PersistenceHostRequestError(domain, operation, "Worker scope request failed", undefined, { cause });
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new PersistenceHostRequestError(
+          domain, operation, response.status === 403 ? "Worker access denied" : "Worker scope request failed", response.status,
+        );
+      }
+      return await response.json() as T;
+    },
+  }, "mcp", "worker_scope", [], {
+    timeoutMs: ORCH_HOST_REQUEST_TIMEOUT_MS,
+    attempts: 1,
+    ...(retryRestart && { restartWindow: SESSION_START_RESTART_WINDOW }),
   });
-  if (!response.ok) throw new Error("Worker access denied");
-  return response.json();
 }
 export async function startupScope(
   orch: OrchProxyConfig,
@@ -70,7 +91,7 @@ export async function startupScope(
   startup: boolean,
 ) {
   return scopeSchema.parse(
-    await requestWorkerScope(orch, nodeId, id, { startup }),
+    await requestWorkerScope(orch, nodeId, id, { startup }, true),
   );
 }
 
@@ -78,9 +99,9 @@ export async function authorizeLocalTool(
   runtime: { orch?: OrchProxyConfig; nodeId: string },
   tool: string,
   args: Record<string, unknown>,
-): Promise<boolean> {
+) {
   const id = getCurrentMcpPrincipal().sessionId;
-  if (!runtime.orch || !id) return false;
+  if (!runtime.orch || !id) return null;
   const {
     caller_session_id,
     folder_id,
@@ -88,6 +109,7 @@ export async function authorizeLocalTool(
     target_session_id,
     predecessor_session_id,
     worktree_id,
+    repo_id,
     card_id,
     target_scope,
   } = args;
@@ -100,11 +122,13 @@ export async function authorizeLocalTool(
       target_session_id,
       predecessor_session_id,
       worktree_id,
+      repo_id,
       card_id,
       target_scope,
-    });
-    return z.object({ admin: z.boolean() }).safeParse(result).success;
-  } catch {
-    return false;
+    }, false);
+    return z.object({ admin: z.boolean(), worktreeIds: z.array(z.string()).optional() }).parse(result);
+  } catch (error) {
+    if (error instanceof PersistenceHostRequestError && error.status === 403) return null;
+    throw error;
   }
 }

@@ -2,8 +2,24 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createInventoryMcpServer } from "../../src/mcp/tool_access.js";
 import { withMcpRequestContext } from "../../src/mcp/request_context.js";
 import type { McpRuntime } from "../../src/mcp/runtime.js";
+import { startupScope } from "../../src/mcp/worker_scope.js";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("retries worker context during a restart and stops immediately on a denial", async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ admin: true }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  vi.stubGlobal("fetch", fetch);
+  const orch = { baseUrl: "http://orch", headers: {} };
+  await expect(startupScope(orch, "local", "A", false)).resolves.toEqual({ admin: true });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await expect(startupScope(orch, "local", "A", true)).rejects.toMatchObject({
+    status: 403, message: "Worker access denied",
+  });
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
 
 it.each([
   "create_agent_session",

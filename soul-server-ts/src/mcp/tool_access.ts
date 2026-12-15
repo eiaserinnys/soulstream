@@ -1,4 +1,5 @@
 import { authorizeLocalTool } from "./worker_scope.js";
+import { withVisibleWorktrees } from "./request_context.js";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { callWithReferenceTranslation, type CallToolResult, errorResult } from "@soulstream/mcp-contract";
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -71,8 +72,12 @@ export function createInventoryMcpServer(
       const hinted = destructive ? withDestructiveHint(config) : config;
       const registeredConfig = access?.alwaysLoadTools?.has(name) ? withAlwaysLoad(hinted) : hinted;
       const checked = ownerCheckedTools.has(name) ? async (args: unknown, extra: unknown) => {
-        if (!isRecord(args) || !await authorizeLocalTool(runtime, name, args)) {
+        const scope = isRecord(args) && await authorizeLocalTool(runtime, name, args);
+        if (!scope) {
           return errorResult("Worker access denied");
+        }
+        if (name === "list_worktrees" && !scope.admin) {
+          return withVisibleWorktrees(scope.worktreeIds ?? [], () => handler(args, extra));
         }
         return handler(args, extra);
       } : handler;

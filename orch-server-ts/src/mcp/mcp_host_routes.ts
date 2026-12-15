@@ -1,4 +1,5 @@
 import { workerScope } from "./worker_scope.js";
+import { SessionResourceAccessError } from "../session/session_resource_access.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { isWorkerRequest, isLegacySystemRequest, verifyServiceBearerAuthorization } from "../auth/service_bearer.js";
@@ -32,7 +33,13 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
     if (!parsed.success) return reply.code(422).send({ detail: { error: { code: "INVALID_MCP_REQUEST", message: parsed.error.message } } });
     const definition = findMcpTool(request.params.tool);
     const worker = request.params.tool === "worker_scope";
-    if (worker && (!isWorkerRequest(request.headers, authorization) || request.headers["x-soulstream-node-id"] !== parsed.data.context.node_id))
+    const developmentScope = worker && options.environment === "development"
+      && authorization.developmentBypass === true
+      && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.raw.socket.remoteAddress ?? "")
+      && Object.keys(parsed.data.args).length === 1
+      && typeof parsed.data.args.startup === "boolean"
+      && request.headers["x-soulstream-agent-session-id"] === undefined;
+    if (worker && ((!developmentScope && !isWorkerRequest(request.headers, authorization)) || request.headers["x-soulstream-node-id"] !== parsed.data.context.node_id))
       return reply.code(403).send({ detail: "Worker credential required" });
     if (!definition && !worker) return reply.code(404).send({ detail: { error: { code: "MCP_TOOL_NOT_FOUND", message: `unknown tool: ${request.params.tool}` } } });
     const { args, context } = parsed.data;
@@ -47,11 +54,16 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
       const session = await options.cluster.readSession(sessionId);
       if (!session?.node_id || session.node_id !== context.node_id || nodeId !== session.node_id)
         return reply.code(403).send({ isError: true, detail: "Caller node mismatch" });
+      if (developmentScope) return reply.send({ admin: true });
       const owner = await options.resolveSessionOwner?.(sessionId);
       if (!owner) return reply.code(403).send({ isError: true, detail: "Session owner required" });
       if (worker) {
-        try { return reply.send(await workerScope(options, owner.ownerEmail, sessionId, args)); }
-        catch { return reply.code(403).send({ detail: "Worker access denied" }); }
+        try { return reply.send(await workerScope(options, owner.ownerEmail, sessionId, args, nodeId)); }
+        catch (error) {
+          if (error instanceof SessionResourceAccessError && error.statusCode === 403)
+            return reply.code(403).send({ detail: "Worker access denied" });
+          throw error;
+        }
       }
       callerInfo = { source: "agent", agent_node: nodeId, agent_id: session.agent_id, email: owner.ownerEmail };
     }

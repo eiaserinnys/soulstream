@@ -4,5 +4,5 @@ import { vi } from "vitest";
 // business rules as an authorized owner. Transport tests use the real check.
 vi.mock("../../src/mcp/worker_scope.js", async load => ({
   ...await load<typeof import("../../src/mcp/worker_scope.js")>(),
-  authorizeLocalTool: async () => true,
+  authorizeLocalTool: async () => ({ admin: true }),
 }));

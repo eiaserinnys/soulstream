@@ -1,8 +1,10 @@
 import { folderPolicy } from "../board/board_access.js";
+import { SessionResourceAccessError } from "../session/session_resource_access.js";
+import { authorizeTool, localWorkerTools } from "./owner_access.js";
 import type { McpHostOptions } from "./types.js";
 
 function deny(): never {
-  throw new Error("Worker access denied");
+  throw new SessionResourceAccessError("WORKER_ACCESS_DENIED", "Worker access denied", 403);
 }
 
 export async function workerScope(
@@ -10,6 +12,7 @@ export async function workerScope(
   email: string,
   id: string,
   args: Record<string, unknown>,
+  nodeId = "",
 ) {
   if (args.caller_session_id !== undefined && args.caller_session_id !== id)
     deny();
@@ -26,7 +29,7 @@ export async function workerScope(
   await check(id, "use");
   const cards = async () =>
     (await options.cards.cardServiceProvider?.()) ?? deny();
-  if (!args.tool) {
+  if (args.tool === undefined) {
     const repositories = (await options.workerRepositories?.()) ?? deny();
     if (args.startup) {
       const bundle =
@@ -52,31 +55,10 @@ export async function workerScope(
     ]);
     return { admin: false, visible: policy.visible, assigned, running };
   }
-  if (
-    typeof args.tool !== "string" ||
-    args.tool.includes("worktree") ||
-    args.worktree_id !== undefined
-  )
-    deny();
-  if (
-    args.folder_id !== undefined &&
-    (typeof args.folder_id !== "string" ||
-      !policy.allows(args.folder_id, "use"))
-  )
-    deny();
-  if (args.session_id !== undefined) await check(args.session_id, "use");
-  if (args.target_session_id !== undefined)
-    await check(args.target_session_id, "use");
-  if (args.predecessor_session_id !== undefined)
-    await check(args.predecessor_session_id, "view");
-  for (const target of [
-    args.card_id,
-    (args.target_scope as { id?: unknown } | undefined)?.id,
-  ]) {
-    if (target === undefined) continue;
-    if (typeof target !== "string") deny();
-    const meta = await (await cards()).getCardAccessMeta(target);
-    if (!meta || !policy.allows(meta.folder_id, "use")) deny();
-  }
-  return { admin: false };
+  const name = localWorkerTools.find(tool => tool === args.tool) ?? deny();
+  const worktreeIds = await authorizeTool({
+    ...options,
+    cards: { ...options.cards, resolveAccess: () => access },
+  }, name, args, { principal: "internal", callerSessionId: id, nodeId });
+  return { admin: false, ...(worktreeIds && { worktreeIds }) };
 }

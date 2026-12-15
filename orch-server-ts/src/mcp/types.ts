@@ -44,7 +44,7 @@ export interface McpCallContext {
 }
 
 export interface McpHostOptions {
-  workerRepositories?: () => Promise<Pick<import("../control_plane/persistence_host_runtime.js").PersistenceHostRepositories, "sessionReadComposites" | "sessionReads">>;
+  workerRepositories?: () => Promise<Pick<import("../control_plane/persistence_host_runtime.js").PersistenceHostRepositories, "sessionReadComposites" | "sessionReads" | "worktrees">>;
   legacyServiceAccess?: "on" | "off";
   systemTimezone?: () => string;
   app?: import("fastify").FastifyInstance;

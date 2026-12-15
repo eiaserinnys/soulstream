@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { jsonResult } from "@soulstream/mcp-contract";
-import { getCurrentMcpPrincipal } from "../request_context.js";
+import { getCurrentMcpPrincipal, getVisibleWorktreeIds } from "../request_context.js";
 import type { McpRuntime } from "../runtime.js";
 import { requireMcpMutationActor } from "./caller_session.js";
 import { WorktreeServiceError } from "../../worktree/worktree_errors.js";
@@ -24,7 +24,9 @@ export function registerWorktreeTools(server: McpServer, runtime: McpRuntime): v
       },
     },
     async ({ repo_id, worktree_id, include_removed, limit, cursor, caller_session_id }) => {
+      const visibleWorktreeIds = getVisibleWorktreeIds();
       return callWorktree(runtime, "list", "list_worktrees", caller_session_id, (actorSessionId) => ({
+        ...(visibleWorktreeIds && { visibleWorktreeIds }),
         actorSessionId,
         ...(repo_id ? { repoId: repo_id } : {}),
         ...(worktree_id ? { worktreeId: worktree_id } : {}),
