@@ -1,12 +1,14 @@
 import {
   INITIAL_Q,
   SPAN,
+  TAU,
   ZERO,
   add,
   axis,
   clamp,
   dot,
   ease,
+  hashText,
   mix,
   mul,
   orientation,
@@ -72,11 +74,42 @@ const IDENTITY_BASIS = [
 const IDENTITY_Q: Quat = [0, 0, 0, 1];
 const DETAIL_ELEVATION = 0;
 
+const JITTER_YAW_SIGMA = (5 * Math.PI) / 180;
+const JITTER_YAW_LIMIT = (10 * Math.PI) / 180;
+const JITTER_PITCH_SIGMA = (8 * Math.PI) / 180;
+const JITTER_PITCH_LIMIT = (16 * Math.PI) / 180;
+const JITTER_ROLL_SIGMA = (8 * Math.PI) / 180;
+const JITTER_ROLL_LIMIT = (16 * Math.PI) / 180;
+
+export interface CardJitter {
+  yaw: number;
+  pitch: number;
+  roll: number;
+}
+
+const ZERO_JITTER: CardJitter = { yaw: 0, pitch: 0, roll: 0 };
+
+function jitterSample(cardId: string, axisName: string, sigma: number, limit: number): number {
+  const u1 = (hashText(`${cardId}|jitter-${axisName}-1`) + 0.5) / 4294967296;
+  const u2 = (hashText(`${cardId}|jitter-${axisName}-2`) + 0.5) / 4294967296;
+  const normal = Math.sqrt(-2 * Math.log(u1)) * Math.cos(TAU * u2);
+  return clamp(normal * sigma, -limit, limit);
+}
+
+export function jitterFor(cardId: string): CardJitter {
+  return {
+    yaw: jitterSample(cardId, "yaw", JITTER_YAW_SIGMA, JITTER_YAW_LIMIT),
+    pitch: jitterSample(cardId, "pitch", JITTER_PITCH_SIGMA, JITTER_PITCH_LIMIT),
+    roll: jitterSample(cardId, "roll", JITTER_ROLL_SIGMA, JITTER_ROLL_LIMIT),
+  };
+}
+
 export class Camera {
   q: Quat = INITIAL_Q;
   zoom = 1;
   zoomLimit = 5;
   pas = false;
+  cardId: string | null = null;
   az = 0;
   el = -0.72;
   centerOffsetX: number | null = null;
@@ -178,7 +211,8 @@ export class Camera {
     const radius = Math.hypot(point[0]!, point[1]!, point[2]!);
     const yaw = Math.atan2(point[0]!, point[2]!);
     const pitch = -(Math.asin(clamp(point[1]! / radius, -1, 1)) + DETAIL_ELEVATION);
-    const base = orientation(yaw, pitch, 0);
+    const jitter = this.cardId ? jitterFor(this.cardId) : ZERO_JITTER;
+    const base = orientation(yaw + jitter.yaw, pitch + jitter.pitch, jitter.roll);
     return unit(product(base, this.detailTurn)) as Quat;
   }
 
