@@ -1,3 +1,5 @@
+import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
+import { hostMessages } from "../security/host_access.js";
 import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
@@ -197,6 +199,17 @@ export function composeTaskRuntime(
       }
     : undefined;
   taskExecutor = new TaskExecutor({
+    async turnAccess(sessionId) {
+      await persistence.waitForSessionAck(sessionId);
+      const response = await fetchOrchResponse(orchProxyConfig, "GET",
+        `/api/agent-profiles/runtime?turn_session=${encodeURIComponent(sessionId)}`);
+      if (!response.ok) throw new Error(hostMessages().hostUnavailable);
+      const { nonAdminOwner, profileAllowListed } = await response.json() as Record<string, unknown>;
+      if (typeof nonAdminOwner !== "boolean" || typeof profileAllowListed !== "boolean") {
+        throw new Error(hostMessages().hostUnavailable);
+      }
+      return { nonAdminOwner, profileAllowListed };
+    },
     engineFactory,
     db,
     persistence,

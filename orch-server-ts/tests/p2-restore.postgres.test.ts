@@ -123,6 +123,7 @@ it("restores the prior database and recovers the release journal", async () => {
       { ordinal: 20, migration_id: "020_permissions.sql" },
       { ordinal: 21, migration_id: "021_directory.sql" },
       { ordinal: 22, migration_id: "022_role_cutover.sql" },
+      { ordinal: 23, migration_id: "023_profile_host_and_knowledge.sql" },
     ]);
     await sql`create database restored`;
     docker(
@@ -163,7 +164,7 @@ it("restores the prior database and recovers the release journal", async () => {
       await runDatabaseRelease("preflight", {
         env: { ...(await writeReceipt(environment(next))), ...target },
       }),
-    ).toMatchObject({ pending_count: 3 });
+    ).toMatchObject({ pending_count: 4 });
   } finally {
     await restored.end();
     await cleanup();

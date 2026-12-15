@@ -46,6 +46,11 @@
       "maxTurns": "最大轮数",
       "contextScope": "上下文范围",
       "autoMemory": "自动记忆",
+      "hostRequired": "此后端需要主机和知识库访问允许列表中的配置。",
+      "hostChanged": "主机访问允许列表已更改。请开始新的对话轮次。",
+      "hostUnavailable": "无法读取主机访问允许列表。",
+      "hostAccess": "允许访问主机和知识库",
+      "hostWarning": "可以运行此智能体的用户可以读取该节点上的所有文件（包括节点服务密钥），从而访问此安装中的所有数据。",
       "trustedExecution": "需要可信执行",
       "on": "开启",
       "off": "关闭"

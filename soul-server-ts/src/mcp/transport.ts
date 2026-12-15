@@ -59,6 +59,7 @@ export interface McpRouteConfig {
 type AuthenticatedResolution = Extract<McpPrincipalResolution, { ok: true }>;
 
 interface SessionEntry {
+  explicitTools?: readonly string[];
   transport: StreamableHTTPServerTransport;
   principal: McpPrincipal;
 }
@@ -271,6 +272,12 @@ async function dispatchPost(
 
   if (sessionId && sessions.has(sessionId)) {
     const entry = sessions.get(sessionId)!;
+    const agentId = resolution.principal.sessionId;
+    const current = agentId ? runtime.taskManager.getTask(agentId)?.explicitTools : undefined;
+    if (JSON.stringify(current) !== JSON.stringify(entry.explicitTools)) {
+      writeJsonRpcError(reply, 403, "MCP_TOOL_ACCESS_CHANGED");
+      return;
+    }
     if (!samePrincipal(entry.principal, resolution.principal)) {
       writeJsonRpcError(reply, 403, "principal mismatch");
       return;
@@ -285,10 +292,11 @@ async function dispatchPost(
   }
 
   if (!sessionId && isInitializeRequest(body)) {
+    let explicitTools: readonly string[] | undefined;
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (newId: string) => {
-        sessions.set(newId, { transport, principal: resolution.principal });
+        sessions.set(newId, { transport, principal: resolution.principal, explicitTools });
       },
     });
     transport.onclose = () => {
@@ -300,7 +308,9 @@ async function dispatchPost(
     await withMcpRequestContext(
       requestContext(resolution.principal, req),
       async () => {
-        const server = buildMcpServer(runtime, await toolAccess(runtime, resolution, profileLookup));
+        const access = await toolAccess(runtime, resolution, profileLookup);
+        explicitTools = access?.explicitTools;
+        const server = buildMcpServer(runtime, access);
         await server.connect(transport);
         await transport.handleRequest(req.raw, reply.raw, body);
       },
@@ -375,6 +385,9 @@ async function toolAccess(
   if (!sessionId) {
     return policy ? { principal, policy } : undefined;
   }
+
+  const explicitTools = runtime.taskManager.getTask(sessionId)?.explicitTools;
+  if (explicitTools) return { principal, explicitTools, ...(policy ? { policy } : {}) };
 
   const profileCall = {
     sessionId,

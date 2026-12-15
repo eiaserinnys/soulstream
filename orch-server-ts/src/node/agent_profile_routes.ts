@@ -87,6 +87,7 @@ export class AgentProfileVersionConflictError extends Error {
 }
 
 export type AgentProfileRouteOptions = {
+  turnAccess?: (id: string, nodeId: string | undefined) => Promise<{ nonAdminOwner: boolean; profileAllowListed: boolean }>;
   readonly repository: AgentProfileRepository;
   readonly bundleRepository: ContextBundleRepository;
   /** 초상의 정본. 프로필 행의 portrait_* 칸은 읽지도 쓰지도 않는다. */
@@ -133,6 +134,10 @@ export function registerAgentProfileRoutes(
     const headerNodeId = request.headers["x-soulstream-node-id"];
     const nodeId = request.nodeCredentialPrincipal?.node_id
       ?? (typeof headerNodeId === "string" ? headerNodeId.trim() || undefined : undefined);
+    const session = (request.query as { turn_session?: unknown }).turn_session;
+    if (typeof session === "string" && options.turnAccess) {
+      return reply.send(await options.turnAccess(session, nodeId));
+    }
     const [profiles, bundlesById] = await Promise.all([
       options.repository.list(),
       loadBundlesById(),

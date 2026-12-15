@@ -1,3 +1,5 @@
+import { withoutAtomKey } from "../security/host_access.js";
+import { isSoulstreamInternalMcpServer } from "./soulstream_internal_mcp.js";
 import type {
   Options as ClaudeSdkOptions,
   Query,
@@ -82,6 +84,12 @@ export function buildClaudeSdkOptions({
   getQuery,
   getInternalMcpTarget,
 }: BuildClaudeSdkOptionsParams): ClaudeSdkOptions {
+  if (options.explicitTools) {
+    const servers = (options.resolvedMcpServers ?? []).filter(isSoulstreamInternalMcpServer);
+    const tools = options.explicitTools;
+    options = { ...options, resolvedMcpServers: servers, env: withoutAtomKey(options.env ?? {}),
+      allowedTools: servers.flatMap(server => tools.map(tool => `mcp__${server.name?.trim()}__${tool}`)) };
+  }
   const executablePath =
     options.env?.[CLAUDE_CODE_EXECPATH_ENV]?.trim()
     || resolveClaudeExecutablePath();
@@ -89,12 +97,13 @@ export function buildClaudeSdkOptions({
   const systemPrompt = systemPromptSource
     ? makeCacheableSystemPrompt(systemPromptSource)
     : undefined;
-  const permissionMode = options.claudePermissionMode ?? "bypassPermissions";
+  const permissionMode = options.explicitTools ? "default" : options.claudePermissionMode ?? "bypassPermissions";
 
   return {
     abortController,
     cwd: options.workspaceDir,
     spawnClaudeCodeProcess: (spawnOptions) => {
+      if (options.explicitTools) spawnOptions = { ...spawnOptions, env: withoutAtomKey(spawnOptions.env) };
       const mcpConfig = externalizeClaudeMcpConfig(
         spawnOptions.args,
         options.isolation?.spec.sandboxDirectory ?? options.mcpConfigDirectory,
@@ -163,5 +172,14 @@ export function buildClaudeSdkOptions({
     ])],
     ...(options.maxTurns !== undefined ? { maxTurns: options.maxTurns } : {}),
     ...buildMcpOptions(options, logger),
+    ...(options.explicitTools ? {
+      tools: [],
+      settingSources: [],
+      settings: { autoMemoryEnabled: false },
+      canUseTool: (name: string, input: Record<string, unknown>) =>
+        Promise.resolve(options.allowedTools?.includes(name)
+          ? { behavior: "allow" as const, updatedInput: input }
+          : { behavior: "deny" as const, message: "HOST_TOOL_DENIED" }),
+    } : {}),
   };
 }

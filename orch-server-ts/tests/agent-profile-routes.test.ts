@@ -146,6 +146,7 @@ describe("agent profile DB routes", () => {
       expect(node.statusCode).toBe(200);
       expect(service.statusCode).toBe(200);
       expect(node.json().profiles[0]).toEqual({
+        allow_host_and_knowledge: false,
         agent_id: profile.agentId,
         name: profile.name,
         atom_contexts: profile.atomContexts,

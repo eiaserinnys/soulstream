@@ -1,3 +1,4 @@
+import { readAtomRule } from "../context/atom_rules.js";
 import path from "node:path";
 import { antigravityEnvironment } from "../engine/antigravity_env.js";
 import { composeAgentLoginService } from "../agent_login/index.js";
@@ -322,6 +323,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   );
   const llm = composeLlmRoute({ env, db, taskManager, persistence, broadcaster, logger });
   const mcpRuntime: McpRuntime = {
+    readAtomRule: id => readAtomRule({ enabled: Boolean(env.ATOM_ENABLED), serverUrl: env.ATOM_SERVER_URL ?? "", apiKey: env.ATOM_API_KEY ?? "" }, id, logger),
     ...attachmentRuntime.mcpRuntime,
     nodeId: env.SOULSTREAM_NODE_ID,
     agentsConfigPath: path.resolve(env.AGENTS_CONFIG_PATH),

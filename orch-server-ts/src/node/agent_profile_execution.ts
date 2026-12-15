@@ -27,6 +27,7 @@ export function parseProfileExecution(body: unknown): AtomContextsParse<AgentPro
 
 export function resolveProfileExecution(patch: AgentProfileExecutionPatch, current: Partial<AgentProfileExecution> | null): AgentProfileExecution {
   return {
+    allow_host_and_knowledge: patch.allow_host_and_knowledge ?? current?.allow_host_and_knowledge ?? false,
     reasoning_effort: patch.reasoning_effort === undefined ? current?.reasoning_effort ?? null : patch.reasoning_effort,
     backend: patch.backend === undefined ? current?.backend ?? null : patch.backend,
     model: patch.model === undefined ? current?.model ?? null : patch.model,

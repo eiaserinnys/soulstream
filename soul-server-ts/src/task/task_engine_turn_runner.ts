@@ -174,6 +174,7 @@ export class TaskEngineTurnRunner {
       ...(turnInput?.claudeSystemPromptBlocks !== undefined
         ? { claudeSystemPromptBlocks: turnInput.claudeSystemPromptBlocks }
         : {}),
+      ...(task.explicitTools ? { explicitTools: task.explicitTools } : {}),
       ...(policy.effectiveAllowedTools !== undefined
         ? { allowedTools: policy.effectiveAllowedTools }
         : {}),
@@ -265,6 +266,7 @@ export class TaskEngineTurnRunner {
       ...(input.claudeSystemPromptBlocks !== undefined
         ? { claudeSystemPromptBlocks: input.claudeSystemPromptBlocks }
         : {}),
+      ...(task.explicitTools ? { explicitTools: task.explicitTools } : {}),
       ...(effectiveAllowedTools !== undefined ? { allowedTools: effectiveAllowedTools } : {}),
       ...(effectiveDisallowedTools !== undefined
         ? { disallowedTools: effectiveDisallowedTools }

@@ -98,6 +98,7 @@ export function overridesBody(
 }
 
 export interface AgentProfile extends AgentProfileToolLimits, AgentProfileExecution {
+  allow_host_and_knowledge?: boolean;
   node_bindings: AgentProfileNodeBinding[];
   agent_id: string;
   name: string;
@@ -202,6 +203,7 @@ export function profileBody(draft: ProfileDraft) {
   const defaults = { default_preset: draft.default_preset || null, ...toolLimitsBody(draft), ...executionFrom(draft) };
   return {
     name: draft.name.trim(),
+    allow_host_and_knowledge: draft.allow_host_and_knowledge ?? false,
     atom_contexts: draft.atom_contexts,
     context_bundles: draft.context_bundles,
     aliases: draft.aliases.filter((alias) => alias.id.trim()).map((alias) => alias.default_preset
@@ -218,7 +220,7 @@ export function profileBody(draft: ProfileDraft) {
 type BodyKey = Exclude<keyof ReturnType<typeof profileBody>, "expected_version">;
 const TAB_FIELDS: Record<Exclude<ProfileTab, "mcp">, BodyKey[]> = {
   overview: ["name", "aliases"],
-  execution: [...EXECUTION_OVERRIDE_FIELDS],
+  execution: ["allow_host_and_knowledge", ...EXECUTION_OVERRIDE_FIELDS],
   instructions: ["context_bundles", "atom_contexts"],
   tools: [...TOOL_OVERRIDE_FIELDS],
   nodes: ["node_bindings"],

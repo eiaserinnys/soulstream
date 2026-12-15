@@ -28,3 +28,16 @@ it("applies profile tool restrictions to the scripted operations", async () => {
     await expect(readFile(join(directory, "result.txt"))).rejects.toMatchObject({ code: "ENOENT" });
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+it("only keeps shell and files for a listed profile when the owner is a non-admin", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "upgrade-host-"));
+  try {
+    const agent = { id: "agent", name: "Agent", backend: "claude", workspace_dir: directory,
+      allowed_tools: ["Bash", "Write", "Read"] } as AgentProfile;
+    const file = join(directory, "result.txt");
+    expect(await runScriptedWorker(agent, file, { nonAdminOwner: true, profileAllowListed: false })).toEqual([]);
+    await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await runScriptedWorker(agent, file, { nonAdminOwner: true, profileAllowListed: true }))
+      .toEqual(["upgrade-regression", "worker-file"]);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});

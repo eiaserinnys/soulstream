@@ -27,7 +27,7 @@ const TOOL_GUARDS = [
 ] as const;
 
 const toolPolicySchema = z.discriminatedUnion("category", [
-  z.object({ category: z.literal("allow") }).strict(),
+  z.object({ category: z.literal("allow"), unlisted: z.boolean().optional() }).strict(),
   z.object({ category: z.literal("deny") }).strict(),
   z.object({ category: z.literal("guarded"), guard: z.enum(TOOL_GUARDS) }).strict(),
   z.object({ category: z.literal("inherit"), guard: z.literal("create-local-session") }).strict(),

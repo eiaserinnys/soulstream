@@ -84,3 +84,23 @@ describe("claude sdk options auto memory", () => {
     }
   });
 });
+
+it("removes built-ins and denies any tool outside the turn allow-list", async () => {
+  const built = build({ explicitTools: ["load_skill"], allowedTools: ["Bash"],
+    env: { ATOM_API_KEY: "test" }, internalMcpUrl: "http://localhost:1234/mcp",
+    claudePermissionMode: "bypassPermissions", resolvedMcpServers: [
+      { type: "streamable_http", name: "soulstream", url: "http://localhost:1234/mcp" },
+      { type: "streamable_http", name: "atom", url: "http://localhost:1234/atom" },
+      { type: "stdio", name: "new", command: "example" },
+    ] });
+  expect(Object.keys(built.mcpServers ?? {})).toEqual(["soulstream"]);
+  expect(built.env).not.toHaveProperty("ATOM_API_KEY");
+  expect(built.allowedTools).toEqual(["mcp__soulstream__load_skill"]);
+  expect(built.tools).toEqual([]);
+  expect(built.permissionMode).toBe("default");
+  expect(built.strictMcpConfig).toBe(true);
+  for (const name of ["Read", "Bash", "mcp__atom__get_card", "mcp__soulstream__new_tool"]) {
+    expect(await built.canUseTool!(name, {}, {} as never)).toMatchObject({ behavior: "deny" });
+  }
+  expect(await built.canUseTool!("mcp__soulstream__load_skill", {}, {} as never)).toMatchObject({ behavior: "allow" });
+});
