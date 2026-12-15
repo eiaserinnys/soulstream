@@ -3,7 +3,7 @@
 
 python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run \
     unified-dashboard/scripts/visual-check/card2571_chrome_probe.py \
-    --out /home/eias/haniel-root/workspace/.local/tmp/card2571/card2571-chrome/shots/probe \
+    --out <out> \
     --widths 1440,1024,768 --themes dark
 """
 from __future__ import annotations
@@ -18,8 +18,8 @@ from playwright.sync_api import expect
 from settings_i18n import start_vite
 sys.path.insert(0, str(Path(__file__).parent))
 from card2571_index_probe import (  # noqa: E402
-    CARD_SESSION, COMMON, PLAIN_SESSION, SQUARE, TARGET_TITLE, IndexFake, ago, allow,
-    assert_layout, geometry, open_index, session_row,
+    CARD_SESSION, COMMON, PLAIN_SESSION, SQUARE, TARGET_CARD, TARGET_TITLE, IndexFake, ago, allow,
+    assert_layout, card_row, geometry, open_index, pick_session,
 )
 
 CHROME = COMMON + (
@@ -118,9 +118,9 @@ def watch_rows(page):
       new MutationObserver(records => {
         for (const record of records) {
           for (const node of record.addedNodes) if (node.nodeType === 1)
-            window.__rowMutations.added += node.matches('.v3-run-row') ? 1 : node.querySelectorAll('.v3-run-row').length;
+            window.__rowMutations.added += node.matches('.v3-card-rail-row') ? 1 : node.querySelectorAll('.v3-card-rail-row').length;
           for (const node of record.removedNodes) if (node.nodeType === 1)
-            window.__rowMutations.removed += node.matches('.v3-run-row') ? 1 : node.querySelectorAll('.v3-run-row').length;
+            window.__rowMutations.removed += node.matches('.v3-card-rail-row') ? 1 : node.querySelectorAll('.v3-card-rail-row').length;
         }
       }).observe(list, {childList: true, subtree: true});
     }""")
@@ -460,11 +460,15 @@ def left_max(page, ctx):
     open_index(page, ctx, IndexFake())
     assert hit(page, LEFT_HANDLE)["testid"] == "ci-resizer-left", hit(page, LEFT_HANDLE)
     watch_rows(page)
-    drag(page, LEFT_HANDLE, 240)
+    drag(page, LEFT_HANDLE, 600)
     seen = panel(page, LEFT)
-    assert round(seen["width"]) == 380, seen
+    assert round(seen["width"]) == 720, seen
+    handle = page.locator(LEFT_HANDLE)
+    assert handle.get_attribute("aria-valuenow") == "720", handle.get_attribute("aria-valuenow")
+    assert handle.get_attribute("aria-valuemax") == "720", handle.get_attribute("aria-valuemax")
     assert row_mutations(page) == {"added": 0, "removed": 0}, row_mutations(page)
     assert panel(page, LEFT_HANDLE)["centerX"] == seen["right"], (panel(page, LEFT_HANDLE), seen)
+    page.wait_for_timeout(1200)
     return page.get_by_test_id("ci-ledger")
 
 
@@ -474,12 +478,29 @@ def left_min(page, ctx):
     drag(page, LEFT_HANDLE, -240)
     seen = panel(page, LEFT)
     assert round(seen["width"]) == 250, seen
+    assert page.locator(LEFT_HANDLE).get_attribute("aria-valuenow") == "250"
     assert row_mutations(page) == {"added": 0, "removed": 0}, row_mutations(page)
     return page.get_by_test_id("ci-ledger")
 
 
-def open_right(page):
-    page.get_by_test_id("ci-inspector-toggle").click()
+def select_pas(page):
+    point = page.evaluate("""() => {
+      const left = document.querySelector('[data-testid=ci-ledger]').getBoundingClientRect();
+      const pane = document.querySelector('[data-testid=ci-inspector]');
+      const right = pane ? pane.getBoundingClientRect() : null;
+      const edge = right && right.width > 0 ? right.left : innerWidth;
+      return {x: (left.right + edge) / 2, y: innerHeight / 2};
+    }""")
+    page.mouse.click(point["x"], point["y"])
+    expect(page.get_by_test_id("ci-pas-detail")).to_be_visible(timeout=30000)
+
+
+def open_right(page, via="card"):
+    if via == "pas":
+        select_pas(page)
+    else:
+        card_row(page, TARGET_CARD).click()
+        expect(page.get_by_test_id("ci-card-detail")).to_be_visible(timeout=60000)
     expect(page.locator(RIGHT)).to_be_visible(timeout=30000)
     page.wait_for_timeout(400)
 
@@ -489,9 +510,14 @@ def right_max(page, ctx):
     open_right(page)
     assert hit(page, RIGHT_HANDLE)["testid"] == "ci-resizer-right", hit(page, RIGHT_HANDLE)
     watch_rows(page)
-    drag(page, RIGHT_HANDLE, -240)
+    drag(page, RIGHT_HANDLE, -600)
     seen = panel(page, RIGHT)
-    assert round(seen["width"]) == 520, seen
+    assert round(seen["width"]) == 648, seen
+    right = page.locator(RIGHT_HANDLE)
+    assert right.get_attribute("aria-valuenow") == "648", right.get_attribute("aria-valuenow")
+    assert right.get_attribute("aria-valuemax") == "648", right.get_attribute("aria-valuemax")
+    left = page.locator(LEFT_HANDLE)
+    assert left.get_attribute("aria-valuemax") == "300", left.get_attribute("aria-valuemax")
     assert row_mutations(page) == {"added": 0, "removed": 0}, row_mutations(page)
     return page.get_by_test_id("ci-inspector")
 
@@ -503,6 +529,7 @@ def right_min(page, ctx):
     drag(page, RIGHT_HANDLE, 240)
     seen = panel(page, RIGHT)
     assert round(seen["width"]) == 340, seen
+    assert page.locator(RIGHT_HANDLE).get_attribute("aria-valuenow") == "340"
     assert row_mutations(page) == {"added": 0, "removed": 0}, row_mutations(page)
     return page.get_by_test_id("ci-inspector")
 
@@ -525,8 +552,10 @@ def persisted(page, ctx):
 
     drag(page, LEFT_HANDLE, 240)
     drag(page, RIGHT_HANDLE, -240)
-    assert round(panel(page, LEFT)["width"]) == 380
-    assert round(panel(page, RIGHT)["width"]) == 520
+    assert round(panel(page, LEFT)["width"]) == 448, panel(page, LEFT)
+    assert round(panel(page, RIGHT)["width"]) == 500, panel(page, RIGHT)
+    assert page.locator(LEFT_HANDLE).get_attribute("aria-valuemax") == "448"
+    assert page.locator(RIGHT_HANDLE).get_attribute("aria-valuemax") == "500"
     double_click(page, RIGHT_HANDLE)
     double_click(page, LEFT_HANDLE)
     assert round(panel(page, LEFT)["width"]) == 300, panel(page, LEFT)
@@ -536,14 +565,10 @@ def persisted(page, ctx):
     return page.get_by_test_id("ci-ledger")
 
 
-def row_content(page, session_id):
-    return session_row(page, session_id).evaluate("""wrapper => {
-      const row = wrapper.querySelector('.v3-run-row') ?? wrapper;
+def row_content(page, card_id):
+    return card_row(page, card_id).evaluate("""row => {
       const box = row.getBoundingClientRect();
       const pick = selector => row.querySelector(selector);
-      const title = pick('.v3-run-title-line');
-      const affiliation = pick('.v3-run-affiliation');
-      const preview = pick('.v3-run-copy > small');
       const info = element => {
         if (!element) return null;
         const r = element.getBoundingClientRect();
@@ -551,33 +576,43 @@ def row_content(page, session_id):
         return {text: element.textContent, top: r.top, bottom: r.bottom, left: r.left, right: r.right,
                 height: r.height, font: parseFloat(style.fontSize), line: parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5,
                 inside: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1,
-                overflow: style.textOverflow, whiteSpace: style.whiteSpace};
+                overflow: style.textOverflow, whiteSpace: style.whiteSpace, sw: element.scrollWidth, cw: element.clientWidth,
+                aria: element.getAttribute('aria-label'), title: element.getAttribute('title')};
       };
-      return {box: {top: box.top, bottom: box.bottom, left: box.left, right: box.right},
-              lines: row.dataset.rowLines,
-              avatar: getComputedStyle(pick('.v3-run-avatar')).display,
-              title: info(title), affiliation: info(affiliation), preview: info(preview)};
+      const avatar = pick('.v3-card-rail-avatar');
+      return {box: {top: box.top, bottom: box.bottom, left: box.left, right: box.right, width: box.width},
+              avatar: avatar ? {display: getComputedStyle(avatar).display, visible: avatar.checkVisibility(),
+                               width: avatar.getBoundingClientRect().width, height: avatar.getBoundingClientRect().height,
+                               inside: avatar.getBoundingClientRect().top >= box.top - 1 && avatar.getBoundingClientRect().bottom <= box.bottom + 1} : null,
+              number: info(pick('.v3-card-rail-number')), status: info(pick('.v3-card-rail-heading .mark')),
+              title: info(pick('.v3-card-rail-title')), now: info(pick('.v3-card-rail-now'))};
     }""")
 
 
 def rows(page, ctx):
     open_index(page, ctx, IndexFake())
-    card = row_content(page, CARD_SESSION)
-    assert card["avatar"] == "none", card
-    assert card["lines"] == "4", card
-    for key in ("title", "affiliation", "preview"):
+    assert page.locator('[data-testid="ci-ledger"] .v3-card-rail-row').count() >= 1
+    assert page.locator('[data-testid="ci-ledger"] [data-testid^="v3-session-row-"]').count() == 0
+    assert page.locator('[data-testid="ci-ledger"] .v3-run-row').count() == 0
+    card = row_content(page, TARGET_CARD)
+    assert card["avatar"] and card["avatar"]["display"] != "none" and card["avatar"]["visible"], card
+    assert card["avatar"]["inside"] and card["avatar"]["width"] >= 20 and card["avatar"]["height"] >= 20, card
+    assert card["number"] and card["number"]["text"].strip() == "#2120", card
+    assert card["status"] and card["status"]["text"].strip() == "" and card["status"]["aria"], card
+    for key in ("number", "status", "title", "now"):
         assert card[key] and card[key]["inside"], (key, card)
         assert card[key]["font"] >= 13, (key, card[key])
-    assert card["affiliation"]["text"] == TARGET_TITLE, card
-    assert "마지막 작업 내용" in card["preview"]["text"], card
-    assert card["preview"]["top"] > card["affiliation"]["bottom"] - 1, card
-    assert card["preview"]["height"] <= card["preview"]["line"] * 1.6, card
-    assert card["preview"]["overflow"] == "ellipsis", card
+    assert card["title"]["text"] == TARGET_TITLE, card
+    assert card["title"]["overflow"] == "ellipsis" and card["title"]["whiteSpace"] == "nowrap", card
+    assert card["title"]["height"] <= card["title"]["line"] * 1.6, card
+    assert card["now"]["text"].strip() and card["now"]["overflow"] == "ellipsis" and card["now"]["whiteSpace"] == "nowrap", card
+    assert card["now"]["height"] <= card["now"]["line"] * 1.6, card
+    assert card["number"]["right"] <= card["status"]["left"] + 1 and card["status"]["right"] <= card["title"]["left"] + 1, card
 
-    plain = row_content(page, PLAIN_SESSION)
-    assert plain["affiliation"] and plain["affiliation"]["inside"], plain
-    assert plain["preview"] and "마지막 작업 내용" in plain["preview"]["text"], plain
-    assert plain["preview"]["top"] > plain["affiliation"]["bottom"] - 1, plain
+    plain = row_content(page, "desk-2111")
+    assert plain["title"]["inside"] and plain["title"]["text"] == "대시보드 검색 결과에 카드 번호 표시", plain
+    assert plain["now"]["inside"] and plain["now"]["text"].strip(), plain
+    assert plain["number"]["text"].strip() == "#2111", plain
     return page.locator(f"{LEFT} .ci-left-list")
 
 
@@ -618,7 +653,7 @@ def dock_expanded(page, ctx):
     page.keyboard.press("Escape")
     page.wait_for_timeout(500)
     assert dock_boxes(page)["expanded"] == "false"
-    open_right(page)
+    open_right(page, via="pas")
     two = dock_state(page)
     assert_dock_clearance(page, two, panel(page, LEFT), panel(page, RIGHT))
     card_detail = page.get_by_test_id("constellation-index").get_attribute("data-card-detail")
@@ -730,7 +765,7 @@ def hit_collapsed(page, ctx):
 
 def detail_dock(page, ctx):
     open_index(page, ctx, IndexFake())
-    session_row(page, CARD_SESSION).click()
+    pick_session(page, CARD_SESSION, TARGET_TITLE)
     expect(page.get_by_test_id("ci-card-detail")).to_be_visible(timeout=60000)
     width = page.evaluate("() => innerWidth")
     if width >= 1024:
@@ -819,12 +854,12 @@ def log_align(page, ctx):
 
 def expanded_panel(page, ctx, via_row):
     open_index(page, ctx, IndexFake())
+    if not via_row:
+        open_right(page, via="pas")
     before = expand_by_input(page)
     if via_row:
-        session_row(page, CARD_SESSION).click()
+        card_row(page, TARGET_CARD).click()
         expect(page.get_by_test_id("ci-card-detail")).to_be_visible(timeout=60000)
-    else:
-        open_right(page)
     seen = dock_boxes(page)
     floor = tool_floor(page, seen["dock"])
     hit = picker_hit(page)

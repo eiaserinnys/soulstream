@@ -17,30 +17,10 @@ const desk = vi.hoisted(() => ({
 }));
 
 vi.mock("../../v3/CardWorkspace", () => ({
-  CardWorkspace: ({ cardId, initialSessionId, onClose }: { cardId: string; initialSessionId?: string | null; onClose(): void }) => (
-    <div data-testid="ci-card-detail" data-card={cardId} data-initial={initialSessionId ?? ""}>
+  CardWorkspace: ({ cardId, initialSessionId, onClose, hideCardList }: { cardId: string; initialSessionId?: string | null; onClose(): void; hideCardList?: boolean }) => (
+    <div data-testid="ci-card-workspace-mock" data-card={cardId} data-initial={initialSessionId ?? ""} data-hide-card-list={hideCardList ? "true" : "false"}>
+      {!hideCardList ? <div data-testid="workspace-card-list" /> : null}
       <button type="button" data-testid="ci-card-close" onClick={onClose}>close</button>
-    </div>
-  ),
-}));
-
-vi.mock("../../v3/V3SessionPanel", () => ({
-  V3SessionPanel: ({ sessions, activeSessionId, onOpenSession }: {
-    sessions: readonly SessionSummary[];
-    activeSessionId: string | null;
-    onOpenSession(session: SessionSummary): void;
-  }) => (
-    <div data-testid="ci-session-panel" data-active={activeSessionId ?? ""}>
-      {sessions.map((session) => (
-        <button
-          key={session.agentSessionId}
-          type="button"
-          data-testid={`ci-session-row-${session.agentSessionId}`}
-          onClick={() => onOpenSession(session)}
-        >
-          {session.displayName ?? session.agentSessionId}
-        </button>
-      ))}
     </div>
   ),
 }));
@@ -388,6 +368,20 @@ async function dragResizer(side: "left" | "right", fromX: number, toX: number) {
   });
 }
 
+async function pickSearch(query: string, key: string) {
+  const input = view.container.querySelector<HTMLInputElement>('[data-testid="ci-search-input"]');
+  expect(input).not.toBeNull();
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    input!.focus();
+    setValue.call(input, query);
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const result = view.container.querySelector<HTMLButtonElement>(`[data-testid="ci-search-result-${key}"]`);
+  expect(result).not.toBeNull();
+  await act(async () => result!.click());
+}
+
 async function dblclickResizer(side: "left" | "right") {
   const resizer = view.container.querySelector<HTMLElement>(`[data-testid="ci-resizer-${side}"]`);
   expect(resizer).not.toBeNull();
@@ -463,41 +457,51 @@ describe("ConstellationIndexView", () => {
     expect(transitions[0]).toMatchObject({ kind: "state", cardId: "card-a", to: "ask" });
   });
 
-  it("별을 고르면 오른쪽에 카드 작업대, 카드 세션을 고르면 작업대에 그 세션 열, 카드 없는 세션은 세션 대화, 고름을 풀면 할 일", async () => {
+  it("아무것도 고르지 않으면 오른쪽 칸과 할 일 목록이 없고 단추가 막히며, 별이나 카드 행을 고르면 카드 작업대가 열리고 왼쪽 목록은 남는다", async () => {
     await render(<ConstellationIndexView {...props()} />);
+    const toggle = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!;
+    expect(toggle.disabled).toBe(true);
+    expect(view.container.querySelector('[data-testid="ci-inspector"]')).toBeNull();
     expect(view.container.querySelector('[data-testid="ci-task-list"]')).toBeNull();
-    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.click());
-    expect(view.container.querySelector('[data-testid="ci-task-list"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-testid="ci-card-detail"]')).toBeNull();
 
     const star = view.container.querySelector<HTMLButtonElement>('.constellation-hud .labels button[data-i="0"]');
     expect(star).not.toBeNull();
     await act(async () => star!.click());
-    expect(view.container.querySelector('[data-testid="ci-card-detail"]')?.getAttribute("data-card")).toBe("card-a");
+    const detail = view.container.querySelector('[data-testid="ci-card-workspace-mock"]');
+    expect(detail?.getAttribute("data-card")).toBe("card-a");
+    expect(detail?.getAttribute("data-hide-card-list")).toBe("true");
+    expect(view.container.querySelector('[data-testid="workspace-card-list"]')).toBeNull();
+    expect(toggle.disabled).toBe(false);
+    expect(view.container.querySelector('.v3-card-rail-row[data-card-id="card-a"]')?.getAttribute("aria-current")).toBe("true");
+    expect(view.container.querySelector('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-b"]')).not.toBeNull();
 
     await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-card-close"]')!.click());
-    const task = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-task-card-b"]');
-    await act(async () => task!.click());
+    expect(view.container.querySelector('[data-testid="ci-inspector"]')).toBeNull();
+    expect(toggle.disabled).toBe(true);
+    const rowB = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-b"]')!;
+    await act(async () => rowB.click());
     expect(view.container.querySelector('[data-testid="ci-card-detail"]')?.getAttribute("data-card")).toBe("card-b");
+    expect(rowB.getAttribute("aria-current")).toBe("true");
+    expect(view.container.querySelector('.v3-card-rail-row[data-card-id="card-a"]')?.getAttribute("aria-current")).toBeNull();
     await vi.waitFor(() => {
       expect(view.container.querySelector('.constellation-hud .labels button.is-sel')?.getAttribute("data-i")).toBe("1");
     });
 
-    const row = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-session-row-s-card-a"]');
-    expect(row).not.toBeNull();
-    await act(async () => row!.click());
+    await pickSearch("s-card-a", "s-card-a");
     expect(view.container.querySelector('[data-testid="ci-card-detail"]')?.getAttribute("data-initial")).toBe("s-card-a");
     expect(view.container.querySelector('[data-testid="ci-card-detail"]')?.getAttribute("data-card")).toBe("card-a");
+    expect(view.container.querySelector('[data-testid="ci-ledger"] .v3-card-rail')).not.toBeNull();
 
-    const plain = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-session-row-s-none"]');
-    await act(async () => plain!.click());
+    await pickSearch("s-none", "s-none");
     expect(view.container.querySelector('[data-testid="ci-chat-view-s-none"]')).not.toBeNull();
     expect(view.container.querySelector('[data-testid="ci-card-detail"]')).toBeNull();
     expect(view.container.querySelector('.constellation-hud .labels button.is-sel')).toBeNull();
 
     await press("Escape");
     expect(view.container.querySelector('[data-testid="ci-chat-view-s-none"]')).toBeNull();
-    expect(view.container.querySelector('[data-testid="ci-task-list"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-inspector"]')).toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-task-list"]')).toBeNull();
+    expect(toggle.disabled).toBe(true);
     expect(document.activeElement).toBe(view.container.querySelector(".constellation-canvas"));
   });
 
@@ -547,15 +551,15 @@ describe("ConstellationIndexView", () => {
     expect(turn).not.toHaveBeenCalled();
     expect(nudge).not.toHaveBeenCalled();
 
-    const sessionRow = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-session-row-s-card-a"]')!;
-    await act(async () => sessionRow.focus());
-    await press("ArrowLeft", sessionRow);
+    const cardRow = view.container.querySelector<HTMLButtonElement>('.v3-card-rail-row[data-card-id="card-a"]')!;
+    await act(async () => cardRow.focus());
+    await press("ArrowLeft", cardRow);
     expect(turn).not.toHaveBeenCalled();
     expect(nudge).not.toHaveBeenCalled();
 
     const magnify = vi.spyOn(Camera.prototype, "magnify");
-    await press("+", sessionRow);
-    await press("-", sessionRow);
+    await press("+", cardRow);
+    await press("-", cardRow);
     expect(magnify).not.toHaveBeenCalled();
 
     const dockName = view.container.querySelector<HTMLButtonElement>(".ci-dock-name")!;
@@ -566,11 +570,11 @@ describe("ConstellationIndexView", () => {
     expect(nudge).not.toHaveBeenCalled();
     expect(magnify).not.toHaveBeenCalled();
 
-    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.click());
-    const taskRow = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-task-card-a"]')!;
-    await act(async () => taskRow.focus());
-    await press("ArrowDown", taskRow);
-    await press("+", taskRow);
+    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-a"]')!.click());
+    const workspaceClose = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-card-close"]')!;
+    await act(async () => workspaceClose.focus());
+    await press("ArrowDown", workspaceClose);
+    await press("+", workspaceClose);
     expect(nudge).not.toHaveBeenCalled();
     expect(magnify).not.toHaveBeenCalled();
 
@@ -604,8 +608,8 @@ describe("ConstellationIndexView", () => {
     desk.unread = ["card-not-listed"];
     await render(<ConstellationIndexView {...props()} />);
     expect(view.container.querySelector('[data-testid="ci-unread-dot"]')).toBeNull();
-    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.click());
     expect(view.container.querySelector('[data-testid="ci-tasks-mark-all"]')).toBeNull();
+    expect(view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.disabled).toBe(true);
   });
 
   it("화면에서 P를 고르면 확대 상한이 2이고, 고름을 풀면 5로 돌아온다", async () => {
@@ -633,11 +637,18 @@ describe("ConstellationIndexView", () => {
     await render(<ConstellationIndexView {...props()} />);
 
     expect(view.container.querySelector('[data-testid="ci-session-menu"]')?.getAttribute("data-sessions")).toBe("3");
+    expect(view.container.querySelector('[data-testid="ci-unread-dot"]')).toBeNull();
+    const leftToggle = view.container.querySelector<HTMLButtonElement>(".ci-left-toggle")!;
+    await act(async () => leftToggle.click());
     expect(view.container.querySelector('[data-testid="ci-unread-dot"]')).not.toBeNull();
-    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.click());
-    await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-tasks-mark-all"]')!.click());
+    await act(async () => leftToggle.click());
+    expect(view.container.querySelector('[data-testid="ci-unread-dot"]')).toBeNull();
+    const markAll = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .ci-left-head button[aria-label="모두 읽음"]')!;
+    expect(markAll).not.toBeNull();
+    await act(async () => markAll.click());
     expect(markAllSeen).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(view.container.querySelector('[data-testid="ci-unread-dot"]')).toBeNull());
+    expect(view.container.querySelector('[data-testid="ci-ledger"] .ci-left-head button[aria-label="모두 읽음"]')).toBeNull();
 
     await rerender(<ConstellationIndexView {...props({ nodeConnectivity: { ready: true, connectedNodeIds: new Set() } })} />);
     expect(view.container.querySelector('[data-testid="ci-chat-view-pas-1"]')?.getAttribute("data-disabled")).toBe("true");
@@ -653,7 +664,9 @@ describe("ConstellationIndexView", () => {
 
     await press("Escape");
     expect(view.container.querySelector('[data-testid="ci-pas-detail"]')).toBeNull();
-    expect(view.container.querySelector('[data-testid="ci-task-list"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-inspector"]')).toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-task-list"]')).toBeNull();
+    expect(view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.disabled).toBe(true);
   });
 
   it("은하 조작 단추: 원점은 고름을 풀고 카메라를 처음으로 돌리며, 동작 줄이기면 정지 단추가 멈춤으로 시작한다", async () => {
@@ -687,7 +700,8 @@ describe("ConstellationIndexView", () => {
 
     await emptyCanvasClick();
     expect(view.container.querySelector('[data-testid="ci-card-detail"]')).toBeNull();
-    expect(view.container.querySelector('[data-testid="ci-task-list"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-inspector"]')).toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-task-list"]')).toBeNull();
   });
 
   it("마운트 동안 알림 열기를 등록해 이 화면에서 카드 별과 세션을 고르고, 떠나면 등록을 푼다", async () => {
@@ -753,21 +767,24 @@ describe("ConstellationIndexView", () => {
       await dragResizer("left", 300, 360);
       expect(columnPx("--ci-left-px")).toBe("360px");
       await dragResizer("left", 360, 900);
-      expect(columnPx("--ci-left-px")).toBe("380px");
+      expect(columnPx("--ci-left-px")).toBe("720px");
 
-      await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.click());
+      await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-a"]')!.click());
       expect(columnPx("--ci-right-px")).toBe("420px");
+      expect(columnPx("--ci-left-px")).toBe("528px");
+      await dragResizer("left", 528, 500);
+      expect(columnPx("--ci-left-px")).toBe("500px");
       await dragResizer("right", 1000, 940);
-      expect(columnPx("--ci-right-px")).toBe("480px");
+      expect(columnPx("--ci-right-px")).toBe("448px");
       await dragResizer("right", 940, 200);
-      expect(columnPx("--ci-right-px")).toBe("520px");
+      expect(columnPx("--ci-right-px")).toBe("448px");
 
       await view.dispose();
       view = createDomView();
       await render(<ConstellationIndexView {...props()} />);
-      expect(columnPx("--ci-left-px")).toBe("380px");
-      await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!.click());
-      expect(columnPx("--ci-right-px")).toBe("520px");
+      expect(columnPx("--ci-left-px")).toBe("500px");
+      await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-a"]')!.click());
+      expect(columnPx("--ci-right-px")).toBe("448px");
 
       await dblclickResizer("right");
       expect(columnPx("--ci-right-px")).toBe("420px");
@@ -775,6 +792,173 @@ describe("ConstellationIndexView", () => {
       expect(columnPx("--ci-left-px")).toBe("300px");
     } finally {
       delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+    }
+  });
+
+  it("왼쪽 칸에 카드 목록이 상태 묶음으로 나오고 세션 행은 없으며, 아무것도 고르지 않으면 오른쪽 칸이 없고 단추가 막히며, 카드 행을 누르면 카드 상세가 열리고 왼쪽 목록이 남는다", async () => {
+    const now = new Date().toISOString();
+    const archivedCard = card({ id: "card-hold", number: 3, title: "보관 카드", status: "done", statusChangedAt: now, updatedAt: now });
+    desk.cards = [...cards, archivedCard];
+    await render(<ConstellationIndexView {...props({ cards: desk.cards, membership: { ...membership(), cards: desk.cards } })} />);
+
+    const ledger = view.container.querySelector<HTMLElement>('[data-testid="ci-ledger"]')!;
+    expect(ledger.querySelector(".v3-card-rail")).not.toBeNull();
+    expect(ledger.querySelector('[data-rail-group="running"]')).not.toBeNull();
+    expect(ledger.querySelector('[data-rail-group="review"]')).not.toBeNull();
+    expect(ledger.querySelector('[data-rail-group="archived"]')).not.toBeNull();
+    expect(ledger.querySelector('[data-testid="ci-session-panel"]')).toBeNull();
+    expect(ledger.querySelector('[data-testid^="v3-session-row-"]')).toBeNull();
+    expect(ledger.querySelector(".v3-run-row")).toBeNull();
+    const toggle = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-inspector-toggle"]')!;
+    expect(toggle.disabled).toBe(true);
+    expect(view.container.querySelector('[data-testid="ci-inspector"]')).toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-task-list"]')).toBeNull();
+
+    const archived = ledger.querySelector<HTMLElement>('[data-rail-group="archived"]')!;
+    await act(async () => archived.querySelector<HTMLButtonElement>(".v3-card-rail-group-head")!.click());
+    const archivedRow = ledger.querySelector<HTMLButtonElement>('.v3-card-rail-row[data-card-id="card-hold"]');
+    expect(archivedRow).not.toBeNull();
+    await act(async () => archivedRow!.click());
+    expect(archivedRow!.getAttribute("aria-current")).toBe("true");
+    expect(ledger.querySelector(".v3-card-rail")).not.toBeNull();
+    const heldDetail = view.container.querySelector('[data-testid="ci-card-workspace-mock"]');
+    expect(heldDetail?.getAttribute("data-card")).toBe("card-hold");
+    expect(heldDetail?.getAttribute("data-hide-card-list")).toBe("true");
+    expect(view.container.querySelector('[data-testid="workspace-card-list"]')).toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-task-list"]')).toBeNull();
+    expect(toggle.disabled).toBe(false);
+    expect(view.container.querySelectorAll(".constellation-hud .labels button.is-sel")).toHaveLength(0);
+    expect(view.container.querySelectorAll(".constellation-hud .labels button[data-i]")).toHaveLength(2);
+    expect(view.container.querySelector('[role="alert"]')).toBeNull();
+
+    const row = ledger.querySelector<HTMLButtonElement>('.v3-card-rail-row[data-card-id="card-a"]');
+    expect(row).not.toBeNull();
+    expect(row!.textContent).toContain("#1");
+    expect(row!.textContent).toContain("첫 별");
+    await act(async () => row!.click());
+    expect(row!.getAttribute("aria-current")).toBe("true");
+    expect(archivedRow!.getAttribute("aria-current")).toBeNull();
+    expect(view.container.querySelector('[data-testid="ci-card-workspace-mock"]')?.getAttribute("data-card")).toBe("card-a");
+    expect(view.container.querySelector('[data-testid="ci-card-workspace-mock"]')?.getAttribute("data-hide-card-list")).toBe("true");
+    expect(view.container.querySelector('[data-testid="workspace-card-list"]')).toBeNull();
+    expect(ledger.querySelector(".v3-card-rail-row[data-card-id='card-a']")).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(view.container.querySelector('.constellation-hud .labels button.is-sel')?.getAttribute("data-i")).toBe("0");
+    });
+  });
+
+  it("창 폭에 따라 좌우 칸 최대가 720과 960까지 늘고, 가운데 G_MIN 436을 남기는 값에서 멈추며, 좁힐 때 왼쪽부터 줄이고 넓히면 저장 폭으로 돌아온다", async () => {
+    const defineWidth = (width: number) => Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+    const resizeTo = async (width: number) => {
+      defineWidth(width);
+      await act(async () => {
+        window.dispatchEvent(new Event("resize"));
+      });
+    };
+    try {
+      defineWidth(2560);
+      await render(<ConstellationIndexView {...props()} />);
+      await dragResizer("left", 300, 1400);
+      expect(columnPx("--ci-left-px")).toBe("720px");
+      const leftHandle = view.container.querySelector<HTMLElement>('[data-testid="ci-resizer-left"]')!;
+      expect(leftHandle.getAttribute("aria-valuenow")).toBe("720");
+      expect(leftHandle.getAttribute("aria-valuemax")).toBe("720");
+      await dragResizer("left", 1400, 2000);
+      expect(columnPx("--ci-left-px")).toBe("720px");
+
+      await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-a"]')!.click());
+      await dragResizer("right", 1000, 100);
+      expect(columnPx("--ci-right-px")).toBe("960px");
+      const rightHandle = view.container.querySelector<HTMLElement>('[data-testid="ci-resizer-right"]')!;
+      expect(rightHandle.getAttribute("aria-valuenow")).toBe("960");
+      expect(rightHandle.getAttribute("aria-valuemax")).toBe("960");
+      await dragResizer("right", 1000, 100);
+      expect(columnPx("--ci-right-px")).toBe("960px");
+
+      await view.dispose();
+      view = createDomView();
+      window.localStorage.clear();
+      defineWidth(1440);
+      await render(<ConstellationIndexView {...props()} />);
+      await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-a"]')!.click());
+      await dragResizer("right", 1000, 100);
+      expect(columnPx("--ci-right-px")).toBe("648px");
+      const limitedRight = view.container.querySelector<HTMLElement>('[data-testid="ci-resizer-right"]')!;
+      expect(limitedRight.getAttribute("aria-valuenow")).toBe("648");
+      expect(limitedRight.getAttribute("aria-valuemax")).toBe("648");
+      const limitedLeft = view.container.querySelector<HTMLElement>('[data-testid="ci-resizer-left"]')!;
+      expect(limitedLeft.getAttribute("aria-valuemax")).toBe("300");
+
+      await view.dispose();
+      view = createDomView();
+      window.localStorage.clear();
+      window.localStorage.setItem("soulstream-constellation-left-width", "500");
+      window.localStorage.setItem("soulstream-constellation-right-width", "500");
+      defineWidth(1440);
+      await render(<ConstellationIndexView {...props()} />);
+      await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-a"]')!.click());
+      expect(columnPx("--ci-left-px")).toBe("448px");
+      expect(columnPx("--ci-right-px")).toBe("500px");
+
+      await resizeTo(1280);
+      expect(columnPx("--ci-left-px")).toBe("312px");
+      expect(columnPx("--ci-right-px")).toBe("500px");
+
+      await resizeTo(1440);
+      expect(columnPx("--ci-left-px")).toBe("448px");
+      expect(columnPx("--ci-right-px")).toBe("500px");
+      expect(window.localStorage.getItem("soulstream-constellation-left-width")).toBe("500");
+      expect(window.localStorage.getItem("soulstream-constellation-right-width")).toBe("500");
+    } finally {
+      delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+    }
+  });
+
+  it("화면이 숨은 동안 들어온 자료 갱신과 선택은 engine.update와 select를 부르지 않고, 다시 보이면 마지막 자료로 한 번 반영하고 다시 그린다", async () => {
+    const update = vi.spyOn(ConstellationEngine.prototype, "update");
+    const select = vi.spyOn(ConstellationEngine.prototype, "select");
+    const invalidate = vi.spyOn(ConstellationEngine.prototype, "invalidate");
+    let visibility: DocumentVisibilityState = "visible";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+    const emitVisibility = async (next: DocumentVisibilityState) => {
+      visibility = next;
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    };
+    try {
+      await render(<ConstellationIndexView {...props()} />);
+      await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(view.container.querySelectorAll(".constellation-hud .labels button[data-i]")).toHaveLength(2));
+      select.mockClear();
+      invalidate.mockClear();
+
+      await emitVisibility("hidden");
+      const changed = [
+        card({ ...cards[0]!, status: "blocked", blockedKind: "question" }),
+        cards[1]!,
+      ];
+      await rerender(
+        <ConstellationIndexView
+          {...props({ cards: changed, membership: { ...membership(), cards: changed } })}
+        />,
+      );
+      expect(update).toHaveBeenCalledTimes(1);
+
+      const star = view.container.querySelector<HTMLButtonElement>('.constellation-hud .labels button[data-i="1"]');
+      expect(star).not.toBeNull();
+      await act(async () => star!.click());
+      expect(select).not.toHaveBeenCalled();
+
+      await emitVisibility("visible");
+      expect(update).toHaveBeenCalledTimes(2);
+      const last = update.mock.calls[1]![0];
+      expect(last.systems.find((system) => system.cardId === "card-a")?.state).toBe("ask");
+      expect(select).toHaveBeenCalledTimes(1);
+      expect(select.mock.calls[0]).toEqual(["card-b", null, false]);
+      expect(invalidate).toHaveBeenCalled();
+    } finally {
+      delete (document as unknown as { visibilityState?: DocumentVisibilityState }).visibilityState;
     }
   });
 

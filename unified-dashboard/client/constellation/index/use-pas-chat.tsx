@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, useDashboardStore } from "@seosoyoung/soul-ui";
 import { SettingsAlert } from "../../components/config/SettingsListDetail";
@@ -61,7 +61,7 @@ export function usePasChat({ resource, email, onConnectionError, isNodeConnected
   }, [sessionId]);
 
   const retryOpen = useCallback(() => setRetry((value) => value + 1), []);
-  return usePersistentSessionChat({
+  const chat = usePersistentSessionChat({
     sessionId,
     activated: activatedId === sessionId,
     error: Boolean(error),
@@ -72,4 +72,17 @@ export function usePasChat({ resource, email, onConnectionError, isNodeConnected
     isNodeConnected,
     isMobile,
   });
+  const { chatReady, stream, inputDisabled, chatProps } = chat;
+  const { status, synchronizedSessionKey, reconnect } = stream;
+  const stableStream = useMemo(() => ({ status, synchronizedSessionKey, reconnect }), [status, synchronizedSessionKey, reconnect]);
+  const stableChatProps = useMemo(() => chatProps, [
+    chatProps.chatInputDisabled,
+    chatProps.fileUploadUrl,
+    chatProps.historyEnabled,
+    chatProps.loadDisplaySettings,
+    chatProps.showRuntimeStrips,
+    chatProps.transcriptFallbackLayout,
+    chatProps.transcriptFallback,
+  ]);
+  return useMemo(() => ({ chatReady, stream: stableStream, inputDisabled, chatProps: stableChatProps }), [chatReady, stableStream, inputDisabled, stableChatProps]);
 }

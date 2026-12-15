@@ -81,13 +81,33 @@ export function LiquidGlassProvider({
 
   useEffect(() => {
     const syncPreference = () => setDevOverride(readWebglGlassOverride());
-    const interval = window.setInterval(syncPreference, TOGGLE_POLL_MS);
+    let interval: number | null = null;
+    const start = () => {
+      if (interval !== null) return;
+      interval = window.setInterval(syncPreference, TOGGLE_POLL_MS);
+    };
+    const stop = () => {
+      if (interval === null) return;
+      window.clearInterval(interval);
+      interval = null;
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        stop();
+        return;
+      }
+      syncPreference();
+      start();
+    };
     window.addEventListener("storage", syncPreference);
     window.addEventListener(WEBGL_GLASS_CHANGE_EVENT, syncPreference);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    if (document.visibilityState !== "hidden") start();
     return () => {
-      window.clearInterval(interval);
+      stop();
       window.removeEventListener("storage", syncPreference);
       window.removeEventListener(WEBGL_GLASS_CHANGE_EVENT, syncPreference);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
@@ -165,8 +185,10 @@ export function LiquidGlassProvider({
     let frames = 0;
     let lastFpsAt = performance.now();
     const renderFrame = (time: number) => {
+      animationFrame = 0;
       const currentRenderer = rendererRef.current;
       if (!currentRenderer) return;
+      if (document.visibilityState === "hidden") return;
       currentRenderer.resize();
       const packed = packVisibleGlassSurfaces(
         registrationsRef.current.values(),
@@ -197,10 +219,27 @@ export function LiquidGlassProvider({
       }
       animationFrame = window.requestAnimationFrame(renderFrame);
     };
-    animationFrame = window.requestAnimationFrame(renderFrame);
+    const scheduleFrame = () => {
+      if (animationFrame !== 0 || document.visibilityState === "hidden") return;
+      animationFrame = window.requestAnimationFrame(renderFrame);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        if (animationFrame !== 0) {
+          window.cancelAnimationFrame(animationFrame);
+          animationFrame = 0;
+        }
+        return;
+      }
+      renderFrame(performance.now());
+      scheduleFrame();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    scheduleFrame();
 
     return () => {
-      window.cancelAnimationFrame(animationFrame);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (animationFrame !== 0) window.cancelAnimationFrame(animationFrame);
       renderer.destroy();
       if (rendererRef.current === renderer) rendererRef.current = null;
       setRendererReady(false);

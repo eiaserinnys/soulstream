@@ -9,7 +9,6 @@ const iconProps = { className: "size-[18px]", strokeWidth: 1.4, absoluteStrokeWi
 
 export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   stripRef?: Ref<HTMLDivElement>;
-  pasLabel: string;
   pasPickerOpen: boolean;
   onTogglePasPicker(): void;
   onHome(): void;
@@ -20,16 +19,15 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   showUsage: boolean;
   onToggleUsage(): void;
   inspectorOpen: boolean;
+  inspectorDisabled?: boolean;
   onToggleInspector(): void;
   paused: boolean;
   onTogglePause(): void;
   onZoomIn(): void;
   onZoomOut(): void;
   onReset(): void;
-  unread: boolean;
 }>(function ConstellationToolStrip({
   stripRef,
-  pasLabel,
   pasPickerOpen,
   onTogglePasPicker,
   onHome,
@@ -40,13 +38,13 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   showUsage,
   onToggleUsage,
   inspectorOpen,
+  inspectorDisabled = false,
   onToggleInspector,
   paused,
   onTogglePause,
   onZoomIn,
   onZoomOut,
   onReset,
-  unread,
 }, ref) {
   const { t } = useTranslation();
   const atomUrl = useAtomPublicUrl();
@@ -55,9 +53,6 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   return (
     <div className="ci-toolstrip-slot">
     <div ref={attachStrip} className="ci-toolstrip" data-obstacle data-testid="ci-toolstrip" role="toolbar" aria-label={t("ui.constellationIndex.title")}>
-      <button type="button" className="ci-toolstrip-name" title={pasLabel} onClick={onTogglePasPicker} aria-expanded={pasPickerOpen} aria-haspopup="dialog">
-        <span>{pasLabel}</span>
-      </button>
       <DashboardIconCap ref={ref} appearance="bare" size="small" label={t("ui.constellationIndex.pasPicker")} aria-expanded={pasPickerOpen} aria-haspopup="dialog" data-testid="ci-pas-picker" onClick={onTogglePasPicker}>
         <ArrowLeftRight {...iconProps} />
       </DashboardIconCap>
@@ -78,9 +73,8 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
       <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.pas")} data-testid="ci-open-pas" onClick={onOpenPas}>
         <MessageSquare {...iconProps} />
       </DashboardIconCap>
-      <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.inspectorToggle")} aria-pressed={inspectorOpen} data-testid="ci-inspector-toggle" onClick={onToggleInspector}>
+      <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.inspectorToggle")} aria-pressed={inspectorOpen} data-testid="ci-inspector-toggle" disabled={inspectorDisabled} onClick={onToggleInspector}>
         <PanelRight {...iconProps} />
-        {unread && <span className="v3-card-unread-dot" data-testid="ci-unread-dot" role="img" aria-label={t("persistent.rail.unread")} />}
       </DashboardIconCap>
       <span className="ci-toolstrip-rule ci-tool-fold" aria-hidden="true" />
       <DashboardIconCap appearance="bare" size="small" className="ci-tool-fold" label={paused ? t("ui.constellationIndex.resume") : t("ui.constellationIndex.pause")} aria-pressed={paused} data-testid="ci-pause" onClick={onTogglePause}>

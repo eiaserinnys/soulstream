@@ -1,8 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useIsMobile,
-  type SessionReviewAcknowledgeResult,
   type SessionSummary,
 } from "@seosoyoung/soul-ui";
 import { navigateDashboard } from "../../dashboard-navigation";
@@ -73,6 +72,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const stripRef = useRef<HTMLDivElement>(null);
   const pasDockRef = useRef<HTMLElement>(null);
   const rightCloseRef = useRef<HTMLButtonElement>(null);
+  const pendingCardFocus = useRef<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
   const dialRef = useRef<HTMLDivElement>(null);
@@ -89,8 +89,18 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [dockExpanded, setDockExpanded] = useState(false);
   const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [acknowledgedReviewIds, setAcknowledgedReviewIds] = useState<ReadonlySet<string>>(() => new Set());
   const obstacles = useMemo(createObstacleRegistry, []);
+
+  useLayoutEffect(() => {
+    const cardId = pendingCardFocus.current;
+    if (!cardId || selectedCardId) return;
+    pendingCardFocus.current = null;
+    const left = leftRef.current;
+    const rows = left?.querySelectorAll<HTMLElement>(".v3-card-rail-row");
+    const row = rows ? Array.from(rows).find((element) => element.dataset.cardId === cardId) ?? null : null;
+    const target = row ?? left?.querySelector<HTMLElement>(".ci-left-toggle");
+    target?.focus({ preventScroll: true });
+  }, [selectedCardId, leftCollapsed]);
 
   const activePas = pas.sessions.find((session) => session.session_id === selectedPasId) ?? null;
   const pasChat = usePasChat({ resource: isMobile ? null : activePas, email, onConnectionError, isNodeConnected, isMobile });
@@ -198,7 +208,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   }, [clearSelection, inspectorOpen, leftCollapsed]);
 
   const desk = useCardDeskList(email, selectedCardId, selectCard);
-  const { unread: taskListUnread, markAllRead } = usePersistentSessionUnread({
+  const { unread: taskListUnread } = usePersistentSessionUnread({
     membership: desk.membership,
     unreadIds: desk.unreadIds,
     markAllSeen: desk.markAllSeen,
@@ -250,6 +260,18 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     setConfig(null);
     if (pas.sessions.length === 0) pas.retry();
   };
+  const pasListing = useMemo(() => ({
+    sessions: pas.sessions,
+    loading: pas.loading,
+    error: pas.error,
+    retry: pas.retry,
+    api: pas.api,
+    defaults: pas.defaults,
+    applySaved: pas.applySaved,
+  }), [pas.sessions, pas.loading, pas.error, pas.retry, pas.api, pas.defaults, pas.applySaved]);
+  const openPasPicker = useCallback(() => setPasPickerOpen(true), []);
+  const createPas = useCallback(() => setConfig({ tab: "persistent", sessionId: null }), []);
+  const openCodingAgents = useCallback(() => setConfig({ tab: "coding_agents", sessionId: null }), []);
 
   const hudText = useConstellationHudText();
   useIndexDesignAttributes();
@@ -266,8 +288,9 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         if (dockExpanded) { setDockExpanded(false); return true; }
         if (escapeCardWorkspace(rightRef.current)) return true;
         if (selectedCardId || selectedSessionId || pasSelected) {
+          if (selectedCardId) pendingCardFocus.current = selectedCardId;
           clearSelection();
-          canvasRef.current?.focus({ preventScroll: true });
+          if (!selectedCardId) canvasRef.current?.focus({ preventScroll: true });
           return true;
         }
         return false;
@@ -295,9 +318,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     layoutKey: `${inspectorOpen}|${files.open}|${leftCollapsed}|${dockExpanded}|${pasPickerOpen}`,
   });
 
-  const onAcknowledged = useCallback((result: SessionReviewAcknowledgeResult) => {
-    setAcknowledgedReviewIds((current) => new Set(current).add(result.agentSessionId));
-  }, []);
+  const onAcknowledged = useCallback(() => undefined, []);
 
   const pickSearch = useCallback((pick: SearchPick) => {
     if (pick.sessionId) selectSession(pick.sessionId, pick.cardId);
@@ -308,10 +329,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     onSelectPas(sessionId);
     closePasPicker();
   }, [closePasPicker, onSelectPas]);
-
-  const onSessionPanelOpen = useCallback((session: SessionSummary) => {
-    selectSession(session.agentSessionId, sessionCardId(session), session);
-  }, [selectSession, sessionCardId]);
 
   const resetView = useCallback(() => {
     clearSelection();
@@ -327,11 +344,13 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
 
   if (isMobile) return <ConstellationMobile />;
 
-  const rightOpen = inspectorOpen || Boolean(notice.feedback);
-  const filesVisible = inspectorOpen && files.open && !selectedCardId && !selectedSessionId && !pasSelected;
+  const hasRightContent = Boolean(selectedCardId || selectedSessionId || pasSelected || files.open);
+  const rightPaneOpen = inspectorOpen && hasRightContent;
+  const rightOpen = rightPaneOpen || Boolean(notice.feedback);
+  const filesVisible = rightPaneOpen && files.open && !selectedCardId && !selectedSessionId && !pasSelected;
   const closeCard = () => {
+    if (selectedCardId) pendingCardFocus.current = selectedCardId;
     clearSelection();
-    canvasRef.current?.focus({ preventScroll: true });
   };
   const toggleFiles = () => {
     if (filesVisible) {
@@ -367,7 +386,10 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           <ConstellationCanvasNote
             ready={ready}
             cardsFailed={Boolean(membership.error)}
-            onRetryCards={membership.retry}
+            onRetryCards={() => {
+              membership.retry();
+              desk.membership.retry();
+            }}
             sessionsFailed={Boolean(sessionsError)}
             onRetrySessions={onRetrySessions}
             empty={Boolean(systems && systems.length === 0)}
@@ -385,7 +407,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         <ConstellationToolStrip
           ref={pasTriggerRef}
           stripRef={stripRef}
-          pasLabel={activePas?.display_name ?? activePas?.session_id ?? t("ui.constellationIndex.pasSection")}
           pasPickerOpen={pasPickerOpen}
           onTogglePasPicker={() => setPasPickerOpen((current) => !current)}
           onHome={() => navigateDashboard("/")}
@@ -395,14 +416,17 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           onOpenSettings={() => setConfig({ tab: "persistent", sessionId: selectedPasId })}
           showUsage={showUsage}
           onToggleUsage={toggleUsage}
-          inspectorOpen={inspectorOpen}
-          onToggleInspector={() => setInspectorOpen((current) => !current)}
+          inspectorOpen={rightPaneOpen}
+          inspectorDisabled={!hasRightContent}
+          onToggleInspector={() => {
+            if (!hasRightContent) return;
+            setInspectorOpen((current) => !current);
+          }}
           paused={paused}
           onTogglePause={togglePause}
           onZoomIn={() => engineRef.current?.zoomBy(1.2)}
           onZoomOut={() => engineRef.current?.zoomBy(1 / 1.2)}
           onReset={resetView}
-          unread={taskListUnread}
         />
 
         {pasPickerOpen && (
@@ -411,26 +435,31 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
 
         <ConstellationSessionPane
           ref={leftRef}
-          sessions={sessions}
-          folders={folders}
-          nodeConnectivity={nodeConnectivity}
-          activeSessionId={selectedSessionId}
-          acknowledgedReviewIds={acknowledgedReviewIds}
-          onAcknowledged={onAcknowledged}
-          onOpenSession={onSessionPanelOpen}
+          cardList={{
+            cards: desk.membership.cards,
+            unreadIds: desk.unreadIds,
+            selectedCardId: selectedCardId ?? "",
+            error: desk.membership.error,
+            onRetry: desk.membership.retry,
+            onOpenCard: desk.openCard,
+            onMarkSeen: desk.markSeen,
+            onMarkAllSeen: desk.markAllSeen,
+          }}
+          loading={desk.membership.loading}
           collapsed={leftCollapsed}
           onToggleCollapsed={toggleLeft}
           usage={sessionUsage}
           showUsage={showUsage}
           onRetryUsage={usage.retry}
           onNextUsageNode={nextUsageNode}
+          unread={taskListUnread}
         />
-        <ConstellationIndexResizers inspectorOpen={inspectorOpen} />
+        <ConstellationIndexResizers inspectorOpen={rightPaneOpen} rightOpen={rightOpen} leftCollapsed={leftCollapsed} />
 
         <ConstellationRightPane
           ref={rightRef}
           closeRef={rightCloseRef}
-          open={inspectorOpen}
+          open={rightPaneOpen}
           onToggleOpen={() => setInspectorOpen(false)}
           selectedCardId={selectedCardId}
           selectedSessionId={selectedSessionId}
@@ -449,8 +478,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           onCloseCard={closeCard}
           onAcknowledged={onAcknowledged}
           tasks={desk}
-          taskListUnread={taskListUnread}
-          onMarkAllRead={markAllRead}
           filesOpen={files.open}
           filesPaneProps={files.paneProps}
           showRuntimeStrips={pasChat.chatProps.showRuntimeStrips}
@@ -458,16 +485,16 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         <ConstellationPasDock
           ref={pasDockRef}
           resource={activePas}
-          listing={pas}
+          listing={pasListing}
           chat={pasChat}
           expanded={dockExpanded}
           rightOpen={rightOpen}
           cardDetailOpen={Boolean(selectedCardId)}
           onExpandedChange={setDockExpanded}
-          onPick={() => setPasPickerOpen(true)}
+          onPick={openPasPicker}
           isAdmin={isAdmin}
-          onCreate={() => setConfig({ tab: "persistent", sessionId: null })}
-          onOpenCodingAgents={() => setConfig({ tab: "coding_agents", sessionId: null })}
+          onCreate={createPas}
+          onOpenCodingAgents={openCodingAgents}
         />
 
         <ConstellationCorner ref={dialRef} cards={cards} text={hudText} />

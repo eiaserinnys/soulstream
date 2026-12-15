@@ -54,7 +54,7 @@ export function readCollapsed(): CardRailGroupKey[] {
   return ["todo", "archived"];
 }
 
-export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onOpenCard, onMarkAllSeen, surface = "column", inert }: CardListControl & { surface?: "column" | "drawer"; inert?:boolean }) {
+export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onOpenCard, onMarkAllSeen, surface = "column", inert, headless = false, statusMark }: CardListControl & { surface?: "column" | "drawer"; inert?:boolean; headless?: boolean; statusMark?: (card: CardRow) => string }) {
   const { t, i18n } = useTranslation();
   const root = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -103,9 +103,10 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
       return;
     }
     const listEnd = parseFloat(getComputedStyle(area.querySelector(".v3-card-rail-groups")!).paddingBlockEnd);
+    const topInset = listEnd + (parseFloat(getComputedStyle(row).scrollMarginTop) || 0);
     const view = area.getBoundingClientRect();
     const bounds = row.getBoundingClientRect();
-    if (bounds.top < view.top + listEnd) area.scrollTop += bounds.top - view.top - listEnd;
+    if (bounds.top < view.top + topInset) area.scrollTop += bounds.top - view.top - topInset;
     else if (bounds.bottom > view.bottom - listEnd) area.scrollTop += bounds.bottom - view.bottom + listEnd;
     revealed.current = selectedCardId;
     if (!column && rowPending.current && root.current?.contains(document.activeElement)) row.focus({ preventScroll: true });
@@ -121,12 +122,12 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
   const numbers = new Intl.NumberFormat(i18n.language);
   return <section ref={root} inert={inert||undefined} className={column ? "v3-card-rail border border-glass-border glass-strong glass-chrome lg-rim" : "v3-card-rail v3-card-rail--drawer border border-glass-border"}
     data-liquid-glass-webgl={webglActive ? "true" : undefined} data-testid="v3-card-rail" aria-label={t("cards.rail.title")}>
-    <div className="v3-card-rail-head">
+    {!headless && <div className="v3-card-rail-head">
       <h2>{t("cards.rail.title")}</h2>
       {unreadIds.size > 0 ? <DashboardIconCap appearance="bare" label={t("persistent.rail.markAllRead")} onClick={() => { onMarkAllSeen(); focusCardRail(root.current?.querySelector<HTMLElement>(".v3-card-rail-groups") ?? null); }}>
         <CheckCheck className="size-5" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
       </DashboardIconCap> : null}
-    </div>
+    </div>}
     <ScrollArea className="v3-card-rail-scroll" viewportRef={viewport}>
       <div className="v3-card-rail-groups">
         {error ? <div className="v3-persistent-task-list-error" role="alert">
@@ -143,7 +144,7 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onO
             {expanded ? <VirtualRows items={group.cards} itemKey={card => card.id} virtualClassName="v3-card-rail-group"
               revealIndex={group.cards.findIndex(card => card.id === selectedCardId)} onRendered={onRowsRendered}>
               {card => <CardRailRow card={card} selected={card.id === selectedCardId} unread={unreadIds.has(card.id)}
-                dimmed={group.key === "archived"} onOpen={() => onOpenCard(card.id)} />}
+                dimmed={group.key === "archived"} onOpen={() => onOpenCard(card.id)} markState={statusMark?.(card)} />}
             </VirtualRows> : null}
           </section>;
         })}
@@ -159,7 +160,7 @@ export function cardRailSituation(card: CardRow, t: ReturnType<typeof useTransla
   return !card.now ? "" : card.now.turn === "user" && card.now.ask?.trim() ? card.now.ask : cardNowText(card.now, t);
 }
 
-function CardRailRow({ card, selected, unread, dimmed, onOpen }: { card: CardRow; selected: boolean; unread: boolean; dimmed: boolean; onOpen(): void }) {
+function CardRailRow({ card, selected, unread, dimmed, onOpen, markState }: { card: CardRow; selected: boolean; unread: boolean; dimmed: boolean; onOpen(): void; markState?: string }) {
   const { t, i18n } = useTranslation();
   const unreadId = useId();
   const resolvePortrait = useAgentPortraitUrlResolver();
@@ -176,7 +177,9 @@ function CardRailRow({ card, selected, unread, dimmed, onOpen }: { card: CardRow
     <span className="v3-card-rail-text">
       <span className="v3-card-rail-heading">
         {card.number == null ? null : <span className="v3-card-rail-number">#{card.number}</span>}
-        <StatusChip label={cardStatusLabel(card, t)} tone={cardStatusTone(card)} />
+        {markState
+          ? <span className={`mark is-${markState}`} role="img" aria-label={cardStatusLabel(card, t)} title={cardStatusLabel(card, t)} />
+          : <StatusChip label={cardStatusLabel(card, t)} tone={cardStatusTone(card)} />}
         <span className="v3-card-rail-title">{card.title}</span>
       </span>
       <span className="v3-card-rail-now">{situation}</span>
