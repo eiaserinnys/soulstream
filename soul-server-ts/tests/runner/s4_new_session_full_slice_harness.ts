@@ -539,7 +539,7 @@ export class ProductionFullSliceHarness {
   ): Promise<NodeSnapshot> {
     return await this.poll("production node registration", async () => {
       const response = await fetch(`${this.orchAddress}/api/nodes`, {
-        headers: { authorization: `Bearer ${SYSTEM_TOKEN}` },
+        headers: { authorization: `Bearer ${AUTH_TOKEN}` },
       });
       if (!response.ok) return null;
       const body = await response.json() as { nodes?: NodeSnapshot[] };
