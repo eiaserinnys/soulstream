@@ -46,7 +46,7 @@ it.each(["view", "use"] as const)("limits %s to A across central tools and card 
     const call = (name: Parameters<typeof executeMcpTool>[1], args: Record<string, unknown>) =>
       executeMcpTool(host, name, args, actor);
     const cards = await call("list_cards", {});
-    expect(JSON.stringify(cards.structuredContent)).toContain("card-A");
+    expect(JSON.stringify("structuredContent" in cards && cards.structuredContent)).toContain("card-A");
     expect(JSON.stringify(cards)).not.toContain("card-B");
     expect(await call("get_session_name", { session_id: "A" })).toMatchObject({ structuredContent: { display_name: "session-A" } });
     expect(await call("get_markdown_document", { document_id: "A" })).toMatchObject({ structuredContent: { title: "doc-A" } });
