@@ -221,6 +221,12 @@
   }
 }
 
+@container ci-tools (width >= 412px) and (width < 450px) {
+  .constellation-index .ci-toolstrip .ci-toolstrip-name {
+    display: none;
+  }
+}
+
 .constellation-index .ci-toolstrip .dashboard-icon-cap {
   width: var(--cst-index-cap);
   height: var(--cst-index-cap);
@@ -241,13 +247,13 @@
   border-bottom: var(--cst-line-strong) solid var(--cst-accent);
 }
 
-.constellation-index .ci-toolstrip [data-testid="ci-inspector-toggle"] {
-  position: relative;
+.constellation-index .ci-toolstrip .dashboard-icon-cap:disabled {
+  cursor: default;
 }
 
-.constellation-index .ci-toolstrip [data-testid="ci-unread-dot"] {
-  top: var(--cst-space-0-5);
-  right: var(--cst-space-0-5);
+.constellation-index .ci-toolstrip .dashboard-icon-cap:disabled:hover {
+  color: var(--cst-ink-2);
+  background: transparent;
 }
 
 .constellation-index .ci-toolstrip-name {
@@ -318,6 +324,7 @@
 }
 
 .constellation-index .ci-left-toggle {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -380,12 +387,51 @@
   overflow: hidden;
 }
 
-.constellation-index .ci-left-state {
-  margin: 0;
-  padding: var(--cst-space-2);
-  color: var(--cst-ink-3);
-  font-size: var(--cst-type-meta);
-  line-height: 1.45;
+.constellation-index .ci-left-skeleton {
+  display: flex;
+  flex-direction: column;
+}
+
+.constellation-index .ci-left-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cst-space-1);
+  padding: var(--cst-space-1) var(--cst-space-2) var(--cst-space-1) var(--cst-space-1-5);
+  border-top: var(--cst-line) solid var(--cst-rule);
+}
+
+.constellation-index .ci-left-skeleton-row:first-child {
+  border-top: 0;
+}
+
+.constellation-index .ci-left-skeleton-avatar {
+  flex: none;
+  width: var(--cst-space-4);
+  height: var(--cst-space-4);
+  background: var(--cst-surface-2);
+}
+
+.constellation-index .ci-left-skeleton-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cst-space-0-5);
+  min-width: 0;
+}
+
+.constellation-index .ci-left-skeleton-title,
+.constellation-index .ci-left-skeleton-now {
+  display: block;
+  height: var(--cst-space-1);
+  background: var(--cst-surface-2);
+}
+
+.constellation-index .ci-left-skeleton-title {
+  width: 72%;
+}
+
+.constellation-index .ci-left-skeleton-now {
+  width: 52%;
 }
 
 .constellation-index .ci-left-usage {

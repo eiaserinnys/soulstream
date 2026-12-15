@@ -576,9 +576,14 @@ FRAME = """() => {
     dock: shown('[data-testid=ci-pas-dock]'), corner: shown('[data-testid=ci-corner]'),
     dial: shown('.ci-dial'), legend: shown('[data-testid=ci-legend]'),
     dialImage: dial ? getComputedStyle(dial).backgroundImage : null, amber,
-    strip: box(strip),
+    strip: box(strip), slot: strip ? box(strip.parentElement) : null,
     buttons: strip ? [...strip.querySelectorAll('button')].filter(seen).map(element => ({id: element.dataset.testid || element.className.toString().slice(0, 24), box: box(element)})) : [],
-    toggle: shown('[data-testid=ci-inspector-toggle]'), dot: shown('[data-testid=ci-unread-dot]'),
+    toggle: shown('[data-testid=ci-inspector-toggle]'),
+    dot: (() => {
+      const toggle = q('[data-testid=ci-inspector-toggle]');
+      const dot = toggle?.querySelector('[data-testid=ci-unread-dot]');
+      return dot && seen(dot) ? box(dot) : null;
+    })(),
     name: nameText ? {sw: nameText.scrollWidth, cw: nameText.clientWidth, overflow: getComputedStyle(nameText).textOverflow, title: name.title, text: nameText.textContent} : null,
     heads: heads.map(element => ({cls: String(element.className).slice(0, 40), box: box(element)})),
     closes,
@@ -693,7 +698,7 @@ LEDGER_ROWS = """() => [...document.querySelectorAll('[data-testid=ci-ledger] .v
     row: box(row),
     avatar: avatar ? {visible: avatar.checkVisibility(), box: box(avatar), child: shape ? box(shape) : null} : null,
     number: info(row.querySelector('.v3-card-rail-number')),
-    status: info(row.querySelector('.v3-card-rail-heading [data-slot="status-chip"]')),
+    status: info(row.querySelector('.v3-card-rail-heading .mark')),
     title: info(row.querySelector('.v3-card-rail-title')),
     now: info(row.querySelector('.v3-card-rail-now')),
   };
@@ -723,8 +728,13 @@ def assert_strip(page, ctx, seen=None):
         toggle, dot = seen["toggle"], seen["dot"]
         assert inside(dot, toggle, 0.5) and dot[2] >= toggle[2] - 10 and dot[1] <= toggle[1] + 10, (where, "R2 안 읽음 점 자리", dot, toggle)
     name = seen["name"]
-    assert name, (where, "R2 PAS 이름 없음")
-    assert name["sw"] <= name["cw"] + 1 or (name["overflow"] == "ellipsis" and name["title"] == name["text"]), (where, "R2 PAS 이름 잘림", name)
+    slot = seen.get("slot")
+    compact = bool(slot and 412 <= slot[2] - slot[0] < 450)
+    if compact:
+        assert name is None, (where, "R2 좁은 띠 PAS 이름 남음", name)
+    else:
+        assert name, (where, "R2 PAS 이름 없음")
+        assert name["sw"] <= name["cw"] + 1 or (name["overflow"] == "ellipsis" and name["title"] == name["text"]), (where, "R2 PAS 이름 잘림", name)
     for key in ("ledger", "right", "notice", "dock"):
         if seen[key]:
             assert not overlap(strip, seen[key], 0), (where, "R3 띠와 칸 겹침", key, strip, seen[key])
@@ -1325,8 +1335,14 @@ def session_menu(page, ctx):
 
 def mark_all(page, ctx):
     open_index(page, ctx, IndexFake())
+    expect(page.get_by_test_id("ci-unread-dot")).to_have_count(0, timeout=30000)
+    page.locator(".ci-left-toggle").click()
     expect(page.get_by_test_id("ci-unread-dot")).to_be_visible(timeout=30000)
+    page.locator(".ci-left-toggle").click()
+    expect(page.get_by_test_id("ci-unread-dot")).to_have_count(0, timeout=30000)
     page.locator('[data-testid="ci-ledger"] .ci-left-head button[aria-label="모두 읽음"]').click()
+    expect(page.locator('[data-testid="ci-ledger"] .ci-left-head button[aria-label="모두 읽음"]')).to_have_count(0, timeout=30000)
+    page.locator(".ci-left-toggle").click()
     expect(page.get_by_test_id("ci-unread-dot")).to_have_count(0, timeout=30000)
     note(ctx, unread="모두 읽음")
 
@@ -1633,7 +1649,7 @@ def card_pane_range(page, ctx):
         assert_workspace(page, ctx, chat=True)
         assert_head(page, ctx, "채팅 닫기")
         assert_strip(page, ctx)
-    assert abs(widths["max"] - 724) <= 2 and abs(widths["min"] - 340) <= 2, ("R1 칸 폭 조절 끝", widths)
+    assert abs(widths["max"] - 648) <= 2 and abs(widths["min"] - 340) <= 2, ("R1 칸 폭 조절 끝", widths)
     detail.get_by_role("button", name="채팅 닫기").click()
     page.wait_for_timeout(800)
     workspace_seen = assert_workspace(page, ctx)
@@ -1777,6 +1793,7 @@ STATE = {
         allow("console-error", "console", "카드 목록 실패 상태를 만들려고 낸 503 응답"),
         allow("pill-shape", '.ci-canvas-note[role="alert"] > button', SQUARE),
     ),
+    "empty": (allow("pill-shape", ".ci-canvas-note > button", SQUARE),),
     "notice-fail": (
         allow("console-error", "console", "알림 대상 조회 실패 상태를 만들려고 낸 500 응답"),
         allow("pill-shape", '[data-notice-status="error"] [role="alert"] + div > button:first-child', SQUARE),

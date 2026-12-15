@@ -181,15 +181,15 @@ def detail99_max(page, ctx):
     page.wait_for_timeout(1500)
     left = page.get_by_test_id("ci-resizer-left")
     right = page.get_by_test_id("ci-resizer-right")
-    assert left.get_attribute("aria-valuenow") == "400", left.get_attribute("aria-valuenow")
-    assert right.get_attribute("aria-valuenow") == "488", right.get_attribute("aria-valuenow")
-    assert left.get_attribute("aria-valuemax") == "400", left.get_attribute("aria-valuemax")
-    assert right.get_attribute("aria-valuemax") == "488", right.get_attribute("aria-valuemax")
+    assert left.get_attribute("aria-valuenow") == "392", left.get_attribute("aria-valuenow")
+    assert right.get_attribute("aria-valuenow") == "420", right.get_attribute("aria-valuenow")
+    assert left.get_attribute("aria-valuemax") == "392", left.get_attribute("aria-valuemax")
+    assert right.get_attribute("aria-valuemax") == "420", right.get_attribute("aria-valuemax")
     seen = measure(page, ctx)
     ledger, inspector = seen["panes"]["ledger"], seen["panes"]["inspector"]
     gap = seen["width"] - 16 * 2 - (ledger[2] - ledger[0]) - (inspector[2] - inspector[0])
-    assert abs(gap - 360) <= 1, ("은하 가운데 폭", gap)
-    print(f"MEASURE detail99-max {ctx['width']} left=400 right=488 center={gap:.1f}")
+    assert abs(gap - 436) <= 1, ("은하 가운데 폭", gap)
+    print(f"MEASURE detail99-max {ctx['width']} left=392 right=420 center={gap:.1f}")
 
 
 def detail400(page, ctx):

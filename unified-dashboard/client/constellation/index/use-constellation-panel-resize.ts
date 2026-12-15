@@ -15,7 +15,7 @@ export const MIN_RIGHT = 340;
 export const MAX_RIGHT = 960;
 
 const KEY_STEP = 16;
-const CENTER_MIN = 360;
+const CENTER_MIN = 436;
 const FLOAT = 28;
 const FLOAT_COMPACT = 16;
 const COMPACT_MAX_WIDTH = 1350;

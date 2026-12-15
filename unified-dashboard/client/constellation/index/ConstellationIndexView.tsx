@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useIsMobile,
@@ -72,6 +72,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const stripRef = useRef<HTMLDivElement>(null);
   const pasDockRef = useRef<HTMLElement>(null);
   const rightCloseRef = useRef<HTMLButtonElement>(null);
+  const pendingCardFocus = useRef<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
   const dialRef = useRef<HTMLDivElement>(null);
@@ -89,6 +90,17 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const [dockExpanded, setDockExpanded] = useState(false);
   const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const obstacles = useMemo(createObstacleRegistry, []);
+
+  useLayoutEffect(() => {
+    const cardId = pendingCardFocus.current;
+    if (!cardId || selectedCardId) return;
+    pendingCardFocus.current = null;
+    const left = leftRef.current;
+    const rows = left?.querySelectorAll<HTMLElement>(".v3-card-rail-row");
+    const row = rows ? Array.from(rows).find((element) => element.dataset.cardId === cardId) ?? null : null;
+    const target = row ?? left?.querySelector<HTMLElement>(".ci-left-toggle");
+    target?.focus({ preventScroll: true });
+  }, [selectedCardId, leftCollapsed]);
 
   const activePas = pas.sessions.find((session) => session.session_id === selectedPasId) ?? null;
   const pasChat = usePasChat({ resource: isMobile ? null : activePas, email, onConnectionError, isNodeConnected, isMobile });
@@ -276,8 +288,9 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         if (dockExpanded) { setDockExpanded(false); return true; }
         if (escapeCardWorkspace(rightRef.current)) return true;
         if (selectedCardId || selectedSessionId || pasSelected) {
+          if (selectedCardId) pendingCardFocus.current = selectedCardId;
           clearSelection();
-          canvasRef.current?.focus({ preventScroll: true });
+          if (!selectedCardId) canvasRef.current?.focus({ preventScroll: true });
           return true;
         }
         return false;
@@ -336,8 +349,8 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const rightOpen = rightPaneOpen || Boolean(notice.feedback);
   const filesVisible = rightPaneOpen && files.open && !selectedCardId && !selectedSessionId && !pasSelected;
   const closeCard = () => {
+    if (selectedCardId) pendingCardFocus.current = selectedCardId;
     clearSelection();
-    canvasRef.current?.focus({ preventScroll: true });
   };
   const toggleFiles = () => {
     if (filesVisible) {
@@ -373,7 +386,10 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           <ConstellationCanvasNote
             ready={ready}
             cardsFailed={Boolean(membership.error)}
-            onRetryCards={membership.retry}
+            onRetryCards={() => {
+              membership.retry();
+              desk.membership.retry();
+            }}
             sessionsFailed={Boolean(sessionsError)}
             onRetrySessions={onRetrySessions}
             empty={Boolean(systems && systems.length === 0)}
@@ -412,7 +428,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           onZoomIn={() => engineRef.current?.zoomBy(1.2)}
           onZoomOut={() => engineRef.current?.zoomBy(1 / 1.2)}
           onReset={resetView}
-          unread={taskListUnread}
         />
 
         {pasPickerOpen && (
@@ -438,6 +453,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           showUsage={showUsage}
           onRetryUsage={usage.retry}
           onNextUsageNode={nextUsageNode}
+          unread={taskListUnread}
         />
         <ConstellationIndexResizers inspectorOpen={rightPaneOpen} rightOpen={rightOpen} leftCollapsed={leftCollapsed} />
 

@@ -17,6 +17,6 @@ export function ConstellationCanvasNote({ ready, cardsFailed, onRetryCards, sess
   if (sessionsFailed) {
     return <div className="ci-canvas-note" role="alert"><p>{t("ui.constellationIndex.sessionsFailed")}</p>{onRetrySessions && <Button variant="outline" onClick={onRetrySessions}>{t("ui.constellationIndex.retry")}</Button>}</div>;
   }
-  if (empty) return <div className="ci-canvas-note"><p>{t("ui.constellationIndex.emptyCards")}</p></div>;
+  if (empty) return <div className="ci-canvas-note"><p>{t("ui.constellationIndex.emptyCards")}</p><Button variant="outline" onClick={onRetryCards}>{t("ui.constellationIndex.retry")}</Button></div>;
   return null;
 }

@@ -637,7 +637,12 @@ describe("ConstellationIndexView", () => {
     await render(<ConstellationIndexView {...props()} />);
 
     expect(view.container.querySelector('[data-testid="ci-session-menu"]')?.getAttribute("data-sessions")).toBe("3");
+    expect(view.container.querySelector('[data-testid="ci-unread-dot"]')).toBeNull();
+    const leftToggle = view.container.querySelector<HTMLButtonElement>(".ci-left-toggle")!;
+    await act(async () => leftToggle.click());
     expect(view.container.querySelector('[data-testid="ci-unread-dot"]')).not.toBeNull();
+    await act(async () => leftToggle.click());
+    expect(view.container.querySelector('[data-testid="ci-unread-dot"]')).toBeNull();
     const markAll = view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .ci-left-head button[aria-label="모두 읽음"]')!;
     expect(markAll).not.toBeNull();
     await act(async () => markAll.click());
@@ -766,20 +771,20 @@ describe("ConstellationIndexView", () => {
 
       await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-a"]')!.click());
       expect(columnPx("--ci-right-px")).toBe("420px");
-      expect(columnPx("--ci-left-px")).toBe("604px");
-      await dragResizer("left", 604, 500);
+      expect(columnPx("--ci-left-px")).toBe("528px");
+      await dragResizer("left", 528, 500);
       expect(columnPx("--ci-left-px")).toBe("500px");
       await dragResizer("right", 1000, 940);
-      expect(columnPx("--ci-right-px")).toBe("480px");
+      expect(columnPx("--ci-right-px")).toBe("448px");
       await dragResizer("right", 940, 200);
-      expect(columnPx("--ci-right-px")).toBe("524px");
+      expect(columnPx("--ci-right-px")).toBe("448px");
 
       await view.dispose();
       view = createDomView();
       await render(<ConstellationIndexView {...props()} />);
       expect(columnPx("--ci-left-px")).toBe("500px");
       await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-a"]')!.click());
-      expect(columnPx("--ci-right-px")).toBe("524px");
+      expect(columnPx("--ci-right-px")).toBe("448px");
 
       await dblclickResizer("right");
       expect(columnPx("--ci-right-px")).toBe("420px");
@@ -842,7 +847,7 @@ describe("ConstellationIndexView", () => {
     });
   });
 
-  it("창 폭에 따라 좌우 칸 최대가 720과 960까지 늘고, 가운데 360을 남기는 값에서 멈추며, 좁힐 때 왼쪽부터 줄이고 넓히면 저장 폭으로 돌아온다", async () => {
+  it("창 폭에 따라 좌우 칸 최대가 720과 960까지 늘고, 가운데 G_MIN 436을 남기는 값에서 멈추며, 좁힐 때 왼쪽부터 줄이고 넓히면 저장 폭으로 돌아온다", async () => {
     const defineWidth = (width: number) => Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
     const resizeTo = async (width: number) => {
       defineWidth(width);
@@ -877,10 +882,10 @@ describe("ConstellationIndexView", () => {
       await render(<ConstellationIndexView {...props()} />);
       await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-a"]')!.click());
       await dragResizer("right", 1000, 100);
-      expect(columnPx("--ci-right-px")).toBe("724px");
+      expect(columnPx("--ci-right-px")).toBe("648px");
       const limitedRight = view.container.querySelector<HTMLElement>('[data-testid="ci-resizer-right"]')!;
-      expect(limitedRight.getAttribute("aria-valuenow")).toBe("724");
-      expect(limitedRight.getAttribute("aria-valuemax")).toBe("724");
+      expect(limitedRight.getAttribute("aria-valuenow")).toBe("648");
+      expect(limitedRight.getAttribute("aria-valuemax")).toBe("648");
       const limitedLeft = view.container.querySelector<HTMLElement>('[data-testid="ci-resizer-left"]')!;
       expect(limitedLeft.getAttribute("aria-valuemax")).toBe("300");
 
@@ -892,15 +897,15 @@ describe("ConstellationIndexView", () => {
       defineWidth(1440);
       await render(<ConstellationIndexView {...props()} />);
       await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-ledger"] .v3-card-rail-row[data-card-id="card-a"]')!.click());
-      expect(columnPx("--ci-left-px")).toBe("500px");
+      expect(columnPx("--ci-left-px")).toBe("448px");
       expect(columnPx("--ci-right-px")).toBe("500px");
 
       await resizeTo(1280);
-      expect(columnPx("--ci-left-px")).toBe("388px");
+      expect(columnPx("--ci-left-px")).toBe("312px");
       expect(columnPx("--ci-right-px")).toBe("500px");
 
       await resizeTo(1440);
-      expect(columnPx("--ci-left-px")).toBe("500px");
+      expect(columnPx("--ci-left-px")).toBe("448px");
       expect(columnPx("--ci-right-px")).toBe("500px");
       expect(window.localStorage.getItem("soulstream-constellation-left-width")).toBe("500");
       expect(window.localStorage.getItem("soulstream-constellation-right-width")).toBe("500");

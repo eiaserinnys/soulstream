@@ -3,7 +3,7 @@
 
 python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run \
     unified-dashboard/scripts/visual-check/card2571_chrome_probe.py \
-    --out /home/eias/haniel-root/workspace/.local/tmp/card2571/card2571-chrome/shots/probe \
+    --out <out> \
     --widths 1440,1024,768 --themes dark
 """
 from __future__ import annotations
@@ -512,10 +512,10 @@ def right_max(page, ctx):
     watch_rows(page)
     drag(page, RIGHT_HANDLE, -600)
     seen = panel(page, RIGHT)
-    assert round(seen["width"]) == 724, seen
+    assert round(seen["width"]) == 648, seen
     right = page.locator(RIGHT_HANDLE)
-    assert right.get_attribute("aria-valuenow") == "724", right.get_attribute("aria-valuenow")
-    assert right.get_attribute("aria-valuemax") == "724", right.get_attribute("aria-valuemax")
+    assert right.get_attribute("aria-valuenow") == "648", right.get_attribute("aria-valuenow")
+    assert right.get_attribute("aria-valuemax") == "648", right.get_attribute("aria-valuemax")
     left = page.locator(LEFT_HANDLE)
     assert left.get_attribute("aria-valuemax") == "300", left.get_attribute("aria-valuemax")
     assert row_mutations(page) == {"added": 0, "removed": 0}, row_mutations(page)
@@ -552,9 +552,9 @@ def persisted(page, ctx):
 
     drag(page, LEFT_HANDLE, 240)
     drag(page, RIGHT_HANDLE, -240)
-    assert round(panel(page, LEFT)["width"]) == 524, panel(page, LEFT)
+    assert round(panel(page, LEFT)["width"]) == 448, panel(page, LEFT)
     assert round(panel(page, RIGHT)["width"]) == 500, panel(page, RIGHT)
-    assert page.locator(LEFT_HANDLE).get_attribute("aria-valuemax") == "524"
+    assert page.locator(LEFT_HANDLE).get_attribute("aria-valuemax") == "448"
     assert page.locator(RIGHT_HANDLE).get_attribute("aria-valuemax") == "500"
     double_click(page, RIGHT_HANDLE)
     double_click(page, LEFT_HANDLE)
@@ -583,7 +583,7 @@ def row_content(page, card_id):
               avatar: avatar ? {display: getComputedStyle(avatar).display, visible: avatar.checkVisibility(),
                                width: avatar.getBoundingClientRect().width, height: avatar.getBoundingClientRect().height,
                                inside: avatar.getBoundingClientRect().top >= box.top - 1 && avatar.getBoundingClientRect().bottom <= box.bottom + 1} : null,
-              number: info(pick('.v3-card-rail-number')), status: info(pick('.v3-card-rail-heading [data-slot="status-chip"]')),
+              number: info(pick('.v3-card-rail-number')), status: info(pick('.v3-card-rail-heading .mark')),
               title: info(pick('.v3-card-rail-title')), now: info(pick('.v3-card-rail-now'))};
     }""")
 
@@ -597,7 +597,7 @@ def rows(page, ctx):
     assert card["avatar"] and card["avatar"]["display"] != "none" and card["avatar"]["visible"], card
     assert card["avatar"]["inside"] and card["avatar"]["width"] >= 20 and card["avatar"]["height"] >= 20, card
     assert card["number"] and card["number"]["text"].strip() == "#2120", card
-    assert card["status"] and card["status"]["text"].strip(), card
+    assert card["status"] and card["status"]["text"].strip() == "" and card["status"]["aria"], card
     for key in ("number", "status", "title", "now"):
         assert card[key] and card[key]["inside"], (key, card)
         assert card[key]["font"] >= 13, (key, card[key])

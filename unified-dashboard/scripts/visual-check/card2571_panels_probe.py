@@ -3,7 +3,7 @@
 
 python3 "$AGENT_COMMON_FILES_DIR/skills/screen-probe/screen_probe.py" run \
     unified-dashboard/scripts/visual-check/card2571_panels_probe.py \
-    --out /home/eias/haniel-root/workspace/.local/tmp/card2571/card2571-panels/shots/probe \
+    --out <out> \
     --widths 1920,1440,1280,1024 --themes dark
 """
 from __future__ import annotations
@@ -39,12 +39,13 @@ PANELS_ALLOW = COMMON + (
     {"rule": "pill-shape", "selector": '[data-testid="ci-usage-toggle"]',
      "why": "index 스킨 도구 띠의 주간 사용량 아이콘 단추 각짐(기존 공용 DashboardIconCap, r10 시안 정본)"},
 )
-CARD_LIST_ERROR_ALLOW = PANELS_ALLOW + (
+CARD_LIST_NOTE_ALLOW = PANELS_ALLOW + (
+    {"rule": "pill-shape", "selector": ".ci-canvas-note > button", "why": SQUARE},
+    {"rule": "pill-shape", "selector": '.ci-canvas-note[role="alert"] > button', "why": SQUARE},
+)
+CARD_LIST_ERROR_ALLOW = CARD_LIST_NOTE_ALLOW + (
     {"rule": "console-error", "selector": "console",
      "why": "카드 목록 실패 상태를 만들려고 낸 503 응답"},
-    {"rule": "pill-shape", "selector": '.ci-canvas-note[role="alert"] > button', "why": SQUARE},
-    {"rule": "pill-shape", "selector": '[data-testid="ci-ledger"] .v3-persistent-task-list-error .v3-persistent-task-paper-button',
-     "why": SQUARE},
 )
 
 SERVER = None
@@ -286,7 +287,9 @@ ROWS_JS = """() => {
     return {text: (element.textContent || '').trim(), box: box(element), height: element.getBoundingClientRect().height,
             font: parseFloat(style.fontSize), line: parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5,
             overflow: style.textOverflow, whiteSpace: style.whiteSpace, overflowX: style.overflowX,
-            sw: element.scrollWidth, cw: element.clientWidth};
+            sw: element.scrollWidth, cw: element.clientWidth, aria: element.getAttribute('aria-label'),
+            title: element.getAttribute('title'), cls: String(element.className),
+            background: style.backgroundColor, borderColor: style.borderColor, transform: style.transform};
   };
   return [...document.querySelectorAll('[data-testid=ci-ledger] .v3-card-rail-row')].filter(row => {
     if (!row.checkVisibility({visibilityProperty: true})) return false;
@@ -303,7 +306,7 @@ ROWS_JS = """() => {
                         box: box(avatar), shape: shape ? box(shape) : null} : null,
       text: text ? box(text) : null,
       number: info(row.querySelector('.v3-card-rail-number')),
-      status: info(row.querySelector('.v3-card-rail-heading [data-slot="status-chip"]')),
+      status: info(row.querySelector('.v3-card-rail-heading .mark')),
       title: info(row.querySelector('.v3-card-rail-title')),
       now: info(row.querySelector('.v3-card-rail-now')),
     };
@@ -325,7 +328,9 @@ def row_info(page, card_id):
         return {text: (element.textContent || '').trim(), box: box(element), height: element.getBoundingClientRect().height,
                 font: parseFloat(style.fontSize), line: parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5,
                 overflow: style.textOverflow, whiteSpace: style.whiteSpace, overflowX: style.overflowX,
-                sw: element.scrollWidth, cw: element.clientWidth};
+                sw: element.scrollWidth, cw: element.clientWidth, aria: element.getAttribute('aria-label'),
+                title: element.getAttribute('title'), cls: String(element.className),
+                background: style.backgroundColor, borderColor: style.borderColor, transform: style.transform};
       };
       const avatar = row.querySelector('.v3-card-rail-avatar');
       const shape = avatar?.firstElementChild;
@@ -337,7 +342,7 @@ def row_info(page, card_id):
                           box: box(avatar), shape: shape ? box(shape) : null} : null,
         text: text ? box(text) : null,
         number: info(row.querySelector('.v3-card-rail-number')),
-        status: info(row.querySelector('.v3-card-rail-heading [data-slot="status-chip"]')),
+        status: info(row.querySelector('.v3-card-rail-heading .mark')),
         title: info(row.querySelector('.v3-card-rail-title')),
         now: info(row.querySelector('.v3-card-rail-now')),
       };
@@ -367,7 +372,17 @@ def assert_row(row, where):
         assert part, (where, f"{key} 없음", row)
         assert_inside(part["box"], row["row"], where, key)
         assert part["font"] >= 13, (where, f"{key} 13px 미만", part)
-        assert part["text"], (where, f"{key} 빈 글", row)
+    for key in ("number", "title", "now"):
+        assert row[key]["text"], (where, f"{key} 빈 글", row)
+    status = row["status"]
+    assert status["text"] == "", (where, "상태 표지가 글자를 보여 줌", status)
+    assert status["aria"] and status["title"] == status["aria"], (where, "상태 표지 접근 이름", status)
+    classes = status["cls"].split()
+    assert "mark" in classes and any(name.startswith("is-") for name in classes), (where, "상태 표지 클래스", status)
+    assert status["box"]["width"] > 0 and status["box"]["height"] > 0, (where, "상태 표지 크기", status)
+    assert status["background"] != "rgb(18, 23, 21)" and status["borderColor"] != "rgb(39, 48, 41)", (where, "상태 표지가 회색 칩", status)
+    centers = [(row[key]["box"]["top"] + row[key]["box"]["bottom"]) / 2 for key in ("number", "status", "title")]
+    assert max(centers) - min(centers) <= 1.5, (where, "번호·표지·제목 세로 가운데", centers, row)
     assert row["number"]["text"].startswith("#") and row["number"]["text"][1:].isdigit(), (where, "번호", row)
     for key in ("title", "now"):
         part = row[key]
@@ -461,6 +476,20 @@ def card_list(page, ctx):
     page.keyboard.press("Escape")
     expect(page.locator(CARD_DETAIL)).to_have_count(0, timeout=30000)
     page.wait_for_timeout(250)
+    after_esc = page.evaluate("""() => {
+      const active = document.activeElement;
+      return {
+        row: active?.classList?.contains('v3-card-rail-row') ? active.dataset.cardId ?? '' : null,
+        toggle: Boolean(active?.classList?.contains('ci-left-toggle')),
+        collapsed: Boolean(document.querySelector('.ci-left.is-collapsed')),
+        canvas: Boolean(active?.matches?.('canvas')),
+      };
+    }""")
+    assert not after_esc["canvas"], (where, "Esc 닫기 뒤 초점이 캔버스", after_esc)
+    if after_esc["collapsed"]:
+        assert after_esc["toggle"], (where, "Esc 닫기 뒤 초점이 접힌 탭 단추가 아님", after_esc)
+    else:
+        assert after_esc["row"] == focused, (where, "Esc 닫기 뒤 초점이 카드 행이 아님", focused, after_esc)
     assert_no_right(page, f"{where} 키보드 닫기")
     if ctx["width"] <= 1099 and page.locator(".ci-left.is-collapsed").count():
         page.locator(".ci-left-toggle").click()
@@ -651,6 +680,36 @@ def wait_visible_orbits(page):
     return 0
 
 
+def assert_tool_fold_buttons(page, where):
+    report = page.evaluate("""() => ['ci-pause', 'ci-zoom-out', 'ci-zoom-in', 'ci-reset'].map(id => {
+      const element = document.querySelector(`[data-testid="${id}"]`);
+      if (!element) return {id, missing: true};
+      const box = element.getBoundingClientRect();
+      const strip = element.closest('.ci-toolstrip')?.getBoundingClientRect() ?? null;
+      const style = getComputedStyle(element);
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return {
+        id,
+        box: [box.left, box.top, box.right, box.bottom].map(value => Math.round(value * 10) / 10),
+        width: box.width, height: box.height,
+        visible: element.checkVisibility({visibilityProperty: true, opacityProperty: true}),
+        display: style.display, disabled: element.disabled,
+        insideStrip: Boolean(strip && box.left >= strip.left - 0.5 && box.right <= strip.right + 0.5 && box.top >= strip.top - 0.5 && box.bottom <= strip.bottom + 0.5),
+        onScreen: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
+        hitSelf: Boolean(hit && (hit === element || element.contains(hit))),
+      };
+    })""")
+    for item in report:
+        assert not item.get("missing"), (where, "도구 띠 단추 없음", item)
+        assert item["display"] != "none" and item["visible"], (where, "도구 띠 단추 숨김", item)
+        assert item["width"] > 0 and item["height"] > 0, (where, "도구 띠 단추 폭 0", item)
+        assert item["onScreen"], (where, "도구 띠 단추 화면 밖", item)
+        assert not item["disabled"] and item["hitSelf"], (where, "도구 띠 단추를 누를 수 없음", item)
+    return report
+
+
 def both_max_99(page, ctx):
     where = f"{ctx['name']}-{ctx['width']}-{ctx['theme']}"
     open_panels(page, ctx)
@@ -664,7 +723,7 @@ def both_max_99(page, ctx):
     page.wait_for_timeout(1200)
     width = ctx["width"]
     float_width = 16 if width <= 1350 else 28
-    budget = width - float_width * 2 - 360
+    budget = width - float_width * 2 - 436
 
     drag_handle(page, "ci-resizer-left", 800)
     left_max = min(720, budget - 420)
@@ -680,8 +739,9 @@ def both_max_99(page, ctx):
     wait_visible_orbits(page)
     seen, metrics = assert_orbits(page, ctx, f"{where} 1단계")
     gap = center_gap(seen, float_width)
-    assert abs(gap - 360) <= 1, (where, "1단계 가운데 폭", gap, h)
+    assert abs(gap - 436) <= 1, (where, "1단계 가운데 폭", gap, h)
     print(f"MEASURE both-max-99 {where} phase1 left={h['left']['now']} right={h['right']['now']} center={gap:.1f} orbits={metrics['orbits']} labels={len(metrics['labels'])}")
+    assert_tool_fold_buttons(page, f"{where} 1단계")
 
     double_click_handle(page, "ci-resizer-left")
     double_click_handle(page, "ci-resizer-right")
@@ -717,8 +777,9 @@ def both_max_99(page, ctx):
     wait_visible_orbits(page)
     seen, metrics = assert_orbits(page, ctx, f"{where} 2단계")
     gap = center_gap(seen, float_width)
-    assert abs(gap - 360) <= 1, (where, "2단계 가운데 폭", gap, h)
+    assert abs(gap - 436) <= 1, (where, "2단계 가운데 폭", gap, h)
     print(f"MEASURE both-max-99 {where} phase2 left={h['left']['now']} right={h['right']['now']} center={gap:.1f} orbits={metrics['orbits']} labels={len(metrics['labels'])}")
+    assert_tool_fold_buttons(page, f"{where} 2단계")
     freeze_scene(page)
     return None
 
@@ -799,7 +860,46 @@ def hidden_return(page, ctx):
     return None
 
 
+GALAXY_PICK_JS = """(id) => {
+  const row = document.querySelector(`[data-testid=ci-ledger] .v3-card-rail-row[data-card-id="${id}"]`);
+  if (!row) return null;
+  const r = row.getBoundingClientRect();
+  const title = row.querySelector('.v3-card-rail-title').getBoundingClientRect();
+  const x = title.left + title.width / 2;
+  const y = title.top + title.height / 2;
+  const hit = document.elementFromPoint(x, y);
+  const heads = [...document.querySelectorAll('[data-testid=ci-ledger] .v3-card-rail-group > h3')]
+    .map(head => head.getBoundingClientRect()).filter(head => head.top < r.bottom && head.bottom > r.top);
+  return {row: [r.top, r.bottom], title: [title.top, title.bottom], titleCenter: [x, y],
+          overlappingHeads: heads.map(head => [head.top, head.bottom]),
+          hitIsRow: Boolean(hit && row.contains(hit)), current: row.getAttribute('aria-current')};
+}"""
+
+
+def galaxy_pick_up(page, ctx):
+    where = f"{ctx['name']}-{ctx['width']}-{ctx['theme']}"
+    open_panels(page, ctx)
+    scroll = """() => {
+      const area = document.querySelector('[data-testid=ci-ledger] .v3-card-rail-scroll [data-slot=scroll-area-viewport]')
+        || document.querySelector('[data-testid=ci-ledger] .v3-card-rail-scroll');
+      if (area) area.scrollTop = area.scrollHeight;
+    }"""
+    page.evaluate(scroll)
+    page.wait_for_timeout(400)
+    P.select_card(page, "desk-2111", 2111)
+    expect(page.locator(CARD_DETAIL)).to_be_visible(timeout=60000)
+    page.wait_for_timeout(900)
+    seen = page.evaluate(GALAXY_PICK_JS, "desk-2111")
+    assert seen, (where, "고른 카드 행 없음")
+    assert seen["current"] == "true", (where, "고른 카드 행 선택 표시", seen)
+    assert seen["hitIsRow"], (where, "고른 행 제목 줄 가운데가 행 밖에 가림", seen)
+    print(f"MEASURE galaxy-pick-up {where} row={seen['row']} title={seen['title']} heads={seen['overlappingHeads']} hitIsRow={seen['hitIsRow']}")
+    freeze_scene(page)
+    return None
+
+
 def card_list_loading(page, ctx):
+    where = f"{ctx['name']}-{ctx['width']}-{ctx['theme']}"
     fake = IndexFake()
     ictx = index_ctx(ctx)
     prepare_page(page, ictx, fake)
@@ -807,24 +907,41 @@ def card_list_loading(page, ctx):
     page.route("**/api/cards?includeCompleted=false*", lambda route: held.append(route))
     page.goto(f"{URL}/constellation", wait_until="domcontentloaded", timeout=120000)
     expect(page.get_by_test_id("ci-loading")).to_be_visible(timeout=60000)
-    state = page.locator('[data-testid="ci-ledger"] .ci-left-state')
-    expect(state).to_be_visible(timeout=30000)
-    assert "불러오는 중" in state.inner_text(), state.inner_text()
+    loading_head = header_report(page)
+    assert loading_head and loading_head["title"] and "카드 목록" in loading_head["title"], (where, "불러오는 중 머리", loading_head)
+    assert loading_head["count"] is None, (where, "불러오는 중 머리 카드 수", loading_head)
+    skeleton = page.locator('[data-testid="ci-ledger"] .ci-left-skeleton')
+    expect(skeleton).to_be_visible(timeout=30000)
+    assert skeleton.locator(".ci-left-skeleton-row").count() >= 1, (where, "왼쪽 뼈대 행 없음")
+    assert page.locator('[data-testid="ci-ledger"] .ci-left-state').count() == 0, (where, "왼쪽에 안내 되풀이")
+    left_text = page.locator('[data-testid="ci-ledger"] .ci-left-list').inner_text()
+    assert "불러오는 중" not in left_text, (where, "왼쪽 칸에 가운데 안내 글", left_text)
+    expect(page.get_by_test_id("ci-loading")).to_be_visible(timeout=30000)
+    assert "불러오는 중" in page.get_by_test_id("ci-loading").inner_text(), (where, "가운데 불러오는 안내")
     assert page.locator(INSPECTOR).count() == 0
     assert page.get_by_test_id("ci-inspector-toggle").is_disabled()
     return None
 
 
 def card_list_error(page, ctx):
+    where = f"{ctx['name']}-{ctx['width']}-{ctx['theme']}"
     fake = IndexFake()
     fake.list_fails = True
     ictx = index_ctx(ctx)
     open_index(page, ictx, fake, labels=False)
-    error = page.locator('[data-testid="ci-ledger"] .v3-persistent-task-list-error')
-    expect(error).to_be_visible(timeout=60000)
-    expect(error).to_contain_text("작업 목록을 불러오지 못했습니다.")
-    retry = error.get_by_role("button", name="다시 시도")
+    error_head = header_report(page)
+    assert error_head and error_head["title"] and "카드 목록" in error_head["title"], (where, "실패 머리", error_head)
+    assert error_head["count"] is None, (where, "실패 머리 카드 수", error_head)
+    assert page.locator('[data-testid="ci-ledger"] .ci-left-state').count() == 0, (where, "왼쪽에 실패 안내 되풀이")
+    assert page.locator('[data-testid="ci-ledger"] .v3-persistent-task-list-error').count() == 0, (where, "왼쪽에 실패 목록 안내")
+    assert page.locator('[data-testid="ci-ledger"] button:visible', has_text="다시 시도").count() == 0, (where, "왼쪽에 다시 시도 단추 되풀이")
+    note_error = page.locator('.ci-canvas-note[role="alert"]')
+    expect(note_error).to_be_visible(timeout=60000)
+    expect(note_error).to_contain_text("카드 목록을 불러오지 못했습니다.")
+    retry = note_error.get_by_role("button", name="다시 시도")
     expect(retry).to_be_visible()
+    visible_retries = page.locator('button:visible', has_text="다시 시도").count()
+    assert visible_retries == 1, (where, "실패 상태 다시 시도 단추 수", visible_retries)
     assert page.locator(INSPECTOR).count() == 0
     assert page.get_by_test_id("ci-inspector-toggle").is_disabled()
     fake.list_fails = False
@@ -832,23 +949,29 @@ def card_list_error(page, ctx):
     expect(page.locator('[data-testid="ci-ledger"] .v3-card-rail-row').first).to_be_visible(timeout=60000)
     fake.list_fails = True
     page.reload(wait_until="domcontentloaded", timeout=120000)
-    error = page.locator('[data-testid="ci-ledger"] .v3-persistent-task-list-error')
-    expect(error).to_be_visible(timeout=60000)
-    expect(error.get_by_role("button", name="다시 시도")).to_be_visible()
+    expect(page.locator('.ci-canvas-note[role="alert"]')).to_be_visible(timeout=60000)
+    expect(page.locator('.ci-canvas-note[role="alert"]').get_by_role("button", name="다시 시도")).to_be_visible()
     return None
 
 
 def card_list_empty(page, ctx):
+    where = f"{ctx['name']}-{ctx['width']}-{ctx['theme']}"
     fake = IndexFake()
     fake.list_mode = "empty"
     ictx = index_ctx(ctx)
     open_index(page, ictx, fake, labels=False)
-    state = page.locator('[data-testid="ci-ledger"] .ci-left-state')
-    expect(state).to_be_visible(timeout=30000)
-    expect(state).to_have_text("카드가 없습니다.")
+    assert page.locator('[data-testid="ci-ledger"] .ci-left-state').count() == 0, (where, "왼쪽에 빈 목록 안내 되풀이")
     assert page.locator('[data-testid="ci-ledger"] .v3-card-rail-group').count() == 0
     assert header_report(page)["count"] == "0", header_report(page)
-    assert_no_right(page, f"{ctx['name']}-{ctx['width']}-{ctx['theme']}")
+    note = page.locator('.ci-canvas-note')
+    expect(note).to_be_visible(timeout=30000)
+    expect(note).to_contain_text("보드에 열린 카드가 없습니다.")
+    retry = note.get_by_role("button", name="다시 시도")
+    expect(retry).to_be_visible()
+    visible_retries = page.locator('button:visible', has_text="다시 시도").count()
+    assert visible_retries == 1, (where, "빈 목록 다시 시도 단추 수", visible_retries)
+    assert page.locator('[data-testid="ci-ledger"] button:visible', has_text="다시 시도").count() == 0, (where, "왼쪽에 다시 시도 단추")
+    assert_no_right(page, where)
     page.wait_for_timeout(500)
     assert_panel_layout(page, ictx)
     return None
@@ -868,6 +991,7 @@ def scenario(probe):
     probe.state("left-collapsed", left_collapsed, widths=[1440, 1024], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("both-max-99", both_max_99, widths=[1920, 1440, 1280], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("hidden-return", hidden_return, widths=[1440], themes=["dark"], allow=PANELS_ALLOW)
+    probe.state("galaxy-pick-up", galaxy_pick_up, widths=[1440], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("card-list-loading", card_list_loading, widths=[1440], themes=["dark"], allow=PANELS_ALLOW)
     probe.state("card-list-error", card_list_error, widths=[1440], themes=["dark"], allow=CARD_LIST_ERROR_ALLOW)
-    probe.state("card-list-empty", card_list_empty, widths=[1440], themes=["dark"], allow=PANELS_ALLOW)
+    probe.state("card-list-empty", card_list_empty, widths=[1440], themes=["dark"], allow=CARD_LIST_NOTE_ALLOW)

@@ -27,7 +27,6 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   onZoomIn(): void;
   onZoomOut(): void;
   onReset(): void;
-  unread: boolean;
 }>(function ConstellationToolStrip({
   stripRef,
   pasLabel,
@@ -48,7 +47,6 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
   onZoomIn,
   onZoomOut,
   onReset,
-  unread,
 }, ref) {
   const { t } = useTranslation();
   const atomUrl = useAtomPublicUrl();
@@ -82,7 +80,6 @@ export const ConstellationToolStrip = forwardRef<HTMLButtonElement, {
       </DashboardIconCap>
       <DashboardIconCap appearance="bare" size="small" label={t("ui.constellationIndex.inspectorToggle")} aria-pressed={inspectorOpen} data-testid="ci-inspector-toggle" disabled={inspectorDisabled} onClick={onToggleInspector}>
         <PanelRight {...iconProps} />
-        {unread && <span className="v3-card-unread-dot" data-testid="ci-unread-dot" role="img" aria-label={t("persistent.rail.unread")} />}
       </DashboardIconCap>
       <span className="ci-toolstrip-rule ci-tool-fold" aria-hidden="true" />
       <DashboardIconCap appearance="bare" size="small" className="ci-tool-fold" label={paused ? t("ui.constellationIndex.resume") : t("ui.constellationIndex.pause")} aria-pressed={paused} data-testid="ci-pause" onClick={onTogglePause}>
