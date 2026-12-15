@@ -314,7 +314,8 @@ def measure_outside(app_l, fake_l):
 
 
 def run(browser, r22_path: Path, keep: bool, stage_name: str = "all", *, gate: bool = False) -> dict:
-    if stage_name == "outside":
+    result = {}
+    if stage_name in ("outside", "all", "record-detail"):
         server, url = P.start_server()
         try:
             page = browser.new_page()
@@ -323,7 +324,10 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all", *, gate: b
             P.select_card(page, *CARDS["L"])
             P.pause(page)
             page.wait_for_timeout(2500)
-            return {"outside": measure_outside(page, fake)}
+            result["outside"] = measure_outside(page, fake)
+            page.close()
+            if stage_name == "outside":
+                return result
         finally:
             server.shutdown()
             server.server_close()
@@ -355,7 +359,7 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all", *, gate: b
                 return {"invalid": "WebGL을 만들지 못했다", "r22_card": r22_no}
         if not r22.evaluate("() => Boolean(window.__r22 && window.__r22.webgl)"):
             return {"invalid": "r22 WebGL을 만들지 못했다", "r22_card": r22_no}
-        result = {"r22_card": r22_no, "r22_sessions": r22_count, "shapes": {}, "r22": {}}
+        result.update(r22_card=r22_no, r22_sessions=r22_count, shapes={}, r22={})
         stage("select R and pause")
         app_r.bring_to_front()
         P.select_card(app_r, *CARDS["R"])
@@ -366,8 +370,6 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all", *, gate: b
         P.select_card(app_l, *CARDS["L"])
         P.pause(app_l)
         app_l.wait_for_timeout(2500)
-        if stage_name in ("all", "record-detail"):
-            result["outside"] = measure_outside(app_l, fake_l)
         if stage_name == "record-detail":
             P.resume(app_r)
             P.resume(app_l)
