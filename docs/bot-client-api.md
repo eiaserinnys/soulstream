@@ -53,10 +53,16 @@ authorization-code flow with PKCE. Discover the issuer at
 The registered `client_name` is shown on the person's consent screen.
 
 Request `conversations`, `cards:read`, `folders:read`, and/or `usage:read` at
-`GET /api/oauth/authorize`. The interaction uses the existing Google dashboard
-login and checks `ALLOWED_EMAIL` again before showing consent. Allowing returns
-the authorization code to the loopback callback; cancelling returns the
-standard `access_denied` error. Exchange the code at `POST /api/oauth/token`
+`GET /api/oauth/authorize` in the user's browser. Soulstream uses the browser's
+dashboard session if the user is already signed in. Otherwise, Soulstream opens
+the dashboard sign-in page, where the user can choose an enabled OpenID Connect
+(OIDC) provider or use the dashboard password if password sign-in is enabled.
+An OIDC sign-in must resolve to a Soulstream account with access. After sign-in,
+the browser resumes the OAuth request and shows the client name and requested
+permissions for the signed-in account.
+
+Allowing returns the authorization code to the loopback callback. Cancelling
+returns the standard `access_denied` error. Exchange the code at `POST /api/oauth/token`
 with the original redirect URI and PKCE verifier. The response contains an
 opaque bearer access token and a rotating refresh token. Access tokens last one
 hour, refresh tokens rotate with a 30-day idle lifetime, and the grant lasts 365
