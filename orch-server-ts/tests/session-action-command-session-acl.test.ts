@@ -279,6 +279,29 @@ describe("session folder ACL on session action, background, and respond routes",
       await app.close();
     }
   });
+
+  it("preserves execute ownership metadata only for a verified service bearer", async () => {
+    const { app, options, executeNew } = createEmailAclApp();
+    try {
+      const provider = options.executeProxyRoutes!.provider;
+      const payload = {
+        prompt: "start",
+        profile: "default",
+        caller_info: { source: "slack", email: "member@example.com", external_agent_id: "bot" },
+      };
+      const service = { headers: { authorization: SERVICE_AUTHORIZATION } } as FastifyRequest;
+      const unverified = { headers: { authorization: "Bearer incorrect" } } as FastifyRequest;
+      await provider.executeNew(payload, service);
+      expect(executeNew).toHaveBeenNthCalledWith(1, payload, service);
+      await provider.executeNew(payload, unverified);
+      expect(executeNew).toHaveBeenNthCalledWith(2, {
+        ...payload, caller_info: { source: "slack" },
+      }, unverified);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("resumes another blocked assigned card after recording a direct message", async () => {
     const current = { id: "current", version: 2, archived: false, status: "running", assignee_kind: "session", assignee_session_id: "owner" };
     const blocked = { id: "blocked", version: 7, archived: false, status: "blocked", blocked_kind: "question", assignee_kind: "session", assignee_session_id: "owner" };

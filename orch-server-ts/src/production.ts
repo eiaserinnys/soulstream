@@ -2100,6 +2100,16 @@ export function buildProductionRouteOptions({
       provider: {
         async executeNew(payload, request) {
           const user = request && await providers.authenticatedUserResolvers.resolveUserOrOAuthEmail(request);
+          if (request && !user) {
+            const bearer = verifyServiceBearerAuthorization(request.headers.authorization, {
+              configuredToken: config.authBearerToken,
+              environment: config.environment,
+              nodeCredentials: null,
+            });
+            if (bearer.ok && !bearer.developmentBypass) {
+              return providers.executeProxyRoutes.provider.executeNew(payload, request);
+            }
+          }
           const { email: _email, external_agent_id: _externalAgent, ...caller } = payload.caller_info;
           if (user && request) {
             try {
