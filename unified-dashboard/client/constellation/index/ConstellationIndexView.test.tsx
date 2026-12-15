@@ -287,9 +287,9 @@ function props(over: Partial<ConstellationIndexViewProps> = {}): ConstellationIn
 
 let view: DomView;
 
-function motionMedia(reduced = false) {
+function motionMedia(reduced = false, narrow = false) {
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: reduced && query.includes("reduced-motion"),
+    matches: (reduced && query.includes("reduced-motion")) || (narrow && query === "(max-width: 1099px)"),
     media: query,
     onchange: null,
     addEventListener: vi.fn(),
@@ -467,6 +467,36 @@ describe("ConstellationIndexView", () => {
     expect(transitions[0]).toMatchObject({ kind: "state", cardId: "card-a", to: "ask" });
   });
 
+  it.each(["←", "Escape"])("좁은 화면에서 %s로 닫으면 목록과 카드 초점이 복원된다", async method => {
+    motionMedia(false, true);
+    await render(<ConstellationIndexView {...props()} />);
+    const row = () => view.container.querySelector<HTMLButtonElement>('.v3-card-rail-row[data-card-id="card-a"]');
+    await act(async () => row()!.click());
+    expect(view.container.querySelector(".ci-left.is-collapsed")).not.toBeNull();
+    if (method === "Escape") await press("Escape");
+    else await act(async () => view.container.querySelector<HTMLButtonElement>('[data-testid="ci-card-close"]')!.click());
+    expect(view.container.querySelector(".ci-left.is-collapsed")).toBeNull();
+    expect(document.activeElement).toBe(row());
+    await act(async () => view.container.querySelector<HTMLButtonElement>(".ci-left-toggle")!.click());
+    await act(async () => view.container.querySelector<HTMLButtonElement>('.labels button[data-i="0"]')!.click());
+    await press("Escape");
+    expect(view.container.querySelector(".ci-left.is-collapsed")).not.toBeNull();
+  });
+
+  it("라벨에서 행으로 바로 이동하면 마지막 mouseleave 뒤에도 행과 별이 점등된다", async () => {
+    await render(<ConstellationIndexView {...props()} />);
+    const label = view.container.querySelector<HTMLElement>('.labels button[data-i="0"]')!;
+    const row = view.container.querySelector<HTMLElement>('.v3-card-rail-row[data-card-id="card-a"]')!;
+    await act(async () => {
+      label.dispatchEvent(new MouseEvent("mouseenter"));
+      for (const type of ["pointerleave", "mouseout", "mouseleave"]) {
+        label.dispatchEvent(new MouseEvent(type, { bubbles: type === "mouseout", relatedTarget: row }));
+      }
+    });
+    expect(row.hasAttribute("data-hot")).toBe(true);
+    expect(label.classList.contains("is-hot")).toBe(true);
+  });
+
   it.each(["label", "row"])("%s 호버는 해당 행과 라벨만 점등한다", async source => {
     await render(<ConstellationIndexView {...props()} />);
     const label = view.container.querySelector<HTMLElement>('.labels button[data-i="0"]')!;
@@ -474,7 +504,7 @@ describe("ConstellationIndexView", () => {
     const target = source === "label" ? label : row;
     for (const hot of [true, false]) {
       await act(async () => {
-        target.dispatchEvent(new MouseEvent(source === "label" ? hot ? "mouseenter" : "mouseleave" : hot ? "mouseover" : "mouseout", { bubbles: true }));
+        target.dispatchEvent(new MouseEvent(source === "label" ? hot ? "mouseenter" : "pointerleave" : hot ? "mouseover" : "mouseout", { bubbles: true }));
       });
       expect(row.hasAttribute("data-hot")).toBe(hot);
       expect(label.classList.contains("is-hot")).toBe(hot);

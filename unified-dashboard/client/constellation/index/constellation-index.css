@@ -35,6 +35,9 @@
 .constellation-index[data-left="false"] {
   --ci-left-w: var(--ci-tool-h);
   --ci-l: calc(var(--ci-float) + var(--ci-tool-h));
+}
+
+.constellation-index[data-left="false"]:not(:has(.ci-card-detail [data-card-chat="column"])) {
   --ci-chat-l: 0px;
 }
 

@@ -1,11 +1,37 @@
 import atexit
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import card2571_panels_probe as panels
-from card2571_index_probe import star_label
+from card2571_index_probe import HOVER_TIP, click_notice, open_notice, star_label, wait_notice
 from playwright.sync_api import expect
+
+
+def check_hot(page, row, number):
+    expect(page.locator(".v3-card-rail-row[data-hot]")).to_have_count(1)
+    expect(row).to_have_attribute("data-hot", "true")
+    expect(page.locator(".constellation-hud .lbl.is-hot")).to_have_count(1)
+    expect(star_label(page, number)).to_have_class(re.compile(r".*\bis-hot\b.*"))
+    expect(page.locator(HOVER_TIP)).to_have_count(0)
+
+
+def dock_bounds(page):
+    dock = page.get_by_test_id("ci-pas-dock")
+    box = dock.bounding_box()
+    left = page.get_by_test_id("ci-ledger").bounding_box()
+    right = page.get_by_test_id("ci-inspector").bounding_box()
+    gap = dock.evaluate("el => parseFloat(getComputedStyle(el).getPropertyValue('--cst-space-2'))")
+    assert left["x"] + left["width"] + gap <= box["x"], (left, box)
+    assert box["x"] + box["width"] <= right["x"] - gap, (box, right)
+    hits = dock.locator('[data-slot="chat-composer-anchor"] button').evaluate_all("""buttons =>
+      buttons.filter(b => b.checkVisibility()).map(b => {
+        const r = b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })""")
+    print("DOCK", page.viewport_size["width"], box, hits, flush=True)
+    assert hits == [True, True, True], hits
 
 
 def hover(page, ctx):
@@ -15,16 +41,28 @@ def hover(page, ctx):
     label.hover()
     expect(row).to_have_attribute("data-hot", "true")
     page.wait_for_timeout(250)
+    other = panels.card_row(page, "desk-2111")
+    other.hover()
+    check_hot(page, other, "#2111")
+    label.hover()
+    expect(row).to_have_attribute("data-hot", "true")
+    page.mouse.move(4, 4)
+    expect(page.locator(".v3-card-rail-row[data-hot], .lbl.is-hot")).to_have_count(0)
+    label.hover()
     color = row.evaluate("el => getComputedStyle(el).backgroundColor")
     row.click()
     page.mouse.move(5, 5)
     page.wait_for_timeout(300)
     assert color == row.evaluate("el => getComputedStyle(el).backgroundColor")
+    star_label(page, "#2105").hover()
+    same = panels.card_row(page, "desk-2105")
+    same.hover()
+    check_hot(page, same, "#2105")
     page.locator("[data-card-close]").click()
     expect(page.locator(panels.CARD_DETAIL)).to_have_count(0)
     star_label(page).hover()
-    page.wait_for_timeout(300)
-    expect(row).to_have_attribute("data-hot", "true")
+    other.hover()
+    check_hot(page, other, "#2111")
 
 
 def chat(page, ctx):
@@ -34,11 +72,18 @@ def chat(page, ctx):
     toggle = page.locator("[data-chronicle-tree-toggle]").first
     toggle.click(timeout=30000)
     row = page.locator("[data-chronicle-session]").first
+    held = []
+    if ctx["name"] == "history":
+        page.route(f"**/sessions/{panels.CARD_SESSION}/timeline*", lambda route: held.append(route))
     before = detail.bounding_box()
     row.click()
     pane = page.get_by_test_id("v3-card-session-chat")
     field = pane.locator("textarea").last
-    expect(field).to_be_focused(timeout=15000)
+    if ctx["name"] == "history":
+        expect(pane.locator(".v3-frame-loading-label").first).to_be_visible(timeout=15000)
+        assert held
+    else:
+        expect(field).to_be_focused(timeout=15000)
     page.wait_for_timeout(350)
     box = pane.bounding_box()
     width = ctx["width"]
@@ -52,6 +97,8 @@ def chat(page, ctx):
         expect(page.locator(".constellation-index")).to_have_attribute("data-left", "true" if width == 1920 else "false")
     else:
         expect(page.locator('[data-card-chat="cover"]')).to_be_visible()
+    if ctx["name"] == "focus" and width >= 1440:
+        dock_bounds(page)
     if ctx["name"] in ("keys", "resize"):
         return row, field
 
@@ -77,12 +124,57 @@ def resize(page, ctx):
     assert scroll.evaluate("el => el.scrollTop") == top
 
 
+def expanded(page, ctx):
+    chat(page, ctx)
+    dock = page.get_by_test_id("ci-pas-dock")
+    dock.locator("textarea").last.click()
+    expect(dock).to_have_attribute("data-expanded", "true")
+    dock_bounds(page)
+
+
+def close_card(page, ctx):
+    panels.open_index(page, panels.index_ctx(ctx), panels.IndexFake())
+    for method in ["Escape", "back"]:
+        panels.card_row(page, panels.TARGET_CARD).click()
+        close = page.locator("[data-card-close]")
+        expect(close).to_be_visible()
+        if ctx["width"] > 1024:
+            page.locator("[data-chronicle-tree-toggle]").first.click()
+            page.locator("[data-chronicle-session]").first.click()
+            expect(page.locator('[data-card-chat="column"]')).to_be_visible()
+        expect(page.locator(".ci-left.is-collapsed")).to_be_visible()
+        if method == "back":
+            close.click()
+        else:
+            page.keyboard.press("Escape")
+            if ctx["width"] > 1024:
+                expect(page.get_by_test_id("v3-card-session-chat")).to_have_count(0)
+                page.keyboard.press("Escape")
+        expect(page.locator(panels.CARD_DETAIL)).to_have_count(0)
+        expect(page.locator(".ci-left.is-collapsed")).to_have_count(0)
+        expect(page.locator(f'.v3-card-rail-row[data-card-id="{panels.TARGET_CARD}"]')).to_be_focused()
+        page.mouse.move(4, 4)
+
+
+def notice(page, ctx):
+    fake = panels.IndexFake()
+    fake.hold_lookup = True
+    open_notice(page, panels.index_ctx(ctx), fake)
+    wait_notice(page, index=1)
+    click_notice(page, index=1)
+    expect(page.locator('[data-notice-status="loading"]')).to_be_visible()
+    expect(page.locator(".ci-left.is-collapsed")).to_be_visible()
+    assert page.get_by_test_id("ci-ledger").bounding_box()["width"] == 42
+
+
 def scenario(probe):
     panels.SERVER, panels.URL = panels.P.start_server()
     atexit.register(lambda: (panels.SERVER.shutdown(), panels.SERVER.server_close()))
     probe.context_options(locale="ko-KR", reduced_motion="reduce")
     for name, action, widths in [
-        ("hover", hover, [1920]), ("focus", chat, [1920, 1440, 1280]),
+        ("hover", hover, [1920]), ("focus", chat, [1920, 1600, 1440, 1280]),
+        ("history", chat, [1920, 1440]), ("expanded", expanded, [1440]),
+        ("closed", close_card, [1024, 1440, 1600]), ("notice", notice, [1024]),
         ("minimum", chat, [1024]), ("keys", keys, [1024]), ("resize", resize, [1920]),
     ]:
         probe.state(name, action, widths=widths, themes=["dark"], allow=panels.PANELS_ALLOW)

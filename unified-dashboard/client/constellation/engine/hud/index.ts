@@ -116,11 +116,11 @@ export class Hud implements HudState {
     const report = (event: MouseEvent) => this.options.onHover?.(...enter(), event.clientX, event.clientY);
     b.onmouseenter = report;
     b.onpointermove = report;
-    b.onmouseleave = () => {
+    b.addEventListener("pointerleave", () => {
       this.hotMoon = -1;
       this.hover = -1;
       this.options.onHover?.(-1, null);
-    };
+    });
   }
 
   setModels(models: SystemModel[], states: ConstellationState[]): void {

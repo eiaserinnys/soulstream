@@ -205,21 +205,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     onConnectionError,
   });
 
-  const panels = useConstellationPanelResize(inspectorOpen, manual, chatWidth, keepLeft);
-  const leftCollapsed = panels.collapsed || (inspectorOpen && window.matchMedia(NARROW_LAYOUT).matches);
-  const toggleLeft = useCallback(() => {
-    if (!leftCollapsed) {
-      setLeftCollapsed(true);
-      return;
-    }
-    if (inspectorOpen && window.matchMedia(NARROW_LAYOUT).matches) {
-      setInspectorOpen(false);
-      clearSelection();
-    }
-    setKeepLeft(chatWidth !== null);
-    setLeftCollapsed(false);
-  }, [clearSelection, inspectorOpen, leftCollapsed, chatWidth]);
-
   const desk = useCardDeskList(email, selectedCardId, selectCard);
   const { unread: taskListUnread } = usePersistentSessionUnread({
     membership: desk.membership,
@@ -240,6 +225,24 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     onOpen: (selection) => selectSession(selection.sessionId, selection.cardId, selection.summary),
     focusAfterDismiss: () => canvasRef.current?.focus({ preventScroll: true }),
   });
+
+  const hasRightContent = Boolean(selectedCardId || selectedSessionId || pasSelected || files.open);
+  const rightPaneOpen = inspectorOpen && hasRightContent;
+  const rightOpen = rightPaneOpen || Boolean(notice.feedback);
+  const panels = useConstellationPanelResize(rightOpen, manual, rightPaneOpen && selectedCardId ? chatWidth : null, keepLeft);
+  const leftCollapsed = panels.collapsed || (rightOpen && window.matchMedia(NARROW_LAYOUT).matches);
+  const toggleLeft = useCallback(() => {
+    if (!leftCollapsed) {
+      setLeftCollapsed(true);
+      return;
+    }
+    if (rightOpen && window.matchMedia(NARROW_LAYOUT).matches) {
+      setInspectorOpen(false);
+      clearSelection();
+    }
+    setKeepLeft(chatWidth !== null);
+    setLeftCollapsed(false);
+  }, [clearSelection, rightOpen, leftCollapsed, chatWidth]);
 
   const onEngineSelect = useCallback((target: SpotlightTarget) => {
     if (target.pas) {
@@ -357,9 +360,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
 
   if (isMobile) return <ConstellationMobile />;
 
-  const hasRightContent = Boolean(selectedCardId || selectedSessionId || pasSelected || files.open);
-  const rightPaneOpen = inspectorOpen && hasRightContent;
-  const rightOpen = rightPaneOpen || Boolean(notice.feedback);
   const filesVisible = rightPaneOpen && files.open && !selectedCardId && !selectedSessionId && !pasSelected;
   const closeCard = () => {
     if (selectedCardId) pendingCardFocus.current = selectedCardId;
