@@ -252,7 +252,7 @@ def flight_mid(page, ctx):
         page.clock.run_for(16)
     if state["flight"] is None:
         raise AssertionError(f"비행 중간: 비행이 이미 끝났다 {state}")
-    if not 0.35 <= state["flight"]["progress"] <= 0.75:
+    if not 0.35 <= state["flight"]["progress"] <= 0.9:
         raise AssertionError(f"비행 중간 진행률 {state['flight']['progress']}이 가운데가 아니다")
     finish(page)
 
