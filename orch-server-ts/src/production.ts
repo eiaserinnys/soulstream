@@ -1,6 +1,5 @@
 import { createTurnAccess, requireTurn } from "./session/turn_access.js";
 import { ExecuteProxyRouteError } from "./execute/execute_proxy_routes.js";
-import { SessionResourceAccessError } from "./session/session_resource_access.js";
 import { InstallationSettings } from "./settings/installation_settings.js";
 import { ModelCatalogSettings } from "./settings/model_catalog_settings.js";
 import { isDirectHumanSessionInput, recordDirectHumanSessionInput } from "./cards/card_human_session_input.js";
@@ -51,7 +50,7 @@ import { createApp, type CreateAppOptions } from "./app.js";
 import { FlatFolderContentHost } from "./board/flat_folder_content_host.js";
 import { MarkdownDocumentService } from "./board/markdown_document_service.js";
 import { SessionFolderMoveRepository } from "./session/session_folder_move_repository.js";
-import type { SessionRequestAccessGuard } from "./session/session_resource_access.js";
+import { SessionResourceAccessError, type SessionRequestAccessGuard } from "./session/session_resource_access.js";
 import { SessionFolderMoveService } from "./session/session_folder_move_service.js";
 import { broadcastCatalogDelta } from "./runtime/catalog_delta_broadcaster.js";
 import { PageRepository } from "./page/page_repository.js";
@@ -2104,9 +2103,9 @@ export function buildProductionRouteOptions({
             const bearer = verifyServiceBearerAuthorization(request.headers.authorization, {
               configuredToken: config.authBearerToken,
               environment: config.environment,
-              nodeCredentials: null,
+              nodeCredentials,
             });
-            if (bearer.ok && !bearer.developmentBypass) {
+            if (bearer.ok && !bearer.developmentBypass && !bearer.principal) {
               return providers.executeProxyRoutes.provider.executeNew(payload, request);
             }
           }

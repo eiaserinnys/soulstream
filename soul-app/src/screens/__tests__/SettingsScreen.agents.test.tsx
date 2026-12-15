@@ -126,17 +126,18 @@ test('관리자에게만 「에이전트」 항목이 보이고, 고르면 개�
 
 test('백엔드만 바꿔 저장하면 나머지 칸이 읽은 값 그대로 실리고, 「미설정」으로 바꾼 칸은 null이다', async () => {
   let version = 7;
+  routes[`GET ${PROFILE_PATH}`] = () => ({ body: profile({ allow_host_and_knowledge: true }) });
   routes[`PUT ${PROFILE_PATH}`] = body => ({ body: profile({ ...body, version: ++version }) });
   const screen = await openAgent();
   await press(screen, 'settings-segment-agent-tab-execution');
   await pressLabel(screen, '백엔드: claude');
   await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'codex' })); });
   await press(screen, 'settings-scope-save');
-  expect(writes()).toEqual([{ method: 'PUT', path: PROFILE_PATH, body: savedBody({ backend: 'codex' }) }]);
+  expect(writes()).toEqual([{ method: 'PUT', path: PROFILE_PATH, body: savedBody({ backend: 'codex', allow_host_and_knowledge: true }) }]);
 
   await press(screen, 'settings-segment-agent-context-scope-unset');
   await press(screen, 'settings-scope-save');
-  expect(writes()[1].body).toEqual(savedBody({ backend: 'codex', context_scope: null, expected_version: 8 }));
+  expect(writes()[1].body).toEqual(savedBody({ backend: 'codex', context_scope: null, allow_host_and_knowledge: true, expected_version: 8 }));
 });
 
 test('새로 만들기에서 ID나 이름이 비면 요청 없이 문구가 보이고, 채우면 expected_version null로 PUT 한다', async () => {
