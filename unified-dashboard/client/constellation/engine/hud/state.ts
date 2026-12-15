@@ -127,7 +127,7 @@ export function readout(button: HTMLElement, s: SessionSnapshot, heading: string
   const block = el("span", button, "readout", "");
   const head = el("span", block, "", "");
   el("em", head, s.status, statusOf(s, text));
-  if (role !== "owner") el("i", head, "", roleText(role, text));
+  if (role === "moon") el("i", head, "", roleText(role, text));
   el("b", head, "", heading || sessionName(s));
   el("span", block, "who", sessionMeta(s));
   el("span", block, "last", s.message);
@@ -158,7 +158,7 @@ export function refreshReadout(button: HTMLElement, s: SessionSnapshot, heading:
   }
   const roleLabel = roleText(role, text);
   const roleMark = head?.querySelector("i");
-  if (role === "owner") roleMark?.remove();
+  if (role !== "moon") roleMark?.remove();
   else if (roleMark) writeText(roleMark, roleLabel);
   else {
     const label = document.createElement("i");
