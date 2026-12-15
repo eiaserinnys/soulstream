@@ -165,6 +165,57 @@ function inputIsClosed(
     && compareEventIds(fact.event_id, previous.event_id) > 0);
 }
 
+type FallbackTokens = {
+  input_total: number;
+  output_total: number;
+  total_tokens: number;
+  cache_read: number;
+  cache_write: number;
+};
+
+function nonNegativeInteger(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function fallbackUsageTokens(usage: Record<string, unknown>): FallbackTokens | null {
+  const inputTokens = nonNegativeInteger(usage.input_tokens);
+  const outputTokens = nonNegativeInteger(usage.output_tokens);
+  const cacheRead = Object.prototype.hasOwnProperty.call(usage, "cache_read_input_tokens")
+    ? nonNegativeInteger(usage.cache_read_input_tokens)
+    : 0;
+  const cacheWrite = Object.prototype.hasOwnProperty.call(usage, "cache_creation_input_tokens")
+    ? nonNegativeInteger(usage.cache_creation_input_tokens)
+    : 0;
+  if (inputTokens === null || outputTokens === null || cacheRead === null || cacheWrite === null) {
+    return null;
+  }
+  const inputTotal = inputTokens + cacheRead + cacheWrite;
+  return {
+    input_total: inputTotal,
+    output_total: outputTokens,
+    total_tokens: inputTotal + outputTokens,
+    cache_read: cacheRead,
+    cache_write: cacheWrite,
+  };
+}
+
+function legacyCompleteFallbackTokens(
+  group: UsageEventGroup,
+  previousComplete: UsageEventGroup | undefined,
+  candidates: readonly FactDraft[],
+): FallbackTokens | null {
+  let selected: FactDraft | null = null;
+  for (const fact of candidates) {
+    if (fact.fact_kind !== "usage" || fact.candidate_type !== "success_result"
+      || fact.session_id !== group.sessionId || fact.quality.includes("identity_conflict")) continue;
+    if (compareEventIds(fact.event_id, group.eventId) >= 0) continue;
+    if (previousComplete && compareEventIds(fact.event_id, previousComplete.eventId) <= 0) continue;
+    if (selected === null || compareEventIds(fact.event_id, selected.event_id) > 0) selected = fact;
+  }
+  const usage = selected?.raw_numeric?.usage;
+  return isRecord(usage) ? fallbackUsageTokens(usage) : null;
+}
+
 function selectionSort(left: CanonicalUsageSelection, right: CanonicalUsageSelection): number {
   return compareText(left.sessionId, right.sessionId)
     || compareText(left.accountingKey ?? "", right.accountingKey ?? "")
@@ -222,9 +273,41 @@ export function selectCanonicalUsageCandidates(
   }
 
   const validLegacy = legacy.filter((group) => group.candidateType !== null);
+  const legacyCompletesBySession = new Map<string, UsageEventGroup[]>();
+  for (const group of validLegacy) {
+    if (group.candidateType !== "complete") continue;
+    const list = legacyCompletesBySession.get(group.sessionId) ?? [];
+    list.push(group);
+    legacyCompletesBySession.set(group.sessionId, list);
+  }
   for (const group of validLegacy) {
     if (group.candidateType !== "complete") continue;
     const chosen = selectedRepresentation(group, catalog);
+    const aggregate = group.facts.find((fact) => fact.representation === "aggregate");
+    if (chosen.representation === "aggregate" && aggregate
+      && aggregate.input_total === null && aggregate.output_total === null) {
+      const previous = (legacyCompletesBySession.get(group.sessionId) ?? [])
+        .filter((other) => compareEventIds(other.eventId, group.eventId) < 0)
+        .sort((left, right) => compareEventIds(right.eventId, left.eventId))[0];
+      const tokens = legacyCompleteFallbackTokens(group, previous, candidates);
+      if (tokens !== null) {
+        const selected = chosen.facts[0]!;
+        const filled = { ...selected, ...tokens };
+        chosen.facts = [chosen.quality.includes("model_breakdown_unverified")
+          ? {
+            ...filled,
+            ...priceNormalizedUsage(catalog, {
+              input_total: filled.input_total,
+              output_total: filled.output_total,
+              total_tokens: filled.total_tokens,
+              cache_read: filled.cache_read,
+              cache_write: filled.cache_write,
+              reasoning_output: filled.reasoning_output,
+            }, selected.provider, null),
+          }
+          : filled];
+      }
+    }
     selections.push(makeSelection(group, "owned", group.eventId, group.eventId, chosen.facts, chosen.representation, chosen.quality));
   }
 

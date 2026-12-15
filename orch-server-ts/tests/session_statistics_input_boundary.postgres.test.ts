@@ -207,6 +207,67 @@ describePostgres("session statistics input boundary mapping", () => {
     expect(rows.some((row) => row.missing_identity === "input:i-future")).toBe(true);
   });
 
+  it("fills missing keyless complete tokens from the preceding success result of the same turn", async () => {
+    const sessionId = "input-boundary-legacy-result-fallback";
+    await seedSession(sessionId);
+    const claudeUsage = (inputTokens: number, cacheRead: number, cacheWrite: number, outputTokens: number) => ({
+      input_tokens: inputTokens,
+      cache_read_input_tokens: cacheRead,
+      cache_creation_input_tokens: cacheWrite,
+      output_tokens: outputTokens,
+    });
+    await seedUsage(sessionId, 10, {
+      candidateType: "success_result", accountingKey: null, inputId: null,
+      representation: "diagnostic", inputTotal: null, outputTotal: null, totalTokens: null,
+      rawNumeric: { usage: claudeUsage(10, 3, 2, 5) },
+    });
+    await seedUsage(sessionId, 11, {
+      candidateType: "complete", accountingKey: null, inputId: null,
+      inputTotal: null, outputTotal: null, totalTokens: null,
+    });
+    await seedUsage(sessionId, 20, {
+      candidateType: "success_result", accountingKey: null, inputId: null,
+      representation: "diagnostic", inputTotal: null, outputTotal: null, totalTokens: null,
+      rawNumeric: { usage: claudeUsage(20, 4, 1, 6) },
+    });
+    await seedUsage(sessionId, 21, {
+      candidateType: "complete", accountingKey: null, inputId: null,
+      inputTotal: 25, outputTotal: 6, totalTokens: 31, cacheRead: 4, cacheWrite: 1,
+    });
+    await seedUsage(sessionId, 30, {
+      candidateType: "success_result", accountingKey: null, inputId: null,
+      representation: "diagnostic", inputTotal: null, outputTotal: null, totalTokens: null,
+      rawNumeric: { usage: claudeUsage(7, 1, 0, 3) },
+    });
+    await seedUsage(sessionId, 31, {
+      candidateType: "complete", accountingKey: null, inputId: null,
+      inputTotal: null, outputTotal: null, totalTokens: null,
+    });
+    await seedUsage(sessionId, 40, {
+      candidateType: "success_result", accountingKey: null, inputId: null,
+      representation: "diagnostic", inputTotal: null, outputTotal: null, totalTokens: null,
+      rawNumeric: { usage: claudeUsage(100, 10, 5, 50) },
+    });
+
+    const rows = await readRows(sessionId);
+    const owned = rows.filter((row) => row.row_kind === "usage" && row.state === "owned");
+    expect(owned.map((row) => ({
+      owner_event_id: String(row.owner_event_id),
+      input_total: row.fact?.input_total,
+      output_total: row.fact?.output_total,
+      total_tokens: row.fact?.total_tokens,
+      cache_read: row.fact?.cache_read,
+      cache_write: row.fact?.cache_write,
+    }))).toEqual([
+      { owner_event_id: "11", input_total: 15, output_total: 5, total_tokens: 20, cache_read: 3, cache_write: 2 },
+      { owner_event_id: "21", input_total: 25, output_total: 6, total_tokens: 31, cache_read: 4, cache_write: 1 },
+      { owner_event_id: "31", input_total: 8, output_total: 3, total_tokens: 11, cache_read: 1, cache_write: 0 },
+    ]);
+    expect(rows.some((row) => row.row_kind === "usage"
+      && String(row.owner_event_id ?? row.candidate_event_id ?? row.selection_event_id) === "40")).toBe(false);
+    expect(rows.some((row) => row.fact?.input_total === 115 || row.fact?.output_total === 50)).toBe(false);
+  });
+
   async function readRows(sessionId: string) {
     return await sql.begin(async (transaction) => createCanonicalSessionStatisticsFacts(
       transaction as unknown as EventIngressQuerySql,
@@ -246,21 +307,37 @@ describePostgres("session statistics input boundary mapping", () => {
     eventId: number,
     fields: {
       candidateType: "complete" | "success_result";
-      accountingKey: string;
+      accountingKey: string | null;
       inputId: string | null;
+      representation?: "aggregate" | "diagnostic";
+      inputTotal?: number | null;
+      outputTotal?: number | null;
+      totalTokens?: number | null;
+      cacheRead?: number | null;
+      cacheWrite?: number | null;
+      rawNumeric?: Record<string, unknown> | null;
     },
   ): Promise<void> {
     const eventType = fields.candidateType === "complete" ? "complete" : "result";
+    const partKey = fields.representation === "diagnostic" ? "usage:diagnostic" : "usage:aggregate";
     await seedEvent(sessionId, eventId, eventType);
     await sql`
       INSERT INTO session_statistics_facts (
         session_id, event_id, part_key, fact_kind, recorded_at, source_event_type,
         normalization_version, accounting_key, input_id, candidate_type, provider,
-        quality, representation, input_total, output_total, total_tokens
+        quality, representation, input_total, output_total, total_tokens,
+        cache_read, cache_write, raw_numeric
       ) VALUES (
-        ${sessionId}, ${eventId}, 'usage:aggregate', 'usage', ${RECORDED_AT}, ${eventType},
+        ${sessionId}, ${eventId}, ${partKey}, 'usage', ${RECORDED_AT}, ${eventType},
         1, ${fields.accountingKey}, ${fields.inputId}, ${fields.candidateType}, 'codex',
-        '[]'::jsonb, 'aggregate', 10, 5, 15
+        '[]'::jsonb, ${fields.representation ?? "aggregate"},
+        ${fields.inputTotal === undefined ? 10 : fields.inputTotal},
+        ${fields.outputTotal === undefined ? 5 : fields.outputTotal},
+        ${fields.totalTokens === undefined ? 15 : fields.totalTokens},
+        ${fields.cacheRead === undefined ? null : fields.cacheRead},
+        ${fields.cacheWrite === undefined ? null : fields.cacheWrite},
+        ${fields.rawNumeric === undefined || fields.rawNumeric === null
+          ? null : sql.json(fields.rawNumeric as Parameters<typeof sql.json>[0])}
       )
     `;
   }

@@ -107,8 +107,8 @@ describe("session statistics daily rollups", () => {
     expect(buildDailyDay(dated, states(input), "2026-10-19", CATALOG)).toEqual(buildDay(dated, "2026-10-19", CATALOG));
   });
 
-  it("uses daily aggregation version 4", () => {
-    expect(SESSION_STATISTICS_DAILY_AGGREGATION_VERSION).toBe(4);
+  it("uses daily aggregation version 5", () => {
+    expect(SESSION_STATISTICS_DAILY_AGGREGATION_VERSION).toBe(5);
   });
   it("records the known cross-midnight difference in missing counts and series field partials", () => {
     const firstDate = "2026-10-19T12:00:00Z";
