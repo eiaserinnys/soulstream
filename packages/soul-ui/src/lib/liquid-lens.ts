@@ -270,12 +270,17 @@ export function useLiquidLens(
     const element = ref.current;
     if (!element || typeof window === "undefined") return undefined;
 
+    if (options.enabled === false) {
+      cleanupLiquidLens(element);
+      return;
+    }
+
     let timeout: number | null = null;
     const media = getReducedTransparencyMatcher();
 
     const run = () => {
       timeout = null;
-      if (options.enabled === false || prefersReducedTransparency() || !isChromiumLensRuntime()) {
+      if (prefersReducedTransparency() || !isChromiumLensRuntime()) {
         cleanupLiquidLens(element);
         return;
       }

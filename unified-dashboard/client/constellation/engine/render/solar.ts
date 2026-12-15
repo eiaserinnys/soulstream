@@ -14,7 +14,9 @@ export interface Solar {
 export function createSolar(gl: WebGL2RenderingContext): Solar {
   const program = createProgram(gl, SOLAR_FRAGMENT, SOLAR_VERTEX);
   const mesh: Mesh = createMesh(gl, 12);
-  let segments: Segment[] = [];
+  const indices = gl.createBuffer();
+  let layout: Segment[] = [];
+  let indexCount = 0;
   let sprites: number[] = [];
   let first = 0;
   let count = 0;
@@ -25,7 +27,7 @@ export function createSolar(gl: WebGL2RenderingContext): Solar {
   function prepare(frame: SceneFrame) {
     const lines: number[] = [];
     sprites = [];
-    segments = [];
+    const segments: Segment[] = [];
     const loop = (vertices: number[][], col: number[], front: boolean) => {
       segments.push([lines.length / 12, vertices.length]);
       for (const v of vertices) lines.push(...v, front ? -1 : 1, ...col, 0, 0, 0, 0, 0);
@@ -76,6 +78,19 @@ export function createSolar(gl: WebGL2RenderingContext): Solar {
     first = lines.length / 12;
     count = sprites.length / 12;
     mesh.bind(lines.concat(sprites));
+    if (segments.length === layout.length && segments.every(([start, length], i) =>
+      start === layout[i]![0] && length === layout[i]![1])) return;
+    layout = segments;
+    indexCount = segments.length ? first + segments.length - 1 : 0;
+    if (!indexCount) return;
+    const elements = new Uint32Array(indexCount);
+    let cursor = 0;
+    for (const [start, length] of segments) {
+      if (cursor) elements[cursor++] = 0xffffffff;
+      for (let i = 0; i < length; i++) elements[cursor++] = start + i;
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, elements, gl.STATIC_DRAW);
   }
 
   return {
@@ -87,12 +102,13 @@ export function createSolar(gl: WebGL2RenderingContext): Solar {
       mesh.bind();
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      for (const [start, vertexCount] of segments) gl.drawArrays(gl.LINE_STRIP, start, vertexCount);
+      if (indexCount) gl.drawElements(gl.LINE_STRIP, indexCount, gl.UNSIGNED_INT, 0);
       gl.drawArrays(gl.POINTS, first, count);
       gl.bindVertexArray(null);
     },
     dispose() {
       program.dispose();
+      gl.deleteBuffer(indices);
       mesh.dispose();
     },
   };

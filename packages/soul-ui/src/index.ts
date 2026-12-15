@@ -16,6 +16,7 @@ export * from "./hooks";
 export { registerBrowserNoticeOpener, openBrowserNoticeTarget, useBrowserNoticeOpener } from "./hooks/browser-notices";
 export type { BrowserNoticeOpener, BrowserNoticeTarget } from "./hooks/browser-notices";
 export * from "./components";
+export { LiquidLensEnabled } from "./components/DashboardIconCap";
 export * from "./folder-status";
 export * from "./page";
 export * from "./pending-mutation-registry";
