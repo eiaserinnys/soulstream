@@ -1,5 +1,5 @@
-import { memo, useSyncExternalStore, type ComponentType } from "react";
-import type { Components, MarkdownProps } from "@pierre/words/react";
+import { memo } from "react";
+import { Markdown as WordsMarkdown, type Components } from "@pierre/words/react";
 import { cn } from "../../lib/cn";
 import {
   markdownBlockAttribute,
@@ -21,10 +21,6 @@ import {
   markdownParagraphClass,
   markdownPlainBodyClass,
   markdownRuleClass,
-  markdownStreamingCursorClass,
-  markdownStreamingFallbackBodyClass,
-  markdownStreamingFallbackManuscriptTextClass,
-  markdownStreamingFallbackTextClass,
   markdownStrongClass,
   markdownTableClass,
   markdownTableCellClass,
@@ -36,46 +32,6 @@ import {
   defaultAnchorClass,
 } from "../markdown-classes";
 import { applyStreamingHardBreaks } from "./streaming-markdown-breaks";
-
-type WordsMarkdownComponent = ComponentType<MarkdownProps>;
-
-let wordsMarkdown: WordsMarkdownComponent | null = null;
-let loadPromise: Promise<WordsMarkdownComponent | null> | null = null;
-const listeners = new Set<() => void>();
-
-/** words 모듈을 미리 받아 둔다. 채팅 모듈이 올라올 때 한 번 부르면 된다. */
-export function preloadStreamingMarkdown(): Promise<WordsMarkdownComponent | null> {
-  if (loadPromise !== null) return loadPromise;
-  loadPromise = import("@pierre/words/react")
-    .then((module) => {
-      wordsMarkdown = module.Markdown as WordsMarkdownComponent;
-      for (const listener of [...listeners]) listener();
-      return wordsMarkdown;
-    })
-    .catch((error: unknown) => {
-      // 스트리밍은 평문으로 이어 간다. 다음 장착에서 다시 시도할 수 있게 약속을 비운다.
-      loadPromise = null;
-      console.warn("스트리밍 마크다운 모듈을 불러오지 못해 평문으로 보여줍니다.", error); // i18n-ignore: 개발자 콘솔 경고
-      return null;
-    });
-  return loadPromise;
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function getSnapshot(): WordsMarkdownComponent | null {
-  return wordsMarkdown;
-}
-
-// SSR에도 같은 값을 준다. 브라우저 첫 렌더에서 이미 받아 두었으면 바로 마크다운으로 그린다.
-function getServerSnapshot(): WordsMarkdownComponent | null {
-  return wordsMarkdown;
-}
 
 function addAttributes(html: string, attributes: string): string {
   return html.replace(/^<([a-z][a-z0-9-]*)/, `<$1 ${attributes}`);
@@ -138,24 +94,6 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({
   content: string;
   manuscript?: boolean;
 }) {
-  const WordsMarkdown = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-
-  if (WordsMarkdown === null) {
-    // words 모듈을 받기 전에 스트리밍이 오면 그 사이만 지금 평문을 쓴다.
-    return (
-      <div
-        data-slot="chat-body"
-        className={cn(
-          markdownStreamingFallbackBodyClass,
-          manuscript ? markdownStreamingFallbackManuscriptTextClass : markdownStreamingFallbackTextClass,
-        )}
-      >
-        {content}
-        <span className={markdownStreamingCursorClass} aria-hidden="true" />
-      </div>
-    );
-  }
-
   return (
     <div
       data-slot="chat-body"

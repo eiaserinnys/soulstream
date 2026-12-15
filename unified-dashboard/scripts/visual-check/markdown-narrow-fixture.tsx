@@ -6,6 +6,8 @@ import "../../client/v3/v3-visual-system.css";
 import "../../client/v3/v3-cards.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { I18nextProvider, setI18n } from "react-i18next";
+import { createI18n } from "@soulstream/i18n";
 import { AttachmentViewer } from "@seosoyoung/soul-ui/components/AttachmentViewer";
 import { MarkdownContent } from "@seosoyoung/soul-ui/components/MarkdownContent";
 import { AssistantMessage } from "@seosoyoung/soul-ui/components/chat/AssistantMessage";
@@ -332,4 +334,10 @@ function Fixture() {
   return <div>알 수 없는 표본</div>;
 }
 
-createRoot(document.getElementById("root")!).render(<Fixture />);
+const i18n = createI18n("ko");
+setI18n(i18n);
+createRoot(document.getElementById("root")!).render(
+  <I18nextProvider i18n={i18n}>
+    <Fixture />
+  </I18nextProvider>,
+);

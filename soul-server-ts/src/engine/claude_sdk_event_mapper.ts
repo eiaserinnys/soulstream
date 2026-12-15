@@ -26,6 +26,7 @@ import {
   userMessageText,
 } from "./claude_sdk_event_mapper_helpers.js";
 import { makeModeEventsFromToolUse } from "./claude_sdk_tool_event_mapper.js";
+import { ClaudeSdkLiveTextMapper } from "./claude_sdk_live_text_mapper.js";
 import {
   asNumber,
   asString,
@@ -39,6 +40,7 @@ export type ModelCatalogGetter = () => ModelCatalogConfig;
 export class ClaudeSdkEventMapper {
   private readonly runtimeState: ClaudeRuntimeState;
   private readonly toolNamesById = new Map<string, string>();
+  private readonly liveText = new ClaudeSdkLiveTextMapper();
   private readonly parentIngressScopes = new ClaudeParentIngressScopeTracker();
   private readonly emittedToolResultIds = new Set<string>();
   private readonly interceptedScheduleToolUseIds = new Set<string>();
@@ -65,6 +67,7 @@ export class ClaudeSdkEventMapper {
 
   clearPerRunState(): void {
     this.toolNamesById.clear();
+    this.liveText.clear();
     this.parentIngressScopes.clear();
     this.emittedToolResultIds.clear();
     this.emittedSubagentStartIds.clear();
@@ -132,10 +135,16 @@ export class ClaudeSdkEventMapper {
         break;
       case "rate_limit_event":
         return this.mapRateLimit(msg);
+      case "stream_event":
+        return this.mapStreamEvent(msg);
       default:
         return [];
     }
     return this.withSdkMessageDedupe(events, msg);
+  }
+
+  mapStreamEvent(message: Record<string, unknown>): ClaudeClientEvent[] {
+    return this.liveText.mapStreamEvent(message);
   }
 
   mapSystemMessage(message: Record<string, unknown>): ClaudeClientEvent[] {
@@ -187,7 +196,8 @@ export class ClaudeSdkEventMapper {
   mapAssistantMessage(message: Record<string, unknown>): ClaudeClientEvent[] {
     const events: ClaudeClientEvent[] = [];
     const nestedMessage = asRecord(message.message);
-    if (typeof message.parent_tool_use_id !== "string") {
+    const isTopLevel = typeof message.parent_tool_use_id !== "string";
+    if (isTopLevel) {
       const usage = nestedMessage?.usage;
       if (usage !== undefined && hasPositiveIterationUsage(usage)) {
         this.firstIterationUsage ??= usage;
@@ -226,7 +236,7 @@ export class ClaudeSdkEventMapper {
 
       if (record.type === "text") {
         const text = asString(record.text);
-        if (text) events.push({ type: "text", text });
+        if (text) events.push(...this.liveText.mapFinalText(text, isTopLevel));
         continue;
       }
       if (record.type === "thinking") {
@@ -298,6 +308,7 @@ export class ClaudeSdkEventMapper {
   }
 
   mapResultMessage(message: Record<string, unknown>): ClaudeClientEvent[] {
+    const closingEvents = this.liveText.closeOpenBlocks();
     const events = mapClaudeResultMessage(message, {
       latestIterationModel: this.latestIterationModel,
       firstIterationUsage: this.firstIterationUsage,
@@ -314,7 +325,7 @@ export class ClaudeSdkEventMapper {
     this.latestIterationModel = undefined;
     this.turnFirstAssistantUuid = undefined;
     this.turnLastAssistantUuid = undefined;
-    return events;
+    return [...closingEvents, ...events];
   }
 
   mapPromptSuggestion(message: Record<string, unknown>): ClaudeClientEvent[] {
@@ -441,12 +452,19 @@ export class ClaudeSdkEventMapper {
       asString(message.message_id) ??
       asString(asRecord(message.message)?.id) ??
       fallbackClaudeSdkMessageIdentity(message);
-    return events.map((event, index) => {
-      const copied = {
-        ...event,
-        sdkDedupeKey: `claude-sdk:${messageType}:${identity}:${index}`,
-      } as unknown as ClaudeClientEvent;
+    let durableIndex = 0;
+    return events.map((event) => {
+      const copied = isLiveOnlyClaudeEvent(event)
+        ? ({ ...event } as ClaudeClientEvent)
+        : ({
+            ...event,
+            sdkDedupeKey: `claude-sdk:${messageType}:${identity}:${durableIndex++}`,
+          } as unknown as ClaudeClientEvent);
       return copyClaudeSdkEventMetadata(event, copied, this.currentSdkSessionId);
     });
   }
+}
+
+function isLiveOnlyClaudeEvent(event: ClaudeClientEvent): boolean {
+  return event.type === "text_start" || event.type === "text_delta" || event.type === "text_end";
 }

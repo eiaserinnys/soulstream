@@ -1184,6 +1184,89 @@ describe("EventPersistence.handleSideEffects", () => {
     expect(task.lastAssistantText).toBe("Hello.");
   });
 
+  it("Claude 조각 delta는 누적하고 최종 assistant_message가 전문으로 덮는다", async () => {
+    const ep = makeEventPersistence();
+    const task = makeTask({ lastAssistantText: "previous turn" });
+    await ep.handleSideEffects(
+      "sess-1",
+      {
+        type: "text_start",
+        item_id: "claude-item-1",
+        raw_event_type: "claude/stream_event",
+        _live_only: true,
+        timestamp: 1,
+      } as SSEEventPayload,
+      task,
+    );
+    expect(task.lastAssistantText).toBe("");
+    await ep.handleSideEffects(
+      "sess-1",
+      {
+        type: "text_delta",
+        text: "안녕",
+        item_id: "claude-item-1",
+        raw_event_type: "claude/stream_event",
+        _live_only: true,
+        timestamp: 2,
+      } as SSEEventPayload,
+      task,
+    );
+    await ep.handleSideEffects(
+      "sess-1",
+      {
+        type: "text_delta",
+        text: " 하세요",
+        item_id: "claude-item-1",
+        raw_event_type: "claude/stream_event",
+        _live_only: true,
+        timestamp: 3,
+      } as SSEEventPayload,
+      task,
+    );
+    expect(task.lastAssistantText).toBe("안녕 하세요");
+    await ep.handleSideEffects(
+      "sess-1",
+      {
+        type: "assistant_message",
+        content: "안녕 하세요!",
+        item_id: "claude-item-1",
+        raw_event_type: "claude/assistant_message",
+        _final_for_live_stream: true,
+        timestamp: 4,
+      } as unknown as SSEEventPayload,
+      task,
+    );
+    expect(task.lastAssistantText).toBe("안녕 하세요!");
+  });
+
+  it("Antigravity 조각 delta도 lastAssistantText에 누적한다", async () => {
+    const ep = makeEventPersistence();
+    const task = makeTask({ lastAssistantText: "previous turn" });
+    const identity = {
+      item_id: "0",
+      thread_id: "conversation-1",
+      turn_id: "turn-1",
+      raw_event_type: "antigravity/agent_response",
+      _live_only: true,
+    };
+    await ep.handleSideEffects(
+      "sess-1",
+      { type: "text_start", ...identity, timestamp: 1 } as SSEEventPayload,
+      task,
+    );
+    await ep.handleSideEffects(
+      "sess-1",
+      { type: "text_delta", text: "이미지와 ", ...identity, timestamp: 2 } as SSEEventPayload,
+      task,
+    );
+    await ep.handleSideEffects(
+      "sess-1",
+      { type: "text_delta", text: "상단 HUD", ...identity, timestamp: 3 } as SSEEventPayload,
+      task,
+    );
+    expect(task.lastAssistantText).toBe("이미지와 상단 HUD");
+  });
+
   it("[SILENT] 답은 앞 턴의 답을 지우고 빈 글로 둔다", async () => {
     const ep = makeEventPersistence();
     const task = makeTask({ lastAssistantText: "previous turn" });

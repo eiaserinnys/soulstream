@@ -8,7 +8,23 @@ export type ClaudeClientEvent =
       apiRetryStatus?: number;
       timestamp?: number;
     }
-  | { type: "text"; text: string; timestamp?: number }
+  | {
+      type: "text";
+      text: string;
+      itemId?: string;
+      rawEventType?: string;
+      finalForLiveStream?: true;
+      timestamp?: number;
+    }
+  | { type: "text_start"; itemId: string; rawEventType: string; timestamp?: number }
+  | {
+      type: "text_delta";
+      itemId: string;
+      rawEventType: string;
+      text: string;
+      timestamp?: number;
+    }
+  | { type: "text_end"; itemId: string; rawEventType: string; timestamp?: number }
   | {
       type: "thinking";
       thinking: string;

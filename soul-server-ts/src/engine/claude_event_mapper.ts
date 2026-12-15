@@ -62,9 +62,46 @@ export function mapClaudeClientEvent(
           type: "assistant_message",
           content: event.text,
           timestamp,
+          ...(event.itemId !== undefined ? { item_id: event.itemId } : {}),
+          ...(event.rawEventType !== undefined ? { raw_event_type: event.rawEventType } : {}),
+          ...(event.finalForLiveStream ? { _final_for_live_stream: true } : {}),
         }),
       ];
     }
+
+    case "text_start":
+      return [
+        asSSE({
+          type: "text_start",
+          item_id: event.itemId,
+          raw_event_type: event.rawEventType,
+          timestamp: event.timestamp ?? nowEpochSec(),
+          _live_only: true,
+        }),
+      ];
+
+    case "text_delta":
+      return [
+        asSSE({
+          type: "text_delta",
+          item_id: event.itemId,
+          raw_event_type: event.rawEventType,
+          text: event.text,
+          timestamp: event.timestamp ?? nowEpochSec(),
+          _live_only: true,
+        }),
+      ];
+
+    case "text_end":
+      return [
+        asSSE({
+          type: "text_end",
+          item_id: event.itemId,
+          raw_event_type: event.rawEventType,
+          timestamp: event.timestamp ?? nowEpochSec(),
+          _live_only: true,
+        }),
+      ];
 
     case "thinking":
       return [

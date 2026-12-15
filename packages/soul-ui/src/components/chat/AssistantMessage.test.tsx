@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../lib/flatten-tree";
 import { AssistantMessage } from "./AssistantMessage";
-import { preloadStreamingMarkdown } from "./StreamingMarkdown";
 
 const message = {
   id: "assistant-message",
@@ -97,16 +96,19 @@ describe("AssistantMessage content layout", () => {
 });
 
 describe("AssistantMessage streaming markdown", () => {
-  it("renders streaming text with words markdown and completed text with MarkdownContent", async () => {
-    await preloadStreamingMarkdown();
-    const streamingContent = "**굵게** 응답";
+  it("renders streaming text with words markdown on the first render and completed text with MarkdownContent", async () => {
+    const streamingContent = "# 제목\n\n**굵게** 응답\n\n- 항목 하나";
     const streaming = renderToStaticMarkup(createElement(AssistantMessage, {
       msg: { ...message, content: streamingContent, isStreaming: true } as ChatMessage,
     }));
-    // 스트리밍 본문은 words가 그린다. 미완성 강조도 요소로 보인다.
+    // 스트리밍 본문은 첫 렌더부터 words가 그린다. 미완성 강조도 요소로 보인다.
     expect(streaming).toContain('data-markdown="root"');
+    expect(streaming).toContain("<h1");
+    expect(streaming).toContain("제목");
     expect(streaming).toContain("<strong");
+    expect(streaming).toContain("<li");
     expect(streaming).toContain('data-slot="chat-body"');
+    expect(streaming).not.toContain("whitespace-pre-wrap");
 
     const completed = renderToStaticMarkup(createElement(AssistantMessage, {
       msg: { ...message, content: streamingContent } as ChatMessage,
