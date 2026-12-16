@@ -245,8 +245,7 @@ export class Hud implements HudState {
     for (const a of [...this.orbits]) {
       if (wanted.has(a.node.id)) continue;
       this.orbits = this.orbits.filter((item) => item !== a);
-      this.showLabel(a, false);
-      a.frame.classList.add("absent");
+      this.hideOrbit(a);
       retire(a.frame, this.reduced);
       retire(a.line, this.reduced);
       retire(a.b.parentElement, this.reduced);
@@ -295,12 +294,18 @@ export class Hud implements HudState {
     refreshReadout(a.b, node.session, "", this.text, node.depth > 1 ? "moon" : "planet");
   }
 
+  private hideOrbit(a: OrbitTag): void {
+    const linked = a.line.classList.contains("linked");
+    this.showLabel(a, false);
+    if (linked) a.line.classList.add("linked");
+    a.frame.classList.add("absent");
+  }
+
   removeOrbits(): void {
     for (const cleanup of this.orbitCleanups) cleanup();
     this.orbitCleanups = [];
     for (const a of this.orbits) {
-      this.showLabel(a, false);
-      a.frame.classList.add("absent");
+      this.hideOrbit(a);
     }
     for (const a of this.orbits) {
       const remove = () => {

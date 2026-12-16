@@ -221,3 +221,23 @@ it("다이얼은 같은 글 노드에 새 방위각을 쓴다", () => {
   expect(hud.dial!.firstChild).toBe(node);
   expect(node?.textContent).toContain("AZ 090°");
 });
+
+it("궤도 제거 시 연결된 선만 투명해진 뒤 지운다", async () => {
+  const hud = new Hud(host, { text });
+  const card = system("첫째", "둘째");
+  hud.setModels([makeSystem(card)], [card.state]);
+  hud.select(0);
+  const linked = hud.orbits[0]!.line;
+  const hidden = hud.orbits[1]!.line;
+  linked.classList.add("linked");
+  const fade = vi.spyOn(linked, "animate");
+  const skip = vi.spyOn(hidden, "animate");
+  hud.removeOrbits();
+  await Promise.resolve();
+  expect(fade).toHaveBeenCalledWith([{ opacity: 0 }], expect.objectContaining({ duration: 180 }));
+  expect(linked.isConnected).toBe(true);
+  expect(skip).not.toHaveBeenCalled();
+  expect(hidden.isConnected).toBe(false);
+  await Promise.resolve();
+  expect(linked.isConnected).toBe(false);
+});
