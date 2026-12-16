@@ -52,7 +52,7 @@ describe("card tool guidance", () => {
     const detailed = await call(options, "get_card", { card_id: "card-uuid", include: ["items_evidence"] });
     const detailedItems = cardBody(detailed).card.items;
     expect(detailedItems[0]!.evidence).toEqual([full]);
-    expect(getCard).toHaveBeenLastCalledWith("card-uuid", expect.not.objectContaining({ include: ["items_evidence"] }), null);
+    expect(getCard).toHaveBeenLastCalledWith("card-uuid", expect.not.objectContaining({ include: ["items_evidence"] }), null, { actorKind: "agent", actorSessionId: "session-1" });
   });
 
   it("asks for a node name check instead of exposing an internal HTTP path", async () => {

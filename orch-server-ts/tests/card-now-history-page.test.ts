@@ -20,7 +20,7 @@ it("카드 상세의 최신 이력과 이전 페이지를 같은 출처에서 �
     return rows.filter(row => !cursor || row.cursor_time < cursor).slice().reverse().slice(0, limit ?? 20);
   }) as unknown as SqlClient;
   const history = new CardRepositoryRead(sql);
-  const card = { id: "card-a", folder_id: "folder-a", items: [] };
+  const card = { id: "card-a", folder_id: "folder-a", status: "todo", items: [] };
   const empty = async () => [];
   const service = Object.create(CardControlPlaneService.prototype) as CardControlPlaneService;
   Object.assign(service, { repoSql: sql, repo: {

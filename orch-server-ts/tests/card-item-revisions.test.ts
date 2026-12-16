@@ -11,7 +11,7 @@ import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
 it("두 번 보고한 항목의 이전 판을 웹에 투영하고 MCP 출력에는 싣지 않는다", async () => {
   const at = "2026-01-01T00:00:00.000Z";
   const evidence = [{ type: "image" as const, label: "첫 증거", attachment_id: "asset-a" }];
-  const card = { id: "card-a", folder_id: "folder-a", assignee_kind: "session", assignee_session_id: "session-a",
+  const card = { id: "card-a", folder_id: "folder-a", status: "todo", assignee_kind: "session", assignee_session_id: "session-a",
     request: "", attachments: [], items: setCardItems([], ["확인"], at).map(item => ({ ...item, evidence })),
     attachment_refs: [{ attachment_id: "asset-a" }] };
   const sql = Object.assign(async (parts: TemplateStringsArray) => parts.join("").includes("file_assets")
