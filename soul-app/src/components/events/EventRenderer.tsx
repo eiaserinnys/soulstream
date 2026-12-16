@@ -156,17 +156,8 @@ function EventMessage({
       return <ChatUiMessage event={event} sessionId={sessionId} presentation={presentation} narration={narration} session={session}
         selectionModel={selectionModel} onSelectionDone={onSelectionDone} highlighted={highlighted} />;
     case 'text_delta':
-      return (
-        <AssistantMessage
-          event={event}
-          sessionId={sessionId}
-          presentation={presentation}
-          narration={narration}
-          session={session}
-          selectionModel={selectionModel}
-          onSelectionDone={onSelectionDone}
-        />
-      );
+      return <ChatUiMessage event={event} sessionId={sessionId} presentation={presentation} narration={narration} session={session}
+        selectionModel={selectionModel} onSelectionDone={onSelectionDone} highlighted={highlighted} />;
     case 'realtime_transcript': {
       const role = event.data?.role;
       if (role === 'user') {

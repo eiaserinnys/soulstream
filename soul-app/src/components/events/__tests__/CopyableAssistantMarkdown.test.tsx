@@ -1,9 +1,13 @@
+const mockMarkdownRenders: string[] = [];
+
 jest.mock('react-native-enriched-markdown', () => {
   const React = require('react');
   const { Text } = require('react-native');
   return {
-    EnrichedMarkdownText: (props: any) =>
-      React.createElement(Text, props, props.markdown),
+    EnrichedMarkdownText: (props: any) => {
+      mockMarkdownRenders.push(props.markdown);
+      return React.createElement(Text, props, props.markdown);
+    },
   };
 });
 
@@ -41,6 +45,7 @@ const markdownStyle = {
 afterEach(() => {
   jest.clearAllMocks();
   jest.useRealTimers();
+  mockMarkdownRenders.length = 0;
 });
 
 describe('CopyableAssistantMarkdown', () => {
@@ -216,5 +221,35 @@ describe('CopyableAssistantMarkdown', () => {
       selectable: false,
       onLinkPress,
     });
+  });
+
+  test('끝 구간에 글을 더해도 바뀌지 않은 앞 구간 렌더러는 다시 그리지 않는다', () => {
+    const firstSegment = '첫 구간 글';
+    const markdown = (lastSegment: string) => [
+      firstSegment,
+      '',
+      '```ts',
+      'const a = 1;',
+      '```',
+      '',
+      lastSegment,
+    ].join('\n');
+    const view = render(
+      <CopyableAssistantMarkdown markdown={markdown('끝 구간')} markdownStyle={markdownStyle} />,
+    );
+
+    const firstSegmentRenders = () => mockMarkdownRenders.filter(text => text.startsWith(firstSegment)).length;
+    expect(firstSegmentRenders()).toBe(1);
+    const totalBefore = mockMarkdownRenders.length;
+
+    view.rerender(
+      <CopyableAssistantMarkdown
+        markdown={markdown('끝 구간에 글을 더합니다')}
+        markdownStyle={markdownStyle}
+      />,
+    );
+
+    expect(firstSegmentRenders()).toBe(1);
+    expect(mockMarkdownRenders.length).toBeGreaterThan(totalBefore);
   });
 });

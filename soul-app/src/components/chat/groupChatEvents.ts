@@ -29,6 +29,7 @@ export type ChatEventRenderItem = {
   turnUsageCaption?: TurnUsageCaption;
   turnUsageMode?: PersistentTurnUsageMode;
   manuscriptNarration?: boolean;
+  streaming?: boolean;
 };
 
 export type ChatToolRenderItem = {
@@ -251,7 +252,7 @@ export function projectManuscriptMessages(items: ChatRenderItem[]): ChatRenderIt
     if (!isAssistantTextEvent(event) || hasAssistantAttachments(event)) return true;
 
     const text = textPayload(event);
-    const isStreaming = item.key.startsWith('stream-assistant')
+    const isStreaming = item.streaming === true
       || event.type === 'text_delta'
       || Boolean(data?._live_only);
     if (isManuscriptSilentTokenText(text, isStreaming)) return false;
@@ -280,6 +281,11 @@ function streamingSlotRenderKey(
   return identity ? `stream-${kind}-${identity}` : `stream-${kind}`;
 }
 
+function finalAssistantRenderKey(baseId: string, event: SessionEvent): string {
+  const identity = streamingIdentity(event);
+  return identity ? `stream-assistant-${identity}` : `evt-${baseId}`;
+}
+
 export function streamingSlotRenderItems(
   streamingSlots: StreamingSlots | undefined,
 ): ChatRenderItem[] {
@@ -296,6 +302,7 @@ export function streamingSlotRenderItems(
       kind: 'event',
       event: streamingSlots.assistant,
       key: streamingSlotRenderKey('assistant', streamingSlots.assistant),
+      streaming: true,
     });
   }
   for (const event of Object.values(streamingSlots?.assistantByStream ?? {})) {
@@ -303,6 +310,7 @@ export function streamingSlotRenderItems(
       kind: 'event',
       event,
       key: streamingSlotRenderKey('assistant', event),
+      streaming: true,
     });
   }
   return out;
@@ -680,7 +688,7 @@ function groupEventRows(
         out.push({
           kind: 'event',
           event: makeFinalAssistantEvent(e, textPayload(e) || live.text),
-          key: `evt-${live.base.id}`,
+          key: finalAssistantRenderKey(live.base.id, e),
         });
         return;
       }
@@ -690,7 +698,7 @@ function groupEventRows(
       const finalKey = appServerStreamKey(e);
       if (!textStreamKey || !finalKey || textStreamKey === finalKey) {
         textBuffer = textPayload(e) || textBuffer;
-        const key = `evt-${textBase.id}`;
+        const key = finalAssistantRenderKey(textBase.id, e);
         const text = textBuffer;
         textBase = null;
         textBuffer = '';
@@ -736,7 +744,11 @@ function groupEventRows(
     }
 
     if (!RENDERED_EVENT_TYPES.has(e.type)) return;
-    out.push({ kind: 'event', event: e, key: `evt-${e.id}` });
+    out.push({
+      kind: 'event',
+      event: e,
+      key: isAppServerFinalAssistant(e) ? finalAssistantRenderKey(e.id, e) : `evt-${e.id}`,
+    });
   });
 
   flushText();

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import type { SessionEvent, Session } from '../../api/types';
@@ -15,6 +15,7 @@ import {
   pickUserAvatarUri,
 } from './userAvatarHelpers';
 import { normalizeMarkdownBreaks } from './markdownBreaks';
+import { prepareStreamingMarkdown } from './streamingMarkdown';
 import {
   extractAssistantText,
   formatTokenUsage,
@@ -54,8 +55,6 @@ interface Props {
   highlighted?: boolean;
 }
 
-let loggedStreamingPlainTextFallback = false;
-
 // F-G: extractText를 export하여 단위 테스트 가능. text_start/text_end marker는 payload에
 // text/content 필드가 없어 ''를 반환 → 호출자(AssistantMessage)가 null 반환.
 // EventRenderer.tsx에서 text_start/text_end → null 명시 처리로 진입점에서 단축한다.
@@ -63,7 +62,7 @@ export function extractText(event: SessionEvent): string {
   return extractAssistantText(event);
 }
 
-export function shouldRenderAsPlainStreamingText(event: SessionEvent): boolean {
+function isStreamingAssistantText(event: SessionEvent): boolean {
   return event.type === 'text_delta' || (event.data as any)?._live_only === true;
 }
 
@@ -108,19 +107,15 @@ export function AssistantMessage({
   const truncation = event.data.truncation;
   const sourceText = textOverride ?? extractText(event);
   const text = truncation ? stripTruncationSuffix(sourceText) : sourceText;
-  const renderedText = useMemo(
-    () => normalizeMarkdownBreaks(text),
-    [text],
-  );
+  const streaming = isStreamingAssistantText(event);
+  const renderedText = useMemo(() => {
+    const normalized = normalizeMarkdownBreaks(text);
+    return streaming ? prepareStreamingMarkdown(normalized) : normalized;
+  }, [text, streaming]);
+  const handleLinkPress = useCallback(({ url }: { url: string }) => {
+    void openContentLink(url);
+  }, [openContentLink]);
   const tokenInfo = formatTokenUsage((event.data as any)?.usage);
-  const renderAsPlainStreamingText = shouldRenderAsPlainStreamingText(event);
-  useEffect(() => {
-    if (!renderAsPlainStreamingText || loggedStreamingPlainTextFallback) return;
-    loggedStreamingPlainTextFallback = true;
-    console.info(
-      '[AssistantMessage] rendering streaming assistant text with plain Text fallback',
-    );
-  }, [renderAsPlainStreamingText]);
   if (!renderedText && !children && !notice && !truncation) return null;
 
   const { uri: avatarUri } = pickUserAvatarUri(
@@ -179,24 +174,16 @@ export function AssistantMessage({
             markdownStyle={markdownInputStyle}
             {...(presentation === 'manuscript' ? { actionColor: t.colors.textPrimary } : {})}
           />
-        ) : children ?? (renderAsPlainStreamingText ? (
-          <Text
-            testID="assistant-streaming-text"
-            selectable={false}
-            style={styles.streamingText}
-          >
-            {renderedText}
-          </Text>
-        ) : (
+        ) : children ?? (
           <CopyableAssistantMarkdown
             markdown={renderedText}
             markdownStyle={markdownStyle}
-            onLinkPress={({ url }) => { void openContentLink(url); }}
+            onLinkPress={handleLinkPress}
             presentation={presentation}
             serverUrl={serverUrl}
             jwt={jwt}
           />
-        ))}
+        )}
         {truncation ? (
           <Text testID="assistant-truncation-metadata" numberOfLines={1} style={styles.truncationMetadata}>
             {translate('app-chat:truncation.prefix', { size: formatAttachmentByteSize(truncation.original_bytes) })}
