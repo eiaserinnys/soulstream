@@ -138,7 +138,7 @@ export class Camera {
   private turnSpeed: [number, number] = [0, 0];
   private reduced = false;
 
-  constructor(private readonly onArrive?: () => void) {
+  constructor() {
     this.az = 0;
     this.el = -0.72;
   }
@@ -316,10 +316,7 @@ export class Camera {
         this.q = unit(slerp(this.flight.q, detailTo, kr)) as Quat;
         rotationDone = uRot === 1;
       } else if (this.flight.to) this.q = unit(mix(this.flight.q, this.flight.to, k)) as Quat;
-      if (u === 1 && rotationDone) {
-        this.flight = null;
-        this.onArrive?.();
-      }
+      if (u === 1 && rotationDone) this.flight = null;
     } else {
       this.center = target;
       this.distance = goal;

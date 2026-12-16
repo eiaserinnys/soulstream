@@ -22,7 +22,6 @@ export interface ConstellationEngineOptions {
   failure: { message: string; retry: string };
   getObstacles?: () => Rect[];
   getEdges?: () => { left: number; right: number; top?: number };
-  onArrive?: (target: SpotlightTarget) => void;
   onSelect?: (target: SpotlightTarget) => void;
   onHover?: (target: SpotlightTarget) => void;
   onEmptyClick?: () => boolean;
@@ -54,13 +53,7 @@ export class ConstellationEngine {
   private readonly options: ConstellationEngineOptions;
   private readonly canvas: HTMLCanvasElement;
   private readonly hud: Hud;
-  private readonly camera = new Camera(() => {
-    this.options.onArrive?.({
-      cardId: this.selectedCardId,
-      sessionId: this.sessionIdAt(this.selected, this.hud.planet),
-      pas: this.pasSelected,
-    });
-  });
+  private readonly camera = new Camera();
   private readonly slots = new SlotTable();
   private readonly starFx = new Map<string, StarFx>();
   private readonly nodeFx = new Map<string, SceneNodeFx>();
