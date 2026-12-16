@@ -25,14 +25,15 @@ void main(){
   float d=abs(dot(vec2(-axis.y,axis.x),p));
   float cone=(1.-smoothstep(.62*w,1.35*w,d))*head;
   float glare=smoothstep(8.*density,16.*density,body.z);
-  cone*=1.-glare*.9*(1.-smoothstep(0.,18.*body.z,behind));
-  cone*=smoothstep(${SHADOW_START}.0*u,3.*u,s)*(1.-smoothstep(1.75*s,3.4*s,t));
+  cone*=1.-glare*.9*(1.-smoothstep(5.*body.z,6.5*body.z,behind));
+  cone*=smoothstep(${SHADOW_START}.0*u,3.*u,s)*(1.-smoothstep(1.5*s,4.5*s,t));
   shadow=max(shadow,body.w*cone);
  }
- shadow*=1.-smoothstep(.38*reach,.85*reach,r);
+ float fade=1.-smoothstep(.4*reach,.94*reach,r);
+ shadow*=fade;
  float edge=1.-smoothstep(.935*reach,reach,r);
  float light=.088*(.085+.915*rays)*smoothstep(2.6*u,4.2*u,r);
- light*=1.-smoothstep(.4*reach,.94*reach,r);
+ light*=fade;
  outColor=edge*vec4(vec3(1.,.82,.58)*light*(1.-shadow),shadow);
 }`;
 

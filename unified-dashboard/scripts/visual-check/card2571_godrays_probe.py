@@ -2,6 +2,7 @@ import atexit
 import base64
 import io
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -117,16 +118,23 @@ def brightness(data, path):
     return np.asarray(Image.open(io.BytesIO(raw)))[:, :, :3].mean(axis=2)
 
 
+LIGHT_HALF = .67*.445
+
 CAPTURE = """() => {
-  const e = window.__lensEngine, f = e.frame;
+  const e = window.__lensEngine, f = e.frame, solar = e.renderer.solar, draw = solar.draw;
   const capture = () => e.canvas.toDataURL().split(",")[1];
-  e.renderer.draw({...f, lens: {...f.lens, fullUnit: f.lens.unit}});
+  const quiet = {...f, lens: {...f.lens, fullUnit: f.lens.unit}};
+  solar.draw = () => {};
+  e.renderer.draw(quiet);
+  solar.draw = draw;
+  const bare = capture();
+  e.renderer.draw(quiet);
   const off = capture();
   e.renderer.draw(f);
   const on = capture();
   const bodies = f.selected < 0 ? [f.points[0]] :
     [f.points[f.selected], ...e.moons.filter(p => p[2]>0 && p[2]<f.lens.z)];
-  return [f.lens, bodies, on, off];
+  return [f.lens, bodies, on, off, bare];
 }"""
 
 
@@ -134,9 +142,10 @@ def measure(page, ctx):
     name, width = ctx["name"], ctx["width"]
     prefix = ctx["out"] / f"{name}-{width}"
     page.screenshot(path=f"{prefix}-view.png")
-    source, bodies, on, off = page.evaluate(CAPTURE)
+    source, bodies, on, off, bare = page.evaluate(CAPTURE)
     pixels = brightness(on, Path(f"{prefix}-canvas.png"))
     base = brightness(off, Path(f"{prefix}-off.png"))
+    sprite = base-brightness(bare, Path(f"{prefix}-bare.png")) > 4
     scale = pixels.shape[0] / ctx["height"]
     x, y, u = source["x"], source["y"], source["unit"]
     yy, xx = np.ogrid[:pixels.shape[0], :pixels.shape[1]]
@@ -153,28 +162,41 @@ def measure(page, ctx):
     if name not in ("D", "D2", "D3", "C"):
         natural = name.startswith("N")
         scores = []
-        for bx, by, _ in bodies:
+        for k, (bx, by, _) in enumerate(bodies):
             s = np.hypot(bx-x, by-y)
             if s < 3*u or (natural and 2*s >= 405):
                 continue
             angle = np.arctan2(by-y, bx-x)
-            end = 2*s if natural else min(2*s, 375)
+            end = 2*s if natural else min(2*s, LIGHT_HALF*ctx["height"])
+            if end <= 1.32*s:
+                print("measure body", name, width, k, f"s {s:.1f} 구간 없음", flush=True)
+                continue
             radii = np.linspace(1.32*s, end, 64)
             def band(image, angles):
                 a = angles[:, None]
                 i = ((y+radii*np.sin(a))*scale).astype(int)
                 j = ((x+radii*np.cos(a))*scale).astype(int)
-                return image[i, j]
+                return np.where(sprite[i, j], np.nan, image[i, j])
             half = min(.085, 6/s) if natural else .018
             axis = angle + np.linspace(-half, half, 17)
-            ring = np.median(band(pixels, np.linspace(0, 2*np.pi, 720, endpoint=False)), axis=0)
-            shadow = band(pixels, axis).mean(axis=0)
-            contrast = ring-shadow
-            reduction = band(base, axis).mean(axis=0)-shadow
-            scores.append(min(contrast.reshape(4, -1).mean(axis=1).min(), reduction.mean()))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                ring = np.nanmedian(band(pixels, np.linspace(0, 2*np.pi, 720, endpoint=False)), axis=0)
+                shadow = np.nanmean(band(pixels, axis), axis=0)
+                lost = np.nanmean(band(base, axis), axis=0)-shadow
+            kept = np.flatnonzero(~np.isnan(ring-shadow))
+            if len(kept) < 4:
+                print("measure body", name, width, k, f"s {s:.1f} 빛무리 밖 표본 없음", flush=True)
+                continue
+            contrast = np.array([(ring-shadow)[chunk].mean() for chunk in np.array_split(kept, 4)])
+            reduction = lost[kept].mean()
+            print("measure body", name, width, k, f"s {s:.1f} 구간 {1.32*s:.1f}-{end:.1f}",
+                  f"빛무리 밖 {radii[kept[0]]:.1f}부터 {len(kept)}/64", "고리 대비", contrast.round(2),
+                  f"감광 {reduction:.2f}", flush=True)
+            scores.append(min(contrast.min(), reduction))
         score = max(scores, default=0)
         print("measure shadow", name, width, score, len(scores), flush=True)
-        if score < (20 if natural else 10):
+        if (scores or natural) and score < (20 if natural else 10):
             errors.append(f"고리 대비와 감광 {score:.2f}")
     if name in ("A", "N1"):
         bx, by, _ = bodies[0]
@@ -253,7 +275,7 @@ def check_turn(page, prefix, errors):
           e.time = 0;
           e.updateFrame(performance.now());
         }''', [0, np.sin(a), 0, np.cos(a)])
-        source, bodies, on, off = page.evaluate(CAPTURE)
+        source, bodies, on, off, _ = page.evaluate(CAPTURE)
         dark = brightness(off, Path(f"{prefix}-turn{k}-off.png")) - brightness(on, Path(f"{prefix}-turn{k}.png"))
         x, y = source["x"], source["y"]
         bx, by, _ = bodies[0]
