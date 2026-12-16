@@ -8,11 +8,14 @@ import {
   type ExternalFinalizeParams,
 } from "./task_lifecycle_transition.js";
 import { isActiveTaskStatus, type Task } from "./task_models.js";
+import type { TurnStartSignal } from "./task_turn_start_signal.js";
 import { releaseTaskRunner } from "./task_runner_release.js";
 import { stopBarrierOf } from "./task_stopping_intervention.js";
 import { nodeExecutionPhaseOfTask } from "./state/node_execution_decision.js";
 import type { ClaudeRuntimeRegistryCloseReason } from
   "../engine/claude_session_client_registry.js";
+
+const SHUTDOWN_TURN_START_WAIT_MS = 5_000;
 
 export interface FinalizeTaskParams extends ExternalFinalizeParams {
   agentSessionId: string;
@@ -53,6 +56,7 @@ interface TaskLifecycleRouteDeps {
     reason: ClaudeRuntimeRegistryCloseReason,
   ) => Promise<boolean>;
   hasSessionRuntime?: (sessionId: string) => boolean;
+  shutdownTurnStartWaitMs?: number;
 }
 
 export class TaskLifecycleRoute {
@@ -184,6 +188,7 @@ export class TaskLifecycleRoute {
   async shutdown(): Promise<void> {
     const drains: Promise<void>[] = [];
     const shutdownAt = new Date();
+    await this.waitForStartedExecutionsTurnStart();
     for (const task of this.deps.listTasks()) {
       if (task.runner?.eventPersistence === "runner") {
         const runner = task.runner;
@@ -208,6 +213,28 @@ export class TaskLifecycleRoute {
       }
     }
     await Promise.all(drains);
+  }
+
+  private async waitForStartedExecutionsTurnStart(): Promise<void> {
+    const signals = this.deps.listTasks()
+      .map((task) => task.turnStartSignal)
+      .filter((signal): signal is TurnStartSignal =>
+        signal !== undefined && signal.isPending()
+      );
+    if (signals.length === 0) return;
+    const waitMs = this.deps.shutdownTurnStartWaitMs
+      ?? SHUTDOWN_TURN_START_WAIT_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        Promise.all(signals.map((signal) => signal.promise)),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, waitMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   async finalizeTask(params: FinalizeTaskParams): Promise<Task | undefined> {

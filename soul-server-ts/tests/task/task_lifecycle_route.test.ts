@@ -11,6 +11,7 @@ import {
 import { TaskLifecycleTransition } from
   "../../src/task/task_lifecycle_transition.js";
 import { isActiveTaskStatus, type Task } from "../../src/task/task_models.js";
+import { beginTurnStartSignal } from "../../src/task/task_turn_start_signal.js";
 import type { SessionBroadcaster } from "../../src/upstream/session_broadcaster.js";
 import { makeTaskFixture } from "../helpers/task_fixture.js";
 
@@ -28,6 +29,7 @@ function makeRoute(
   initialTasks: Task[] = [],
   onForget: (sessionId: string) => void = () => undefined,
   closeSessionRuntime?: (sessionId: string) => Promise<boolean>,
+  shutdownTurnStartWaitMs?: number,
 ) {
   const tasks = new Map(initialTasks.map((task) => [task.agentSessionId, task]));
   const deleteSession = vi.fn().mockResolvedValue(undefined);
@@ -67,6 +69,7 @@ function makeRoute(
     broadcaster,
     logger: silentLogger,
     closeSessionRuntime,
+    ...(shutdownTurnStartWaitMs === undefined ? {} : { shutdownTurnStartWaitMs }),
   });
 
   return {
@@ -452,6 +455,96 @@ describe("TaskLifecycleRoute.shutdown", () => {
     expect(processTask.executionPromise).toBeUndefined();
     expect(lifecycleTransition.markRunningTaskInterruptedForShutdown).not.toHaveBeenCalled();
     expect(lifecycleTransition.interruptForShutdown).not.toHaveBeenCalled();
+  });
+
+  it("waits for the first turn event before detaching a started execution's runner", async () => {
+    const events: string[] = [];
+    const detachHost = vi.fn(async () => {
+      events.push("detach");
+    });
+    const processTask = makeTask({
+      runner: {
+        engine: {} as EnginePort,
+        dispatcher: { detachHost } as never,
+        eventPersistence: "runner",
+      },
+      runnerRetainedForDetachedWork: true,
+      executionPromise: new Promise<void>(() => {}),
+    });
+    const signal = beginTurnStartSignal(processTask);
+    expect(signal).toBeDefined();
+    const { route } = makeRoute([processTask], undefined, undefined, 200);
+
+    const shutdown = route.shutdown();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(detachHost).not.toHaveBeenCalled();
+
+    events.push("first-turn-event");
+    signal!.resolve();
+    await shutdown;
+
+    expect(detachHost).toHaveBeenCalledOnce();
+    expect(events).toEqual(["first-turn-event", "detach"]);
+  });
+
+  it("detaches after the cap when the first turn event never arrives", async () => {
+    const detachHost = vi.fn(async () => {});
+    const processTask = makeTask({
+      runner: {
+        engine: {} as EnginePort,
+        dispatcher: { detachHost } as never,
+        eventPersistence: "runner",
+      },
+      runnerRetainedForDetachedWork: true,
+      executionPromise: new Promise<void>(() => {}),
+    });
+    beginTurnStartSignal(processTask);
+    const { route } = makeRoute([processTask], undefined, undefined, 40);
+
+    const startedAt = Date.now();
+    await route.shutdown();
+    const elapsedMs = Date.now() - startedAt;
+
+    expect(detachHost).toHaveBeenCalledOnce();
+    expect(elapsedMs).toBeGreaterThanOrEqual(30);
+    expect(elapsedMs).toBeLessThan(2000);
+  });
+
+  it("does not wait when no execution is starting", async () => {
+    const detachHost = vi.fn(async () => {});
+    const idleTask = makeTask({
+      runner: {
+        engine: {} as EnginePort,
+        dispatcher: { detachHost } as never,
+        eventPersistence: "runner",
+      },
+      runnerRetainedForDetachedWork: true,
+    });
+    const completedTask = makeTask({
+      agentSessionId: "completed",
+      status: "completed",
+    });
+    const afterFirstEventTask = makeTask({
+      agentSessionId: "after-first-event",
+      runner: {
+        engine: {} as EnginePort,
+        dispatcher: { detachHost } as never,
+        eventPersistence: "runner",
+      },
+    });
+    beginTurnStartSignal(afterFirstEventTask)!.resolve();
+    const { route } = makeRoute(
+      [idleTask, completedTask, afterFirstEventTask],
+      undefined,
+      undefined,
+      5000,
+    );
+
+    const startedAt = Date.now();
+    await route.shutdown();
+
+    expect(Date.now() - startedAt).toBeLessThan(1000);
+    expect(detachHost).toHaveBeenCalledTimes(2);
   });
 
   it("marks running tasks, interrupts every task, and collects drains only for tasks that had engines", async () => {
