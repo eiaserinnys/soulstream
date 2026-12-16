@@ -18,6 +18,7 @@
   "chatPersistent": "Chat stays here while you edit the board or a document.",
   "checkFolderContents": "Check folder contents",
   "checkFolderError": "Couldn't check folder contents · {{detail}}",
+  "startShortcut": "Press {{shortcut}} to start the session.",
   "checkingContext": "Checking context…",
   "checkSelection": "Check your selection",
   "chooseDelegatedSession": "Select a session from the delegation view.",

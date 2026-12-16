@@ -510,7 +510,8 @@ const ChatEventRow = memo(function ChatEventRow({
     selection !== null;
   const bubbleEvent = item.event.type === 'user_message'
     || item.event.type === 'intervention_sent'
-    || item.event.type === 'assistant_message';
+    || item.event.type === 'assistant_message'
+    || item.event.type === 'text_delta';
   const content = (
     <>
       <MessageMenu

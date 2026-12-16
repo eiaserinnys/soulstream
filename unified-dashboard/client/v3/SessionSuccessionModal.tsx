@@ -89,6 +89,7 @@ export function SessionSuccessionModal({
   onCreated(session: SessionSummary): void;
 }) {
   const { t, i18n } = useTranslation();
+  const isMac = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac");
   const language = i18n.resolvedLanguage ?? i18n.language;
   const formatNumber = new Intl.NumberFormat(language).format;
   const api = useMemo(() => createPageApiClient(), []);
@@ -215,9 +216,13 @@ export function SessionSuccessionModal({
     modelPresetSource.current = "automatic";
   }, []);
 
+  const startShortcutId = useId();
+  const startDisabled = pending || isUploading || !isReady || contextPending
+    || !selectedNodeId || !selectedAgentId || selectedAgent?.id !== selectedAgentId
+    || !modelPresetValid || effort.unsupported;
+
   const start = async () => {
-    if (submitting.current || completed.current || contextPending || selectedAgent?.id !== selectedAgentId || !selectedNodeId || !selectedAgentId || !modelPresetValid || !isReady) return;
-    if (effort.unsupported) return;
+    if (startDisabled || submitting.current || completed.current) return;
     submitting.current = true;
     setPending(true);
     setError(null);
@@ -362,6 +367,14 @@ export function SessionSuccessionModal({
                   ref={textarea}
                   className="v3-creation-request max-h-[120px]"
                   aria-label={t("sessions.initialInstruction")}
+                  aria-describedby={startFresh ? startShortcutId : undefined}
+                  onKeyDown={startFresh ? (event) => {
+                    const matchesModifier = event.metaKey ? isMac && !event.ctrlKey : event.ctrlKey;
+                    if (event.key !== "Enter" || !matchesModifier || event.altKey || event.shiftKey
+                      || event.nativeEvent.isComposing || event.defaultPrevented) return;
+                    event.preventDefault();
+                    if (!event.repeat) void start();
+                  } : undefined}
                   autoFocus
                   value={initialInstruction}
                   disabled={pending}
@@ -370,6 +383,11 @@ export function SessionSuccessionModal({
                   onChange={(event) => setInitialInstruction(event.target.value)}
                   onPaste={event => { if (uploadUrl && !pending) handleClipboardFiles(event, addFiles); }}
                 />
+                {startFresh && (
+                  <small className="v3-session-start-shortcut" id={startShortcutId}>
+                    {t("sessions.startShortcut", { shortcut: isMac ? "Cmd+Enter" : "Ctrl+Enter" })}
+                  </small>
+                )}
               </label>
               <SessionAttachmentFields files={files} pending={pending} nodeId={selectedNodeId} isUploading={isUploading} addFiles={addFiles} removeFile={removeFile}/>
             </section>
@@ -465,19 +483,8 @@ export function SessionSuccessionModal({
           </> : <>
           <Button variant="ghost" disabled={pending} onClick={() => { void close(); }}>{t("sessions.cancel")}</Button>
           <Button
-            disabled={
-              pending
-              || isUploading
-              || !isReady
-              || contextPending
-              || !selectedNodeId
-              || !selectedAgentId
-              || selectedAgent?.id !== selectedAgentId
-              || !modelPresetValid
-              // Keep the button state and the guard in start() on one predicate,
-              // otherwise an unusable carry-over reads as a dead button.
-              || effort.unsupported
-            }
+            disabled={startDisabled}
+            aria-keyshortcuts={startFresh ? (isMac ? "Meta+Enter Control+Enter" : "Control+Enter") : undefined}
             onClick={() => { void start(); }}
           >
             {pending ? t("sessions.starting") : isUploading ? t("sessions.attaching") : contextPending ? t("sessions.checkingContext") : t("sessions.startSession")}

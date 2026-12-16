@@ -112,6 +112,11 @@
   gap: var(--v3-space-2);
 }
 
+[data-slot="dialog-popup"] .v3-session-start-shortcut {
+  color: var(--v3-text-secondary);
+  font: var(--v3-type-meta) var(--v3-font-family);
+}
+
 [data-slot="dialog-popup"] .v3-succession-environment {
   display: flex;
   min-width: 0;

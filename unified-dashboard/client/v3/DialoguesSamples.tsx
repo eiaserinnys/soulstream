@@ -188,6 +188,7 @@ export function DialoguesSamples({
   if (id === "new-session" || id === "succession")
     return (
       <SessionSuccessionModal
+        startFresh={id === "new-session"}
         folderTitle={folder.name}
         folderPageId={folder.id}
         folderId={folder.id}

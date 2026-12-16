@@ -20,6 +20,13 @@ jest.mock('../../../theme/useDeviceType', () => ({
   useDeviceType: () => 'phone',
   deviceTypeToBaseKey: (type: string) => type === 'phone' ? 'phone' : 'tablet',
 }));
+jest.mock('react-native-enriched-markdown', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return {
+    EnrichedMarkdownText: (props: any) => React.createElement(Text, props, props.markdown),
+  };
+});
 jest.mock('../../AttachmentPreviewModal', () => {
   const React = require('react');
   const { View, Text } = require('react-native');
@@ -68,7 +75,7 @@ test('원고형은 기존 메시지 부품에서 말풍선을 없애고 기본 �
   expect(manuscriptAssistant.UNSAFE_queryAllByType(Image)).toHaveLength(0);
   expect(manuscriptAssistantBubble.backgroundColor).toBeUndefined();
   expect(manuscriptAssistantBubble.maxWidth).toBeUndefined();
-  const manuscriptAssistantText = StyleSheet.flatten(manuscriptAssistant.getByTestId('assistant-streaming-text').props.style);
+  const manuscriptAssistantText = manuscriptAssistant.getByTestId('assistant-markdown').props.markdownStyle.paragraph;
   expect(manuscriptAssistantText.lineHeight).toBe(manuscriptAssistantText.fontSize * 1.6);
 });
 

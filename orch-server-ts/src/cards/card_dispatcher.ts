@@ -1,3 +1,5 @@
+import { CARD_EXECUTION_START_TIMEOUT_MS } from "./card_execution_service.js";
+import { CardVersionConflict } from "./control_plane/card_models.js";
 import { VerificationWakeChanged } from "./card_verification_wait.js";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
@@ -6,7 +8,7 @@ import { cardAttachmentPaths } from "./card_attachment_paths.js";
 import { blockAssigneeError, isAssigneeError, isRecoverableAssigneeInterruption } from "./card_assignee_error.js";
 import { cardQuestionDeliveryTarget, type CardChangeDelivery } from "./card_change_notification.js";
 import type { CardNoticeKind, RegisteredCardNotice } from "./card_notice_registration.js";
-import { buildCardStatusReminder, buildStalledAction, buildOwnerSilentAction, STALLED_BLOCK_TARGET, MAX_REMINDERS_PER_TICK, type CardReminderFacts } from "./card_status_reminder.js";
+import { buildCardStatusReminder, buildStalledAction, buildOwnerSilentAction, hasLiveWork, isRunningStatus, STALLED_BLOCK_TARGET, MAX_REMINDERS_PER_TICK, type CardReminderFacts } from "./card_status_reminder.js";
 import { type LimitResumeOwner } from "./card_limit_auto_resume.js";
 import { randomUUID } from "node:crypto";
 import type { NodeRegistryEvent } from "../node/registry_types.js";
@@ -160,6 +162,7 @@ export class CardDispatcher {
                 if (!isTerminalSessionStatus(session?.status ?? undefined)) return;
             }
             const now = this.options.now?.() ?? Date.now();
+            if(!endedRootId) await (await this.options.cards()).expirePendingRequests?.(now,this.options.warn);
             let sent = 0;
             for (const facts of await this.options.repository.reminderFacts(now, endedRootId)) {
                 if (!endedRootId && sent >= MAX_REMINDERS_PER_TICK) break;
@@ -175,6 +178,16 @@ export class CardDispatcher {
             status: facts.rootStatus, termination_reason: facts.rootTerminationReason,
             termination_detail: facts.rootTerminationDetail, termination_event_id: facts.rootTerminationEventId,
         })) return false;
+        if(!rootEnded && isRunningStatus(facts.cardStatus) && !hasLiveWork(facts) && facts.rootTerminationReason!=="limit_hit"){
+            const detail = facts.rootStatus==="missing" && facts.statusGraceElapsed ? "담당 세션 없이 실행 중 상태가 유지되어 중단되었습니다."
+                : isTerminalSessionStatus(facts.rootStatus) && facts.rootTerminationReason==="killed" && facts.rootTerminationDetail==="user_stop" ? "담당 세션이 중단되어 작업이 멈췄습니다."
+                : isAssigneeError({status:facts.rootStatus,termination_reason:facts.rootTerminationReason,termination_event_id:facts.rootTerminationEventId}) ? "담당 세션이 오류로 끝났습니다." : null;
+            if (detail) {
+                if (facts.rootSessionId && (!facts.rootEndedAfterStatus || !facts.lastRootTurnEndedAt
+                    || now - facts.lastRootTurnEndedAt.getTime() < CARD_EXECUTION_START_TIMEOUT_MS)) return false;
+                return this.blockSilentOwner(facts, detail, "stalledNoReport");
+            }
+        }
         const reminder = buildCardStatusReminder(facts, rootEnded);
         if (reminder && !reminder.deliveryId.includes(":stalled:") && !(await this.options.deliveryExists(reminder.deliveryId))) {
             await this.options.sendMessage(reminder.sessionId, reminder.text, reminder);
@@ -198,7 +211,7 @@ export class CardDispatcher {
         const cards = await this.options.cards();
         try {
             await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: facts.cardId, ...STALLED_BLOCK_TARGET,
-                blockedDetail, expectedVersion: facts.cardVersion });
+                blockedDetail, expectedVersion: facts.cardVersion, liveness:{now:this.options.now?.()??Date.now(),root:facts.rootSessionId,terminationEventId:facts.rootTerminationEventId} });
         } catch (error) {
             // expectedVersion이 어긋나면 이번 주기는 건너뛰고 다음 주기에 다시 판정한다.
             this.options.warn(`card ${facts.cardId} owner silent block skipped: ${String(error)}`);
@@ -419,10 +432,17 @@ export class CardDispatcher {
                     await cards.setCardStatus({actorKind:"system",actorSessionId:null,cardId:card.id,expectedVersion:card.version,status:"blocked",blockedKind:"no_report",blockedDetail:String(error)});
                     continue;
                 }
-                await cards.resumeDispatchedCard({ cardId: card.id, expectedVersion: card.version, sessionId: session.session_id });
                 const detail = await cards.getCard(card.id);
                 if (!detail) continue;
-                await this.deliver(card,session.session_id, `한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.\n\n${buildCardStatus(detail)}${buildCardChildSessions(detail.sessions, card.id, session.session_id)}`);
+                const latest = detail.card;
+                if (latest.version !== card.version || latest.archived
+                    || latest.status !== "blocked" || latest.blocked_kind !== "limit"
+                    || latest.assignee_session_id !== session.session_id || latest.limit_resume_session_id !== session.session_id
+                    || latest.limit_resume_at !== null || await this.options.repository.hasPendingExecution(card.id)) continue;
+                try {
+                    await this.deliver(card,session.session_id, `한도가 풀려 재개한다. 첫 행동은 WIP 커밋이다.\n\n${buildCardStatus(detail)}${buildCardChildSessions(detail.sessions, card.id, session.session_id)}`);
+                } catch(error) { this.options.warn(`card ${card.id} limit delivery failed: ${String(error)}`); continue; }
+                await cards.resumeDispatchedCard({ cardId: card.id, expectedVersion: card.version, sessionId: session.session_id });
             }
         }
     }
@@ -471,8 +491,11 @@ export class CardDispatcher {
             catch (error) {
                 // Confirmed create rejection leaves the card for the director to retry.
                 const current = await cards.getCard(card.id);
-                if (current?.card.status === "running")
-                    await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked", blockedKind: "no_report", blockedDetail: `세션 생성 실패: ${String(error)}`, expectedVersion: current.card.version });
+                if (current?.card.status === "running" && current.card.version===dispatched.card.version && !current.card.assignee_session_id) {
+                    try {
+                        await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked", blockedKind: "no_report", blockedDetail: `세션 생성 실패: ${String(error)}`, expectedVersion: dispatched.card.version });
+                    } catch(conflict) { if(!(conflict instanceof CardVersionConflict)) throw conflict; }
+                }
                 this.options.warn(`card ${card.id} create failed: ${String(error)}`);
                 return;
             }

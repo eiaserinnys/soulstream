@@ -231,6 +231,7 @@ export class CardWorkDispatchService {
           actorKind: "agent",
           actorSessionId: operation.actor_session_id,
           actorUserId: operation.actor_user_id,
+          attemptId:request.attempt_id,
         });
         return;
       }
@@ -297,7 +298,7 @@ export class CardWorkDispatchService {
     if(pending){
       if(pending.idempotency_key.startsWith("dispatch-work-replace:")) throw failure("이미 담당 교체가 진행 중입니다.",409);
       if(pending.mode==="observe") throw failure("자동 배정 실행이 진행 중입니다. 끝난 뒤 교체하세요.",409);
-      await sql`UPDATE card_execution_requests SET state='failed',error='담당 교체 요청으로 이전 실행 예약을 종료했습니다.',updated_at=NOW() WHERE id=${pending.id}`;
+      await sql`UPDATE card_execution_requests SET state='failed',error='담당 교체 요청으로 이전 실행 예약을 종료했습니다.',updated_at=NOW() WHERE id=${pending.id} AND attempt_id=${pending.attempt_id} AND state='pending'`;
     }
     if(input.attachments?.length) await appendCardAttachmentsTx(sql,card,input.attachments,prepared?.refs ?? [],actor,null);
     const operationId=randomUUID(),sessionId=randomUUID(),requestId=randomUUID();

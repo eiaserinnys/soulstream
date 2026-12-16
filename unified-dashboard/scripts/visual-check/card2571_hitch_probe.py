@@ -19,6 +19,13 @@ INIT = """() => {
       performance.mark("hitch-motion");
       window.measuring = false;
     }
+    const sample = window.flightFrames;
+    if (sample?.active) {
+      const now = performance.now();
+      sample.max = Math.max(sample.max, now - sample.last);
+      sample.last = now;
+      sample.active = !!__perf.engine.camera.flight;
+    }
     return result;
   };
 }"""
@@ -30,7 +37,8 @@ PRESS = """([route, id]) => {
   const canvas = document.querySelector('[data-testid=constellation-canvas]');
   const point = engine.points[engine.models.findIndex(m => m.system.cardId === id)];
   window.measuring = true;
-  performance.mark("hitch-input");
+  const input = performance.mark("hitch-input");
+  window.flightFrames = {active: true, last: input.startTime, max: 0};
   if (route === "별") {
     const [clientX, clientY] = point;
     for (const type of ["pointerdown","pointerup"])
@@ -73,7 +81,7 @@ def measure(page, cdp, route, key):
       const e = __perf.engine;
       return (open ? e.models[e.selected]?.system.cardId === id : e.selected < 0)
         && !!document.querySelector('[data-card-close]') === open && !e.camera.flight;
-    }""", arg=[key, opening], timeout=15000)
+    }""", arg=[key, opening], timeout=120000)
     page.wait_for_timeout(300)
     cdp.send("Tracing.end")
     for _ in range(100):
@@ -84,6 +92,7 @@ def measure(page, cdp, route, key):
     if not done:
         raise TimeoutError("추적 종료 실패")
     sample = metrics(events)
+    sample["maxFrameMs"] = page.evaluate("flightFrames.max")
     print(key, route, {k:v for k,v in sample.items() if k != "largest"}, flush=True)
     return sample
 
@@ -124,14 +133,15 @@ def main():
     finally:
         server.shutdown()
     lines = [f"# {sha}", "", "첫 움직임 미관측 시 1000ms로 집계", "",
-             "|장면|입력|스타일 횟수|스타일 ms|레이아웃 횟수|최장 작업 ms|첫 움직임 ms|",
-             "|:--|:--|--:|--:|--:|--:|--:|"]
+             "|장면|입력|스타일 횟수|스타일 ms|레이아웃 횟수|최장 작업 ms|첫 움직임 ms|비행 중 최장 프레임 간격 ms|",
+             "|:--|:--|--:|--:|--:|--:|--:|--:|"]
     failures = []
     for shape, routes in data.items():
         for route, rows in routes.items():
             values = [median(r[k] for r in rows) for k in
                       ("styles", "styleMs", "layouts", "taskMs", "motionMs")]
-            lines.append(f"|{shape}|{route}|" + "|".join(f"{v:.1f}" for v in values) + "|")
+            gap = f"{median(r['maxFrameMs'] for r in rows):.1f}"
+            lines.append(f"|{shape}|{route}|" + "|".join(f"{v:.1f}" for v in values) + f"|{gap}|")
             if route in ("Esc", "닫기") and values[0] > 16:
                 failures.append(f"{shape} {route} {values[0]}")
     result = "H1 실패 " + ", ".join(failures) if failures else "H1 통과"

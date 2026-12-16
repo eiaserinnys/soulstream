@@ -18,6 +18,7 @@
   "chatPersistent": "查看或编辑看板和文档时，聊天仍保留在此处。",
   "checkFolderContents": "检查文件夹内容",
   "checkFolderError": "无法检查文件夹内容：{{detail}}。",
+  "startShortcut": "按 {{shortcut}} 启动会话。",
   "checkingContext": "正在检查上下文…",
   "checkSelection": "请检查所选项目。",
   "chooseDelegatedSession": "请从委派关系中选择会话。",

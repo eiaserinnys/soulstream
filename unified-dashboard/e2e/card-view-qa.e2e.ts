@@ -22,6 +22,7 @@ async function openHistory(page:Page,detail:Locator,sessionId?:string) {
   const row=sessionId?history.locator(`[data-session-id="${sessionId}"] .v3-run-open`):history.locator('[data-session-id] .v3-run-open').first();
   await row.click();
   await expect(history).toHaveCount(0);
+  await expect(page.locator("[data-card-status-picker]")).toHaveCount(0);
 }
 mkdirSync(output, { recursive: true });
 for (const width of [1440, 390]) test(`card opens a selected session conversation ${width}`, async ({ page }) => {

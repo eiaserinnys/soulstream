@@ -287,6 +287,15 @@ describe("card work dispatch transaction contracts", () => {
     await expect(service.accept(input,actor)).rejects.toMatchObject({statusCode:409,message:"자동 배정 실행이 진행 중입니다. 끝난 뒤 교체하세요."});
     await h.sql`UPDATE card_execution_requests SET mode='resume' WHERE card_id=${cardId}`;
     await service.accept(input,actor);
+    const old=(await h.sql`SELECT * FROM card_execution_requests WHERE card_id=${cardId} AND session_id=${oldId}`)[0]!;
+    const pending=()=>h.sql`SELECT * FROM card_execution_requests WHERE card_id=${cardId} AND state='pending'`;
+    const next=await pending();
+    expect(next).toHaveLength(1);
+    for(const execution of [undefined,{registrationId:"late",executionCommandId:"late"}]){
+      await expect(stack.cards.recordExecution({actorKind:"system",actorSessionId:null,cardId,sessionId:oldId,
+        requestId:old.id,attemptId:old.attempt_id,execution})).rejects.toThrow(/stale/i);
+    }
+    expect(await pending()).toEqual(next);
     expect((await h.sql`SELECT state,error FROM card_execution_requests WHERE id=${`old-request-${cardId}`}`)[0])
       .toEqual({state:"failed",error:"담당 교체 요청으로 이전 실행 예약을 종료했습니다."});
   },60000);

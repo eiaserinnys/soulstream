@@ -167,6 +167,23 @@ describe("WorktreeService.list paging and removed filtering", () => {
       total: 1,
     });
   });
+  it("keeps removed history separate from discovery at a reused path", async () => {
+    const { service, host } = fixture();
+    const live = await service.create({ actorSessionId: "owner", repoId: "demo", branch: "live", mode: "new" });
+    const record = host.records.get(String(live.worktreeId))!;
+    host.records.set("removed", { ...record, id: "removed", state: "removed" });
+
+    const result = await service.list({ actorSessionId: "owner", repoId: "demo" });
+    expect(result.worktrees.filter(entry => entry.path === live.path)).toEqual([
+      expect.objectContaining({ worktreeId: live.worktreeId, discoveryKind: "managed", dbState: "ready" }),
+    ]);
+    const history = await service.list({ actorSessionId: "owner", repoId: "demo", includeRemoved: true });
+    expect(history.worktrees).toEqual(expect.arrayContaining([
+      expect.objectContaining({ worktreeId: live.worktreeId, discoveryKind: "managed" }),
+      expect.objectContaining({ worktreeId: "removed", discoveryKind: "managed_missing", dbState: "removed", dirty: null }),
+    ]));
+  });
+
   it.each(["demo", undefined])("lists a linked base repository with repo id %s", async (repoId) => {
     const { repo, service } = fixture();
     const outsideRoot = mkdtempSync(join(tmpdir(), "worktree-linked-repo-"));

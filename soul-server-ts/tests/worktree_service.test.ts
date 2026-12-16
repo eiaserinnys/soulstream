@@ -620,6 +620,18 @@ describe("WorktreeService", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("checks owner access on reuse (first discovered under lock: %s)", async (underLock) => {
+    const { service, host } = fixture();
+    const input = { actorSessionId: "owner", repoId: "demo", branch: "feature/scoped", mode: "new" } as const;
+    const created = await service.create(input);
+    if (underLock) vi.spyOn(host, "list").mockResolvedValueOnce([]);
+    await expect(service.create({ ...input, reusableWorktreeIds: [] }))
+      .rejects.toMatchObject({ code: "WORKTREE_FORBIDDEN" });
+    if (underLock) vi.spyOn(host, "list").mockResolvedValueOnce([]);
+    await expect(service.create({ ...input, reusableWorktreeIds: [String(created.worktreeId)] }))
+      .resolves.toMatchObject({ worktreeId: created.worktreeId, reused: true });
+  });
+
   it("creates, reuses, lists and removes only a clean owned worktree", async () => {
     const { service, host } = fixture();
     const created = await service.create({
