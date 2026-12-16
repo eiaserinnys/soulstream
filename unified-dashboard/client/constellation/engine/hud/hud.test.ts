@@ -199,6 +199,7 @@ it("연결선의 그리기가 끝나야 다음 꼬리를 만든다", () => {
   } as Animation));
   const update = () => callouts(hud, [tag], []);
   update();
+  tag.line.dispatchEvent(new Event("transitionrun"));
   update();
   expect(draw).not.toHaveBeenCalled();
   tag.line.dispatchEvent(new Event("transitionend"));
@@ -213,6 +214,36 @@ it("연결선의 그리기가 끝나야 다음 꼬리를 만든다", () => {
   expect(tag.tail?.el).not.toBe(first);
   expect(draw).toHaveBeenCalledTimes(2);
   expect(reads).not.toHaveBeenCalled();
+});
+
+it("전이 이벤트가 오지 않은 새 선도 다음 프레임 뒤에는 경로가 바뀌면 다시 그린다", () => {
+  const hud = new Hud(host, { text });
+  const tag = hud.pasSpring;
+  hud.points = [[20, 20, 1]];
+  let x = 20;
+  vi.spyOn(router, "routeLeaders").mockImplementation(([entry]) => {
+    entry!.path = [[x += 50, 20], [0, 0]];
+    return () => true;
+  });
+  const draw = vi.spyOn(tag.line, "animate").mockImplementation(() => ({
+    effect: { getComputedTiming: () => ({ progress: 1 }) },
+  } as Animation));
+  callouts(hud, [tag], []);
+  expect(tag.line.classList.contains("linked")).toBe(true);
+  callouts(hud, [tag], []);
+  expect(draw).toHaveBeenCalledOnce();
+  expect(tag.tail?.el.isConnected).toBe(true);
+});
+
+it("--ar-lock 이 140ms 여도 .14s 여도 lockMs 는 140", () => {
+  const lockMs = (value: string) => {
+    document.documentElement.style.setProperty("--ar-lock", value);
+    const { metrics } = new Hud(host, { text });
+    document.documentElement.style.removeProperty("--ar-lock");
+    return metrics.lockMs;
+  };
+  expect(lockMs("140ms")).toBe(140);
+  expect(lockMs(".14s")).toBe(140);
 });
 
 it("다이얼은 같은 글 노드에 새 방위각을 쓴다", () => {

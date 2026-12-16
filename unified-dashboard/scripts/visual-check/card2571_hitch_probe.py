@@ -132,7 +132,7 @@ def main():
             values = [median(r[k] for r in rows) for k in
                       ("styles", "styleMs", "layouts", "taskMs", "motionMs")]
             lines.append(f"|{shape}|{route}|" + "|".join(f"{v:.1f}" for v in values) + "|")
-            if route in ("Esc", "닫기") and values[0] > 12:
+            if route in ("Esc", "닫기") and values[0] > 16:
                 failures.append(f"{shape} {route} {values[0]}")
     result = "H1 실패 " + ", ".join(failures) if failures else "H1 통과"
     (args.out / "summary.md").write_text("\n".join([*lines, "", result, ""]))

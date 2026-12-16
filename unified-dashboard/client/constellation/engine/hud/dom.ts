@@ -16,7 +16,9 @@ export function svg(parent: Element, tag: string, className: string): SVGElement
 export const square = (x: number, y: number, n: number) => `M${x - n / 2} ${y - n / 2}h${n}v${n}h-${n}Z`;
 
 export function hudSize(name: string): number {
-  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--ar-${name}`)) || 0;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(`--ar-${name}`).trim();
+  const size = parseFloat(value) || 0;
+  return value.endsWith("ms") ? size : value.endsWith("s") ? size * 1000 : size;
 }
 
 export function retire(node: HTMLElement | SVGElement | null | undefined, reduced: boolean): void {
