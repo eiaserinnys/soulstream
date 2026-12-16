@@ -125,7 +125,7 @@ it("allows worktree discovery in visible folders and requires edit access to cha
   await expect(workerScope(options, "user", "A", { tool: "list_worktrees" }, "local"))
     .resolves.toEqual({ admin: false, worktreeIds: ["in-scope"] });
   await expect(workerScope(options, "user", "A", { tool: "create_worktree" }, "local"))
-    .resolves.toEqual({ admin: false });
+    .resolves.toEqual({ admin: false, worktreeIds: ["in-scope"] });
   await expect(workerScope(options, "user", "A", { tool: "remove_worktree", worktree_id: "out-of-scope" }, "local"))
     .rejects.toThrow("denied");
   const scopedOptions = {

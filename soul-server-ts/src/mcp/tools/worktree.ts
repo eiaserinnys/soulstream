@@ -55,11 +55,13 @@ export function registerWorktreeTools(server: McpServer, runtime: McpRuntime): v
       },
     },
     async ({ repo_id, branch, mode, start_point, adopt_path, expected_head, setup, require_setup, caller_session_id }) => {
+      const reusableWorktreeIds = getVisibleWorktreeIds();
       return callWorktree(runtime, "create", "create_worktree", caller_session_id, (actorSessionId) => ({
         actorSessionId,
         repoId: repo_id,
         branch,
         mode,
+        ...(reusableWorktreeIds && { reusableWorktreeIds }),
         restricted: getCurrentMcpPrincipal().tier === "restricted",
         ...(start_point ? { startPoint: start_point } : {}),
         ...(adopt_path ? { adoptPath: adopt_path } : {}),
