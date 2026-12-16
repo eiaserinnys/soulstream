@@ -155,7 +155,7 @@ export async function authorizeTool(
       return worktrees("view");
     case "create_worktree":
       await session(context.callerSessionId, "use");
-      break;
+      return worktrees("use");
     case "remove_worktree":
     case "delete_worktree_branch": {
       if (typeof args.worktree_id !== "string") deny();
