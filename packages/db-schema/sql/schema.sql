@@ -4888,6 +4888,9 @@ CREATE TABLE IF NOT EXISTS card_links (
     to_card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
     on_status TEXT NOT NULL CHECK (on_status IN ('review', 'done', 'cancelled', 'blocked')),
     on_outcome TEXT CHECK (char_length(on_outcome) <= 24),
+    link_type TEXT,
+    writer_session_id TEXT,
+    writer_backend TEXT,
     created_by_session_id TEXT REFERENCES sessions(session_id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

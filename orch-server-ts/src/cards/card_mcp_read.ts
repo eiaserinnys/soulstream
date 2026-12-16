@@ -1,3 +1,6 @@
+import {createHash} from "node:crypto";
+import {projectTransitions,type Presets} from "./card_policy.js";
+import type {CardRow,FolderActorParams} from "./control_plane/card_types.js";
 import { z } from "zod";
 import { CARD_STATUSES } from "@soulstream/wire-schema";
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -250,7 +253,7 @@ export class CardMcpReadService {
 
   constructor(
     sql: SqlClient,
-    private readonly corsAllowedOrigins: readonly string[] = [],
+    private readonly corsAllowedOrigins: readonly string[] = [], private readonly presets?:Presets,
   ) {
     this.repository = new CardMcpReadRepository(sql);
   }
@@ -317,6 +320,7 @@ export class CardMcpReadService {
     cardId: string,
     input: CardMcpGetInput,
     allowedFolderIds: readonly string[] | null,
+    actor:FolderActorParams={actorKind:"agent",actorSessionId:null},
   ): Promise<CardMcpGetResponse> {
     const parsed = parseInput(getInputSchema, input);
     const include = parsed.include ?? [];
@@ -337,6 +341,8 @@ export class CardMcpReadService {
     }
 
     return this.repository.withCardSnapshot(cardId, allowedFolderIds, async ({ sql, current }) => {
+      const allowedTransitions=await projectTransitions(sql,current.card as CardRow,actor,this.presets);
+      current.fingerprints.card=createHash("md5").update(JSON.stringify([current.fingerprints.card,allowedTransitions])).digest("hex");
       const changeToken = createChangeToken(cardId, current.fingerprints);
       const previous = parsed.since ? decodeChangeToken(parsed.since, cardId) : null;
       const changed = previous ? changedKinds(previous, current.fingerprints) : null;
@@ -403,6 +409,7 @@ export class CardMcpReadService {
         result.card = serializeCardRow(projectedCard);
         result.available = current.available;
       }
+      result.allowedTransitions=allowedTransitions;
       result.changeToken = changeToken;
 
       if (questionPage !== null) {

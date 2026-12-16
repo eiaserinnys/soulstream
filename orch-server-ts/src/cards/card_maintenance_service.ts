@@ -77,6 +77,7 @@ export type BulkStatusItem =
 
 /** One committed card, ready for report sync, board broadcast and dispatcher notification. */
 export type CardMaintenanceChange = {
+  linked?:CardMaintenanceChange[];
   queueTargets?: CardLinkQueueTarget[];
   result: { operation: FolderOperationRow; eventId: number | null };
   previousStatus: CardStatus;
@@ -87,6 +88,8 @@ export type CardMaintenanceChange = {
 };
 
 export type CardMaintenancePorts = {
+  policyDecision:(sql:RepositorySql,card:CardRow,command:CardCommand,params:FolderActorParams,base:CardDecision)=>Promise<CardDecision>;
+  enteredTx:(sql:RepositorySql,card:CardRow,from:CardStatus,params:FolderActorParams)=>Promise<CardMaintenanceChange[]>;
   sql: SqlClient;
   repo: CardRepository;
   core: CardMutationCore;
@@ -144,7 +147,7 @@ export class CardMaintenanceService {
   private readonly statusTx: CardMaintenancePorts["statusTx"];
   private readonly afterCommitCards: CardMaintenancePorts["afterCommit"];
 
-  constructor(ports: CardMaintenancePorts) {
+  constructor(private readonly ports: CardMaintenancePorts) {
     this.sql = ports.sql;
     this.core = ports.core;
     this.patchDecisionTx = ports.patchDecisionTx;
@@ -298,6 +301,7 @@ export class CardMaintenanceService {
         let sourceCommitted!: CardRow;
         let sourceDeliveries: RegisteredCardNotice[] = [];
         let queueTargets: CardLinkQueueTarget[] = [];
+        let linked:CardMaintenanceChange[]=[];
         const sourceApplied = await this.core.mutateTx(sql, {
           folderId: source.folder_id, targetKind: "card", targetId: source.id,
           operationType: "set_card_status", actor: params,
@@ -308,6 +312,7 @@ export class CardMaintenanceService {
             await this.patchDecisionTx(tx, source, this.decodeWrites(sourceDecisions.get(source.id)!,source,{type:'MERGE_SOURCE'},params,eventId,{},
               {'formatted.merge':()=>mergedCloseNow(target,new Date().toISOString(),actorSessionId)}), params, eventId);
             sourceCommitted = await readCardOrFail(tx, source.id);
+            if(source.folder_rules)linked=await this.ports.enteredTx(tx,{...sourceCommitted,folder_rules:source.folder_rules},source.status,params);
             sourcePayload.result = { card_id: source.id, number: source.number, status: sourceCommitted.status, version: sourceCommitted.version };
           },
           inTx: async (tx, operation) => {
@@ -318,7 +323,7 @@ export class CardMaintenanceService {
         changes.push({
           result: sourceApplied, previousStatus: source.status,
           previousAssigneeSessionId: source.assignee_session_id, committedCard: sourceCommitted, cardChanged: true,
-          deliveries: sourceDeliveries, queueTargets,
+          deliveries: sourceDeliveries, queueTargets, linked,
         });
       }
 
@@ -377,7 +382,7 @@ export class CardMaintenanceService {
       const failure=formatCardDecisionFailure(decision.failure,{label:cardLabel(card),status:card.status});
       throw Object.assign(new Error(failure.message),{statusCode:failure.statusCode,code:failure.code});
     }
-    return decision;
+    return card.folder_rules?this.ports.policyDecision(sql,card,command,params,decision):decision;
   }
   private decodeWrites(decision:CardDecision,card:CardRow,command:CardCommand,params:FolderActorParams,eventId:number|null,
     control:Record<string,unknown>,lazy:Record<string,()=>unknown>={}) {
@@ -423,6 +428,7 @@ export class CardMaintenanceService {
       const payload: Record<string, unknown> = { status: params.status, blocked_kind: null, blocked_detail: null, input, result: null };
       let committed!: CardRow;
       let result!: BulkStatusItem;
+      let linked:CardMaintenanceChange[]=[];
       let deliveries: RegisteredCardNotice[] = [];
       let queueTargets: CardLinkQueueTarget[] = [];
       const applied = await this.core.mutateTx(sql, {
@@ -435,6 +441,7 @@ export class CardMaintenanceService {
               VALUES(${randomUUID()},${locked.id},'agent',NULL,${actorSessionId},'note',${params.reason},${tx.json([])})`;
           await this.patchDecisionTx(tx, locked, writes, params, eventId);
           committed = await readCardOrFail(tx, locked.id);
+          if(locked.folder_rules)linked=await this.ports.enteredTx(tx,{...committed,folder_rules:locked.folder_rules},previousStatus,params);
           result = { card_id: committed.id, number: committed.number, ok: true, status: committed.status, version: committed.version };
           payload.result = result;
         },
@@ -444,7 +451,7 @@ export class CardMaintenanceService {
       });
       return {
         result,
-        change: { result: applied, previousStatus, previousAssigneeSessionId, committedCard: committed, cardChanged: true, deliveries, queueTargets },
+        change: { result: applied, previousStatus, previousAssigneeSessionId, committedCard: committed, cardChanged: true, deliveries, queueTargets, linked },
       };
     });
     if (outcome.change) await this.afterCommitCards([outcome.change]);

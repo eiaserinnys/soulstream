@@ -1,0 +1,63 @@
+import { expect, test } from "vitest";
+import { cardRulesSchema, resolveRules } from "../src/cards/state/card_rules.js";
+
+const preset = { version: 1, ruleSet: "independent-review@1" };
+const rules = resolveRules(preset);
+const inline = { version: 1, rules };
+test("preset and inline resolve identically, with optional disabled ids", () => {
+  expect(resolveRules(inline)).toEqual(rules);
+  expect(resolveRules({ ...preset, disabled: ["require-pass"] })).toHaveLength(3);
+  expect(resolveRules(undefined)).toEqual([]);
+  expect(resolveRules({ ...inline, rules: [] })).toEqual([]);
+});
+const deny = rules[2]!;
+test.each([
+  { ...preset, extra: true },
+  { ...preset, version: 2 },
+  { ...inline, ...preset },
+  { version: 1 },
+  { ...preset, ruleSet: "missing" },
+  { ...preset, disabled: ["missing"] },
+  { ...inline, rules: [deny, deny] },
+  ...[
+    { id: " " },
+    { trigger: { event: "transition_attempted", to: ["bad"] } },
+    { when: [{ fact: "missing", eq: true }] },
+    { when: [{ fact: "actor.kind", like: "user" }] },
+    { trigger: rules[0]!.trigger },
+    { effect: rules[0]!.effect },
+    { effect: { type: "dispatch" } },
+    { effect: { type: "notify" } },
+  ].map((change) => ({ ...inline, rules: [{ ...deny, ...change }] })),
+])("rejects invalid policy %#", (policy) => {
+  expect(cardRulesSchema.safeParse(policy).success).toBe(false);
+});
+
+import Fastify from "fastify";
+import { registerFolderWorkspaceRoutes } from "../src/folders/folder_workspace_routes.js";
+import type { FolderRouteOptions } from "../src/folders/folder_routes.js";
+
+test("agent cannot change a manager's rules even with the same resolved email", async () => {
+  const app = Fastify();
+  const folder = { id: "folder", settings: {} };
+  registerFolderWorkspaceRoutes(app, {
+    provider: { listFolders: () => [folder] },
+    accessProvider: { resolveAccess: () => ({ restricted: false }) },
+    resolveDashboardUserId: () => "manager@example.org",
+    cardServiceProvider: async () => ({ getFolderRow: async () => folder }),
+    projectIdentityService: { mutateFromFolder: async () => ({ folder, operation: {} }) },
+  } as unknown as FolderRouteOptions);
+  const put = (headers: Record<string, string>) =>
+    app.inject({
+      method: "PUT",
+      url: "/api/folders/folder",
+      headers,
+      payload: { expectedVersion: 1, idempotencyKey: "update", settings: { cardRules: preset } },
+    });
+  try {
+    expect((await put({ "x-soulstream-agent-session-id": "session" })).statusCode).toBe(403);
+    expect((await put({})).statusCode).toBe(200);
+  } finally {
+    await app.close();
+  }
+});

@@ -5,3 +5,13 @@
 .v3-card-status-picker-content p { min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .v3-card-status-picker-content [role="alert"] { color: var(--v3-error); }
 .v3-card-status-picker-content [data-slot="button"] { min-height: var(--v3-space-8); font: var(--v3-type-body) var(--v3-font-family); }
+.v3-card-status-picker-content [data-slot="button"]:has(.v3-rule-guidance) {
+  display: grid;
+  height: auto;
+  text-align: start;
+  white-space: normal;
+  justify-items: start;
+  opacity: 1;
+  color: var(--v3-text-secondary);
+}
+.v3-rule-guidance { font: var(--v3-type-body) var(--v3-font-family); overflow-wrap: anywhere; }

@@ -22,7 +22,7 @@ type CardLink = Required<CardLinkInput> & {
 export async function replaceCardLinks(sql: RepositorySql, cardId: string, links: CardLinkInput[],
   sessionId: string | null, allowedFolderIds: readonly string[] | null = null) {
   if (links.length > 10) throw invalidCard("카드 연결은 10개까지입니다");
-  await sql`DELETE FROM card_links WHERE from_card_id=${cardId}`;
+  await sql`DELETE FROM card_links WHERE from_card_id=${cardId} AND link_type IS NULL`;
   for (const link of links) {
     const ref = link.to_card_id;
     const number = /^#[1-9][0-9]{0,8}$/.test(ref) ? Number(ref.slice(1)) : null;
