@@ -3,6 +3,7 @@ import base64
 import io
 import sys
 import warnings
+from datetime import timedelta
 from pathlib import Path
 
 import numpy as np
@@ -50,7 +51,7 @@ def scene(page, ctx, url):
         page.context.new_cdp_session(page).send("Emulation.setDeviceMetricsOverride", {
             "width": width, "height": 900, "deviceScaleFactor": 2, "mobile": False,
         })
-    page.clock.install(time=lens.BASE_TIME)
+    page.clock.install(time=lens.BASE_TIME - timedelta(minutes=1))
     page.clock.pause_at(lens.BASE_TIME)
     fake = DirectorScene() if natural else lens.I.IndexFake()
     lens.I.prepare_page(page, {"base_url": url, "theme": "dark"}, fake, width)
