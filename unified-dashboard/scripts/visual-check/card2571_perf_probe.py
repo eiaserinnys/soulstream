@@ -152,21 +152,48 @@ def measure_updates(page, cdp, fake: PerfFake, card_id: str | None = None) -> di
     }
 
 
+def settle_g2(page) -> dict:
+    return page.evaluate("""() => new Promise(resolve => {
+      const perf = window.__perf;
+      const start = performance.now();
+      let quiet;
+      const finish = settled => {
+        clearTimeout(quiet);
+        clearTimeout(deadline);
+        perf.hudObserver?.disconnect();
+        resolve({settled, elapsedMs: performance.now() - start, hud: perf.snapshotHud()});
+      };
+      const deadline = setTimeout(() => finish(false), 20000);
+      const restart = () => {
+        clearTimeout(quiet);
+        quiet = setTimeout(() => finish(true), 1000);
+      };
+      if (perf.resetHud(restart)) restart();
+      else finish(false);
+    })""")
+
+
 def measure_g2(page, fake: PerfFake) -> dict:
+    result = {"settling": {"cardless": settle_g2(page)}}
+    if not result["settling"]["cardless"]["settled"]:
+        return result
     reset(page)
     for index in range(UPDATES):
         emit(page, f"perf-plain-{index:04d}", index + 1, prefix="카드 없는 갱신", event_id=3000 + index)
         page.wait_for_timeout(10)
     page.wait_for_timeout(500)
-    cardless = {"hud": hud_snapshot(page), **counters(page)}
-    reset(page)
+    result["cardless"] = {"hud": hud_snapshot(page), **counters(page)}
     holders = [row for row in fake.by_id.values() if row["card_id"] == "desk-3101"]
+    result["settling"]["other_card"] = settle_g2(page)
+    if not result["settling"]["other_card"]["settled"]:
+        return result
+    reset(page)
     for index in range(UPDATES):
         emit(page, holders[index % len(holders)]["agent_session_id"], index + 1, prefix="다른 카드 갱신", event_id=4000 + index)
         page.wait_for_timeout(10)
     page.wait_for_timeout(500)
-    other = {"hud": hud_snapshot(page), **counters(page)}
-    return {"cardless": cardless, "other_card": other}
+    result["other_card"] = {"hud": hud_snapshot(page), **counters(page)}
+    return result
 
 
 def measure_g4(page, cdp, card_id: str, number: int) -> dict:
@@ -470,7 +497,10 @@ def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None, 
 
     if not skip("g2", "G2"):
         g2 = shapes.get("L", {}).get("g2")
-        if g2:
+        unsettled = [name for name, wait in (g2 or {}).get("settling", {}).items() if not wait["settled"]]
+        if unsettled:
+            add("G2", False, [{"label": f"{name} 갱신 전 HUD 정착 안 됨", "pass": False} for name in unsettled])
+        elif g2:
             cardless, other = g2["cardless"], g2["other_card"]
             mutations = sum(cardless["hud"][key] for key in ("added", "removed", "chars", "attrs", "hiddenFlips"))
             rows = [

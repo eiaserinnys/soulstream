@@ -144,11 +144,10 @@ PERF_SCRIPT = """(() => {
     return { q: [...engine.camera.q], az: engine.camera.az, el: engine.camera.el };
   };
 
-  perf.resetHud = () => {
+  perf.resetHud = onMutation => {
     Object.assign(perf.hud, {engineFrames: 0, hudFrames: 0, attributeCounts: {}});
     Object.assign(perf.hud, {added: 0, removed: 0, chars: 0, attrs: 0, hiddenFlips: 0, texts: [], labelFound: false, labelSid: null, samples: []});
-    perf.longFrames = [];
-    perf.longTasks = [];
+    Object.assign(perf, {longFrames: [], longTasks: []});
     perf.updateMs = 0;
     perf.updateMax = 0;
     perf.hudObserver?.disconnect();
@@ -156,6 +155,7 @@ PERF_SCRIPT = """(() => {
     const hud = document.querySelector(".constellation-hud");
     if (!hud) return false;
     perf.hudObserver = new MutationObserver(records => {
+      onMutation?.();
       for (const record of records) {
         if (record.type === "childList") { perf.hud.added += record.addedNodes.length; perf.hud.removed += record.removedNodes.length; }
         else if (record.type === "characterData") perf.hud.chars += 1;
