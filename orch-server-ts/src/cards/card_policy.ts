@@ -5,6 +5,7 @@ import { readCardBoardSessions } from "../session/card_board_connections.js";
 import { claimableCardSessions } from "./card_assignee.js";
 import type { HumanCardCommand } from "./state/card_human_command.js";
 
+export type ValidateReviewer = (nodeId: string, agentId: string, modelPreset: string) => void;
 export type Presets = (node: string) => readonly { id: string; backend: string; available: boolean }[] | undefined;
 
 async function sessionInfo(sql: RepositorySql, id: string | null | undefined, presets?: Presets) {
@@ -38,16 +39,17 @@ export async function readPolicy(
   const facts: Policy["facts"] = { "actor.kind": actor.actorKind, "actor.independentOfSource": false };
   if (!rules.length) return { rules, facts };
   const [source] =
-    await sql`SELECT link_type,writer_session_id,writer_backend FROM card_links WHERE from_card_id=${card.id} AND link_type IS NOT NULL LIMIT 1`;
+    await sql`SELECT link_type,created_by_session_id FROM card_links WHERE from_card_id=${card.id} AND link_type IS NOT NULL LIMIT 1`;
   if (source) {
     facts["card.linkedAs"] = source.link_type;
     const info = await sessionInfo(sql, actor.actorSessionId, presets);
+    const writer = await sessionInfo(sql, source.created_by_session_id, presets);
     facts["actor.independentOfSource"] = !!(
       info?.backend &&
-      source.writer_session_id &&
-      source.writer_backend &&
-      source.writer_session_id !== actor.actorSessionId &&
-      source.writer_backend !== info.backend
+      source.created_by_session_id &&
+      writer?.backend &&
+      source.created_by_session_id !== actor.actorSessionId &&
+      writer.backend !== info.backend
     );
   }
   // Discard prior review rounds when a terminal card reopens.
@@ -143,6 +145,9 @@ export async function entered(
   for (const rule of rules) {
     const effect = rule.effect;
     if (effect.type !== "create_linked_card" || !matches(rule, from, card.status, facts)) continue;
+    const agent = effect.card.assignee?.agentId;
+    if (agent && !(await sql`SELECT 1 FROM agent_profiles WHERE agent_id=${agent}`).length)
+      throw Object.assign(new Error(`Reviewer agent "${agent}" is unavailable.`), { statusCode: 409 });
     const writer = await sessionInfo(sql, card.assignee_session_id, presets);
     const model = writer?.models.find((m) => m.available && m.backend !== writer.backend);
     if (effect.card.assignee && (!writer?.backend || !model))
@@ -158,8 +163,8 @@ export async function entered(
       queue: effect.card.queue,
     });
     for (const status of effect.returnLink.onStatus) {
-      await sql`INSERT INTO card_links(id,from_card_id,to_card_id,on_status,on_outcome,link_type,writer_session_id,writer_backend)
-        VALUES(gen_random_uuid()::text,${child},${card.id},${status},${effect.returnLink.onOutcome ?? null},${effect.linkType},${card.assignee_session_id},${writer?.backend ?? null})`;
+      await sql`INSERT INTO card_links(id,from_card_id,to_card_id,on_status,on_outcome,link_type,created_by_session_id)
+        VALUES(gen_random_uuid()::text,${child},${card.id},${status},${effect.returnLink.onOutcome ?? null},${effect.linkType},${card.assignee_session_id})`;
     }
   }
 }

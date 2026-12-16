@@ -141,7 +141,7 @@ export class CardControlPlaneService {
     private readonly onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>,
     appendTimeline?: AppendReportTimeline,
     private readonly attachmentPreparation?: CardAttachmentSourceStoreDeps,
-    private readonly control?: { presets?:Presets; systemTimezone?: () => string }) {
+    private readonly control?: { validateReviewer?:import("./card_policy.js").ValidateReviewer; presets?:Presets; systemTimezone?: () => string }) {
     this.repo=new CardRepository(repoSql, corsAllowedOrigins);
     this.core=new CardMutationCore(db,this.repo,broadcaster);
     this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,appendTimeline) : undefined;
@@ -917,8 +917,14 @@ export class CardControlPlaneService {
   private async enteredTx(sql:RepositorySql,card:CardRow,from:CardStatus,params:FolderActorParams) {
     const linked:CardMaintenanceChange[]=[];
     await entered(sql,card,from,params,this.control?.presets,async ({agentId,...input})=>{
+      if (agentId && input.nodeId && input.modelPreset) {
+        try { this.control?.validateReviewer?.(input.nodeId,agentId,input.modelPreset); }
+        catch (cause) { throw Object.assign(new Error(`Reviewer agent "${agentId}" is unavailable on ${input.nodeId}.`,{cause}),{statusCode:409}); }
+      }
       const cardId=randomUUID();
-      const child=await this.createCardTx(sql,{...input,cardId,folderId:card.folder_id,actorKind:"system",actorSessionId:null,
+      const [owner]=await sql`SELECT email FROM users JOIN cards ON users.id=cards.created_by_user_id WHERE cards.id=${card.id}`;
+      if (!owner) throw new Error("Source card owner unavailable");
+      const child=await this.createCardTx(sql,{...input,cardId,folderId:card.folder_id,actorUserId:owner.email,actorKind:"system",actorSessionId:null,
         assignee:agentId?{kind:"agent",agentId}:null});
       linked.push({result:child,committedCard:child.card,previousStatus:child.card.status,previousAssigneeSessionId:null,cardChanged:true});
       return cardId;

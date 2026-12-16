@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cardRulesSchema, resolveRules } from "../src/cards/state/card_rules.js";
+import { cardRulesSchema, resolveRules, matches } from "../src/cards/state/card_rules.js";
 
 const preset = { version: 1, ruleSet: "independent-review@1" };
 const rules = resolveRules(preset);
@@ -59,5 +59,15 @@ test("agent cannot change a manager's rules even with the same resolved email", 
     expect((await put({})).statusCode).toBe(200);
   } finally {
     await app.close();
+  }
+});
+
+test("dashboard users bypass even unconditional inline rules", () => {
+  for (const rule of rules) {
+    const to = rule.trigger.to?.[0] ?? "done";
+    const from = ("from" in rule.trigger && rule.trigger.from?.[0]) || "running";
+    const unconditional = { ...rule, when: [] };
+    expect(matches(unconditional, from, to, { "actor.kind": "agent" })).toBe(true);
+    expect(matches(unconditional, from, to, { "actor.kind": "user" })).toBe(false);
   }
 });

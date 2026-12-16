@@ -155,7 +155,7 @@ const builtin = rules.parse(preset.rules);
 const common = { version: z.literal(1), disabled: z.array(id).optional() };
 export const cardRulesSchema = z
   .union([
-    z.strictObject({ ...common, ruleSet: z.literal("independent-review@1") }),
+    z.strictObject({ ...common, ruleSet: z.literal("independent-review@1"), reviewerAgentId: id.optional() }),
     z.strictObject({ ...common, rules }),
   ])
   .refine((policy) => {
@@ -166,13 +166,22 @@ export const cardRulesSchema = z
 export function resolveRules(input: unknown): Rule[] {
   if (input === undefined) return [];
   const policy = cardRulesSchema.parse(input);
-  return ("rules" in policy ? policy.rules : structuredClone(builtin)).filter(
+  const selected = "rules" in policy ? policy.rules : structuredClone(builtin);
+  if ("reviewerAgentId" in policy && policy.reviewerAgentId) {
+    for (const { effect } of selected) {
+      if (effect.type === "create_linked_card" && effect.card.assignee) {
+        effect.card.assignee.agentId = policy.reviewerAgentId;
+      }
+    }
+  }
+  return selected.filter(
     (rule) => !policy.disabled?.includes(rule.id),
   );
 }
 
 export type Policy = { rules: Rule[]; facts: Record<string, unknown> };
 export function matches(rule: Rule, from: string, to: string, facts: Policy["facts"]) {
+  if (facts["actor.kind"] === "user") return false;
   const trigger = rule.trigger;
   if (trigger.to && !trigger.to.some((status) => status === to)) return false;
   if ("from" in trigger && trigger.from && !trigger.from.some((status) => status === from)) return false;

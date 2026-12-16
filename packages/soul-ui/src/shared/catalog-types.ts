@@ -22,7 +22,7 @@ export interface AtomContextNodeSettings {
 
 /** 폴더 설정 */
 export interface FolderSettings {
-  cardRules?: {version:1;ruleSet?:"independent-review@1";rules?:{id:string}[];disabled?:string[]};
+  cardRules?: {version:1;ruleSet?:"independent-review@1";reviewerAgentId?:string;rules?:{id:string}[];disabled?:string[]};
   excludeFromFeed?: boolean;
   excludeFromNotification?: boolean;
   folderPrompt?: string;          // 새 세션 시작 시 컨텍스트에 주입할 지시사항

@@ -17,6 +17,7 @@ const human = { actorKind: "user" as const, actorSessionId: null, actorUserId: "
 beforeAll(async () => {
   db = await openIsolatedPostgres({ max: 4 });
   const { sql } = db;
+  await sql`INSERT INTO agent_profiles(agent_id,name) VALUES ('reviewer','Reviewer'),('audit','Audit')`;
   await sql`INSERT INTO folders(id,name) VALUES('rules','Rules')`;
   await sql`INSERT INTO sessions(session_id,folder_id,node_id,agent_id,status,model_preset,metadata) VALUES
     ('super','rules','node','manager','running','a',${sql.json([{ type: "persistent_session", value: { enabled: true } }])}),
@@ -262,4 +263,31 @@ describe("independent review", () => {
   it("exempts human closure", async () => {
     await cards.setCardStatus({ ...human, cardId: "work", status: "done" });
   });
+});
+
+it("queues the configured reviewer under the source owner", async () => {
+  const [owner] = await db.sql`INSERT INTO users(email) VALUES ('other@example.test') RETURNING id,email`;
+  await db.sql`UPDATE cards SET created_by_user_id=${owner!.id} WHERE id='work'`;
+  await policy({ ...preset, reviewerAgentId: "audit" });
+  await cards.requestCardReview({ ...writer, cardId: "work", reviewer: "supervisor", ask: "Review" });
+  const [child] = await db.sql`SELECT c.*,o.actor_user_id FROM cards c JOIN folder_operations o
+    ON o.target_id=c.id AND o.operation_type='create_card' WHERE c.id<>'work'`;
+  expect(child).toMatchObject({ assignee_agent_id: "audit", created_by_user_id: owner!.id, actor_user_id: owner!.email });
+  await db.sql`SELECT session_register_with_model_preset(
+    'audit-session','node','audit',NULL,'worker',NULL,NULL,'initializing',
+    NOW(),NOW(),NULL,TRUE,FALSE,'not_required',NULL,'b',NULL,NULL,${child!.actor_user_id})`;
+  const [session] = await db.sql`SELECT created_by_user_id AS owner FROM sessions WHERE session_id='audit-session'`;
+  expect(session!.owner).toBe(owner!.id);
+});
+
+it("rejects an unavailable reviewer without creating a card", async () => {
+  await policy({ ...preset, reviewerAgentId: "missing" });
+  await expect(open()).rejects.toThrow(/missing.*unavailable/);
+  expect(await db.sql`SELECT status FROM cards`).toEqual([{ status: "running" }]);
+});
+
+it("fails closed if the source preset cannot be resolved", async () => {
+  const id = await open();
+  await db.sql`UPDATE card_links SET created_by_session_id='unknown' WHERE from_card_id=${id}`;
+  await expect(verdict(id, "pass")).rejects.toMatchObject({ ruleId: "independent-verdict" });
 });
