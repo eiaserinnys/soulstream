@@ -1,0 +1,31 @@
+import { prepareStreamingMarkdown } from '../streamingMarkdown';
+
+describe('prepareStreamingMarkdown', () => {
+  test('끝 문단의 닫히지 않은 굵게, 인라인 코드, 취소선을 닫는다', () => {
+    expect(prepareStreamingMarkdown('본문 **굵')).toBe('본문 **굵**');
+    expect(prepareStreamingMarkdown('본문 `코드')).toBe('본문 `코드`');
+    expect(prepareStreamingMarkdown('본문 ~~취소')).toBe('본문 ~~취소~~');
+    expect(prepareStreamingMarkdown('**굵게 `코드')).toBe('**굵게 `코드`**');
+  });
+
+  test('닫힌 표시와 코드 펜스 안의 기호는 그대로 둔다', () => {
+    const closed = '**굵게**와 `코드`와 ~~취소~~';
+    expect(prepareStreamingMarkdown(closed)).toBe(closed);
+
+    const fenced = '```ts\nconst marker = "**굵";\n```';
+    expect(prepareStreamingMarkdown(fenced)).toBe(fenced);
+  });
+
+  test('닫히지 않은 코드 펜스는 그대로 둔다', () => {
+    const openFence = '설명\n\n```ts\nconst answer = 1';
+    expect(prepareStreamingMarkdown(openFence)).toBe(openFence);
+  });
+
+  test('구분선 줄이 아직 오지 않은 끝 표 머리 한 줄은 그리지 않는다', () => {
+    expect(prepareStreamingMarkdown('설명\n\n| 항목 | 값 |')).toBe('설명');
+    expect(prepareStreamingMarkdown('| 항목 | 값 |')).toBe('');
+
+    const withDelimiter = '| 항목 | 값 |\n| --- | --- |';
+    expect(prepareStreamingMarkdown(withDelimiter)).toBe(withDelimiter);
+  });
+});

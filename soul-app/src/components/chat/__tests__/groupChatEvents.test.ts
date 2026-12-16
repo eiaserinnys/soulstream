@@ -538,7 +538,7 @@ describe('groupChatEvents', () => {
 
     const out = groupChatEvents(events);
     expect(out).toHaveLength(1);
-    expect(out[0].key).toBe('evt-2');
+    expect(out[0].key).toBe('stream-assistant-item-1');
     expect(out[0].kind).toBe('event');
     if (out[0].kind === 'event') {
       expect(out[0].event.id).toBe('4');
@@ -696,7 +696,7 @@ describe('groupChatEvents', () => {
     });
 
     const out = groupChatEvents([final]);
-    expect(out).toEqual([{ kind: 'event', event: final, key: 'evt-4' }]);
+    expect(out).toEqual([{ kind: 'event', event: final, key: 'stream-assistant-item-1' }]);
   });
 
   it('빈 text lifecycle은 출력에서 제외한다', () => {
@@ -836,6 +836,53 @@ describe('streamingSlotRenderItems', () => {
       'stream-assistant-opaque-a',
       'stream-assistant-opaque-b',
     ]);
+  });
+
+  it('같은 streamIdentity의 라이브 슬롯 항목과 최종 assistant_message 항목은 같은 key를 갖는다', () => {
+    const identity = 'codex_app_server:opaque-key';
+    const live = streamingSlotRenderItems({
+      assistantByStream: {
+        [identity]: ev('live-1', 'text_delta', {
+          text: '진행 중',
+          streamIdentity: identity,
+          liveSeq: 1,
+          liveTextMode: 'replace',
+        }),
+      },
+    });
+    const final = groupChatEvents([
+      ev('81', 'assistant_message', {
+        type: 'assistant_message',
+        content: '최종 전문',
+        streamIdentity: identity,
+        liveSeq: 2,
+        liveTextMode: 'append',
+        _final_for_live_stream: true,
+      }),
+    ]);
+
+    expect(live).toHaveLength(1);
+    expect(final).toHaveLength(1);
+    expect(live[0].key).toBe('stream-assistant-codex_app_server:opaque-key');
+    expect(final[0].key).toBe(live[0].key);
+  });
+
+  it('projectManuscriptMessages는 stream-assistant key가 아니라 항목의 streaming 필드로 스트리밍을 가른다', () => {
+    const partialSilent = ev('ack', 'assistant_message', { text: '[SIL' });
+    const streamingItem = {
+      kind: 'event' as const,
+      event: partialSilent,
+      key: 'stream-assistant-opaque',
+      streaming: true,
+    };
+    const finalItem = {
+      kind: 'event' as const,
+      event: partialSilent,
+      key: 'stream-assistant-opaque',
+    };
+
+    expect(projectManuscriptMessages([streamingItem])).toEqual([]);
+    expect(projectManuscriptMessages([finalItem])).toEqual([finalItem]);
   });
 
   it('v2 SDK replace history는 cumulative text를 중복 연결하지 않는다', () => {

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AccessibilityInfo,
@@ -65,7 +65,7 @@ export function CopyableAssistantMarkdown({
       const currentQuoteIndex = quoteIndex;
       quoteIndex += 1;
       return (
-        <CopyableBlockquote
+        <BlockquoteSegment
           key={`blockquote-${segmentIndex}`}
           index={currentQuoteIndex}
           markdown={segment.markdown}
@@ -80,14 +80,13 @@ export function CopyableAssistantMarkdown({
       const currentCodeBlockIndex = codeBlockIndex;
       codeBlockIndex += 1;
       return (
-        <CopyableCodeBlock
+        <CodeBlockSegment
           key={`codeblock-${segmentIndex}`}
           index={currentCodeBlockIndex}
           markdown={segment.markdown}
           copyText={segment.copyText}
           markdownStyle={markdownStyle}
           onLinkPress={onLinkPress}
-          selectable={false}
         />
       );
     }
@@ -107,14 +106,11 @@ export function CopyableAssistantMarkdown({
 
     if (!segment.markdown.trim()) return null;
     return (
-      <EnrichedMarkdownText
-        enableLinkPreview={false}
+      <MarkdownSegment
         key={`markdown-${segmentIndex}`}
         testID={segments.length === 1 ? 'assistant-markdown' : `assistant-markdown-${segmentIndex}`}
         markdown={segment.markdown}
-        flavor="github"
         markdownStyle={markdownStyle}
-        selectable={false}
         onLinkPress={onLinkPress}
       />
     );
@@ -144,6 +140,79 @@ export function CopyableAssistantMarkdown({
 export type AssistantMarkdownImagePart =
   | MarkdownBlockSegment
   | { kind: 'images'; images: Array<{ alt: string; url: string }> };
+
+const MarkdownSegment = memo(function MarkdownSegment({
+  testID,
+  markdown,
+  markdownStyle,
+  onLinkPress,
+}: {
+  testID: string;
+  markdown: string;
+  markdownStyle: MarkdownStyle;
+  onLinkPress?: Props['onLinkPress'];
+}) {
+  return (
+    <EnrichedMarkdownText
+      enableLinkPreview={false}
+      testID={testID}
+      markdown={markdown}
+      flavor="github"
+      markdownStyle={markdownStyle}
+      selectable={false}
+      onLinkPress={onLinkPress}
+    />
+  );
+});
+
+const BlockquoteSegment = memo(function BlockquoteSegment({
+  index,
+  markdown,
+  plainText,
+  markdownStyle,
+  onLinkPress,
+}: {
+  index: number;
+  markdown: string;
+  plainText: string;
+  markdownStyle: MarkdownStyle;
+  onLinkPress?: Props['onLinkPress'];
+}) {
+  return (
+    <CopyableBlockquote
+      index={index}
+      markdown={markdown}
+      plainText={plainText}
+      markdownStyle={markdownStyle}
+      onLinkPress={onLinkPress}
+    />
+  );
+});
+
+const CodeBlockSegment = memo(function CodeBlockSegment({
+  index,
+  markdown,
+  copyText,
+  markdownStyle,
+  onLinkPress,
+}: {
+  index: number;
+  markdown: string;
+  copyText: string;
+  markdownStyle: MarkdownStyle;
+  onLinkPress?: Props['onLinkPress'];
+}) {
+  return (
+    <CopyableCodeBlock
+      index={index}
+      markdown={markdown}
+      copyText={copyText}
+      markdownStyle={markdownStyle}
+      onLinkPress={onLinkPress}
+      selectable={false}
+    />
+  );
+});
 
 /** Split only standalone image rows in ordinary assistant Markdown segments. */
 export function parseAssistantMarkdownImages(markdown: string): AssistantMarkdownImagePart[] {

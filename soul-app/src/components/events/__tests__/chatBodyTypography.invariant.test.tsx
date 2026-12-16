@@ -1,7 +1,13 @@
 import { StyleSheet } from 'react-native';
 import { render } from '@testing-library/react-native';
 
-jest.mock('react-native-enriched-markdown', () => ({ EnrichedMarkdownText: () => null }));
+jest.mock('react-native-enriched-markdown', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return {
+    EnrichedMarkdownText: (props: any) => React.createElement(Text, props, props.markdown),
+  };
+});
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 
 let mockDimensions = { width: 390, height: 844, scale: 3, fontScale: 1 };
@@ -38,9 +44,12 @@ test.each([
 
   for (const [screen, textId, bubbleId] of [
     [user, 'user-message-text', 'user-message-bubble'],
-    [assistant, 'assistant-streaming-text', 'assistant-message-bubble'],
+    [assistant, 'assistant-markdown', 'assistant-message-bubble'],
   ] as const) {
-    expect(StyleSheet.flatten(screen.getByTestId(textId).props.style)).toMatchObject({
+    const textStyle = screen === assistant
+      ? screen.getByTestId(textId).props.markdownStyle.paragraph
+      : StyleSheet.flatten(screen.getByTestId(textId).props.style);
+    expect(textStyle).toMatchObject({
       fontSize: bodySize,
       lineHeight: bodySize * 1.3,
     });

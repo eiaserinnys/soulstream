@@ -365,9 +365,11 @@ function ReviewPersistentChatProjection() {
     if (typeof window === 'undefined') return;
     const reviewWindow = window as Window & {
       __appendReviewManuscriptStream?: (text: string) => void;
+      __completeReviewManuscriptStream?: (text: string) => void;
       __clearReviewManuscriptStream?: () => void;
     };
     let deltaId = 0;
+    let finalId = 0;
     reviewWindow.__appendReviewManuscriptStream = (text) => {
       deltaId += 1;
       useChatStore.getState().setStreamingEvent('review-pas-1', 'assistant', {
@@ -380,11 +382,26 @@ function ReviewPersistentChatProjection() {
         },
       });
     };
+    reviewWindow.__completeReviewManuscriptStream = (text) => {
+      finalId += 1;
+      useChatStore.getState().mergeEvents('review-pas-1', [{
+        id: String(3000 + finalId),
+        type: 'assistant_message',
+        data: {
+          type: 'assistant_message',
+          text,
+          streamIdentity: 'review-manuscript-stream',
+          liveTextMode: 'append',
+          _final_for_live_stream: true,
+        },
+      }]);
+    };
     reviewWindow.__clearReviewManuscriptStream = () => {
       useChatStore.getState().clearStreamingEvent('review-pas-1', 'assistant', 'review-manuscript-stream');
     };
     return () => {
       delete reviewWindow.__appendReviewManuscriptStream;
+      delete reviewWindow.__completeReviewManuscriptStream;
       delete reviewWindow.__clearReviewManuscriptStream;
     };
   }, [includeTurnSummary, includeWorkDetailsSample]);
@@ -612,6 +629,10 @@ export function ReviewChat() {
       <AssistantMessage session={sessions[0]} event={message('assistant_message', markdown)}
         selectionModel={selection ? { kind: 'markdown', text: markdown } : null} onSelectionDone={() => setSelection(false)} />
       <AssistantMessage session={sessions[0]} event={message('text_delta', '응답을 작성하고 있습니다…')} />
+      <View testID="review-default-streaming-markdown">
+        <AssistantMessage session={sessions[0]} event={message('text_delta',
+          '## 스트리밍 제목\n\n- **굵게** 항목\n- `코드` 항목\n\n```ts\nconst live = 1;')} />
+      </View>
     </ReviewSection>
     <ReviewSection title="안내문 · 완료·실패·하위 보고">
       <AssistantMessage session={sessions[0]} event={message('assistant_message', finalReply)} />
