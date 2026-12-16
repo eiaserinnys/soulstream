@@ -126,18 +126,18 @@ async function verdict(cardId: string, outcome: string, session = "reviewer", ca
 describe("independent review", () => {
   it.each(["pass", "fail", "cancel"])("handles %s and protects return links", async (result) => {
     const id = await open();
-    const replaced = await cardHandlers.set_card_links(
-      { cards: routes } as Parameters<typeof cardHandlers.set_card_links>[0],
-      { card_id: id, links: [] },
-      context,
-    );
-    expect(replaced.isError).not.toBe(true);
-    expect(await db.sql`SELECT * FROM card_links WHERE from_card_id=${id}`).toHaveLength(2);
     const current = await read();
     await expect(cards.setCardStatus({ ...writer, cardId: "work", status: "running" })).rejects.toMatchObject({
       ruleId: "freeze-during-review",
     });
     await verdict(id, result === "fail" ? "fail" : "pass", "reviewer", result === "cancel");
+    const replaced = await cardHandlers.set_card_links(
+      { cards: routes } as Parameters<typeof cardHandlers.set_card_links>[0],
+      { card_id: id, links: [] },
+      { ...context, callerSessionId: "reviewer" },
+    );
+    expect(replaced.isError, JSON.stringify(replaced.content)).not.toBe(true);
+    expect(await db.sql`SELECT * FROM card_links WHERE from_card_id=${id}`).toHaveLength(2);
     expect(await read(current.changeToken)).toMatchObject({ unchanged: false });
     await cards.setCardStatus({ ...writer, cardId: "work", status: "running" });
     if (result === "pass") await close();
