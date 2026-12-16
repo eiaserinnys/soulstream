@@ -213,7 +213,7 @@ def median(values):
     return statistics.median(values) if values else None
 
 
-def pairs(app_page, app_cdp, r22_page, r22_cdp, rounds=3) -> list[dict]:
+def pairs(app_page, app_cdp, r22_page, r22_cdp, rounds) -> list[dict]:
     result = []
     for _ in range(rounds):
         r22_page.bring_to_front()
@@ -237,7 +237,7 @@ def pair_summary(sample: list[dict]) -> dict:
             styles.append(app["style"] * ref["fences"] / ref["style"] / app["fences"])
         counts.append(app["fences"] / ref["fences"])
     return {
-        "style_ratio": median(styles) if len(styles) == 3 else None,
+        "style_ratio": median(styles) if len(styles) == len(sample) else None,
         "task_ratio": median(ratios), "submission_ratio": median(counts),
         "app_per_submission": median([pair["app"]["per_submission"] for pair in sample]),
         "r22_per_submission": median([pair["r22"]["per_submission"] for pair in sample]),
@@ -275,17 +275,16 @@ def measure_pas(page, fake: PerfFake) -> dict:
     return seen
 
 
-def open_pages(browser, r22_path: Path):
+def open_pages(browser, r22_path: Path, shapes):
     server, url = P.start_server()
-    app_r = browser.new_page()
-    fake_r = PerfFake("R")
-    P.open_app(app_r, {"base_url": url, "theme": "dark"}, fake_r)
-    app_l = browser.new_page()
-    fake_l = PerfFake("L")
-    P.open_app(app_l, {"base_url": url, "theme": "dark"}, fake_l)
+    pages, fakes = {}, {}
+    for shape in shapes:
+        pages[shape] = browser.new_page()
+        fakes[shape] = PerfFake(shape)
+        P.open_app(pages[shape], {"base_url": url, "theme": "dark"}, fakes[shape])
     r22 = browser.new_page()
     P.open_r22(r22, r22_path)
-    return server, app_r, fake_r, app_l, fake_l, r22
+    return server, pages, fakes, r22
 
 
 def webgl_ok(page) -> bool:
@@ -313,7 +312,7 @@ def measure_outside(app_l, fake_l):
     return {"samples": samples, "median": median(samples)}
 
 
-def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
+def run(browser, r22_path: Path, keep: bool, stage_name, sides, rounds) -> dict:
     result = {}
     if stage_name in ("outside", "all", "record-detail"):
         server, url = P.start_server()
@@ -348,41 +347,41 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
         finally:
             server.shutdown()
             server.server_close()
+    if stage_name == "style":
+        return result
+    shapes = CARDS if stage_name in ("updates", "all", "record-detail") else ("L",) if stage_name == "g2" else sides
     stage("open pages")
-    server, app_r, fake_r, app_l, fake_l, r22 = open_pages(browser, r22_path)
+    server, pages, fakes, r22 = open_pages(browser, r22_path, shapes)
     try:
         stage("check webgl")
         r22_no, r22_count = P.r22_largest_card(r22_path)
-        for page in (app_r, app_l):
+        for page in pages.values():
             page.bring_to_front()
             if not webgl_ok(page):
                 return {"invalid": "WebGL을 만들지 못했다", "r22_card": r22_no}
         if not r22.evaluate("() => Boolean(window.__r22 && window.__r22.webgl)"):
             return {"invalid": "r22 WebGL을 만들지 못했다", "r22_card": r22_no}
         result.update(r22_card=r22_no, r22_sessions=r22_count, shapes={}, r22={})
-        stage("select R and pause")
-        app_r.bring_to_front()
-        P.select_card(app_r, *CARDS["R"])
-        P.pause(app_r)
-        app_r.wait_for_timeout(2500)
-        stage("select L and pause")
-        app_l.bring_to_front()
-        P.select_card(app_l, *CARDS["L"])
-        P.pause(app_l)
-        app_l.wait_for_timeout(2500)
+        for shape, page in pages.items():
+            stage(f"select {shape} and pause")
+            page.bring_to_front()
+            P.select_card(page, *CARDS[shape])
+            P.pause(page)
+            page.wait_for_timeout(2500)
         if stage_name == "record-detail":
-            P.resume(app_r)
-            P.resume(app_l)
+            for page in pages.values():
+                P.resume(page)
             r22.bring_to_front()
             P.r22_select_card(r22, r22_no)
             result["rotation"] = {"detail": {}}
-            for shape, page in (("R", app_r), ("L", app_l)):
-                sample = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22))
+            for shape, page in pages.items():
+                sample = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22), rounds)
                 result["rotation"]["detail"][shape] = pair_summary(sample)
             return result
         if stage_name in ("all", "updates"):
-            for shape, page, fake, cdp in (("R", app_r, fake_r, app_r.context.new_cdp_session(app_r)),
-                                            ("L", app_l, fake_l, app_l.context.new_cdp_session(app_l))):
+            for shape, page in pages.items():
+                fake = fakes[shape]
+                cdp = page.context.new_cdp_session(page)
                 stage(f"{shape} updates")
                 page.bring_to_front()
                 result["shapes"][shape] = {"updates": measure_updates(page, cdp, fake, CARDS[shape][0])}
@@ -391,71 +390,39 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
                 result["shapes"][shape]["g7"] = measure_pas(page, fake) if shape == "L" else None
         if stage_name in ("all", "g2"):
             stage("L g2")
-            app_l.bring_to_front()
-            result["shapes"].setdefault("L", {})["g2"] = measure_g2(app_l, fake_l)
-        if stage_name == "all":
-            stage("R g4")
-            result["shapes"]["R"]["g4"] = measure_g4(app_r, app_r.context.new_cdp_session(app_r), *CARDS["R"])
-            stage("L g4")
-            result["shapes"]["L"]["g4"] = measure_g4(app_l, app_l.context.new_cdp_session(app_l), *CARDS["L"])
-            # 전체 보기 회전: 정지를 풀고 선택을 지워 처음 화면에서 두 쪽을 나란히 잰다.
+            pages["L"].bring_to_front()
+            result["shapes"].setdefault("L", {})["g2"] = measure_g2(pages["L"], fakes["L"])
+        selected = {shape: pages[shape] for shape in sides if shape in pages}
+        if stage_name in ("all", "rotation", "g4"):
+            for shape, page in selected.items():
+                stage(f"{shape} g4")
+                result["shapes"].setdefault(shape, {})["g4"] = measure_g4(
+                    page, page.context.new_cdp_session(page), *CARDS[shape])
+        if stage_name in ("all", "rotation", "overview", "detail"):
             stage("reset overview")
-            for page in (app_r, app_l):
+            for page in selected.values():
                 page.bring_to_front()
                 P.resume(page)
                 page.get_by_test_id("ci-reset").click()
                 page.wait_for_timeout(1200)
             r22.bring_to_front()
-            overview = {}
-            for shape, page in (("R", app_r), ("L", app_l)):
-                stage(f"overview rotation {shape}")
-                page.bring_to_front()
-                overview[shape] = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22))
-            result["rotation"] = {"overview": {shape: pair_summary(sample) for shape, sample in overview.items()}}
-            stage("select detail")
-            P.select_card(app_r, *CARDS["R"])
-            P.select_card(app_l, *CARDS["L"])
-            r22.bring_to_front()
-            P.r22_select_card(r22, r22_no)
-            detail = {}
-            for shape, page in (("R", app_r), ("L", app_l)):
-                stage(f"detail rotation {shape}")
-                page.bring_to_front()
-                detail[shape] = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22))
-            result["rotation"]["detail"] = {shape: pair_summary(sample) for shape, sample in detail.items()}
-        if stage_name in ("rotation", "g4"):
-            stage("R g4")
-            result["shapes"].setdefault("R", {})["g4"] = measure_g4(app_r, app_r.context.new_cdp_session(app_r), *CARDS["R"])
-            stage("L g4")
-            result["shapes"].setdefault("L", {})["g4"] = measure_g4(app_l, app_l.context.new_cdp_session(app_l), *CARDS["L"])
-        if stage_name in ("rotation", "overview", "detail"):
-            stage("reset overview")
-            for page in (app_r, app_l):
-                page.bring_to_front()
-                P.resume(page)
-                page.get_by_test_id("ci-reset").click()
-                page.wait_for_timeout(1200)
-            r22.bring_to_front()
-            overview = {}
-            if stage_name in ("rotation", "overview"):
-                for shape, page in (("R", app_r), ("L", app_l)):
-                    stage(f"overview rotation {shape}")
+            result["rotation"] = {}
+            for scene in ("overview", "detail"):
+                if stage_name not in ("all", "rotation", scene):
+                    continue
+                if scene == "detail":
+                    stage("select detail")
+                    for shape, page in selected.items():
+                        P.select_card(page, *CARDS[shape])
+                    r22.bring_to_front()
+                    P.r22_select_card(r22, r22_no)
+                summaries = {}
+                for shape, page in selected.items():
+                    stage(f"{scene} rotation {shape}")
                     page.bring_to_front()
-                    overview[shape] = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22))
-                result["rotation"] = {"overview": {shape: pair_summary(sample) for shape, sample in overview.items()}}
-        if stage_name in ("rotation", "overview", "detail"):
-            stage("select detail")
-            P.select_card(app_r, *CARDS["R"])
-            P.select_card(app_l, *CARDS["L"])
-            r22.bring_to_front()
-            P.r22_select_card(r22, r22_no)
-            detail = {}
-            if stage_name in ("rotation", "detail"):
-                for shape, page in (("R", app_r), ("L", app_l)):
-                    stage(f"detail rotation {shape}")
-                    page.bring_to_front()
-                    detail[shape] = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22))
-                result.setdefault("rotation", {})["detail"] = {shape: pair_summary(sample) for shape, sample in detail.items()}
+                    sample = pairs(page, page.context.new_cdp_session(page), r22, r22.context.new_cdp_session(r22), rounds)
+                    summaries[shape] = pair_summary(sample)
+                result["rotation"][scene] = summaries
         return result
     finally:
         if not keep:
@@ -463,60 +430,73 @@ def run(browser, r22_path: Path, keep: bool, stage_name: str = "all") -> dict:
             server.server_close()
 
 
-def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) -> tuple[dict, list[str], list[str]]:
+def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None, stage_name="all", sides=CARDS) -> tuple[dict, list[str], list[str]]:
     gates, failures, invalid = {}, [], []
     shapes = measured.get("shapes", {})
     if measured.get("invalid"):
         return gates, failures, [measured["invalid"]]
 
+    def skip(stage, *names, shape=None):
+        if (stage_name in ("all", stage) or (
+            stage_name == "rotation" and stage in ("g4", "overview", "detail")
+        )) and (shape is None or shape in sides):
+            return False
+        for name in names:
+            gates[name] = {"status": "돌리지 않음"}
+        return True
+
     def add(name, ok, rows):
         gates[name] = {"pass": bool(ok), "rows": rows}
         failures.extend(f"{name}: {row}" for row in rows if not row["pass"])
 
-    updates = shapes.get("L", {}).get("updates") or {}
-    if not updates.get("valid"):
-        invalid.append(updates.get("error", "G1 측정 없음"))
-    else:
-        hud = updates["hud"]
-        rows = [
-            {"label": "추가+삭제 노드", "value": hud["added"] + hud["removed"], "limit": 0,
-             "pass": hud["added"] + hud["removed"] == 0},
-            {"label": "글자 변경/갱신", "value": round(hud["chars"] / UPDATES, 2), "limit": 8, "pass": hud["chars"] / UPDATES <= 8},
-            {"label": "속성 변경/갱신", "value": round(hud["attrs"] / UPDATES, 2), "limit": 8, "pass": hud["attrs"] / UPDATES <= 8},
-            {"label": "숨김 왕복", "value": hud["hiddenFlips"], "limit": 0, "pass": hud["hiddenFlips"] == 0},
-            {"label": "서로 다른 글 순서", "value": updates["texts_matched"], "limit": updates["texts_expected"],
-             "pass": updates["texts_matched"] == updates["texts_expected"]},
-            {"label": "대상 레이블 유지", "value": 1 if updates.get("label_found") else 0, "limit": 1,
-             "pass": bool(updates.get("label_found"))},
-        ]
-        add("G1", all(row["pass"] for row in rows), rows)
+    if not skip("updates", "G1"):
+        updates = shapes.get("L", {}).get("updates") or {}
+        if not updates.get("valid"):
+            invalid.append(updates.get("error", "G1 측정 없음"))
+        else:
+            hud = updates["hud"]
+            rows = [
+                {"label": "추가+삭제 노드", "value": hud["added"] + hud["removed"], "limit": 0,
+                 "pass": hud["added"] + hud["removed"] == 0},
+                {"label": "글자 변경/갱신", "value": round(hud["chars"] / UPDATES, 2), "limit": 8, "pass": hud["chars"] / UPDATES <= 8},
+                {"label": "속성 변경/갱신", "value": round(hud["attrs"] / UPDATES, 2), "limit": 8, "pass": hud["attrs"] / UPDATES <= 8},
+                {"label": "숨김 왕복", "value": hud["hiddenFlips"], "limit": 0, "pass": hud["hiddenFlips"] == 0},
+                {"label": "서로 다른 글 순서", "value": updates["texts_matched"], "limit": updates["texts_expected"],
+                 "pass": updates["texts_matched"] == updates["texts_expected"]},
+                {"label": "대상 레이블 유지", "value": 1 if updates.get("label_found") else 0, "limit": 1,
+                 "pass": bool(updates.get("label_found"))},
+            ]
+            add("G1", all(row["pass"] for row in rows), rows)
 
-    g2 = shapes.get("L", {}).get("g2")
-    if g2:
-        cardless, other = g2["cardless"], g2["other_card"]
-        mutations = sum(cardless["hud"][key] for key in ("added", "removed", "chars", "attrs", "hiddenFlips"))
-        rows = [
-            {"label": "카드 없는 갱신 HUD 변경", "value": mutations, "limit": 0, "pass": mutations == 0},
-            {"label": "카드 없는 갱신 제출", "value": cardless["fences"], "limit": 0, "pass": cardless["fences"] == 0},
-            {"label": "다른 카드 갱신 위성 변경", "value": sum(other["hud"][key] for key in ("added", "removed", "chars", "attrs", "hiddenFlips")),
-             "limit": 0, "pass": sum(other["hud"][key] for key in ("added", "removed", "chars", "attrs", "hiddenFlips")) == 0},
-        ]
-        add("G2", all(row["pass"] for row in rows), rows)
+    if not skip("g2", "G2"):
+        g2 = shapes.get("L", {}).get("g2")
+        if g2:
+            cardless, other = g2["cardless"], g2["other_card"]
+            mutations = sum(cardless["hud"][key] for key in ("added", "removed", "chars", "attrs", "hiddenFlips"))
+            rows = [
+                {"label": "카드 없는 갱신 HUD 변경", "value": mutations, "limit": 0, "pass": mutations == 0},
+                {"label": "카드 없는 갱신 제출", "value": cardless["fences"], "limit": 0, "pass": cardless["fences"] == 0},
+                {"label": "다른 카드 갱신 위성 변경", "value": sum(other["hud"][key] for key in ("added", "removed", "chars", "attrs", "hiddenFlips")),
+                 "limit": 0, "pass": sum(other["hud"][key] for key in ("added", "removed", "chars", "attrs", "hiddenFlips")) == 0},
+            ]
+            add("G2", all(row["pass"] for row in rows), rows)
 
-    # G3: 기준선의 1/10 이하
-    baseline_measured = (baseline or {}).get("measured", baseline) or {}
-    baseline_updates = (baseline_measured.get("shapes", {}).get("L", {}) or {}).get("updates", {})
-    if not baseline:
-        invalid.append("기준선 없음")
-    elif not baseline_updates.get("valid"):
-        invalid.append("기준선의 G1 측정 없음")
-    elif updates.get("valid"):
-        base = baseline_updates["net_per_update"]
-        ratio = updates["net_per_update"] / base if base else None
-        ok = ratio is not None and ratio <= 0.1
-        add("G3", ok, [{"label": "갱신 1건당 TaskDuration 비율", "value": ratio, "limit": 0.1, "pass": ok}])
+    if not skip("updates", "G3"):
+        baseline_measured = (baseline or {}).get("measured", baseline) or {}
+        baseline_updates = (baseline_measured.get("shapes", {}).get("L", {}) or {}).get("updates", {})
+        if not baseline:
+            invalid.append("기준선 없음")
+        elif not baseline_updates.get("valid"):
+            invalid.append("기준선의 G1 측정 없음")
+        elif updates.get("valid"):
+            base = baseline_updates["net_per_update"]
+            ratio = updates["net_per_update"] / base if base else None
+            ok = ratio is not None and ratio <= 0.1
+            add("G3", ok, [{"label": "갱신 1건당 TaskDuration 비율", "value": ratio, "limit": 0.1, "pass": ok}])
 
     for shape in ("R", "L"):
+        if skip("g4", f"G4-{shape}", shape=shape):
+            continue
         g4 = shapes.get(shape, {}).get("g4")
         if not g4:
             invalid.append(f"G4 {shape} 측정 없음")
@@ -537,6 +517,8 @@ def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) 
 
     rotation = measured.get("rotation", {}).get("overview", {})
     for shape, threshold in (("R", 1.3), ("L", 1.5)):
+        if skip("overview", f"G5-{shape}", shape=shape):
+            continue
         summary = rotation.get(shape)
         if not summary or not summary.get("app_fences") or not summary.get("r22_fences"):
             invalid.append(f"G5 {shape} 제출 없음")
@@ -551,6 +533,8 @@ def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) 
 
     detail = measured.get("rotation", {}).get("detail", {})
     for shape, threshold in (("R", 1.3), ("L", 1.5)):
+        if skip("detail", f"G6-{shape}", f"G8-{shape}", shape=shape):
+            continue
         summary = detail.get(shape)
         if not summary or not summary.get("app_fences") or not summary.get("r22_fences"):
             invalid.append(f"G6 {shape} 제출 없음")
@@ -566,12 +550,14 @@ def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) 
         ratio = summary["style_ratio"]
         limit = 1.25 if shape == "R" else 1.5
         if ratio is None:
-            invalid.append(f"G8 {shape} 유효한 상세 회전 3쌍 없음")
+            invalid.append(f"G8 {shape} 유효한 상세 회전 {len(summary['pairs'])}쌍 없음")
         else:
             ok = ratio <= limit
             add(f"G8-{shape}", ok, [{"label": "제출당 스타일 재계산 시간 비율", "value": ratio, "limit": limit, "pass": ok}])
 
     for shape in CARDS:
+        if skip("style", f"G10-{shape}", shape=shape):
+            continue
         trace = measured.get("g10", {}).get(shape)
         if not trace:
             invalid.append(f"G10 {shape} 추적 없음")
@@ -579,26 +565,28 @@ def evaluate_gates(measured: dict, baseline: dict | None, detail_baseline=None) 
         count = trace["matches"]
         add(f"G10-{shape}", count == 0, [{"label": "button/img 태그 무효화", "value": count, "limit": 0, "pass": count == 0}])
 
-    g7 = shapes.get("L", {}).get("g7")
-    if not g7:
-        invalid.append("G7 측정 없음")
-    else:
-        mutations = sum(g7["hud"][key] for key in ("added", "removed", "chars", "attrs", "hiddenFlips"))
-        rows = [
-            {"label": "PAS 글자 조각 HUD 변경", "value": mutations, "limit": 0, "pass": mutations == 0},
-            {"label": "PAS 글자 조각 engine.update", "value": g7["engineUpdates"], "limit": 0, "pass": g7["engineUpdates"] == 0 and g7["engineAttached"]},
-            {"label": "PAS 글자 조각 장애물 querySelectorAll", "value": g7["obstacleQsa"], "limit": 0, "pass": g7["obstacleQsa"] == 0},
-        ]
-        if not g7.get("connected"):
-            invalid.append("G7 PAS 상세 스트림 연결 없음")
-        add("G7", all(row["pass"] for row in rows), rows)
-    base = (detail_baseline or {}).get("measured", {}).get("outside", {}).get("median")
-    current = measured.get("outside", {}).get("median")
-    if not base or not current:
-        invalid.append("G9 기준선 또는 측정 없음")
-    else:
-        ratio = current / base
-        add("G9", ratio <= 1.0, [{"value": ratio, "limit": 1.0, "pass": ratio <= 1.0}])
+    if not skip("updates", "G7"):
+        g7 = shapes.get("L", {}).get("g7")
+        if not g7:
+            invalid.append("G7 측정 없음")
+        else:
+            mutations = sum(g7["hud"][key] for key in ("added", "removed", "chars", "attrs", "hiddenFlips"))
+            rows = [
+                {"label": "PAS 글자 조각 HUD 변경", "value": mutations, "limit": 0, "pass": mutations == 0},
+                {"label": "PAS 글자 조각 engine.update", "value": g7["engineUpdates"], "limit": 0, "pass": g7["engineUpdates"] == 0 and g7["engineAttached"]},
+                {"label": "PAS 글자 조각 장애물 querySelectorAll", "value": g7["obstacleQsa"], "limit": 0, "pass": g7["obstacleQsa"] == 0},
+            ]
+            if not g7.get("connected"):
+                invalid.append("G7 PAS 상세 스트림 연결 없음")
+            add("G7", all(row["pass"] for row in rows), rows)
+    if not skip("outside", "G9"):
+        base = (detail_baseline or {}).get("measured", {}).get("outside", {}).get("median")
+        current = measured.get("outside", {}).get("median")
+        if not base or not current:
+            invalid.append("G9 기준선 또는 측정 없음")
+        else:
+            ratio = current / base
+            add("G9", ratio <= 1.0, [{"value": ratio, "limit": 1.0, "pass": ratio <= 1.0}])
     return gates, failures, invalid
 
 
@@ -670,10 +658,10 @@ def trace_summary(path):
                 invalidations=invalidations)
 
 
-def save_style(out):
+def save_style(out, sides):
     folder = out / "trace"
     results = {}
-    for shape in (*CARDS, "r22"):
+    for shape in (*sides, "r22"):
         row = trace_summary(folder / f"{shape}.json")
         row["rotation"] = json.loads((folder / f"{shape}-metrics.json").read_text())
         if shape in CARDS:
@@ -682,13 +670,13 @@ def save_style(out):
     (out / "style-diagnose.json").write_text(json.dumps(results, ensure_ascii=False, indent=2))
 
 
-def style_trace(browser, path, out, *, gate=False):
+def style_trace(browser, path, out, *, sides, gate=False):
     summaries = {}
     folder = out / "trace"
     folder.mkdir(exist_ok=True)
     server, url = P.start_server()
     try:
-        for shape in (CARDS if gate else (*CARDS, "r22")):
+        for shape in (sides if gate else (*sides, "r22")):
             stage(f"스타일 추적 {shape}")
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             demo = shape == "r22"
@@ -730,13 +718,18 @@ def main(argv=None) -> int:
     parser.add_argument("--r22", required=True)
     parser.add_argument("--baseline", required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--stage", default="all", choices=["outside", "all", "updates", "g2", "g4", "overview", "detail", "rotation"])
+    parser.add_argument("--stage", default="all", choices=["outside", "all", "updates", "g2", "g4", "overview", "detail", "rotation", "style"])
+    parser.add_argument("--side", choices=CARDS)
+    parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--keep-open", action="store_true")
     parser.add_argument("--style-trace", action="store_true")
     parser.add_argument("--diagnose", action="store_true")
     parser.add_argument("--record-detail", action="store_true")
     parser.add_argument("--detail-baseline", type=Path)
     args = parser.parse_args(argv)
+    if args.rounds < 1:
+        parser.error("--rounds는 1 이상이어야 합니다")
+    sides = (args.side,) if args.side else tuple(CARDS)
     detail = None
     if args.record_detail or args.gate:
         if not args.detail_baseline or args.detail_baseline.resolve() == Path(args.baseline).resolve() or args.record:
@@ -767,14 +760,14 @@ def main(argv=None) -> int:
         browser = playwright.chromium.launch(args=LAUNCH_ARGS)
         try:
             if args.style_trace:
-                style_trace(browser, r22_path, out)
-                save_style(out)
+                style_trace(browser, r22_path, out, sides=sides)
+                save_style(out, sides)
                 return 0
-            measured = run(browser, r22_path, keep=args.keep_open, stage_name=args.stage)
-            if args.gate and not measured.get("invalid"):
+            measured = run(browser, r22_path, args.keep_open, args.stage, sides, args.rounds)
+            if (args.stage == "style" or (args.gate and args.stage == "all")) and not measured.get("invalid"):
                 for context in browser.contexts:
                     context.close()
-                measured["g10"] = style_trace(browser, r22_path, out, gate=True)
+                measured["g10"] = style_trace(browser, r22_path, out, sides=sides, gate=True)
         except (PlaywrightError, ValueError) as error:
             if args.style_trace:
                 raise
@@ -789,7 +782,7 @@ def main(argv=None) -> int:
     if args.record or args.record_detail:
         gates, failures, invalid = {}, [], [measured["invalid"]] if measured.get("invalid") else []
     else:
-        gates, failures, invalid = evaluate_gates(measured, baseline, detail)
+        gates, failures, invalid = evaluate_gates(measured, baseline, detail, args.stage, sides)
     report = {
         "schema": 1, "mode": "record" if args.record or args.record_detail else "gate", "generated_at": now_iso(),
         "invalid": invalid, "failures": failures, "gates": gates, "measured": measured,
@@ -800,6 +793,9 @@ def main(argv=None) -> int:
         baseline_path.write_text(json.dumps({**report, "mode": "baseline"}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (out / "run.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for name, gate in gates.items():
+        if "status" in gate:
+            print(f"{gate['status']} {name}")
+            continue
         print(f"{'PASS' if gate['pass'] else 'FAIL'} {name}")
     for line in failures:
         print(f"  {line}")
