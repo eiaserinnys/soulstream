@@ -829,7 +829,9 @@ describe("ConstellationIndexView", () => {
       expect(view.container.querySelector('[data-testid="ci-chat-view-s-none"]')).not.toBeNull();
     });
     expect(window.location.pathname).toBe("/constellation");
-    expect(view.container.querySelector('.constellation-hud .labels button.is-sel')).toBeNull();
+    await vi.waitFor(() => {
+      expect(view.container.querySelector('.constellation-hud .labels button.is-sel')).toBeNull();
+    });
 
     await view.dispose();
     expect(openBrowserNoticeTarget({ sessionId: "s-card-b" })).toBe(false);
