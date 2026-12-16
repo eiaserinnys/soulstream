@@ -1,6 +1,6 @@
 import { readCardExecutionRegistration, type CardExecutionRequest } from "./card_execution_service.js";
 import { readCardReminderFacts } from "./card_status_reminder_repository.js";
-import { hasLiveWork } from "./card_status_reminder.js";
+import { hasLiveWork, isRunningStatus } from "./card_status_reminder.js";
 import {readFolderPolicy} from "../board/folder_policy.js";
 import { cardNowHistoryPage } from "./card_now_history.js";
 import { readRemainingCardDecision } from './card_remaining_evidence_reader.js';
@@ -1018,7 +1018,7 @@ export class CardControlPlaneService {
     await patchDecidedCardTx(sql,card,write,actor,eventId,outcome);
     // Ordinary, bulk and merge-source status writes all pass here with the card locked.
     const status=write.fields.status;
-    if(!status || !(status==="done" || status==="cancelled" || card.status==="running" && status!=="running"))return;
+    if(!status || !(status==="done" || status==="cancelled" || isRunningStatus(card.status) && status!==card.status))return;
     const pending=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='pending' FOR UPDATE`)[0];
     if(pending){
       const proof=status==="cancelled"?null:await readCardExecutionRegistration(sql,pending);

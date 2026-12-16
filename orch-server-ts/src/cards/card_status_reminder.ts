@@ -48,7 +48,7 @@ export type CardReminderFacts = {
 function isTerminalRoot(facts: CardReminderFacts): boolean {
   return ["completed", "error"].includes(facts.rootStatus) && facts.rootTerminationReason !== "limit_hit";
 }
-function isRunningStatus(status: CardStatus): boolean {
+export function isRunningStatus(status: CardStatus): boolean {
   return status === "running";
 }
 export function buildCardStatusReminder(facts: CardReminderFacts, rootEnded: boolean):

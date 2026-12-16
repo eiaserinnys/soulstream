@@ -1,5 +1,5 @@
 import { CardVersionConflict } from "./control_plane/card_models.js";
-import { hasLiveWork } from "./card_status_reminder.js";
+import { hasLiveWork, isRunningStatus } from "./card_status_reminder.js";
 import { VerificationWakeChanged } from "./card_verification_wait.js";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
@@ -178,10 +178,10 @@ export class CardDispatcher {
             status: facts.rootStatus, termination_reason: facts.rootTerminationReason,
             termination_detail: facts.rootTerminationDetail, termination_event_id: facts.rootTerminationEventId,
         })) return false;
-        if(!rootEnded && facts.cardStatus==="running" && !hasLiveWork(facts) && facts.rootTerminationReason!=="limit_hit"){
+        if(!rootEnded && isRunningStatus(facts.cardStatus) && !hasLiveWork(facts) && facts.rootTerminationReason!=="limit_hit"){
             const detail = facts.rootStatus==="missing" && facts.statusGraceElapsed ? "담당 세션 없이 실행 중 상태가 유지되어 중단되었습니다."
-                : facts.rootStatus==="interrupted" && facts.rootTerminationReason==="killed" ? "담당 세션이 중단되어 작업이 멈췄습니다."
-                : facts.rootStatus==="error" && facts.rootTerminationReason!=="killed" ? "담당 세션이 오류로 끝났습니다." : null;
+                : isTerminalSessionStatus(facts.rootStatus) && facts.rootTerminationReason==="killed" && facts.rootTerminationDetail==="user_stop" ? "담당 세션이 중단되어 작업이 멈췄습니다."
+                : isAssigneeError({status:facts.rootStatus,termination_reason:facts.rootTerminationReason,termination_event_id:facts.rootTerminationEventId}) ? "담당 세션이 오류로 끝났습니다." : null;
             if(detail) return this.blockSilentOwner(facts,detail,"stalledNoReport");
         }
         const reminder = buildCardStatusReminder(facts, rootEnded);
