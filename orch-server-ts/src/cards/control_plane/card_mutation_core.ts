@@ -219,7 +219,7 @@ export class CardMutationCore {
     if (!idempotencyKey) return null;
     const operation = await this.repo.getOperationByIdempotencyKey(idempotencyKey);
     if (!operation?.folder_id) return null;
-    const { claimed_assignee: _claim, ...requestPayload } = operation.payload_json;
+    const { claimed_assignee: _claim, reopened_from: _reopenedFrom, ...requestPayload } = operation.payload_json;
     if ((expected.folderId && expected.operationType !== "move_card" && operation.folder_id !== expected.folderId)
       || operation.operation_type !== expected.operationType
       || (!expected.operationType.startsWith("create_") && operation.target_id !== expected.targetId)

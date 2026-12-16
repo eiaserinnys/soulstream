@@ -170,7 +170,7 @@ describe("orchestrator dedicated external MCP ingress", () => {
         resolved_references: ["번호 참조 #412 → 카드 「퍼시스턴트 에이전트 세션」"],
       });
       expect(result.structuredContent).toMatchObject({ card: { id: "card-uuid-412", number: 412 } });
-      expect(getCard).toHaveBeenCalledWith("card-uuid-412", {}, null);
+      expect(getCard).toHaveBeenCalledWith("card-uuid-412", {}, null, { actorKind: "llm", actorSessionId: null });
       expect(resolveReferences).toHaveBeenCalledTimes(1);
       expect(resolveReferences.mock.calls[0]![0]).toEqual(["#412"]);
     });

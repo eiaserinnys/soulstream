@@ -104,6 +104,7 @@ function createHarness() {
       return Promise.resolve([]);
     }
     if (query.startsWith("SELECT * FROM cards WHERE id=")
+      || query.startsWith("SELECT * FROM cards CROSS JOIN LATERAL")
       || query.startsWith("SELECT id,folder_id,assignee_session_id,node_id,created_by_user_id FROM cards")) return Promise.resolve([{ ...card }]);
     if (query.startsWith("SELECT * FROM folders")) return Promise.resolve([{ id: values[0], version: 1 }]);
     if (query.startsWith("SELECT id FROM folders")) return Promise.resolve([{ id: values[0] }]);

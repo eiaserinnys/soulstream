@@ -26,6 +26,7 @@ function fakeSql() {
   const sql: any = (strings: TemplateStringsArray) => {
     const query = strings.join("?").replace(/\s+/g, " ").trim();
     if (query.startsWith("SELECT * FROM cards WHERE id=")
+      || query.startsWith("SELECT * FROM cards CROSS JOIN LATERAL")
       || query.startsWith("SELECT id,folder_id,assignee_session_id,node_id,created_by_user_id FROM cards")) return Promise.resolve([card]);
     if (query.startsWith("INSERT INTO card_execution_requests")) return Promise.resolve([{ id: "request-1" }]);
     return Promise.resolve([]);

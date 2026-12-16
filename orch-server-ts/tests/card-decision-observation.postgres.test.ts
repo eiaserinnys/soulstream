@@ -49,7 +49,23 @@ it('collects and replays baseline SQL observations through the same normalized c
   expect(expected.observations.length).toBeGreaterThan(0);
   const actual = await collect();
   expect(actual.length).toBe(expected.observations.length);
-  for (const [i, r] of expected.observations.entries()) {
+  type Operation = { id: string; payload_json: Record<string, unknown> };
+  const reopenedOperations = new Map<string, string>();
+  for (const [i, r] of (expected.observations as DecisionObservation[]).entries()) {
+    // Assert the new metadata in both the mutation result and later SQL reads.
+    const reads = r.evidence.decisionReads as { operations: Operation[] } | undefined;
+    for (const operation of reads?.operations ?? []) {
+      const reopenedFrom = reopenedOperations.get(operation.id);
+      if (reopenedFrom) operation.payload_json.reopened_from = reopenedFrom;
+    }
+    const response = r.result.value as { operation?: Operation } | null;
+    const operation = response?.operation;
+    const before = r.before?.status;
+    const after = r.after?.status;
+    if (operation && (before === 'done' || before === 'cancelled') && after && after !== 'done' && after !== 'cancelled') {
+      operation.payload_json.reopened_from = before;
+      reopenedOperations.set(operation.id, before);
+    }
     try { compareDecisionObservation(r, actual[i]!); }
     catch (error) { throw new Error(`observation ${i} (${r.method}): ${String(error)}`, { cause: error }); }
   }

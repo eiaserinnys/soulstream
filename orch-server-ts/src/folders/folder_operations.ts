@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { cardRulesSchema } from "../cards/state/card_rules.js";
 import { z } from "zod";
 import { cardOperationSchemas, executeCardOperation, type CardOperation } from "../cards/card_operations.js";
 import type { CardControlPlaneService } from "../cards/card_control_plane_service.js";
@@ -41,13 +43,22 @@ export async function executeFolderOperation(
   body: unknown,
   scope: { folderId?: string; cardId?: string },
   actor: FolderActorParams,
+  mayManageRules?: () => Promise<boolean>,
 ) {
+  async function checkRules(settings?: Record<string,unknown>, previous?: Record<string,unknown>) {
+    if (!settings || isDeepStrictEqual(settings.cardRules, previous?.cardRules)) return;
+    if (actor.actorKind !== "user" || !actor.actorUserId || !await mayManageRules?.()) {
+      throw Object.assign(new Error("Only human folder managers can change card rules"), {statusCode:403});
+    }
+    if (settings.cardRules !== undefined) cardRulesSchema.parse(settings.cardRules);
+  }
   if (operation in cardOperationSchemas) {
     return executeCardOperation(services.cards,operation as CardOperation,body,scope.cardId,actor);
   }
   const parsed = folderOperationSchemas[operation].strict().parse(body);
   if (operation === "create_folder") {
     const value = folderOperationSchemas.create_folder.parse(parsed);
+    await checkRules(value.settings);
     const result = await services.identity.create({ ...value, actor: { ...actor, actorKind: actor.actorKind ?? "agent" } });
     return { folder: result.folder, operation: serializeCardRow(result.operation), idempotent: result.idempotent ?? false };
   }
@@ -58,6 +69,7 @@ export async function executeFolderOperation(
   if (operation === "rename_folder" || operation === "archive_folder" || operation === "unarchive_folder") {
     const value = folderOperationSchemas.rename_folder.parse(parsed);
     const { expectedVersion, idempotencyKey, reason, ...update } = value;
+    await checkRules(update.settings, folder.settings);
     const result = await services.identity.mutateFromFolder({
       folderId, expectedVersion, idempotencyKey, reason, actor: { ...actor, actorKind: actor.actorKind ?? "agent" }, update,
       ...(operation !== "rename_folder" ? { archived: operation === "archive_folder" } : {}),

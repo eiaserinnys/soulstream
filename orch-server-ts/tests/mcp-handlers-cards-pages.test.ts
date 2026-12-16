@@ -161,7 +161,7 @@ describe("card MCP execution", () => {
       if (name === "list_cards") {
         expect(h.mcpRead.listCards).toHaveBeenLastCalledWith(expected, null);
       } else if (name === "get_card") {
-        expect(h.mcpRead.getCard).toHaveBeenLastCalledWith(expected, {}, null);
+        expect(h.mcpRead.getCard).toHaveBeenLastCalledWith(expected, {}, null, { actorKind: "agent", actorSessionId: "session-1" });
       } else {
         const spy = h.service[method];
         if (name === "update_card_now") expect(spy.mock.lastCall?.[0]).not.toHaveProperty("system");
@@ -199,7 +199,7 @@ describe("card MCP execution", () => {
       include: ["request", "notes"], limit: 4, text_limit: 600, cursors: { notes: "section-cursor" } });
     expect(h.mcpRead.getCard).toHaveBeenCalledWith("card-1", {
       include: ["request", "notes"], limit: 4, text_limit: 600, cursors: { notes: "section-cursor" },
-    }, ["folder-1", "child-1"]);
+    }, ["folder-1", "child-1"], { actorKind: "agent", actorSessionId: "session-1" });
     expect(h.service.getCard).not.toHaveBeenCalled();
   });
   it("routes card search through the read service and forwards list query mode", async () => {

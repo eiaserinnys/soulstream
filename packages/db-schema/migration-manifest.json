@@ -96,6 +96,10 @@
     {
       "id": "024_card_execution_attempt_id.sql",
       "sha256": "4209370e458ddfeb7363f11f936587a738b22c9a77a4514e8d79927bf05c41a1"
+    },
+    {
+      "id": "025_card_rule_links.sql",
+      "sha256": "1a466982f69d8290ab147caf09ee4e936dc5eaf1a730582f2ddd6893864ed24a"
     }
   ]
 }

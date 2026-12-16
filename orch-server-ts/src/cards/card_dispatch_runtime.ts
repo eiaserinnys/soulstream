@@ -185,6 +185,10 @@ export async function createCardDispatchRuntime(options: {
   const serviceProvider = createCardControlPlaneServiceProvider({
     sqlResolver: options.sqlResolver,
     broadcaster: options.broadcaster,
+    presets: node=>options.availability.listForNode(node),
+    validateReviewer: (nodeId,profileId,modelPresetId) => {
+      options.router.selectNodeForCreate({nodeId,profileId,modelPresetId});
+    },
     systemTimezone: options.systemTimezone,
     warn: options.warn,
     onFolderHeaderUpdated: options.onFolderHeaderUpdated,

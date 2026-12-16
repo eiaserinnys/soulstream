@@ -1,3 +1,4 @@
+import {resolveRules} from "../cards/state/card_rules.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z, ZodError } from "zod";
 import type { FolderActorParams } from "../cards/control_plane/card_types.js";
@@ -21,11 +22,19 @@ const mutations: readonly ["POST" | "PUT", string, FolderOperation][] = [
 ];
 
 export const folderWorkspaceRouteAuthRequirements: Record<string, boolean> = Object.fromEntries([
+  ["GET /api/folders/:folder_id/card-rules", true],
   ...mutations.map(([method, path]) => [`${method} ${path}`, true]),
   ...["", "/children", "/operations"].map((suffix) => [`GET /api/folders/:folder_id${suffix}`, true]),
 ]);
 
 export function registerFolderWorkspaceRoutes(app: FastifyInstance, options: FolderRouteOptions) {
+  app.get<{Params:Scope}>("/api/folders/:folder_id/card-rules",async(request,reply)=>{
+    const id=request.params.folder_id;
+    if(request.headers["x-soulstream-agent-session-id"] || !await options.resolveDashboardUserId?.(request) || !await allowed(request,options,id,"manage"))return reply.code(403).send({error:"Forbidden"});
+    const folder=await (await options.cardServiceProvider!()).getFolderRow(id);
+    if(!folder)return reply.code(404).send({error:"Folder not found"});
+    return {version:folder.version,settings:folder.settings,presetIds:resolveRules({version:1,ruleSet:"independent-review@1"}).map(rule=>rule.id)};
+  });
   for (const [method, url, operation] of mutations) {
     app.route<{ Params: Scope }>({ method, url, handler: async (request, reply) => {
       try {
@@ -45,7 +54,8 @@ export function registerFolderWorkspaceRoutes(app: FastifyInstance, options: Fol
           cards: await options.cardServiceProvider(),
         }, operation, body, {
           folderId,
-        }, actor);
+        }, actor, async () => !request.headers["x-soulstream-agent-session-id"] &&
+          allowed(request, options, folderId ?? (body?.parentFolderId as string | null) ?? null, "manage"));
         return reply.code(operation === "create_folder" ? 201 : 200).send(result);
       } catch (error) { return folderOperationError(reply, error); }
     } });

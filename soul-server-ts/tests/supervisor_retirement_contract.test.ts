@@ -36,6 +36,7 @@ function hasRetiredSupervisorIdentifier(line: string): boolean {
   const withoutReviewer = withoutStatus
     .replace(/reviewer:z\.enum\(\["user","supervisor"\]\)/g, "reviewer")
     .replace(/reviewer\?:\s*(['"])user\1\s*\|\s*(['"])supervisor\2/g, "reviewer")
+    .replace(/\breviewer:\s*(['"])supervisor\1/g, "reviewer")
     .replace(/reviewer\s*===\s*(['"])supervisor\1/g, "reviewer");
   return /supervisor/i.test(withoutReviewer);
 }
@@ -52,6 +53,8 @@ describe("retired runtime surface", () => {
   it("only exempts the card review status and reviewer value", () => {
     expect(hasRetiredSupervisorIdentifier("status = 'supervisor_review'")).toBe(false);
     expect(hasRetiredSupervisorIdentifier("reviewer === 'supervisor'")).toBe(false);
+    expect(hasRetiredSupervisorIdentifier('reviewer: "supervisor"')).toBe(false);
+    expect(hasRetiredSupervisorIdentifier('reviewer: "supervisor", owner: "supervisor"')).toBe(true);
     expect(hasRetiredSupervisorIdentifier("supervisor_epoch")).toBe(true);
     expect(hasRetiredSupervisorIdentifier("supervisor_review_cache")).toBe(true);
     expect(hasRetiredSupervisorIdentifier("startSupervisor()")).toBe(true);

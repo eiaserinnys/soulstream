@@ -606,7 +606,7 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     ALTER TABLE cards ADD COLUMN created_by_user_id UUID REFERENCES users(id);
   `);
   await installCurrentObjects(sql,{functions:["creation_owner"]});
-  for (const file of ["006_card_links.sql", "007_verification_conditions.sql"])
+  for (const file of ["006_card_links.sql", "007_verification_conditions.sql", "025_card_rule_links.sql"])
     await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/" + file, import.meta.url), "utf8"));
 }
 

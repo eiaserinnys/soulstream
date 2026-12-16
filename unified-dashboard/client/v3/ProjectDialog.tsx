@@ -1,9 +1,11 @@
+import {CardRulesField,type Rules,type RulesSnapshot} from "./CardRulesField";
 import { folderErrorStatus, folderErrorText } from "./folder-messages";
 import { dictionaries } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import {
+  useDashboardStore,
   Button,
   Dialog,
   DialogFooter,
@@ -85,6 +87,8 @@ export function ProjectDialog({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
+  const [snapshot,setSnapshot]=useState<RulesSnapshot>();
+  const [rules,setRules]=useState<Rules>();
   const [pending, setPending] = useState(false);
   const [modelValid, setModelValid] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -115,6 +119,7 @@ export function ProjectDialog({
     busy.current = false;
     setEditor(null);
     setCreatedFolder(null);
+    setSnapshot(undefined);
     setError(null);
     setDialogError(null);
     setLoadError(null);
@@ -132,6 +137,11 @@ export function ProjectDialog({
     }
     let active = true;
     setLoading(true);
+    void (request??fetch)("/api/folders/"+target.folder.id+"/card-rules").then(async response=>{
+      if(!response.ok)return;
+      const data:RulesSnapshot=await response.json();
+      if(active && Array.isArray(data.presetIds)){setSnapshot(data);setRules(data.settings.cardRules);}
+    }).catch(()=>{if(active)setSnapshot(undefined);});
     const pageId = target.folder.projectPageId ?? target.folder.id;
     void fetchProjectPageDetails(pageId, request).then((snapshot) => {
       if (!active) return;
@@ -183,6 +193,15 @@ export function ProjectDialog({
       if (!folder) {
         folder = await onCreateIdentity(value.title.trim(), target.mode === "create" ? target.parentFolderId : null);
         setCreatedFolder(folder);
+      } else if(snapshot && rules!==snapshot.settings.cardRules) {
+        const settings={...snapshot.settings,cardRules:rules};
+        const response=await (request??fetch)("/api/folders/"+folder.id,{method:"PUT",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({settings,name:value.title.trim(),expectedVersion:snapshot.version,idempotencyKey:crypto.randomUUID()})});
+        const result=await response.json();
+        if(!response.ok){setError(result.detail?.error?.message??response.statusText);return;}
+        setSnapshot({...snapshot,settings,version:result.folder.version});
+        useDashboardStore.getState().updateFolderSettings(folder.id,settings);
+        folder={...folder,settings,name:value.title.trim(),version:result.folder.version};
       } else if (folder.name !== value.title.trim()) {
         await onRename(folder, value.title.trim());
         folder = { ...folder, name: value.title.trim() };
@@ -220,6 +239,7 @@ export function ProjectDialog({
                 onRetry={() => setReload((count) => count + 1)} />
             ) : (
               <FolderSettingsForm key={target?.mode === "edit" ? target.folder.id : "create"}
+                rulesField={snapshot && <CardRulesField value={rules} presetIds={snapshot.presetIds} disabled={pending} onChange={setRules}/>}
                 value={value} disabled={pending} root={root} parentName={parentName} inherited={inherited}
                 assignment={assignment} onChange={setValue} onModelValidityChange={setModelValid} onError={setError}
                 onEditReference={(index, element) => openEditor(index === null
@@ -256,7 +276,8 @@ function GrowingTextarea({ value, label, placeholder, disabled, onChange }: {
     value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} />;
 }
 
-function FolderSettingsForm({ value, disabled, root, parentName, inherited, assignment, onChange, onModelValidityChange, onError, onEditReference }: {
+function FolderSettingsForm({ rulesField, value, disabled, root, parentName, inherited, assignment, onChange, onModelValidityChange, onError, onEditReference }: {
+  rulesField?:React.ReactNode;
   value: ProjectFormValue;
   disabled: boolean;
   root: boolean;
@@ -325,6 +346,7 @@ function FolderSettingsForm({ value, disabled, root, parentName, inherited, assi
         onEdit={(index, element) => onEditReference(index, element)}
         onRemove={(index) => onChange({ ...value, atomReferences: value.atomReferences.filter((_, i) => i !== index) })} />
     </section>
+    {rulesField}
     <section className="v3-folder-settings-section" data-section="defaults">
       <div className="v3-context-section-head">
         <strong>{t("folders.settings.sessionDefaults")}</strong>
