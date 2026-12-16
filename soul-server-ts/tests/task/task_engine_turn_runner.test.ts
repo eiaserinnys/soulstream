@@ -184,6 +184,38 @@ describe("TaskEngineTurnRunner", () => {
     }
   });
 
+  it("passes an antigravity preset env without the Claude OAuth token", async () => {
+    const { runner } = makeSubject(catalogResolver(), true);
+    let presetParams: EngineExecuteParams | undefined;
+    await drain(runner.executeTurn({
+      task: makeTask({
+        oauthToken: "legacy-task-oauth",
+        modelPresetBackend: "antigravity",
+        modelPresetEnv: { AGY_CLI_AUTO_COMPACT_OVERRIDE: "250000" },
+      }),
+      agent,
+      runner: createInProcessTaskRunnerRuntime(makeEngine((params) => {
+        presetParams = params;
+      }, "antigravity")),
+      input: { prompt: "neon", inputUuid: "antigravity-preset-env" },
+    }));
+    expect(presetParams?.extraEnv).toEqual({ AGY_CLI_AUTO_COMPACT_OVERRIDE: "250000" });
+
+    let plainParams: EngineExecuteParams | undefined;
+    await drain(runner.executeTurn({
+      task: makeTask({
+        oauthToken: "legacy-task-oauth",
+        modelPresetBackend: "antigravity",
+      }),
+      agent,
+      runner: createInProcessTaskRunnerRuntime(makeEngine((params) => {
+        plainParams = params;
+      }, "antigravity")),
+      input: { prompt: "neon-plain", inputUuid: "antigravity-no-preset-env" },
+    }));
+    expect(plainParams?.extraEnv).toBeUndefined();
+  });
+
   it("keeps alias models on the legacy OAuth path while the pool flag is off", async () => {
     const { runner } = makeSubject(undefined, false);
     let captured: EngineExecuteParams | undefined;

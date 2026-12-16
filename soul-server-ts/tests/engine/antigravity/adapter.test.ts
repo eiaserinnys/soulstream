@@ -22,7 +22,7 @@ if(model==='pre-init-exit'){
  process.exit(1);
 }
 if(model==='environment'){
- const names=['SCRATCH_WORKSPACE_DIR','SOULSTREAM_AGENT_ID','AGENT_COMMON_FILES_DIR','GEMINI_API_KEY','GOOGLE_API_KEY','GOOGLE_GEMINI_BASE_URL'];
+ const names=['SCRATCH_WORKSPACE_DIR','SOULSTREAM_AGENT_ID','AGENT_COMMON_FILES_DIR','GEMINI_API_KEY','GOOGLE_API_KEY','GOOGLE_GEMINI_BASE_URL','AGY_CLI_AUTO_COMPACT_OVERRIDE'];
  const env=Object.fromEntries(names.filter(name=>process.env[name]!==undefined).map(name=>[name,process.env[name]]));
  emit({event:'init',conversation_id:'fixture-conversation',init:{model}});
  emit({event:'result',result:{status:'SUCCESS',response:JSON.stringify(env)}});
@@ -152,6 +152,25 @@ describe("AntigravityEngineAdapter", () => {
         GOOGLE_API_KEY: "fixture-google-key",
         GOOGLE_GEMINI_BASE_URL: "https://fixture.invalid",
       });
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it("passes extraEnv to the agy process and still strips Google API keys", async () => {
+    const { engine } = fixture();
+    try {
+      const events = await collect(engine, {
+        ...input,
+        model: "environment",
+        extraEnv: { AGY_CLI_AUTO_COMPACT_OVERRIDE: "250000", GOOGLE_API_KEY: "x" },
+      });
+      const complete = events.find(event => event.type === "complete");
+      expect(complete).toBeDefined();
+      if (complete?.type !== "complete") throw new Error("Fixture did not complete");
+      const env = JSON.parse(String(complete.result));
+      expect(env.AGY_CLI_AUTO_COMPACT_OVERRIDE).toBe("250000");
+      expect(env).not.toHaveProperty("GOOGLE_API_KEY");
     } finally {
       await engine.close();
     }
