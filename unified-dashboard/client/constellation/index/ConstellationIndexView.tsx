@@ -1,3 +1,6 @@
+import { CARD_CHAT_DEFAULT_WIDTH } from "../../v3/useCardChatColumn";
+import { readV3CardChatWidth } from "../../v3/v3-session-panel-width";
+import { useArrivedCard } from "./use-arrived-card";
 import { useConstellationPanelResize } from "./use-constellation-panel-resize";
 import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -230,7 +233,11 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   const hasRightContent = Boolean(selectedCardId || selectedSessionId || pasSelected || files.open);
   const rightPaneOpen = inspectorOpen && hasRightContent;
   const rightOpen = rightPaneOpen || Boolean(notice.feedback);
-  const panels = useConstellationPanelResize(rightOpen, manual, rightPaneOpen && selectedCardId ? chatWidth : null, keepLeft);
+  const { cardReady, setReady, setArrived } = useArrivedCard(selectedCardId);
+  const pendingWidth = useMemo(() => !cardReady && selectedSessionId
+    ? readV3CardChatWidth() ?? CARD_CHAT_DEFAULT_WIDTH
+    : null, [cardReady, selectedSessionId]);
+  const panels = useConstellationPanelResize(rightOpen, manual, rightPaneOpen && selectedCardId ? pendingWidth ?? chatWidth : null, keepLeft);
   const leftCollapsed = panels.collapsed || (rightPaneOpen && window.matchMedia(NARROW_LAYOUT).matches);
   const toggleLeft = useCallback(() => {
     if (!leftCollapsed) {
@@ -296,6 +303,10 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     isMobile,
     hudText,
     host: {
+      onReady: setReady,
+      onArrive: id => {
+        if (id === selectedCardId) setArrived(id);
+      },
       onSelect: onEngineSelect,
       onHover: (target) => { highlightRow(target.cardId); tipRef.current?.hover(target); },
       isBlocked: (target) => pasPickerOpen || Boolean(config) || overlayBlocksCamera(target),
@@ -484,6 +495,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
           closeRef={rightCloseRef}
           open={rightPaneOpen}
           onToggleOpen={() => setInspectorOpen(false)}
+          cardReady={cardReady}
           selectedCardId={selectedCardId}
           selectedSessionId={selectedSessionId}
           selectedSessionSummary={selectedSessionSummary}

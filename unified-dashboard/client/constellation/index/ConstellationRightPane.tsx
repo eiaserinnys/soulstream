@@ -2,6 +2,7 @@ import { forwardRef, memo, useMemo, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, X } from "lucide-react";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import { FrameLoading } from "@seosoyoung/soul-ui";
 import type { CatalogFolder, SessionReviewAcknowledgeResult, SessionSummary } from "@seosoyoung/soul-ui";
 import type { HudText } from "../engine";
 import type { useCardMembership } from "../../v3/use-card-membership";
@@ -33,6 +34,7 @@ export interface ConstellationRightPaneProps {
   onToggleOpen(): void;
   closeRef: RefObject<HTMLButtonElement | null>;
   selectedCardId: string | null;
+  cardReady: boolean;
   selectedSessionId: string | null;
   selectedSessionSummary: SessionSummary | null;
   pasSelected: boolean;
@@ -113,7 +115,8 @@ export const ConstellationRightPane = memo(forwardRef<HTMLElement, Constellation
         </div>
       </div>}
 
-      {selectedCardId && (
+      {selectedCardId && !props.cardReady && <FrameLoading label={t("sessions.loading")} />}
+      {selectedCardId && props.cardReady && (
         <div className="ci-right-body ci-card-detail" data-testid="ci-card-detail" data-card={selectedCardId} data-initial={selectedSessionId ?? ""}>
           <CardWorkspace
             cardId={selectedCardId}

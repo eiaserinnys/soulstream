@@ -84,7 +84,7 @@ def measure(page, url, shape, args):
     start = page_tools.cdp_metrics(cdp)
     page.locator(result).first.evaluate("button => button.click()")
     if shape == "L":
-        page.wait_for_selector(close, state="attached")
+        page.wait_for_selector('.ci-right [data-slot="frame-loading"]', state="attached")
         page.clock.fast_forward(240)
         page.screenshot(path=args.out / "shots/L-flight.png")
         page.clock.resume()

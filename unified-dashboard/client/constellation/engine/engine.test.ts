@@ -79,7 +79,7 @@ function step(count = 1): void {
   }
 }
 
-function create(onSelect: (target: SpotlightTarget) => void = () => undefined) {
+function create(onSelect: (target: SpotlightTarget) => void = () => undefined, onArrive?: (target: SpotlightTarget) => void) {
   const canvas = document.createElement("canvas");
   Object.defineProperty(canvas, "clientWidth", { configurable: true, value: 1200 });
   Object.defineProperty(canvas, "clientHeight", { configurable: true, value: 800 });
@@ -93,6 +93,7 @@ function create(onSelect: (target: SpotlightTarget) => void = () => undefined) {
     text,
     failure,
     onSelect,
+    onArrive,
     onCamera: (state) => {
       camera = state;
     },
@@ -250,4 +251,25 @@ describe("ConstellationEngine 정지", () => {
     engine.dispose();
     expect(hud.querySelectorAll(".lbl.orb")).toHaveLength(0);
   });
+});
+
+it("비행이 끝난 프레임에 마지막 대상만 한 번 알린다", () => {
+  const arrive = vi.fn();
+  const { engine } = create(undefined, arrive);
+  engine.update({ systems: [system(), { ...system(), cardId: "card-b" }], reconnect: true });
+  step();
+  engine.select("card-a");
+  step(10);
+  engine.select("card-b", "child");
+  const { camera } = engine as unknown as { camera: { flight: unknown } };
+  expect(camera.flight).toBeTruthy();
+  for (let frame = 0; frame < 50 && camera.flight; frame++) {
+    expect(arrive).not.toHaveBeenCalled();
+    step();
+  }
+  expect(camera.flight).toBeNull();
+  expect(arrive).toHaveBeenCalledWith({ cardId: "card-b", sessionId: "child", pas: false });
+  step(5);
+  expect(arrive).toHaveBeenCalledTimes(1);
+  engine.dispose();
 });

@@ -44,6 +44,8 @@ export function useConstellationHudText(): HudText {
 }
 
 export interface ConstellationEngineHost {
+  onReady(ready: boolean): void;
+  onArrive(cardId: string | null): void;
   onSelect(target: SpotlightTarget): void;
   onHover(target: SpotlightTarget): void;
   isBlocked(target: EventTarget | null): boolean;
@@ -100,6 +102,8 @@ export function useConstellationEngine({
         right: rightRef.current?.getBoundingClientRect().left ?? document.documentElement.clientWidth,
         top: stripRef.current?.getBoundingClientRect().bottom ?? 0,
       }),
+      onStatus: ({ phase }) => latest.current.onReady(phase === "ready"),
+      onArrive: (target) => latest.current.onArrive(target.cardId),
       onSelect: (target) => latest.current.onSelect(target),
       onHover: (target) => latest.current.onHover(target),
       onEmptyClick: () => latest.current.emptyClick(),
