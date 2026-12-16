@@ -58,7 +58,7 @@ PERF_SCRIPT = """(() => {
   const perf = window.__perf = {
     fences: 0, rects: 0, qsa: 0, obstacleQsa: 0, engineUpdates: 0, updateMs: 0, updateMax: 0, webgl: false, errors: [],
     catalog: [], detail: {}, longFrames: [], longTasks: [], engineAttached: false,
-    hud: {added: 0, removed: 0, chars: 0, attrs: 0, hiddenFlips: 0, texts: [], labelFound: false, labelSid: null},
+    hud: {added: 0, removed: 0, chars: 0, attrs: 0, hiddenFlips: 0, texts: [], labelFound: false, labelSid: null, engineFrames: 0, hudFrames: 0},
   };
   window.addEventListener("error", event => perf.errors.push(String(event.error?.stack || event.message)));
   window.addEventListener("unhandledrejection", event => perf.errors.push(String(event.reason?.stack || event.reason)));
@@ -114,6 +114,8 @@ PERF_SCRIPT = """(() => {
         if (state && state.current && typeof state.current.update === "function" && typeof state.current.select === "function") {
           const engine = state.current;
           if (!engine.__perfWrapped) {
+            wrap(engine.hud, "pulse", () => { perf.hud.engineFrames += 1; });
+            wrap(engine.hud, "annotate", () => { perf.hud.hudFrames += 1; });
             const original = engine.update.bind(engine);
             engine.update = (...args) => {
               perf.engineUpdates += 1;
@@ -143,6 +145,7 @@ PERF_SCRIPT = """(() => {
   };
 
   perf.resetHud = () => {
+    Object.assign(perf.hud, {engineFrames: 0, hudFrames: 0, attributeCounts: {}});
     Object.assign(perf.hud, {added: 0, removed: 0, chars: 0, attrs: 0, hiddenFlips: 0, texts: [], labelFound: false, labelSid: null, samples: []});
     perf.longFrames = [];
     perf.longTasks = [];
@@ -158,6 +161,9 @@ PERF_SCRIPT = """(() => {
         else if (record.type === "characterData") perf.hud.chars += 1;
         else if (record.type === "attributes") {
           perf.hud.attrs += 1;
+          const target = record.target, frame = target.closest("g.reticle");
+          const key = [record.attributeName, target.localName, target.getAttribute("class"), frame?.dataset.kind, frame?.classList.contains("running")].join("|");
+          perf.hud.attributeCounts[key] = (perf.hud.attributeCounts[key] || 0) + 1;
           if (perf.hud.samples.length < 24) perf.hud.samples.push(`attr:${record.attributeName}|${record.target.className}|${record.target.tagName}`);
           if (record.attributeName === "hidden" && record.target.classList && record.target.classList.contains("lbl")) {
             const now = record.target.hasAttribute("hidden");
