@@ -103,15 +103,18 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onH
       rowPending.current = true;
       return;
     }
-    const listEnd = parseFloat(getComputedStyle(area.querySelector(".v3-card-rail-groups")!).paddingBlockEnd);
-    const topInset = listEnd + (parseFloat(getComputedStyle(row).scrollMarginTop) || 0);
-    const view = area.getBoundingClientRect();
-    const bounds = row.getBoundingClientRect();
-    if (bounds.top < view.top + topInset) area.scrollTop += bounds.top - view.top - topInset;
-    else if (bounds.bottom > view.bottom - listEnd) area.scrollTop += bounds.bottom - view.bottom + listEnd;
-    revealed.current = selectedCardId;
-    if (!column && rowPending.current && root.current?.contains(document.activeElement)) row.focus({ preventScroll: true });
-    rowPending.current = false;
+    const frame = requestAnimationFrame(() => {
+      const listEnd = parseFloat(getComputedStyle(area.querySelector(".v3-card-rail-groups")!).paddingBlockEnd);
+      const topInset = listEnd + (parseFloat(getComputedStyle(row).scrollMarginTop) || 0);
+      const view = area.getBoundingClientRect();
+      const bounds = row.getBoundingClientRect();
+      if (bounds.top < view.top + topInset) area.scrollTop += bounds.top - view.top - topInset;
+      else if (bounds.bottom > view.bottom - listEnd) area.scrollTop += bounds.bottom - view.bottom + listEnd;
+      revealed.current = selectedCardId;
+      if (!column && rowPending.current && root.current?.contains(document.activeElement)) row.focus({ preventScroll: true });
+      rowPending.current = false;
+    });
+    return () => cancelAnimationFrame(frame);
   });
   useLayoutEffect(() => {
     if (error || !retried.current) return;

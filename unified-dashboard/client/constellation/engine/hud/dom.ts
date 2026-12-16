@@ -19,15 +19,18 @@ export function hudSize(name: string): number {
   return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--ar-${name}`)) || 0;
 }
 
-export function retire(node: Element | null | undefined, reduced: boolean): void {
+export function retire(node: HTMLElement | SVGElement | null | undefined, reduced: boolean): void {
   if (!node) return;
-  const opacity = reduced ? "0" : getComputedStyle(node).opacity;
-  if (opacity === "0") {
+  const hidden = node.style.opacity === "0" || (!node.style.opacity && (
+    node.matches(".reticle.absent:not(.locked), .call:not(.linked), .lbl[hidden]") ||
+    (node.localName === "li" && node.firstElementChild?.matches(".lbl[hidden]"))
+  ));
+  if (reduced || hidden) {
     node.remove();
     return;
   }
   node.setAttribute("inert", "");
   node.setAttribute("aria-hidden", "true");
-  const fade = (node as HTMLElement).animate([{ opacity }, { opacity: 0 }], { duration: 180, easing: "ease-in-out", fill: "forwards" });
+  const fade = node.animate([{ opacity: 0 }], { duration: 180, easing: "ease-in-out", fill: "forwards" });
   fade.finished.then(() => node.remove(), () => node.remove());
 }

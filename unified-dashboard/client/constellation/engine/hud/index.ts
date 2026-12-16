@@ -301,6 +301,8 @@ export class Hud implements HudState {
     for (const a of this.orbits) {
       this.showLabel(a, false);
       a.frame.classList.add("absent");
+    }
+    for (const a of this.orbits) {
       const remove = () => {
         retire(a.frame, this.reduced);
         retire(a.line, this.reduced);
