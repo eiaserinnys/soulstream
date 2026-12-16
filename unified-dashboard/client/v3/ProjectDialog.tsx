@@ -1,11 +1,11 @@
 import {CardRulesField,type Rules,type RulesSnapshot} from "./CardRulesField";
-import {useDashboardStore} from "@seosoyoung/soul-ui";
 import { folderErrorStatus, folderErrorText } from "./folder-messages";
 import { dictionaries } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import {
+  useDashboardStore,
   Button,
   Dialog,
   DialogFooter,

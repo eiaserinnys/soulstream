@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 import {projectTransitions,type Presets} from "./card_policy.js";
-import type {CardRow,FolderActorParams} from "./control_plane/card_types.js";
+import type { CardRow, FolderActorParams, SqlClient } from "./control_plane/card_types.js";
 import { z } from "zod";
 import { CARD_STATUSES } from "@soulstream/wire-schema";
 import { isRecord } from "@soulstream/wire-schema/json-record";
@@ -14,7 +14,6 @@ import {
   type CardMcpSearchQuery,
   type CardMcpSectionPage,
 } from "./control_plane/card_mcp_read_repository.js";
-import type { SqlClient } from "./control_plane/card_types.js";
 import { projectCardAttachmentRows, projectCardQuestionRows } from "./card_attachment_projection.js";
 
 const TOKEN_FINGERPRINT_KINDS = [

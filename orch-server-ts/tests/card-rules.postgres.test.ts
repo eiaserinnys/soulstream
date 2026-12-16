@@ -1,13 +1,12 @@
 import { applySessionCardReplacement } from "../src/control_plane/repositories/session_card_replacement.js";
 import { cardHandlers } from "../src/mcp/card_handlers.js";
 import { readCardRouteBody } from "../src/cards/card_route_body.js";
-import { resolveRules } from "../src/cards/state/card_rules.js";
+import { resolveRules, statuses } from "../src/cards/state/card_rules.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openIsolatedPostgres } from "./isolated_postgres_harness.js";
 import { createFolderContentSqlAdapter } from "../src/board/folder_content_sql.js";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { replaceCardLinks } from "../src/cards/card_links.js";
-import { statuses } from "../src/cards/state/card_rules.js";
 
 let db: Awaited<ReturnType<typeof openIsolatedPostgres>>, cards: CardControlPlaneService;
 let available = true;
