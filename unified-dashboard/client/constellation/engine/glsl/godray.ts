@@ -25,7 +25,7 @@ void main(){
   float d=abs(dot(vec2(-axis.y,axis.x),p));
   float cone=(1.-smoothstep(.62*w,1.35*w,d))*head;
   float glare=smoothstep(8.*density,16.*density,body.z);
-  cone*=1.-glare*.9*(1.-smoothstep(5.*body.z,6.5*body.z,behind));
+  cone*=1.-glare*.9*(1.-smoothstep(3.5*body.z,5.*body.z,behind));
   cone*=smoothstep(${SHADOW_START}.0*u,3.*u,s)*(1.-smoothstep(1.5*s,4.5*s,t));
   shadow=max(shadow,body.w*cone);
  }

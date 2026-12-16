@@ -120,21 +120,26 @@ def brightness(data, path):
 
 LIGHT_HALF = .67*.445
 
-CAPTURE = """() => {
+CAPTURE = """withBare => {
   const e = window.__lensEngine, f = e.frame, solar = e.renderer.solar, draw = solar.draw;
   const capture = () => e.canvas.toDataURL().split(",")[1];
   const quiet = {...f, lens: {...f.lens, fullUnit: f.lens.unit}};
-  solar.draw = () => {};
-  e.renderer.draw(quiet);
-  solar.draw = draw;
-  const bare = capture();
+  const bare = [];
+  if (withBare) {
+    solar.draw = () => {};
+    e.renderer.draw(quiet);
+    bare.push(capture());
+    e.renderer.draw(f);
+    bare.push(capture());
+    solar.draw = draw;
+  }
   e.renderer.draw(quiet);
   const off = capture();
   e.renderer.draw(f);
   const on = capture();
   const bodies = f.selected < 0 ? [f.points[0]] :
     [f.points[f.selected], ...e.moons.filter(p => p[2]>0 && p[2]<f.lens.z)];
-  return [f.lens, bodies, on, off, bare];
+  return [f.lens, bodies, on, off, ...bare];
 }"""
 
 
@@ -142,10 +147,12 @@ def measure(page, ctx):
     name, width = ctx["name"], ctx["width"]
     prefix = ctx["out"] / f"{name}-{width}"
     page.screenshot(path=f"{prefix}-view.png")
-    source, bodies, on, off, bare = page.evaluate(CAPTURE)
+    source, bodies, on, off, bare, bare_on = page.evaluate(CAPTURE, True)
     pixels = brightness(on, Path(f"{prefix}-canvas.png"))
     base = brightness(off, Path(f"{prefix}-off.png"))
-    sprite = base-brightness(bare, Path(f"{prefix}-bare.png")) > 4
+    bare = brightness(bare, Path(f"{prefix}-bare.png"))
+    bare_on = brightness(bare_on, Path(f"{prefix}-bare-on.png"))
+    sprite = base-bare > 4
     scale = pixels.shape[0] / ctx["height"]
     x, y, u = source["x"], source["y"], source["unit"]
     yy, xx = np.ogrid[:pixels.shape[0], :pixels.shape[1]]
@@ -172,10 +179,11 @@ def measure(page, ctx):
                 print("measure body", name, width, k, f"s {s:.1f} 구간 없음", flush=True)
                 continue
             radii = np.linspace(1.32*s, end, 64)
-            def band(image, angles):
+            def spots(angles):
                 a = angles[:, None]
-                i = ((y+radii*np.sin(a))*scale).astype(int)
-                j = ((x+radii*np.cos(a))*scale).astype(int)
+                return ((y+radii*np.sin(a))*scale).astype(int), ((x+radii*np.cos(a))*scale).astype(int)
+            def band(image, angles):
+                i, j = spots(angles)
                 return np.where(sprite[i, j], np.nan, image[i, j])
             half = min(.085, 6/s) if natural else .018
             axis = angle + np.linspace(-half, half, 17)
@@ -184,6 +192,10 @@ def measure(page, ctx):
                 ring = np.nanmedian(band(pixels, np.linspace(0, 2*np.pi, 720, endpoint=False)), axis=0)
                 shadow = np.nanmean(band(pixels, axis), axis=0)
                 lost = np.nanmean(band(base, axis), axis=0)-shadow
+                held = np.mean(bare[spots(axis)]-bare_on[spots(axis)])
+            print("measure body", name, width, k, f"켠 쪽 천체 뺀 프레임의 축 감광 {held:.2f}", flush=True)
+            if name == "A" and held <= 0:
+                errors.append(f"천체 뺀 프레임에 그림자 없음 {held:.2f}")
             kept = np.flatnonzero(~np.isnan(ring-shadow))
             if len(kept) < 4:
                 print("measure body", name, width, k, f"s {s:.1f} 빛무리 밖 표본 없음", flush=True)
@@ -205,7 +217,7 @@ def measure(page, ctx):
             for radius, offset in ((30, 0), (50, 0), (70, 0), (90, 0), (30, 4)):
                 i = int((by + radius*dy + offset*dx)*scale)
                 j = int((bx + radius*dx - offset*dy)*scale)
-                losses.append(base[i, j]-pixels[i, j])
+                losses.append((base[i, j]-bare[i, j])-(pixels[i, j]-bare_on[i, j]))
         print("십자 빛과 빛무리", name, max(losses), flush=True)
         if max(losses) > 8:
             errors.append(f"십자 빛과 빛무리 감광 {max(losses):.2f}")
@@ -275,7 +287,7 @@ def check_turn(page, prefix, errors):
           e.time = 0;
           e.updateFrame(performance.now());
         }''', [0, np.sin(a), 0, np.cos(a)])
-        source, bodies, on, off, _ = page.evaluate(CAPTURE)
+        source, bodies, on, off = page.evaluate(CAPTURE, False)
         dark = brightness(off, Path(f"{prefix}-turn{k}-off.png")) - brightness(on, Path(f"{prefix}-turn{k}.png"))
         x, y = source["x"], source["y"]
         bx, by, _ = bodies[0]
