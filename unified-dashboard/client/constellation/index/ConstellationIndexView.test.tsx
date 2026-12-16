@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { flushSync } from "react-dom";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardDetail, CardLinkedSession, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
@@ -1191,5 +1192,69 @@ describe("상세 갱신", () => {
     expect(live()).toBeNull();
     await updateSession("s-card-a");
     expect(live()).not.toBeNull();
+  });
+});
+
+describe("독립 선택", () => {
+  const workspace = () => view.container.querySelector('[data-testid="ci-card-workspace-mock"]');
+  const row = (id: string) => view.container.querySelector<HTMLButtonElement>(`.v3-card-rail-row[data-card-id="${id}"]`)!;
+  const open = async () => {
+    await render(<ConstellationIndexView {...props()} />);
+    await act(async () => row("card-a").click());
+  };
+
+  it("목록과 알림 모두 작업대를 그리기 전에 비행을 요청한다", async () => {
+    const select = vi.spyOn(ConstellationEngine.prototype, "select");
+    await render(<ConstellationIndexView {...props()} />);
+    for (const id of ["card-a", "card-b"]) {
+      select.mockClear();
+      renders.right.mockClear();
+      await act(async () => {
+        if (id === "card-a") row(id).click();
+        else openBrowserNoticeTarget({ sessionId: "s-card-b" });
+      });
+      await vi.waitFor(() => expect(workspace()?.getAttribute("data-card")).toBe(id));
+      expect(select).toHaveBeenCalledWith(id, id === "card-a" ? null : "s-card-b", false);
+      expect(select).toHaveBeenCalledBefore(renders.right);
+    }
+  });
+
+  it("엔진이 반응하지 않아도 작업대가 열린다", async () => {
+    vi.spyOn(ConstellationEngine.prototype, "select").mockImplementation(() => undefined);
+    await open();
+    expect(workspace()?.getAttribute("data-card")).toBe("card-a");
+  });
+
+  it("카드 이동 중에는 이전 작업대 대신 로딩 틀만 보인다", async () => {
+    await open();
+    expect(workspace()?.getAttribute("data-card")).toBe("card-a");
+    await act(async () => {
+      flushSync(() => row("card-b").click());
+      expect(workspace()).toBeNull();
+      expect(view.container.querySelector('.ci-right [data-slot="frame-loading"]')).not.toBeNull();
+    });
+    expect(workspace()?.getAttribute("data-card")).toBe("card-b");
+  });
+
+  it("같은 카드 세션을 고르면 작업대 노드가 남는다", async () => {
+    await open();
+    const root = workspace();
+    expect(root).not.toBeNull();
+    await pickSearch("s-card-a", "s-card-a");
+    expect(workspace()).toBe(root);
+    expect(root?.getAttribute("data-initial")).toBe("s-card-a");
+  });
+
+  it("다시 고르기와 세션 선택에서 대상마다 즉시 한 번만 요청한다", async () => {
+    const select = vi.spyOn(ConstellationEngine.prototype, "select");
+    await render(<ConstellationIndexView {...props()} />);
+    select.mockClear();
+    await act(async () => {
+      row("card-a").click();
+      expect(select).toHaveBeenCalledTimes(1);
+    });
+    await act(async () => row("card-a").click());
+    await pickSearch("s-card-a", "s-card-a");
+    expect(select.mock.calls).toEqual([["card-a", null, false], ["card-a", "s-card-a", false]]);
   });
 });

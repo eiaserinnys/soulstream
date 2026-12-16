@@ -426,6 +426,17 @@
   overflow: hidden;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .constellation-index .ci-right > [data-slot="frame-loading"] {
+    animation: ci-loading-reveal 0s linear 150ms both;
+  }
+}
+
+@keyframes ci-loading-reveal {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+
 .constellation-index .ci-right-head {
   display: flex;
   align-items: center;
