@@ -8,7 +8,7 @@ import type { CardQuestionAnswerInput } from "./card_question_rules.js";
 import { serializeCardMutation, serializeCardRow } from "../folders/folder_contracts.js";
 import { invalidCard } from "./card_assignee.js";
 import { hasHighUnicodeEscape, UNICODE_ESCAPE_MESSAGE } from "./card_agent_text.js";
-import { PERSISTENT_CREATE_CARD_MESSAGE } from "./card_persistent_session.js";
+import { PERSISTENT_CREATE_CARD_MESSAGE, PERSISTENT_START_WORK_MESSAGE } from "./card_persistent_session.js";
 const id=z.string().min(1);
 const attachments=z.array(z.object({nodeId:id,path:id,name:id,mimeType:id}).strict()).default([]);
 const assignee=z.object({ kind:z.enum(["agent","human","session"]).nullable(),agentId:id.nullable().optional(),sessionId:id.nullable().optional(),userId:id.nullable().optional() });
@@ -120,6 +120,10 @@ function textValues(value:unknown):string[] {
   if (typeof value === "object" && value !== null) return Object.values(value).flatMap(textValues);
   return [];
 }
+async function runsAsPersistentSession(service:CardControlPlaneService,actor:FolderActorParams) {
+  return actor.actorKind === "agent" && !!actor.actorSessionId && typeof service.isPersistentSession === "function"
+    && await service.isPersistentSession(actor.actorSessionId);
+}
 /** userFields는 웹 HTTP 경로만 켠다. MCP 경로는 켜지 않아 사용자 전용 칸을 받지 않는다. */
 export async function executeCardOperation(service:CardControlPlaneService,operation:CardOperation,body:unknown,cardId:string | undefined,actor:FolderActorParams,userFields=false,allowedFolderIds:readonly string[] | null = null) {
   assertVerificationWaitBoundary(operation,body);
@@ -146,15 +150,17 @@ export async function executeCardOperation(service:CardControlPlaneService,opera
   const result=await (async () => {
     if (operation === "create_card") {
       const input=cardOperationSchemas.create_card.parse(parsed);
-      if (actor.actorKind === "agent" && actor.actorSessionId && typeof service.isPersistentSession === "function"
-        && await service.isPersistentSession(actor.actorSessionId) && (input.assignee == null || input.modelPreset == null))
+      if (await runsAsPersistentSession(service,actor) && (input.assignee == null || input.modelPreset == null))
         throw invalidCard(PERSISTENT_CREATE_CARD_MESSAGE);
       return service.createCard({ ...actor,...input,allowedFolderIds });
     }
     const common={ ...actor,cardId:id.parse(cardId) };
     switch(operation) {
       case "update_card":return service.patchCard({ ...common,...(userPatch ? updateCardUserSchema : cardOperationSchemas.update_card).parse(parsed) });
-      case "start_card_work":return service.startCardWork({ ...common,...cardOperationSchemas.start_card_work.parse(parsed) });
+      case "start_card_work": {
+        if (await runsAsPersistentSession(service,actor)) throw invalidCard(PERSISTENT_START_WORK_MESSAGE);
+        return service.startCardWork({ ...common,...cardOperationSchemas.start_card_work.parse(parsed) });
+      }
       case "set_card_status":return service.setCardStatus({ ...common,...cardOperationSchemas.set_card_status.parse(parsed) });
       case "move_card":return service.moveCard({ ...common,...cardOperationSchemas.move_card.parse(parsed) });
       case "reorder_card_queue":return service.reorderQueue({ ...common,...cardOperationSchemas.reorder_card_queue.parse(parsed) });

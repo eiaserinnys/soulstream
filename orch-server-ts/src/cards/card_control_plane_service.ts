@@ -97,7 +97,7 @@ import { assertFollowupReported } from "./card_followup_gate.js";
 import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyTx, readCardItemSourceTx, readLastUserInstructionTx } from "./control_plane/card_item_store.js";
 import { parseVerificationWakeAt, verificationWaitNow } from "./card_verification_wait.js";
 import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConflict, invalidCard } from "./card_assignee.js";
-import { isPersistentSessionMetadata, PERSISTENT_START_WORK_MESSAGE } from "./card_persistent_session.js";
+import { isPersistentSessionMetadata } from "./card_persistent_session.js";
 
 export class StaleCardExecutionAttemptError extends Error {
   readonly statusCode = 409;
@@ -625,8 +625,6 @@ export class CardControlPlaneService {
   }
   async startCardWork(params: CardMutationParams & { execution: CardWorkExecution }) {
     assertCardCommandEntrance('START_WORK',{}, {kind:params.actorKind,sessionId:params.actorSessionId});
-    if (params.actorKind === "agent" && params.actorSessionId && await this.isPersistentSession(params.actorSessionId))
-      throw invalidCard(PERSISTENT_START_WORK_MESSAGE);
     return this.mutateCard(params,"start_card_work",{execution:params.execution},async(sql,card,eventId,payload)=>{
       await this.serverDecision(sql,card,{type:'START_WORK',execution:params.execution},params,eventId,payload);
     });

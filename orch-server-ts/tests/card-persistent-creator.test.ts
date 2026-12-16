@@ -85,10 +85,9 @@ describe("퍼시스턴트 세션의 카드 생성과 작업 시작", () => {
   });
 
   it("퍼시스턴트 세션의 start_card_work는 거절한다", async () => {
-    const service = createService();
-    await expect(service.startCardWork({
-      cardId: "card-1", ...agent("pas"), expectedVersion: 1, idempotencyKey: "start-1",
+    await expect(executeCardOperation(createService(), "start_card_work", {
+      expectedVersion: 1, idempotencyKey: "start-1",
       execution: { registrationId: "registration", executionCommandId: "command" },
-    })).rejects.toMatchObject({ statusCode: 422, code: "INVALID_CARD_REQUEST" });
+    }, "card-1", agent("pas"))).rejects.toMatchObject({ statusCode: 422, code: "INVALID_CARD_REQUEST" });
   });
 });
