@@ -82,7 +82,7 @@ def measure(page, cdp, route, key):
       const e = __perf.engine;
       return (open ? e.models[e.selected]?.system.cardId === id : e.selected < 0)
         && !!document.querySelector('[data-card-close]') === open && !e.camera.flight;
-    }""", arg=[key, opening], timeout=15000)
+    }""", arg=[key, opening], timeout=120000)
     page.wait_for_timeout(300)
     cdp.send("Tracing.end")
     for _ in range(100):
