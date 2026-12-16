@@ -89,6 +89,7 @@ export function SessionSuccessionModal({
   onCreated(session: SessionSummary): void;
 }) {
   const { t, i18n } = useTranslation();
+  const isMac = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac");
   const language = i18n.resolvedLanguage ?? i18n.language;
   const formatNumber = new Intl.NumberFormat(language).format;
   const api = useMemo(() => createPageApiClient(), []);
@@ -368,7 +369,8 @@ export function SessionSuccessionModal({
                   aria-label={t("sessions.initialInstruction")}
                   aria-describedby={startFresh ? startShortcutId : undefined}
                   onKeyDown={startFresh ? (event) => {
-                    if (event.key !== "Enter" || !event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+                    const matchesModifier = event.metaKey ? isMac && !event.ctrlKey : event.ctrlKey;
+                    if (event.key !== "Enter" || !matchesModifier || event.altKey || event.shiftKey
                       || event.nativeEvent.isComposing || event.defaultPrevented) return;
                     event.preventDefault();
                     if (!event.repeat) void start();
@@ -383,7 +385,7 @@ export function SessionSuccessionModal({
                 />
                 {startFresh && (
                   <small className="v3-session-start-shortcut" id={startShortcutId}>
-                    {t("sessions.startShortcut")}
+                    {t("sessions.startShortcut", { shortcut: isMac ? "Cmd+Enter" : "Ctrl+Enter" })}
                   </small>
                 )}
               </label>
@@ -482,7 +484,7 @@ export function SessionSuccessionModal({
           <Button variant="ghost" disabled={pending} onClick={() => { void close(); }}>{t("sessions.cancel")}</Button>
           <Button
             disabled={startDisabled}
-            aria-keyshortcuts={startFresh ? "Control+Enter" : undefined}
+            aria-keyshortcuts={startFresh ? (isMac ? "Meta+Enter Control+Enter" : "Control+Enter") : undefined}
             onClick={() => { void start(); }}
           >
             {pending ? t("sessions.starting") : isUploading ? t("sessions.attaching") : contextPending ? t("sessions.checkingContext") : t("sessions.startSession")}
