@@ -18,6 +18,7 @@
   "chatPersistent": "ボードや文書の編集中もチャットはこの位置に表示されます。",
   "checkFolderContents": "フォルダーの内容を確認",
   "checkFolderError": "フォルダーの内容を確認できませんでした（{{detail}}）。",
+  "startShortcut": "Ctrl+Enter でセッションを開始できます。",
   "checkingContext": "コンテキストを確認中…",
   "checkSelection": "選択内容を確認してください。",
   "chooseDelegatedSession": "委任関係からセッションを選択してください。",
