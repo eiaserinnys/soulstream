@@ -19,7 +19,7 @@ INIT = """() => {
       performance.mark("hitch-motion");
       window.measuring = false;
     }
-    const sample = window.openFrames;
+    const sample = window.flightFrames;
     if (sample?.active) {
       const now = performance.now();
       sample.max = Math.max(sample.max, now - sample.last);
@@ -38,8 +38,7 @@ PRESS = """([route, id]) => {
   const point = engine.points[engine.models.findIndex(m => m.system.cardId === id)];
   window.measuring = true;
   const input = performance.mark("hitch-input");
-  if (route !== "Esc" && route !== "닫기")
-    window.openFrames = {active: true, last: input.startTime, max: 0};
+  window.flightFrames = {active: true, last: input.startTime, max: 0};
   if (route === "별") {
     const [clientX, clientY] = point;
     for (const type of ["pointerdown","pointerup"])
@@ -93,8 +92,7 @@ def measure(page, cdp, route, key):
     if not done:
         raise TimeoutError("추적 종료 실패")
     sample = metrics(events)
-    if opening:
-        sample["maxFrameMs"] = page.evaluate("openFrames.max")
+    sample["maxFrameMs"] = page.evaluate("flightFrames.max")
     print(key, route, {k:v for k,v in sample.items() if k != "largest"}, flush=True)
     return sample
 
@@ -142,7 +140,7 @@ def main():
         for route, rows in routes.items():
             values = [median(r[k] for r in rows) for k in
                       ("styles", "styleMs", "layouts", "taskMs", "motionMs")]
-            gap = f"{median(r['maxFrameMs'] for r in rows):.1f}" if "maxFrameMs" in rows[0] else "—"
+            gap = f"{median(r['maxFrameMs'] for r in rows):.1f}"
             lines.append(f"|{shape}|{route}|" + "|".join(f"{v:.1f}" for v in values) + f"|{gap}|")
             if route in ("Esc", "닫기") and values[0] > 16:
                 failures.append(f"{shape} {route} {values[0]}")
