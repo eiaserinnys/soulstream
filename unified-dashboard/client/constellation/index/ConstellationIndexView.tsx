@@ -1,7 +1,7 @@
 import { CARD_CHAT_DEFAULT_WIDTH } from "../../v3/useCardChatColumn";
 import { readV3CardChatWidth } from "../../v3/v3-session-panel-width";
 import { useConstellationPanelResize } from "./use-constellation-panel-resize";
-import { lazy, Suspense, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useIsMobile,
@@ -305,6 +305,39 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
 
   const hudText = useConstellationHudText();
   useIndexDesignAttributes();
+  const cancelClose = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => {
+    cancelClose.current?.();
+    cancelClose.current = null;
+  }, [selectedCardId, selectedSessionId, pasSelected]);
+
+  const closeCard = () => {
+    if (cancelClose.current) return;
+    select(null, null, false);
+    const finish = () => {
+      cancelClose.current = null;
+      pendingCardFocus.current = selectedCardId;
+      clearSelection();
+      if (!selectedCardId) canvasRef.current?.focus({ preventScroll: true });
+    };
+    if (document.hidden) return finish();
+    const frame = requestAnimationFrame(() => {
+      const timer = window.setTimeout(finish, 0);
+      cancelClose.current = () => window.clearTimeout(timer);
+    });
+    cancelClose.current = () => cancelAnimationFrame(frame);
+  };
+
+  const escape = () => {
+    if (pasPickerOpen) { closePasPicker(); return true; }
+    if (config) { closeConfig(); return true; }
+    if (dockExpanded) { setDockExpanded(false); return true; }
+    if (escapeCardWorkspace(rightRef.current)) return true;
+    if (!selectedCardId && !selectedSessionId && !pasSelected) return false;
+    closeCard();
+    return true;
+  };
+
   const systems = useConstellationEngine({
     controller,
     isMobile,
@@ -313,19 +346,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
       onSelect: onEngineSelect,
       onHover: (target) => { highlightRow(target.cardId); tipRef.current?.hover(target); },
       isBlocked: (target) => pasPickerOpen || Boolean(config) || overlayBlocksCamera(target),
-      escape: () => {
-        if (pasPickerOpen) { closePasPicker(); return true; }
-        if (config) { closeConfig(); return true; }
-        if (dockExpanded) { setDockExpanded(false); return true; }
-        if (escapeCardWorkspace(rightRef.current)) return true;
-        if (selectedCardId || selectedSessionId || pasSelected) {
-          if (selectedCardId) pendingCardFocus.current = selectedCardId;
-          clearSelection();
-          if (!selectedCardId) canvasRef.current?.focus({ preventScroll: true });
-          return true;
-        }
-        return false;
-      },
+      escape,
       emptyClick: () => {
         if (dockExpanded) {
           setDockExpanded(false);
@@ -348,6 +369,15 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     selection: { cardId: selectedCardId, sessionId: selectedSessionId, pas: pasSelected },
     layoutKey: `${inspectorOpen}|${files.open}|${leftCollapsed}|${dockExpanded}|${pasPickerOpen}`,
   });
+
+  useEffect(() => {
+    if (isMobile || engineRef.current) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing && !overlayBlocksCamera(event.target)) escape();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [engineRef, escape, isMobile]);
 
   const onAcknowledged = useCallback(() => undefined, []);
 
@@ -376,10 +406,6 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
   if (isMobile) return <ConstellationMobile />;
 
   const filesVisible = rightPaneOpen && files.open && !selectedCardId && !selectedSessionId && !pasSelected;
-  const closeCard = () => {
-    if (selectedCardId) pendingCardFocus.current = selectedCardId;
-    clearSelection();
-  };
   const toggleFiles = () => {
     if (filesVisible) {
       files.toggle();
