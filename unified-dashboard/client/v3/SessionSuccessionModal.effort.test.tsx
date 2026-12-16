@@ -501,3 +501,26 @@ it("toggles inheritance from the previous-session title and guidance without ope
   expect(label.querySelector("label, button:not([role=switch])")).toBeNull();
   expect(label.contains(picker())).toBe(false);
 });
+
+it("starts a fresh folder session with Ctrl+Enter in the prompt", async () => {
+  stubFetch([OPUS]);
+  const onCreated = vi.fn();
+  mount(null, "claude-sigma", { startFresh: true, onCreated });
+  await vi.waitFor(() => expect(startButton()?.disabled).toBe(false));
+
+  const prompt = document.body.querySelector("textarea")!;
+  const pressEnter = (options: KeyboardEventInit = {}) => {
+    flushSync(() => prompt.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Enter", bubbles: true, cancelable: true, ...options,
+    })));
+  };
+  pressEnter();
+  pressEnter({ ctrlKey: true, isComposing: true });
+  expect(createDashboardSession).not.toHaveBeenCalled();
+
+  pressEnter({ ctrlKey: true });
+  await vi.waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+  expect(createDashboardSession).toHaveBeenCalledOnce();
+  expect(document.getElementById(prompt.getAttribute("aria-describedby") ?? "")?.textContent)
+    .toContain("Ctrl+Enter");
+});
