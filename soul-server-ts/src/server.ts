@@ -4,6 +4,7 @@ import type { McpRestrictedAuthConfig } from "./mcp/auth.js";
 import type { McpAuthConfig } from "@soulstream/mcp-contract";
 import type { McpRuntime } from "./mcp/runtime.js";
 import { internalMcpPath } from "./mcp/endpoint_paths.js";
+import type { McpDrainResult } from "./mcp/shutdown_drain.js";
 import { registerMcpRoutes } from "./mcp/transport.js";
 import {
   registerNotificationDlqRoutes,
@@ -76,6 +77,7 @@ export interface InternalMcpServerParams {
 export type ServerInstance = FastifyInstance & {
   /** MCP 라우트 등록 시 채워지는 transport map cleanup. graceful shutdown에서 호출. */
   closeMcp?: () => Promise<void>;
+  drainMcp?: (timeoutMs: number) => Promise<McpDrainResult>;
   /** Privileged MCP companion. It is never mounted on the public listener. */
   internalMcpServer?: ServerInstance;
 };
@@ -133,6 +135,7 @@ export async function buildServer(params: ServerParams): Promise<ServerInstance>
         internalMcpServer.closeMcp?.(),
       ]);
     };
+    fastify.drainMcp = internalMcpServer.drainMcp;
   }
   if (params.cogito) {
     registerCogitoSearchRoute(fastify, params.cogito);
@@ -157,13 +160,14 @@ export async function buildInternalMcpServer(
     loggerInstance: params.logger,
     disableRequestLogging: false,
   });
-  const closeInternalMcp = registerMcpRoutes(fastify, params.runtime, {
+  const mcpRoutes = registerMcpRoutes(fastify, params.runtime, {
     path: params.path,
     auth: params.auth,
     statelessTransport: params.statelessTransport,
     ...(params.restricted ? { restricted: params.restricted } : {}),
   });
-  fastify.closeMcp = closeInternalMcp;
+  fastify.closeMcp = mcpRoutes.close;
+  fastify.drainMcp = mcpRoutes.drain;
   return fastify;
 }
 

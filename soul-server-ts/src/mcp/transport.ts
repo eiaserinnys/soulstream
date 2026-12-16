@@ -46,6 +46,7 @@ import {
   type SessionProfileLookupOptions,
 } from "./session_profile_tools.js";
 import type { McpToolAccess } from "./tool_access.js";
+import { McpRequestDrain, type McpDrainResult } from "./shutdown_drain.js";
 import type { McpPrincipal } from "../security/session_isolation_contract.js";
 
 export interface McpRouteConfig {
@@ -70,6 +71,11 @@ interface StatelessEntry {
   closePromise?: Promise<void>;
 }
 
+export interface McpRouteLifecycle {
+  close: () => Promise<void>;
+  drain: (timeoutMs: number) => Promise<McpDrainResult>;
+}
+
 /**
  * Fastify 라우트 등록. 본 함수가 반환하는 cleanup 함수는 서버 종료 시 호출하여
  * 모든 transport를 닫는다 (graceful shutdown).
@@ -78,9 +84,28 @@ export function registerMcpRoutes(
   fastify: FastifyInstance,
   runtime: McpRuntime,
   config: McpRouteConfig,
-): () => Promise<void> {
+): McpRouteLifecycle {
   const sessions = new Map<string, SessionEntry>();
   const statelessEntries = new Set<StatelessEntry>();
+  const requestDrain = new McpRequestDrain();
+  const trackRequest = async (
+    reply: FastifyReply,
+    run: () => Promise<void>,
+  ): Promise<void> => {
+    if (!requestDrain.beginRequest()) {
+      reply.code(503).send({
+        jsonrpc: "2.0",
+        error: { code: -32000, message: "MCP server is shutting down" },
+        id: null,
+      });
+      return;
+    }
+    try {
+      await run();
+    } finally {
+      requestDrain.endRequest();
+    }
+  };
   // 세션의 agent_id는 바뀌지 않으므로 프로세스 안에서 기억한다. 프로필 내용은
   // 매번 registry에서 꺼내므로 프로필 수정은 다음 요청에 그대로 반영된다.
   const profileLookup: SessionProfileLookupOptions = {
@@ -122,7 +147,7 @@ export function registerMcpRoutes(
     return resolution;
   };
 
-  fastify.post(path, async (req, reply) => {
+  fastify.post(path, (req, reply) => trackRequest(reply, async () => {
     const resolution = await authenticate(req, reply);
     if (!resolution) return;
     reply.hijack();
@@ -146,9 +171,9 @@ export function registerMcpRoutes(
       );
       writeJsonRpcError(reply, 500, "internal error");
     }
-  });
+  }));
 
-  fastify.get(path, async (req, reply) => {
+  fastify.get(path, (req, reply) => trackRequest(reply, async () => {
     const resolution = await authenticate(req, reply);
     if (!resolution) return;
     reply.hijack();
@@ -162,9 +187,9 @@ export function registerMcpRoutes(
       runtime.logger.error({ err }, "MCP GET dispatch threw");
       writeJsonRpcError(reply, 500, "internal error");
     }
-  });
+  }));
 
-  fastify.delete(path, async (req, reply) => {
+  fastify.delete(path, (req, reply) => trackRequest(reply, async () => {
     const resolution = await authenticate(req, reply);
     if (!resolution) return;
     reply.hijack();
@@ -178,10 +203,10 @@ export function registerMcpRoutes(
       runtime.logger.error({ err }, "MCP DELETE dispatch threw");
       writeJsonRpcError(reply, 500, "internal error");
     }
-  });
+  }));
 
   // graceful shutdown closure
-  return async () => {
+  const close = async () => {
     for (const [id, entry] of sessions) {
       try {
         await entry.transport.close();
@@ -196,6 +221,10 @@ export function registerMcpRoutes(
         entry,
       )),
     );
+  };
+  return {
+    close,
+    drain: (timeoutMs: number) => requestDrain.drain(timeoutMs),
   };
 }
 
