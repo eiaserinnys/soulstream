@@ -1,3 +1,4 @@
+import { recordReopen } from "./card_policy.js";
 import { readRemainingCardDecision } from './card_remaining_evidence_reader.js';
 import { decodeCardDecision, type DecodedCardWrite } from './state/card_decision_decoder.js';
 import { formatCardDecisionFailure } from './state/card_decision_errors.js';
@@ -441,6 +442,7 @@ export class CardMaintenanceService {
               VALUES(${randomUUID()},${locked.id},'agent',NULL,${actorSessionId},'note',${params.reason},${tx.json([])})`;
           await this.patchDecisionTx(tx, locked, writes, params, eventId);
           committed = await readCardOrFail(tx, locked.id);
+          recordReopen(payload,previousStatus,committed.status);
           if(locked.folder_rules)linked=await this.ports.enteredTx(tx,{...committed,folder_rules:locked.folder_rules},previousStatus,params);
           result = { card_id: committed.id, number: committed.number, ok: true, status: committed.status, version: committed.version };
           payload.result = result;

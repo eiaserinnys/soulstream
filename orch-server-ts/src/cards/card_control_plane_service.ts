@@ -1,4 +1,4 @@
-import {lockTransitionCard,entered,projectTransitions,readPolicy,type Presets} from "./card_policy.js";
+import {recordReopen,lockTransitionCard,entered,projectTransitions,readPolicy,type Presets} from "./card_policy.js";
 import { CARD_EXECUTION_START_TIMEOUT_MS, readCardExecutionRegistration, type CardExecutionRequest } from "./card_execution_service.js";
 import { readCardReminderFacts } from "./card_status_reminder_repository.js";
 import { hasLiveWork, isRunningStatus } from "./card_status_reminder.js";
@@ -958,6 +958,7 @@ export class CardControlPlaneService {
         previousAssigneeSessionId=locked.assignee_session_id;
         applyQuestionChanged=await apply(sql,locked,eventId,clean)===true;
         committedCard=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id}`)[0];
+        if(committedCard)recordReopen(clean,previousStatus,committedCard.status);
         if(locked.folder_rules && committedCard && !params.ruleDepth && previousStatus!==committedCard.status){
           linked=await this.enteredTx(sql,{...committedCard,folder_rules:locked.folder_rules},previousStatus!,params);
         }

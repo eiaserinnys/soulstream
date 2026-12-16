@@ -1,3 +1,4 @@
+import { applySessionCardReplacement } from "../src/control_plane/repositories/session_card_replacement.js";
 import { cardHandlers } from "../src/mcp/card_handlers.js";
 import { readCardRouteBody } from "../src/cards/card_route_body.js";
 import { resolveRules } from "../src/cards/state/card_rules.js";
@@ -154,6 +155,63 @@ describe("independent review", () => {
     await close();
     expect((await cards.getCard("work"))?.card.status).toBe("done");
   });
+  async function finishReviewedWork(status: "done" | "cancelled") {
+    await verdict(await open(), "pass");
+    await cards.setCardStatus({ ...writer, cardId: "work", status: "running" });
+    await cards.setCardStatus({ ...writer, cardId: "work", status });
+  }
+  it("keeps a fresh review created in the reopening transaction", async () => {
+    await finishReviewedWork("done");
+    await verdict(await open(), "pass", "second");
+    await cards.setCardStatus({ ...writer, cardId: "work", status: "running" });
+    await close();
+    expect((await cards.getCard("work"))!.card.status).toBe("done");
+  });
+  it.each(["open", "answered", "withdrawn"])(
+    "invalidates a pass when a question reopens work (%s)",
+    async (phase) => {
+      await finishReviewedWork("done");
+      const ask = { ...writer, cardId: "work", text: "Continue?", options: ["Yes"], idempotencyKey: "ask-again" };
+      await cards.askQuestion(ask);
+      const detail = (await cards.getCard("work"))!;
+      expect(detail.card.status).toBe("blocked");
+      const questionId = String(detail.questions[0]!.id);
+      if (phase === "answered") await cards.answerQuestion({ ...human, cardId: "work", questionId, answer: "Yes" });
+      if (phase === "withdrawn")
+        await cards.withdrawQuestion({ ...writer, cardId: "work", questionId, reason: "Resolved" });
+      if (phase !== "open") expect((await cards.getCard("work"))!.card.status).toBe("running");
+      await expect(close()).rejects.toMatchObject({ ruleId: "require-pass" });
+      expect((await cards.askQuestion(ask)).idempotent).toBe(true);
+    },
+  );
+  it.each(["done", "cancelled"] as const)(
+    "invalidates a pass when replacement execution reopens %s",
+    async (status) => {
+      await finishReviewedWork(status);
+      await db.sql`UPDATE sessions SET card_id='work' WHERE session_id='same'`;
+      const [request] = await db.sql`INSERT INTO card_execution_requests
+      (id,idempotency_key,keys,card_id,session_id,mode,target,previous_status)
+      VALUES ('replace','dispatch-work-replace:work','{}','work','same','create','{}',${status}) RETURNING attempt_id`;
+      await db.sql`INSERT INTO folder_operations(id,folder_id,target_kind,target_id,operation_type,actor_session_id,payload_json)
+      VALUES ('work','rules','card','work','execute_card','super',
+        '{"dispatch_kind":"replace_assignee","new_session_id":"same","previous_assignee":{"session_id":"writer"},"target":{"nodeId":"node","modelPreset":"a"}}')`;
+      await db.sql.begin((tx) => applySessionCardReplacement(tx as never, "same"));
+      expect((await cards.getCard("work"))!.card).toMatchObject({ status, assignee_session_id: "same" });
+      await cards.recordExecution({
+        actorKind: "system",
+        actorSessionId: null,
+        cardId: "work",
+        requestId: "replace",
+        attemptId: String(request!.attempt_id),
+        sessionId: "same",
+        execution: { registrationId: "registration", executionCommandId: "command" },
+      });
+      expect((await cards.getCard("work"))!.card).toMatchObject({ status: "running", assignee_session_id: "same" });
+      await expect(cards.setCardStatus({ ...agent("same"), cardId: "work", status: "done" })).rejects.toMatchObject(
+        { ruleId: "require-pass" },
+      );
+    },
+  );
   it("uses the newest round", async () => {
     await verdict(await open(), "pass");
     await cards.setCardStatus({ ...writer, cardId: "work", status: "running" });

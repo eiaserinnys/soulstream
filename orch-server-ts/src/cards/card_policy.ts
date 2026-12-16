@@ -17,6 +17,14 @@ async function sessionInfo(sql: RepositorySql, id: string | null | undefined, pr
   return { node: session.node_id, models, backend: models.find((m) => m.id === session.model_preset)?.backend };
 }
 
+// Record the observed transition, since many commands have no status in their input.
+// The operation and any review created by that transition share the transaction timestamp.
+export function recordReopen(payload: Record<string, unknown>, from: CardRow["status"], to: CardRow["status"]) {
+  if ((from === "done" || from === "cancelled") && to !== "done" && to !== "cancelled") {
+    payload.reopened_from = from;
+  }
+}
+
 export async function readPolicy(
   sql: RepositorySql,
   card: CardRow,
@@ -46,12 +54,9 @@ export async function readPolicy(
   const links = await sql`SELECT DISTINCT ON (l.link_type) l.link_type,c.status,c.outcome FROM card_links l
     JOIN cards c ON c.id=l.from_card_id WHERE l.to_card_id=${card.id} AND l.link_type IS NOT NULL
     AND c.created_at >= COALESCE((
-      SELECT max(created_at) FROM (
-        SELECT created_at,payload_json->>'status' AS status,
-          lag(payload_json->>'status') OVER (ORDER BY created_at,id) AS previous
-        FROM folder_operations WHERE target_kind='card' AND target_id=${card.id}
-          AND (jsonb_typeof(payload_json->'status')='string' OR operation_type='start_card_work')
-      ) history WHERE previous IN ('done','cancelled') AND coalesce(status,'running') NOT IN ('done','cancelled')
+      SELECT max(created_at) FROM folder_operations
+      WHERE target_kind='card' AND target_id=${card.id}
+        AND payload_json->>'reopened_from' IN ('done','cancelled')
     ),'-infinity'::timestamptz)
     ORDER BY l.link_type,c.created_at DESC,c.number DESC`;
   for (const link of links) {
