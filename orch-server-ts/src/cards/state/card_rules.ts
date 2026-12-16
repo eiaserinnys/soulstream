@@ -181,7 +181,7 @@ export function resolveRules(input: unknown): Rule[] {
 
 export type Policy = { rules: Rule[]; facts: Record<string, unknown> };
 export function matches(rule: Rule, from: string, to: string, facts: Policy["facts"]) {
-  if (facts["actor.kind"] === "user") return false;
+  if (rule.effect.type === "deny" && facts["actor.kind"] === "user") return false;
   const trigger = rule.trigger;
   if (trigger.to && !trigger.to.some((status) => status === to)) return false;
   if ("from" in trigger && trigger.from && !trigger.from.some((status) => status === from)) return false;

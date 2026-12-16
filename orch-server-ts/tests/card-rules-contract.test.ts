@@ -62,12 +62,12 @@ test("agent cannot change a manager's rules even with the same resolved email", 
   }
 });
 
-test("dashboard users bypass even unconditional inline rules", () => {
+test("dashboard users bypass only deny effects in unconditional inline rules", () => {
   for (const rule of rules) {
     const to = rule.trigger.to?.[0] ?? "done";
     const from = ("from" in rule.trigger && rule.trigger.from?.[0]) || "running";
     const unconditional = { ...rule, when: [] };
     expect(matches(unconditional, from, to, { "actor.kind": "agent" })).toBe(true);
-    expect(matches(unconditional, from, to, { "actor.kind": "user" })).toBe(false);
+    expect(matches(unconditional, from, to, { "actor.kind": "user" })).toBe(rule.effect.type === "create_linked_card");
   }
 });

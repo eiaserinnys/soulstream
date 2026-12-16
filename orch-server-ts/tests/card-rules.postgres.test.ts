@@ -291,3 +291,11 @@ it("fails closed if the source preset cannot be resolved", async () => {
   await db.sql`UPDATE card_links SET created_by_session_id='unknown' WHERE from_card_id=${id}`;
   await expect(verdict(id, "pass")).rejects.toMatchObject({ ruleId: "independent-verdict" });
 });
+
+it("queues a linked review when a dashboard user moves work to supervisor review", async () => {
+  await cards.setCardStatus({ ...human, cardId: "work", status: "supervisor_review" });
+  const reviews = await db.sql`SELECT DISTINCT c.id,c.status,c.assignee_agent_id
+    FROM card_links l JOIN cards c ON c.id=l.from_card_id
+    WHERE l.to_card_id='work' AND l.link_type='review'`;
+  expect(reviews).toEqual([{ id: expect.any(String), status: "queued", assignee_agent_id: "reviewer" }]);
+});
