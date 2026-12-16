@@ -342,10 +342,10 @@ export class CardWorkDispatchService {
     if (!folderId) throw failure("A regular target folder is required", 422);
     assertCardFolder(folderId);
     await this.options.authorizeFolder(folderId, actor);
+    if (isPersistentSessionMetadata(defaults.metadata) && (!input.agentId || !input.modelPreset))
+      throw failure(PERSISTENT_CREATE_CARD_MESSAGE, 422);
     const assigneeAgentId = input.agentId ?? defaults.agent_id;
     const modelPreset = input.modelPreset ?? defaults.model_preset;
-    if (isPersistentSessionMetadata(defaults.metadata) && !modelPreset)
-      throw failure(PERSISTENT_CREATE_CARD_MESSAGE, 422);
     const created = await this.options.cards.createCardTx(sql, {
       actorKind: actor.actorKind,
       actorSessionId: actor.actorSessionId,

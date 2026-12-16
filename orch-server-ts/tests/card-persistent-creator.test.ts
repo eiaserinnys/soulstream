@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardControlPlaneService } from "../src/cards/card_control_plane_service.js";
 import { executeCardOperation } from "../src/cards/card_operations.js";
+import { CardWorkDispatchService, type DispatchWorkInput } from "../src/cards/card_work_dispatch_service.js";
 import { CardMutationCore, type FolderMutateParams } from "../src/cards/control_plane/card_mutation_core.js";
 
 type SessionRow = { metadata?: unknown; agent_id?: string | null; node_id?: string | null; model_preset?: string | null };
@@ -89,5 +90,59 @@ describe("퍼시스턴트 세션의 카드 생성과 작업 시작", () => {
       expectedVersion: 1, idempotencyKey: "start-1",
       execution: { registrationId: "registration", executionCommandId: "command" },
     }, "card-1", agent("pas"))).rejects.toMatchObject({ statusCode: 422, code: "INVALID_CARD_REQUEST" });
+  });
+});
+
+function dispatchService(caller: SessionRow) {
+  const sql: any = (strings: TemplateStringsArray) => {
+    const query = strings.join("?").replace(/\s+/g, " ").trim();
+    if (query.startsWith("SELECT folder_id,agent_id,node_id,model_preset,metadata FROM sessions WHERE session_id="))
+      return Promise.resolve([{
+        folder_id: "work", agent_id: caller.agent_id ?? null, node_id: caller.node_id ?? null,
+        model_preset: caller.model_preset ?? null, metadata: caller.metadata ?? null,
+      }]);
+    return Promise.resolve([]);
+  };
+  sql.json = (value: unknown) => value;
+  sql.array = (value: unknown) => value;
+  sql.unsafe = () => Promise.resolve([]);
+  sql.begin = async (run: (tx: unknown) => Promise<unknown>) => run(sql);
+  const createCardTx = vi.fn(async () => ({
+    operation: { id: "op-1" }, eventId: 1,
+    card: { id: "card-1", folder_id: "work", version: 1, number: null },
+  }));
+  const service = new CardWorkDispatchService({
+    sql,
+    cards: {
+      prepareCardAttachments: vi.fn(async () => null),
+      createCardTx,
+      addCommentTx: vi.fn(),
+      markCommentDelivered: vi.fn(),
+      mcpRead: { getCard: vi.fn() },
+      syncReportsAfterCommit: vi.fn(async () => {}),
+    } as never,
+    execution: { reserveTx: vi.fn(async () => ({ id: "request-1", session_id: "session-1" })), startReserved: vi.fn() } as never,
+    authorizeFolder: async () => {},
+    sendDelivery: async () => {},
+    emitCardUpdated: async () => {},
+    warn: () => {},
+  });
+  return { service, createCardTx };
+}
+
+describe("퍼시스턴트 세션의 dispatch_work 생성", () => {
+  const actor = { actorKind: "agent" as const, actorSessionId: "pas-dispatch" };
+  const input = (extra: Partial<Extract<DispatchWorkInput, { kind: "create" }>>): Extract<DispatchWorkInput, { kind: "create" }> => ({
+    kind: "create", title: "새 카드", request: "요청", idempotencyKey: "dispatch-create-1", ...extra,
+  });
+
+  it("퍼시스턴트 세션이 dispatch_work로 agent_id나 model_preset 없이 새 카드를 만들면 거절하고 카드를 만들지 않는다", async () => {
+    for (const missing of [{ modelPreset: "model-b" }, { agentId: "worker" }]) {
+      const { service, createCardTx } = dispatchService(sessions.pas!);
+      await expect(service.accept(input(missing), actor)).rejects.toMatchObject({
+        statusCode: 422, message: expect.stringContaining("담당(assignee)과 모델 프리셋"),
+      });
+      expect(createCardTx).not.toHaveBeenCalled();
+    }
   });
 });
