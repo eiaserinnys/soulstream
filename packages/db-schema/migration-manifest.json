@@ -92,6 +92,10 @@
     {
       "id": "023_profile_host_and_knowledge.sql",
       "sha256": "8f933cb3c99626816ed04c4c3c24471ea27465ef71f55c44bb1d318470fd534c"
+    },
+    {
+      "id": "024_card_execution_attempt_id.sql",
+      "sha256": "4209370e458ddfeb7363f11f936587a738b22c9a77a4514e8d79927bf05c41a1"
     }
   ]
 }

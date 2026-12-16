@@ -13,7 +13,7 @@ import type { SessionDeliveryRow } from "@soulstream/wire-schema/session-deliver
 
 export type ExecutionTarget = {nodeId:string;agentId:string;modelPreset:string|null;folderId?:string};
 export interface CardExecutionRequest extends Record<string,unknown> {
-  id:string; idempotency_key:string; keys:Record<string,{cardId:string;expectedVersion?:number}>;
+  id:string; attempt_id:string; idempotency_key:string; keys:Record<string,{cardId:string;expectedVersion?:number}>;
   card_id:string;session_id:string;mode:"create"|"resume"|"observe";target:ExecutionTarget;
   state:"pending"|"succeeded"|"failed";sent:boolean;baseline_event_id:number;
   execution:CardWorkExecution|null;result_state:"started"|"already_running"|null;error:string|null;
@@ -25,7 +25,7 @@ export type ConfirmedCommandFailure={
 };
 
 export async function readCardExecutionRegistration(sql:RepositorySql,row:CardExecutionRequest):Promise<CardWorkExecution|null>{
-  const saved=(await sql`SELECT execution FROM card_execution_requests WHERE id=${row.id}`)[0]?.execution;
+  const saved=(await sql`SELECT execution FROM card_execution_requests WHERE id=${row.id} AND attempt_id=${row.attempt_id}`)[0]?.execution;
   if(saved)return saved as CardWorkExecution;
   const receipt=(await sql<{proof:{registration_id:string;execution_command_id:string}|null}[]>`SELECT effect_application->'canonical_execution_registration' AS proof FROM event_ingress_receipts
     WHERE session_id=${row.session_id} AND event_id>${row.baseline_event_id} AND effect_application->>'applied'='true'
@@ -84,7 +84,7 @@ export class CardExecutionService {
     const current=await this.options.cards.getCard(params.cardId);
     if(!current) throw failure("카드를 찾을 수 없습니다.",404,"card_not_found");
     const row=await this.options.sql.begin(sql=>this.reserveTx(sql,params));
-    return this.startReserved(row.id,params);
+    return this.startReserved(row.id,{...params,attemptId:row.attempt_id});
   }
   async reserveTx(sql:RepositorySql,params:CardMutationParams & {idempotencyKey:string}):Promise<CardExecutionRequest> {
       const card=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${params.cardId} FOR UPDATE`)[0]!;
@@ -95,15 +95,15 @@ export class CardExecutionService {
         if(existing.card_id!==params.cardId || JSON.stringify(prior)!==JSON.stringify(payload)) throw failure("같은 요청 키의 내용이 다릅니다.",409,"request_key_conflict");
         if(existing.state==='failed'){
           const owner=(await sql`SELECT * FROM sessions WHERE session_id=${existing.session_id} AND card_id=${card.id}`)[0];
-          return (await sql<CardExecutionRequest[]>`UPDATE card_execution_requests SET state='pending',sent=FALSE,error=NULL,execution=NULL,result_state=NULL,
-            mode=${owner?'resume':'create'},baseline_event_id=${Number(owner?.last_event_id??0)},updated_at=NOW() WHERE id=${existing.id} RETURNING *`)[0]!;
+          return (await sql<CardExecutionRequest[]>`UPDATE card_execution_requests SET attempt_id=gen_random_uuid()::text,state='pending',sent=FALSE,error=NULL,execution=NULL,result_state=NULL,
+            mode=${owner?'resume':'create'},baseline_event_id=${Number(owner?.last_event_id??0)},updated_at=NOW() WHERE id=${existing.id} AND attempt_id=${existing.attempt_id} AND state='failed' RETURNING *`)[0]!;
         }
         return existing;
       }
-      const pending=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='pending' LIMIT 1`)[0];
+      const pending=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='pending' LIMIT 1 FOR UPDATE`)[0];
       if(pending){
         const keys={...pending.keys,[params.idempotencyKey]:payload};
-        await sql`UPDATE card_execution_requests SET keys=${sql.json(keys)} WHERE id=${pending.id}`;
+        await sql`UPDATE card_execution_requests SET keys=${sql.json(keys)} WHERE id=${pending.id} AND attempt_id=${pending.attempt_id} AND state='pending'`;
         return pending;
       }
       // A caller may join a pending request in any state so it can confirm the result; this matches the user path.
@@ -122,27 +122,30 @@ export class CardExecutionService {
       return (await sql<CardExecutionRequest[]>`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status,baseline_event_id,actor_user_id)
         VALUES(${randomUUID()},${params.idempotencyKey},${sql.json({[params.idempotencyKey]:payload})},${card.id},${sessionId},${mode},${sql.json(selected)},${card.status},${mode==='observe'?0:Number(owner?.last_event_id ?? 0)},${params.actorUserId ?? null}) RETURNING *`)[0]!;
   }
-  async startReserved(requestId:string,actor:FolderActorParams) {
-    const row=(await this.options.sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE id=${requestId}`)[0];
+  async startReserved(requestId:string,actor:FolderActorParams & {attemptId?:string}) {
+    const {attemptId}=actor;
+    const row=(await this.options.sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE id=${requestId} AND (${attemptId??null}::text IS NULL OR attempt_id=${attemptId??null})`)[0];
     if(!row) throw failure("실행 요청을 찾을 수 없습니다.",404,"execution_request_not_found");
     if(row.state==='failed') throw failure(row.error ?? "실행 실패",422,"execution_failed");
     if(row.state==='succeeded') return this.response(row);
-    let work=this.inFlight.get(row.id);
-    if(!work){work=this.sendAndObserve(row,actor);this.inFlight.set(row.id,work);}
-    try{await work;}finally{if(this.inFlight.get(row.id)===work)this.inFlight.delete(row.id);}
-    return this.observe(row.card_id,row.id,actor);
+    const key=row.id+":"+row.attempt_id;
+    let work=this.inFlight.get(key);
+    if(!work){work=this.sendAndObserve(row,actor);this.inFlight.set(key,work);}
+    try{await work;}finally{if(this.inFlight.get(key)===work)this.inFlight.delete(key);}
+    return this.observe(row.card_id,row.id,actor,row.attempt_id);
   }
-  async observe(cardId:string,requestId:string,actor:FolderActorParams) {
-    const key=cardId+":"+requestId;
+  async observe(cardId:string,requestId:string,actor:FolderActorParams,attemptId?:string) {
+    attemptId??=(await this.options.sql<{attempt_id:string}[]>`SELECT attempt_id FROM card_execution_requests WHERE id=${requestId}`)[0]?.attempt_id;
+    const key=cardId+":"+requestId+":"+attemptId;
     const existing=this.observing.get(key);if(existing)return existing;
-    const work=this.observeOnce(cardId,requestId,{actorKind:actor.actorKind,actorSessionId:actor.actorSessionId,actorUserId:actor.actorUserId});
+    const work=this.observeOnce(cardId,requestId,{actorKind:actor.actorKind,actorSessionId:actor.actorSessionId,actorUserId:actor.actorUserId},attemptId);
     this.observing.set(key,work);
     try{return await work;}finally{if(this.observing.get(key)===work)this.observing.delete(key);}
   }
   async observePendingForNode(nodeId:string,warn:(message:string)=>void):Promise<void>{
-    let rows:Array<{id:string;card_id:string;actor_user_id:string|null}>;
+    let rows:Array<{id:string;attempt_id:string;card_id:string;actor_user_id:string|null}>;
     try{
-      rows=await this.options.sql<Array<{id:string;card_id:string;actor_user_id:string|null}>>`SELECT r.id,r.card_id,r.actor_user_id
+      rows=await this.options.sql<Array<{id:string;attempt_id:string;card_id:string;actor_user_id:string|null}>>`SELECT r.id,r.attempt_id,r.card_id,r.actor_user_id
         FROM card_execution_requests r
         WHERE r.state='pending' AND r.target->>'nodeId'=${nodeId}
         ORDER BY r.created_at,r.id`;
@@ -152,14 +155,14 @@ export class CardExecutionService {
     }
     for(const row of rows){
       try{
-        await this.observe(row.card_id,row.id,{actorKind:"system",actorSessionId:null,actorUserId:row.actor_user_id??null});
+        await this.observe(row.card_id,row.id,{actorKind:"system",actorSessionId:null,actorUserId:row.actor_user_id??null},row.attempt_id);
       }catch(error){
         warn(`Pending card execution observe failed for ${row.id}: ${error instanceof Error?error.message:String(error)}`);
       }
     }
   }
-  private async observeOnce(cardId:string,requestId:string,actor:FolderActorParams) {
-    const loaded=(await this.options.sql<Array<CardExecutionRequest&{updated_at:Date}>>`SELECT * FROM card_execution_requests WHERE id=${requestId} AND card_id=${cardId}`)[0];
+  private async observeOnce(cardId:string,requestId:string,actor:FolderActorParams,attemptId?:string) {
+    const loaded=(await this.options.sql<Array<CardExecutionRequest&{updated_at:Date}>>`SELECT * FROM card_execution_requests WHERE id=${requestId} AND (${attemptId??null}::text IS NULL OR attempt_id=${attemptId??null}) AND card_id=${cardId}`)[0];
     if(!loaded) throw failure("실행 요청을 찾을 수 없습니다.",404,"execution_request_not_found");
     let row:CardExecutionRequest|undefined=loaded;
     // A retry through reserveTx flips a failed request back to pending and only
@@ -170,15 +173,17 @@ export class CardExecutionService {
       const automatic=row.mode==='observe'?await this.automaticOutcome(row):null;
       const proof=automatic?.proof??await this.registration(row);
       const owner=(await this.options.sql`SELECT card_id,status,execution_registration_id FROM sessions WHERE session_id=${row.session_id}`)[0];
-      if(owner?.card_id===cardId && row.mode!=='observe') await this.options.cards.recordExecution({...actor,cardId,sessionId:row.session_id,requestId:row.id,
-        idempotencyKey:`card-execution-link:${row.id}`,});
+      if(owner?.card_id===cardId && row.mode!=='observe') await this.options.cards.recordExecution({...actor,cardId,sessionId:row.session_id,requestId:row.id,attemptId:row.attempt_id,
+        idempotencyKey:`card-execution-link:${row.id}:${row.attempt_id}`,});
       if(row.mode==='observe' && !automatic?.proof){
         if(automatic?.error){await this.fail(row,automatic.error);throw failure(automatic.error,422,"execution_failed");}
         return this.response(row);
       }
       if(proof){
-        if(row.mode!=='observe')await this.options.cards.recordExecution({...actor,cardId,sessionId:row.session_id,requestId:row.id,execution:proof,idempotencyKey:`card-execution-success:${row.id}`});
-        [row]=await this.options.sql<CardExecutionRequest[]>`UPDATE card_execution_requests SET state='succeeded',execution=${this.options.sql.json(proof)},result_state=COALESCE(result_state,'started'),updated_at=NOW() WHERE id=${row.id} RETURNING *`;
+        if(row.mode!=='observe')await this.options.cards.recordExecution({...actor,cardId,sessionId:row.session_id,requestId:row.id,attemptId:row.attempt_id,execution:proof,idempotencyKey:`card-execution-success:${row.id}:${row.attempt_id}`});
+        if(row.mode!=='observe')return this.response({...row,state:"succeeded"});
+        [row]=await this.options.sql<CardExecutionRequest[]>`UPDATE card_execution_requests SET state='succeeded',execution=${this.options.sql.json(proof)},result_state=COALESCE(result_state,'started'),updated_at=NOW() WHERE id=${row.id} AND attempt_id=${row.attempt_id} AND state='pending' RETURNING *`;
+        if(!row)throw failure("Stale execution attempt",409,"execution_failed");
       }else if(automatic?.error){
         await this.fail(row,automatic.error);throw failure(automatic.error,422,"execution_failed");
       }else if(owner && ['error','interrupted'].includes(String(owner.status)) && !owner.execution_registration_id && row.mode!=='observe'){
@@ -207,7 +212,7 @@ export class CardExecutionService {
       const owner=(await this.options.sql`SELECT session_id FROM sessions WHERE session_id=${row.session_id}`)[0];
       if(owner)return;
     }
-    await this.options.sql`UPDATE card_execution_requests SET sent=TRUE WHERE id=${row.id}`;
+    if(!(await this.options.sql`UPDATE card_execution_requests SET sent=TRUE WHERE id=${row.id} AND attempt_id=${row.attempt_id} AND state='pending' RETURNING id`).length)return;
     const input={requestId:row.id,sessionId:row.session_id,cardId:row.card_id,target:row.target,
       callerSource:actor.actorKind==="user"?"browser" as const:"system" as const,
       actor:{actorKind:actor.actorKind,actorSessionId:actor.actorSessionId,actorUserId:actor.actorUserId}};
@@ -215,7 +220,7 @@ export class CardExecutionService {
       if(row.mode==='create') await this.options.launch(input);
       else {
         const result=await this.options.ensure(input);
-        await this.options.sql`UPDATE card_execution_requests SET execution=${this.options.sql.json(result.execution)},result_state=${result.state} WHERE id=${row.id}`;
+        await this.options.sql`UPDATE card_execution_requests SET execution=${this.options.sql.json(result.execution)},result_state=${result.state} WHERE id=${row.id} AND attempt_id=${row.attempt_id} AND state='pending'`;
       }
     }catch(error){
       const evidence=await this.registration(row);
@@ -227,14 +232,15 @@ export class CardExecutionService {
         || (error instanceof NodeCommandTransportError && error.code==='TRANSPORT_SEND_FAILED'))return;
       const confirmed=confirmedCommandFailure(error,row.id);
       const owner=(await this.options.sql`SELECT card_id FROM sessions WHERE session_id=${row.session_id}`)[0];
-      if(owner?.card_id===row.card_id) await this.options.cards.recordExecution({...actor,cardId:row.card_id,sessionId:row.session_id,requestId:row.id,idempotencyKey:`card-execution-link:${row.id}`});
+      if(owner?.card_id===row.card_id) await this.options.cards.recordExecution({...actor,cardId:row.card_id,sessionId:row.session_id,requestId:row.id,attemptId:row.attempt_id,idempotencyKey:`card-execution-link:${row.id}:${row.attempt_id}`});
       if(confirmed){
         const result=await this.options.sql.begin(async sql=>{
-          const locked=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE id=${row.id} FOR UPDATE`)[0];
+          await sql`SELECT id FROM cards WHERE id=${row.card_id} FOR UPDATE`;
+          const locked=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE id=${row.id} AND attempt_id=${row.attempt_id} AND state='pending' FOR UPDATE`)[0];
           if(!locked)return {proof:false,delivery:null as SessionDeliveryRow|null};
           const registration=await this.registration(locked,sql);
           if(registration)return {proof:true,delivery:null as SessionDeliveryRow|null};
-          const failed=(await sql<CardExecutionRequest[]>`UPDATE card_execution_requests SET state='failed',error=${text},updated_at=NOW() WHERE id=${row.id} RETURNING *`)[0]!;
+          const failed=(await sql<CardExecutionRequest[]>`UPDATE card_execution_requests SET state='failed',error=${text},updated_at=NOW() WHERE id=${row.id} AND attempt_id=${row.attempt_id} AND state='pending' RETURNING *`)[0]!;
           const delivery=this.options.onConfirmedFailureTx
             ? await this.options.onConfirmedFailureTx(sql,failed,confirmed)
             : null;
@@ -260,13 +266,13 @@ export class CardExecutionService {
   private async registration(row:CardExecutionRequest,sql:RepositorySql=this.options.sql):Promise<CardWorkExecution|null> {
     return readCardExecutionRegistration(sql,row);
   }
-  private async fail(row:CardExecutionRequest,error:string){await this.options.sql`UPDATE card_execution_requests SET state='failed',error=${error},updated_at=NOW() WHERE id=${row.id}`;}
+  private async fail(row:CardExecutionRequest,error:string){await this.options.sql`UPDATE card_execution_requests SET state='failed',error=${error},updated_at=NOW() WHERE id=${row.id} AND attempt_id=${row.attempt_id} AND state='pending'`;}
   private async response(row:CardExecutionRequest){return {card:(await this.options.cards.getCard(row.card_id))!.card,execution:{requestId:row.id,sessionId:row.session_id,state:row.state==='succeeded'?row.result_state??'started':'pending'}};}
 }
 function failure(message:string,statusCode:number,reason:CardExecutionRefusalReason,params?:CardErrorParams){return Object.assign(new Error(message),{statusCode,code:'CARD_EXECUTION_ERROR',reason,params});}
 async function activeAutomaticReservation(sql:RepositorySql,card:CardRow):Promise<string|null>{
   if(card.status==='running' && !card.assignee_session_id){
-    const legacy=(await sql`SELECT payload_json->>'session_id' AS id FROM folder_operations WHERE target_id=${card.id} AND operation_type='dispatch_card' ORDER BY created_at DESC LIMIT 1`)[0];
+    const legacy=(await sql`SELECT payload_json->>'session_id' AS id FROM folder_operations WHERE target_id=${card.id} AND operation_type='dispatch_card' AND created_at>NOW() - (${CARD_EXECUTION_START_TIMEOUT_MS}::double precision * INTERVAL '1 millisecond') ORDER BY created_at DESC LIMIT 1`)[0];
     if(legacy?.id)return String(legacy.id);
   }
   return null;

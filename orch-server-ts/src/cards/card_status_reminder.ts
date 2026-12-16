@@ -35,6 +35,7 @@ export type CardReminderFacts = {
   pendingDeliveries: boolean;
   unhandledCommentId: string | null;
   unregisteredCompletions: boolean;
+  statusGraceElapsed?: boolean;
   rootEndedAfterStatus: boolean;
   pendingExecution: boolean;
   stalledReminderConsumed: boolean;
@@ -47,7 +48,7 @@ export type CardReminderFacts = {
 function isTerminalRoot(facts: CardReminderFacts): boolean {
   return ["completed", "error"].includes(facts.rootStatus) && facts.rootTerminationReason !== "limit_hit";
 }
-function isRunningStatus(status: CardStatus): boolean {
+export function isRunningStatus(status: CardStatus): boolean {
   return status === "running";
 }
 export function buildCardStatusReminder(facts: CardReminderFacts, rootEnded: boolean):
@@ -63,7 +64,7 @@ export function buildCardStatusReminder(facts: CardReminderFacts, rootEnded: boo
     kind = "not_running";
     text = `[카드 상태 확인] 카드 ${facts.cardId}는 '${CARD_STATUS_LABELS[facts.cardStatus]}'인데, 담당 세션이 턴을 마친 뒤에도 맡긴 작업 세션이 돌고 있습니다.`;
   } else {
-    if (facts.activeTree || Boolean(facts.activeBackgroundTasks) || facts.pendingDeliveries || facts.unregisteredCompletions || !facts.rootEndedAfterStatus) return null;
+    if (facts.activeTree || Boolean(facts.activeBackgroundTasks) || facts.pendingDeliveries || facts.unregisteredCompletions || !(facts.rootEndedAfterStatus || facts.statusGraceElapsed)) return null;
     kind = "stalled";
     text = `[카드 상태 확인] 카드 ${facts.cardId}는 진행 중인데 담당 세션과 맡긴 작업 세션이 모두 멈췄습니다. 남은 일이 있으면 계속 진행하고, 끝났으면 검수를 요청하세요. 사용자 판단이 필요하면 ask_card_question으로 묻고, 정해진 시각에 다시 확인할 일이면 wake_at과 waiting_for를 지정해 awaiting_verification으로, 다른 사람이 풀어야 하면 이유와 함께 막힘으로 옮기세요. 진행 중인 상태로 턴을 마치고 활성 작업이 없으면 카드는 자동으로 막힘(no_report)이 됩니다.`;
     if (facts.unclaimed) text += " 이 실행을 맡으려면 get_card로 현재 판을 확인하고 start_card_work를 호출하세요.";
@@ -77,7 +78,7 @@ export function buildCardStatusReminder(facts: CardReminderFacts, rootEnded: boo
 export function buildStalledAction(facts: CardReminderFacts): CardOwnerSilentAction | null {
   if (!isTerminalRoot(facts) || facts.pendingModelFallback || !isRunningStatus(facts.cardStatus)
     || facts.activeTree || facts.activeBackgroundTasks || facts.pendingDeliveries
-    || facts.unregisteredCompletions || !facts.rootEndedAfterStatus) return null;
+    || facts.unregisteredCompletions || !(facts.rootEndedAfterStatus || facts.statusGraceElapsed)) return null;
   const reminder = buildCardStatusReminder(facts, false);
   if (facts.stalledReminderConsumed && !facts.pendingExecution && facts.latestRootDeliveryId === reminder?.deliveryId) return {
     kind: "block", blockedDetail: facts.unclaimed
@@ -107,7 +108,7 @@ function ownerSilentTarget(facts: CardReminderFacts, now: number): boolean {
     && !(facts.activeTree || Boolean(facts.activeBackgroundTasks))
     && !facts.pendingDeliveries
     && !facts.unregisteredCompletions
-    && facts.rootEndedAfterStatus
+    && (facts.rootEndedAfterStatus || !!facts.statusGraceElapsed)
     && !facts.pendingExecution
     && facts.lastRootTurnEndedAt !== null
     && now - facts.lastRootTurnEndedAt.getTime() >= OWNER_SILENT_CEILING_MS;
@@ -125,4 +126,9 @@ export function buildOwnerSilentAction(facts: CardReminderFacts, now: number, ti
   return { kind: "wake", reminder: { sessionId: facts.rootSessionId, actorKind: "system", actorSessionId: null,
     deliveryId: ownerSilentDeliveryId(facts),
     text: `[카드 상태 확인] 카드 #${facts.cardNumber} 「${facts.cardTitle}」(${facts.cardId})는 진행 중인데 담당 세션이 30분 넘게 턴을 마친 채이고, 돌고 있는 하위 세션도 예약된 깨움도 없습니다. 마지막 턴 종료: ${lastTurnEnd}. 기다리는 것이 있으면 무엇인지와 그것이 실제로 올 수 있는지 확인하세요. 끝난 하위 세션은 스스로 다시 보고하지 않습니다(완료 알림에 「이어서 다시 보고합니다」가 있던 경우만 예외). 올 수 없으면 결과를 직접 확인해 이어 가고, 정한 시각에 다시 볼 일이면 검증 대기(깨울 시각과 기다리는 것)로, 남이 풀어 줄 일이면 막힘으로 옮기세요. 이대로 30분이 더 지나면 카드를 막힘으로 옮깁니다.` } };
+}
+
+export function hasLiveWork(facts: CardReminderFacts): boolean {
+  return facts.activeTree || !!facts.activeBackgroundTasks || facts.pendingDeliveries
+    || facts.unregisteredCompletions || facts.pendingExecution || facts.pendingModelFallback;
 }

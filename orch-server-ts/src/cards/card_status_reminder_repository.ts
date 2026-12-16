@@ -1,12 +1,13 @@
+import { CARD_EXECUTION_START_TIMEOUT_MS } from "./card_execution_service.js";
 import { claimableCardSessions } from "./card_assignee.js";
 import { ACTIVE_SESSION_STATUSES } from "./card_capacity.js";
 import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
-import type { CardRow, SqlClient } from "./control_plane/card_types.js";
+import type { CardRow, RepositorySql } from "./control_plane/card_types.js";
 import { BACKGROUND_TASK_RETENTION_CEILING_MS, PENDING_DELIVERY_FAILURE_CEILING_MS, COMPLETION_REGISTRATION_FAILURE_CEILING_MS, type CardReminderFacts } from "./card_status_reminder.js";
 
 /** Reads only existing canonical card, session, ingress and delivery records. */
-export async function readCardReminderFacts(sql: SqlClient, now: number, endedRootId?: string): Promise<CardReminderFacts[]> {
-  const cards = await sql<CardRow[]>`SELECT * FROM cards c WHERE NOT c.archived
+export async function readCardReminderFacts(sql: RepositorySql, now: number, endedRootId?: string, cardId?: string): Promise<CardReminderFacts[]> {
+  const cards = await sql<CardRow[]>`SELECT * FROM cards c WHERE NOT c.archived AND c.assignee_kind IN ('agent','session') AND (${cardId??null}::text IS NULL OR c.id=${cardId??null})
     AND (${endedRootId ?? null}::text IS NULL AND c.status='running'
       OR ${endedRootId ?? null}::text IS NOT NULL AND (c.assignee_session_id=${endedRootId ?? null}
         OR c.assignee_session_id IS NULL AND c.assignee_kind='agent'
@@ -14,8 +15,8 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
     ORDER BY c.id COLLATE "C"`;
   const result: CardReminderFacts[] = [];
   for (const card of cards) {
-    const root = card.assignee_session_id ?? (await claimableCardSessions(sql, card.id))[0]?.session_id;
-    if (!root || endedRootId && root !== endedRootId) continue;
+    const root = card.assignee_session_id ?? (await claimableCardSessions(sql, card.id))[0]?.session_id ?? null;
+    if (endedRootId && root !== endedRootId) continue;
     const rows = await sql<(CardReminderFacts & { rootMetadata: unknown })[]>`
       WITH RECURSIVE foreign_tree AS (
         SELECT assignee_session_id AS session_id FROM cards WHERE id<>${card.id} AND NOT archived AND assignee_session_id IS NOT NULL
@@ -33,7 +34,10 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
         c.status AS "cardStatus",c.blocked_kind AS "blockedKind",
         c.assignee_kind='agent' AND c.assignee_session_id IS NULL AS "unclaimed",
         (EXTRACT(EPOCH FROM c.status_changed_at)*1000000)::bigint::text AS "statusEpochUs",
-        r.session_id AS "rootSessionId",r.status AS "rootStatus",r.termination_reason AS "rootTerminationReason",
+        c.status_changed_at<=${new Date(now - CARD_EXECUTION_START_TIMEOUT_MS)} AND (r.session_id IS NULL OR EXISTS(
+          SELECT 1 FROM folder_operations op WHERE op.target_kind='card' AND op.target_id=c.id AND op.operation_type='set_card_status'
+            AND op.payload_json->>'status'='running' AND op.created_at>=c.status_changed_at)) AS "statusGraceElapsed",
+        COALESCE(r.session_id,'') AS "rootSessionId",COALESCE(r.status,'missing') AS "rootStatus",r.termination_reason AS "rootTerminationReason",
         r.termination_detail AS "rootTerminationDetail", r.termination_event_id AS "rootTerminationEventId", r.metadata AS "rootMetadata",
         EXISTS(SELECT 1 FROM tree t JOIN sessions s USING(session_id)
           WHERE s.session_id<>r.session_id AND s.status = ANY(${sql.array(ACTIVE_SESSION_STATUSES)}::text[])) AS "activeDescendants",
@@ -83,7 +87,7 @@ export async function readCardReminderFacts(sql: SqlClient, now: number, endedRo
           AND receipt.event_id=r.termination_event_id ORDER BY receipt.created_at DESC LIMIT 1) AS "lastRootTurnEndedAt",
         latest_delivery.delivery_id AS "latestRootDeliveryId",
         latest_delivery.aggregate_state='consumed' AS "latestRootDeliveryConsumed"
-      FROM cards c JOIN sessions r ON r.session_id=${root}
+      FROM cards c LEFT JOIN sessions r ON r.session_id=${root}
       LEFT JOIN LATERAL (
           SELECT delivery.delivery_id,delivery.aggregate_state FROM session_deliveries delivery
           WHERE delivery.target_session_id=r.session_id
