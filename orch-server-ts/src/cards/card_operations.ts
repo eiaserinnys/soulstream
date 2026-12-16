@@ -6,6 +6,9 @@ import type { CardControlPlaneService } from "./card_control_plane_service.js";
 import type { FolderActorParams } from "./control_plane/card_types.js";
 import type { CardQuestionAnswerInput } from "./card_question_rules.js";
 import { serializeCardMutation, serializeCardRow } from "../folders/folder_contracts.js";
+import { invalidCard } from "./card_assignee.js";
+import { hasHighUnicodeEscape, UNICODE_ESCAPE_MESSAGE } from "./card_agent_text.js";
+import { PERSISTENT_CREATE_CARD_MESSAGE } from "./card_persistent_session.js";
 const id=z.string().min(1);
 const attachments=z.array(z.object({nodeId:id,path:id,name:id,mimeType:id}).strict()).default([]);
 const assignee=z.object({ kind:z.enum(["agent","human","session"]).nullable(),agentId:id.nullable().optional(),sessionId:id.nullable().optional(),userId:id.nullable().optional() });
@@ -111,6 +114,12 @@ function assertReadStateVersion(operation:CardOperation,input:unknown,actor:Fold
     throw boundaryError("expectedVersion이 필요합니다");
 }
 function boundaryError(message:string) { return Object.assign(new Error(message),{ statusCode:400,code:"INVALID_CARD_REQUEST" }); }
+function textValues(value:unknown):string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(textValues);
+  if (typeof value === "object" && value !== null) return Object.values(value).flatMap(textValues);
+  return [];
+}
 /** userFields는 웹 HTTP 경로만 켠다. MCP 경로는 켜지 않아 사용자 전용 칸을 받지 않는다. */
 export async function executeCardOperation(service:CardControlPlaneService,operation:CardOperation,body:unknown,cardId:string | undefined,actor:FolderActorParams,userFields=false,allowedFolderIds:readonly string[] | null = null) {
   assertVerificationWaitBoundary(operation,body);
@@ -123,6 +132,7 @@ export async function executeCardOperation(service:CardControlPlaneService,opera
     : operation === "update_card_now" ? cardOperationSchemas.update_card_now.extend({system:z.unknown().optional()})
       : userPatch ? updateCardUserSchema : cardOperationSchemas[operation];
   const parsed=operation === "answer_card_question" ? parseCardQuestionAnswer(body) : schema.strict().parse(body);
+  if (actor.actorKind === "agent" && textValues(parsed).some(hasHighUnicodeEscape)) throw invalidCard(UNICODE_ESCAPE_MESSAGE);
   if (operation === "add_card_comment") {
     const common={ ...actor,cardId:id.parse(cardId) };
     const comment=await service.addComment({ ...common,...cardOperationSchemas.add_card_comment.parse(parsed) });
@@ -134,7 +144,13 @@ export async function executeCardOperation(service:CardControlPlaneService,opera
     return serializeCardRow(note);
   }
   const result=await (async () => {
-    if (operation === "create_card") return service.createCard({ ...actor,...cardOperationSchemas.create_card.parse(parsed),allowedFolderIds });
+    if (operation === "create_card") {
+      const input=cardOperationSchemas.create_card.parse(parsed);
+      if (actor.actorKind === "agent" && actor.actorSessionId && typeof service.isPersistentSession === "function"
+        && await service.isPersistentSession(actor.actorSessionId) && (input.assignee == null || input.modelPreset == null))
+        throw invalidCard(PERSISTENT_CREATE_CARD_MESSAGE);
+      return service.createCard({ ...actor,...input,allowedFolderIds });
+    }
     const common={ ...actor,cardId:id.parse(cardId) };
     switch(operation) {
       case "update_card":return service.patchCard({ ...common,...(userPatch ? updateCardUserSchema : cardOperationSchemas.update_card).parse(parsed) });
