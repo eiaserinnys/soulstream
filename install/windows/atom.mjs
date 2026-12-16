@@ -85,7 +85,12 @@ export async function issueAtomApiKey(ctx, secrets) {
     if (status !== 401) throw fail(`Atom API key check failed with HTTP ${status}.`);
     log('Existing atom API key was rejected; issuing a new key.');
   }
-  const login = await httpRequest(`${atomUrl(ctx)}/api/auth/password-login`, { method: 'POST', body: { password: secrets.adminPassword.trim() } });
+  let login = await httpRequest(`${atomUrl(ctx)}/api/auth/service-login`, {
+    method: 'POST', headers: { Authorization: `Bearer ${secrets.bearer}` },
+  }).catch(() => ({ status: 0 }));
+  if (login.status === 404) {
+    login = await httpRequest(`${atomUrl(ctx)}/api/auth/password-login`, { method: 'POST', body: { password: secrets.adminPassword.trim() } });
+  }
   if (login.status !== 200) throw fail(`Atom password login failed with HTTP ${login.status}.`);
   const agentId = `soulstream-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`;
   const issued = await httpRequest(`${atomUrl(ctx)}/api/config/agents`, {
@@ -102,12 +107,12 @@ export async function issueAtomApiKey(ctx, secrets) {
 }
 
 // Returns the WARNING lines of the loader.
-export function loadAtomInstructions(ctx) {
+export function loadAtomInstructions(ctx, secrets) {
   const output = run(process.execPath, [
     join(ctx.soulDir, 'install', 'seed', 'load_atom_seed.mjs'),
     '--atom-url', atomUrl(ctx), '--password-file', join(ctx.soulDir, '.admin-password'), '--state-dir', join(ctx.soulDir, 'config'),
     '--lang', ctx.lang,
-  ], { capture: true, label: 'atom seed loader' });
+  ], { env: { AUTH_BEARER_TOKEN: secrets.bearer }, capture: true, label: 'atom seed loader' });
   if (output.trim() !== '') log(output.trimEnd());
   return output.split('\n').filter((line) => line.startsWith('WARNING: ')).map((line) => line.slice('WARNING: '.length));
 }

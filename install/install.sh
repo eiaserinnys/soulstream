@@ -1332,8 +1332,12 @@ issue_atom_api_key_in() {
       *) printf 'Atom API key check failed with HTTP %s.\n' "$status" >&2; return 1 ;;
     esac
   fi
-  status=$(jq -Rs '{password: (sub("^\\s+"; "") | sub("\\s+$"; ""))}' < "$root/.admin-password" |
-    curl --max-time 30 -s -o /dev/null -w '%{http_code}' -c "$cookie" -X POST -H 'Content-Type: application/json' --data-binary @- "$ATOM_URL/api/auth/password-login" 2>/dev/null) || true
+  printf 'Authorization: Bearer %s\n' "$BEARER" > "$header" || return 1
+  status=$(curl --max-time 30 -s -o /dev/null -w '%{http_code}' -c "$cookie" -X POST -H "@$header" "$ATOM_URL/api/auth/service-login" 2>/dev/null) || status=000
+  if [[ "$status" == 404 ]]; then
+    status=$(jq -Rs '{password: (sub("^\\s+"; "") | sub("\\s+$"; ""))}' < "$root/.admin-password" |
+      curl --max-time 30 -s -o /dev/null -w '%{http_code}' -c "$cookie" -X POST -H 'Content-Type: application/json' --data-binary @- "$ATOM_URL/api/auth/password-login" 2>/dev/null) || true
+  fi
   if [[ "$status" != 200 ]]; then printf 'Atom password login failed with HTTP %s.\n' "$status" >&2; return 1; fi
   # agent_id is unique in atom; the timestamp keeps reissued keys apart.
   agent_id=soulstream-$(date -u +%Y%m%d%H%M%S)
@@ -1362,7 +1366,14 @@ load_atom_instructions() {
   local root=$1 output status=0 line
   mkdir -p "$root/config"
   chown soulstream:soulstream "$root/config"
-  output=$(as_soul node "$root/install/seed/load_atom_seed.mjs" --atom-url "$ATOM_URL" --password-file "$root/.admin-password" --state-dir "$root/config" --lang "$INSTALL_LANG") || status=$?
+  local bearer_file
+  bearer_file=$(mktemp) || return 1
+  if ! { printf '%s' "$BEARER" > "$bearer_file" && chown soulstream:soulstream "$bearer_file"; }; then
+    rm -f "$bearer_file"
+    return 1
+  fi
+  output=$(as_soul node "$root/install/seed/load_atom_seed.mjs" --atom-url "$ATOM_URL" --bearer-file "$bearer_file" --password-file "$root/.admin-password" --state-dir "$root/config" --lang "$INSTALL_LANG") || status=$?
+  rm -f "$bearer_file"
   if [[ -n "$output" ]]; then printf '%s\n' "$output"; fi
   while IFS= read -r line; do
     if [[ "$line" == 'WARNING: '* ]]; then ATOM_SEED_WARNINGS+="${line#WARNING: }"$'\n'; fi

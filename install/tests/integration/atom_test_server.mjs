@@ -27,7 +27,7 @@ function freePort() {
   });
 }
 
-export async function startAtom() {
+export async function startAtom(orchUrl) {
   const atomDir = process.env.ATOM_TEST_DIR;
   if (!atomDir) throw new Error('ATOM_TEST_DIR is required (a built atom checkout)');
   const entry = path.join(atomDir, 'dist/api/index.js');
@@ -39,6 +39,7 @@ export async function startAtom() {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'atom-test-'));
   const home = path.join(temp, 'home');
   fs.mkdirSync(home);
+  const bearer = randomBytes(32).toString('hex');
   const password = randomBytes(18).toString('base64url');
   const port = await freePort();
   const child = spawn(process.execPath, [entry], {
@@ -50,6 +51,8 @@ export async function startAtom() {
       API_HOST: '127.0.0.1',
       API_PORT: String(port),
       SQLITE_PATH: path.join(temp, 'atom.db'),
+      AUTH_BEARER_TOKEN: bearer,
+      SOULSTREAM_ORCH_URL: orchUrl ?? '',
       DASHBOARD_ADMIN_PASSWORD: password,
       JWT_SECRET: randomBytes(32).toString('base64url'),
     },
@@ -83,6 +86,7 @@ export async function startAtom() {
 
   return {
     url,
+    bearer,
     password,
     temp,
     async stop() {

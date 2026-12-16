@@ -61,7 +61,7 @@ async function prepare(ctx, options) {
   step('Issuing the atom API key and loading atom instructions');
   const seedWarnings = await withTemporaryAtom(ctx, async () => {
     await issueAtomApiKey(ctx, secrets);
-    return loadAtomInstructions(ctx);
+    return loadAtomInstructions(ctx, secrets);
   });
   step('Writing configuration');
   const rendered = renderConfig({
