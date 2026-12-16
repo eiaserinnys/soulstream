@@ -151,6 +151,26 @@ describe("Antigravity restricted tool policy", () => {
     }
   });
 
+  it("denies the four shell rules without an allowed list", () => {
+    const directory = makeTempDirSync("agy-gate-deny-only-");
+    const gatePath = join(directory, "tool-gate.cjs");
+    const policyPath = join(directory, "policy.json");
+    const { gate } = computeAntigravityToolPolicy({ agentId: "deny-only" });
+    writeFileSync(gatePath, ANTIGRAVITY_TOOL_GATE_SOURCE);
+    writeFileSync(policyPath, JSON.stringify(gate));
+    const decide = (CommandLine: string) => JSON.parse(spawnSync(
+      process.execPath,
+      [gatePath, policyPath],
+      { input: JSON.stringify({ toolCall: { name: "run_command", args: { CommandLine } } }), encoding: "utf8" },
+    ).stdout) as { decision: string; reason?: string };
+
+    expect(decide("pkill node")).toEqual({ decision: "deny", reason: expect.stringContaining("kill <PID>") });
+    expect(decide("find / -name x")).toEqual({ decision: "deny", reason: expect.stringContaining("-maxdepth") });
+    expect(decide(`python3 -c "print(1)\nprint(2)"`)).toEqual({ decision: "deny", reason: expect.stringContaining("heredoc") });
+    expect(decide("nohup x &")).toEqual({ decision: "deny", reason: expect.stringContaining("PID") });
+    expect(decide("ls")).toEqual({ decision: "allow" });
+  });
+
   it("maps the internal server alias back to its original name in the gate", () => {
     const directory = makeTempDirSync("agy-gate-internal-");
     const gatePath = join(directory, "tool-gate.cjs");

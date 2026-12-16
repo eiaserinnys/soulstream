@@ -88,11 +88,15 @@ describe("Antigravity default workspace", () => {
     },
   );
 
-  it("leaves MCP-only denials to the gateway in unrestricted sessions", async () => {
+  it("installs the gate and denies listed MCP tools in unrestricted sessions", async () => {
     const f = fixture();
     await run(f.engine, { disallowedTools: ["mcp__soulstream__get_card"] });
-    expect(config(f.overlay, "hooks.json")["soulstream-session"].PreToolUse).toBeUndefined();
-    expect(existsSync(join(f.overlay, "policy.json"))).toBe(false);
+    const hook = config(f.overlay, "hooks.json")["soulstream-session"].PreToolUse;
+    expect(hook).toHaveLength(1);
+    expect(existsSync(join(f.overlay, "policy.json"))).toBe(true);
+    const gate = hook[0].hooks[0].command;
+    expect(runHook(gate, hookInput("call_mcp_tool", { ServerName: "soulstream", ToolName: "get_card" })).decision).toBe("deny");
+    expect(runHook(gate, hookInput("call_mcp_tool", { ServerName: "soulstream", ToolName: "list_cards" })).decision).toBe("allow");
     await f.engine.close();
   });
 
