@@ -77,7 +77,7 @@ export function createInventoryMcpServer(
         if (!scope) {
           return errorResult("Worker access denied");
         }
-        if (name === "list_worktrees" && !scope.admin) {
+        if ((name === "list_worktrees" || name === "create_worktree") && !scope.admin) {
           return withVisibleWorktrees(scope.worktreeIds ?? [], () => handler(args, extra));
         }
         return handler(args, extra);

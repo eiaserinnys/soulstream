@@ -37,6 +37,8 @@ export interface CreateWorktreeInput {
    * adopt와 foreign worktree 재사용을 거부한다.
    */
   restricted?: boolean;
+  /** Managed records the worker owner may use. Undefined for unrestricted callers. */
+  reusableWorktreeIds?: readonly string[];
 }
 
 interface ResolvedCreateWorktreeInput extends CreateWorktreeInput {
@@ -124,7 +126,9 @@ export class WorktreeService implements WorktreeExecutionResolver {
       ...(input.repoId ? { repoId: input.repoId } : {}),
       ...(input.worktreeId ? { worktreeId: input.worktreeId } : {}),
     })).filter(record => !visibleIds || visibleIds.has(record.id));
-    const byPath = new Map(records.map((record) => [record.canonicalPath, record]));
+    const byPath = new Map(records
+      .filter((record) => record.state !== "removed")
+      .map((record) => [record.canonicalPath, record]));
     const observedAt = new Date().toISOString();
     const entries: PendingListEntry[] = [];
     const discoveredRecordIds = new Set<string>();
@@ -328,13 +332,20 @@ export class WorktreeService implements WorktreeExecutionResolver {
       && record.state === "ready"
       && record.mutableByCaller === true
       && (restrictedRoot === undefined || record.createdBySessionId === input.actorSessionId);
+    const selectReusable = (records: WorktreeRecord[]) => {
+      const record = records.find(reusable);
+      if (record && input.reusableWorktreeIds && !input.reusableWorktreeIds.includes(record.id)) {
+        throw new WorktreeServiceError("WORKTREE_FORBIDDEN", "Worker access denied");
+      }
+      return record;
+    };
     const knownRecords = await this.options.host.list({
       actorSessionId: input.actorSessionId,
       nodeId: this.options.nodeId,
       repoId: input.repoId,
       excludeRemoved: true,
     });
-    const existing = knownRecords.find(reusable);
+    const existing = selectReusable(knownRecords);
     const repoPath = join(this.options.projectsRoot, input.repoId);
     const effectiveInput = resolveCreateInput(input, repoPath, existing);
     validateCreateInput(effectiveInput);
@@ -359,7 +370,7 @@ export class WorktreeService implements WorktreeExecutionResolver {
         repoId: input.repoId,
         excludeRemoved: true,
       });
-      const lockedExisting = currentRecords.find(reusable);
+      const lockedExisting = selectReusable(currentRecords);
       if (lockedExisting) {
         await this.options.git.resolveManagedWorkspace({
           repoId: lockedExisting.repoId,

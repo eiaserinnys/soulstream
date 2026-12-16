@@ -29,6 +29,7 @@ import { startNodeStallMonitor } from "./runtime/node_stall_monitor.js";
 import { installProcessErrorHandlers } from "./runtime/process_error_handlers.js";
 import { assertRunnerNodeRuntime } from "./runner/runner_node_runtime_preflight.js";
 import { startInternalMcpServer, startServer } from "./server.js";
+import { drainMcpOnShutdown } from "./mcp/shutdown_drain.js";
 import { buildOrchProxyConfig } from "./mcp/orch_proxy.js";
 import { ReleaseActivationState } from "./release/release_activation_state.js";
 import {
@@ -287,6 +288,8 @@ async function main(): Promise<void> {
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "Shutdown signal received");
+    const mcpDrain = await drainMcpOnShutdown(runtime.server);
+    logger.info({ outcome: mcpDrain }, "MCP request shutdown drain finished");
     agentProfileSource.close();
     modelCatalogSource.close();
     modelDiscovery.close();

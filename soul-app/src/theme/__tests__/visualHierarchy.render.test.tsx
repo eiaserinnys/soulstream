@@ -193,7 +193,7 @@ test.each([
       session={session}
     />,
   );
-  expect(StyleSheet.flatten(assistant.getByTestId('assistant-streaming-text').props.style).fontSize).toBe(chatBody);
+  expect(assistant.getByTestId('assistant-markdown').props.markdownStyle.paragraph.fontSize).toBe(chatBody);
   expect(StyleSheet.flatten(assistant.getByTestId('assistant-message-bubble').props.style)).toMatchObject({
     paddingHorizontal: 16,
     paddingVertical: 14,

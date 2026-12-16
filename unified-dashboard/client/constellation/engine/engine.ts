@@ -59,6 +59,7 @@ export class ConstellationEngine {
   private readonly nodeFx = new Map<string, SceneNodeFx>();
   private readonly abort = new AbortController();
   private readonly failure: FailureNote;
+  private preparing: ConstellationRenderer | null = null;
   private renderer: ConstellationRenderer | null = null;
   private models: SystemModel[] = [];
   private exiting: Exiting[] = [];
@@ -108,14 +109,21 @@ export class ConstellationEngine {
   }
 
   private mount(): void {
+    this.failed = false;
     try {
-      this.renderer = new ConstellationRenderer(this.canvas);
-      this.failed = false;
-      this.fence = null;
-      this.failure.hide();
-      this.options.onStatus?.({ phase: "ready" });
-      this.last = 0;
-      this.raf = requestAnimationFrame(this.tick);
+      const renderer = new ConstellationRenderer(this.canvas);
+      this.preparing = renderer;
+      renderer.prepare(() => {
+        if (this.preparing !== renderer || this.failed) return;
+        this.preparing = null;
+        this.renderer = renderer;
+        this.fence = null;
+        this.failure.hide();
+        performance.mark("constellation-ready");
+        this.options.onStatus?.({ phase: "ready" });
+        this.last = 0;
+        this.raf = requestAnimationFrame(this.tick);
+      }, (error) => this.fail(error instanceof Error ? error.message : String(error)));
     } catch (error) {
       this.fail(error instanceof Error ? error.message : String(error));
     }
@@ -135,6 +143,8 @@ export class ConstellationEngine {
   }
 
   private releaseRenderer(): void {
+    this.preparing?.dispose();
+    this.preparing = null;
     const renderer = this.renderer;
     if (!renderer) return;
     renderer.dispose(this.fence);
@@ -510,7 +520,12 @@ export class ConstellationEngine {
     const selected = this.pasSelected ? pasIndex : this.selected;
     this.camera.pas = this.pasSelected;
     this.camera.zoomLimit = this.pasSelected ? 2 : 5;
-    const view = this.camera.update(now, { width, height, selected, pas: this.pasSelected, world: this.world, reduced: this.reduced, now, leftEdge, rightEdge });
+    const viewport = { width, height, world: this.world, reduced: this.reduced, now, leftEdge, rightEdge };
+    if (!this.camera.distance && selected >= 0) {
+      this.camera.update(now, { ...viewport, selected: -1, pas: false });
+      this.camera.fly(false, !this.pasSelected);
+    }
+    const view = this.camera.update(now, { ...viewport, selected, pas: this.pasSelected });
     const project = (point: number[]): ScreenPoint => {
       const delta = add(point, mul(view.center, -1));
       const depth = view.distance - dot(delta, view.basis[2]!);

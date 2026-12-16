@@ -199,6 +199,10 @@ it("연결선의 그리기가 끝나야 다음 꼬리를 만든다", () => {
   } as Animation));
   const update = () => callouts(hud, [tag], []);
   update();
+  tag.line.dispatchEvent(new Event("transitionrun"));
+  update();
+  expect(draw).not.toHaveBeenCalled();
+  tag.line.dispatchEvent(new Event("transitionend"));
   update();
   const first = tag.tail?.el;
   expect(first).toBeDefined();
@@ -212,6 +216,36 @@ it("연결선의 그리기가 끝나야 다음 꼬리를 만든다", () => {
   expect(reads).not.toHaveBeenCalled();
 });
 
+it("전이 이벤트가 오지 않은 새 선도 다음 프레임 뒤에는 경로가 바뀌면 다시 그린다", () => {
+  const hud = new Hud(host, { text });
+  const tag = hud.pasSpring;
+  hud.points = [[20, 20, 1]];
+  let x = 20;
+  vi.spyOn(router, "routeLeaders").mockImplementation(([entry]) => {
+    entry!.path = [[x += 50, 20], [0, 0]];
+    return () => true;
+  });
+  const draw = vi.spyOn(tag.line, "animate").mockImplementation(() => ({
+    effect: { getComputedTiming: () => ({ progress: 1 }) },
+  } as Animation));
+  callouts(hud, [tag], []);
+  expect(tag.line.classList.contains("linked")).toBe(true);
+  callouts(hud, [tag], []);
+  expect(draw).toHaveBeenCalledOnce();
+  expect(tag.tail?.el.isConnected).toBe(true);
+});
+
+it("--ar-lock 이 140ms 여도 .14s 여도 lockMs 는 140", () => {
+  const lockMs = (value: string) => {
+    document.documentElement.style.setProperty("--ar-lock", value);
+    const { metrics } = new Hud(host, { text });
+    document.documentElement.style.removeProperty("--ar-lock");
+    return metrics.lockMs;
+  };
+  expect(lockMs("140ms")).toBe(140);
+  expect(lockMs(".14s")).toBe(140);
+});
+
 it("다이얼은 같은 글 노드에 새 방위각을 쓴다", () => {
   const hud = new Hud(host, { text });
   hud.annotate([]);
@@ -220,4 +254,24 @@ it("다이얼은 같은 글 노드에 새 방위각을 쓴다", () => {
   hud.annotate([]);
   expect(hud.dial!.firstChild).toBe(node);
   expect(node?.textContent).toContain("AZ 090°");
+});
+
+it("궤도 제거 시 연결된 선만 투명해진 뒤 지운다", async () => {
+  const hud = new Hud(host, { text });
+  const card = system("첫째", "둘째");
+  hud.setModels([makeSystem(card)], [card.state]);
+  hud.select(0);
+  const linked = hud.orbits[0]!.line;
+  const hidden = hud.orbits[1]!.line;
+  linked.classList.add("linked");
+  const fade = vi.spyOn(linked, "animate");
+  const skip = vi.spyOn(hidden, "animate");
+  hud.removeOrbits();
+  await Promise.resolve();
+  expect(fade).toHaveBeenCalledWith([{ opacity: 0 }], expect.objectContaining({ duration: 180 }));
+  expect(linked.isConnected).toBe(true);
+  expect(skip).not.toHaveBeenCalled();
+  expect(hidden.isConnected).toBe(false);
+  await Promise.resolve();
+  expect(linked.isConnected).toBe(false);
 });

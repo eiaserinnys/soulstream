@@ -1,4 +1,4 @@
-import { createMesh, createProgram, type Program, type UniformFrame } from "../gl";
+import { createMesh, createProgram, type Program, type Preparation, type UniformFrame } from "../gl";
 import { DISTANT_FRAGMENT, DISTANT_VERTEX } from "../glsl";
 import { INITIAL_Q, rotate, unit } from "../math";
 import type { SeededRandom } from "../random";
@@ -12,23 +12,26 @@ export interface DistantGalaxies {
   dispose(): void;
 }
 
-export function createDistant(gl: WebGL2RenderingContext, random: SeededRandom): DistantGalaxies {
+export function createDistant(gl: WebGL2RenderingContext, jobs: Preparation, random: SeededRandom): DistantGalaxies {
   const program: Program = createProgram(gl, DISTANT_FRAGMENT, DISTANT_VERTEX);
   const mesh = createMesh(gl, 4);
-  const data: number[] = [];
   const fieldStars: number[][] = [];
-  for (let i = 0; i < REMOTE_COUNT; i++) {
-    const y = 1 - ((i + 0.5) * 2) / REMOTE_COUNT;
-    const r = Math.sqrt(1 - y * y);
-    const a = i * 2.39996;
-    const p =
-      i < 3
-        ? rotate(INITIAL_Q, unit([[0.53, 0.29, -1], [-0.32, 0.37, -1], [0.48, -0.26, -1]][i]!))
-        : [r * Math.cos(a), y, r * Math.sin(a)];
-    data.push(...p, random.next());
-    for (let j = 0; j < 175; j++) fieldStars.push(p.map((x) => x + random.noise() * 0.129));
-  }
-  mesh.bind(data);
+  jobs.push((function* () {
+    const data: number[] = [];
+    for (let i = 0; i < REMOTE_COUNT; i++) {
+      yield;
+      const y = 1 - ((i + 0.5) * 2) / REMOTE_COUNT;
+      const r = Math.sqrt(1 - y * y);
+      const a = i * 2.39996;
+      const p =
+        i < 3
+          ? rotate(INITIAL_Q, unit([[0.53, 0.29, -1], [-0.32, 0.37, -1], [0.48, -0.26, -1]][i]!))
+          : [r * Math.cos(a), y, r * Math.sin(a)];
+      data.push(...p, random.next());
+      for (let j = 0; j < 175; j++) fieldStars.push(p.map((x) => x + random.noise() * 0.129));
+    }
+    mesh.bind(data);
+  })());
   return {
     fieldStars,
     draw(frame, uniforms) {

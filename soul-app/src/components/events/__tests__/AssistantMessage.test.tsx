@@ -5,7 +5,7 @@ jest.mock('react-native-enriched-markdown', () => {
     EnrichedMarkdownText: (props: any) =>
       React.createElement(
         Text,
-        { ...props, testID: 'assistant-markdown' },
+        props,
         props.markdown,
       ),
   };
@@ -52,7 +52,6 @@ import * as ContentLinkHook from '../../../hooks/useOpenContentLink';
 import {
   AssistantMessage,
   extractText,
-  shouldRenderAsPlainStreamingText,
 } from '../AssistantMessage';
 import { EventRenderer } from '../EventRenderer';
 import { ContentLinkImageContext } from '../../../navigation/ContentLinkContexts';
@@ -264,21 +263,55 @@ describe('extractText (F-G)', () => {
   });
 });
 
-describe('shouldRenderAsPlainStreamingText', () => {
-  test('text_delta는 enriched markdown 대신 plain Text로 렌더한다', () => {
-    expect(shouldRenderAsPlainStreamingText(ev('text_delta', { text: 'partial' }))).toBe(true);
+describe('streaming markdown rendering', () => {
+  const streamingText = '## 제목\n\n- **굵게** 항목';
+
+  test.each([
+    ['text_delta', ev('text_delta', { text: streamingText })],
+    ['_live_only', ev('assistant_message', { content: streamingText, _live_only: true })],
+  ])('스트리밍 중 %s 글도 마크다운 렌더러로 그린다', (_name, event) => {
+    const { getByTestId, queryByTestId } = render(
+      <AssistantMessage event={event} session={session()} />,
+    );
+
+    expect(queryByTestId('assistant-streaming-text')).toBeNull();
+    expect(getByTestId('assistant-markdown').props.markdown).toBe(streamingText);
   });
 
-  test('live-only assistant_message도 plain Text로 렌더한다', () => {
-    expect(
-      shouldRenderAsPlainStreamingText(
-        ev('assistant_message', { content: 'partial', _live_only: true }),
-      ),
-    ).toBe(true);
+  test('스트리밍 중 끝 문단의 닫히지 않은 기호를 닫아 렌더러에 보낸다', () => {
+    expect(render(<AssistantMessage event={ev('text_delta', { text: '**굵' })} />)
+      .getByTestId('assistant-markdown').props.markdown).toBe('**굵**');
+    expect(render(<AssistantMessage event={ev('text_delta', { text: '`코드' })} />)
+      .getByTestId('assistant-markdown').props.markdown).toBe('`코드`');
+    expect(render(<AssistantMessage event={ev('text_delta', { text: '~~취소' })} />)
+      .getByTestId('assistant-markdown').props.markdown).toBe('~~취소~~');
   });
 
-  test('최종 assistant_message는 enriched markdown 렌더러로 보낸다', () => {
-    expect(shouldRenderAsPlainStreamingText(ev('assistant_message', { content: 'final' }))).toBe(false);
+  test('구분선 줄이 아직 없는 끝 표 머리 한 줄은 렌더러에 보내지 않는다', () => {
+    const { getByTestId } = render(
+      <AssistantMessage event={ev('text_delta', { text: '설명\n\n| 항목 | 값 |' })} />,
+    );
+
+    expect(getByTestId('assistant-markdown').props.markdown).toBe('설명');
+  });
+
+  test('닫히지 않은 코드 펜스는 코드 블록 틀로 그려지고 펜스 기호를 일반 구간에 보내지 않는다', () => {
+    const { getByTestId, queryByTestId } = render(
+      <AssistantMessage event={ev('text_delta', { text: '설명\n\n```ts\nconst answer = 1' })} />,
+    );
+
+    expect(getByTestId('codeblock-copy-frame-0')).toBeTruthy();
+    expect(getByTestId('codeblock-markdown-0').props.markdown).toContain('const answer = 1');
+    expect(getByTestId('assistant-markdown-0').props.markdown.trim()).toBe('설명');
+    expect(getByTestId('assistant-markdown-0').props.markdown).not.toContain('```');
+    expect(queryByTestId('codeblock-copy-frame-1')).toBeNull();
+  });
+
+  test('완료된 assistant_message에는 스트리밍 보정을 쓰지 않는다', () => {
+    expect(render(<AssistantMessage event={ev('assistant_message', { text: '**굵' })} />)
+      .getByTestId('assistant-markdown').props.markdown).toBe('**굵');
+    expect(render(<AssistantMessage event={ev('assistant_message', { text: '설명\n\n| 항목 | 값 |' })} />)
+      .getByTestId('assistant-markdown').props.markdown).toBe('설명\n\n| 항목 | 값 |');
   });
 });
 
@@ -325,7 +358,7 @@ describe('AssistantMessage selection entry', () => {
     expect(openContentLink).toHaveBeenCalledWith('https://soulstream.test/api/markdown-documents/doc-1');
   });
 
-  test('streaming cumulative text_delta assistant bubble은 native markdown에 넣지 않는다', () => {
+  test('streaming cumulative text_delta assistant bubble은 markdown 렌더러로 그린다', () => {
     const infoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
     const { getByTestId, queryByTestId } = render(
       <AssistantMessage
@@ -334,18 +367,16 @@ describe('AssistantMessage selection entry', () => {
       />,
     );
 
-    expect(getByTestId('assistant-streaming-text').props.children).toBe('streaming...');
-    expect(getByTestId('assistant-streaming-text').props.selectable).toBe(false);
-    expect(queryByTestId('assistant-markdown')).toBeNull();
-    expect(infoSpy).toHaveBeenCalledWith(
-      '[AssistantMessage] rendering streaming assistant text with plain Text fallback',
-    );
+    expect(queryByTestId('assistant-streaming-text')).toBeNull();
+    expect(getByTestId('assistant-markdown').props.markdown).toBe('streaming...');
+    expect(getByTestId('assistant-markdown').props.selectable).toBe(false);
+    expect(infoSpy).not.toHaveBeenCalled();
   });
 
   test('원고형 진행 안내 assistant 글은 메타 크기와 보조 색을 쓰고 마지막 답은 유지한다', () => {
     const streaming = render(<AssistantMessage presentation="manuscript" narration
       event={ev('text_delta', { text: '두 건을 나눠 맡깁니다.' })} />);
-    expect(StyleSheet.flatten(streaming.getByTestId('assistant-streaming-text').props.style)).toMatchObject({
+    expect(streaming.getByTestId('assistant-markdown').props.markdownStyle.paragraph).toMatchObject({
       color: LIGHT_COLORS.textSecondary,
       fontSize: PHONE_CHAT_TYPOGRAPHY.meta,
       lineHeight: PHONE_CHAT_TYPOGRAPHY.meta * 1.6,
@@ -367,11 +398,11 @@ describe('AssistantMessage selection entry', () => {
     expect(finalStyle.fontSize).toBe(PHONE_CHAT_TYPOGRAPHY.body);
   });
 
-  test('live-only streaming assistant bubble도 native markdown에 넣지 않는다', () => {
+  test('live-only streaming assistant bubble도 markdown 렌더러로 그린다', () => {
     const { getByTestId, queryByTestId } = render(
       <AssistantMessage
-        event={ev('text_delta', {
-          text: 'chunk',
+        event={ev('assistant_message', {
+          content: 'chunk',
           _live_only: true,
           raw_event_type: 'item/agentMessage/delta',
         })}
@@ -379,8 +410,8 @@ describe('AssistantMessage selection entry', () => {
       />,
     );
 
-    expect(getByTestId('assistant-streaming-text').props.children).toBe('chunk');
-    expect(queryByTestId('assistant-markdown')).toBeNull();
+    expect(queryByTestId('assistant-streaming-text')).toBeNull();
+    expect(getByTestId('assistant-markdown').props.markdown).toBe('chunk');
   });
 });
 

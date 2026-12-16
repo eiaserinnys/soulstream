@@ -46,11 +46,16 @@ async function withAtom(run) {
 }
 
 async function login(atom) {
-  const response = await fetch(`${atom.url}/api/auth/password-login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ password: atom.password }),
+  let response = await fetch(`${atom.url}/api/auth/service-login`, {
+    method: 'POST', headers: { authorization: 'Bearer ' + atom.bearer },
   });
+  if (response.status === 404) {
+    response = await fetch(`${atom.url}/api/auth/password-login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password: atom.password }),
+    });
+  }
   assert.equal(response.status, 200, 'test login failed');
   const line = response.headers.getSetCookie().find((cookie) => cookie.startsWith('atom_auth='));
   return line.split(';')[0];
@@ -81,8 +86,8 @@ function makeFetchWrapper(hook) {
     const method = (init.method ?? 'GET').toUpperCase();
     const pathName = new URL(url).pathname;
     const entry = { method, pathName, init };
-    if (pathName === '/api/auth/password-login') logins.push(entry);
-    else if (method !== 'GET' && method !== 'HEAD') writes.push(`${method} ${pathName}`);
+    if (pathName === '/api/auth/service-login') logins.push(entry);
+    else if (pathName !== '/api/auth/password-login' && method !== 'GET' && method !== 'HEAD') writes.push(`${method} ${pathName}`);
     if (hook) {
       const injected = await hook(entry);
       if (injected !== undefined) return injected;
@@ -138,7 +143,7 @@ function keyByCardId(state, cardId) {
 }
 
 async function startSeedLoad(atom, stateDir, extra = {}) {
-  return loadAtomSeed({ atomUrl: atom.url, password: atom.password, stateDir, ...extra });
+  return loadAtomSeed({ atomUrl: atom.url, password: atom.password, bearer: atom.bearer, stateDir, ...extra });
 }
 
 test('case 1: full run via CLI, then an idempotent rerun', async () => {
@@ -147,11 +152,14 @@ test('case 1: full run via CLI, then an idempotent rerun', async () => {
     const passwordFile = path.join(makeDir(), '.admin-password');
     fs.writeFileSync(passwordFile, `${atom.password}\n`, { mode: 0o600 });
 
-    const argv = [CLI, '--atom-url', atom.url, '--password-file', passwordFile, '--state-dir', stateDir];
+    const bearerFile = path.join(makeDir(), 'bearer');
+    fs.writeFileSync(bearerFile, atom.bearer, { mode: 0o600 });
+    const argv = [CLI, '--bearer-file', bearerFile, '--atom-url', atom.url, '--password-file', passwordFile, '--state-dir', stateDir];
     const run = spawnSync(process.execPath, argv, { encoding: 'utf8', timeout: 300_000 });
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stdout.split('\n')[0], 'atom seed: completed');
     const printed = `${run.stdout}${run.stderr}${argv.join(' ')}`;
+    assert.equal(printed.includes(atom.bearer), false, 'bearer must not be printed');
     assert.equal(printed.includes(atom.password), false, 'password must not be printed');
     assert.equal(printed.includes('atom_auth='), false, 'cookie must not be printed');
 
@@ -161,8 +169,8 @@ test('case 1: full run via CLI, then an idempotent rerun', async () => {
     const { nodes } = await readAll(atom, cookie);
 
     const markers = markerMap(nodes, state.install_id);
-    assert.equal(nodes.filter((node) => !node.is_symlink && node.card.source_type === 'soulstream-seed').length, 191);
-    assert.equal(markers.size, 191);
+    assert.equal(nodes.filter((node) => !node.is_symlink && node.card.source_type === 'soulstream-seed').length, CARD_ENTRIES.length);
+    assert.equal(markers.size, CARD_ENTRIES.length);
     assert.equal(nodes.filter((node) => node.is_symlink).length, 38);
 
     const parents = new Set(SEED.entries.map((entry) => entry.parent ?? null));
@@ -208,7 +216,7 @@ test('case 1: full run via CLI, then an idempotent rerun', async () => {
 
     const mapPath = path.join(stateDir, '.atom-seed-map.json');
     const map = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
-    assert.equal(Object.keys(map).length, 25);
+    assert.deepEqual(Object.keys(map).sort(), Object.keys(SEED.exported_keys).sort());
     assert.equal(fs.statSync(mapPath).mode & 0o777, 0o644);
     assert.equal(fs.statSync(path.join(stateDir, '.atom-seed-state.json')).mode & 0o777, 0o600);
     assert.equal(fs.existsSync(path.join(stateDir, '.atom-seed-inprogress.json')), false);
@@ -255,7 +263,7 @@ test('case 2a: lost /batch response resumes from markers without resending', asy
     assert.ok(roots.some((node) => node.card.title === '사용자 카드 2a'), 'user card must be preserved');
     const state = readState(stateDir);
     const { nodes } = await readAll(atom, cookie);
-    assert.equal(markerMap(nodes, state.install_id).size, 191);
+    assert.equal(markerMap(nodes, state.install_id).size, CARD_ENTRIES.length);
   });
 });
 
@@ -442,7 +450,7 @@ test('case 6a: a single 401 re-login resumes and completes', async () => {
     const stateDir = makeDir();
     let mangled = false;
     const wrapper = makeFetchWrapper(async (entry) => {
-      if (entry.pathName === '/api/auth/password-login') return undefined;
+      if (entry.pathName.startsWith('/api/auth/')) return undefined;
       if (!mangled && entry.method === 'GET' && entry.pathName.startsWith('/cards/')) {
         mangled = true;
         return fetch(`${atom.url}${entry.pathName}`, {
@@ -461,7 +469,7 @@ test('case 6b: a second 401 aborts after exactly two logins', async () => {
   await withAtom(async ({ atom, makeDir }) => {
     const stateDir = makeDir();
     const wrapper = makeFetchWrapper(async (entry) => {
-      if (entry.pathName === '/api/auth/password-login') return undefined;
+      if (entry.pathName.startsWith('/api/auth/')) return undefined;
       return fetch(`${atom.url}${entry.pathName}`, {
         ...entry.init,
         headers: { ...entry.init.headers, cookie: 'atom_auth=broken' },

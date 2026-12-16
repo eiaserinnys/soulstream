@@ -92,6 +92,12 @@ import {
 } from "./task_lifecycle_transition.js";
 import { releaseTaskRunner } from "./task_runner_release.js";
 import {
+  beginTurnStartSignal,
+  endTurnStartSignal,
+  isTurnStartEvent,
+  resolveTurnStartSignal,
+} from "./task_turn_start_signal.js";
+import {
   NodeAdoptionRejectedError,
   NodeResponseRejectedError,
   adoptResponseOfVerdict,
@@ -483,16 +489,27 @@ export class TaskExecutor {
     // Any actual execution start (explicit retry or a new delivery) reopens the
     // drain that a preparation failure closed.
     task.queuedTerminalResumeBlocked = undefined;
-    const releaseClaim = task.runnerReleaseClaim;
-    if (releaseClaim) {
-      return this.startExecutionAfterRunnerReleaseClaim(
-        task,
-        agent,
-        activation,
-        releaseClaim,
-      );
+    const turnStartSignal = beginTurnStartSignal(task);
+    let started: Promise<void>;
+    try {
+      const releaseClaim = task.runnerReleaseClaim;
+      started = releaseClaim
+        ? this.startExecutionAfterRunnerReleaseClaim(
+          task,
+          agent,
+          activation,
+          releaseClaim,
+        )
+        : this.startExecutionWithRegistrationRecord(task, agent, activation);
+    } catch (error) {
+      if (turnStartSignal) endTurnStartSignal(task, turnStartSignal);
+      throw error;
     }
-    return this.startExecutionWithRegistrationRecord(task, agent, activation);
+    if (turnStartSignal) {
+      const settle = (): void => endTurnStartSignal(task, turnStartSignal);
+      void started.then(settle, settle);
+    }
+    return started;
   }
 
   private async startExecutionAfterRunnerReleaseClaim(
@@ -1099,6 +1116,7 @@ export class TaskExecutor {
     const release = (): void => {
       if (task.executionPromise !== promise) return;
       task.executionPromise = undefined;
+      endTurnStartSignal(task);
       if (this.fatalReadEnded.get(task) === promise) this.fatalReadEnded.delete(task);
       this.settleLateFatalEngineError(task, promise);
       void this.driveQueuedAfterTerminal(task);
@@ -2404,6 +2422,7 @@ export class TaskExecutor {
     event: SSEEventPayload,
   ): Promise<void> {
     await receipt?.observe(task, event);
+    if (isTurnStartEvent(event)) resolveTurnStartSignal(task);
   }
 
   /**

@@ -4325,6 +4325,7 @@ VALUES
 ON CONFLICT (setting_key) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS card_execution_requests (
+  attempt_id TEXT NOT NULL DEFAULT gen_random_uuid()::text,
   id TEXT PRIMARY KEY,
   idempotency_key TEXT NOT NULL UNIQUE,
   keys JSONB NOT NULL,

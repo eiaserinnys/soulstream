@@ -3,6 +3,13 @@ import { displacement, reshaped, type Instrument } from "./instrument";
 import { arcRoute, routeLeaders, type Rect, type RouteTag } from "./router";
 import { routeTagOf, type HudState, type OrbitTag, type SpringTag } from "./state";
 
+const appearing = new WeakMap<Element, boolean>();
+const started = (event: Event) => {
+  const line = event.currentTarget as Element;
+  if (appearing.has(line)) appearing.set(line, true);
+};
+const appeared = (event: Event) => appearing.delete(event.currentTarget as Element);
+
 export function changeWire(hud: HudState, a: Instrument): void {
   const oldWire = a.line;
   const line = oldWire.cloneNode(true) as SVGGElement;
@@ -44,6 +51,7 @@ export function callouts(hud: HudState, placed: (SpringTag | OrbitTag)[], obstac
         const bend = b.map((v, i) => v + Math.sign(c[i]! - v) * Math.min(9, Math.abs(c[i]! - v) / 2));
         path.splice(1, 0, bend, bend);
       }
+      if (appearing.get(item.line) === false) appearing.delete(item.line);
       const tracking = !!prev && (prev.q !== hud.q || prev.zoom !== hud.zoom || prev.cx !== hud.centerOffsetX);
       const changed = !!prev && !tag.reused && (reshaped(prev.points, path) > (tracking ? 40 : 12) || (!tracking && displacement(prev.points, path) > 12));
       const progress = changed ? item.drawing?.effect?.getComputedTiming().progress : null;
@@ -51,7 +59,7 @@ export function callouts(hud: HudState, placed: (SpringTag | OrbitTag)[], obstac
       const reconnect = hud.flightProgress !== null && hud.selected >= 0 && (!prev || (!tag.reused && displacement(prev.points, path) > 12));
       if (!hud.reduced && reconnect) {
         if (+getComputedStyle(item.line).opacity > 0) changeWire(hud, item);
-      } else if (changed && !hud.reduced && !fading) {
+      } else if (changed && !hud.reduced && !fading && !appearing.has(item.line)) {
         item.tail?.el.remove();
         const outgoing = document.createElementNS(hud.overlay.namespaceURI, "polyline") as SVGPolylineElement;
         outgoing.setAttribute("class", "outgoing");
@@ -88,6 +96,12 @@ export function callouts(hud: HudState, placed: (SpringTag | OrbitTag)[], obstac
       const pin = hud.metrics.pin;
       const joints = square(path[0]![0]!, path[0]![1]!, pin) + path.slice(1, -1).map((p) => square(p[0]!, p[1]!, 2)).join("");
       if (item.joints.getAttribute("d") !== joints) item.joints.setAttribute("d", joints);
+    }
+    if (path && !item.line.classList.contains("linked")) {
+      appearing.set(item.line, false);
+      item.line.addEventListener("transitionrun", started);
+      item.line.addEventListener("transitionend", appeared);
+      item.line.addEventListener("transitioncancel", appeared);
     }
     hud.showLabel(item, !!path, !!path);
   }

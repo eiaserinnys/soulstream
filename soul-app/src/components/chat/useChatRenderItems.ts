@@ -186,7 +186,7 @@ export function useChatRenderItems({
   const bottomTarget = presentedItems.find(item => item.key === bottomTargetKey);
   const streamingText = presentation === 'manuscript'
     && bottomTarget?.kind === 'event'
-    && bottomTarget.key.startsWith('stream-assistant')
+    && bottomTarget.streaming === true
     ? (bottomTarget.event.data as Record<string, unknown> | undefined)?.text
     : undefined;
   const bottomFollowItemKey = typeof streamingText === 'string'

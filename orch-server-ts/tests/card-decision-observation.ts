@@ -72,22 +72,29 @@ export function observeCardDecisions(world: CardMachineWorld) {
 }
 /** Exact oracle comparison. Replay adapters must resolve nondeterministic bindings before calling it. */
 export function compareDecisionObservation(expected: DecisionObservation, actual: DecisionObservation) {
-  expect(normalizeDecisionObservation(actual), expected.method).toEqual(normalizeDecisionObservation(expected));
+  expect(normalizeDecisionObservation(actual), expected.method).toEqual(normalizeDecisionObservation(expected, true));
 }
 
 /** One comparison boundary for collection, replay and later service migrations.
  * Raw fixture values stay intact. Compare observable relationships rather than generated IDs/clocks.
  */
-export function normalizeDecisionObservation(r: DecisionObservation) {
+export function normalizeDecisionObservation(r: DecisionObservation, legacyFixture = false) {
   const ids = new Map<string, string>();
   const add = (value: unknown, name: string) => { if (typeof value === 'string' && !ids.has(value)) ids.set(value, name); };
   add(r.actor.sessionId, 'actor.session');
   add(r.before?.assignee_session_id, 'previous.session');
   for (const row of [r.before, r.after]) add(row?.id, `card${[...ids.values()].filter(v => v.startsWith('card')).length + 1}`);
   for (const [i, q] of [...r.beforeQuestions, ...r.afterQuestions].entries()) add(q.id, `question${i + 1}`);
+  // Migration 024 assigned each legacy request a new UUID. Preserve the
+  // relationship between both evidence reads and the confirmation command.
+  const attempts = new Map<string,string>();
+  for (const row of (r.evidence.executionRequests ?? []) as Record<string,unknown>[]) {
+    if (legacyFixture && !("attempt_id" in row)) attempts.set(String(row.id), crypto.randomUUID());
+  }
   const command = r.method === 'resumeVerificationCard'
     ? { expectedVersion: r.before?.version, generation: null, ...r.command }
-    : r.command;
+    : r.method === 'recordExecution' && attempts.has(String(r.command.requestId))
+      ? { ...r.command, attemptId: attempts.get(String(r.command.requestId)) } : r.command;
   const stamp = (value: unknown) => value == null ? null : String(value);
   // Relations are taken only against the same row before the call (card row, or the same question row).
   // Timestamps of other rows are generated independently, so equality with them is timing, not behavior.
@@ -105,7 +112,9 @@ export function normalizeDecisionObservation(r: DecisionObservation) {
     if (typeof v === 'object') {
       // The baseline predates cards.outcome. Migration gives these rows a null outcome.
       const fields = key === 'card' ? { outcome: null, verification_condition: null, verification_generation: null, ...v } : v;
-      return Object.fromEntries(Object.entries(fields)
+      const migrated = (key === 'executionRequests' || key === 'participantRequests') && attempts.has(v.id)
+        ? { ...fields, attempt_id: attempts.get(v.id) } : fields;
+      return Object.fromEntries(Object.entries(migrated)
         // Only the known fixture owner or an unowned legacy row can match the old evidence.
         .filter(([k, value]) => k !== 'created_by_user_id' || (value !== null && value !== directorId))
         .filter(([k, value]) => k !== 'termination_detail' || value !== null)
