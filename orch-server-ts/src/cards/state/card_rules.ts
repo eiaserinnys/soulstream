@@ -72,7 +72,7 @@ const preset = {
       effect: {
         type: "deny",
         guidance:
-          "An independent passing review is required before moving to review or done. Request supervisor review first.",
+          "An independent passing review is required before moving to review or done. Request an independent review first.",
       },
     },
     {
