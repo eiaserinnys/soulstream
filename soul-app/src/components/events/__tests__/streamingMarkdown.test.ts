@@ -33,4 +33,11 @@ describe('prepareStreamingMarkdown', () => {
     const withShortDelimiter = '| 항목 | 값 |\n|-|-|\n| a | 1 |';
     expect(prepareStreamingMarkdown(withShortDelimiter)).toBe(withShortDelimiter);
   });
+
+  test('파이프가 든 보통 문단은 그대로 둔다', () => {
+    const inlineCodeParagraph = '설명\n\n타입은 `string | null`입니다';
+    expect(prepareStreamingMarkdown(inlineCodeParagraph)).toBe(inlineCodeParagraph);
+    const pipeParagraph = '설명\n\n명령은 a | b 꼴로 씁니다';
+    expect(prepareStreamingMarkdown(pipeParagraph)).toBe(pipeParagraph);
+  });
 });

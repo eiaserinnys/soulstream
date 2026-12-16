@@ -100,10 +100,14 @@ function isTableDelimiterLine(line: string): boolean {
   return TABLE_DELIMITER_LINE.test(line);
 }
 
+function isTableBlockLine(line: string): boolean {
+  return /^ {0,3}\|/.test(line);
+}
+
 function trailingTableBlockStart(lines: string[], lastNonBlank: number): number | null {
-  if (!lines[lastNonBlank].includes('|')) return null;
+  if (!isTableBlockLine(lines[lastNonBlank])) return null;
   let index = lastNonBlank;
-  while (index >= 0 && lines[index].includes('|')) index -= 1;
+  while (index >= 0 && isTableBlockLine(lines[index])) index -= 1;
   return index + 1;
 }
 
