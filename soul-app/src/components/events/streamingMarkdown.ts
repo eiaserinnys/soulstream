@@ -9,7 +9,7 @@ type InlineOpener = {
 };
 
 const FENCE_LINE = /^( *)(`{3,}|~{3,})(.*)$/;
-const TABLE_DELIMITER_LINE = /^ {0,3}\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*$/;
+const TABLE_DELIMITER_LINE = /^ {0,3}(?=.*\|)\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
 /**
  * 스트리밍 중인 어시스턴트 글의 끝 문단을 완성문과 같은 마크다운으로 먼저 그리기 위한 보정.
@@ -25,11 +25,13 @@ export function prepareStreamingMarkdown(markdown: string): string {
     lastNonBlank >= 0
     && !fenceState.openAtEnd
     && !fenceState.inFence[lastNonBlank]
-    && isDanglingTableHeader(lines, lastNonBlank)
   ) {
-    lines = lines.slice(0, lastNonBlank);
-    while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
-    fenceState = scanFences(lines);
+    const blockStart = trailingTableBlockStart(lines, lastNonBlank);
+    if (blockStart !== null && !hasCompleteDelimiter(lines, blockStart, lastNonBlank)) {
+      lines = lines.slice(0, blockStart);
+      while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
+      fenceState = scanFences(lines);
+    }
   }
 
   if (fenceState.openAtEnd) return lines.join('\n');
@@ -98,22 +100,18 @@ function isTableDelimiterLine(line: string): boolean {
   return TABLE_DELIMITER_LINE.test(line);
 }
 
-function isTableRowLine(line: string): boolean {
-  const trimmed = line.trim();
-  if (!trimmed.includes('|') || isTableDelimiterLine(line)) return false;
-  return trimmed.startsWith('|') || trimmed.endsWith('|');
+function trailingTableBlockStart(lines: string[], lastNonBlank: number): number | null {
+  if (!lines[lastNonBlank].includes('|')) return null;
+  let index = lastNonBlank;
+  while (index >= 0 && lines[index].includes('|')) index -= 1;
+  return index + 1;
 }
 
-function isDanglingTableHeader(lines: string[], lastNonBlank: number): boolean {
-  if (!isTableRowLine(lines[lastNonBlank])) return false;
-  let index = lastNonBlank;
-  while (index >= 0) {
-    const line = lines[index];
-    if (line.trim() === '' || !line.includes('|')) return true;
-    if (isTableDelimiterLine(line)) return false;
-    index -= 1;
+function hasCompleteDelimiter(lines: string[], blockStart: number, lastNonBlank: number): boolean {
+  for (let index = blockStart; index <= lastNonBlank; index += 1) {
+    if (index < lines.length - 1 && isTableDelimiterLine(lines[index])) return true;
   }
-  return true;
+  return false;
 }
 
 function closeTrailingInlineMarkers(block: string): string {

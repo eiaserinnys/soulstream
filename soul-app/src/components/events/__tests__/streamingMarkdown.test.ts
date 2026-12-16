@@ -21,11 +21,16 @@ describe('prepareStreamingMarkdown', () => {
     expect(prepareStreamingMarkdown(openFence)).toBe(openFence);
   });
 
-  test('구분선 줄이 아직 오지 않은 끝 표 머리 한 줄은 그리지 않는다', () => {
+  test('구분선이 아직 오지 않은 끝 표 블록은 머리부터 통째로 그리지 않는다', () => {
     expect(prepareStreamingMarkdown('설명\n\n| 항목 | 값 |')).toBe('설명');
     expect(prepareStreamingMarkdown('| 항목 | 값 |')).toBe('');
+    expect(prepareStreamingMarkdown('설명\n\n| 항목 | 값 |\n|')).toBe('설명');
+    expect(prepareStreamingMarkdown('설명\n\n| 항목 | 값 |\n| --- | -')).toBe('설명');
+    expect(prepareStreamingMarkdown('| 항목 | 값 |\n| --- | --- |')).toBe('');
+  });
 
-    const withDelimiter = '| 항목 | 값 |\n| --- | --- |';
-    expect(prepareStreamingMarkdown(withDelimiter)).toBe(withDelimiter);
+  test('구분선이 완성된 표는 쓰는 중인 행까지 그대로 둔다', () => {
+    const withShortDelimiter = '| 항목 | 값 |\n|-|-|\n| a | 1 |';
+    expect(prepareStreamingMarkdown(withShortDelimiter)).toBe(withShortDelimiter);
   });
 });
