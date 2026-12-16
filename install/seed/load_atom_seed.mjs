@@ -2,7 +2,7 @@
 // Clean-install atom seed loader.
 //
 // Loads the approved public seed (install/seed/atom-seed.json) into a freshly
-// installed atom instance through the password-login HTTP contract. The three
+// installed atom instance through the service login with a legacy password fallback. The three
 // local state files live in stateDir and make every step resumable:
 //
 //   .atom-seed-state.json      (0600) install_id, phase, seed sha256, key map
@@ -15,12 +15,13 @@
 //
 // CLI:
 //   node install/seed/load_atom_seed.mjs --atom-url <url> \
-//     --password-file <path> --state-dir <dir> [--seed <path>] [--lang <language>]
+//     [--bearer-file <path>] --password-file <path> --state-dir <dir> [--seed <path>] [--lang <language>]
 //
-// HTTP rules: one password login per run; a single re-login plus a restart of
+// HTTP rules: one login per run; a single re-login plus a restart of
 // the state machine when any request answers 401; abort on 403, 429, 5xx,
 // network errors and lost responses (a response body that cannot be read).
-// Passwords, cookies and response bodies are never printed.
+// The bearer comes from --bearer-file or AUTH_BEARER_TOKEN.
+// Bearers, passwords, cookies and response bodies are never printed.
 
 import { createHash, randomUUID as defaultRandomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -213,6 +214,7 @@ function readJsonFile(file, label) {
 class SeedEngine {
   constructor(options) {
     this.atomUrl = options.atomUrl.replace(/\/+$/, '');
+    this.bearer = options.bearer;
     this.password = options.password;
     this.lang = options.lang;
     this.seedBytes = options.seedBytes;
@@ -227,27 +229,30 @@ class SeedEngine {
   }
 
   async login() {
-    const pathName = '/api/auth/password-login';
-    let response;
-    try {
-      response = await this.fetchImpl(`${this.atomUrl}${pathName}`, {
-        method: 'POST',
+    let pathName = '/api/auth/service-login';
+    const post = async (options) => {
+      try {
+        const response = await this.fetchImpl(`${this.atomUrl}${pathName}`, {
+          method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...options,
+        });
+        await response.text();
+        return response;
+      } catch {
+        throw new SeedLoadError('login', 'POST', pathName, 'network');
+      }
+    };
+    let response = await post({ headers: { authorization: `Bearer ${this.bearer}` } });
+    if (response.status === 404) {
+      pathName = '/api/auth/password-login';
+      response = await post({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ password: this.password }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-    } catch {
-      throw new SeedLoadError('login', 'POST', pathName, 'network');
-    }
-    try {
-      await response.text();
-    } catch {
-      throw new SeedLoadError('login', 'POST', pathName, 'network');
     }
     if (response.status !== 200) throw new SeedLoadError('login', 'POST', pathName, response.status);
     const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
     const auth = cookies.find((line) => line.startsWith('atom_auth='));
-    if (!auth) throw new SeedLoadError('login', 'POST', pathName, 'local', 'password-login response has no atom_auth cookie');
+    if (!auth) throw new SeedLoadError('login', 'POST', pathName, 'local', 'login response has no atom_auth cookie');
     const end = auth.indexOf(';');
     this.cookie = end === -1 ? auth : auth.slice(0, end);
   }
@@ -630,6 +635,7 @@ class SeedEngine {
 export async function loadAtomSeed({
   atomUrl,
   password,
+  bearer,
   stateDir,
   seedPath = defaultSeedPath,
   lang = 'ko',
@@ -637,6 +643,7 @@ export async function loadAtomSeed({
   randomUUID = defaultRandomUUID,
 }) {
   if (typeof atomUrl !== 'string' || atomUrl.length === 0) throw new Error('atomUrl is required');
+  if (!bearer) throw new Error('service bearer is required');
   if (typeof password !== 'string') throw new Error('password is required');
   if (typeof stateDir !== 'string' || stateDir.length === 0) throw new Error('stateDir is required');
 
@@ -650,7 +657,7 @@ export async function loadAtomSeed({
   }
   fs.mkdirSync(stateDir, { recursive: true });
 
-  const engine = new SeedEngine({ atomUrl, password, stateDir, seedBytes, seed, lang, fetchImpl, randomUUID });
+  const engine = new SeedEngine({ atomUrl, password, bearer, stateDir, seedBytes, seed, lang, fetchImpl, randomUUID });
   await engine.login();
   let relogged = false;
   for (;;) {
@@ -676,6 +683,9 @@ function parseCliArgs(argv) {
     const value = argv[index + 1];
     if (arg === '--atom-url' && value !== undefined) {
       options.atomUrl = value;
+      index += 1;
+    } else if (arg === '--bearer-file' && value !== undefined) {
+      options.bearerFile = value;
       index += 1;
     } else if (arg === '--password-file' && value !== undefined) {
       options.passwordFile = value;
@@ -720,6 +730,7 @@ async function main(argv) {
     const result = await loadAtomSeed({
       atomUrl: options.atomUrl,
       password,
+      bearer: options.bearerFile ? fs.readFileSync(options.bearerFile, 'utf8').trim() : process.env.AUTH_BEARER_TOKEN,
       stateDir: options.stateDir,
       seedPath: options.seedPath,
       lang: options.lang,

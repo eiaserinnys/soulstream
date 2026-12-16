@@ -48,7 +48,7 @@ test('partial translations validate by key, chunk, title and placeholder multise
 test('Korean uses identical seed bytes and an unknown language stops before Atom', async () => {
   assert.deepEqual(readLocalizedSeed(defaultSeedPath, 'ko').bytes, bytes);
   const stateDir = mkdtempSync(join(tmpdir(), 'seed-lang-'));
-  const options = { stateDir, atomUrl: 'http://127.0.0.1:9', password: 'test', fetchImpl: () => assert.fail('unexpected Atom request') };
+  const options = { stateDir, atomUrl: 'http://127.0.0.1:9', password: 'test', bearer: 'fixture', fetchImpl: () => assert.fail('unexpected Atom request') };
   try {
     await assert.rejects(loadAtomSeed({ ...options, lang: 'xx' }), /Unknown installation language "xx"/);
     writeFileSync(join(stateDir, '.atom-seed-state.json'), JSON.stringify({ phase: 'completed', lang: 'en' }));
@@ -63,11 +63,11 @@ test('the loader hashes and keeps the same bytes that it sends for seed creation
   try {
     const requests = [];
     const options = {
-      atomUrl: 'http://127.0.0.1:9', password: 'test',
+      atomUrl: 'http://127.0.0.1:9', password: 'test', bearer: 'fixture',
       fetchImpl: async (url, init) => {
         const path = new URL(url).pathname;
         requests.push({ path, body: init.body });
-        if (path === '/api/auth/password-login') return Response.json({}, { headers: { 'set-cookie': 'atom_auth=fixture' } });
+        if (path === '/api/auth/service-login') return Response.json({}, { headers: { 'set-cookie': 'atom_auth=fixture' } });
         if (path === '/tree') return Response.json([]);
         return Response.json({}, { status: 503 });
       },

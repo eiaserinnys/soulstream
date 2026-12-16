@@ -260,7 +260,7 @@ exec "$FAKE_BIN_CURL" "\${args[@]}"` })),
 test('every allowed value reaches the three files, the atom login, the seed loader and the dashboard login unchanged', async () => {
   for (const value of ALLOWED) {
     const t = setup();
-    const atom = await startFakeAtom({ keys: {}, password: value, secret: API_KEY });
+    const atom = await startFakeAtom({ keys: {}, serviceStatus: 404, password: value, secret: API_KEY });
     const orch = await startFakeOrch(value);
     try {
       const pwFile = t.passwordFile(value);
@@ -280,6 +280,7 @@ printf 'orch=%s\\n' "$(read_env_value "$ROOT/.env.orch" DASHBOARD_ADMIN_PASSWORD
       same(t.read(t.dir, 'read-back'), `orch=${value}\n`, 'read_env_value');
       assert.equal(statSync(join(t.root, '.admin-password')).mode & 0o777, 0o600);
       // The fakes answer 401 to any other password, so reaching the last step already proves the login bodies.
+      assert.equal(atom.requests.filter(r => r.path === '/api/auth/service-login').length, 1);
       const atomLogin = atom.requests.find((request) => request.path === '/api/auth/password-login');
       same(JSON.parse(atomLogin.body).password, value, 'atom login body');
       const orchLogin = orch.requests.find((request) => request.path === '/api/auth/password-login');
@@ -289,7 +290,8 @@ printf 'orch=%s\\n' "$(read_env_value "$ROOT/.env.orch" DASHBOARD_ADMIN_PASSWORD
       assert.deepEqual(JSON.parse(jobRequests[0].body), dailyReviewWrite('folder-work-1').body);
       // The seed loader sends the password file's content in its own login.
       // Asynchronous, so this process can answer the loader's request.
-      await runBash('exec node "$@"', [resolve('install/seed/load_atom_seed.mjs'), '--atom-url', atom.url, '--password-file', join(t.root, '.admin-password'), '--state-dir', join(t.dir, 'seed-state')], { env: t.env() });
+      await runBash('exec node "$@"', [resolve('install/seed/load_atom_seed.mjs'), '--atom-url', atom.url, '--password-file', join(t.root, '.admin-password'), '--state-dir', join(t.dir, 'seed-state')], { env: { ...t.env(), AUTH_BEARER_TOKEN: 'test-bearer' } });
+      assert.equal(atom.requests.filter(r => r.path === '/api/auth/service-login').length, 2);
       const loaderLogins = atom.requests.filter((request) => request.path === '/api/auth/password-login');
       assert.ok(loaderLogins.length >= 2, 'the loader did not log in');
       same(JSON.parse(loaderLogins[loaderLogins.length - 1].body).password, value, 'seed loader login body');
@@ -760,7 +762,7 @@ test('with tracing on, no step of the install writes a secret to the log, the ou
   const S = { admin: 'SynthAdmin$Pass91a', db: 'SynthDbPass77a2d0', bearer: 'SynthBearer88b3e1', jwt: 'SynthJwt66c4f2', atomJwt: 'SynthAtomJwt55d5a3', atomKey: 'SynthAtomKey44e6b4' };
   for (const source of ['file', 'keep', 'generated_silent']) {
     const t = setup();
-    const atom = await startFakeAtom({ keys: {}, password: S.admin, secret: S.atomKey });
+    const atom = await startFakeAtom({ keys: {}, serviceStatus: source === 'generated_silent' ? 404 : 200, password: S.admin, secret: S.atomKey });
     try {
       writeFileSync(join(t.root, '.env.orch'), `DATABASE_URL=postgresql://soulstream:${S.db}@127.0.0.1:5432/soulstream\nAUTH_BEARER_TOKEN=${S.bearer}\nJWT_SECRET=${S.jwt}\n`);
       writeFileSync(join(t.atomRoot, '.env'), `JWT_SECRET=${S.atomJwt}\n`);

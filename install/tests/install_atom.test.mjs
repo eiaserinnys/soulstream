@@ -246,12 +246,12 @@ WantedBy=multi-user.target
 });
 
 // API key step against the fake atom server.
-async function issueKey({ storedKey, keys = {}, secret = 'issued-key_abcdef0123456789' }) {
+async function issueKey({ serviceStatus, storedKey, keys = {}, secret = 'issued-key_abcdef0123456789' }) {
   const t = setup({ apiKey: storedKey });
   writeFileSync(join(t.root, '.admin-password'), '  admin-password-for-key  \n');
-  const server = await startFakeAtom({ keys, password: 'admin-password-for-key', secret });
+  const server = await startFakeAtom({ serviceStatus, keys, password: 'admin-password-for-key', secret });
   try {
-    const result = await t.run('ATOM_URL=$FAKE_ATOM_URL\nissue_atom_api_key "$ROOT"\n', { FAKE_ATOM_URL: server.url });
+    const result = await t.run('BEARER=test-bearer\nATOM_URL=$FAKE_ATOM_URL\nissue_atom_api_key "$ROOT"\n', { FAKE_ATOM_URL: server.url });
     const keyPath = join(t.root, '.atom-api-key');
     return { t, result, requests: server.requests.map((r) => ({ ...r })), key: existsSync(keyPath) ? readFileSync(keyPath, 'utf8') : null, keyPath, leftovers: readdirSync(t.fake.tmp).concat(readdirSync(t.root).filter((name) => name.startsWith('.atom-api-key.'))) };
   } finally { await server.close(); }
@@ -273,8 +273,8 @@ test('a rejected stored key is replaced by a new key after login and verificatio
   const { t, result, requests, key, keyPath, leftovers } = await issueKey({ storedKey: 'stored-key-1', keys: { 'stored-key-1': 401 } });
   try {
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(calls(requests), ['GET /api/tree/outline', 'POST /api/auth/password-login', 'POST /api/config/agents', 'GET /api/tree/outline']);
-    assert.deepEqual(JSON.parse(requests[1].body), { password: 'admin-password-for-key' });
+    assert.deepEqual(calls(requests), ['GET /api/tree/outline', 'POST /api/auth/service-login', 'POST /api/config/agents', 'GET /api/tree/outline']);
+    assert.equal(requests[1].authorization, 'Bearer test-bearer');
     assert.equal(requests[3].apiKey, 'issued-key_abcdef0123456789');
     assert.equal(key, 'issued-key_abcdef0123456789\n');
     assert.equal(statSync(keyPath).mode & 0o777, 0o600);
@@ -296,7 +296,8 @@ test('a missing key file issues a write-scoped key for a Soulstream agent', asyn
   const { t, result, requests, key, leftovers } = await issueKey({ storedKey: null });
   try {
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(calls(requests), ['POST /api/auth/password-login', 'POST /api/config/agents', 'GET /api/tree/outline']);
+    assert.deepEqual(calls(requests), ['POST /api/auth/service-login', 'POST /api/config/agents', 'GET /api/tree/outline']);
+    assert.equal(requests[0].authorization, 'Bearer test-bearer');
     const body = JSON.parse(requests[1].body);
     assert.equal(body.scope, 'write');
     assert.match(body.agent_id, /^soulstream-\d{14}$/);
@@ -323,8 +324,8 @@ test('the seed loader runs with the installer paths and its warnings reach the f
       mkdirSync(join(t.root, 'install', 'seed'), { recursive: true });
       writeFileSync(join(t.root, 'install', 'seed', 'load_atom_seed.mjs'),
         "process.stdout.write('atom seed: preserved\\nWARNING: existing atom tree kept; seed not loaded\\n');\nprocess.exitCode = Number(process.env.FAKE_LOADER_EXIT);\n");
-      const result = await t.run("parse_args --backends codex\nATOM_URL=http://127.0.0.1:9\nrun_step 'Loading atom instructions' load_atom_instructions \"$ROOT\"\nfinish_message \"$ROOT\"\n", { FAKE_LOADER_EXIT: exit });
-      assert.match(t.fake.argv(), new RegExp(`== node\n${t.root}/install/seed/load_atom_seed\\.mjs\n--atom-url\nhttp://127\\.0\\.0\\.1:9\n--password-file\n${t.root}/\\.admin-password\n--state-dir\n${t.root}/config\n--lang\nko\n`));
+      const result = await t.run("parse_args --backends codex\nBEARER=test-bearer\nATOM_URL=http://127.0.0.1:9\nrun_step 'Loading atom instructions' load_atom_instructions \"$ROOT\"\nfinish_message \"$ROOT\"\n", { FAKE_LOADER_EXIT: exit });
+      assert.match(t.fake.argv(), new RegExp(`== node\n${t.root}/install/seed/load_atom_seed\\.mjs\n--atom-url\nhttp://127\\.0\\.0\\.1:9\n--bearer-file\n[^\n]+\n--password-file\n${t.root}/\\.admin-password\n--state-dir\n${t.root}/config\n--lang\nko\n`));
       assert.match(t.log(), /^atom seed: preserved$/m);
       if (exit === '0') {
         assert.equal(result.status, 0, result.stderr);
@@ -383,7 +384,7 @@ finish_message "$ROOT"
     assert.ok(t.read(t.atomRoot, '.env').includes(`soulstream:${secrets.db}@`));
     assert.ok(t.read(t.atomRoot, '.env').includes(`DASHBOARD_ADMIN_PASSWORD=${secrets.admin}`));
     assert.equal(env(join(t.root, '.env.orch')).ATOM_API_KEY, secrets.newKey);
-    assert.deepEqual(calls(server.requests), ['GET /api/tree/outline', 'POST /api/auth/password-login', 'POST /api/config/agents', 'GET /api/tree/outline']);
+    assert.deepEqual(calls(server.requests), ['GET /api/tree/outline', 'POST /api/auth/service-login', 'POST /api/config/agents', 'GET /api/tree/outline']);
     const argv = t.fake.argv();
     assert.match(argv, new RegExp(`== tailscale\nup\n--auth-key=file:${tsKey}\n`));
     assert.match(argv, /== createdb\n-O\nsoulstream\nsoulstream\n[^]*== createdb\n-O\nsoulstream\natom\n/);
@@ -464,3 +465,21 @@ test('render_config stops when the checkout has no skill script bundle', async (
     assert.match(result.stderr, /Missing bundled skill scripts/);
   } finally { t.cleanup(); }
 });
+
+for (const serviceStatus of [404, 401, 503]) {
+  test('Linux Atom login HTTP ' + serviceStatus, async () => {
+    const { t, result, requests, key } = await issueKey({ serviceStatus, storedKey: null });
+    try {
+      const expected = ['POST /api/auth/service-login'];
+      if (serviceStatus === 404) {
+        expected.push('POST /api/auth/password-login', 'POST /api/config/agents', 'GET /api/tree/outline');
+        assert.equal(result.status, 0, result.stderr);
+        assert.ok(key);
+      } else {
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr + t.log(), /login failed/);
+      }
+      assert.deepEqual(calls(requests), expected);
+    } finally { t.cleanup(); }
+  });
+}
