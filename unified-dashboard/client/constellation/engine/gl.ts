@@ -53,6 +53,19 @@ export class Program {
   }
 }
 
+export type Preparation = Generator<void, void>[];
+
+const batches = new WeakMap<WebGL2RenderingContext, Program[]>();
+
+export function collectPrograms<T>(gl: WebGL2RenderingContext, programs: Program[], build: () => T): T {
+  batches.set(gl, programs);
+  try {
+    return build();
+  } finally {
+    batches.delete(gl);
+  }
+}
+
 export function createProgram(
   gl: WebGL2RenderingContext,
   fragment: string,
@@ -68,13 +81,24 @@ export function createProgram(
     if (!shader) throw new Error("shader");
     gl.shaderSource(shader, HEADER + source);
     gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`${gl.getShaderInfoLog(shader) ?? "shader"} :: ${source.slice(0, 48).replace(/\s+/g, " ")}`);
     gl.attachShader(program, shader);
     gl.deleteShader(shader);
   }
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link");
-  const uniforms: Uniforms = {};
+  const result = new Program(gl, program, {});
+  const batch = batches.get(gl);
+  if (batch) batch.push(result);
+  else finishProgram(gl, result);
+  return result;
+}
+
+export function finishProgram(gl: WebGL2RenderingContext, { raw: program, uniforms }: Program): void {
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    for (const shader of gl.getAttachedShaders(program) ?? []) {
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "shader");
+    }
+    throw new Error(gl.getProgramInfoLog(program) ?? "link");
+  }
   const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
   for (let i = 0; i < count; i++) {
     const name = gl.getActiveUniform(program, i)?.name;
@@ -82,7 +106,6 @@ export function createProgram(
     const location = gl.getUniformLocation(program, name);
     if (location) uniforms[name] = location;
   }
-  return new Program(gl, program, uniforms);
 }
 
 export interface Mesh {
@@ -150,8 +173,12 @@ export function target(gl: WebGL2RenderingContext, dest: RenderTarget | null, so
 
 export const screenQuad = (gl: WebGL2RenderingContext) => gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-export function buildNoiseTexture(gl: WebGL2RenderingContext, random: () => number): WebGLTexture | null {
-  const data = Uint8Array.from({ length: 64 ** 3 }, () => random() * 256);
+export function* buildNoiseTexture(gl: WebGL2RenderingContext, random: () => number): Generator<void, WebGLTexture | null> {
+  const data = new Uint8Array(64 ** 3);
+  for (let i = 0; i < data.length; i++) {
+    if (i % 8192 === 0) yield;
+    data[i] = random() * 256;
+  }
   const tex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_3D, tex);

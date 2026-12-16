@@ -1,4 +1,4 @@
-import { buildGrainTexture, buildNoiseTexture, createProgram, type UniformFrame } from "./gl";
+import { buildGrainTexture, buildNoiseTexture, collectPrograms, finishProgram, type Preparation, type Program, createProgram, type UniformFrame } from "./gl";
 import { GRAIN_FRAGMENT } from "./glsl";
 import { ZERO } from "./math";
 import { SeededRandom } from "./random";
@@ -23,8 +23,13 @@ export class ConstellationRenderer {
   private readonly dust;
   private readonly hole;
   private readonly eruption;
-  private noise: WebGLTexture | null;
-  private grain: WebGLTexture | null;
+  private readonly jobs: Preparation = [];
+  private readonly programs: Program[] = [];
+  private grainProgram: Program | null;
+  private timer = 0;
+  private poll = 0;
+  private noise: WebGLTexture | null = null;
+  private grain: WebGLTexture | null = null;
   private width = 0;
   private height = 0;
   dpr = 1;
@@ -39,9 +44,62 @@ export class ConstellationRenderer {
     if (!gl) throw new Error("WebGL 2 unavailable");
     this.gl = gl;
     this.canvas = canvas;
-    this.post = createPost(gl);
     const random = new SeededRandom();
-    this.noise = buildNoiseTexture(gl, () => random.next());
+    this.jobs.push(this.generateNoise(random));
+    const layers = collectPrograms(gl, this.programs, () => {
+      const post = createPost(gl);
+      const grainProgram = createProgram(gl, GRAIN_FRAGMENT);
+      const distant = createDistant(gl, this.jobs, random);
+      const galaxy = createGalaxy(gl, this.jobs, random, distant);
+      const solar = createSolar(gl);
+      const dust = createStardust(gl, this.jobs, random);
+      const hole = createBlackHole(gl);
+      const eruption = createEruption(gl, galaxy.matter);
+      return { post, grainProgram, distant, galaxy, solar, dust, hole, eruption };
+    });
+    this.post = layers.post;
+    this.grainProgram = layers.grainProgram;
+    this.distant = layers.distant;
+    this.galaxy = layers.galaxy;
+    this.solar = layers.solar;
+    this.dust = layers.dust;
+    this.hole = layers.hole;
+    this.eruption = layers.eruption;
+  }
+
+  private *generateNoise(random: SeededRandom) {
+    this.noise = yield* buildNoiseTexture(this.gl, () => random.next());
+  }
+
+  prepare(ready: () => void, fail: (error: unknown) => void, budget = 8): void {
+    const gl = this.gl;
+    const parallel = gl.getExtension("KHR_parallel_shader_compile");
+    const advance = () => {
+      try {
+        const deadline = performance.now() + budget;
+        while (this.jobs.length) {
+          if (this.jobs[0]!.next().done) this.jobs.shift();
+          if (performance.now() >= deadline) {
+            this.timer = window.setTimeout(advance, 0);
+            return;
+          }
+        }
+        if (parallel && this.programs.some(({ raw }) => !gl.getProgramParameter(raw, parallel.COMPLETION_STATUS_KHR))) {
+          this.poll = requestAnimationFrame(advance);
+          return;
+        }
+        for (const program of this.programs) finishProgram(gl, program);
+        this.programs.length = 0;
+        this.buildGrain();
+        ready();
+      } catch (error) {
+        fail(error);
+      }
+    };
+    advance();
+  }
+
+  private buildGrain(): void {
     const buildFrame = this.uniforms({
       width: 1024,
       height: 1024,
@@ -69,15 +127,9 @@ export class ConstellationRenderer {
       reduced: false,
       haze: 1,
     });
-    const grainProgram = createProgram(gl, GRAIN_FRAGMENT);
-    this.grain = buildGrainTexture(gl, grainProgram, buildFrame);
-    grainProgram.dispose();
-    this.distant = createDistant(gl, random);
-    this.galaxy = createGalaxy(gl, random, this.distant);
-    this.solar = createSolar(gl);
-    this.dust = createStardust(gl, random);
-    this.hole = createBlackHole(gl);
-    this.eruption = createEruption(gl, this.galaxy.matter);
+    this.grain = buildGrainTexture(this.gl, this.grainProgram!, buildFrame);
+    this.grainProgram!.dispose();
+    this.grainProgram = null;
   }
 
   resize(width: number, height: number): void {
@@ -103,6 +155,10 @@ export class ConstellationRenderer {
 
   dispose(fence: WebGLSync | null = null): void {
     const gl = this.gl;
+    window.clearTimeout(this.timer);
+    cancelAnimationFrame(this.poll);
+    this.jobs.length = 0;
+    this.grainProgram?.dispose();
     if (fence) gl.deleteSync(fence);
     this.eruption.dispose();
     this.hole.dispose();

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const renderer = vi.hoisted(() => ({ draws: 0, instances: [] as unknown[] }));
+const renderer = vi.hoisted(() => ({ defer: false, flight: false, draws: 0, instances: [] as unknown[] }));
 
 vi.mock("./renderer", () => ({
   ConstellationRenderer: class {
@@ -21,7 +21,8 @@ vi.mock("./renderer", () => ({
       renderer.instances.push(this);
     }
     resize() {}
-    draw() {}
+    prepare(ready: () => void) { if (renderer.defer) requestAnimationFrame(ready); else ready(); }
+    draw(frame: { selected: number; warpSpeed: number }) { renderer.flight ||= frame.selected === 0 && frame.warpSpeed > 0; }
     dispose() {}
   },
 }));
@@ -113,6 +114,8 @@ beforeEach(() => {
   camera = null;
   hosts = [];
   renderer.draws = 0;
+  renderer.defer = false;
+  renderer.flight = false;
   renderer.instances = [];
   for (const [name, value] of Object.entries({ tick: 6, key: 10, node: 3, lock: 140, interval: 900, flash: 140, star: 18, planet: 9 })) {
     document.documentElement.style.setProperty(`--ar-${name}`, String(value));
@@ -250,4 +253,27 @@ describe("ConstellationEngine 정지", () => {
     engine.dispose();
     expect(hud.querySelectorAll(".lbl.orb")).toHaveLength(0);
   });
+});
+
+it("준비 중 갱신하고 고른 카드로 첫 그림부터 비행한다", () => {
+  renderer.defer = true;
+  const { engine } = create();
+  engine.update({ systems: [system()], reconnect: true });
+  engine.select("card-a");
+  step();
+  expect(renderer.draws).toBe(0);
+  step(4);
+  expect(renderer.flight).toBe(true);
+  engine.dispose();
+});
+
+it("준비 중 닫으면 늦은 완료가 렌더러를 되살리지 않는다", () => {
+  renderer.defer = true;
+  const { engine } = create();
+  engine.dispose();
+  const count = renderer.instances.length;
+  step(4);
+  expect(renderer.instances).toHaveLength(count);
+  expect(renderer.draws).toBe(0);
+  expect(frames).toHaveLength(0);
 });
