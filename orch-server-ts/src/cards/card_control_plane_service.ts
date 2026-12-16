@@ -1,3 +1,6 @@
+import { readCardExecutionRegistration, type CardExecutionRequest } from "./card_execution_service.js";
+import { readCardReminderFacts } from "./card_status_reminder_repository.js";
+import { hasLiveWork } from "./card_status_reminder.js";
 import {readFolderPolicy} from "../board/folder_policy.js";
 import { cardNowHistoryPage } from "./card_now_history.js";
 import { readRemainingCardDecision } from './card_remaining_evidence_reader.js';
@@ -95,6 +98,7 @@ import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyT
 import { parseVerificationWakeAt, verificationWaitNow } from "./card_verification_wait.js";
 import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConflict, invalidCard } from "./card_assignee.js";
 
+export class StaleCardExecutionAttemptError extends Error { constructor(){super("Stale execution attempt");} }
 export type CardMutationParams = CardActorParams & { cardId: string; expectedVersion?: number; idempotencyKey?: string | null; reason?: string | null };
 class CardNowUnchanged extends Error {
   constructor(readonly folderId:string) { super(); }
@@ -362,12 +366,48 @@ export class CardControlPlaneService {
     return {...result,snapshot:(await this.repo.getMutationSnapshot(params.folderId,"card",params.cardId))!};
   }
   /** Records the requesting side's execution evidence; it is not an assignee session's declaration. */
-  async recordExecution(params:CardMutationParams & {requestId:string;sessionId:string;execution?:CardWorkExecution}) {
+  async recordExecution(params:CardMutationParams & {attemptId?:string;requestId:string;sessionId:string;execution?:CardWorkExecution}) {
     return this.mutateCard(params,"execute_card",{request_id:params.requestId,session_id:params.sessionId,execution:params.execution},async(sql,card,eventId)=>{
+      if(params.attemptId!==undefined){
+        const pending=await sql`SELECT id FROM card_execution_requests WHERE id=${params.requestId}
+          AND card_id=${card.id} AND session_id=${params.sessionId} AND attempt_id=${params.attemptId} AND state='pending' FOR UPDATE`;
+        if(!pending.length)throw new StaleCardExecutionAttemptError();
+      }
       await this.serverDecision(sql,card,{...params,type:'CONFIRM_EXECUTION'},params,eventId);
+      if(params.attemptId!==undefined && params.execution){
+        await sql`UPDATE card_execution_requests SET state='succeeded',execution=${sql.json(params.execution)},
+          result_state=COALESCE(result_state,'started'),updated_at=NOW()
+          WHERE id=${params.requestId} AND attempt_id=${params.attemptId} AND state='pending'`;
+      }
     });
   }
-  async setCardStatus(params: CardMutationParams & { status: CardStatus; blockedKind?: CardRow["blocked_kind"]; blockedDetail?: string | null; wakeAt?: string; waitingFor?: string; verificationCondition?: CardVerificationCondition; report?: string; outcome?: string }) {
+  async expirePendingRequests(now:number,warn:(message:string)=>void) {
+    const cutoff=new Date(now-600000);
+    const rows=await this.repoSql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE state='pending' AND updated_at<=${cutoff}`;
+    for(const row of rows){
+      try{
+        const candidate=await this.repoSql.begin(async sql=>{
+          const card=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${row.card_id} FOR UPDATE`)[0];
+          if(!card || card.assignee_kind==="human")return;
+          const facts=(await readCardReminderFacts(sql,now,undefined,card.id))[0];
+          if(facts && !hasLiveWork({...facts,pendingExecution:false}) && (!card.assignee_session_id || card.assignee_session_id===row.session_id))
+            return facts;
+          await this.expireAttempt(sql,row,cutoff);
+        });
+        if(candidate)await this.setCardStatus({actorKind:"system",actorSessionId:null,cardId:row.card_id,
+          expectedVersion:candidate.cardVersion,status:"blocked",blockedKind:"no_report",
+          blockedDetail:"실행 시작이 10분 안에 확인되지 않아 중단되었습니다.",liveness:{root:candidate.rootSessionId,now,row}});
+      }catch(error){if(!(error instanceof StaleCardExecutionAttemptError))warn(`expiry ${row.id}: ${String(error)}`);}
+    }
+  }
+  private async expireAttempt(sql:RepositorySql,row:CardExecutionRequest,cutoff:Date){
+    const locked=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE id=${row.id}
+      AND attempt_id=${row.attempt_id} AND state='pending' AND updated_at<=${cutoff} FOR UPDATE`)[0];
+    if(!locked || await readCardExecutionRegistration(sql,locked))throw new StaleCardExecutionAttemptError();
+    await sql`UPDATE card_execution_requests SET state='failed',error='실행 시작 시간이 초과되었습니다.',updated_at=NOW()
+      WHERE id=${row.id} AND attempt_id=${row.attempt_id} AND state='pending'`;
+  }
+  async setCardStatus(params: CardMutationParams & { liveness?:{now:number;root:string;row?:CardExecutionRequest}; status: CardStatus; blockedKind?: CardRow["blocked_kind"]; blockedDetail?: string | null; wakeAt?: string; waitingFor?: string; verificationCondition?: CardVerificationCondition; report?: string; outcome?: string }) {
     // 재시도 비교가 시간대 표기 차이로 깨지지 않도록 페이로드에 넣기 전에 정규화한다.
     // 지금보다 뒤인지와 7일 이내인지는 상태를 확정하는 트랜잭션 안에서 따진다.
     const wakeAt = params.wakeAt === undefined ? null : parseVerificationWakeAt(params.wakeAt);
@@ -387,6 +427,12 @@ export class CardControlPlaneService {
       ...(condition ? { verification_condition: condition } : {}),
       ...(reportCommentId===null?{}:{report_comment_id:reportCommentId}),
     },async (sql,card,eventId,payload) => {
+      if(params.liveness){
+        const {now,root,row}=params.liveness;
+        if(row)await this.expireAttempt(sql,row,new Date(now-600000));
+        const facts=(await readCardReminderFacts(sql,now,undefined,card.id))[0];
+        if(!facts || facts.rootSessionId!==root || hasLiveWork(facts))throw new StaleCardExecutionAttemptError();
+      }
       if (params.actorKind==='agent' && params.actorSessionId!==null && params.actorSessionId===card.assignee_session_id
         && (params.status==='review' || params.status==='supervisor_review' || params.status==='done'))
         assertFollowupReported(card.items ?? [],await readLastUserInstructionTx(sql,card.id),params.status==='done'?'done':'review');
@@ -1004,6 +1050,17 @@ export class CardControlPlaneService {
   }
   private async patchDecisionWrites(sql:RepositorySql,card:CardRow,writes:DecodedCardWrite[],params:FolderActorParams,eventId:number|null,outcome?:string) {
     for(const write of writes.filter(write=>write.kind==='card'))await this.patchDecided(sql,card,write,params,eventId,outcome);
+    // Ordinary, bulk and merge-source status writes all pass here with the card locked.
+    const status=[...writes].reverse().find(write=>write.kind==="card" && write.fields.status!==undefined)?.fields.status;
+    if(!status || !(status==="done" || status==="cancelled" || card.status==="running" && status!=="running"))return;
+    const pending=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='pending' FOR UPDATE`)[0];
+    if(pending){
+      const proof=status==="cancelled"?null:await readCardExecutionRegistration(sql,pending);
+      if(proof)await sql`UPDATE card_execution_requests SET state='succeeded',execution=${sql.json(proof)},result_state=COALESCE(result_state,'started'),updated_at=NOW()
+        WHERE id=${pending.id} AND attempt_id=${pending.attempt_id} AND state='pending'`;
+      else await sql`UPDATE card_execution_requests SET state='failed',error='카드 상태 변경으로 대기 중인 실행 요청을 종료했습니다.',updated_at=NOW()
+        WHERE id=${pending.id} AND attempt_id=${pending.attempt_id} AND state='pending'`;
+    }
   }
   private async lockFolder(sql:RepositorySql,folderId:string) {
     const rows=await sql`SELECT id FROM folders WHERE id=${folderId} FOR UPDATE`;

@@ -44,6 +44,97 @@ describe("user card execution transport",()=>{
   const agentInput=(id:string,key:string,expectedVersion=1,sessionId="agent-caller")=>({...agentActor,actorSessionId:sessionId,cardId:id,expectedVersion,idempotencyKey:key});
   const llmActor={actorKind:"llm" as const,actorSessionId:null,actorUserId:null};
   const llmInput=(id:string,key:string)=>({...llmActor,cardId:id,expectedVersion:1,idempotencyKey:key});
+  it("keeps linkage pending and rejects old proof after retry",async()=>{
+    const f=await fixture("pending"), args=input(f.cardId,"fence");
+    const first=await f.service.execute(args);
+    const request=async()=> (await h.sql`SELECT * FROM card_execution_requests WHERE card_id=${f.cardId}`)[0]!;
+    const a=await request();
+    expect(a.state).toBe("pending");
+    await f.service.execute(input(f.cardId,"fence-alias"));
+    expect((await request()).attempt_id).toBe(a.attempt_id);
+    await h.sql`UPDATE card_execution_requests SET state='failed' WHERE id=${a.id}`;
+    f.ensure.mockImplementationOnce(async()=>{throw new PendingNodeCommandTimeoutError({commandType:"create_session",requestId:"timeout",timeoutMs:1})});
+    await f.service.execute(args);
+    const b=await request();
+    expect(b.attempt_id).not.toBe(a.attempt_id);
+    for(const execution of [undefined,f.proof]){
+      await expect(cards.recordExecution({...actor,cardId:f.cardId,sessionId:first.execution.sessionId,requestId:a.id,attemptId:a.attempt_id,execution})).rejects.toThrow(/stale/i);
+    }
+    expect(await request()).toEqual(b);
+    await recordWorkReceipt(h,a.session_id,"running",f.proof);
+    await f.service.observe(f.cardId,a.id,actor);
+    expect((await request()).state).toBe("succeeded");
+  });
+  it("expires a lost launch only at ten minutes and fences the earlier expiry on retry",async()=>{
+    const f=await fixture("pending"), args=input(f.cardId,"expiry-lost");
+    f.launch.mockResolvedValue(undefined);
+    await f.service.execute(args);
+    await h.sql`UPDATE cards SET status='running' WHERE id=${f.cardId}`;
+    const read=async()=> (await h.sql`SELECT * FROM card_execution_requests WHERE card_id=${f.cardId}`)[0]!;
+    const a=await read(),now=new Date(a.updated_at).getTime();
+    await cards.expirePendingRequests(now+599999,vi.fn());
+    expect(await read()).toEqual(a);
+    await cards.expirePendingRequests(now+600001,vi.fn());
+    expect((await read()).state).toBe("failed");
+    expect((await cards.getCard(f.cardId))!.card).toMatchObject({status:"blocked",blocked_kind:"no_report"});
+    await f.service.execute(args);
+    const b=await read();
+    expect(b.attempt_id).not.toEqual(a.attempt_id);
+    expect(b.state).toBe("pending");
+    await h.sql`UPDATE cards SET status='running',blocked_kind=NULL WHERE id=${f.cardId}`;
+    await expect(cards.setCardStatus({...actor,cardId:f.cardId,status:"blocked",blockedKind:"no_report",
+      liveness:{now:now+700000,root:"",row:a as CardExecutionRequest}})).rejects.toThrow(/stale/i);
+    expect(await read()).toEqual(b);
+    expect((await cards.getCard(f.cardId))!.card.status).toBe("running");
+  });
+  it("cancels during launch and rejects late callbacks",async()=>{
+    const f=await fixture("pending");
+    f.launch.mockImplementationOnce(async()=>{
+      await cards.setCardStatus({...actor,cardId:f.cardId,status:"cancelled"});
+      throw new Error("late failure");
+    });
+    await expect(f.service.execute(input(f.cardId,"cancel-launch"))).rejects.toThrow(/late failure/);
+    const a=(await h.sql`SELECT * FROM card_execution_requests WHERE card_id=${f.cardId}`)[0]!;
+    expect(a.state).toBe("failed");
+    for(const execution of [undefined,f.proof])await expect(cards.recordExecution({...actor,cardId:f.cardId,
+      sessionId:a.session_id,requestId:a.id,attemptId:a.attempt_id,execution})).rejects.toThrow(/stale/i);
+    expect((await cards.getCard(f.cardId))!.card).toMatchObject({status:"cancelled",assignee_session_id:null});
+    await cards.setCardStatus({...actor,cardId:f.cardId,status:"todo"});
+  });
+  it.each(["fail","confirmed","ack"])("ignores delayed %s after the same key retries",async kind=>{
+    const delivery=vi.fn(),committed=vi.fn();
+    const f=await fixture("pending",true,{onConfirmedFailureTx:delivery,onConfirmedFailureCommitted:committed});
+    const args=input(f.cardId,"deferred-"+kind);
+    let signal!:()=>void,finish!:()=>void;
+    const entered=new Promise<void>(resolve=>{signal=resolve});
+    const release=new Promise<void>(resolve=>{finish=resolve});
+    f.ensure.mockImplementationOnce(async()=>{
+      signal();
+      await release;
+      if(kind==="fail")throw new Error("late");
+      if(kind==="confirmed")throw new PendingNodeCommandRejectedError({commandType:"create_session",requestId:"late",
+        message:"late",response:{type:"error",status:"error",code:"CREATE_REJECTED",requestId:"late",message:"late"}});
+      return {state:"started",execution:{registrationId:"late",executionCommandId:"late"}};
+    });
+    const first=f.service.execute(args).catch(error=>error);
+    await entered;
+    const read=async()=> (await h.sql`SELECT * FROM card_execution_requests WHERE card_id=${f.cardId}`)[0]!;
+    const a=await read();
+    await cards.expirePendingRequests(Date.now()+610000,vi.fn());
+    f.ensure.mockRejectedValueOnce(new PendingNodeCommandTimeoutError({commandType:"create_session",requestId:"new",timeoutMs:1}));
+    await f.service.execute(args);
+    const b=await read();
+    expect(b.state).toBe("pending");
+    expect(b.attempt_id).not.toBe(a.attempt_id);
+    finish();
+    await first;
+    expect(await read()).toEqual(b);
+    expect(delivery).not.toHaveBeenCalled();
+    expect(committed).not.toHaveBeenCalled();
+    await recordWorkReceipt(h,b.session_id,"running",f.proof);
+    await f.service.observe(f.cardId,b.id,actor);
+    expect(await read()).toMatchObject({state:"succeeded",execution:f.proof,attempt_id:b.attempt_id});
+  });
   it("creates once, links the actual session and replays without another turn",async()=>{
     const f=await fixture();const result=await f.service.execute(input(f.cardId,"success"));
     expect(result.execution.state).toBe("started");expect(result.card.status).toBe("running");

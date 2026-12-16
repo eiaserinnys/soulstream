@@ -116,6 +116,47 @@ describe("durable card status reminders", () => {
     await dispatcher.tick(); await dispatcher.drain();
     await unchanged(id, "running");
   });
+  it.each(["agent","human"])("checks a rootless %s card after ten minutes",async kind=>{
+    const id=await seed();
+    await h.sql`UPDATE cards SET assignee_kind=${kind},assignee_session_id=NULL,status_changed_at=${new Date(now-480000)} WHERE id=${id}`;
+    await tick();
+    await unchanged(id,"running");
+    await tick();
+    await unchanged(id,kind==="agent"?"blocked":"running");
+  });
+  it("blocks a manual interruption on tick",async()=>{
+    const id=await seed("running",undefined,"interrupted","killed");
+    await h.sql`UPDATE sessions SET termination_detail='user_stop' WHERE session_id='root'`;
+    await tick();
+    await unchanged(id,"blocked");
+  });
+  it("wakes then blocks a manual reopen after grace",async()=>{
+    const id=await seed("on_hold");
+    await cards.setCardStatus({...human,cardId:id,status:"running"});
+    now=Date.now()+600000;
+    await consume();
+    await tick();
+    expect(messages).toHaveBeenCalledOnce();
+    await consume();
+    now+=1000;
+    await receipt("root","completed",0);
+    await tick();
+    await unchanged(id,"blocked");
+  });
+  it.each(["request","delivery"])("rechecks a new %s under the card lock",async kind=>{
+    const id=await seed();
+    await consumedStalledTurn(id);
+    const original=repo.reminderFacts.bind(repo);
+    vi.spyOn(repo,"reminderFacts").mockImplementationOnce(async time=>{
+      const facts=await original(time);
+      if(kind==="delivery")await notice(123);
+      else await h.sql`INSERT INTO card_execution_requests(id,idempotency_key,keys,card_id,session_id,mode,target,previous_status)
+        VALUES ('race','race','{}',${id},'root','resume','{}','running')`;
+      return facts;
+    });
+    await tick();
+    expect((await cards.getCard(id))!.card.status).toBe("running");
+  });
   it("blocks a claimed card after the consumed stalled reminder", async () => {
     const id = await seed();
     await consumedStalledTurn(id);

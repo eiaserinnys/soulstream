@@ -340,6 +340,24 @@ describe("card dispatch and session lifecycle", () => {
         expect((await cards.getCard(id))!.card).toMatchObject({ status: 'running', blocked_kind: null });
         expect((await cards.getCard(next))!.card.status).toBe('running');
     });
+    it("ignores a launch rejection after the card version changes", async()=>{
+        launch.mockImplementationOnce(async ({cardId})=>{
+            await h.sql`UPDATE cards SET version=version+1 WHERE id=${cardId}`;
+            throw new Error("late rejection");
+        });
+        const id=await make("late",true);
+        expect((await cards.getCard(id))!.card.status).toBe("running");
+    });
+    it("keeps a limit block if delivery fails", async()=>{
+        const {id,sessionId}=await start();
+        await h.sql`UPDATE sessions SET status='error',termination_reason='limit_hit',termination_event_id=1 WHERE session_id=${sessionId}`;
+        await h.sql`UPDATE cards SET assignee_kind='session',assignee_session_id=${sessionId},assignee_agent_id=NULL,
+          status='blocked',blocked_kind='limit',limit_resume_session_id=${sessionId} WHERE id=${id}`;
+        messages.mockRejectedValueOnce(new Error("delivery failed"));
+        await dispatcher.checkLimits();
+        expect(messages).toHaveBeenCalled();
+        expect((await cards.getCard(id))!.card).toMatchObject({status:"blocked",blocked_kind:"limit"});
+    });
     it("releases a failed creation reservation when the director retries the card", async () => {
         await h.sql`UPDATE system_settings SET value='{"nodeConcurrency":{"default":2}}'`;
         launch.mockRejectedValueOnce(new Error('node rejected create'));
