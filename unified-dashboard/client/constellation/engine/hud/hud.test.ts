@@ -277,7 +277,7 @@ it("궤도 제거 시 연결된 선만 투명해진 뒤 지운다", async () => 
   expect(linked.isConnected).toBe(false);
 });
 
-function detail(count: number) {
+function detail(count: number, moons = false) {
   const style = document.createElement("style");
   style.textContent = readFileSync(import.meta.dirname + "/../../constellation-tokens.css", "utf8");
   host.append(style);
@@ -285,6 +285,10 @@ function detail(count: number) {
   const card = system(...Array(count).fill("메시지"));
   card.sessions[0]!.status = "running";
   card.sessions[1]!.status = "error";
+  if (moons) {
+    card.sessions[0]!.parentId = card.sessions[2]!.id;
+    card.sessions[1]!.parentId = card.sessions[2]!.id;
+  }
   hud.setModels([makeSystem(card)], ["run"]);
   hud.select(0);
   hud.width = 1440;
@@ -323,4 +327,31 @@ it("큰 카드에서 실행 위성만 축소를 면제한다", () => {
   const { hud, running } = detail(61);
   expect(running.frame.classList.contains("minor")).toBe(false);
   expect(hud.orbits.filter(a => a !== running).every(a => a.frame.classList.contains("minor"))).toBe(true);
+});
+
+it("실행 중인 달만 행성 최소 크기로 표시한다", () => {
+  const { hud, running } = detail(3, true);
+  const inactive = hud.orbits.find(a => a.node.session.status === "error")!;
+  expect(running.radius).toBe(hud.metrics.planetRadius + 0.5);
+  expect(inactive.radius).toBe(hud.metrics.key + 0.5);
+});
+
+it("실행 중에는 호 묶음의 회전만 바꾸고 완료하면 실행 클래스와 받침선을 지운다", () => {
+  const { hud, card, running } = detail(3, true);
+  const { frame } = running;
+  expect(frame.classList.contains("running")).toBe(true);
+  const mark = frame.querySelector("g.running-mark")!;
+  expect(mark.querySelector(".running-halo")).toBeTruthy();
+  const observer = new MutationObserver(() => {});
+  observer.observe(frame, { attributes: true, subtree: true });
+  hud.time += 0.3;
+  hud.annotate([]);
+  const writes = observer.takeRecords();
+  observer.disconnect();
+  expect(writes.map(write => write.attributeName)).toEqual(["transform"]);
+  expect(writes[0]!.target).toBe(mark);
+  const sessions = card.sessions.map(s => ({ ...s, status: "completed" as const }));
+  hud.setModels([makeSystem({ ...card, sessions })], ["run"]);
+  expect(frame.classList.contains("running")).toBe(false);
+  expect(frame.querySelector(".running-halo")).toBeNull();
 });

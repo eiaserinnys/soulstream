@@ -77,19 +77,22 @@ export function strain(point: ScreenPoint, gain: number): string {
 
 export function setRunningMark(a: Instrument, running: boolean): void {
   if (running === Boolean(a.mark)) return;
+  a.frame.classList.toggle("running", running);
   if (!running) {
     a.mark?.remove();
     delete a.mark;
     return;
   }
-  a.mark = svg(a.frame, "path", "running-mark");
-  a.mark.setAttribute("stroke", "var(--gem-amber)");
+  a.mark = svg(a.frame, "g", "running-mark");
+  svg(a.mark, "path", "running-halo");
+  svg(a.mark, "path", "running-arc");
   resizeMark(a.mark, a.radius);
 }
 
 function resizeMark(mark: SVGElement, radius: number): void {
   const r = radius * 0.66;
-  mark.setAttribute("d", `M0 ${-r}A${r} ${r} 0 0 1 ${r} 0`);
+  const arc = `M0 ${-r}A${r} ${r} 0 0 1 ${r} 0`;
+  for (const path of mark.children) path.setAttribute("d", arc);
 }
 
 export function track(
