@@ -1,3 +1,4 @@
+import { CardVersionConflict } from "./control_plane/card_models.js";
 import { hasLiveWork } from "./card_status_reminder.js";
 import { VerificationWakeChanged } from "./card_verification_wait.js";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
@@ -481,8 +482,11 @@ export class CardDispatcher {
             catch (error) {
                 // Confirmed create rejection leaves the card for the director to retry.
                 const current = await cards.getCard(card.id);
-                if (current?.card.status === "running" && current.card.version===dispatched.card.version && !current.card.assignee_session_id)
-                    await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked", blockedKind: "no_report", blockedDetail: `세션 생성 실패: ${String(error)}`, expectedVersion: current.card.version });
+                if (current?.card.status === "running" && current.card.version===dispatched.card.version && !current.card.assignee_session_id) {
+                    try {
+                        await cards.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: card.id, status: "blocked", blockedKind: "no_report", blockedDetail: `세션 생성 실패: ${String(error)}`, expectedVersion: dispatched.card.version });
+                    } catch(conflict) { if(!(conflict instanceof CardVersionConflict)) throw conflict; }
+                }
                 this.options.warn(`card ${card.id} create failed: ${String(error)}`);
                 return;
             }

@@ -64,6 +64,9 @@ describe("user card execution transport",()=>{
     await recordWorkReceipt(h,a.session_id,"running",f.proof);
     await f.service.observe(f.cardId,a.id,actor);
     expect((await request()).state).toBe("succeeded");
+    expect(await h.sql`SELECT r.xmin=op.xmin AS atomic FROM card_execution_requests r
+      JOIN folder_operations op ON op.target_id=r.card_id AND op.operation_type='execute_card'
+      WHERE r.id=${a.id} AND op.payload_json->'execution'->>'registrationId'=${f.proof.registrationId}`).toEqual([{atomic:true}]);
   });
   it("expires a lost launch only at ten minutes and fences the earlier expiry on retry",async()=>{
     const f=await fixture("pending"), args=input(f.cardId,"expiry-lost");

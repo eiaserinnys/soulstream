@@ -1016,6 +1016,17 @@ export class CardControlPlaneService {
   }
   private async patchDecided(sql:RepositorySql,card:CardRow,write:DecodedCardWrite,actor:FolderActorParams,eventId:number | null,outcome?:string) {
     await patchDecidedCardTx(sql,card,write,actor,eventId,outcome);
+    // Ordinary, bulk and merge-source status writes all pass here with the card locked.
+    const status=write.fields.status;
+    if(!status || !(status==="done" || status==="cancelled" || card.status==="running" && status!=="running"))return;
+    const pending=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='pending' FOR UPDATE`)[0];
+    if(pending){
+      const proof=status==="cancelled"?null:await readCardExecutionRegistration(sql,pending);
+      if(proof)await sql`UPDATE card_execution_requests SET state='succeeded',execution=${sql.json(proof)},result_state=COALESCE(result_state,'started'),updated_at=NOW()
+        WHERE id=${pending.id} AND attempt_id=${pending.attempt_id} AND state='pending'`;
+      else await sql`UPDATE card_execution_requests SET state='failed',error='카드 상태 변경으로 대기 중인 실행 요청을 종료했습니다.',updated_at=NOW()
+        WHERE id=${pending.id} AND attempt_id=${pending.attempt_id} AND state='pending'`;
+    }
   }
   private async serverDecision(sql:RepositorySql,card:CardRow,command:ServerCardCommand,params:FolderActorParams,eventId:number|null,payload?:Record<string,unknown>) {
     const reader=cardServerEvidenceReader(sql,card,command,params,this.control?.systemTimezone);
@@ -1050,17 +1061,6 @@ export class CardControlPlaneService {
   }
   private async patchDecisionWrites(sql:RepositorySql,card:CardRow,writes:DecodedCardWrite[],params:FolderActorParams,eventId:number|null,outcome?:string) {
     for(const write of writes.filter(write=>write.kind==='card'))await this.patchDecided(sql,card,write,params,eventId,outcome);
-    // Ordinary, bulk and merge-source status writes all pass here with the card locked.
-    const status=[...writes].reverse().find(write=>write.kind==="card" && write.fields.status!==undefined)?.fields.status;
-    if(!status || !(status==="done" || status==="cancelled" || card.status==="running" && status!=="running"))return;
-    const pending=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='pending' FOR UPDATE`)[0];
-    if(pending){
-      const proof=status==="cancelled"?null:await readCardExecutionRegistration(sql,pending);
-      if(proof)await sql`UPDATE card_execution_requests SET state='succeeded',execution=${sql.json(proof)},result_state=COALESCE(result_state,'started'),updated_at=NOW()
-        WHERE id=${pending.id} AND attempt_id=${pending.attempt_id} AND state='pending'`;
-      else await sql`UPDATE card_execution_requests SET state='failed',error='카드 상태 변경으로 대기 중인 실행 요청을 종료했습니다.',updated_at=NOW()
-        WHERE id=${pending.id} AND attempt_id=${pending.attempt_id} AND state='pending'`;
-    }
   }
   private async lockFolder(sql:RepositorySql,folderId:string) {
     const rows=await sql`SELECT id FROM folders WHERE id=${folderId} FOR UPDATE`;

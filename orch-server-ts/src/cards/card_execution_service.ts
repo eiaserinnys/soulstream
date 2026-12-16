@@ -100,7 +100,7 @@ export class CardExecutionService {
         }
         return existing;
       }
-      const pending=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='pending' LIMIT 1`)[0];
+      const pending=(await sql<CardExecutionRequest[]>`SELECT * FROM card_execution_requests WHERE card_id=${card.id} AND state='pending' LIMIT 1 FOR UPDATE`)[0];
       if(pending){
         const keys={...pending.keys,[params.idempotencyKey]:payload};
         await sql`UPDATE card_execution_requests SET keys=${sql.json(keys)} WHERE id=${pending.id} AND attempt_id=${pending.attempt_id} AND state='pending'`;
