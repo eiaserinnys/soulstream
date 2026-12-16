@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { SessionSummary } from "@seosoyoung/soul-ui";
@@ -51,9 +51,25 @@ export interface ConstellationEngineHost {
   emptyClick(): boolean;
 }
 
+export function useEngineSelection() {
+  const engineRef = useRef<ConstellationEngine | null>(null);
+  const last = useRef<{ engine: ConstellationEngine; cardId: string | null; sessionId: string | null; pas: boolean } | null>(null);
+  const select = useCallback((cardId: string | null, sessionId: string | null, pas = false) => {
+    const engine = engineRef.current;
+    if (!engine || document.visibilityState === "hidden") return;
+    const prev = last.current;
+    if (prev?.engine === engine && prev.cardId === cardId && prev.sessionId === sessionId && prev.pas === pas) return;
+    engine.select(cardId, sessionId, pas);
+    last.current = { engine, cardId, sessionId, pas };
+  }, []);
+  return { engineRef, select };
+}
+
 export function useConstellationEngine({
+  controller,
   isMobile, hudText, host, leftRef, rightRef, stripRef, obstacles, canvasRef, hudRef, dialRef, ready, cards, sessions, details, selection, layoutKey,
 }: {
+  controller: ReturnType<typeof useEngineSelection>;
   isMobile: boolean;
   hudText: HudText;
   host: ConstellationEngineHost;
@@ -72,7 +88,7 @@ export function useConstellationEngine({
   layoutKey: string;
 }) {
   const { t } = useTranslation();
-  const engineRef = useRef<ConstellationEngine | null>(null);
+  const { engineRef, select } = controller;
   const previousSystems = useRef<readonly SystemSnapshot[] | null>(null);
   const pendingSystems = useRef<readonly SystemSnapshot[] | null>(null);
   const pendingSelection = useRef<{ cardId: string | null; sessionId: string | null; pas: boolean } | null>(null);
@@ -143,8 +159,8 @@ export function useConstellationEngine({
       return;
     }
     pendingSelection.current = null;
-    engineRef.current?.select(selection.cardId, selection.sessionId, selection.pas);
-  }, [selection.cardId, selection.sessionId, selection.pas]);
+    select(selection.cardId, selection.sessionId, selection.pas);
+  }, [select, selection.cardId, selection.sessionId, selection.pas]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -159,20 +175,20 @@ export function useConstellationEngine({
       pendingSystems.current = null;
       const nextSelection = pendingSelection.current;
       if (nextSelection) {
-        engine.select(nextSelection.cardId, nextSelection.sessionId, nextSelection.pas);
+        select(nextSelection.cardId, nextSelection.sessionId, nextSelection.pas);
         pendingSelection.current = null;
       }
       engine.invalidate();
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, []);
+  }, [engineRef, select]);
 
   useEffect(() => {
     engineRef.current?.invalidate();
   }, [layoutKey]);
 
-  return { engineRef, systems };
+  return systems;
 }
 
 export function useIndexDesignAttributes() {
