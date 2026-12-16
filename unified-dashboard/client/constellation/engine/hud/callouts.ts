@@ -3,8 +3,8 @@ import { displacement, reshaped, type Instrument } from "./instrument";
 import { arcRoute, routeLeaders, type Rect, type RouteTag } from "./router";
 import { routeTagOf, type HudState, type OrbitTag, type SpringTag } from "./state";
 
-const lineFadeInMs = 140;
-const linkedAt = new WeakMap<SVGGElement, number>();
+const appearing = new WeakSet<Element>();
+const appeared = (event: Event) => appearing.delete(event.currentTarget as Element);
 
 export function changeWire(hud: HudState, a: Instrument): void {
   const oldWire = a.line;
@@ -51,13 +51,10 @@ export function callouts(hud: HudState, placed: (SpringTag | OrbitTag)[], obstac
       const changed = !!prev && !tag.reused && (reshaped(prev.points, path) > (tracking ? 40 : 12) || (!tracking && displacement(prev.points, path) > 12));
       const progress = changed ? item.drawing?.effect?.getComputedTiming().progress : null;
       const fading = progress != null && progress < 1;
-      const now = performance.now();
-      if (!prev) linkedAt.set(item.line, now);
-      const appearing = now - (linkedAt.get(item.line) ?? 0) < lineFadeInMs;
       const reconnect = hud.flightProgress !== null && hud.selected >= 0 && (!prev || (!tag.reused && displacement(prev.points, path) > 12));
       if (!hud.reduced && reconnect) {
         if (+getComputedStyle(item.line).opacity > 0) changeWire(hud, item);
-      } else if (changed && !hud.reduced && !fading && !appearing) {
+      } else if (changed && !hud.reduced && !fading && !appearing.has(item.line)) {
         item.tail?.el.remove();
         const outgoing = document.createElementNS(hud.overlay.namespaceURI, "polyline") as SVGPolylineElement;
         outgoing.setAttribute("class", "outgoing");
@@ -94,6 +91,11 @@ export function callouts(hud: HudState, placed: (SpringTag | OrbitTag)[], obstac
       const pin = hud.metrics.pin;
       const joints = square(path[0]![0]!, path[0]![1]!, pin) + path.slice(1, -1).map((p) => square(p[0]!, p[1]!, 2)).join("");
       if (item.joints.getAttribute("d") !== joints) item.joints.setAttribute("d", joints);
+    }
+    if (path && !item.line.classList.contains("linked")) {
+      appearing.add(item.line);
+      item.line.addEventListener("transitionend", appeared);
+      item.line.addEventListener("transitioncancel", appeared);
     }
     hud.showLabel(item, !!path, !!path);
   }
