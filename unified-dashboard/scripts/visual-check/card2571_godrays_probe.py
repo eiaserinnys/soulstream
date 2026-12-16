@@ -30,7 +30,7 @@ class DirectorScene(lens.LensFake):
 def scenario(probe):
     server, url = lens.P.start_server()
     atexit.register(server.shutdown)
-    for name in ("A", "A2", "B", "C", "D", "E", "resize", "D2", "N1", "N2"):
+    for name in ("A", "A2", "B", "C", "D", "E", "resize", "D2", "D3", "N1", "N2"):
         widths = [1920] if name == "resize" else [1440] if name != "A" else [1920, 1440, 1024]
         if name in ("D", "D2"):
             widths = [1920, 1440, 1024]
@@ -42,6 +42,9 @@ def scenario(probe):
 def scene(page, ctx, url):
     name, width = ctx["name"], ctx["width"]
     natural = name.startswith("N")
+    height = 1300 if name == "D3" else 900
+    if name == "D3":
+        width = 2560
     if name == "D2":
         page.context.new_cdp_session(page).send("Emulation.setDeviceMetricsOverride", {
             "width": width, "height": 900, "deviceScaleFactor": 2, "mobile": False,
@@ -50,7 +53,7 @@ def scene(page, ctx, url):
     page.clock.pause_at(lens.BASE_TIME)
     fake = DirectorScene() if natural else lens.I.IndexFake()
     lens.I.prepare_page(page, {"base_url": url, "theme": "dark"}, fake, width)
-    page.set_viewport_size({"width": width, "height": 900})
+    page.set_viewport_size({"width": width, "height": height})
     page.emulate_media(reduced_motion="no-preference")
     page.goto(url + "/constellation", wait_until="networkidle")
     for _ in range(60):
@@ -70,7 +73,7 @@ def scene(page, ctx, url):
     if name in ("C", "E"):
         lens.select_card(page, lens.I.TARGET_CARD, 2120)
     lens.settle(page)
-    zoom = {"B": 2, "C": 1, "D": 1, "D2": 1, "N1": 1, "N2": 2}.get(name, 5)
+    zoom = {"B": 2, "C": 1, "D": 1, "D2": 1, "D3": 1, "N1": 1, "N2": 2}.get(name, 5)
     page.evaluate("""zoom => {
       const e = window.__lensEngine;
       e.camera.zoom = zoom;
@@ -91,7 +94,7 @@ def scene(page, ctx, url):
         return
     if name in ("A", "A2", "B", "resize"):
         place_star(page)
-    measure(page, ctx)
+    measure(page, {**ctx, "width": width, "height": height})
     page.clock.resume()
 
 
@@ -114,43 +117,40 @@ def brightness(data, path):
     return np.asarray(Image.open(io.BytesIO(raw)))[:, :, :3].mean(axis=2)
 
 
+CAPTURE = """() => {
+  const e = window.__lensEngine, f = e.frame;
+  const capture = () => e.canvas.toDataURL().split(",")[1];
+  e.renderer.draw({...f, lens: {...f.lens, fullUnit: f.lens.unit}});
+  const off = capture();
+  e.renderer.draw(f);
+  const on = capture();
+  const bodies = f.selected < 0 ? [f.points[0]] :
+    [f.points[f.selected], ...e.moons.filter(p => p[2]>0 && p[2]<f.lens.z)];
+  return [f.lens, bodies, on, off];
+}"""
+
+
 def measure(page, ctx):
     name, width = ctx["name"], ctx["width"]
     prefix = ctx["out"] / f"{name}-{width}"
     page.screenshot(path=f"{prefix}-view.png")
-    source, bodies, on, off = page.evaluate("""() => {
-      const e = window.__lensEngine, f = e.frame, gl = e.canvas.getContext("webgl2");
-      e.renderer.draw(f);
-      const capture = () => e.canvas.toDataURL().split(",")[1];
-      const on = capture();
-      const program = gl.getParameter(gl.CURRENT_PROGRAM);
-      const loc = gl.getUniformLocation(program, "rayStrength");
-      const prev = gl.getUniform(program, loc);
-      gl.uniform1f(loc, 0);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      const off = capture();
-      gl.uniform1f(loc, prev);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      const bodies = f.selected < 0 ? [f.points[0]] :
-        [f.points[f.selected], ...e.moons.filter(p => p[2]>0 && p[2]<f.lens.z)];
-      return [f.lens, bodies, on, off];
-    }""")
+    source, bodies, on, off = page.evaluate(CAPTURE)
     pixels = brightness(on, Path(f"{prefix}-canvas.png"))
     base = brightness(off, Path(f"{prefix}-off.png"))
-    scale = pixels.shape[0] / 900
+    scale = pixels.shape[0] / ctx["height"]
     x, y, u = source["x"], source["y"], source["unit"]
     yy, xx = np.ogrid[:pixels.shape[0], :pixels.shape[1]]
     distance = np.hypot(xx/scale-x, yy/scale-y)
     diff = np.abs(pixels-base)
-    outside = np.mean(diff[distance >= 405] > 4)
+    outside = np.mean(diff[distance >= .45*ctx["height"]] > 4)
     errors = []
     print("measure", name, width, x, y, u, "outside", outside, "max", diff.max(), flush=True)
-    if name in ("D", "D2"):
+    if name in ("D", "D2", "D3"):
         if diff.max() != 0:
             errors.append(f"전체 보기 차 {diff.max():.2f}")
     elif outside > .0001:
         errors.append(f"0.45H 밖 차 4 초과 {outside:.3%}")
-    if name not in ("D", "D2", "C"):
+    if name not in ("D", "D2", "D3", "C"):
         natural = name.startswith("N")
         scores = []
         for bx, by, _ in bodies:
@@ -176,12 +176,42 @@ def measure(page, ctx):
         print("measure shadow", name, width, score, len(scores), flush=True)
         if score < (20 if natural else 10):
             errors.append(f"고리 대비와 감광 {score:.2f}")
+    if name in ("A", "N1"):
+        bx, by, _ = bodies[0]
+        losses = []
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            for radius, offset in ((30, 0), (50, 0), (70, 0), (90, 0), (30, 4)):
+                i = int((by + radius*dy + offset*dx)*scale)
+                j = int((bx + radius*dx - offset*dy)*scale)
+                losses.append(base[i, j]-pixels[i, j])
+        print("십자 빛과 빛무리", name, max(losses), flush=True)
+        if max(losses) > 8:
+            errors.append(f"십자 빛과 빛무리 감광 {max(losses):.2f}")
+    if name == "N2":
+        dark = base-pixels
+        reach = .445*ctx["height"]
+        angles = np.linspace(-np.pi, np.pi, 360, endpoint=False)
+        radii = np.arange(200, 411, 10)
+        def profile(a):
+            i = ((y+np.sin(a)*radii)*scale).astype(int)
+            j = ((x+np.cos(a)*radii)*scale).astype(int)
+            return dark[i, j]
+        axes = angles[np.cos(angles) > 0, None]
+        profiles = np.mean([profile(axes+a) for a in np.linspace(-.025, .025, 11)], axis=0)
+        strongest = profiles[profiles.mean(axis=1).argmax()]
+        step = np.abs(np.diff(strongest)).max()
+        edge = dark[distance >= .935*reach].max()
+        print("그림자 축", strongest.round(1), step, edge, flush=True)
+        if step > 15 or edge > 4:
+            errors.append(f"축 변화 {step:.2f}, 가장자리 감광 {edge:.2f}")
+    if name == "N1":
+        check_turn(page, prefix, errors)
     if width == 1440 and name in ("N1", "D"):
-        check_motion(page, prefix, name, u, errors)
+        check_motion(page, prefix, name, errors)
     assert not errors, errors
 
 
-def check_motion(page, prefix, name, unit, errors):
+def check_motion(page, prefix, name, errors):
     natural = name == "N1"
     levels = []
     for k in range(10 if natural else 17):
@@ -190,7 +220,7 @@ def check_motion(page, prefix, name, unit, errors):
           e.camera.zoom = zoom;
           e.time = time;
           e.dirty = true;
-        }""", [1 if natural else 1+(11.5/unit-1)*k/16, k/60 if natural else 0])
+        }""", [1 if natural else 1+(2.25-1)*k/16, k/60 if natural else 0])
         page.clock.run_for(16)
         x, y, png = page.evaluate("""() => {
           const e = window.__lensEngine;
@@ -211,3 +241,30 @@ def check_motion(page, prefix, name, unit, errors):
     print("step", name, change, flush=True)
     if change > (1 if natural else 8):
         errors.append(f"연속 밝기 변화 {change:.2f}")
+
+
+def check_turn(page, prefix, errors):
+    levels = []
+    for k in range(-3, 4):
+        a = np.radians(.3*k)/2
+        page.evaluate('''q => {
+          const e = window.__lensEngine;
+          e.camera.detailTurn = q;
+          e.time = 0;
+          e.updateFrame(performance.now());
+        }''', [0, np.sin(a), 0, np.cos(a)])
+        source, bodies, on, off = page.evaluate(CAPTURE)
+        dark = brightness(off, Path(f"{prefix}-turn{k}-off.png")) - brightness(on, Path(f"{prefix}-turn{k}.png"))
+        x, y = source["x"], source["y"]
+        bx, by, _ = bodies[0]
+        t = np.linspace(1.4, 2, 31)
+        w = np.linspace(-.08, .08, 17)[:, None]
+        i = (y+(by-y)*t+(bx-x)*w).astype(int)
+        j = (x+(bx-x)*t-(by-y)*w).astype(int)
+        levels.append(dark[i, j].mean())
+    change = np.abs(np.diff(levels)).max()
+    print("회전", np.round(levels, 2), change, flush=True)
+    if change > 15:
+        errors.append(f"회전 감광 변화 {change:.2f}")
+    page.evaluate("() => { __lensEngine.camera.detailTurn = [0,0,0,1]; __lensEngine.dirty = true; }")
+    lens.settle(page)

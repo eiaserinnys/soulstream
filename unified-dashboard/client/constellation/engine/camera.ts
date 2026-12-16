@@ -1,3 +1,4 @@
+import { HORIZON } from "./glsl/blackhole";
 import {
   INITIAL_Q,
   SPAN,
@@ -18,6 +19,16 @@ import {
   unit,
   type Quat,
 } from "./math";
+
+type ViewBounds = Pick<CameraView, "width" | "height" | "leftEdge" | "rightEdge">;
+
+function overviewScale(view: ViewBounds): number {
+  return Math.min(view.width * 0.396, (view.rightEdge - view.leftEdge) * 0.421, (view.height - 112) * 0.448);
+}
+
+export function overviewUnit(view: ViewBounds): number {
+  return overviewScale(view) * HORIZON / SPAN;
+}
 
 export interface CameraView {
   width: number;
@@ -278,7 +289,7 @@ export class Camera {
       ? room * 2.09
       : view.selected >= 0
         ? room * 2.18
-        : Math.min(view.width * 0.396, (view.rightEdge - view.leftEdge) * 0.421, (view.height - 112) * 0.448);
+        : overviewScale(view);
     const target = view.world[view.selected] ?? ZERO;
     const goal = (focal * (view.selected < 0 ? SPAN : 1)) / (scale * this.zoom);
     const point = this.detailPoint(view);

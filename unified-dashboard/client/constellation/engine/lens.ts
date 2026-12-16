@@ -8,8 +8,10 @@ export interface Lens {
   unit: number;
 }
 
-export function rayActivation(unit: number): number {
-  return ease((unit - 5.5) / 6);
+export const SHADOW_START = 2;
+
+export function rayActivation({ unit, fullUnit }: { unit: number; fullUnit: number }): number {
+  return ease((unit / fullUnit - 1.07) / (2.25 - 1.07));
 }
 
 export function lensStrength(depth: number, distance: number): number {

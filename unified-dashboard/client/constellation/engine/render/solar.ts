@@ -3,7 +3,7 @@ import { SOLAR_FRAGMENT, SOLAR_VERTEX } from "../glsl";
 import { TAU, add, blend, clamp, dot, ease, mix, mul, unit } from "../math";
 import { PALETTE, tintFor, type SceneFrame } from "../scene";
 import { sessionPositions } from "../systems";
-import { lensProject, rayActivation } from "../lens";
+import { lensProject, rayActivation, SHADOW_START } from "../lens";
 
 export interface Circles {
   data: Float32Array;
@@ -14,6 +14,7 @@ type Segment = [number, number];
 
 export interface Solar {
   circles: Circles;
+  prepare(frame: SceneFrame): void;
   draw(frame: SceneFrame, uniforms: UniformFrame, side: number): void;
   dispose(): void;
 }
@@ -39,7 +40,7 @@ export function createSolar(gl: WebGL2RenderingContext): Solar {
     const { lens, width, height, dpr } = frame;
     const [x, y] = lensProject(lens, position);
     if (x! < 0 || y! < 0 || x! > width || y! > height || strength <= 0) return;
-    if (Math.hypot(x! - lens.x, y! - lens.y) < 3 * lens.unit) return;
+    if (Math.hypot(x! - lens.x, y! - lens.y) < SHADOW_START * lens.unit) return;
     const r = radius * 1.5 * dpr;
     const { data, count } = circles;
     let i = count * 4;
@@ -60,7 +61,7 @@ export function createSolar(gl: WebGL2RenderingContext): Solar {
   function prepare(frame: SceneFrame) {
     circles.count = 0;
     cutoff = 0;
-    const shadows = rayActivation(frame.lens.unit) > 0;
+    const shadows = rayActivation(frame.lens) > 0;
     const lines: number[] = [];
     sprites = [];
     const segments: Segment[] = [];
@@ -149,8 +150,8 @@ export function createSolar(gl: WebGL2RenderingContext): Solar {
 
   return {
     circles,
+    prepare,
     draw(frame, uniforms, side) {
-      if (side > 0) prepare(frame);
       const loc = program.use(uniforms);
       gl.uniform1f(loc.bhZ!, frame.lens.z > 0 ? frame.lens.z : 1e6);
       gl.uniform1f(loc.side!, side);

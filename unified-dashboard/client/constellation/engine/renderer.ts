@@ -61,7 +61,7 @@ export class ConstellationRenderer {
       hover: -1,
       planet: -1,
       hotMoon: -1,
-      lens: { x: 0, y: 0, z: 0, unit: 1 },
+      lens: { x: 0, y: 0, z: 0, unit: 1, fullUnit: 1 },
       travel: ZERO,
       warpSpeed: 0,
       hudPulse: 0,
@@ -91,13 +91,15 @@ export class ConstellationRenderer {
     const gl = this.gl;
     const uniforms = this.uniforms(frame);
     this.galaxy.draw(frame, uniforms, this.post.scene!);
+    this.solar.prepare(frame);
+    const strength = this.post.shadow(frame, uniforms, this.solar.circles);
     this.solar.draw(frame, uniforms, 1);
     this.dust.draw(frame, uniforms, 1);
     this.eruption.draw(frame, uniforms);
     this.hole.draw(frame, uniforms, this.post.lensed!, this.post.scene!);
     this.solar.draw(frame, uniforms, -1);
     this.dust.draw(frame, uniforms, -1);
-    this.post.draw(frame, uniforms, this.solar.circles);
+    this.post.draw(frame, uniforms, strength);
     gl.bindVertexArray(null);
   }
 
