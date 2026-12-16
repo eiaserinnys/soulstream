@@ -19,16 +19,17 @@ void main(){
   axis/=s;
   float t=dot(axis,p);
   float behind=t-s;
-  float halo=min(.11*s,1.45*body.z);
+  float halo=min(.115*s,1.8*body.z);
   float head=smoothstep(0.,2.*halo,behind);
   float w=halo*max(1.,t/s)*mix(.42,1.,head);
   float d=abs(dot(vec2(-axis.y,axis.x),p));
-  float cone=(1.-smoothstep(.46*w,1.4*w,d))*head;
-  cone*=mix(.18,1.,smoothstep(0.,10.*body.z,behind));
-  cone*=smoothstep(${SHADOW_START}.0*u,3.*u,s)*(1.-smoothstep(1.55*s,3.4*s,t));
+  float cone=(1.-smoothstep(.62*w,1.35*w,d))*head;
+  float glare=smoothstep(8.*density,16.*density,body.z);
+  cone*=1.-glare*.9*(1.-smoothstep(0.,18.*body.z,behind));
+  cone*=smoothstep(${SHADOW_START}.0*u,3.*u,s)*(1.-smoothstep(1.75*s,3.4*s,t));
   shadow=max(shadow,body.w*cone);
  }
- shadow*=1.-smoothstep(.42*reach,.93*reach,r);
+ shadow*=1.-smoothstep(.38*reach,.85*reach,r);
  float edge=1.-smoothstep(.935*reach,reach,r);
  float light=.088*(.085+.915*rays)*smoothstep(2.6*u,4.2*u,r);
  light*=1.-smoothstep(.4*reach,.94*reach,r);
@@ -44,5 +45,5 @@ void main(){
  float primaryRadius=.5*(r+sqrt(r*r+4.*32.*unitPx*unitPx));
  vec2 samplePx=sourcePx+p*(primaryRadius/r);
  float shadow=texture(image,samplePx/res).a;
- outColor=vec4(0.,0.,0.,.94*rayStrength*shadow);
+ outColor=vec4(0.,0.,0.,.98*rayStrength*shadow);
 }`;
