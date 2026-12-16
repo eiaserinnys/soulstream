@@ -31,6 +31,12 @@ def scenario(probe):
         first = measure(page, large)
         page.wait_for_function("t => __perf.engine.hud.time > t + 0.15", arg=first["time"])
         second = measure(page, large)
+        expected = (second["time"] - first["time"]) * 300 % 360
+        for start, end in zip(first["angles"], second["angles"], strict=True):
+            actual = (end - start) % 360
+            assert abs((actual - expected + 180) % 360 - 180) <= 15, (
+                f"실측 {actual}°, 기대 {expected:.2f}°, spinMs={second['spinMs']}"
+            )
         assert first["angles"] != second["angles"], (first, second)
         P.pause(page)
         page.wait_for_function("() => __perf.engine.paused")
@@ -64,9 +70,9 @@ def measure(page, large):
         const arc = mark.getBoundingClientRect();
         if (!arc.width || !arc.height || arc.left < box.left || arc.right > box.right ||
             arc.top < box.top || arc.bottom > box.bottom) throw Error('사각 이탈 ' + node.id);
-        angles.push(mark.getAttribute('transform'));
+        angles.push(mark.transform.baseVal.getItem(0).angle);
       }
-      return {time, angles};
+      return {time, angles, spinMs: __perf.engine.hud.metrics.spinMs};
     }""")
     assert len(result["angles"]) == (5 if large else 1), result
     return result
