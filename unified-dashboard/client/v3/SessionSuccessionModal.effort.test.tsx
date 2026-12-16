@@ -502,7 +502,19 @@ it("toggles inheritance from the previous-session title and guidance without ope
   expect(label.contains(picker())).toBe(false);
 });
 
-it("starts a fresh folder session with Ctrl+Enter in the prompt", async () => {
+it.each([
+  { platform: "Linux x86_64", modifier: { ctrlKey: true }, hint: "Ctrl+Enter", aria: "Control+Enter" },
+  { platform: "MacIntel", modifier: { metaKey: true }, hint: "Cmd+Enter", aria: "Meta+Enter Control+Enter" },
+])("starts a fresh folder session with $hint on $platform", async ({ platform, modifier, hint, aria }) => {
+  const platformGetter = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+  try {
+    await checkStartShortcut(modifier, hint, aria);
+  } finally {
+    platformGetter.mockRestore();
+  }
+});
+
+async function checkStartShortcut(modifier: KeyboardEventInit, hint: string, aria: string) {
   stubFetch([OPUS]);
   const onCreated = vi.fn();
   mount(null, "claude-sigma", { startFresh: true, onCreated });
@@ -515,12 +527,15 @@ it("starts a fresh folder session with Ctrl+Enter in the prompt", async () => {
     })));
   };
   pressEnter();
-  pressEnter({ ctrlKey: true, isComposing: true });
+  pressEnter({ ...modifier, isComposing: true });
+  pressEnter({ ctrlKey: true, metaKey: true });
+  if (modifier.ctrlKey) pressEnter({ metaKey: true });
   expect(createDashboardSession).not.toHaveBeenCalled();
 
-  pressEnter({ ctrlKey: true });
+  expect(startButton()?.getAttribute("aria-keyshortcuts")).toBe(aria);
+  pressEnter(modifier);
   await vi.waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
   expect(createDashboardSession).toHaveBeenCalledOnce();
   expect(document.getElementById(prompt.getAttribute("aria-describedby") ?? "")?.textContent)
-    .toContain("Ctrl+Enter");
-});
+    .toContain(hint);
+}
