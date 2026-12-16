@@ -218,9 +218,12 @@ export class AntigravityEngineAdapter implements EnginePort {
         args: antigravityArguments(params, join(sessionDirectory, "antigravity.log"), undefined, workspaceDirectory),
         cwd: this.workspaceDir,
         env: withScratchWorkspaceEnv(
-          Object.fromEntries(Object.entries(this.options.processEnv).filter(
-            (entry): entry is [string, string] => entry[1] !== undefined,
-          )),
+          {
+            ...Object.fromEntries(Object.entries(this.options.processEnv).filter(
+              (entry): entry is [string, string] => entry[1] !== undefined,
+            )),
+            ...(params.extraEnv ?? {}),
+          },
           { workspaceDir: this.workspaceDir, agentId: this.options.agentId },
         ),
         input: antigravityUserMessage(params.prompt), logger: this.logger,

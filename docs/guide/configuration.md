@@ -202,7 +202,7 @@ Preset rules:
 
 - Preset `id` values form a shared vocabulary across nodes even if the underlying `model` string differs by node.
 - `supported_efforts` lists the reasoning effort levels advertised by the backend CLI or SDK; `default_effort` must be a member of `supported_efforts`. Omit both fields when a backend or endpoint does not support effort selection.
-- Presets can define an `env` map (for example, `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY: "${KIMI_API_KEY}"`, and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`). If a referenced environment variable is unset on the node, the preset remains visible in the UI with `available: false` and `reason: env_unresolved`.
+- Presets can define an `env` map (for example, `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY: "${KIMI_API_KEY}"`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, and `AGY_CLI_AUTO_COMPACT_OVERRIDE`). The `claude` and `antigravity` backends pass the resolved `env` to the agent process they spawn. If a referenced environment variable is unset on the node, the preset remains visible in the UI with `available: false` and `reason: env_unresolved`.
 - Presets can also define `mcp_tool_allowlist` per agent profile to restrict exposed MCP tools.
 
 ### Turn and session summaries

@@ -104,7 +104,7 @@ export class TaskEngineTurnRunner {
       this.deps.modelCatalog?.snapshot(),
     );
     const hasResolvedPreset = task.modelPresetBackend !== undefined;
-    const claudeProfileEnv = engineBackendId === "claude"
+    const profileEnv = engineBackendId === "claude" || engineBackendId === "antigravity"
       ? resolveModelPresetEnv(
           hasResolvedPreset ? (task.modelPresetEnv ?? {}) : agent.env,
           process.env,
@@ -113,19 +113,21 @@ export class TaskEngineTurnRunner {
         )
       : undefined;
     const claudeAccountPoolTarget = this.deps.claudeAccountPoolEnabled === true
-      && isClaudeAccountPoolTarget(backend, provider, claudeProfileEnv);
-    const claudeExtraEnv = engineBackendId === "claude"
-      ? {
-          ...(claudeProfileEnv ?? {}),
-          ...(!claudeAccountPoolTarget
-            && task.oauthToken
-            && !(ANTHROPIC_API_KEY_ENV in (claudeProfileEnv ?? {}))
-            ? { [CLAUDE_OAUTH_TOKEN_ENV]: task.oauthToken }
-            : {}),
-        }
-      : undefined;
-    const extraEnv = claudeExtraEnv && Object.keys(claudeExtraEnv).length > 0
-      ? claudeExtraEnv
+      && isClaudeAccountPoolTarget(backend, provider, profileEnv);
+    const extraEnvSource = engineBackendId === "antigravity"
+      ? profileEnv
+      : engineBackendId === "claude"
+        ? {
+            ...(profileEnv ?? {}),
+            ...(!claudeAccountPoolTarget
+              && task.oauthToken
+              && !(ANTHROPIC_API_KEY_ENV in (profileEnv ?? {}))
+              ? { [CLAUDE_OAUTH_TOKEN_ENV]: task.oauthToken }
+              : {}),
+          }
+        : undefined;
+    const extraEnv = extraEnvSource && Object.keys(extraEnvSource).length > 0
+      ? extraEnvSource
       : undefined;
     return {
       backend,
