@@ -88,7 +88,7 @@ export function setRunningMark(a: Instrument, running: boolean): void {
 }
 
 function resizeMark(mark: SVGElement, radius: number): void {
-  const r = radius * 0.72;
+  const r = radius * 0.66;
   mark.setAttribute("d", `M0 ${-r}A${r} ${r} 0 0 1 ${r} 0`);
 }
 

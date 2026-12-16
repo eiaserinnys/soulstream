@@ -18,11 +18,16 @@ def scenario(probe):
         large = ctx["name"] == "large"
         number = 3100 if large else 3016
         width = ctx["width"]
+        page.add_init_script("""{
+          const fetch = window.fetch.bind(window);
+          window.fetch = (input, init) => input === "/api/health"
+            ? Promise.resolve(Response.json({healthy:true, ready:true, draining:false, build_id:"dev"}))
+            : fetch(input, init);
+        }""")
         P.open_app(page, dict(ctx, base_url=url), PerfFake("L" if large else "R"), width=width, pas_native=True)
         P.select_card(page, f"desk-{number}", number)
         P.resume(page)
         page.wait_for_function("() => __perf.engine.hud.orbits.length && !__perf.engine.camera.busy()")
-        page.screenshot(path=Path(ctx["out"]) / f'{number}-{width}.png')
         first = measure(page, large)
         page.wait_for_function("t => __perf.engine.hud.time > t + 0.15", arg=first["time"])
         second = measure(page, large)
