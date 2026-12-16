@@ -1,3 +1,4 @@
+import { CARD_EXECUTION_START_TIMEOUT_MS } from "./card_execution_service.js";
 import { claimableCardSessions } from "./card_assignee.js";
 import { ACTIVE_SESSION_STATUSES } from "./card_capacity.js";
 import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
@@ -6,7 +7,7 @@ import { BACKGROUND_TASK_RETENTION_CEILING_MS, PENDING_DELIVERY_FAILURE_CEILING_
 
 /** Reads only existing canonical card, session, ingress and delivery records. */
 export async function readCardReminderFacts(sql: RepositorySql, now: number, endedRootId?: string, cardId?: string): Promise<CardReminderFacts[]> {
-  const cards = await sql<CardRow[]>`SELECT * FROM cards c WHERE NOT c.archived AND c.assignee_kind IS DISTINCT FROM 'human' AND (${cardId??null}::text IS NULL OR c.id=${cardId??null})
+  const cards = await sql<CardRow[]>`SELECT * FROM cards c WHERE NOT c.archived AND c.assignee_kind IN ('agent','session') AND (${cardId??null}::text IS NULL OR c.id=${cardId??null})
     AND (${endedRootId ?? null}::text IS NULL AND c.status='running'
       OR ${endedRootId ?? null}::text IS NOT NULL AND (c.assignee_session_id=${endedRootId ?? null}
         OR c.assignee_session_id IS NULL AND c.assignee_kind='agent'
@@ -33,7 +34,7 @@ export async function readCardReminderFacts(sql: RepositorySql, now: number, end
         c.status AS "cardStatus",c.blocked_kind AS "blockedKind",
         c.assignee_kind='agent' AND c.assignee_session_id IS NULL AS "unclaimed",
         (EXTRACT(EPOCH FROM c.status_changed_at)*1000000)::bigint::text AS "statusEpochUs",
-        c.status_changed_at<=${new Date(now-600000)} AND (r.session_id IS NULL OR EXISTS(
+        c.status_changed_at<=${new Date(now - CARD_EXECUTION_START_TIMEOUT_MS)} AND (r.session_id IS NULL OR EXISTS(
           SELECT 1 FROM folder_operations op WHERE op.target_kind='card' AND op.target_id=c.id AND op.operation_type='set_card_status'
             AND op.payload_json->>'status'='running' AND op.created_at>=c.status_changed_at)) AS "statusGraceElapsed",
         COALESCE(r.session_id,'') AS "rootSessionId",COALESCE(r.status,'missing') AS "rootStatus",r.termination_reason AS "rootTerminationReason",

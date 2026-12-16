@@ -116,7 +116,7 @@ describe("durable card status reminders", () => {
     await dispatcher.tick(); await dispatcher.drain();
     await unchanged(id, "running");
   });
-  it.each(["agent","human"])("checks a rootless %s card after ten minutes",async kind=>{
+  it.each(["agent","human",null])("checks a rootless %s card after ten minutes",async kind=>{
     const id=await seed();
     await h.sql`UPDATE cards SET assignee_kind=${kind},assignee_session_id=NULL,status_changed_at=${new Date(now-480000)} WHERE id=${id}`;
     await tick();
@@ -124,11 +124,22 @@ describe("durable card status reminders", () => {
     await tick();
     await unchanged(id,kind==="agent"?"blocked":"running");
   });
-  it("blocks a manual interruption on tick",async()=>{
-    const id=await seed("running",undefined,"interrupted","killed");
-    await h.sql`UPDATE sessions SET termination_detail='user_stop' WHERE session_id='root'`;
+  it.each(["interrupted","error"])("waits ten minutes after a missed %s termination",async status=>{
+    const id=await seed("running",undefined,status,status==="error"?"error_aborted":"killed");
+    if(status==="interrupted")await h.sql`UPDATE sessions SET termination_detail='user_stop' WHERE session_id='root'`;
+    now+=420000;
+    await tick();
+    await unchanged(id,"running");
+    expect(messages).not.toHaveBeenCalled();
     await tick();
     await unchanged(id,"blocked");
+  });
+  it.each(["interrupted","error"])("ignores %s termination before the current run",async status=>{
+    const id=await seed("running",undefined,status,status==="error"?"error_aborted":"killed");
+    if(status==="interrupted")await h.sql`UPDATE sessions SET termination_detail='user_stop' WHERE session_id='root'`;
+    await h.sql`UPDATE event_ingress_receipts SET created_at=${new Date(now-7200000)} WHERE session_id='root'`;
+    await tick();
+    await unchanged(id,"running");
   });
   it("wakes then blocks a manual reopen after grace",async()=>{
     const id=await seed("on_hold");

@@ -272,7 +272,7 @@ export class CardExecutionService {
 function failure(message:string,statusCode:number,reason:CardExecutionRefusalReason,params?:CardErrorParams){return Object.assign(new Error(message),{statusCode,code:'CARD_EXECUTION_ERROR',reason,params});}
 async function activeAutomaticReservation(sql:RepositorySql,card:CardRow):Promise<string|null>{
   if(card.status==='running' && !card.assignee_session_id){
-    const legacy=(await sql`SELECT payload_json->>'session_id' AS id FROM folder_operations WHERE target_id=${card.id} AND operation_type='dispatch_card' AND created_at>NOW()-INTERVAL '10 minutes' ORDER BY created_at DESC LIMIT 1`)[0];
+    const legacy=(await sql`SELECT payload_json->>'session_id' AS id FROM folder_operations WHERE target_id=${card.id} AND operation_type='dispatch_card' AND created_at>NOW() - ${CARD_EXECUTION_START_TIMEOUT_MS} * INTERVAL '1 millisecond' ORDER BY created_at DESC LIMIT 1`)[0];
     if(legacy?.id)return String(legacy.id);
   }
   return null;

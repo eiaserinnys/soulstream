@@ -58,7 +58,7 @@ describe("user card execution transport",()=>{
     const b=await request();
     expect(b.attempt_id).not.toBe(a.attempt_id);
     for(const execution of [undefined,f.proof]){
-      await expect(cards.recordExecution({...actor,cardId:f.cardId,sessionId:first.execution.sessionId,requestId:a.id,attemptId:a.attempt_id,execution})).rejects.toThrow(/stale/i);
+      await expect(cards.recordExecution({...actor,cardId:f.cardId,sessionId:first.execution.sessionId,requestId:a.id,attemptId:a.attempt_id,execution})).rejects.toMatchObject({message:expect.stringMatching(/stale/i),statusCode:409});
     }
     expect(await request()).toEqual(b);
     await recordWorkReceipt(h,a.session_id,"running",f.proof);
