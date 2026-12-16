@@ -35,6 +35,7 @@ import type { DeliveryIntent } from "@soulstream/wire-schema/session-delivery";
 import type { AgentProfile } from "@soulstream/agent-profile-contract";
 import type { NodeBarrierKind } from "./state/node_barrier_machine.js";
 import type { TaskRunnerRuntime } from "../runner/task_runner_runtime.js";
+import type { TurnStartSignal } from "./task_turn_start_signal.js";
 import type {
   ExecutionRegistration,
   RunnerTerminalFact,
@@ -677,6 +678,9 @@ export interface Task {
 
   /** task_executor.startNewExecution 반환 promise. shutdown 시 await. */
   executionPromise?: Promise<void>;
+
+  /** Runtime-only: 시작된 실행의 첫 턴 이벤트가 관찰될 때(실패·종료에서도) 풀리는 신호. */
+  turnStartSignal?: TurnStartSignal;
 
   /** Single execution startup barrier. */
   executionActivation?: ExecutionActivation;
