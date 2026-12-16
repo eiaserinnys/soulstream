@@ -42,6 +42,9 @@ def exercise(page, ctx, url):
         if (frame && !log.frame) {
           const {x, y, width, height} = pane.getBoundingClientRect();
           log.frame = {x, y, width, height};
+          const style = getComputedStyle(frame);
+          log.visibility = style.visibility;
+          log.delay = style.animationDelay;
           const box = frame.getBoundingClientRect();
           log.centered = box.top <= y + height / 2 && box.bottom >= y + height / 2;
         }
@@ -79,6 +82,7 @@ def exercise(page, ctx, url):
     log = page.evaluate("window.openTrace")
     print(route, log, page.evaluate("document.activeElement.tagName"), flush=True)
     assert len(log["starts"]) == 1 and log["starts"][0] <= log["first"], log
+    assert (log["visibility"], log["delay"]) == ("hidden", "0.15s"), (log["visibility"], log["delay"])
     assert log["centered"] and not log["stale"], log
     assert pane.bounding_box() == log["frame"], (log, pane.bounding_box())
     assert loading.count() == 0
