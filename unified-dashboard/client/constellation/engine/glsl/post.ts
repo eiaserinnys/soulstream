@@ -38,7 +38,7 @@ void main(){
  c+=texture(bloom,p).rgb*.35;
  if(rayStrength>0.){
   vec4 rays=texture(rayMap,p);
-  float shade=.78*(1.-smoothstep(.35,1.2,max(c.r,max(c.g,c.b))));
+  float shade=.92*(1.-smoothstep(.4,1.35,max(c.r,max(c.g,c.b))));
   c=c*(1.-rays.a*shade*rayStrength)+rays.rgb*rayStrength;
  }
  c*=1.13-.96*dot(d,d);

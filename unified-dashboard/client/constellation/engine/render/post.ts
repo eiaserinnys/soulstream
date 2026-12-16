@@ -1,8 +1,8 @@
 import { createProgram, createTarget, screenQuad, target, type Program, type RenderTarget, type UniformFrame } from "../gl";
 import { BLUR_FRAGMENT, FINISH_FRAGMENT, GODRAY_FRAGMENT } from "../glsl";
 import type { SceneFrame } from "../scene";
-import { lensStrength } from "../lens";
-import { clamp, ease } from "../math";
+import { lensStrength, rayActivation } from "../lens";
+import { ease } from "../math";
 import type { Circles } from "./solar";
 
 export interface Post {
@@ -65,9 +65,9 @@ export function createPost(gl: WebGL2RenderingContext): Post {
       gl.disable(gl.BLEND);
       const { lens, width, height, dpr, eye } = frame;
       const unit = lens.unit * dpr;
-      const reach = clamp(30 * lens.unit, .25 * height, .9 * height);
+      const reach = .445 * height;
       const outside = Math.hypot(Math.max(-lens.x, lens.x - width, 0), Math.max(-lens.y, lens.y - height, 0));
-      const strength = lensStrength(lens.z, Math.hypot(...eye)) * ease((unit - 3) / 5) * (1 - ease(outside / reach));
+      const strength = lensStrength(lens.z, Math.hypot(...eye)) * rayActivation(lens.unit) * (1 - ease(outside / reach));
       if (strength > 0) {
         target(gl, glow[1]!);
         const loc = rays.use(uniforms);

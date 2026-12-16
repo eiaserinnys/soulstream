@@ -1,5 +1,6 @@
 import atexit
 import base64
+import io
 import sys
 from pathlib import Path
 
@@ -16,19 +17,39 @@ DOCK_ALLOW = ALLOW + (
 )
 
 
+class DirectorScene(lens.LensFake):
+    def __init__(self):
+        super().__init__()
+        pas = self.pas_sessions[0]
+        self.session_rows.append(lens.I.raw_session(pas["session_id"], pas["display_name"], persistent=True))
+
+    def detail(self, card):
+        return lens.LensFake().detail(card)
+
+
 def scenario(probe):
     server, url = lens.P.start_server()
     atexit.register(server.shutdown)
-    for name in ("A", "A2", "B", "C", "D", "E", "resize"):
+    for name in ("A", "A2", "B", "C", "D", "E", "resize", "D2", "N1", "N2"):
         widths = [1920] if name == "resize" else [1440] if name != "A" else [1920, 1440, 1024]
+        if name in ("D", "D2"):
+            widths = [1920, 1440, 1024]
+        if name.startswith("N"):
+            widths = [1440, 1024]
         probe.state(name, lambda page, ctx: scene(page, ctx, url), widths=widths, themes=["dark"], allow=DOCK_ALLOW)
 
 
 def scene(page, ctx, url):
     name, width = ctx["name"], ctx["width"]
+    natural = name.startswith("N")
+    if name == "D2":
+        page.context.new_cdp_session(page).send("Emulation.setDeviceMetricsOverride", {
+            "width": width, "height": 900, "deviceScaleFactor": 2, "mobile": False,
+        })
     page.clock.install(time=lens.BASE_TIME)
     page.clock.pause_at(lens.BASE_TIME)
-    lens.I.prepare_page(page, {"base_url": url, "theme": "dark"}, lens.I.IndexFake(), width)
+    fake = DirectorScene() if natural else lens.I.IndexFake()
+    lens.I.prepare_page(page, {"base_url": url, "theme": "dark"}, fake, width)
     page.set_viewport_size({"width": width, "height": 900})
     page.emulate_media(reduced_motion="no-preference")
     page.goto(url + "/constellation", wait_until="networkidle")
@@ -38,6 +59,9 @@ def scene(page, ctx, url):
         page.clock.run_for(16)
     assert page.evaluate(lens.WEBGL_JS)
     lens.pause_engine(page)
+    assert page.evaluate("devicePixelRatio") == (2 if name == "D2" else 1)
+    if natural:
+        lens.select_card(page, lens.LENS_CARD_ID, lens.LENS_CARD_NUMBER)
     if name == "A2":
         lens.I.pick_session(page, lens.I.PLAIN_SESSION, lens.I.PLAIN_NAME)
         page.locator(lens.I.INSPECTOR).wait_for()
@@ -46,7 +70,7 @@ def scene(page, ctx, url):
     if name in ("C", "E"):
         lens.select_card(page, lens.I.TARGET_CARD, 2120)
     lens.settle(page)
-    zoom = {"B": 2, "C": 1, "D": 1}.get(name, 5)
+    zoom = {"B": 2, "C": 1, "D": 1, "D2": 1, "N1": 1, "N2": 2}.get(name, 5)
     page.evaluate("""zoom => {
       const e = window.__lensEngine;
       e.camera.zoom = zoom;
@@ -63,9 +87,15 @@ def scene(page, ctx, url):
         lens.settle(page)
         p = lens.read_state(page)["lens"]
         assert p["z"] <= 0 or not (0 <= p["x"] <= width and 0 <= p["y"] <= 900), p
-    if name in ("C", "D", "E"):
         page.clock.resume()
         return
+    if name in ("A", "A2", "B", "resize"):
+        place_star(page)
+    measure(page, ctx)
+    page.clock.resume()
+
+
+def place_star(page):
     page.evaluate("""() => {
       const e = window.__lensEngine, f = e.frame;
       const slot = e.slots.get(e.models[0].system.cardId);
@@ -76,22 +106,108 @@ def scene(page, ctx, url):
       e.dirty = true;
     }""")
     lens.settle(page)
-    x, y, s, png = page.evaluate("""() => {
-      const e = window.__lensEngine, f = e.frame;
-      e.renderer.draw(f);
-      return [f.lens.x, f.lens.y, f.points[0][1]-f.lens.y, e.canvas.toDataURL().split(',')[1]];
-    }""")
-    path = ctx["out"] / f"{name}-{width}-canvas.png"
-    path.write_bytes(base64.b64decode(png))
-    page.screenshot(path=str(ctx["out"] / f"{name}-{width}-view.png"))
-    pixels = np.asarray(Image.open(path))[:, :, :3].mean(axis=2)
-    scale = pixels.shape[0] / 900
 
-    r = np.linspace(s*1.35, min(s*2.7, 430), 140)
-    def band(angle):
-        a = angle + np.linspace(-.018, .018, 9)[:, None]
-        return pixels[((y+r*np.cos(a))*scale).astype(int), ((x+r*np.sin(a))*scale).astype(int)].mean()
-    delta = (band(-.21)+band(.21))/2 - band(0)
-    print(name, width, x, y, s, delta, flush=True)
-    page.clock.resume()
-    assert delta > 10, f"그림자 밝기 차 {delta:.2f}"
+
+def brightness(data, path):
+    raw = base64.b64decode(data)
+    path.write_bytes(raw)
+    return np.asarray(Image.open(io.BytesIO(raw)))[:, :, :3].mean(axis=2)
+
+
+def measure(page, ctx):
+    name, width = ctx["name"], ctx["width"]
+    prefix = ctx["out"] / f"{name}-{width}"
+    page.screenshot(path=f"{prefix}-view.png")
+    source, bodies, on, off = page.evaluate("""() => {
+      const e = window.__lensEngine, f = e.frame, gl = e.canvas.getContext("webgl2");
+      e.renderer.draw(f);
+      const capture = () => e.canvas.toDataURL().split(",")[1];
+      const on = capture();
+      const program = gl.getParameter(gl.CURRENT_PROGRAM);
+      const loc = gl.getUniformLocation(program, "rayStrength");
+      const prev = gl.getUniform(program, loc);
+      gl.uniform1f(loc, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const off = capture();
+      gl.uniform1f(loc, prev);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const bodies = f.selected < 0 ? [f.points[0]] :
+        [f.points[f.selected], ...e.moons.filter(p => p[2]>0 && p[2]<f.lens.z)];
+      return [f.lens, bodies, on, off];
+    }""")
+    pixels = brightness(on, Path(f"{prefix}-canvas.png"))
+    base = brightness(off, Path(f"{prefix}-off.png"))
+    scale = pixels.shape[0] / 900
+    x, y, u = source["x"], source["y"], source["unit"]
+    yy, xx = np.ogrid[:pixels.shape[0], :pixels.shape[1]]
+    distance = np.hypot(xx/scale-x, yy/scale-y)
+    diff = np.abs(pixels-base)
+    outside = np.mean(diff[distance >= 405] > 4)
+    errors = []
+    print("measure", name, width, x, y, u, "outside", outside, "max", diff.max(), flush=True)
+    if name in ("D", "D2"):
+        if diff.max() != 0:
+            errors.append(f"전체 보기 차 {diff.max():.2f}")
+    elif outside > .0001:
+        errors.append(f"0.45H 밖 차 4 초과 {outside:.3%}")
+    if name not in ("D", "D2", "C"):
+        natural = name.startswith("N")
+        scores = []
+        for bx, by, _ in bodies:
+            s = np.hypot(bx-x, by-y)
+            if s < 3*u or (natural and 2*s >= 405):
+                continue
+            angle = np.arctan2(by-y, bx-x)
+            end = 2*s if natural else min(2*s, 375)
+            radii = np.linspace(1.32*s, end, 64)
+            def band(image, angles):
+                a = angles[:, None]
+                i = ((y+radii*np.sin(a))*scale).astype(int)
+                j = ((x+radii*np.cos(a))*scale).astype(int)
+                return image[i, j]
+            half = min(.085, 6/s) if natural else .018
+            axis = angle + np.linspace(-half, half, 17)
+            ring = np.median(band(pixels, np.linspace(0, 2*np.pi, 720, endpoint=False)), axis=0)
+            shadow = band(pixels, axis).mean(axis=0)
+            contrast = ring-shadow
+            reduction = band(base, axis).mean(axis=0)-shadow
+            scores.append(min(contrast.reshape(4, -1).mean(axis=1).min(), reduction.mean()))
+        score = max(scores, default=0)
+        print("measure shadow", name, width, score, len(scores), flush=True)
+        if score < (20 if natural else 10):
+            errors.append(f"고리 대비와 감광 {score:.2f}")
+    if width == 1440 and name in ("N1", "D"):
+        check_motion(page, prefix, name, u, errors)
+    assert not errors, errors
+
+
+def check_motion(page, prefix, name, unit, errors):
+    natural = name == "N1"
+    levels = []
+    for k in range(10 if natural else 17):
+        page.evaluate("""([zoom,time]) => {
+          const e = window.__lensEngine;
+          e.camera.zoom = zoom;
+          e.time = time;
+          e.dirty = true;
+        }""", [1 if natural else 1+(11.5/unit-1)*k/16, k/60 if natural else 0])
+        page.clock.run_for(16)
+        x, y, png = page.evaluate("""() => {
+          const e = window.__lensEngine;
+          e.renderer.draw(e.frame);
+          return [e.frame.lens.x,e.frame.lens.y,e.canvas.toDataURL().split(",")[1]];
+        }""")
+        pixels = brightness(png, Path(f"{prefix}-step{k}.png"))
+        yy, xx = np.ogrid[:pixels.shape[0], :pixels.shape[1]]
+        levels.append(pixels[np.hypot(xx-x, yy-y) < 300].mean())
+    page.evaluate("""() => {
+      const e = window.__lensEngine;
+      e.camera.zoom = 1;
+      e.time = 0;
+      e.dirty = true;
+    }""")
+    lens.settle(page)
+    change = np.abs(np.diff(levels)).max()
+    print("step", name, change, flush=True)
+    if change > (1 if natural else 8):
+        errors.append(f"연속 밝기 변화 {change:.2f}")

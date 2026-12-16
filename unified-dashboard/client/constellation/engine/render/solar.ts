@@ -3,7 +3,7 @@ import { SOLAR_FRAGMENT, SOLAR_VERTEX } from "../glsl";
 import { TAU, add, blend, clamp, dot, ease, mix, mul, unit } from "../math";
 import { PALETTE, tintFor, type SceneFrame } from "../scene";
 import { sessionPositions } from "../systems";
-import { lensProject } from "../lens";
+import { lensProject, rayActivation } from "../lens";
 
 export interface Circles {
   data: Float32Array;
@@ -33,17 +33,22 @@ export function createSolar(gl: WebGL2RenderingContext): Solar {
 
   const circles: Circles = { data: new Float32Array(24 * 4), count: 0 };
   const point = [0, 0, 0];
+  let cutoff = 0;
 
   function collect(frame: SceneFrame, position: number[], radius: number, strength: number) {
     const { lens, width, height, dpr } = frame;
     const [x, y] = lensProject(lens, position);
     if (x! < 0 || y! < 0 || x! > width || y! > height || strength <= 0) return;
     if (Math.hypot(x! - lens.x, y! - lens.y) < 3 * lens.unit) return;
-    const r = Math.max(3, radius * 1.5) * dpr;
+    const r = radius * 1.5 * dpr;
     const { data, count } = circles;
     let i = count * 4;
     while (i > 0 && data[i - 2]! * data[i - 1]! < r * strength) i -= 4;
-    if (i === data.length) return;
+    if (count * 4 === data.length) {
+      const last = data[data.length - 2]! * data[data.length - 1]!;
+      cutoff = Math.max(cutoff, Math.min(last, r * strength));
+      if (i === data.length) return;
+    }
     data.copyWithin(i + 4, i, count * 4);
     data[i] = x! * dpr;
     data[i + 1] = (height - y!) * dpr;
@@ -54,7 +59,8 @@ export function createSolar(gl: WebGL2RenderingContext): Solar {
 
   function prepare(frame: SceneFrame) {
     circles.count = 0;
-    const shadows = frame.lens.unit * frame.dpr > 3;
+    cutoff = 0;
+    const shadows = rayActivation(frame.lens.unit) > 0;
     const lines: number[] = [];
     sprites = [];
     const segments: Segment[] = [];
@@ -111,6 +117,12 @@ export function createSolar(gl: WebGL2RenderingContext): Solar {
         }
         sprites.push(...pos, active ? -size : size, ...mul(tint, strength * blend(1.75, 1, largeLevel)), 2 + running, ...unit(add(base, mul(pos, -1))), litLevel);
       }
+    }
+    for (let i = 0; i < circles.count * 4; i += 4) {
+      const data = circles.data;
+      const score = data[i + 2]! * data[i + 3]!;
+      if (cutoff > 0) data[i + 3] = data[i + 3]! * ease((score / cutoff - 1) / .025);
+      data[i + 2] = Math.max(3 * frame.dpr, data[i + 2]!);
     }
     const basisZ = frame.basis[2]!;
     const back = mul(basisZ, -1);

@@ -23,8 +23,8 @@ function draw(z: number, unit: number, distance: number) {
 }
 
 it("광원이 뒤에 있거나 렌즈가 꺼지거나 너무 작으면 블러와 마감만 그린다", () => {
-  for (const z of [-1, 0.4, 1]) {
-    const { drawArrays, uniform1f } = draw(z, z === 1 ? 1 : 8, 1);
+  for (const [z, unit] of [[-1, 8], [0.4, 8], [1, 1], [1, 5.12]] as const) {
+    const { drawArrays, uniform1f } = draw(z, unit, 1);
     expect(drawArrays).toHaveBeenCalledTimes(6);
     expect(uniform1f).toHaveBeenCalledWith("rayStrength", 0);
   }
