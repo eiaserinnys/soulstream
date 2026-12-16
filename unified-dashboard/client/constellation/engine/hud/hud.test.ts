@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { callouts } from "./callouts";
 import * as router from "./router";
@@ -274,4 +275,52 @@ it("궤도 제거 시 연결된 선만 투명해진 뒤 지운다", async () => 
   expect(hidden.isConnected).toBe(false);
   await Promise.resolve();
   expect(linked.isConnected).toBe(false);
+});
+
+function detail(count: number) {
+  const style = document.createElement("style");
+  style.textContent = readFileSync(import.meta.dirname + "/../../constellation-tokens.css", "utf8");
+  host.append(style);
+  const hud = new Hud(host, { text });
+  const card = system(...Array(count).fill("메시지"));
+  card.sessions[0]!.status = "running";
+  card.sessions[1]!.status = "error";
+  hud.setModels([makeSystem(card)], ["run"]);
+  hud.select(0);
+  hud.width = 1440;
+  hud.height = 900;
+  hud.points = [[720, 450, 1], [100, 100, 1]];
+  hud.moons = hud.orbits.map((_, i) => [300 + i * 10, 300, 1]);
+  hud.annotate([]);
+  const running = hud.orbits.find(a => a.node.session.status === "running")!;
+  return { hud, card, running };
+}
+
+it("실행 위성만 호를 보이고 완료 갱신에서 지운다", () => {
+  const { hud, card, running } = detail(3);
+  expect(running.frame.querySelector(".running-mark")).toBeTruthy();
+  for (const a of hud.orbits) {
+    if (a !== running) expect(a.frame.querySelector(".running-mark")).toBeNull();
+  }
+  const done = { ...card, sessions: card.sessions.map(s => ({ ...s, status: "completed" as const })) };
+  hud.setModels([makeSystem(done)], ["run"]);
+  expect(host.querySelector(".running-mark")).toBeNull();
+});
+
+it("엔진 시간에 따라 호가 돌고 동작 줄이기에서는 멈춘다", () => {
+  const { hud, running } = detail(3);
+  const angle = (time: number) => {
+    hud.time = time;
+    hud.annotate([]);
+    return running.frame.querySelector(".running-mark")?.getAttribute("transform");
+  };
+  expect(angle(0)).not.toBe(angle(0.3));
+  hud.reduced = true;
+  expect(angle(0.6)).toBe(angle(0.9));
+});
+
+it("큰 카드에서 실행 위성만 축소를 면제한다", () => {
+  const { hud, running } = detail(61);
+  expect(running.frame.classList.contains("minor")).toBe(false);
+  expect(hud.orbits.filter(a => a !== running).every(a => a.frame.classList.contains("minor"))).toBe(true);
 });

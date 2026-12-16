@@ -4,6 +4,7 @@
   --ar-key: 5px;
   --ar-planet: 10px;
   --ar-star: 14px;
+  --ar-spin: 1200ms;
   --ar-lock: 140ms;
   --ar-interval: 5000ms;
   --ar-flash: 100ms;

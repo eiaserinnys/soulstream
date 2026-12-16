@@ -17,6 +17,7 @@ export interface Instrument {
   route: SVGPolylineElement;
   joints: SVGPathElement;
   radius: number;
+  mark?: SVGElement;
   channels?: Record<string, TweenChannel>;
   drawing?: Animation;
   tail?: { el: SVGElement; prev: import("./router").Corridor } | null;
@@ -26,6 +27,7 @@ export interface HudMetrics {
   tick: number;
   key: number;
   pin: number;
+  spinMs: number;
   lockMs: number;
   jitterPeriod: number;
   jitterTime: number;
@@ -37,6 +39,7 @@ export const readMetrics = (): HudMetrics => ({
   tick: hudSize("tick"),
   key: hudSize("key"),
   pin: hudSize("node"),
+  spinMs: hudSize("spin"),
   lockMs: hudSize("lock"),
   jitterPeriod: hudSize("interval"),
   jitterTime: hudSize("flash"),
@@ -72,6 +75,23 @@ export function strain(point: ScreenPoint, gain: number): string {
   return `matrix(${[1 - k * c, -k * s, -k * s, 1 + k * c, 0, 0].join(",")})`;
 }
 
+export function setRunningMark(a: Instrument, running: boolean): void {
+  if (running === Boolean(a.mark)) return;
+  if (!running) {
+    a.mark?.remove();
+    delete a.mark;
+    return;
+  }
+  a.mark = svg(a.frame, "path", "running-mark");
+  a.mark.setAttribute("stroke", "var(--gem-amber)");
+  resizeMark(a.mark, a.radius);
+}
+
+function resizeMark(mark: SVGElement, radius: number): void {
+  const r = radius * 0.72;
+  mark.setAttribute("d", `M0 ${-r}A${r} ${r} 0 0 1 ${r} 0`);
+}
+
 export function track(
   clock: TweenClock,
   reduced: boolean,
@@ -83,6 +103,7 @@ export function track(
   locked: boolean,
   primary: boolean,
   radius: number,
+  time = 0,
 ): void {
   const { frame, wire, inner, edges, key, line } = a;
   const [x, y] = point as [number, number];
@@ -101,6 +122,12 @@ export function track(
   frame.classList.toggle("remote", a.i != null && selected >= 0 && !locked);
   line.classList.toggle("bright", locked);
   const r = clock.track(a, "radius", Math.round(radius) + 0.5, 180, reduced);
+  if (a.mark) {
+    const angle = reduced ? 0 : Math.round(time * 360000 / metrics.spinMs) % 360;
+    const rotation = `rotate(${angle})`;
+    if (a.mark.getAttribute("transform") !== rotation) a.mark.setAttribute("transform", rotation);
+    if (r !== a.radius) resizeMark(a.mark, r);
+  }
   if (r === a.radius) return;
   a.radius = r;
   wire.setAttribute("d", square(0, 0, r * 2));

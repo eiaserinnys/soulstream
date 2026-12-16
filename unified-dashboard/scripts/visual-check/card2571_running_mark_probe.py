@@ -1,0 +1,67 @@
+import atexit
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "visual-check"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import card2571_perf_page as P
+from card2571_perf_fixtures import PerfFake
+from card2571_perf_shots import ALLOW
+
+
+def scenario(probe):
+    server, url = P.start_server()
+    atexit.register(lambda: (server.shutdown(), server.server_close()))
+
+    def detail(page, ctx):
+        large = ctx["name"] == "large"
+        number = 3100 if large else 3016
+        width = ctx["width"]
+        P.open_app(page, dict(ctx, base_url=url), PerfFake("L" if large else "R"), width=width, pas_native=True)
+        P.select_card(page, f"desk-{number}", number)
+        P.resume(page)
+        page.wait_for_function("() => __perf.engine.hud.orbits.length && !__perf.engine.camera.busy()")
+        page.screenshot(path=Path(ctx["out"]) / f'{number}-{width}.png')
+        first = measure(page, large)
+        page.wait_for_function("t => __perf.engine.hud.time > t + 0.15", arg=first["time"])
+        second = measure(page, large)
+        assert first["angles"] != second["angles"], (first, second)
+        P.pause(page)
+        page.wait_for_function("() => __perf.engine.paused")
+        frozen = measure(page, large)
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))")
+        assert frozen["angles"] == measure(page, large)["angles"]
+        if width == 1920:
+            page.set_viewport_size({"width": 1024, "height": 900})
+            page.wait_for_function("() => __perf.engine.hud.width === 1024")
+            measure(page, large)
+        print(ctx["name"], width, first, second, frozen)
+
+    probe.state("regular", detail, widths=[1440, 1024], allow=ALLOW)
+    probe.state("large", detail, widths=[1440, 1024], allow=ALLOW)
+    probe.state("resize", detail, widths=[1920], allow=ALLOW)
+
+
+def measure(page, large):
+    result = page.evaluate("""() => {
+      const {time, orbits} = __perf.engine.hud;
+      const angles = [];
+      for (const {frame, node} of orbits) {
+        const mark = frame.querySelector('.running-mark');
+        if (node.session.status !== 'running') {
+          if (mark) throw Error(node.id);
+          continue;
+        }
+        if (!mark || !mark.checkVisibility({opacityProperty:true, visibilityProperty:true}))
+          throw Error('실행 표시 누락 ' + node.id);
+        const box = frame.querySelector('.wire').getBoundingClientRect();
+        const arc = mark.getBoundingClientRect();
+        if (!arc.width || !arc.height || arc.left < box.left || arc.right > box.right ||
+            arc.top < box.top || arc.bottom > box.bottom) throw Error('사각 이탈 ' + node.id);
+        angles.push(mark.getAttribute('transform'));
+      }
+      return {time, angles};
+    }""")
+    assert len(result["angles"]) == (5 if large else 1), result
+    return result
