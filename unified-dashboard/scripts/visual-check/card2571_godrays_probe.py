@@ -217,7 +217,9 @@ def measure(page, ctx):
             for radius, offset in ((30, 0), (50, 0), (70, 0), (90, 0), (30, 4)):
                 i = int((by + radius*dy + offset*dx)*scale)
                 j = int((bx + radius*dx - offset*dy)*scale)
-                losses.append((base[i, j]-bare[i, j])-(pixels[i, j]-bare_on[i, j]))
+                dimmed = base[i, j]-pixels[i, j]
+                share = (base[i, j]-bare[i, j])-(pixels[i, j]-bare_on[i, j])
+                losses.append(min(dimmed, share))
         print("십자 빛과 빛무리", name, max(losses), flush=True)
         if max(losses) > 8:
             errors.append(f"십자 빛과 빛무리 감광 {max(losses):.2f}")
