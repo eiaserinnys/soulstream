@@ -106,6 +106,7 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
     setChatWidth(width);
     if (width === null) setKeepLeft(false);
   }, []);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [dockExpanded, setDockExpanded] = useState(false);
   const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const obstacles = useMemo(createObstacleRegistry, []);
@@ -389,6 +390,8 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         className="constellation-index v3-surface"
         data-surface={SURFACE}
         data-testid="constellation-index"
+        data-search-open={searchOpen || undefined}
+        data-dock-expanded={dockExpanded || undefined}
         data-left={leftCollapsed ? "false" : "true"}
         data-right={rightOpen ? "true" : "false"}
         data-card-detail={selectedCardId ? "true" : "false"}
@@ -410,6 +413,8 @@ export function ConstellationIndexView(props: ConstellationIndexViewProps) {
         </div>
 
         <ConstellationSearch
+          open={searchOpen}
+          setOpen={setSearchOpen}
           cards={cards}
           sessions={sessions}
           sessionCardId={sessionCardId}

@@ -18,6 +18,7 @@ export interface Instrument {
   joints: SVGPathElement;
   radius: number;
   channels?: Record<string, TweenChannel>;
+  drawing?: Animation;
   tail?: { el: SVGElement; prev: import("./router").Corridor } | null;
 }
 

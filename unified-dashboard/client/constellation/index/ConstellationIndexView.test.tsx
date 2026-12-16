@@ -621,6 +621,7 @@ describe("ConstellationIndexView", () => {
       input!.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(view.container.querySelector('[data-testid="ci-search-results"]')).not.toBeNull();
+    expect(view.container.querySelector(".constellation-index")!.hasAttribute("data-search-open")).toBe(true);
     expect(view.container.querySelector('[data-testid="ci-search-result-s-card-b"]')).not.toBeNull();
 
     await act(async () => {
@@ -628,6 +629,7 @@ describe("ConstellationIndexView", () => {
       input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     expect(view.container.querySelector('[data-testid="ci-search-results"]')).toBeNull();
+    expect(view.container.querySelector(".constellation-index")!.hasAttribute("data-search-open")).toBe(false);
     expect(view.container.querySelector('[data-testid="ci-card-detail"]')?.getAttribute("data-card")).toBe("card-b");
     expect(view.container.querySelector('[data-testid="ci-card-detail"]')?.getAttribute("data-initial")).toBe("s-card-b");
     await vi.waitFor(() => {
@@ -797,9 +799,11 @@ describe("ConstellationIndexView", () => {
     const input = view.container.querySelector<HTMLTextAreaElement>('[data-testid="ci-chat-input-pas-1"]')!;
     await act(async () => input.focus());
     expect(dock.getAttribute("data-expanded")).toBe("true");
+    expect(view.container.querySelector(".constellation-index")!.hasAttribute("data-dock-expanded")).toBe(true);
 
     await emptyCanvasClick();
     expect(dock.getAttribute("data-expanded")).toBe("false");
+    expect(view.container.querySelector(".constellation-index")!.hasAttribute("data-dock-expanded")).toBe(false);
     expect(view.container.querySelector('[data-testid="ci-card-detail"]')).not.toBeNull();
 
     await emptyCanvasClick();

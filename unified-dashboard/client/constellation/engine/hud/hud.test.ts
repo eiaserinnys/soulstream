@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { callouts } from "./callouts";
+import * as router from "./router";
 import { Hud } from "./index";
 import { makeSystem } from "../systems";
 import type { HudText, SessionSnapshot, SystemSnapshot } from "../types";
@@ -179,4 +181,43 @@ it("닫을 때 투명한 궤도는 즉시 없애고 보이는 궤도만 페이�
   expect(visible.isConnected).toBe(true);
   await Promise.resolve();
   expect(visible.isConnected).toBe(false);
+});
+
+it("연결선의 그리기가 끝나야 다음 꼬리를 만든다", () => {
+  const hud = new Hud(host, { text });
+  const tag = hud.pasSpring;
+  hud.points = [[20, 20, 1]];
+  let x = 20;
+  vi.spyOn(router, "routeLeaders").mockImplementation(([entry]) => {
+    entry!.path = [[x += 50, 20], [0, 0]];
+    return () => true;
+  });
+  const reads = vi.spyOn(tag.line, "getAnimations");
+  let progress = 0.5;
+  const draw = vi.spyOn(tag.line, "animate").mockImplementation(() => ({
+    effect: { getComputedTiming: () => ({ progress }) },
+  } as Animation));
+  const update = () => callouts(hud, [tag], []);
+  update();
+  update();
+  const first = tag.tail?.el;
+  expect(first).toBeDefined();
+  update();
+  expect(reads).not.toHaveBeenCalled();
+  expect(tag.tail?.el).toBe(first);
+  progress = 1;
+  update();
+  expect(tag.tail?.el).not.toBe(first);
+  expect(draw).toHaveBeenCalledTimes(2);
+  expect(reads).not.toHaveBeenCalled();
+});
+
+it("다이얼은 같은 글 노드에 새 방위각을 쓴다", () => {
+  const hud = new Hud(host, { text });
+  hud.annotate([]);
+  const node = hud.dial!.firstChild;
+  hud.basis[2] = [1, 0, 0];
+  hud.annotate([]);
+  expect(hud.dial!.firstChild).toBe(node);
+  expect(node?.textContent).toContain("AZ 090°");
 });

@@ -255,7 +255,7 @@ export function useAttachmentViewerImage(input: {
   const popupAttributes: Record<string, string> = {
     "data-image-state": state,
     "data-image-format": format,
-    ...(readingActive ? { "data-image-frame": reading.frame, "data-image-fit": fit } : {}),
+    ...(readingActive ? { "data-viewer-actions": "", "data-image-frame": reading.frame, "data-image-fit": fit } : {}),
   };
   const popupStyle = natural === null ? {} : {
     "--attachment-natural-width": `${natural.width}px`,

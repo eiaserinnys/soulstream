@@ -359,11 +359,11 @@ def open_r22(page, path=None):
 
 
 def r22_select_card(page, number):
-    page.locator("#search").click()
-    page.locator("#search").fill(str(number))
-    page.wait_for_selector("#matches .result", timeout=30000)
-    page.locator("#matches .result").first.click()
-    page.wait_for_function("() => !document.querySelector('#detail').classList.contains('is-empty')", timeout=30000)
+    page.locator("#search").click(timeout=180000)
+    page.locator("#search").fill(str(number), timeout=180000)
+    page.wait_for_selector("#matches .result", timeout=180000)
+    page.locator("#matches .result").first.click(timeout=180000)
+    page.wait_for_function("() => !document.querySelector('#detail').classList.contains('is-empty')", timeout=180000)
     page.wait_for_timeout(700)
 
 
@@ -451,3 +451,44 @@ def save_diagnosis(folder, data):
             lines.append("|" + "|".join(cells) + "|")
         lines.append("")
     (folder / "diagnose.md").write_text("\n".join(lines))
+
+
+def style_rotation(page, cdp, demo, trace=None):
+    import time
+
+    point = r22_canvas_point(page) if demo else canvas_point(page)
+    counter = "window.__r22.fences" if demo else "window.__perf.fences"
+    page.mouse.move(point["x"], point["y"])
+    page.mouse.down()
+    events, done = [], []
+    if trace:
+        cdp.on("Tracing.dataCollected", lambda data: events.extend(data["value"]))
+        cdp.on("Tracing.tracingComplete", lambda data: done.append(data))
+        category = "disabled-by-default-devtools.timeline"
+        cdp.send("Tracing.start", {"categories": ",".join([
+            "devtools.timeline", category, category + ".invalidationTracking", category + ".stack",
+            category + ".frame", "cc"
+        ])})
+    before = cdp_metrics(cdp)
+    initial = page.evaluate(counter)
+    start = time.monotonic()
+    steps = 0
+    while time.monotonic() - start < 3:
+        steps += 1
+        offset = 36 - abs(steps % 72 - 36)
+        page.mouse.move(point["x"] + offset * 7, point["y"] + offset * 2)
+        page.wait_for_timeout(16)
+    elapsed = time.monotonic() - start
+    after = cdp_metrics(cdp)
+    fences = page.evaluate(counter) - initial
+    if trace:
+        cdp.send("Tracing.end")
+        while not done:
+            page.wait_for_timeout(50)
+        trace.write_text(json.dumps({"traceEvents": events, "status": done[0]}, ensure_ascii=False))
+    page.mouse.up()
+    if not fences:
+        raise ValueError("회전 제출 없음")
+    return dict(elapsed=elapsed, steps=steps, fences=fences,
+                ms=delta(before, after, "RecalcStyleDuration") * 1000 / fences,
+                count=delta(before, after, "RecalcStyleCount") / fences)

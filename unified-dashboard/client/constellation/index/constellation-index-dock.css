@@ -244,12 +244,12 @@
   white-space: pre;
 }
 
-.constellation-index:has(.ci-search-results) :is(.constellation-hud, .ci-corner) {
+.constellation-index[data-search-open] :is(.constellation-hud, .ci-corner) {
   visibility: hidden;
 }
 
 .constellation-index[data-right="true"] .ci-corner,
-.constellation-index:has(.ci-pas-dock[data-expanded="true"]) .ci-corner {
+.constellation-index[data-dock-expanded] .ci-corner {
   display: none;
 }
 

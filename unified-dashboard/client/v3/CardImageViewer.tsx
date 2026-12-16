@@ -138,7 +138,7 @@ export function CardImageViewer({ image, attachments, attachmentStatus, returnFo
     <DialogPopup
       ref={setPopupRef}
       initialFocus={popupRef}
-      className="v3-surface image-viewer-popup"
+      className="v3-surface image-viewer-popup" data-viewer-header="none"
       {...imageViewer.popupAttributes}
       style={imageViewer.popupStyle}
       {...(returnFocus ? { finalFocus: () => returnFocus } : {})}

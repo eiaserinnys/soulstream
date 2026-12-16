@@ -99,6 +99,7 @@ export class Hud implements HudState {
     });
     this.pasSpring = { ...this.instrumentFor(pas, "pas", "var(--gem-amber)"), ...restingTag(), i: 0, no: 0, active: false };
     this.dial = el("div", options.dialHost ?? host, "ci-dial", "");
+    this.dial.append(document.createTextNode(""));
     this.dial.dataset.obstacle = "";
     this.dial.setAttribute("aria-hidden", "true");
   }
