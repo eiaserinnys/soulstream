@@ -1,3 +1,4 @@
+import {lockTransitionCard} from "./card_policy.js";
 import { assertCardCommandEntrance } from './state/card_command_entrance.js';
 import type { CardDecisionCommand } from './state/card_decision_facts.js';
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
@@ -47,15 +48,15 @@ export async function readCardTx(sql: RepositorySql, cardId: string): Promise<Ca
 }
 
 export async function lockCardTx(sql: RepositorySql, cardId: string, input = cardId): Promise<CardRow> {
-  const rows = await sql<CardRow[]>`SELECT * FROM cards WHERE id=${cardId} FOR UPDATE`;
-  if (!rows[0]) throw cardNotFound(input);
-  return rows[0];
+  const card=await lockTransitionCard(sql,cardId);
+  if(!card)throw cardNotFound(input);
+  return card;
 }
 
 /** Locks every merge participant in UUID string order so overlapping merges cannot deadlock. */
 export async function lockCardsTx(sql: RepositorySql, cardIds: readonly string[], inputs: ReadonlyMap<string, string>): Promise<Map<string, CardRow>> {
   const ids = [...new Set(cardIds)].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
-  const rows = await sql<CardRow[]>`SELECT * FROM cards WHERE id = ANY(${sql.array(ids)}::text[]) ORDER BY id COLLATE "C" FOR UPDATE`;
+  const rows = await sql<CardRow[]>`SELECT * FROM cards CROSS JOIN LATERAL (SELECT settings->'cardRules' AS folder_rules FROM folders WHERE folders.id=cards.folder_id) policy WHERE id = ANY(${sql.array(ids)}::text[]) ORDER BY id COLLATE "C" FOR UPDATE OF cards`;
   const locked = new Map(rows.map(row => [row.id, row]));
   for (const id of ids) if (!locked.has(id)) throw cardNotFound(inputs.get(id) ?? id);
   return locked;

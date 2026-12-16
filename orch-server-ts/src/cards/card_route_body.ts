@@ -79,12 +79,13 @@ export async function listCardRouteBody(options: CardRouteBodyOptions, input: un
   return { cards: (await service.projectCards(cards,allowedFolderIds)).map(serialize) };
 }
 
-export async function readCardRouteBody(options: CardRouteBodyOptions, cardId: string, resolveAccess: ResolveAccess, reports = false) {
+export async function readCardRouteBody(options: CardRouteBodyOptions, cardId: string, resolveAccess: ResolveAccess, reports = false, actor?:FolderActorParams) {
   const folderAccess = await loadFolderAccess(options, resolveAccess);
-  const detail = await (await options.cardServiceProvider!()).getCard(cardId, allowedFolderIdsOf(folderAccess));
+  const service = await options.cardServiceProvider!();
+  const detail = await service.getCard(cardId, allowedFolderIdsOf(folderAccess));
   if (!detail) throw new CardNotFoundError();
   assertCardFolder(folderAccess, detail.card.folder_id);
-  return reports ? { reports: detail.reports.map(serializeCardRow) } : serializeCardDetail(detail);
+  return reports ? { reports: detail.reports.map(serializeCardRow) } : {...serializeCardDetail(detail),...(actor && service.allowedTransitions?{allowedTransitions:await service.allowedTransitions(detail.card,actor)}:{})};
 }
 
 export async function mutateCardRouteBody(options: CardRouteBodyOptions, operation: CardOperation,
@@ -171,6 +172,7 @@ async function commentOperationBody(
 
 export function cardRouteErrorResponse(error: unknown) {
   if (error instanceof CardNotFoundError) return { status: error.statusCode, body: error.body };
+  if((error as {code?:string})?.code==="CARD_RULE_DENIED")return {status:409,body:{detail:{error:{...error as Error,message:(error as Error).message}}}};
   const { status, ...detail } = describeFolderOperationError(error);
   return { status, body: { detail: { error: detail }, ...(detail.currentCard === undefined ? {} : { currentCard: detail.currentCard }) } };
 }

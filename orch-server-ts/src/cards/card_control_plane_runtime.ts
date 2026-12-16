@@ -32,6 +32,8 @@ export async function appendCardUpdated(
 export function createCardControlPlaneServiceProvider(options: {
   sqlResolver: LiveDbSqlResolver;
   broadcaster: InMemorySseReplayBroadcaster<SessionStreamEvent>;
+  validateReviewer?:import("./card_policy.js").ValidateReviewer;
+  presets?:import('./card_policy.js').Presets;
   systemTimezone?: () => string;
   onFolderHeaderUpdated?: () => Promise<void>;
   warn: (message: string) => void;
@@ -63,7 +65,7 @@ export function createCardControlPlaneServiceProvider(options: {
         await appendCardUpdated(options, service!, cardId, folderId);
       },
     },options.onMutation,options.onReportsChanged,options.warn,options.corsAllowedOrigins,options.onQuestionAsked,options.appendTimeline,
-      options.attachmentPreparation,{systemTimezone:options.systemTimezone});
+      options.attachmentPreparation,{systemTimezone:options.systemTimezone,presets:options.presets,validateReviewer:options.validateReviewer});
     return service;
   };
 }

@@ -58,7 +58,7 @@ export const cardHandlers = {
     const allowedFolderIds = await mcpAllowedFolderIds(o.cards);
     return service.mcpRead.searchCards(searchReadInput(a), allowedFolderIds);
   })),
-  get_card: (o, a) => run(() => request(async () => {
+  get_card: (o, a, c) => run(() => request(async () => {
     const service = await o.cards.cardServiceProvider!();
     const allowedFolderIds = await mcpAllowedFolderIds(o.cards);
     let cardId = String(a.card_id);
@@ -70,7 +70,7 @@ export const cardHandlers = {
       throw Object.assign(new Error("card_id는 전체 UUID나 카드 번호(#785)를 받습니다. 모르면 search_cards로 찾으세요."), { statusCode: 400 });
     }
     const { include, withEvidence } = splitItemsEvidence(a.include);
-    const result = await service.mcpRead.getCard(cardId, getReadInput({ ...a, include }), allowedFolderIds);
+    const result = await service.mcpRead.getCard(cardId, getReadInput({ ...a, include }), allowedFolderIds, {actorKind:c.principal==="external"?"llm":"agent",actorSessionId:c.principal==="external"?null:c.callerSessionId??(typeof a.caller_session_id==="string"?a.caller_session_id:null)});
     return withEvidence ? result : summarizeItemsEvidence(result);
   })),
   update_card_brief: (o, a, c) => append(o.cards, "update_card_brief", a, c, { brief: a.brief, expectedVersion: a.expected_version }, true),
@@ -356,6 +356,7 @@ function wait(milliseconds: number, signal?: AbortSignal) {
 async function request(fn: () => Promise<unknown>): Promise<Record<string, unknown>> {
   try { return JSON.parse(JSON.stringify(await fn())) as Record<string, unknown>; }
   catch (error) {
+    if((error as {code?:string})?.code==="CARD_RULE_DENIED")throw error;
     const response = cardRouteErrorResponse(error);
     const failure = readOrchErrorEnvelopeText({ status: response.status, statusText: STATUS_CODES[response.status] ?? "" }, JSON.stringify(response.body));
     throw Object.assign(new Error(failure.message), { statusCode: response.status, code: failure.code });
@@ -363,5 +364,8 @@ async function request(fn: () => Promise<unknown>): Promise<Record<string, unkno
 }
 async function run(fn: () => Promise<unknown>) {
   try { return jsonResult(await fn()); }
-  catch (error) { return errorResultFromError(error); }
+  catch (error) {
+    if((error as {code?:string})?.code==="CARD_RULE_DENIED")return {...jsonResult(error),isError:true};
+    return errorResultFromError(error);
+  }
 }

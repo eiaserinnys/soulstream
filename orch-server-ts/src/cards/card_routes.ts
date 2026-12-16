@@ -77,7 +77,7 @@ export function registerCardRoutes(app: FastifyInstance, options: FolderRouteOpt
   for (const reports of [false, true]) {
     app.get<{ Params: { id: string } }>(`/api/cards/:id${reports ? "/reports" : ""}`, async (request, reply) => {
       try {
-        const body = await readCardRouteBody(options, request.params.id, () => options.accessProvider.resolveAccess(request), reports);
+        const body = await readCardRouteBody(options, request.params.id, () => options.accessProvider.resolveAccess(request), reports, request.headers["x-soulstream-agent-session-id"]?await authenticatedCardActor(request,options):{actorKind:"user",actorSessionId:null});
         if (!reports) await options.assigneeAgentEnricher?.enrichDetail(body as Record<string, unknown>);
         return body;
       }

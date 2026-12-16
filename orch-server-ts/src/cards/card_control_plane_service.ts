@@ -1,3 +1,4 @@
+import {recordReopen,lockTransitionCard,entered,projectTransitions,readPolicy,type Presets} from "./card_policy.js";
 import { CARD_EXECUTION_START_TIMEOUT_MS, readCardExecutionRegistration, type CardExecutionRequest } from "./card_execution_service.js";
 import { readCardReminderFacts } from "./card_status_reminder_repository.js";
 import { hasLiveWork, isRunningStatus } from "./card_status_reminder.js";
@@ -7,7 +8,7 @@ import { readRemainingCardDecision } from './card_remaining_evidence_reader.js';
 import type { CardCommand } from './state/card_decision_facts.js';
 import { cardServerEvidenceReader } from './card_server_evidence_reader.js';
 import type { ServerCardCommand } from './state/card_server_command.js';
-import { decideCardTransition } from './state/card_decision.js';
+import { filterCardDecision, decideCardTransition } from './state/card_decision.js';
 import { decodeCardDecision, type DecodedCardWrite } from './state/card_decision_decoder.js';
 import { CARD_FAILURES, formatCardDecisionFailure } from './state/card_decision_errors.js';
 import { humanCardEvidence } from './state/card_human_evidence.js';
@@ -102,7 +103,7 @@ export class StaleCardExecutionAttemptError extends Error {
   readonly statusCode = 409;
   constructor(){super("Stale execution attempt");}
 }
-export type CardMutationParams = CardActorParams & { cardId: string; expectedVersion?: number; idempotencyKey?: string | null; reason?: string | null };
+export type CardMutationParams = CardActorParams & { ruleDepth?:1; cardId: string; expectedVersion?: number; idempotencyKey?: string | null; reason?: string | null };
 class CardNowUnchanged extends Error {
   constructor(readonly folderId:string) { super(); }
 }
@@ -140,18 +141,21 @@ export class CardControlPlaneService {
     private readonly onQuestionAsked?: (input:{cardId:string;questionId:string})=>void | Promise<void>,
     appendTimeline?: AppendReportTimeline,
     private readonly attachmentPreparation?: CardAttachmentSourceStoreDeps,
-    private readonly control?: { systemTimezone?: () => string }) {
+    private readonly control?: { validateReviewer?:import("./card_policy.js").ValidateReviewer; presets?:Presets; systemTimezone?: () => string }) {
     this.repo=new CardRepository(repoSql, corsAllowedOrigins);
     this.core=new CardMutationCore(db,this.repo,broadcaster);
     this.reports=onReportsChanged ? new PersistentReportService(repoSql,onReportsChanged,appendTimeline) : undefined;
-    this.mcpRead=new CardMcpReadService(repoSql, corsAllowedOrigins);
+    this.mcpRead=new CardMcpReadService(repoSql, corsAllowedOrigins,control?.presets);
     this.maintenance=new CardMaintenanceService({
       sql:repoSql,repo:this.repo,core:this.core,
       patchDecisionTx:(sql,card,writes,actor,eventId)=>this.patchDecisionWrites(sql,card,writes,actor,eventId),
+      policyDecision:(sql,card,command,params,base)=>this.policyDecision(sql,card,command,params,base),
+      enteredTx:(sql,card,from,params)=>this.enteredTx(sql,card,from,params),
       statusTx:(sql,card,eventId,params,payload)=>this.applyStatusTx(sql,card,eventId,params,payload),
       afterCommit:(changes,dependencyCards)=>this.afterCommitMaintenance(changes,dependencyCards),
     });
   }
+  allowedTransitions(card:CardRow,actor:FolderActorParams) { return projectTransitions(this.repoSql,card,actor,this.control?.presets); }
   getAssignedCardContext(sessionId: string, visible?: readonly string[]) { return readAssignedCardContext(this.repoSql, sessionId, visible); }
   getDirectInputCardId(sessionId: string) { return findDirectInputCardId(this.repoSql,sessionId); }
   getSupervisedCardContext(params: { sessionId: string; folderIds: string[] | null; cardLimit: number; questionLimit: number }): Promise<SupervisedCardSnapshot> {
@@ -683,7 +687,7 @@ export class CardControlPlaneService {
       folderId:card.folder_id,targetKind:"card",targetId:card.id,operationType:"add_card_comment",actor:params,
       idempotencyKey:params.idempotencyKey,reason:params.reason,payload,
       apply:async (tx,eventId) => {
-        const locked=(await tx<CardRow[]>`SELECT * FROM cards WHERE id=${card.id} FOR UPDATE`)[0];
+        const locked=await lockTransitionCard(tx,card.id);
         if (!locked) throw Object.assign(new Error("Card not found"),{statusCode:404});
         if (params.expectedVersion!==undefined && locked.version!==params.expectedVersion)
           throw new CardVersionConflict("card",card.id,params.expectedVersion,locked.version,locked.number);
@@ -910,6 +914,23 @@ export class CardControlPlaneService {
     }
     return writes;
   }
+  private async enteredTx(sql:RepositorySql,card:CardRow,from:CardStatus,params:FolderActorParams) {
+    const linked:CardMaintenanceChange[]=[];
+    await entered(sql,card,from,params,this.control?.presets,async ({agentId,...input})=>{
+      if (agentId && input.nodeId && input.modelPreset) {
+        try { this.control?.validateReviewer?.(input.nodeId,agentId,input.modelPreset); }
+        catch (cause) { throw Object.assign(new Error(`Reviewer agent "${agentId}" is unavailable on ${input.nodeId}.`,{cause}),{statusCode:409}); }
+      }
+      const cardId=randomUUID();
+      const [owner]=await sql<{email:string}[]>`SELECT email FROM users JOIN cards ON users.id=cards.created_by_user_id WHERE cards.id=${card.id}`;
+      if (!owner) throw new Error("Source card owner unavailable");
+      const child=await this.createCardTx(sql,{...input,cardId,folderId:card.folder_id,actorUserId:owner.email,actorKind:"system",actorSessionId:null,
+        assignee:agentId?{kind:"agent",agentId}:null});
+      linked.push({result:child,committedCard:child.card,previousStatus:child.card.status,previousAssigneeSessionId:null,cardChanged:true});
+      return cardId;
+    });
+    return linked;
+  }
   private async mutateCard(params:CardMutationParams,operationType:string,payload:Record<string,unknown>,apply:(sql:RepositorySql,card:CardRow,eventId:number | null,payload:Record<string,unknown>)=>Promise<void | boolean>,notifyMutation=true,beforeApply?:(card:CardRow,payload:Record<string,unknown>)=>void) {
     const card=await this.repo.getCard(params.cardId);
     if (!card) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
@@ -917,11 +938,12 @@ export class CardControlPlaneService {
     let previousStatus:CardStatus | undefined,previousAssigneeSessionId:string | null | undefined,committedCard:CardRow | undefined;
     let deliveries:RegisteredCardNotice[]=[];
     let queueTargets: CardLinkQueueTarget[] = [];
+    let linked:CardMaintenanceChange[]=[];
     let previousCard:Pick<CardRow,"now"|"title"|"archived"|"number"> | undefined;
     let applyQuestionChanged=false;
     let preflightCard:CardRow | undefined;
     const lockCard=async(sql:RepositorySql)=>{
-      const locked=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id} FOR UPDATE`)[0];
+      const locked=await lockTransitionCard(sql,card.id);
       if (!locked) throw Object.assign(new Error("Card not found"),{ statusCode:404 });
       const ownStart=operationType === "start_card_work" && (locked.status === "running" || locked.status === "queued" || locked.status === "todo") && locked.assignee_kind === "session"
         && !!locked.assignee_session_id && locked.assignee_session_id === params.actorSessionId;
@@ -942,6 +964,10 @@ export class CardControlPlaneService {
         previousAssigneeSessionId=locked.assignee_session_id;
         applyQuestionChanged=await apply(sql,locked,eventId,clean)===true;
         committedCard=(await sql<CardRow[]>`SELECT * FROM cards WHERE id=${card.id}`)[0];
+        if(committedCard)recordReopen(clean,previousStatus,committedCard.status);
+        if(locked.folder_rules && committedCard && !params.ruleDepth && previousStatus!==committedCard.status){
+          linked=await this.enteredTx(sql,{...committedCard,folder_rules:locked.folder_rules},previousStatus!,params);
+        }
       },
       ...(notifyMutation && {inTx:async(sql:RepositorySql,operation:FolderOperationRow)=>{
         ({ deliveries, queueTargets } = await registerCardNoticesTx(sql,{operation,previousStatus,previousAssigneeSessionId,committedCard}));
@@ -957,13 +983,14 @@ export class CardControlPlaneService {
       } })).catch(error=>translateAssigneeConflict(this.repoSql,error,
         typeof clean.assignee_session_id === "string" ? clean.assignee_session_id : params.actorSessionId ?? card.assignee_session_id));
     if (!result.idempotent && notifyMutation) this.onMutation?.({result,previousStatus,previousAssigneeSessionId,committedCard,deliveries});
+    if(linked.length)await this.afterCommitMaintenance(linked);
     await this.queueCardLinkTargets(queueTargets);
     return result;
   }
   private async queueCardLinkTargets(targets: CardLinkQueueTarget[]) {
     for (const { id, version } of targets) {
       try {
-        await this.setCardStatus({ actorKind: "system", actorSessionId: null, cardId: id, status: "queued", expectedVersion: version });
+        await this.setCardStatus({ actorKind: "system", actorSessionId: null, ruleDepth:1, cardId: id, status: "queued", expectedVersion: version });
       } catch (error) {
         this.warn(`연결 대상 카드 ${id} 대기열 전환 실패: ${String(error)}`);
       }
@@ -971,6 +998,7 @@ export class CardControlPlaneService {
   }
   private async afterCommitMaintenance(changes:CardMaintenanceChange[],dependencyCards: string[] = []):Promise<void> {
     for (const change of changes) {
+      if(change.linked?.length)await this.afterCommitMaintenance(change.linked);
       const cardId=change.result.operation.target_id;
       const folderId=change.result.operation.folder_id;
       try {
@@ -1048,11 +1076,21 @@ export class CardControlPlaneService {
     }
     throw new Error('Card evidence stage bound exceeded');
   }
+  private async policyDecision(sql:RepositorySql,card:CardRow,command:CardCommand,params:FolderActorParams,base:import('./state/card_decision.js').CardDecision) {
+    if(base.kind!=="apply"||!card.folder_rules)return base;
+    const policy=await readPolicy(sql,card,params,this.control?.presets);
+    const decision=filterCardDecision(card,[],command,base,policy);
+    if(decision.kind==="reject" && decision.policy)throw Object.assign(new Error(decision.policy.guidance),{
+      statusCode:409,code:"CARD_RULE_DENIED",...decision.policy,allowedTransitions:await projectTransitions(sql,card,params,this.control?.presets)
+    });
+    return decision;
+  }
   private async humanDecision(sql:RepositorySql,card:CardRow|null,command:CardCommand,params:FolderActorParams,eventId:number|null,
     questions:Record<string,unknown>[]=[],evidence:import('./state/card_decision_facts.js').CardDecisionEvidence={},bindings:Pick<CardBindingValues,'values'|'lazy'>={},chosen?:import('./state/card_decision.js').CardDecision) {
     const actor={kind:params.actorKind,sessionId:params.actorSessionId,userId:params.actorUserId};
     const at=new Date();
-    const decision=chosen??decideCardTransition(card,questions,evidence,command,actor,at.getTime());
+    const base=chosen??decideCardTransition(card,questions,evidence,command,actor,at.getTime());
+    const decision=card?await this.policyDecision(sql,card,command,params,base):base;
     if(decision.kind==='reject') {
       const failure=formatCardDecisionFailure(decision.failure,{label:card?.number===null?card.id:`#${card?.number}`,status:card?.status??'',length:codePointLength('body' in command?command.body:'waitingFor' in command?command.waitingFor??'':'')});
       throw Object.assign(new Error(failure.message!),{...(failure.statusCode===null?{}:{statusCode:failure.statusCode}),...(failure.code===null?{}:{code:failure.code})});

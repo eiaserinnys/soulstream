@@ -1,5 +1,8 @@
 import { SHELL_COMMAND_DENY_SOURCE } from "./command_deny_source.js";
 import { SHELL_COMMAND_ALLOW_SOURCE } from "./command_allow_source.js";
+import { BROAD_SEARCH_DENIAL_SOURCE } from "./broad_search_denial.js";
+import { DETACHED_EXECUTION_DENIAL_SOURCE } from "./detached_execution_denial.js";
+import { INLINE_PYTHON_DENIAL_SOURCE } from "./inline_python_denial.js";
 import { PROCESS_KILL_DENIAL_SOURCE } from "./process_kill_denial.js";
 
 /**
@@ -28,6 +31,12 @@ ${SHELL_COMMAND_ALLOW_SOURCE}
 
 ${PROCESS_KILL_DENIAL_SOURCE}
 
+${BROAD_SEARCH_DENIAL_SOURCE}
+
+${INLINE_PYTHON_DENIAL_SOURCE}
+
+${DETACHED_EXECUTION_DENIAL_SOURCE}
+
 ${SHELL_COMMAND_DENY_SOURCE}
 
 try {
@@ -39,6 +48,12 @@ try {
   if (typeof command !== "string") deny("invalid hook input");
   const processKill = processKillDenial(command);
   if (processKill) block(processKill);
+  const broadSearch = broadSearchDenial(command);
+  if (broadSearch) block(broadSearch);
+  const inlinePython = inlinePythonDenial(command);
+  if (inlinePython) block(inlinePython);
+  const detached = detachedExecutionDenial(command);
+  if (detached) block(detached);
   if (policy.denyAll) deny("disallowed_tools has Bash");
   const rule = deniedRule(policy.deny, command);
   if (rule) deny("disallowed_tools has " + rule.item);
