@@ -118,6 +118,39 @@ describe("Antigravity restricted tool policy", () => {
     }
   });
 
+  it("denies broad search, inline python, and detached execution in the gate for a subagent too", () => {
+    const directory = makeTempDirSync("agy-gate-shell-rules-");
+    const gatePath = join(directory, "tool-gate.cjs");
+    const policyPath = join(directory, "policy.json");
+    const parentConversationFile = join(directory, "parent-conversation");
+    const { gate } = computeAntigravityToolPolicy({ allowedTools: ["Bash"], agentId: "shell-rules" });
+    writeFileSync(gatePath, ANTIGRAVITY_TOOL_GATE_SOURCE);
+    writeFileSync(parentConversationFile, "parent");
+    writeFileSync(policyPath, JSON.stringify({
+      ...gate, allowedTools: ["run_command"], subagentTools: ["run_command"], parentConversationFile,
+    }));
+    const decide = (conversationId: string, CommandLine: string) => JSON.parse(spawnSync(
+      process.execPath,
+      [gatePath, policyPath],
+      { input: JSON.stringify({ conversationId, toolCall: { name: "run_command", args: { CommandLine } } }), encoding: "utf8" },
+    ).stdout) as { decision: string; reason?: string };
+
+    for (const conversationId of ["parent", "child"]) {
+      expect(decide(conversationId, "find / -name x")).toEqual({
+        decision: "deny",
+        reason: expect.stringContaining("-maxdepth"),
+      });
+      expect(decide(conversationId, `python3 -c "print(1)\nprint(2)"`)).toEqual({
+        decision: "deny",
+        reason: expect.stringContaining("heredoc"),
+      });
+      expect(decide(conversationId, "nohup x &")).toEqual({
+        decision: "deny",
+        reason: expect.stringContaining("PID"),
+      });
+    }
+  });
+
   it("maps the internal server alias back to its original name in the gate", () => {
     const directory = makeTempDirSync("agy-gate-internal-");
     const gatePath = join(directory, "tool-gate.cjs");
