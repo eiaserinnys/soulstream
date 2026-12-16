@@ -89,6 +89,19 @@ describe("Codex PreToolUse shell gate", () => {
     expect(run("Bash", { command: "kill 12345" })).toBe("");
   });
 
+  it("denies broad search, inline python, and detached execution without any profile shell rule", () => {
+    const run = gate({});
+    const broad = run("Bash", { command: "find / -name x" });
+    expectDenied(broad);
+    expect(broad).toContain("-maxdepth");
+    const inline = run("Bash", { command: `python3 -c "print(1)\nprint(2)"` });
+    expectDenied(inline);
+    expect(inline).toContain("heredoc");
+    const detached = run("Bash", { command: "nohup x &" });
+    expectDenied(detached);
+    expect(detached).toContain("PID");
+  });
+
   it("keeps the dontAsk allow list", () => {
     const run = gate({ claude_permission_mode: "dontAsk", allowed_tools: ["Bash(git status:*)"] });
     expect(run("Bash", { command: "git status -s" })).toBe("");
