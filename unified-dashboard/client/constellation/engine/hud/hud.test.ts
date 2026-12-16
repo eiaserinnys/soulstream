@@ -197,8 +197,13 @@ it("연결선의 그리기가 끝나야 다음 꼬리를 만든다", () => {
   const draw = vi.spyOn(tag.line, "animate").mockImplementation(() => ({
     effect: { getComputedTiming: () => ({ progress }) },
   } as Animation));
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
   const update = () => callouts(hud, [tag], []);
   update();
+  update();
+  expect(draw).not.toHaveBeenCalled();
+  now = 140;
   update();
   const first = tag.tail?.el;
   expect(first).toBeDefined();
