@@ -1,5 +1,4 @@
 import { CardVersionConflict } from "./control_plane/card_models.js";
-import { hasLiveWork, isRunningStatus } from "./card_status_reminder.js";
 import { VerificationWakeChanged } from "./card_verification_wait.js";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import { hasPendingSessionModelFallback } from "@soulstream/wire-schema/model-preset-fallbacks";
@@ -8,7 +7,7 @@ import { cardAttachmentPaths } from "./card_attachment_paths.js";
 import { blockAssigneeError, isAssigneeError, isRecoverableAssigneeInterruption } from "./card_assignee_error.js";
 import { cardQuestionDeliveryTarget, type CardChangeDelivery } from "./card_change_notification.js";
 import type { CardNoticeKind, RegisteredCardNotice } from "./card_notice_registration.js";
-import { buildCardStatusReminder, buildStalledAction, buildOwnerSilentAction, STALLED_BLOCK_TARGET, MAX_REMINDERS_PER_TICK, type CardReminderFacts } from "./card_status_reminder.js";
+import { buildCardStatusReminder, buildStalledAction, buildOwnerSilentAction, hasLiveWork, isRunningStatus, STALLED_BLOCK_TARGET, MAX_REMINDERS_PER_TICK, type CardReminderFacts } from "./card_status_reminder.js";
 import { type LimitResumeOwner } from "./card_limit_auto_resume.js";
 import { randomUUID } from "node:crypto";
 import type { NodeRegistryEvent } from "../node/registry_types.js";
