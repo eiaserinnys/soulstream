@@ -27,10 +27,20 @@ def scenario(probe):
         P.open_app(page, dict(ctx, base_url=url), PerfFake("L" if large else "R"), width=width, pas_native=True)
         P.select_card(page, f"desk-{number}", number)
         P.resume(page)
-        page.wait_for_function("() => __perf.engine.hud.orbits.length && !__perf.engine.camera.busy()")
-        first = measure(page, large)
-        page.wait_for_function("t => __perf.engine.hud.time > t + 0.15", arg=first["time"])
-        second = measure(page, large)
+        first, second = page.evaluate("""async () => {
+          const sample = """ + READ_MARKS + """;
+          const next = () => new Promise(resolve => requestAnimationFrame(resolve));
+          const {hud, camera} = __perf.engine;
+          let start;
+          for (let frame = 0; frame < 600; frame++) {
+            if (!start && hud.orbits.length && !camera.busy()) start = sample();
+            if (start && hud.time > start.time + 0.15) return [start, sample()];
+            await next();
+          }
+          throw Error("카드 이동 뒤 두 시각을 측정하지 못했습니다");
+        }""")
+        for sample in (first, second):
+            assert len(sample["angles"]) == (5 if large else 1), sample
         expected = (second["time"] - first["time"]) * 300 % 360
         for start, end in zip(first["angles"], second["angles"], strict=True):
             actual = (end - start) % 360
@@ -76,8 +86,7 @@ def scenario(probe):
     probe.state("resize", detail, widths=[1920], allow=ALLOW)
 
 
-def measure(page, large):
-    result = page.evaluate("""() => {
+READ_MARKS = """() => {
       const {time, orbits} = __perf.engine.hud;
       const angles = [];
       for (const {frame, node} of orbits) {
@@ -95,7 +104,11 @@ def measure(page, large):
         angles.push(mark.transform.baseVal.getItem(0).angle);
       }
       return {time, angles, spinMs: __perf.engine.hud.metrics.spinMs};
-    }""")
+    }"""
+
+
+def measure(page, large):
+    result = page.evaluate(READ_MARKS)
     assert len(result["angles"]) == (5 if large else 1), result
     return result
 
