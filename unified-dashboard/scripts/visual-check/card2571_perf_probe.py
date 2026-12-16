@@ -173,6 +173,7 @@ def measure_g4(page, cdp, card_id: str, number: int) -> dict:
     P.select_card(page, card_id, number)
     P.pause(page)
     page.wait_for_timeout(2500)
+    page.wait_for_function("() => window.__perf.engine.settling === 0")
     idle = measure_idle(page, cdp, 3000)
     reset(page)
     before_camera = camera(page)
