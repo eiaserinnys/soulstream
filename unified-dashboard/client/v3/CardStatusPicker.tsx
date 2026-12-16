@@ -131,7 +131,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
         {error ? <><p data-v3-selectable-content="true" role={error.startsWith("실행 결과" /* i18n-ignore: 실행 결과 안내 접두사로 알림 역할을 판별합니다. */)?"status":"alert"}>{error}</p><Button size="sm" variant="ghost" disabled={busy} onClick={() => void refresh()}>{loaded ? t("cards.refreshAndRetry") : t("cards.reload")}</Button></> : null}
         {view==="status"?<>{menuItems?<div ref={extraList}>{menuItems.map(item=><Button key={item.key} variant="menu" disabled={item.disabled} {...{[`data-chronicle-${item.key}`]:""}} onClick={()=>{state.close();item.onSelect();}}>{item.label}</Button>)}</div>:null}
           {statusOutsideChoices?<p data-v3-selectable-content="true">{t("cards.statusOutsideChoices", {status:t(`cards.status.${statusOutsideChoices}`)})}</p>:null}
-          <div ref={statusList} aria-label={t("cards.statusList")}>{cardStatusChoices.map(status => {
+          <div ref={statusList} className="v3-card-picker-options" aria-label={t("cards.statusList")}>{cardStatusChoices.map(status => {
             const entry=detail?.allowedTransitions?.find(item=>item.command==="set_card_status"&&item.to===status);
             return <Button key={status} variant="menu"
             aria-pressed={status === (detail?.card.status ?? card.status)} disabled={unavailable||entry?.allowed===false}
@@ -143,7 +143,7 @@ export function CardStatusPicker({card,control,onOpen,ref,sampleExecution,activa
           </Button>:null}
           {menuFooter}
         </>:<>
-          <div aria-label={t("cards.colorList")}>{CARD_COLOR_KEYS.map(color=>{
+          <div className="v3-card-picker-options" aria-label={t("cards.colorList")}>{CARD_COLOR_KEYS.map(color=>{
             const selected=color===currentColor;
             return <Button key={color} ref={colorButtonRef(color)} variant="menu"
               aria-pressed={selected} disabled={unavailable}
