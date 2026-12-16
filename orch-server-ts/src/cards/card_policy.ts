@@ -39,7 +39,7 @@ export async function readPolicy(
   const facts: Policy["facts"] = { "actor.kind": actor.actorKind, "actor.independentOfSource": false };
   if (!rules.length) return { rules, facts };
   const [source] =
-    await sql`SELECT link_type,created_by_session_id FROM card_links WHERE from_card_id=${card.id} AND link_type IS NOT NULL LIMIT 1`;
+    await sql<{ link_type: string; created_by_session_id: string | null }[]>`SELECT link_type,created_by_session_id FROM card_links WHERE from_card_id=${card.id} AND link_type IS NOT NULL LIMIT 1`;
   if (source) {
     facts["card.linkedAs"] = source.link_type;
     const info = await sessionInfo(sql, actor.actorSessionId, presets);

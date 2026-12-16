@@ -922,7 +922,7 @@ export class CardControlPlaneService {
         catch (cause) { throw Object.assign(new Error(`Reviewer agent "${agentId}" is unavailable on ${input.nodeId}.`,{cause}),{statusCode:409}); }
       }
       const cardId=randomUUID();
-      const [owner]=await sql`SELECT email FROM users JOIN cards ON users.id=cards.created_by_user_id WHERE cards.id=${card.id}`;
+      const [owner]=await sql<{email:string}[]>`SELECT email FROM users JOIN cards ON users.id=cards.created_by_user_id WHERE cards.id=${card.id}`;
       if (!owner) throw new Error("Source card owner unavailable");
       const child=await this.createCardTx(sql,{...input,cardId,folderId:card.folder_id,actorUserId:owner.email,actorKind:"system",actorSessionId:null,
         assignee:agentId?{kind:"agent",agentId}:null});
