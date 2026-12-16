@@ -97,7 +97,7 @@ export class ConstellationRenderer {
     this.hole.draw(frame, uniforms, this.post.lensed!, this.post.scene!);
     this.solar.draw(frame, uniforms, -1);
     this.dust.draw(frame, uniforms, -1);
-    this.post.draw(frame, uniforms);
+    this.post.draw(frame, uniforms, this.solar.circles);
     gl.bindVertexArray(null);
   }
 

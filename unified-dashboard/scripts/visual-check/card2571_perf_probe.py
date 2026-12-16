@@ -610,7 +610,7 @@ def trace_summary(path):
     if raw["status"].get("dataLossOccurred"):
         raise ValueError(f"{path.name} 추적 데이터 손실")
     events = raw["traceEvents"]
-    updates = [e for e in events if e["name"] == "UpdateLayoutTree"]
+    updates = [e for e in events if e["name"] == "UpdateLayoutTree" and "dur" in e]
     frames = sorted(e["ts"] for e in events if e["name"] == "DrawFrame")
     buckets = [{"count": 0, "ms": 0, "elements": 0} for _ in frames]
     calls, times, changes = Counter(), Counter(), Counter()
