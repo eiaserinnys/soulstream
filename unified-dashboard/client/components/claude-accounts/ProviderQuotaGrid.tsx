@@ -1,7 +1,7 @@
 import { clockOptions, intlLocale, resolveLanguage } from "@soulstream/i18n";
-import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { sevenDayElapsedFraction, type ProviderQuotaSlot } from "@seosoyoung/soul-ui";
+import { WeeklyQuotaBar } from "../WeeklyQuotaBar";
 
 export type QuotaWindow = ProviderQuotaSlot;
 const SEVEN_DAYS_MS = 7 * 86_400_000;
@@ -57,9 +57,7 @@ function ProviderQuotaCell({ slot }: { slot: QuotaWindow }) {
   const used = Math.min(100, Math.max(0, slot.usedPercent));
   // 커서는 데이터가 새로 그려질 때 함께 다시 잰다. 따로 도는 타이머는 두지 않는다.
   const elapsed = slot.sevenDay ? sevenDayElapsedFraction(slot.resetAt, Date.now()) : null;
-  const track = <div className={slot.sevenDay ? "c724-quota-track c724-quota-track--week" : "c724-quota-track"} aria-hidden="true">
-    <div className="c724-quota-fill" style={{ width: `${used}%`, backgroundColor: quotaColor(used) }} />
-  </div>;
+  const fillStyle = { backgroundColor: quotaColor(used) };
   return <div className="c724-quota-cell">
     <div className="c724-quota-label-row">
       <span className="c724-quota-name">{slot.label ?? t(`accounts.quota.${slot.kind}`)}</span>
@@ -67,12 +65,26 @@ function ProviderQuotaCell({ slot }: { slot: QuotaWindow }) {
       <span data-v3-selectable-content="true" className="c724-quota-reset">{formatQuotaResetLabel(slot.resetAt, slot.usedPercent, slot.kind, t, locale)}</span>
     </div>
     {slot.sevenDay
-      ? <div className="c724-quota-bar" data-week="true"
-        style={elapsed === null ? undefined : { "--c724-quota-elapsed": elapsed } as CSSProperties}>
-        {track}
-        {elapsed === null ? null : <span className="c724-quota-pace-cursor" aria-hidden="true" />}
-      </div>
-      : track}
+      ? <WeeklyQuotaBar
+        usedPercent={used}
+        elapsed={elapsed}
+        elapsedVar="--c724-quota-elapsed"
+        className="c724-quota-bar"
+        trackClassName="c724-quota-track c724-quota-track--week"
+        cursorClassName="c724-quota-pace-cursor"
+        fillClassName="c724-quota-fill"
+        fillStyle={fillStyle}
+        trackAriaHidden
+      />
+      : <WeeklyQuotaBar
+        week={false}
+        usedPercent={used}
+        elapsed={null}
+        trackClassName="c724-quota-track"
+        fillClassName="c724-quota-fill"
+        fillStyle={fillStyle}
+        trackAriaHidden
+      />}
   </div>;
 }
 

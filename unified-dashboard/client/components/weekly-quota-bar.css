@@ -1,0 +1,33 @@
+.weekly-quota-bar {
+  position: relative;
+}
+
+.weekly-quota-bar__track--week {
+  --weekly-quota-tick-gap: 1px;
+  --weekly-quota-week-mask: linear-gradient(to right,
+    black 0 calc(100% / 7 * 1 - var(--weekly-quota-tick-gap) / 2), transparent 0 calc(100% / 7 * 1 + var(--weekly-quota-tick-gap) / 2),
+    black 0 calc(100% / 7 * 2 - var(--weekly-quota-tick-gap) / 2), transparent 0 calc(100% / 7 * 2 + var(--weekly-quota-tick-gap) / 2),
+    black 0 calc(100% / 7 * 3 - var(--weekly-quota-tick-gap) / 2), transparent 0 calc(100% / 7 * 3 + var(--weekly-quota-tick-gap) / 2),
+    black 0 calc(100% / 7 * 4 - var(--weekly-quota-tick-gap) / 2), transparent 0 calc(100% / 7 * 4 + var(--weekly-quota-tick-gap) / 2),
+    black 0 calc(100% / 7 * 5 - var(--weekly-quota-tick-gap) / 2), transparent 0 calc(100% / 7 * 5 + var(--weekly-quota-tick-gap) / 2),
+    black 0 calc(100% / 7 * 6 - var(--weekly-quota-tick-gap) / 2), transparent 0 calc(100% / 7 * 6 + var(--weekly-quota-tick-gap) / 2),
+    black 0);
+  -webkit-mask-image: var(--weekly-quota-week-mask);
+  mask-image: var(--weekly-quota-week-mask);
+}
+
+.weekly-quota-bar__cursor {
+  position: absolute;
+  top: 50%;
+  left: clamp(
+    calc(var(--weekly-quota-cursor-width, 2px) / 2),
+    calc(var(--weekly-quota-elapsed, 0) * 100%),
+    calc(100% - var(--weekly-quota-cursor-width, 2px) / 2)
+  );
+  width: var(--weekly-quota-cursor-width, 2px);
+  height: var(--v3-space-3);
+  border-radius: var(--radius-pill);
+  background: var(--foreground);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}

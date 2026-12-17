@@ -155,6 +155,16 @@ GEOMETRY = """usage => {
     return {left: num(r.left), top: num(r.top), right: num(r.right), bottom: num(r.bottom),
             width: num(r.width), height: num(r.height)};
   };
+  const shapeBox = element => {
+    if (!element) return null;
+    const shapes = [...element.querySelectorAll("path, polyline, line")];
+    if (!shapes.length) return box(element);
+    const rects = shapes.map(shape => shape.getBoundingClientRect());
+    return {left: num(Math.min(...rects.map(r => r.left))), top: num(Math.min(...rects.map(r => r.top))),
+            right: num(Math.max(...rects.map(r => r.right))), bottom: num(Math.max(...rects.map(r => r.bottom))),
+            width: num(Math.max(...rects.map(r => r.right)) - Math.min(...rects.map(r => r.left))),
+            height: num(Math.max(...rects.map(r => r.bottom)) - Math.min(...rects.map(r => r.top)))};
+  };
   const ownText = element => [...element.childNodes].filter(node => node.nodeType === 3 && node.textContent.trim()).map(node => node.textContent.trim()).join(" ");
   const lines = element => {
     if (!element) return null;
@@ -166,7 +176,7 @@ GEOMETRY = """usage => {
   const styleOne = element => element ? getComputedStyle(element) : null;
   const rowData = row => {
     const bar = row.querySelector(":scope > .persistent-session-weekly-usage-bar");
-    const track = bar ? bar.querySelector(":scope > .persistent-session-weekly-usage-track") : null;
+    const track = bar ? bar.querySelector(":scope > .persistent-session-weekly-usage-track") : row.querySelector(":scope > .persistent-session-weekly-usage-track");
     const cursor = bar ? bar.querySelector(":scope > .persistent-session-weekly-usage-pace-cursor") : null;
     const labels = row.querySelector(":scope > .persistent-session-weekly-usage-labels");
     const strong = labels ? labels.querySelector(":scope > strong") : null;
@@ -178,11 +188,13 @@ GEOMETRY = """usage => {
     const actions = account ? account.querySelector(".persistent-session-weekly-usage-account-actions") : null;
     const buttons = actions ? [...actions.querySelectorAll("button")] : [];
     const trackStyle = styleOne(track);
-    const maskVar = trackStyle ? trackStyle.getPropertyValue("--usage-week-mask") : "";
+    const maskVar = trackStyle ? trackStyle.getPropertyValue("--weekly-quota-week-mask") : "";
     const cursorStyle = styleOne(cursor);
+    const accountStyle = styleOne(account);
     const nameStyle = styleOne(accountName);
     return {
       className: row.className,
+      rowAriaHidden: row.getAttribute("aria-hidden"),
       scrollWidth: row.scrollWidth,
       clientWidth: row.clientWidth,
       placeholder: row.classList.contains("is-placeholder"),
@@ -194,8 +206,11 @@ GEOMETRY = """usage => {
       ariaValueNow: bar ? bar.getAttribute("aria-valuenow") : null,
       ariaValueText: bar ? bar.getAttribute("aria-valuetext") : null,
       elapsedVar: bar ? bar.style.getPropertyValue("--usage-elapsed") : "",
+      sharedElapsed: bar ? bar.style.getPropertyValue("--weekly-quota-elapsed") : "",
       warning: bar ? bar.classList.contains("is-warning") : false,
+      sharedBar: bar ? bar.classList.contains("weekly-quota-bar") : false,
       trackWeek: track ? track.classList.contains("persistent-session-weekly-usage-track--week") : false,
+      sharedTrack: track ? track.classList.contains("weekly-quota-bar__track--week") : false,
       trackWarning: track ? track.classList.contains("is-warning") : false,
       mask: trackStyle ? (trackStyle.maskImage || trackStyle.webkitMaskImage || "") : "",
       maskVar: maskVar,
@@ -204,6 +219,7 @@ GEOMETRY = """usage => {
       track: box(track),
       fill: box(track ? track.querySelector(":scope > i") : null),
       cursor: box(cursor),
+      cursorShared: cursor ? cursor.classList.contains("weekly-quota-bar__cursor") : false,
       cursorStyle: cursorStyle ? {
         position: cursorStyle.position, width: cursorStyle.width, height: cursorStyle.height,
         borderRadius: cursorStyle.borderRadius, pointerEvents: cursorStyle.pointerEvents,
@@ -228,14 +244,21 @@ GEOMETRY = """usage => {
       percentText: strong ? strong.textContent.trim() : null,
       strongLines: lines(strong),
       account: box(account),
+      accountLast: account ? account === row.lastElementChild : null,
+      accountStyle: accountStyle ? {
+        lineHeight: accountStyle.lineHeight, minHeight: accountStyle.minHeight, position: accountStyle.position,
+      } : null,
       accountName: box(accountName),
       accountNameText: accountName ? accountName.textContent.trim() : null,
       accountNameTitle: accountName ? accountName.getAttribute("title") : null,
       accountNameLines: lines(accountName),
+      accountNameSelectable: accountName ? accountName.getAttribute("data-selectable") : null,
+      accountNameSelectableContent: accountName ? accountName.getAttribute("data-v3-selectable-content") : null,
       accountNameStyle: accountName ? {
         flexGrow: nameStyle.flexGrow, flexBasis: nameStyle.flexBasis, minWidth: nameStyle.minWidth,
         overflow: nameStyle.overflow, textOverflow: nameStyle.textOverflow, whiteSpace: nameStyle.whiteSpace,
-        color: nameStyle.color, clientWidth: accountName.clientWidth, scrollWidth: accountName.scrollWidth,
+        color: nameStyle.color, userSelect: nameStyle.userSelect, paddingRight: nameStyle.paddingRight,
+        clientWidth: accountName.clientWidth, scrollWidth: accountName.scrollWidth,
       } : null,
       actions: box(actions),
       buttons: buttons.map(button => {
@@ -246,16 +269,28 @@ GEOMETRY = """usage => {
           label: button.getAttribute("aria-label"),
           box: box(button),
           icon: box(icon),
+          shape: shapeBox(icon),
           radius: buttonStyle.borderRadius,
           userSelect: buttonStyle.userSelect,
           iconUserSelect: iconStyle ? iconStyle.userSelect : null,
           pointerEvents: buttonStyle.pointerEvents,
+          selectable: button.getAttribute("data-selectable"),
+          selectableContent: button.getAttribute("data-v3-selectable-content"),
         };
       }),
     };
   };
   const rows = [...usage.querySelectorAll(":scope > .persistent-session-weekly-usage-row")].map(rowData);
   const root = box(usage);
+  const nodeButton = usage.querySelector("button.persistent-session-weekly-usage-node");
+  const panel = usage.closest(".ci-left");
+  const panelUsage = usage.closest(".ci-left-usage");
+  const panelList = panel ? panel.querySelector(".ci-left-list") : null;
+  const scrollInfo = element => element ? {
+    scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+    scrollHeight: element.scrollHeight, clientHeight: element.clientHeight,
+    overflowX: styleOne(element).overflowX, overflowY: styleOne(element).overflowY,
+  } : null;
   return {
     root,
     scrollWidth: usage.scrollWidth,
@@ -264,10 +299,16 @@ GEOMETRY = """usage => {
     rowCount: rows.length,
     placeholders: usage.querySelectorAll(".persistent-session-weekly-usage-row.is-placeholder").length,
     nodePlaceholder: usage.querySelector(".persistent-session-weekly-usage-node.is-placeholder") !== null,
-    nodeButton: usage.querySelector("button.persistent-session-weekly-usage-node") ? {
-      label: usage.querySelector("button.persistent-session-weekly-usage-node").getAttribute("aria-label"),
-      box: box(usage.querySelector("button.persistent-session-weekly-usage-node")),
+    nodeButton: nodeButton ? {
+      label: nodeButton.getAttribute("aria-label"),
+      box: box(nodeButton),
+      shape: shapeBox(nodeButton.querySelector("svg")),
     } : null,
+    panel: box(panel),
+    panelUsage: box(panelUsage),
+    panelUsageScroll: scrollInfo(panelUsage),
+    panelList: box(panelList),
+    panelScroll: scrollInfo(panel),
   };
 }"""
 
@@ -381,12 +422,14 @@ def px(value):
 
 def assert_no_overflow(page, usage):
     seen = usage.evaluate(GEOMETRY)
-    for row in seen["rows"]:
-        if row["placeholder"] or row["status"]:
-            continue
-        assert row["scrollWidth"] <= row["clientWidth"] + 1, ("행 가로 넘침", row["className"], row["scrollWidth"], row["clientWidth"])
     assert page.evaluate("() => document.documentElement.scrollWidth") <= page.evaluate("() => innerWidth") + 1, "화면 가로 넘침"
     assert page.evaluate("() => document.body.scrollWidth") <= page.evaluate("() => innerWidth") + 1, "본문 가로 넘침"
+    root = seen["root"]
+    assert root["left"] >= -1 and root["right"] <= page.evaluate("() => innerWidth") + 1, ("사용량 영역 가로 넘침", root)
+    for key in ("panelUsageScroll", "panelScroll"):
+        info = seen.get(key)
+        if info:
+            assert info["scrollWidth"] <= info["clientWidth"] + 1, (key, "가로 스크롤", info)
     collapsed = usage.evaluate(COLLAPSED_SCRIPT)
     assert not collapsed, ("0폭이거나 말줄임 없이 잘린 글", collapsed)
     return seen
@@ -428,30 +471,59 @@ def assert_cursor(page, row, reset_at, name, now_ms=None):
 def assert_week_row(page, row, name):
     assert row["week"] == "true", (name, row)
     assert "persistent-session-weekly-usage-bar" in (row["barClass"] or ""), (name, row["barClass"])
+    assert row["sharedBar"] is True, (name, "공용 막대 클래스 없음", row["barClass"])
     assert row["trackWeek"] is True, (name, "track--week 없음")
+    assert row["sharedTrack"] is True, (name, "공용 트랙 클래스 없음", row["track"])
     assert row["mask"] and row["mask"] != "none", (name, "마스크 없음", row["mask"])
     assert row["maskTransparentCount"] == 6, (name, "7일 컷 수", row["maskTransparentCount"], row["maskVar"])
     assert row["elapsedVar"] != "" or row["cursor"] is None, (name, row["elapsedVar"])
+    assert row["sharedElapsed"] != "" or row["cursor"] is None, (name, "공용 elapsed 없음", row["sharedElapsed"])
+    if row["cursor"] is not None:
+        assert row["cursorShared"] is True, (name, "공용 커서 클래스 없음", row["cursor"])
     assert row["barRole"] == "progressbar", (name, row["barRole"], row["ariaHidden"])
     assert_row_box(row, name)
 
 
-def assert_account_alignment(row, name, round_buttons=True):
+def assert_panel_containment(seen, buttons, name):
+    panel = seen.get("panel")
+    if not panel:
+        return
+    inner = seen["panelUsage"]
+    scroll = seen["panelUsageScroll"]
+    assert scroll and scroll["scrollWidth"] <= scroll["clientWidth"] + 1, (name, "왼쪽 칸 가로 스크롤", scroll)
+    assert inner["left"] >= panel["left"] - 0.5 and inner["right"] <= panel["right"] + 0.5, (name, "왼쪽 칸 사용량 넘침", inner, panel)
+    for button in buttons:
+        box = button["box"]
+        assert box["left"] >= panel["left"] + 0.5, (name, "단추가 왼쪽 칸 왼쪽 밖", box, panel)
+        assert box["right"] <= panel["right"] - 0.5, (name, "단추가 왼쪽 칸 테두리 밖", box, panel)
+        assert box["top"] >= panel["top"] - 0.5 and box["bottom"] <= panel["bottom"] + 0.5, (name, "단추가 왼쪽 칸 세로 밖", box, panel)
+
+
+def assert_account_alignment(row, name, seen, round_buttons=True):
     account = row["account"]
     assert account, (name, "계정 행 없음")
     bar = row["bar"]
     actions = row["actions"]
     account_name = row["accountName"]
     assert actions and account_name, (name, "계정 행 구성 없음")
-    assert abs(actions["right"] - bar["right"]) <= 1.0, (name, "계정 단추/막대 오른쪽", actions["right"], bar["right"])
-    assert abs(actions["right"] - row["strong"]["right"]) <= 1.0, (name, "계정 단추/percent 오른쪽", actions["right"], row["strong"]["right"])
-    assert account_name["right"] <= actions["left"] + 0.5, (name, "이름/단추 겹침", account_name, actions)
-    assert account_name["left"] >= account["left"] - 1.0 and actions["right"] <= account["right"] + 1.0, (name, "계정 행 밖", account, account_name, actions)
+    assert row["accountLast"] is True, (name, "계정 행이 묶음 맨 끝이 아님", row["accountLast"])
+    assert row["accountNameSelectable"] == "true", (name, "이메일 data-selectable 없음", row["accountNameSelectable"])
+    assert row["accountNameSelectableContent"] == "true", (name, "이메일 data-v3-selectable-content 없음", row["accountNameSelectableContent"])
+    style = row["accountNameStyle"]
+    account_style = row["accountStyle"]
+    assert style["userSelect"] in ("text", "auto"), (name, "이메일 선택 불가", style)
+    assert account_style and account_style["position"] == "relative", (name, "계정 행 기준 위치 아님", account_style)
+    line_height = px(account_style["lineHeight"])
+    assert abs(account["height"] - line_height) <= 1.0, (name, "계정 행 높이가 1lh가 아님", account["height"], account_style)
+    padding_right = px(style["paddingRight"])
+    assert padding_right > 0, (name, "이메일 오른쪽 여백 없음", padding_right)
+    assert account_name["right"] - padding_right <= actions["left"] + 0.6, (name, "이름/단추 겹침", account_name, padding_right, actions)
+    assert account_name["left"] >= account["left"] - 1.0 and account_name["right"] <= account["right"] + 1.0, (name, "계정 행 밖", account, account_name)
+    assert actions["left"] >= account["left"] - 1.0, (name, "계정 단추 행 밖", account, actions)
     assert abs(account["left"] - row["bar"]["left"]) <= 1.0, (name, "계정 행 왼쪽 정렬", account["left"], row["bar"]["left"])
     if row["cursor"]:
         assert account["top"] >= row["cursor"]["bottom"] - 0.5, (name, "계정 행이 커서 침범", account["top"], row["cursor"]["bottom"])
     assert account["top"] >= bar["bottom"] - 0.5, (name, "계정 행이 막대 위", account["top"], bar["bottom"])
-    style = row["accountNameStyle"]
     assert style["overflow"] == "hidden", (name, style)
     assert style["textOverflow"] == "ellipsis", (name, style)
     assert style["whiteSpace"] == "nowrap", (name, style)
@@ -460,43 +532,80 @@ def assert_account_alignment(row, name, round_buttons=True):
     buttons = row["buttons"]
     assert len(buttons) == 2, (name, "계정 전환 단추 수", buttons)
     assert [button["label"] for button in buttons] == ["이전 Claude 계정", "다음 Claude 계정"], (name, buttons)
+    account_center_y = (account["top"] + account["bottom"]) / 2
     for button in buttons:
-        assert button["box"]["width"] > 24 and button["box"]["height"] > 24, (name, button)
-        assert abs(button["box"]["width"] - button["box"]["height"]) <= 1.0, (name, "단추 정사각 아님", button)
+        box = button["box"]
+        assert abs(box["width"] - 32) <= 1.0 and abs(box["height"] - 32) <= 1.0, (name, "32px 단추 아님", box)
+        assert abs(box["width"] - box["height"]) <= 1.0, (name, "단추 정사각 아님", button)
         if round_buttons:
             assert button["radius"] in ("50%", "16px"), (name, "둥근 단추 아님", button)
+        assert button["selectable"] is None and button["selectableContent"] is None, (name, "단추에 선택 속성", button)
         assert button["userSelect"] == "none", (name, "단추 선택 가능", button)
         assert button["iconUserSelect"] == "none", (name, "아이콘 선택 가능", button)
+        assert abs((box["top"] + box["bottom"]) / 2 - account_center_y) <= 1.0, (name, "단추가 계정 행에 세로 중앙 아님", box, account)
         icon = button["icon"]
+        shape = button["shape"]
         assert icon and icon["width"] > 0 and icon["height"] > 0, (name, "아이콘 없음", button)
-        assert abs((icon["left"] + icon["right"]) / 2 - (button["box"]["left"] + button["box"]["right"]) / 2) <= 1.0, (name, "아이콘 중심", icon, button)
-        assert abs((icon["top"] + icon["bottom"]) / 2 - (button["box"]["top"] + button["box"]["bottom"]) / 2) <= 1.0, (name, "아이콘 중심 y", icon, button)
+        assert shape and shape["width"] > 0 and shape["height"] > 0, (name, "아이콘 도형 없음", button)
+        assert abs((icon["left"] + icon["right"]) / 2 - (box["left"] + box["right"]) / 2) <= 1.0, (name, "아이콘 중심", icon, button)
+        assert abs((icon["top"] + icon["bottom"]) / 2 - (box["top"] + box["bottom"]) / 2) <= 1.0, (name, "아이콘 중심 y", icon, button)
     assert abs(buttons[0]["box"]["width"] - buttons[1]["box"]["width"]) <= 0.5, (name, "단추 너비 차이", buttons)
     assert abs(buttons[0]["box"]["height"] - buttons[1]["box"]["height"]) <= 0.5, (name, "단추 높이 차이", buttons)
     assert abs(buttons[0]["box"]["top"] - buttons[1]["box"]["top"]) <= 0.5, (name, "단추 y 차이", buttons)
+    next_shape = buttons[1]["shape"]
+    assert abs(next_shape["right"] - row["strong"]["right"]) <= 1.0, (name, "다음 화살표/퍼센트 끝선", next_shape, row["strong"])
+    node_shape = (seen.get("nodeButton") or {}).get("shape")
+    assert node_shape, (name, "노드 행 화살표 도형 없음")
+    assert abs(next_shape["right"] - node_shape["right"]) <= 1.0, (name, "다음 화살표/노드 화살표 끝선", next_shape, node_shape)
+    assert_panel_containment(seen, buttons, name)
+
+
+def assert_account_spacing(account_row, next_row, name):
+    account = account_row["account"]
+    bar = account_row["bar"]
+    labels = next_row["labels"] or next_row["bar"]
+    gap_in = account["top"] - bar["bottom"]
+    gap_out = labels["top"] - account["bottom"]
+    assert gap_in >= -0.5, (name, "막대/이메일 간격 음수", gap_in)
+    assert gap_out - gap_in >= 3.0, (name, "막대→이메일 간격이 다음 묶음 간격보다 작지 않음", gap_in, gap_out)
+
+
+def account_row_of(active_rows):
+    for row in active_rows:
+        if row["account"]:
+            return row
+    raise AssertionError(("계정 행 없음", active_rows))
 
 
 def assert_multi_ui(page, usage, meta, index, focus_label=None, round_buttons=True):
     seen = assert_no_overflow(page, usage)
-    rows = [row for row in seen["rows"] if not row["placeholder"] and not row["status"]]
-    account = meta["accounts"][index]
+    all_rows = seen["rows"]
+    rows = [row for row in all_rows if not row["placeholder"] and not row["status"]]
+    accounts = meta["accounts"]
+    account = accounts[index]
+    available = sum(1 for item in accounts if not item.get("blocked"))
+    total = len(accounts)
+    expected_pool = f"{available}/{total}"
+    any_scoped = any(item.get("scoped_label") for item in accounts)
+    expected_placeholders = 1 if any_scoped and not account["scoped_label"] else 0
+    assert seen["placeholders"] == expected_placeholders, (index, "placeholder 수", seen["placeholders"], expected_placeholders)
+    if expected_placeholders:
+        first = all_rows[0]
+        assert first["placeholder"] is True and first["rowAriaHidden"] == "true", (index, "맨 위 placeholder", first)
+        assert first["bar"] is None and first["account"] is None, (index, "placeholder 구성", first)
+        assert first["labels"] is not None and first["track"] is not None, (index, "placeholder 높이 구성", first)
     expected_rows = 3 if account["scoped_label"] else 2
     assert len(rows) == expected_rows, (index, len(rows), expected_rows)
     top = rows[0]
     assert_week_row(page, top, f"account-{index}-claude")
     assert "Claude" in (top["providerText"] or ""), top["providerText"]
-    assert top["poolText"] == f"{index + 1}/3", top["poolText"]
-    assert top["poolWarn"] is False and top["poolDanger"] is False, top
+    assert top["poolText"] == expected_pool, (index, "pool count", top["poolText"], expected_pool)
+    assert top["providerText"] == f"Claude{expected_pool}", (index, "provider text", top["providerText"], expected_pool)
+    assert top["poolWarn"] is (0 < available < total), (index, top["poolWarn"], available, total)
+    assert top["poolDanger"] is (available == 0), (index, top["poolDanger"], available, total)
     assert top["percentText"] == f"{account['used']}%", (top["percentText"], account)
     assert top["ariaValueNow"] == str(account["used"]), top["ariaValueNow"]
     assert top["warning"] is (account["used"] >= 80), (index, top["warning"])
-    assert top["accountNameText"] == account["email"], top["accountNameText"]
-    assert top["accountNameTitle"] == account["email"], top["accountNameTitle"]
-    assert_account_alignment(top, f"account-{index}", round_buttons=round_buttons)
-    if account["long"]:
-        assert top["accountNameStyle"]["scrollWidth"] > top["accountNameStyle"]["clientWidth"], (index, "긴 이메일 말줄임 없음", top["accountNameStyle"])
-    else:
-        assert top["accountNameStyle"]["scrollWidth"] <= top["accountNameStyle"]["clientWidth"] + 1, (index, "이메일 잘림", top["accountNameStyle"])
     if account["blocked"]:
         assert top["cursor"] is None, (index, "차단 계정 커서")
         assert "해제" in (top["countdownText"] or ""), top["countdownText"]
@@ -506,16 +615,32 @@ def assert_multi_ui(page, usage, meta, index, focus_label=None, round_buttons=Tr
     else:
         assert compact_countdown_ok(top["countdownText"], top["countdownLabel"]), (top["countdownText"], top["countdownLabel"])
         assert_cursor(page, top, account["seven_reset"], f"account-{index}-claude")
+    account_row = top
     if account["scoped_label"]:
+        assert top["account"] is None and top["accountLast"] is None, (index, "Claude 행에 계정 행", top)
         scoped = rows[1]
         assert_week_row(page, scoped, f"account-{index}-scoped")
         assert scoped["providerText"] == account["scoped_label"], scoped["providerText"]
         assert scoped["percentText"] == f"{account['scoped_used']}%", scoped["percentText"]
         assert scoped["ariaValueNow"] == str(account["scoped_used"]), scoped["ariaValueNow"]
-        assert scoped["poolText"] is None and scoped["account"] is None, scoped
+        assert scoped["poolText"] is None, scoped
+        assert scoped["account"] is not None and scoped["accountLast"] is True, (index, "scoped 행 계정 행", scoped)
         assert scoped["warning"] is False, scoped["warning"]
         assert compact_countdown_ok(scoped["countdownText"], scoped["countdownLabel"]), (scoped["countdownText"], scoped["countdownLabel"])
         assert_cursor(page, scoped, account["scoped_reset"], f"account-{index}-scoped")
+        account_row = scoped
+    else:
+        assert top["account"] is not None and top["accountLast"] is True, (index, "Claude 행 계정 행", top)
+    account_row_index = rows.index(account_row)
+    assert account_row_index == len(rows) - 2, (index, "계정 행이 클로드 묶음 맨 끝이 아님", account_row_index, len(rows))
+    assert account_row["accountNameText"] == account["email"], account_row["accountNameText"]
+    assert account_row["accountNameTitle"] == account["email"], account_row["accountNameTitle"]
+    assert_account_alignment(account_row, f"account-{index}", seen, round_buttons=round_buttons)
+    if account["long"]:
+        assert account_row["accountNameStyle"]["scrollWidth"] > account_row["accountNameStyle"]["clientWidth"], (index, "긴 이메일 말줄임 없음", account_row["accountNameStyle"])
+    else:
+        assert account_row["accountNameStyle"]["scrollWidth"] <= account_row["accountNameStyle"]["clientWidth"] + 1, (index, "이메일 잘림", account_row["accountNameStyle"])
+    assert_account_spacing(account_row, rows[account_row_index + 1], f"account-{index}")
     codex = rows[-1]
     assert_week_row(page, codex, f"account-{index}-codex")
     assert codex["providerText"] == "Codex", codex["providerText"]
@@ -536,23 +661,67 @@ def compact_countdown_ok(text, label):
     return bool(text) and label is not None and label.startswith("초기화까지 ") and ("일" in text or "시간" in text or "분" in text)
 
 
+def assert_selected_email(usage, email):
+    expect(usage.locator(".persistent-session-weekly-usage-account-name")).to_have_text(email)
+
+
 def click_account(usage, page, label, index, meta, round_buttons=True):
     usage.get_by_role("button", name=label, exact=True).click()
-    expect(usage.locator(".persistent-session-weekly-usage-pool-count")).to_have_text(f"{index + 1}/3")
+    assert_selected_email(usage, meta["accounts"][index]["email"])
     return assert_multi_ui(page, usage, meta, index, focus_label=label, round_buttons=round_buttons)
 
 
-def assert_selected_email(usage, email):
-    expect(usage.locator(".persistent-session-weekly-usage-account-name")).to_have_text(email)
+def flip_snapshot(seen):
+    active = [row for row in seen["rows"] if not row["placeholder"] and not row["status"]]
+    account_row = account_row_of(active)
+    return {
+        "buttons": [button["box"] for button in account_row["buttons"]],
+        "account": account_row["account"],
+        "root": seen["root"],
+        "panel": seen.get("panel"),
+        "panelUsage": seen.get("panelUsage"),
+        "panelList": seen.get("panelList"),
+    }
+
+
+def assert_box_same(left, right, label, tol=0.06):
+    assert left and right, (label, left, right)
+    for key in ("left", "top", "right", "bottom", "width", "height"):
+        assert abs(left[key] - right[key]) <= tol, (label, key, left[key], right[key])
+
+
+def flip_accounts(page, usage, meta, round_buttons=True, clicks=4):
+    baseline_seen = assert_multi_ui(page, usage, meta, 0, round_buttons=round_buttons)
+    baseline = flip_snapshot(baseline_seen)
+    next_button = usage.get_by_role("button", name="다음 Claude 계정", exact=True)
+    box = next_button.bounding_box()
+    assert box, "다음 계정 단추 상자 없음"
+    x = box["x"] + box["width"] / 2
+    y = box["y"] + box["height"] / 2
+    count = len(meta["accounts"])
+    for step in range(1, clicks + 1):
+        hit = page.evaluate("""([x, y]) => { const el = document.elementFromPoint(x, y);
+          const button = el && el.closest('button'); return button ? button.getAttribute('aria-label') : (el ? el.className || el.tagName : null); }""", [x, y])
+        assert hit == "다음 Claude 계정", ("같은 좌표 이어 누르기", step, hit, x, y)
+        page.mouse.click(x, y)
+        expected = step % count
+        assert_selected_email(usage, meta["accounts"][expected]["email"])
+        page.wait_for_timeout(120)
+        seen = assert_multi_ui(page, usage, meta, expected, focus_label="다음 Claude 계정", round_buttons=round_buttons)
+        after = flip_snapshot(seen)
+        for button_index in range(2):
+            assert_box_same(baseline["buttons"][button_index], after["buttons"][button_index], f"계정 전환 {step} 단추 {button_index} 좌표")
+        assert_box_same(baseline["root"], after["root"], f"계정 전환 {step} 사용량 영역")
+        if baseline["panel"]:
+            for key in ("panel", "panelUsage", "panelList"):
+                assert_box_same(baseline[key], after[key], f"계정 전환 {step} {key}")
+    return seen
 
 
 def pas_multi_account(page, ctx):
     fake = UsageFake("multi")
     usage = open_pas(page, ctx, fake)
-    assert_multi_ui(page, usage, fake.meta, 0)
-    click_account(usage, page, "다음 Claude 계정", 1, fake.meta)
-    click_account(usage, page, "다음 Claude 계정", 2, fake.meta)
-    click_account(usage, page, "이전 Claude 계정", 1, fake.meta)
+    flip_accounts(page, usage, fake.meta)
     click_account(usage, page, "이전 Claude 계정", 0, fake.meta)
     return None
 
@@ -675,13 +844,59 @@ def pas_resize(page, ctx):
     return None
 
 
+def assert_constellation_pointer_bounds(page, usage):
+    next_button = usage.get_by_role("button", name="다음 Claude 계정", exact=True)
+    box = next_button.bounding_box()
+    assert box, "Constellation 다음 계정 단추 상자 없음"
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.wait_for_timeout(80)
+    hover = usage.evaluate("""usage => {
+      const button = [...usage.querySelectorAll("button")].find(element => element.getAttribute("aria-label") === "다음 Claude 계정");
+      const panel = usage.closest(".ci-left");
+      const inner = usage.closest(".ci-left-usage");
+      if (!button || !panel || !inner) return null;
+      const boxOf = element => { const r = element.getBoundingClientRect(); return {left:r.left, right:r.right, top:r.top, bottom:r.bottom}; };
+      const style = getComputedStyle(button);
+      return {button: boxOf(button), panel: boxOf(panel), inner: {scrollWidth: inner.scrollWidth, clientWidth: inner.clientWidth},
+        background: style.backgroundColor, boxShadow: style.boxShadow};
+    }""")
+    assert hover, "Constellation 호버 검사 대상 없음"
+    assert hover["boxShadow"] in ("none", ""), ("Constellation 호버 그림자", hover)
+    assert hover["inner"]["scrollWidth"] <= hover["inner"]["clientWidth"] + 1, ("Constellation 호버 가로 스크롤", hover["inner"])
+    for side in ("left", "right", "top", "bottom"):
+        margin = hover["button"][side] - hover["panel"][side] if side in ("left", "top") else hover["panel"][side] - hover["button"][side]
+        assert margin >= 0.5, ("Constellation 호버 원이 왼쪽 칸 테두리 밖", side, hover)
+    prev_button = usage.get_by_role("button", name="이전 Claude 계정", exact=True)
+    prev_button.focus()
+    page.keyboard.press("Tab")
+    active = page.evaluate("""() => {
+      const element = document.activeElement;
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      const panel = element.closest(".ci-left")?.getBoundingClientRect();
+      return {label: element.getAttribute("aria-label"), left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+        panel: panel ? {left: panel.left, right: panel.right, top: panel.top, bottom: panel.bottom} : null,
+        outlineStyle: style.outlineStyle, outlineWidth: parseFloat(style.outlineWidth) || 0, outlineOffset: parseFloat(style.outlineOffset) || 0};
+    }""")
+    assert active and active["label"] == "다음 Claude 계정" and active["panel"], ("Constellation 초점 대상", active)
+    assert active["outlineStyle"] != "none" and active["outlineWidth"] > 0, ("Constellation 초점 고리 없음", active)
+    outer = {
+        "left": active["left"] + active["outlineOffset"] - active["outlineWidth"],
+        "right": active["right"] + active["outlineOffset"] + active["outlineWidth"],
+        "top": active["top"] + active["outlineOffset"] - active["outlineWidth"],
+        "bottom": active["bottom"] + active["outlineOffset"] + active["outlineWidth"],
+    }
+    assert outer["left"] >= active["panel"]["left"] + 0.5 and outer["right"] <= active["panel"]["right"] - 0.5, ("Constellation 초점 원이 왼쪽 칸 테두리 밖", outer, active)
+    assert outer["top"] >= active["panel"]["top"] - 0.5 and outer["bottom"] <= active["panel"]["bottom"] + 0.5, ("Constellation 초점 원 세로 밖", outer, active)
+
+
 def constellation_multi_account(page, ctx):
     fake = UsageFake("multi")
     usage = open_constellation(page, ctx, fake)
-    assert_multi_ui(page, usage, fake.meta, 0, round_buttons=False)
-    click_account(usage, page, "다음 Claude 계정", 1, fake.meta, round_buttons=False)
-    click_account(usage, page, "다음 Claude 계정", 2, fake.meta, round_buttons=False)
-    click_account(usage, page, "이전 Claude 계정", 1, fake.meta, round_buttons=False)
+    flip_accounts(page, usage, fake.meta, round_buttons=False)
+    assert_constellation_pointer_bounds(page, usage)
+    click_account(usage, page, "이전 Claude 계정", 0, fake.meta, round_buttons=False)
     return None
 
 
@@ -689,47 +904,101 @@ def constellation_resize(page, ctx):
     fake = UsageFake("multi")
     usage = open_constellation(page, ctx, fake)
     click_account(usage, page, "다음 Claude 계정", 1, fake.meta, round_buttons=False)
-    wide = assert_no_overflow(page, usage)
-    assert wide["rows"][0]["accountNameText"] == "secondary@example.com"
+    wide = assert_multi_ui(page, usage, fake.meta, 1, round_buttons=False)
     page.set_viewport_size({"width": 1120, "height": 800})
     page.wait_for_timeout(500)
     narrow = assert_multi_ui(page, usage, fake.meta, 1, round_buttons=False)
-    assert narrow["rows"][0]["accountNameText"] == "secondary@example.com"
+    for box_name, rows in (("wide", wide), ("narrow", narrow)):
+        active = [row for row in rows["rows"] if not row["placeholder"] and not row["status"]]
+        assert account_row_of(active)["accountNameText"] == "secondary@example.com", box_name
     assert page.locator(".constellation-index .ci-left-usage .persistent-session-weekly-usage").count() == 1
     assert page.evaluate("() => document.querySelectorAll('[role=dialog]').length") == 0
     return None
 
 
+REVIEW_ACCOUNTS = [
+    {"email": "primary@example.com", "used": 27, "scoped_label": "Model A", "scoped_used": 18, "blocked": False, "long": False},
+    {"email": "secondary@example.com", "used": 62, "scoped_label": None, "scoped_used": None, "blocked": False, "long": False},
+    {"email": "operations.long.account.name@workspace.example.com", "used": 100, "scoped_label": None, "scoped_used": None, "blocked": True, "long": True},
+]
+
+
+def assert_review_state(page, usage, index, name, fallback_count, cursor_reset=None, scoped_reset=None, now_ms=None):
+    seen = assert_no_overflow(page, usage)
+    all_rows = seen["rows"]
+    active = [row for row in all_rows if not row["placeholder"] and not row["status"]]
+    account = REVIEW_ACCOUNTS[index]
+    expected_placeholders = 0 if account["scoped_label"] else 1
+    assert seen["placeholders"] == expected_placeholders, (name, "placeholder 수", seen["placeholders"], expected_placeholders)
+    if expected_placeholders:
+        first = all_rows[0]
+        assert first["placeholder"] is True and first["rowAriaHidden"] == "true", (name, "맨 위 placeholder", first)
+        assert first["bar"] is None and first["account"] is None, (name, "placeholder 구성", first)
+    top = active[0]
+    assert_week_row(page, top, f"{name}-claude")
+    assert top["poolText"] == "2/3", (name, "pool count", top["poolText"])
+    assert top["providerText"] == "Claude2/3", (name, top["providerText"])
+    assert top["poolWarn"] is True and top["poolDanger"] is False, (name, top)
+    assert top["percentText"] == f"{account['used']}%", (name, top["percentText"])
+    assert top["warning"] is (account["used"] >= 80), (name, top["warning"])
+    if account["blocked"]:
+        assert top["cursor"] is None, (name, "차단 계정 커서")
+        assert "해제" in (top["countdownText"] or ""), (name, top["countdownText"])
+        assert top["warning"] is True, (name, top["warning"])
+    elif cursor_reset is not None:
+        assert_cursor(page, top, cursor_reset, f"{name}-claude", now_ms=now_ms)
+    account_row = top
+    if account["scoped_label"]:
+        assert top["account"] is None and top["accountLast"] is None, (name, "Claude 행에 계정 행", top)
+        scoped = active[1]
+        assert_week_row(page, scoped, f"{name}-scoped")
+        assert scoped["providerText"] == account["scoped_label"], (name, scoped["providerText"])
+        assert scoped["percentText"] == f"{account['scoped_used']}%", (name, scoped["percentText"])
+        assert scoped["poolText"] is None, (name, scoped["poolText"])
+        assert scoped["account"] is not None and scoped["accountLast"] is True, (name, "scoped 행 계정 행", scoped)
+        if scoped_reset is not None:
+            assert_cursor(page, scoped, scoped_reset, f"{name}-scoped", now_ms=now_ms)
+        account_row = scoped
+    else:
+        assert top["account"] is not None and top["accountLast"] is True, (name, "Claude 행 계정 행", top)
+    account_index = active.index(account_row)
+    assert account_index == len(active) - 1 - fallback_count, (name, "계정 행이 클로드 묶음 맨 끝이 아님", account_index, len(active), fallback_count)
+    assert active[account_index + 1]["providerText"] == "Codex", (name, active[account_index + 1]["providerText"])
+    for row in active[account_index + 1:]:
+        assert row["account"] is None, (name, "다음 묶음에 계정 행", row)
+    assert account_row["accountNameText"] == account["email"], (name, account_row["accountNameText"])
+    assert account_row["accountNameTitle"] == account["email"], (name, account_row["accountNameTitle"])
+    assert_account_alignment(account_row, name, seen)
+    if account["long"]:
+        assert account_row["accountNameStyle"]["scrollWidth"] > account_row["accountNameStyle"]["clientWidth"], (name, "긴 이메일 말줄임 없음", account_row["accountNameStyle"])
+    else:
+        assert account_row["accountNameStyle"]["scrollWidth"] <= account_row["accountNameStyle"]["clientWidth"] + 1, (name, "이메일 잘림", account_row["accountNameStyle"])
+    assert_account_spacing(account_row, active[account_index + 1], name)
+    return seen
+
+
 def review_sample(page, ctx, sample):
     fake = UsageFake("multi")
     usage = open_review(page, ctx, fake, sample)
-    seen = assert_no_overflow(page, usage)
-    top = [row for row in seen["rows"] if not row["placeholder"] and not row["status"]][0]
-    assert top["week"] == "true" and top["poolText"] == "1/3", top
-    assert top["accountNameText"] == "primary@example.com", top["accountNameText"]
-    assert_account_alignment(top, "review-initial")
-    if sample == "weekly-usage":
-        assert_cursor(page, top, REVIEW_RESET, "review-initial", now_ms=REVIEW_EVALUATED_MS)
-    else:
-        assert_cursor(page, top, page.evaluate("() => Date.now() / 1000") + 4 * DAY + 2 * HOUR, "review-initial")
+    fallback_count = 2 if sample == "weekly-usage" else 1
+    now_ms = REVIEW_EVALUATED_MS if sample == "weekly-usage" else int(page.evaluate("() => Date.now()"))
+    now_seconds = now_ms / 1000
+    first = assert_review_state(page, usage, 0, "review-initial", fallback_count, cursor_reset=now_seconds + 4 * DAY + 2 * HOUR,
+                               scoped_reset=now_seconds + 3 * DAY + HOUR, now_ms=now_ms)
+    baseline_height = first["root"]["height"]
     usage.get_by_role("button", name="다음 Claude 계정", exact=True).click()
-    expect(usage.locator(".persistent-session-weekly-usage-pool-count")).to_have_text("2/3")
-    expect(usage.locator(".persistent-session-weekly-usage-account-name")).to_have_text("secondary@example.com")
+    assert_selected_email(usage, "secondary@example.com")
+    second = assert_review_state(page, usage, 1, "review-secondary", fallback_count, cursor_reset=now_seconds + 6 * DAY + 5 * HOUR, now_ms=now_ms)
+    assert abs(second["root"]["height"] - baseline_height) <= 0.06, ("review 높이 변화", baseline_height, second["root"]["height"])
     usage.get_by_role("button", name="다음 Claude 계정", exact=True).click()
-    expect(usage.locator(".persistent-session-weekly-usage-pool-count")).to_have_text("3/3")
-    expect(usage.locator(".persistent-session-weekly-usage-account-name")).to_have_text("operations.long.account.name@workspace.example.com")
-    after = assert_no_overflow(page, usage)
-    after_top = [row for row in after["rows"] if not row["placeholder"] and not row["status"]][0]
-    assert after_top["accountNameText"] == "operations.long.account.name@workspace.example.com", after_top["accountNameText"]
-    assert after_top["accountNameStyle"]["scrollWidth"] > after_top["accountNameStyle"]["clientWidth"], after_top["accountNameStyle"]
-    assert_account_alignment(after_top, "review-long")
-    assert after_top["cursor"] is None, after_top["cursor"]
-    if ctx["width"] == 360:
-        main = page.locator(".v3-components-main").first
-        bounds = main.evaluate("element => ({scrollWidth: element.scrollWidth, clientWidth: element.clientWidth})")
-        assert bounds["scrollWidth"] <= bounds["clientWidth"] + 1, bounds
-        usage_box = after["root"]
-        assert usage_box["left"] >= 0 and usage_box["right"] <= 360, usage_box
+    assert_selected_email(usage, "operations.long.account.name@workspace.example.com")
+    after = assert_review_state(page, usage, 2, "review-long", fallback_count)
+    assert abs(after["root"]["height"] - baseline_height) <= 0.06, ("review 높이 변화", baseline_height, after["root"]["height"])
+    main = page.locator(".v3-components-main").first
+    bounds = main.evaluate("element => ({scrollWidth: element.scrollWidth, clientWidth: element.clientWidth})")
+    assert bounds["scrollWidth"] <= bounds["clientWidth"] + 1, bounds
+    usage_box = after["root"]
+    assert usage_box["left"] >= 0 and usage_box["right"] <= ctx["width"], usage_box
     return None
 
 
@@ -756,14 +1025,14 @@ def scenario(probe):
     atexit.register(stop, process)
     probe.base_url = probe.base_url or base
     probe.context_options(locale="ko-KR", reduced_motion="reduce")
-    probe.state("pas-multi-account", pas_multi_account, widths=[1440, 1120], themes=["dark", "light"])
+    probe.state("pas-multi-account", pas_multi_account, widths=[1440, 1280, 1120], themes=["dark", "light"])
     probe.state("pas-single-account", pas_single_account, widths=[1440, 1120], themes=["dark", "light"])
     probe.state("pas-loading", pas_loading, widths=[1440, 1120], themes=["dark", "light"])
     probe.state("pas-error-retry", pas_error, widths=[1440, 1120], themes=["dark", "light"],
                 allow=(allow("console-error", "console", "17번 오류 상태를 만들기 위해 가짜 API가 503 응답을 보내 브라우저가 남긴 네트워크 오류 로그"),))
     probe.state("pas-tab-order", pas_tab_order, widths=[1440, 1120], themes=["dark", "light"])
     probe.state("pas-resize", pas_resize, widths=[1440], themes=["dark", "light"])
-    probe.state("constellation-multi-account", constellation_multi_account, widths=[1440, 1120], themes=["dark", "light"], allow=CONSTELLATION_ALLOW)
+    probe.state("constellation-multi-account", constellation_multi_account, widths=[1440, 1280, 1120], themes=["dark", "light"], allow=CONSTELLATION_ALLOW)
     probe.state("constellation-resize", constellation_resize, widths=[1440], themes=["dark", "light"], allow=CONSTELLATION_ALLOW)
-    probe.state("review-claude-pas", review_claude_pas, widths=[1440, 360], themes=["dark", "light"])
-    probe.state("review-weekly-usage", review_weekly_usage, widths=[1440, 360], themes=["dark", "light"])
+    probe.state("review-claude-pas", review_claude_pas, widths=[1440, 768, 360], themes=["dark", "light"])
+    probe.state("review-weekly-usage", review_weekly_usage, widths=[1440, 768, 360], themes=["dark", "light"])
