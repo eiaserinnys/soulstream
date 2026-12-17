@@ -9,6 +9,7 @@ import { buildCardChangeNotification } from "./card_change_notification.js";
 import { CARD_EXECUTION_START_TIMEOUT_MS, type CardExecutionService, type CardExecutionRequest, type ExecutionTarget } from "./card_execution_service.js";
 import type { CardRow, FolderOperationRow, RepositorySql, SqlClient } from "./control_plane/card_types.js";
 import { appendFolderOperation } from "../folders/folder_operation_store.js";
+import { isPersistentSessionMetadata, PERSISTENT_CREATE_CARD_MESSAGE } from "./card_persistent_session.js";
 
 export type DispatchWorkInput = {
   request: string;
@@ -53,6 +54,7 @@ type CallerSessionDefaults = {
   agent_id: string | null;
   node_id: string | null;
   model_preset: string | null;
+  metadata: unknown;
 };
 
 type StoredOperation = FolderOperationRow & {
@@ -333,14 +335,17 @@ export class CardWorkDispatchService {
   private async create(sql: RepositorySql, input: Extract<DispatchWorkInput, { kind: "create" }>,
     actor: DispatchWorkActor, idempotencyKey: string, cardId: string, prepared: PreparedCardAttachments | null): Promise<NewlyAcceptedWork> {
     const defaults = (await sql<CallerSessionDefaults[]>`
-      SELECT folder_id,agent_id,node_id,model_preset FROM sessions WHERE session_id=${actor.actorSessionId} FOR UPDATE
+      SELECT folder_id,agent_id,node_id,model_preset,metadata FROM sessions WHERE session_id=${actor.actorSessionId} FOR UPDATE
     `)[0];
     if (!defaults?.agent_id) throw failure("Dispatch actor session has no agent identity", 403);
     const folderId = input.folderId ?? defaults.folder_id;
     if (!folderId) throw failure("A regular target folder is required", 422);
     assertCardFolder(folderId);
     await this.options.authorizeFolder(folderId, actor);
+    if (isPersistentSessionMetadata(defaults.metadata) && (!input.agentId || !input.modelPreset))
+      throw failure(PERSISTENT_CREATE_CARD_MESSAGE, 422);
     const assigneeAgentId = input.agentId ?? defaults.agent_id;
+    const modelPreset = input.modelPreset ?? defaults.model_preset;
     const created = await this.options.cards.createCardTx(sql, {
       actorKind: actor.actorKind,
       actorSessionId: actor.actorSessionId,
@@ -354,7 +359,7 @@ export class CardWorkDispatchService {
       closeWhen: input.closeWhen,
       assignee: { kind: "agent", agentId: assigneeAgentId },
       nodeId: input.nodeId ?? defaults.node_id,
-      modelPreset: input.modelPreset ?? defaults.model_preset,
+      modelPreset,
       queue: false,
       idempotencyKey,
     }, prepared);
