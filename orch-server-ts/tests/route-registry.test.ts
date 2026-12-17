@@ -11,6 +11,8 @@ describe("route family classification", () => {
     ["/api/sessions/{session_id}/events", "control_plane"],
     ["/api/execute", "control_plane"],
     ["/api/session-statistics", "control_plane"],
+    ["/api/maintenance/codex-protected-threads", "control_plane"],
+    ["/api/maintenance/card-prune-state", "control_plane"],
     ["/internal/folder-content/{operation}", "folder_content"],
     ["/api/page-yjs/host/{operation}", "page_yjs"],
     ["/api/pages/search", "page_yjs"],

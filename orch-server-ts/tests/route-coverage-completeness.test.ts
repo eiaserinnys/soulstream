@@ -278,6 +278,18 @@ function createAllOptInRouteApp() {
       service: inert,
       resolveActor: async () => null,
     },
+    maintenanceRoutes: {
+      systemBearerToken: "system",
+      auth: { configuredToken: "test-token", environment: "test", nodeCredentials: null },
+      provider: {
+        codexProtectedThreads: async () => ({
+          openCardCount: 0,
+          persistentSessionCount: 0,
+          protectedThreadIds: [],
+        }),
+        cardPruneState: async () => ({ cards: [] }),
+      },
+    },
     sessionActionCommandRoutes: inert,
     sessionBackgroundScheduleRoutes: inert,
     sessionResumeAfterLimitRoutes: inert,

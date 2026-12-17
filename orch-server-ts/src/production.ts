@@ -166,6 +166,7 @@ import { relayCanonicalErrorTx } from "./cards/card_work_error_delivery.js";
 import type { RepositorySql } from "./cards/control_plane/card_types.js";
 import type { CardDispatcher } from "./cards/card_dispatcher.js";
 import { createScheduleRepositoryProvider } from "./schedule/schedule_host_runtime.js";
+import { createSqlMaintenanceReadProvider } from "./maintenance/maintenance_routes.js";
 import { createFolderControlPlaneServiceProvider } from "./folders/folder_control_plane_runtime.js";
 import { createPersistenceHostRepositoryProvider } from "./control_plane/persistence_host_runtime.js";
 import type { SessionDeliveryFailure } from "./control_plane/persistence_host_routes.js";
@@ -1265,6 +1266,15 @@ export async function createLiveProductionApplication(
       nodeCredentials: nodeCredentialStore,
       releasesDir: config.portable_node_releases_dir,
       currentSourceCommit: () => buildInfo.currentBuildId(),
+    },
+    maintenanceRoutes: {
+      systemBearerToken: config.system_bearer_token,
+      auth: {
+        configuredToken: config.auth_bearer_token,
+        environment: config.environment,
+        nodeCredentials: nodeCredentialStore,
+      },
+      provider: createSqlMaintenanceReadProvider(productionSql),
     },
     persistentContextRoutes: {
       authBearerToken: config.auth_bearer_token,
