@@ -92,6 +92,32 @@ describe("Login password mode", () => {
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   }
 
+  it("offers both invitation retry and an exit to ordinary sign-in", async () => {
+    window.history.replaceState({}, "", "/?invitation_retry=provider");
+    try {
+      renderGate(async (input) => {
+        if (String(input) === "/api/auth/config") {
+          return Response.json({
+            authEnabled: true,
+            passwordLoginEnabled: true,
+            oidcProviders: [{ id: "provider", name: "Example" }],
+          });
+        }
+        return Response.json({ authenticated: false, user: null });
+      });
+      await vi.waitFor(() => {
+        const local = createI18n("ko");
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe(local.t("admin.users.invitationRetry"));
+        const exit = container.querySelector<HTMLAnchorElement>('a[href="/"]');
+        expect(exit?.textContent).toBe(local.t("admin.users.invitationNormalSignIn"));
+        expect(buildOidcAuthUrl("provider", window.location)).toBe("/api/auth/oidc/provider/start?invitation_retry=1");
+        expect(container.querySelector('[data-testid="oidc-login-button"]')).not.toBeNull();
+      });
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
+  });
+
   it("shows one password field instead of the Google button", async () => {
     renderGate(async (input) => {
       const url = String(input);

@@ -128,6 +128,11 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
       expect(new URL(String(retry.headers.location)).searchParams.get("prompt")).toBe("select_account");
       expect(cookieHeader(retry)).toContain(invitationHash(token));
 
+      const accountCounts = async () => (await db.sql`
+        SELECT (SELECT count(*) FROM users) AS users,
+               (SELECT count(*) FROM user_identities) AS identities
+      `)[0];
+      const beforeInvalid = await accountCounts();
       const expired = await createInvite();
       await db.sql`UPDATE invitations SET expires_at=now()-interval '1 minute' WHERE token_hash=${invitationHash(expired.token)}`;
       const revoked = await createInvite();
@@ -139,13 +144,31 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
         expect((await finishInvitation(invalidRetry, "unknown")).headers.location).toBe(failureUrl);
       }
 
+      expect(await accountCounts()).toEqual(beforeInvalid);
+
       const finish = await finishInvitation(retry, "unknown");
       expect(String(finish.headers["set-cookie"])).toContain("token:unknown@example.com");
       expect(String(finish.headers["set-cookie"])).toContain("soul_invite=;");
+      const accepted = await accountCounts();
       const used = await startInvitation("invitation=" + token);
       expect((await finishInvitation(used, "unknown")).headers.location).toBe(failureUrl);
       const usedRetry = await startInvitation(retryQuery, cookieHeader(used));
       expect((await finishInvitation(usedRetry, "unknown")).headers.location).toBe(failureUrl);
+      expect(await accountCounts()).toEqual(accepted);
+
+      // Returning to the ordinary login page omits the retry query. The
+      // ordinary start clears the invitation cookie even if one still exists.
+      for (const cookie of [cookieHeader(usedRetry), undefined]) {
+        const ordinary = await app.inject({
+          url: path + "/start",
+          headers: { ...callbackHeaders, ...(cookie ? { cookie } : {}) },
+        });
+        expect(String(ordinary.headers["set-cookie"])).toContain("soul_invite=;");
+        const signedIn = await finishInvitation(ordinary, "unknown");
+        expect(signedIn.headers.location).toBe("/");
+        expect(String(signedIn.headers["set-cookie"])).toContain("token:unknown@example.com");
+      }
+      expect(await accountCounts()).toEqual(accepted);
       expect(await db.sql`SELECT a.id FROM role_assignments a JOIN users u ON a.principal_id=u.id WHERE u.email='unknown@example.com'`).toHaveLength(0);
     } finally { await app.close(); }
   });

@@ -196,6 +196,12 @@ export function Login({ title = "Dashboard" }: LoginProps) {
         </button>
         ))}
 
+        {retryProvider && (
+          <a href="/" className="text-center text-sm text-foreground underline underline-offset-4">
+            {t("admin.users.invitationNormalSignIn")}
+          </a>
+        )}
+
         {/* Dev 로그인 (devModeEnabled 서버 플래그 기반) */}
         {!retryProvider && devModeEnabled && (
           <>
