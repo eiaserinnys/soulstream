@@ -1395,7 +1395,7 @@ def loading(page, ctx):
 
 def note_with_pane(page, ctx):
     closed = assert_note(page, ctx)
-    select_pas(page)
+    pick_session(page, PLAIN_SESSION, PLAIN_NAME)
     expect(page.locator(INSPECTOR)).to_be_visible(timeout=30000)
     page.wait_for_timeout(500)
     opened = assert_note(page, ctx, " 칸 열림")
