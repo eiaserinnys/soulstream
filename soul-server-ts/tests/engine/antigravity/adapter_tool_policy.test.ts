@@ -61,14 +61,13 @@ describe("Antigravity workspace policy lifecycle", () => {
       expect(policy.subagents).toEqual(["eye"]);
     } finally { await engine.close(); }
   });
-  it("adds a PreToolUse hook when dontAsk has no allowed list", async () => {
+  it("adds no PreToolUse hook when dontAsk has no allowed list", async () => {
     const { engine, overlay } = fixture({ claudePermissionMode: "dontAsk" });
     try {
       await collect(engine, input);
       const hooks = JSON.parse(readFileSync(join(overlay, ".agents", "hooks.json"), "utf8"));
       expect(hooks["soulstream-session"].SessionStart).toHaveLength(1);
-      expect(hooks["soulstream-session"].PreToolUse).toHaveLength(1);
-      expect(JSON.parse(readFileSync(join(overlay, "policy.json"), "utf8")).denyOnly).toBe(true);
+      expect(hooks["soulstream-session"].PreToolUse).toBeUndefined();
     } finally { await engine.close(); }
   });
   it("uses turn parameters over adapter options", async () => {

@@ -141,14 +141,16 @@ export async function writeAntigravityDefaultWorkspace(options: WorkspaceOptions
   await privateFile(startPath, START_HOOK);
   const hookConfig = JSON.stringify({ parentConversationFile: options.parentConversationFile, chunks: files, subagents: subagentFiles });
   const hooks: Record<string, unknown> = { SessionStart: [{ type: "command", command: command(process.execPath, startPath, hookConfig), timeout: 10 }] };
-  const policyPath = join(directory, "policy.json");
-  const gatePath = join(directory, "tool-gate.cjs");
-  await privateFile(policyPath, JSON.stringify({ ...policy.gate, allowedTools: options.allowedTools ? policy.definitionTools : undefined,
-    subagents: listings.map(entry => entry.name), parentConversationFile: options.parentConversationFile,
-    protectedPaths: options.protectedPaths,
-    subagentTools: [...new Set(subagents.flatMap(agent => antigravitySubagentTools(agent.tools)))] }, null, 2));
-  await privateFile(gatePath, ANTIGRAVITY_TOOL_GATE_SOURCE);
-  hooks.PreToolUse = [{ matcher: "*", hooks: [{ type: "command", command: command(process.execPath, gatePath, policyPath), timeout: 10 }] }];
+  if (options.allowedTools || policy.gate.deniedTools.length || policy.gate.deniedCommands.length) {
+    const policyPath = join(directory, "policy.json");
+    const gatePath = join(directory, "tool-gate.cjs");
+    await privateFile(policyPath, JSON.stringify({ ...policy.gate, allowedTools: options.allowedTools ? policy.definitionTools : undefined,
+      subagents: listings.map(entry => entry.name), parentConversationFile: options.parentConversationFile,
+      protectedPaths: options.protectedPaths,
+      subagentTools: [...new Set(subagents.flatMap(agent => antigravitySubagentTools(agent.tools)))] }, null, 2));
+    await privateFile(gatePath, ANTIGRAVITY_TOOL_GATE_SOURCE);
+    hooks.PreToolUse = [{ matcher: "*", hooks: [{ type: "command", command: command(process.execPath, gatePath, policyPath), timeout: 10 }] }];
+  }
   await privateFile(join(agentsDir, "hooks.json"), JSON.stringify({ "soulstream-session": hooks }, null, 2));
   const servers = Object.fromEntries(antigravityMcpServers(options).map(({ name: serverName, url, ...server }) => [serverName, { ...(url ? { serverUrl: url } : {}), ...server }]));
   await privateFile(join(agentsDir, "mcp_config.json"), JSON.stringify({ mcpServers: servers }, null, 2));

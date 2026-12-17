@@ -19,9 +19,6 @@ import { ClaudeRuntimeState } from "./claude_sdk_runtime_state.js";
 import { makeInternalMcpFailureRecoveryHook } from "./internal_mcp_failure_recovery.js";
 import type { InternalMcpTarget } from "./internal_mcp_readiness.js";
 import { bashWaitBudgetDenial } from "./shell_rules/bash_wait_budget.js";
-import { broadSearchDenial } from "./shell_rules/broad_search_denial.js";
-import { detachedExecutionDenial } from "./shell_rules/detached_execution_denial.js";
-import { inlinePythonDenial } from "./shell_rules/inline_python_denial.js";
 import { processKillDenial } from "./shell_rules/process_kill_denial.js";
 import { makeGenericHookEvents } from "./claude_sdk_tool_event_mapper.js";
 
@@ -70,11 +67,7 @@ export function buildClaudeSdkHooks(params: {
             const toolTimeoutMs = typeof toolInput?.timeout === "number" ? toolInput.timeout : undefined;
             const denial = command === undefined
               ? undefined
-              : processKillDenial(command)
-                ?? bashWaitBudgetDenial(command, toolTimeoutMs)
-                ?? broadSearchDenial(command)
-                ?? inlinePythonDenial(command)
-                ?? detachedExecutionDenial(command);
+              : processKillDenial(command) ?? bashWaitBudgetDenial(command, toolTimeoutMs);
             if (denial) {
               return {
                 hookSpecificOutput: {

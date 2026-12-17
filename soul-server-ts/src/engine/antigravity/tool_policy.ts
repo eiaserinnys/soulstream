@@ -5,9 +5,6 @@ import {
 } from "./mcp_gateway.js";
 import { SHELL_COMMAND_ALLOW_SOURCE } from "../shell_rules/command_allow_source.js";
 import { SHELL_COMMAND_DENY_SOURCE, shellCommandDenyRule, type ShellCommandDenyRule } from "../shell_rules/command_deny_source.js";
-import { BROAD_SEARCH_DENIAL_SOURCE } from "../shell_rules/broad_search_denial.js";
-import { DETACHED_EXECUTION_DENIAL_SOURCE } from "../shell_rules/detached_execution_denial.js";
-import { INLINE_PYTHON_DENIAL_SOURCE } from "../shell_rules/inline_python_denial.js";
 import { PROCESS_KILL_DENIAL_SOURCE } from "../shell_rules/process_kill_denial.js";
 
 /**
@@ -306,12 +303,6 @@ ${SHELL_COMMAND_ALLOW_SOURCE}
 
 ${PROCESS_KILL_DENIAL_SOURCE}
 
-${BROAD_SEARCH_DENIAL_SOURCE}
-
-${INLINE_PYTHON_DENIAL_SOURCE}
-
-${DETACHED_EXECUTION_DENIAL_SOURCE}
-
 ${SHELL_COMMAND_DENY_SOURCE}
 
 function wildcard(pattern, value) {
@@ -343,15 +334,9 @@ if (name === "run_command") {
   const command = typeof args.CommandLine === "string" ? args.CommandLine.trim() : "";
   const rule = deniedRule(policy.deniedCommands || [], command);
   if (rule) deny("disallowed_tools has " + rule.item);
+  if (policy.denyOnly) allow();
   const processKill = processKillDenial(command);
   if (processKill) deny(processKill);
-  const broadSearch = broadSearchDenial(command);
-  if (broadSearch) deny(broadSearch);
-  const inlinePython = inlinePythonDenial(command);
-  if (inlinePython) deny(inlinePython);
-  const detached = detachedExecutionDenial(command);
-  if (detached) deny(detached);
-  if (policy.denyOnly) allow();
   if (isSubagent) allow();
   if (command === "") deny("missing command");
   const reason = commandDenial(policy.command, command);
