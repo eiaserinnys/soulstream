@@ -1,8 +1,11 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { clockOptions } from "@soulstream/i18n";
 import { useTranslation } from "react-i18next";
-import { DashboardIconCap, weeklyUsedPercent, type UsageSummaryGauge } from "@seosoyoung/soul-ui";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { DashboardIconCap, sevenDayElapsedFraction, weeklyUsedPercent, type UsageSummaryGauge } from "@seosoyoung/soul-ui";
+import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { mostUsedScopedWindow } from "../../../packages/wire-schema/src/claude_account_usage";
 import type { UseUsageSummaryResult } from "../hooks/useUsageSummary";
+import { WeeklyQuotaBar } from "../components/WeeklyQuotaBar";
 import "./persistent-session-weekly-usage.css";
 
 type Props = Pick<UseUsageSummaryResult, "node" | "gauges" | "loading" | "loadState" | "evaluatedAtMs"> & {
@@ -14,7 +17,6 @@ type Translate = ReturnType<typeof useTranslation>["t"];
 
 function emptyMessage({ loading, loadState, node, gauges }: Pick<Props, "loading" | "loadState" | "node" | "gauges">, t: Translate): string | null {
   if (gauges.length) return null;
-  // 값 자리에 로딩 글자를 넣지 않는다. 첫 로딩 동안은 자리표시 행이 자리를 지킨다.
   if (loading) return null;
   if (loadState === "connectionError") return t("persistent.usage.error");
   if (node) return t("persistent.usage.noLimit");
@@ -57,17 +59,78 @@ export function PersistentSessionWeeklyUsage({ node, gauges, loading, loadState,
   const message = emptyMessage({ node, gauges, loading, loadState }, t);
   const claudeProvider = node?.providers.claude;
   const claudePool = claudeProvider?.mode === "pool" ? claudeProvider.pool : null;
+  const claudeAccounts = claudeProvider?.mode === "pool" && claudeProvider.accounts
+    ? claudeProvider.accounts
+        .map((account, index) => ({ account, index }))
+        .filter(({ account }) => account.enabled)
+        .sort((left, right) => {
+          const leftPriority = left.account.priority;
+          const rightPriority = right.account.priority;
+          if (leftPriority === null && rightPriority === null) return left.index - right.index;
+          if (leftPriority === null) return 1;
+          if (rightPriority === null) return -1;
+          return leftPriority - rightPriority || left.index - right.index;
+        })
+        .map(({ account }) => account)
+    : [];
+  const multiAccount = claudeAccounts.length >= 2;
+  const [accountSelection, setAccountSelection] = useState<{ nodeId: string | null; accountId: string | null }>({ nodeId: null, accountId: null });
+  const activeIndex = multiAccount && accountSelection.nodeId === node?.nodeId
+    ? Math.max(0, claudeAccounts.findIndex(account => account.id === accountSelection.accountId))
+    : 0;
+  const selectedAccount = multiAccount ? claudeAccounts[activeIndex] : null;
+  const selectedScopedWindow = selectedAccount ? mostUsedScopedWindow(selectedAccount.usage) : null;
+  const anyAccountHasScoped = multiAccount && claudeAccounts.some(account => mostUsedScopedWindow(account.usage));
+  const accountActionsRef = useRef<HTMLDivElement>(null);
+  const pendingAccountFocus = useRef<string | null>(null);
+  const selectAccount = (index: number, focusLabel: string) => {
+    const nextAccount = claudeAccounts[index];
+    if (!node || !nextAccount) return;
+    pendingAccountFocus.current = focusLabel;
+    setAccountSelection({ nodeId: node.nodeId, accountId: nextAccount.id });
+  };
+  useLayoutEffect(() => {
+    const label = pendingAccountFocus.current;
+    if (!label) return;
+    pendingAccountFocus.current = null;
+    const button = Array.from(accountActionsRef.current?.querySelectorAll("button") ?? [])
+      .find(candidate => candidate.getAttribute("aria-label") === label);
+    button?.focus();
+  }, [activeIndex, node?.nodeId]);
   const showPoolCount = !!claudePool && claudePool.total_count >= 2;
   const fullyBlocked = showPoolCount && claudePool.available_count === 0;
   const releaseLabel = fullyBlocked ? localReleaseTime(claudePool?.earliest_available_at ?? null, t, locale) : null;
-  const displayGauges: DisplayGauge[] = gauges.map(gauge => ({ ...gauge }));
-  if (showPoolCount && !displayGauges.some(gauge => gauge.id === "claude")) {
-    displayGauges.unshift({
+  const fallbackGauges: DisplayGauge[] = gauges.map(gauge => ({ ...gauge }));
+  if (showPoolCount && !fallbackGauges.some(gauge => gauge.id === "claude")) {
+    fallbackGauges.unshift({
       id: "claude",
       label: "Claude",
       remainingPercent: fullyBlocked ? 0 : claudePool.best_weekly_remaining_percent,
       resetAt: epochSeconds(claudePool.best_weekly_resets_at),
     });
+  }
+  let displayGauges: DisplayGauge[] = fallbackGauges;
+  if (multiAccount && selectedAccount) {
+    const sevenDay = selectedAccount.usage.seven_day;
+    const blockedAll = selectedAccount.blocked?.scope === "all";
+    const remaining = sevenDay
+      ? Math.min(100, Math.max(0, 100 - sevenDay.used_percent))
+      : blockedAll ? 0 : null;
+    const selectedGauges: DisplayGauge[] = [{
+      id: "claude",
+      label: "Claude",
+      remainingPercent: remaining,
+      resetAt: epochSeconds(sevenDay?.resets_at ?? null),
+    }];
+    if (selectedScopedWindow) {
+      selectedGauges.push({
+        id: "scoped",
+        label: selectedScopedWindow.label,
+        remainingPercent: Math.min(100, Math.max(0, 100 - selectedScopedWindow.used_percent)),
+        resetAt: epochSeconds(selectedScopedWindow.resets_at),
+      });
+    }
+    displayGauges = [...selectedGauges, ...fallbackGauges.filter(gauge => gauge.id !== "claude" && gauge.id !== "scoped")];
   }
   const stale = loadState === "connectionError" && displayGauges.length > 0;
   const fetchedAt = stale && node?.fetchedAt ? Date.parse(node.fetchedAt) : NaN;
@@ -75,10 +138,17 @@ export function PersistentSessionWeeklyUsage({ node, gauges, loading, loadState,
     ? t("persistent.usage.lastUpdated", { time: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric", ...clockOptions() }).format(fetchedAt) })
     : t("persistent.usage.waitingUpdate");
   const placeholders = displayGauges.length === 0 ? 2 : 0;
-  const placeholderRows = Array.from({ length: placeholders }, (_, index) => <div className="persistent-session-weekly-usage-row is-placeholder" aria-hidden="true" key={`placeholder-${index}`}>
+  const placeholderRow = (key: string) => <div className="persistent-session-weekly-usage-row is-placeholder" aria-hidden="true" key={key}>
     <div className="persistent-session-weekly-usage-labels persistent-session-weekly-usage-placeholder-labels" />
     <div className="persistent-session-weekly-usage-track" />
-  </div>);
+  </div>;
+  const placeholderRows = Array.from({ length: placeholders }, (_, index) => placeholderRow(`placeholder-${index}`));
+  const missingScopedPlaceholder = multiAccount && anyAccountHasScoped && !selectedScopedWindow
+    ? placeholderRow("scoped-placeholder")
+    : null;
+  const accountGaugeId = selectedScopedWindow ? "scoped" : "claude";
+  const prevAccountLabel = t("persistent.usage.prevAccount");
+  const nextAccountLabel = t("persistent.usage.nextAccount");
 
   return <div
     className="persistent-session-weekly-usage"
@@ -87,36 +157,62 @@ export function PersistentSessionWeeklyUsage({ node, gauges, loading, loadState,
     title={stale && updatedLabel ? t("persistent.usage.stale", { detail: updatedLabel }) : undefined}
     data-testid="persistent-session-weekly-usage"
   >
-    {displayGauges.length === 0 ? placeholderRows : null}
+    {displayGauges.length === 0 ? placeholderRows : missingScopedPlaceholder}
     {displayGauges.length ? displayGauges.map(gauge => {
+      const claudeSelected = multiAccount && gauge.id === "claude";
       const bestWeekly = claudePool?.best_weekly_remaining_percent;
-      const remaining = gauge.id === "claude" && fullyBlocked
-        ? 0
-        : gauge.id === "claude" && showPoolCount && bestWeekly !== null && bestWeekly !== undefined
-          ? bestWeekly
-          : gauge.remainingPercent;
-      const resetAt = gauge.id === "claude" && showPoolCount
-        ? epochSeconds(claudePool?.best_weekly_resets_at ?? null) ?? gauge.resetAt
-        : gauge.resetAt;
+      const remaining = claudeSelected
+        ? gauge.remainingPercent
+        : gauge.id === "claude" && fullyBlocked
+          ? 0
+          : gauge.id === "claude" && showPoolCount && bestWeekly !== null && bestWeekly !== undefined
+            ? bestWeekly
+            : gauge.remainingPercent;
+      const resetAt = claudeSelected
+        ? gauge.resetAt
+        : gauge.id === "claude" && showPoolCount
+          ? epochSeconds(claudePool?.best_weekly_resets_at ?? null) ?? gauge.resetAt
+          : gauge.resetAt;
       const used = weeklyUsedPercent(remaining);
       const percent = used === null ? "—" : percentFormat.format(used / 100);
       const warning = used !== null && used >= 80;
+      const elapsed = sevenDayElapsedFraction(resetAt, evaluatedAtMs);
       const countdown = remaining === null ? null : formatUsageCountdown(resetAt, evaluatedAtMs, locale);
-      const fullCountdown = gauge.id === "claude" && fullyBlocked && releaseLabel
-        ? t("persistent.usage.recovery", { time: releaseLabel })
+      const blockedRelease = claudeSelected && selectedAccount?.blocked?.scope === "all"
+        ? localReleaseTime(selectedAccount.blocked.until, t, locale)
+        : null;
+      const recoveryTime = gauge.id === "claude"
+        ? claudeSelected ? blockedRelease : fullyBlocked ? releaseLabel : null
+        : null;
+      const fullCountdown = recoveryTime
+        ? t("persistent.usage.recovery", { time: recoveryTime })
         : countdown?.full;
-      const compactCountdown = gauge.id === "claude" && fullyBlocked && releaseLabel
-        ? releaseLabel
-        : countdown?.compact;
+      const compactCountdown = recoveryTime ?? countdown?.compact;
+      const countdownLabel = fullCountdown
+        ? recoveryTime ? fullCountdown : t("persistent.usage.resetIn", { time: fullCountdown })
+        : undefined;
       const countState = claudePool?.available_count === 0 ? "danger" : claudePool && claudePool.available_count < claudePool.total_count ? "warn" : undefined;
+      const accountName = multiAccount && selectedAccount
+        ? selectedAccount.email.trim() || selectedAccount.id
+        : null;
+      const showAccount = multiAccount && !!selectedAccount && gauge.id === accountGaugeId;
       return <div className="persistent-session-weekly-usage-row" key={gauge.id}>
         <div className="persistent-session-weekly-usage-labels">
-          <span className="persistent-session-weekly-usage-provider">{gauge.label}{gauge.id === "claude" && showPoolCount ? <span className="persistent-session-weekly-usage-pool-count" data-warn={countState === "warn" || undefined} data-danger={countState === "danger" || undefined}>{numberFormat.format(claudePool.available_count)}/{numberFormat.format(claudePool.total_count)}</span> : null}</span>
-          {compactCountdown ? <span className="persistent-session-weekly-usage-countdown" aria-label={fullCountdown ? (fullyBlocked ? fullCountdown : t("persistent.usage.resetIn", { time: fullCountdown })) : undefined}>{compactCountdown}</span> : null}
+          <span className="persistent-session-weekly-usage-provider">
+            {gauge.label}
+            {gauge.id === "claude" && showPoolCount && claudePool ? <span className="persistent-session-weekly-usage-pool-count" data-warn={countState === "warn" || undefined} data-danger={countState === "danger" || undefined}>{numberFormat.format(claudePool.available_count)}/{numberFormat.format(claudePool.total_count)}</span> : null}
+          </span>
+          {compactCountdown ? <span className="persistent-session-weekly-usage-countdown" aria-label={countdownLabel}>{compactCountdown}</span> : null}
           <strong className={warning ? "is-warning" : undefined}>{percent}</strong>
         </div>
-        <div
-          className={`persistent-session-weekly-usage-track${warning ? " is-warning" : ""}`}
+        <WeeklyQuotaBar
+          usedPercent={used}
+          elapsed={elapsed}
+          elapsedVar="--usage-elapsed"
+          className={`persistent-session-weekly-usage-bar${warning ? " is-warning" : ""}`}
+          trackClassName={`persistent-session-weekly-usage-track persistent-session-weekly-usage-track--week${warning ? " is-warning" : ""}`}
+          cursorClassName="persistent-session-weekly-usage-pace-cursor"
+          fillTag="i"
           role={remaining === null ? undefined : "progressbar"}
           aria-hidden={remaining === null || undefined}
           aria-label={remaining === null ? undefined : t("persistent.usage.provider", { provider: gauge.label })}
@@ -124,9 +220,18 @@ export function PersistentSessionWeeklyUsage({ node, gauges, loading, loadState,
           aria-valuemax={remaining === null ? undefined : 100}
           aria-valuenow={used ?? undefined}
           aria-valuetext={remaining === null ? undefined : percent}
-        >
-          {used === null ? null : <i style={{ width: `${used}%` }} />}
-        </div>
+        />
+        {showAccount && accountName ? <div className="persistent-session-weekly-usage-account">
+          <span className="persistent-session-weekly-usage-account-name" data-selectable="true" data-v3-selectable-content="true" title={accountName}>{accountName}</span>
+          <div className="persistent-session-weekly-usage-account-actions" ref={accountActionsRef}>
+            <DashboardIconCap appearance="bare" size="small" label={prevAccountLabel} onClick={() => selectAccount((activeIndex - 1 + claudeAccounts.length) % claudeAccounts.length, prevAccountLabel)}>
+              <ChevronLeft className="size-4" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+            </DashboardIconCap>
+            <DashboardIconCap appearance="bare" size="small" label={nextAccountLabel} onClick={() => selectAccount((activeIndex + 1) % claudeAccounts.length, nextAccountLabel)}>
+              <ChevronRight className="size-4" strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+            </DashboardIconCap>
+          </div>
+        </div> : null}
       </div>;
     }) : message || loadState === "connectionError" ? <div className="persistent-session-weekly-usage-row is-status">
       <div className="persistent-session-weekly-usage-labels">

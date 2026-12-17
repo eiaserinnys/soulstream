@@ -179,7 +179,9 @@
     "noLimit": "주간 한도 없음",
     "waiting": "수집 대기",
     "title": "주간 사용량",
-    "retry": "주간 사용량 다시 시도"
+    "retry": "주간 사용량 다시 시도",
+    "prevAccount": "이전 Claude 계정",
+    "nextAccount": "다음 Claude 계정"
   },
   "machineClosed": {
     "title": "기계 확인으로 끝남",

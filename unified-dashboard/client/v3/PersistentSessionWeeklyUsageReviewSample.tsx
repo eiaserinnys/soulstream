@@ -9,23 +9,93 @@ import {
   type UsageSummarySnapshot,
 } from '@seosoyoung/soul-ui';
 import { Gauge, RefreshCw } from 'lucide-react';
+import type { ClaudeAccount } from '../../../packages/wire-schema/generated/typescript/index';
 import type { UseUsageSummaryResult } from '../hooks/useUsageSummary';
 import { PersistentSessionWeeklyUsage } from './PersistentSessionWeeklyUsage';
 
 type SampleState = 'normal' | 'loading' | 'pending' | 'empty' | 'error' | 'stale';
 const evaluatedAtMs = 1_800_000_000_000;
-const resetAt = evaluatedAtMs / 1000 + 4 * 24 * 60 * 60 + 2 * 60 * 60;
+const DAY = 24 * 60 * 60;
+const HOUR = 60 * 60;
+const resetAt = evaluatedAtMs / 1000 + 4 * DAY + 2 * HOUR;
+const isoAt = (seconds: number) => new Date(seconds * 1000).toISOString();
 
 function provider(weeklyRemainingPercent: number, quotas: UsageSummaryProvider['quotas'] = []): UsageSummaryProvider {
   return { status: 'auto', weeklyRemainingPercent, weeklyResetAt: resetAt, shortRemainingPercent: null, shortResetAt: null, quotas };
 }
+
+function claudePoolProvider(accounts: ClaudeAccount[]): UsageSummaryProvider {
+  return {
+    ...provider(73),
+    mode: 'pool',
+    accounts,
+    pool: {
+      available_count: accounts.filter(account => account.blocked?.scope !== 'all').length,
+      total_count: accounts.length,
+      best_weekly_remaining_percent: 73,
+      best_weekly_resets_at: isoAt(resetAt),
+      earliest_available_at: isoAt(evaluatedAtMs / 1000 + 3 * HOUR),
+    },
+    scoped_pools: {},
+  };
+}
+
+const reviewAccounts: ClaudeAccount[] = [
+  {
+    id: 'review-primary',
+    source: 'local',
+    email: 'primary@example.com',
+    plan: 'Max 20x',
+    enabled: true,
+    priority: 1,
+    auth_state: 'ok',
+    usage: {
+      five_hour: null,
+      seven_day: { used_percent: 27, resets_at: isoAt(evaluatedAtMs / 1000 + 4 * DAY + 2 * HOUR) },
+      scoped: [{ key: 'model-a', label: 'Model A', used_percent: 18, resets_at: isoAt(evaluatedAtMs / 1000 + 3 * DAY + HOUR) }],
+    },
+    observed_at: isoAt(evaluatedAtMs / 1000),
+    blocked: null,
+    active_sessions: 1,
+  },
+  {
+    id: 'review-secondary',
+    source: 'local',
+    email: 'secondary@example.com',
+    plan: 'Max 5x',
+    enabled: true,
+    priority: 2,
+    auth_state: 'ok',
+    usage: {
+      five_hour: null,
+      seven_day: { used_percent: 62, resets_at: isoAt(evaluatedAtMs / 1000 + 6 * DAY + 5 * HOUR) },
+      scoped: [],
+    },
+    observed_at: isoAt(evaluatedAtMs / 1000),
+    blocked: null,
+    active_sessions: 0,
+  },
+  {
+    id: 'review-long',
+    source: 'local',
+    email: 'operations.long.account.name@workspace.example.com',
+    plan: 'Pro',
+    enabled: true,
+    priority: 3,
+    auth_state: 'ok',
+    usage: { five_hour: null, seven_day: null, scoped: [] },
+    observed_at: isoAt(evaluatedAtMs / 1000),
+    blocked: { until: isoAt(evaluatedAtMs / 1000 + 3 * HOUR), scope: 'all' },
+    active_sessions: 0,
+  },
+];
 
 function reviewNode(nodeId: string, providers: UsageSummaryNode['providers']): UsageSummaryNode {
   return { nodeId, fetchedAt: '2026-10-13T08:00:00.000Z', stale: false, staleSince: null, providers };
 }
 
 const threeGauges = reviewNode('node-a', {
-  claude: provider(73, [{ id: 'claude:weekly_scoped:model-a', label: 'Model A', window: '7d', model: 'Model A', remainingPercent: 41, resetAt }]),
+  claude: claudePoolProvider(reviewAccounts),
   codex: provider(18),
   antigravity: null,
   opencode_go: null,
