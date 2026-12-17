@@ -153,64 +153,60 @@ describe("card work dispatch transaction contracts", () => {
   it("accepts from the actual MCP handler and commits registration, ownership and child callers together", async () => {
     const stack=createStack();
     await h.sql`UPDATE sessions SET session_type='agent',metadata=${h.sql.json([{type:"persistent_session",value:{enabled:true}}])} WHERE session_id='caller-session'`;
-    try {
-      const made=await stack.cards.createCard({actorKind:"user",actorSessionId:null,actorUserId:"user",folderId:"work",
-        title:"교체할 카드",request:"보존할 요청",assignee:{kind:"agent",agentId:"old-agent"},nodeId:"node-a",modelPreset:"old-model"});
-      const otherCard=await stack.cards.createCard({actorKind:"user",actorSessionId:null,actorUserId:"user",folderId:"work",
-        title:"다른 카드",request:"다른 요청",assignee:{kind:"agent",agentId:"worker"},nodeId:"node-a",modelPreset:"model-a"});
-      const cardId=made.operation.target_id, oldId=`mcp-old-${cardId}`, childId=`child-${cardId}`, otherId=`other-${cardId}`;
-      await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,folder_id,model_preset,caller_session_id)
-        VALUES (${oldId},'node-a','old-agent','error',${cardId},'work','old-model',NULL),
-          (${childId},'node-a','worker','running',${cardId},'work','model-a',${oldId}),
-          (${otherId},'node-a','worker','running',${otherCard.operation.target_id},'work','model-a',${oldId})`;
-      await h.sql`UPDATE cards SET assignee_kind='session',assignee_agent_id=NULL,assignee_session_id=${oldId} WHERE id=${cardId}`;
-      await h.sql`UPDATE cards SET items=${h.sql.json([{id:1,title:"보존할 항목",state:"todo",result:null,evidence:[],caveat:null,rev:0,confirmed:null,fixOpen:0,reopened:null,from:null}])} WHERE id=${cardId}`;
-      await h.sql`INSERT INTO card_comments(id,card_id,author_kind,kind,body) VALUES
-        (${`note-${cardId}`},${cardId},'agent','note','보존할 노트'),
-        (${`comment-${cardId}`},${cardId},'user','spoken','보존할 커멘트')`;
-      await h.sql`UPDATE cards SET status='blocked',blocked_kind='limit',limit_resume_session_id=${oldId},limit_resume_at=NOW()+INTERVAL '1 hour',
-        now=${h.sql.json({text:"한도 뒤 저절로 이어집니다",turn:"outside"})} WHERE id=${cardId}`;
-      const contentBefore=(await h.sql`SELECT number,items FROM cards WHERE id=${cardId}`)[0];
-      const service = new CardWorkDispatchService({...stack.optionsForService,isNodeConnected:()=>true,
-        validateTarget:async (target:any)=>target} as any);
-      const kick=service.kick.bind(service);
-      let initialKick:Promise<void> | undefined;
-      service.kick=receipt=>{initialKick=kick(receipt);return initialKick;};
-      const options={cards:{workDispatchServiceProvider:async()=>service}} as any;
-      const response=await cardHandlers.dispatch_work(options,{card_id:cardId,replace_assignee:true,request:"이어 주세요",
-        brief:"완료 기준",node_id:"node-b",model_preset:"model-b",idempotency_key:`mcp-${cardId}`},
-        {principal:"internal",callerSessionId:"caller-session",nodeId:"node-a"});
-      expect(response.isError).not.toBe(true);
-      const receipt=response.structuredContent as {request_id:string};
-      await initialKick;
-      const request=(await h.sql`SELECT * FROM card_execution_requests WHERE id=${receipt.request_id}`)[0]!;
-      const reports=new PersistentReportService(stack.sql,()=>undefined);
-      const supervisors=await (reports as any).connectedSessions(stack.sql,cardId) as Set<string>;
-      expect(supervisors.has("caller-session")).toBe(true);
-      const now=new Date();
-      await new SessionMutationRepository(h.sql).registerSession({idempotencyKey:`register-${cardId}`,sessionId:request.session_id,
-        nodeId:"node-b",agentId:"old-agent",claudeSessionId:null,sessionType:"agent",prompt:"교체",clientId:null,status:"initializing",
-        createdAt:now,updatedAt:now,callerSessionId:null,predecessorSessionId:null,modelPreset:"model-b",cardId});
-      expect((await h.sql`SELECT assignee_session_id,node_id,model_preset,request FROM cards WHERE id=${cardId}`)[0])
-        .toEqual({assignee_session_id:request.session_id,node_id:"node-b",model_preset:"model-b",request:"보존할 요청"});
-      expect((await h.sql`SELECT status,limit_resume_session_id,limit_resume_at,now FROM cards WHERE id=${cardId}`)[0])
-        .toMatchObject({status:"blocked",limit_resume_session_id:null,limit_resume_at:null,now:{text:"담당이 바뀌어 자동 재개 예약을 해제했습니다", system: { code:"assignmentChanged" }}});
-      expect((await h.sql`SELECT caller_session_id FROM sessions WHERE session_id=${childId}`)[0]!.caller_session_id).toBe(request.session_id);
-      expect((await h.sql`SELECT caller_session_id FROM sessions WHERE session_id=${otherId}`)[0]!.caller_session_id).toBe(oldId);
-      const op=(await h.sql`SELECT actor_session_id,payload_json FROM folder_operations WHERE target_id=${cardId} AND operation_type='update_card'`)[0]!;
-      expect(op.actor_session_id).toBe("caller-session");
-      expect(op.payload_json).toEqual({assignee:{kind:"session",sessionId:request.session_id},
-        replacement:{from_session_id:oldId,to_session_id:request.session_id,dispatch_operation_id:request.idempotency_key.slice("dispatch-work-replace:".length)}});
-      expect((await h.sql`SELECT number,items FROM cards WHERE id=${cardId}`)[0]).toEqual(contentBefore);
-      expect(await h.sql`SELECT kind,body FROM card_comments WHERE card_id=${cardId} ORDER BY kind`).toEqual([
-        {kind:"note",body:"보존할 노트"},{kind:"spoken",body:"보존할 커멘트"}]);
-      const proof={registrationId:"replacement-reg",executionCommandId:"replacement-cmd"};
-      await recordWorkReceipt(h,request.session_id,"running",proof);
-      await stack.execution.observe(cardId,request.id,actor);
-      expect((await h.sql`SELECT status FROM cards WHERE id=${cardId}`)[0]!.status).toBe("running");
-    } finally {
-      await h.sql`UPDATE sessions SET metadata=NULL WHERE session_id='caller-session'`;
-    }
+    const made=await stack.cards.createCard({actorKind:"user",actorSessionId:null,actorUserId:"user",folderId:"work",
+      title:"교체할 카드",request:"보존할 요청",assignee:{kind:"agent",agentId:"old-agent"},nodeId:"node-a",modelPreset:"old-model"});
+    const otherCard=await stack.cards.createCard({actorKind:"user",actorSessionId:null,actorUserId:"user",folderId:"work",
+      title:"다른 카드",request:"다른 요청",assignee:{kind:"agent",agentId:"worker"},nodeId:"node-a",modelPreset:"model-a"});
+    const cardId=made.operation.target_id, oldId=`mcp-old-${cardId}`, childId=`child-${cardId}`, otherId=`other-${cardId}`;
+    await h.sql`INSERT INTO sessions(session_id,node_id,agent_id,status,card_id,folder_id,model_preset,caller_session_id)
+      VALUES (${oldId},'node-a','old-agent','error',${cardId},'work','old-model',NULL),
+        (${childId},'node-a','worker','running',${cardId},'work','model-a',${oldId}),
+        (${otherId},'node-a','worker','running',${otherCard.operation.target_id},'work','model-a',${oldId})`;
+    await h.sql`UPDATE cards SET assignee_kind='session',assignee_agent_id=NULL,assignee_session_id=${oldId} WHERE id=${cardId}`;
+    await h.sql`UPDATE cards SET items=${h.sql.json([{id:1,title:"보존할 항목",state:"todo",result:null,evidence:[],caveat:null,rev:0,confirmed:null,fixOpen:0,reopened:null,from:null}])} WHERE id=${cardId}`;
+    await h.sql`INSERT INTO card_comments(id,card_id,author_kind,kind,body) VALUES
+      (${`note-${cardId}`},${cardId},'agent','note','보존할 노트'),
+      (${`comment-${cardId}`},${cardId},'user','spoken','보존할 커멘트')`;
+    await h.sql`UPDATE cards SET status='blocked',blocked_kind='limit',limit_resume_session_id=${oldId},limit_resume_at=NOW()+INTERVAL '1 hour',
+      now=${h.sql.json({text:"한도 뒤 저절로 이어집니다",turn:"outside"})} WHERE id=${cardId}`;
+    const contentBefore=(await h.sql`SELECT number,items FROM cards WHERE id=${cardId}`)[0];
+    const service = new CardWorkDispatchService({...stack.optionsForService,isNodeConnected:()=>true,
+      validateTarget:async (target:any)=>target} as any);
+    const kick=service.kick.bind(service);
+    let initialKick:Promise<void> | undefined;
+    service.kick=receipt=>{initialKick=kick(receipt);return initialKick;};
+    const options={cards:{workDispatchServiceProvider:async()=>service}} as any;
+    const response=await cardHandlers.dispatch_work(options,{card_id:cardId,replace_assignee:true,request:"이어 주세요",
+      brief:"완료 기준",node_id:"node-b",model_preset:"model-b",idempotency_key:`mcp-${cardId}`},
+      {principal:"internal",callerSessionId:"caller-session",nodeId:"node-a"});
+    expect(response.isError).not.toBe(true);
+    const receipt=response.structuredContent as {request_id:string};
+    await initialKick;
+    const request=(await h.sql`SELECT * FROM card_execution_requests WHERE id=${receipt.request_id}`)[0]!;
+    const reports=new PersistentReportService(stack.sql,()=>undefined);
+    const supervisors=await (reports as any).connectedSessions(stack.sql,cardId) as Set<string>;
+    expect(supervisors.has("caller-session")).toBe(true);
+    const now=new Date();
+    await new SessionMutationRepository(h.sql).registerSession({idempotencyKey:`register-${cardId}`,sessionId:request.session_id,
+      nodeId:"node-b",agentId:"old-agent",claudeSessionId:null,sessionType:"agent",prompt:"교체",clientId:null,status:"initializing",
+      createdAt:now,updatedAt:now,callerSessionId:null,predecessorSessionId:null,modelPreset:"model-b",cardId});
+    expect((await h.sql`SELECT assignee_session_id,node_id,model_preset,request FROM cards WHERE id=${cardId}`)[0])
+      .toEqual({assignee_session_id:request.session_id,node_id:"node-b",model_preset:"model-b",request:"보존할 요청"});
+    expect((await h.sql`SELECT status,limit_resume_session_id,limit_resume_at,now FROM cards WHERE id=${cardId}`)[0])
+      .toMatchObject({status:"blocked",limit_resume_session_id:null,limit_resume_at:null,now:{text:"담당이 바뀌어 자동 재개 예약을 해제했습니다", system: { code:"assignmentChanged" }}});
+    expect((await h.sql`SELECT caller_session_id FROM sessions WHERE session_id=${childId}`)[0]!.caller_session_id).toBe(request.session_id);
+    expect((await h.sql`SELECT caller_session_id FROM sessions WHERE session_id=${otherId}`)[0]!.caller_session_id).toBe(oldId);
+    const op=(await h.sql`SELECT actor_session_id,payload_json FROM folder_operations WHERE target_id=${cardId} AND operation_type='update_card'`)[0]!;
+    expect(op.actor_session_id).toBe("caller-session");
+    expect(op.payload_json).toEqual({assignee:{kind:"session",sessionId:request.session_id},
+      replacement:{from_session_id:oldId,to_session_id:request.session_id,dispatch_operation_id:request.idempotency_key.slice("dispatch-work-replace:".length)}});
+    expect((await h.sql`SELECT number,items FROM cards WHERE id=${cardId}`)[0]).toEqual(contentBefore);
+    expect(await h.sql`SELECT kind,body FROM card_comments WHERE card_id=${cardId} ORDER BY kind`).toEqual([
+      {kind:"note",body:"보존할 노트"},{kind:"spoken",body:"보존할 커멘트"}]);
+    const proof={registrationId:"replacement-reg",executionCommandId:"replacement-cmd"};
+    await recordWorkReceipt(h,request.session_id,"running",proof);
+    await stack.execution.observe(cardId,request.id,actor);
+    expect((await h.sql`SELECT status FROM cards WHERE id=${cardId}`)[0]!.status).toBe("running");
   },60000);
 
   it("recovers pending replacement kicks and sends a confirmed failure to the dispatch actor", async () => {

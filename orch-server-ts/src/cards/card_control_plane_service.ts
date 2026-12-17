@@ -98,7 +98,6 @@ import { assertFollowupReported } from "./card_followup_gate.js";
 import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyTx, readCardItemSourceTx, readLastUserInstructionTx } from "./control_plane/card_item_store.js";
 import { parseVerificationWakeAt, verificationWaitNow } from "./card_verification_wait.js";
 import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConflict, invalidCard } from "./card_assignee.js";
-import { isPersistentSessionMetadata } from "./card_persistent_session.js";
 
 export class StaleCardExecutionAttemptError extends Error {
   readonly statusCode = 409;
@@ -224,10 +223,6 @@ export class CardControlPlaneService {
   }
   setFolderStatus(params: FolderActorParams & { folderId: string; expectedVersion: number; status: FolderStatus; reason?: string | null; idempotencyKey?: string | null }) {
     return this.core.setFolderStatus(params);
-  }
-  async isPersistentSession(sessionId: string) {
-    const row=(await this.repoSql<{metadata:unknown}[]>`SELECT metadata FROM sessions WHERE session_id=${sessionId}`)[0];
-    return isPersistentSessionMetadata(row?.metadata);
   }
   async createCard(params: CreateCardParams) {
     params = await this.prepareCreateCardParams(this.repoSql, params);
