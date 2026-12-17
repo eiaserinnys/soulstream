@@ -55,12 +55,15 @@ export interface QueuedDeliveryTranscriptRecoveryPass {
  * transcript therefore settles the ledger directly. An accepted input that is
  * still pending returns to reconnect admission.
  *
- * An absent Claude input with no live runner is redelivered. Otherwise an
- * absent input or a backend with no Claude transcript such as Codex is judged by asking the runner for the delivery's
- * instruction number. `dispatching_at` is stamped only when the content was
- * actually handed to the engine, so a queued row without it (a line that only
- * waited in the memory queue for the next turn, or arrived while the node was
- * down) is simply redelivered without asking. For the
+ * An absent Claude input with no live runner is redelivered, except that a
+ * row carrying `dispatching_at` asks the runner for its instruction number
+ * when a lookup is available: "applied" closes it as consumed and every
+ * other answer redelivers it. Otherwise an absent input or a backend with no
+ * Claude transcript such as Codex is judged by asking the runner for the
+ * delivery's instruction number. `dispatching_at` is stamped only when the
+ * content was actually handed to the engine, so a queued row without it (a
+ * line that only waited in the memory queue for the next turn, or arrived
+ * while the node was down) is simply redelivered without asking. For the
  * rest, "applied" closes the row as consumed, "not_applied" (a runner of the
  * same registration that never received it) re-enters durable intervention
  * after spending the ordinary retry budget (an exhausted row becomes
@@ -165,7 +168,7 @@ export class QueuedDeliveryTranscriptRecovery {
           continue;
         }
         if (receipt.kind === "absent" && this.deps.hasLiveRunner?.(row) === false) {
-          settled += await this.redeliverUnseen(row);
+          settled += await this.redeliverUnlessRunnerApplied(row);
           continue;
         }
         if (
@@ -211,39 +214,12 @@ export class QueuedDeliveryTranscriptRecovery {
     // the engine accepted). A queued row without the stamp never reached any
     // engine, so there is nothing to ask: it is simply not sent yet.
     if (!row.dispatching_at) return await this.redeliverUnseen(row);
-    let verdict: NodeInstructionVerdict;
-    try {
-      verdict = await withDeadline(
-        instructionReceipt.lookup(row),
-        this.readTimeoutMs,
-        () => new Error(
-          `instruction receipt lookup for ${row.delivery_id} exceeded ${this.readTimeoutMs}ms`,
-        ),
-      );
-    } catch (err) {
-      this.deps.logger.warn(
-        { err, deliveryId: row.delivery_id },
-        "Instruction receipt lookup failed during queued delivery recovery; treating it as unknown",
-      );
-      verdict = "unknown";
-    }
+    const verdict = await this.lookupInstructionVerdict(row, instructionReceipt);
     // A transcript without the input line only says it is not written yet, so it
     // does not overturn the runner's answer: unknown stays unknown.
     const decision = decideNodeInstruction({ verdict, ledger: "line" });
     if (decision.ledger === "close_consumed") {
-      const receiptId = `runner_receipt:${row.delivery_id}`;
-      const consumed = await this.deps.deliveryRepository.markConsumed(
-        row.delivery_id,
-        receiptId,
-      );
-      const settledRow = consumed
-        ?? await this.deps.deliveryRepository.get(row.delivery_id);
-      if (settledRow?.state !== "consumed" || settledRow.aggregate_state !== "consumed") {
-        throw new Error(
-          `Runner-receipt delivery ${row.delivery_id} did not reach consumed`,
-        );
-      }
-      return 1;
+      return await this.closeRunnerReceiptConsumed(row);
     }
     if (decision.ledger === "mark_uncertain") {
       const uncertain = await this.deps.deliveryRepository.markUncertain(
@@ -264,6 +240,54 @@ export class QueuedDeliveryTranscriptRecovery {
       return 1;
     }
     return await this.redeliverUnseen(row);
+  }
+
+  private async redeliverUnlessRunnerApplied(row: SessionDeliveryRow): Promise<number> {
+    if (!row.dispatching_at || !this.deps.instructionReceipt) {
+      return await this.redeliverUnseen(row);
+    }
+    const verdict = await this.lookupInstructionVerdict(row, this.deps.instructionReceipt);
+    if (verdict === "applied") {
+      return await this.closeRunnerReceiptConsumed(row);
+    }
+    return await this.redeliverUnseen(row);
+  }
+
+  private async lookupInstructionVerdict(
+    row: SessionDeliveryRow,
+    instructionReceipt: NonNullable<QueuedDeliveryTranscriptRecoveryDeps["instructionReceipt"]>,
+  ): Promise<NodeInstructionVerdict> {
+    try {
+      return await withDeadline(
+        instructionReceipt.lookup(row),
+        this.readTimeoutMs,
+        () => new Error(
+          `instruction receipt lookup for ${row.delivery_id} exceeded ${this.readTimeoutMs}ms`,
+        ),
+      );
+    } catch (err) {
+      this.deps.logger.warn(
+        { err, deliveryId: row.delivery_id },
+        "Instruction receipt lookup failed during queued delivery recovery; treating it as unknown",
+      );
+      return "unknown";
+    }
+  }
+
+  private async closeRunnerReceiptConsumed(row: SessionDeliveryRow): Promise<number> {
+    const receiptId = `runner_receipt:${row.delivery_id}`;
+    const consumed = await this.deps.deliveryRepository.markConsumed(
+      row.delivery_id,
+      receiptId,
+    );
+    const settledRow = consumed
+      ?? await this.deps.deliveryRepository.get(row.delivery_id);
+    if (settledRow?.state !== "consumed" || settledRow.aggregate_state !== "consumed") {
+      throw new Error(
+        `Runner-receipt delivery ${row.delivery_id} did not reach consumed`,
+      );
+    }
+    return 1;
   }
 
   /** The runner or transcript proved the target never saw the content. */

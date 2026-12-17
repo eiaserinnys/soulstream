@@ -251,7 +251,127 @@ describe("queued transcript finite restart recovery", () => {
       expect(recordConsumed).toHaveBeenCalledOnce();
     }
   });
+
+  it("closes a no-live-runner absent queued row when the runner applied it", async () => {
+    const harness = makeRunnerReceiptHarness({
+      dispatchingAt: true,
+      verdict: "applied",
+    });
+
+    await expect(harness.recovery.recoverAfterNodeRestart("node-a")).resolves.toEqual({
+      claimed: 1,
+      settled: 1,
+    });
+    expect(harness.redeliverContent).not.toHaveBeenCalled();
+    expect(harness.markConsumed).toHaveBeenCalledWith(
+      harness.deliveryId,
+      `runner_receipt:${harness.deliveryId}`,
+    );
+  });
+
+  it("redelivers a no-live-runner absent queued row when the runner never received it", async () => {
+    const harness = makeRunnerReceiptHarness({
+      dispatchingAt: true,
+      verdict: "not_applied",
+    });
+
+    await expect(harness.recovery.recoverAfterNodeRestart("node-a")).resolves.toEqual({
+      claimed: 1,
+      settled: 1,
+    });
+    expect(harness.redeliverContent).toHaveBeenCalledOnce();
+  });
+
+  it("redelivers a no-live-runner absent queued row when the runner answer is unknown", async () => {
+    const harness = makeRunnerReceiptHarness({
+      dispatchingAt: true,
+      verdict: "unknown",
+    });
+
+    await expect(harness.recovery.recoverAfterNodeRestart("node-a")).resolves.toEqual({
+      claimed: 1,
+      settled: 1,
+    });
+    expect(harness.redeliverContent).toHaveBeenCalledOnce();
+    expect(harness.markUncertain).not.toHaveBeenCalled();
+  });
+
+  it("redelivers a no-live-runner absent queued row without asking when it was never dispatched", async () => {
+    const harness = makeRunnerReceiptHarness({
+      dispatchingAt: false,
+      verdict: "applied",
+    });
+
+    await expect(harness.recovery.recoverAfterNodeRestart("node-a")).resolves.toEqual({
+      claimed: 1,
+      settled: 1,
+    });
+    expect(harness.lookup).not.toHaveBeenCalled();
+    expect(harness.redeliverContent).toHaveBeenCalledOnce();
+  });
 });
+
+function makeRunnerReceiptHarness(options: {
+  dispatchingAt: boolean;
+  verdict: "applied" | "not_applied" | "unknown";
+}) {
+  const deliveryId = "delivery-runner-receipt";
+  const claimedRow = {
+    delivery_id: deliveryId,
+    state: "claimed",
+    aggregate_state: "pending",
+    attempt_token: "startup-worker",
+    dispatching_at: options.dispatchingAt ? new Date("2026-11-14T00:00:00Z") : null,
+    caller_turn_id: null,
+    target_receipt_id: null,
+    delivered_at: null,
+  } as SessionDeliveryRow;
+  const lookup = vi.fn(async () => options.verdict);
+  const markConsumed = vi.fn(async (_deliveryId: string, receiptId: string) => ({
+    ...claimedRow,
+    state: "consumed" as const,
+    aggregate_state: "consumed" as const,
+    attempt_token: null,
+    target_receipt_id: receiptId,
+  }) as SessionDeliveryRow);
+  const retryDeliveryAttempt = vi.fn(async () => ({
+    ...claimedRow,
+    state: "pending",
+    attempt_token: null,
+  }) as SessionDeliveryRow);
+  const markUncertain = vi.fn(async () => null);
+  const redeliverContent = vi.fn(async () => undefined);
+  const recovery = new QueuedDeliveryTranscriptRecovery({
+    instructionReceipt: { lookup },
+    hasLiveRunner: () => false,
+    deliveryRepository: {
+      get: vi.fn(async () => claimedRow),
+      markConsumed,
+      markUncertain,
+      retryDeliveryAttempt,
+    },
+    recoveryRepository: {
+      claimQueuedAfterNodeRestart: vi.fn(async () => [claimedRow]),
+      markDeliveredFromTranscript: vi.fn(async () => null),
+    },
+    transcriptReceipt: {
+      inspect: vi.fn(async () => ({
+        kind: "absent" as const,
+        inputUuid: buildDeliveryInputUuid(deliveryId),
+      })),
+    },
+    redeliverContent,
+    logger: { warn: vi.fn() },
+  }, "startup-worker");
+  return {
+    deliveryId,
+    recovery,
+    lookup,
+    markConsumed,
+    markUncertain,
+    redeliverContent,
+  };
+}
 
 function makeHarness(receiptKind: "input_pending" | "completed") {
   vi.useFakeTimers();
