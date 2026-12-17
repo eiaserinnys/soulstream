@@ -1,3 +1,4 @@
+import { StartupPreflightError } from "../runtime/startup_preflight.js";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
 import { createPasswordLoginSettings } from "../settings/password_login_settings.js";
 
@@ -28,7 +29,7 @@ export function installAccess(
     async checkStartup() {
       const people = await count();
       if (people > 1)
-        throw new Error(
+        throw new StartupPreflightError(
           `LEGACY_SERVICE_ACCESS=on is unsafe with ${people} active users and pending invitations. Set LEGACY_SERVICE_ACCESS=off in .env.orch, point system callers at SYSTEM_BEARER_TOKEN and restart the orchestrator.`,
         );
     },
