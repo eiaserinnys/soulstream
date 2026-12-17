@@ -63,17 +63,20 @@ it("guards invitations and counts only reachable people through acceptance", asy
     const revoked = await invites.create(admin, email);
     expect(await access.single()).toBe(false);
     await expect(access.checkStartup()).rejects.toThrow("2 active");
-    await invites.revoke(
-      admin,
-      String((await invites.list()).invitations[0]!.id),
-    );
+    await invites.revoke(String((await invites.list()).invitations[0]!.id));
     expect(await accept(revoked.token)).toBeNull();
     expect(await access.single()).toBe(true);
     const expired = await invites.create(admin, email);
     await sql`UPDATE invitations SET expires_at=now()-interval '1 minute'`;
     expect(await accept(expired.token)).toBeNull();
     expect(await access.single()).toBe(true);
+    const earlier = await invites.create(admin, email);
     const { token } = await invites.create(admin, email);
+    expect((await invites.list()).invitations).toHaveLength(1);
+    expect(await access.count()).toBe(2);
+    expect(await accept(earlier.token)).toBeNull();
+    expect(await sql`SELECT expires_at=created_at+interval '7 days' AS seven_days
+      FROM invitations WHERE token_hash=${invitationHash(token)}`).toEqual([{ seven_days: true }]);
     const [row] =
       await sql`SELECT * FROM invitations WHERE token_hash=${invitationHash(token)}`;
     expect(row).toBeDefined();
@@ -95,6 +98,8 @@ it("guards invitations and counts only reachable people through acceptance", asy
     await sql`UPDATE users SET disabled=true WHERE email=${email}`;
     expect(await access.count()).toBe(1);
     expect(await access.count(email)).toBe(2);
+    await sql`DELETE FROM users WHERE email=${email}`;
+    expect(await accept(earlier.token)).toBeNull();
     await sql`INSERT INTO user_identities(user_id,provider,issuer,subject) SELECT id,'oidc','issuer','owner' FROM users WHERE email='owner@local'`;
     await expect(access.checkStartup()).rejects.toThrow("2 active");
   } finally {
@@ -175,10 +180,11 @@ it("rechecks all three legacy paths and Tailscale against live SQL without resta
           context: { principal: "internal", node_id: "local" },
         },
       });
+    let recovery = false;
     const invites = invitations(
       resolver,
-      { enabled: async () => false },
-      async () => false,
+      { enabled: async () => recovery },
+      async () => recovery,
     );
     const repository = createIdentityAwareAdminUsersRepository({
       sqlResolver: resolver,
@@ -186,8 +192,8 @@ it("rechecks all three legacy paths and Tailscale against live SQL without resta
     let on = true;
     const provider = createLiveAdminUsersRouteProvider({
       repository,
-      currentEmail: () => admin,
-      isAdminEmail: () => true,
+      currentEmail: request => request.headers["x-test-email"] as string | undefined,
+      isAdminEmail: email => email === admin,
       listFolders: async () => [],
       broadcastAccessChange: () => {},
       checkEnable: (email) => access.checkEnable(email, on),
@@ -198,6 +204,7 @@ it("rechecks all three legacy paths and Tailscale against live SQL without resta
         await app.inject({
           method: "POST",
           url: "/api/admin/users",
+          headers: { "x-test-email": admin },
           payload: { email: "blocked@example.org" },
         })
       ).statusCode,
@@ -207,10 +214,19 @@ it("rechecks all three legacy paths and Tailscale against live SQL without resta
     await sql`INSERT INTO user_identities(user_id,provider,issuer,subject,last_login_at) SELECT id,'ldap','issuer','admin',now() FROM users WHERE email=${admin}`;
     await invites.create(admin, "another@example.org");
     await expect(tailscale()).rejects.toThrow();
-    await invites.revoke(
-      admin,
-      String((await invites.list()).invitations[0]!.id),
-    );
+    const pending = (await invites.list()).invitations[0]!;
+    recovery = true;
+    await sql`DELETE FROM user_identities WHERE provider='ldap' AND subject='admin'`;
+    const revoke = (email?: string) => app.inject({
+      method: "DELETE",
+      url: "/api/admin/invitations/" + pending.id,
+      headers: email ? { "x-test-email": email } : {},
+    });
+    expect((await revoke()).statusCode).toBe(401);
+    expect((await revoke("non-admin@example.org")).statusCode).toBe(403);
+    expect((await invites.list()).invitations).toHaveLength(1);
+    expect((await revoke(admin)).statusCode).toBe(200);
+    expect((await invites.list()).invitations).toHaveLength(0);
     expect((await tailscale()).restricted).toBe(false);
     expect((await dashboard.resolveAccess(request)).restricted).toBe(false);
     expect((await turn(request, "target")).access.restricted).toBe(false);
@@ -227,6 +243,7 @@ it("rechecks all three legacy paths and Tailscale against live SQL without resta
       app.inject({
         method: "PATCH",
         url: "/api/admin/users/guest@example.org",
+        headers: { "x-test-email": admin },
         payload: { disabled: false, displayName: "New", isAdmin: true },
       });
     const blocked = await patch();

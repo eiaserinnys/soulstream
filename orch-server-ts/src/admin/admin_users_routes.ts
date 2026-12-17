@@ -125,10 +125,9 @@ export function registerAdminUsersRoutes(
       } catch (error) { return sendProviderError(reply, error, 409); }
     });
     app.delete<{ Params: { id: string } }>("/api/admin/invitations/:id", async (request, reply) => {
-      const actor = await requireAdmin(request, reply, options.provider);
-      if (actor === undefined) return reply;
+      if (await requireAdmin(request, reply, options.provider) === undefined) return reply;
       try {
-        await invites.revoke(actor, request.params.id);
+        await invites.revoke(request.params.id);
         return reply.send({ ok: true });
       } catch (error) { return sendProviderError(reply, error, 409); }
     });

@@ -114,20 +114,7 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
         return app.inject({ url: `${path}/callback?code=${code}&state=${state}`, headers: { ...callbackHeaders, cookie: cookieHeader(begin) } });
       };
       const createInvite = () => invites.create("alice@example.com", "unknown@example.com");
-      const { token } = await createInvite();
-      const begin = await startInvitation("invitation=" + token);
-      expect(cookieHeader(begin)).toContain(invitationHash(token));
-      expect(cookieHeader(begin)).not.toContain(token);
-      const wrong = await finishInvitation(begin, "verified");
-      expect(wrong.headers.location).toBe(failureUrl);
-      expect(wrong.headers["set-cookie"]).toBeUndefined();
-      expect(await db.sql`SELECT email FROM users WHERE email='unknown@example.com'`).toHaveLength(0);
       const retryQuery = "invitation_retry=1";
-      expect((await startInvitation(retryQuery)).headers.location).toBe(failureUrl);
-      const retry = await startInvitation(retryQuery, cookieHeader(begin));
-      expect(new URL(String(retry.headers.location)).searchParams.get("prompt")).toBe("select_account");
-      expect(cookieHeader(retry)).toContain(invitationHash(token));
-
       const accountCounts = async () => (await db.sql`
         SELECT (SELECT count(*) FROM users) AS users,
                (SELECT count(*) FROM user_identities) AS identities
@@ -136,7 +123,7 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
       const expired = await createInvite();
       await db.sql`UPDATE invitations SET expires_at=now()-interval '1 minute' WHERE token_hash=${invitationHash(expired.token)}`;
       const revoked = await createInvite();
-      await invites.revoke("alice@example.com", String((await db.sql`SELECT id FROM invitations WHERE token_hash=${invitationHash(revoked.token)}`)[0]!.id));
+      await invites.revoke(String((await db.sql`SELECT id FROM invitations WHERE token_hash=${invitationHash(revoked.token)}`)[0]!.id));
       for (const invalid of [expired, revoked]) {
         const invalidStart = await startInvitation("invitation=" + invalid.token);
         expect((await finishInvitation(invalidStart, "unknown")).headers.location).toBe(failureUrl);
@@ -145,6 +132,19 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
       }
 
       expect(await accountCounts()).toEqual(beforeInvalid);
+
+      const { token } = await createInvite();
+      const begin = await startInvitation("invitation=" + token);
+      expect(cookieHeader(begin)).toContain(invitationHash(token));
+      expect(cookieHeader(begin)).not.toContain(token);
+      const wrong = await finishInvitation(begin, "verified");
+      expect(wrong.headers.location).toBe(failureUrl);
+      expect(wrong.headers["set-cookie"]).toBeUndefined();
+      expect(await db.sql`SELECT email FROM users WHERE email='unknown@example.com'`).toHaveLength(0);
+      expect((await startInvitation(retryQuery)).headers.location).toBe(failureUrl);
+      const retry = await startInvitation(retryQuery, cookieHeader(begin));
+      expect(new URL(String(retry.headers.location)).searchParams.get("prompt")).toBe("select_account");
+      expect(cookieHeader(retry)).toContain(invitationHash(token));
 
       const finish = await finishInvitation(retry, "unknown");
       expect(String(finish.headers["set-cookie"])).toContain("token:unknown@example.com");

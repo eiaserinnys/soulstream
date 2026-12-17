@@ -115,7 +115,7 @@ export function Invitations({ request }: { request: typeof fetch }) {
           <Button
             size="sm"
             variant="outline"
-            disabled={busy || status.legacyServiceAccess}
+            disabled={busy}
             onClick={() => void change(item.id)}
           >
             {t("admin.users.revoke")}

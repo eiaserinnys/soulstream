@@ -38,16 +38,22 @@ export function invitations(
     async create(actor: string, email: string) {
       const { sql, id } = await guard(actor);
       const token = randomBytes(32).toString("base64url");
-      const rows =
-        await sql`INSERT INTO invitations(email,created_by,token_hash)
-        SELECT ${email},${id},${invitationHash(token)}
-        WHERE NOT EXISTS (SELECT FROM users WHERE email=${email})
-        AND NOT EXISTS (SELECT FROM user_email_aliases WHERE email=${email}) RETURNING id`;
-      if (!rows.length) throw new Error("EMAIL_IN_USE");
+      if (!sql.begin) throw new Error("Database transactions are required");
+      await sql.begin(async (tx) => {
+        await tx`SELECT pg_advisory_xact_lock(hashtext('user_email_rename'))`;
+        const [created] =
+          await tx`INSERT INTO invitations(email,created_by,token_hash)
+          SELECT ${email},${id},${invitationHash(token)}
+          WHERE NOT EXISTS (SELECT FROM users WHERE email=${email})
+          AND NOT EXISTS (SELECT FROM user_email_aliases WHERE email=${email}) RETURNING id`;
+        if (!created) throw new Error("EMAIL_IN_USE");
+        await tx`UPDATE invitations SET revoked_at=now() WHERE email=${email} AND id<>${created.id}
+          AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now()`;
+      });
       return { token };
     },
-    async revoke(actor: string, invitationId: string) {
-      const { sql } = await guard(actor);
+    async revoke(invitationId: string) {
+      const sql = await db.resolveSql();
       await sql`UPDATE invitations SET revoked_at=now() WHERE id=${invitationId}
         AND accepted_at IS NULL AND revoked_at IS NULL`;
     },
