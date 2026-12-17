@@ -190,29 +190,6 @@ def save_button(page):
     return by(page, 'settings-scope-save')
 
 
-def users_create(page, ctx):
-    enter(page, ctx, 'users')
-    by(page, 'user-add').click()
-    expect(by(page, 'user-email')).to_be_editable()
-    expect(by(page, 'user-folder-access')).to_have_text(admin('ko', 'users.allAccess'))
-    expect(by(page, 'user-delete')).to_have_count(0)
-    save_button(page).click()
-    expect(by(page, 'user-email-error')).to_have_text(records('emailRequired'))
-    expect(by(page, 'user-editor-result')).to_have_count(0)
-    assert_screen(page, ctx, 'users')
-    shot(page, ctx, 'empty-email')
-    by(page, 'user-email').fill('sample.new@example.com')
-    expect(by(page, 'user-email-error')).to_have_count(0)
-    by(page, 'user-folder-sample-folder-docs').click()
-    expect(by(page, 'user-folder-sample-folder-docs')).to_have_attribute('aria-checked', 'true')
-    expect(by(page, 'user-folder-access')).to_have_text(admin('ko', 'users.selectedAccess'))
-    assert_screen(page, ctx, 'users')
-    shot(page, ctx, 'filled')
-    save_button(page).click()
-    expect(user_row(page, 'sample.new@example.com')).to_contain_text('공개 예시 문서')
-    return modal(page)
-
-
 def users_edit(page, ctx):
     open_user(page, ctx)
     expect(by(page, 'user-email')).not_to_be_editable()
@@ -285,7 +262,7 @@ def users_delete_error(page, ctx):
 def users_empty(page, ctx):
     enter(page, ctx, 'users', 'users-empty')
     expect(page.get_by_text(admin('ko', 'users.empty'), exact=True)).to_be_visible()
-    expect(by(page, 'user-add')).to_be_visible()
+    expect(by(page, 'users-panel')).to_be_visible()
     assert_screen(page, ctx, 'users')
     return modal(page)
 

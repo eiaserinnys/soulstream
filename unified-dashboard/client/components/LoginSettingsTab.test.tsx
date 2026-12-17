@@ -115,3 +115,12 @@ it("explains when the requested email is not verified by a linked login", async 
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("연결된 로그인에서 인증한 이메일을 사용하세요.");
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
+
+it.each([[true,true],[true,false],[false,true]])("legacy notice follows admin=%s and switch=%s", async (admin, legacy) => {
+  const { container, root } = createDomView();
+  const request = async () => Response.json({legacyServiceAccess:legacy,password_configured:true,password_login_enabled:false,providers:[]});
+  try {
+    await act(async () => root.render(<LoginSettingsTab request={request} isAdmin={admin} />));
+    expect(container.textContent?.includes("LEGACY_SERVICE_ACCESS")).toBe(admin && legacy);
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});

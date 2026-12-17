@@ -194,9 +194,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const ldapLogin = useCallback(async (username:string,password:string) => {
     const res = await orchestratorFetch(fetch,"/api/auth/ldap-login", {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({username,password}), credentials:"same-origin",
+      body:JSON.stringify({username,password,invitation:new URLSearchParams(window.location.hash.slice(1)).get("invitation") ?? undefined}), credentials:"same-origin",
     });
     if (!res.ok) throw new ServerHttpError(res.status,readServerError(await res.json().catch(()=>null)));
+    if (window.location.hash.startsWith("#invitation=")) window.history.replaceState(null,"","/");
     await refreshAuthStatus();
   },[refreshAuthStatus]);
 

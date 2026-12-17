@@ -437,8 +437,7 @@
     "previousDay": "前一天",
     "nextDay": "后一天",
     "admin": "管理员",
-    "deleteUser": "删除用户",
-    "emailRequired": "请输入邮箱地址。"
+    "deleteUser": "删除用户"
   },
   "agentInstructions": {
     "atomNodeLabel": "Atom 节点 UUID",

@@ -104,25 +104,3 @@ def user_delete_width(page, ctx):
     assert delete['w'] <= 240 and abs(delete['x'] - email['x']) <= 1, f'사용자 삭제가 글 폭이 아니거나 칸 시작선과 다르다 {delete} {email}'
     save(ctx, {'delete': delete, 'email': email})
     return modal(page)
-
-
-def user_many_folders(page, ctx):
-    page.set_viewport_size({'width': ctx['width'], 'height': VIEW_HEIGHT})
-    enter(page, ctx, 'users', 'users-many-folders')
-    by(page, 'user-add').click()
-    expect(by(page, 'user-email')).to_be_editable()
-    expect(page.locator('[data-testid^="user-folder-sample-folder-"]')).to_have_count(300)
-    scroll_to(page, by(page, 'user-folder-sample-folder-300'))
-    save_button(page).click()
-    message = by(page, 'user-email-error')
-    expect(message).to_have_text(records('emailRequired'))
-    page.wait_for_timeout(500)
-    email, shown = box(by(page, 'user-email')), box(message)
-    assert 0 <= shown['y'] - (email['y'] + email['h']) <= 12, f'이메일 문구가 이메일 칸 바로 아래가 아니다 {email} {shown}'
-    for name, item in (('이메일 칸', email), ('문구', shown)):
-        assert item['y'] >= 0 and item['b'] <= VIEW_HEIGHT, f'저장 뒤 {name}이 화면 밖이다 {item}'
-    shot(page, ctx, 'many-folders-after-save')
-    by(page, 'user-email').fill('s')
-    expect(message).to_have_count(0)
-    save(ctx, {'email': email, 'message': shown, 'viewport': page.viewport_size})
-    return modal(page)

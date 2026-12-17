@@ -22,9 +22,7 @@ it("uses the supplied read/write port and retains the production endpoint contra
 });
 it("keeps fixture mutations local and refuses unimplemented endpoints", async () => {
   const api = createDialoguesApi();
-  await api.request("/api/admin/users", { method: "POST", body: JSON.stringify({ email: "new@sample.invalid", displayName: "새 사용자", isAdmin: false, allowedFolderIds: [] }) });
-  const saved = await (await api.request("/api/admin/users")).json();
-  expect(saved.users.some((user: {email:string}) => user.email === "new@sample.invalid")).toBe(true);
+  await expect(api.request("/api/admin/users", {method:"POST"})).rejects.toThrow("샘플 API");
   await expect(api.request("/api/unimplemented", {method:"DELETE"})).rejects.toThrow("샘플 API");
 });
 it("advertises the preset used by the persistent session sample", async () => {

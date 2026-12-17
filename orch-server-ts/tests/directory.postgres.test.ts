@@ -1,3 +1,4 @@
+import { invitations } from "../src/auth/invitations.js";
 import Fastify from "fastify";
 import { registerAuthRoutes } from "../src/auth/auth_routes.js";
 import { expect, it, vi } from "vitest";
@@ -23,7 +24,8 @@ it("binds as the active user, resolves nested groups and reconciles only directo
           : []
         : [{ dn: "CN=Admin", uid: "42", mailbox: email, memberships: ["CN=Direct"] }],
     }));
-    const directory = createDirectory(resolver, () => ({ bind, search, unbind: async () => {} }));
+    const invites = invitations(resolver, {enabled:async()=>false}, async()=>false);
+    const directory = createDirectory(resolver, () => ({ bind, search, unbind: async () => {} }), invites);
     const app = Fastify();
     registerAuthRoutes(app, {
       directory,
@@ -106,6 +108,12 @@ it("binds as the active user, resolves nested groups and reconciles only directo
     await sql`DELETE FROM user_identities WHERE user_id=${user!.id}`;
     email = "unknown@example.com";
     expect(await login()).toBeNull();
+    await sql`INSERT INTO users(email,is_admin) VALUES ('inviter@example.com',true)`;
+    await sql`INSERT INTO user_identities(user_id,provider,issuer,subject,last_login_at) SELECT id,'ldap','directory','inviter',now() FROM users WHERE email='inviter@example.com'`;
+    const {token} = await invites.create("inviter@example.com", email);
+    expect(await directory.login(email,"bad",token)).toBeNull();
+    expect(await directory.login(email,"valid",token)).toBe(email);
+    expect(await directory.login(email,"valid",token)).toBeNull();
   } finally {
     await db.cleanup();
   }

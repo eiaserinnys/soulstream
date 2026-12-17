@@ -8,7 +8,7 @@
 상태
 - toc / toc-non-admin / toc-description: 목차 순서와 아이콘, 관리자 전용, 네 언어 설명 한 줄
 - log, log-more, log-empty, log-device, log-open-session, log-long, log-more-error
-- users-list, users-create, users-edit, users-save-error, users-delete, users-delete-error, users-empty, users-long
+- users-list, users-edit, users-save-error, users-delete, users-delete-error, users-empty, users-long
 - storage, storage-secret, storage-saved, storage-conflict, storage-invalid, storage-check, storage-long
 - log-head, log-head-languages, log-actions, user-delete-width, user-many-folders: 반려 4건 배치 단언(날짜 원형 단추, 기기 줄 높이, 글 폭 단추, 폴더 300개 이메일 문구)
 - nest-mix: 사용자와 에이전트 중첩 목적지를 오가도 추가 단추와 뒤로 가기가 섞이지 않음
@@ -29,14 +29,14 @@ from card2294_app_nav_probe import (  # noqa: E402
     ALLOW, BACK_INDEX, ROOT, THEMES, WIDE_FROM, assert_toc, modal, open_settings, save, text_of,
 )
 from card2294_app_records_layout import (  # noqa: E402
-    log_actions, log_head, log_head_languages, user_delete_width, user_many_folders,
+    log_actions, log_head, log_head_languages, user_delete_width,
 )
 from card2294_app_agents_helpers import png  # noqa: E402
 from card2294_app_records_nest import nest_mix  # noqa: E402
 from card2294_app_records_screens import (  # noqa: E402
     NEW_ITEMS, admin, by, enter, assert_screen, active_id, log_day, log_more,
     log_more_error, log_empty, log_device, log_open_session, log_long, user_row, users_list, open_user,
-    users_create, users_edit, users_save_error, users_delete, users_delete_error, users_empty, users_long, field,
+    users_edit, users_save_error, users_delete, users_delete_error, users_empty, users_long, field,
     storage, storage_secret, storage_saved, storage_conflict, storage_invalid, storage_check, storage_long,
 )
 
@@ -99,7 +99,7 @@ def loading(page, ctx):
     shot(page, ctx, 'log')
     enter(page, ctx, 'users', 'users-loading')
     expect(by(page, 'users-loading')).to_be_visible()
-    expect(by(page, 'user-add')).to_be_visible()
+    expect(by(page, 'users-panel')).to_be_visible()
     assert_screen(page, ctx, 'users')
     shot(page, ctx, 'users')
     enter(page, ctx, 'file-storage', 'storage-loading')
@@ -135,8 +135,6 @@ def retry_after_error(category, state, retry, done, text):
         enter(page, ctx, category, state)
         error = page.get_by_role('alert').filter(has_text=text)
         expect(error).to_be_visible()
-        if category == 'users':
-            expect(by(page, 'user-add')).to_have_count(0)
         assert_screen(page, ctx, category)
         shot(page, ctx, 'failed')
         by(page, retry).click()
@@ -274,20 +272,20 @@ def scenario(probe):
         probe.state(name, run, widths=WIDTHS, themes=THEMES, allow=RECORDS_ALLOW)
     for name, run in (
         ('log-more', log_more), ('log-empty', log_empty), ('log-device', log_device), ('log-long', log_long),
-        ('users-create', users_create), ('users-delete', users_delete), ('users-delete-error', users_delete_error),
+        ('users-delete', users_delete), ('users-delete-error', users_delete_error),
         ('users-empty', users_empty), ('users-long', users_long), ('storage-secret', storage_secret),
         ('storage-saved', storage_saved), ('storage-conflict', storage_conflict), ('storage-invalid', storage_invalid),
         ('storage-check', storage_check), ('storage-long', storage_long), ('loading', loading),
         ('log-more-error', log_more_error), ('log-open-session', log_open_session), ('back', back),
         ('op14-focus', focus_after_press), ('op15-tab-escape', tab_and_escape),
         ('op17-log-error', retry_after_error('usage-log', 'log-error', 'usage-log-retry', 'usage-log-rows', admin('ko', 'log.requestError', status=503))),
-        ('op17-users-error', retry_after_error('users', 'users-error', 'users-retry', 'user-add', admin('ko', 'users.loadError'))),
+        ('op17-users-error', retry_after_error('users', 'users-error', 'users-retry', 'users-panel', admin('ko', 'users.loadError'))),
         ('op17-storage-error', retry_after_error('file-storage', 'storage-error', 'storage-board-retry', 'storage-board-bucket', admin('ko', 'storage.loadError'))),
     ):
         probe.state(name, run, widths=[390, 1210], themes=THEMES, allow=RECORDS_ALLOW)
     for name, run, widths in (
         ('log-head', log_head, WIDTHS), ('log-actions', log_actions, WIDTHS), ('user-delete-width', user_delete_width, WIDTHS),
-        ('user-many-folders', user_many_folders, [390, 1210]), ('log-head-languages', log_head_languages, [360]),
+        ('log-head-languages', log_head_languages, [360]),
     ):
         probe.state(name, run, widths=widths, themes=['light'], allow=RECORDS_ALLOW)
     probe.state('nest-mix', nest_mix, widths=[390, 1210], themes=['light'], allow=RECORDS_ALLOW)

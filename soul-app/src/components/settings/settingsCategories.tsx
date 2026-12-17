@@ -147,7 +147,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDefinition[] = [
     screen: ({ flattened, serverUrl }) => <SessionReviewPolicySettingsSection flattened={flattened} serverUrl={serverUrl}/> },
   { id: 'users', group: 'records', adminOnly: true, labelKey: 'settings:tabs.users.label', descriptionKey: 'app-settings:settingsCategories.signInAndFolderAccess', icon: 'id-card-outline',
     screen: ({ flattened, serverUrl, active }) => <UsersSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/>,
-    nested: { destination: 'users', backLabelKey: 'app-settings:settingsScreen.backToUsers', create: { id: 'user-add', labelKey: 'admin:users.create' } } },
+    nested: { destination: 'users', backLabelKey: 'app-settings:settingsScreen.backToUsers' } },
   { id: 'file-storage', group: 'records', adminOnly: true, labelKey: 'settings:tabs.file_storage.label', descriptionKey: 'app-settings:settingsCategories.storageConnections', icon: 'cloud-outline',
     screen: ({ flattened, serverUrl, active }) => <FileStorageSettingsSection flattened={flattened} serverUrl={serverUrl} active={active}/> },
   { id: 'diagnostics', group: 'records', labelKey: 'app-settings:settingsCategories.diagnosticsAndLogs', descriptionKey: 'app-settings:settingsCategories.troubleshootingAndDiagnostics', icon: 'pulse-outline',

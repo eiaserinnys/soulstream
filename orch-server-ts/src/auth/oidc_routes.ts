@@ -1,3 +1,4 @@
+import { invitationHash, type Invitations } from "./invitations.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { DiscoveryRequestOptions } from "openid-client";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
@@ -11,6 +12,7 @@ import { parseObjectBody } from "../http/route_validation.js";
 import { EmailInUseError, EmailUnverifiedError, UserNotFoundError, type createUserEmailRepository } from "./user_email_repository.js";
 
 export type OidcRouteOptions = {
+  invitations?: Invitations | undefined;
   syncGroups?: (email:string,kind:"oidc",issuer:string,groups:string[])=>Promise<void>;
   canChangeProvider?: (actorEmail: string, providerId: string) => Promise<boolean>;
   providers: ReturnType<typeof createOidcProviderRepository>;
@@ -30,6 +32,13 @@ const verifierCookie = "soul_oidc_verifier";
 const returnCookie = "soul_oidc_return_to";
 const nativeChallengeCookie = "soul_oidc_native_challenge";
 const linkCookie = "soul_oidc_link";
+const invitationCookie = "soul_invite";
+
+function invitationHashFromState(cookies: Record<string, string>): string | undefined {
+  const state = cookies[stateCookie];
+  const [boundState, hash] = (cookies[invitationCookie] ?? "").split(".");
+  return state && boundState === state && /^[a-f0-9]{64}$/.test(hash ?? "") ? hash : undefined;
+}
 
 function origin(request: FastifyRequest): string {
   const forwarded = request.headers["x-forwarded-proto"];
@@ -56,6 +65,11 @@ function parseCallbackOrigin(value: unknown): string | null {
 
 export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptions): void {
   const callbackOrigin = async (request: FastifyRequest) => options.publicOrigin ? await options.publicOrigin() : origin(request);
+  const invitationErrorUrl = async (request: FastifyRequest, providerId: string) => {
+    const path = "/?invitation_retry=" + encodeURIComponent(providerId);
+    const publicBase = await callbackOrigin(request);
+    return origin(request) === publicBase ? path : new URL(path, publicBase).href;
+  };
   const nativeCodes = new Map<string, { token: string; challenge: string; expires: number }>();
   const linkStates = new Map<string, { uid: string; expires: number }>();
   const currentUserId = async (request: FastifyRequest) => {
@@ -175,13 +189,19 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     }
   });
 
-  app.get<{ Params: Params; Querystring: { return_to?: string; native_challenge?: string } }>("/api/auth/oidc/:providerId/start", async (request, reply) => {
+  app.get<{ Params: Params; Querystring: { invitation?: string; invitation_retry?: string; return_to?: string; native_challenge?: string } }>("/api/auth/oidc/:providerId/start", async (request, reply) => {
     const provider = await options.providers.getCredentials(request.params.providerId);
     if (!provider?.enabled) return reply.code(404).send({ detail: "Provider not available" });
     const base = provider.callbackOrigin ?? await callbackOrigin(request);
     if (origin(request) !== base) return reply.redirect(startUrl(base, provider.id, request));
+    const invitation = request.query.invitation;
+    if (invitation !== undefined && (typeof invitation !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(invitation))) return reply.code(400).send();
+    const retry = request.query.invitation_retry === "1";
+    const hash = invitation ? invitationHash(invitation)
+      : retry ? invitationHashFromState(parseCookies(request.headers.cookie)) : undefined;
+    if (retry && !hash) return reply.redirect(await invitationErrorUrl(request, provider.id));
     const callback = oidcCallbackUrl(base, provider.id);
-    const login = await startOidcLogin(provider, callback, options.clientOptions);
+    const login = await startOidcLogin(provider, callback, options.clientOptions, retry);
     const cookieOptions = { httpOnly: true, sameSite: "Lax" as const, secure: origin(request).startsWith("https:"), maxAge: 600 };
     const returnTo = request.query.return_to;
     const nativeChallenge = request.query.native_challenge;
@@ -193,6 +213,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
       serializeCookie(callbackOriginCookie, encodeURIComponent(base), cookieOptions),
       serializeCookie(returnCookie, encodeURIComponent(safeReturn), cookieOptions),
       deleteCookie(linkCookie),
+      hash ? serializeCookie(invitationCookie, login.state + "." + hash, cookieOptions) : deleteCookie(invitationCookie),
       ...(nativeChallenge ? [serializeCookie(nativeChallengeCookie, nativeChallenge, cookieOptions)] : [deleteCookie(nativeChallengeCookie)]),
     ]).redirect(login.url);
   });
@@ -216,9 +237,13 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
         const linked = await options.identities.link?.(link.uid, provider.issuer, claims.subject, claims.email, claims.emailVerified);
         return reply.header("set-cookie", [deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(callbackOriginCookie), deleteCookie(linkCookie)]).redirect(linked ? "/?account_link=success" : "/?account_link=in_use");
       }
-      const email = await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
-      if (!email) return reply.redirect("/?error=no_user");
-      await options.syncGroups?.(email,"oidc",provider.issuer,claims.groups);
+      const invitation = cookies[invitationCookie];
+      const hash = invitationHashFromState(cookies);
+      const email = invitation
+        ? hash && await options.invitations?.accept(hash, "oidc", provider.issuer, claims.subject, claims.email, claims.emailVerified)
+        : await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
+      if (!email) return reply.redirect(invitation ? await invitationErrorUrl(request, provider.id) : "/?error=no_user");
+      if (!invitation) await options.syncGroups?.(email,"oidc",provider.issuer,claims.groups);
       const token = await options.jwt.issueToken({ email, name: claims.name ?? "" });
       const nativeChallenge = cookies[nativeChallengeCookie];
       if (nativeChallenge && /^[A-Za-z0-9_-]{43}$/.test(nativeChallenge)) {
@@ -226,14 +251,14 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
         for (const [code, entry] of nativeCodes) if (entry.expires <= now) nativeCodes.delete(code);
         const code = randomBytes(32).toString("base64url");
         nativeCodes.set(code, { token, challenge: nativeChallenge, expires: now + 60_000 });
-        return reply.header("set-cookie", [deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(callbackOriginCookie), deleteCookie(returnCookie), deleteCookie(nativeChallengeCookie)])
+        return reply.header("set-cookie", [deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(callbackOriginCookie), deleteCookie(returnCookie), deleteCookie(nativeChallengeCookie), deleteCookie(invitationCookie)])
           .redirect(`soulstream://oauth?code=${encodeURIComponent(code)}`);
       }
       const returnTo = cookies[returnCookie] ? decodeURIComponent(cookies[returnCookie]) : undefined;
       const safeReturn = returnTo?.startsWith("/") && !returnTo.startsWith("//") && !returnTo.includes("\\") ? returnTo : "/";
       return reply.header("set-cookie", [
         serializeCookie(AUTH_COOKIE_NAME, token, { httpOnly: true, sameSite: "Lax", secure: origin(request).startsWith("https:"), maxAge: 604800 }),
-        deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(callbackOriginCookie), deleteCookie(returnCookie),
+        deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(callbackOriginCookie), deleteCookie(returnCookie), deleteCookie(invitationCookie),
       ]).redirect(safeReturn);
     } catch (error) {
       request.log.warn({ err: error }, "OIDC login failed");

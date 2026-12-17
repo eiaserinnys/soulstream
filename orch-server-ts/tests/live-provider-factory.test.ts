@@ -1002,11 +1002,6 @@ function createLiveDependencies(): LiveProviderDependencies {
           createdAt: "2026-07-10T00:00:00.000Z",
           createdBy: "init_admin",
         }]),
-        createUser: vi.fn(async (input) => ({
-          ...input,
-          displayName: input.displayName ?? null,
-          createdAt: "2026-07-10T00:00:00.000Z",
-        })),
         updateUser: vi.fn(async (email, update) => ({
           email,
           displayName: update.displayName ?? null,

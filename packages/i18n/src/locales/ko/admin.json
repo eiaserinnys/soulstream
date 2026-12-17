@@ -111,7 +111,6 @@
     "saveError": "저장하지 못했습니다",
     "title": "사용자",
     "description": "대시보드 로그인과 폴더 접근 권한",
-    "add": "추가",
     "loadError": "사용자 목록을 불러오지 못했습니다.",
     "email": "이메일",
     "permissions": "권한",
@@ -120,7 +119,6 @@
     "loading": "불러오는 중...",
     "empty": "등록된 사용자가 없습니다",
     "edit": "사용자 편집",
-    "create": "사용자 추가",
     "editorDescription": "사용자의 이메일과 역할을 설정하세요.",
     "name": "이름",
     "adminAccess": "관리자는 전체 폴더에 접근할 수 있습니다.",
@@ -163,7 +161,19 @@
       "use": "사용",
       "edit": "편집",
       "manage": "관리"
-    }
+    },
+    "invite": "초대",
+    "revoke": "철회",
+    "link": "이 일회용 링크를 비공개로 전달하세요. 7일 뒤 만료됩니다.",
+    "accept": "초대받은 이메일로 OIDC 또는 LDAP에 로그인해 초대를 수락하세요.",
+    "invitationRetry": "초대를 수락할 수 없습니다. 초대받은 이메일로 로그인하거나 관리자에게 새 링크를 요청하세요.",
+    "invitationNormalSignIn": "이미 수락하셨나요? 로그인으로 이동",
+    "tailscale": "Tailscale",
+    "single": "단독 설치 전용",
+    "legacy": "다른 사용자를 초대하거나 활성화하려면 .env.orch에서 LEGACY_SERVICE_ACCESS=off로 설정하고 오케스트레이터를 다시 시작하세요.",
+    "external": "먼저 OIDC 또는 LDAP로 로그인해 주세요.",
+    "passwordOff": "먼저 비밀번호 로그인을 꺼 주세요",
+    "inUse": "이미 사용 중인 이메일입니다."
   },
   "storage": {
     "archive": {

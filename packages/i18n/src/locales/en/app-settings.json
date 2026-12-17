@@ -437,8 +437,7 @@
     "previousDay": "Previous day",
     "nextDay": "Next day",
     "admin": "Admin",
-    "deleteUser": "Delete user",
-    "emailRequired": "Enter an email address."
+    "deleteUser": "Delete user"
   },
   "agentInstructions": {
     "atomNodeLabel": "Atom node UUID",

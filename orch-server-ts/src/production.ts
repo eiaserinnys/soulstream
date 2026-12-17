@@ -1,3 +1,4 @@
+import { installAccess } from "./auth/install_access.js";
 import { createTurnAccess, requireTurn } from "./session/turn_access.js";
 import { ExecuteProxyRouteError } from "./execute/execute_proxy_routes.js";
 import { InstallationSettings } from "./settings/installation_settings.js";
@@ -509,6 +510,8 @@ export async function createLiveProductionApplication(
   const folderProjectIdentityRepository = new SqlFolderProjectIdentityRepository(sqlResolver);
   const plannerRepository = new PlannerRepository(sqlResolver);
 
+  const access = installAccess(sqlResolver, async () => Boolean(config.dashboard_admin_password));
+  if (config.legacy_service_access === "on") await access.checkStartup();
   if (!config.dashboard_admin_password && !config.tailscale_auth_enabled && !["dev", "development"].includes(config.environment.toLowerCase())) {
     const providers = await (await sqlResolver.resolveSql())`SELECT 1 FROM oidc_providers WHERE enabled = TRUE LIMIT 1`;
     warnWhenProductionHasNoLogin({ ...config, oidc_enabled: providers.length > 0 }, context.warn);
@@ -1240,6 +1243,7 @@ export async function createLiveProductionApplication(
       lifecycle,
       workDispatchServiceProvider: cardDispatchRuntime.workDispatchServiceProvider,
       nodePairing: nodePairingService,
+      single: access.single,
       conversationSql: productionSql,
       archiveThaw,
       deadLetterStore,
@@ -1924,6 +1928,7 @@ type ProductionRouteOptionDeps = {
   readonly lifecycle?: OrchestratorLifecycle;
   readonly workDispatchServiceProvider?: NonNullable<McpHostOptions["cards"]["workDispatchServiceProvider"]>;
   readonly nodePairing?: NodePairingService;
+  readonly single?: () => Promise<boolean>;
   readonly conversationSql?: SqlClient;
   readonly archiveThaw?: ThawService;
   readonly deadLetterStore?: Pick<FileEventIngressDeadLetterStore, "list">;
@@ -1962,6 +1967,7 @@ export function buildProductionRouteOptions({
   lifecycle,
   workDispatchServiceProvider,
   nodePairing,
+  single,
   conversationSql,
   archiveThaw,
   deadLetterStore,
@@ -1992,7 +1998,7 @@ export function buildProductionRouteOptions({
     throw new Error("session access provider is required for persistent session settings routes");
   }
   const turnAccess = createTurnAccess({
-    legacyServiceAccess: config.legacyServiceAccess,
+    single, legacyServiceAccess: config.legacyServiceAccess,
     systemBearerToken: config.systemBearerToken,
     auth: { configuredToken: config.authBearerToken, environment: config.environment, nodeCredentials },
     read: async () => (await persistenceRepositoryProvider()).sessionReads,
@@ -2151,7 +2157,7 @@ export function buildProductionRouteOptions({
     ...(folderControlPlaneServiceProvider ? {
       mcpHostRoutes: {
         workerRepositories: persistenceRepositoryProvider,
-        legacyServiceAccess: config.legacyServiceAccess,
+        single, legacyServiceAccess: config.legacyServiceAccess,
         systemBearerToken: config.systemBearerToken,
         resolveOwnerAccess: accessEmail => sessionAccessProvider.resolveAccess({ request: SERVICE_CALLER, accessEmail }),
         systemTimezone,

@@ -132,12 +132,6 @@ export const dialoguesInventory = [
   },
   {
     section: "settings",
-    id: "user-create",
-    name: "사용자 추가",
-    component: "ConfigModal / UserManagementTab",
-  },
-  {
-    section: "settings",
     id: "user-edit",
     name: "사용자 편집",
     component: "ConfigModal / UserManagementTab",

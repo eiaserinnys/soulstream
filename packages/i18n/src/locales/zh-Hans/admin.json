@@ -111,7 +111,6 @@
     "saveError": "无法保存。",
     "title": "用户",
     "description": "管理仪表板登录和文件夹访问权限",
-    "add": "添加",
     "loadError": "无法加载用户列表。",
     "email": "邮箱",
     "permissions": "权限",
@@ -120,7 +119,6 @@
     "loading": "加载中…",
     "empty": "没有已注册的用户。",
     "edit": "编辑用户",
-    "create": "添加用户",
     "editorDescription": "设置用户的邮箱和角色。",
     "name": "姓名",
     "adminAccess": "管理员可以访问所有文件夹。",
@@ -163,7 +161,19 @@
       "use": "使用",
       "edit": "编辑",
       "manage": "管理"
-    }
+    },
+    "invite": "邀请",
+    "revoke": "撤销",
+    "link": "请私下分享此一次性链接。链接将在 7 天后过期。",
+    "accept": "使用受邀邮箱通过 OIDC 或 LDAP 登录以接受邀请。",
+    "invitationRetry": "无法接受此邀请。请使用受邀邮箱登录，或向管理员索取新链接。",
+    "invitationNormalSignIn": "已接受邀请？前往登录",
+    "tailscale": "Tailscale",
+    "single": "仅限单用户安装",
+    "legacy": "邀请或启用其他用户前，请在 .env.orch 中设置 LEGACY_SERVICE_ACCESS=off 并重启编排器。",
+    "external": "请先通过 OIDC 或 LDAP 登录。",
+    "passwordOff": "请先关闭密码登录。",
+    "inUse": "此邮箱已被使用。"
   },
   "storage": {
     "archive": {

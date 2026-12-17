@@ -111,7 +111,6 @@
     "saveError": "Couldn't save user",
     "title": "Users",
     "description": "Dashboard access and folder permissions",
-    "add": "Add",
     "loadError": "Couldn't load users.",
     "email": "Email",
     "permissions": "Role",
@@ -120,7 +119,6 @@
     "loading": "Loading…",
     "empty": "No users yet",
     "edit": "Edit user",
-    "create": "Add user",
     "editorDescription": "Set the user's email and roles.",
     "name": "Name",
     "adminAccess": "Admins can access all folders.",
@@ -163,7 +161,19 @@
       "use": "Use",
       "edit": "Edit",
       "manage": "Manage"
-    }
+    },
+    "invite": "Invite",
+    "revoke": "Revoke",
+    "link": "Share this single-use link privately. It expires in 7 days.",
+    "accept": "Accept your invitation by signing in with the invited email via OIDC or LDAP.",
+    "invitationRetry": "We couldn’t accept this invitation. Sign in with the invited email or ask your admin for a new link.",
+    "invitationNormalSignIn": "Already accepted? Go to sign in",
+    "tailscale": "Tailscale",
+    "single": "Single-user installs only",
+    "legacy": "Set LEGACY_SERVICE_ACCESS=off in .env.orch and restart the orchestrator before inviting or enabling another user.",
+    "external": "Sign in through OIDC or LDAP first.",
+    "passwordOff": "Turn off password login first.",
+    "inUse": "This email is already in use."
   },
   "storage": {
     "archive": {

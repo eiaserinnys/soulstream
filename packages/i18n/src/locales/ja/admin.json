@@ -111,7 +111,6 @@
     "saveError": "保存できませんでした。",
     "title": "ユーザー",
     "description": "ダッシュボードへのログインとフォルダーのアクセス権限",
-    "add": "追加",
     "loadError": "ユーザー一覧を読み込めませんでした。",
     "email": "メールアドレス",
     "permissions": "権限",
@@ -120,7 +119,6 @@
     "loading": "読み込み中…",
     "empty": "登録済みのユーザーはいません。",
     "edit": "ユーザー編集",
-    "create": "ユーザー追加",
     "editorDescription": "ユーザーのメールアドレスとロールを設定します。",
     "name": "名前",
     "adminAccess": "管理者はすべてのフォルダーにアクセスできます。",
@@ -163,7 +161,19 @@
       "use": "使用",
       "edit": "編集",
       "manage": "管理"
-    }
+    },
+    "invite": "招待",
+    "revoke": "取り消す",
+    "link": "この使い切りリンクを個別に共有してください。7日後に期限が切れます。",
+    "accept": "招待されたメールアドレスで OIDC または LDAP にログインして招待を受けてください。",
+    "invitationRetry": "招待を受けられませんでした。招待されたメールアドレスでログインするか、管理者に新しいリンクを依頼してください。",
+    "invitationNormalSignIn": "すでに招待を受けた方はログインへ",
+    "tailscale": "Tailscale",
+    "single": "単独利用専用",
+    "legacy": "他のユーザーを招待または有効化する前に .env.orch で LEGACY_SERVICE_ACCESS=off を設定し、オーケストレーターを再起動してください。",
+    "external": "先に OIDC または LDAP でログインしてください。",
+    "passwordOff": "先にパスワードログインを無効にしてください。",
+    "inUse": "このメールアドレスは使用中です。"
   },
   "storage": {
     "archive": {

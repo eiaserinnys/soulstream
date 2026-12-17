@@ -1,3 +1,5 @@
+import { invitations } from "../auth/invitations.js";
+import { installAccess } from "../auth/install_access.js";
 import { createAttachmentPosterService } from "../attachments/attachment_poster_service.js";
 import { createOidcProviderRepository } from "../auth/oidc_provider_repository.js";
 import { createDirectory } from "../auth/directory.js";
@@ -255,7 +257,10 @@ export function createLiveOrchestratorProviderBundle(
     const config = await configProvider.getConfig();
     return typeof config.dashboard_admin_password === "string" && config.dashboard_admin_password.length > 0;
   }) : undefined;
-  const directory = dbSqlResolver ? createDirectory(dbSqlResolver) : undefined;
+  const access = dbSqlResolver && passwordSettings ? installAccess(dbSqlResolver, passwordSettings.configured) : undefined;
+  const legacy = async () => (await configProvider.getConfig()).legacy_service_access === "on";
+  const invites = dbSqlResolver && passwordSettings ? invitations(dbSqlResolver, passwordSettings, legacy) : undefined;
+  const directory = dbSqlResolver ? createDirectory(dbSqlResolver, undefined, invites) : undefined;
   const hasOidc = async () => (await directory?.config())?.enabled || (await oidcProviders?.list() ?? []).some(provider => provider.enabled);
 
   const systemConfigProviders = createLiveSystemConfigRouteProviders({
@@ -303,6 +308,7 @@ export function createLiveOrchestratorProviderBundle(
   const isNoLoginAllowed = async () => (await dbCatalogRepository.adminUsersRepository.listUsers()).length <= 1;
   const authenticatedUserResolvers = createLiveAuthenticatedUserResolvers({
     hasOidc,
+    single: access?.single,
     ...(resolveOwnerAlias ? { resolveOwnerAlias } : {}),
     jwt: authJwt,
     isActiveUser: async (email, uid) => {
@@ -338,6 +344,7 @@ export function createLiveOrchestratorProviderBundle(
   });
   const dashboardAccessProvider = createLiveDashboardAccessProvider({
     hasOidc,
+    single: access?.single,
     ...(resolveOwnerAlias ? { resolveOwnerAlias } : {}),
     configProvider: configProvider,
     jwt: authJwt,
@@ -584,7 +591,11 @@ export function createLiveOrchestratorProviderBundle(
     modelPresetAvailability,
     modelCatalog: options.modelCatalog,
     adminUsersRoutes: {
+      invitations: invites,
       provider: createLiveAdminUsersRouteProvider({
+        async checkEnable(email) {
+          await access?.checkEnable(email, await legacy());
+        },
         repository: dbCatalogRepository.adminUsersRepository,
         currentEmail: authenticatedUserResolvers.resolveEmail,
         isAdminEmail: dashboardAccessProvider.isAdminEmail,
@@ -615,6 +626,7 @@ export function createLiveOrchestratorProviderBundle(
     authRoutes: {
       ...(passwordSettings ? { passwordSettings: {
         ...passwordSettings,
+        legacy,
         admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail },
         serviceAuthorized: async (request: import("fastify").FastifyRequest) => {
           const config = await configProvider.getConfig();
@@ -624,7 +636,7 @@ export function createLiveOrchestratorProviderBundle(
           return verification.ok && !verification.principal;
         },
       } } : {}),
-      ...(dbSqlResolver && oidcProviders ? { directory, oidc: { syncGroups: directory?.sync, providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), emails: createUserEmailRepository(dbSqlResolver), resolveUser: authenticatedUserResolvers.resolveUser, resolveUserId: async (email: string) => (await dbCatalogRepository.adminUsersRepository.findUserByEmail(email))?.id ?? null, jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, canChangeProvider: passwordSettings?.canChangeProvider, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
+      ...(dbSqlResolver && oidcProviders ? { directory, oidc: { invitations: invites, syncGroups: directory?.sync, providers: oidcProviders, identities: createOidcIdentityRepository(dbSqlResolver), emails: createUserEmailRepository(dbSqlResolver), resolveUser: authenticatedUserResolvers.resolveUser, resolveUserId: async (email: string) => (await dbCatalogRepository.adminUsersRepository.findUserByEmail(email))?.id ?? null, jwt: authJwt, admin: { currentEmail: authenticatedUserResolvers.resolveEmail, isAdminEmail: dashboardAccessProvider.isAdminEmail }, canChangeProvider: passwordSettings?.canChangeProvider, publicOrigin: async () => String(await configProvider.requireConfig("soulstream_public_url")) } } : {}),
       ...(dbSqlResolver ? { resolvePasswordOwnerEmail: async () => {
         const rows = await (await dbSqlResolver.resolveSql())`SELECT users.email FROM user_identities JOIN users ON users.id = user_identities.user_id WHERE provider = 'password' AND issuer = 'local' AND subject = 'installation-owner' AND users.disabled = FALSE`;
         return rows[0] ? String(rows[0].email) : null;

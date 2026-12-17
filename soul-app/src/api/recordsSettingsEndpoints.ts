@@ -56,7 +56,6 @@ export function createRecordsSettingsEndpoints({ base, authFetch, readJson, buil
     getAdminUsers: () => read<AdminUsers>(users, 'getAdminUsers'),
     assignUserRoles: (principalId: string, roleIds: string[]) =>
       write<{ success: boolean }>('PUT', '/api/admin/role-assignments', 'assignUserRoles', { principalKind:'user', principalId, roleIds }),
-    createAdminUser: (input: DashboardUserWrite & {email: string}) => write<{ user: DashboardUser }>('POST', users, 'createAdminUser', input),
     updateAdminUser: (email: string, input: DashboardUserWrite) => write<{ user: DashboardUser }>('PATCH', user(email), 'updateAdminUser', input),
     deleteAdminUser: (email: string) => read<{ success: boolean }>(user(email), 'deleteAdminUser', { method: 'DELETE' }),
     getStorageSettings: (purpose: StoragePurpose) => read<StorageSettings>(storage(purpose), 'getStorageSettings'),

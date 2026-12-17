@@ -49,7 +49,7 @@ export function registerMcpHostRoutes(app: FastifyInstance, options: McpHostOpti
     const header = request.headers["x-soulstream-agent-session-id"];
     const nodeId = authorization.principal?.node_id ?? context.node_id;
     let callerInfo: Record<string, unknown> = { source: "system" };
-    const systemCaller = system === "system" || isLegacySystemRequest(request, authorization, options.legacyServiceAccess);
+    const systemCaller = system === "system" || await isLegacySystemRequest(request, authorization, options.legacyServiceAccess, options.single);
     if (worker || !systemCaller) {
       if (!sessionId || (header !== undefined && header !== sessionId))
         return reply.code(403).send({ isError: true, detail: "Caller session required" });

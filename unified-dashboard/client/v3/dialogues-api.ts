@@ -294,9 +294,10 @@ export function createDialoguesApi() {
               ],
             }
           : { applied: Object.keys(body.changes ?? {}), restart_required: [], errors: [] };
-    } else if (path === "/api/admin/users" || path.startsWith("/api/admin/users/")) {
+    } else if (path === "/api/admin/invitations" && method === "GET") {
+      value = { invitations: [], legacyServiceAccess: false };
+    } else if ((path === "/api/admin/users" && method === "GET") || path.startsWith("/api/admin/users/")) {
       if (method === "PATCH" && new URLSearchParams(window.location.search).has("usersVisual")) return fetch(path, init);
-      if (method === "POST") users.push({ ...body, createdAt: now, createdBy: "sample" });
       if (method === "PATCH")
         users = users.map((user) =>
           user.email === decodeURIComponent(path.split("/").pop()!) ? { ...user, ...body } : user,

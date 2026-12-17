@@ -4,13 +4,12 @@ import { AccessibilityInfo, findNodeHandle, Platform, ScrollView, View } from 'r
 
 import type { AdminUsers, DashboardUser } from '../../../api/recordsSettingsEndpoints';
 import { translate as appTranslate } from '../../../i18n/appI18n';
-import { useDuoSideBand } from '../../../navigation/duoSideBand';
 import { useTokens } from '../../../theme';
 import { FrameLoading } from '../../FrameLoading';
 import { StatusChip } from '../../StatusChip';
 import { readAdminFailure } from '../adminSettingsFailure';
 import { SettingsLoadState } from '../SettingsAdminStates';
-import { SettingsAction, SettingsFormGroup, SettingsListHeader, SettingsListRow, SettingsNotice, settingsPanelPage } from '../SettingsFormParts';
+import { SettingsFormGroup, SettingsListHeader, SettingsListRow, SettingsNotice, settingsPanelPage } from '../SettingsFormParts';
 import { SettingsPageScroll } from '../SettingsPageScroll';
 import { SettingsSection } from '../SettingsSection';
 import { useSettingsWorkspace, type SettingsUserDestination } from '../SettingsWorkspaceContext';
@@ -66,9 +65,7 @@ function UserList({ flattened, setting, data, onOpen }: { flattened: boolean; se
   const { t: translate } = useTranslation();
   const t = useTokens();
   const styles = useRecordsStyles();
-  const addRef = useRef<View>(null);
   const rowRefs = useRef<Record<string, View | null>>({});
-  const duo = useDuoSideBand();
   const roles = new Map(data?.roles.map(role => [role.id, role.name]));
   const summary = (user: DashboardUser) => user.isAdmin ? translate('admin:users.adminAccess')
     : user.roleIds.map(id => roles.get(id)).join(', ') || translate('admin:users.noDirectRoles');
@@ -76,9 +73,7 @@ function UserList({ flattened, setting, data, onOpen }: { flattened: boolean; se
   return <SettingsSection id="users" title={translate('settings:tabs.users.label')} flattened={flattened} fullWidthChildIndexes={[0]}>
     <SettingsFormGroup>
       {setting.loadError ? <SettingsLoadState setting={setting} testID="users" retryLabel={translate('ui:common.retry')} /> : <>
-        <SettingsListHeader title={translate('admin:users.title')} help={translate('admin:users.description')}>
-          {duo ? null : <SettingsAction actionRef={addRef} testID="user-add" label={translate('admin:users.add')} onPress={() => onOpen(undefined, addRef.current)} />}
-        </SettingsListHeader>
+        <SettingsListHeader title={translate('admin:users.title')} help={translate('admin:users.description')}>{null}</SettingsListHeader>
         {!data ? <FrameLoading testID="users-loading" inline style={styles.loading} text={translate('admin:users.loading')} />
           : !data.users.length ? <SettingsNotice text={translate('admin:users.empty')} />
             : <View>

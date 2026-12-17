@@ -15,6 +15,7 @@ describe("login language", () => {
     ["zh-Hans", "目录用户名", "使用 LDAP 登录"],
   ] as const)("localizes the LDAP form in %s", async (language, label, button) => {
     const i18n = await createI18n(language);
+    for (const key of ["legacy","accept","single","invite","revoke"]) expect(i18n.getResource(language,"admin","users."+key) ?? i18n.getResource(language,"translation","admin.users."+key)).toBeTruthy();
     const host = document.createElement("div");
     const root = createRoot(host);
     flushSync(() => root.render(createElement(I18nextProvider, { i18n }, createElement(Login))));

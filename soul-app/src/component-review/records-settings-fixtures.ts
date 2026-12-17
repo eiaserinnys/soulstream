@@ -78,11 +78,6 @@ export const recordsSettingsFixtures = {
     return { users: state() === 'users-empty' ? [] : userList(), roles: folders() };
   },
   assignUserRoles: async (id:string, roleIds:string[]) => { users=userList().map(u=>u.id===id?{...u,roleIds}:u); return {success:true}; },
-  createAdminUser: async (input: DashboardUser) => {
-    if (state() === 'users-save-error') throw detail(400, 'User already exists');
-    users = [...userList(), input];
-    return { user: input };
-  },
   updateAdminUser: async (email: string, input: DashboardUserWrite) => {
     if (state() === 'users-save-error') throw detail(400, 'At least one admin user is required');
     users = userList().map(item => item.email === email ? { ...item, ...input } : item);

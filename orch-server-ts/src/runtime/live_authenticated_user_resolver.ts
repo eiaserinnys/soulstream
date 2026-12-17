@@ -31,6 +31,7 @@ export type CreateLiveAuthenticatedUserResolversOptions = {
   readonly resolveAccountLanguage?: (email: string) => Promise<"ko" | "en" | "ja" | "zh-Hans" | undefined>;
   readonly isActiveUser?: (email: string, uid?: string) => Promise<boolean>;
   readonly isNoLoginAllowed?: () => Promise<boolean>;
+  readonly single?: (() => Promise<boolean>) | undefined;
   readonly hasOidc?: () => Promise<boolean>;
   readonly resolveOwnerAlias?: (email: string) => Promise<string | null>;
 };
@@ -150,7 +151,7 @@ export function createLiveAuthenticatedUserResolvers(
     if (config && methods?.includes("tailscale")) {
       if (request && await options.isServiceBearer?.(request)) return null;
       const email = resolveTailscaleIdentity(headers, typeof config.tailscale_allowed_login === "string" ? config.tailscale_allowed_login : "");
-      if (email) return { payload: { email: await options.resolveOwnerAlias?.(email) ?? email, name: email }, carrier: "tailscale" };
+      if (email && (!options.single || await options.single())) return { payload: { email: await options.resolveOwnerAlias?.(email) ?? email, name: email }, carrier: "tailscale" };
     }
     if (config && !oidcEnabled && isDevelopmentNoLoginRequest(config, headers)) {
       await ensureDevelopmentOwner();

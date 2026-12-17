@@ -47,6 +47,10 @@ export function createPasswordLoginSettings(resolver: LiveDbSqlResolver, passwor
   };
 }
 
+export class PasswordLoginEnabledError extends Error {
+  readonly code = "PASSWORD_LOGIN_ENABLED";
+}
+
 export async function requirePasswordLoginDisabled(settings: { enabled(): Promise<boolean> }): Promise<void> {
-  if (await settings.enabled()) throw new Error("먼저 비밀번호 로그인을 꺼 주세요");
+  if (await settings.enabled()) throw new PasswordLoginEnabledError("먼저 비밀번호 로그인을 꺼 주세요");
 }

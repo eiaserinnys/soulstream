@@ -1,3 +1,4 @@
+import { invitationHash, type Invitations } from "./invitations.js";
 import { Client } from "ldapts";
 import { z } from "zod";
 import type { LiveDbSqlResolver } from "../runtime/live_db_sql.js";
@@ -97,6 +98,7 @@ export function createDirectory(
   resolver: LiveDbSqlResolver,
   connect: (url: string) => Connection = (url) =>
     new Client({ url, timeout: 10000, connectTimeout: 5000, tlsOptions: { rejectUnauthorized: true } }),
+  invitations?: Invitations,
 ) {
   async function config() {
     const sql = await resolver.resolveSql();
@@ -144,11 +146,12 @@ export function createDirectory(
         for (const m of mappings) await tx`INSERT INTO directory_group_mappings ${tx(m)} ON CONFLICT DO NOTHING`;
       });
     },
-    async login(username: string, password: string) {
+    async login(username: string, password: string, invitation?: string) {
       const c = await config();
       if (!c.enabled || password.includes("\0") || !password || !username || username.includes("\0")) return null;
       const found = await lookup(c, username, password, connect(c.url)).catch(() => null);
       if (!found) return null;
+      if (invitation !== undefined) return await invitations?.accept(invitationHash(invitation), "ldap", c.url, found.subject, found.email, true) ?? null;
       const sql = await resolver.resolveSql();
       const [account] =
         await sql`INSERT INTO user_identities(user_id,provider,issuer,subject,email_at_link,last_login_at)

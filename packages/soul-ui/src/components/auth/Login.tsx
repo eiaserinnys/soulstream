@@ -22,10 +22,14 @@ export function buildOidcAuthUrl(
   providerId: string,
   location: Pick<Location, "pathname" | "search" | "hash">,
 ): string {
-  const requestedReturn = new URLSearchParams(location.search).get("return_to");
+  const params = new URLSearchParams(location.search);
+  const requestedReturn = params.get("return_to");
   const returnTo = requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") && !requestedReturn.includes("\\")
     ? requestedReturn : `${location.pathname}${location.search}${location.hash}`;
   const start = `/api/auth/oidc/${encodeURIComponent(providerId)}/start`;
+  const invitation = new URLSearchParams(location.hash.slice(1)).get("invitation");
+  if (invitation) return start + "?invitation=" + encodeURIComponent(invitation);
+  if (params.get("invitation_retry") === providerId) return start + "?invitation_retry=1";
   return returnTo && returnTo !== "/"
     ? `${start}?return_to=${encodeURIComponent(returnTo)}`
     : start;
@@ -33,6 +37,8 @@ export function buildOidcAuthUrl(
 
 export function Login({ title = "Dashboard" }: LoginProps) {
   const { t } = useTranslation();
+  const invitation = new URLSearchParams(window.location.hash.slice(1)).get("invitation");
+  const retryProvider = new URLSearchParams(window.location.search).get("invitation_retry");
   const { ldapLoginEnabled, ldapLogin, devModeEnabled, passwordLoginEnabled, tailscaleAuthEnabled, oidcProviders, devLogin, passwordLogin } = useAuth();
   const [devEmail, setDevEmail] = useState("");
   const [devName, setDevName] = useState("");
@@ -40,6 +46,8 @@ export function Login({ title = "Dashboard" }: LoginProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
+
+  const loginError = error ?? (retryProvider ? t("admin.users.invitationRetry") : null);
 
   // OAuth 콜백 에러 파라미터 처리
   useEffect(() => {
@@ -106,23 +114,23 @@ export function Login({ title = "Dashboard" }: LoginProps) {
         {/* 제목 */}
         <div className="text-center">
           <h1 className="text-xl font-bold text-foreground">{title}</h1>
-          <p className="text-sm text-muted-foreground mt-1">{t("auth.continue")}</p>
+          {!retryProvider && <p className="text-sm text-muted-foreground mt-1">{invitation ? t("admin.users.accept") : t("auth.continue")}</p>}
         </div>
 
         {/* 에러 메시지 */}
-        {error && (
+        {loginError && (
           <div
             className="text-xs text-accent-red py-2 px-3 rounded-floor bg-accent-red/8"
             role="alert"
           >
-            {error}
+            {loginError}
           </div>
         )}
 
-        {tailscaleAuthEnabled && <p className="text-sm text-muted-foreground">{t("auth.tailscale")}</p>}
+        {!retryProvider && tailscaleAuthEnabled && <p className="text-sm text-muted-foreground">{t("auth.tailscale")}</p>}
 
         {/* 설치 비밀번호 로그인 (password 모드) */}
-        {passwordLoginEnabled && (
+        {!retryProvider && !invitation && passwordLoginEnabled && (
           <form onSubmit={handlePasswordLogin} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="password-login" className="text-sm text-muted-foreground">
@@ -151,7 +159,7 @@ export function Login({ title = "Dashboard" }: LoginProps) {
           </form>
         )}
 
-        {ldapLoginEnabled && ldapLogin && (
+        {!retryProvider && ldapLoginEnabled && ldapLogin && (
           <form className="flex flex-col gap-3" onSubmit={async event => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
@@ -176,7 +184,7 @@ export function Login({ title = "Dashboard" }: LoginProps) {
             </button>
           </form>
         )}
-        {(oidcProviders ?? []).map((provider) => (
+        {(oidcProviders ?? []).filter(provider => !retryProvider || provider.id === retryProvider).map((provider) => (
         <button
           key={provider.id}
           type="button"
@@ -188,8 +196,14 @@ export function Login({ title = "Dashboard" }: LoginProps) {
         </button>
         ))}
 
+        {retryProvider && (
+          <a href="/" className="text-center text-sm text-foreground underline underline-offset-4">
+            {t("admin.users.invitationNormalSignIn")}
+          </a>
+        )}
+
         {/* Dev 로그인 (devModeEnabled 서버 플래그 기반) */}
-        {devModeEnabled && (
+        {!retryProvider && devModeEnabled && (
           <>
             <div className="flex items-center gap-3">
               <div className="flex-1 border-t border-border" />

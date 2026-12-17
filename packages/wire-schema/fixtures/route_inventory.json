@@ -48,7 +48,6 @@
     {"order": 47, "methods": ["PUT"], "path": "/api/config/settings", "name": "proxy_config_settings_put", "authRequired": true},
     {"order": 48, "methods": ["GET"], "path": "/api/dashboard/config", "name": "proxy_dashboard_config", "authRequired": true},
     {"order": 49, "methods": ["GET"], "path": "/api/admin/users", "name": "list_users", "authRequired": true},
-    {"order": 50, "methods": ["POST"], "path": "/api/admin/users", "name": "create_user", "authRequired": true},
     {"order": 51, "methods": ["PATCH"], "path": "/api/admin/users/{email}", "name": "update_user", "authRequired": true},
     {"order": 52, "methods": ["DELETE"], "path": "/api/admin/users/{email}", "name": "delete_user", "authRequired": true},
     {"order": 53, "methods": ["GET"], "path": "/api/nodes/{node_id}/claude-auth/start", "name": "node_claude_auth_start", "authRequired": true},

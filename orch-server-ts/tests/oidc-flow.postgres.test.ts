@@ -1,3 +1,4 @@
+import { invitationHash, invitations } from "../src/auth/invitations.js";
 import { createSign, generateKeyPairSync } from "node:crypto";
 import Fastify from "fastify";
 import { customFetch } from "openid-client";
@@ -53,7 +54,8 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
     };
     const jwt = { issueToken: async ({ email }: { email: string }) => `token:${email}`, verifyToken: async () => null };
     const app = Fastify();
-    registerOidcRoutes(app, { providers, identities, emails: createUserEmailRepository(resolver), resolveUser: async request => request.headers.cookie?.includes('actor=second') ? { email: 'second@example.com', uid: String(second!.id) } : request.headers.cookie?.includes('actor=alice') ? { email: 'alice@example.com', uid: String(alice!.id) } : null, jwt, publicOrigin: async () => "https://soul.example", clientOptions: { [customFetch]: fetcher }, admin: { currentEmail: () => "admin@example.com", isAdminEmail: () => true } });
+    const invites = invitations(resolver, { enabled: async () => false }, async () => false);
+    registerOidcRoutes(app, { invitations: invites, providers, identities, emails: createUserEmailRepository(resolver), resolveUser: async request => request.headers.cookie?.includes('actor=second') ? { email: 'second@example.com', uid: String(second!.id) } : request.headers.cookie?.includes('actor=alice') ? { email: 'alice@example.com', uid: String(alice!.id) } : null, jwt, publicOrigin: async () => "https://soul.example", clientOptions: { [customFetch]: fetcher }, admin: { currentEmail: () => "admin@example.com", isAdminEmail: () => true } });
     try {
       const listed = await app.inject({ url: "/api/admin/oidc-providers", headers: { host: "alias.example" } });
       const callback = listed.json().providers.find((entry: { id: string }) => entry.id === provider.id).callbackUrl;
@@ -95,6 +97,79 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
       expect((await providers.getCredentials(provider.id))?.callbackOrigin).toBe("https://login.example");
       const start = await app.inject({ url: `/api/auth/oidc/${provider.id}/start`, headers: { host: "login.example", "x-forwarded-proto": "https" } });
       expect(new URL(String(start.headers.location)).searchParams.get("redirect_uri")).toBe(custom.json().callbackUrl);
+      const path = `/api/auth/oidc/${provider.id}`;
+      const failureUrl = `https://soul.example/?invitation_retry=${provider.id}`;
+      const publicHeaders = { host: "soul.example", "x-forwarded-proto": "https" };
+      const callbackHeaders = { ...publicHeaders, host: "login.example" };
+      const cookieHeader = (response: import("fastify").LightMyRequestResponse) =>
+        (response.headers["set-cookie"] as string[]).map(value => value.split(";")[0]).join("; ");
+      const startInvitation = async (query: string, cookie?: string) => {
+        const redirect = await app.inject({ url: path + "/start?" + query, headers: publicHeaders });
+        const next = new URL(String(redirect.headers.location));
+        expect(next.origin).toBe("https://login.example");
+        return app.inject({ url: next.pathname + next.search, headers: { ...callbackHeaders, ...(cookie ? { cookie } : {}) } });
+      };
+      const finishInvitation = (begin: import("fastify").LightMyRequestResponse, code: string) => {
+        const state = new URL(String(begin.headers.location)).searchParams.get("state");
+        return app.inject({ url: `${path}/callback?code=${code}&state=${state}`, headers: { ...callbackHeaders, cookie: cookieHeader(begin) } });
+      };
+      const createInvite = () => invites.create("alice@example.com", "unknown@example.com");
+      const retryQuery = "invitation_retry=1";
+      const accountCounts = async () => (await db.sql`
+        SELECT (SELECT count(*) FROM users) AS users,
+               (SELECT count(*) FROM user_identities) AS identities
+      `)[0];
+      const beforeInvalid = await accountCounts();
+      const expired = await createInvite();
+      await db.sql`UPDATE invitations SET expires_at=now()-interval '1 minute' WHERE token_hash=${invitationHash(expired.token)}`;
+      const revoked = await createInvite();
+      await invites.revoke(String((await db.sql`SELECT id FROM invitations WHERE token_hash=${invitationHash(revoked.token)}`)[0]!.id));
+      for (const invalid of [expired, revoked]) {
+        const invalidStart = await startInvitation("invitation=" + invalid.token);
+        expect((await finishInvitation(invalidStart, "unknown")).headers.location).toBe(failureUrl);
+        const invalidRetry = await startInvitation(retryQuery, cookieHeader(invalidStart));
+        expect((await finishInvitation(invalidRetry, "unknown")).headers.location).toBe(failureUrl);
+      }
+
+      expect(await accountCounts()).toEqual(beforeInvalid);
+
+      const { token } = await createInvite();
+      const begin = await startInvitation("invitation=" + token);
+      expect(cookieHeader(begin)).toContain(invitationHash(token));
+      expect(cookieHeader(begin)).not.toContain(token);
+      const wrong = await finishInvitation(begin, "verified");
+      expect(wrong.headers.location).toBe(failureUrl);
+      expect(wrong.headers["set-cookie"]).toBeUndefined();
+      expect(await db.sql`SELECT email FROM users WHERE email='unknown@example.com'`).toHaveLength(0);
+      expect((await startInvitation(retryQuery)).headers.location).toBe(failureUrl);
+      const retry = await startInvitation(retryQuery, cookieHeader(begin));
+      expect(new URL(String(retry.headers.location)).searchParams.get("prompt")).toBe("select_account");
+      expect(cookieHeader(retry)).toContain(invitationHash(token));
+
+      const finish = await finishInvitation(retry, "unknown");
+      expect(String(finish.headers["set-cookie"])).toContain("token:unknown@example.com");
+      expect(String(finish.headers["set-cookie"])).toContain("soul_invite=;");
+      const accepted = await accountCounts();
+      const used = await startInvitation("invitation=" + token);
+      expect((await finishInvitation(used, "unknown")).headers.location).toBe(failureUrl);
+      const usedRetry = await startInvitation(retryQuery, cookieHeader(used));
+      expect((await finishInvitation(usedRetry, "unknown")).headers.location).toBe(failureUrl);
+      expect(await accountCounts()).toEqual(accepted);
+
+      // Returning to the ordinary login page omits the retry query. The
+      // ordinary start clears the invitation cookie even if one still exists.
+      for (const cookie of [cookieHeader(usedRetry), undefined]) {
+        const ordinary = await app.inject({
+          url: path + "/start",
+          headers: { ...callbackHeaders, ...(cookie ? { cookie } : {}) },
+        });
+        expect(String(ordinary.headers["set-cookie"])).toContain("soul_invite=;");
+        const signedIn = await finishInvitation(ordinary, "unknown");
+        expect(signedIn.headers.location).toBe("/");
+        expect(String(signedIn.headers["set-cookie"])).toContain("token:unknown@example.com");
+      }
+      expect(await accountCounts()).toEqual(accepted);
+      expect(await db.sql`SELECT a.id FROM role_assignments a JOIN users u ON a.principal_id=u.id WHERE u.email='unknown@example.com'`).toHaveLength(0);
     } finally { await app.close(); }
   });
 });
