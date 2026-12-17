@@ -5,7 +5,7 @@ import type { ConstellationState, HudText } from "../types";
 import { el, retire, svg } from "./dom";
 import { changeWire as changeWireOf } from "./callouts";
 import { readout, refreshReadout, restingTag, statusTone, type HudState, type OrbitTag, type SpringTag } from "./state";
-import { instrument, readMetrics, type Instrument, type ScreenPoint } from "./instrument";
+import { instrument, readMetrics, setRunningMark, type Instrument, type ScreenPoint } from "./instrument";
 import { arrangeSessions } from "./arrange";
 import { annotateHud } from "./annotate";
 
@@ -276,6 +276,7 @@ export class Hud implements HudState {
     b.dataset.sid = s.id;
     readout(b, s, "", this.text, node.depth > 1 ? "moon" : "planet");
     const a = this.instrumentFor(b, node.depth > 1 ? "moon" : "planet", statusTone(s.status));
+    setRunningMark(a, s.status === "running");
     a.frame.dataset.j = String(node.index);
     this.bindHover(b, () => {
       this.hotMoon = node.index;
@@ -289,6 +290,7 @@ export class Hud implements HudState {
   }
 
   private setOrbitFace(a: OrbitTag, node: OrbitNode): void {
+    setRunningMark(a, node.session.status === "running");
     const tone = statusTone(node.session.status);
     if (a.b.style.getPropertyValue("--tag") !== tone) a.b.style.setProperty("--tag", tone);
     refreshReadout(a.b, node.session, "", this.text, node.depth > 1 ? "moon" : "planet");

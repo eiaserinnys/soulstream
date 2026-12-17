@@ -85,29 +85,16 @@
   opacity: 0.67;
 }
 
-.constellation-hud .reticle[data-kind="moon"] {
-  opacity: 0.85;
-}
+.constellation-hud .reticle[data-kind="moon"] { opacity: 0.85; }
 
-.constellation-hud .reticle.remote {
-  opacity: 0.34;
-}
+.constellation-hud .reticle.minor,
+.constellation-hud .reticle.remote { opacity: 0.34; }
 
-.constellation-hud .reticle.minor {
-  opacity: 0.34;
-}
+.constellation-hud .reticle.absent { opacity: 0; }
 
-.constellation-hud .reticle.absent {
-  opacity: 0;
-}
+.constellation-hud .wire { opacity: 0.34; }
 
-.constellation-hud .wire {
-  opacity: 0.34;
-}
-
-.constellation-hud .brackets {
-  stroke: currentColor;
-}
+.constellation-hud .brackets { stroke: currentColor; }
 
 .constellation-hud .echo {
   stroke: var(--ar-cold);
@@ -121,9 +108,8 @@
 }
 
 .constellation-hud .reticle:not(.primary, .locked) .echo,
-.constellation-hud .reticle:not(.locked) .inner {
-  opacity: 0;
-}
+.constellation-hud .reticle.running.locked .inner,
+.constellation-hud .reticle:not(.locked) .inner { opacity: 0; }
 
 .constellation-hud .reticle.locked {
   opacity: 1;
@@ -135,8 +121,13 @@
   opacity: 0.52;
 }
 
-.constellation-hud .locked .echo {
-  opacity: 0.63;
+.constellation-hud .locked .echo { opacity: 0.63; }
+
+.constellation-hud .running-arc { stroke: var(--gem-amber); }
+
+.constellation-hud .running-halo {
+  stroke: var(--chrome-solid);
+  stroke-width: calc(var(--cst-line-strong) + var(--cst-line));
 }
 
 .constellation-hud .keybit {
