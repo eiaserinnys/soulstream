@@ -66,6 +66,25 @@
   user-select: none;
 }
 
+.constellation-index .constellation-hud {
+  --ci-left-px: initial;
+  --ci-right-px: initial;
+  --ci-float: initial;
+  --ci-left-w: initial;
+  --ci-right-w: initial;
+  --ci-l: initial;
+  --ci-r: initial;
+  --ci-tool-base: initial;
+  --ci-tool-room: initial;
+  --ci-tool-w: initial;
+  --ci-search-start: initial;
+  --ci-search-end: initial;
+  --ci-chat-l: initial;
+  --ci-chat-r: initial;
+  --ci-chat-w: initial;
+  --ci-chat-x: initial;
+}
+
 .constellation-index button {
   cursor: pointer;
   color: inherit;

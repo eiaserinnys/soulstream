@@ -75,7 +75,7 @@ describe("Hud 위성 레이블", () => {
     hud.setModels([makeSystem(first)], [first.state]);
     hud.select(0);
 
-    const before = [...host.querySelectorAll<HTMLElement>(".lbl.orb")];
+    const before = hud.orbits.map(a => a.b);
     expect(before).toHaveLength(3);
     const target = before.find((button) => button.textContent?.includes("두 번째 메시지"));
     expect(target).toBeTruthy();
@@ -83,7 +83,7 @@ describe("Hud 위성 레이블", () => {
     const next = system("첫 번째 메시지", "새로 온 메시지", "세 번째 메시지");
     hud.setModels([makeSystem(next)], [next.state]);
 
-    const after = [...host.querySelectorAll<HTMLElement>(".lbl.orb")];
+    const after = hud.orbits.map(a => a.b);
     const updated = after.find((button) => button.textContent?.includes("새로 온 메시지"));
     expect(updated).toBe(target);
     expect(target!.querySelector(".last")?.textContent).toBe("새로 온 메시지");
@@ -112,7 +112,7 @@ describe("Hud 위성 레이블", () => {
     hud.setModels([makeSystem(snapshot)], [snapshot.state]);
     hud.select(0);
 
-    const labels = [...host.querySelectorAll<HTMLElement>(".lbl.orb")];
+    const labels = hud.orbits.map(a => a.b);
     const labelOf = (title: string) => labels.find((button) => button.textContent?.includes(title))!;
     for (const title of ["B 메시지", "C 메시지", "F 메시지"]) {
       const button = labelOf(title);
@@ -143,7 +143,7 @@ describe("Hud 위성 레이블", () => {
     });
     hud.setModels([makeSystem(snapshot(null))], ["run"]);
     hud.select(0);
-    const findLabel = () => [...host.querySelectorAll<HTMLElement>(".lbl.orb")].find((button) => button.textContent?.includes("B 메시지"))!;
+    const findLabel = () => hud.orbits.map(a => a.b).find((button) => button.textContent?.includes("B 메시지"))!;
     const label = findLabel();
     expect(label.querySelector(".readout i")).toBeNull();
     expect(label.getAttribute("aria-label")).toContain("본성");
@@ -258,10 +258,15 @@ it("다이얼은 같은 글 노드에 새 방위각을 쓴다", () => {
 });
 
 it("궤도 제거 시 연결된 선만 투명해진 뒤 지운다", async () => {
-  const hud = new Hud(host, { text });
+  const hud = styledHud();
   const card = system("첫째", "둘째");
   hud.setModels([makeSystem(card)], [card.state]);
   hud.select(0);
+  hud.width = 1440;
+  hud.height = 900;
+  hud.points = [[720, 450, 1], [100, 100, 1]];
+  hud.moons = [[300, 300, 1], [350, 300, -1]];
+  hud.annotate([]);
   const linked = hud.orbits[0]!.line;
   const hidden = hud.orbits[1]!.line;
   linked.classList.add("linked");
@@ -277,11 +282,15 @@ it("궤도 제거 시 연결된 선만 투명해진 뒤 지운다", async () => 
   expect(linked.isConnected).toBe(false);
 });
 
-function detail(count: number, moons = false) {
+function styledHud() {
   const style = document.createElement("style");
   style.textContent = readFileSync(import.meta.dirname + "/../../constellation-tokens.css", "utf8");
   host.append(style);
-  const hud = new Hud(host, { text });
+  return Object.assign(new Hud(host, { text }), { rightEdge: 1440, centerOffsetX: 720, originY: 450 });
+}
+
+function detail(count: number, moons = false) {
+  const hud = styledHud();
   const card = system(...Array(count).fill("메시지"));
   card.sessions[0]!.status = "running";
   card.sessions[1]!.status = "error";
@@ -354,4 +363,41 @@ it("실행 중에는 호 묶음의 회전만 바꾸고 완료하면 실행 클�
   hud.setModels([makeSystem({ ...card, sessions })], ["run"]);
   expect(frame.classList.contains("running")).toBe(false);
   expect(frame.querySelector(".running-halo")).toBeNull();
+});
+
+it("조준선은 즉시 붙이고 처음 보이는 위성의 이름표와 선만 순서대로 붙인다", async () => {
+  const hud = styledHud();
+  const card = system("앞", "뒤");
+  hud.setModels([makeSystem(card)], ["run"]);
+  hud.select(0);
+  const labels = () => [...host.querySelectorAll(".lbl.orb")];
+  expect(labels()).toHaveLength(0);
+  expect(host.querySelectorAll(".frame[data-j]")).toHaveLength(2);
+  hud.width = 1440;
+  hud.height = 900;
+  hud.points = [[720, 450, 1], [100, 100, 1]];
+  for (const a of hud.orbits) {
+    vi.spyOn(a.b, "getBoundingClientRect").mockImplementation(() => new DOMRect(a.x - a.rx, a.y - a.ry, 2 * a.rx, 2 * a.ry));
+  }
+  const place = (first: number, second: number) => {
+    hud.moons = [[610, 415, first], [830, 480, second]];
+    hud.annotate([]);
+  };
+  place(-1, 1);
+  const back = labels()[0]!;
+  expect(labels()).toHaveLength(1);
+  expect(back.matches(":not([hidden])")).toBe(true);
+  expect(hud.orbits[1]!.line.isConnected).toBe(true);
+  place(1, -1);
+  expect(back.hasAttribute("hidden")).toBe(true);
+  hud.setModels([makeSystem(system("앞", "새 내용"))], ["run"]);
+  place(1, 1);
+  expect(labels().map(b => b.getAttribute("data-sid"))).toEqual(["s0", "s1"]);
+  expect(labels()[1]).toBe(back);
+  expect(back.hasAttribute("hidden")).toBe(false);
+  expect(back.textContent).toContain("새 내용");
+  hud.removeOrbits();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(labels()).toHaveLength(0);
 });

@@ -55,7 +55,7 @@ URL = None
 class PanelsFake(IndexFake):
     def __init__(self):
         super().__init__()
-        existing = [row for row in self.session_rows if row["card_id"] == MANY_CARD]
+        existing = [row for row in self.session_rows if row["card_id"] == MANY_CARD and row["agent_session_id"] != MANY_SESSION]
         for index in range(len(existing), 99):
             self.session_rows.append(raw_session(
                 f"{MANY_SESSION}-extra-{index:02d}", f"자식 세션 {index + 1:02d}",
@@ -614,7 +614,9 @@ LABEL_METRICS = """() => {
   const legend = document.querySelector('[data-testid=ci-legend]');
   const legendBox = legend && shown(legend) ? box(legend) : null;
   return {
-    orbits: labels.length,
+    orbits: window.__perf.engine.hud.orbits.length,
+    attached: labels.length,
+    retained: labels.every(label => window.seenOrbits.has(label)) && window.seenOrbits.size === labels.length,
     obstacles: [...document.querySelectorAll('[data-obstacle]')]
       .filter(element => element.checkVisibility({visibilityProperty: true}))
       .map(box),
@@ -657,6 +659,7 @@ def assert_orbits(page, ctx, where, expect_orbits=99):
         assert item["overflow"] <= 0.5, (where, "레이블 내용 넘침", item)
         assert item["lastLines"] is not None and item["lastLines"] <= 1, (where, "메시지 두 줄", item)
     if expect_orbits is not None:
+        assert metrics["retained"], (where, "보인 적 있는 이름표와 문서 불일치", metrics["attached"])
         assert metrics["orbits"] == expect_orbits, (where, "위성 레이블 수", metrics["orbits"], expect_orbits)
     assert not metrics["legendOverlaps"], (where, "범례와 위성 레이블 겹침", metrics["legendOverlaps"])
     return seen, metrics
@@ -721,6 +724,15 @@ def both_max_99(page, ctx):
     P.pause(page)
     assert wait_visible_orbits(page) > 0, (where, "위성 레이블 없음")
     page.wait_for_timeout(1200)
+    page.evaluate("""() => {
+      const root = document.querySelector('.constellation-hud');
+      const visible = () => root.querySelectorAll('.lbl.orb:not([hidden])');
+      window.seenOrbits = new Set(visible());
+      new MutationObserver(() => visible().forEach(b => seenOrbits.add(b)))
+        .observe(root, {attributes:true, attributeFilter:['hidden'], subtree:true, childList:true});
+    }""")
+    metrics = page.evaluate(LABEL_METRICS)
+    assert metrics["attached"] == len(metrics["labels"]), (where, "숨은 위성 이름표", metrics["attached"])
     width = ctx["width"]
     float_width = 16 if width <= 1350 else 28
     budget = width - float_width * 2 - 436

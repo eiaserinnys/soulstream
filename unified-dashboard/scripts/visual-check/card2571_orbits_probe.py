@@ -29,6 +29,8 @@ BLOCK_ROLE = "막힘"
 BLOCKED_COUNT = 2
 FULL_NAME = "사슬 F 세션"
 ALLOW = [
+    {"rule": "pill-shape", "selector": ".ci-left-toggle",
+     "why": "대상 밖 기존 결함: origin/main의 unified-dashboard/client/constellation/index/constellation-index-skin.css:27에서 목록 접기를 포함한 index 하위 요소에 border-radius: 0 !important를 적용한다."},
     {"rule": "pill-shape", "selector": ".constellation-hud .lbl", "why": "HUD 이름표의 곡률 0은 기존 HUD/스킨 CSS 값이고 이 단위는 궤도 띠·세션 계층·보류 거름만 바꾼다. 대상 밖 기존 결함."},
     {"rule": "pill-shape", "selector": "[data-testid=ci-toolstrip] button", "why": "상단 도구 띠의 아이콘 단추는 공용 DashboardIconCap의 둥근 사각 스타일이다. 대상 밖 기존 결함."},
     {"rule": "pill-shape", "selector": ".v3-card-stream-chip", "why": "오른쪽 카드 상세의 상태 칩 곡률은 공용 v3-card-stream-chip 스타일이다. 대상 밖 기존 결함."},
@@ -347,7 +349,9 @@ def assert_many(page, ctx):
     if MANY_OWNER in ids: raise AssertionError(f"{ctx['name']}: 담당 세션이 궤도 세션에 있다")
     if set(ids) != set(MANY_CHILDREN): raise AssertionError(f"{ctx['name']}: 궤도 세션 목록이 자식 99개와 다르다")
     hud = hud_state(page)
-    orbit_ids = {label["sid"] for label in hud["orbitLabels"]}
+    orbit_ids = set(page.evaluate("window.__lensEngine.hud.orbits.map(a => a.b.dataset.sid)"))
+    labels = hud["orbitLabels"]
+    assert labels and all(label["shown"] and label["sid"] in orbit_ids for label in labels), labels
     if MANY_OWNER in orbit_ids: raise AssertionError(f"{ctx['name']}: 담당 세션 이름표가 있다")
     if orbit_ids != set(MANY_CHILDREN): raise AssertionError(f"{ctx['name']}: HUD 궤도 이름표 {len(orbit_ids)}개가 자식 99개와 다르다")
     check_hud_layout(hud, ctx)

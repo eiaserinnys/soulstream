@@ -6,10 +6,10 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, parent: Elemen
   return node;
 }
 
-export function svg(parent: Element, tag: string, className: string): SVGElement {
+export function svg(parent: Element | null, tag: string, className: string): SVGElement {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
   if (className) node.setAttribute("class", className);
-  parent.append(node);
+  parent?.append(node);
   return node;
 }
 

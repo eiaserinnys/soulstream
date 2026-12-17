@@ -640,8 +640,21 @@ NOTE = """() => {
   const texts = [element, ...element.querySelectorAll('p, span')].filter(item => item.textContent.trim() && !item.closest('button'));
   const button = element.querySelector('button');
   const box = item => { const r = item.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(value => Math.round(value * 10) / 10); };
+  const dockBoxes = [];
+  const dock = document.querySelector('[data-testid=ci-pas-dock]');
+  for (const item of dock ? [dock, ...dock.querySelectorAll('*')] : []) {
+    if (!item.checkVisibility({visibilityProperty: true, opacityProperty: true})) continue;
+    const paint = getComputedStyle(item);
+    if (rgba(paint.backgroundColor)[3] > 0 || paint.backgroundImage !== 'none') dockBoxes.push(box(item));
+    for (const node of item.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) dockBoxes.push([r.left, r.top, r.right, r.bottom]);
+    }
+  }
   return {
-    text: element.innerText.trim().slice(0, 40), box: box(element), background,
+    text: element.innerText.trim().slice(0, 40), box: box(element), background, dockBoxes,
     textRatio: Math.min(...texts.map(item => ratio(rgba(getComputedStyle(item).color), background))),
     button: button ? {box: box(button), border: ratio(rgba(getComputedStyle(button).borderTopColor), background),
                       label: ratio(rgba(getComputedStyle(button).color), background)} : null,
@@ -771,10 +784,13 @@ def assert_note(page, ctx, tag=""):
     if note_seen["button"]:
         assert note_seen["button"]["border"] >= 3 and note_seen["button"]["label"] >= 4.5, (where, "R5 단추 대비", note_seen)
         boxes.append(note_seen["button"]["box"])
+    dock_boxes = note_seen.pop("dockBoxes")
     for rect in boxes:
-        for key in ("ledger", "right", "strip", "dock"):
+        for key in ("ledger", "right", "strip"):
             if seen[key]:
                 assert not overlap(rect, seen[key], 0), (where, "R5 안내와 칸 겹침", key, rect, seen[key])
+        for dock_box in dock_boxes:
+            assert not overlap(rect, dock_box, 0), (where, "R5 안내와 칸 겹침", "dock", rect, dock_box)
     return note_seen
 
 
@@ -1379,7 +1395,7 @@ def loading(page, ctx):
 
 def note_with_pane(page, ctx):
     closed = assert_note(page, ctx)
-    select_pas(page)
+    pick_session(page, PLAIN_SESSION, PLAIN_NAME)
     expect(page.locator(INSPECTOR)).to_be_visible(timeout=30000)
     page.wait_for_timeout(500)
     opened = assert_note(page, ctx, " 칸 열림")

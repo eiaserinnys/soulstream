@@ -101,8 +101,8 @@ function create(onSelect: (target: SpotlightTarget) => void = () => undefined) {
   return { engine, canvas, hud };
 }
 
-function label(hud: HTMLElement, title: string): HTMLElement {
-  const button = [...hud.querySelectorAll<HTMLElement>(".lbl.orb")]
+function label(engine: ConstellationEngine, title: string): HTMLElement {
+  const button = engine["hud"].orbits.map(a => a.b)
     .find((element) => element.textContent?.includes(title));
   expect(button).toBeTruthy();
   return button!;
@@ -162,13 +162,13 @@ describe("ConstellationEngine 위성 선택", () => {
     engine.update({ systems: [system()], reconnect: true });
     hud.querySelector<HTMLElement>('button[data-i="0"]')!.click();
 
-    label(hud, "자식").click();
+    label(engine, "자식").click();
     expect(selected.at(-1)?.sessionId).toBe("child");
 
-    label(hud, "부모").click();
+    label(engine, "부모").click();
     expect(selected.at(-1)?.sessionId).toBe("parent");
 
-    label(hud, "다른 뿌리").click();
+    label(engine, "다른 뿌리").click();
     expect(selected.at(-1)?.sessionId).toBe("other");
 
     engine.dispose();

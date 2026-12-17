@@ -33,6 +33,7 @@ export interface HudMetrics {
   jitterTime: number;
   starRadius: number;
   planetRadius: number;
+  sessionHeight: number;
 }
 
 export const readMetrics = (): HudMetrics => ({
@@ -45,6 +46,7 @@ export const readMetrics = (): HudMetrics => ({
   jitterTime: hudSize("flash"),
   starRadius: hudSize("star"),
   planetRadius: hudSize("planet"),
+  sessionHeight: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cst-session-h")),
 });
 
 let routeID = 0;
@@ -58,7 +60,7 @@ export function instrument(overlay: SVGSVGElement, b: HTMLElement, kind: string,
   const inner = svg(sight, "path", "inner") as SVGPathElement;
   const edges = ["echo red", "echo", "brackets"].map((cls) => svg(sight, "path", cls) as SVGPathElement);
   const key = svg(sight, "path", "keybit") as SVGPathElement;
-  const line = svg(overlay, "g", "call line") as SVGGElement;
+  const line = svg(b.classList.contains("orb") ? null : overlay, "g", "call line") as SVGGElement;
   const route = svg(line, "polyline", "route") as SVGPolylineElement;
   route.id = `constellation-route-${++routeID}`;
   for (let j = 0; j < 2; j++) svg(line, "use", "ghost").setAttribute("href", `#${route.id}`);
