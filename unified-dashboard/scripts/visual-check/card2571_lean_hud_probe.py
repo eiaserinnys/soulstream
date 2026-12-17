@@ -106,7 +106,14 @@ def close(page, ctx):
 
 def panels(page, ctx):
     detail(page, ctx)
-    for i, button in enumerate([page.get_by_test_id("ci-inspector-toggle")] * 2 + [page.locator(".ci-left-toggle")] * 2):
+    toggle = page.get_by_test_id("ci-inspector-toggle")
+    root_width = page.locator(".constellation-index").evaluate("e => getComputedStyle(e).getPropertyValue('--ci-right-px')")
+    style = toggle.evaluate("""e => {
+      const css = getComputedStyle(e);
+      return [css.getPropertyValue('--ci-right-px'), css.userSelect];
+    }""")
+    assert style == [root_width, "none"], (style, root_width)
+    for i, button in enumerate([toggle] * 2 + [page.locator(".ci-left-toggle")] * 2):
         button.click()
         page.wait_for_timeout(500)
         state = page.evaluate("""() => {

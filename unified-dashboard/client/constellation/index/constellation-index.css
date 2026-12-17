@@ -62,6 +62,10 @@
 .constellation-index button,
 .constellation-index .ci-legend,
 .constellation-index .ci-dial,
+.constellation-index .constellation-hud .lbl {
+  user-select: none;
+}
+
 .constellation-index .constellation-hud {
   --ci-left-px: initial;
   --ci-right-px: initial;
@@ -79,10 +83,6 @@
   --ci-chat-r: initial;
   --ci-chat-w: initial;
   --ci-chat-x: initial;
-}
-
-.constellation-index .constellation-hud .lbl {
-  user-select: none;
 }
 
 .constellation-index button {
