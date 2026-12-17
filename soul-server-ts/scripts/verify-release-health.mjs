@@ -121,10 +121,10 @@ export async function readMcpHealth({ url, token, folderId }) {
     await client.ping();
     const tools = await client.listTools();
     const names = new Set(tools.tools.map((tool) => tool.name));
-    if (!names.has("get_folder") || !names.has("list_cards")) {
+    if (!names.has("get_folder") || !names.has("list_cards") || !names.has("reflect_brief")) {
       throw new Error("MCP canonical folder read tools are unavailable");
     }
-    const tool = folderId ? "get_folder" : "list_cards";
+    const tool = folderId ? "get_folder" : "reflect_brief";
     const result = await client.callTool(folderId
       ? { name: tool, arguments: { folder_id: folderId, view: "outline" } }
       : { name: tool, arguments: {} });

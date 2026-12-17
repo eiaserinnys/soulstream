@@ -18,9 +18,12 @@ let forwarded: Array<{ tool: string; args: unknown; context: unknown }>;
 beforeEach(async () => {
   forwarded = [];
   host = Fastify();
-  host.post<{ Params: { tool: string }; Body: { args: unknown; context: unknown } }>(
-    "/api/mcp/host/:tool", async request => {
+  host.post<{ Params: { tool: string }; Body: { args: unknown; context: { caller_session_id?: string | null } } }>(
+    "/api/mcp/host/:tool", async (request, reply) => {
       expect(request.headers.authorization).toBe("Bearer health-test");
+      if (request.params.tool === "list_cards" && !request.body.context?.caller_session_id) {
+        return reply.code(403).send({ isError: true, detail: "Caller session required" });
+      }
       forwarded.push({ tool: request.params.tool, ...request.body });
       const data = request.params.tool === "list_cards" ? { cards: [] }
         : { id: "health-folder", title: "Health", cards: [], view: "outline" };
@@ -52,23 +55,41 @@ afterEach(async () => {
   await host?.close();
 });
 
-it.each([null, "health-folder"])("reads %s through the internal listener without a caller session", async folderId => {
+it("reads the local worker brief without a caller session and without orchestrator forwarding", async () => {
   const result = await readMcpHealth({ url: new URL(localInternalMcpUrl(Number(env.MCP_INTERNAL_PORT), env.MCP_PATH!)),
-    token: env.AUTH_BEARER_TOKEN, folderId });
-  expect(result).toEqual({ ping: "ok", tool: folderId ? "get_folder" : "list_cards", folder_id: folderId });
-  expect(forwarded).toEqual([{ tool: folderId ? "get_folder" : "list_cards",
-    args: folderId ? { folder_id: folderId, view: "outline" } : {},
+    token: env.AUTH_BEARER_TOKEN, folderId: null });
+  expect(result).toEqual({ ping: "ok", tool: "reflect_brief", folder_id: null });
+  expect(forwarded).toEqual([]);
+});
+
+it("reads an explicit folder through the orchestrator get_folder forwarding", async () => {
+  const result = await readMcpHealth({ url: new URL(localInternalMcpUrl(Number(env.MCP_INTERNAL_PORT), env.MCP_PATH!)),
+    token: env.AUTH_BEARER_TOKEN, folderId: "health-folder" });
+  expect(result).toEqual({ ping: "ok", tool: "get_folder", folder_id: "health-folder" });
+  expect(forwarded).toEqual([{ tool: "get_folder",
+    args: { folder_id: "health-folder", view: "outline" },
     context: { principal: "internal", caller_session_id: null, node_id: "health-node" } }]);
 });
 
-it.each([null, "health-folder"])("release health uses the live internal listener for %s", async folderId => {
+it("release health succeeds with no folder through the local brief read", async () => {
   const publicResponse = await fetch(`http://${env.HOST}:${env.PORT}/health-mcp/internal`);
   expect(publicResponse.status).toBe(404);
-  const result = await verifyReleaseHealth({ scope: "standalone", folderId, env, cwd: "/tmp/health-no-env" });
+  const result = await verifyReleaseHealth({ scope: "standalone", folderId: null, env, cwd: "/tmp/health-no-env" });
   expect(result.status).toBe("ok");
-  expect(result.mcp).toEqual({ ping: "ok", tool: folderId ? "get_folder" : "list_cards", folder_id: folderId });
+  expect(result.mcp).toEqual({ ping: "ok", tool: "reflect_brief", folder_id: null });
+  expect(forwarded).toEqual([]);
+});
+
+it("release health uses the orchestrator get_folder forwarding for an explicit folder", async () => {
+  const publicResponse = await fetch(`http://${env.HOST}:${env.PORT}/health-mcp/internal`);
+  expect(publicResponse.status).toBe(404);
+  const result = await verifyReleaseHealth({ scope: "standalone", folderId: "health-folder", env, cwd: "/tmp/health-no-env" });
+  expect(result.status).toBe("ok");
+  expect(result.mcp).toEqual({ ping: "ok", tool: "get_folder", folder_id: "health-folder" });
   expect(forwarded).toHaveLength(1);
-  expect(forwarded[0]!.context).toEqual({ principal: "internal", caller_session_id: null, node_id: "health-node" });
+  expect(forwarded[0]).toEqual({ tool: "get_folder",
+    args: { folder_id: "health-folder", view: "outline" },
+    context: { principal: "internal", caller_session_id: null, node_id: "health-node" } });
 });
 
 // The release script runs as plain Node JS and cannot import the bundled TS
