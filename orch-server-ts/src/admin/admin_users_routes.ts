@@ -31,12 +31,6 @@ export type AdminDashboardUser = {
   createdBy: string | null;
 };
 
-export type AdminUserCreateInput = {
-  email: string;
-  displayName?: string | null;
-  isAdmin: boolean;
-  createdBy: string;
-};
 
 export type AdminUserUpdateInput = {
   disabled?: boolean;
@@ -51,7 +45,6 @@ export type AdminUsersRouteProvider = {
   isAdminEmail: AdminAccessProvider["isAdminEmail"];
   listUsers: () => Promise<readonly AdminDashboardUser[]> | readonly AdminDashboardUser[];
   listFolders: () => Promise<readonly unknown[]> | readonly unknown[];
-  createUser: (input: AdminUserCreateInput) => Promise<AdminDashboardUser>;
   updateUser: (
     email: string,
     update: AdminUserUpdateInput,
@@ -62,6 +55,7 @@ export type AdminUsersRouteProvider = {
 } & Pick<AdminSettingsProvider, "getSessionReviewPolicy" | "updateSessionReviewPolicy">;
 
 export type AdminUsersRouteOptions = {
+  invitations?: import("../auth/invitations.js").Invitations | undefined;
   provider: AdminUsersRouteProvider;
 };
 
@@ -87,7 +81,9 @@ const LAST_ADMIN_DETAIL = "At least one admin user is required";
 export const adminUsersRouteAuthRequirements = {
   ...adminSettingsRouteAuthRequirements, ...roleRequirements,
   "GET /api/admin/users": true,
-  "POST /api/admin/users": true,
+  "POST /api/admin/invitations": true,
+  "GET /api/admin/invitations": true,
+  "DELETE /api/admin/invitations/:id": true,
   "PATCH /api/admin/users/:email": true,
   "DELETE /api/admin/users/:email": true,
 } as const;
@@ -111,23 +107,31 @@ export function registerAdminUsersRoutes(
     return reply.send({...catalog,folders,users:users.map(u=>({...u,roleIds:catalog.assignments.filter(a=>a.principalKind==="user" && a.principalId===u.id).map(a=>a.roleId)}))});
   });
 
-  app.post("/api/admin/users", async (request, reply) => {
-    const adminEmail = await requireAdmin(request, reply, options.provider);
-    if (adminEmail === undefined) return reply;
-
-    const body = parseObjectBody(request.body, { allowEmpty: true });
-    if (!body.ok) return badRequest(reply, body.message);
-    const createInput = parseCreateBody(body.value, adminEmail);
-    if (!createInput.ok) return badRequest(reply, createInput.message);
-
-    try {
-      const user = await options.provider.createUser(createInput.value);
-      await options.provider.broadcastAccessChange();
-      return reply.code(201).send({ user });
-    } catch (error) {
-      return sendProviderError(reply, error, 400);
-    }
-  });
+  const invites = options.invitations;
+  if (invites) {
+    app.get("/api/admin/invitations", async (request, reply) => {
+      if (await requireAdmin(request, reply, options.provider) === undefined) return reply;
+      return invites.list();
+    });
+    app.post("/api/admin/invitations", async (request, reply) => {
+      const actor = await requireAdmin(request, reply, options.provider);
+      if (actor === undefined) return reply;
+      const body = parseObjectBody(request.body);
+      const email = body.ok && normalizeEmail(body.value.email);
+      if (!email || !email.ok || !EMAIL_RE.test(email.value)) return badRequest(reply, "Invalid email");
+      try {
+        return reply.code(201).send(await invites.create(actor, email.value));
+      } catch (error) { return sendProviderError(reply, error, 409); }
+    });
+    app.delete<{ Params: { id: string } }>("/api/admin/invitations/:id", async (request, reply) => {
+      const actor = await requireAdmin(request, reply, options.provider);
+      if (actor === undefined) return reply;
+      try {
+        await invites.revoke(actor, request.params.id);
+        return reply.send({ ok: true });
+      } catch (error) { return sendProviderError(reply, error, 409); }
+    });
+  }
 
   app.patch<{ Params: AdminUsersParams }>(
     "/api/admin/users/:email",
@@ -196,32 +200,6 @@ export function registerAdminUsersRoutes(
   );
 }
 
-function parseCreateBody(
-  body: Record<string, unknown>,
-  adminEmail: string,
-): Validation<AdminUserCreateInput> {
-  const email = normalizeEmail(body.email);
-  if (!email.ok) return email;
-
-  const displayName = optionalStringOrNull(body, "displayName");
-  if (!displayName.ok) return displayName;
-  const isAdmin = optionalBooleanOrNull(body, "isAdmin");
-  if (!isAdmin.ok) return isAdmin;
-  if (isAdmin.value === null) {
-    return { ok: false, message: "isAdmin must be a boolean" };
-  }
-
-  return {
-    ok: true,
-    value: {
-      email: email.value,
-      ...(displayName.value !== undefined ? { displayName: displayName.value } : {}),
-      isAdmin: isAdmin.value ?? false,
-      createdBy: adminEmail,
-    },
-  };
-}
-
 function parsePatchBody(
   body: Record<string, unknown>,
 ): Validation<AdminUserUpdateInput> {
@@ -269,6 +247,7 @@ function sendProviderError(
   error: unknown,
   fallbackStatusCode: number,
 ): FastifyReply {
+  if (error instanceof Error && error.message === "LEGACY_SERVICE_ACCESS_ENABLED") return reply.code(409).send({ code: error.message, detail: error.message });
   if (error instanceof AdminUsersRouteError) {
     return reply.code(error.statusCode).send({ detail: error.message });
   }

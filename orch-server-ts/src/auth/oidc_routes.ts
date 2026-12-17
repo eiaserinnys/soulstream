@@ -1,3 +1,4 @@
+import { invitationHash, type Invitations } from "./invitations.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { DiscoveryRequestOptions } from "openid-client";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
@@ -11,6 +12,7 @@ import { parseObjectBody } from "../http/route_validation.js";
 import { EmailInUseError, EmailUnverifiedError, UserNotFoundError, type createUserEmailRepository } from "./user_email_repository.js";
 
 export type OidcRouteOptions = {
+  invitations?: Invitations | undefined;
   syncGroups?: (email:string,kind:"oidc",issuer:string,groups:string[])=>Promise<void>;
   canChangeProvider?: (actorEmail: string, providerId: string) => Promise<boolean>;
   providers: ReturnType<typeof createOidcProviderRepository>;
@@ -175,7 +177,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     }
   });
 
-  app.get<{ Params: Params; Querystring: { return_to?: string; native_challenge?: string } }>("/api/auth/oidc/:providerId/start", async (request, reply) => {
+  app.get<{ Params: Params; Querystring: { invitation?: string; return_to?: string; native_challenge?: string } }>("/api/auth/oidc/:providerId/start", async (request, reply) => {
     const provider = await options.providers.getCredentials(request.params.providerId);
     if (!provider?.enabled) return reply.code(404).send({ detail: "Provider not available" });
     const base = provider.callbackOrigin ?? await callbackOrigin(request);
@@ -183,6 +185,8 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     const callback = oidcCallbackUrl(base, provider.id);
     const login = await startOidcLogin(provider, callback, options.clientOptions);
     const cookieOptions = { httpOnly: true, sameSite: "Lax" as const, secure: origin(request).startsWith("https:"), maxAge: 600 };
+    const invitation = request.query.invitation;
+    if (invitation !== undefined && (typeof invitation !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(invitation))) return reply.code(400).send();
     const returnTo = request.query.return_to;
     const nativeChallenge = request.query.native_challenge;
     if (nativeChallenge !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(nativeChallenge)) return reply.code(400).send({ detail: "Invalid native challenge" });
@@ -193,6 +197,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
       serializeCookie(callbackOriginCookie, encodeURIComponent(base), cookieOptions),
       serializeCookie(returnCookie, encodeURIComponent(safeReturn), cookieOptions),
       deleteCookie(linkCookie),
+      invitation ? serializeCookie("soul_invite", login.state + "." + invitationHash(invitation), cookieOptions) : deleteCookie("soul_invite"),
       ...(nativeChallenge ? [serializeCookie(nativeChallengeCookie, nativeChallenge, cookieOptions)] : [deleteCookie(nativeChallengeCookie)]),
     ]).redirect(login.url);
   });
@@ -216,9 +221,11 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
         const linked = await options.identities.link?.(link.uid, provider.issuer, claims.subject, claims.email, claims.emailVerified);
         return reply.header("set-cookie", [deleteCookie(stateCookie), deleteCookie(verifierCookie), deleteCookie(callbackOriginCookie), deleteCookie(linkCookie)]).redirect(linked ? "/?account_link=success" : "/?account_link=in_use");
       }
-      const email = await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
+      const invitation = cookies.soul_invite;
+      const prefix = cookies[stateCookie] + ".";
+      const email = invitation ? (invitation.startsWith(prefix) && await options.invitations?.accept(invitation.slice(prefix.length), "oidc", provider.issuer, claims.subject, claims.email, claims.emailVerified)) : await options.identities.login(provider.issuer, claims.subject, claims.email, claims.emailVerified);
       if (!email) return reply.redirect("/?error=no_user");
-      await options.syncGroups?.(email,"oidc",provider.issuer,claims.groups);
+      if (!invitation) await options.syncGroups?.(email,"oidc",provider.issuer,claims.groups);
       const token = await options.jwt.issueToken({ email, name: claims.name ?? "" });
       const nativeChallenge = cookies[nativeChallengeCookie];
       if (nativeChallenge && /^[A-Za-z0-9_-]{43}$/.test(nativeChallenge)) {

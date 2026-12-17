@@ -101,7 +101,7 @@ export type AuthNoLoginUserResolver = (
 ) => Promise<AuthJwtPayload | null>;
 
 export type AuthRouteOptions = {
-  passwordSettings?: { enabled(): Promise<boolean>; configured(): Promise<boolean>; set(enabled: boolean, actorEmail: string): Promise<boolean>; admin: AdminAccessProvider; serviceAuthorized(request: FastifyRequest): Promise<boolean> };
+  passwordSettings?: { legacy?: () => Promise<boolean>; enabled(): Promise<boolean>; configured(): Promise<boolean>; set(enabled: boolean, actorEmail: string): Promise<boolean>; admin: AdminAccessProvider; serviceAuthorized(request: FastifyRequest): Promise<boolean> };
   directory?: ReturnType<typeof createDirectory>;
   oidc?: OidcRouteOptions;
   configProvider: AuthRouteConfigProvider;
@@ -170,7 +170,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     });
     app.get("/api/admin/auth/password-login", async (request, reply) => {
       if (!await requireAdmin(request, reply, settings.admin)) return reply;
-      return { password_login_enabled: await settings.enabled(), password_configured: await settings.configured() };
+      return { legacyServiceAccess: await settings.legacy?.(), password_login_enabled: await settings.enabled(), password_configured: await settings.configured() };
     });
     app.put("/api/admin/auth/password-login", async (request, reply) => {
       const actor = await requireAdmin(request, reply, settings.admin);
@@ -311,7 +311,9 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
     const body = parseObjectBody(request.body);
     if (!body.ok || typeof body.value.username !== "string" || typeof body.value.password !== "string")
       return routeError(reply,400,"Credentials required");
-    const email = await directory.login(body.value.username,body.value.password);
+    const invitation = body.value.invitation;
+    if (invitation !== undefined && typeof invitation !== "string") return routeError(reply,400,"Invalid invitation");
+    const email = await directory.login(body.value.username,body.value.password,invitation);
     if (!email) return routeError(reply,401,"Directory login failed");
     const user = { email, name:"", picture:"" };
     const error = await authorizeUser(options,user);

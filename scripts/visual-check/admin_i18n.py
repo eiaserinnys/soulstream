@@ -75,6 +75,8 @@ class AdminFake(LocaleFake):
             }]})
         if path == "/api/ui-events/installs":
             return route.fulfill(json={"installs": [{"installId": "browser-001", "clientKind": "browser", "eventCount": 42}]})
+        if path == "/api/admin/invitations":
+            return route.fulfill(json={"invitations": [], "legacyServiceAccess": False})
         if path == "/api/admin/users":
             return route.fulfill(json={"users": [
                 {"email": USER_EMAIL, "displayName": "Dashboard Administrator", "isAdmin": True, "allowedFolderIds": []},
@@ -202,10 +204,10 @@ def run_view(browser, base, out, language, width, fixtures, observations):
         ops["secret_focus"] = active(page)
 
         choose(page, settings, "users")
-        add = detail.get_by_role("button", name=copy["users"]["add"], exact=True)
+        add = detail.get_by_title("Edit user").first
         add.focus()
         page.keyboard.press("Enter")
-        editor = page.get_by_role("dialog", name=copy["users"]["create"], exact=True)
+        editor = page.get_by_role("dialog", name=copy["users"]["edit"], exact=True)
         expect(editor).to_be_visible()
         ops["editor_open"] = active(page)
         page.keyboard.press("Tab")

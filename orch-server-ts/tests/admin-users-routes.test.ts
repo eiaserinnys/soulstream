@@ -58,16 +58,6 @@ function createProvider(overrides: Partial<AdminUsersRouteProvider> = {}) {
       calls.push(["listFolders"]);
       return [{ id: "folder-a", name: "Alpha" }];
     },
-    async createUser(input) {
-      calls.push(["create", input]);
-      return {
-        ...bobUser,
-        email: input.email,
-        displayName: input.displayName ?? null,
-        isAdmin: input.isAdmin,
-        createdBy: input.createdBy,
-      };
-    },
     async updateUser(email, update) {
       calls.push(["update", email, update]);
       return {
@@ -139,7 +129,7 @@ describe("admin users route harness", () => {
       "GET /api/admin/groups": true, "POST /api/admin/groups": true,
       "GET /api/admin/role-assignments": true, "PUT /api/admin/role-assignments": true,
       "GET /api/admin/users": true,
-      "POST /api/admin/users": true,
+      "GET /api/admin/invitations": true, "POST /api/admin/invitations": true, "DELETE /api/admin/invitations/:id": true,
       "PATCH /api/admin/users/:email": true,
       "DELETE /api/admin/users/:email": true,
     });
@@ -154,7 +144,6 @@ describe("admin users route harness", () => {
 
     expect(routeRows).toEqual([
       [49, "GET", "/api/admin/users", true],
-      [50, "POST", "/api/admin/users", true],
       [51, "PATCH", "/api/admin/users/{email}", true],
       [52, "DELETE", "/api/admin/users/{email}", true],
     ]);
@@ -229,7 +218,7 @@ describe("admin users route harness", () => {
     await app.close();
   });
 
-  it("creates a user with Python defaults, normalization, createdBy, and one broadcast", async () => {
+  it("rejects direct user creation even by an admin", async () => {
     const { provider, calls } = createProvider();
     const app = createApp({ config, adminUsersRoutes: { provider } });
 
@@ -241,34 +230,10 @@ describe("admin users route harness", () => {
         displayName: "New User",
       },
     });
-
-    expect(response.statusCode).toBe(201);
-    expect(response.json()).toEqual({
-      user: {
-        ...bobUser,
-        email: "new.user@example.com",
-        displayName: "New User",
-        isAdmin: false,
-      },
-    });
-    expect(calls).toEqual([
-      ["currentEmail"],
-      ["isAdmin", "ada@example.com"],
-      [
-        "create",
-        {
-          email: "new.user@example.com",
-          displayName: "New User",
-          isAdmin: false,
-          createdBy: "ada@example.com",
-        },
-      ],
-      ["broadcast"],
-    ]);
-
+    expect(response.statusCode).toBe(404);
+    expect(calls).toEqual([]);
     await app.close();
   });
-
   it("passes only supplied patch fields and broadcasts after success", async () => {
     const { provider, calls } = createProvider();
     const app = createApp({ config, adminUsersRoutes: { provider } });
@@ -359,25 +324,6 @@ describe("admin users route harness", () => {
   });
 
   it("maps provider validation and missing-user errors to Python detail responses", async () => {
-    const createError = createProvider({
-      async createUser() {
-        throw new AdminUsersRouteError("USER_VALIDATION", "Duplicate user", 400);
-      },
-    });
-    const createAppInstance = createApp({
-      config,
-      adminUsersRoutes: { provider: createError.provider },
-    });
-    const createResponse = await createAppInstance.inject({
-      method: "POST",
-      url: "/api/admin/users",
-      payload: { email: "bob@example.com" },
-    });
-    expect(createResponse.statusCode).toBe(400);
-    expect(createResponse.json()).toEqual({ detail: "Duplicate user" });
-    expect(createError.calls.at(-1)).not.toEqual(["broadcast"]);
-    await createAppInstance.close();
-
     const updateMissing = createProvider({
       async updateUser() {
         throw new AdminUsersRouteError("USER_NOT_FOUND", "User not found", 404);

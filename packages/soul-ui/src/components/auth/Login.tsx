@@ -26,6 +26,8 @@ export function buildOidcAuthUrl(
   const returnTo = requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") && !requestedReturn.includes("\\")
     ? requestedReturn : `${location.pathname}${location.search}${location.hash}`;
   const start = `/api/auth/oidc/${encodeURIComponent(providerId)}/start`;
+  const invitation = new URLSearchParams(location.hash.slice(1)).get("invitation");
+  if (invitation) return start + "?invitation=" + encodeURIComponent(invitation);
   return returnTo && returnTo !== "/"
     ? `${start}?return_to=${encodeURIComponent(returnTo)}`
     : start;
@@ -33,6 +35,7 @@ export function buildOidcAuthUrl(
 
 export function Login({ title = "Dashboard" }: LoginProps) {
   const { t } = useTranslation();
+  const invitation = new URLSearchParams(window.location.hash.slice(1)).get("invitation");
   const { ldapLoginEnabled, ldapLogin, devModeEnabled, passwordLoginEnabled, tailscaleAuthEnabled, oidcProviders, devLogin, passwordLogin } = useAuth();
   const [devEmail, setDevEmail] = useState("");
   const [devName, setDevName] = useState("");
@@ -106,7 +109,7 @@ export function Login({ title = "Dashboard" }: LoginProps) {
         {/* 제목 */}
         <div className="text-center">
           <h1 className="text-xl font-bold text-foreground">{title}</h1>
-          <p className="text-sm text-muted-foreground mt-1">{t("auth.continue")}</p>
+          <p className="text-sm text-muted-foreground mt-1">{invitation ? t("admin.users.accept") : t("auth.continue")}</p>
         </div>
 
         {/* 에러 메시지 */}
@@ -122,7 +125,7 @@ export function Login({ title = "Dashboard" }: LoginProps) {
         {tailscaleAuthEnabled && <p className="text-sm text-muted-foreground">{t("auth.tailscale")}</p>}
 
         {/* 설치 비밀번호 로그인 (password 모드) */}
-        {passwordLoginEnabled && (
+        {!invitation && passwordLoginEnabled && (
           <form onSubmit={handlePasswordLogin} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="password-login" className="text-sm text-muted-foreground">

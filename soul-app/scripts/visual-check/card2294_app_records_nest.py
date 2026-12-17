@@ -52,13 +52,11 @@ def nest_mix(page, ctx):
     else:
         go_back(page)
         expect(by(page, 'users-panel')).to_be_visible()
-        assert shown(page, 'user-add') == 1
         go_back(page)
         by(page, 'settings-category-agents').click()
     expect(by(page, 'agent-create')).to_be_visible()
     page.wait_for_timeout(600)
     shot(page, ctx, 'agents-list')
-    assert shown(page, 'user-add') == 0, '에이전트 화면에 사용자 추가 단추'
     assert back_label(page) != words['backToUsers'], '에이전트 화면의 뒤로가 사용자 목록으로'
     page.locator('[data-testid^="agent-row-"]').first.click()
     page.wait_for_timeout(800)
@@ -73,6 +71,6 @@ def nest_mix(page, ctx):
         expect(by(page, 'user-editor')).to_be_visible()
         assert back_label(page) == words['backToUsers']
     else:
-        expect(by(page, 'user-add')).to_be_visible()
+        expect(by(page, 'users-panel')).to_be_visible()
     shot(page, ctx, 'users-again')
     return modal(page)

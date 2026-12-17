@@ -259,13 +259,13 @@ export function DialoguesSamples({
     return (
       <MarkdownDeleteDialog open title="검수 문서" onOpenChange={openChange} onConfirm={() => done("문서 삭제")} />
     );
-  if (id === "settings" || id === "user-create" || id === "user-edit")
+  if (id === "settings" || id === "user-edit")
     return (
       <ConfigModal
         open
         api={api.config}
         initialTab={id === "settings" ? undefined : "users"}
-        userEditor={id === "user-create" ? "create" : id === "user-edit" ? "edit" : undefined}
+        userEditor={id === "user-edit" ? "edit" : undefined}
         onOpenChange={openChange}
       />
     );

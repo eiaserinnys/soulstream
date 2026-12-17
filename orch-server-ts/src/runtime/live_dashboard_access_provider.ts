@@ -54,6 +54,7 @@ export type DashboardUserRepository = {
 
 export type CreateLiveDashboardAccessProviderOptions = {
   readonly resolveOwnerAlias?: (email: string) => Promise<string | null>;
+  readonly single?: (() => Promise<boolean>) | undefined;
   readonly hasOidc?: () => Promise<boolean>;
   readonly configProvider: LiveConfigProviderBoundary;
   readonly jwt: AuthJwtHelper;
@@ -129,6 +130,7 @@ export function createLiveDashboardAccessProvider(
         cookieName,
         accessEmail: context?.accessEmail,
         nodeCredentials: options.nodeCredentials,
+        single: options.single,
         hasOidc: options.hasOidc,
         resolveOwnerAlias: options.resolveOwnerAlias,
       });
@@ -160,6 +162,7 @@ export function normalizeDashboardEmail(value: string | null | undefined): strin
 
 async function resolveAccessIdentity(input: {
   readonly resolveOwnerAlias?: (email: string) => Promise<string | null>;
+  readonly single?: (() => Promise<boolean>) | undefined;
   readonly hasOidc?: () => Promise<boolean>;
   readonly request: FastifyRequest | ServiceCaller;
   readonly configProvider: LiveConfigProviderBoundary;
@@ -195,19 +198,20 @@ async function resolveAccessIdentity(input: {
     }
   }
 
-  const bearer = verifyServiceBearer(
+  const bearer = await verifyServiceBearer(
     input.request,
     configuredBearer ?? "",
     environment,
     input.nodeCredentials,
     snapshot.legacy_service_access,
+    input.single,
     oidcEnabled || loginMethods.includes("password") || loginMethods.includes("tailscale"),
   );
   if (bearer.ok) return { mode: "service_token", accessEmail, systemCaller: bearer.systemCaller };
 
   if (loginMethods.includes("tailscale")) {
     const email = resolveTailscaleIdentity(input.request.headers, optionalConfigString(snapshot, "tailscale_allowed_login") ?? "");
-    if (email) return { mode: "dashboard", email: await input.resolveOwnerAlias?.(email) ?? email };
+    if (email && (!input.single || await input.single())) return { mode: "dashboard", email: await input.resolveOwnerAlias?.(email) ?? email };
   }
 
   if (oidcEnabled) {
@@ -268,14 +272,15 @@ function restrictedAccess(allowedFolderIds: readonly string[]): DashboardAccess 
 }
 
 
-function verifyServiceBearer(
+async function verifyServiceBearer(
   request: FastifyRequest,
   configuredBearer: string,
   environment: string,
   nodeCredentials: NodeCredentialResolver | null,
   legacyMode: unknown,
+  single: (() => Promise<boolean>) | undefined,
   rejectDevelopmentBypass: boolean,
-): AuthTokenAccessResult & { systemCaller?: boolean } {
+): Promise<AuthTokenAccessResult & { systemCaller?: boolean }> {
   const verification = verifyServiceBearerAuthorization(
     request.headers.authorization,
     {
@@ -288,7 +293,7 @@ function verifyServiceBearer(
     return serviceBearerFailure({ ok: false, reason: "missing", statusCode: 401 });
   }
   return verification.ok
-    ? { ok: true, systemCaller: isLegacySystemRequest(request, verification, legacyMode) }
+    ? { ok: true, systemCaller: await isLegacySystemRequest(request, verification, legacyMode, single) }
     : serviceBearerFailure(verification);
 }
 

@@ -1,9 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   AdminUsersRouteError,
   createLiveAdminUsersRepository,
-  type LivePostgresSql,
 } from "../src/index.js";
 import { createSequentialSqlHarness, normalizeSql, resolverFor } from "./sql_test_helpers.js";
 
@@ -46,61 +45,6 @@ describe("live admin users repository", () => {
       "FROM users WHERE email = ? LIMIT 1",
     );
     expect(harness.calls[1]?.values).toEqual(["user@example.com"]);
-  });
-
-  it("creates a normalized user with the Python INSERT and RETURNING contract", async () => {
-    const harness = createSequentialSqlHarness([[], [], [userRow]]);
-    Object.assign(harness.sql, { begin: async (fn: (sql: LivePostgresSql) => Promise<unknown>) => fn(harness.sql) });
-    const repository = createLiveAdminUsersRepository({
-      sqlResolver: resolverFor(harness.sql),
-    });
-
-    await expect(repository.createUser({
-      email: " User@Example.COM ",
-      displayName: "  User  ",
-      isAdmin: false,
-      createdBy: " Admin@Example.COM ",
-    })).resolves.toMatchObject({ email: "user@example.com" });
-
-    const sql = normalizeSql(harness.calls[2]?.text);
-    expect(sql).toContain(
-      "INSERT INTO users (email, display_name, is_admin, created_by)",
-    );
-    expect(sql).toContain("VALUES ( ?, ?, ?, ? )");
-    expect(sql).toContain(
-      "RETURNING id, email, display_name, is_admin, created_at, created_by",
-    );
-    expect(harness.calls[2]?.values).toEqual([
-      "user@example.com",
-      "User",
-      false,
-      "admin@example.com",
-    ]);
-  });
-
-  it("maps Postgres duplicate email to the Python validation error", async () => {
-    const error = Object.assign(new Error("duplicate key"), { code: "23505" });
-    const sql = vi.fn(async (strings: TemplateStringsArray) => {
-      if (strings.join('').includes('INSERT INTO users')) throw error;
-      return [];
-    }) as unknown as LivePostgresSql;
-    Object.assign(sql, { begin: async (fn: (tx: LivePostgresSql) => Promise<unknown>) => fn(sql) });
-    const repository = createLiveAdminUsersRepository({
-      sqlResolver: resolverFor(sql),
-    });
-
-    await expect(repository.createUser({
-      email: "user@example.com",
-      isAdmin: false,
-      createdBy: "admin@example.com",
-    })).rejects.toEqual(
-      expect.objectContaining({
-        name: "AdminUsersRouteError",
-        code: "USER_VALIDATION",
-        message: "User already exists",
-        statusCode: 400,
-      }),
-    );
   });
 
   it("updates only supplied fields while preserving the existing Python row", async () => {

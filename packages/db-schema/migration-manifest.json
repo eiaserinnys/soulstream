@@ -104,6 +104,10 @@
     {
       "id": "026_oidc_callback_origin.sql",
       "sha256": "6f97de4c43dbee00ca5d7583a1241f8fc7cd594a032ae20bbe45a4e141522f20"
+    },
+    {
+      "id": "027_invitations.sql",
+      "sha256": "a9b399478c98120418f9e05194ec7b2e691c20f49c3b2517d59597bd2a81f3ea"
     }
   ]
 }

@@ -437,8 +437,7 @@
     "previousDay": "前の日",
     "nextDay": "次の日",
     "admin": "管理者",
-    "deleteUser": "ユーザーを削除",
-    "emailRequired": "メールアドレスを入力してください。"
+    "deleteUser": "ユーザーを削除"
   },
   "agentInstructions": {
     "atomNodeLabel": "Atom ノード UUID",

@@ -19,7 +19,6 @@ export type LiveAdminUsersRepository = DashboardUserRepository & Pick<
   AdminUsersRouteProvider,
   | "roleSql"
   | "listUsers"
-  | "createUser"
   | "updateUser"
   | "deleteUser"
   | "canRemoveAdmin"
@@ -32,6 +31,7 @@ export type CreateLiveAdminUsersRepositoryOptions = {
 };
 
 export type CreateLiveAdminUsersRouteProviderOptions = {
+  readonly checkEnable?: (email: string) => Promise<void>;
   readonly repository: LiveAdminUsersRepository;
   readonly currentEmail: AdminUsersRouteProvider["currentEmail"];
   readonly isAdminEmail: AdminUsersRouteProvider["isAdminEmail"];
@@ -69,37 +69,6 @@ export function createLiveAdminUsersRepository(
         ORDER BY email
       `;
       return rows.map(adminUserFromRow);
-    },
-    async createUser(input) {
-      try {
-        const sql = await options.sqlResolver.resolveSql();
-        if (!sql.begin) throw new Error("Database transactions are required");
-        const rows = await sql.begin(async tx => {
-          await tx`SELECT pg_advisory_xact_lock(hashtext('user_email_rename'))`;
-          const aliases = await tx`SELECT email FROM user_email_aliases WHERE email = ${normalizeEmailOrEmpty(input.email)}`;
-          if (aliases.length) throw new AdminUsersRouteError("USER_VALIDATION", "User already exists", 400);
-          return await tx`
-          INSERT INTO users (email, display_name, is_admin, created_by)
-          VALUES (
-            ${normalizeEmailOrEmpty(input.email)},
-            ${cleanDisplayName(input.displayName)},
-            ${input.isAdmin},
-            ${normalizeEmailOrEmpty(input.createdBy)}
-          )
-          RETURNING id, email, display_name, is_admin, created_at, created_by
-        `;
-        });
-        return requiredAdminUser(rows[0], "user create did not return a row");
-      } catch (error) {
-        if (postgresErrorCode(error) === "23505") {
-          throw new AdminUsersRouteError(
-            "USER_VALIDATION",
-            "User already exists",
-            400,
-          );
-        }
-        throw error;
-      }
     },
     async updateUser(email, update) {
       const existing = await findAdminUser(email);
@@ -170,8 +139,12 @@ export function createLiveAdminUsersRouteProvider(
     isAdminEmail: options.isAdminEmail,
     listUsers: options.repository.listUsers,
     listFolders: options.listFolders,
-    createUser: options.repository.createUser,
-    updateUser: options.repository.updateUser,
+    async updateUser(email, update) {
+      if (update.disabled === false && (await options.repository.findUserByEmail(email))?.disabled) {
+        await options.checkEnable?.(normalizeEmailOrEmpty(email));
+      }
+      return options.repository.updateUser(email, update);
+    },
     deleteUser: options.repository.deleteUser,
     canRemoveAdmin: options.repository.canRemoveAdmin,
     getSessionReviewPolicy: options.repository.getSessionReviewPolicy,
@@ -199,7 +172,6 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
       return user ? await withState(user) : null;
     },
     async listUsers() { return await Promise.all((await base.listUsers()).map(withState)); },
-    async createUser(input) { return await withState(await base.createUser(input)); },
     async updateUser(email, update) {
       const { disabled, ...other } = update;
       const user = await base.updateUser(email, other);
@@ -226,14 +198,6 @@ function adminUserFromRow(row: Record<string, unknown>): AdminDashboardUser {
   };
 }
 
-
-function requiredAdminUser(
-  row: Record<string, unknown> | undefined,
-  message: string,
-): AdminDashboardUser {
-  if (row === undefined) throw new Error(message);
-  return adminUserFromRow(row);
-}
 
 function cleanDisplayName(value: string | null | undefined): string | null {
   if (value === null || value === undefined) return null;

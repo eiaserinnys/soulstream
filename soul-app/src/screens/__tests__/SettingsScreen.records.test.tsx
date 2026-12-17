@@ -125,18 +125,10 @@ test('세션 대상 행을 누르면 설정을 닫고 링크를 열며, card 대
   expect(mockOpenLink).toHaveBeenCalledWith('/?session=sample-session-0001');
 });
 
-test('사용자 새로 만들기와 편집의 요청 본문, 관리자 켜기의 역할 잠금, 서버 detail 표시', async () => {
-  routes['POST /api/admin/users'] = () => ({ status: 201, body: { user: { id: 'new-user' } } });
+test('사용자 편집의 요청 본문, 관리자 켜기의 역할 잠금, 서버 detail 표시', async () => {
   routes['PUT /api/admin/role-assignments'] = () => ({ body: {success:true} });
   const screen = await open('users');
-  await press(screen, 'user-add');
-  await type(screen, 'user-email', 'new.sample@example.com');
-  await press(screen, 'user-role-role-b');
-  await save(screen);
-  expect(sent('POST /api/admin/users')[0].body).toEqual({ email: 'new.sample@example.com', displayName: null, isAdmin: false });
-  expect(sent('PUT /api/admin/role-assignments')[0].body).toEqual({ principalKind:'user',principalId:'new-user',roleIds:['role-b'] });
-  expect(sent('GET /api/admin/users').length).toBeGreaterThan(1);
-
+  expect(sent("POST /api/admin/users")).toHaveLength(0);
   const path = `PATCH /api/admin/users/${encodeURIComponent('sample.user@example.com')}`;
   routes[path] = () => ({ status: 400, body: { detail: 'At least one admin user is required' } });
   expect(screen.queryByTestId('user-email')).toBeNull();
@@ -146,7 +138,7 @@ test('사용자 새로 만들기와 편집의 요청 본문, 관리자 켜기의
   await press(screen, 'user-role-role-b');
   await save(screen);
   expect(sent(path)[0].body).toEqual({ displayName: 'Sample User', isAdmin: true });
-  expect(sent('PUT /api/admin/role-assignments')).toHaveLength(1);
+  expect(sent('PUT /api/admin/role-assignments')).toHaveLength(0);
   expect(within(screen.getByTestId('user-editor-result')).getByText('At least one admin user is required')).toBeTruthy();
 });
 

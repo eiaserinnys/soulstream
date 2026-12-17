@@ -2,7 +2,7 @@ import type { DialogueId } from "./dialogues-inventory";
 
 /** Shape groups, preserving each live variant once. */
 export const webDialogueGroups: { id: string; title: string; ids: DialogueId[] }[] = [
-  { id: "create", title: "생성", ids: ["project-create", "project-create-child", "folder-create", "card-create", "new-session", "succession", "user-create"] },
+  { id: "create", title: "생성", ids: ["project-create", "project-create-child", "folder-create", "card-create", "new-session", "succession"] },
   { id: "rename", title: "이름 변경", ids: ["session-rename"] },
   { id: "move", title: "이동과 선택", ids: ["parent-move", "session-move", "document-move", "search"] },
   { id: "delete", title: "삭제와 확인", ids: ["archive-nav", "archive-detail", "archive-board", "session-delete", "sessions-delete", "document-delete", "continue-error"] },

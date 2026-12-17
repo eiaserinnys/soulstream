@@ -1,3 +1,4 @@
+import { invitations } from "../src/auth/invitations.js";
 import { createSign, generateKeyPairSync } from "node:crypto";
 import Fastify from "fastify";
 import { customFetch } from "openid-client";
@@ -53,7 +54,8 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
     };
     const jwt = { issueToken: async ({ email }: { email: string }) => `token:${email}`, verifyToken: async () => null };
     const app = Fastify();
-    registerOidcRoutes(app, { providers, identities, emails: createUserEmailRepository(resolver), resolveUser: async request => request.headers.cookie?.includes('actor=second') ? { email: 'second@example.com', uid: String(second!.id) } : request.headers.cookie?.includes('actor=alice') ? { email: 'alice@example.com', uid: String(alice!.id) } : null, jwt, publicOrigin: async () => "https://soul.example", clientOptions: { [customFetch]: fetcher }, admin: { currentEmail: () => "admin@example.com", isAdminEmail: () => true } });
+    const invites = invitations(resolver, { enabled: async () => false }, async () => false);
+    registerOidcRoutes(app, { invitations: invites, providers, identities, emails: createUserEmailRepository(resolver), resolveUser: async request => request.headers.cookie?.includes('actor=second') ? { email: 'second@example.com', uid: String(second!.id) } : request.headers.cookie?.includes('actor=alice') ? { email: 'alice@example.com', uid: String(alice!.id) } : null, jwt, publicOrigin: async () => "https://soul.example", clientOptions: { [customFetch]: fetcher }, admin: { currentEmail: () => "admin@example.com", isAdminEmail: () => true } });
     try {
       const listed = await app.inject({ url: "/api/admin/oidc-providers", headers: { host: "alias.example" } });
       const callback = listed.json().providers.find((entry: { id: string }) => entry.id === provider.id).callbackUrl;
@@ -95,6 +97,17 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
       expect((await providers.getCredentials(provider.id))?.callbackOrigin).toBe("https://login.example");
       const start = await app.inject({ url: `/api/auth/oidc/${provider.id}/start`, headers: { host: "login.example", "x-forwarded-proto": "https" } });
       expect(new URL(String(start.headers.location)).searchParams.get("redirect_uri")).toBe(custom.json().callbackUrl);
+      const {token} = await invites.create("alice@example.com","unknown@example.com");
+      const redirect = await app.inject({url: `/api/auth/oidc/${provider.id}/start?invitation=${token}`, headers:{host:"soul.example","x-forwarded-proto":"https"}});
+      const next = new URL(String(redirect.headers.location));
+      expect(next.origin).toBe("https://login.example");
+      const headers = {host:next.host,"x-forwarded-proto":"https"};
+      const begin = await app.inject({url:next.pathname+next.search,headers});
+      const state = new URL(String(begin.headers.location)).searchParams.get("state");
+      const cookie = (begin.headers["set-cookie"] as string[]).map(value=>value.split(";")[0]).join("; ");
+      const finish = await app.inject({url:`/api/auth/oidc/${provider.id}/callback?code=unknown&state=${state}`,headers:{...headers,cookie}});
+      expect(String(finish.headers["set-cookie"])).toContain("token:unknown@example.com");
+      expect(await db.sql`SELECT a.id FROM role_assignments a JOIN users u ON a.principal_id=u.id WHERE u.email='unknown@example.com'`).toHaveLength(0);
     } finally { await app.close(); }
   });
 });

@@ -28,6 +28,7 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [legacy, setLegacy] = useState(false);
   const [passwordEnabled, setPasswordEnabled] = useState<boolean | null>(null);
   const [passwordConfigured, setPasswordConfigured] = useState<boolean | null>(null);
   const [passwordSaving, setPasswordSaving] = useState(false);
@@ -37,8 +38,9 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
     try {
       const response = await request("/api/admin/auth/password-login", { credentials: "same-origin" });
       if (!response.ok) throw new Error();
-      const { password_login_enabled: value, password_configured: configured } = await response.json();
+      const { legacyServiceAccess, password_login_enabled: value, password_configured: configured } = await response.json();
       if (typeof value !== "boolean" || typeof configured !== "boolean") throw new Error();
+      setLegacy(legacyServiceAccess === true);
       setPasswordEnabled(value);
       setPasswordConfigured(configured);
       setPasswordError(null);
@@ -134,6 +136,8 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
   };
   const callbackUrl = form ? previewCallbackUrl(form, defaultCallbackOrigin) : "";
   return <div className="flex min-h-[420px] flex-col gap-3">
+    <p className="text-sm text-muted-foreground">{t("admin.users.tailscale")} · {t("admin.users.single")}</p>
+    {isAdmin && legacy && <p role="status" className="rounded-floor border border-border p-3 text-sm">{t("admin.users.legacy")}</p>}
     {userEmail && <section className="space-y-3" aria-label={t("auth.account.title")}>
       <h3 className="text-sm font-semibold">{t("auth.account.title")}</h3>
       <form onSubmit={event => void changeEmail(event)} className="space-y-2">

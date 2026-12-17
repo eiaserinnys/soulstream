@@ -87,7 +87,7 @@ interface ConfigModalProps {
   initialPersistentSessionId?: string | null;
   /** 설정창에서 영구 세션을 저장한 뒤 저장값을 받는다(PAS 창이 새로 읽지 않고 반영한다). */
   onPersistentSessionSaved?(session: import("../lib/persistent-sessions").PersistentSession): void;
-  userEditor?: "create" | "edit";
+  userEditor?: "edit";
   api?: ConfigModalApi;
   open: boolean;
   onOpenChange: (open: boolean) => void;

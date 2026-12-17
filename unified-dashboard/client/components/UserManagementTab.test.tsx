@@ -47,3 +47,16 @@ it("조회가 성공했고 사용자가 없으면 빈 목록 문구를 보인다
     host.remove();
   }
 });
+
+it.each([true,false])("offers invitations without direct account creation, legacy=%s", async legacy => {
+  const request = async (input: RequestInfo | URL) => Response.json(String(input).endsWith("/invitations")
+    ? {legacyServiceAccess:legacy,invitations:[]} : USERS);
+  const {container,root} = createDomView();
+  try {
+    await act(async()=>root.render(<UserManagementTab request={request}/>));
+    await settle();
+    expect(container.textContent?.includes("LEGACY_SERVICE_ACCESS")).toBe(legacy);
+    expect(Array.from(container.querySelectorAll("button")).some(b=>b.textContent==="추가")).toBe(false);
+    expect(container.querySelector<HTMLButtonElement>('form button[type="submit"]')?.disabled).toBe(legacy);
+  } finally {await act(async()=>root.unmount());container.remove();}
+});

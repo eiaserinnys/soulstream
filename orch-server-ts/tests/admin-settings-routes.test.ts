@@ -135,7 +135,6 @@ function makeProvider(
     isAdminEmail: vi.fn(async () => true),
     listUsers: vi.fn(async () => []),
     listFolders: vi.fn(async () => []),
-    createUser: vi.fn(),
     updateUser: vi.fn(),
     deleteUser: vi.fn(),
     canRemoveAdmin: vi.fn(async () => true),

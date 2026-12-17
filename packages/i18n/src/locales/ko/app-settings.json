@@ -437,8 +437,7 @@
     "previousDay": "이전 날",
     "nextDay": "다음 날",
     "admin": "관리자",
-    "deleteUser": "사용자 삭제",
-    "emailRequired": "이메일을 입력해 주세요."
+    "deleteUser": "사용자 삭제"
   },
   "agentInstructions": {
     "atomNodeLabel": "Atom 노드 UUID",

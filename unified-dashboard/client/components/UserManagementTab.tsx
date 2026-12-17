@@ -1,8 +1,9 @@
+import { Invitations } from "./Invitations";
 import {RolesAndGroups,saveAssignments,type Catalog} from "./RolesAndGroups";
 import { useTranslation } from "react-i18next";
 import { adminTranslation, type AdminTranslate } from "./config/admin-translation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Edit, Plus, Trash2 } from "lucide-react";
+import { Edit, Trash2 } from "lucide-react";
 import { V3ErrorNotice } from "../v3/V3ErrorNotice";
 import {
   Badge,
@@ -66,7 +67,7 @@ const EMPTY_FORM: UserFormState = {
   roleIds: [],
 };
 
-export function UserManagementTab({ request = fetch, initialEditor }: { initialEditor?: "create" | "edit"; request?: typeof fetch } = {}) {
+export function UserManagementTab({ request = fetch, initialEditor }: { initialEditor?: "edit"; request?: typeof fetch } = {}) {
   const { t } = useTranslation();
   const initializedEditor = useRef(false);
   const saveInFlight = useRef(false);
@@ -109,13 +110,6 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
     void load();
   }, []);
 
-  const openCreate = () => {
-    setEditorError(null);
-    setEditingEmail(null);
-    setForm(EMPTY_FORM);
-    setEditorOpen(true);
-  };
-
   const openEdit = (user: DashboardUser) => {
     setEditorError(null);
     setEditingEmail(user.email);
@@ -129,10 +123,10 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
     setEditorOpen(true);
   };
 
-  useEffect(() => { if (!initialEditor || loading || initializedEditor.current || (initialEditor === "edit" && !users[0])) return; initializedEditor.current=true; if (initialEditor === "create") openCreate(); else if (users[0]) openEdit(users[0]); }, [initialEditor, loading, users]);
+  useEffect(() => { if (!initialEditor || loading || initializedEditor.current || (initialEditor === "edit" && !users[0])) return; initializedEditor.current=true; if (users[0]) openEdit(users[0]); }, [initialEditor, loading, users]);
 
   const save = async () => {
-    if (saveInFlight.current || !form.email.trim()) return;
+    if (!editingEmail || saveInFlight.current || !form.email.trim()) return;
     saveInFlight.current = true;
     setSaving(true);
     setEditorError(null);
@@ -143,19 +137,17 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
         isAdmin: form.isAdmin,
 
       };
-      const url = editingEmail
-        ? `/api/admin/users/${encodeURIComponent(editingEmail)}`
-        : "/api/admin/users";
+      const url = `/api/admin/users/${encodeURIComponent(editingEmail)}`;
       const res = await request(url, {
-        method: editingEmail ? "PATCH" : "POST",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify(editingEmail ? {
+        body: JSON.stringify({
           displayName: body.displayName,
           isAdmin: body.isAdmin,
           disabled: form.disabled,
 
-        } : body),
+        }),
       });
       if (!res.ok) throw new Error(await readError(res));
       const {user}=await res.json();
@@ -167,7 +159,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
       setEditorOpen(false);
       await load();
     } catch (err) {
-      setEditorError(err instanceof Error ? err.message : t("admin.users.saveError"));
+      setEditorError(err instanceof Error ? (err.message === "LEGACY_SERVICE_ACCESS_ENABLED" ? t("admin.users.legacy") : err.message) : t("admin.users.saveError"));
     } finally {
       saveInFlight.current = false;
       setSaving(false);
@@ -204,12 +196,9 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
           <h3 className="text-sm font-semibold">{t("admin.users.title")}</h3>
           <p className="text-xs text-muted-foreground">{t("admin.users.description")}</p>
         </div>
-        <Button size="sm" className="gap-1.5" onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          {t("admin.users.add")}
-        </Button>
       </div>
 
+      <Invitations request={request} />
       <RolesAndGroups catalog={catalog} folders={folders} users={users} request={request} reload={load}/>
       {error && (
         <div data-v3-selectable-content="true" className="rounded-floor border border-accent-red/40 bg-accent-red/10 px-3 py-2 text-sm text-destructive-foreground">
@@ -280,7 +269,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
       <Dialog open={editorOpen} onOpenChange={(next) => { if (!saveInFlight.current) setEditorOpen(next); }}>
         <DialogPopup className="approved-dialog max-w-xl" closeProps={{ disabled: saving }}>
           <DialogHeader>
-            <DialogTitle>{editingEmail ? t("admin.users.edit") : t("admin.users.create")}</DialogTitle>
+            <DialogTitle>{t("admin.users.edit")}</DialogTitle>
             <DialogDescription>{t("admin.users.editorDescription")}</DialogDescription>
           </DialogHeader>
           <DialogPanel>
