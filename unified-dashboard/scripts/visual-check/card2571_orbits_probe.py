@@ -29,6 +29,7 @@ BLOCK_ROLE = "막힘"
 BLOCKED_COUNT = 2
 FULL_NAME = "사슬 F 세션"
 ALLOW = [
+    {"rule": "pill-shape", "selector": ".ci-left-toggle", "why": "대상 밖 기존 결함: 목록 접기 단추의 기존 각진 모서리"},
     {"rule": "pill-shape", "selector": ".constellation-hud .lbl", "why": "HUD 이름표의 곡률 0은 기존 HUD/스킨 CSS 값이고 이 단위는 궤도 띠·세션 계층·보류 거름만 바꾼다. 대상 밖 기존 결함."},
     {"rule": "pill-shape", "selector": "[data-testid=ci-toolstrip] button", "why": "상단 도구 띠의 아이콘 단추는 공용 DashboardIconCap의 둥근 사각 스타일이다. 대상 밖 기존 결함."},
     {"rule": "pill-shape", "selector": ".v3-card-stream-chip", "why": "오른쪽 카드 상세의 상태 칩 곡률은 공용 v3-card-stream-chip 스타일이다. 대상 밖 기존 결함."},

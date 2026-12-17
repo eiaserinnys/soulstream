@@ -53,6 +53,7 @@ export class Hud implements HudState {
   sensorView = "";
   sensorBounds = "";
   priorView = "";
+  private resizeFocus: HTMLElement | null = null;
   protectRoutes = 0;
   flightProgress: number | null = null;
   models: SystemModel[] = [];
@@ -302,6 +303,7 @@ export class Hud implements HudState {
   }
 
   removeOrbits(): void {
+    this.resizeFocus = null;
     for (const cleanup of this.orbitCleanups) cleanup();
     this.orbitCleanups = [];
     for (const a of this.orbits) {
@@ -369,7 +371,15 @@ export class Hud implements HudState {
   }
 
   annotate(obstacles: { x: number; y: number; rx: number; ry: number }[]): void {
+    if (this.priorView !== `${this.width},${this.height}`) {
+      this.resizeFocus = this.orbits.find(a => a.b === document.activeElement)?.b ?? null;
+    }
     annotateHud(this, obstacles.map((o) => ({ ...o, opaque: true })));
+    const focus = this.resizeFocus;
+    if (focus && (document.activeElement !== document.body || this.orbits.some(a => !a.b.hidden))) {
+      this.resizeFocus = null;
+      if (document.activeElement === document.body && focus.isConnected && !focus.hidden) focus.focus({ preventScroll: true });
+    }
   }
 
   arrange(obstacles: { x: number; y: number; rx: number; ry: number }[]): void {
