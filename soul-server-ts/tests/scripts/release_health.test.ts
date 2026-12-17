@@ -6,6 +6,7 @@ const mcpClient = vi.hoisted(() => ({
   listTools: vi.fn(async () => ({ tools: [
     { name: "get_folder" },
     { name: "list_cards" },
+    { name: "reflect_brief" },
   ] })),
   callTool: vi.fn(async () => ({ isError: false })),
   close: vi.fn(async () => undefined),
@@ -73,18 +74,31 @@ describe("release health contract", () => {
     });
   });
 
-  it("reads turn items when no folder is supplied", async () => {
+  it("reads the local worker brief when no folder is supplied", async () => {
     mcpClient.callTool.mockClear();
 
     await expect(readMcpHealth({
       url: new URL("http://127.0.0.1:4205/mcp"),
       token: "token",
       folderId: null,
-    })).resolves.toEqual({ ping: "ok", tool: "list_cards", folder_id: null });
+    })).resolves.toEqual({ ping: "ok", tool: "reflect_brief", folder_id: null });
     expect(mcpClient.callTool).toHaveBeenCalledWith({
-      name: "list_cards",
+      name: "reflect_brief",
       arguments: {},
     });
+  });
+
+  it("fails when the local worker brief tool is unavailable", async () => {
+    mcpClient.listTools.mockResolvedValueOnce({ tools: [
+      { name: "get_folder" },
+      { name: "list_cards" },
+    ] });
+
+    await expect(readMcpHealth({
+      url: new URL("http://127.0.0.1:4205/mcp"),
+      token: "token",
+      folderId: null,
+    })).rejects.toThrow("MCP canonical folder read tools are unavailable");
   });
 
   it("requires an explicit standalone or cluster scope", async () => {
@@ -99,7 +113,7 @@ describe("release health contract", () => {
   it("keeps standalone health local and does not require upstream registration", async () => {
     const fetchImpl = vi.fn(healthyFetch);
     const nodeRead = vi.fn();
-    const mcpRead = vi.fn(async () => ({ ping: "ok", tool: "list_cards" }));
+    const mcpRead = vi.fn(async () => ({ ping: "ok", tool: "reflect_brief" }));
     const standaloneEnv = { ...env };
     delete (standaloneEnv as Partial<typeof env>).SOULSTREAM_UPSTREAM_URL;
     delete (standaloneEnv as Partial<typeof env>).SOULSTREAM_NODE_ID;
@@ -148,9 +162,9 @@ describe("release health contract", () => {
     expect(report).not.toHaveProperty("data");
   });
 
-  it("uses the turn-item read when no deployment-specific folder is configured", async () => {
+  it("uses the local brief read when no deployment-specific folder is configured", async () => {
     const fetchImpl = vi.fn(healthyFetch);
-    const mcpRead = vi.fn(async () => ({ ping: "ok", tool: "list_cards" }));
+    const mcpRead = vi.fn(async () => ({ ping: "ok", tool: "reflect_brief" }));
 
     const report = await verifyReleaseHealth({
       scope: "cluster",
