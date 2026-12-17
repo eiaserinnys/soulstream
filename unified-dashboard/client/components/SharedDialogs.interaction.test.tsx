@@ -26,6 +26,20 @@ function button(label: string) {
   expect(found).toBeTruthy();
   return found!;
 }
+function editUserButton() {
+  const opener = document.querySelector<HTMLButtonElement>('button[title="Edit user"]');
+  expect(opener).toBeTruthy();
+  return opener!;
+}
+
+const user = { id: "u1", email: "person@example.test", isAdmin: false, roleIds: [] };
+
+function userSettingsResponse(url: RequestInfo | URL) {
+  return Response.json(url === "/api/admin/invitations"
+    ? { invitations: [], legacyServiceAccess: false }
+    : { users: [user], folders: [{ id: "f1", name: "첫 폴더" }] });
+}
+
 async function click(label: string) { await act(async () => button(label).click()); }
 async function input(el: HTMLInputElement, value: string) {
   await typeInto(el, value);
@@ -82,27 +96,29 @@ it("keeps user form errors inside the dialog and refreshes only after one succes
       writes++;
       return writes === 1 ? pending.promise : new Response("{}", { status: 200 });
     }
-    return new Response(JSON.stringify({ users: [], folders: [{ id: "f1", name: "첫 폴더" }] }));
+    return userSettingsResponse(_url);
   });
   await render(<UserManagementTab request={request} />);
-  await click("추가");
-  const email = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
-  expect(document.activeElement).toBe(email);
+  const opener = editUserButton();
+  opener.focus();
+  await act(async () => opener.click());
+  const name = document.querySelector<HTMLInputElement>('[role="dialog"] input:not(:disabled)')!;
+  expect(document.activeElement).toBe(name);
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain("직접 할당된 역할");
-  await input(email, "person@example.test");
+  await input(name, "Updated name");
   await act(async () => { button("저장").click(); button("저장").click(); });
   expect(writes).toBe(1);
-  expect(email.disabled).toBe(true);
+  expect(name.disabled).toBe(true);
   await click("취소");
   await click("닫기");
   await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   await act(async () => pending.resolve(new Response(JSON.stringify({ detail: "이미 등록된 이메일입니다" }), { status: 409 })));
   expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain("이미 등록된 이메일");
-  expect(email.value).toBe("person@example.test");
+  expect(name.value).toBe("Updated name");
   await click("저장");
   expect(writes).toBe(2);
-  expect(request.mock.calls.filter(([, init]) => !init?.method)).toHaveLength(2);
+  expect(request.mock.calls.filter(([url, init]) => url === "/api/admin/users" && !init?.method)).toHaveLength(2);
 });
 
 it("shows the original session error in initially closed details", async () => {
@@ -158,13 +174,14 @@ it("renders the Japanese folder summary with details only when supplied", async 
   expect(document.querySelector('[role="alert"] pre')?.textContent).toBe("HTTP 503");
 });
 
-it("returns focus to Add user after Escape", async () => {
-  await render(<UserManagementTab request={vi.fn(async () => Response.json({ users: [], folders: [] }))} />);
-  const add = button("추가");
-  add.focus();
-  await click("추가");
+it("returns focus to Edit user after Escape", async () => {
+  await render(<UserManagementTab request={vi.fn(async (url) => userSettingsResponse(url))} />);
+  const opener = editUserButton();
+  opener.focus();
+  await act(async () => opener.click());
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   await act(async () => {
     document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
-  await vi.waitFor(() => expect(document.activeElement).toBe(add));
+  await vi.waitFor(() => expect(document.activeElement).toBe(opener));
 });

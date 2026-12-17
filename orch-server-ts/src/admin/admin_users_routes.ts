@@ -1,3 +1,4 @@
+import { PasswordLoginEnabledError } from "../settings/password_login_settings.js";
 import {registerRoleRoutes,roleCatalog,roleRequirements} from "./role_routes.js";
 import type {LivePostgresSql} from "../runtime/live_db_sql.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -248,6 +249,9 @@ function sendProviderError(
   fallbackStatusCode: number,
 ): FastifyReply {
   if (error instanceof Error && error.message === "LEGACY_SERVICE_ACCESS_ENABLED") return reply.code(409).send({ code: error.message, detail: error.message });
+  if (error instanceof PasswordLoginEnabledError) {
+    return reply.code(fallbackStatusCode).send({ code: error.code, detail: error.message });
+  }
   if (error instanceof AdminUsersRouteError) {
     return reply.code(error.statusCode).send({ detail: error.message });
   }

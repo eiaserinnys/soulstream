@@ -367,8 +367,15 @@ describe("production create-session route", () => {
 
 async function createProductionHarness(mode: "on" | "off" = "off") {
   const sql = Object.assign(
-    vi.fn(async (strings: TemplateStringsArray) => strings.join(" ").includes("FROM users") ? [dashboardAdmin] : strings.join(" ").includes("FROM system_settings") && strings.join(" ").includes("model_catalog")
-      ? [{ value: catalog.snapshot(), version: 1 }] : []),
+    vi.fn(async (strings: TemplateStringsArray) => {
+      const query = strings.join(" ");
+      if (query.includes("AS people")) return [{ people: 1 }];
+      if (query.includes("FROM users")) return [dashboardAdmin];
+      if (query.includes("FROM system_settings") && query.includes("model_catalog")) {
+        return [{ value: catalog.snapshot(), version: 1 }];
+      }
+      return [];
+    }),
     {
       listen: vi.fn(),
       json: (value: unknown) => value,

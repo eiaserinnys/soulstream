@@ -45,7 +45,7 @@ export function Invitations({ request }: { request: typeof fetch }) {
             ? t("admin.users.legacy")
             : data.detail === "EXTERNAL_LOGIN_REQUIRED"
               ? t("admin.users.external")
-              : data.detail === "먼저 비밀번호 로그인을 꺼 주세요"
+              : data.code === "PASSWORD_LOGIN_ENABLED"
                 ? t("admin.users.passwordOff")
                 : data.detail === "EMAIL_IN_USE"
                   ? t("admin.users.inUse")
