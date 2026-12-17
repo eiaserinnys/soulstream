@@ -701,33 +701,91 @@ export function ClaudeAccountPoolReviewSample({ state, loading = false }: { stat
 }
 
 const pasGauges: UsageSummaryGauge[] = [
-  { id: "claude", label: "Claude", remainingPercent: 87, resetAt: 1_793_280_000 },
-  { id: "scoped", label: "Model A", remainingPercent: 82, resetAt: 1_793_280_000 },
-  { id: "codex", label: "Codex", remainingPercent: 64, resetAt: 1_793_280_000 },
+  { id: "claude", label: "Claude", remainingPercent: 87, resetAt: nowSeconds + 4 * DAY + 2 * HOUR },
+  { id: "scoped", label: "Model A", remainingPercent: 82, resetAt: nowSeconds + 3 * DAY + HOUR },
+  { id: "codex", label: "Codex", remainingPercent: 64, resetAt: nowSeconds + 5 * DAY },
 ];
 
+function pasAccounts(availableCount: number, now: number): ClaudeAccount[] {
+  const accounts: ClaudeAccount[] = [
+    {
+      id: "pas-primary",
+      source: "local",
+      email: "primary@example.com",
+      plan: "Max 20x",
+      enabled: true,
+      priority: 1,
+      auth_state: "ok",
+      usage: {
+        five_hour: null,
+        seven_day: { used_percent: 27, resets_at: isoIn(now + 4 * DAY + 2 * HOUR) },
+        scoped: [{ key: "model-a", label: "Model A", used_percent: 18, resets_at: isoIn(now + 3 * DAY + HOUR) }],
+      },
+      observed_at: isoIn(now),
+      blocked: null,
+      active_sessions: 1,
+    },
+    {
+      id: "pas-secondary",
+      source: "local",
+      email: "secondary@example.com",
+      plan: "Max 5x",
+      enabled: true,
+      priority: 2,
+      auth_state: "ok",
+      usage: {
+        five_hour: null,
+        seven_day: { used_percent: 62, resets_at: isoIn(now + 6 * DAY + 5 * HOUR) },
+        scoped: [],
+      },
+      observed_at: isoIn(now),
+      blocked: null,
+      active_sessions: 0,
+    },
+    {
+      id: "pas-long",
+      source: "local",
+      email: "operations.long.account.name@workspace.example.com",
+      plan: "Pro",
+      enabled: true,
+      priority: 3,
+      auth_state: "ok",
+      usage: { five_hour: null, seven_day: null, scoped: [] },
+      observed_at: isoIn(now),
+      blocked: null,
+      active_sessions: 0,
+    },
+  ];
+  return accounts.map((account, index) => index < availableCount
+    ? account
+    : { ...account, blocked: { until: isoIn(now + 3 * HOUR), scope: "all" } });
+}
+
 function pasNode(availableCount: number): UsageSummaryNode {
+  const now = Math.floor(Date.now() / 1000);
+  const accounts = pasAccounts(availableCount, now);
+  const available = Math.min(Math.max(availableCount, 0), accounts.length);
   const claude = {
     status: "auto" as const,
-    weeklyRemainingPercent: availableCount === 0 ? null : 87,
-    weeklyResetAt: availableCount === 0 ? null : 1_793_280_000,
+    weeklyRemainingPercent: available === 0 ? null : 73,
+    weeklyResetAt: available === 0 ? null : now + 4 * DAY + 2 * HOUR,
     shortRemainingPercent: null,
     shortResetAt: null,
     quotas: [],
     mode: "pool" as const,
-    accounts: [],
+    accounts,
     pool: {
-      available_count: availableCount,
-      total_count: 2,
-      best_weekly_remaining_percent: availableCount === 0 ? 0 : 87,
-      best_weekly_resets_at: "2026-10-29T14:00:00+09:00",
-      earliest_available_at: "2026-10-28T14:30:00+09:00",
+      available_count: available,
+      total_count: accounts.length,
+      best_weekly_remaining_percent: available === 0 ? 0 : 73,
+      best_weekly_resets_at: isoIn(now + 4 * DAY + 2 * HOUR),
+      earliest_available_at: isoIn(now + 3 * HOUR),
     },
     scoped_pools: {},
   };
   return {
     nodeId: "node-m",
-    fetchedAt: "2026-10-28T09:11:00+09:00",
+    fetchedAt: isoIn(now),
     stale: false,
     staleSince: null,
     providers: { claude, codex: null, antigravity: null, opencode_go: null },
