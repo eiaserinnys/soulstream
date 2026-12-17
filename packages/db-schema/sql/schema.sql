@@ -3380,6 +3380,7 @@ CREATE TABLE IF NOT EXISTS user_identities (
 );
 
 CREATE TABLE IF NOT EXISTS oidc_providers (
+    callback_origin TEXT,
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
     issuer TEXT NOT NULL UNIQUE,

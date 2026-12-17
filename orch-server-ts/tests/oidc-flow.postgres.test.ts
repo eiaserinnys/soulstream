@@ -86,6 +86,15 @@ describe("OIDC login against a mock issuer and PostgreSQL", () => {
       expect((await link('second', 'verified')).headers.location).toBe('/?account_link=in_use');
       expect((await link('second', 'explicit')).headers.location).toBe('/?account_link=success');
       expect((await db.sql`SELECT user_id FROM user_identities WHERE subject = 'explicit'`)[0]?.user_id).toBe(String(second!.id));
+      const custom = await app.inject({
+        method: "PATCH", url: `/api/admin/oidc-providers/${provider.id}`,
+        payload: { name: provider.name, issuer, clientId: provider.clientId, enabled: true, callbackOrigin: "https://login.example" },
+      });
+      expect(custom.statusCode).toBe(200);
+      expect(custom.json().callbackUrl).toBe(`https://login.example/api/auth/oidc/${provider.id}/callback`);
+      expect((await providers.getCredentials(provider.id))?.callbackOrigin).toBe("https://login.example");
+      const start = await app.inject({ url: `/api/auth/oidc/${provider.id}/start`, headers: { host: "login.example", "x-forwarded-proto": "https" } });
+      expect(new URL(String(start.headers.location)).searchParams.get("redirect_uri")).toBe(custom.json().callbackUrl);
     } finally { await app.close(); }
   });
 });
