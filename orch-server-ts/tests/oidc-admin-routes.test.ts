@@ -10,7 +10,7 @@ describe("OIDC provider administration", () => {
     const providers = {
       list: vi.fn(async () => [provider]),
       create: vi.fn(async (input: { id?: string }) => ({ ...provider, id: input.id ?? provider.id })),
-      update: vi.fn(async () => provider),
+      update: vi.fn(async (_id, input) => ({ ...provider, callbackOrigin: input.callbackOrigin })),
       getCredentials: vi.fn(async () => credentials),
       delete: vi.fn(async () => true),
     };
@@ -38,6 +38,10 @@ describe("OIDC provider administration", () => {
     const updated = await app.inject({ method: "PATCH", url: "/api/admin/oidc-providers/provider", headers: { authorization: "admin" }, payload: body });
     expect(updated.statusCode).toBe(200);
     expect(updated.body).not.toContain(secret);
+    const custom = await app.inject({ method: "PATCH", url: "/api/admin/oidc-providers/provider", headers: { authorization: "admin" }, payload: { ...body, callbackOrigin: "https://login.example" } });
+    expect(custom.json().callbackUrl).toBe("https://login.example/api/auth/oidc/provider/callback");
+    const invalid = await app.inject({ method: "PATCH", url: "/api/admin/oidc-providers/provider", headers: { authorization: "admin" }, payload: { ...body, callbackOrigin: "https://login.example/wrong" } });
+    expect(invalid.statusCode).toBe(400);
     await app.close();
   });
 });

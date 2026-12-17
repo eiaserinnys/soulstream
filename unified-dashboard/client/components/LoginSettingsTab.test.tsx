@@ -22,7 +22,7 @@ it("disables password login and explains when no password is configured", async 
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 
-it("shows a callback URL before credentials are entered and preserves it when saved", async () => {
+it("previews the custom callback before saving the provider", async () => {
   const id = "11111111-1111-4111-8111-111111111111";
   const callback = `https://soul.example/api/auth/oidc/${id}/callback`;
   const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -38,13 +38,16 @@ it("shows a callback URL before credentials are entered and preserves it when sa
     await act(async () => { add!.click(); await Promise.resolve(); });
     expect(document.querySelector('[data-testid="oidc-callback-url"]')?.textContent).toBe(callback);
     const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('#oidc-provider-form input:not([readonly])'));
-    for (const [input, value] of inputs.map((input, index) => [input, ["Example", "https://issuer.example", "client", "secret"][index]!] as const)) {
+    const values = ["Example", "https://issuer.example", "client", "secret", "https://login.example"];
+    for (const [index, input] of inputs.entries()) {
+      const value = values[index]!;
       await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
     }
+    expect(document.querySelector('[data-testid="oidc-callback-url"]')?.textContent).toBe(callback.replace("soul.example", "login.example"));
     await act(async () => document.querySelector<HTMLFormElement>("#oidc-provider-form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     const sent = JSON.parse(String(request.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body));
     expect(sent.id).toBe(id);
-    expect(sent.callbackUrl).toBe(callback);
+    expect(sent.callbackOrigin).toBe("https://login.example");
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 

@@ -575,7 +575,16 @@ for (const width of [1280, 1440, 390]) {
     expect(await issuer.getAttribute("title")).toContain("/v2.0");
     await capture(page, `oidc-provider-${width}`);
     await sample.locator("td button").first().click();
-    await expect(page.getByRole("dialog").locator('input[type="url"]')).toHaveValue(/login\.microsoftonline\.com/);
+    await expect(page.getByRole("dialog").locator('input[name="issuer"]')).toHaveValue(/login\.microsoftonline\.com/);
+    const domain = page.getByRole("dialog").locator('input[name="callbackOrigin"]');
+    await domain.fill("https://login.example");
+    await expect(page.getByTestId("oidc-callback-url")).toContainText("https://login.example/api/auth/oidc/");
+    if (width === 390) await page.setViewportSize({ width: 360, height: 820 });
+    await expect(domain).toHaveValue("https://login.example");
+    const dialog = page.getByRole("dialog");
+    expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    await page.clock.runFor(300);
+    await capture(page, `oidc-provider-callback-${width}`);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });

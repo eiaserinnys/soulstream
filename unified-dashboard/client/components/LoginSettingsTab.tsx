@@ -3,13 +3,25 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle, FrameLoading, Input, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@seosoyoung/soul-ui";
 
-type Provider = { id: string; name: string; issuer: string; clientId: string; enabled: boolean; callbackUrl: string };
-type Form = Provider & { clientSecret: string };
+type Provider = { id: string; name: string; issuer: string; clientId: string; enabled: boolean; callbackOrigin?: string | null; callbackUrl: string };
+type Form = Provider & { clientSecret: string; callbackOrigin: string };
+
+function previewCallbackUrl(form: Form, defaultOrigin: string): string {
+  try {
+    const requestedOrigin = form.callbackOrigin.trim();
+    const origin = new URL(requestedOrigin || defaultOrigin || new URL(form.callbackUrl).origin);
+    if (requestedOrigin && (origin.protocol !== "https:" || (requestedOrigin !== origin.origin && requestedOrigin !== origin.origin + "/"))) return "";
+    return new URL(new URL(form.callbackUrl).pathname, origin).href;
+  } catch {
+    return "";
+  }
+}
 
 export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, onEmailChanged }: { request?: typeof fetch; userEmail?: string; isAdmin?: boolean; onEmailChanged?: () => Promise<void> }) {
   const { t } = useTranslation();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [form, setForm] = useState<Form | null>(null);
+  const [defaultCallbackOrigin, setDefaultCallbackOrigin] = useState("");
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -63,6 +75,7 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
       if (isAdmin) {
         const rows = data.providers as Provider[];
         setProviders(rows);
+        setDefaultCallbackOrigin(data.defaultCallbackOrigin ?? "");
         setAvailableProviders(rows.filter(provider => provider.enabled));
       } else setAvailableProviders(data.oidcProviders ?? []);
     } catch (cause) { setLoadFailed(true); setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
@@ -90,9 +103,10 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
       const response = await request("/api/admin/oidc-providers/new", { credentials: "same-origin" });
       if (!response.ok) throw new Error(t("auth.providers.error"));
       const draft = await response.json();
+      setDefaultCallbackOrigin(draft.defaultCallbackOrigin ?? new URL(draft.callbackUrl).origin);
       setEditing(false);
       setCopied(false);
-      setForm({ id: draft.id, callbackUrl: draft.callbackUrl, name: "", issuer: "", clientId: "", clientSecret: "", enabled: true });
+      setForm({ id: draft.id, callbackUrl: draft.callbackUrl, callbackOrigin: "", name: "", issuer: "", clientId: "", clientSecret: "", enabled: true });
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
   };
   const save = async (event: FormEvent) => {
@@ -101,9 +115,9 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
     setSaving(true); setError(null);
     try {
       const response = await request(editing ? `/api/admin/oidc-providers/${encodeURIComponent(form.id)}` : "/api/admin/oidc-providers", {
-        method: editing ? "PATCH" : "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form),
+        method: editing ? "PATCH" : "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, callbackOrigin: form.callbackOrigin.trim() || null }),
       });
-      if (!response.ok) throw new Error(t("auth.providers.error"));
+      if (!response.ok) throw new Error(t(response.status === 409 ? "auth.providers.changeNeedsPassword" : "auth.providers.error"));
       setForm(null);
       await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
@@ -118,6 +132,7 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
       await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : t("auth.providers.error")); }
   };
+  const callbackUrl = form ? previewCallbackUrl(form, defaultCallbackOrigin) : "";
   return <div className="flex min-h-[420px] flex-col gap-3">
     {userEmail && <section className="space-y-3" aria-label={t("auth.account.title")}>
       <h3 className="text-sm font-semibold">{t("auth.account.title")}</h3>
@@ -136,18 +151,23 @@ export function LoginSettingsTab({ request = fetch, userEmail, isAdmin = true, o
     <div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">{t("auth.providers.title")}</h3><p className="text-xs text-muted-foreground">{t("auth.providers.description")}</p></div><Button size="sm" onClick={() => void create()}>{t("auth.providers.add")}</Button></div>
     {error && <div role="alert" className="text-sm text-destructive-foreground">{error}{loadFailed && <Button size="sm" variant="ghost" onClick={() => { setError(null); void load(); }}>{t("auth.providers.retry")}</Button>}</div>}
     <div className="rounded-floor border border-border"><Table className="table-auto"><TableHeader><TableRow><TableHead className="w-full sm:w-1/3">{t("auth.providers.name")}</TableHead><TableHead className="hidden sm:table-cell">{t("auth.providers.issuer")}</TableHead><TableHead className="hidden sm:table-cell">{t("auth.providers.enabled")}</TableHead><TableHead className="w-px" /></TableRow></TableHeader><TableBody>
-      {loading ? <TableRow><TableCell colSpan={4}><FrameLoading inline label={t("auth.providers.loading")} /></TableCell></TableRow> : loadFailed ? null : providers.length === 0 ? <TableRow><TableCell colSpan={4}>{t("auth.providers.empty")}</TableCell></TableRow> : providers.map(provider => <TableRow key={provider.id}><TableCell className="max-w-0"><span className="block truncate" title={provider.name}>{provider.name}</span><span className="block truncate text-muted-foreground sm:hidden" title={provider.issuer}>{provider.issuer}</span></TableCell><TableCell className="hidden max-w-0 truncate sm:table-cell" title={provider.issuer}>{provider.issuer}</TableCell><TableCell className="hidden sm:table-cell">{provider.enabled ? "✓" : "—"}</TableCell><TableCell className="whitespace-nowrap"><Button variant="ghost" size="sm" onClick={() => { setEditing(true); setCopied(false); setForm({ ...provider, clientSecret: "" }); }}>{t("auth.providers.edit")}</Button><Button variant="ghost" size="sm" onClick={() => void remove(provider)}>{t("auth.providers.delete")}</Button></TableCell></TableRow>)}
+      {loading ? <TableRow><TableCell colSpan={4}><FrameLoading inline label={t("auth.providers.loading")} /></TableCell></TableRow> : loadFailed ? null : providers.length === 0 ? <TableRow><TableCell colSpan={4}>{t("auth.providers.empty")}</TableCell></TableRow> : providers.map(provider => <TableRow key={provider.id}><TableCell className="max-w-0"><span className="block truncate" title={provider.name}>{provider.name}</span><span className="block truncate text-muted-foreground sm:hidden" title={provider.issuer}>{provider.issuer}</span></TableCell><TableCell className="hidden max-w-0 truncate sm:table-cell" title={provider.issuer}>{provider.issuer}</TableCell><TableCell className="hidden sm:table-cell">{provider.enabled ? "✓" : "—"}</TableCell><TableCell className="whitespace-nowrap"><Button variant="ghost" size="sm" onClick={() => { setEditing(true); setCopied(false); setForm({ ...provider, clientSecret: "", callbackOrigin: provider.callbackOrigin ?? "" }); }}>{t("auth.providers.edit")}</Button><Button variant="ghost" size="sm" onClick={() => void remove(provider)}>{t("auth.providers.delete")}</Button></TableCell></TableRow>)}
     </TableBody></Table></div>
     <DirectorySettings request={request} />
     <Dialog open={form !== null} onOpenChange={open => { if (!open && !saving) setForm(null); }}><DialogPopup className="approved-dialog max-w-xl"><DialogHeader><DialogTitle>{t(editing ? "auth.providers.edit" : "auth.providers.add")}</DialogTitle><DialogDescription>{t("auth.providers.description")}</DialogDescription></DialogHeader><DialogPanel>
       {form && <form id="oidc-provider-form" onSubmit={event => void save(event)} className="space-y-4">
         {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
-        {(["name", "issuer", "clientId", "clientSecret"] as const).map(field => <label key={field} className="block space-y-1.5"><span className="text-sm font-medium text-muted-foreground">{t(`auth.providers.${field}`)}</span><Input type={field === "clientSecret" ? "password" : field === "issuer" ? "url" : "text"} value={form[field]} required={field !== "clientSecret" || !editing} onChange={event => setForm({ ...form, [field]: event.target.value })} />{field === "clientSecret" && editing && <span className="text-xs text-muted-foreground">{t("auth.providers.secretHelp")}</span>}</label>)}
+        {(["name", "issuer", "clientId", "clientSecret"] as const).map(field => <label key={field} className="block space-y-1.5"><span className="text-sm font-medium text-muted-foreground">{t(`auth.providers.${field}`)}</span><Input name={field} type={field === "clientSecret" ? "password" : field === "issuer" ? "url" : "text"} value={form[field]} required={field !== "clientSecret" || !editing} onChange={event => setForm({ ...form, [field]: event.target.value })} />{field === "clientSecret" && editing && <span className="text-xs text-muted-foreground">{t("auth.providers.secretHelp")}</span>}</label>)}
         {form.issuer.startsWith("https://login.microsoftonline.com/") && <p className="text-xs text-muted-foreground">{t("auth.providers.entraHelp")}</p>}
-        <div className="space-y-1.5"><span className="text-sm font-medium text-muted-foreground">{t("auth.providers.callback")}</span><div className="flex items-start gap-2"><code data-testid="oidc-callback-url" className="min-w-0 flex-1 break-all rounded-floor border border-border px-3 py-2 text-sm" data-v3-selectable-content="true">{form.callbackUrl}</code><Button type="button" variant="outline" onClick={() => { void navigator.clipboard.writeText(form.callbackUrl).then(() => setCopied(true)).catch(() => setError(t("auth.providers.error"))); }}>{t(copied ? "auth.providers.copied" : "auth.providers.copy")}</Button></div></div>
+        <label className="block space-y-1.5">
+          <span className="text-sm font-medium text-muted-foreground">{t("auth.providers.callbackOrigin")}</span>
+          <Input name="callbackOrigin" type="url" placeholder={defaultCallbackOrigin} value={form.callbackOrigin} onChange={event => { setCopied(false); setForm({ ...form, callbackOrigin: event.target.value }); }} />
+          <span className="text-sm text-muted-foreground">{t("auth.providers.callbackOriginHelp")}</span>
+        </label>
+        <div className="space-y-1.5"><span className="text-sm font-medium text-muted-foreground">{t("auth.providers.callback")}</span><div className="flex items-start gap-2"><code data-testid="oidc-callback-url" className="min-w-0 flex-1 break-all rounded-floor border border-border px-3 py-2 text-sm" data-v3-selectable-content="true">{callbackUrl}</code><Button type="button" variant="outline" disabled={!callbackUrl} onClick={() => { void navigator.clipboard.writeText(callbackUrl).then(() => setCopied(true)).catch(() => setError(t("auth.providers.error"))); }}>{t(copied ? "auth.providers.copied" : "auth.providers.copy")}</Button></div></div>
         <label className="flex items-center gap-2"><Switch checked={form.enabled} onCheckedChange={enabled => setForm({ ...form, enabled })} />{t("auth.providers.enabled")}</label>
       </form>}
-    </DialogPanel><DialogFooter><Button variant="outline" onClick={() => setForm(null)} disabled={saving}>{t("auth.providers.cancel")}</Button><Button type="submit" form="oidc-provider-form" disabled={saving}>{t("auth.providers.save")}</Button></DialogFooter></DialogPopup></Dialog>
+    </DialogPanel><DialogFooter><Button variant="outline" onClick={() => setForm(null)} disabled={saving}>{t("auth.providers.cancel")}</Button><Button type="submit" form="oidc-provider-form" disabled={saving || !callbackUrl}>{t("auth.providers.save")}</Button></DialogFooter></DialogPopup></Dialog>
     </>}
   </div>;
 }
