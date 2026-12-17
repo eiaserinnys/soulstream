@@ -1,4 +1,4 @@
-import { Camera } from "./camera";
+import { Camera, overviewUnit } from "./camera";
 import { FailureNote, type FailureText } from "./failure";
 import { syncFx, updateFx, type StarFx } from "./fx";
 import { HORIZON } from "./glsl";
@@ -532,7 +532,11 @@ export class ConstellationEngine {
       return [view.centerOffsetX + (view.focal * dot(delta, view.basis[0]!)) / depth, view.originY - (view.focal * dot(delta, view.basis[1]!)) / depth, depth];
     };
     const lensPoint = project(ZERO);
-    const lens = { x: lensPoint[0]!, y: lensPoint[1]!, z: lensPoint[2]!, unit: lensPoint[2]! > 0 ? (view.focal * HORIZON) / lensPoint[2]! : 0 };
+    const lens = {
+      x: lensPoint[0]!, y: lensPoint[1]!, z: lensPoint[2]!,
+      unit: lensPoint[2]! > 0 ? (view.focal * HORIZON) / lensPoint[2]! : 0,
+      fullUnit: overviewUnit({ width, height, leftEdge, rightEdge }),
+    };
     this.points = this.world.map(project).map((point, i) => (
       i === pasIndex || (!this.pasSelected && i === this.selected) ? point : lensProject(lens, point)
     ));

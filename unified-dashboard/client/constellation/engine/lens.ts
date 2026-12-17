@@ -1,4 +1,4 @@
-import { clamp } from "./math";
+import { clamp, ease } from "./math";
 import type { ScreenPoint } from "./hud/instrument";
 
 export interface Lens {
@@ -6,6 +6,12 @@ export interface Lens {
   y: number;
   z: number;
   unit: number;
+}
+
+export const SHADOW_START = 2;
+
+export function rayActivation({ unit, fullUnit }: { unit: number; fullUnit: number }): number {
+  return ease((unit / fullUnit - 1.07) / (2.25 - 1.07));
 }
 
 export function lensStrength(depth: number, distance: number): number {

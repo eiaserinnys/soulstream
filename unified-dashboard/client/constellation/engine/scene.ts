@@ -33,6 +33,7 @@ export interface Lens {
   y: number;
   z: number;
   unit: number;
+  fullUnit: number;
 }
 
 export interface SceneFrame {

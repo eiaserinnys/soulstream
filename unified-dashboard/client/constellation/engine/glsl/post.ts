@@ -23,6 +23,8 @@ void main(){
 }`;
 
 export const FINISH_FRAGMENT = `in vec2 uv;uniform sampler2D bloom;uniform float pulse;
+uniform sampler2D rayMap;
+uniform float rayStrength;
 void main(){
  vec2 d=uv-.5-vec2(shift,shiftY)*.5;
  float band=floor(gl_FragCoord.y/(3.*density));
@@ -34,6 +36,7 @@ void main(){
  c.r=mix(c.r,texture(image,p+edge).r,.18+.47*pulse);
  c.b=mix(c.b,texture(image,p-edge).b,.18+.47*pulse);
  c+=texture(bloom,p).rgb*.35;
+ if(rayStrength>0.)c+=texture(rayMap,p).rgb*rayStrength;
  c*=1.13-.96*dot(d,d);
  c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
  float luma=dot(c,vec3(.2126,.7152,.0722));
