@@ -343,6 +343,7 @@ if (name === "run_command") {
   const command = typeof args.CommandLine === "string" ? args.CommandLine.trim() : "";
   const rule = deniedRule(policy.deniedCommands || [], command);
   if (rule) deny("disallowed_tools has " + rule.item);
+  if (policy.denyOnly) allow();
   const processKill = processKillDenial(command);
   if (processKill) deny(processKill);
   const broadSearch = broadSearchDenial(command);
@@ -351,7 +352,6 @@ if (name === "run_command") {
   if (inlinePython) deny(inlinePython);
   const detached = detachedExecutionDenial(command);
   if (detached) deny(detached);
-  if (policy.denyOnly) allow();
   if (isSubagent) allow();
   if (command === "") deny("missing command");
   const reason = commandDenial(policy.command, command);
