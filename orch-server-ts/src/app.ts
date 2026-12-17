@@ -22,6 +22,7 @@ import {
   type ExternalAccessPublicRouteOptions,
 } from "./external_access/public_link_routes.js";
 import { isExternalAccessRequestPath } from "./external_access/external_access_paths.js";
+import { registerMaintenanceRoutes, type MaintenanceRouteOptions } from "./maintenance/maintenance_routes.js";
 import { registerExternalEventsRoutes, type ExternalIngressConfig } from "./mcp/external_events_transport.js";
 import { registerMcpHostRoutes } from "./mcp/mcp_host_routes.js";
 import type { McpHostOptions } from "./mcp/types.js";
@@ -315,6 +316,7 @@ export type CreateAppOptions = {
   externalEvents?: import("./external_events/service.js").ExternalEventsService;
   mcpHostRoutes?: Omit<McpHostOptions, "recurringJobs" | "cluster"> & { cluster: Omit<McpHostOptions["cluster"], "logger"> } & Partial<Pick<McpHostOptions, "recurringJobs">>;
   persistenceHostRoutes?: PersistenceHostRouteOptions;
+  maintenanceRoutes?: MaintenanceRouteOptions;
   persistentContextRoutes?: PersistentContextHostRouteOptions;
   usageSummaryRoutes?: UsageSummaryRouteOptions;
   sessionStatisticsRoutes?: SessionStatisticsRouteOptions;
@@ -576,6 +578,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
       environment: options.config.environment,
     });
   }
+  registerMaintenanceRoutes(app, options.maintenanceRoutes);
   if (options.persistentContextRoutes !== undefined) {
     registerPersistentContextHostRoutes(app, {
       ...options.persistentContextRoutes,

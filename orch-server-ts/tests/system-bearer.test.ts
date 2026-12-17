@@ -20,11 +20,12 @@ it.each([true, false])("separates system, worker and paired credentials (configu
   });
   app.get("/api/cards", async () => ({}));
   app.get("/api/persistent-sessions", async () => ({}));
+  app.get("/api/nodes", async () => ({}));
   app.post("/api/sessions", async () => ({}));
   app.post("/api/mcp/host/:tool", async () => ({}));
   try {
-    for (const url of ["/api/cards", "/api/persistent-sessions", "/api/sessions", "/api/mcp/host/list_nodes"]) {
-      const method = url === "/api/cards" || url === "/api/persistent-sessions" ? "GET" : "POST";
+    for (const url of ["/api/cards", "/api/persistent-sessions", "/api/nodes", "/api/sessions", "/api/mcp/host/list_nodes"]) {
+      const method = url === "/api/cards" || url === "/api/persistent-sessions" || url === "/api/nodes" ? "GET" : "POST";
       for (const node of [true, false]) {
         const call = async (token: string, session = false) => (await app.inject({
           method, url, headers: {

@@ -49,6 +49,7 @@ export function classifyRouteFamily(path: string): RouteFamily {
     return "page_yjs";
   }
   if (path.startsWith("/api/cards")) return "control_plane";
+  if (path.startsWith("/api/maintenance/")) return "control_plane";
   if (path.startsWith("/api/folders/")) return "folder";
   if (path.startsWith("/api/sessions") || path.startsWith("/api/conversations/")) return "session";
   if (path.startsWith("/api/nodes/")) return "node_proxy";

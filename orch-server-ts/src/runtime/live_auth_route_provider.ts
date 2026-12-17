@@ -126,7 +126,7 @@ export function createLiveAuthTokenResolver(
     const snapshot = await options.configProvider.getConfig();
     const system = systemBearer(request, snapshot.system_bearer_token);
     if (system === "denied") return { ok: false, statusCode: 403, detail: "System token cannot act as a session" };
-    if (system && !["/api/health", "/api/nodes", "/api/internal/auth/password-status", "/api/usage/refresh"].includes(request.routeOptions?.url ?? "")) {
+    if (system && !["/api/health", "/api/internal/auth/password-status", "/api/usage/refresh"].includes(request.routeOptions?.url ?? "")) {
       return { ok: true };
     }
     const configuredBearer = optionalConfigString(snapshot, "auth_bearer_token");

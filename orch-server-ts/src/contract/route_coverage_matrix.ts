@@ -75,6 +75,7 @@ import { agentCharacterRouteAuthRequirements } from "../node/agent_character_rou
 import { contextBundleRouteAuthRequirements } from "../node/context_bundle_routes.js";
 import { recurringJobRouteAuthRequirements } from "../recurring-jobs/recurring_job_routes.js";
 import { persistentContextRouteAuthRequirements } from "../persistent-context/persistent_context_host_routes.js";
+import { maintenanceRouteAuthRequirements } from "../maintenance/maintenance_routes.js";
 import type { RouteCoverageOwner } from "./route_coverage.js";
 
 export const routeCoverageOwners = [
@@ -161,4 +162,5 @@ export const routeCoverageOwners = [
   { owner: "ui.events", authRequirements: uiEventRouteAuthRequirements },
   { owner: "recurring.jobs", authRequirements: recurringJobRouteAuthRequirements },
   { owner: "persistent.context", authRequirements: persistentContextRouteAuthRequirements },
+  { owner: "maintenance", authRequirements: maintenanceRouteAuthRequirements },
 ] as const satisfies readonly RouteCoverageOwner[];
