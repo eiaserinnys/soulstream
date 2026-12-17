@@ -21,13 +21,14 @@ async function configuration(provider: OidcProviderCredentials, options?: oidc.D
   return oidc.discovery(new URL(provider.issuer), provider.clientId, provider.clientSecret, clientAuth(provider.clientSecret), options);
 }
 
-export async function startOidcLogin(provider: OidcProviderCredentials, callbackUrl: string, options?: oidc.DiscoveryRequestOptions) {
+export async function startOidcLogin(provider: OidcProviderCredentials, callbackUrl: string, options?: oidc.DiscoveryRequestOptions, selectAccount = false) {
   const config = await configuration(provider, options);
   const verifier = oidc.randomPKCECodeVerifier();
   const state = oidc.randomState();
   const url = oidc.buildAuthorizationUrl(config, {
     redirect_uri: callbackUrl,
     scope: "openid email profile",
+    ...(selectAccount ? { prompt: "select_account" } : {}),
     code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
     code_challenge_method: "S256",
     state,

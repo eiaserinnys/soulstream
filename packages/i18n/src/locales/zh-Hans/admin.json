@@ -166,6 +166,7 @@
     "revoke": "撤销",
     "link": "请私下分享此一次性链接。链接将在 7 天后过期。",
     "accept": "使用受邀邮箱通过 OIDC 或 LDAP 登录以接受邀请。",
+    "invitationRetry": "无法接受此邀请。请使用受邀邮箱登录，或向管理员索取新链接。",
     "tailscale": "Tailscale",
     "single": "仅限单用户安装",
     "legacy": "邀请或启用其他用户前，请在 .env.orch 中设置 LEGACY_SERVICE_ACCESS=off 并重启编排器。",

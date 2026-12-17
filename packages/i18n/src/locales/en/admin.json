@@ -166,6 +166,7 @@
     "revoke": "Revoke",
     "link": "Share this single-use link privately. It expires in 7 days.",
     "accept": "Accept your invitation by signing in with the invited email via OIDC or LDAP.",
+    "invitationRetry": "We couldn’t accept this invitation. Sign in with the invited email or ask your admin for a new link.",
     "tailscale": "Tailscale",
     "single": "Single-user installs only",
     "legacy": "Set LEGACY_SERVICE_ACCESS=off in .env.orch and restart the orchestrator before inviting or enabling another user.",

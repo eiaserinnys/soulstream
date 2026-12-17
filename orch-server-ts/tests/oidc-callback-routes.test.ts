@@ -70,14 +70,14 @@ describe("OIDC login routes", () => {
     const headers = { host: "old.example", "x-forwarded-proto": "https" };
     const start = await app.inject({ url: startPath, headers });
     expect(start.headers.location).toBe("https://issuer.example/auth");
-    expect(startOidcLogin).toHaveBeenLastCalledWith(provider, "https://old.example" + callbackPath, undefined);
+    expect(startOidcLogin).toHaveBeenLastCalledWith(provider, "https://old.example" + callbackPath, undefined, false);
     const cookie = (start.headers["set-cookie"] as string[]).map(value => value.split(";")[0]).join("; ");
 
     provider.callbackOrigin = "https://new.example";
     const redirected = await app.inject({ url: startPath + "?return_to=%2Fcards", headers });
     expect(redirected.headers.location).toBe("https://new.example" + startPath + "?return_to=%2Fcards");
     await app.inject({ url: startPath, headers: { ...headers, host: "new.example" } });
-    expect(startOidcLogin).toHaveBeenLastCalledWith(provider, "https://new.example" + callbackPath, undefined);
+    expect(startOidcLogin).toHaveBeenLastCalledWith(provider, "https://new.example" + callbackPath, undefined, false);
 
     const completed = await app.inject({ url: callbackPath + "?code=code&state=state", headers: { ...headers, cookie } });
     expect(completed.headers.location).toBe("/");
