@@ -179,7 +179,9 @@
     "noLimit": "无每周上限",
     "waiting": "等待采集",
     "title": "每周用量",
-    "retry": "重查每周用量"
+    "retry": "重查每周用量",
+    "prevAccount": "上一个 Claude 账号",
+    "nextAccount": "下一个 Claude 账号"
   },
   "machineClosed": {
     "title": "经机器检查完成",

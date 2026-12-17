@@ -179,7 +179,9 @@
     "noLimit": "No weekly limit data",
     "waiting": "Waiting for data",
     "title": "Weekly usage",
-    "retry": "Retry weekly usage"
+    "retry": "Retry weekly usage",
+    "prevAccount": "Previous Claude account",
+    "nextAccount": "Next Claude account"
   },
   "machineClosed": {
     "title": "Closed by machine checks",

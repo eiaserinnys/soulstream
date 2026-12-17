@@ -179,7 +179,9 @@
     "noLimit": "週間上限なし",
     "waiting": "取得待ち",
     "title": "週間使用量",
-    "retry": "週間使用量を再取得"
+    "retry": "週間使用量を再取得",
+    "prevAccount": "前のClaudeアカウント",
+    "nextAccount": "次のClaudeアカウント"
   },
   "machineClosed": {
     "title": "機械確認で完了",
