@@ -42,6 +42,8 @@ export const nodeCredentialRouteAllowlist: readonly NodeCredentialRouteAllowlist
   { method: "GET", routeUrl: "/api/nodes/:node_id/model-presets" },
   { method: "POST", routeUrl: "/api/persistent-context/host/evaluate" },
   { method: "GET", routeUrl: "/api/cards/:id" },
+  { method: "GET", routeUrl: "/api/maintenance/codex-protected-threads" },
+  { method: "GET", routeUrl: "/api/maintenance/card-prune-state" },
 ];
 
 export type NodeCredentialRouteIdentity = {
