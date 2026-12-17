@@ -43,30 +43,36 @@ def describe_peak(events, peak, mark):
     }
 
 
-def diagnose(events, marks, condition, out):
-    with gzip.open(out / f"{condition}.trace.json.gz", "wt", encoding="utf-8") as file:
-        json.dump({"traceEvents": events}, file, ensure_ascii=False)
+def toggle_peaks(events, marks, condition, diag):
+    if diag:
+        with gzip.open(diag / f"{condition}.trace.json.gz", "wt", encoding="utf-8") as file:
+            json.dump({"traceEvents": events}, file, ensure_ascii=False)
     events.sort(key=lambda e: e["ts"])
     updates = [e for e in events if e["name"] == "UpdateLayoutTree"]
+    peaks = []
     windows = []
     for i, mark in enumerate(sorted(marks), 1):
         hits = [e for e in updates if 0 <= e["ts"] - mark < 1000000]
         peak = max(hits, key=lambda e: e["args"]["elementCount"], default=None)
-        windows.append(dict(toggle=i, markUs=mark,
-                            updates=[dict(ms=(e["ts"] - mark) / 1000, elementCount=e["args"]["elementCount"])
-                                     for e in hits],
-                            peak=describe_peak(events, peak, mark) if peak else None))
-    return windows
+        peaks.append(peak["args"]["elementCount"] if peak else None)
+        if diag:
+            windows.append(dict(toggle=i, markUs=mark,
+                                updates=[dict(ms=(e["ts"] - mark) / 1000, elementCount=e["args"]["elementCount"])
+                                         for e in hits],
+                                peak=describe_peak(events, peak, mark) if peak else None))
+    if diag:
+        (diag / f"{condition}.json").write_text(json.dumps(windows, ensure_ascii=False, indent=2), encoding="utf-8")
+    return peaks
 
 
-def measure(page, condition, diagnostics, out):
+def measure(page, condition, diag):
     session = page.context.new_cdp_session(page)
     events = []
     done = []
     session.on("Tracing.dataCollected", lambda data: events.extend(data["value"]))
     session.on("Tracing.tracingComplete", lambda _: done.append(True))
     categories = "devtools.timeline,blink.user_timing"
-    if diagnostics is not None:
+    if diag:
         categories += ",disabled-by-default-devtools.timeline.invalidationTracking"
     session.send("Tracing.start", {"categories": categories})
     for _ in range(4):
@@ -80,43 +86,60 @@ def measure(page, condition, diagnostics, out):
     session.detach()
     marks = [e["ts"] for e in events if e["name"] == "toggleHUD"]
     assert done and len(marks) == 4
-    if diagnostics is not None:
-        diagnostics[condition] = diagnose(events, marks, condition, out)
-    return max(e["args"]["elementCount"] for e in events if e["name"] == "UpdateLayoutTree"
-               and any(0 <= e["ts"] - t < 1000000 for t in marks))
+    return toggle_peaks(events, marks, condition, diag)
 
 
-def run(page, url, out, diag):
+def sample(page, url, out, diag, number):
     page.add_init_script("requestAnimationFrame(function stop(){const b=document.querySelector('[data-testid=ci-pause]');if(!b) requestAnimationFrame(stop);else if(b.ariaPressed!=='true')b.click()})")
     P.open_app(page, {"base_url": url, "theme": "dark"}, PerfFake("L"))
     P.pause(page)
     P.select_card(page, "desk-3100", 3100)
     page.wait_for_function("document.querySelector('.lbl.orb:not([hidden])') && !__perf.engine.camera.flight", timeout=30000)
     page.wait_for_timeout(1200)
-    page.screenshot(path=out / "detail.png")
+    page.screenshot(path=out / ("detail.png" if number == 1 else f"detail-{number}.png"))
     hud = page.locator(".constellation-hud")
-    row = dict(total=page.locator("*").count(), hud=hud.locator("*").count(),
+    row = dict(sample=number, total=page.locator("*").count(), hud=hud.locator("*").count(),
                labels=hud.locator(".lbl.orb").count(), visible=hud.locator(".lbl.orb:not([hidden])").count())
-    diagnostics = {} if diag else None
-    row["normal"] = measure(page, "normal", diagnostics, out)
+    row["normalToggles"] = measure(page, "normal", diag)
     hud.evaluate("h => h.style.display = 'none'")
     page.wait_for_timeout(500)
-    row["hidden"] = measure(page, "hidden", diagnostics, out)
+    row["hiddenToggles"] = measure(page, "hidden", diag)
+    row["normal"] = max(n for n in row["normalToggles"] if n is not None)
+    row["hidden"] = max(n for n in row["hiddenToggles"] if n is not None)
     row["delta"] = row["normal"] - row["hidden"]
     row["G-A"] = row["hud"] <= 1600 and 0 < row["labels"] == row["visible"] <= 10
-    row["G-B"] = row["delta"] <= row["hud"] * .1
-    print(*row, sep="\t")
-    print(*row.values(), sep="\t")
-    (out / "run.json").write_text(json.dumps(row, indent=2))
-    if diag:
-        diag.write_text(json.dumps({"result": row, **diagnostics}, ensure_ascii=False, indent=2), encoding="utf-8")
-    return row["G-A"] and row["G-B"]
+    return row
+
+
+def run(browser, url, out, diagnostics):
+    rows = []
+    for number in range(1, 4):
+        diag = out / "diag" / str(number) if diagnostics else None
+        if diag:
+            diag.mkdir(parents=True, exist_ok=True)
+        page = browser.new_page()
+        try:
+            row = sample(page, url, out, diag, number)
+        finally:
+            page.close()
+        if not rows:
+            print(*row, sep="\t")
+        print(*row.values(), sep="\t", flush=True)
+        rows.append(row)
+    middle = sorted(rows, key=lambda r: r["delta"])[1]
+    limit = middle["hud"] * .1
+    result = dict(samples=rows, medianDelta=middle["delta"], medianSample=middle["sample"], limit=limit)
+    result["G-A"] = all(r["G-A"] for r in rows)
+    result["G-B"] = middle["delta"] <= limit
+    print("중앙값", middle["delta"], "문턱", limit, "G-A", result["G-A"], "G-B", result["G-B"])
+    (out / "run.json").write_text(json.dumps(result, indent=2))
+    return result["G-A"] and result["G-B"]
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--diag", type=Path, help="토글별 진단 JSON 경로. 원본 추적은 --out에 저장")
+    parser.add_argument("--diag", action="store_true", help="무효화 진단과 원본 추적을 --out 아래 diag에 저장")
     args = parser.parse_args()
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
@@ -124,7 +147,7 @@ if __name__ == "__main__":
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(args=LAUNCH_ARGS)
-            passed = run(browser.new_page(), url, out, args.diag)
+            passed = run(browser, url, out, args.diag)
             browser.close()
     finally:
         server.shutdown()
