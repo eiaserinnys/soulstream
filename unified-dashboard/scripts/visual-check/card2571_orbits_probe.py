@@ -347,7 +347,9 @@ def assert_many(page, ctx):
     if MANY_OWNER in ids: raise AssertionError(f"{ctx['name']}: 담당 세션이 궤도 세션에 있다")
     if set(ids) != set(MANY_CHILDREN): raise AssertionError(f"{ctx['name']}: 궤도 세션 목록이 자식 99개와 다르다")
     hud = hud_state(page)
-    orbit_ids = {label["sid"] for label in hud["orbitLabels"]}
+    orbit_ids = set(page.evaluate("window.__lensEngine.hud.orbits.map(a => a.b.dataset.sid)"))
+    labels = hud["orbitLabels"]
+    assert labels and all(label["shown"] and label["sid"] in orbit_ids for label in labels), labels
     if MANY_OWNER in orbit_ids: raise AssertionError(f"{ctx['name']}: 담당 세션 이름표가 있다")
     if orbit_ids != set(MANY_CHILDREN): raise AssertionError(f"{ctx['name']}: HUD 궤도 이름표 {len(orbit_ids)}개가 자식 99개와 다르다")
     check_hud_layout(hud, ctx)

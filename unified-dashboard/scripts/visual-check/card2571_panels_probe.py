@@ -614,7 +614,8 @@ LABEL_METRICS = """() => {
   const legend = document.querySelector('[data-testid=ci-legend]');
   const legendBox = legend && shown(legend) ? box(legend) : null;
   return {
-    orbits: labels.length,
+    orbits: window.__perf.engine.hud.orbits.length,
+    attached: labels.length,
     obstacles: [...document.querySelectorAll('[data-obstacle]')]
       .filter(element => element.checkVisibility({visibilityProperty: true}))
       .map(box),
@@ -657,6 +658,7 @@ def assert_orbits(page, ctx, where, expect_orbits=99):
         assert item["overflow"] <= 0.5, (where, "레이블 내용 넘침", item)
         assert item["lastLines"] is not None and item["lastLines"] <= 1, (where, "메시지 두 줄", item)
     if expect_orbits is not None:
+        assert metrics["attached"] == len(metrics["labels"]), (where, "숨은 위성 이름표", metrics["attached"])
         assert metrics["orbits"] == expect_orbits, (where, "위성 레이블 수", metrics["orbits"], expect_orbits)
     assert not metrics["legendOverlaps"], (where, "범례와 위성 레이블 겹침", metrics["legendOverlaps"])
     return seen, metrics

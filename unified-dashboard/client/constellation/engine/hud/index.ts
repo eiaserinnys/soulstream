@@ -251,12 +251,9 @@ export class Hud implements HudState {
       retire(a.b.parentElement, this.reduced);
     }
     const existing = new Map(this.orbits.map((a) => [a.node.id, a]));
-    for (const node of model.flat) {
+    this.orbits = model.flat.map((node) => {
       const a = existing.get(node.id);
-      if (!a) {
-        this.orbits.push(this.createOrbit(cardIndex, node));
-        continue;
-      }
+      if (!a) return this.createOrbit(cardIndex, node);
       a.node = node;
       if (a.j !== node.index) {
         a.j = node.index;
@@ -264,12 +261,13 @@ export class Hud implements HudState {
         a.frame.dataset.j = String(node.index);
       }
       this.setOrbitFace(a, node);
-    }
+      return a;
+    });
   }
 
   private createOrbit(cardIndex: number, node: OrbitNode): OrbitTag {
     const s = node.session;
-    const b = el("button", el("li", this.labelsHost), "lbl orb is-on");
+    const b = el("button", document.createElement("li"), "lbl orb is-on");
     b.type = "button";
     b.hidden = true;
     b.dataset.j = String(node.index);
@@ -297,7 +295,7 @@ export class Hud implements HudState {
   }
 
   private hideOrbit(a: OrbitTag): void {
-    const linked = a.line.classList.contains("linked");
+    const linked = a.line.parentNode && a.line.classList.contains("linked");
     this.showLabel(a, false);
     if (linked) a.line.classList.add("linked");
     a.frame.classList.add("absent");

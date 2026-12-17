@@ -26,7 +26,7 @@ export function arrangeSessions(hud: HudState, obstacles: { x: number; y: number
   const cy = hud.originY;
   const half = Math.min(cx - hud.leftEdge, hud.rightEdge - cx);
   const rx = small ? Math.floor((half - 28) / 2) : Math.min(118, Math.max(52, Math.floor((half - 155) / 2)));
-  const ry = hud.orbits[0]!.b.offsetHeight / 2;
+  const ry = (hud.metrics.sessionHeight || hud.orbits[0]!.b.offsetHeight) / 2;
   const dx = half - rx - 14;
   const slots: Slot[] = [];
   const bearing = (x: number, y: number) => Math.atan2(y - cy, x - cx);
@@ -104,6 +104,7 @@ export function arrangeSessions(hud: HudState, obstacles: { x: number; y: number
       a.biasY = clamp((y! - cy) * gain, -4, 4);
     });
   }
+  const reveal: OrbitTag[] = [];
   for (const a of visible) {
     const { j, b, node, slot } = a;
     const [ddx, ddy] = drift(hud.reduced, hud.time, (hud.models[hud.selected]!.system.no ?? 0) + j + 1, hud.enteredAt);
@@ -125,6 +126,19 @@ export function arrangeSessions(hud: HudState, obstacles: { x: number; y: number
     if (b.style.width !== width) b.style.width = width;
     if (b.style.translate !== translate) b.style.translate = translate;
     placed.push(a);
-    if (b.hidden) b.hidden = false;
+    if (b.hidden) reveal.push(a);
+  }
+  let attached: OrbitTag | undefined;
+  for (const a of reveal) {
+    if (a.line.parentNode) continue;
+    const index = hud.orbits.indexOf(a);
+    const next = hud.orbits.find((other, i) => i > index && other.line.parentNode);
+    hud.labelsHost.insertBefore(a.b.parentElement!, next?.b.parentElement ?? null);
+    a.frame.after(a.line);
+    attached = a;
+  }
+  if (attached) getComputedStyle(attached.b).opacity;
+  for (const a of reveal) {
+    a.b.hidden = false;
   }
 }
