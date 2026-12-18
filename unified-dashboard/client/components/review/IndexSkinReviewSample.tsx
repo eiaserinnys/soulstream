@@ -29,7 +29,7 @@ export function IndexSkinReviewSample() {
           <div key={surface.className} className={`${surface.className} card2742-index-panel`}>
             <span className="card2742-index-kicker">{surface.label}</span>
             <strong className="card2742-index-title">Index skin</strong>
-            <span className="card2742-index-mono">2026-12-18 12:34 · 1,024 · 99.9%</span>
+            <span className="card2742-index-mono">2026-12-18 12:34 / 1,024 / 99.9%</span>
             <Button type="button" size="sm">{surface.label}</Button>
           </div>
         ))}

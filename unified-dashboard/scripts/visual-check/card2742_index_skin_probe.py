@@ -253,12 +253,72 @@ def assert_skin_attributes(page):
     assert attrs == {"design": "index", "look": "obsidian", "dark": True}, attrs
 
 
+SURFACE_SKIN_JS = """() => {
+  const read = (selector) => {
+    const el = document.querySelector(selector);
+    if (!el) return null;
+    const style = getComputedStyle(el);
+    return {
+      background: style.backgroundColor,
+      backdrop: style.backdropFilter,
+      radius: style.borderRadius,
+      border: style.borderTopWidth + ' ' + style.borderTopStyle + ' ' + style.borderTopColor,
+    };
+  };
+  return {
+    path: location.pathname,
+    planner: read('.v3-planner'),
+    navigation: read('.v3-navigation'),
+    configDialog: read('[data-slot="dialog-popup"].config-dialog'),
+  };
+}"""
+
+
+def assert_index_surface(surface, name):
+    assert surface is not None, f"{name} 표면이 없다"
+    assert surface["background"] == "rgba(10, 13, 12, 0.8)", (name, surface)
+    assert surface["backdrop"] == "blur(16px)", (name, surface)
+    assert surface["radius"] == "0px", (name, surface)
+    assert surface["border"] == "1px solid rgb(39, 48, 41)", (name, surface)
+
+
+def assert_main_surface_skin(page, width):
+    styles = page.evaluate(SURFACE_SKIN_JS)
+    assert styles["path"] == "/", styles
+    assert_index_surface(styles["planner"], "planner")
+    if width > 640:
+        assert_index_surface(styles["navigation"], "navigation")
+    return styles
+
+
+def assert_config_dialog_skin(dialog):
+    style = dialog.evaluate("""el => {
+      const style = getComputedStyle(el);
+      const button = el.querySelector('button');
+      return {
+        background: style.backgroundColor,
+        backdrop: style.backdropFilter,
+        radius: style.borderRadius,
+        border: style.borderTopWidth + ' ' + style.borderTopStyle + ' ' + style.borderTopColor,
+        buttonRadius: button ? getComputedStyle(button).borderRadius : null,
+      };
+    }""")
+    assert style["radius"] == "0px", style
+    assert style["border"] == "1px solid rgb(39, 48, 41)", style
+    assert style["background"] == "rgba(10, 13, 12, 0.8)", style
+    assert style["backdrop"] == "blur(16px)", style
+    if style["buttonRadius"] is not None:
+        assert style["buttonRadius"] == "0px", style
+    return style
+
+
 def main_wallpaper(name, wallpaper):
     def run(page, ctx):
         fake = SkinFake(wallpaper=wallpaper)
         extra = {} if name == "dawn-ridge" else {"soul-wallpaper": json.dumps(wallpaper)}
         open_board(page, ctx, fake, storage_extra=extra)
         assert_skin_attributes(page)
+        surface_skin = assert_main_surface_skin(page, ctx["width"])
         wait_until(page, lambda: page.locator(".v3-shell > .wallpaper-layer").count() == 1, message="배경 레이어")
         state = page.evaluate(WALLPAPERS_JS)
         assert state["shellBackground"] == "rgba(0, 0, 0, 0)", state
@@ -282,16 +342,18 @@ def main_wallpaper(name, wallpaper):
         card_titles = page.locator(".v3-card-inbox .v3-postit-title").all_text_contents()
         assert card_titles and any("#2120" in title for title in card_titles), card_titles
         note(ctx, wallpaper=name, state=state, mobile=mobile, alignment=alignment,
-             card_titles=card_titles[:4])
+             surface_skin=surface_skin, card_titles=card_titles[:4])
     return run
 
 
 def config_wallpaper(page, ctx):
     fake = SkinFake(wallpaper=dict(DEFAULT_DAWN))
     open_board(page, ctx, fake)
+    surface_skin = assert_main_surface_skin(page, ctx["width"])
     page.get_by_test_id("config-button").click()
     dialog = page.locator('[data-slot="dialog-popup"].config-dialog')
     expect(dialog).to_be_visible(timeout=30000)
+    dialog_skin = assert_config_dialog_skin(dialog)
     if ctx["width"] <= 640:
         dialog.get_by_test_id("config-category-nav").get_by_role("button", name="화면과 읽기", exact=True).click()
     options = dialog.locator(".config-wallpaper-options")
@@ -350,7 +412,8 @@ def config_wallpaper(page, ctx):
     assert all(item["width"] > 0 and item["height"] > 0 and item["labelWidth"] > 0 for item in tiles_info), tiles_info
     assert all(item["scrollWidth"] <= item["clientWidth"] + 1 for item in tiles_info), tiles_info
     note(ctx, selected=selected(), stored=stored(), server=fake.preferences,
-         options=tiles_info, dialog=measure_selector(page, '[data-slot="dialog-popup"]'))
+         options=tiles_info, dialog=measure_selector(page, '[data-slot="dialog-popup"]'),
+         surface_skin=surface_skin, dialog_skin=dialog_skin)
     return None
 
 
@@ -383,7 +446,8 @@ def components_index_skin(page, ctx):
         const r = panel.getBoundingClientRect();
         const style = getComputedStyle(panel);
         return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height,
-                radius: style.borderRadius, background: style.backgroundColor, border: style.borderTopWidth + ' ' + style.borderTopColor,
+                radius: style.borderRadius, background: style.backgroundColor, backdrop: style.backdropFilter,
+                border: style.borderTopWidth + ' ' + style.borderTopStyle + ' ' + style.borderTopColor,
                 fontFamily: style.fontFamily};
       }),
       frames: [...el.querySelectorAll('[data-wallpaper-sample]')].map(frame => {
@@ -409,11 +473,12 @@ def components_index_skin(page, ctx):
       stylesheet: [...document.styleSheets].map(sheet => sheet.href).filter(Boolean),
     })""")
     assert "시안 #2735" not in values["text"]
+    assert "·" not in values["mono"]["text"], values["mono"]
     assert values["panels"] and all(panel["width"] > 0 and panel["height"] > 0 for panel in values["panels"])
     assert all(panel["radius"] == "0px" for panel in values["panels"]), values["panels"]
-    assert [panel["background"] for panel in values["panels"]] == [
-        "rgba(10, 13, 12, 0.8)", "rgba(10, 13, 12, 0.8)", "rgba(10, 13, 12, 0.8)", "rgb(12, 16, 14)"
-    ], values["panels"]
+    assert all(panel["background"] == "rgba(10, 13, 12, 0.8)" for panel in values["panels"]), values["panels"]
+    assert all(panel["backdrop"] == "blur(16px)" for panel in values["panels"]), values["panels"]
+    assert all(panel["border"] == "1px solid rgb(39, 48, 41)" for panel in values["panels"]), values["panels"]
     assert all(frame["width"] > 0 and frame["height"] > 0 for frame in values["frames"])
     assert [frame["mode"] for frame in values["frames"]] == ["photo", "bokeh", "photo", "plain"], values["frames"]
     assert values["frames"][0]["photo"] == 'url("/wallpapers/dawn-ridge.webp")', values["frames"]

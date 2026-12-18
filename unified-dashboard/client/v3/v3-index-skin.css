@@ -19,6 +19,47 @@ html[data-design="index"] .v3-shell :is(.v3-postit-grid, .v3-postit-card) {
   --postit-assignee-font: 500 max(var(--cst-font-min), calc(var(--cst-type-small) * var(--postit-scale))) / max(18px, calc(20px * var(--postit-scale)));
 }
 
+html[data-design="index"] :is(
+  .glass,
+  .glass-strong,
+  .glass-chrome,
+  .liquid-glass-card,
+  .v3-surface,
+  [role="menu"],
+  .v3-card-status-picker
+),
+html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
+  background: var(--cst-chrome) !important;
+  -webkit-backdrop-filter: blur(var(--cst-blur)) !important;
+  backdrop-filter: blur(var(--cst-blur)) !important;
+  border: var(--cst-line) solid var(--cst-rule) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--cst-ink);
+}
+
+html[data-design="index"] :is(
+  .config-dialog,
+  .approved-dialog,
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [data-slot="dialog-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"],
+  .v3-card-status-picker
+),
+html[data-design="index"] [data-slot="select-popup"] > div {
+  background: var(--cst-chrome) !important;
+  -webkit-backdrop-filter: blur(var(--cst-blur)) !important;
+  backdrop-filter: blur(var(--cst-blur)) !important;
+  border: var(--cst-line) solid var(--cst-rule) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--cst-ink);
+}
+
 html[data-design="index"] .v3-shell :is(
   button,
   input,
@@ -27,6 +68,8 @@ html[data-design="index"] .v3-shell :is(
   [role="button"],
   [role="tab"],
   [role="menuitem"],
+  [role="menuitemradio"],
+  [role="option"],
   .glass,
   .glass-strong,
   .glass-chrome,
@@ -37,13 +80,56 @@ html[data-design="index"] .v3-shell :is(
   [data-slot="dialog-panel"],
   .dashboard-toolbar-cap,
   .dashboard-icon-cap
-) {
+),
+html[data-design="index"] :is(
+  .config-dialog,
+  .approved-dialog,
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [data-slot="dialog-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"],
+  [data-slot="select-popup"],
+  .v3-card-status-picker
+),
+html[data-design="index"] :is(
+  .config-dialog,
+  .approved-dialog,
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [data-slot="dialog-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"],
+  [data-slot="select-popup"],
+  .v3-card-status-picker
+) :is(
+  button,
+  input,
+  textarea,
+  select,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="option"],
+  .glass,
+  .glass-strong,
+  .glass-chrome,
+  .liquid-glass-card,
+  .v3-surface,
+  .approved-dialog,
+  [data-slot="dialog-popup"],
+  [data-slot="dialog-panel"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"],
+  .v3-card-status-picker
+),
+html[data-design="index"] [data-slot="select-popup"] > div {
   border-radius: 0 !important;
-}
-
-html[data-design="index"] .v3-shell :is(.glass, .glass-strong, .glass-chrome, .liquid-glass-card, .v3-surface) {
-  border: var(--cst-line) solid var(--cst-rule);
-  box-shadow: none;
 }
 
 html[data-design="index"] :is(.v3-shell, .v3-frame-seat, .approved-dialog, [role="dialog"], [role="alertdialog"]) :is(.text-xs, .text-\[10px\], .text-\[11px\], .text-\[12px\]) {

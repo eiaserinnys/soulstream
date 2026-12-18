@@ -19,12 +19,6 @@
   gap: var(--cst-space-1);
   min-width: 0;
   padding: var(--cst-space-1-5);
-  background: var(--cst-chrome);
-  border: var(--cst-line) solid var(--cst-rule);
-  border-radius: 0;
-  box-shadow: none;
-  -webkit-backdrop-filter: blur(var(--cst-blur));
-  backdrop-filter: blur(var(--cst-blur));
 }
 
 .card2742-index-panel button,

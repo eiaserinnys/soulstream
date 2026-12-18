@@ -188,7 +188,7 @@ html[data-design="index"] :is(.v3-shell, .v3-surface, .approved-dialog, .v3-fram
   font-variant-numeric: tabular-nums;
 }
 
-html[data-design="index"] :is(.v3-surface, .approved-dialog, .v3-frame-seat) {
+html[data-design="index"] :is(.approved-dialog, .v3-frame-seat) {
   background: var(--cst-chrome-solid);
 }
 

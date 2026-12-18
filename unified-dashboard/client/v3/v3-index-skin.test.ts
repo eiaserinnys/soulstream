@@ -60,6 +60,8 @@ describe("Index skin", () => {
     const v3Skin = read("./v3-index-skin.css");
 
     expect(tokens).toMatch(/html\[data-design="index"\]\s+\.v3-shell\s*\{[^}]*background:\s*transparent/s);
+    expect(tokens).not.toMatch(/html\[data-design="index"\]\s+:is\([^)]*\.v3-surface[^)]*\)\s*\{\s*background:/s);
+    expect(tokens).toMatch(/html\[data-design="index"\]\s+:is\(\.approved-dialog,\s*\.v3-frame-seat\)\s*\{\s*background:\s*var\(--cst-chrome-solid\);/s);
     const chromeBlock = constellationSkin.match(/html\[data-design="index"\] :is\(\s*\.glass,\s*\.glass-strong,\s*\.liquid-glass-card,\s*\.glass-chrome,\s*\.v3-surface,\s*\[role="menu"\]\s*\)\s*\{([^}]*)\}/s);
     expect(chromeBlock?.[1]).toContain("background: var(--cst-chrome) !important;");
     expect(chromeBlock?.[1]).toContain("backdrop-filter: blur(var(--cst-blur)) !important;");
@@ -73,6 +75,58 @@ describe("Index skin", () => {
     expect(v3Skin).toMatch(/html\[data-design="index"\]\s+\.v3-mobile-tab\.is-active\s*\{[^}]*background:\s*var\(--cst-accent-soft\)/s);
     expect(v3Skin).toContain("font-variant-numeric: tabular-nums");
     expect(v3Skin).toContain("var(--cst-font-min)");
+  });
+
+  it("renders V3 chrome surfaces and body-portalled dialogs through the CSS V3 imports", () => {
+    const v3Skin = read("./v3-index-skin.css");
+    const rules = [...v3Skin.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({
+      selector: match[1].trim(),
+      body: match[2],
+    }));
+
+    const surfaceRule = rules.find(({ selector, body }) =>
+      selector.includes(".liquid-glass-card") &&
+      body.includes("background: var(--cst-chrome) !important;") &&
+      body.includes("backdrop-filter: blur(var(--cst-blur)) !important;"),
+    );
+    expect(surfaceRule).toBeDefined();
+    expect(surfaceRule?.selector).not.toContain(".v3-shell");
+    for (const selector of [
+      ".glass,", ".glass-strong,", ".glass-chrome,", ".liquid-glass-card,", ".v3-surface,",
+      '[role="menu"]', ".v3-card-status-picker", ".v3-persistent-task-tooltip > .v3-surface",
+    ]) {
+      expect(surfaceRule?.selector).toContain(selector);
+    }
+    expect(surfaceRule?.body).toContain("border: var(--cst-line) solid var(--cst-rule) !important;");
+    expect(surfaceRule?.body).toContain("border-radius: 0 !important;");
+    expect(surfaceRule?.body).not.toContain("var(--cst-chrome-solid)");
+
+    const portalRule = rules.find(({ selector, body }) =>
+      selector.includes(".config-dialog") &&
+      body.includes("background: var(--cst-chrome) !important;") &&
+      body.includes("border-radius: 0 !important;"),
+    );
+    expect(portalRule).toBeDefined();
+    for (const selector of [
+      ".config-dialog", ".approved-dialog", '[role="dialog"]', '[role="alertdialog"]',
+      '[role="menu"]', '[role="listbox"]', '[data-slot="dialog-popup"]',
+      '[data-slot="popover-popup"]', '[data-slot="menu-popup"]', '.v3-card-status-picker',
+      '[data-slot="select-popup"] > div',
+    ]) {
+      expect(portalRule?.selector).toContain(selector);
+    }
+    expect(portalRule?.body).toContain("backdrop-filter: blur(var(--cst-blur)) !important;");
+    expect(portalRule?.body).toContain("border: var(--cst-line) solid var(--cst-rule) !important;");
+
+    const radiusRule = rules.find(({ selector, body }) =>
+      selector.includes(".v3-shell") &&
+      selector.includes(".config-dialog") &&
+      selector.includes('[data-slot="select-popup"]') &&
+      body.includes("border-radius: 0 !important;"),
+    );
+    expect(radiusRule).toBeDefined();
+    expect(radiusRule?.selector).toContain('[role="menuitemradio"]');
+    expect(radiusRule?.selector).toContain('[role="option"]');
   });
 
   it("turns off the WebGL glass canvas while index design is active", () => {
