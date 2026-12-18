@@ -218,6 +218,28 @@ html[data-design="index"] .v3-card-rail-row[aria-current="true"] {
   background: var(--cst-accent-soft);
 }
 
+html[data-design="index"] .v3-shell .v3-card-rail-chip {
+  border-color: var(--cst-rule);
+  background: color-mix(in srgb, var(--cst-ink) 4%, transparent);
+  color: var(--cst-ink-2);
+}
+
+html[data-design="index"] .v3-shell .v3-card-rail-chips {
+  flex: 1 1 0;
+  container-type: inline-size;
+}
+
+html[data-design="index"] .v3-shell .v3-card-rail-chip--folder {
+  flex-shrink: 1000;
+  min-width: calc(var(--v3-space-8) + var(--v3-space-4));
+}
+
+@container (max-width: 14rem) {
+  html[data-design="index"] .v3-shell .v3-card-rail-chip--folder {
+    display: none;
+  }
+}
+
 html[data-design="index"] .v3-card-decision {
   border: var(--cst-line) solid var(--cst-rule);
   border-inline-start: var(--cst-line-strong) solid var(--v3-decision-tone, var(--cst-accent));

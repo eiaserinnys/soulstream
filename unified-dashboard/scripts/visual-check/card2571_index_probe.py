@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "visual-check"))
 from playwright.sync_api import expect
-from card2120_desk_fixtures import EMAIL, FOLDER, DeskFake, ago, desk_card, desk_cards, detail_of
+from card2120_desk_fixtures import EMAIL, FOLDER, DeskFake, ago, desk_card, desk_cards, detail_of, item
 from card2120_desk_page import NO_SERVICE_WORKER, NO_TRANSITIONS, note
 from settings_i18n import start_vite
 
@@ -193,6 +193,10 @@ def raw_session(session_id, name, *, card=None, caller=None, status="running", p
 
 def card_rows():
     rows = desk_cards()
+    rows = [
+        {**row, "items": [item(1, "진행 중 확인 항목", "doing")]} if row["id"] == "desk-2111" else row
+        for row in rows
+    ]
     no_owner = desk_card(2159, "running", 4, "담당 세션이 없는 카드", "에이전트가 직접 맡고 있습니다")
     no_owner.update(assigneeKind="agent", assigneeSessionId=None, assigneeAgent={"agentId": "agent-s", "nodeId": "node-m",
                      "agentName": "새마음", "portraitUrl": "/api/agent-portraits/agent-s", "modelPreset": None, "modelLabel": "Sonnet 4.5"})
@@ -700,18 +704,72 @@ LEDGER_ROWS = """() => [...document.querySelectorAll('[data-testid=ci-ledger] .v
     const style = getComputedStyle(element);
     return {text: element.textContent.trim(), box: box(element), height: r.height, sw: element.scrollWidth, cw: element.clientWidth,
             font: parseFloat(style.fontSize), line: parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5,
-            overflow: style.textOverflow, whiteSpace: style.whiteSpace};
+            overflow: style.textOverflow, whiteSpace: style.whiteSpace, overflowX: style.overflowX,
+            fontVariantNumeric: style.fontVariantNumeric, title: element.getAttribute('title')};
   };
   const avatar = row.querySelector('.v3-card-rail-avatar');
   const shape = avatar?.firstElementChild;
+  const avatarImg = avatar ? avatar.querySelector('img') : null;
+  const heading = row.querySelector('.v3-card-rail-heading');
+  const timeWrap = row.querySelector('.v3-card-rail-time');
+  const timeEl = timeWrap ? timeWrap.querySelector('time') : null;
+  const meta = row.querySelector('.v3-card-rail-meta');
+  const chipsWrap = meta ? meta.querySelector('.v3-card-rail-chips') : null;
+  const progressEl = row.querySelector('.v3-card-rail-progress');
+  const chips = [...row.querySelectorAll('.v3-card-rail-meta .v3-card-rail-chip')];
+  const doingDots = [...row.querySelectorAll('.v3-card-progress-dot--doing')].map(dot => {
+    const style = getComputedStyle(dot);
+    return {box: box(dot), background: style.backgroundColor, boxShadow: style.boxShadow, animationName: style.animationName};
+  });
+  const timeStyle = timeWrap ? getComputedStyle(timeWrap) : null;
+  const timeInnerStyle = timeEl ? getComputedStyle(timeEl) : null;
   return {
     id: row.dataset.cardId ?? null,
     row: box(row),
-    avatar: avatar ? {visible: avatar.checkVisibility(), box: box(avatar), child: shape ? box(shape) : null} : null,
+    avatar: avatar ? {
+      visible: avatar.checkVisibility(), box: box(avatar), child: shape ? box(shape) : null,
+      childTag: shape ? shape.tagName : null,
+      img: avatarImg ? {box: box(avatarImg), complete: avatarImg.complete, naturalWidth: avatarImg.naturalWidth, naturalHeight: avatarImg.naturalHeight} : null,
+    } : null,
+    heading: info(heading),
+    time: timeWrap ? {
+      box: box(timeWrap),
+      inHeading: Boolean(heading && heading.contains(timeWrap)),
+      inMeta: Boolean(meta && meta.contains(timeWrap)),
+      whiteSpace: timeStyle.whiteSpace,
+      fontVariantNumeric: timeStyle.fontVariantNumeric,
+      font: parseFloat(timeStyle.fontSize),
+      inner: timeEl ? {
+        box: box(timeEl),
+        text: timeEl.textContent.trim(),
+        whiteSpace: timeInnerStyle.whiteSpace,
+        fontVariantNumeric: timeInnerStyle.fontVariantNumeric,
+        rects: [...timeEl.getClientRects()].length,
+      } : null,
+    } : null,
+    meta: info(meta),
+    chipsWrap: box(chipsWrap),
+    chips: chips.map(chip => {
+      const style = getComputedStyle(chip);
+      const paddingInline = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const canvas = document.createElement('canvas');
+      const measureCtx = canvas.getContext('2d');
+      if (measureCtx) measureCtx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const first4 = measureCtx ? measureCtx.measureText(chip.textContent.trim().slice(0, 4)).width : 0;
+      return {
+        text: chip.textContent.trim(), title: chip.getAttribute('title'), cls: String(chip.className),
+        box: box(chip), sw: chip.scrollWidth, cw: chip.clientWidth, font: parseFloat(style.fontSize),
+        content: Math.max(0, chip.clientWidth - paddingInline), first4, paddingInline, display: style.display,
+        overflow: style.textOverflow, whiteSpace: style.whiteSpace, overflowX: style.overflowX,
+        visible: chip.checkVisibility({visibilityProperty: true}),
+      };
+    }),
+    progress: progressEl ? {box: box(progressEl), text: progressEl.textContent.trim()} : null,
     number: info(row.querySelector('.v3-card-rail-number')),
     status: info(row.querySelector('.v3-card-rail-heading .mark')),
     title: info(row.querySelector('.v3-card-rail-title')),
     now: info(row.querySelector('.v3-card-rail-now')),
+    doingDots,
   };
 })"""
 
@@ -822,12 +880,76 @@ def assert_usage(page, ctx, root):
     return usage
 
 
+def wait_ledger_images(page):
+    page.wait_for_function("""() => {
+      const images = [...document.querySelectorAll('[data-testid=ci-ledger] .v3-card-rail-avatar img')];
+      if (!images.length) return false;
+      return images.every(image => image.complete && image.naturalWidth > 0);
+    }""", timeout=30000)
+
+
+def assert_doing_animation(page, where):
+    dot = f'{LEDGER} .v3-card-progress-dot--doing'
+    expect(page.locator(dot).first).to_be_visible(timeout=10000)
+    try:
+        page.emulate_media(reduced_motion="no-preference")
+        page.wait_for_timeout(120)
+        style = page.locator(dot).first.evaluate("""el => {
+          const s = getComputedStyle(el);
+          return {animationName: s.animationName, animationDuration: s.animationDuration, boxShadow: s.boxShadow};
+        }""")
+        assert "v3-card-progress-dot-pulse" in style["animationName"], (where, "R12 진행 점 맥동 애니메이션", style)
+        assert style["animationDuration"] == "1.8s", (where, "R12 진행 점 맥동 길이", style)
+        assert style["boxShadow"] != "none", (where, "R12 진행 점 발광", style)
+    finally:
+        page.emulate_media(reduced_motion="reduce")
+        page.wait_for_timeout(120)
+    reduced = page.locator(dot).first.evaluate("""el => {
+      const s = getComputedStyle(el);
+      return {animationName: s.animationName, boxShadow: s.boxShadow, background: s.backgroundColor};
+    }""")
+    assert reduced["animationName"] == "none", (where, "R12 줄인 움직임에서 진행 점 애니메이션 꺼짐", reduced)
+    assert reduced["boxShadow"] != "none" and "rgb" in reduced["boxShadow"], (where, "R12 줄인 움직임에서도 정적 발광", reduced)
+    assert reduced["background"] not in ("rgba(0, 0, 0, 0)", "transparent"), (where, "R12 진행 점 밝음", reduced)
+
+
 def assert_rows(page, ctx):
+    wait_ledger_images(page)
     rows = page.evaluate(LEDGER_ROWS)
     where = where_of(ctx)
     assert rows, (where, "R12 장부 행 없음")
+    doing_rows = [row for row in rows if row.get("doingDots")]
+    assert doing_rows and sum(len(row["doingDots"]) for row in doing_rows) >= 1, (
+        where, "R12 진행 점 없음(doing 확인 항목)", [(row["id"], row["doingDots"]) for row in rows],
+    )
     for row in rows:
-        assert row["avatar"] and row["avatar"]["visible"] and inside(row["avatar"]["box"], row["row"]), (where, "R12 아바타", row)
+        avatar = row["avatar"]
+        assert avatar and avatar["visible"] and inside(avatar["box"], row["row"]), (where, "R12 아바타", row)
+        avatar_width = avatar["box"][2] - avatar["box"][0]
+        avatar_height = avatar["box"][3] - avatar["box"][1]
+        assert 48 - 0.5 <= avatar_width <= 52.5 and 48 - 0.5 <= avatar_height <= 52.5, (where, "R12 아바타 크기", avatar)
+        assert avatar["child"] and inside(avatar["child"], avatar["box"], tolerance=1.5), (where, "R12 아바타 내용 틀 밖", avatar)
+        child_width = avatar["child"][2] - avatar["child"][0]
+        child_height = avatar["child"][3] - avatar["child"][1]
+        assert abs(child_width - avatar_width) <= 1.5 and abs(child_height - avatar_height) <= 1.5, (where, "R12 아바타 내용 크기", avatar)
+        image = avatar["img"]
+        assert image, (where, "R12 포트레이트 그림 없음", avatar)
+        assert image["complete"] and image["naturalWidth"] > 0 and image["naturalHeight"] > 0, (where, "R12 포트레이트 그림 미로드", image)
+        assert inside(image["box"], avatar["box"], tolerance=1.5), (where, "R12 포트레이트 그림이 틀 밖", avatar)
+        assert abs(image["box"][2] - image["box"][0] - avatar_width) <= 1.5, (where, "R12 포트레이트 그림 폭", image)
+        assert abs(image["box"][3] - image["box"][1] - avatar_height) <= 1.5, (where, "R12 포트레이트 그림 높이", image)
+        assert row["heading"], (where, "R12 머리 줄 없음", row)
+        time = row["time"]
+        assert time and time["inner"], (where, "R12 상대 시각 없음", row)
+        assert time["inHeading"] and not time["inMeta"], (where, "R12 상대 시각이 1줄 끝이 아님", row)
+        assert time["whiteSpace"] == "nowrap" and time["inner"]["whiteSpace"] == "nowrap", (where, "R12 상대 시각 줄바꿈", time)
+        assert "tabular-nums" in (time["fontVariantNumeric"] or "") and "tabular-nums" in (time["inner"]["fontVariantNumeric"] or ""), (where, "R12 상대 시각 숫자 정렬", time)
+        assert time["font"] >= 13, (where, "R12 상대 시각 글자 크기", time)
+        assert time["inner"]["rects"] == 1 and time["inner"]["text"], (where, "R12 상대 시각 줄 수", time)
+        assert inside(time["box"], row["heading"]["box"], tolerance=1.5), (where, "R12 상대 시각이 머리 줄 밖", row)
+        heading_box = row["heading"]["box"]
+        assert abs(heading_box[2] - time["box"][2]) <= 2, (where, "R12 상대 시각이 머리 줄 오른쪽 끝이 아님", row)
+        assert time["box"][0] >= heading_box[0] + (heading_box[2] - heading_box[0]) / 2 - 1, (where, "R12 상대 시각이 가운데 정렬", row)
         for key in ("number", "status", "title", "now"):
             part = row[key]
             if key == "number" and part is None:
@@ -839,9 +961,51 @@ def assert_rows(page, ctx):
             part = row[key]
             assert part["overflow"] == "ellipsis" and part["whiteSpace"] == "nowrap", (where, f"R12 {key} 넘침 처리", row)
             assert part["height"] <= part["line"] * 1.6, (where, f"R12 {key} 줄 높이", row)
+        meta = row["meta"]
+        assert meta and inside(meta["box"], row["row"]), (where, "R12 메타 줄 없음", row)
+        assert 16 <= meta["height"] <= 22.5, (where, "R12 메타 줄 한 줄 높이", row["id"], meta)
+        assert row["now"]["box"][3] <= meta["box"][1] + 1, (where, "R12 지금 줄과 메타 줄 겹침", row)
+        chips = row["chips"]
+        assert chips, (where, "R12 노드·모델 칩 없음", row)
+        assert row["chipsWrap"] and inside(row["chipsWrap"], meta["box"], tolerance=1.5), (where, "R12 칩 묶음이 메타 줄 밖", row)
+        assert 16 <= row["chipsWrap"][3] - row["chipsWrap"][1] <= 22.5, (where, "R12 칩 묶음 한 줄 높이", row["id"], row["chipsWrap"])
+        progress = row.get("progress")
+        if progress:
+            assert inside(progress["box"], row["row"], tolerance=1.5), (where, "R12 진행 요약이 행 밖", row["id"], progress)
+            assert inside(progress["box"], meta["box"], tolerance=1.5), (where, "R12 진행 요약이 메타 줄 밖", row["id"], progress, meta)
+            assert abs(progress["box"][2] - time["box"][2]) <= 2, (where, "R12 확인 요약 오른쪽 끝선", row["id"], progress, time)
+        for kind in ("node", "model"):
+            chip = next((item_chip for item_chip in chips if f"v3-card-rail-chip--{kind}" in item_chip["cls"].split()), None)
+            assert chip, (where, f"R12 {kind} 칩 없음", row)
+            assert chip["visible"] and chip["text"], (where, "R12 칩 표시", chip)
+            assert chip["display"] != "none", (where, f"R12 {kind} 칩 숨김", chip)
+            if progress:
+                assert chip["first4"] > 0 and chip["first4"] <= chip["content"] + 0.5, (where, "R12 칩 4글자 보임", row["id"], kind, chip)
+            else:
+                assert chip["sw"] <= chip["cw"] + 1, (where, "R12 칩 안 잘림", row["id"], kind, chip)
+        for chip in chips:
+            is_folder = "v3-card-rail-chip--folder" in chip["cls"].split()
+            if not chip["visible"]:
+                assert is_folder and chip["display"] == "none", (where, "R12 칩 표시", chip)
+                continue
+            assert chip["text"], (where, "R12 칩 표시", chip)
+            assert chip["title"] == chip["text"], (where, "R12 칩 제목", chip)
+            assert chip["font"] >= 13, (where, "R12 칩 글자 크기", chip)
+            assert chip["whiteSpace"] == "nowrap" and chip["overflow"] == "ellipsis", (where, "R12 칩 말줄임", chip)
+            assert chip["overflowX"] in ("hidden", "clip"), (where, "R12 칩 넘침 처리", chip)
+            assert inside(chip["box"], row["row"], tolerance=1.5), (where, "R12 칩이 행 밖", chip)
+            assert inside(chip["box"], meta["box"], tolerance=1.5), (where, "R12 칩이 메타 줄 밖", chip)
+            if is_folder:
+                assert chip["box"][2] - chip["box"][0] >= 2 * chip["font"] - 0.5, (where, "R12 폴더 칩 2글자 폭", chip)
+        for dot in row.get("doingDots", []):
+            assert dot["box"][2] - dot["box"][0] >= 7.5 and dot["box"][3] - dot["box"][1] >= 7.5, (where, "R12 진행 점 크기", dot)
+            assert dot["background"] not in ("rgba(0, 0, 0, 0)", "transparent"), (where, "R12 진행 점 바탕", dot)
+            assert dot["boxShadow"] != "none" and "rgb" in dot["boxShadow"], (where, "R12 진행 점 발광", dot)
+            assert dot["animationName"] == "none", (where, "R12 줄인 움직임에서 진행 점 애니메이션", dot)
         heading = [row[key] for key in ("number", "status", "title") if row[key]]
         for left, right in zip(heading, heading[1:]):
             assert right["box"][0] >= left["box"][2] - 1, (where, "R12 머리 항목 겹침", left, right)
+    assert_doing_animation(page, where)
     return rows
 
 def card_stars(page):
@@ -1750,6 +1914,7 @@ def allow(rule, selector, why):
 
 
 COMMON = (
+    allow("contrast", ".ci-left .v3-card-rail-group-head > span", "목록 스크롤 경계에 반쯤 걸린 묶음 머리 글자의 잘린 픽셀(전체가 보일 때 묶음 머리 대비는 통과)"),
     allow("contrast", ".constellation-hud .lbl.pas", "r22 정본: PAS 블랙홀 위 호박색 라벨(r22 737, 2196)"),
     allow("pill-shape", ".constellation-hud .lbl.pas", "r22 정본: PAS 별의 각진 라벨(r22 737, 2196)"),
     allow("pill-shape", '[data-testid="ci-toolstrip"] .dashboard-icon-cap[aria-pressed="true"]', "시안 r10 정본: 눌림을 밑줄로 그리는 각진 아이콘 단추(시안 css 216)"),

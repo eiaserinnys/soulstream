@@ -195,11 +195,16 @@ describe("CardRail canonical rows", () => {
       .map((chip) => chip.textContent?.trim());
     expect(questionChips).toContain("질문");
     expect(questionRow.querySelector(".v3-card-rail-heading [data-slot='status-chip']")).toBeNull();
-    const metaText = questionRow.querySelector(".v3-card-rail-meta-text")?.textContent ?? "";
-    expect(metaText).toContain("가상 폴더");
-    expect(metaText).toContain("node-sample");
-    expect(metaText).toContain("model-sample");
-    expect(questionRow.querySelectorAll(".v3-card-rail-meta [data-slot='status-chip'], .v3-card-rail-chips")).toHaveLength(0);
+    const chips = questionRow.querySelector(".v3-card-rail-meta .v3-card-rail-chips")!;
+    expect(chips).not.toBeNull();
+    expect(chips.querySelector(".v3-card-rail-chip--folder.v3-card-rail-folder")?.textContent).toBe("가상 폴더");
+    expect(chips.querySelector(".v3-card-rail-chip--folder")?.getAttribute("title")).toBe("가상 폴더");
+    expect(chips.querySelector(".v3-card-rail-chip--node")?.textContent).toBe("node-sample");
+    expect(chips.querySelector(".v3-card-rail-chip--node")?.getAttribute("title")).toBe("node-sample");
+    expect(chips.querySelector(".v3-card-rail-chip--model")?.textContent).toBe("model-sample");
+    expect(chips.querySelector(".v3-card-rail-chip--model")?.getAttribute("title")).toBe("model-sample");
+    expect(questionRow.querySelector(".v3-card-rail-meta [data-slot='status-chip']")).toBeNull();
+    expect(questionRow.querySelector(".v3-card-rail-meta-text")).toBeNull();
 
     const limitChips = Array.from(view.container.querySelectorAll('[data-card-id="card-limit"] .v3-card-rail-now [data-slot="status-chip"]'))
       .map((chip) => chip.textContent?.trim());
@@ -212,6 +217,54 @@ describe("CardRail canonical rows", () => {
     const runningRow = view.container.querySelector<HTMLElement>('[data-card-id="card-running"]')!;
     expect(runningRow.querySelector(".v3-card-rail-folder")?.textContent).toBe("가상 폴더");
     expect(runningRow.querySelectorAll(".v3-card-progress-dot")).toHaveLength(0);
+  });
+
+  it("keeps the elapsed time at the heading end and shows node and model chips in both branches", async () => {
+    const card = makeCard({
+      id: "card-constellation",
+      number: 52,
+      title: "별자리 카드",
+      status: "running",
+      statusChangedAt: isoMinutesAgo(120),
+      assigneeAgent: {
+        agentId: "agent-sample",
+        nodeId: "node-agent",
+        agentName: "가상 담당",
+        portraitUrl: null,
+        modelPreset: "preset-agent",
+        modelLabel: "모델 에이전트",
+      },
+      nodeId: "node-base",
+      modelPreset: "model-base",
+      items: [checkItem(1, "doing", "진행 중 항목"), checkItem(2, "confirmed", "확인 항목")],
+    });
+    await view.render(<CardRail {...railProps({ cards: [card], folders: undefined })} statusMark={() => "run"} />);
+    let row = view.container.querySelector<HTMLElement>('[data-card-id="card-constellation"]')!;
+    expect(row.querySelector(".v3-card-rail-heading .mark.is-run")).not.toBeNull();
+    const heading = row.querySelector(".v3-card-rail-heading")!;
+    expect(heading.querySelector(".v3-card-rail-time")?.textContent).toBe("2시간 전");
+    expect(heading.querySelector(".v3-card-rail-time time")?.getAttribute("dateTime")).toBe(card.statusChangedAt);
+    expect(row.querySelector(".v3-card-rail-meta .v3-card-rail-time")).toBeNull();
+    let chips = row.querySelector(".v3-card-rail-meta .v3-card-rail-chips")!;
+    expect(chips.querySelector(".v3-card-rail-chip--node")?.textContent).toBe("node-agent");
+    expect(chips.querySelector(".v3-card-rail-chip--model")?.textContent).toBe("모델 에이전트");
+    expect(chips.querySelector(".v3-card-rail-folder")).toBeNull();
+    expect(row.querySelectorAll(".v3-card-progress-dot")).toHaveLength(1);
+
+    await view.render(<CardRail {...railProps({ cards: [card] })} statusMark={() => "run"} />);
+    row = view.container.querySelector<HTMLElement>('[data-card-id="card-constellation"]')!;
+    chips = row.querySelector(".v3-card-rail-meta .v3-card-rail-chips")!;
+    expect(chips.querySelector(".v3-card-rail-chip--folder")?.textContent).toBe("가상 폴더");
+    expect(chips.querySelector(".v3-card-rail-chip--node")?.textContent).toBe("node-agent");
+    expect(chips.querySelector(".v3-card-rail-chip--model")?.textContent).toBe("모델 에이전트");
+
+    await view.render(<CardRail {...railProps({ cards: [card], folders: undefined })} />);
+    row = view.container.querySelector<HTMLElement>('[data-card-id="card-constellation"]')!;
+    expect(row.querySelector(".v3-card-rail-heading .v3-card-rail-time")?.textContent).toBe("2시간 전");
+    chips = row.querySelector(".v3-card-rail-meta .v3-card-rail-chips")!;
+    expect(chips.querySelector(".v3-card-rail-chip--node")?.textContent).toBe("node-agent");
+    expect(chips.querySelector(".v3-card-rail-chip--model")?.textContent).toBe("모델 에이전트");
+    expect(chips.querySelector(".v3-card-rail-folder")).toBeNull();
   });
 
   it("renders the card reference insert button only when onInsertCardRef is provided", async () => {

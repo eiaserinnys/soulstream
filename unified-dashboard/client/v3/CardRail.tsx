@@ -240,6 +240,20 @@ function CardRailRow({
   const itemCount = summary.activeCount + summary.confirmedCount;
   const blocked = card.status === "blocked";
   const statusLabel = cardStatusLabel(card, t);
+  const chips = folder || node || model
+    ? <span className="v3-card-rail-chips">
+      {folder ? <span className="v3-card-rail-chip v3-card-rail-chip--folder v3-card-rail-folder" title={folder}>{folder}</span> : null}
+      {node ? <span className="v3-card-rail-chip v3-card-rail-chip--node" title={node}>{node}</span> : null}
+      {model ? <span className="v3-card-rail-chip v3-card-rail-chip--model" title={model}>{model}</span> : null}
+    </span>
+    : null;
+  const time = <span className="v3-card-rail-time"><time dateTime={timestamp}>{elapsed}</time></span>;
+  const meta = chips || itemCount > 0
+    ? <span className="v3-card-rail-meta">
+      {chips}
+      {itemCount > 0 ? <span className="v3-card-rail-progress"><CardProgressSummary summary={summary} /></span> : null}
+    </span>
+    : null;
   const refButton = onInsertCardRef && card.number != null
     ? <DashboardIconCap appearance="bare" size="small" className="v3-card-rail-ref" label={t("cards.insertRef", { number: card.number })} onClick={event => { event.stopPropagation(); onInsertCardRef(card.number!); }}>
       <Hash className="h-4 w-4" aria-hidden="true" />
@@ -264,33 +278,23 @@ function CardRailRow({
           {card.number == null ? null : <span className="v3-card-rail-number">#{card.number}</span>}
           <span className={`mark is-${markState}`} role="img" aria-label={statusLabel} title={statusLabel} />
           <span className="v3-card-rail-title">{card.title}</span>
+          {time}
         </span>
         <span className="v3-card-rail-now">
           {situation ? <span className="v3-card-rail-now-text">{situation}</span> : null}
         </span>
-        <span className="v3-card-rail-meta">
-          {folder ? <span className="v3-card-rail-folder" title={folder}>{folder}</span> : null}
-          <span className="v3-card-rail-time"><time dateTime={timestamp}>{elapsed}</time></span>
-          {itemCount > 0 ? <span className="v3-card-rail-progress"><CardProgressSummary summary={summary} /></span> : null}
-        </span>
+        {meta}
       </> : <>
         <span className="v3-card-rail-heading">
           {card.number == null ? null : <span className="v3-card-rail-number">#{card.number}</span>}
           <span className="v3-card-rail-title">{card.title}</span>
-          <span className="v3-card-rail-time"><time dateTime={timestamp}>{elapsed}</time></span>
+          {time}
         </span>
         <span className="v3-card-rail-now">
           <StatusChip label={statusLabel} tone={cardStatusTone(card)} data-blocked-reason={blocked ? card.blockedKind ?? "blocked" : undefined} />
           {situation ? <span className="v3-card-rail-now-text">{situation}</span> : null}
         </span>
-        {folder || node || model || itemCount > 0 ? <span className="v3-card-rail-meta">
-          {folder || node || model ? <span className="v3-card-rail-meta-text">
-            {folder ? <span className="v3-card-rail-folder" title={folder}>{folder}</span> : null}
-            {node ? <span className="v3-card-rail-node">{node}</span> : null}
-            {model ? <span className="v3-card-rail-model">{model}</span> : null}
-          </span> : null}
-          {itemCount > 0 ? <span className="v3-card-rail-progress"><CardProgressSummary summary={summary} /></span> : null}
-        </span> : null}
+        {meta}
       </>}
     </span>
     {refButton}
