@@ -60,7 +60,7 @@ export function ManagerCockpit({
   const totalCount = nodeIds.size;
   const disconnectedVisible = totalCount - connectedCount;
 
-  const shownIncidents = expanded ? result.incidents.slice(0, 1) : (incidentsOpen ? result.incidents : result.incidents.slice(0, 1));
+  const shownIncidents = incidentsOpen ? result.incidents : result.incidents.slice(0, 1);
   const restIncidents = result.incidents.length - 1;
   const zones = [
     { key: "ask", title: t("cards.cockpit.ask"), cards: result.ask },
@@ -90,31 +90,32 @@ export function ManagerCockpit({
       {disconnectedVisible > 0 ? <span className="v3-cockpit-status-down">{t("cards.cockpit.nodeDisconnected", { count: disconnectedVisible })}</span> : null}
       {!loading && !error ? <span className="v3-cockpit-status-cards">{t("cards.cockpit.cardSummary", { active: activeCards.length, done: doneCards.length })}</span> : null}
     </div>
+    {!error && !loading && result.incidents.length > 0 ? <section className="v3-cockpit-incident" aria-label={t("cards.cockpit.incident")}>
+      <div className="v3-cockpit-incident-head">
+        <span className="v3-cockpit-incident-mark" aria-hidden="true" />
+        <span>{t("cards.cockpit.incident")}</span>
+        {restIncidents > 0 ? <button type="button" className="v3-cockpit-more" aria-expanded={incidentsOpen}
+          onClick={() => setIncidentsOpen(value => !value)}>
+          {incidentsOpen ? t("cards.cockpit.collapse") : t("cards.cockpit.more", { count: restIncidents })}
+        </button> : null}
+      </div>
+      <div className="v3-cockpit-rows">
+        {shownIncidents.map(card => <CockpitCardRow key={card.id} card={card} folders={folders} showFolderChip onInsertRef={onInsertRef} onOpen={() => onOpenCard(card.id)} compact={expanded} />)}
+      </div>
+    </section> : null}
     {error ? <div className="v3-cockpit-error">
         <V3ErrorNotice message={t("cards.cockpit.loadError")} detail={error} onRetry={onRetry ? () => { retryFocus.current = true; onRetry(); } : undefined} retryLabel={t("cards.reload")} />
       </div>
       : loading ? <div className="v3-cockpit-loading"><FrameLoading label={t("cards.loadingCards")} /></div>
-      : <div className="v3-cockpit-scroll" ref={scrollRef} tabIndex={-1} data-testid="cockpit-scroll" data-expanded={expanded ? "true" : undefined}>
-        {result.incidents.length > 0 ? <section className="v3-cockpit-incident" aria-label={t("cards.cockpit.incident")}>
-          <div className="v3-cockpit-incident-head">
-            <span className="v3-cockpit-incident-mark" aria-hidden="true" />
-            <span>{t("cards.cockpit.incident")}</span>
-            {!expanded && restIncidents > 0 ? <button type="button" className="v3-cockpit-more" aria-expanded={incidentsOpen}
-              onClick={() => setIncidentsOpen(value => !value)}>
-              {incidentsOpen ? t("cards.cockpit.collapse") : t("cards.cockpit.more", { count: restIncidents })}
-            </button> : null}
-          </div>
-          <div className="v3-cockpit-rows">
-            {shownIncidents.map(card => <CockpitCardRow key={card.id} card={card} folders={folders} showFolderChip onInsertRef={onInsertRef} onOpen={() => onOpenCard(card.id)} compact={expanded} />)}
-          </div>
-        </section> : null}
-        {!expanded ? zones.map(zone => zone.cards.length === 0 ? null : <section key={zone.key} className="v3-cockpit-section" data-section={zone.key} aria-label={zone.title}>
+      : expanded ? null
+      : <div className="v3-cockpit-scroll" ref={scrollRef} tabIndex={-1} data-testid="cockpit-scroll">
+        {zones.map(zone => zone.cards.length === 0 ? null : <section key={zone.key} className="v3-cockpit-section" data-section={zone.key} aria-label={zone.title}>
           <div className="v3-cockpit-section-head"><h2>{zone.title}</h2><span className="v3-cockpit-section-count">{zone.cards.length}</span></div>
           <div className="v3-cockpit-rows">
             {zone.cards.map(card => <CockpitCardRow key={card.id} card={card} folders={folders} showFolderChip onInsertRef={onInsertRef} onOpen={() => onOpenCard(card.id)} />)}
           </div>
-        </section>) : null}
-        {!expanded && result.folders.length > 0 ? <section className="v3-cockpit-section" data-section="folders" aria-label={t("cards.cockpit.folders")}>
+        </section>)}
+        {result.folders.length > 0 ? <section className="v3-cockpit-section" data-section="folders" aria-label={t("cards.cockpit.folders")}>
           <div className="v3-cockpit-section-head"><h2>{t("cards.cockpit.folders")}</h2></div>
           <div className="v3-cockpit-folders">
             {result.folders.map(folder => {
@@ -138,7 +139,7 @@ export function ManagerCockpit({
             })}
           </div>
         </section> : null}
-        {!expanded && !loading && !error && !hasAny ? <p className="v3-cockpit-empty" data-testid="cockpit-empty">{t("cards.cockpit.empty")}</p> : null}
+        {!hasAny ? <p className="v3-cockpit-empty" data-testid="cockpit-empty">{t("cards.cockpit.empty")}</p> : null}
       </div>}
   </section>;
 }

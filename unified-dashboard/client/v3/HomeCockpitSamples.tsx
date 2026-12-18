@@ -159,17 +159,17 @@ export function SampleHomePasDock({ mode: controlledMode, onModeChange }: {
 }
 
 export function HomeCockpitSamples() {
-  return <div data-testid="home-cockpit-samples">
+  return <div data-testid="home-cockpit-samples" style={{ display: "grid", gap: "var(--v3-space-8)" }}>
     <div className="v3-components-sample" data-component="ManagerCockpit 바쁜 날">
       <p className="v3-components-label">ManagerCockpit / 바쁜 날 / 상태 바 / 지금 개입 / 세 구역 / 폴더별 진행</p>
-      <div style={{ maxWidth: 880, height: 460, display: "grid" }}>
+      <div style={{ maxWidth: 880, height: 960, display: "grid" }}>
         <ManagerCockpit cards={busyCards} folders={folders} nodes={nodes} nodeConnectivity={connectivity}
           onOpenCard={() => undefined} onOpenFolder={() => undefined} onInsertRef={() => undefined} />
       </div>
     </div>
     <div className="v3-components-sample" data-component="ManagerCockpit 평소">
       <p className="v3-components-label">ManagerCockpit / 평소 / 결과 확인과 실행 중 카드</p>
-      <div style={{ maxWidth: 880, height: 300, display: "grid" }}>
+      <div style={{ maxWidth: 880, height: 620, display: "grid" }}>
         <ManagerCockpit cards={busyCards.slice(3, 7)} folders={folders} nodes={nodes} nodeConnectivity={connectivity}
           onOpenCard={() => undefined} onOpenFolder={() => undefined} onInsertRef={() => undefined} />
       </div>

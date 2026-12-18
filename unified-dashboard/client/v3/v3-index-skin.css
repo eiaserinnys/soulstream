@@ -435,14 +435,14 @@ html[data-design="index"] .v3-home-pas-restore:hover {
   color: var(--cst-accent);
 }
 
-html[data-design="index"] .v3-shell .v3-home-pas-state button {
+html[data-design="index"] .v3-shell .v3-home-pas-state .persistent-empty-state button {
   border-color: transparent !important;
   border-radius: 0 !important;
   background: var(--cst-accent) !important;
   color: var(--cst-bg) !important;
 }
 
-html[data-design="index"] .v3-shell .v3-home-pas-state button:hover {
+html[data-design="index"] .v3-shell .v3-home-pas-state .persistent-empty-state button:hover {
   opacity: 0.9;
 }
 

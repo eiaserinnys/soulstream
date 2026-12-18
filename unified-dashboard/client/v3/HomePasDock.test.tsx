@@ -286,6 +286,33 @@ describe("HomePasDock", () => {
     expect(onRestore).toHaveBeenCalledTimes(1);
   });
 
+  it("hides the connection indicator and keeps the switch closed while there is no session", async () => {
+    const connection = () => view.container.querySelector('[data-testid="home-pas-connection"]');
+    const switchButton = () => view.container.querySelector<HTMLButtonElement>('[data-testid="home-pas-switch"]')!;
+
+    await render();
+    expect(connection()).not.toBeNull();
+
+    listingState.loading = true;
+    listingState.sessions = [];
+    await render();
+    expect(connection()).toBeNull();
+
+    listingState.loading = false;
+    listingState.error = "목록 실패";
+    await render();
+    expect(connection()).toBeNull();
+
+    listingState.error = null;
+    listingState.defaults = defaults();
+    await render();
+    expect(connection()).toBeNull();
+    expect(switchButton().disabled).toBe(true);
+    await act(async () => switchButton().click());
+    expect(view.container.querySelector('[data-testid="home-pas-menu"]')).toBeNull();
+    expect(switchButton().getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("renders loading, error and empty PAS list states", async () => {
     listingState.loading = true;
     await render();

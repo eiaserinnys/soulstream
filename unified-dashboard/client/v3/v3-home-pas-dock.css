@@ -57,8 +57,12 @@
   white-space: nowrap;
 }
 
-.v3-home-pas-switch:hover {
+.v3-home-pas-switch:hover:not(:disabled) {
   background: color-mix(in srgb, var(--muted) 64%, transparent);
+}
+
+.v3-home-pas-switch:disabled {
+  cursor: default;
 }
 
 .v3-home-pas-name {
@@ -177,10 +181,7 @@
 }
 
 .v3-home-pas-dock [data-slot="chat-input-composer"] {
-  display: flex;
-  align-items: center;
   gap: var(--v3-space-1);
-  min-height: 48px;
   padding: var(--v3-space-2);
   border: 1px solid var(--v3-stroke-default);
   border-radius: var(--radius-root);
@@ -199,17 +200,9 @@
 }
 
 .v3-home-pas-dock [data-slot="chat-input-body"] {
-  flex: 1;
-  min-width: 0;
-  height: var(--v3-space-8);
-  max-height: 120px;
-  padding: var(--v3-space-1) var(--v3-space-2);
-  border: 0;
-  background: transparent;
+  padding-inline: var(--v3-space-2);
   color: var(--v3-text-primary);
-  font: var(--v3-type-body) var(--v3-font-family);
-  resize: none;
-  overflow: hidden;
+  font-family: var(--v3-font-family);
 }
 
 .v3-home-pas-dock [data-slot="chat-input-body"]::placeholder {
@@ -217,8 +210,6 @@
 }
 
 .v3-home-pas-dock [data-slot="chat-input-composer"] > .dashboard-icon-cap[data-testid="send-button"] {
-  flex: none;
-  align-self: center;
   border-color: transparent;
   background: var(--primary);
   color: var(--primary-foreground);
@@ -282,6 +273,18 @@
   min-width: 0;
 }
 
+.v3-home-pas-state .persistent-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--v3-space-4);
+  max-width: 100%;
+}
+
+.v3-home-pas-state .persistent-empty-state p {
+  margin: 0;
+}
+
 .v3-card-home[data-pas="collapsed"] .v3-home-pas-dock {
   padding-top: var(--v3-space-3);
 }
@@ -340,19 +343,9 @@
   }
 
   .v3-home-pas-dock [data-slot="chat-input-composer"] {
-    min-height: calc(var(--v3-action-size) + var(--v3-space-2));
+    --chat-composer-control-size: var(--v3-action-size);
     padding: var(--v3-space-1);
     border-radius: var(--radius-pill);
-  }
-
-  .v3-home-pas-dock [data-slot="chat-input-composer"] > .dashboard-icon-cap {
-    width: var(--v3-action-size);
-    height: var(--v3-action-size);
-  }
-
-  .v3-home-pas-dock [data-slot="chat-input-body"] {
-    height: var(--v3-action-size);
-    padding: calc((var(--v3-action-size) - var(--chat-line-height, 22px)) / 2) var(--v3-space-1);
   }
 
   .v3-home-pas-menu {
@@ -419,10 +412,4 @@
   .v3-home-pas-restore {
     transition: none;
   }
-}
-
-.v3-home-pas-state .v3-error-notice summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
 }

@@ -38,7 +38,7 @@ export function CockpitCardRow({ card, folders, showFolderChip = false, onInsert
         <Hash className="h-4 w-4" aria-hidden="true" />
       </DashboardIconCap>
     : null;
-  const row = <div role="button" tabIndex={0} className="v3-cockpit-row" data-card-id={card.id} data-tone={tone} data-compact={compact ? "true" : undefined} aria-label={t("cards.openNamedCard", { title: card.title })}
+  const row = <div role="button" tabIndex={0} className="v3-cockpit-row" data-card-id={card.id} data-tone={tone} data-compact={compact ? "true" : undefined} data-chip={folder ? "true" : undefined} aria-label={t("cards.openNamedCard", { title: card.title })}
     onKeyDown={event => {
       if (event.target !== event.currentTarget) return;
       if (event.key !== "Enter" && event.key !== " ") return;
@@ -50,11 +50,12 @@ export function CockpitCardRow({ card, folders, showFolderChip = false, onInsert
     <span className="v3-cockpit-row-l1">
       {card.number == null ? null : <span className="v3-cockpit-row-no">#{card.number}</span>}
       <span className="v3-cockpit-row-title">{card.title}</span>
-      {folder ? <span className="v3-cockpit-row-chip" title={folder}>{folder}</span> : null}
     </span>
-    <span className="v3-cockpit-row-time"><time dateTime={timestamp}>{elapsed}</time></span>
+    <span className="v3-cockpit-row-meta">
+      {folder ? <span className="v3-cockpit-row-chip" title={folder}>{folder}</span> : null}
+      <span className="v3-cockpit-row-time"><time dateTime={timestamp}>{elapsed}</time></span>
+    </span>
     {!compact && situation ? <span className="v3-cockpit-row-l2">{situation}</span> : null}
   </div>;
-  if (!refButton) return row;
   return <div className="v3-cockpit-row-wrap">{row}{refButton}</div>;
 }

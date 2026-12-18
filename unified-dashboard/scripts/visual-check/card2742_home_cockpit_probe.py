@@ -613,6 +613,7 @@ def assert_busy_cockpit(page, width: int) -> None:
     expect(incident).to_be_visible()
     expect(incident.locator(".v3-cockpit-row")).to_have_count(1)
     assert incident.locator(".v3-cockpit-row").get_attribute("data-card-id") == "desk-3101"
+    assert_incident_pinned(page, "바쁜 날")
     more = incident.locator(".v3-cockpit-more")
     expect(more).to_be_visible()
     assert more.inner_text().strip() == "+1건", more.inner_text()
@@ -631,7 +632,8 @@ def assert_busy_cockpit(page, width: int) -> None:
     all_ids = page.locator(f'{COCKPIT_SCROLL} .v3-cockpit-row').evaluate_all(
         "els => els.map(el => el.getAttribute('data-card-id'))"
     )
-    assert len(all_ids) == len(set(all_ids)) == 8, all_ids
+    assert len(all_ids) == len(set(all_ids)) == 7, all_ids
+    assert "desk-3101" not in all_ids, all_ids
     for number in (3110, 3111, 3112, 3113, 3114, 3115, 3116):
         assert f"desk-{number}" not in all_ids, (number, all_ids)
 
@@ -742,6 +744,106 @@ def assert_busy_cockpit(page, width: int) -> None:
         assert page.get_by_test_id("home-segment-cockpit").get_attribute("aria-pressed") == "true"
         assert page.get_by_test_id("home-segment-pas").get_attribute("aria-pressed") == "false"
     return None
+
+
+RECT_JS = """el => { const r = el.getBoundingClientRect(); return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height}; }"""
+
+
+def assert_incident_pinned(page, where: str) -> None:
+    info = page.evaluate(
+        """() => {
+          const status = document.querySelector('[data-testid="cockpit-status-bar"]');
+          const incident = document.querySelector('.v3-cockpit-incident');
+          const scroll = document.querySelector('[data-testid="cockpit-scroll"]');
+          if (!status || !incident || !scroll) return {missing: true};
+          const before = incident.getBoundingClientRect().top;
+          scroll.scrollTop = scroll.scrollHeight;
+          const after = incident.getBoundingClientRect();
+          const head = incident.querySelector('.v3-cockpit-incident-head').getBoundingClientRect();
+          const more = incident.querySelector('.v3-cockpit-more');
+          const moreRect = more ? more.getBoundingClientRect() : null;
+          const hit = more ? document.elementFromPoint(moreRect.left + moreRect.width / 2, moreRect.top + moreRect.height / 2) : null;
+          const result = {
+            insideScroll: scroll.contains(incident),
+            followsStatus: incident.previousElementSibling === status,
+            scrolled: scroll.scrollTop,
+            beforeTop: before, afterTop: after.top, headTop: head.top,
+            moreReachable: more ? more.contains(hit) : true,
+          };
+          scroll.scrollTop = 0;
+          return result;
+        }"""
+    )
+    assert not info.get("missing"), (where, info)
+    assert not info["insideScroll"] and info["followsStatus"], (where, "지금 개입이 스크롤 밖 상태 바 바로 아래가 아님", info)
+    assert info["scrolled"] > 0, (where, "목록이 스크롤되지 않아 고정 여부를 못 봄", info)
+    assert abs(info["afterTop"] - info["beforeTop"]) <= 0.5, (where, "목록을 스크롤하자 지금 개입이 움직임", info)
+    assert info["moreReachable"], (where, "스크롤한 뒤 +N건 단추가 가려짐", info)
+
+
+def assert_incident_edges(page, where: str) -> None:
+    edges = page.evaluate(
+        """() => {
+          const box = sel => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return {left: r.left, right: r.right}; };
+          return {status: box('[data-testid="cockpit-status-bar"]'), incident: box('.v3-cockpit-incident'), head: box('[data-testid="home-pas-head"]')};
+        }"""
+    )
+    for key in ("status", "incident", "head"):
+        assert edges[key], (where, key, edges)
+    for key in ("incident", "head"):
+        assert abs(edges[key]["left"] - edges["status"]["left"]) <= 1 and abs(edges[key]["right"] - edges["status"]["right"]) <= 1, (where, "끝선 정렬", edges)
+
+
+ROW_METRICS_JS = """root => [...document.querySelectorAll(root + ' .v3-cockpit-row')].map(row => {
+  const rect = sel => { const el = row.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth}; };
+  const r = row.getBoundingClientRect();
+  const wrap = row.closest('.v3-cockpit-row-wrap');
+  const ref = wrap ? wrap.querySelector('.v3-cockpit-row-ref') : null;
+  const refRect = ref ? ref.getBoundingClientRect() : null;
+  return {
+    id: row.getAttribute('data-card-id'),
+    compact: row.getAttribute('data-compact'),
+    box: {top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height, scrollWidth: row.scrollWidth, clientWidth: row.clientWidth},
+    shape: rect('.v3-cockpit-row-shape'), l1: rect('.v3-cockpit-row-l1'), title: rect('.v3-cockpit-row-title'),
+    chip: rect('.v3-cockpit-row-chip'), time: rect('.v3-cockpit-row-time'), l2: rect('.v3-cockpit-row-l2'),
+    ref: refRect ? {left: refRect.left, right: refRect.right, top: refRect.top, bottom: refRect.bottom, width: refRect.width, height: refRect.height} : null,
+  };
+})"""
+
+
+def assert_rows_not_clipped(page, root: str, where: str, *, title: bool = True) -> list[dict]:
+    rows = page.evaluate(ROW_METRICS_JS, root)
+    assert rows, (where, "행 없음")
+    for row in rows:
+        assert row["box"]["scrollWidth"] <= row["box"]["clientWidth"] + 1, (where, "행 가로 넘침", row["id"])
+        if title:
+            assert row["title"]["scrollWidth"] <= row["title"]["clientWidth"] + 1, (where, "제목 잘림", row["id"], row["title"])
+        if row["chip"]:
+            assert row["chip"]["scrollWidth"] <= row["chip"]["clientWidth"] + 1, (where, "폴더 칩 잘림", row["id"], row["chip"])
+        assert row["time"]["height"] <= 24, (where, "시간 줄바꿈", row["id"], row["time"])
+        assert abs((row["shape"]["top"] + row["shape"]["bottom"]) / 2 - (row["l1"]["top"] + row["l1"]["bottom"]) / 2) <= 1.5, (where, "점이 첫 줄 세로 가운데가 아님", row["id"], row["shape"], row["l1"])
+    return rows
+
+
+INPUT_JS = """root => {
+  const composer = document.querySelector(root + ' [data-slot="chat-input-composer"]');
+  const body = composer.querySelector('[data-slot="chat-input-body"]');
+  const rect = el => { const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, width: r.width, height: r.height, cy: (r.top + r.bottom) / 2}; };
+  return {
+    composer: rect(composer), body: rect(body),
+    buttons: [...composer.querySelectorAll(':scope > button')].filter(el => el.offsetParent !== null).map(rect),
+    overflowY: getComputedStyle(body).overflowY, scrollHeight: body.scrollHeight, clientHeight: body.clientHeight, scrollTop: body.scrollTop,
+  };
+}"""
+
+
+def assert_input_single_line(page, where: str, *, touch: bool = False) -> None:
+    info = page.evaluate(INPUT_JS, DOCK)
+    assert len(info["buttons"]) >= 2, (where, "입력줄 단추", info)
+    for button in info["buttons"]:
+        assert abs(button["cy"] - info["body"]["cy"]) <= 2, (where, "한 줄 입력에서 단추가 세로 가운데가 아님", info)
+        if touch:
+            assert button["width"] >= 43.5 and button["height"] >= 43.5, (where, "터치 표적", info)
 
 
 def home_busy(page, ctx):
@@ -883,6 +985,7 @@ def pas_loading(page, ctx):
     expect(state).to_be_visible(timeout=30000)
     assert "영구 세션을 불러오는 중입니다" in state.inner_text(), state.inner_text()
     expect(page.get_by_test_id("home-pas-head")).to_be_visible()
+    expect(page.get_by_test_id("home-pas-connection")).to_have_count(0)
     expect(page.locator(".v3-cockpit-scroll .v3-cockpit-row").first).to_be_visible()
     assert_skin_attributes(page)
     assert_no_overflow(page, "PAS 로딩")
@@ -902,6 +1005,7 @@ def pas_error(page, ctx):
     text = notice.inner_text()
     assert "영구 세션 목록을 불러오지 못했습니다." in text, text
     expect(notice.get_by_role("button", name="다시 시도", exact=True)).to_be_visible()
+    expect(page.get_by_test_id("home-pas-connection")).to_have_count(0)
     expect(page.locator(".v3-cockpit-scroll .v3-cockpit-row").first).to_be_visible()
     assert_skin_attributes(page)
     assert_no_overflow(page, "PAS 실패")
@@ -941,10 +1045,26 @@ def pas_empty(page, ctx):
     expect(manual).to_be_visible(timeout=30000)
     text = manual.inner_text()
     assert "영구 세션이 없습니다" in text, text
-    expect(manual.get_by_role("button", name="영구 세션 만들기")).to_be_visible()
+    create = manual.get_by_role("button", name="영구 세션 만들기")
+    expect(create).to_be_visible()
     expect(page.locator(f'{DOCK} [data-slot="chat-root"]')).to_have_count(0)
+    expect(page.get_by_test_id("home-pas-connection")).to_have_count(0)
+    switch = page.get_by_test_id("home-pas-switch")
+    expect(switch).to_be_disabled()
+    switch.evaluate("el => el.click()")
+    page.wait_for_timeout(200)
+    expect(page.get_by_test_id("home-pas-menu")).to_have_count(0)
+    gap = manual.evaluate(
+        """root => {
+          const text = root.querySelector('p').getBoundingClientRect();
+          const button = root.querySelector('button').getBoundingClientRect();
+          return button.top - text.bottom;
+        }"""
+    )
+    assert gap >= 8, ("빈 상태 문구와 단추 간격", gap)
     assert_skin_attributes(page)
     assert_no_overflow(page, "PAS 빈 상태")
+    note(ctx, emptyGap=gap)
     return None
 
 
@@ -1093,7 +1213,10 @@ def pas_expanded(page, ctx):
     incident = page.locator('.v3-cockpit-incident[aria-label="지금 개입"]')
     expect(incident).to_be_visible()
     expect(incident.locator(".v3-cockpit-row")).to_have_count(1)
-    expect(incident.locator(".v3-cockpit-more")).to_have_count(0)
+    more = incident.locator(".v3-cockpit-more")
+    expect(more).to_have_count(1)
+    assert more.inner_text().strip() == "+1건", more.inner_text()
+    assert_incident_edges(page, "PAS 펼침")
     expect(page.locator(".v3-cockpit-section")).to_have_count(0)
     expect(page.get_by_test_id("cockpit-folder-row")).to_have_count(0)
     compact = incident.locator(".v3-cockpit-row").first
@@ -1523,6 +1646,7 @@ def mobile_cockpit(page, ctx):
     time_box = page.locator('.v3-cockpit-row[data-card-id="desk-3103"] .v3-cockpit-row-time').bounding_box()
     assert ref_box and ref_box["width"] >= 43.5 and ref_box["height"] >= 43.5, ref_box
     assert time_box and ref_box["x"] >= time_box["x"] + time_box["width"] - 1, (ref_box, time_box)
+    assert_input_single_line(page, "390 한 줄 입력", touch=True)
     targets = mobile_targets(page)
     assert not targets["small"], targets
     tabs_targets = mobile_targets(page, ".v3-mobile-tabs")
@@ -1619,6 +1743,180 @@ def resize_flow(page, ctx):
     return None
 
 
+def cockpit_layout(page, ctx):
+    fake = HomeFake()
+    open_home(page, ctx, fake, width=1200)
+    wait_rows(page)
+    assert_no_overflow(page, "1200 조종석")
+    narrow = assert_rows_not_clipped(page, ".v3-cockpit", "1200 조종석 행")
+    assert all(row["chip"] is None or row["chip"]["top"] >= row["l1"]["bottom"] - 1 for row in narrow), ("좁은 칸에서 칩이 첫 줄 밖으로 내려오지 않음", narrow[:2])
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.wait_for_timeout(300)
+    wide = assert_rows_not_clipped(page, ".v3-cockpit", "1440 조종석 행")
+    assert_no_overflow(page, "1440 조종석")
+    first_lines = page.evaluate(
+        """() => {
+          const center = el => { if (!el) return null; const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+          const left = [...document.querySelectorAll('.v3-shell nav h2, .v3-shell nav [class*=section-title]')][0];
+          const right = [...document.querySelectorAll('[data-testid="v3-session-panel"] h2, [data-testid="v3-session-panel"] h1')][0];
+          return {status: center(document.querySelector('.v3-cockpit-status-nodes')), left: center(left), right: center(right)};
+        }"""
+    )
+    assert first_lines["status"] and first_lines["left"] and first_lines["right"], first_lines
+    assert max(abs(first_lines["status"] - first_lines["left"]), abs(first_lines["status"] - first_lines["right"])) <= 8, ("조종석 첫 줄 높이 정렬", first_lines)
+    target = page.locator('.v3-cockpit-row-wrap:has(.v3-cockpit-row[data-card-id="desk-3103"])')
+    target.hover()
+    page.wait_for_timeout(250)
+    hover = page.evaluate(
+        """() => {
+          const wrap = document.querySelector('.v3-cockpit-row[data-card-id="desk-3103"]').closest('.v3-cockpit-row-wrap');
+          const ref = wrap.querySelector('.v3-cockpit-row-ref').getBoundingClientRect();
+          const time = wrap.querySelector('.v3-cockpit-row-time');
+          const t = time.getBoundingClientRect();
+          return {refOpacity: getComputedStyle(wrap.querySelector('.v3-cockpit-row-ref')).opacity, timeOpacity: getComputedStyle(time).opacity,
+                  overlap: ref.left < t.right && ref.right > t.left && ref.top < t.bottom && ref.bottom > t.top};
+        }"""
+    )
+    assert hover["refOpacity"] == "1" and hover["timeOpacity"] == "0" and hover["overlap"], ("호버 시 # 단추가 시간 자리를 덮음", hover)
+    page.mouse.move(5, 5)
+    assert_incident_pinned(page, "1440 지금 개입")
+    splitter = page.get_by_test_id("home-splitter")
+    splitter.focus()
+    page.keyboard.press("Home")
+    wait_until(page, lambda: splitter.get_attribute("aria-valuenow") == "30", timeout=3000, message="분할 30")
+    more = page.locator(".v3-cockpit-incident .v3-cockpit-more")
+    more.click()
+    expect(page.locator(".v3-cockpit-incident .v3-cockpit-row")).to_have_count(2)
+    visible = page.evaluate(
+        """() => {
+          const scroll = document.querySelector('[data-testid="cockpit-scroll"]').getBoundingClientRect();
+          const row = document.querySelector('[data-testid="cockpit-scroll"] .v3-cockpit-row').getBoundingClientRect();
+          const incident = document.querySelector('.v3-cockpit-incident').getBoundingClientRect();
+          const cockpit = document.querySelector('.v3-cockpit').getBoundingClientRect();
+          return {scrollTop: scroll.top, scrollBottom: scroll.bottom, rowTop: row.top, rowBottom: row.bottom, incidentBottom: incident.bottom, cockpitBottom: cockpit.bottom};
+        }"""
+    )
+    assert visible["rowTop"] >= visible["scrollTop"] - 1 and visible["rowBottom"] <= visible["scrollBottom"] + 1, ("분할 30%에서 개입을 펼쳐도 아래 일반 행이 안 보임", visible)
+    assert visible["incidentBottom"] <= visible["cockpitBottom"] + 1, visible
+    assert_no_overflow(page, "분할 30 개입 펼침")
+    note(ctx, wide=[{k: row[k] for k in ("id", "title", "chip", "time")} for row in wide[:3]], firstLines=first_lines, visible=visible)
+    return None
+
+
+def pas_input_lines(page, ctx):
+    fake = HomeFake()
+    open_home(page, ctx, fake)
+    wait_rows(page)
+    assert_input_single_line(page, "한 줄 입력")
+    body = page.locator(f'{DOCK} [data-slot="chat-input-body"]')
+    body.click()
+    for index in range(9):
+        page.keyboard.type(f"여러 줄 입력 확인 {index + 1}번째 줄입니다")
+        page.keyboard.press("Shift+Enter")
+    page.wait_for_timeout(300)
+    info = page.evaluate(INPUT_JS, DOCK)
+    bottoms = [round(button["bottom"], 1) for button in info["buttons"]]
+    assert len(bottoms) >= 2 and max(bottoms) - min(bottoms) <= 1, ("여러 줄 입력에서 단추 바닥선", bottoms, info)
+    assert abs(info["body"]["height"] - 120) <= 1, ("입력칸 최대 높이", info)
+    assert info["overflowY"] in ("auto", "scroll"), ("입력칸 내부 스크롤", info)
+    assert info["scrollHeight"] > info["clientHeight"], info
+    before = info["scrollTop"]
+    body.hover()
+    page.mouse.wheel(0, -300)
+    page.wait_for_timeout(200)
+    after = page.evaluate(INPUT_JS, DOCK)["scrollTop"]
+    assert after < before, ("최대 높이에서 휠 스크롤이 안 됨", before, after)
+    body.fill("")
+    page.wait_for_timeout(200)
+    assert_input_single_line(page, "비운 뒤 한 줄 입력")
+    page.locator('[data-mode-button="collapsed"]').click()
+    expect(page.get_by_test_id("home-pas-restore")).to_be_visible()
+    assert_input_single_line(page, "접힘 한 줄 입력")
+    note(ctx, bottoms=bottoms, scrollBefore=before, scrollAfter=after)
+    return None
+
+
+def error_notices(page, ctx):
+    fake = HomeFake()
+    fake.fail_cards = True
+    fake.fail_pas = True
+    open_home(page, ctx, fake, wait_cockpit=False, wait_chat=False)
+    expect(page.locator(".v3-cockpit-error .v3-error-notice")).to_be_visible(timeout=30000)
+    expect(page.locator(".v3-home-pas-state .v3-error-notice")).to_be_visible(timeout=30000)
+    info = page.evaluate(
+        """() => ({
+          summaries: [...document.querySelectorAll('.v3-cockpit-error .v3-error-notice summary, .v3-home-pas-state .v3-error-notice summary')].map(el => ({display: getComputedStyle(el).display, text: el.textContent.trim()})),
+          buttons: [...document.querySelectorAll('.v3-cockpit-error .v3-error-notice button, .v3-home-pas-state .v3-error-notice button')].map(el => {
+            const style = getComputedStyle(el);
+            return {text: el.textContent.trim(), background: style.backgroundColor, color: style.color, border: style.borderTopColor, radius: style.borderTopLeftRadius};
+          }),
+        })"""
+    )
+    assert len(info["summaries"]) == 2, info
+    for summary in info["summaries"]:
+        assert summary["display"] == "list-item", ("기술 상세 펼침 표식", info)
+    assert len(info["buttons"]) == 2, info
+    first, second = info["buttons"]
+    for key in ("background", "color", "border", "radius"):
+        assert first[key] == second[key], ("오류 알림 다시 시도 단추가 조종석과 다름", key, info)
+    assert_skin_attributes(page)
+    assert_no_overflow(page, "오류 알림")
+    note(ctx, notices=info)
+    return None
+
+
+def mobile_rows(page, ctx):
+    fake = HomeFake()
+    open_home(page, ctx, fake)
+    wait_rows(page)
+    for width in (360, 390, 430):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.wait_for_timeout(300)
+        assert_no_overflow(page, f"{width} 조종석 행")
+        rows = assert_rows_not_clipped(page, ".v3-cockpit", f"{width} 조종석 행", title=False)
+        for row in rows:
+            assert row["l1"]["height"] <= 24, (width, "제목이 한 줄이 아님", row["id"], row["l1"])
+            assert row["chip"] is None or row["chip"]["top"] >= row["l1"]["bottom"] - 1, (width, "칩이 첫 줄 아래가 아님", row["id"])
+            if row["l2"]:
+                assert row["l1"]["bottom"] <= row["l2"]["top"] + 1, (width, "2줄 요약이 1줄 아래가 아님", row["id"])
+                if row["chip"]:
+                    assert row["l2"]["bottom"] <= row["chip"]["top"] + 1, (width, "칩이 요약 아래가 아님", row["id"])
+            if row["ref"]:
+                assert row["ref"]["width"] >= 43.5 and row["ref"]["height"] >= 43.5, (width, "# 단추 크기", row["id"], row["ref"])
+                assert row["ref"]["left"] >= row["time"]["right"] - 1, (width, "# 단추가 시간과 겹침", row["id"])
+        full = [row for row in rows if row["l2"] and row["chip"] and row["compact"] != "true"]
+        assert len(full) >= 4, (width, len(full))
+        assert len({round(row["box"]["height"]) for row in full}) == 1, (width, "행 높이가 제각각", sorted({round(row["box"]["height"]) for row in full}))
+    note(ctx, heights=sorted({round(row["box"]["height"]) for row in full}))
+    return None
+
+
+def mobile_rows_long(page, ctx):
+    fake = HomeFake(cards=make_long_cards(), folders=long_folders(), pas_sessions=long_pas_sessions())
+    open_home(page, ctx, fake)
+    wait_rows(page)
+    for width in (360, 390, 430):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.wait_for_timeout(300)
+        assert_no_overflow(page, f"{width} 긴 제목 조종석")
+        rows = page.evaluate(ROW_METRICS_JS, ".v3-cockpit")
+        for row in rows:
+            assert row["l1"]["height"] <= 24, (width, "긴 제목이 한 줄이 아님", row["id"], row["l1"])
+            assert row["box"]["scrollWidth"] <= row["box"]["clientWidth"] + 1, (width, "행 가로 넘침", row["id"])
+    return None
+
+
+def fit_on_screen(page, target) -> None:
+    to_top = "el => { for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = 0; window.scrollTo(0, 0); }"
+    target.evaluate(to_top)
+    box = target.bounding_box()
+    page.set_viewport_size({"width": page.viewport_size["width"], "height": int(box["y"] + box["height"]) + 48})
+    page.wait_for_timeout(300)
+    target.evaluate(to_top)
+    box = target.bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"] + 1, ("샘플이 화면 밖", box, page.viewport_size)
+
+
 def components_sample(page, ctx):
     fake = SkinFake(wallpaper=dict(DEFAULT_DAWN))
     prepare(page, ctx, fake)
@@ -1667,7 +1965,16 @@ def components_sample(page, ctx):
     expect(switch).to_contain_text("두 번째 PAS")
     assert_no_overflow(page, "컴포넌트 샘플")
     assert_fonts(page, "컴포넌트 샘플")
-    note(ctx, components=names)
+    boxes = components.evaluate_all(
+        """els => els.map(el => { const r = el.getBoundingClientRect(); return {name: el.getAttribute('data-component'), top: r.top, bottom: r.bottom}; })"""
+    )
+    for before, after in zip(boxes, boxes[1:]):
+        assert after["top"] - before["bottom"] >= 16, ("샘플 간격", before, after)
+    for sample in (busy, normal):
+        fit = sample.locator(".v3-cockpit-scroll").evaluate("el => ({scrollHeight: el.scrollHeight, clientHeight: el.clientHeight})")
+        assert fit["scrollHeight"] <= fit["clientHeight"] + 1, ("조종석 샘플이 중간에서 잘림", sample.get_attribute("data-component"), fit)
+    fit_on_screen(page, samples)
+    note(ctx, components=names, sampleBoxes=boxes)
     return samples
 
 
@@ -1741,6 +2048,11 @@ def scenario(probe):
     probe.state("mobile-cockpit", mobile_cockpit, widths=[390], themes=["dark"], allow=HOME_ALLOW)
     probe.state("mobile-pas", mobile_pas, widths=[390], themes=["dark"], allow=HOME_ALLOW)
     probe.state("resize", resize_flow, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("cockpit-layout", cockpit_layout, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("pas-input-lines", pas_input_lines, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("error-notices", error_notices, widths=[1440], themes=["dark"], allow=ERROR_HOME_ALLOW)
+    probe.state("mobile-rows", mobile_rows, widths=[390], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("mobile-rows-long", mobile_rows_long, widths=[390], themes=["dark"], allow=HOME_ALLOW)
     probe.state("components-sample", components_sample, widths=[1440, 390], themes=["dark"], allow=COMPONENTS_HOME_ALLOW)
     probe.state("components-main", components_main, widths=[1440], themes=["dark"], allow=MAIN_COMPONENTS_ALLOW)
     probe.state("constellation-desktop", constellation_desktop, widths=[1440], themes=["dark"], allow=constellation_probe.exceptions("overview"))

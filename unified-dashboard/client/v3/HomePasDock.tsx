@@ -47,7 +47,7 @@ export interface HomePasDockProps {
 type HomePasDockViewProps = Omit<HomePasDockProps, "sample" | "email" | "isAdmin" | "isMobile" | "isNodeConnected" | "onConnectionError" | "onCreate" | "onOpenCodingAgents"> & {
   title: string;
   portrait: string | null;
-  connected: boolean;
+  connected: boolean | null;
   sessions: readonly PersistentSession[];
   selectedSessionId: string | null;
   onSelectSession?(sessionId: string): void;
@@ -131,6 +131,7 @@ function HomePasDockView({
     composerRef.current = handle;
   }, []);
 
+  const hasChoices = sessions.length > 0;
   const headerVisible: boolean = mode !== "collapsed";
   const restoreVisible = mode === "collapsed" || showRestore;
 
@@ -148,15 +149,15 @@ function HomePasDockView({
           <ProfileAvatar role="assistant" shape="circle" hasPortrait={Boolean(portrait)} portraitUrl={portrait} fallbackEmoji="🤖" />
         </span>
         <button type="button" ref={switchRef} className="v3-home-pas-switch" data-testid="home-pas-switch"
-          aria-haspopup="menu" aria-expanded={menuOpen}
+          aria-haspopup="menu" aria-expanded={menuOpen} disabled={!hasChoices}
           onClick={() => setMenuOpen(open => !open)}>
           <span className="v3-home-pas-name">{title}</span>
-          <ChevronDown aria-hidden="true" />
+          {hasChoices ? <ChevronDown aria-hidden="true" /> : null}
         </button>
-        <span className="v3-home-pas-connection" data-testid="home-pas-connection" data-connected={connected ? "true" : "false"}>
+        {connected === null ? null : <span className="v3-home-pas-connection" data-testid="home-pas-connection" data-connected={connected ? "true" : "false"}>
           <i aria-hidden="true" />
           {t(connected ? "ui.constellationIndex.nodeConnected" : "ui.constellationIndex.nodeDisconnected")}
-        </span>
+        </span>}
         <span className="v3-home-pas-modes" role="group" aria-label={t("cards.homePas.modeGroup")}>
           <DashboardIconCap appearance="bare" size="small" data-mode-button="collapsed" aria-pressed={mode === "collapsed"}
             label={t("cards.homePas.collapse")} onClick={() => onModeChange("collapsed")}>
@@ -172,7 +173,7 @@ function HomePasDockView({
           </DashboardIconCap>
         </span>
       </div>
-      {menuOpen ? <div className="v3-home-pas-menu" data-testid="home-pas-menu" role="menu" aria-label={t("cards.homePas.switch")}>
+      {menuOpen && hasChoices ? <div className="v3-home-pas-menu" data-testid="home-pas-menu" role="menu" aria-label={t("cards.homePas.switch")}>
         {sessions.map(session => <div key={session.session_id} data-pas-choice={session.session_id}>
           <PersistentSessionChoiceRow session={session} selected={session.session_id === selectedSessionId}
             onSelect={() => { setMenuOpen(false); switchRef.current?.focus(); onSelectSession?.(session.session_id); }} />
@@ -227,8 +228,7 @@ function HomePasDockLive({
   }, [chat.chatReady, chat.inputDisabled, listing.error, listing.loading, listing.sessions, resource]);
   const resolvePortrait = useAgentPortraitUrlResolver();
   const portrait = resolvePortrait(resource?.agent_id ?? null) || null;
-  const nodeId = resource?.node_id ?? null;
-  const connected = nodeId ? isNodeConnected(nodeId) : false;
+  const connected = resource ? Boolean(resource.node_id && isNodeConnected(resource.node_id)) : null;
   const title = resource?.display_name ?? resource?.session_id ?? t("cards.homePas.title");
 
   const body = (register: RegisterGeneratedTextActions) => {

@@ -129,6 +129,8 @@ describe("ManagerCockpit", () => {
 
     const incident = () => view.container.querySelector('[aria-label="지금 개입"]')!;
     expect(incident()).not.toBeNull();
+    expect(incident().closest('[data-testid="cockpit-scroll"]')).toBeNull();
+    expect(incident().previousElementSibling).toBe(view.container.querySelector('[data-testid="cockpit-status-bar"]'));
     expect(incident().querySelectorAll("[data-card-id]")).toHaveLength(1);
     expect(incident().querySelector('[data-card-id="incident-two"]')).toBeNull();
 
@@ -234,7 +236,8 @@ describe("ManagerCockpit", () => {
     const rows = incident.querySelectorAll<HTMLElement>("[data-card-id]");
     expect(rows).toHaveLength(1);
     expect(rows[0]!.dataset.compact).toBe("true");
-    expect(Array.from(incident.querySelectorAll("button")).some(button => button.textContent?.includes("+1건"))).toBe(false);
+    expect(incident.closest('[data-testid="cockpit-scroll"]')).toBeNull();
+    expect(Array.from(incident.querySelectorAll("button")).some(button => button.textContent?.trim() === "+1건")).toBe(true);
     expect(view.container.querySelector('section[data-section="ask"]')).toBeNull();
     expect(view.container.querySelector('[data-testid="cockpit-folder-row"]')).toBeNull();
   });
