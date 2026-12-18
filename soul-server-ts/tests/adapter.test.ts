@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WebSocketServer, type WebSocket as WSServerWebSocket } from "ws";
+import { WebSocket, WebSocketServer, type WebSocket as WSServerWebSocket } from "ws";
 import pino from "pino";
 import type { AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
 import { createServer, type Server as HttpServer } from "node:http";
 
 import { AgentRegistry } from "../src/agent_registry.js";
@@ -1458,6 +1459,118 @@ describe("UpstreamAdapter", () => {
     );
 
     await adapter.shutdown();
+  });
+});
+
+describe("UpstreamAdapter WS 핸드셰이크", () => {
+  async function startHoldingServer() {
+    const wss = new WebSocketServer({ noServer: true });
+    wss.on("connection", (socket) => {
+      socket.on("message", (raw) => {
+        const msg = JSON.parse(raw.toString()) as Record<string, unknown>;
+        if (msg.type === "node_register") {
+          socket.send(JSON.stringify({ type: "node_register_ack", node_id: msg.node_id }));
+        }
+      });
+    });
+    const heldSockets: Duplex[] = [];
+    let upgrades = 0;
+    const server = createServer();
+    server.on("upgrade", (req, socket, head) => {
+      upgrades += 1;
+      if (upgrades === 1) {
+        heldSockets.push(socket);
+        socket.on("error", () => undefined);
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit("connection", ws, req);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    return {
+      url: `ws://127.0.0.1:${port}/ws/node`,
+      upgradeCount: () => upgrades,
+      close: async () => {
+        for (const socket of heldSockets) socket.destroy();
+        for (const client of wss.clients) client.terminate();
+        wss.close();
+        await new Promise<void>((resolve) => {
+          server.close(() => resolve());
+          server.closeAllConnections();
+        });
+      },
+    };
+  }
+
+  function makeHandshakeAdapter(url: string, handshakeTimeoutMs?: number): UpstreamAdapter {
+    return new UpstreamAdapter(
+      {
+        url,
+        nodeId: "node-l-ts",
+        host: "127.0.0.1",
+        port: 4205,
+        authBearerToken: "",
+        userName: "",
+        userPortraitPath: "",
+        isProduction: false,
+        handshakeTimeoutMs,
+      },
+      silentLogger,
+      makeDeps({ reconnectPolicy: new RecordingReconnectPolicy() }),
+    );
+  }
+
+  it("핸드셰이크 타임아웃 뒤 재연결해 등록에 성공한다", async () => {
+    const server = await startHoldingServer();
+    const adapter = makeHandshakeAdapter(server.url, 150);
+    const runPromise = adapter.run();
+    try {
+      await waitFor(() => adapter.upstreamStatus().connected === true, 3000);
+      expect(server.upgradeCount()).toBeGreaterThanOrEqual(2);
+    } finally {
+      await adapter.shutdown();
+      await runPromise;
+      await server.close();
+    }
+  });
+
+  it("핸드셰이크 중 error 없는 close 뒤 재연결해 등록에 성공한다", async () => {
+    const server = await startHoldingServer();
+    const adapter = makeHandshakeAdapter(server.url, 10_000);
+    const runPromise = adapter.run();
+    try {
+      await waitFor(() => server.upgradeCount() === 1);
+      const ws = (adapter as unknown as { ws: WebSocket | null }).ws;
+      expect(ws).not.toBeNull();
+      ws!.emit("close", 1006, Buffer.alloc(0));
+      await waitFor(() => adapter.upstreamStatus().connected === true, 3000);
+      expect(server.upgradeCount()).toBeGreaterThanOrEqual(2);
+    } finally {
+      await adapter.shutdown();
+      await runPromise;
+      await server.close();
+    }
+  });
+
+  it("핸드셰이크 대기 중 shutdown하면 run이 즉시 끝난다", async () => {
+    const server = await startHoldingServer();
+    const adapter = makeHandshakeAdapter(server.url);
+    let ended = false;
+    const runPromise = adapter.run().then(() => {
+      ended = true;
+    });
+    try {
+      await waitFor(() => server.upgradeCount() === 1);
+      const startedAt = Date.now();
+      await adapter.shutdown();
+      await waitFor(() => ended, 1000);
+      expect(Date.now() - startedAt).toBeLessThan(1000);
+    } finally {
+      await server.close();
+    }
+    await runPromise;
   });
 });
 
