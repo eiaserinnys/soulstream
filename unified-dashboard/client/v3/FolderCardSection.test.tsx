@@ -401,4 +401,68 @@ describe("FolderCardSection", () => {
     await click(buttonByText("닫기", dialog!));
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it("keeps completed rows while loading more and marks the load more button busy and disabled", async () => {
+    mocks.membership.cards = [makeCard({ id: "running", number: 1, title: "실행 중", status: "running" })];
+    mocks.completed.doneByPeriod = { "7": [makeCard({ id: "done-1", number: 11, title: "완료 1", status: "done", completedAt: isoMinutesAgo(25) })] };
+    mocks.completed.hasMore = true;
+    await renderSection();
+    await click(container.querySelector<HTMLButtonElement>('[role="switch"]')!);
+    expect(buttonByText("더 불러오기").disabled).toBe(false);
+
+    mocks.completed.loading = true;
+    await renderSection();
+    const completedGroup = container.querySelector<HTMLElement>(".v3-folder-completed")!;
+    expect(completedGroup.querySelector(".v3-folder-done-rows")?.textContent).toContain("완료 1");
+    expect(completedGroup.textContent).not.toContain("완료 카드를 불러오는 중");
+    const more = buttonByText("더 불러오기", completedGroup);
+    expect(more.disabled).toBe(true);
+    expect(more.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("hides the completed count before rows load or fail and keeps loaded rows under a completed error", async () => {
+    mocks.membership.cards = [makeCard({ id: "running", number: 1, title: "실행 중", status: "running" })];
+    mocks.completed.loading = true;
+    await renderSection();
+    await click(container.querySelector<HTMLButtonElement>('[role="switch"]')!);
+    expect(container.querySelector(".v3-folder-completed-count")).toBeNull();
+    expect(container.querySelector(".v3-folder-completed")?.textContent).toContain("완료 카드를 불러오는 중");
+
+    mocks.completed.loading = false;
+    mocks.completed.error = "completed socket failed";
+    await renderSection();
+    const failedGroup = container.querySelector<HTMLElement>(".v3-folder-completed")!;
+    expect(failedGroup.querySelector(".v3-folder-completed-count")).toBeNull();
+    expect(failedGroup.querySelector('[role="alert"]')?.textContent).toContain("완료 카드를 불러오지 못했습니다.");
+
+    mocks.completed.doneByPeriod = { "7": [makeCard({ id: "done-1", number: 11, title: "완료 1", status: "done", completedAt: isoMinutesAgo(25) })] };
+    await renderSection();
+    const groupWithRows = container.querySelector<HTMLElement>(".v3-folder-completed")!;
+    expect(groupWithRows.querySelector(".v3-folder-completed-count")?.textContent).toBe("1");
+    expect(groupWithRows.querySelector('[role="alert"]')?.textContent).toContain("완료 카드를 불러오지 못했습니다.");
+    expect(groupWithRows.querySelector(".v3-folder-done-rows")?.textContent).toContain("완료 1");
+  });
+
+  it("keeps group and completed title ids unique when two sections mount together", async () => {
+    mocks.membership.cards = [makeCard({ id: "running", number: 1, title: "실행 중", status: "running" })];
+    mocks.completed.doneByPeriod = { "7": [makeCard({ id: "done-1", number: 11, title: "완료 1", status: "done", completedAt: isoMinutesAgo(25) })] };
+    await act(async () => {
+      root.render(<>
+        <FolderCardSection folderId="folder-a" folders={folders} nodeConnectivity={connectivity} />
+        <FolderCardSection folderId="folder-a" folders={folders} nodeConnectivity={connectivity} />
+      </>);
+    });
+    await click(container.querySelectorAll<HTMLButtonElement>('[role="switch"]')[0]!);
+    await click(container.querySelectorAll<HTMLButtonElement>('[role="switch"]')[1]!);
+
+    const titles = Array.from(container.querySelectorAll<HTMLElement>(".v3-folder-card-group h4, .v3-folder-completed-head h4"));
+    const ids = titles.map(title => title.id);
+    expect(ids.length).toBeGreaterThanOrEqual(4);
+    expect(ids.every(Boolean)).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+    const labelledBy = Array.from(container.querySelectorAll<HTMLElement>("[aria-labelledby]"))
+      .flatMap(element => element.getAttribute("aria-labelledby")!.split(/\s+/));
+    expect(labelledBy.length).toBeGreaterThanOrEqual(4);
+    for (const id of labelledBy) expect(ids).toContain(id);
+  });
 });

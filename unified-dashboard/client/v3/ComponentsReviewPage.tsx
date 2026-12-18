@@ -243,7 +243,7 @@ export function ComponentsReviewPage() {
           <section id="components-board" className="v3-detail-section">
             <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
             <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
-            <Sample name="FolderCardSection" state="바쁜 날 · 완료 포함 · 빈 상태 · 로딩 · 실패">
+            <Sample name="FolderCardSection" state="바쁜 날 / 완료 포함 / 빈 상태 / 로딩 / 실패">
               <FolderCardSectionSamples/>
             </Sample>
             <Sample name="ManagerCockpit / HomePasDock" state="상태 바 / 지금 개입 / 세 구역 / 폴더별 진행 / PAS 도크">
