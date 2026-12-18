@@ -91,7 +91,7 @@ function V3DashboardContent() {
   const api = useMemo(() => createPageApiClient(), []);
   const dataDependencies = useMemo(() => createPlannerDataDependencies(), []);
   const { user, refreshAuthStatus, isLoading: authLoading, isAuthenticated } = useAuth();
-  const desk = useCardDeskList(user?.email, cardNavigation.cardId, cardNavigation.open, !authLoading && isAuthenticated);
+  const desk = useCardDeskList(user?.email, cardNavigation.cardId, cardNavigation.open);
   const showPlanner = user?.isAdmin === true;
   const projectSelection = useProjectFolderController(showPlanner);
   const { resolution, selectedFolderId, selectedProject, clearProject } = projectSelection;
