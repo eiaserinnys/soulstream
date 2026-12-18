@@ -37,6 +37,7 @@ export interface UpstreamConfig {
   runnerStateDir?: string;
   heartbeatIntervalMs?: number;
   heartbeatMaxMissed?: number;
+  handshakeTimeoutMs?: number;
   serveDrainTimeoutMs?: number;
   releaseActivationState?: ReleaseActivationState;
 }

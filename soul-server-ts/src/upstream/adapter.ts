@@ -34,6 +34,7 @@ const APP_HEARTBEAT_INTERVAL_MS = 10_000;
 const APP_HEARTBEAT_MAX_MISSED = 2;
 const APP_HEARTBEAT_CLOSE_CODE = 1011;
 const UPSTREAM_SERVE_DRAIN_TIMEOUT_MS = 10_000;
+const UPSTREAM_HANDSHAKE_TIMEOUT_MS = 15_000;
 
 /**
  * orch에 역방향 WebSocket 연결.
@@ -216,22 +217,46 @@ export class UpstreamAdapter {
       headers.Authorization = `Bearer ${this.config.authBearerToken}`;
     }
 
-    const ws = new WebSocket(this.config.url, { headers });
+    const ws = new WebSocket(this.config.url, {
+      headers,
+      handshakeTimeout: this.config.handshakeTimeoutMs ?? UPSTREAM_HANDSHAKE_TIMEOUT_MS,
+    });
     this.ws = ws;
 
     // 연결 대기
-    await new Promise<void>((resolve, reject) => {
-      const onOpen = () => {
-        ws.off("error", onError);
-        resolve();
-      };
-      const onError = (err: Error) => {
-        ws.off("open", onOpen);
-        reject(err);
-      };
-      ws.once("open", onOpen);
-      ws.once("error", onError);
-    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const cleanup = () => {
+          ws.off("open", onOpen);
+          ws.off("error", onError);
+          ws.off("close", onClose);
+        };
+        const onOpen = () => {
+          cleanup();
+          resolve();
+        };
+        const onError = (err: Error) => {
+          cleanup();
+          reject(err);
+        };
+        const onClose = (code: number, reason: Buffer) => {
+          cleanup();
+          const reasonText = reason.toString("utf-8");
+          reject(new Error(
+            `WebSocket closed before open (code=${code}${reasonText ? `, reason=${reasonText}` : ""})`,
+          ));
+        };
+        ws.once("open", onOpen);
+        ws.once("error", onError);
+        ws.once("close", onClose);
+      });
+    } catch (err) {
+      ws.on("error", () => undefined);
+      if (this.ws === ws) {
+        this.ws = null;
+      }
+      throw err;
+    }
 
     this.logger.info({ nodeId: this.config.nodeId }, "Upstream WebSocket opened");
 

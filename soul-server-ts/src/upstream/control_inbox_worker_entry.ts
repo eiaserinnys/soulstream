@@ -16,6 +16,8 @@ type WorkerInput = {
   heartbeatBuffer: SharedArrayBuffer;
 };
 
+const CONTROL_HANDSHAKE_TIMEOUT_MS = 15_000;
+
 const input = workerData as WorkerInput;
 const parent = requireParentPort();
 
@@ -136,7 +138,10 @@ function connect(): void {
   if (socket && socket.readyState <= WebSocket.OPEN) return;
   const headers: Record<string, string> = {};
   if (input.authBearerToken) headers.Authorization = `Bearer ${input.authBearerToken}`;
-  const ws = new WebSocket(controlUrl(input.upstreamUrl), { headers });
+  const ws = new WebSocket(controlUrl(input.upstreamUrl), {
+    headers,
+    handshakeTimeout: CONTROL_HANDSHAKE_TIMEOUT_MS,
+  });
   socket = ws;
   // A control lane whose peer silently vanished stays half-open; protocol
   // pings turn that into a close, which reuses the reconnect path below.
