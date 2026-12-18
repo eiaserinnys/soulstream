@@ -1743,6 +1743,46 @@ def resize_flow(page, ctx):
     return None
 
 
+INCIDENT_FIT_JS = """() => {
+  const inc = document.querySelector('.v3-cockpit-incident');
+  if (!inc) return {missing: true};
+  const box = el => { const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; };
+  const rows = inc.querySelector('.v3-cockpit-rows');
+  const first = rows.querySelector('.v3-cockpit-row-wrap');
+  const head = inc.querySelector('.v3-cockpit-incident-head');
+  const more = inc.querySelector('.v3-cockpit-more');
+  const scroll = document.querySelector('[data-testid="cockpit-scroll"]');
+  const sectionHead = scroll ? scroll.querySelector('.v3-cockpit-section-head') : null;
+  const listRow = scroll ? scroll.querySelector('.v3-cockpit-row') : null;
+  const cs = getComputedStyle(inc);
+  return {
+    incident: box(inc), head: box(head), rows: box(rows), first: box(first),
+    more: more ? box(more) : null,
+    border: parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth),
+    rowsScroll: rows.scrollHeight, rowsClient: rows.clientHeight,
+    scroll: scroll ? box(scroll) : null,
+    sectionHead: sectionHead ? box(sectionHead) : null,
+    listRow: listRow ? box(listRow) : null,
+    split: document.querySelector('[data-testid="home-splitter"]').getAttribute('aria-valuenow'),
+  };
+}"""
+
+
+def assert_incident_fits(page, where: str, *, opened: bool) -> dict:
+    info = page.evaluate(INCIDENT_FIT_JS)
+    assert not info.get("missing"), (where, info)
+    inc, head, rows, first = info["incident"], info["head"], info["rows"], info["first"]
+    assert head["top"] >= inc["top"] - 0.5 and head["bottom"] <= rows["top"] + 0.5, (where, "개입 틀 안에 머리가 온전히 들어오지 않음", info)
+    if info["more"]:
+        assert info["more"]["top"] >= inc["top"] - 0.5 and info["more"]["bottom"] <= inc["bottom"] + 0.5, (where, "+N건/접기 단추가 틀을 벗어남", info)
+    assert first["top"] >= rows["top"] - 0.5 and first["bottom"] <= rows["bottom"] + 0.5, (where, "첫 개입 행이 잘림", info)
+    assert rows["bottom"] <= inc["bottom"] - info["border"] / 2 + 0.5, (where, "행 영역이 틀 테두리를 넘음", info)
+    assert rows["height"] >= first["height"] - 0.5, (where, "행 영역이 첫 행보다 낮음", info)
+    if opened:
+        assert info["rowsClient"] >= first["height"] - 0.5, (where, info)
+    return info
+
+
 def cockpit_layout(page, ctx):
     fake = HomeFake()
     open_home(page, ctx, fake, width=1200)
@@ -1790,16 +1830,42 @@ def cockpit_layout(page, ctx):
     visible = page.evaluate(
         """() => {
           const scroll = document.querySelector('[data-testid="cockpit-scroll"]').getBoundingClientRect();
-          const row = document.querySelector('[data-testid="cockpit-scroll"] .v3-cockpit-row').getBoundingClientRect();
+          const row = document.querySelector('[data-testid="cockpit-scroll"] .v3-cockpit-section-head').getBoundingClientRect();
           const incident = document.querySelector('.v3-cockpit-incident').getBoundingClientRect();
           const cockpit = document.querySelector('.v3-cockpit').getBoundingClientRect();
           return {scrollTop: scroll.top, scrollBottom: scroll.bottom, rowTop: row.top, rowBottom: row.bottom, incidentBottom: incident.bottom, cockpitBottom: cockpit.bottom};
         }"""
     )
-    assert visible["rowTop"] >= visible["scrollTop"] - 1 and visible["rowBottom"] <= visible["scrollBottom"] + 1, ("분할 30%에서 개입을 펼쳐도 아래 일반 행이 안 보임", visible)
+    assert visible["rowTop"] >= visible["scrollTop"] - 1 and visible["rowBottom"] <= visible["scrollBottom"] + 1, ("분할 30%에서 개입을 펼쳐도 아래 일반 목록 첫 구역 머리가 안 보임", visible)
     assert visible["incidentBottom"] <= visible["cockpitBottom"] + 1, visible
     assert_no_overflow(page, "분할 30 개입 펼침")
-    note(ctx, wide=[{k: row[k] for k in ("id", "title", "chip", "time")} for row in wide[:3]], firstLines=first_lines, visible=visible)
+    more.click()
+    expect(page.locator(".v3-cockpit-incident .v3-cockpit-row")).to_have_count(1)
+    fits = {}
+    for width, height in ((1440, 900), (1366, 768)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(250)
+        for key, split in (("Home", "30"), ("Enter", "60"), ("End", "78")):
+            splitter.focus()
+            page.keyboard.press(key)
+            wait_until(page, lambda: splitter.get_attribute("aria-valuenow") == split, timeout=3000, message=f"분할 {split}")
+            page.wait_for_timeout(150)
+            for opened in (False, True):
+                where = f"{width}x{height} 분할 {split}% 개입 {'펼침' if opened else '접힘'}"
+                if opened:
+                    more.click()
+                    page.wait_for_timeout(150)
+                info = assert_incident_fits(page, where, opened=opened)
+                if split == "60":
+                    assert info["listRow"] and info["listRow"]["top"] >= info["scroll"]["top"] - 1 and info["listRow"]["bottom"] <= info["scroll"]["bottom"] + 1, (where, "일반 목록 첫 행이 안 보임", info)
+                if split == "30":
+                    assert info["sectionHead"] and info["sectionHead"]["top"] >= info["scroll"]["top"] - 1 and info["sectionHead"]["bottom"] <= info["scroll"]["bottom"] + 1, (where, "일반 목록 첫 구역 머리가 안 보임", info)
+                fits[where] = {"incident": round(info["incident"]["height"]), "rows": round(info["rows"]["height"]), "first": round(info["first"]["height"]), "scroll": round(info["scroll"]["height"]) if info["scroll"] else None}
+                if opened:
+                    more.click()
+                    page.wait_for_timeout(100)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    note(ctx, wide=[{k: row[k] for k in ("id", "title", "chip", "time")} for row in wide[:3]], firstLines=first_lines, visible=visible, incidentFits=fits)
     return None
 
 

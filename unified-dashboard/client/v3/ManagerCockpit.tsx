@@ -7,6 +7,7 @@ import { cardElapsed } from "@seosoyoung/soul-ui/cards/card-display";
 import type { OrchestratorNode } from "../store/orchestrator-store";
 import { CockpitCardRow } from "./CockpitCardRow";
 import { classifyCockpit } from "./cockpit-classification";
+import { useCockpitFloor } from "./useCockpitFloor";
 import { V3ErrorNotice } from "./V3ErrorNotice";
 
 export interface ManagerCockpitProps {
@@ -38,6 +39,7 @@ export function ManagerCockpit({
 }: ManagerCockpitProps) {
   const { t } = useTranslation();
   const [incidentsOpen, setIncidentsOpen] = useState(false);
+  const rootRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const retryFocus = useRef(false);
   useEffect(() => {
@@ -72,7 +74,10 @@ export function ManagerCockpit({
     || result.accept.length > 0
     || result.blocked.length > 0;
 
-  return <section className="v3-cockpit" aria-label={t("cards.cockpit.title")} data-expanded={expanded ? "true" : undefined}>
+  const showIncident = !error && !loading && result.incidents.length > 0;
+  useCockpitFloor(rootRef, `${showIncident}:${incidentsOpen}:${error ? "e" : loading ? "l" : expanded ? "x" : "s"}:${hasAny}:${result.incidents[0]?.id ?? ""}`);
+
+  return <section ref={rootRef} className="v3-cockpit" aria-label={t("cards.cockpit.title")} data-expanded={expanded ? "true" : undefined}>
     <div
       className="v3-cockpit-status"
       data-testid="cockpit-status-bar"
@@ -90,7 +95,7 @@ export function ManagerCockpit({
       {disconnectedVisible > 0 ? <span className="v3-cockpit-status-down">{t("cards.cockpit.nodeDisconnected", { count: disconnectedVisible })}</span> : null}
       {!loading && !error ? <span className="v3-cockpit-status-cards">{t("cards.cockpit.cardSummary", { active: activeCards.length, done: doneCards.length })}</span> : null}
     </div>
-    {!error && !loading && result.incidents.length > 0 ? <section className="v3-cockpit-incident" aria-label={t("cards.cockpit.incident")}>
+    {showIncident ? <section className="v3-cockpit-incident" aria-label={t("cards.cockpit.incident")}>
       <div className="v3-cockpit-incident-head">
         <span className="v3-cockpit-incident-mark" aria-hidden="true" />
         <span>{t("cards.cockpit.incident")}</span>
