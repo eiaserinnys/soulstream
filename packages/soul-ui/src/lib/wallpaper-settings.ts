@@ -36,14 +36,16 @@ export interface WallpaperSettings {
 
 const WALLPAPER_MODES = new Set<WallpaperMode>(["bokeh", "metal", "photo", "plain"]);
 
-export const DEFAULT_WALLPAPER_SETTINGS: WallpaperSettings = { mode: "bokeh" };
+export const DEFAULT_WALLPAPER_SETTINGS: WallpaperSettings = {
+  mode: "photo",
+  customImage: DEFAULT_WALLPAPER_PHOTO_URL,
+};
 
 export function normalizeWallpaperSettings(value: unknown): WallpaperSettings {
   if (!value || typeof value !== "object") return DEFAULT_WALLPAPER_SETTINGS;
   const source = value as Partial<WallpaperSettings>;
-  const mode = WALLPAPER_MODES.has(source.mode as WallpaperMode)
-    ? source.mode as WallpaperMode
-    : "bokeh";
+  if (!WALLPAPER_MODES.has(source.mode as WallpaperMode)) return DEFAULT_WALLPAPER_SETTINGS;
+  const mode = source.mode as WallpaperMode;
   const customImage = typeof source.customImage === "string" && isAllowedWallpaperImage(source.customImage)
     ? source.customImage
     : undefined;

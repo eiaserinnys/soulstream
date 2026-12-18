@@ -181,8 +181,15 @@ html[data-design="index"] :is(.v3-shell, .v3-surface, .approved-dialog, .v3-fram
   --v3-card-gap: var(--cst-space-1);
   font: var(--cst-body);
   color: var(--cst-ink);
-  background: var(--cst-chrome-solid);
   word-break: keep-all;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+
+html[data-design="index"] :is(.v3-surface, .approved-dialog, .v3-frame-seat) {
+  background: var(--cst-chrome-solid);
+}
+
+html[data-design="index"] .v3-shell {
+  background: transparent;
 }
