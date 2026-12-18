@@ -25,6 +25,7 @@
   "cards": {
     "loading": "カードを読み込み中…",
     "loadError": "カードを読み込めませんでした。",
+    "add": "カード追加",
     "new": "新規カード",
     "includeCompleted": "完了を含める",
     "completedAndCancelled": "完了と取消",

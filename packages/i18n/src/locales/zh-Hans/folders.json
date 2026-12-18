@@ -25,6 +25,7 @@
   "cards": {
     "loading": "正在加载卡片…",
     "loadError": "无法加载卡片。",
+    "add": "添加卡片",
     "new": "新建卡片",
     "includeCompleted": "包含已完成",
     "completedAndCancelled": "已完成和已取消",

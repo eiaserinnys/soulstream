@@ -25,6 +25,7 @@
   "cards": {
     "loading": "Loading cards…",
     "loadError": "Couldn't load cards.",
+    "add": "Add card",
     "new": "New card",
     "includeCompleted": "Include completed",
     "completedAndCancelled": "Completed and canceled",
