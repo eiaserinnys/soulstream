@@ -29,14 +29,10 @@ test("renders the built v3 dashboard with its deterministic API fixture", async 
   await installV3VisualQaRoutes(page);
 
   await page.goto("/v3", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("textbox", { name: "세션 첫 메시지" })).toBeVisible();
-  const inbox = page.locator(".v3-card-inbox");
-  await expect(inbox.locator("[data-board-column]")).toHaveCount(0);
-  await expect(inbox.locator(".v3-card-board-empty")).toHaveText("카드가 없습니다");
-  await expect(inbox.locator('[data-board-column="done"]')).toHaveCount(0);
-  await expect(inbox.getByRole("button", { name: "새 카드", exact: true })).toBeVisible();
-  await expect(inbox.getByRole("button", { name: "보드 확대", exact: true })).toBeVisible();
-  await expect(inbox.getByRole("button", { name: "기록", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("card-home")).toBeVisible();
+  await expect(page.getByTestId("cockpit-status-bar")).toBeVisible();
+  await expect(page.getByTestId("home-pas-dock")).toBeVisible();
+  await expect(page.locator(".v3-card-inbox")).toHaveCount(0);
   await expect(page.getByTestId("persistent-session-entry")).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

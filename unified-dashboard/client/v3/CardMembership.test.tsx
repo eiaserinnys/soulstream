@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { CardInboxBoard } from "./CardInboxBoard";
+import { useTranslation } from "react-i18next";
+import { CardBoardWorkspace } from "./CardBoardWorkspace";
+import { PostItCard } from "./PostItCard";
+import { useCompletedCards } from "./use-completed-cards";
 import { FolderCardSection } from "./FolderCardSection";
 import { V3SessionPanel } from "./V3SessionPanel";
 import { useShallow } from "zustand/react/shallow";
@@ -21,6 +24,7 @@ function StoreReviewRail() {
  const cards = useCardStore(useShallow(state => Object.values(state.byId).filter(card => card.status === "review" && !card.archived)));
  return <V3SessionPanel cards={cards} folders={[]} loading={false} selectedCardId="" onOpenCard={() => undefined}/>;
 }
+function CardInboxBoard(){const {t}=useTranslation();const [includeCompleted,onChange]=useState(false);const completed=useCompletedCards(undefined,includeCompleted);const {cards,loading,error}=useCardMembership(undefined,[]);const completion={includeCompleted,onChange};if(loading&&cards.length===0&&completed.cards.length===0)return <div role="status">{t("cards.loadingCards")}</div>;return <>{error?<div role="alert">{t("cards.loadCardsError")}</div>:null}<CardBoardWorkspace title={t("cards.allCards")} cards={[...cards,...completed.cards]} completion={completion} completed={completed} renderCard={card=><PostItCard card={card} variant="compact"/>}/></>;}
 const row=(id:string)=>({...reviewCard,id,status:"todo" as const});
 const response=(cards:typeof reviewCard[])=>new Response(JSON.stringify({cards}),{status:200});
 const event=()=>acceptV3SessionStreamEvent({type:"card_updated",cardId:"new",folderId:reviewCard.folderId});

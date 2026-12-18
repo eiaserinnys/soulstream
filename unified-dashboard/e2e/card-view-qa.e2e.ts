@@ -30,9 +30,9 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
   await page.emulateMedia({reducedMotion:"reduce",colorScheme:"dark"});
   await page.addInitScript(()=>{localStorage.setItem("ls.webglGlass","0");localStorage.setItem("soul-dashboard-theme","dark");});
   const cards=[
-    {...reviewCard,id:"assignee-a",folderId:"folder-amber",title:"담당 있는 카드 A",assigneeSessionId:"run-alpha-1"},
-    {...reviewCard,id:"assignee-b",folderId:"folder-amber",title:"담당 있는 카드 B",assigneeSessionId:"run-beta-1"},
-    {...reviewCard,id:"assignee-none",folderId:"folder-amber",title:"담당 없는 카드",assigneeKind:null,assigneeSessionId:null},
+    {...reviewCard,id:"assignee-a",folderId:"folder-amber",title:"담당 있는 카드 A",status:"review" as const,assigneeSessionId:"run-alpha-1"},
+    {...reviewCard,id:"assignee-b",folderId:"folder-amber",title:"담당 있는 카드 B",status:"review" as const,assigneeSessionId:"run-beta-1"},
+    {...reviewCard,id:"assignee-none",folderId:"folder-amber",title:"담당 없는 카드",status:"review" as const,assigneeKind:null,assigneeSessionId:null},
   ];
   await installV3VisualQaRoutes(page,{unifiedFolderView:true,postitCards:cards,excludeSessionIdsFromInitialStream:["run-alpha-1"],
     timelineEventCount:2,liveEventText:"담당 세션의 대화 본문입니다."});
@@ -47,7 +47,7 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
   await page.goto("/");
   const home=page.getByTestId("card-home"), workspace=page.getByTestId("v3-card-workspace");
   const chat=workspace.getByTestId("v3-card-session-chat"), detail=workspace.getByTestId("card-detail");
-  const open=async(id:string)=>home.locator(`[data-card-id="${id}"]`).getByRole("button",{name:/카드 .* 열기/}).click({timeout:15000});
+  const open=async(id:string)=>home.locator(`[data-card-id="${id}"]`).click({timeout:15000});
   const close=async()=>{
     if(width<760 && await chat.isVisible())await chat.getByRole("button",{name:"채팅 닫기",exact:true}).click();
     await detail.getByRole("button",{name:"카드 닫기",exact:true}).click();
@@ -100,11 +100,11 @@ test("detail-chat edge follows the pointer one to one",async({page})=>{
   await page.setViewportSize({width:1920,height:1000});
   await page.emulateMedia({reducedMotion:"reduce",colorScheme:"dark"});
   await page.addInitScript(()=>{localStorage.setItem("ls.webglGlass","0");localStorage.setItem("soul-dashboard-theme","dark");});
-  const card={...reviewCard,id:"drag-card",folderId:"folder-amber",title:"폭 조절 검수",assigneeSessionId:"run-alpha-1"};
+  const card={...reviewCard,id:"drag-card",folderId:"folder-amber",title:"폭 조절 검수",status:"review" as const,assigneeSessionId:"run-alpha-1"};
   await installV3VisualQaRoutes(page,{unifiedFolderView:true,postitCards:[card],timelineEventCount:2,liveEventText:"담당 세션의 대화 본문입니다."});
   await page.route("**/api/cards/drag-card",route=>route.fulfill({json:{card,reports:[],questions:[],comments:[],sessions:[]}}));
   await page.goto("/");
-  await page.getByTestId("card-home").locator('[data-card-id="drag-card"]').getByRole("button",{name:/카드 .* 열기/}).click({timeout:15000});
+  await page.getByTestId("card-home").locator('[data-card-id="drag-card"]').click({timeout:15000});
   const workspace=page.getByTestId("v3-card-workspace");
   await workspace.locator("[data-card-chat-toggle]").click();
   await expect(workspace.locator('.v3-card-workspace-pair[data-card-chat="column"][data-card-list]')).toBeVisible();
@@ -161,159 +161,44 @@ test("dialogue card detail stays open after session selection",async({page})=>{
   await expect(page.getByRole("button",{name:"다시 열기",exact:true})).toHaveCount(0);
   await workspace.screenshot({path:path.join(output,"after-assignee-dialogue-review.png"),animations:"disabled"});
 });
-for (const width of [1440, 390, 320]) test(`handoff chips stay on one line ${width}`, async ({ page }) => {
+for (const width of [1440, 390]) test(`home cockpit and PAS dock ${width}`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 });
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await page.addInitScript(() => {
     localStorage.setItem("soul-dashboard-theme", "dark"); localStorage.setItem("ls.webglGlass", "0");
-    localStorage.setItem("cards-p1-handoff", JSON.stringify({folderId:"folder-amber",nodeId:"node-m",agentId:"agent-q_codex",modelPreset:"codex-6.1-quebec"}));
   });
   await installV3VisualQaRoutes(page, { unifiedFolderView: true });
-  let longNames = false;
-  await page.route("**/api/folders?sessions=false", route => route.fulfill({json:{folders:[{
-    id:"folder-amber",name:longNames ? "아주 긴 폴더 이름을 사용하는 작업 공간 ".repeat(3) : "가상 프로젝트",
-    parentFolderId:null,positionKey:"a",archived:false,projectPageId:"project-amber",
-  }],sessions:{}}}));
-  await page.route("**/api/nodes/*/agents", route => route.fulfill({json:{agents:[{id:"agent-q_codex",
-    name:longNames ? "아주 긴 실행 에이전트 이름 ".repeat(3) : "라온빈",backend:"codex",default_preset:preset.id}]}}));
-  await page.route("**/api/nodes/*/model-presets", route => route.fulfill({json:{model_presets:[preset]}}));
-  const records = [];
-  for (const names of ["short", "long"]) {
-    longNames = names === "long";
-    await page.goto("/");
-    const handoff = page.getByTestId("card-home").locator(".v3-today-handoff");
-    const input = handoff.getByRole("textbox", {name:"세션 첫 메시지"});
-    await expect(input).toBeVisible();
-    await expect(handoff.locator(".v3-card-handoff-folder")).toContainText(longNames ? "아주 긴 폴더" : "가상 프로젝트");
-    await expect(handoff.locator(".v3-card-handoff-execution")).toContainText(longNames ? "아주 긴 실행" : "라온빈");
-    await page.evaluate(() => document.fonts.ready);
-    const chips = await handoff.locator(".v3-card-handoff-controls").evaluate(el => {
-      const row = el.getBoundingClientRect();
-      return { row:{x:row.x,right:row.right,y:row.y,height:row.height}, items:[...el.children].map(node => {
-        const r=node.getBoundingClientRect(), label=node.firstElementChild!, arrow=node.lastElementChild!;
-        return {x:r.x,right:r.right,y:r.y,height:r.height,labelWidth:label.getBoundingClientRect().width,
-          labelScrollWidth:label.scrollWidth,arrowWidth:arrow.getBoundingClientRect().width};
-      })};
-    });
-    const geometry = await inputGeometry(handoff);
-    records.push({names,chips,geometry});
-    await page.screenshot({path:path.join(output,`${phase}-chips-${names}-${width}.png`),animations:"disabled"});
-    writeFileSync(path.join(output,`${phase}-chips-${width}.json`),JSON.stringify(records,null,2));
-    expect(chips.items).toHaveLength(2);
-    expect(chips.items[0].y).toBe(chips.items[1].y);
-    for (const chip of chips.items) {
-      expect(chip.height).toBe(chips.row.height);
-      expect(chip.right).toBeLessThanOrEqual(chips.row.right + 1);
-      expect(chip.labelWidth).toBeGreaterThan(0); expect(chip.arrowWidth).toBeGreaterThan(0);
-    }
-    expect(geometry.innerGap).toBe(4); expect(geometry.outerGap).toBe(12);
-    await handoff.locator(".v3-card-handoff-folder").click();
-    await expect(page.locator(".v3-card-folder-picker")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await handoff.getByRole("button", {name:"실행 조합 선택",exact:true}).click();
-    await expect(page.locator(".v3-card-execution-picker")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await input.fill("입력 본문의 여러 줄은 허용합니다.\n긴 작성문을 유지합니다.");
-    await expect(input).toHaveValue(/긴 작성문을 유지합니다/);
-    await expect(handoff.getByRole("button",{name:"세션 시작",exact:true})).toBeEnabled();
-  }
-});
-async function inputGeometry(scope: Locator) {
-  return scope.evaluate(el => {
-    const rect = (selector: string) => {
-      const node = el.querySelector(selector)!, r = node.getBoundingClientRect(), s = getComputedStyle(node);
-      return { x: r.x, right: r.right, y: r.y, bottom: r.bottom, width: r.width, height: r.height,
-        padding: s.padding, font: s.font, radius: s.borderRadius };
-    };
-    const frame = el.getBoundingClientRect();
-    const controls = rect(".v3-card-handoff-controls"), body = rect('[data-slot="chat-input-body"]');
-    const surface = rect('[data-slot="chat-input-composer"]');
-    return { outerGap: controls.y - frame.y - parseFloat(getComputedStyle(el).borderTopWidth), innerGap: surface.y - controls.bottom, controls, body, surface,
-      send: rect('[data-testid="send-button"]'), chip: rect(".v3-card-handoff-chip") };
-  });
-}
-for (const width of [1440, 390]) test(`operational board and handoff ${width}`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 1000 });
-  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
-  await page.addInitScript(() => {
-    localStorage.setItem("soul-dashboard-theme", "dark"); localStorage.setItem("ls.webglGlass", "0");
-    localStorage.setItem("cards-p1-handoff", JSON.stringify({folderId:"folder-amber",nodeId:"node-m",agentId:"agent-q_codex",modelPreset:""}));
-  });
-  const cards = Array.from({length: width === 1440 ? 2 : 0}, (_, index) => ({...reviewCard,
-    id: `draft-${index}`, folderId: "folder-amber", status: "todo" as const, title: `드래프트 ${index + 1}` }));
-  const payloads: Record<string, unknown>[] = [];
-  await installV3VisualQaRoutes(page, { unifiedFolderView: true, postitCards: cards,
-    onSessionCreate: payload => payloads.push(payload) });
-  await page.route("**/api/nodes/*/agents", route => route.fulfill({json:{agents:[{id:"agent-q_codex",
-    name:"아주 긴 실행 에이전트 이름을 선택한 상태입니다 ".repeat(3),backend:"codex",default_preset:preset.id}]}}));
-  await page.route("**/api/nodes/*/model-presets", route => route.fulfill({json:{model_presets:[preset]}}));
   await page.goto("/");
-  const home = page.getByTestId("card-home"), handoff = home.locator(".v3-today-handoff");
-  const input = handoff.getByRole("textbox", {name:"세션 첫 메시지"});
-  await expect(input).toBeVisible();
+  const home = page.getByTestId("card-home");
+  await expect(home).toBeVisible();
+  await expect(home.getByTestId("cockpit-status-bar")).toBeVisible();
+  await expect(home.getByTestId("home-pas-dock")).toBeVisible();
+  if (width < 760) {
+    await expect(home.getByTestId("home-segment-cockpit")).toHaveAttribute("aria-pressed", "true");
+    await home.getByTestId("home-segment-pas").click();
+    await expect(home).toHaveAttribute("data-mseg", "pas");
+  } else {
+    await expect(home.getByTestId("home-splitter")).toHaveAttribute("role", "separator");
+    await home.getByTestId("home-splitter").focus();
+    await page.keyboard.press("Home");
+    await expect(home.getByTestId("home-splitter")).toHaveAttribute("aria-valuenow", "30");
+    await page.keyboard.press("End");
+    await expect(home.getByTestId("home-splitter")).toHaveAttribute("aria-valuenow", "78");
+    await home.getByTestId("home-splitter").dblclick();
+    await expect(home.getByTestId("home-splitter")).toHaveAttribute("aria-valuenow", "60");
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("soulstream:home-cockpit-split:v1"))).toBe("60");
+  }
   await page.evaluate(() => document.fonts.ready);
-  const empty = await inputGeometry(handoff);
-  await page.screenshot({path:path.join(output,`${phase}-main-${width}.png`),animations:"disabled"});
-  writeFileSync(path.join(output,`${phase}-empty-${width}.json`),JSON.stringify(empty,null,2));
-  // RED baseline demonstrates that this assertion detects the reported additive spacing defect.
-  expect(empty.innerGap).toBeLessThan(empty.outerGap);
-  const board = home.locator(".v3-card-board"), draft = board.locator('[data-board-column="todo"]');
-  const head = draft.locator(".v3-detail-section-head"), add = home.getByRole("button",{name:"새 카드",exact:true});
-  if (cards.length) await expect(head).toContainText(`드래프트${cards.length}개`);
-  else await expect(draft).toHaveCount(0);
-  await expect(add).toHaveAttribute("data-slot","dashboard-icon-cap");
-  await expect(add).toHaveClass(/dashboard-icon-cap--small/);
-  const boardGeometry = await board.evaluate(el => ({
-    heads:[...el.querySelectorAll('.v3-card-board-column > .v3-detail-section-head')].map(node=>node.getBoundingClientRect().y),
-    lanes:[...el.querySelectorAll('.v3-card-board-lane')].map(node=>node.getBoundingClientRect().y),
-    draft:[...el.querySelectorAll('[data-board-column="todo"] .v3-detail-section-head > *')].map(node=>{
-      const r=node.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}),
-  }));
-  if (boardGeometry.lanes.length) expect(Math.max(...boardGeometry.lanes)-Math.min(...boardGeometry.lanes)).toBeLessThanOrEqual(1);
-  if (boardGeometry.heads.length) expect(Math.max(...boardGeometry.heads)-Math.min(...boardGeometry.heads)).toBeLessThanOrEqual(1);
-  const centers=boardGeometry.draft.map(r=>r.y+r.height/2);
-  if (centers.length) expect(Math.max(...centers)-Math.min(...centers)).toBeLessThanOrEqual(1);
-  await add.click(); await expect(page.getByRole("dialog",{name:"새 카드",exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"취소",exact:true}).click();
-  const text = "작성 중인 긴 문장을 보존합니다.\n".repeat(30);
-  await input.fill(text); await input.focus();
-  await handoff.getByRole("button",{name:"실행 조합 선택",exact:true}).click();
-  const picker=page.locator(".v3-card-execution-picker");
-  const option=picker.getByRole("button",{name:`${preset.label} ${preset.reason_label}`,exact:true});
-  await expect(option).toBeEnabled(); await option.click();
-  await picker.getByRole("button",{name:"확인",exact:true}).click();
-  await expect(input).toHaveValue(text);
-  await expect(handoff.getByText(preset.label,{exact:true})).toHaveClass("text-destructive");
-  const long = await inputGeometry(handoff);
-  expect(long.send.height).toBe(empty.send.height); expect(long.chip.height).toBe(empty.chip.height);
-  expect(long.send.right).toBeLessThanOrEqual(width); expect(long.innerGap).toBeLessThan(long.outerGap);
-  await page.screenshot({path:path.join(output,`${phase}-long-${width}.png`),animations:"disabled"});
-  await page.setViewportSize({width:width===390?844:1210,height:width===390?390:834});
-  await expect(input).toHaveValue(text);
-  await page.setViewportSize({width,height:1000});
-  await handoff.getByRole("button",{name:"세션 시작",exact:true}).click();
-  await expect.poll(()=>payloads.length).toBe(1); expect(payloads[0]).toMatchObject({model_preset:preset.id});
-  if(width<760){await page.getByTestId("v3-mobile-tab-projects").click();await page.getByTestId("v3-mobile-project-list").getByRole("button",{name:"가상 프로젝트",exact:true}).click();}
-  else await page.getByTestId("v3-all-projects").getByRole("button",{name:"가상 프로젝트",exact:true}).click();
-  const folder=page.getByTestId("folder-card-section");
-  await expect(folder.locator('[data-board-column="done"]')).toHaveCount(0);
-  await folder.getByRole("button",{name:"새 카드",exact:true}).click();
-  const dialog=page.getByRole("dialog",{name:"새 카드",exact:true});
-  await expect(dialog.getByRole("button",{name:"폴더 선택",exact:true})).toHaveText("가상 프로젝트");
-  await dialog.getByRole("button",{name:"취소",exact:true}).click();
-  await folder.scrollIntoViewIfNeeded();
-  await page.screenshot({path:path.join(output,`${phase}-folder-${width}.png`),animations:"disabled"});
-  writeFileSync(path.join(output,`${phase}-metrics-${width}.json`),JSON.stringify({empty,long,boardGeometry,payloads},null,2));
+  await page.screenshot({path:path.join(output,`${phase}-home-${width}.png`),animations:"disabled"});
 });
-
 test("default comment composer opens from the decision bar",async({page})=>{
   await page.setViewportSize({width:1440,height:1000});
   await page.addInitScript(()=>{localStorage.setItem("ls.webglGlass","0");localStorage.setItem("soul-dashboard-theme","dark");});
-  const card={...reviewCard,id:"composer-card",folderId:"folder-amber",title:"입력창 검수"};
+  const card={...reviewCard,id:"composer-card",folderId:"folder-amber",title:"입력창 검수",status:"review" as const};
   await installV3VisualQaRoutes(page,{unifiedFolderView:true,postitCards:[card]});
   await page.route("**/api/cards/composer-card",route=>route.fulfill({json:{card,reports:[],questions:[],comments:[],sessions:[]}}));
   await page.goto("/");
-  await page.getByTestId("card-home").getByRole("button",{name:"카드 입력창 검수 열기",exact:true}).click({timeout:15000});
+  await page.getByTestId("card-home").locator('[data-card-id="composer-card"]').click({timeout:15000});
   const detail=page.getByTestId("v3-card-workspace").getByTestId("card-detail");
   await detail.getByRole("button",{name:"지시 적기",exact:true}).click();
   await detail.getByPlaceholder("커멘트",{exact:true}).fill("기본 커멘트 입력창 비교");
@@ -329,7 +214,8 @@ test("default comment composer opens from the decision bar",async({page})=>{
   await expect(composer).toBeVisible();
 });
 
-test("review window uses the actual draft action and handoff",async({page})=>{
+test("review window uses the actual draft action and home cockpit sample",async({page})=>{
+  test.setTimeout(120_000);
   await page.setViewportSize({width:1440,height:1000});
   await page.emulateMedia({reducedMotion:"reduce"});
   await reduceTransparency(page);
@@ -338,14 +224,13 @@ test("review window uses the actual draft action and handoff",async({page})=>{
   await page.goto("/components");
   expect(await page.evaluate(() => [matchMedia("(prefers-reduced-transparency: reduce)").matches, matchMedia("(prefers-reduced-motion: reduce)").matches])).toEqual([true, true]);
   const sample=page.getByTestId("card-board-sample");
-  await sample.getByRole("button",{name:"새 카드",exact:true}).click({timeout:30000});
+  await sample.getByRole("button",{name:"새 카드",exact:true}).click({timeout:45000});
   await expect(page.getByRole("dialog",{name:"새 카드",exact:true})).toBeVisible();
   await page.getByRole("button",{name:"취소",exact:true}).click();
   await sample.getByRole("button",{name:"전부 완료",exact:true}).click();
   await expect(sample.locator('[data-board-column="todo"]')).toHaveCount(0);
   await sample.scrollIntoViewIfNeeded();
   await page.screenshot({path:path.join(output,`${phase}-review-board.png`),animations:"disabled"});
-  await page.locator("#components-input").scrollIntoViewIfNeeded();
-  await expect(page.locator(".v3-card-handoff")).toBeVisible();
-  await page.screenshot({path:path.join(output,`${phase}-review-input.png`),animations:"disabled"});
+  await expect(page.getByTestId("home-pas-dock")).toBeVisible();
+  await page.screenshot({path:path.join(output,`${phase}-review-home.png`),animations:"disabled"});
 });

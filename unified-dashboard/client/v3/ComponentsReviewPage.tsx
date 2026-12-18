@@ -22,7 +22,7 @@ import { RichSessionRow } from "./RichSessionRow";
 import { PlannerFolderCardView } from "./PlannerFolderCard";
 import { InlineMarkdownCard } from "./InlineMarkdownCard";
 import { CardTimeline } from "./CardTimeline";
-import { CardHandoffSample } from "./CardHandoffSample";
+import { HomeCockpitReviewPage, HomeCockpitSamples } from "./HomeCockpitSamples";
 import { FolderDescriptionPanel } from "./FolderDescriptionPanel";
 import { ComponentsReviewControls } from "./ComponentsReviewControls";
 import { ProjectNavigationTree } from "./ProjectNavigationTree";
@@ -166,7 +166,6 @@ export function ComponentsReviewPage() {
   const [starred, setStarred] = useState(false);
   const [documentExpanded, setDocumentExpanded] = useState(false);
   const [documentBody, setDocumentBody] = useState("# 문서 샘플\n\n운영 문서 행과 같은 표시와 여백을 사용합니다.");
-  const [inputSampleVersion, setInputSampleVersion] = useState(0);
   const [folder, setFolder] = useState(reviewFolders[0]);
   const [panelOpen, setPanelOpen] = useState(false);
   const [description, setDescription] = useState("폴더 설명을 누르면 기존 편집기가 열립니다.\n\n```\npnpm test\n```\n\n```ts\nconst result = \"a deliberately long first line that should wrap without touching the copy button\";\nconsole.log(result);\n```");
@@ -174,15 +173,8 @@ export function ComponentsReviewPage() {
   const [expandedFolders, setExpandedFolders] = useState<ReadonlySet<string>>(() => new Set());
   const open = (label: string) => setNotice(`${label} 샘플을 열었습니다.`);
   const folderStar = { starred, pending: false, error: null, toggle: async () => setStarred(value => !value) };
-  const send = (request:string) => {
-    if (!request.trim()) return;
-    setComments(current => [...current, { id: `components-comment-${current.length}`, cardId: reviewCard.id,
-      authorKind: "user", authorId: "sample", sessionId: null, kind: "comment", body: request,
-      createdAt: new Date().toISOString() }]);
-    setNotice("샘플 메시지를 페이지의 말풍선에 추가했습니다.");
-  };
   const reset = () => {
-    setStarred(false); setDocumentExpanded(false); setInputSampleVersion(value=>value+1);
+    setStarred(false); setDocumentExpanded(false);
     setFolder(reviewFolders[0]); setComments([]); setNotice("샘플 상태를 초기화했습니다.");
   };
   const folderProps = {
@@ -201,6 +193,7 @@ export function ComponentsReviewPage() {
   </div>;
   if (sampleParams.get('sample') === 'system-card-now') return <div className="v3-detail-pane v3-detail-pane--inline"><CardBoardSamples systemNow /></div>;
   if (sampleParams.get('sample') === 'card2742-right-panel') return <Card2742RightPanelReviewSample />;
+  if (sampleParams.get('sample') === 'card2742-home-cockpit') return <HomeCockpitReviewPage />;
   if (sampleParams.get('sample') === 'git-repos') return <div className="v3-detail-pane v3-detail-pane--inline"><GitReposTabReviewSample scene={sampleParams.get('scene')} delayMs={Number(sampleParams.get('delay') ?? 0)} /></div>;
   if (sampleParams.get('sample') === 'mcp') return <McpReviewSample />;
   if (sampleParams.get('sample') === 'session-files-folder') return <SessionFilesFolderReviewSample/>;
@@ -252,6 +245,9 @@ export function ComponentsReviewPage() {
             <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
             <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
             <CardBoardSamples/>
+            <Sample name="ManagerCockpit / HomePasDock" state="상태 바 / 지금 개입 / 세 구역 / 폴더별 진행 / PAS 도크">
+              <HomeCockpitSamples/>
+            </Sample>
             <Sample name="CardDecisionBanner" state="판단할 카드 · 질문 · 막힘 사유 · 확인 항목"><CardDecisionBannerSamples/></Sample>
             <Sample name="ChronicleNow" state="실행 · 세션 없음 · 내 차례 · 긴 문구"><ChronicleNowSamples/></Sample>
             <Sample name="CardCheckItems / CardNotes" state="실제 항목 상태 · 확인함 묶음 · 노트 접기">
@@ -496,9 +492,6 @@ export function ComponentsReviewPage() {
               <SessionMenuReviewSample/>
             </Sample>
             <Sample name="CardCreateDialog / AgentNodeAssignmentFields / SessionAttachmentFields" state="운영 폼 · 폴더·실행 대상·첨부 · 로컬 검수 저장"><CardCreateSample/></Sample>
-          <Sample name="CardHandoffView / CardComposer / ChatInputComposer / ChatInputEditor" state="선택행 위 · 한 줄 → 여러 줄 · 전송 · 로컬 첨부">
-              <CardHandoffSample key={inputSampleVersion} onSend={send}/>
-            </Sample>
             <Sample name="ChatInputAccessories" state="첨부 있음/없음 · 긴 파일명 · 되돌리기와 전송">
               <ChatInputAccessoriesReviewSample />
             </Sample>

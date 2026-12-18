@@ -31,10 +31,27 @@ export function useGeneratedTextActions({ sessionId, text, textRef, textareaRef,
     focusEnd.current = after.length;
     return { ok: true };
   }, [onChangeText, sessionId, textareaRef, textRef]);
+  const insertReference = useCallback<ChatUiComposerHandle["insertReference"]>((target, token) => {
+    const editor = textareaRef.current;
+    if (target !== sessionId || !editor || editor.disabled || !editor.isConnected) return false;
+    const trimmed = token.trim();
+    if (!trimmed) return false;
+    const reference = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+    const before = textRef.current;
+    const escaped = reference.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const duplicate = new RegExp(`(?<![\\p{L}\\p{N}_#])${escaped}(?![\\p{L}\\p{N}_])`, "u");
+    if (duplicate.test(before)) return false;
+    const separator = before && !/\s$/.test(before) ? " " : "";
+    const after = before + separator + reference + " ";
+    clearUndo();
+    onChangeText(after);
+    focusEnd.current = after.length;
+    return true;
+  }, [clearUndo, onChangeText, sessionId, textareaRef, textRef]);
   useEffect(() => {
-    register?.({ appendGeneratedText, focusInput: () => textareaRef.current?.focus({ preventScroll: true }) });
+    register?.({ appendGeneratedText, insertReference, focusInput: () => textareaRef.current?.focus({ preventScroll: true }) });
     return () => register?.(null);
-  }, [appendGeneratedText, register, textareaRef]);
+  }, [appendGeneratedText, insertReference, register, textareaRef]);
   const changeText = useCallback((value: string) => {
     clearUndo(); onChangeText(value);
   }, [clearUndo, onChangeText]);

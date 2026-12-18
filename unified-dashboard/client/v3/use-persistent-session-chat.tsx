@@ -1,17 +1,19 @@
 import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
-import { FrameLoading, useDashboardStore, useSessionProvider } from '@seosoyoung/soul-ui';
+import { useStore } from 'zustand';
+import { FrameLoading, useDashboardStore, useSessionProvider, type ChatSessionStoreScope } from '@seosoyoung/soul-ui';
 import type { PersistentSession } from '../lib/persistent-sessions';
 import { orchestratorSessionProvider } from '../providers';
 import { SessionStreamStatus } from './SessionStreamStatus';
 
-export function usePersistentSessionFrame(resource: PersistentSession | null) {
+export function usePersistentSessionFrame(resource: PersistentSession | null, storeScope?: ChatSessionStoreScope) {
+  const store = storeScope?.store;
   const prepareFrame = useCallback((target: PersistentSession) => {
-    const state = useDashboardStore.getState();
+    const state = store?.getState() ?? useDashboardStore.getState();
     if (state.activeSessionKey === target.session_id && state.persistentSessionDisplaySettings?.sessionId === target.session_id) return;
     state.setActiveSessionSummary(null);
     state.setActiveSession(target.session_id);
     state.setPersistentSessionDisplaySettings(target.session_id, target.settings);
-  }, []);
+  }, [store]);
   useLayoutEffect(() => {
     if (resource?.persistent === true) prepareFrame(resource);
   }, [resource, prepareFrame]);
@@ -43,7 +45,7 @@ export function usePersistentTranscriptFallback({ sessionId, ready, activeKey, s
 }
 
 /** PAS 화면과 Constellation의 영구 세션 대화가 함께 쓰는 연결 상태와 PersistentSessionChatView props. */
-export function usePersistentSessionChat({ sessionId, activated, error, errorContent, loadingLabel, cursorScope, onConnectionError, isNodeConnected, isMobile }: {
+export function usePersistentSessionChat({ sessionId, activated, error, errorContent, loadingLabel, cursorScope, onConnectionError, isNodeConnected, isMobile, storeScope }: {
   sessionId: string | undefined;
   activated: boolean;
   error: boolean;
@@ -53,12 +55,14 @@ export function usePersistentSessionChat({ sessionId, activated, error, errorCon
   onConnectionError?: () => void;
   isNodeConnected(nodeId: string): boolean;
   isMobile: boolean;
+  storeScope?: ChatSessionStoreScope;
 }) {
-  const activeSessionKey = useDashboardStore(state => state.activeSessionKey);
-  const activeSessionSummary = useDashboardStore(state => state.activeSessionSummary);
-  const displaySettings = useDashboardStore(state => state.persistentSessionDisplaySettings);
+  const store = storeScope?.store ?? useDashboardStore;
+  const activeSessionKey = useStore(store, state => state.activeSessionKey);
+  const activeSessionSummary = useStore(store, state => state.activeSessionSummary);
+  const displaySettings = useStore(store, state => state.persistentSessionDisplaySettings);
   const chatReady = Boolean(sessionId && activated && activeSessionKey === sessionId && activeSessionSummary?.agentSessionId === sessionId);
-  const stream = useSessionProvider({ sessionKey: chatReady ? activeSessionKey : null, getSessionProvider: () => orchestratorSessionProvider, active: chatReady, cursorScope, onConnectionError });
+  const stream = useSessionProvider({ sessionKey: chatReady ? activeSessionKey : null, getSessionProvider: () => orchestratorSessionProvider, active: chatReady, cursorScope, onConnectionError, ...(storeScope ? { store: storeScope.store } : {}) });
   const fallback = usePersistentTranscriptFallback({ sessionId, ready: chatReady, activeKey: activeSessionKey, stream, error, errorContent, loadingLabel });
   const inputDisabled = !chatReady || error || !activeSessionSummary?.nodeId || !isNodeConnected(activeSessionSummary.nodeId);
   const showWorkDetails = Boolean(sessionId)

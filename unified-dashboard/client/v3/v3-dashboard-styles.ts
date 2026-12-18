@@ -2,6 +2,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import "./v3-planner.css";
 import "./v3-planner-mobile.css";
 import "./v3-planner-surfaces.css";
+import "./v3-cockpit.css";
+import "./v3-home-pas-dock.css";
 import "./v3-folder-workspace.css";
 import "./v3-folder-workspace-mobile.css";
 import "./v3-mobile-projects.css";

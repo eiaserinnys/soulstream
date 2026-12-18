@@ -4,6 +4,7 @@ export interface ChatUiComposerHandle {
     sessionId: string,
     text: string,
   ): { ok: true } | { ok: false; reason: "unavailable" | "sending" };
+  insertReference(targetSessionId: string, token: string): boolean;
 }
 
 export type RegisterGeneratedTextActions = (handle: ChatUiComposerHandle | null) => void;

@@ -447,5 +447,36 @@
   "chronicleQuestionJump": "定位到问题",
   "chronicleQuestionSeq": "问题 {{index}}/{{count}}",
   "chronicleQuestionOpenList": "未回答问题",
-  "chronicleQuestionItem": "条目 {{number, number}}"
+  "chronicleQuestionItem": "条目 {{number, number}}",
+  "cockpit": {
+    "title": "管理员操纵台",
+    "incident": "现在介入",
+    "ask": "需要我判断的事",
+    "accept": "待接收的结果",
+    "blocked": "受阻或偏离",
+    "folders": "按文件夹的进度",
+    "empty": "现在没有需要关注的事。",
+    "nodeStatus": "节点连接 {{connected}}/{{total}}",
+    "nodeDisconnected": "{{count}} 个节点断开",
+    "cardSummary": "进行中 {{active}} / 最近完成 {{done}}",
+    "more": "+{{count}}",
+    "collapse": "收起",
+    "loadError": "无法加载操纵台。",
+    "inProgress": "进行 {{count}}",
+    "waiting": "等待 {{count}}",
+    "separator": "操纵台与 PAS 聊天高度",
+    "splitHint": "↑↓ 调整高度，双击恢复默认"
+  },
+  "homePas": {
+    "title": "PAS 聊天",
+    "switch": "切换 PAS",
+    "modeGroup": "PAS 聊天大小",
+    "collapse": "收起 PAS",
+    "defaultMode": "PAS 默认大小",
+    "expand": "展开 PAS",
+    "open": "打开 PAS 聊天",
+    "segment": "首页视图",
+    "segmentCockpit": "操纵台",
+    "segmentPas": "PAS 聊天"
+  }
 }
