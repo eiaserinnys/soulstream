@@ -428,7 +428,7 @@ describe("queued transcript recovery rolling contract", () => {
   });
 
   it("returns transcript-pending input to pending for reconnect reclaim", async () => {
-    const harness = makeDeferredHarness("input_pending");
+    const harness = makeDeferredHarness("input_pending", { hasLiveRunner: false });
 
     await expect(harness.recovery.recoverAfterNodeRestart("node-a")).resolves.toEqual({
       claimed: 1,

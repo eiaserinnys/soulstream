@@ -53,7 +53,8 @@ export interface QueuedDeliveryTranscriptRecoveryPass {
  * A stable input UUID prevents duplicate execution, but SDK 0.3.218 does not
  * emit another Result when that UUID is re-sent after resume. A completed
  * transcript therefore settles the ledger directly. An accepted input that is
- * still pending returns to reconnect admission.
+ * still pending returns to reconnect admission only when its runner is not
+ * live; a live runner already received it, so the row is consumed instead.
  *
  * An absent Claude input with no live runner is redelivered, except that a
  * row carrying `dispatching_at` asks the runner for its instruction number
@@ -184,6 +185,10 @@ export class QueuedDeliveryTranscriptRecovery {
         }
         if (receipt.kind === "absent") {
           settled += await this.redeliverUnseen(row);
+          continue;
+        }
+        if (receipt.kind === "input_pending" && this.deps.hasLiveRunner?.(row) === true) {
+          settled += await this.closeRunnerReceiptConsumed(row);
           continue;
         }
         const reason = receipt.kind === "input_pending"

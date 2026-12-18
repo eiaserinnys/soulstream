@@ -41,6 +41,24 @@ describe("queued transcript finite restart recovery", () => {
     await harness.startup.stop();
   });
 
+  it("consumes an input-pending delivery when the runner holding it is live", async () => {
+    const harness = makeHarness("input_pending", { hasLiveRunner: true });
+
+    await afterRunnerRecovery(harness.startup);
+    await vi.advanceTimersByTimeAsync(50);
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(harness.state()).toBe("consumed");
+    expect(harness.markConsumed).toHaveBeenCalledOnce();
+    expect(harness.markConsumed).toHaveBeenCalledWith(
+      harness.deliveryId,
+      `runner_receipt:${harness.deliveryId}`,
+    );
+    expect(harness.retryDeliveryAttempt).not.toHaveBeenCalled();
+    expect(harness.redeliverContent).not.toHaveBeenCalled();
+    await harness.startup.stop();
+  });
+
   it("consumes a transcript-completed delivery exactly once before retiring", async () => {
     const harness = makeHarness("completed");
 
@@ -373,7 +391,10 @@ function makeRunnerReceiptHarness(options: {
   };
 }
 
-function makeHarness(receiptKind: "input_pending" | "completed") {
+function makeHarness(
+  receiptKind: "input_pending" | "completed",
+  options: { hasLiveRunner?: boolean } = {},
+) {
   vi.useFakeTimers();
   const deliveryId = `delivery-${receiptKind}`;
   const inputUuid = buildDeliveryInputUuid(deliveryId);
@@ -406,8 +427,9 @@ function makeHarness(receiptKind: "input_pending" | "completed") {
     state = "delivered";
     return row();
   });
-  const markConsumed = vi.fn(async () => {
-    if (state !== "delivered") return null;
+  const markConsumed = vi.fn(async (_deliveryId: string, consumedTurnId: string) => {
+    if (state !== "claimed" && state !== "delivered") return null;
+    receiptId = consumedTurnId;
     state = "consumed";
     return row();
   });
@@ -418,9 +440,13 @@ function makeHarness(receiptKind: "input_pending" | "completed") {
         assistantMessageUuid: "assistant-restart-proof",
       }
     : { kind: "input_pending" as const, inputUuid });
+  const redeliverContent = vi.fn(async () => undefined);
   const queuedRecovery = new QueuedDeliveryTranscriptRecovery({
     // These suites exercise transcript proof; a runner that "never received it" leaves that path unchanged.
     instructionReceipt: { lookup: async () => "not_applied" as const },
+    ...(options.hasLiveRunner === undefined ? {} : {
+      hasLiveRunner: () => options.hasLiveRunner === true,
+    }),
     deliveryRepository: {
       get: vi.fn(async () => row()),
       markConsumed,
@@ -435,6 +461,7 @@ function makeHarness(receiptKind: "input_pending" | "completed") {
       }),
     },
     transcriptReceipt: { inspect },
+    redeliverContent,
     logger: { warn: vi.fn() },
   } as never, "startup-worker");
   const startup = new ClaudeRuntimeStartupRecovery(
@@ -455,6 +482,7 @@ function makeHarness(receiptKind: "input_pending" | "completed") {
     inspect,
     markConsumed,
     retryDeliveryAttempt,
+    redeliverContent,
   };
 }
 
