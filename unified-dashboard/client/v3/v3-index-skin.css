@@ -218,6 +218,12 @@ html[data-design="index"] .v3-card-rail-row[aria-current="true"] {
   background: var(--cst-accent-soft);
 }
 
+html[data-design="index"] .v3-shell .v3-card-rail-chip {
+  border-color: var(--cst-rule);
+  background: color-mix(in srgb, var(--cst-ink) 4%, transparent);
+  color: var(--cst-ink-2);
+}
+
 html[data-design="index"] .v3-card-decision {
   border: var(--cst-line) solid var(--cst-rule);
   border-inline-start: var(--cst-line-strong) solid var(--v3-decision-tone, var(--cst-accent));

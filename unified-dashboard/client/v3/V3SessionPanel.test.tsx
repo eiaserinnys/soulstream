@@ -126,6 +126,54 @@ describe("V3SessionPanel right panel card list", () => {
     expect(todoHead.getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("shows the elapsed time at the heading end and node and model chips in the meta line", async () => {
+    const card = makeCard({
+      id: "card-agent",
+      title: "담당 세션 카드",
+      status: "running",
+      nodeId: "node-base",
+      modelPreset: "model-base",
+      assigneeAgent: {
+        agentId: "agent-right",
+        nodeId: "node-right",
+        agentName: "가상 담당",
+        portraitUrl: null,
+        modelPreset: "preset-right",
+        modelLabel: "오른쪽 모델",
+      },
+      items: [
+        {
+          id: 1,
+          title: "진행 중 항목",
+          state: "doing",
+          result: null,
+          evidence: [],
+          caveat: null,
+          rev: 1,
+          confirmed: null,
+          fixOpen: 0,
+          reopened: null,
+          from: null,
+          createdAt: iso(120),
+          reportedAt: null,
+          display: "doing",
+        },
+      ],
+    });
+    await view.render(<V3SessionPanel cards={[card]} folders={folders} onOpenCard={vi.fn()} />);
+
+    const row = view.container.querySelector<HTMLElement>('[data-card-id="card-agent"]')!;
+    expect(row).not.toBeNull();
+    expect(row.querySelector(".v3-card-rail-heading .v3-card-rail-time")?.textContent).toBe("1시간 전");
+    expect(row.querySelector(".v3-card-rail-meta .v3-card-rail-time")).toBeNull();
+    const chips = row.querySelector(".v3-card-rail-meta .v3-card-rail-chips")!;
+    expect(chips.querySelector(".v3-card-rail-chip--folder.v3-card-rail-folder")?.textContent).toBe("가상 폴더");
+    expect(chips.querySelector(".v3-card-rail-chip--node")?.textContent).toBe("node-right");
+    expect(chips.querySelector(".v3-card-rail-chip--model")?.textContent).toBe("오른쪽 모델");
+    expect(row.querySelectorAll(".v3-card-progress-dot--doing")).toHaveLength(1);
+    expect(row.querySelector(".v3-card-rail-meta [data-slot='status-chip']")).toBeNull();
+  });
+
   it("shows the shared FrameLoading seat while loading and no empty-state wording", async () => {
     await view.render(<V3SessionPanel cards={[]} folders={folders} loading onOpenCard={vi.fn()} />);
 

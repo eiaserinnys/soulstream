@@ -10,7 +10,7 @@ function sampleCards(now: number): CardRow[] {
   const card = (id: string, number: number, status: CardRow["status"], hours: number, title: string, text: string, patch: Partial<CardRow> = {}): CardRow => ({
     ...reviewCard, id, number, status, title, blockedKind: null, statusChangedAt: hoursAgo(hours), updatedAt: hoursAgo(hours), nodeId: "node-m",
     items: progressItems,
-    assigneeAgent: { agentId: "agent-q", nodeId: "node-m", agentName: "라온빈", portraitUrl: null, modelPreset: null, modelLabel: "검수용 모델" },
+    assigneeAgent: { agentId: "agent-q", nodeId: "node-m", agentName: "라온빈", portraitUrl: "/system-portrait.png", modelPreset: null, modelLabel: "검수용 모델" },
     now: { text, turn: "agent", ask: null, updatedAt: hoursAgo(hours), sessionId: null }, ...patch,
   });
   return [

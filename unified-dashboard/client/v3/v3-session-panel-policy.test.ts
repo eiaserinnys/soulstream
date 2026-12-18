@@ -83,6 +83,49 @@ describe("v3 right session panel policy", () => {
     expect(css).toContain(".v3-card-rail-ref");
   });
 
+  it("styles rail chips, avatar fill, doing dot glow and constellation ledger rows", () => {
+    const rail = read("./CardRail.tsx");
+    const railCss = read("./v3-card-rail.css");
+    const checkCss = read("./v3-card-check-items.css");
+    const indexSkin = read("./v3-index-skin.css");
+    const constellationSkin = read("../constellation/index/constellation-index-skin.css");
+    const pane = read("../constellation/index/ConstellationSessionPane.tsx");
+
+    expect(rail).toContain("v3-card-rail-chips");
+    expect(rail).toContain("v3-card-rail-chip--node");
+    expect(rail).toContain("v3-card-rail-chip--model");
+    expect(rail).toContain("card.assigneeAgent?.nodeId ?? card.nodeId");
+    expect(rail).toContain("card.assigneeAgent?.modelLabel ?? card.modelPreset");
+    expect(rail).not.toContain("v3-card-rail-meta-text");
+    expect(pane).toContain("<CardRail {...cardList} headless statusMark=");
+
+    expect(railCss).toMatch(/\.v3-card-rail-chip\s*\{[^}]*border:\s*thin solid var\(--v3-stroke-default\)/s);
+    expect(railCss).toMatch(/\.v3-card-rail-chip\s*\{[^}]*min-width:\s*0/s);
+    expect(railCss).toMatch(/\.v3-card-rail-chip\s*\{[^}]*text-overflow:\s*ellipsis/s);
+    expect(railCss).toMatch(/\.v3-card-rail-chip\s*\{[^}]*white-space:\s*nowrap/s);
+    expect(railCss).toMatch(/\.v3-card-rail-chip\s*\{[^}]*font:\s*var\(--v3-type-meta\)/s);
+    expect(railCss).toMatch(/\.v3-card-rail-avatar\s*\{[^}]*width:\s*calc\(var\(--spacing\)\s*\*\s*13\)/s);
+    expect(railCss).toMatch(/\.v3-card-rail-avatar\s*\{[^}]*align-self:\s*center/s);
+    expect(railCss).toMatch(/\.v3-card-rail-avatar\s*>\s*:first-child\s*\{[^}]*width:\s*100%[^}]*height:\s*100%/s);
+    expect(railCss).not.toContain(".v3-card-rail-meta-text");
+
+    expect(indexSkin).toMatch(/\.v3-card-rail-chip\s*\{[^}]*border-color:\s*var\(--cst-rule\)/s);
+
+    expect(checkCss).toMatch(/\.v3-card-progress-dot--doing\s*\{[^}]*box-shadow:/s);
+    expect(checkCss).toMatch(/\.v3-card-progress-dot--doing\s*\{[^}]*animation:/s);
+    expect(checkCss).toContain("@keyframes v3-card-progress-dot-pulse");
+    const reduce = checkCss.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/);
+    expect(reduce).not.toBeNull();
+    expect(reduce?.[1]).toMatch(/\.v3-card-progress-dot--doing\s*\{[^}]*animation:\s*none/s);
+    expect(reduce?.[1]).not.toMatch(/\.v3-card-progress-dot--doing\s*\{[^}]*box-shadow:\s*none/s);
+
+    expect(constellationSkin).not.toMatch(/\.v3-card-rail-chips\s*\{[^}]*display:\s*none/s);
+    expect(constellationSkin).toMatch(/\.ci-left \.v3-card-rail-avatar\s*\{[^}]*width:\s*var\(--cst-space-5\)/s);
+    expect(constellationSkin).toMatch(/\.ci-left \.v3-card-rail-time\s*\{[^}]*margin-inline-start:\s*auto[^}]*white-space:\s*nowrap/s);
+    expect(constellationSkin).toMatch(/\.ci-left \.v3-card-rail-chip\s*\{[^}]*text-overflow:\s*ellipsis/s);
+    expect(constellationSkin).toMatch(/\.ci-left \.v3-card-progress-dot--doing[^{]*\{[^}]*box-shadow:[^}]*!important/s);
+  });
+
   it("places the decision banner between the detail header and chronicle now", () => {
     const pane = read("./CardDetailPane.tsx");
     const banner = read("./CardDecisionBanner.tsx");
