@@ -117,6 +117,27 @@ describe("preflightModelPreset", () => {
     );
   });
 
+  it("reason_label과 resets_at이 없는 quota_exhausted는 기본 사유만 돌려준다", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
+      model_presets: [{
+        id: "codex-max",
+        available: false,
+        reason: "quota_exhausted",
+      }],
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(preflightModelPreset({
+      nodeId: "node-one",
+      orch,
+      logger: makeLogger(),
+      selectedPresetId: "codex-max",
+    })).resolves.toBe(
+      "Model preset 'codex-max' is unavailable on node node-one: 한도 소진",
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     { available: true, reason: "quota_exhausted" },
     { available: false, reason: "not_authenticated" },

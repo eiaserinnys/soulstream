@@ -118,17 +118,18 @@ function antigravityDisabledMessage(nodeId: string, presetId: string): string {
   return `Model preset '${presetId}' is unavailable on node ${nodeId}: Antigravity is disabled in settings`;
 }
 
-/** limit_rejected 항목이면 생성 전 차단 메시지를 돌려준다. */
 function limitRejectionMessage(
   nodeId: string,
   presetId: string,
   preset: Record<string, unknown>,
 ): string | null {
-  if (preset.available || preset.reason !== "limit_rejected") return null;
+  if (preset.available) return null;
+  if (preset.reason !== "limit_rejected" && preset.reason !== "quota_exhausted") return null;
+  const fallbackLabel = preset.reason === "limit_rejected" ? "한도 거부 중" : "한도 소진";
   const reasonLabel =
     typeof preset.reason_label === "string" && preset.reason_label.trim() !== ""
       ? preset.reason_label
-      : "한도 거부 중";
+      : fallbackLabel;
   const resetLabel =
     typeof preset.resets_at === "string" && preset.resets_at !== ""
       ? ` (resets_at: ${preset.resets_at})`

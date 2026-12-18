@@ -106,20 +106,21 @@ function harness(reason: "quota" | "env" | "auth" = "quota") {
   return { availability, sent, app, sessions, usageMemory, appendProviderEvent, acks };
 }
 
-describe("zero quota session creation", () => {
-  it.each([true, false])("HTTP forwards the preset with explicit selection=%s", async explicit => {
+describe("exhausted codex quota session gate", () => {
+  it.each([true, false])("HTTP rejects the exhausted preset with explicit selection=%s", async explicit => {
     const h = harness();
     try {
       expect(h.availability.listForNode("quota-node")?.[0]).toMatchObject({
-        available: true, reason: "quota_exhausted", usage_warning: false });
+        available: false, reason: "quota_exhausted", usage_warning: false });
       const response = await h.app.inject({ method: "POST", url: "/api/sessions",
         payload: { prompt: "크레딧으로 실행", nodeId: "quota-node", profile: "agent-q",
           ...(explicit ? { model_preset: "codex-6.1-quebec" } : {}) } });
-      expect(response.statusCode).toBe(201);
-      expect(h.sent[0]).toMatchObject({ type: "create_session", model_preset: "codex-6.1-quebec" });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error.code).toBe("MODEL_PRESET_UNAVAILABLE");
+      expect(h.sent).toEqual([]);
     } finally { await h.app.close(); }
   });
-  it("remote MCP forwards the exhausted model through the production route", async () => {
+  it("remote MCP rejects the exhausted model through the production route", async () => {
     const h = harness();
     try {
       const options = { cluster: { sessions: h.sessions, logger: { warn: vi.fn() } } } as unknown as McpHostOptions;
@@ -127,11 +128,12 @@ describe("zero quota session creation", () => {
         { node_id: "quota-node", agent_id: "agent-q", model_preset: "codex-6.1-quebec",
           prompt: "크레딧으로 실행", folder_id: null },
         { principal: "internal", callerSessionId: "parent", nodeId: "quota-node" });
-      expect(result.isError).not.toBe(true);
-      expect(h.sent[0]).toMatchObject({ type: "create_session", model_preset: "codex-6.1-quebec" });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result)).toContain("codex-6.1-quebec");
+      expect(h.sent).toEqual([]);
     } finally { await h.app.close(); }
   });
-  it("blocks a new session after a committed provider rejection and releases after success", async () => {
+  it("keeps a new session blocked by quota exhaustion after a committed provider rejection clears", async () => {
     const h = harness();
     try {
       await h.appendProviderEvent("error", {
@@ -165,11 +167,15 @@ describe("zero quota session creation", () => {
       }, "2026-10-12T03:01:00.000Z");
 
       const releasedList = await h.app.inject({ method: "GET", url: "/api/nodes/quota-node/model-presets" });
-      expect(releasedList.json().model_presets[0]).toMatchObject({ available: true, reason: "quota_exhausted" });
-      const allowedCreate = await h.app.inject({ method: "POST", url: "/api/sessions",
+      expect(releasedList.json().model_presets[0]).toMatchObject({ available: false, reason: "quota_exhausted" });
+      const blockedCreate = await h.app.inject({ method: "POST", url: "/api/sessions",
         payload: { prompt: "실행", nodeId: "quota-node", profile: "agent-q" } });
-      expect(allowedCreate.statusCode).toBe(201);
-      expect(h.sent).toHaveLength(1);
+      expect(blockedCreate.statusCode).toBe(400);
+      expect(blockedCreate.json().error).toMatchObject({
+        code: "MODEL_PRESET_UNAVAILABLE",
+        message: "Model preset 'codex-6.1-quebec' is unavailable on node quota-node: 7일 사용량 제한",
+      });
+      expect(h.sent).toEqual([]);
       expect(h.acks).toHaveLength(2);
     } finally { await h.app.close(); }
   });
