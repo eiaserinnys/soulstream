@@ -520,13 +520,15 @@ describe("agent profile backend boundary", () => {
         model_presets: [
           {
             id: "codex-exhausted",
-            available: false,
+            backend: "codex",
+            available: true,
             reason: "quota_exhausted",
             reason_label: "7일 사용량 제한",
             resets_at: "2026-10-12T04:00:00.000Z",
           },
           {
             id: "claude-default",
+            backend: "claude",
             available: true,
             reason: null,
             reason_label: null,
@@ -762,13 +764,15 @@ describe("agent profile backend boundary", () => {
         model_presets: [
           {
             id: "codex-default",
-            available: false,
+            backend: "codex",
+            available: true,
             reason: "quota_exhausted",
             reason_label: "7일 사용량 제한",
             resets_at: "2026-10-12T04:00:00.000Z",
           },
           {
             id: "claude-fallback",
+            backend: "claude",
             available: true,
             reason: null,
             reason_label: null,
@@ -834,11 +838,12 @@ describe("agent profile backend boundary", () => {
     }
   });
 
-  it("create_agent_session은 quota_exhausted라도 available이면 기존 생성 경로를 탄다", async () => {
+  it("create_agent_session은 Claude의 quota_exhausted는 available이면 기존 생성 경로를 탄다", async () => {
     const capture = await createOrchCapture(200, () => ({
       body: {
         model_presets: [{
-          id: "codex-available",
+          id: "claude-available",
+          backend: "claude",
           available: true,
           reason: "quota_exhausted",
           reason_label: "사용량 한도 초과",
@@ -859,14 +864,14 @@ describe("agent profile backend boundary", () => {
         arguments: {
           agent_id: "codex-default",
           prompt: "hi",
-          model_preset: "codex-available",
+          model_preset: "claude-available",
         },
       });
 
       expect(result.isError).not.toBe(true);
       expect(runtime.createTask).toHaveBeenCalledTimes(1);
       expect(runtime.createTask).toHaveBeenCalledWith(
-        expect.objectContaining({ modelPreset: "codex-available" }),
+        expect.objectContaining({ modelPreset: "claude-available" }),
       );
       expect(runtime.startNewExecution).toHaveBeenCalledTimes(1);
       expect(capture.requests).toHaveLength(1);

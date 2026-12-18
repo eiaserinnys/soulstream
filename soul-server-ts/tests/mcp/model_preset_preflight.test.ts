@@ -117,11 +117,12 @@ describe("preflightModelPreset", () => {
     );
   });
 
-  it("reason_label과 resets_at이 없는 quota_exhausted는 기본 사유만 돌려준다", async () => {
+  it("광고가 available이어도 소진된 Codex 프리셋은 한도 소진으로 거부한다", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [{
         id: "codex-max",
-        available: false,
+        backend: "codex",
+        available: true,
         reason: "quota_exhausted",
       }],
     }));
@@ -136,6 +137,28 @@ describe("preflightModelPreset", () => {
       "Model preset 'codex-max' is unavailable on node node-one: 한도 소진",
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("같은 quota_exhausted 광고라도 backend가 claude면 거부하지 않는다", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
+      model_presets: [{
+        id: "claude-max",
+        backend: "claude",
+        available: true,
+        reason: "quota_exhausted",
+      }],
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const logger = makeLogger();
+
+    await expect(preflightModelPreset({
+      nodeId: "node-one",
+      orch,
+      logger,
+      selectedPresetId: "claude-max",
+    })).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it.each([

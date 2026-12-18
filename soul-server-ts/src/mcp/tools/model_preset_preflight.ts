@@ -54,7 +54,13 @@ export interface AdvertisedModelPreset {
   weekly_headroom: { remaining_percent: number | null } | null;
 }
 
-/** advertised preset 응답에서 id, available, 주간 여유가 온전한 항목만 남긴다. */
+/** 에이전트 경로가 이 광고 항목을 쓸 수 있는지. Codex 소진은 광고가 available이어도 쓸 수 없다. */
+function isAgentUsablePreset(preset: Record<string, unknown>): boolean {
+  return preset.available === true
+    && !(preset.backend === "codex" && preset.reason === "quota_exhausted");
+}
+
+/** advertised preset 응답에서 id, 에이전트 가용성, 주간 여유가 온전한 항목만 남긴다. */
 export function normalizeAdvertisedPresets(
   presets: readonly unknown[],
 ): AdvertisedModelPreset[] {
@@ -64,7 +70,7 @@ export function normalizeAdvertisedPresets(
     const headroom = entry.weekly_headroom;
     return [{
       id: entry.id,
-      available: entry.available,
+      available: isAgentUsablePreset(entry),
       weekly_headroom: isRecord(headroom)
         && (headroom.remaining_percent === null
           || typeof headroom.remaining_percent === "number")
@@ -118,12 +124,13 @@ function antigravityDisabledMessage(nodeId: string, presetId: string): string {
   return `Model preset '${presetId}' is unavailable on node ${nodeId}: Antigravity is disabled in settings`;
 }
 
+/** 에이전트가 쓸 수 없는 한도 프리셋이면 생성 전 차단 메시지를 돌려준다. */
 function limitRejectionMessage(
   nodeId: string,
   presetId: string,
   preset: Record<string, unknown>,
 ): string | null {
-  if (preset.available) return null;
+  if (!isWellFormedPresetEntry(preset) || isAgentUsablePreset(preset)) return null;
   if (preset.reason !== "limit_rejected" && preset.reason !== "quota_exhausted") return null;
   const fallbackLabel = preset.reason === "limit_rejected" ? "한도 거부 중" : "한도 소진";
   const reasonLabel =
@@ -180,7 +187,9 @@ function skippedCandidates(
   const candidates = [...new Set(candidateIds)];
   return candidates.slice(0, candidates.indexOf(chosenPresetId)).map((presetId) => {
     const preset = findPreset(presets, presetId);
-    if (preset?.available === true) return { preset: presetId, reason: "weekly_headroom_low" };
+    if (preset !== undefined && isAgentUsablePreset(preset)) {
+      return { preset: presetId, reason: "weekly_headroom_low" };
+    }
     return {
       preset: presetId,
       reason: typeof preset?.reason === "string" ? preset.reason : "unavailable",

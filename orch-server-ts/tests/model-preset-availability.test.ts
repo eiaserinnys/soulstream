@@ -346,26 +346,7 @@ describe("resolvePresetAvailability", () => {
     expect(resolvePreset(
       quebecPreset,
       summaryWith({ codex: provider({ quotas: [quota("codex:weekly", "7일", "168h", null, 0, seconds(T04))] }) }),
-    )).toMatchObject({ available: false, reason_label: "7일 사용량 제한" });
-  });
-
-  it("advertises an exhausted Codex preset as unavailable with its reset time", () => {
-    expect(resolvePreset(
-      quebecPreset,
-      summaryWith({ codex: provider({ quotas: [quota("codex:weekly", "7일", "168h", null, 0, seconds(T04))] }) }),
-    )).toMatchObject({
-      available: false,
-      reason: "quota_exhausted",
-      resets_at: T04,
-    });
-  });
-
-  it("keeps an exhausted Claude preset available", () => {
-    expect(resolve(exhaustedClaude("7d"))).toMatchObject({
-      available: true,
-      reason: "quota_exhausted",
-      resets_at: T04,
-    });
+    )).toMatchObject({ available: true, reason_label: "7일 사용량 제한" });
   });
 
   it.each([

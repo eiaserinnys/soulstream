@@ -415,7 +415,7 @@ export function resolvePresetAvailability(
   if (!exhausted) return availablePreset(base, false);
   return {
     ...base,
-    available: preset.usage_provider !== "opencode_go" && preset.usage_provider !== "codex",
+    available: preset.usage_provider !== "opencode_go",
     reason: "quota_exhausted",
     reason_label: quotaReasonLabel(exhausted),
     reason_window: quotaWindow(exhausted.window),
