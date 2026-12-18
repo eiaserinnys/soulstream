@@ -362,6 +362,7 @@
   }
 
   .v3-card-home[data-mseg="cockpit"] .v3-home-pas-body {
+    flex: none;
     flex-direction: row;
     align-items: center;
     gap: var(--v3-space-2);

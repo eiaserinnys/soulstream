@@ -1502,6 +1502,12 @@ def mobile_cockpit(page, ctx):
     assert layout["tabs"] and layout["dock"] and layout["planner"], layout
     assert layout["home"]["bottom"] <= layout["tabs"]["top"] + 1, layout
     assert layout["dock"]["bottom"] <= layout["tabs"]["top"] + 1, layout
+    assert layout["dock"]["height"] >= 44, layout
+    restore_box = restore.bounding_box()
+    input_box = page.get_by_test_id("home-pas-dock").locator('[data-slot="chat-input-body"]').bounding_box()
+    assert restore_box and restore_box["x"] >= layout["dock"]["left"] - 1 and restore_box["x"] + restore_box["width"] <= layout["dock"]["right"] + 1, restore_box
+    assert restore_box["y"] >= layout["dock"]["top"] - 1 and restore_box["y"] + restore_box["height"] <= layout["dock"]["bottom"] + 1, restore_box
+    assert input_box and input_box["y"] >= layout["dock"]["top"] - 1 and input_box["y"] + input_box["height"] <= layout["dock"]["bottom"] + 1, input_box
     assert layout["home"]["top"] >= layout["toolbar"]["bottom"] - 1, layout
     assert layout["home"]["width"] <= ctx["width"] + 1, layout
     ref_box = page.locator('.v3-cockpit-row[data-card-id="desk-3103"] .v3-cockpit-row-ref').bounding_box()
