@@ -34,7 +34,23 @@ import { parseClaudeNativeTaskNotification } from
 export type ClaudeDetachedEventSink = (event: ClaudeClientEvent) => Promise<void>;
 export type ClaudeRuntimeEventSink = (
   event: ClaudeClientEvent,
+  options?: { signal?: AbortSignal },
 ) => Promise<boolean | void>;
+
+export async function emitDetachedEvent(
+  sink: ClaudeDetachedEventSink,
+  logger: Pick<Logger, "warn">,
+  event: ClaudeClientEvent,
+): Promise<void> {
+  try {
+    await sink(event);
+  } catch (err) {
+    logger.warn(
+      { err, eventType: event.type },
+      "Persistent Claude detached event sink failed",
+    );
+  }
+}
 
 export interface ClaudeSdkPersistentSessionConfig {
   createQuery(input: AsyncIterable<SDKUserMessage>): ClaudeSdkQuery;

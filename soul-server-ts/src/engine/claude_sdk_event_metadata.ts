@@ -16,12 +16,29 @@ import {
 } from "./claude_sdk_session_metadata.js";
 import { asString } from "./claude_sdk_helpers.js";
 
+const BACKGROUND_RECEIPT_KEYS = [
+  "agentId",
+  "agent_id",
+  "retrieval_status",
+  "retrievalStatus",
+  "task_id",
+  "taskId",
+  "task",
+] as const;
+
 export function attachClaudeToolResultEnvelope(
   event: ClaudeClientEvent,
   message: Record<string, unknown>,
 ): void {
+  if (event.type !== "tool_result") return;
   const envelope = asRecord(message.tool_use_result);
-  if (envelope) attachClaudeToolResultReceiptMetadata(event, { envelope });
+  if (!envelope) return;
+  if (event.toolName !== undefined) {
+    if (event.toolName !== "Agent" && event.toolName !== "TaskOutput") return;
+  } else if (!BACKGROUND_RECEIPT_KEYS.some((key) => key in envelope)) {
+    return;
+  }
+  attachClaudeToolResultReceiptMetadata(event, { envelope });
 }
 
 export function attachClaudeResultInputReceipt(

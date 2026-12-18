@@ -322,6 +322,78 @@ describe("createRunnerChildEngine Claude account service bridge", () => {
     }
   });
 
+  it("passes the invocation AbortSignal to the claude_runtime observe host call", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "runner-child-claude-observe-"));
+    directories.push(stateDirectory);
+    const databasePath = join(stateDirectory, "runner.sqlite");
+    const outbox = await RunnerSqliteEventOutbox.create(databasePath);
+    outbox.close();
+    const hostCall = vi.fn(async () => true);
+    const config = parseRunnerChildConfig({
+      schemaVersion: 1,
+      sessionId: "session-observe",
+      backend: "claude",
+      agent: {
+        id: "agent-observe",
+        name: "Observe Agent",
+        backend: "claude",
+        workspace_dir: "/workspace/observe",
+      },
+      paths: {
+        sessionDirectory: stateDirectory,
+        databasePath,
+        socketPath: join(stateDirectory, "runner.sock"),
+        pidPath: join(stateDirectory, "runner.pid"),
+        lockPath: join(stateDirectory, "runner.lock"),
+        configPath: join(stateDirectory, "runner-config.json"),
+        logPath: join(stateDirectory, "runner.log"),
+      },
+      codeSha: "sha-observe",
+      snapshotPath: "/release/sha-observe/soul-server-ts",
+      codexAdapterMode: "sdk",
+      claudeRuntimeV2Enabled: true,
+      claudeRuntimeIdleTtlMs: 300_000,
+      claudeRuntimeMaxEntries: 16,
+      claudeRuntimeTurnTimeoutMs: 1_800_000,
+      internalMcpUrl: "http://127.0.0.1:4308/mcp/internal",
+      codexHome: null,
+      rolloutRoot: null,
+    });
+    const engine = createRunnerChildEngine(
+      config,
+      { call: hostCall } as never,
+      pino({ level: "silent" }),
+    );
+    const internals = engine as unknown as {
+      persistentSessionRegistry: {
+        acquire(sessionId: string): {
+          runtimeEventSink?: (
+            event: unknown,
+            options?: { signal?: AbortSignal },
+          ) => Promise<unknown>;
+        };
+      };
+    };
+
+    try {
+      const client = internals.persistentSessionRegistry.acquire("session-observe");
+      const signal = new AbortController().signal;
+      await client.runtimeEventSink!(
+        { type: "text", text: "observe me" },
+        { signal },
+      );
+
+      expect(hostCall).toHaveBeenCalledWith(
+        "claude_runtime",
+        "observe",
+        ["session-observe", { type: "text", text: "observe me" }],
+        expect.objectContaining({ signal }),
+      );
+    } finally {
+      await engine.close?.();
+    }
+  });
+
   it("runs a persistent Claude registry without pool or detached host wiring when both flags are off", async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "runner-child-legacy-claude-"));
     directories.push(stateDirectory);

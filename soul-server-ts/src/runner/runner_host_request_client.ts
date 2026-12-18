@@ -5,7 +5,11 @@ import {
   runnerRequestFrame,
   type RunnerControlFrame,
 } from "./frame_protocol.js";
-import { type RunnerIpcConnection, RunnerObservationDroppedError } from "./runner_ipc_connection.js";
+import {
+  type RunnerIpcConnection,
+  RunnerIpcFrameTooLargeError,
+  RunnerObservationDroppedError,
+} from "./runner_ipc_connection.js";
 
 export type RunnerHostService =
   | "claude_accounts"
@@ -72,17 +76,18 @@ export class RunnerHostRequestClient {
     }, { timeoutMs: options.timeoutMs });
     const overallTimeoutMs = options.deadlineMs
       ?? (maxAttempts === undefined ? undefined : options.timeoutMs);
+    let lastError: Error | undefined;
     const lifetime = createRequestLifetime(
       options.signal,
       overallTimeoutMs,
       overallTimeoutMs === undefined
         ? undefined
-        : new RunnerHostUnavailableError(
+        : () => new RunnerHostUnavailableError(
           `Runner host request ${service}.${operation} timed out after ${overallTimeoutMs}ms`,
+          lastError === undefined ? undefined : { cause: lastError },
         ),
     );
     const deadline = overallTimeoutMs === undefined ? undefined : Date.now() + overallTimeoutMs;
-    let lastError: Error | undefined;
     try {
       for (let attempt = 1; ; attempt += 1) {
         if (lifetime.signal.aborted) throw abortReason(lifetime.signal);
@@ -99,6 +104,7 @@ export class RunnerHostRequestClient {
                 : Math.max(1, deadline - Date.now()),
             });
           } catch (error) {
+            if (error instanceof RunnerIpcFrameTooLargeError) throw error;
             if (error instanceof RunnerObservationDroppedError) return true;
             if (lifetime.signal.aborted) throw abortReason(lifetime.signal);
             lastError = asError(error);
@@ -109,6 +115,7 @@ export class RunnerHostRequestClient {
               await connection.send(hostCallAppliedControlFrame(correlationId));
               return data;
             } catch (error) {
+              if (error instanceof RunnerIpcFrameTooLargeError) throw error;
               if (lifetime.signal.aborted) throw abortReason(lifetime.signal);
               lastError = asError(error);
             }
@@ -163,7 +170,7 @@ function abortReason(signal: AbortSignal): Error {
 function createRequestLifetime(
   parent: AbortSignal | undefined,
   timeoutMs?: number,
-  timeoutReason?: Error,
+  timeoutReason?: () => Error,
 ): {
   signal: AbortSignal;
   cleanup(): void;
@@ -174,7 +181,7 @@ function createRequestLifetime(
   else parent?.addEventListener("abort", relayParentAbort, { once: true });
   const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
     controller.abort(
-      timeoutReason ?? new Error(`Runner host request timed out after ${timeoutMs}ms`),
+      timeoutReason?.() ?? new Error(`Runner host request timed out after ${timeoutMs}ms`),
     );
   }, timeoutMs);
   timer?.unref?.();

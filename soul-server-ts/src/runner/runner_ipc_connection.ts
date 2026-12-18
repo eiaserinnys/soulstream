@@ -46,6 +46,13 @@ export class RunnerIpcRequestTimeoutError extends Error {
   }
 }
 
+export class RunnerIpcFrameTooLargeError extends Error {
+  constructor() {
+    super("Runner IPC frame exceeds transport ceiling");
+    this.name = "RunnerIpcFrameTooLargeError";
+  }
+}
+
 /** One newline-delimited, JSON-validated runner socket connection. */
 export class RunnerIpcConnection {
   private buffer = "";
@@ -104,7 +111,15 @@ export class RunnerIpcConnection {
     const parsed = result.data;
     const line = `${JSON.stringify(parsed)}\n`;
     if (Buffer.byteLength(line, "utf8") > MAX_FRAME_BYTES) {
-      throw new Error("Runner IPC frame exceeds transport ceiling");
+      const error = new RunnerIpcFrameTooLargeError();
+      if (!observational) throw error;
+      this.droppedFrameCount += 1;
+      this.options.onFrameDropped?.({
+        ...runnerDroppedFrameSummary(frame),
+        dropCount: this.droppedFrameCount,
+        error,
+      });
+      return false;
     }
     await new Promise<void>((resolve, reject) => {
       this.socket.write(line, (error) => error ? reject(error) : resolve());

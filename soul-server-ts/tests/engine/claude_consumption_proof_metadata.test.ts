@@ -13,6 +13,8 @@ import { claudeEngineEventMetadata } from "../../src/engine/claude_adapter.js";
 import { restoreRunnerEngineEventMetadata } from "../../src/runner/engine_event_stream.js";
 import { readClaudeSdkSessionMetadata } from
   "../../src/engine/claude_sdk_session_metadata.js";
+import { attachClaudeToolResultEnvelope } from
+  "../../src/engine/claude_sdk_event_metadata.js";
 
 describe("Claude consumption proof metadata", () => {
   it("SDK Result user_message_uuid를 public SSE 밖의 runner metadata로 왕복한다", () => {
@@ -76,6 +78,116 @@ describe("Claude consumption proof metadata", () => {
         status: "completed",
         output: "status=running은 본문일 뿐",
       },
+    });
+  });
+
+  it("attaches the tool_result envelope only for background receipt tools", () => {
+    const mapper = new ClaudeSdkEventMapper(new ClaudeRuntimeState());
+    const originalFile = "x".repeat(2_000_000);
+    const structuredPatch = [{ oldStart: 1, newStart: 1, lines: ["+x"] }];
+    mapper.mapAssistantMessage({
+      message: {
+        content: [{
+          type: "tool_use",
+          id: "write-tool",
+          name: "Write",
+          input: { file_path: "/tmp/big.txt", content: "x" },
+        }],
+      },
+    });
+    const writeResult = mapper.mapUserMessage({
+      message: {
+        content: [{
+          type: "tool_result",
+          tool_use_id: "write-tool",
+          content: "File created successfully",
+          is_error: false,
+        }],
+      },
+      tool_use_result: {
+        type: "create",
+        filePath: "/tmp/big.txt",
+        content: "x",
+        structuredPatch,
+        originalFile,
+      },
+    }).find((event) => event.type === "tool_result");
+    expect(writeResult).toBeDefined();
+    expect(readClaudeToolResultReceiptMetadata(writeResult!)).toBeUndefined();
+
+    mapper.mapAssistantMessage({
+      message: {
+        content: [{
+          type: "tool_use",
+          id: "agent-tool",
+          name: "Agent",
+          input: { prompt: "background work", run_in_background: true },
+        }],
+      },
+    });
+    const agentResult = mapper.mapUserMessage({
+      message: {
+        content: [{
+          type: "tool_result",
+          tool_use_id: "agent-tool",
+          content: "async agent launched",
+          is_error: false,
+        }],
+      },
+      tool_use_result: { agentId: "agent-1", isAsync: true },
+    }).find((event) => event.type === "tool_result");
+    expect(readClaudeToolResultReceiptMetadata(agentResult!)).toEqual({
+      envelope: { agentId: "agent-1", isAsync: true },
+    });
+
+    mapper.mapAssistantMessage({
+      message: {
+        content: [{
+          type: "tool_use",
+          id: "task-output-tool",
+          name: "TaskOutput",
+          input: { task_id: "task-1", block: true, timeout: 60_000 },
+        }],
+      },
+    });
+    const taskOutputResult = mapper.mapUserMessage({
+      message: {
+        content: [{
+          type: "tool_result",
+          tool_use_id: "task-output-tool",
+          content: "<output>done</output>",
+          is_error: false,
+        }],
+      },
+      tool_use_result: {
+        task_id: "task-1",
+        retrieval_status: "success",
+        status: "completed",
+      },
+    }).find((event) => event.type === "tool_result");
+    expect(readClaudeToolResultReceiptMetadata(taskOutputResult!)).toEqual({
+      envelope: {
+        task_id: "task-1",
+        retrieval_status: "success",
+        status: "completed",
+      },
+    });
+
+    const unnamed = {
+      type: "tool_result",
+      toolUseId: "unnamed-tool",
+      result: "ok",
+      isError: false,
+    } as const;
+    attachClaudeToolResultEnvelope(unnamed, {
+      tool_use_result: { structuredPatch, originalFile },
+    });
+    expect(readClaudeToolResultReceiptMetadata(unnamed)).toBeUndefined();
+    attachClaudeToolResultEnvelope(unnamed, {
+      tool_use_result: { task_id: "task-unnamed" },
+    });
+    expect(readClaudeToolResultReceiptMetadata(unnamed)).toEqual({
+      envelope: { task_id: "task-unnamed" },
     });
   });
 

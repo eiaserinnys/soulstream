@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { runnerControlResponseFrame } from "../../src/runner/frame_protocol.js";
+import { RunnerIpcFrameTooLargeError } from "../../src/runner/runner_ipc_connection.js";
 import {
   RunnerHostRequestClient,
   RunnerHostUnavailableError,
@@ -125,6 +126,53 @@ describe("RunnerHostRequestClient", () => {
       attempts: 3,
     })).rejects.toThrow("runner stopping");
     expect(delay).toHaveBeenCalledOnce();
+  });
+
+  it("fails an oversized non-observational frame without retrying", async () => {
+    const error = new RunnerIpcFrameTooLargeError();
+    const request = vi.fn(async () => {
+      throw error;
+    });
+    const delay = vi.fn(async () => {});
+    const client = new RunnerHostRequestClient(
+      () => ({ request, send: vi.fn() } as never),
+      delay,
+    );
+
+    await expect(client.call("detached_event", "publish", [{}], {
+      timeoutMs: 10,
+      deadlineMs: 10_000,
+      retryDelayMs: 1,
+    })).rejects.toBe(error);
+    expect(request).toHaveBeenCalledOnce();
+    expect(delay).not.toHaveBeenCalled();
+  });
+
+  it("preserves the last error as the cause when the overall deadline expires", async () => {
+    const failure = new Error("host request failed");
+    const request = vi.fn(async () => {
+      throw failure;
+    });
+    const client = new RunnerHostRequestClient(
+      () => ({ request, send: vi.fn() } as never),
+      async () => await new Promise((resolve) => setTimeout(resolve, 5)),
+    );
+
+    let thrown: unknown;
+    try {
+      await client.call("detached_event", "publish", [{}], {
+        timeoutMs: 1_000,
+        deadlineMs: 25,
+        retryDelayMs: 5,
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(RunnerHostUnavailableError);
+    expect(thrown).toMatchObject({
+      message: "Runner host request detached_event.publish timed out after 25ms",
+      cause: failure,
+    });
   });
 
   it("applies one deadline across retries when a connected host stops responding", async () => {

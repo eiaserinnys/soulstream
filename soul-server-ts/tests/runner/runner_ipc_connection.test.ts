@@ -17,6 +17,7 @@ import {
 } from "../../src/runner/frame_protocol.js";
 import {
   RunnerIpcConnection,
+  RunnerIpcFrameTooLargeError,
   RunnerIpcRequestTimeoutError,
 } from "../../src/runner/runner_ipc_connection.js";
 import { runnerDroppedFrameLogContext } from "../../src/runner/runner_frame_drop.js";
@@ -516,6 +517,100 @@ describe("RunnerIpcConnection", () => {
       kind: "engine_event",
       payload: { type: "debug", message: "still alive" },
     });
+  });
+
+  it("drops oversized observational observe frames and keeps the connection alive", async () => {
+    const [host, runner] = await socketPair();
+    const dropped = vi.fn();
+    const observed: unknown[] = [];
+    const hostConnection = new RunnerIpcConnection(host);
+    const runnerConnection = new RunnerIpcConnection(runner, { onFrameDropped: dropped });
+    hostConnection.onFrame(async (frame) => {
+      if (frame.kind !== "request") return;
+      observed.push(frame.request);
+      await hostConnection.send(runnerControlResponseFrame(frame.correlationId, {
+        status: "ok",
+        data: true,
+      }));
+    });
+    const client = new RunnerHostRequestClient(() => runnerConnection);
+    const huge = "x".repeat(2_200_000);
+
+    await expect(client.call(
+      "claude_runtime",
+      "observe",
+      ["session-1", { type: "assistant", text: huge }],
+      { timeoutMs: 1_000 },
+    )).resolves.toBe(true);
+    expect(dropped).toHaveBeenCalledOnce();
+    expect(dropped.mock.calls[0]?.[0]).toMatchObject({
+      channel: "event",
+      kind: "request",
+      service: "claude_runtime",
+      operation: "observe",
+      eventType: "assistant",
+      correlationId: expect.any(String),
+      dropCount: 1,
+      error: expect.any(RunnerIpcFrameTooLargeError),
+    });
+    expect(runnerConnection.pendingRequestCount).toBe(0);
+
+    await expect(client.call(
+      "claude_runtime",
+      "observe",
+      ["session-1", { type: "assistant", text: "small" }],
+      { timeoutMs: 1_000 },
+    )).resolves.toBe(true);
+    await vi.waitFor(() => expect(observed).toHaveLength(1));
+    expect(observed[0]).toMatchObject({
+      service: "claude_runtime",
+      operation: "observe",
+      args: ["session-1", { type: "assistant", text: "small" }],
+    });
+  });
+
+  it("drops an oversized engine event without closing the IPC connection", async () => {
+    const [host, runner] = await socketPair();
+    const dropped = vi.fn();
+    const received: unknown[] = [];
+    const hostConnection = new RunnerIpcConnection(host);
+    const runnerConnection = new RunnerIpcConnection(runner, { onFrameDropped: dropped });
+    hostConnection.onFrame(async (frame) => {
+      received.push(frame);
+    });
+    const huge = "x".repeat(2_200_000);
+
+    await expect(runnerConnection.send(engineEventFrame({
+      type: "text",
+      text: huge,
+    }))).resolves.toBe(false);
+    expect(dropped).toHaveBeenCalledOnce();
+    expect(dropped.mock.calls[0]?.[0]).toMatchObject({
+      kind: "engine_event",
+      eventType: "text",
+      dropCount: 1,
+      error: expect.any(RunnerIpcFrameTooLargeError),
+    });
+    await expect(runnerConnection.send(engineEventFrame({
+      type: "text",
+      text: "still alive",
+    }))).resolves.toBe(true);
+    await vi.waitFor(() => expect(received).toHaveLength(1));
+    expect(received[0]).toMatchObject({
+      kind: "engine_event",
+      payload: { type: "text", text: "still alive" },
+    });
+  });
+
+  it("throws RunnerIpcFrameTooLargeError for an oversized non-observational frame", async () => {
+    const [host] = await socketPair();
+    const connection = new RunnerIpcConnection(host);
+    const frame = prepareSessionCommandFrame("big-prepare", "x".repeat(2_200_000));
+
+    await expect(connection.send(frame)).rejects.toBeInstanceOf(RunnerIpcFrameTooLargeError);
+    await expect(connection.send(frame)).rejects.toThrow(
+      "Runner IPC frame exceeds transport ceiling",
+    );
   });
 
   it("normalizes deep undefined in engine events at the emission boundary", async () => {

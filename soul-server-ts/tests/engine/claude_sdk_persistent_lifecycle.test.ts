@@ -15,6 +15,7 @@ import {
   collectSse,
   makeHarness,
   runOptions,
+  sdkAssistantText,
   sdkInterruptedResult,
   sdkResult,
   sdkToolStart,
@@ -437,6 +438,44 @@ describe("ClaudeSdkClient persistent lifecycle", () => {
     expect(
       (await turn).filter((event) => event.type === "error" && event.fatal),
     ).toEqual([]);
+  });
+
+  it("aborts an in-flight runtime observation on close without a duplicate query failure", async () => {
+    const harness = makeHarness();
+    const observationStarted = vi.fn();
+    let observationSignal: AbortSignal | undefined;
+    const client = new ClaudeSdkClient(
+      {
+        query: harness.queryFn,
+        detachedEventSink: harness.detached,
+        runtimeEventSink: async (event, options) => {
+          observationStarted(event);
+          observationSignal = options?.signal;
+          await new Promise<never>((_resolve, reject) => {
+            options?.signal?.addEventListener(
+              "abort",
+              () => reject(new Error("observation aborted")),
+              { once: true },
+            );
+          });
+        },
+      },
+      silentLogger,
+    );
+
+    const turn = collect(client.runPersistent(runOptions("observe ceiling"), abortSignal()));
+    await harness.nextInput();
+    harness.push(sdkAssistantText("assistant-observe", "working"));
+    await vi.waitFor(() => expect(observationStarted).toHaveBeenCalled());
+    expect(observationSignal).toBeInstanceOf(AbortSignal);
+
+    await client.close("fatal");
+
+    expect(observationSignal?.aborted).toBe(true);
+    await turn;
+    expect(harness.detached).not.toHaveBeenCalledWith(
+      expect.objectContaining({ errorCode: "claude_persistent_query_failed" }),
+    );
   });
 
   it("keeps a Result naming an unknown turn detached and non-fatal", async () => {
