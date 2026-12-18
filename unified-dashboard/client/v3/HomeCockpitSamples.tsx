@@ -9,39 +9,12 @@ import { ManagerCockpit } from "./ManagerCockpit";
 import { PersistentSessionChatView } from "./PersistentSessionChatView";
 import { useIndexDesignAttributes } from "./v3-dashboard-styles";
 import type { PersistentSession } from "../lib/persistent-sessions";
-
-const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+import { sampleAgo as ago, sampleCard as card } from "./components-review-fixtures";
 
 const folders: CatalogFolder[] = [
   { id: "sample-folder-a", name: "가상 작업실", parentFolderId: null, sortOrder: 0, status: "open", version: 1, archived: false },
   { id: "sample-folder-b", name: "가상 검수실", parentFolderId: null, sortOrder: 1, status: "open", version: 1, archived: false },
 ];
-
-function card(overrides: Partial<CardRow> & Pick<CardRow, "id" | "number" | "title">): CardRow {
-  return {
-    folderId: "sample-folder-a",
-    request: "",
-    brief: "",
-    attachments: [],
-    status: "running",
-    blockedKind: null,
-    blockedDetail: null,
-    positionKey: `position-${overrides.number}`,
-    queuePositionKey: null,
-    assigneeKind: "agent",
-    assigneeAgentId: "sample-agent-a",
-    assigneeUserId: null,
-    assigneeSessionId: null,
-    nodeId: "sample-node-a",
-    modelPreset: null,
-    version: 1,
-    archived: false,
-    createdAt: ago(240),
-    updatedAt: ago(12),
-    statusChangedAt: ago(12),
-    ...overrides,
-  };
-}
 
 const nodes = new Map<string, OrchestratorNode>([
   ["sample-node-a", { nodeId: "sample-node-a", host: "sample-node-a", port: 1, status: "connected", capabilities: {}, connectedAt: 0, sessionCount: 1 }],

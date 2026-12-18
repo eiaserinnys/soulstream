@@ -5,6 +5,33 @@ import type { PlannerFolder } from "./planner-data";
 
 export const reviewTitle = "목록의 안쪽 여백과 긴 한국어 제목, 오른쪽 아이콘과 버튼의 정렬을 함께 확인하는 검수 샘플입니다";
 const now = "2026-10-01T00:00:00Z";
+export const sampleAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+export function sampleCard(overrides: Partial<CardRow> & Pick<CardRow, "id" | "number" | "title">): CardRow {
+  return {
+    folderId: "sample-folder-a",
+    request: "",
+    brief: "",
+    attachments: [],
+    status: "running",
+    blockedKind: null,
+    blockedDetail: null,
+    positionKey: `position-${overrides.number}`,
+    queuePositionKey: null,
+    assigneeKind: "agent",
+    assigneeAgentId: "sample-agent-a",
+    assigneeUserId: null,
+    assigneeSessionId: null,
+    nodeId: "sample-node-a",
+    modelPreset: null,
+    version: 1,
+    archived: false,
+    createdAt: sampleAgo(240),
+    updatedAt: sampleAgo(12),
+    statusChangedAt: sampleAgo(12),
+    ...overrides,
+  };
+}
 
 export const reviewSession: SessionSummary = {
   agentSessionId: "components-session", displayName: "세션 행 기본",

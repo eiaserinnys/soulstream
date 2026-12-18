@@ -5,40 +5,14 @@ import { FolderCardSection } from "./FolderCardSection";
 import { useIndexDesignAttributes } from "./v3-dashboard-styles";
 import type { CompletedPageLoader } from "./use-completed-cards";
 import type { MembershipLoader } from "./use-card-membership";
+import { sampleAgo as ago, sampleCard as card } from "./components-review-fixtures";
 
-const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const DAY = 24 * 60;
 
 const folders: CatalogFolder[] = [
   { id: "sample-folder-a", name: "가상 작업실", parentFolderId: null, sortOrder: 0, status: "open", version: 1, archived: false },
   { id: "sample-folder-b", name: "가상 검수실", parentFolderId: null, sortOrder: 1, status: "open", version: 1, archived: false },
 ];
-
-function card(overrides: Partial<CardRow> & Pick<CardRow, "id" | "number" | "title">): CardRow {
-  return {
-    folderId: "sample-folder-a",
-    request: "",
-    brief: "",
-    attachments: [],
-    status: "running",
-    blockedKind: null,
-    blockedDetail: null,
-    positionKey: `position-${overrides.number}`,
-    queuePositionKey: null,
-    assigneeKind: "agent",
-    assigneeAgentId: "sample-agent-a",
-    assigneeUserId: null,
-    assigneeSessionId: null,
-    nodeId: "sample-node-a",
-    modelPreset: null,
-    version: 1,
-    archived: false,
-    createdAt: ago(240),
-    updatedAt: ago(12),
-    statusChangedAt: ago(12),
-    ...overrides,
-  };
-}
 
 const connectivity: SessionNodeConnectivity = { ready: true, connectedNodeIds: new Set(["sample-node-a", "sample-node-b"]) };
 
