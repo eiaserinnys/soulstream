@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer, type WebSocket as WSServerWebSocket } from "ws";
 import pino from "pino";
-import type { AddressInfo, Socket } from "node:net";
+import type { AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
 import { createServer, type Server as HttpServer } from "node:http";
 
 import { AgentRegistry } from "../src/agent_registry.js";
@@ -1472,7 +1473,7 @@ describe("UpstreamAdapter WS 핸드셰이크", () => {
         }
       });
     });
-    const heldSockets: Socket[] = [];
+    const heldSockets: Duplex[] = [];
     let upgrades = 0;
     const server = createServer();
     server.on("upgrade", (req, socket, head) => {
