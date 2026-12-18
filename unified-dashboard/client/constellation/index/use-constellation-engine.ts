@@ -190,20 +190,4 @@ export function useConstellationEngine({
 
   return systems;
 }
-
-export function useIndexDesignAttributes() {
-  useEffect(() => {
-    const html = document.documentElement;
-    const before = { design: html.getAttribute("data-design"), look: html.getAttribute("data-look"), dark: html.classList.contains("dark") };
-    html.setAttribute("data-design", "index");
-    html.setAttribute("data-look", "obsidian");
-    html.classList.add("dark");
-    return () => {
-      if (before.design === null) html.removeAttribute("data-design");
-      else html.setAttribute("data-design", before.design);
-      if (before.look === null) html.removeAttribute("data-look");
-      else html.setAttribute("data-look", before.look);
-      html.classList.toggle("dark", before.dark);
-    };
-  }, []);
-}
+export { useIndexDesignAttributes } from "../../v3/v3-dashboard-styles";

@@ -1,0 +1,210 @@
+html[data-design="index"] .v3-shell {
+  --font-size-xs: var(--cst-font-min);
+  --muted-foreground: var(--cst-ink-2);
+  --v3-text-secondary: var(--cst-ink-2);
+  --v3-text-tertiary: var(--cst-ink-2);
+  background: transparent;
+  color: var(--cst-ink);
+  font-family: var(--cst-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-design="index"] .v3-shell .dashboard-toolbar-search,
+html[data-design="index"] .v3-shell .dashboard-toolbar-search kbd {
+  color: var(--cst-ink-2);
+}
+
+html[data-design="index"] .v3-shell :is(.v3-postit-grid, .v3-postit-card) {
+  --postit-meta-font: 500 max(var(--cst-font-min), calc(var(--cst-font-min) * var(--postit-scale))) / max(18px, calc(20px * var(--postit-scale)));
+  --postit-assignee-font: 500 max(var(--cst-font-min), calc(var(--cst-type-small) * var(--postit-scale))) / max(18px, calc(20px * var(--postit-scale)));
+}
+
+html[data-design="index"] :is(
+  .glass,
+  .glass-strong,
+  .glass-chrome,
+  .liquid-glass-card,
+  .v3-surface,
+  [role="menu"],
+  .v3-card-status-picker
+),
+html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
+  background: var(--cst-chrome) !important;
+  -webkit-backdrop-filter: blur(var(--cst-blur)) !important;
+  backdrop-filter: blur(var(--cst-blur)) !important;
+  border: var(--cst-line) solid var(--cst-rule) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--cst-ink);
+}
+
+html[data-design="index"] :is(
+  .config-dialog,
+  .approved-dialog,
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [data-slot="dialog-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"],
+  .v3-card-status-picker
+),
+html[data-design="index"] [data-slot="select-popup"] > div {
+  background: var(--cst-chrome) !important;
+  -webkit-backdrop-filter: blur(var(--cst-blur)) !important;
+  backdrop-filter: blur(var(--cst-blur)) !important;
+  border: var(--cst-line) solid var(--cst-rule) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--cst-ink);
+}
+
+html[data-design="index"] .v3-shell :is(
+  button,
+  input,
+  textarea,
+  select,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="option"],
+  .glass,
+  .glass-strong,
+  .glass-chrome,
+  .liquid-glass-card,
+  .v3-surface,
+  .approved-dialog,
+  [data-slot="dialog-popup"],
+  [data-slot="dialog-panel"],
+  .dashboard-toolbar-cap,
+  .dashboard-icon-cap
+),
+html[data-design="index"] :is(
+  .config-dialog,
+  .approved-dialog,
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [data-slot="dialog-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"],
+  [data-slot="select-popup"],
+  .v3-card-status-picker
+),
+html[data-design="index"] :is(
+  .config-dialog,
+  .approved-dialog,
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [data-slot="dialog-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"],
+  [data-slot="select-popup"],
+  .v3-card-status-picker
+) :is(
+  button,
+  input,
+  textarea,
+  select,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="option"],
+  .glass,
+  .glass-strong,
+  .glass-chrome,
+  .liquid-glass-card,
+  .v3-surface,
+  .approved-dialog,
+  [data-slot="dialog-popup"],
+  [data-slot="dialog-panel"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"],
+  .v3-card-status-picker
+),
+html[data-design="index"] [data-slot="select-popup"] > div {
+  border-radius: 0 !important;
+}
+
+html[data-design="index"] :is(.v3-shell, .v3-frame-seat, .approved-dialog, [role="dialog"], [role="alertdialog"]) :is(.text-xs, .text-\[10px\], .text-\[11px\], .text-\[12px\]) {
+  font-size: var(--cst-font-min) !important;
+}
+
+html[data-design="index"] .v3-shell :is([data-slot="badge"], .v3-badge) {
+  font: var(--cst-badge);
+}
+
+html[data-design="index"] .v3-shell :is(button, [role="button"], a):focus-visible {
+  outline: var(--cst-line-strong) solid var(--cst-accent);
+  outline-offset: calc(-1 * var(--cst-line-strong));
+}
+
+html[data-design="index"] .v3-mobile-tabs {
+  background: var(--cst-chrome-solid) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-color: var(--cst-rule) !important;
+  box-shadow: none !important;
+}
+
+html[data-design="index"] .v3-mobile-tab {
+  border-top: var(--cst-line-strong) solid transparent;
+  color: var(--cst-ink-2);
+  background: transparent;
+}
+
+html[data-design="index"] .v3-mobile-tab.is-active {
+  border-top: var(--cst-line-strong) solid var(--cst-accent);
+  color: var(--cst-accent);
+  background: var(--cst-accent-soft);
+}
+
+html[data-design="index"] .v3-shell .dashboard-toolbar-cap,
+html[data-design="index"] .v3-shell .dashboard-icon-cap {
+  border: var(--cst-line) solid var(--cst-rule);
+  background: var(--cst-chrome) !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(var(--cst-blur));
+  backdrop-filter: blur(var(--cst-blur));
+}
+
+html[data-design="index"] :is(.glass, .glass-strong, .glass-chrome, .liquid-glass-card, .v3-surface) :is(.glass, .glass-strong, .glass-chrome, .v3-surface, .dashboard-icon-cap) {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-design="index"] :is(.glass, .glass-strong, .glass-chrome, .liquid-glass-card, .v3-surface, .config-dialog, .approved-dialog, [role="dialog"], [role="menu"]) .dashboard-icon-cap {
+  color: var(--cst-ink-2);
+}
+
+html[data-design="index"] :is(.glass, .glass-strong, .glass-chrome, .liquid-glass-card, .v3-surface, .config-dialog, .approved-dialog, [role="dialog"], [role="menu"]) .dashboard-icon-cap:hover {
+  background: var(--cst-accent-soft) !important;
+  border-color: var(--cst-accent);
+  color: var(--cst-accent);
+}
+
+html[data-design="index"] .v3-frame-seat {
+  background: transparent;
+}
+
+html[data-design="index"] .v3-error-notice {
+  background: color-mix(in srgb, var(--destructive) 8%, var(--cst-chrome-solid));
+  border-color: var(--destructive);
+  color: var(--cst-ink);
+}
+
+html[data-design="index"] .v3-shell .dashboard-brand-orb {
+  border-radius: var(--cst-radius-round) !important;
+}
+
+html[data-design="index"] .liquid-glass-webgl-canvas,
+html[data-design="index"] [data-liquid-glass-webgl-provider="true"] {
+  display: none !important;
+}

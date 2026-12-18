@@ -26,19 +26,15 @@ vi.mock("../hooks/useConfigSettings", () => ({
   useConfigSettings: () => ({ categories: [], formData: {}, loading: false, saving: false, error: null, result: null, changedKeys: [], hasChanges: false, updateField: vi.fn(), save: vi.fn() }),
 }));
 
-import { useDashboardStore } from "@seosoyoung/soul-ui";
+import { DEFAULT_WALLPAPER_SETTINGS, useDashboardStore } from "@seosoyoung/soul-ui";
 import { ConfigModal } from "./ConfigModal";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
-const PRESETS = [
-  ["dawn-ridge", "새벽 능선"],
-  ["aurora", "오로라"],
-  ["silk-curves", "비단 곡선"],
-  ["lake-horizon", "호수 수평선"],
-  ["desert-dunes", "사막 언덕"],
-  ["misty-forest", "안개 숲"],
-  ["moonlit-sea", "달빛 바다"],
-  ["milky-way", "은하수"],
+const CHOICES = [
+  ["dawn-ridge", "새벽 능선", { mode: "photo", customImage: "/wallpapers/dawn-ridge.webp" }],
+  ["bokeh", "보케", { mode: "bokeh" }],
+  ["aurora", "오로라", { mode: "photo", customImage: "/wallpapers/aurora.webp" }],
+  ["plain", "단색", { mode: "plain" }],
 ] as const;
 
 let host: HTMLDivElement;
@@ -46,7 +42,7 @@ let root: Root;
 
 beforeEach(async () => {
   localStorage.clear();
-  useDashboardStore.setState({ wallpaper: { mode: "bokeh" }, uploadedBackgroundUrl: null });
+  useDashboardStore.setState({ wallpaper: DEFAULT_WALLPAPER_SETTINGS, uploadedBackgroundUrl: null });
   ({ container: host, root } = createDomView());
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
   await act(async () => root.render(<ConfigModal open onOpenChange={vi.fn()} initialTab="appearance" />));
@@ -60,19 +56,26 @@ afterEach(async () => {
 
 const tiles = () => [...document.body.querySelectorAll<HTMLButtonElement>(".config-wallpaper-options button")];
 const tile = (label: string) => tiles().find((button) => button.textContent === label);
+const selectedLabels = () => tiles()
+  .filter((button) => button.getAttribute("aria-pressed") === "true")
+  .map((button) => button.textContent);
 
 describe("ConfigModal wallpaper grid", () => {
-  it("lists the three styles and the eight bundled wallpapers by name, without a my-photo tile", () => {
-    expect(tiles().map((button) => button.textContent)).toEqual(["보케", "메탈", "단색", ...PRESETS.map(([, name]) => name)]);
+  it("lists 새벽 능선, 보케, 오로라, 단색 and marks the default dawn ridge photo", () => {
+    expect(tiles().map((button) => button.textContent)).toEqual(["새벽 능선", "보케", "오로라", "단색"]);
+    expect(tiles().map((button) => button.dataset.wallpaper)).toEqual(["dawn-ridge", "bokeh", "aurora", "plain"]);
+    expect(selectedLabels()).toEqual(["새벽 능선"]);
     expect(document.body.textContent).not.toContain("기본값 복원");
     expect(document.body.textContent).toContain("사진 업로드");
   });
 
-  it("applies a bundled wallpaper as photo mode and marks its tile selected", async () => {
-    for (const [id, name] of PRESETS) {
-      await act(async () => tile(name)!.click());
-      expect(useDashboardStore.getState().wallpaper).toEqual({ mode: "photo", customImage: `/wallpapers/${id}.webp` });
-      expect(tiles().filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.textContent)).toEqual([name]);
+  it("applies each wallpaper immediately to the store and local storage", async () => {
+    for (const [key, label, expected] of CHOICES) {
+      await act(async () => tile(label)!.click());
+      expect(useDashboardStore.getState().wallpaper).toEqual(expected);
+      expect(selectedLabels()).toEqual([label]);
+      expect(JSON.parse(localStorage.getItem("soul-wallpaper")!)).toEqual(expected);
+      expect(tile(label)!.dataset.wallpaper).toBe(key);
     }
   });
 
@@ -86,9 +89,58 @@ describe("ConfigModal wallpaper grid", () => {
     expect(tile("내 사진")!.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("marks the first bundled wallpaper for a legacy photo setting without an image", async () => {
+  it("marks the first wallpaper for a legacy photo setting without an image", async () => {
     await act(async () => useDashboardStore.setState({ wallpaper: { mode: "photo" } }));
 
-    expect(tiles().filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.textContent)).toEqual(["새벽 능선"]);
+    expect(selectedLabels()).toEqual(["새벽 능선"]);
+  });
+
+  it("keeps an existing custom preset visible and selected until the user switches", async () => {
+    await act(async () => useDashboardStore.setState({ wallpaper: { mode: "photo", customImage: "/wallpapers/silk-curves.webp" } }));
+
+    expect(tiles().map((button) => button.textContent)).toContain("비단 곡선");
+    expect(selectedLabels()).toEqual(["비단 곡선"]);
+
+    await act(async () => tile("오로라")!.click());
+    expect(useDashboardStore.getState().wallpaper).toEqual({ mode: "photo", customImage: "/wallpapers/aurora.webp" });
+    expect(selectedLabels()).toEqual(["오로라"]);
+  });
+});
+
+describe("ConfigModal Index skin", () => {
+  afterEach(() => document.documentElement.removeAttribute("data-design"));
+  const advanced = () => document.body.querySelector(".config-advanced");
+
+  it("shows the glass detail controls outside the index design", () => {
+    expect(advanced()).not.toBeNull();
+  });
+
+  it("drops the glass detail controls while the index design is active", async () => {
+    await act(async () => { document.documentElement.setAttribute("data-design", "index"); await Promise.resolve(); });
+    expect(advanced()).toBeNull();
+    expect(document.body.querySelector('[data-testid="chat-font-size-slider"]')).not.toBeNull();
+    await act(async () => { document.documentElement.removeAttribute("data-design"); await Promise.resolve(); });
+    expect(advanced()).not.toBeNull();
+  });
+});
+
+describe("ConfigModal narrow appearance entry", () => {
+  const slider = () => document.body.querySelector('[data-testid="chat-font-size-slider"]');
+
+  it("mounts the chat font slider only once the appearance detail is visible on a narrow screen", async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    document.body.innerHTML = "";
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    ({ container: host, root } = createDomView());
+    await act(async () => root.render(<ConfigModal open onOpenChange={vi.fn()} />));
+    expect(document.body.querySelector(".config-layout")?.getAttribute("data-mobile-index")).toBe("true");
+    expect(slider()).toBeNull();
+    const appearance = [...document.body.querySelectorAll<HTMLButtonElement>(".config-category-item")].find((item) => item.textContent?.includes("화면과 읽기"));
+    await act(async () => appearance!.click());
+    expect(document.body.querySelector(".config-layout")?.getAttribute("data-mobile-index")).toBe("false");
+    expect(slider()).not.toBeNull();
   });
 });

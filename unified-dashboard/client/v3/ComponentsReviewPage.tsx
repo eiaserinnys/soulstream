@@ -77,6 +77,7 @@ import { FolderContextSummaryReviewSample } from "./FolderContextSummaryReviewSa
 import { AgentLoginSheetReviewSamples, AntigravityBackendReviewSamples, CodingAgentRowReviewSamples, CodingAgentsTabReviewSample, PersistentEmptyStateReviewSamples, PersistentSessionsTabReviewSample, SettingsToolbarReviewSamples } from "./SettingsToolbarReviewSamples";
 import { UsageShareRow } from "../components/usage-stats/UsageShareRow";
 import "../components/usage-stats/usage-stats.css";
+import { IndexSkinReviewSample } from "../components/review/IndexSkinReviewSample";
 
 const sections = [
   { id: "board", title: "카드 보드", icon: LayoutDashboard },
@@ -180,6 +181,12 @@ export function ComponentsReviewPage() {
 
   const sampleParams = new URLSearchParams(window.location.search);
   if (sampleParams.get('sample') === 'review-board') return <div className="v3-detail-pane v3-detail-pane--inline"><CardBoardSamples /></div>;
+  if (sampleParams.get('sample') === 'index-skin') return <div className="v3-detail-pane v3-detail-pane--inline" data-testid="index-skin-review-page">
+    <section className="v3-detail-section">
+      <div className="v3-detail-section-head"><h3>Index 스킨과 배경화면</h3></div>
+      <IndexSkinReviewSample />
+    </section>
+  </div>;
   if (sampleParams.get('sample') === 'system-card-now') return <div className="v3-detail-pane v3-detail-pane--inline"><CardBoardSamples systemNow /></div>;
   if (sampleParams.get('sample') === 'git-repos') return <div className="v3-detail-pane v3-detail-pane--inline"><GitReposTabReviewSample scene={sampleParams.get('scene')} delayMs={Number(sampleParams.get('delay') ?? 0)} /></div>;
   if (sampleParams.get('sample') === 'mcp') return <McpReviewSample />;

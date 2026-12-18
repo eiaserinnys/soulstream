@@ -13,6 +13,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { useShallow } from "zustand/react/shallow";
 import type { CatalogState } from "@shared/types";
 import { AskQuestionBanner, DragHandle, FrameLoading, FrameNotice, LiquidGlassCanvas, LiquidGlassProvider, WallpaperLayer, fetchFolderSnapshot, initTheme, useAuth, useBrowserNoticeOpener, useDashboardStore, useInitialCatalogLoad, useNotification, useReadPositionSync, useSessionProvider, useAgentPortraitSync, useGlassSurface, useUiEventEntryMarker, useUiEventTracker, useUserPreferencesSync, type CatalogFolder, type InternalLinkTarget, type SessionSummary } from "@seosoyoung/soul-ui";
+import { useIndexDesignAttributes } from "./v3-dashboard-styles";
 import { V3ErrorNotice } from "./V3ErrorNotice";
 import { createPageApiClient } from "@seosoyoung/soul-ui/page";
 import { V3_CARD_GAP_PX, V3_CONTENT_MAX_WIDTH_PX, V3_OUTER_INSET_PX, V3_PANEL_GAP_PX } from "./v3-layout-metrics";
@@ -131,6 +132,7 @@ function V3DashboardContent() {
   const mainRef = useRef<HTMLElement>(null);
   const plannerWebglActive = useGlassSurface(plannerSurfaceRef, { enabled: true });
   useEffect(() => { initTheme(); }, []);
+  useIndexDesignAttributes();
   const handleStreamConnectionError = useCallback(() => {
     void refreshAuthStatus().catch(() => undefined);
   }, [refreshAuthStatus]);

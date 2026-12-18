@@ -1,16 +1,17 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { useGlassSurface } from "@seosoyoung/soul-ui";
+import { ClipboardList, Folders, LayoutGrid, MessageSquare, type LucideIcon } from "lucide-react";
 import { accessibleShortLabel } from "../lib/accessible-short-label";
 
 import type { MobilePlannerTab } from "./mobile-planner-state";
 
 const MOBILE_PLANNER_QUERY = "(max-width: 760px)";
-const TABS: ReadonlyArray<{ id: MobilePlannerTab; icon: string; label: string; shortLabel?: string }> = [
-  { id: "today", icon: "▦", label: "folders.sections.cards" },
-  { id: "projects", icon: "📁", label: "folders.mobile.allFolders", shortLabel: "folders.mobile.allFoldersShort" },
-  { id: "task", icon: "📋", label: "folders.common.folder", shortLabel: "folders.mobile.folderShort" },
-  { id: "chat", icon: "💬", label: "folders.mobile.chat" },
+const TABS: ReadonlyArray<{ id: MobilePlannerTab; Icon: LucideIcon; label: string; shortLabel?: string }> = [
+  { id: "today", Icon: LayoutGrid, label: "folders.sections.cards" },
+  { id: "projects", Icon: Folders, label: "folders.mobile.allFolders", shortLabel: "folders.mobile.allFoldersShort" },
+  { id: "task", Icon: ClipboardList, label: "folders.common.folder", shortLabel: "folders.mobile.folderShort" },
+  { id: "chat", Icon: MessageSquare, label: "folders.mobile.chat" },
 ];
 export function MobilePlannerTabs({
   activeTab,
@@ -47,7 +48,7 @@ export function MobilePlannerTabs({
           data-testid={`v3-mobile-tab-${tab.id}`}
           onClick={() => onSelect(tab.id)}
         >
-          <span className="v3-emoji" aria-hidden="true">{tab.icon}</span>
+          <tab.Icon size={18} strokeWidth={1.6} absoluteStrokeWidth aria-hidden="true" />
           <span>{shortLabel}</span>
         </button>
         );

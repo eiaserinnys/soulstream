@@ -51,9 +51,10 @@ html[data-design="index"] :is(
   .v3-surface,
   [role="menu"]
 ) {
-  background: var(--cst-chrome-solid) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  background: var(--cst-chrome) !important;
+  -webkit-backdrop-filter: blur(var(--cst-blur)) !important;
+  backdrop-filter: blur(var(--cst-blur)) !important;
+  border: 1px solid var(--cst-rule) !important;
   color: var(--cst-ink);
 }
 
@@ -471,10 +472,10 @@ html[data-design="index"] .ci-pas-popover {
 
 html[data-design="index"] :is([role="menu"], .v3-card-status-picker, .v3-persistent-task-tooltip > .v3-surface) {
   border: 1px solid var(--cst-rule) !important;
-  background: var(--cst-chrome-solid) !important;
+  background: var(--cst-chrome) !important;
   color: var(--cst-ink) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  -webkit-backdrop-filter: blur(var(--cst-blur)) !important;
+  backdrop-filter: blur(var(--cst-blur)) !important;
 }
 
 html[data-design="index"] :is([role="menu"], [role="dialog"]:not(dialog), .v3-card-status-picker, .v3-persistent-task-tooltip) {

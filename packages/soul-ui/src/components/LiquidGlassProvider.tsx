@@ -70,14 +70,27 @@ export function LiquidGlassProvider({
   const [devOverride, setDevOverride] = useState<boolean | null>(() => readWebglGlassOverride());
   const [runtimeAvailable, setRuntimeAvailable] = useState(false);
   const [rendererReady, setRendererReady] = useState(false);
+  const [indexDesign, setIndexDesign] = useState(() =>
+    typeof document !== "undefined" && document.documentElement.getAttribute("data-design") === "index",
+  );
   const [theme] = useTheme();
   const wallpaper = useDashboardStore((state) => state.wallpaper);
   const liquidGlass = useDashboardStore((state) => state.liquidGlass);
   const glassSettings = useMemo(() => normalizeLiquidGlassSettings(liquidGlass), [liquidGlass]);
   const glassSettingsRef = useRef(glassSettings);
   const preferenceEnabled = devOverride ?? glassSettings.enabled;
-  const shouldMountCanvas = preferenceEnabled && runtimeAvailable;
+  const shouldMountCanvas = preferenceEnabled && runtimeAvailable && !indexDesign;
   const enabled = shouldMountCanvas && rendererReady;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const html = document.documentElement;
+    const syncIndexDesign = () => setIndexDesign(html.getAttribute("data-design") === "index");
+    syncIndexDesign();
+    const observer = new MutationObserver(syncIndexDesign);
+    observer.observe(html, { attributes: true, attributeFilter: ["data-design"] });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const syncPreference = () => setDevOverride(readWebglGlassOverride());

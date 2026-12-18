@@ -1,7 +1,7 @@
 import { InstallationSettingsTab } from "./installation/InstallationSettingsTab";
 import "./config/config-layout.css";
 import "../v3/v3-card-board.css";
-import { DEFAULT_WALLPAPER_PHOTO_URL, WALLPAPER_PRESETS, fileToWallpaperDataUrl } from "@seosoyoung/soul-ui/lib/wallpaper-settings";
+import { DEFAULT_WALLPAPER_PHOTO_URL, WALLPAPER_PRESETS, fileToWallpaperDataUrl, type WallpaperSettings } from "@seosoyoung/soul-ui/lib/wallpaper-settings";
 import { ArrowLeft, Check } from "lucide-react";
 import { FileStorageTab } from "./FileStorageTab";
 import { CardDispatchTab } from "./CardDispatchTab";
@@ -34,10 +34,10 @@ import {
   DEFAULT_LIQUID_GLASS_SETTINGS,
   useAuth,
   useDashboardStore,
-  type WallpaperMode,
 } from "@seosoyoung/soul-ui";
 import { NodePanel } from "./NodePanel";
 import { V3_CARD_GAP_PX } from "../v3/v3-layout-metrics";
+import { useIsIndexDesign } from "../v3/v3-dashboard-styles";
 import { UserManagementTab } from "./UserManagementTab";
 import { LoginSettingsTab } from "./LoginSettingsTab";
 import { OwnedAgentsTab } from "./OwnedAgentsTab";
@@ -127,6 +127,9 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
     ? readPersistentSessionDevicePreferences(userEmail)
     : { startScreen: "pas", lastSessionId: null, showWeeklyUsage: false, weeklyUsageNodeSelection: null });
   const [mobileIndex, setMobileIndex] = useState(() => !initialTab && narrowSettingsViewport());
+  const indexDesign = useIsIndexDesign();
+  const narrowViewport = useNarrowSettingsViewport();
+  const detailHidden = mobileIndex && narrowViewport;
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const saveInFlight = useRef(false);
   const draftHost = useSettingsDraftHost();
@@ -193,7 +196,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               <section className="config-detail" aria-label={activeLabel}>
               <button type="button" className="config-back" onClick={() => setMobileIndex(true)}><ArrowLeft className="size-4" aria-hidden="true"/>{t("settings.allSettings")}</button>
               <header className="config-detail-heading"><h2>{activeLabel}</h2><p>{selectedDefinition?.description ?? t("settings.defaultCategoryDescription")}</p></header>
-              {selectedDefinition?.id === "appearance" ? <div className="config-appearance">
+              {selectedDefinition?.id === "appearance" ? (detailHidden ? null : <div className="config-appearance">
                 <WallpaperPicker local={Boolean(api)} />
                 <LanguageSettings />
                 <ChatTypographyTab preference={api ? {value:localChat,set:setLocalChat} : undefined}/>
@@ -211,8 +214,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                     }}
                   />
                 </section> : null}
-                <details className="config-advanced"><summary>{t("settings.glassDetails")}<span>{t("settings.advanced")}</span></summary><LiquidGlassTab preference={api ? {value:localGlass,set:patch=>setLocalGlass(value=>({...value,...patch}))} : undefined}/></details>
-              </div> : selectedDefinition?.id === "nodes" ? (
+                {indexDesign ? null : <details className="config-advanced"><summary>{t("settings.glassDetails")}<span>{t("settings.advanced")}</span></summary><LiquidGlassTab preference={api ? {value:localGlass,set:patch=>setLocalGlass(value=>({...value,...patch}))} : undefined}/></details>}
+              </div>) : selectedDefinition?.id === "nodes" ? (
                 // 구역 틀 테두리는 두지 않는다. 노드 카드와 사용량 행이 이미 테두리를 가진다.
                 <div>
                   <NodePanel request={api?.request} sampleNodes={api?.nodes} />
@@ -303,15 +306,40 @@ function narrowSettingsViewport(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(max-width: 40rem)").matches;
 }
 
+function useNarrowSettingsViewport(): boolean {
+  const [narrow, setNarrow] = useState(narrowSettingsViewport);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(max-width: 40rem)");
+    const update = () => setNarrow(query.matches);
+    query.addEventListener("change", update);
+    update();
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return narrow;
+}
+
 function startScreenLabelKey(value: PersistentSessionStartScreen): string {
   return value === "board" ? "settings.startScreenBoard" : value === "constellation" ? "settings.startScreenConstellation" : "settings.startScreenPas";
 }
 
-const WALLPAPER_STYLES: Array<{ mode: Exclude<WallpaperMode, "photo">; label: string }> = [
-  { mode: "bokeh", label: "settings.bokeh" },
-  { mode: "metal", label: "settings.metal" },
-  { mode: "plain", label: "settings.plain" },
+const WALLPAPER_CHOICES: Array<{
+  key: string;
+  labelKey: string;
+  thumbUrl?: string;
+  settings: WallpaperSettings;
+}> = [
+  { key: "dawn-ridge", labelKey: "settings.wallpaper.dawn-ridge", thumbUrl: "/wallpapers/thumbs/dawn-ridge.webp", settings: { mode: "photo", customImage: DEFAULT_WALLPAPER_PHOTO_URL } },
+  { key: "bokeh", labelKey: "settings.bokeh", settings: { mode: "bokeh" } },
+  { key: "aurora", labelKey: "settings.wallpaper.aurora", thumbUrl: "/wallpapers/thumbs/aurora.webp", settings: { mode: "photo", customImage: "/wallpapers/aurora.webp" } },
+  { key: "plain", labelKey: "settings.plain", settings: { mode: "plain" } },
 ];
+
+function choiceSelected(wallpaper: WallpaperSettings, choice: WallpaperSettings): boolean {
+  if (wallpaper.mode !== choice.mode) return false;
+  if (choice.mode !== "photo") return true;
+  return (wallpaper.customImage ?? DEFAULT_WALLPAPER_PHOTO_URL) === choice.customImage;
+}
 
 interface WallpaperTile {
   key: string;
@@ -326,14 +354,12 @@ function WallpaperPicker({ local = false }: {local?: boolean}) {
   const storedWallpaper = useDashboardStore((s) => s.wallpaper);
   const storedUploadedUrl = useDashboardStore((s) => s.uploadedBackgroundUrl);
   const storedSetWallpaper = useDashboardStore((s) => s.setWallpaper);
-  const storedSetWallpaperMode = useDashboardStore((s) => s.setWallpaperMode);
   const storedSetWallpaperCustomImage = useDashboardStore((s) => s.setWallpaperCustomImage);
   const [localWallpaper, setLocalWallpaper] = useState(storedWallpaper);
   const [localUploadedUrl, setLocalUploadedUrl] = useState<string | null>(null);
   const wallpaper = local ? localWallpaper : storedWallpaper;
   const uploadedUrl = local ? localUploadedUrl : storedUploadedUrl;
   const setWallpaper = local ? setLocalWallpaper : storedSetWallpaper;
-  const setWallpaperMode = local ? (mode: WallpaperMode) => setLocalWallpaper(value=>({...value,mode})) : storedSetWallpaperMode;
   const setWallpaperCustomImage = local ? async (file: File) => { const data = await fileToWallpaperDataUrl(file); setLocalUploadedUrl(data); setLocalWallpaper(value=>({...value,customImage:data,mode:"photo"})); } : storedSetWallpaperCustomImage;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -359,27 +385,51 @@ function WallpaperPicker({ local = false }: {local?: boolean}) {
   };
 
   const tiles: WallpaperTile[] = [
-    ...WALLPAPER_STYLES.map((style) => ({
-      key: style.mode,
-      label: t(style.label),
-      selected: wallpaper.mode === style.mode,
-      apply: () => setWallpaperMode(style.mode),
+    ...WALLPAPER_CHOICES.map((choice) => ({
+      key: choice.key,
+      label: t(choice.labelKey),
+      thumbUrl: choice.thumbUrl,
+      selected: choiceSelected(wallpaper, choice.settings),
+      apply: () => setWallpaper(choice.settings),
     })),
-    ...WALLPAPER_PRESETS.map((preset) => ({
-      key: preset.id,
-      label: t(`settings.wallpaper.${preset.id}`),
-      thumbUrl: preset.thumbUrl,
-      selected: wallpaper.mode === "photo" && (wallpaper.customImage ?? DEFAULT_WALLPAPER_PHOTO_URL) === preset.url,
-      apply: () => setWallpaper({ mode: "photo", customImage: preset.url }),
-    })),
-    ...(uploadedUrl ? [{
+  ];
+  const legacyPreset = wallpaper.mode === "photo" && wallpaper.customImage
+    ? WALLPAPER_PRESETS.find((preset) => preset.url === wallpaper.customImage && !WALLPAPER_CHOICES.some((choice) => choice.settings.customImage === preset.url))
+    : undefined;
+  if (legacyPreset) {
+    tiles.push({
+      key: legacyPreset.id,
+      label: t(`settings.wallpaper.${legacyPreset.id}`),
+      thumbUrl: legacyPreset.thumbUrl,
+      selected: true,
+      apply: () => setWallpaper({ mode: "photo", customImage: legacyPreset.url }),
+    });
+  }
+  if (wallpaper.mode === "metal") {
+    tiles.push({
+      key: "metal",
+      label: t("settings.metal"),
+      selected: true,
+      apply: () => setWallpaper({ mode: "metal" }),
+    });
+  }
+  if (uploadedUrl) {
+    tiles.push({
       key: "uploaded",
       label: t("settings.myPhoto"),
       thumbUrl: uploadedUrl,
       selected: wallpaper.mode === "photo" && wallpaper.customImage === uploadedUrl,
       apply: () => setWallpaper({ mode: "photo", customImage: uploadedUrl }),
-    }] : []),
-  ];
+    });
+  } else if (wallpaper.mode === "photo" && wallpaper.customImage && !WALLPAPER_CHOICES.some((choice) => choice.settings.customImage === wallpaper.customImage) && !legacyPreset) {
+    tiles.push({
+      key: "custom",
+      label: t("settings.myPhoto"),
+      thumbUrl: wallpaper.customImage,
+      selected: true,
+      apply: () => setWallpaper({ mode: "photo", customImage: wallpaper.customImage }),
+    });
+  }
 
   return (
     <section className="config-wallpaper">
