@@ -251,6 +251,47 @@ describe("ModelCatalog", () => {
     );
   });
 
+  it("advertises an Anthropic bearer token preset only while its central secret is present and excludes it from Claude usage", () => {
+    withTempCatalog(
+      MINIMAL_CATALOG_YAML.replace(
+        "  - id: p1\n    label: P1\n    backend: claude\n    model: m1\n",
+        "  - id: sakana-fugu\n    label: Sakana Fugu\n    backend: claude\n"
+        + "    model: fugu-max\n    env:\n"
+        + "      ANTHROPIC_BASE_URL: https://api.sakana.ai\n"
+        + "      ANTHROPIC_AUTH_TOKEN: \"{{secret:fugu-token}}\"\n",
+      ).replaceAll("model_preset: p1", "model_preset: sakana-fugu")
+        .replace("  - id: p2\n    label: P2\n    backend: claude\n    model: m2\n    group: china\n", ""),
+      (catalogPath) => {
+        const catalog = openTempCatalog(catalogPath);
+
+        expect(catalog.advertise({})).toEqual([
+          {
+            id: "sakana-fugu",
+            label: "Sakana Fugu",
+            backend: "claude",
+            model: "fugu-max",
+            available: false,
+            reason: "env_unresolved",
+            usage_provider: null,
+          },
+        ]);
+
+        catalog.presetSecrets.replace(new Map([["fugu-token", "fugu-secret"]]));
+
+        expect(catalog.advertise({})).toEqual([
+          {
+            id: "sakana-fugu",
+            label: "Sakana Fugu",
+            backend: "claude",
+            model: "fugu-max",
+            available: true,
+            usage_provider: null,
+          },
+        ]);
+      },
+    );
+  });
+
   it("rejects duplicate preset ids", () => {
     expect(() =>
       ModelCatalogSchema.parse({

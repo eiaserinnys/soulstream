@@ -21,6 +21,7 @@ import { emptyLimits, type ProviderLimits, type ProviderQuota } from "./provider
 import { claudeLimitsFromAccountPool } from "../claude_accounts/pool.js";
 import type { ClaudeAccountService } from "../claude_accounts/service.js";
 import type { ModelCatalog } from "../model_catalog.js";
+import { hasAnthropicAuthEnv } from "../model_preset_env.js";
 import type { ModelPreset } from "@soulstream/model-catalog";
 import { isRecord } from "@soulstream/wire-schema/json-record";
 import {
@@ -1027,7 +1028,7 @@ function findClaudePreset(
 ): ModelPreset | undefined {
   const normalizedKey = normalizeModelIdentity(modelKey);
   return modelPresets.find((preset) => {
-    if (preset.backend !== "claude" || preset.env?.ANTHROPIC_API_KEY) return false;
+    if (preset.backend !== "claude" || hasAnthropicAuthEnv(preset.env)) return false;
     const candidate = preset.usage_model_id ?? preset.model;
     return modelIdentityMatches(normalizeModelIdentity(candidate), normalizedKey);
   });

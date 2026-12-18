@@ -792,6 +792,34 @@ describe("TaskEngineTurnRunner", () => {
     expect(captured?.extraEnv).not.toHaveProperty(CLAUDE_OAUTH_TOKEN_ENV);
   });
 
+  it("skips task OAuth for Anthropic bearer auth token profiles", async () => {
+    const task = makeTask({ oauthToken: "oauth-token" });
+    let captured: EngineExecuteParams | undefined;
+    const engine = makeEngine((params) => {
+      captured = params;
+    });
+    const { runner } = makeSubject();
+
+    await drain(runner.executeTurn({
+      task,
+      agent: {
+        ...agent,
+        env: {
+          ANTHROPIC_AUTH_TOKEN: "fugu-secret",
+          ANTHROPIC_BASE_URL: "https://api.sakana.ai",
+        },
+      } as AgentProfile,
+      runner: createInProcessTaskRunnerRuntime(engine),
+      input: { prompt: "turn prompt" },
+    }));
+
+    expect(captured?.extraEnv).toEqual({
+      ANTHROPIC_AUTH_TOKEN: "fugu-secret",
+      ANTHROPIC_BASE_URL: "https://api.sakana.ai",
+    });
+    expect(captured?.extraEnv).not.toHaveProperty(CLAUDE_OAUTH_TOKEN_ENV);
+  });
+
   it("prefers the model preset env bundle over the legacy profile env bundle", async () => {
     process.env.SOULSTREAM_TEST_KIMI_API_KEY = "preset-kimi-secret";
     const task = makeTask({

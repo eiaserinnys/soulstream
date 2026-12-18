@@ -762,6 +762,29 @@ describe("ProviderUsageService", () => {
     ]);
   });
 
+  it("excludes Anthropic bearer token presets from Claude usage preset selection", () => {
+    const limits = claudeLimitsFromUsageResponse(
+      { seven_day_fugu: { utilization: 30, resets_at: 1784953000 } },
+      "test",
+      [
+        {
+          id: "sakana-fugu",
+          label: "Sakana Fugu",
+          backend: "claude",
+          model: "fugu-max",
+          env: {
+            ANTHROPIC_BASE_URL: "https://api.sakana.ai",
+            ANTHROPIC_AUTH_TOKEN: "fugu-secret",
+          },
+        },
+      ],
+    );
+
+    expect(
+      limits.quotas.find((quota) => quota.id === "claude:seven_day_fugu")?.model,
+    ).toBe("fugu");
+  });
+
   it("sorts shuffled Claude quota windows by their fixed group and model labels", () => {
     const limits = claudeLimitsFromUsageResponse({
       seven_day_cowork: { utilization: 10 },

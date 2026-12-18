@@ -14,7 +14,7 @@ import {
   codexTransportEfforts,
 } from "./engine/effort_boundary.js";
 import {
-  ANTHROPIC_API_KEY_ENV,
+  hasAnthropicAuthEnv,
   isModelPresetEnvResolvable,
 } from "./model_preset_env.js";
 import { ModelPresetSecretStore } from "./model_preset_secret_store.js";
@@ -184,11 +184,11 @@ export class ModelCatalog {
     processEnv: NodeJS.ProcessEnv | Record<string, string | undefined>,
   ): AdvertisedModelPreset {
     const available = isModelPresetEnvResolvable(preset.env, processEnv, this.presetSecrets);
-    const usesAnthropicApiKey = Boolean(preset.env?.[ANTHROPIC_API_KEY_ENV]);
+    const usesAnthropicAuth = hasAnthropicAuthEnv(preset.env);
     // An explicit usage_provider wins: the OpenCode Go preset carries an
     // Anthropic API key for its compatible endpoint but bills against Go.
     const usageProvider = preset.usage_provider
-      ?? (usesAnthropicApiKey
+      ?? (usesAnthropicAuth
         ? null
         : preset.backend === "claude" || preset.backend === "codex" || preset.backend === "antigravity"
           ? preset.backend
