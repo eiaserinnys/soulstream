@@ -4,7 +4,7 @@ import { type Root } from "react-dom/client";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {CardApiError} from "@seosoyoung/soul-ui/cards/card-api";
-import {CardInbox} from "./CardInbox";
+import {CardCreateDialog} from "./CardCreateDialog";
 import {useCardStore} from "@seosoyoung/soul-ui/cards/card-store";
 import {useOrchestratorStore} from "../store/orchestrator-store";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
@@ -17,13 +17,9 @@ beforeEach(()=>{
  vi.stubGlobal("fetch",vi.fn(async(input:unknown)=>({ok:true,json:async()=>String(input).startsWith("/api/cards")?{cards:[]}:String(input).includes("model-presets")?{model_presets:[{id:"sol",label:"Quebec",backend:"codex",available:true}]}:{agents:[{id:"agent-q",name:"라온빈",default_preset:"sol"}]}})));
 });
 afterEach(async()=>{await act(()=>root.unmount());container.remove();vi.unstubAllGlobals();});
-it("opens the complete card dialog from the general list",async()=>{
- const initialBoard=false;
- await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><CardInbox folders={[{id:"f",name:"폴더"} as any]} initialBoard={initialBoard}/></QueryClientProvider>));
- await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25));});
- const opener=container.querySelector<HTMLButtonElement>('[aria-label="카드 추가"]')!;
- opener.focus();
- await act(()=>opener.click());
+it("opens the complete card dialog",async()=>{
+ const onClose=vi.fn();
+ await act(()=>root.render(<QueryClientProvider client={new QueryClient()}><CardCreateDialog folders={[{id:"f",name:"폴더"} as any]} onClose={onClose}/></QueryClientProvider>));
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25));});
  const dialog=document.querySelector('[role="dialog"]')!;
  expect(dialog).not.toBeNull();
@@ -40,7 +36,7 @@ it("opens the complete card dialog from the general list",async()=>{
  expect(request.compareDocumentPosition(execution) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(dialog.querySelector('input[type="file"]')!.compareDocumentPosition(execution) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  await act(()=>dialog.querySelector<HTMLButtonElement>('[aria-label="새 카드 닫기"]')!.click());
- await vi.waitFor(()=>expect(document.activeElement).toBe(opener));
+ expect(onClose).toHaveBeenCalled();
 });
 
 it("locks an uncertain submission and replays the same snapshot after a lost response or 409", async () => {

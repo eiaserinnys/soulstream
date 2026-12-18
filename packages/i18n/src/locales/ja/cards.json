@@ -447,5 +447,36 @@
   "chronicleQuestionJump": "質問の位置へ",
   "chronicleQuestionSeq": "質問 {{index}}/{{count}}",
   "chronicleQuestionOpenList": "開いている質問",
-  "chronicleQuestionItem": "項目 {{number, number}}"
+  "chronicleQuestionItem": "項目 {{number, number}}",
+  "cockpit": {
+    "title": "管理者コックピット",
+    "incident": "今介入する",
+    "ask": "判断が必要なもの",
+    "accept": "受け取る結果",
+    "blocked": "詰まり・逸脱",
+    "folders": "フォルダー別の進行",
+    "empty": "今見るべきことはありません。",
+    "nodeStatus": "ノード接続 {{connected}}/{{total}}",
+    "nodeDisconnected": "切断ノード {{count}}件",
+    "cardSummary": "進行中 {{active}} · 最近の完了 {{done}}",
+    "more": "+{{count}}件",
+    "collapse": "閉じる",
+    "loadError": "コックピットを読み込めませんでした。",
+    "inProgress": "進行 {{count}}",
+    "waiting": "待機 {{count}}",
+    "separator": "コックピットとPASチャットの高さ",
+    "splitHint": "↑↓ 高さ調整 · ダブルクリックで初期値"
+  },
+  "homePas": {
+    "title": "PASチャット",
+    "switch": "PASを切り替え",
+    "modeGroup": "PASチャットのサイズ",
+    "collapse": "PASを閉じる",
+    "defaultMode": "PAS標準サイズ",
+    "expand": "PASを展開",
+    "open": "PASチャットを開く",
+    "segment": "ホーム表示",
+    "segmentCockpit": "コックピット",
+    "segmentPas": "PASチャット"
+  }
 }

@@ -19,8 +19,11 @@ describe("PR-CN planner polish contract", () => {
     expect(layout).toContain("folderSessions.state?.items.map");
     expect(navigation).toContain('<h2>{t("sessions.importantWork")}</h2>');
     expect(navigation).not.toContain("<h2>★ 작업</h2>");
-    expect(home).toContain("<CardInbox");
-    expect(home).toContain("<CardHandoff");
+    expect(home).toContain("<ManagerCockpit");
+    expect(home).toContain("<HomePasDock");
+    expect(home).toContain('className="v3-home-splitter"');
+    expect(home).not.toContain("<CardInbox");
+    expect(home).not.toContain("<CardHandoff");
   });
 
   it("removes session-only guidance and reuses the attachment submission contract", () => {

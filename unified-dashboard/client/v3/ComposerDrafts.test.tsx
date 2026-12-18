@@ -3,7 +3,6 @@ import { act, type ReactNode } from "react";
 import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useDashboardStore } from "@seosoyoung/soul-ui";
-import { CardHandoff } from "./CardHandoff";
 import { CardCommentInput } from "./CardCommentInput";
 import { createDomView, enableReactAct } from "../tests/dom_test_helpers";
 
@@ -45,50 +44,6 @@ const rehydrate=async()=>{
   localStorage.setItem("soul-dashboard-storage",snapshot);
   await act(()=>useDashboardStore.persist.rehydrate());
 };
-const main=()=> <CardHandoff folders={[{id:"next",name:"다음 폴더"}] as any}/>;
-
-it("puts both selection buttons above the composer",async()=>{
-  await render(main());
-  const controls=container.querySelector(".v3-card-handoff-controls")!;
-  const composer=container.querySelector('[data-testid="card-composer"]')!;
-  expect(controls.compareDocumentPosition(composer)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(controls.querySelectorAll(".v3-card-handoff-chip")).toHaveLength(2);
-});
-it("lets the handoff own its spacing while preserving the default comment composer",async()=>{
-  await render(main());
-  expect(container.querySelector('[data-testid="card-composer"]')!.classList.contains("pt-2")).toBe(false);
-  await render(<CardCommentInput kind="comment" cardId="a" pending={false} onSend={async()=>true}/>);
-  expect(container.querySelector('[data-testid="card-composer"]')!.classList.contains("pt-2")).toBe(true);
-});
-it("restores the main draft on remount and from persisted storage",async()=>{
-  useDashboardStore.getState().setDraft(mainKey,"이전 초안");
-  await render(main());expect(input().value).toBe("이전 초안");
-  await edit("수정한 초안\n다음 줄");
-  expect(useDashboardStore.getState().drafts[mainKey]).toBe("수정한 초안\n다음 줄");
-  await render(null);await render(main());expect(input().value).toBe("수정한 초안\n다음 줄");
-  await rehydrate();await render(main());expect(input().value).toBe("수정한 초안\n다음 줄");
-});
-it("keeps one main draft while changing folders and nodes",async()=>{
-  await render(main());await edit("선택과 무관한 초안");
-  for(const label of ["다음 폴더","다음 노드"]){
-    await act(()=>[...container.querySelectorAll("button")].find(b=>b.textContent===label)!.click());
-    expect(input().value).toBe("선택과 무관한 초안");
-  }
-  expect(useDashboardStore.getState().drafts[mainKey]).toBe("선택과 무관한 초안");
-});
-it("clears the submitted main draft after success and retains it on failure",async()=>{
-  await render(main());await edit(" 성공 초안 ");await submit();
-  expect(input().value).toBe("");expect(useDashboardStore.getState().drafts[mainKey]).toBeUndefined();
-  createSession.mockRejectedValueOnce(new Error("전송 실패"));await edit("실패 초안");await submit();
-  expect(input().value).toBe("실패 초안");expect(useDashboardStore.getState().drafts[mainKey]).toBe("실패 초안");
-});
-it("does not erase a new main draft when an earlier request succeeds",async()=>{
-  let finish!:()=>void;createSession.mockImplementationOnce(()=>new Promise<void>(resolve=>{finish=resolve;}));
-  await render(main());await edit("전송한 초안");await submit();
-  await act(()=>useDashboardStore.getState().setDraft(mainKey,"새로 작성한 초안"));
-  await act(async()=>{finish();await Promise.resolve();});
-  expect(input().value).toBe("새로 작성한 초안");expect(useDashboardStore.getState().drafts[mainKey]).toBe("새로 작성한 초안");
-});
 it("isolates card A/B drafts and restores both after remount and rehydration",async()=>{
   const send=vi.fn().mockResolvedValue(true);
   await render(<CardCommentInput kind="comment" cardId="a" pending={false} onSend={send}/>);await edit("A 초안");

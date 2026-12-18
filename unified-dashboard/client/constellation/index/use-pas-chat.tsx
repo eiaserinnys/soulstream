@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, useDashboardStore } from "@seosoyoung/soul-ui";
+import { Button, useDashboardStore, type ChatSessionStoreScope } from "@seosoyoung/soul-ui";
 import { SettingsAlert } from "../../components/config/SettingsListDetail";
 import type { PersistentSession } from "../../lib/persistent-sessions";
 import { orchestratorSessionProvider } from "../../providers";
@@ -10,18 +10,20 @@ import { usePersistentSessionChat, usePersistentSessionFrame } from "../../v3/us
 
 export type PasChatState = ReturnType<typeof usePersistentSessionChat>;
 
-export function usePasChat({ resource, email, onConnectionError, isNodeConnected, isMobile }: {
+export function usePasChat({ resource, email, onConnectionError, isNodeConnected, isMobile, storeScope }: {
   resource: PersistentSession | null;
   email: string | null;
   onConnectionError?: () => void;
   isNodeConnected(nodeId: string): boolean;
   isMobile: boolean;
+  storeScope?: ChatSessionStoreScope;
 }): PasChatState {
   const { t } = useTranslation();
   const sessionId = resource?.persistent ? resource.session_id : undefined;
   const resourceRef = useRef(resource);
   resourceRef.current = resource;
-  usePersistentSessionFrame(resource);
+  const store = storeScope?.store ?? useDashboardStore;
+  usePersistentSessionFrame(resource, storeScope);
   const [activatedId, setActivatedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -31,10 +33,10 @@ export function usePasChat({ resource, email, onConnectionError, isNodeConnected
     let current = true;
     setError(null);
     setActivatedId(null);
-    const state = useDashboardStore.getState();
+    const state = store.getState();
     const known = state.activeSessionSummary?.agentSessionId === sessionId
       ? state.activeSessionSummary
-      : state.catalog?.sessionList?.find((session) => session.agentSessionId === sessionId);
+      : useDashboardStore.getState().catalog?.sessionList?.find((session) => session.agentSessionId === sessionId);
     void resolveSessionForOpen({
       sessionId,
       knownSession: known,
@@ -42,23 +44,23 @@ export function usePasChat({ resource, email, onConnectionError, isNodeConnected
     }).then((summary) => {
       if (!current) return;
       if (!summary) throw new Error(t("persistent.session.chatError"));
-      activateRunSession(summary, useDashboardStore.getState());
+      activateRunSession(summary, store.getState());
       const settings = resourceRef.current?.settings;
-      if (settings) useDashboardStore.getState().setPersistentSessionDisplaySettings(sessionId, settings);
+      if (settings) store.getState().setPersistentSessionDisplaySettings(sessionId, settings);
       setActivatedId(sessionId);
     }).catch((caught: unknown) => {
       if (current) setError(caught instanceof Error ? caught.message : String(caught));
     });
     return () => { current = false; };
-  }, [sessionId, retry, t]);
+  }, [sessionId, retry, store, t]);
 
   useEffect(() => () => {
-    const state = useDashboardStore.getState();
+    const state = store.getState();
     if (sessionId && state.activeSessionKey === sessionId) {
       state.setActiveSessionSummary(null);
       state.setActiveSession(null);
     }
-  }, [sessionId]);
+  }, [sessionId, store]);
 
   const retryOpen = useCallback(() => setRetry((value) => value + 1), []);
   const chat = usePersistentSessionChat({
@@ -71,6 +73,7 @@ export function usePasChat({ resource, email, onConnectionError, isNodeConnected
     onConnectionError,
     isNodeConnected,
     isMobile,
+    storeScope,
   });
   const { chatReady, stream, inputDisabled, chatProps } = chat;
   const { status, synchronizedSessionKey, reconnect } = stream;

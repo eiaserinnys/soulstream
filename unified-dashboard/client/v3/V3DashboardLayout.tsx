@@ -27,6 +27,7 @@ import { useSearchExplorationLifecycle } from "./search/use-search-exploration-l
 import { useSearchSessionStore } from "../lib/search-session-store";
 import { orchestratorSessionProvider } from "../providers";
 import { CardHome } from "./CardHome";
+import type { HomePasDockHandle } from "./HomePasDock";
 import { MobilePlannerTabs, useMobilePlannerMode } from "./MobilePlannerTabs";
 import { MobileProjectList } from "./MobileProjectList";
 import { FolderWorkspace } from "./FolderWorkspace";
@@ -104,8 +105,14 @@ function V3DashboardContent() {
   const [childArchiveTarget, setChildArchiveTarget] = useState<CatalogFolder | null>(null);
   const [acknowledgedReviewIds, setAcknowledgedReviewIds] = useState<ReadonlySet<string>>(() => new Set());
   const [configOpen, setConfigOpen] = useState(false);
+  const [configTab, setConfigTab] = useState<string | undefined>(undefined);
   const configRequested = useRef(false);
   configRequested.current ||= configOpen;
+  const openConfig = useCallback((tab?: string) => {
+    setConfigTab(tab);
+    setConfigOpen(true);
+  }, []);
+  const homePasRef = useRef<HomePasDockHandle | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobilePlannerTab>("today");
   const [selectedFolderSnapshot, setSelectedFolderSnapshot] = useState<PlannerFolder | null>(null);
@@ -771,7 +778,7 @@ function V3DashboardContent() {
       <WallpaperLayer />
       <LiquidGlassCanvas />
       <V3GlobalToolbar
-        onOpenConfig={() => setConfigOpen(true)}
+        onOpenConfig={() => openConfig()}
         onOpenSearch={() => setSearchOpen(true)}
       />
       <V3Navigation
@@ -795,7 +802,7 @@ function V3DashboardContent() {
           className="v3-planner border border-glass-border glass-strong glass-chrome lg-rim"
           data-liquid-glass-webgl={plannerWebglActive ? "true" : undefined}
         >
-          <div ref={plannerScrollRef} className="v3-planner-scroll" data-testid="v3-planner-scroll">
+          <div ref={plannerScrollRef} className="v3-planner-scroll" data-testid="v3-planner-scroll" data-home={!selectedFolderId ? "true" : undefined}>
             {selectedFolderId && !showPlanner ? memberFolder : selectedFolderId ? (workspaceFolderEntry && selectedFolder ? <FolderDetailPane
               placement="inline"
               scrollContainerRef={plannerScrollRef}
@@ -835,7 +842,27 @@ function V3DashboardContent() {
                   </FrameNotice>
                 ) : <FrameLoading label={t("sessions.loading")} />}
               </section>
-            ) : null) : <CardHome folders={catalog?.folders??[]}/> }
+            ) : null) : <CardHome
+              cards={deskCardList.cards}
+              folders={catalog?.folders ?? []}
+              nodes={nodes}
+              nodeConnectivity={nodeConnectivity}
+              loading={deskCardList.loading}
+              error={deskCardList.error}
+              onRetry={deskCardList.onRetry}
+              onOpenCard={deskCardList.onOpenCard}
+              onOpenFolder={(folderId) => {
+                const folder = catalog?.folders.find(candidate => candidate.id === folderId);
+                if (folder) void selectFolder(folder);
+              }}
+              email={user?.email ?? null}
+              isAdmin={showPlanner}
+              isMobile={mobileMode}
+              onConnectionError={handleStreamConnectionError}
+              onCreate={() => openConfig("persistent")}
+              onOpenCodingAgents={() => openConfig("coding_agents")}
+              pasRef={homePasRef}
+            /> }
           </div>
         </div>
       </main>
@@ -844,7 +871,8 @@ function V3DashboardContent() {
       </div>
       <V3SessionPanel ref={sessionPanel.panelRef} cards={deskCardList.cards} folders={deskCardList.folders ?? []} loading={deskCardList.loading} error={deskCardList.error}
         unreadIds={deskCardList.unreadIds} selectedCardId={cardNavigation.cardId} onOpenCard={deskCardList.onOpenCard} onRetry={deskCardList.onRetry}
-        onMarkSeen={deskCardList.onMarkSeen} onMarkAllSeen={deskCardList.onMarkAllSeen} />
+        onMarkSeen={deskCardList.onMarkSeen} onMarkAllSeen={deskCardList.onMarkAllSeen}
+        onInsertCardRef={!selectedFolderId ? (number) => { homePasRef.current?.insertReference(number); } : undefined} />
       {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} cardList={deskCardList} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession} onExpandSession={session=>{cardNavigation.close();openSession(session);setFocusExpandedChat(true);}}
         mobileMode={mobileMode} mobileTab={mobileTab} activeSession={chatOpen?activeSession:undefined}
         chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled}
@@ -940,7 +968,7 @@ function V3DashboardContent() {
         }}
       />
       <MobilePlannerTabs activeTab={mobileTab} onSelect={switchMobileTab} />
-      {configRequested.current ? <Suspense fallback={null}><ConfigModal open={configOpen} onOpenChange={setConfigOpen} /></Suspense> : null}
+      {configRequested.current ? <Suspense fallback={null}><ConfigModal key={configTab ?? "default"} open={configOpen} initialTab={configTab} onOpenChange={setConfigOpen} /></Suspense> : null}
       <V3SearchModal open={searchOpen} onOpenChange={handleSearchOpenChange} sessions={sessions} onOpenSession={sessionPanel.openSessionById}
         onOpened={() => { if (mobileMode) setMobileTab("chat"); }} />
       <V3Toast message={toast} />

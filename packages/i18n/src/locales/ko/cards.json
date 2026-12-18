@@ -447,5 +447,36 @@
   "chronicleQuestionJump": "질문 위치로",
   "chronicleQuestionSeq": "질문 {{index}}/{{count}}",
   "chronicleQuestionOpenList": "열린 질문",
-  "chronicleQuestionItem": "항목 {{number, number}}"
+  "chronicleQuestionItem": "항목 {{number, number}}",
+  "cockpit": {
+    "title": "관리자 조종석",
+    "incident": "지금 개입",
+    "ask": "내 판단이 필요한 일",
+    "accept": "인수할 결과",
+    "blocked": "막히거나 벗어난 일",
+    "folders": "폴더별 진행",
+    "empty": "지금 살펴볼 일이 없습니다.",
+    "nodeStatus": "노드 연결 {{connected}}/{{total}}",
+    "nodeDisconnected": "끊긴 노드 {{count}}개",
+    "cardSummary": "진행 중 {{active}} · 최근 완료 {{done}}",
+    "more": "+{{count}}건",
+    "collapse": "접기",
+    "loadError": "조종석을 불러오지 못했습니다.",
+    "inProgress": "진행 {{count}}",
+    "waiting": "대기 {{count}}",
+    "separator": "조종석과 PAS 채팅 높이",
+    "splitHint": "↑↓ 높이 조절 · 두 번 누르면 기본값"
+  },
+  "homePas": {
+    "title": "PAS 채팅",
+    "switch": "PAS 전환",
+    "modeGroup": "PAS 채팅 크기",
+    "collapse": "PAS 접기",
+    "defaultMode": "PAS 기본 크기",
+    "expand": "PAS 펼치기",
+    "open": "PAS 채팅 열기",
+    "segment": "홈 보기",
+    "segmentCockpit": "조종석",
+    "segmentPas": "PAS 채팅"
+  }
 }

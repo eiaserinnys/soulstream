@@ -447,5 +447,36 @@
   "chronicleQuestionJump": "Go to question",
   "chronicleQuestionSeq": "Question {{index}}/{{count}}",
   "chronicleQuestionOpenList": "Open questions",
-  "chronicleQuestionItem": "Item {{number, number}}"
+  "chronicleQuestionItem": "Item {{number, number}}",
+  "cockpit": {
+    "title": "Manager cockpit",
+    "incident": "Needs intervention",
+    "ask": "Waiting on my judgment",
+    "accept": "Results to accept",
+    "blocked": "Blocked or off track",
+    "folders": "Progress by folder",
+    "empty": "Nothing needs your attention right now.",
+    "nodeStatus": "Nodes {{connected}}/{{total}}",
+    "nodeDisconnected": "{{count}} nodes disconnected",
+    "cardSummary": "Active {{active}} · Recently done {{done}}",
+    "more": "+{{count}}",
+    "collapse": "Collapse",
+    "loadError": "Could not load the cockpit.",
+    "inProgress": "Active {{count}}",
+    "waiting": "Queued {{count}}",
+    "separator": "Cockpit and PAS chat height",
+    "splitHint": "↑↓ resize · double-click to reset"
+  },
+  "homePas": {
+    "title": "PAS chat",
+    "switch": "Switch PAS",
+    "modeGroup": "PAS chat size",
+    "collapse": "Collapse PAS",
+    "defaultMode": "Default PAS size",
+    "expand": "Expand PAS",
+    "open": "Open PAS chat",
+    "segment": "Home view",
+    "segmentCockpit": "Cockpit",
+    "segmentPas": "PAS chat"
+  }
 }

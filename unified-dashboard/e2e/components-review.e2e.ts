@@ -125,7 +125,7 @@ for (const width of [1440, 390]) {
     const cardSample = rows.locator('[data-component="CardRowView / RunRowFrame"]');
     const documentSample = rows.locator('[data-component="InlineMarkdownCard"]');
     const timelineSample = review.locator('#components-bubbles [data-component="CardTimeline / UserMessage / AssistantMessage"]');
-    const handoffSample = review.locator("#components-input").getByTestId("card-handoff-review-sample");
+    const handoffSample = review.locator('[data-component="HomePasDock"]');
     await expect(review).toBeVisible({ timeout: 30_000 });
     await expect(review.locator('section[id^="components-"] > .v3-detail-section-head > h3')).toHaveText([
       "목록 행", "말풍선과 첨부", "카드 질문 장", "입력창", "선택과 설정", "패널 표면",
@@ -226,10 +226,10 @@ for (const width of [1440, 390]) {
         rows: [...el.querySelectorAll('#components-rows [data-component^="RichSessionRow"] .v3-run-row, #components-rows [data-component="CardRowView / RunRowFrame"] .v3-run-row')].map(row => ({ self: box(row), open: box(row.querySelector(".v3-run-open")),
           avatar: box(row.querySelector(".v3-run-avatar")), copy: box(row.querySelector(".v3-run-copy")), trailing: box(row.querySelector(".v3-run-trailing")) })),
         inputSection: box(el.querySelector("#components-input")),
-        input: box(el.querySelector('[data-testid="card-handoff-review-sample"] [data-slot=chat-input-body]')),
-        send: box(el.querySelector('[data-testid="card-handoff-review-sample"] [data-testid=send-button]')),
-        chip: box(el.querySelector('[data-testid="card-handoff-review-sample"] .v3-card-handoff-chip')),
-        composer: box(el.querySelector('[data-testid="card-handoff-review-sample"] [data-slot=chat-input-composer]')) };
+        input: box(el.querySelector('[data-component="HomePasDock"] [data-slot=chat-input-body]')),
+        send: box(el.querySelector('[data-component="HomePasDock"] [data-testid=send-button]')),
+        chip: null,
+        composer: box(el.querySelector('[data-component="HomePasDock"] [data-slot=chat-input-composer]')) };
       });
     };
     const initial = await geometry();
@@ -252,24 +252,15 @@ for (const width of [1440, 390]) {
     await attachment.click();
     const opened = await popup; await expect(opened).toHaveURL(/icon-512\.png$/); await opened.close();
 
-    await handoffSample.getByRole("button", { name: "샘플 폴더 선택", exact: true }).click();
-    await expect(page.getByRole("tabpanel", { name: "별표" })).toBeVisible();
-    await capture(page, `components-${width}-picker`);
-    await page.locator(".v3-folder-picker").getByRole("button", { name: "👩‍💻 검수 폴더", exact: true }).click();
-    const input = handoffSample.getByLabel("검수 메시지", { exact: true });
+    await expect(handoffSample.getByTestId("home-pas-dock")).toBeVisible();
+    await expect(handoffSample.getByTestId("home-pas-head")).toBeVisible();
+    const input = handoffSample.locator('[data-slot="chat-input-body"]');
     await input.fill("한 줄\n두 줄\n세 줄\n네 줄");
     await capture(page, `components-${width}-input`);
     const multiline = await geometry();
     expect(multiline.input!.h).toBeGreaterThan(initial.input!.h);
     expect(multiline.send!.h).toBe(initial.send!.h);
-    expect(multiline.send!.right).toBeLessThanOrEqual(multiline.inputSection!.right);
-    expect(multiline.composer!.w).toBe(multiline.inputSection!.w);
-    await handoffSample.locator("input[type=file]").setInputFiles({ name: "샘플.txt", mimeType: "text/plain", buffer: Buffer.from("샘플 첨부") });
-    await expect(handoffSample.getByTitle("샘플.txt")).toBeVisible();
-    await handoffSample.getByRole("button", { name: "샘플 전송", exact: true }).click();
-    await expect(input).toHaveValue("");
-    await expect(notice).toHaveText("샘플 메시지를 페이지의 말풍선에 추가했습니다.");
-    await expect(timelineSample.locator('[data-card-entry="커멘트"]')).toHaveCount(1);
+    await expect(input).toHaveValue(/네 줄/);
     await review.locator("#components-surfaces").getByRole("button", { name: "샘플 패널 열기", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "패널 표면 샘플" })).toBeVisible();
     await capture(page, `components-${width}-surface`);

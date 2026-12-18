@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@seosoyoung/soul-ui";
 import { PersistentSessionChoiceRow } from "../../v3/PersistentSessionEntry";
-import type { ConstellationPasListing } from "./use-constellation-index-data";
+import type { PersistentSessionListing } from "../../v3/use-persistent-session-listing";
 import { mergeRefs, useObstacleRef } from "./constellation-obstacles";
 
 export function ConstellationPasPicker({ listing, selectedPasId, onPick, onClose }: {
-  listing: ConstellationPasListing;
+  listing: PersistentSessionListing;
   selectedPasId: string | null;
   onPick(sessionId: string): void;
   onClose(): void;
