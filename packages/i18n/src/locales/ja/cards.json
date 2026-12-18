@@ -401,6 +401,15 @@
     "title": "カード一覧",
     "archived": "保管と処理済み"
   },
+  "decision": {
+    "aria": "判断の要約",
+    "what": "判断すること",
+    "context": "背景と停止理由",
+    "checks": "確認項目",
+    "checksValue": "確認 {{confirmed}} / {{total}}",
+    "unseen": "未確認"
+  },
+  "insertRef": "カード参照 #{{number}} を挿入",
   "intermediateWorkCount": "途中の作業 {{count}}件",
   "earlierWorkCount": "以前の作業 {{count}}件",
   "openNamedSession": "{{name}}のセッションを開く",

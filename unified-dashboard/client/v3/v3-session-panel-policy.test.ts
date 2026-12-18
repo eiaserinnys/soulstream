@@ -56,4 +56,42 @@ describe("v3 right session panel policy", () => {
     expect(controller).toContain("return openSessionForRequest(session, requestSequence)");
     expect(controller).toContain("const opened = await openSessionForRequest(session, requestSequence)");
   });
+
+  it("renders the canonical CardRail card list in the right panel", () => {
+    const panel = read("./V3SessionPanel.tsx");
+    const rail = read("./CardRail.tsx");
+    const css = read("./v3-card-rail.css");
+
+    expect(panel).toContain("<CardRail");
+    expect(panel).toContain("loading");
+    expect(panel).not.toContain("sessionPanelGroups");
+    expect(panel).not.toContain("RichSessionRow");
+    expect(panel).not.toContain("ReviewCardRow");
+
+    expect(rail).toContain("groupCardRail");
+    expect(rail).toContain("TASK_STATUSES");
+    expect(rail).toContain("FrameLoading");
+    expect(rail).toContain("cardElapsed");
+    expect(rail).toContain("CardProgressSummary");
+    expect(rail).toContain("onInsertCardRef");
+    expect(rail).toContain("v3-card-rail-folder");
+    expect(rail).toContain("v3-card-rail-time");
+    expect(rail).toContain("v3-card-rail-ref");
+
+    expect(css).toMatch(/\.v3-card-rail-time[^}]*white-space:\s*nowrap/);
+    expect(css).toMatch(/\.v3-card-rail-time[^}]*font-variant-numeric:\s*tabular-nums/);
+    expect(css).toContain(".v3-card-rail-ref");
+  });
+
+  it("places the decision banner between the detail header and chronicle now", () => {
+    const pane = read("./CardDetailPane.tsx");
+    const banner = read("./CardDecisionBanner.tsx");
+    const bannerIndex = pane.indexOf("<CardDecisionBanner");
+
+    expect(bannerIndex).toBeGreaterThan(pane.lastIndexOf("</header>", bannerIndex));
+    expect(bannerIndex).toBeLessThan(pane.indexOf("<ChronicleNow"));
+    expect(banner).toContain("cardDecideMode");
+    expect(banner).toContain("openQuestionsInOrder");
+    expect(banner).toContain("caveat");
+  });
 });

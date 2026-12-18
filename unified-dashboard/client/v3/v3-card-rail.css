@@ -14,6 +14,9 @@
 .v3-card-rail { display: flex; min-width: 0; min-height: 0; height: 100%; flex-direction: column; overflow: hidden; border-radius: var(--radius-root); color: var(--v3-text-primary); }
 .v3-shell .v3-card-rail { --liquid-glass-tint-strength: 1; --glass-chrome-surface-strong: var(--lg-chat-panel); }
 .v3-card-rail--drawer { background: var(--background); box-shadow: var(--lg-shadow); }
+.v3-card-rail--panel { width: 100%; height: 100%; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.v3-card-rail--panel .v3-card-rail-head { padding-inline: var(--v3-space-4); border-bottom: thin solid var(--v3-stroke-default); }
+.v3-card-rail-loading { display: flex; min-height: var(--v3-space-8); align-items: center; justify-content: center; }
 .v3-card-rail-head { display: flex; min-height: var(--v3-control-height); flex: none; align-items: center; justify-content: space-between; gap: var(--v3-space-2); padding-inline: var(--v3-space-5) var(--v3-space-3); }
 .v3-card-rail-head > h2 { min-width: 0; margin: 0; font: var(--v3-type-section) var(--v3-font-family); }
 .v3-card-rail-scroll { flex: 1 1 0; height: auto; }
@@ -21,27 +24,39 @@
 .v3-card-rail-group { display: flex; min-width: 0; flex-direction: column; gap: var(--v3-space-1); }
 .v3-card-rail-group > h3 { margin: 0; }
 .v3-card-rail-group-head,
-.v3-shell .v3-card-rail-group-head[data-slot="button"] { display: flex; width: 100%; min-width: 0; min-height: var(--v3-space-8); align-items: center; justify-content: flex-start; gap: var(--v3-space-2); padding-inline: var(--v3-space-2); color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
+.v3-shell .v3-card-rail-group-head[data-slot="button"] { display: flex; width: 100%; min-width: 0; min-height: var(--v3-space-8); align-items: center; justify-content: flex-start; gap: var(--v3-space-2); padding-inline: var(--v3-space-2); color: var(--v3-text-secondary); font: 500 13px/18px var(--v3-font-family); }
 .v3-card-rail-group-count { color: var(--v3-text-primary); font-variant-numeric: tabular-nums; }
 .v3-card-rail-group-head > svg { flex: none; margin-inline-start: auto; }
 .v3-card-rail-group-head > .v3-card-unread-dot { position: static; flex: none; box-shadow: none; }
 
+.v3-card-rail-row-wrap { position: relative; display: flex; min-width: 0; align-items: stretch; gap: var(--v3-space-1); }
+.v3-card-rail-row-wrap > .v3-card-rail-row { width: auto; flex: 1 1 auto; }
+.v3-card-rail-ref { flex: none; align-self: flex-start; width: var(--v3-space-7); height: var(--v3-space-7); padding: 0; opacity: 0; pointer-events: none; transition: opacity 140ms ease; }
+.v3-card-rail-row-wrap:hover .v3-card-rail-ref,
+.v3-card-rail-row-wrap:focus-within .v3-card-rail-ref { opacity: 1; pointer-events: auto; }
 .v3-card-rail-row { --ring: var(--muted-foreground); display: flex; width: 100%; min-width: 0; flex: none; align-items: flex-start; gap: var(--v3-space-3); padding: var(--v3-space-2); border: thin solid transparent; border-radius: var(--radius-floor); color: var(--v3-text-primary); background: transparent; text-align: start; cursor: pointer; }
 .v3-card-rail-row:hover { background: color-mix(in srgb, var(--muted) 72%, transparent); }
 .v3-card-rail-row[aria-current="true"] { border-color: var(--v3-stroke-selected); background: color-mix(in srgb, var(--accent) 56%, transparent); }
 .v3-card-rail-avatar { position: relative; display: block; width: var(--v3-space-8); height: var(--v3-space-8); flex: none; }
 .v3-card-rail-avatar > :first-child { border-radius: var(--radius-pill); background: var(--muted); }
-.v3-card-rail-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--v3-space-1); }
+.v3-card-rail-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--v3-space-1); word-break: keep-all; overflow-wrap: anywhere; }
 .v3-card-rail-heading { display: flex; min-width: 0; align-items: center; gap: var(--v3-space-2); }
-.v3-card-rail-heading > [data-slot="status-chip"] { flex: none; }
-.v3-card-rail-number { flex: none; color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); font-variant-numeric: tabular-nums; }
+.v3-card-rail-heading > [data-slot="status-chip"] { flex: none; font: 600 13px/18px var(--v3-font-family); }
+.v3-card-rail-number { flex: none; color: var(--v3-text-secondary); font: 500 13px/18px var(--v3-font-family); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .v3-card-rail-title,
 .v3-card-rail-now { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v3-card-rail-title { flex: 1; font: var(--v3-type-body) var(--v3-font-family); }
-.v3-card-rail-now { min-height: 1lh; color: var(--v3-text-secondary); font: var(--v3-type-meta) var(--v3-font-family); }
+.v3-card-rail-now { min-height: 1lh; color: var(--v3-text-secondary); font: 500 13px/18px var(--v3-font-family); }
+.v3-card-rail-meta { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--v3-space-1) var(--v3-space-2); color: var(--v3-text-secondary); font: 500 13px/18px var(--v3-font-family); }
+.v3-card-rail-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3-card-rail-time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v3-card-rail-time time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v3-card-rail-progress { display: inline-flex; flex: none; margin-inline-start: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v3-card-rail-progress .v3-card-progress { gap: var(--v3-space-1); color: inherit; font: inherit; }
 .v3-card-rail-chips { display: flex; min-width: 0; flex-wrap: wrap; gap: var(--v3-space-1); }
+.v3-card-rail-chips [data-slot="status-chip"] { font: 600 13px/18px var(--v3-font-family); }
 .v3-card-rail-row[data-dimmed] .v3-card-rail-title { color: var(--v3-text-secondary); }
-.v3-card-rail-row[data-dimmed] :is(.v3-card-rail-avatar, .v3-card-rail-chips) { opacity: .6; }
+.v3-card-rail-row[data-dimmed] .v3-card-rail-avatar { opacity: .6; }
 
 .v3-card-rail-toggle { position: relative; flex: none; }
 .v3-card-rail-toggle > .v3-card-unread-dot { top: var(--v3-space-2); right: var(--v3-space-2); }

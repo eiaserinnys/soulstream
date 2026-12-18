@@ -1,0 +1,207 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { CardCheckItem, CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import { CardDecisionBanner } from "./CardDecisionBanner";
+import { createDomView, enableReactAct, type DomView } from "../tests/dom_test_helpers";
+
+const iso = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+
+function checkItem(id: number, display: CardCheckItem["display"], title: string, caveat: string | null = null): CardCheckItem {
+  return {
+    id,
+    title,
+    state: display === "confirmed" ? "done" : display === "dropped" ? "dropped" : "todo",
+    result: null,
+    evidence: [],
+    caveat,
+    rev: 1,
+    confirmed: display === "confirmed" ? { at: iso(20), rev: 1 } : null,
+    fixOpen: 0,
+    reopened: null,
+    from: null,
+    createdAt: iso(120),
+    reportedAt: display === "reported" ? iso(30) : null,
+    display,
+  };
+}
+
+function makeCard(overrides: Partial<CardRow> & Pick<CardRow, "id" | "title">): CardRow {
+  return {
+    folderId: "folder-alpha",
+    request: "",
+    brief: "",
+    attachments: [],
+    status: "review",
+    blockedKind: null,
+    blockedDetail: null,
+    waitingFor: null,
+    now: null,
+    items: [],
+    positionKey: "position-1",
+    queuePositionKey: null,
+    assigneeKind: "agent",
+    assigneeAgentId: null,
+    assigneeUserId: null,
+    assigneeSessionId: null,
+    nodeId: null,
+    modelPreset: null,
+    version: 1,
+    archived: false,
+    createdAt: iso(300),
+    updatedAt: iso(60),
+    statusChangedAt: iso(60),
+    ...overrides,
+  };
+}
+
+function makeQuestion(overrides: Partial<CardQuestion> = {}): CardQuestion {
+  return {
+    id: "question-1",
+    text: "질문 본문입니다.",
+    title: "질문 제목",
+    options: null,
+    answer: null,
+    askedAt: iso(30),
+    answeredAt: null,
+    withdrawnAt: null,
+    ...overrides,
+  };
+}
+
+function makeDetail(card: CardRow, overrides: Partial<CardDetail> = {}): CardDetail {
+  return {
+    card,
+    reports: [],
+    questions: [],
+    sessions: [],
+    ...overrides,
+  };
+}
+
+describe("CardDecisionBanner", () => {
+  let view: DomView;
+
+  beforeEach(() => {
+    enableReactAct();
+    view = createDomView();
+  });
+
+  afterEach(async () => {
+    await view.dispose();
+  });
+
+  it("shows the open question, context, confirmed item summary and caveats for a decide card", async () => {
+    const card = makeCard({
+      id: "card-review-question",
+      title: "검수 질문 카드",
+      status: "review",
+      blockedDetail: "검수에서 확인할 근거가 있습니다.",
+      now: { text: "진행 문구", turn: "agent", ask: null, updatedAt: iso(30), sessionId: null },
+      items: [
+        checkItem(1, "confirmed", "확인된 항목"),
+        checkItem(2, "reported", "보고된 항목", "입력 폭이 좁은 화면을 확인해 주세요."),
+        checkItem(3, "dropped", "제외 항목", "제외된 까닭"),
+      ],
+    });
+    await view.render(<CardDecisionBanner card={card} detail={makeDetail(card, { questions: [makeQuestion()] })} />);
+
+    const banner = view.container.querySelector<HTMLElement>('[data-testid="card-decision-banner"]')!;
+    expect(banner).not.toBeNull();
+    expect(banner.getAttribute("aria-label")).toBe("판단 요약");
+    expect(banner.textContent).toContain("판단할 것");
+    expect(banner.textContent).toContain("질문 제목");
+    expect(banner.textContent).toContain("맥락과 막힘 사유");
+    expect(banner.textContent).toContain("검수에서 확인할 근거가 있습니다.");
+    expect(banner.textContent).toContain("확인 항목");
+    expect(banner.textContent).toContain("확인 1 / 2");
+    expect(banner.textContent).toContain("못 본 것");
+    expect(banner.textContent).toContain("보고된 항목");
+    expect(banner.textContent).toContain("입력 폭이 좁은 화면을 확인해 주세요.");
+    expect(banner.textContent).not.toContain("제외 항목");
+    expect(banner.textContent).not.toContain("제외된 까닭");
+  });
+
+  it("uses now.ask and waitingFor for a blocked question card", async () => {
+    const card = makeCard({
+      id: "card-blocked-question",
+      title: "막힘 질문 카드",
+      status: "blocked",
+      blockedKind: "question",
+      waitingFor: "사용자 답변 대기",
+      now: { text: "질문을 남겼습니다.", turn: "user", ask: "이 방향으로 진행할까요?", updatedAt: iso(10), sessionId: null },
+    });
+    await view.render(<CardDecisionBanner card={card} detail={makeDetail(card)} />);
+
+    const banner = view.container.querySelector<HTMLElement>('[data-testid="card-decision-banner"]')!;
+    expect(banner).not.toBeNull();
+    expect(banner.textContent).toContain("이 방향으로 진행할까요?");
+    expect(banner.textContent).toContain("맥락과 막힘 사유");
+    expect(banner.textContent).toContain("사용자 답변 대기");
+    expect(banner.textContent).not.toContain("질문을 남겼습니다.");
+  });
+
+  it("uses the newest report first line for a review card without a question or ask", async () => {
+    const card = makeCard({ id: "card-review-report", title: "검수 보고 카드", status: "review", now: null });
+    const detail = makeDetail(card, {
+      reports: [
+        {
+          id: "report-old",
+          title: "이전 보고",
+          format: "markdown",
+          body: "이전 보고 첫 줄\n추가 내용",
+          createdAt: iso(90),
+          sessionId: null,
+        },
+        {
+          id: "report-new",
+          title: "최신 보고",
+          format: "markdown",
+          body: "최신 보고 첫 줄\n추가 내용",
+          createdAt: iso(15),
+          sessionId: null,
+        },
+      ],
+    });
+    await view.render(<CardDecisionBanner card={card} detail={detail} />);
+
+    const banner = view.container.querySelector<HTMLElement>('[data-testid="card-decision-banner"]')!;
+    expect(banner).not.toBeNull();
+    expect(banner.textContent).toContain("최신 보고 첫 줄");
+    expect(banner.textContent).not.toContain("이전 보고 첫 줄");
+  });
+
+  it("renders nothing for a normal running card with no open question", async () => {
+    const card = makeCard({
+      id: "card-running",
+      title: "평소 실행 카드",
+      status: "running",
+      now: { text: "작업을 수행하고 있습니다.", turn: "agent", ask: null, updatedAt: iso(5), sessionId: null },
+      items: [checkItem(1, "todo", "남은 항목")],
+    });
+    await view.render(<CardDecisionBanner card={card} detail={makeDetail(card)} />);
+    expect(view.container.querySelector('[data-testid="card-decision-banner"]')).toBeNull();
+    expect(view.container.textContent?.trim()).toBe("");
+  });
+
+  it("renders nothing for a decide card with no available fields", async () => {
+    const card = makeCard({
+      id: "card-empty",
+      title: "빈 검수 카드",
+      status: "review",
+      blockedDetail: "   ",
+      waitingFor: null,
+      now: { text: "  ", turn: "agent", ask: "  ", updatedAt: iso(5), sessionId: null },
+      items: [],
+    });
+    await view.render(<CardDecisionBanner card={card} detail={makeDetail(card, { reports: [], questions: [] })} />);
+    expect(view.container.querySelector('[data-testid="card-decision-banner"]')).toBeNull();
+  });
+
+  it("shows an open question even when the card status would not otherwise decide", async () => {
+    const card = makeCard({ id: "card-running-question", title: "질문 있는 실행 카드", status: "running" });
+    await view.render(<CardDecisionBanner card={card} detail={makeDetail(card, { questions: [makeQuestion({ title: null, text: "진행 중 질문입니다." })] })} />);
+    const banner = view.container.querySelector<HTMLElement>('[data-testid="card-decision-banner"]')!;
+    expect(banner).not.toBeNull();
+    expect(banner.textContent).toContain("진행 중 질문입니다.");
+  });
+});

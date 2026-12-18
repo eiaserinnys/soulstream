@@ -401,6 +401,15 @@
     "title": "카드 목록",
     "archived": "보관 및 처리됨"
   },
+  "decision": {
+    "aria": "판단 요약",
+    "what": "판단할 것",
+    "context": "맥락과 막힘 사유",
+    "checks": "확인 항목",
+    "checksValue": "확인 {{confirmed}} / {{total}}",
+    "unseen": "못 본 것"
+  },
+  "insertRef": "#{{number}} 카드 참조 넣기",
   "intermediateWorkCount": "중간 작업 {{count}}건",
   "earlierWorkCount": "이전 작업 {{count}}건",
   "openNamedSession": "{{name}} 세션 열기",

@@ -57,9 +57,8 @@ const lists: [string, string, () => ReactNode][] = [
   ["SessionRunList", ".v3-run-row", () => <SessionRunList activeSessionId={null} onOpenSession={() => undefined}
     tree={sessions.map((row, index): RunTreeNode => ({ session: row, runNumber: index + 1, loadState: "ready", children: [] }))} />],
   ["PersistentSessionTaskList", ".v3-card-summary-row", () => <PersistentSessionTaskList cards={cards} onOpenCard={() => undefined} />],
-  ["V3SessionPanel", '[data-testid^="v3-session-row-"]', () => <V3SessionPanel sessions={sessions} folders={[]}
-    nodeConnectivity={{ ready: true, connectedNodeIds: new Set(["node-a"]) }} activeSessionId={null}
-    onOpenSession={() => undefined} onAcknowledged={() => undefined} />],
+  ["V3SessionPanel", ".v3-card-rail-row", () => <V3SessionPanel cards={cards} folders={[]} loading={false} selectedCardId=""
+    onOpenCard={() => undefined} />],
 ];
 
 describe("대량 목록 가상화", () => {

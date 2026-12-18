@@ -18,6 +18,7 @@ import { cardDependencyStatus } from "./CardActions";
 import { cardDependencyStopReason } from "../../../packages/wire-schema/src/card_dependency_display";
 import { useCardDetailController } from "./chronicle/useCardDetailController";
 import { ChronicleNow } from "./chronicle/ChronicleNow";
+import { CardDecisionBanner } from "./CardDecisionBanner";
 import { ChronicleJumpBar } from "./chronicle/ChronicleJumpBar";
 import { ChronicleMenu } from "./chronicle/ChronicleMenu";
 import { ChronicleTitle } from "./chronicle/ChronicleTitle";
@@ -76,6 +77,7 @@ export const CardDetailPane = memo(function CardDetailPane(props:CardDetailPaneP
      </details>:null}
      {!card.assigneeSessionId?<CardExecutionSettings assignment={sampleDetail?dialoguesAssignment:undefined} card={card} folders={folders} onSave={statusControl.saveSettings}/>:null}
     </header>
+    <CardDecisionBanner card={card} detail={detail}/>
     {detail?<ChronicleNow key={cardId} detail={detail} onOpenSession={props.onOpenSessionById} expanded={sessionsOpen} onExpandedChange={setSessionsOpen}/>:<section className="v3-chronicle-now" data-testid="chronicle-now">
      {error?<div role="alert" className="v3-chronicle-load-error">
       <span data-v3-selectable-content="true">{error}</span>

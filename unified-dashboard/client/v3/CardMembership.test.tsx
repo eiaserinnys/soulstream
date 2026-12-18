@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CardInboxBoard } from "./CardInboxBoard";
 import { FolderCardSection } from "./FolderCardSection";
 import { V3SessionPanel } from "./V3SessionPanel";
+import { useShallow } from "zustand/react/shallow";
 import { dispatchSessionStreamEvent } from "../../../packages/soul-ui/src/hooks/session-stream-dispatch";
 import { acceptV3SessionStreamEvent, resetV3InvalidationForTest } from "./v3-live-invalidation-plane";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
@@ -16,6 +17,10 @@ enableReactAct();
 let element:HTMLDivElement,root:Root;
 beforeEach(()=>{vi.useFakeTimers();vi.stubGlobal('ResizeObserver',class {observe(){}disconnect(){}});vi.stubGlobal("matchMedia",(query:string)=>({matches:false,media:query,onchange:null,addListener:vi.fn(),removeListener:vi.fn(),addEventListener:vi.fn(),removeEventListener:vi.fn(),dispatchEvent:vi.fn()}));resetV3InvalidationForTest();useCardStore.getState().reset();({ container: element, root } = createDomView());});
 afterEach(async()=>{await act(()=>root.unmount());element.remove();vi.unstubAllGlobals();vi.useRealTimers();});
+function StoreReviewRail() {
+ const cards = useCardStore(useShallow(state => Object.values(state.byId).filter(card => card.status === "review" && !card.archived)));
+ return <V3SessionPanel cards={cards} folders={[]} loading={false} selectedCardId="" onOpenCard={() => undefined}/>;
+}
 const row=(id:string)=>({...reviewCard,id,status:"todo" as const});
 const response=(cards:typeof reviewCard[])=>new Response(JSON.stringify({cards}),{status:200});
 const event=()=>acceptV3SessionStreamEvent({type:"card_updated",cardId:"new",folderId:reviewCard.folderId});
@@ -177,12 +182,11 @@ it("removes a completed review card while later card events await the next globa
   onCardUpdated: update => { void useCardStore.getState().handleCardUpdated(update); },
   onEvent: acceptV3SessionStreamEvent,
  }));
- const reviewRow = (id: string) => element.querySelector(`[data-testid="v3-session-group-review"] [data-card-id="${id}"]`);
+ const reviewRow = (id: string) => element.querySelector(`[data-rail-group="review"] [data-card-id="${id}"]`);
 
  await act(() => root.render(<>
   <CardInboxBoard/>
-  <V3SessionPanel sessions={[]} folders={[]} nodeConnectivity={{ ready: true, connectedNodeIds: new Set() }}
-   activeSessionId={null} onOpenSession={vi.fn()} onAcknowledged={vi.fn()}/>
+  <StoreReviewRail/>
  </>));
  await act(async () => lists[0](response([first, second, remaining])));
  expect(reviewRow("first")).not.toBeNull();
