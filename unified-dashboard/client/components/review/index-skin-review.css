@@ -21,6 +21,12 @@
   padding: var(--cst-space-1-5);
 }
 
+html[data-design="index"] .card2742-index-sample .card2742-index-panels > .card2742-index-panel {
+  background: var(--cst-chrome) !important;
+  -webkit-backdrop-filter: blur(var(--cst-blur)) !important;
+  backdrop-filter: blur(var(--cst-blur)) !important;
+}
+
 .card2742-index-panel button,
 .card2742-index-sample button {
   border-color: var(--cst-accent);
