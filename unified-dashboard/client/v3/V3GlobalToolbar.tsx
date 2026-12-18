@@ -14,6 +14,7 @@ import { ConfigButton } from "../components/ConfigButton";
 import { navigateDashboard } from "../dashboard-navigation";
 import { AtomDashboardButton } from "./AtomDashboardButton";
 import { PersistentSessionEntry } from './PersistentSessionEntry';
+import { useIsIndexDesign } from "./v3-dashboard-styles";
 
 export function V3GlobalToolbar({
   onOpenConfig,
@@ -40,6 +41,7 @@ export function V3GlobalToolbar({
 }) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
+  const indexDesign = useIsIndexDesign();
   const publicAtomUrl = useAtomPublicUrl();
   const atomHref = atomUrl === undefined ? publicAtomUrl : atomUrl;
   const brandCapsuleRef = useRef<HTMLDivElement>(null);
@@ -72,7 +74,7 @@ export function V3GlobalToolbar({
       </DashboardIconCap> : null}
       {isMobile ? null : <ConstellationEntry appearance={appearance}/>}
       {sessionAction}
-      <ThemeToggle variant="chrome" appearance={appearance}/>
+      {indexDesign ? null : <ThemeToggle variant="chrome" appearance={appearance}/>}
       {onToggleUsage && showWeeklyUsage !== undefined ? <DashboardIconCap appearance={appearance} label={t("sessions.weeklyUsage")}
         aria-pressed={showWeeklyUsage} className={`persistent-session-weekly-usage-toggle${showWeeklyUsage ? " persistent-session-weekly-usage-toggle--selected" : ""}`}
         onClick={onToggleUsage}>
@@ -111,7 +113,7 @@ export function V3GlobalToolbar({
         {isMobile ? null : <ConstellationEntry appearance={appearance}/>}
         <AtomDashboardButton url={atomHref} appearance={appearance}/>
         <ConfigButton variant="chrome" appearance={appearance} onClick={onOpenConfig} />
-        <ThemeToggle variant="chrome" appearance={appearance} />
+        {indexDesign ? null : <ThemeToggle variant="chrome" appearance={appearance} />}
       </div>
     </header>
   );

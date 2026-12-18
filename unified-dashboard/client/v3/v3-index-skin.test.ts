@@ -61,7 +61,8 @@ describe("Index skin", () => {
 
     expect(tokens).toMatch(/html\[data-design="index"\]\s+\.v3-shell\s*\{[^}]*background:\s*transparent/s);
     expect(tokens).not.toMatch(/html\[data-design="index"\]\s+:is\([^)]*\.v3-surface[^)]*\)\s*\{\s*background:/s);
-    expect(tokens).toMatch(/html\[data-design="index"\]\s+:is\(\.approved-dialog,\s*\.v3-frame-seat\)\s*\{\s*background:\s*var\(--cst-chrome-solid\);/s);
+    expect(tokens).toMatch(/html\[data-design="index"\]\s+\.approved-dialog\s*\{\s*background:\s*var\(--cst-chrome-solid\);/s);
+    expect(tokens).not.toMatch(/\.v3-frame-seat\)\s*\{\s*background:/s);
     const chromeBlock = constellationSkin.match(/html\[data-design="index"\] :is\(\s*\.glass,\s*\.glass-strong,\s*\.liquid-glass-card,\s*\.glass-chrome,\s*\.v3-surface,\s*\[role="menu"\]\s*\)\s*\{([^}]*)\}/s);
     expect(chromeBlock?.[1]).toContain("background: var(--cst-chrome) !important;");
     expect(chromeBlock?.[1]).toContain("backdrop-filter: blur(var(--cst-blur)) !important;");
@@ -134,5 +135,40 @@ describe("Index skin", () => {
     expect(provider).toContain('getAttribute("data-design")');
     expect(provider).toContain('"index"');
     expect(provider).toMatch(/shouldMountCanvas\s*=\s*preferenceEnabled\s*&&\s*runtimeAvailable\s*&&\s*!indexDesign/);
+  });
+
+  it("makes nested chrome and icon caps transparent hairline buttons inside a chrome surface", () => {
+    const v3Skin = read("./v3-index-skin.css");
+    const rules = [...v3Skin.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({ selector: match[1].replace(/\s+/g, " ").trim(), body: match[2] }));
+    const nested = rules.find(({ selector }) =>
+      selector.includes(".liquid-glass-card, .v3-surface) :is(.glass, .glass-strong, .glass-chrome, .v3-surface, .dashboard-icon-cap)"),
+    );
+    expect(nested).toBeDefined();
+    expect(nested!.body).toContain("background: transparent !important;");
+    expect(nested!.body).toContain("backdrop-filter: none !important;");
+    const cap = rules.find(({ selector, body }) => selector.includes(".dashboard-icon-cap") && body.includes("color: var(--cst-ink-2)"));
+    expect(cap).toBeDefined();
+    const hover = rules.find(({ selector, body }) => selector.includes(".dashboard-icon-cap:hover") && body.includes("background: var(--cst-accent-soft) !important;"));
+    expect(hover?.body).toContain("border-color: var(--cst-accent);");
+    expect(hover?.body).toContain("color: var(--cst-accent);");
+  });
+
+  it("keeps the loading and error seat transparent so the panel behind does not flip", () => {
+    const tokens = read("../constellation/constellation-tokens.css");
+    expect(tokens).not.toMatch(/\.v3-frame-seat[^{]*\{[^}]*[\s;{]background:\s*var\(--cst-chrome-solid\)/s);
+    const v3Skin = read("./v3-index-skin.css");
+    expect(v3Skin).toMatch(/html\[data-design="index"\]\s+\.v3-frame-seat\s*\{[^}]*background:\s*transparent/s);
+    expect(v3Skin).toMatch(/html\[data-design="index"\]\s+\.v3-error-notice\s*\{[^}]*background:/s);
+  });
+
+  it("paints the bokeh swatch dark like the real wallpaper and lays four tiles out 2x2 on a phone", () => {
+    const css = read("../components/config/config-layout.css");
+    const bokeh = css.match(/\[data-wallpaper="bokeh"\] \.wallpaper-swatch\s*\{([^}]*)\}/s)?.[1] ?? "";
+    expect(bokeh).toContain("#0b0d12");
+    expect(bokeh).toContain("#1b2334");
+    expect(bokeh).not.toMatch(/#e4b9b9|#95a8cd|#d7d2dc/i);
+    const phone = css.match(/@media \(max-width:40rem\)\s*\{([\s\S]*)\}\s*$/)?.[1] ?? "";
+    expect(phone).toMatch(/\.config-wallpaper-options\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    expect(phone).not.toMatch(/repeat\(3/);
   });
 });

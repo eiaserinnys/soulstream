@@ -37,6 +37,7 @@ import {
 } from "@seosoyoung/soul-ui";
 import { NodePanel } from "./NodePanel";
 import { V3_CARD_GAP_PX } from "../v3/v3-layout-metrics";
+import { useIsIndexDesign } from "../v3/v3-dashboard-styles";
 import { UserManagementTab } from "./UserManagementTab";
 import { LoginSettingsTab } from "./LoginSettingsTab";
 import { OwnedAgentsTab } from "./OwnedAgentsTab";
@@ -126,6 +127,9 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
     ? readPersistentSessionDevicePreferences(userEmail)
     : { startScreen: "pas", lastSessionId: null, showWeeklyUsage: false, weeklyUsageNodeSelection: null });
   const [mobileIndex, setMobileIndex] = useState(() => !initialTab && narrowSettingsViewport());
+  const indexDesign = useIsIndexDesign();
+  const narrowViewport = useNarrowSettingsViewport();
+  const detailHidden = mobileIndex && narrowViewport;
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const saveInFlight = useRef(false);
   const draftHost = useSettingsDraftHost();
@@ -192,7 +196,7 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               <section className="config-detail" aria-label={activeLabel}>
               <button type="button" className="config-back" onClick={() => setMobileIndex(true)}><ArrowLeft className="size-4" aria-hidden="true"/>{t("settings.allSettings")}</button>
               <header className="config-detail-heading"><h2>{activeLabel}</h2><p>{selectedDefinition?.description ?? t("settings.defaultCategoryDescription")}</p></header>
-              {selectedDefinition?.id === "appearance" ? <div className="config-appearance">
+              {selectedDefinition?.id === "appearance" ? (detailHidden ? null : <div className="config-appearance">
                 <WallpaperPicker local={Boolean(api)} />
                 <LanguageSettings />
                 <ChatTypographyTab preference={api ? {value:localChat,set:setLocalChat} : undefined}/>
@@ -210,8 +214,8 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
                     }}
                   />
                 </section> : null}
-                <details className="config-advanced"><summary>{t("settings.glassDetails")}<span>{t("settings.advanced")}</span></summary><LiquidGlassTab preference={api ? {value:localGlass,set:patch=>setLocalGlass(value=>({...value,...patch}))} : undefined}/></details>
-              </div> : selectedDefinition?.id === "nodes" ? (
+                {indexDesign ? null : <details className="config-advanced"><summary>{t("settings.glassDetails")}<span>{t("settings.advanced")}</span></summary><LiquidGlassTab preference={api ? {value:localGlass,set:patch=>setLocalGlass(value=>({...value,...patch}))} : undefined}/></details>}
+              </div>) : selectedDefinition?.id === "nodes" ? (
                 // 구역 틀 테두리는 두지 않는다. 노드 카드와 사용량 행이 이미 테두리를 가진다.
                 <div>
                   <NodePanel request={api?.request} sampleNodes={api?.nodes} />
@@ -300,6 +304,19 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
 
 function narrowSettingsViewport(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(max-width: 40rem)").matches;
+}
+
+function useNarrowSettingsViewport(): boolean {
+  const [narrow, setNarrow] = useState(narrowSettingsViewport);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(max-width: 40rem)");
+    const update = () => setNarrow(query.matches);
+    query.addEventListener("change", update);
+    update();
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return narrow;
 }
 
 function startScreenLabelKey(value: PersistentSessionStartScreen): string {

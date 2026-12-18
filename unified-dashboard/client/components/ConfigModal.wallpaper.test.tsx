@@ -106,3 +106,41 @@ describe("ConfigModal wallpaper grid", () => {
     expect(selectedLabels()).toEqual(["오로라"]);
   });
 });
+
+describe("ConfigModal Index skin", () => {
+  afterEach(() => document.documentElement.removeAttribute("data-design"));
+  const advanced = () => document.body.querySelector(".config-advanced");
+
+  it("shows the glass detail controls outside the index design", () => {
+    expect(advanced()).not.toBeNull();
+  });
+
+  it("drops the glass detail controls while the index design is active", async () => {
+    await act(async () => { document.documentElement.setAttribute("data-design", "index"); await Promise.resolve(); });
+    expect(advanced()).toBeNull();
+    expect(document.body.querySelector('[data-testid="chat-font-size-slider"]')).not.toBeNull();
+    await act(async () => { document.documentElement.removeAttribute("data-design"); await Promise.resolve(); });
+    expect(advanced()).not.toBeNull();
+  });
+});
+
+describe("ConfigModal narrow appearance entry", () => {
+  const slider = () => document.body.querySelector('[data-testid="chat-font-size-slider"]');
+
+  it("mounts the chat font slider only once the appearance detail is visible on a narrow screen", async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    document.body.innerHTML = "";
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    ({ container: host, root } = createDomView());
+    await act(async () => root.render(<ConfigModal open onOpenChange={vi.fn()} />));
+    expect(document.body.querySelector(".config-layout")?.getAttribute("data-mobile-index")).toBe("true");
+    expect(slider()).toBeNull();
+    const appearance = [...document.body.querySelectorAll<HTMLButtonElement>(".config-category-item")].find((item) => item.textContent?.includes("화면과 읽기"));
+    await act(async () => appearance!.click());
+    expect(document.body.querySelector(".config-layout")?.getAttribute("data-mobile-index")).toBe("false");
+    expect(slider()).not.toBeNull();
+  });
+});

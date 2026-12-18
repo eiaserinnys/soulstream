@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import "./v3-planner.css";
 import "./v3-planner-mobile.css";
 import "./v3-planner-surfaces.css";
@@ -57,4 +57,18 @@ export function useIndexDesignAttributes(): void {
       html.classList.toggle("dark", before.dark);
     };
   }, []);
+}
+
+function subscribeIndexDesign(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-design"] });
+  return () => observer.disconnect();
+}
+
+export function useIsIndexDesign(): boolean {
+  return useSyncExternalStore(
+    subscribeIndexDesign,
+    () => document.documentElement.getAttribute("data-design") === "index",
+    () => false,
+  );
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import atexit
 import json
 import sys
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -12,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "visual-check"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from PIL import Image  # noqa: E402
 from playwright.sync_api import expect  # noqa: E402
 
 from card2120_desk_fixtures import (  # noqa: E402
@@ -46,7 +48,7 @@ SKIN_ALLOW = (
     {"rule": "overlap", "selector": ".v3-postit-open",
      "why": "의도한 덮음: 포스트잇 열기 단추 위의 상태 트리거"},
     {"rule": "row-mismatch", "selector": ".v3-navigation *",
-     "why": "이번 변경 밖 기존 공용 부품: 폴더 탐색 행의 높이 차이"},
+     "why": "대상 안, 의도한 작은 손잡이"},
 )
 ERROR_ALLOW = SKIN_ALLOW + (
     {"rule": "overlap", "selector": ".v3-error-notice details pre",
@@ -869,6 +871,346 @@ def resize_18(page, ctx):
     return None
 
 
+def pixel(page, x, y):
+    png = page.screenshot(clip={"x": x, "y": y, "width": 1, "height": 1}, type="png")
+    return Image.open(BytesIO(png)).convert("RGB").getpixel((0, 0))
+
+
+def luma(rgb):
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+
+def relative_luminance(rgb):
+    def channel(value):
+        value /= 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+    return 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2])
+
+
+def contrast_ratio(a, b):
+    la, lb = sorted((relative_luminance(a), relative_luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def parse_rgb(css):
+    scale = 255 if css.startswith("color(") else 1
+    inner = css[css.index("(") + 1:css.index(")")].replace("srgb", "").replace("/", ",").replace(" ", ",")
+    nums = [float(part) for part in inner.split(",") if part]
+    return tuple(int(round(n * scale)) for n in nums[:3]), (nums[3] if len(nums) > 3 else 1.0)
+
+
+ICON_CAPS_JS = """() => [...document.querySelectorAll('.dashboard-icon-cap')].filter(el => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility === 'visible';
+}).map(el => {
+  const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
+  return {label: el.getAttribute('aria-label'), inToolbar: Boolean(el.closest('[data-testid="v3-global-toolbar"]')),
+          panel: (el.closest('.v3-planner, .v3-navigation, [role="dialog"], [role="menu"]') || {}).className || null,
+          x: r.left, y: r.top, w: r.width, h: r.height, bg: s.backgroundColor, backdrop: s.backdropFilter,
+          border: s.borderTopWidth + ' ' + s.borderTopStyle + ' ' + s.borderTopColor, color: s.color};
+})"""
+TOOLBAR_GEOMETRY_JS = """() => {
+  const rect = el => { const r = el.getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom}; };
+  const bar = document.querySelector('[data-testid="v3-global-toolbar"]');
+  const actions = bar.querySelector('.dashboard-toolbar-actions');
+  const buttons = [...actions.children].filter(el => el.getBoundingClientRect().width > 0).map(rect);
+  const brand = bar.querySelector('.dashboard-toolbar-brand, .persistent-session-brand');
+  const focusables = [...bar.querySelectorAll('button, a[href], [tabindex]')].filter(el => el.tabIndex >= 0);
+  return {
+    buttons, brand: rect(brand),
+    themeToggle: [...bar.querySelectorAll('button')].filter(b => /◐|테마|라이트 모드|다크 모드|theme/i.test((b.textContent || '') + (b.getAttribute('aria-label') || '') + (b.title || ''))).length,
+    focusables: focusables.map(el => { const r = el.getBoundingClientRect(); return {w: r.width, h: r.height}; }),
+  };
+}"""
+
+
+def open_config_appearance(page, ctx):
+    page.get_by_test_id("config-button").click()
+    dialog = page.locator('[data-slot="dialog-popup"].config-dialog')
+    expect(dialog).to_be_visible(timeout=30000)
+    if ctx["width"] <= 640:
+        dialog.get_by_test_id("config-category-nav").get_by_role("button", name="화면과 읽기", exact=True).click()
+    expect(dialog.locator(".config-wallpaper-options")).to_be_visible(timeout=30000)
+    return dialog
+
+
+def assert_hidden_controls(page, ctx):
+    fake = SkinFake(wallpaper=dict(DEFAULT_DAWN))
+    open_board(page, ctx, fake)
+    geometry = page.evaluate(TOOLBAR_GEOMETRY_JS)
+    assert geometry["themeToggle"] == 0, geometry
+    buttons = geometry["buttons"]
+    right_edge = 1418 if ctx["width"] > 640 else 376
+    assert abs(buttons[-1]["r"] - right_edge) <= 1, (buttons[-1], right_edge)
+    gaps = [round(b["l"] - a["r"], 1) for a, b in zip(buttons, buttons[1:])]
+    assert gaps and max(gaps) - min(gaps) <= 1, gaps
+    if ctx["width"] <= 640:
+        brand = geometry["brand"]
+        assert abs((brand["t"] + brand["b"]) / 2 - (buttons[0]["t"] + buttons[0]["b"]) / 2) <= 4, (brand, buttons[0])
+        assert brand["r"] <= buttons[0]["l"] + 1, (brand, buttons[0])
+    tab_stops = []
+    page.evaluate("() => document.querySelector('[data-testid=\"v3-global-toolbar\"]').querySelector('.dashboard-toolbar-actions button, .dashboard-toolbar-actions a[href]').focus()")
+    for _ in range(12):
+        info = page.evaluate("""() => { const el = document.activeElement; const r = el.getBoundingClientRect();
+          return {inBar: Boolean(el.closest('[data-testid="v3-global-toolbar"]')), w: r.width, h: r.height, label: el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20)}; }""")
+        if not info["inBar"]:
+            break
+        assert info["w"] > 0 and info["h"] > 0, ("빈 탭 자리", info)
+        tab_stops.append(info["label"])
+        page.keyboard.press("Tab")
+    assert tab_stops and "◐" not in tab_stops, tab_stops
+    dialog = open_config_appearance(page, ctx)
+    assert dialog.locator("details.config-advanced").count() == 0
+    assert dialog.get_by_text("유리 효과 세부").count() == 0
+    borders = dialog.locator(".config-appearance").evaluate("""el => [...el.children].map(c => {
+      const s = getComputedStyle(c); return {tag: c.tagName, cls: String(c.className).slice(0, 40), top: s.borderTopWidth, bottom: s.borderBottomWidth};
+    })""")
+    assert borders[-1]["bottom"] == "0px", borders
+    for first, second in zip(borders, borders[1:]):
+        assert not (first["bottom"] != "0px" and second["top"] != "0px"), borders
+    page.get_by_test_id("config-button").evaluate("el => el.blur()")
+    note(ctx, geometry=geometry, gaps=gaps, tab_stops=tab_stops, appearance_borders=borders)
+    return None
+
+
+def assert_nested_chrome(wallpaper_key):
+    wallpaper = WALLPAPERS[wallpaper_key]
+
+    def run(page, ctx):
+        fake = SkinFake(wallpaper=dict(wallpaper))
+        extra = {} if wallpaper_key == "dawn-ridge" else {"soul-wallpaper": json.dumps(wallpaper)}
+        open_board(page, ctx, fake, storage_extra=extra)
+        caps = page.evaluate(ICON_CAPS_JS)
+        toolbar_caps = [cap for cap in caps if cap["inToolbar"]]
+        panel_caps = [cap for cap in caps if not cap["inToolbar"]]
+        assert toolbar_caps, caps
+        for cap in toolbar_caps:
+            rgb, alpha = parse_rgb(cap["bg"])
+            assert abs(alpha - 0.8) < 0.02 and cap["border"] == "1px solid rgb(39, 48, 41)", cap
+            inside = pixel(page, cap["x"] + 3, cap["y"] + cap["h"] / 2)
+            outside = pixel(page, cap["x"] + cap["w"] + 1, cap["y"] + cap["h"] / 2)
+            border = pixel(page, cap["x"] + cap["w"] / 2, cap["y"])
+            assert max(abs(luma(inside) - luma(outside)), abs(luma(border) - luma(outside))) >= 4, (wallpaper_key, cap, inside, border, outside)
+        panel_samples = []
+        for cap in panel_caps:
+            assert cap["bg"] == "rgba(0, 0, 0, 0)" and cap["backdrop"] == "none", cap
+            assert cap["border"] == "1px solid rgb(39, 48, 41)", cap
+            inside = pixel(page, cap["x"] + 3, cap["y"] + 3)
+            outside = pixel(page, cap["x"] - 2, cap["y"] + cap["h"] / 2)
+            assert abs(luma(inside) - luma(outside)) <= 14, ("검은 사각", cap, inside, outside)
+            panel_samples.append({"label": cap["label"], "inside": inside, "outside": outside})
+        if wallpaper_key == "dawn-ridge":
+            assert panel_caps, "한 패널 안 아이콘 단추가 없다"
+            new_folder = page.locator(".v3-navigation").get_by_role("button", name="새 폴더").first
+            if new_folder.count():
+                rect = new_folder.bounding_box()
+                style = new_folder.evaluate("el => { const s = getComputedStyle(el); return {bg: s.backgroundColor, backdrop: s.backdropFilter}; }")
+                assert style["bg"] == "rgba(0, 0, 0, 0)" and style["backdrop"] == "none", style
+                inside = pixel(page, rect["x"] + 3, rect["y"] + 3)
+                outside = pixel(page, rect["x"] - 2, rect["y"] + rect["height"] / 2)
+                assert abs(luma(inside) - luma(outside)) <= 14, ("새 폴더 검은 사각", inside, outside)
+            nested = []
+            if ctx["width"] > 640:
+                page.locator("[data-v3-global-search]").click()
+                search = page.locator('[data-slot="dialog-popup"]').filter(has=page.locator("input"))
+                expect(search).to_be_visible(timeout=30000)
+                assert parse_rgb(search.evaluate("el => getComputedStyle(el).backgroundColor"))[1] > 0.5
+                inner = search.evaluate("""el => [...el.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 8 && r.height > 8; })
+                  .map(e => ({tag: e.tagName, cls: String(e.className).slice(0, 60), bg: getComputedStyle(e).backgroundColor, backdrop: getComputedStyle(e).backdropFilter}))""")
+                nested = [item for item in inner if parse_rgb(item["bg"])[1] >= 0.5 and item["backdrop"] not in ("none", "")]
+                assert not nested, ("검색 대화상자 안 중첩 크롬", nested)
+                search_buttons = search.evaluate("""el => [...el.querySelectorAll('button')].map(b => { const r = b.getBoundingClientRect(); const s = getComputedStyle(b);
+                  return {label: b.getAttribute('aria-label') || b.textContent.trim().slice(0, 16), x: r.left, y: r.top, w: r.width, h: r.height, bg: s.backgroundColor, backdrop: s.backdropFilter}; })""")
+                for button in search_buttons:
+                    if button["w"] > 0:
+                        assert button["backdrop"] in ("none", "") and button["bg"] != "rgba(10, 13, 12, 0.8)", ("검색 필터 단추", button)
+                page.keyboard.press("Escape")
+                expect(search).to_have_count(0, timeout=30000)
+            dialog = open_config_appearance(page, ctx)
+            dialog_chrome = dialog.evaluate("el => getComputedStyle(el).backgroundColor")
+            inner_button = dialog.locator("button").first.evaluate("el => ({bg: getComputedStyle(el).backgroundColor, backdrop: getComputedStyle(el).backdropFilter})")
+            assert parse_rgb(dialog_chrome)[1] > 0.5, dialog_chrome
+            assert inner_button["backdrop"] in ("none", "") or parse_rgb(inner_button["bg"])[1] < 0.5, inner_button
+            note(ctx, search_nested=nested, dialog_inner=inner_button)
+        note(ctx, wallpaper=wallpaper_key, toolbar_caps=len(toolbar_caps), panel_caps=panel_samples)
+        return None
+    return run
+
+
+def assert_frame_seat_panel(page, ctx):
+    fake = SkinFake(wallpaper=dict(DEFAULT_DAWN))
+    fake.hold_cards = True
+    open_board(page, ctx, fake, wait_cards=False)
+    seat = page.locator('.v3-card-inbox [data-slot="frame-loading"]')
+    expect(seat).to_be_visible(timeout=30000)
+    seat_style = seat.evaluate("el => ({bg: getComputedStyle(el).backgroundColor, backdrop: getComputedStyle(el).backdropFilter})")
+    assert seat_style["bg"] == "rgba(0, 0, 0, 0)", seat_style
+    box = seat.bounding_box()
+    probe_x, probe_y = box["x"] + 6, box["y"] + 6
+    loading_pixel = pixel(page, probe_x, probe_y)
+    fake.hold_cards = False
+    fake.fail_cards = True
+    page.evaluate("() => window.dispatchEvent(new Event('focus'))")
+    for route in list(fake.held_cards):
+        route.fulfill(status=503, json={"error": "unavailable"})
+    fake.held_cards.clear()
+    alert = page.locator('.v3-card-inbox [role="alert"]')
+    expect(alert).to_be_visible(timeout=30000)
+    notice = page.locator(".v3-card-inbox .v3-error-notice")
+    notice_box = notice.bounding_box()
+    error_pixel = pixel(page, probe_x, probe_y) if probe_x < notice_box["x"] or probe_y < notice_box["y"] else None
+    text_color = notice.evaluate("el => getComputedStyle(el).color")
+    background = pixel(page, notice_box["x"] + notice_box["width"] - 4, notice_box["y"] + 4)
+    ratio = contrast_ratio(parse_rgb(text_color)[0], background)
+    assert ratio >= 4.5, (ratio, text_color, background)
+    strong = notice.locator("> strong")
+    if strong.count():
+        strong_ratio = contrast_ratio(parse_rgb(strong.evaluate("el => getComputedStyle(el).color"))[0], background)
+        assert strong_ratio >= 4.5, strong_ratio
+    if error_pixel is not None:
+        assert abs(luma(error_pixel) - luma(loading_pixel)) <= 10, (loading_pixel, error_pixel)
+    fake.fail_cards = False
+    alert.get_by_role("button", name="다시 불러오기", exact=True).click()
+    expect(page.locator(".v3-card-inbox .v3-postit-card").first).to_be_visible(timeout=30000)
+    note(ctx, seat=seat_style, loading_pixel=loading_pixel, error_pixel=error_pixel, text=text_color,
+         notice_background=background, ratio=round(ratio, 2))
+    return None
+
+
+def assert_dialog_frame_seat(page, ctx):
+    fake = SkinFake(wallpaper=dict(DEFAULT_DAWN))
+    open_board(page, ctx, fake)
+    page.locator("[data-v3-global-search]").click() if ctx["width"] > 640 else page.get_by_test_id("config-button").click()
+    page.wait_for_timeout(500)
+    seats = page.evaluate("""() => [...document.querySelectorAll('.v3-frame-seat')].map(el => ({
+      inline: el.hasAttribute('data-inline'), bg: getComputedStyle(el).backgroundColor, inDialog: Boolean(el.closest('[role="dialog"]'))}))""")
+    assert all(seat["bg"] == "rgba(0, 0, 0, 0)" for seat in seats), seats
+    note(ctx, seats=seats)
+    return None
+
+
+def assert_config_thumbs(page, ctx):
+    fake = SkinFake(wallpaper={"mode": "bokeh"})
+    open_board(page, ctx, fake, storage_extra={"soul-wallpaper": json.dumps({"mode": "bokeh"})})
+    wait_until(page, lambda: page.locator(".v3-shell > .wallpaper-layer").get_attribute("data-wallpaper-mode") == "bokeh", message="보케 배경")
+    page.wait_for_timeout(600)
+    real = [pixel(page, ctx["width"] * fx, 120 + 70 * i) for i, fx in enumerate((0.08, 0.3, 0.5, 0.7, 0.92, 0.2, 0.4, 0.6, 0.8))]
+    dialog = open_config_appearance(page, ctx)
+    tiles = dialog.locator(".config-wallpaper-options button[data-wallpaper]")
+    info = tiles.evaluate_all("""els => els.map(el => { const sw = el.querySelector('.wallpaper-swatch'); const r = sw.getBoundingClientRect(); const b = el.getBoundingClientRect();
+      const label = el.querySelector('span:last-child'); const lr = label.getBoundingClientRect();
+      return {key: el.dataset.wallpaper, x: r.left, y: r.top, w: r.width, h: r.height, border: getComputedStyle(sw).borderTopWidth + ' ' + getComputedStyle(sw).borderTopColor,
+              tileLeft: b.left, tileTop: b.top, labelH: lr.height, lineH: parseFloat(getComputedStyle(label).lineHeight) || lr.height}; })""")
+    assert len(info) == 4, info
+    assert all(abs(item["w"] / item["h"] - 16 / 9) < 0.03 for item in info), info
+    assert len({item["border"] for item in info}) == 1, info
+    assert all(item["labelH"] <= item["lineH"] * 1.2 for item in info), ("라벨이 한 줄이 아니다", info)
+    tops = sorted({round(item["tileTop"]) for item in info})
+    if ctx["width"] <= 640:
+        assert len(tops) == 2, ("390은 2x2", tops, info)
+        assert sorted({round(item["tileLeft"]) for item in info}).__len__() == 2, info
+    else:
+        assert len(tops) == 1, ("1440은 한 줄", tops, info)
+    bokeh = next(item for item in info if item["key"] == "bokeh")
+    thumb = [pixel(page, bokeh["x"] + bokeh["w"] * fx, bokeh["y"] + bokeh["h"] * fy) for fx in (0.15, 0.5, 0.85) for fy in (0.15, 0.5, 0.85)]
+    median_real, median_thumb = sorted(map(luma, real))[4], sorted(map(luma, thumb))[4]
+    assert median_thumb < 60 and abs(median_real - median_thumb) <= 25, ("보케 썸네일 어둡기", median_real, median_thumb, real, thumb)
+    gap = dialog.locator(".config-wallpaper-options").evaluate("el => getComputedStyle(el).columnGap + ' ' + getComputedStyle(el).gridTemplateColumns")
+    note(ctx, tiles=info, real=real, thumb=thumb, gap=gap)
+    return None
+
+
+def assert_tab_icons(page, ctx):
+    fake = SkinFake(wallpaper=dict(DEFAULT_DAWN))
+    open_board(page, ctx, fake)
+    tabs = page.evaluate("""() => [...document.querySelectorAll('.v3-mobile-tab')].map(tab => {
+      const svg = tab.querySelector('svg'); const r = tab.getBoundingClientRect(); const label = tab.querySelector('span');
+      const sr = svg ? svg.getBoundingClientRect() : null; const ts = getComputedStyle(tab);
+      return {text: tab.textContent.trim(), active: tab.classList.contains('is-active'), svgW: sr && sr.width, svgH: sr && sr.height,
+        stroke: svg && getComputedStyle(svg).stroke, strokeW: svg && svg.getAttribute('stroke-width'), fill: svg && getComputedStyle(svg).fill,
+        color: ts.color, borderTop: ts.borderTopWidth + ' ' + ts.borderTopColor, h: r.height,
+        labelLines: label ? Math.round(label.getBoundingClientRect().height / (parseFloat(getComputedStyle(label).lineHeight) || 18)) : 0};
+    })""")
+    assert len(tabs) == 4, tabs
+    assert all(tab["svgW"] == 18 and tab["svgH"] == 18 for tab in tabs), tabs
+    assert len({tab["strokeW"] for tab in tabs}) == 1, tabs
+    assert all(tab["fill"] == "none" and tab["stroke"] == tab["color"] for tab in tabs), tabs
+    active = [tab for tab in tabs if tab["active"]]
+    assert len(active) == 1 and active[0]["color"] == "rgb(79, 214, 156)", active
+    assert all(tab["color"] == tabs[-1]["color"] for tab in tabs if not tab["active"]), tabs
+    nav_height = page.evaluate("() => document.querySelector('.v3-mobile-tabs').getBoundingClientRect().height")
+    assert abs(nav_height - 58) <= 1, (nav_height, tabs)
+    assert active[0]["borderTop"].startswith("2px"), active
+    assert all(tab["labelLines"] <= 1 for tab in tabs), tabs
+    page.set_viewport_size({"width": 360, "height": 800})
+    page.wait_for_timeout(300)
+    narrow = page.evaluate("""() => [...document.querySelectorAll('.v3-mobile-tab span')].map(el => ({t: el.textContent, lines: Math.round(el.getBoundingClientRect().height / (parseFloat(getComputedStyle(el).lineHeight) || 18))}))""")
+    assert all(item["lines"] <= 1 for item in narrow), narrow
+    note(ctx, tabs=tabs, narrow_360=narrow)
+    return None
+
+
+SLIDER_JS = """() => {
+  const root = document.querySelector('[data-testid="chat-font-size-slider"]');
+  if (!root) return null;
+  const thumb = root.querySelector('[data-slot="slider-thumb"], [role="slider"]')?.closest('[data-slot="slider-thumb"]') || root.querySelector('[role="slider"]');
+  const track = root.querySelector('[data-slot="slider-track"]');
+  const indicator = root.querySelector('[data-slot="slider-indicator"]');
+  const rect = el => { if (!el) return null; const r = el.getBoundingClientRect(); return {l: r.left, r: r.right, w: r.width, h: r.height}; };
+  const all = [root, ...root.querySelectorAll('*')].map(el => el.getAttribute('style') || '').join(' ');
+  return {track: rect(track), indicator: rect(indicator), thumb: rect(thumb), nan: /NaN/.test(all), value: root.querySelector('input')?.value};
+}"""
+
+
+def read_slider(page):
+    result = page.evaluate(SLIDER_JS)
+    assert result is not None and not result["nan"], result
+    assert result["track"]["w"] > 50, result
+    return result
+
+
+def assert_slider_fill(result, expected_fraction):
+    track, indicator, thumb = result["track"], result["indicator"], result["thumb"]
+    filled = indicator["w"] / track["w"] if indicator else 0
+    assert abs(filled - expected_fraction) <= 0.08, ("채움", expected_fraction, result)
+    if thumb and indicator:
+        thumb_center = (thumb["l"] + thumb["r"]) / 2
+        assert abs(thumb_center - indicator["r"]) <= thumb["w"] / 2 + 2, ("손잡이와 채움 끝", result)
+
+
+def assert_slider(page, ctx):
+    fake = SkinFake(wallpaper=dict(DEFAULT_DAWN))
+    open_board(page, ctx, fake)
+    dialog = open_config_appearance(page, ctx)
+    slider = page.get_by_test_id("chat-font-size-slider")
+    slider.scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    base_state = read_slider(page)
+    assert_slider_fill(base_state, 0.0)
+    slider.locator('input[type="range"]').focus()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(300)
+    half = read_slider(page)
+    assert_slider_fill(half, 0.5)
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    page.wait_for_timeout(200)
+    other = 390 if ctx["width"] > 640 else 1440
+    page.set_viewport_size({"width": other, "height": 844 if other <= 640 else 900})
+    page.wait_for_timeout(500)
+    if other <= 640:
+        dialog = page.locator('[data-slot="dialog-popup"].config-dialog')
+        if not page.get_by_test_id("chat-font-size-slider").count():
+            dialog.get_by_test_id("config-category-nav").get_by_role("button", name="화면과 읽기", exact=True).click()
+    page.get_by_test_id("chat-font-size-slider").scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    resized = read_slider(page)
+    assert_slider_fill(resized, 0.0)
+    note(ctx, first=base_state, half=half, resized=resized)
+    return None
+
+
 def scenario(probe):
     process, base = start_vite()
     atexit.register(stop, process)
@@ -887,3 +1229,11 @@ def scenario(probe):
     probe.state("15-tab-escape", tab_escape_15, widths=[1440, 390], themes=["dark"], allow=SKIN_ALLOW)
     probe.state("16-narrow-long", narrow_long_16, widths=[390], themes=["dark"], allow=SKIN_ALLOW)
     probe.state("18-resize", resize_18, widths=[1440, 390], themes=["dark"], allow=SKIN_ALLOW)
+    probe.state("20-hidden-controls", assert_hidden_controls, widths=[1440, 390], themes=["dark"], allow=SKIN_ALLOW)
+    for key in WALLPAPER_KEYS:
+        probe.state(f"21-nested-chrome-{key}", assert_nested_chrome(key), widths=[1440, 390], themes=["dark"], allow=SKIN_ALLOW)
+    probe.state("22-frame-seat", assert_frame_seat_panel, widths=[1440, 390], themes=["dark"], allow=ERROR_ALLOW)
+    probe.state("22-frame-seat-dialog", assert_dialog_frame_seat, widths=[1440, 390], themes=["dark"], allow=SKIN_ALLOW)
+    probe.state("23-config-thumbs", assert_config_thumbs, widths=[1440, 390], themes=["dark"], allow=SKIN_ALLOW)
+    probe.state("24-tab-icons", assert_tab_icons, widths=[390], themes=["dark"], allow=SKIN_ALLOW)
+    probe.state("25-slider", assert_slider, widths=[1440, 390], themes=["dark"], allow=SKIN_ALLOW)
