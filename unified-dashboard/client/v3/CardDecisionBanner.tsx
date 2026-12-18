@@ -58,16 +58,12 @@ export function CardDecisionBanner({ card, detail }: CardDecisionBannerProps) {
   const blockedDetail = card.blockedDetail?.trim() ?? "";
   const waitingFor = card.waitingFor?.trim() ?? "";
   const reportLine = latestReportLine(detail?.reports);
-  const summaryLine = [reportLine, blockedDetail, waitingFor].find(value => value && value !== questionTitle && value !== card.title) ?? "";
+  const shown = (value: string) => Boolean(value) && value !== nowText && value !== questionTitle;
   const what = question
-    ? (questionFirst || (ask && ask !== questionTitle ? ask : "") || nowText || summaryLine)
-    : (ask || nowText || blockedDetail || waitingFor || reportLine);
-  const context = [
-    blockedDetail,
-    waitingFor,
-    question ? questionRest : "",
-    nowText,
-  ].find(value => Boolean(value) && value !== what && value !== questionTitle) ?? "";
+    ? [questionFirst, ask, reportLine, blockedDetail, waitingFor].find(shown) ?? ""
+    : [ask, reportLine, blockedDetail, waitingFor].find(shown) ?? "";
+  const context = [blockedDetail, waitingFor, question ? questionRest : "", reportLine]
+    .find(value => shown(value) && value !== what) ?? "";
 
   const items = card.items ?? [];
   const summary = summarizeCardItems(items);

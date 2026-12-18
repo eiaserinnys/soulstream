@@ -41,6 +41,7 @@ import card2571_index_probe as constellation_probe  # noqa: E402
 
 REVIEW_ID = "desk-2801"
 QUESTION_ID = "rp-question-1"
+REPORT_LINE = "알림 말풍선과 작업대를 반영했습니다. 화면 캡처를 확인해 주세요."
 GROUP_ORDER = [
     "running",
     "blocked",
@@ -371,6 +372,8 @@ LAYOUT_JS = """(selector) => {
     root: box(root), head: box(head), title: box(h2), markAll: box(markAll),
     groups: box(groupsEl), groupHead: box(groupHead), groupLabel: box(label), groupChevron: box(chevron),
     firstRow: box(firstRow), firstRowAvatar: box(firstRow?.querySelector('.v3-card-rail-avatar') ?? null),
+    firstRowTime: box(firstRow?.querySelector('.v3-card-rail-time') ?? null),
+    firstRowProgress: box(firstRow?.querySelector('.v3-card-rail-progress') ?? null),
     groupGap, rowGap,
   };
 }"""
@@ -383,11 +386,13 @@ def layout_geo(page, selector: str) -> dict:
 
 
 def assert_panel_alignment(geo: dict, where: str, *, require_mark_all: bool = False) -> None:
-    for key in ("title", "groupLabel", "groupChevron", "firstRow"):
+    for key in ("title", "groupLabel", "groupChevron", "firstRow", "firstRowAvatar", "firstRowTime"):
         assert geo.get(key), (where, "정렬 요소 누락", key, geo)
-    lefts = [geo["title"]["left"], geo["groupLabel"]["left"], geo["firstRow"]["left"]]
-    assert max(lefts) - min(lefts) <= 2, (where, "왼쪽 정렬 어긋남", geo)
-    rights = [geo["groupChevron"]["right"], geo["firstRow"]["right"]]
+    lefts = [geo["title"]["left"], geo["groupLabel"]["left"], geo["firstRowAvatar"]["left"]]
+    assert max(lefts) - min(lefts) <= 1.5, (where, "왼쪽 정렬 어긋남", geo)
+    rights = [geo["groupChevron"]["right"], geo["firstRowTime"]["right"]]
+    if geo.get("firstRowProgress"):
+        rights.append(geo["firstRowProgress"]["right"])
     if geo.get("markAll"):
         rights.append(geo["markAll"]["right"])
     elif require_mark_all:
@@ -397,6 +402,81 @@ def assert_panel_alignment(geo: dict, where: str, *, require_mark_all: bool = Fa
     assert geo["rowGap"] <= 8, (where, "묶음 안 간격", geo)
     assert geo["groupGap"] >= 12, (where, "묶음 사이 간격", geo)
     assert geo["groupGap"] > geo["rowGap"], (where, "묶음 간격 순서", geo)
+
+
+ROW_INSET_JS = """(rowEl) => {
+  const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height}; };
+  const wrap = rowEl.closest('.v3-card-rail-row-wrap');
+  return {
+    row: box(rowEl), avatar: box(rowEl.querySelector('.v3-card-rail-avatar')), time: box(rowEl.querySelector('.v3-card-rail-time')),
+    progress: box(rowEl.querySelector('.v3-card-rail-progress')), ref: box(wrap?.querySelector('.v3-card-rail-ref') ?? null),
+    refOpacity: wrap?.querySelector('.v3-card-rail-ref') ? getComputedStyle(wrap.querySelector('.v3-card-rail-ref')).opacity : null,
+    current: rowEl.getAttribute('aria-current'),
+  };
+}"""
+
+ROW_INSET = 8
+
+
+def assert_row_insets(page, row, where: str, *, state: str = "") -> dict:
+    geo = row.evaluate(ROW_INSET_JS)
+    tag = f"{where} {state}".strip()
+    assert geo["avatar"] and geo["time"], (tag, "행 요소 누락", geo)
+    assert geo["avatar"]["left"] >= geo["row"]["left"] + ROW_INSET, (tag, "아바타가 행 틀에 붙음", geo)
+    assert geo["time"]["right"] <= geo["row"]["right"] - ROW_INSET, (tag, "시간이 행 틀에 붙음", geo)
+    if geo["progress"]:
+        assert geo["progress"]["right"] <= geo["row"]["right"] - ROW_INSET, (tag, "확인 수가 행 틀에 붙음", geo)
+    if geo["ref"] and geo["refOpacity"] == "1":
+        assert geo["ref"]["right"] <= geo["row"]["right"] - ROW_INSET + 1, (tag, "참조 단추가 행 틀에 붙음", geo)
+        assert abs(geo["ref"]["right"] - geo["time"]["right"]) <= 2, (tag, "참조 단추와 시간 끝선", geo)
+    return geo
+
+
+def assert_row_insets_states(page, row, where: str) -> dict:
+    out = {"rest": assert_row_insets(page, row, where, state="기본")}
+    row.hover()
+    page.wait_for_timeout(250)
+    out["hover"] = assert_row_insets(page, row, where, state="호버")
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(250)
+    row.focus()
+    page.wait_for_timeout(250)
+    out["focus"] = assert_row_insets(page, row, where, state="초점")
+    row.evaluate("el => el.blur()")
+    page.wait_for_timeout(250)
+    return out
+
+
+def assert_banner_above_question(page, where: str) -> dict:
+    geo = page.evaluate("""() => {
+      const detail = document.querySelector('[data-testid="card-detail"]');
+      const banner = detail?.querySelector('[data-testid="card-decision-banner"]');
+      const question = detail?.querySelector('[data-question-card]');
+      const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom}; };
+      return {banner: box(banner), question: box(question)};
+    }""")
+    assert geo["banner"] and geo["question"], (where, "띠 또는 질문 자리 없음", geo)
+    assert geo["banner"]["bottom"] <= geo["question"]["top"], (where, "띠 아래 끝이 질문 자리 위에 들지 않음", geo)
+    return geo
+
+
+ERROR_INSET_JS = """(selector) => {
+  const root = document.querySelector(selector);
+  const box = (el) => { const r = el.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom}; };
+  const rail = root.closest('[data-testid="v3-card-rail"]') ?? root.querySelector('[data-testid="v3-card-rail"]');
+  const head = rail.querySelector('.v3-card-rail-head');
+  const alert = rail.querySelector('.v3-card-rail-loading .v3-error-notice');
+  return {rail: box(rail), head: box(head), alert: box(alert)};
+}"""
+
+
+def assert_error_inset(page, selector: str, where: str) -> dict:
+    geo = page.evaluate(ERROR_INSET_JS, selector)
+    top = geo["alert"]["top"] - geo["head"]["bottom"]
+    left = geo["alert"]["left"] - geo["rail"]["left"]
+    right = geo["rail"]["right"] - geo["alert"]["right"]
+    assert abs(top - left) <= 1 and abs(left - right) <= 1, (where, "오류 상자 위 여백과 좌우 여백", {"top": top, "left": left, "right": right}, geo)
+    return {"top": top, "left": left, "right": right}
 
 
 BANNER_JS = """(el) => {
@@ -446,6 +526,7 @@ def assert_banner(
     status: str,
     context: str | None = None,
     context_contains: str | None = None,
+    no_context: bool = False,
     checks_count: str | None = None,
     checks_dots: int = 0,
     caveats: list[tuple[str, str, bool]] | None = None,
@@ -457,6 +538,8 @@ def assert_banner(
     assert info["status"] == status, (where, "배너 상태 배지", info["status"], status, info)
     if context is not None:
         assert info["context"] == context, (where, "배너 맥락 글", info["context"], context, info)
+    if no_context:
+        assert info["context"] is None, (where, "배너 맥락 줄이 숨겨져야 함", info["context"], info)
     if context_contains is not None:
         assert context_contains in (info["context"] or ""), (where, "배너 맥락 포함", info["context"])
     assert info["checksCount"] == checks_count, (where, "확인 수", info["checksCount"], checks_count, info)
@@ -525,10 +608,12 @@ def right_panel_groups(page, ctx):
     assert abs(seen["width"] - 500) <= 2, seen["width"]
     geo = layout_geo(page, '[data-testid="v3-session-panel"]')
     assert_panel_alignment(geo, "오른쪽 패널 기본")
+    insets = assert_row_insets_states(page, review, "오른쪽 패널 기본")
     row = next(item for item in seen["rows"] if item["id"] == REVIEW_ID)
     assert row["title"] and row["title"]["whiteSpace"] == "nowrap", row
     note(
         ctx,
+        insets=insets,
         groups=groups,
         blockedChips=sorted(set(blocked_chips)),
         review=row,
@@ -618,7 +703,8 @@ def panel_error(page, ctx):
     assert_layout_clean(seen, "오른쪽 패널 실패")
     box = retry.evaluate("el => { const r = el.getBoundingClientRect(); const p = el.closest('[data-testid=\"v3-session-panel\"]').getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, panel: {left: p.left, right: p.right, top: p.top, bottom: p.bottom}}; }")
     assert box["width"] > 0 and box["height"] > 0 and box["left"] >= box["panel"]["left"] - 1 and box["right"] <= box["panel"]["right"] + 1, box
-    note(ctx, alert=alert_text, retry=retry.inner_text(), retryBox=box)
+    inset = assert_error_inset(page, '[data-testid="v3-session-panel"]', "오른쪽 패널 실패")
+    note(ctx, alert=alert_text, retry=retry.inner_text(), retryBox=box, errorInset=inset)
     return None
 
 
@@ -640,7 +726,8 @@ def panel_error_300(page, ctx):
     assert box["width"] > 0 and box["height"] > 0, box
     assert box["left"] >= box["alert"]["left"] - 1 and box["right"] <= box["alert"]["right"] + 1, box
     assert box["left"] >= box["panel"]["left"] - 1 and box["right"] <= box["panel"]["right"] + 1, box
-    note(ctx, width=seen["width"], alert=alert.inner_text()[:160], retryBox=box)
+    inset = assert_error_inset(page, '[data-testid="v3-session-panel"]', "300px 오른쪽 패널 실패")
+    note(ctx, width=seen["width"], alert=alert.inner_text()[:160], retryBox=box, errorInset=inset)
     return None
 
 
@@ -719,13 +806,14 @@ def workspace_open(page, ctx):
         info, "작업대 판단 배너",
         what="보고된 결과를 확인해 주실 수 있나요?",
         status="검수 대기",
-        context="결과를 확인해 주세요",
+        context=REPORT_LINE,
         checks_count="확인 1",
         checks_dots=2,
         caveats=[("고친 항목", "다시 확인이 필요합니다.", True)],
         tone="review",
-        forbidden=("판단할 것", "검수 확인", "맥락과 막힘 사유", "확인 항목", "확인 1 / 3", "못 본 것"),
+        forbidden=("판단할 것", "검수 확인", "맥락과 막힘 사유", "확인 항목", "확인 1 / 3", "못 본 것", "결과를 확인해 주세요"),
     )
+    above_question = assert_banner_above_question(page, "작업대 판단 배너")
     assert "검수 확인" in detail.inner_text(), detail.inner_text()[:400]
     expect(detail.locator('[data-testid="chronicle-now"]')).to_be_visible()
     shown = scroll_detail_to_top(page, detail, "작업대 판단 배너")
@@ -766,6 +854,7 @@ def workspace_open(page, ctx):
     assert_three_line_rows(rail_seen, "작업대 왼쪽 레일")
     rail_geo = layout_geo(page, '[data-testid="v3-card-workspace"] [data-testid="v3-card-rail"]')
     assert_panel_alignment(rail_geo, "작업대 왼쪽 레일")
+    selected_insets = assert_row_insets_states(page, rail.locator('.v3-card-rail-row[aria-current="true"]'), "작업대 왼쪽 레일 고른 행")
     detail_seen = measure(page, '[data-testid="card-detail"]')
     assert detail_seen["docScrollWidth"] <= detail_seen["docClientWidth"] + 1, detail_seen
     banner_seen = measure(page, '[data-testid="card-decision-banner"]')
@@ -773,7 +862,7 @@ def workspace_open(page, ctx):
     assert not [item for item in banner_seen["tokenBreaks"] if item["lines"] > 1], banner_seen["tokenBreaks"]
     assert banner_seen["minFont"] is None or banner_seen["minFont"] >= 13, banner_seen["minFont"]
     assert banner_seen["width"] <= detail_seen["width"] + 1, (banner_seen["width"], detail_seen["width"])
-    note(ctx, ordering=ordering, wire=wire, banner=banner_seen["text"], bannerInfo=info, detailWidth=detail_seen["width"], railLayout=rail_geo, detailCalls=fake.detail_calls)
+    note(ctx, ordering=ordering, wire=wire, banner=banner_seen["text"], bannerInfo=info, bannerAboveQuestion=above_question, selectedInsets=selected_insets, detailWidth=detail_seen["width"], railLayout=rail_geo, detailCalls=fake.detail_calls)
     return None
 
 
@@ -836,6 +925,7 @@ def narrow_panel(page, ctx):
     assert_three_line_rows(seen, "300px 오른쪽 패널")
     geo = layout_geo(page, '[data-testid="v3-session-panel"]')
     assert_panel_alignment(geo, "300px 오른쪽 패널")
+    insets = assert_row_insets_states(page, panel.locator(f'[data-card-id="{REVIEW_ID}"]'), "300px 오른쪽 패널")
     assert {"1,234,567,890", "2026-12-18", "12:34"} <= set(seen["tokens"]), seen["tokens"][:30]
     row = next(item for item in seen["rows"] if item["id"] == REVIEW_ID)
     assert row["title"]["whiteSpace"] == "nowrap", row
@@ -861,6 +951,7 @@ def narrow_panel(page, ctx):
         reviewTime=row["time"],
         firstWord=first_word,
         layout=geo,
+        insets=insets,
         tokens=seen["tokens"][:30],
         storedWidth=stored,
     )
@@ -923,13 +1014,14 @@ def mobile_workspace(page, ctx):
         info, "390px 모바일 작업대 판단 배너",
         what="보고된 결과를 확인해 주실 수 있나요?",
         status="검수 대기",
-        context_contains=LONG_NOW,
+        context=REPORT_LINE,
         checks_count="확인 1",
         checks_dots=2,
         caveats=[("고친 항목", "1,234,567,890 2026-12-18 기준으로 다시 확인합니다.", True)],
         tone="review",
-        forbidden=("판단할 것", "검수 확인", "맥락과 막힘 사유", "확인 항목", "확인 1 / 3", "못 본 것"),
+        forbidden=("판단할 것", "검수 확인", "맥락과 막힘 사유", "확인 항목", "확인 1 / 3", "못 본 것", LONG_NOW),
     )
+    above_question = assert_banner_above_question(page, "390px 모바일 작업대 판단 배너")
     wrap = banner.evaluate("""el => { const out = {}; for (const key of ['what', 'context']) { const node = el.querySelector(key === 'what' ? '.v3-card-decision-text' : '.v3-card-decision-context'); const s = getComputedStyle(node); out[key] = {wordBreak: s.wordBreak, overflowWrap: s.overflowWrap}; } return out; }""")
     assert wrap["what"] == {"wordBreak": "keep-all", "overflowWrap": "anywhere"}, wrap
     assert wrap["context"]["wordBreak"] == "keep-all" and wrap["context"]["overflowWrap"] in ("anywhere", "break-word"), wrap
@@ -973,7 +1065,7 @@ def mobile_workspace(page, ctx):
     page.keyboard.press("Escape")
     expect(page.locator(".v3-card-rail-drawer-layer")).to_have_count(0, timeout=10000)
     expect(workspace).to_be_visible()
-    note(ctx, box=box, panelHidden=True, tokens=seen["tokens"][:30], banner=banner_seen["text"], bannerInfo=info, shown=shown, drawerLayout=drawer_geo, drawerRows=len(drawer_seen["rows"]))
+    note(ctx, box=box, panelHidden=True, tokens=seen["tokens"][:30], banner=banner_seen["text"], bannerInfo=info, bannerAboveQuestion=above_question, shown=shown, drawerLayout=drawer_geo, drawerRows=len(drawer_seen["rows"]))
     return None
 
 
@@ -1288,19 +1380,19 @@ def impl_workspace_colors(page, ctx):
         expect(page.get_by_test_id("v3-card-workspace")).to_have_count(0, timeout=30000)
 
     open_card(REVIEW_ID, dict(
-        what="보고된 결과를 확인해 주실 수 있나요?", status="검수 대기", context="결과를 확인해 주세요",
+        what="보고된 결과를 확인해 주실 수 있나요?", status="검수 대기", context=REPORT_LINE,
         checks_count="확인 1", checks_dots=2, caveats=[("고친 항목", "다시 확인이 필요합니다.", True)],
-        tone="review", forbidden=("판단할 것", "검수 확인", "맥락과 막힘 사유", "확인 항목", "확인 1 / 3", "못 본 것"),
+        tone="review", forbidden=("판단할 것", "검수 확인", "맥락과 막힘 사유", "확인 항목", "확인 1 / 3", "못 본 것", "결과를 확인해 주세요"),
     ))
     open_card("desk-2802", dict(
         what="방향을 정해 주세요.", status="질문", context="사용자 답변 대기",
         checks_count=None, checks_dots=0, caveats=[], tone="question",
-        forbidden=("판단할 것", "맥락과 막힘 사유", "확인 항목", "못 본 것"),
+        forbidden=("판단할 것", "맥락과 막힘 사유", "확인 항목", "못 본 것", "답을 기다립니다"),
     ))
     open_card("desk-2804", dict(
-        what="원인을 확인합니다", status="막힘", context="연결이 끊겨 있습니다.",
+        what=REPORT_LINE, status="막힘", context="연결이 끊겨 있습니다.",
         checks_count=None, checks_dots=0, caveats=[], tone="blocked",
-        forbidden=("판단할 것", "맥락과 막힘 사유", "확인 항목", "못 본 것"),
+        forbidden=("판단할 것", "맥락과 막힘 사유", "확인 항목", "못 본 것", "원인을 확인합니다"),
     ))
     note(ctx, colors=results)
     return None
@@ -1338,8 +1430,9 @@ def impl_ref_hover(page, ctx):
     }""")
     assert geo["selected"] == "true", geo
     assert geo["wrap"]["width"] == geo["row"]["width"] or abs(geo["wrap"]["width"] - geo["row"]["width"]) <= 1.5, geo
-    assert abs(geo["row"]["right"] - geo["chevron"]["right"]) <= 2, geo
+    assert abs(geo["time"]["right"] - geo["chevron"]["right"]) <= 2, geo
     assert abs(geo["row"]["right"] - geo["head"]["right"]) <= 2, geo
+    assert_row_insets(page, row, "참조 단추 샘플 500", state="기본")
     assert geo["refOpacity"] == "0", geo
     assert geo["ref"]["width"] == 28 and geo["ref"]["height"] == 28, geo
     assert geo["ref"]["left"] >= geo["row"]["left"] + 1 and geo["ref"]["right"] <= geo["row"]["right"] - 1, geo
@@ -1354,6 +1447,7 @@ def impl_ref_hover(page, ctx):
     assert hovered["refOpacity"] == "1" and hovered["timeOpacity"] == "0", hovered
     assert abs(hovered["row"]["left"] - geo["row"]["left"]) <= 0.5 and abs(hovered["row"]["top"] - geo["row"]["top"]) <= 0.5, (geo, hovered)
     assert hovered["ref"]["left"] >= hovered["row"]["left"] + 1 and hovered["ref"]["right"] <= hovered["row"]["right"] - 1, hovered
+    assert_row_insets(page, row, "참조 단추 샘플 500", state="호버")
     page.mouse.move(0, 0)
     page.wait_for_timeout(250)
     row.focus()
@@ -1377,6 +1471,7 @@ def impl_ref_hover(page, ctx):
     assert abs(geo300["ref"]["right"] - geo300["time"]["right"]) <= 2, geo300
     assert geo300["ref"]["left"] >= geo300["title"]["right"] - 1, geo300
     assert geo300["ref"]["right"] <= geo300["row"]["right"] - 1, geo300
+    assert_row_insets(page, row300, "참조 단추 샘플 300", state="초점")
     sample300_box = sample300.bounding_box()
     assert sample300_box and 299 <= sample300_box["width"] <= 301, sample300_box
     assert geo300["rowWidth"] >= 250, geo300
@@ -1494,6 +1589,8 @@ WORKSPACE_ALLOW = SKIN_ALLOW + tuple(
      "why": "작업대 왼쪽 목록을 선택 행이 보이게 스크롤한 상태에서 스크롤 경계에 반쯤 걸린 행 글자의 잘린 픽셀"},
 )
 NARROW_ALLOW = SKIN_ALLOW + (
+    {"rule": "contrast", "selector": ".v3-card-rail-meta-text *",
+     "why": "300px 한 줄 말줄임(의도): 확인 수 옆에서 끝까지 잘려 보이지 않는 모델 글자의 잘린 픽셀을 표본으로 잡음"},
     {"rule": "broken-token", "selector": ".v3-main *",
      "why": OLD + "홈 포스트잇의 기존 긴 제목 안 날짜 토큰(이번 변경은 오른쪽 패널과 작업대)"},
 )

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { CardCheckItem, CardDetail, CardQuestion, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import type { CardCheckItem, CardDetail, CardQuestion, CardReport, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardDecisionBanner } from "./CardDecisionBanner";
 import { createDomView, enableReactAct, type DomView } from "../tests/dom_test_helpers";
 
@@ -131,7 +131,7 @@ describe("CardDecisionBanner", () => {
     expect(banner.textContent).not.toContain("제외된 까닭");
   });
 
-  it("skips now.ask for an open question when it repeats the question title and falls back to now.text", async () => {
+  it("skips now.ask that repeats the question title, uses the newest report first line and never shows now.text", async () => {
     const card = makeCard({
       id: "card-question-no-body",
       title: "질문 카드",
@@ -139,9 +139,16 @@ describe("CardDecisionBanner", () => {
       blockedDetail: null,
       now: { text: "진행 문구", turn: "agent", ask: "질문 제목", updatedAt: iso(10), sessionId: null },
     });
-    await view.render(<CardDecisionBanner card={card} detail={makeDetail(card, { questions: [makeQuestion({ text: "  " })] })} />);
+    const detail = makeDetail(card, {
+      questions: [makeQuestion({ text: "  " })],
+      reports: [{ id: "report-1", title: "보고", format: "markdown", body: "# 최신 보고 첫 줄\n추가 내용", createdAt: iso(5), sessionId: null }],
+    });
+    await view.render(<CardDecisionBanner card={card} detail={detail} />);
     const banner = view.container.querySelector<HTMLElement>('[data-testid="card-decision-banner"]')!;
-    expect(banner.querySelector(".v3-card-decision-what .v3-card-decision-text")?.textContent).toBe("진행 문구");
+    expect(banner.querySelector(".v3-card-decision-what .v3-card-decision-text")?.textContent).toBe("최신 보고 첫 줄");
+    expect(banner.querySelector(".v3-card-decision-context")).toBeNull();
+    expect(banner.textContent).not.toContain("진행 문구");
+    expect(banner.textContent).not.toContain("질문 제목");
   });
 
   it("uses now.ask and waitingFor for a blocked question card", async () => {
@@ -166,7 +173,8 @@ describe("CardDecisionBanner", () => {
     expect(banner.textContent).not.toMatch(/판단할 것|맥락과 막힘 사유|확인 항목|못 본 것/);
   });
 
-  it("follows now.text, blockedDetail and waitingFor order for a blocked card without an open question", async () => {
+  it("follows now.ask, report, blockedDetail and waitingFor order for a blocked card without an open question and never shows now.text", async () => {
+    const nowOf = (ask: string | null) => ({ text: "진행 문구", turn: "agent" as const, ask, updatedAt: iso(5), sessionId: null });
     const blockedCard = (overrides: Partial<CardRow>): CardRow => makeCard({
       id: "card-blocked-order",
       title: "막힘 카드",
@@ -176,17 +184,44 @@ describe("CardDecisionBanner", () => {
       waitingFor: "사용자 답변 대기",
       ...overrides,
     });
-    const cases: Array<[Partial<CardRow>, string]> = [
-      [{ now: { text: "진행 문구", turn: "agent", ask: null, updatedAt: iso(5), sessionId: null } }, "진행 문구"],
-      [{ now: null, blockedDetail: "막힌 상세" }, "막힌 상세"],
-      [{ now: null, blockedDetail: null }, "사용자 답변 대기"],
+    const report = { id: "report-1", title: "보고", format: "markdown" as const, body: "보고 첫 줄", createdAt: iso(5), sessionId: null };
+    const cases: Array<[Partial<CardRow>, CardReport[], string, string | null]> = [
+      [{ now: nowOf("질문입니다") }, [report], "질문입니다", "막힌 상세"],
+      [{ now: nowOf(null) }, [report], "보고 첫 줄", "막힌 상세"],
+      [{ now: nowOf(null) }, [], "막힌 상세", "사용자 답변 대기"],
+      [{ now: nowOf(null), blockedDetail: null }, [], "사용자 답변 대기", null],
     ];
-    for (const [overrides, expected] of cases) {
+    for (const [overrides, reports, expectedWhat, expectedContext] of cases) {
       const card = blockedCard(overrides);
-      await view.render(<CardDecisionBanner card={card} detail={makeDetail(card)} />);
+      await view.render(<CardDecisionBanner card={card} detail={makeDetail(card, { reports })} />);
       const banner = view.container.querySelector<HTMLElement>('[data-testid="card-decision-banner"]')!;
-      expect(banner.querySelector(".v3-card-decision-what .v3-card-decision-text")?.textContent).toBe(expected);
+      expect(banner.querySelector(".v3-card-decision-what .v3-card-decision-text")?.textContent).toBe(expectedWhat);
+      expect(banner.querySelector(".v3-card-decision-context")?.textContent ?? null).toBe(expectedContext);
+      expect(banner.textContent).not.toContain("진행 문구");
     }
+  });
+
+  it("fills context from the question rest, then the report line, skipping text already shown and hides it when nothing is left", async () => {
+    const card = makeCard({
+      id: "card-context-order",
+      title: "맥락 카드",
+      status: "review",
+      now: { text: "진행 문구", turn: "agent", ask: null, updatedAt: iso(5), sessionId: null },
+    });
+    const report = { id: "report-1", title: "보고", format: "markdown" as const, body: "질문 첫 줄", createdAt: iso(5), sessionId: null };
+    await view.render(<CardDecisionBanner card={card} detail={makeDetail(card, { questions: [makeQuestion({ text: "질문 첫 줄\n질문 나머지 줄" })], reports: [report] })} />);
+    let banner = view.container.querySelector<HTMLElement>('[data-testid="card-decision-banner"]')!;
+    expect(banner.querySelector(".v3-card-decision-text")?.textContent).toBe("질문 첫 줄");
+    expect(banner.querySelector(".v3-card-decision-context")?.textContent).toBe("질문 나머지 줄");
+
+    await view.render(<CardDecisionBanner card={card} detail={makeDetail(card, { questions: [makeQuestion({ text: "질문 첫 줄" })], reports: [{ ...report, body: "보고 다른 줄" }] })} />);
+    banner = view.container.querySelector<HTMLElement>('[data-testid="card-decision-banner"]')!;
+    expect(banner.querySelector(".v3-card-decision-context")?.textContent).toBe("보고 다른 줄");
+
+    await view.render(<CardDecisionBanner card={card} detail={makeDetail(card, { questions: [makeQuestion({ text: "질문 첫 줄" })], reports: [report] })} />);
+    banner = view.container.querySelector<HTMLElement>('[data-testid="card-decision-banner"]')!;
+    expect(banner.querySelector(".v3-card-decision-context")).toBeNull();
+    expect(banner.textContent).not.toContain("진행 문구");
   });
 
   it("uses the newest report first line for a review card without a question or ask", async () => {
