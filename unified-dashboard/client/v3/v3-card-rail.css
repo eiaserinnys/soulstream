@@ -11,7 +11,7 @@
 
 .v3-card-workspace-pair[data-card-list] .v3-task-default-values { flex-wrap: wrap; }
 
-.v3-card-rail { display: flex; min-width: 0; min-height: 0; height: 100%; flex-direction: column; overflow: hidden; border-radius: var(--radius-root); color: var(--v3-text-primary); }
+.v3-card-rail { --v3-type-meta: 500 var(--cst-font-min, 13px)/18px; --v3-type-badge: 600 var(--cst-font-min, 13px)/18px; display: flex; min-width: 0; min-height: 0; height: 100%; flex-direction: column; overflow: hidden; border-radius: var(--radius-root); color: var(--v3-text-primary); }
 .v3-shell .v3-card-rail { --liquid-glass-tint-strength: 1; --glass-chrome-surface-strong: var(--lg-chat-panel); }
 .v3-card-rail--drawer { background: var(--background); box-shadow: var(--lg-shadow); }
 .v3-card-rail--panel { width: 100%; height: 100%; border: 0; border-radius: 0; background: transparent; box-shadow: none; }

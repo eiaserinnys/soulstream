@@ -17,7 +17,6 @@ import { PostItCardView, PostItGrid, type PostItVariant } from "./PostItCard";
 import { reviewCard, reviewCardItems, reviewDetail, reviewFolders, reviewNow, reviewNowHistory, reviewNotes, reviewSession, reviewTitle } from "./components-review-fixtures";
 import { CardWorkspace } from "./CardWorkspace";
 import { CardDecisionBanner } from "./CardDecisionBanner";
-import { useIndexDesignAttributes } from "./v3-dashboard-styles";
 import { MobilePlannerTabs, useMobilePlannerMode } from "./MobilePlannerTabs";
 import type {MobilePlannerTab} from "./mobile-planner-state";
 import { useCompletedCards,type CompletedPageLoader } from "./use-completed-cards";
@@ -40,7 +39,6 @@ const systemNowCards: (CardRow & { completedAt: string })[] = [
 ];
 
 export function CardDecisionBannerSamples() {
-  useIndexDesignAttributes();
   const items = reviewCardItems.filter(item => item.id !== 7);
   const decisionCard: CardRow = {
     ...reviewCard, id: "decision-sample-review", status: "review", blockedDetail: "검수에서 확인할 근거가 있습니다.", waitingFor: null, items,

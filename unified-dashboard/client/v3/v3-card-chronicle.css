@@ -144,6 +144,8 @@ button.v3-chronicle-open:hover { text-decoration: underline; }
 .v3-chronicle-session-skeleton { min-block-size: var(--v3-control-height); border-radius: var(--radius-floor); background: var(--input); }
 
 .v3-card-decision {
+  --v3-type-meta: 500 var(--cst-font-min, 13px)/18px;
+  --v3-type-badge: 600 var(--cst-font-min, 13px)/18px;
   --v3-decision-tone: var(--v3-accent);
   display: flex;
   flex-direction: column;

@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardRail, CardRailDrawer, CardRailToggle, type CardListControl } from "./CardRail";
 import { reviewCard, reviewCardItems, reviewFolders } from "./components-review-fixtures";
-import { useIndexDesignAttributes } from "./v3-dashboard-styles";
 
 const progressItems = reviewCardItems.filter(item => [1, 2, 3, 5, 6].includes(item.id));
 
@@ -28,7 +27,6 @@ function sampleCards(now: number): CardRow[] {
 }
 
 export function CardRailSamples() {
-  useIndexDesignAttributes();
   const [cards] = useState(() => sampleCards(Date.now()));
   const [selectedCardId, setSelectedCardId] = useState("rail-sample-review");
   const [unreadIds, setUnreadIds] = useState<ReadonlySet<string>>(() => new Set(["rail-sample-question", "rail-sample-running"]));

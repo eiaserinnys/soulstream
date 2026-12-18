@@ -1362,9 +1362,6 @@ def impl_components_main(page, ctx):
     prepare(page, ctx, fake)
     page.goto(f"{ctx['base_url']}/components", wait_until="domcontentloaded", timeout=120000)
     wait_images(page)
-    page.wait_for_function("() => document.documentElement.getAttribute('data-design') === 'index'", timeout=30000)
-    design = page.evaluate("() => ({design: document.documentElement.getAttribute('data-design'), look: document.documentElement.getAttribute('data-look'), dark: document.documentElement.classList.contains('dark')})")
-    assert design == {"design": "index", "look": "obsidian", "dark": True}, design
     target = page.locator('[data-component="CardDecisionBanner"]')
     expect(target).to_be_visible(timeout=60000)
     target.scroll_into_view_if_needed()
@@ -1384,7 +1381,7 @@ def impl_components_main(page, ctx):
         what="이 방향으로 진행할까요?", status="질문", context="사용자 답변 대기",
         checks_count=None, checks_dots=0, caveats=[], tone="question",
         forbidden=("판단할 것", "질문 제목", "맥락과 막힘 사유", "확인 항목", "못 본 것"))
-    note(ctx, design=design, frame=frame_box, first=info1, second=info2)
+    note(ctx, frame=frame_box, first=info1, second=info2)
     return target
 
 
@@ -1393,7 +1390,6 @@ def impl_components_main_rail(page, ctx):
     prepare(page, ctx, fake)
     page.goto(f"{ctx['base_url']}/components", wait_until="domcontentloaded", timeout=120000)
     wait_images(page)
-    page.wait_for_function("() => document.documentElement.getAttribute('data-design') === 'index'", timeout=30000)
     rail_samples = page.get_by_test_id("card-rail-samples")
     expect(rail_samples).to_have_count(1, timeout=60000)
     rail_samples.scroll_into_view_if_needed()
