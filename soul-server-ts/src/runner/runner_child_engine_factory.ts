@@ -140,13 +140,13 @@ function createRunnerChildEnginePort(
     (sessionId) => new ClaudeSdkClient({
       ...(config.claudeRuntimeV2Enabled
         ? {
-            runtimeEventSink: async (event) => {
+            runtimeEventSink: async (event, options) => {
               const metadata = claudeEngineEventMetadata(event);
               const result = await host.call(
                 "claude_runtime",
                 "observe",
                 [sessionId, { ...event }, ...(metadata ? [metadata] : [])],
-                hostOptions(),
+                hostOptions(options?.signal),
               );
               return applyRunnerClaudeRuntimeObservationResult(
                 event,
@@ -288,8 +288,9 @@ class HostClaudeAccountTurnPort implements ClaudeAccountTurnPort {
   }
 }
 
-function hostOptions() {
+function hostOptions(signal?: AbortSignal) {
   return {
+    ...(signal ? { signal } : {}),
     timeoutMs: HOST_REQUEST_ATTEMPT_TIMEOUT_MS,
     deadlineMs: HOST_REQUEST_DEADLINE_MS,
     retryDelayMs: 500,

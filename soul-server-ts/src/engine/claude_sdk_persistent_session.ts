@@ -32,6 +32,7 @@ import {
   type ClaudeSdkPersistentSessionConfig,
   ClaudePendingNativeNotificationTracker,
   describeResultProvenance,
+  emitDetachedEvent,
   isExpectedInterruptDiagnostic,
   isTurnStartingUserInput,
   provableTurnResultOwner,
@@ -81,6 +82,7 @@ export class ClaudeSdkPersistentSession {
   private activeForeground: ActiveForeground | null = null;
   private interventionFence: ActiveForeground | null = null;
   private readonly accountSwitches = new ClaudeSdkPersistentAccountSwitchStore();
+  private readonly lifecycleAbort = new AbortController();
   private closeReasonValue: ClaudeRuntimeCloseReason | null = null;
   constructor(config: ClaudeSdkPersistentSessionConfig) {
     this.eventMapper = config.eventMapper;
@@ -173,6 +175,7 @@ export class ClaudeSdkPersistentSession {
   async close(reason: ClaudeRuntimeCloseReason): Promise<void> {
     if (reason !== "account_switch") await this.flushPendingRateLimitEvents();
     this.closeReasonValue = reason;
+    this.lifecycleAbort.abort(new Error("Persistent Claude session closed"));
     this.turnTimers.clearDrainTimer();
     this.runtime.close(reason);
     this.exactResultCache.clear();
@@ -188,7 +191,7 @@ export class ClaudeSdkPersistentSession {
     await terminalizePersistentBackgroundTasks({
       runtime: this.runtime,
       reason,
-      routeEvent: (event) => this.routeEvent(event),
+      routeEvent: (event) => this.routeEvent(event, false, undefined),
       logger: this.logger,
     });
   }
@@ -214,6 +217,7 @@ export class ClaudeSdkPersistentSession {
         await this.close("fatal");
       }
     } catch (err) {
+      if (this.closeReasonValue !== null && this.lifecycleAbort.signal.aborted) return;
       const active = this.activeForeground;
       this.runtime.close("fatal");
       active?.output.fail(err);
@@ -400,7 +404,11 @@ export class ClaudeSdkPersistentSession {
     settleInterventionInterrupt(active, true);
   }
 
-  private async routeEvent(event: ClaudeClientEvent, bypassRateLimitGate = false): Promise<void> {
+  private async routeEvent(
+    event: ClaudeClientEvent,
+    bypassRateLimitGate = false,
+    signal: AbortSignal | undefined = this.lifecycleAbort.signal,
+  ): Promise<void> {
     const queryOpen = this.runtime.snapshot().queryLifecycle === "open";
     const terminalBackground = isTerminalPersistentBackgroundEvent(event);
     if (!queryOpen && !terminalBackground) return;
@@ -424,7 +432,11 @@ export class ClaudeSdkPersistentSession {
       close: async (reason) => await this.close(reason),
     })) return;
     const runtimeEventAccepted =
-      !this.runtimeEventSink || await this.runtimeEventSink(event) !== false;
+      !this.runtimeEventSink ||
+      await this.runtimeEventSink(
+        event,
+        signal && !signal.aborted ? { signal } : undefined,
+      ) !== false;
     if (runtimeEventAccepted) this.nativeNotificationTracker.observeAcceptedTerminal(event);
     if (runtimeEventAccepted || terminalBackground) {
       observePersistentBackgroundEvent(this.runtime, event);
@@ -482,14 +494,6 @@ export class ClaudeSdkPersistentSession {
   }
 
   private async emitDetached(event: ClaudeClientEvent): Promise<void> {
-    try {
-      await this.detachedEventSink(event);
-    } catch (err) {
-      this.logger.warn(
-        { err, eventType: event.type },
-        "Persistent Claude detached event sink failed",
-      );
-    }
+    await emitDetachedEvent(this.detachedEventSink, this.logger, event);
   }
-
 }
