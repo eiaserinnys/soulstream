@@ -86,7 +86,7 @@ describe("V3SessionPanel right panel card list", () => {
       makeCard({ id: "card-blocked-limit", title: "한도 막힘 카드", status: "blocked", blockedKind: "limit" }),
       makeCard({ id: "card-blocked", title: "막힘 카드", status: "blocked", blockedKind: "no_report" }),
       makeCard({ id: "card-awaiting", title: "검증 대기 카드", status: "awaiting_verification" }),
-      makeCard({ id: "card-supervisor", title: "감독 검수 카드", status: "supervisor_review" }),
+      makeCard({ id: "card-oversight", title: "총괄 검수 카드", status: "supervisor_review" }),
       makeCard({ id: "card-review", title: "검수 대기 카드", status: "review" }),
       makeCard({ id: "card-queued", title: "대기 카드", status: "queued" }),
       makeCard({ id: "card-todo", title: "드래프트 카드", status: "todo" }),
