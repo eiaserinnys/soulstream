@@ -80,7 +80,6 @@ import "../components/usage-stats/usage-stats.css";
 import { IndexSkinReviewSample } from "../components/review/IndexSkinReviewSample";
 
 const sections = [
-  { id: "index-skin", title: "Index 스킨", icon: Layers },
   { id: "board", title: "카드 보드", icon: LayoutDashboard },
   { id: "rows", title: "목록 행", icon: Folder },
   { id: "heads", title: "머리·캡", icon: Layers },
@@ -236,10 +235,6 @@ export function ComponentsReviewPage() {
         <div className="v3-task-detail-content">
           <Button variant="link" render={<a href="/dialogues"/>}>다이얼로그 비교</Button>
           <p role="status" className="v3-components-label">{notice}</p>
-          <section id="components-index-skin" className="v3-detail-section">
-            <div className="v3-detail-section-head"><h3>Index 스킨과 배경화면</h3></div>
-            <IndexSkinReviewSample />
-          </section>
           <section id="components-board" className="v3-detail-section">
             <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
             <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
