@@ -75,6 +75,7 @@ function HomePasDockView({
   const [flash, setFlash] = useState(false);
   const composerRef = useRef<Parameters<RegisterGeneratedTextActions>[0]>(null);
   const switchRef = useRef<HTMLButtonElement>(null);
+  const headWrapRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLButtonElement>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousMode = useRef(mode);
@@ -99,8 +100,17 @@ function HomePasDockView({
       setMenuOpen(false);
       switchRef.current?.focus();
     };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && headWrapRef.current?.contains(target)) return;
+      setMenuOpen(false);
+    };
     window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
   }, [menuOpen]);
 
   useImperativeHandle(ref, () => ({
@@ -132,7 +142,7 @@ function HomePasDockView({
     data-ref-flash={flash ? "true" : undefined}
     aria-label={t("cards.homePas.title")}
   >
-    {headerVisible ? <div className="v3-home-pas-head-wrap">
+    {headerVisible ? <div className="v3-home-pas-head-wrap" ref={headWrapRef}>
       <div className="v3-home-pas-head" data-testid="home-pas-head">
         <span className="v3-home-pas-avatar">
           <ProfileAvatar role="assistant" shape="circle" hasPortrait={Boolean(portrait)} portraitUrl={portrait} fallbackEmoji="🤖" />

@@ -458,14 +458,14 @@
     "empty": "지금 살펴볼 일이 없습니다.",
     "nodeStatus": "노드 연결 {{connected}}/{{total}}",
     "nodeDisconnected": "끊긴 노드 {{count}}개",
-    "cardSummary": "진행 중 {{active}} · 최근 완료 {{done}}",
+    "cardSummary": "진행 중 {{active}} / 최근 완료 {{done}}",
     "more": "+{{count}}건",
     "collapse": "접기",
     "loadError": "조종석을 불러오지 못했습니다.",
     "inProgress": "진행 {{count}}",
     "waiting": "대기 {{count}}",
     "separator": "조종석과 PAS 채팅 높이",
-    "splitHint": "↑↓ 높이 조절 · 두 번 누르면 기본값"
+    "splitHint": "↑↓ 높이 조절, 두 번 누르면 기본값"
   },
   "homePas": {
     "title": "PAS 채팅",

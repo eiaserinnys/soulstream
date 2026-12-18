@@ -161,42 +161,42 @@ export function SampleHomePasDock({ mode: controlledMode, onModeChange }: {
 export function HomeCockpitSamples() {
   return <div data-testid="home-cockpit-samples">
     <div className="v3-components-sample" data-component="ManagerCockpit 바쁜 날">
-      <p className="v3-components-label">ManagerCockpit · 바쁜 날 · 상태 바 · 지금 개입 · 세 구역 · 폴더별 진행</p>
+      <p className="v3-components-label">ManagerCockpit / 바쁜 날 / 상태 바 / 지금 개입 / 세 구역 / 폴더별 진행</p>
       <div style={{ maxWidth: 880, height: 460, display: "grid" }}>
         <ManagerCockpit cards={busyCards} folders={folders} nodes={nodes} nodeConnectivity={connectivity}
           onOpenCard={() => undefined} onOpenFolder={() => undefined} onInsertRef={() => undefined} />
       </div>
     </div>
     <div className="v3-components-sample" data-component="ManagerCockpit 평소">
-      <p className="v3-components-label">ManagerCockpit · 평소 · 결과 확인과 실행 중 카드</p>
+      <p className="v3-components-label">ManagerCockpit / 평소 / 결과 확인과 실행 중 카드</p>
       <div style={{ maxWidth: 880, height: 300, display: "grid" }}>
         <ManagerCockpit cards={busyCards.slice(3, 7)} folders={folders} nodes={nodes} nodeConnectivity={connectivity}
           onOpenCard={() => undefined} onOpenFolder={() => undefined} onInsertRef={() => undefined} />
       </div>
     </div>
     <div className="v3-components-sample" data-component="ManagerCockpit 빈 상태">
-      <p className="v3-components-label">ManagerCockpit · 빈 상태</p>
+      <p className="v3-components-label">ManagerCockpit / 빈 상태</p>
       <div style={{ maxWidth: 880, height: 200, display: "grid" }}>
         <ManagerCockpit cards={[]} folders={[]} nodes={nodes} nodeConnectivity={connectivity}
           onOpenCard={() => undefined} onOpenFolder={() => undefined} onInsertRef={() => undefined} />
       </div>
     </div>
     <div className="v3-components-sample" data-component="ManagerCockpit 로딩">
-      <p className="v3-components-label">ManagerCockpit · 로딩</p>
+      <p className="v3-components-label">ManagerCockpit / 로딩</p>
       <div style={{ maxWidth: 880, height: 200, display: "grid" }}>
         <ManagerCockpit cards={[]} folders={[]} nodes={nodes} nodeConnectivity={connectivity} loading
           onOpenCard={() => undefined} />
       </div>
     </div>
     <div className="v3-components-sample" data-component="ManagerCockpit 실패">
-      <p className="v3-components-label">ManagerCockpit · 실패와 다시 불러오기</p>
+      <p className="v3-components-label">ManagerCockpit / 실패와 다시 불러오기</p>
       <div style={{ maxWidth: 880, height: 240, display: "grid" }}>
         <ManagerCockpit cards={[]} folders={[]} nodes={nodes} nodeConnectivity={connectivity}
           error="카드 목록을 불러오지 못했습니다." onRetry={() => undefined} onOpenCard={() => undefined} />
       </div>
     </div>
     <div className="v3-components-sample" data-component="HomePasDock">
-      <p className="v3-components-label">HomePasDock · PAS 머리 · 크기 단추 · 격리된 manuscript 채팅</p>
+      <p className="v3-components-label">HomePasDock / PAS 머리 / 크기 단추 / 격리된 manuscript 채팅</p>
       <div style={{ maxWidth: 880, height: 420, display: "grid" }}>
         <SampleHomePasDock />
       </div>

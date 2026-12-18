@@ -514,7 +514,7 @@
 .v3-cockpit-folder-row {
   display: grid;
   width: 100%;
-  grid-template-columns: minmax(0, 168px) 140px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 0.7fr) 100px minmax(0, 1.85fr);
   grid-template-areas: "name counts last";
   align-items: center;
   column-gap: var(--v3-space-4);

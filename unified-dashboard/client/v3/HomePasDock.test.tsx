@@ -227,6 +227,25 @@ describe("HomePasDock", () => {
     expect(view.container.querySelector('[data-testid="home-pas-menu"]')).toBeNull();
   });
 
+  it("closes the PAS switch menu on an outside pointerdown", async () => {
+    await render();
+    const switchButton = view.container.querySelector<HTMLButtonElement>('[data-testid="home-pas-switch"]')!;
+    await act(async () => switchButton.click());
+    expect(view.container.querySelector('[data-testid="home-pas-menu"]')).not.toBeNull();
+
+    const inside = view.container.querySelector<HTMLElement>('[data-testid="home-pas-menu"]')!;
+    await act(async () => { inside.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); });
+    expect(view.container.querySelector('[data-testid="home-pas-menu"]')).not.toBeNull();
+
+    const outside = document.body.appendChild(document.createElement("div"));
+    try {
+      await act(async () => { outside.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); });
+      expect(view.container.querySelector('[data-testid="home-pas-menu"]')).toBeNull();
+    } finally {
+      outside.remove();
+    }
+  });
+
   it("inserts a card reference into the composer, flashes the input and focuses it", async () => {
     const ref = createRef<HomePasDockHandle>();
     await render({ ref });

@@ -245,7 +245,7 @@ export function ComponentsReviewPage() {
             <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
             <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
             <CardBoardSamples/>
-            <Sample name="ManagerCockpit / HomePasDock" state="상태 바 · 지금 개입 · 세 구역 · 폴더별 진행 · PAS 도크">
+            <Sample name="ManagerCockpit / HomePasDock" state="상태 바 / 지금 개입 / 세 구역 / 폴더별 진행 / PAS 도크">
               <HomeCockpitSamples/>
             </Sample>
             <Sample name="CardDecisionBanner" state="판단할 카드 · 질문 · 막힘 사유 · 확인 항목"><CardDecisionBannerSamples/></Sample>

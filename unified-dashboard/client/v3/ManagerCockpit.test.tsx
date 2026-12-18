@@ -108,6 +108,8 @@ describe("ManagerCockpit", () => {
     const refButton = Array.from(view.container.querySelectorAll<HTMLButtonElement>("button"))
       .find(button => button.getAttribute("aria-label") === "#10 카드 참조 넣기")!;
     expect(refButton).toBeDefined();
+    expect(row.contains(refButton)).toBe(false);
+    expect(refButton.closest(".v3-cockpit-row-wrap")?.contains(row)).toBe(true);
     await act(async () => refButton.click());
     expect(onInsertRef).toHaveBeenCalledWith(10);
     expect(onOpenCard).toHaveBeenCalledTimes(1);
@@ -166,6 +168,14 @@ describe("ManagerCockpit", () => {
     await render({ cards: [] });
     expect(view.container.querySelector('[data-testid="cockpit-empty"]')).not.toBeNull();
     expect(view.container.querySelectorAll("section[data-section]")).toHaveLength(0);
+  });
+
+  it("hides the empty cockpit message when the dock is expanded", async () => {
+    await render({ cards: [], expanded: true });
+    expect(view.container.querySelector('[data-testid="cockpit-empty"]')).toBeNull();
+
+    await render({ cards: [], expanded: false });
+    expect(view.container.querySelector('[data-testid="cockpit-empty"]')).not.toBeNull();
   });
 
   it("shows loading and error states in the same content slot without an empty message", async () => {

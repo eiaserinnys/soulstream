@@ -34,7 +34,7 @@ export function CockpitCardRow({ card, folders, showFolderChip = false, onInsert
   const refButton = onInsertRef && card.number != null
     ? <DashboardIconCap appearance="bare" size="small" className="v3-cockpit-row-ref"
         label={t("cards.insertRef", { number: card.number })}
-        onClick={event => { event.stopPropagation(); onInsertRef(card.number!); }}>
+        onClick={() => onInsertRef(card.number!)}>
         <Hash className="h-4 w-4" aria-hidden="true" />
       </DashboardIconCap>
     : null;
@@ -54,8 +54,7 @@ export function CockpitCardRow({ card, folders, showFolderChip = false, onInsert
     </span>
     <span className="v3-cockpit-row-time"><time dateTime={timestamp}>{elapsed}</time></span>
     {!compact && situation ? <span className="v3-cockpit-row-l2">{situation}</span> : null}
-    {refButton}
   </div>;
   if (!refButton) return row;
-  return <div className="v3-cockpit-row-wrap">{row}</div>;
+  return <div className="v3-cockpit-row-wrap">{row}{refButton}</div>;
 }

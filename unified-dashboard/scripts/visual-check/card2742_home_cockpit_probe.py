@@ -67,6 +67,15 @@ STATUS_BAR = '[data-testid="cockpit-status-bar"]'
 SPLITTER = '[data-testid="home-splitter"]'
 COCKPIT_SCROLL = '[data-testid="cockpit-scroll"]'
 MOBILE_TABS = ".v3-mobile-tabs"
+COCKPIT_REF_ALLOW = (
+    {"rule": "overlap", "selector": ".v3-cockpit-row-wrap > .v3-cockpit-row",
+     "why": "의도한 덮음: 참조 단추를 행 안에 중첩하지 않고 행 오른쪽에 뜨는 형제로 둔 오버레이"},
+    {"rule": "row-mismatch", "selector": ".v3-cockpit-row-wrap > .v3-cockpit-row-ref",
+     "why": "참조 단추가 행 높이와 다른 크기의 형제 오버레이로 뜨는 의도된 모양"},
+)
+HOME_ALLOW = SKIN_ALLOW + COCKPIT_REF_ALLOW
+ERROR_HOME_ALLOW = ERROR_ALLOW + COCKPIT_REF_ALLOW
+COMPONENTS_HOME_ALLOW = COMPONENTS_ALLOW + COCKPIT_REF_ALLOW
 
 BUSY_NUMBERS = tuple(range(3101, 3117))
 FOLDER2_NUMBERS = (3106, 3107, 3108, 3114, 3115, 3116)
@@ -211,7 +220,7 @@ def long_pas_sessions() -> list[dict]:
 
 
 def make_long_cards() -> list[dict]:
-    prefix = "1,234,567,890 2026-12-18 12:34 · 1,024 · 99.9% "
+    prefix = "1,234,567,890 2026-12-18 12:34 / 1,024 / 99.9% "
     cards = make_busy_cards()
     for card in cards:
         card["title"] = prefix + LONG_TITLE
@@ -540,7 +549,7 @@ def assert_status_bar(page, *, connected, total, active, done, down=None, summar
     else:
         assert "끊긴 노드" not in attrs["text"], (where, attrs)
     if summary:
-        assert attrs["summary"] == f"진행 중 {active} · 최근 완료 {done}", (where, attrs)
+        assert attrs["summary"] == f"진행 중 {active} / 최근 완료 {done}", (where, attrs)
     else:
         assert attrs["summary"] is None, (where, attrs)
 
@@ -1496,7 +1505,7 @@ def mobile_cockpit(page, ctx):
     expect(restore).to_be_visible()
     expect(page.get_by_test_id("home-pas-dock").locator('[data-slot="chat-input-body"]')).to_be_visible()
     expect(page.get_by_test_id("home-pas-dock").get_by_text("첫째 PAS 세션의 응답입니다.")).to_be_hidden()
-    expect(page.locator('.v3-cockpit-row[data-card-id="desk-3103"] .v3-cockpit-row-ref')).to_be_visible()
+    expect(page.locator('.v3-cockpit-row-wrap:has(.v3-cockpit-row[data-card-id="desk-3103"]) .v3-cockpit-row-ref')).to_be_visible()
     expect(page.get_by_test_id("v3-session-panel")).to_be_hidden()
     layout = page.evaluate(MOBILE_LAYOUT_JS)
     assert layout["tabs"] and layout["dock"] and layout["planner"], layout
@@ -1510,7 +1519,7 @@ def mobile_cockpit(page, ctx):
     assert input_box and input_box["y"] >= layout["dock"]["top"] - 1 and input_box["y"] + input_box["height"] <= layout["dock"]["bottom"] + 1, input_box
     assert layout["home"]["top"] >= layout["toolbar"]["bottom"] - 1, layout
     assert layout["home"]["width"] <= ctx["width"] + 1, layout
-    ref_box = page.locator('.v3-cockpit-row[data-card-id="desk-3103"] .v3-cockpit-row-ref').bounding_box()
+    ref_box = page.locator('.v3-cockpit-row-wrap:has(.v3-cockpit-row[data-card-id="desk-3103"]) .v3-cockpit-row-ref').bounding_box()
     time_box = page.locator('.v3-cockpit-row[data-card-id="desk-3103"] .v3-cockpit-row-time').bounding_box()
     assert ref_box and ref_box["width"] >= 43.5 and ref_box["height"] >= 43.5, ref_box
     assert time_box and ref_box["x"] >= time_box["x"] + time_box["width"] - 1, (ref_box, time_box)
@@ -1706,33 +1715,33 @@ def scenario(probe):
     probe.context_options(
         locale="ko-KR", timezone_id="Asia/Seoul", reduced_motion="reduce", service_workers="block"
     )
-    probe.state("home-busy", home_busy, widths=[1440, 390], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("home-normal", home_normal, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("home-empty", home_empty, widths=[1440, 390], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("folder-click", folder_click, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("cockpit-loading", cockpit_loading, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("cockpit-error", cockpit_error, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
-    probe.state("cockpit-recovery", cockpit_recovery, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
-    probe.state("pas-loading", pas_loading, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("pas-error", pas_error, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
-    probe.state("pas-recovery", pas_recovery, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
-    probe.state("pas-empty", pas_empty, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("pas-last-session", pas_last_session, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("pas-menu", pas_menu, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("menu-escape", menu_escape, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("menu-switch", menu_switch, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("pas-collapse", pas_collapse, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("restore-focus", restore_focus, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("pas-expanded", pas_expanded, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("splitter", splitter_flow, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("ref-insert", ref_insert, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("workspace-focus", workspace_focus, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("keyboard-tab-esc", keyboard_tab_esc, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("narrow-long", narrow_long, widths=[390], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("mobile-cockpit", mobile_cockpit, widths=[390], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("mobile-pas", mobile_pas, widths=[390], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("resize", resize_flow, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
-    probe.state("components-sample", components_sample, widths=[1440, 390], themes=["dark"], allow=COMPONENTS_ALLOW)
+    probe.state("home-busy", home_busy, widths=[1440, 390], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("home-normal", home_normal, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("home-empty", home_empty, widths=[1440, 390], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("folder-click", folder_click, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("cockpit-loading", cockpit_loading, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("cockpit-error", cockpit_error, widths=[1440], themes=["dark"], allow=ERROR_HOME_ALLOW)
+    probe.state("cockpit-recovery", cockpit_recovery, widths=[1440], themes=["dark"], allow=ERROR_HOME_ALLOW)
+    probe.state("pas-loading", pas_loading, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("pas-error", pas_error, widths=[1440], themes=["dark"], allow=ERROR_HOME_ALLOW)
+    probe.state("pas-recovery", pas_recovery, widths=[1440], themes=["dark"], allow=ERROR_HOME_ALLOW)
+    probe.state("pas-empty", pas_empty, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("pas-last-session", pas_last_session, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("pas-menu", pas_menu, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("menu-escape", menu_escape, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("menu-switch", menu_switch, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("pas-collapse", pas_collapse, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("restore-focus", restore_focus, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("pas-expanded", pas_expanded, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("splitter", splitter_flow, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("ref-insert", ref_insert, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("workspace-focus", workspace_focus, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("keyboard-tab-esc", keyboard_tab_esc, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("narrow-long", narrow_long, widths=[390], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("mobile-cockpit", mobile_cockpit, widths=[390], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("mobile-pas", mobile_pas, widths=[390], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("resize", resize_flow, widths=[1440], themes=["dark"], allow=HOME_ALLOW)
+    probe.state("components-sample", components_sample, widths=[1440, 390], themes=["dark"], allow=COMPONENTS_HOME_ALLOW)
     probe.state("components-main", components_main, widths=[1440], themes=["dark"], allow=MAIN_COMPONENTS_ALLOW)
     probe.state("constellation-desktop", constellation_desktop, widths=[1440], themes=["dark"], allow=constellation_probe.exceptions("overview"))
     probe.state("constellation-mobile", constellation_mobile, widths=[390], themes=["dark"], allow=constellation_probe.exceptions("mobile"))

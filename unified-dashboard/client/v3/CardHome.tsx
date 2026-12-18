@@ -70,6 +70,7 @@ export function CardHome({
   const { t } = useTranslation();
   const rootRef = useRef<HTMLDivElement>(null);
   const draggingPointer = useRef<number | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const [split, setSplit] = useState(readSplit);
   const [dragging, setDragging] = useState(false);
   const [mode, setMode] = useState<HomePasDockMode>("default");
@@ -81,6 +82,8 @@ export function CardHome({
     } catch {
     }
   }, [split]);
+
+  useEffect(() => () => { dragCleanupRef.current?.(); }, []);
 
   const splitEnabled = mode === "default";
   const restore = useCallback(() => {
@@ -109,9 +112,11 @@ export function CardHome({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", cleanup);
       window.removeEventListener("pointercancel", cleanup);
+      dragCleanupRef.current = null;
       draggingPointer.current = null;
       setDragging(false);
     };
+    dragCleanupRef.current = cleanup;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", cleanup);
     window.addEventListener("pointercancel", cleanup);
@@ -122,8 +127,7 @@ export function CardHome({
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
       event.currentTarget.releasePointerCapture?.(event.pointerId);
     }
-    draggingPointer.current = null;
-    setDragging(false);
+    dragCleanupRef.current?.();
   }, []);
 
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
@@ -156,7 +160,7 @@ export function CardHome({
         {t("cards.homePas.segmentCockpit")}
       </button>
       <button type="button" className="v3-home-segment" data-testid="home-segment-pas"
-        aria-pressed={segment === "pas"} onClick={() => setSegment("pas")}>
+        aria-pressed={segment === "pas"} onClick={() => { if (mode === "collapsed") setMode("default"); setSegment("pas"); }}>
         {t("cards.homePas.segmentPas")}
       </button>
     </div>

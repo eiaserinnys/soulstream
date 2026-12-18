@@ -458,14 +458,14 @@
     "empty": "Nothing needs your attention right now.",
     "nodeStatus": "Nodes {{connected}}/{{total}}",
     "nodeDisconnected": "{{count}} nodes disconnected",
-    "cardSummary": "Active {{active}} · Recently done {{done}}",
+    "cardSummary": "Active {{active}} / Recently done {{done}}",
     "more": "+{{count}}",
     "collapse": "Collapse",
     "loadError": "Could not load the cockpit.",
     "inProgress": "Active {{count}}",
     "waiting": "Queued {{count}}",
     "separator": "Cockpit and PAS chat height",
-    "splitHint": "↑↓ resize · double-click to reset"
+    "splitHint": "↑↓ resize, double-click to reset"
   },
   "homePas": {
     "title": "PAS chat",

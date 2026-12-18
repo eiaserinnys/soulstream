@@ -411,33 +411,6 @@
   .v3-card-home[data-mseg="pas"] .v3-home-pas-body [data-slot="chat-composer-anchor"] {
     padding-top: var(--v3-space-3);
   }
-
-  .v3-card-home[data-pas="collapsed"] .v3-home-pas-body {
-    flex: none;
-    flex-direction: row;
-    align-items: center;
-    gap: var(--v3-space-2);
-    overflow: hidden;
-    padding: 0;
-  }
-
-  .v3-card-home[data-pas="collapsed"] .v3-home-pas-body > [data-slot="chat-root"] {
-    display: block;
-    flex: 1 1 0;
-    min-width: 0;
-    height: auto;
-    overflow: visible;
-    margin: 0;
-    padding: 0;
-  }
-
-  .v3-card-home[data-pas="collapsed"] .v3-home-pas-body > [data-slot="chat-root"] > :not([data-testid="chat-input"]) {
-    display: none;
-  }
-
-  .v3-card-home[data-pas="collapsed"] .v3-home-pas-body [data-slot="chat-composer-anchor"] {
-    padding-top: 0;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

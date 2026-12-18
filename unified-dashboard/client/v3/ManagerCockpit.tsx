@@ -138,7 +138,7 @@ export function ManagerCockpit({
             })}
           </div>
         </section> : null}
-        {!loading && !error && !hasAny ? <p className="v3-cockpit-empty" data-testid="cockpit-empty">{t("cards.cockpit.empty")}</p> : null}
+        {!expanded && !loading && !error && !hasAny ? <p className="v3-cockpit-empty" data-testid="cockpit-empty">{t("cards.cockpit.empty")}</p> : null}
       </div>}
   </section>;
 }

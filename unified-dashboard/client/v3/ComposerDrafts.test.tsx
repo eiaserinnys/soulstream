@@ -42,6 +42,10 @@ const rehydrate=async()=>{
   localStorage.setItem("soul-dashboard-storage",snapshot);
   await act(()=>useDashboardStore.persist.rehydrate());
 };
+it("keeps the default comment composer spacing",async()=>{
+  await render(<CardCommentInput kind="comment" cardId="a" pending={false} onSend={async()=>true}/>);
+  expect(container.querySelector('[data-testid="card-composer"]')!.classList.contains("pt-2")).toBe(true);
+});
 it("isolates card A/B drafts and restores both after remount and rehydration",async()=>{
   const send=vi.fn().mockResolvedValue(true);
   await render(<CardCommentInput kind="comment" cardId="a" pending={false} onSend={send}/>);await edit("A 초안");
