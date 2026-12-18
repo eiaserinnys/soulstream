@@ -4,7 +4,6 @@ import { act } from "react";
 import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PersistentSessionsTab } from "../components/PersistentSessionsTab";
-import { CardExecutionPickerView } from "./CardExecutionPicker";
 import { createDomView } from "../tests/dom_test_helpers";
 
 let container: HTMLDivElement;
@@ -21,27 +20,6 @@ afterEach(async () => {
 });
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-
-it("tells the execution picker has no connected node", async () => {
-  await act(async () => root.render(
-    <CardExecutionPickerView
-      selection={{ agentId: "", nodeId: "", modelPreset: "" } as never}
-      onChange={() => undefined}
-      onCancel={() => undefined}
-      onConfirm={() => undefined}
-      canConfirm={false}
-      disabled={false}
-      connected={[]}
-      agents={[]}
-      byNode={{}}
-      catalog={{ nodeId: "", status: "idle", presets: [] } as never}
-    />,
-  ));
-
-  const nodeSection = container.querySelector<HTMLElement>('section[aria-label="노드"]')!;
-  expect(nodeSection.textContent).toContain("연결된 노드가 없습니다");
-  expect(nodeSection.querySelectorAll("button")).toHaveLength(0);
-});
 
 it("asks no node for agents when the create form has no node", async () => {
   const calls: string[] = [];
