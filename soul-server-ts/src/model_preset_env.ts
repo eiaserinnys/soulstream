@@ -2,7 +2,12 @@ import { CLAUDE_OAUTH_TOKEN_ENV } from "./engine/claude_options.js";
 import type { ModelPresetSecretStore } from "./model_preset_secret_store.js";
 
 export const ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY";
+export const ANTHROPIC_AUTH_TOKEN_ENV = "ANTHROPIC_AUTH_TOKEN";
 export const ANTHROPIC_BASE_URL_ENV = "ANTHROPIC_BASE_URL";
+
+export function hasAnthropicAuthEnv(env: Record<string, string> | undefined): boolean {
+  return Boolean(env?.[ANTHROPIC_API_KEY_ENV] || env?.[ANTHROPIC_AUTH_TOKEN_ENV]);
+}
 
 const WHOLE_SECRET_REF = /^\{\{secret:([A-Za-z0-9][A-Za-z0-9._-]{0,63})\}\}$/;
 const CENTRAL_REF_MARKER = /\{\{(?:secret|env):/;
@@ -91,16 +96,23 @@ function validateAnthropicAuthBundle(
   env: Record<string, string>,
   sourceLabel: string,
 ): void {
-  const hasApiKey = ANTHROPIC_API_KEY_ENV in env;
-  const hasBaseUrl = ANTHROPIC_BASE_URL_ENV in env;
-  if (hasApiKey !== hasBaseUrl) {
+  const hasApiKey = Boolean(env[ANTHROPIC_API_KEY_ENV]);
+  const hasAuthToken = Boolean(env[ANTHROPIC_AUTH_TOKEN_ENV]);
+  if (hasApiKey && hasAuthToken) {
     throw new Error(
-      `${sourceLabel} env must set ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL together`,
+      `${sourceLabel} env cannot set ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN together`,
     );
   }
-  if (hasApiKey && CLAUDE_OAUTH_TOKEN_ENV in env) {
+  const hasAnthropicAuth = hasApiKey || hasAuthToken;
+  const hasBaseUrl = Boolean(env[ANTHROPIC_BASE_URL_ENV]);
+  if (hasAnthropicAuth !== hasBaseUrl) {
     throw new Error(
-      `${sourceLabel} env cannot mix ANTHROPIC_API_KEY with CLAUDE_CODE_OAUTH_TOKEN`,
+      `${sourceLabel} env must set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL together`,
+    );
+  }
+  if (hasAnthropicAuth && CLAUDE_OAUTH_TOKEN_ENV in env) {
+    throw new Error(
+      `${sourceLabel} env cannot mix ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN with CLAUDE_CODE_OAUTH_TOKEN`,
     );
   }
 }

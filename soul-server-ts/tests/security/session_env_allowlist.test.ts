@@ -27,6 +27,7 @@ describe("restricted base env allowlist", () => {
       "SSL_CERT_DIR",
       "NODE_EXTRA_CA_CERTS",
       "PLAYWRIGHT_BROWSERS_PATH",
+      "ANTHROPIC_DEFAULT_FABLE_MODEL",
       "ANTHROPIC_API_KEY",
       "CODEX_HOME",
       "SOULSTREAM_NODE_ID",

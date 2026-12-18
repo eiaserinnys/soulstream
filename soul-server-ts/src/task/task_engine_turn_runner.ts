@@ -17,7 +17,7 @@ import {
 import type { RunnerCommandDispatcher } from "../runner/runner_command_dispatcher.js";
 import type { TaskRunnerRuntime } from "../runner/task_runner_runtime.js";
 import {
-  ANTHROPIC_API_KEY_ENV,
+  hasAnthropicAuthEnv,
   resolveModelPresetEnv,
 } from "../model_preset_env.js";
 import type { ModelCatalog } from "../model_catalog.js";
@@ -121,7 +121,7 @@ export class TaskEngineTurnRunner {
             ...(profileEnv ?? {}),
             ...(!claudeAccountPoolTarget
               && task.oauthToken
-              && !(ANTHROPIC_API_KEY_ENV in (profileEnv ?? {}))
+              && !hasAnthropicAuthEnv(profileEnv)
               ? { [CLAUDE_OAUTH_TOKEN_ENV]: task.oauthToken }
               : {}),
           }
