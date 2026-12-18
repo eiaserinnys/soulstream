@@ -401,6 +401,15 @@
     "title": "卡片列表",
     "archived": "归档与已处理"
   },
+  "decision": {
+    "aria": "判断摘要",
+    "what": "需要判断",
+    "context": "背景与阻塞原因",
+    "checks": "检查项",
+    "checksValue": "已确认 {{confirmed}} / {{total}}",
+    "unseen": "未确认"
+  },
+  "insertRef": "插入卡片引用 #{{number}}",
   "intermediateWorkCount": "中间工作 {{count}}项",
   "earlierWorkCount": "之前的工作 {{count}}项",
   "openNamedSession": "打开{{name}}的会话",

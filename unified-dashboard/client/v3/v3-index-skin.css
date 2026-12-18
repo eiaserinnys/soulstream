@@ -208,3 +208,23 @@ html[data-design="index"] .liquid-glass-webgl-canvas,
 html[data-design="index"] [data-liquid-glass-webgl-provider="true"] {
   display: none !important;
 }
+
+html[data-design="index"] .v3-card-rail--panel .v3-card-rail-head {
+  border-bottom: var(--cst-line) solid var(--cst-rule);
+}
+
+html[data-design="index"] .v3-card-rail-row[aria-current="true"] {
+  border-inline-start: var(--cst-line-strong) solid var(--cst-accent);
+  background: var(--cst-accent-soft);
+}
+
+html[data-design="index"] .v3-card-decision {
+  border: var(--cst-line) solid var(--cst-rule);
+  border-inline-start: var(--cst-line-strong) solid var(--v3-decision-tone, var(--cst-accent));
+  border-radius: 0;
+  background: color-mix(in srgb, var(--v3-decision-tone, var(--cst-accent)) 7%, var(--cst-chrome-solid));
+}
+
+html[data-design="index"] .v3-card-decision :is(.v3-card-decision-checks, .v3-card-decision-caveats) {
+  font-variant-numeric: tabular-nums;
+}

@@ -401,6 +401,15 @@
     "title": "Card list",
     "archived": "Archived and handled"
   },
+  "decision": {
+    "aria": "Decision summary",
+    "what": "To decide",
+    "context": "Context and blocker",
+    "checks": "Check items",
+    "checksValue": "Confirmed {{confirmed}} / {{total}}",
+    "unseen": "Not seen"
+  },
+  "insertRef": "Insert card reference #{{number}}",
   "intermediateWorkCount": "{{count}} intermediate activities",
   "earlierWorkCount": "{{count}} earlier activities",
   "openNamedSession": "Open {{name}} session",

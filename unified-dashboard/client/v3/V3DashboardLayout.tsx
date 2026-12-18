@@ -9,6 +9,8 @@ import { SessionMenuProvider } from "./SessionMenuProvider";
 import { DashboardCardDesk } from "./DashboardCardDesk";
 import type { CardSessionSelection } from "./CardSessionHistory";
 import { useCardNavigation } from "./card-navigation";
+import { useCardDeskList } from "./use-card-desk-list";
+import type { CardListControl } from "./CardRail";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { CatalogState } from "@shared/types";
@@ -89,6 +91,7 @@ function V3DashboardContent() {
   const api = useMemo(() => createPageApiClient(), []);
   const dataDependencies = useMemo(() => createPlannerDataDependencies(), []);
   const { user, refreshAuthStatus, isLoading: authLoading, isAuthenticated } = useAuth();
+  const desk = useCardDeskList(user?.email, cardNavigation.cardId, cardNavigation.open);
   const showPlanner = user?.isAdmin === true;
   const projectSelection = useProjectFolderController(showPlanner);
   const { resolution, selectedFolderId, selectedProject, clearProject } = projectSelection;
@@ -194,6 +197,18 @@ function V3DashboardContent() {
     if (fromNotice) focusMain();
   }, [cardNavigation.cardId, cardNavigation.close, cardNavigation.initialSessionId, focusMain, noticeOpen.consumeReturnTab, noticeOpen.takeNoticeClose, selectedFolderId]);
   const catalog = useDashboardCatalog();
+  const deskCardList = useMemo<CardListControl>(() => ({
+    cards: desk.membership.cards,
+    unreadIds: desk.unreadIds,
+    selectedCardId: cardNavigation.cardId ?? "",
+    folders: catalog?.folders ?? [],
+    loading: desk.membership.loading,
+    error: desk.membership.error,
+    onRetry: desk.membership.retry,
+    onOpenCard: desk.openCard,
+    onMarkSeen: desk.markSeen,
+    onMarkAllSeen: desk.markAllSeen,
+  }), [cardNavigation.cardId, catalog?.folders, desk]);
   const catalogSessions = catalog?.sessionList ?? [];
   useEffect(() => {
     setAcknowledgedReviewIds((current) => {
@@ -673,7 +688,6 @@ function V3DashboardContent() {
     patchPlannerFolder,
     refreshFolder,
   });
-  const { sessions: panelSessions } = sessionPanel;
   const shellStyle = {
     "--v3-card-gap": `${V3_CARD_GAP_PX}px`,
     "--v3-panel-gap": `${V3_PANEL_GAP_PX}px`,
@@ -828,9 +842,10 @@ function V3DashboardContent() {
       <div className="v3-session-panel-resize" data-testid="v3-session-panel-resize-handle" aria-hidden="true">
         <DragHandle onDrag={resizeSessionPanel} widthPx={V3_PANEL_GAP_PX} />
       </div>
-      <V3SessionPanel ref={sessionPanel.panelRef} sessions={panelSessions} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} activeSessionId={activeSessionKey} acknowledgedReviewIds={acknowledgedReviewIds}
-        onOpenSession={(session) => noticeOpen.trackLookup(() => sessionPanel.openFeedSession(session), panelRow(session))} onAcknowledged={acknowledgeReview} />
-      {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession} onExpandSession={session=>{cardNavigation.close();openSession(session);setFocusExpandedChat(true);}}
+      <V3SessionPanel ref={sessionPanel.panelRef} cards={deskCardList.cards} folders={deskCardList.folders ?? []} loading={deskCardList.loading} error={deskCardList.error}
+        unreadIds={deskCardList.unreadIds} selectedCardId={cardNavigation.cardId} onOpenCard={deskCardList.onOpenCard} onRetry={deskCardList.onRetry}
+        onMarkSeen={deskCardList.onMarkSeen} onMarkAllSeen={deskCardList.onMarkAllSeen} />
+      {cardNavigation.cardId ? <DashboardCardDesk cardId={cardNavigation.cardId} initialSessionId={cardNavigation.initialSessionId} folders={catalog?.folders??[]} cardList={deskCardList} onClose={closeCardWorkspace} onCloseChat={() => setMobileTab("today")} onOpenSession={openSession} onExpandSession={session=>{cardNavigation.close();openSession(session);setFocusExpandedChat(true);}}
         mobileMode={mobileMode} mobileTab={mobileTab} activeSession={chatOpen?activeSession:undefined}
         chatInputDisabled={chatInputDisabled} fileUploadUrl={fileUploadUrl} historyEnabled={historyEnabled}
         sessionStreamActive={detailActive} sessionConnectionStatus={sessionConnectionStatus} reconnectSession={reconnectSession} onAcknowledgedReview={acknowledgeReview}/> : null}

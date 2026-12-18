@@ -35,7 +35,7 @@ import { PersistentDefaultsSettingsReviewSample } from "./PersistentDefaultsSett
 import { ArchiveStorageReviewSample } from "./ArchiveStorageReviewSample";
 import { SummarySettingsReviewSample } from "./SummarySettingsReviewSample";
 import { LoginSettingsReviewSample } from "./LoginSettingsReviewSample";
-import { CardBoardSamples } from "./CardBoardSamples";
+import { CardBoardSamples, CardDecisionBannerSamples } from "./CardBoardSamples";
 import { ChronicleNowSamples } from "./CardChronicleNowSamples";
 import { ChronicleStreamSamples } from "./chronicle/stream/chronicle-stream-samples";
 import { MobilePlannerTabsReviewSample } from "./MobilePlannerTabsReviewSample";
@@ -78,6 +78,7 @@ import { AgentLoginSheetReviewSamples, AntigravityBackendReviewSamples, CodingAg
 import { UsageShareRow } from "../components/usage-stats/UsageShareRow";
 import "../components/usage-stats/usage-stats.css";
 import { IndexSkinReviewSample } from "../components/review/IndexSkinReviewSample";
+import { useIndexDesignAttributes } from "./v3-dashboard-styles";
 
 const sections = [
   { id: "board", title: "카드 보드", icon: LayoutDashboard },
@@ -105,6 +106,17 @@ const assignedCardPreview = formatAssignedCardContextSnapshot({
     latestReportAt: "2026-10-02T00:40:00.000Z",
   }],
 }, createI18n("ko").t, "ko");
+
+function Card2742RightPanelReviewSample() {
+  useIndexDesignAttributes();
+  return <div className="v3-detail-pane v3-detail-pane--inline" data-testid="card2742-review-page">
+    <section className="v3-detail-section">
+      <div className="v3-detail-section-head"><h3>오른쪽 패널 정본 카드 목록과 판단 배너</h3></div>
+      <div data-testid="card-decision-banner-samples-wrap"><CardDecisionBannerSamples /></div>
+      <CardRailSamples />
+    </section>
+  </div>;
+}
 
 function Sample({ name, state, children }: { name: string; state: string; children: ReactNode }) {
   return <div className="v3-components-sample" data-component={name}>
@@ -188,6 +200,7 @@ export function ComponentsReviewPage() {
     </section>
   </div>;
   if (sampleParams.get('sample') === 'system-card-now') return <div className="v3-detail-pane v3-detail-pane--inline"><CardBoardSamples systemNow /></div>;
+  if (sampleParams.get('sample') === 'card2742-right-panel') return <Card2742RightPanelReviewSample />;
   if (sampleParams.get('sample') === 'git-repos') return <div className="v3-detail-pane v3-detail-pane--inline"><GitReposTabReviewSample scene={sampleParams.get('scene')} delayMs={Number(sampleParams.get('delay') ?? 0)} /></div>;
   if (sampleParams.get('sample') === 'mcp') return <McpReviewSample />;
   if (sampleParams.get('sample') === 'session-files-folder') return <SessionFilesFolderReviewSample/>;
@@ -239,6 +252,7 @@ export function ComponentsReviewPage() {
             <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
             <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
             <CardBoardSamples/>
+            <Sample name="CardDecisionBanner" state="판단할 카드 · 질문 · 막힘 사유 · 확인 항목"><CardDecisionBannerSamples/></Sample>
             <Sample name="ChronicleNow" state="실행 · 세션 없음 · 내 차례 · 긴 문구"><ChronicleNowSamples/></Sample>
             <Sample name="CardCheckItems / CardNotes" state="실제 항목 상태 · 확인함 묶음 · 노트 접기">
               <CardCheckItemsSamples/>

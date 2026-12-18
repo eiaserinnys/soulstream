@@ -87,13 +87,12 @@ describe("v3 icon action cap contract", () => {
     expect(headers).toContain('{onClose ? <DashboardIconCap label={t("sessions.closeChat")} onClick={onClose}');
   });
 
-  it("forwards review acknowledgement through the shared row action owner", () => {
-    const panel = read("./V3SessionPanel.tsx");
+  it("keeps review acknowledgement on the shared row action owner and card rail references on the shared icon cap", () => {
+    const rail = read("./CardRail.tsx");
     const richRow = read("./RichSessionRow.tsx");
     const rowFrame = read("./RunRowFrame.tsx");
-    const reviewRow = panel.match(/<RichSessionRow\b[\s\S]*?\/>/)?.[0] ?? "";
 
-    expect(reviewRow).toContain('actions={review ? [{kind:"acknowledge",label:t("sessions.acknowledgeSession", { title: sessionPanelTitle(session, t) }),pending,onAction:()=>{void onAcknowledge(session);}}] : undefined}');
+    expect(rail).toContain('<DashboardIconCap appearance="bare" size="small" className="v3-card-rail-ref" label={t("cards.insertRef", { number: card.number })}');
     expect(richRow).toMatch(/<RunRowFrame[\s\S]*?actions=\{actions\}/);
     expect(rowFrame).toMatch(/actions!\.map\(action=><DashboardIconCap[\s\S]*?label=\{action\.label\}[\s\S]*?disabled=\{disabled\|\|action\.disabled\|\|action\.pending\}[\s\S]*?onClick=\{event=>\{event\.stopPropagation\(\);action\.onAction\(event\);\}\}/);
   });

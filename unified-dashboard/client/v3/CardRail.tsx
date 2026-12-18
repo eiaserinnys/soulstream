@@ -1,12 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, DashboardIconCap, DisclosureActionIcon, ProfileAvatar, StatusChip, useAgentPortraitUrlResolver, useGlassSurface } from "@seosoyoung/soul-ui";
+import { Button, DashboardIconCap, DisclosureActionIcon, FrameLoading, ProfileAvatar, StatusChip, useAgentPortraitUrlResolver, useGlassSurface, type CatalogFolder } from "@seosoyoung/soul-ui";
 import { ScrollArea } from "@seosoyoung/soul-ui/components/ui/scroll-area";
-import { cardStatusLabel, cardStatusTone } from "@seosoyoung/soul-ui/cards/card-display";
+import { cardElapsed, cardStatusLabel, cardStatusTone } from "@seosoyoung/soul-ui/cards/card-display";
 import { cardNowText } from "@seosoyoung/soul-ui/cards/card-now-text";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
-import { CheckCheck, ListTodo } from "lucide-react";
+import { CheckCheck, Hash, ListTodo } from "lucide-react";
 import { formatSnoozeTime } from "./CardDecideSnooze";
+import { CardProgressSummary } from "./CardProgressSummary";
+import { V3ErrorNotice } from "./V3ErrorNotice";
+import { summarizeCardItems } from "./card-item-summary";
 import { groupCardRail, TASK_STATUSES, type CardRailGroupKey } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 import "./v3-persistent-task-list.css";
 import "./v3-card-rail.css";
@@ -16,12 +19,15 @@ export interface CardListControl {
   cards: readonly CardRow[];
   unreadIds: ReadonlySet<string>;
   selectedCardId: string;
+  folders?: readonly CatalogFolder[];
+  loading?: boolean;
   error?: string | null;
   onRetry?(): void;
   onHoverCard?(id: string | null): void;
   onOpenCard(cardId: string): void;
   onMarkSeen(cardId: string): void;
   onMarkAllSeen(): void;
+  onInsertCardRef?(cardNumber: number): void;
 }
 
 const COLUMN_QUERY = "(min-width: 820px)";
@@ -55,7 +61,28 @@ export function readCollapsed(): CardRailGroupKey[] {
   return ["todo", "archived"];
 }
 
-export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onHoverCard, onOpenCard, onMarkAllSeen, surface = "column", inert, headless = false, statusMark }: CardListControl & { surface?: "column" | "drawer"; inert?:boolean; headless?: boolean; statusMark?: (card: CardRow) => string }) {
+export function CardRail({
+  cards,
+  unreadIds,
+  selectedCardId,
+  folders,
+  loading = false,
+  error,
+  onRetry,
+  onHoverCard,
+  onOpenCard,
+  onMarkAllSeen,
+  onInsertCardRef,
+  surface = "column",
+  inert,
+  headless = false,
+  statusMark,
+}: CardListControl & {
+  surface?: "column" | "drawer" | "panel";
+  inert?: boolean;
+  headless?: boolean;
+  statusMark?: (card: CardRow) => string;
+}) {
   const { t, i18n } = useTranslation();
   const root = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -63,6 +90,8 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onH
   const previousSelection = useRef(selectedCardId);
   const previousGroup = useRef<CardRailGroupKey | null>(null);
   const column = surface === "column";
+  const drawer = surface === "drawer";
+  const panel = surface === "panel";
   const webglActive = useGlassSurface(root, { enabled: column });
   const [collapsed, setCollapsed] = useState(readCollapsed);
   useEffect(() => {
@@ -73,7 +102,7 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onH
   const rowPending = useRef(false);
   const [, setRenderedRows] = useState(0);
   const onRowsRendered = () => {
-    if (!column && document.activeElement === document.body) viewport.current?.querySelector<HTMLElement>(CURRENT_ROW)?.focus({ preventScroll: true });
+    if (drawer && document.activeElement === document.body) viewport.current?.querySelector<HTMLElement>(CURRENT_ROW)?.focus({ preventScroll: true });
     setRenderedRows(count => count + 1);
   };
   useLayoutEffect(() => {
@@ -111,7 +140,7 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onH
       if (bounds.top < view.top + topInset) area.scrollTop += bounds.top - view.top - topInset;
       else if (bounds.bottom > view.bottom - listEnd) area.scrollTop += bounds.bottom - view.bottom + listEnd;
       revealed.current = selectedCardId;
-      if (!column && rowPending.current && root.current?.contains(document.activeElement)) row.focus({ preventScroll: true });
+      if (drawer && rowPending.current && root.current?.contains(document.activeElement)) row.focus({ preventScroll: true });
       rowPending.current = false;
     });
     return () => cancelAnimationFrame(frame);
@@ -124,7 +153,12 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onH
     if (document.activeElement === document.body) focusCardRail(groups);
   });
   const numbers = new Intl.NumberFormat(i18n.language);
-  return <section ref={root} inert={inert||undefined} className={column ? "v3-card-rail border border-glass-border glass-strong glass-chrome lg-rim" : "v3-card-rail v3-card-rail--drawer border border-glass-border"}
+  return <section ref={root} inert={inert || undefined}
+    className={column
+      ? "v3-card-rail border border-glass-border glass-strong glass-chrome lg-rim"
+      : panel
+        ? "v3-card-rail v3-card-rail--panel"
+        : "v3-card-rail v3-card-rail--drawer border border-glass-border"}
     data-liquid-glass-webgl={webglActive ? "true" : undefined} data-testid="v3-card-rail" aria-label={t("cards.rail.title")}>
     {!headless && <div className="v3-card-rail-head">
       <h2>{t("cards.rail.title")}</h2>
@@ -134,9 +168,15 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onH
     </div>}
     <ScrollArea className="v3-card-rail-scroll" viewportRef={viewport}>
       <div className="v3-card-rail-groups">
-        {error ? <div className="v3-persistent-task-list-error" role="alert">
-          <span className="v3-card-error">{t("persistent.tasks.loadError")}</span>
-          {onRetry ? <Button size="sm" variant="outline" className="v3-persistent-task-paper-button" onClick={() => { retried.current = true; revealed.current = null; onRetry(); }}>{t("persistent.retry")}</Button> : null}
+        {error ? <div className="v3-card-rail-loading">
+          <V3ErrorNotice
+            message={t("cards.loadCardsError")}
+            detail={error}
+            onRetry={onRetry ? () => { retried.current = true; revealed.current = null; onRetry(); } : undefined}
+            retryLabel={t("cards.reload")}
+          />
+        </div> : loading ? <div className="v3-card-rail-loading">
+          <FrameLoading inline label={t("cards.loadingCards")} />
         </div> : groupCardRail(cards).map(group => {
           const expanded = !collapsed.includes(group.key);
           const label = group.key === "archived" ? t("cards.rail.archived") : t(`persistent.thread.status.${group.key}`);
@@ -148,7 +188,8 @@ export function CardRail({ cards, unreadIds, selectedCardId, error, onRetry, onH
             {expanded ? <VirtualRows items={group.cards} itemKey={card => card.id} virtualClassName="v3-card-rail-group"
               revealIndex={group.cards.findIndex(card => card.id === selectedCardId)} onRendered={onRowsRendered}>
               {card => <CardRailRow card={card} selected={card.id === selectedCardId} unread={unreadIds.has(card.id)}
-                onHoverCard={onHoverCard} dimmed={group.key === "archived"} onOpen={() => onOpenCard(card.id)} markState={statusMark?.(card)} />}
+                folders={folders} onInsertCardRef={onInsertCardRef} onHoverCard={onHoverCard} dimmed={group.key === "archived"}
+                onOpen={() => onOpenCard(card.id)} markState={statusMark?.(card)} />}
             </VirtualRows> : null}
           </section>;
         })}
@@ -164,7 +205,27 @@ export function cardRailSituation(card: CardRow, t: ReturnType<typeof useTransla
   return !card.now ? "" : card.now.turn === "user" && card.now.ask?.trim() ? card.now.ask : cardNowText(card.now, t);
 }
 
-function CardRailRow({ card, selected, unread, dimmed, onOpen, markState, onHoverCard }: { onHoverCard?: CardListControl["onHoverCard"]; card: CardRow; selected: boolean; unread: boolean; dimmed: boolean; onOpen(): void; markState?: string }) {
+function CardRailRow({
+  card,
+  selected,
+  unread,
+  dimmed,
+  folders,
+  onOpen,
+  onInsertCardRef,
+  markState,
+  onHoverCard,
+}: {
+  onHoverCard?: CardListControl["onHoverCard"];
+  card: CardRow;
+  selected: boolean;
+  unread: boolean;
+  dimmed: boolean;
+  folders?: readonly CatalogFolder[];
+  onOpen(): void;
+  onInsertCardRef?: CardListControl["onInsertCardRef"];
+  markState?: string;
+}) {
   const { t, i18n } = useTranslation();
   const unreadId = useId();
   const resolvePortrait = useAgentPortraitUrlResolver();
@@ -172,7 +233,25 @@ function CardRailRow({ card, selected, unread, dimmed, onOpen, markState, onHove
   const node = card.assigneeAgent?.nodeId ?? card.nodeId;
   const model = card.assigneeAgent?.modelLabel ?? card.modelPreset;
   const situation = cardRailSituation(card, t, i18n.language);
-  return <button type="button" className="v3-card-rail-row outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+  const folder = card.folderId ? folders?.find(item => item.id === card.folderId)?.name.trim() || null : null;
+  const timestamp = card.statusChangedAt ?? card.updatedAt;
+  const elapsed = cardElapsed(timestamp, t);
+  const summary = summarizeCardItems(card.items);
+  const itemCount = summary.activeCount + summary.confirmedCount;
+  const blocked = card.status === "blocked";
+  const statusLabel = cardStatusLabel(card, t);
+  const refButton = onInsertCardRef && card.number != null
+    ? <DashboardIconCap appearance="bare" size="small" className="v3-card-rail-ref" label={t("cards.insertRef", { number: card.number })} onClick={event => { event.stopPropagation(); onInsertCardRef(card.number!); }}>
+      <Hash className="h-4 w-4" aria-hidden="true" />
+    </DashboardIconCap>
+    : null;
+  const row = <div role="button" tabIndex={0} style={{ userSelect: "none" }} className="v3-card-rail-row outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    onKeyDown={event => {
+      if (event.target !== event.currentTarget) return;
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      onOpen();
+    }}
     onMouseEnter={() => onHoverCard?.(card.id)} onMouseLeave={() => onHoverCard?.(null)}
     data-card-id={card.id} data-dimmed={dimmed ? "true" : undefined} aria-current={selected ? "true" : undefined} aria-label={t("cards.openNamedCard", { title: card.title })} aria-describedby={unread ? unreadId : undefined} onClick={onOpen}>
     <span className="v3-card-rail-avatar">
@@ -180,17 +259,44 @@ function CardRailRow({ card, selected, unread, dimmed, onOpen, markState, onHove
       {unread ? <span id={unreadId} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")} /> : null}
     </span>
     <span className="v3-card-rail-text">
-      <span className="v3-card-rail-heading">
-        {card.number == null ? null : <span className="v3-card-rail-number">#{card.number}</span>}
-        {markState
-          ? <span className={`mark is-${markState}`} role="img" aria-label={cardStatusLabel(card, t)} title={cardStatusLabel(card, t)} />
-          : <StatusChip label={cardStatusLabel(card, t)} tone={cardStatusTone(card)} />}
-        <span className="v3-card-rail-title">{card.title}</span>
-      </span>
-      <span className="v3-card-rail-now">{situation}</span>
-      {node || model ? <span className="v3-card-rail-chips">{node ? <StatusChip label={node} /> : null}{model ? <StatusChip label={model} /> : null}</span> : null}
+      {markState ? <>
+        <span className="v3-card-rail-heading">
+          {card.number == null ? null : <span className="v3-card-rail-number">#{card.number}</span>}
+          <span className={`mark is-${markState}`} role="img" aria-label={statusLabel} title={statusLabel} />
+          <span className="v3-card-rail-title">{card.title}</span>
+        </span>
+        <span className="v3-card-rail-now">
+          {situation ? <span className="v3-card-rail-now-text">{situation}</span> : null}
+        </span>
+        <span className="v3-card-rail-meta">
+          {folder ? <span className="v3-card-rail-folder" title={folder}>{folder}</span> : null}
+          <span className="v3-card-rail-time"><time dateTime={timestamp}>{elapsed}</time></span>
+          {itemCount > 0 ? <span className="v3-card-rail-progress"><CardProgressSummary summary={summary} /></span> : null}
+        </span>
+      </> : <>
+        <span className="v3-card-rail-heading">
+          {card.number == null ? null : <span className="v3-card-rail-number">#{card.number}</span>}
+          <span className="v3-card-rail-title">{card.title}</span>
+          <span className="v3-card-rail-time"><time dateTime={timestamp}>{elapsed}</time></span>
+        </span>
+        <span className="v3-card-rail-now">
+          <StatusChip label={statusLabel} tone={cardStatusTone(card)} data-blocked-reason={blocked ? card.blockedKind ?? "blocked" : undefined} />
+          {situation ? <span className="v3-card-rail-now-text">{situation}</span> : null}
+        </span>
+        {folder || node || model || itemCount > 0 ? <span className="v3-card-rail-meta">
+          {folder || node || model ? <span className="v3-card-rail-meta-text">
+            {folder ? <span className="v3-card-rail-folder" title={folder}>{folder}</span> : null}
+            {node ? <span className="v3-card-rail-node">{node}</span> : null}
+            {model ? <span className="v3-card-rail-model">{model}</span> : null}
+          </span> : null}
+          {itemCount > 0 ? <span className="v3-card-rail-progress"><CardProgressSummary summary={summary} /></span> : null}
+        </span> : null}
+      </>}
     </span>
-  </button>;
+    {refButton}
+  </div>;
+  if (!refButton) return row;
+  return <div className="v3-card-rail-row-wrap">{row}</div>;
 }
 
 export function CardRailToggle({ unread, expanded, onOpen }: { unread: boolean; expanded: boolean; onOpen(): void }) {
