@@ -168,18 +168,67 @@ MEASURE_JS = """(selector) => {
     textOverflow: getComputedStyle(el).textOverflow,
     whiteSpace: getComputedStyle(el).whiteSpace,
   }));
+  const rectOf = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height};
+  };
+  const lineOf = (el) => {
+    if (!el) return null;
+    const style = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return {
+      box: rectOf(el),
+      height: Math.round(r.height * 10) / 10,
+      lineHeight: parseFloat(style.lineHeight) || parseFloat(style.fontSize),
+      fontSize: parseFloat(style.fontSize),
+      text: (el.textContent || '').trim().slice(0, 120),
+    };
+  };
   const rows = [...root.querySelectorAll('.v3-card-rail-row')].map(row => {
     const r = row.getBoundingClientRect();
     const title = row.querySelector('.v3-card-rail-title');
     const time = row.querySelector('.v3-card-rail-time time');
+    const heading = row.querySelector('.v3-card-rail-heading');
+    const nowLine = row.querySelector('.v3-card-rail-now');
+    const metaLine = row.querySelector('.v3-card-rail-meta');
+    const progress = row.querySelector('.v3-card-rail-progress');
+    const chip = row.querySelector('.v3-card-rail-now [data-slot="status-chip"]');
     const titleStyle = title ? getComputedStyle(title) : null;
     const timeStyle = time ? getComputedStyle(time) : null;
+    let firstWord = null;
+    if (title && title.firstChild && title.firstChild.nodeType === Node.TEXT_NODE) {
+      const match = /^\s*\S+/.exec(title.firstChild.data);
+      if (match) {
+        const leading = match[0].length - match[0].trimStart().length;
+        const token = match[0].trim();
+        const range = document.createRange();
+        range.setStart(title.firstChild, match.index + leading);
+        range.setEnd(title.firstChild, match.index + leading + token.length);
+        const rr = range.getBoundingClientRect();
+        firstWord = {text: token, left: rr.left, right: rr.right, top: rr.top, bottom: rr.bottom, width: rr.width, height: rr.height};
+      }
+    }
+    let progressLines = null;
+    if (progress) {
+      const target = progress.querySelector('.v3-card-progress-count') || progress;
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      const rects = [...range.getClientRects()].filter(item => item.width > 0 && item.height > 0);
+      progressLines = new Set(rects.map(item => Math.round(item.top))).size;
+    }
     return {
       id: row.getAttribute('data-card-id'),
       width: Math.round(r.width * 10) / 10,
       height: Math.round(r.height * 10) / 10,
       scrollWidth: row.scrollWidth,
       clientWidth: row.clientWidth,
+      rect: rectOf(row),
+      heading: lineOf(heading),
+      now: lineOf(nowLine),
+      meta: lineOf(metaLine),
+      chip: chip ? chip.textContent.trim() : null,
+      metaText: metaLine ? metaLine.textContent.trim() : null,
       title: title ? {
         text: title.textContent,
         scrollWidth: title.scrollWidth,
@@ -187,14 +236,19 @@ MEASURE_JS = """(selector) => {
         whiteSpace: titleStyle.whiteSpace,
         textOverflow: titleStyle.textOverflow,
         fontSize: titleStyle.fontSize,
+        lineHeight: parseFloat(titleStyle.lineHeight) || parseFloat(titleStyle.fontSize),
         height: Math.round(title.getBoundingClientRect().height * 10) / 10,
+        rect: rectOf(title),
+        firstWord,
       } : null,
       time: time ? {
         text: time.textContent,
         whiteSpace: timeStyle.whiteSpace,
         fontVariantNumeric: timeStyle.fontVariantNumeric,
         rects: [...time.getClientRects()].length,
+        rect: rectOf(time),
       } : null,
+      progress: progress ? {box: rectOf(progress), text: progress.textContent.trim(), lines: progressLines} : null,
     };
   });
   const tokenBreaks = [];
@@ -265,6 +319,157 @@ def assert_layout_clean(seen: dict, where: str, *, min_font: float = 13) -> None
         if row["time"]:
             assert row["time"]["whiteSpace"] == "nowrap", (where, "시간 줄바꿈 설정", row)
             assert "tabular-nums" in row["time"]["fontVariantNumeric"], (where, "시간 숫자 정렬", row)
+            assert row["time"]["rects"] == 1, (where, "시간 줄 수", row["time"])
+        if row["progress"]:
+            assert row["progress"]["lines"] == 1, (where, "진행 요약 줄바꿈", row["progress"])
+
+
+def assert_three_line_rows(seen: dict, where: str, *, ids=None) -> None:
+    rows = [row for row in seen["rows"] if ids is None or row["id"] in ids]
+    assert rows, (where, "3줄 검사할 행 없음")
+    for row in rows:
+        heading, now_line, meta = row["heading"], row["now"], row["meta"]
+        assert heading and now_line and meta, (where, "3줄 구조 누락", row["id"], row)
+        assert heading["box"]["bottom"] <= now_line["box"]["top"] + 1, (where, "머리·지금 겹침", row["id"], row)
+        assert now_line["box"]["bottom"] <= meta["box"]["top"] + 1, (where, "지금·메타 겹침", row["id"], row)
+        for name, part in (("heading", heading), ("now", now_line), ("meta", meta)):
+            assert part["height"] <= part["lineHeight"] * 1.6 + 0.5, (where, f"{name} 줄 높이", row["id"], part)
+        assert 70 <= row["height"] <= 102, (where, "3줄 행 높이", row["id"], row["height"])
+
+
+LAYOUT_JS = """(selector) => {
+  const root = document.querySelector(selector);
+  if (!root) return null;
+  const box = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height};
+  };
+  const head = root.querySelector('.v3-card-rail-head');
+  const h2 = root.querySelector('.v3-card-rail-head > h2');
+  const markAll = root.querySelector('.v3-card-rail-head button');
+  const groupsEl = root.querySelector('.v3-card-rail-groups');
+  const outer = groupsEl ? [...groupsEl.children].filter(child => child.classList.contains('v3-card-rail-group')) : [];
+  const groupHead = outer.map(group => group.querySelector('.v3-card-rail-group-head')).find(Boolean) ?? null;
+  const label = groupHead?.querySelector('span') ?? null;
+  const chevron = groupHead?.querySelector('svg') ?? null;
+  const firstRow = root.querySelector('.v3-card-rail-row');
+  let rowGap = null;
+  for (const group of outer) {
+    const rows = [...group.querySelectorAll('.v3-card-rail-row')];
+    if (rows.length >= 2) {
+      rowGap = rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().bottom;
+      break;
+    }
+  }
+  let groupGap = null;
+  for (let index = 0; index + 1 < outer.length; index += 1) {
+    const gap = outer[index + 1].getBoundingClientRect().top - outer[index].getBoundingClientRect().bottom;
+    groupGap = groupGap === null ? gap : Math.min(groupGap, gap);
+  }
+  return {
+    root: box(root), head: box(head), title: box(h2), markAll: box(markAll),
+    groups: box(groupsEl), groupHead: box(groupHead), groupLabel: box(label), groupChevron: box(chevron),
+    firstRow: box(firstRow), firstRowAvatar: box(firstRow?.querySelector('.v3-card-rail-avatar') ?? null),
+    groupGap, rowGap,
+  };
+}"""
+
+
+def layout_geo(page, selector: str) -> dict:
+    result = page.evaluate(LAYOUT_JS, selector)
+    assert result is not None, f"레이아웃 범위를 찾지 못했습니다: {selector}"
+    return result
+
+
+def assert_panel_alignment(geo: dict, where: str, *, require_mark_all: bool = False) -> None:
+    for key in ("title", "groupLabel", "groupChevron", "firstRow"):
+        assert geo.get(key), (where, "정렬 요소 누락", key, geo)
+    lefts = [geo["title"]["left"], geo["groupLabel"]["left"], geo["firstRow"]["left"]]
+    assert max(lefts) - min(lefts) <= 2, (where, "왼쪽 정렬 어긋남", geo)
+    rights = [geo["groupChevron"]["right"], geo["firstRow"]["right"]]
+    if geo.get("markAll"):
+        rights.append(geo["markAll"]["right"])
+    elif require_mark_all:
+        raise AssertionError((where, "모두 읽음 단추 없음", geo))
+    assert max(rights) - min(rights) <= 2, (where, "오른쪽 정렬 어긋남", geo)
+    assert geo["groupGap"] is not None and geo["rowGap"] is not None, (where, "간격 측정 없음", geo)
+    assert geo["rowGap"] <= 8, (where, "묶음 안 간격", geo)
+    assert geo["groupGap"] >= 12, (where, "묶음 사이 간격", geo)
+    assert geo["groupGap"] > geo["rowGap"], (where, "묶음 간격 순서", geo)
+
+
+BANNER_JS = """(el) => {
+  if (!el) return null;
+  const style = getComputedStyle(el);
+  const probe = document.createElement('span');
+  probe.style.color = 'var(--warning-foreground)';
+  el.appendChild(probe);
+  const warningColor = getComputedStyle(probe).color;
+  probe.remove();
+  const chip = el.querySelector('.v3-card-decision-what [data-slot="status-chip"]');
+  const progress = el.querySelector('.v3-card-decision-checks .v3-card-progress');
+  return {
+    what: el.querySelector('.v3-card-decision-text')?.textContent.trim() ?? null,
+    status: chip ? chip.textContent.trim() : null,
+    context: el.querySelector('.v3-card-decision-context')?.textContent.trim() ?? null,
+    checksCount: progress?.querySelector('.v3-card-progress-count')?.textContent.trim() ?? null,
+    checksDots: progress ? progress.querySelectorAll('.v3-card-progress-dot').length : 0,
+    checksAria: progress?.getAttribute('aria-label') ?? null,
+    caveats: [...el.querySelectorAll('.v3-card-decision-caveats li')].map(li => ({
+      title: li.querySelector('.v3-card-decision-caveat-title')?.textContent.trim() ?? null,
+      caveat: li.querySelector('.v3-card-decision-caveat')?.textContent.trim() ?? null,
+      icon: Boolean(li.querySelector('.v3-card-decision-caveat-icon')),
+    })),
+    tone: el.getAttribute('data-tone'),
+    text: el.innerText,
+    aria: el.getAttribute('aria-label'),
+    borderColor: style.borderInlineStartColor || style.borderLeftColor,
+    warningColor,
+    background: style.backgroundColor,
+    color: style.color,
+  };
+}"""
+
+
+def banner_info(page, selector: str) -> dict:
+    result = page.locator(selector).evaluate(BANNER_JS)
+    assert result is not None, f"배너를 찾지 못했습니다: {selector}"
+    return result
+
+
+def assert_banner(
+    info: dict,
+    where: str,
+    *,
+    what: str,
+    status: str,
+    context: str | None = None,
+    context_contains: str | None = None,
+    checks_count: str | None = None,
+    checks_dots: int = 0,
+    caveats: list[tuple[str, str, bool]] | None = None,
+    tone: str,
+    warning: bool = True,
+    forbidden: tuple[str, ...] = (),
+) -> None:
+    assert info["what"] == what, (where, "배너 머리 글", info["what"], what, info)
+    assert info["status"] == status, (where, "배너 상태 배지", info["status"], status, info)
+    if context is not None:
+        assert info["context"] == context, (where, "배너 맥락 글", info["context"], context, info)
+    if context_contains is not None:
+        assert context_contains in (info["context"] or ""), (where, "배너 맥락 포함", info["context"])
+    assert info["checksCount"] == checks_count, (where, "확인 수", info["checksCount"], checks_count, info)
+    assert info["checksDots"] == checks_dots, (where, "확인 점", info["checksDots"], checks_dots, info)
+    if caveats is not None:
+        actual = [(item["title"], item["caveat"], item["icon"]) for item in info["caveats"]]
+        assert actual == caveats, (where, "주의 항목", actual, caveats)
+    assert info["tone"] == tone, (where, "배너 톤", info["tone"], tone, info)
+    if warning:
+        assert info["borderColor"] == info["warningColor"], (where, "배너 강조 띠 색", info["borderColor"], info["warningColor"])
+    for text in forbidden:
+        assert text not in info["text"], (where, "배너에 남은 라벨/제목", text, info["text"])
+    assert info["background"] not in ("rgba(0, 0, 0, 0)", "transparent"), (where, "배너 바탕 없음", info)
 
 
 def wait_panel_rows(page):
@@ -297,7 +502,7 @@ def right_panel_groups(page, ctx):
     assert groups == GROUP_ORDER, (groups, GROUP_ORDER)
     blocked_chips = [
         text.strip()
-        for text in panel.locator('[data-rail-group="blocked"] .v3-card-rail-heading [data-slot="status-chip"]').all_inner_texts()
+        for text in panel.locator('[data-rail-group="blocked"] .v3-card-rail-now [data-slot="status-chip"]').all_inner_texts()
     ]
     assert {"질문", "한도 대기", "막힘"} <= set(blocked_chips), blocked_chips
     for key in ("todo", "archived"):
@@ -316,7 +521,10 @@ def right_panel_groups(page, ctx):
     assert "미확인 항목 2개" in (review.locator(".v3-card-rail-progress .v3-card-progress").get_attribute("aria-label") or "")
     seen = measure(page, '[data-testid="v3-session-panel"]')
     assert_layout_clean(seen, "오른쪽 패널 기본")
+    assert_three_line_rows(seen, "오른쪽 패널 기본")
     assert abs(seen["width"] - 500) <= 2, seen["width"]
+    geo = layout_geo(page, '[data-testid="v3-session-panel"]')
+    assert_panel_alignment(geo, "오른쪽 패널 기본")
     row = next(item for item in seen["rows"] if item["id"] == REVIEW_ID)
     assert row["title"] and row["title"]["whiteSpace"] == "nowrap", row
     note(
@@ -324,6 +532,7 @@ def right_panel_groups(page, ctx):
         groups=groups,
         blockedChips=sorted(set(blocked_chips)),
         review=row,
+        layout=geo,
         panel={
             "width": seen["width"],
             "height": seen["height"],
@@ -354,10 +563,11 @@ def right_panel_archived(page, ctx):
         "els => els.map(el => el.getAttribute('data-card-id'))"
     )
     assert sorted(archived_ids) == ["desk-2809", "desk-2810"], archived_ids
-    expect(archived.locator('[data-card-id="desk-2810"] .v3-card-rail-heading [data-slot="status-chip"]')).to_contain_text("완료")
+    expect(archived.locator('[data-card-id="desk-2810"] .v3-card-rail-now [data-slot="status-chip"]')).to_contain_text("완료")
     archived.locator('[data-card-id="desk-2810"]').scroll_into_view_if_needed()
     seen = measure(page, '[data-testid="v3-session-panel"]')
     assert_layout_clean(seen, "오른쪽 패널 펼침")
+    assert_three_line_rows(seen, "오른쪽 패널 펼침")
     stored = page.evaluate(
         "() => JSON.parse(localStorage.getItem('soulstream:card-rail-groups:v2') || 'null')?.collapsed"
     )
@@ -396,17 +606,41 @@ def panel_error(page, ctx):
     assert_skin_attributes(page)
     panel = page.get_by_test_id("v3-session-panel")
     expect(panel).to_be_visible(timeout=30000)
-    alert = panel.locator('[role="alert"]')
+    alert = panel.locator('.v3-card-rail-loading .v3-error-notice[role="alert"]')
     expect(alert).to_be_visible(timeout=30000)
     alert_text = alert.inner_text()
-    assert "작업 목록을 불러오지 못했습니다." in alert_text, alert_text
-    assert "HTTP 503" not in alert_text and "503" not in alert_text, alert_text
-    retry = alert.get_by_role("button", name="다시 시도", exact=True)
+    assert "카드를 불러오지 못했습니다." in alert_text, alert_text
+    assert "작업 목록을 불러오지 못했습니다." not in alert_text and "다시 시도" not in alert_text, alert_text
+    retry = alert.get_by_role("button", name="다시 불러오기", exact=True)
     expect(retry).to_be_visible()
     expect(panel.locator('[data-slot="frame-loading"]')).to_have_count(0)
     seen = measure(page, '[data-testid="v3-session-panel"]')
     assert_layout_clean(seen, "오른쪽 패널 실패")
-    note(ctx, alert=alert_text, retry=retry.inner_text())
+    box = retry.evaluate("el => { const r = el.getBoundingClientRect(); const p = el.closest('[data-testid=\"v3-session-panel\"]').getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, panel: {left: p.left, right: p.right, top: p.top, bottom: p.bottom}}; }")
+    assert box["width"] > 0 and box["height"] > 0 and box["left"] >= box["panel"]["left"] - 1 and box["right"] <= box["panel"]["right"] + 1, box
+    note(ctx, alert=alert_text, retry=retry.inner_text(), retryBox=box)
+    return None
+
+
+def panel_error_300(page, ctx):
+    fake = RightPanelFake(cards=right_panel_cards(long=True))
+    fake.fail_cards = True
+    open_board(page, ctx, fake, wait_cards=False, storage_extra={"soulstream-v3-session-panel-width": "300"})
+    assert_skin_attributes(page)
+    panel = page.get_by_test_id("v3-session-panel")
+    expect(panel).to_be_visible(timeout=30000)
+    alert = panel.locator('.v3-card-rail-loading .v3-error-notice[role="alert"]')
+    expect(alert).to_be_visible(timeout=30000)
+    retry = alert.get_by_role("button", name="다시 불러오기", exact=True)
+    expect(retry).to_be_visible()
+    seen = measure(page, '[data-testid="v3-session-panel"]')
+    assert_layout_clean(seen, "300px 오른쪽 패널 실패")
+    assert abs(seen["width"] - 300) <= 2, seen["width"]
+    box = retry.evaluate("el => { const r = el.getBoundingClientRect(); const a = el.closest('[role=\"alert\"]').getBoundingClientRect(); const p = el.closest('[data-testid=\"v3-session-panel\"]').getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, alert: {left: a.left, right: a.right}, panel: {left: p.left, right: p.right}}; }")
+    assert box["width"] > 0 and box["height"] > 0, box
+    assert box["left"] >= box["alert"]["left"] - 1 and box["right"] <= box["alert"]["right"] + 1, box
+    assert box["left"] >= box["panel"]["left"] - 1 and box["right"] <= box["panel"]["right"] + 1, box
+    note(ctx, width=seen["width"], alert=alert.inner_text()[:160], retryBox=box)
     return None
 
 
@@ -415,17 +649,25 @@ def panel_error_recovery(page, ctx):
     fake.fail_cards = True
     open_board(page, ctx, fake, wait_cards=False)
     panel = page.get_by_test_id("v3-session-panel")
-    alert = panel.locator('[role="alert"]')
+    alert = panel.locator('.v3-card-rail-loading .v3-error-notice[role="alert"]')
     expect(alert).to_be_visible(timeout=30000)
     fake.fail_cards = False
-    alert.get_by_role("button", name="다시 시도", exact=True).click()
+    alert.get_by_role("button", name="다시 불러오기", exact=True).click()
     expect(panel.locator(".v3-card-rail-row").first).to_be_visible(timeout=30000)
     expect(panel.locator('[role="alert"]')).to_have_count(0)
     expect(panel.locator('[data-slot="frame-loading"]')).to_have_count(0)
     assert panel.locator("[data-rail-group]").count() == len(GROUP_ORDER)
+    wait_until(
+        page,
+        lambda: page.evaluate("""() => { const el = document.activeElement; return !!el && !!el.closest('.v3-card-rail-group-head') && !!el.closest('[data-testid="v3-session-panel"]'); }"""),
+        timeout=10000,
+        message="다시 불러오기 뒤 첫 묶음 머리 초점",
+    )
+    focused = page.evaluate("""() => { const el = document.activeElement; return {tag: el?.tagName, label: (el?.textContent || '').trim().slice(0, 40), group: el?.closest('[data-rail-group]')?.getAttribute('data-rail-group')}; }""")
     seen = measure(page, '[data-testid="v3-session-panel"]')
     assert_layout_clean(seen, "오른쪽 패널 다시 시도")
-    note(ctx, recoveredRows=len(seen["rows"]), groups=panel.locator("[data-rail-group]").count())
+    assert_three_line_rows(seen, "오른쪽 패널 다시 시도")
+    note(ctx, recoveredRows=len(seen["rows"]), groups=panel.locator("[data-rail-group]").count(), focused=focused)
     return None
 
 
@@ -442,9 +684,21 @@ def workspace_open(page, ctx):
     banner = detail.get_by_test_id("card-decision-banner")
     expect(workspace).to_be_visible(timeout=30000)
     expect(detail).to_be_visible(timeout=30000)
-    expect(banner).to_contain_text("검수 확인", timeout=30000)
-    for text in ("판단할 것", "검수 확인", "맥락과 막힘 사유", "보고된 결과를 확인해 주실 수 있나요?", "확인 항목", "확인 1 / 3", "못 본 것", "다시 확인이 필요합니다."):
-        assert text in banner.inner_text(), (text, banner.inner_text())
+    expect(banner).to_be_visible(timeout=30000)
+    info = banner_info(page, '[data-testid="card-detail"] [data-testid="card-decision-banner"]')
+    assert_banner(
+        info, "작업대 판단 배너",
+        what="보고된 결과를 확인해 주실 수 있나요?",
+        status="검수 대기",
+        context="결과를 확인해 주세요",
+        checks_count="확인 1",
+        checks_dots=2,
+        caveats=[("고친 항목", "다시 확인이 필요합니다.", True)],
+        tone="review",
+        forbidden=("판단할 것", "검수 확인", "맥락과 막힘 사유", "확인 항목", "확인 1 / 3", "못 본 것"),
+    )
+    assert "검수 확인" in detail.inner_text(), detail.inner_text()[:400]
+    expect(detail.locator('[data-testid="chronicle-now"]')).to_be_visible()
     detail.locator("[data-chronicle-scroll]").evaluate("el => { el.scrollTop = 0; }")
     page.wait_for_timeout(100)
     shown = banner.evaluate("""el => { const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, viewport: innerHeight}; }""")
@@ -482,12 +736,17 @@ def workspace_open(page, ctx):
     assert wire["selected"] == REVIEW_ID, wire
     rail_seen = measure(page, '[data-testid="v3-card-workspace"] [data-testid="v3-card-rail"]')
     assert_layout_clean(rail_seen, "작업대 왼쪽 레일")
+    assert_three_line_rows(rail_seen, "작업대 왼쪽 레일")
+    rail_geo = layout_geo(page, '[data-testid="v3-card-workspace"] [data-testid="v3-card-rail"]')
+    assert_panel_alignment(rail_geo, "작업대 왼쪽 레일")
     detail_seen = measure(page, '[data-testid="card-detail"]')
     assert detail_seen["docScrollWidth"] <= detail_seen["docClientWidth"] + 1, detail_seen
     banner_seen = measure(page, '[data-testid="card-decision-banner"]')
     assert banner_seen["width"] > 0 and not banner_seen["zeroTexts"] and not banner_seen["clipped"], banner_seen
     assert not [item for item in banner_seen["tokenBreaks"] if item["lines"] > 1], banner_seen["tokenBreaks"]
-    note(ctx, ordering=ordering, wire=wire, banner=banner_seen["text"], detailWidth=detail_seen["width"], detailCalls=fake.detail_calls)
+    assert banner_seen["minFont"] is None or banner_seen["minFont"] >= 13, banner_seen["minFont"]
+    assert banner_seen["width"] <= detail_seen["width"] + 1, (banner_seen["width"], detail_seen["width"])
+    note(ctx, ordering=ordering, wire=wire, banner=banner_seen["text"], bannerInfo=info, detailWidth=detail_seen["width"], railLayout=rail_geo, detailCalls=fake.detail_calls)
     return None
 
 
@@ -547,6 +806,9 @@ def narrow_panel(page, ctx):
     assert abs(seen["width"] - 300) <= 2, (seen["width"], seen)
     assert seen["left"] >= -1 and seen["right"] <= ctx["width"] + 1, seen
     assert_layout_clean(seen, "300px 오른쪽 패널")
+    assert_three_line_rows(seen, "300px 오른쪽 패널")
+    geo = layout_geo(page, '[data-testid="v3-session-panel"]')
+    assert_panel_alignment(geo, "300px 오른쪽 패널")
     assert {"1,234,567,890", "2026-12-18", "12:34"} <= set(seen["tokens"]), seen["tokens"][:30]
     row = next(item for item in seen["rows"] if item["id"] == REVIEW_ID)
     assert row["title"]["whiteSpace"] == "nowrap", row
@@ -554,6 +816,12 @@ def narrow_panel(page, ctx):
     assert "1,234,567,890 2026-12-18 12:34" in row["title"]["text"], row["title"]
     assert not row["title"]["whiteSpace"] == "normal", row
     assert row["time"]["whiteSpace"] == "nowrap", row
+    first_word = row["title"]["firstWord"]
+    assert first_word and first_word["text"] == "1,234,567,890", (row["title"], first_word)
+    assert first_word["width"] > 0 and first_word["height"] > 0, first_word
+    assert first_word["left"] >= row["title"]["rect"]["left"] - 0.5, (first_word, row["title"]["rect"])
+    assert first_word["right"] <= row["title"]["rect"]["right"] + 0.5, (first_word, row["title"]["rect"])
+    assert row["title"]["height"] <= row["title"]["lineHeight"] * 1.6 + 0.5, row["title"]
     expect(panel.locator(".v3-card-rail-folder").first).to_be_visible()
     expect(panel.locator(".v3-card-rail-time time").first).to_be_visible()
     expect(panel.locator(".v3-card-rail-progress").first).to_be_visible()
@@ -564,6 +832,8 @@ def narrow_panel(page, ctx):
         measuredPanel={"width": seen["width"], "left": seen["left"], "right": seen["right"]},
         reviewTitle=row["title"],
         reviewTime=row["time"],
+        firstWord=first_word,
+        layout=geo,
         tokens=seen["tokens"][:30],
         storedWidth=stored,
     )
@@ -620,7 +890,22 @@ def mobile_workspace(page, ctx):
     banner = detail.get_by_test_id("card-decision-banner")
     expect(workspace).to_be_visible(timeout=30000)
     expect(detail).to_be_visible(timeout=30000)
-    expect(banner).to_contain_text("검수 확인", timeout=30000)
+    expect(banner).to_be_visible(timeout=30000)
+    info = banner_info(page, '[data-testid="card-detail"] [data-testid="card-decision-banner"]')
+    assert_banner(
+        info, "390px 모바일 작업대 판단 배너",
+        what="보고된 결과를 확인해 주실 수 있나요?",
+        status="검수 대기",
+        context_contains=LONG_NOW,
+        checks_count="확인 1",
+        checks_dots=2,
+        caveats=[("고친 항목", "1,234,567,890 2026-12-18 기준으로 다시 확인합니다.", True)],
+        tone="review",
+        forbidden=("판단할 것", "검수 확인", "맥락과 막힘 사유", "확인 항목", "확인 1 / 3", "못 본 것"),
+    )
+    wrap = banner.evaluate("""el => { const out = {}; for (const key of ['what', 'context']) { const node = el.querySelector(key === 'what' ? '.v3-card-decision-text' : '.v3-card-decision-context'); const s = getComputedStyle(node); out[key] = {wordBreak: s.wordBreak, overflowWrap: s.overflowWrap}; } return out; }""")
+    assert wrap["what"] == {"wordBreak": "keep-all", "overflowWrap": "anywhere"}, wrap
+    assert wrap["context"]["wordBreak"] == "keep-all" and wrap["context"]["overflowWrap"] in ("anywhere", "break-word"), wrap
     detail.locator("[data-chronicle-scroll]").evaluate("el => { el.scrollTop = 0; }")
     page.wait_for_timeout(100)
     shown = banner.evaluate("""el => { const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, viewport: innerHeight, width: r.width, height: r.height}; }""")
@@ -650,7 +935,20 @@ def mobile_workspace(page, ctx):
     assert {"1,234,567,890", "2026-12-18", "12:34"} <= set(seen["tokens"]), seen["tokens"][:30]
     banner_seen = measure(page, '[data-testid="card-decision-banner"]')
     assert banner_seen["width"] > 0 and not banner_seen["zeroTexts"] and not banner_seen["clipped"], banner_seen
-    note(ctx, box=box, panelHidden=True, tokens=seen["tokens"][:30], banner=banner_seen["text"], shown=shown)
+    assert banner_seen["minFont"] is None or banner_seen["minFont"] >= 13, banner_seen["minFont"]
+    drawer_toggle = workspace.locator('[data-card-list-toggle]').first
+    expect(drawer_toggle).to_be_visible(timeout=30000)
+    drawer_toggle.click()
+    expect(page.locator(".v3-card-rail-drawer-layer")).to_be_visible(timeout=30000)
+    drawer_seen = measure(page, '.v3-card-rail-drawer')
+    assert_layout_clean(drawer_seen, "390px 작업대 서랍")
+    assert_three_line_rows(drawer_seen, "390px 작업대 서랍")
+    drawer_geo = layout_geo(page, '.v3-card-rail-drawer')
+    assert_panel_alignment(drawer_geo, "390px 작업대 서랍")
+    page.keyboard.press("Escape")
+    expect(page.locator(".v3-card-rail-drawer-layer")).to_have_count(0, timeout=10000)
+    expect(workspace).to_be_visible()
+    note(ctx, box=box, panelHidden=True, tokens=seen["tokens"][:30], banner=banner_seen["text"], bannerInfo=info, shown=shown, drawerLayout=drawer_geo, drawerRows=len(drawer_seen["rows"]))
     return None
 
 
@@ -667,8 +965,12 @@ def components_rail(page, ctx):
 def run_components_rail(page, ctx, rail_sample):
     rail_sample.scroll_into_view_if_needed()
     expect(rail_sample).to_be_visible(timeout=30000)
-    main_rail = rail_sample.locator(".v3-card-rail-sample").first.locator('[data-testid="v3-card-rail"]')
+    for sample_id in ("card-rail-sample-panel-500", "card-rail-sample-panel-300", "card-rail-sample-loading", "card-rail-sample-error", "card-rail-sample-ref", "card-rail-sample-drawer"):
+        expect(rail_sample.get_by_test_id(sample_id)).to_be_visible(timeout=30000)
+    sample500 = rail_sample.get_by_test_id("card-rail-sample-panel-500")
+    main_rail = sample500.locator('[data-testid="v3-card-rail"]')
     expect(main_rail).to_be_visible(timeout=30000)
+    assert "v3-card-rail--panel" in (main_rail.get_attribute("class") or ""), main_rail.get_attribute("class")
     groups = main_rail.locator("[data-rail-group]").evaluate_all(
         "els => els.map(el => el.getAttribute('data-rail-group'))"
     )
@@ -679,13 +981,13 @@ def run_components_rail(page, ctx, rail_sample):
     expect(archived).to_have_attribute("aria-expanded", "false")
     blocked_chips = [
         text.strip()
-        for text in main_rail.locator('[data-rail-group="blocked"] .v3-card-rail-heading [data-slot="status-chip"]').all_inner_texts()
+        for text in main_rail.locator('[data-rail-group="blocked"] .v3-card-rail-now [data-slot="status-chip"]').all_inner_texts()
     ]
     assert {"질문", "한도 대기", "막힘"} <= set(blocked_chips), blocked_chips
     review_row = main_rail.locator('[data-card-id="rail-sample-review"]')
     review_row.scroll_into_view_if_needed()
     review_row.hover()
-    ref_button = review_row.locator("xpath=../button[contains(@class,'v3-card-rail-ref')]")
+    ref_button = review_row.locator(".v3-card-rail-ref")
     expect(ref_button).to_have_attribute("aria-label", "#71 카드 참조 넣기")
     wait_until(
         page,
@@ -695,19 +997,56 @@ def run_components_rail(page, ctx, rail_sample):
     )
     ref_button.click()
     expect(page.get_by_test_id("card-rail-ref-result")).to_have_text("참조 넣기: #71")
-    samples = rail_sample.locator(".v3-card-rail-sample")
-    expect(samples).to_have_count(4)
-    loading_text = samples.nth(1).inner_text()
-    error_text = samples.nth(2).inner_text()
+    seen500 = measure(page, '[data-testid="card-rail-sample-panel-500"]')
+    assert_layout_clean(seen500, "컴포넌트 500px 패널")
+    assert_three_line_rows(seen500, "컴포넌트 500px 패널")
+    geo500 = layout_geo(page, '[data-testid="card-rail-sample-panel-500"]')
+    assert_panel_alignment(geo500, "컴포넌트 500px 패널", require_mark_all=True)
+    assert seen500["width"] <= 500.5, seen500["width"]
+    if ctx["width"] >= 1200:
+        assert abs(seen500["width"] - 500) <= 2, seen500["width"]
+
+    sample300 = rail_sample.get_by_test_id("card-rail-sample-panel-300")
+    sample300.locator('[data-card-id="rail-sample-review"]').scroll_into_view_if_needed()
+    seen300 = measure(page, '[data-testid="card-rail-sample-panel-300"]')
+    assert_layout_clean(seen300, "컴포넌트 300px 패널")
+    assert_three_line_rows(seen300, "컴포넌트 300px 패널")
+    geo300 = layout_geo(page, '[data-testid="card-rail-sample-panel-300"]')
+    assert_panel_alignment(geo300, "컴포넌트 300px 패널", require_mark_all=True)
+    assert seen300["width"] <= 300.5, seen300["width"]
+    if ctx["width"] >= 1200:
+        assert abs(seen300["width"] - 300) <= 2, seen300["width"]
+    row300 = next((item for item in seen300["rows"] if item["id"] == "rail-sample-review"), None)
+    assert row300 and row300["title"] and row300["title"]["firstWord"], (seen300["rows"],)
+    fw300 = row300["title"]["firstWord"]
+    assert fw300["width"] > 0 and fw300["left"] >= row300["title"]["rect"]["left"] - 0.5 and fw300["right"] <= row300["title"]["rect"]["right"] + 0.5, (fw300, row300["title"])
+    ref300 = sample300.locator('[data-card-id="rail-sample-review"]').locator(".v3-card-rail-ref")
+    if ref300.count():
+        ref_box = ref300.evaluate("el => { const r = el.getBoundingClientRect(); const wrap = el.closest('.v3-card-rail-row-wrap').getBoundingClientRect(); const title = el.closest('.v3-card-rail-row-wrap').querySelector('.v3-card-rail-title').getBoundingClientRect(); return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, wrap: {left: wrap.left, right: wrap.right}, title: {left: title.left, right: title.right}}; }")
+        assert ref_box["left"] >= ref_box["wrap"]["left"] - 1 and ref_box["right"] <= ref_box["wrap"]["right"] + 1, ref_box
+        assert ref_box["left"] >= ref_box["title"]["right"] - 1, (ref_box, row300["title"])
+
+    loading_sample = rail_sample.get_by_test_id("card-rail-sample-loading")
+    expect(loading_sample.locator('[data-slot="frame-loading"]')).to_be_visible()
+    loading_text = loading_sample.inner_text()
     assert "카드를 불러오는 중" in loading_text, loading_text
-    assert "작업 목록을 불러오지 못했습니다." in error_text, error_text
-    assert "다시 시도" in error_text, error_text
-    rail_seen = measure(page, '[data-testid="card-rail-samples"] .v3-card-rail-sample:nth-of-type(1) [data-testid="v3-card-rail"]')
-    assert rail_seen["width"] > 0, rail_seen
-    assert rail_seen["scrollWidth"] <= rail_seen["clientWidth"] + 1, rail_seen
-    assert not rail_seen["zeroTexts"], rail_seen["zeroTexts"]
-    assert rail_seen["minFont"] >= 13, rail_seen["minFont"]
-    assert not [item for item in rail_seen["tokenBreaks"] if item["lines"] > 1], rail_seen["tokenBreaks"]
+    assert "없습니다" not in loading_text, loading_text
+    loading_seen = measure(page, '[data-testid="card-rail-sample-loading"]')
+    assert_layout_clean(loading_seen, "컴포넌트 로딩 샘플")
+
+    error_sample = rail_sample.get_by_test_id("card-rail-sample-error")
+    alert = error_sample.locator('.v3-card-rail-loading .v3-error-notice[role="alert"]')
+    expect(alert).to_be_visible()
+    error_text = error_sample.inner_text()
+    assert "카드를 불러오지 못했습니다." in error_text, error_text
+    assert "다시 불러오기" in error_text, error_text
+    assert "작업 목록을 불러오지 못했습니다." not in error_text and "다시 시도" not in error_text, error_text
+    expect(alert.get_by_role("button", name="다시 불러오기", exact=True)).to_be_visible()
+    error_seen = measure(page, '[data-testid="card-rail-sample-error"]')
+    assert_layout_clean(error_seen, "컴포넌트 오류 샘플")
+
+    drawer_sample = rail_sample.get_by_test_id("card-rail-sample-drawer")
+    expect(drawer_sample.locator(".v3-card-rail-toggle")).to_be_visible()
     note(
         ctx,
         groups=groups,
@@ -715,7 +1054,10 @@ def run_components_rail(page, ctx, rail_sample):
         refResult=page.get_by_test_id("card-rail-ref-result").inner_text(),
         loading=loading_text,
         error=error_text[:120],
-        railWidth=rail_seen["width"],
+        rail500=seen500["width"],
+        rail300=seen300["width"],
+        layout500=geo500,
+        layout300=geo300,
     )
     return rail_sample
 
@@ -733,18 +1075,376 @@ def components_banners(page, ctx):
     expect(sample).to_be_visible(timeout=30000)
     banners = sample.locator('[data-testid="card-decision-banner"]')
     expect(banners).to_have_count(2)
-    first = banners.nth(0).inner_text()
-    second = banners.nth(1).inner_text()
-    for text in ("판단할 것", "질문 제목", "맥락과 막힘 사유", "검수에서 확인할 근거가 있습니다.", "확인 항목", "못 본 것"):
-        assert text in first, (text, first)
-    for text in ("판단할 것", "이 방향으로 진행할까요?", "맥락과 막힘 사유", "사용자 답변 대기"):
-        assert text in second, (text, second)
-    first_seen = measure(page, '[data-testid="card-decision-banner-samples"] [data-testid="card-decision-banner"]:first-child')
-    assert first_seen["width"] > 0 and not first_seen["zeroTexts"] and not first_seen["clipped"], first_seen
-    assert first_seen["minFont"] >= 13, first_seen["minFont"]
-    assert not [item for item in first_seen["tokenBreaks"] if item["lines"] > 1], first_seen["tokenBreaks"]
-    note(ctx, first=first, second=second)
+    info1 = banners.nth(0).evaluate(BANNER_JS)
+    info2 = banners.nth(1).evaluate(BANNER_JS)
+    assert_banner(
+        info1, "컴포넌트 판단 배너 1",
+        what="어느 안으로 진행할까요?",
+        status="검수 대기",
+        context="검수에서 확인할 근거가 있습니다.",
+        checks_count="확인 3",
+        checks_dots=7,
+        caveats=[("남겨진 고칠 점이 표시됩니다", "입력 폭이 좁은 화면을 확인해 주세요.", True)],
+        tone="review",
+        forbidden=("판단할 것", "질문 제목", "맥락과 막힘 사유", "확인 항목", "못 본 것"),
+    )
+    assert_banner(
+        info2, "컴포넌트 판단 배너 2",
+        what="이 방향으로 진행할까요?",
+        status="질문",
+        context="사용자 답변 대기",
+        checks_count=None,
+        checks_dots=0,
+        caveats=[],
+        tone="question",
+        forbidden=("판단할 것", "질문 제목", "맥락과 막힘 사유", "확인 항목", "못 본 것"),
+    )
+    frame_box = sample.locator(".v3-card-decision-sample-frame").evaluate("el => { const r = el.getBoundingClientRect(); return {left: r.left, right: r.right, width: r.width, height: r.height}; }")
+    assert frame_box["width"] <= 510.5, frame_box
+    if ctx["width"] >= 1200:
+        assert abs(frame_box["width"] - 510) <= 2, frame_box
+    first_seen = measure(page, '[data-testid="card-decision-banner-samples"] [data-testid="card-decision-banner"]:nth-child(1)')
+    second_seen = measure(page, '[data-testid="card-decision-banner-samples"] [data-testid="card-decision-banner"]:nth-child(2)')
+    for name, seen in (("첫 배너", first_seen), ("둘째 배너", second_seen)):
+        assert seen["width"] > 0 and seen["width"] <= frame_box["width"] + 1, (name, seen["width"], frame_box)
+        assert not seen["zeroTexts"] and not seen["clipped"], (name, seen["zeroTexts"], seen["clipped"])
+        assert seen["minFont"] is None or seen["minFont"] >= 13, (name, seen["minFont"])
+        assert not [item for item in seen["tokenBreaks"] if item["lines"] > 1], (name, seen["tokenBreaks"])
+    assert info1["aria"] and info2["aria"], (info1["aria"], info2["aria"])
+    note(ctx, first=info1, second=info2, frame=frame_box)
     return sample
+
+
+FOCUS_JS = """() => {
+  const el = document.activeElement;
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return {
+    tag: el.tagName,
+    cls: (el.className && el.className.baseVal === undefined ? el.className : '').toString().slice(0, 90),
+    label: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 60),
+    id: el.getAttribute('data-card-id'),
+    group: el.getAttribute('data-rail-group') || el.closest('[data-rail-group]')?.getAttribute('data-rail-group') || null,
+    inPanel: Boolean(el.closest('[data-testid="v3-session-panel"]')),
+    inWorkspace: Boolean(el.closest('[data-testid="v3-card-workspace"]')),
+    rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+    width: r.width,
+    height: r.height,
+  };
+}"""
+
+
+def focus_info(page) -> dict | None:
+    return page.evaluate(FOCUS_JS)
+
+
+def impl_mid(page, ctx):
+    fake = RightPanelFake(cards=right_panel_cards(long=True))
+    prepare(page, ctx, fake)
+    page.goto(f"{ctx['base_url']}/", wait_until="domcontentloaded", timeout=120000)
+    expect(page.get_by_test_id("v3-global-toolbar")).to_be_visible(timeout=120000)
+    expect(page.locator(".v3-card-inbox .v3-postit-card").first).to_be_visible(timeout=30000)
+    page.evaluate("() => document.fonts.ready")
+    results = {}
+    for width in (1200, 1280):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.wait_for_timeout(500)
+        panel = page.get_by_test_id("v3-session-panel")
+        expect(panel).to_be_visible(timeout=30000)
+        wait_panel_rows(page)
+        seen = measure(page, '[data-testid="v3-session-panel"]')
+        assert_layout_clean(seen, f"{width}px 중간 폭")
+        assert_three_line_rows(seen, f"{width}px 중간 폭")
+        geo = layout_geo(page, '[data-testid="v3-session-panel"]')
+        assert_panel_alignment(geo, f"{width}px 중간 폭")
+        assert seen["width"] >= 300 and seen["width"] <= 500, (width, seen["width"])
+        assert seen["right"] <= width + 1 and seen["left"] >= -1, (width, seen)
+        doc = page.evaluate("() => ({scroll: document.documentElement.scrollWidth, width: innerWidth})")
+        assert doc["scroll"] <= doc["width"] + 1, (width, doc)
+        results[str(width)] = {"panelVisible": True, "panelWidth": seen["width"], "panelRect": [seen["left"], seen["right"]], "doc": doc, "layout": geo}
+    page.set_viewport_size({"width": 1440, "height": 900})
+    note(ctx, mid=results)
+    return None
+
+
+def impl_tab(page, ctx):
+    fake = RightPanelFake()
+    open_board(page, ctx, fake)
+    panel = wait_panel_rows(page)
+    panel.locator(".v3-card-rail-group-head").first.focus()
+    seq = [focus_info(page)]
+    for _ in range(14):
+        page.keyboard.press("Tab")
+        seq.append(focus_info(page))
+    assert all(item and item["inPanel"] and item["width"] > 0 and item["height"] > 0 for item in seq), seq
+    row_ids = [item["id"] for item in seq if item and item["id"]]
+    assert len(set(row_ids)) >= 2, row_ids
+    assert any(item and item["group"] for item in seq), seq
+    panel.locator(f'[data-card-id="{REVIEW_ID}"]').focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_test_id("v3-card-workspace")).to_be_visible(timeout=30000)
+    wait_until(
+        page,
+        lambda: page.evaluate("() => Boolean(document.activeElement?.closest('[data-testid=\"v3-card-workspace\"]'))"),
+        timeout=10000,
+        message="Enter 뒤 작업대 첫 초점",
+    )
+    first = focus_info(page)
+    page.keyboard.press("Escape")
+    expect(page.get_by_test_id("v3-card-workspace")).to_have_count(0, timeout=30000)
+    wait_until(
+        page,
+        lambda: page.evaluate("(id) => document.activeElement?.getAttribute('data-card-id') === id", REVIEW_ID),
+        timeout=10000,
+        message="Esc 뒤 행 초점 복귀",
+    )
+    after = focus_info(page)
+    assert after["id"] == REVIEW_ID and after["inPanel"], after
+    note(ctx, tab=seq, enterOpenFocus=first, escFocus=after)
+    return None
+
+
+def impl_retry_focus(page, ctx):
+    fake = RightPanelFake()
+    fake.fail_cards = True
+    open_board(page, ctx, fake, wait_cards=False)
+    panel = page.get_by_test_id("v3-session-panel")
+    alert = panel.locator('.v3-card-rail-loading .v3-error-notice[role="alert"]')
+    expect(alert).to_be_visible(timeout=30000)
+    styles = alert.evaluate("""el => {
+      const s = getComputedStyle(el);
+      const strong = el.querySelector('strong, span');
+      const ts = strong ? getComputedStyle(strong) : null;
+      return {display: s.display, padding: s.padding, radius: s.borderRadius, border: s.borderColor, color: ts?.color, font: ts?.font, text: el.innerText};
+    }""")
+    assert "카드를 불러오지 못했습니다." in styles["text"], styles
+    assert "다시 불러오기" in styles["text"], styles
+    assert "작업 목록을 불러오지 못했습니다." not in styles["text"] and "다시 시도" not in styles["text"], styles
+    retry = alert.get_by_role("button", name="다시 불러오기", exact=True)
+    expect(retry).to_be_visible()
+    fake.fail_cards = False
+    retry.focus()
+    page.keyboard.press("Enter")
+    expect(panel.locator(".v3-card-rail-row").first).to_be_visible(timeout=30000)
+    wait_until(
+        page,
+        lambda: page.evaluate("""() => { const el = document.activeElement; return !!el && !!el.closest('.v3-card-rail-group-head') && !!el.closest('[data-testid="v3-session-panel"]'); }"""),
+        timeout=10000,
+        message="다시 불러오기 뒤 첫 묶음 머리 초점",
+    )
+    after = focus_info(page)
+    assert after["group"] is not None and "개" in after["label"], after
+    note(ctx, errorStyles=styles, afterRetryFocus=after)
+    return None
+
+
+def impl_workspace_colors(page, ctx):
+    fake = RightPanelFake()
+    open_board(page, ctx, fake)
+    panel = wait_panel_rows(page)
+    results = {}
+
+    def open_card(card_id, expected):
+        row = panel.locator(f'[data-card-id="{card_id}"]')
+        row.scroll_into_view_if_needed()
+        row.click()
+        detail = page.get_by_test_id("card-detail")
+        banner = detail.locator('[data-testid="card-decision-banner"]')
+        expect(banner).to_be_visible(timeout=30000)
+        detail.locator("[data-chronicle-scroll]").evaluate("el => { el.scrollTop = 0; }")
+        page.wait_for_timeout(200)
+        info = banner.evaluate(BANNER_JS)
+        assert_banner(info, f"작업대 {card_id}", **expected)
+        count = detail.locator('[data-testid="card-decision-banner"]').count()
+        assert count == 1, (card_id, count)
+        chain = banner.evaluate("""el => { const out = []; for (let node = el; node && out.length < 12; node = node.parentElement) { const s = getComputedStyle(node); out.push({cls: (node.className || '').toString().slice(0, 70), bg: s.backgroundColor, bf: s.backdropFilter, op: s.opacity}); } return out; }""")
+        results[card_id] = {"info": info, "chain": chain}
+        page.keyboard.press("Escape")
+        expect(page.get_by_test_id("v3-card-workspace")).to_have_count(0, timeout=30000)
+
+    open_card(REVIEW_ID, dict(
+        what="보고된 결과를 확인해 주실 수 있나요?", status="검수 대기", context="결과를 확인해 주세요",
+        checks_count="확인 1", checks_dots=2, caveats=[("고친 항목", "다시 확인이 필요합니다.", True)],
+        tone="review", forbidden=("판단할 것", "검수 확인", "맥락과 막힘 사유", "확인 항목", "확인 1 / 3", "못 본 것"),
+    ))
+    open_card("desk-2802", dict(
+        what="방향을 정해 주세요.", status="질문", context="사용자 답변 대기",
+        checks_count=None, checks_dots=0, caveats=[], tone="question",
+        forbidden=("판단할 것", "맥락과 막힘 사유", "확인 항목", "못 본 것"),
+    ))
+    open_card("desk-2804", dict(
+        what="원인을 확인합니다", status="막힘", context="연결이 끊겨 있습니다.",
+        checks_count=None, checks_dots=0, caveats=[], tone="blocked",
+        forbidden=("판단할 것", "맥락과 막힘 사유", "확인 항목", "못 본 것"),
+    ))
+    note(ctx, colors=results)
+    return None
+
+
+def impl_ref_hover(page, ctx):
+    fake = SkinFake(wallpaper=dict(DEFAULT_DAWN))
+    prepare(page, ctx, fake)
+    page.goto(f"{ctx['base_url']}/components?sample=card2742-right-panel", wait_until="domcontentloaded", timeout=120000)
+    expect(page.get_by_test_id("card2742-review-page")).to_be_visible(timeout=120000)
+    wait_images(page)
+    sample = page.get_by_test_id("card-rail-sample-panel-500")
+    sample.scroll_into_view_if_needed()
+    row = sample.locator('[data-card-id="rail-sample-review"]')
+    row.scroll_into_view_if_needed()
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(250)
+    wrap = row.locator("xpath=..")
+    ref = wrap.locator(".v3-card-rail-ref")
+    time_el = row.locator(".v3-card-rail-time")
+    geo = row.evaluate("""rowEl => {
+      const wrap = rowEl.closest('.v3-card-rail-row-wrap');
+      const ref = wrap.querySelector('.v3-card-rail-ref');
+      const head = rowEl.closest('[data-testid="v3-card-rail"]').querySelector('.v3-card-rail-group-head');
+      const chevron = head?.querySelector('svg');
+      const box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height}; };
+      const time = rowEl.querySelector('.v3-card-rail-time');
+      const title = rowEl.querySelector('.v3-card-rail-title');
+      return {
+        row: box(rowEl), wrap: box(wrap), ref: box(ref), refOpacity: getComputedStyle(ref).opacity,
+        time: box(time), timeOpacity: getComputedStyle(time).opacity, timeRight: box(time)?.right,
+        title: box(title), chevron: box(chevron), head: box(head),
+        selected: rowEl.getAttribute('aria-current'),
+      };
+    }""")
+    assert geo["selected"] == "true", geo
+    assert geo["wrap"]["width"] == geo["row"]["width"] or abs(geo["wrap"]["width"] - geo["row"]["width"]) <= 1.5, geo
+    assert abs(geo["row"]["right"] - geo["chevron"]["right"]) <= 2, geo
+    assert abs(geo["row"]["right"] - geo["head"]["right"]) <= 2, geo
+    assert geo["refOpacity"] == "0", geo
+    assert geo["ref"]["width"] == 28 and geo["ref"]["height"] == 28, geo
+    assert geo["ref"]["left"] >= geo["row"]["left"] + 1 and geo["ref"]["right"] <= geo["row"]["right"] - 1, geo
+    assert geo["ref"]["top"] >= geo["row"]["top"] + 1 and geo["ref"]["bottom"] <= geo["row"]["bottom"] - 1, geo
+    assert geo["ref"]["left"] >= geo["title"]["right"] - 1, geo
+    assert geo["timeOpacity"] == "1", geo
+    row.hover()
+    wait_until(page, lambda: time_el.evaluate("el => getComputedStyle(el).opacity") == "0", timeout=10000, message="호버 시 시간 숨김")
+    wait_until(page, lambda: ref.evaluate("el => getComputedStyle(el).opacity") == "1", timeout=10000, message="호버 시 참조 단추 표시")
+    hovered = row.evaluate("""rowEl => { const wrap = rowEl.closest('.v3-card-rail-row-wrap'); const ref = wrap.querySelector('.v3-card-rail-ref'); const time = rowEl.querySelector('.v3-card-rail-time'); const box = el => { const r = el.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height}; }; return {row: box(rowEl), ref: box(ref), refOpacity: getComputedStyle(ref).opacity, timeOpacity: getComputedStyle(time).opacity}; }""")
+    assert hovered["refOpacity"] == "1" and hovered["timeOpacity"] == "0", hovered
+    assert abs(hovered["row"]["left"] - geo["row"]["left"]) <= 0.5 and abs(hovered["row"]["top"] - geo["row"]["top"]) <= 0.5, (geo, hovered)
+    assert hovered["ref"]["left"] >= hovered["row"]["left"] + 1 and hovered["ref"]["right"] <= hovered["row"]["right"] - 1, hovered
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(250)
+    row.focus()
+    wait_until(page, lambda: ref.evaluate("el => getComputedStyle(el).opacity") == "1", timeout=10000, message="초점 시 참조 단추 표시")
+    assert time_el.evaluate("el => getComputedStyle(el).opacity") == "0"
+    focus_before = focus_info(page)
+    page.keyboard.press("Tab")
+    focused = focus_info(page)
+    assert focused and "v3-card-rail-ref" in focused["cls"], (focus_before, focused)
+    assert focused["width"] > 0 and focused["height"] > 0, focused
+    page.keyboard.press("Enter")
+    expect(page.get_by_test_id("card-rail-ref-result")).to_have_text("참조 넣기: #71")
+    sample300 = page.get_by_test_id("card-rail-sample-panel-300")
+    sample300.scroll_into_view_if_needed()
+    row300 = sample300.locator('[data-card-id="rail-sample-review"]')
+    row300.scroll_into_view_if_needed()
+    row300.focus()
+    wait_until(page, lambda: row300.locator(".v3-card-rail-ref").evaluate("el => getComputedStyle(el).opacity") == "1", timeout=10000, message="300px 초점 참조 단추 표시")
+    geo300 = row300.evaluate("""rowEl => { const wrap = rowEl.closest('.v3-card-rail-row-wrap'); const ref = wrap.querySelector('.v3-card-rail-ref'); const title = rowEl.querySelector('.v3-card-rail-title'); const time = rowEl.querySelector('.v3-card-rail-time'); const box = el => { const r = el.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height}; }; return {row: box(rowEl), ref: box(ref), title: box(title), timeOpacity: getComputedStyle(time).opacity, refOpacity: getComputedStyle(ref).opacity, rowWidth: rowEl.getBoundingClientRect().width}; }""")
+    assert geo300["refOpacity"] == "1" and geo300["timeOpacity"] == "0", geo300
+    assert geo300["ref"]["left"] >= geo300["title"]["right"] - 1, geo300
+    assert geo300["ref"]["right"] <= geo300["row"]["right"] - 1, geo300
+    sample300_box = sample300.bounding_box()
+    assert sample300_box and 299 <= sample300_box["width"] <= 301, sample300_box
+    assert geo300["rowWidth"] >= 250, geo300
+    note(ctx, hover=geo, hovered=hovered, focusBefore=focus_before, focused=focused, narrow=geo300)
+    return None
+
+
+def impl_components_main(page, ctx):
+    fake = SkinFake(wallpaper=dict(DEFAULT_DAWN))
+    prepare(page, ctx, fake)
+    page.goto(f"{ctx['base_url']}/components", wait_until="domcontentloaded", timeout=120000)
+    wait_images(page)
+    page.wait_for_function("() => document.documentElement.getAttribute('data-design') === 'index'", timeout=30000)
+    design = page.evaluate("() => ({design: document.documentElement.getAttribute('data-design'), look: document.documentElement.getAttribute('data-look'), dark: document.documentElement.classList.contains('dark')})")
+    assert design == {"design": "index", "look": "obsidian", "dark": True}, design
+    target = page.locator('[data-component="CardDecisionBanner"]')
+    expect(target).to_be_visible(timeout=60000)
+    target.scroll_into_view_if_needed()
+    frame = target.locator(".v3-card-decision-sample-frame")
+    expect(frame).to_have_count(1)
+    frame_box = frame.evaluate("el => { const r = el.getBoundingClientRect(); return {width: r.width, height: r.height, left: r.left, right: r.right}; }")
+    assert frame_box["width"] <= 510.5, frame_box
+    banners = target.locator('[data-testid="card-decision-banner"]')
+    expect(banners).to_have_count(2)
+    info1 = banners.nth(0).evaluate(BANNER_JS)
+    info2 = banners.nth(1).evaluate(BANNER_JS)
+    assert_banner(info1, "메인 컴포넌트 판단 배너 1",
+        what="어느 안으로 진행할까요?", status="검수 대기", context="검수에서 확인할 근거가 있습니다.",
+        checks_count="확인 3", checks_dots=7, caveats=[("남겨진 고칠 점이 표시됩니다", "입력 폭이 좁은 화면을 확인해 주세요.", True)], tone="review",
+        forbidden=("판단할 것", "질문 제목", "맥락과 막힘 사유", "확인 항목", "못 본 것"))
+    assert_banner(info2, "메인 컴포넌트 판단 배너 2",
+        what="이 방향으로 진행할까요?", status="질문", context="사용자 답변 대기",
+        checks_count=None, checks_dots=0, caveats=[], tone="question",
+        forbidden=("판단할 것", "질문 제목", "맥락과 막힘 사유", "확인 항목", "못 본 것"))
+    note(ctx, design=design, frame=frame_box, first=info1, second=info2)
+    return target
+
+
+def impl_components_main_rail(page, ctx):
+    fake = SkinFake(wallpaper=dict(DEFAULT_DAWN))
+    prepare(page, ctx, fake)
+    page.goto(f"{ctx['base_url']}/components", wait_until="domcontentloaded", timeout=120000)
+    wait_images(page)
+    page.wait_for_function("() => document.documentElement.getAttribute('data-design') === 'index'", timeout=30000)
+    rail_samples = page.get_by_test_id("card-rail-samples")
+    expect(rail_samples).to_have_count(1, timeout=60000)
+    rail_samples.scroll_into_view_if_needed()
+    for sample_id in ("card-rail-sample-panel-500", "card-rail-sample-panel-300", "card-rail-sample-loading", "card-rail-sample-error", "card-rail-sample-ref", "card-rail-sample-drawer"):
+        expect(rail_samples.get_by_test_id(sample_id)).to_be_visible(timeout=30000)
+    seen500 = measure(page, '[data-testid="card-rail-sample-panel-500"]')
+    assert_layout_clean(seen500, "메인 컴포넌트 500px 패널")
+    assert_three_line_rows(seen500, "메인 컴포넌트 500px 패널")
+    assert abs(seen500["width"] - 500) <= 2, seen500["width"]
+    geo500 = layout_geo(page, '[data-testid="card-rail-sample-panel-500"]')
+    assert_panel_alignment(geo500, "메인 컴포넌트 500px 패널", require_mark_all=True)
+    seen300 = measure(page, '[data-testid="card-rail-sample-panel-300"]')
+    assert_layout_clean(seen300, "메인 컴포넌트 300px 패널")
+    assert_three_line_rows(seen300, "메인 컴포넌트 300px 패널")
+    assert abs(seen300["width"] - 300) <= 2, seen300["width"]
+    geo300 = layout_geo(page, '[data-testid="card-rail-sample-panel-300"]')
+    assert_panel_alignment(geo300, "메인 컴포넌트 300px 패널", require_mark_all=True)
+    note(ctx, rail500=seen500["width"], rail300=seen300["width"], layout500=geo500, layout300=geo300)
+    return rail_samples
+
+
+def impl_focus_style(page, ctx):
+    fake = RightPanelFake()
+    open_board(page, ctx, fake)
+    panel = wait_panel_rows(page)
+    panel.locator(".v3-card-rail-group-head").first.focus()
+    focused = None
+    for _ in range(20):
+        page.keyboard.press("Tab")
+        candidate = focus_info(page)
+        if candidate and candidate["id"]:
+            focused = candidate
+            break
+    assert focused and focused["id"], focused
+    style = page.evaluate("""() => {
+      const el = document.activeElement;
+      const s = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const panel = el.closest('[data-testid="v3-session-panel"]').getBoundingClientRect();
+      return {
+        id: el.getAttribute('data-card-id'), tag: el.tagName,
+        outline: s.outline, outlineOffset: s.outlineOffset, boxShadow: s.boxShadow, borderColor: s.borderColor,
+        rect: {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height},
+        panel: {left: panel.left, top: panel.top, right: panel.right, bottom: panel.bottom},
+      };
+    }""")
+    has_ring = (style["outline"] not in ("none", "rgb(0, 0, 0) none 0px", "") and "0px" not in style["outline"]) or (style["boxShadow"] not in ("none", ""))
+    assert has_ring, style
+    assert style["rect"]["left"] >= style["panel"]["left"] - 1 and style["rect"]["right"] <= style["panel"]["right"] + 1, style
+    note(ctx, focused=focused, focusStyle=style)
+    return None
 
 
 def constellation_desktop(page, ctx):
@@ -767,15 +1467,24 @@ WORKSPACE_ALLOW = SKIN_ALLOW + tuple(
      "why": OLD + "작업대 지금 카드 안 기존 세션 상태 칩(턴 종료)의 옅은 글자"},
     {"rule": "small-target", "selector": ".v3-card-check-items *",
      "why": OLD + "작업대 확인 항목 접기와 제목 단추의 한 줄 높이"},
+    {"rule": "contrast", "selector": ".v3-card-rail-scroll *",
+     "why": "작업대 왼쪽 목록을 선택 행이 보이게 스크롤한 상태에서 스크롤 경계에 반쯤 걸린 행 글자의 잘린 픽셀"},
 )
 NARROW_ALLOW = SKIN_ALLOW + (
     {"rule": "broken-token", "selector": ".v3-main *",
      "why": OLD + "홈 포스트잇의 기존 긴 제목 안 날짜 토큰(이번 변경은 오른쪽 패널과 작업대)"},
 )
 COMPONENTS_ALLOW = SKIN_ALLOW + (
-    {"rule": "row-mismatch", "selector": ".v3-card-rail-ref",
-     "why": "카드 행 옆에 붙는 참조 삽입 아이콘 단추는 행 높이와 무관하게 28px 정사각형으로 행 머리에 맞춘다"},
+    {"rule": "overlap", "selector": ".v3-error-notice details pre",
+     "why": OLD + "부품: 접힌 기술 상세 내부 pre의 감사 기하가 아래 단추 영역과 겹침(화면에는 닫힘)"},
 )
+MAIN_COMPONENTS_ALLOW = tuple(
+    {"rule": rule, "selector": "*",
+     "why": "여러 컴포넌트를 한 화면에 늘어놓은 /components 메인 페이지(판정은 시나리오 안 대상 단언으로 확인)"}
+    for rule in ("contrast", "overlap", "clipped-text", "small-target", "row-mismatch", "pill-shape",
+                 "broken-token", "control-selectable", "h-overflow", "collapsed", "focus-ring", "scrollbar", "min-font")
+) + ({"rule": "console-error", "selector": "console",
+      "why": "/components 메인 페이지의 다른 컴포넌트 시연이 내는 500 응답"},)
 MOBILE_ALLOW = SKIN_ALLOW + (
     {"rule": "small-target", "selector": ".v3-card-question-card button",
      "why": "이번 변경 밖 기존 공용 질문 카드: 열린 질문의 선택지 단추가 모바일에서 24px 미만"},
@@ -793,6 +1502,7 @@ def scenario(probe):
     probe.state("right-panel-archived", right_panel_archived, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
     probe.state("right-panel-loading", panel_loading, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
     probe.state("right-panel-error", panel_error, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
+    probe.state("panel-error-300", panel_error_300, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
     probe.state("right-panel-recovery", panel_error_recovery, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
     probe.state("workspace-open", workspace_open, widths=[1440], themes=["dark"], allow=WORKSPACE_ALLOW)
     probe.state("workspace-esc-focus", workspace_esc_focus, widths=[1440], themes=["dark"], allow=WORKSPACE_ALLOW)
@@ -801,5 +1511,13 @@ def scenario(probe):
     probe.state("mobile-workspace-390", mobile_workspace, widths=[390], themes=["dark"], allow=MOBILE_ALLOW)
     probe.state("components-rail", components_rail, widths=[1440, 390], themes=["dark"], allow=COMPONENTS_ALLOW)
     probe.state("components-banners", components_banners, widths=[1440, 390], themes=["dark"], allow=COMPONENTS_ALLOW)
+    probe.state("impl-mid", impl_mid, widths=[1440], themes=["dark"], allow=NARROW_ALLOW)
+    probe.state("impl-tab", impl_tab, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
+    probe.state("impl-retry-focus", impl_retry_focus, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
+    probe.state("impl-workspace-colors", impl_workspace_colors, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
+    probe.state("impl-ref-hover", impl_ref_hover, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
+    probe.state("impl-components-main", impl_components_main, widths=[1440], themes=["dark"], allow=MAIN_COMPONENTS_ALLOW)
+    probe.state("impl-components-main-rail", impl_components_main_rail, widths=[1440], themes=["dark"], allow=MAIN_COMPONENTS_ALLOW)
+    probe.state("impl-focus-style", impl_focus_style, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
     probe.state("constellation-desktop", constellation_desktop, widths=[1440], themes=["dark"], allow=constellation_probe.exceptions("overview"))
     probe.state("constellation-mobile", constellation_mobile, widths=[390], themes=["dark"], allow=constellation_probe.exceptions("mobile"))

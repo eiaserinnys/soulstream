@@ -149,11 +149,12 @@ describe("V3SessionPanel right panel card list", () => {
     );
 
     const panel = view.container.querySelector<HTMLElement>('[data-testid="v3-session-panel"]')!;
-    const alert = panel.querySelector<HTMLElement>('[role="alert"]')!;
+    const alert = panel.querySelector<HTMLElement>(".v3-card-rail-loading .v3-error-notice[role='alert']")!;
     expect(alert).not.toBeNull();
-    expect(alert.textContent).toContain("작업 목록을 불러오지 못했습니다.");
+    expect(alert.textContent).toContain("카드를 불러오지 못했습니다.");
+    expect(alert.textContent).not.toContain("작업 목록을 불러오지 못했습니다.");
     const retry = Array.from(alert.querySelectorAll<HTMLButtonElement>("button"))
-      .find((button) => button.textContent?.includes("다시 시도"));
+      .find((button) => button.textContent?.includes("다시 불러오기"));
     expect(retry).toBeDefined();
     await act(() => retry!.click());
     expect(onRetry).toHaveBeenCalledTimes(1);

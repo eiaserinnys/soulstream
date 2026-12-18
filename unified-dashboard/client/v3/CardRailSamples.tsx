@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardRail, CardRailDrawer, CardRailToggle, type CardListControl } from "./CardRail";
 import { reviewCard, reviewCardItems, reviewFolders } from "./components-review-fixtures";
+import { useIndexDesignAttributes } from "./v3-dashboard-styles";
 
 const progressItems = reviewCardItems.filter(item => [1, 2, 3, 5, 6].includes(item.id));
 
@@ -27,6 +28,7 @@ function sampleCards(now: number): CardRow[] {
 }
 
 export function CardRailSamples() {
+  useIndexDesignAttributes();
   const [cards] = useState(() => sampleCards(Date.now()));
   const [selectedCardId, setSelectedCardId] = useState("rail-sample-review");
   const [unreadIds, setUnreadIds] = useState<ReadonlySet<string>>(() => new Set(["rail-sample-question", "rail-sample-running"]));
@@ -39,18 +41,27 @@ export function CardRailSamples() {
     onMarkSeen: cardId => setUnreadIds(current => new Set([...current].filter(id => id !== cardId))),
     onMarkAllSeen: () => setUnreadIds(new Set()),
   };
+  const refList: CardListControl = {
+    ...list,
+    cards: cards.filter(card => card.id === "rail-sample-review" || card.id === "rail-sample-blocked"),
+    selectedCardId: "rail-sample-blocked",
+    unreadIds: new Set(["rail-sample-review"]),
+  };
+  const panelSamples = [
+    { id: "card-rail-sample-panel-500", label: "오른쪽 패널 · 500px · 4묶음 · 참조 단추 호버/포커스", className: "v3-card-rail-sample v3-card-rail-sample--panel", list },
+    { id: "card-rail-sample-panel-300", label: "오른쪽 패널 · 300px", className: "v3-card-rail-sample v3-card-rail-sample--panel v3-card-rail-sample--panel-300", list },
+    { id: "card-rail-sample-loading", label: "불러오는 중 · 300px", className: "v3-card-rail-sample v3-card-rail-sample--panel v3-card-rail-sample--panel-300 v3-card-rail-sample--short", list: { ...list, cards: [], loading: true } },
+    { id: "card-rail-sample-error", label: "불러오기 실패 · 300px", className: "v3-card-rail-sample v3-card-rail-sample--panel v3-card-rail-sample--panel-300 v3-card-rail-sample--short", list: { ...list, cards: [], error: "요청 시간이 초과되었습니다.", onRetry: () => undefined } },
+    { id: "card-rail-sample-ref", label: "참조 삽입 · 500px · 호버/포커스", className: "v3-card-rail-sample v3-card-rail-sample--panel", list: refList },
+  ];
   return <div className="v3-card-rail-samples" data-testid="card-rail-samples">
     <p className="v3-components-label" data-testid="card-rail-ref-result">참조 넣기: {inserted === null ? "없음" : `#${inserted}`}</p>
-    <div className="v3-card-rail-sample"><CardRail {...list} /></div>
-    <div className="v3-card-rail-sample">
-      <p className="v3-components-label">불러오는 중</p>
-      <CardRail {...list} cards={[]} loading />
-    </div>
-    <div className="v3-card-rail-sample">
-      <p className="v3-components-label">불러오기 실패</p>
-      <CardRail {...list} cards={[]} error="카드를 불러오지 못했습니다." onRetry={() => undefined} />
-    </div>
-    <div className="v3-card-rail-sample" onKeyDown={event => { if (event.key === "Escape") setDrawerOpen(false); }}>
+    {panelSamples.map(sample => <div key={sample.id} className={sample.className} data-testid={sample.id}>
+      <p className="v3-components-label">{sample.label}</p>
+      <CardRail {...sample.list} surface="panel" />
+    </div>)}
+    <div className="v3-card-rail-sample" data-testid="card-rail-sample-drawer" onKeyDown={event => { if (event.key === "Escape") setDrawerOpen(false); }}>
+      <p className="v3-components-label">서랍 단추와 서랍</p>
       <CardRailToggle unread={unreadIds.size > 0} expanded={drawerOpen} onOpen={() => setDrawerOpen(true)} />
       {drawerOpen ? <CardRailDrawer {...list} onDismiss={() => setDrawerOpen(false)} /> : null}
     </div>

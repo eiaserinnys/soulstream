@@ -1,12 +1,29 @@
 import { useTranslation } from "react-i18next";
+import { StatusChip } from "@seosoyoung/soul-ui";
 import { cardDecideMode } from "@seosoyoung/soul-ui/cards/card-decide-mode";
+import { cardStatusLabel, cardStatusTone } from "@seosoyoung/soul-ui/cards/card-display";
 import type { CardCheckItem, CardDetail, CardReport, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import { CircleHelp } from "lucide-react";
 import { openQuestionsInOrder } from "./chronicle/question/question-view";
+import { CardProgressSummary } from "./CardProgressSummary";
+import { summarizeCardItems } from "./card-item-summary";
 import "./v3-card-chronicle.css";
 
 export interface CardDecisionBannerProps {
   card: CardRow;
   detail?: CardDetail | null;
+}
+
+function firstLine(text: string | undefined): string {
+  for (const raw of (text ?? "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line) return line;
+  }
+  return "";
+}
+
+function restLines(text: string | undefined): string {
+  return (text ?? "").split(/\r?\n/).slice(1).map(line => line.trim()).filter(Boolean).join(" ");
 }
 
 function latestReportLine(reports: readonly CardReport[] | undefined): string {
@@ -33,57 +50,59 @@ export function CardDecisionBanner({ card, detail }: CardDecisionBannerProps) {
   if (!decide && openQuestions.length === 0) return null;
 
   const questionTitle = question?.title?.trim() ?? "";
-  const questionText = question?.text.trim() ?? "";
+  const questionText = question?.text ?? "";
+  const questionFirst = firstLine(questionText);
+  const questionRest = restLines(questionText);
   const ask = card.now?.ask?.trim() ?? "";
+  const nowText = card.now?.text?.trim() ?? "";
+  const blockedDetail = card.blockedDetail?.trim() ?? "";
+  const waitingFor = card.waitingFor?.trim() ?? "";
   const reportLine = latestReportLine(detail?.reports);
-  const what = questionTitle || ask || reportLine || questionText;
+  const summaryLine = [reportLine, blockedDetail, waitingFor].find(value => value && value !== questionTitle && value !== card.title) ?? "";
+  const what = question
+    ? (questionFirst || (ask && ask !== questionTitle ? ask : "") || nowText || summaryLine)
+    : (ask || nowText || blockedDetail || waitingFor || reportLine);
   const context = [
-    card.blockedDetail?.trim(),
-    card.waitingFor?.trim(),
-    questionTitle ? questionText : "",
-    card.now?.text?.trim(),
-  ].find((value): value is string => Boolean(value) && value !== what) ?? "";
+    blockedDetail,
+    waitingFor,
+    question ? questionRest : "",
+    nowText,
+  ].find(value => Boolean(value) && value !== what && value !== questionTitle) ?? "";
 
-  const items = (card.items ?? []).filter(item => item.display !== "dropped");
-  const total = items.length;
-  const confirmed = items.filter(item => item.display === "confirmed").length;
-  const caveats = items.filter(hasCaveat);
+  const items = card.items ?? [];
+  const summary = summarizeCardItems(items);
+  const total = summary.activeCount + summary.confirmedCount;
+  const caveats = items.filter(item => item.display !== "dropped").filter(hasCaveat);
   if (!what && !context && total === 0 && caveats.length === 0) return null;
+  const tone = cardStatusTone(card);
+  const statusLabel = cardStatusLabel(card, t);
 
   return (
-    <section className="v3-card-decision" data-testid="card-decision-banner" aria-label={t("cards.decision.aria")}>
+    <section className="v3-card-decision" data-tone={tone} data-testid="card-decision-banner" aria-label={t("cards.decision.aria")}>
       {what ? (
-        <div className="v3-card-decision-block v3-card-decision-what">
-          <span className="v3-card-decision-label">{t("cards.decision.what")}</span>
+        <div className="v3-card-decision-what">
           <p className="v3-card-decision-text" data-v3-selectable-content="true">{what}</p>
+          <StatusChip label={statusLabel} tone={tone} />
         </div>
       ) : null}
-      {context ? (
-        <div className="v3-card-decision-block v3-card-decision-context">
-          <span className="v3-card-decision-label">{t("cards.decision.context")}</span>
-          <p className="v3-card-decision-text" data-v3-selectable-content="true">{context}</p>
+      {context ? <p className="v3-card-decision-context" data-v3-selectable-content="true">{context}</p> : null}
+      {total > 0 ? (
+        <div className="v3-card-decision-checks">
+          <CardProgressSummary summary={summary} />
         </div>
       ) : null}
-      {total > 0 || caveats.length > 0 ? (
-        <div className="v3-card-decision-block v3-card-decision-checks">
-          <span className="v3-card-decision-label">{t("cards.decision.checks")}</span>
-          {total > 0 ? (
-            <p className="v3-card-decision-value">{t("cards.decision.checksValue", { confirmed, total })}</p>
-          ) : null}
-          {caveats.length > 0 ? (
-            <div className="v3-card-decision-unseen">
-              <span className="v3-card-decision-sublabel">{t("cards.decision.unseen")}</span>
-              <ul className="v3-card-decision-caveats">
-                {caveats.map(item => (
-                  <li key={item.id} data-v3-selectable-content="true">
-                    <span className="v3-card-decision-caveat-title">{item.title}</span>
-                    <span className="v3-card-decision-caveat">{item.caveat.trim()}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </div>
+      {caveats.length > 0 ? (
+        <ul className="v3-card-decision-caveats">
+          {caveats.map(item => (
+            <li key={item.id} data-v3-selectable-content="true">
+              <CircleHelp className="v3-card-decision-caveat-icon" aria-hidden="true" />
+              <span className="v3-card-decision-caveat-copy">
+                <span className="v3-card-decision-caveat-title">{item.title}</span>
+                <span className="v3-card-decision-caveat">{item.caveat.trim()}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </section>
   );

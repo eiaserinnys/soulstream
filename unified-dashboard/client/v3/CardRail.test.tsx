@@ -187,20 +187,25 @@ describe("CardRail canonical rows", () => {
     await view.render(<CardRail {...railProps({ cards: [question, limit, blocked, running] })} />);
 
     const questionRow = view.container.querySelector<HTMLElement>('[data-card-id="card-question"]')!;
-    expect(questionRow.querySelector(".v3-card-rail-folder")?.textContent).toBe("가상 폴더");
-    expect(questionRow.querySelector(".v3-card-rail-time")?.textContent).toBe("2시간 전");
+    expect(questionRow.querySelector(".v3-card-rail-heading .v3-card-rail-time")?.textContent).toBe("2시간 전");
     expect(questionRow.querySelector(".v3-card-rail-time time")?.getAttribute("dateTime")).toBe(question.statusChangedAt);
     expect(questionRow.querySelectorAll(".v3-card-progress-dot")).toHaveLength(2);
     expect(questionRow.querySelector(".v3-card-progress-count")?.textContent).toContain("확인 1");
-    const headingChips = Array.from(questionRow.querySelectorAll(".v3-card-rail-heading [data-slot='status-chip']"))
+    const questionChips = Array.from(questionRow.querySelectorAll(".v3-card-rail-now [data-slot='status-chip']"))
       .map((chip) => chip.textContent?.trim());
-    expect(headingChips).toContain("질문");
+    expect(questionChips).toContain("질문");
+    expect(questionRow.querySelector(".v3-card-rail-heading [data-slot='status-chip']")).toBeNull();
+    const metaText = questionRow.querySelector(".v3-card-rail-meta-text")?.textContent ?? "";
+    expect(metaText).toContain("가상 폴더");
+    expect(metaText).toContain("node-sample");
+    expect(metaText).toContain("model-sample");
+    expect(questionRow.querySelectorAll(".v3-card-rail-meta [data-slot='status-chip'], .v3-card-rail-chips")).toHaveLength(0);
 
-    const limitChips = Array.from(view.container.querySelectorAll('[data-card-id="card-limit"] .v3-card-rail-heading [data-slot="status-chip"]'))
+    const limitChips = Array.from(view.container.querySelectorAll('[data-card-id="card-limit"] .v3-card-rail-now [data-slot="status-chip"]'))
       .map((chip) => chip.textContent?.trim());
     expect(limitChips).toContain("한도 대기");
 
-    const blockedChips = Array.from(view.container.querySelectorAll('[data-card-id="card-blocked"] .v3-card-rail-heading [data-slot="status-chip"]'))
+    const blockedChips = Array.from(view.container.querySelectorAll('[data-card-id="card-blocked"] .v3-card-rail-now [data-slot="status-chip"]'))
       .map((chip) => chip.textContent?.trim());
     expect(blockedChips).toContain("막힘");
 
@@ -224,7 +229,7 @@ describe("CardRail canonical rows", () => {
     const refButtons = view.container.querySelectorAll<HTMLButtonElement>(".v3-card-rail-ref");
     expect(refButtons).toHaveLength(1);
     expect(refButtons[0].getAttribute("aria-label")).toContain("#34");
-    expect(refButtons[0].closest(".v3-card-rail-row")).toBeNull();
+    expect(refButtons[0].closest(".v3-card-rail-row")).not.toBeNull();
     expect(refButtons[0].closest(".v3-card-rail-row-wrap")).not.toBeNull();
     await act(() => refButtons[0].click());
     expect(onInsertCardRef).toHaveBeenCalledWith(34);
@@ -242,10 +247,12 @@ describe("CardRail canonical rows", () => {
 
     const onRetry = vi.fn();
     await view.render(<CardRail {...railProps({ cards: [], error: "load failed", onRetry })} />);
-    const alert = view.container.querySelector<HTMLElement>('[role="alert"]');
+    const alert = view.container.querySelector<HTMLElement>(".v3-card-rail-loading .v3-error-notice[role='alert']");
     expect(alert).not.toBeNull();
+    expect(alert!.textContent).toContain("카드를 불러오지 못했습니다.");
+    expect(alert!.textContent).not.toContain("작업 목록을 불러오지 못했습니다.");
     const retry = Array.from(alert!.querySelectorAll<HTMLButtonElement>("button"))
-      .find((button) => button.textContent?.includes("다시 시도"));
+      .find((button) => button.textContent?.includes("다시 불러오기"));
     expect(retry).toBeDefined();
     await act(() => retry!.click());
     expect(onRetry).toHaveBeenCalledTimes(1);

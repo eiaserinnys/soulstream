@@ -1,5 +1,7 @@
 html[data-design="index"] .v3-shell {
   --font-size-xs: var(--cst-font-min);
+  --v3-type-meta: 500 var(--cst-font-min)/18px;
+  --v3-type-badge: 600 var(--cst-font-min)/18px;
   --muted-foreground: var(--cst-ink-2);
   --v3-text-secondary: var(--cst-ink-2);
   --v3-text-tertiary: var(--cst-ink-2);
@@ -220,11 +222,11 @@ html[data-design="index"] .v3-card-rail-row[aria-current="true"] {
 
 html[data-design="index"] .v3-card-decision {
   border: var(--cst-line) solid var(--cst-rule);
-  border-inline-start: var(--cst-line-strong) solid var(--cst-accent);
+  border-inline-start: var(--cst-line-strong) solid var(--v3-decision-tone, var(--cst-accent));
   border-radius: 0;
-  background: var(--cst-chrome-solid);
+  background: color-mix(in srgb, var(--v3-decision-tone, var(--cst-accent)) 7%, var(--cst-chrome-solid));
 }
 
-html[data-design="index"] .v3-card-decision :is(.v3-card-decision-value, .v3-card-decision-caveats) {
+html[data-design="index"] .v3-card-decision :is(.v3-card-decision-checks, .v3-card-decision-caveats) {
   font-variant-numeric: tabular-nums;
 }

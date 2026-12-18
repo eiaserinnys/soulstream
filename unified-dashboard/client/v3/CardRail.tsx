@@ -8,6 +8,7 @@ import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CheckCheck, Hash, ListTodo } from "lucide-react";
 import { formatSnoozeTime } from "./CardDecideSnooze";
 import { CardProgressSummary } from "./CardProgressSummary";
+import { V3ErrorNotice } from "./V3ErrorNotice";
 import { summarizeCardItems } from "./card-item-summary";
 import { groupCardRail, TASK_STATUSES, type CardRailGroupKey } from "@seosoyoung/soul-ui/cards/card-rail-groups";
 import "./v3-persistent-task-list.css";
@@ -167,9 +168,13 @@ export function CardRail({
     </div>}
     <ScrollArea className="v3-card-rail-scroll" viewportRef={viewport}>
       <div className="v3-card-rail-groups">
-        {error ? <div className="v3-persistent-task-list-error" role="alert">
-          <span className="v3-card-error">{t("persistent.tasks.loadError")}</span>
-          {onRetry ? <Button size="sm" variant="outline" className="v3-persistent-task-paper-button" onClick={() => { retried.current = true; revealed.current = null; onRetry(); }}>{t("persistent.retry")}</Button> : null}
+        {error ? <div className="v3-card-rail-loading">
+          <V3ErrorNotice
+            message={t("cards.loadCardsError")}
+            detail={error}
+            onRetry={onRetry ? () => { retried.current = true; revealed.current = null; onRetry(); } : undefined}
+            retryLabel={t("cards.reload")}
+          />
         </div> : loading ? <div className="v3-card-rail-loading">
           <FrameLoading inline label={t("cards.loadingCards")} />
         </div> : groupCardRail(cards).map(group => {
@@ -235,7 +240,18 @@ function CardRailRow({
   const itemCount = summary.activeCount + summary.confirmedCount;
   const blocked = card.status === "blocked";
   const statusLabel = cardStatusLabel(card, t);
-  const row = <button type="button" className="v3-card-rail-row outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+  const refButton = onInsertCardRef && card.number != null
+    ? <DashboardIconCap appearance="bare" size="small" className="v3-card-rail-ref" label={t("cards.insertRef", { number: card.number })} onClick={event => { event.stopPropagation(); onInsertCardRef(card.number!); }}>
+      <Hash className="h-4 w-4" aria-hidden="true" />
+    </DashboardIconCap>
+    : null;
+  const row = <div role="button" tabIndex={0} style={{ userSelect: "none" }} className="v3-card-rail-row outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    onKeyDown={event => {
+      if (event.target !== event.currentTarget) return;
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      onOpen();
+    }}
     onMouseEnter={() => onHoverCard?.(card.id)} onMouseLeave={() => onHoverCard?.(null)}
     data-card-id={card.id} data-dimmed={dimmed ? "true" : undefined} aria-current={selected ? "true" : undefined} aria-label={t("cards.openNamedCard", { title: card.title })} aria-describedby={unread ? unreadId : undefined} onClick={onOpen}>
     <span className="v3-card-rail-avatar">
@@ -243,29 +259,44 @@ function CardRailRow({
       {unread ? <span id={unreadId} className="v3-card-unread-dot" role="img" aria-label={t("persistent.rail.unread")} /> : null}
     </span>
     <span className="v3-card-rail-text">
-      <span className="v3-card-rail-heading">
-        {card.number == null ? null : <span className="v3-card-rail-number">#{card.number}</span>}
-        {markState
-          ? <span className={`mark is-${markState}`} role="img" aria-label={statusLabel} title={statusLabel} />
-          : <StatusChip label={statusLabel} tone={cardStatusTone(card)} data-blocked-reason={blocked ? card.blockedKind ?? "blocked" : undefined} />}
-        <span className="v3-card-rail-title">{card.title}</span>
-      </span>
-      <span className="v3-card-rail-now">{situation}</span>
-      <span className="v3-card-rail-meta">
-        {folder ? <span className="v3-card-rail-folder" title={folder}>{folder}</span> : null}
-        <span className="v3-card-rail-time"><time dateTime={timestamp}>{elapsed}</time></span>
-        {itemCount > 0 ? <span className="v3-card-rail-progress"><CardProgressSummary summary={summary} /></span> : null}
-      </span>
-      {node || model ? <span className="v3-card-rail-chips">{node ? <StatusChip label={node} /> : null}{model ? <StatusChip label={model} /> : null}</span> : null}
+      {markState ? <>
+        <span className="v3-card-rail-heading">
+          {card.number == null ? null : <span className="v3-card-rail-number">#{card.number}</span>}
+          <span className={`mark is-${markState}`} role="img" aria-label={statusLabel} title={statusLabel} />
+          <span className="v3-card-rail-title">{card.title}</span>
+        </span>
+        <span className="v3-card-rail-now">
+          {situation ? <span className="v3-card-rail-now-text">{situation}</span> : null}
+        </span>
+        <span className="v3-card-rail-meta">
+          {folder ? <span className="v3-card-rail-folder" title={folder}>{folder}</span> : null}
+          <span className="v3-card-rail-time"><time dateTime={timestamp}>{elapsed}</time></span>
+          {itemCount > 0 ? <span className="v3-card-rail-progress"><CardProgressSummary summary={summary} /></span> : null}
+        </span>
+      </> : <>
+        <span className="v3-card-rail-heading">
+          {card.number == null ? null : <span className="v3-card-rail-number">#{card.number}</span>}
+          <span className="v3-card-rail-title">{card.title}</span>
+          <span className="v3-card-rail-time"><time dateTime={timestamp}>{elapsed}</time></span>
+        </span>
+        <span className="v3-card-rail-now">
+          <StatusChip label={statusLabel} tone={cardStatusTone(card)} data-blocked-reason={blocked ? card.blockedKind ?? "blocked" : undefined} />
+          {situation ? <span className="v3-card-rail-now-text">{situation}</span> : null}
+        </span>
+        {folder || node || model || itemCount > 0 ? <span className="v3-card-rail-meta">
+          {folder || node || model ? <span className="v3-card-rail-meta-text">
+            {folder ? <span className="v3-card-rail-folder" title={folder}>{folder}</span> : null}
+            {node ? <span className="v3-card-rail-node">{node}</span> : null}
+            {model ? <span className="v3-card-rail-model">{model}</span> : null}
+          </span> : null}
+          {itemCount > 0 ? <span className="v3-card-rail-progress"><CardProgressSummary summary={summary} /></span> : null}
+        </span> : null}
+      </>}
     </span>
-  </button>;
-  if (!onInsertCardRef || card.number == null) return row;
-  return <div className="v3-card-rail-row-wrap">
-    {row}
-    <DashboardIconCap appearance="bare" size="small" className="v3-card-rail-ref" label={t("cards.insertRef", { number: card.number })} onClick={() => onInsertCardRef(card.number!)}>
-      <Hash className="h-4 w-4" aria-hidden="true" />
-    </DashboardIconCap>
+    {refButton}
   </div>;
+  if (!refButton) return row;
+  return <div className="v3-card-rail-row-wrap">{row}</div>;
 }
 
 export function CardRailToggle({ unread, expanded, onOpen }: { unread: boolean; expanded: boolean; onOpen(): void }) {
