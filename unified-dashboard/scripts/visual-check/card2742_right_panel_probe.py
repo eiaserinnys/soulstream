@@ -671,6 +671,35 @@ def panel_error_recovery(page, ctx):
     return None
 
 
+def scroll_detail_to_top(page, detail, where: str) -> dict:
+    scroll = detail.locator("[data-chronicle-scroll]")
+    expect(scroll).to_be_visible(timeout=10000)
+    box = scroll.bounding_box()
+    assert box is not None, (where, "상세 스크롤 영역 없음")
+    page.mouse.move(box["x"] + min(box["width"] / 2, 120), box["y"] + min(box["height"] / 2, 120))
+    for _ in range(30):
+        page.mouse.wheel(0, -600)
+        page.wait_for_timeout(60)
+        if scroll.evaluate("el => el.scrollTop") == 0:
+            break
+    wait_until(page, lambda: scroll.evaluate("el => el.scrollTop") == 0, timeout=10000, message=f"{where}: 위로 스크롤")
+    stable_key = None
+    stable_count = 0
+    shown = None
+    for _ in range(30):
+        shown = detail.get_by_test_id("card-decision-banner").evaluate(
+            "el => { const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, viewport: innerHeight, width: r.width, height: r.height}; }"
+        )
+        key = (scroll.evaluate("el => el.scrollTop"), shown["top"], shown["bottom"])
+        stable_count = stable_count + 1 if key == stable_key else 0
+        stable_key = key
+        if stable_count >= 2:
+            page.mouse.move(0, 0)
+            return shown
+        page.wait_for_timeout(100)
+    raise AssertionError((where, "카드 상세 배너 위치 불안정", shown))
+
+
 def workspace_open(page, ctx):
     fake = RightPanelFake()
     open_board(page, ctx, fake)
@@ -699,9 +728,7 @@ def workspace_open(page, ctx):
     )
     assert "검수 확인" in detail.inner_text(), detail.inner_text()[:400]
     expect(detail.locator('[data-testid="chronicle-now"]')).to_be_visible()
-    detail.locator("[data-chronicle-scroll]").evaluate("el => { el.scrollTop = 0; }")
-    page.wait_for_timeout(100)
-    shown = banner.evaluate("""el => { const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, viewport: innerHeight}; }""")
+    shown = scroll_detail_to_top(page, detail, "작업대 판단 배너")
     assert shown["top"] >= 0 and shown["bottom"] <= shown["viewport"], shown
     ordering = page.evaluate("""() => {
       const detail = document.querySelector('[data-testid="card-detail"]');
@@ -906,9 +933,7 @@ def mobile_workspace(page, ctx):
     wrap = banner.evaluate("""el => { const out = {}; for (const key of ['what', 'context']) { const node = el.querySelector(key === 'what' ? '.v3-card-decision-text' : '.v3-card-decision-context'); const s = getComputedStyle(node); out[key] = {wordBreak: s.wordBreak, overflowWrap: s.overflowWrap}; } return out; }""")
     assert wrap["what"] == {"wordBreak": "keep-all", "overflowWrap": "anywhere"}, wrap
     assert wrap["context"]["wordBreak"] == "keep-all" and wrap["context"]["overflowWrap"] in ("anywhere", "break-word"), wrap
-    detail.locator("[data-chronicle-scroll]").evaluate("el => { el.scrollTop = 0; }")
-    page.wait_for_timeout(100)
-    shown = banner.evaluate("""el => { const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, viewport: innerHeight, width: r.width, height: r.height}; }""")
+    shown = scroll_detail_to_top(page, detail, "390px 모바일 작업대 판단 배너")
     assert shown["top"] >= 0 and shown["bottom"] <= shown["viewport"] and shown["width"] > 0, shown
     expect(workspace.locator('[data-testid="v3-card-rail"]')).to_have_count(0)
     box = page.evaluate("""() => {
@@ -1319,6 +1344,7 @@ def impl_ref_hover(page, ctx):
     assert geo["ref"]["width"] == 28 and geo["ref"]["height"] == 28, geo
     assert geo["ref"]["left"] >= geo["row"]["left"] + 1 and geo["ref"]["right"] <= geo["row"]["right"] - 1, geo
     assert geo["ref"]["top"] >= geo["row"]["top"] + 1 and geo["ref"]["bottom"] <= geo["row"]["bottom"] - 1, geo
+    assert abs(geo["ref"]["right"] - geo["time"]["right"]) <= 2, geo
     assert geo["ref"]["left"] >= geo["title"]["right"] - 1, geo
     assert geo["timeOpacity"] == "1", geo
     row.hover()
@@ -1346,8 +1372,9 @@ def impl_ref_hover(page, ctx):
     row300.scroll_into_view_if_needed()
     row300.focus()
     wait_until(page, lambda: row300.locator(".v3-card-rail-ref").evaluate("el => getComputedStyle(el).opacity") == "1", timeout=10000, message="300px 초점 참조 단추 표시")
-    geo300 = row300.evaluate("""rowEl => { const wrap = rowEl.closest('.v3-card-rail-row-wrap'); const ref = wrap.querySelector('.v3-card-rail-ref'); const title = rowEl.querySelector('.v3-card-rail-title'); const time = rowEl.querySelector('.v3-card-rail-time'); const box = el => { const r = el.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height}; }; return {row: box(rowEl), ref: box(ref), title: box(title), timeOpacity: getComputedStyle(time).opacity, refOpacity: getComputedStyle(ref).opacity, rowWidth: rowEl.getBoundingClientRect().width}; }""")
+    geo300 = row300.evaluate("""rowEl => { const wrap = rowEl.closest('.v3-card-rail-row-wrap'); const ref = wrap.querySelector('.v3-card-rail-ref'); const title = rowEl.querySelector('.v3-card-rail-title'); const time = rowEl.querySelector('.v3-card-rail-time'); const box = el => { const r = el.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height}; }; return {row: box(rowEl), ref: box(ref), title: box(title), time: box(time), timeOpacity: getComputedStyle(time).opacity, refOpacity: getComputedStyle(ref).opacity, rowWidth: rowEl.getBoundingClientRect().width}; }""")
     assert geo300["refOpacity"] == "1" and geo300["timeOpacity"] == "0", geo300
+    assert abs(geo300["ref"]["right"] - geo300["time"]["right"]) <= 2, geo300
     assert geo300["ref"]["left"] >= geo300["title"]["right"] - 1, geo300
     assert geo300["ref"]["right"] <= geo300["row"]["right"] - 1, geo300
     sample300_box = sample300.bounding_box()
