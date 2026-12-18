@@ -18,7 +18,6 @@ vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({})}));
 vi.mock("@seosoyoung/soul-ui/hooks/useFileUpload",()=>({useFileUpload:()=>({files:[],uploadedPaths:[],isReady:true,isUploading:false,addFiles:vi.fn(),removeFile:vi.fn(),resetLocal:vi.fn()})}));
 vi.mock("./FolderPicker",()=>({FolderPicker:({folders,onSelect}:any)=><button onClick={()=>onSelect(folders[0])}>다음 폴더</button>}));
 vi.mock("./use-folder-picker-stars",()=>({useFolderPickerStars:()=>({folderIds:[]})}));
-const mainKey="composer:main";
 const cardKey=(id:string)=>`composer:card-comment:${id}`;
 let container:HTMLDivElement,root:Root;
 beforeEach(()=>{

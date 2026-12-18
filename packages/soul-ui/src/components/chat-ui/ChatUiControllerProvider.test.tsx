@@ -88,7 +88,7 @@ it('uses the latest bridge and current compose values, clearing feedback only on
   setup(); const appendGeneratedText = vi.fn().mockReturnValue({ ok: true });
   const render = async (handle: ChatUiComposerHandle | null) => act(async () => root.render(<ChatUiControllerProvider sessionId="s1"><Row /><Bridge handle={handle} /></ChatUiControllerProvider>));
   await render(null); await click('compose'); expect(host.querySelector('p')?.textContent).toBe('지금은 입력창에 더할 수 없어.');
-  await render({ appendGeneratedText }); await click('set'); await click('compose');
+  await render({ appendGeneratedText, insertReference: vi.fn().mockReturnValue(false) }); await click('set'); await click('compose');
   expect(appendGeneratedText).toHaveBeenLastCalledWith('s1', '질문: 12명'); expect(host.querySelector('p')?.textContent).toBe('');
   await click('form'); expect(appendGeneratedText.mock.lastCall?.[1]).toContain('인원수 입력: 12명');
   appendGeneratedText.mockReturnValue({ ok: false, reason: 'sending' }); await click('compose'); expect(host.querySelector('p')?.textContent).toBe('지금은 입력창에 더할 수 없어.');

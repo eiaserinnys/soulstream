@@ -50,7 +50,7 @@ describe("classifyCockpit", () => {
       makeCard({ id: "ask-question", status: "blocked", blockedKind: "question" }),
       makeCard({ id: "ask-user-turn", status: "running", now: { text: "", turn: "user", ask: "확인", updatedAt: isoMinutesAgo(1), sessionId: null } }),
       makeCard({ id: "accept-review", status: "review" }),
-      makeCard({ id: "accept-supervisor", status: "supervisor_review" }),
+      makeCard({ id: "accept-super-review", status: "supervisor_review" }),
       makeCard({ id: "accept-awaiting", status: "awaiting_verification" }),
       makeCard({ id: "blocked-limit", status: "blocked", blockedKind: "limit" }),
       makeCard({ id: "blocked-other", status: "blocked", blockedKind: null }),
@@ -63,7 +63,7 @@ describe("classifyCockpit", () => {
 
     expect(result.incidents.map(card => card.id)).toEqual(["incident-node", "incident-no-report"]);
     expect(result.ask.map(card => card.id)).toEqual(["ask-question", "ask-user-turn"]);
-    expect(result.accept.map(card => card.id)).toEqual(["accept-review", "accept-supervisor", "accept-awaiting"]);
+    expect(result.accept.map(card => card.id)).toEqual(["accept-review", "accept-super-review", "accept-awaiting"]);
     expect(result.blocked.map(card => card.id)).toEqual(["blocked-limit", "blocked-other"]);
 
     const assigned = [...result.incidents, ...result.ask, ...result.accept, ...result.blocked].map(card => card.id);

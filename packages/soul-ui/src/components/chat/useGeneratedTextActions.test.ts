@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ChatInput } from "../ChatInput";
+import { ChatInput, type ChatInputProps } from "../ChatInput";
 import { createChatSessionStore, useDashboardStore } from "../../stores/dashboard-store";
 import { ChatStoreScopeProvider } from "../../stores/chat-store-scope";
 import type { ChatUiComposerHandle } from "../chat-ui/chat-ui-composer";
@@ -29,7 +29,7 @@ const editor = () => host.querySelector<HTMLTextAreaElement>("textarea")!;
 async function render(disabled = false) {
   await act(async () => root.render(
     createElement(ChatStoreScopeProvider, { scope },
-      createElement(ChatInput, {
+      createElement<ChatInputProps>(ChatInput, {
         fileUploadUrl: "/fixture/upload",
         additionalDisabled: disabled,
         registerGeneratedTextActions: register,

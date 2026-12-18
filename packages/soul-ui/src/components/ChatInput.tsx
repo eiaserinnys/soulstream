@@ -44,7 +44,7 @@ function findPendingChatSend(sessionId: string, id: string): PendingChatSend | u
   return useDashboardStore.getState().pendingChatSends[sessionId]?.find((pending) => pending.id === id);
 }
 
-interface ChatInputProps {
+export interface ChatInputProps {
   /** 외부에서 주입하는 추가 비활성화 조건 (예: 오케스트레이터에서 노드 dead 상태) */
   additionalDisabled?: boolean;
   /**

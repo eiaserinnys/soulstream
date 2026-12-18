@@ -121,7 +121,7 @@ function HomePasDockView({
     composerRef.current = handle;
   }, []);
 
-  const headerVisible = mode !== "collapsed";
+  const headerVisible: boolean = mode !== "collapsed";
   const restoreVisible = mode === "collapsed" || showRestore;
 
   return <section

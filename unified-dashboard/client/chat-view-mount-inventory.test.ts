@@ -38,11 +38,13 @@ describe("ChatView product mount inventory", () => {
       { path: "unified-dashboard/client/constellation/index/ConstellationPasDock.tsx", count: 1 },
       { path: "unified-dashboard/client/constellation/index/ConstellationRightPane.tsx", count: 1 },
       { path: "unified-dashboard/client/v3/FolderWorkspace.tsx", count: 2 },
+      { path: "unified-dashboard/client/v3/HomeCockpitSamples.tsx", count: 1 },
+      { path: "unified-dashboard/client/v3/HomePasDock.tsx", count: 1 },
       { path: "unified-dashboard/client/v3/PersistentManuscriptChatReviewSample.tsx", count: 1 },
       { path: "unified-dashboard/client/v3/PersistentSessionChatView.tsx", count: 1 },
       { path: "unified-dashboard/client/v3/PersistentSessionScreen.tsx", count: 1 },
       { path: "unified-dashboard/client/v3/WorkspaceSessionColumn.tsx", count: 1 },
     ]);
-    expect(actual.reduce((sum, entry) => sum + entry.count, 0)).toBe(8);
+    expect(actual.reduce((sum, entry) => sum + entry.count, 0)).toBe(10);
   });
 });

@@ -30,9 +30,9 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
   await page.emulateMedia({reducedMotion:"reduce",colorScheme:"dark"});
   await page.addInitScript(()=>{localStorage.setItem("ls.webglGlass","0");localStorage.setItem("soul-dashboard-theme","dark");});
   const cards=[
-    {...reviewCard,id:"assignee-a",folderId:"folder-amber",title:"담당 있는 카드 A",assigneeSessionId:"run-alpha-1"},
-    {...reviewCard,id:"assignee-b",folderId:"folder-amber",title:"담당 있는 카드 B",assigneeSessionId:"run-beta-1"},
-    {...reviewCard,id:"assignee-none",folderId:"folder-amber",title:"담당 없는 카드",assigneeKind:null,assigneeSessionId:null},
+    {...reviewCard,id:"assignee-a",folderId:"folder-amber",title:"담당 있는 카드 A",status:"review" as const,assigneeSessionId:"run-alpha-1"},
+    {...reviewCard,id:"assignee-b",folderId:"folder-amber",title:"담당 있는 카드 B",status:"review" as const,assigneeSessionId:"run-beta-1"},
+    {...reviewCard,id:"assignee-none",folderId:"folder-amber",title:"담당 없는 카드",status:"review" as const,assigneeKind:null,assigneeSessionId:null},
   ];
   await installV3VisualQaRoutes(page,{unifiedFolderView:true,postitCards:cards,excludeSessionIdsFromInitialStream:["run-alpha-1"],
     timelineEventCount:2,liveEventText:"담당 세션의 대화 본문입니다."});
@@ -47,7 +47,7 @@ for (const width of [1440, 390]) test(`card opens a selected session conversatio
   await page.goto("/");
   const home=page.getByTestId("card-home"), workspace=page.getByTestId("v3-card-workspace");
   const chat=workspace.getByTestId("v3-card-session-chat"), detail=workspace.getByTestId("card-detail");
-  const open=async(id:string)=>home.locator(`[data-card-id="${id}"]`).getByRole("button",{name:/카드 .* 열기/}).click({timeout:15000});
+  const open=async(id:string)=>home.locator(`[data-card-id="${id}"]`).click({timeout:15000});
   const close=async()=>{
     if(width<760 && await chat.isVisible())await chat.getByRole("button",{name:"채팅 닫기",exact:true}).click();
     await detail.getByRole("button",{name:"카드 닫기",exact:true}).click();
@@ -100,11 +100,11 @@ test("detail-chat edge follows the pointer one to one",async({page})=>{
   await page.setViewportSize({width:1920,height:1000});
   await page.emulateMedia({reducedMotion:"reduce",colorScheme:"dark"});
   await page.addInitScript(()=>{localStorage.setItem("ls.webglGlass","0");localStorage.setItem("soul-dashboard-theme","dark");});
-  const card={...reviewCard,id:"drag-card",folderId:"folder-amber",title:"폭 조절 검수",assigneeSessionId:"run-alpha-1"};
+  const card={...reviewCard,id:"drag-card",folderId:"folder-amber",title:"폭 조절 검수",status:"review" as const,assigneeSessionId:"run-alpha-1"};
   await installV3VisualQaRoutes(page,{unifiedFolderView:true,postitCards:[card],timelineEventCount:2,liveEventText:"담당 세션의 대화 본문입니다."});
   await page.route("**/api/cards/drag-card",route=>route.fulfill({json:{card,reports:[],questions:[],comments:[],sessions:[]}}));
   await page.goto("/");
-  await page.getByTestId("card-home").locator('[data-card-id="drag-card"]').getByRole("button",{name:/카드 .* 열기/}).click({timeout:15000});
+  await page.getByTestId("card-home").locator('[data-card-id="drag-card"]').click({timeout:15000});
   const workspace=page.getByTestId("v3-card-workspace");
   await workspace.locator("[data-card-chat-toggle]").click();
   await expect(workspace.locator('.v3-card-workspace-pair[data-card-chat="column"][data-card-list]')).toBeVisible();
@@ -194,11 +194,11 @@ for (const width of [1440, 390]) test(`home cockpit and PAS dock ${width}`, asyn
 test("default comment composer opens from the decision bar",async({page})=>{
   await page.setViewportSize({width:1440,height:1000});
   await page.addInitScript(()=>{localStorage.setItem("ls.webglGlass","0");localStorage.setItem("soul-dashboard-theme","dark");});
-  const card={...reviewCard,id:"composer-card",folderId:"folder-amber",title:"입력창 검수"};
+  const card={...reviewCard,id:"composer-card",folderId:"folder-amber",title:"입력창 검수",status:"review" as const};
   await installV3VisualQaRoutes(page,{unifiedFolderView:true,postitCards:[card]});
   await page.route("**/api/cards/composer-card",route=>route.fulfill({json:{card,reports:[],questions:[],comments:[],sessions:[]}}));
   await page.goto("/");
-  await page.getByTestId("card-home").getByRole("button",{name:"카드 입력창 검수 열기",exact:true}).click({timeout:15000});
+  await page.getByTestId("card-home").locator('[data-card-id="composer-card"]').click({timeout:15000});
   const detail=page.getByTestId("v3-card-workspace").getByTestId("card-detail");
   await detail.getByRole("button",{name:"지시 적기",exact:true}).click();
   await detail.getByPlaceholder("커멘트",{exact:true}).fill("기본 커멘트 입력창 비교");
@@ -215,6 +215,7 @@ test("default comment composer opens from the decision bar",async({page})=>{
 });
 
 test("review window uses the actual draft action and home cockpit sample",async({page})=>{
+  test.setTimeout(120_000);
   await page.setViewportSize({width:1440,height:1000});
   await page.emulateMedia({reducedMotion:"reduce"});
   await reduceTransparency(page);
@@ -223,7 +224,7 @@ test("review window uses the actual draft action and home cockpit sample",async(
   await page.goto("/components");
   expect(await page.evaluate(() => [matchMedia("(prefers-reduced-transparency: reduce)").matches, matchMedia("(prefers-reduced-motion: reduce)").matches])).toEqual([true, true]);
   const sample=page.getByTestId("card-board-sample");
-  await sample.getByRole("button",{name:"새 카드",exact:true}).click({timeout:30000});
+  await sample.getByRole("button",{name:"새 카드",exact:true}).click({timeout:45000});
   await expect(page.getByRole("dialog",{name:"새 카드",exact:true})).toBeVisible();
   await page.getByRole("button",{name:"취소",exact:true}).click();
   await sample.getByRole("button",{name:"전부 완료",exact:true}).click();

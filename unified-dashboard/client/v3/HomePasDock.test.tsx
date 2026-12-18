@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
-import { createRef, useEffect } from "react";
+import { act, createRef, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act } from "react";
 import type { PersistentCreateDefaults, PersistentSession } from "../lib/persistent-sessions";
 import { HomePasDock, type HomePasDockHandle, type HomePasDockProps } from "./HomePasDock";
 import { createDomView, enableReactAct, type DomView } from "../tests/dom_test_helpers";

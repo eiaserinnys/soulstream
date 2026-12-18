@@ -62,7 +62,7 @@ export function usePersistentSessionChat({ sessionId, activated, error, errorCon
   const activeSessionSummary = useStore(store, state => state.activeSessionSummary);
   const displaySettings = useStore(store, state => state.persistentSessionDisplaySettings);
   const chatReady = Boolean(sessionId && activated && activeSessionKey === sessionId && activeSessionSummary?.agentSessionId === sessionId);
-  const stream = useSessionProvider({ sessionKey: chatReady ? activeSessionKey : null, getSessionProvider: () => orchestratorSessionProvider, active: chatReady, cursorScope, onConnectionError, store: storeScope?.store });
+  const stream = useSessionProvider({ sessionKey: chatReady ? activeSessionKey : null, getSessionProvider: () => orchestratorSessionProvider, active: chatReady, cursorScope, onConnectionError, ...(storeScope ? { store: storeScope.store } : {}) });
   const fallback = usePersistentTranscriptFallback({ sessionId, ready: chatReady, activeKey: activeSessionKey, stream, error, errorContent, loadingLabel });
   const inputDisabled = !chatReady || error || !activeSessionSummary?.nodeId || !isNodeConnected(activeSessionSummary.nodeId);
   const showWorkDetails = Boolean(sessionId)

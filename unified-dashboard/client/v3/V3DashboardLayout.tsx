@@ -393,6 +393,11 @@ function V3DashboardContent() {
   const sessionIntentPending = useRef(false);
   const sessionIntentInFlight = useRef(false);
   const chatTabPressedWhilePending = useRef(false);
+  const [sessionLinkOpening, setSessionLinkOpening] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const url = new URL(window.location.href);
+    return url.pathname === "/" && (url.searchParams.has("session") || /^#\/feed\//.test(url.hash));
+  });
   const mobileModeRef = useRef(mobileMode);
   useEffect(() => { mobileModeRef.current = mobileMode; }, [mobileMode]);
   useEffect(() => {
@@ -404,6 +409,7 @@ function V3DashboardContent() {
       attemptedDashboardIntent.current = null;
       sessionIntentPending.current = false;
       chatTabPressedWhilePending.current = false;
+      setSessionLinkOpening(false);
       return;
     }
     const isSessionIntent = currentUrl.searchParams.has("session") || hasLegacyIntent;
@@ -428,6 +434,7 @@ function V3DashboardContent() {
         attemptedDashboardIntent.current = identity;
         sessionIntentPending.current = false;
         chatTabPressedWhilePending.current = false;
+        setSessionLinkOpening(false);
         notify(t("sessions.invalidSessionLink"));
         return;
       }
@@ -437,6 +444,7 @@ function V3DashboardContent() {
           attemptedDashboardIntent.current = identity;
           sessionIntentPending.current = false;
           chatTabPressedWhilePending.current = false;
+          setSessionLinkOpening(false);
           notify(t("sessions.invalidSessionEvent"));
           return;
         }
@@ -454,6 +462,7 @@ function V3DashboardContent() {
     } : null);
     if (!intent) {
       sessionIntentPending.current = false;
+      setSessionLinkOpening(false);
       return;
     }
     if ((intent.target.kind === "folder" || intent.target.kind === "page")
@@ -461,12 +470,13 @@ function V3DashboardContent() {
 
     attemptedDashboardIntent.current = identity;
     sessionIntentInFlight.current = true;
+    if (isSessionIntent) setSessionLinkOpening(true);
     const target = sessionTarget ?? intent.target;
     // 지정 열기가 거짓으로 끝나든 예외로 끝나든 대기 표시 셋을 함께 푼다.
     // 예외를 그냥 두면 sessionIntentPending이 참으로 남아 이후 채팅 탭 누름이
     // 이 화면에 머무는 동안 계속 삼켜진다.
     runSessionIntentOpen(
-      () => openDashboardLink(target, identity),
+      () => openDashboardLink(target, identity).finally(() => setSessionLinkOpening(false)),
       {
         inFlight: sessionIntentInFlight,
         pending: sessionIntentPending,
@@ -842,7 +852,11 @@ function V3DashboardContent() {
                   </FrameNotice>
                 ) : <FrameLoading label={t("sessions.loading")} />}
               </section>
-            ) : null) : <CardHome
+            ) : null) : sessionLinkOpening ? (
+              <section className="v3-planner-loading" aria-busy="true">
+                <FrameLoading label={t("sessions.loading")} />
+              </section>
+            ) : <CardHome
               cards={deskCardList.cards}
               folders={catalog?.folders ?? []}
               nodes={nodes}
