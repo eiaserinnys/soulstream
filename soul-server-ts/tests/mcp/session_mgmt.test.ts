@@ -514,6 +514,59 @@ describe("agent profile backend boundary", () => {
     }
   });
 
+  it("create_agent_session은 명시 preset이 소진된 Codex면 작업 생성 전에 오류를 반환", async () => {
+    const capture = await createOrchCapture(200, () => ({
+      body: {
+        model_presets: [
+          {
+            id: "codex-exhausted",
+            backend: "codex",
+            available: true,
+            reason: "quota_exhausted",
+            reason_label: "7일 사용량 제한",
+            resets_at: "2026-10-12T04:00:00.000Z",
+          },
+          {
+            id: "claude-default",
+            backend: "claude",
+            available: true,
+            reason: null,
+            reason_label: null,
+            resets_at: null,
+          },
+        ],
+      },
+    }));
+    try {
+      const runtime = makeRuntime(
+        queuedIntervention,
+        capture.orch,
+        [{ ...codexAgent, default_preset: "claude-default" }],
+      );
+      const client = await createClient(runtime);
+
+      const result = await client.callTool({
+        name: "create_agent_session",
+        arguments: {
+          agent_id: "codex-default",
+          prompt: "hi",
+          model_preset: "codex-exhausted",
+        },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toEqual({
+        error:
+          "Model preset 'codex-exhausted' is unavailable on node node-test: 7일 사용량 제한 (resets_at: 2026-10-12T04:00:00.000Z)",
+      });
+      expect(runtime.createTask).not.toHaveBeenCalled();
+      expect(runtime.startNewExecution).not.toHaveBeenCalled();
+      expect(capture.requests).toHaveLength(2);
+    } finally {
+      await capture.close();
+    }
+  });
+
   it("create_agent_session은 명시 preset이 없으면 프로필 기본 preset을 사전 확인한다", async () => {
     const capture = await createOrchCapture(200, () => ({
       body: {
@@ -705,6 +758,61 @@ describe("agent profile backend boundary", () => {
     }
   });
 
+  it("create_agent_session은 agent_default Codex가 소진이면 fallback Claude를 고르고 건너뛴 Codex를 까닭에 남긴다", async () => {
+    const capture = await createOrchCapture(200, () => ({
+      body: {
+        model_presets: [
+          {
+            id: "codex-default",
+            backend: "codex",
+            available: true,
+            reason: "quota_exhausted",
+            reason_label: "7일 사용량 제한",
+            resets_at: "2026-10-12T04:00:00.000Z",
+          },
+          {
+            id: "claude-fallback",
+            backend: "claude",
+            available: true,
+            reason: null,
+            reason_label: null,
+            resets_at: null,
+            weekly_headroom: { remaining_percent: 70 },
+          },
+        ],
+      },
+    }));
+    try {
+      const runtime = makeRuntime(
+        queuedIntervention,
+        capture.orch,
+        [{ ...codexAgent, default_preset: "codex-default" }],
+      );
+      const client = await createClient(runtime);
+
+      const result = await callTool(client, "create_agent_session", {
+        agent_id: "codex-default",
+        prompt: "hi",
+        model_preset_fallbacks: ["claude-fallback"],
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        model_preset: "claude-fallback",
+        model_preset_reason: {
+          kind: "fallback",
+          skipped: [{ preset: "codex-default", reason: "quota_exhausted" }],
+          refreshed: true,
+        },
+      });
+      expect(capture.requests.map((request) => request.url)).toEqual([
+        "/api/nodes/node-test/model-presets",
+        "/api/nodes/node-test/model-presets?refresh=1",
+      ]);
+    } finally {
+      await capture.close();
+    }
+  });
+
   it("create_agent_session은 model_preset을 생략하면 에이전트 기본 preset을 까닭과 함께 응답한다", async () => {
     const capture = await createOrchCapture(200, () => ({
       body: { model_presets: [{ id: "codex-default-preset", available: true, reason: null }] },
@@ -730,11 +838,12 @@ describe("agent profile backend boundary", () => {
     }
   });
 
-  it("create_agent_session은 quota_exhausted라도 available이면 기존 생성 경로를 탄다", async () => {
+  it("create_agent_session은 Claude의 quota_exhausted는 available이면 기존 생성 경로를 탄다", async () => {
     const capture = await createOrchCapture(200, () => ({
       body: {
         model_presets: [{
-          id: "codex-available",
+          id: "claude-available",
+          backend: "claude",
           available: true,
           reason: "quota_exhausted",
           reason_label: "사용량 한도 초과",
@@ -755,14 +864,14 @@ describe("agent profile backend boundary", () => {
         arguments: {
           agent_id: "codex-default",
           prompt: "hi",
-          model_preset: "codex-available",
+          model_preset: "claude-available",
         },
       });
 
       expect(result.isError).not.toBe(true);
       expect(runtime.createTask).toHaveBeenCalledTimes(1);
       expect(runtime.createTask).toHaveBeenCalledWith(
-        expect.objectContaining({ modelPreset: "codex-available" }),
+        expect.objectContaining({ modelPreset: "claude-available" }),
       );
       expect(runtime.startNewExecution).toHaveBeenCalledTimes(1);
       expect(capture.requests).toHaveLength(1);

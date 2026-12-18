@@ -75,6 +75,31 @@ describe("chooseSessionModelFallbackTarget", () => {
     })).resolves.toEqual({ modelPreset: "claude-sigma" });
   });
 
+  it("skips an exhausted Codex preset advertised as available and picks the next fallback", async () => {
+    const codexFirstPolicy = buildModelPresetFallbackMetadataEntry(
+      "gemini-4-argon",
+      ["codex-6.1-quebec", "claude-sigma"],
+    );
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
+      model_presets: [
+        availability("gemini-4-argon", false),
+        {
+          ...availability("codex-6.1-quebec", true),
+          backend: "codex",
+          reason: "quota_exhausted",
+          reason_label: "7일 사용량 제한",
+          resets_at: "2026-10-12T04:00:00.000Z",
+        },
+        availability("claude-sigma", true, 50),
+      ],
+    })));
+
+    await expect(chooseSessionModelFallbackTarget(
+      makeTask({ metadata: [codexFirstPolicy] }),
+      { nodeId: "node-one", orch, modelCatalog: makeCatalog() },
+    )).resolves.toEqual({ modelPreset: "claude-sigma" });
+  });
+
   it("uses the preset default effort instead of copying the previous model's effort", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       model_presets: [
