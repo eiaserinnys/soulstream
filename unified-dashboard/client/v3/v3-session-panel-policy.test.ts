@@ -104,12 +104,22 @@ describe("v3 right session panel policy", () => {
     expect(railCss).toMatch(/\.v3-card-rail-chip\s*\{[^}]*text-overflow:\s*ellipsis/s);
     expect(railCss).toMatch(/\.v3-card-rail-chip\s*\{[^}]*white-space:\s*nowrap/s);
     expect(railCss).toMatch(/\.v3-card-rail-chip\s*\{[^}]*font:\s*var\(--v3-type-meta\)/s);
+    expect(railCss).toMatch(/\.v3-card-rail-chip\s*\{[^}]*padding-inline:\s*var\(--v3-space-1\)/s);
+    expect(railCss).toMatch(/\.v3-card-rail-chips\s*\{[^}]*flex:\s*1 1 0/s);
+    expect(railCss).toMatch(/\.v3-card-rail-chips\s*\{[^}]*container-type:\s*inline-size/s);
+    expect(railCss).toMatch(/\.v3-card-rail-chip--folder\s*\{[^}]*flex-shrink:\s*1000/s);
+    expect(railCss).toMatch(/\.v3-card-rail-chip--folder\s*\{[^}]*min-width:\s*calc\(var\(--v3-space-8\)\s*\+\s*var\(--v3-space-4\)\)/s);
+    expect(railCss).toMatch(/@container\s*\(max-width:\s*14rem\)\s*\{[^}]*\.v3-card-rail-chip--folder\s*\{[^}]*display:\s*none/s);
     expect(railCss).toMatch(/\.v3-card-rail-avatar\s*\{[^}]*width:\s*calc\(var\(--spacing\)\s*\*\s*13\)/s);
     expect(railCss).toMatch(/\.v3-card-rail-avatar\s*\{[^}]*align-self:\s*center/s);
     expect(railCss).toMatch(/\.v3-card-rail-avatar\s*>\s*:first-child\s*\{[^}]*width:\s*100%[^}]*height:\s*100%/s);
     expect(railCss).not.toContain(".v3-card-rail-meta-text");
 
     expect(indexSkin).toMatch(/\.v3-card-rail-chip\s*\{[^}]*border-color:\s*var\(--cst-rule\)/s);
+    expect(indexSkin).toMatch(/\.v3-card-rail-chips\s*\{[^}]*flex:\s*1 1 0/s);
+    expect(indexSkin).toMatch(/\.v3-card-rail-chips\s*\{[^}]*container-type:\s*inline-size/s);
+    expect(indexSkin).toMatch(/\.v3-card-rail-chip--folder\s*\{[^}]*flex-shrink:\s*1000/s);
+    expect(indexSkin).toMatch(/@container\s*\(max-width:\s*14rem\)\s*\{[^}]*\.v3-card-rail-chip--folder\s*\{[^}]*display:\s*none/s);
 
     expect(checkCss).toMatch(/\.v3-card-progress-dot--doing\s*\{[^}]*box-shadow:/s);
     expect(checkCss).toMatch(/\.v3-card-progress-dot--doing\s*\{[^}]*animation:/s);
@@ -120,6 +130,11 @@ describe("v3 right session panel policy", () => {
     expect(reduce?.[1]).not.toMatch(/\.v3-card-progress-dot--doing\s*\{[^}]*box-shadow:\s*none/s);
 
     expect(constellationSkin).not.toMatch(/\.v3-card-rail-chips\s*\{[^}]*display:\s*none/s);
+    expect(constellationSkin).toMatch(/\.ci-left \.v3-card-rail-chips\s*\{[^}]*flex:\s*1 1 0/s);
+    expect(constellationSkin).toMatch(/\.ci-left \.v3-card-rail-chips\s*\{[^}]*container-type:\s*inline-size/s);
+    expect(constellationSkin).toMatch(/\.ci-left \.v3-card-rail-chip--folder\s*\{[^}]*flex-shrink:\s*1000/s);
+    expect(constellationSkin).toMatch(/\.ci-left \.v3-card-rail-chip--folder\s*\{[^}]*min-width:\s*calc\(var\(--v3-space-8\)\s*\+\s*var\(--v3-space-4\)\)/s);
+    expect(constellationSkin).toMatch(/@container\s*\(max-width:\s*14rem\)\s*\{[^}]*\.ci-left \.v3-card-rail-chip--folder\s*\{[^}]*display:\s*none/s);
     expect(constellationSkin).toMatch(/\.ci-left \.v3-card-rail-avatar\s*\{[^}]*width:\s*var\(--cst-space-5\)/s);
     expect(constellationSkin).toMatch(/\.ci-left \.v3-card-rail-time\s*\{[^}]*margin-inline-start:\s*auto[^}]*white-space:\s*nowrap/s);
     expect(constellationSkin).toMatch(/\.ci-left \.v3-card-rail-chip\s*\{[^}]*text-overflow:\s*ellipsis/s);

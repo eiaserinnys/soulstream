@@ -186,6 +186,16 @@ MEASURE_JS = """(selector) => {
       text: (el.textContent || '').trim().slice(0, 120),
     };
   };
+  const firstCharsWidth = (el, count) => {
+    const text = (el.textContent || '').trim();
+    if (!text) return 0;
+    const cs = getComputedStyle(el);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return 0;
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    return ctx.measureText(text.slice(0, count)).width;
+  };
   const rows = [...root.querySelectorAll('.v3-card-rail-row')].map(row => {
     const r = row.getBoundingClientRect();
     const title = row.querySelector('.v3-card-rail-title');
@@ -279,6 +289,7 @@ MEASURE_JS = """(selector) => {
         wrap: rectOf(chipsWrap),
         items: chipEls.map(chipEl => {
           const cs = getComputedStyle(chipEl);
+          const paddingInline = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
           return {
             text: chipEl.textContent.trim(),
             title: chipEl.getAttribute('title'),
@@ -286,6 +297,10 @@ MEASURE_JS = """(selector) => {
             box: rectOf(chipEl),
             scrollWidth: chipEl.scrollWidth,
             clientWidth: chipEl.clientWidth,
+            contentWidth: Math.max(0, chipEl.clientWidth - paddingInline),
+            first4Width: firstCharsWidth(chipEl, 4),
+            display: cs.display,
+            paddingInline,
             overflowX: cs.overflowX,
             textOverflow: cs.textOverflow,
             whiteSpace: cs.whiteSpace,
@@ -373,11 +388,28 @@ def chip_with_kind(row: dict, kind: str) -> dict | None:
 def assert_chip_states(row: dict, where: str) -> None:
     chips = row["chips"]["items"]
     assert chips, (where, "칩 없음", row["id"])
+    folder = chip_with_kind(row, "folder")
+    if folder is not None:
+        if folder["visible"]:
+            assert folder["box"]["width"] >= 2 * folder["fontSize"] - 0.5, (
+                where, "폴더 칩 2글자 폭 미만", row["id"], folder,
+            )
+        else:
+            assert folder["display"] == "none", (where, "숨은 폴더 칩 처리", row["id"], folder)
     for kind in ("node", "model"):
         chip = chip_with_kind(row, kind)
         assert chip, (where, f"{kind} 칩 없음", row["id"], chips)
         assert chip["visible"] and chip["text"], (where, f"{kind} 칩 보이지 않음", chip)
+        assert chip["display"] != "none", (where, f"{kind} 칩 숨김", chip)
+        assert chip["first4Width"] > 0 and chip["first4Width"] <= chip["contentWidth"] + 0.5, (
+            where, f"{kind} 칩 4글자 보임", row["id"], chip,
+        )
     for chip in chips:
+        if not chip["visible"]:
+            assert "v3-card-rail-chip--folder" in chip["cls"].split() and chip["display"] == "none", (
+                where, "숨은 칩 처리", row["id"], chip,
+            )
+            continue
         assert chip["box"]["width"] > 0 and chip["box"]["height"] > 0, (where, "칩 크기 0", chip)
 
 
@@ -449,8 +481,12 @@ def assert_layout_clean(seen: dict, where: str, *, min_font: float = 13) -> None
             meta_box = row["meta"]["box"]
             assert chips["wrap"] and chips["wrap"]["width"] > 0 and chips["wrap"]["height"] > 0, (where, "칩 묶음 크기 0", row["id"], chips["wrap"])
             assert box_inside(chips["wrap"], meta_box, tolerance=1.5), (where, "칩 묶음이 메타 줄 밖", row["id"], chips["wrap"], meta_box)
+            assert 16 <= chips["wrap"]["height"] <= 22.5, (where, "칩 묶음 한 줄 높이", row["id"], chips["wrap"])
             for chip in chips["items"]:
-                assert chip["visible"], (where, "칩 보이지 않음", row["id"], chip)
+                is_folder = "v3-card-rail-chip--folder" in chip["cls"].split()
+                if not chip["visible"]:
+                    assert is_folder and chip["display"] == "none", (where, "칩 보이지 않음", row["id"], chip)
+                    continue
                 assert chip["text"] and chip["title"] == chip["text"], (where, "칩 글과 제목", row["id"], chip)
                 assert "v3-card-rail-chip" in chip["cls"].split(), (where, "칩 클래스", row["id"], chip)
                 assert chip["fontSize"] >= 13, (where, "칩 글자 크기", row["id"], chip)
@@ -458,11 +494,27 @@ def assert_layout_clean(seen: dict, where: str, *, min_font: float = 13) -> None
                 assert chip["overflowX"] in ("hidden", "clip"), (where, "칩 넘침 처리", row["id"], chip)
                 assert box_inside(chip["box"], row["rect"], tolerance=1.5), (where, "칩이 행 밖", row["id"], chip)
                 assert box_inside(chip["box"], meta_box, tolerance=1.5), (where, "칩이 메타 줄 밖", row["id"], chip, meta_box)
+                if is_folder:
+                    assert chip["box"]["width"] >= 2 * chip["fontSize"] - 0.5, (where, "폴더 칩 2글자 폭", row["id"], chip)
                 if row["progress"]:
                     assert chip["box"]["right"] <= row["progress"]["box"]["left"] - 1, (where, "칩과 확인 수 겹침", row["id"], chip, row["progress"])
+            for kind in ("node", "model"):
+                chip = chip_with_kind(row, kind)
+                if chip is not None and chip["visible"]:
+                    if row["progress"]:
+                        assert chip["first4Width"] > 0 and chip["first4Width"] <= chip["contentWidth"] + 0.5, (
+                            where, f"{kind} 칩 4글자 보임", row["id"], chip,
+                        )
+                    else:
+                        assert chip["scrollWidth"] <= chip["clientWidth"] + 1, (where, f"{kind} 칩 안 잘림", row["id"], chip)
         if row["progress"]:
             assert row["progress"]["lines"] == 1, (where, "진행 요약 줄바꿈", row["progress"])
             assert box_inside(row["progress"]["box"], row["rect"], tolerance=1.5), (where, "진행 요약이 행 밖", row["id"], row["progress"], row["rect"])
+            assert box_inside(row["progress"]["box"], row["meta"]["box"], tolerance=1.5), (where, "진행 요약이 메타 줄 밖", row["id"], row["progress"], row["meta"])
+            if row["time"] and row["time"]["wrapper"]:
+                assert abs(row["progress"]["box"]["right"] - row["time"]["wrapper"]["right"]) <= 2, (
+                    where, "확인 요약 오른쪽 끝선", row["id"], row["progress"], row["time"]["wrapper"],
+                )
     for dot in seen.get("doingDots", []):
         assert dot["box"]["width"] >= 7.5 and dot["box"]["height"] >= 7.5, (where, "진행 점 크기", dot)
         assert dot["background"] not in ("rgba(0, 0, 0, 0)", "transparent"), (where, "진행 점 바탕", dot)
@@ -480,6 +532,7 @@ def assert_three_line_rows(seen: dict, where: str, *, ids=None) -> None:
         assert now_line["box"]["bottom"] <= meta["box"]["top"] + 1, (where, "지금·메타 겹침", row["id"], row)
         for name, part in (("heading", heading), ("now", now_line), ("meta", meta)):
             assert part["height"] <= part["lineHeight"] * 1.6 + 0.5, (where, f"{name} 줄 높이", row["id"], part)
+        assert 16 <= meta["height"] <= 22.5, (where, "메타 줄 한 줄 높이", row["id"], meta)
         assert 70 <= row["height"] <= 102, (where, "3줄 행 높이", row["id"], row["height"])
 
 
@@ -741,6 +794,7 @@ def right_panel_groups(page, ctx):
 
     review = panel.locator(f'[data-card-id="{REVIEW_ID}"]')
     expect(review).to_be_visible()
+    expect(review.locator(".v3-card-rail-folder")).to_be_visible()
     expect(review.locator(".v3-card-rail-folder")).to_have_text("가상 프로젝트")
     expect(review.locator(".v3-card-rail-time time")).to_have_count(1)
     assert review.locator(".v3-card-rail-time time").inner_text().strip()
@@ -766,6 +820,13 @@ def right_panel_groups(page, ctx):
     assert_chip_states(row, "오른쪽 패널 기본")
     folder_chip = chip_with_kind(row, "folder")
     assert folder_chip and folder_chip["text"] == "가상 프로젝트", (row["chips"],)
+    assert folder_chip["visible"] and folder_chip["box"]["width"] >= 2 * folder_chip["fontSize"] - 0.5, (
+        "500px 폴더 칩", row["id"], folder_chip,
+    )
+    assert len([chip for chip in row["chips"]["items"] if chip["visible"]]) == 3, ("500px 세 칩", row["chips"])
+    for item in seen["rows"]:
+        folder_item = chip_with_kind(item, "folder")
+        assert folder_item and folder_item["visible"], ("500px 폴더 칩 보임", item["id"], item["chips"]["items"])
     assert chip_with_kind(row, "node")["text"] == "node-m", row["chips"]
     assert chip_with_kind(row, "model")["text"] == "Label A 0", row["chips"]
     assert len(seen["doingDots"]) >= 1, seen["doingDots"]
@@ -1081,6 +1142,33 @@ def workspace_esc_focus(page, ctx):
     return None
 
 
+def panel_400(page, ctx):
+    fake = RightPanelFake()
+    open_board(page, ctx, fake, storage_extra={"soulstream-v3-session-panel-width": "400"})
+    assert_skin_attributes(page)
+    panel = wait_panel_rows(page)
+    seen = measure(page, '[data-testid="v3-session-panel"]')
+    assert abs(seen["width"] - 400) <= 2, (seen["width"], seen)
+    assert_layout_clean(seen, "400px 오른쪽 패널")
+    assert_three_line_rows(seen, "400px 오른쪽 패널")
+    geo = layout_geo(page, '[data-testid="v3-session-panel"]')
+    assert_panel_alignment(geo, "400px 오른쪽 패널")
+    row = next(item for item in seen["rows"] if item["id"] == REVIEW_ID)
+    assert row["progress"], ("400px 진행 요약 없음", row["id"])
+    assert_chip_states(row, "400px 오른쪽 패널")
+    visible = [chip for chip in row["chips"]["items"] if chip["visible"]]
+    assert len(visible) == 3, ("400px 점 있는 행 세 칩", row["id"], row["chips"])
+    for item in seen["rows"]:
+        folder = chip_with_kind(item, "folder")
+        assert folder and folder["visible"], ("400px 폴더 칩 보임", item["id"], item["chips"]["items"])
+        assert folder["box"]["width"] >= 2 * folder["fontSize"] - 0.5, ("400px 폴더 칩 폭", item["id"], folder)
+    expect(panel.locator(f'[data-card-id="{REVIEW_ID}"] .v3-card-rail-folder')).to_be_visible()
+    expect(panel.locator(f'[data-card-id="{REVIEW_ID}"] .v3-card-rail-chip--node')).to_be_visible()
+    expect(panel.locator(f'[data-card-id="{REVIEW_ID}"] .v3-card-rail-chip--model')).to_be_visible()
+    note(ctx, measuredPanel={"width": seen["width"]}, reviewChips=row["chips"], layout=geo)
+    return None
+
+
 def narrow_panel(page, ctx):
     fake = RightPanelFake(cards=right_panel_cards(long=True))
     open_board(page, ctx, fake, storage_extra={"soulstream-v3-session-panel-width": "300"})
@@ -1110,14 +1198,19 @@ def narrow_panel(page, ctx):
     assert_chip_states(row, "300px 오른쪽 패널")
     narrow_chips = row["chips"]["items"]
     assert len(narrow_chips) == 3, narrow_chips
-    assert chip_with_kind(row, "folder")["text"] == "가상 프로젝트", narrow_chips
-    assert chip_with_kind(row, "node")["text"] == "node-m", narrow_chips
-    assert chip_with_kind(row, "model")["text"] == "Label A 0", narrow_chips
-    truncated = [chip for chip in narrow_chips if chip["scrollWidth"] > chip["clientWidth"] + 1]
-    assert truncated, ("300px 칩 말줄임 없음", narrow_chips)
+    folder_chip = chip_with_kind(row, "folder")
+    node_chip = chip_with_kind(row, "node")
+    model_chip = chip_with_kind(row, "model")
+    assert folder_chip and folder_chip["text"] == "가상 프로젝트", narrow_chips
+    assert folder_chip["display"] == "none" and not folder_chip["visible"], ("300px 폴더 칩 숨김", folder_chip)
+    assert node_chip and node_chip["visible"] and node_chip["text"] == "node-m", narrow_chips
+    assert model_chip and model_chip["visible"] and model_chip["text"] == "Label A 0", narrow_chips
+    assert node_chip["first4Width"] > 0 and node_chip["first4Width"] <= node_chip["contentWidth"] + 0.5, node_chip
+    assert model_chip["first4Width"] > 0 and model_chip["first4Width"] <= model_chip["contentWidth"] + 0.5, model_chip
     assert row["progress"], ("300px 진행 요약 없음", row["id"])
+    assert any(item["progress"] for item in seen["rows"]) and any(not item["progress"] for item in seen["rows"]), ("300px 점 행/점 없는 행", [item["id"] for item in seen["rows"]])
     assert row["chips"]["wrap"]["width"] > 0 and row["chips"]["wrap"]["right"] <= row["progress"]["box"]["left"], (row["chips"]["wrap"], row["progress"])
-    expect(panel.locator(".v3-card-rail-folder").first).to_be_visible()
+    expect(panel.locator(".v3-card-rail-folder").first).to_be_hidden()
     expect(panel.locator(".v3-card-rail-chip--node").first).to_be_visible()
     expect(panel.locator(".v3-card-rail-chip--model").first).to_be_visible()
     expect(panel.locator(".v3-card-rail-time time").first).to_be_visible()
@@ -1133,7 +1226,8 @@ def narrow_panel(page, ctx):
         reviewTime=row["time"],
         firstWord=first_word,
         chips=narrow_chips,
-        truncatedChips=[chip["text"] for chip in truncated],
+        folderHidden=True,
+        readableChips={"node": node_chip["contentWidth"], "model": model_chip["contentWidth"]},
         layout=geo,
         insets=insets,
         tokens=seen["tokens"][:30],
@@ -1176,7 +1270,7 @@ def panel_resize_min(page, ctx):
     return None
 
 
-def mobile_workspace(page, ctx):
+def mobile_workspace(page, ctx, keep_open=False):
     fake = RightPanelFake(cards=right_panel_cards(long=True))
     open_board(page, ctx, fake)
     assert_skin_attributes(page)
@@ -1246,11 +1340,30 @@ def mobile_workspace(page, ctx):
     assert_three_line_rows(drawer_seen, "390px 작업대 서랍")
     drawer_geo = layout_geo(page, '.v3-card-rail-drawer')
     assert_panel_alignment(drawer_geo, "390px 작업대 서랍")
-    page.keyboard.press("Escape")
-    expect(page.locator(".v3-card-rail-drawer-layer")).to_have_count(0, timeout=10000)
-    expect(workspace).to_be_visible()
-    note(ctx, box=box, panelHidden=True, tokens=seen["tokens"][:30], banner=banner_seen["text"], bannerInfo=info, bannerAboveQuestion=above_question, shown=shown, drawerLayout=drawer_geo, drawerRows=len(drawer_seen["rows"]))
+    assert any(item["progress"] for item in drawer_seen["rows"]) and any(not item["progress"] for item in drawer_seen["rows"]), ("390px 서랍 점 행/점 없는 행", [item["id"] for item in drawer_seen["rows"]])
+    for item in drawer_seen["rows"]:
+        folder = chip_with_kind(item, "folder")
+        if folder is not None:
+            assert folder["display"] == "none" or folder["box"]["width"] >= 2 * folder["fontSize"] - 0.5, ("390px 서랍 폴더 칩", item["id"], folder)
+        for kind in ("node", "model"):
+            chip = chip_with_kind(item, kind)
+            assert chip and chip["visible"], ("390px 서랍 칩", item["id"], kind, item["chips"]["items"])
+            if item["progress"]:
+                assert chip["first4Width"] > 0 and chip["first4Width"] <= chip["contentWidth"] + 0.5, ("390px 서랍 4글자", item["id"], kind, chip)
+            else:
+                assert chip["scrollWidth"] <= chip["clientWidth"] + 1, ("390px 서랍 칩 안 잘림", item["id"], kind, chip)
+    if keep_open:
+        expect(page.locator(".v3-card-rail-drawer")).to_be_visible()
+    else:
+        page.keyboard.press("Escape")
+        expect(page.locator(".v3-card-rail-drawer-layer")).to_have_count(0, timeout=10000)
+        expect(workspace).to_be_visible()
+    note(ctx, box=box, panelHidden=True, tokens=seen["tokens"][:30], banner=banner_seen["text"], bannerInfo=info, bannerAboveQuestion=above_question, shown=shown, drawerLayout=drawer_geo, drawerRows=len(drawer_seen["rows"]), drawerOpen=keep_open)
     return None
+
+
+def mobile_drawer(page, ctx):
+    return mobile_workspace(page, ctx, keep_open=True)
 
 
 def components_rail(page, ctx):
@@ -1309,9 +1422,21 @@ def run_components_rail(page, ctx, rail_sample):
     row500 = next((item for item in seen500["rows"] if item["id"] == "rail-sample-review"), None)
     assert row500, (seen500["rows"],)
     assert_chip_states(row500, "컴포넌트 500px 패널")
-    assert chip_with_kind(row500, "folder")["text"] == "검수 폴더", row500["chips"]
-    assert chip_with_kind(row500, "node")["text"] == "node-m", row500["chips"]
-    assert chip_with_kind(row500, "model")["text"] == "검수용 모델", row500["chips"]
+    folder500 = chip_with_kind(row500, "folder")
+    assert folder500 and folder500["text"] == "검수 폴더", ("컴포넌트 500px 폴더 칩", row500["chips"])
+    if ctx["width"] >= 1200:
+        assert folder500["visible"], ("컴포넌트 500px 폴더 칩 보임", folder500)
+        assert folder500["box"]["width"] >= 2 * folder500["fontSize"] - 0.5, ("컴포넌트 500px 폴더 칩 폭", folder500)
+        assert len([chip for chip in row500["chips"]["items"] if chip["visible"]]) == 3, ("컴포넌트 500px 세 칩", row500["chips"])
+    else:
+        expected = 3 if folder500["visible"] else 2
+        assert len([chip for chip in row500["chips"]["items"] if chip["visible"]]) == expected, ("컴포넌트 좁은 화면 가시 칩", row500["chips"])
+        if folder500["visible"]:
+            assert folder500["box"]["width"] >= 2 * folder500["fontSize"] - 0.5, ("컴포넌트 좁은 화면 폴더 칩 폭", folder500)
+        else:
+            assert folder500["display"] == "none", ("컴포넌트 좁은 화면 폴더 칩 숨김", folder500)
+    assert chip_with_kind(row500, "node")["text"] == "node-m", ("컴포넌트 500px 노드 칩", row500["chips"])
+    assert chip_with_kind(row500, "model")["text"] == "검수용 모델", ("컴포넌트 500px 모델 칩", row500["chips"])
     assert row500["avatar"]["img"] and row500["avatar"]["img"]["complete"] and row500["avatar"]["img"]["naturalWidth"] > 0, row500["avatar"]
     assert len(seen500["doingDots"]) >= 1, seen500["doingDots"]
     sample_doing = page.evaluate("""() => {
@@ -1339,11 +1464,11 @@ def run_components_rail(page, ctx, rail_sample):
     fw300 = row300["title"]["firstWord"]
     assert fw300["width"] > 0 and fw300["left"] >= row300["title"]["rect"]["left"] - 0.5 and fw300["right"] <= row300["title"]["rect"]["right"] + 0.5, (fw300, row300["title"])
     assert_chip_states(row300, "컴포넌트 300px 패널")
-    assert chip_with_kind(row300, "folder")["text"] == "검수 폴더", row300["chips"]
-    assert chip_with_kind(row300, "node")["text"] == "node-m", row300["chips"]
-    assert chip_with_kind(row300, "model")["text"] == "검수용 모델", row300["chips"]
-    sample_truncated = [chip for chip in row300["chips"]["items"] if chip["scrollWidth"] > chip["clientWidth"] + 1]
-    assert sample_truncated, ("컴포넌트 300px 칩 말줄임 없음", row300["chips"])
+    folder300 = chip_with_kind(row300, "folder")
+    assert folder300 and folder300["text"] == "검수 폴더", ("컴포넌트 300px 폴더 칩", row300["chips"])
+    assert folder300["display"] == "none" and not folder300["visible"], ("컴포넌트 300px 폴더 칩 숨김", folder300)
+    assert chip_with_kind(row300, "node")["text"] == "node-m", ("컴포넌트 300px 노드 칩", row300["chips"])
+    assert chip_with_kind(row300, "model")["text"] == "검수용 모델", ("컴포넌트 300px 모델 칩", row300["chips"])
     assert row300["progress"] and row300["chips"]["wrap"]["right"] <= row300["progress"]["box"]["left"], (row300["chips"], row300["progress"])
     ref300 = sample300.locator('[data-card-id="rail-sample-review"]').locator(".v3-card-rail-ref")
     if ref300.count():
@@ -1797,8 +1922,6 @@ WORKSPACE_ALLOW = SKIN_ALLOW + tuple(
      "why": "작업대 왼쪽 목록을 선택 행이 보이게 스크롤한 상태에서 스크롤 경계에 반쯤 걸린 행 글자의 잘린 픽셀"},
 )
 NARROW_ALLOW = SKIN_ALLOW + (
-    {"rule": "contrast", "selector": ".v3-card-rail-chips *",
-     "why": "300px 한 줄 말줄임(의도): 확인 수 옆에서 끝까지 잘려 보이지 않는 폴더·노드·모델 칩 글자의 잘린 픽셀을 표본으로 잡음"},
     {"rule": "broken-token", "selector": ".v3-main *",
      "why": OLD + "홈 포스트잇의 기존 긴 제목 안 날짜 토큰(이번 변경은 오른쪽 패널과 작업대)"},
 )
@@ -1817,6 +1940,11 @@ MOBILE_ALLOW = SKIN_ALLOW + (
     {"rule": "small-target", "selector": ".v3-card-question-card button",
      "why": "이번 변경 밖 기존 공용 질문 카드: 열린 질문의 선택지 단추가 모바일에서 24px 미만"},
 )
+MOBILE_DRAWER_ALLOW = MOBILE_ALLOW + tuple(
+    {"rule": rule, "selector": ".v3-workspace *",
+     "why": "390px 작업대 서랍을 연 상태 캡처: 서랍 반투명 막 뒤 작업대 본문이 비쳐 대비가 낮아 보이는 의도된 상태"}
+    for rule in ("contrast", "small-target")
+)
 
 
 def scenario(probe):
@@ -1834,9 +1962,11 @@ def scenario(probe):
     probe.state("right-panel-recovery", panel_error_recovery, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
     probe.state("workspace-open", workspace_open, widths=[1440], themes=["dark"], allow=WORKSPACE_ALLOW)
     probe.state("workspace-esc-focus", workspace_esc_focus, widths=[1440], themes=["dark"], allow=WORKSPACE_ALLOW)
+    probe.state("panel-400", panel_400, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
     probe.state("narrow-panel-300", narrow_panel, widths=[1440], themes=["dark"], allow=NARROW_ALLOW)
     probe.state("panel-resize-min", panel_resize_min, widths=[1440], themes=["dark"], allow=SKIN_ALLOW)
     probe.state("mobile-workspace-390", mobile_workspace, widths=[390], themes=["dark"], allow=MOBILE_ALLOW)
+    probe.state("mobile-drawer", mobile_drawer, widths=[390], themes=["dark"], allow=MOBILE_DRAWER_ALLOW)
     probe.state("components-rail", components_rail, widths=[1440, 390], themes=["dark"], allow=COMPONENTS_ALLOW)
     probe.state("components-banners", components_banners, widths=[1440, 390], themes=["dark"], allow=COMPONENTS_ALLOW)
     probe.state("impl-mid", impl_mid, widths=[1440], themes=["dark"], allow=NARROW_ALLOW)

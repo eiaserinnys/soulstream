@@ -414,7 +414,8 @@ html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
 .constellation-index .ci-left .v3-card-rail-chips {
   display: flex;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  container-type: inline-size;
   align-items: center;
   gap: var(--cst-space-0-5);
   overflow: hidden;
@@ -432,6 +433,17 @@ html[data-design="index"] .v3-persistent-task-tooltip > .v3-surface {
   font: var(--cst-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.constellation-index .ci-left .v3-card-rail-chip--folder {
+  flex-shrink: 1000;
+  min-width: calc(var(--v3-space-8) + var(--v3-space-4));
+}
+
+@container (max-width: 14rem) {
+  .constellation-index .ci-left .v3-card-rail-chip--folder {
+    display: none;
+  }
 }
 
 .constellation-index .ci-left .v3-card-progress-dot--doing,
