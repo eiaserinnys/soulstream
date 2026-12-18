@@ -24,12 +24,15 @@
   },
   "cards": {
     "loading": "카드를 불러오는 중…",
-    "shown": "{{total}}개 표시",
-    "list": "일반 보기",
-    "add": "카드 추가",
     "loadError": "카드를 불러오지 못했습니다.",
-    "currentFolder": "현재 폴더 카드",
-    "new": "새 카드"
+    "new": "새 카드",
+    "includeCompleted": "완료 포함",
+    "completedAndCancelled": "완료와 취소",
+    "workGroup": "진행 중과 대기열",
+    "emptyActive": "진행 중인 카드가 없습니다.",
+    "emptyCompleted": "이 기간에 끝난 카드가 없습니다.",
+    "activeCount": "{{total}}개",
+    "loadMore": "더 불러오기"
   },
   "sections": {
     "cards": "카드",

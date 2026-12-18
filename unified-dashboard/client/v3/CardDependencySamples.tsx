@@ -1,10 +1,10 @@
-import { PostItCardView, PostItGrid } from "./PostItCard";
+import { CockpitCardRow } from "./CockpitCardRow";
 import { CardDetailPane } from "./CardDetailPane";
-import { reviewCard, reviewDetail, reviewFolders, reviewSession } from "./components-review-fixtures";
+import { reviewCard, reviewDetail, reviewFolders } from "./components-review-fixtures";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { CardDispatchTab } from "../components/CardDispatchTab";
 import { createDialoguesApi } from "./dialogues-api";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 const dependency = (number:number,status:CardRow["status"],met=false,title=`선행 카드 ${number}`) => ({id:`sample-dependency-${number}`,number,title,status,archived:false,met});
 const manyDependencies = [
@@ -25,7 +25,6 @@ const cards:CardRow[] = [
 ];
 
 export function CardDependencySamples() {
- const [statuses,setStatuses]=useState<Record<string,CardRow["status"]>>({});
  const api=useMemo(()=>{
   const fixture=createDialoguesApi().config;
   let settings={version:1,nodeConcurrency:{default:0},reviewMeetsDependency:true,startReleasedDependents:true};
@@ -39,8 +38,7 @@ export function CardDependencySamples() {
   return {cards:cardsApi};
  },[]);
  return <div data-testid="card-dependency-samples" className="space-y-4">
-  <PostItGrid>{cards.map(source=>{const card={...source,status:statuses[source.id]??source.status};return <PostItCardView key={card.id} card={card} activity={card.latestActivity??null} assignee={reviewSession} onOpen={()=>{}}
-   statusControl={{pending:false,load:async()=>({...reviewDetail,card}),change:async(_card,status)=>{setStatuses(current=>({...current,[card.id]:status}));}}}/>;})}</PostItGrid>
+  <div className="v3-cockpit-rows">{cards.map(card=> <CockpitCardRow key={card.id} card={card} folders={reviewFolders} showFolderChip={false} onOpen={()=>{}}/>)}</div>
   <CardDetailPane cardId={cards[0]!.id} folders={reviewFolders} sampleDetail={{...reviewDetail,card:{...cards[0]!,dependsOn:[dependency(11,"done",true),dependency(12,"running"),dependency(15,"cancelled")]}}} onClose={()=>{}} onOpenSession={()=>{}}/>
   <CardDetailPane cardId="sample-dependency-many" folders={reviewFolders} sampleDetail={{...reviewDetail,card:{...reviewCard,id:"sample-dependency-many",status:"queued",title:"선행 카드가 열 장인 작업",dependsOn:manyDependencies}}} onClose={()=>{}} onOpenSession={()=>{}}/>
   <CardDispatchTab api={api.cards}/>

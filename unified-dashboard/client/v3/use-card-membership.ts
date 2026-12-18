@@ -7,11 +7,12 @@ import { restoreOmittedCardFields, useCardStore, wasCardDeltaApplied, type Liste
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import { getV3InvalidationSnapshot, selectV3InvalidationKey, subscribeV3CardUpdates, useV3InvalidationKey } from "./v3-live-invalidation-plane";
 import { errorText } from "./v3-dashboard-utils";
+export type MembershipLoader=(folderId?:string)=>Promise<{cards:CardRow[]}>;
 const immediateSources=["folder","catalog","replay"] as const;
 const RECENT_DONE_MS=24*60*60*1000;
 const currentImmediateRevision=()=>selectV3InvalidationKey(getV3InvalidationSnapshot(),immediateSources);
 /** Authorized list membership is local to the web scope, independent of cached details. */
-export function useCardMembership(folderId?:string,createdIds:readonly string[]=[],enabled=true,includeRecentDone=false) {
+export function useCardMembership(folderId?:string,createdIds:readonly string[]=[],enabled=true,includeRecentDone=false,loader?:MembershipLoader) {
   const {t}=useTranslation();
   const cardRevision=useV3InvalidationKey(["card_stale"]);
   const immediateRevision=useV3InvalidationKey(immediateSources);
@@ -46,7 +47,7 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
         try {
           const path=`/api/cards?${new URLSearchParams({includeCompleted:"false",view:"summary",...(folderId?{folderId}:{})})}`;
           const [{cards},recent]=await Promise.all([
-            cardRequest<{cards:ListedCard[]}>(path,"GET",undefined,undefined,t),
+            loader?loader(folderId):cardRequest<{cards:ListedCard[]}>(path,"GET",undefined,undefined,t),
             includeRecentDone ? cardRequest<{cards:ListedCard[]}>(`/api/cards?${new URLSearchParams({status:"done",view:"summary",completedFrom:new Date(Date.now()-RECENT_DONE_MS).toISOString(),limit:"100",...(folderId?{folderId}:{})})}`,"GET",undefined,undefined,t) : {cards:[] as ListedCard[]},
           ]);
           if(!active)break;
@@ -88,7 +89,7 @@ export function useCardMembership(folderId?:string,createdIds:readonly string[]=
     schedule.current=scheduleLoad;
     void load();
     return ()=>{active=false;if(timer!==undefined)clearTimeout(timer);unregister?.();};
-  },[folderId,enabled,includeRecentDone,t]);
+  },[folderId,enabled,includeRecentDone,loader,t]);
   const previousRevision=useRef({cardRevision,immediateRevision,localRevision});
   useEffect(()=>{
     const previous=previousRevision.current;

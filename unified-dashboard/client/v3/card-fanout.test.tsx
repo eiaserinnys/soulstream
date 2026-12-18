@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { dispatchSessionStreamEvent } from "../../../packages/soul-ui/src/hooks/session-stream-dispatch";
 import { useCardStore } from "@seosoyoung/soul-ui/cards/card-store";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
-import { PostItCard } from "./PostItCard";
+import { CockpitCardRow } from "./CockpitCardRow";
 import { reviewCard } from "./components-review-fixtures";
 import { useCardMembership } from "./use-card-membership";
 import { useCompletedCards } from "./use-completed-cards";
@@ -41,7 +41,7 @@ it("measures spaced create, move and completion events through stream dispatch",
   function Board() {
     const {cards}=useCardMembership();
     const done=useCompletedCards(undefined,true);
-    return <><div data-done>{done.cards.map(card=><Profiler key={card.id} id={`done-${card.id}`} onRender={()=>{renders++;}}><PostItCard card={card}/></Profiler>)}</div>{cards.map(card=><Profiler key={card.id} id={card.id} onRender={()=>{renders++;}}><PostItCard card={card}/></Profiler>)}</>;
+    return <><div data-done>{done.cards.map(card=><Profiler key={card.id} id={`done-${card.id}`} onRender={()=>{renders++;}}><CockpitCardRow card={card} onOpen={()=>{}}/></Profiler>)}</div>{cards.map(card=><Profiler key={card.id} id={card.id} onRender={()=>{renders++;}}><CockpitCardRow card={card} onOpen={()=>{}}/></Profiler>)}</>;
   }
   try {
     await act(async()=>root.render(<Board/>));

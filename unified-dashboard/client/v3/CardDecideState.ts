@@ -16,9 +16,8 @@ const TYPING = "input, textarea, select, [contenteditable]:not([contenteditable=
 const INSTRUCT = "[data-card-instruct]";
 
 function dialogOpenOver(surface: HTMLElement | null) {
-  // A closed popover stays mounted with data-closed, and the expanded board sits behind the card detail.
   return [...document.querySelectorAll('[role="dialog"]:not([data-closed]), [role="alertdialog"]:not([data-closed])')]
-    .some(dialog => !dialog.closest('[data-slot="toast-viewport"]') && !dialog.contains(surface) && !dialog.classList.contains("v3-card-board-workspace"));
+    .some(dialog => !dialog.closest('[data-slot="toast-viewport"]') && !dialog.contains(surface));
 }
 
 export function useCardComposerFold({ cardId, surface, dock, escapeRef, focus }: {

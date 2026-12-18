@@ -763,7 +763,7 @@ function V3DashboardContent() {
     onBlocksChanged={applyFolderBlocks}
   /> : null;
   const memberFolder = selectedFolderId && !showPlanner ? <div className="v3-task-detail-content">
-    <FolderCardSection folderId={selectedFolderId} folders={catalog?.folders ?? []}/>
+    <FolderCardSection folderId={selectedFolderId} folders={catalog?.folders ?? []} nodeConnectivity={nodeConnectivity} />
     <div data-task-section="sessions">
       <FolderSessionHistory
         tree={buildRunTree(memberSessionIds, sessions, runSessionResolution.loadStateById)}
@@ -815,6 +815,7 @@ function V3DashboardContent() {
           <div ref={plannerScrollRef} className="v3-planner-scroll" data-testid="v3-planner-scroll" data-home={!selectedFolderId ? "true" : undefined}>
             {selectedFolderId && !showPlanner ? memberFolder : selectedFolderId ? (workspaceFolderEntry && selectedFolder ? <FolderDetailPane
               placement="inline"
+              nodeConnectivity={nodeConnectivity}
               scrollContainerRef={plannerScrollRef}
               task={workspaceFolderEntry}
               folderSections={folderSections}

@@ -1,43 +1,266 @@
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {CardCreateDialog} from "./CardCreateDialog";
-import {compareStatusChange} from "@seosoyoung/soul-ui/cards/card-order";
-import { useState } from "react";
 import { DashboardIconCap, FrameLoading, type CatalogFolder } from "@seosoyoung/soul-ui";
+import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
+import { cardElapsed, cardStatusLabel } from "@seosoyoung/soul-ui/cards/card-display";
+import { completedBounds, completedPeriodLabel, completedPeriods } from "@seosoyoung/soul-ui/cards/completed-cards";
+import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
+import { Check, ChevronDown, Plus, X } from "lucide-react";
+import { CardCreateDialog } from "./CardCreateDialog";
+import { CockpitCardRow } from "./CockpitCardRow";
+import { classifyFolderCards } from "./cockpit-classification";
+import { useCardMembership, type MembershipLoader } from "./use-card-membership";
+import { useCompletedCards, type CompletedPageLoader } from "./use-completed-cards";
+import { useCardNavigation } from "./card-navigation";
 import { V3ErrorNotice } from "./V3ErrorNotice";
-import { LayoutDashboard, List, Plus } from "lucide-react";
-import { PostItCard, PostItGrid } from "./PostItCard";
-import { CardBoardWorkspace } from "./CardBoardWorkspace";
-import { CardCompletionFilter } from "./CardCompletionFilter";
-import { useCardMembership } from "./use-card-membership";
-import { useCompletedCards } from "./use-completed-cards";
-import { CompletedCardCollection } from "./CompletedCardCollection";
-export function FolderCardSection({folderId,folders=[],placement="inline"}:{folderId:string;folders?:readonly CatalogFolder[];placement?:"inline"|"overlay"}) {
-  const { t, i18n } = useTranslation();
- const number = new Intl.NumberFormat(i18n.resolvedLanguage);
- const [adding,setAdding]=useState(false),[createdIds,setCreatedIds]=useState<string[]>([]);
- const [board,setBoard]=useState(true),[includeCompleted,setIncludeCompleted]=useState(false);
- const membership=useCardMembership(folderId,createdIds);
- const completed=useCompletedCards(folderId,includeCompleted);
- const cards=[...membership.cards,...completed.cards].filter(c=>!c.archived).sort(compareStatusChange);
- const doneCount=cards.filter(card=>card.status==="done").length;
- const visibleCards=cards.filter(card=>includeCompleted||(card.status!=="done"&&(!board||card.status!=="cancelled")));
- const placeholder=membership.loading?(membership.error?null:<FrameLoading inline label={t("folders.cards.loading")}/>):undefined;
 
- return <div className="v3-folder-cards" data-testid="folder-card-section">
-  {!board?<div className="v3-detail-section-head v3-folder-card-head"><h3>{t("folders.sections.cards")}</h3>{!membership.loading?<span>{t("folders.cards.shown", { total: number.format(visibleCards.length) })}</span>:null}
-   <span className="v3-spacer"/>
-   <CardCompletionFilter includeCompleted={includeCompleted} onChange={setIncludeCompleted} hiddenCount={doneCount}/>
-   <div className="v3-card-actions">
-    <DashboardIconCap size="small" label={board?t("folders.cards.list"):t("folders.sections.board")} onClick={()=>setBoard(value=>!value)}>{board?<List className="h-4 w-4"/>:<LayoutDashboard className="h-4 w-4"/>}</DashboardIconCap>
-    <DashboardIconCap size="small" label={t("folders.cards.add")} onClick={()=>setAdding(true)}><Plus className="h-4 w-4"/></DashboardIconCap>
-   </div></div>:null}
-  {adding?<CardCreateDialog folders={folders} initialFolderId={folderId} onCreated={id=>setCreatedIds(ids=>[...ids,id])} onClose={()=>setAdding(false)}/>:null}
-  {membership.error?<V3ErrorNotice message={t("folders.cards.loadError")} detail={membership.error} onRetry={membership.retry}/>:null}
-  {board?<CardBoardWorkspace title={t("folders.cards.currentFolder")} cards={cards} completed={completed} boardPlaceholder={placeholder}
-    actions={<DashboardIconCap size="small" label={t("folders.cards.list")} onClick={()=>setBoard(false)}><List className="h-4 w-4"/></DashboardIconCap>}
-    draftAction={<DashboardIconCap size="small" label={t("folders.cards.new")} onClick={()=>setAdding(true)}><Plus className="h-4 w-4"/></DashboardIconCap>}
-    renderCard={card=><PostItCard card={card} variant="compact"/>} completion={{includeCompleted,onChange:setIncludeCompleted}}/>
-   :membership.loading?placeholder:<><PostItGrid>{visibleCards.filter(card=>card.status!=="done").map(card=><PostItCard key={card.id} card={card}/>)}</PostItGrid>
-     {includeCompleted?<CompletedCardCollection browser={completed} renderCard={card=><PostItCard card={card}/>}/>:null}</>}
- </div>;
+const EMPTY_CONNECTIVITY: SessionNodeConnectivity = { ready: false, connectedNodeIds: new Set() };
+const DISPLAY_PERIODS = completedPeriods.filter(option => option.value !== "custom");
+
+function completedTime(card: CardRow): number {
+  const parsed = Date.parse(card.completedAt ?? card.statusChangedAt ?? card.updatedAt);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function completedTimestamp(card: CardRow): string {
+  return card.completedAt ?? card.statusChangedAt ?? card.updatedAt;
+}
+
+function combineCompleted(doneCards: readonly CardRow[], cancelledCards: readonly CardRow[]): CardRow[] {
+  const byId = new Map<string, CardRow>();
+  for (const card of doneCards) {
+    if (!card.archived) byId.set(card.id, card);
+  }
+  for (const card of cancelledCards) {
+    if (!card.archived && !byId.has(card.id)) byId.set(card.id, card);
+  }
+  return [...byId.values()].sort((left, right) => completedTime(right) - completedTime(left));
+}
+
+export function FolderCardSection({
+  folderId,
+  folders = [],
+  nodeConnectivity = EMPTY_CONNECTIVITY,
+  loaders,
+}: {
+  folderId: string;
+  folders?: readonly CatalogFolder[];
+  nodeConnectivity?: SessionNodeConnectivity;
+  loaders?: { membership?: MembershipLoader; completed?: CompletedPageLoader };
+}) {
+  const { t, i18n } = useTranslation();
+  const number = new Intl.NumberFormat(i18n.resolvedLanguage);
+  const [adding, setAdding] = useState(false);
+  const [createdIds, setCreatedIds] = useState<string[]>([]);
+  const [includeCompleted, setIncludeCompleted] = useState(false);
+  const [completedOpen, setCompletedOpen] = useState(true);
+  const openedCard = useRef<{ cardId: string; row: HTMLElement | null } | null>(null);
+  const activeCardId = useCardNavigation(state => state.cardId);
+
+  const membership = useCardMembership(folderId, createdIds, true, false, loaders?.membership);
+  const completed = useCompletedCards(folderId, includeCompleted, loaders?.completed);
+  const classification = classifyFolderCards(membership.cards, nodeConnectivity);
+  const activeCount = classification.incidents.length
+    + classification.ask.length
+    + classification.accept.length
+    + classification.blocked.length
+    + classification.work.length;
+  const hasActiveCards = activeCount > 0;
+
+  const bounds = completedBounds(completed.period, completed.start, completed.end, Date.now());
+  const cancelledCards = membership.cards.filter(card => {
+    if (card.archived || card.status !== "cancelled") return false;
+    if (!bounds) return false;
+    if (bounds.completedFrom && completedTime(card) < Date.parse(bounds.completedFrom)) return false;
+    if (bounds.completedBefore && completedTime(card) > Date.parse(bounds.completedBefore)) return false;
+    return true;
+  });
+  const completedRows = combineCompleted(completed.cards, cancelledCards);
+
+  const activeGroups = [
+    { key: "ask", title: t("cards.cockpit.ask"), cards: classification.ask },
+    { key: "accept", title: t("cards.cockpit.accept"), cards: classification.accept },
+    { key: "blocked", title: t("cards.cockpit.blocked"), cards: classification.blocked },
+    { key: "work", title: t("folders.cards.workGroup"), cards: classification.work },
+  ];
+
+  const openCard = (cardId: string, row: HTMLElement | null) => {
+    openedCard.current = { cardId, row };
+    useCardNavigation.getState().open(cardId);
+  };
+
+  useEffect(() => {
+    if (activeCardId !== null) return;
+    const opened = openedCard.current;
+    if (!opened) return;
+    openedCard.current = null;
+    if (opened.row?.isConnected) opened.row.focus({ preventScroll: true });
+  }, [activeCardId]);
+
+  const toggleIncludeCompleted = () => {
+    if (includeCompleted) {
+      setIncludeCompleted(false);
+      return;
+    }
+    setCompletedOpen(true);
+    setIncludeCompleted(true);
+  };
+
+  return <div className="v3-folder-cards" data-testid="folder-card-section">
+    <div className="v3-detail-section-head v3-folder-cards-head">
+      <h3>{t("folders.sections.cards")}</h3>
+      {!membership.loading ? <span className="v3-folder-cards-count" data-testid="folder-card-active-count">
+        {t("folders.cards.activeCount", { total: number.format(activeCount) })}
+      </span> : null}
+      <span className="v3-spacer" />
+      <button
+        type="button"
+        role="switch"
+        aria-checked={includeCompleted}
+        className="v3-folder-completed-switch"
+        onClick={toggleIncludeCompleted}
+      >
+        <span className="v3-folder-completed-track" aria-hidden="true"><i /></span>
+        {t("folders.cards.includeCompleted")}
+      </button>
+      <DashboardIconCap size="small" label={t("folders.cards.new")} onClick={() => setAdding(true)}>
+        <Plus className="h-4 w-4" aria-hidden="true" />
+      </DashboardIconCap>
+    </div>
+    {adding ? <CardCreateDialog
+      folders={folders}
+      initialFolderId={folderId}
+      onCreated={id => setCreatedIds(ids => [...ids, id])}
+      onClose={() => setAdding(false)}
+    /> : null}
+
+    {membership.error ? <V3ErrorNotice
+      message={t("folders.cards.loadError")}
+      detail={membership.error}
+      onRetry={membership.retry}
+    /> : null}
+
+    {membership.loading ? (membership.error ? null : <div className="v3-folder-cards-loading">
+      <FrameLoading inline label={t("folders.cards.loading")} />
+    </div>) : <>
+      {classification.incidents.length > 0 ? <section className="v3-cockpit-incident" data-group="incidents" aria-label={t("cards.cockpit.incident")}>
+        <div className="v3-cockpit-incident-head">
+          <span className="v3-cockpit-incident-mark" aria-hidden="true" />
+          <span>{t("cards.cockpit.incident")}</span>
+        </div>
+        <div className="v3-cockpit-rows">
+          {classification.incidents.map(card => <CockpitCardRow
+            key={card.id}
+            card={card}
+            folders={folders}
+            showFolderChip={false}
+            onOpen={event => openCard(card.id, event?.currentTarget ?? null)}
+          />)}
+        </div>
+      </section> : null}
+      {activeGroups.map(group => group.cards.length === 0 ? null : <section
+        key={group.key}
+        className="v3-folder-card-group"
+        data-group={group.key}
+        aria-labelledby={`v3-folder-card-group-${group.key}`}
+      >
+        <div className="v3-folder-card-group-head">
+          <h4 id={`v3-folder-card-group-${group.key}`}>{group.title}</h4>
+          <span className="v3-folder-card-group-count">{number.format(group.cards.length)}</span>
+        </div>
+        <div className="v3-cockpit-rows">
+          {group.cards.map(card => <CockpitCardRow
+            key={card.id}
+            card={card}
+            folders={folders}
+            showFolderChip={false}
+            onOpen={event => openCard(card.id, event?.currentTarget ?? null)}
+          />)}
+        </div>
+      </section>)}
+      {!membership.error && !hasActiveCards && !includeCompleted ? <p className="v3-folder-cards-empty">
+        {t("folders.cards.emptyActive")}
+      </p> : null}
+    </>}
+
+    {includeCompleted ? <section className="v3-folder-completed" data-group="completed" aria-labelledby="v3-folder-completed-title">
+      <div className="v3-folder-completed-head">
+        <h4 id="v3-folder-completed-title">
+          <button
+            type="button"
+            className="v3-folder-completed-toggle"
+            aria-expanded={completedOpen}
+            onClick={() => setCompletedOpen(value => !value)}
+          >
+            <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            {t("folders.cards.completedAndCancelled")}
+            <span className="v3-folder-completed-count">{number.format(completedRows.length)}</span>
+          </button>
+        </h4>
+        {completedOpen ? <div className="v3-folder-completed-periods" role="group" aria-label={t("cards.completedPeriod")}>
+          {DISPLAY_PERIODS.map(option => <button
+            key={option.value}
+            type="button"
+            className="v3-folder-done-period"
+            data-period={option.value}
+            aria-pressed={completed.period === option.value}
+            onClick={() => completed.setPeriod(option.value)}
+          >
+            {completedPeriodLabel(option, t)}
+          </button>)}
+        </div> : null}
+      </div>
+      {completedOpen ? <div className="v3-folder-completed-body">
+        {completed.error ? <V3ErrorNotice
+          message={t("cards.loadCompletedError")}
+          detail={completed.error}
+          onRetry={completed.retry}
+          retryLabel={t("cards.reload")}
+        /> : completed.loading ? <div className="v3-folder-cards-completed-loading">
+          <FrameLoading inline label={t("cards.loadingCompleted")} />
+        </div> : completedRows.length === 0 ? <p className="v3-folder-cards-completed-empty">
+          {t("folders.cards.emptyCompleted")}
+        </p> : <>
+          <div className="v3-folder-done-rows">
+            {completedRows.map(card => {
+              const statusLabel = cardStatusLabel(card, t);
+              const timestamp = completedTimestamp(card);
+              return <button
+                key={card.id}
+                type="button"
+                className="v3-folder-done-row"
+                data-card-id={card.id}
+                data-status={card.status}
+                aria-label={t("cards.openNamedCard", { title: card.title })}
+                onClick={event => openCard(card.id, event.currentTarget)}
+              >
+                <span
+                  className="v3-folder-done-shape"
+                  data-status-icon
+                  data-status={card.status}
+                  role="img"
+                  aria-label={statusLabel}
+                  title={statusLabel}
+                >
+                  {card.status === "cancelled"
+                    ? <X className="h-4 w-4" aria-hidden="true" />
+                    : <Check className="h-4 w-4" aria-hidden="true" />}
+                </span>
+                {card.number == null ? null : <span className="v3-folder-done-no">#{card.number}</span>}
+                <span className="v3-folder-done-title">{card.title}</span>
+                <time className="v3-folder-done-time" dateTime={timestamp}>{cardElapsed(timestamp, t)}</time>
+              </button>;
+            })}
+          </div>
+          {completed.hasMore ? <button
+            type="button"
+            className="v3-folder-completed-more"
+            onClick={() => completed.loadMore()}
+          >
+            {t("folders.cards.loadMore")}
+          </button> : null}
+        </>}
+      </div> : null}
+    </section> : null}
+  </div>;
 }

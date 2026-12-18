@@ -2,6 +2,7 @@ import { folderErrorText } from "./folder-messages";
 import { useTranslation } from "react-i18next";
 import {FolderDetailArchiveDialog} from "./FolderDetailArchiveDialog";
 import { FolderCardSection } from "./FolderCardSection";
+import type { SessionNodeConnectivity } from "@seosoyoung/soul-ui/lib/session-node-connectivity";
 import { useEffect, useMemo, useRef, useState, type RefObject, type ReactNode } from "react";
 import { DashboardIconCap, retainEqualValue, useGlassSurface, type CatalogFolder, type SessionSummary } from "@seosoyoung/soul-ui";
 import { createPageApiClient } from "@seosoyoung/soul-ui/page";
@@ -65,6 +66,7 @@ export function FolderDetailPane({
   placement = "overlay",
   scrollContainerRef,
   onArchiveFolder,
+  nodeConnectivity,
 }: {
   task: PlannerFolder;
   folderSections: ReactNode;
@@ -94,6 +96,7 @@ export function FolderDetailPane({
   placement?: "inline" | "overlay";
   scrollContainerRef?: RefObject<HTMLDivElement | null>;
   onArchiveFolder?: () => Promise<void>;
+  nodeConnectivity?: SessionNodeConnectivity;
 }) {
   const { t } = useTranslation();
   const inline = placement === "inline";
@@ -262,7 +265,7 @@ export function FolderDetailPane({
             </section>
 
             <section ref={cardsSectionRef} className="v3-detail-section" data-task-section="cards" data-testid="v3-folder-cards-section">
-              <FolderCardSection folderId={task.folderId} folders={folders} placement={placement} />
+              <FolderCardSection folderId={task.folderId} folders={folders} nodeConnectivity={nodeConnectivity} />
             </section>
 
             <div ref={boardSectionRef} data-task-section="board">

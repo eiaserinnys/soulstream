@@ -282,10 +282,7 @@ for (const width of [1440, 390]) {
       body: JSON.stringify({ authEnabled: true, devModeEnabled: false }) }));
     await page.route("**/api/auth/status", route => route.fulfill({ contentType: "application/json",
       body: JSON.stringify({ authenticated: true, user: { email: "qa@example.test", name: "QA", isAdmin: true } }) }));
-    await page.goto("/components");
-
-    const sample = page.getByTestId("card-board-sample");
-    await sample.locator('[data-card-id="board-size-comparison"] .v3-postit-open').first().click();
+    await page.goto("/dialogues?sample=card-detail");
     // CardWorkspace는 카드 질문 장 표본의 카드 상세 다섯과 섞이지 않도록
     // 자기 작업대(v3-card-workspace) 안에서 찾는다.
     const detail = page.getByTestId("v3-card-workspace").getByTestId("card-detail");

@@ -468,6 +468,82 @@ html[data-design="index"] .v3-shell .v3-home-pas-state .persistent-empty-state b
   opacity: 0.9;
 }
 
+html[data-design="index"] .v3-shell .v3-folder-completed-track {
+  background: var(--cst-rule);
+}
+
+html[data-design="index"] .v3-shell .v3-folder-completed-track i {
+  border-radius: 0;
+  background: var(--cst-ink);
+}
+
+html[data-design="index"] .v3-shell .v3-folder-completed-switch[aria-checked="true"] .v3-folder-completed-track {
+  background: var(--cst-accent);
+}
+
+html[data-design="index"] .v3-shell .v3-folder-completed-switch[aria-checked="true"] .v3-folder-completed-track i {
+  background: var(--cst-bg);
+}
+
+html[data-design="index"] .v3-shell .v3-folder-completed-periods {
+  gap: 0;
+  padding: 0;
+  border: var(--cst-line) solid var(--cst-rule);
+  border-radius: 0;
+  background: transparent;
+}
+
+html[data-design="index"] .v3-shell .v3-folder-done-period {
+  border-radius: 0;
+  border-bottom: var(--cst-line-strong) solid transparent;
+  color: var(--cst-ink-2);
+  font: var(--cst-badge);
+}
+
+html[data-design="index"] .v3-shell .v3-folder-done-period:hover {
+  color: var(--cst-ink);
+  background: var(--cst-surface-2);
+}
+
+html[data-design="index"] .v3-shell .v3-folder-done-period[aria-pressed="true"] {
+  border-bottom-color: var(--cst-accent);
+  background: var(--cst-accent-soft);
+  color: var(--cst-accent);
+  box-shadow: none;
+}
+
+html[data-design="index"] .v3-shell .v3-folder-done-rows {
+  padding: 0;
+  border: 0;
+  border-block: var(--cst-line) solid var(--cst-rule);
+  border-radius: 0;
+  background: transparent;
+}
+
+html[data-design="index"] .v3-shell .v3-folder-done-row + .v3-folder-done-row {
+  border-top: var(--cst-line) solid var(--cst-rule);
+}
+
+html[data-design="index"] .v3-shell .v3-folder-done-row {
+  border-radius: 0;
+}
+
+html[data-design="index"] .v3-shell .v3-folder-done-row:hover {
+  background: var(--cst-surface-2);
+}
+
+html[data-design="index"] .v3-shell .v3-folder-done-row:hover .v3-folder-done-title {
+  color: var(--cst-accent);
+}
+
+html[data-design="index"] .v3-shell .v3-folder-done-shape[data-status="done"] {
+  color: var(--cst-index-complete);
+}
+
+html[data-design="index"] .v3-shell .v3-folder-done-shape[data-status="cancelled"] {
+  color: var(--cst-ink-3);
+}
+
 html[data-design="index"] .v3-home-pas-menu {
   background: var(--cst-chrome-solid) !important;
   border-color: var(--cst-rule) !important;
