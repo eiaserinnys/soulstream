@@ -24,12 +24,16 @@
   },
   "cards": {
     "loading": "Loading cards…",
-    "shown": "{{total}} shown",
-    "list": "List view",
-    "add": "Add card",
     "loadError": "Couldn't load cards.",
-    "currentFolder": "Cards in this folder",
-    "new": "New card"
+    "add": "Add card",
+    "new": "New card",
+    "includeCompleted": "Include completed",
+    "completedAndCancelled": "Completed and canceled",
+    "workGroup": "In progress and queued",
+    "emptyActive": "No cards in progress.",
+    "emptyCompleted": "No cards finished in this period.",
+    "activeCount": "{{total}}",
+    "loadMore": "Load more"
   },
   "sections": {
     "cards": "Cards",

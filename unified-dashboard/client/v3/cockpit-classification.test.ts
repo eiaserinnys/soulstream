@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogFolder } from "@seosoyoung/soul-ui";
 import type { CardRow } from "@seosoyoung/soul-ui/cards/card-types";
-import { classifyCockpit } from "./cockpit-classification";
+import { classifyCockpit, classifyFolderCards } from "./cockpit-classification";
 
 const isoMinutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -112,5 +112,55 @@ describe("classifyCockpit", () => {
     expect(beta.inProgress.map(card => card.id)).toEqual(["beta-review", "beta-awaiting"]);
     expect(beta.waiting).toEqual([]);
     expect(beta.latestDone).toBeNull();
+  });
+});
+
+
+describe("classifyFolderCards", () => {
+  it("uses the cockpit priority order with mutually exclusive groups and keeps on-hold cards as work", () => {
+    const cards = [
+      makeCard({
+        id: "incident-node", status: "running", nodeId: "node-a",
+        assigneeAgent: { agentId: "agent-1", nodeId: "node-down", agentName: null, portraitUrl: null, modelPreset: null, modelLabel: null },
+        now: { text: "", turn: "user", ask: "질문", updatedAt: isoMinutesAgo(1), sessionId: null },
+      }),
+      makeCard({ id: "incident-no-report", status: "blocked", blockedKind: "no_report" }),
+      makeCard({ id: "ask-question", status: "blocked", blockedKind: "question" }),
+      makeCard({ id: "ask-user-turn", status: "running", now: { text: "", turn: "user", ask: "확인", updatedAt: isoMinutesAgo(1), sessionId: null } }),
+      makeCard({ id: "accept-review", status: "review" }),
+      makeCard({ id: "accept-super-review", status: "supervisor_review" }),
+      makeCard({ id: "accept-awaiting", status: "awaiting_verification" }),
+      makeCard({ id: "blocked-limit", status: "blocked", blockedKind: "limit" }),
+      makeCard({ id: "blocked-other", status: "blocked", blockedKind: null }),
+      makeCard({ id: "work-running", status: "running", now: { text: "", turn: "agent", ask: null, updatedAt: isoMinutesAgo(1), sessionId: null } }),
+      makeCard({ id: "work-queued", status: "queued" }),
+      makeCard({ id: "work-todo", status: "todo" }),
+      makeCard({ id: "work-on-hold", status: "on_hold" }),
+      makeCard({ id: "excluded-done", status: "done", completedAt: isoMinutesAgo(2) }),
+      makeCard({ id: "excluded-cancelled", status: "cancelled", completedAt: isoMinutesAgo(2) }),
+      makeCard({ id: "excluded-archived", status: "blocked", blockedKind: "question", archived: true }),
+    ];
+
+    const result = classifyFolderCards(cards, { ready: true, connectedNodeIds: new Set(["node-a"]) });
+
+    expect(result.incidents.map(card => card.id)).toEqual(["incident-node", "incident-no-report"]);
+    expect(result.ask.map(card => card.id)).toEqual(["ask-question", "ask-user-turn"]);
+    expect(result.accept.map(card => card.id)).toEqual(["accept-review", "accept-super-review", "accept-awaiting"]);
+    expect(result.blocked.map(card => card.id)).toEqual(["blocked-limit", "blocked-other"]);
+    expect(result.work.map(card => card.id)).toEqual(["work-running", "work-queued", "work-todo", "work-on-hold"]);
+
+    const grouped = [...result.incidents, ...result.ask, ...result.accept, ...result.blocked, ...result.work].map(card => card.id);
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect(grouped).toHaveLength(13);
+  });
+
+  it("does not mark a node-down running card before connectivity is ready", () => {
+    const result = classifyFolderCards(
+      [makeCard({ id: "running-missing-node", status: "running", nodeId: "node-missing" })],
+      { ready: false, connectedNodeIds: new Set() },
+    );
+
+    expect(result.incidents).toEqual([]);
+    expect(result.work.map(card => card.id)).toEqual(["running-missing-node"]);
   });
 });

@@ -1,11 +1,8 @@
 // @vitest-environment jsdom
-import { act, useState } from "react";
+import { act } from "react";
 import { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useTranslation } from "react-i18next";
-import { CardBoardWorkspace } from "./CardBoardWorkspace";
-import { PostItCard } from "./PostItCard";
-import { useCompletedCards } from "./use-completed-cards";
 import { FolderCardSection } from "./FolderCardSection";
 import { V3SessionPanel } from "./V3SessionPanel";
 import { useShallow } from "zustand/react/shallow";
@@ -24,39 +21,35 @@ function StoreReviewRail() {
  const cards = useCardStore(useShallow(state => Object.values(state.byId).filter(card => card.status === "review" && !card.archived)));
  return <V3SessionPanel cards={cards} folders={[]} loading={false} selectedCardId="" onOpenCard={() => undefined}/>;
 }
-function CardInboxBoard(){const {t}=useTranslation();const [includeCompleted,onChange]=useState(false);const completed=useCompletedCards(undefined,includeCompleted);const {cards,loading,error}=useCardMembership(undefined,[]);const completion={includeCompleted,onChange};if(loading&&cards.length===0&&completed.cards.length===0)return <div role="status">{t("cards.loadingCards")}</div>;return <>{error?<div role="alert">{t("cards.loadCardsError")}</div>:null}<CardBoardWorkspace title={t("cards.allCards")} cards={[...cards,...completed.cards]} completion={completion} completed={completed} renderCard={card=><PostItCard card={card} variant="compact"/>}/></>;}
+function CardInboxBoard(){const {t}=useTranslation();const {cards,loading,error}=useCardMembership(undefined,[]);if(loading&&cards.length===0)return <div role="status">{t("cards.loadingCards")}</div>;const visible=cards.filter(card=>!card.archived&&card.status!=="cancelled"&&card.status!=="done");return <>{error?<div role="alert">{t("cards.loadCardsError")}</div>:null}<span data-testid="global-count">{visible.length}개</span><div>{visible.map(card=><div key={card.id} data-card-id={card.id} data-card-status={card.status}>{card.title}</div>)}</div></>;}
 const row=(id:string)=>({...reviewCard,id,status:"todo" as const});
 const response=(cards:typeof reviewCard[])=>new Response(JSON.stringify({cards}),{status:200});
 const event=()=>acceptV3SessionStreamEvent({type:"card_updated",cardId:"new",folderId:reviewCard.folderId});
 const flushWindow=async()=>act(async()=>vi.advanceTimersByTimeAsync(500));
-it("keeps folder controls but hides unknown membership in both views and restores the board on retry",async()=>{
+it("hides unknown folder membership until loaded and restores the list on retry",async()=>{
  let finish!:(value:Response)=>void;
  const fetch=vi.fn().mockImplementationOnce(()=>new Promise<Response>(resolve=>{finish=resolve;})).mockResolvedValue(response([row("loaded")]));
  vi.stubGlobal("fetch",fetch);
  await act(()=>root.render(<FolderCardSection folderId={reviewCard.folderId}/>));
  const checkUnknown=()=>{
-  expect(element.textContent).not.toMatch(/\d+개 표시|카드가 없습니다/);
+  expect(element.textContent).not.toMatch(/\d+개 표시|진행 중인 카드가 없습니다/);
   expect(element.querySelector('.v3-card-board')).toBeNull();
   expect(element.querySelector('button[aria-label="보드 확대"]')).toBeNull();
  };
  checkUnknown();expect(element.querySelector('[role="status"]')?.textContent).toContain("카드를 불러오는 중…");
- await act(()=>element.querySelector<HTMLButtonElement>('button[aria-label="일반 보기"]')!.click());
- checkUnknown();expect(element.querySelector('.v3-postit-grid')).toBeNull();
  await act(async()=>finish(new Response(JSON.stringify({message:"실패"}),{status:500})));
  checkUnknown();expect(element.querySelector('[role="alert"]')).not.toBeNull();expect(element.querySelector('[role="status"]')).toBeNull();
- await act(()=>element.querySelector<HTMLButtonElement>('button[aria-label="보드"]')!.click());
- checkUnknown();
- await act(async()=>{[...element.querySelectorAll('button')].find(button=>button.textContent==="다시 불러오기")!.click();});
- expect(element.querySelector('.v3-card-board')).not.toBeNull();expect(element.querySelector('button[aria-label="보드 확대"]')).not.toBeNull();
- expect(element.textContent).toContain("1개 표시");
+ await act(async()=>{[...element.querySelectorAll('button')].find(button=>button.textContent?.includes("다시 불러오기"))!.click();});
+ expect(element.querySelector('[data-card-id="loaded"]')).not.toBeNull();
+ expect(element.querySelector('[data-testid="folder-card-active-count"]')?.textContent).toContain("1");
 });
-it("keeps the known folder board when a later refresh fails",async()=>{
+it("keeps the known folder rows when a later refresh fails",async()=>{
  let fail=false;vi.stubGlobal("fetch",vi.fn(async()=>{if(fail)throw new Error("connection lost");return response([row("known")]);}));
  await act(async()=>root.render(<FolderCardSection folderId={reviewCard.folderId}/>));
  fail=true;await act(async()=>event());
  await flushWindow();
  expect(element.querySelector('[role="alert"]')).not.toBeNull();expect(element.querySelector('[data-card-id="known"]')).not.toBeNull();
- expect(element.querySelector('button[aria-label="보드 확대"]')).not.toBeNull();expect(element.textContent).toContain("1개 표시");
+ expect(element.querySelector('[data-testid="folder-card-active-count"]')?.textContent).toContain("1");
 });
 it("refetches authorized global membership on SSE, coalesces duplicates and removes deleted, archived and cancelled cards",async()=>{
  let rows:CardRow[]=[row("old")];const fetch=vi.fn(async()=>response(rows));vi.stubGlobal("fetch",fetch);
@@ -69,7 +62,7 @@ it("refetches authorized global membership on SSE, coalesces duplicates and remo
  expect(element.querySelectorAll('[data-card-id="new"]')).toHaveLength(1);
  expect(element.querySelector('[data-card-id="old"]')).toBeNull();expect(element.querySelector('[data-card-id="unlisted"]')).toBeNull();
  expect(element.querySelector('[data-card-id="archived"]')).toBeNull();expect(element.querySelector('[data-card-id="cancelled"]')).toBeNull();
- expect(element.querySelector('.v3-folder-card-head')?.textContent).toContain("1개");expect(fetch).toHaveBeenCalledTimes(2);
+ expect(element.querySelector('[data-testid="global-count"]')?.textContent).toContain("1개");expect(fetch).toHaveBeenCalledTimes(2);
 });
 it("does not publish a pre-replay initial list or an old folder response into the new scope",async()=>{
  const resolve:((value:Response)=>void)[]=[];const fetch=vi.fn(()=>new Promise<Response>(done=>resolve.push(done)));vi.stubGlobal("fetch",fetch);
@@ -82,7 +75,7 @@ it("does not publish a pre-replay initial list or an old folder response into th
  await act(async()=>resolve[1](response([{...row("wrong-scope"),folderId:"first"}])));
  await act(async()=>resolve[2](response([{...row("current"),folderId:"second"},{...row("done"),folderId:"second",status:"done"}])));
  expect(element.querySelector('[data-card-id="wrong-scope"]')).toBeNull();expect(element.querySelector('[data-card-id="current"]')).not.toBeNull();
- expect(element.querySelector('[data-card-id="done"]')).toBeNull();expect(element.querySelector('[data-board-column="done"]')).toBeNull();
+ expect(element.querySelector('[data-card-id="done"]')).toBeNull();expect(element.querySelector('[data-group="completed"]')).toBeNull();
 });
 it("removes folder move-outs and updates visible status without exposing cached cards outside the list",async()=>{
  let rows:CardRow[]=[row("moving")];vi.stubGlobal("fetch",vi.fn(async()=>response(rows)));
@@ -93,19 +86,7 @@ it("removes folder move-outs and updates visible status without exposing cached 
  expect(element.querySelector('[data-card-id="moving"]')).toBeNull();expect(element.querySelector('[data-card-id="incoming"][data-card-status="review"]')).not.toBeNull();
  expect(element.querySelector('[data-card-id="unlisted"]')).toBeNull();
  rows=[{...row("incoming"),status:"done",version:reviewCard.version+1}];await act(async()=>event());await flushWindow();
- expect(element.querySelector('[data-card-id="incoming"]')).toBeNull();expect(element.querySelector('[data-board-column="done"]')).toBeNull();
-});
-
-it("keeps an open status menu and expanded board through an SSE list refetch failure",async()=>{
- let fail=false;const card={...reviewCard,status:"review" as const};
- vi.stubGlobal("fetch",vi.fn(async(url:string)=>{if(url===`/api/cards/${card.id}`)return new Response(JSON.stringify({...reviewDetail,card}));if(fail)throw new Error("connection lost");return response([card]);}));
- await act(async()=>root.render(<CardInboxBoard/>));
- await act(()=>element.querySelector<HTMLButtonElement>('button[aria-label="보드 확대"]')!.click());
- await act(async()=>{element.querySelector<HTMLButtonElement>('button[aria-label="카드 상태 변경"]')!.click();});
- fail=true;await act(async()=>event());
- await flushWindow();
- expect(document.querySelector('[data-card-status-picker]')).not.toBeNull();
- expect(element.querySelector('[data-card-board-expanded="true"]')).not.toBeNull();
+ expect(element.querySelector('[data-card-id="incoming"]')).toBeNull();expect(element.querySelector('[data-group="completed"]')).toBeNull();
 });
 
 it("bounds a stream of spaced events and refreshes replay immediately",async()=>{

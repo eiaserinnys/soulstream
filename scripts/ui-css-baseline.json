@@ -37,8 +37,7 @@
     "packages/soul-ui/src/styles/globals.css": 2,
     "unified-dashboard/client/components/claude-accounts/claude-account-pool.css": 7,
     "unified-dashboard/client/components/config/owned-agents.css": 1,
-    "unified-dashboard/client/v3/card-question.css": 2,
-    "unified-dashboard/client/v3/v3-card-board.css": 1
+    "unified-dashboard/client/v3/card-question.css": 2
   },
   "spacing-literal": {
     "unified-dashboard/client/v3/v3-card-check-items.css": 1,

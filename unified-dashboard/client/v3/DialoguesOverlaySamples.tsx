@@ -6,17 +6,14 @@ import { ProjectDialog } from "./ProjectDialog";
 import { saveProjectFormContext } from "./project-form-actions";
 import { CardTimeline } from "./CardTimeline";
 import { CardWorkspace } from "./CardWorkspace";
-import { CardBoardWorkspace } from "./CardBoardWorkspace";
-import { PostItCardView } from "./PostItCard";
 import { DocumentReaderDialog } from "./DocumentReaderDialog";
 import { CardAttachmentReviewSamples } from "./CardAttachmentReviewSamples";
 import { ChatAttachmentReviewSamples } from "./ChatAttachmentReviewSamples";
 import { V3ContextMenu } from "./V3ContextMenu";
 import { dialoguesFolders, dialoguesAssignment, createDialoguesApi } from "./dialogues-api";
-import { reviewCard, reviewDetail, reviewSession } from "./components-review-fixtures";
+import { reviewCard, reviewCardItems, reviewDetail, reviewNotes, reviewNowHistory, reviewSession } from "./components-review-fixtures";
 import type { DialogueId } from "./dialogues-inventory";
 import { activateRunSession } from "./folder-workspace-run-model";
-import "./v3-card-board.css";
 const readSampleDocument: typeof fetch = async () => Response.json({
   id: "sample-linked-document", title: "링크 문서 읽기", version: 1,
   body: "# 링크 문서 읽기\n\n" + Array.from({ length: 60 }, (_, index) => `문단 ${index + 1}. 채팅에서 인용한 문서를 읽습니다. 긴 본문은 다이얼로그 안에서 끝까지 스크롤할 수 있습니다.`).join("\n\n"),
@@ -91,12 +88,29 @@ export function DialoguesOverlaySamples({
     );
   if (id === "file-image")
     return <FileAttachmentPreview initialImageOpen file={image} status="done" onRemove={onClose} />;
-  if (id === "card-detail")
+  if (id === "card-detail") {
+    const sampleCard = { ...reviewCard, status: "review" as const, items: reviewCardItems };
+    const sampleDetail = {
+      ...reviewDetail,
+      notes: reviewNotes,
+      nowHistory: reviewNowHistory,
+      card: sampleCard,
+      sessions: [{ sessionId: reviewSession.agentSessionId, cardId: sampleCard.id, displayName: reviewSession.displayName ?? null,
+        nodeId: sampleCard.nodeId!, agentId: sampleCard.assigneeAgentId!, status: reviewSession.status,
+        createdAt: sampleCard.createdAt, updatedAt: sampleCard.updatedAt, callerSessionId: null }],
+      comments: [{ id: "detail-comment-0", cardId: sampleCard.id, authorKind: "user" as const, authorId: "sample", sessionId: null,
+        kind: "comment" as const, body: "커멘트 1: 탭을 바꾸어도 작성 중 문장과 첨부는 유지됩니다.", createdAt: sampleCard.createdAt, itemId: 5 }],
+      questions: [
+        { id: "detail-question", text: "내용을 확인했나요?", options: ["확인했습니다"], answer: null, askedAt: reviewCard.createdAt, answeredAt: null },
+        { id: "withdrawn-question", text: "어느 안으로 할까요?", options: ["A안", "B안"], answer: null, askedAt: reviewCard.createdAt, answeredAt: null,
+          withdrawnAt: reviewCard.updatedAt, withdrawalReason: "커멘트에서 여러 의견을 비교한 결과 B안으로 정리됐고, 같은 내용을 다시 확인할 필요가 없어 이 질문은 철회합니다." },
+      ],
+    };
     return (
       <CardWorkspace
         cardId={reviewCard.id}
-        cardList={{cards:[reviewCard],unreadIds:new Set(),selectedCardId:reviewCard.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}}}
-        sampleDetail={reviewDetail}
+        cardList={{cards:[sampleCard],unreadIds:new Set(),selectedCardId:reviewCard.id,onOpenCard:()=>{},onMarkSeen:()=>{},onMarkAllSeen:()=>{}}}
+        sampleDetail={sampleDetail}
         folders={dialoguesFolders}
         onClose={onClose}
         onCloseChat={()=>setMobileTab("today")}
@@ -115,15 +129,7 @@ export function DialoguesOverlaySamples({
         onAcknowledgedReview={() => {}}
       />
     );
-  if (id === "card-board")
-    return (
-      <CardBoardWorkspace
-        initialExpanded
-        title="검수 카드"
-        cards={[reviewCard]}
-        renderCard={(card) => <PostItCardView card={card} activity={null} onOpen={() => done("보드 카드 열기")} />}
-      />
-    );
+  }
   if (id === "document-reader") return <DocumentReaderDialog documentId="sample-linked-document"
     request={new URLSearchParams(window.location.search).get("loading") === "1"
       ? globalThis.fetch.bind(globalThis)

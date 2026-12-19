@@ -192,12 +192,6 @@ export const dialoguesInventory = [
   },
   {
     section: "overlays",
-    id: "card-board",
-    name: "카드 보드 확대",
-    component: "CardBoardWorkspace",
-  },
-  {
-    section: "overlays",
     id: "document-reader",
     name: "링크 문서 읽기",
     component: "DocumentReaderDialog",

@@ -5,6 +5,7 @@ import "./v3-planner-surfaces.css";
 import "./v3-cockpit.css";
 import "./v3-home-pas-dock.css";
 import "./v3-folder-workspace.css";
+import "./v3-folder-cards.css";
 import "./v3-folder-workspace-mobile.css";
 import "./v3-mobile-projects.css";
 import "./v3-layer-contract.css";

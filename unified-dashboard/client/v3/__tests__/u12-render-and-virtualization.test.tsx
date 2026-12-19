@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDashboardStore, type SessionSummary } from "@seosoyoung/soul-ui";
 import type { CardDetail, CardRow } from "@seosoyoung/soul-ui/cards/card-types";
 import type { CatalogState } from "@shared/types";
-import { CardBoard } from "../CardBoard";
 import { CardRail } from "../CardRail";
 import { CardTimeline } from "../CardTimeline";
 import type { RunTreeNode } from "../folder-workspace-run-model";
@@ -49,7 +48,6 @@ afterEach(async () => {
 const lists: [string, string, () => ReactNode][] = [
   ["CardRail", ".v3-card-rail-row", () => <CardRail cards={cards} unreadIds={new Set()} selectedCardId=""
     onOpenCard={() => undefined} onMarkSeen={() => undefined} onMarkAllSeen={() => undefined} />],
-  ["CardBoard", "[data-board-row]", () => <CardBoard cards={cards} renderCard={row => <div data-board-row>{row.title}</div>} />],
   ["CardTimeline", "[data-card-entry]", () => <CardTimeline card={card(0)} portraitUrl={null} commentsOnly detail={{
     card: card(0), reports: [], questions: [], sessions: [],
     comments: indexes.map(index => ({ id: `comment-${index}`, body: `글 ${index}`, authorKind: "user", kind: "comment", createdAt: at })),

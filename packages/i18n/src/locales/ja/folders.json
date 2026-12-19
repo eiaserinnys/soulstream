@@ -24,12 +24,16 @@
   },
   "cards": {
     "loading": "カードを読み込み中…",
-    "shown": "{{total}}件表示",
-    "list": "通常表示",
-    "add": "カード追加",
     "loadError": "カードを読み込めませんでした。",
-    "currentFolder": "現在のフォルダーのカード",
-    "new": "新規カード"
+    "add": "カード追加",
+    "new": "新規カード",
+    "includeCompleted": "完了を含める",
+    "completedAndCancelled": "完了と取消",
+    "workGroup": "進行中と待機",
+    "emptyActive": "進行中のカードはありません。",
+    "emptyCompleted": "この期間に終わったカードはありません。",
+    "activeCount": "{{total}}件",
+    "loadMore": "さらに読み込む"
   },
   "sections": {
     "cards": "カード",

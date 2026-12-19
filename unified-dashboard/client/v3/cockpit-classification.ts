@@ -18,6 +18,14 @@ export interface CockpitClassification {
   folders: CockpitFolderSummary[];
 }
 
+export interface FolderCardClassification {
+  incidents: CardRow[];
+  ask: CardRow[];
+  accept: CardRow[];
+  blocked: CardRow[];
+  work: CardRow[];
+}
+
 const WAITING_STATUSES = new Set(["queued", "todo"]);
 const ACCEPT_STATUSES = new Set(["review", "supervisor_review", "awaiting_verification"]);
 const INACTIVE_STATUSES = new Set(["done", "cancelled", "on_hold"]);
@@ -34,6 +42,22 @@ function completedTimestamp(card: CardRow): number {
   return Date.parse(card.completedAt ?? card.statusChangedAt ?? card.updatedAt);
 }
 
+function classifyActiveCard(
+  card: CardRow,
+  nodeConnectivity: SessionNodeConnectivity,
+): "incidents" | "ask" | "accept" | "blocked" | "work" {
+  const nodeId = assignedNodeId(card);
+  const nodeDown = nodeConnectivity.ready
+    && Boolean(nodeId)
+    && !nodeConnectivity.connectedNodeIds.has(nodeId!)
+    && (card.status === "running" || card.status === "blocked");
+  if (nodeDown || (card.status === "blocked" && card.blockedKind === "no_report")) return "incidents";
+  if ((card.status === "blocked" && card.blockedKind === "question") || card.now?.turn === "user") return "ask";
+  if (ACCEPT_STATUSES.has(card.status)) return "accept";
+  if (card.status === "blocked") return "blocked";
+  return "work";
+}
+
 export function classifyCockpit(
   cards: readonly CardRow[],
   folders: readonly CatalogFolder[],
@@ -45,24 +69,11 @@ export function classifyCockpit(
   const blocked: CardRow[] = [];
   for (const card of cards) {
     if (!isActive(card)) continue;
-    const nodeId = assignedNodeId(card);
-    const nodeDown = nodeConnectivity.ready
-      && Boolean(nodeId)
-      && !nodeConnectivity.connectedNodeIds.has(nodeId!)
-      && (card.status === "running" || card.status === "blocked");
-    if (nodeDown || (card.status === "blocked" && card.blockedKind === "no_report")) {
-      incidents.push(card);
-      continue;
-    }
-    if ((card.status === "blocked" && card.blockedKind === "question") || card.now?.turn === "user") {
-      ask.push(card);
-      continue;
-    }
-    if (ACCEPT_STATUSES.has(card.status)) {
-      accept.push(card);
-      continue;
-    }
-    if (card.status === "blocked") blocked.push(card);
+    const zone = classifyActiveCard(card, nodeConnectivity);
+    if (zone === "incidents") incidents.push(card);
+    else if (zone === "ask") ask.push(card);
+    else if (zone === "accept") accept.push(card);
+    else if (zone === "blocked") blocked.push(card);
   }
   const folderSummaries: CockpitFolderSummary[] = [];
   for (const folder of folders) {
@@ -91,4 +102,22 @@ export function classifyCockpit(
     });
   }
   return { incidents, ask, accept, blocked, folders: folderSummaries };
+}
+
+export function classifyFolderCards(
+  cards: readonly CardRow[],
+  nodeConnectivity: SessionNodeConnectivity,
+): FolderCardClassification {
+  const classification: FolderCardClassification = {
+    incidents: [],
+    ask: [],
+    accept: [],
+    blocked: [],
+    work: [],
+  };
+  for (const card of cards) {
+    if (card.archived || card.status === "done" || card.status === "cancelled") continue;
+    classification[classifyActiveCard(card, nodeConnectivity)].push(card);
+  }
+  return classification;
 }

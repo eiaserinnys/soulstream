@@ -41,7 +41,7 @@ describe("v3 icon action cap contract", () => {
   });
 
   it.each([
-    ["./FolderCardSection.tsx", ["folders.cards.add"]],
+    ["./FolderCardSection.tsx", ["folders.cards.new"]],
     ["../../../packages/soul-ui/src/folder-status/FolderCompletionAction.tsx", ["actionLabel"]],
     ["./FolderDetailPane.tsx", ["folders.workspace.backToCards", "folders.common.addStar", "folders.common.removeStar"]],
     ["./FolderDescriptionPanel.tsx", ["folders.description.edit"]],

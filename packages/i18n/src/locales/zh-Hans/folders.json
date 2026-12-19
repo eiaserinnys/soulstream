@@ -24,12 +24,16 @@
   },
   "cards": {
     "loading": "正在加载卡片…",
-    "shown": "显示 {{total}} 张",
-    "list": "收件箱视图",
-    "add": "添加卡片",
     "loadError": "无法加载卡片。",
-    "currentFolder": "当前文件夹的卡片",
-    "new": "新建卡片"
+    "add": "添加卡片",
+    "new": "新建卡片",
+    "includeCompleted": "包含已完成",
+    "completedAndCancelled": "已完成和已取消",
+    "workGroup": "进行中和等待",
+    "emptyActive": "没有进行中的卡片。",
+    "emptyCompleted": "此期间没有已结束的卡片。",
+    "activeCount": "{{total}} 个",
+    "loadMore": "加载更多"
   },
   "sections": {
     "cards": "卡片",

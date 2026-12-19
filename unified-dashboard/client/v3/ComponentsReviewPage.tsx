@@ -28,14 +28,14 @@ import { ComponentsReviewControls } from "./ComponentsReviewControls";
 import { ProjectNavigationTree } from "./ProjectNavigationTree";
 import { reviewCard, reviewCardItems, reviewDeliveryFailureMessages, reviewDetail, reviewFolder, reviewFolders, reviewNow, reviewSession, reviewSessionFiles, reviewTitle } from "./components-review-fixtures";
 import "./components-review.css";
-import { PostItCardSamples } from "./PostItCardSamples";
 import { CardDependencySamples } from "./CardDependencySamples";
 import { ReadOnlyCardListSample } from "./ReadOnlyCardListSample";
 import { PersistentDefaultsSettingsReviewSample } from "./PersistentDefaultsSettingsReviewSample";
 import { ArchiveStorageReviewSample } from "./ArchiveStorageReviewSample";
 import { SummarySettingsReviewSample } from "./SummarySettingsReviewSample";
 import { LoginSettingsReviewSample } from "./LoginSettingsReviewSample";
-import { CardBoardSamples, CardDecisionBannerSamples } from "./CardBoardSamples";
+import { CardDecisionBannerSamples } from "./CardDecisionBannerSamples";
+import { FolderCardSectionReviewPage, FolderCardSectionSamples } from "./FolderCardSectionSamples";
 import { ChronicleNowSamples } from "./CardChronicleNowSamples";
 import { ChronicleStreamSamples } from "./chronicle/stream/chronicle-stream-samples";
 import { MobilePlannerTabsReviewSample } from "./MobilePlannerTabsReviewSample";
@@ -184,14 +184,13 @@ export function ComponentsReviewPage() {
   };
 
   const sampleParams = new URLSearchParams(window.location.search);
-  if (sampleParams.get('sample') === 'review-board') return <div className="v3-detail-pane v3-detail-pane--inline"><CardBoardSamples /></div>;
   if (sampleParams.get('sample') === 'index-skin') return <div className="v3-detail-pane v3-detail-pane--inline" data-testid="index-skin-review-page">
     <section className="v3-detail-section">
       <div className="v3-detail-section-head"><h3>Index 스킨과 배경화면</h3></div>
       <IndexSkinReviewSample />
     </section>
   </div>;
-  if (sampleParams.get('sample') === 'system-card-now') return <div className="v3-detail-pane v3-detail-pane--inline"><CardBoardSamples systemNow /></div>;
+  if (sampleParams.get('sample') === 'card2742-folder-cards') return <FolderCardSectionReviewPage />;
   if (sampleParams.get('sample') === 'card2742-right-panel') return <Card2742RightPanelReviewSample />;
   if (sampleParams.get('sample') === 'card2742-home-cockpit') return <HomeCockpitReviewPage />;
   if (sampleParams.get('sample') === 'git-repos') return <div className="v3-detail-pane v3-detail-pane--inline"><GitReposTabReviewSample scene={sampleParams.get('scene')} delayMs={Number(sampleParams.get('delay') ?? 0)} /></div>;
@@ -244,7 +243,9 @@ export function ComponentsReviewPage() {
           <section id="components-board" className="v3-detail-section">
             <Sample name="MobilePlannerTabs" state="360px"><MobilePlannerTabsReviewSample/></Sample>
             <p className="v3-components-label">CardWorkspace / CardDetailPane · 확인 항목·커멘트·세션·노트 탭 · 짧은·긴 대화 · 하단 입력창</p>
-            <CardBoardSamples/>
+            <Sample name="FolderCardSection" state="바쁜 날 / 완료 포함 / 빈 상태 / 로딩 / 실패">
+              <FolderCardSectionSamples/>
+            </Sample>
             <Sample name="ManagerCockpit / HomePasDock" state="상태 바 / 지금 개입 / 세 구역 / 폴더별 진행 / PAS 도크">
               <HomeCockpitSamples/>
             </Sample>
@@ -311,9 +312,6 @@ export function ComponentsReviewPage() {
                   completion={{pending:false,onComplete:()=>open("완료 비교")}}/>)}
                 <CardRowView card={{...reviewCard, title: "상태별 같은 카드", request: "", id: "compare-no-preview"}}
                   assignee={reviewSession} onOpen={() => open("카드 비교")}/>
-              </Sample>
-              <Sample name="PostItCardView / PostItGrid" state="채팅 글자 비율 · 상태/색상 메뉴 표면 · 사유 입력 · 질문 · 로컬 샘플">
-                <PostItCardSamples onOpen={open}/>
               </Sample>
               <Sample name="선행 카드" state="대기·취소·상세·시작 확인"><CardDependencySamples/></Sample>
               <Sample name="PostItCardView / PostItGrid readonly" state="승인된 iframe 5그룹 · 태그 없음 · 비대화형 카드 · 필터와 새로고침">

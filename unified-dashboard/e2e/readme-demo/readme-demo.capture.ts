@@ -130,14 +130,14 @@ async function capturePersistentSession(browser: Browser) {
 }
 
 test("대시보드에 폴더 트리와 다섯 상태의 카드를 캡처한다", async ({ page }) => {
-  // 기본 패널 폭과 일반 보기에서 가운데 패널을 카드 섹션 머리까지 내린다.
+  // 기본 패널 폭과 카드 섹션 머리까지 내린다.
   // 선택된 폴더는 왼쪽 트리의 강조로 보이므로 폴더 머리보다 카드 내용을 우선한다(위임자 결정).
   const { pageErrors } = await prepare(page, "dashboard", `/?folder=${readmeDemoIds.folderId}`);
   const cards = page.getByTestId("v3-planner-scroll").getByTestId("v3-folder-cards-section");
   await page.getByRole("button", { name: "📱 Aurora 날씨 앱 펼치기", exact: true }).click();
-  await cards.getByRole("button", { name: "일반 보기", exact: true }).click();
-  await cards.getByRole("switch", { name: "완료·취소 숨김" }).click();
-  await expect(cards.locator(".v3-postit-card")).toHaveCount(5);
+  await cards.getByRole("switch", { name: "완료 포함", exact: true }).click();
+  await expect(cards.locator(".v3-cockpit-row")).toHaveCount(4);
+  await expect(cards.locator(".v3-folder-done-row")).toHaveCount(1);
   await expect(cards).toContainText("위젯에 시간대별 강수 확률 넣기");
   await expect(cards).toContainText("오프라인에서 마지막 예보 보여 주기");
   await page.getByTestId("v3-planner-scroll").evaluate((scroller) => {
@@ -147,7 +147,7 @@ test("대시보드에 폴더 트리와 다섯 상태의 카드를 캡처한다",
   });
   await page.waitForTimeout(700);
   const [firstCardId] = Object.values(readmeDemoIds.cardIds);
-  await expect(cards.locator(`[data-card-id="${firstCardId}"] .v3-postit-title`)).toBeInViewport();
+  await expect(cards.locator(`[data-card-id="${firstCardId}"] .v3-cockpit-row-title`)).toBeInViewport();
   await expect(page.getByText("📱 Aurora 날씨 앱", { exact: true }).first()).toBeVisible();
   await expectSettled(page);
   await mkdir(screenshots, { recursive: true });
@@ -157,9 +157,9 @@ test("대시보드에 폴더 트리와 다섯 상태의 카드를 캡처한다",
 
 test("검수 카드 상세의 확인 항목과 결과를 캡처한다", async ({ page }) => {
   const { pageErrors } = await prepare(page, "card-detail", `/?folder=${readmeDemoIds.folderId}`);
-  const reviewCard = page.locator(`.v3-postit-card[data-card-id="${readmeDemoIds.cardIds.review}"]`);
+  const reviewCard = page.locator(`.v3-cockpit-row[data-card-id="${readmeDemoIds.cardIds.review}"]`);
   await expect(reviewCard).toBeVisible();
-  await reviewCard.locator(".v3-postit-open").click();
+  await reviewCard.click();
   await expect(page.getByTestId("card-detail")).toBeVisible();
   await expect(page.getByTestId("card-now-panel")).toContainText("비행기 모드에서 앱을 열어 마지막 예보가 보이는지 봐 주세요");
   await expect(page.getByTestId("card-now-panel").getByRole("group", { name: "내 차례", exact: true })).toBeVisible();
