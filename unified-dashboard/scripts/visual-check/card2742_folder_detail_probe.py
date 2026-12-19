@@ -624,6 +624,8 @@ COMPLETED_GEOMETRY_JS = """() => {
     switch: box(q('.v3-folder-cards-head button[role=switch]')),
     toggle: box(q('.v3-folder-completed-toggle')),
     periods: box(q('.v3-folder-completed-periods')),
+    head: box(q('.v3-folder-completed-head')),
+    content: box(q('.v3-folder-cards-completed-loading') || q('.v3-folder-done-rows')),
     firstActive: box(rows[0]),
     lastActive: box(rows[rows.length - 1]),
     activeCount: q('[data-testid="folder-card-active-count"]')?.textContent.trim(),
@@ -650,16 +652,28 @@ def assert_same_geometry(before: dict, after: dict, where: str) -> None:
             continue
         other = after[name]
         assert box and other, (where, name, box, other)
-        keys = ("top", "left", "height") if name == "toggle" else ("top", "left", "width", "height")
+        if name == "head":
+            keys = ("top", "left", "width")
+        elif name == "content":
+            keys = ("top", "left", "width")
+        else:
+            keys = ("top", "left", "width", "height")
         for key in keys:
             assert abs(box[key] - other[key]) <= 1, (where, name, key, box, other)
+
+
+def assert_completed_count_reserved(completed) -> None:
+    count = completed.locator(".v3-folder-completed-count")
+    expect(count).to_have_count(1)
+    expect(count).to_have_attribute("aria-hidden", "true")
+    expect(count).to_have_text("")
 
 
 def assert_completed_pending(page, completed, where: str) -> None:
     expect(completed.locator(".v3-folder-cards-completed-loading")).to_have_count(1)
     assert "완료 카드를 불러오는 중" in completed.locator(".v3-folder-cards-completed-loading").inner_text()
     expect(completed.locator(".v3-folder-done-row")).to_have_count(0)
-    expect(completed.locator(".v3-folder-completed-count")).to_have_count(0)
+    assert_completed_count_reserved(completed)
     expect(completed.locator(".v3-folder-cards-completed-empty")).to_have_count(0)
     expect(completed.locator(".v3-error-notice")).to_have_count(0)
     expect(page.locator(".v3-folder-cards .v3-cockpit-row")).to_have_count(13)
@@ -669,7 +683,7 @@ def assert_completed_pending(page, completed, where: str) -> None:
 def assert_completed_loaded_at_once(page, completed, fake, where: str) -> list[str]:
     fake.hold_completed = False
     assert fake.release_completed() == 1, where
-    wait_until(page, lambda: completed.locator(".v3-folder-completed-count").count() == 1, timeout=10000, message=f"{where} 개수 표시")
+    wait_until(page, lambda: completed.locator(".v3-folder-completed-count").inner_text().strip() != "", timeout=10000, message=f"{where} 개수 표시")
     ids = completed_row_ids(page)
     count = completed.locator(".v3-folder-completed-count").inner_text().strip()
     assert "desk-4120" in ids and len(ids) >= 5, (where, ids)
@@ -972,6 +986,112 @@ def folder_membership_recovery(page, ctx):
     return None
 
 
+def assert_completed_head_layout(page, width: int, where: str) -> dict:
+    g = completed_geometry(page)
+    toggle, periods, head, content = g["toggle"], g["periods"], g["head"], g["content"]
+    assert toggle and periods and head and content, (where, g)
+    wrapped = periods["top"] >= toggle["top"] + toggle["height"] - 1
+    if width >= 1440:
+        assert not wrapped, (where, "1440에서 기간 세그먼트가 다음 줄로 내려감", toggle, periods)
+    if wrapped:
+        assert abs((periods["left"] + periods["width"]) - (head["left"] + head["width"])) <= 1, (where, "세그먼트 오른쪽 끝이 머리 오른쪽 선과 어긋남", periods, head)
+        assert abs(periods["top"] - (toggle["top"] + toggle["height"]) - 8) <= 1, (where, "접기 단추와 세그먼트 간격", toggle, periods)
+    bottom = max(toggle["top"] + toggle["height"], periods["top"] + periods["height"])
+    assert abs(content["top"] - bottom - 8) <= 1, (where, "머리 줄과 첫 행 간격", bottom, content)
+    clipped = page.evaluate(
+        """() => {
+          const toggle = document.querySelector('.v3-folder-completed-toggle');
+          const head = document.querySelector('.v3-folder-completed-head');
+          return {toggle: toggle.scrollWidth - toggle.clientWidth, head: head.scrollWidth - head.clientWidth};
+        }"""
+    )
+    assert clipped["toggle"] <= 1 and clipped["head"] <= 1, (where, "완료와 취소 잘림", clipped)
+    assert_doc_no_overflow(page, where)
+    return {"wrapped": wrapped, "toggleWidth": toggle["width"]}
+
+
+def completed_count_cycle(page, fake, switch, completed, width: int, label: str) -> dict:
+    where = f"{width} {label}"
+    if switch.get_attribute("aria-checked") == "true":
+        switch.click()
+        expect(switch).to_have_attribute("aria-checked", "false")
+    fake.hold_completed = True
+    switch.click()
+    expect(switch).to_have_attribute("aria-checked", "true")
+    expect(completed).to_be_visible(timeout=30000)
+    wait_until(page, lambda: len(fake.held_completed) == 1, message=f"{where} 완료 목록 보류")
+    assert_completed_pending(page, completed, f"{where} 첫 쪽 로딩")
+    pending_layout = assert_completed_head_layout(page, width, f"{where} 첫 쪽 로딩")
+    pending = completed_geometry(page)
+    ids = assert_completed_loaded_at_once(page, completed, fake, f"{where} 첫 쪽")
+    count = completed.locator(".v3-folder-completed-count").inner_text().strip()
+    loaded_layout = assert_completed_head_layout(page, width, f"{where} 첫 쪽 로딩 뒤")
+    assert_same_geometry(pending, completed_geometry(page), f"{where} 첫 쪽 전후")
+    fake.hold_completed = True
+    completed.locator('.v3-folder-done-period[data-period="30"]').click()
+    wait_until(page, lambda: len(fake.held_completed) == 1, message=f"{where} 30일 보류")
+    assert_completed_pending(page, completed, f"{where} 기간 전환 로딩")
+    assert_completed_head_layout(page, width, f"{where} 기간 전환 로딩")
+    pending_period = completed_geometry(page)
+    assert_completed_loaded_at_once(page, completed, fake, f"{where} 30일")
+    assert_completed_head_layout(page, width, f"{where} 기간 전환 뒤")
+    assert_same_geometry(pending_period, completed_geometry(page), f"{where} 기간 전환 전후")
+    completed.locator('.v3-folder-done-period[data-period="7"]').click()
+    wait_completed_loaded(page)
+    wait_until(page, lambda: completed.locator(".v3-folder-completed-count").inner_text().strip() != "", message=f"{where} 7일 복귀")
+    return {"count": count, "rows": len(ids), "pending": pending_layout, "loaded": loaded_layout}
+
+
+def folder_completed_counts(page, ctx):
+    global PAGE_SIZE
+    PAGE_SIZE = 60
+    fake = FolderDetailFake()
+    base_cards = list(fake.fixture_cards)
+
+    def with_extra(extra: int) -> list[dict]:
+        extras = [
+            desk_card(5000 + index, "done", 2 + index * (150 / max(extra, 1)), f"추가 완료 카드 {index + 1}", "완료했습니다", completedAt=ago(2 + index * (150 / max(extra, 1))))
+            for index in range(extra)
+        ]
+        return base_cards + extras
+
+    try:
+        open_folder(page, ctx, fake)
+        wait_membership_ready(page)
+        switch = page.locator(".v3-folder-cards-head button[role=switch]")
+        completed = page.locator('.v3-folder-completed[data-group="completed"]')
+        seen = {}
+        for width in (1440, 1200, 390, 360):
+            page.set_viewport_size({"width": width, "height": 900 if width > 760 else 844})
+            page.wait_for_timeout(300)
+            for extra, label in ((0, "한 자리"), (12, "두 자리"), (115, "세 자리")):
+                fake.fixture_cards = with_extra(extra)
+                result = completed_count_cycle(page, fake, switch, completed, width, label)
+                seen[f"{width}-{label}"] = result
+                if extra == 115:
+                    assert result["count"] == "61", result
+                    before = completed_geometry(page)
+                    completed.locator(".v3-folder-completed-more").click()
+                    wait_until(page, lambda: completed.locator(".v3-folder-completed-count").inner_text().strip() == "121", timeout=10000, message=f"{width} 더 불러오기 뒤 121")
+                    assert_completed_head_layout(page, width, f"{width} 121")
+                    assert_same_geometry(before, completed_geometry(page), f"{width} 61에서 121")
+        page.set_viewport_size({"width": ctx["width"], "height": 900 if ctx["width"] > 760 else 844})
+        page.wait_for_timeout(300)
+        fake.fixture_cards = with_extra(12)
+        switch.click()
+        expect(switch).to_have_attribute("aria-checked", "false")
+        switch.click()
+        expect(switch).to_have_attribute("aria-checked", "true")
+        wait_until(page, lambda: completed.locator(".v3-folder-completed-count").inner_text().strip() == "18", timeout=10000, message="캡처용 두 자리 개수")
+        reveal_completed_section(page)
+        assert_doc_no_overflow(page, "완료 개수 자릿수")
+        assert_cards_measure(page, "완료 개수 자릿수")
+        note_file(ctx, counts=seen)
+    finally:
+        PAGE_SIZE = 4
+    return None
+
+
 def folder_completed_loading(page, ctx):
     fake = FolderDetailFake()
     open_folder(page, ctx, fake)
@@ -1039,7 +1159,7 @@ def folder_completed_error(page, ctx):
     expect(notice.get_by_role("button", name="다시 불러오기", exact=True)).to_be_visible()
     expect(completed.locator(".v3-folder-cards-completed-loading")).to_have_count(0)
     expect(completed.locator(".v3-folder-done-row")).to_have_count(0)
-    expect(completed.locator(".v3-folder-completed-count")).to_have_count(0)
+    assert_completed_count_reserved(completed)
     expect(completed.locator(".v3-folder-cards-completed-empty")).to_have_count(0)
     expect(page.locator(".v3-folder-cards .v3-cockpit-row")).to_have_count(13)
     expect(page.get_by_test_id("folder-card-active-count")).to_have_text("13개")
@@ -1653,6 +1773,7 @@ def scenario(probe):
     probe.state("folder-membership-error", folder_membership_error, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
     probe.state("folder-membership-recovery", folder_membership_recovery, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
     probe.state("folder-completed-loading", folder_completed_loading, widths=[1440], themes=["dark"], allow=FOLDER_DETAIL_ALLOW)
+    probe.state("folder-completed-counts", folder_completed_counts, widths=[1440], themes=["dark"], allow=FOLDER_DETAIL_ALLOW)
     probe.state("folder-completed-error", folder_completed_error, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
     probe.state("folder-completed-recovery", folder_completed_recovery, widths=[1440], themes=["dark"], allow=ERROR_ALLOW)
     probe.state("folder-interactions", folder_interactions, widths=[1440], themes=["dark"], allow=FOLDER_DETAIL_ALLOW)

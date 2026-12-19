@@ -164,6 +164,20 @@ function section(group: string): HTMLElement | null {
   return container.querySelector<HTMLElement>(`[data-group="${group}"]`);
 }
 
+function expectCountReserved(scope: ParentNode) {
+  const count = scope.querySelector<HTMLElement>(".v3-folder-completed-count");
+  expect(count).not.toBeNull();
+  expect(count!.getAttribute("aria-hidden")).toBe("true");
+  expect(count!.textContent).toBe("");
+}
+
+function expectCountShown(scope: ParentNode, text: string) {
+  const count = scope.querySelector<HTMLElement>(".v3-folder-completed-count");
+  expect(count).not.toBeNull();
+  expect(count!.hasAttribute("aria-hidden")).toBe(false);
+  expect(count!.textContent).toBe(text);
+}
+
 describe("FolderCardSection", () => {
   it("renders the active cockpit groups without folder chips, ref buttons, board controls or post-it grids", async () => {
     mocks.membership.cards = [
@@ -433,7 +447,7 @@ describe("FolderCardSection", () => {
     mocks.completed.loaded = false;
     await renderSection();
     await click(container.querySelector<HTMLButtonElement>('[role="switch"]')!);
-    expect(container.querySelector(".v3-folder-completed-count")).toBeNull();
+    expectCountReserved(container);
     expect(container.querySelector(".v3-folder-completed")?.textContent).toContain("완료 카드를 불러오는 중");
 
     mocks.completed.loading = false;
@@ -441,14 +455,14 @@ describe("FolderCardSection", () => {
     mocks.completed.loaded = false;
     await renderSection();
     const failedGroup = container.querySelector<HTMLElement>(".v3-folder-completed")!;
-    expect(failedGroup.querySelector(".v3-folder-completed-count")).toBeNull();
+    expectCountReserved(failedGroup);
     expect(failedGroup.querySelector('[role="alert"]')?.textContent).toContain("완료 카드를 불러오지 못했습니다.");
 
     mocks.completed.doneByPeriod = { "7": [makeCard({ id: "done-1", number: 11, title: "완료 1", status: "done", completedAt: isoMinutesAgo(25) })] };
     mocks.completed.loaded = true;
     await renderSection();
     const groupWithRows = container.querySelector<HTMLElement>(".v3-folder-completed")!;
-    expect(groupWithRows.querySelector(".v3-folder-completed-count")?.textContent).toBe("1");
+    expectCountShown(groupWithRows, "1");
     expect(groupWithRows.querySelector('[role="alert"]')?.textContent).toContain("완료 카드를 불러오지 못했습니다.");
     expect(groupWithRows.querySelector(".v3-folder-done-rows")?.textContent).toContain("완료 1");
   });
@@ -473,7 +487,7 @@ describe("FolderCardSection", () => {
     const group = () => container.querySelector<HTMLElement>(".v3-folder-completed")!;
     expect(group().querySelector('[role="status"]')?.textContent).toContain("완료 카드를 불러오는 중");
     expect(group().querySelector(".v3-folder-done-row")).toBeNull();
-    expect(group().querySelector(".v3-folder-completed-count")).toBeNull();
+    expectCountReserved(group());
 
     mocks.completed.loading = false;
     mocks.completed.loadedPeriods = new Set(["7"]);
@@ -481,20 +495,20 @@ describe("FolderCardSection", () => {
     expect(group().querySelector('[role="status"]')).toBeNull();
     expect(Array.from(group().querySelectorAll<HTMLElement>(".v3-folder-done-row")).map(row => row.dataset.cardId))
       .toEqual(["done-recent", "cancelled-recent"]);
-    expect(group().querySelector(".v3-folder-completed-count")?.textContent).toBe("2");
+    expectCountShown(group(), "2");
 
     mocks.completed.loading = true;
     await click(buttonByText("지난 30일", group()));
     expect(group().querySelector('[role="status"]')?.textContent).toContain("완료 카드를 불러오는 중");
     expect(group().querySelector(".v3-folder-done-row")).toBeNull();
-    expect(group().querySelector(".v3-folder-completed-count")).toBeNull();
+    expectCountReserved(group());
 
     mocks.completed.loading = false;
     mocks.completed.loadedPeriods = new Set(["7", "30"]);
     await renderSection();
     expect(Array.from(group().querySelectorAll<HTMLElement>(".v3-folder-done-row")).map(row => row.dataset.cardId))
       .toEqual(["done-recent", "cancelled-recent", "done-month"]);
-    expect(group().querySelector(".v3-folder-completed-count")?.textContent).toBe("3");
+    expectCountShown(group(), "3");
   });
 
   it("shows only the alert without cancelled rows or count when the first completed page fails", async () => {
@@ -509,7 +523,7 @@ describe("FolderCardSection", () => {
     const group = container.querySelector<HTMLElement>(".v3-folder-completed")!;
     expect(group.querySelector('[role="alert"]')?.textContent).toContain("완료 카드를 불러오지 못했습니다.");
     expect(group.querySelector(".v3-folder-done-row")).toBeNull();
-    expect(group.querySelector(".v3-folder-completed-count")).toBeNull();
+    expectCountReserved(group);
     expect(group.querySelector('[role="status"]')).toBeNull();
   });
 

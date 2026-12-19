@@ -195,9 +195,9 @@ export function FolderCardSection({
           >
             <ChevronDown className="h-4 w-4" aria-hidden="true" />
             {t("folders.cards.completedAndCancelled")}
-            {completed.loaded
-              ? <span className="v3-folder-completed-count">{number.format(completedRows.length)}</span>
-              : null}
+            <span className="v3-folder-completed-count" aria-hidden={completed.loaded ? undefined : "true"}>
+              {completed.loaded ? number.format(completedRows.length) : ""}
+            </span>
           </button>
         </h4>
         {completedOpen ? <div className="v3-folder-completed-periods" role="group" aria-label={t("cards.completedPeriod")}>

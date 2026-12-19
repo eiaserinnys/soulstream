@@ -183,6 +183,9 @@
 }
 
 .v3-folder-completed-count {
+  display: inline-block;
+  min-width: 3ch;
+  text-align: start;
   color: var(--v3-text-secondary);
   font: var(--v3-type-meta) var(--v3-font-family);
   font-variant-numeric: tabular-nums;
