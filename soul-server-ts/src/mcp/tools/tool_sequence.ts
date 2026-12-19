@@ -1,3 +1,4 @@
+import { resolveHanielAdminSession } from "./haniel_admin.js";
 import { randomUUID } from "node:crypto";
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -69,11 +70,14 @@ async function runToolSequence(
   if (issues.length > 0) {
     return errorResult(`SEQUENCE_INVALID: 아무 단계도 돌리지 않았습니다. ${issues.join("; ")}`, { code: "SEQUENCE_INVALID", details: { issues } });
   }
+  const includesHaniel = input.steps.some((step) => step.tool === "haniel_approve");
+  const hanielSessionId = includesHaniel ? await resolveHanielAdminSession(runtime) : undefined;
+  if (includesHaniel && !hanielSessionId) return errorResult("Admin session required");
   const context: SequenceContext = {
     runtime,
     tools,
     cardId: input.card_id,
-    callerSessionId,
+    callerSessionId: hanielSessionId ?? callerSessionId,
     sequenceId: randomUUID(),
     limit: () => ({ remainingMs: Math.max(deadline - Date.now(), 0), extra }),
   };

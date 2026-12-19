@@ -74,6 +74,7 @@ export interface McpRuntime {
    */
   sessionProfileLookupSleep?: (ms: number) => Promise<void>;
   toolSequenceBudgetMs?: number;
+  isSessionOwnerAdmin?: (sessionId: string) => Promise<boolean>;
   /**
    * `observe_node_services` 읽기 전용 Haniel client 설정.
    * dashboard(status/services/logs)와 orch(pending/nodes)는 주소와 토큰이 다르다.

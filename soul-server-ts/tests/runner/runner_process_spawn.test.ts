@@ -136,6 +136,7 @@ describe("RunnerProcessSpawner", () => {
       calls.push("spawn");
       expect(entry).toBe(join(SNAPSHOT_PATH, "runner_entry.js"));
       expect(args[0]).toBe("--config");
+      expect((options as { env: NodeJS.ProcessEnv }).env).toEqual({ PATH: "/test/bin" });
       expect(options).toMatchObject({
         detached: true,
         cwd: SNAPSHOT_PATH,
@@ -163,6 +164,7 @@ describe("RunnerProcessSpawner", () => {
     });
 
     const params = await input();
+    params.childProcessEnv = { PATH: "/test/bin", HANIEL_ORCH_URL: "test", HANIEL_FUTURE_SETTING: "test" };
     params.prepareSnapshot = vi.fn(async () => {
       const paths = runnerProcessPaths(params.stateDirectory, params.sessionId);
       expect(JSON.parse(await readFile(paths.configPath, "utf8"))).toMatchObject({

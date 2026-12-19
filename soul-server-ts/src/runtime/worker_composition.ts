@@ -1,3 +1,5 @@
+import { fetchOrchResponse } from "../control_plane/persistence_host_transport.js";
+import { withoutHanielEnvironment } from "../engine/agent_environment.js";
 import { readAtomRule } from "../context/atom_rules.js";
 import { startupScope } from "../mcp/worker_scope.js";
 import path from "node:path";
@@ -107,7 +109,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     persistence,
     broadcaster,
     logger,
-    processEnv: process.env,
+    processEnv: withoutHanielEnvironment(process.env),
     modelCatalog,
   });
   const orchProxyConfig = buildOrchProxyConfig(env), attachmentRuntime = createWorkerAttachmentRuntime(env, orchProxyConfig, persistence);
@@ -242,9 +244,9 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     logger,
     codexCliPath,
     antigravityCliPath,
-    antigravityProcessEnv: process.env,
-    codexProcessEnv: process.env,
-    buildClaudeProcessEnv: () => claudeAuth.buildProcessEnv(process.env), hostAuthBearerToken: process.env.AUTH_BEARER_TOKEN,
+    antigravityProcessEnv: withoutHanielEnvironment(process.env),
+    codexProcessEnv: withoutHanielEnvironment(process.env),
+    buildClaudeProcessEnv: () => claudeAuth.buildProcessEnv(withoutHanielEnvironment(process.env)), hostAuthBearerToken: process.env.AUTH_BEARER_TOKEN,
     ...(claudeAccounts ? { claudeAccountTurnPort: claudeAccounts } : {}),
     mcpConfigService,
     getModelCatalog: () => modelCatalog.snapshot(),
@@ -256,7 +258,7 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
     pumpMux: eventOutboxPumpMux,
     claudeAccounts,
     producedAttachments: attachmentRuntime.mcpRuntime.producedAttachments,
-    buildChildProcessEnv: () => claudeAuth.buildProcessEnv(process.env), publishDetachedClaudeEvent,
+    buildChildProcessEnv: () => claudeAuth.buildProcessEnv(withoutHanielEnvironment(process.env)), publishDetachedClaudeEvent,
     observeClaudeRuntime: backgroundLifecycleObserver(claudeRuntime.backgroundLifecycle),
     releaseManifest: params.releaseActivationState.manifest,
     modelCatalogPath: params.modelCatalogPath,
@@ -327,6 +329,13 @@ export async function composeWorkerRuntime(params: WorkerCompositionParams): Pro
   );
   const llm = composeLlmRoute({ env, db, taskManager, persistence, broadcaster, logger });
   const mcpRuntime: McpRuntime = {
+    async isSessionOwnerAdmin(sessionId) {
+      const path = `/api/agent-profiles/runtime?turn_session=${encodeURIComponent(sessionId)}`;
+      const response = await fetchOrchResponse(orchProxyConfig, "GET", path, undefined, { timeoutMs: 2000 });
+      if (!response.ok) return false;
+      const decision = await response.json() as { nonAdminOwner?: boolean };
+      return decision.nonAdminOwner === false;
+    },
     readAtomRule: id => readAtomRule(atom, id, logger),
     ...attachmentRuntime.mcpRuntime,
     nodeId: env.SOULSTREAM_NODE_ID,
