@@ -9,6 +9,8 @@
  * 실제 Haniel(9300)이나 운영 토큰 파일·Vault는 쓰지 않는다.
  */
 import { describe, expect, it, vi } from "vitest";
+import { requestContextForPrincipal, withMcpRequestContext } from "../../src/mcp/request_context.js";
+import { callMcp, makeRuntime } from "./tool_sequence_harness.js";
 
 import {
   NODE_SERVICES_OBSERVATION_NOT_CONFIGURED,
@@ -139,6 +141,36 @@ function runtimeWith(
     },
   };
 }
+
+describe("observe_node_services authorization", () => {
+  it("allows observation from an authenticated Admin card run", async () => {
+    const { fetchImpl } = fakeHaniel();
+    const isSessionOwnerAdmin = vi.fn(async (id: string) => id === "automated-card-run");
+    const runtime = makeRuntime({ ...runtimeWith(fetchImpl), isSessionOwnerAdmin });
+    const result = await withMcpRequestContext(
+      requestContextForPrincipal({ tier: "full", sessionId: "automated-card-run" }, undefined),
+      () => callMcp(runtime, "observe_node_services", {}),
+    );
+    expect(result.isError).toBeFalsy();
+    expect(isSessionOwnerAdmin).toHaveBeenCalledWith("automated-card-run");
+    expect(fetchImpl).toHaveBeenCalled();
+  });
+
+  it("denies a member session and an unbound request carrying an Admin header", async () => {
+    const { fetchImpl } = fakeHaniel();
+    const isSessionOwnerAdmin = vi.fn(async (id: string) => id === "automated-card-run");
+    const runtime = makeRuntime({ ...runtimeWith(fetchImpl), isSessionOwnerAdmin });
+    for (const principal of [{ tier: "full", sessionId: "member-run" }, { tier: "full" }] as const) {
+      const result = await withMcpRequestContext(
+        requestContextForPrincipal(principal, "automated-card-run"),
+        () => callMcp(runtime, "observe_node_services", {}),
+      );
+      expect(result.isError).toBe(true);
+    }
+    expect(isSessionOwnerAdmin.mock.calls).toEqual([["member-run"]]);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
 
 describe("observe_node_services configuration", () => {
   it("returns NOT_CONFIGURED from the whole tool when neither side is configured", async () => {

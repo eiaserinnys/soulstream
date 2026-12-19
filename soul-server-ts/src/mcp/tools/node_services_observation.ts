@@ -1,3 +1,4 @@
+import { resolveHanielAdminSession } from "./haniel_admin.js";
 /**
  * observe_node_services — 고정 Haniel GET만 수행하는 읽기 전용 관측 도구.
  *
@@ -61,7 +62,10 @@ export function registerNodeServicesObservationTool(
         include_pending: z.boolean().optional().describe("true면 오케스트레이터의 배포 대기 목록을 추가한다. 기본 false."),
       },
     },
-    async (input: ObservationOptions) => observeNodeServices(runtime, input),
+    async (input: ObservationOptions) => {
+      if (!(await resolveHanielAdminSession(runtime))) return errorResult("Admin session required");
+      return observeNodeServices(runtime, input);
+    },
   );
 }
 

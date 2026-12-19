@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { requestContextForPrincipal, withMcpRequestContext } from "../../src/mcp/request_context.js";
 import { cardAt, makeRuntime, runSequence, stubHost } from "./tool_sequence_harness.js";
 
 const roots: string[] = [];
@@ -28,7 +29,7 @@ if deploy_id == "big":
 time.sleep(30)
 `;
 
-async function approve(deployId: string, expectHead = HEAD, budgetMs?: number) {
+async function approve(deployId: string, expectHead = HEAD, budgetMs?: number, ownerIsAdmin = true) {
   const root = mkdtempSync(join(tmpdir(), "tool-sequence-scripts-"));
   roots.push(root);
   const scripts = join(root, "common", "skills", "seal", "scripts");
@@ -38,22 +39,33 @@ async function approve(deployId: string, expectHead = HEAD, budgetMs?: number) {
   const calls = stubHost((tool) => cardAt(tool === "get_card" ? 20 : 21));
   const runtime = makeRuntime({
     taskManager: { listTasks: () => [], getTask: () => ({ resolvedWorkspaceDir: root }) },
+    isSessionOwnerAdmin: async (id: string) => id === "automated-card-run" && ownerIsAdmin,
     ...(budgetMs === undefined ? {} : { toolSequenceBudgetMs: budgetMs }),
   });
-  const result = await runSequence(runtime, {
+  const result = await withMcpRequestContext(
+    requestContextForPrincipal({ tier: "full", sessionId: "automated-card-run" }, undefined),
+    () => runSequence(runtime, {
     card_id: "card-1",
     card_version: 20,
     steps: [
       { id: "approve", tool: "haniel_approve", args: { deploy_id: deployId, expect_head: expectHead, pr_repo: "owner/repo", pr: 7 } },
       { id: "now", tool: "update_card_now", args: { now: "배포 중", turn: "outside" } },
     ],
-  });
+  }));
   return { result, calls, launched: existsSync(join(root, `launched-${deployId}`)) };
 }
 
 const statuses = (result: Record<string, any>) => result.structuredContent.steps.map((step: any) => step.status);
 
 describe("run_tool_sequence script steps", () => {
+  it("denies a member card run before executing the script or reading the card", async () => {
+    const { result, calls, launched } = await approve("big", HEAD, undefined, false);
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("Admin session required");
+    expect(launched).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
   it("keeps the first and last lines of a long seal failure", async () => {
     const root = mkdtempSync(join(tmpdir(), "tool-sequence-seal-"));
     roots.push(root);
