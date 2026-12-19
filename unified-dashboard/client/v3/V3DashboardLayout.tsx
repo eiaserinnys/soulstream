@@ -59,6 +59,7 @@ import { useV3LiveDataPlane } from "./use-v3-live-data-plane";
 import { useV3DashboardMutations } from "./use-v3-dashboard-mutations";
 import { useV3MutationProjection } from "./use-v3-mutation-projection";
 import { useV3SessionPanelController } from "./use-v3-session-panel-controller";
+import { useCardDeskReturnTab } from "./use-card-desk-return-tab";
 import { takeCardBoardSessionOpen, useCardBoardNoticeOpen, useNoticeTargetFocus } from "./notification-open";
 import { useV3MainColumns } from "./use-v3-main-columns";
 import { useSessionNodeConnectivity } from "./use-session-node-connectivity";
@@ -196,13 +197,14 @@ function V3DashboardContent() {
     return chat.querySelector<HTMLElement>("textarea:not(:disabled)") ?? chat.querySelector<HTMLElement>("button");
   }, [mobileMode, mobileTab]);
   useNoticeTargetFocus(noticeOpen.focusSequence, resolveNoticeFocus);
+  const cardDeskReturnTab = useCardDeskReturnTab(mobileTab, cardNavigation.cardId);
   const closeCardWorkspace = useCallback(() => {
     const fromNotice = noticeOpen.takeNoticeClose(cardNavigation.cardId, cardNavigation.initialSessionId);
     cardNavigation.close();
     setChatOpen(false);
-    setMobileTab(noticeOpen.consumeReturnTab(selectedFolderId ? "projects" : "today"));
+    setMobileTab(noticeOpen.consumeReturnTab(cardDeskReturnTab(selectedFolderId ? "task" : "today")));
     if (fromNotice) focusMain();
-  }, [cardNavigation.cardId, cardNavigation.close, cardNavigation.initialSessionId, focusMain, noticeOpen.consumeReturnTab, noticeOpen.takeNoticeClose, selectedFolderId]);
+  }, [cardDeskReturnTab, cardNavigation.cardId, cardNavigation.close, cardNavigation.initialSessionId, focusMain, noticeOpen.consumeReturnTab, noticeOpen.takeNoticeClose, selectedFolderId]);
   const catalog = useDashboardCatalog();
   const deskCardList = useMemo<CardListControl>(() => ({
     cards: desk.membership.cards,

@@ -611,6 +611,119 @@ def reveal_cards_section(page) -> None:
     page.wait_for_timeout(200)
 
 
+COMPLETED_GEOMETRY_JS = """() => {
+  const q = selector => document.querySelector(selector);
+  const origin = q('.v3-folder-cards').getBoundingClientRect();
+  const box = el => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return {top: r.top - origin.top, left: r.left - origin.left, width: r.width, height: r.height};
+  };
+  const rows = [...document.querySelectorAll('.v3-folder-cards .v3-cockpit-row')];
+  return {
+    switch: box(q('.v3-folder-cards-head button[role=switch]')),
+    toggle: box(q('.v3-folder-completed-toggle')),
+    periods: box(q('.v3-folder-completed-periods')),
+    firstActive: box(rows[0]),
+    lastActive: box(rows[rows.length - 1]),
+    activeCount: q('[data-testid="folder-card-active-count"]')?.textContent.trim(),
+    cardsWidth: origin.width,
+    headWidth: q('.v3-folder-completed-head')?.getBoundingClientRect().width,
+  };
+}"""
+
+FOCUS_RING_JS = """el => {
+  const s = getComputedStyle(el);
+  return {focusVisible: el.matches(':focus-visible'), boxShadow: s.boxShadow, outlineStyle: s.outlineStyle, outlineWidth: s.outlineWidth};
+}"""
+
+
+def completed_geometry(page) -> dict:
+    return page.evaluate(COMPLETED_GEOMETRY_JS)
+
+
+def assert_same_geometry(before: dict, after: dict, where: str) -> None:
+    assert before["activeCount"] == after["activeCount"] == "13개", (where, before["activeCount"], after["activeCount"])
+    assert abs(before["cardsWidth"] - after["cardsWidth"]) <= 1, (where, "카드 구역 폭 변화", before["cardsWidth"], after["cardsWidth"])
+    for name, box in before.items():
+        if name in ("activeCount", "cardsWidth", "headWidth"):
+            continue
+        other = after[name]
+        assert box and other, (where, name, box, other)
+        keys = ("top", "left", "height") if name == "toggle" else ("top", "left", "width", "height")
+        for key in keys:
+            assert abs(box[key] - other[key]) <= 1, (where, name, key, box, other)
+
+
+def assert_completed_pending(page, completed, where: str) -> None:
+    expect(completed.locator(".v3-folder-cards-completed-loading")).to_have_count(1)
+    assert "완료 카드를 불러오는 중" in completed.locator(".v3-folder-cards-completed-loading").inner_text()
+    expect(completed.locator(".v3-folder-done-row")).to_have_count(0)
+    expect(completed.locator(".v3-folder-completed-count")).to_have_count(0)
+    expect(completed.locator(".v3-folder-cards-completed-empty")).to_have_count(0)
+    expect(completed.locator(".v3-error-notice")).to_have_count(0)
+    expect(page.locator(".v3-folder-cards .v3-cockpit-row")).to_have_count(13)
+    expect(page.get_by_test_id("folder-card-active-count")).to_have_text("13개")
+
+
+def assert_completed_loaded_at_once(page, completed, fake, where: str) -> list[str]:
+    fake.hold_completed = False
+    assert fake.release_completed() == 1, where
+    wait_until(page, lambda: completed.locator(".v3-folder-completed-count").count() == 1, timeout=10000, message=f"{where} 개수 표시")
+    ids = completed_row_ids(page)
+    count = completed.locator(".v3-folder-completed-count").inner_text().strip()
+    assert "desk-4120" in ids and len(ids) >= 5, (where, ids)
+    assert count == str(len(ids)), (where, count, ids)
+    expect(completed.locator(".v3-folder-cards-completed-loading")).to_have_count(0)
+    return ids
+
+
+def reveal_completed_section(page) -> dict:
+    seen = page.locator(".v3-folder-completed").evaluate(
+        """section => {
+          let scroller = null;
+          for (let p = section.parentElement; p && p !== document.body; p = p.parentElement) {
+            const cs = getComputedStyle(p);
+            if (/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight + 1) { scroller = p; break; }
+          }
+          if (!scroller) return {scroller: false};
+          const sr = scroller.getBoundingClientRect();
+          scroller.scrollTop += section.getBoundingClientRect().top - sr.top - 12;
+          const rect = section.getBoundingClientRect();
+          if (rect.bottom > sr.bottom - 4) scroller.scrollTop += Math.min(rect.bottom - sr.bottom + 12, Math.max(0, rect.top - sr.top));
+          const after = section.getBoundingClientRect();
+          return {scroller: true, top: after.top - sr.top, bottom: sr.bottom - after.bottom, height: after.height, frame: sr.height};
+        }"""
+    )
+    page.wait_for_timeout(200)
+    if seen.get("scroller"):
+        assert seen["top"] >= -1 and seen["bottom"] >= -1, ("완료 구역이 프레임에 담기지 않음", seen)
+    return seen
+
+
+def assert_single_focus_rings(page, where: str) -> dict:
+    targets = {
+        "switch": ".v3-folder-completed-switch",
+        "toggle": ".v3-folder-completed-toggle",
+        "period": '.v3-folder-done-period[data-period="30"]',
+        "doneRow": ".v3-folder-done-row",
+        "more": ".v3-folder-completed-more",
+    }
+    page.keyboard.press("Tab")
+    seen = {}
+    for name, selector in targets.items():
+        target = page.locator(selector).first
+        target.scroll_into_view_if_needed()
+        target.focus()
+        page.wait_for_timeout(80)
+        ring = target.evaluate(FOCUS_RING_JS)
+        assert ring["focusVisible"], (where, name, ring)
+        assert ring["boxShadow"] == "none", (where, name, "초점 고리가 두 겹", ring)
+        assert ring["outlineStyle"] != "none" and ring["outlineWidth"] == "2px", (where, name, ring)
+        seen[name] = ring
+    return seen
+
+
 def assert_mobile_folder_targets(page, ctx, where: str, selectors=(".v3-detail-pane", ".v3-mobile-tabs")):
     if ctx["width"] > 760:
         return {}
@@ -863,24 +976,50 @@ def folder_completed_loading(page, ctx):
     fake = FolderDetailFake()
     open_folder(page, ctx, fake)
     wait_membership_ready(page)
-    fake.hold_completed = True
     switch = page.locator(".v3-folder-cards-head button[role=switch]")
+    completed = page.locator('.v3-folder-completed[data-group="completed"]')
+    geometry = {}
+    for width in (1440, 1200, 390):
+        page.set_viewport_size({"width": width, "height": 900 if width > 760 else 844})
+        page.wait_for_timeout(300)
+        if switch.get_attribute("aria-checked") == "true":
+            switch.click()
+            expect(switch).to_have_attribute("aria-checked", "false")
+        fake.hold_completed = True
+        held_before = len(fake.held_completed)
+        switch.click()
+        expect(switch).to_have_attribute("aria-checked", "true")
+        expect(completed).to_be_visible(timeout=30000)
+        wait_until(page, lambda: len(fake.held_completed) == held_before + 1 or len(fake.held_completed) == 1, message=f"{width} 완료 목록 보류")
+        assert_completed_pending(page, completed, f"{width} 첫 쪽 로딩")
+        pending = completed_geometry(page)
+        ids = assert_completed_loaded_at_once(page, completed, fake, f"{width} 첫 쪽")
+        assert_same_geometry(pending, completed_geometry(page), f"{width} 첫 쪽 전후")
+        assert_doc_no_overflow(page, f"{width} 완료 로딩 뒤")
+        fake.hold_completed = True
+        completed.locator('.v3-folder-done-period[data-period="30"]').click()
+        wait_until(page, lambda: len(fake.held_completed) == 1, message=f"{width} 30일 보류")
+        assert_completed_pending(page, completed, f"{width} 기간 전환 로딩")
+        pending_period = completed_geometry(page)
+        ids_30 = assert_completed_loaded_at_once(page, completed, fake, f"{width} 30일")
+        assert_same_geometry(pending_period, completed_geometry(page), f"{width} 기간 전환 전후")
+        geometry[str(width)] = {"firstPageRows": ids, "period30Rows": ids_30}
+        completed.locator('.v3-folder-done-period[data-period="7"]').click()
+        wait_completed_loaded(page)
+    page.set_viewport_size({"width": ctx["width"], "height": 900 if ctx["width"] > 760 else 844})
+    page.wait_for_timeout(300)
+    switch.click()
+    expect(switch).to_have_attribute("aria-checked", "false")
+    fake.hold_completed = True
     switch.click()
     expect(switch).to_have_attribute("aria-checked", "true")
-    completed = page.locator('.v3-folder-completed[data-group="completed"]')
     expect(completed).to_be_visible(timeout=30000)
-    wait_until(page, lambda: len(fake.held_completed) == 1, message="완료 목록 보류")
-    expect(completed.locator(".v3-folder-cards-completed-loading")).to_have_count(0)
-    assert completed_row_ids(page) == ["desk-4120"], completed_row_ids(page)
-    expect(completed.locator(".v3-folder-completed-count")).to_have_text("1")
-    expect(completed.locator(".v3-folder-cards-completed-empty")).to_have_count(0)
-    expect(completed.locator(".v3-error-notice")).to_have_count(0)
-    expect(page.locator(".v3-folder-cards .v3-cockpit-row")).to_have_count(13)
-    expect(page.get_by_test_id("folder-card-active-count")).to_have_text("13개")
-    reveal_cards_section(page)
+    wait_until(page, lambda: len(fake.held_completed) >= 1, message="완료 목록 보류")
+    assert_completed_pending(page, completed, "캡처 로딩")
+    framed = reveal_completed_section(page)
     assert_doc_no_overflow(page, "완료 로딩")
     assert_cards_measure(page, "완료 로딩")
-    note_file(ctx, held=len(fake.held_completed), completedCalls=fake.completed_calls, activeRows=page.locator(".v3-folder-cards .v3-cockpit-row").count())
+    note_file(ctx, held=len(fake.held_completed), completedCalls=fake.completed_calls, shifts=geometry, framed=framed)
     return None
 
 
@@ -899,16 +1038,40 @@ def folder_completed_error(page, ctx):
     assert "완료 카드를 불러오지 못했습니다." in text, text
     expect(notice.get_by_role("button", name="다시 불러오기", exact=True)).to_be_visible()
     expect(completed.locator(".v3-folder-cards-completed-loading")).to_have_count(0)
-    assert completed_row_ids(page) == ["desk-4120"], completed_row_ids(page)
-    expect(completed.locator(".v3-folder-completed-count")).to_have_text("1")
+    expect(completed.locator(".v3-folder-done-row")).to_have_count(0)
+    expect(completed.locator(".v3-folder-completed-count")).to_have_count(0)
     expect(completed.locator(".v3-folder-cards-completed-empty")).to_have_count(0)
     expect(page.locator(".v3-folder-cards .v3-cockpit-row")).to_have_count(13)
     expect(page.get_by_test_id("folder-card-active-count")).to_have_text("13개")
     assert fake.completed_calls == 1
-    reveal_cards_section(page)
+    first_page_error = {"alerts": completed.locator('[role="alert"]').count(), "rows": completed.locator(".v3-folder-done-row").count()}
+
+    fake.fail_completed = False
+    notice.get_by_role("button", name="다시 불러오기", exact=True).click()
+    wait_until(page, lambda: len(completed_row_ids(page)) == 5, timeout=30000, message="완료 첫 쪽 복구")
+    expect(completed.locator(".v3-error-notice")).to_have_count(0)
+    fake.fail_completed = True
+    completed.locator(".v3-folder-completed-more").click()
+    notice = completed.locator('.v3-error-notice[role="alert"]')
+    expect(notice).to_be_visible(timeout=30000)
+    assert completed_row_ids(page) == ["desk-4130", "desk-4131", "desk-4120", "desk-4132", "desk-4133"], completed_row_ids(page)
+    expect(completed.locator(".v3-folder-completed-count")).to_have_text("5")
+    expect(completed.locator(".v3-folder-completed-more")).to_be_enabled()
+    expect(page.locator(".v3-folder-cards .v3-cockpit-row")).to_have_count(13)
+    expect(page.get_by_test_id("folder-card-active-count")).to_have_text("13개")
+    gap = page.evaluate(
+        """() => {
+          const notice = document.querySelector('.v3-folder-completed-body > .v3-error-notice').getBoundingClientRect();
+          const rows = document.querySelector('.v3-folder-completed-body .v3-folder-done-rows').getBoundingClientRect();
+          const token = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--v3-space-2')) || 8;
+          return {gap: rows.top - notice.bottom, token};
+        }"""
+    )
+    assert abs(gap["gap"] - 8) <= 0.5, ("완료 실패 안내와 행 목록 간격", gap)
+    framed = reveal_completed_section(page)
     assert_doc_no_overflow(page, "완료 실패")
     assert_cards_measure(page, "완료 실패")
-    note_file(ctx, errorText=text, completedCalls=fake.completed_calls)
+    note_file(ctx, errorText=text, completedCalls=fake.completed_calls, firstPageError=first_page_error, retainedGap=gap, framed=framed)
     return None
 
 
@@ -986,6 +1149,7 @@ def folder_interactions(page, ctx):
     expect(completed).to_be_visible(timeout=30000)
     wait_completed_loaded(page)
     expect(completed.locator(".v3-folder-done-row").first).to_be_visible(timeout=30000)
+    focus_rings = assert_single_focus_rings(page, "폴더 상세 새 단추")
     done_row = page.locator('.v3-folder-done-row[data-card-id="desk-4130"]')
     done_row.scroll_into_view_if_needed()
     done_row.focus()
@@ -1074,6 +1238,7 @@ def folder_interactions(page, ctx):
     note_file(
         ctx,
         openedFocus=opened_focus,
+        focusRings=focus_rings,
         restoredActive=restored_active,
         restoredDone=restored_done,
         createFirst=create_first,
@@ -1246,13 +1411,22 @@ def folder_mobile_workspace(page, ctx):
     assert box["detail"]["left"] >= -1 and box["detail"]["right"] <= ctx["width"] + 1, box
     seen = measure(page, '[data-testid="card-detail"]')
     assert_layout_clean(seen, "390 폴더 작업대")
+    tab_task = page.get_by_test_id("v3-mobile-tab-task")
+    expect(tab_task).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Escape")
     expect(workspace).to_have_count(0, timeout=30000)
     wait_until(page, lambda: active_focus(page).get("cardId") == "desk-4105", timeout=10000, message="390 작업대 초점 복귀")
     restored = active_focus(page)
     assert restored["insideRow"] and restored["visible"], restored
+    selected_tabs = page.evaluate(
+        """() => [...document.querySelectorAll('[data-testid^="v3-mobile-tab-"]')]
+          .filter(tab => tab.getAttribute('aria-selected') === 'true')
+          .map(tab => tab.getAttribute('data-testid'))"""
+    )
+    assert selected_tabs == ["v3-mobile-tab-task"], ("작업대를 닫은 뒤 하단 탭", selected_tabs)
+    expect(page.get_by_test_id("folder-card-section")).to_be_visible()
     assert_doc_no_overflow(page, "390 폴더 작업대 닫음")
-    note_file(ctx, box=box, minFont=seen["minFont"], restored=restored, tokens=seen["tokens"][:20])
+    note_file(ctx, box=box, minFont=seen["minFont"], restored=restored, selectedTabs=selected_tabs, tokens=seen["tokens"][:20])
     return None
 
 

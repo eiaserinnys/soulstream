@@ -229,6 +229,10 @@
   margin: 0;
 }
 
+.v3-folder-completed-body > .v3-error-notice:not(:last-child) {
+  margin-bottom: var(--v3-space-2);
+}
+
 .v3-folder-done-rows {
   display: flex;
   flex-direction: column;
@@ -335,6 +339,7 @@
 .v3-folder-cards button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
+  box-shadow: none;
 }
 
 @media (max-width: 760px) {
@@ -361,10 +366,6 @@
 
   .v3-folder-completed-head {
     row-gap: var(--v3-space-2);
-  }
-
-  .v3-folder-completed-periods {
-    margin-left: 0;
   }
 
   .v3-folder-done-period {

@@ -76,7 +76,7 @@ export function FolderCardSection({
     if (bounds.completedBefore && completedTime(card) > Date.parse(bounds.completedBefore)) return false;
     return true;
   });
-  const completedRows = combineCompleted(completed.cards, cancelledCards);
+  const completedRows = completed.loaded ? combineCompleted(completed.cards, cancelledCards) : [];
 
   const activeGroups = [
     { key: "ask", title: t("cards.cockpit.ask"), cards: classification.ask },
@@ -195,7 +195,7 @@ export function FolderCardSection({
           >
             <ChevronDown className="h-4 w-4" aria-hidden="true" />
             {t("folders.cards.completedAndCancelled")}
-            {!(completed.loading || completed.error) || completedRows.length > 0
+            {completed.loaded
               ? <span className="v3-folder-completed-count">{number.format(completedRows.length)}</span>
               : null}
           </button>
@@ -220,7 +220,7 @@ export function FolderCardSection({
           onRetry={completed.retry}
           retryLabel={t("cards.reload")}
         /> : null}
-        {completed.loading && completedRows.length === 0
+        {!completed.loaded
           ? completed.error ? null : <div className="v3-folder-cards-completed-loading">
             <FrameLoading inline label={t("cards.loadingCompleted")} />
           </div>

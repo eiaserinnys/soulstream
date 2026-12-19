@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   completed: {
     doneByPeriod: {} as Record<string, CardRow[]>,
     loading: false,
+    loaded: true,
+    loadedPeriods: null as Set<string> | null,
     error: null as string | null,
     hasMore: false,
     loadMore: vi.fn(),
@@ -44,6 +46,7 @@ vi.mock("./use-completed-cards", async () => {
       return {
         cards: enabled ? mocks.completed.doneByPeriod[period] ?? [] : [],
         loading: mocks.completed.loading,
+        loaded: enabled && (mocks.completed.loadedPeriods ? mocks.completed.loadedPeriods.has(period) : mocks.completed.loaded),
         error: mocks.completed.error,
         hasMore: mocks.completed.hasMore,
         loadMore: mocks.completed.loadMore,
@@ -114,6 +117,8 @@ beforeEach(() => {
   mocks.membership.retry = vi.fn();
   mocks.completed.doneByPeriod = {};
   mocks.completed.loading = false;
+  mocks.completed.loaded = true;
+  mocks.completed.loadedPeriods = null;
   mocks.completed.error = null;
   mocks.completed.hasMore = false;
   mocks.completed.loadMore = vi.fn();
@@ -324,6 +329,7 @@ describe("FolderCardSection", () => {
     mocks.membership.cards = [makeCard({ id: "running", number: 1, title: "실행 중", status: "running" })];
     mocks.membership.error = "membership socket failed";
     mocks.completed.error = "completed socket failed";
+    mocks.completed.loaded = false;
     await renderSection();
 
     let alerts = Array.from(container.querySelectorAll<HTMLElement>('[role="alert"]'));
@@ -362,6 +368,7 @@ describe("FolderCardSection", () => {
   it("shows an inline completed loading state without an empty state", async () => {
     mocks.membership.cards = [makeCard({ id: "running", number: 1, title: "실행 중", status: "running" })];
     mocks.completed.loading = true;
+    mocks.completed.loaded = false;
     await renderSection();
     await click(container.querySelector<HTMLButtonElement>('[role="switch"]')!);
 
@@ -423,6 +430,7 @@ describe("FolderCardSection", () => {
   it("hides the completed count before rows load or fail and keeps loaded rows under a completed error", async () => {
     mocks.membership.cards = [makeCard({ id: "running", number: 1, title: "실행 중", status: "running" })];
     mocks.completed.loading = true;
+    mocks.completed.loaded = false;
     await renderSection();
     await click(container.querySelector<HTMLButtonElement>('[role="switch"]')!);
     expect(container.querySelector(".v3-folder-completed-count")).toBeNull();
@@ -430,17 +438,79 @@ describe("FolderCardSection", () => {
 
     mocks.completed.loading = false;
     mocks.completed.error = "completed socket failed";
+    mocks.completed.loaded = false;
     await renderSection();
     const failedGroup = container.querySelector<HTMLElement>(".v3-folder-completed")!;
     expect(failedGroup.querySelector(".v3-folder-completed-count")).toBeNull();
     expect(failedGroup.querySelector('[role="alert"]')?.textContent).toContain("완료 카드를 불러오지 못했습니다.");
 
     mocks.completed.doneByPeriod = { "7": [makeCard({ id: "done-1", number: 11, title: "완료 1", status: "done", completedAt: isoMinutesAgo(25) })] };
+    mocks.completed.loaded = true;
     await renderSection();
     const groupWithRows = container.querySelector<HTMLElement>(".v3-folder-completed")!;
     expect(groupWithRows.querySelector(".v3-folder-completed-count")?.textContent).toBe("1");
     expect(groupWithRows.querySelector('[role="alert"]')?.textContent).toContain("완료 카드를 불러오지 못했습니다.");
     expect(groupWithRows.querySelector(".v3-folder-done-rows")?.textContent).toContain("완료 1");
+  });
+
+  it("holds cancelled rows and the count back until the first completed page loads, then renders everything at once", async () => {
+    mocks.membership.cards = [
+      makeCard({ id: "running", number: 1, title: "실행 중", status: "running" }),
+      makeCard({ id: "cancelled-recent", number: 401, title: "최근 취소", status: "cancelled", completedAt: isoMinutesAgo(120) }),
+    ];
+    mocks.completed.doneByPeriod = {
+      "7": [makeCard({ id: "done-recent", number: 402, title: "최근 완료", status: "done", completedAt: isoMinutesAgo(30) })],
+      "30": [
+        makeCard({ id: "done-recent", number: 402, title: "최근 완료", status: "done", completedAt: isoMinutesAgo(30) }),
+        makeCard({ id: "done-month", number: 403, title: "한 달 완료", status: "done", completedAt: isoMinutesAgo(10 * 24 * 60) }),
+      ],
+    };
+    mocks.completed.loading = true;
+    mocks.completed.loadedPeriods = new Set();
+    await renderSection();
+    await click(container.querySelector<HTMLButtonElement>('[role="switch"]')!);
+
+    const group = () => container.querySelector<HTMLElement>(".v3-folder-completed")!;
+    expect(group().querySelector('[role="status"]')?.textContent).toContain("완료 카드를 불러오는 중");
+    expect(group().querySelector(".v3-folder-done-row")).toBeNull();
+    expect(group().querySelector(".v3-folder-completed-count")).toBeNull();
+
+    mocks.completed.loading = false;
+    mocks.completed.loadedPeriods = new Set(["7"]);
+    await renderSection();
+    expect(group().querySelector('[role="status"]')).toBeNull();
+    expect(Array.from(group().querySelectorAll<HTMLElement>(".v3-folder-done-row")).map(row => row.dataset.cardId))
+      .toEqual(["done-recent", "cancelled-recent"]);
+    expect(group().querySelector(".v3-folder-completed-count")?.textContent).toBe("2");
+
+    mocks.completed.loading = true;
+    await click(buttonByText("지난 30일", group()));
+    expect(group().querySelector('[role="status"]')?.textContent).toContain("완료 카드를 불러오는 중");
+    expect(group().querySelector(".v3-folder-done-row")).toBeNull();
+    expect(group().querySelector(".v3-folder-completed-count")).toBeNull();
+
+    mocks.completed.loading = false;
+    mocks.completed.loadedPeriods = new Set(["7", "30"]);
+    await renderSection();
+    expect(Array.from(group().querySelectorAll<HTMLElement>(".v3-folder-done-row")).map(row => row.dataset.cardId))
+      .toEqual(["done-recent", "cancelled-recent", "done-month"]);
+    expect(group().querySelector(".v3-folder-completed-count")?.textContent).toBe("3");
+  });
+
+  it("shows only the alert without cancelled rows or count when the first completed page fails", async () => {
+    mocks.membership.cards = [
+      makeCard({ id: "cancelled-recent", number: 401, title: "최근 취소", status: "cancelled", completedAt: isoMinutesAgo(120) }),
+    ];
+    mocks.completed.loaded = false;
+    mocks.completed.error = "completed socket failed";
+    await renderSection();
+    await click(container.querySelector<HTMLButtonElement>('[role="switch"]')!);
+
+    const group = container.querySelector<HTMLElement>(".v3-folder-completed")!;
+    expect(group.querySelector('[role="alert"]')?.textContent).toContain("완료 카드를 불러오지 못했습니다.");
+    expect(group.querySelector(".v3-folder-done-row")).toBeNull();
+    expect(group.querySelector(".v3-folder-completed-count")).toBeNull();
+    expect(group.querySelector('[role="status"]')).toBeNull();
   });
 
   it("keeps group and completed title ids unique when two sections mount together", async () => {
