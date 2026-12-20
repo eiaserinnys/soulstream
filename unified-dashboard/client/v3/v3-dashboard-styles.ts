@@ -27,7 +27,7 @@ let indexDesignBefore: IndexDesignSnapshot | null = null;
 function applyIndexDesign(html: HTMLElement): void {
   if (html.getAttribute("data-design") !== "index") html.setAttribute("data-design", "index");
   if (html.getAttribute("data-look") !== "obsidian") html.setAttribute("data-look", "obsidian");
-  if (!html.classList.contains("dark")) html.classList.add("dark");
+  html.classList.toggle("dark", !html.hasAttribute("data-solarized-light"));
 }
 
 export function useIndexDesignAttributes(): void {
@@ -45,7 +45,7 @@ export function useIndexDesignAttributes(): void {
     const observer = new MutationObserver(() => {
       if (indexDesignUsers > 0) applyIndexDesign(html);
     });
-    observer.observe(html, { attributes: true, attributeFilter: ["data-design", "data-look", "class"] });
+    observer.observe(html, { attributes: true, attributeFilter: ["data-design", "data-look", "class", "data-solarized-light"] });
     return () => {
       observer.disconnect();
       indexDesignUsers -= 1;

@@ -294,7 +294,7 @@ describe("user preferences route harness", () => {
     await app.close();
   });
 
-  it("preserves stored preferences omitted from a partial PUT payload", async () => {
+  it.each(["light", "solarized-light"])("saves %s without overwriting other preferences", async (appearance) => {
     const { app, calls } = createHarness({
       getRow: {
         email: "user@example.com",
@@ -321,7 +321,7 @@ describe("user preferences route harness", () => {
     const response = await app.inject({
       method: "PUT",
       url: "/api/user/preferences",
-      payload: { appearance: "light" },
+      payload: { appearance },
     });
 
     expect(response.statusCode).toBe(200);
@@ -331,7 +331,7 @@ describe("user preferences route harness", () => {
         "put",
         "user@example.com",
         {
-          appearance: "light",
+          appearance,
           chatFontSize: 17,
           wallpaper: {
             mode: "photo",
@@ -351,7 +351,7 @@ describe("user preferences route harness", () => {
     ]);
     expect(response.json()).toMatchObject({
       preferences: {
-        appearance: "light",
+        appearance,
         wallpaper: {
           mode: "photo",
           customImage: "/api/user/background?v=1",

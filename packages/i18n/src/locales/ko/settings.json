@@ -161,6 +161,13 @@
     "moonlit-sea": "달빛 바다",
     "milky-way": "은하수"
   },
+  "theme": {
+    "label": "테마",
+    "system": "시스템 설정",
+    "light": "라이트",
+    "dark": "다크",
+    "solarized-light": "솔라라이즈드 라이트"
+  },
   "startScreen": "첫 화면",
   "startScreenBoard": "카드 보드",
   "startScreenPas": "PAS",

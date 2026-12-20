@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Appearance } from "../lib/user-preferences-envelope";
+import { normalizeAppearance, type Appearance } from "../lib/user-preferences-envelope";
 
 const STORAGE_KEY = "soul-dashboard-theme";
 export type Theme = "dark" | "light";
@@ -27,6 +27,7 @@ function getAppearanceServerSnapshot(): Appearance {
 }
 
 function resolveAppearance(appearance: Appearance): Theme {
+  if (appearance === "solarized-light") return "light";
   if (appearance === "light" || appearance === "dark") return appearance;
   if (typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: light)").matches) {
     return "light";
@@ -55,8 +56,7 @@ function readStoredAppearance(): Appearance | null {
   const storage = getLocalStorage();
   if (!storage) return null;
   try {
-    const stored = storage.getItem(STORAGE_KEY);
-    return stored === "system" || stored === "light" || stored === "dark" ? stored : null;
+    return normalizeAppearance(storage.getItem(STORAGE_KEY));
   } catch {
     return null;
   }
@@ -90,6 +90,7 @@ export function setAppearancePreference(
   options: { persist?: boolean } = {},
 ) {
   currentAppearance = appearance;
+  document.documentElement.toggleAttribute("data-solarized-light", appearance === "solarized-light");
   applyTheme(resolveAppearance(appearance));
   if (options.persist !== false) {
     writeStoredAppearance(appearance);

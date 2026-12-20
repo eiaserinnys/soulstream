@@ -33,6 +33,7 @@ import {
   FrameLoading,
   DEFAULT_LIQUID_GLASS_SETTINGS,
   useAuth,
+  useAppearancePreference,
   useDashboardStore,
 } from "@seosoyoung/soul-ui";
 import { NodePanel } from "./NodePanel";
@@ -49,6 +50,7 @@ import { ContextBundleSettingsTab } from "./ContextBundleSettingsTab";
 import { SkillCatalogTab } from "./guides/SkillCatalogTab";
 import { resetGuideSession } from "../lib/skill-guides";
 import { SettingFieldWidget } from "./config/SettingFieldWidget";
+import { APPEARANCES } from "@seosoyoung/soul-ui/lib/user-preferences-envelope";
 import { CatalogSelectionField } from "./CatalogSelectionField";
 import { ConfigCategoryNav } from "./config/ConfigCategoryNav";
 import { DEFAULT_CONFIG_TAB_ID, visibleConfigTabs } from "./config/configTabs";
@@ -95,6 +97,7 @@ interface ConfigModalProps {
 
 export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, initialPersistentSessionId, onPersistentSessionSaved }: ConfigModalProps) {
   const { t } = useTranslation();
+  const [appearance, setAppearance] = useAppearancePreference();
   const { user, refreshAuthStatus } = useAuth();
   const isAdmin = Boolean(api || user?.isAdmin);
   const popupRef = useRef<HTMLDivElement>(null);
@@ -197,6 +200,20 @@ export function ConfigModal({ open, onOpenChange, api, initialTab, userEditor, i
               <button type="button" className="config-back" onClick={() => setMobileIndex(true)}><ArrowLeft className="size-4" aria-hidden="true"/>{t("settings.allSettings")}</button>
               <header className="config-detail-heading"><h2>{activeLabel}</h2><p>{selectedDefinition?.description ?? t("settings.defaultCategoryDescription")}</p></header>
               {selectedDefinition?.id === "appearance" ? (detailHidden ? null : <div className="config-appearance">
+                <section className="space-y-4 rounded-floor border border-[var(--lg-line)] bg-muted/20 px-4 py-4">
+                  <CatalogSelectionField
+                    label={t("settings.theme.label")}
+                    ariaLabel={t("settings.theme.label")}
+                    labelClassName="block text-sm font-semibold text-foreground"
+                    value={appearance}
+                    selectedLabel={t(`settings.theme.${appearance}`)}
+                    options={APPEARANCES.filter(value => !indexDesign || value !== "light" || appearance === "light").map(value => ({ value, label: t(`settings.theme.${value}`) }))}
+                    onValueChange={(value) => {
+                      const selected = APPEARANCES.find(option => option === value);
+                      if (selected) setAppearance(selected);
+                    }}
+                  />
+                </section>
                 <WallpaperPicker local={Boolean(api)} />
                 <LanguageSettings />
                 <ChatTypographyTab preference={api ? {value:localChat,set:setLocalChat} : undefined}/>
