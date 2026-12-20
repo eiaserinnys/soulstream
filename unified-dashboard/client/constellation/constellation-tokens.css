@@ -219,6 +219,15 @@ html[data-solarized-light] :is(.constellation-index, .constellation-review) {
   --cst-index-review: #9a2562;
   --cst-index-block: #a12d26;
   --cst-index-question: #785900;
+  --cst-st-ask: var(--cst-index-question);
+  --cst-st-block: var(--cst-index-block);
+  --cst-st-review: #00695f;
+  --cst-st-queue: #554695;
+  --cst-st-run: #4d6200;
+  --cst-st-draft: var(--cst-ink-3);
+  --cst-running: var(--cst-st-run);
+  --cst-completed: var(--cst-index-complete);
+  --cst-error: var(--cst-st-block);
 }
 
 html[data-solarized-light] {
