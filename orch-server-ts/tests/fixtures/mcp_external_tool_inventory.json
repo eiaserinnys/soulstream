@@ -637,6 +637,7 @@
         "assignee": {
           "anyOf": [
             {
+              "additionalProperties": false,
               "properties": {
                 "agent_id": {
                   "anyOf": [

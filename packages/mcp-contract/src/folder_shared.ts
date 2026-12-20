@@ -15,7 +15,7 @@ export const assigneeValueSchema = z.object({
   agent_id: z.string().nullable().optional(),
   session_id: z.string().nullable().optional(),
   user_id: z.string().nullable().optional(),
-}).nullable();
+}).strict().nullable();
 export type FolderStatus = z.infer<typeof folderStatusSchema>;
 export type CardAssigneeKind = NonNullable<z.infer<typeof assigneeValueSchema>>["kind"];
 export type FolderOperationActorKind = "agent" | "user" | "system" | "llm";

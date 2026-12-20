@@ -1127,3 +1127,35 @@ describe("match_skill_catalogs MCP execution", () => {
     expect((result.structuredContent as any).matches.map((match: { name: string }) => match.name)).not.toContain("psychedelic-maid-canon");
   });
 });
+
+describe("create_card input validation", () => {
+  const base = { folder_id: "folder-1", title: "Card", request: "Request" };
+
+  it.each([
+    ["assignee_kind", { assignee_kind: "agent" }],
+    ["assignee_agent_id", { assignee_agent_id: "agent-q" }],
+    ["agent_id", { agent_id: "agent-q" }],
+    ["agentId", { assignee: { kind: "agent", agentId: "agent-q" } }],
+  ])("rejects unknown %s before creating a card", async (key, extra) => {
+    const h = cardHarness();
+    const result = await call(h.options, "create_card", { ...base, ...extra });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain("unrecognized_keys");
+    expect(result.content[0]?.text).toContain(`"${key}"`);
+    expect(h.service.createCard).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["explicit", { assignee: { kind: "agent", agent_id: "agent-q" } }, { assignee: { kind: "agent", agentId: "agent-q" } }],
+    ["null", { assignee: null }, { assignee: null }],
+    ["omitted", {}, {}],
+  ])("creates a card with %s assignee input", async (_label, fields, expected) => {
+    const h = cardHarness();
+    const result = await call(h.options, "create_card", { ...base, ...fields });
+    expect(result.isError).not.toBe(true);
+    expect(h.service.createCard).toHaveBeenCalledOnce();
+    const mutation = h.service.createCard.mock.calls[0]![0];
+    expect(mutation).toMatchObject(expected);
+    expect(Object.hasOwn(mutation, "assignee")).toBe(Object.hasOwn(fields, "assignee"));
+  });
+});
