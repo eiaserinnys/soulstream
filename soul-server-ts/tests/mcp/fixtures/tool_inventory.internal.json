@@ -1026,10 +1026,12 @@
     },
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
       "properties": {
         "assignee": {
           "anyOf": [
             {
+              "additionalProperties": false,
               "properties": {
                 "agent_id": {
                   "anyOf": [
