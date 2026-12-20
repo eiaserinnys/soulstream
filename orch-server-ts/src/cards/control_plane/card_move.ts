@@ -1,3 +1,4 @@
+import { isEligibleBoardSessionForFolder } from "../../session/card_board_connections.js";
 import { generateKeyBetween } from "@soulstream/fractional-position";
 import type { CardRow, FolderActorParams, RepositorySql } from "./card_types.js";
 
@@ -24,7 +25,10 @@ export async function applyCardMoveTx(
     });
   }
   const position = generateKeyBetween(rows[anchor]?.key ?? null, rows[anchor + 1]?.key ?? null);
-  await sql`UPDATE cards SET folder_id=${folderId}, position_key=${position},
+  const clearReview = card.folder_id !== folderId && card.review_session_id != null &&
+    !await isEligibleBoardSessionForFolder(sql,card.review_session_id,folderId);
+  await sql`UPDATE cards SET review_session_id=CASE WHEN ${clearReview} THEN NULL ELSE review_session_id END,
+    folder_id=${folderId}, position_key=${position},
     version=version+1, updated_at=NOW(), updated_session_id=${actor.actorSessionId},
     updated_event_id=${eventId} WHERE id=${card.id}`;
 }

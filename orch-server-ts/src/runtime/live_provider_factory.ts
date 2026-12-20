@@ -600,11 +600,12 @@ export function createLiveOrchestratorProviderBundle(
         currentEmail: authenticatedUserResolvers.resolveEmail,
         isAdminEmail: dashboardAccessProvider.isAdminEmail,
         listFolders: dbCatalogRepository.folderRouteProvider.listFolders,
-        broadcastAccessChange: () =>
-          broadcastCatalogSnapshot(
+        broadcastAccessChange: async () => {
+          await Promise.all([broadcastCatalogSnapshot(
             dbCatalogRepository.folderRouteProvider,
             options.runtimeServices.sessionBroadcaster,
-          ),
+          ), options.dependencies.syncActiveBoards?.()]);
+        },
       }),
     },
     atomRoutes: {

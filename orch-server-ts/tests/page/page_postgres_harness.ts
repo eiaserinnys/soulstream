@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { startPostgresTestContainer } from
   "../../../packages/db-schema/scripts/postgres-test-container.mjs";
 import type { LivePostgresSql } from "../../src/runtime/live_db_sql.js";
-import { installCurrentObjects, installCurrentSchema } from "../helpers/schema_test_setup.js";
+import { installCurrentObjects, installCurrentSchema, readCurrentSchemaSql } from "../helpers/schema_test_setup.js";
 
 export interface PagePostgresHarness {
   databaseUrl: string;
@@ -606,7 +606,15 @@ CREATE UNIQUE INDEX uq_folder_ops_idem ON folder_operations(idempotency_key) WHE
     ALTER TABLE folders ADD COLUMN created_by_user_id UUID REFERENCES users(id);
     ALTER TABLE cards ADD COLUMN created_by_user_id UUID REFERENCES users(id);
   `);
+  const accessTables = readCurrentSchemaSql().match(/CREATE TABLE IF NOT EXISTS roles \([\s\S]*?CREATE TABLE IF NOT EXISTS role_assignments \([^;]+;/);
+  if (!accessTables) throw new Error("Missing role and group tables in schema.sql");
+  await sql.unsafe(accessTables[0]);
   await installCurrentObjects(sql,{functions:["creation_owner"]});
+  await sql.unsafe(`
+    ALTER TABLE sessions ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);
+    ALTER TABLE folders ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);
+    ALTER TABLE cards ALTER COLUMN created_by_user_id SET DEFAULT creation_owner(NULL,NULL);
+  `);
   for (const file of ["006_card_links.sql", "007_verification_conditions.sql", "025_card_rule_links.sql"])
     await sql.unsafe(await readFile(new URL("../../../packages/db-schema/sql/migrations/" + file, import.meta.url), "utf8"));
 }

@@ -450,6 +450,8 @@ export async function createLiveProductionApplication(
           actorKind: "system", changeScopes: ["deleted"], removedFromScope: true });
         runtimeServices.sessionBroadcaster.append({ type: "card_updated", cardId: card.cardId, folderId: card.folderId,
           actorKind: "system", sourceFolderId: card.sourceFolderId, changeScopes: ["summary", "detail"] });
+        try { await (await persistenceRepositoryProvider()).persistentReports?.syncCard(card.cardId); }
+        catch (error) { context.warn(`Board refresh after moving ${card.cardId} failed: ${String(error)}`); }
       }
     },
   });
@@ -828,6 +830,10 @@ export async function createLiveProductionApplication(
       pageYjsService?.getPersistenceDiagnostics().activeDocuments ?? 0,
   });
   const dependencies: LiveProviderDependencies = {
+    async syncActiveBoards() {
+      try { await (await persistenceRepositoryProvider()).persistentReports?.syncActiveBoards(context.warn); }
+      catch (error) { context.warn(`Board refresh after access change failed: ${String(error)}`); }
+    },
     dbCatalogRepository,
     nodeHttpClient: runtimeServices.nodeHttpClient,
     pushRepository,
