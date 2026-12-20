@@ -442,7 +442,7 @@ export function resolveMode(
   appearance: Appearance,
   systemScheme: ColorSchemeName | null | undefined
 ): 'light' | 'dark' {
-  if (appearance === 'light') return 'light';
+  if (appearance === 'light' || appearance === 'solarized-light') return 'light';
   if (appearance === 'dark') return 'dark';
   return systemScheme === 'light' ? 'light' : 'dark';
 }

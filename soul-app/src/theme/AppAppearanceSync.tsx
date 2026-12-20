@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Appearance, Platform } from 'react-native';
 import { useSettingsStore } from '../store/settingsStore';
+import { resolveMode } from './tokens';
 
 /**
  * 앱 외양 설정을 iOS 네이티브 외양으로도 내려보낸다.
@@ -12,7 +13,7 @@ export function AppAppearanceSync() {
   const appearance = useSettingsStore((state) => state.appearance);
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
-    Appearance.setColorScheme(appearance === 'system' ? 'unspecified' : appearance);
+    Appearance.setColorScheme(appearance === 'system' ? 'unspecified' : resolveMode(appearance, null));
   }, [appearance]);
   return null;
 }
