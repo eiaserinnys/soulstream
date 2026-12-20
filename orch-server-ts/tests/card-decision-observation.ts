@@ -110,8 +110,8 @@ export function normalizeDecisionObservation(r: DecisionObservation, legacyFixtu
     if (key === 'now' && typeof v === 'number') return 'command.clock';
     if (Array.isArray(v)) return v.map(x => walk(x, key === 'cards' ? 'card' : key, base));
     if (typeof v === 'object') {
-      // The baseline predates cards.outcome. Migration gives these rows a null outcome.
-      const fields = key === 'card' ? { outcome: null, verification_condition: null, verification_generation: null, ...v } : v;
+      // The pinned cards predate these nullable columns. Preserve any explicit values.
+      const fields = key === 'card' ? { review_session_id: null, outcome: null, verification_condition: null, verification_generation: null, ...v } : v;
       const migrated = (key === 'executionRequests' || key === 'participantRequests') && attempts.has(v.id)
         ? { ...fields, attempt_id: attempts.get(v.id) } : fields;
       return Object.fromEntries(Object.entries(migrated)
