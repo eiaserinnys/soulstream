@@ -128,6 +128,7 @@ it("restores the prior database and recovers the release journal", async () => {
       { ordinal: 25, migration_id: "025_card_rule_links.sql" },
       { ordinal: 26, migration_id: "026_oidc_callback_origin.sql" },
       { ordinal: 27, migration_id: "027_invitations.sql" },
+      { ordinal: 28, migration_id: "028_card_review_session.sql" },
     ]);
     await sql`create database restored`;
     docker(
@@ -168,7 +169,7 @@ it("restores the prior database and recovers the release journal", async () => {
       await runDatabaseRelease("preflight", {
         env: { ...(await writeReceipt(environment(next))), ...target },
       }),
-    ).toMatchObject({ pending_count: 8 });
+    ).toMatchObject({ pending_count: 9 });
   } finally {
     await restored.end();
     await cleanup();

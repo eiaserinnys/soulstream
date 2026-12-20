@@ -28,7 +28,7 @@ export const cardHandlers = {
       kind: (a.assignee as Args).kind, agentId: (a.assignee as Args).agent_id,
       sessionId: (a.assignee as Args).session_id, userId: (a.assignee as Args).user_id,
     } };
-    const created = await mutation(o.cards, "create_card", undefined, { folderId: a.folder_id, title: a.title, request: a.request, brief: a.brief,
+    const created = await mutation(o.cards, "create_card", undefined, { folderId: a.folder_id, title: a.title, request: a.request, brief: a.brief, reviewSessionId: a.review_session_id,
       attachments: a.attachments, ...assignee, nodeId: a.node_id, modelPreset: a.model_preset, queue: a.queue, dependsOn: a.depends_on, closeWhen: a.close_when,
       idempotencyKey: a.idempotency_key ?? randomUUID() }, actor);
     if (a.run !== true) return compactMutation(created);
@@ -305,6 +305,7 @@ async function runCard(options: Options, cardId: string, actor: FolderActorParam
 }
 function compactCard(card: Args) {
   return { id: card.id, number: card.number, version: card.version, status: card.status,
+    ...(card.reviewSessionId ? { reviewSessionId: card.reviewSessionId } : {}),
     ...(card.dependsOn !== undefined ? { dependsOn: card.dependsOn } : {}) };
 }
 function compactMutation(result: Args) {

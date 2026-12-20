@@ -8,6 +8,7 @@ const relations=(sql:RepositorySql|SqlClient)=>sql`WITH actors AS (
     AND operation_type IN ('create_card','execute_card','add_card_comment') AND actor_session_id IS NOT NULL
 ), links AS (
   SELECT card_id,session_id FROM actors
+  UNION SELECT id,review_session_id FROM cards WHERE review_session_id IS NOT NULL
   UNION SELECT child.id,a.session_id FROM cards child JOIN cards parent
     ON parent.assignee_session_id=child.created_session_id AND parent.id<>child.id
     JOIN actors a ON a.card_id=parent.id
@@ -18,6 +19,7 @@ export async function readCardBoardSessions(sql:RepositorySql|SqlClient,cardId:s
   const rows=await sql<{session_id:string;session_type:string|null;metadata:unknown}[]>`SELECT s.session_id,s.session_type,s.metadata FROM sessions s
     WHERE s.session_id IN (
       SELECT created_session_id FROM cards WHERE id=${cardId} AND created_session_id IS NOT NULL
+      UNION SELECT review_session_id FROM cards WHERE id=${cardId}
       UNION SELECT actor_session_id FROM folder_operations WHERE target_kind='card' AND target_id=${cardId}
         AND operation_type IN ('create_card','execute_card','add_card_comment') AND actor_session_id IS NOT NULL
       UNION SELECT a.session_id FROM cards child

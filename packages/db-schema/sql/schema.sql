@@ -3475,6 +3475,7 @@ CREATE TABLE IF NOT EXISTS cards (
     assignee_kind        TEXT CHECK (assignee_kind IN ('agent','human','session')),
     assignee_agent_id    TEXT,
     assignee_session_id  TEXT REFERENCES sessions(session_id) ON DELETE SET NULL,
+    review_session_id TEXT REFERENCES sessions(session_id) ON DELETE SET NULL,
     assignee_user_id     UUID REFERENCES users(id) ON DELETE RESTRICT,
     status               TEXT NOT NULL DEFAULT 'todo'
                            CHECK (status IN ('todo','queued','blocked','running','awaiting_verification','supervisor_review','review','on_hold','done','cancelled')),
