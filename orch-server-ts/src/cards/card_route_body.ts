@@ -121,7 +121,12 @@ export async function mutateCardRouteBody(options: CardRouteBodyOptions, operati
     : operation === "confirm_card_item" ? { ...body, itemId: Number(itemIdPath) } : body;
   if (operation === "add_card_comment" && target !== null)
     operationBody = await commentOperationBody(operationBody, target, cardId!, uploadCommentAttachment);
-  const result = await executeCardOperation(service, operation, operationBody, cardId, actor, userFields, allowedFolderIdsOf(await folderAccess()));
+  const scope = await folderAccess();
+  const authorizeReviewSession = (owner:string, folder:string|null) => {
+    if (scope.access.restricted && (owner !== folderPolicy(scope.access)?.userId ||
+        !isBoardFolderAllowed(scope.access, scope.folders, folder, "use"))) throw folderAccessDeniedError();
+  };
+  const result = await executeCardOperation(service, operation, operationBody, cardId, actor, userFields, allowedFolderIdsOf(scope), authorizeReviewSession);
   return { status: operation === "create_card" || operation === "add_card_report" || operation === "add_card_comment" || operation === "ask_card_question" ? 201 : 200, body: result };
 }
 

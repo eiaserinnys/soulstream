@@ -97,6 +97,7 @@ import { normalizeCardQuestionText, normalizeCardVisibleText } from "./card_visi
 import { assertFollowupReported } from "./card_followup_gate.js";
 import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyTx, readCardItemSourceTx, readLastUserInstructionTx } from "./control_plane/card_item_store.js";
 import { parseVerificationWakeAt, verificationWaitNow } from "./card_verification_wait.js";
+import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConflict, invalidCard } from "./card_assignee.js";
 
 export class StaleCardExecutionAttemptError extends Error {
@@ -109,6 +110,8 @@ class CardNowUnchanged extends Error {
 }
 export type CardMutationChange = {result:CardMutationResult;previousStatus?:CardStatus;previousAssigneeSessionId?:string | null;committedCard?:CardRow;deliveries?:readonly RegisteredCardNotice[]};
 type CreateCardParams = CardActorParams & {
+  reviewSessionId?: string;
+  authorizeReviewSession?: (owner:string,folder:string|null)=>void;
   folderId: string; title: string; request: string; attachments?: CardAttachment[]; queue?: boolean; assignee?: CardAssigneeInput | null;
   nodeId?: string | null; modelPreset?: string | null; idempotencyKey?: string | null; brief?: string;
   dependsOn?: string[];
@@ -303,13 +306,36 @@ export class CardControlPlaneService {
     if (!user || (!user.is_admin && !(await readFolderPolicy(sql,user.id)).allows(folderId,"use")))
       throw invalidCard("The assignee needs at least use access to this folder.");
   }
+  private async resolveReviewSession(sql:RepositorySql, params:CreateCardParams) {
+    const creator = (params.actorKind ?? "agent") === "agent" ? params.actorSessionId : null;
+    let candidate = params.reviewSessionId;
+    if (!candidate && creator) {
+      const [parent] = await sql<{review_session_id:string|null}[]>`SELECT review_session_id FROM cards
+        WHERE assignee_session_id=${creator} AND NOT archived`;
+      candidate = parent?.review_session_id ?? undefined;
+    }
+    if (candidate) {
+      const [session] = await sql<{owner:string;folder_id:string|null;session_type:string|null;metadata:unknown;is_admin:boolean;disabled:boolean}[]>
+        `SELECT u.id AS owner,s.folder_id,s.session_type,s.metadata,u.is_admin,u.disabled
+         FROM sessions s JOIN users u ON u.id=s.created_by_user_id WHERE s.session_id=${candidate}`;
+      if (session && params.reviewSessionId) params.authorizeReviewSession?.(session.owner,session.folder_id);
+      if (session && session.session_type !== "llm" && readPersistentEnabled(session.metadata) && !session.disabled &&
+          (session.is_admin || (await readFolderPolicy(sql,session.owner)).allows(params.folderId,"edit"))) return candidate;
+      if (params.reviewSessionId) throw invalidCard("Review requires a persistent session with edit access to the folder.");
+    }
+    if (!creator) return null;
+    const [self] = await sql<{metadata:unknown}[]>`SELECT metadata FROM sessions
+      WHERE session_id=${creator} AND session_type IS DISTINCT FROM 'llm'`;
+    return self && readPersistentEnabled(self.metadata) ? creator : null;
+  }
   private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null):FolderMutateParams {
     const assignee=assigneeToFields(params.assignee);
     return { folderId:params.folderId,targetKind:"card",targetId:id,operationType:"create_card",actor:params,
-      idempotencyKey:params.idempotencyKey,payload:{ title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
+      idempotencyKey:params.idempotencyKey,payload:{ ...(params.reviewSessionId ? {reviewSessionId:params.reviewSessionId} : {}),title:params.title,request:params.request,brief:params.brief ?? "",...(params.closeWhen === "machine" ? {closeWhen:params.closeWhen} : {}),attachments:params.attachments ?? [],queue:params.queue ?? false,assignee:params.assignee ?? null,nodeId:params.nodeId ?? null,modelPreset:params.modelPreset ?? null,...(params.dependsOn === undefined ? {} : {dependsOn:params.dependsOn}) },
       apply:async (sql,eventId) => {
         await this.lockFolder(sql,params.folderId);
         await this.validateAssignee(sql,params.folderId,assignee.assignee_user_id);
+        const reviewSessionId=await this.resolveReviewSession(sql,params);
         const position=await cardPositionTx(sql,params.folderId,null);
         const {writes}=await this.humanDecision(sql,null,{...params,type:'CREATE'},params,eventId,[],{},
           {values:{'command.assignment':assignee}});
@@ -325,11 +351,11 @@ export class CardControlPlaneService {
           legacyRefs);
         const [card]=await sql<Pick<CardRow, "id" | "number" | "title">[]>`INSERT INTO cards(id,folder_id,position_key,queue_position_key,title,request,brief,attachments,attachment_refs,status,
           assignee_kind,assignee_agent_id,assignee_session_id,assignee_user_id,node_id,model_preset,
-          created_session_id,created_event_id,updated_session_id,updated_event_id,close_when,created_by_user_id)
+          created_session_id,created_event_id,updated_session_id,updated_event_id,close_when,review_session_id,created_by_user_id)
           VALUES(${id},${params.folderId},${position},${queuePosition},${params.title},${params.request},${params.brief ?? ""},${sql.json(params.attachments ?? [])},${sql.json(refs)},${initial.status},
           ${initial.assignee_kind},${initial.assignee_agent_id},${initial.assignee_session_id},${initial.assignee_user_id},${params.nodeId ?? null},${params.modelPreset ?? null},
           ${params.actorSessionId},${eventId},${params.actorSessionId},${eventId},${params.closeWhen ?? "review"},
-          creation_owner(${params.actorUserId ?? null},${params.actorSessionId})) RETURNING id,number,title`;
+          ${reviewSessionId},creation_owner(${params.actorUserId ?? null},${params.actorSessionId})) RETURNING id,number,title`;
         if (params.dependsOn !== undefined) await replaceCardDependencies(sql,id,params.dependsOn,params.allowedFolderIds);
         await registerCardCreatedNoticeTx(sql,card!,params.actorSessionId);
       } };

@@ -117,6 +117,7 @@ describe("policy evaluation", () => {
 async function open() {
   await cards.requestCardReview({ ...writer, cardId: "work", reviewer: "supervisor", ask: "Please review" });
   const [child] = await db.sql`SELECT * FROM cards WHERE id<>'work' ORDER BY number DESC LIMIT 1`;
+  expect(child!.review_session_id).toBeNull();
   expect(child).toMatchObject({ status: "queued", model_preset: "b", assignee_agent_id: "reviewer" });
   return String(child!.id);
 }

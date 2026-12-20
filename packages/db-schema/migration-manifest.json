@@ -108,6 +108,10 @@
     {
       "id": "027_invitations.sql",
       "sha256": "a9b399478c98120418f9e05194ec7b2e691c20f49c3b2517d59597bd2a81f3ea"
+    },
+    {
+      "id": "028_card_review_session.sql",
+      "sha256": "42c0cec0b7ef0a5338e9b4975f9d19d8393bfef5b71c24eb027cd379ea0b0661"
     }
   ]
 }
