@@ -106,6 +106,7 @@ export type LiveConfigProviderBoundary = {
 };
 
 export type LiveProviderDependencies = {
+  readonly syncActiveBoards?: () => Promise<void>;
   readonly dbCatalogRepository: LiveDbCatalogRepositoryBoundary;
   readonly nodeHttpClient: LiveNodeHttpClientBoundary;
   readonly pushRepository: LivePushRepositoryBoundary;

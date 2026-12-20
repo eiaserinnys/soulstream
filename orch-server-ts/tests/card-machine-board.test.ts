@@ -51,6 +51,10 @@ describe("machine cards on PAS board", () => {
         card({ id: "old", completed_at: new Date(now.getTime() - 25 * 60 * 60 * 1000) })];
       const sql = Object.assign((strings: TemplateStringsArray, ...values: unknown[]) => {
         const query = strings.join("?");
+        if (query.includes("JOIN users u")) return query;
+        if (String(values[0]).includes("JOIN users u") && values[1] === "pas") {
+          return [{session_id:"pas",session_type:"claude",metadata,folder_id:null,owner:"board-owner",is_admin:true,disabled:false}];
+        }
         if (query.includes("FOR NO KEY UPDATE")) return [{session_id:"pas",node_id:"node",session_type:"claude",metadata}];
         if (query.includes("SELECT c.* FROM cards c")) return boardCards;
         if (query.includes("session_apply_metadata_entry")) {

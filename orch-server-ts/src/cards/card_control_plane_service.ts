@@ -19,7 +19,7 @@ import { isConnectedMessaging } from "../settings/messaging_policy.js";
 import type { SqlClient as DeliverySqlClient } from "../control_plane/control_plane_types.js";
 import { SessionDeliveryLookupRepository } from "../control_plane/repositories/session_delivery_lookup_repository.js";
 import { PersistentReportService, type PublishPersistentReports } from "../session/persistent_report_service.js";
-import { readCardBoardSessions } from "../session/card_board_connections.js";
+import { isEligibleBoardSessionForFolder, readCardBoardSessions } from "../session/card_board_connections.js";
 import type { AppendReportTimeline } from "../session/report_timeline_publisher.js";
 import type { CardAttachment } from "@soulstream/wire-schema/card-attachments";
 import type { CardNowSystem } from "@soulstream/wire-schema/card-now";
@@ -97,7 +97,6 @@ import { normalizeCardQuestionText, normalizeCardVisibleText } from "./card_visi
 import { assertFollowupReported } from "./card_followup_gate.js";
 import { hasQuestionThreadUserInputAfterLastReplyTx, hasUserInputAfterLastReplyTx, readCardItemSourceTx, readLastUserInstructionTx } from "./control_plane/card_item_store.js";
 import { parseVerificationWakeAt, verificationWaitNow } from "./card_verification_wait.js";
-import { readPersistentEnabled } from "@soulstream/wire-schema/persistent-session-settings";
 import { claimableCardSessions, assertSingleCardAssignee, translateAssigneeConflict, invalidCard } from "./card_assignee.js";
 
 export class StaleCardExecutionAttemptError extends Error {
@@ -315,18 +314,11 @@ export class CardControlPlaneService {
       candidate = parent?.review_session_id ?? undefined;
     }
     if (candidate) {
-      const [session] = await sql<{owner:string;folder_id:string|null;session_type:string|null;metadata:unknown;is_admin:boolean;disabled:boolean}[]>
-        `SELECT u.id AS owner,s.folder_id,s.session_type,s.metadata,u.is_admin,u.disabled
-         FROM sessions s JOIN users u ON u.id=s.created_by_user_id WHERE s.session_id=${candidate}`;
-      if (session && params.reviewSessionId) params.authorizeReviewSession?.(session.owner,session.folder_id);
-      if (session && session.session_type !== "llm" && readPersistentEnabled(session.metadata) && !session.disabled &&
-          (session.is_admin || (await readFolderPolicy(sql,session.owner)).allows(params.folderId,"edit"))) return candidate;
+      if (await isEligibleBoardSessionForFolder(sql,candidate,params.folderId,
+        params.reviewSessionId ? params.authorizeReviewSession : undefined)) return candidate;
       if (params.reviewSessionId) throw invalidCard("Review requires a persistent session with edit access to the folder.");
     }
-    if (!creator) return null;
-    const [self] = await sql<{metadata:unknown}[]>`SELECT metadata FROM sessions
-      WHERE session_id=${creator} AND session_type IS DISTINCT FROM 'llm'`;
-    return self && readPersistentEnabled(self.metadata) ? creator : null;
+    return creator && await isEligibleBoardSessionForFolder(sql,creator,params.folderId) ? creator : null;
   }
   private createCardMutation(params:CreateCardParams,id:string,prepared:PreparedCardAttachments | null):FolderMutateParams {
     const assignee=assigneeToFields(params.assignee);
