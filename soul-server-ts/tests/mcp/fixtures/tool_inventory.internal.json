@@ -1157,6 +1157,11 @@
         "request": {
           "type": "string"
         },
+        "review_session_id": {
+          "description": "검수를 맡을 영구 세션 ID. 생략하면 담당 카드의 검수 세션을 이어받거나 생성한 영구 세션을 사용한다.",
+          "minLength": 1,
+          "type": "string"
+        },
         "run": {
           "description": "true면 만든 직후 run_card와 같은 방식으로 바로 실행한다. queue와 함께 쓰지 않는다.",
           "type": "boolean"
