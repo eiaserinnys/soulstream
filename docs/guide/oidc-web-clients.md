@@ -33,3 +33,23 @@ revoked credentials, but a previously issued ID token remains valid until
 it expires. Recheck UserInfo at `/api/oauth/userinfo` with the bearer
 access token before privileged actions and periodically during the session.
 Remove access on rejection and require a fresh sign-in.
+
+## Optional Admin directory
+
+This non-standard extension is independent of sign-in. An Admin can enable
+**Allow access to the Admin directory** in the registered client editor.
+It is off by default. Users can save their Slack member ID in Login settings.
+Admins can also edit it in User management. Leave the field blank to clear it.
+
+Send `GET /api/oauth/admins` over HTTPS with HTTP Basic authentication using
+the client ID and current secret, even for a `client_secret_post` client.
+Only enabled, opted-in clients can read the list. Invalid credentials or
+missing access return 401. A successful response uses `Cache-Control: no-store`
+and includes only enabled Admins, ordered by user ID.
+
+```json
+{"admins":[{"uid":"c055a192-c278-4a73-b9ef-568d340560c2","name":null,"slack_id":"U123456"}]}
+```
+
+Both display name and Slack ID can be null. Consumers should skip missing
+Slack IDs and deduplicate Slack IDs before requesting approvals.

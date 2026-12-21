@@ -41,6 +41,7 @@ export type DashboardUserRecord = {
   readonly disabled?: boolean;
   readonly email: string;
   readonly isAdmin: boolean;
+  readonly slackId?: string | null;
   readonly policy?: FolderPolicy;
   readonly allowedFolderIds: readonly string[];
 };
@@ -147,6 +148,7 @@ export function createLiveDashboardAccessProvider(
       const user = await findUser(email);
       return {
         isAdmin: user?.isAdmin === true,
+        slackId: user?.slackId ?? null,
         dashboardAccess: accessPayload(accessForUser(user)),
       };
     },

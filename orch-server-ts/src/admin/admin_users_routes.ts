@@ -1,3 +1,4 @@
+import { parseSlackId } from "../auth/slack_id.js";
 import { PasswordLoginEnabledError } from "../settings/password_login_settings.js";
 import {registerRoleRoutes,roleCatalog,roleRequirements} from "./role_routes.js";
 import type {LivePostgresSql} from "../runtime/live_db_sql.js";
@@ -27,6 +28,7 @@ export type AdminDashboardUser = {
   disabled?: boolean;
   email: string;
   displayName: string | null;
+  slackId?: string | null;
   isAdmin: boolean;
   createdAt: string;
   createdBy: string | null;
@@ -36,6 +38,7 @@ export type AdminDashboardUser = {
 export type AdminUserUpdateInput = {
   disabled?: boolean;
   displayName?: string | null;
+  slackId?: string | null;
   isAdmin?: boolean | null;
 };
 
@@ -204,6 +207,11 @@ function parsePatchBody(
   body: Record<string, unknown>,
 ): Validation<AdminUserUpdateInput> {
   const update: AdminUserUpdateInput = {};
+  if (hasOwn(body, "slackId")) {
+    const slackId = parseSlackId(body.slackId);
+    if (slackId === undefined) return { ok: false, message: "Invalid Slack ID" };
+    update.slackId = slackId;
+  }
   if (hasOwn(body, "displayName")) {
     const displayName = optionalStringOrNull(body, "displayName");
     if (!displayName.ok) return displayName;

@@ -235,14 +235,17 @@ describe("live dashboard DB access provider", () => {
 
     await expect(provider.userPayloadExtra({ email: "ADMIN@example.com" })).resolves.toEqual({
       isAdmin: true,
+      slackId: null,
       dashboardAccess: { restricted: false, allowedFolderIds: [] },
     });
     await expect(provider.userPayloadExtra({ email: "restricted@example.com" })).resolves.toEqual({
       isAdmin: false,
+      slackId: null,
       dashboardAccess: { restricted: true, allowedFolderIds: ["folder-a"] },
     });
     await expect(provider.userPayloadExtra({ email: "missing@example.com" })).resolves.toEqual({
       isAdmin: false,
+      slackId: null,
       dashboardAccess: { restricted: true, allowedFolderIds: [] },
     });
   });

@@ -51,6 +51,7 @@ describe("Auth route harness", () => {
       "GET /api/auth/oidc/:providerId/callback": false,
       "GET /api/auth/link/oidc/:providerId/start": true,
       "PATCH /api/auth/me/email": true,
+      "PATCH /api/auth/me/slack-id": true,
       "PATCH /api/admin/users/:id/email": true,
       "POST /api/auth/oidc/native/exchange": false,
       "GET /api/admin/oidc-clients": true,
@@ -440,3 +441,25 @@ describe("Auth route harness", () => {
 function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
+
+it("lets a member change and clear only their own Slack ID and returns it in status", async () => {
+  let slackId: string | null = null;
+  const jwt = createJwtHelper();
+  const app = createApp({ config, authRoutes: createAuthRouteOptions({
+    jwt, userPayloadExtra: () => ({ slackId }),
+    oidc: {
+      jwt, providers: { list: async () => [] } as unknown as NonNullable<ReturnType<typeof createAuthRouteOptions>["oidc"]>["providers"],
+      identities: { login: vi.fn() }, admin: { currentEmail: () => "user@example.com", isAdminEmail: () => false },
+      resolveUser: async () => jwt.verifyToken("valid-jwt"), resolveUserId: async () => "member",
+      setSlackId: async (uid, id) => { expect(uid).toBe("member"); slackId = id; },
+    },
+  }) });
+  const headers = { cookie: "soul_dashboard_auth=valid-jwt" };
+  for (const value of [" U123456 ", "W123456", "   "]) {
+    const reply = await app.inject({ method: "PATCH", url: "/api/auth/me/slack-id", headers, payload: { slackId: value, uid: "other" } });
+    expect(reply.statusCode).toBe(200);
+    expect((await app.inject({ url: "/api/auth/status", headers })).json().user.slackId).toBe(value.trim() || null);
+  }
+  expect((await app.inject({ method: "PATCH", url: "/api/auth/me/slack-id", headers, payload: { slackId: "invalid" } })).statusCode).toBe(400);
+  await app.close();
+});

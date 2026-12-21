@@ -1,3 +1,4 @@
+import { parseSlackId } from "./slack_id.js";
 import { registerClientRoutes } from "./oidc_client_routes.js";
 import { invitationHash, type Invitations } from "./invitations.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -25,6 +26,7 @@ export type OidcRouteOptions = {
   clientOptions?: DiscoveryRequestOptions;
   resolveUser?: (request: FastifyRequest) => Promise<AuthJwtPayload | null>;
   resolveUserId?: (email: string) => Promise<string | null>;
+  setSlackId?: (uid: string, slackId: string | null) => Promise<void>;
   emails?: ReturnType<typeof createUserEmailRepository>;
 };
 type Params = { providerId: string };
@@ -92,6 +94,16 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
       throw error;
     }
   };
+  if (options.setSlackId) {
+    app.patch("/api/auth/me/slack-id", async (request, reply) => {
+      const uid = await currentUserId(request);
+      if (!uid) return reply.code(401).send({ detail: "Sign in required" });
+      const slackId = parseSlackId((request.body as { slackId?: unknown } | null)?.slackId);
+      if (slackId === undefined) return reply.code(400).send({ detail: "Invalid Slack ID" });
+      await options.setSlackId!(uid, slackId);
+      return { slackId };
+    });
+  }
   if (options.resolveUser && options.emails) {
     app.patch("/api/auth/me/email", async (request, reply) => {
       const uid = await currentUserId(request);

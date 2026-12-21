@@ -34,6 +34,7 @@ interface DashboardUser {
   disabled: boolean;
   email: string;
   displayName: string | null;
+  slackId?: string | null;
   isAdmin: boolean;
   roleIds: string[];
   createdAt: string;
@@ -55,6 +56,7 @@ interface UserFormState {
   disabled: boolean;
   email: string;
   displayName: string;
+  slackId: string;
   isAdmin: boolean;
   roleIds: string[];
 }
@@ -63,6 +65,7 @@ const EMPTY_FORM: UserFormState = {
   disabled: false,
   email: "",
   displayName: "",
+  slackId: "",
   isAdmin: false,
   roleIds: [],
 };
@@ -116,6 +119,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
     setForm({
       email: user.email,
       displayName: user.displayName ?? "",
+      slackId: user.slackId ?? "",
       isAdmin: user.isAdmin,
       disabled: user.disabled ?? false,
       roleIds: user.roleIds,
@@ -144,6 +148,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
         credentials: "same-origin",
         body: JSON.stringify({
           displayName: body.displayName,
+          slackId: form.slackId,
           isAdmin: body.isAdmin,
           disabled: form.disabled,
 
@@ -214,6 +219,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
           <TableHeader>
             <TableRow>
               <TableHead>{t("admin.users.email")}</TableHead>
+              <TableHead>{t("auth.slack.label")}</TableHead>
               <TableHead className="w-24">{t("admin.users.permissions")}</TableHead>
               <TableHead>{t("admin.users.directLabel")}</TableHead>
               <TableHead className="w-24 text-right">{t("admin.users.actions")}</TableHead>
@@ -222,13 +228,13 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={4}>
+                <TableCell colSpan={5}>
                   <FrameLoading inline label={t("admin.users.loading")} />
                 </TableCell>
               </TableRow>
             ) : users.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={4} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
                   {t("admin.users.empty")}
                 </TableCell>
               </TableRow>
@@ -242,6 +248,7 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
                     )}
                   </div>
                 </TableCell>
+                <TableCell className="whitespace-nowrap">{user.slackId ?? "—"}</TableCell>
                 <TableCell>
                   <Badge variant={user.isAdmin ? "default" : "secondary"} size="sm">
                     {user.isAdmin ? "admin" : "user"}
@@ -291,6 +298,10 @@ export function UserManagementTab({ request = fetch, initialEditor }: { initialE
                   value={form.displayName}
                   onChange={(event) => setForm((current) => ({ ...current, displayName: event.target.value }))}
                 />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-medium text-muted-foreground">{t("auth.slack.label")}</span>
+                <Input disabled={saving} value={form.slackId} onChange={event => setForm(current => ({ ...current, slackId: event.target.value }))} />
               </label>
               <div className="flex items-center justify-between rounded-floor border border-border px-3 py-2">
                 <span className="text-sm font-medium">Admin</span>

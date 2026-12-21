@@ -141,8 +141,8 @@ export function createLiveAdminUsersRouteProvider(
 export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdminUsersRepositoryOptions): LiveAdminUsersRepository {
   const base = createLiveAdminUsersRepository(options);
   const state = async (email: string) => {
-    const rows = await (await options.sqlResolver.resolveSql())`SELECT id, disabled FROM users WHERE email = ${normalizeEmailOrEmpty(email)}`;
-    return rows[0] ? { id: String(rows[0].id), disabled: rows[0].disabled === true } : null;
+    const rows = await (await options.sqlResolver.resolveSql())`SELECT id, disabled, slack_id FROM users WHERE email = ${normalizeEmailOrEmpty(email)}`;
+    return rows[0] ? { id: String(rows[0].id), slackId: anyStringOrNull(rows[0].slack_id), disabled: rows[0].disabled === true } : null;
   };
   const withState = async <T extends { email: string }>(user: T): Promise<T & { id: string; disabled: boolean }> => {
     const identity = await state(user.email);
@@ -174,6 +174,7 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
           UPDATE users SET
             disabled = COALESCE(${update.disabled ?? null}, disabled),
             is_admin = COALESCE(${update.isAdmin === undefined ? null : update.isAdmin === true}, is_admin),
+            slack_id = CASE WHEN ${update.slackId !== undefined} THEN ${update.slackId ?? null} ELSE slack_id END,
             display_name = CASE WHEN ${update.displayName !== undefined}
               THEN ${cleanDisplayName(update.displayName)} ELSE display_name END
           WHERE id = ${previous.id}
@@ -189,7 +190,7 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
               AND payload->>'clientId' IN (SELECT client_id FROM oidc_clients)
           `;
         }
-        return { ...adminUserFromRow(row), disabled: row.disabled === true };
+        return { ...adminUserFromRow(row), slackId: anyStringOrNull(row.slack_id), disabled: row.disabled === true };
       });
     },
     async canRemoveAdmin(email) {
