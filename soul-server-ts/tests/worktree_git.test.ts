@@ -169,6 +169,7 @@ describe("WorktreeGit", () => {
     const clone = join(projectsRoot, "clone");
     execFileSync("git", ["clone", remote, clone], { encoding: "utf8" });
     git(clone, "remote", "set-head", "origin", "-d");
+    git(clone, "config", "remote.origin.followRemoteHEAD", "never");
     expect(() => git(clone, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")).toThrow();
     const mainSha = git(clone, "rev-parse", "refs/remotes/origin/main");
     const worktrees = new WorktreeGit({ projectsRoot, timeoutMs: 5_000 });
@@ -195,6 +196,7 @@ describe("WorktreeGit", () => {
     const clone = join(projectsRoot, "trunk-clone");
     execFileSync("git", ["clone", remote, clone], { encoding: "utf8" });
     git(clone, "remote", "set-head", "origin", "-d");
+    git(clone, "config", "remote.origin.followRemoteHEAD", "never");
     const worktrees = new WorktreeGit({ projectsRoot, timeoutMs: 5_000 });
 
     await expect(worktrees.create({
