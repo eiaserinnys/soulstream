@@ -31,6 +31,7 @@ interface SequenceArgs extends SequenceInput {
 }
 
 interface SequenceContext {
+  hanielOwnerEmail?: string;
   runtime: McpRuntime;
   tools: RegisteredToolTable;
   cardId: string | undefined;
@@ -71,13 +72,14 @@ async function runToolSequence(
     return errorResult(`SEQUENCE_INVALID: 아무 단계도 돌리지 않았습니다. ${issues.join("; ")}`, { code: "SEQUENCE_INVALID", details: { issues } });
   }
   const includesHaniel = input.steps.some((step) => step.tool === "haniel_approve");
-  const hanielSessionId = includesHaniel ? await resolveHanielAdminSession(runtime) : undefined;
-  if (includesHaniel && !hanielSessionId) return errorResult("Admin session required");
+  const hanielAdmin = includesHaniel ? await resolveHanielAdminSession(runtime) : undefined;
+  if (includesHaniel && !hanielAdmin) return errorResult("Admin session required");
   const context: SequenceContext = {
     runtime,
     tools,
     cardId: input.card_id,
-    callerSessionId: hanielSessionId ?? callerSessionId,
+    callerSessionId: hanielAdmin?.sessionId ?? callerSessionId,
+    hanielOwnerEmail: hanielAdmin?.ownerEmail,
     sequenceId: randomUUID(),
     limit: () => ({ remainingMs: Math.max(deadline - Date.now(), 0), extra }),
   };
@@ -139,7 +141,8 @@ async function runStep(
   if (isScriptStepTool(step.tool)) {
     const { remainingMs, extra } = context.limit();
     return await runScriptStep(context.runtime, step.tool, args, {
-      callerSessionId: context.callerSessionId, remainingMs, signal: extra.signal,
+      callerSessionId: context.callerSessionId,
+      hanielOwnerEmail: context.hanielOwnerEmail, remainingMs, signal: extra.signal,
     });
   }
   if (step.tool === "create_agent_session" && args.card_id === undefined && context.cardId !== undefined) args.card_id = context.cardId;

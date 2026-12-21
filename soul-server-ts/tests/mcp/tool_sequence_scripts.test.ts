@@ -19,6 +19,9 @@ afterEach(() => {
 const FAKE_APPROVE = `import os, sys, time
 deploy_id = sys.argv[sys.argv.index("--deploy-id") + 1]
 open(os.path.join(os.environ["SCRATCH_WORKSPACE_DIR"], "launched-" + deploy_id), "w").close()
+if deploy_id == "attribution":
+    print(os.environ["HANIEL_REPORTED_BY"])
+    sys.exit(0)
 if deploy_id == "refuse":
     print("refused")
     sys.exit(3)
@@ -29,7 +32,7 @@ if deploy_id == "big":
 time.sleep(30)
 `;
 
-async function approve(deployId: string, expectHead = HEAD, budgetMs?: number, ownerIsAdmin = true) {
+async function approve(deployId: string, expectHead = HEAD, budgetMs?: number, ownerIsAdmin = true, ownerEmail: string | null = "admin@example.com", extraArgs = {}) {
   const root = mkdtempSync(join(tmpdir(), "tool-sequence-scripts-"));
   roots.push(root);
   const scripts = join(root, "common", "skills", "seal", "scripts");
@@ -38,8 +41,9 @@ async function approve(deployId: string, expectHead = HEAD, budgetMs?: number, o
   vi.stubEnv("AGENT_COMMON_FILES_DIR", join(root, "common"));
   const calls = stubHost((tool) => cardAt(tool === "get_card" ? 20 : 21));
   const runtime = makeRuntime({
-    taskManager: { listTasks: () => [], getTask: () => ({ resolvedWorkspaceDir: root }) },
-    isSessionOwnerAdmin: async (id: string) => id === "automated-card-run" && ownerIsAdmin,
+    taskManager: { listTasks: () => [], getTask: () => ({ resolvedWorkspaceDir: root, profileId: "release-agent" }) },
+    getSessionOwnerAdmin: async (id: string) => id === "automated-card-run" && ownerIsAdmin
+      ? (ownerEmail === null ? {} : { email: ownerEmail }) : undefined,
     ...(budgetMs === undefined ? {} : { toolSequenceBudgetMs: budgetMs }),
   });
   const result = await withMcpRequestContext(
@@ -48,7 +52,7 @@ async function approve(deployId: string, expectHead = HEAD, budgetMs?: number, o
     card_id: "card-1",
     card_version: 20,
     steps: [
-      { id: "approve", tool: "haniel_approve", args: { deploy_id: deployId, expect_head: expectHead, pr_repo: "owner/repo", pr: 7 } },
+      { id: "approve", tool: "haniel_approve", args: { deploy_id: deployId, expect_head: expectHead, pr_repo: "owner/repo", pr: 7, ...extraArgs } },
       { id: "now", tool: "update_card_now", args: { now: "배포 중", turn: "outside" } },
     ],
   }));
@@ -58,6 +62,33 @@ async function approve(deployId: string, expectHead = HEAD, budgetMs?: number, o
 const statuses = (result: Record<string, any>) => result.structuredContent.steps.map((step: any) => step.status);
 
 describe("run_tool_sequence script steps", () => {
+  it("passes verified attribution to the approval wrapper", async () => {
+    vi.stubEnv("HANIEL_REPORTED_BY", '{"person":"inherited"}');
+    const { result } = await approve("attribution");
+    expect(statuses(result)).toEqual(["ok", "ok"]);
+    expect(JSON.parse(result.structuredContent.steps[0].output.stdout)).toEqual({
+      agent: "release-agent",
+      session: "automated-card-run",
+      person: "admin@example.com",
+    });
+  });
+
+  it("keeps approval working with an older orchestrator response", async () => {
+    const { result } = await approve("attribution", HEAD, undefined, true, null);
+    expect(statuses(result)).toEqual(["ok", "ok"]);
+    expect(JSON.parse(result.structuredContent.steps[0].output.stdout)).toEqual({
+      agent: "release-agent",
+      session: "automated-card-run",
+    });
+  });
+  it("rejects caller-supplied attribution before launching the wrapper", async () => {
+    const { result, launched } = await approve("attribution", HEAD, undefined, true, null, {
+      reported_by: { person: "unverified" },
+    });
+    expect(result.structuredContent.code).toBe("SEQUENCE_INVALID");
+    expect(launched).toBe(false);
+  });
+
   it("denies a member card run before executing the script or reading the card", async () => {
     const { result, calls, launched } = await approve("big", HEAD, undefined, false);
     expect(result.isError).toBe(true);
