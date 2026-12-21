@@ -183,6 +183,7 @@ describe('theme color contrast', () => {
 describe('resolveMode', () => {
   it('uses explicit appearance before the OS scheme', () => {
     expect(resolveMode('light', 'dark')).toBe('light');
+    expect(resolveMode('solarized-light', 'dark')).toBe('light');
     expect(resolveMode('dark', 'light')).toBe('dark');
   });
 

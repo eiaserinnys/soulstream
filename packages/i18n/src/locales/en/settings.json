@@ -161,6 +161,13 @@
     "moonlit-sea": "Moonlit sea",
     "milky-way": "Milky way"
   },
+  "theme": {
+    "label": "Theme",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark",
+    "solarized-light": "Solarized Light"
+  },
   "startScreen": "First screen",
   "startScreenBoard": "Card board",
   "startScreenPas": "PAS",

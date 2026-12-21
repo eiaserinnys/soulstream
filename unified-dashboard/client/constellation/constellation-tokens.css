@@ -195,3 +195,78 @@ html[data-design="index"] .approved-dialog {
 html[data-design="index"] .v3-shell {
   background: transparent;
 }
+
+/* Solarized base tones with darker accents for text and controls. */
+html[data-solarized-light],
+html[data-solarized-light] :is(.constellation-index, .constellation-review) {
+  color-scheme: light;
+  --cst-bg: #fdf6e3;
+  --cst-chrome-solid: #eee8d5;
+  --cst-chrome: rgb(238 232 213 / 90%);
+  --cst-surface-2: #e7dfca;
+  --cst-ink: #073642;
+  --cst-ink-2: #36555c;
+  --cst-ink-3: #4e6268;
+  --cst-rule: #c8c1ac;
+  --cst-rule-strong: #586e75;
+  --cst-accent: #18649a;
+  --cst-accent-soft: rgb(38 139 210 / 12%);
+  --cst-index-accent-soft: var(--cst-accent-soft);
+  --cst-label-bg: rgb(253 246 227 / 90%);
+  --cst-index-mask: var(--cst-bg);
+  --cst-shadow: #586e75;
+  --cst-index-complete: #18649a;
+  --cst-index-review: #9a2562;
+  --cst-index-block: #a12d26;
+  --cst-index-question: #785900;
+  --cst-st-ask: var(--cst-index-question);
+  --cst-st-block: var(--cst-index-block);
+  --cst-st-review: #00695f;
+  --cst-st-queue: #554695;
+  --cst-st-run: #4d6200;
+  --cst-st-draft: var(--cst-ink-3);
+  --cst-running: var(--cst-st-run);
+  --cst-completed: var(--cst-index-complete);
+  --cst-error: var(--cst-st-block);
+}
+
+html[data-solarized-light] {
+  --background: var(--cst-bg);
+  --foreground: var(--cst-ink);
+  --card: var(--cst-chrome-solid);
+  --card-foreground: var(--cst-ink);
+  --popover: var(--cst-bg);
+  --popover-foreground: var(--cst-ink);
+  --primary: var(--cst-ink);
+  --primary-foreground: var(--cst-bg);
+  --secondary: var(--cst-chrome-solid);
+  --secondary-foreground: var(--cst-ink);
+  --muted: var(--cst-chrome-solid);
+  --muted-foreground: var(--cst-ink-3);
+  --accent: var(--cst-surface-2);
+  --accent-foreground: var(--cst-ink);
+  --border: var(--cst-rule);
+  --input: var(--cst-rule);
+  --ring: var(--cst-accent);
+  --info: var(--cst-accent);
+  --success: #4d6200;
+  --warning: #785900;
+  --destructive: #a12d26;
+  --lg-wallpaper-plain: var(--cst-bg);
+  --lg-bokeh-c1: rgb(253 246 227 / 75%);
+  --lg-bokeh-c2: rgb(238 232 213 / 35%);
+  --lg-tint: rgb(253 246 227 / 75%);
+  --lg-tint-deep: rgb(253 246 227 / 92%);
+  --lg-card: var(--lg-tint-deep);
+  --lg-chat-panel: var(--lg-tint-deep);
+  --lg-line: var(--cst-rule);
+  --persistent-session-paper: var(--cst-bg);
+  --persistent-session-panel: var(--cst-chrome-solid);
+  --persistent-session-line: var(--cst-rule);
+}
+
+html[data-solarized-light][data-design="index"] {
+  --background: var(--cst-bg);
+  --popover: var(--cst-bg);
+  --primary-foreground: var(--cst-bg);
+}

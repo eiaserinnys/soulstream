@@ -3,7 +3,7 @@ import { isRecord } from "@soulstream/wire-schema/json-record";
 import { normalizeEmailText, timestampTextOrNull } from "../http/input_helpers.js";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+$/;
-const ALLOWED_APPEARANCES = new Set(["system", "light", "dark"]);
+const ALLOWED_APPEARANCES = new Set(["system", "light", "dark", "solarized-light"]);
 const ALLOWED_WALLPAPER_MODES = new Set(["bokeh", "metal", "photo", "plain"]);
 const ALLOWED_CHAT_FONT_SIZES = new Set([14, 15, 16, 17, 18]);
 
@@ -26,7 +26,7 @@ const GLASS_NUMERIC_LIMITS = {
 
 export type NormalizedUserPreferences = {
   language?: "ko" | "en" | "ja" | "zh-Hans";
-  appearance: "system" | "light" | "dark";
+  appearance: "system" | "light" | "dark" | "solarized-light";
   chatFontSize: 14 | 15 | 16 | 17 | 18;
   wallpaper: {
     mode: "bokeh" | "metal" | "photo" | "plain";

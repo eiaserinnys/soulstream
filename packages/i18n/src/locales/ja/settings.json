@@ -161,6 +161,13 @@
     "moonlit-sea": "月夜の海",
     "milky-way": "天の川"
   },
+  "theme": {
+    "label": "テーマ",
+    "system": "システム",
+    "light": "ライト",
+    "dark": "ダーク",
+    "solarized-light": "Solarized Light"
+  },
   "startScreen": "最初の画面",
   "startScreenBoard": "カードボード",
   "startScreenPas": "PAS",

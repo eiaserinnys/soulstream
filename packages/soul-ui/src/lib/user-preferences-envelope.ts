@@ -1,4 +1,5 @@
-export type Appearance = "system" | "light" | "dark";
+export const APPEARANCES = ["system", "light", "dark", "solarized-light"] as const;
+export type Appearance = (typeof APPEARANCES)[number];
 
 export interface UserPreferencesResponse<T> {
   email: string;
@@ -9,7 +10,7 @@ export interface UserPreferencesResponse<T> {
 }
 
 export function normalizeAppearance(value: unknown): Appearance {
-  return value === "system" || value === "light" || value === "dark" ? value : "system";
+  return APPEARANCES.find(appearance => appearance === value) ?? "system";
 }
 
 export function normalizeUserPreferencesResponse<T>(

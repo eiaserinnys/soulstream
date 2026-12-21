@@ -161,6 +161,13 @@
     "moonlit-sea": "月光下的海",
     "milky-way": "银河"
   },
+  "theme": {
+    "label": "主题",
+    "system": "跟随系统",
+    "light": "浅色",
+    "dark": "深色",
+    "solarized-light": "Solarized Light"
+  },
   "startScreen": "首屏",
   "startScreenBoard": "卡片看板",
   "startScreenPas": "PAS",

@@ -18,6 +18,7 @@ describe('AppAppearanceSync', () => {
   test.each([
     ['dark', 'dark'],
     ['light', 'light'],
+    ['solarized-light', 'light'],
     ['system', 'unspecified'],
   ] as const)('iOS에서 appearance %s는 %s로 동기화한다', (appearance, expected) => {
     useSettingsStore.setState({ appearance });
