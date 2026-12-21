@@ -94,13 +94,13 @@ it("warns before saving host access", async () => {
   const toggle = document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="호스트·지식 접근 허용"]')!;
   expect(toggle.getAttribute("aria-checked")).toBe("false");
   const warning = "에이전트 샌드박스가 도입되기 전에 이 설정을 켜면 이 에이전트를 실행하는 멤버가 샌드박스 밖의 노드 파일과 셸에 접근할 수 있습니다. 이를 통해 Haniel과 설치된 시스템 전체에도 접근할 수 있습니다. 이 권한은 관리자에게만 주세요. 멤버가 쓰는 에이전트에서 이 설정을 켜지 말고, 권한이 필요한 사람을 관리자로 지정해 주세요.";
-  expect(toggle.nextElementSibling?.textContent).toBe(warning);
-  expect(toggle.nextElementSibling?.hasAttribute("role")).toBe(false);
+  expect(toggle.closest(".agent-form-control")?.querySelector("p")?.textContent).toBe(warning);
+  expect(toggle.closest(".agent-form-control")?.querySelector("p")?.hasAttribute("role")).toBe(false);
   toggle.click();
   await settle();
   expect(toggle.getAttribute("aria-checked")).toBe("true");
-  expect(toggle.nextElementSibling?.textContent).toBe(warning);
-  expect(toggle.nextElementSibling?.getAttribute("role")).toBe("alert");
+  expect(toggle.closest(".agent-form-control")?.querySelector("p")?.textContent).toBe(warning);
+  expect(toggle.closest(".agent-form-control")?.querySelector("p")?.getAttribute("role")).toBe("alert");
   await save();
   expect(writes[0]).toMatchObject({ allow_host_and_knowledge: true });
 });
