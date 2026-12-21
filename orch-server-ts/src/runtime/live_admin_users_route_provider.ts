@@ -90,23 +90,7 @@ export function createLiveAdminUsersRepository(
       return adminUserFromRow(rows[0]);
     },
     async deleteUser(email) {
-      try {
-        const rows = await (await options.sqlResolver.resolveSql())`
-          DELETE FROM users
-          WHERE email = ${normalizeEmailOrEmpty(email)}
-          RETURNING email
-        `;
-        if (rows[0] === undefined) throw userNotFoundError();
-      } catch (error) {
-        if (postgresErrorCode(error) === "23503") {
-          throw new AdminUsersRouteError(
-            "USER_IN_USE",
-            "This user is still referenced by existing records. Disable the user instead.",
-            409,
-          );
-        }
-        throw error;
-      }
+      await deleteAccount(await options.sqlResolver.resolveSql() as unknown as SqlClient, email);
     },
     async canRemoveAdmin(email) {
       const rows = await (await options.sqlResolver.resolveSql())`
@@ -172,13 +156,41 @@ export function createIdentityAwareAdminUsersRepository(options: CreateLiveAdmin
       return user ? await withState(user) : null;
     },
     async listUsers() { return await Promise.all((await base.listUsers()).map(withState)); },
+    async deleteUser(email) {
+      const sql = await options.sqlResolver.resolveSql() as unknown as SqlClient;
+      await sql.begin(async tx => {
+        const id = await deleteAccount(tx, email);
+        await revokeAccount(tx, id);
+      });
+    },
     async updateUser(email, update) {
-      const { disabled, ...other } = update;
-      const user = await base.updateUser(email, other);
-      if (disabled !== undefined) {
-        await (await options.sqlResolver.resolveSql())`UPDATE users SET disabled = ${disabled} WHERE email = ${normalizeEmailOrEmpty(email)}`;
-      }
-      return await withState(user);
+      const sql = await options.sqlResolver.resolveSql() as unknown as SqlClient;
+      return sql.begin(async tx => {
+        const [previous] = await tx`
+          SELECT id, is_admin FROM users WHERE email = ${normalizeEmailOrEmpty(email)} FOR UPDATE
+        `;
+        if (!previous) throw userNotFoundError();
+        const [row] = await tx`
+          UPDATE users SET
+            disabled = COALESCE(${update.disabled ?? null}, disabled),
+            is_admin = COALESCE(${update.isAdmin === undefined ? null : update.isAdmin === true}, is_admin),
+            display_name = CASE WHEN ${update.displayName !== undefined}
+              THEN ${cleanDisplayName(update.displayName)} ELSE display_name END
+          WHERE id = ${previous.id}
+          RETURNING *
+        `;
+        if (!row) throw userNotFoundError();
+        if (row.disabled) await revokeAccount(tx, String(row.id));
+        else if (previous.is_admin && !row.is_admin) {
+          await tx`
+            DELETE FROM oauth_entities
+            WHERE kind IN ('AccessToken', 'RefreshToken', 'AuthorizationCode', 'Grant')
+              AND payload->>'accountId' = ${String(row.id)}
+              AND payload->>'clientId' IN (SELECT client_id FROM oidc_clients)
+          `;
+        }
+        return { ...adminUserFromRow(row), disabled: row.disabled === true };
+      });
     },
     async canRemoveAdmin(email) {
       const rows = await (await options.sqlResolver.resolveSql())`SELECT COUNT(*) AS count FROM users WHERE is_admin = TRUE AND disabled = FALSE AND email <> ${normalizeEmailOrEmpty(email)}`;
@@ -223,4 +235,37 @@ function numberValue(value: unknown): number {
 
 function userNotFoundError(): AdminUsersRouteError {
   return new AdminUsersRouteError("USER_NOT_FOUND", "User not found", 404);
+}
+
+async function deleteAccount(sql: SqlClient | import("postgres").TransactionSql<any>, email: string) {
+  try {
+    const rows = await sql`
+      DELETE FROM users
+      WHERE email = ${normalizeEmailOrEmpty(email)}
+      RETURNING email, id
+    `;
+    if (rows[0] === undefined) throw userNotFoundError();
+    return String(rows[0].id);
+  } catch (error) {
+    if (postgresErrorCode(error) === "23503") {
+      throw new AdminUsersRouteError(
+        "USER_IN_USE",
+        "This user is still referenced by existing records. Disable the user instead.",
+        409,
+      );
+    }
+    throw error;
+  }
+}
+
+async function revokeAccount(tx: import("postgres").TransactionSql<any>, id: string) {
+  await tx`
+    DELETE FROM oauth_entities WHERE
+      (kind IN ('AccessToken', 'RefreshToken', 'AuthorizationCode', 'Grant', 'Session')
+        AND payload->>'accountId' = ${id})
+      OR (kind = 'Interaction' AND ${id} IN (
+        payload#>>'{session,accountId}', payload#>>'{lastSubmission,login,accountId}',
+        payload#>>'{result,login,accountId}'
+      ))
+  `;
 }
