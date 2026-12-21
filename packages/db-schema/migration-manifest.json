@@ -112,6 +112,10 @@
     {
       "id": "028_card_review_session.sql",
       "sha256": "42c0cec0b7ef0a5338e9b4975f9d19d8393bfef5b71c24eb027cd379ea0b0661"
+    },
+    {
+      "id": "029_oidc_clients.sql",
+      "sha256": "e197a7acea331c13e802f9d1c10072d4b7957d12d175b281b91b12f7474dca0f"
     }
   ]
 }
