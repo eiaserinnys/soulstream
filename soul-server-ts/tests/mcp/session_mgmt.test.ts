@@ -1176,6 +1176,64 @@ describe("agent profile backend boundary", () => {
     );
   });
 
+  function mockCallerSessionCard(
+    runtime: ReturnType<typeof makeRuntime>,
+    cardId: string | null,
+  ): void {
+    vi.mocked(runtime.db.getSession).mockImplementation(async (sessionId) =>
+      sessionId === "caller-sess-1"
+        ? ({ folder_id: "caller-folder", card_id: cardId } as unknown as Awaited<ReturnType<typeof runtime.db.getSession>>)
+        : null,
+    );
+  }
+
+  it("create_agent_session은 card_id를 생략하면 부른 세션의 카드를 상속한다", async () => {
+    const runtime = makeRuntime(queuedIntervention);
+    mockCallerSessionCard(runtime, "card-A");
+    const client = await createClient(runtime);
+
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+      caller_session_id: "caller-sess-1",
+    });
+
+    expect(result.isError).not.toBe(true);
+    expect(runtime.createTask).toHaveBeenCalledWith(expect.objectContaining({ cardId: "card-A" }));
+  });
+
+  it("create_agent_session은 명시한 card_id를 부른 세션의 카드보다 우선한다", async () => {
+    const runtime = makeRuntime(queuedIntervention);
+    mockCallerSessionCard(runtime, "card-A");
+    const client = await createClient(runtime);
+
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+      caller_session_id: "caller-sess-1",
+      card_id: "card-B",
+    });
+
+    expect(result.isError).not.toBe(true);
+    expect(runtime.createTask).toHaveBeenCalledWith(expect.objectContaining({ cardId: "card-B" }));
+  });
+
+  it("create_agent_session은 부른 세션에 카드가 없으면 cardId를 null로 만든다", async () => {
+    const runtime = makeRuntime(queuedIntervention);
+    mockCallerSessionCard(runtime, null);
+    const client = await createClient(runtime, {
+      headers: { "x-soulstream-agent-session-id": "caller-sess-1" },
+    });
+
+    const result = await callTool(client, "create_agent_session", {
+      agent_id: "codex-default",
+      prompt: "child work",
+    });
+
+    expect(result.isError).not.toBe(true);
+    expect(runtime.createTask).toHaveBeenCalledWith(expect.objectContaining({ cardId: null }));
+  });
+
   it("reflect_service level=3은 typed runtime snapshot 안에 registry agent 수를 보고", async () => {
     const { client } = await createTwoAgentClient();
 
