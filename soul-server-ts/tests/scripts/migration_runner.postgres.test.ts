@@ -56,6 +56,37 @@ afterEach(async () => {
 });
 
 describe.sequential("versioned migration runner", () => {
+  itWithDatabase("registers confidential OIDC clients on a fresh database", async () => {
+    const url = await startPostgres();
+    const cwd = environmentDirectory(url);
+    const fresh = runWithEnv(MIGRATE, REPOSITORY_ROOT, { HANIEL_SERVICE_CWD: cwd }, "initialize");
+    expect(fresh.status, fresh.stderr || fresh.stdout).toBe(0);
+
+    const sql = postgres(url, { max: 1 });
+    try {
+      const [client] = await sql`
+        INSERT INTO oidc_clients (client_id, name, client_secret, redirect_uris)
+        VALUES ('hub', 'Hub', 'test', ARRAY['https://example.org/callback'])
+        RETURNING *
+      `;
+      expect(client).toEqual({
+        id: expect.any(String), client_id: "hub", name: "Hub", client_secret: "test",
+        redirect_uris: ["https://example.org/callback"], token_endpoint_auth_method: "client_secret_basic",
+        first_party: true, enabled: true, created_at: expect.any(Date), updated_at: expect.any(Date),
+        created_by: null,
+      });
+      await sql`UPDATE oidc_clients SET token_endpoint_auth_method = 'client_secret_post'`;
+      await expect(sql`UPDATE oidc_clients SET token_endpoint_auth_method = 'none'`)
+        .rejects.toMatchObject({ code: "23514" });
+      await expect(sql`
+        INSERT INTO oidc_clients (client_id, name, client_secret, redirect_uris)
+        SELECT client_id, name, client_secret, redirect_uris FROM oidc_clients
+      `).rejects.toMatchObject({ code: "23505" });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }, DATABASE_TEST_TIMEOUT_MS);
+
   itWithDatabase("initializes the statistics checkpoint from the fresh install time", async () => {
     const url = await startPostgres();
     const cwd = environmentDirectory(url);
