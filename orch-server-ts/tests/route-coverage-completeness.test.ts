@@ -20,6 +20,9 @@ const config = parseOrchServerConfig({
 // transports) are public to the HTTP guard. Kept apart from the owners so a
 // true -> false flip in an owner cannot also move its own expectation.
 const SELF_AUTHENTICATED_PUBLIC_ROUTE_KEYS = [
+  "GET /.well-known/openid-configuration",
+  "GET /api/oauth/userinfo",
+  "POST /api/oauth/userinfo",
   "GET /.well-known/oauth-authorization-server",
   "GET /.well-known/oauth-protected-resource",
   "POST /api/oauth/register",

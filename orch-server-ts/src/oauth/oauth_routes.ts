@@ -11,8 +11,12 @@ import { findOAuthUser, oauthScopes, persistOAuthProfile } from "./oauth_access.
 
 const desktopId = "soul-desktop";
 const desktopName = "Soulstream Desktop";
+const identityScopes = ["openid", "profile", "email"];
 const scopeSet = new Set<string>(oauthScopes);
 export const oauthRouteAuthRequirements = {
+  "GET /.well-known/openid-configuration": false,
+  "GET /api/oauth/userinfo": false,
+  "POST /api/oauth/userinfo": false,
   "GET /.well-known/oauth-authorization-server": false,
   "GET /.well-known/oauth-protected-resource": false,
   "POST /api/oauth/desktop/ticket": false,
@@ -38,6 +42,21 @@ export type OAuthRouteOptions = {
 };
 
 function validateClient(_ctx: unknown, _key: string, _value: unknown, metadata: Record<string, unknown>) {
+  if (_ctx === undefined && metadata.soulstream_client_kind === "admin_web") {
+    if (metadata.application_type !== "web" ||
+        !["client_secret_basic", "client_secret_post"].includes(String(metadata.token_endpoint_auth_method)) ||
+        !Array.isArray(metadata.redirect_uris) || !metadata.redirect_uris.length ||
+        !metadata.redirect_uris.every(uri => typeof uri === "string" && uri.startsWith("https://") && !uri.includes("*")) ||
+        metadata.scope !== identityScopes.join(" ")) {
+      throw new errors.InvalidClientMetadata("invalid registered web client");
+    }
+    return;
+  }
+  if (metadata.soulstream_client_kind !== undefined || metadata.soulstream_first_party !== undefined ||
+      !Array.isArray(metadata.grant_types) ||
+      metadata.grant_types.some(type => !["authorization_code", "refresh_token"].includes(type))) {
+    throw new errors.InvalidClientMetadata("unsupported client metadata or grant");
+  }
   if (metadata.application_type !== "native" || metadata.token_endpoint_auth_method !== "none") {
     throw new errors.InvalidClientMetadata("only public native clients are supported");
   }
@@ -90,7 +109,8 @@ export function registerOAuthRoutes(app: FastifyInstance, options: OAuthRouteOpt
     });
     scoped.use((req, res, next) => {
       const path = (req.url ?? "").split("?", 1)[0]!;
-      if (path === "/.well-known/oauth-authorization-server" ||
+      if (path === "/.well-known/openid-configuration" || path === "/api/oauth/userinfo" ||
+          path === "/.well-known/oauth-authorization-server" ||
           path === "/api/oauth/register" || path === "/api/oauth/token" ||
           path === "/api/oauth/revoke" || path === "/api/oauth/jwks" ||
           path === "/api/oauth/authorize" || path.startsWith("/api/oauth/authorize/")) {
@@ -102,6 +122,9 @@ export function registerOAuthRoutes(app: FastifyInstance, options: OAuthRouteOpt
       next();
     });
     const handled = async () => ({ detail: "OAuth handler unavailable" });
+    scoped.get("/.well-known/openid-configuration", handled);
+    scoped.get("/api/oauth/userinfo", handled);
+    scoped.post("/api/oauth/userinfo", handled);
     scoped.get("/.well-known/oauth-authorization-server", handled);
     scoped.get("/.well-known/oauth-protected-resource", async () => ({ resource: options.issuer, authorization_servers: [options.issuer], scopes_supported: oauthScopes, bearer_methods_supported: ["header"] }));
     scoped.post("/api/oauth/register", handled);
@@ -243,6 +266,9 @@ async function interactionConsentView(
   }
   const requestedScopes = typeof details.params.scope === "string" ? details.params.scope.split(" ") : [];
   const permissions = [
+    ...(requestedScopes.includes("openid") ? ["사용자 ID와 관리자 여부"] : []),
+    ...(requestedScopes.includes("profile") ? ["표시 이름"] : []),
+    ...(requestedScopes.includes("email") ? ["이메일 주소"] : []),
     ...(clientId === desktopId ? ["Desktop dashboard sign-in"] : []),
     ...(requestedScopes.includes("conversations") ? ["작업 대화"] : []),
     ...(requestedScopes.includes("cards:read") || requestedScopes.includes("folders:read") ? ["카드와 폴더 읽기"] : []),
@@ -372,8 +398,23 @@ async function initializeProvider(options: OAuthRouteOptions): Promise<Provider>
       token_endpoint_auth_method: "none", redirect_uris: ["http://127.0.0.1/callback"],
       grant_types: ["authorization_code"], response_types: ["code"], scope: "desktop",
     }],
-    scopes: [...oauthScopes, "desktop"],
-    clientAuthMethods: ["none"],
+    scopes: [...oauthScopes, "desktop", ...identityScopes],
+    clientAuthMethods: ["none", "client_secret_basic", "client_secret_post"],
+    claims: { openid: ["sub", "uid", "is_admin"], profile: ["name"], email: ["email"] },
+    conformIdTokenClaims: false,
+    async loadExistingGrant(ctx) {
+      const { client, session, result } = ctx.oidc;
+      if (!client || !session) return undefined;
+      const grantId = result?.consent?.grantId || session.grantIdFor(client.clientId);
+      const existing = grantId && await ctx.oidc.provider.Grant.find(grantId);
+      if (existing) return existing;
+      if (!session.accountId || client.soulstream_client_kind !== "admin_web" ||
+          client.soulstream_first_party !== true) return undefined;
+      const grant = new ctx.oidc.provider.Grant({ accountId: session.accountId, clientId: client.clientId });
+      grant.addOIDCScope(identityScopes.filter(scope => ctx.oidc.requestParamScopes.has(scope)).join(" "));
+      await grant.save();
+      return grant;
+    },
     clientDefaults: { application_type: "native", token_endpoint_auth_method: "none" },
     responseTypes: ["code"],
     allowOmittingSingleRegisteredRedirectUri: false,
@@ -381,20 +422,27 @@ async function initializeProvider(options: OAuthRouteOptions): Promise<Provider>
     ttl: { AuthorizationCode: 300, AccessToken: 3600, RefreshToken: 30 * 24 * 60 * 60, Grant: 365 * 24 * 60 * 60 },
     rotateRefreshToken: true,
     expiresWithSession: () => false,
-    issueRefreshToken: (_ctx, client) => client.applicationType === "native" && client.clientAuthMethod === "none" && client.grantTypeAllowed("refresh_token"),
+    issueRefreshToken: (_ctx, client) => (client.soulstream_client_kind === "admin_web" ||
+      (client.applicationType === "native" && client.clientAuthMethod === "none")) && client.grantTypeAllowed("refresh_token"),
     findAccount: async (_ctx, accountId) => {
-      if (!await findOAuthUser(options.sql, accountId)) return undefined;
-      return { accountId, async claims() { return { sub: accountId }; } };
+      const user = await findOAuthUser(options.sql, accountId);
+      if (!user) return undefined;
+      return { accountId, async claims() {
+        return { sub: user.id, uid: user.id, email: user.email,
+          name: user.display_name ?? user.email, is_admin: user.is_admin === true };
+      } };
     },
     features: { devInteractions: { enabled: false }, registration: { enabled: true, issueRegistrationAccessToken: false }, revocation: { enabled: true } },
-    routes: { authorization: "/api/oauth/authorize", token: "/api/oauth/token", registration: "/api/oauth/register", revocation: "/api/oauth/revoke", jwks: "/api/oauth/jwks" },
+    routes: { userinfo: "/api/oauth/userinfo", authorization: "/api/oauth/authorize", token: "/api/oauth/token", registration: "/api/oauth/register", revocation: "/api/oauth/revoke", jwks: "/api/oauth/jwks" },
     interactions: { url: (_ctx, interaction) => `/api/oauth/interaction/${interaction.uid}` },
-    extraClientMetadata: { properties: ["soulstream_policy"], validator: validateClient },
+    extraClientMetadata: { properties: ["soulstream_policy", "soulstream_client_kind", "soulstream_first_party"], validator: validateClient },
   });
   provider.proxy = true;
-  // OIDC requires an internal openid scope; this server advertises only its OAuth scopes.
   provider.use(async (ctx, next) => {
     await next();
+    if (ctx.path === "/.well-known/openid-configuration" && ctx.status === 200 && ctx.body) {
+      (ctx.body as Record<string, unknown>).scopes_supported = identityScopes;
+    }
     if (ctx.path === "/.well-known/oauth-authorization-server" && ctx.status === 200 && typeof ctx.body === "object" && ctx.body !== null) {
       (ctx.body as Record<string, unknown>).scopes_supported = [...oauthScopes];
     }

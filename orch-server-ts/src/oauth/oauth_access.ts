@@ -46,8 +46,8 @@ type OAuthProfilePayload = {
 export type OAuthAccessTokenResolver = (token: string) => Promise<OAuthResourceAccess | null>;
 
 export async function findOAuthUser(sql: SqlClient, accountId: string) {
-  const [user] = await sql<{ id: string; email: string }[]>`
-    SELECT id, lower(email) AS email FROM users WHERE id::text = ${accountId} AND NOT disabled
+  const [user] = await sql<{ id: string; email: string; display_name: string | null; is_admin: boolean }[]>`
+    SELECT id, lower(email) AS email, display_name, is_admin FROM users WHERE id::text = ${accountId} AND NOT disabled
   `;
   return user;
 }
@@ -74,6 +74,7 @@ export function createOAuthAccessTokenResolver(
     const scopes = typeof rawToken.scope === "string"
       ? rawToken.scope.split(" ").filter((scope): scope is OAuthScope => oauthScopes.includes(scope as OAuthScope))
       : [];
+    if (!scopes.length) return null;
     return {
       email,
       displayName: typeof rawProfile?.name === "string" && rawProfile.name.length > 0
