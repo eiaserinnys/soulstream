@@ -30,7 +30,6 @@ export function createUserEmailRepository(resolver: LiveDbSqlResolver) {
         await tx`UPDATE conversation_bindings SET account_id = ${email} WHERE account_id = ${oldEmail}`;
         await tx`UPDATE file_assets SET owner_key = ${email} WHERE owner_kind = 'user_email' AND owner_key = ${oldEmail}`;
         await tx`UPDATE folder_operations SET actor_user_id = ${email} WHERE actor_user_id = ${oldEmail}`;
-        await tx`UPDATE oauth_entities SET payload = jsonb_set(payload, '{accountId}', to_jsonb(${email}::text)) WHERE payload->>'accountId' = ${oldEmail}`;
         await tx`UPDATE oauth_entities SET id = ${email}, payload = jsonb_set(payload, '{email}', to_jsonb(${email}::text)) WHERE kind = 'OAuthProfile' AND id = ${oldEmail}`;
         await tx`INSERT INTO user_email_aliases (email, user_id) VALUES (${oldEmail}, ${userId})`;
         return email;

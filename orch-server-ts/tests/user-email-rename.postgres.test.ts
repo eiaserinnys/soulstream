@@ -43,7 +43,7 @@ describe("email rename ownership", () => {
     await db.sql`INSERT INTO file_assets (id, storage_key, owner_kind, owner_key, original_name, mime_type, byte_size) VALUES ('asset', 'key', 'user_email', 'owner@local', 'file', 'text/plain', 1)`;
     await db.sql`INSERT INTO folders (id, name) VALUES ('folder', 'Folder')`;
     await db.sql`INSERT INTO folder_operations (id, folder_id, target_kind, target_id, operation_type, actor_kind, actor_user_id) VALUES ('op', 'folder', 'folder', 'folder', 'test', 'user', 'owner@local')`;
-    await db.sql`INSERT INTO oauth_entities (kind, id, payload) VALUES ('AccessToken', 'token', '{"accountId":"owner@local","clientId":"client","scope":"conversations"}'), ('Client', 'client', '{"client_name":"Client"}'), ('OAuthProfile', 'owner@local', '{"email":"owner@local","name":"Owner"}')`;
+    await db.sql`INSERT INTO oauth_entities (kind, id, payload) VALUES ('AccessToken', 'token', ${db.sql.json({ accountId: id, clientId: "client", scope: "conversations" })}), ('Client', 'client', '{"client_name":"Client"}'), ('OAuthProfile', 'owner@local', '{"email":"owner@local","name":"Owner"}')`;
     const jwt = createLiveAuthJwtHelper({ configProvider: configWith({ jwt_secret: 'secret' }), resolveUserId: async () => id, resolveUserEmail: async userId => {
       const rows = await db.sql`SELECT email FROM users WHERE id = ${userId} AND disabled = false`;
       return rows[0] ? String(rows[0].email) : null;
@@ -74,7 +74,7 @@ describe("email rename ownership", () => {
     expect((await db.sql`SELECT account_id FROM conversation_bindings`)[0]?.account_id).toBe('first@example.com');
     expect((await db.sql`SELECT owner_key FROM file_assets WHERE id = 'asset'`)[0]?.owner_key).toBe('first@example.com');
     expect((await db.sql`SELECT actor_user_id FROM folder_operations WHERE id = 'op'`)[0]?.actor_user_id).toBe('first@example.com');
-    expect((await db.sql`SELECT payload->>'accountId' AS email FROM oauth_entities WHERE kind = 'AccessToken'`)[0]?.email).toBe('first@example.com');
+    expect((await db.sql`SELECT payload->>'accountId' AS account_id FROM oauth_entities WHERE kind = 'AccessToken'`)[0]?.account_id).toBe(id);
     expect((await db.sql`SELECT id, payload->>'email' AS email FROM oauth_entities WHERE kind = 'OAuthProfile'`)[0]).toMatchObject({ id: 'first@example.com', email: 'first@example.com' });
     expect(await createOAuthAccessTokenResolver(db.sql as never)('token')).toMatchObject({ email: 'first@example.com', displayName: 'Owner', scopes: ['conversations'] });
     expect((await jwt.verifyToken(token))?.email).toBe('first@example.com');

@@ -1,3 +1,4 @@
+import { createUserEmailRepository } from "../../src/auth/user_email_repository.js";
 import { createHash, createSign, generateKeyPairSync } from "node:crypto";
 import { customFetch } from "openid-client";
 import { request as httpRequest } from "node:http";
@@ -25,6 +26,7 @@ import { waitForPostgres } from "../persistent-session-settings-world.js";
 const verifier = "v".repeat(43);
 const challenge = createHash("sha256").update(verifier).digest("base64url");
 const account = "director@example.test";
+let accountId: string;
 let sql: ReturnType<typeof postgres>;
 let app: ReturnType<typeof Fastify>;
 let issuer: string;
@@ -45,7 +47,7 @@ async function start() {
   app = Fastify();
   await registerOAuthRoutes(app, {
     issuer, sql,
-    interaction: (provider, req, res) => finishOAuthInteraction(provider, req, res, account),
+    interaction: (provider, req, res) => finishOAuthInteraction(provider, req, res, accountId),
   });
   await app.listen({ host: "127.0.0.1", port: Number(new URL(issuer).port) });
 }
@@ -301,6 +303,7 @@ beforeAll(async () => {
   await sql.unsafe(`CREATE SCHEMA ${schema}`);
   schemaCreated = true;
   await installCurrentSchema(sql);
+  accountId = (await sql`INSERT INTO users(email) VALUES (${account}) RETURNING id`)[0]!.id;
   issuer = `http://127.0.0.1:${await freePort()}`;
   await start();
 }, 60_000);
@@ -455,6 +458,71 @@ describe("OAuth dashboard login, consent, and scoped resource access", () => {
     issuer = `http://127.0.0.1:${await freePort()}`;
     dependencies = await startDashboardOAuthServer(state);
   });
+  it("upgrades native credentials once and resumes the open consent interaction", async () => {
+    const clientId = (await register()).data.client_id!;
+    const pending = await loginThroughOidc(clientId);
+    const approve = async (flow: typeof pending, csrf: string) => {
+      const response = await fetchWithCookies(flow.interactionPath, flow.cookies, {
+        method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ action: "allow", csrf }),
+      });
+      const callback = await followInteractionRedirects(response, flow.cookies);
+      return codeToken(clientId, callback.searchParams.get("code")!, "http://127.0.0.1:10002/callback");
+    };
+    const first = await loginThroughOidc(clientId);
+    const issued = await approve(first, String(first.view?.csrf));
+    expect(issued.response.status).toBe(200);
+    await app.close();
+    // Reproduce the old provider's payloads without changing cookies, grants or token IDs.
+    const legacyEmail = account.toUpperCase();
+    const deletedEmail = "deleted-oauth-user@example.test";
+    await sql`INSERT INTO oauth_entities (kind, id, payload)
+      VALUES ('RefreshToken', 'deleted-user-token', jsonb_build_object('accountId', ${deletedEmail}::text))`;
+    const legacy = await sql`UPDATE oauth_entities SET payload = jsonb_set(payload,
+      CASE WHEN kind = 'Interaction' THEN '{session,accountId}' ELSE '{accountId}' END::text[],
+      to_jsonb(${legacyEmail}::text))
+      WHERE payload->>'accountId' = ${accountId} OR payload#>>'{session,accountId}' = ${accountId}
+      RETURNING kind, id`;
+    expect(legacy.map(row => row.kind)).toEqual(expect.arrayContaining([
+      "AccessToken", "RefreshToken", "Grant", "Session", "Interaction",
+    ]));
+    const submissions = await sql`UPDATE oauth_entities
+      SET payload = jsonb_set(payload, '{lastSubmission,login,accountId}', to_jsonb(${legacyEmail}::text))
+      WHERE kind = 'Interaction' AND payload#>>'{lastSubmission,login,accountId}' = ${accountId}
+      RETURNING id`;
+    expect(submissions.length).toBeGreaterThan(0);
+    // Between submitting login and resuming it, the provider stores login in result.
+    await sql`INSERT INTO oauth_entities (kind, id, payload)
+      SELECT kind, 'submitted-login', (payload - 'lastSubmission') ||
+        jsonb_build_object('result', payload->'lastSubmission')
+      FROM oauth_entities WHERE kind = 'Interaction' AND id = ${submissions[0]!.id}`;
+    const snapshot = async () => sql`SELECT kind,id,payload,xmin::text AS version FROM oauth_entities
+      WHERE kind IN ('AccessToken','RefreshToken','Grant','Session','Interaction','AuthorizationCode') ORDER BY kind,id`;
+    dependencies = await startDashboardOAuthServer(state);
+    const migrated = await snapshot();
+    for (const { kind, id } of legacy) {
+      const payload = migrated.find(row => row.kind === kind && row.id === id)!.payload;
+      expect(kind === "Interaction" ? payload.session.accountId : payload.accountId).toBe(accountId);
+    }
+    for (const { id } of submissions) {
+      expect(migrated.find(row => row.kind === "Interaction" && row.id === id)!.payload.lastSubmission.login.accountId).toBe(accountId);
+    }
+    expect(migrated.find(row => row.id === "submitted-login")!.payload.result.login.accountId).toBe(accountId);
+    expect(migrated.some(row => row.id === "deleted-user-token")).toBe(false);
+    await app.close();
+    await sql`INSERT INTO users(email) VALUES (${deletedEmail})`;
+    dependencies = await startDashboardOAuthServer(state);
+    expect(await snapshot()).toEqual(migrated);
+    expect((await refresh(clientId, String(issued.data.refresh_token))).response.status).toBe(200);
+    const get = await fetchWithCookies(pending.interactionPath, pending.cookies, { headers: { accept: "application/json" } });
+    expect(get.status).toBe(200);
+    const view = await get.json() as { email: string; csrf: string };
+    expect(view.email).toBe(account);
+    const completed = await approve(pending, view.csrf);
+    expect(completed.response.status).toBe(200);
+    expect(await createOAuthAccessTokenResolver(sql)(String(completed.data.access_token))).toMatchObject({ email: account });
+  });
+
 
   it("rejects desktop handoff requests without the required credentials", async () => {
     const issue = await fetch(issuer + "/api/oauth/desktop/ticket", { method: "POST" });
@@ -675,5 +743,39 @@ describe("OAuth dashboard login, consent, and scoped resource access", () => {
     expect(token.response.status).toBe(200);
     const resolveOAuthToken = createOAuthAccessTokenResolver(sql, dependencies.authorizeUser);
     expect(await resolveOAuthToken(token.data.access_token as string)).toMatchObject({ scopes: ["usage:read"] });
+  });
+});
+
+describe("native OAuth account lifecycle", () => {
+  beforeAll(async () => {
+    await app.close();
+    await start();
+  });
+
+  async function issue() {
+    const id = (await register()).data.client_id!;
+    const auth = await authorize(id);
+    const { data } = await codeToken(id, auth.code, auth.redirect);
+    return { id, access: String(data.access_token), refreshToken: String(data.refresh_token) };
+  }
+
+  it("resolves old and refreshed tokens to the renamed user", async () => {
+    const token = await issue();
+    const email = "renamed@example.test";
+    await createUserEmailRepository({ resolveSql: async () => sql as never, close: async () => {} }).rename(accountId, email);
+    const resolve = createOAuthAccessTokenResolver(sql);
+    expect(await resolve(token.access)).toMatchObject({ email });
+    const next = await refresh(token.id, token.refreshToken);
+    expect(next.response.status).toBe(200);
+    expect(await resolve(String(next.data.access_token))).toMatchObject({ email });
+  });
+
+  it("rejects both tokens when the user is disabled", async () => {
+    const token = await issue();
+    const resolve = createOAuthAccessTokenResolver(sql);
+    expect(await resolve(token.access)).toBeTruthy();
+    await sql`UPDATE users SET disabled = true WHERE id = ${accountId}`;
+    expect(await resolve(token.access)).toBeNull();
+    expect((await refresh(token.id, token.refreshToken)).response.status).toBe(400);
   });
 });

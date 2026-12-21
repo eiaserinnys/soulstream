@@ -45,6 +45,13 @@ type OAuthProfilePayload = {
 
 export type OAuthAccessTokenResolver = (token: string) => Promise<OAuthResourceAccess | null>;
 
+export async function findOAuthUser(sql: SqlClient, accountId: string) {
+  const [user] = await sql<{ id: string; email: string }[]>`
+    SELECT id, lower(email) AS email FROM users WHERE id::text = ${accountId} AND NOT disabled
+  `;
+  return user;
+}
+
 /** Resolves an opaque bearer through the same adapter used by oidc-provider. */
 export function createOAuthAccessTokenResolver(
   sql: SqlClient,
@@ -57,7 +64,9 @@ export function createOAuthAccessTokenResolver(
     if (token.length === 0 || token.length > 500) return null;
     const rawToken = await tokens.find(token) as OAuthAccessTokenPayload | undefined;
     if (typeof rawToken?.accountId !== "string" || typeof rawToken.clientId !== "string") return null;
-    const email = rawToken.accountId;
+    const user = await findOAuthUser(sql, rawToken.accountId);
+    if (!user) return null;
+    const { email } = user;
     if (authorizeUser && await authorizeUser({ email })) return null;
     const rawClient = await clients.find(rawToken.clientId) as OAuthClientPayload | undefined;
     if (rawClient === undefined || typeof rawClient.client_name !== "string" || rawClient.client_name.length === 0) return null;

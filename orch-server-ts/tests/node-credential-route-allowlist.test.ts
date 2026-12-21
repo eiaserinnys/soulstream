@@ -237,7 +237,7 @@ function createRouteInventoryApp() {
   const inert = {} as Record<string, unknown>;
   return createApp({
     config,
-    oauthRoutes: { issuer: "https://dashboard.example.test", sql: inert as never },
+    oauthRoutes: { issuer: "https://dashboard.example.test", sql: { begin: async () => {} } as never },
     agentProfileRoutes: inert,
     modelCatalogRoutes: inert as never,
     sessionIsolationRoutes: inert as never,

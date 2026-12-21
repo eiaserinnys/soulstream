@@ -7,7 +7,7 @@ import { errors, Provider, type Configuration } from "oidc-provider";
 import { AUTH_COOKIE_NAME, registerDesktopHandoff, type AuthRouteOptions } from "../auth/auth_routes.js";
 import type { SqlClient } from "../control_plane/control_plane_types.js";
 import { oauthAdapter } from "./oauth_adapter.js";
-import { oauthScopes, persistOAuthProfile } from "./oauth_access.js";
+import { findOAuthUser, oauthScopes, persistOAuthProfile } from "./oauth_access.js";
 
 const desktopId = "soul-desktop";
 const desktopName = "Soulstream Desktop";
@@ -66,21 +66,18 @@ function loopbackCallback(value: unknown): boolean {
 }
 
 export function registerOAuthRoutes(app: FastifyInstance, options: OAuthRouteOptions): void {
-  let pending: Promise<Provider> | undefined;
-  const getProvider = () => pending ??= createProvider(options).catch(error => {
-    pending = undefined;
-    throw error;
-  });
   app.register(async scoped => {
+    const getProvider = await createProvider(options);
     if (options.dashboardAuth) {
       registerDesktopHandoff(scoped, options.dashboardAuth, async token => {
-        const rows = await options.sql<{ email: string }[]>`
+        const rows = await options.sql<{ account_id: string }[]>`
           DELETE FROM oauth_entities WHERE kind = 'AccessToken' AND id = ${token}
             AND payload->>'clientId' = ${desktopId} AND payload->>'scope' = 'desktop'
             AND expires_at > now() AND consumed_at IS NULL
-          RETURNING payload->>'accountId' AS email
+          RETURNING payload->>'accountId' AS account_id
         `;
-        const email = rows[0]?.email;
+        const id = rows[0]?.account_id;
+        const email = id && (await findOAuthUser(options.sql, id))?.email;
         if (!email) return undefined;
         const profile = await oauthAdapter(options.sql)("OAuthProfile").find(email.trim().toLowerCase());
         return { email, name: typeof profile?.name === "string" ? profile.name : email,
@@ -164,10 +161,10 @@ async function handleDashboardInteractionGet(
   const details = await provider.interactionDetails(request.raw, reply.raw) as DashboardInteractionDetails;
   if (details.prompt.name === "login") {
     reply.hijack();
-    await finishOAuthInteraction(provider, request.raw, reply.raw, principal.email);
+    await finishOAuthInteraction(provider, request.raw, reply.raw, principal.id);
     return;
   }
-  if (details.prompt.name !== "consent" || details.session?.accountId !== principal.email) {
+  if (details.prompt.name !== "consent" || details.session?.accountId !== principal.id) {
     return void finishOAuthAccessDenied(provider, request, reply);
   }
 
@@ -200,7 +197,7 @@ async function handleDashboardInteractionPost(
   }
   await persistOAuthProfile(options.sql, principal);
   const details = await provider.interactionDetails(request.raw, reply.raw) as DashboardInteractionDetails;
-  if (details.prompt.name !== "consent" || details.session?.accountId !== principal.email) {
+  if (details.prompt.name !== "consent" || details.session?.accountId !== principal.id) {
     return void finishOAuthAccessDenied(provider, request, reply);
   }
   const action = form.action;
@@ -211,13 +208,13 @@ async function handleDashboardInteractionPost(
     await provider.interactionFinished(request.raw, reply.raw, { error: "access_denied" }, { mergeWithLastSubmission: false });
     return;
   }
-  await finishOAuthInteraction(provider, request.raw, reply.raw, principal.email);
+  await finishOAuthInteraction(provider, request.raw, reply.raw, principal.id);
 }
 
 async function dashboardPrincipal(
   request: FastifyRequest,
   options: OAuthRouteOptions,
-): Promise<{ email: string; name?: string; picture?: string } | null> {
+): Promise<{ id: string; email: string; name?: string; picture?: string } | null> {
   const dashboardAuth = options.dashboardAuth;
   if (!dashboardAuth) return null;
   const authConfig = await dashboardAuth.configProvider.getConfig();
@@ -226,7 +223,12 @@ async function dashboardPrincipal(
   if (!token) return null;
   const payload = await dashboardAuth.jwt.verifyToken(token);
   if (!payload?.email) return null;
-  return { email: payload.email, name: payload.name, picture: payload.picture };
+  const user = payload.uid
+    ? await findOAuthUser(options.sql, payload.uid)
+    : (await options.sql<{ id: string; email: string }[]>`
+        SELECT id, email FROM users WHERE email = ${payload.email.trim().toLowerCase()} AND NOT disabled
+      `)[0];
+  return user ? { ...user, name: payload.name, picture: payload.picture } : null;
 }
 
 async function interactionConsentView(
@@ -312,7 +314,52 @@ function headerValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-async function createProvider(options: OAuthRouteOptions): Promise<Provider> {
+async function createProvider(options: OAuthRouteOptions): Promise<() => Promise<Provider>> {
+  // Bearer and desktop requests can arrive before the first provider endpoint is hit.
+  const accountKinds = ["AccessToken", "RefreshToken", "AuthorizationCode", "Grant", "Session"];
+  const interactionPaths = [
+    ["session", "accountId"],
+    ["lastSubmission", "login", "accountId"],
+    ["result", "login", "accountId"],
+  ];
+  await options.sql.begin(async tx => {
+    for (const { kinds, path } of [
+      { kinds: accountKinds, path: ["accountId"] },
+      ...interactionPaths.map(path => ({ kinds: ["Interaction"], path })),
+    ]) {
+      await tx`
+        WITH accounts AS (
+          SELECT lower(email) AS email, min(id::text) AS id
+          FROM users GROUP BY lower(email) HAVING count(*) = 1
+        )
+        UPDATE oauth_entities AS e
+        SET payload = jsonb_set(e.payload, ${path}::text[], to_jsonb(u.id))
+        FROM accounts AS u
+        WHERE e.kind = ANY(${kinds}::text[])
+          AND lower(e.payload #>> ${path}::text[]) = u.email
+      `;
+    }
+    // UUIDs contain no @. Discard residual email identities before a later
+    // startup can associate them with a newly registered user.
+    await tx`
+      DELETE FROM oauth_entities
+      WHERE (kind = ANY(${accountKinds}::text[]) AND payload->>'accountId' LIKE '%@%')
+        OR (kind = 'Interaction' AND (
+          payload#>>'{session,accountId}' LIKE '%@%'
+          OR payload#>>'{lastSubmission,login,accountId}' LIKE '%@%'
+          OR payload#>>'{result,login,accountId}' LIKE '%@%'
+        ))
+    `;
+  });
+  // Keep signing-key creation lazy and retryable as before.
+  let pending: Promise<Provider> | undefined;
+  return () => pending ??= initializeProvider(options).catch(error => {
+    pending = undefined;
+    throw error;
+  });
+}
+
+async function initializeProvider(options: OAuthRouteOptions): Promise<Provider> {
   const secrets = options.jwks && options.cookieKeys
     ? { jwks: options.jwks, cookieKeys: options.cookieKeys }
     : await getOrCreateOAuthKeys(options.sql);
@@ -335,7 +382,10 @@ async function createProvider(options: OAuthRouteOptions): Promise<Provider> {
     rotateRefreshToken: true,
     expiresWithSession: () => false,
     issueRefreshToken: (_ctx, client) => client.applicationType === "native" && client.clientAuthMethod === "none" && client.grantTypeAllowed("refresh_token"),
-    findAccount: async (_ctx, accountId) => ({ accountId, async claims() { return { sub: accountId }; } }),
+    findAccount: async (_ctx, accountId) => {
+      if (!await findOAuthUser(options.sql, accountId)) return undefined;
+      return { accountId, async claims() { return { sub: accountId }; } };
+    },
     features: { devInteractions: { enabled: false }, registration: { enabled: true, issueRegistrationAccessToken: false }, revocation: { enabled: true } },
     routes: { authorization: "/api/oauth/authorize", token: "/api/oauth/token", registration: "/api/oauth/register", revocation: "/api/oauth/revoke", jwks: "/api/oauth/jwks" },
     interactions: { url: (_ctx, interaction) => `/api/oauth/interaction/${interaction.uid}` },
@@ -366,14 +416,14 @@ async function getOrCreateOAuthKeys(sql: SqlClient): Promise<{ jwks: NonNullable
 }
 
 /** S2 calls this only after authenticating and obtaining consent from the person. */
-export async function finishOAuthInteraction(provider: Provider, req: IncomingMessage, res: ServerResponse, principal: string): Promise<void> {
+export async function finishOAuthInteraction(provider: Provider, req: IncomingMessage, res: ServerResponse, accountId: string): Promise<void> {
   const details = await provider.interactionDetails(req, res);
   if (details.prompt.name === "login") {
-    await provider.interactionFinished(req, res, { login: { accountId: principal } }, { mergeWithLastSubmission: false });
+    await provider.interactionFinished(req, res, { login: { accountId } }, { mergeWithLastSubmission: false });
     return;
   }
-  if (details.prompt.name !== "consent" || details.session?.accountId !== principal) throw new Error("OAuth interaction principal mismatch");
-  const grant = new provider.Grant({ accountId: principal, clientId: String(details.params.client_id) });
+  if (details.prompt.name !== "consent" || details.session?.accountId !== accountId) throw new Error("OAuth interaction principal mismatch");
+  const grant = new provider.Grant({ accountId, clientId: String(details.params.client_id) });
   grant.addOIDCScope(String(details.params.scope ?? ""));
   const grantId = await grant.save();
   await provider.interactionFinished(req, res, { consent: { grantId } }, { mergeWithLastSubmission: true });
