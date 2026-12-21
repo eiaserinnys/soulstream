@@ -112,7 +112,13 @@ export class WorktreeGit {
     let expectedHead: string;
     if (input.mode === "new") {
       const startPoint = input.startPoint
-        ?? (hasOrigin ? "refs/remotes/origin/HEAD" : "HEAD");
+        ?? (hasOrigin ? await this.defaultRemoteRef(repo) : "HEAD");
+      if (!startPoint) {
+        throw new WorktreeGitError(
+          "START_POINT_REQUIRED",
+          "start_point를 지정하세요. 이 리포에는 origin/HEAD, origin/main, origin/master가 없습니다",
+        );
+      }
       expectedHead = (await this.git(
         repo,
         ["rev-parse", "--verify", `${startPoint}^{commit}`],
@@ -490,14 +496,7 @@ export class WorktreeGit {
     const repo = this.resolveRepository(repoId);
     const refs = (await this.git(repo, ["for-each-ref", `--contains=${head}`, "--format=%(refname)", "refs/remotes/origin/"])).stdout.trim();
     const pushed = refs.length > 0;
-    let defaultRef: string | null;
-    try {
-      defaultRef = (await this.git(repo, ["symbolic-ref", "refs/remotes/origin/HEAD"])).stdout.trim();
-    } catch (error) {
-      rethrowProcessTimeout(error);
-      defaultRef = await this.refSha(repo, "refs/remotes/origin/main") ? "refs/remotes/origin/main"
-        : await this.refSha(repo, "refs/remotes/origin/master") ? "refs/remotes/origin/master" : null;
-    }
+    const defaultRef = await this.defaultRemoteRef(repo);
     if (!defaultRef) return { pushed, merged: false };
     try {
       await this.git(repo, ["merge-base", "--is-ancestor", head, defaultRef]);
@@ -947,6 +946,16 @@ export class WorktreeGit {
     }
   }
 
+  private async defaultRemoteRef(repo: string): Promise<string | null> {
+    try {
+      return (await this.git(repo, ["symbolic-ref", "refs/remotes/origin/HEAD"])).stdout.trim();
+    } catch (error) {
+      rethrowProcessTimeout(error);
+      return await this.refSha(repo, "refs/remotes/origin/main") ? "refs/remotes/origin/main"
+        : await this.refSha(repo, "refs/remotes/origin/master") ? "refs/remotes/origin/master" : null;
+    }
+  }
+
   private async hasRemote(repo: string, remote: string): Promise<boolean> {
     try {
       await this.git(repo, ["remote", "get-url", remote]);
@@ -970,7 +979,8 @@ export class WorktreeGit {
     const remoteRef = `refs/remotes/origin/${branch}`;
     const remote = await this.refSha(repo, remoteRef);
     if (remote === sha) return true;
-    if (await this.isAncestorOfRef(repo, sha, "refs/remotes/origin/HEAD")) return true;
+    const defaultRef = await this.defaultRemoteRef(repo);
+    if (defaultRef !== null && await this.isAncestorOfRef(repo, sha, defaultRef)) return true;
     if (remote !== null && await this.isAncestorOfRef(repo, sha, remoteRef)) return true;
     for (const head of await this.mergedPullRequestHeads(repoId, branch)) {
       if (await this.refSha(repo, head) === null && !await this.fetchCommit(repo, head)) continue;
