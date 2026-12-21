@@ -74,7 +74,8 @@ describe("conversation message receipts", () => {
     service = new ConversationService({sql:db.sql as never, access, reads:async () => ({getSession:async () => ({session_id:session,node_id:"test-node",created_at:new Date(),model_preset:"sol"})}) as never,
       catalog:new ConversationCatalog({defaultNodeId:"node-m",modelCatalog:{snapshot:()=>({persistent_defaults:{model_preset:"missing",fallback_models:[]}})} as never,listNodes:() => [{nodeId:"node-m",connected:true}],
         listKnownForNode:() => [],listAgentProfiles:async () => ({})}),persistent:{} as never,create:async () => ({} as never),waitForCreatedSession:async () => true});
-    const token = (scope:string) => ({accountId:"person@example.test",clientId:"client",scope});
+    const [person] = await db.sql`INSERT INTO users(email) VALUES ('person@example.test') RETURNING id`;
+    const token = (scope:string) => ({accountId: String(person!.id),clientId:"client",scope});
     await db.sql`INSERT INTO oauth_entities(kind,id,payload,expires_at) VALUES
       ('Client','client',${db.sql.json({client_name:"Client"})},NULL),
       ('AccessToken','good',${db.sql.json(token("conversations"))},now()+interval '1 hour'),

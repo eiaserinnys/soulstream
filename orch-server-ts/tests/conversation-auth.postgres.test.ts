@@ -11,7 +11,8 @@ describe("conversation OAuth tokens against stored grants", () => {
   beforeAll(async () => { db = await createFullSchemaPostgresHarness(); }, 60_000);
   afterAll(async () => { await db?.cleanup(); });
   it("authenticates real stored tokens, checks scope and rejects expiration on the actual route", async () => {
-    const token = (scope: string) => ({ accountId: "person@example.test", clientId: "client-1", scope });
+    const [person] = await db.sql`INSERT INTO users(email) VALUES ('person@example.test') RETURNING id`;
+    const token = (scope: string) => ({ accountId: String(person!.id), clientId: "client-1", scope });
     await db.sql`INSERT INTO oauth_entities (kind,id,payload,expires_at) VALUES
       ('Client','client-1',${db.sql.json({ client_name: "Client" })},NULL),
       ('AccessToken','valid',${db.sql.json(token("conversations"))},now()+interval '1 hour'),

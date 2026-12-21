@@ -299,6 +299,7 @@ describe("OAuth resource scopes", () => {
     const entities = new Map<string, Record<string, unknown>>();
     const sql = Object.assign(async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const statement = strings.join("?");
+      if (statement.includes("FROM users") && values[0] === "director-id") return [{ email: "director@example.test" }];
       if (statement.includes("INSERT INTO oauth_entities")) {
         entities.set(`${String(values[0])}:${String(values[1])}`, values[2] as Record<string, unknown>);
         return [];
@@ -310,7 +311,7 @@ describe("OAuth resource scopes", () => {
       return [];
     }, { json: (value: unknown) => value }) as unknown as SqlClient;
     entities.set("AccessToken:opaque-token", {
-      accountId: "director@example.test",
+      accountId: "director-id",
       clientId: "client-1",
       scope: "cards:read folders:read",
     });
